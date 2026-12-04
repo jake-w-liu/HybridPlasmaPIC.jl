@@ -6,6 +6,14 @@
     return (_CH._wrapped_cell(base, n), weights[2], true)
 end
 
+@inline _dcp_shape_position(::_CH.CIC, x, L, dx, n) = true
+@inline _dcp_shape_position(shape::_CH.TSC, x, L, dx, n) =
+    last(_cye_location(shape, x, L, dx, n))
+
+# At a negative nearest-node offset the center is the right node of the
+# floor-owned cell, including the nearest-even choice at a half-cell tie.
+@inline _dcp_tsc_center(i, offset) = i + Int(offset < 0)
+
 @inline function _dcp_owner(cell, lower, upper, n)
     lower <= cell <= upper && return 1
     cell == (lower == 1 ? n : lower - 1) && return 2
@@ -13,42 +21,56 @@ end
     return 0
 end
 
-function _dcp_owned!(status, x, L, dx, n, lower, upper, count)
+function _dcp_owned!(status, x, L, dx, n, lower, upper, shape, count)
     p = _ch_index()
     if p <= count
-        @inbounds cell, _, valid = _dcp_cell(x[p], L, dx, n)
-        valid && lower <= cell <= upper || _ch_flag!(status, 1, p, 1)
+        @inbounds position = x[p]
+        cell, _, valid = _dcp_cell(position, L, dx, n)
+        valid && lower <= cell <= upper && _dcp_shape_position(shape, position, L, dx, n) ||
+            _ch_flag!(status, 1, p, 1)
     end
     return nothing
 end
 
-# Node j and the edge to its right are owned by the same slab. Only the last
-# cell's upper CIC node lands in the one-entry right halo.
-function _dcp_charge!(status, rho, x, weight, q, L, dx, n, lower, upper, count)
+# Charge scratch for CIC contains the owned nodes and their right neighbor.
+@inline function _dcp_charge_row!(::_CH.CIC, rho, i, fraction, density, x, L, dx, n)
+    left, okl = _cye_product(density, CUDA.sub_rn(1.0, fraction))
+    right, okr = _cye_product(density, fraction)
+    okl && okr || return false
+    !_ch_zero(left) && CUDA.atomic_add!(pointer(rho, i), left)
+    !_ch_zero(right) && CUDA.atomic_add!(pointer(rho, i + 1), right)
+    return true
+end
+
+# The TSC scratch starts with node zero, followed by the owned nodes and
+# two right neighbor nodes. The local center is i or i+1.
+@inline function _dcp_charge_row!(shape::_CH.TSC, rho, i, fraction, density, x, L, dx, n)
+    _, offset, valid = _cye_location(shape, x, L, dx, n)
+    valid || return false
+    center = _dcp_tsc_center(i, offset)
+    weights = _cye_tsc_node_weights(offset)
+    @inbounds for k = 1:3
+        value, resolved = _cye_product(density, weights[k])
+        resolved || return false
+        !_ch_zero(value) && CUDA.atomic_add!(pointer(rho, center + k - 1), value)
+    end
+    return true
+end
+
+function _dcp_charge!(status, rho, x, weight, q, L, dx, n, lower, upper, shape, count)
     p = _ch_index()
     if p <= count
         @inbounds begin
-            cell, fraction, valid = _dcp_cell(x[p], L, dx, n)
-            charge, charged = _cye_product(q, weight[p])
+            position = x[p]
+            cell, fraction, valid = _dcp_cell(position, L, dx, n)
+            _, density, charged = _cye_charge_density(q, weight[p], dx)
         end
-        density = CUDA.div_rn(charge, dx)
-        left, okl = _cye_product(density, CUDA.sub_rn(1.0, fraction))
-        right, okr = _cye_product(density, fraction)
-        if !(
-            valid &&
-            lower <= cell <= upper &&
-            charged &&
-            _ch_supported(density) &&
-            (_ch_zero(charge) || !_ch_zero(density)) &&
-            okl &&
-            okr
-        )
+        if !(valid && lower <= cell <= upper && charged)
             _ch_flag!(status, 5, p, 1)
             return nothing
         end
-        i = cell - lower + 1
-        !_ch_zero(left) && CUDA.atomic_add!(pointer(rho, i), left)
-        !_ch_zero(right) && CUDA.atomic_add!(pointer(rho, i + 1), right)
+        _dcp_charge_row!(shape, rho, cell - lower + 1, fraction, density, position, L, dx, n) ||
+            _ch_flag!(status, 5, p, 1)
     end
     return nothing
 end
@@ -67,16 +89,73 @@ function _dcp_close_charge!(status, out, rho, incoming, background, count)
     return nothing
 end
 
-@inline function _dcp_kick(v, field, cell, lower, kick)
-    _ch_zero(kick) && return (v, true)
-    @inbounds electric = field[cell-lower+1]
+function _dcp_close_tsc_charge!(status, out, rho, first_two, last, background, count)
+    i = _ch_index()
+    if i <= count
+        @inbounds begin
+            deposited = rho[i+1]
+            if i <= 2
+                deposited = CUDA.add_rn(deposited, first_two[i])
+                _ch_supported(deposited) || _ch_flag!(status, 5, i, 1)
+            end
+            if i == count
+                deposited = CUDA.add_rn(deposited, last)
+                _ch_supported(deposited) || _ch_flag!(status, 5, i, 1)
+            end
+            value = CUDA.add_rn(deposited, background)
+            _ch_supported(value) || _ch_flag!(status, 5, i, 1)
+            out[i] = value
+        end
+    end
+    return nothing
+end
+
+@inline function _dcp_apply_kick(v, electric, kick)
     _ch_zero(electric) && return (v, true)
     increment, resolved = _cye_product(electric, kick)
     value = CUDA.add_rn(v, increment)
     return value, resolved && _ch_supported(value)
 end
 
-function _dcp_drift!(status, xnext, vxnext, masks, x, vx, E, kick, h, L, dx, n, lower, upper, count)
+@inline function _dcp_kick(::_CH.CIC, v, field, halo, cell, lower, kick, x, L, dx, n)
+    _ch_zero(kick) && return (v, true)
+    @inbounds electric = field[cell-lower+1]
+    return _dcp_apply_kick(v, electric, kick)
+end
+
+@inline function _dcp_kick(shape::_CH.TSC, v, field, halo, cell, lower, kick, x, L, dx, n)
+    _ch_zero(kick) && return (v, true)
+    _, offset, valid = _cye_location(shape, x, L, dx, n)
+    valid || return (v, false)
+    i = _dcp_tsc_center(cell - lower + 1, offset)
+    @inbounds begin
+        left = i == 1 ? halo[1] : field[i-1]
+        right = i > length(field) ? halo[2] : field[i]
+    end
+    electric, gathered = _cye_weighted_gather((left, right), (1, 2), _cye_tsc_face_weights(offset))
+    gathered || return (v, false)
+    return _dcp_apply_kick(v, electric, kick)
+end
+
+function _dcp_drift!(
+    status,
+    xnext,
+    vxnext,
+    masks,
+    x,
+    vx,
+    E,
+    kick,
+    h,
+    L,
+    dx,
+    n,
+    lower,
+    upper,
+    shape,
+    halo,
+    count,
+)
     p = _ch_index()
     if p <= count
         @inbounds begin
@@ -85,7 +164,7 @@ function _dcp_drift!(status, xnext, vxnext, masks, x, vx, E, kick, h, L, dx, n, 
                 _ch_flag!(status, 4, p, 1)
                 return nothing
             end
-            half, kicked = _dcp_kick(vx[p], E, cell, lower, kick)
+            half, kicked = _dcp_kick(shape, vx[p], E, halo, cell, lower, kick, x[p], L, dx, n)
             distance, drifted = _cye_product(h, half)
             endpoint = CUDA.add_rn(x[p], distance)
             if !(kicked && drifted && abs(distance) < dx / 2 && _ch_supported(endpoint))
@@ -113,7 +192,7 @@ function _dcp_drift!(status, xnext, vxnext, masks, x, vx, E, kick, h, L, dx, n, 
     return nothing
 end
 
-function _dcp_finish!(status, vx, x, E, kick, L, dx, n, lower, upper, count)
+function _dcp_finish!(status, vx, x, E, kick, L, dx, n, lower, upper, shape, halo, count)
     p = _ch_index()
     if p <= count
         @inbounds begin
@@ -122,7 +201,7 @@ function _dcp_finish!(status, vx, x, E, kick, L, dx, n, lower, upper, count)
                 _ch_flag!(status, 4, p, 1)
                 return nothing
             end
-            value, kicked = _dcp_kick(vx[p], E, cell, lower, kick)
+            value, kicked = _dcp_kick(shape, vx[p], E, halo, cell, lower, kick, x[p], L, dx, n)
             kicked || _ch_flag!(status, 4, p, 2)
             vx[p] = value
         end

@@ -130,6 +130,11 @@ end
 
 _dcp_is_arbitrary(config) = config.transport === :cuda_stayers_packed_host_rank_routed_migrants
 _dcp_empty_winding(config) = _dcp_is_arbitrary(config) ? (0.0, 0.0) : nothing
+_dcp_shape(config) = hasproperty(config, :shape) ? _CH.TSC() : _CH.CIC()
+_dcp_charge_halo_width(::_CH.CIC) = 1
+_dcp_charge_halo_width(::_CH.TSC) = 3
+_dcp_minimum_slab_width(::_CH.CIC) = 1
+_dcp_minimum_slab_width(::_CH.TSC) = 2
 
 function _dcp_motion(n, arbitrary)
     masks() = ntuple(_ -> _DCPMask(undef, n), 3)
@@ -155,13 +160,17 @@ function _dcp_particles(n, q, m)
     )
 end
 
-function _dcp_seed_config(n, L, species, dt, background, ranks, migration)
+function _dcp_seed_config(n, L, species, dt, background, ranks, migration, shape)
     Sys.WORD_SIZE == 64 || throw(ArgumentError("MPI/CUDA slab requires a 64-bit host"))
     length(n) == length(L) == 1 && n[1] isa Integer && L[1] isa Float64 ||
         throw(ArgumentError("MPI/CUDA slab needs one integer grid count and Float64 length"))
     2 <= ranks <= n[1] <= _CH_INDEX_LIMIT || throw(
         ArgumentError("MPI/CUDA slab requires at least two ranks and one or more nodes per rank"),
     )
+    shape isa Union{_CH.CIC,_CH.TSC} ||
+        throw(ArgumentError("MPI/CUDA slab requires CIC() or TSC() particle shape"))
+    n[1] ÷ ranks >= _dcp_minimum_slab_width(shape) ||
+        throw(ArgumentError("MPI/CUDA slab TSC requires at least two owned cells on every rank"))
     (migration === :neighbor || migration === :arbitrary) ||
         throw(ArgumentError("MPI/CUDA slab migration must be :neighbor or :arbitrary"))
     grid = _CH.YeeGrid((Int(only(n)),), L; boundaries = (:periodic,))
@@ -204,6 +213,9 @@ function _dcp_seed_config(n, L, species, dt, background, ranks, migration)
         poisson = :exclusive_rank_prefix_closed_zero_mean,
         transport = :cuda_stayers_packed_host_neighbor_migrants,
     )
+    if shape isa _CH.TSC
+        config = merge(config, (shape = :nodal_tsc_face_linear,))
+    end
     migration === :neighbor && return config
     return merge(
         config,
@@ -217,11 +229,14 @@ end
 
 """
     cuda_mpi_electrostatic_stepper(n, L, species; dt, comm=MPI.COMM_WORLD,
-                                  background_charge=0, migration=:neighbor)
+                                  background_charge=0, migration=:neighbor,
+                                  shape=CIC())
 
 Collectively construct a rank-owned periodic D1/3V Float64 electrostatic
 solver. Give one already-owned ordinary host seed collection per rank.
 Each participating rank selects a unique physical CUDA device on its node.
+`shape=TSC()` selects quadratic nodal charge and matched linear face gathers,
+with at least two cells on every rank.
 `migration=:arbitrary` enables bounded periodic winding and direct rank routing.
 See `docs/CUDA_MPI_ELECTROSTATIC.md`.
 """
@@ -233,13 +248,14 @@ function _CH.cuda_mpi_electrostatic_stepper(
     comm::_DCPMPI.Comm = _DCPMPI.COMM_WORLD,
     background_charge::Real = 0,
     migration = :neighbor,
+    shape = _CH.CIC(),
 )
     _CH.ensure_mpi_initialized!()
     private_comm = _DCPMPI.Comm_dup(comm)
     try
         rank, size = Int(_DCPMPI.Comm_rank(private_comm)), Int(_DCPMPI.Comm_size(private_comm))
         cfg = _dcp_stage(private_comm, "initial configuration") do
-            _dcp_seed_config(n, L, species, dt, background_charge, size, migration)
+            _dcp_seed_config(n, L, species, dt, background_charge, size, migration, shape)
         end
         _dcp_agree(private_comm, "configuration", cfg)
         dev, uuid = _dcp_devices(private_comm, rank)
@@ -286,7 +302,7 @@ function _CH.cuda_mpi_electrostatic_stepper(
                         _ces_fields(count),
                         motion,
                         recycled,
-                        _ch_float(count + 1),
+                        _ch_float(count + _dcp_charge_halo_width(_dcp_shape(cfg))),
                         _ch_float(count),
                         CUDA.CuArray{Int64,1,CUDA.DeviceMemory}(undef, 3),
                         false,
@@ -328,7 +344,7 @@ function _dcp_storage(st)
     n = _dcp_count(st.slab)
     arrays = Any[_ces_arrays(st.fields)..., _ces_arrays(st.candidate)..., st.scratch]
     foreach(a -> _dcp_leaf(a, n, st), arrays)
-    _dcp_leaf(st.charge_halo, n + 1, st)
+    _dcp_leaf(st.charge_halo, n + _dcp_charge_halo_width(_dcp_shape(st.configuration)), st)
     _dcp_leaf(st.status, 3, st)
     append!(arrays, (st.charge_halo, st.status))
     for (i, ps) in enumerate(st.species)
@@ -376,6 +392,7 @@ function _dcp_validate_particles(st, species)
             only(cfg.n),
             st.slab.lower,
             st.slab.upper,
+            _dcp_shape(cfg),
         )
     end
     return nothing
@@ -389,12 +406,14 @@ function _dcp_ready(st)
     return nothing
 end
 
-function _dcp_scalar(a, i, st)
+function _dcp_host_values(a, i, count, st)
     CUDA.synchronize(st.stream)
-    host = Vector{eltype(a)}(undef, 1)
-    copyto!(host, 1, a, i, 1)
-    return only(host)
+    host = Vector{eltype(a)}(undef, count)
+    copyto!(host, 1, a, i, count)
+    return host
 end
+
+_dcp_scalar(a, i, st) = only(_dcp_host_values(a, i, 1, st))
 
 function _dcp_native(x, name)
     _ch_supported(x) || throw(ArgumentError("MPI/CUDA slab $name exceeds native Float64 range"))
@@ -432,17 +451,92 @@ function _dcp_sendrecv!(st, send::Vector{T}, recv::Vector{T}, destination, sourc
     return recv
 end
 
+_dcp_outgoing_charge(st, ::_CH.CIC, n) = _dcp_scalar(st.charge_halo, n + 1, st)
+
+function _dcp_outgoing_charge(st, ::_CH.TSC, n)
+    left = _dcp_scalar(st.charge_halo, 1, st)
+    right = _dcp_host_values(st.charge_halo, n + 2, 2, st)
+    return left, right
+end
+
+function _dcp_exchange_charge(st, ::_CH.CIC, outgoing)
+    slab = st.slab
+    received = Float64[0]
+    _dcp_sendrecv!(st, Float64[outgoing], received, slab.right, slab.left, 11)
+    return only(received)
+end
+
+function _dcp_exchange_charge(st, ::_CH.TSC, outgoing)
+    slab = st.slab
+    left, right = outgoing
+    from_left, from_right = zeros(2), Float64[0]
+    _dcp_sendrecv!(st, right, from_left, slab.right, slab.left, 11)
+    _dcp_sendrecv!(st, Float64[left], from_right, slab.left, slab.right, 12)
+    return (from_left[1], from_left[2]), only(from_right)
+end
+
+function _dcp_merge_charge!(st, out, ::_CH.CIC, incoming)
+    _dcp_native(incoming, "charge halo")
+    _ch_launch!(
+        st,
+        "slab charge halo merge",
+        _dcp_close_charge!,
+        length(out),
+        out,
+        st.charge_halo,
+        incoming,
+        st.configuration.background_charge,
+    )
+    return nothing
+end
+
+function _dcp_merge_charge!(st, out, ::_CH.TSC, incoming)
+    first_two, last = incoming
+    foreach(x -> _dcp_native(x, "charge halo"), (first_two..., last))
+    _ch_launch!(
+        st,
+        "slab TSC charge halo merge",
+        _dcp_close_tsc_charge!,
+        length(out),
+        out,
+        st.charge_halo,
+        first_two,
+        last,
+        st.configuration.background_charge,
+    )
+    return nothing
+end
+
+_dcp_exchange_faces(st, field, ::_CH.CIC) = (0.0, 0.0)
+
+function _dcp_exchange_faces(st, field, ::_CH.TSC)
+    slab = st.slab
+    first, last = _dcp_gpu(st, "TSC boundary electric faces") do
+        _dcp_scalar(field, 1, st), _dcp_scalar(field, length(field), st)
+    end
+    left, right = Float64[0], Float64[0]
+    _dcp_sendrecv!(st, Float64[last], left, slab.right, slab.left, 13)
+    _dcp_sendrecv!(st, Float64[first], right, slab.left, slab.right, 14)
+    return _dcp_stage(st, "TSC electric face halo") do
+        return (
+            _dcp_native(only(left), "left electric face"),
+            _dcp_native(only(right), "right electric face"),
+        )
+    end
+end
+
 function _dcp_solve!(st, dest, species)
     cfg = st.configuration
     n, L, dx, slab = only(cfg.n), only(cfg.L), only(cfg.dx), st.slab
     local_n = _dcp_count(slab)
+    shape = _dcp_shape(cfg)
     outgoing = _dcp_gpu(st, "rank-local charge deposition") do
         fill!(st.charge_halo, 0.0)
         for ps in species
             _ch_zero(ps.q) && continue
             _ch_launch!(
                 st,
-                "slab CIC charge",
+                "slab charge",
                 _dcp_charge!,
                 length(ps.weight),
                 st.charge_halo,
@@ -454,25 +548,21 @@ function _dcp_solve!(st, dest, species)
                 n,
                 slab.lower,
                 slab.upper,
+                shape,
             )
         end
-        _ch_launch!(st, "slab charge/halo", _ch_vector_values!, local_n + 1, (st.charge_halo,))
-        _dcp_scalar(st.charge_halo, local_n + 1, st)
-    end
-    received = Float64[0]
-    _dcp_sendrecv!(st, Float64[outgoing], received, slab.right, slab.left, 11)
-    local_mean = _dcp_gpu(st, "charge halo and local mean") do
-        _dcp_native(only(received), "charge halo")
         _ch_launch!(
             st,
-            "slab charge halo merge",
-            _dcp_close_charge!,
-            local_n,
-            dest.rho,
-            st.charge_halo,
-            only(received),
-            cfg.background_charge,
+            "slab charge/halo",
+            _ch_vector_values!,
+            length(st.charge_halo),
+            (st.charge_halo,),
         )
+        _dcp_outgoing_charge(st, shape, local_n)
+    end
+    received = _dcp_exchange_charge(st, shape, outgoing)
+    local_mean = _dcp_gpu(st, "charge halo and local mean") do
+        _dcp_merge_charge!(st, dest.rho, shape, received)
         _dcp_owned_mean(st, dest.rho)
     end
     mean = _DCPMPI.Allreduce(local_mean, +, st.comm)
@@ -520,7 +610,7 @@ function _dcp_solve!(st, dest, species)
     return nothing
 end
 
-function _dcp_prepare_migration!(st, h)
+function _dcp_prepare_migration!(st, h, shape, halo)
     cfg, slab = st.configuration, st.slab
     L, dx, n = only(cfg.L), only(cfg.dx), only(cfg.n)
     return _dcp_gpu(st, "first kicks, drift and departure packing") do
@@ -548,6 +638,8 @@ function _dcp_prepare_migration!(st, h)
                 n,
                 slab.lower,
                 slab.upper,
+                shape,
+                halo,
             )
             for c = 1:3
                 accumulate!(+, w.scan[c], w.masks[c])
@@ -741,7 +833,13 @@ function _CH.step!(st::_ResidentCUDAMPIES; dt::Real = st.configuration.dt)
             time, step
         end
         arbitrary = _dcp_is_arbitrary(st.configuration)
-        packed = arbitrary ? _dcp_prepare_general!(st, h) : _dcp_prepare_migration!(st, h)
+        shape = _dcp_shape(st.configuration)
+        opening = _dcp_exchange_faces(st, st.fields.Ex, shape)
+        packed = if arbitrary
+            _dcp_prepare_general!(st, h, shape, opening)
+        else
+            _dcp_prepare_migration!(st, h, shape, opening)
+        end
         received = arbitrary ? _dcp_route_general(st, packed) : _dcp_arrivals(st, packed)
         settled = _dcp_settle!(st, packed, received)
         transfer_balance = _DCPMPI.Allreduce(settled.balance, +, st.comm)
@@ -749,6 +847,7 @@ function _CH.step!(st::_ResidentCUDAMPIES; dt::Real = st.configuration.dt)
             throw(ArgumentError("MPI/CUDA slab global migration inventory is inconsistent"))
         winding = arbitrary ? _dcp_winding_report(st, packed) : nothing
         _dcp_solve!(st, st.candidate, settled.particles)
+        closing = _dcp_exchange_faces(st, st.candidate.Ex, shape)
         binding, recycled = _dcp_gpu(st, "final kicks and publication preparation") do
             cfg, slab = st.configuration, st.slab
             for (s, ps) in enumerate(settled.particles)
@@ -766,6 +865,8 @@ function _CH.step!(st::_ResidentCUDAMPIES; dt::Real = st.configuration.dt)
                     only(cfg.n),
                     slab.lower,
                     slab.upper,
+                    shape,
+                    closing,
                 )
             end
             _dcp_validate_particles(st, settled.particles)

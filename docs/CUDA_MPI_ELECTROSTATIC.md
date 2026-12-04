@@ -3,18 +3,21 @@
 `cuda_mpi_electrostatic_stepper` couples signed kinetic populations to a
 periodic 1D electrostatic field on at least two MPI ranks. Each rank owns
 its own CUDA device, contiguous mesh slab, and spatially owned particles.
-The supported scope is Float64, three velocity components, CIC charge,
-a matched piecewise-constant face gather, and synchronized velocity Verlet.
+The supported scope is Float64, three velocity components, and synchronized
+velocity Verlet. Nodal charge and face gather use either CIC with constant
+face weights or TSC with linear face weights.
 A uniform fixed background charge is optional. The normalized
 permittivity is one.
 
-Supply the same `(N,), (L,)`, constant timestep, background, migration
-policy and ordered species charge/mass pairs on all ranks. Each rank
+Supply the same `(N,), (L,)`, constant timestep, background, particle
+shape, migration policy and ordered species charge/mass pairs on all ranks. Each rank
 supplies its own initial ordinary host populations. Every population may
 be empty on any rank. Rank `r` is zero-based and owns cells
 `floor(r*N/P)+1 : floor((r+1)*N/P)`, where `P` is the communicator size.
 The corresponding positions use `[0,L)`, with ownership defined by the
-same represented CIC logical cell used during evolution.
+same represented floor cell for both shapes. The default `shape=CIC()`
+supports one or more cells per rank. The opt-in `shape=TSC()` requires at
+least two owned cells on every rank.
 
 ```julia
 using HybridPlasmaPIC
@@ -46,8 +49,18 @@ charge scatter contributes to the left node of the owning cell and its
 next node. At the rightmost cell of a slab, that upper contribution is
 accumulated into one device halo entry. Each rank sends that scalar to
 its right neighbor and merges the scalar from its left into its first
-node. The ordinary charge field contains the entire represented deposit
-and the fixed background.
+node.
+
+TSC uses a nearest-even node center `i` with signed logical offset `δ`
+in `[-1/2, 1/2]`. It deposits quadratic nodal weights
+`((1/2-δ)²/2, 3/4-δ², (1/2+δ)²/2)` on nodes `i-1, i, i+1`. For a slab
+with local owned nodes `1:m`, scratch contains one extra node `0` and
+two extra nodes `m+1:m+2`. The rank sends the node-zero deposit left and
+the two high-node deposits right. Incoming deposit from the left adds to
+rows one and two, and that from the right adds to the last row. Both
+incoming contributions are added at row two when the slab has two cells.
+The full represented deposit and fixed background form the owned
+charge field.
 
 For a node `i`, the ideal periodic solve satisfies
 
@@ -69,10 +82,13 @@ No global host or FFT solve is involved.
 
 ## Motion, ownership and publication
 
-The first half kick uses the field at the old represented particle
-cell. Particles drift and wrap with that velocity. The new owner
-participates in the charge deposit and supplies the new field for the
-second kick. Both transverse velocities retain their values.
+The first half kick uses the accepted opening field. Particles drift and
+wrap with that velocity. The new owner participates in charge deposition
+and uses the newly solved field for the closing kick. Each CIC gather
+reads the face of the floor cell. A TSC gather uses weights
+`(1/2-δ, 1/2+δ)` on faces `i-1, i`. Each rank exchanges its first and
+last owned electric face at each kick phase to supply the left/right
+halo values. Both transverse velocities retain their values.
 
 CUDA mask scans compact stayers in original order. Only the actual
 departures are packed on the GPU. Each packed particle has seven
@@ -125,7 +141,7 @@ solve still exchanges only its usual scalar halos and reductions.
 
 Diagnostics add `last_winding_charge` and `last_mean_current_impulse`.
 For a particle of represented charge `q*w`, signed winding `m` and
-represented CIC coordinates `s0` and `s1` in cell units, their contributions
+represented floor-cell coordinates `s0` and `s1` in cell units, their contributions
 are `q*w*m` and `q*w*(m + (s1-s0)/N)`. The second expression is the spatial
 mean of longitudinal, trajectory-integrated face current. CUDA sums each
 local population's contributions and the ranks combine the scalar
@@ -146,16 +162,20 @@ because atomic scatter and reduction trees round in execution order.
 fresh generation on a shared filesystem. The rank-zero manifest
 publishes only after all shards close. Prior generations are retained
 for existing readers. `load_mpi_checkpoint!(st, dir)` defaults to the
-saved rank count, rank order and slab layout. The neighbor policy uses
-schema 1. The arbitrary policy uses schema 2 and preserves the two
-global winding diagnostics.
+saved rank count, rank order and slab layout. CIC uses schema 1 with
+neighbor migration and schema 2 with arbitrary migration. TSC uses
+schemas 3 and 4, respectively, and binds the configured shape. The
+arbitrary migration schemas preserve the two global winding diagnostics.
+Electric and charge halos are derived from the owned state at use.
 Each rank verifies its shard and prepares changed-count replacements.
 Restoring preserves its actual synchronized fields and particles
 without evolving or reconstructing them. Use exclusive coordination
 for checkpoint writers and trusted Julia serialization input.
 
 On a different number of ranks, construct the target with the same
-grid, fixed timestep, background, species factors and migration policy.
+grid, fixed timestep, background, species factors, shape and migration
+policy. Both saved and target layouts must admit the shape's minimum
+slab width.
 Each target rank can supply empty seed populations of the saved species.
 Use `load_mpi_checkpoint!(st, dir; repartition=true)` collectively. The
 new ranks divide the old shard reads, verify each checksum and distribute

@@ -18,7 +18,7 @@ const _DCP_STATE_KEYS = (
 _dcp_phase(st) =
     (; initialized = st.initialized, time = st.time, step = st.step, last_dt = st.last_dt)
 _dcp_owned(st) = (st.slab.lower, st.slab.upper)
-_dcp_schema(cfg) = _dcp_is_arbitrary(cfg) ? 2 : 1
+_dcp_schema(cfg) = (_dcp_shape(cfg) isa _CH.TSC ? 2 : 0) + (_dcp_is_arbitrary(cfg) ? 2 : 1)
 
 function _dcp_snapshot_locked(st)
     _dcp_agree(st.comm, "snapshot phase", _dcp_phase(st))
@@ -85,6 +85,9 @@ function _dcp_manifest(m, st; repartition = false)
     expected = repartition ? merge(cfg, (ranks = saved_ranks,)) : cfg
     2 <= saved_ranks <= only(cfg.n) && isequal(m.configuration, expected) ||
         throw(ArgumentError("MPI/CUDA slab requires its exact saved layout and configuration"))
+    minimum_width = min(only(cfg.n) ÷ saved_ranks, _dcp_count(st.slab))
+    minimum_width >= _dcp_minimum_slab_width(_dcp_shape(cfg)) ||
+        throw(ArgumentError("MPI/CUDA slab checkpoint layout is too thin for its particle shape"))
     _dcp_checkpoint_phase(m.phase, st)
     m.generation isa String &&
         startswith(m.generation, _DCP_GENERATION) &&

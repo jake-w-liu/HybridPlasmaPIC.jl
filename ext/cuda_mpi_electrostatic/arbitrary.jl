@@ -148,6 +148,8 @@ function _dcp_general_drift!(
     rank,
     lower,
     upper,
+    shape,
+    halo,
     count,
 )
     p = _ch_index()
@@ -159,7 +161,7 @@ function _dcp_general_drift!(
                 _ch_flag!(status, 4, p, 1)
                 return nothing
             end
-            half, kicked = _dcp_kick(vx[p], E, old, lower, kick)
+            half, kicked = _dcp_kick(shape, vx[p], E, halo, old, lower, kick, x[p], L, dx, n)
             if !kicked
                 _ch_flag!(status, 4, p, 2)
                 return nothing
@@ -226,7 +228,7 @@ function _dcp_pack_routed!(
     return nothing
 end
 
-function _dcp_prepare_general!(st, h)
+function _dcp_prepare_general!(st, h, shape, halo)
     cfg, slab = st.configuration, st.slab
     L, dx, n = only(cfg.L), only(cfg.dx), only(cfg.n)
     return _dcp_gpu(st, "arbitrary drift, winding and rank departure packing") do
@@ -261,6 +263,8 @@ function _dcp_prepare_general!(st, h)
                 st.rank,
                 slab.lower,
                 slab.upper,
+                shape,
+                halo,
             )
             for c = 1:2
                 accumulate!(+, w.scan[c], w.masks[c])
