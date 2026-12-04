@@ -88,9 +88,17 @@ smoke. Its temporary branch was retired and the commit was archived.
 [Full qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47209557718) · [Minimum-Julia compiler gate](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47209557718/job/144622979411).
 The repaired source preflight passed all 286 existing assertions on
 Julia 1.12.7 and 1.13.4. JET reported 84 and 75 findings respectively,
-with zero package-located reports on each runtime. The repaired batch
-requires normal full qualification before publication.
-[Minimum Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47220531102/job/144661279064) · [Latest Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47220531102/job/144661279545).
+with zero package-located reports on each runtime. The repaired revision
+`5d05412a` passed the full 41-job matrix and was fast-forwarded to
+GitHub and local `main`.
+[Full qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47222855423) · [Main push](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47239579891).
+
+The later bounded diffuse-plate preflight found an inferred unbound
+seed and a possible scalar-contact record reaching the Cartesian work
+recorder. The repair passes the seed directly into each original draw
+lane and dispatches on the stored contact velocity. The compiler limits
+are unchanged.
+[Minimum Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47237914275/job/144721651200) · [Latest Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47237914275/job/144721651543).
 The subsequent source snapshot `3f24e646` passed all 286 existing
 preflight assertions on each runtime, with 85 and 76 total JET findings
 and zero package-located findings. It includes the rotating mixed walls,
