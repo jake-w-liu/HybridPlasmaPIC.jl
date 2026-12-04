@@ -678,8 +678,12 @@ function _pencil_collision_checkpoint_common(record, st, expected, ::Type{T}) wh
     return _pencil_collision_checkpoint_clock(st, record)
 end
 
+# Collisional ES and EMPIC carry a `step_policy`; the collisional hybrid is
+# fixed-interval only and overrides this accessor in pencil_collisional_hybrid.jl.
+_pencil_collision_step_policy(st) = st.step_policy
+
 function _pencil_collision_checkpoint_clock(st, record)
-    if st.step_policy === :variable
+    if _pencil_collision_step_policy(st) === :variable
         return _pencil_collision_validate_elapsed(
             st,
             record.source_elapsed,

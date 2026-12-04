@@ -856,7 +856,7 @@ function _yee_fluid_heat_diagnostics(
     dt = model.last_dt[]
     duration = _exact_rational(dt)
     conductivity_scale =
-        !aligned || iszero(duration) ? zero(_YeeColdElectronQ) :
+        !detailed_faces || iszero(duration) ? zero(_YeeColdElectronQ) :
         3 * _exact_rational(only(model.g.dx)) / (2duration)
     tensor = model._tensor
     _yee_fluid_validate_heat(

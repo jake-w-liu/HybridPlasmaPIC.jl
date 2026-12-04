@@ -24,6 +24,10 @@ mutable struct DistributedCollisionalHybrid{T,I,G,S,W,L}
     collision_epoch::UInt64
 end
 
+# The collisional hybrid admits only its constructor interval and has no
+# `step_policy` field; shared checkpoint validation takes the fixed clock.
+_pencil_collision_step_policy(::DistributedCollisionalHybrid) = :fixed
+
 function _pencil_chy_physics(inner, ::Type{T}) where {T}
     p = inner.physics
     p.closure isa HybridPlasmaPIC.IsothermalElectrons{T} &&

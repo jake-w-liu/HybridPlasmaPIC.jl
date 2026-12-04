@@ -1185,7 +1185,15 @@ function _implicit_hybrid_residual!(
     if iszero(eta)
         faraday_rhs!(w.rate, w.midpoint.E, g)
     else
-        _complete_transport_faraday_rhs!(w.rate, ion_electric, w.midpoint.J, eta, zero(T), g)
+        # The shared Ohmic helper reports a nonfinite or wholly underflowed
+        # rate as ArgumentError; inside a Newton trial that is the same owned
+        # Faraday range failure as the ideal path, so the solver can backtrack.
+        try
+            _complete_transport_faraday_rhs!(w.rate, ion_electric, w.midpoint.J, eta, zero(T), g)
+        catch err
+            err isa ArgumentError || rethrow()
+            throw(_ImplicitHybridTrialError(:faraday_range))
+        end
     end
     all(a -> all(isfinite, a), w.rate) || throw(_ImplicitHybridTrialError(:faraday_range))
     bmax = zero(T)
