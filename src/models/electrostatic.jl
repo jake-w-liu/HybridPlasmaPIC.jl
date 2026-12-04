@@ -167,7 +167,10 @@ function _spectral_exact_projection(
     # complete longitudinal correction is formed. In particular, dt is not
     # consumed by an overflowing/underflowing target before reaching here.
     projected = _spectral_exact_projected_coefficients(
-        ar, kr, _spectral_exact_complex(source), _exact_rational(divisor),
+        ar,
+        kr,
+        _spectral_exact_complex(source),
+        _exact_rational(divisor),
     )
     return map(projected) do result
         complex(_from_exact(T, real(result)), _from_exact(T, imag(result)))

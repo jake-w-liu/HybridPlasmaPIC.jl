@@ -57,15 +57,13 @@ _yee_ten_moment_gyro_rate(spec::NamedTuple, ten_moment, ::Type{T}) where {T} =
 
 function _yee_ten_moment_state_rate(name, spec::NamedTuple, ten_moment, ::Type{T}) where {T}
     ten_moment || throw(ArgumentError("electron $name requires ten_moment=true"))
-    haskey(spec, :coefficient) && length(spec) == 1 + haskey(spec, :maximum_rate) || throw(
-        ArgumentError("state-dependent $name needs coefficient and optional maximum_rate"),
-    )
+    haskey(spec, :coefficient) && length(spec) == 1 + haskey(spec, :maximum_rate) ||
+        throw(ArgumentError("state-dependent $name needs coefficient and optional maximum_rate"))
     coefficient = spec.coefficient
     maximum = get(spec, :maximum_rate, nothing)
     coefficient isa Real && (maximum === nothing || maximum isa Real) ||
         throw(ArgumentError("state-dependent $name parameters must be real"))
-    coefficient =
-        _require_finite_positive_real("electron $name coefficient", coefficient, T)
+    coefficient = _require_finite_positive_real("electron $name coefficient", coefficient, T)
     maximum_rate =
         maximum === nothing ? nothing :
         _require_finite_positive_real("electron $name maximum_rate", maximum, T)
