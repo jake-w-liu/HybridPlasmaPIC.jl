@@ -2,7 +2,7 @@
 
 `distributed_collisional_hybrid` composes the native periodic 3D pencil hybrid
 mover with [cell-local ion–ion Coulomb scattering](LOCAL_COULOMB.md). Supply an
-ideal isothermal `DistributedHybrid` built with CIC and no antenna. Species
+ideal isothermal `DistributedHybrid` built with CIC or TSC and no antenna. Species
 are ordinary vectors of nonrelativistic, mobile, positive-ion particle sets
 at the shared grid precision, Float32 or Float64. The source uses a fixed
 positive resolved interval, with equal resolved `epsilon0` and
@@ -24,7 +24,7 @@ report = hybrid_diagnostics(C, species)
 
 Construct the wrapper before advancing the inner stepper. During its use,
 call initialization, advancement, diagnostics and persistence on the wrapper.
-Its ordered population owners, ion charges and masses, CIC geometry and
+Its ordered population owners, ion charges and masses, shape, geometry and
 source policy are fixed. A zero-duration step validates ownership and has no
 clock or stream effect. With zero Coulomb logs, a nonzero step follows the
 unmodified native hybrid arithmetic and still advances the source clock.
@@ -72,13 +72,16 @@ state directly. With `repartition=true`, use the same physical grid and
 source configuration on the new layout. Field and marker records route
 onto the new physical pencils before publication. The seed, epoch and
 next source count retain the same cell stream for matching represented
-input. Floating-point FFT results may depend on the pencil layout. After
+input. Both shapes use the periodic lower-cell ownership for collision draws.
+The checkpoint binds the field stencil selected at construction.
+Floating-point FFT results may depend on the pencil layout. After
 repartition, save the new layout into a separate checkpoint directory.
 
 Hosted MPI acceptance is pending. It covers zero-log parity with the
-bare hybrid, active same-layout restart, same represented input and
+bare hybrid for both shapes, wrapped TSC support with a migrating
+collision cell, active same-layout restart, same represented input and
 global-cell draws across layouts, a load onto changed rank counts,
 cell-collision rollback and retry, and controlled momentum, energy and
-relaxation measurements. TSC hybrid collisions, local stock RNGs,
-evolving or resistive electron closures, adaptive cadence, devices and
-higher-order source composition remain outside this implementation.
+relaxation measurements. Local stock RNGs, evolving or resistive electron
+closures, adaptive cadence, devices and higher-order source composition
+remain outside this implementation.

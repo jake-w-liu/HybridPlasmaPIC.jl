@@ -35,7 +35,7 @@ function _mixed_pencil_inflow_pressure(value, ::Type{T}) where {T}
 end
 
 function _mixed_pencil_bath_faces(heat, bath, ::Type{T}) where {T}
-    general = HybridPlasmaPIC._open_hall_bath_faces(bath, T)
+    general = HybridPlasmaPIC._open_hall_bath_faces(bath, T; allow_affine = true)
     heat === nothing && return general
     heat isa Tuple{Real,Real} ||
         throw(ArgumentError("mixed Hall outward electron heat flux needs a (low, high) real pair"))
@@ -52,6 +52,10 @@ end
 
 _mixed_pencil_robin(::Nothing) = false
 _mixed_pencil_robin(faces::Tuple) = any(HybridPlasmaPIC._open_hall_robin_heat, faces)
+_mixed_pencil_affine_heat(::Nothing) = false
+_mixed_pencil_affine_heat(faces::Tuple) = any(HybridPlasmaPIC._open_hall_affine_heat, faces)
+_mixed_pencil_affine_heat(w::_MixedPencilThermalWork) = _mixed_pencil_affine_heat(w.bath_faces)
+_mixed_pencil_directional_heat(faces) = _mixed_pencil_robin(faces) || _mixed_pencil_affine_heat(faces)
 
 function _mixed_pencil_conductivity(
     op::DistributedMixedShockOperators{D,T},
@@ -514,6 +518,7 @@ function _mixed_pencil_thermal_rate!(
     hall,
     physics,
     op::DistributedMixedShockOperators{D,T},
+    source_time,
 ) where {D,T}
     # The Ohm stage has already admitted and stored this pressure, its
     # spatial gradient, the same-stage current, and the density reciprocal.
@@ -587,7 +592,7 @@ function _mixed_pencil_thermal_rate!(
         area = prod(exact, Base.tail(op.dx))
         enthalpy = area * gamma / gamma_minus_one
         weights = map(exact, op.sbp.H)
-        bath_faces = HybridPlasmaPIC._open_hall_bath_stage_faces(bath, area)
+        bath_faces = HybridPlasmaPIC._open_hall_bath_stage_faces(bath, area, source_time)
         divergence = parent(work.divergence)
         rate_out = parent(out)
         owned_power, owned_work = z, z
@@ -783,15 +788,22 @@ end
 
 _mixed_pencil_thermal_receipt(::Nothing, args...) = nothing
 _mixed_pencil_heat_receipt(::Nothing, args...) = nothing
-function _mixed_pencil_heat_receipt(faces::Tuple, stages, coefficients, h, op)
+function _mixed_pencil_heat_receipt(faces::Tuple, stages, coefficients, h, op, source_time)
     ledger = HybridPlasmaPIC._open_hall_bath_integral(
         map(stage -> stage.thermal.bath_ledger, stages),
         coefficients,
     )
-    return _mixed_pencil_validate_heat_ledger(ledger, faces, h, op)
+    return _mixed_pencil_validate_heat_ledger(ledger, faces, h, op, source_time)
 end
 
-function _mixed_pencil_validate_heat_ledger(ledger, faces, h, op)
+function _mixed_pencil_validate_heat_ledger(
+    ledger,
+    faces,
+    h,
+    op,
+    source_time = nothing;
+    stage_split = true,
+)
     all(
         >=(0),
         (
@@ -803,13 +815,40 @@ function _mixed_pencil_validate_heat_ledger(ledger, faces, h, op)
     ) && (!iszero(ledger.ideal_joint_entropy) || iszero(ledger.represented_joint_entropy)) ||
         throw(ArgumentError("mixed Hall boundary heat violates its energy or entropy ledger"))
     exact = HybridPlasmaPIC._exact_rational
-    measure = exact(h) * prod(exact, Base.tail(op.dx)) * op.transverse_count
+    duration = exact(h)
+    area = prod(exact, Base.tail(op.dx)) * op.transverse_count
+    measure = duration * area
+    if iszero(duration)
+        all(iszero, (
+            ledger.inward...,
+            ledger.outward...,
+            ledger.represented_inward...,
+            ledger.ideal_joint_entropy,
+            ledger.represented_joint_entropy,
+        )) || throw(ArgumentError("mixed Hall heat cannot accrue on an empty interval"))
+    end
     for side = 1:2
         face = faces[side]
         inward, outward, represented =
             ledger.inward[side], ledger.outward[side], ledger.represented_inward[side]
         valid = if face === nothing
             all(iszero, (inward, outward, represented))
+        elseif HybridPlasmaPIC._open_hall_affine_heat(face)
+            source_time isa Rational{BigInt} && isfinite(source_time) && source_time >= 0 ||
+                throw(ArgumentError("mixed Hall affine heat ledger needs its exact opening time"))
+            flux = face.outward_flux
+            first = HybridPlasmaPIC._open_hall_flux_at(flux, source_time)
+            last = HybridPlasmaPIC._open_hall_flux_at(flux, source_time + duration)
+            net = measure * (first + last) / 2
+            # The signed affine integral is exact over any partition.
+            # Only the latest single RK4 interval has a replayable sign split.
+            directional = !stage_split || outward ==
+                          area * HybridPlasmaPIC._open_hall_affine_outward_quadrature(
+                flux, source_time, duration, 1,
+            )
+            outward - inward == net && directional &&
+                (first < 0 || last < 0 || (iszero(inward) && represented <= 0)) &&
+                (first > 0 || last > 0 || (iszero(outward) && represented >= 0))
         elseif HybridPlasmaPIC._open_hall_prescribed_heat(face)
             ideal = measure * exact(face.outward_flux)
             outward == max(ideal, 0) && inward == max(-ideal, 0) && ideal * represented <= 0
@@ -829,6 +868,7 @@ function _mixed_pencil_thermal_receipt(
     stages,
     h,
     op,
+    source_time,
 )
     z = zero(Rational{BigInt})
     initial, final = _pencil_exact_sum(
@@ -856,7 +896,7 @@ function _mixed_pencil_thermal_receipt(
             side -> sum(coefficients[i] * stages[i].thermal.outward_enthalpy[side] for i = 1:4),
             2,
         )
-        bath = _mixed_pencil_heat_receipt(w.bath_faces, stages, coefficients, h, op)
+        bath = _mixed_pencil_heat_receipt(w.bath_faces, stages, coefficients, h, op, source_time)
         spatial_defect = power - work + sum(faces) + HybridPlasmaPIC._open_hall_bath_outward(bath)
         delta = final - initial
         ledger = HybridPlasmaPIC._OpenHallThermalLedger(
@@ -880,7 +920,7 @@ function _mixed_pencil_thermal_receipt(
             represented_inward = bath.represented_inward,
             storage_defect = map(+, outward, bath.represented_inward),
         )
-        if _mixed_pencil_robin(w.bath_faces)
+        if _mixed_pencil_directional_heat(w.bath_faces)
             boundary_heat = merge(
                 boundary_heat,
                 (

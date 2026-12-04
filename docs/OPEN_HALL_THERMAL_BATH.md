@@ -92,8 +92,8 @@ including when the public clock rounds. Each coarse RK4 trial uses its
 original interval, and each fine half uses its own opening, midpoint and
 closing source times. Only the accepted fine halves add wall heat to the
 ledger. A zero slope selects the constant or insulated configuration.
-The native-pencil solver continues to accept its existing constant and
-Robin face laws.
+The [native-pencil solver](DISTRIBUTED_MIXED_HALL_PIC.md#affine-electron-heat-flux)
+accepts the same affine profile and samples it at its four projected RK4 stages.
 
 For face area `A` over the accepted interval `[a,b]`, the net ideal outward
 heat is exactly `A*(b-a)*(q(a)+q(b))/2`. With a sign change the separate

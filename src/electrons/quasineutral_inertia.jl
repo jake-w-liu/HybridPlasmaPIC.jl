@@ -49,8 +49,7 @@ function _qni_cyclic_solve(diagonal, edge, loads)
     # first node closes the periodic system through a scalar Schur complement.
     size_tail = count - 1
     pivots = diagonal[2:end]
-    border = zeros(_QuasineutralQ, size_tail)
-    border[1], border[end] = edge[1], edge[end]
+    first_edge, last_edge = edge[1], edge[end]
     lower = Vector{_QuasineutralQ}(undef, size_tail - 1)
     for i in eachindex(lower)
         pivots[i] > 0 || throw(ArgumentError("quasineutral field pivot is not positive"))
@@ -58,7 +57,7 @@ function _qni_cyclic_solve(diagonal, edge, loads)
         pivots[i+1] -= lower[i] * edge[i+1]
     end
     pivots[end] > 0 || throw(ArgumentError("quasineutral field pivot is not positive"))
-    function solve_tail(rhs)
+    function solve_tail!(rhs)
         for i in eachindex(lower)
             rhs[i+1] -= lower[i] * rhs[i]
         end
@@ -70,16 +69,21 @@ function _qni_cyclic_solve(diagonal, edge, loads)
         end
         return rhs
     end
-    response = solve_tail(copy(border))
-    schur = diagonal[1] - border[1] * response[1] - border[end] * response[end]
+    response = zeros(_QuasineutralQ, size_tail)
+    response[1], response[end] = first_edge, last_edge
+    solve_tail!(response)
+    schur = diagonal[1] - first_edge * response[1] - last_edge * response[end]
     schur > 0 || throw(ArgumentError("quasineutral field Schur complement is not positive"))
     return map(loads) do load
-        tail = solve_tail(load[2:end])
-        first_value = (load[1] - border[1] * tail[1] - border[end] * tail[end]) / schur
+        # The tail solve and Schur correction can write the result directly.
         output = similar(load)
+        copyto!(output, 2, load, 2, size_tail)
+        tail = view(output, 2:count)
+        solve_tail!(tail)
+        first_value = (load[1] - first_edge * tail[1] - last_edge * tail[end]) / schur
         output[1] = first_value
         for i in eachindex(tail)
-            output[i+1] = tail[i] - response[i] * first_value
+            tail[i] -= response[i] * first_value
         end
         output
     end

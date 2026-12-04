@@ -104,12 +104,17 @@ Julia 1.12.7 and 75 on Julia 1.13.4, with zero package-located findings
 in each job. The new equal-ring exchange still needs direct physics
 and continuation checks.
 [Minimum Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47225950971/job/144680189255) · [Latest Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47225950971/job/144680188624).
-Serial Open Hall now stages affine prescribed heat on the accepted
-dyadic RK4 clock and replays the latest signed heat split. Serial and
+Serial Open Hall stages affine prescribed heat on the accepted dyadic RK4
+clock and replays the latest signed heat split. Its 132 existing Open Hall
+assertions passed on each Julia runtime. Both native pencil variants now
+sample affine heat at their projected RK4 stages. The live-ion generation
+replays heat phase across matching and changed layouts. Direct affine and
+MPI checks remain open. [Hosted serial Open Hall checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47228792860). Serial and
 native pencil antennas stage constant-power reservoir replenishment.
 Adaptive Hall heat now stages periodic Cartesian tensor transport on
 exact leaf overlaps. These implementations have source review.
-Their direct runtime, replay and resource gates remain open.
+The existing antenna suite passed 42,077 assertions on each Julia runtime.
+Direct power, thermal and resource checks remain open. [Hosted antenna checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47228793768).
 [Open Hall heat](OPEN_HALL_THERMAL_BATH.md#affine-prescribed-heat-flux) · [Pencil reservoir](DISTRIBUTED_HYBRID_ANTENNA.md#constant-power-supply) · [Adaptive tensor heat](ADAPTIVE_YEE_HYBRID_PIC.md#constant-tensor-transport).
 The mixed-wall preflight reported 12 package-located checks on both
 runtimes for a possibly absent RNG captured by the axis loop. Minimum
@@ -118,12 +123,20 @@ The repair dispatches deterministic and diffuse contacts before forming
 their axis loops and binds the normalized face pair type. Requalification
 is queued.
 [Minimum Julia witness](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47226515626/job/144682139928) · [Latest Julia witness](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47226515626/job/144682140455) · [Repair preflight](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47230212520).
-The native isothermal CIC hybrid now has a global-cell Coulomb source
+The native isothermal CIC or TSC hybrid now has a global-cell Coulomb source
 with carried Ohm refresh and native schema-10 restart. CUDA electrostatic
 PIC adds periodic TSC with the same stencil for charge and both force
 gathers. Both additions have source review. Actual-rank and NVIDIA runtime
 and restart qualification remain open.
 [Native collisions](DISTRIBUTED_COLLISIONAL_HYBRID.md) · [CUDA electrostatics](CUDA_ELECTROSTATIC.md).
+The finite-mass impact source binds its exact CM threshold, Jacobi draws
+and latest birth phase in schema 15. The finite-mass Yee tensor source
+adds magnetic-axis relaxation with schema-11 replay. Adaptive Yee
+external heat binds the base-cell power profile through remesh.
+The quasineutral electric solver writes its eliminated tail into the
+result storage and still checks each original electric row. Hosted
+qualification and measured costs remain open.
+[Impact source](IONIZING_ELECTROSTATIC.md#finite-mass-impact-recoil) · [Yee tensor](YEE_COLD_ELECTRON_FLUID.md#magnetic-axis-pressure-relaxation) · [External heat](ADAPTIVE_YEE_HYBRID_PIC.md#prescribed-external-electron-heat).
 The following integration stages passive inner and outer annulus restitution
 with schemas 17–20. The wall records ideal normal kinetic loss and velocity
 rounding separately and replays the latest impacted Cartesian trajectories.
@@ -536,6 +549,8 @@ with their original revisions and reflogs pinned. The local receipts are
 `retired-native-hybrid-collision-worker-20261204.tsv`,
 `retired-equivalent-model-worktrees-20261204.jsonl` and
 `retired-reconciled-model-workers-20261204.tsv` under `workspace-cleanup/`.
+`retired-cuda-tsc-and-impact-recoil-workers-20261204.tsv` preserves the
+clean original snapshots for the same CUDA and finite-mass impact features.
 
 The final layout and green-main branch checks are tracked in
 the [workspace workflow](IMPLEMENTATION_WORKFLOW.md#workspace-consolidation).

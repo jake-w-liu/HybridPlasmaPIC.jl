@@ -43,7 +43,8 @@ function _aep_mixed_wall_configuration(walls, seed, policy, periodic::NTuple{3,B
     profile = map(_aep_mixed_wall_pair, walls, periodic)::_AdaptiveYeeMixedWalls
     diffuse = any(pair -> any(face -> face isa _AdaptiveYeeThermalFace, pair), profile)
     if diffuse
-        seed === nothing && throw(ArgumentError("adaptive EMPIC diffuse wall laws require wall_seed"))
+        seed === nothing &&
+            throw(ArgumentError("adaptive EMPIC diffuse wall laws require wall_seed"))
         return profile, _nonnegative_uint64("wall_seed", seed)
     end
     seed === nothing || throw(ArgumentError("adaptive EMPIC wall_seed requires a diffuse face"))
@@ -81,11 +82,8 @@ function _aep_mixed_wall_velocity(
 ) where {T}
     walls = model.wall_laws::_AdaptiveYeeMixedWalls
     topology = model.coupling.topology
-    touching = _aep_touching_pec_faces(
-        point,
-        map(_exact_rational, topology.L),
-        topology.periodic_axes,
-    )
+    touching =
+        _aep_touching_pec_faces(point, map(_exact_rational, topology.L), topology.periodic_axes)
     faces = ntuple(d -> _aep_mixed_face(walls, d, touching[d]), 3)
     diffuse = count(face -> face isa _AdaptiveYeeThermalFace, faces)
     outgoing = if iszero(diffuse)
@@ -102,10 +100,12 @@ function _aep_mixed_wall_velocity(
                 # Already inward and resting passive normals stay constrained.
                 return _aep_mixed_passive_velocity(face, sides[d], incoming[d])
             end
-            temperature = sum(
-                face -> face isa _AdaptiveYeeThermalFace ? face.temperature[d] : zero(_CompositeQ),
-                faces,
-            ) / diffuse
+            temperature =
+                sum(
+                    face ->
+                        face isa _AdaptiveYeeThermalFace ? face.temperature[d] : zero(_CompositeQ),
+                    faces,
+                ) / diffuse
             return _exact_rational(_aep_draw_wall_tangent(T, rng, temperature, mass))
         end
     end

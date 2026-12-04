@@ -28,6 +28,12 @@ const _AYHYMElectronHeat = NamedTuple{
     <:Tuple{Vector{_CompositeQ},Vector{_CompositeQ},Union{Nothing,Vector{_CompositeQ}}},
 }
 
+struct _AYHYMExternalHeating
+    power_density::Union{_CompositeQ,Array{_CompositeQ,3}}
+    per_step::Vector{_CompositeQ}
+    total_per_step::_CompositeQ
+end
+
 const _AYHYMHeatLink = @NamedTuple{left::Int, right::Int, exchange::_CompositeQ}
 const _AYHYMSpitzerHeatLink = @NamedTuple{
     left::Int,
@@ -242,6 +248,7 @@ struct _AdaptiveYeeHybridContext{T<:Union{Float32,Float64},N,C<:AdaptiveYeeCoupl
     phase::_AdaptiveYeeHybridPhase{T}
     remesh::Union{Nothing,_AYHYMPendingRegrid{T}}
     diffusion::Union{Nothing,_AYHYMHeatDiffusion}
+    external_heat::Union{Nothing,_AYHYMExternalHeating}
 end
 
 """
@@ -249,7 +256,7 @@ end
                          dt, edge_atol, face_atol, position_atol, velocity_atol,
                          max_iterations, max_orbit_iterations, resistivity=nothing,
                          electron_heat=nothing, electron_diffusivity=nothing,
-                         electron_heat_flux_cap=nothing)
+                         electron_heat_flux_cap=nothing, electron_heat_power_density=nothing)
 
 Own a synchronized adaptive Yee Hall and mobile-ion phase on a fully
 periodic domain. Supply a fixed charge density or an
@@ -260,6 +267,10 @@ accepted state with `adaptive_yee_hybrid_state(model)`.
 Supply `electron_heat` as a nonnegative initial energy density to
 accumulate resistive heat as exact per-leaf energy. A scalar supplies a
 uniform density, and a vector follows the canonical leaf order.
+`electron_heat_power_density` supplies a fixed nonnegative external heat
+rate per volume. Pass a scalar or a 3D base-cell array. The exact deposited
+energy enters the reservoir before diffusion and is reported separately
+from Joule work.
 `electron_diffusivity` adds conservative thermal diffusion after Joule
 deposition. Supply a nonnegative scalar or one coefficient per Cartesian
 axis, either uniformly or per leaf. Use a named tuple with positive
@@ -308,6 +319,53 @@ function _ayhym_initial_heat(operator, profile)
     all(>=(zero(_CompositeQ)), density) ||
         throw(ArgumentError("adaptive Yee hybrid electron heat density must be nonnegative"))
     return _ayhym_stationary_heat(map(*, density, volumes))
+end
+
+function _ayhym_power_density(value)
+    value isa _AycScalar && isfinite(value) && value >= 0 ||
+        throw(ArgumentError("adaptive Yee external heat power density must be finite and nonnegative"))
+    return _exact_rational(value)
+end
+
+_ayhym_external_heating(mesh, dt, ::Nothing) = nothing
+
+function _ayhym_external_heating(mesh, dt, profile::_AycScalar)
+    density = _ayhym_power_density(profile)
+    return iszero(density) ? nothing : _ayhym_heat_power_stencil(mesh, dt, density)
+end
+
+function _ayhym_external_heating(mesh, dt, profile::AbstractArray{<:Real,3})
+    Base.require_one_based_indexing(profile)
+    size(profile) == mesh.nbase ||
+        throw(DimensionMismatch("adaptive Yee external heat power density must use the base grid"))
+    density = map(_ayhym_power_density, Array(profile))
+    representative = first(density)
+    all(==(representative), density) && return _ayhym_external_heating(mesh, dt, representative)
+    return _ayhym_heat_power_stencil(mesh, dt, density)
+end
+
+function _ayhym_leaf_power_density(profile::Array{_CompositeQ,3}, address::_AYHYMHeatAddress)
+    level, indices = address
+    base_cell = map(index -> ((index - 1) >> level) + 1, indices)
+    return profile[base_cell...]
+end
+
+_ayhym_leaf_power_density(power::_CompositeQ, address) = power
+
+function _ayhym_heat_power_stencil(mesh, dt, density)
+    interval = _exact_rational(dt)
+    per_step = map(mesh.volumes, mesh.addresses) do volume, address
+        interval * volume * _ayhym_leaf_power_density(density, address)
+    end
+    return _AYHYMExternalHeating(density, per_step, sum(per_step))
+end
+
+_ayhym_rebuild_heat_power(mesh, dt, ::Nothing) = nothing
+function _ayhym_rebuild_heat_power(mesh, dt, source::_AYHYMExternalHeating)
+    rebuilt = _ayhym_heat_power_stencil(mesh, dt, source.power_density)
+    rebuilt.total_per_step == source.total_per_step ||
+        throw(ArgumentError("adaptive Yee remesh changed the external heat supply"))
+    return rebuilt
 end
 
 function _ayhym_diffusion_coefficient(value::_AycScalar)
@@ -541,15 +599,11 @@ function _ayhym_tensor_heat_overlaps!(
     return nothing
 end
 
-function _ayhym_heat_diffusion(
-    mesh::CartesianAMRHierarchy{3},
-    dt,
-    law::_AYHYMHeatTensor,
-    flux_cap,
-)
+function _ayhym_heat_diffusion(mesh::CartesianAMRHierarchy{3}, dt, law::_AYHYMHeatTensor, flux_cap)
     periods = map(_exact_rational, mesh.L)
-    0 < law.displacement <= minimum(periods) / 2 ||
-        throw(ArgumentError("adaptive Yee tensor heat displacement exceeds half the shortest period"))
+    0 < law.displacement <= minimum(periods) / 2 || throw(
+        ArgumentError("adaptive Yee tensor heat displacement exceeds half the shortest period"),
+    )
     directions = _ayhym_tensor_heat_directions(law)
     isempty(directions) && return _ayhym_heat_diffusion(mesh, dt, nothing, flux_cap)
     step = _exact_rational(dt)
@@ -728,7 +782,13 @@ function _ayhym_diffuse_heat!(energy::Vector{_CompositeQ}, diffusion::_AYHYMHeat
     return transfer
 end
 
-function _ayhym_advance_heat(energy::Vector{_CompositeQ}, solved, diffusion, resistive::Bool)
+function _ayhym_advance_heat(
+    energy::Vector{_CompositeQ},
+    solved,
+    diffusion,
+    resistive::Bool,
+    external_heat::Union{Nothing,_AYHYMExternalHeating},
+)
     accepted, updated = if resistive
         deposited = get(solved, :leaf_joule_work, nothing)
         deposited isa Vector{_CompositeQ} && length(deposited) == length(energy) ||
@@ -738,6 +798,7 @@ function _ayhym_advance_heat(energy::Vector{_CompositeQ}, solved, diffusion, res
     else
         fill(zero(_CompositeQ), length(energy)), copy(energy)
     end
+    external_heat === nothing || map!(+, updated, updated, external_heat.per_step)
     transfer = diffusion === nothing ? nothing : _ayhym_diffuse_heat!(updated, diffusion)
     return (energy = updated, deposited = accepted, previous = energy), transfer
 end
@@ -803,6 +864,7 @@ function AdaptiveYeeHybridPIC(
     electron_heat = nothing,
     electron_diffusivity::Union{Nothing,_AYHYMHeatDiffusivityInput,AbstractVector,NamedTuple} = nothing,
     electron_heat_flux_cap::Union{Nothing,_AycScalar} = nothing,
+    electron_heat_power_density::Union{Nothing,_AycScalar,AbstractArray{<:Real,3}} = nothing,
 ) where {T}
     _amv_mode(T)
     all(mesh.periodic_axes) ||
@@ -814,11 +876,16 @@ function AdaptiveYeeHybridPIC(
     heat = _ayhym_initial_heat(operator, electron_heat)
     flux_cap = _ayhym_heat_flux_cap(electron_heat_flux_cap)
     diffusion = _ayhym_heat_diffusion(coupling.mesh, stored_dt, electron_diffusivity, flux_cap)
+    external_heat = _ayhym_external_heating(coupling.mesh, stored_dt, electron_heat_power_density)
     diffusion !== nothing &&
         heat === nothing &&
         throw(ArgumentError("adaptive Yee electron diffusion requires an electron heat reservoir"))
+    external_heat !== nothing &&
+        heat === nothing &&
+        throw(ArgumentError("adaptive Yee external power requires an electron heat reservoir"))
     heat !== nothing &&
         diffusion === nothing &&
+        external_heat === nothing &&
         operator._resistivity === nothing &&
         throw(ArgumentError("adaptive Yee electron heat requires resistivity or diffusion"))
     density = _ayhym_density(ion_charge_density, length(operator.topology.addresses))
@@ -845,7 +912,15 @@ function AdaptiveYeeHybridPIC(
         max_orbit_iterations = Int(max_orbit_iterations),
     )
     phase = _ayhym_phase(zero(T), 0, initial, nothing, heat, _ayhym_stationary_diffusion(diffusion))
-    context = _AdaptiveYeeHybridContext(operator, coupling, density, phase, nothing, diffusion)
+    context = _AdaptiveYeeHybridContext(
+        operator,
+        coupling,
+        density,
+        phase,
+        nothing,
+        diffusion,
+        external_heat,
+    )
     return AdaptiveYeeHybridPIC{T,typeof(density)}(
         controls,
         stored_dt,
@@ -895,13 +970,21 @@ function _ayhym_advance(context::_AdaptiveYeeHybridContext, controls, stored_dt)
     solved.current.charge_before == old.current.charge_after ||
         throw(ArgumentError("adaptive Yee hybrid step does not start at its accepted charge"))
     previous = (; old.magnetic, old.ions)
-    diffusion = context.diffusion
+    diffusion, external_heat = context.diffusion, context.external_heat
     resistive = operator._resistivity !== nothing
     candidate_heat, transfer =
         heat === nothing ? (nothing, nothing) :
-        _ayhym_advance_heat(heat.energy, solved, diffusion, resistive)
+        _ayhym_advance_heat(heat.energy, solved, diffusion, resistive, external_heat)
     candidate = _ayhym_phase(next_time, next_step, solved, previous, candidate_heat, transfer)
-    return _AdaptiveYeeHybridContext(operator, coupling, density, candidate, nothing, diffusion)
+    return _AdaptiveYeeHybridContext(
+        operator,
+        coupling,
+        density,
+        candidate,
+        nothing,
+        diffusion,
+        external_heat,
+    )
 end
 
 function step!(model::AdaptiveYeeHybridPIC{T}, dt::_AycScalar = model.dt) where {T}
@@ -935,6 +1018,16 @@ function adaptive_yee_hybrid_state(model::AdaptiveYeeHybridPIC)
     try
         context = model._state[]
         state = (; model.dt, _ayhym_phase_data(context.phase)...)
+        source = context.external_heat
+        if source !== nothing
+            external = (
+                power_density = source.power_density,
+                next_leaf_supply = source.per_step,
+                last_supply = iszero(state.step) ? zero(_CompositeQ) : source.total_per_step,
+                cumulative_supply = state.step * source.total_per_step,
+            )
+            state = (; state..., electron_external_heat = external)
+        end
         remesh = context.remesh
         remesh === nothing && return deepcopy(state)
         pending = (;
