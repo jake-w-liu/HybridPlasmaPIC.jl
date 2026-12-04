@@ -118,6 +118,15 @@ precisions during adaptive ion storage. The repair admits matching
 receipts and rounds velocities using the actual represented step scalar.
 [Minimum Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47239878124/job/144728488472) · [Latest Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47239878124/job/144728488652).
 
+The balanced electromagnetic current preflight on Julia 1.13.4 reported
+two package-located findings. One was the pressure receipt already
+identified above. The other was an inferred `Nothing` reaching the
+inverse transform's `BigInt` assertion. The corrected path admits
+all three factors as a typed tuple before starting any inverse transform.
+The existing compiler caps and direct extreme-range acceptance stay open
+on this revision.
+[Latest Julia compiler diagnostics](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47240806545/job/144731590852).
+
 The subsequent source snapshot `3f24e646` passed all 286 existing
 preflight assertions on each runtime, with 85 and 76 total JET findings
 and zero package-located findings. It includes the rotating mixed walls,
