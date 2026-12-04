@@ -73,7 +73,9 @@ function _mhy_owned_grid(st)
         w.raw...,
         w.trial...,
         Iterators.flatten(w.rates)...,
+        w.lapJ...,
         fft.modes,
+        fft.full,
         fft.forward...,
         fft.inverse...,
     )
@@ -147,12 +149,28 @@ end
 _mhy_shape_tag(::_MES.CIC) = :nodal_cic
 _mhy_shape_tag(::_MES.TSC) = :nodal_tsc
 
+# Ohmic and hyper-resistive coefficients are exact Float64 model values. The
+# native solver admits only a nonnegative zero or a normal Float32 that keeps a
+# nonzero coefficient nonzero. Signed zero is normalized to +0 so a zero
+# coefficient reproduces the former constant-zero operand bit for bit.
+function _mhy_coefficient(name, value)
+    represented = Float32(value)
+    isfinite(value) &&
+        _MES._stored_nonnegative(value) &&
+        _mes_supported(represented) &&
+        (_MES._particle_stored_zero(value) || !_mes_zero(represented)) ||
+        throw(ArgumentError("$_MHY_CONTEXT $name must be zero or a nonnegative normal Float32"))
+    return _mes_zero(represented) ? 0.0f0 : represented
+end
+
 function _mhy_configuration(n, L, model, owners, dt, NB, shape = _MES.CIC())
     h = _mvm_parameter("hybrid dt", dt)
     NB > 0 && NB <= typemax(Int) || throw(ArgumentError("$_MHY_CONTEXT NB must be a positive Int"))
     nb = Int(NB)
-    all(_MES._particle_stored_zero, (model.η, model.ηH, model.de2)) ||
-        throw(ArgumentError("$_MHY_CONTEXT requires η=ηH=de2=0"))
+    _MES._particle_stored_zero(model.de2) ||
+        throw(ArgumentError("$_MHY_CONTEXT requires de2=0 (no electron inertia)"))
+    eta = _mhy_coefficient("η", model.η)
+    etaH = _mhy_coefficient("ηH", model.ηH)
     Te = model.closure.Te
     _mes_supported(Te) && Te >= 0 ||
         throw(ArgumentError("$_MHY_CONTEXT requires nonnegative zero or normal Te"))
@@ -172,8 +190,13 @@ function _mhy_configuration(n, L, model, owners, dt, NB, shape = _MES.CIC())
     grid = _MES.SpectralOperators._fourier_metadata((n,), (L,))
     modes = imag.(only(grid.ik))
     dx = only(grid.dx)
-    _mes_supported(dx) && dx > 0 && all(_mes_supported, modes) ||
+    # The Laplacian symbol -k² uses the full table, Nyquist included.
+    full = only(grid.kfull)
+    _mes_supported(dx) && dx > 0 && all(_mes_supported, modes) && all(_mes_supported, full) ||
         throw(ArgumentError("$_MHY_CONTEXT spectral grid exceeds its native range"))
+    if !iszero(etaH) && !_mes_supported(maximum(abs, full)^2)
+        throw(ArgumentError("$_MHY_CONTEXT hyper-resistive squared wavenumber exceeds Float32"))
+    end
     factors = Tuple((ps.q, ps.m) for ps in owners)
     half_kick = map(factors) do (q, m)
         q > 0 || throw(ArgumentError("$_MHY_CONTEXT requires positive ion charges"))
@@ -189,6 +212,8 @@ function _mhy_configuration(n, L, model, owners, dt, NB, shape = _MES.CIC())
         dt = h,
         NB = nb,
         Te = Te,
+        eta = eta,
+        etaH = etaH,
         nfloor = floor,
         original_nfloor = model.nfloor,
         species = factors,
@@ -197,7 +222,7 @@ function _mhy_configuration(n, L, model, owners, dt, NB, shape = _MES.CIC())
         coupling = _mhy_shape_tag(shape),
         motion = :leapfrog_boris_frozen_midpoint_and_carried_euler,
     )
-    return cfg, tableau, modes
+    return cfg, tableau, modes, full
 end
 
 function _mhy_seed(B, n, dev)
@@ -263,15 +288,16 @@ function _MES.metal_hybrid_stepper(
             throw(ArgumentError("$_MHY_CONTEXT particle count exceeds its index range"))
         foreach(a -> _mes_storage_leaf(a, particles, dev; owner = _MHY_CONTEXT), _mes_binding(ps))
     end
-    cfg, tableau, modes = _mhy_configuration(count, length_x, model, owners, dt, NB, shape)
+    cfg, tableau, modes, full = _mhy_configuration(count, length_x, model, owners, dt, NB, shape)
     return _mes_batch() do
         fields = _mhy_fields(count, _mhy_seed(B, count, dev))
-        fft = _mhy_fft(count, modes)
+        fft = _mhy_fft(count, modes, full)
         work = (
             frozen = _mhy_frozen_moments(count),
             raw = ntuple(_ -> _mes_float(count), 4),
             trial = _mhy_vector(count),
             rates = ntuple(_ -> _mhy_vector(count), 4),
+            lapJ = _mhy_vector(count),
         )
         motion = _MHYMotion[_mhy_motion(length(ps.weight)) for ps in owners]
         st = _ResidentMetalHybrid(
@@ -330,18 +356,31 @@ function _mhy_prepare_pressure!(st, workspace, density)
     return nothing
 end
 
+# E = -u_i × B + (J × B)/n + η J - ηH ∇²J - ∇p_e/n with J = ∇×B. In D1,
+# J_x = 0 and the even real symbol -k² maps one packed transform of
+# J_y + i J_z to ∇²J_y + i ∇²J_z. A zero ηH passes no Laplacian operand.
 function _mhy_ohm_fields!(st, workspace, B, ui)
+    cfg = st.configuration
     _mhy_curl!(st, workspace.J, B, 1.0f0)
+    lap = nothing
+    if !iszero(cfg.etaH)
+        lap = st.work.lapJ
+        fill!(lap[1], 0.0f0)
+        _mhy_laplacian!(st, lap[2], lap[3], workspace.J[2], workspace.J[3])
+    end
     _mes_launch!(
         st,
         _mhy_ohm!,
-        only(st.configuration.n),
+        only(cfg.n),
         workspace.E,
         ui,
         B,
         workspace.J,
         workspace.gradp,
         workspace.ninv,
+        cfg.eta,
+        cfg.etaH,
+        lap,
     )
     return nothing
 end

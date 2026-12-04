@@ -3,11 +3,12 @@ struct _MetalHybridFFT
     cosine::_MESF
     sine::_MESF
     modes::_MESF
+    full::_MESF
     forward::NTuple{2,_MESF}
     inverse::NTuple{2,_MESF}
 end
 
-function _mhy_fft(n, modes)
+function _mhy_fft(n, modes, full)
     shift = 32 - trailing_zeros(n)
     reverse = [(bitreverse(UInt32(j)) >> shift) + UInt32(1) for j = 0:(n-1)]
     cosine = Float32[cospi(2 * j / n) for j = 0:(n÷2-1)]
@@ -17,6 +18,7 @@ function _mhy_fft(n, modes)
         _mes_upload(cosine),
         _mes_upload(sine),
         _mes_upload(modes),
+        _mes_upload(full),
         _mvm_pair(n),
         _mvm_pair(n),
     )
@@ -71,6 +73,26 @@ function _mhy_derivative_modes!(flag, count, output, input, remap, modes)
     return nothing
 end
 
+# The Laplacian symbol -k² is real and even, so it acts on the real and
+# imaginary parts independently: no swap is needed, unlike the derivative.
+# The full table keeps the Nyquist wavenumber; output is bit-reversed for the
+# in-place inverse butterflies, as in the derivative mode kernel.
+function _mhy_laplacian_modes!(flag, count, output, input, remap, full)
+    i = _mes_index()
+    if i <= count && !_mes_failed(flag)
+        ops = _MetalYeeBorisOps(flag)
+        @inbounds begin
+            source = Int(remap[i])
+            k = full[source]
+            for c = 1:2
+                scaled = _MES._scalar_mul(ops, input[c][source], k)
+                output[c][i] = -_MES._scalar_mul(ops, scaled, k)
+            end
+        end
+    end
+    return nothing
+end
+
 function _mhy_store_fft!(flag, count, real_out, imaginary_out, values, signs)
     i = _mes_index()
     if i <= count && !_mes_failed(flag)
@@ -112,6 +134,18 @@ function _mhy_derivative!(st, out, other_out, field, other_field, signs)
     _mes_launch!(st, _mhy_derivative_modes!, n, fft.inverse, fft.forward, fft.reverse, fft.modes)
     _mhy_transform!(st, fft.inverse, 1.0f0)
     _mes_launch!(st, _mhy_store_fft!, n, out, other_out, fft.inverse, signs)
+    return nothing
+end
+
+# Writes ∇²a to `out_real` and ∇²b to `out_imaginary` through one packed
+# complex transform of a + i b.
+function _mhy_laplacian!(st, out_real, out_imaginary, field_real, field_imaginary)
+    n, fft = only(st.configuration.n), st.fft
+    _mes_launch!(st, _mhy_load_fft!, n, fft.forward, fft.reverse, field_real, field_imaginary)
+    _mhy_transform!(st, fft.forward, -1.0f0)
+    _mes_launch!(st, _mhy_laplacian_modes!, n, fft.inverse, fft.forward, fft.reverse, fft.full)
+    _mhy_transform!(st, fft.inverse, 1.0f0)
+    _mes_launch!(st, _mhy_store_fft!, n, out_real, out_imaginary, fft.inverse, (1.0f0, 1.0f0))
     return nothing
 end
 

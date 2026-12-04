@@ -188,7 +188,10 @@ function _mhy_pressure!(flag, count, pe, ninv, n, Te, nfloor)
     return nothing
 end
 
-function _mhy_ohm!(flag, count, E, ui, B, J, gradp, ninv)
+# `lap` is `nothing` when ηH is zero. The zero hyper operand then reproduces the
+# ideal kernel's constant-zero arithmetic exactly; with η = 0 the Ohmic product
+# is likewise the former zero operand times the current.
+function _mhy_ohm!(flag, count, E, ui, B, J, gradp, ninv, eta, etaH, lap)
     i = _mes_index()
     if i <= count && !_mes_failed(flag)
         @inbounds begin
@@ -197,6 +200,7 @@ function _mhy_ohm!(flag, count, E, ui, B, J, gradp, ninv)
             j = (J[1][i], J[2][i], J[3][i])
             inverse, pressure = ninv[i], gradp[i]
             z = 0.0f0
+            hyper = lap === nothing ? (z, z, z) : (lap[1][i], lap[2][i], lap[3][i])
             ops = _MetalYeeBorisOps(flag)
             ex = _MES._ohm_scalar_native(
                 u[2],
@@ -206,10 +210,10 @@ function _mhy_ohm!(flag, count, E, ui, B, J, gradp, ninv)
                 j[2],
                 j[3],
                 inverse,
-                z,
+                eta,
                 j[1],
-                z,
-                z,
+                etaH,
+                hyper[1],
                 pressure,
                 ops,
             )
@@ -221,10 +225,10 @@ function _mhy_ohm!(flag, count, E, ui, B, J, gradp, ninv)
                 j[3],
                 j[1],
                 inverse,
-                z,
+                eta,
                 j[2],
-                z,
-                z,
+                etaH,
+                hyper[2],
                 nothing,
                 ops,
             )
@@ -236,10 +240,10 @@ function _mhy_ohm!(flag, count, E, ui, B, J, gradp, ninv)
                 j[1],
                 j[2],
                 inverse,
-                z,
+                eta,
                 j[3],
-                z,
-                z,
+                etaH,
+                hyper[3],
                 nothing,
                 ops,
             )

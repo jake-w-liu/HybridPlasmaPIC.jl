@@ -12,6 +12,27 @@ const _MHY_CHECKPOINT_KEYS = (
 )
 const _MHY_FIELD_KEYS = (:n, :ui, :B, :E, :J, :pe, :gradp, :ninv)
 
+# Schemas 3 (CIC) and 4 (TSC) bind the Ohmic and hyper-resistive coefficients.
+# Schemas 1 and 2 predate them and were written only by ideal (η = ηH = 0)
+# states, so they restore only into such a state, compared against the current
+# configuration without the two coefficient keys (order and types retained).
+_mhy_schema(::_MES.CIC) = 3
+_mhy_schema(::_MES.TSC) = 4
+const _MHY_RESISTIVE_KEYS = (:eta, :etaH)
+
+function _mhy_saved_configuration(schema, saved, cfg, shape)
+    expected = if schema === _mhy_schema(shape)
+        cfg
+    elseif schema === _mes_schema(shape) && iszero(cfg.eta) && iszero(cfg.etaH)
+        Base.structdiff(cfg, NamedTuple{_MHY_RESISTIVE_KEYS})
+    else
+        throw(ArgumentError("$_MHY_CONTEXT checkpoint schema differs"))
+    end
+    typeof(saved) === typeof(expected) && isequal(saved, expected) ||
+        throw(ArgumentError("$_MHY_CONTEXT checkpoint configuration differs"))
+    return nothing
+end
+
 function _mhy_validate_host_fields(f, cfg)
     _mvm_checkpoint_record(f, _MHY_FIELD_KEYS; owner = _MHY_CONTEXT)
     f.ui isa NTuple{3,Vector{Float32}} &&
@@ -33,11 +54,9 @@ end
 function _MES._validate_checkpoint_state(s, st::_ResidentMetalHybrid)
     _mvm_checkpoint_record(s, _MHY_CHECKPOINT_KEYS; owner = _MHY_CONTEXT)
     cfg = st.configuration
-    s.integrator === :metal_hybrid_d1 &&
-        s.schema === _mes_schema(st.shape) &&
-        typeof(s.configuration) === typeof(cfg) &&
-        isequal(s.configuration, cfg) ||
-        throw(ArgumentError("$_MHY_CONTEXT checkpoint family, schema or configuration differs"))
+    s.integrator === :metal_hybrid_d1 ||
+        throw(ArgumentError("$_MHY_CONTEXT checkpoint family differs"))
+    _mhy_saved_configuration(s.schema, s.configuration, cfg, st.shape)
     _mhy_phase(cfg, s.time, s.step)
     isequal(s.time, _MES._fixed_step_replayed_time(cfg.dt, s.step)) ||
         throw(ArgumentError("$_MHY_CONTEXT checkpoint clock differs from its fixed step history"))
@@ -95,7 +114,7 @@ function _mhy_snapshot_locked(st)
         throw(ArgumentError("$_MHY_CONTEXT runtime provenance is unavailable"))
     saved = (
         integrator = :metal_hybrid_d1,
-        schema = _mes_schema(st.shape),
+        schema = _mhy_schema(st.shape),
         configuration = cfg,
         velocity_phase = iszero(st.step) ? :loaded_integer : :integer_fields_half_velocity,
         velocity_offset = iszero(st.step) ? 0.0f0 : -cfg.dt / 2.0f0,
