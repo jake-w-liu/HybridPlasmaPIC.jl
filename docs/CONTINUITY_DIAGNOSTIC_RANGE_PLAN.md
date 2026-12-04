@@ -190,13 +190,14 @@ rounding. The recovered DC current is the exact sum of the raw current. Only
 non-DC all-null effective wavevectors are zeroed. Modes with some zero
 wavevector components keep their transverse current.
 
-Each inverse component is admitted if the largest odd denominator factor
-already present in its spectrum is divisible by every other odd factor there.
-After multiplication by that factor the spectrum is dyadic. The grid's
-normalized inverse supplies `1/N`, and division by the odd factor restores
-physical units before the final conversion to the field precision. This
-construction retains every bit of each admitted projected coefficient without
-building a least common multiple of unrelated denominators.
+Each inverse component scales its spectrum by an exact common odd denominator.
+Use the largest odd factor already present when all other odd factors divide
+it. Otherwise, build their least common multiple up to one additional
+potential binary band. The scaled spectrum is dyadic. The grid's normalized
+inverse supplies `1/N`, and division by the common denominator restores
+physical units before conversion to the field precision. The native path
+handles spectra whose exact common denominator exceeds the bound.
+[Bound and arithmetic](EMPIC_RANGE_PLAN.md).
 
 The existing native FFT and modal order stays in use for ordinary data and
 when that bounded denominator condition fails. The completed current is copied
