@@ -1,3 +1,11 @@
+struct _YeeEMPlateContact{V<:Union{_YeeLayerQ,NTuple{3,_YeeLayerQ}}}
+    face::Int
+    elapsed::_YeeLayerQ
+    ordinal::Int
+    incoming::V
+    departure::V
+end
+
 _ye_reflected_normal(normal, ::Nothing, face) = -normal
 _ye_reflected_normal(normal, coefficients::NTuple{2,_YeeLayerQ}, face) =
     -coefficients[face] * normal
@@ -70,7 +78,20 @@ function _ye_record_reflection!(
     return wall_heat - rounding
 end
 
-function _ye_record_reflected_contact!(contacts, marker, hit, mass, stored, position_rounding)
+function _ye_record_reflected_contact!(
+    contacts,
+    marker,
+    hit::_YeeEMPlateContact{_YeeLayerQ},
+    mass,
+    stored,
+    position_rounding,
+)
+    contacts isa Union{
+        Vector{_YeeEMSpecularContact},
+        Vector{_YeeEMRestitutionContact},
+        Vector{_YeeEMMultiReflectionContact},
+    } && (stored === nothing || stored isa _YeeLayerQ) ||
+        throw(ArgumentError("electromagnetic normal wall contact differs from its receipt"))
     impulse_end = stored === nothing ? hit.departure : stored
     contact = merge(
         marker,
@@ -85,13 +106,16 @@ function _ye_record_reflected_contact!(contacts, marker, hit, mass, stored, posi
 end
 
 function _ye_record_reflected_contact!(
-    contacts::Vector{_YeeEMMixedReflectionContact},
+    contacts,
     marker,
-    hit,
+    hit::_YeeEMPlateContact{NTuple{3,_YeeLayerQ}},
     mass,
     stored,
     position_rounding,
 )
+    contacts isa Vector{_YeeEMMixedReflectionContact} &&
+        (stored === nothing || stored isa NTuple{3,_YeeLayerQ}) ||
+        throw(ArgumentError("electromagnetic Cartesian wall contact differs from its receipt"))
     velocity = stored === nothing ? hit.departure : stored
     impulse = map((u, v) -> mass * (u - v), hit.incoming, velocity)
     heat = mass * (sum(abs2, hit.incoming) - sum(abs2, hit.departure)) / 2
@@ -281,7 +305,11 @@ function _ye_specular_drift!(
                     stored = _ye_store_reflected_normal(T, normal, previous.face)
                     # Both tangents are already stored scalars from the opening
                     # kick or the last diffuse draw. Only the normal rounds here.
-                    outgoing = mixed === nothing ? Q(stored) : (Q(stored), map(Q, tangent)...)
+                    outgoing = if previous isa _YeeEMPlateContact{_YeeLayerQ}
+                        Q(stored)
+                    else
+                        (Q(stored), map(Q, tangent)...)
+                    end
                     last_loss = _ye_record_reflected_contact!(
                         contacts,
                         marker,
@@ -291,7 +319,7 @@ function _ye_specular_drift!(
                         finish - ideal,
                     )
                     if last_loss !== nothing
-                        measured = if mixed === nothing
+                        measured = if outgoing isa _YeeLayerQ
                             mass * (initial_normal^2 - Q(stored)^2) / 2
                         else
                             start_velocity = (initial_normal, map(Q, initial_tangent)...)
@@ -322,11 +350,11 @@ function _ye_specular_drift!(
                     zero(limit),
                 )
             end
+            ordinal = hit_count + 1
             if mixed === nothing
                 departure = _ye_reflected_normal(normal, coefficients, face)
-                previous = (face = face, elapsed = closed, incoming = normal, departure = departure)
+                previous = _YeeEMPlateContact(face, closed, ordinal, normal, departure)
             else
-                ordinal = hit_count + 1
                 departure, next_tangent = _ye_mixed_plate_departure(
                     T,
                     mixed,
@@ -338,12 +366,12 @@ function _ye_specular_drift!(
                     tangent,
                     Q(ps.m),
                 )
-                previous = (
-                    face = face,
-                    elapsed = closed,
-                    ordinal = ordinal,
-                    incoming = (normal, map(Q, tangent)...),
-                    departure = (departure, map(Q, next_tangent)...),
+                previous = _YeeEMPlateContact(
+                    face,
+                    closed,
+                    ordinal,
+                    (normal, map(Q, tangent)...),
+                    (departure, map(Q, next_tangent)...),
                 )
                 tangent = next_tangent
                 transverse_per_time = map(v -> charge_per_length * Q(v), tangent)
