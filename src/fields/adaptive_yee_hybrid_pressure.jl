@@ -28,8 +28,9 @@ _ayhy_pressure_setting(form::_AdaptiveYeeBarotropicPressure) = form.coefficient
 
 function _ayhy_pressure_coefficient(value)
     value === nothing && return nothing
-    value isa _AycScalar && isfinite(value) && value >= 0 ||
-        throw(ArgumentError("adaptive Yee barotropic pressure needs a finite nonnegative coefficient"))
+    value isa _AycScalar && isfinite(value) && value >= 0 || throw(
+        ArgumentError("adaptive Yee barotropic pressure needs a finite nonnegative coefficient"),
+    )
     return iszero(value) ? nothing : _exact_rational(value)
 end
 
@@ -55,15 +56,17 @@ function _ayhy_pressure_form(coupling, background, coefficient::_CompositeQ)
         for tet in tets
             local_volume = tet.volume / 4
             for row in tet.nodal, (node, basis) in row
-                basis >= 0 ||
-                    throw(ArgumentError("adaptive Yee pressure requires nonnegative nodal basis lifts"))
+                basis >= 0 || throw(
+                    ArgumentError("adaptive Yee pressure requires nonnegative nodal basis lifts"),
+                )
                 weight = local_volume * basis
                 volumes[node] += weight
                 charge[node] += weight * density
             end
         end
     end
-    all(>(z), volumes) && all(>(z), charge) &&
+    all(>(z), volumes) &&
+        all(>(z), charge) &&
         sum(volumes) == sum(topology.cell_volumes) &&
         sum(charge) == _ayh_dot(background.values, topology.cell_volumes) ||
         throw(ArgumentError("adaptive Yee pressure nodal volumes or background do not close"))
@@ -81,8 +84,11 @@ function _ayhy_pressure_exchange(pressure::_AdaptiveYeeBarotropicPressure, topol
         v, fixed = pressure.volumes[i], pressure.background_charge[i]
         n0 = (current.charge_before[i] + fixed) / v
         n1 = (current.charge_after[i] + fixed) / v
-        n0 > 0 && n1 > 0 ||
-            throw(ArgumentError("adaptive Yee barotropic pressure requires positive nodal endpoint densities"))
+        n0 > 0 && n1 > 0 || throw(
+            ArgumentError(
+                "adaptive Yee barotropic pressure requires positive nodal endpoint densities",
+            ),
+        )
         midpoint_enthalpy[i] = k * (n0 + n1) / 2
         squared_before += v * n0^2
         squared_after += v * n1^2
@@ -98,6 +104,10 @@ function _ayhy_pressure_exchange(pressure::_AdaptiveYeeBarotropicPressure, topol
     ion_work == -energy_change && all(iszero, adaptive_yee_curl(topology, electric)) ||
         throw(ArgumentError("adaptive Yee pressure broke its exact work or curl identity"))
     return _AdaptiveYeePressureExchange((
-        electric, energy_before, energy_after, energy_change, ion_work,
+        electric,
+        energy_before,
+        energy_after,
+        energy_change,
+        ion_work,
     ))
 end

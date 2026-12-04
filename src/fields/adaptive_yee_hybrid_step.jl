@@ -99,8 +99,8 @@ function _ayhy_trial(
     )
     hall = _ayhi_complete_induction(operator, ideal, ampere, ohmic)
     pressure_exchange = _ayhy_pressure_exchange(pressure, topology, current)
-    target = pressure_exchange === nothing ? hall.electric :
-             hall.electric + pressure_exchange.electric
+    target =
+        pressure_exchange === nothing ? hall.electric : hall.electric + pressure_exchange.electric
     edge_residual = exact_electric - target
     face_residual = increment - h * hall.magnetic_rate
     return (;
@@ -201,7 +201,8 @@ function _ayhy_work(operator, before::Vector{_CompositeQ}, accepted, h::_Composi
         ohmic = accepted.ohmic
         joule_work = ohmic === nothing ? zero(_CompositeQ) : h * ohmic.power
         magnetic_applied_work = -h * _ayh_dot(hall.current_load, accepted.exact_electric)
-        pressure === nothing || iszero(_ayh_dot(hall.current_load, pressure.electric)) ||
+        pressure === nothing ||
+            iszero(_ayh_dot(hall.current_load, pressure.electric)) ||
             throw(ArgumentError("adaptive Yee barotropic pressure did work on the Ampère current"))
         h * hall.magnetic_energy_rate == -ideal_ion_work - joule_work ||
             throw(ArgumentError("adaptive Yee hybrid ideal Hall and ion powers do not pair"))
@@ -214,7 +215,9 @@ function _ayhy_work(operator, before::Vector{_CompositeQ}, accepted, h::_Composi
     total_energy_change = magnetic_energy_change + ion.kinetic_change
     orbit_residual_work = ion.velocity_residual_work + ion.drift_residual_work
     field_residual_work = face_residual_work + edge_residual_work
-    ion.ion_electric_work == applied_ion_work == ideal_ion_work + pressure_work + edge_residual_work &&
+    ion.ion_electric_work ==
+    applied_ion_work ==
+    ideal_ion_work + pressure_work + edge_residual_work &&
         ion.kinetic_change == applied_ion_work + orbit_residual_work &&
         magnetic_energy_change ==
         magnetic_applied_work ==
@@ -412,10 +415,27 @@ function _ayhy_step(
     limit = Int(max_iterations)
     proposed = Vector{T}(undef, length(electric))
     for iteration = 1:limit
-        trial = _ayhy_trial(operator, coupling, before, input, electric, density, pressure, orbit_controls)
+        trial = _ayhy_trial(
+            operator,
+            coupling,
+            before,
+            input,
+            electric,
+            density,
+            pressure,
+            orbit_controls,
+        )
         if _ayhy_within_tolerances(trial, edge_tolerance, face_tolerance)
-            accepted =
-                _ayhy_trial(operator, coupling, before, input, electric, density, pressure, orbit_controls)
+            accepted = _ayhy_trial(
+                operator,
+                coupling,
+                before,
+                input,
+                electric,
+                density,
+                pressure,
+                orbit_controls,
+            )
             _ayhy_within_tolerances(accepted, edge_tolerance, face_tolerance) ||
                 throw(ErrorException("adaptive Yee hybrid step failed fresh residual checks"))
             return _ayhy_result(

@@ -12,7 +12,12 @@ const _AYHYM_REGRID_REPORT_FIELDS = (
 const _AYHYM_REGRID_CHECKPOINT_POLICY = :periodic_completed_remesh_v1
 
 function _ayhym_checkpoint_format(
-    operator, density, heating::Bool, diffusion, external_heat, electron_pressure = nothing,
+    operator,
+    density,
+    heating::Bool,
+    diffusion,
+    external_heat,
+    electron_pressure = nothing,
 )
     electron_pressure === nothing || return (37, :periodic_barotropic_path_density_v1)
     if external_heat !== nothing

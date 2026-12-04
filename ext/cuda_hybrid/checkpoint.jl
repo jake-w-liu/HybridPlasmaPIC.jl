@@ -44,7 +44,9 @@ end
 
 function _ch_host_state(s, st)
     _ch_keys(s, _CH_SNAPSHOT_KEYS)
-    s.integrator === :cuda_hybrid_d1 && s.schema === _ch_schema(st.shape) && s.policy === _CH_POLICY ||
+    s.integrator === :cuda_hybrid_d1 &&
+        s.schema === _ch_schema(st.shape) &&
+        s.policy === _CH_POLICY ||
         throw(ArgumentError("unsupported CUDA hybrid checkpoint family/schema/policy"))
     typeof(s.configuration) === typeof(st.configuration) &&
         isequal(s.configuration, st.configuration) ||
