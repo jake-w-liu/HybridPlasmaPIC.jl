@@ -97,6 +97,56 @@ and their difference. The projected field and thermal reports cover
 the same real step. A failed projection, rate, pressure or endpoint
 density check leaves the complete published state unchanged.
 
+## Field controller
+
+By default each step accepts one projected RK4 field and pressure advance
+of length `h`. Pass an integer `max_levels` to use the serial
+`OpenHallHybrid` dyadic step-doubling controller instead:
+
+```julia
+sim = distributed_mixed_hall_pic(op, physics, local_ions, B;
+                                 max_levels = 3, field_rtol = 1e-8, field_atol = 0)
+```
+
+Level `L = 0, 1, …, max_levels` splits the step into `2^L` segments of
+length `δ = h/2^L`. Each segment advances one RK4 step of `δ` (coarse) and
+two of `δ/2` (fine) from the same base with the accepted ion moments held
+fixed. With exact global maxima over all owned nodes it accepts the fine
+result when
+
+    max |B_coarse − B_fine| ≤ field_atol + field_rtol · max(max|B_base|, max|B_fine|)
+
+and, for evolved pressure,
+`max |p_coarse − p_fine| ≤ pressure_atol + pressure_rtol · max(p_base, p_fine)`.
+The fine result becomes the next segment base. A failed segment restarts
+the step from the accepted field at the next level. A level whose `δ`
+breaks the explicit conduction or Robin heat bound on any rank is skipped.
+Unset tolerances default to `field_rtol = sqrt(eps(T))`, `field_atol = 0`,
+`pressure_rtol = sqrt(eps(T))` and `pressure_atol = 0`. The pressure
+tolerances are rejected for isothermal electrons. The field tolerances must
+satisfy `field_rtol < 1` and define a positive gate, and
+`max_levels < 8*sizeof(Int) - 2`.
+
+Every accept or reject decision uses identical reduced values on all
+ranks. If no level passes, every rank throws
+`OpenHallControllerError(max_levels, :trial_limit, detail)`. An invalid
+dyadic duration throws `OpenHallControllerError(level, :duration, err)`.
+Unlike serial, an exception inside one RK4 trial (projection
+nonconvergence, a nonfinite stage) is not retried at the next level: it
+reaches the originating rank as `ArgumentError` and the other ranks as
+`ErrorException`, so it rejects the whole step. In each case the
+published state stays unchanged.
+
+`report.field` sums the exact magnetic, face, thermal, conduction and
+boundary heat receipts of the `2^(L+1)` accepted fine RK4 calls. Endpoint
+energies come from the first and last call, so all ledger identities hold
+for the whole step. An affine heat face reports its directional stage
+quadrature over those `2^(L+1)` equal intervals. `report.field.controller`
+holds `level`, `segments = 2^L` and the exact worst-segment `error`,
+`tolerance`, `pressure_error` and `pressure_tolerance` (pressure values
+are zero for isothermal electrons). Each segment costs three field
+advances.
+
 ## Ion injection
 
 Pass `sources` in species order with a `(low, high)` pair for each
@@ -190,6 +240,12 @@ thermal and affine-flux combinations as the even schemas 2–16. Both
 layouts bind the exact face profiles together with the reservoir configuration,
 elapsed source time, carry and IDs. An active relaxing Robin bath adds 24 to
 the corresponding schema ID and retains the same exact heat-phase ledger.
+An active field controller adds 48 to the schema ID (schemas 49–96 mirror
+1–48). The manifest binds `max_levels` and the four tolerances. The
+reader checks the saved level against `max_levels`, `segments = 2^level`,
+the exact discrepancy gates and the directional heat quadrature over
+`2^(level+1)` intervals. A controlled simulation restores only
+controlled checkpoints, and a default simulation only schemas 1–48.
 Constant-source checkpoint schemas
 retain their existing fields. Continuation uses the bound Xoshiro runtime.
 The reader recomputes the carry and last birth counts from exact
@@ -218,4 +274,5 @@ flat-dose tie, zero-exposure preservation and changed-profile rejection,
 an oblique aligned-heat front across an unequal pencil boundary, TSC gathers and moments at both x endpoints and across
 transverse owner boundaries, checkpoint continuation on the same or changed
 layout with each shape and closure, rejection of corrupted or mismatched
-checkpoints, late collective rollback and complete-call cost.
+checkpoints, late collective rollback, controlled step-doubling levels
+and complete-call cost.

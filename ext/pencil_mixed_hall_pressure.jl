@@ -227,7 +227,9 @@ end
 
 @inline _mixed_pencil_x_region(i, n) = HybridPlasmaPIC._open_hall_end_node(i, n) ? 1 : 2
 
-function _mixed_pencil_conduction_gate(work, bath_faces, density, gamma, h, op)
+# Return the first owned node whose explicit conduction or Robin exchange
+# bound fails for duration `h`, or `nothing` when every owned node is admitted.
+function _mixed_pencil_conduction_violation(work, bath_faces, density, gamma, h, op)
     robin = _mixed_pencil_robin(bath_faces)
     work === nothing && !robin && return nothing
     exact = HybridPlasmaPIC._exact_rational
@@ -247,12 +249,18 @@ function _mixed_pencil_conduction_gate(work, bath_faces, density, gamma, h, op)
     for I in CartesianIndices(density)
         region = I[1] == 1 ? 1 : I[1] == op.n[1] ? 3 : 2
         value, threshold = exact(density[I]), thresholds[region]
-        (strict ? value > threshold : value >= threshold) || throw(
-            ArgumentError(
-                "distributed mixed Hall electron heat exchange exceeds its explicit timestep bound at owned index $I",
-            ),
-        )
+        (strict ? value > threshold : value >= threshold) || return I
     end
+    return nothing
+end
+
+function _mixed_pencil_conduction_gate(work, bath_faces, density, gamma, h, op)
+    violation = _mixed_pencil_conduction_violation(work, bath_faces, density, gamma, h, op)
+    violation === nothing || throw(
+        ArgumentError(
+            "distributed mixed Hall electron heat exchange exceeds its explicit timestep bound at owned index $violation",
+        ),
+    )
     return nothing
 end
 
@@ -809,7 +817,9 @@ function _mixed_pencil_validate_heat_ledger(
     op,
     source_time = nothing;
     stage_split = true,
+    count::Int = 1,
 )
+    count > 0 || throw(ArgumentError("mixed Hall heat ledger needs a positive RK4 interval count"))
     all(
         >=(0),
         (
@@ -849,16 +859,17 @@ function _mixed_pencil_validate_heat_ledger(
             first = HybridPlasmaPIC._open_hall_flux_at(flux, source_time)
             last = HybridPlasmaPIC._open_hall_flux_at(flux, source_time + duration)
             net = measure * (first + last) / 2
-            # The signed affine integral is exact over any partition.
-            # Only the latest single RK4 interval has a replayable sign split.
+            # The signed affine integral is exact over any partition. Only the
+            # latest step has a replayable sign split: `count` equal RK4
+            # intervals of width duration/count, as accepted by the controller.
             directional =
                 !stage_split ||
                 outward ==
                 area * HybridPlasmaPIC._open_hall_affine_outward_quadrature(
                     flux,
                     source_time,
-                    duration,
-                    1,
+                    duration / count,
+                    count,
                 )
             outward - inward == net &&
                 directional &&

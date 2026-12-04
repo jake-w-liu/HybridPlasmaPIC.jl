@@ -87,9 +87,19 @@ function _mixed_pic_checkpoint_config(sim::_DistributedMixedHallPIC)
         base = merge(base, (schema = 16 + div(base.schema, 2),))
     end
     if thermal !== nothing && _mixed_pencil_relaxing_bath(thermal.bath_faces)
-        return merge(base, (schema = base.schema + 24, heat_policy = :relaxing_robin_source_time_rk4_v1))
+        base = merge(base, (schema = base.schema + 24, heat_policy = :relaxing_robin_source_time_rk4_v1))
     end
-    return base
+    controller = sim.controller
+    controller === nothing && return base
+    # Schemas 49-96 mirror 1-48 with the step-doubling controller bound.
+    return merge(
+        base,
+        (
+            schema = base.schema + 48,
+            controller = controller,
+            controller_policy = :native_step_doubling_projected_rk4_v1,
+        ),
+    )
 end
 
 function _mixed_pic_checkpoint_keys(record, required)
@@ -131,7 +141,7 @@ function _mixed_pic_checkpoint_exchange(record)
     return a
 end
 
-function _mixed_pic_checkpoint_thermal(data, sim, h, source_time)
+function _mixed_pic_checkpoint_thermal(data, sim, h, source_time, count)
     work = sim.work.thermal
     names = (:energy_before, :energy_after, :ledger)
     work.conduction === nothing || (names = (names..., :conduction))
@@ -196,7 +206,7 @@ function _mixed_pic_checkpoint_thermal(data, sim, h, source_time)
         staged = merge(staged, (boundary_heat = heat,))
         decoded =
             HybridPlasmaPIC._OpenHallBathLedger(incoming, removed, represented, ideal, stored)
-        _mixed_pencil_validate_heat_ledger(decoded, bath_faces, h, sim.op, source_time)
+        _mixed_pencil_validate_heat_ledger(decoded, bath_faces, h, sim.op, source_time; count)
     end
     HybridPlasmaPIC._open_hall_finite_scalars((before, after))
     HybridPlasmaPIC._open_hall_thermal_ledger_valid(ledger, bath)
@@ -254,15 +264,47 @@ function _mixed_pic_checkpoint_heat_history(phase, last, opening, faces, op)
     return nothing
 end
 
+# Validate the accepted step-doubling level and its exact discrepancy gates.
+# Return the number of equal RK4 intervals composing the last step.
+function _mixed_pic_checkpoint_controller(record, controller, h, evolving)
+    _mixed_pic_checkpoint_keys(
+        record,
+        (:level, :segments, :error, :tolerance, :pressure_error, :pressure_tolerance),
+    )
+    level = record.level
+    level isa Int && 0 <= level <= controller.max_levels && record.segments === Int(1) << level ||
+        throw(ArgumentError("mixed Hall checkpoint controller level is outside its limits"))
+    HybridPlasmaPIC._open_hall_pair_duration(h, level)
+    gates = (record.error, record.tolerance, record.pressure_error, record.pressure_tolerance)
+    all(x -> x isa Rational{BigInt}, gates) ||
+        throw(ArgumentError("mixed Hall checkpoint controller gates must be exact scalars"))
+    HybridPlasmaPIC._open_hall_finite_scalars(gates)
+    error, tolerance, pressure_error, pressure_tolerance = gates
+    0 <= error <= tolerance &&
+        0 <= pressure_error <= pressure_tolerance &&
+        (evolving || (iszero(pressure_error) && iszero(pressure_tolerance))) ||
+        throw(ArgumentError("mixed Hall checkpoint controller gates are inconsistent"))
+    return Base.checked_mul(2, Int(1) << level)
+end
+
 function _mixed_pic_checkpoint_field(data, sim, time, step, heat_phase)
     names = (:dt, :magnetic_energy_before, :magnetic_energy_after, :field, :faces)
     thermal_work = sim.work.thermal
     thermal_work === nothing || (names = (names..., :thermal))
+    sim.controller === nothing || (names = (names..., :controller))
     _mixed_pic_checkpoint_keys(data, names)
     h = data.dt
     h isa typeof(time) && isfinite(h) && 0 < h <= time ||
         throw(ArgumentError("mixed Hall checkpoint needs a positive grid-precision step duration"))
     HybridPlasmaPIC._require_resolved_dt("mixed Hall checkpoint", h)
+    count =
+        sim.controller === nothing ? 1 :
+        _mixed_pic_checkpoint_controller(
+            data.controller,
+            sim.controller,
+            h,
+            thermal_work !== nothing,
+        )
     source_time =
         heat_phase === nothing ? nothing :
         _mixed_pic_checkpoint_heat_opening(heat_phase, h, time, step)
@@ -297,7 +339,7 @@ function _mixed_pic_checkpoint_field(data, sim, time, step, heat_phase)
     end
     staged = merge(data, (field = ledger,))
     thermal_work === nothing && return staged
-    thermal = _mixed_pic_checkpoint_thermal(data.thermal, sim, h, source_time)
+    thermal = _mixed_pic_checkpoint_thermal(data.thermal, sim, h, source_time, count)
     if heat_phase !== nothing && source_time !== nothing
         last = _mixed_pencil_directional_ledger(thermal.boundary_heat)
         _mixed_pic_checkpoint_heat_history(

@@ -55,7 +55,7 @@ function _mixed_pencil_next_heat(
     return proposed
 end
 
-struct _DistributedMixedHallPIC{O,M,W,L,C,R,S,A<:_PencilPICShape} <: HybridPlasmaPIC.AbstractModel
+struct _DistributedMixedHallPIC{O,M,W,L,C,R,S,A<:_PencilPICShape,K} <: HybridPlasmaPIC.AbstractModel
     op::O
     physics::M
     work::W
@@ -64,6 +64,68 @@ struct _DistributedMixedHallPIC{O,M,W,L,C,R,S,A<:_PencilPICShape} <: HybridPlasm
     reservoir::R
     state::Base.RefValue{S}
     shape::A
+    # `nothing` keeps one projected RK4 field advance per step. Otherwise the
+    # admitted step-doubling limits and grid-precision tolerances.
+    controller::K
+end
+
+# Validate the optional field/pressure controller with the serial open Hall
+# rules. Pressure tolerances apply only to evolved pressure.
+function _mixed_pencil_controller(
+    ::Type{T},
+    max_levels,
+    field_rtol,
+    field_atol,
+    pressure_rtol,
+    pressure_atol,
+    evolving::Bool,
+) where {T}
+    if max_levels === nothing
+        all(isnothing, (field_rtol, field_atol, pressure_rtol, pressure_atol)) || throw(
+            ArgumentError("mixed Hall PIC controller tolerances require max_levels"),
+        )
+        return nothing
+    end
+    levels = HybridPlasmaPIC._open_hall_limit("max_levels", max_levels)
+    # Segment counts and level shifts must fit their concrete Int storage.
+    levels < 8sizeof(Int) - 2 ||
+        throw(ArgumentError("mixed Hall PIC max_levels exceeds checked segment-count range"))
+    Base.checked_sub(Base.checked_mul(2, Int(1) << levels), 1)
+    function tolerance(name, value, default)
+        value === nothing && return default
+        value isa Real || throw(ArgumentError("mixed Hall PIC $name must be real"))
+        return value
+    end
+    rtol = tolerance("field_rtol", field_rtol, sqrt(eps(T)))
+    atol = tolerance("field_atol", field_atol, zero(T))
+    r = HybridPlasmaPIC._require_finite_nonnegative_real("field_rtol", rtol, T)
+    a = HybridPlasmaPIC._require_finite_nonnegative_real("field_atol", atol, T)
+    r < 1 && (r > 0 || a > 0) && (iszero(rtol) || r > 0) && (iszero(atol) || a > 0) || throw(
+        ArgumentError(
+            "mixed Hall PIC field tolerances must survive conversion and define a positive gate",
+        ),
+    )
+    if evolving
+        prtol = tolerance("pressure_rtol", pressure_rtol, sqrt(eps(T)))
+        patol = tolerance("pressure_atol", pressure_atol, zero(T))
+        pr = HybridPlasmaPIC._require_finite_nonnegative_real("pressure_rtol", prtol, T)
+        pa = HybridPlasmaPIC._require_finite_nonnegative_real("pressure_atol", patol, T)
+        (iszero(prtol) || pr > 0) && (iszero(patol) || pa > 0) || throw(
+            ArgumentError("mixed Hall PIC pressure tolerance disappears at grid precision"),
+        )
+    else
+        pressure_rtol === nothing && pressure_atol === nothing || throw(
+            ArgumentError("mixed Hall PIC pressure tolerances require evolving electron pressure"),
+        )
+        pr = pa = zero(T)
+    end
+    return (
+        max_levels = levels,
+        field_rtol = r,
+        field_atol = a,
+        pressure_rtol = pr,
+        pressure_atol = pa,
+    )
 end
 
 function _mixed_pencil_pic_moments(op, species, layout, floor; shape = HybridPlasmaPIC.CIC())
@@ -121,7 +183,9 @@ end
 """
     distributed_mixed_hall_pic(op, physics, species, B; shape=CIC(), pressure=nothing,
                                electron_inflow_pressure=nothing, sources=nothing,
-                               source_flux_profiles=nothing, ...)
+                               source_flux_profiles=nothing, max_levels=nothing,
+                               field_rtol=nothing, field_atol=nothing,
+                               pressure_rtol=nothing, pressure_atol=nothing, ...)
 
 Initialize a rank-owned D2/D3 Hall PIC state. Use the same `CIC()` or `TSC()`
 shape on each rank. It folds at physical x endpoints and wraps transversely.
@@ -134,6 +198,13 @@ outgoing particle centers and have independent magnetic and thermal conditions.
 The transverse dimensions are periodic. Supply explicit source records and a
 reservoir seed to inject ions. Optional `source_flux_profiles` assigns
 independent time-dependent flux multipliers to source faces.
+An integer `max_levels` enables the serial open Hall dyadic step-doubling
+controller for the field and evolved pressure advance. Each accepted level
+`L` uses `2^L` paired RK4 segments and reports their exact composed work.
+Unset tolerances then default to `field_rtol=sqrt(eps(T))`, `field_atol=0`
+and, for evolving electrons only, `pressure_rtol=sqrt(eps(T))` and
+`pressure_atol=0`. Leave `max_levels` and all four tolerances `nothing`
+for one projected RK4 advance per step.
 See `docs/DISTRIBUTED_MIXED_HALL_PIC.md`.
 """
 function HybridPlasmaPIC.distributed_mixed_hall_pic(
@@ -163,6 +234,11 @@ function HybridPlasmaPIC.distributed_mixed_hall_pic(
     work_rtol = 100eps(T),
     work_atol = zero(T),
     maxiter = 200,
+    max_levels = nothing,
+    field_rtol = nothing,
+    field_atol = nothing,
+    pressure_rtol = nothing,
+    pressure_atol = nothing,
 ) where {D,T}
     requested_settings = (rtol, atol, work_rtol, work_atol, state_rtol, state_atol, maxiter)
     config = _agree_configuration(op.comm, _MIXED_PENCIL_PIC) do
@@ -194,9 +270,18 @@ function HybridPlasmaPIC.distributed_mixed_hall_pic(
             )
         floor = HybridPlasmaPIC._require_finite_positive_real("nfloor", physics.nfloor, T)
         controls = HybridPlasmaPIC._mixed_projection_controls(T, requested_settings...)
-        floor, controls, closure, _pencil_shape_tag(shape)
+        controller = _mixed_pencil_controller(
+            T,
+            max_levels,
+            field_rtol,
+            field_atol,
+            pressure_rtol,
+            pressure_atol,
+            pressure !== nothing,
+        )
+        floor, controls, closure, _pencil_shape_tag(shape), controller
     end
-    floor, controls = config[1], config[2]
+    floor, controls, controller = config[1], config[2], config[5]
     init_options = (
         rtol = HybridPlasmaPIC._from_exact(T, controls.rtol),
         atol = HybridPlasmaPIC._from_exact(T, controls.atol),
@@ -283,6 +368,7 @@ function HybridPlasmaPIC.distributed_mixed_hall_pic(
             reservoir,
             Ref(snapshot),
             shape,
+            controller,
         )
     end
 end
@@ -470,29 +556,58 @@ function HybridPlasmaPIC.step!(sim::_DistributedMixedHallPIC, dt::Real)
     plan =
         reservoir === nothing ? nothing :
         _mixed_pencil_reservoir_plan(reservoir, old.reservoir_phase, h, old.totals.count, op)
-    B, pe = HybridPlasmaPIC._mpi_collective_stage(
+    controller = sim.controller
+    B, pe, scratch = HybridPlasmaPIC._mpi_collective_stage(
         op.comm,
         _MIXED_PENCIL_PIC,
         "field candidate allocation",
     ) do
-        magnetic = ntuple(_ -> HybridPlasmaPIC.distributed_field(op), 3)
-        return magnetic, work.thermal === nothing ? nothing : HybridPlasmaPIC.distributed_field(op)
+        scalar_field() = HybridPlasmaPIC.distributed_field(op)
+        vector_field() = ntuple(_ -> scalar_field(), 3)
+        evolving = work.thermal !== nothing
+        trials =
+            controller === nothing ? nothing :
+            (
+                coarse = vector_field(),
+                half = vector_field(),
+                fine = vector_field(),
+                pressure = evolving ?
+                           (coarse = scalar_field(), half = scalar_field(), fine = scalar_field()) :
+                           nothing,
+            )
+        return vector_field(), evolving ? scalar_field() : nothing, trials
     end
     f = old.fields
-    pressure = pe === nothing ? nothing : (out = pe, input = f.pe)
-    field = _mixed_pencil_advance!(
-        B,
-        f.B,
-        f.n,
-        f.ui,
-        physics,
-        op,
-        work,
-        h,
-        sim.settings,
-        pressure,
-        source_time,
-    )
+    field = if controller === nothing
+        pressure = pe === nothing ? nothing : (out = pe, input = f.pe)
+        _mixed_pencil_advance!(
+            B,
+            f.B,
+            f.n,
+            f.ui,
+            physics,
+            op,
+            work,
+            h,
+            sim.settings,
+            pressure,
+            source_time,
+        )
+    else
+        _mixed_pencil_controlled_advance!(
+            B,
+            pe,
+            f,
+            physics,
+            op,
+            work,
+            h,
+            sim.settings,
+            source_time,
+            controller,
+            scratch,
+        )
+    end
     force = _mixed_pencil_hall_electric!(B, f.n, f.ui, physics, op, work.sat.hall; pressure = pe)
     gathered = _mixed_pencil_gather_particles(op, old.species, sim.layout, force.E, B; shape)
     retained, transport = HybridPlasmaPIC._mpi_collective_stage(

@@ -1,0 +1,311 @@
+using HybridPlasmaPIC, PencilArrays, PencilFFTs, MPI, Test
+
+# Native mixed Hall PIC step-doubling controller. The independent oracle is the
+# public fixed-moment advance on the same operator: a controlled step must equal
+# the fine sequence of public RK4 calls bit for bit and sum their exact receipts.
+
+const _MHC_TARGETS = ((0.25, 0.125), (0.25, 0.0625))
+const _MHC_SPEEDS = (0.5, 0.25)
+const _MHC_FLUX = (intercept = -1 / 32, slope = 12.0)
+
+# Ions at the 8 x 8 cell centres with weight dx*dy deposit unit CIC density at
+# every node, including the half-volume x faces.
+function _mhc_ions(comm)
+    origin = MPI.Comm_rank(comm) == 0
+    ps = ParticleSet{2,Float64}(origin ? 64 : 0; q = 1, m = 1)
+    if origin
+        p = 0
+        for j = 1:8, i = 1:8
+            p += 1
+            ps.x[1][p], ps.x[2][p] = (i - 1 / 2) / 8, (j - 1 / 2) / 8
+            ps.weight[p] = 1 / 64
+            ps.id[p], ps.tag[p] = UInt64(p), UInt32(p)
+        end
+    end
+    return [ps]
+end
+
+# Divergence-free tangential profile (Bx = 0, By = By(x)) with transverse Bz.
+function _mhc_field(op)
+    B = ntuple(_ -> distributed_field(op), 3)
+    profiles = (
+        nothing,
+        I -> 1 / 4 + cospi((I[1] - 1) / 4) / 16,
+        I -> 1 / 8 + sinpi((I[1] - 1) / 8) / 16 + cospi((I[2] - 1) / 4) / 32,
+    )
+    for c = 2:3
+        values = PencilArrays.global_view(B[c])
+        for I in CartesianIndices(values)
+            values[I] = profiles[c](Tuple(I))
+        end
+    end
+    return B
+end
+
+function _mhc_model(comm; evolving = false, kwargs...)
+    op = distributed_mixed_shock_operators((9, 8), (1.0, 1.0); comm)
+    B = _mhc_field(op)
+    if evolving
+        physics = HybridModel(EvolvingElectrons(5 / 3); nfloor = 1 / 16)
+        pressure = distributed_field(op)
+        fill!(parent(pressure), 1 / 8)
+        thermal = (
+            pressure = pressure,
+            electron_inflow_pressure = (1 / 8, 1 / 8),
+            electron_thermal_bath = ((outward_flux = _MHC_FLUX,), nothing),
+        )
+    else
+        physics = HybridModel(IsothermalElectrons(1 / 8); nfloor = 1 / 16)
+        thermal = NamedTuple()
+    end
+    sim = distributed_mixed_hall_pic(
+        op,
+        physics,
+        _mhc_ions(comm),
+        B;
+        targets = _MHC_TARGETS,
+        sat_speeds = _MHC_SPEEDS,
+        thermal...,
+        kwargs...,
+    )
+    return op, physics, sim
+end
+
+_mhc_bits(fields) = map(a -> copy(reinterpret(UInt64, parent(a))), fields)
+
+function _mhc_copy(op, fields)
+    return map(fields) do source
+        out = distributed_field(op)
+        copyto!(parent(out), parent(source))
+        out
+    end
+end
+
+function _mhc_global_max_difference(a, b, comm)
+    local_max = maximum(c -> maximum(abs, parent(a[c]) .- parent(b[c])), 1:3)
+    return MPI.Allreduce(local_max, MPI.MAX, comm)
+end
+
+# Exact composite stage quadrature of the positive (sign = 1) or negative
+# (sign = -1) part of an affine outward flux over `count` RK4 intervals.
+function _mhc_affine_stage_sum(flux, opening, duration, count, sign)
+    Q = HybridPlasmaPIC._exact_rational
+    value(s) = max(sign * (Q(flux.intercept) + Q(flux.slope) * s), 0)
+    width = duration / count
+    total = zero(Rational{BigInt})
+    for k = 0:(count-1)
+        left = opening + k * width
+        total += width * (value(left) + 4 * value(left + width / 2) + value(left + width)) / 6
+    end
+    return total
+end
+
+@testset "Native mixed Hall PIC step-doubling controller" begin
+    ensure_mpi_initialized!()
+    comm = MPI.COMM_WORLD
+    rank = MPI.Comm_rank(comm)
+    ext = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICPencilFFTSExt)
+    wire = ext._mixed_pic_checkpoint_wire
+    Q = HybridPlasmaPIC._exact_rational
+    h = 1 / 256
+
+    @testset "Admission" begin
+        for kwargs in (
+            (field_rtol = 1e-8,),
+            (max_levels = -1,),
+            (max_levels = 0, field_rtol = 1.0),
+            (max_levels = 0, field_rtol = 0.0, field_atol = 0.0),
+            (max_levels = 8 * sizeof(Int) - 2,),
+            (max_levels = 0, pressure_rtol = 1e-8),
+        )
+            @test_throws ArgumentError _mhc_model(comm; kwargs...)
+        end
+        @test_throws ArgumentError _mhc_model(comm; evolving = true, pressure_atol = 1e-8)
+        _, _, legacy = _mhc_model(comm)
+        @test legacy.controller === nothing
+        configuration = ext._mixed_pic_checkpoint_config(legacy)
+        @test configuration.schema == 1 && !haskey(configuration, :controller)
+        step!(legacy, h)
+        @test !haskey(mixed_hall_pic_state(legacy).report.field, :controller)
+    end
+
+    # Level-0 discrepancy from the public fixed-moment advance.
+    op, physics, probe = _mhc_model(comm; max_levels = 0, field_rtol = 0.5)
+    start = mixed_hall_pic_state(probe)
+    work = distributed_mixed_hall_step_workspace(
+        op;
+        targets = _MHC_TARGETS,
+        sat_speeds = _MHC_SPEEDS,
+    )
+    B0, n0, ui0 = _mhc_copy(op, start.fields.B), start.fields.n, start.fields.ui
+    vector() = ntuple(_ -> distributed_field(op), 3)
+    coarse, half, fine = vector(), vector(), vector()
+    advance_mixed_hall_field!(coarse, B0, n0, ui0, physics, op, work, h)
+    r1 = advance_mixed_hall_field!(half, B0, n0, ui0, physics, op, work, h / 2)
+    r2 = advance_mixed_hall_field!(fine, half, n0, ui0, physics, op, work, h / 2)
+    quarters = vector()
+    copies = _mhc_copy(op, B0)
+    receipts = map(1:4) do _
+        receipt = advance_mixed_hall_field!(quarters, copies, n0, ui0, physics, op, work, h / 4)
+        copies = _mhc_copy(op, quarters)
+        receipt
+    end
+    discrepancy = _mhc_global_max_difference(coarse, fine, comm)
+    @test discrepancy > 0
+    local_scale = maximum(
+        c -> max(maximum(abs, parent(B0[c])), maximum(abs, parent(fine[c]))),
+        1:3,
+    )
+    scale = MPI.Allreduce(local_scale, MPI.MAX, comm)
+
+    @testset "Level 0 accepts the public fine pair" begin
+        # The probe owns `op`; it is idle while the oracle above runs.
+        step!(probe, h)
+        state = mixed_hall_pic_state(probe)
+        report = state.report.field
+        @test report.controller.level == 0 && report.controller.segments == 1
+        @test report.dt === h && state.step == 1
+        @test _mhc_bits(state.fields.B) == _mhc_bits(fine)
+        @test isequal(
+            wire(report.field),
+            wire(HybridPlasmaPIC._open_hall_field_add(r1.field, r2.field)),
+        )
+        @test report.magnetic_energy_before == r1.magnetic_energy_before
+        @test report.magnetic_energy_after == r2.magnetic_energy_after
+        @test report.faces.sat_work == map(+, r1.faces.sat_work, r2.faces.sat_work)
+        # Coarse-fine differences of nearby values are exact (Sterbenz), so
+        # the controller's exact maximum matches the oracle to rounding.
+        @test abs(Float64(report.controller.error) - discrepancy) <= 4eps(discrepancy)
+        @test report.controller.tolerance == Q(0.5) * Q(scale)
+        @test 0 < report.controller.error <= report.controller.tolerance
+        @test iszero(report.controller.pressure_error)
+        @test iszero(report.controller.pressure_tolerance)
+        configuration = ext._mixed_pic_checkpoint_config(probe)
+        @test configuration.schema == 49
+        @test configuration.controller.max_levels == 0
+    end
+
+    @testset "Tolerance above the discrepancy accepts level 0" begin
+        _, _, above = _mhc_model(comm; max_levels = 0, field_rtol = 0.0, field_atol = 2discrepancy)
+        step!(above, h)
+        report = mixed_hall_pic_state(above).report.field
+        @test report.controller.level == 0
+        @test report.controller.tolerance == Q(2discrepancy)
+        @test _mhc_bits(mixed_hall_pic_state(above).fields.B) == _mhc_bits(fine)
+    end
+
+    @testset "Tolerance below the discrepancy accepts level 1" begin
+        _, _, below = _mhc_model(comm; max_levels = 1, field_rtol = 0.0, field_atol = discrepancy / 2)
+        step!(below, h)
+        state = mixed_hall_pic_state(below)
+        report = state.report.field
+        @test report.controller.level == 1 && report.controller.segments == 2
+        @test report.controller.error <= report.controller.tolerance == Q(discrepancy / 2)
+        @test report.dt === h
+        @test _mhc_bits(state.fields.B) == _mhc_bits(quarters)
+        total = foldl(
+            HybridPlasmaPIC._open_hall_field_add,
+            map(r -> r.field, receipts);
+            init = HybridPlasmaPIC._OpenHallFieldLedger(),
+        )
+        @test isequal(wire(report.field), wire(total))
+        @test report.magnetic_energy_before == receipts[1].magnetic_energy_before
+        @test report.magnetic_energy_after == receipts[4].magnetic_energy_after
+    end
+
+    @testset "Exhausted levels reject the step on every rank" begin
+        _, _, strict = _mhc_model(comm; max_levels = 0, field_rtol = 0.0, field_atol = 1e-300)
+        before = mixed_hall_pic_state(strict)
+        bits = _mhc_bits((before.fields.B..., before.fields.E..., before.fields.n))
+        positions = map(ps -> map(copy, ps.x), before.species)
+        caught = try
+            step!(strict, h)
+            nothing
+        catch err
+            err isa OpenHallControllerError || rethrow()
+            err
+        end
+        @test caught isa OpenHallControllerError
+        @test caught.level == 0 && caught.reason === :trial_limit
+        @test mixed_hall_pic_state(strict) === before
+        @test _mhc_bits((before.fields.B..., before.fields.E..., before.fields.n)) == bits
+        @test map(ps -> map(copy, ps.x), before.species) == positions
+        @test MPI.Allreduce(1, +, comm) == MPI.Comm_size(comm)
+    end
+
+    @testset "Evolved pressure, affine heat quadrature and restart" begin
+        _, _, measured = _mhc_model(
+            comm;
+            evolving = true,
+            max_levels = 0,
+            field_rtol = 1e-3,
+            pressure_rtol = 1e-3,
+        )
+        step!(measured, h)
+        level0 = mixed_hall_pic_state(measured).report.field.controller
+        @test level0.level == 0 && level0.pressure_error > 0
+        _, _, sim = _mhc_model(
+            comm;
+            evolving = true,
+            max_levels = 2,
+            field_rtol = 1e-3,
+            pressure_rtol = 0.0,
+            pressure_atol = Float64(level0.pressure_error) / 2,
+        )
+        step!(sim, h)
+        state = mixed_hall_pic_state(sim)
+        field = state.report.field
+        L = field.controller.level
+        @test 1 <= L <= 2 && field.controller.segments == 1 << L
+        @test field.controller.pressure_error <= field.controller.pressure_tolerance
+        intervals = 2 << L
+        heat = field.thermal.boundary_heat
+        # Face area dy * ny = 1/8 * 8 = 1.
+        removed = _mhc_affine_stage_sum(_MHC_FLUX, Q(0), Q(h), intervals, 1)
+        supplied = _mhc_affine_stage_sum(_MHC_FLUX, Q(0), Q(h), intervals, -1)
+        @test removed > 0 && supplied > 0
+        @test heat.ideal_removed[1] == removed
+        @test heat.ideal_inward[1] == supplied
+        net = Q(h) * (2 * Q(_MHC_FLUX.intercept) + Q(_MHC_FLUX.slope) * Q(h)) / 2
+        @test heat.ideal_outward[1] == removed - supplied == net
+        @test all(iszero, (heat.ideal_removed[2], heat.ideal_inward[2]))
+        @test state.heat_phase.elapsed == Q(h)
+        @test state.heat_phase.cumulative.outward[1] == removed
+        @test field.thermal.energy_after - field.thermal.energy_before ==
+              field.thermal.ledger.delta_energy
+
+        configuration = ext._mixed_pic_checkpoint_config(sim)
+        @test configuration.schema == 57
+        @test configuration.controller_policy === :native_step_doubling_projected_rk4_v1
+        directory = MPI.bcast(rank == 0 ? mktempdir() : "", 0, comm)
+        try
+            save_mpi_checkpoint(directory, sim)
+            for repartition in (false, true)
+                _, _, restored = _mhc_model(
+                    comm;
+                    evolving = true,
+                    max_levels = 2,
+                    field_rtol = 1e-3,
+                    pressure_rtol = 0.0,
+                    pressure_atol = Float64(level0.pressure_error) / 2,
+                )
+                @test load_mpi_checkpoint!(restored, directory; repartition) === restored
+                loaded = mixed_hall_pic_state(restored)
+                @test loaded.time === state.time && loaded.step == state.step
+                @test _mhc_bits((loaded.fields.B..., loaded.fields.pe)) ==
+                      _mhc_bits((state.fields.B..., state.fields.pe))
+                @test isequal(wire(loaded.report), wire(state.report))
+                @test isequal(wire(loaded.heat_phase), wire(state.heat_phase))
+                step!(restored, h)
+                @test mixed_hall_pic_state(restored).report.field.controller.level in 0:2
+                @test mixed_hall_pic_state(restored).step == 2
+            end
+            # A legacy simulation rejects the controlled configuration.
+            _, _, legacy = _mhc_model(comm; evolving = true)
+            @test_throws ArgumentError load_mpi_checkpoint!(legacy, directory)
+        finally
+            MPI.Barrier(comm)
+            rank == 0 && rm(directory; recursive = true)
+        end
+    end
+end

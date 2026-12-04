@@ -524,3 +524,338 @@ function _mixed_pencil_advance!(
     end
     return report
 end
+
+# Exact addends of one step-doubling receipt. Each value is an exact scalar
+# or a (low, high) face pair, so every composed identity stays linear.
+_mixed_pencil_receipt_add(a::Rational{BigInt}, b::Rational{BigInt}) = a + b
+_mixed_pencil_receipt_add(a::NTuple{2,Rational{BigInt}}, b::NTuple{2,Rational{BigInt}}) =
+    map(+, a, b)
+
+# Directional bath ledger of a (possibly composed) thermal boundary receipt.
+# Constant-flux faces without Robin or affine laws keep one sign per face.
+function _mixed_pencil_receipt_bath(heat, faces)
+    z = zero(Rational{BigInt})
+    if _mixed_pencil_directional_heat(faces)
+        return HybridPlasmaPIC._OpenHallBathLedger(
+            heat.ideal_inward,
+            heat.ideal_removed,
+            heat.represented_inward,
+            heat.ideal_joint_entropy,
+            heat.represented_joint_entropy,
+        )
+    end
+    return HybridPlasmaPIC._OpenHallBathLedger(
+        map(x -> max(z, -x), heat.ideal_outward),
+        map(x -> max(z, x), heat.ideal_outward),
+        heat.represented_inward,
+        z,
+        z,
+    )
+end
+
+# Join two consecutive accepted advance receipts. The second call starts
+# from the stored output of the first, so endpoint energies telescope.
+function _mixed_pencil_compose_advance(a, b)
+    keys(a) == keys(b) ||
+        throw(ArgumentError("mixed Hall controller receipts must share their active channels"))
+    a.magnetic_energy_after == b.magnetic_energy_before || throw(
+        ArgumentError("mixed Hall controller magnetic receipts are not consecutive"),
+    )
+    report = (
+        dt = a.dt,
+        magnetic_energy_before = a.magnetic_energy_before,
+        magnetic_energy_after = b.magnetic_energy_after,
+        field = HybridPlasmaPIC._open_hall_field_add(a.field, b.field),
+        faces = map(_mixed_pencil_receipt_add, a.faces, b.faces),
+    )
+    haskey(a, :thermal) || return report
+    x, y = a.thermal, b.thermal
+    keys(x) == keys(y) && x.energy_after == y.energy_before || throw(
+        ArgumentError("mixed Hall controller thermal receipts are not consecutive"),
+    )
+    thermal = (
+        energy_before = x.energy_before,
+        energy_after = y.energy_after,
+        ledger = HybridPlasmaPIC._open_hall_thermal_add(x.ledger, y.ledger),
+    )
+    if haskey(x, :conduction)
+        conduction = HybridPlasmaPIC._open_hall_conduction_add(x.conduction, y.conduction)
+        thermal = merge(thermal, (; conduction))
+    end
+    if haskey(x, :boundary_heat)
+        keys(x.boundary_heat) == keys(y.boundary_heat) || throw(
+            ArgumentError("mixed Hall controller boundary heat receipts differ in policy"),
+        )
+        boundary_heat = map(_mixed_pencil_receipt_add, x.boundary_heat, y.boundary_heat)
+        thermal = merge(thermal, (; boundary_heat))
+    end
+    return merge(report, (; thermal))
+end
+
+# Recheck the composed exact identities that a checkpoint later replays.
+function _mixed_pencil_validate_composed(report, thermal_work, h, op, source_time, count)
+    HybridPlasmaPIC._open_hall_field_ledger_valid(report.field)
+    faces = report.faces
+    report.magnetic_energy_after - report.magnetic_energy_before ==
+    report.field.delta_magnetic &&
+        sum(faces.outward_poynting) == report.field.outward_poynting &&
+        sum(faces.sat_work) == report.field.sat_work &&
+        sum(faces.assembly_work) == report.field.assembly_work &&
+        map(-, faces.sat_work, faces.ideal_sat_work) == faces.sat_rounding_work || throw(
+        ArgumentError("mixed Hall controller magnetic receipt does not close"),
+    )
+    haskey(report, :thermal) || return nothing
+    thermal = report.thermal
+    thermal.energy_after - thermal.energy_before == thermal.ledger.delta_energy ||
+        throw(ArgumentError("mixed Hall controller electron energy receipt does not close"))
+    bath = if haskey(thermal, :boundary_heat)
+        heat = thermal.boundary_heat
+        heat.storage_defect == map(+, heat.ideal_outward, heat.represented_inward) || throw(
+            ArgumentError("mixed Hall controller boundary heat identities are inconsistent"),
+        )
+        decoded = _mixed_pencil_receipt_bath(heat, thermal_work.bath_faces)
+        decoded.outward .- decoded.inward == heat.ideal_outward || throw(
+            ArgumentError("mixed Hall controller boundary heat identities are inconsistent"),
+        )
+        _mixed_pencil_validate_heat_ledger(
+            decoded,
+            thermal_work.bath_faces,
+            h,
+            op,
+            source_time;
+            count,
+        )
+    else
+        nothing
+    end
+    HybridPlasmaPIC._open_hall_thermal_ledger_valid(thermal.ledger, bath)
+    return nothing
+end
+
+# Local exact maxima of the coarse/fine discrepancy and its scale for the
+# magnetic field, followed by the pressure pair (zero when isothermal).
+function _mixed_pencil_controller_discrepancy(coarse, fine, base, pressure)
+    Q = HybridPlasmaPIC._exact_rational
+    z = zero(Rational{BigInt})
+    error, scale = z, z
+    for c = 1:3
+        a, b, s = parent(coarse[c]), parent(fine[c]), parent(base[c])
+        for i in eachindex(a, b, s)
+            scale = max(scale, abs(Q(s[i])), abs(Q(b[i])))
+            a[i] == b[i] || (error = max(error, abs(Q(a[i]) - Q(b[i]))))
+        end
+    end
+    pressure === nothing && return (error, scale, z, z)
+    perror, pscale = z, z
+    a, b, s = parent(pressure.coarse), parent(pressure.fine), parent(pressure.base)
+    for i in eachindex(a, b, s)
+        pscale = max(pscale, Q(s[i]), Q(b[i]))
+        a[i] == b[i] || (perror = max(perror, abs(Q(a[i]) - Q(b[i]))))
+    end
+    return (error, scale, perror, pscale)
+end
+
+# Advance the accepted magnetic field (and evolved pressure) over `h` with the
+# serial open Hall dyadic step-doubling controller. Level `L` splits `h` into
+# `2^L` segments of length `δ=h/2^L`. Each segment compares one projected RK4
+# step of `δ` with two of `δ/2` from the same base and accepts the fine result
+# when the exact global maximum discrepancy is at most `atol+rtol*scale`.
+# A level whose segment duration breaks the explicit heat bound on any rank, or
+# whose discrepancy exceeds the gate, is retried at the next level. Exceptions
+# raised inside one RK4 trial are not retried: they are rank-asymmetric
+# (`ArgumentError` at the origin, `ErrorException` elsewhere) and reject the
+# step. `B_out` and `pe_out` hold the running segment base and the accepted
+# result; the caller publishes nothing when this throws.
+function _mixed_pencil_controlled_advance!(
+    B_out,
+    pe_out,
+    fields,
+    physics,
+    op,
+    work,
+    h,
+    settings,
+    source_time,
+    controller,
+    scratch,
+)
+    Q = HybridPlasmaPIC._exact_rational
+    z = zero(Rational{BigInt})
+    thermal = work.thermal
+    n, ui = fields.n, fields.ui
+    pressure = scratch.pressure
+    detail = nothing
+    for level = 0:controller.max_levels
+        delta, half = try
+            HybridPlasmaPIC._open_hall_pair_duration(h, level)
+        catch err
+            err isa ArgumentError || rethrow()
+            # `h` and `level` agree on every rank, so every rank throws here.
+            throw(HybridPlasmaPIC.OpenHallControllerError(level, :duration, err))
+        end
+        if thermal !== nothing
+            admitted = _pencil_exact_sum(
+                op.comm,
+                _MIXED_PENCIL_ADVANCE,
+                "owned controller heat bound",
+                "global controller heat bound",
+                true,
+                &,
+            ) do
+                violation = _mixed_pencil_conduction_violation(
+                    thermal.conduction,
+                    thermal.bath_faces,
+                    parent(n),
+                    physics.closure.γ,
+                    delta,
+                    op,
+                )
+                violation === nothing
+            end
+            if !admitted
+                detail = (conduction_interval = delta, reason = :explicit_heat_bound)
+                continue
+            end
+        end
+        HybridPlasmaPIC._mpi_collective_stage(
+            op.comm,
+            _MIXED_PENCIL_ADVANCE,
+            "controller level base",
+        ) do
+            _mixed_pencil_publish!(B_out, fields.B, 3)
+            thermal === nothing || copyto!(parent(pe_out), parent(fields.pe))
+        end
+        receipt = nothing
+        error = tolerance = pressure_error = pressure_tolerance = z
+        accepted = true
+        for segment = 1:(Int(1)<<level)
+            start = source_time === nothing ? nothing : source_time + (segment - 1) * Q(delta)
+            middle = start === nothing ? nothing : start + Q(half)
+            pair(out, input) = thermal === nothing ? nothing : (out = out, input = input)
+            _mixed_pencil_advance!(
+                scratch.coarse,
+                B_out,
+                n,
+                ui,
+                physics,
+                op,
+                work,
+                delta,
+                settings,
+                pair(pressure === nothing ? nothing : pressure.coarse, pe_out),
+                start,
+            )
+            leading = _mixed_pencil_advance!(
+                scratch.half,
+                B_out,
+                n,
+                ui,
+                physics,
+                op,
+                work,
+                half,
+                settings,
+                pair(pressure === nothing ? nothing : pressure.half, pe_out),
+                start,
+            )
+            trailing = _mixed_pencil_advance!(
+                scratch.fine,
+                scratch.half,
+                n,
+                ui,
+                physics,
+                op,
+                work,
+                half,
+                settings,
+                pair(
+                    pressure === nothing ? nothing : pressure.fine,
+                    pressure === nothing ? nothing : pressure.half,
+                ),
+                middle,
+            )
+            measured = _pencil_exact_sum(
+                op.comm,
+                _MIXED_PENCIL_ADVANCE,
+                "owned controller discrepancy",
+                "global controller discrepancy",
+                (z, z, z, z),
+                (a, b) -> map(max, a, b),
+            ) do
+                local_pressure =
+                    pressure === nothing ? nothing :
+                    (coarse = pressure.coarse, fine = pressure.fine, base = pe_out)
+                _mixed_pencil_controller_discrepancy(
+                    scratch.coarse,
+                    scratch.fine,
+                    B_out,
+                    local_pressure,
+                )
+            end
+            # Every rank holds the same reduced values, so acceptance and
+            # rejection below are collective decisions without more messages.
+            difference, scale, pressure_difference, pressure_scale = measured
+            threshold = Q(controller.field_atol) + Q(controller.field_rtol) * scale
+            if difference >= error
+                error, tolerance = difference, threshold
+            end
+            if difference > threshold
+                detail = (segment = segment, error = difference, tolerance = threshold)
+                accepted = false
+                break
+            end
+            if thermal !== nothing
+                limit = Q(controller.pressure_atol) + Q(controller.pressure_rtol) * pressure_scale
+                if pressure_difference >= pressure_error
+                    pressure_error, pressure_tolerance = pressure_difference, limit
+                end
+                if pressure_difference > limit
+                    detail = (
+                        segment = segment,
+                        pressure_error = pressure_difference,
+                        tolerance = limit,
+                    )
+                    accepted = false
+                    break
+                end
+            end
+            receipt = HybridPlasmaPIC._mpi_collective_stage(
+                op.comm,
+                _MIXED_PENCIL_ADVANCE,
+                "controller segment acceptance",
+            ) do
+                pair_receipt = _mixed_pencil_compose_advance(leading, trailing)
+                composed =
+                    receipt === nothing ? pair_receipt :
+                    _mixed_pencil_compose_advance(receipt, pair_receipt)
+                _mixed_pencil_publish!(B_out, scratch.fine, 3)
+                thermal === nothing || copyto!(parent(pe_out), parent(pressure.fine))
+                composed
+            end
+        end
+        accepted || continue
+        return HybridPlasmaPIC._mpi_collective_stage(
+            op.comm,
+            _MIXED_PENCIL_ADVANCE,
+            "controlled work ledgers",
+        ) do
+            count = Base.checked_mul(2, Int(1) << level)
+            _mixed_pencil_validate_composed(receipt, thermal, h, op, source_time, count)
+            merge(
+                receipt,
+                (
+                    dt = h,
+                    controller = (
+                        level = level,
+                        segments = Int(1) << level,
+                        error = error,
+                        tolerance = tolerance,
+                        pressure_error = pressure_error,
+                        pressure_tolerance = pressure_tolerance,
+                    ),
+                ),
+            )
+        end
+    end
+    throw(HybridPlasmaPIC.OpenHallControllerError(controller.max_levels, :trial_limit, detail))
+end
