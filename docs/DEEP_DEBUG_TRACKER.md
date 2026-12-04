@@ -164,7 +164,9 @@ The staged spectrum scan binds the grid and array rank. The first annular
 repair still left two return layouts paired with the wrong constructor in
 JET's inference on both Julia versions. The next repair branches on the
 concrete wall receipt and checks the matching event type before constructing
-the report.
+the report. This candidate passed all 286 existing source checks on each
+Julia version, with 85 and 75 whole-package JET findings and zero
+package-located findings.
 [Parity diagnostics](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47246704066/job/144751689720) · [Annular diagnostics](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47251570986) · [Annular repair checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47252930335).
 
 The finite-Larmor guide-field slab now admits optional unequal-weight
@@ -188,6 +190,20 @@ stream, Jacobi recoil and the resulting random state. Source review traced
 stock depletion, zero births, late overdraw and the raw and archive restore
 paths. Hosted compiler, direct simulation, statistics and restart checks
 remain due. [Ionization model and checkpoints](IONIZING_ELECTROSTATIC.md).
+
+Native Open Hall can now schedule each ion source face independently.
+It integrates accepted exposure once per face and maps the existing
+per-ID age draw to the exact birth time. Schemas 17–24 validate carry,
+IDs and most recent birth counts across matching and changed layouts.
+Actual-rank birth timing, rollback and restart qualify this slice.
+[Profiled face flux](DISTRIBUTED_MIXED_HALL_PIC.md#profiled-face-flux).
+
+Exceptional EMPIC current recovery now reuses an unnormalized transform
+and applies the grid and odd-factor normalization to the reconstructed
+current before rounding. This avoids rounding the grid normalization
+inside every band. The change has source review. Direct numerical,
+conditioning and resource checks remain open.
+[Current range](EMPIC_RANGE_PLAN.md).
 
 The subsequent source snapshot `3f24e646` passed all 286 existing
 preflight assertions on each runtime, with 85 and 76 total JET findings
