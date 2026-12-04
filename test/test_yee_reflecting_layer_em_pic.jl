@@ -435,8 +435,7 @@ end
         mktempdir() do dir
             _, saved = saved_after(rough, rough_ps, dir, "rough.bin")
             @test saved.schema_version === 17
-            @test saved.event_policy ===
-                  :stationary_mixed_tangential_restitution_bounded_reflection
+            @test saved.event_policy === :stationary_mixed_tangential_restitution_bounded_reflection
             r = saved.specular_history
             @test length(r.contacts) == 3
             contacts = copy(r.contacts)

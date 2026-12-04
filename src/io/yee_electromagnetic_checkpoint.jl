@@ -761,7 +761,8 @@ function _ye_archive_boundary(st::YeeElectromagneticPIC)
     elseif _ye_mixed_reflection(st) !== nothing
         "closed PEC with independent stationary plate laws"
     elseif _ye_restitution_coefficients(st) !== nothing
-        _ye_multi_reflection(st) ? "closed PEC with bounded multi-contact stationary restitution" :
+        _ye_multi_reflection(st) ?
+        "closed PEC with bounded multi-contact stationary restitution" :
         "closed PEC with stationary passive restitution"
     else
         _ye_multi_reflection(st) ?
