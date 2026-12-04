@@ -335,7 +335,8 @@ function _open_hall_bath_face(spec, ::Type{T}; allow_affine::Bool = false) where
         stored = if allow_affine && flux isa NamedTuple
             length(flux) == 2 && haskey(flux, :intercept) && haskey(flux, :slope) ||
                 throw(ArgumentError("open Hall affine heat flux requires (intercept, slope)"))
-            intercept = _open_hall_flux_coefficient(T, flux.intercept, "outward heat flux intercept")
+            intercept =
+                _open_hall_flux_coefficient(T, flux.intercept, "outward heat flux intercept")
             slope = _open_hall_flux_coefficient(T, flux.slope, "outward heat flux slope")
             iszero(slope) || return (outward_flux = (; intercept, slope),)
             intercept
@@ -2755,7 +2756,17 @@ function _open_hall_affine!(out, initial, h, divisor, rates, weights)
     return nothing
 end
 
-function _open_hall_rk4!(st, out, input, h, n, ui, pressure_out, pressure_in, source_start = nothing)
+function _open_hall_rk4!(
+    st,
+    out,
+    input,
+    h,
+    n,
+    ui,
+    pressure_out,
+    pressure_in,
+    source_start = nothing,
+)
     w, op, thermal = st.work, st.op, st.thermal
     k = w.rates
     rates = thermal === nothing ? (nothing, nothing, nothing, nothing) : thermal.rates
@@ -2789,12 +2800,7 @@ function _open_hall_rk4!(st, out, input, h, n, ui, pressure_out, pressure_in, so
     initial = _open_hall_magnetic(input, op)
     _open_hall_project_field!(st, out, w.raw)
     final = _open_hall_magnetic(out, op)
-    coefficients = (
-        duration / 6,
-        duration / 3,
-        duration / 3,
-        duration / 6,
-    )
+    coefficients = (duration / 6, duration / 3, duration / 3, duration / 6)
     powers = (p1, p2, p3, p4)
     integral(name) = sum(coefficients[i] * getproperty(powers[i], name) for i = 1:4)
     ledger = _OpenHallFieldLedger(
@@ -2867,8 +2873,9 @@ function _open_hall_field_flow!(st, h)
         error = tolerance = pressure_error = pressure_tolerance = zero(_OpenHallQ)
         accepted = true
         for segment = 1:(Int(1)<<level)
-            source_start = source_clock === nothing ? nothing :
-                           source_clock + (segment - 1) * _exact_rational(delta)
+            source_start =
+                source_clock === nothing ? nothing :
+                source_clock + (segment - 1) * _exact_rational(delta)
             next_half = source_start === nothing ? nothing : source_start + _exact_rational(half)
             trial = try
                 n, ui = st.fields.n, st.fields.ui
@@ -3239,7 +3246,14 @@ function step!(st::OpenHallHybrid{D,T}, species::AbstractVector, dt::Real) where
             _OpenHallBathHistory(receipt, _open_hall_bath_add(previous.cumulative, receipt))
         end
         _open_hall_validate_bath_history(bath, bath_history, next_step)
-        _open_hall_validate_prescribed_heat(st, bath, bath_history, h, source.source_elapsed, report)
+        _open_hall_validate_prescribed_heat(
+            st,
+            bath,
+            bath_history,
+            h,
+            source.source_elapsed,
+            report,
+        )
         history = nothing
         if field.thermal !== nothing
             previous = st.thermal.history[]

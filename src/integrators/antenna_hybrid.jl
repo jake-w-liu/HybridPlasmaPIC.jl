@@ -109,8 +109,7 @@ end
 function _antenna_reservoir_quantity(value, name)
     value isa Union{Integer,Rational,Float16,Float32,Float64} &&
         isfinite(value) &&
-        _stored_nonnegative(value) ||
-        throw(ArgumentError("$name must be finite and nonnegative"))
+        _stored_nonnegative(value) || throw(ArgumentError("$name must be finite and nonnegative"))
     return _exact_rational(value)
 end
 
@@ -130,11 +129,13 @@ function _antenna_reservoir_configuration(config, ::Type{T}) where {T}
 end
 
 function _antenna_reservoir(config, profile, g::FourierGrid{D,T}, power) where {D,T}
-    supply = power === nothing ? zero(_AntennaWorkQ) :
-             _antenna_reservoir_quantity(power, "antenna reservoir power")
+    supply =
+        power === nothing ? zero(_AntennaWorkQ) :
+        _antenna_reservoir_quantity(power, "antenna reservoir power")
     initial = _antenna_reservoir_configuration(config, T)
     if initial === nothing
-        iszero(supply) || throw(ArgumentError("antenna reservoir power requires a finite reservoir"))
+        iszero(supply) ||
+            throw(ArgumentError("antenna reservoir power requires a finite reservoir"))
         return nothing
     end
     mode = map(similar, profile)
@@ -434,7 +435,8 @@ function _apply_hybrid_source!(st::AntennaHybridStepper{D,T}, particles, dt) whe
         energy = reservoir.initial_energy - old.total
         if !iszero(reservoir.supply_power)
             opening = energy + _antenna_reservoir_supplied(reservoir, opening_time)
-            opening >= 0 || throw(ArgumentError("antenna reservoir opening energy cannot be negative"))
+            opening >= 0 ||
+                throw(ArgumentError("antenna reservoir opening energy cannot be negative"))
             energy += _antenna_reservoir_supplied(reservoir, opening_time + dt)
         end
         magnetic_after, receipt = _antenna_reservoir_map!(
@@ -554,7 +556,8 @@ function antenna_work(st::AntennaHybridStepper)
                 ),
             )
             if !iszero(reservoir.supply_power)
-                last_supply = supplied - _antenna_reservoir_supplied(reservoir, st._source_time_before[])
+                last_supply =
+                    supplied - _antenna_reservoir_supplied(reservoir, st._source_time_before[])
                 work_receipt = merge(
                     work_receipt,
                     (
