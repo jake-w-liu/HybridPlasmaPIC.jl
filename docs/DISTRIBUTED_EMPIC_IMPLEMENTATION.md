@@ -2,8 +2,8 @@
 
 `distributed_empic(g,species; grid_dc=:project,...)` source-implements coupled
 3D CPU Float32/64 EM PIC on actual PencilFFTs physical pencils. It advances
-all-mobile nonrelativistic or relativistic CIC or TSC species with one common
-particle/field step. It builds
+nonrelativistic or relativistic CIC or TSC species with one common
+particle/field step; any species may be a fixed charge-only row. It builds
 on actual-pencil ownership/transport and the canonical vector Boris, midpoint,
 current-projection and Maxwell expressions. It does not wrap a serial EMPIC or
 replicate global fields/populations.
@@ -29,6 +29,27 @@ with the canonical supported subluminal guard on every population. The local
 nonrelativistic mover and accepts both field shapes. All populations share
 the selected mover, shape and field interval. Select `shape=TSC()` for
 triangular-shaped cloud coupling. The default is `CIC()`.
+
+## Fixed charge-only populations
+
+`mobile=[true, false, ...]` gives one Bool per ordered species (default all
+`true`); every rank passes the same vector. A fixed row is the zero-stride row
+of serial `EMPIC(...; mobile)`: every admission (construction, init, step,
+diagnostics, save, restore) requires stored zero velocity (`+0` or `-0`) on
+every fixed marker. Fixed rows are never primed, kicked or drifted. Their
+midpoint equals their wrapped staged position, so they keep their lower-cell
+owner and never migrate. They still enter both density endpoints and physical
+neutrality, while each current term is exactly `q*w*0*S = 0` in the exact
+route. A fixed row therefore acts as a nonuniform immobile background:
+
+```text
+rho(node) = background + sum_mobile q*w*S/dV + sum_fixed q*w*S/dV
+```
+
+Both sums are exact before the single rounding. Fixed rows contribute zero
+kinetic energy and momentum (also in relativistic mode). They absorb field force
+without moving, so total particle momentum is not conserved; serial EMPIC
+behaves the same way. The distributed Coulomb composition rejects fixed rows.
 
 The new extension-owned `DistributedEMPIC` carries E/B/J three-tuples and both
 rho endpoints on its actual physical pencil. Seed owned E/B with
@@ -85,7 +106,7 @@ These equations identify the existing native/range-completed local owners; they
 are not a new synchronized vacuum KDK formula or exact-arithmetic trajectory.
 The first prime and center remain distinct rounded stages. E gathers are reused
 between first priming/kick when unchanged; B0 and Bc are separate samples. Each
-species kicks, drifts and contributes current on every step. Positive phase
+mobile species kicks, drifts and contributes current on every step. Positive phase
 history is resolved and strictly sub-CFL; the unstepped boundary requires stored
 zero J and identical rho endpoints. No time=step*h relation is imposed.
 
@@ -199,6 +220,8 @@ cancellation and kinetic-plus-field rounding, late subluminal rejection with
 rollback, and matching/repartitioned continuation. TSC needs actual-rank
 controls for independent tensor weights, cross-rank force and source routing,
 short periodic axes, represented continuity, and matching/repartitioned
-schema-3 continuation with either mover. Fixed populations, other shapes,
+schema-3 continuation with either mover. Fixed rows have a focused
+background-equivalence control (`test/test_distributed_empic_fixed_populations.jl`);
+hosted MPI acceptance is pending. Other shapes, nonzero-stride
 schedules/subcycling, relativistic collisions, nonperiodic
 fields/particles, and GPU remain separate work.

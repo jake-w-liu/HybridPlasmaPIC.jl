@@ -16,14 +16,21 @@ The dedicated `pencil_empic_manifest.ser` wraps a checksummed
 `:distributed_empic` manifest. Schema 1 records nonrelativistic CIC. Schema 2
 records CIC with the canonical relativistic Boris mover and supported
 subluminal physical velocity policy. Schema 3 records periodic tensor TSC with
-either mover and its matching shape/current tags. All carry single-rate,
-all-mobile evolution, magnetic/velocity phase,
+either mover and its matching shape/current tags. Schema 4 is any of those
+families with at least one fixed charge-only row: it adds `base_schema` (1, 2
+or 3), `mobility = :fixed_rows_charge_only_v1`,
+`fixed_population_policy = :stored_zero_velocity_charge_only_v1` and the
+ordered per-species `mobile` Bool tuple. All-mobile models keep writing
+schemas 1-3 with `mobility = :all_mobile` and no `mobile` key, so older
+checkpoints load unchanged. A checkpoint loads only into a model with the same
+mobility tuple. Fixed-row velocities must be stored zero on save and on every
+incoming record. All carry single-rate evolution, magnetic/velocity phase,
 original-factor exact charge routing with one density rounding, represented
 odd-Nyquist-zero derivatives, and corrected midpoint current that retains raw
 true DC and zeros other fully derivative-null current modes. These identify the
 implemented family, rather than selectable checkpoint options.
 
-Precision, global n/L/dx, speed c, mover mode, shape, background charge, physical neutrality
+Precision, global n/L/dx, speed c, mover mode, shape, mobility, background charge, physical neutrality
 policy/tolerance, explicit `grid_dc=:project`, ordered cached species q/m,
 species count and order must match exactly. In the default mode, the communicator
 rank count and actual rank-indexed owned ranges also match, as do each rank's

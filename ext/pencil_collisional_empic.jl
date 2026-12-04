@@ -50,9 +50,17 @@ function _pencil_cem_roles(st, extra = ())
         inner._layout.starts...,
         inner._layout.lookup,
         inner._species_scalars,
+        inner.mobile,
         st.identities,
     )
     return _pencil_collision_roles(st, writers, readonly, extra)
+end
+
+# Coulomb scattering would give fixed charge-only rows a velocity.
+function _pencil_cem_require_all_mobile(inner)
+    all(inner.mobile) ||
+        throw(ArgumentError("distributed collisional EMPIC requires all-mobile populations"))
+    return nothing
 end
 
 function _pencil_cem_binding(
@@ -66,6 +74,7 @@ function _pencil_cem_binding(
     (!values || st.phase !== :uninitialized || iszero(st.collision_epoch)) ||
         throw(ArgumentError("uninitialized collisional PIC requires a zero collision epoch"))
     st.g === inner.g || throw(ArgumentError("distributed collisional EMPIC grid is fixed"))
+    _pencil_cem_require_all_mobile(inner)
     (!values || st.phase in (:uninitialized, :ready)) ||
         throw(ArgumentError("invalid distributed collisional EMPIC phase"))
     st.step_policy in (:fixed, :variable) ||
@@ -226,6 +235,7 @@ function HybridPlasmaPIC.distributed_collisional_empic(
     context = "Distributed collisional EMPIC construction"
     _pencil_empic_agreement(inner, species, context; ready = false, allow_tsc = true)
     parameters = _agree_configuration(inner.g.fft.comm, context) do
+        _pencil_cem_require_all_mobile(inner)
         _pencil_empic_phase_values(
             inner.initialized[],
             inner.primed[],

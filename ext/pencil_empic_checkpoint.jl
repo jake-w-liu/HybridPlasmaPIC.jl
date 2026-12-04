@@ -10,9 +10,18 @@ function _pencil_empic_checkpoint_config(
 )
     relativistic = model.relativistic
     tsc = model.shape isa HybridPlasmaPIC.TSC
+    base_schema = tsc ? 3 : (relativistic ? 2 : 1)
+    # Schema 4 adds charge-only fixed rows to any schema 1-3 family. The per-row
+    # flags arrive through the bound configuration; all-mobile records are unchanged.
+    fixed = !all(model.mobile)
+    fixed_rows = if fixed
+        (base_schema = base_schema, fixed_population_policy = :stored_zero_velocity_charge_only_v1)
+    else
+        (;)
+    end
     return merge(
         (
-            schema = tsc ? 3 : (relativistic ? 2 : 1),
+            schema = fixed ? 4 : base_schema,
             model = :distributed_empic,
             integrator_policy = relativistic ?
                                 :canonical_relativistic_boris_carried_b_single_rate_v1 :
@@ -25,10 +34,11 @@ function _pencil_empic_checkpoint_config(
             layout_policy = :matching_physical_pencil_cic_anchor_v1,
             field_phase = :integer_e_x_initial_full_then_carried_b_v_v1,
             shape = _pencil_shape_tag(model.shape),
-            mobility = :all_mobile,
+            mobility = fixed ? :fixed_rows_charge_only_v1 : :all_mobile,
             relativistic = relativistic,
             n_sub = 1,
         ),
+        fixed_rows,
         _pencil_empic_bound_config(model; allow_relativistic, allow_tsc),
         (nranks = nranks,),
     )

@@ -13,6 +13,7 @@ struct DistributedEMPIC{T,G,R,P,S,F,A<:_PencilPICShape}
     grid_dc::Symbol
     shape::A
     relativistic::Bool
+    mobile::Vector{Bool}
     owners::Vector{P}
     _species_scalars::Vector{Tuple{T,T}}
     _population_counts::Vector{Int}
@@ -46,6 +47,7 @@ _pencil_empic_arrays(model) = (
 _pencil_empic_metadata(model) = (
     model._species_scalars,
     model._population_counts,
+    model.mobile,
     model._layout.by_rank,
     model._layout.lookup,
     model._layout.partitions...,
@@ -65,7 +67,9 @@ end
 # Representation only: load may replace stale public values, phase and counts.
 function _pencil_empic_storage(model::DistributedEMPIC{T}) where {T}
     ns = length(model.owners)
-    length(model._species_scalars) == ns && axes(model._population_counts, 1) == Base.OneTo(ns) ||
+    length(model._species_scalars) == ns &&
+        axes(model._population_counts, 1) == Base.OneTo(ns) &&
+        axes(model.mobile, 1) == Base.OneTo(ns) ||
         throw(ArgumentError("distributed electromagnetic cached species/count storage is invalid"))
     model.initialized !== model.primed && model.last_dt !== model.time || throw(
         ArgumentError("distributed electromagnetic phase and clock references must be independent"),
@@ -127,6 +131,14 @@ function _pencil_empic_storage(model::DistributedEMPIC{T}) where {T}
     return nothing
 end
 
+# A fixed row is charge-only background: serial EMPIC requires the same stored zero.
+function _pencil_empic_require_fixed_rest(ps)
+    all(a -> all(HybridPlasmaPIC._particle_stored_zero, a)::Bool, ps.v) || throw(
+        ArgumentError("fixed distributed electromagnetic populations require stored zero velocity"),
+    )
+    return nothing
+end
+
 function _pencil_empic_species(
     model::DistributedEMPIC{T,G,R,P},
     species;
@@ -143,6 +155,8 @@ function _pencil_empic_species(
     Base.require_one_based_indexing(species)
     length(species) == length(model.owners) ||
         throw(ArgumentError("distributed electromagnetic species count changed"))
+    length(model.mobile) == length(species) ||
+        throw(ArgumentError("distributed electromagnetic mobility flags must match species"))
     arrays = (
         _pencil_empic_arrays(model)...,
         model._source_spectral,
@@ -196,6 +210,7 @@ function _pencil_empic_species(
             )
         if values
             _pencil_pic_population(ps)
+            model.mobile[s] || _pencil_empic_require_fixed_rest(ps)
             if model.relativistic
                 HybridPlasmaPIC._require_subluminal_velocities(
                     ps,
@@ -231,7 +246,7 @@ function _pencil_empic_bound_config(
         isfinite(model.charge_rtol) &&
         HybridPlasmaPIC._stored_nonnegative(model.charge_rtol) ||
         throw(ArgumentError("distributed electromagnetic background or tolerance is invalid"))
-    length(model._species_scalars) == length(model.owners) ||
+    length(model._species_scalars) == length(model.mobile) == length(model.owners) ||
         throw(ArgumentError("distributed electromagnetic cached species count is invalid"))
     for (q, m) in model._species_scalars
         HybridPlasmaPIC._validated_charge_mass(q, m, T)
@@ -250,6 +265,8 @@ function _pencil_empic_bound_config(
         owned_ranges = Tuple(model._layout.by_rank),
     )
     configuration = merge(configuration, _pencil_shape_configuration(model.shape))
+    # All-mobile models keep their earlier binding so schema 1-3 restarts load unchanged.
+    all(model.mobile) || (configuration = merge(configuration, (mobile = Tuple(model.mobile),)))
     return model.relativistic ?
            merge(configuration, (velocity_policy = :physical_v_supported_subluminal_v1,)) :
            configuration
@@ -344,13 +361,19 @@ end
 
 """
     distributed_empic(grid, species; grid_dc, c=5, background_charge=0,
-                      neutrality=:require, charge_rtol=64eps(T), shape=CIC(), relativistic=false)
+                      neutrality=:require, charge_rtol=64eps(T), shape=CIC(), relativistic=false,
+                      mobile=nothing)
 
 Collectively allocate periodic 3D CPU Float32/64 electromagnetic PIC on actual
-physical pencils. All ordered Vector-backed populations are mobile, use CIC or TSC,
-with one common particle/field step. `relativistic=true` uses the canonical
-relativistic Boris mover on physical stored velocities in its supported
-subluminal domain. Every rank supplies every species,
+physical pencils. Ordered Vector-backed populations use CIC or TSC with one common
+particle/field step. `mobile` (default all `true`) is one Bool per species and must
+agree on every rank. A fixed row (`false`) needs stored zero velocity at every
+admission, never primes, kicks or drifts, keeps its owner rank and contributes
+charge to both density endpoints only; its exact current term is zero. It absorbs
+field force, so particle momentum is not conserved, as in serial `EMPIC`.
+The distributed Coulomb composition rejects fixed rows. `relativistic=true` uses
+the canonical relativistic Boris mover on physical stored velocities in its
+supported subluminal domain. Every rank supplies every species,
 including empty local populations; q/m and configuration agree, local counts need
 not. Original finite signed charge and positive mass feed the canonical mover.
 Explicit `grid_dc=:project` separates physical neutrality from represented-grid DC.
@@ -373,6 +396,7 @@ function HybridPlasmaPIC.distributed_empic(
     charge_rtol = 64eps(T),
     shape = HybridPlasmaPIC.CIC(),
     relativistic = false,
+    mobile = nothing,
 ) where {T}
     context = "Distributed electromagnetic PIC"
     layout = HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "ownership construction") do
@@ -389,6 +413,19 @@ function HybridPlasmaPIC.distributed_empic(
             ArgumentError("distributed electromagnetic PIC requires Vector-backed particles"),
         )
         foreach(_pencil_pic_population, species)
+        mobility = if mobile === nothing
+            Tuple(true for _ in species)
+        else
+            mobile isa AbstractVector{Bool} ||
+                throw(ArgumentError("mobile must be nothing or a vector of Bool"))
+            axes(mobile, 1) == Base.OneTo(length(species)) || throw(
+                ArgumentError("mobile must have one Boolean per species with one-based axes"),
+            )
+            Tuple(Bool(flag) for flag in mobile)
+        end
+        for (s, ps) in enumerate(species)
+            mobility[s] || _pencil_empic_require_fixed_rest(ps)
+        end
         neutrality in (:require, :neutralize) ||
             throw(ArgumentError("neutrality must be :require or :neutralize"))
         grid_dc === :project || throw(ArgumentError("grid_dc must explicitly be :project"))
@@ -415,7 +452,7 @@ function HybridPlasmaPIC.distributed_empic(
         grid_dc,
         Tuple((ps.q, ps.m) for ps in species),
         Tuple(layout.by_rank),
-        (shape, relativistic)
+        (shape, relativistic, mobility)
     end
     return HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "model allocation") do
         vector() = ntuple(_ -> HybridPlasmaPIC.distributed_field(g), 3)
@@ -428,7 +465,7 @@ function HybridPlasmaPIC.distributed_empic(
         )
         physical = fields()
         P = _PencilParticle{T}
-        admitted_shape, admitted_mover = last(parameters)
+        admitted_shape, admitted_mover, admitted_mobility = last(parameters)
         model = DistributedEMPIC(
             g,
             physical.E,
@@ -443,6 +480,7 @@ function HybridPlasmaPIC.distributed_empic(
             parameters[9],
             admitted_shape,
             admitted_mover,
+            Bool[flag for flag in admitted_mobility],
             P[ps for ps in species],
             Tuple{T,T}[(ps.q, ps.m) for ps in species],
             Int[length(ps.weight) for ps in species],
@@ -811,7 +849,9 @@ function _pencil_empic_advance_candidate!(
         magnetic =
             _pencil_gather(fields.B, staged, model.g, model._layout, context; shape = model.shape)
         HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "leapfrog priming") do
-            for (ps, Ep, Bp) in zip(staged, electric, magnetic)
+            for (s, (ps, Ep, Bp)) in enumerate(zip(staged, electric, magnetic))
+                # Fixed rows keep their stored zero velocity; they have no stagger.
+                model.mobile[s] || continue
                 HybridPlasmaPIC._prime_leapfrog!(
                     ps.v,
                     Ep,
@@ -843,24 +883,32 @@ function _pencil_empic_advance_candidate!(
         context,
         "canonical kick and midpoint drift",
     ) do
-        for (ps, mid, Ep, Bp) in zip(staged, model._midpoints, electric, magnetic)
-            HybridPlasmaPIC._push_empic_velocities!(
-                ps,
-                Ep,
-                Bp,
-                previous / 2 + h / 2,
-                relativistic,
-                model.c,
-            )
-            if relativistic
-                HybridPlasmaPIC._require_subluminal_velocities(
+        for (s, (ps, mid, Ep, Bp)) in enumerate(zip(staged, model._midpoints, electric, magnetic))
+            if model.mobile[s]
+                HybridPlasmaPIC._push_empic_velocities!(
                     ps,
+                    Ep,
+                    Bp,
+                    previous / 2 + h / 2,
+                    relativistic,
                     model.c,
-                    "distributed electromagnetic kick",
                 )
+                if relativistic
+                    HybridPlasmaPIC._require_subluminal_velocities(
+                        ps,
+                        model.c,
+                        "distributed electromagnetic kick",
+                    )
+                end
+                HybridPlasmaPIC._drift_record_mid!(ps, mid, h, model.g.L)
+                HybridPlasmaPIC.apply_periodic!(ps, ntuple(_ -> zero(T), 3), model.g.L)
+            else
+                # Staging already wrapped these unmoved positions. Each current
+                # term below is q*w*(stored zero)*S = 0 in the exact route.
+                for d = 1:3
+                    copyto!(mid[d], ps.x[d])
+                end
             end
-            HybridPlasmaPIC._drift_record_mid!(ps, mid, h, model.g.L)
-            HybridPlasmaPIC.apply_periodic!(ps, ntuple(_ -> zero(T), 3), model.g.L)
             _pencil_pic_population(ps)
         end
     end
@@ -921,10 +969,10 @@ end
 """
     step_empic!(model::DistributedEMPIC, species, dt)
 
-Collectively advance all mobile populations and staggered Maxwell fields by one
-nonnegative converted dt. Nonzero dt must advance the finite clock and be strictly
-sub-CFL. Existing original-factor prime/Boris/midpoint drift and scalar Maxwell
-owners are shared. Exact routed CIC moments precede one represented-mode current
+Collectively advance mobile populations and staggered Maxwell fields by one
+nonnegative converted dt; fixed populations stay at rest and add charge only.
+Nonzero dt must advance the finite clock and be strictly sub-CFL. Existing
+original-factor prime/Boris/midpoint drift and scalar Maxwell owners are shared. Exact routed CIC moments precede one represented-mode current
 constraint; periodic ownership migration precedes final atomic publication.
 Recoverable failure preserves all public particles/fields/phase/count bindings;
 private work may change. True stored-zero dt validates and leaves work unchanged.
