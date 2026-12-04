@@ -154,7 +154,8 @@ The finite-mass impact source binds its exact CM threshold and replays
 primary selection, Jacobi draws and the latest birth phase in schemas
 15/16. Both scalar and CM-tabulated cross sections use the same batch
 replay. The finite-mass Yee tensor source
-adds magnetic-axis relaxation with schema-11 replay. Adaptive Yee
+adds constant and density-temperature magnetic-axis relaxation with
+schemas 11 and 12. Adaptive Yee
 external heat binds the base-cell power profile through remesh.
 Adaptive Yee Hall also stages barotropic pressure with path density.
 Schema 37 replays the physical ion–electron work pair and schema 38

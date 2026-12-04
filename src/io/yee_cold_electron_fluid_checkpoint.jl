@@ -64,7 +64,13 @@ _yee_tensor_checkpoint_receipt(tensor) =
 function _electron_fluid_checkpoint_policy(model)
     tensor = model._tensor
     if tensor !== nothing
-        if tensor.pressure_relaxation isa _YeeTenMomentGyrotropization
+        relaxation = tensor.pressure_relaxation
+        if relaxation isa _YeeTenMomentGyrotropization{<:NamedTuple}
+            return model._ions === nothing ?
+                   (12, :periodic_state_gyrotropizing_ten_moment_yee_v12) :
+                   (12, :periodic_cloud_state_gyrotropizing_ten_moment_ions_v12)
+        end
+        if relaxation isa _YeeTenMomentGyrotropization
             return model._ions === nothing ? (11, :periodic_gyrotropizing_ten_moment_yee_v11) :
                    (11, :periodic_cloud_gyrotropizing_ten_moment_ions_v11)
         end
