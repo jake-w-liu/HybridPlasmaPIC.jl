@@ -139,8 +139,10 @@ No exact discrete energy theorem or general nonlinear stability is asserted.
 
 This family requires CIC or TSC, finite Te≥0, positive normal nfloor, and original
 η=ηH=de2=0; `2≤N≤typemax(Int32)-2`; positive normal L/dx, and for every
-positive step interval h positive normal h, h/2, h/NB, h/NB/2, h/NB/6 and kick
-interval. These interval checks run before any device work. Original q,m and q/m must be positive normal
+positive step interval h positive normal h, h/2, h/NB, h/NB/2 and h/NB/6, which
+are checked before any device work. The kick interval `last_dt/2 + h/2` must
+also be positive normal; it is checked at the ready boundary, before any
+candidate state is written. Original q,m and q/m must be positive normal
 Float64. Physical Float64 inputs/results must be stored zero or normal;
 unsupported native certificate, deposition replay, Ohm source-risk, RK4
 completion or FFT rescaling-loss events reject. Actual density must remain
