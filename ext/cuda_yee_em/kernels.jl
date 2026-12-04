@@ -196,8 +196,9 @@ end
 
     first_faces = _cye_tsc_face_weights(a)
     last_faces = _cye_tsc_face_weights(b)
-    weights = a == b ? _cye_tsc_node_weights(a) :
-              _CH._tsc_chart_average(first_faces, last_faces, _CUDARNOps())
+    weights =
+        a == b ? _cye_tsc_node_weights(a) :
+        _CH._tsc_chart_average(first_faces, last_faces, _CUDARNOps())
     i = _CH._wrapped_cell(center, n)
     indices = (_cye_previous(i, n), i, _cye_next(i, n))
     @inbounds for k = 1:2
@@ -222,8 +223,7 @@ end
     if crossed == 0
         return a == b || (b > a ? distance > 0 : distance < 0)
     end
-    return (crossed == 1 && b < a && distance > 0) ||
-        (crossed == -1 && b > a && distance < 0)
+    return (crossed == 1 && b < a && distance > 0) || (crossed == -1 && b > a && distance < 0)
 end
 
 @inline _cye_chart_boundary(::_CH.CIC, crossed) = crossed > 0 ? (1.0, 0.0) : (0.0, 1.0)
@@ -311,8 +311,7 @@ function _cye_drift_current!(status, xnew, I, x, v, weight, q, h, L, dx, n, shap
                         load_y,
                         load_z,
                         n,
-                    ) &&
-                    _cye_trajectory_piece!(
+                    ) && _cye_trajectory_piece!(
                         shape,
                         I,
                         c1,

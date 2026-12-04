@@ -473,8 +473,9 @@ function _tah_reservoir_face(value, dims, ::Type{T}) where {T}
     value isa Real && return _tah_reservoir_pressure(value, T)
     value isa AbstractMatrix ||
         throw(ArgumentError("annular pressure reservoir requires a scalar or a face matrix"))
-    size(value) == dims ||
-        throw(DimensionMismatch("annular pressure reservoir matrix must match the transverse nodes"))
+    size(value) == dims || throw(
+        DimensionMismatch("annular pressure reservoir matrix must match the transverse nodes"),
+    )
     Base.require_one_based_indexing(value)
     result = Matrix{T}(undef, dims)
     for I in CartesianIndices(result)
@@ -485,7 +486,11 @@ function _tah_reservoir_face(value, dims, ::Type{T}) where {T}
     return result
 end
 
-function _tah_reservoirs_at_initialization(setting, pressure, mesh::ToroidalAnnulusGrid{T}) where {T}
+function _tah_reservoirs_at_initialization(
+    setting,
+    pressure,
+    mesh::ToroidalAnnulusGrid{T},
+) where {T}
     if setting === :initial_trace
         return (copy(view(pressure, 1, :, :)), copy(view(pressure, mesh.n[1], :, :)))
     end
@@ -623,42 +628,41 @@ function ToroidalAnnulusHybridPIC(
         Tuple(beta[1][radial, j, k] for k = 1:owned.n[3] for j = 1:owned.n[2])
     end
     z = zero(_CompositeQ)
-    st = ToroidalAnnulusHybridPIC{
-        T,typeof(owned),typeof(closure),typeof(fields),typeof(reservoirs),
-    }(
-        owned,
-        closure,
-        _ElectrostaticHostParticle{3,T}[p::_ElectrostaticHostParticle{3,T} for p in species],
-        beta,
-        fields,
-        reservoirs,
-        heat,
-        material,
-        r,
-        a,
-        refresh,
-        counts,
-        NTuple{2,T}[(p.q, p.m) for p in species],
-        Vector{T}[copy(p.weight) for p in species],
-        Tuple[_tah_particle_arrays(p) for p in species],
-        normal,
-        work,
-        stage(),
-        NamedTuple(),
-        false,
-        zero(T),
-        0,
-        zero(T),
-        z,
-        z,
-        z,
-        z,
-        z,
-        z,
-        nothing,
-        nothing,
-        Threads.Atomic{Bool}(false),
-    )
+    st =
+        ToroidalAnnulusHybridPIC{T,typeof(owned),typeof(closure),typeof(fields),typeof(reservoirs)}(
+            owned,
+            closure,
+            _ElectrostaticHostParticle{3,T}[p::_ElectrostaticHostParticle{3,T} for p in species],
+            beta,
+            fields,
+            reservoirs,
+            heat,
+            material,
+            r,
+            a,
+            refresh,
+            counts,
+            NTuple{2,T}[(p.q, p.m) for p in species],
+            Vector{T}[copy(p.weight) for p in species],
+            Tuple[_tah_particle_arrays(p) for p in species],
+            normal,
+            work,
+            stage(),
+            NamedTuple(),
+            false,
+            zero(T),
+            0,
+            zero(T),
+            z,
+            z,
+            z,
+            z,
+            z,
+            z,
+            nothing,
+            nothing,
+            Threads.Atomic{Bool}(false),
+        )
     config = _tah_configuration(st)
     mutable_configuration = heat !== nothing || _tah_profiled_pressure(st)
     st._configuration = mutable_configuration ? deepcopy(config) : config

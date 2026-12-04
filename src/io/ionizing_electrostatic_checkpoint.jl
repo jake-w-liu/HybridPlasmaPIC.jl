@@ -726,7 +726,8 @@ function _restore_checkpoint_state!(
         history isa _IonizingESProductReplay{T} &&
             snapshot.product_uses isa typeof(product_stock.uses) ||
             throw(ArgumentError("invalid detached neutral product checkpoint phase"))
-        nothing, (
+        nothing,
+        (
             stock = product_stock,
             available = history.available,
             uses = snapshot.product_uses,
