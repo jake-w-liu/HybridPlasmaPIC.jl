@@ -76,11 +76,20 @@ _ye_thermal_ever_emits(flux::_YeeLayerQ, weight) = true
 _ye_thermal_ever_emits(flux::_YeeLinearThermalFlux, weight) =
     last(flux.prefix) >= _exact_rational(weight)
 
-function _ye_thermal_normal(::Type{T}, u, temperature, mass) where {T}
+function _ye_thermal_normal(::Type{T}, u, temperature, mass, owner = "thermal inflow") where {T}
     speed = _sqrt_from_exact(T, _exact_rational(-2 * log(u)) * temperature / mass)
     isfinite(speed) && _stored_positive(speed) ||
-        throw(ArgumentError("thermal inflow normal speed must be finite and representably inward"))
+        throw(ArgumentError("$owner normal speed must be finite and representably inward"))
     return speed
+end
+
+_ye_thermal_open_uniform(rng) = (Float64(rand(rng, UInt64) >> 12) + 0.5) * 0x1p-52
+
+function _ye_thermal_tangent(::Type{T}, rng, temperature, mass, owner = "thermal inflow") where {T}
+    unit = Random.randn(rng, Float64)
+    magnitude = _sqrt_from_exact(T, _exact_rational(unit)^2 * temperature / mass)
+    isfinite(magnitude) || throw(ArgumentError("$owner tangential sample is unrepresentable"))
+    return signbit(unit) ? -magnitude : magnitude
 end
 
 function _ye_thermal_velocity_support(st::YeeElectromagneticPIC{T}, species, duration) where {T}
@@ -105,15 +114,11 @@ function _ye_thermal_velocity(::Type{T}, seed, source, channel, draw, mass) wher
     stream = _combine_seed(_combine_seed(seed, 0x7965655f74686572), UInt64(channel))
     rng = Random.Xoshiro(_combine_seed(stream, UInt64(draw)))
     temperature = map(Q, source.temperature)
-    u = (Float64(rand(rng, UInt64) >> 12) + 0.5) * 0x1p-52
+    u = _ye_thermal_open_uniform(rng)
     speed = _ye_thermal_normal(T, u, temperature[1], mass)
     normal = source.side == 1 ? speed : -speed
     tangent = ntuple(2) do d
-        unit = Random.randn(rng, Float64)
-        magnitude = _sqrt_from_exact(T, Q(unit)^2 * temperature[d+1] / mass)
-        isfinite(magnitude) ||
-            throw(ArgumentError("thermal inflow tangential sample is unrepresentable"))
-        centered = signbit(unit) ? -magnitude : magnitude
+        centered = _ye_thermal_tangent(T, rng, temperature[d+1], mass)
         iszero(source.drift[d]) && return centered
         velocity = _from_exact(T, Q(centered) + Q(source.drift[d]))
         isfinite(velocity) ||

@@ -120,9 +120,12 @@ The mixed-wall preflight reported 12 package-located checks on both
 runtimes for a possibly absent RNG captured by the axis loop. Minimum
 Julia also found an extra tuple conversion through the wall constructor.
 The repair dispatches deterministic and diffuse contacts before forming
-their axis loops and binds the normalized face pair type. Requalification
-is queued.
+their axis loops and binds the normalized face pair type.
 [Minimum Julia witness](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47226515626/job/144682139928) · [Latest Julia witness](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47226515626/job/144682140455) · [Repair preflight](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47230212520).
+The repair passed 286 existing assertions per runtime, with 85 whole-package
+JET findings on minimum Julia, 75 on latest and zero package-located
+findings on both. This validates the compiler gate. The mixed wall's
+direct physical and continuation checks remain open.
 The native isothermal CIC or TSC hybrid now has a global-cell Coulomb source
 with carried Ohm refresh and native schema-10 restart. CUDA electrostatic
 PIC adds periodic TSC with the same stencil for charge and both force
@@ -130,7 +133,7 @@ gathers. Both additions have source review. Actual-rank and NVIDIA runtime
 and restart qualification remain open.
 [Native collisions](DISTRIBUTED_COLLISIONAL_HYBRID.md) · [CUDA electrostatics](CUDA_ELECTROSTATIC.md).
 The finite-mass impact source binds its exact CM threshold, Jacobi draws
-and latest birth phase in schema 15. The finite-mass Yee tensor source
+and latest birth phase in schemas 15/16, with scalar or CM-tabulated cross section. The finite-mass Yee tensor source
 adds magnetic-axis relaxation with schema-11 replay. Adaptive Yee
 external heat binds the base-cell power profile through remesh.
 The quasineutral electric solver writes its eliminated tail into the
@@ -723,7 +726,7 @@ powered-source and restart qualification remains open.
 | Reduced electromagnetic gyrokinetic slab | Shared exact ring values and derivatives drive charge, projected parallel current, the positive Ampère skin term and the canonical mover. | Source-reviewed `af3a1e8` advances the four RK rates and endpoint with signed kinetic species and a constant guide. Schema 8 replays the original kinetic current from the fields and canonical phase. Oblique Alfvén and energy refinement, rollback, raw/archive continuation and resources remain open. [Electromagnetic slab](SLAB_GYROKINETIC.md#electromagnetic-slab-with-kinetic-electrons) |
 | Ohmic transport in native pencil Hall PIC | The same stage current drives full resistive Faraday and positive electron Joule heating. Particles gather the separately carried ideal force. The resistive curls use the represented odd symbols. | Source review traced the paired heat and magnetic-work receipt, induction residual, diffusion limit, collective phase and schema-4 repartitioned restart. MPI decay, rollback and resource measurements remain open. [Pencil hybrid](DISTRIBUTED_HYBRID_IMPLEMENTATION.md). |
 | Relativistic implicit Yee | Proper momentum and Maxwell fields use one coupled midpoint solve. Directed dyadic reciprocal gamma bounds define a subluminal drift and enclose physical signed kinetic change while preserving the discrete work identity. | Source review traced both transverse currents, Gauss/continuity, the energy interval, atomic admission and schema-3 restart. Runtime and compatible higher-dimensional evolution remain open. [Implicit Yee](IMPLICIT_YEE_EM.md). |
-| Resident Metal electrostatic PIC | Signed nodal CIC and a paired face gather drive the actual particle kicks. A device-resident prefix scan constructs the projected periodic field. Each staged drift contributes signed face current across its cell or seam segments. | Source review traced queue and publication order, charge/work receipts, cross-cell indexing and raw/archive restart with a device replay of the saved field. Apple GPU execution, accuracy, rollback and measured cost remain open. [Metal electrostatics](METAL_ELECTROSTATIC.md). |
+| Resident Metal electrostatic PIC | Signed nodal CIC or TSC and a paired face gather drive the particle kicks. A device-resident prefix scan constructs the projected periodic field. Each staged drift contributes signed face current, using the exact linear face-weight integral per TSC segment before Float32 storage. | Source review traced queue and publication order, charge/work receipts, cross-cell indexing and shape-bound raw/archive restart with a device replay of the saved field. The TSC mode uses schema 2 and preserves the CIC schema 1. Apple GPU execution, accuracy, rollback and measured cost remain open. [Metal electrostatics](METAL_ELECTROSTATIC.md). |
 | Resident Metal isothermal hybrid | In-place radix-2 butterflies apply the odd D1 spectral derivative for the Hall fields. The device advances CIC ion moments, Boris drift and frozen-moment RK4 substeps. | Source review traced buffer ownership, both transverse signs, candidate publication and raw/archive field replay. Apple GPU compilation, matched waves and lifecycle, rollback and resources remain open. [Resident Metal hybrid](METAL_HYBRID.md) |
 | Finite recoiling neutral bath | The elastic kernel samples the incoming Maxwellian and records changed represented marker energy and momentum at each accepted collision. Equal and opposite exchange updates the finite elastic bath before the later ionization transaction can publish it. | Source review traced the nonlinear bulk and thermal split, negative-thermal rejection, independent RNG and schema-5 restore. Statistical, restart and resource gates remain open. [Neutral sources](IONIZING_ELECTROSTATIC.md#recoiling-elastic-reservoir). |
 | Open Hall field-aligned heat | Paired forward and backward entropy gradients use the actual stage temperature and magnetic field. The adjoint adds exact opposite edge powers and keeps ideal interior entropy nonnegative. | Schema 7 retains the capped Spitzer coefficients and independent face histories. Oblique convergence, runtime, cold states and distributed aligned heat remain open. [Field-aligned heat](OPEN_HALL_EVOLVING_PRESSURE.md#field-aligned-conductive-heat-flux) |

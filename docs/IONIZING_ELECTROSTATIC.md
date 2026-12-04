@@ -57,7 +57,7 @@ conversion, the sampler and its draws.
 
 ### Finite-mass impact recoil
 
-For a single cold target with scalar cross section, set
+For a single cold target, set
 `impact_recoil=(neutral_mass=5.0, electron_fraction=0.4)` for the example
 electron and ion masses 1 and 4. The target can have a fixed nonzero
 `neutral_velocity`. Its represented mass must equal `m_e + m_i` exactly,
@@ -69,8 +69,9 @@ At the opening of the source batch, write `w = v-U` for the carried
 incident electron velocity relative to the target. The incoming reduced
 mass is `μ = m_e*m_n/(m_e+m_n)`. A primary is eligible if the exact
 original represented operands give `μ*|w|²/2 > E_iz`. The event probability
-still uses the represented opening density, scalar cross section, relative
-speed and accepted interval. Each accepted event consumes the original
+uses the opening density, cross section, relative speed and accepted
+interval. A tabulated cross section interpolates at the same exact
+incoming center-of-mass energy used by the threshold. Each accepted event consumes the original
 macro weight and creates a colocated equal-weight pair.
 
 For the outgoing system, the first Jacobi mode is the primary minus
@@ -578,11 +579,13 @@ birth phase. The saved Xoshiro state resumes the next batch. The receipt
 checks accepted events and does not retain the draws of primaries that
 did not ionize. Schemas 12 and 13 keep their original payloads.
 
-Finite-mass recoil uses schema 15, `:finite_mass_jacobi_impact_post_drift`.
+Finite-mass recoil uses schema 15 for scalar cross section and schema 16
+for a center-of-mass cross-section table.
 Both raw and archive restore bind the original mass, partition and target
 velocity and retain the latest primary IDs, incoming velocities and
 Jacobi direction operands. The loader checks their ordered identities
-and exact weights, recomputes the reaction, checks the primary and both
+and exact weights, verifies the represented collision probability was
+positive, recomputes the reaction, and checks the primary and both
 back-primed newborn velocities, and validates the accumulated energy
 identities. It replays the latest Jacobi draws from the retained Xoshiro
 state immediately before the first direction and verifies the completed

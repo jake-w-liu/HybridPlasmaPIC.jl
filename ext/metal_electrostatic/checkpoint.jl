@@ -18,6 +18,9 @@ const _MES_PAYLOAD_KEYS = (
 )
 const _MES_PARTICLE_KEYS = (:x, :v, :weight, :id, :tag, :q, :m)
 
+_mes_schema(::_MES.CIC) = 1
+_mes_schema(::_MES.TSC) = 2
+
 function _mes_host_keys(s, expected)
     s isa NamedTuple && keys(s) == expected ||
         throw(ArgumentError("Metal electrostatic checkpoint record inventory differs"))
@@ -42,7 +45,7 @@ end
 function _mes_host_state(s, st)
     _mes_host_keys(s, _MES_PAYLOAD_KEYS)
     s.integrator === :metal_electrostatic_d1 &&
-        s.schema === 1 &&
+        s.schema === _mes_schema(st.shape) &&
         s.phase === :synchronized_integer ||
         throw(ArgumentError("unsupported Metal electrostatic checkpoint family, schema or phase"))
     cfg = st.configuration
@@ -129,7 +132,7 @@ function _mes_snapshot_locked(st, species)
             throw(ArgumentError("Metal electrostatic runtime provenance is unavailable"))
         s = (
             integrator = :metal_electrostatic_d1,
-            schema = 1,
+            schema = _mes_schema(st.shape),
             configuration = st.configuration,
             phase = :synchronized_integer,
             initialized = st.initialized,

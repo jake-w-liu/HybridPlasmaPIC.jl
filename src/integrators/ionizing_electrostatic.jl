@@ -285,8 +285,9 @@ Each accepted event consumes its actual macro weight. An overdraw rejects the wh
 step including its random draws, so the caller can try a shorter interval.
 Co-located opposite-charge newborns inherit the selected target velocity by default.
 `impact_recoil=(neutral_mass=..., electron_fraction=...)` selects a finite-mass
-three-body event for a single cold target and scalar cross section. The
-neutral mass must equal the represented sum of the two product masses.
+three-body event for a single cold target. The neutral mass must equal the
+represented sum of the two product masses. A cross-section table uses
+center-of-mass energy in this mode.
 After redeposition they are back-primed into the carried velocity phase from the
 actual endpoint field, before publication. The source is a first-order split.
 """
@@ -529,9 +530,9 @@ function IonizingElectrostaticPIC(
         throw(ArgumentError("use neutral_streams or neutral_velocity for the target distribution"))
     history = streams === nothing ? nothing : _ionizing_es_stream_history(length(streams))
     impact_recoil === nothing ||
-        (σ isa Real && streams === nothing && elastic_neutral === nothing &&
+        (streams === nothing && elastic_neutral === nothing &&
          recombination === nothing && reuse_products === false && residence_budget === nothing) ||
-        throw(ArgumentError("finite-mass impact requires one cold target and a scalar cross section"))
+        throw(ArgumentError("finite-mass impact requires one cold target and its own reaction source"))
     impact = _ionizing_es_impact_setup(T, impact_recoil, drift, factors)
     _validate_collisional_rng(rng)
     elastic = _ionizing_es_elastic_setup(T, elastic_neutral, rng, g.L)
@@ -984,6 +985,12 @@ function _ionizing_es_target_rates(
     section::_IonizingESTabulatedSection,
     remaining,
 ) where {D,T}
+    impact = st.impact_recoil
+    if impact !== nothing
+        density = remaining / prod(_exact_rational, st.inner.g.L)
+        law = (; section.law..., energy_factor = impact.frame.reduced_mass / 2)
+        return zero(T), _IonizationTabulatedImpact(impact.frame, density, law)
+    end
     scale, law = _ionizing_es_target_law(st, section)
     return zero(T), _ionizing_es_target_batch(st, scale, law, remaining)
 end
@@ -1110,7 +1117,7 @@ function _ionizing_es_react!(
     z = zero(_IonizingESQ)
     impact = st.impact_recoil
     frame = if impact !== nothing
-        impact.frame
+        batch === nothing ? impact.frame : batch
     elseif batch !== nothing
         batch
     else

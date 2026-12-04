@@ -504,3 +504,54 @@ position is `3/4` before the final kick. Independently integrate each
 transverse leg and compare the longitudinal endpoint impulse. Also qualify
 unequal restitution with an elastic closing contact, opening and closing
 ties, budget exhaustion and tampered-leg rejection on restart.
+
+### Independent stationary plate laws
+
+Use `particle_boundary=:mixed` and a left/right `wall_laws` pair to
+choose each plate independently. The supported entries are `:specular`,
+`(law=:restitution, coefficient=e)` with `0 < e ≤ 1`, and
+`(law=:thermal, temperature=(Tx, Ty, Tz))` with finite, positive
+temperatures at grid precision. Any diffuse plate requires `wall_seed`.
+For two passive plates omit the seed. Use this configuration with closed
+PEC fields and no conductive layer, capture or inflow. Every marker
+opens and closes in the strict interior and can have at most
+`max_wall_contacts` strict interior-time contacts per step.
+
+```julia
+st = YeeElectromagneticPIC(g; shape=YeeTriangularCloud(a),
+    particle_boundary=:mixed, max_wall_contacts=4, wall_seed=71,
+    wall_laws=((law=:thermal, temperature=(0.2, 0.1, 0.1)),
+               (law=:restitution, coefficient=0.75)))
+```
+
+A diffuse plate samples an inward flux Maxwellian normal and two
+centered Gaussian tangents. The represented samples use the kinetic
+thermal inflow scaling with particle mass. The random address includes
+the accepted step, population, opening slot and marker ID, contact
+ordinal, plate and Cartesian lane. Failed attempts and retries have no
+live RNG to advance. Passive contacts change only the exact normal.
+Each leg integrates both transverse currents from its own drift
+velocity. The longitudinal cloud differences still telescope from the
+opening to the stored closing center. This current drives the full-step
+Yee update between the two half-kicks.
+
+For a marker of mass times weight `M`, a contact gives the wall the
+signed heat `M*(|u_in|²-|u_out|²)/2` and vector impulse
+`M*(u_in-u_out)` before the final store correction. The diffuse departure
+uses the admitted represented samples in these expressions. Heat can
+have either sign. The last contact records the signed kinetic correction
+from rounding the final normal drift velocity for the closing kick. Each
+tangent already comes from a represented opening velocity or thermal
+sample and carries straight into that kick. The reported final impulse
+uses the actual stored drift velocity. The two stationary plates have
+zero mechanical work. The contact receipt is separate from field
+current work and the closing kick's kinetic change.
+
+Raw and archive schema 13 binds the individual laws, contact limit,
+seed and, for diffuse sampling, RNG runtime. Restore replays the latest
+opening snapshot at the saved accepted step, checking every full-vector
+contact and leg, all three current rows, both kicks, the closing field
+and the energy history. It requires the same wall configuration. Pending
+qualification includes diffuse heating and cooling, a diffuse-to-passive
+flight with changing transverse current, signed ties and rejected
+contact budgets, seed replay, and tampered-contact rejection.

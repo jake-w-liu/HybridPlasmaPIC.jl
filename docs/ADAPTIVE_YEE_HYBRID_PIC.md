@@ -197,6 +197,21 @@ latest heat update with either density policy. Schema 33 also
 replays the pending mesh sequence. Restore requires the same
 external power and, when active, the same diffusion and resistivity.
 
+Use `electron_heat_envelope=(times=(0, 1, 2), gains=(0, 1, 0))` to apply
+a nonnegative piecewise-linear pulse with zero gain outside its knots.
+The source integrates the pulse at exact represented times
+`(step-1)*Q(dt)` and `step*Q(dt)`. The prefix integral accounts for
+knot crossings even within one macro interval. Diagnostics derive the
+last and cumulative deposited energy from that integral. The example
+applies one unit of exposure time on its full interval. With a unit
+cell, power density 2 and `dt=1/2`, the four additions are
+`1/4, 3/4, 3/4, 1/4`.
+
+Pulsed sources use schemas 34–36. They retain the represented knot times
+and gains alongside the base-cell power profile and replay the latest
+step and any remesh. A pending remesh preserves the pulse time and
+cumulative supply.
+
 ### Constant tensor transport
 
 Use a symmetric positive-semidefinite Cartesian tensor and a physical
@@ -418,3 +433,6 @@ An external power density of 2 on a unit-volume base cell supplies
 next step supplies `1/16` per child. Check both mesh precisions, a
 nonuniform base profile, partition conservation, combined Joule heat
 and diffusion, rollback, and raw/archive replay before and after remesh.
+For the pulse, check a step crossing multiple knots, zero exposure at
+both exterior intervals, source-clock rounding, and rejection of altered
+times or gains on restore.

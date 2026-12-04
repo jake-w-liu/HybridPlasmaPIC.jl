@@ -49,6 +49,8 @@ function _ionizing_es_replay_impact(
     _ionizing_es_replay_impact_directions(saved, witnesses, T)
     _ionizing_es_check_impact(saved.last_impact, saved.last.binding, saved.last.events)
     _ionizing_es_check_impact(saved.total_impact, saved.total.binding, saved.total.events)
+    iszero(saved.total.events) || _ionizing_es_has_cross_section(st.cross_section) ||
+        throw(ArgumentError("disabled impact recoil cross section carries a birth history"))
     previous = _ionizing_es_impact_combine(-, saved.total_impact, saved.last_impact)
     _ionizing_es_check_impact(
         previous,
@@ -63,6 +65,10 @@ function _ionizing_es_replay_impact(
     newborn_momentum = (zero_value, zero_value, zero_value)
     me, mi = st.factors[1][2], st.factors[2][2]
     Q = _exact_rational
+    remaining_before = st.initial_neutral - (saved.total.neutral - saved.last.neutral)
+    rate, batch = isempty(witnesses) ? (zero(T), nothing) :
+                  _ionizing_es_target_rates(st, st.cross_section, remaining_before)
+    event_frame = batch === nothing ? impact.frame : batch
     exchange = _ionizing_es_zero_impact()
     opening_rows = first(last_e) - 1
     # Stable accepted primary order is the canonical ascending particle index.
@@ -82,6 +88,13 @@ function _ionizing_es_replay_impact(
             isequal(weight, i.weight[pi]) &&
             all(d -> isequal(e.x[d][row], e.x[d][pe]), 1:D) ||
             throw(ArgumentError("impact recoil primary and birth pair do not share weight and position"))
+        all(isfinite, witness.incoming) ||
+            throw(ArgumentError("impact recoil requires finite incoming velocities"))
+        probability = _ionization_candidate_probability(
+            event_frame, witness.incoming, me, st.E_iz, rate, saved.inner.last_dt,
+        )
+        probability !== nothing && probability > zero(T) ||
+            throw(ArgumentError("impact recoil birth has no represented collision probability"))
         outcome, receipt = _ionizing_es_impact_outcome(impact.frame, witness, me, mi, st.E_iz)
         isequal(outcome.primary, ntuple(c -> e.v[c][row], 3)) ||
             throw(ArgumentError("impact recoil primary velocity differs from original operands"))

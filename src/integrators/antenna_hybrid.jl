@@ -17,44 +17,46 @@ struct _AntennaLinearEnvelope{T}
     prefix::Vector{_AntennaWorkQ}
 end
 
-function _antenna_envelope_values(values, name, ::Type{T}) where {T}
+function _linear_envelope_values(values, name, ::Type{T}, owner) where {T}
     result = Vector{T}(undef, length(values))
     for (i, value) in enumerate(values)
-        value isa Real || throw(ArgumentError("antenna envelope $name must be real"))
+        value isa Real || throw(ArgumentError("$owner $name must be real"))
         converted = _require_finite_real(name, value, T)
         !_particle_stored_zero(value) &&
             _particle_stored_zero(converted) &&
-            throw(ArgumentError("nonzero antenna envelope $name must survive grid conversion"))
+            throw(ArgumentError("nonzero $owner $name must survive grid conversion"))
         result[i] = converted
     end
     return result
 end
 
 _antenna_linear_envelope(::Nothing, ::Type) = nothing
+_antenna_linear_envelope(envelope, ::Type{T}) where {T} =
+    _linear_envelope(envelope, T, "antenna envelope")
 
-function _antenna_linear_envelope(envelope, ::Type{T}) where {T}
+function _linear_envelope(envelope, ::Type{T}, owner) where {T}
     envelope isa NamedTuple &&
         length(envelope) == 2 &&
         haskey(envelope, :times) &&
         haskey(envelope, :gains) ||
-        throw(ArgumentError("antenna envelope requires times and gains"))
+        throw(ArgumentError("$owner requires times and gains"))
     times, gains = envelope.times, envelope.gains
     times isa Union{Tuple,AbstractVector} &&
         gains isa Union{Tuple,AbstractVector} &&
         length(times) == length(gains) >= 2 || throw(
         ArgumentError(
-            "antenna envelope requires equal time and gain lists with at least two knots",
+            "$owner requires equal time and gain lists with at least two knots",
         ),
     )
     all(t -> t isa Real && t >= 0, times) ||
-        throw(ArgumentError("antenna envelope times must be nonnegative"))
-    times = _antenna_envelope_values(times, "times", T)
-    gains = _antenna_envelope_values(gains, "gains", T)
+        throw(ArgumentError("$owner times must be nonnegative"))
+    times = _linear_envelope_values(times, "times", T, owner)
+    gains = _linear_envelope_values(gains, "gains", T, owner)
     prefix = zeros(_AntennaWorkQ, length(times))
     Q = _exact_rational
     for i = 2:length(times)
         times[i] > times[i-1] ||
-            throw(ArgumentError("antenna envelope times must increase strictly at grid precision"))
+            throw(ArgumentError("$owner times must increase strictly at grid precision"))
         width = Q(times[i]) - Q(times[i-1])
         prefix[i] = prefix[i-1] + width * (Q(gains[i-1]) + Q(gains[i])) / 2
     end

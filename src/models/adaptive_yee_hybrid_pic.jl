@@ -32,6 +32,7 @@ struct _AYHYMExternalHeating
     power_density::Union{_CompositeQ,Array{_CompositeQ,3}}
     per_step::Vector{_CompositeQ}
     total_per_step::_CompositeQ
+    envelope::Union{Nothing,_AntennaLinearEnvelope{_CompositeQ}}
 end
 
 const _AYHYMHeatLink = @NamedTuple{left::Int, right::Int, exchange::_CompositeQ}
@@ -256,7 +257,8 @@ end
                          dt, edge_atol, face_atol, position_atol, velocity_atol,
                          max_iterations, max_orbit_iterations, resistivity=nothing,
                          electron_heat=nothing, electron_diffusivity=nothing,
-                         electron_heat_flux_cap=nothing, electron_heat_power_density=nothing)
+                         electron_heat_flux_cap=nothing, electron_heat_power_density=nothing,
+                         electron_heat_envelope=nothing)
 
 Own a synchronized adaptive Yee Hall and mobile-ion phase on a fully
 periodic domain. Supply a fixed charge density or an
@@ -270,7 +272,9 @@ uniform density, and a vector follows the canonical leaf order.
 `electron_heat_power_density` supplies a fixed nonnegative external heat
 rate per volume. Pass a scalar or a 3D base-cell array. The exact deposited
 energy enters the reservoir before diffusion and is reported separately
-from Joule work.
+from Joule work. The optional `electron_heat_envelope=(times=..., gains=...)`
+scales the source by a nonnegative piecewise-linear pulse, integrated over
+each exact physical interval. The gain is zero outside the knot range.
 `electron_diffusivity` adds conservative thermal diffusion after Joule
 deposition. Supply a nonnegative scalar or one coefficient per Cartesian
 axis, either uniformly or per leaf. Use a named tuple with positive
@@ -327,21 +331,36 @@ function _ayhym_power_density(value)
     return _exact_rational(value)
 end
 
-_ayhym_external_heating(mesh, dt, ::Nothing) = nothing
+_ayhym_heat_envelope(::Nothing, ::Type) = nothing
 
-function _ayhym_external_heating(mesh, dt, profile::_AycScalar)
-    density = _ayhym_power_density(profile)
-    return iszero(density) ? nothing : _ayhym_heat_power_stencil(mesh, dt, density)
+function _ayhym_heat_envelope(profile, ::Type{T}) where {T}
+    pulse = _linear_envelope(profile, T, "adaptive Yee external heat envelope")
+    all(>=(zero(T)), profile.gains) ||
+        throw(ArgumentError("adaptive Yee external heat envelope gains must be nonnegative"))
+    Q = _exact_rational
+    return _AntennaLinearEnvelope(map(Q, pulse.times), map(Q, pulse.gains), pulse.prefix)
 end
 
-function _ayhym_external_heating(mesh, dt, profile::AbstractArray{<:Real,3})
+function _ayhym_external_heating(mesh, dt, ::Nothing, envelope)
+    envelope === nothing ||
+        throw(ArgumentError("adaptive Yee external heat envelope requires a power density"))
+    return nothing
+end
+
+function _ayhym_external_heating(mesh, dt, profile::_AycScalar, envelope)
+    density = _ayhym_power_density(profile)
+    return iszero(density) ? nothing : _ayhym_heat_power_stencil(mesh, dt, density, envelope)
+end
+
+function _ayhym_external_heating(mesh, dt, profile::AbstractArray{<:Real,3}, envelope)
     Base.require_one_based_indexing(profile)
     size(profile) == mesh.nbase ||
         throw(DimensionMismatch("adaptive Yee external heat power density must use the base grid"))
     density = map(_ayhym_power_density, Array(profile))
     representative = first(density)
-    all(==(representative), density) && return _ayhym_external_heating(mesh, dt, representative)
-    return _ayhym_heat_power_stencil(mesh, dt, density)
+    all(==(representative), density) &&
+        return _ayhym_external_heating(mesh, dt, representative, envelope)
+    return _ayhym_heat_power_stencil(mesh, dt, density, envelope)
 end
 
 function _ayhym_leaf_power_density(profile::Array{_CompositeQ,3}, address::_AYHYMHeatAddress)
@@ -352,20 +371,60 @@ end
 
 _ayhym_leaf_power_density(power::_CompositeQ, address) = power
 
-function _ayhym_heat_power_stencil(mesh, dt, density)
+function _ayhym_heat_power_stencil(mesh, dt, density, envelope)
     interval = _exact_rational(dt)
     per_step = map(mesh.volumes, mesh.addresses) do volume, address
         interval * volume * _ayhym_leaf_power_density(density, address)
     end
-    return _AYHYMExternalHeating(density, per_step, sum(per_step))
+    return _AYHYMExternalHeating(density, per_step, sum(per_step), envelope)
 end
 
 _ayhym_rebuild_heat_power(mesh, dt, ::Nothing) = nothing
 function _ayhym_rebuild_heat_power(mesh, dt, source::_AYHYMExternalHeating)
-    rebuilt = _ayhym_heat_power_stencil(mesh, dt, source.power_density)
+    rebuilt = _ayhym_heat_power_stencil(mesh, dt, source.power_density, source.envelope)
     rebuilt.total_per_step == source.total_per_step ||
         throw(ArgumentError("adaptive Yee remesh changed the external heat supply"))
     return rebuilt
+end
+
+function _ayhym_add_external_heat!(energy, source::_AYHYMExternalHeating, dt, step::Int)
+    envelope = source.envelope
+    if envelope === nothing
+        map!(+, energy, energy, source.per_step)
+    else
+        interval = _exact_rational(dt)
+        opening = (step - 1) * interval
+        mean_gain = _antenna_scale(envelope, opening, interval) / interval
+        if !iszero(mean_gain)
+            map!((before, added) -> before + added * mean_gain, energy, energy, source.per_step)
+        end
+    end
+    return nothing
+end
+
+_ayhym_add_external_heat!(energy, ::Nothing, dt, step::Int) = nothing
+
+function _ayhym_external_heat_state(source::_AYHYMExternalHeating, dt, step::Int)
+    envelope = source.envelope
+    z = zero(_CompositeQ)
+    envelope === nothing && return (
+        power_density = source.power_density,
+        next_leaf_supply = source.per_step,
+        last_supply = iszero(step) ? z : source.total_per_step,
+        cumulative_supply = step * source.total_per_step,
+    )
+    interval = _exact_rational(dt)
+    time = step * interval
+    exposure = _antenna_integral(envelope, time)
+    previous_exposure = iszero(step) ? z : _antenna_integral(envelope, time - interval)
+    next_exposure = _antenna_integral(envelope, time + interval)
+    next_gain = (next_exposure - exposure) / interval
+    return (
+        power_density = source.power_density,
+        next_leaf_supply = map(energy -> energy * next_gain, source.per_step),
+        last_supply = source.total_per_step * (exposure - previous_exposure) / interval,
+        cumulative_supply = source.total_per_step * exposure / interval,
+    )
 end
 
 function _ayhym_diffusion_coefficient(value::_AycScalar)
@@ -788,6 +847,8 @@ function _ayhym_advance_heat(
     diffusion,
     resistive::Bool,
     external_heat::Union{Nothing,_AYHYMExternalHeating},
+    dt,
+    step::Int,
 )
     accepted, updated = if resistive
         deposited = get(solved, :leaf_joule_work, nothing)
@@ -798,7 +859,7 @@ function _ayhym_advance_heat(
     else
         fill(zero(_CompositeQ), length(energy)), copy(energy)
     end
-    external_heat === nothing || map!(+, updated, updated, external_heat.per_step)
+    _ayhym_add_external_heat!(updated, external_heat, dt, step)
     transfer = diffusion === nothing ? nothing : _ayhym_diffuse_heat!(updated, diffusion)
     return (energy = updated, deposited = accepted, previous = energy), transfer
 end
@@ -865,6 +926,7 @@ function AdaptiveYeeHybridPIC(
     electron_diffusivity::Union{Nothing,_AYHYMHeatDiffusivityInput,AbstractVector,NamedTuple} = nothing,
     electron_heat_flux_cap::Union{Nothing,_AycScalar} = nothing,
     electron_heat_power_density::Union{Nothing,_AycScalar,AbstractArray{<:Real,3}} = nothing,
+    electron_heat_envelope = nothing,
 ) where {T}
     _amv_mode(T)
     all(mesh.periodic_axes) ||
@@ -876,7 +938,10 @@ function AdaptiveYeeHybridPIC(
     heat = _ayhym_initial_heat(operator, electron_heat)
     flux_cap = _ayhym_heat_flux_cap(electron_heat_flux_cap)
     diffusion = _ayhym_heat_diffusion(coupling.mesh, stored_dt, electron_diffusivity, flux_cap)
-    external_heat = _ayhym_external_heating(coupling.mesh, stored_dt, electron_heat_power_density)
+    heat_envelope = _ayhym_heat_envelope(electron_heat_envelope, T)
+    external_heat = _ayhym_external_heating(
+        coupling.mesh, stored_dt, electron_heat_power_density, heat_envelope,
+    )
     diffusion !== nothing &&
         heat === nothing &&
         throw(ArgumentError("adaptive Yee electron diffusion requires an electron heat reservoir"))
@@ -974,7 +1039,9 @@ function _ayhym_advance(context::_AdaptiveYeeHybridContext, controls, stored_dt)
     resistive = operator._resistivity !== nothing
     candidate_heat, transfer =
         heat === nothing ? (nothing, nothing) :
-        _ayhym_advance_heat(heat.energy, solved, diffusion, resistive, external_heat)
+        _ayhym_advance_heat(
+            heat.energy, solved, diffusion, resistive, external_heat, stored_dt, next_step,
+        )
     candidate = _ayhym_phase(next_time, next_step, solved, previous, candidate_heat, transfer)
     return _AdaptiveYeeHybridContext(
         operator,
@@ -1020,12 +1087,7 @@ function adaptive_yee_hybrid_state(model::AdaptiveYeeHybridPIC)
         state = (; model.dt, _ayhym_phase_data(context.phase)...)
         source = context.external_heat
         if source !== nothing
-            external = (
-                power_density = source.power_density,
-                next_leaf_supply = source.per_step,
-                last_supply = iszero(state.step) ? zero(_CompositeQ) : source.total_per_step,
-                cumulative_supply = state.step * source.total_per_step,
-            )
+            external = _ayhym_external_heat_state(source, model.dt, state.step)
             state = (; state..., electron_external_heat = external)
         end
         remesh = context.remesh

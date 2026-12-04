@@ -6,6 +6,12 @@ struct _IonizationImpactFrame{T}
     reduced_mass::_IonizingESQ
 end
 
+struct _IonizationTabulatedImpact{T,C}
+    frame::_IonizationImpactFrame{T}
+    density::_IonizingESQ
+    law::C
+end
+
 const _IonizingESImpactWitness{T} = @NamedTuple{
     primary_id::UInt64,
     incoming::NTuple{3,T},
@@ -87,6 +93,17 @@ _ionizing_es_impact_config(impact) =
     (neutral_mass = impact.frame.neutral_mass, electron_fraction = impact.frame.electron_fraction)
 
 _ionization_event_frame(frame::_IonizationImpactFrame, k) = frame.drift
+_ionization_event_frame(batch::_IonizationTabulatedImpact, k) = batch.frame.drift
+_ionization_has_targets(batch::_IonizationTabulatedImpact, rate) = batch.density > 0
+
+function _ionizing_es_impact_speed_squared(frame::_IonizationImpactFrame, velocity)
+    return sum(abs2, map(-, map(_exact_rational, velocity), frame.drift))
+end
+
+function _ionizing_es_impact_probability(::Type{T}, speed_squared, rate, dt) where {T}
+    depth = _exact_rational(rate) * _exact_rational(dt)
+    return -expm1(-_sqrt_from_exact(T, depth^2 * speed_squared))
+end
 
 function _ionization_candidate_probability(
     frame::_IonizationImpactFrame{T},
@@ -96,10 +113,20 @@ function _ionization_candidate_probability(
     rate,
     dt,
 ) where {T}
-    Q = _exact_rational
-    speed2 = sum(abs2, map(-, map(Q, velocity), frame.drift))
-    frame.reduced_mass * speed2 > 2Q(Eiz) || return nothing
-    return -expm1(-_sqrt_from_exact(T, (Q(rate) * Q(dt))^2 * speed2))
+    speed_squared = _ionizing_es_impact_speed_squared(frame, velocity)
+    frame.reduced_mass * speed_squared > 2 * _exact_rational(Eiz) || return nothing
+    return _ionizing_es_impact_probability(T, speed_squared, rate, dt)
+end
+
+function _ionization_candidate_probability(
+    batch::_IonizationTabulatedImpact{T}, velocity, me, Eiz, rate, dt,
+) where {T}
+    frame = batch.frame
+    speed_squared = _ionizing_es_impact_speed_squared(frame, velocity)
+    frame.reduced_mass * speed_squared > 2 * _exact_rational(Eiz) || return nothing
+    coefficient = _ionization_target_coefficient(batch.law, batch.density, speed_squared)
+    coefficient === nothing && return nothing
+    return _ionizing_es_impact_probability(T, speed_squared, coefficient, dt)
 end
 
 function _ionizing_es_impact_mode(::Type{T}, direction, energy, reduced_mass) where {T}
@@ -231,4 +258,10 @@ function _ionization_prepare_events(
         return outcome
     end
     return rows
+end
+
+function _ionization_prepare_events(
+    batch::_IonizationTabulatedImpact{T}, work::_IonizingESImpactWork{T}, args...,
+) where {T}
+    return _ionization_prepare_events(batch.frame, work, args...)
 end
