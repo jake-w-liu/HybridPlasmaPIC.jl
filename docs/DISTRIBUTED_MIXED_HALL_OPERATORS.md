@@ -185,6 +185,12 @@ A Robin face adds inward power `A*g*(Θb-pe/n)` at each owned node, where
 `A` is the represented transverse cell area. It may heat some nodes and
 cool others at the same RK stage. The other face may use any law. The
 two keyword forms can coexist if they specify different active faces.
+A prescribed face also accepts
+`(outward_flux=(intercept=q0, slope=q1),)`. Give the exact opening
+`source_time::Rational{BigInt}` to `advance_mixed_hall_field!`, for example
+`source_time=big(0)//1` for the first advance. The pressure stages sample
+the affine flux at the two interval ends and twice at its midpoint.
+The caller advances its source clock between prescribed-moment calls.
 
 Set `electron_conductivity = κ` for constant isotropic conduction, or supply
 `(κx, κy)` in 2D or `(κx, κy, κz)` in 3D for fixed-axis conduction.
@@ -250,13 +256,13 @@ In `report.thermal`, the two endpoint energies use SBP quadrature of
 `pe / (γ - 1)`. The ledger gives RK-integrated pressure work and separate
 signed low/high enthalpy, plus spatial and time-integration defects. The
 optional `report.thermal.boundary_heat` receipt holds low/high pairs for
-`ideal_outward` signed net energy (flux times represented area and duration for a prescribed face),
+`ideal_outward` signed net energy (time-integrated flux times represented area for a prescribed face),
 `represented_inward` energy (RK-weighted change of the stored pressure rates
 due to the source), and `storage_defect` (their signed sum). The exact
 represented energy identity subtracts the outward enthalpy and ideal
 outward heat. Its spatial defect includes the heat storage defect.
-A thermostat also records separate positive `ideal_inward` and
-`ideal_removed` energies across each face. The joint gas-plus-thermostat
+Robin and affine laws also record separate positive `ideal_inward` and
+`ideal_removed` RK4 stage sums across each face. The joint gas-plus-thermostat
 entropy uses `W*(1/Θ - 1/Θb)` at each Robin face patch, with either the ideal
 power or its isolated change to the represented pressure rate. Prescribed
 flux has no exterior entropy term.
@@ -270,9 +276,7 @@ These entry points advance the magnetic field for prescribed ion moments
 under the constraints described in
 [the serial mixed Hall guide](MIXED_HALL_OPERATORS.md), with isothermal or
 evolving scalar electron pressure. A coupled distributed open-Hall solver
-still needs evolving moments, particle gather and deposition on the mixed
-mesh, boundary particle and reservoir ownership, and coupled clocks,
-rollback and restart.
+uses the accepted ion moments as inputs to this field owner at each step.
 
 Actual MPI acceptance should compare serial and distributed D2/D3 operators
 and Hall sources in both precisions. It should cover a nonuniform transverse
@@ -300,4 +304,7 @@ should cover a pure x flux, simultaneous prescribed heat, and rollback when
 one rank exceeds the diffusion bound. Thermostat controls should cover both
 flux signs on one face, temperature equality, independent laws on the other
 face, exact joint entropy, and rejection at the combined thermal bound.
+Affine controls should cover variable intervals, a sign change inside an
+interval, the exact global net and stage sums on uneven partitions, and
+unchanged output after a rejected thermal stage.
 This implementation has received source review only.

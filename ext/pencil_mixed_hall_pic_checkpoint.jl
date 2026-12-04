@@ -7,6 +7,7 @@ const _MixedPICCheckpointLedger = Union{
     HybridPlasmaPIC._OpenHallFieldLedger,
     HybridPlasmaPIC._OpenHallThermalLedger,
     HybridPlasmaPIC._OpenHallConductionLedger,
+    HybridPlasmaPIC._OpenHallBathLedger,
 }
 
 function _mixed_pic_checkpoint_config(sim::_DistributedMixedHallPIC)
@@ -32,7 +33,9 @@ function _mixed_pic_checkpoint_config(sim::_DistributedMixedHallPIC)
             ArgumentError("mixed Hall checkpoint requires grid-precision evolving electrons"),
         )
         inflow = _mixed_pencil_inflow_pressure(thermal.faces, T)
-        bath = HybridPlasmaPIC._open_hall_bath_faces(thermal.bath_faces, T)
+        bath = HybridPlasmaPIC._open_hall_bath_faces(
+            thermal.bath_faces, T; allow_affine = true,
+        )
         conductivity =
             thermal.conduction === nothing ? nothing : thermal.conduction.conductivity
         isequal(bath, thermal.bath_faces) &&
@@ -62,17 +65,20 @@ function _mixed_pic_checkpoint_config(sim::_DistributedMixedHallPIC)
     if tsc
         base = merge(base, (shape = :tsc, shape_policy = :canonical_mixed_folded_x_tensor_tsc_v1))
     end
-    sim.reservoir === nothing && return base
-    return merge(
-        base,
-        (
-            schema = offset + (aligned ? 4 : 2),
-            phase_policy = aligned ?
-                           :projected_integer_fields_spitzer_heat_reservoir_boris_then_drift :
-                           :projected_integer_fields_reservoir_boris_then_drift,
-            reservoir = sim.reservoir,
-        ),
-    )
+    if sim.reservoir !== nothing
+        base = merge(
+            base,
+            (
+                schema = offset + (aligned ? 4 : 2),
+                phase_policy = aligned ?
+                               :projected_integer_fields_spitzer_heat_reservoir_boris_then_drift :
+                               :projected_integer_fields_reservoir_boris_then_drift,
+                reservoir = sim.reservoir,
+            ),
+        )
+    end
+    _mixed_pencil_affine_heat(thermal) || return base
+    return merge(base, (schema = base.schema + 8, heat_policy = :affine_prescribed_source_time_rk4_v1))
 end
 
 function _mixed_pic_checkpoint_keys(record, required)
@@ -114,7 +120,7 @@ function _mixed_pic_checkpoint_exchange(record)
     return a
 end
 
-function _mixed_pic_checkpoint_thermal(data, sim, h)
+function _mixed_pic_checkpoint_thermal(data, sim, h, source_time)
     work = sim.work.thermal
     names = (:energy_before, :energy_after, :ledger)
     work.conduction === nothing || (names = (names..., :conduction))
@@ -140,9 +146,9 @@ function _mixed_pic_checkpoint_thermal(data, sim, h)
         nothing
     else
         heat = data.boundary_heat
-        has_robin = _mixed_pencil_robin(bath_faces)
+        directional = _mixed_pencil_directional_heat(bath_faces)
         names = (:ideal_outward, :represented_inward, :storage_defect)
-        if has_robin
+        if directional
             names = (
                 names...,
                 :ideal_inward,
@@ -158,10 +164,10 @@ function _mixed_pic_checkpoint_thermal(data, sim, h)
             ArgumentError("mixed Hall checkpoint boundary work must be exact scalar pairs"),
         )
         z = zero(Q)
-        incoming = has_robin ? heat.ideal_inward : map(x -> max(z, -x), outward)
-        removed = has_robin ? heat.ideal_removed : map(x -> max(z, x), outward)
-        ideal = has_robin ? heat.ideal_joint_entropy : z
-        stored = has_robin ? heat.represented_joint_entropy : z
+        incoming = directional ? heat.ideal_inward : map(x -> max(z, -x), outward)
+        removed = directional ? heat.ideal_removed : map(x -> max(z, x), outward)
+        ideal = directional ? heat.ideal_joint_entropy : z
+        stored = directional ? heat.represented_joint_entropy : z
         incoming isa NTuple{2,Q} && removed isa NTuple{2,Q} && ideal isa Q && stored isa Q ||
             throw(ArgumentError("mixed Hall checkpoint boundary heat record has invalid types"))
         HybridPlasmaPIC._open_hall_finite_scalars((
@@ -179,7 +185,7 @@ function _mixed_pic_checkpoint_thermal(data, sim, h)
         staged = merge(staged, (boundary_heat = heat,))
         decoded =
             HybridPlasmaPIC._OpenHallBathLedger(incoming, removed, represented, ideal, stored)
-        _mixed_pencil_validate_heat_ledger(decoded, bath_faces, h, sim.op)
+        _mixed_pencil_validate_heat_ledger(decoded, bath_faces, h, sim.op, source_time)
     end
     HybridPlasmaPIC._open_hall_finite_scalars((before, after))
     HybridPlasmaPIC._open_hall_thermal_ledger_valid(ledger, bath)
@@ -188,15 +194,62 @@ function _mixed_pic_checkpoint_thermal(data, sim, h)
     return staged
 end
 
-function _mixed_pic_checkpoint_field(data, sim, time)
+function _mixed_pic_checkpoint_heat_phase(record, reservoir_phase)
+    _mixed_pic_checkpoint_keys(record, (:elapsed, :cumulative))
+    elapsed = record.elapsed
+    elapsed isa Rational{BigInt} && elapsed >= 0 ||
+        throw(ArgumentError("mixed Hall checkpoint needs nonnegative exact affine heat time"))
+    HybridPlasmaPIC._open_hall_finite_scalars(elapsed)
+    cumulative = _mixed_pic_checkpoint_ledger(
+        HybridPlasmaPIC._OpenHallBathLedger, record.cumulative,
+    )
+    phase = (; elapsed, cumulative)
+    _mixed_pencil_heat_opening(phase, reservoir_phase)
+    return phase
+end
+
+function _mixed_pic_checkpoint_heat_opening(heat, h, time, step)
+    exact = HybridPlasmaPIC._exact_rational
+    elapsed, duration = heat.elapsed, exact(h)
+    if step == 1
+        elapsed == duration == exact(time) ||
+            throw(ArgumentError("mixed Hall checkpoint first heat duration differs from its clock"))
+    else
+        spacing = exact(time) - exact(prevfloat(time))
+        elapsed > duration && abs(elapsed - exact(time)) <= step * spacing ||
+            throw(ArgumentError("mixed Hall checkpoint affine heat time differs from its clock"))
+    end
+    return elapsed - duration
+end
+
+function _mixed_pic_checkpoint_heat_history(phase, last, opening, faces, op)
+    whole = phase.cumulative
+    older = HybridPlasmaPIC._OpenHallBathLedger(
+        map(-, whole.inward, last.inward),
+        map(-, whole.outward, last.outward),
+        map(-, whole.represented_inward, last.represented_inward),
+        whole.ideal_joint_entropy - last.ideal_joint_entropy,
+        whole.represented_joint_entropy - last.represented_joint_entropy,
+    )
+    for (receipt, duration) in ((whole, phase.elapsed), (older, opening))
+        _mixed_pencil_validate_heat_ledger(
+            receipt, faces, duration, op, zero(duration); stage_split = false,
+        )
+    end
+    return nothing
+end
+
+function _mixed_pic_checkpoint_field(data, sim, time, step, heat_phase)
     names = (:dt, :magnetic_energy_before, :magnetic_energy_after, :field, :faces)
-    active_thermal = sim.work.thermal !== nothing
-    active_thermal && (names = (names..., :thermal))
+    thermal_work = sim.work.thermal
+    thermal_work === nothing || (names = (names..., :thermal))
     _mixed_pic_checkpoint_keys(data, names)
     h = data.dt
     h isa typeof(time) && isfinite(h) && 0 < h <= time ||
         throw(ArgumentError("mixed Hall checkpoint needs a positive grid-precision step duration"))
     HybridPlasmaPIC._require_resolved_dt("mixed Hall checkpoint", h)
+    source_time = heat_phase === nothing ? nothing :
+                  _mixed_pic_checkpoint_heat_opening(heat_phase, h, time, step)
     Q = Rational{BigInt}
     before, after = data.magnetic_energy_before, data.magnetic_energy_after
     before isa Q && after isa Q && before >= 0 && after >= 0 ||
@@ -227,14 +280,23 @@ function _mixed_pic_checkpoint_field(data, sim, time)
         end
     end
     staged = merge(data, (field = ledger,))
-    return active_thermal ?
-           merge(staged, (thermal = _mixed_pic_checkpoint_thermal(data.thermal, sim, h),)) : staged
+    thermal_work === nothing && return staged
+    thermal = _mixed_pic_checkpoint_thermal(data.thermal, sim, h, source_time)
+    if heat_phase !== nothing && source_time !== nothing
+        last = _mixed_pencil_directional_ledger(thermal.boundary_heat)
+        _mixed_pic_checkpoint_heat_history(
+            heat_phase, last, source_time, thermal_work.bath_faces, sim.op,
+        )
+    end
+    return merge(staged, (; thermal))
 end
 
 function _mixed_pic_checkpoint_phase(record, sim, species)
     config = sim.reservoir
     keys = (:time, :step, :totals, :report)
     config === nothing || (keys = (keys..., :reservoir_phase))
+    affine = _mixed_pencil_affine_heat(sim.work.thermal)
+    affine && (keys = (keys..., :heat_phase))
     _mixed_pic_checkpoint_keys(record, keys)
     T = eltype(sim.op.L)
     HybridPlasmaPIC._validate_checkpoint_clock_state(record, T)
@@ -250,6 +312,8 @@ function _mixed_pic_checkpoint_phase(record, sim, species)
         )
         phase
     end
+    heat_phase = affine ? _mixed_pic_checkpoint_heat_phase(record.heat_phase, reservoir_phase) :
+                 nothing
     if iszero(step)
         isequal(time, zero(T)) && record.report === nothing || throw(
             ArgumentError("mixed Hall checkpoint step zero must have zero time and no report"),
@@ -261,7 +325,13 @@ function _mixed_pic_checkpoint_phase(record, sim, species)
                     "mixed Hall checkpoint step-zero reservoir phase must have zero elapsed duration",
                 ),
             )
-        return (; time, step, totals, reservoir_phase, report = nothing)
+        if heat_phase !== nothing
+            iszero(heat_phase.elapsed) &&
+                _mixed_pic_checkpoint_wire(heat_phase.cumulative) ==
+                _mixed_pic_checkpoint_wire(HybridPlasmaPIC._OpenHallBathLedger()) ||
+                throw(ArgumentError("step-zero mixed Hall affine heat phase must be empty"))
+        end
+        return (; time, step, totals, reservoir_phase, report = nothing, heat_phase)
     end
     data = record.report
     report_keys = (
@@ -279,7 +349,7 @@ function _mixed_pic_checkpoint_phase(record, sim, species)
     config === nothing ||
         (report_keys = (report_keys..., :born, :ion_energy_injected, :reservoir_draws))
     _mixed_pic_checkpoint_keys(data, report_keys)
-    field = _mixed_pic_checkpoint_field(data.field, sim, time)
+    field = _mixed_pic_checkpoint_field(data.field, sim, time, step, heat_phase)
     data.exits isa Vector && length(data.exits) == Base.checked_mul(2, length(species)) ||
         throw(ArgumentError("mixed Hall checkpoint needs one exit total per species and face"))
     exits =
@@ -331,7 +401,7 @@ function _mixed_pic_checkpoint_phase(record, sim, species)
             throw(ArgumentError("mixed Hall checkpoint birth energy differs from its receipt"))
         report = merge(report, (born = births,))
     end
-    return (; time, step, totals, reservoir_phase, report)
+    return (; time, step, totals, reservoir_phase, report, heat_phase)
 end
 
 function _mixed_pic_checkpoint_births(data, config, phase, h, time, step, species)
@@ -651,6 +721,8 @@ function HybridPlasmaPIC.save_mpi_checkpoint(dir, sim::_DistributedMixedHallPIC)
             )
             sim.reservoir === nothing ||
                 (wire = merge(wire, (; reservoir_phase = state.reservoir_phase)))
+            state.heat_phase === nothing ||
+                (wire = merge(wire, (; heat_phase = _mixed_pic_checkpoint_wire(state.heat_phase))))
             (wire,)
         end,
     )
@@ -1030,6 +1102,7 @@ function HybridPlasmaPIC.load_mpi_checkpoint!(
                 phase.totals,
                 phase.reservoir_phase,
                 phase.report,
+                phase.heat_phase,
             )
             candidate isa typeof(sim.state[]) || throw(
                 ArgumentError(

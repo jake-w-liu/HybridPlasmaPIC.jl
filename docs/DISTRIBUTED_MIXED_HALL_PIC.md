@@ -43,6 +43,36 @@ pressure. The magnetic `targets` and `sat_speeds`, interior
 `electron_conductivity`, and boundary `electron_thermal_bath` use the
 fixed-moment API. Each simulation exclusively owns its own operator scratch.
 
+### Affine electron heat flux
+
+For an evolved-pressure face, set
+`electron_thermal_bath=((outward_flux=(intercept=q0, slope=q1),), nothing)`
+to prescribe outward flux on the low x face and insulate the high x face.
+Each transverse owner contributes one represented face-cell area per
+x-line. The global integral uses the corresponding full face area.
+Each face can independently use insulation, constant flux, an affine
+profile or a Robin bath. A zero slope selects the corresponding constant
+policy.
+
+The accepted represented step length `h` advances an exact physical
+source clock. On an interval opening at `t`, the four RK4 pressure
+stages sample `q0+q1*s` at `s=t, t+h/2, t+h/2, t+h`. The global
+signed ideal heat is the analytic affine integral over that interval.
+`report.field.thermal.boundary_heat` keeps the positive outward and
+inward RK4 stage sums apart from net, represented work and rounding,
+including when the profile crosses zero in the interval.
+
+`mixed_hall_pic_state(sim).heat_phase` retains exact elapsed source time
+and cumulative boundary heat for this mode. The public `time` keeps its
+existing sequential rounding. If ion injection is active, the heat and
+reservoir source clocks agree exactly. Variable step lengths are allowed.
+A failed field, heat, or particle candidate leaves the accepted source
+clock, cumulative heat, particles and fields unchanged.
+
+The fixed-moment pressure advance uses the same affine stages. Its caller
+supplies the exact opening time with `source_time::Rational{BigInt}`
+and owns the clock across calls.
+
 ## State, phase and exit work
 
 The complete update uses the serial model's synchronous, first-order
@@ -114,6 +144,12 @@ coefficients and preserve the exact conductive and boundary heat receipts.
 TSC uses schemas 5–8 in the same order and binds the folded-x stencil
 policy. Same-layout and repartitioned restore use the same manifest and
 rank checksums.
+With an active affine flux, schemas 9–16 retain the corresponding particle
+and closure policy plus exact heat phase. The manifest checks the last
+step's exact directional stage quadrature and independently verifies
+analytic cumulative net work for the affine faces. The older inward and
+outward stage sums are retained as measured aggregates. Their individual
+values across sign changes depend on the accepted step partition.
 [Aligned thermal law](DISTRIBUTED_MIXED_HALL_OPERATORS.md#coupled-scalar-electron-pressure).
 Injection records store the reservoir configuration, exact elapsed
 source time, carry and IDs. Continuation uses the bound Xoshiro runtime.

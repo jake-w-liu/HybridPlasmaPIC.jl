@@ -29,7 +29,8 @@ temperature on the owned edge graph. A named tuple with `parallel`,
 capped field-aligned conduction on the actual RK-stage magnetic field.
 Each `electron_thermal_bath` face
 accepts `nothing`, `(coefficient, temperature)` or `(outward_flux,)` as a
-named tuple with the documented keys. Configure at most one law per face.
+named tuple with the documented keys. The outward flux can be affine,
+`(outward_flux=(intercept=..., slope=...),)`. Configure at most one law per face.
 """
 function HybridPlasmaPIC.distributed_mixed_hall_step_workspace(
     op::DistributedMixedShockOperators{D,T};
@@ -84,6 +85,7 @@ function _mixed_pencil_advance_preflight(
     dt,
     settings,
     pressure,
+    source_time,
 ) where {D,T}
     configuration = _agree_configuration(op.comm, _MIXED_PENCIL_ADVANCE) do
         work isa DistributedMixedHallStepWorkspace && work.sat.hall.op === op || throw(
@@ -112,7 +114,9 @@ function _mixed_pencil_advance_preflight(
                 ),
             )
             _mixed_pencil_inflow_pressure(thermal.faces, T)
-            bath = HybridPlasmaPIC._open_hall_bath_faces(thermal.bath_faces, T)
+            bath = HybridPlasmaPIC._open_hall_bath_faces(
+                thermal.bath_faces, T; allow_affine = true,
+            )
             isequal(bath, thermal.bath_faces) || throw(
                 ArgumentError(
                     "distributed mixed Hall workspace contains noncanonical boundary heat laws",
@@ -140,6 +144,13 @@ function _mixed_pencil_advance_preflight(
             throw(ArgumentError("distributed mixed Hall advance requires original η=ηH=de2=0"))
         dt isa Real || throw(ArgumentError("distributed mixed Hall advance dt must be real"))
         h = HybridPlasmaPIC._require_finite_positive_real("dt", dt, T)
+        if source_time === nothing
+            _mixed_pencil_affine_heat(thermal) &&
+                throw(ArgumentError("mixed Hall affine heat requires an opening source_time"))
+        else
+            source_time isa Rational{BigInt} && isfinite(source_time) && source_time >= 0 ||
+                throw(ArgumentError("mixed Hall source_time must be nonnegative and exact"))
+        end
         floor = HybridPlasmaPIC._require_finite_positive_real("nfloor", physics.nfloor, T)
         control = HybridPlasmaPIC._mixed_projection_controls(T, settings...)
         for v in (out, B, ui)
@@ -186,7 +197,7 @@ function _mixed_pencil_advance_preflight(
                 op,
             )
         end
-        (h, control, floor, electron, inplace, work.sat.targets, work.sat.speeds)
+        (h, control, floor, electron, inplace, work.sat.targets, work.sat.speeds, source_time)
     end
     h, control = configuration[1], configuration[2]
     from_exact = HybridPlasmaPIC._from_exact
@@ -241,10 +252,12 @@ function _mixed_pencil_advance_rate!(
     work,
     volume,
     options,
+    source_time,
 )
     result = _mixed_pencil_sat_stage!(out, B, n, ui, physics, op, work.sat; pressure)
-    thermal =
-        _mixed_pencil_thermal_rate!(work.thermal, pressure_rate, n, ui, B, result.hall, physics, op)
+    thermal = _mixed_pencil_thermal_rate!(
+        work.thermal, pressure_rate, n, ui, B, result.hall, physics, op, source_time,
+    )
     project =
         HybridPlasmaPIC.project_mixed_rate!(out, result.rate, B, op, work.projection; options...)
     raw, sat = result.hall.budget, result.budget
@@ -348,7 +361,8 @@ grid-precision `EvolvingElectrons` and provide the two fixed inflow electron
 pressures at workspace construction. The receipt adds exact thermal work,
 signed face enthalpy, and configured conductive or boundary heat receipts.
 The explicit conduction interval must satisfy its local diffusion bound on
-all ranks. Both outputs publish together on success.
+all ranks. For an affine heat face, give the opening physical time as
+`source_time::Rational{BigInt}`. Both outputs publish together on success.
 """
 function HybridPlasmaPIC.advance_mixed_hall_field!(
     out_B,
@@ -368,15 +382,27 @@ function HybridPlasmaPIC.advance_mixed_hall_field!(
     work_rtol = 100eps(T),
     work_atol = zero(T),
     maxiter = 200,
+    source_time = nothing,
 ) where {D,T}
     settings = (rtol, atol, work_rtol, work_atol, state_rtol, state_atol, maxiter)
     pressure = (out = out_pe, input = pe)
-    return _mixed_pencil_advance!(out_B, B, n, ui, physics, op, work, dt, settings, pressure)
+    return _mixed_pencil_advance!(
+        out_B, B, n, ui, physics, op, work, dt, settings, pressure, source_time,
+    )
 end
 
-function _mixed_pencil_advance!(out, B, n, ui, physics, op, work, dt, settings, pressure)
-    h, field_options, state_options =
-        _mixed_pencil_advance_preflight(out, B, n, ui, physics, op, work, dt, settings, pressure)
+function _mixed_pencil_advance!(
+    out, B, n, ui, physics, op, work, dt, settings, pressure, source_time = nothing,
+)
+    h, field_options, state_options = _mixed_pencil_advance_preflight(
+        out, B, n, ui, physics, op, work, dt, settings, pressure, source_time,
+    )
+    middle_time, final_time = if source_time === nothing
+        nothing, nothing
+    else
+        interval = HybridPlasmaPIC._exact_rational(h)
+        source_time + interval / 2, source_time + interval
+    end
     rate_options = merge(field_options, state_options)
     volume = prod(HybridPlasmaPIC._exact_rational, op.dx)
     k = work.rates
@@ -395,6 +421,7 @@ function _mixed_pencil_advance!(out, B, n, ui, physics, op, work, dt, settings, 
         work,
         volume,
         rate_options,
+        source_time,
     )
     later = ntuple(Val(3)) do j
         divisor = j == 3 ? 1 : 2
@@ -408,6 +435,7 @@ function _mixed_pencil_advance!(out, B, n, ui, physics, op, work, dt, settings, 
             field_options...,
         )
         energy = volume * (projection.energy_after - projection.energy_before)
+        stage_time = j == 3 ? final_time : middle_time
         power = _mixed_pencil_advance_rate!(
             k[j+1],
             kp[j+1],
@@ -420,6 +448,7 @@ function _mixed_pencil_advance!(out, B, n, ui, physics, op, work, dt, settings, 
             work,
             volume,
             rate_options,
+            stage_time,
         )
         return (; energy, power)
     end
@@ -434,7 +463,9 @@ function _mixed_pencil_advance!(out, B, n, ui, physics, op, work, dt, settings, 
         work.projection;
         field_options...,
     )
-    thermal = _mixed_pencil_thermal_receipt(work.thermal, pe, pstage, physics, powers, h, op)
+    thermal = _mixed_pencil_thermal_receipt(
+        work.thermal, pe, pstage, physics, powers, h, op, source_time,
+    )
     report = HybridPlasmaPIC._mpi_collective_stage(
         op.comm,
         _MIXED_PENCIL_ADVANCE,
