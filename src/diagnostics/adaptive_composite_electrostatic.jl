@@ -82,7 +82,7 @@ function _ace_dielectric_flux(mesh, epsilon, flux, seams, net_wall, prescribed_f
                                             prescribed_flux,
     )
 end
-"Actual Q1 gradient, wrapping periodic coordinates and taking one-sided nonperiodic traces."
+"Actual Q1 gradient plus any prescribed uniform harmonic field, wrapping periodic coordinates and taking one-sided nonperiodic traces."
 function composite_electric_field(
     st::AdaptiveCompositeElectrostaticPIC{D,T},
     x::NTuple{D,T},
@@ -99,12 +99,14 @@ function composite_electric_field(
             return _periodic_coordinate(coordinate, zero(_CompositeQ), period, period)
         end
         k = _camr_locate(st.mesh, exact; trace = true)
-        return _acq_field(st.mesh, _acq_raw_potential(st._state.operator, st._state.phi), k, exact)
+        raw = _acq_raw_potential(st._state.operator, st._state.phi)
+        field = _acq_field(st.mesh, raw, k, exact)
+        return _ace_harmonic_active(st) ? map(+, field, _ace_harmonic_vector(st)) : field
     finally
         _ace_release(st)
     end
 end
-"Detached patch volume means, including covered cells; particle forces use the full gradient."
+"Detached patch volume means of the total field, including covered cells; particle forces use the full gradient."
 function patch_electric_field(
     st::AdaptiveCompositeElectrostaticPIC{D,T},
     patch::Integer,
@@ -119,11 +121,12 @@ function patch_electric_field(
         result = ntuple(_ -> Array{T,D}(undef, n), 3)
         denominators = _aca_denominators(st.mesh.nbase, p.level)
         raw = _acq_raw_potential(st._state.operator, st._state.phi)
+        harmonic = _ace_harmonic_vector(st)
         for (slot, a) in enumerate(p.cells)
             lo, hi = _camr_bounds(a, st.mesh.L, denominators)
             mean = _acq_box_field(st.mesh, raw, lo, hi)
             for c = 1:3
-                result[c][slot] = _from_exact(T, mean[c])
+                result[c][slot] = _from_exact(T, mean[c] + harmonic[c])
                 isfinite(result[c][slot]) ||
                     throw(ArgumentError("composite patch mean is nonfinite"))
             end
@@ -472,6 +475,7 @@ function _ace_gauged_diagnostics_locked(st::AdaptiveCompositeElectrostaticPIC{D}
     mean_receipt =
         mesh.periodic ? (harmonic_mean_field = mean_field,) :
         (volume_mean_electric_field = mean_field,)
+    harmonic_work = get(phase, :harmonic_work, zero(_CompositeQ))
     diagnostics = merge(
         _ace_phase(st; include_transition = false),
         (;
@@ -496,7 +500,7 @@ function _ace_gauged_diagnostics_locked(st::AdaptiveCompositeElectrostaticPIC{D}
             field_energy = U,
             total_energy = K + U,
             accounting_defect = _ace_without_boundary_exchange(
-                K + U - st.initial_energy - st.physical_defect - st.mesh_work,
+                K + U - st.initial_energy - harmonic_work - st.physical_defect - st.mesh_work,
                 phase,
             ),
             solve_report = state.solve_report,
@@ -506,6 +510,10 @@ function _ace_gauged_diagnostics_locked(st::AdaptiveCompositeElectrostaticPIC{D}
             epoch_steps = st.step - st.epoch_start_step,
         ),
     )
+    if _ace_harmonic_active(st)
+        harmonic = _ace_harmonic_observation(st, state, history, mean_field)
+        diagnostics = merge(diagnostics, (; harmonic))
+    end
     if any(mesh.neumann_axes)
         diagnostics = merge(diagnostics, _ace_neumann_traces(st, interior))
     end
@@ -521,4 +529,35 @@ function _ace_gauged_diagnostics_locked(st::AdaptiveCompositeElectrostaticPIC{D}
         diagnostics = merge(diagnostics, (; dielectric))
     end
     return deepcopy(merge(diagnostics, _ace_boundary_transition_observation(st)))
+end
+
+# The field energy U stays the self-field energy. The uniform part adds the
+# constant |E_h|^2 V/2, and its cross term V E_h . mean(-grad phi) vanishes
+# because E_h lives on wrapped axes, whose mean self-field is checked to be 0.
+function _ace_harmonic_observation(
+    st::AdaptiveCompositeElectrostaticPIC{D},
+    state,
+    history,
+    mean_field,
+) where {D}
+    field = map(_exact_rational, st.harmonic_field)
+    volume = prod(_exact_rational, st.mesh.L)
+    cross = volume * sum(d -> field[d] * mean_field[d], 1:D; init = zero(_CompositeQ))
+    iszero(cross) ||
+        throw(ArgumentError("prescribed harmonic field has a nonzero self-field cross energy"))
+    last_work = if state.step_report !== nothing
+        _ace_harmonic_path_work(st, state.species, state.transport)
+    elseif history !== nothing
+        payload = history.state
+        _ace_harmonic_path_work(st, payload.species, get(payload, :transport, nothing))
+    else
+        zero(_CompositeQ)
+    end
+    return (
+        field = st.harmonic_field,
+        field_energy = volume * sum(abs2, field) / 2,
+        cross_energy = cross,
+        last_work = last_work,
+        cumulative_work = st._harmonic_work,
+    )
 end

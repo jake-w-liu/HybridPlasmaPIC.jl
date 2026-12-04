@@ -51,13 +51,67 @@ The same policy applies to a [Neumann or mixed periodic/Neumann box without
 grounded faces](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#homogeneous-neumann-faces).
 A nondefault neutralizing policy rejects when the mesh has a grounded face.
 
-The field is `E=-grad(phi)` for a periodic potential. Its harmonic circulation
-and original-Q volume mean are zero. There is no prescribed DC electric field,
-conductor reaction, wall tail or electrode controller in this mode. A physical
-harmonic forcing requires its own source/work model. Units are epsilon0=1 and,
-in D2, per unit omitted length; all 3 velocities contribute kinetic energy and
-D2's third component is unforced. Empty rows and zero-weight charged tracers
-retain their ordinary meanings.
+The self-field is `E=-grad(phi)` for a periodic potential. Its harmonic
+circulation and original-Q volume mean are zero. There is no conductor
+reaction, wall tail or electrode controller in this mode. Units are
+epsilon0=1 and, in D2, per unit omitted length; all 3 velocities contribute
+kinetic energy and D2's third component is unforced. Empty rows and
+zero-weight charged tracers retain their ordinary meanings.
+
+## Prescribed harmonic field
+
+A single-valued periodic potential cannot represent a uniform field along a
+wrapped axis, such as the field of an inductive loop voltage. Pass
+`harmonic_field=(E1,E2[,E3])` to prescribe that fixed uniform field `E_h` on a
+box without grounded faces: a torus, or periodic axes combined with Neumann
+axes. The total field is `E=-grad(phi)+E_h`. Because `div(E_h)=0`, the Poisson
+source, solve and gauge are unchanged.
+
+```julia
+st = AdaptiveCompositeElectrostaticPIC(mesh,species;clouds,
+    harmonic_field=(T(0.25),zero(T)))
+```
+
+Admission converts each component to `T` and rejects a nonzero input that
+rounds to zero. A nonzero field also rejects a component on a Neumann axis,
+a mesh with any grounded axis, non-unit relative permittivity and a nonzero
+`neumann_flux`.
+An all-zero tuple or `nothing` selects the ordinary model, configuration and
+checkpoint. While `E_h` is active, `set_neumann_flux!`,
+`set_electrostatic_boundary_profiles!` and `set_dielectric_permittivity!`
+reject any change before building a candidate. Corner voltages already
+require a conducting axis.
+
+Both half-kicks add `E_h` to the gathered self-field. The cloud has unit mass,
+so the uniform part contributes exactly `q w E_h` and the kick power `W_F`
+includes it. The harmonic work of a step is the exact path integral along the
+represented lifted segment,
+
+```text
+W_h = sum_p q_p w_p E_h . (Q(x_new) + winding Q(L) - Q(x_old))
+```
+
+computed from the stored `transport` receipt. The step identities become
+`D_trajectory = W_F - W_rho - W_h` and `D_total = DeltaU + DeltaK - W_h`. The
+cumulative ledger is `H - H0 - W_h,cum = physical_defect + mesh_work`, where
+`H` keeps the self-field energy `U`. The first step requires `W_h,cum` to
+equal its path work. Every receipt check, including restore and a retained
+empty-epoch payload, recomputes the last step's `W_h` from its stored
+transport. Regrid does not change `W_h,cum`.
+
+The `harmonic` diagnostic reports `field`, the constant energy
+`field_energy=|E_h|^2 V/2`, `cross_energy=V E_h . mean(-grad phi)`,
+`last_work` and `cumulative_work`. The cross energy is computed and must be
+exactly zero, because `E_h` lives on wrapped axes whose mean self-field the
+gauged diagnostics already require to vanish. `E_mean`, `field_energy` and
+`harmonic_mean_field` stay self-field quantities, while
+`composite_electric_field` and `patch_electric_field` return the total field.
+Adaptive tagging uses the undivided curvature of the self-field means, which a
+uniform offset leaves unchanged. Raw checkpoints and archives use
+`:harmonic_adaptive_composite_es` schema 20. The configuration binds the IEEE
+words of `E_h`, and the phase adds `harmonic_work`. The physical payload is
+unchanged, so a target with a different or absent `E_h` rejects, and all older
+schemas load into their ordinary targets. Hosted acceptance is pending.
 
 ## Seams, fixed clouds and the composite field
 
@@ -154,7 +208,7 @@ migration and cross-Julia bitwise serialization portability are not promised.
 
 For a mixed periodic/grounded mask, see the
 [adaptive Cartesian guide](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#mixed-periodic-and-grounded-axes).
-Neutral-Neumann/material/electrode boundaries, hybrid/EM compatible currents
+Material/electrode boundaries with a harmonic field, hybrid/EM compatible currents
 and flux/divergence synchronization, subcycling,
 MPI/device hierarchy, scientific convergence/self-force/long-run comparisons
 and measured resource acceptance remain later work. All runtime/formatter checks

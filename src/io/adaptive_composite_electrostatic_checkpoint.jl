@@ -40,6 +40,7 @@ function _ace_checkpoint_kind(st, mode = _ace_checkpoint_boundary(st))
     mode === :boundary_series && return :boundary_series_adaptive_composite_es
     mode === :series && return :neumann_series_adaptive_composite_es
     mode === :single && return :neumann_transition_adaptive_composite_es
+    _ace_harmonic_active(st) && return :harmonic_adaptive_composite_es
     _acq_full_tensor_material(st._material) && return :tensor_dielectric_adaptive_composite_es
     _acq_orthotropic_material(st._material) && return :orthotropic_dielectric_adaptive_composite_es
     _ace_profiled_neumann(st) && return :profiled_flux_neumann_adaptive_composite_es
@@ -63,6 +64,7 @@ function _ace_checkpoint_version(st, mode = _ace_checkpoint_boundary(st))
     mode === :voltage && return 12
     mode === :series && return 11
     mode === :single && return 10
+    _ace_harmonic_active(st) && return 20
     _acq_full_tensor_material(st._material) && return 9
     _acq_orthotropic_material(st._material) && return 8
     _ace_profiled_neumann(st) && return 7
@@ -80,6 +82,7 @@ function _ace_checkpoint_phase_fields(st, mode = _ace_checkpoint_boundary(st))
             fields = (fields..., :electrode_regrid_offset)
         end
     end
+    _ace_harmonic_active(st) && (fields = (fields..., :harmonic_work))
     mode in (:profile_series, :vacuum_profile_series, :corner_profile_series) &&
         return (fields..., :profile_series)
     mode === :material_series && return (fields..., :material_series)
@@ -1128,6 +1131,9 @@ function load_checkpoint!(
 end
 function _ace_boundary_description(st::AdaptiveCompositeElectrostaticPIC)
     mesh = st.mesh
+    if _ace_harmonic_active(st)
+        return "prescribed uniform harmonic electric field $(st.harmonic_field) with path work; periodic axes $(mesh.periodic_axes), Neumann axes $(mesh.neumann_axes)"
+    end
     if st._electrode_transition !== nothing
         return "Cartesian corner electrode voltages after a completed-state change"
     end

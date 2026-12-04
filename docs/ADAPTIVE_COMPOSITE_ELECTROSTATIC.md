@@ -197,7 +197,10 @@ checks the represented residual on every master, including the
 gauge row. The existing `periodic_neutrality=:require` option requires
 exact neutrality of particles plus declared background. The explicit
 `:neutralize` option deposits the compensating uniform background
-through leaf volumes. Neither choice alters particle weights.
+through leaf volumes. Neither choice alters particle weights. Such a
+box may also carry a [prescribed uniform harmonic
+field](PERIODIC_ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#prescribed-harmonic-field)
+along its periodic axes.
 
 A Neumann-axis cloud folds into the physical interval by even reflection
 at both endpoints. For a leaf interval, deposition adds the exact
