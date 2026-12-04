@@ -171,16 +171,22 @@ end
     return (left, right, okleft && okright)
 end
 
+@inline function _mes_tsc_face_value(E, i, j, left, right)
+    @inbounds a, b = E[i], E[j]
+    va, oka = _mes_mul(left, a)
+    vb, okb = _mes_mul(right, b)
+    value, added = _mes_add(va, vb)
+    return (value, oka && okb && added)
+end
+
 @inline function _mes_face_field(::HybridPlasmaPIC.TSC, E, x, dx, n)
     center, delta, located = _mes_tsc_location(x, dx, n)
     located || return (0.0f0, false)
     left, right, supported = _mes_tsc_face_weights(delta)
-    @inbounds a = E[HybridPlasmaPIC._wrapped_cell(center - 1, n)]
-    @inbounds b = E[HybridPlasmaPIC._wrapped_cell(center, n)]
-    va, oka = _mes_mul(left, a)
-    vb, okb = _mes_mul(right, b)
-    value, added = _mes_add(va, vb)
-    return (value, supported && oka && okb && added)
+    i = HybridPlasmaPIC._wrapped_cell(center - 1, n)
+    j = HybridPlasmaPIC._wrapped_cell(center, n)
+    value, gathered = _mes_tsc_face_value(E, i, j, left, right)
+    return (value, supported && gathered)
 end
 
 @inline function _mes_kick(v, E, x, coefficient, dx, n, shape)
@@ -274,18 +280,7 @@ end
 @inline _mes_tsc_scatter!(flag, I, face, value, n) =
     _mes_scatter!(flag, I, HybridPlasmaPIC._wrapped_cell(face, n), value)
 
-@inline function _mes_current_path!(
-    ::HybridPlasmaPIC.TSC,
-    flag,
-    I,
-    old,
-    wrapped,
-    winding,
-    displacement,
-    amplitude,
-    dx,
-    n,
-)
+@inline function _mes_tsc_path_chart(old, wrapped, winding, displacement, dx, n)
     opening, a, ok0 = _mes_tsc_location(old, dx, n)
     closing, b, ok1 = _mes_tsc_location(wrapped, dx, n)
     closing += winding * n
@@ -300,7 +295,24 @@ end
     else
         crossing == -1 && b > a && displacement < 0
     end
-    if !(ok0 && ok1 && admitted)
+    return opening, closing, a, b, crossing, ok0 && ok1 && admitted
+end
+
+@inline function _mes_current_path!(
+    ::HybridPlasmaPIC.TSC,
+    flag,
+    I,
+    old,
+    wrapped,
+    winding,
+    displacement,
+    amplitude,
+    dx,
+    n,
+)
+    opening, closing, a, b, crossing, admitted =
+        _mes_tsc_path_chart(old, wrapped, winding, displacement, dx, n)
+    if !admitted
         _mes_mark!(flag)
         return nothing
     end
