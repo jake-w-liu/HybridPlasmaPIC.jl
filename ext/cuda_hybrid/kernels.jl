@@ -72,16 +72,20 @@ end
 
 @inline _ch_stencil(::_CH.CIC, x, L, dx, n) = _ch_stencil(x, L, dx, n)
 
-@inline function _ch_stencil(::_CH.TSC, x, L, dx, n)
+@inline function _ch_tsc_chart(x, L, dx, n)
     s = _CH._periodic_cell_position(x, L, dx)
     lower = floor(s)
-    invalid = ((0, (0.0, 0.0, 0.0)),)
-    isfinite(s) && 0 <= lower <= n || return (invalid, false)
+    isfinite(s) && 0 <= lower <= n || return (0.0, 0, false)
     base = unsafe_trunc(Int, lower)
     fraction = CUDA.sub_rn(s, lower)
     # Match CPU TSC's nearest-even center without rounding s+0.5 into a tie.
     center = (fraction > 0.5 || (fraction == 0.5 && isodd(base))) ? base + 1 : base
-    center <= n || return (invalid, false)
+    return s, center, center <= n
+end
+
+@inline function _ch_stencil(::_CH.TSC, x, L, dx, n)
+    s, center, valid = _ch_tsc_chart(x, L, dx, n)
+    valid || return (((0, (0.0, 0.0, 0.0)),), false)
     return ((center - 1, _CH._tsc_weights(s, center, _CUDARNOps())),), true
 end
 

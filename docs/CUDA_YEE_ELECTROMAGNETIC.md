@@ -3,8 +3,8 @@
 `cuda_yee_em_stepper` couples nonrelativistic kinetic particles to
 self-consistent Maxwell fields on a single NVIDIA device. It supports
 periodic D1/3V Float64, signed mobile species, a fixed uniform background
-charge, nodal CIC charge and transverse impulse, and the matching
-piecewise-constant longitudinal face impulse. Electric and magnetic fields
+charge, and either nodal CIC with constant face weights or nodal TSC
+with linear face weights. Electric and magnetic fields
 and all particle positions and velocities share integer time at completed
 boundaries. The normalized units have `ε₀ = 1` and `μ₀ = 1/c²`.
 
@@ -30,7 +30,9 @@ budget = cuda_yee_em_host_diagnostics(st)
 The example sets a small transverse current. The factory also accepts a
 fixed ordered vector of populations. Each population can be empty and the
 owner list must be nonempty. Original q/m, order, timestep, grid and wave
-speed are fixed.
+speed are fixed. The default `shape=CIC()` is immutable. Pass
+`shape=TSC()` when constructing a state to select the quadratic nodal
+cloud and its matching staggered face coupling.
 
 ## Stagger and charge conservation
 
@@ -41,10 +43,10 @@ node one. For a node, the backward face derivative is
 `DₓF[i]=(F[i]-F[i-1])/dx`. The forward node derivative at face `i` is
 `(F[i+1]-F[i])/dx`.
 
-The particle maps to its periodic cell and local fraction `f` through the
-same native coordinate routine in charge, gather and drift current. The
-CIC node fractions are `1-f` and `f`. Each face gather is constant inside
-the cell. An exact node selects the cell to its right for the face gather.
+For CIC, charge, gather and drift current use the same native periodic
+cell coordinate and local fraction `f`. The two node weights are `1-f`
+and `f`. Each face gather is constant inside the cell. An exact node
+selects the cell to its right for the face gather.
 A crossing drift is split at the node between cells. The integer wind is
 applied to the lifted cell index, preserving the endpoint fraction.
 
@@ -67,6 +69,28 @@ represented logical drift. A stationary piece takes the whole step
 with unchanged endpoint weights. All three impulses are stored before
 Maxwell evolution. Finite Float64 products and CUDA atomic ordering
 introduce represented residuals measured from the actual stored arrays.
+
+For TSC, a particle uses the CUDA nearest-even node center `i` and signed
+offset `δ ∈ [-1/2, 1/2]` from that node in cell units. The nodal charge
+and transverse electric gather use weights
+`((1/2-δ)²/2, 3/4-δ², (1/2+δ)²/2)` on nodes `i-1, i, i+1`.
+The longitudinal electric gather and transverse magnetic gather use
+`(1/2-δ, 1/2+δ)` on faces `i-1, i`. The discrete face divergence is
+the negative derivative of the nodal cloud in cell units. The
+longitudinal impulse is the signed logical sweep times the represented
+particle charge and the average of the two endpoint face weights.
+The transverse impulses integrate the quadratic nodal cloud along each
+chart leg. For a linear factor with endpoint values `u` and `v`, its
+squared mean over the leg is `(u² + u*v + v²)/3`. A stationary drift
+uses its original weights for the full step.
+
+Each signed center crossing splits at the two representations of the
+same half-node. The adjacent charts give identical endpoint nodal and
+face weights after indices are wrapped. A zero-length leg at an exact
+tie contributes zero impulse. The same discrete continuity identity
+applies in exact arithmetic, including periodic seams and coincident
+wrapped stencil entries on a two-node grid. Native coordinate rounding,
+products and accumulation determine the measured Float64 residuals.
 
 ## Initialization and coupled step
 
@@ -92,9 +116,11 @@ publishes no fields, particle phase, impulse or clock.
 
 The kernel requires strict `h*c/dx < 1`, finite native coefficients
 and signed normal or zero charge, and strictly less than half a cell
-of physical displacement along each accepted drift. A logical path
-can cross at most one checked interface. These conditions limit the
-supported native integrator and do not guarantee nonlinear stability
+of physical displacement along each accepted drift. A represented path
+can cross at most one checked cell interface for CIC or one checked
+nearest-node chart interface for TSC. The represented TSC path must
+follow the drift direction. These conditions limit the supported native
+integrator and do not guarantee nonlinear stability
 or resolve relativistic motion. Unsupported range or Boris native
 certification rejects the transaction. The implementation keeps
 particle and field arrays resident throughout initialization and
@@ -125,9 +151,12 @@ total physical energy change are reported independently. The method
 uses explicit splitting and finite arithmetic and does not enforce
 discrete physical energy conservation.
 
-Raw checkpoints and checksummed archives use distinct schema 1.
-They store signed population configuration and provenance, all current
-fields/particles, prior fields/velocities, actual input impulse,
+Raw checkpoints and checksummed archives use schema 1 for CIC and
+schema 2 for TSC, with the selected shape bound in the immutable
+configuration. A restore must target the same shape. TSC diagnostics
+also report `shape = :nodal_tsc_face_linear`. Both schemas store signed
+population configuration and provenance, current fields and particles,
+prior fields and velocities, actual input impulse,
 staggered bootstrap metadata and fixed integer clock. Changed-count
 restore prepares complete ordinary DeviceMemory replacements on the
 bound device before publication. The decoder checks the clock and replays

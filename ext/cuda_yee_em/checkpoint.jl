@@ -77,9 +77,14 @@ function _cye_validate_field_receipt(s, n)
     return nothing
 end
 
+_cye_schema(::_CH.CIC) = 1
+_cye_schema(::_CH.TSC) = 2
+
 function _cye_host_state(s, st)
     _ch_keys(s, _CYE_PAYLOAD_KEYS)
-    s.integrator === :cuda_yee_em_d1 && s.schema === 1 && s.phase === :synchronized_integer ||
+    s.integrator === :cuda_yee_em_d1 &&
+        s.schema === _cye_schema(st.shape) &&
+        s.phase === :synchronized_integer ||
         throw(ArgumentError("unsupported CUDA Yee EM checkpoint family, schema or phase"))
     typeof(s.configuration) === typeof(st.configuration) &&
         isequal(s.configuration, st.configuration) ||
@@ -154,7 +159,7 @@ function _cye_snapshot_locked(st, species)
         multiplier = _cye_device_multiplier(st)
         saved = (
             integrator = :cuda_yee_em_d1,
-            schema = 1,
+            schema = _cye_schema(st.shape),
             configuration = st.configuration,
             gauss_multiplier = multiplier,
             phase = :synchronized_integer,
@@ -232,7 +237,7 @@ function _CH.cuda_yee_em_host_diagnostics(
     delta_field =
         field - _CH._field_energy_rational(previous.E, previous.B, coefficient, s.configuration.dx)
     work = _CH._yee_source_work_rational(previous.E, f.E, impulse, only(s.configuration.dx))
-    return (
+    diagnostics = (
         time = s.time,
         step = s.step,
         phase = s.phase,
@@ -252,6 +257,8 @@ function _CH.cuda_yee_em_host_diagnostics(
         last_particle_work_residual = delta_kinetic - work,
         last_total_energy_change = delta_field + delta_kinetic,
     )
+    st.shape isa _CH.CIC && return diagnostics
+    return merge(diagnostics, (shape = s.configuration.shape,))
 end
 
 _cye_upload_fields(f) = _CUDAYeeEMFields(
