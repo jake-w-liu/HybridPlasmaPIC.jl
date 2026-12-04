@@ -439,7 +439,10 @@ of held densities. That preserves nonnegativity and the initial density
 range, and the cap only reduces these weights. With equal counts `m`, the
 stage equals `m` single passes at `h/m`. With all counts 1, it equals the
 single pass. Joule work and external heat enter before the subcycled
-stage, and a failed bound or a negative leaf rejects the whole step.
+stage. The per-substep bound is checked when the model is built and at
+each regrid or restore, where a failure rejects the construction, the
+regrid or the restore. A negative leaf energy during the stage rejects
+the whole step.
 `adaptive_yee_hybrid_state` reports the per-leaf counts as
 `electron_diffusion_substeps`.
 
