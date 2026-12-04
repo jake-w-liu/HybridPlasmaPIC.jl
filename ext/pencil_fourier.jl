@@ -754,9 +754,10 @@ interpolant vanishes at every half-cell point. `shift = (0, 0, 0)` is the
 identity up to transform rounding. Shifting by `+1` then `-1` on one even
 axis therefore removes that axis' Nyquist component.
 
-Each shifted axis allocates one `n_d`-entry complex phase vector per call. Only
-the distributed FFT transposes communicate; no rank gathers the global field.
-The shift must agree on every rank. `out` may alias `field`; operand,
+Each shifted axis allocates one `n_d`-entry complex phase vector per call.
+Apart from the distributed FFT transposes, only scalar agreement collectives
+(parameter broadcast, magnitude maximum, stage status) communicate; no rank
+gathers the global field. The shift must agree on every rank. `out` may alias `field`; operand,
 precision, alias and failure rules otherwise follow `deriv!`. The allocating
 form publishes into a new `distributed_field(grid)`.
 """

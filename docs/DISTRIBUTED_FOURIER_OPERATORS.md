@@ -13,8 +13,10 @@ addresses it by global logical cell indices. Cell `i` on axis `d` sits at
 
 Every operator is collective over the grid communicator. It forward
 transforms the scaled input, multiplies the global logical modes, inverse
-transforms, and publishes the real part only after every rank succeeds. Only
-the FFT transposes communicate; no operator gathers a global field. For signed
+transforms, and publishes the real part only after every rank succeeds. Apart
+from the FFT transposes, only scalar agreement collectives (parameter
+broadcast, magnitude maximum, stage status) communicate; no operator gathers a
+global field. For signed
 mode `m_d` on axis `d`, `k_d = 2π m_d / L_d`, and `k̃_d` is `k_d` with the
 even-`n_d` Nyquist mode (`m_d = n_d / 2`) set to zero.
 
