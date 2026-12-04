@@ -155,6 +155,13 @@ replays the weighted reflection, represented-current admission, sampled and
 rejected events, and signed mechanical kinetic rounding. Hosted comparison,
 restart and resource checks remain open. [Fixed-ring exchange](SLAB_GYROKINETIC.md#finite-larmor-parallel-exchange-on-equal-ring-rows).
 
+Serial and native-pencil antennas now integrate a piecewise-linear reservoir
+power schedule over the accepted source clock. It credits the midpoint map
+independently of the field-drive envelope. Serial schemas 9–10 and native
+schema 11 replay the schedule and represented source work. Direct multi-knot
+energy, rollback and actual-rank continuation checks remain open.
+[Serial source](ANTENNA_HYBRID.md) · [Native pencils](DISTRIBUTED_HYBRID_ANTENNA.md).
+
 The subsequent source snapshot `3f24e646` passed all 286 existing
 preflight assertions on each runtime, with 85 and 76 total JET findings
 and zero package-located findings. It includes the rotating mixed walls,
