@@ -235,6 +235,19 @@ Source review covered stationary drift, chart ties, the periodic seam
 and final publication. Apple GPU compiler, runtime and restart evidence
 remain due. [Metal Yee EM](METAL_YEE_ELECTROMAGNETIC.md).
 
+The resident CUDA Yee solver now uses the corresponding TSC charge,
+staggered gathers and trajectory currents in schema 2. Both devices
+share the positive endpoint-factor average of the quadratic transverse
+shape. Actual NVIDIA numerical, rollback and restart verification remain
+due. [CUDA Yee EM](CUDA_YEE_ELECTROMAGNETIC.md).
+
+Annular pressure boundary data can now be prescribed per poloidal and
+toroidal node, or copied from the represented initial radial pressure
+traces. Schemas 29–56 bind the profiles on restore. The same incoming
+SAT row evaluates the nodal target and records its work. Hosted boundary
+and continuation checks remain due.
+[Boundary and restart](TOROIDAL_ANNULUS_HYBRID.md).
+
 The subsequent source snapshot `3f24e646` passed all 286 existing
 preflight assertions on each runtime, with 85 and 76 total JET findings
 and zero package-located findings. It includes the rotating mixed walls,
