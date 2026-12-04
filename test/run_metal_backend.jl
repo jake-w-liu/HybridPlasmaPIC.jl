@@ -33,6 +33,7 @@ try
     include(joinpath(TEST_DIR, "test_gpu_backend.jl"))
     include(joinpath(TEST_DIR, "test_metal_uniform_push.jl"))
     include(joinpath(TEST_DIR, "test_ngp_metal_boundaries.jl"))
+    include(joinpath(TEST_DIR, "test_metal_hybrid_resistive.jl"))
 finally
     rm(tmp_project; force = true, recursive = true)
 end

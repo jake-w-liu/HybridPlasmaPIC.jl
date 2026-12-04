@@ -107,6 +107,10 @@ distributed_mixed_hall_pic(args...; kwargs...) =
     _extension_missing(:pencilfft, :distributed_mixed_hall_pic)
 mixed_hall_pic_state(args...; kwargs...) = _extension_missing(:pencilfft, :mixed_hall_pic_state)
 distributed_field(args...; kwargs...) = _extension_missing(:pencilfft, :distributed_field)
+staggered_shift!(args...; kwargs...) = _extension_missing(:pencilfft, :staggered_shift!)
+staggered_shift(args...; kwargs...) = _extension_missing(:pencilfft, :staggered_shift)
+staggered_deriv!(args...; kwargs...) = _extension_missing(:pencilfft, :staggered_deriv!)
+staggered_deriv(args...; kwargs...) = _extension_missing(:pencilfft, :staggered_deriv)
 distributed_maxwell_vacuum(args...; kwargs...) =
     _extension_missing(:pencilfft, :distributed_maxwell_vacuum)
 distributed_maxwell_diagnostics(args...; kwargs...) =

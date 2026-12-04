@@ -3,7 +3,7 @@ using Pkg
 
 length(ARGS) == 3 || error("Usage: ci_distributed_fft.jl MODE ENVIRONMENT RANKS")
 mode, environment, rank_text = ARGS
-mode in ("prepare", "core", "metadata", "models") ||
+mode in ("prepare", "core", "metadata", "models", "models-extended") ||
     error("Unsupported distributed FFT mode: $mode")
 ranks = tryparse(Int, rank_text)
 ranks in (2, 4, 8) || error("Unsupported MPI rank count: $rank_text")
@@ -26,6 +26,8 @@ else
         "test_distributed_fft_core.jl"
     elseif mode == "metadata"
         "test_distributed_metadata_alias.jl"
+    elseif mode == "models-extended"
+        "test_distributed_models_extended.jl"
     else
         "test_distributed_models_core.jl"
     end

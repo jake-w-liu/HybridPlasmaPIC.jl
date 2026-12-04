@@ -1473,7 +1473,7 @@ the positive-ion validation used by collection stepping.
 including its full advanced RNG, source ledger, fixed configuration and all
 public hybrid fields. Its versioned payload requires the same Julia runtime and
 platform; the RNG seed alone does not describe a stochastic continuation.
-[`CollisionalEMPICStepper`](@ref) uses schemas 1–3 for generic EMPIC
+[`CollisionalEMPICStepper`](@ref) uses schemas 1–7 for generic EMPIC
 collections. The payload preserves the collision split, timestep, RNG and
 completed source ledger. The ready snapshot retains the velocities at their
 carried phase and the actual current from the last field advance. Persistent

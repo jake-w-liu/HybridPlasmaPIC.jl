@@ -1,5 +1,7 @@
 using HybridPlasmaPIC, PencilArrays, PencilFFTs, MPI, Test
 
+include("distributed_model_helpers.jl")
+
 # These are actual physical-pencil models, distinct from the replicated MPI
 # reference. A dyadic charged CIC load gives an independent initial density
 # oracle; vacuum Maxwell additionally has an analytic single-mode KDK oracle.
@@ -21,14 +23,6 @@ function _pencil_charged_species(comm)
     return [ps]
 end
 
-Base.@nospecializeinfer function _pencil_fill_mode!(field, @nospecialize(value))
-    values = PencilArrays.global_view(field)
-    for I in CartesianIndices(values)
-        values[I] = value(Tuple(I) .- 1)
-    end
-    return field
-end
-
 function _pencil_initial_density(density, background)
     pattern = (1, 0, -1, 0)
     values = PencilArrays.global_view(density)
@@ -38,18 +32,6 @@ function _pencil_initial_density(density, background)
         expected = background + (pattern[I[1]] + 7 * pattern[mod1(I[1] - 1, 4)]) / 64
         @test values[I] == expected
     end
-end
-
-Base.@nospecializeinfer function _pencil_boundary(
-    @nospecialize(fields),
-    @nospecialize(species),
-    @nospecialize(phase),
-    @nospecialize(caches),
-)
-    particles = map(species) do ps
-        (map(copy, ps.x), map(copy, ps.v), copy(ps.weight), copy(ps.id), copy(ps.tag), ps.q, ps.m)
-    end
-    return (map(a -> copy(parent(a)), fields), particles, map(r -> r[], phase), map(copy, caches))
 end
 
 Base.@nospecializeinfer function _pencil_inventory(@nospecialize(species), field, comm)

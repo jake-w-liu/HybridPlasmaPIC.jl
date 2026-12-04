@@ -9,7 +9,7 @@ const Q = Rational{BigInt}
 # cells, duration 1/8, opening center 1/4 and drift normal -24. Elastic normal
 # contacts fall at 1/96 (left), 5/96 (right) and 9/96 (left) and the drift
 # closes at 3/4. Every tangent below is dyadic unless a test says otherwise.
-const DT = 1 // 8
+const TANGENTIAL_DT = 1 // 8
 const OPENING = (1 // 4, -24 // 1, 3 // 8, -5 // 16)
 
 rough(e_t; e_n = 1) = (law = :restitution, coefficient = e_n, tangential = e_t)
@@ -130,7 +130,7 @@ end
     for T in (Float32, Float64), e_t in (1 // 2, 0 // 1, 1 // 3)
         st, ps = fixture(T, rough(e_t))
         before = kinetic(ps)
-        step!(st, ps, T(DT))
+        step!(st, ps, T(TANGENTIAL_DT))
         wall = yee_electromagnetic_diagnostics(st, ps).specular_wall
         M = Q(T(3 // 2)) * Q(T(1 // 2))
         E = Q(T(e_t))
@@ -152,7 +152,7 @@ end
         end
         normals = Q[-24, 24, -24, 24]
         opened = Q[0, 1//96, 5//96, 9//96]
-        closed = Q[1//96, 5//96, 9//96, DT]
+        closed = Q[1//96, 5//96, 9//96, TANGENTIAL_DT]
         starts = Q[1//4, 0, 1, 0]
         finishes = Q[0, 1, 0, 3//4]
         for k = 1:4
@@ -214,7 +214,7 @@ end
 @testset "Rough plate changes the transverse current of later legs" begin
     for T in (Float32, Float64)
         st, ps = fixture(T, rough(1 // 2); q = T(1 // 4))
-        step!(st, ps, T(DT))
+        step!(st, ps, T(TANGENTIAL_DT))
         legs = yee_electromagnetic_diagnostics(st, ps).specular_wall.legs
         @test length(legs) == 4
         t0 = (Q(OPENING[3]), Q(OPENING[4]))
@@ -229,7 +229,7 @@ end
                 @test legs[k+1].opened == leg.closed
                 @test legs[k+1].velocity[1] == -leg.velocity[1]
             else
-                @test leg.closed == DT
+                @test leg.closed == TANGENTIAL_DT
             end
         end
         @test legs[1].opened == 0 && legs[1].start == OPENING[1]
@@ -254,7 +254,7 @@ end
     for T in (Float32, Float64)
         st, ps = fixture(T, rough(1 // 2); contacts = 2)
         before = snapshot(st, ps)
-        @test_throws ArgumentError step!(st, ps, T(DT))
+        @test_throws ArgumentError step!(st, ps, T(TANGENTIAL_DT))
         @test isequal(snapshot(st, ps), before)
         @test st._specular.history[] === nothing
     end
@@ -263,7 +263,7 @@ end
 @testset "Schema 16 checkpoint, archive and continuation" begin
     for T in (Float32, Float64)
         st, ps = fixture(T, rough(1 // 2))
-        step!(st, ps, T(DT))
+        step!(st, ps, T(TANGENTIAL_DT))
         mktempdir() do dir
             path, archive = joinpath(dir, "rough.bin"), joinpath(dir, "rough_archive.bin")
             save_checkpoint(path, st, ps)
@@ -318,8 +318,8 @@ end
             end
 
             # The next step reflects right, left (rough), right and closes at 1/4.
-            step!(st, ps, T(DT))
-            step!(restored, other, T(DT))
+            step!(st, ps, T(TANGENTIAL_DT))
+            step!(restored, other, T(TANGENTIAL_DT))
             @test isequal(snapshot(restored, other), snapshot(st, ps))
             @test Q(ps.x[1][1]) == 1 // 4
             @test (Q(ps.v[1][1]), Q(ps.v[2][1]), Q(ps.v[3][1])) == (-24, 3 // 64, -5 // 128)
@@ -332,7 +332,7 @@ end
 @testset "Unit tangential coefficient keeps schema 13 and smooth tangents" begin
     for T in (Float32, Float64)
         st, ps = fixture(T, rough(1))
-        step!(st, ps, T(DT))
+        step!(st, ps, T(TANGENTIAL_DT))
         saved = H._checkpoint_state(st, ps)
         @test saved.schema_version === 13
         @test saved.event_policy === :stationary_mixed_bounded_reflection

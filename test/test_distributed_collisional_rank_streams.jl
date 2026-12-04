@@ -1,6 +1,6 @@
 using HybridPlasmaPIC, PencilArrays, PencilFFTs, MPI, Test
 
-# This reader is included by test_distributed_models_core.jl after its shared
+# This reader is included by test_distributed_models_extended.jl after its shared
 # pencil helpers. Stock collision streams are rank-owned. A changed layout must
 # use the declared SHA-256 reseed; identical ordered ownership resumes bitwise.
 

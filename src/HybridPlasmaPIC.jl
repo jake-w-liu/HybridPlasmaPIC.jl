@@ -79,6 +79,7 @@ include("particles/coulomb_local.jl")
 include("parallel/domain_decomposition.jl")
 include("parallel/pencil_decomposition.jl")
 include("particles/provenance.jl")
+include("particles/counter_rng.jl")
 include("particles/migration.jl")
 
 # --- Particle boundaries ---
@@ -219,6 +220,7 @@ include("diagnostics/phase_space.jl")
 include("diagnostics/spectra.jl")
 include("diagnostics/relativistic_moments.jl")
 include("diagnostics/empic_coupled_error_control.jl")
+include("diagnostics/empic_coupled_effectivity.jl")
 include("diagnostics/conservation.jl")        # energy/momentum budgets (needs kinetic_energy)
 include("diagnostics/implicit_em.jl")
 include("diagnostics/implicit_yee_em.jl")
@@ -405,6 +407,7 @@ export HybridStepper,
     cuda_mpi_electrostatic_stepper,
     cuda_mpi_electrostatic_host_snapshot,
     cuda_mpi_electrostatic_diagnostics,
+    cuda_mpi_electrostatic_rebalance!,
     MetalElectrostaticStepper,
     metal_electrostatic_stepper,
     metal_electrostatic_host_snapshot,
@@ -460,7 +463,7 @@ export MixedShockOperators,
 export PeriodicShearGrid, ShearedPeriodicHybridPIC, ShearedHybridFieldReport
 export ToroidalAnnulusGrid, ToroidalAnnulusHybridPIC
 export ToroidalAnnulusStageReport, ToroidalAnnulusStepReport
-export load_toroidal_annulus_cold!, load_toroidal_annulus_rotating!
+export load_toroidal_annulus_cold!, load_toroidal_annulus_rotating!, load_toroidal_annulus_canonical!
 export toroidal_annulus_vacuum_flux, toroidal_annulus_diagnostics, read_toroidal_geqdsk
 export toroidal_annulus_contact, toroidal_annulus_specular_contact, toroidal_annulus_specular_drift
 export ToroidalAnnulusMaterialPhase,
@@ -585,6 +588,10 @@ export supported_extensions,
     distributed_mixed_hall_pic,
     mixed_hall_pic_state,
     distributed_field,
+    staggered_shift!,
+    staggered_shift,
+    staggered_deriv!,
+    staggered_deriv,
     distributed_maxwell_vacuum,
     distributed_maxwell_diagnostics,
     distributed_poisson_field!,
@@ -618,7 +625,7 @@ export EMPIC, EMPIC1D, init_empic!, step_empic!, em_field_energy, charge_conserv
 export empic1d_charge_jump, empic1d_ngp_localize, empic1d_ngp_trial, empic1d_ngp_macro
 export PlanarNGPEMPICStepper
 export set_empic1d_schedule!, set_empic_schedule!
-export electromagnetic_diagnostics
+export electromagnetic_diagnostics, empic_error_effectivity
 export RadiatingEMPICStepper, radiation_ledger
 export YeeLongitudinalPIC, yee_longitudinal_diagnostics
 export StaticAMRHierarchy1D, StaticCompositeElectrostaticPIC, StaticCompositeESReport

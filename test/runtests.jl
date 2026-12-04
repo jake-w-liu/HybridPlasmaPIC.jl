@@ -1,6 +1,6 @@
 using Test
 
-# HPIC_TEST_GROUP selects one suite group ("1".."15"); unset/"all" runs every group in order.
+# HPIC_TEST_GROUP selects one suite group ("1".."16"); unset/"all" runs every group in order.
 # Groups are contiguous slices rebalanced from measured CI timings; a handful of
 # unmeasured tail files were estimated at 5 min each when choosing boundaries.
 const HPIC_TEST_GROUPS = [
@@ -249,9 +249,31 @@ const HPIC_TEST_GROUPS = [
         "test_io_configuration_serialization.jl",
         "test_io_hybrid_factors.jl",
     ],
+    [
+        "test_yee_em_tangential_restitution.jl",
+        "test_yee_cpml.jl",
+        "test_shock_cn_fourier_cache.jl",
+        "test_implicit_hybrid_subcycle.jl",
+        "test_implicit_yee_cell_tiling.jl",
+        "test_toroidal_annulus_canonical_load.jl",
+        "test_slab_gyrokinetic_mirror_thermal_pairs.jl",
+        "test_harmonic_adaptive_composite_electrostatic.jl",
+        "test_adaptive_yee_heat_subcycling.jl",
+        "test_electrostatic_kinetic_reference.jl",
+        "test_empic_coupled_effectivity.jl",
+        "test_collisional_empic_fixed_sources.jl",
+        "test_open_hall_limited_heat.jl",
+        "test_ionizing_maxwellian_bath.jl",
+        "test_collisional_hybrid_two_sided.jl",
+        "test_raycon_annulus_power_envelope.jl",
+        "test_counter_rng.jl",
+        "test_yee_fluid_saturated_conduction.jl",
+        "test_quasineutral_friction.jl",
+        "test_metal_hybrid_resistive.jl",
+    ],
 ]
 # Preserve the unsharded include order when running all tests.
-const HPIC_TEST_ORDER = (1, 13, 2, 12, 3, 4, 5, 6, 7, 14, 15, 8, 9, 10, 11)
+const HPIC_TEST_ORDER = (1, 13, 2, 12, 3, 4, 5, 6, 7, 14, 15, 8, 9, 10, 11, 16)
 @assert sort!(collect(HPIC_TEST_ORDER)) == eachindex(HPIC_TEST_GROUPS)
 @assert allunique(vcat(HPIC_TEST_GROUPS...))
 

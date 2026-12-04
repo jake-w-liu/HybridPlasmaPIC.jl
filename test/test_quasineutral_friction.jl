@@ -14,7 +14,7 @@ const MASSES = (1.0, 4.0)
 const DRIFTS = (0.1, -0.1)
 const WEIGHT = 1 / 16
 const INTERNAL = 0.01
-const DT = 1.0
+const QNF_DT = 1.0
 
 function population(::Type{T}, m, drift) where {T}
     ps = ParticleSet{1,T}(CELLS; q = 1, m = m)
@@ -148,8 +148,8 @@ total_momentum(particles) = sum(
     @testset "one RK4 step" begin
         model = frictional_model()
         before = quasineutral_inertial_state(model)
-        step!(model, DT)
-        expected = rk4_map(rate_matrix(ELECTRON_MASS), DT) * collect(map(Q, DRIFTS))
+        step!(model, QNF_DT)
+        expected = rk4_map(rate_matrix(ELECTRON_MASS), QNF_DT) * collect(map(Q, DRIFTS))
         drifts = drifts_of(model)
         # Intermediate stages are stored before evaluation; their rounding
         # enters the endpoint only through h M, far below one final ulp.
@@ -158,7 +158,7 @@ total_momentum(particles) = sum(
         end
         after = quasineutral_inertial_state(model)
         @test all(isequal(a.x, b.x) for (a, b) in zip(before.particles, after.particles))
-        @test after.step == 1 && after.time == DT
+        @test after.step == 1 && after.time == QNF_DT
         @test after.last_joule_heating == after.cumulative_joule_heating > 0
     end
 
@@ -170,7 +170,7 @@ total_momentum(particles) = sum(
         @test iszero(M[1, 1] * M[2, 2] - M[1, 2] * M[2, 1])
         lambda = M[1, 1] + M[2, 2]
         @test lambda < 0
-        R = BigFloat.(rk4_map(M, DT))
+        R = BigFloat.(rk4_map(M, QNF_DT))
         v0 = collect(map(Q, DRIFTS))
         rk4 = BigFloat.(v0)
         p0 = total_momentum(quasineutral_inertial_state(model).particles)
@@ -183,7 +183,7 @@ total_momentum(particles) = sum(
             )
         separation = abs(DRIFTS[1] - DRIFTS[2])
         for _ = 1:steps
-            step!(model, DT)
+            step!(model, QNF_DT)
             rk4 = R * rk4
             drifts = drifts_of(model)
             gap = abs(drifts[1] - drifts[2])
@@ -191,7 +191,7 @@ total_momentum(particles) = sum(
             separation = gap
         end
         drifts = drifts_of(model)
-        t = BigFloat(steps * DT)
+        t = BigFloat(steps * QNF_DT)
         # With M² = λM the exponential is I + M (exp(λt) - 1)/λ.
         growth = (exp(BigFloat(lambda) * t) - 1) / BigFloat(lambda)
         exact = BigFloat.(v0) .+ BigFloat.(M * v0) .* growth
@@ -258,19 +258,19 @@ total_momentum(particles) = sum(
         )
 
         model = frictional_model()
-        step!(model, DT)
+        step!(model, QNF_DT)
         before = snapshot(model)
         # The third stage materializes an ion velocity beyond Float64 range.
         @test_throws ArgumentError step!(model, 1e300)
         @test isequal(snapshot(model), before)
-        step!(model, DT)
+        step!(model, QNF_DT)
         @test quasineutral_inertial_state(model).step == 2
     end
 
     @testset "restart and schema selection" begin
         reference = frictional_model()
         for _ = 1:3
-            step!(reference, DT)
+            step!(reference, QNF_DT)
         end
         mktempdir() do directory
             path = joinpath(directory, "friction.jls")
@@ -284,7 +284,7 @@ total_momentum(particles) = sum(
             @test saved.config.collision_rates === RATES
             midpoint = snapshot(reference)
             for _ = 1:3
-                step!(reference, DT)
+                step!(reference, QNF_DT)
             end
             final = snapshot(reference)
             for restore! in (load_checkpoint!, load_archive!)
@@ -293,7 +293,7 @@ total_momentum(particles) = sum(
                 restore!(fresh, source)
                 @test isequal(snapshot(fresh), midpoint)
                 for _ = 1:3
-                    step!(fresh, DT)
+                    step!(fresh, QNF_DT)
                 end
                 @test isequal(snapshot(fresh), final)
             end
@@ -304,7 +304,7 @@ total_momentum(particles) = sum(
                 frictional_model(; collision_rates = (1.0, 1.0)),
                 path,
             )
-            step!(quiet, DT)
+            step!(quiet, QNF_DT)
             @test iszero(quasineutral_inertial_state(quiet).cumulative_joule_heating)
             legacy = joinpath(directory, "quiet.jls")
             save_checkpoint(legacy, quiet)
@@ -333,7 +333,7 @@ total_momentum(particles) = sum(
                 @test isequal(snapshot(target), untouched)
             end
             single = frictional_model()
-            step!(single, DT)
+            step!(single, QNF_DT)
             one_step = deserialize(save_checkpoint(joinpath(directory, "first.jls"), single))
             file = joinpath(directory, "first_bad.jls")
             serialize(

@@ -21,7 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         julia-version: ['1.12', '1'] # Minimum supported minor and latest stable.
-        group: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+        group: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
@@ -199,6 +199,14 @@ jobs:
           julia --project=. tools/ci_distributed_fft.jl models \
             "$RUNNER_TEMP/distributed-models-env" "$MPI_RANKS" \
             2>&1 | tee distributed-models.log
+      - name: Run extended physical-pencil model lifecycles
+        timeout-minutes: ${{ matrix.ranks == 8 && 45 || 30 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          julia --project=. tools/ci_distributed_fft.jl models-extended \
+            "$RUNNER_TEMP/distributed-models-env" "$MPI_RANKS" \
+            2>&1 | tee distributed-models-extended.log
       - name: Retain physical-pencil output
         if: always()
         uses: actions/upload-artifact@v7
@@ -207,6 +215,7 @@ jobs:
           path: |
             distributed-models-setup.log
             distributed-models.log
+            distributed-models-extended.log
           if-no-files-found: warn
 
   cuda-host:
@@ -254,6 +263,8 @@ jobs:
           set -euo pipefail
           julia --project="$RUNNER_TEMP/$CUDA_TEST_ENV_NAME" test/test_cuda_hybrid_host.jl \
             2>&1 | tee cuda-host.log
+          julia --project="$RUNNER_TEMP/$CUDA_TEST_ENV_NAME" test/test_cuda_mpi_electrostatic_host.jl \
+            2>&1 | tee -a cuda-host.log
       - name: Retain host extension output
         if: always()
         uses: actions/upload-artifact@v7

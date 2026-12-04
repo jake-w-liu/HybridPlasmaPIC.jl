@@ -1,6 +1,6 @@
 using HybridPlasmaPIC, PencilArrays, PencilFFTs, MPI, Test
 
-# This file is included by test_distributed_models_core.jl after its shared
+# This file is included by test_distributed_models_extended.jl after its shared
 # helpers (_pencil_fill_mode!, _pencil_boundary).
 #
 # Independent oracle: on n=(4,4,4), L=(4,4,4) (dx=1), one fixed ion (q=w=1, v=0)
