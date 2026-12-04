@@ -62,7 +62,9 @@ const _YE_CHECKPOINT_FIELDS = (
 
 function _ye_checkpoint_boundary_policies(st)
     if st._specular !== nothing
-        event = if _ye_mixed_reflection(st) !== nothing
+        event = if _ye_rough_mixed(st)
+            :stationary_mixed_tangential_restitution_bounded_reflection
+        elseif _ye_mixed_reflection(st) !== nothing
             :stationary_mixed_bounded_reflection
         elseif _ye_multi_reflection(st)
             _ye_restitution_coefficients(st) === nothing ?
@@ -269,7 +271,7 @@ function _ye_validate_thermal_checkpoint_opening(s, thermal)
 end
 
 function _ye_checkpoint_schema(st)
-    _ye_mixed_reflection(st) !== nothing && return 13
+    _ye_mixed_reflection(st) !== nothing && return _ye_rough_mixed(st) ? 16 : 13
     _ye_multi_reflection(st) && return 12
     _ye_restitution_coefficients(st) !== nothing && return 11
     st._specular !== nothing && return 10
@@ -719,7 +721,9 @@ function archive_run(
     path::AbstractString,
     st::YeeElectromagneticPIC,
     species;
-    boundary_desc::AbstractString = if _ye_mixed_reflection(st) !== nothing
+    boundary_desc::AbstractString = if _ye_rough_mixed(st)
+        "closed PEC with independent stationary plate laws and tangential restitution"
+    elseif _ye_mixed_reflection(st) !== nothing
         "closed PEC with independent stationary plate laws"
     elseif _ye_restitution_coefficients(st) !== nothing
         _ye_multi_reflection(st) ? "closed PEC with bounded multi-contact stationary restitution" :

@@ -349,15 +349,45 @@ function _YeeEMReflectingWall(coefficients, ::Type{R}, max_contacts::Int, mixed 
     )
 end
 
+# A rough passive plate scales each stored tangent by `tangential` and rounds
+# it once to grid precision. A coefficient that is one after rounding keeps the
+# smooth law, so smooth models retain their existing schema and receipts.
+function _ye_tangential_restitution(value, ::Type{T}) where {T}
+    value isa Real && !(value isa Bool) && isfinite(value) && 0 <= value <= 1 ||
+        throw(ArgumentError("tangential restitution coefficient must be a real number in [0, 1]"))
+    # The admitted value is nonnegative; abs drops the sign of a zero.
+    stored = abs(_require_finite_real("electromagnetic tangential restitution", value, T))
+    (value == 1 || stored < one(T)) || throw(
+        ArgumentError(
+            "partial tangential restitution must remain distinct from one at grid precision",
+        ),
+    )
+    iszero(value) == iszero(stored) || throw(
+        ArgumentError("nonzero tangential restitution must remain nonzero at grid precision"),
+    )
+    return stored
+end
+
 function _ye_mixed_plate_law(law, ::Type{T}) where {T}
     law === :specular && return :specular
-    law isa NamedTuple && length(law) == 2 ||
+    law isa NamedTuple ||
         throw(ArgumentError("mixed electromagnetic plates require one stationary law per face"))
     kind = get(law, :law, nothing)
-    if kind === :restitution && haskey(law, :coefficient) && law.coefficient isa Real
+    rough = length(law) == 3 && haskey(law, :tangential)
+    if kind === :restitution &&
+       (length(law) == 2 || rough) &&
+       haskey(law, :coefficient) &&
+       law.coefficient isa Real
         coefficient = first(_yi_restitution_values((law.coefficient, law.coefficient), T))
-        return isone(coefficient) ? :specular : (law = :restitution, coefficient = coefficient)
-    elseif kind === :thermal && haskey(law, :temperature) && law.temperature isa NTuple{3,Real}
+        tangential = rough ? _ye_tangential_restitution(law.tangential, T) : one(T)
+        if isone(tangential)
+            return isone(coefficient) ? :specular : (law = :restitution, coefficient = coefficient)
+        end
+        return (law = :restitution, coefficient = coefficient, tangential = tangential)
+    elseif kind === :thermal &&
+           length(law) == 2 &&
+           haskey(law, :temperature) &&
+           law.temperature isa NTuple{3,Real}
         temperature = map(law.temperature) do value
             _require_finite_positive_real("electromagnetic plate temperature", value, T)
         end
@@ -367,6 +397,11 @@ function _ye_mixed_plate_law(law, ::Type{T}) where {T}
 end
 
 _ye_diffuse_plate(law) = law isa NamedTuple && law.law === :thermal
+_ye_rough_plate(law) = law isa NamedTuple && haskey(law, :tangential)
+function _ye_rough_mixed(st)
+    mixed = _ye_mixed_reflection(st)
+    return mixed !== nothing && any(_ye_rough_plate, mixed.laws)
+end
 
 function _ye_mixed_plate_configuration(::Type{T}, wall_laws, wall_seed) where {T}
     wall_laws isa Tuple{Any,Any} ||
@@ -465,10 +500,14 @@ passive wall on either side. The outgoing drift uses the exact contracted
 normal speed and materializes it once before the final kick.
 
 With `particle_boundary=:mixed`, provide a left/right `wall_laws` pair.
-Each stationary plate accepts `:specular`, `(law=:restitution, coefficient=...)`
-or `(law=:thermal, temperature=(Tx,Ty,Tz))`. Diffuse plates require a
+Each stationary plate accepts `:specular`, `(law=:restitution, coefficient=...)`,
+`(law=:restitution, coefficient=..., tangential=...)` or
+`(law=:thermal, temperature=(Tx,Ty,Tz))`. Diffuse plates require a
 keyed `wall_seed`. They change tangential drift velocities as well as the
-normal velocity. The same strict contact and no-layer rules apply.
+normal velocity. A rough restitution plate with `tangential` in `[0, 1]`
+also scales each stored tangential drift velocity by that coefficient and
+rounds it once to grid precision, so its wall heat is nonnegative. The same
+strict contact and no-layer rules apply.
 
 With `particle_boundary=:terminal_capture`, one live particle may reach a
 PEC plate exactly at the end of the represented drift. All three live currents

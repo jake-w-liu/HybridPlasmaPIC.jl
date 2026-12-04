@@ -536,7 +536,8 @@ ties, budget exhaustion and tampered-leg rejection on restart.
 
 Use `particle_boundary=:mixed` and a left/right `wall_laws` pair to
 choose each plate independently. The supported entries are `:specular`,
-`(law=:restitution, coefficient=e)` with `0 < e ≤ 1`, and
+`(law=:restitution, coefficient=e)` with `0 < e ≤ 1`,
+`(law=:restitution, coefficient=e, tangential=eₜ)` with `0 ≤ eₜ ≤ 1`, and
 `(law=:thermal, temperature=(Tx, Ty, Tz))` with finite, positive
 temperatures at grid precision. Any diffuse plate requires `wall_seed`.
 For two passive plates omit the seed. Use this configuration with closed
@@ -556,8 +557,8 @@ centered Gaussian tangents. The represented samples use the kinetic
 thermal inflow scaling with particle mass. The random address includes
 the accepted step, population, opening slot and marker ID, contact
 ordinal, plate and Cartesian lane. Failed attempts and retries have no
-live RNG to advance. Passive contacts change only the exact normal.
-Each leg integrates both transverse currents from its own drift
+live RNG to advance. Smooth passive contacts change only the exact
+normal. Each leg integrates both transverse currents from its own drift
 velocity. The longitudinal cloud differences still telescope from the
 opening to the stored closing center. This current drives the full-step
 Yee update between the two half-kicks.
@@ -568,17 +569,42 @@ signed heat `M*(|u_in|²-|u_out|²)/2` and vector impulse
 uses the admitted represented samples in these expressions. Heat can
 have either sign. The last contact records the signed kinetic correction
 from rounding the final normal drift velocity for the closing kick. Each
-tangent already comes from a represented opening velocity or thermal
-sample and carries straight into that kick. The reported final impulse
+tangent already comes from a represented opening velocity, thermal
+sample or rough-plate rounding and carries straight into that kick. The reported final impulse
 uses the actual stored drift velocity. The two stationary plates have
 zero mechanical work. The contact receipt is separate from field
 current work and the closing kick's kinetic change.
 
 Raw and archive schema 13 binds the individual laws, contact limit,
-seed and, for diffuse sampling, RNG runtime. Restore replays the latest
+seed and, for diffuse sampling, RNG runtime. A model with a rough plate
+(below) uses schema 16 instead. Restore replays the latest
 opening snapshot at the saved accepted step, checking every full-vector
 contact and leg, all three current rows, both kicks, the closing field
 and the energy history. It requires the same wall configuration. Pending
 qualification includes diffuse heating and cooling, a diffuse-to-passive
 flight with changing transverse current, signed ties and rejected
 contact budgets, seed replay, and tampered-contact rejection.
+
+### Tangential restitution on a passive plate
+
+A rough plate `(law=:restitution, coefficient=e, tangential=eₜ)` keeps
+the exact normal departure `-e*u_n`. Each stored tangential drift
+velocity `vₜ` leaves as `round(eₜ*vₜ)`, the nearest grid-precision value
+of the exact product. The law is defined on this stored tangent, just as
+a diffuse plate's tangents are stored samples, so the rounding belongs to
+the law rather than to the final store correction. Because `|eₜ*vₜ| ≤ |vₜ|`
+and nearest rounding is monotone, `|round(eₜ*vₜ)| ≤ |vₜ|`. The contact
+heat `M*(|u_in|²-|u_out|²)/2` is therefore nonnegative, and the plate
+receives the vector impulse `M*(u_in-u_out)`, including the tangential
+components. The next leg's transverse current uses the new tangents.
+Coefficients must stay distinct from one at grid precision unless they
+equal one, and a nonzero coefficient must not round to zero. A coefficient
+`eₜ = 1` selects the smooth law, so such a model keeps schema 13 and its
+receipts unchanged. The tangential coefficient needs no seed.
+
+Raw and archive schema 16 is selected whenever either plate is rough and
+uses the event policy
+`:stationary_mixed_tangential_restitution_bounded_reflection`. The saved
+laws, including `tangential`, must equal the destination's, and restore
+replays the opening snapshot exactly as for schema 13. Hosted acceptance
+of this law is pending.

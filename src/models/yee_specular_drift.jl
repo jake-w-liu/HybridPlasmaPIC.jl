@@ -30,7 +30,17 @@ function _ye_mixed_plate_departure(
         law === :specular || throw(ArgumentError("invalid electromagnetic plate law"))
         return -normal, tangent
     end
-    haskey(law, :coefficient) && return -Q(law.coefficient) * normal, tangent
+    if haskey(law, :coefficient)
+        departure = -Q(law.coefficient) * normal
+        haskey(law, :tangential) || return departure, tangent
+        # The rough law acts on the stored tangents. Scaling by a coefficient in
+        # [0, 1) and rounding once to nearest cannot increase either magnitude.
+        factor = Q(law.tangential)
+        outgoing = map(v -> _from_exact(T, factor * Q(v)), tangent)
+        sum(v -> Q(v)^2, outgoing) <= sum(v -> Q(v)^2, tangent) ||
+            throw(ArgumentError("tangential electromagnetic restitution must remain passive"))
+        return departure, outgoing
+    end
     wall_seed = mixed.seed
     wall_seed isa UInt64 || throw(ArgumentError("diffuse electromagnetic plate is missing a seed"))
     seed = _combine_seed(wall_seed, 0x7965655f77616c6c)
@@ -304,7 +314,8 @@ function _ye_specular_drift!(
                 else
                     stored = _ye_store_reflected_normal(T, normal, previous.face)
                     # Both tangents are already stored scalars from the opening
-                    # kick or the last diffuse draw. Only the normal rounds here.
+                    # kick, the last diffuse draw or the last rough-plate
+                    # rounding. Only the normal rounds here.
                     outgoing = if previous isa _YeeEMPlateContact{_YeeLayerQ}
                         Q(stored)
                     else
