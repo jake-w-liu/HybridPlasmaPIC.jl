@@ -234,6 +234,37 @@ are zero in that case. With `η=0`, both conductivity choices use CIC schema 3
 or TSC schema 6. Matching and changed-layout restore retain the physical
 pressure and full thermal history.
 
+## Constant directional conduction
+
+Use `ConductingElectrons{T}(gamma; κ=0)` and pass
+`electron_conductivity_axes=(κx, κy, κz)` to `distributed_hybrid`.
+Each coefficient must be finite, nonnegative and representable in
+grid precision. At each pressure RK stage the operator applies
+
+```text
+(gamma-1) * Σ_d κ_d * ∂²(pe/n)/∂x_d² .
+```
+
+The stage forms and centers the exact represented temperature using the
+same midpoint density and scale as the scalar closure. Construction
+caches the owned real Fourier multiplier on the actual spectral pencil.
+Its magnitude is `Σ_d κ_d k_full,d² / G`, where
+`G = Σ_d κ_d max(k_full,d²)` is accumulated exactly. A single forward and
+inverse transform apply the signed multiplier including the full Nyquist
+modes. Inactive axes contribute zero. A fully inactive operator uses no
+conduction transform. Nonzero normalized modes and their active products
+must fit the represented spectral path.
+
+The pressure row removes the exact global mean of the represented result
+and restores `G` and the temperature scale before its final rounding.
+The scalar ledger checks the same signed compression, diffusion projection
+and optional Ohmic work. The pure-conduction subcycle uses the strict RK4
+bound from `(gamma-1)*G/min(n)`. The advisory uses `nfloor` in that bound.
+Matching and changed-layout restart bind the diagonal coefficients and
+gain and reconstruct the multiplier on the destination spectral
+ownership. Schemas 14–17, 19–20 and 22 encode the directional variants of
+the supported scalar pressure, Ohmic, TSC and antenna layouts.
+
 ## Constant Ohmic transport
 
 For `HybridModel(TransportElectrons{T}(gamma); η, nfloor)` or

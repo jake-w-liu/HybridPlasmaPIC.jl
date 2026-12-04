@@ -88,6 +88,9 @@ function _pencil_hybrid_checkpoint_config(model::DistributedHybrid, nranks, coll
         end
         identity = merge(identity, reservoir_configuration)
     end
+    if _pencil_diagonal_policy(model._pressure) !== nothing
+        identity = merge(identity, (schema = identity.schema + 11, base_schema = schema))
+    end
     config = merge(identity, _pencil_hybrid_bound_config(model), (nranks = nranks,))
     collision === nothing && return config
     return merge(
@@ -162,7 +165,9 @@ function _pencil_hybrid_checkpoint_common(
             record.electron_thermal,
             record.step;
             history_type,
-            active = hasproperty(expected, :κ) && !iszero(expected.κ),
+            active = hasproperty(expected, :directional_gain) ?
+                     !iszero(expected.directional_gain) :
+                     hasproperty(expected, :κ) && !iszero(expected.κ),
             resistive = transport && !iszero(expected.grid_resistivity),
         )
     end
@@ -325,6 +330,8 @@ field, exact midpoint receipt and the global energy guard's rounding decision.
 Positive constant reservoir power uses schema 9 and binds the exact supply
 to the retained source clock and midpoint replay. A piecewise-linear power
 schedule uses schema 11.
+Directional conduction binds a normalized diagonal Fourier multiplier;
+its schema adds 11 to the corresponding scalar pressure/source layout.
 Matching cached physics/qm, layout, counts and finite density>=nfloor are required.
 Predictor ui/E and stored half-time velocities persist verbatim.
 

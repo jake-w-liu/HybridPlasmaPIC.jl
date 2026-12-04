@@ -146,6 +146,13 @@ See the [model implementation guide](DISTRIBUTED_HYBRID_IMPLEMENTATION.md) for t
 physical map, original-product Faraday admission boundary and excluded physics.
 
 
+The native diagonal heat configuration adds 11 to its corresponding
+scalar layout schema and also binds the three exact represented
+conductivity factors and the spectral gain. Restore compares the
+original pressure and source policy and reconstructs local multiplier
+storage on the destination layout.
+[Directional heat](DISTRIBUTED_HYBRID_IMPLEMENTATION.md#constant-directional-conduction).
+
 ## Restore with a different physical pencil layout
 
 Create the destination FFT plans on the new communicator. Construct the

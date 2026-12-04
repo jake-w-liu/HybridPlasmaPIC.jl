@@ -25,7 +25,7 @@ struct _PencilCGLPressure{R}
     history::Ref{Union{Nothing,_PencilCGLHistory}}
 end
 
-function _pencil_hybrid_pressure_workspace(g, ::HybridPlasmaPIC.EvolvingCGLElectrons, η)
+function _pencil_hybrid_pressure_workspace(g, ::HybridPlasmaPIC.EvolvingCGLElectrons, η, ::Nothing)
     field() = HybridPlasmaPIC.distributed_field(g)
     pair() = (field(), field())
     stage = pair()

@@ -46,17 +46,96 @@ const _PencilTransportHistory = @NamedTuple{
     cumulative::_PencilTransportLedger,
 }
 
-struct _PencilHybridPressure{R,C,H}
+struct _PencilDiagonalHeat{T,A}
+    conductivity::NTuple{3,T}
+    gain::_PencilPressureQ
+    symbol::A
+end
+
+struct _PencilHybridPressure{R,C,H,D}
     ue::NTuple{3,R}
     divergence::R
     stage::R
     rates::NTuple{4,R}
     conduction::C
+    directional::D
     resistive::Bool
     history::Base.RefValue{Union{Nothing,H}}
 end
 
-_pencil_hybrid_pressure_workspace(g, ::HybridPlasmaPIC.IsothermalElectrons, η) = nothing
+_pencil_hybrid_pressure_workspace(g, ::HybridPlasmaPIC.IsothermalElectrons, η, ::Nothing) =
+    nothing
+
+_pencil_diagonal_conductivity(::Nothing, closure, ::Type{T}) where {T} = nothing
+function _pencil_diagonal_conductivity(input, closure, ::Type{T}) where {T}
+    closure isa HybridPlasmaPIC.ConductingElectrons &&
+        HybridPlasmaPIC._particle_stored_zero(closure.κ) ||
+        throw(ArgumentError("directional heat requires ConductingElectrons with zero scalar κ"))
+    input isa NTuple{3,Real} ||
+        throw(ArgumentError("distributed directional conductivity requires three real coefficients"))
+    return ntuple(Val(3)) do axis
+        factor = input[axis]
+        stored = HybridPlasmaPIC._require_finite_nonnegative_real(
+            "distributed directional conductivity",
+            factor,
+            T,
+        )
+        iszero(factor) || !iszero(stored) ||
+            throw(ArgumentError("nonzero distributed directional conductivity was lost on conversion"))
+        stored
+    end
+end
+
+_pencil_diagonal_heat(g, ::Nothing) = nothing
+function _pencil_diagonal_heat(g::DistributedFourierGrid{T}, coefficients::NTuple{3,T}) where {T}
+    Q = HybridPlasmaPIC._exact_rational
+    axes = map(coefficients, g.kfull) do coefficient, points
+        map(k -> Q(coefficient) * Q(k)^2, points)
+    end
+    gain = sum(maximum, axes)
+    iszero(gain) && return _PencilDiagonalHeat(coefficients, gain, nothing)
+    multiplier = similar(g.spectral, T)
+    owned = PencilArrays.global_view(multiplier)
+    for I in CartesianIndices(owned)
+        exact = (axes[1][I[1]] + axes[2][I[2]] + axes[3][I[3]]) / gain
+        stored = HybridPlasmaPIC._from_exact(T, exact)
+        (iszero(exact) || !iszero(stored)) || throw(
+            ArgumentError("distributed directional conduction lost a normalized Fourier mode"),
+        )
+        owned[I] = -stored
+    end
+    return _PencilDiagonalHeat(coefficients, gain, multiplier)
+end
+
+function _pencil_weighted_laplacian!(field, g::DistributedFourierGrid{T}, symbol, context) where {T}
+    local_max = HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "directional heat input") do
+        _finite_magnitude(field)
+    end
+    scale = _agreed_scale(g, local_max, one(T))
+    _forward_field!(g.spectral, field, g, scale, context)
+    HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "directional heat modes") do
+        modes, weights = parent(g.spectral), parent(symbol)
+        for i in eachindex(modes, weights)
+            opening, coefficient = modes[i], weights[i]
+            value = coefficient * opening
+            isfinite(value) || throw(
+                ArgumentError("distributed directional conduction produced a nonfinite mode"),
+            )
+            if !iszero(coefficient)
+                lost = (!iszero(real(opening)) && iszero(real(value))) ||
+                       (!iszero(imag(opening)) && iszero(imag(value)))
+                lost && throw(
+                    ArgumentError("distributed directional conduction lost an active Fourier operand"),
+                )
+            end
+            modes[i] = value
+        end
+    end
+    _inverse_field!(g.staging, g.spectral, g, scale, context)
+    copyto!(parent(field), parent(g.staging))
+    return nothing
+end
+
 function _pencil_hybrid_pressure_workspace(
     g,
     closure::Union{
@@ -65,6 +144,7 @@ function _pencil_hybrid_pressure_workspace(
         HybridPlasmaPIC.ConductingElectrons,
     },
     η,
+    directional_coefficients,
 )
     field() = HybridPlasmaPIC.distributed_field(g)
     conducting = closure isa HybridPlasmaPIC.ConductingElectrons
@@ -74,13 +154,20 @@ function _pencil_hybrid_pressure_workspace(
         conducting ? _PencilConductingHistory : _PencilPressureHistory
     end
     stage = field()
-    conduction = conducting && !iszero(closure.κ) ? field() : nothing
-    return _PencilHybridPressure{typeof(stage),typeof(conduction),H}(
+    directional = _pencil_diagonal_heat(g, directional_coefficients)
+    active = if directional === nothing
+        conducting && !iszero(closure.κ)
+    else
+        directional.symbol !== nothing
+    end
+    conduction = active ? field() : nothing
+    return _PencilHybridPressure{typeof(stage),typeof(conduction),H,typeof(directional)}(
         ntuple(_ -> field(), 3),
         field(),
         stage,
         ntuple(_ -> field(), 4),
         conduction,
+        directional,
         !iszero(η),
         Ref{Union{Nothing,H}}(nothing),
     )
@@ -96,6 +183,24 @@ _pencil_hybrid_closure_config(c::HybridPlasmaPIC.ConductingElectrons) = (
     conduction_policy = :exact_quotient_scaled_native_laplacian_global_mean_v1,
 )
 _pencil_pressure_metadata(work) = ()
+function _pencil_pressure_metadata(work::_PencilHybridPressure)
+    directional = work.directional
+    return directional === nothing || directional.symbol === nothing ? () : (directional.symbol,)
+end
+
+_pencil_diagonal_policy(work) = nothing
+_pencil_diagonal_policy(work::_PencilHybridPressure) = work.directional
+
+function _pencil_pressure_configuration(work)
+    directional = _pencil_diagonal_policy(work)
+    directional === nothing && return NamedTuple()
+    return (
+        directional_conductivity = directional.conductivity,
+        directional_gain = deepcopy(directional.gain),
+        conduction_policy = :exact_quotient_normalized_diagonal_laplacian_global_mean_v1,
+    )
+end
+
 _pencil_pressure_storage(work) = nothing
 _pencil_hybrid_pressure_fields(work, fields) = fields.pe
 _pencil_hybrid_stored_pressure(model, fields) =
@@ -176,7 +281,15 @@ function _pencil_prepare_conduction(model, p, context)
         end
         factor
     end
-    SpectralOperators.laplacian!(scratch, scratch, g)
+    directional = model._pressure.directional
+    if directional === nothing
+        SpectralOperators.laplacian!(scratch, scratch, g)
+    else
+        symbol = directional.symbol
+        symbol === nothing &&
+            throw(ArgumentError("active distributed directional heat requires its Fourier symbol"))
+        _pencil_weighted_laplacian!(scratch, g, symbol, context)
+    end
     local_sum =
         HybridPlasmaPIC._mpi_collective_stage(comm, context, "local conduction projection") do
             HybridPlasmaPIC._exact_float_sum(parent(scratch))
@@ -191,7 +304,8 @@ function _pencil_prepare_conduction(model, p, context)
     end
     return HybridPlasmaPIC._mpi_collective_stage(comm, context, "conduction rate factors") do
         closure = model.physics.closure
-        heat_scale = Q(closure.κ) * scale
+        conductivity = directional === nothing ? Q(closure.κ) : directional.gain
+        heat_scale = conductivity * scale
         laplacian = parent(scratch)
         mean = sum_laplacian / g.count
         (
@@ -499,8 +613,11 @@ end
 function _pencil_conduction_decay(model, density)
     Q = HybridPlasmaPIC._exact_rational
     closure = model.physics.closure
-    return (Q(closure.γ) - 1) * Q(closure.κ) * HybridPlasmaPIC._conduction_laplacian_gain(model.g) /
-           Q(density)
+    directional = model._pressure.directional
+    gain = directional === nothing ?
+           Q(closure.κ) * HybridPlasmaPIC._conduction_laplacian_gain(model.g) :
+           directional.gain
+    return (Q(closure.γ) - 1) * gain / Q(density)
 end
 
 _pencil_conduction_active(model) =

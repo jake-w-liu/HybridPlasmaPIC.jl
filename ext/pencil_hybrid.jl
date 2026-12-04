@@ -266,9 +266,11 @@ function _pencil_hybrid_bound_config(model::DistributedHybrid{T}) where {T}
                 resistive_policy = :separate_ion_force_stage_current_joule_v1,
             ),
         ) : config
+    pressure = _pencil_pressure_configuration(model._pressure)
+    configured = merge(result, pressure)
     source = model._antenna
-    return source === nothing ? result :
-           merge(result, (antenna = _pencil_antenna_configuration(source),))
+    return source === nothing ? configured :
+           merge(configured, (antenna = _pencil_antenna_configuration(source),))
 end
 
 function _pencil_hybrid_density(n, nfloor)
@@ -343,7 +345,8 @@ function _pencil_hybrid_agreement(
 end
 
 """
-    distributed_hybrid(grid, species, physics::HybridModel; shape=CIC(), antenna=nothing)
+    distributed_hybrid(grid, species, physics::HybridModel; shape=CIC(),
+                       antenna=nothing, electron_conductivity_axes=nothing)
 
 Collectively allocate periodic 3D CPU Float32/64 positive-ion hybrid fields on
 physical pencils. Use the same `CIC()` (default) or `TSC()` shape on every rank.
@@ -351,7 +354,9 @@ The shape governs every particle gather and moment deposit. Ownership remains
 the wrapped lower-cell anchor for either shape. Electron temperature and
 adiabatic index use grid precision. Transport and conducting closures support constant Ohmic
 resistivity with grid-precision completion and a separately carried ideal
-ion force. The model requires ηH/de2 equal to zero.
+ion force. The model requires ηH/de2 equal to zero. Set
+`electron_conductivity_axes=(κx, κy, κz)` with zero scalar κ to use a
+diagonal conducting closure on the actual Cartesian pencils.
 All populations are mobile and use original q/m. Seed `model.fields.B` and, for
 scalar evolving electrons, `model.fields.pe`. For ideal `EvolvingCGLElectrons`,
 seed both arrays returned by `gyrotropic_electron_pressures(model)` and meet the
@@ -375,6 +380,7 @@ function HybridPlasmaPIC.distributed_hybrid(
     physics;
     shape = HybridPlasmaPIC.CIC(),
     antenna = nothing,
+    electron_conductivity_axes = nothing,
 ) where {T}
     context = "Distributed hybrid construction"
     layout = HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "ownership construction") do
@@ -401,6 +407,7 @@ function HybridPlasmaPIC.distributed_hybrid(
             Tuple((ps.q, ps.m) for ps in species),
             Tuple(layout.by_rank),
             _pencil_antenna_input(antenna, g),
+            _pencil_diagonal_conductivity(electron_conductivity_axes, physics.closure, T),
             shape,
         )
     end
@@ -452,7 +459,7 @@ function HybridPlasmaPIC.distributed_hybrid(
             NTuple{3,Vector{T}}[],
             NTuple{3,Vector{T}}[],
             layout,
-            _pencil_hybrid_pressure_workspace(g, physics.closure, coefficients.η),
+            _pencil_hybrid_pressure_workspace(g, physics.closure, coefficients.η, parameters[10]),
             _pencil_hybrid_antenna(parameters[9], g),
         )
         _pencil_hybrid_storage(prepared)
