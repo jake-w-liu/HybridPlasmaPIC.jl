@@ -3168,9 +3168,8 @@ function _empic_balanced_current(Jraw, rho_n, rho_np1, g::FourierGrid{D,T}, dt, 
     end
 
     factors = map(_empic_current_inverse_factor, currents)
-    any(isnothing, factors) && return nothing
-    return map(currents, factors) do modes, factor
-        common = factor::BigInt
+    factors isa NTuple{3,BigInt} || return nothing
+    return map(currents, factors) do modes, common
         dyadic = isone(common) ? modes : map(value -> common * value, modes)
         # The grid inverse already applies 1/N. Undo only the odd factor.
         spatial = _em_dyadic_transform(dyadic, g, true, meter)

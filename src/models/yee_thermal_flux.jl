@@ -147,4 +147,5 @@ function _ye_thermal_at_opening(profile::_YeeThermalOpeningProfile, opening::_Ye
 end
 
 _ye_thermal_checkpoint_profile(value::Tuple) = value
-_ye_thermal_checkpoint_profile(profile::_YeeThermalOpeningProfile) = (; profile.times, profile.values)
+_ye_thermal_checkpoint_profile(profile::_YeeThermalOpeningProfile) =
+    (; profile.times, profile.values)

@@ -67,8 +67,9 @@ _ye_thermal_source_drift(::Type{T}, spec::NamedTuple) where {T} =
 
 _ye_profiled_thermal_state(::Nothing) = false
 _ye_profiled_thermal_state(thermal) = any(
-    source -> source.temperature isa _YeeThermalOpeningProfile ||
-              source.drift isa _YeeThermalOpeningProfile,
+    source ->
+        source.temperature isa _YeeThermalOpeningProfile ||
+            source.drift isa _YeeThermalOpeningProfile,
     thermal.sources,
 )
 _ye_thermal_opening_evidence(thermal) =
@@ -178,7 +179,12 @@ function _ye_thermal_opening_rows(
         if source.temperature isa _YeeThermalOpeningProfile
             limit = _exact_rational(st.g.L[1])
             _ye_thermal_normal_support(
-                T, sampled.side, sampled.temperature[1], mass, duration, limit,
+                T,
+                sampled.side,
+                sampled.temperature[1],
+                mass,
+                duration,
+                limit,
             )
         end
         for draw = (phase.previous+1):phase.count
