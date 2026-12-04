@@ -685,7 +685,7 @@ then exercise failed solve, rollback and fresh-process continuation.
 
 **Scope:** CAP-GLOBAL · **Acceptance dependencies:** [P01](#p01), [P02](#p02), [P03](#p03), [P04](#p04), [P05](#p05), [P06](#p06), [P07](#p07), [P08](#p08), [P09](#p09), [P10](#p10), [P11](#p11), [P12](#p12), [P13](#p13), [P14](#p14), [P15](#p15), [P16](#p16), [P17](#p17), [P18](#p18), [P19](#p19), [P20](#p20), [P21](#p21), [P22](#p22), [P23](#p23), [P24](#p24), [P25](#p25), [P26](#p26), [P27](#p27), [P28](#p28), [P29](#p29), [P30](#p30), [P31](#p31), [P32](#p32), [P33](#p33), [P34](#p34), [P35](#p35), [P36](#p36), [P37](#p37), [P38](#p38), [P39](#p39), [P40](#p40), [P41](#p41).
 
-**Current state:** Final independent audit/resources remain open.
+**Current state:** The staged EMPIC correction protects range-sensitive forward transforms and the unrounded modal coefficients when each inverse component has a common odd denominator already present in its spectrum. The adaptive pressure form is cached on its hierarchy, and the quasineutral electric solve uses its result space during elimination. Final independent audit, arbitrary-grid current recovery and measured resources remain open.
 
 **Read/change canonical owners:** `src/`, `ext/`, `test/`, `docs/DEEP_DEBUG_TRACKER.md`.
 
