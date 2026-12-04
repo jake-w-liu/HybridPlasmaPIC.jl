@@ -13,8 +13,7 @@ const DISTRIBUTED_EXTENDED_PARTS = (
     "mixed-hall" => "test_distributed_mixed_hall_controller.jl",
 )
 
-let known = first.(DISTRIBUTED_EXTENDED_PARTS),
-    selected = isempty(ARGS) ? collect(known) : ARGS
+let known = first.(DISTRIBUTED_EXTENDED_PARTS), selected = isempty(ARGS) ? collect(known) : ARGS
 
     for part in selected
         part in known || error(

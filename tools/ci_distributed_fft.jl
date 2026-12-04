@@ -1,15 +1,13 @@
 # Private CI launcher; scientific tests remain in test/.
 using Pkg
 
-length(ARGS) in (3, 4) ||
-    error("Usage: ci_distributed_fft.jl MODE ENVIRONMENT RANKS [PART]")
+length(ARGS) in (3, 4) || error("Usage: ci_distributed_fft.jl MODE ENVIRONMENT RANKS [PART]")
 mode, environment, rank_text = ARGS[1:3]
 mode in ("prepare", "core", "metadata", "models", "models-extended") ||
     error("Unsupported distributed FFT mode: $mode")
 # Only the extended model suite is split into separately launched parts.
 part_args = ARGS[4:end]
-isempty(part_args) || mode == "models-extended" ||
-    error("Mode $mode does not take a PART argument")
+isempty(part_args) || mode == "models-extended" || error("Mode $mode does not take a PART argument")
 ranks = tryparse(Int, rank_text)
 ranks in (2, 4, 8) || error("Unsupported MPI rank count: $rank_text")
 environment = abspath(environment)
