@@ -78,9 +78,10 @@ Lengths have one common Float32 or Float64 type, which selects field precision.
 The workspace belongs to one caller at a time; its metadata vectors are read-only.
 The communicator remains caller-owned. Each rank owns one complex physical,
 three complex spectral and three real publication arrays over its cells.
-This workspace provides derivatives, gradient, divergence, curl, Laplacian,
-divergence-free projection and spectral filters; it does not provide particle
-halos, distributed stepping or checkpoint storage.
+This workspace provides derivatives, half-cell shifts and staggered derivatives,
+gradient, divergence, curl, Laplacian, divergence-free projection and spectral
+filters; it does not provide particle halos, distributed stepping or checkpoint
+storage.
 """
 function HybridPlasmaPIC.distributed_fourier_grid(n, L; comm = MPI.COMM_WORLD)
     HybridPlasmaPIC.ensure_mpi_initialized!()
@@ -700,4 +701,154 @@ function _dealias_two_thirds!(
     _inverse_field!(g.staging, g.spectral, g, scale, context)
     copyto!(parent(field), parent(g.staging))
     return field
+end
+
+# Half-cell (staggered) operators. Cell samples are x_i = (i - 1) dx_d and a
+# shift s_d in -1:1 evaluates the band-limited interpolant at x_i + s_d dx_d / 2.
+# For signed mode m on an axis of n cells, k dx / 2 = π m / n, so the phase is
+# independent of the length. The even-n Nyquist mode is zeroed: its real cosine
+# interpolant cos(π(i - 1) ± π/2) vanishes at every half-cell point.
+
+# Fresh per-call phase vector over global logical modes (O(n) storage, so the
+# grid keeps no extra read-only metadata). The phase is evaluated in Float64
+# and rounded once to the grid precision.
+function _half_cell_factors(::Type{T}, midx::Vector{Int}, s::Int) where {T}
+    n = length(midx)
+    factors = Vector{Complex{T}}(undef, n)
+    for p = 1:n
+        m = midx[p]
+        if iseven(n) && 2m == n
+            factors[p] = zero(Complex{T})
+        else
+            sine, cosine = sincospi(Float64(s * m) / Float64(n))
+            factors[p] = Complex{T}(T(cosine), T(sine))
+        end
+    end
+    return factors
+end
+
+_half_cell_offset(s) = s isa Integer && -1 <= s <= 1
+
+# Local argument checks; `axis === nothing` selects the shift operator.
+function _staggered_parameters(axis, shift)
+    if axis !== nothing && !(axis isa Integer && 1 <= axis <= 3)
+        throw(ArgumentError("distributed staggered derivative axis must be an integer in 1:3"))
+    end
+    if !(shift isa Tuple && length(shift) == 3 && all(_half_cell_offset, shift))
+        throw(ArgumentError("distributed staggered shift must be three integers in -1:1"))
+    end
+    j = axis === nothing ? 0 : Int(axis)
+    return j, (Int(shift[1]), Int(shift[2]), Int(shift[3]))
+end
+
+"""
+    staggered_shift!(out, field, grid::DistributedFourierGrid, shift)
+    staggered_shift(field, grid::DistributedFourierGrid, shift)
+
+Collectively store the spectral interpolant of a real rank-owned field at the
+half-cell points `x_i + shift[d] dx_d / 2`, where cell samples are
+`x_i = (i - 1) dx_d` and `shift` is a three-tuple of integers in `-1:1`. Mode
+`m` on an axis of `n` cells is multiplied by `cispi(shift[d] m / n)`; on a
+shifted even axis the Nyquist mode is zeroed, because its real cosine
+interpolant vanishes at every half-cell point. `shift = (0, 0, 0)` is the
+identity up to transform rounding. Shifting by `+1` then `-1` on one even
+axis therefore removes that axis' Nyquist component.
+
+Each shifted axis allocates one `n_d`-entry complex phase vector per call. Only
+the distributed FFT transposes communicate; no rank gathers the global field.
+The shift must agree on every rank. `out` may alias `field`; operand,
+precision, alias and failure rules otherwise follow `deriv!`. The allocating
+form publishes into a new `distributed_field(grid)`.
+"""
+function HybridPlasmaPIC.staggered_shift!(
+    out,
+    field,
+    g::DistributedFourierGrid{T,<:Any,<:Any,<:Any,R},
+    shift,
+) where {T,R}
+    context = "Distributed staggered shift"
+    j::Int, s::NTuple{3,Int}, local_magnitude::Union{Float32,Float64} =
+        HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "input validation") do
+            axis, offsets = _staggered_parameters(nothing, shift)
+            _require_physical_field("input", field, g)
+            _require_physical_field("output", out, g)
+            axis, offsets, _finite_magnitude(field)
+        end
+    return _staggered!(out::R, field::R, g, local_magnitude::T, j, s, context)
+end
+
+"""
+    staggered_deriv!(out, field, grid::DistributedFourierGrid, axis, shift)
+    staggered_deriv(field, grid::DistributedFourierGrid, axis, shift)
+
+Collectively store `∂_axis field` evaluated at the half-cell points selected by
+`shift` (see `staggered_shift!`). The multiplier is the Nyquist-zeroed
+`i k_axis` of `deriv!` times the half-cell phase of every shifted axis, so
+`shift = (0, 0, 0)` reproduces `deriv!` exactly. `axis` and `shift` must agree
+on every rank. Storage, alias and communication rules follow `staggered_shift!`.
+"""
+function HybridPlasmaPIC.staggered_deriv!(
+    out,
+    field,
+    g::DistributedFourierGrid{T,<:Any,<:Any,<:Any,R},
+    axis,
+    shift,
+) where {T,R}
+    context = "Distributed staggered derivative"
+    j::Int, s::NTuple{3,Int}, local_magnitude::Union{Float32,Float64} =
+        HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "input validation") do
+            agreed_axis, offsets = _staggered_parameters(axis, shift)
+            _require_physical_field("input", field, g)
+            _require_physical_field("output", out, g)
+            agreed_axis, offsets, _finite_magnitude(field)
+        end
+    return _staggered!(out::R, field::R, g, local_magnitude::T, j, s, context)
+end
+
+function HybridPlasmaPIC.staggered_shift(field, g::DistributedFourierGrid, shift)
+    out = HybridPlasmaPIC.distributed_field(g)
+    return HybridPlasmaPIC.staggered_shift!(out, field, g, shift)
+end
+
+function HybridPlasmaPIC.staggered_deriv(field, g::DistributedFourierGrid, axis, shift)
+    out = HybridPlasmaPIC.distributed_field(g)
+    return HybridPlasmaPIC.staggered_deriv!(out, field, g, axis, shift)
+end
+
+# `axis == 0` is the pure shift; otherwise the derivative multiplier is applied
+# first so a zero shift performs exactly deriv!'s arithmetic.
+function _staggered!(
+    out::R,
+    field::R,
+    g::DistributedFourierGrid{T,F,A,B,R},
+    local_magnitude::T,
+    axis::Int,
+    shift::NTuple{3,Int},
+    context::String,
+) where {T,F,A,B,R}
+    comm = g.fft.comm
+    # One integer encodes the axis in 0:3 and each half-cell offset in -1:1.
+    code = axis + 4 * ((shift[1] + 1) + 3 * (shift[2] + 1) + 9 * (shift[3] + 1))
+    agreed = MPI.Bcast(code, 0, comm)
+    HybridPlasmaPIC._mpi_collective_stage(comm, context, "parameter agreement") do
+        code == agreed || throw(
+            ArgumentError("distributed staggered operator parameters differ between MPI ranks"),
+        )
+    end
+    # Half-cell phases have unit or zero modulus, so the derivative gain bounds
+    # the combined multiplier.
+    scale = _agreed_scale(g, local_magnitude, axis == 0 ? one(T) : g.gain[axis])
+    _forward_field!(g.spectral, field, g, scale, context)
+    HybridPlasmaPIC._mpi_collective_stage(comm, context, "mode multiplication") do
+        modes = PencilArrays.global_view(g.spectral)
+        axis == 0 || SpectralOperators._apply_ik_store!(modes, modes, g.ik[axis], axis)
+        for d = 1:3
+            shift[d] == 0 && continue
+            factors = _half_cell_factors(T, g.midx[d], shift[d])
+            SpectralOperators._apply_ik_store!(modes, modes, factors, d)
+        end
+    end
+    _inverse_field!(g.staging, g.spectral, g, scale, context)
+    copyto!(parent(out), parent(g.staging))
+    return out
 end

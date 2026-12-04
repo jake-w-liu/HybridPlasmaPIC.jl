@@ -1,0 +1,87 @@
+# Distributed periodic Fourier operators
+
+Load `MPI`, `PencilArrays` and `PencilFFTs` with HybridPlasmaPIC, then call
+`distributed_fourier_grid(n, L; comm)` collectively with three positive grid
+sizes and a three-tuple of positive finite Float32 or Float64 lengths. Every
+axis is periodic. Each rank owns the cells of one physical pencil; process
+grids that would leave a pencil empty are rejected. `distributed_field(grid)`
+allocates a zeroed rank-owned field, and `PencilArrays.global_view(field)`
+addresses it by global logical cell indices. Cell `i` on axis `d` sits at
+`x_i = (i - 1) dx_d` with `dx_d = L_d / n_d`.
+
+## Operators
+
+Every operator is collective over the grid communicator. It forward
+transforms the scaled input, multiplies the global logical modes, inverse
+transforms, and publishes the real part only after every rank succeeds. Only
+the FFT transposes communicate; no operator gathers a global field. For signed
+mode `m_d` on axis `d`, `k_d = 2π m_d / L_d`, and `k̃_d` is `k_d` with the
+even-`n_d` Nyquist mode (`m_d = n_d / 2`) set to zero.
+
+| Call | Multiplier or result |
+|---|---|
+| `deriv!(out, f, grid, axis)` | `i k̃_axis` |
+| `gradient!(out3, f, grid)` | `i k̃_j` into `out3[j]` |
+| `divergence!(out, v, grid)` | `Σ_j i k̃_j v̂_j` |
+| `curl!(out3, A3, grid)` | `i k̃ × Â` |
+| `laplacian!(out, f, grid)` | `-‖k‖²`, Nyquist retained |
+| `project_divfree!(B3, grid)` | `(I - k̃ k̃ᵀ / ‖k̃‖²) B̂`; modes with `k̃ = 0` unchanged |
+| `exp_filter!(f, grid; α, p)` | `exp(-α max_d (abs(m_d) / (n_d ÷ 2))^(2p))` |
+| `dealias_two_thirds!(f, grid)` | keeps modes with `3 abs(m_d) < n_d` on every axis |
+| `staggered_shift!(out, f, grid, s)` | `Π_d P_d(m_d)` |
+| `staggered_deriv!(out, f, grid, axis, s)` | `i k̃_axis Π_d P_d(m_d)` |
+
+`deriv`, `staggered_shift` and `staggered_deriv` allocate their output with
+`distributed_field(grid)`.
+
+## Half-cell shifts
+
+The shift `s` is a three-tuple of integers in `-1:1`. The output is the
+band-limited interpolant, or its `axis` derivative, sampled at
+`x_i + s_d dx_d / 2`. Because `k_d dx_d / 2 = π m_d / n_d`, the per-axis factor
+does not depend on the length:
+
+```text
+P_d(m) = 1                     if s_d = 0
+P_d(m) = 0                     if s_d ≠ 0, n_d even and m = n_d / 2
+P_d(m) = exp(iπ s_d m / n_d)   otherwise
+```
+
+The Nyquist rule follows the symmetric real cosine interpolant of the Nyquist
+sample, `cos(π(i - 1))`, which is zero at every half-cell point. A user who
+expects the sine partner gets a different value there. Consequently a `+1`
+then `-1` shift on one axis returns the field minus its Nyquist component along
+that axis when `n_d` is even, and the field itself when `n_d` is odd. The
+multiplier keeps `M(-m) = conj(M(m))`, so real input gives real output. With
+`s = (0, 0, 0)`, `staggered_deriv!` performs exactly the arithmetic of `deriv!`
+and `staggered_shift!` is the identity up to transform rounding.
+
+Each call builds one `n_d`-entry complex phase vector per shifted axis,
+evaluated in Float64 and rounded once to the grid precision. The grid stores no
+extra metadata for shifts. The phases have modulus at most one, so input
+scaling uses the same multiplier bound as `deriv!` (unit gain for a shift).
+
+## Operands and rejection
+
+Inputs and outputs must be three-dimensional `PencilArray`s of the grid
+precision on the grid's physical pencil with CPU `Array` storage. They must not
+alias the grid's private physical, spectral or staging workspaces or its
+read-only metadata. Scalar outputs may alias their input. Vector rules are
+stated in each docstring.
+
+A local failure is detected on every rank before any output is written. The
+failing rank keeps its `ArgumentError` or `DimensionMismatch`, and peers raise
+an `ErrorException` naming the operation and stage. The staggered operators
+reject:
+
+- a non-integer axis or one outside `1:3`;
+- a shift that is not a three-tuple of integers in `-1:1`;
+- an operand of the wrong type, precision, storage, pencil or axes;
+- an operand that aliases private workspace or metadata;
+- a non-finite input value;
+- an axis or shift that differs between ranks;
+- input whose dynamic range cannot be rescaled without losing a nonzero value.
+
+The workspace belongs to one caller at a time, and the communicator remains
+caller-owned. These operators hold no model state and have no checkpoint
+schema. Hosted 2-, 4- and 8-rank acceptance of the staggered operators is pending.
