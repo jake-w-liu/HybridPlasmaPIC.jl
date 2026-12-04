@@ -8,19 +8,29 @@ const _IMPACT_IONIZING_ES_CHECKPOINT_KEYS = (
 )
 
 function _ionizing_es_replay_impact_rng(
-    saved, st::IonizingElectrostaticPIC{D,T}, impact, electrons, witnesses, opening_rows,
+    saved,
+    st::IonizingElectrostaticPIC{D,T},
+    impact,
+    electrons,
+    witnesses,
+    opening_rows,
 ) where {D,T}
     remaining = st.initial_neutral - (saved.total.neutral - saved.last.neutral)
-    active = saved.step > 0 && opening_rows > 0 && remaining > 0 &&
-             _ionizing_es_has_cross_section(st.cross_section)
+    active =
+        saved.step > 0 &&
+        opening_rows > 0 &&
+        remaining > 0 &&
+        _ionizing_es_has_cross_section(st.cross_section)
     before = saved.impact_batch_rng_before
     if !active
         before === nothing && isempty(witnesses) ||
             throw(ArgumentError("inactive impact recoil batch contains source RNG operands"))
         return Int[]
     end
-    before isa Random.Xoshiro && before !== saved.rng &&
-        before !== st.rng && before !== st.candidate_rng ||
+    before isa Random.Xoshiro &&
+        before !== saved.rng &&
+        before !== st.rng &&
+        before !== st.candidate_rng ||
         throw(ArgumentError("impact recoil requires a detached batch RNG operand"))
     _validate_collisional_rng(before)
     replay = deepcopy(before)
@@ -73,12 +83,12 @@ function _ionizing_es_replay_impact(
         isequal(saved.impact_configuration, expected) ||
         throw(ArgumentError("ionizing ES checkpoint finite-mass impact configuration differs"))
     witnesses = saved.impact_witnesses
-    witnesses isa Vector{_IonizingESImpactWitness{T}} &&
-        length(witnesses) == saved.last.events ||
+    witnesses isa Vector{_IonizingESImpactWitness{T}} && length(witnesses) == saved.last.events ||
         throw(ArgumentError("latest impact recoil witnesses differ from the accepted birth count"))
     _ionizing_es_check_impact(saved.last_impact, saved.last.binding, saved.last.events)
     _ionizing_es_check_impact(saved.total_impact, saved.total.binding, saved.total.events)
-    iszero(saved.total.events) || _ionizing_es_has_cross_section(st.cross_section) ||
+    iszero(saved.total.events) ||
+        _ionizing_es_has_cross_section(st.cross_section) ||
         throw(ArgumentError("disabled impact recoil cross section carries a birth history"))
     previous = _ionizing_es_impact_combine(-, saved.total_impact, saved.last_impact)
     _ionizing_es_check_impact(

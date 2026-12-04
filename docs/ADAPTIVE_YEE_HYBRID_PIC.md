@@ -3,7 +3,7 @@
 `AdaptiveYeeHybridPIC(mesh, magnetic, ions, nq; dt, edge_atol, face_atol,
 position_atol, velocity_atol, max_iterations, max_orbit_iterations,
 resistivity=nothing, electron_heat=nothing, electron_diffusivity=nothing,
-electron_heat_flux_cap=nothing)`
+electron_heat_flux_cap=nothing, electron_pressure=nothing)`
 owns the completed state of the
 [coupled adaptive Hall and ion step](ADAPTIVE_YEE_HYBRID_STEP.md).
 The domain is fully periodic. The closure uses normalized
@@ -47,13 +47,49 @@ extensive energy. If resistivity is active, each accepted step adds the local
 Whitney Joule work from the same current used by the field solve. The sum of the
 increments equals `ohmic.joule_work` exactly. Together with the magnetic
 and ion kinetic changes it closes the existing signed residual-work
-identity. Heat is passive in this Hall model. Electron pressure feedback
-requires a separate closure.
+identity. This Joule reservoir is passive.
 
 The snapshot includes `electron_heat.energy` and
 `electron_heat.deposited` in canonical leaf order, together with
 `electron_heat.previous` at the start of the latest physical step.
 The initial snapshot has zero deposits and no predecessor.
+
+## Barotropic electron pressure
+
+Set `electron_pressure=κ` with a finite positive coefficient to enable
+`p = κ n²/2` in normalized charge-density units. This option uses ideal
+Hall and `AdaptiveYeePathIonDensity` on a fixed periodic hierarchy. It
+uses its own electron energy. Omit the separate heat reservoir,
+diffusion and power source. An exact zero coefficient selects the
+original pressureless step.
+
+The existing Whitney nodal shapes give exact positive lumped volumes
+`Vᵥ`. Each tetrahedron contributes one quarter of its volume through
+each local nodal lift. The same weights integrate the fixed background
+into its nodal charge `Qbgᵥ`. At each endpoint, the actual deposited
+live charge supplies `nᵥ = (Qᵥ+Qbgᵥ)/Vᵥ`. Both endpoint densities must
+be positive. The Hall normalization continues to use its independently
+assembled positive leaf path density.
+
+The pressure contribution to the synchronized edge-field target is the
+negative gradient of `κ*(n_before+n_after)/2`. Its exact curl and its
+work against the Ampère current vanish. Along the accepted ion paths,
+`Q_after-Q_before = Gᵀ*I` for the **integrated** edge impulse `I`.
+Consequently the pressure target's work on the ions is the negative
+change of the exact electron energy `κ*sum(Vᵥ*nᵥ²)/2`. The edge residual
+accounts separately for the represented electric solve, including any
+rounding of the total electric field. The reported coupled energy
+includes magnetic energy, ion kinetic energy and barotropic electron
+energy, with the same field and orbit residual-work terms.
+
+The detached snapshot's `electron_pressure` record includes the exact
+gradient cochain, before and after electron energies, pressure target
+work on the ions and the total coupled energy change. Initialization
+computes stationary electron energy from the loaded charge. Remeshing
+this policy requires an additional signed mesh-work term because the
+lumped pressure energy can change when the same ions are deposited on
+different nodal volumes. This policy therefore admits fixed-hierarchy
+advance and restart.
 
 ## Electron heat diffusion
 
@@ -372,6 +408,12 @@ the diffusion stencil on each historical hierarchy, recomputes the latest
 step's Joule inputs and diffusion transfer, and validates the accepted
 reservoir before replacing any part of the target.
 
+Barotropic pressure uses schema 37 for raw and archive checkpoints.
+The restore target must supply the same coefficient, hierarchy and
+path-density background. Replay rebuilds the pressure form from the
+original geometry and repeats the accepted coupled step from the
+stored predecessor, including the pressure cochain and electron work.
+
 ## Qualification
 
 The phase lifecycle and restart routes have source review. Hosted
@@ -388,6 +430,12 @@ restart, continuation and rejected nonconstant coarsening. For path density, inc
 an empty leaf, a signed path that violates positivity, and a changed
 leaf-residence vector with the same total charge. Measure replay cost
 separately from normal stepping.
+
+For barotropic pressure, check a uniform-density zero gradient and a
+nonuniform winding trajectory across a refinement interface. Independently
+integrate the nodal basis volumes and compare the exact pressure work
+to the electron energy change. Exercise the represented electric residual,
+nonpositive-density rejection, failed-step rollback and raw and archive replay.
 
 Resistive qualification is pending. Check analytic uniform-mode damping,
 a two-leaf weighted Gram assembly with a zero-resistivity region, the

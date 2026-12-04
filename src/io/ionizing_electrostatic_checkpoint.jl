@@ -154,14 +154,17 @@ function _checkpoint_state(st::IonizingElectrostaticPIC, species::AbstractVector
     history = st.stream_history
     impact = st.impact_recoil
     if impact !== nothing
-        state = merge(state, (
-            neutral_velocity = st.neutral_velocity,
-            impact_configuration = _ionizing_es_impact_config(impact),
-            impact_witnesses = deepcopy(impact.witnesses),
-            impact_batch_rng_before = deepcopy(impact.batch_rng_before),
-            last_impact = deepcopy(impact.last),
-            total_impact = deepcopy(impact.total),
-        ))
+        state = merge(
+            state,
+            (
+                neutral_velocity = st.neutral_velocity,
+                impact_configuration = _ionizing_es_impact_config(impact),
+                impact_witnesses = deepcopy(impact.witnesses),
+                impact_batch_rng_before = deepcopy(impact.batch_rng_before),
+                last_impact = deepcopy(impact.last),
+                total_impact = deepcopy(impact.total),
+            ),
+        )
     elseif history !== nothing
         state = merge(
             state,

@@ -1308,8 +1308,9 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
         total = iszero(last.events) ? st.total : _add_ionizing_es_exchange(st.total, last)
         impact_total = if impact !== nothing && impact_work !== nothing
             length(impact_work.witnesses) == last.events &&
-                (impact_work.batch_rng_before !== nothing) == active ||
-                throw(ArgumentError("impact recoil candidate witnesses differ from event count"))
+                (impact_work.batch_rng_before !== nothing) == active || throw(
+                ArgumentError("impact recoil candidate witnesses differ from event count"),
+            )
             _ionizing_es_check_impact(impact_work.exchange, last.binding, last.events)
             _ionizing_es_impact_combine(+, impact.total, impact_work.exchange)
         else
