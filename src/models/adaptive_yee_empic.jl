@@ -112,22 +112,10 @@ struct _AdaptiveYeeThermalPatch{T}
     area::_CompositeQ
 end
 
-struct _AdaptiveYeeInflowProfile{T,N}
-    times::Vector{_CompositeQ}
-    values::Vector{NTuple{N,T}}
-
-    function _AdaptiveYeeInflowProfile(
-        times::Vector{_CompositeQ},
-        values::Vector{NTuple{N,T}},
-    ) where {T,N}
-        return new{T,N}(times, values)
-    end
-end
-
 const _AEP_THERMAL_SOURCE_KEYS =
     (:population, :axis, :side, :flux, :weight, :temperature, :drift, :tag)
 const _AdaptiveYeeInflowFlux = Union{_CompositeQ,_YeeLinearThermalFlux}
-const _AdaptiveYeeInflowValues{T,N} = Union{NTuple{N,T},_AdaptiveYeeInflowProfile{T,N}}
+const _AdaptiveYeeInflowValues{T,N} = Union{NTuple{N,T},_YeeThermalOpeningProfile{T,N}}
 const _AdaptiveYeeThermalSource{T} = NamedTuple{
     _AEP_THERMAL_SOURCE_KEYS,
     <:Tuple{

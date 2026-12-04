@@ -71,57 +71,16 @@ function _aep_thermal_drift(::Type{T}, value) where {T}
 end
 
 _aep_thermal_temperature(::Type{T}, profile::NamedTuple) where {T} =
-    _aep_inflow_profile(T, Val(3), profile, "temperature", _aep_thermal_temperature)
+    _ye_thermal_opening_profile(T, Val(3), profile, "temperature", _aep_thermal_temperature)
 _aep_thermal_drift(::Type{T}, profile::NamedTuple) where {T} =
-    _aep_inflow_profile(T, Val(2), profile, "drift", _aep_thermal_drift)
-
-function _aep_inflow_profile(
-    ::Type{T},
-    ::Val{N},
-    profile::NamedTuple,
-    quantity::String,
-    convert_values,
-) where {T,N}
-    label = "thermal inflow $quantity profile"
-    length(profile) == 2 && haskey(profile, :times) && haskey(profile, :values) ||
-        throw(ArgumentError("$label requires times and values"))
-    times = _ye_thermal_profile_values(profile.times, "times"; label)
-    input = profile.values
-    input isa Union{Tuple,AbstractVector} && length(input) == length(times) >= 2 ||
-        throw(ArgumentError("$label requires matching knots"))
-    input isa AbstractVector && Base.require_one_based_indexing(input)
-    all(i -> times[i-1] < times[i], 2:length(times)) ||
-        throw(ArgumentError("$label times must strictly increase"))
-    values = Vector{NTuple{N,T}}(undef, length(times))
-    for (i, item) in enumerate(input)
-        item isa NTuple{N,Real} || throw(ArgumentError("$label knots require $N real components"))
-        values[i] = convert_values(T, item)
-    end
-    return _AdaptiveYeeInflowProfile(times, values)
-end
+    _ye_thermal_opening_profile(T, Val(2), profile, "drift", _aep_thermal_drift)
 
 _aep_temperature_profiled_thermal(::Nothing) = false
 _aep_temperature_profiled_thermal(inflow) =
-    any(source -> source.temperature isa _AdaptiveYeeInflowProfile, inflow.sources)
+    any(source -> source.temperature isa _YeeThermalOpeningProfile, inflow.sources)
 _aep_drift_profiled_thermal(::Nothing) = false
 _aep_drift_profiled_thermal(inflow) =
-    any(source -> source.drift isa _AdaptiveYeeInflowProfile, inflow.sources)
-
-_aep_at_opening(value::Tuple, opening::_CompositeQ) = value
-function _aep_at_opening(profile::_AdaptiveYeeInflowProfile, opening::_CompositeQ)
-    times, values = profile.times, profile.values
-    i = searchsortedlast(times, opening)
-    i == 0 && return map(_exact_rational, first(values))
-    i == length(times) && return map(_exact_rational, last(values))
-    fraction = (opening - times[i]) / (times[i+1] - times[i])
-    return map(values[i], values[i+1]) do left, right
-        a, b = _exact_rational(left), _exact_rational(right)
-        a + fraction * (b - a)
-    end
-end
-
-_aep_checkpoint_profile(value::Tuple) = value
-_aep_checkpoint_profile(profile::_AdaptiveYeeInflowProfile) = (; profile.times, profile.values)
+    any(source -> source.drift isa _YeeThermalOpeningProfile, inflow.sources)
 
 _aep_inflow_tangents(axis) = axis == 1 ? (2, 3) : axis == 2 ? (1, 3) : (1, 2)
 
@@ -268,13 +227,13 @@ function _aep_thermal_birth_rows(
         source, phase = entry
         phase.count == phase.previous && return ()
         mass = _exact_rational(species[source.population].m)
-        temperature = _aep_at_opening(source.temperature, opening)
+        temperature = _ye_thermal_at_opening(source.temperature, opening)
         n = source.axis
         a, b = _aep_inflow_tangents(n)
         frame = (
             side = source.side,
             temperature = (temperature[n], temperature[a], temperature[b]),
-            drift = _aep_at_opening(source.drift, opening),
+            drift = _ye_thermal_at_opening(source.drift, opening),
         )
         return (
             _aep_thermal_birth(T, inflow.seed, source, channel, draw, mass, topology, frame) for
@@ -327,11 +286,11 @@ function _aep_inflow_schedule_receipt(model, step, dt; opening_phase = false)
         )
         if temperature_profiled
             temperatures =
-                map(source -> _aep_at_opening(source.temperature, opening), inflow.sources)
+                map(source -> _ye_thermal_at_opening(source.temperature, opening), inflow.sources)
             receipt = (; receipt..., temperatures)
         end
         if drift_profiled
-            drifts = map(source -> _aep_at_opening(source.drift, opening), inflow.sources)
+            drifts = map(source -> _ye_thermal_at_opening(source.drift, opening), inflow.sources)
             return (; receipt..., drifts)
         end
         return receipt

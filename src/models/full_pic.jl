@@ -3143,10 +3143,12 @@ function _empic_current_inverse_factor(modes)
 end
 
 function _empic_balanced_current(Jraw, rho_n, rho_np1, g::FourierGrid{D,T}, dt, meter) where {D,T}
-    isfinite(dt) && !iszero(dt) &&
-        all(isfinite, rho_n) && all(isfinite, rho_np1) &&
-        all(a -> all(isfinite, a), Jraw) && all(k -> all(isfinite, k), g.kvec) ||
-        return nothing
+    isfinite(dt) &&
+        !iszero(dt) &&
+        all(isfinite, rho_n) &&
+        all(isfinite, rho_np1) &&
+        all(a -> all(isfinite, a), Jraw) &&
+        all(k -> all(isfinite, k), g.kvec) || return nothing
     delta = map(rho_np1, rho_n) do following, opening
         complex(_exact_rational(following) - _exact_rational(opening))
     end
@@ -3200,10 +3202,13 @@ function _empic_correct_current!(
         opening, following = rho_n[I], rho_np1[I]
         difference = following - opening
         delta[I] = Complex{T}(difference)
-        forward_sensitive |= _em_density_transform_lost_range(difference, bounds) ||
-            (!iszero(difference) &&
-             (_em_density_transform_lost_range(opening, bounds) ||
-              _em_density_transform_lost_range(following, bounds)))
+        forward_sensitive |=
+            _em_density_transform_lost_range(difference, bounds) || (
+                !iszero(difference) && (
+                    _em_density_transform_lost_range(opening, bounds) ||
+                    _em_density_transform_lost_range(following, bounds)
+                )
+            )
     end
     if forward_sensitive
         recovered = _empic_balanced_current(Jraw, rho_n, rho_np1, g, dt, meter)

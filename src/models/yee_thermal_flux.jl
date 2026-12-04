@@ -95,3 +95,56 @@ end
 _ye_thermal_checkpoint_flux(flux::_YeeThermalQ) = flux
 _ye_thermal_checkpoint_flux(flux::_YeeLinearThermalFlux) =
     (times = flux.times, values = flux.values)
+
+struct _YeeThermalOpeningProfile{T,N}
+    times::Vector{_YeeThermalQ}
+    values::Vector{NTuple{N,T}}
+
+    function _YeeThermalOpeningProfile(
+        times::Vector{_YeeThermalQ},
+        values::Vector{NTuple{N,T}},
+    ) where {T,N}
+        return new{T,N}(times, values)
+    end
+end
+
+function _ye_thermal_opening_profile(
+    ::Type{T},
+    ::Val{N},
+    profile::NamedTuple,
+    quantity::String,
+    convert_values,
+) where {T,N}
+    label = "thermal inflow $quantity profile"
+    length(profile) == 2 && haskey(profile, :times) && haskey(profile, :values) ||
+        throw(ArgumentError("$label requires times and values"))
+    times = _ye_thermal_profile_values(profile.times, "times"; label)
+    input = profile.values
+    input isa Union{Tuple,AbstractVector} && length(input) == length(times) >= 2 ||
+        throw(ArgumentError("$label requires matching knots"))
+    input isa AbstractVector && Base.require_one_based_indexing(input)
+    all(i -> times[i-1] < times[i], 2:length(times)) ||
+        throw(ArgumentError("$label times must strictly increase"))
+    values = Vector{NTuple{N,T}}(undef, length(times))
+    for (i, item) in enumerate(input)
+        item isa NTuple{N,Real} || throw(ArgumentError("$label knots require $N real components"))
+        values[i] = convert_values(T, item)
+    end
+    return _YeeThermalOpeningProfile(times, values)
+end
+
+_ye_thermal_at_opening(value::Tuple, opening::_YeeThermalQ) = value
+function _ye_thermal_at_opening(profile::_YeeThermalOpeningProfile, opening::_YeeThermalQ)
+    times, values = profile.times, profile.values
+    i = searchsortedlast(times, opening)
+    i == 0 && return map(_exact_rational, first(values))
+    i == length(times) && return map(_exact_rational, last(values))
+    fraction = (opening - times[i]) / (times[i+1] - times[i])
+    return map(values[i], values[i+1]) do left, right
+        a, b = _exact_rational(left), _exact_rational(right)
+        a + fraction * (b - a)
+    end
+end
+
+_ye_thermal_checkpoint_profile(value::Tuple) = value
+_ye_thermal_checkpoint_profile(profile::_YeeThermalOpeningProfile) = (; profile.times, profile.values)
