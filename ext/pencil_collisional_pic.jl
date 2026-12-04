@@ -531,6 +531,67 @@ function _pencil_collision_restore_rng!(st, rng)
     return nothing
 end
 
+# Stock rank streams cannot be split or merged across a changed pencil layout.
+# The declared policy derives one fresh stream per destination rank from the
+# saved generation; identical ordered ownership resumes the saved streams.
+const _PENCIL_RANK_STREAM_REDISTRIBUTION = :sha256_destination_rank_reseed_v1
+const _PENCIL_RANK_STREAM_DOMAIN = "HybridPlasmaPIC rank stream redistribution v1"
+
+# Pure admission, evaluated inside the checkpoint agreement before any IO.
+function _pencil_collision_redistribution_policy(st, repartition::Bool, policy)
+    name = _PENCIL_RANK_STREAM_REDISTRIBUTION
+    if !(policy === nothing || policy === name)
+        throw(ArgumentError("rng_redistribution must be nothing or :$name"))
+    elseif !repartition && policy !== nothing
+        throw(ArgumentError("rng_redistribution applies only with repartition=true"))
+    elseif repartition && st.collision_seed !== nothing && policy !== nothing
+        throw(ArgumentError("global collision_seed repartition takes no rng_redistribution"))
+    elseif repartition && st.collision_seed === nothing && policy === nothing
+        throw(ArgumentError("stock-RNG repartition requires rng_redistribution=:$name"))
+    end
+    return policy
+end
+
+# Identical ordered logical ownership: every destination reads only its own
+# saved rank file. Memory permutation does not affect collision cells.
+function _pencil_collision_same_layout(manifest, layout)
+    saved = manifest.inner_config.owned_ranges
+    length(saved) == length(layout.by_rank) || return false
+    return all(r -> saved[r] == layout.by_rank[r], eachindex(layout.by_rank))
+end
+
+# Key bytes: domain, model tag and generation (each NUL-terminated), the raw
+# SHA-256 digest of every saved rank file in saved rank order, then big-endian
+# UInt64 source rank count, destination rank count and zero-based destination
+# rank. The first 16 digest bytes, big-endian, seed the stock algorithm.
+function _pencil_collision_redistributed_rng(st, manifest, tag::Symbol)
+    layout = st.inner._layout
+    key = UInt8[]
+    for text in (_PENCIL_RANK_STREAM_DOMAIN, String(tag), manifest.generation)
+        append!(key, codeunits(text))
+        push!(key, 0x00)
+    end
+    for rank_digest in manifest.rank_sha256
+        append!(key, hex2bytes(rank_digest))
+    end
+    source_ranks = UInt64(length(manifest.rank_sha256))
+    words = (source_ranks, UInt64(length(layout.by_rank)), UInt64(layout.rank - 1))
+    tail = zeros(UInt8, 8 * length(words))
+    for (slot, word) in enumerate(words)
+        _pencil_collision_encode!(tail, slot, word)
+    end
+    append!(key, tail)
+    digest = HybridPlasmaPIC.SHA.sha256(key)
+    seed = zero(UInt128)
+    for i = 1:16
+        seed = (seed << 8) | UInt128(digest[i])
+    end
+    rng = typeof(st.rng)(seed)
+    HybridPlasmaPIC._validate_collisional_rng(rng)
+    HybridPlasmaPIC._validate_collisional_rng_storage(rng)
+    return rng
+end
+
 function _pencil_collision_repartition_config(st, config, manifest, label)
     source = manifest.inner_config
     HybridPlasmaPIC._validate_checkpoint_container(source, (:nranks, :owned_ranges))
@@ -587,11 +648,19 @@ function _pencil_collision_repartition(
     )
     owned = _pencil_collision_owned(st.inner)
     source_moments = Ref(_pencil_collision_repartition_moments(st.inner, ()))
+    layout = st.inner._layout
+    # Pure function of the agreed manifest and layout: every rank decides alike.
+    exact = _pencil_collision_same_layout(manifest, layout)
+    captured = Ref{Union{Nothing,typeof(st.rng)}}(nothing)
 
     function read_rank(path, digest, rank)
         state = _pencil_checkpoint_rank_state(path, digest, policy.label)
         _pencil_collision_rank_envelope(state, manifest, st, rank, config, phases)
-        _pencil_collision_incoming_configuration(st, state.inner, state.coulomb_log, nothing)
+        rng = _pencil_collision_checkpoint_rng(st, state)
+        _pencil_collision_incoming_configuration(st, state.inner, state.coulomb_log, rng)
+        if rng !== nothing && exact && rank + 1 == layout.rank
+            captured[] = deepcopy(rng)
+        end
         return state.inner
     end
     function admit_particles(populations, source)
@@ -608,12 +677,20 @@ function _pencil_collision_repartition(
     inner = remap(st.inner, inner_manifest, location; read_rank, admit_particles)
     _pencil_collision_cell_admission(st.inner, inner.particles, owned)
     validate_roles(st, inner.particles)
+    # Distinct name: read_rank's local `rng` must not capture this binding.
+    stream = nothing
+    if st.rng !== nothing && exact
+        stream = captured[]
+        stream === nothing && throw(ArgumentError("same-layout restore missed its rank stream"))
+    elseif st.rng !== nothing
+        stream = _pencil_collision_redistributed_rng(st, manifest, policy.tag)
+    end
     delta =
         map(-, _pencil_collision_repartition_moments(st.inner, inner.particles), source_moments[])
     return (
         inner = inner,
-        rng = nothing,
-        collision_epoch = manifest.collision_epoch,
+        rng = stream,
+        collision_epoch = st.collision_seed === nothing ? zero(UInt64) : manifest.collision_epoch,
         source_time = manifest.source_time,
         source_count = manifest.source_count,
         moment_delta = delta,

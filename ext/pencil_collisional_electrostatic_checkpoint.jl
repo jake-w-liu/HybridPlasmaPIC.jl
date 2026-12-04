@@ -14,16 +14,21 @@ _pencil_ces_checkpoint_config(st, nranks) = _pencil_collision_checkpoint_config(
     :distributed_collisional_espic,
 )
 
-function _pencil_ces_checkpoint_agreement(st, dir, nranks, context; repartition = false)
+function _pencil_ces_checkpoint_agreement(
+    st,
+    dir,
+    nranks,
+    context;
+    repartition = false,
+    rng_redistribution = nothing,
+)
     return _agree_configuration(st.g.fft.comm, context) do
         _pencil_es_mode(eltype(st.g.L))
         dir isa AbstractString && !isempty(dir) ||
             throw(ArgumentError("checkpoint directory must be a nonempty string"))
         repartition isa Bool || throw(ArgumentError("checkpoint repartition must be Bool"))
-        (!repartition || st.collision_seed !== nothing) || throw(
-            ArgumentError("collisional repartition requires the global collision_seed policy"),
-        )
-        (String(dir), _pencil_ces_checkpoint_config(st, nranks), repartition)
+        policy = _pencil_collision_redistribution_policy(st, repartition, rng_redistribution)
+        (String(dir), _pencil_ces_checkpoint_config(st, nranks), repartition, policy)
     end
 end
 
@@ -95,7 +100,7 @@ function HybridPlasmaPIC.save_mpi_checkpoint(dir, st::DistributedCollisionalElec
     return _pencil_collision_operation(st, context) do
         comm = st.g.fft.comm
         rank, nranks = Int(MPI.Comm_rank(comm)), Int(MPI.Comm_size(comm))
-        raw_dir, common, _ = _pencil_ces_checkpoint_agreement(st, dir, nranks, context)
+        raw_dir, common, _, _ = _pencil_ces_checkpoint_agreement(st, dir, nranks, context)
         _pencil_ces_agreement(st, st.species, context)
         HybridPlasmaPIC._mpi_collective_stage(comm, context, "save ownership") do
             _pencil_owned_particles(st.species, st.g, st.inner._layout)
@@ -203,7 +208,8 @@ function _pencil_ces_prepare_rank(state, manifest, st, rank, nranks)
 end
 
 """
-    load_mpi_checkpoint!(st::DistributedCollisionalElectrostaticPIC, dir; repartition=false)
+    load_mpi_checkpoint!(st::DistributedCollisionalElectrostaticPIC, dir;
+        repartition=false, rng_redistribution=nothing)
 
 Collectively restore one complete matching-layout physical and collision generation.
 Destination physical, clock, phase and old RNG values may be stale; valid fixed
@@ -212,21 +218,30 @@ restore verbatim without migration/Poisson; counts may change via prepared leave
 All validation/detachment and collective gates precede stock copies and ordinary
 physical publication. No independent inner restore or RNG sidecar is published.
 
-Set `repartition=true` with the matching global `collision_seed` to resume
-on a different supported rank count or pencil layout. Fields and particles
-are remapped directly and the saved source clock and epoch are retained.
+Set `repartition=true` to resume on a different supported rank count or
+pencil layout. Fields and particles are remapped directly and the saved
+source clock (and global epoch) are retained. A global `collision_seed`
+needs no further option. A stock rank RNG additionally requires
+`rng_redistribution=:sha256_destination_rank_reseed_v1`: identical ordered
+ownership resumes each saved rank stream bitwise, while a changed layout
+seeds each destination rank from SHA-256 of the generation name, every
+saved rank checksum and the source/destination rank counts and rank. Those
+fresh streams repeat for the same checkpoint bytes, destination layout and
+Julia runtime, but collision outcomes continue statistically, not bitwise.
 """
 function HybridPlasmaPIC.load_mpi_checkpoint!(
     st::DistributedCollisionalElectrostaticPIC,
     dir;
     repartition = false,
+    rng_redistribution = nothing,
 )
     context = "Pencil collisional electrostatic checkpoint"
     return _pencil_collision_operation(st, context) do
         comm = st.g.fft.comm
         rank, nranks = Int(MPI.Comm_rank(comm)), Int(MPI.Comm_size(comm))
-        raw_dir, config, repartition =
-            _pencil_ces_checkpoint_agreement(st, dir, nranks, context; repartition)
+        options = (; repartition, rng_redistribution)
+        raw_dir, config, repartition, _ =
+            _pencil_ces_checkpoint_agreement(st, dir, nranks, context; options...)
         _pencil_ces_agreement(st, st.species, context; ready = false, values = false)
         directory = first(_agree_configuration(comm, context) do
             (realpath(raw_dir),)

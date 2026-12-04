@@ -116,7 +116,8 @@ collision configuration, runtime and seed or stock algorithm.
 ### Restore onto a different pencil layout
 
 Construct the destination on the same global grid and choose the saved
-`collision_seed`. Call this collectively on the destination communicator.
+`collision_seed` (or the saved stock RNG algorithm, see below). Call this
+collectively on the destination communicator.
 
 ```julia
 load_mpi_checkpoint!(state, dir; repartition = true)
@@ -138,13 +139,57 @@ checksummed generation as the fields and particles.
 The completed state publishes after all validation and neutral-charge checks
 succeed. Each changed-layout rank reads the old files that intersect its
 destination pencil. The loader uses no field solve, current redeposition,
-random draw or rank RNG assignment. Use the default matching-layout path
-for a stock RNG checkpoint. Save to a new directory after a changed-layout
-restore to retain the original generation.
+random draw or rank RNG assignment for a global-cell stream. Save to a new
+directory after a changed-layout restore to retain the original generation.
 
 The field samples and particle records are remapped directly. Later FFT
 evolution may differ across layouts even when collision inputs that agree
-receive identical draws. The new restore path has source-level review.
-Actual mixed-layout MPI execution, failure recovery, statistical qualification
-and resource costs remain pending. Particle growth and device streams remain
-separate work.
+receive identical draws. Statistical qualification and resource costs remain
+open. Particle growth and device streams remain separate work.
+
+### Stock rank streams on a changed layout
+
+A stock Xoshiro or MersenneTwister stream belongs to one saved rank and
+cannot be split among, or merged into, other ranks. The ES and EM loaders
+therefore require an explicit policy for a stock checkpoint:
+
+```julia
+load_mpi_checkpoint!(state, dir; repartition = true,
+    rng_redistribution = :sha256_destination_rank_reseed_v1)
+```
+
+| Saved policy | `repartition` | `rng_redistribution` | Destination streams |
+| --- | --- | --- | --- |
+| global seed | `false` or `true` | `nothing` | keyed by cell; no rank stream |
+| stock | `false` | `nothing` | saved rank stream, bitwise |
+| stock | `true`, identical ordered ownership | the symbol | saved rank stream, bitwise |
+| stock | `true`, changed layout | the symbol | fresh derived stream, statistical |
+| stock | `true` | `nothing` | rejected before any file is read |
+
+Any other value, or the symbol with `repartition=false` or a global seed,
+is rejected. All ranks evaluate the rule inside the configuration agreement.
+Identical ordered ownership means saved rank `r` owned exactly the logical
+cells that destination rank `r` owns; memory permutation does not matter.
+
+On a changed layout each destination rank constructs the saved algorithm from
+a seed `S`. The loader builds SHA-256 input bytes from these parts in order:
+
+1. The ASCII domain `HybridPlasmaPIC rank stream redistribution v1`, then `0x00`.
+2. The manifest tag (`pencil_collisional_electrostatic_manifest` or
+   `pencil_collisional_empic_manifest`), then `0x00`.
+3. The generation directory name, then `0x00`.
+4. The 32 raw digest bytes of each saved rank file, in saved rank order.
+5. Three big-endian UInt64 words: source rank count, destination rank count
+   and zero-based destination rank.
+
+`S` is the first 16 digest bytes read as a big-endian UInt128, and the
+stream is `Xoshiro(S)` or `MersenneTwister(S)`. No draw is taken. Live and
+candidate streams receive the same value after every physical check passes.
+The rank checksums bind every saved stream, particle and field byte, so a
+different saved state or a different destination layout yields different
+streams. The destination rank word makes the ranks' seeds distinct. The
+stdlib seeding hash makes `S` repeatable only within the bound Julia
+runtime. Collision outcomes after a changed-layout restore are statistically
+equivalent to, not bitwise equal with, the uninterrupted run. The next save
+records the derived streams in the ordinary stock payload, so later
+matching-layout restores are bitwise again. No checkpoint schema changes.

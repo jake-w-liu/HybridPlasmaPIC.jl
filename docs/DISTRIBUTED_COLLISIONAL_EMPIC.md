@@ -146,8 +146,10 @@ projection, B recentering, priming, migration or Maxwell solve occurs on load.
 Use shared filesystem, trusted Serialization and exclusive directory access.
 Closed rank files precede atomic checksummed manifest publication. Earlier failures
 preserve the prior manifest; superseded-cleanup failure can accompany a usable new
-checkpoint. Stock RNG checkpoints require the saved layout. The global-cell
-policy supports an explicit changed-layout restore. Both restores require
+checkpoint. Both stream policies support an explicit `repartition=true`
+restore; a stock RNG also needs `rng_redistribution=:sha256_destination_rank_reseed_v1`
+([rank-stream policy](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md#stock-rank-streams-on-a-changed-layout)).
+Both restores require
 the saved shape and complete canonical collision cells on the restored owners. Crash durability,
 serial-layout bit identity and cross-runtime continuation remain outside this
 scope. Variable-interval field/current references, rollback and both restart

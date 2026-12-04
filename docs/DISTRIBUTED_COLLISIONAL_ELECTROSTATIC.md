@@ -130,8 +130,11 @@ and reusable candidate stream receive the saved complete stream after the gate.
 Use a shared filesystem and trusted Serialization data with exclusive directory
 access. Earlier generation/write failures preserve the prior manifest; a reported
 superseded-cleanup failure can accompany a usable newly published checkpoint.
-Stock RNG checkpoints require the saved layout. Global-cell streams support an
-explicit changed-layout restore. Both restores require the saved shape and
+Both stream policies support an explicit `repartition=true` restore; a stock
+RNG also needs `rng_redistribution=:sha256_destination_rank_reseed_v1`, which
+resumes saved streams on identical ordered ownership and reseeds every rank on
+a changed layout ([rank-stream policy](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md#stock-rank-streams-on-a-changed-layout)).
+Both restores require the saved shape and
 complete canonical collision cells on the restored owners. Variable-interval
 numerics, late rollback and matching and changed-layout continuation
 require independent MPI execution. Crash durability and cross-runtime stream
