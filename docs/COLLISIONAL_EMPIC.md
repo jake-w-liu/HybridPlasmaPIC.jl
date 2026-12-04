@@ -5,19 +5,20 @@ collection with the existing cell-local `collide_coulomb!`. It supports CPU
 Float32/64 in one to three spatial dimensions, all three velocity components,
 ordinary Vector particle leaves, and arbitrary finite signed charges with
 positive masses and nonnegative weights. The inner state uses
-`relativistic=false` and `neutrality=:require`. The carried-half and
-integer-endpoint policies require all populations mobile and zero
-background charge. The default `:carried_fast_half` policy requires
+`relativistic=false` and `neutrality=:require`. Only the carried-half
+policy requires all populations mobile and zero background charge.
+The default `:carried_fast_half` policy requires
 unscheduled `n_sub=1`. The opt-in `:integer_endpoint` policy accepts any fixed
 positive `n_sub` with synchronous, dividing-stride or persistent-event
 collections. NGP, CIC and TSC use the canonical EMPIC source and gather rules.
 The opt-in `:full_time_endpoint` policy accepts generic CIC/TSC EMPIC with
 the [projected Euler–Heun controller](EMPIC_COUPLED_ERROR_CONTROL.md) and an
 explicit Xoshiro RNG. The wrapper borrows the inner state exclusively.
-All policies require nearest rounding and gradual underflow. The full-time
-endpoint also accepts immobile charged populations and a fixed uniform
-background, with zero incident Coulomb logarithms for every immobile
-population. See the [package tracker](OPENCODE_PACKAGE_STATUS.md) for qualification.
+All policies require nearest rounding and gradual underflow. The
+integer-endpoint and full-time endpoint policies also accept immobile
+charged populations and a fixed uniform background, with zero incident
+Coulomb logarithms for every immobile population. See the
+[package tracker](OPENCODE_PACKAGE_STATUS.md) for qualification.
 
 The public operations are:
 
@@ -168,6 +169,35 @@ inner state outside the wrapper invalidates its source/phase contract. External
 particle or field edits retain the existing EMPIC requirement for consistent
 sources and declared velocity phases; the wrapper adds no injection-current model.
 
+### Fixed sources at the integer endpoint
+
+With `collision_velocity_policy=:integer_endpoint`, the inner collection may
+carry a nonzero `background_charge` and populations declared `mobile=false`.
+This holds for synchronous, dividing and persistent-event collections and
+for both splits. Every Coulomb channel that touches an immobile population,
+including its self-channel, needs an exactly zero logarithm. Construction
+and every later binding check reject a nonzero incident logarithm.
+
+A fixed row stores `v = 0` at every time level, so it has no carried
+velocity phase. Its endpoint lag is zero. It takes no gather, Boris phase
+map, impulse or work receipt, and its row is excluded from the endpoint
+counts even when its charge is nonzero. The receipts therefore sum over
+mobile rows only, for example
+`ΔK_sync = Σ_{i mobile} Σ_p m_i w_p (|v_after|² − |v_before|²)/2`.
+The background has no energy reservoir and receives no impulse.
+
+Fixed sources add no drift current. A fixed row deposits the same charge
+in `rho_n` and `rho_np1`, so the continuity relation of the actual drift
+segments is unchanged. The background enters only the exact charge target
+of the Gauss solve and the neutrality admission. Diagnostics report it as
+`background_charge`, and fixed rows have zero `velocity_time_offsets`.
+
+Scattering must leave every fixed row bit-for-bit unchanged. After each
+endpoint collision the wrapper compares the staged fixed velocities with
+the owners' stored values. A difference throws an `ArgumentError` before the
+RNG copy and publication, so no partial state is committed. The
+carried-half policy still rejects every fixed source.
+
 ### Full-time coupled endpoint
 
 Use `collision_velocity_policy=:full_time_endpoint` with an `EMPIC` collection
@@ -225,7 +255,13 @@ Schema 3 uses `:integer_endpoint` with
 `collision_position_policy=:persistent_event_endpoint`. It embeds the
 canonical persistent payload with proposals, exact pending deadlines,
 segment reports and postcollision velocities, plus the collision work
-receipts. Schemas 4 and 5 use `:full_time_endpoint` and
+receipts. Schemas 6 and 7 are the fixed-source forms of schemas 2 and 3,
+with the same payload inventory and position policies `:new_integer` and
+`:persistent_event_endpoint`. They bind a nonzero background or an immobile
+population through the nested mobility and background configuration.
+Schemas 2 and 3 still load into all-mobile zero-background destinations.
+Fixed-source and all-mobile payloads cannot be interchanged.
+Schemas 4 and 5 use `:full_time_endpoint` and
 `collision_position_policy=:coupled_macro_endpoint`. Schema 4 covers
 all-mobile zero-background collections. Schema 5 binds a nonzero fixed
 background or an immobile population through the nested mobility and
@@ -268,6 +304,7 @@ events. Full-time endpoint acceptance still needs an active noncommuting
 reference, exact represented transfer and current controls, all-zero reduction,
 late transactional failure, and bitwise raw and archive continuation through
 variable accepted durations. Broader CAP-010 physics and backends remain open.
+Hosted runtime acceptance of the fixed-source integer endpoint is pending.
 
 The separate [actual-pencil collisional EM source](DISTRIBUTED_COLLISIONAL_EMPIC.md)
 now composes the distributed model with the same local scheduler on admitted

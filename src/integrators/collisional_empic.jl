@@ -11,8 +11,8 @@ _zero_collisional_empic_work() = (big(0) // big(1), big(0) // big(1))
 Field-first CPU composition of electromagnetic PIC and
 cell-local nonrelativistic [`collide_coulomb!`](@ref). Supports Float32/64 in
 D=1:3 with ordinary Vector particle leaves and `neutrality=:require`.
-The carried-half and integer-endpoint policies require all populations mobile
-and zero background charge. The default policy uses fixed
+Only the carried-half policy requires all populations mobile and zero
+background charge. The default policy uses fixed
 `dt`, `n_sub=1` and no species schedule. Set
 `collision_velocity_policy=:integer_endpoint` for a shared integer-time
 collision with any fixed `n_sub`, optional dividing species strides and
@@ -49,9 +49,12 @@ Set `collision_velocity_policy=:full_time_endpoint` for nonrelativistic
 CIC/TSC EMPIC with the projected Euler–Heun controller and `Random.Xoshiro`.
 The one-sided source acts after the accepted field macro, without a new
 field interval, and uses the macro duration for Coulomb scattering.
-This policy also accepts a fixed uniform background and immobile charged
-populations. Every Coulomb channel touching a fixed population must have
-an exactly zero logarithm.
+
+The integer-endpoint and full-time endpoint policies also accept a fixed
+uniform background and immobile charged populations. Every Coulomb channel
+touching a fixed population must have an exactly zero logarithm. Fixed rows
+take no phase map, impulse or work receipt; the integer endpoint rejects the
+step before publication if scattering changes any stored fixed velocity bit.
 
 The inner state is borrowed exclusively. Fields, particles, clocks and RNG stage
 until the whole operation succeeds; expected input/arithmetic/sampling errors
@@ -183,19 +186,13 @@ function _validate_collisional_empic_model(inner::EMPIC{D,T}, policy) where {D,T
     !inner.relativistic ||
         throw(ArgumentError("CollisionalEMPICStepper requires nonrelativistic EMPIC"))
     inner.n_sub >= 1 || throw(ArgumentError("collisional EMPIC n_sub must be positive"))
-    if policy !== :full_time_endpoint
+    # The endpoint policies exclude fixed rows from phase maps and receipts.
+    # The carried-half source has no such fixed-source derivation.
+    if policy === :carried_fast_half
         _particle_stored_zero(inner.n0) ||
-            throw(
-                ArgumentError(
-                    "collisional carried-half and integer-endpoint policies require zero background charge",
-                ),
-            )
+            throw(ArgumentError("carried-half collisions require zero background charge"))
         all(work.mobile) ||
-            throw(
-                ArgumentError(
-                    "collisional carried-half and integer-endpoint policies require every population mobile",
-                ),
-            )
+            throw(ArgumentError("carried-half collisions require every population mobile"))
     end
     work.neutrality === :require ||
         throw(ArgumentError("CollisionalEMPICStepper requires neutrality = :require"))
@@ -704,16 +701,32 @@ function _collisional_empic_endpoint_B(stage, fast)
     return centered
 end
 
-function _collisional_empic_endpoint_counts(species, logs, ::Type{T}) where {T}
+# Rows with an active charged channel take endpoint phase maps and receipts.
+# A fixed row has v = 0 at every time level, so it has no phase to translate.
+function _collisional_empic_endpoint_counts(species, logs, mobile, ::Type{T}) where {T}
     return map(eachindex(species)) do i
         ps = species[i]
-        iszero(ps.q) && return 0
+        (iszero(ps.q) || !mobile[i]) && return 0
         logs isa Real && return nparticles(ps) # The scalar log is already active.
         active = any(eachindex(species)) do j
             !iszero(species[j].q) && !iszero(_coulomb_log_value(logs, i, j, T))
         end
         return active ? nparticles(ps) : 0
     end
+end
+
+# Fixed rows deposit charge only. Their staged velocities are copies of the
+# owners' stored values and must leave scattering bit-for-bit unchanged.
+function _collisional_empic_require_fixed_rows(st::CollisionalEMPICStepper, work)
+    for (i, ps) in enumerate(work.staged)
+        work.mobile[i] && continue
+        owner = st.species[i]
+        for d = 1:3, p in eachindex(ps.weight)
+            isequal(ps.v[d][p], owner.v[d][p]) ||
+                throw(ArgumentError("Coulomb endpoint changed a fixed EMPIC population"))
+        end
+    end
+    return nothing
 end
 
 function _collisional_empic_at_integer!(
@@ -726,7 +739,7 @@ function _collisional_empic_at_integer!(
     stage = work.stage
     # The physical state at step zero is already synchronous. The first
     # collision in a two-sided split acts before the canonical priming kick.
-    counts = _collisional_empic_endpoint_counts(work.staged, st.coulomb_log, T)
+    counts = _collisional_empic_endpoint_counts(work.staged, st.coulomb_log, work.mobile, T)
     lags = map(eachindex(counts)) do i
         iszero(fast) || iszero(counts[i]) ? zero(T) : _collisional_empic_lag(velocity_phase, i, fast)
     end
@@ -749,6 +762,7 @@ function _collisional_empic_at_integer!(
         end
     end
     _collisional_empic_scatter!(st, work.staged, h)
+    _collisional_empic_require_fixed_rows(st, work)
     synchronous, stored = _zero_collisional_empic_work()
     for (i, ps) in enumerate(work.staged)
         iszero(counts[i]) && continue

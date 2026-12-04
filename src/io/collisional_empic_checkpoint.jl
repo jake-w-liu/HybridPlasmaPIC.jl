@@ -22,10 +22,17 @@ const _COLLISIONAL_EMPIC_CHECKPOINT_FIELDS = (
 )
 const _COLLISIONAL_EMPIC_ENDPOINT_FIELDS = (:last_work, :cumulative_work)
 _collisional_empic_split_version(st) = st.split === :coulomb_field_coulomb ? 2 : 1
-_collisional_empic_schema(st) =
-    _collisional_empic_fulltime(st) ? (_collisional_empic_fixed_sources(st) ? 5 : 4) :
-    _collisional_empic_persistent(st) ? 3 :
-    st.collision_velocity_policy === :integer_endpoint ? 2 : 1
+# Fixed charge sources (nonzero background or an immobile row) use distinct
+# schemas, so all-mobile zero-background payloads and fixed-source payloads
+# cannot be interchanged: 2/6 integer endpoint, 3/7 persistent event endpoint,
+# 4/5 full-time endpoint. The carried-half policy admits no fixed source.
+function _collisional_empic_schema(st)
+    fixed = _collisional_empic_fixed_sources(st)
+    _collisional_empic_fulltime(st) && return fixed ? 5 : 4
+    _collisional_empic_persistent(st) && return fixed ? 7 : 3
+    st.collision_velocity_policy === :integer_endpoint && return fixed ? 6 : 2
+    return 1
+end
 _collisional_empic_position_policy(st) =
     _collisional_empic_fulltime(st) ? :coupled_macro_endpoint :
     _collisional_empic_persistent(st) ? :persistent_event_endpoint : :new_integer
