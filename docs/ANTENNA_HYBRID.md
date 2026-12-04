@@ -164,7 +164,27 @@ while the field source stays inactive.
 external input. `reservoir_change` is cumulative supply minus cumulative
 magnetic work. Adding the initial energy gives the available reservoir
 energy. A failed step leaves the accepted source clock and supply intact.
-Omitted or zero power keeps the original diagnostics and restart formats.
+Omitted or scalar zero power keeps the original diagnostics and restart formats.
+
+For a time-dependent supply, use an exact piecewise-linear power schedule.
+
+```julia
+reservoir_power = (times = (0, 1 // 3, 2 // 3, 1), powers = (0, 3, 1, 0))
+```
+
+Supply at least two matching knots. Times are finite, nonnegative and
+strictly increasing. Powers are finite and nonnegative. Integer, rational,
+Float16, Float32 and Float64 knots are used exactly, including knots
+between two adjacent grid-clock values. Power is zero before the
+first knot and after the last. The source credits the difference of the
+exact integrated power at the two accepted clock endpoints before the
+midpoint. This includes every piece crossed by a step. The example supplies
+a total of `4//3` energy units by time 1.
+
+The power schedule and the signed RF gain envelope are independent.
+Supply accrues on accepted steps even if the RF integral or curl is
+zero. A zero-duration call leaves both ledgers unchanged. An explicit
+all-zero schedule still uses the scheduled policy and requires a reservoir.
 
 ## Persistence
 
@@ -188,17 +208,18 @@ represented curl, and the last accepted pre-source field and midpoint receipt
 when active. A timed reservoir also stores its prescribed envelope. Restore
 replays the last magnetic source operation in scratch storage, checks its
 endpoint against the saved field, and restores the accepted phase and ledger.
-Positive supply uses schemas 7 and 8 for the same closure families. Restore
-binds the exact power and reconstructs the replenishment from the validated
-source clock before replaying the midpoint. The old reservoir schemas remain
-available with zero power.
+Positive constant supply uses schemas 7 and 8 for the same closure
+families. A power schedule uses schemas 9 and 10, retaining the original
+exact knots separately from any RF envelope. Raw and archive restore bind
+the power policy and rebuild the replenishment from the validated source
+clock before replaying the midpoint. Scalar zero retains schemas 5 and 6.
 The archive uses the checksummed container and records `rng_seed` as provenance.
 
 Independent runtime checks of energy transfer, source refinement, late step
 rollback and raw/archive continuation remain open for the finite reservoir.
 Supply qualification should check a dormant zero-curl model, an initially
-empty active reservoir, variable represented time increments, signed envelope
-work, a late failed step, and raw and archive continuation with changed-power
-rejection.
+empty active reservoir, a step crossing several exact knots, zero exterior,
+variable represented time increments, signed envelope work, a late failed
+step, and raw and archive continuation with changed-power rejection.
 Direct RF particle forcing, Raycon coupling, radiation, non-scalar closures
 and device backends remain separate capabilities.

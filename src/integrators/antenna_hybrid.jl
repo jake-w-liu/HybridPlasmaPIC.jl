@@ -17,6 +17,9 @@ struct _AntennaLinearEnvelope{T}
     prefix::Vector{_AntennaWorkQ}
 end
 
+const _AntennaPowerSchedule = _AntennaLinearEnvelope{_AntennaWorkQ}
+const _AntennaSupplyPower = Union{_AntennaWorkQ,_AntennaPowerSchedule}
+
 function _linear_envelope_values(values, name, ::Type{T}, owner) where {T}
     result = Vector{T}(undef, length(values))
     for (i, value) in enumerate(values)
@@ -48,11 +51,17 @@ function _linear_envelope(envelope, ::Type{T}, owner) where {T}
         throw(ArgumentError("$owner times must be nonnegative"))
     times = _linear_envelope_values(times, "times", T, owner)
     gains = _linear_envelope_values(gains, "gains", T, owner)
+    return _prepared_linear_envelope(times, gains, owner)
+end
+
+function _prepared_linear_envelope(times::Vector{T}, gains::Vector{T}, owner) where {T}
     prefix = zeros(_AntennaWorkQ, length(times))
     Q = _exact_rational
     for i = 2:length(times)
-        times[i] > times[i-1] ||
-            throw(ArgumentError("$owner times must increase strictly at grid precision"))
+        if times[i] <= times[i-1]
+            qualifier = T <: AbstractFloat ? " at grid precision" : ""
+            throw(ArgumentError("$owner times must increase strictly$qualifier"))
+        end
         width = Q(times[i]) - Q(times[i-1])
         prefix[i] = prefix[i-1] + width * (Q(gains[i-1]) + Q(gains[i])) / 2
     end
@@ -88,7 +97,7 @@ const _AntennaReservoirReceipt = @NamedTuple{
 mutable struct _AntennaReservoir{D,T}
     const initial_energy::_AntennaWorkQ
     const initial_polarity::Int8
-    const supply_power::_AntennaWorkQ
+    const supply_power::_AntennaSupplyPower
     const curl::NTuple{3,Array{T,D}}
     const volume::_AntennaWorkQ
     const norm_squared::_AntennaWorkQ
@@ -111,6 +120,46 @@ function _antenna_reservoir_quantity(value, name)
     return _exact_rational(value)
 end
 
+_antenna_reservoir_power(::Nothing) = zero(_AntennaWorkQ)
+_antenna_reservoir_power(power) = _antenna_reservoir_quantity(power, "antenna reservoir power")
+
+function _antenna_power_knots(knots, name)
+    values = Vector{_AntennaWorkQ}(undef, length(knots))
+    for (i, value) in enumerate(knots)
+        values[i] = _antenna_reservoir_quantity(value, name)
+    end
+    return values
+end
+
+function _antenna_reservoir_power(profile::NamedTuple)
+    length(profile) == 2 && haskey(profile, :times) && haskey(profile, :powers) ||
+        throw(ArgumentError("antenna reservoir power schedule requires times and powers"))
+    times, powers = profile.times, profile.powers
+    times isa Union{Tuple,AbstractVector} &&
+        powers isa Union{Tuple,AbstractVector} &&
+        length(times) == length(powers) >= 2 || throw(
+        ArgumentError("antenna reservoir power schedule requires at least two matching knots"),
+    )
+    exact_times = _antenna_power_knots(times, "antenna reservoir power schedule times")
+    exact_powers = _antenna_power_knots(powers, "antenna reservoir power schedule powers")
+    return _prepared_linear_envelope(exact_times, exact_powers, "antenna reservoir power schedule")
+end
+
+_antenna_powered(power::_AntennaWorkQ) = !iszero(power)
+_antenna_powered(::_AntennaPowerSchedule) = true
+
+_antenna_power_record(power::_AntennaWorkQ) = power
+_antenna_power_record(power::_AntennaPowerSchedule) =
+    (times = power.times, powers = power.gains)
+
+_antenna_power_arrays(::_AntennaWorkQ) = ()
+_antenna_power_arrays(power::_AntennaPowerSchedule) = _antenna_envelope_arrays(power)
+
+_antenna_power_supplied(power::_AntennaWorkQ, time) =
+    iszero(power) ? power : power * _exact_rational(time)
+_antenna_power_supplied(power::_AntennaPowerSchedule, time) =
+    _antenna_integral(power, _exact_rational(time))
+
 function _antenna_reservoir_configuration(config, ::Type{T}) where {T}
     config === nothing && return nothing
     config isa NamedTuple &&
@@ -127,12 +176,10 @@ function _antenna_reservoir_configuration(config, ::Type{T}) where {T}
 end
 
 function _antenna_reservoir(config, profile, g::FourierGrid{D,T}, power) where {D,T}
-    supply =
-        power === nothing ? zero(_AntennaWorkQ) :
-        _antenna_reservoir_quantity(power, "antenna reservoir power")
+    supply = _antenna_reservoir_power(power)
     initial = _antenna_reservoir_configuration(config, T)
     if initial === nothing
-        iszero(supply) ||
+        _antenna_powered(supply) &&
             throw(ArgumentError("antenna reservoir power requires a finite reservoir"))
         return nothing
     end
@@ -156,12 +203,11 @@ function _antenna_reservoir(config, profile, g::FourierGrid{D,T}, power) where {
 end
 
 _antenna_reservoir_arrays(::Nothing) = ()
-_antenna_reservoir_arrays(r::_AntennaReservoir) = (r.curl..., r.before..., r.staged_before...)
+_antenna_reservoir_arrays(r::_AntennaReservoir) =
+    (r.curl..., r.before..., r.staged_before..., _antenna_power_arrays(r.supply_power)...)
 
-function _antenna_reservoir_supplied(r::_AntennaReservoir, time)
-    power = r.supply_power
-    return iszero(power) ? power : power * _exact_rational(time)
-end
+_antenna_reservoir_supplied(r::_AntennaReservoir, time) =
+    _antenna_power_supplied(r.supply_power, time)
 function _antenna_reservoir_polarity(r::_AntennaReservoir)
     last = r.last
     return last === nothing ? r.initial_polarity : last.polarity_after
@@ -281,7 +327,10 @@ Its signed amplitude couples to the magnetic mode through implicit midpoint,
 and the represented field work debits its nonnegative energy. The optional
 envelope then sets the signed coupling interval. Optional nonnegative
 `reservoir_power` supplies energy at the start of each source operation using
-the represented source interval. See [`antenna_work`](@ref).
+the represented source interval. Supply a constant or `(times=..., powers=...)`
+for an exact nonnegative piecewise-linear power schedule with zero exterior.
+The power schedule is independent of the signed coupling envelope.
+See [`antenna_work`](@ref).
 """
 struct AntennaHybridStepper{D,T,S<:HybridStepper{D,T}}
     inner::S
@@ -431,7 +480,7 @@ function _apply_hybrid_source!(st::AntennaHybridStepper{D,T}, particles, dt) whe
     after = if reservoir !== nothing
         foreach(copyto!, reservoir.staged_before, B)
         energy = reservoir.initial_energy - old.total
-        if !iszero(reservoir.supply_power)
+        if _antenna_powered(reservoir.supply_power)
             opening = energy + _antenna_reservoir_supplied(reservoir, opening_time)
             opening >= 0 ||
                 throw(ArgumentError("antenna reservoir opening energy cannot be negative"))
@@ -553,7 +602,7 @@ function antenna_work(st::AntennaHybridStepper)
                     bounded_rounding = receipt !== nothing && receipt.bounded_rounding,
                 ),
             )
-            if !iszero(reservoir.supply_power)
+            if _antenna_powered(reservoir.supply_power)
                 last_supply =
                     supplied - _antenna_reservoir_supplied(reservoir, st._source_time_before[])
                 work_receipt = merge(

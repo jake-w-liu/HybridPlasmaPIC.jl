@@ -83,7 +83,7 @@ The paired energy balance applies to the antenna substep. The hybrid
 magnetic, pressure, and particle integrators have their respective energy
 budgets.
 
-### Constant-power supply
+### Reservoir power supply
 
 Add `reservoir_power = 0.125` alongside `reservoir` in the antenna
 configuration to replenish the finite reservoir. The power can be a
@@ -104,6 +104,18 @@ reservoir work at their previous completed phase.
 still measure the signed magnetic exchange. `reservoir_change` includes
 the supply minus that cumulative exchange.
 
+For a scheduled supply, set
+`reservoir_power = (times=(0, 1//3, 2//3, 1), powers=(0, 3, 1, 0))`.
+Use at least two finite, strictly increasing nonnegative times and the
+same number of finite nonnegative powers. The exact original knots
+are bound by collective agreement. Power interpolates linearly between
+knots and is zero outside them. The credit is the difference of the
+exact cumulative integrals at `Q(t₁)` and `Q(t₀)`, even across multiple
+knots. Each rank uses the same global supply for the midpoint. Supply
+accrues when the RF integral or represented curl is zero, with zero
+magnetic work in either case. A zero-duration call leaves the history
+unchanged. An explicit all-zero schedule still requires a reservoir.
+
 ## Restart
 
 The [actual-pencil checkpoint](DISTRIBUTED_HYBRID_CHECKPOINT.md) uses schema 5
@@ -121,10 +133,12 @@ also stores the original pre-source magnetic triple. Both layouts replay the
 last update from that triple and the saved curl, checking the global work,
 polarity, impulse, rounding branch and every carried magnetic value before any
 live storage changes.
-Positive power uses schema 9. Both restore modes bind the original power
-and source endpoints, verify the opening and closing reservoir balance, and
-replay the midpoint with the energy available at the saved closing time.
-Canonical zero power retains schema 8.
+Positive constant power uses schema 9. A power schedule uses schema 11
+and stores the original exact knots independently of the RF envelope.
+Matching and changed-layout restore bind the power policy and source
+endpoints, verify the opening and closing reservoir balance, and replay
+the midpoint with the energy available at the saved closing time.
+Scalar zero power retains schema 8.
 
 Julia and actual-rank acceptance remain to be run. Exercise fixed and timed
 drives through a signed knot crossing, closure variants with carried force
@@ -134,5 +148,6 @@ schemas. Finite-reservoir acceptance also needs a represented energy-guard
 control, zero-integral and zero-curl controls, pre-source operand or receipt
 corruption rejection, and rank-partition-invariant source replay.
 Powered acceptance should also cover variable represented intervals,
-zero-envelope credit, rollback after attempted credit and changed-layout
-continuation with the same exact last and cumulative supply.
+multi-knot crossings, zero exterior, zero-envelope credit, rollback
+after attempted credit and changed-layout continuation with the same
+exact last and cumulative supply.

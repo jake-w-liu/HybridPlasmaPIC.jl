@@ -23,7 +23,8 @@ function _antenna_reservoir_record(r::_AntennaReservoir)
         before = r.last === nothing ? nothing : r.before,
         last = r.last,
     )
-    return iszero(r.supply_power) ? record : (; record..., supply_power = r.supply_power)
+    return _antenna_powered(r.supply_power) ?
+           (; record..., supply_power = _antenna_power_record(r.supply_power)) : record
 end
 
 function _antenna_checkpoint_keys(st::AntennaHybridStepper)
@@ -40,7 +41,12 @@ end
 function _antenna_checkpoint_policy(st::AntennaHybridStepper)
     reservoir = st._reservoir
     if reservoir !== nothing
-        if !iszero(reservoir.supply_power)
+        power = reservoir.supply_power
+        if power isa _AntennaPowerSchedule
+            return _antenna_hybrid_transport(st) ?
+                   (10, :post_transport_field_scheduled_reservoir_midpoint) :
+                   (9, :post_field_scheduled_reservoir_midpoint)
+        elseif _antenna_powered(power)
             return _antenna_hybrid_transport(st) ?
                    (8, :post_transport_field_powered_reservoir_midpoint) :
                    (7, :post_field_powered_reservoir_midpoint)
@@ -91,7 +97,7 @@ function _validate_antenna_reservoir_checkpoint(
     reservoir::_AntennaReservoir{D,T},
 ) where {D,T}
     record = s.reservoir
-    powered = !iszero(reservoir.supply_power)
+    powered = _antenna_powered(reservoir.supply_power)
     base = (:initial_energy, :initial_polarity, :curl, :before, :last)
     expected = powered ? (base..., :supply_power) : base
     _validate_checkpoint_container(record, expected)
@@ -104,7 +110,8 @@ function _validate_antenna_reservoir_checkpoint(
         throw(ArgumentError("antenna checkpoint reservoir configuration or stored curl differs"))
 
     if powered
-        record.supply_power isa _AntennaWorkQ && record.supply_power == reservoir.supply_power ||
+        power = _antenna_power_record(reservoir.supply_power)
+        typeof(record.supply_power) === typeof(power) && isequal(record.supply_power, power) ||
             throw(ArgumentError("antenna checkpoint reservoir supply power differs"))
     end
     opening_supply = _antenna_reservoir_supplied(reservoir, s.source_time_before)
