@@ -5,8 +5,6 @@
 # a loaded backend's array type and copied back to host memory without changing
 # particle semantics. CPU routines remain the reference implementation.
 
-const _PARTICLE_ARRAY_FIELDS = (:x, :v, :weight, :id, :tag)
-
 _particle_arrays(ps::ParticleSet) = (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)
 
 """

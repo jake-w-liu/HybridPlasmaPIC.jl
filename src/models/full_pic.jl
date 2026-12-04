@@ -2927,8 +2927,6 @@ end
     return es
 end
 
-@inline _empic_component_buffer(g, c::Int) = c == 1 ? g.cbuf : c == 2 ? g.tbuf : g.abuf
-
 function _enforce_gauss!(es::EMPIC{D,T}) where {D,T}
     return _empic_gauss!(es.E, es.rho_n, es.g)
 end

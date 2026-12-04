@@ -80,20 +80,6 @@ _pencil_es_generation_path(dir, name) =
     _pencil_checkpoint_generation_path(dir, name, _PENCIL_ES_GENERATION, "Pencil electrostatic")
 _pencil_es_digest(value) = _pencil_checkpoint_digest(value, "Pencil electrostatic")
 _pencil_es_file_digest(path) = _pencil_checkpoint_file_digest(path, "Pencil electrostatic")
-_pencil_es_broadcast_generation(name, comm, rank) = _pencil_checkpoint_broadcast_generation(
-    name,
-    comm,
-    rank,
-    _PENCIL_ES_GENERATION,
-    "Pencil electrostatic",
-)
-_pencil_es_remove_generation(dir, generation, nranks) = _pencil_checkpoint_remove_generation(
-    dir,
-    generation,
-    nranks,
-    _PENCIL_ES_GENERATION,
-    "Pencil electrostatic",
-)
 _pencil_es_rank_state(path, digest) =
     _pencil_checkpoint_rank_state(path, digest, "Pencil electrostatic")
 

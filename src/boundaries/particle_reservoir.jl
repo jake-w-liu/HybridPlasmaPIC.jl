@@ -23,17 +23,6 @@
     return s * y
 end
 
-# unnormalized ∫₀ˢ s' exp(−(s'−a)²/2σ²) ds'
-@inline function _flux_integral(s::T, a::T, σ::T) where {T}
-    u0 = -a / σ
-    u1 = (s - a) / σ
-    r2 = sqrt(T(2))
-    return σ * (
-        a * sqrt(T(π) / 2) * (_erf(u1 / r2) - _erf(u0 / r2)) +
-        σ * (exp(-u0^2 / 2) - exp(-u1^2 / 2))
-    )
-end
-
 # Dimensionless form of the same integral, with x=s/σ and d=a/σ. The
 # common σ² factor cancels during inverse-CDF sampling; omitting it prevents
 # recoverable overflow when both drift and thermal speed are large.

@@ -17,26 +17,6 @@ end
     return max(1, first(edges)):min(n - 1, last(edges) + 1)
 end
 
-# Caller validates the complete field once. PEC endpoint E is stored zero;
-# G0 needs no delta/h factor and no wall renormalization.
-function _yee_cloud_nodal_rational(E, x, g::YeeGrid{1}, shape::YeeTriangularCloud)
-    h = _exact_rational(g.L[1]) / g.n[1]
-    a, position = _exact_rational(shape.half_width), _exact_rational(x)
-    twoa2 = 2a^2
-    total = zero(h)
-    nodes = _yee_cloud_node_span(position, position, h, a, g.n[1])
-    first_node = first(nodes)
-    previous = _yee_cloud_R(position - (first_node - 1) * h, a, twoa2)
-    current = _yee_cloud_R(position - first_node * h, a, twoa2)
-    for node in nodes
-        following = _yee_cloud_R(position - (node + 1) * h, a, twoa2)
-        coefficient = (previous - 2 * current + following) / h
-        total += _exact_rational(E[node+1]) * coefficient
-        previous, current = current, following
-    end
-    return total
-end
-
 # Complete original signed current entries. No per-particle grid matrices or
 # physical partial currents are published; final PEC endpoints remain zero.
 function _yee_transverse_impulse!(out, species, candidates, g::YeeGrid{1,T}, shape, dt::T) where {T}
