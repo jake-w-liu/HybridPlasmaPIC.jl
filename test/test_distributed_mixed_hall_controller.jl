@@ -112,10 +112,14 @@ end
     Q = HybridPlasmaPIC._exact_rational
     h = 1 / 256
 
+    # Admission fails before any operator scratch is touched, so the rejected
+    # constructions share the legacy simulation's operator. The legacy model
+    # evolves pressure so that, at the end, it differs from the saved
+    # controlled model only by its missing controller.
+    shared = _mhc_operators(comm)
+    _, _, legacy = _mhc_model(comm; op = shared, evolving = true)
+
     @testset "Admission" begin
-        # Admission fails before any operator scratch is touched, so the
-        # rejected constructions share the legacy simulation's operator.
-        shared = _mhc_operators(comm)
         for kwargs in (
             (field_rtol = 1e-8,),
             (max_levels = -1,),
@@ -126,16 +130,10 @@ end
         )
             @test_throws ArgumentError _mhc_model(comm; op = shared, kwargs...)
         end
-        @test_throws ArgumentError _mhc_model(
-            comm;
-            op = shared,
-            evolving = true,
-            pressure_atol = 1e-8,
-        )
-        _, _, legacy = _mhc_model(comm; op = shared)
         @test legacy.controller === nothing
         configuration = ext._mixed_pic_checkpoint_config(legacy)
-        @test configuration.schema == 1 && !haskey(configuration, :controller)
+        # Evolving affine-heat schema 1 + 8, without the controller's + 48.
+        @test configuration.schema == 9 && !haskey(configuration, :controller)
         step!(legacy, h)
         @test !haskey(mixed_hall_pic_state(legacy).report.field, :controller)
     end
@@ -210,45 +208,50 @@ end
         @test report.magnetic_energy_after == receipts[4].magnetic_energy_after
     end
 
+    # A zero pressure gate rejects level 0 on its pressure discrepancy, which
+    # the field gate admits. The rejection detail carries that exact level-0
+    # discrepancy, so it also sets the restart simulation's tolerance below.
+    _, _, strict = _mhc_model(
+        comm;
+        evolving = true,
+        max_levels = 0,
+        field_rtol = 1e-3,
+        pressure_rtol = 0.0,
+        pressure_atol = 0.0,
+    )
+    before = mixed_hall_pic_state(strict)
+    held = before.fields
+    bits = _mhc_bits((held.B..., held.E..., held.n, held.pe))
+    positions = map(ps -> map(copy, ps.x), before.species)
+    caught = try
+        step!(strict, h)
+        nothing
+    catch err
+        err isa OpenHallControllerError || rethrow()
+        err
+    end
+
     @testset "Exhausted levels reject the step on every rank" begin
-        _, _, strict = _mhc_model(comm; max_levels = 0, field_rtol = 0.0, field_atol = 1e-300)
-        before = mixed_hall_pic_state(strict)
-        bits = _mhc_bits((before.fields.B..., before.fields.E..., before.fields.n))
-        positions = map(ps -> map(copy, ps.x), before.species)
-        caught = try
-            step!(strict, h)
-            nothing
-        catch err
-            err isa OpenHallControllerError || rethrow()
-            err
-        end
         @test caught isa OpenHallControllerError
         @test caught.level == 0 && caught.reason === :trial_limit
+        @test caught.detail.segment == 1 && iszero(caught.detail.tolerance)
+        @test caught.detail.pressure_error > 0
         @test mixed_hall_pic_state(strict) === before
-        @test _mhc_bits((before.fields.B..., before.fields.E..., before.fields.n)) == bits
+        @test _mhc_bits((held.B..., held.E..., held.n, held.pe)) == bits
         @test map(ps -> map(copy, ps.x), before.species) == positions
         @test MPI.Allreduce(1, +, comm) == MPI.Comm_size(comm)
     end
 
     @testset "Evolved pressure, affine heat quadrature and restart" begin
-        _, _, measured = _mhc_model(
-            comm;
-            evolving = true,
-            max_levels = 0,
-            field_rtol = 1e-3,
-            pressure_rtol = 1e-3,
-        )
-        step!(measured, h)
-        level0 = mixed_hall_pic_state(measured).report.field.controller
-        @test level0.level == 0 && level0.pressure_error > 0
-        _, _, sim = _mhc_model(
-            comm;
+        # Half the level-0 pressure discrepancy forces at least one split.
+        controls = (
             evolving = true,
             max_levels = 2,
             field_rtol = 1e-3,
             pressure_rtol = 0.0,
-            pressure_atol = Float64(level0.pressure_error) / 2,
+            pressure_atol = Float64(caught.detail.pressure_error) / 2,
         )
+        _, _, sim = _mhc_model(comm; controls...)
         step!(sim, h)
         state = mixed_hall_pic_state(sim)
         field = state.report.field
@@ -277,34 +280,23 @@ end
         directory = MPI.bcast(rank == 0 ? mktempdir() : "", 0, comm)
         try
             save_mpi_checkpoint(directory, sim)
-            for repartition in (false, true)
-                _, _, restored = _mhc_model(
-                    comm;
-                    evolving = true,
-                    max_levels = 2,
-                    field_rtol = 1e-3,
-                    pressure_rtol = 0.0,
-                    pressure_atol = Float64(level0.pressure_error) / 2,
-                )
-                @test load_mpi_checkpoint!(restored, directory; repartition) === restored
-                loaded = mixed_hall_pic_state(restored)
-                @test loaded.time === state.time && loaded.step == state.step
-                @test _mhc_bits((loaded.fields.B..., loaded.fields.pe)) ==
-                      _mhc_bits((state.fields.B..., state.fields.pe))
-                @test isequal(wire(loaded.report), wire(state.report))
-                @test isequal(wire(loaded.heat_phase), wire(state.heat_phase))
-                # On this communicator both restores take the matching-layout
-                # path (repartition = true only changes manifest validation),
-                # so one restored simulation is advanced to check its private
-                # state.
-                if repartition
-                    step!(restored, h)
-                    @test mixed_hall_pic_state(restored).report.field.controller.level in 0:2
-                    @test mixed_hall_pic_state(restored).step == 2
-                end
-            end
-            # A legacy simulation rejects the controlled configuration.
-            _, _, legacy = _mhc_model(comm; evolving = true)
+            # On this communicator the saved and destination pencils match, so
+            # repartition = true runs the stricter repartition manifest
+            # validation and then the same matching-layout restore as the
+            # default; the default manifest path runs in the legacy rejection.
+            _, _, restored = _mhc_model(comm; controls...)
+            @test load_mpi_checkpoint!(restored, directory; repartition = true) === restored
+            loaded = mixed_hall_pic_state(restored)
+            @test loaded.time === state.time && loaded.step == state.step
+            @test _mhc_bits((loaded.fields.B..., loaded.fields.pe)) ==
+                  _mhc_bits((state.fields.B..., state.fields.pe))
+            @test isequal(wire(loaded.report), wire(state.report))
+            @test isequal(wire(loaded.heat_phase), wire(state.heat_phase))
+            # The restored simulation advances to check its private state.
+            step!(restored, h)
+            @test mixed_hall_pic_state(restored).report.field.controller.level in 0:2
+            @test mixed_hall_pic_state(restored).step == 2
+            # The legacy simulation rejects the controlled configuration.
             @test_throws ArgumentError load_mpi_checkpoint!(legacy, directory)
         finally
             MPI.Barrier(comm)

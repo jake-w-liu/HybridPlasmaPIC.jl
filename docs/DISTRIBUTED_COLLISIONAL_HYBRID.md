@@ -92,9 +92,10 @@ run into a new checkpoint directory.
 ## Tests
 
 `test/test_distributed_collisional_hybrid.jl`, run by
-`test/test_distributed_models_extended.jl` at 2 and 4 MPI ranks, checks the
-schema-10 identity for the isothermal record and, for evolving and resistive
-transport closures, zero-log bitwise parity with the bare hybrid, an active
-step whose positions, B, pressure and thermal ledger match the bare step
-bitwise while per-cell ion momentum and energy are conserved, same-layout
+`test/test_distributed_models_extended.jl` at 2 MPI ranks, checks the
+schema-10 identity for the isothermal record; for the evolving closure, its
+composed identity, one collisional step and a same-layout restore; and for the
+resistive transport closure, zero-log bitwise parity with the bare hybrid, an
+active step whose positions, B, pressure and thermal ledger match the bare
+step bitwise while per-cell ion momentum and energy are conserved, same-layout
 restart continuation, and duplicate-ID rollback and retry.

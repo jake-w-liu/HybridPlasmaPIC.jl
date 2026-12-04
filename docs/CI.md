@@ -12,7 +12,7 @@ workflows give focused feedback and device coverage.
 | `test` | Julia `1.12` and `1` (latest stable) × groups 1–16 | `Pkg.test()` with `HPIC_TEST_GROUP` set to the group |
 | `mpi-smoke` | Julia 1.12 × 2, 4, 8 ranks | [`tools/ci_mpi_smoke.jl`](../tools/ci_mpi_smoke.jl) `core`, then `pressure` |
 | `distributed-fft` | Julia 1.12 × 2, 4, 8 ranks | [`tools/ci_distributed_fft.jl`](../tools/ci_distributed_fft.jl) `prepare`, `core`, `metadata` |
-| `distributed-models` | Julia `1.12` and `1` × 2, 4, 8 ranks | the same launcher with `prepare`, `models`, and `models-extended` at 2 and 4 ranks |
+| `distributed-models` | Julia `1.12` and `1` × 2, 4, 8 ranks | the same launcher with `prepare`, `models`, and `models-extended` at 2 ranks |
 | `cuda-host` | Julia 1.12 with CUDA.jl 6.4.1; latest Julia with CUDA.jl 6.x | loads the CUDA extension without a GPU and runs `test/test_cuda_hybrid_host.jl` and `test/test_cuda_mpi_electrostatic_host.jl` |
 | `format` | Julia 1.12 | JuliaFormatter 1 on the whole repository; uploads `formatter.patch` on failure |
 
@@ -53,10 +53,9 @@ for the single-process package suite.
 
 **Physical-pencil models.** `models` runs `test/test_distributed_models_core.jl`
 (limit 90 min at 8 ranks, 45 min otherwise) and `models-extended` runs
-`test/test_distributed_models_extended.jl` at 2 and 4 ranks only (limit
-90 min; it has taken 21–30 min at 4 ranks, most of it in the collisional
-hybrid closure testset). On the 4-vCPU runners 8 ranks are oversubscribed, and the collective-heavy
-mixed Hall controller then ran about 25 times slower per step. Setup gets
+`test/test_distributed_models_extended.jl` at 2 ranks only (limit 45 min).
+The extended file checks how each feature composes with MPI, which one real
+multi-rank layout shows; the 2/4/8 layout coverage is in the core file. Setup gets
 30 min on latest Julia or at 8 ranks, 20 min otherwise. Both files are
 MPI-only and are not in any package group. The core file builds charged
 electrostatic, electromagnetic and isothermal hybrid models and vacuum Maxwell

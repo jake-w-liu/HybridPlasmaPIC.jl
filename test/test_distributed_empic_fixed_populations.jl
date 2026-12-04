@@ -4,12 +4,12 @@ using HybridPlasmaPIC, PencilArrays, PencilFFTs, MPI, Test
 # helpers (_pencil_fill_mode!, _pencil_boundary).
 #
 # Independent oracle: on n=(4,4,4), L=(4,4,4) (dx=1), one fixed ion (q=w=1, v=0)
-# on every integer node deposits exactly one unit of charge per node. CIC puts
-# weight 1 on its own node; TSC puts 1/8, 3/4, 1/8 per axis, and every node
-# receives 1/8+3/4+1/8 = 1 per axis from itself and its two neighbours. The exact
-# route adds the background to the exact particle sum before one rounding, so
-# "mobile electrons + fixed ions, background 0" must reproduce "mobile electrons,
-# background 1" bit for bit, while the ions stay bitwise at rest.
+# on every integer node deposits exactly one unit of charge per node. TSC puts
+# 1/8, 3/4, 1/8 per axis, and every node receives 1/8+3/4+1/8 = 1 per axis from
+# itself and its two neighbours. The exact route adds the background to the exact
+# particle sum before one rounding, so "mobile electrons + fixed ions, background
+# 0" must reproduce "mobile electrons, background 1" bit for bit, while the ions
+# stay bitwise at rest.
 
 const _EMPIC_FIXED_N = (4, 4, 4)
 const _EMPIC_FIXED_L = (4.0, 4.0, 4.0)
@@ -152,11 +152,15 @@ end
     ions = _empic_fixed_ion_records()
     ext = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICPencilFFTSExt)
     h = 1 / 8
-    # Shape (deposit/gather) and mover (Boris/relativistic Boris and diagnostics)
-    # are independent distributed paths, so one case each covers them; the serial
-    # suite runs the full shape x relativistic x mobility product.
-    for (shape, relativistic) in ((CIC(), false), (TSC(), true))
-        base_schema = shape isa TSC ? 3 : (relativistic ? 2 : 1)
+    # The fixed-row branches (skip priming, copy unmoved midpoints, charge-only
+    # deposit, schema-4 records) do not depend on shape or mover, so one TSC +
+    # relativistic case covers this lifecycle; the admission testset below steps
+    # CIC nonrelativistic fixed rows, and the serial suite runs the full shape x
+    # relativistic x mobility product.
+    shape, relativistic = TSC(), true
+    let
+        # Schema 4 records the TSC family schema as its base schema.
+        base_schema = 3
         # X, Y and the matching restore share one grid and FFT plan, so every
         # transform sees identical plans; only the source composition differs.
         g = distributed_fourier_grid(_EMPIC_FIXED_N, _EMPIC_FIXED_L; comm)
@@ -171,11 +175,10 @@ end
         @test init_empic!(X, xs) === X
         @test init_empic!(Y, ys) === Y
         initial = _empic_fixed_compare(X, xs, Y, ys, ions, comm)
-        for _ = 1:2
-            step_empic!(X, xs, h)
-            step_empic!(Y, ys, h)
-            _empic_fixed_compare(X, xs, Y, ys, ions, comm)
-        end
+        # One priming step before the save; the step after it takes the primed path.
+        step_empic!(X, xs, h)
+        step_empic!(Y, ys, h)
+        _empic_fixed_compare(X, xs, Y, ys, ions, comm)
         stepped = _empic_fixed_bits(X, xs, comm)
         @test any(!iszero, reinterpret(Float64, stepped[1][:, :, :, 7:9]))
         @test stepped[2][4:6, 1:64] != initial[2][4:6, 1:64]
@@ -243,7 +246,7 @@ end
             Z = _empic_fixed_model(g, zs; shape, relativistic, mobile = [true, false])
             @test load_mpi_checkpoint!(Z, directory) === Z
             @test _empic_fixed_bits(Z, zs, comm) == saved
-            @test Z.step[] == 2 && Z.time[] == Z.last_dt[] * 2 == 2h
+            @test Z.step[] == 1 && Z.primed[] && Z.time[] == Z.last_dt[] == h
             step_empic!(Z, zs, h)
             @test _empic_fixed_bits(Z, zs, comm) == expected
 
@@ -273,29 +276,6 @@ end
                 values, oracle = reinterpret(Float64, dest), reinterpret(Float64, reference)
                 @test maximum(abs, values .- oracle) <=
                       2048eps(Float64) * max(1, maximum(abs, oracle))
-            end
-
-            # Coulomb scattering would move fixed rows.
-            if !relativistic
-                caught = try
-                    distributed_collisional_empic(
-                        X,
-                        xs;
-                        dt = h,
-                        coulomb_log = 10.0,
-                        epsilon0 = 1.0,
-                        weight_to_number = 1.0,
-                        collision_seed = UInt64(7),
-                    )
-                    nothing
-                catch err
-                    err isa ArgumentError || rethrow()
-                    err
-                end
-                @test caught isa ArgumentError
-                if caught isa ArgumentError
-                    @test occursin("all-mobile", sprint(showerror, caught))
-                end
             end
         finally
             MPI.Barrier(comm)
@@ -367,15 +347,37 @@ end
     @test model.step[] == 0
 
     # Signed stored zero is admitted and kept bitwise: fixed rows are not kicked.
+    # The first step runs both the priming and the kick stage for fixed rows.
     origin && (ions.v[3][holder] = -0.0)
     expected = _empic_fixed_ion_records()
     expected[6, 1] = reinterpret(UInt64, -0.0)
     @test step_empic!(model, species, 1 / 8) === model
-    @test step_empic!(model, species, 1 / 8) === model
-    @test model.step[] == 2
+    @test model.step[] == 1
     observed = _empic_fixed_bits(model, species, comm)
     @test observed[2][:, 65:128] == expected
     @test all(==(1), observed[2][9, 1:64])
     diagnostics = electromagnetic_diagnostics(model, species)
     @test diagnostics.particle_count == 128 && diagnostics.physical_neutrality_residual == 0
+
+    # Coulomb scattering would move fixed rows; the composition is nonrelativistic,
+    # so this CIC model is the one that reaches the mobility rejection.
+    caught = try
+        distributed_collisional_empic(
+            model,
+            species;
+            dt = 1 / 8,
+            coulomb_log = 10.0,
+            epsilon0 = 1.0,
+            weight_to_number = 1.0,
+            collision_seed = UInt64(7),
+        )
+        nothing
+    catch err
+        err isa ArgumentError || rethrow()
+        err
+    end
+    @test caught isa ArgumentError
+    if caught isa ArgumentError
+        @test occursin("all-mobile", sprint(showerror, caught))
+    end
 end

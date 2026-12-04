@@ -185,8 +185,10 @@ Actual-rank tests: `test/test_distributed_models_core.jl` (charged lifecycle),
 `test/test_distributed_empic_repartition.jl` (nonrelativistic CIC matching and
 changed-layout restart, rollback after rejected restores, retry and
 continuation) and
-`test/test_distributed_empic_fixed_populations.jl` (fixed rows against a
-uniform background for both shapes and movers, restart and rollback). Schemas
+`test/test_distributed_empic_fixed_populations.jl` (TSC relativistic fixed
+rows against a uniform background with restart and repartition; CIC
+nonrelativistic fixed-row admission, rollback, stepping and the Coulomb
+rejection). Schemas
 2 and 3 have no dedicated actual-rank continuation test yet. Not supported:
 other shapes, subcycling, relativistic collisions, nonperiodic fields or
 particles, and GPU.

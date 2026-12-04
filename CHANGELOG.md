@@ -111,7 +111,7 @@ records which capabilities have test and CI evidence, and the
   loops, redundant sweeps and near-duplicate scenarios were removed, while
   every public function, code path, error class, checkpoint round trip and
   performance guard keeps a test with unchanged tolerances. The extended
-  physical-pencil MPI suite runs at 2 and 4 ranks.
+  physical-pencil MPI suite runs at 2 ranks.
 - Documentation was consolidated: stale plans, run logs and the detailed
   pre-December 2026 changelog were removed; git history keeps them.
   [Documentation map](docs/DOCUMENTATION_MAP.md)

@@ -202,10 +202,10 @@ jobs:
             "$RUNNER_TEMP/distributed-models-env" "$MPI_RANKS" \
             2>&1 | tee distributed-models.log
       - name: Run extended physical-pencil model lifecycles
-        # Hosted runners have 4 vCPUs; at 8 ranks the collective-heavy mixed
-        # Hall controller ran ~25x slower per step (probe, 2026-12-04).
-        if: matrix.ranks != 8
-        timeout-minutes: 90
+        # Feature composition with MPI needs one real multi-rank layout; the
+        # 2/4/8 layout coverage is in the core step above.
+        if: matrix.ranks == 2
+        timeout-minutes: 45
         shell: bash
         run: |
           set -euo pipefail
