@@ -188,20 +188,25 @@ function _fourier_d!(out::_Arr3{T}, f::_Arr3{T}, L::T, d::Int) where {T}
     return out
 end
 
+# Without a CN Fourier cache, plan and allocate per call as above. The cached
+# method is defined with the CN workspace in shock_cn.jl.
+_fourier_d!(out, f, L, d, ::Nothing) = _fourier_d!(out, f, L, d)
+
 # Curl geometry shared with the concrete mixed Hall operators. The legacy
 # wrapper retains its six derivative calls and component subtraction order.
 const _MIXED_CURL_CHANNELS = ((1, 3, 2, 2, 3), (2, 1, 3, 3, 1), (3, 2, 1, 1, 2))
 
-function _shock3d_derivative!(out, f, sh, axis)
+function _shock3d_derivative!(out, f, sh, axis, fourier = nothing)
     axis == 1 && return _sbp_dx3d!(out, f, sh.sbp)
-    return _fourier_d!(out, f, axis == 2 ? sh.Ly : sh.Lz, axis)
+    return _fourier_d!(out, f, axis == 2 ? sh.Ly : sh.Lz, axis, fourier)
 end
 
-# J = ∇×B, written into `J`, using `sh.s` as scratch.
-function _curl3d!(J::_Vec3{T}, B::_Vec3{T}, sh::PerpShock3D{T}) where {T}
+# J = ∇×B, written into `J`, using `sh.s` as scratch. `fourier` is `nothing` or
+# a refreshed CN Fourier cache for this grid.
+function _curl3d!(J::_Vec3{T}, B::_Vec3{T}, sh::PerpShock3D{T}, fourier = nothing) where {T}
     for (c, plus, plus_axis, minus, minus_axis) in _MIXED_CURL_CHANNELS
-        _shock3d_derivative!(J[c], B[plus], sh, plus_axis)
-        _shock3d_derivative!(sh.s, B[minus], sh, minus_axis)
+        _shock3d_derivative!(J[c], B[plus], sh, plus_axis, fourier)
+        _shock3d_derivative!(sh.s, B[minus], sh, minus_axis, fourier)
         J[c] .-= sh.s
     end
     return J
@@ -333,9 +338,16 @@ end
 
 # ---- induction RHS + RK4 ---------------------------------------------------
 
-# ∂t B = −∇×E_ind, E_ind = −u×B + ηJ, evaluated at trial field `Bt`.
-function _b_rhs3d!(K::_Vec3{T}, Bt::_Vec3{T}, sh::PerpShock3D{T}, sat_target::T = sh.B0) where {T}
-    _curl3d!(sh.J, Bt, sh)                        # J = ∇×Bt
+# ∂t B = −∇×E_ind, E_ind = −u×B + ηJ, evaluated at trial field `Bt`. The CN
+# solve passes its Fourier cache; RK4 keeps the per-call transforms.
+function _b_rhs3d!(
+    K::_Vec3{T},
+    Bt::_Vec3{T},
+    sh::PerpShock3D{T},
+    sat_target::T = sh.B0,
+    fourier = nothing,
+) where {T}
+    _curl3d!(sh.J, Bt, sh, fourier)               # J = ∇×Bt
     ux, uy, uz = sh.u
     Bx, By, Bz = Bt
     Jx, Jy, Jz = sh.J
@@ -345,7 +357,7 @@ function _b_rhs3d!(K::_Vec3{T}, Bt::_Vec3{T}, sh::PerpShock3D{T}, sat_target::T 
         sh.Eind[2][q] = -(uz[q] * Bx[q] - ux[q] * Bz[q]) + η * Jy[q]
         sh.Eind[3][q] = -(ux[q] * By[q] - uy[q] * Bx[q]) + η * Jz[q]
     end
-    _curl3d!(K, sh.Eind, sh)                      # K = ∇×E_ind
+    _curl3d!(K, sh.Eind, sh, fourier)             # K = ∇×E_ind
     @inbounds for c = 1:3
         K[c] .*= -one(T)                          # ∂t B = −∇×E_ind
     end
@@ -403,8 +415,8 @@ reflect at x=0 / wrap y,z / absorb past x=Lx → deposit moments → subcycle B
 CN uses frozen deposited moments and the existing reduced induction equation.
 Its true linear residual must satisfy `norm(r) ≤ cn_atol + cn_rtol*norm(rhs)`.
 Failure leaves the entire caller state unchanged. CN requires ordinary CPU
-`Vector` particle storage; reuse a [`ShockCNWorkspace`](@ref) to amortize trial
-and solver storage. Nondefault CN controls or a CN workspace with RK4 are rejected. Magnetic
+`Vector` particle storage; reuse a [`ShockCNWorkspace`](@ref) to amortize trial,
+solver and FFT storage. Nondefault CN controls or a CN workspace with RK4 are rejected. Magnetic
 implicitness does not remove particle/coupling time-resolution requirements.
 Nonzero `dt` below `2*floatmin(T)` throws an `ArgumentError` before any state
 changes. Pushes and drifts follow the normwise range contract of
