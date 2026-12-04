@@ -339,8 +339,9 @@ function _sg_checkpoint_collision_receipt(
     if _sg_parallel_em_pairs(collision)
         iszero(first(receipt.relaxed_pairs)) &&
             iszero(receipt.field_energy_change) &&
-            iszero(receipt.parallel_rounding) ||
-            throw(ArgumentError("fixed-ring parallel pair checkpoint has nonzero field work or impulse"))
+            iszero(receipt.parallel_rounding) || throw(
+            ArgumentError("fixed-ring parallel pair checkpoint has nonzero field work or impulse"),
+        )
         if receipt isa _SlabWeightedParallelPairReport
             accepted = last(receipt.relaxed_pairs)
             accepted <= receipt.sampled_pairs <= bound &&
@@ -348,8 +349,9 @@ function _sg_checkpoint_collision_receipt(
                 (step != 0 || iszero(receipt.sampled_pairs)) ||
                 throw(ArgumentError("weighted fixed-ring pair checkpoint counts differ"))
         else
-            iszero(receipt.kinetic_rounding) ||
-                throw(ArgumentError("equal-weight fixed-ring pair checkpoint has nonzero source work"))
+            iszero(receipt.kinetic_rounding) || throw(
+                ArgumentError("equal-weight fixed-ring pair checkpoint has nonzero source work"),
+            )
         end
     elseif collision.opening !== nothing
         iszero(receipt.field_energy_change) ||

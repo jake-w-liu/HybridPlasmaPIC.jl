@@ -2428,9 +2428,9 @@ function slab_gyrokinetic_diagnostics(st::SlabGyrokineticPIC{T}, populations = s
            (em.zero_larmor || pair.report[] isa _SlabWeightedParallelPairReport)
             energy = em.energy[]::_SlabEMEnergy
             collision_rounding = pair.report[].kinetic_rounding
-            source = em.zero_larmor ?
-                     (; last_perpendicular_collision_rounding = collision_rounding) :
-                     (; last_parallel_collision_rounding = collision_rounding)
+            source =
+                em.zero_larmor ? (; last_perpendicular_collision_rounding = collision_rounding) :
+                (; last_parallel_collision_rounding = collision_rounding)
             diagnostics = merge(
                 diagnostics,
                 (
