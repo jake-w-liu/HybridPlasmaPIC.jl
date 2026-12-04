@@ -188,8 +188,10 @@ Finite-mass ionization now admits independently depleting, moving neutral
 streams. Schemas 17–18 bind their exact center-of-mass admission, selected
 stream, Jacobi recoil and the resulting random state. Source review traced
 stock depletion, zero births, late overdraw and the raw and archive restore
-paths. Hosted compiler, direct simulation, statistics and restart checks
-remain due. [Ionization model and checkpoints](IONIZING_ELECTROSTATIC.md).
+paths. The combined snapshot passed all 286 existing source checks on both
+Julia versions, with 84 and 74 whole-package JET findings and zero
+package-located findings. Direct simulation, statistics and restart checks
+remain due. [Ionization model and checkpoints](IONIZING_ELECTROSTATIC.md) · [Source checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47253679424).
 
 Native Open Hall can now schedule each ion source face independently.
 It integrates accepted exposure once per face and maps the existing
@@ -204,6 +206,13 @@ current before rounding. This avoids rounding the grid normalization
 inside every band. The change has source review. Direct numerical,
 conditioning and resource checks remain open.
 [Current range](EMPIC_RANGE_PLAN.md).
+
+The Yee ten-moment electron fluid can apply isotropization and magnetic
+gyrotropization together in each existing pressure half-kick. Both laws
+use the original trace and density. Their exact convex combination
+preserves trace and rounds the tensor once. Schema 13 binds both original
+laws for fixed and live ions. Hosted compiler, mixed-rate physics,
+rollback and restart checks remain due. [Electron fluid](YEE_COLD_ELECTRON_FLUID.md).
 
 The subsequent source snapshot `3f24e646` passed all 286 existing
 preflight assertions on each runtime, with 85 and 76 total JET findings
