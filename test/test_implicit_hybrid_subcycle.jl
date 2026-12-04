@@ -140,7 +140,7 @@ function substep_oracle(v0, charge_mass, ns, B0, h, N)
     end
 end
 
-@testset "Explicit subcycles=1 is the single-midpoint method bitwise" begin
+@testset "Explicit subcycles=1 equals the default stepper bitwise" begin
     for T in (Float32, Float64)
         cases = (
             (; kwargs...) -> random_state(T, IsothermalElectrons(T(1 / 64)); kwargs...),
@@ -352,6 +352,9 @@ end
 
         g = FourierGrid((4,), (T(4),))
         species = [ParticleSet{1,T}(4; q = one(T), m = T(2))]
+        # The keyword constructor leaves positions uninitialized; the stepper
+        # constructor rejects non-finite positions.
+        copyto!(species[1].x[1], T[0, 1, 2, 3])
         model =
             closure isa TransportElectrons ? HybridModel(closure; η = 1e-3) : HybridModel(closure)
         st = ImplicitHybridStepper(g, model, CIC(), species; preconditioner, subcycles = N)

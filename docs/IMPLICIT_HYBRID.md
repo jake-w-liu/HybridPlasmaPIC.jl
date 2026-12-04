@@ -123,7 +123,9 @@ Gv_k = RN_T((Q(v^k) - Q(Boris_tau(v^(k-1); Emid(xmid_k), Bbar(xmid_k)))) / Q(Sv)
 The Faraday and pressure rows keep the full `h`. The endpoint publishes `v^N`
 and the wrapped `x_N`, both recomputed from the accepted unknown. With `N = 1`
 every index, rounding and operation order is that of the single-midpoint
-method, so results are bitwise identical.
+method, so results are bitwise identical by construction. The pinned-revision
+schema1 continuation is the only independent check of that identity, and it
+covers only the isothermal `:identity` path; the other paths are unchecked.
 
 The work receipt sums the particle work over substeps,
 `Wp = sum_(k,markers) tau*q*w*((Q(v^(k-1))+Q(v^k))/2) dot Q(Egather_k)`, while `Wi`
@@ -543,5 +545,5 @@ unexecuted pending exact-revision GitHub. The focused workflow also generates
 advanced schema1 raw/archive files at pinned pre-pressure b8a5e7d in a separate
 process and requires new-code restore/further continuation on both Julia lines;
 that compatibility execution is pending. `test_implicit_hybrid_subcycle.jl`
-covers `subcycles` (N=1 identity, BigFloat substep oracle, momentum invariant,
+covers `subcycles` (explicit N=1 equals the default, BigFloat substep oracle, momentum invariant,
 work duality, schemas 10/11 and admission); its hosted execution is pending.
