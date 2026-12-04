@@ -161,8 +161,10 @@ check remains due for these changes.
 The finite-Larmor guide-field slab now admits optional unequal-weight
 parallel exchange when the pair has identical exact ring rows. Schema 18
 replays the weighted reflection, represented-current admission, sampled and
-rejected events, and signed mechanical kinetic rounding. Hosted comparison,
-restart and resource checks remain open. [Fixed-ring exchange](SLAB_GYROKINETIC.md#finite-larmor-parallel-exchange-on-equal-ring-rows).
+rejected events, and signed mechanical kinetic rounding. The combined
+snapshot passed all 286 existing source checks on both Julia versions,
+with zero package-located JET findings. Hosted physical comparison,
+restart and resource checks remain open. [Fixed-ring exchange](SLAB_GYROKINETIC.md#finite-larmor-parallel-exchange-on-equal-ring-rows) · [Source checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47248954492).
 
 Serial and native-pencil antennas now integrate a piecewise-linear reservoir
 power schedule over the accepted source clock. It credits the midpoint map
