@@ -248,6 +248,26 @@ SAT row evaluates the nodal target and records its work. Hosted boundary
 and continuation checks remain due.
 [Boundary and restart](TOROIDAL_ANNULUS_HYBRID.md).
 
+Native Fourier pencils now support a fixed-axis diagonal electron heat
+operator. The pressure stage uses one cached exact-factor normalized
+multiplier and the original conservative global projection. Restart
+binds the represented coefficients and reconstructs the symbol on the
+receiving spectral pencil. Source review covered zero conductivity,
+Nyquist modes, the strict pure-diffusion timestep bound and existing
+Ohmic and antenna composition.
+[Diagonal conduction](DISTRIBUTED_HYBRID_IMPLEMENTATION.md#constant-directional-conduction).
+
+MPI/CUDA electrostatics now stages TSC on slabs with at least two cells.
+Both migration routes use bounded scalar charge and electric halos.
+Schemas 3–4 bind TSC through matching and changed-layout restore.
+Source review traced the width-two merge, coincident neighbor ranks,
+both stage fields and publication rollback.
+[Multi-device source](CUDA_MPI_ELECTROSTATIC.md).
+
+The active implementation pass uses source and equation review. The
+new staged slices above still require the corresponding numerical,
+restart, resource and hardware checks after implementation.
+
 The subsequent source snapshot `3f24e646` passed all 286 existing
 preflight assertions on each runtime, with 85 and 76 total JET findings
 and zero package-located findings. It includes the rotating mixed walls,
