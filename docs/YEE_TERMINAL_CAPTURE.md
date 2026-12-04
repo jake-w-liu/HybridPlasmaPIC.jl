@@ -211,14 +211,15 @@ population's mass and charge. The weight and all velocity components
 are stored in grid precision, with a strictly positive weight and an
 inward normal velocity at the selected face. A birth starts at the
 exact wall after the first half-kick of the already live particles.
-Its prescribed velocity is the drift velocity. The new particle
-follows the full live drift and receives the common final half-kick.
-Its exact line and its stored endpoint must both end strictly in the
-interior. A source row that would cross the entire slab in one
-drift rejects the step. Existing particles still use the grouped
-capture clock within the drift, including captures on the same step
-as the opening inflow. The source does not schedule injections after
-the opening. This path uses the ordinary nonrelativistic species
+Its prescribed velocity is the drift velocity. By default the new particle
+must finish its first live drift strictly inside the domain, both exactly
+and after storage rounding, before receiving the common final half-kick.
+Set `capture_newborns=true` to allow arrivals at the opposite plate at or
+before the end of this drift. Each arrival joins the same chronological
+capture groups as incumbent particles, counts toward `max_drift_captures`,
+and deposits live current only through its exact flight time. The open
+boundary ledger keeps the birth and capture receipts under the same ID.
+All injections occur at the opening. This path uses the ordinary nonrelativistic species
 mover and the same fixed external timestep and rest bounds, with
 the latter also checked against the enlarged population.
 
@@ -269,7 +270,10 @@ captures, the cumulative source inventory and the last ordered opening
 rows. It checks the completed newborn endpoints, replays the represented
 stationary transfer and derives the signed reservoir work from the
 restored records. Subsequent rows are supplied on each call as before.
-The legacy schemas retain their existing boundary contracts.
+`capture_newborns=true` uses schema 15 for prescribed and thermal sources.
+Restore recomputes the newborn flight times and verifies each absorbing
+plate, drift velocity, ID and birth slot against the grouped capture
+receipt. Any survivor is verified against its rounded endpoint.
 
 ## Kinetic thermal inflow
 
@@ -333,9 +337,11 @@ The inward normal speed has the flux-weighted Rayleigh law with scale
 `sqrt(temperature[1]/mass)`. Tangential components use independent
 Gaussians with the corresponding thermal scales and prescribed means.
 Their deterministic streams are keyed by the source order and its
-cumulative emission ordinal. Both extreme normal samples on the open
-uniform grid must land strictly inside the domain after rounding a full
-flight. Constant temperatures are admitted at the first step for sources
+cumulative emission ordinal. The extreme normal samples on the open
+uniform grid must finish strictly inside the domain after rounding or
+reach the opposite plate when first-drift capture is enabled. Each actual
+sample must meet the same geometry and representation checks. Constant
+temperatures are admitted at the first step for sources
 that can emit a whole marker. Profiled temperatures are admitted at each
 opening that emits markers, using that opening's normal energy. A range
 or capacity failure leaves the accepted source counts, fields and
@@ -353,14 +359,19 @@ per-source cumulative counts at both ends and pending weight. Before raw
 or archive restore, the loader recomputes that schedule and verifies the
 ordinary opening rows and deterministic draws. Schema 14 additionally binds
 temperature or drift profiles and replays their exact opening values as
-well as the latest cohort. Constant sources retain schema 8, and sources
-with only a flux profile retain schema 9.
+well as the latest cohort. With first-drift capture, schema 15 retains the
+source configuration, any profile evidence and the matched birth and
+capture receipts. Otherwise constant sources use schema 8 and sources
+with only a flux profile use schema 9.
 
 Sampling statistics, cold and hot admission limits, independently checked
 work, rollback, fresh-process continuation and resource usage still need
 runtime qualification. Profile acceptance also covers intervals crossing
 multiple knots, exact knot ends, delayed and completely inactive sources,
 mixed source order, capacity rejection and replay after the finite pulse.
+First-drift capture also needs an independent current and wall-work check
+for crossing and exact terminal births, groups shared with incumbents,
+rejected capture budgets and restart with both captured and surviving births.
 
 ## Stationary specular particle walls
 

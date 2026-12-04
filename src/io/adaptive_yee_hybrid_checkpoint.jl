@@ -25,6 +25,12 @@ function _ayhym_checkpoint_format(
     electron_pressure = nothing,
 )
     electron_pressure === nothing || return (37, :periodic_barotropic_path_density_v1)
+    diffusivity = _ayhym_diffusivity(diffusion)
+    if diffusivity isa _AYHYMAlignedHeatLaw
+        return density isa AdaptiveYeePathIonDensity ?
+               (40, :periodic_aligned_electron_diffusion_path_density_v1) :
+               (39, :periodic_aligned_electron_diffusion_prescribed_density_v1)
+    end
     if external_heat !== nothing
         if external_heat.envelope !== nothing
             return density isa AdaptiveYeePathIonDensity ?
@@ -35,7 +41,6 @@ function _ayhym_checkpoint_format(
                (32, :periodic_external_electron_heat_path_density_v1) :
                (31, :periodic_external_electron_heat_prescribed_density_v1)
     end
-    diffusivity = _ayhym_diffusivity(diffusion)
     if diffusivity isa _AYHYMHeatTensor
         return density isa AdaptiveYeePathIonDensity ?
                (29, :periodic_tensor_electron_diffusion_path_density_v1) :
@@ -87,12 +92,14 @@ end
 
 function _ayhym_regrid_format(operator, heating::Bool, diffusion, external_heat, pressure = nothing)
     pressure === nothing || return (38, :periodic_barotropic_completed_remesh_v1)
+    diffusivity = _ayhym_diffusivity(diffusion)
+    diffusivity isa _AYHYMAlignedHeatLaw &&
+        return (41, :periodic_aligned_electron_diffusion_completed_remesh_v1)
     if external_heat !== nothing
         return external_heat.envelope === nothing ?
                (33, :periodic_external_electron_heat_completed_remesh_v1) :
                (36, :periodic_pulsed_electron_heat_completed_remesh_v1)
     end
-    diffusivity = _ayhym_diffusivity(diffusion)
     if diffusivity isa _AYHYMHeatTensor
         return (30, :periodic_tensor_electron_diffusion_completed_remesh_v1)
     end
@@ -164,7 +171,10 @@ function _ayhym_configuration(
     end
     if diffusion !== nothing
         diffusivity = _ayhym_diffusivity(diffusion)
-        policy = if diffusivity isa _AYHYMHeatTensor
+        policy = if diffusivity isa _AYHYMAlignedHeatLaw
+            resistivity === nothing ? :leaf_aligned_diffusion_v1 :
+            :leaf_joule_work_and_aligned_diffusion_v1
+        elseif diffusivity isa _AYHYMHeatTensor
             resistivity === nothing ? :leaf_tensor_diffusion_v1 :
             :leaf_joule_work_and_tensor_diffusion_v1
         elseif diffusivity isa _AYHYMHeatSpitzer
@@ -552,6 +562,7 @@ function _ayhym_fixed_checkpoint_candidate(
             electron_heat, transfer = _ayhym_advance_heat(
                 copy(energy),
                 solved,
+                coupling,
                 diffusion,
                 resistive,
                 external_heat,

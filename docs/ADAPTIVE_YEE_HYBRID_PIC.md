@@ -280,6 +280,57 @@ Schemas 28 and 29 bind the tensor and displacement with prescribed and
 path-derived density. Schema 30 replays the translated overlap stencil
 and positivity admission on each historical hierarchy in a pending regrid.
 
+### Field-aligned transport
+
+Use a positive finite parallel thermal diffusivity `κ` with dimensions of
+length squared per time and a positive physical displacement `δ` at most
+half the shortest period.
+
+```julia
+electron_diffusivity = (parallel_diffusivity = 1 // 16, displacement = 1 // 2)
+```
+
+After the coupled Hall solve, the heat substep freezes its accepted endpoint
+magnetic face cochain. The magnetic direction in each source leaf comes from
+the exact volume average of the Raviart–Thomas field reconstructed on that
+leaf's tetrahedra. An affine field has its exact tetrahedral average at the
+centroid. Joule deposition and any configured constant or pulsed supply enter
+the reservoir before heat is exchanged. The resulting heat remains passive.
+
+For a nonzero leaf mean `B`, the two translated copies use
+`±δ B / max(abs, B)`. Each overlap of volume `V` with another leaf contributes
+one paired exchange coefficient
+`dt κ max(abs, B)² V / (2 δ² (B·B))`. That coefficient multiplies the difference
+of the original post-deposition heat densities. Both leaves receive equal
+and opposite transfers. Reversing `B` exchanges the two translations. A
+zero leaf mean initiates no overlaps, although another leaf's translation
+can still couple to it. A uniform nonzero direction gives the same operator
+as the fixed rank-one tensor `κ B Bᵀ/(B·B)` at the same displacement.
+
+With a cap `F`, each half-weight overlap can transfer at most
+`dt F V/(2δ)`. The two periodic copies can coincide at a half-period shift
+and still contribute only their combined full weight and area. Different
+source leaves can connect the same pair with distinct projected overlap
+volumes. Their contributions add, each with its own share of the projected
+area. The sum of all incident weights must be no greater than the receiving
+leaf's volume, even when the cap would reduce the actual flux. This gives
+a convex density update and exact heat conservation. A failed bound rejects
+the whole step before fields, ions, heat or time are published.
+
+Schemas 39 and 40 bind the aligned law for prescribed and path-derived
+density. Same-mesh raw and archive restore reconstruct the accepted Hall
+endpoint and repeat the heat step from its original stored heat. Schema 41
+replays the original physical step before applying the retained regrid
+sequence. Regridding transfers heat by exact volume overlap, takes no
+physical source interval, and carries zero transport on its stationary
+phase. The next step checks the incident-weight bound on its own accepted
+magnetic cochain. This leaf-averaged nonlocal operator needs joint decreasing
+displacement and mesh size to assess convergence to local field-aligned
+diffusion. Hosted qualification is pending for fixed-tensor equivalence,
+field reversal, coincident images, zero-field and cold leaves, variable
+coarse/fine overlaps, capped and uncapped rejection and replay, and
+complete-step cost.
+
 ### Face heat-flux cap
 
 Set `electron_heat_flux_cap=F` to a finite positive energy per unit face

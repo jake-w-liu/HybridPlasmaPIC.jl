@@ -86,11 +86,10 @@ function _ye_checkpoint_boundary_policies(st)
         else
             :deterministic_thermal_inflow_grouped_drift_capture
         end
-        return (
-            :isolated_dynamic_free_plates,
-            :grouped_opening_birth_and_segmented_live_path_and_death,
-            event,
-        )
+        current = st.capture_newborns ?
+                  :grouped_opening_birth_and_complete_first_drift_with_capture :
+                  :grouped_opening_birth_and_segmented_live_path_and_death
+        return (:isolated_dynamic_free_plates, current, event)
     end
     if st._capture === nothing
         return (
@@ -274,6 +273,7 @@ function _ye_checkpoint_schema(st)
     _ye_multi_reflection(st) && return 12
     _ye_restitution_coefficients(st) !== nothing && return 11
     st._specular !== nothing && return 10
+    st.capture_newborns && return 15
     _ye_profiled_thermal_state(st._thermal_inflow) && return 14
     _ye_profiled_thermal(st._thermal_inflow) && return 9
     st._thermal_inflow !== nothing && return 8
