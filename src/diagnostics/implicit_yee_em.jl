@@ -60,7 +60,7 @@ function _pyee_validate_report(st::ImplicitYeeEMPICStepper{T}, r, time, step, h)
         r.kinematic_bound >= 0 &&
         r.current_rounding_bound >= 0 &&
         r.continuity <= r.kinematic_bound + r.current_rounding_bound &&
-        0 <= r.path_error < maximum(Q, st.g.L) ||
+        0 <= r.path_error < maximum(_pyee_period(st.g)) ||
         throw(ArgumentError("compatible Yee report constraint/bound values differ"))
     r.defects == (
             r.delta_kinetic - r.particle_work,

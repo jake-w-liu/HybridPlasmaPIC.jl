@@ -29,7 +29,9 @@ function _pyee_checkpoint_schema(st)
     else
         _pyee_is_relativistic(st) ? 3 : 2
     end
-    return st._background === nothing ? geometry : geometry + 4
+    schema = st._background === nothing ? geometry : geometry + 4
+    # Inexact stored tiling or a width above half a period uses schemas 10-17.
+    return _pyee_extended(st.g, st.shape) ? schema + 8 : schema
 end
 function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T,S,K,M,D}) where {T,S,K,M,D}
     _pyee_binding(st, st.owners; values = false, counts = false, sources = false)

@@ -15,11 +15,17 @@ function _pyee_segments(x, y, L)
     y > L && return ((x, L), (z, y - L))
     return ((x, y), (z, z))
 end
+# The period is the exact cell period n*Q(dx); it equals Q(L) on exactly tiled
+# grids. Positions lie in [0,L], so an image x+k*L can reach a window basis
+# function only if it lies in (-(a+dx), L+a). Hence |k| <= images, which is 1
+# whenever a <= L/2 and n >= 2.
 function _pyee_each_basis(f, x, y, g::YeeGrid{1}, a, ::Val{nodal}) where {nodal}
-    L, h = _exact_rational(g.L[1]), _exact_rational(g.dx[1])
+    h = _exact_rational(g.dx[1])
+    L = g.n[1] * h
+    images = ceil(Int, (a + h) / L)
     d = y - x
     if iszero(d)
-        for image = -1:1
+        for image = -images:images
             position = x + image * L
             for i in _pyee_span(position, position, h, a, L, g.n[1], nodal)
                 coefficient =
@@ -45,7 +51,7 @@ function _pyee_each_basis(f, x, y, g::YeeGrid{1}, a, ::Val{nodal}) where {nodal}
         end
         for (left, right) in _pyee_segments(x, y, L)
             left == right && continue
-            for image = -1:1
+            for image = -images:images
                 before, after = left + image * L, right + image * L
                 for i in _pyee_span(before, after, h, a, L, g.n[1], nodal)
                     coefficient = if nodal

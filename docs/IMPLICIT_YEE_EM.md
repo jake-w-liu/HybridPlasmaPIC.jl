@@ -41,7 +41,8 @@ the supplied profile independently of the input array.
 Let `ΔV = prod(dx)`. The extensive background charge at node `i` is
 `ΔV * background_charge[i]`, with the same density at every node in the
 uniform case. The exact integral is `ΔV * sum(background_charge)` for the
-profile and `prod(L) * background_charge` for the scalar. Admission
+profile and `prod(P) * background_charge` for the scalar, with the cell
+period `P` defined below. Admission
 requires that integral and the exact sum of mobile `q*w` cancel. Both
 charge snapshots include the same background loads, so the fixed term
 cancels exactly in continuity. Gauss uses the full source. Only mobile
@@ -51,9 +52,26 @@ For an active background, diagnostics give `background_charge` and
 In 1D, both transverse polarizations evolve. Bx must be exactly constant and may be
 nonzero. Its stored entries, including signed zeros, copy unchanged.
 
-The physical period must satisfy `Q(L)==n*Q(dx)` exactly, and the original cloud
-half-width must satisfy `0<a<=L/2` on each axis. The 1D implementation
-periodizes the existing free-space triangular density with three images.
+Every exact operator uses the stored spacing, so the represented periodic
+system has the exact cell period `P = n*Q(dx)` on each axis. `P` replaces the
+rounded label `L` in position admission, the lift, the periodized cloud, the
+uniform background integral and the path-error bound. Positions must lie in
+`[0,P)`. When `Q(L)==P`, `P` equals `L` and the lift is the canonical periodic
+lift. Otherwise each represented endpoint is `ideal - k*P` for `k = floor(ideal/P)`,
+rounded once. A rounded value at or above `P` stores zero on the next winding.
+For example, a Float32 grid with `L=1` and `n=3` has `P=1+2^-25`, so a stored
+`x=1f0` is admitted. The Float64 grid has `P=1-2^-54`.
+
+The original cloud half-width must satisfy `0<a<=P` on each axis. This bound
+is a cost and support policy, not a physical limit: the support covers at most
+two periods. The 1D basis sums images `x+k*P` for `|k| <= ceil((a+dx)/P)`.
+This is one image on each side when `a<=P/2`, and at most two otherwise.
+The tensor stencils of 2D and 3D fold every support index modulo `n`, so
+repeated nodes accumulate. Exactly tiled grids with `a<=P/2` keep their
+original geometry symbols. Other grids record
+`:periodic_folded_cloud_cell_tiling_v1`, `:periodic_planar_tensor_cell_tiling_v1`
+or `:periodic_3d_tensor_cell_tiling_v1`. The stored `n`, `L`, `dx` and width
+determine `P` and the image count.
 The closed PEC shape and coupling APIs own the separate plate-tail policy.
 Even grids are supported: the staggered derivative has only a DC nullspace.
 There is no spectral Nyquist suppression or current projection.
@@ -349,7 +367,11 @@ incoming endpoint charge in scratch with the fixed load, then runs the
 existing continuity, electric Gauss and magnetic Gauss checks before
 publishing the recorded fields and source snapshots.
 
-Broader spacing and width, bounded walls, collisions, schedules and
+An inexactly tiled grid or a width above `P/2` adds 8 to these schemas,
+giving schemas 10–17. No further state is stored. Schemas 1–9 keep their
+configurations and remain readable unchanged.
+
+Bounded walls, collisions, schedules and
 distributed or device execution remain open. Relativistic numerical, restart,
 compiler and complete-step resource acceptance is pending.
 
@@ -378,6 +400,12 @@ references, stationary and axis-aligned limits, signed wraps on every active
 axis, continuity and both Gauss gates, complete work, rejection preservation,
 and raw/archive split restarts in Float32 and Float64. The 3D references should
 exercise a moving path with signed quadrature weights and all six field rows.
+
+`test/test_implicit_yee_cell_tiling.jl` checks Float32/64 seam lifts against
+the exact period, a vacuum Cayley map on an inexactly tiled three-cell grid,
+exact uniform charge for a cloud wider than half a period, two-particle
+deposits against an independent image-sum integral, and schemas 10, 12 and 14
+through raw and archive restarts. Hosted acceptance of this file is pending.
 
 Actual order/dispersion, nonuniform transverse transport, nonlinear conditioning
 and complete-step resource acceptance remain open. Compiler/format and all

@@ -156,6 +156,40 @@ function _pyee_geometry(g::YeeGrid{D,T}, shape::YeeTriangularCloud) where {D,T}
     end
     return nothing
 end
+# The exact operators use the stored spacing, so the represented periodic
+# system has period n*Q(dx) on each axis. It equals Q(L) on exactly tiled grids.
+_pyee_period(g::YeeGrid{D}) where {D} = ntuple(d -> g.n[d] * _exact_rational(g.dx[d]), Val(D))
+function _pyee_extended(g::YeeGrid{D}, shape::YeeTriangularCloud) where {D}
+    a, periods = _exact_rational(shape.half_width), _pyee_period(g)
+    return any(d -> _exact_rational(g.L[d]) != periods[d] || 2a > periods[d], 1:D)
+end
+# Stepper admission. The shared fluid-ion owner keeps the strict
+# _pyee_geometry contract. Bounding a by one period is a cost and support
+# policy: the cloud support then spans at most two periods.
+function _pyee_stepper_geometry(g::YeeGrid{D,T}, shape::YeeTriangularCloud) where {D,T}
+    _implicit_em_mode(T)
+    all(g.periodic) || throw(ArgumentError("compatible implicit Yee requires an all-periodic grid"))
+    a = _exact_rational(shape.half_width)
+    all(P -> 0 < a <= P, _pyee_period(g)) ||
+        throw(ArgumentError("compatible Yee support policy requires 0 < a <= n*dx on every axis"))
+    return nothing
+end
+# Wrap into [0,P) and round once. A rounded value at or above an unrepresentable
+# period P moves to the next winding at stored zero.
+function _pyee_cell_lift(
+    ideal::Rational{BigInt},
+    period::Rational{BigInt},
+    ::Type{T},
+) where {T<:Union{Float32,Float64}}
+    winding = floor(BigInt, ideal / period)
+    wrapped = _from_exact(T, ideal - winding * period)
+    if _exact_rational(wrapped) >= period
+        wrapped = zero(T)
+        winding += 1
+    end
+    lifted = _exact_rational(wrapped) + winding * period
+    return (wrapped = wrapped, lifted = lifted, winding = winding, defect = lifted - ideal)
+end
 function _pyee_configuration(g, shape, c, scalars, controls, constraints, mode, limit, background)
     configuration = (
         T = typeof(c),
@@ -192,6 +226,16 @@ function _pyee_configuration(g, shape, c, scalars, controls, constraints, mode, 
             :periodic_3d_tensor_exact_tiling_v1, :tensor_union_knots_exact_polynomial_v1
         end
         configuration = merge(configuration, (; geometry, path, max_orbit_segments = limit))
+    end
+    if _pyee_extended(g, shape)
+        geometry = if g isa YeeGrid{1}
+            :periodic_folded_cloud_cell_tiling_v1
+        elseif g isa YeeGrid{2}
+            :periodic_planar_tensor_cell_tiling_v1
+        else
+            :periodic_3d_tensor_cell_tiling_v1
+        end
+        configuration = merge(configuration, (; geometry))
     end
     background === nothing ||
         (configuration = merge(configuration, _pyee_background_configuration(background)))
@@ -450,6 +494,7 @@ function _pyee_storage(st::ImplicitYeeEMPICStepper)
 end
 function _pyee_particles(st, species)
     total = _pyee_background_total(st._background)
+    periods = _pyee_period(st.g)
     for ps in species
         _check_particle_storage_axes(ps)
         _require_particle_ordinary_stores(ps, "compatible implicit Yee")
@@ -458,8 +503,8 @@ function _pyee_particles(st, species)
         for p in eachindex(ps.weight)
             for d in eachindex(st.g.n)
                 x = ps.x[d][p]
-                isfinite(x) && 0 <= _exact_rational(x) < _exact_rational(st.g.L[d]) ||
-                    throw(ArgumentError("compatible Yee positions must be finite in [0,L)"))
+                isfinite(x) && 0 <= _exact_rational(x) < periods[d] ||
+                    throw(ArgumentError("compatible Yee positions must be finite in [0,n*dx)"))
             end
             isfinite(ps.weight[p]) && _exact_rational(ps.weight[p]) >= 0 ||
                 throw(ArgumentError("compatible Yee weights must be finite nonnegative"))
@@ -477,7 +522,7 @@ function _pyee_binding(
     counts = true,
     sources = true,
 ) where {T,S,K,M,D}
-    _pyee_geometry(st.g, st.shape)
+    _pyee_stepper_geometry(st.g, st.shape)
     _require_finite_positive_real("compatible Yee c", st.c, T)
     isequal(st._configuration, _pyee_configuration(st)) ||
         throw(ArgumentError("compatible Yee fixed configuration changed"))
@@ -659,6 +704,9 @@ function _pyee_residual!(out::Vector{T}, st::ImplicitYeeEMPICStepper{T}, z::Vect
     tau, light2 = w.tau, Q(st.c)^2
     v_scale, e_scale, b_scale = Q(w.velocity_scale), Q(w.electric_scale), Q(w.magnetic_scale)
     relativistic = _pyee_is_relativistic(st)
+    # Exactly tiled axes keep the canonical lift, so their replay is unchanged.
+    periods = _pyee_period(g)
+    tiled = map((L, P) -> Q(L) == P, g.L, periods)
     i, offset = 0, 0
     for (old, endpoint) in zip(w.old_species, w.endpoint_species)
         for c = 1:3, p in eachindex(old.weight)
@@ -676,7 +724,9 @@ function _pyee_residual!(out::Vector{T}, st::ImplicitYeeEMPICStepper{T}, z::Vect
             for d in eachindex(g.n)
                 x = Q(old.x[d][p])
                 ideal = _coordinate_eval(Val(true), x, w.average_velocity[d][index], tau)
-                represented = _periodic_represented_lift(ideal, g.L[d])
+                represented =
+                    tiled[d] ? _periodic_represented_lift(ideal, g.L[d]) :
+                    _pyee_cell_lift(ideal, periods[d], T)
                 endpoint.x[d][p] = represented.wrapped
                 w.lift[d][index] = represented.lifted
                 w.path_error[d][index] = represented.lifted - ideal
@@ -905,8 +955,10 @@ end
 
 Synchronous periodic CPU cloud midpoint PIC in one, two or three spatial
 dimensions with three velocity components. Paired orbit current and electric
-gather share exact coefficients. Requires exact stored tiling, width <= L/2
-on every axis and exact neutrality. `background_charge` is an optional fixed
+gather share exact coefficients. The periodic system uses the exact cell
+period `P = n*dx` on every axis, which may differ from the rounded stored `L`.
+Requires positions in `[0,P)`, cloud half-width `0 < a <= P` on every axis
+and exact neutrality. `background_charge` is an optional fixed
 signed charge density, either a uniform scalar or an ordinary grid-precision
 array of nodal dual-cell densities. Its exact integral participates in neutrality.
 The orbit integrals retain signed full-period windings in 1D. In 2D and 3D,
@@ -936,7 +988,7 @@ function ImplicitYeeEMPICStepper(
     constraint_atol = zero(T),
     max_orbit_segments = nothing,
 ) where {D,T}
-    _pyee_geometry(g, shape)
+    _pyee_stepper_geometry(g, shape)
     background = _pyee_background(g, background_charge)
     limit = if D == 1
         max_orbit_segments === nothing ||

@@ -24,7 +24,7 @@ function _pyee_background(
         string(numerator(value)),
         string(denominator(value)),
         value * prod(Q, g.dx),
-        value * prod(Q, g.L),
+        value * prod(_pyee_period(g)),
     )
 end
 
