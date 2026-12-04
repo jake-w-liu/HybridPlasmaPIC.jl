@@ -92,7 +92,7 @@ end
     for kappa in (1.0, 1.6)
         mesh = annulus(kappa)
         p = population(mesh)
-        pe = load_toroidal_annulus_canonical!(
+        pe = H.load_toroidal_annulus_canonical!(
             p,
             mesh;
             equilibrium = wide_table(),
@@ -143,7 +143,7 @@ end
     for kappa in (1.0, 1.6)
         mesh = annulus(kappa)
         p = population(mesh)
-        pe = load_toroidal_annulus_canonical!(
+        pe = H.load_toroidal_annulus_canonical!(
             p,
             mesh;
             equilibrium = wide_table(),
@@ -160,7 +160,7 @@ end
         end
         # A constant table clamped at both ends is the same constant density.
         clamped = population(mesh)
-        pe_clamped = load_toroidal_annulus_canonical!(
+        pe_clamped = H.load_toroidal_annulus_canonical!(
             clamped,
             mesh;
             equilibrium = wide_table(),
@@ -196,7 +196,7 @@ end
             @test all(==(expected), seed.pressure[i, j, :])
         end
         p = population(mesh)
-        pe = load_toroidal_annulus_canonical!(
+        pe = H.load_toroidal_annulus_canonical!(
             p,
             mesh;
             equilibrium = table,
@@ -214,7 +214,7 @@ end
 @testset "Canonical load: rejection publishes nothing" begin
     mesh = annulus(1.0)
     p = population(mesh)
-    load_toroidal_annulus_canonical!(
+    H.load_toroidal_annulus_canonical!(
         p,
         mesh;
         equilibrium = wide_table(),
@@ -223,7 +223,7 @@ end
         electron_temperature = TE,
     )
     before = snapshot(p)
-    call(; kwargs...) = load_toroidal_annulus_canonical!(
+    call(; kwargs...) = H.load_toroidal_annulus_canonical!(
         p,
         mesh;
         merge(
@@ -279,7 +279,7 @@ end
 
     short = population(mesh; missing_markers = 27)
     short_before = snapshot(short)
-    @test_throws DimensionMismatch load_toroidal_annulus_canonical!(
+    @test_throws DimensionMismatch H.load_toroidal_annulus_canonical!(
         short,
         mesh;
         equilibrium = wide_table(),
