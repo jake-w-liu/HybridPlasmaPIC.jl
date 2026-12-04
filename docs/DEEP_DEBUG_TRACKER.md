@@ -149,6 +149,12 @@ Spitzer exchange enumerator. The repaired method explicitly accepts those
 two stencil types and keeps the aligned policy on its magnetic-field method.
 [Compiler diagnostics](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47245684694) · [Repair checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47246704066).
 
+The finite-Larmor guide-field slab now admits optional unequal-weight
+parallel exchange when the pair has identical exact ring rows. Schema 18
+replays the weighted reflection, represented-current admission, sampled and
+rejected events, and signed mechanical kinetic rounding. Hosted comparison,
+restart and resource checks remain open. [Fixed-ring exchange](SLAB_GYROKINETIC.md#finite-larmor-parallel-exchange-on-equal-ring-rows).
+
 The subsequent source snapshot `3f24e646` passed all 286 existing
 preflight assertions on each runtime, with 85 and 76 total JET findings
 and zero package-located findings. It includes the rotating mixed walls,
