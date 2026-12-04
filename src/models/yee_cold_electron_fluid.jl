@@ -140,7 +140,9 @@ local rate proportional to density over temperature to the power 3/2.
 The maximum is optional. The same positive map relaxes the tensor
 without changing its exact trace.
 With isotropization disabled, a positive `electron_gyrotropization_rate`
-relaxes toward the local magnetic-axis gyrotropic tensor. The source is
+relaxes toward the local magnetic-axis gyrotropic tensor. Supply
+`(coefficient=C, maximum_rate=νmax)` for the corresponding local
+density–temperature rate law. The source is
 inactive at nodes with exactly zero magnetic field.
 Pass `mobile_ions` and a periodic-compatible `YeeTriangularCloud` as
 `ion_shape` to evolve kinetic positive ions with the electron fluid. The fixed
@@ -188,7 +190,7 @@ function YeeColdElectronFluid(
     electron_conductivity::Union{Real,NamedTuple} = 0,
     ten_moment::Bool = false,
     electron_isotropization_rate::Union{Real,NamedTuple} = 0,
-    electron_gyrotropization_rate::Real = 0,
+    electron_gyrotropization_rate::Union{Real,NamedTuple} = 0,
     mobile_ions = nothing,
     ion_shape = nothing,
 ) where {T}
@@ -236,19 +238,14 @@ function YeeColdElectronFluid(
             throw(ArgumentError("ten-moment electrons require their own tensor pressure law"))
     end
     isotropization_rate = _yee_ten_moment_rate(electron_isotropization_rate, ten_moment, T)
-    gyrotropization_rate = _yee_ten_moment_fixed_rate(
-        "electron gyrotropization rate",
-        electron_gyrotropization_rate,
-        ten_moment,
-        T,
-    )
-    relaxation = if iszero(gyrotropization_rate)
+    gyrotropization = _yee_ten_moment_gyro_rate(electron_gyrotropization_rate, ten_moment, T)
+    relaxation = if _yee_ten_moment_relaxation_inactive(gyrotropization)
         isotropization_rate
     else
         _yee_ten_moment_relaxation_inactive(isotropization_rate) || throw(
             ArgumentError("choose isotropization or gyrotropization for ten-moment pressure"),
         )
-        _YeeTenMomentGyrotropization(gyrotropization_rate)
+        gyrotropization
     end
     conduction = if _yee_conductivity_inactive(conductivity)
         nothing

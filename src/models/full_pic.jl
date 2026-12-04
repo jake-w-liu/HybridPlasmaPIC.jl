@@ -3074,12 +3074,19 @@ function _deposit_current_at_midpoints!(
     return es.Jraw
 end
 
+@inline _empic_current_projection(original, k, source, dt) =
+    _spectral_project_mode(original, k, source, dt)
+
+@inline function _empic_current_projection(original, k, source, dt::Rational{BigInt})
+    return _spectral_exact_projected_coefficients(original, map(_exact_rational, k), source, dt)
+end
+
 # Current projection and all-zero effective-wavevector policy share one owner.
-function _empic_current_mode!(buffers, k, delta, dt::T, I, dc) where {T}
+function _empic_current_mode!(buffers, k, delta, dt, I, dc)
     D = length(k)
     if !_spectral_mode_is_null(k)
         original = ntuple(d -> buffers[d][I], Val(D))
-        corrected = _spectral_project_mode(original, k, -delta[I], dt)
+        corrected = _empic_current_projection(original, k, -delta[I], dt)
         for d = 1:D
             buffers[d][I] = corrected[d]
         end
@@ -3101,7 +3108,7 @@ function _empic_current_mode!(buffers, k, delta, dt::T, I, dc) where {T}
         # no secular (Nyq_x,k_y) growth over 500 steps, unlike the
         # pre-fix pure-Nyquist modes, which grew without bound).
         for c = 1:3
-            buffers[c][I] = zero(Complex{T})
+            buffers[c][I] = zero(eltype(buffers[c]))
         end
     end
     return nothing
@@ -3109,6 +3116,64 @@ end
 
 function _correct_current_continuity!(es::EMPIC{D,T}, dt::T) where {D,T}
     return _empic_correct_current!(es.J, es.Jraw, es.rho_n, es.rho_np1, es.g, dt)
+end
+
+@inline _empic_current_transform_sensitive(value::Complex, bounds) =
+    _em_density_transform_lost_range(real(value), bounds) ||
+    _em_density_transform_lost_range(imag(value), bounds)
+
+@inline function _empic_current_odd_denominator(value::Rational{BigInt})
+    divisor = denominator(value)
+    return divisor >> trailing_zeros(divisor)
+end
+
+function _empic_current_inverse_factor(modes)
+    largest = BigInt(1)
+    for mode in modes, value in (real(mode), imag(mode))
+        factor = _empic_current_odd_denominator(value)
+        factor > largest && (largest = factor)
+    end
+    isone(largest) && return largest
+    # Do not build a common multiple of unrelated denominators. This
+    # inverse only admits a common factor already present in its input.
+    for mode in modes, value in (real(mode), imag(mode))
+        iszero(rem(largest, _empic_current_odd_denominator(value))) || return nothing
+    end
+    return largest
+end
+
+function _empic_balanced_current(Jraw, rho_n, rho_np1, g::FourierGrid{D,T}, dt, meter) where {D,T}
+    isfinite(dt) && !iszero(dt) &&
+        all(isfinite, rho_n) && all(isfinite, rho_np1) &&
+        all(a -> all(isfinite, a), Jraw) && all(k -> all(isfinite, k), g.kvec) ||
+        return nothing
+    delta = map(rho_np1, rho_n) do following, opening
+        complex(_exact_rational(following) - _exact_rational(opening))
+    end
+    density = _em_dyadic_transform(delta, g, false, meter)
+    currents = map(Jraw) do raw
+        _em_dyadic_transform(map(value -> complex(_exact_rational(value)), raw), g, false, meter)
+    end
+    divisor = _exact_rational(dt)
+    dc = first(CartesianIndices(density))
+    for c = 1:3
+        # The true DC coefficient is the exact sum of the original raw current.
+        currents[c][dc] = complex(sum(_exact_rational, Jraw[c]; init = zero(Rational{BigInt})))
+    end
+    @inbounds for I in CartesianIndices(density)
+        k = _spectral_wavevector(g, I)
+        _empic_current_mode!(currents, k, density, divisor, I, dc)
+    end
+
+    factors = map(_empic_current_inverse_factor, currents)
+    any(isnothing, factors) && return nothing
+    return map(currents, factors) do modes, factor
+        common = factor::BigInt
+        dyadic = isone(common) ? modes : map(value -> common * value, modes)
+        # The grid inverse already applies 1/N. Undo only the odd factor.
+        spatial = _em_dyadic_transform(dyadic, g, true, meter)
+        map(value -> _from_exact(T, real(value) / common), spatial)
+    end
 end
 
 function _empic_correct_current!(
@@ -3120,24 +3185,60 @@ function _empic_correct_current!(
     dt::T,
     meter = nothing,
 ) where {D,T}
-    _empic_fft_charge!(meter, 7)
     buffers = (g.cbuf, g.tbuf, g.abuf)
+    delta = g.sbuf
+    bounds = _em_density_transform_bounds(T, length(delta))
+    forward_sensitive = false
     for c = 1:3
-        buffers[c] .= Jraw[c]
+        @inbounds for I in eachindex(buffers[c], Jraw[c])
+            value = Jraw[c][I]
+            buffers[c][I] = value
+            forward_sensitive |= _em_density_transform_lost_range(value, bounds)
+        end
+    end
+    @inbounds for I in CartesianIndices(delta)
+        opening, following = rho_n[I], rho_np1[I]
+        difference = following - opening
+        delta[I] = Complex{T}(difference)
+        forward_sensitive |= _em_density_transform_lost_range(difference, bounds) ||
+            (!iszero(difference) &&
+             (_em_density_transform_lost_range(opening, bounds) ||
+              _em_density_transform_lost_range(following, bounds)))
+    end
+    if forward_sensitive
+        recovered = _empic_balanced_current(Jraw, rho_n, rho_np1, g, dt, meter)
+        if recovered !== nothing
+            foreach(copyto!, J, recovered)
+            return J
+        end
+    end
+    for c = 1:3
+        _empic_fft_charge!(meter, 1)
         g.plan * buffers[c]
     end
-    delta = g.sbuf
-    @inbounds for I in CartesianIndices(delta)
-        delta[I] = Complex{T}(rho_np1[I] - rho_n[I])
-    end
+    _empic_fft_charge!(meter, 1)
     g.plan * delta
     dc = first(CartesianIndices(delta))          # the true k=0 mode (all indices 1)
+    inverse_sensitive = false
     @inbounds for I in CartesianIndices(delta)
         k = _spectral_wavevector(g, I)
         _empic_current_mode!(buffers, k, delta, dt, I, dc)
+        for c = 1:3
+            inverse_sensitive |= _empic_current_transform_sensitive(buffers[c][I], bounds)
+        end
+    end
+    if inverse_sensitive && !forward_sensitive
+        recovered = _empic_balanced_current(Jraw, rho_n, rho_np1, g, dt, meter)
+        if recovered !== nothing
+            foreach(copyto!, J, recovered)
+            return J
+        end
     end
     for c = 1:3
+        _empic_fft_charge!(meter, 1)
         g.iplan * buffers[c]
+    end
+    for c = 1:3
         J[c] .= real.(buffers[c])
     end
     return J

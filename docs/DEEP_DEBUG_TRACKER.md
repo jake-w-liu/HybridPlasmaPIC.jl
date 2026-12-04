@@ -89,16 +89,34 @@ smoke. Its temporary branch was retired and the commit was archived.
 The repaired source preflight passed all 286 existing assertions on
 Julia 1.12.7 and 1.13.4. JET reported 84 and 75 findings respectively,
 with zero package-located reports on each runtime. The repaired revision
-`5d05412a` passed the full 41-job matrix and was fast-forwarded to
-GitHub and local `main`.
-[Full qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47222855423) · [Main push](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47239579891).
+`5d05412a` passed all 41 jobs in the full matrix and was fast-forwarded
+to local and GitHub `main`. The completed qualification branch was retired.
+The push-triggered workflow for that same published `main` revision
+appeared after a separate dispatch. The duplicate dispatch showed
+cancellations, so publication is tracked through the push run.
+[Full qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47222855423) · [Published main CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47239579891) · [Duplicate dispatch](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47239161524).
 
-The later bounded diffuse-plate preflight found an inferred unbound
-seed and a possible scalar-contact record reaching the Cartesian work
-recorder. The repair passes the seed directly into each original draw
-lane and dispatches on the stored contact velocity. The compiler limits
-are unchanged.
+The later bounded diffuse-plate preflight reported 87 and 77 total JET
+findings on Julia 1.12.7 and 1.13.4, with one package-located finding on
+each. The retained diagnostics identify a captured, updated seed and a
+possible scalar-contact record reaching the Cartesian receipt. The staged
+repair passes the seed directly to each unchanged draw lane and selects
+the work recorder by the contact's stored velocity type. The original
+compiler gates remain in effect.
 [Minimum Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47237914275/job/144721651200) · [Latest Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47237914275/job/144721651543).
+
+The repaired wall candidate passed 286 assertions on each Julia version,
+with 86 and 76 total findings and zero package-located findings. Its
+JuliaFormatter run produced an empty patch.
+[Repaired source checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47239758232) · [Formatter](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47239755031).
+
+The later pressure-remesh candidate reported 89 and 79 total findings
+with one package-located report on each runtime. The compiler reported
+independently nullable pressure receipts and an inferred union of mesh
+precisions during adaptive ion storage. The repair admits matching
+receipts and rounds velocities using the actual represented step scalar.
+[Minimum Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47239878124/job/144728488472) · [Latest Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47239878124/job/144728488652).
+
 The subsequent source snapshot `3f24e646` passed all 286 existing
 preflight assertions on each runtime, with 85 and 76 total JET findings
 and zero package-located findings. It includes the rotating mixed walls,
@@ -149,8 +167,13 @@ The finite-mass impact source binds its exact CM threshold and replays
 primary selection, Jacobi draws and the latest birth phase in schemas
 15/16. Both scalar and CM-tabulated cross sections use the same batch
 replay. The finite-mass Yee tensor source
-adds magnetic-axis relaxation with schema-11 replay. Adaptive Yee
+adds constant and density-temperature magnetic-axis relaxation with
+schemas 11 and 12. Adaptive Yee
 external heat binds the base-cell power profile through remesh.
+Adaptive Yee Hall also stages barotropic pressure with path density.
+Schema 37 replays the physical ion–electron work pair and schema 38
+replays signed electron mesh work separately from magnetic mesh work.
+The pressure form is cached between physical steps on the same hierarchy.
 The quasineutral electric solver writes its eliminated tail into the
 result storage and still checks each original electric row. Hosted
 qualification and measured costs remain open.
@@ -440,8 +463,9 @@ The workspace root also contains the audit evidence and reference directories.
 The separate linked paper worktree was relocated intact into
 `.research-worktree-archive/`. The relocation is recorded in
 `workspace-cleanup/relocated-priority3-maintenance-20261204.jsonl`.
-HybridPlasmaPIC has one local branch, `main`. Two temporary GitHub
-branches carry the full candidate and focused source qualification.
+HybridPlasmaPIC has one local branch, `main`. The qualification branch
+was retired after publication of `5d05412a`. The temporary source branch
+retains focused qualification for the next implementation batch.
 The superseded qualifier `7b5a6695` was retired after all its jobs
 finished, and its exact tip remains archived. Three original annulus,
 orthotropic dielectric and radiating EMPIC worker checkouts were removed
@@ -452,7 +476,11 @@ The corresponding receipts are
 `retired-failed-qualification-ref-20261204.tsv`,
 `retired-original-model-worker-checkouts-20261204.jsonl` and
 `archived-workspace-root-workflow-20261204.json` under
-`workspace-cleanup/` in the primary Git directory.
+`workspace-cleanup/` in the primary Git directory. Three clean TPS
+scratch checkouts outside the workspace were removed after checking
+their patches against `main`. Their Git refs, audit logs and research
+data remain available. The receipt is
+`workspace-cleanup/retired-tps-scratch-source-checkouts-20261204.jsonl`.
 
 An earlier pass removed twelve clean archived worktrees after matching
 their changed file bytes to published history and pinning their original
@@ -500,7 +528,14 @@ The local SpectralOperators `main` was fast-forwarded to the verified
 auxiliary worktrees were relocated intact. After matching the scaled
 operator predecessors with the released source and tests, the
 SpectralOperators repository has only local and GitHub `main`.
-Its two recovery receipts are under its shared Git `workspace-cleanup/`.
+A later cleanup removed 13 idle, clean checkouts whose commits were
+reachable from `main` or whose patches matched it. Four more checkouts
+were removed after confirming their combined code and tests matched the
+reconciled main commit. Original heads and unique reflog commits remain
+pinned. The SpectralOperators receipts are
+`workspace-cleanup/retired-integrated-spectral-checkouts-20261204.jsonl`
+and `workspace-cleanup/retired-reconciled-spectral-checkouts-20261204.jsonl`.
+Six checkouts with local or ignored files remain in the archive.
 The December 3 noon cutoff moved another 85 idle HybridPlasmaPIC
 checkouts with their original directory identity and unchanged Git
 status. The receipt is
@@ -755,7 +790,7 @@ powered-source and restart qualification remains open.
 | Ohmic transport in native pencil Hall PIC | The same stage current drives full resistive Faraday and positive electron Joule heating. Particles gather the separately carried ideal force. The resistive curls use the represented odd symbols. | Source review traced the paired heat and magnetic-work receipt, induction residual, diffusion limit, collective phase and schema-4 repartitioned restart. MPI decay, rollback and resource measurements remain open. [Pencil hybrid](DISTRIBUTED_HYBRID_IMPLEMENTATION.md). |
 | Relativistic implicit Yee | Proper momentum and Maxwell fields use one coupled midpoint solve. Directed dyadic reciprocal gamma bounds define a subluminal drift and enclose physical signed kinetic change while preserving the discrete work identity. | Source review traced both transverse currents, Gauss/continuity, the energy interval, atomic admission and schema-3 restart. Runtime and compatible higher-dimensional evolution remain open. [Implicit Yee](IMPLICIT_YEE_EM.md). |
 | Resident Metal electrostatic PIC | Signed nodal CIC or TSC and a paired face gather drive the particle kicks. A device-resident prefix scan constructs the projected periodic field. Each staged drift contributes signed face current, using the exact linear face-weight integral per TSC segment before Float32 storage. | Source review traced queue and publication order, charge/work receipts, cross-cell indexing and shape-bound raw/archive restart with a device replay of the saved field. The TSC mode uses schema 2 and preserves the CIC schema 1. Apple GPU execution, accuracy, rollback and measured cost remain open. [Metal electrostatics](METAL_ELECTROSTATIC.md). |
-| Resident Metal isothermal hybrid | In-place radix-2 butterflies apply the odd D1 spectral derivative for the Hall fields. The device advances CIC ion moments, Boris drift and frozen-moment RK4 substeps. | Source review traced buffer ownership, both transverse signs, candidate publication and raw/archive field replay. Apple GPU compilation, matched waves and lifecycle, rollback and resources remain open. [Resident Metal hybrid](METAL_HYBRID.md) |
+| Resident Metal isothermal hybrid | In-place radix-2 butterflies apply the odd D1 spectral derivative for the Hall fields. The device advances matched CIC or TSC moments and field gathers, Boris drift and frozen-moment RK4 substeps. | Source review traced buffer ownership, both transverse signs, candidate publication and shape-bound raw/archive field replay. Apple GPU compilation, matched waves and lifecycle, rollback and resources remain open. [Resident Metal hybrid](METAL_HYBRID.md) |
 | Finite recoiling neutral bath | The elastic kernel samples the incoming Maxwellian and records changed represented marker energy and momentum at each accepted collision. Equal and opposite exchange updates the finite elastic bath before the later ionization transaction can publish it. | Source review traced the nonlinear bulk and thermal split, negative-thermal rejection, independent RNG and schema-5 restore. Statistical, restart and resource gates remain open. [Neutral sources](IONIZING_ELECTROSTATIC.md#recoiling-elastic-reservoir). |
 | Open Hall field-aligned heat | Paired forward and backward entropy gradients use the actual stage temperature and magnetic field. The adjoint adds exact opposite edge powers and keeps ideal interior entropy nonnegative. | Schema 7 retains the capped Spitzer coefficients and independent face histories. Oblique convergence, runtime, cold states and distributed aligned heat remain open. [Field-aligned heat](OPEN_HALL_EVOLVING_PRESSURE.md#field-aligned-conductive-heat-flux) |
 | Open Hall prescribed thermal flux | At each actual pressure stage a face applies signed power from its area and fixed heat flux. Accepted fine stages retain ideal and represented quadratures. | Source review traced the SBP-volume rate, pressure rejection, exact elapsed-time receipts and restart under schema 5 or directional-conduction schema 6 with an independent policy at each face. Runtime and resource gates remain open. [Thermal boundaries](OPEN_HALL_THERMAL_BATH.md#prescribed-heat-flux). |
@@ -2169,7 +2204,7 @@ performance review. “Pending” means no current-run completion claim.
 | PIC-003 | Raw spectral curl and half intervals lose representable complete Maxwell updates | Pushed (`8e7d5be`) | Scaled derivative bands and original timestep operands cover magnetic priming/centering/advancement and electric updates. Both Julia versions pass 19,765 complete EM assertions; all 54 concrete compiler signatures have zero reports, package count matches baseline 26. All 64 ordinary states and allocations remain exact; exceptional measured steps allocate 36,040–1,359,512 B. Shared-machine timings are mixed, including specialized 1D vacuum CPU increases of 11.6–18.2%. [Evidence and limits](EMPIC_RANGE_PLAN.md). |
 | PIC-004 | Squared finite wavenumbers erase nonzero Poisson/Gauss projections | Pushed (`4f4fec4`) | Shared complete-expression projection preserves finite Fourier results and exact null classification. Both Julia versions pass 27,434 ES/EM assertions; 108 concrete JET signatures each are clean, package reports match the baseline, and 146 ordinary state/allocation comparisons pass. Local vacuum timing costs remain visible; FFT/density boundaries are separate PIC-005 work. [Scope, costs and evidence](EMPIC_RANGE_PLAN.md). |
 | GYRO-005 | Ring phase, geometry and sample accumulation lose finite results | Pushed (`de6151d`) | VERIFIED: the Float16 constant-one mean becomes 0.5 at 8,192 samples and zero at 70,000; 12,000 points overflow the phase. Complete geometry and streaming certified accumulation pass 268,187 assertions on each Julia version. All 118 concrete JET calls per version have zero reports; the package gate retains 24. Ordinary calls remain 0 B but measured paired latency is 3.78–20× slower; optimization remains open. [Evidence and performance plan](GYRO_RING_PLAN.md). |
-| PIC-005 | Density subtraction, FFT materialization and standalone residual arithmetic lose finite continuity results | Diagnostic range repair pushed (`1214234`); current correction planned | Both Julia versions pass 29,113 final EM/EM1D/IO assertions, 33 concrete compiler checks and bitwise ordinary/allocation comparisons. Package findings match baseline. Canonical input restrictions and severe arbitrary-grid cancellation accuracy remain explicit; current materialization is a separate repair. [Pipeline scope](EMPIC_RANGE_PLAN.md); [diagnostic contract, resources and remaining limits](CONTINUITY_DIAGNOSTIC_RANGE_PLAN.md). |
+| PIC-005 | Density subtraction, FFT materialization and standalone residual arithmetic lose finite continuity results | Diagnostic range repair pushed (`1214234`); bounded current correction staged | Both Julia versions pass 29,113 final EM/EM1D/IO assertions, 33 concrete compiler checks and bitwise ordinary/allocation comparisons. Package findings match baseline. The staged correction retains original densities and projected coefficients through the bounded inverse domain. Direct hosted qualification, unrelated odd denominators and severe arbitrary-grid cancellation remain open. [Pipeline scope](EMPIC_RANGE_PLAN.md); [diagnostic contract, resources and remaining limits](CONTINUITY_DIAGNOSTIC_RANGE_PLAN.md). |
 | PIC-006 | Legacy transverse Nyquist subtraction overflows or loses subnormal means | Pushed (`b73abfe`); GitHub green | Both runtimes reproduce 68 range witnesses. The final source adds complex compatibility controls and passes 1,090 focused/resource/concurrency assertions. Final combined quality passes 14,100/version, with complete concrete/package reports matching unchanged source. Final complete EM/EM1D/checkpoint integration passes 29,473/version. Exact-revision GitHub CI passes 369,711/369,712 assertions plus formatting and all MPI ranks. [Contract and costs](EMPIC_NYQUIST_RANGE_PLAN.md). |
 | PIC-007 | Legacy longitudinal current narrows the first modal quotient before completing it | Pushed (`7b50b51`); all six exact-SHA CI jobs green | Both runtimes pass 37,916 complete EM assertions, six concrete compiler checks, unchanged complete compiler trees, 40 ordinary resource profiles and 16 exceptional profiles. [Scope and evidence](EMPIC_LEGACY_CURRENT_MODE_PLAN.md). |
 | PERF-003 | Ordinary gyro ring points repeat complete expansion work | Pushed (`bc7e209`) | Cached lossless alignment and compensated phase products retain fallback and exact sample-mean behavior. Both Julia versions pass 269,015 regressions and 70,308 independent geometry checks; 124 concrete calls per version have zero reports, package count stays 24 on 1.12. Measured default 16-point time falls 18–37%, retaining 0 B; three-point/fallback results are mixed and compilation costs rise. [Evidence and limits](GYRO_RING_PLAN.md). |

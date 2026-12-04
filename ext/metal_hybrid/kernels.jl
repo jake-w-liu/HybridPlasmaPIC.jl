@@ -1,12 +1,29 @@
-@inline function _mhy_cic(x, dx, n)
+@inline function _mhy_stencil(::_MES.CIC, flag, x, dx, n)
     cell, fraction, valid = _mes_location(x, dx, n)
     left = _MES._wrapped_cell(cell, n)
-    return left, _mes_next(left, n), fraction, valid
+    return (left, _mes_next(left, n)), (1.0f0 - fraction, fraction), valid
 end
 
-@inline function _mhy_gather(flag, field, i, j, fraction)
+@inline function _mhy_stencil(::_MES.TSC, flag, x, dx, n)
+    center, delta, located = _mes_tsc_location(x, dx, n)
+    nodes = ntuple(o -> _MES._wrapped_cell(center + o - 2, n), Val(3))
+    located || return nodes, (0.0f0, 0.0f0, 0.0f0), false
+    weights = _mes_tsc_nodal_weights(flag, delta)
+    return nodes, weights, !_mes_failed(flag)
+end
+
+@inline function _mhy_gather_component(ops, field, nodes, weights)
+    @inbounds value = _MES._scalar_mul(ops, field[nodes[1]], weights[1])
+    @inbounds for o = 2:length(nodes)
+        term = _MES._scalar_mul(ops, field[nodes[o]], weights[o])
+        value = _MES._scalar_add(ops, value, term)
+    end
+    return value
+end
+
+@inline function _mhy_gather(flag, field, nodes, weights)
     ops = _MetalYeeBorisOps(flag)
-    return ntuple(c -> _mye_checked(ops, _mye_nodal(field[c], i, j, fraction)), Val(3))
+    return ntuple(c -> _mhy_gather_component(ops, field[c], nodes, weights), Val(3))
 end
 
 function _mhy_push!(
@@ -24,19 +41,20 @@ function _mhy_push!(
     L,
     dx,
     n,
+    shape,
     ::Val{prime},
 ) where {prime}
     p = _mes_index()
     if p <= count && !_mes_failed(flag)
         @inbounds begin
             position = x[p]
-            i, j, fraction, valid = _mhy_cic(position, dx, n)
+            nodes, weights, valid = _mhy_stencil(shape, flag, position, dx, n)
             if !valid
                 _mes_mark!(flag)
                 return nothing
             end
-            E = _mhy_gather(flag, fields_E, i, j, fraction)
-            B = _mhy_gather(flag, fields_B, i, j, fraction)
+            E = _mhy_gather(flag, fields_E, nodes, weights)
+            B = _mhy_gather(flag, fields_B, nodes, weights)
             velocity = (v[1][p], v[2][p], v[3][p])
             ops = _MetalYeeBorisOps(flag)
             if prime
@@ -76,17 +94,17 @@ function _mhy_push!(
     return nothing
 end
 
-function _mhy_predict!(flag, count, out, v, x, fields_E, fields_B, half_kick, dx, n)
+function _mhy_predict!(flag, count, out, v, x, fields_E, fields_B, half_kick, dx, n, shape)
     p = _mes_index()
     if p <= count && !_mes_failed(flag)
         @inbounds begin
-            i, j, fraction, valid = _mhy_cic(x[p], dx, n)
+            nodes, weights, valid = _mhy_stencil(shape, flag, x[p], dx, n)
             if !valid
                 _mes_mark!(flag)
                 return nothing
             end
-            E = _mhy_gather(flag, fields_E, i, j, fraction)
-            B = _mhy_gather(flag, fields_B, i, j, fraction)
+            E = _mhy_gather(flag, fields_E, nodes, weights)
+            B = _mhy_gather(flag, fields_B, nodes, weights)
             velocity = (v[1][p], v[2][p], v[3][p])
             value = first(
                 _MES._euler_kick_parts(
@@ -105,11 +123,11 @@ function _mhy_predict!(flag, count, out, v, x, fields_E, fields_B, half_kick, dx
     return nothing
 end
 
-function _mhy_deposit!(flag, count, raw, x, v, weight, dx, n)
+function _mhy_deposit!(flag, count, raw, x, v, weight, dx, n, shape)
     p = _mes_index()
     if p <= count && !_mes_failed(flag)
         @inbounds begin
-            i, j, fraction, valid = _mhy_cic(x[p], dx, n)
+            nodes, weights, valid = _mhy_stencil(shape, flag, x[p], dx, n)
             if !valid
                 _mes_mark!(flag)
                 return nothing
@@ -117,11 +135,9 @@ function _mhy_deposit!(flag, count, raw, x, v, weight, dx, n)
             amplitude = weight[p]
             ops = _MetalYeeBorisOps(flag)
             factors = (amplitude, ntuple(c -> _MES._scalar_mul(ops, amplitude, v[c][p]), Val(3))...)
-            for c = 1:4
-                left = _MES._scalar_mul(ops, factors[c], 1.0f0 - fraction)
-                right = _MES._scalar_mul(ops, factors[c], fraction)
-                _mes_scatter!(flag, raw[c], i, left)
-                _mes_scatter!(flag, raw[c], j, right)
+            for c = 1:4, o in eachindex(weights)
+                value = _MES._scalar_mul(ops, factors[c], weights[o])
+                _mes_scatter!(flag, raw[c], nodes[o], value)
             end
         end
     end

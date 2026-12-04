@@ -5,9 +5,26 @@ const _AYHYM_CHECKPOINT_POLICY = :periodic_prescribed_density_latest_transition_
 const _AYHYM_PATH_CHECKPOINT_POLICY = :periodic_path_density_latest_transition_v1
 const _AYHYM_REGRID_CHECKPOINT_FIELDS =
     (_AYHYM_CHECKPOINT_FIELDS..., :origin, :meshes, :mesh_work, :last_regrid)
+const _AYHYM_REGRID_REPORT_FIELDS = (
+    :time,
+    :step,
+    :before_refinements,
+    :after_refinements,
+    :magnetic_energy_before,
+    :magnetic_energy_after,
+    :mesh_work,
+)
 const _AYHYM_REGRID_CHECKPOINT_POLICY = :periodic_completed_remesh_v1
 
-function _ayhym_checkpoint_format(operator, density, heating::Bool, diffusion, external_heat)
+function _ayhym_checkpoint_format(
+    operator,
+    density,
+    heating::Bool,
+    diffusion,
+    external_heat,
+    electron_pressure = nothing,
+)
+    electron_pressure === nothing || return (37, :periodic_barotropic_path_density_v1)
     if external_heat !== nothing
         if external_heat.envelope !== nothing
             return density isa AdaptiveYeePathIonDensity ?
@@ -68,7 +85,8 @@ function _ayhym_checkpoint_format(operator, density, heating::Bool, diffusion, e
     return (1, _AYHYM_CHECKPOINT_POLICY)
 end
 
-function _ayhym_regrid_format(operator, heating::Bool, diffusion, external_heat)
+function _ayhym_regrid_format(operator, heating::Bool, diffusion, external_heat, pressure = nothing)
+    pressure === nothing || return (38, :periodic_barotropic_completed_remesh_v1)
     if external_heat !== nothing
         return external_heat.envelope === nothing ?
                (33, :periodic_external_electron_heat_completed_remesh_v1) :
@@ -107,6 +125,7 @@ function _ayhym_configuration(
     heating::Bool = false,
     diffusion::Union{Nothing,_AYHYMHeatDiffusion} = nothing,
     external_heat::Union{Nothing,_AYHYMExternalHeating} = nothing,
+    electron_pressure::Union{Nothing,_CompositeQ} = nothing,
 ) where {T}
     topology = operator.topology
     geometry = (;
@@ -125,6 +144,7 @@ function _ayhym_configuration(
     end
     resistivity = operator._resistivity
     resistivity === nothing || (configuration = (; configuration..., resistivity))
+    electron_pressure === nothing || (configuration = (; configuration..., electron_pressure))
     if external_heat !== nothing
         configuration = (;
             configuration...,
@@ -176,6 +196,7 @@ function _ayhym_configuration(context::_AdaptiveYeeHybridContext, dt, controls)
         heating = context.phase.electron_heat !== nothing,
         diffusion = context.diffusion,
         external_heat = context.external_heat,
+        electron_pressure = _ayhy_pressure_setting(context.pressure),
     )
 end
 
@@ -188,6 +209,7 @@ function _ayhym_fixed_checkpoint(context, dt, controls)
         context.phase.electron_heat !== nothing,
         context.diffusion,
         context.external_heat,
+        _ayhy_pressure_setting(context.pressure),
     )
     return (
         integrator = :adaptive_yee_hybrid_pic,
@@ -209,8 +231,9 @@ function _ayhym_checkpoint_snapshot(model)
         context.phase.electron_heat !== nothing,
         context.diffusion,
         context.external_heat,
+        context.pressure,
     )
-    return deepcopy((
+    snapshot = (
         integrator = :adaptive_yee_hybrid_pic,
         schema_version = schema_version,
         policy = policy,
@@ -220,7 +243,14 @@ function _ayhym_checkpoint_snapshot(model)
         meshes = remesh.meshes,
         mesh_work = remesh.mesh_work,
         last_regrid = _ayhym_regrid_report(remesh.last),
-    ))
+    )
+    if context.pressure !== nothing
+        pressure_mesh_work = remesh.pressure_mesh_work
+        pressure_mesh_work === nothing &&
+            throw(ArgumentError("adaptive Yee barotropic checkpoint lacks pressure mesh work"))
+        snapshot = (; snapshot..., pressure_mesh_work)
+    end
+    return deepcopy(snapshot)
 end
 
 function _checkpoint_state(model::AdaptiveYeeHybridPIC)
@@ -299,6 +329,7 @@ function _ayhym_checkpoint_validate_storage(
     heating::Bool = false,
     diffusion = nothing,
     external_heat = nothing,
+    electron_pressure = nothing,
 ) where {T}
     fields = _AYHYM_COMMON_PHASE_FIELDS
     if density isa AdaptiveYeePathIonDensity
@@ -320,6 +351,7 @@ function _ayhym_checkpoint_validate_storage(
         heating || throw(ArgumentError("adaptive Yee checkpoint diffusion requires electron heat"))
         fields = (fields..., :electron_diffusion)
     end
+    electron_pressure === nothing || (fields = (fields..., :electron_pressure))
     phase_fields = (fields..., :previous)
     _validate_checkpoint_container(phase, phase_fields)
     keys(phase) == phase_fields ||
@@ -348,6 +380,18 @@ function _ayhym_checkpoint_validate_storage(
 
     topology = operator.topology
     _ayhi_magnetic_values(operator, phase.magnetic)
+    if electron_pressure !== nothing
+        pressure = phase.electron_pressure
+        pressure isa _AdaptiveYeePressureReceipt &&
+            length(pressure.electric) == length(topology.edges) &&
+            all(isfinite, pressure.electric) &&
+            0 < pressure.energy_before &&
+            0 < pressure.energy_after &&
+            pressure.energy_after - pressure.energy_before == pressure.energy_change &&
+            pressure.ion_work == -pressure.energy_change &&
+            (!remesh || (iszero(pressure.energy_change) && iszero(pressure.coupled_energy_change))) ||
+            throw(ArgumentError("adaptive Yee checkpoint pressure state or work differs"))
+    end
     length(phase.electric) == length(topology.edges) && all(isfinite, phase.electric) ||
         throw(ArgumentError("adaptive Yee hybrid checkpoint electric cochain differs"))
     joule_work = zero(_CompositeQ)
@@ -424,10 +468,18 @@ function _ayhym_fixed_checkpoint_candidate(
     heating::Bool = false,
     diffusion = nothing,
     external_heat = nothing,
+    pressure = nothing,
 ) where {T}
     _validate_checkpoint_container(saved, _AYHYM_CHECKPOINT_FIELDS)
-    schema_version, policy =
-        _ayhym_checkpoint_format(operator, density, heating, diffusion, external_heat)
+    electron_pressure = _ayhy_pressure_setting(pressure)
+    schema_version, policy = _ayhym_checkpoint_format(
+        operator,
+        density,
+        heating,
+        diffusion,
+        external_heat,
+        electron_pressure,
+    )
     keys(saved) == _AYHYM_CHECKPOINT_FIELDS &&
         saved.integrator === :adaptive_yee_hybrid_pic &&
         saved.schema_version === schema_version &&
@@ -442,6 +494,7 @@ function _ayhym_fixed_checkpoint_candidate(
         heating,
         diffusion,
         external_heat,
+        electron_pressure,
     )
     typeof(saved.configuration) === typeof(expected) && isequal(saved.configuration, expected) ||
         throw(ArgumentError("adaptive Yee hybrid checkpoint configuration differs"))
@@ -455,6 +508,7 @@ function _ayhym_fixed_checkpoint_candidate(
         heating,
         diffusion,
         external_heat,
+        electron_pressure,
     )
     isequal(phase.time, _fixed_step_replayed_time(dt, phase.step)) ||
         throw(ArgumentError("adaptive Yee hybrid checkpoint clock differs from fixed-step replay"))
@@ -467,8 +521,16 @@ function _ayhym_fixed_checkpoint_candidate(
     transfer = nothing
     if input === nothing
         previous = nothing
-        solved =
-            _ayhym_solve(operator, coupling, density, controls, phase.magnetic, phase.ions, zero(T))
+        solved = _ayhym_solve(
+            operator,
+            coupling,
+            density,
+            controls,
+            phase.magnetic,
+            phase.ions,
+            zero(T);
+            pressure,
+        )
         heat === nothing || (electron_heat = _ayhym_stationary_heat(copy(heat.energy)))
         transfer = _ayhym_stationary_diffusion(diffusion)
     else
@@ -482,6 +544,7 @@ function _ayhym_fixed_checkpoint_candidate(
             previous.ions,
             dt;
             heating,
+            pressure,
         )
         if heat !== nothing
             energy = heat.previous::Vector{_CompositeQ}
@@ -508,18 +571,21 @@ function _ayhym_fixed_checkpoint_candidate(
         nothing,
         diffusion,
         external_heat,
+        pressure,
     )
 end
 
 function _ayhym_regrid_origin(origin, target::_AdaptiveYeeHybridContext{T}, dt, controls) where {T}
     _validate_checkpoint_container(origin, _AYHYM_CHECKPOINT_FIELDS)
     heating = target.phase.electron_heat !== nothing
+    coefficient = _ayhy_pressure_setting(target.pressure)
     version, policy = _ayhym_checkpoint_format(
         target.operator,
         target.density,
         heating,
         target.diffusion,
         target.external_heat,
+        coefficient,
     )
     keys(origin) == _AYHYM_CHECKPOINT_FIELDS &&
         origin.integrator === :adaptive_yee_hybrid_pic &&
@@ -556,6 +622,7 @@ function _ayhym_regrid_origin(origin, target::_AdaptiveYeeHybridContext{T}, dt, 
     density = _ayhym_density(input, length(mesh.addresses))
     diffusion = _ayhym_rebuild_heat_diffusion(coupling.mesh, dt, target.diffusion)
     external_heat = _ayhym_rebuild_heat_power(coupling.mesh, dt, target.external_heat)
+    pressure = _ayhym_build_pressure(operator, coupling, density, coefficient)
     return _ayhym_fixed_checkpoint_candidate(
         origin,
         operator,
@@ -566,6 +633,7 @@ function _ayhym_regrid_origin(origin, target::_AdaptiveYeeHybridContext{T}, dt, 
         heating,
         diffusion,
         external_heat,
+        pressure,
     )
 end
 
@@ -575,11 +643,21 @@ function _ayhym_regrid_checkpoint_candidate(
     dt,
     controls,
 ) where {T}
-    _validate_checkpoint_container(saved, _AYHYM_REGRID_CHECKPOINT_FIELDS)
+    electron_pressure = _ayhy_pressure_setting(target.pressure)
+    active_pressure = electron_pressure !== nothing
+    fields =
+        active_pressure ? (_AYHYM_REGRID_CHECKPOINT_FIELDS..., :pressure_mesh_work) :
+        _AYHYM_REGRID_CHECKPOINT_FIELDS
+    _validate_checkpoint_container(saved, fields)
     heating = target.phase.electron_heat !== nothing
-    schema_version, policy =
-        _ayhym_regrid_format(target.operator, heating, target.diffusion, target.external_heat)
-    keys(saved) == _AYHYM_REGRID_CHECKPOINT_FIELDS &&
+    schema_version, policy = _ayhym_regrid_format(
+        target.operator,
+        heating,
+        target.diffusion,
+        target.external_heat,
+        target.pressure,
+    )
+    keys(saved) == fields &&
         saved.integrator === :adaptive_yee_hybrid_pic &&
         saved.schema_version === schema_version &&
         saved.policy === policy &&
@@ -602,8 +680,11 @@ function _ayhym_regrid_checkpoint_candidate(
         heating,
         diffusion = target.diffusion,
         external_heat = target.external_heat,
+        electron_pressure,
     )
-    report_fields = fieldnames(_AYHYMRegridReport{T})
+    report_fields =
+        active_pressure ? (_AYHYM_REGRID_REPORT_FIELDS..., :electron_pressure) :
+        _AYHYM_REGRID_REPORT_FIELDS
     report = saved.last_regrid
     _validate_checkpoint_container(report, report_fields)
     keys(report) == report_fields &&
@@ -620,6 +701,22 @@ function _ayhym_regrid_checkpoint_candidate(
         isfinite(report.magnetic_energy_after) &&
         isfinite(report.mesh_work) ||
         throw(ArgumentError("adaptive Yee hybrid remesh checkpoint receipt differs"))
+    pressure_mesh_work = if active_pressure
+        last = report.electron_pressure
+        cumulative = saved.pressure_mesh_work
+        last isa _AYHYMPressureMeshWork &&
+            all(isfinite, last) &&
+            0 < last.energy_before &&
+            0 < last.energy_after &&
+            last.mesh_work == last.energy_after - last.energy_before &&
+            cumulative isa _CompositeQ &&
+            isfinite(cumulative) || throw(
+            ArgumentError("adaptive Yee barotropic checkpoint has invalid pressure mesh work"),
+        )
+        cumulative
+    else
+        nothing
+    end
     isequal(phase.time, _fixed_step_replayed_time(dt, phase.step)) ||
         throw(ArgumentError("adaptive Yee hybrid remesh clock differs from fixed-step replay"))
 
@@ -636,6 +733,7 @@ function _ayhym_regrid_checkpoint_candidate(
     remesh = replay.remesh
     remesh !== nothing &&
         remesh.mesh_work == saved.mesh_work &&
+        remesh.pressure_mesh_work == pressure_mesh_work &&
         isequal(report, _ayhym_regrid_report(remesh.last)) &&
         isequal(expected, _ayhym_configuration(replay, dt, controls)) &&
         isequal(phase, _ayhym_checkpoint_phase(replay.phase)) ||
@@ -648,8 +746,13 @@ function _ayhym_checkpoint_candidate(saved, model::AdaptiveYeeHybridPIC{T}) wher
     _validate_checkpoint_container(saved, (:schema_version,))
     context = model._state[]
     heating = context.phase.electron_heat !== nothing
-    regrid_schema, _ =
-        _ayhym_regrid_format(context.operator, heating, context.diffusion, context.external_heat)
+    regrid_schema, _ = _ayhym_regrid_format(
+        context.operator,
+        heating,
+        context.diffusion,
+        context.external_heat,
+        context.pressure,
+    )
     if saved.schema_version === regrid_schema
         return _ayhym_regrid_checkpoint_candidate(saved, context, model.dt, model._controls)
     end
@@ -663,6 +766,7 @@ function _ayhym_checkpoint_candidate(saved, model::AdaptiveYeeHybridPIC{T}) wher
         heating,
         diffusion = context.diffusion,
         external_heat = context.external_heat,
+        pressure = context.pressure,
     )
 end
 

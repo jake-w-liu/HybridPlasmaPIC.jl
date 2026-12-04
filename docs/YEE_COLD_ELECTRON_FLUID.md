@@ -263,6 +263,15 @@ It leaves density, momentum and ion motion to their existing updates.
 The model reports the configured rate and the combined pressure-source
 storage receipt.
 
+For a state-dependent rate, set
+`electron_gyrotropization_rate=(coefficient=C, maximum_rate=νmax)`.
+The optional cap and local law `ν=C*n/θ^(3/2)` use the same represented
+density and `θ=tr(Π)/(3n)` as the isotropization rate. Each half-kick
+evaluates the rate after selecting its own local density and pressure
+operands. The target remains magnetic-axis gyrotropy and preserves
+the exact parallel pressure and trace. Diagnostics report the
+`electron_gyrotropization_law` configuration.
+
 For a magnetic field along x and an opening diagonal pressure
 `(5,4,2)`, the exact target has diagonal `(5,3,3)`. The half-kick
 keeps `Πxx=5` and contracts the rotated perpendicular deviator by `r`.
@@ -522,11 +531,11 @@ conduction, the saved pre-heat tensor supplies the closing input through
 replay. The closing density and magnetic field come from the carried state.
 Both raw and archive restore check the represented trace receipt of each
 source half-kick and the six replayed closing pressure components. Initial
-checkpoints carry no source operands. Scalar-rate models retain their
-existing payloads. Magnetic-axis relaxation uses schema 11. It binds
-the rate and replays the same opening and closing source operands,
-including the closing heat stage when present. The raw moments and stage
-tensors are rebuilt for the next step.
+checkpoints carry no source operands. Constant magnetic-axis relaxation
+uses schema 11. Schema 12 binds the state-dependent magnetic-axis law
+for fixed or mobile ions. Both verify the same opening and closing source
+operands, including the closing heat stage when present. The raw moments
+and stage tensors are rebuilt for the next step.
 
 Runtime qualification remains open for anisotropic wave speeds, magnetic
 rotation, transported off-diagonal pressure, pressure relaxation, tensor heat,

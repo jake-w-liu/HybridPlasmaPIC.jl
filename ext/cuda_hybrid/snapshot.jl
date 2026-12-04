@@ -54,7 +54,7 @@ function _ch_snapshot_locked(st, species)
         metadata = _ch_device_metadata(st) # Explicit snapshot boundary permits full transfer.
         saved = (
             integrator = :cuda_hybrid_d1,
-            schema = 1,
+            schema = _ch_schema(st.shape),
             policy = _CH_POLICY,
             configuration = st.configuration,
             metadata = metadata,

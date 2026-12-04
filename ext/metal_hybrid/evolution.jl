@@ -15,6 +15,7 @@ const _MHYMotion = @NamedTuple{x::_MESF, v::_MHYVector, midpoint::_MESF, predict
 
 mutable struct _ResidentMetalHybrid{C,D,W,R} <: _MES.MetalHybridStepper
     const configuration::C
+    const shape::Union{_MES.CIC,_MES.TSC}
     const device::D
     const species::Vector{_MESParticle}
     const fft::_MetalHybridFFT
@@ -80,6 +81,8 @@ end
 
 function _mhy_storage(st, species; bound = true)
     dev, cfg = st.device, st.configuration
+    cfg.coupling === _mhy_shape_tag(st.shape) ||
+        throw(ArgumentError("$_MHY_CONTEXT fixed coupling differs"))
     Metal.device() == dev ||
         throw(ArgumentError("$_MHY_CONTEXT operation requires its bound task device"))
     _MES._boris_accuracy_mode() ||
@@ -141,7 +144,10 @@ function _mhy_phase(cfg, time, step)
     return nothing
 end
 
-function _mhy_configuration(n, L, model, owners, dt, NB)
+_mhy_shape_tag(::_MES.CIC) = :nodal_cic
+_mhy_shape_tag(::_MES.TSC) = :nodal_tsc
+
+function _mhy_configuration(n, L, model, owners, dt, NB, shape = _MES.CIC())
     h = _mvm_parameter("hybrid dt", dt)
     NB > 0 && NB <= typemax(Int) || throw(ArgumentError("$_MHY_CONTEXT NB must be a positive Int"))
     nb = Int(NB)
@@ -188,7 +194,7 @@ function _mhy_configuration(n, L, model, owners, dt, NB)
         species = factors,
         half_kick = half_kick,
         spectral = :radix2_collocated_odd_symbol,
-        coupling = :nodal_cic,
+        coupling = _mhy_shape_tag(shape),
         motion = :leapfrog_boris_frozen_midpoint_and_carried_euler,
     )
     return cfg, tableau, modes
@@ -230,8 +236,10 @@ function _MES.metal_hybrid_stepper(
     species::AbstractVector;
     dt::Real,
     NB::Integer = 1,
+    shape = _MES.CIC(),
     B = nothing,
 )
+    shape isa Union{_MES.CIC,_MES.TSC} || throw(ArgumentError("$_MHY_CONTEXT requires CIC or TSC"))
     cells, length_x = only(n), only(L)
     2 <= cells <= _MES_GRID_LIMIT && ispow2(cells) ||
         throw(ArgumentError("$_MHY_CONTEXT requires a power-of-two grid in its Metal index range"))
@@ -255,7 +263,7 @@ function _MES.metal_hybrid_stepper(
             throw(ArgumentError("$_MHY_CONTEXT particle count exceeds its index range"))
         foreach(a -> _mes_storage_leaf(a, particles, dev; owner = _MHY_CONTEXT), _mes_binding(ps))
     end
-    cfg, tableau, modes = _mhy_configuration(count, length_x, model, owners, dt, NB)
+    cfg, tableau, modes = _mhy_configuration(count, length_x, model, owners, dt, NB, shape)
     return _mes_batch() do
         fields = _mhy_fields(count, _mhy_seed(B, count, dev))
         fft = _mhy_fft(count, modes)
@@ -268,6 +276,7 @@ function _MES.metal_hybrid_stepper(
         motion = _MHYMotion[_mhy_motion(length(ps.weight)) for ps in owners]
         st = _ResidentMetalHybrid(
             cfg,
+            shape,
             dev,
             owners,
             fft,
@@ -298,7 +307,7 @@ function _mhy_deposit_moments!(st, fields, positions, velocities, species)
     for (ps, x, v) in zip(species, positions, velocities)
         isempty(ps.weight) && continue
         foreach(a -> fill!(a, 0.0f0), raw)
-        _mes_launch!(st, _mhy_deposit!, length(x), raw, x, v, ps.weight, dx, n)
+        _mes_launch!(st, _mhy_deposit!, length(x), raw, x, v, ps.weight, dx, n, st.shape)
         _mes_launch!(st, _mhy_accumulate!, n, accumulated, raw, ps.q, dx)
     end
     _mes_launch!(st, _mhy_normalize!, n, fields.n, fields.ui, cfg.nfloor)
@@ -446,6 +455,7 @@ function _MES.step!(
                 L,
                 dx,
                 n,
+                st.shape,
                 Val(iszero(st.step)),
             )
         end
@@ -476,6 +486,7 @@ function _MES.step!(
                 cfg.half_kick[s],
                 dx,
                 n,
+                st.shape,
             )
         end
         _mhy_deposit_moments!(

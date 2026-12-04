@@ -182,6 +182,7 @@ struct _AdaptiveYeeHybridPhase{T}
     ohmic::Union{Nothing,_AYHYMOhmic}
     electron_heat::Union{Nothing,_AYHYMElectronHeat}
     electron_diffusion::Union{Nothing,Vector{_CompositeQ}}
+    electron_pressure::Union{Nothing,_AdaptiveYeePressureReceipt}
 
     function _AdaptiveYeeHybridPhase{T}(
         time::T,
@@ -197,6 +198,7 @@ struct _AdaptiveYeeHybridPhase{T}
         ohmic::Union{Nothing,_AYHYMOhmic},
         electron_heat::Union{Nothing,_AYHYMElectronHeat},
         electron_diffusion::Union{Nothing,Vector{_CompositeQ}},
+        electron_pressure::Union{Nothing,_AdaptiveYeePressureReceipt},
     ) where {T}
         return new{T}(
             time,
@@ -212,9 +214,13 @@ struct _AdaptiveYeeHybridPhase{T}
             ohmic,
             electron_heat,
             electron_diffusion,
+            electron_pressure,
         )
     end
 end
+
+const _AYHYMPressureMeshWork =
+    @NamedTuple{energy_before::_CompositeQ, energy_after::_CompositeQ, mesh_work::_CompositeQ}
 
 struct _AYHYMRegridReport{T}
     time::T
@@ -224,6 +230,7 @@ struct _AYHYMRegridReport{T}
     magnetic_energy_before::_CompositeQ
     magnetic_energy_after::_CompositeQ
     mesh_work::_CompositeQ
+    electron_pressure::Union{Nothing,_AYHYMPressureMeshWork}
 end
 
 struct _AYHYMPendingRegrid{T}
@@ -231,14 +238,16 @@ struct _AYHYMPendingRegrid{T}
     meshes::Vector{Tuple}
     last::_AYHYMRegridReport{T}
     mesh_work::_CompositeQ
+    pressure_mesh_work::Union{Nothing,_CompositeQ}
 
     function _AYHYMPendingRegrid(
         origin::NamedTuple,
         meshes::Vector{Tuple},
         last::_AYHYMRegridReport{T},
         mesh_work::_CompositeQ,
+        pressure_mesh_work::Union{Nothing,_CompositeQ},
     ) where {T}
-        return new{T}(origin, meshes, last, mesh_work)
+        return new{T}(origin, meshes, last, mesh_work, pressure_mesh_work)
     end
 end
 
@@ -250,6 +259,7 @@ struct _AdaptiveYeeHybridContext{T<:Union{Float32,Float64},N,C<:AdaptiveYeeCoupl
     remesh::Union{Nothing,_AYHYMPendingRegrid{T}}
     diffusion::Union{Nothing,_AYHYMHeatDiffusion}
     external_heat::Union{Nothing,_AYHYMExternalHeating}
+    pressure::Union{Nothing,_AdaptiveYeeBarotropicPressure{T}}
 end
 
 """
@@ -258,7 +268,7 @@ end
                          max_iterations, max_orbit_iterations, resistivity=nothing,
                          electron_heat=nothing, electron_diffusivity=nothing,
                          electron_heat_flux_cap=nothing, electron_heat_power_density=nothing,
-                         electron_heat_envelope=nothing)
+                         electron_heat_envelope=nothing, electron_pressure=nothing)
 
 Own a synchronized adaptive Yee Hall and mobile-ion phase on a fully
 periodic domain. Supply a fixed charge density or an
@@ -288,6 +298,10 @@ Set `electron_heat_flux_cap` to a positive finite maximum energy transfer
 per unit area and time. For tensor transport, each overlap uses its volume
 divided by the dominant-axis displacement as its projected area. The fixed
 interval must satisfy the diffusion positivity limit on every mesh.
+With ideal Hall and path ion density, a positive `electron_pressure`
+coefficient enables the conservative barotropic pressure law `p=κ*n²/2`
+without the separate heat reservoir. Regridding accounts for the
+electron energy change of the new nodal representation.
 """
 struct AdaptiveYeeHybridPIC{T<:Union{Float32,Float64},N}
     _controls::_AYHYMControls
@@ -907,6 +921,7 @@ function _ayhym_phase(
         get(solved, :ohmic, nothing),
         electron_heat,
         electron_diffusion,
+        get(solved, :electron_pressure, nothing),
     )
 end
 
@@ -928,6 +943,7 @@ function AdaptiveYeeHybridPIC(
     electron_heat_flux_cap::Union{Nothing,_AycScalar} = nothing,
     electron_heat_power_density::Union{Nothing,_AycScalar,AbstractArray{<:Real,3}} = nothing,
     electron_heat_envelope = nothing,
+    electron_pressure = nothing,
 ) where {T}
     _amv_mode(T)
     all(mesh.periodic_axes) ||
@@ -958,13 +974,19 @@ function AdaptiveYeeHybridPIC(
         operator._resistivity === nothing &&
         throw(ArgumentError("adaptive Yee electron heat requires resistivity or diffusion"))
     density = _ayhym_density(ion_charge_density, length(operator.topology.addresses))
-    initial = adaptive_yee_hybrid_step(
+    coefficient = _ayhy_pressure_coefficient(electron_pressure)
+    coefficient === nothing ||
+        heat === nothing ||
+        throw(ArgumentError("adaptive Yee barotropic pressure uses its own electron energy"))
+    pressure = _ayhym_build_pressure(operator, coupling, density, coefficient)
+    initial = _ayhy_step(
         operator,
         coupling,
         magnetic,
         ions,
         density,
-        zero(T);
+        zero(T),
+        pressure;
         edge_atol,
         face_atol,
         position_atol,
@@ -989,6 +1011,7 @@ function AdaptiveYeeHybridPIC(
         nothing,
         diffusion,
         external_heat,
+        pressure,
     )
     return AdaptiveYeeHybridPIC{T,typeof(density)}(
         controls,
@@ -1006,15 +1029,34 @@ end
 
 _ayhym_release(model) = (Threads.atomic_xchg!(model._busy, false); nothing)
 
-function _ayhym_solve(operator, coupling, density, controls, magnetic, ions, dt; heating = false)
+_ayhym_build_pressure(operator, coupling, density, ::Nothing) = nothing
+function _ayhym_build_pressure(operator, coupling, density, coefficient::_CompositeQ)
+    operator._resistivity === nothing ||
+        throw(ArgumentError("adaptive Yee barotropic pressure requires ideal Hall"))
+    background = _ayhy_prepare_density(operator, density)
+    return _ayhy_pressure_form(coupling, background, coefficient)
+end
+
+function _ayhym_solve(
+    operator,
+    coupling,
+    density,
+    controls,
+    magnetic,
+    ions,
+    dt;
+    heating = false,
+    pressure = nothing,
+)
     leaf_joule_work = heating && operator._resistivity !== nothing
-    return adaptive_yee_hybrid_step(
+    return _ayhy_step(
         operator,
         coupling,
         magnetic,
         ions,
         density,
-        dt;
+        dt,
+        pressure;
         controls...,
         leaf_joule_work,
     )
@@ -1035,9 +1077,16 @@ function _ayhym_advance(context::_AdaptiveYeeHybridContext, controls, stored_dt)
         old.ions,
         stored_dt;
         heating = heat !== nothing,
+        pressure = context.pressure,
     )
     solved.current.charge_before == old.current.charge_after ||
         throw(ArgumentError("adaptive Yee hybrid step does not start at its accepted charge"))
+    if old.electron_pressure !== nothing
+        pressure = get(solved, :electron_pressure, nothing)
+        pressure isa _AdaptiveYeePressureReceipt &&
+            pressure.energy_before == old.electron_pressure.energy_after ||
+            throw(ArgumentError("adaptive Yee pressure step does not start at its accepted energy"))
+    end
     previous = (; old.magnetic, old.ions)
     diffusion, external_heat = context.diffusion, context.external_heat
     resistive = operator._resistivity !== nothing
@@ -1061,6 +1110,7 @@ function _ayhym_advance(context::_AdaptiveYeeHybridContext, controls, stored_dt)
         nothing,
         diffusion,
         external_heat,
+        context.pressure,
     )
 end
 
@@ -1086,7 +1136,8 @@ function _ayhym_phase_data(s)
     density === nothing || (state = (; state..., density...))
     s.ohmic === nothing || (state = (; state..., s.ohmic))
     s.electron_heat === nothing || (state = (; state..., s.electron_heat))
-    return s.electron_diffusion === nothing ? state : (; state..., s.electron_diffusion)
+    s.electron_diffusion === nothing || (state = (; state..., s.electron_diffusion))
+    return s.electron_pressure === nothing ? state : (; state..., s.electron_pressure)
 end
 
 """Return a detached snapshot of the accepted fields, ions, charge and signed work."""
@@ -1113,6 +1164,15 @@ function adaptive_yee_hybrid_state(model::AdaptiveYeeHybridPIC)
         ohmic === nothing || (pending = (; pending..., last_physical_ohmic = ohmic))
         heat = get(remesh.origin.phase, :electron_heat, nothing)
         heat === nothing || (pending = (; pending..., last_physical_electron_heat = heat))
+        pressure_work = remesh.pressure_mesh_work
+        if pressure_work !== nothing
+            pending = (;
+                pending...,
+                remesh.pressure_mesh_work,
+                coupled_mesh_work = remesh.mesh_work + pressure_work,
+                last_physical_electron_pressure = remesh.origin.phase.electron_pressure,
+            )
+        end
         transfer = get(remesh.origin.phase, :electron_diffusion, nothing)
         return deepcopy(
             transfer === nothing ? pending :
