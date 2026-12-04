@@ -14,6 +14,33 @@ struct _SlabPairReport
     end
 end
 
+struct _SlabWeightedParallelPairReport
+    relaxed_pairs::NTuple{2,Int}
+    kinetic_rounding::_SlabPitchQ
+    field_energy_change::_SlabPitchQ
+    parallel_rounding::_SlabPitchQ
+    sampled_pairs::Int
+    representation_rejected_pairs::Int
+
+    function _SlabWeightedParallelPairReport(
+        relaxed_pairs::NTuple{2,Int},
+        kinetic_rounding::_SlabPitchQ,
+        field_energy_change::_SlabPitchQ,
+        parallel_rounding::_SlabPitchQ,
+        sampled_pairs::Int,
+        representation_rejected_pairs::Int,
+    )
+        return new(
+            relaxed_pairs,
+            kinetic_rounding,
+            field_energy_change,
+            parallel_rounding,
+            sampled_pairs,
+            representation_rejected_pairs,
+        )
+    end
+end
+
 struct _SlabMirrorPairReport
     relaxed_pairs::NTuple{2,Int}
     kinetic_rounding::_SlabPitchQ
@@ -103,6 +130,10 @@ _sg_parallel_em_pairs(pair::_SlabPairRelaxation) = pair.opening isa _SlabEMParal
 
 _sg_zero_pair_report(::Type{_SlabPairReport}) =
     _SlabPairReport((0, 0), zero(_SlabPitchQ), zero(_SlabPitchQ), zero(_SlabPitchQ))
+function _sg_zero_pair_report(::Type{_SlabWeightedParallelPairReport})
+    z = zero(_SlabPitchQ)
+    return _SlabWeightedParallelPairReport((0, 0), z, z, z, 0, 0)
+end
 _sg_zero_pair_report(::Type{_SlabMirrorPairReport}) = _SlabMirrorPairReport(
     (0, 0),
     zero(_SlabPitchQ),
@@ -163,7 +194,14 @@ function _sg_pair_setup(
     count = _sg_pair_workspace_length(counts, populations)
     inverse_cell_length = map((n, length) -> n / _exact_rational(length), g.n, g.L)
     perpendicular = mirror !== nothing || fixed_canonical
-    report = _sg_zero_pair_report(perpendicular ? _SlabMirrorPairReport : _SlabPairReport)
+    report_type = if parallel_exchange && weighted
+        _SlabWeightedParallelPairReport
+    elseif perpendicular
+        _SlabMirrorPairReport
+    else
+        _SlabPairReport
+    end
+    report = _sg_zero_pair_report(report_type)
     opening = if parallel_exchange
         _SlabEMParallelPairInputs([zeros(T, n) for n in counts], deepcopy(rng))
     elseif fixed_canonical
@@ -194,8 +232,8 @@ end
 function _sg_collision_law(::Type{T}, work::_SlabPairRelaxation, h) where {T}
     rate_time = _exact_rational(work.rate) * _exact_rational(h)
     probability = if _sg_parallel_em_pairs(work)
-        # Successive exchanges are an involution. The pair changes exactly
-        # when a rate-time Poisson count is odd.
+        # The reversible exchange proposal is an involution. Draw the
+        # probability that the rate-time Poisson count is odd.
         -expm1(-_from_exact(T, 2rate_time)) / 2
     else
         -expm1(-_from_exact(T, rate_time / 2))
@@ -205,15 +243,48 @@ function _sg_collision_law(::Type{T}, work::_SlabPairRelaxation, h) where {T}
     return probability
 end
 
+function _sg_weighted_ring_exchange(
+    va::T,
+    vb::T,
+    weight_a::T,
+    weight_b::T,
+    mass::T,
+    shift::_SlabEMQ,
+) where {T<:Union{Float32,Float64}}
+    Q = _exact_rational
+    ua, ub, wa, wb = Q(va), Q(vb), Q(weight_a), Q(weight_b)
+    twice_mean = 2 * (wa * ua + wb * ub) / (wa + wb)
+    target_a, target_b = twice_mean - ua, twice_mean - ub
+    a, b = _from_exact(T, target_a), _from_exact(T, target_b)
+    isfinite(a) && isfinite(b) && Q(a) == target_a && Q(b) == target_b || return nothing
+    # Exact targets make the reverse rational map return the original values.
+    # Check the store too, since rational zero carries no sign bit.
+    isequal(_from_exact(T, twice_mean - Q(a)), va) &&
+        isequal(_from_exact(T, twice_mean - Q(b)), vb) || return nothing
+
+    before_a, before_b = _from_exact(T, ua - shift), _from_exact(T, ub - shift)
+    after_a, after_b = _from_exact(T, target_a - shift), _from_exact(T, target_b - shift)
+    all(isfinite, (before_a, before_b, after_a, after_b)) || return nothing
+    ma, mb, na, nb = Q(before_a), Q(before_b), Q(after_a), Q(after_b)
+    # Equal ring rows and exact canonical momentum fix the solved potential.
+    # Its rounded mechanical row must also preserve the complete current.
+    iszero(wa * (na - ma) + wb * (nb - mb)) || return nothing
+    rounding = Q(mass) * (wa * (na^2 - ma^2) + wb * (nb^2 - mb^2)) / 2
+    return (; a, b, rounding)
+end
+
 function _sg_parallel_ring_pairs!(
     em::_SlabGyroEM{T},
     owners::Vector{GyrocentreSet{T}},
     magnetic_moments::Vector{Vector{T}},
     stage::Vector{_SlabGyroStage{T}},
-    rng::Random.Xoshiro,
+    work::_SlabPairRelaxation{T,R},
     probability::T,
-) where {T}
-    count = 0
+) where {T,R}
+    rng = work.trial_rng
+    weighted = R === _SlabWeightedParallelPairReport
+    count = sampled = rejected = 0
+    kinetic_rounding = zero(_SlabPitchQ)
     for (k, population) in enumerate(owners)
         state, moments = stage[k], magnetic_moments[k]
         groups = Vector{Vector{Int}}()
@@ -240,14 +311,31 @@ function _sg_parallel_ring_pairs!(
                     continue
                 end
                 rand(rng, T) < probability || continue
+                weighted && (sampled = Base.checked_add(sampled, 1))
                 va, vb = state.vpar[a], state.vpar[b]
                 isequal(va, vb) && continue
-                state.vpar[a], state.vpar[b] = vb, va
+                if weighted && population.weight[a] != population.weight[b]
+                    wa, wb = population.weight[a], population.weight[b]
+                    charge_to_mass = _exact_rational(population.q) / _exact_rational(population.m)
+                    shift = charge_to_mass * _sg_em_ring_value(em.rows[k][a], em.projected)
+                    exchange = _sg_weighted_ring_exchange(va, vb, wa, wb, population.m, shift)
+                    if exchange === nothing
+                        rejected = Base.checked_add(rejected, 1)
+                        continue
+                    end
+                    state.vpar[a], state.vpar[b] = exchange.a, exchange.b
+                    kinetic_rounding += exchange.rounding
+                else
+                    state.vpar[a], state.vpar[b] = vb, va
+                end
                 count = Base.checked_add(count, 1)
             end
         end
     end
     z = zero(_SlabPitchQ)
+    if weighted
+        return _SlabWeightedParallelPairReport((0, count), kinetic_rounding, z, z, sampled, rejected)
+    end
     return _SlabPairReport((0, count), z, z, z)
 end
 

@@ -462,6 +462,12 @@ function _sg_em_solve!(
     return nothing
 end
 
+function _sg_em_parallel_pair_opening!(em::_SlabGyroEM, st, stage)
+    _sg_em_solve!(em, st, map(pop -> pop.vpar, stage); skin = true)
+    _sg_em_project!(em.projected, em.trial_apar)
+    return nothing
+end
+
 function _sg_em_mechanical!(st, stage)
     em, T = st.electromagnetic, eltype(st.phi)
     Q = _exact_rational

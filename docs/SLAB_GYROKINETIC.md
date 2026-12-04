@@ -756,20 +756,22 @@ change.
 With electromagnetic finite-Larmor averaging, select
 `pair_collision_law=:fixed_ring_parallel`, a positive
 `pair_collision_rate` and an explicit `collision_rng::Xoshiro`.
-Each population requires equal positive macro weights within its own
-pairing pool. Only markers with positive weight and magnetic moment
-participate. A pair shares an identical exact sparse ring gather and
+The default `:equal` policy requires equal positive macro weights within
+each population's pairing pool. The opt-in `:weighted` policy also admits
+unequal positive weights as described below. Only markers with positive
+weight and magnetic moment participate. A pair shares an identical exact sparse ring gather and
 adjoint row. The comparison uses the full node and weight inventory
 after periodic folding. Each marker retains its position and moment.
 
 After the RK4 mover, group and shuffle eligible markers within each
 population by their equal rows and pair neighbors in the shuffled order.
 A pair with identical positions and moments would only relabel markers
-and is skipped. The selected pair exchanges its two stored canonical
-parallel velocities. For a pair selected for duration `h` at rate `ν`,
-the exchange probability is `(1-exp(-2νh))/2`. This is the probability
-of an odd number of Poisson exchanges, because two exchanges restore
-the opening state. The selection is independent of parallel velocity.
+and is skipped. An equal-weight selected pair swaps its two stored
+canonical parallel velocities. Over duration `h` with proposal rate `ν`,
+the Bernoulli probability is `(1-exp(-2νh))/2`. This is the probability
+of an odd number of Poisson exchanges, because two admitted exchanges
+restore the opening state. The shuffle and Bernoulli draws are independent
+of parallel velocity.
 `last_pair_collision.relaxed_pairs` records zero opening exchanges and
 the number of actual endpoint exchanges.
 
@@ -787,6 +789,38 @@ unit square transverse periodic box with `nring=4`, `B0=q=m=1` and
 `(1/8,1/8)` and `(5/8,5/8)` each sample periodic points
 `(5/8,1/8)` and `(1/8,5/8)` twice. They have the same row but their
 parallel velocities belong to different spatial positions.
+
+For unequal weights in one population, add `pair_collision_weighting=:weighted`
+to the fixed-ring configuration. With canonical parallel velocities `Uₐ`
+and `Uᵦ`, the source reflects both about their weighted mean
+`Ū = (wₐ Uₐ + wᵦ Uᵦ)/(wₐ+wᵦ)`, giving `U′ = 2Ū − U`. The weights
+are proportional to the markers' macro masses because both markers
+belong to the same population. The reflection preserves the weighted mean,
+reverses the relative velocity and has unit absolute Jacobian. This is a
+parallel elastic exchange of weighted markers on the fixed rings.
+
+The source uses the vector potential solved from the pre-exchange canonical
+velocities at the RK4 endpoint. Exact equal ring rows give both markers
+the same mechanical offset `(q/m) G(A∥)`. Their reflected canonical velocities
+must store exactly and reverse to the original bits. With the common offset,
+the exact mechanical velocities have the same reflected form and preserve
+weighted momentum and parallel kinetic energy. The source also requires the
+rounded mechanical velocities to preserve the original weighted momentum.
+Consequently the canonical current and both original kinetic Ampère rows
+are unchanged, including their excluded current. Both fields and their
+energies stay fixed, along with marker positions and magnetic moments. The signed difference of the
+two stored weighted parallel kinetic energies is
+`last_pair_collision.kinetic_rounding`. The energy report subtracts this
+defect in `last_mover_energy_change`.
+
+A failed represented check leaves that pair unchanged and consumes its
+already scheduled draw. The phase-dependent rejection can lower the
+realized collision rate below the proposal law. In the weighted policy,
+`last_pair_collision.sampled_pairs` counts successful Bernoulli draws
+on eligible pairs. `representation_rejected_pairs` counts the subset
+declined by represented admission. Selected pairs with identical
+velocities leave the phase unchanged without a represented rejection.
+Weights, moments and marker identities remain fixed.
 
 For unequal ring rows, let `M = diag(w*m)`, let `D` apply the
 charge-to-mass-scaled ring gather from the projected field space, and let
@@ -893,13 +927,23 @@ Schema 17 saves the equal-ring parallel policy, rate, pre-exchange
 canonical velocities and Xoshiro state. Restore rebuilds the endpoint
 ring rows, repeats pairing and exchange with those original operands,
 checks the resulting canonical velocities and RNG, and validates the
-stored mechanical, Ampère and Hamiltonian phase. The destination must
-match the fixed magnetic moments.
+stored mechanical, Ampère and Hamiltonian phase. Schema 18 binds the
+weighted policy and additionally checks the recomputed opening potential,
+sampled and rejected counts, and signed kinetic rounding. Both schemas
+require the exact fixed weights and magnetic moments to match the
+destination. Raw and archive restore replay before publishing any
+of the incoming phase.
+
 Hosted qualification should exercise the distinct-centre construction,
-exact charge, current and Hamiltonian equality, RNG rollback after a
-rejected solve, and raw and archive replay from the original canonical
-rows. Also check that unequal ring rows skip exchange while retaining
-the ordinary finite-Larmor field evolution.
+exact charge, current and Hamiltonian equality for equal weights, and
+a weighted reflection of canonical velocities `(0,3)` to `(4,1)`
+for weights `(1,2)` and zero common offset. With those weights, `(0,1)`
+gives nonbinary canonical targets. With `(0,3)` and a Float64 mechanical
+offset of `2⁻⁵²`, canonical storage is exact and the rounded mechanical
+momentum check rejects. Check reverse-bit admission, kinetic rounding and
+current at nonzero offsets, RNG rollback after a rejected solve, and raw
+and archive replay from the original canonical rows. Unequal ring rows should retain ordinary finite-Larmor
+field evolution.
 
 Equal-weight constant-guide pair relaxation uses schema 9. The payload
 binds the pair law and rate, the electron response and the polarization
