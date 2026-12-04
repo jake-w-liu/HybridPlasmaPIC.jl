@@ -156,8 +156,10 @@ _acq_full_tensor_material(::Dict{K,V}) where {K,V} = V <: Tuple{Vararg{Tuple}}
 @inline _acq_normal_displacement(value::_CompositeQ, field, axis) = value * field[axis]
 @inline _acq_normal_displacement(values::NTuple{D,_CompositeQ}, field, axis) where {D} =
     values[axis] * field[axis]
+# Field queries pad missing spatial components to three. The material
+# row supplies exactly the components represented in the physical mesh.
 @inline _acq_normal_displacement(tensor::_AcqFullPermittivity, field, axis) =
-    sum(d -> tensor[axis][d] * field[d], eachindex(tensor))
+    sum(pair -> first(pair) * last(pair), zip(tensor[axis], field))
 
 _acq_diagonal_material(value::_CompositeQ, ::Val{D}) where {D} = ntuple(_ -> value, Val(D))
 _acq_diagonal_material(value::NTuple{D,_CompositeQ}, ::Val{D}) where {D} = value

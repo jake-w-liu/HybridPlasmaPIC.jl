@@ -101,9 +101,10 @@ function _tah_pressure_source(st, pressure, I; flux = st.work.U[1][I])
     mesh = st.mesh
     side = I[1] == 1 ? 1 : I[1] == mesh.n[1] ? 2 : 0
     side == 0 && return zero(_CompositeQ), zero(_CompositeQ), 0
-    _, J = _tah_metric(mesh, I)
     normal = side == 1 ? -1 : 1
     incoming = max(-normal * _exact_rational(flux), zero(_CompositeQ))
+    iszero(incoming) && return incoming, incoming, side
+    _, J = _tah_metric(mesh, I)
     nu = incoming / (J * _exact_rational(mesh.op.sbp.H[I[1]]))
     reservoir = _tah_incoming_pressure(st.pressure_reservoir[side], I)
     source = -nu * (_exact_rational(pressure) - _exact_rational(reservoir))
