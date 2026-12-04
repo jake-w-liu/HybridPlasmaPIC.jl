@@ -240,7 +240,7 @@ function _aep_emit_particles!(
                 event.tag,
                 event.weight,
             )
-            _aep_record_capture!(capture, impact, ps, coupling)
+            _aep_record_capture!(model, capture, impact, ps, coupling)
             push!(events, impact)
             continue
         end

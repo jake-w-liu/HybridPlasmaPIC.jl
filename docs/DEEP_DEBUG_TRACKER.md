@@ -264,6 +264,14 @@ Source review traced the width-two merge, coincident neighbor ranks,
 both stage fields and publication rollback.
 [Multi-device source](CUDA_MPI_ELECTROSTATIC.md).
 
+Adaptive Yee capture and open modes now admit a fixed subset of PEC
+collectors. A first contact group must consist entirely of selected
+faces. This applies to resident and newborn work, while the prescribed
+emitter retains its own configuration. Schema 19 binds the selection
+around the original physical checkpoint and revalidates the contact
+group and face ledgers.
+[Selective collectors](ADAPTIVE_YEE_EMPIC.md#select-collecting-faces).
+
 The active implementation pass uses source and equation review. The
 new staged slices above still require the corresponding numerical,
 restart, resource and hardware checks after implementation.

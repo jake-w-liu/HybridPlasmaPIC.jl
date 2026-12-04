@@ -212,7 +212,7 @@ end
                     electric=nothing, magnetic=nothing, particle_boundary=:reject,
                     max_wall_contacts=4096, normal_restitution=((1, 1), (1, 1), (1, 1)),
                     wall_temperature=nothing, wall_seed=nothing, wall_velocity=nothing,
-                    thermal_inflow=nothing, wall_laws=nothing)
+                    thermal_inflow=nothing, wall_laws=nothing, collector_faces=nothing)
 
 Own a CPU 3D3V nonrelativistic particle and electromagnetic state on an
 adaptive Yee hierarchy. Positive relative permittivity and permeability take
@@ -233,7 +233,10 @@ The mixed policy selects each stationary face law with `wall_laws`.
 Periodic entries use `nothing`. At a grouped contact only the diffuse
 faces supply thermal samples, and every touched normal stays constrained.
 The capture policy stops drift at the first PEC contact, removes the particle,
-and retains its signed charge on the collector surface.
+and retains its signed charge on the collector surface. For capture or
+open boundaries, `collector_faces` can select the collecting PEC faces with
+lower/upper Boolean pairs in axis order. A flight that reaches any other
+face in its first contact group rejects the step.
 The open policy accepts prescribed emissions and optional thermal inflow
 from the collector. Each thermal flux is constant or a piecewise-linear
 profile `flux=(times=..., values=...)` that is zero outside its knots.
@@ -255,6 +258,7 @@ mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
     const wall_seed::Union{Nothing,UInt64}
     const wall_velocity::Union{Nothing,_AdaptiveYeeFaceVectors}
     const wall_laws::Union{Nothing,_AdaptiveYeeMixedWalls}
+    const collector_faces::Union{Nothing,NTuple{3,NTuple{2,Bool}}}
     const _thermal_inflow::Union{Nothing,_AdaptiveYeeThermalInflow{T}}
     _particles::Vector{_ElectrostaticHostParticle{3,T}}
     _candidate::Vector{_ElectrostaticHostParticle{3,T}}
@@ -290,6 +294,7 @@ mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
         wall_velocity = nothing,
         thermal_inflow = nothing,
         wall_laws = nothing,
+        collector_faces = nothing,
     ) where {T,R}
         isfinite(background_density) ||
             throw(ArgumentError("adaptive EMPIC background density must be finite"))
@@ -299,6 +304,11 @@ mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
         particle_boundary in (:capture, :open) &&
             all(coupling.topology.periodic_axes) &&
             throw(ArgumentError("adaptive EMPIC collection or emission requires a PEC face"))
+        collector = _aep_collector_configuration(
+            collector_faces,
+            particle_boundary,
+            coupling.topology.periodic_axes,
+        )
         mixed_walls, mixed_seed = _aep_mixed_wall_configuration(
             wall_laws,
             wall_seed,
@@ -361,6 +371,7 @@ mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
             seed,
             velocities,
             mixed_walls,
+            collector,
             thermal,
             _ElectrostaticHostParticle{3,T}[],
             _ElectrostaticHostParticle{3,T}[],
@@ -409,6 +420,35 @@ _aep_open(model) = model.particle_boundary === :open
 _aep_wall_trace(model) = model.particle_boundary !== :reject
 _aep_resident_wall_trace(model) = _aep_wall_trace(model) && !_aep_capture(model)
 _aep_face_index(side) = side < 0 ? 1 : 2
+
+function _aep_collector_configuration(faces, policy, periodic)
+    faces === nothing && return nothing
+    policy in (:capture, :open) ||
+        throw(ArgumentError("collector_faces requires capture or open adaptive EMPIC"))
+    faces isa NTuple{3,NTuple{2,Bool}} ||
+        throw(ArgumentError("collector_faces requires Boolean lower/upper pairs in axis order"))
+    for d = 1:3
+        periodic[d] && any(faces[d]) &&
+            throw(ArgumentError("adaptive EMPIC periodic faces cannot collect particles"))
+    end
+    default = map(p -> (!p, !p), periodic)
+    return faces == default ? nothing : faces
+end
+
+@inline function _aep_collecting_face(model, d, face)
+    selection = model.collector_faces
+    return selection === nothing ? !model.coupling.topology.periodic_axes[d] : selection[d][face]
+end
+
+function _aep_require_collecting_faces(model, sides)
+    model.collector_faces === nothing && return nothing
+    for d in eachindex(sides)
+        side = sides[d]
+        iszero(side) || _aep_collecting_face(model, d, _aep_face_index(side)) ||
+            throw(ArgumentError("adaptive EMPIC flight reached a PEC face outside collector_faces"))
+    end
+    return nothing
+end
 
 function _aep_wall_coefficients(coefficients, policy, periodic)
     return ntuple(3) do d
@@ -1272,7 +1312,8 @@ function _aep_stage_capture(capture::_AdaptiveYeeCaptureState)
     )
 end
 
-function _aep_record_capture!(capture, event, ps, coupling)
+function _aep_record_capture!(model, capture, event, ps, coupling)
+    _aep_require_collecting_faces(model, event.sides)
     amount = _aep_capture_amount(event, ps)
     s = event.population
     capture.counts[s] = Base.checked_add(capture.counts[s], 1)
@@ -1378,7 +1419,7 @@ function _aep_validate_capture_state(
             a.energy >= 0 &&
             (f == 1 ? a.momentum[d] <= 0 : a.momentum[d] >= 0) ||
             throw(ArgumentError("adaptive EMPIC capture face amounts are invalid"))
-        if iszero(total_count) || coupling.topology.periodic_axes[d]
+        if iszero(total_count) || !_aep_collecting_face(model, d, f)
             iszero(a.charge) && all(iszero, a.momentum) && iszero(a.energy) ||
                 throw(ArgumentError("adaptive EMPIC capture has a receipt on an inactive face"))
         end
@@ -1551,6 +1592,7 @@ function _aep_validate_capture_events(model, events, particles, step, dt, later,
         end
         contact === nothing &&
             throw(ArgumentError("adaptive EMPIC newborn capture has no exact PEC intersection"))
+        _aep_require_collecting_faces(model, contact.sides)
         contacts = count(!iszero, contact.sides)
         0 < contacts <= budget &&
             event.parameter == contact.parameter &&
@@ -1892,7 +1934,7 @@ function _aep_begin_particles!(
                         old.weight[p],
                     )
                     capture === model._capture && (capture = _aep_stage_capture(capture))
-                    _aep_record_capture!(capture, event, old, coupling)
+                    _aep_record_capture!(model, capture, event, old, coupling)
                     push!(events, event)
                     push!(removed[s], p)
                     if !iszero(charge)

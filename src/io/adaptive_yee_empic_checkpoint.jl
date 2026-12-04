@@ -152,6 +152,9 @@ function _aep_checkpoint_subcycle(
     )
 end
 
+const _AEP_SELECTIVE_COLLECTOR_FIELDS =
+    (:integrator, :schema_version, :policy, :collector_faces, :state)
+const _AEP_SELECTIVE_COLLECTOR_POLICY = :first_contact_selected_pec_faces_v19
 const _AEP_OHMIC_FIELDS = (:integrator, :schema_version, :policy, :state, :remesh)
 const _AEP_OHMIC_POLICY = :particle_and_material_current_weighted_midpoint_v13
 const _AEP_OHMIC_ENDPOINT_FIELDS = (:field, :charge, :material_charge, :last_current_work)
@@ -168,13 +171,23 @@ end
 
 function _aep_checkpoint_snapshot(model)
     state = _aep_checkpoint_payload(model)
-    model._sourced._material === nothing && return state
+    if model._sourced._material !== nothing
+        state = (
+            integrator = :adaptive_yee_empic,
+            schema_version = 13,
+            policy = _AEP_OHMIC_POLICY,
+            state = state,
+            remesh = deepcopy(model._ohmic_remesh),
+        )
+    end
+    selector = model.collector_faces
+    selector === nothing && return state
     return (
         integrator = :adaptive_yee_empic,
-        schema_version = 13,
-        policy = _AEP_OHMIC_POLICY,
+        schema_version = 19,
+        policy = _AEP_SELECTIVE_COLLECTOR_POLICY,
+        collector_faces = selector,
         state = state,
-        remesh = deepcopy(model._ohmic_remesh),
     )
 end
 
@@ -360,6 +373,17 @@ function _checkpoint_state(model::AdaptiveYeeEMPIC)
 end
 
 function _aep_unpack_checkpoint(saved, model)
+    faces = model.collector_faces
+    if faces !== nothing
+        _validate_checkpoint_container(saved, _AEP_SELECTIVE_COLLECTOR_FIELDS)
+        keys(saved) == _AEP_SELECTIVE_COLLECTOR_FIELDS &&
+            saved.integrator === :adaptive_yee_empic &&
+            saved.schema_version === 19 &&
+            saved.policy === _AEP_SELECTIVE_COLLECTOR_POLICY &&
+            saved.collector_faces === faces ||
+            throw(ArgumentError("adaptive EMPIC checkpoint collector_faces policy differs"))
+        saved = saved.state
+    end
     model._sourced._material === nothing && return saved, nothing
     _validate_checkpoint_container(saved, _AEP_OHMIC_FIELDS)
     keys(saved) == _AEP_OHMIC_FIELDS &&

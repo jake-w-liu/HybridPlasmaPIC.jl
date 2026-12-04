@@ -470,6 +470,20 @@ wall amounts. Grouped stepping stages every inner field, survivor and
 surface update privately and publishes only the completed batch. A
 failure leaves the previous fields, particles, surface and clock intact.
 
+### Select collecting faces
+
+Use `collector_faces=((xlow,xhigh),(ylow,yhigh),(zlow,zhigh))` with
+Boolean entries and `:capture` or `:open`. A true entry admits collection
+at that PEC face. Periodic entries must be false. A resident or newborn
+that reaches a false entry rejects the complete step. At a tied edge or
+corner, every reached face must be selected. The usual exact trajectory
+and cochain are retained for an admitted group.
+
+Emission can use PEC faces independently of this selection. The default
+collects on every PEC face. Schema 19 binds a restricted selector around
+the existing collector, open or material checkpoint state. It verifies the
+face amounts and each accepted contact on restore, including after regridding.
+
 ## Prescribed particle emission
 
 Use `particle_boundary=:open` to keep the capture law and allow
