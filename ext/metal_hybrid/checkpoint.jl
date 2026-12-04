@@ -34,7 +34,7 @@ function _MES._validate_checkpoint_state(s, st::_ResidentMetalHybrid)
     _mvm_checkpoint_record(s, _MHY_CHECKPOINT_KEYS; owner = _MHY_CONTEXT)
     cfg = st.configuration
     s.integrator === :metal_hybrid_d1 &&
-        s.schema === 1 &&
+        s.schema === _mes_schema(st.shape) &&
         typeof(s.configuration) === typeof(cfg) &&
         isequal(s.configuration, cfg) ||
         throw(ArgumentError("$_MHY_CONTEXT checkpoint family, schema or configuration differs"))
@@ -95,7 +95,7 @@ function _mhy_snapshot_locked(st)
         throw(ArgumentError("$_MHY_CONTEXT runtime provenance is unavailable"))
     saved = (
         integrator = :metal_hybrid_d1,
-        schema = 1,
+        schema = _mes_schema(st.shape),
         configuration = cfg,
         velocity_phase = iszero(st.step) ? :loaded_integer : :integer_fields_half_velocity,
         velocity_offset = iszero(st.step) ? 0.0f0 : -cfg.dt / 2.0f0,
