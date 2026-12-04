@@ -193,10 +193,11 @@ wavevector components keep their transverse current.
 Each inverse component scales its spectrum by an exact common odd denominator.
 Use the largest odd factor already present when all other odd factors divide
 it. Otherwise, build their least common multiple up to one additional
-potential binary band. The scaled spectrum is dyadic. The grid's normalized
-inverse supplies `1/N`, and division by the common denominator restores
-physical units before conversion to the field precision. The native path
-handles spectra whose exact common denominator exceeds the bound.
+potential binary band. The scaled spectrum is dyadic. A forward transform
+of the conjugated spectrum yields the real part of the unnormalized
+inverse. A single exact division by the common denominator times the cell
+count restores physical units before conversion to field precision. The
+native path handles spectra whose exact common denominator exceeds the bound.
 [Bound and arithmetic](EMPIC_RANGE_PLAN.md).
 
 The existing native FFT and modal order stays in use for ordinary data and
