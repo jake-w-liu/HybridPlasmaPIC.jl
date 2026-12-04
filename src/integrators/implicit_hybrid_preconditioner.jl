@@ -1,0 +1,193 @@
+struct _ImplicitHybridAdvectionInverse{S,W,T}
+    state::S
+    work::W
+    first_magnetic::Int
+    magnetic_gain::T
+    magnetic_active::Bool
+    pressure_active::Bool
+end
+
+function _implicit_hybrid_preconditioner_scale(st, input, magnitude::T, gain::T) where {T}
+    safe = SpectralOperators._fft_safe_magnitude(T, length(st.g.cbuf), gain)
+    scale = SpectralOperators._fft_input_scale(magnitude, safe)
+    if !isone(scale)
+        any(a -> any(x -> !iszero(x) && iszero(x / scale), a), input) &&
+            throw(_implicit_hybrid_failure(st, :hall_preconditioner_input))
+    end
+    return scale
+end
+
+function _implicit_hybrid_preconditioner_load!(st, hats, input, scale)
+    g = st.g
+    for c in eachindex(hats)
+        SpectralOperators._copy_fft_input!(g.cbuf, input[c], scale)
+        g.plan * g.cbuf
+        all(isfinite, g.cbuf) || throw(_implicit_hybrid_failure(st, :hall_preconditioner_fft))
+        copyto!(hats[c], g.cbuf)
+    end
+    return nothing
+end
+
+function _implicit_hybrid_preconditioner_store!(st, output, hats, scale)
+    g = st.g
+    for c in eachindex(hats)
+        copyto!(g.cbuf, hats[c])
+        g.iplan * g.cbuf
+        all(isfinite, g.cbuf) || throw(_implicit_hybrid_failure(st, :hall_preconditioner_fft))
+        SpectralOperators._store_fft_output!(output[c], g.cbuf, scale)
+        all(isfinite, output[c]) || throw(_implicit_hybrid_failure(st, :hall_preconditioner_output))
+    end
+    return nothing
+end
+
+function _implicit_hybrid_preconditioner_mix!(hats, inverse)
+    for j in eachindex(inverse)
+        a = inverse[j]
+        x, y, z = hats[1][j], hats[2][j], hats[3][j]
+        hats[1][j] = a[1] * x + a[2] * y + a[3] * z
+        hats[2][j] = a[4] * x + a[5] * y + a[6] * z
+        hats[3][j] = a[7] * x + a[8] * y + a[9] * z
+    end
+    return nothing
+end
+
+# The magnetic Jacobian keeps the longitudinal row equal to identity. In the
+# transverse plane its diagonal is z and its skew part is -[t×]. Its shear
+# from the longitudinal input is -im*u_perp*k'. The exact inverse of the
+# transverse row is (z*S + [t×])/(z²+|t|²), S = I-k*k'/|k|².
+function _implicit_hybrid_advective_mode(::Type{T}, k, flow, guide, cap, identity) where {T}
+    k2 = sum(abs2, k)
+    iszero(k2) && return identity, one(Complex{T})
+    flow_width = sum(abs, flow) * sum(abs, k)
+    u = flow_width > cap ? map(x -> x * cap / flow_width, flow) : flow
+    a = u[1] * k[1] + u[2] * k[2] + u[3] * k[3]
+    alpha = guide[1] * k[1] + guide[2] * k[2] + guide[3] * k[3]
+    t = map(x -> alpha * x, k)
+    hall_width = maximum(abs, t)
+    hall_width > cap && (t = map(x -> x * cap / hall_width, t))
+    all(iszero, u) && iszero(alpha) && return identity, one(Complex{T})
+
+    z = complex(one(a), a)
+    den = z * z + sum(abs2, t)
+    # Imaginary part is 2a. When it vanishes the real part is at least one.
+    den2 = abs2(den)
+    zq = zero(a)
+    tx, ty, tz = t
+    cross = (zq, -tz, ty, tz, zq, -tx, -ty, tx, zq)
+    ux, uy, uz = u
+    tu = (ty * uz - tz * uy, tz * ux - tx * uz, tx * uy - ty * ux)
+    transverse_flow = ntuple(i -> u[i] - a * k[i] / k2, Val(3))
+    magnetic = ntuple(Val(9)) do j
+        row, column = (j - 1) ÷ 3 + 1, (j - 1) % 3 + 1
+        parallel = k[row] * k[column] / k2
+        transverse = (row == column) - parallel
+        shear = (z * transverse_flow[row] + tu[row]) * k[column]
+        numerator = (z * transverse + cross[j] + im * shear) * conj(den)
+        return Complex{T}(
+            _from_exact(T, parallel + real(numerator) / den2),
+            _from_exact(T, imag(numerator) / den2),
+        )
+    end
+    pden = 1 + a * a
+    pressure = Complex{T}(_from_exact(T, 1 / pden), _from_exact(T, -a / pden))
+    return magnetic, pressure
+end
+
+function _implicit_hybrid_advection_inverse(
+    st::ImplicitHybridStepper{D,T},
+    work::_ImplicitHybridAdvectionWorkspace{D,T},
+) where {D,T}
+    g, w = st.g, st.work
+    # The base residual or accepted line search has already reconstructed this
+    # midpoint. GMRES's zero action does not overwrite its physical operands.
+    midpoint = w.midpoint
+    Q = _exact_rational
+    half = Q(w.h) / 2
+    cells = length(midpoint.n)
+    flow = map(u -> half * sum(Q, u) / cells, midpoint.ui)
+    hall_factor = half / sum(Q, midpoint.n)
+    guide = map(B -> hall_factor * sum(Q, B), midpoint.B)
+    all(iszero, flow) && all(iszero, guide) && return I
+    axes_k = _implicit_hybrid_preconditioner_axes(st)
+    cap = Q(inv(sqrt(sqrt(eps(T)))))
+    z = zero(Complex{T})
+    o = one(Complex{T})
+    identity = (o, z, z, z, o, z, z, z, o)
+    kzero = zero(Rational{BigInt})
+    order = LinearIndices(work.magnetic_inverse)
+    has_pressure = !isempty(work.pressure_inverse)
+    magnetic_active = pressure_active = false
+    max_coefficient = one(T)
+    for mode in CartesianIndices(work.magnetic_inverse)
+        partner = CartesianIndex(ntuple(d -> mode[d] == 1 ? 1 : g.n[d] - mode[d] + 2, Val(D)))
+        order[partner] < order[mode] && continue
+        k = ntuple(d -> d <= D ? axes_k[d][mode[d]] : kzero, Val(3))
+        magnetic, pressure = _implicit_hybrid_advective_mode(T, k, flow, guide, cap, identity)
+        work.magnetic_inverse[mode] = magnetic
+        work.magnetic_inverse[partner] = map(conj, magnetic)
+        magnetic_active |= magnetic != identity
+        for c in magnetic
+            max_coefficient = max(max_coefficient, abs(real(c)), abs(imag(c)))
+        end
+        if has_pressure
+            work.pressure_inverse[mode] = pressure
+            work.pressure_inverse[partner] = conj(pressure)
+            pressure_active |= pressure != o
+        end
+    end
+    magnetic_active || pressure_active || return I
+    # Each real/imaginary row has at most six products at this bound.
+    gain = T(12) * max_coefficient
+    isfinite(gain) || throw(_implicit_hybrid_failure(st, :hall_preconditioner_symbol))
+    return _ImplicitHybridAdvectionInverse(
+        st,
+        work,
+        3length(w.Ep[1]) + 1,
+        gain,
+        magnetic_active,
+        pressure_active,
+    )
+end
+
+function LinearAlgebra.mul!(
+    out::Vector{T},
+    N::_ImplicitHybridAdvectionInverse{<:ImplicitHybridStepper{D,T}},
+    src::Vector{T},
+) where {D,T}
+    st, work = N.state, N.work
+    g = st.g
+    length(out) == length(src) == length(st.work.z) ||
+        throw(DimensionMismatch("implicit hybrid advection inverse vector dimensions differ"))
+    copyto!(out, src)
+    cells = length(work.magnetic_inverse)
+    component(c) = (N.first_magnetic+(c-1)*cells):(N.first_magnetic+c*cells-1)
+    if N.magnetic_active
+        input = ntuple(c -> reshape(view(src, component(c)), g.n), Val(3))
+        magnitude = maximum(a -> maximum(abs, a), input)
+        isfinite(magnitude) || throw(_implicit_hybrid_failure(st, :hall_preconditioner_input))
+        if !all(a -> _implicit_hybrid_hall_odd_null(a, g.n), input)
+            scale = _implicit_hybrid_preconditioner_scale(st, input, magnitude, N.magnetic_gain)
+            hats = work.spectra
+            _implicit_hybrid_preconditioner_load!(st, hats, input, scale)
+            _implicit_hybrid_preconditioner_mix!(hats, work.magnetic_inverse)
+            target = ntuple(c -> reshape(view(out, component(c)), g.n), Val(3))
+            _implicit_hybrid_preconditioner_store!(st, target, hats, scale)
+        end
+    end
+    if N.pressure_active
+        input = reshape(view(src, component(4)), g.n)
+        magnitude = maximum(abs, input)
+        isfinite(magnitude) || throw(_implicit_hybrid_failure(st, :hall_preconditioner_input))
+        if !_implicit_hybrid_hall_odd_null(input, g.n)
+            scale = _implicit_hybrid_preconditioner_scale(st, (input,), magnitude, T(2))
+            hat = work.spectra[1]
+            _implicit_hybrid_preconditioner_load!(st, (hat,), (input,), scale)
+            for j in eachindex(hat, work.pressure_inverse)
+                hat[j] *= work.pressure_inverse[j]
+            end
+            target = reshape(view(out, component(4)), g.n)
+            _implicit_hybrid_preconditioner_store!(st, (target,), (hat,), scale)
+        end
+    end
+    return out
+end

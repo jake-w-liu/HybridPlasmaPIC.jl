@@ -145,8 +145,15 @@ struct _ImplicitHybridHallWorkspace{D,T}
     spectra::NTuple{3,Array{Complex{T},D}}
 end
 
+struct _ImplicitHybridAdvectionWorkspace{D,T}
+    magnetic_inverse::Array{NTuple{9,Complex{T}},D}
+    pressure_inverse::Array{Complex{T},D}
+    spectra::NTuple{3,Array{Complex{T},D}}
+end
+
 mutable struct _ImplicitHybridWorkspace{D,T}
     const hall::Union{Nothing,_ImplicitHybridHallWorkspace{D,T}}
+    const advection::Union{Nothing,_ImplicitHybridAdvectionWorkspace{D,T}}
     old::HybridFields{D,T}
     midpoint::HybridFields{D,T}
     endpoint::HybridFields{D,T}
@@ -262,6 +269,9 @@ function _implicit_hybrid_controls(
     )
 end
 
+_implicit_hybrid_preconditioned(w::_ImplicitHybridWorkspace) =
+    w.hall !== nothing || w.advection !== nothing
+
 function _implicit_hybrid_configuration(st::ImplicitHybridStepper{D,T}) where {D,T}
     nf = _implicit_hybrid_model(st.model, T)
     c = st.controls
@@ -299,6 +309,14 @@ function _implicit_hybrid_configuration(st::ImplicitHybridStepper{D,T}) where {D
             (
                 solver_policy = :newton_forward_jv_gmres_hall_right_armijo_v1,
                 preconditioner = :frozen_old_cell_mean_hall_v1,
+            ),
+        )
+    elseif st.work.advection !== nothing
+        configuration = merge(
+            configuration,
+            (
+                solver_policy = :newton_forward_jv_gmres_hall_advection_right_armijo_v1,
+                preconditioner = :accepted_midpoint_cell_mean_hall_advection_v1,
             ),
         )
     end
@@ -521,10 +539,16 @@ _implicit_hybrid_particle_arrays(species) =
     Tuple(a for ps in species for a in (ps.x..., ps.v..., ps.weight, ps.id, ps.tag))
 
 function _implicit_hybrid_work_arrays(w::_ImplicitHybridWorkspace)
-    hall = w.hall
-    hall_arrays = hall === nothing ? () : (hall.inverse, hall.spectra..., w.solver.p)
+    hall, advection = w.hall, w.advection
+    block_arrays = if hall !== nothing
+        (hall.inverse, hall.spectra..., w.solver.p)
+    elseif advection !== nothing
+        (advection.magnetic_inverse, advection.pressure_inverse, advection.spectra..., w.solver.p)
+    else
+        ()
+    end
     return (
-        hall_arrays...,
+        block_arrays...,
         _implicit_hybrid_field_arrays(w.old)...,
         _implicit_hybrid_field_arrays(w.midpoint)...,
         _implicit_hybrid_field_arrays(w.endpoint)...,
@@ -616,7 +640,18 @@ function _implicit_hybrid_storage(st::ImplicitHybridStepper{D,T}) where {D,T}
         all(a -> size(a) == g.n, (hall.inverse, hall.spectra...)) ||
             throw(DimensionMismatch("implicit hybrid Hall work dimensions differ"))
     end
-    _validate_gmres_workspace_layout(w.solver, n; right_preconditioned = hall !== nothing)
+    advection = w.advection
+    if advection !== nothing
+        all(a -> size(a) == g.n, (advection.magnetic_inverse, advection.spectra...)) ||
+            throw(DimensionMismatch("implicit hybrid advection work dimensions differ"))
+        size(advection.pressure_inverse) == size(w.pressure_rate) ||
+            throw(DimensionMismatch("implicit hybrid pressure inverse dimensions differ"))
+    end
+    _validate_gmres_workspace_layout(
+        w.solver,
+        n;
+        right_preconditioned = _implicit_hybrid_preconditioned(w),
+    )
     all(a -> length(a) == n, _gmres_workspace_vectors(w.solver)) ||
         throw(DimensionMismatch("implicit hybrid GMRES vector lengths differ"))
     all(
@@ -743,20 +778,29 @@ function _implicit_hybrid_workspace(
     particles,
     controls,
     pressure::Bool,
-    use_hall::Bool,
+    preconditioner::Symbol,
 ) where {D,T}
     vector() = ntuple(_ -> zeros(T, g.n), 3)
     particle_vector() = ntuple(_ -> zeros(T, particles), 3)
     n = _implicit_hybrid_dimension(g, particles, pressure)
-    hall = if use_hall
+    hall = if preconditioner === :hall
         inverse = Array{NTuple{9,T},D}(undef, g.n)
         spectra = ntuple(_ -> zeros(Complex{T}, g.n), 3)
         _ImplicitHybridHallWorkspace(inverse, spectra)
     else
         nothing
     end
+    advection = if preconditioner === :hall_advection
+        magnetic_inverse = Array{NTuple{9,Complex{T}},D}(undef, g.n)
+        pressure_inverse = zeros(Complex{T}, pressure ? g.n : ntuple(_ -> 0, D))
+        spectra = ntuple(_ -> zeros(Complex{T}, g.n), 3)
+        _ImplicitHybridAdvectionWorkspace(magnetic_inverse, pressure_inverse, spectra)
+    else
+        nothing
+    end
     return _ImplicitHybridWorkspace(
         hall,
+        advection,
         HybridFields{D,T}(g.n),
         HybridFields{D,T}(g.n),
         HybridFields{D,T}(g.n),
@@ -781,7 +825,12 @@ function _implicit_hybrid_workspace(
         zeros(T, n),
         zeros(T, n),
         zeros(T, n),
-        _implicit_hybrid_solver(T, n, controls.memory; right_preconditioned = use_hall),
+        _implicit_hybrid_solver(
+            T,
+            n,
+            controls.memory;
+            right_preconditioned = preconditioner !== :identity,
+        ),
         zero(T),
         one(T),
         one(T),
@@ -830,7 +879,7 @@ function _implicit_hybrid_reserve!(st::ImplicitHybridStepper{D,T}, species) wher
             T,
             n,
             st.controls.memory;
-            right_preconditioned = w.hall !== nothing,
+            right_preconditioned = _implicit_hybrid_preconditioned(w),
         )
     end
     return nothing
@@ -846,8 +895,10 @@ isothermal or independently evolving scalar electron pressure.
 Every ordinary Vector-backed positive-ion population is mobile. Seed `fields.B`
 and, for evolving electrons, nonnegative `fields.pe`, then call `init!` with
 full-time velocities. Use `preconditioner=:hall` to right-precondition the
-magnetic block with a frozen homogeneous Hall operator. The dimensionless
-solver defaults set bounded iteration and convergence policies. No leapfrog
+magnetic block with a frozen homogeneous Hall operator. Use
+`preconditioner=:hall_advection` to also include the homogeneous transport
+of magnetic field and evolving pressure at the current Newton base.
+The dimensionless solver defaults set bounded iteration and convergence policies. No leapfrog
 conversion, orbit averaging, transport, source or timestep fallback is provided.
 See `docs/IMPLICIT_HYBRID.md` for the represented residual and work limitations.
 """
@@ -866,9 +917,10 @@ function ImplicitHybridStepper(
     preconditioner = :identity,
 ) where {D,T}
     _implicit_hybrid_mode(T)
-    preconditioner === :identity ||
-        preconditioner === :hall ||
-        throw(ArgumentError("implicit hybrid preconditioner must be :identity or :hall"))
+    preconditioner isa Symbol && preconditioner in (:identity, :hall, :hall_advection) ||
+        throw(
+            ArgumentError("implicit hybrid preconditioner must be :identity, :hall or :hall_advection"),
+        )
     _implicit_hybrid_model(model, T)
     species isa Vector{<:ParticleSet{D,T}} &&
         all(ps -> ps isa _ElectrostaticHostParticle{D,T}, species) || throw(
@@ -902,7 +954,7 @@ function ImplicitHybridStepper(
             total,
             controls,
             model.closure isa EvolvingElectrons,
-            preconditioner === :hall,
+            preconditioner,
         ),
         Ref(false),
         Ref(zero(T)),
@@ -1155,25 +1207,31 @@ struct _ImplicitHybridHallInverse{S,W}
     first_magnetic::Int
 end
 
+function _implicit_hybrid_preconditioner_axes(st)
+    return map(st.g.ik) do axis
+        n = length(axis)
+        iszero(first(axis)) &&
+            all(k -> iszero(real(k)) && isfinite(imag(k)), axis) &&
+            all(i -> axis[i] == -axis[n-i+2], 2:n) ||
+            throw(_implicit_hybrid_failure(st, :hall_preconditioner_symbol))
+        return map(k -> _exact_rational(imag(k)), axis)
+    end
+end
+
 # The frozen Hall Jacobian is I - [t×] with t = h*(B̄⋅k)*k/(2n̄).
 # Use exact stored operands during setup. Capping the largest component of t
 # retains the rotation axis and bounds the inverse condition number.
 function _implicit_pic_right_preconditioner(st::ImplicitHybridStepper{D,T}) where {D,T}
     w, g = st.work, st.g
+    advection = w.advection
+    advection !== nothing && return _implicit_hybrid_advection_inverse(st, advection)
     hall = w.hall
     hall === nothing && return I
     Q = _exact_rational
     factor = Q(w.h) / (2 * sum(Q, w.old.n))
     guide = map(B -> factor * sum(Q, B), w.old.B)
     all(iszero, guide) && return I
-    axes_k = map(g.ik) do axis
-        n = length(axis)
-        iszero(first(axis)) &&
-            all(k -> iszero(real(k)) && isfinite(imag(k)), axis) &&
-            all(i -> axis[i] == -axis[n-i+2], 2:n) ||
-            throw(_implicit_hybrid_failure(st, :hall_preconditioner_symbol))
-        return map(k -> Q(imag(k)), axis)
-    end
+    axes_k = _implicit_hybrid_preconditioner_axes(st)
     cap = Q(inv(sqrt(eps(T))))
     zq = zero(Rational{BigInt})
     o, z = one(T), zero(T)
@@ -1246,39 +1304,16 @@ function LinearAlgebra.mul!(
     copyto!(out, src)
     all(a -> _implicit_hybrid_hall_odd_null(a, g.n), input) && return out
 
-    # The right inverse is applied between original-row evaluations. Use the
-    # canonical FFT plans on their own buffer and retain all three spectra in
-    # separately checked storage. The exact inverse has norm at most one.
-    safe = SpectralOperators._fft_safe_magnitude(T, cells, one(T))
-    scale = SpectralOperators._fft_input_scale(magnitude, safe)
-    if !isone(scale)
-        any(a -> any(x -> !iszero(x) && iszero(x / scale), a), input) &&
-            throw(_implicit_hybrid_failure(st, :hall_preconditioner_input))
-    end
+    scale = _implicit_hybrid_preconditioner_scale(st, input, magnitude, one(T))
     hats = hall.spectra
-    for c = 1:3
-        SpectralOperators._copy_fft_input!(g.cbuf, input[c], scale)
-        g.plan * g.cbuf
-        all(isfinite, g.cbuf) || throw(_implicit_hybrid_failure(st, :hall_preconditioner_fft))
-        copyto!(hats[c], g.cbuf)
-    end
-    for j in eachindex(hall.inverse)
-        a = hall.inverse[j]
-        x, y, z = hats[1][j], hats[2][j], hats[3][j]
-        hats[1][j] = a[1] * x + a[2] * y + a[3] * z
-        hats[2][j] = a[4] * x + a[5] * y + a[6] * z
-        hats[3][j] = a[7] * x + a[8] * y + a[9] * z
-    end
-    for c = 1:3
-        copyto!(g.cbuf, hats[c])
-        g.iplan * g.cbuf
-        all(isfinite, g.cbuf) || throw(_implicit_hybrid_failure(st, :hall_preconditioner_fft))
-        target = reshape(view(out, component(c)), g.n)
-        SpectralOperators._store_fft_output!(target, g.cbuf, scale)
-        all(isfinite, target) || throw(_implicit_hybrid_failure(st, :hall_preconditioner_output))
-    end
+    _implicit_hybrid_preconditioner_load!(st, hats, input, scale)
+    _implicit_hybrid_preconditioner_mix!(hats, hall.inverse)
+    target = ntuple(c -> reshape(view(out, component(c)), g.n), Val(3))
+    _implicit_hybrid_preconditioner_store!(st, target, hats, scale)
     return out
 end
+
+include("implicit_hybrid_preconditioner.jl")
 
 function _implicit_hybrid_solve!(st::ImplicitHybridStepper{D,T}) where {D,T}
     return _implicit_pic_solve!(st, T)

@@ -73,6 +73,8 @@ function _implicit_pic_jv!(out::Vector{T}, A::_ImplicitHybridJacobian, p::Vector
 end
 
 _implicit_pic_right_preconditioner(st) = I
+_implicit_pic_refresh_preconditioner(st) = false
+_implicit_pic_refresh_preconditioner(st::ImplicitHybridStepper) = st.work.advection !== nothing
 
 function _implicit_pic_solve!(
     st::Union{ImplicitHybridStepper,ImplicitEMPICStepper,ImplicitYeeEMPICStepper},
@@ -123,7 +125,9 @@ function _implicit_pic_solve!(
         delta = if zero_residual <= target
             w.zero
         else
-            iteration == 0 && (N = _implicit_pic_right_preconditioner(st))
+            if iteration == 0 || _implicit_pic_refresh_preconditioner(st)
+                N = _implicit_pic_right_preconditioner(st)
+            end
             Krylov.gmres!(
                 w.solver,
                 A,

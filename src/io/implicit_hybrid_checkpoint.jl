@@ -38,6 +38,7 @@ end
 
 function _implicit_hybrid_checkpoint_schema(st::ImplicitHybridStepper)
     closure_schema = st.model.closure isa EvolvingElectrons ? 2 : 1
+    st.work.advection !== nothing && return closure_schema + 4
     return st.work.hall === nothing ? closure_schema : closure_schema + 2
 end
 
@@ -199,7 +200,8 @@ Atomically save `:implicit_hybrid_midpoint` with complete public fields, ordered
 particles, synchronous clock/history, fixed physics and solver policy, and the
 last accepted scalar report. Identity preconditioning uses schemas 1 and 2 for
 isothermal and evolving pressure, respectively. Hall preconditioning uses
-schemas 3 and 4. Only initialized completed boundaries can be saved.
+schemas 3 and 4. Hall advection uses schemas 5 and 6. Only initialized
+completed boundaries can be saved.
 """
 function save_checkpoint(path::AbstractString, st::ImplicitHybridStepper, species::AbstractVector)
     _acquire_implicit_hybrid!(st)

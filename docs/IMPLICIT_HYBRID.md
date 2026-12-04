@@ -147,7 +147,7 @@ The constructor controls and defaults are:
 | `memory` | 20 | Restart basis limit, capped at the actual system dimension |
 | `max_backtrack` | 12 | Maximum halvings after alpha=1 |
 | `max_jv_shrink` | 8 | Maximum halvings of an inadmissible difference probe |
-| `preconditioner` | `:identity` | Use `:hall` to right-precondition the magnetic block |
+| `preconditioner` | `:identity` | `:hall` uses old-state Hall coefficients. `:hall_advection` uses current Newton midpoint Hall and transport coefficients. |
 
 These dimensionless defaults are engineering policy without calibration or a
 convergence guarantee. Tolerances must be finite, nonnegative and not both zero;
@@ -197,6 +197,44 @@ coordinates, so the fresh linear and nonlinear residual checks use the
 same physical rows and tolerances for both options. The frozen block
 approximates only homogeneous Hall propagation. Its iteration count and
 cost on inhomogeneous states remain to be measured.
+
+With `preconditioner=:hall_advection`, the cell means `Bbar`, `nbar`
+and `Ubar` of the current Newton base's represented midpoint magnetic
+field, charge density and normalized ion flow define a constant-coefficient
+approximation. These means are rebuilt before each Krylov solve and stay
+fixed throughout that solve. The represented odd Fourier wavevector is
+`k`. Set `u = (h/2)*Ubar`, `a = u⋅k` and
+`t = (h/(2*nbar))*(Bbar⋅k)*k`. The magnetic midpoint row is
+
+```text
+M_B = I + i*(a*I - u*k') - [t×].
+```
+
+The term `-i*u*k'` accounts for the divergence part of the linearized
+motional Faraday row. For general Krylov directions, the projection
+`P = k*k'/|k|²` gives `P*M_B = P`. The transverse solve retains the
+resulting shear from the longitudinal component. On that plane, with
+`S = I-P` and `z = 1+i*a`, the inverse is
+`(z*S+[t×])/(z²+|t|²)`. The denominator has imaginary part `2a` and
+is positive real when `a=0`. The independently evolving pressure row
+uses `1/(1+i*a)` for homogeneous advection. Frozen uniform density
+makes the pressure-gradient term curl-free and the perturbed Hall
+current divergence-free. Particle velocity directions pass through.
+Particle orbit response, density feedback and inhomogeneous pressure
+compression remain in the full residual.
+
+Before forming the inverse, each mode bounds `|t|∞` and
+`sum(abs,u)*sum(abs,k)` by `eps(T)^(-1/4)`. This scaling preserves
+the respective directions and bounds the shear and rotation in the
+preconditioner. The inverse coefficients use exact arithmetic on the
+stored means and derivative symbols, followed by rounding to grid
+precision. Opposite modes receive conjugate coefficients. Mean and
+represented odd-null modes are identity, with no FFT for an entirely
+odd-null input block. General active blocks use the checked resident
+Fourier work arrays. The magnetic block uses three forward and inverse
+transforms. The pressure block adds one of each and reuses one spectrum
+after magnetic output is materialized. The original linear and final
+nonlinear residual admission still uses the physical equations.
 
 Backtracking tries `alpha = 1, 1/2, ...` within its limit. A fresh admissible trial
 must meet `rho_trial <= (1-alpha/4)*rho_base` or already satisfy `tau`. An unchanged
@@ -317,8 +355,9 @@ single-midpoint represented-map method.
 `archive_run(path, st, species; rng_seed, ...)` and
 `load_archive!(st, species, path)` share `:implicit_hybrid_midpoint`, with unchanged
 identity schemas 1 and 2 for isothermal and evolving pressure, respectively.
-The Hall option uses schemas 3 and 4 for those respective closures and binds
-the right-preconditioning policy. Archive restore verifies the `load_run`
+The Hall option uses schemas 3 and 4 for those respective closures.
+Hall advection uses schemas 5 and 6. Each binds its right-preconditioning
+policy. Archive restore verifies the `load_run`
 checksum and delegates to the same guarded prepared restore.
 The existing atomic writer and schema-4 archive
 checksum remain the file owners. The seed is provenance; this family has no RNG.
@@ -336,8 +375,8 @@ strings and original Float64 model scalars. This lossless fixed signature retain
 no mutable BigFloat backing; it never replaces or parses a destination model.
 Different original gammas that round to the same grid gamma still mismatch.
 Identity schemas keep their original tuples and report layouts. The matching
-destination owns its FFT and GMRES scratch. The Hall coefficients are rebuilt
-at the next solve from its duration and restored physical boundary. Known
+destination owns its FFT and GMRES scratch. Each preconditioner's coefficients are rebuilt from the next solve's
+duration and physical state. The original checkpoint stores no coefficients. Known
 exact numeric pressure receipts have explicit type/norm/gamma/signed-identity
 checks. The fixed configuration goes through the canonical graph validator.
 
@@ -406,6 +445,9 @@ resource/performance budgets, and orbit-average and dissipative extensions.
 The Hall right preconditioner still needs an independent Fourier-mode inverse
 check, cold Hall and coupled-pressure convergence comparisons, null-mode and
 range cases on both precisions, and matching-schema raw/archive replay.
+Hall advection also needs an independent non-solenoidal magnetic inverse
+check, translated Hall and pressure wave cases, opposite and null Fourier
+mode checks, fixed-control restart, and matched-residual whole-call cost.
 Evolving-pressure source is now implemented; its new actual spatial,
 independent four-node pressure-row, two-way coupling, cold/positivity/failure,
 full schema2 raw/archive and original BigFloat coefficient controls remain
