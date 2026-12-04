@@ -222,6 +222,10 @@ boundary ledger keeps the birth and capture receipts under the same ID.
 All injections occur at the opening. This path uses the ordinary nonrelativistic species
 mover and the same fixed external timestep and rest bounds, with
 the latter also checked against the enlarged population.
+For a marker with `abs(vx) <= c`, the explicit Maxwell CFL restricts its
+first drift to less than one cell spacing. Opposite-plate capture exercises
+the represented open-boundary path in numerical regimes that permit faster
+markers relative to the configured field wave speed, such as reduced `c`.
 
 The opening stationary transfer uses the opposite sign of the
 cloud-to-plate capture row. For signed macroparticle charge `Q` its
