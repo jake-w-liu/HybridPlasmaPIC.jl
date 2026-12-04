@@ -432,10 +432,23 @@ The workspace root also contains the audit evidence and reference directories.
 The separate linked paper worktree was relocated intact into
 `.research-worktree-archive/`. The relocation is recorded in
 `workspace-cleanup/relocated-priority3-maintenance-20261204.jsonl`.
-HybridPlasmaPIC's temporary GitHub branches carry the pending candidate
-and source qualification. Twelve additional clean archived worktrees
-were removed after matching their changed file bytes to the published
-history and pinning their original tips and unique reflog commits.
+HybridPlasmaPIC has one local branch, `main`. Two temporary GitHub
+branches carry the full candidate and focused source qualification.
+The superseded qualifier `7b5a6695` was retired after all its jobs
+finished, and its exact tip remains archived. Three original annulus,
+orthotropic dielectric and radiating EMPIC worker checkouts were removed
+after pairing their patches with the reconciled versions on `main` and
+verifying their recovery refs. The original workspace-level workflow
+file was moved into the recovery archive with its hash preserved.
+The corresponding receipts are
+`retired-failed-qualification-ref-20261204.tsv`,
+`retired-original-model-worker-checkouts-20261204.jsonl` and
+`archived-workspace-root-workflow-20261204.json` under
+`workspace-cleanup/` in the primary Git directory.
+
+An earlier pass removed twelve clean archived worktrees after matching
+their changed file bytes to published history and pinning their original
+tips and unique reflog commits.
 The receipt is
 `workspace-cleanup/retired-exact-integrated-archived-workers-20261204.jsonl`
 in the primary Git directory. A subsequent pass retired three clean
@@ -2154,7 +2167,7 @@ performance review. “Pending” means no current-run completion claim.
 | PERF-003 | Ordinary gyro ring points repeat complete expansion work | Pushed (`bc7e209`) | Cached lossless alignment and compensated phase products retain fallback and exact sample-mean behavior. Both Julia versions pass 269,015 regressions and 70,308 independent geometry checks; 124 concrete calls per version have zero reports, package count stays 24 on 1.12. Measured default 16-point time falls 18–37%, retaining 0 B; three-point/fallback results are mixed and compilation costs rise. [Evidence and limits](GYRO_RING_PLAN.md). |
 | RR-001 | Radiation inputs can overflow during conversion and silently skip cooling | Pushed (`fdca823`) | VERIFIED: converted inputs now reject before mutation, including invalid no-op calls. Both Julia versions pass 1,810 forcing/particle/orbit assertions; all 27 concrete JET calls per version have zero reports, with package counts unchanged at 26/25. All 27 measured ordinary configurations preserve exact velocities and 0 B allocation (82 comparison checks); shared-validator error/tuple checks pass 54 on baseline and final code. [Evidence and remaining arithmetic plan](RADIATION_REACTION_PLAN.md). |
 | RR-002 | Radiation arithmetic loses finite cooling through intermediate overflow/underflow | Serial gates pass; concurrent failure open | VERIFIED: 12 Float32/64 cases give unchanged or zero velocities instead of finite exponential-substep results; 48 independent high-precision witness checks pass on each version (`/tmp/hybrid-radiation-baseline112.log`, `/tmp/hybrid-radiation-baseline113.log`). [Plan](RADIATION_REACTION_PLAN.md). |
-| RR-003 | Weak radiation drag can increase represented particle speed | Confirmed; candidate under verification | VERIFIED: Float16/32/64 stored-component squared norms increase under positive weak drag on both Julia versions (`/tmp/hybrid-radiation-weak-baseline112.log`, `/tmp/hybrid-radiation-weak-baseline113.log`). The arithmetic candidate uses a nonheating velocity factor; final gates remain open. [Plan](RADIATION_REACTION_PLAN.md). |
+| RR-003 | Weak radiation drag can increase represented particle speed | Fixed in `6d9b0b74` and present on `main` | VERIFIED: The original Float16/32/64 witnesses increase stored squared speed under positive drag. The existing weak-drag suite passed 9,003 assertions on each of Julia 1.12.7 and 1.13.4 at the later forcing candidate. [Plan](RADIATION_REACTION_PLAN.md) · [Hosted forcing checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47228793768). |
 | REL-001 | Rounded velocity norms admit superluminal stored components | Pushed (`43881de`) | VERIFIED: shared preflight now compares exact stored components near the boundary. Both Julia versions pass 12,801 new boundary/rollback assertions and 1,810 neighboring checks; all 18 concrete compiler calls per version have zero reports, package counts remain 26/25. All 27 ordinary measured cases retain 0 B allocation; exact boundary cases allocate 3,168–3,248 B. [Plan and evidence](RELATIVISTIC_VALIDATION_PLAN.md). |
 | NUM-001 | Concurrent MPFR shared-cache updates corrupt BigFloat transcendental results | Native cause verified; runtime integration open | Standalone C and Julia probes reproduce wrong pi with both installed runtimes. The final C sample fails in 1/8 and 6/8 stock processes; repaired-shared and pristine-unshared controls each pass 8/8. Both temporary configurations pass fresh concurrent radiation checks on both Julia versions. Installed runtimes remain unchanged. [Prepared upstream report](MPFR_UPSTREAM_REPORT.md), not submitted; [full evidence and remaining work](MPFR_CONCURRENCY_PLAN.md). |
 | IO-009 | Configuration links to solver storage detach during restart | Pushed | VERIFIED: capture/restore reject retained model/shape links to evolving fields, particles, clocks, FFT plans, packed buffers and dictionary backing allocations. Both Julia versions pass 8,354 final ownership checks, 15,100 neighboring checks and real two-rank MPI integration (173/165 checks); all 16 concrete JET calls per version have zero reports. [Evidence and separate serialization gaps](CHECKPOINT_CONFIGURATION_PLAN.md). |
