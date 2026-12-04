@@ -330,7 +330,14 @@ function adaptive_yee_hybrid_step(
 ) where {T}
     coefficient = _ayhy_pressure_coefficient(electron_pressure)
     return _ayhy_step(
-        operator, coupling, magnetic, ions, ion_charge_density, dt, coefficient; kwargs...,
+        operator,
+        coupling,
+        magnetic,
+        ions,
+        ion_charge_density,
+        dt,
+        coefficient;
+        kwargs...,
     )
 end
 
@@ -375,7 +382,8 @@ function _ayhy_step(
 
     before = collect(_ayhi_magnetic_values(operator, magnetic))
     density = _ayhy_prepare_density(operator, ion_charge_density)
-    pressure_input === nothing || operator._resistivity === nothing ||
+    pressure_input === nothing ||
+        operator._resistivity === nothing ||
         throw(ArgumentError("adaptive Yee barotropic pressure requires ideal Hall"))
     pressure = _ayhy_pressure_form(coupling, density, pressure_input)
     input = _ayhy_ions(coupling, ions, T)

@@ -38,8 +38,9 @@ _ayhy_pressure_form(coupling, background, ::Nothing) = nothing
 function _ayhy_pressure_form(coupling, background, form::_AdaptiveYeeBarotropicPressure)
     background isa _AdaptiveYeePathBackground &&
         form.topology === coupling.topology &&
-        form.background == background.values ||
-        throw(ArgumentError("adaptive Yee pressure form differs from the current geometry or background"))
+        form.background == background.values || throw(
+        ArgumentError("adaptive Yee pressure form differs from the current geometry or background"),
+    )
     return form
 end
 
@@ -71,7 +72,11 @@ function _ayhy_pressure_form(coupling, background, coefficient::_CompositeQ)
         sum(charge) == _ayh_dot(background.values, topology.cell_volumes) ||
         throw(ArgumentError("adaptive Yee pressure nodal volumes or background do not close"))
     return _AdaptiveYeeBarotropicPressure(
-        coefficient, topology, copy(background.values), volumes, charge,
+        coefficient,
+        topology,
+        copy(background.values),
+        volumes,
+        charge,
     )
 end
 

@@ -219,11 +219,8 @@ struct _AdaptiveYeeHybridPhase{T}
     end
 end
 
-const _AYHYMPressureMeshWork = @NamedTuple{
-    energy_before::_CompositeQ,
-    energy_after::_CompositeQ,
-    mesh_work::_CompositeQ,
-}
+const _AYHYMPressureMeshWork =
+    @NamedTuple{energy_before::_CompositeQ, energy_after::_CompositeQ, mesh_work::_CompositeQ}
 
 struct _AYHYMRegridReport{T}
     time::T
@@ -978,7 +975,8 @@ function AdaptiveYeeHybridPIC(
         throw(ArgumentError("adaptive Yee electron heat requires resistivity or diffusion"))
     density = _ayhym_density(ion_charge_density, length(operator.topology.addresses))
     coefficient = _ayhy_pressure_coefficient(electron_pressure)
-    coefficient === nothing || heat === nothing ||
+    coefficient === nothing ||
+        heat === nothing ||
         throw(ArgumentError("adaptive Yee barotropic pressure uses its own electron energy"))
     pressure = _ayhym_build_pressure(operator, coupling, density, coefficient)
     initial = _ayhy_step(
@@ -1040,8 +1038,15 @@ function _ayhym_build_pressure(operator, coupling, density, coefficient::_Compos
 end
 
 function _ayhym_solve(
-    operator, coupling, density, controls, magnetic, ions, dt;
-    heating = false, pressure = nothing,
+    operator,
+    coupling,
+    density,
+    controls,
+    magnetic,
+    ions,
+    dt;
+    heating = false,
+    pressure = nothing,
 )
     leaf_joule_work = heating && operator._resistivity !== nothing
     return _ayhy_step(

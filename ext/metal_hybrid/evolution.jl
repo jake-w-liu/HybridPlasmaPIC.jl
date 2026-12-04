@@ -239,8 +239,7 @@ function _MES.metal_hybrid_stepper(
     shape = _MES.CIC(),
     B = nothing,
 )
-    shape isa Union{_MES.CIC,_MES.TSC} ||
-        throw(ArgumentError("$_MHY_CONTEXT requires CIC or TSC"))
+    shape isa Union{_MES.CIC,_MES.TSC} || throw(ArgumentError("$_MHY_CONTEXT requires CIC or TSC"))
     cells, length_x = only(n), only(L)
     2 <= cells <= _MES_GRID_LIMIT && ispow2(cells) ||
         throw(ArgumentError("$_MHY_CONTEXT requires a power-of-two grid in its Metal index range"))
