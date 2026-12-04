@@ -235,9 +235,6 @@ end
 
 _CounterCellRNG(stream::_CounterCellStream) = _CounterCellRNG(stream, _counter_cursor())
 
-_counter_cell_rng(seed, family, epoch, step, global_cell, a, b) =
-    _CounterCellRNG(_counter_cell_stream(seed, family, epoch, step, global_cell, a, b))
-
 function _counter_commit!(rng::_CounterCellRNG, value, cursor::_CounterCursor)
     cursor.exhausted && throw(ArgumentError("counter stream exhausted its 2^32 blocks"))
     rng.cursor = cursor
