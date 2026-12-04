@@ -80,10 +80,12 @@ function _pencil_antenna_input(antenna, g::DistributedFourierGrid{T}) where {T}
     reservoir =
         HybridPlasmaPIC._antenna_reservoir_configuration(get(antenna, :reservoir, nothing), T)
     power = get(antenna, :reservoir_power, nothing)
-    supply = power === nothing ? zero(_PencilAntennaQ) :
-             HybridPlasmaPIC._antenna_reservoir_quantity(power, "antenna reservoir power")
+    supply =
+        power === nothing ? zero(_PencilAntennaQ) :
+        HybridPlasmaPIC._antenna_reservoir_quantity(power, "antenna reservoir power")
     if reservoir === nothing
-        iszero(supply) || throw(ArgumentError("antenna reservoir power requires a finite reservoir"))
+        iszero(supply) ||
+            throw(ArgumentError("antenna reservoir power requires a finite reservoir"))
         return base
     end
     config = merge(base, (reservoir = reservoir,))
@@ -211,14 +213,13 @@ _pencil_antenna_powered(config) = haskey(config, :reservoir_power)
 
 function _pencil_antenna_supplied(config, time)
     return _pencil_antenna_powered(config) ?
-           config.reservoir_power * HybridPlasmaPIC._exact_rational(time) :
-           zero(_PencilAntennaQ)
+           config.reservoir_power * HybridPlasmaPIC._exact_rational(time) : zero(_PencilAntennaQ)
 end
 
 function _pencil_antenna_reservoir_energy(config, time, work)
     balance = config.reservoir.energy - work
-    return _pencil_antenna_powered(config) ?
-           balance + _pencil_antenna_supplied(config, time) : balance
+    return _pencil_antenna_powered(config) ? balance + _pencil_antenna_supplied(config, time) :
+           balance
 end
 
 function _pencil_check_antenna_history(source::_PencilHybridAntenna, h, time, step, dt)
@@ -476,8 +477,9 @@ function _pencil_step_antenna_reservoir!(model, source, factor, start, clock, dt
     comm = model.g.fft.comm
     energy, integral =
         HybridPlasmaPIC._mpi_collective_stage(comm, context, "antenna reservoir staging") do
-            _pencil_antenna_reservoir_energy(config, start, previous.work.total) >= 0 ||
-                throw(ArgumentError("distributed antenna reservoir opening energy cannot be negative"))
+            _pencil_antenna_reservoir_energy(config, start, previous.work.total) >= 0 || throw(
+                ArgumentError("distributed antenna reservoir opening energy cannot be negative"),
+            )
             foreach(copyto!, operands.before, fields)
             available = _pencil_antenna_reservoir_energy(config, clock[1], previous.work.total)
             return available, _pencil_exact_antenna_factor(factor)
@@ -649,7 +651,8 @@ function HybridPlasmaPIC.antenna_work(model::DistributedHybrid)
         result,
         (
             reservoir_change = supplied - work.total,
-            last_reservoir_supply = supplied - _pencil_antenna_supplied(config, history.time_before),
+            last_reservoir_supply = supplied -
+                                    _pencil_antenna_supplied(config, history.time_before),
             cumulative_reservoir_supply = supplied,
         ),
     )

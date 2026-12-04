@@ -599,15 +599,11 @@ function _ayhym_tensor_heat_overlaps!(
     return nothing
 end
 
-function _ayhym_heat_diffusion(
-    mesh::CartesianAMRHierarchy{3},
-    dt,
-    law::_AYHYMHeatTensor,
-    flux_cap,
-)
+function _ayhym_heat_diffusion(mesh::CartesianAMRHierarchy{3}, dt, law::_AYHYMHeatTensor, flux_cap)
     periods = map(_exact_rational, mesh.L)
-    0 < law.displacement <= minimum(periods) / 2 ||
-        throw(ArgumentError("adaptive Yee tensor heat displacement exceeds half the shortest period"))
+    0 < law.displacement <= minimum(periods) / 2 || throw(
+        ArgumentError("adaptive Yee tensor heat displacement exceeds half the shortest period"),
+    )
     directions = _ayhym_tensor_heat_directions(law)
     isempty(directions) && return _ayhym_heat_diffusion(mesh, dt, nothing, flux_cap)
     step = _exact_rational(dt)
