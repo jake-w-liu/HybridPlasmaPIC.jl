@@ -1,9 +1,9 @@
 # Evolving electron pressure in open Hall PIC
 
-`OpenHallHybrid` supports an ideal massless electron gas with stored scalar
-pressure. Use `EvolvingElectrons` at the grid precision, positive initial
-pressure in every cell and a positive electron inlet pressure at each open
-x face. The original isothermal closure remains available.
+This guide covers the electron thermal model of
+[`OpenHallHybrid`](OPEN_HALL_HYBRID.md): a stored scalar pressure for an ideal
+massless electron gas, optional interior heat conduction, and heat exchange
+through the two open x faces. The default closure is isothermal.
 
 ```julia
 physics = HybridModel(EvolvingElectrons(5 / 3); η = 0, ηH = 0, de2 = 0)
@@ -18,144 +18,116 @@ step!(model, species, dt)
 thermal = open_hall_diagnostics(model, species).electron_pressure
 ```
 
-The example uses Float64. Supply `pe` to the constructor or initialize the
-model's pressure array before calling `init!`. Both face values convert to
-the grid precision and must stay strictly positive. The two ion reservoirs
-per species still control particle births and velocities. The massless
-electron inlet specifies pressure on the entering electron characteristic
-using the actual stage velocity. It draws no particles and prescribes no
-independent electron number flux.
+Thermal keywords of the constructor:
+
+| Keyword | Meaning |
+|---|---|
+| `pe` | Initial pressure array, strictly positive (or fill `model.fields.pe` before `init!`) |
+| `electron_inflow_pressure` | `(left, right)` inlet pressures, strictly positive |
+| `electron_conductivity` | Interior conduction: scalar, D-tuple or named tuple (below) |
+| `electron_thermal_bath` | `(left, right)` face heat policy ([Boundary heat](#boundary-heat)) |
+| `pressure_rtol`, `pressure_atol` | Controller tolerances; defaults `sqrt(eps(T))` and `0` |
+
+`EvolvingElectrons` must use the grid precision. The inlet pressure applies
+only where the stage electron velocity enters the domain. It draws no
+particles and sets no electron number flux; ion births still come from the
+`OpenHallReservoir` sources.
 
 ## Pressure and boundary work
 
-For each projected Hall stage, form the electron velocity
-`u_e = ui - J*ninv` from the represented ion moments, current and inverse
-density. The actual stored stage pressure gives the gradient in the
-canonical Ohm field, including in the Faraday source. The scalar equation
-is the enthalpy form of adiabatic advection and compression.
+At each projected Hall stage the electron velocity is
+`u_e = ui − J/n`, and the stored stage pressure gives the `∇pe` term in Ohm's
+law. The pressure follows the enthalpy form of adiabatic advection:
 
 ```text
-p_t = -γ div(p u_e) + (γ-1) u_e ⋅ grad(p)
-U_e = p / (γ-1)
-U_t + div((U_e+p) u_e) = u_e ⋅ grad(p)
+p_t = −γ div(p u_e) + (γ−1) u_e·∇p
+U_e = p/(γ−1),   U_t + div((U_e + p) u_e) = u_e·∇p
 ```
 
-The domain uses SBP in x and Fourier derivatives in the periodic transverse
-axes. A boundary penalty replaces the interior normal flux with a face
-flux computed from the same outward electron velocity. On inflow it uses
-the configured pressure. On outflow it uses the interior pressure. Positive
-face enthalpy removes energy from the domain and negative face enthalpy
-supplies energy. The replacement is divided by the actual SBP endpoint
-weight. The pressure-work volume integral uses those same nodal weights
-and the represented gradient from the Ohm stage.
+Derivatives are SBP in x and Fourier across the periodic axes. At each x face
+the normal flux is replaced by an upwind enthalpy flux using the outward
+electron velocity: the configured inlet pressure on inflow, the interior
+pressure on outflow, divided by the SBP endpoint weight.
 
-The magnetic field and pressure use the same RK4 trials and accepted
-two-half-stage quadrature. The controller compares both magnetic and
-pressure candidates. For pressure, the absolute plus relative tolerance
-uses the larger of the initial and fine-candidate infinity norms.
-`pressure_rtol` defaults to `sqrt(eps(T))` and `pressure_atol` to zero.
-A nonfinite or nonpositive pressure candidate rejects its trial. The
-controller may refine inside its existing level budget. A failed external
-step preserves the complete public state. Pressure is never clipped.
-
-The accepted pressure combines with the accepted B to form the force
-field before the ion kick. After particle transport and births, the
-completed Ohm field uses the same accepted pressure with the new moments.
-The external split keeps the preceding moments fixed during field and
-pressure advancement. This is a first-order coupled splitting method.
+The magnetic field and pressure share the RK4 trials of the step-doubling
+controller. The pressure error uses `pressure_atol + pressure_rtol × max(‖p₀‖∞, ‖p_fine‖∞)`.
+A nonfinite or nonpositive pressure candidate rejects that trial, and the
+controller may refine within `max_levels`. Pressure is never clipped, and a
+failed step leaves the public state unchanged. The accepted pressure enters the
+ion kick and the completed Ohm field; moments are frozen during the field and
+pressure advance, so the coupling is first-order split.
 
 ## Thermal ledger and restart
 
-The active diagnostic exposes exact represented internal energy and the
-last and accumulated pressure work, outward enthalpy by face, spatial
-defect and RK defect. The latter compares the actual stored endpoint
-internal-energy change with the RK integral of the represented rate.
+`electron_pressure.history` holds `last` and `cumulative` exact ledgers with
+`delta_energy`, `pressure_work`, `outward_enthalpy` (per face),
+`spatial_defect` and `rk_defect`:
 
 ```text
-ΔU = pressure_work - sum(outward_enthalpy) + spatial_defect + rk_defect
+ΔU = pressure_work − Σ outward_enthalpy + spatial_defect + rk_defect
 ```
 
-The spatial term includes represented derivative, flux and rate rounding.
-The total particle, magnetic and electron energy residual also includes
-the split ion/field exchange and boundary terms. The exact thermal ledger
-does not establish a closed-system energy law or nonlinear stability.
+`spatial_defect` collects derivative, flux and rate rounding (including the
+conduction and face-heat storage defects reported below); `rk_defect`
+compares the stored endpoint change with the RK integral of the represented
+rate. The ledger is exact bookkeeping, not a proof of nonlinear stability.
 
-Schema 2 retains the active inlet policy, pressure controls, pressure
-array and gradient, exact thermal history, and the complete existing
-particle, field, clock and stock RNG state. Raw and archive restore share
-the prepared publication route. Restore checks positive pressure, the
-thermal balance and the completed Ohm fields before publishing. Isothermal
-states retain schema 1.
+Checkpoints and archives store the thermal configuration, pressure and all
+thermal histories. Restore checks positive pressure and the thermal balances
+before publishing. The schema depends on the thermal configuration; the first
+matching row wins:
+
+| Configuration | CIC | TSC |
+|---|---|---|
+| Saturated field-aligned conduction, any face policy | 19 | 20 |
+| Relaxing Robin face | 17 | 18 |
+| Affine prescribed face | 15 | 16 |
+| Field-aligned conduction | 7 | 14 |
+| Fixed-axis (D-tuple) conduction | 6 | 13 |
+| Constant prescribed face flux | 5 | 12 |
+| Fixed Robin face | 4 | 11 |
+| Scalar conduction, insulated faces | 3 | 10 |
+| Evolving pressure, no conduction or face heat | 2 | 9 |
+| Isothermal | 1 | 8 |
+
+The general restart contract is in [Open Hall hybrid](OPEN_HALL_HYBRID.md).
 
 ## Insulated conductive heat flux
 
-The internal edge model below also composes with Robin or prescribed exterior
-face heat. [Thermal boundaries](OPEN_HALL_THERMAL_BATH.md).
+Set `electron_conductivity` to a positive scalar for isotropic diffusion, or a
+tuple of D nonnegative coefficients in grid-axis order, e.g.
+`(0.01, 0.01, 0.10)` in 3D. Zero, an all-zero tuple or omission disables it.
+With `Θ = p/n` at the stage pressure and frozen density, the law is
+`q[d] = −κ[d] ∂_d Θ`.
 
-Set `electron_conductivity` to a positive scalar for isotropic diffusion
-or a tuple of D nonnegative coefficients in grid-axis order for diagonal
-conductivity. For example, `(0.01, 0.01, 0.10)` increases the z conductivity
-in a D3 run. Each coefficient is fixed in the mesh frame. Omit the argument,
-use zero, or use an all-zero tuple to retain the nonconducting map. The
-temperature is `Θ = p/n` at the represented pressure and frozen density
-of each stage.
+The discretization uses two-point face transfers. An internal x face has the
+transverse area and length `dx[1]`; a transverse face has area `V_i/dx[d]` and
+length `dx[d]` and wraps periodically. There is no conductive flux through
+the x faces. A face with conductance `G = κ[d]·area/length` adds power
+`G(Θ_j − Θ_i)` to node i and the negative to j, so the stage sum is zero and
+the entropy production `G(Θ_j − Θ_i)²/(Θ_i Θ_j)` is nonnegative. The power
+enters the pressure rate as `(γ−1)/V_i` times the power.
 
-The heat law in direction d is `q[d] = -κ[d] ∂[d]Θ`. Its mixed-grid discretization uses
-two-point face transfers with the existing stored SBP volumes and periodic
-axis spacings. Each internal x face has the transverse area and length
-`dx[1]`. Each transverse face has area `V_i/dx[d]` and length `dx[d]`.
-There are no external conductive x faces. Transverse neighbors wrap
-periodically, including the two distinct faces on a two-node axis. The
-regular mixed Hall and advective operators continue to use their SBP/Fourier
-derivatives. The added diffusion uses the two-point discretization.
+The controller skips any level whose segment `Δ` violates `Δ·ρ ≤ 1`, with
 
-For a face with conductance `G = κ[d] * area / length` between nodes i and j,
-the internal-energy powers added to i and j are
-`G*(Θ_j-Θ_i)` and `-G*(Θ_j-Θ_i)`. The exact stage sum is zero and the
-entropy-production rate is
-`G*(Θ_j-Θ_i)^2/(Θ_i*Θ_j)`. Equal temperatures give zero on the face.
-The conductive source is converted to pressure rate by multiplying by
-`(γ-1)/V_i` and adding it before the combined stage rate rounds.
-The electron reservoir still exchanges advective enthalpy through the open
-faces. The outward conductive heat there is exactly zero.
+```text
+ρ = max_i (γ−1)/n_i × (κ[1] m_x/(dx[1] H_i) + Σ_{d>1} 2κ[d]/dx[d]²)
+```
 
-The represented increment is the rounded combined pressure rate minus
-the rounded advective rate at the same input stage. Both must fit the grid
-precision. The diagnostic integrates the increment's net internal-energy
-power and its entropy production, as well as the ideal edge entropy.
-The exact edge entropy is nonnegative. The difference between represented
-and ideal conductive entropy is a signed rounding diagnostic. In a nearly
-uniform state the subtraction of rounded rates can suppress unequal parts
-of a transfer and change the sign of the represented increment. An exact
-zero source leaves the original rounded rate intact and gives zero conductive
-entropy. These diagnostics refer to stage rates. The full nonlinear entropy
-change also depends on transport, pressure work and the open reservoirs.
+where `m_x` is the number of x neighbours and `H_i` the SBP x weight. The
+pure diffusion operator then has spectrum in `[−2ρ, 0]`, which RK4 admits.
+Pressure positivity and error checks still govern the step.
 
-The signed represented conductive energy defect is part of the combined
-thermal spatial defect. The diagnostic also reports the advective spatial
-defect after subtracting that separate conductive contribution. Conductive
-heat is never added to the boundary enthalpy ledger.
-
-For the frozen pure diffusion operator, let
-`ρ_row = max_i((γ-1) * sum_j(G_ij) / (n_i*V_i))`.
-The controller uses `segment_dt*ρ_row <= 1` for the coarse segment as
-well as the accepted half maps. The operator is symmetric after scaling
-by the square root of `n_i*V_i/(γ-1)` and its real spectrum is contained
-in `[-2ρ_row,0]`. Classical RK4 admits that interval under the row bound.
-The coupled Hall and pressure error and positivity checks still govern
-the actual step.
-
-Isotropic conduction with insulated exterior uses schema 3. Schema 6
-stores the diagonal coefficient tuple and the completed conduction ledger,
-with the same physical and RNG phase and either exterior heat policy.
-Previous scalar configurations retain their existing schemas.
-Runtime, directional diffusion, reflection, continuation and resource
-qualification remain pending.
+`electron_pressure.conduction` reports the `history` (`last`/`cumulative`
+`energy_defect`, `ideal_entropy`, `represented_entropy`), the entropy
+roundoff (represented minus ideal) and the advective spatial defect with the
+conduction and face-heat defects removed. Represented entropy can differ in
+sign from the ideal value in nearly uniform states, because it is measured
+after the pressure rate rounds.
 
 ## Field-aligned conductive heat flux
 
-For a temperature-dependent, field-aligned interior law, use a named tuple
-for `electron_conductivity`.
+Pass a named tuple for a temperature-dependent, field-aligned law:
 
 ```julia
 electron_conductivity = (
@@ -166,124 +138,121 @@ electron_conductivity = (
 )
 ```
 
-Use `parallel ≥ perpendicular ≥ 0` and strictly positive reference
-temperature and magnetic scale. The selected values are represented at
-grid precision. Both conductivities equal to zero disable interior heat.
-
-At each actual RK stage, let `Θ = p/n` and let `B` be the stage magnetic
-field, including all three components. The active law is
-`q = -s(Θ) K(B) ∇Θ`, with
+with `parallel ≥ perpendicular ≥ 0` and positive reference temperature and
+magnetic scale. Using the stage `Θ = p/n` and full three-component stage `B`:
 
 ```text
+q = −s(Θ) K(B) ∇Θ
 s(Θ) = min((Θ/Θref)^(5/2), 1)
-K(B) = κ∥ I - (κ∥ - κ⊥) (|B|² I - B Bᵀ) / (|B|² + B₀²)
+K(B) = κ∥ I − (κ∥ − κ⊥)(|B|² I − B Bᵀ)/(|B|² + B₀²)
 ```
 
-The temperature factor grows with the classical Spitzer exponent below
-`Θref` and stays at one at or above it. The flux still depends on the
-temperature gradient at high temperature. The parallel coefficient is
-`κ∥` before temperature scaling, the perpendicular coefficient tends to
-`κ⊥` as `|B|/B₀` grows, and `B=0` gives the isotropic coefficient
-`κ∥`. The full three-component norm also enters the two-dimensional
-calculation. [Classical conductivity](https://doi.org/10.1103/PhysRev.89.977)
+`s` follows the Spitzer scaling below `Θref` and is capped at one
+([Spitzer & Härm](https://doi.org/10.1103/PhysRev.89.977)). `B = 0` gives
+isotropic `κ∥`; the perpendicular coefficient tends to `κ⊥` for `|B| ≫ B₀`.
 
-Each node contributes two samples of a matched gradient and its negative
-adjoint, one from forward edges and one from backward edges. Each has
-half the node's SBP volume. At an x endpoint both samples use its inward
-x neighbor. The transverse edges wrap, and a one-node direction is
-inactive. There is no conductive exterior x edge. A Robin or prescribed
-boundary heat rate still enters as a separate SBP face term.
+Each node contributes a forward-edge and a backward-edge sample, each with half
+its SBP volume; an x endpoint uses its inward neighbour for both, and there is
+no conductive flux through the x faces. On an edge with orientation `σ`,
+harmonic mean `m = 2Θ_iΘ_j/(Θ_i + Θ_j)` and entropy-variable gradient
+`v[d] = m σ (1/Θ_i − 1/Θ_j)/dx[d]`, the transfer into i is
+`F[d] = (V_i/2) m σ (s K v)[d]/dx[d]` and j receives `−F[d]`. Powers sum to
+zero and each sample's ideal entropy rate `(V_i/2) s vᵀKv` is nonnegative
+([anisotropic diffusion](https://arxiv.org/abs/0707.2616)).
 
-An edge with endpoint temperatures `Θ_i, Θ_j` and orientation sign
-`σ` uses harmonic mean `m = 2Θ_iΘ_j/(Θ_i+Θ_j)`. The component
-`v[d] = m σ (-1/Θ_j + 1/Θ_i)/dx[d]` is the weighted gradient of
-the entropy variable. The transfer into i from j is
-`F[d] = (V_i/2) m σ (s K v)[d]/dx[d]`; j receives its negative.
-The extensive internal powers therefore sum to zero. The ideal entropy
-rate of each sample is `(V_i/2) s vᵀ K v ≥ 0`. All terms in these two
-identities use the same stage temperature and magnetic field. The
-kernel evaluates the rational product for `v[d]` directly and rounds
-the below-cap square root downward. It reports the represented entropy
-separately after pressure rates round. The coupled step retains the
-usual transport, pressure-work and boundary contributions to entropy.
-[Anisotropic diffusion discretization](https://arxiv.org/abs/0707.2616)
-
-The controller bounds the conductive loss relative to each node's
-pressure. Let `A = 4κ∥ Σ_active d 1/dx[d]`, let `m_x` be the
-number of x neighbors, and let `H_i` denote the SBP x length.
-Then the relative loss rate is bounded by
+The controller requires `Δ·max_i ρ_i < 1` (strict) with
 
 ```text
-ρ_i = (γ-1)/n_i × A (m_x/H_i + Σ_active d>1 2/dx[d]).
+ρ_i = (γ−1)/n_i × A (m_x/H_i + Σ_{d>1} 2/dx[d]),   A = 4κ∥ Σ_d 1/dx[d]
 ```
 
-This uses `m ≤ 2Θ` at either endpoint, `|v[d]| ≤ 2/dx[d]`, and
-`|s K[d,a]| ≤ κ∥`. The incidence sample volumes sum to one full x
-cell volume over each interior x edge and to the node volume on each
-transverse face. Two transverse faces remain distinct on a two-node
-periodic axis. Add the existing coefficient for Robin faces to the
-bound. The controller requires `segment_dt * max(ρ_i) < 1` with
-that addition, which protects positive pressure for a standalone
-forward-Euler heat source. The actual coupled RK stages and endpoint
-still need to pass their represented pressure and embedded error
-checks. A prescribed outward heat flux also needs the existing
-pressure and time-step checks.
-
-Schema 7 binds the fixed coefficients and policy and keeps the usual
-conduction and optional face ledgers with the completed physical and
-RNG phase. Earlier conductivity forms retain schemas 1–6. This policy
-is available on the serial CPU model for strictly positive pressure
-and density. Cold states and material or sheath physics remain open.
-Runtime qualification still needs an oblique manufactured solution, null-field and
-collapsed-axis cases, wall and mixed-boundary work checks, rejection
-and restart, and complete-step resource measurements.
+summing over axes with more than one node, plus the Robin face term when
+present. The native-pencil solver uses the same aligned stage operator
+([distributed mixed Hall operators](DISTRIBUTED_MIXED_HALL_OPERATORS.md)).
 
 ## Saturated field-aligned heat flux
 
-Add `electron_mass` and `alpha` to the field-aligned tuple to cap the
-heat flux at the free-streaming value. Both must be finite and strictly
-positive, and both are required once either one is present.
+Add `electron_mass` and `alpha` (both finite and positive; both or neither) to
+the field-aligned tuple to cap the flux at the free-streaming value:
 
 ```julia
 electron_conductivity = (
-    parallel = 0.10,
-    perpendicular = 0.01,
-    reference_temperature = 1.0,
-    magnetic_scale = 0.1,
-    electron_mass = 1 / 1836,
-    alpha = 0.4 * sqrt(2 / pi),
+    parallel = 0.10, perpendicular = 0.01,
+    reference_temperature = 1.0, magnetic_scale = 0.1,
+    electron_mass = 1 / 1836, alpha = 0.4 * sqrt(2 / pi),
 )
 ```
 
-The cap at node i follows the periodic flux-limited closure:
+At node i, with cap `c_i = α p_i sqrt(Θ_i/m_e)` and the sample's face fluxes
+`q[d] = m[d](s K v)[d]` with 1-norm `S = Σ_d |q[d]|`, the whole sample is scaled by
 
 ```text
-c_i = α p_i sqrt(Θ_i / m_e)
+λ = c_i/(c_i + S),   q_limited = λ q
 ```
 
-The kernel evaluates it in exact rationals and rounds the square root
-downward, like the Spitzer factor. Each node sample keeps the classical
-edge fluxes above. Its face heat-flux components are
-`q[d] = m[d] (s K v)[d]`, and their 1-norm is `S = Σ_d |q[d]|`. The
-sample's transfers and ideal entropy rate are then multiplied by one
-harmonic factor:
+so `|λq|₂ < c_i`, and `λ → 1` recovers the classical law. One positive factor
+per sample keeps transfers antisymmetric, powers summing to zero, ideal entropy
+nonnegative and the controller bound unchanged. The two samples of an edge can
+saturate differently. The configuration records policy
+`:insulated_limited_spitzer_entropy_edges_v1`. This form is serial only;
+native pencils reject it.
+
+## Boundary heat
+
+`electron_thermal_bath = (left, right)` sets each x face independently:
+
+| Face value | Policy |
+|---|---|
+| `nothing` | Insulated |
+| `(coefficient = g, temperature = Θb)` | Robin exchange with a fixed bath |
+| `(coefficient = g, temperature = (initial = Θ0, asymptote = Θ∞, timescale = τ))` | Robin with relaxing bath temperature |
+| `(outward_flux = q,)` | Constant prescribed flux per unit area |
+| `(outward_flux = (intercept = q0, slope = q1),)` | Affine prescribed flux in source time |
+
+A zero coefficient, a zero constant flux, or a zero slope with zero intercept
+disables that face; a zero slope alone selects the constant flux; equal
+relaxing endpoints select the fixed bath. Face heat composes with any interior
+conduction policy and is evaluated at every RK stage.
+
+**Robin.** A face node owns area `A = prod(dx[2:end])` and volume
+`V = A H[x]`. With `Θ = pe/n` at the stage,
 
 ```text
-λ = c_i / (c_i + S),    q_limited = λ q
+W = A g (Θb − Θ),   dp/dt += (γ−1) W/V
 ```
 
-The limited flux satisfies `|λq|₂ ≤ λS < c_i`, so it stays strictly below
-the cap. `λ` tends to 1 for a weak gradient, which recovers the classical
-law. Because one positive factor scales the whole sample, each edge
-transfer stays antisymmetric and the extensive powers still sum exactly
-to zero. The sample entropy rate `λ (V_i/2) s vᵀKv` stays nonnegative,
-and `|λ s K[d,a]| ≤ κ∥`, so the controller row bound above applies
-unchanged. The cap is evaluated at the sample node. The two samples of
-one edge can therefore saturate differently. This is part of the
-discrete law.
+Positive `W` heats the plasma. The controller adds `g/H[x]` per face node to
+the row bound above (scaled by `(γ−1)/n`), and with an active Robin face the
+bound is strict. A relaxing bath uses
+`Θb(t) = (τ Θ0 + t Θ∞)/(τ + t)` at the exact source time of each stage; it
+reaches the halfway temperature at `t = τ`.
 
-The bound configuration records the policy
-`:insulated_limited_spitzer_entropy_edges_v1` with both constants.
-Checkpoints use schema 19 with CIC or 20 with TSC for every exterior
-heat policy, with the same payload layout as schema 7. Native pencil
-models reject the saturated form. Hosted runtime acceptance is pending.
+**Prescribed flux.** `W = −A q` per face node; positive `q` removes heat. It
+adds nothing to the row bound, but each RK stage and endpoint must keep
+pressure positive, so a strong cooling flux can reject trials. For the affine
+form `q(t) = q0 + q1 t` in exact accumulated source time, every coarse trial
+and fine half samples its own stage times; the net ideal outward heat over
+`[a, b]` is `A_face (b − a)(q(a) + q(b))/2`, where `A_face` is the total face
+area. The [native-pencil solver](DISTRIBUTED_MIXED_HALL_PIC.md#affine-electron-heat-flux)
+supports the affine and relaxing forms.
+
+**Diagnostics.** `electron_pressure.bath` reports `faces`, `history`
+(`last`/`cumulative` with per-face `inward`, `outward`, `represented_inward`,
+plus `ideal_joint_entropy` and `represented_joint_entropy`),
+`last_net_outward`, `cumulative_net_outward` and the storage defects
+(represented inward heat minus ideal net inward heat). On Robin faces the
+ideal gas-plus-bath entropy rate is `W(1/Θ − 1/Θb) ≥ 0`; prescribed faces carry
+no exterior entropy term. The total `energy_residual` of the model includes
+the ideal net outward face heat along with Poynting work and electron
+enthalpy. Only accepted fine stages enter the ledgers.
+
+## Tests and scope
+
+`test/test_open_hall_limited_heat.jl` checks the saturated field-aligned
+kernel against an exact rational oracle, its admission rules and a
+step/checkpoint round trip. `test/test_distributed_mixed_hall_controller.jl`
+runs the native-pencil controller with evolving pressure and a constant
+prescribed face flux. The other serial thermal forms (Robin and prescribed
+faces, scalar, fixed-axis and unsaturated field-aligned conduction) have no
+runtime test in `test/`. The model requires strictly positive pressure and density;
+cold fronts and sheath or material physics are not modelled.

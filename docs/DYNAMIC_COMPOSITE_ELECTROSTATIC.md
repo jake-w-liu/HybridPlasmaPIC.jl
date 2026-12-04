@@ -1,24 +1,18 @@
 # Dynamic composite electrostatic PIC
 
-This family adds completed-boundary mesh adaptation to the existing CPU 1D
-physical-cloud electrostatic solver. At `16321a9`, the minimum/latest
-[focused GitHub run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/42553061121)
-passes 136 assertions per job, including 76 dynamic refine/step/coarsen,
-accounting/history/rejection and raw/archive continuation checks on Julia
-1.12.7 and 1.13.3. Both raw logs were checked. Full integrated CI and broader
-scientific/resource validation remain open. It does not complete D2/3,
-hybrid/EM, distributed/device or subcycled AMR.
+`DynamicCompositeElectrostaticPIC` adds mesh adaptation at completed step
+boundaries to the CPU 1D physical-cloud electrostatic solver. Every physical
+step is a step of [the static family](STATIC_COMPOSITE_ELECTROSTATIC.md): the
+same Neumann solve, triangular-cloud coupling, KDK mover, isolated free plates
+and wall guards. There is one field `E` on unique leaves and one potential
+`phi` on shared vertices; covered cells add neither charge nor energy.
+
+Scope: 1D CPU only. D2/3 and periodic adaptive solves are in
+[Cartesian adaptive ES](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md); hybrid/EM,
+distributed/device and subcycled AMR are not part of this family. Tests:
+`test/test_dynamic_composite_electrostatic.jl`.
 
 ## Construct and evolve
-
-`DynamicCompositeElectrostaticPIC` uses the same original-source Neumann solve,
-physical triangular-cloud coupling, original-factor KDK mover, isolated free
-plates, finite-range and event-free wall guards as
-[the static family](STATIC_COMPOSITE_ELECTROSTATIC.md). There is one physical
-field on unique leaves and one potential on shared vertices; covered cells add
-neither charge nor energy. All q/m/source types and bits remain constructor-bound.
-
-The following API example is unexecuted; it asserts no numerical result:
 
 ```julia
 using HybridPlasmaPIC
@@ -29,121 +23,75 @@ ions = ParticleSet{1,T}(1; q=1, m=1)
 ions.x[1][1], ions.v[1][1] = T(3.5), T(0.1)
 species = [ions, ParticleSet{1,T}(0)]
 st = DynamicCompositeElectrostaticPIC(mesh, species;
-    shape=YeeTriangularCloud(T(0.25)))
+    shape=YeeTriangularCloud(T(0.25)))   # also background_charge, left_plate_charge
 init!(st, species)
 h = T(0.01)
 step!(st, species, h)
 adapt!(st, species; threshold=T(0.1), buffer=1)
 step!(st, species, h)
-regrid!(st, species, StaticAMRHierarchy1D(4, T(8))) # Coarsen at the ready boundary.
+regrid!(st, species, StaticAMRHierarchy1D(4, T(8)))  # coarsen to the base mesh
 budget = composite_electrostatic_diagnostics(st, species)
 ```
 
-Select h for the actual physical problem and the existing strict admission
-bounds. The first positive converted duration fixes all subsequent duration
-bits. Choose it for the finest planned hierarchy: refinement can tighten the
-canonical next-step rest-mode bound, and regridding does not relax that guard or
-silently change the fixed duration. Signed-zero steps validate the ready state
-and advance nothing. A nonzero original duration disappearing during conversion
-rejects. Nearest rounding and
-gradual underflow are required. Species use ordinary Float32/64 `ParticleSet`
-vectors; signed q, positive m, nonnegative number weights, empty rows and tracers
-retain the static model's meaning and restrictions.
+- The first positive step duration fixes all later durations. Choose it for the
+  finest planned hierarchy: refinement can tighten the next-step rest-mode
+  bound, and regridding neither relaxes that guard nor changes the duration.
+  A zero step validates the state and advances nothing.
+- Species are ordinary Float32/64 `ParticleSet` vectors with the static
+  model's rules (signed q, positive m, nonnegative weights, tracers allowed).
+  q/m and source types are fixed by the constructor.
+- `st.mesh`, `st.E` and `st.phi` can be replaced by a successful call; refetch
+  them afterwards. `st.time`, `st.step` and `st.last_dt` are global scalars.
+- After external changes to fields, particles or sources, call `init!` again.
+  `init!` resets global, epoch, regrid and work history on the current mesh.
+- `patch_electric_field(st, patch_id)` returns a detached copy of one patch's
+  field, as in the static family.
 
-`state.mesh`, `state.E` and `state.phi` are the current physical storage.
-`state.time`, `state.step` and `state.last_dt` are plain global scalar fields.
-Refetch mesh/E/phi after successful mutation: these references can be replaced.
-Physical steps preserve public particle component identities; regrids preserve
-every particle value and identity. Restore replaces particle leaves. External
-field/particle/source mutation requires explicit reinitialization; ready
-validation checks actual public values against the bound private physical state.
-`patch_electric_field(state,patch_id)` delegates the same width-restricted
-covered/leaf query as the static family and returns detached values.
+## Regrid and adapt
 
-## Adaptation and field reconstruction
+`regrid!(st, species, new_mesh)` accepts any canonical nested, 2:1-balanced
+hierarchy with the same `nbase`, precision and length `L`. A mesh with the same
+refinement tuple is a validated no-op.
 
-`regrid!(state,species,new_mesh)` accepts any canonical nested balanced 2:1
-interval hierarchy with the same nbase, precision and original stored L. It
-validates and owns a fresh mesh copy. A matching refinement tuple is a validated
-no-op: no solver clone, new-mesh field reconstruction, epoch/counter/history
-reset or physical store. Read-only ready validation still checks the existing
-source map; it can allocate.
+`adapt!(st, species; threshold, buffer=1)` tags base cells by the undivided
+second difference of the base-patch `E` (`refine_flags`). `threshold` must be
+finite, nonnegative and in mesh precision; `buffer` is a nonnegative cell
+distance. The two boundary cells are never tagged directly but may be added by
+the buffer. Contiguous tagged runs become 2x patches, so the result is always
+two-level; no tags gives the base mesh. This is a heuristic, not an error
+estimate. Deeper hierarchies are available through explicit `regrid!`.
 
-`adapt!(state,species;threshold,buffer=1)` uses the existing width-restricted
-base-patch E and `refine_flags` undivided second-difference rule. Threshold must
-be finite, nonnegative and in mesh precision; buffer is a nonnegative Int-sized
-cell distance. The curvature owner does not tag the two boundary cells; buffer
-expansion can include them. Contiguous tagged base runs become disjoint 2x
-parent-1 patches, so this automatic policy is always two-level and 2:1 balanced.
-No tags means the base mesh. The criterion is a declared heuristic, not a
-trajectory error estimate. Deeper nested regrids are available explicitly;
-multilevel automatic tagging/hysteresis remain separate work.
+A regrid does not split, merge, reorder, reweight or kick particles. The same
+particle cloud is redeposited on the new mesh, which conserves macrocharge and
+background inventory; the free plates are unchanged. `E` and `phi` are the new
+mesh's constrained solution, not an interpolation of the old field. The
+resulting field-energy change is reported as signed **mesh energy exchange**;
+it is a discretization change, not physical work.
 
-No particle splitting, merging, reordering, weight change or momentum kick occurs
-on regrid. The same finite physical cloud is deposited onto the new nodal basis
-by the canonical exact source owner. Its partition of unity and actual dual
-volumes conserve macrocharge and background inventory; the original free plates
-stay unchanged. The new E/phi are the unique canonical new-mesh constrained
-solution. Old E is not an independently evolved unknown, and no unused E
-interpolation is presented as an evolution remap.
+Each `step!`, `adapt!` and `regrid!` call is atomic: a rejected call leaves
+fields, particles, mesh, clocks and histories unchanged.
 
-The actual field-energy difference is reported as signed **mesh energy
-exchange**. This is a discretization change, not physical force work and not a
-claim of energy-conserving remapping or absent interface self-force.
+## Phase, history and accounting
 
-Each `step!` and `adapt!`/`regrid!` call is its own atomic operation. In the loop
-above, failed adaptation leaves the preceding successful physical step intact
-and changes nothing itself. No hidden adaptation callback partially succeeds
-inside a physical step.
+Global time, step count and fixed duration continue across regrids. Each new
+mesh starts a local epoch with local time and count zero; velocities are not
+re-primed. Local count plus `epoch_start_step` equals the global count.
 
-## Global phase and histories
+Before a regrid replaces an epoch, the last physical step is detached with its
+own mesh and returned as `last_physical_step` in the diagnostics (absent after
+`init!`). The diagnostics also return current-mesh charge, energy and
+residuals, global and epoch phase, `last_regrid_report`, and the cumulative
+ledger, which must satisfy exactly
 
-Global physical time/count and fixed duration continue across regrids. A new
-topology begins a local canonical static epoch with local time/count/history
-zero, using unchanged synchronous velocities. KDK has no hidden half-time
-priming here. Global epoch-start time/count are saved verbatim. Local count plus
-epoch-start count equals global count; no float-sum or time=count*h identity is
-imposed, since repeated additions can round differently.
-An epoch-start count of zero requires stored-zero origin time; a positive origin
-count requires positive origin time at least as large as the fixed duration.
+```text
+H(current) - initial_energy == cumulative_physical_defect + cumulative_mesh_work
+```
 
-The previous physical step belongs to its original mesh. Before a regrid replaces
-that epoch, the complete canonical old-mesh physical checkpoint is detached with
-its own epoch/global time/count metadata. Repeated regrids without a step retain
-that same physical report/current and particles. It is validated only against
-its own old mesh and saved particles. The next real step supersedes it with the
-current epoch's actual report. A second persistent physical snapshot is kept
-only while the current epoch has no step after a preceding global step.
+`cumulative_physical_defect` sums the measured `ΔK + ΔU` of completed steps;
+`cumulative_mesh_work` sums the field-energy change of completed regrids. Both
+are measured values, not zeroed conservation claims.
 
-The exact cumulative accounting identity is
-`H(current)-initial_energy == physical_defect + mesh_work`.
-`physical_defect` sums actual canonical `DeltaK+DeltaU` from completed steps;
-`mesh_work` sums actual `DeltaU` from completed regrids. These are measured
-arithmetic defects/exchanges, not zeroed conservation claims. Before any global
-step, the physical-step defect is zero even if time-zero regrids have occurred.
-
-Diagnostics return detached canonical current-mesh charge/energy/residual data,
-current mesh/E/phi, global and local phase, cumulative accounting and the full
-last regrid report. The inherited `last_report`/`last_impulse` describe the current
-static epoch; `last_physical_step.state` carries the actual preceding physical
-step on its own mesh after regridding. At initialization it is absent.
-No saved finite history proves an arbitrary past trajectory was actually run;
-admission checks the declared present source map, phase and accounting identities.
-
-## Failure and continuation
-
-An exclusive guard rejects overlapping public operations. Every physical step
-is cloned and executed by the canonical static solver privately. Regrids prepare
-a fresh private canonical state. All configuration, source, alias, range,
-history, clock and exact-accounting checks and allocations precede public
-ordinary leaf/pointer/scalar stores. Expected rejection retains public physical
-state, histories, mesh and clocks. Private candidates may be discarded.
-
-`init!` may rebind owner objects/counts/weights/provenance with the original
-ordered q/m configuration; it resets global/epoch/regrid/work history at the
-current mesh. Failed init leaves the old usable state. Same-size external
-component replacement is rejected until explicit init. This is ordinary host
-storage only; aliases must be reported truthfully by the canonical overlap API.
+## Checkpoint and archive
 
 ```julia
 save_checkpoint("adaptive.chk", st, species)
@@ -152,21 +100,14 @@ load_checkpoint!(st, species, "adaptive.chk")
 load_archive!(st, species, "adaptive.run")
 ```
 
-Distinct schema1 `:dynamic_composite_es` saves complete current topology and
-static physical state, global/epoch phase, cumulative energy/work and the optional
-detached prior physical mesh/state. Restore accepts changed saved topology/counts
-and stale old public values/fields/phase, with current ordinary owner/component
-identities and immutable constructor configuration retained. Original payload
-links are checked before deepcopy; all replacement graphs are prepared privately
-and saved fields/current/report are restored verbatim. Canonical source replay
-validates them; it does not replace them with reconstructed values. Raw files use
-the shared atomic serializer; archives use the existing checksum container and
-the same restore. RNG seed is provenance only. Static/other-family migration and
-cross-version/rank/device reproducibility are not promised.
+The format is `integrator = :dynamic_composite_es`, `schema_version = 1`. It
+saves the current topology and static physical state, global and epoch phase,
+cumulative energy and mesh work, and the optional detached previous physical
+step. Restore accepts a different saved topology and particle counts, keeps the
+destination's owner objects and constructor configuration, and restores saved
+fields verbatim after checking them by source replay. `rng_seed` is provenance
+only. Loading static-family or other-family files is not supported, and
+reproducibility across Julia versions or platforms is not promised.
 
-This correctness-first implementation copies O(Np+Nleaf) storage per trial and
-retains complete physical history only where required. Geometry validation can
-rebuild/sort leaves, alias admission compares array roles pairwise, and exact
-rational costs depend on operand sizes. No zero-allocation, speed, resource,
-self-force, refinement-order or independent-code acceptance follows from source
-review. Those gates and the broader adaptive hierarchy remain open.
+Each trial copies O(Np + Nleaf) storage. No allocation, speed, self-force or
+refinement-order claims are made for this family.

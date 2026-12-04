@@ -1,125 +1,109 @@
 # Resident Metal Yee electromagnetic PIC
 
 `metal_yee_em_stepper` evolves signed, nonrelativistic kinetic particles and
-their electromagnetic fields on a periodic one-dimensional Float32 Yee grid.
-Particles carry all three velocity components. It uses normalized
-`ε₀ = 1` and `μ₀ = 1/c²`.
+their electromagnetic fields on a periodic one-dimensional Float32 Yee grid on
+an Apple GPU (Metal extension). Particles carry three velocity components.
+Units use `ε₀ = 1` and `μ₀ = 1/c²`.
 
 ```julia
 using HybridPlasmaPIC
 import Metal
 
 grid = YeeGrid((128,), (1.0f0,); boundaries = (:periodic,))
-# populations contains ordered D1 Float32 ParticleSet objects with private
-# Metal arrays on the task device.
+# populations: ordered D1 Float32 ParticleSet objects with private Metal
+# arrays on the task device.
 st = metal_yee_em_stepper(grid, populations; dt = 0.002f0, Bx = 0.1f0)
 step!(st)
 budget = metal_yee_em_host_diagnostics(st)
 save_checkpoint("metal-yee.jls", st)
 ```
 
-The constructor initializes the synchronized state. It accepts optional
-transverse electric `(Ey, Ez)` and magnetic `(By, Bz)` seed pairs as ordinary
-Float32 host vectors or private Metal vectors. Omitted pairs are zero. The
-uniform axial `Bx` is supplied separately and remains fixed. The state exposes
-`fields.E = (Ex, Ey, Ez)`, `fields.B = (By, Bz)` and `fields.rho`. The
-constructor owns independent seed copies and binds the supplied particle
-objects. Refetch leaves after a successful step or restart, which updates
-their device bindings. The model requires its bound task device. Concurrent
-direct field or particle edits are unsupported.
+```julia
+metal_yee_em_stepper(g::YeeGrid{1,Float32}, species; dt, c=1, shape=CIC(),
+                     background_charge=0, mean_electric_x=0, Bx=0,
+                     E=nothing, B=nothing)
+```
+
+- `E = (Ey, Ez)` and `B = (By, Bz)` are optional transverse seeds (CPU or
+  private Metal Float32 vectors; omitted pairs are zero). The constructor
+  copies them.
+- `Bx` is a fixed uniform axial field.
+- `shape` is `CIC()` or `TSC()`.
+- `background_charge` is a uniform charge that carries no current.
+- `mean_electric_x` sets the uniform part of the initial `Ex`.
+
+The state exposes `fields.E = (Ex, Ey, Ez)`, `fields.B = (By, Bz)` and
+`fields.rho`. A step or restore rebinds device buffers, so refetch fields and
+particle leaves afterwards. Concurrent direct field or particle edits are
+unsupported.
 
 ## Synchronized motion and current
 
-The first half Boris kick gathers the integer-time fields. With the default
-`shape=CIC()`, `Ey` and `Ez` use nodal CIC interpolation. `Ex`, `By`
-and `Bz` use the owning cell's face. `Bx` is uniform. For each half kick the solver rounds the original
-coefficient `q*h/(4m)` once to Float32 and checks each intermediate in the
-shared nonrelativistic Boris calculation. Particles drift with the
-half-kicked longitudinal velocity and deposit current from the represented
-path. After the field step, the second half kick uses the new positions
-and new synchronized fields.
+Each step is kick-drift-kick. The first Boris half-kick gathers the
+integer-time fields; the half-kick coefficient `q h/(4m)` is rounded once to
+Float32. Particles drift with the half-kicked velocity and deposit current
+along the represented path. The field step follows, then the second half-kick
+uses the new positions and fields.
 
-The drift must be shorter than half a cell with at most one represented
-logical crossing. Split a crossing at its cell face, including a periodic
-seam. For a segment in one cell with fractional endpoints `a, b`, represented
-particle charge `Q = q*w` and duration fraction `τ`, the longitudinal
-impulse on the owning face is `Q*(b-a)`. The transverse impulse is
-`Q*h*(vy, vz)*τ/dx`, distributed to the two nodes with weights
-`1-(a+b)/2` and `(a+b)/2`. A stationary segment uses `τ=1`. This gives
-the nodal identity `rho_new-rho_old + (Ix[i]-Ix[i-1])/dx = 0` in exact
-arithmetic for the represented path. The diagnostic measures roundoff from
-depositing and storing those quantities. The two transverse channels
-integrate the same linear CIC shape over the trajectory.
+**CIC.** `Ey`, `Ez` use nodal linear interpolation; `Ex`, `By`, `Bz` use the
+owning cell's face. A drift must be shorter than half a cell, and a path that
+crosses a face (including the periodic seam) is split there. For a segment in
+one cell with fractional endpoints `a, b`, particle charge `Q = q w` and
+duration fraction `τ`:
 
-Set `shape=TSC()` to use quadratic nodal charge and transverse electric
-gathers. The three nodal weights on a nearest-node chart with displacement
-`δ ∈ [-1/2,1/2]` are `(1/2)(1/2-δ)²`, `3/4-δ²`, and
-`(1/2)(1/2+δ)²`. The face gathers for `Ex`, `By` and `Bz` use the
-adjacent linear weights `1/2-δ` and `1/2+δ`. At a half-node tie the
-next chart owns the endpoint. Both charts give the same weighted nodes
-and faces at the join.
+```text
+longitudinal face impulse   Ix = Q (b - a)
+transverse node impulses    Q h (vy, vz) τ / dx  × weights (1 - (a+b)/2, (a+b)/2)
+```
 
-The TSC drift keeps the sub-half-cell displacement bound and the
-represented chart and direction checks shared with Metal electrostatic
-PIC. A periodic seam uses the same represented wrap and retains the
-signed winding in the chart indices before deposition. There are at
-most two chart segments. The longitudinal impulse uses the signed
-trapezoid integral of each linear face weight. On a chart the nodal
-shape derivative in cell units is the difference of the neighboring
-face weights. This gives the same continuity identity before Float32
-rounding. The transverse impulses use the average of each quadratic
-nodal weight times the segment duration fraction. For an outer node, the
-average is `(a²+a*b+b²)/6` for its linear face weights `a` and `b` at the
-segment endpoints. The center weight completes the partition. A stationary
-represented path contributes the full timestep at its opening weights.
-A zero-length join segment contributes no impulse. Periodic indices
-fold every contribution, including repeated nodes on small grids.
+A stationary particle uses `τ = 1`. In exact arithmetic this satisfies
+`rho_new - rho_old + (Ix[i] - Ix[i-1])/dx = 0`.
 
-The initial longitudinal field uses the resident prefix Gauss solve with
-the raw charge mean removed. Set `mean_electric_x` to choose its initial
-uniform component. Later Maxwell steps conserve the projected Gauss
-relation up to the represented continuity defect and rounding. They evolve
-`Ex` through `Ex_new = Ex_old - Ix` using the full longitudinal impulse,
-including its mean. Optional uniform background charge is part of the
-retained deposited density. It carries no current.
+**TSC.** On a nearest-node chart with displacement `δ ∈ [-1/2, 1/2)`, the
+nodal weights are `(1/2)(1/2-δ)²`, `3/4-δ²`, `(1/2)(1/2+δ)²`; face gathers for
+`Ex`, `By`, `Bz` use `1/2-δ` and `1/2+δ`. Chart rules and ties follow
+[Metal electrostatic PIC](METAL_ELECTROSTATIC.md). A drift covers at most two
+chart segments. The longitudinal impulse is the signed integral of each linear
+face weight, which gives the same continuity identity. The transverse impulse
+on an outer node is `(a² + ab + b²)/6` times the duration fraction, where `a`,
+`b` are that node's face weights at the segment ends; the centre node takes
+the remainder.
 
-The field advance uses the same magnetic half-kicks and transverse electric
-curl as the [Metal vacuum solver](METAL_MAXWELL_VACUUM.md). The electric
-stage subtracts all three trajectory impulse components. A fixed step must
-satisfy the physical and represented Yee CFL conditions. Those field
-conditions do not bound plasma oscillations or ensure that particle motion
-is resolved. Fields, particles, histories, status and Gauss work stay on
-Metal. One status scalar is read after candidate kernels complete. Native
-nonfinite, subnormal or lost nonzero arithmetic and out-of-scope drifts
-reject the candidate without publishing fields, particles or clocks.
+## Field advance
+
+The initial `Ex` comes from a device Gauss solve with the mean charge removed,
+plus `mean_electric_x`. Each step then updates `Ex_new = Ex_old - Ix` with the
+full longitudinal impulse. The transverse fields use the same magnetic
+half-kicks and curl as the [Metal vacuum solver](METAL_MAXWELL_VACUUM.md), and
+the electric stage subtracts the transverse impulses. `dt` must satisfy the
+Yee CFL conditions of that solver. These conditions do not resolve plasma
+oscillations or particle motion.
+
+Everything stays on the device; one status scalar is read per step. A
+nonfinite or subnormal value, lost nonzero arithmetic or an out-of-range drift
+rejects the step without publishing fields, particles or clock.
 
 ## Diagnostics and restart
 
-The explicit host diagnostic uses the accepted prior fields and velocities
-and the three stored impulse arrays. It reports projected Gauss, charge
-continuity and longitudinal Ampère defects, exact stored physical and
-modified field energies, kinetic energy, and source work from the
-arithmetic mean of the old and new electric fields. The modified-field work
-residual checks the exact discrete Yee work identity on stored data.
-The kinetic and physical field work residuals measure their own observed
-balances. The step does not project energy.
+`metal_yee_em_host_diagnostics(st)` evaluates exact host sums from the stored
+fields, velocities and impulses. It reports `kinetic_energy`, `field_energy`,
+`modified_field_energy` (the vacuum solver's modified energy),
+`projected_gauss_error`, `last_charge_continuity_error`,
+`last_longitudinal_ampere_error`, `last_source_work` (impulses against the
+mean of old and new `E`), and the work residuals `last_field_work_residual`,
+`last_modified_field_work_residual` and `last_particle_work_residual`. The
+modified-field residual checks the exact discrete Yee work identity; the step
+does not project energy. With TSC the result also carries the shape tag.
+`metal_yee_em_host_snapshot(st)` copies the state to the host.
 
-Raw checkpoint and checksummed archive methods retain the synchronized
-phase and those histories. A restore requires identical grid, step, speed,
-background, initial mean electric field, axial magnetic field and ordered
-species factors, and the same particle shape. CIC retains schema 1.
-TSC uses schema 2, and its host diagnostics include the configured shape
-tag. Population counts can change on restore. Initial states
-verify the stored longitudinal field against a scratch Gauss replay.
-Restores publish the stored fields, and the represented clock validates
-by fixed-step replay. The stream finishes preparing all incoming
-device buffers before publication. The archive seed is provenance.
-Calling `init!(st)` instead starts a new clock and reconstructs longitudinal
-Gauss from the current particles while retaining the transverse fields.
+`save_checkpoint`/`load_checkpoint!` and `archive_run`/`load_archive!` use
+integrator `:metal_yee_em_d1`, schema 1 for CIC and 2 for TSC. A restore needs
+the same grid, `dt`, `c`, `background_charge`, `mean_electric_x`, `Bx`,
+species order and factors, and shape; population sizes may differ. It
+validates the fields, checks the initial `Ex` against a Gauss replay and
+replays the clock before publishing. `init!(st)` instead restarts the clock
+and rebuilds `Ex` from the current particles, keeping the transverse fields.
 
-Apple GPU qualification remains necessary for signed charged seam paths,
-nearest-node ties, stationary transverse current, both polarizations,
-oblique velocity/axial-field coupling, continuity and work,
-late numerical rejection, raw/archive continuation, and resource use.
-Relativistic dynamics, broader orbits, additional spatial dimensions and
-material boundaries remain separate capabilities.
+The `test/` suite has no runtime test of this model; it needs a Metal device.
+Relativistic motion, more spatial dimensions and material boundaries are not
+supported.

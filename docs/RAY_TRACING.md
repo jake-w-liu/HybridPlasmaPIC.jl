@@ -1,0 +1,167 @@
+# Ray tracing
+
+The package has two independent ray tracers:
+
+- a WKB tracer for the hybrid (warm Hall-MHD) wave branches through a frozen
+  analytic or grid medium, in the package's normalized units;
+- `Raycon`, a Julia port of the RAYCON tokamak ray-tracing and mode-conversion
+  code, with an optional WKB amplitude layer.
+
+Both are diagnostics, not field solvers. They run on one rank on the CPU and
+do not change a simulation state.
+
+## Hybrid wave rays
+
+All quantities use the `Ω_ci` normalization: length `d_i`, time `Ω_ci⁻¹`,
+velocity `v_A`, `B` in `B0`, `n` in `n0`. With `u = ω²` the scalar dispersion
+function is
+
+```text
+D(ω, k; n, B) = (u − A)(u² − P·u + Q) − R·u·(u − S)
+
+A = k∥² v_A²      P = k²(v_A² + c_s²)    Q = k² k∥² v_A² c_s²
+R = k² k∥² B²/n²  S = k² c_s²            v_A² = B²/n,  k∥² = (k·B)²/B²
+c_s² = γe Te n^(γe−1) + γi Ti n^(γi−1)
+```
+
+Its three nonnegative roots in `u` are the slow, intermediate (shear Alfvén /
+ion cyclotron) and fast (magnetosonic / whistler) branches at any angle,
+including the Hall term. Branch labels follow local frequency order, so they
+can swap physical identity at a degeneracy.
+
+Pointwise functions (sound-speed keywords `Te=0.0, γe=1.0, Ti=0.0, γi=5/3`):
+
+| Function | Returns |
+| --- | --- |
+| `hybrid_wave_dispersion(ω, k, n, B; ...)` | `D` |
+| `hybrid_wave_frequencies(k, n, B; ...)` | `(ω_slow, ω_intermediate, ω_fast)` |
+| `hybrid_wavenumbers(ω, khat, n, B; ...)` | all propagating `(; kmag, k, branch)` along `khat` at fixed `ω`, empty if evanescent |
+| `wave_group_velocity(k, n, B; branch=:fast, ...)` | `(; vg, ω)` |
+
+Map electron closures to keywords as `IsothermalElectrons(Te)` → `Te, γe=1`
+and `PolytropicElectrons(pe0, n0, γ)` → `Te=pe0/n0^γ, γe=γ`. CGL electrons
+have no scalar sound speed and are not supported.
+
+Media (subtypes of `RayMedium`, with the same sound-speed keywords):
+
+- `AnalyticRayMedium(nfun, Bfun; h=cbrt(eps()))`: `nfun(x, y, z) -> n` and
+  `Bfun(x, y, z) -> (Bx, By, Bz)`. Gradients use central differences with step
+  `h·max(1, |xᵢ|)`.
+- `GridRayMedium(g::FourierGrid{D}, n, B)` for `D = 1, 2, 3`: copies a
+  snapshot (for example the moment density and the `HybridFields` `B`),
+  computes spectral gradients once, and CIC-interpolates with periodic wrap
+  (node `i` at `(i−1)·dx`). Rays always carry 3-component `x` and `k`; the
+  medium varies only along the grid axes.
+
+```julia
+med = AnalyticRayMedium((x, y, z) -> 1 + 0.1x, (x, y, z) -> (1.0, 0.0, 0.0); Te=0.1)
+ray = trace_ray(med, (0.0, 0.0, 0.0), (0.5, 0.3, 0.0);
+    branch=:fast, dt=0.01, nsteps=1000)   # Bmin=1e-8, residual_max=1e-2
+```
+
+`trace_ray` solves `ω` from `k0` on the chosen branch, holds it constant, and
+integrates
+
+```text
+dx/dt = −(∂D/∂k)/(∂D/∂ω) = v_g,    dk/dt = (∂D/∂x)/(∂D/∂ω)
+```
+
+with fixed-step RK4. Derivatives of `D` use complex-step differentiation;
+`∂D/∂x` follows from the medium gradients. The result is
+`(; t, x, k, vg, residual, ω, branch, status)` with `3 × m` matrices. The
+relative residual `|D|/scale` is the accuracy check: it is conserved by the
+exact flow, so growth means `dt` is too large. `status` is `:ok` or the reason
+for stopping early: `:nonfinite`, `:invalid_medium` (`n ≤ 0`, `|B| ≤ Bmin`,
+or nonfinite), `:caustic` (`∂D/∂ω → 0`, where WKB fails) or `:residual`
+(above `residual_max`). Launch with `-k0` to trace backward.
+
+Not supported: time-dependent media, MPI or GPU media, following mode
+conversion across a branch degeneracy (it is flagged as `:caustic`), and
+amplitude or energy transport.
+
+Source: [`src/diagnostics/ray_tracing.jl`](../src/diagnostics/ray_tracing.jl).
+Tests RAY-001 to RAY-009 in
+[`test/test_ray_tracing.jl`](../test/test_ray_tracing.jl) check the roots
+against the HYB-006 eigenvalue oracle
+([`test/oracles/hybrid_dispersion_oracle.jl`](../test/oracles/hybrid_dispersion_oracle.jl))
+and the closed-form parallel and perpendicular modes, group velocity,
+straight rays in uniform media, stratified media, `hybrid_wavenumbers` round
+trips, input validation and 1D/2D/3D dimension consistency.
+
+## Raycon: tokamak mode conversion
+
+`Raycon` (exported module, call as `Raycon.trace_rays` etc.) ports RAYCON
+v7.0 (A. Jaun, A. N. Kaufman, E. R. Tracy, 2006, with S. Richardson's
+modifications). References: Tracy, Kaufman & Jaun, Phys. Lett. A 290 (2001)
+309; Jaun, Tracy & Kaufman, PPCF 49 (2007) 43; Tracy, Kaufman & Jaun, Phys.
+Plasmas 14 (2007) 082102.
+
+The model is a Solovev equilibrium (`SolovevEquilibrium`) with cold-plasma
+dispersion `:cld2x2`, `:cld3x3` or `:msw1x1` (`RayconProblem`). The state is
+`z = (R, Z, kR, kZ)` with `kφ` held constant, evolved in the ray parameter `σ`;
+the physical time direction is `sign(∂U/∂ω)`.
+
+```julia
+units = Raycon.cmod_units()                # C-Mod reference scales
+problem = Raycon.cmod_parameters(units)    # model=:cld2x2
+result = Raycon.trace_rays(units, problem; s, theta, kr, kz, amplitude=true)
+```
+
+`trace_rays` keywords: `m=0.0`, `sigma_span=5e-2`, `max_conversions=3`,
+`rtol=1e-6`, `atol=1e-7`, `amplitude=false`, `W0`, `lnE20=0.0`,
+`phase0=0.0`, `damping=true`. It returns `(; rays, conversions)` plus
+`amplitude` when requested. Each ray is `(; parent, sigma, y, status)`; each
+conversion records a `RayconConversion` with `eta2`, `tau = exp(−π·eta2)` and
+`beta`. At a conversion the transmitted ray is queued as a new ray and the
+incident ray continues as the converted one. Conversion analysis runs for
+`:cld2x2` and `:cld3x3`.
+
+Units: the methods that take `PlasmaUnits` first (`RayconProblem`,
+`cmod_parameters`, `launch_ray`, `integrate_ray`, `integrate_ray_amplitude`,
+`antenna_focusing`, `trace_rays`) use `d_i`, `1/d_i`, `Ω_ci`, `B0`, `n0` and
+`m_i v_A²`, with the package CODATA constants. Calls without `PlasmaUnits` run
+the SI engine (m, T, rad/s, keV) with the upstream constants
+`RayconConstants()`. The normalized layer is an exact rescaling of the SI one;
+pass `cnst = RayconConstants()` for upstream-constant parity (about `1e-5`
+relative shift).
+
+Differences from the MATLAB original:
+
+- no globals or GUI; explicit problem and result structs;
+- flux-surface root finding by Brent's method to `1e-12` (upstream `1e-4`);
+- an own Dormand–Prince 4(5) integrator with upstream tolerances; conversion
+  and caustic monitors are checked at accepted steps;
+- analytic field-magnitude derivatives instead of finite differences;
+- after `max_conversions` the ray keeps tracing without further conversion
+  detection (upstream stops it);
+- upstream bugs fixed: the sign of `∂D12/∂ω`, `∂D13/∂ω`, `∂D23/∂ω`, and the
+  swapped `∂²/∂kz²` and `∂²/∂kr∂kz` off-diagonal expressions;
+- `:cld3x3` conversion uses exact determinant derivatives and Tracy–Kaufman
+  near-null-subspace coupling instead of upstream's sign-broken 3×3 terms; it
+  reduces to the 2×2 result when the electrostatic branch decouples;
+- the amplitude layer, disabled upstream, is completed: Riccati focusing
+  tensor, `lnE²` and eikonal phase, Maslov switching at caustics, cyclotron
+  (fundamental and second harmonic) and Landau/TTMP damping with per-species
+  deposition, and conversion amplitude bookkeeping. Damping uses the
+  `∂U/∂ω` time direction, and the `kφ` phase term is kept in both
+  representations.
+
+Upstream quirks kept for parity: the temperature profile exponent uses `nb`
+instead of `tb`, and the conversion (`dispertok`) chain has no field-curvature
+terms and omits second derivatives of `(s, θ)`. The exact eigenvalue tracing
+path includes them.
+
+Limits: the deposition formulas are upstream's draft physics. They are
+checked for internal consistency and limits but not benchmarked against an
+independent absorption code.
+
+Tests: RCN-001 to RCN-015 in [`test/test_raycon.jl`](../test/test_raycon.jl)
+compare against MATLAB reference data
+([`test/reference/raycon_reference.json`](../test/reference/raycon_reference.json),
+generated by [`tools/raycon_reference.m`](../tools/raycon_reference.m)) and
+against finite-difference and symplectic tangent-map oracles. RCN-013 checks
+normalized against rescaled SI, RCN-014 the `:cld3x3` conversion and RCN-015
+the amplitude layer. Paper-figure validation is in
+[case 33](../validation/33_raycon_paper_validation/README.md). The annular
+hybrid heating source built from Raycon deposition is described in
+[RAYCON_ANNULUS_HEATING.md](RAYCON_ANNULUS_HEATING.md).

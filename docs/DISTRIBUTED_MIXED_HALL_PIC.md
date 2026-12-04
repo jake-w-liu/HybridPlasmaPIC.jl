@@ -1,23 +1,25 @@
 # Live ions on mixed Hall pencils
 
-`distributed_mixed_hall_pic` advances a D2/3 hybrid PIC state on CPU
-pencils. Each rank stores complete SBP x lines, a transverse tile, and
-the ions owned by that tile. The two x faces absorb outgoing ions and
-can inject independent Maxwellian fluxes.
-Transverse trajectories wrap periodically and can cross any number of
-pencil boundaries. The solver uses the same projected Hall RK4 field
-advance and boundary laws as the
-[fixed-ion-moment operators](DISTRIBUTED_MIXED_HALL_OPERATORS.md).
+`distributed_mixed_hall_pic` advances a D2 or D3 hybrid PIC state on CPU MPI
+pencils. Each rank stores complete SBP x lines for one transverse tile and the
+ions in that tile. The two x faces absorb outgoing ions and can inject
+Maxwellian fluxes; transverse motion is periodic and may cross any number of
+pencil boundaries. The field advance and boundary laws are those of the
+[fixed-moment operators](DISTRIBUTED_MIXED_HALL_OPERATORS.md); the serial
+counterpart is [open Hall PIC](OPEN_HALL_HYBRID.md).
+
+MPI test: `test/test_distributed_mixed_hall_controller.jl` (step-doubling
+controller with evolving pressure, including checkpoint save and load). Other
+options have no MPI runtime test yet.
 
 ## Construct and advance
 
-Load MPI, PencilArrays and PencilFFTs, then call each operation on every
-rank of the same communicator in the same order. Pass disjoint local
-ion seed records in identical species order on all ranks. A species can
-be empty on an individual rank. Each population uses ordinary CPU arrays,
-the operator's Float32 or Float64 precision and three Cartesian velocity
-components. Seed weights and charges must give finite deposited density
-at least `physics.nfloor` at every node.
+Load MPI, PencilArrays and PencilFFTs, then call every operation on all
+ranks of the communicator in the same order. Pass disjoint local ion seeds
+with the same species order on every rank (a species may be empty on a rank).
+Populations use ordinary CPU arrays, the operator precision and three
+velocity components. Seeds must deposit density at least `physics.nfloor`
+at every node.
 
 ```julia
 using HybridPlasmaPIC, MPI, PencilArrays, PencilFFTs
@@ -31,146 +33,162 @@ step!(sim, 1e-4)
 state = mixed_hall_pic_state(sim)
 ```
 
-The constructor detaches the seed particles, routes them to their owners,
-projects the initial magnetic field, and recovers the ion moments and the
-Ohm fields. Use `shape=CIC()` (default) or `shape=TSC()` consistently
-on every rank. The shape governs each field gather and ion moment deposit.
-Both shapes retain lower-cell ownership, fold the stencil onto the two
-physical x endpoints, and wrap across the transverse seams.
-Use `EvolvingElectrons` with an independent positive `pressure`
-pencil and a pair of `electron_inflow_pressure` values to evolve electron
-pressure. The magnetic `targets` and `sat_speeds`, interior
-`electron_conductivity`, and boundary `electron_thermal_bath` use the
-fixed-moment API. Each simulation exclusively owns its own operator scratch.
+The constructor copies and routes the seeds, projects the initial field, and
+computes the ion moments and Ohm fields. `shape` is `CIC()` (default) or
+`TSC()` on every rank.
+
+Keywords:
+
+- `pressure` and `electron_inflow_pressure`: positive pressure pencil and
+  face pair for `EvolvingElectrons`.
+- `targets`, `sat_speeds`, `electron_conductivity`, `electron_thermal_bath`,
+  `electron_outward_heat_flux`: as in the
+  [fixed-moment API](DISTRIBUTED_MIXED_HALL_OPERATORS.md#coupled-scalar-electron-pressure).
+- `sources`, `reservoir_seed`, `namespaces`, `max_births`, `max_particles`,
+  `max_draws`, `source_flux_profiles`: ion injection (below).
+- `max_levels`, `field_rtol`, `field_atol`, `pressure_rtol`,
+  `pressure_atol`: field controller (below).
+- `rtol`, `atol`, `state_rtol`, `state_atol`, `work_rtol`, `work_atol`,
+  `maxiter`: projection controls.
+
+Each simulation owns its operator scratch exclusively.
+
+### Particle layer
+
+Particles belong to the rank that owns their lower-cell node, for either
+shape. Both shapes fold stencil weights onto the two physical x endpoints and
+wrap transversely; a folded entry adds to its endpoint even when another
+stencil entry has the same index. Migration wraps transverse coordinates.
+x must stay in `[0, Lx]`: the step removes exiting ions first, and any
+remaining x outside that interval is rejected on every rank. Each moment deposit sends one packet (charge plus
+three charge-weighted velocity components) per receiving rank, sums exactly,
+divides by the nodal volume `Hx[i]*dy` (2D) or `Hx[i]*dy*dz` (3D), and
+rounds once. E and B gathers share one remote-node request.
 
 ### Affine electron heat flux
 
-For an evolved-pressure face, set
+For evolved pressure,
 `electron_thermal_bath=((outward_flux=(intercept=q0, slope=q1),), nothing)`
-to prescribe outward flux on the low x face and insulate the high x face.
-Each transverse owner contributes one represented face-cell area per
-x-line. The global integral uses the corresponding full face area.
-Each face can independently use insulation, constant flux, an affine flux
-or a Robin bath with fixed or relaxing temperature. A zero slope selects
-the corresponding constant flux.
+prescribes an affine outward flux on the low x face and insulates the high
+face. Each face independently takes insulation, constant flux, affine flux, or
+a Robin bath with fixed or relaxing temperature; a zero slope is a constant
+flux.
 
-The accepted represented step length `h` advances an exact physical
-source clock. On an interval opening at `t`, the four RK4 pressure
-stages sample `q0+q1*s` at `s=t, t+h/2, t+h/2, t+h`. The global
-signed ideal heat is the analytic affine integral over that interval.
-`report.field.thermal.boundary_heat` keeps the positive outward and
-inward RK4 stage sums apart from net, represented work and rounding,
-including when the profile crosses zero in the interval.
+The step length `h` advances an exact source clock. On an interval opening at
+`t`, the four RK4 pressure stages sample `q0 + q1*s` at
+`s = t, t+h/2, t+h/2, t+h`, and the ideal heat is the analytic integral over
+the interval. `report.field.thermal.boundary_heat` keeps the outward and
+inward stage sums apart from the net, including when the flux changes sign.
 
-`mixed_hall_pic_state(sim).heat_phase` retains exact elapsed source time
-and cumulative boundary heat for this mode. The public `time` keeps its
-existing sequential rounding. If ion injection is active, the heat and
-reservoir source clocks agree exactly. Variable step lengths are allowed.
-A failed field, heat, or particle candidate leaves the accepted source
-clock, cumulative heat, particles and fields unchanged.
-
-The [relaxing Robin temperature](OPEN_HALL_THERMAL_BATH.md#relaxing-robin-temperature)
-uses the same stage clock in its heat and entropy rates. The caller of the
-fixed-moment pressure advance supplies `source_time` for either timed law
-and owns that clock across calls.
+`mixed_hall_pic_state(sim).heat_phase` holds the exact elapsed source time
+and cumulative boundary heat; the public `time` is rounded sequentially. With
+injection active, heat and reservoir clocks agree exactly. Variable step
+lengths are allowed. A relaxing Robin temperature
+([serial guide](OPEN_HALL_EVOLVING_PRESSURE.md)) uses the same clock.
 
 ## State, phase and exit work
 
-The complete update uses the serial model's synchronous, first-order
-field–particle ordering. Projected RK4 first advances the magnetic field
-and any evolved pressure with the accepted ion moments held fixed. The
-solver then computes the Ohm field at the new field phase with those
-moments and gathers that electric field and magnetic field to the
-starting ion centers. The original-factor Boris kick precedes the
-full-step ballistic drift. An outward center reaching either x face at
-or before the endpoint exits immediately after the kick. Surviving ions
-move to their new pencil owners. They determine the new moments and
-the stored completed-time Ohm field.
+Each step follows the serial synchronous, first-order order:
 
-`mixed_hall_pic_state(sim)` returns the accepted clock, owned particle
-records, fields and last global receipt. Treat the returned storage as
-read-only. The receipt exposes separate exact mass, charge, momentum,
-count and kinetic energy for each species and face, in low/high order.
-It verifies the represented inventory after migration and absorbing
-exits. Separate fields report the kick kinetic change, electric work
-and their difference. The projected field and thermal reports cover
-the same real step. A failed projection, rate, pressure or endpoint
-density check leaves the complete published state unchanged.
+1. Projected RK4 advances B, and any evolved pressure, with the current ion
+   moments held fixed.
+2. Ohm's law gives E at the new field phase; E and B are gathered at the
+   starting ion positions.
+3. Boris kick, then a full-step ballistic drift. An ion that reaches an x face
+   by the end of the step exits.
+4. Survivors migrate to their new owners and give the new moments and Ohm
+   field.
+
+`mixed_hall_pic_state(sim)` returns the clock, owned particles, fields and
+the last global receipt; treat it as read-only. The receipt gives exact
+mass, charge, momentum, count and kinetic energy per species and face (low,
+high), the kick kinetic-energy change, the electric work and their
+difference, plus the field and thermal reports. Any failed check leaves the
+published state unchanged.
 
 ## Field controller
 
-By default each step accepts one projected RK4 field and pressure advance
-of length `h`. Pass an integer `max_levels` to use the serial
-`OpenHallHybrid` dyadic step-doubling controller instead:
+By default each step makes one projected RK4 field and pressure advance of
+length `h`. An integer `max_levels` enables the serial `OpenHallHybrid`
+dyadic step-doubling controller:
 
 ```julia
 sim = distributed_mixed_hall_pic(op, physics, local_ions, B;
                                  max_levels = 3, field_rtol = 1e-8, field_atol = 0)
 ```
 
-Level `L = 0, 1, …, max_levels` splits the step into `2^L` segments of
-length `δ = h/2^L`. Each segment advances one RK4 step of `δ` (coarse) and
-two of `δ/2` (fine) from the same base with the accepted ion moments held
-fixed. With exact global maxima over all owned nodes it accepts the fine
-result when
+Level `L = 0, 1, …, max_levels` splits the step into `2^L` segments of length
+`δ = h/2^L`. Each segment takes one RK4 step of `δ` and two of `δ/2` from the
+same base, with ion moments fixed, and accepts the fine result if (using exact
+global maxima)
 
-    max |B_coarse − B_fine| ≤ field_atol + field_rtol · max(max|B_base|, max|B_fine|)
+```text
+max|B_coarse - B_fine| ≤ field_atol + field_rtol · max(max|B_base|, max|B_fine|)
+max|p_coarse - p_fine| ≤ pressure_atol + pressure_rtol · max(p_base, p_fine)   # evolved pressure
+```
 
-and, for evolved pressure,
-`max |p_coarse − p_fine| ≤ pressure_atol + pressure_rtol · max(p_base, p_fine)`.
-The fine result becomes the next segment base. A failed segment restarts
-the step from the accepted field at the next level. A level whose `δ`
-breaks the explicit conduction or Robin heat bound on any rank is skipped.
-Unset tolerances default to `field_rtol = sqrt(eps(T))`, `field_atol = 0`,
-`pressure_rtol = sqrt(eps(T))` and `pressure_atol = 0`. The pressure
-tolerances are rejected for isothermal electrons. The field tolerances must
-satisfy `field_rtol < 1` and define a positive gate, and
-`max_levels < 8*sizeof(Int) - 2`.
+A failed segment restarts the step at the next level. Levels whose `δ` breaks
+the conduction or Robin heat bound are skipped. Defaults are
+`field_rtol = pressure_rtol = sqrt(eps(T))` and `field_atol = pressure_atol = 0`;
+pressure tolerances are rejected for isothermal electrons. Require
+`field_rtol < 1`, a positive tolerance and `max_levels < 8*sizeof(Int) - 2`.
 
-Every accept or reject decision uses identical reduced values on all
-ranks. If no level passes, every rank throws
-`OpenHallControllerError(max_levels, :trial_limit, detail)`. An invalid
-dyadic duration throws `OpenHallControllerError(level, :duration, err)`.
-Unlike serial, an exception inside one RK4 trial (projection
-nonconvergence, a nonfinite stage) is not retried at the next level: it
-reaches the originating rank as `ArgumentError` and the other ranks as
-`ErrorException`, so it rejects the whole step. In each case the
-published state stays unchanged.
+If no level passes, every rank throws
+`OpenHallControllerError(max_levels, :trial_limit, detail)`; an invalid dyadic
+duration throws `OpenHallControllerError(level, :duration, err)`. Unlike
+serial, an exception inside a trial (projection failure, nonfinite stage) is
+not retried at the next level; it rejects the step, as `ArgumentError` on the
+originating rank and `ErrorException` elsewhere. The published state is
+unchanged in all cases.
 
-`report.field` sums the exact magnetic, face, thermal, conduction and
-boundary heat receipts of the `2^(L+1)` accepted fine RK4 calls. Endpoint
-energies come from the first and last call, so all ledger identities hold
-for the whole step. An affine heat face reports its directional stage
-quadrature over those `2^(L+1)` equal intervals. `report.field.controller`
-holds `level`, `segments = 2^L` and the exact worst-segment `error`,
-`tolerance`, `pressure_error` and `pressure_tolerance` (pressure values
-are zero for isothermal electrons). Each segment costs three field
-advances.
+`report.field` sums the receipts of the `2^(L+1)` accepted fine RK4 calls,
+with endpoint energies from the first and last, so all ledger identities hold
+for the whole step. `report.field.controller` holds `level`,
+`segments = 2^L` and the worst-segment `error`, `tolerance`,
+`pressure_error` and `pressure_tolerance` (zero for isothermal electrons).
+Each segment costs three field advances.
 
 ## Ion injection
 
-Pass `sources` in species order with a `(low, high)` pair for each
-population. Each member is an `OpenHallReservoir`
-record. Zero density disables injection at that face. Set
-`reservoir_seed` and the global `max_births`, `max_particles` and
-`max_draws` limits explicitly. Positive ion populations must carry
-globally unique encoded IDs. The default namespaces follow species order
-starting at zero. Use `namespaces` to bind a different set of unique
-namespace values.
+Pass `sources` in species order, one `(low, high)` pair of
+[`OpenHallReservoir`](OPEN_HALL_HYBRID.md) records per population (zero
+density disables a face). Set `reservoir_seed` (nonnegative, fits in UInt64)
+and the global limits `max_births`, `max_particles` and `max_draws`.
+Injecting populations need positive charge and globally unique particle IDs.
+IDs use 16-bit species namespaces, by default the species order from zero;
+`namespaces` binds others.
 
-Births are reserved from exact integrated face flux before the field
-advance. A newborn drifts over its sampled fraction of the interval and
-receives its first field kick on a later step. The report includes
-`born`, `ion_energy_injected` and the global `reservoir_draws` count.
-A birth that reaches a face before the endpoint also contributes to
-`exits`. The final state retains the exact flux carry and next IDs.
-[Sampling and ledger conventions](DISTRIBUTED_MIXED_HALL_RESERVOIR.md).
+Births are reserved from the exact integrated face flux before the field
+advance. The report adds `born`, `ion_energy_injected` and the global
+`reservoir_draws`; a newborn that leaves in the same step also counts in
+`exits`. The state keeps the exact flux carry and next IDs.
+
+### Reservoir sampling
+
+Per face, the marker rate is
+`r = density * flux_per_density * face_area / marker_weight`. A step reserves
+`floor(carry + r*h)` births and keeps the exact fractional carry; the species
+ID counter advances for every reserved birth. The first birth ID is one above
+the largest initial index of the species.
+
+Each birth draws from a fresh Xoshiro stream keyed by the run seed and its
+global particle ID, so samples do not depend on which rank draws them (on the
+same Julia version and platform). Policy tag:
+`:represented_face_flux_xoshiro_by_particle_id_v1`. The sampler draws the
+inward flux-weighted normal speed, an age uniform in `[0, h)`, transverse
+position and two tangential normal variates. A newborn drifts ballistically
+over its age without a field kick, wraps transversely and is absorbed at its
+first x exit.
+
+Caps apply to the planned births and to old count plus births, and the global
+draw total is checked before publication. A step with no births advances the
+clock and carry without drawing. Face receipts hold signed charge, mass,
+momentum and kinetic energy.
 
 ### Profiled face flux
 
-Use `source_flux_profiles` to vary the injection rates independently. It
-follows the same species and `(low, high)` order as `sources`. Supply
-`nothing` for any face that keeps its constant rate.
+`source_flux_profiles` scales injection rates over time, in the same species
+and `(low, high)` order as `sources`; `nothing` keeps a face constant.
 
 ```julia
 source_flux_profiles = (
@@ -178,101 +196,57 @@ source_flux_profiles = (
 )
 ```
 
-A profile has one nonnegative multiplier for each interval between
-successive nonnegative, strictly increasing times. It is constant on
-each half-open knot interval and zero outside the supplied window.
-Integer, rational and Float16/32/64 inputs retain their exact represented
-values. The multiplier scales only the configured flux rate. It leaves the
-sampled velocity law and marker weight unchanged. A profile of zeros
-creates no births and uses no draws. When all entries are `nothing`,
-the model uses the original constant-source configuration.
+`times` are nonnegative and strictly increasing; there is one nonnegative
+multiplier per interval, piecewise constant on half-open intervals and zero
+outside the window. Integer, rational and Float16/32/64 inputs keep their
+exact values. The multiplier scales only the rate, not the velocity law or
+marker weight. All-`nothing` reproduces the constant-source configuration.
 
-The exact source clock accumulates accepted represented durations. On
-`[t₀,t₁]` a profiled face adds `rate * (F(t₁)-F(t₀))` to its carry,
-where `F` is the integral of its multiplier. The ordinary birth and
-population caps apply before the field advance. A profiled birth uses
-the same per-ID uniform draw `u` as a constant source. If
-`E=F(t₁)-F(t₀)`, it is born at the earliest time whose dose since
-`t₀` reaches `(1-u)*E`. It drifts for the exact time remaining to `t₁`.
-Prefix integration and inversion include every crossed interval. In the
-example, a step from 0 to 4 and a draw of `1/2` choose birth time 2 at
-the start of the flat dose interval. A rejected collective step leaves
-the accepted source clock, carry, IDs and fields unchanged.
+On `[t₀, t₁]` a profiled face adds `r * (F(t₁) - F(t₀))` to its carry, with
+`F` the integral of the multiplier. A birth with uniform draw `u` and
+`E = F(t₁) - F(t₀)` is born at the earliest time whose dose since `t₀` reaches
+`(1-u)E` and drifts for the remaining time. In the example, a step from 0 to 4
+with `u = 1/2` gives birth time 2, the start of the zero-dose interval.
 
 ## Checkpoint and restart
 
-Call `save_mpi_checkpoint(dir, sim)` and `load_mpi_checkpoint!(sim, dir)`
-collectively on the simulation's communicator. The destination simulation must
-match the saved particle shape, grid precision, geometry, electron closure,
-projection and boundary controls, and ordered species charge and mass values. Its
-prior time, fields and local particle counts can differ.
+`save_mpi_checkpoint(dir, sim)` and
+`load_mpi_checkpoint!(sim, dir; repartition=false)` are collective. The
+destination must match the shape, precision, geometry, electron closure,
+projection and boundary controls, and ordered species charge and mass; its
+time, fields and local counts may differ. `repartition=true` accepts a
+different rank count or ranges: one reader decodes each saved shard and sends
+only the field intersections and particles each new owner needs, appended in
+shard order. Particle IDs and the reservoir phase are preserved. Save to a new
+directory after restoring on a new layout.
 
-The default restore requires matching physical pencils. Use
-`load_mpi_checkpoint!(sim, dir; repartition=true)` when the destination
-uses different rank ranges or a different rank count. On a changed
-layout one reader checks and decodes each old shard. It sends only
-magnetic and evolved-pressure intersections and the particles belonging
-to each new owner. The destination checks its complete field cover and
-appends records in source-shard and stored marker order within each
-species. The global particle IDs and exact reservoir phase retain their
-values. To save a checkpoint on the changed layout, use a different
-directory from the source checkpoint.
+The checkpoint holds B, evolved pressure, owned particles, the clock, the
+exact last field, thermal and ion report, and the global ion inventory. Schema
+numbers:
 
-The checkpoint stores the accepted magnetic field, evolved pressure
-when configured, owned particle records, clock, and exact last field,
-thermal, and ion work and exit report. It also stores the exact global
-ion inventory. A synchronized step-zero state has no last report.
-CIC uses schemas 1–4. Schemas 1 and 2 cover absorption and injection,
-respectively. Schemas 3 and 4 also bind the capped field-aligned
-coefficients and preserve the exact conductive and boundary heat receipts.
-TSC uses schemas 5–8 in the same order and binds the folded-x stencil
-policy. Same-layout and repartitioned restore use the same manifest and
-rank checksums.
-With an active affine flux, schemas 9–16 retain the corresponding particle
-and closure policy plus exact heat phase. The manifest checks the last
-step's exact directional stage quadrature and independently verifies
-analytic cumulative net work for the affine faces. The older inward and
-outward stage sums are retained as measured aggregates. Their individual
-values across sign changes depend on the accepted step partition.
-[Aligned thermal law](DISTRIBUTED_MIXED_HALL_OPERATORS.md#coupled-scalar-electron-pressure).
-Profiled injection uses schemas 17–24 for the same injection shape,
-thermal and affine-flux combinations as the even schemas 2–16. Both
-layouts bind the exact face profiles together with the reservoir configuration,
-elapsed source time, carry and IDs. An active relaxing Robin bath adds 24 to
-the corresponding schema ID and retains the same exact heat-phase ledger.
-An active field controller adds 48 to the schema ID (schemas 49–96 mirror
-1–48). The manifest binds `max_levels` and the four tolerances. The
-reader checks the saved level against `max_levels`, `segments = 2^level`,
-the exact discrepancy gates and the directional heat quadrature over
-`2^(level+1)` intervals. A controlled simulation restores only
-controlled checkpoints, and a default simulation only schemas 1–48.
-Constant-source checkpoint schemas
-retain their existing fields. Continuation uses the bound Xoshiro runtime.
-The reader recomputes the carry and last birth counts from exact
-integrated face flux, verifies global ID
-uniqueness and checks that all live IDs precede the saved next indices.
-Restore reads magnetic fields and evolved pressure unchanged and derives
-the ion moments, Ohm electric field, current and isothermal pressure.
-It checks the global ion inventory, the reported endpoint energies and
-the accepted magnetic constraints before publishing one complete replacement
-state.
+| Schema | Configuration |
+| --- | --- |
+| 1, 2 | CIC; absorb only, injection |
+| 3, 4 | CIC with field-aligned conduction; absorb, injection |
+| 5–8 | TSC versions of 1–4 |
+| +8 (9–16) | affine face heat, with exact heat phase |
+| 17–24 | profiled injection: `16 + s/2` for the even injection schema `s` in 2–16 |
+| +24 (25–48) | relaxing Robin bath |
+| +48 (49–96) | step-doubling controller (binds `max_levels` and the four tolerances) |
 
-Use a shared filesystem and exclusive access to the checkpoint
-directory. Every rank file is checksummed. The root publishes the
-checksummed manifest only after all rank files have closed, so a
-recoverable failure before publication leaves the prior checkpoint
-available. Failure while cleaning a superseded generation is reported
-after the new generation has published. These files use trusted Julia
-Serialization.
+A controlled simulation restores only schemas 49–96 and a default one only
+1–48. Restore checks the face carries and birth counts against the exact
+integrated flux, global ID uniqueness, the controller level and gates, and the
+affine heat quadrature. It reads B and evolved pressure unchanged, rebuilds
+the moments, Ohm E, J and isothermal pressure, then checks the ion inventory,
+endpoint energies and magnetic constraints before publishing.
 
-Finite material laws and device execution remain open. MPI qualification
-should cover independent
-one-rank/serial comparisons, unequal-width and corner migration, exit at
-the endpoint, invariant birth samples across rank layouts, exact particle
-and thermal ledgers, a profiled birth spanning multiple knots or a
-flat-dose tie, zero-exposure preservation and changed-profile rejection,
-an oblique aligned-heat front across an unequal pencil boundary, TSC gathers and moments at both x endpoints and across
-transverse owner boundaries, checkpoint continuation on the same or changed
-layout with each shape and closure, rejection of corrupted or mismatched
-checkpoints, late collective rollback, controlled step-doubling levels
-and complete-call cost.
+Use a shared filesystem with exclusive access to the directory. Rank files
+and the manifest are checksummed, and the manifest is published only after
+all rank files close, so an earlier failure keeps the previous checkpoint. A
+failure while cleaning a superseded generation is reported after the new one
+is published. Files use trusted Julia `Serialization`.
+
+## Scope
+
+Not supported: finite material walls and GPU execution.

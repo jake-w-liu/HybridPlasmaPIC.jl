@@ -1,130 +1,193 @@
 # Rank-owned periodic electrostatic PIC
 
-The source implements a 3D CPU Float32/64 electrostatic collection on actual
-physical PencilFFTs pencils with owned density/E, rank-local particles, complete
-CIC or TSC stencils, direct migration and a common leapfrog phase. The checksummed
-[checkpoint](DISTRIBUTED_ELECTROSTATIC_CHECKPOINT.md) retains complete particles,
-density/E and variable-step phase. It defaults to matching layouts and supports
-opt-in repartition. The [audit tracker](DEEP_DEBUG_TRACKER.md#current-progress)
-records actual-rank verification and outstanding resource gates.
+`distributed_electrostatic_pic` runs 3D periodic CPU Float32/Float64
+electrostatic PIC on PencilFFTs physical pencils. Each rank owns its slab of
+density and E plus the particles whose lower cell it owns. CIC or TSC coupling,
+particle migration, the leapfrog step and diagnostics are all collective; no
+rank holds a global field or population. This page also documents the
+standalone Poisson solve, the distributed FFT primitives it is built on, and
+checkpoint/restart.
 
-Load PencilArrays/PencilFFTs with HybridPlasmaPIC, construct a
-`distributed_fourier_grid`, then call
-`distributed_electrostatic_pic(g, species; grid_dc=:project, shape=TSC())` on every
-rank for triangular-shaped cloud coupling. Omit `shape` for `CIC()`.
-The species collection itself is an ordinary Vector. Every rank supplies the same
-number/order of species, with the same q/m; each local population may be empty. Particle leaves must be independent ordinary Vectors of
-the matching precision with finite positions/velocities, nonnegative finite
-weights, finite signed charge and positive finite mass. The mover retains original
-q/m factors. Weights denote particle number; epsilon0 is normalized to one.
+The code lives in `ext/pencil_electrostatic.jl`, `ext/pencil_poisson.jl`,
+`ext/pencil_electrostatic_checkpoint.jl` and `ext/HybridPlasmaPICPencilFFTSExt.jl`.
+The spectral operators on the same grid are described in
+[distributed Fourier operators](DISTRIBUTED_FOURIER_OPERATORS.md).
 
-## State, phase and ownership
+## Distributed FFT primitives
 
-Call `init_espic!(model,species)` with physical full-time velocities. It wraps and
-redistributes private copies, forms density/E, then publishes together, resetting
-time/step and priming history. The factory alone does not initialize a field.
-`step_espic!(model,species,dt)` gathers old E, calls the shared electrostatic Boris
-prime/kick/drift owner, migrates to the new owner and solves the new source.
-After stepping, velocities are stored at the half level; diagnostics reports its
-negative last_dt/2 offset. Variable steps retain the preceding interval convention
-of the serial owner. This is not an exact discrete energy conservation law or an
-unconditional timestep stability guarantee.
+The MPI path is the optional extension `HybridPlasmaPICPencilFFTSExt`. It loads
+when `PencilFFTs` (0.15) and `PencilArrays` (0.19) are imported alongside
+HybridPlasmaPIC; without them these functions raise an extension-missing error.
 
-Owner tables come from actual logical pencil ranges and topology rank mappings,
-with identical/congruent communicator ordering. A particle belongs to the rank
-owning its wrapped lower-cell node for either shape. Each of the eight CIC or
-twenty-seven TSC tensor terms uses the canonical periodic stencil. Repeated nodes
-on short axes retain every weight term. The transport deduplicates only field-node
-requests. Remote field values and exact charge contributions are routed to their
-actual node owners, including across periodic seams. Each rank accesses its
-fields through global logical views.
+```julia
+plan = distributed_fft_plan((nx, ny, nz); comm = MPI.COMM_WORLD,
+                            transform = Transforms.FFT(), real_type = Float64)
+u, uhat = distributed_fft_input(plan), distributed_fft_output(plan)
+distributed_fft_forward!(uhat, plan, u)
+distributed_fft_inverse!(u, plan, uhat)
+err = distributed_fft_roundtrip_error(plan, u)   # max |u - inv(fwd(u))| over all ranks
+```
 
-Migration can cross any number of domains in one step. It retains every position,
-velocity, weight, ID and tag; no particle is created/deleted. Population owner
-objects remain stable, but their component arrays can be replaced. Retained
-references to old component arrays do not follow migration. Caller-provided IDs
-are not silently renumbered or certified globally unique.
+- Fully periodic 3D only; `real_type` is Float32 or Float64.
+- Construction is collective: every rank passes the same sizes, `real_type` and
+  transforms. Local validation and planning errors are reported on all ranks.
+  Process grids that would leave a pencil empty are rejected.
+- Plans and arrays stay owned by PencilFFTs/PencilArrays; nothing is gathered.
+- The round-trip diagnostic also supports in-place `FFT!`, `RFFT!` and `R2R!`
+  plans (the output must then be the input object).
+- No GPU-distributed FFT. Nonperiodic shock-normal physics does not use this path.
 
-After manually changing positions, weights or factors, call `poisson_E!(model)`
-to wrap/redistribute and refresh density/E without changing the existing clock or
-velocity half level. Added particles must already have velocities at that level.
-Use initialization to replace/reorder owners and reset phase. The constructor
-species count is fixed. Ordinary stepping requires canonical periodic positions,
-correct local ownership and the bound factors used for its carried field.
+## Standalone Poisson field
 
-## Source and neutrality policy
+```julia
+report = distributed_poisson_field!(E, rho, grid; neutrality = :require)
+```
 
-The three existing canonical owners are shared with serial code: periodic cell
-coordinates, original-factor exact moment contributions and one vector gather
-stencil row. The selected shape supplies both deposition and gather, including
-initialization and `poisson_E!` refresh. Charge contributions cross ranks
-exactly before normalization by the product of original stored dx values.
-Each complete cell density, including the
-uniform background, rounds once. This deliberately defines a new density map;
-serial normal-path density bits are not promised. Exact arithmetic and byte
-serialization have unmeasured cost. Native gather and the canonical pusher retain
-their existing operation order given equal inputs. Finite materialized gathers
-are required; no complete original-field gather range recovery is claimed.
+`grid` comes from `distributed_fourier_grid`; `rho` and the three components of
+`E` are allocated with `distributed_field(grid)` and filled through
+`PencilArrays.global_view`. Call it on every rank in the same order.
 
-`neutrality=:require` applies the serial physical-charge check and declared
-`charge_rtol` (default 64eps(T)) to original particle/background charges.
-`:neutralize` instead declares a uniform physical-policy compensator. Neither
-changes weights. The required **explicit** `grid_dc=:project` independently chooses
-the canonical Poisson `:neutralize` policy for the represented deposited density.
-Standalone Poisson's strict exact-zero `:require` admission is unchanged.
+- Convention: `div(E) = rho` on derivative-resolved modes,
+  `Ehat = -im*k*rhohat/k²`. Every derivative-null DC/Nyquist combination gives
+  zero field, matching the serial solver.
+- `neutrality=:require` demands an exactly zero sum of the stored densities;
+  `:neutralize` accepts any sum with an explicit uniform compensator. No other
+  value is accepted.
+- Returns `(E, source_charge, neutralizing_charge)` with exact
+  `Rational{BigInt}` charges: `source_charge = exact_sum(rho) * prod(dx)` and
+  `neutralizing_charge = -source_charge` under `:neutralize`, else zero.
+- One E component may alias `rho`. The components must be independent and use
+  the grid's pencil, precision and CPU storage. All three publish together; a
+  rejected call leaves them unchanged (private FFT scratch may change).
+- Requires nearest rounding and gradual underflow. The FFT scale and
+  finite-range limits apply; an unrepresentable `1/k_min` bound is rejected.
 
-The exact diagnostic ledgers separately report particle charge, physical
-background charge and neutrality residual/compensator; deposited-grid charge and
-its DC compensator; declared box volume and stored grid volume; background volume
-discrepancy and particle-deposition discrepancy. These explain why physical
-neutrality does not imply an exactly zero rounded grid sum. Physical-policy and
-grid compensators describe the same projection at different representations;
-they are not two added backgrounds. No hidden exact charge equality is asserted.
+## Construction
 
-The [canonical Poisson field](DISTRIBUTED_POISSON_FIELD.md) sets derivative-null
-DC/Nyquist combinations to zero. Uniform DC projection does not solve every
-unresolved Nyquist charge mode. Existing FFT scale, coefficient, finite-output,
-conditioning and range boundaries remain; no full Gauss guarantee for such modes.
+```julia
+model = distributed_electrostatic_pic(grid, species; grid_dc = :project,
+            background_charge = 0, neutrality = :require,
+            charge_rtol = 64eps(T), shape = CIC())   # or shape = TSC()
+```
 
-## Collective publication and diagnostics
+- `species` is an ordinary `Vector` of Vector-backed 3D `ParticleSet`s. Every
+  rank passes the same number and order of species with the same q/m; local
+  populations may be empty.
+- Particles need finite positions and velocities, nonnegative finite weights,
+  finite signed charge and positive finite mass. Weights count physical
+  particles and `epsilon0 = 1`.
+- `grid_dc = :project` must be given explicitly.
 
-Nearest rounding and gradual underflow are required. Converted dt is nonnegative
-and either true stored zero or at least 2floatmin(T). A zero step validates then
-leaves physical state and scratch unchanged. Nonzero steps require finite clock
-advancement. All ranks must invoke model APIs in the same order. The grid and
-communicator remain caller/dependency owned; concurrent use is unsupported.
+## Stepping and phase
 
-Private particle copies, gathered fields, migrated complete replacements and all
-four density/E fields are prepared before publication. Every fallible local
-transport preparation/assembly and arithmetic stage agrees before the next
-communication. Final publication only rebinds complete same-type particle leaves,
-copies fixed ordinary field arrays and assigns typed phase/clocks. Recoverable
-prepublication failure preserves physical state on every rank; private work may
-change. MPI loss and fatal resource failures retain existing exclusions. Aliases
-must be exposed by the supplied ordinary storage and Base.mightalias contracts.
+- `init_espic!(model, species)` takes full-time velocities, wraps and
+  redistributes particles, deposits density, solves E, and resets time, step
+  and leapfrog phase. The constructor alone does not form a field.
+- `step_espic!(model, species, dt)` gathers E, applies the shared serial Boris
+  prime/kick/drift, migrates particles to their new owners and solves the new
+  field. Afterwards velocities sit at the half step; diagnostics report the
+  offset `-last_dt/2`. Variable steps follow the serial convention. There is no
+  exact discrete energy conservation and no unconditional stability guarantee.
+- `poisson_E!(model)` refreshes density and E after manual edits to positions,
+  weights or q/m without touching the clock or velocity phase. Added particles
+  must already carry half-step velocities. Use `init_espic!` to reset phase.
+- `dt` is either stored zero (validates, then changes nothing) or at least
+  `2floatmin(T)`, and the clock must advance.
 
-`electrostatic_diagnostics(model,species)` exchanges exact scalar charge, count,
-particle momentum, kinetic and field-energy contributions. Momentum retains
-original mass, weight and velocity factors before three exact scalar reductions,
-then each component rounds once globally; energies also round once and the field
-is counted once. Unrepresentable final values return signed Inf. Momentum is at
-the stored common velocity half level, with the reported offset, and carries no
-exact discrete conservation guarantee. Three additional scalar reductions have
-unmeasured cost. No field or population is gathered.
-Subcycling, GPU and measured cluster scaling remain open.
-A separate [distributed EM source](DISTRIBUTED_EMPIC_IMPLEMENTATION.md) shares this
-transport with its canonical mover/current/field owners; its runtime acceptance
-and restart acceptance remain open. Its [checkpoint guide](DISTRIBUTED_EMPIC_CHECKPOINT.md)
-documents the complete carried current, density endpoints and phase.
+## Ownership, migration and deposition
 
-A separate [distributed collisional ES source](DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md)
-now composes this private candidate with canonical local Coulomb scheduling on
-admitted complete owned cells. That composition requires `CIC()`. It adds fixed
-normalization and interval, per-rank RNG staging, a source ledger and complete
-physical/RNG persistence. Actual-rank statistical, restart and resource acceptance
-remains deferred.
+A particle belongs to the rank that owns its wrapped lower-cell node, for both
+shapes. The 8 CIC or 27 TSC stencil terms use the periodic stencil; repeated
+nodes on short axes keep every weight term. Remote gathers and charge
+contributions go to the owning rank, across periodic seams if needed.
+Migration may cross any number of domains in one step and preserves every
+position, velocity, weight, ID and tag. `ParticleSet` objects stay the same, but
+their component arrays may be replaced, so do not hold references to them. IDs
+are never renumbered.
 
-TSC still needs actual-rank checks for independent tensor weights and gathers,
-periodic seams, repeated nodes on short axes, failed collective admission and
-matching/repartitioned schema-2 continuation. Default CIC comparison and
-TSC communication and resource measurements also remain open.
+Charge contributions keep their original q, weight and stencil factors, are
+summed exactly on the owning rank, and each cell density (including the uniform
+background) rounds once. This map can differ bitwise from the serial deposit.
+
+## Neutrality policy and diagnostics
+
+- `neutrality=:require` checks the physical particle plus background charge
+  against `charge_rtol`; `:neutralize` declares a uniform physical compensator.
+  Neither changes weights.
+- `grid_dc=:project` independently removes the DC of the rounded deposited
+  density (the Poisson `:neutralize` policy). Physical neutrality does not imply
+  an exactly zero rounded grid sum.
+- Uniform DC projection does not solve unresolved Nyquist charge modes, so Gauss's
+  law holds only on derivative-resolved modes.
+
+`electrostatic_diagnostics(model, species)` returns, from exact scalar
+reductions: `time`, `step`, `particle_count`, `particle_charge`,
+`background_charge`, `physical_neutrality_residual`,
+`physical_policy_compensator`, `deposited_grid_charge`, `grid_dc_compensator`,
+`declared_volume`, `stored_grid_volume`, `background_volume_discrepancy`,
+`deposition_discrepancy`, `kinetic`, `field`, `total`, `momentum` and
+`velocity_time_offset`. Charges and volumes are exact rationals; energies and
+momentum round once (overflow gives signed Inf). The two compensators describe
+the same projection at different representations, not two backgrounds.
+
+## Collective contract
+
+All ranks call the model APIs in the same order. Nearest rounding and gradual
+underflow are required. The grid and communicator are owned by the caller;
+concurrent use is unsupported. Every step, init and refresh prepares particles
+and fields privately and publishes only after all ranks succeed, so a
+recoverable failure leaves the physical state unchanged on every rank. MPI loss
+and fatal resource errors are excluded.
+
+## Checkpoint and restart
+
+```julia
+save_mpi_checkpoint(dir, model)
+load_mpi_checkpoint!(model, dir)                       # same layout
+load_mpi_checkpoint!(model, dir; repartition = true)   # different layout
+```
+
+Both are collective. Save requires an initialized model; do not call
+`init_espic!` after loading, because it resets the clock and phase.
+
+- Manifest `pencil_electrostatic_manifest.ser`, generation directories
+  `_pencil_electrostatic_*`, one SHA-256-checked rank file per rank. Schema 1 is
+  CIC, schema 2 is TSC.
+- Must match exactly: precision, shape, global n/L/dx, background charge,
+  neutrality policy and tolerance, `grid_dc=:project`, ordered species q/m. The
+  default mode also requires the same rank count, owned ranges and memory
+  permutation. Local particle counts may change.
+- Saved: initialized/primed flags, `last_dt`, time and step; the three E
+  components and `rho` in parent memory order; every local
+  x/v/weight/ID/tag/q/m record. Plans, caches and scratch are not saved.
+- Loading copies fields and particles verbatim: no Poisson solve, recentering,
+  migration or ID renumbering. Time is not reconstructed from step count.
+- After `poisson_E!` rebinds q/m, save into a new directory; an existing
+  manifest with a different configuration is rejected and left intact.
+- A failure before the manifest is written keeps the previous checkpoint.
+  Restore validates everything on all ranks before publishing, so a failed
+  restore leaves the model unchanged.
+- Requires a shared filesystem and exclusive access. Files use trusted Julia
+  `Serialization`; checksums detect corruption, not malicious payloads. There
+  is no power-loss durability and no cross-version or cross-model portability.
+
+With `repartition=true` the destination may have a different rank count and
+pencil layout for the same global grid. Saved rank boxes must form an exact
+Cartesian cover. Each destination rank reads the saved files that overlap its
+box, copies the field overlap and keeps the particles whose lower-cell anchor it
+now owns, in saved rank order. The restored state is bitwise identical; later
+steps differ by roundoff because the FFT layout changed. A file of size `B` read
+by `m` destinations costs about `2mB` filesystem bytes (checksum plus decode);
+no fields or particles move over MPI. Save to a new directory on the new layout.
+
+## Tests and limits
+
+Actual-rank tests are in `test/test_distributed_models_core.jl` (CIC lifecycle,
+periodic-corner migration, checkpoint corruption/retry and restart onto more
+ranks) and `test/test_distributed_fft*.jl`; CI runs them through
+`tools/ci_distributed_fft.jl` (see [CI](CI.md)). TSC (schema 2) has no
+actual-rank test yet. Subcycling, GPU and measured scaling are not supported.
+The [collisional composition](DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md) adds
+Coulomb collisions on top of this model with either shape; the
+[distributed EM model](DISTRIBUTED_EMPIC_IMPLEMENTATION.md) shares its
+ownership and transport.

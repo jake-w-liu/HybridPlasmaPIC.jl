@@ -1,44 +1,52 @@
 # Serial Yee vacuum checkpoint and archive
 
-`save_checkpoint(path, model::MaxwellVacuum)` and
-`load_checkpoint!(model, path)` source-implement field-only restart for the
-existing CPU Float32/64 Yee model in one to three dimensions. Periodic, PEC and
-mixed axes retain their actual staggered component shapes. No tests or runtime
-execution were added for this slice; restart, compiler/format/CI and resource
-acceptance remain deferred during the implementation-first pass.
+Field-only restart for the CPU `MaxwellVacuum` Yee model (Float32/64, one to
+three dimensions, periodic, PEC or mixed axes):
 
-The distinct `:yee_maxwell_vacuum` schema 1 records the synchronized native/
-normwise Yee KDK policy, precision/dimension, cell counts, lengths, stored dx,
-periodicity, speed, six physical arrays and completed time/step. All grid and
-speed values must match the destination. It does not reuse a particle-coupled
-closed-Yee or distributed-pencil schema. No previous timestep is required by
-this synchronized variable-step model; no clock is reconstructed as count*dt.
-The next duration and any prescribed 1D current impulse remain caller inputs.
-No waveform, particles, RNG, plan, staging or derived CFL is serialized.
+```julia
+save_checkpoint(path, model)
+load_checkpoint!(model, path)
+archive_run(path, model; rng_seed, normalization, boundary_desc)
+```
 
-Save validates storage independence, shapes, finite fields, PEC constraints,
-speed and typed nonnegative clock before existing atomic serialization. The
-ordinary checkpoint file has the existing trusted Julia Serialization format.
-`archive_run(path, model; rng_seed, ...)` wraps the same state in the existing
-schema-4 checksummed run container. The seed is provenance only. Default
-normalization describes epsilon0=1, mu0=1/c²; the boundary description lists the
-actual periodic/PEC axes. Explicit metadata overrides remain available.
+Source: `src/io/maxwell_vacuum_checkpoint.jl`.
 
-Restore checks destination physical/private array shapes and independence,
-allowing old nonfinite field values, invalid PEC entries or stale clock values
-to be replaced. The full incoming policy, exact configuration, typed clock,
-ordinary array shapes/precision, finite values, pairwise independence and PEC
-constraints validate before publication. All incoming leaves detach together
-and revalidate before six same-shape copies and typed clock stores. This also
-handles an in-memory payload whose arrays permute live destination fields.
-Physical arrays and clock Ref identities remain; fields are copied verbatim
-without projection, reconstruction or boundary clamping. Scratch is not loaded
-and the next ordinary step overwrites it.
+## Schema
 
-The model and directory require exclusive access during save/load. The existing
-atomic writer publishes only after successful serialization, flush and close;
-there is no crash-durability or universal cross-version binary promise. Ordinary
-copy guarantees exclude fatal resource exhaustion, OS protection and concurrent
-external mutation. Runtime continuation and rejection behavior are unverified
-until the deferred validation pass. Absorbing layers, coupled particle boundary
-models, backends and broader CAP-002 integration remain separate work.
+The payload is `:yee_maxwell_vacuum` schema 1, with
+`integrator_policy = :synchronized_yee_kdk_native_normwise_v1` and
+`field_phase = :synchronized`. It stores `D`, `T`, `ncell`, `L`, `dx`,
+`periodic`, `c`, `time`, `step` and `fields = (E, B)`, each component in its
+actual staggered shape. The destination must match `D`, `T`, the grid, the
+boundaries and `c` exactly.
+
+Nothing else is stored: no waveform, particles, RNG, scratch or CFL value. The
+model has synchronized fields and no previous-step state, so the next `dt` and
+any 1D prescribed current impulse are caller inputs.
+
+## Save, archive and restore
+
+Save checks storage independence, shapes, finite fields, PEC constraints, `c`
+and the clock, then writes atomically with Julia `Serialization` (a trusted,
+same-version format). `archive_run` wraps the same payload in the checksummed
+run container (`CHECKPOINT_SCHEMA_VERSION` 4). `rng_seed` is provenance only.
+The default `normalization` is `"epsilon0=1;mu0=1/c^2"` and the default
+`boundary_desc` lists each axis as `periodic` or `pec`. There is no
+`load_archive!` method for a bare `MaxwellVacuum`; `load_archive(path)` verifies
+the checksum and returns the metadata and payload.
+
+Restore validates the whole incoming record (policy, configuration, clock,
+array types and shapes, finite values, independence, PEC entries) before
+changing anything. The destination's old field values need not be valid. It
+then copies the six arrays verbatim, with no projection or boundary clamping,
+and sets the clock. The destination arrays and clock `Ref`s keep their
+identities; an in-memory payload that aliases live fields is detached first.
+Save and load need exclusive access to the model.
+
+## Coverage
+
+`YeeConductiveLayer` and `YeePML` embed this payload as their `inner` state.
+`test/test_yee_pml.jl` (conductive layer) and `test/test_yee_cpml.jl` (PML)
+round-trip it through raw and archived restarts of those models. No test saves or loads a bare `MaxwellVacuum` directly. Absorbing layers
+are described in [Bounded Maxwell](BOUNDED_MAXWELL_IMPLEMENTATION.md) and
+[Yee PML](YEE_PML.md).

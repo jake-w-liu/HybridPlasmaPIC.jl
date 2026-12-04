@@ -1,300 +1,239 @@
-# Particle kinematics normwise range repair
+# Particle kinematics range and accuracy
 
-The CPU mover evaluates particle kicks, priming and coordinates under
-the [normwise accuracy standard](DEEP_DEBUG_TRACKER.md#numerical-accuracy-standard).
-[CPU Boris accuracy](BORIS_ACCURACY_IMPLEMENTATION.md) covers nonrelativistic
-certificates. [Charge and mass factors](PARTICLE_CHARGE_MASS_RANGE_PLAN.md)
-covers factor admission and the separate device domains.
-
-## Defects repaired
-
-Finite inputs could produce NaN/Inf or lose kicks through intermediate range
-loss: `h = qm*dt/2` overflowing in a zero field (`Inf*0 = NaN`), an overflowing
-`|t|²` setting `f = 0` and dropping the rotation, an underflowed `qm*dt`
-dropping a representable kick, a drift `x + dt*v` overflowing although the exact
-coordinate is finite (shock steppers then absorbed the particle), the same
-issues in Euler priming/predictor half-kicks, and subnormal `dt` (or `dt/2`)
-erasing half-step kicks and midpoints.
+This page is the contract for CPU particle kicks, priming and drifts under the
+[normwise accuracy standard](DEEP_DEBUG_TRACKER.md#numerical-accuracy-standard).
+It covers range safety (no spurious NaN, Inf or lost kick from intermediate
+overflow or underflow), charge and mass factors, relativistic priming and the
+supported relativistic velocity domain. [CPU Boris accuracy](BORIS_ACCURACY_IMPLEMENTATION.md)
+covers the nonrelativistic kick certificates. The shared code is
+`src/particles/kinematics_range.jl`.
 
 ## Contract
 
-1. Inputs admitted by the native range and accuracy guards keep the previous
+1. Inputs admitted by the native range and accuracy guards keep the original
    operation order and result bits.
-2. Unresolved Float16/Float32/Float64 Boris, Euler and ES evaluations repeat the
-   canonical expression over exact `Rational{BigInt}` operands. The shared
-   converter rounds once to `T`; the exact comparison retains native bits
-   when the range and accuracy contract permits them. Relativistic expressions
-   (square roots) use 256-bit
-   BigFloat for unresolved flagged inputs with the exact Lorentz gap
-   `1 - |v|²/c²`, because `(|u|/c)²` can exceed the next IEEE format for
-   extreme `c`. Bounded IEEE priming first attempts a residual-certified
-   double-word evaluation of that same expression.
-   CPU coordinate overflow classification instead uses exact rational arithmetic
-   outside its conservative finite-result certificate, as described below.
-   Other number types keep native semantics; non-finite inputs propagate.
-   Species callers retain original `q` and `m`; explicit numerical `qm` means that
-   stored number. Species certificates also require the rounded quotient to be
-   normal, or the original charge to be zero. An underflowed quotient of a
-   nonzero charge cannot certify a zero physical kick.
-   Relativistic species range replay converts original rational `q/m` inside
-   its BigFloat tier. Its scalar DD priming certificate is reused only for an
-   exactly represented quotient in the admitted EFT hardware context. Finite
-   output publication checks original factors, not a derived infinite quotient.
-3. Accuracy is a few ulps of the operation scale (`|v|`, `|h E|` for kicks,
-   `|x| + |dt v|` for drifts); componentwise accuracy under cancellation is
-   not certified in general. Euler/ES admission uses four ulps at
-   `max(norm(u), abs(H)*norm(E), abs(H)*norm(u)*norm(B))`, `H=h*qm`;
-   exact cold comparison retains valid native bits under that same term scale.
-   Relativistic priming whose native output has rounded normalized squared
-   speed `>1/2` uses the repair/publication tier: a normwise one-ulp stage
-   error there can amplify the next Lorentz gap. Every admitted fast repair
-   is certified to lie in one rounding cell; unresolved cells use BigFloat.
-4. A wide result that does not fit `T` is returned as `±Inf` for the caller's
-   existing policy; a leapfrog/ES priming back-up that does not fit throws an
+2. Unresolved Float16/32/64 Boris, Euler and electrostatic evaluations replay
+   the same expression over exact `Rational{BigInt}` operands and round once to
+   `T`. Relativistic expressions (square roots) replay in 256-bit `BigFloat`
+   with the exact Lorentz gap `1 - |v|²/c²`; bounded IEEE priming and kicks
+   first try a residual-certified double-word tier (below). Coordinate overflow
+   uses exact rational classification. Other number types keep native
+   semantics, and nonfinite inputs propagate.
+3. Accuracy is four ulps of the operation scale
+   `max(norm(u), |H| norm(E), |H| norm(u) norm(B))` with `H = h*qm` for kicks,
+   and `|x| + |dt v|` for drifts. Componentwise accuracy under cancellation is
+   not certified.
+4. A result that does not fit `T` is returned as `±Inf` for the caller's
+   finiteness policy; a leapfrog or ES priming back-up that does not fit raises
    `ArgumentError`.
-5. Public steppers and pushers reject `0 < |dt| < 2*floatmin(T)` (and EM
-   substeps `dt/n_sub` below that bound) with an `ArgumentError` before any
-   mutation; `dt == 0` is unchanged.
+5. Public steppers and pushers reject `0 < |dt| < 2floatmin(T)` (and EM
+   substeps `dt/n_sub` below that bound) with `ArgumentError` before any
+   mutation. A true signed zero `dt` keeps each caller's own zero-step policy.
 
-The optional gathered-push midpoint buffers have a separate
-[storage admission contract](GATHERED_FIELD_STORAGE_PLAN.md#midpoint-output-storage): they must
-not overlap particle arrays, gathered fields or each other. CPU and Metal use
-the same preflight check before any particle update.
+Gathered-push midpoint buffers have a separate
+[storage contract](PARTICLE_STORAGE_CONTRACTS.md#midpoint-output-storage).
 
 ## Implementation
 
 | Expression | Owner | Guard (beyond finite outputs) |
 | --- | --- | --- |
-| Boris kick | `boris_kick`, `src/particles/boris.jl` and `boris_accuracy.jl` | Joint scalar/batch range and four-ulp accuracy admission; unresolved finite IEEE inputs replay the canonical expression exactly ([contract](BORIS_ACCURACY_IMPLEMENTATION.md)) |
-| Relativistic Boris | `_boris_rel`, `src/models/full_pic.jl` | Native momentum range guards, normal `c²`, finite/resolved Lorentz factors and supported rounded velocity; original-factor range replay retains the publication contract, while full normal accuracy remains open |
-| Euler priming/predictor | `_euler_kick`, `src/particles/kinematics_range.jl` (used by `_prime_leapfrog!`, `_predict_half_kick!`, `_prime_empic1d!`) | Range conditions plus a sufficient four-ulp term-scale error bound and finite exact margin |
-| Relativistic priming | `_rel_prime_in_range`/`_rel_prime_repair` | `c²` normal, `h` normal or zero, finite acceleration and `γ`, resolved Lorentz factor and output squared speed `≤ c²/2`, scale `≥ 256 floatmin (1+|h|)(1+|qm|)` |
-| ES priming | `_es_prime_component` | Range conditions plus the electric-only four-ulp bound and finite exact margin |
-| Drift/midpoint | `_particle_coordinate` (push_uniform!/push_gathered!, hybrid, EMPIC1D/EMPIC, ES, 7 shock updates) | finite native result within half the maximum or with a zero displacement factor; unresolved finite inputs use exact nearest-even overflow classification |
+| Boris kick | `boris_kick` (`src/particles/boris.jl`, `boris_accuracy.jl`) | Joint range and four-ulp accuracy admission; unresolved IEEE inputs replay exactly |
+| Relativistic Boris | `_boris_rel` (`src/models/full_pic.jl`) | Momentum range guards, normal `c²`, resolved Lorentz factors, supported output velocity, then the DD tier and exact-gap replay |
+| Euler priming and predictor | `_euler_kick` (used by `_prime_leapfrog!`, `_predict_half_kick!`, `_prime_empic1d!`) | Range conditions, four-ulp term-scale bound and finite exact margin |
+| Relativistic priming | `_rel_prime_in_range` / `_rel_prime_repair` | Normal `c²`, `h` normal or zero, finite acceleration and γ, resolved input Lorentz factor, rounded output `β² <= 1/2` |
+| ES priming | `_es_prime_component` | Range conditions, electric-only four-ulp bound and finite exact margin |
+| Drift and midpoint | `_particle_coordinate` | Finite native result within half of `floatmax`, or a zero displacement factor; otherwise exact overflow classification |
 
-Boris, Euler and drift cold paths use the canonical exact conversion owners;
-relativistic paths retain their separately documented square-root tiers.
-`dt` validation is `_require_resolved_dt` in
-`src/utils/validation.jl`, called by `_validated_step_dt` (`step!`,
-`step_camcl!`, `mpi_step!`, `step_shock!`, `step_leroy_shock!`,
-`step_shock2d!`, `step_shock3d!`), `step_espic!` (three methods),
-`step_empic!` (both models, also on `dt/n_sub`), `step_hall_mhd!`, and the CPU
-and Metal `push_uniform!`/`push_gathered!`. It is not added to
-`_validated_nonnegative_dt`, whose collision, ionization, radiation,
-electron-pressure and face-injection callers have no half-step terms
-(`test_inject.jl` exercises a subnormal injection `dt`).
-Both guards classify stored IEEE sign/zero after the existing conversion to T:
-true signed zero retains each caller's zero-step policy, while nonzero stored
-`|dt| < 2floatmin(T)` cannot take that branch through an arithmetic FTZ equality.
-The nonnegative-only guard rejects a stored negative subnormal without imposing
-a half-step threshold. Generic clocks and other numerical zero checks are
-unchanged. Fixed-row tests log requested/active FTZ mode and stored words, check
-public-push rejection before mutation and restore the previous mode; execution
-is tracked separately from support for model pipelines under FTZ.
+The `dt` guard is `_require_resolved_dt` in `src/utils/validation.jl`. It is
+called through `_validated_step_dt` (`src/integrators/extrapolated_leapfrog.jl`)
+and directly by the public steppers and pushers that form half steps. It is not
+part of `_validated_nonnegative_dt`, whose collision, ionization, radiation,
+electron-pressure and injection callers have no half-step terms; that guard
+only rejects negative or nonfinite `dt`. Both classify the stored IEEE
+sign and zero after conversion to `T`, so a flush-to-zero comparison cannot turn
+a nonzero subnormal `dt` into a zero step.
 
-Batch owners (`push_uniform!`, `push_gathered!`, the hybrid kick/drift, EMPIC
-and EMPIC1D velocity pushes and drifts, ES priming/kick/drift, leapfrog and
-EMPIC1D priming, the predictor and the shock steppers) collect read-only maxima
-of |v|, |E|, |B| (|x| for drifts) and a nonzero scale lower bound. Native
-admission combines the range predicates in `kinematics_range.jl` with the
-accuracy bounds in `boris_accuracy.jl`; admitted batches retain the historical
-arithmetic order. Coordinate admission also requires known injective position storage and checks
-that particle components are disjoint; shock admission checks field/particle
-storage overlap. Euler priming and predictor admission checks writes against
-future velocity and field reads. Only matching, known-injective velocity
-storage is exempt from overlap checks, preserving aligned in-place updates.
-Overlapping components, field aliases and repeated-index views retain sequential
-scalar guards without rejecting the storage. Coordinate overlap likewise keeps
-its existing sequential behavior through per-coordinate guards. Otherwise the
-guarded loop runs on the inputs. The scalar `boris_kick` keeps its per-call
-guard. Shock loops gather per particle, so their certificate uses grid maxima
-(nonnegative interpolation weights) and conservatively rejects particles at rest
-in a nonzero electric field.
+**Batch admission.** Batch owners (`push_uniform!`, `push_gathered!`, the
+hybrid kick and drift, EMPIC and EMPIC1D pushes, ES priming, kick and drift,
+leapfrog and EMPIC1D priming, the predictor and the shock steppers) collect
+read-only maxima of `|v|`, `|E|`, `|B|` (and `|x|` for drifts). Admitted batches
+keep the original arithmetic order. Coordinate admission requires injective
+position storage with disjoint components; priming and predictor admission
+checks writes against later velocity and field reads. Overlapping components,
+field aliases and repeated-index views are not rejected: they fall back to
+per-particle scalar guards. Shock loops gather per particle, so their
+certificate uses grid maxima and conservatively rejects particles at rest in a
+nonzero electric field. Relativistic batch certificates also require every
+velocity component to be at most `c/4`.
 
-Metal kernels call the native-only `_boris_kick_native` and
-`_particle_coordinate_native` (no guard or fallback on the device). Both pushes
-validate original q,m and require a finite normal derived quotient for nonzero
-charge; true signed-zero charge remains supported. Unsupported factors reject
-before launch/mutation, even for empty populations or dt=0. This native admission
-does not add device original-factor recovery. Before a uniform launch the host
-also checks the velocity-independent part of the guard
-(`h` normal or zero, finite `h E`, finite `|t|²`, `f ≥ floatmin`); velocity
-dependent range loss on the device (which also flushes subnormals) is
+**Devices.** Metal kernels call the native `_boris_kick_native` and
+`_particle_coordinate_native` with no guard or fallback on the device. Before a
+uniform launch the host checks the velocity-independent part of the guard
+(`h` normal or zero, finite `hE`, finite `|t|²`, `f >= floatmin`).
+Velocity-dependent range loss on the device, which also flushes subnormals, is
 unsupported.
 
-## Coordinate overflow follow-on
+### Coordinate classification proof
 
-VERIFIED on the pre-repair source on Julia 1.12.7 and 1.13.3: an exact coordinate at the
-nearest-even overflow boundary can return finite signed `floatmax` through the
-native finite-result shortcut. The bounded replay retains 18 signed/type/neighbor
-rows and 90 owner observations per runtime; 30 observations violate the existing
-infinity rule in the private native/guarded and public uniform/gathered position
-and midpoint owners. Adjacent finite/overflow controls and doubled final-position
-controls remain. Root independently checks the exact dyadics and all output bits
-in takeover `p1-coordinate-overflow-root-review-v1.json`.
+Let `M = floatmax(T)`, `u = eps(T)/2` and `D` the smallest subnormal. For
+finite stored operands in nearest-even arithmetic, write `p = fl(dt*v)` and
+`z = fl(x + p)`. If `z` is finite, so is `p`, and
 
-For example, stored Float16 x=32736, v=21856 and dt=1.5 have exact sum 65520,
-the overflow midpoint. The represented product rounds to 32768 and the native
-sum returns 65504. This is within the absolute normwise tolerance but violates
-the separate nearest-overflow contract already enforced by `normwise_ok`.
-The canonical drift admission/repair and all scalar/batch/public/backend callers
-use the range-classification correction below. No tolerance changes.
+```
+|x + dt*v - z| <= u/(1-u) * (|p| + |z|) + D
+```
 
-A second independent 18-input replay now confirms the cold-endpoint failure on
-both runtimes. Set dt*v exactly to O=M+ulp(M)/2 and x=-D, where D is the minimum
-subnormal. The exact target O-D nearest-rounds to finite floatmax, but Float16/32
-hardware-wide addition loses D and converts O to infinity. Both signs give four
-failing inputs per runtime, each in the guarded owner, public uniform/gathered
-position and gathered midpoint: 16 wrong guarded/public classifications.
-The six raw-native failures and Float64 exact-rational controls remain separately
-recorded. Root checks all 18 inputs / 90 observations per runtime in
-`takeover/p1-coordinate-wide-endpoint-actual-root-review-v1.json`.
-The scalar repair must use exact overflow classification in both directions;
-replaying only native nonfinite results in a wider hardware type is insufficient.
+For `|z| <= M/2` and `|p| <= M` the exact magnitude is at most
+`M/2 + 3uM/(2(1-u)) + D < M` for Float16/32/64, so such outputs cannot cross
+the overflow midpoint and keep their native bits. A finite native result with
+`v = 0` or `dt = 0` is exactly `x` and is also kept. All other finite inputs
+evaluate the expression over exact rationals and classify both sides of the
+overflow midpoint with the nearest-even converter.
 
-The correction preserves the raw expression, certifies inner-half
-finite results and uses exact rational classification for unresolved finite
-inputs. A separate actual Float16 shifted-view witness invalidates the old
-pre-pass bound: stored velocity grows from an initial maximum 600 to 21,840,
-exceeding the recorded bound 9,600; the final exact coordinate is the overflow
-tie minus one minsubnormal. The candidate guards overlapping particle storage
-and shock field/particle storage instead of rejecting it. Both runtimes pass
-2,620 new endpoint/bit/alias assertions and 108 paired scalar/public allocation
-profiles each; all 36 ordinary profiles per runtime retain 0 B. Independent
-IEEE dyadic decoding checks the 216 recorded first outputs per runtime against
-the original range/four-ulp rule. Cold exact costs are retained and disclosed.
-Both runtimes also pass all 46,725 existing kinematics assertions and the
-expanded 4,786 endpoint/bit/alias/model-owner assertions. The complete compiler/
-Aqua comparison is accepted: all 87 candidate concrete analyses are empty;
-every field in the 29/27 full-package reports matches its parent after checked
-source-root and three generated-name relocations. The changed full-file source
-attachments retain their complete source disposition. Actual Metal integration
-passes all 3,543 assertions per runtime on functional devices. The 22-file
-neighboring-model matrix passes 117,819 / 117,820 assertions on actual Julia
-1.12.7 / 1.13.3. Correctness commit `a29da03` is pushed; its
-[exact-SHA CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/40751545173)
-passes all six jobs and complete CI compiler review. Actual Julia 1.12.7 /
-1.13.3 pass 1,246,963 / 1,246,964 assertions; both entire compiler forests
-match accepted C1 byte-for-byte (24 / 21 reports). The first compiler harness failed by requesting the candidate-only method on the parent; that
-failed capture remains. Formatting passes on all 466 Julia files. Earlier AST
-checker metadata and syntax failures remain failed, with explicit corrected
-checks and final-source review. Publication acceptance stays in the audit tracker.
+## Species charge and mass
 
-### Coordinate classification proof and measured costs
+- Species callers keep the original stored `q` and positive `m`. An explicit
+  `boris_kick(..., qm, dt)` means that stored `qm`; it cannot recover factors the
+  caller already divided.
+- `_validated_charge_mass` (`src/particles/boris.jl`) accepts a finite signed
+  charge and a positive finite mass after conversion to `T`, reading the stored
+  IEEE sign and zero. `ParticleSet` and checkpoint scalar checks delegate to it.
+  Hybrid collections additionally require positive ion charge; collection
+  weights must be finite and nonnegative. Scalar hybrid and CAM-CL save and
+  restore enforce the same domain and reject before any file or destination
+  write.
+- Species certificates need a normal rounded `q/m` or an original zero charge.
+  An underflowed quotient of a nonzero charge never certifies a zero kick; the
+  exact replay uses the original factors.
+- Metal uniform and gathered pushes call `_validated_native_boris_qm`. It
+  returns a true signed-zero charge unchanged and otherwise requires a finite
+  `|q/m| >= floatmin(T)`, raising `ArgumentError` before launch, also for empty
+  populations and `dt = 0`. There is no device recovery of original factors.
+- Relativistic species: the BigFloat replay converts the exact rational `q/m`.
+  The DD priming certificate is reused only when the stored quotient equals the
+  exact `q/m` and the error-free-arithmetic context is admitted.
 
-A finite native result with v=0 or dt=0 has exact coordinate x; retaining its
-native bits also preserves the existing signed-zero behavior. The outer finite
-guard excludes nonfinite zero-product propagation from this shortcut.
+## Relativistic velocity domain
 
-Let M be floatmax, u=eps(T)/2 and D the minimum subnormal. For finite stored
-operands in nearest-even arithmetic, write p=fl(dt*v) and z=fl(x+p). If z is
-finite, p is finite. The two rounding errors satisfy
-`|x + dt*v - z| <= u/(1-u) * (|p| + |z|) + D`, including subnormal rounding.
-For `|z| <= M/2`, `|p| <= M` therefore gives an exact magnitude at most
-`M/2 + 3uM/(2(1-u)) + D < M` for Float16/32/64. Such outputs cannot cross the
-overflow midpoint. Other finite-input cases evaluate the same expression over
-exact rationals. The existing integer nearest-even converter classifies both
-sides of the midpoint; finite native bits remain when that classification is
-finite. Nonfinite-input propagation and device-native formulas stay unchanged.
+The supported stored velocity domain is shared by input validation
+(`_require_subluminal_velocities`) and output publication through one predicate,
+`_subluminal_velocity_supported`:
 
-The 108 paired scalar/public profiles per runtime cover N=1/64/4096 and Array/
-strided storage. All 36 ordinary profiles retain 0 B; no retained workspace is
-added. Exact cold evaluation has a cost. In the sampled Array N=4096 case with
-x=0.75M, v=0 and dt=1, correctness-only `a29da03` and this optimization have
-these managed-byte costs for both scalar and complete public calls on both
-runtimes (all three samples agree):
+- all components finite and the rounded `β² = (vx/c)² + (vy/c)² + (vz/c)² < 1`;
+- when `1 - β² <= 8eps(T)`, the exact stored `vx² + vy² + vz² < c²` must also
+  hold. The rounded sum carries at most five relative roundings, and
+  `(1 - eps)^5 >= 1 - 5eps`; the 8-eps band also covers underflowed tiny terms.
 
-| T | Correctness-only bytes | Zero-product optimization bytes |
-| --- | ---: | ---: |
-| Float16 | 6,848,512 | 0 |
-| Float32 | 7,143,424 | 0 |
-| Float64 | 10,092,544 | 0 |
+Vectors that are exactly inside the cone but have rounded `β² >= 1` are
+unsupported. Inputs are rejected before any particle or field changes;
+checkpoint validation of the electromagnetic steppers applies the same check
+to electrons and mobile ions.
 
-The old parent returns correct bits for this particular zero-product case with
-0 B. The zero-product optimization admits a finite native result directly
-when dt or v is exactly zero. Both runtimes pass 7,366 focused assertions,
-including 2,580 added endpoint/signed-zero/nonfinite and complete-public checks.
-All 108 paired profiles per runtime preserve every recorded output bit: all 36
-affected near-boundary scalar/public profiles now allocate 0 B, while all 36
-ordinary profiles remain 0 B. Every other recorded allocation sample is
-unchanged. Actual Metal passes all 3,543 assertions per runtime. Both complete
-compiler/Aqua collections match all 88 parent captures after exact checkout-root mapping,
-including 87 empty concrete analyses each and the complete 29/27-report package
-records. Both full legacy suites also pass 46,725 assertions each. Composition
-onto `a29da03` preserves all 466 tested Julia source hashes and the formatter
-config exactly; the temporary duplicate baseline is absent from commit history.
-Optimization `8d7473f` passes [all six exact-SHA jobs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/40753722133)
-and complete compiler review: 1,249,543 / 1,249,544 assertions on actual Julia
-1.12.7 / 1.13.3; both entire compiler forests match accepted C1 byte-for-byte
-(24 / 21 reports).
-Other cold profiles retain their raw costs; neither native peak memory nor portable latency is certified.
+**Output publication.** Boris and priming (scalar, cold, native and batch
+paths) publish a supported native result or re-evaluate through the guarded or
+cold owner. If the result is still outside the domain they raise
+`ArgumentError`. There is no clipping, tolerance change or hidden momentum. An
+accurately rounded component can land exactly on `c` (for example an axial
+kick from rest); that case is rejected, not moved inward. Generic-precision
+radiation stages three velocity copies and publishes after every particle
+passes. Initialization checks every required relativistic species before
+resizing, deposition or clock reset.
 
-## Verification
-
-`test/test_particle_kinematics_range.jl` retains 10⁵ ordinary inputs per type.
-Boris, relativistic Boris, nonrelativistic priming, predictor, ES priming and
-drift compare bitwise against copies of the previous formulas. For both
-relativistic priming owners, an independent 4096-bit reference classifies the
-physical output: squared speed/c² ≤1/2 must retain historical bits; the faster
-slice must equal the independently rounded stage. This is an explicit change
-from the original blanket priming bit-equality contract; those original
-failures are retained in the takeover evidence. Range
-witnesses from the certified chain agree with exact Rational (Cayley) or
-4096-bit BigFloat references within 4 ulps of the operation scale (Float64
-exact fallbacks equal the correctly rounded result); unresolved `dt` is
-rejected without state change on every covered entry point; zero-field
-extreme-charge equilibria stay unchanged for hybrid, CAM-CL, ES, EMPIC1D and
-EMPIC; shock steppers keep and reflect a particle whose rounded drift product
-overflows.
-
-## Historical scalar and batch cost observations
-
-The original pre-takeover measurement recorded the parent's vector IR (120 `push_uniform!`,
-62 EMPIC kicks, 34 priming, 34 predictor operations); the pre-passes vectorize.
-The scalar `boris_kick` keeps its per-call guard, so a loop over it stays scalar
-(`boris_bench.jl`: 14.2–14.7 against 3.6–3.8 / 7.7–7.9 ns per push, about
-3.9× / 1.9×). `push_uniform!` costs about 1.3× the parent (one extra fused
-read of velocities and positions against a very cheap native kernel);
-`push_gathered!`, hybrid 2D and ES 2D steps are within the load noise.
-
-## Lorentz-gap conditioning follow-up
-
-The historical near-light-speed witness showed that finite native
-intermediates did not bound cancellation in `1-β²`. Relativistic Boris and both priming paths now
-resolve the stored Lorentz gap with shared scaled error-free arithmetic when
-rounded `β² > 1/2`; unresolved gaps and other range failures retain the
-existing exact-gap replay. Their batch
-certificates require every velocity component to be at most `c/4` before
-bypassing scalar guards; other batches retain per-particle admission. The
-accepted input domain and well-conditioned ordinary operation order are
-unchanged. The scaled factor rejects gaps below its resolved arithmetic range; it never
-clips a gap or velocity. Priming also checks the output conditioning: a
-native published stage with rounded normalized squared speed `>1/2` enters
-a bounded residual-certified DD tier.
-Exact expansion residuals and outward interval propagation certify each
-component's rounding cell, including the uncertainty of the final gamma.
-Failed arithmetic/cell admission retains the existing BigFloat replay.
-The old blanket ordinary-bit fixture is not claimed passed: high-output-speed
-Float32/64 priming changes ordinary results by a few ulps. The revised test
-keeps every original input and unchanged whole-step tolerances.
-High-speed allocation and cost measurements belong to the recorded
-benchmark revisions.
+**Public step rollback.** A relativistic `step_empic!` keeps a lazy undo cache
+for standard writable CPU arrays and views: every species' x, v, weight, id,
+tag, q and m; the 11 (`EMPIC1D`) or 24 (`EMPIC`) grid arrays; electron and ion
+gather work at their original lengths; four FFT buffers; and time, step and
+prior `dt`. An advance error restores them in place. The per-step copy is
+`b*(19G + 9n) + 12n` bytes for `EMPIC1D` and `b*(32G + (11 + 2D)n) + 12n` for
+`EMPIC`, with `b = sizeof(T)`, `G` cells and `n` required particles. The cache
+is scratch: it is excluded from checkpoint and archive schemas, and raw
+`Serialization` of solver objects is not portable across versions. Not covered:
+arbitrary aliases, custom array write or restore failures, callbacks,
+concurrent use of one solver, and nonrelativistic steps (no transaction).
 
 ## Relativistic accuracy and qualification
 
-The V5 near-light factor and priming integration is recorded at `fd0a168`.
-Its exact-revision CI and compiler review passed. Related bounded output,
-normal-range accuracy and phase checks are described in the
-[output publication](../handoff/history/RELATIVISTIC_OUTPUT_PUBLICATION_PLAN.md),
-[normal relativistic accuracy](../handoff/history/RELATIVISTIC_NORMAL_ACCURACY_PLAN.md)
-and [priming intervals](PARTICLE_PRIMING_INTERVALS.md) references.
-The original audit and integration records are retained in Git at
-`85fa93ec`, including failed fixture and comparison receipts.
+**Lorentz gap.** When rounded `β² <= 1/2` the native gap `1 - β²` is well
+conditioned and kept. Above that, relativistic Boris and both priming paths
+resolve the gap with scaled error-free arithmetic
+(`src/utils/error_free_arithmetic.jl`); an unresolved gap falls back to the
+exact-gap replay. The scaled factor rejects gaps below its resolved range and
+never clips.
 
-Local certification applies to the original stored inputs of each call.
-The retained eight-step scalar magnetic witness at 0.9c and 0.99c
-passed 32 such local comparisons. It differed from the independently
-rounded sequential trajectory at 28 points beyond its exploratory
-accumulated 64 ulp-per-step envelope. The experiment bounds the coverage
-of the local checks. A trajectory-wide accuracy requirement needs an
-independent multistep reference and a conditioning-dependent error model.
+**Kick certificate.** `src/particles/relativistic_boris_accuracy.jl` evaluates
+the unchanged `_boris_rel_momentum` expression with residual-bounded native or
+double-word centers. Scalar admission needs the four-ulp normwise bound, a
+finite exact-result margin and a supported output. The batch admission used by
+both EMPIC kick owners combines the range predicate with an aggregate finite-c
+error bound, so range-only callers cannot bypass it.
+
+**Priming certificate.** Relativistic priming evaluates
+
+```
+gamma0 = c / sqrt(c² - dot(v,v))
+m      = gamma0*v - h*qm*(E + cross(v,B))
+gamma  = sqrt(1 + dot(m,m)/c²)
+primed = m/gamma
+```
+
+The native result is kept when the input Lorentz factor is resolved and the
+rounded output `β² <= 1/2`. Otherwise `src/particles/relativistic_priming_dd.jl`
+computes double-word centers with Float64 error radii, using exact residual
+identities rather than a fitted error constant. With `A = a + da`,
+`B = b + db`, `|da| <= ra`, `|db| <= rb`, `z` the computed center, `U` an upper
+and `L` a positive lower magnitude bound:
+
+| Operation | Radius |
+| --- | --- |
+| `A + B` | `|res| + ra + rb` |
+| `A * B` | `|res| + U(a) rb + U(b) ra + ra rb` |
+| `A / B` | `(|res| + ra + rb U(z)) / l`, with `l > 0` a lower bound on `|B|` |
+| `sqrt(A)` | `(|res| + ra) / L(z)` |
+
+Here `res` is the exactly expanded residual of the center. The tier assumes
+CPU round-to-nearest, gradual underflow and single-rounded FMA, and rounds
+bounds outward with `nextfloat`/`prevfloat`. Every nonzero operand must lie in
+`[2^-100, 2^100]` and the term-scale sum must be finite and at most `2^300`;
+these bound the working range, not the physical speed. Each output component's
+interval must lie strictly inside one `T` rounding cell. Ties, ambiguous cells
+and underflowed half spacings fall back to BigFloat replay. This is a
+source-reviewed certificate, not a machine-checked proof.
+
+**Limits.** Certification is local to the stored inputs of each call. An
+eight-step scalar magnetic witness at 0.9c and 0.99c passes all local
+comparisons, but differs from an independently rounded trajectory at 28 points
+beyond an exploratory 64-ulp-per-step envelope. Trajectory-wide accuracy, a
+general theorem for the extreme BigFloat replay, unsupported hardware modes
+and accurate recovery of a large γ from rounded velocity are not claimed.
+Near the `β² = 1/2` threshold the native and exact physical classifications
+can differ by roundoff.
+
+Not implemented: widening admission to the exact stored cone (it would require
+migrating every γ, validator, diagnostic, priming, push, radiation and
+persistence owner together), and momentum-authoritative particle state (which
+needs its own state, schema and migration design). Stored velocity is never
+reinterpreted as hidden momentum.
+
+## Verification
+
+- `test/test_particle_kinematics_range.jl` (with `test/particle_kinematics/`)
+  keeps 10⁵ ordinary inputs per IEEE type and compares Boris, relativistic
+  Boris, priming, predictor, ES priming and drift bitwise against the original
+  formulas. For relativistic priming, an independent 4096-bit reference
+  classifies the output: `β² <= 1/2` keeps the original bits and faster
+  outputs must equal the independently rounded stage. Range witnesses agree
+  with exact or 4096-bit references within four ulps; unresolved `dt` is
+  rejected without state change.
+- `test/test_boris_accuracy.jl`, `test/test_native_device_factors.jl`,
+  `test/test_model_factor_admission.jl` and `test/test_io_hybrid_factors.jl`
+  cover factor admission and checkpoint factor checks.
+- `test/test_relativistic_validation.jl`, `test/test_relativistic_output_closure.jl`
+  and `test/test_relativistic_species_factors.jl` cover the velocity domain,
+  output publication, rollback and relativistic factors.
+- The manual workflow **Relativistic normal accuracy observation**
+  (`.github/workflows/relativistic-normal-diagnostic.yml`, Julia `1.12` and
+  `1`) runs `.github/diagnostics/relativistic_normal_accuracy.jl`. It compares
+  kick and priming stages for a fixed input corpus (derived from
+  `test/test_boris_accuracy.jl`) against independent 512- and 1024-bit Cayley
+  references. A zero exit means the observation completed, not that every row
+  passed.

@@ -1,15 +1,16 @@
-# Historical MATLAB reference-generation shadow
+# MATLAB shadow for the RAYCON reference fixture
 
-This directory records the MATLAB setup used for the pinned reference fixture.
-The current Julia port uses [analytic magnetic derivatives](../../src/raycon/raycon_magnetic.jl);
-this shadow is reference-generation history, not its production derivative
-algorithm. Later repairs and open work are in the [audit tracker](../../docs/DEEP_DEBUG_TRACKER.md).
+`dmagnetic.m` here replaces the upstream RAYCON `dmagnetic.m` when
+[`tools/raycon_reference.m`](../raycon_reference.m) generates
+`test/reference/raycon_reference.json` (the data behind
+`test/reference/raycon_reference.txt`, which `test/test_raycon.jl` reads).
+Add this directory to the MATLAB path before the RAYCON directory.
 
-MATLAB path-shadow used when generating `test/reference/raycon_reference.json`:
-`dmagnetic.m` is the upstream file with the finite-difference step changed from
-1e-8 to 1e-5, matching the Julia port at that time. The upstream 1e-8 step puts
-~4·eps·|b|/h² ≈ 10–20% roundoff noise on the second derivatives of |B|, which
-propagates into the mode-conversion Hessian and shifts η²/τ by ~15% at the
-C-Mod reference point (measured 2026-07-05: η² = 0.2435 noisy vs 0.2804
-matched-step, with T2 agreeing to 17 digits once the step is matched).
-Add this directory to the MATLAB path BEFORE the raycon directory.
+The only change from upstream is the central-difference step: 1e-5 instead of
+1e-8. At 1e-8, roundoff of about 4·eps·|b|/h² puts 10–20% noise on the second
+derivatives of |B|. That noise enters the mode-conversion Hessian; at the C-Mod
+reference point it gave η² = 0.2435 instead of 0.2804.
+
+The Julia port does not use finite differences: `_dmagnetic` in
+[`src/raycon/raycon_magnetic.jl`](../../src/raycon/raycon_magnetic.jl)
+differentiates the Solovev field magnitude analytically.

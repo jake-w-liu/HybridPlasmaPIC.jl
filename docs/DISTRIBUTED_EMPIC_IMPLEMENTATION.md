@@ -1,227 +1,192 @@
 # Rank-owned periodic electromagnetic PIC
 
-`distributed_empic(g,species; grid_dc=:project,...)` source-implements coupled
-3D CPU Float32/64 EM PIC on actual PencilFFTs physical pencils. It advances
-nonrelativistic or relativistic CIC or TSC species with one common
-particle/field step; any species may be a fixed charge-only row. It builds
-on actual-pencil ownership/transport and the canonical vector Boris, midpoint,
-current-projection and Maxwell expressions. It does not wrap a serial EMPIC or
-replicate global fields/populations.
+`distributed_empic` runs coupled 3D periodic CPU Float32/Float64
+electromagnetic PIC on PencilFFTs physical pencils. It advances
+nonrelativistic or relativistic species with CIC or TSC coupling and one
+common particle/field step; any species may be a fixed charge-only row. It
+reuses the serial Boris, midpoint-drift, current-projection and spectral
+Maxwell expressions, and shares particle ownership and transport with the
+[distributed electrostatic model](DISTRIBUTED_ELECTROSTATIC_IMPLEMENTATION.md).
+No rank holds a global field or population. Code: `ext/pencil_empic.jl` and
+`ext/pencil_empic_checkpoint.jl`.
 
-The [checkpoint](DISTRIBUTED_EMPIC_CHECKPOINT.md) retains actual particles,
-eleven fields and phase. Matching-layout restore is the default, with opt-in
-repartition. The [audit tracker](DEEP_DEBUG_TRACKER.md#current-progress) records
-actual-rank checks and the remaining CAP-003 gates.
+## Construction
 
-## Construction, ownership and phase
+```julia
+model = distributed_empic(grid, species; grid_dc = :project, c = 5,
+            background_charge = 0, neutrality = :require, charge_rtol = 64eps(T),
+            shape = CIC(), relativistic = false, mobile = nothing)
+```
 
-Load PencilArrays/PencilFFTs with HybridPlasmaPIC and collectively construct a
-`distributed_fourier_grid`. Every rank supplies an ordinary Vector with the same
-ordered species count and q/m; local populations may be empty or have different
-lengths. All particle leaves are independent ordinary Vectors with finite x/v,
-nonnegative finite weights, finite signed q and positive finite m. Original
-q/m factors feed the canonical mover. The default `relativistic=false` preserves
-the nonrelativistic velocity domain. Use `distributed_empic(g, species;
-grid_dc=:project, c, relativistic=true)` to select the relativistic Boris mover.
-This mode uses the same represented `c` for Maxwell and particle dynamics,
-with the canonical supported subluminal guard on every population. The local
-[Coulomb composition](DISTRIBUTED_COLLISIONAL_EMPIC.md) uses the
-nonrelativistic mover and accepts both field shapes. All populations share
-the selected mover, shape and field interval. Select `shape=TSC()` for
-triangular-shaped cloud coupling. The default is `CIC()`.
+- `grid` comes from `distributed_fourier_grid`. `species` is an ordinary
+  `Vector` of Vector-backed 3D `ParticleSet`s; every rank passes the same
+  species order and q/m, and local populations may be empty or of any length.
+- Particles need finite x/v, nonnegative finite weights, finite signed q and
+  positive finite m. `grid_dc = :project` must be given explicitly.
+- `shape = TSC()` selects triangular-shaped clouds; the default is `CIC()`.
+- `relativistic = true` selects the relativistic Boris mover on `u = gamma*v`,
+  storing physical `v`. The same `c` is used for Maxwell and particles, and every
+  population must stay in the supported subluminal range.
+- All populations share the mover, shape and step.
 
 ## Fixed charge-only populations
 
-`mobile=[true, false, ...]` gives one Bool per ordered species (default all
-`true`); every rank passes the same vector. A fixed row is the zero-stride row
-of serial `EMPIC(...; mobile)`: every admission (construction, init, step,
-diagnostics, save, restore) requires stored zero velocity (`+0` or `-0`) on
-every fixed marker. Fixed rows are never primed, kicked or drifted. Their
-midpoint equals their wrapped staged position, so they keep their lower-cell
-owner and never migrate. They still enter both density endpoints and physical
-neutrality, while each current term is exactly `q*w*0*S = 0` in the exact
-route. A fixed row therefore acts as a nonuniform immobile background:
+`mobile = [true, false, ...]` gives one Bool per species (default all `true`),
+identical on every rank. A fixed row matches serial `EMPIC(...; mobile)`:
+
+- every admission (construction, init, step, diagnostics, save, restore)
+  requires stored zero velocity on every fixed marker;
+- fixed rows are never primed, kicked or drifted, and never migrate;
+- they enter both density endpoints and physical neutrality, but their current
+  is exactly zero.
+
+A fixed row therefore acts as a nonuniform immobile background:
 
 ```text
 rho(node) = background + sum_mobile q*w*S/dV + sum_fixed q*w*S/dV
 ```
 
-Both sums are exact before the single rounding. Fixed rows contribute zero
-kinetic energy and momentum (also in relativistic mode). They absorb field force
-without moving, so total particle momentum is not conserved; serial EMPIC
-behaves the same way. The distributed Coulomb composition rejects fixed rows.
+Fixed rows add no kinetic energy or momentum. They absorb field force without
+moving, so total particle momentum is not conserved (as in serial EMPIC). The
+[collisional composition](DISTRIBUTED_COLLISIONAL_EMPIC.md) rejects fixed rows.
 
-The new extension-owned `DistributedEMPIC` carries E/B/J three-tuples and both
-rho endpoints on its actual physical pencil. Seed owned E/B with
-`PencilArrays.global_view`, then call `init_empic!(model,species)` with physical
-full-time velocities. Init privately wraps/migrates, forms rho, corrects only
-resolved longitudinal E, retains seed transverse/null E and seed B, zeros J,
-copies the density endpoints and resets time/phase. B divergence is not projected.
+## Initialization and stepping
 
-Each particle belongs to the rank owning its wrapped lower-cell node, using
-actual pencil ranges and topology. Both shapes use that ownership rule. The
-eight CIC or twenty-seven TSC terms retain repeated nodes on short axes. Only
-field node requests are deduplicated. The actual node owner supplies remote
-field values and accumulates exact moment contributions.
-Migration can cross any number of domains and retains x/v/weight/id/tag/q/m.
-Owner objects remain stable, but all component arrays can be replaced. References
-to old leaves do not follow migration; IDs are not renumbered or certified unique.
+Seed the owned E and B cells through `PencilArrays.global_view`, then call
+`init_empic!(model, species)` with full-time velocities. Init wraps and
+migrates particles, deposits rho, corrects only the resolved longitudinal E
+(seed transverse and derivative-null E and seed B are kept), zeros J, copies
+rho into both endpoints and resets time and phase. div B is not projected.
 
-A private per-species local count cache records the last published lengths.
-Ready step, diagnostics and save reject changed local counts as well as changed
-owner order/q/m. Cache values are local, not rank-equality configuration. Explicit
-init may bind new counts and reset phase; migration updates the prepared cache.
-Same-count replacement or source/velocity/weight edits cannot be detected and are
-unsupported between ready operations. This is not a content/identity certificate.
-There is no silent advanced-phase source-refresh API in this bounded EM slice.
+`step_empic!(model, species, dt)` takes a `dt` that is either stored zero (a
+no-op after validation) or at least `2floatmin(T)` and strictly below
+`maxwell_cfl(model)`, the rounded-down vacuum spectral bound. That bound is a
+vacuum stability limit, not a plasma timestep prescription. Variable steps are
+allowed.
 
-Nearest rounding and gradual underflow are required. Converted dt is nonnegative
-and either true stored zero or at least 2floatmin(T). A zero step validates and
-returns without work/phase changes. Positive dt must advance the finite clock and
-be strictly below the downward-rounded spectral `maxwell_cfl(model)`. The cached
-bound is checked against its grid/speed derivation. It is a constant-step vacuum
-spectral bound, not a plasma timestep prescription or variable-step stability law.
-
-## Staggered common update
-
-E and positions are full-time; after a positive step, velocity and B carry the
-same negative preceding-half interval. First use primes velocity with the
-existing physical acceleration backup and B by a backward magnetic half stage.
-In relativistic mode the first backup and every Boris kick work in `u=gamma*v`
-and store the resulting physical `v`. A failed subluminal narrowing rejects
-before the private drift or current construction can use that velocity.
-For preceding interval p and new h:
+E and positions are full-time. After a positive step, velocity and B lag by
+`last_dt/2`. The first step primes velocity with a backward half kick and B with
+a backward magnetic half step. For preceding interval `p` and new step `h`:
 
 ```text
 Bc        = Bcarried - (p/2)*curl(Eold)
-vnew      = canonical_Boris(vcarried, gather(Eold), gather(Bc), p/2+h/2)
-xnew, mid = canonical_midpoint_drift(xold,vnew,h)
-Jraw      = sum(q*w*vnew*S(mid))/cell_volume
-J         = canonical longitudinal correction of Jraw and both rho endpoints
+vnew      = Boris(vcarried, gather(Eold), gather(Bc), p/2 + h/2)
+xnew, mid = midpoint_drift(xold, vnew, h)
+Jraw      = sum(q*w*vnew*S(mid)) / cell_volume
+J         = Jraw with its longitudinal part corrected to match rho_n -> rho_np1
 Bnew      = Bcarried - ((p+h)/2)*curl(Eold)
 Enew      = Eold + h*(c²*curl(Bnew) - J)
 ```
 
-These equations identify the existing native/range-completed local owners; they
-are not a new synchronized vacuum KDK formula or exact-arithmetic trajectory.
-The first prime and center remain distinct rounded stages. E gathers are reused
-between first priming/kick when unchanged; B0 and Bc are separate samples. Each
-mobile species kicks, drifts and contributes current on every step. Positive phase
-history is resolved and strictly sub-CFL; the unstepped boundary requires stored
-zero J and identical rho endpoints. No time=step*h relation is imposed.
+In relativistic mode the kick works in `u = gamma*v`; drift and current use the
+stored physical `v`. A velocity that fails the subluminal check rejects the step
+before drift.
 
-The relativistic drift and midpoint current both use the stored physical
-velocity. The routed source `q*w*v` and endpoint continuity correction have
-the same definitions in both mover modes.
+## Ownership, deposition and spectral limits
 
-## Represented source map and limits
+- A particle belongs to the rank owning its wrapped lower-cell node (both
+  shapes). The 8 CIC or 27 TSC terms keep repeated nodes on short axes. Remote
+  gathers and moment contributions go to the owning rank. Migration may cross
+  any number of domains and preserves x/v/weight/ID/tag/q/m. Component arrays
+  may be replaced, so do not hold references to them. IDs are never renumbered.
+- The model caches each species' local count. Ready operations reject changed
+  counts, species order or q/m. Edits that keep the count cannot be detected and
+  are unsupported; call `init_empic!` after editing populations.
+- Charge and current keep original q, weight, velocity and stencil factors, sum
+  exactly on the owning rank and round once. The result can differ bitwise from
+  the serial deposit.
+- The odd-Nyquist-zeroed wavevector is used for both shapes. Current keeps its
+  raw DC and zeros every other fully derivative-null DC/Nyquist combination.
+  Seed null E is kept, so Gauss's law holds only on resolved modes.
+- `neutrality = :require` checks physical particle plus background charge
+  against `charge_rtol`; `:neutralize` declares a uniform compensator.
+  `grid_dc = :project` separately handles the DC of the rounded grid density.
+- Range overflow in a curl, FFT scaling or source normalization rejects the
+  step. No exact continuity, Gauss or discrete energy identity is claimed.
 
-CIC and TSC charge/current use the existing exact moment callback. Original q,
-weight, velocity and represented stencil coefficients add on node owners before
-division by the exact product of stored dx and one final T rounding. The same
-shape supplies every force gather, both endpoint densities, and the midpoint
-current. The exact routed moment map can round differently from the serial
-normal path.
-One scalar route owner handles charge and each current component; current uses
-three routed passes, with the private midpoint borrow restored before communication.
-No duplicate native deposition or full-population assembly is used.
+## Diagnostics
 
-Initial Gauss and current share a four-spectrum orchestration around the existing
-modal projection. Current is corrected to the represented normalized endpoint
-source; source preparation retains both original finite rho endpoints through
-exact subtraction/division before its T rounding, rather than materializing an
-overflowing T difference. All input spectra are consumed before any inverse/output
-store. Common scaling has an upward-rounded finite conservative multiplier bound;
-unsupported headroom, lost nonzero normalization, coefficients, modes or output
-ranges reject. FFT/source rounding and general conditioning remain qualified.
+`electromagnetic_diagnostics(model, species)` reduces charge, count, kinetic
+energy, three momentum components and field energy (with `c²` and the stored
+cell volume) exactly across ranks before one rounding. It reports the physical
+and grid charge ledgers, the grid-DC change between endpoints, the velocity and
+magnetic offset `-last_dt/2`, and absolute Gauss and continuity residuals
+(`gauss_residual_max`, `continuity_residual_max`; continuity is `nothing` at
+step 0). The staggered energy is not a conserved total.
 
-The effective odd-Nyquist-zeroed wavevector is shared by both shapes. Current
-keeps true DC from raw deposition and zeros all three components at every other all-zero
-DC/Nyquist combination. Mixed axis-Nyquist modes with another resolved axis remain
-resolved/transverse under the canonical policy. Initial Gauss keeps seed null E;
-no operator can enforce arbitrary charge outside its derivative range. rho is
-retained rather than erased to make a full Gauss claim.
+In relativistic mode the particle terms are `Σ w*m*c²*(gamma-1)` and
+`Σ w*m*gamma*v`. Exact lower and upper bounds are reduced across ranks first. If
+a value still straddles a rounding boundary, one rank combines the coefficient
+tables and broadcasts the result; that fallback can use memory proportional to
+the number of distinct global speeds.
 
-`neutrality=:require` uses original represented physical particle/background
-charge with the declared tolerance. `:neutralize` declares its physical uniform
-compensator. Required explicit `grid_dc=:project` separately chooses how represented
-grid DC enters the constraint; standalone strict Poisson admission is unchanged.
-Physical neutrality does not imply exact rounded grid neutrality. Diagnostics
-separate physical residual/policy compensator, deposited-grid charge/DC compensator,
-old/new grid-DC change, declared/stored volume and deposition discrepancies. These
-are representations of one projection, not two added backgrounds. A grid-DC change
-cannot be removed by a periodic divergence and remains visible.
+## Collective contract and cost
 
-Local magnetic/electric rows reuse canonical native order and exact range repair
-on the finite represented curl. A nonfinite materialized curl rejects even if a
-later timestep could rescue the completed field; the error identifies that boundary.
-No original-field scaled-curl recovery, complete gather range closure, exact DFT,
-cancellation-relative FFT, exact continuity/Gauss or discrete energy theorem is
-claimed. Native gather/Boris/drift/local-field expressions retain their order for
-equal inputs; the complete distributed map has different moment/FFT rounding.
+All ranks call every API in the same order, including ranks with empty
+populations. Nearest rounding and gradual underflow are required; the grid and
+communicator are caller-owned and concurrent use is unsupported. Every
+operation prepares its result privately and publishes only after all ranks
+succeed, so a recoverable failure leaves public state unchanged. MPI loss and
+fatal resource errors are excluded.
 
-## Collective publication, diagnostics and remaining work
+The model holds 11 physical and 20 private real arrays plus one complex
+spectrum. A normal step costs ten forward and nine inverse FFTs, two charge and
+three current routed passes, gathers and migration. No scaling claim is made.
 
-Every rank calls the same collective APIs in the same order, including empty
-populations. Grid metadata are read-only, grid/communicator remain caller-owned,
-and concurrent use is unsupported. Storage must use exact CPU physical/spectral
-pencils, expose overlap to Base.mightalias, and keep public/private fields,
-particles, caches/midpoints, Fourier work and metadata independent.
+## Checkpoint and restart
 
-Local validation, allocations, packet encoding/decoding, receive assembly,
-source/field arithmetic and publication preparation agree before the next
-communication. All physical fields, complete same-type replacement leaves,
-count/scalar rows and phase/clock are ready before the first public store.
-Commit performs fixed Array/Vector copies, typed leaf rebinding and Ref stores;
-it does not resize, decode or revalidate. Recoverable earlier failure preserves
-public state on every rank; scratch may change. MPI/transport loss, fatal resources
-and storage that hides overlap retain the existing exclusions.
+```julia
+save_mpi_checkpoint(dir, model)
+load_mpi_checkpoint!(model, dir)                       # same layout
+load_mpi_checkpoint!(model, dir; repartition = true)   # different layout
+```
 
-`electromagnetic_diagnostics(model,species)` reduces original-factor charge/count,
-kinetic, three momentum components and field energy. Field energy uses original
-c² and stored cell volume. It reports
-nominal velocity/magnetic offsets -last_dt/2. Stored staggered energy is not a
-synchronized or exactly conserved total. Absolute Gauss and continuity residuals
-use represented filtered sources and materialized divergences, with source size
-and unresolved density reported separately. Continuity retains DC and excludes
-non-DC derivative-null combinations. The unresolved-density remainder also
-contains filter roundoff. Unrepresentable scalar maxima/energies can return Inf;
-no Inf/Inf relative residual is manufactured. At step0 continuity is `nothing`.
-Diagnostics alter private work only and retain finite FFT/derivative boundaries.
+Both are collective. Save requires an initialized model; loading restores that
+state without another `init_empic!`.
 
-In relativistic mode the particle diagnostics use `Σ w*m*c²*(gamma-1)`
-and `Σ w*m*gamma*v` at the stored velocity phase. Local Lorentz-radical
-coefficients supply exact dyadic lower and upper bounds. The communicator
-combines those bounds before rounding kinetic energy, signed momentum and
-kinetic-plus-field total. If a value still straddles a rounding boundary,
-the canonical radical reduction combines coefficient tables on one rank and
-broadcasts the final scalars. That fallback can hold coefficient storage
-proportional to the number of distinct global speeds. Particle records and
-fields remain distributed.
+| Schema | Model |
+|---|---|
+| 1 | nonrelativistic CIC |
+| 2 | relativistic CIC |
+| 3 | TSC, either mover |
+| 4 | any of 1–3 with at least one fixed row; records `base_schema` and the `mobile` tuple |
 
-The model owns 11 physical and 20 private real arrays plus one extra complex
-spectrum, existing grid work, local staged particles/midpoints and temporary exact
-moment packets. A normal positive step uses two curls and one four-spectrum
-constraint: ten forward and nine inverse transforms, plus two charge and three
-current routed moment passes, gathers and migration. First priming adds a B0
-gather. Exact arithmetic, repeated routes, source normalization, derived-bound
-checks and scalar reductions have unmeasured cost. No zero-allocation, speedup or
-cluster scaling claim is made.
+- Manifest `pencil_empic_manifest.ser`, generations `_pencil_empic_*`, one
+  SHA-256-checked rank file per rank. All-mobile models keep writing schemas 1–3.
+- Must match exactly: precision, global n/L/dx, `c`, mover, shape, mobility,
+  background charge, neutrality policy and tolerance, `grid_dc = :project`,
+  ordered species q/m. The default mode also requires the same rank count, owned
+  ranges and memory permutation. Local particle counts may change.
+- Saved per rank: eleven arrays (E, B, J components, `rho_n`, `rho_np1`) in
+  parent order, every x/v/weight/ID/tag/q/m record, and initialized/primed,
+  `last_dt`, time and step. At step 0, J must be zero and the two rho endpoints
+  identical; an advanced state needs a positive sub-CFL `last_dt`.
+- Loading copies everything verbatim: no redeposit, projection, recentering,
+  priming or migration. The count cache is rebuilt from the loaded particles.
+  Relativistic loads check that all velocities are subluminal; fixed rows must
+  have stored zero velocity. Serial EM, ES and Maxwell payloads are rejected.
+- A failed save keeps the previous checkpoint. Restore validates everything on
+  all ranks before publishing, so a failed restore leaves the model unchanged.
+- Requires a shared filesystem and exclusive access. Files use trusted Julia
+  `Serialization`; checksums detect corruption, not malicious payloads. No
+  schema migration or cross-version portability.
 
-The [complete checkpoint source](DISTRIBUTED_EMPIC_CHECKPOINT.md) preserves
-particles, E/B/J/rho_n/rho_np1 and phase/clocks verbatim through a distinct
-checksummed schema with opt-in repartition. Count cache derives from admitted incoming
-leaves; stale destination values/counts can be replaced without reading them as
-phase evidence. Restore performs no field regeneration or migration. Its actual
-continuation/liveness/compiler/resource acceptance remains deferred.
-Relativistic actual-rank acceptance needs an original-factor prime and kick
-reference, physical-velocity current/continuity, cross-rank momentum
-cancellation and kinetic-plus-field rounding, late subluminal rejection with
-rollback, and matching/repartitioned continuation. TSC needs actual-rank
-controls for independent tensor weights, cross-rank force and source routing,
-short periodic axes, represented continuity, and matching/repartitioned
-schema-3 continuation with either mover. Fixed rows have a focused
-background-equivalence control (`test/test_distributed_empic_fixed_populations.jl`);
-hosted MPI acceptance is pending. Other shapes, nonzero-stride
-schedules/subcycling, relativistic collisions, nonperiodic
-fields/particles, and GPU remain separate work.
+With `repartition = true` the destination may use a different rank count and
+pencil layout. Saved rank boxes must form an exact Cartesian cover. Each
+destination reads the overlapping files, copies the field overlap and keeps the
+markers whose lower-cell anchor it now owns, in saved rank order. The restored
+state is bitwise identical; later steps differ by roundoff. A file of size `B`
+read by `m` destinations costs about `2mB` filesystem bytes; no fields or
+particles move over MPI. Save to a new directory on the new layout.
+
+## Tests and limits
+
+Actual-rank tests: `test/test_distributed_models_core.jl` (charged lifecycle),
+`test/test_distributed_empic_repartition.jl` (nonrelativistic CIC matching and
+changed-layout restart, rollback after rejected restores, retry and
+continuation) and
+`test/test_distributed_empic_fixed_populations.jl` (fixed rows against a
+uniform background for both shapes and movers, restart and rollback). Schemas
+2 and 3 have no dedicated actual-rank continuation test yet. Not supported:
+other shapes, subcycling, relativistic collisions, nonperiodic fields or
+particles, and GPU.

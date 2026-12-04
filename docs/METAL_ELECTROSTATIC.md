@@ -1,12 +1,13 @@
 # Resident periodic Metal electrostatic PIC
 
-`metal_electrostatic_stepper` advances periodic electrostatic kinetic
-particles on one Apple GPU. It uses Float32, one spatial coordinate,
-three velocity components, nodal CIC or TSC charge, a matched electric face
-gather, and synchronized velocity Verlet. The model accepts
-a nonempty ordered collection of positive, negative or neutral species.
-Each population can be empty. A uniform fixed background charge is optional.
-The normalized electric permittivity is one.
+`metal_electrostatic_stepper(n, L, species; dt, background_charge=0, shape=CIC())`
+advances periodic electrostatic particles on one Apple GPU: Float32, one spatial
+coordinate, three velocity components, nodal CIC or TSC charge, a matched
+electric face gather and synchronized velocity Verlet. `species` is a nonempty
+ordered vector of positive, negative or neutral populations (a single
+`ParticleSet` also works); a population may be empty. A uniform fixed
+`background_charge` is optional. The normalized permittivity is one, the grid
+has 2 to 2²³ cells, and `dt` is fixed and positive.
 
 ```julia
 using HybridPlasmaPIC
@@ -28,123 +29,88 @@ step!(st)
 budget = metal_electrostatic_host_diagnostics(st)
 ```
 
-The example selects a small perturbation, with timestep and cell size left
-to the caller's accuracy and stability analysis.
+The caller chooses `dt` and the cell size for accuracy and stability.
 
 ## Device field solve and particle motion
 
-Node `i` stores `rho[i]`. Edge `i` stores `Ex[i]` between nodes `i` and `i+1`.
-All components use `N` entries with periodic indexing. Each particle
-scatters the represented charge factor `q*w` divided by `dx`. The default
-`shape=CIC()` uses two neighboring nodes and the matched top-hat face
-gather. `shape=TSC()` uses three quadratic nodal weights and linear face
-weights. Fixed background and the complete raw charge stay in the stored
-node array.
+Node `i` holds `rho[i]`; edge `i` holds `Ex[i]` between nodes `i` and `i+1`.
+Each particle deposits `q*w/dx`. `shape=CIC()` uses two nodes and a top-hat face
+gather; `shape=TSC()` uses three quadratic nodal weights and linear face
+weights. The background charge is stored in the node array.
 
-The field satisfies the projected periodic Gauss equation
-`(Ex[i]-Ex[i-1])/dx = rho[i]-mean(rho)` in exact arithmetic.
-A scaled device reduction computes the raw mean. A padded Blelloch tree
-then produces the inclusive primitive of `dx*(rho-mean(rho))`.
-The exact tail of this primitive is zero. The native tail is subtracted
-linearly across the cells before subtracting the primitive's mean.
-This closes the represented primitive at the periodic seam before the
-zero-mean electric gauge is applied. Diagnostics measure the remaining
-Float32 Gauss and mean errors. The solve removes only the uniform charge
-mode and supports the even Nyquist mode.
+The field satisfies the projected periodic Gauss law
 
-The tree takes linear work and logarithmically many dispatch levels.
-Its reduction and scan workspaces stay resident. All field scalars used
-by the solve live on the device. The solver uses no FFT, MPSGraph or
-host field solve. Atomic deposition can vary in summation order.
+```text
+(Ex[i] - Ex[i-1])/dx = rho[i] - mean(rho)
+```
 
-Initialization builds the electric field from the loaded positions
-at time zero. Each positive step half-kicks longitudinal velocity
-from the old field, drifts and wraps candidate positions, deposits charge
-and solves the new electric field, and completes the half kick at those
-new positions. The transverse velocities retain their data and storage.
-Positions, velocities and fields are synchronized at accepted boundaries.
-The original charge, mass and fixed timestep determine the half-kick
-coefficient before its single Float32 rounding.
+A device reduction computes the mean, and a padded Blelloch scan forms the
+prefix sum of `dx*(rho - mean(rho))`. The scan's nonzero rounding tail is
+removed linearly across the cells to close the periodic seam, then the mean is
+subtracted (zero-mean gauge). There is no FFT and no host field solve. Atomic
+deposition can vary in summation order.
+
+`init!` builds the field from the loaded positions. Each step half-kicks `vx`
+in the old field, drifts and wraps positions, deposits charge, solves the new
+field and completes the half-kick. Transverse velocities are carried unchanged.
+Positions, velocities and fields are synchronized at step boundaries.
 
 ## Seam current and work
 
-The represented physical drift is strictly less than half a cell.
-Both charge snapshots and the current use the same position-to-cell map.
-The periodic wind shifts the closing integer label by `N` before
-the path is integrated. CIC splits at one crossed nodal interface and a
-local piece from fraction `a` to `b` contributes `q*w*(b-a)` to its face.
+Each drift must move less than half a cell. CIC splits a path at one crossed
+nodal interface; a piece from fraction `a` to `b` adds `q*w*(b-a)` to its face.
 
-For TSC, write the logical position as `s = c + δ`, where the nearest
-node `c` defines a chart with `-1/2 ≤ δ < 1/2`. The face weights are
-`1/2-δ` at face `c-1` and `1/2+δ` at face `c`. An exact chart tie
-selects the next chart, with the same nonzero charge and face weights
-from either side. For a local piece from `a` to `b`, the impulse on each
-face is the represented charge times `(b-a)*(F(a)+F(b))/2`, where `F`
-is that face's linear weight. This is the integral of the face hat. It
-uses endpoint values rather than subtracting two separately rounded
-quadratic primitives. A flight can cross at most one chart boundary.
-Across adjacent charts the represented logical displacement must be
-strictly less than one cell and have the sign of the physical drift.
-A same-chart nonzero path also checks that sign. A represented zero path
-contributes zero. Repeated wrapped nodes or faces on a two-node grid
-receive all their contributions.
-
-For a nodal shape `S_i` and face weight `F_i` in logical coordinates,
-`dS_i/ds = F_(i-1) - F_i`. The face weights sum to one, giving
-`sum(Ix) = q*w*(s_lifted_new - s_old)`. In exact arithmetic on the
-represented geometry and shared charge amplitude,
+For TSC, write the logical position as `s = c + δ` with nearest node `c` and
+`-1/2 ≤ δ < 1/2`; an exact tie selects the next chart. The face weights are
+`1/2 - δ` at face `c-1` and `1/2 + δ` at face `c`. A piece from `a` to `b` adds
+`q*w*(b-a)*(F(a)+F(b))/2` to each face, the exact integral of the linear weight
+`F`. A path crosses at most one chart boundary. Because `dS_i/ds = F_(i-1) - F_i`,
+the deposited current satisfies, in exact arithmetic,
 
 ```text
-rho_new[i] - rho_old[i] + (Ix[i]-Ix[i-1])/dx = 0 .
+rho_new[i] - rho_old[i] + (Ix[i] - Ix[i-1])/dx = 0
 ```
 
-The device materializes the integrals and deposits in checked Float32.
-The represented array identities carry arithmetic and atomic summation
-rounding.
+Float32 arithmetic and atomic summation add rounding to this identity.
 
-The electrostatic solver constructs the new field from the actual new
-charge. The saved impulse measures the compatible longitudinal field
-change, which at exact zero mean is `-Ix + mean(Ix)`. The diagnostics
-report charge continuity, projected Gauss and projected longitudinal
-Ampère residuals using exact reductions of represented states. Both the
-raw impulse work and the work of `Ix-mean(Ix)` are retained, using the
-average old and new electric field at each edge. They are distinct from
-the measured electric and kinetic changes. The model makes no exact
-discrete energy-conservation claim.
+`metal_electrostatic_host_diagnostics` returns, from exact rational reductions
+of the stored state: energies, the charge-continuity, projected Gauss and
+projected Ampère residuals, the raw and mean-removed impulse work (using the
+average of old and new `Ex`), and the field and particle work residuals. The
+scheme makes no exact discrete energy-conservation claim.
 
-## Admission, restart and qualification
+## Admission and state
 
-All physical leaves are ordinary offset-zero private Metal vectors
-on the bound task device, with independent storage. Physical values
-and supported native intermediate results are normal Float32 or zero.
-The ordered population objects, original charge/mass, timestep, fixed
-background and grid are bound at construction. Initialization and
-restoration can prepare changed particle counts. A true zero timestep
-validates the ready state and advances nothing.
+All particle leaves must be offset-zero private Metal vectors on the bound task
+device, with independent storage. Physical values and intermediate results must
+be normal Float32 or zero; a device status flag reports range, coordinate and
+source failures, and a failed step publishes nothing. `step!(st; dt=0)` only
+validates the ready state. `init!` and restore accept changed particle counts.
 
-Device candidates and private scan/current scratch are prepared on the
-current task's Metal queue. A scalar status flag reports unsupported
-range, coordinates, or source failures. The queue must finish before
-any new particle leaves, fields, prior accepted history or clock are
-published. Refetch live arrays after mutation because old arrays may
-become scratch. No host field or particle arrays are transferred during
-hot evolution. Explicit snapshots, diagnostics and persistence transfer
-the stored arrays on request.
+A successful step swaps live arrays with scratch, so fetch particle and field
+arrays again after stepping. No host transfer happens during stepping;
+`metal_electrostatic_host_snapshot`, the diagnostics and checkpoints transfer on
+request.
 
-`save_checkpoint(path, st)` and `archive_run(path, st; rng_seed=...)` use
-schema 1 for CIC and schema 2 for TSC. The payload requires a destination
-with its bound shape and retains the actual synchronized positions,
-velocities, provenance and field arrays, prior accepted fields and
-longitudinal velocities, actual last impulse, geometry, fixed policy
-and clock. The archive seed supplies provenance. The model owns no RNG.
-Restore checks the matching configuration and synchronized history
-before allocating and transferring complete candidate arrays. It replays
-the deterministic device Gauss scan from the saved charge in scratch and
-requires each electric field to match. It publishes the stored fields and
-velocities after validation and synchronization.
+## Checkpoints
 
-Real Metal qualification remains required for kernel lowering, independent
-charge and current references, both seam signs, chart ties, a zero path,
-two-node aliasing, late rollback, shape-matched continuation and
-storage/throughput. The source covers one device, fixed-step periodic D1,
-CIC and TSC, native-range Float32 and nonrelativistic electrostatics.
+```julia
+save_checkpoint(path, st)
+archive_run(path, st; rng_seed=0)
+load_checkpoint!(st, path)
+load_archive!(st, path)
+```
+
+The integrator tag is `:metal_electrostatic_d1`; schema 1 is CIC and schema 2 is
+TSC. The payload holds the configuration, clock, particles, current and previous
+fields, previous `vx`, and the last current impulse. The model owns no RNG; the
+archive seed is provenance only. Restore checks the configuration, re-solves
+Gauss from each stored charge on the device and requires it to match the stored
+field before publishing.
+
+## Scope
+
+One device, fixed-step periodic D1, CIC or TSC, normal-range Float32,
+nonrelativistic electrostatics. There are no Metal electrostatic tests in
+`test/`; Apple GPU runtime and resource qualification are open (see
+[package status](OPENCODE_PACKAGE_STATUS.md)).

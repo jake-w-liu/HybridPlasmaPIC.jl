@@ -1,0 +1,113 @@
+# Particle storage contracts
+
+Particle operations that write arrays check storage before they change
+anything. A rejected call raises `ArgumentError` or `DimensionMismatch` (on
+MPI, collectively on every rank) and leaves the public particles and outputs unchanged. The alias checks
+cover admitted public storage and known wrappers; independently wrapped unsafe
+pointers, arbitrary custom storage and fatal resource failure are outside
+these contracts. The shared alias and growth predicates live in
+`src/particles/particle_set.jl`.
+
+## Gathered push storage
+
+`push_gathered!(ps, E, B, dt; xmid = nothing)` (`src/particles/boris.jl`)
+reads per-particle fields and writes positions and velocities.
+
+- `E` and `B` are tuples of one-based, particle-length vectors. Read-only
+  field components may share storage with each other or with unchanged
+  particle weights or metadata.
+- A field that overlaps a written position or velocity is rejected. For
+  example, passing `reverse(v[1])` as an electric field would let one particle's
+  velocity write change a later particle's field read.
+
+### Midpoint output storage
+
+When `xmid` is supplied it receives `x^n + (dt/2) v^{n+1/2}` and must hold one
+writable, one-based vector per spatial dimension. Each vector must be
+independent of the particle arrays (including positions), the gathered fields
+and the other midpoint vectors. Ranges and other read-only or special-store
+wrappers are rejected. `xmid = nothing` writes no midpoint.
+
+CPU and Metal share the `_check_gathered_field_storage` preflight, which
+revalidates particle storage in case a component was resized. Rejection comes
+before CPU mutation or Metal launch, including zero-step calls.
+
+Tests: `test/test_gathered_field_storage.jl`,
+`test/test_gathered_midpoint_storage.jl`; on Metal,
+`test/test_gathered_field_metal.jl` and `test/test_gathered_midpoint_metal.jl`
+(run from `test/test_gpu_backend.jl`).
+
+## Moment storage
+
+Moment deposition (`_validate_moment_storage` in `src/coupling/moments.jl`)
+checks every buffer before it clears or accumulates anything:
+
+- grid outputs and scratch have the expected dimensions and independent
+  writable storage;
+- particle scratch has the expected element type, axes and length, and shares
+  no storage with grid arrays or any population's inputs (an overlap with a
+  weight array would corrupt both the weight and the moment);
+- every population and destination is admitted before the first write.
+
+Independent writable views and documented sequential scratch reuse remain
+valid. The serial and MPI paths share these checks; the MPI path tells all
+ranks about a predictable rejection before deposition and reduction.
+
+Tests: `test/test_moment_storage.jl`, `test/test_moment_storage_mpi.jl`.
+
+## Shape stencils: NGP nearest node
+
+NGP picks the nearest node with ties going to the larger index, deposits and
+gathers with unit weight, then wraps the periodic index. The shared helper is
+`_ngp_node(s) = round(s, RoundNearestTiesUp)` in `src/coupling/shapes.jl`. It
+rounds directly rather than computing `floor(s + 0.5)`, whose extra rounding can
+push a coordinate just below a tie onto the next node. CPU scalar and vector
+gather, deposition and moments share this stencil, and the Metal extension
+uses the same conversion. CIC and TSC keep their own weights and tie rules.
+
+Tests: `test/test_ngp_boundaries.jl`, `test/test_ngp_metal_boundaries.jl`.
+
+## Append and source growth
+
+`append_particles!(dest, src)` (`src/particles/migration.jl`):
+
+- requires `dest.q == src.q` and `dest.m == src.m`; an empty source returns
+  after these checks with no growth check;
+- otherwise validates the source axes and the destination growth (resizable
+  storage, one-based axes, independent component backing, admissible length)
+  before any change;
+- rejects distinct populations that share backing storage; self-append is
+  allowed;
+- appends in place, so ordinary `Vector` destinations keep their identities.
+
+Ionization births (`ionize_mcc!` in `src/particles/collisions.jl`) validate
+growth for both the electron and ion destinations and reject shared backing
+between them before reserving IDs, changing primaries or appending. Calls with
+no births keep the no-growth path.
+
+Tests: `test/test_particle_growth.jl`, `test/test_ionization_growth_alias.jl`.
+
+## Migration
+
+`migrate_particles!` (`src/particles/migration.jl`) and `mpi_migrate_particles!`
+(`src/parallel/mpi.jl`) move whole particle records and keep population
+identity, q/m and all non-position fields. Migration checks finite coordinates,
+storage and species factors, builds the kept, outbound and incoming
+replacements in private storage, and publishes only after the full replacement
+is accepted. Periodic wrapping never writes through a shared input array.
+
+**Periodic seams.** A periodic axis owns the half-open interval `[lo, hi)`. A
+wrapped remainder that rounds up to `hi` folds to `lo`
+(`_periodic_coordinate` in `src/boundaries/periodic.jl`). `apply_periodic!`,
+`rank_of_position` and migration therefore agree at seams, including negative
+half-ulp and subnormal inputs. Nonperiodic loss follows each boundary's own
+policy.
+
+**MPI.** Every rank runs the preflight (position reads, replacement types,
+MPI byte counts and displacements) before transport. All ranks accept their
+incoming data before any rank publishes, so a predictable local failure is
+rejected on every rank and the previous population stays usable. MPI
+communication loss is out of scope.
+
+Tests: `test/test_migration_storage.jl`, `test/test_migration_storage_mpi.jl`,
+`test/test_periodic_migration.jl`, `test/test_periodic_migration_mpi.jl`.

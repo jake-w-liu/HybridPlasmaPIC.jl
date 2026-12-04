@@ -1,90 +1,86 @@
 # Case 28 — Perpendicular-shock comparison with Hybrid-VPIC
 
-The committed [Hybrid-VPIC deck](shock_perp.cxx) produces a final magnetic
-profile and a time series of the transverse-plane means of magnetic field,
-electron pressure, ion number density, ion momentum and ion momentum flux.
-The runner compares both scalar shock metrics and full perpendicular-shock
-profiles against the local [RH-initialized shock](../../src/verification/shock_sweep.jl).
+The committed [Hybrid-VPIC deck](shock_perp.cxx) writes a final magnetic profile
+and, every 1/Ω_ci, transverse-plane means of the magnetic field, electron
+pressure, ion density, ion momentum and ion momentum flux. The runner compares
+scalar shock metrics and aligned shock profiles against the local
+[RH-initialized shock](../../src/verification/shock_sweep.jl)
+(`run_perp_shock_rh`).
 
-The two setups share perpendicular upstream geometry and normalized ion and
-electron beta of one. Hybrid-VPIC drives the shock from a wall in a box with
-one resolved transverse direction. The local run is one-dimensional and
-starts with the downstream state already loaded. Grid, timestep, particle
-count, smoothing, and resistivity differ. The outputs document discrepancies
-in this regime. A matched-configuration refinement study remains a separate
-acceptance gate. [Completeness plan](../../docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#cap-007--independent-validation-and-comparative-evidence)
+Both setups are perpendicular with ion and electron beta of one, but they are
+not matched configurations:
 
-## Acceptance and artifacts
+| | Hybrid-VPIC | Local (`run_perp_shock_rh`) |
+|---|---|---|
+| Driving | reflecting wall, upstream drift 4 v_A | downstream RH state loaded at start |
+| Geometry | 200 × 1 × 8 cells, 200 × 1 × 8 d_i | 1-D, 320 cells over 200 d_i |
+| Particles per cell | 50 | 96 |
+| Δt Ω_ci, end time | 0.005, 30 | 0.02, 20 |
+| Dissipation | η = 0.001, hyper-resistivity, resistive boundary layers, smoothing | η = 0.02 |
 
-[`case_28_hybridvpic_perp_shock`](run.jl) owns these gates:
+The local run uses the shock-frame Mach number inferred from Hybrid-VPIC.
 
-- At least 20 external profile points.
-- External overshoot within `[1.1, 1.5]`.
-- External compression no greater than the computed fluid RH compression.
-- Relative overshoot difference between the two runs no greater than 25%.
-- Relative compression difference no greater than 15%.
-- Inferred external shock-frame Mach number within 5% of 6.
+## Gates
 
-The scalar limits above already existed. The updated deck and profile analysis
-await an end-to-end build and run on the pinned revision.
+[`case_28_hybridvpic_perp_shock`](run.jl) passes when:
 
-[Profile analysis](profiles.jl) uses samples at each integer gyrotime from 12
-through 20. It finds the rightmost interior magnetic half-height crossing in
-each snapshot, subtracts the resulting front position, and fits a constant
-frame speed separately for each code. The analysis interpolates raw moments on
-the shared window from −12 to +12 ion inertial lengths in steps of 0.5 and
-subtracts the bulk contribution to obtain the six components of the central
-ion pressure tensor. Longitudinal velocity is reported relative to the fitted
-front speed. Ion velocities in both diagnostic paths receive a half-step
-centering correction. Hybrid-VPIC supplies its own transverse averages and its
-stored electron pressure. The local perpendicular field evolves only its
-longitudinal-grid profile of Bz and has zero Bx and By by construction.
-[Hybrid-VPIC ion moments](https://github.com/lanl/vpic-kokkos/blob/08f2a23c62679efd1bc9e11d000dd1c0afbc8c29/src/species_advance/standard/hyb_hydro_p.c) · [Hybrid-VPIC electron pressure](https://github.com/lanl/vpic-kokkos/blob/08f2a23c62679efd1bc9e11d000dd1c0afbc8c29/src/field_advance/standard/hyb_epress.cc)
+- the external profile has at least 20 points;
+- the external overshoot lies in `[1.1, 1.5]`;
+- the external compression does not exceed the fluid Rankine–Hugoniot compression;
+- the local and external overshoots differ by at most 25% (relative);
+- the local and external compressions differ by at most 15% (relative);
+- the inferred external shock-frame Mach number is within 5% of 6.
 
-In addition to the original metrics and final external magnetic profile, the
-runner writes raw local snapshots, aligned snapshots from both solvers, the
-front history and fit residual, and per-position mean, temporal sample
-deviation and paired root-mean-square difference. Temporal sample deviation
-describes variation over the window. Sampling uncertainty, alignment
-sensitivity, independent published time series, and convergence remain open.
+## Profile comparison (descriptive, not gated)
+
+[`profiles.jl`](profiles.jl) samples both runs at each integer gyrotime from 12
+through 20. In each snapshot it finds the rightmost interior half-height
+crossing of `B_z`, fits a constant front speed per code, and interpolates the
+moments onto a shared window from −12 to +12 d_i in steps of 0.5. Bulk flow is
+subtracted to form the six ion pressure-tensor components, and the longitudinal
+velocity is reported in the fitted shock frame. Ion velocities are half-step
+centred in both codes. Hybrid-VPIC supplies its own transverse averages and
+electron pressure
+([ion moments](https://github.com/lanl/vpic-kokkos/blob/08f2a23c62679efd1bc9e11d000dd1c0afbc8c29/src/species_advance/standard/hyb_hydro_p.c),
+[electron pressure](https://github.com/lanl/vpic-kokkos/blob/08f2a23c62679efd1bc9e11d000dd1c0afbc8c29/src/field_advance/standard/hyb_epress.cc)).
+The local 1-D field evolves only `B_z`; its `B_x` and `B_y` are zero.
+
+Besides the metric CSV, the external `B_z` profile and the provenance record
+`28_hybridvpic_perp_shock_provenance.toml`, the runner writes raw local
+snapshots, aligned snapshots from both codes, the front history with its fit
+residual, and per-position means, temporal sample deviations and paired RMS
+differences. These outputs do not establish sampling uncertainty, alignment
+sensitivity, convergence or physical equivalence.
 
 ## Running
 
+The case is `default=false`.
+
 ```bash
-bash validation/28_hybridvpic_perp_shock/build_vpic.sh
+bash validation/28_hybridvpic_perp_shock/build_vpic.sh   # optional: run.jl builds on demand
 julia --project=validation validation/28_hybridvpic_perp_shock/run.jl
 julia --project=validation validation/28_hybridvpic_perp_shock/plot.jl
 ```
 
-The builder requires Julia, Git, CMake and a working MPI C/C++ toolchain.
-`MPICC`, `MPICXX` and `MPIEXEC` select executable paths; `JULIA` selects the Julia
-executable used by the shell wrapper. No tools are installed automatically.
-The committed deck is built through upstream CMake's `USER_DECKS` hook and run
-on one MPI rank. Release flags include `-fno-strict-aliasing`, as advised in the
-pinned upstream README. The source tree remains unmodified.
+Building needs Julia, Git, CMake and an MPI C/C++ toolchain. `MPICC`, `MPICXX`
+and `MPIEXEC` select those executables (defaults `mpicc`, `mpicxx`, `mpirun`);
+`JULIA` selects the Julia executable used by the shell wrapper. Nothing is
+installed automatically. The deck is built through upstream CMake's
+`USER_DECKS` hook with `-fno-strict-aliasing` and run on one MPI rank; the
+upstream source tree is left unmodified. `build_vpic.sh` accepts an optional
+cache-directory argument.
 
-Both commands use the shared [reference provenance owner](../reference_provenance.jl).
-The [source lock](../reference_sources.toml) pins the full Hybrid-VPIC revision
-and the checksum of its README, which contains the BSD-3-Clause license.
-Each attempt retains the source checkout, deck and `injection.cxx`, actual build
-commands/log, compiled program, raw outputs and a TOML checksum manifest. The
-runner verifies the manifest and requires both raw outputs before copying it into the
-artifact directory as `28_hybridvpic_perp_shock_provenance.toml`.
+## Reference provenance
 
-New attempts live under `reference_cache/`; the older `vpic_build/` directory is
-preserved and is not consumed. Changed input, builder or tool identities create
-a new attempt. Modified cached artifacts fail visibly. Preserve such an attempt
-for inspection and move its cache directory aside to rebuild. The shell builder
-also accepts an explicit cache-directory argument. A writer lock prevents
-concurrent publication; inspect a stale lock before removal. Failed attempts
-never replace the last successful receipt.
-
-Missing tools, failed builds, and missing raw outputs produce a failed
-availability metric with the original diagnostic. The scalar point-count gate
-and the history reader also surface short or malformed profiles.
-The case remains `default=false`, outside the default physics suite. Offline
-provenance mutation/failure tests run in the package test suite.
-
-The recorded identities support local cache verification; they do not constitute
-a hermetic toolchain or guarantee bitwise agreement across machines. The physics
-acceptance limits above are unchanged.
+`build_vpic.sh` and `run.jl` both use
+[`reference_provenance.jl`](../reference_provenance.jl). The
+[source lock](../reference_sources.toml) pins the full Hybrid-VPIC commit and the
+checksum of its README, which carries the BSD-3-Clause license. Each attempt
+under `reference_cache/` keeps the source checkout, deck, `injection.cxx`, build
+log, compiled program, both raw outputs and a TOML checksum manifest; the runner
+verifies the manifest before reading the outputs. Cache, lock and failure
+handling are the same as in
+[case 27](../27_nhds_dispersion_comparison/README.md#reference-provenance):
+missing tools, a failed build or a missing raw output give a failed
+availability metric, never a skip. Offline provenance failure tests are in
+`test/test_reference_provenance.jl`.

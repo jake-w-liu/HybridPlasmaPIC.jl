@@ -1,87 +1,98 @@
 # HybridPlasmaPIC continuation handoff
 
-Snapshot from December 4, 2026, Taipei time. Continue the versioned P00–P43
-simulator scope. Use the [package tracker](OPENCODE_PACKAGE_STATUS.md) for the
-44-package chart and the [milestone tracker](OPENCODE_ACCEPTANCE_TRACKER.md)
-for the 79 original requirements. The [package plan](OPENCODE_IMPLEMENTATION_HANDOFF.md)
-defines closure criteria and dependencies. These documents own status and scope.
+This page is the starting point for the next engineer or AI agent. The full
+simulator scope is the 44 work packages P00–P43. The handoff does not track
+status itself. These documents do:
 
-## Recover the staged source
+- [Package status](OPENCODE_PACKAGE_STATUS.md): the 44-package chart.
+- [Milestone tracker](OPENCODE_ACCEPTANCE_TRACKER.md): the 79 original requirements.
+- [Package plan](OPENCODE_IMPLEMENTATION_HANDOFF.md): per-package scope, dependencies, parallel lanes and the G1–G10 acceptance gates.
+- [Support matrix](OPENCODE_SUPPORT_MATRIX.md): which model families exist and in what scope.
+- [CI guide](CI.md): hosted workflows, Julia versions and gates.
 
-The working source is pinned at `refs/archive/hpic-claude-handoff-20261204` in
-the primary repository’s Git object store. A transferable Git bundle is at
-`PlasmaWorkspace/HybridPlasmaPIC-audit-evidence/2026-12-04/hpic-claude-handoff.bundle`.
-The bundle requires the published `454b7df2f0f36c0a0eb3dcab039745839863288e` commit.
-From the primary checkout, confirm and inspect the saved tip before editing.
+## Where things are
 
-```bash
-git show -s --format='%H %s' refs/archive/hpic-claude-handoff-20261204
-git log --oneline 454b7df2..refs/archive/hpic-claude-handoff-20261204
-git diff --stat 454b7df2..refs/archive/hpic-claude-handoff-20261204
-```
+- `main` on GitHub is the published branch. A commit reaches it only after
+  the full hosted matrix passes on that exact commit.
+- Unpublished work sits on feature branches. List them with `git branch -a`
+  and compare with `git log --oneline main..<branch>`.
+- Recovery points for retired worktrees and branches are kept under
+  `refs/archive/` in the primary repository (`git for-each-ref refs/archive`).
+- The November packet in [handoff/2026-11-09](../handoff/2026-11-09/README.md)
+  is frozen history. Do not edit it.
 
-Use a fresh detached worktree off the pinned commit. A clone with only the
-published head can import the saved ref with `git fetch /path/to/hpic-claude-handoff.bundle refs/archive/hpic-claude-handoff-20261204:refs/archive/hpic-claude-handoff-20261204`.
-The primary checkout remains on `main`. Never reset or remove a checkout with
-unique changes. [Workspace recovery procedure](IMPLEMENTATION_WORKFLOW.md#workspace-consolidation)
+Start new work in a fresh worktree from the branch you are continuing. Never
+reset, stash or remove a checkout that holds unique changes.
 
-## Published and staged revision boundaries
+## Working rules
 
-| Revision | Evidence and next action |
-|---|---|
-| `main` at `454b7df2` | Its exact candidate passed 41/41 qualification jobs before publication. Read the separate automatic main run for its current outcome. [Qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47242571150) · [Main CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47256842189) |
-| `11cf5dcb` | Earlier exact qualification candidate for the restart sharding and a subset of source changes. The full 45-job run started before the source-only instruction. Its result applies to this commit. [Candidate CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47257327995) |
-| `001df093` source snapshot | Synthetic `aba011c6` provided minimum/latest compiler checks and a formatter artifact for the corresponding source tree. The archive ref is `refs/archive/hpic-r41-annulus-pressure-reservoirs-and-device-tsc-20261204`. Follow the real integration ancestry from the handoff ref. [Source checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47257904873) · [Formatter artifact](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47257909534) |
+1. **No local Julia.** Do not run Julia, tests, the parser, compilers,
+   formatters, profilers, MPI or device jobs on the shared development
+   machine. Implement by source review; qualify on GitHub.
+2. **Never weaken tests.** Keep every numerical assertion, tolerance, resource
+   limit, Aqua check and the JET report cap (`JET_TOTAL_BASELINE` in
+   `test/test_jet.jl`) as they are. If the suite cannot detect the behaviour
+   you changed, add a regression or an independent oracle.
+3. **Read raw evidence.** Download and read full job logs for failures. Do not
+   call a code failure a billing or runner problem without direct GitHub
+   evidence. Claim GPU or multi-node support only from runs on that hardware.
+4. **Leave other work alone.** Preserve unrelated uncommitted changes. Stop a
+   process only if you launched it in the current session.
+5. **One writer per path.** For parallel work, one integration lead owns
+   module exports, dependencies, workflows, shared IO codecs, test
+   registration and global docs. Each slice agent gets an explicit path list
+   and proposes hunks for shared files. The lane table and handoff contents
+   are in the [package plan](OPENCODE_IMPLEMENTATION_HANDOFF.md#first-actions-and-parallel-execution).
 
-The source-only implementation batch after that snapshot includes native
-diagonal heat conduction and CUDA MPI TSC, adaptive Yee selective capture,
-implicit Hall advection and Ohmic heating, fixed-charge implicit Yee, open
-Hall relaxing thermal baths, full-time EMPIC Coulomb with fixed charge sources,
-tensor heat-flux limiting, and variable native-pencil collisional ES and EM.
-The package tracker records their implementation commits and next checks.
-This batch has source review and Git whitespace verification. Numerical,
-compiler, device, MPI, restart, and resource results still need the
-corresponding execution.
+## Qualification and publication
 
-## Remaining implementation queue
+1. Finish the source pass and review the equations and every caller.
+2. Use the `Implementation essentials` workflow for focused hosted suites.
+   Its `format-candidate` suite produces an exact formatter patch; apply it
+   only after the affected writer has handed off.
+3. Run the full `HybridPlasmaPIC CI` workflow on the exact proposed commit,
+   on Julia 1.12 (minimum) and latest stable.
+4. Fast-forward `main` only after every job passes. Then confirm the
+   automatic push run on the published SHA also passes. That run shares a
+   concurrency group with any dispatch on the same ref and SHA, so let it
+   register before dispatching anything else there.
+5. Record the result in [package status](OPENCODE_PACKAGE_STATUS.md). A
+   package is `complete` only when every applicable G1–G10 gate passes.
 
-| Packages | Next source work and acceptance evidence |
-|---|---|
-| P03, P08, P10–P11, P39 | Expand native decomposition, collision schedules, and source growth across layouts and devices. Verify canonical global IDs and cells, no RNG drift on rank changes, rollback, and measured multi-node scaling. |
-| P05–P07 | Finish moving and wider material boundaries, absorber spectra, grouped contacts, scheduled species, and production boundary/backend composition. Verify charge and work at contact, reflection/transmission, late rollback, and restart. |
-| P13–P15 | Expand resident CUDA and Metal families, geometries, and multi-GPU phase and source transfers. Use the target hardware for current, Gauss, restart, rollback, and end-to-end scaling. |
-| P16–P18, P30–P31 | Finish implicit orbit and geometry intersections plus true-error control, source scheduling, and boundaries/backends. Verify nonlinear and assembled residuals, independent amplification and error, failure reuse, original restart, and measured cost at matched error. |
-| P20, P22–P24 | Finish annular axis/equilibrium and imported geometry, wider kinetic EM gyrokinetics, adaptive material/operator integration, thermal pressure feedback, and local subcycling. Verify geometry and adjoints, field and particle constraints, remesh work, boundaries, and restart. |
-| P25 | Complete the pinned kinetic wave matrix and independent reference inputs. Freeze physical parameters, fit windows, uncertainty and refinement before accepting trends or tolerances. |
-| P33–P34 | Finish open cold-front, inertia, and material transport and their native/device composition. Verify pressure and thermal work, physical boundary response, source phase, restart, and scale. |
-| P36–P38, P40–P41 | Finish stateful reaction/RF feedback, moving charged trajectories and neutral coupling, higher-order source laws, and nonperiodic tensor heat and finite electron dynamics. Verify independently derived rates, momentum, energy, charge, RNG or source replay, and timestep refinement. |
+## Picking up remaining packages
 
-P09, P12, P19, P21, P26–P28, P32 and P35 are at their next qualification gate.
-P02, P04 and P29 have scoped science results and remaining qualification.
-Close P42 with a fresh independent audit and measured optimization. Close P43
-with the exact final compatibility matrix, release and docs. The package plan
-lists applicable G1–G10 gates for each package.
+Pick a package that is ready in the [package status](OPENCODE_PACKAGE_STATUS.md)
+chart, read its section in the [package plan](OPENCODE_IMPLEMENTATION_HANDOFF.md#detailed-work-packages),
+and check its model doc and the support matrix for what already exists.
 
-## Execution and publication
+| Packages | Remaining source work | Evidence needed |
+|---|---|---|
+| P03, P08, P10–P11, P39 | Native decomposition, collision schedules and source growth across layouts and devices | Canonical global IDs and cells, no RNG drift when rank count changes, rollback, measured multi-node scaling |
+| P05–P07 | Moving and wider material boundaries, absorber spectra, grouped contacts, scheduled species, boundary/backend composition | Charge and work at contact, reflection and transmission, late rollback, restart |
+| P13–P15 | More resident CUDA and Metal families and geometries; multi-GPU phase and source transfer | Current, Gauss law, restart, rollback and scaling on target hardware |
+| P16–P18, P30–P31 | Implicit orbit and geometry intersections, true-error control, source scheduling, boundaries and backends | Nonlinear and assembled residuals, amplification and error, failure reuse, restart, cost at matched error |
+| P20, P22–P24 | Annular axis and imported geometry, kinetic EM gyrokinetics, adaptive material and operator integration, thermal feedback, local subcycling | Geometry and adjoints, field and particle constraints, remesh work, boundaries, restart |
+| P25 | Pinned kinetic wave matrix and independent reference inputs | Frozen parameters, fit windows, uncertainty and refinement before trends or tolerances are accepted |
+| P33–P34 | Open cold-front, inertia and material transport; native and device composition | Pressure and thermal work, boundary response, source phase, restart, scale |
+| P36–P38, P40–P41 | Stateful reaction and RF feedback, moving charged trajectories, neutral coupling, higher-order source laws, nonperiodic tensor heat, finite electron dynamics | Independently derived rates; momentum, energy and charge balance; RNG or source replay; timestep refinement |
 
-1. Finish the remaining implementation pass using source review. Keep Julia,
-   tests, builds, formatters and numerical work off the shared machine. Use
-   independent worktrees for sizeable nonoverlapping assignments.
-2. After the source pass, qualify the exact combined tree on GitHub using
-   minimum Julia 1.12 and latest stable. Start with the existing essential
-   suites. Add an essential regression or independent oracle when the current
-   suite cannot discriminate the requested behavior. Read full raw job logs
-   and preserve failed evidence and existing gates.
-3. After the exact proposed commit passes the full matrix, fast-forward
-   `main` and verify that its automatic CI run also passes. Allow that run to
-   appear before dispatching anything against the same ref and SHA. Treat a
-   blocked billing or runner gate as such only when GitHub provides evidence.
-4. Retire the two temporary GitHub qualification refs after their accepted
-   content and evidence are preserved. Finish with clean local and GitHub
-   `main`, one normal branch, the paper sources intact and documented recovery
-   for unique workspace material.
+Packages at their qualification gate need hosted runs, not new source. P42
+closes with an independent whole-code audit and measured optimization; P43
+with the final compatibility matrix, release and docs.
 
-The [audit tracker](DEEP_DEBUG_TRACKER.md) records the verified runs, fixes and
-workspace receipts. Historical Markdown records sit in the
-[handoff archive](../handoff/history/README.md). The original November packet
-remains frozen. [Frozen handoff](../handoff/2026-11-09/README.md)
+## Workspace consolidation
+
+Before moving or deleting anything, inventory the `PlasmaWorkspace` directory
+and every Git worktree. Pin each tip under `refs/archive/` before removing a
+clean worktree, and use Git-aware moves for idle checkouts that hold source,
+notes or artifacts. Keep separate repositories and research data where they
+are. Retire a branch or a temporary qualification ref (for example the
+`origin/codex/*` refs) only after its accepted content is on green `main` and
+any remaining tip has a recovery ref.
+
+To close a cleanup, compare local and GitHub `main` and check
+`git status --porcelain`, `git worktree list`, `git for-each-ref refs/heads`
+and `git ls-remote --heads origin`.
+
+The release target is one local and one GitHub branch, both `main`, holding
+the qualified simulator and the [TPS paper benchmarks](../benchmark/tps_papers/README.md).

@@ -1,29 +1,34 @@
 # Adaptive Yee topology and conservative restriction
 
-`AdaptiveYeeTopology` builds the oriented vertex, edge, face and leaf complex
-of a balanced 3D `CartesianAMRHierarchy`. It supports Float32 and Float64
-geometry, with periodic axes and homogeneous perfectly conducting walls on
-the remaining axes. Each coarse/fine interface retains its actual face tiles.
-Each tile is shared by both incident leaves, which use opposite outward
-signs. Periodic seams are paired faces. At shared edges, a split requested by
-one face subdivides the corresponding edge on every incident face.
+`AdaptiveYeeTopology(mesh)` builds the oriented vertex, edge, face and leaf
+complex of a 2:1-balanced 3D `CartesianAMRHierarchy` in `Float32` or
+`Float64`. Axes are periodic or homogeneous perfectly conducting (PEC)
+walls. Neumann axes are rejected. Coarse/fine interfaces keep their actual
+face tiles. Each tile is shared by both incident leaves with opposite
+outward signs, and periodic seams are paired faces. An edge split requested
+by one face is applied on every face that shares the edge. The object owns
+its arrays; treat them as read-only.
 
-Electric degrees of freedom are line integrals along positive coordinate
-directions. Magnetic degrees of freedom are face fluxes with positive
-coordinate-axis normals. `adaptive_yee_gradient` returns oriented vertex
-potential differences. `adaptive_yee_curl` sums oriented edge integrals into
-face circulations. `adaptive_yee_divergence` sums oriented face fluxes into net
-outward flux per leaf. Its result has the same ordering as `topology.addresses`
-and `topology.cell_volumes`.
+Source: `src/meshes/adaptive_yee_topology.jl`,
+`src/fields/adaptive_yee_transfer.jl`.
 
-The topology constructor checks complete face area on both sides of every
-leaf direction. It also checks that each face boundary closes at its vertices
-and each leaf boundary closes at its edges. The gradient followed by curl,
-and curl followed by divergence, therefore give exact zero in the returned
-rational arithmetic. Adjacent leaves cancel interior and periodic flux
-contributions when their outward sums are added. On a conducting wall the
-face belongs to one leaf. Topology arrays are owned by the object and should
-be treated as read-only.
+## Discrete operators
+
+Electric values are line integrals along positive coordinate directions.
+Magnetic values are fluxes through faces with positive-axis normals.
+
+- `adaptive_yee_gradient(topology, node_values)` returns oriented vertex
+  differences on edges.
+- `adaptive_yee_curl(topology, edge_integrals)` returns face circulations.
+- `adaptive_yee_divergence(topology, face_fluxes)` returns the net outward
+  flux per leaf, ordered like `topology.addresses` and
+  `topology.cell_volumes`.
+
+The constructor checks that face area is complete on both sides of every
+leaf direction and that face and leaf boundaries close. As a result,
+curl∘gradient and divergence∘curl are exactly zero in the returned rational
+arithmetic. Interior and periodic fluxes cancel between adjacent leaves. A
+wall face belongs to one leaf.
 
 ## Restrict a uniform Yee field
 
@@ -41,20 +46,22 @@ circulation = adaptive_yee_curl(topology, cochains.electric)
 outward_flux = adaptive_yee_divergence(topology, cochains.magnetic)
 ```
 
-The uniform reference must have the same precision, original domain and
-boundary mask. Its cell counts must resolve the deepest dyadic grid on every
-axis. The transfer validates finite fields and the same homogeneous
-tangential E and normal B wall values as uniform Yee vacuum.
+The uniform grid must have the same precision, domain and boundary mask,
+and its cell counts must resolve the deepest dyadic level on every axis.
+Fields must be finite and satisfy the homogeneous PEC wall values
+(tangential E and normal B) of uniform Yee vacuum.
 
 Restriction sums source edge integrals along each adaptive edge and source
-face fluxes over each adaptive face tile. It uses the stored Yee spacings to
-turn intensive source values into exact extensive quantities. This matches
-the metric of the source difference operators even when division of a domain
-length by its cell count rounded. Fine edges internal to a face and fine
-faces internal to a leaf cancel with opposing signs. Any divergence already
-present in the source field contributes to the restricted leaf flux sum.
+face fluxes over each adaptive face tile. The stored Yee spacings convert
+the intensive source values into exact extensive ones. This matches the
+metric of the uniform difference operators even when `L/n` rounds. Any
+divergence in the source field appears in the restricted leaf flux sums.
 
-The [adaptive vacuum Maxwell solver](ADAPTIVE_MAXWELL_VACUUM.md) uses this
-fixed topology for its electric and magnetic Hodge operators, field updates
-and restart. Charged current coupling and subcycling remain open. Numerical
-convergence and measured resource acceptance are pending.
+## Users and tests
+
+This complex underlies the
+[adaptive vacuum Maxwell solver](ADAPTIVE_MAXWELL_VACUUM.md), the
+[charge-conserving sourced solver](ADAPTIVE_MAXWELL_SOURCED.md),
+[adaptive Yee EMPIC](ADAPTIVE_YEE_EMPIC.md) and the
+[adaptive Yee hybrid PIC](ADAPTIVE_YEE_HYBRID_PIC.md). No file in `test/`
+exercises the topology or restriction directly.

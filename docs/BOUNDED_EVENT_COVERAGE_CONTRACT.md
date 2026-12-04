@@ -1,19 +1,25 @@
 # Carried-error contract for longitudinal reflection
 
-`YeeImpactLongitudinalPIC` uses this conditional contract for certified
-reflection clusters on a closed longitudinal 1D grid with finite clouds and
-nonrelativistic CPU Float32/64 particles. Sections 1–7 describe the original
-one-cluster policy and establish the local ingredients for the sequence
-extension below. Both policies use the canonical cloud current, original
-force, exact-source row and work calculation. Runtime and complete-step
-cost verification for the sequence remain pending. [Model guide](YEE_IMPACT_LONGITUDINAL.md)
+`YeeImpactLongitudinalPIC` uses this contract to certify reflection clusters on
+a closed longitudinal 1D grid with finite clouds and nonrelativistic CPU
+Float32/64 particles. Sections 1–7 derive the certificate for one contact
+cluster; Section 8 extends it to the bounded cluster sequences admitted with
+`max_contact_clusters > 1`. Every case uses the canonical cloud current, the
+original-geometry force, the exact source row and the exact work value. See the
+[model guide](YEE_IMPACT_LONGITUDINAL.md) for the API, ledgers and checkpoints.
 
-**Disposition:** under the acceptance premises below, this carried-error algebra certifies physical no-hidden-contact coverage from the original external-step stored state through its approximate cluster and full remaining duration. It never restarts the physical proof with zero errors at the numerical event. Conservative or inconclusive checks reject. This is a conditional mathematical contract, not proof that an implementation enforces it, runtime acceptance, or a global entire-run initial-trajectory/convergence theorem.
+Under the premises below, the carried errors certify that no physical contact
+is hidden anywhere between the stored state at the start of the external step
+and its end, through the approximate cluster(s) and the full remaining
+duration. The proof never restarts from a zero-error numerical contact state.
+Any check that fails or is inconclusive rejects the step. This is a conditional
+a-posteriori certificate for one external step, not a global convergence
+theorem.
 
 ## Passive normal restitution
 
 The derivation below gives the elastic case. With a fixed per-wall coefficient
-`0 < e <= 1`, the physical reflected speed contracts by e at contact. The field
+`0 < e <= 1` (`normal_restitution=(left, right)`), the physical reflected speed contracts by e at contact. The field
 invariant is unchanged at the velocity jump because the positions and charges
 are unchanged. In the global bounds, a hit cannot increase speed. The same A, V
 and J upper bounds therefore apply within each segment up to the next own hit.
@@ -32,15 +38,13 @@ post-wall velocity error at the common hull-end time is bounded by
 in section 5. Retain the measured numerical rounding term r and all position,
 source, force and time errors. Reject a represented zero outgoing velocity
 before building the remainder. These changes reduce algebraically to the
-existing contract at e=1, where the represented sign flip is exact.
+elastic contract at e=1, where the represented sign flip is exact.
 
 The instantaneous wall exchanges no charge or field work. On the represented
 particle path it receives the actual lost kinetic energy and signed momentum.
 Nearest rounding of the contracted speed cannot exceed the original
 representable speed because the original speed is itself a grid point. This
-is a passive law on the admitted single cluster, with no temperature or surface
-evolution. See the [model guide](YEE_IMPACT_LONGITUDINAL.md) for the ledgers and
-checkpoint policy.
+is a passive law with no temperature or surface evolution.
 
 ## 1. Reference and independent global bounds
 
@@ -223,44 +227,34 @@ Vend_p=xi_v,p+|kappa2_p|+Delta*|a1p+a2p|/2
 
 Exact original-to-final endpoint kernel evaluation can equivalently provide rhoTot by telescoping. The invariant force decomposition and trapezoid proof establish these field/velocity bounds, with all stage/source and terminal-time errors retained. Norming separate signed rho defects first is merely looser; omitting one is invalid. Private admission bounds need not become new public/checkpoint arrays unless a later contract exposes them.
 
-These are a posteriori external-step-start bounds, not a convergence proof. In particular J*t^2/4 is deliberately coarse; it does not itself establish a global second-order theorem. Isolated-impact accuracy still needs the smoothness/separation assumptions and independent remote refinement evidence above the precision floor.
+These are a posteriori external-step-start bounds, not a convergence proof. In particular J*t^2/4 is deliberately coarse; it does not itself establish a global second-order theorem. Isolated-impact accuracy still needs the smoothness/separation assumptions and independent refinement evidence above the precision floor.
 
 ## 7. Canonical Istar ownership and implementation limits
 
-The [exact source kernel](../src/coupling/yee_charge.jl) remains the only
-charge/path-geometry owner. Its private `_yee_charge_exact_sums` allocates the
-same N+1 rational accumulator, invokes that kernel and returns the unrounded
-values. `_yee_charge_store_exact_candidate!` performs the existing conversion,
-finite check and candidate stores. The old exact-candidate wrapper still invokes
-both in order and returns `nothing`; public validation, native selection and
-publication stay in their existing owner. These helpers have source
-implementation and essential test definitions; exact-revision runtime acceptance
-is pending.
+The reflection step reuses existing owners; no A/g/deposition/path loop is
+copied.
 
-The reflection source candidate retains that same raw Istar in each local chunk
-while using the canonical candidate conversion for its actual stored current.
-Longitudinal impulse consumes the first N entries; the raw array has N+1
-entries for the shared charge/current kernel. Float64 workspace sums and a rational lift of
-rounded current cannot replace it. No A/g/deposition/path loop is copied.
+| Owner | Role |
+| --- | --- |
+| `_yee_charge_exact_sums` (`src/coupling/yee_charge.jl`) | Runs the exact charge/path kernel into an N+1 rational accumulator and returns unrounded Istar. Longitudinal impulse uses the first N entries. |
+| `_yee_charge_store_exact_candidate!` (same file) | Converts, checks finiteness and stores the rounded current candidate. `_yee_charge_exact_candidate!` calls both in order. |
+| `_yee_source_row_exact` (`src/models/maxwell_vacuum.jl`) | Duration-free exact longitudinal source row. |
+| `_yee_source_work_rational` (`src/diagnostics/yee_diagnostics.jl`) | Unrounded field-work value. |
+| `_yi_carry!`, `_yi_clear_remainder!` (`src/models/yee_impact_longitudinal_pic.jl`) | Carry state, timing and signed field-invariant uncertainty, and check remainder clearance. |
 
-All a0/a1/a2 come from the existing original-geometry gather/factor owners.
-The [duration-free exact source row](../src/models/maxwell_vacuum.jl) and
-[unrounded work value](../src/diagnostics/yee_diagnostics.jl) are implemented
-private owners shared by the reflection source candidate. Its `_yi_carry!` and
-`_yi_clear_remainder!` retain state, timing and signed field-invariant uncertainty;
-they do not restart the physical proof from a zero-error numerical contact state.
-Existing event-free methods retain their routing.
+Each local chunk keeps the raw Istar while its stored current uses the
+canonical conversion; Float64 workspace sums or a rational lift of rounded
+current cannot replace it. All a0/a1/a2 come from the original-geometry
+gather owners.
 
-The one-cluster policy presumes exact original operands, fixed valid sources,
-genuine first-hit certificates, physical nongrazing and ordering, the AW/VW
-gates, a numerical duration inside the hull, actual completed residuals and
-full carried physical clearance. Its bounds cover one external step from its
-stored state. Wall ledgers, transactions, restart and clocks are described
-in the model guide.
+The certificate presumes exact original operands, fixed valid sources, genuine
+first-hit certificates, physical nongrazing and ordering, the AW/VW gates, a
+numerical duration inside the hull, actual completed residuals and full carried
+physical clearance. Its bounds cover one external step from its stored state.
 
 ## 8. Sequences of contact clusters
 
-With a larger event budget, the first cluster uses the same certificate.
+With `max_contact_clusters > 1`, the first cluster uses the same certificate.
 After that cluster let (S) be the represented elapsed time and let
 ([L,H]) enclose the common true postcluster time from the original step.
 The next numerical horizon is `tau-S`. Any physical terminal duration lies
@@ -301,5 +295,6 @@ duration and deposits no current. The last interval needs strict numerical
 and physical clearance on the full possible remaining duration. Its bound
 uses the absolute clock enclosure in Section 6. A later rejection leaves all
 completed public arrays, clock and receipts at the original boundary.
-This covers the fixed-source 1D reflection law. Capture, absorption,
-transverse walls and backend integration remain separate work.
+This contract covers the fixed-source 1D reflection law only. Source removal
+(capture) uses its own carry across the force jump; see
+[absorbing longitudinal PIC](YEE_ABSORBING_LONGITUDINAL.md).

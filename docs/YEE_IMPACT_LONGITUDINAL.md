@@ -1,13 +1,9 @@
 # Event-local longitudinal reflection
 
-`YeeImpactLongitudinalPIC` is a distinct nonrelativistic CPU Float32/64 model.
-The default policy admits one certified common contact cluster per external
-step. Set `max_contact_clusters` to a larger integer to admit a sequence of
-certified longitudinal reflections within one step. Each accepted cluster
-ends a synchronized kick-drift-kick interval. The earlier one-cluster event,
-rollback, restart and compiler controls passed on Julia 1.12.7 and 1.13.3.
-Repeated-cluster runtime, convergence and cost verification remain pending.
-[Earlier CI run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/41813949753)
+`YeeImpactLongitudinalPIC` is a nonrelativistic, closed 1D, CPU Float32/64
+cloud PIC model in which particle centers reflect off the two PEC plates inside
+a step. Each accepted contact cluster ends a synchronized kick-drift-kick
+interval, and the step continues for the remaining time.
 
 ```julia
 state = YeeImpactLongitudinalPIC(grid;
@@ -20,96 +16,87 @@ step!(state, particles, dt)
 diagnostics = yee_impact_longitudinal_diagnostics(state, particles)
 ```
 
-Use a closed 1D YeeGrid and explicitly select a fixed physical cloud half-width.
-Particles may be one ParticleSet or an ordered one-based vector. The first
-successful positive converted dt fixes the external step. The default root cap is
-`precision(T)`. An override sets the finite bisection budget per cluster.
-`max_contact_clusters` counts clusters, so simultaneous certified hits by
-several particles occupy one slot. The default is one. The cap limits work and
-a step still needs physical clearance through its entire duration. Nearest
-hardware rounding, gradual underflow,
-zero transverse velocities/E and all B are required. Original width/background/
-left-plate Float32/64 types and bits are preserved; other real source keywords
-resolve once to grid precision.
+## Inputs and limits
 
-Initialization uses the existing complete original-source Gauss expression and
-isolated free plates, resets histories and binds ordered particles, source values,
-counts, provenance and component identities. Public completed centers must be
-strict interior. Reinitialize explicitly after source/configuration changes.
-Reflection acts on the cloud center while retaining particle-bound endpoint
-tails. The wall receipts record momentum and dissipated kinetic energy.
-The left and right coefficients in `normal_restitution` are fixed. The
-constructor checks that both original coefficients are finite and in (0, 1],
-then stores them in grid precision. A converted zero or loss of a requested
-nonelastic coefficient to one rejects. The default pair (1, 1) is elastic.
+- `grid` is a closed (non-periodic) 1D `YeeGrid`. `shape` sets a fixed cloud
+  half-width. `background_charge` and `left_plate_charge` default to zero.
+- `particles` is one `ParticleSet` or an ordered vector of them. Transverse
+  velocities, transverse E and all of B must be zero.
+- The first accepted positive `dt` fixes the step.
+- `max_root_refinements` (default `precision(T)`) is the bisection budget per
+  cluster. It limits work; it is not a tolerance.
+- `max_contact_clusters` (default 1) is the number of contact clusters allowed
+  per step. Simultaneous hits by several particles share one cluster.
+- `normal_restitution = (left, right)`, each in (0, 1], default `(1, 1)`
+  (elastic). A non-elastic value that rounds to one at grid precision rejects.
+- Nearest rounding and gradual underflow are required. Completed centers must
+  be strictly interior. Call `init!` again after changing sources or
+  configuration.
 
-Both walls and all quadratic branches are checked, including interior extrema.
-The method completes the event-duration final electric half-kick, applies the
-per-wall law `vplus = RN_T(-e*Q(vminus))` and continues on the exact
-rational remaining time. A speed that rounds to zero cannot leave the wall and rejects.
-The elastic coefficient retains the original native sign flip. Internal
-durations/halves, gathers and q/m retain their original rational values through
-canonical Boris. Actual constrained endpoints deposit the canonical current.
-For `x_free=x+s*u`, the signed snap is `r_snap=wall-x_free`; the predictor residual
-is separately `r_pred=r_snap+s*(u-u_star)`. Snap/history/source-sensitivity gates
-use actual r_snap, while event-time conditioning uses r_pred. A four-ulp bound
-on `|x|+|s*u|` is an explicit endpoint policy, not an unreported nudge.
+## Reflection law
 
-The carried-error calculation retains physical hit-time intervals,
-position/velocity/force uncertainty and the signed field-invariant defect
-through each reflection. Only a just-certified selected center may start a
-private interval on its own wall. Its speed must point strictly inward. The
-physical departure bound certifies a positive prefix before the full wall
-search resumes. Later same-wall returns and opposite-wall contacts are covered
-when the numerical and physical certificates agree. Grazing, terminal/public
-contact, unresolved ordering, exhausted event or refinement budgets and
-inconclusive clearance reject the whole external candidate. The bounds apply
-to one external step from its stored input. [Carried-error contract](BOUNDED_EVENT_COVERAGE_CONTRACT.md)
+Both walls and all quadratic trajectory branches are checked. At a contact the
+model completes the final electric half-kick for the event duration, then sets
 
-`last_work` rounds the total signed source work from the actual local fields and
-currents. `last_impulse` rounds the sum of the represented currents from all
-accepted intervals.
-`last_energy_defect` rounds particle energy change plus received wall heat
-minus the exact local work sum. `last_physical_energy_change` rounds the change
-in live particle and field energy. `last_total_energy_defect` also includes
-the wall heat in the complete energy change. Read-only energy and Gauss
-diagnostics can overflow. Required step histories must fit before publication.
+    v+ = RN_T(-e · Q(v-))
 
-Per-wall counts include zero-weight tracers. A contact transfers signed momentum
-`m*w*(Q(vminus)-Q(vplus))` and heat `m*w*(Q(vminus)^2-Q(vplus)^2)/2` to its wall.
-The represented speed cannot grow under the rounded contraction, so the heat
-is nonnegative. `wall_work_transfer` reports the last step and
-`cumulative_wall_heat` sums accepted step transfers. The velocity-only wall event
-leaves charge, cloud shape and fields unchanged. The momentum ledger covers
-particle contact and excludes conductor and background stress. Over a cluster
-sequence the snap distance and predictor timing histories report local maxima,
-the snap energy bound adds all cluster estimates, and the physical time history
-reports the maximum absolute hit-time enclosure about the numerical clock.
-The terminal bounds include the final interval’s time misalignment.
+per wall and continues on the exact rational remaining time. An outgoing speed
+that rounds to zero rejects. Internal durations, gathers and q/m stay rational
+through the Boris map; only final velocities, positions, current and fields
+round.
 
-All physical/clock/history work stages before publication. Ordinary writable
-CPU strided storage and public identities are preserved; scratch can change on
-error. Special-store ancestry and forbidden aliases reject. OS protection
-changes, arbitrary custom setter failure and concurrent mutation/stepping remain
-outside that ordinary-write guarantee.
+For a free drift `x_free = x + s·u`, the snap residual is `r_snap = wall - x_free`
+and the predictor residual is `r_pred = r_snap + s·(u - u*)`. Snap and source
+gates use `r_snap`; event-time conditioning uses `r_pred`. The snap must satisfy
+`|r_snap| ≤ 4 ulp(|x| + |s·u|)`.
 
-Checkpoint tag `:yee_impact_longitudinal_pic` preserves the completed phase,
-original configuration bits, verbatim fields, ordered particles and histories.
-With the default one-cluster policy, elastic runs retain schema 1 and runs
-with a nonelastic wall retain schema 2. Schema 3 records the larger cluster
-budget, both restitution coefficients, and the same exact wall heat and total
-energy histories as schema 2. Restore requires the same schema, root and cluster
-budgets, restitution and particle layout. Completed checkpoints carry the
-public physical state and receipts. All interval scratch is rebuilt during
-restore. Restore detaches input and reserves Vector capacity before publication.
-Matched strided destinations retain their shape. Use `load_checkpoint!` for raw snapshots and
-`load_archive!` for the existing checksummed run container.
+The step carries physical bounds on hit time, position, velocity, force and the
+field-invariant defect through each reflection
+([carried-error contract](BOUNDED_EVENT_COVERAGE_CONTRACT.md)). The whole step
+rejects on grazing or terminal contact, unresolved contact ordering, exhausted
+cluster or refinement budgets, or inconclusive clearance. The bounds cover one
+step from its stored input, not a whole run.
 
-The longitudinal manual suite defines current/work, bounded travel-time
-refinement, mixed selected particles, carried clearance, late failure/retry,
-and raw/archive restart controls for the one-cluster path. Qualification of the
-new policy still needs a charged three-or-more-interval source oracle, a
-force-driven same-wall return, independent convergence and resource
-measurement, and schema-3 failure/retry and raw/archive continuation. Capture,
-emission, circuits, transverse material walls, relativity and GPU/MPI remain
-separate work.
+## Diagnostics
+
+- `last_work`: total signed source work from the local fields and currents.
+- `last_impulse`: summed represented current over all accepted intervals.
+- `last_energy_defect`: particle energy change plus wall heat minus source work.
+- `last_physical_energy_change`: change in particle plus field energy.
+- `last_total_energy_defect`: the same including wall heat.
+- Per wall: `last_wall_count`/`cumulative_wall_count` (zero-weight tracers
+  included), `last_wall_impulse`/`cumulative_wall_impulse` with momentum
+  `m·w·(Q(v-) - Q(v+))`, and `wall_work_transfer` (last step) /
+  `cumulative_wall_heat` with heat `m·w·(Q(v-)² - Q(v+)²)/2 ≥ 0`.
+- Error histories: `last_max_snap`, `last_snap_energy_bound`,
+  `last_predictor_time_error`, `last_physical_time_error`,
+  `last_position_error_bound`, `last_velocity_error_bound`. Over several
+  clusters, snap and timing report maxima and the snap energy bound is summed.
+
+Reflection changes only velocity; charge, cloud shape and fields are unchanged.
+The momentum ledger excludes conductor and background stress.
+
+## Checkpoint
+
+Tag `:yee_impact_longitudinal_pic`. Use `save_checkpoint`/`load_checkpoint!` or
+`archive_run`/`load_archive!`.
+
+| Schema | Written when |
+|---|---|
+| 1 | `max_contact_clusters == 1`, both walls elastic |
+| 2 | `max_contact_clusters == 1`, a non-elastic wall (adds wall heat histories) |
+| 3 | `max_contact_clusters > 1` (adds the cluster budget and both coefficients) |
+
+Restore requires the same schema, root and cluster budgets, restitution and
+particle layout. Interval scratch is rebuilt on restore.
+
+## Scope and tests
+
+Not covered: capture (see [YeeAbsorbingLongitudinalPIC](YEE_ABSORBING_LONGITUDINAL.md)),
+emission, circuits, transverse walls, relativity and GPU/MPI.
+
+`test/test_yee_impact_longitudinal_pic.jl` covers the ballistic cluster with
+source work and wall ledgers, a nonzero-force impact with temporal refinement,
+branch selection and late rejection, detached restart, per-wall restitution with
+restart, and charged restitution current. These tests use the default single
+cluster; `max_contact_clusters > 1` and schema 3 have no dedicated test.

@@ -1,40 +1,45 @@
 # Validation Suite
 
-This folder contains reproducible validation cases for `HybridPlasmaPIC.jl`.
-The default runner compares package output against analytical references and a
-bundled published external-reference summary, then writes ignored CSV/PDF
-artifacts for review.
+This folder holds reproducible validation cases for `HybridPlasmaPIC.jl`.
+Each case compares package output against an analytical, published or
+independently computed reference and writes CSV/PDF artifacts for review.
 
-Run the quick suite:
-
-```sh
-julia --project=validation validation/run_validation.jl --quick
-```
-
-Run every local case:
+## Running
 
 ```sh
-julia --project=validation validation/run_validation.jl --all
+julia --project=validation validation/run_validation.jl --quick   # default cases
+julia --project=validation validation/run_validation.jl --all     # every discovered case
+julia --project=validation validation/run_validation.jl --list    # id, quick/all, description
+julia --project=validation validation/run_validation.jl --case 18_hybrid_ion_acoustic_dispersion
 ```
 
-List cases:
+With no selection flag the runner runs the quick (default) cases. `--case <id>`
+can be repeated and runs exactly the named cases. `--quick` and `--all` are
+mutually exclusive. `--artifact-dir <dir>` moves the summary output, and
+`--no-plots` skips plotting. The runner exits with status 1 if any metric
+fails.
 
-```sh
-julia --project=validation validation/run_validation.jl --list
-```
+`validation/Project.toml` includes `HDF5`, `MPI`, `PencilArrays` and
+`PencilFFTs`, so the extension cases run when the suite is launched with
+`--project=validation`.
 
-Each validation case lives in its own folder:
-`validation/<case_id>/README.md` explains what is tested and validated,
-`validation/<case_id>/run.jl` contains the case runner,
-`validation/<case_id>/plot.jl` contains the case plotter, and
-`validation/<case_id>/artifacts/` contains that case's generated CSV/PDF files.
-The top-level scripts only discover and orchestrate those case folders.
+## Layout and artifacts
 
-Suite summaries and plot metadata are written to `validation/artifacts/`. All
-generated validation CSV/PDF files and artifact folders are intentionally
-gitignored. The runner cleans generated CSV/PDF files for every case folder
-under the chosen artifact root and the summary folder at the start of each run
-so outputs correspond to the current case selection.
+The runner discovers every subfolder that contains a `run.jl`. Each case folder
+has:
+
+- `README.md`: what is tested, the reference, and the fixed acceptance limits;
+- `run.jl`: the case runner, which defines `VALIDATION_CASE`;
+- `plot.jl`: the case plotter;
+- `artifacts/`: the generated CSV/PDF files.
+
+Suite results go to `validation/artifacts/validation_summary.csv` and
+`validation_metadata.csv`. With a custom `--artifact-dir <dir>`, case
+artifacts go to `<dir>/<case_id>/artifacts/`. All generated artifacts are
+gitignored. At the start of each run the runner deletes top-level `*.csv` and
+`*.pdf` files in the summary folder and in every discovered case's artifact
+folder, so the outputs always match the current selection. Subdirectories
+are not touched.
 
 ## Implemented Cases
 
@@ -71,61 +76,51 @@ so outputs correspond to the current case selection.
 | `29_firehose_instability` | anisotropic hybrid ions | unstable/stable threshold and mode-amplification controls | all |
 | `30_ion_cyclotron_instability` | anisotropic hybrid ions | ion-cyclotron threshold and amplification controls | all |
 | `31_weibel_instability` | counterstreaming electromagnetic PIC | field-energy growth versus a nonstreaming control | all |
-| `32_magnetic_reconnection` | hybrid Harris sheet | coherent-mode growth versus uniform-field control; mechanism/rate validation remains open | all |
+| `32_magnetic_reconnection` | hybrid Harris sheet | coherent-mode growth versus uniform-field control; mechanism/rate validation is not covered | all |
 | `33_raycon_paper_validation` | ray propagation and mode conversion | exact Tracy identities and figure-derived Jaun targets | all |
 | `34_production_parallel_dispersion` | evolved cold parallel hybrid/Hall waves | independent continuum/discrete equations, signed frequency/rate fits and refinement | all |
 | `35_production_oblique_hall` | evolved oblique periodic Hall-MHD waves | independent fluid branches, signed complex-history frequency/rate fits and fourth-order time refinement | all |
+| `37_production_electrostatic_kinetic_damping` | evolved 1D electrostatic Langmuir and mobile-ion ion-acoustic waves | independent Maxwellian susceptibility roots, signed damping fits, refinement, recurrence and mass-ratio trend gates | all |
 
-The default cases use deterministic inputs. Each non-default case documents
-its own initialization, reference assumptions and fixed acceptance limits.
-Cases 34 and 35 use production complex histories, signed frequency/rate fits
-and independent refinement; conditional fit errors are separate from discretization
-and correlated-particle uncertainty. `validation/Project.toml` installs `HDF5`,
-`PencilArrays`, and
-`PencilFFTs`, so the extension validations are expected to run and pass when the
-suite is launched with `--project=validation`.
+Quick cases use deterministic inputs. Each `all` case README documents its
+initialization, reference assumptions and fixed acceptance limits. Cases 34,
+35 and 37 fit signed frequencies and rates to complex histories from the
+production solvers and report conditional fit errors separately from
+discretization and correlated-particle uncertainty. Case 37 writes each
+attempt into a new `run_<UTC time>_<suffix>` subdirectory, so earlier
+evidence is never overwritten.
+
+[`36_production_oblique_kinetic_empic`](36_production_oblique_kinetic_empic/README.md)
+has no `run.jl` and is outside suite discovery. It runs as a standalone
+observer (`observe.jl`) that writes into a new evidence directory; see its
+README.
 
 ## Plotting
 
-`run_validation.jl` calls `validation/plot_validation.jl` unless `--no-plots` is
-passed. Plot generation intentionally runs in Julia's shared environment:
-
-```sh
-julia --project=@v#.# validation/plot_validation.jl --artifact-dir validation/artifacts
-```
-
-To plot a subset from existing artifacts, repeat `--case`:
+Unless `--no-plots` is given, `run_validation.jl` runs
+`validation/plot_validation.jl` in Julia's shared environment for the selected
+cases. To replot existing artifacts, repeating `--case` for a subset:
 
 ```sh
 julia --project=@v#.# validation/plot_validation.jl --artifact-dir validation/artifacts --case 01_analytic_poisson_2d
 ```
 
-The plotter requires global `PlotlySupply` `1.8.0` and uses PlotlySupply's
-high-level constructors without overriding the package template or Cartesian
-axis styling. The current verified default template is `plotly_white`.
+The plotter requires a global `PlotlySupply` at exactly `1.8.0` and stops
+otherwise. It uses PlotlySupply's high-level constructors without overriding
+the package template or axis styling, and records the version, path and
+active template in `plot_metadata.csv`.
 
 ## External Open-Source Cross-Checks
 
-Cases 27 and 28 build pinned NHDS and Hybrid-VPIC sources through the
-[shared provenance owner](../handoff/history/EXTERNAL_REFERENCE_PROVENANCE_PLAN.md).
-Required toolchains must already be installed; missing/build-failed references
-produce failure metrics. Cache reuse checks source, tools, inputs and outputs,
-and failed build attempts remain available for inspection.
+Cases 27 (NHDS) and 28 (Hybrid-VPIC) build their external references from
+the pinned revisions in [`reference_sources.toml`](reference_sources.toml)
+through [`reference_provenance.jl`](reference_provenance.jl). The needed
+toolchains (Fortran compiler and make for NHDS; MPI compilers, CMake and an
+MPI launcher for Hybrid-VPIC) must already be installed. A missing or failed
+reference build is reported as a failed metric, not skipped. A cached build
+is reused only when its recorded source, tools, inputs and outputs still
+match; changed or corrupt attempts are kept for inspection.
 
-Additional comparisons remain planned; CSV outputs can support matched setups
-in separately installed tools:
-
-- PlasmaPy: use its analytical plasma formula APIs as an independent Python-side
-  check for simple dispersion/reference values.
-- WarpX or Smilei: reproduce the cold electromagnetic PIC transverse mode and
-  compare measured frequency against `20_empic_transverse_dispersion_2d`.
-- Gkeyll: reproduce fluid or kinetic linear waves and compare frequency/growth
-  observables against the corresponding CSV outputs.
-
-These proposed adapters do not constitute executed cross-code validation.
-Case 27 compares eigenvalues; case 34 separately measures production solver
-histories. The [matched cost and accuracy scorer](ERROR_MATCHED_CAMPAIGN.md)
-binds a frozen reference and comparable configurations, scores raw trial
-observations and reports cost alongside missing and failed runs. Measured
-comparisons remain open in the
-[completeness plan](../docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md).
+Case 27 compares eigenvalues only; case 34 measures production solver
+histories. To compare solver cost at matched physical error, use the
+[error-matched campaign scorer](ERROR_MATCHED_CAMPAIGN.md).

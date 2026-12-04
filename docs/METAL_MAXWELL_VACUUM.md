@@ -1,10 +1,11 @@
 # Resident Metal Maxwell vacuum
 
 `metal_maxwell_vacuum` advances both transverse electromagnetic polarizations
-on a periodic one-dimensional Float32 Yee grid. The electric pair `(Ey, Ez)`
-lives at the integer nodes and the magnetic pair `(By, Bz)` at the half-cell
-faces to their right. Units use `ε₀ = 1` and `μ₀ = 1/c²`. Longitudinal fields,
-currents and particles are outside this field-only model.
+on a periodic one-dimensional Float32 Yee grid on an Apple GPU (Metal
+extension). The electric pair `(Ey, Ez)` lives at the integer nodes and the
+magnetic pair `(By, Bz)` at the half-cell faces to their right. Units use
+`ε₀ = 1` and `μ₀ = 1/c²`. There are no longitudinal fields, currents or
+particles; [Metal Yee EM PIC](METAL_YEE_ELECTROMAGNETIC.md) adds them.
 
 ```julia
 using HybridPlasmaPIC
@@ -19,61 +20,52 @@ diagnostics = metal_maxwell_vacuum_host_diagnostics(st)
 save_checkpoint("metal-vacuum.jls", st)
 ```
 
-The optional seed pairs may be ordinary CPU vectors or private Float32
-Metal vectors on the bound device. The constructor owns independent copies
-and initializes omitted pairs to zero. The returned state is ready to step.
-Use `step!(st)` or `step_maxwell!(st, dt)` with the construction timestep.
-Refetch `st.fields.E` and `st.fields.B` after an accepted step or restore
-because publication swaps device buffers. Operations use the task's bound
-Metal device. Concurrent direct field edits are unsupported.
+Signature: `metal_maxwell_vacuum(g::YeeGrid{1,Float32}; dt, c=1, E=nothing, B=nothing)`.
+Seed pairs may be CPU vectors or private Float32 Metal vectors on the bound
+device; the constructor copies them and zero-fills omitted pairs. Advance with
+`step!(st)` or `step_maxwell!(st, dt)`; `dt` must equal the construction step.
+Each step swaps device buffers, so refetch `st.fields.E` and `st.fields.B`
+after a step or restore. Concurrent direct field edits are unsupported.
 
 ## Staggering and timestep
 
-Write `D+ a[i] = a[i+1] - a[i]` and `D- a[i] = a[i] - a[i-1]`
-with periodic indexing. The two magnetic kicks add
-`α*(D+ Ez, -D+ Ey)` to `(By, Bz)`; the electric drift between them adds
-`β*(-D- Bz, D- By)` to `(Ey, Ez)` using the half-step magnetic field.
-The timestep `h` must lie strictly below the shared Yee bound
-`maxwell_cfl(st)`. The host rounds the coefficients
-`α = h/(2dx)` and `β = h*c²/dx` once to Float32 from the original stored
-parameters and also requires `2αβ < 1` after rounding. For either
-polarization the ideal represented-coefficient dispersion satisfies
-`sin²(ωh/2) = 2αβ*sin²(k dx/2)`.
+With periodic differences `D+ a[i] = a[i+1] - a[i]` and `D- a[i] = a[i] - a[i-1]`,
+one step is a magnetic half-kick, an electric drift and a second magnetic
+half-kick:
 
-Metal kernels evaluate the staged differences, products and updates in the
-native normal-or-zero Float32 domain. Nonfinite values, nonzero subnormal
-results and unresolved underflow reject the step, including when the final
-expression could have been represented after wider intermediate arithmetic.
-The fixed timestep, shape, device and clock are checked. Only the scalar
-status reaches the host during a normal step. The fields and clock publish
-together after device completion, so a numerical rejection leaves the
-accepted state intact.
+```text
+(By, Bz) += α (D+ Ez, -D+ Ey)        α = h/(2dx)
+(Ey, Ez) += β (-D- Bz, D- By)        β = h c²/dx
+```
+
+`α` and `β` are rounded once to Float32. The step `h` must be strictly below
+`maxwell_cfl(st)`, and the rounded coefficients must satisfy `2αβ < 1`. The
+discrete dispersion relation for either polarization is
+`sin²(ωh/2) = 2αβ sin²(k dx/2)`.
+
+Kernels run in normal-or-zero Float32: a nonfinite value, a nonzero subnormal
+or an unresolved underflow rejects the step. Fields and clock are published
+together only after the device finishes, so a rejected step leaves the
+accepted state unchanged.
 
 ## Diagnostics and restart
 
-The explicit host diagnostic reports the synchronized physical electric and
-magnetic energies and transverse component means. It also reports the
-modified energy of the exact staggered map with its stored coefficients,
+`metal_maxwell_vacuum_host_diagnostics(st)` reports, with exact host sums,
+`electric_energy`, `magnetic_energy`, `total_energy`, `modified_energy` and
+the component means `electric_mean` and `magnetic_mean`. The modified energy
 
 ```text
-dx/2 * [Σ E² + β/(2α) Σ B² - αβ/2 Σ (D+ E)²] .
+dx/2 [Σ E² + β/(2α) Σ B² - αβ/2 Σ (D+ E)²]
 ```
 
-The physical magnetic energy uses the configured `c²`; the modified energy
-uses the effective squared speed `β/(2α)`. The modified form is positive
-definite at the admitted stability bound, and ideal fixed-step vacuum
-evolution conserves it. Rounding in the actual stages can change it.
-Diagnostics evaluate the stored fields with exact host accumulation.
+is positive definite below the stability bound and is conserved by the exact
+fixed-step map; Float32 rounding in the stages can change it.
+`metal_maxwell_vacuum_host_snapshot(st)` copies the fields to the host.
 
-`save_checkpoint` and `load_checkpoint!` store or restore the synchronized
-fields and fixed clock. `archive_run(path, st; rng_seed=...)` and
-`load_archive!` use the checksummed run container. The seed is archive
-provenance. A destination must have matching grid, speed and step
-configuration. A restore validates the incoming field inventory,
-independent vectors, numeric domain and exact replay of the represented
-clock, then prepares and checks all device arrays before publishing.
-Snapshots and persistence explicitly move the four owned arrays.
+`save_checkpoint`/`load_checkpoint!` and `archive_run(path, st; rng_seed)`/
+`load_archive!` store the fields and clock as integrator
+`:metal_maxwell_vacuum_d1`, schema 1. The seed is provenance only. A restore
+needs the same grid, `c` and `dt`; it validates the fields and replays the
+clock before publishing.
 
-Apple GPU qualification still needs both traveling-wave polarizations,
-the periodic seam and shortest modes, long-time modified energy, fault
-rollback, raw/archive continuation, and resource measurements on device.
+The `test/` suite has no runtime test of this model; it needs a Metal device.

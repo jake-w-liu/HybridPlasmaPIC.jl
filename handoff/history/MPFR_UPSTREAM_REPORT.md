@@ -1,12 +1,23 @@
 # MPFR 4.2.2 shared-cache precision race
 
-Historical record for the revisions and runs identified below. See the
-[package tracker](../../docs/OPENCODE_PACKAGE_STATUS.md) for current status.
+Upstream bug report for open defect NUM-001 (prepared, not yet submitted).
+Current status is tracked in the [debug tracker](../../docs/DEEP_DEBUG_TRACKER.md).
 
-Historical prepared report, not submitted. Its fixed-sample counts refer to the
-recorded builds; some temporary paths are no longer available. Use the
-[current investigation and sealed design](MPFR_CONCURRENCY_PLAN.md) for fresh
-evidence and remaining runtime work.
+## Current status
+
+- Stock Julia 1.12 and 1.13 runtimes bundle MPFR 4.2.2 with thread-local state
+  and shared constant caches. Concurrent `BigFloat` transcendental evaluation
+  (π, `log(2)`, and `log` through the cache) can return wrong values.
+- HybridPlasmaPIC adds no lock or workaround; hardware-float paths are unaffected.
+- Probe: `julia --startup-file=no --threads=4 tools/audit_mpfr_cache.jl`. Any
+  wrong value exits nonzero. A pass does not certify thread safety.
+- An unmodified MPFR built with `--disable-shared-cache --enable-thread-safe`
+  passes the probe and the upstream test suite (see below).
+- Remaining work: a distributable corrected runtime, or an explicit concurrency
+  contract for `BigFloat` use.
+
+Sample counts below refer to the recorded builds; temporary build paths are no
+longer available.
 
 Prepared report scope: The reproducer uses C and pthreads; it does not
 load Julia or HybridPlasmaPIC. The source inspected is the official MPFR 4.2.2
@@ -104,8 +115,6 @@ passes MPFR's complete upstream suite: 195 programs passed, three unsupported
 format tests skipped, no failures or errors. The patched shared-cache build
 reaches the same result only after a separate correction to the test allocator's
 lock initialization and lifetime; it is not an unmodified-test-suite result.
-The [local investigation record](MPFR_CONCURRENCY_PLAN.md) preserves those
-earlier test failures and the support changes separately from the cache patch.
 
 This report establishes a wrong-result race in the inspected release and
 builds. It does not claim that current development HEAD is affected, that the

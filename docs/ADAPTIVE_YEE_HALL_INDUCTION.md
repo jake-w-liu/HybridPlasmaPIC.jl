@@ -1,39 +1,44 @@
 # Adaptive Yee ideal Hall induction
 
-`AdaptiveYeeHallInduction(mesh)` prepares a spatial Hall operator on the
-fixed conforming fan of a balanced three-dimensional Cartesian hierarchy.
-`adaptive_yee_hall_induction(operator, magnetic, ion_charge_density;
-ion_velocity=nothing, weak_ion_current=nothing)` evaluates it at a supplied
-magnetic state, including a caller's midpoint state. Magnetic values are
-face fluxes. Electric and reconstructed current cochains are oriented edge
-integrals. The mesh uses periodic axes or homogeneous PEC walls. Treat the
-operator's topology as read-only.
+A spatial Hall induction operator and a midpoint magnetic step on a fixed
+adaptive Yee mesh (a balanced 3D `CartesianAMRHierarchy` with periodic axes
+or homogeneous PEC walls). Magnetic values are face fluxes; electric and
+current values are oriented edge integrals. Permeability is normalized to
+one, so `J = curl(B)`. The coupled ion step and the persistent model in
+[adaptive Yee hybrid PIC](ADAPTIVE_YEE_HYBRID_PIC.md) are built on this
+operator.
 
-The operator uses `J = curl(B)` with normalized unit magnetic permeability.
-Prescribe `nq = Σ_s q_s n_s` as an intensive scalar or one coefficient per
-canonical leaf. Every coefficient must be finite and strictly positive.
-Use either of the two prescribed ion inputs. Supplying both is an error,
-including when one input is exactly zero.
+```julia
+operator = AdaptiveYeeHallInduction(mesh; resistivity=nothing)
+# or AdaptiveYeeHallInduction{T}(coupling; resistivity=nothing)
 
-- `ion_velocity` takes a Cartesian triple `(ux, uy, uz)` or a one-based vector
-  of triples in canonical leaf order. A velocity stays constant on its leaf
-  during an evaluation and contributes `−u_i × B` to the electric field.
-- `weak_ion_current` takes a one-based vector in the operator's canonical
-  edge order. An entry of this dual cochain is the weak current per unit
-  time `w_i[k] = ∫ W_k · J_i dx` for the oriented Whitney edge
-  basis `W_k`. Constrained PEC edge entries must be exactly zero. The
-  reconstructed ion current contributes `−(J_i × B)/nq`.
+result = adaptive_yee_hall_induction(operator, magnetic, ion_charge_density;
+                                     ion_velocity=nothing, weak_ion_current=nothing)
 
-The velocity components and weak rates accept finite integers, rationals,
-Float32 and Float64. Omission or an exact-zero input gives the Hall-only
-field and work. The caller supplies the density and ion motion. These
-equations advance only the magnetic field in the midpoint routine.
+step = adaptive_yee_hall_midpoint(operator, magnetic, ion_charge_density, dt;
+                                  atol, rtol, max_iterations,
+                                  ion_velocity=nothing, weak_ion_current=nothing)
+```
 
-`adaptive_yee_deposit_current` returns a time-integrated dual current.
-For trajectories spanning one positive interval `path_dt`, use the
-represented path interval to divide the impulse exactly. Use a particle
-coupling built on the same canonical topology and paths whose deposited
-impulse vanishes on constrained PEC rows.
+Inputs:
+
+- `ion_charge_density` is `nq = Σ_s q_s n_s`, a finite, strictly positive
+  scalar or one value per leaf in canonical order. It is constant on each
+  leaf.
+- `magnetic` must have zero normal flux on PEC faces.
+- Give at most one ion source; passing both is an error, even if one is
+  zero. Omitting both gives the Hall-only field.
+  - `ion_velocity`: a Cartesian triple `(ux, uy, uz)` or one triple per
+    leaf. It adds `−u_i × B` to the electric field.
+  - `weak_ion_current`: a vector in canonical edge order with
+    `w_i[k] = ∫ W_k · J_i dx` for the Whitney edge basis `W_k`. Entries on
+    PEC edges must be zero. It adds `−(J_i × B)/nq`.
+
+Inputs may be integers, rationals, Float32 or Float64; they are read as
+exact values and never modified. Results are exact rationals.
+
+`adaptive_yee_deposit_current` returns a current impulse, not a rate.
+Divide by the path interval before passing it in:
 
 ```julia
 deposited = adaptive_yee_deposit_current(coupling, ion_paths)
@@ -43,197 +48,117 @@ result = adaptive_yee_hall_induction(operator, b, nq; weak_ion_current=weak_rate
 
 ## Compatible field equation
 
-Let `C` be oriented edge-to-face curl, `D` be the face-to-leaf divergence,
-and `M1` and `M2` be the exact unit Whitney and Raviart–Thomas mass forms.
-Use the same edge lifts and face-flux lifts as the adaptive Yee particle
-reconstructions. For supplied `b`, the free-edge Ampère solve is
-`M1 j = (Cᵀ M2 b)_free`. Here and below the mass solve restricts both
-unknowns and test rows to the free electric edges. The Whitney field
-reconstructed from `j` is the current used in the Hall product.
-For a supplied rate `w_i`, the same Whitney mass solve `M1 j_i = w_i`
-reconstructs the ion current `J_i`, with `j_i` zero on the constrained
-edges. The total ideal electric field is then `((J − J_i) × B)/nq`.
+Let `C` be the edge-to-face curl, `D` the face-to-leaf divergence, and
+`M1`, `M2` the exact Whitney and Raviart–Thomas mass matrices. All mass
+solves are restricted to free (non-PEC) edges.
 
-At each point, reconstruct the Whitney currents and Raviart–Thomas magnetic
-field. Test both electric terms with the lifted Whitney basis used for
-the current. The separate dual loads on edge `k` are
-`L_H[k] = Σ_leaf ∫ W_k · (J × B)/nq` and
-`L_U[k] = Σ_leaf ∫ W_k · (−u_i × B)`. In the weak-current mode, substitute
-`u_i = J_i/nq` at each sample. The tetrahedron centroid has normalized
-weight `−4/5` and the four permutations of barycentric coordinates
-`(1/2, 1/6, 1/6, 1/6)` have weight `9/20` each. Multiplying by the exact
-tetrahedron volume integrates the cubic Hall term and either motional
-term exactly. The prescribed-velocity term is quadratic and the
-weak-current term is cubic. The rule gives moments `V/20`, `V/60` and `V/120` for
-`λ_i³`, `λ_i²λ_j` and `λ_iλ_jλ_k` with distinct indices. Lower-degree
-products follow from `Σ λ_i = 1`. Density is constant on each leaf for this
-evaluation.
+```text
+M1 j   = (Cᵀ M2 b)_free             current from B
+M1 j_i = w_i                        ion current from the weak rate
+M1 e   = (L_H + L_U)_free           electric field
+ḃ      = −C e                       magnetic tendency
+```
 
-The free-edge electric solve is `M1 e = (L_H + L_U)_free`. The operator
-checks each mass solve against its original weak rows and returns the
-magnetic tendency `ḃ = −C e`. Wall-normal magnetic input flux must be zero.
-Constrained electric and current edges stay zero, and `ḃ` must be zero on
-the wall faces.
-The original incidence gives `D ḃ = 0` on every leaf, including coarse/fine
-interfaces and periodic seams. A mesh with no free electric edges returns
-zero current, electric field and tendency for every admitted magnetic input.
+with the edge loads
+
+```text
+L_H[k] = Σ_leaf ∫ W_k · (J × B)/nq
+L_U[k] = Σ_leaf ∫ W_k · (−u_i × B)      (u_i = J_i/nq in weak-current mode)
+```
+
+so the pointwise electric field is `E = ((J − J_i) × B)/nq`. The integrals
+use a degree-3 tetrahedral rule: the centroid with weight `−4/5` and the
+four permutations of barycentric `(1/2, 1/6, 1/6, 1/6)` with weight `9/20`
+each, times the tetrahedron volume. This is exact for the cubic Hall and
+weak-current terms and the quadratic velocity term.
+
+`D ḃ = 0` holds on every leaf, including coarse/fine interfaces and
+periodic seams, and `ḃ` is zero on PEC faces. A mesh with no free edges
+returns zero current, field and tendency.
 
 ## Work and evaluation result
 
-At each cubature sample, the Hall work vanishes as `J · (J × B) = 0`.
-The motional contraction is
-`J · (−u_i × B) = u_i · (J × B)`. The operator independently integrates
-the right-hand side as prescribed ion mechanical power `P_i`. After assembly,
-it checks the exact relations
+The operator checks these identities exactly before returning:
 
 ```text
 jᵀ L_H = 0
-jᵀ L_U = P_i = Σ_leaf ∫ u_i · (J × B)
-(Cᵀ M2 b)_freeᵀ e = jᵀ (L_H + L_U)
-(M2 b)ᵀ ḃ = −P_i
+jᵀ L_U = P_i = Σ_leaf ∫ u_i · (J × B)       ion mechanical power
+(M2 b)ᵀ ḃ = −P_i
+jᵀ L = j_iᵀ L = w_iᵀ e = P_i                weak-current mode, L = L_H + L_U
 ```
 
-These identities use the original free Ampère and electric rows and the
-same cubature and Whitney scatter for both loads. A current-free state can
-carry a nonzero motional load and tendency while `P_i = 0`.
-
-With a prescribed dual ion rate, the operator also checks
-`jᵀ L = j_iᵀ L = w_iᵀ e = P_i` for `L = L_H + L_U`. The first equality
-uses the orthogonality of `J − J_i` to its cross product with `B`. The
-second uses the symmetry of `M1` and the two free-edge equations for
-`j_i` and `e`. The ion self-contraction `j_iᵀ L_U` must be zero. The
-independent quadrature for `P_i` uses `(J_i/nq) · (J × B)`.
-
-The result contains the exact `current`, `current_load`, `electric`,
-`hall_load`, `motional_load`, `magnetic_rate`, `divergence_rate`, `hall_work`,
-`magnetic_energy_rate`, `motional_magnetic_rate` and
-`ion_mechanical_power`. The motional magnetic rate is `−P_i`.
-Supplying a weak rate also returns `ion_current` for the reconstructed
-primal cochain and `weak_ion_current` for the exact dual cochain.
-The inputs stay untouched. Integer, rational and finite IEEE Float32/64
-inputs are read as exact stored values. The result remains rational for the
-caller to use.
+The result fields are `current`, `current_load`, `electric`, `hall_load`,
+`motional_load`, `magnetic_rate`, `divergence_rate`, `hall_work`,
+`magnetic_energy_rate`, `motional_magnetic_rate` (`= −P_i`) and
+`ion_mechanical_power`. A weak-current call also returns `ion_current`
+(the reconstructed edge cochain) and `weak_ion_current` (the input rate).
 
 ### Resistivity
 
-Construct the operator with `resistivity=η` to use a fixed nonnegative
-scalar or one intensive value per canonical leaf. The resistive weak
-load uses the same Whitney Gram block on each leaf, weighted by that
-leaf's `η`. The free edge equation is `M1 e_η = M_η j`. A uniform
-profile gives `e_η = η j`. An all-zero profile selects the ideal equations.
-The result adds `ideal_electric`, `resistive_electric`, `resistive_load` and
-`joule_power = jᵀ M_η j ≥ 0`. Faraday uses the sum of the ideal and
-resistive fields. Magnetic energy changes at rate `−P_i − joule_power`.
-This model records the energy transferred to the Joule reservoir.
+`resistivity=η` takes a nonnegative scalar or one value per leaf. A zero
+profile selects the ideal operator. The resistive field solves
+`M1 e_η = M_η j`, where `M_η` is the leaf Whitney mass weighted by `η`; a
+uniform `η` gives `e_η = η j`. Faraday uses the sum of ideal and resistive
+fields. The result adds `ideal_electric`, `resistive_electric`,
+`resistive_load` and `joule_power = jᵀ M_η j ≥ 0`, and the magnetic
+energy rate becomes `−P_i − joule_power`.
 
 ## Bounded midpoint step
 
-`adaptive_yee_hall_midpoint(operator, magnetic, ion_charge_density, dt;
-atol, rtol, max_iterations, ion_velocity=nothing, weak_ion_current=nothing)`
-returns a new exact face cochain, the applied IEEE edge field and a receipt.
-For resistive induction the receipt additionally includes
-`joule_work = dt * joule_power` at the accepted midpoint. The magnetic
-energy change includes its negative along with motional and residual work.
-The three controls `atol`, `rtol` and `max_iterations` are required. The
-supplied density and ion source are fixed during this evaluation. For a
-positive interval, the weak ion rate is reconstructed once and reused in
-each spatial evaluation.
-`atol` is a finite nonnegative absolute tolerance in face-flux units, and
-`rtol` is a finite dimensionless tolerance in `[0, 1)`. The limit
-`atol + rtol*maximum(abs, b_old)` remains fixed throughout the solve.
-It applies to the infinity norm of the original face-flux residual, including
-at coarse/fine interfaces. Both tolerances may be zero to require the exact
-midpoint equation.
+`adaptive_yee_hall_midpoint` returns `(magnetic, electric, receipt)`: the
+new exact face fluxes, the stored IEEE edge field that produced them, and
+a work receipt. Density and ion source stay fixed during the step.
 
-`dt` must be finite and nonnegative before conversion to the mesh IEEE
-type. A positive input must stay positive and finite after conversion.
-Positive subnormal intervals that survive conversion are admitted because
-the half interval in the midpoint algebra is exact. Both signs of zero
-return a detached exact copy of the input flux and a zero applied edge
-field. This zero step validates the coefficients and PEC data, reports the
-original energy at both endpoints and skips ion-current reconstruction
-and spatial evaluations.
-The receipt stores the converted interval, including the sign of zero.
+Controls (all required):
 
-Use a positive integer `max_iterations` smaller than `typemax(Int)`, leaving
-room for one final evaluation. Picard iteration starts with zero applied
-edge field. At each trial, the edge field `e_T` is stored at the mesh
-precision. Form the exact candidate and midpoint from the original flux
+- `atol`: finite, `≥ 0`, in face-flux units.
+- `rtol`: finite, in `[0, 1)`. The residual limit is
+  `atol + rtol*maximum(abs, b_old)` in the infinity norm. Both zero
+  requires the exact midpoint equation.
+- `max_iterations`: in `1:(typemax(Int)-1)`.
+- `dt`: finite and nonnegative. A positive `dt` must stay positive after
+  conversion to the mesh type; subnormals are accepted. A zero `dt` (either
+  sign) returns a detached copy of the input flux and a zero edge field.
+
+Picard iteration starts from a zero edge field `e_T` stored at mesh
+precision. Each trial computes, with `h` the stored interval,
 
 ```text
-b_new = b_old - h*C*exact(e_T)
+b_new = b_old − h C e_T
 b_mid = (b_old + b_new)/2
-r     = b_new - b_old - h*f(b_mid)
+r     = b_new − b_old − h f(b_mid)
 ```
 
-where `h` is the exact stored interval and `f` is the spatial induction
-tendency with the prescribed Hall and motional inputs. If the face residual
-exceeds the limit, round the original combined electric field at that
-midpoint to form the next edge iterate. A rounded
-overflow, unchanged edge iterate above tolerance or exhausted budget
-rejects the call. Every candidate uses one curl from the original flux and
-a shared edge field across incident faces. This preserves the exact
-divergence and PEC constraints and bounds trial denominators by the original
-flux and stored interval and edge values. A successful return carries the
-exact rational face vector for subsequent updates. The caller's arrays
-remain untouched on success and failure.
+where `f` is the spatial tendency above. If `r` exceeds the limit, the
+next `e_T` is the rounded electric field at `b_mid`. Overflow, an unchanged
+iterate above tolerance, or an exhausted budget throws. Because every
+update is a curl of one edge field, divergence and PEC constraints hold
+exactly. The caller's arrays are unchanged on success and on failure.
 
-After a trial first meets the tolerance, reconstruct the accepted midpoint
-from its two endpoints and evaluate the original induction field again. Check
-the original proposal curl, face residual, PEC and every leaf's original
-divergence. The receipt records both endpoint energies, their signed change
-and the paired residual work in the same normalized magnetic energy units
+On acceptance the step re-evaluates the field at the final midpoint and
+checks
 
 ```text
-energy_change = ½ b_newᵀ M2 b_new - ½ b_oldᵀ M2 b_old
+energy_change = ½ b_newᵀ M2 b_new − ½ b_oldᵀ M2 b_old
 residual_work = (M2 b_mid)ᵀ r
-applied_magnetic_work = -h (Cᵀ M2 b_mid)_freeᵀ exact(e_T)
-midpoint_motional_magnetic_work = h * motional_magnetic_rate(b_mid)
-midpoint_ion_mechanical_work = h * ion_mechanical_power(b_mid)
-energy_change = midpoint_motional_magnetic_work + residual_work = applied_magnetic_work
+applied_magnetic_work = −h (Cᵀ M2 b_mid)_freeᵀ e_T
+energy_change = midpoint_motional_magnetic_work + residual_work − joule_work
+              = applied_magnetic_work
 ```
 
-Acceptance also requires exact cancellation of the two prescribed motional
-work receipts and zero independently evaluated midpoint Hall work.
-`midpoint_ion_mechanical_work` uses the original midpoint electric field
-before IEEE rounding. `applied_magnetic_work` uses the stored electric
-field of the accepted curl increment. At nonzero residual, `residual_work`
-accounts for their difference in the magnetic energy balance.
-The receipt also includes `iterations`, `spatial_evaluations`,
-`max_residual` and the exact `tolerance`.
+with zero midpoint Hall work and
+`midpoint_motional_magnetic_work = −midpoint_ion_mechanical_work`. The
+receipt holds `dt`, `iterations`, `spatial_evaluations`, `max_residual`,
+`tolerance`, `magnetic_energy_before`, `magnetic_energy_after`,
+`energy_change`, `applied_magnetic_work`, `residual_work`,
+`midpoint_hall_work`, `midpoint_motional_magnetic_work` and
+`midpoint_ion_mechanical_work`, plus `joule_work = h * joule_power` for a
+resistive operator.
 
-## Live-ion coupling
+## Scope
 
-The [fixed-topology coupled step](ADAPTIVE_YEE_HYBRID_STEP.md) uses the
-accepted particle paths for both the current and field gather and
-recomputes charge continuity, the nonlinear residuals and work before
-returning. Both the coupled step and the
-[persistent model](ADAPTIVE_YEE_HYBRID_PIC.md) admit density from
-[live ion paths](ADAPTIVE_YEE_PATH_ION_DENSITY.md) on the fixed periodic mesh.
-The persistent model supports checkpoint and archive restart. Additional
-electron closures, boundary policies and regridding remain open.
-
-## Qualification
-
-Source review covers the exact mass and cubature derivation, free-edge and PEC
-constraints, curl-divergence and residual-work identities. Executable
-qualification remains pending. Spatial checks should exercise an independent
-tetrahedral integral and tiny dense mass solve, zero free-edge domains,
-current-free states, uniform whistler response, nonuniform positive density,
-and refined periodic and PEC interfaces against a uniform-fine reconstruction.
-Test omitted and exact-zero velocities against the Hall-only result. Check
-the sign of the motional load on a current-free field with nonzero velocity,
-and verify nonzero induction where the prescribed velocity varies across
-leaves. Compare nonzero prescribed mechanical and magnetic power with an
-independent cubature and exercise mixed zero and nonzero velocity leaves.
-For the weak current, compare the reconstructed current and separate loads
-against direct dense Whitney and cubic work references. Exercise exact-zero
-rate, equality of the reconstructed ion and total currents, and nonzero
-ion current in a current-free state. Check the exact divided-impulse path
-and reject invalid axes, sizes, nonfinite rates, nonzero PEC rows and
-simultaneous prescribed velocity.
-Midpoint checks should compare an independent small exact residual, verify
-nonzero motional and residual work at finite tolerance, and exercise signed zero,
-subnormal intervals, overflow, stagnation and limit rejection in both
-precisions. Temporal convergence, accepted-step resource costs and matched
-accuracy against a uniform-fine reference remain open.
+Fixed topology, periodic or homogeneous PEC walls, `μ = 1`, prescribed
+density and ion motion. `test/test_adaptive_yee_heat_subcycling.jl`
+constructs the operator only to build a hybrid configuration; no test
+checks these field equations or the midpoint step (F22 in
+[the support matrix](OPENCODE_SUPPORT_MATRIX.md)).

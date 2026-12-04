@@ -1,42 +1,132 @@
 # Changelog
 
-## Unreleased
+All notable changes to HybridPlasmaPIC.jl are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-Changes below describe the staged and published source. The package tracker
-records which capabilities have executable and scientific evidence. [Package status](docs/OPENCODE_PACKAGE_STATUS.md)
+## [Unreleased]
+
+Changes since 0.1.0. The [package status](docs/OPENCODE_PACKAGE_STATUS.md)
+records which capabilities have test and CI evidence, and the
+[support matrix](docs/OPENCODE_SUPPORT_MATRIX.md) lists every model family.
 
 ### Added
 
-- Periodic implicit hybrid supports Newton-base Hall advection and constant
-  Ohmic induction with paired electron Joule heating. Compatible implicit
-  Yee PIC accepts fixed uniform and nodal charge backgrounds. [Implicit hybrid](docs/IMPLICIT_HYBRID.md) · [Implicit Yee](docs/IMPLICIT_YEE_EM.md)
-- Open Hall supports evolving pressure, independently scheduled ion inflow,
-  affine prescribed heat, and relaxing Robin bath temperatures. The native
-  solver retains heat and source phase through supported repartitions. [Open Hall](docs/OPEN_HALL_HYBRID.md) · [Native Open Hall](docs/DISTRIBUTED_MIXED_HALL_PIC.md)
-- Cartesian adaptive PIC adds material, electrode and boundary changes with
-  associated regrid work, selectable absorbing Yee faces, and periodic
-  field-aligned thermal transport. [Adaptive electrostatics](docs/ADAPTIVE_COMPOSITE_ELECTROSTATIC.md) · [Adaptive Yee](docs/ADAPTIVE_YEE_EMPIC.md) · [Adaptive hybrid](docs/ADAPTIVE_YEE_HYBRID_PIC.md)
-- Native pencil PIC adds variable collision intervals in ES and EM, global-cell
-  collision streams, restart across supported layouts, and diagonal conduction
-  in hybrid PIC. [Native ES collisions](docs/DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md) · [Native EM collisions](docs/DISTRIBUTED_COLLISIONAL_EMPIC.md) · [Pencil hybrid](docs/DISTRIBUTED_HYBRID_IMPLEMENTATION.md)
-- Resident CUDA and Metal Yee EM and MPI/CUDA electrostatics add TSC coupling.
-  [CUDA Yee](docs/CUDA_YEE_ELECTROMAGNETIC.md) · [Metal Yee](docs/METAL_YEE_ELECTROMAGNETIC.md) · [MPI/CUDA electrostatics](docs/CUDA_MPI_ELECTROSTATIC.md)
-- Finite-mass Yee electrons add combined tensor relaxation and an optional
-  tensor heat-flux cap. The toroidal annulus adds mixed radial wall policies,
-  imported equilibrium pressure, and nodal pressure reservoirs. [Electron fluid](docs/YEE_COLD_ELECTRON_FLUID.md) · [Toroidal annulus](docs/TOROIDAL_ANNULUS_HYBRID.md)
-- Full-time Coulomb EMPIC accepts fixed charge sources, and impact ionization
-  supports finite-mass recoil from independently depleting streams. [Coulomb EMPIC](docs/COLLISIONAL_EMPIC.md) · [Ionization](docs/IONIZING_ELECTROSTATIC.md)
-- The TPS benchmark source and generation scripts are integrated. [Paper benchmarks](benchmark/tps_papers/README.md)
+#### Hybrid models
+
+- Periodic implicit hybrid: Newton-base Hall advection, constant Ohmic
+  induction with paired electron Joule heating, and `subcycles=N`
+  (power-of-two Boris substeps with orbit-averaged moments, checkpoint
+  schemas 10–18). [Implicit hybrid](docs/IMPLICIT_HYBRID.md)
+- Serial collisional hybrid: opt-in two-sided synchronized Coulomb split
+  `split=:coulomb_field_coulomb` with exact work receipts (checkpoint
+  schema 6). [Collisional hybrid](docs/COLLISIONAL_HYBRID.md)
+- Quasineutral inertial hybrid: constant-rate electron-ion friction per ion
+  population with CIC ion recoil and Joule heating of adiabatic electrons
+  (checkpoint schema 2). [Quasineutral inertia](docs/QUASINEUTRAL_INERTIAL_HYBRID.md)
+- Open Hall: evolving pressure, independently scheduled ion inflow, affine
+  prescribed heat, relaxing Robin bath temperatures, and saturated
+  field-aligned electron heat `alpha*pe*sqrt(Θ/electron_mass)` (schemas
+  19/20). [Open Hall](docs/OPEN_HALL_HYBRID.md) · [Evolving pressure](docs/OPEN_HALL_EVOLVING_PRESSURE.md)
+- Adaptive Yee hybrid: field-aligned thermal transport and per-leaf
+  subcycled electron heat diffusion via `electron_diffusion_substeps`
+  (schemas 45–47). [Adaptive hybrid](docs/ADAPTIVE_YEE_HYBRID_PIC.md)
+- Toroidal annulus: mixed radial wall policies, imported equilibrium
+  pressure, nodal pressure reservoirs, and a canonical-Maxwellian ion load
+  in an imported flux field (`load_toroidal_annulus_canonical!`). Raycon
+  heating accepts a piecewise-linear launch-power envelope
+  (`power_envelope`, schemas 58 and above). [Toroidal annulus](docs/TOROIDAL_ANNULUS_HYBRID.md) · [Raycon heat](docs/RAYCON_ANNULUS_HEATING.md)
+- Slab gyrokinetic mirror pairs: `pair_collision_law=:mirror_thermal`
+  relaxes parallel and perpendicular energy with the `B*par` Jacobian
+  (schema 19). [Slab gyrokinetics](docs/SLAB_GYROKINETIC.md)
+
+#### Electromagnetic PIC and fields
+
+- Compatible implicit Yee PIC: fixed uniform and nodal charge backgrounds,
+  and grids whose stored length is not an exact multiple of the spacing,
+  with cloud half-widths up to one period (schemas 10–17). [Implicit Yee](docs/IMPLICIT_YEE_EM.md)
+- Finite-mass Yee electrons: combined tensor relaxation, an optional tensor
+  heat-flux cap, and saturated scalar heat `electron_heat_flux_limit`
+  (schema 15). [Electron fluid](docs/YEE_COLD_ELECTRON_FLUID.md)
+- Coulomb EMPIC accepts fixed charge sources under the full-time,
+  integer-endpoint and persistent-event endpoint policies; the carried-half
+  policy still rejects them. [Coulomb EMPIC](docs/COLLISIONAL_EMPIC.md)
+- Coupled CIC/TSC EMPIC: detached temporal true-error and effectivity
+  observation (`empic_error_effectivity`). [Coupled error control](docs/EMPIC_COUPLED_ERROR_CONTROL.md)
+- `YeePML` accepts complex-frequency-shifted `kappa_peak`/`alpha_peak`
+  faces (schema 2; classical configurations keep schema 1). [Yee PML](docs/YEE_PML.md)
+- Bounded 1D3V Yee mixed plates accept a passive tangential restitution law
+  (schema 16). [Bounded Yee walls](docs/YEE_TERMINAL_CAPTURE.md)
+- Adaptive Yee EM adds selectable absorbing faces. [Adaptive Yee](docs/ADAPTIVE_YEE_EMPIC.md)
+
+#### Electrostatic PIC and ionization
+
+- Cartesian adaptive electrostatics adds material, electrode and boundary
+  changes with regrid work; the periodic variant accepts a prescribed
+  uniform `harmonic_field` with exact path work (schema 20). [Adaptive electrostatics](docs/ADAPTIVE_COMPOSITE_ELECTROSTATIC.md) · [Periodic adaptive](docs/PERIODIC_ADAPTIVE_COMPOSITE_ELECTROSTATIC.md)
+- Impact ionization supports finite-mass recoil from independently
+  depleting streams and an evolving Maxwellian neutral bath (schemas 19/20).
+  [Ionization](docs/IONIZING_ELECTROSTATIC.md)
+
+#### Distributed and GPU solvers
+
+- Native pencil PIC: variable collision intervals in ES and EM, global-cell
+  collision streams, and restart across layouts. Stock-RNG checkpoints
+  restore on a changed layout with
+  `rng_redistribution=:sha256_destination_rank_reseed_v1`. [Native ES collisions](docs/DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md) · [Native EM collisions](docs/DISTRIBUTED_COLLISIONAL_EMPIC.md) · [Rank streams](docs/DISTRIBUTED_COLLISION_GLOBAL_STREAM.md)
+- Native pencil hybrid: diagonal conduction, and ion-ion Coulomb collisions
+  composed with every closure, resistivity and antenna. [Pencil hybrid](docs/DISTRIBUTED_HYBRID_IMPLEMENTATION.md) · [Native collisional hybrid](docs/DISTRIBUTED_COLLISIONAL_HYBRID.md)
+- Native pencil EMPIC: charge-only fixed populations through `mobile`
+  (schema 4). [Native EMPIC](docs/DISTRIBUTED_EMPIC_IMPLEMENTATION.md)
+- Native mixed Hall PIC: heat and source phase kept through repartition, and
+  an optional `max_levels` step-doubling controller (schemas 49–96). [Native Open Hall](docs/DISTRIBUTED_MIXED_HALL_PIC.md)
+- Distributed Fourier grids: `staggered_shift`/`staggered_deriv` half-cell
+  operators without a global gather. [Distributed Fourier operators](docs/DISTRIBUTED_FOURIER_OPERATORS.md)
+- MPI/CUDA electrostatics: TSC coupling and occupancy-balanced slab
+  rebalancing via `cuda_mpi_electrostatic_rebalance!` (schemas 5–8).
+  [MPI/CUDA electrostatics](docs/CUDA_MPI_ELECTROSTATIC.md)
+- Resident CUDA and Metal Yee EM add TSC coupling. The resident CUDA hybrid
+  accepts a different interval each step, and the resident Metal hybrid adds
+  resistive and hyper-resistive Ohm terms (both schemas 3/4). [CUDA Yee](docs/CUDA_YEE_ELECTROMAGNETIC.md) · [Metal Yee](docs/METAL_YEE_ELECTROMAGNETIC.md) · [CUDA hybrid](docs/CUDA_HYBRID.md) · [Metal hybrid](docs/METAL_HYBRID.md)
+- An internal keyed Philox4x32-10 counter stream for device-side draws.
+  [Device counter stream](docs/DEVICE_COUNTER_STREAM.md)
+
+#### Validation and benchmarks
+
+- Validation case 37 measures Langmuir and ion-acoustic Landau damping from
+  production electrostatic PIC. [Case 37](validation/37_production_electrostatic_kinetic_damping/README.md)
+- TPS benchmark sources and generation scripts. [Paper benchmarks](benchmark/tps_papers/README.md)
 
 ### Changed
 
-- Hosted CI separates long-running package, MPI, and restart groups and covers
-  minimum Julia 1.12 and latest stable. [CI guide](docs/CI.md)
-- The README and documentation index point to model guides, acceptance
-  evidence, and the current implementation handoff. [Documentation map](docs/DOCUMENTATION_MAP.md)
+- The 3-D shock Crank–Nicolson solve caches its spectrum and transverse FFT
+  plans in the workspace. [Shock CN](docs/SHOCK_CN.md)
+- `SpectralOperators` resolves from the General registry (compat `0.1.9`).
+- The test suite has 16 groups selected by `HPIC_TEST_GROUP`; CI runs them
+  on Julia 1.12 and the latest stable release. [CI guide](docs/CI.md)
+- Documentation was consolidated: stale plans, run logs and the detailed
+  pre-December 2026 changelog were removed; git history keeps them.
+  [Documentation map](docs/DOCUMENTATION_MAP.md)
 
-## 0.1.0
+## [0.1.0]
 
-Initial package version with the periodic hybrid core, companion plasma
-models, and examples. Detailed release notes and earlier unreleased changes
-are retained in the [historical changelog](handoff/history/CHANGELOG_THROUGH_20261204.md).
+First tagged release: a dimension-parametric (1D3V/2D3V/3D3V) hybrid PIC
+solver with kinetic ions, massless fluid electrons and spectral fields in
+Ω_ci-normalized units, with no global mutable state.
+
+- Spectral operators: `FourierGrid`, `deriv!`, `gradient!`, `divergence!`,
+  `curl!`, `laplacian!`, `project_divfree!`; `SBP1D` for mixed FD-x/spectral-y.
+- Particles: `ParticleSet`, loaders (`load_uniform!`, `load_maxwellian!`, …),
+  Boris push, periodic/reflecting/absorbing boundaries, `NGP`/`CIC`/`TSC`
+  deposition and moment kernels.
+- Hybrid core: `IsothermalElectrons`, `PolytropicElectrons`, `HybridModel`,
+  `HybridStepper` (`init!`/`step!`), generalized Ohm's law and energy
+  diagnostics; whistler/Alfvén dispersion test.
+- Shocks: `rankine_hugoniot`, `PerpShock`, face injection (`inject_face_1d!`).
+- Companions: `Electrostatic1D`, `kdv_soliton`/`kdv_solve`, spectra and
+  phase-space diagnostics, `SyntheticProbe`, particle sorting and smoothing.
+- I/O: `save_checkpoint`/`load_checkpoint!`, `save_run`/`load_run`,
+  `RunMetadata`, `PlasmaUnits` normalization.
+
+[Unreleased]: https://github.com/jake-w-liu/HybridPlasmaPIC.jl/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/jake-w-liu/HybridPlasmaPIC.jl/releases/tag/v0.1.0

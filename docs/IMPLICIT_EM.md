@@ -1,25 +1,15 @@
 # Synchronous implicit electromagnetic collections
 
-`ImplicitEMPICStepper` is a distinct coupled source implementation. It solves
-particle velocities and both Maxwell fields together. Existing numerical,
-rejection and restart regressions pass in group 1 of the exact-main
-[CI run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/41813949753)
-on Julia 1.12.7/1.13.3. Method refinement, independent-code and resource
-acceptance remain open; this is not an exact energy or stability theorem.
+`ImplicitEMPICStepper` is an implicit-midpoint Vlasov–Maxwell PIC integrator.
+Each step solves the particle velocities and both Maxwell fields together with
+a Newton–Krylov iteration. It is separate from the explicit EMPIC steppers,
+whose behaviour (including even grids) is unchanged.
 
 ## Supported boundary and API
 
-The first family is periodic CPU Float32/64 D1–3 with all three velocity/field
-components, ordinary Vector-backed ordered populations and CIC. Every population
-is mobile. Charges may have either sign, masses are positive and weights are
-nonnegative. Exact physical total particle charge must be zero; no fixed or
-neutralizing background is supplied. Typed empty populations/collections give
-the vacuum limit. Every grid length is odd, avoiding non-DC derivative-null
-charge modes. Existing explicit EMPIC even-grid behavior is unchanged.
-
 ```julia
 state = ImplicitEMPICStepper(g, CIC(), species; c = light_speed)
-# Fill state.fields.E/B and synchronous particle values.
+# Fill state.fields.E/B and the synchronous (integer-time) particle values.
 init!(state, species)
 step!(state, species, dt)
 diag = implicit_em_diagnostics(state, species)
@@ -29,123 +19,106 @@ archive_run("state.run", state, species; rng_seed = provenance_seed)
 load_archive!(state, species, "state.run")
 ```
 
-This is nonrelativistic motion. There is no speed clipping, collision/source/wall
-map, subcycling, species schedule, orbit averaging or device/distributed path.
-The normalization is epsilon0=1 with field energy `(E²+c²B²)/2`; `c` must resolve
-positive and finite at grid precision. It is not an arbitrary SI-units adapter.
+Scope:
 
-The model binds population identity/order and original q/m at construction.
-Initialization atomically binds counts, weights, IDs and tags; those remain
-fixed until reinit or restore. Replacing/reordering objects requires a new
-model. External physical edits are the caller's responsibility: they must form
-a consistent synchronous boundary, including fields/source handling. This
-family supplies no charge-injection current or external-work ledger. Ready
-checks catch source-binding and charge/Gauss inconsistencies; they do not replay
-or certify the history of arbitrary external changes.
+- Periodic CPU `FourierGrid`, Float32/64, D = 1–3, all three velocity and field
+  components, CIC only.
+- Every grid length must be odd (this avoids non-DC charge modes in the null
+  space of the derivative).
+- `species` is an ordinary `Vector` of Vector-backed `ParticleSet`s. Every
+  population is mobile; charges may have either sign, masses are positive,
+  weights nonnegative. Total physical charge must be exactly zero; there is no
+  neutralizing background. Empty collections give the vacuum limit.
+- Nonrelativistic motion, no speed clipping. No collisions, sources, walls,
+  subcycling, orbit averaging, MPI or GPU path.
+- Normalization `ε₀ = 1`, field energy `(E² + c²B²)/2`; `c` (default 5) must
+  be finite and positive at grid precision.
 
-Positive `dt` uses the canonical resolved timestep floor and must advance the
-stored clock. Original nonzero input converting to zero rejects; original zero
-is a validated no-op. All physical particles and E/B are integer-time state.
-A different later positive dt requires no leapfrog phase conversion. Variable
-steps do not imply a proven accuracy guarantee. Last J/Jraw are interval
-midpoint data; their reported offset is nominal, not an exact timestamp obtained
-by subtracting dt from the rounded clock.
+The stepper binds population identity, order and `q/m` at construction, and
+counts, weights, IDs and tags at `init!` or restore. Replacing or reordering
+populations needs a new stepper. Any other external edit must leave a
+consistent synchronous state; readiness checks catch source-binding and
+charge/Gauss inconsistencies but cannot audit arbitrary edits.
+
+`dt` must be positive and advance the clock; a later step may use a different
+`dt` without any phase conversion. Particles, E and B live at integer times;
+the stored `J`/`Jraw` are interval-midpoint data.
 
 ## Actual coupled map
 
-Every trial starts from immutable old snapshots and one velocity/E/B unknown.
-It forms the represented average velocity, lifted half/full coordinates and
-periodic endpoints. Mean E/B are gathered at the lifted midpoint. The guarded
-canonical Boris map retains original q/m and full stored dt; gathered samples
-are finite rounded T operands. Original geometry-through-Lorentz completion is
-not promised by this family.
+The unknown is the average velocity plus the endpoint E and B. Each residual
+evaluation:
 
-Endpoint charge and raw midpoint current are redeposited inside every residual.
-The canonical longitudinal spectral correction enforces represented continuity,
-retaining true DC. The endpoint fields are then published inside the residual:
-the trial E is divergence-projected onto the endpoint charge and the trial B is
-projected divergence-free, and the midpoint fields entering the gathers and
-curls are the means of the old and these published endpoint fields. Newton rows
-still act on the raw unknown, so at convergence the unknown's longitudinal parts
-match the published fields only to the nonlinear tolerance. Publishing inside
-the residual keeps the endpoint Gauss defect and magnetic divergence at FFT
-rounding, within the 256eps constraint gates; without it those defects equal the
-divergence of the solver residual and the gates reject converged nonuniform
-steps. No field/current is held to an explicit predictor. There is no
-projection after the nonlinear solve.
+1. Moves particles to the half and full positions with the average velocity.
+2. Deposits endpoint charge and raw midpoint current, then applies the
+   spectral longitudinal correction so that the current satisfies discrete
+   continuity.
+3. Projects the trial endpoint E onto Gauss's law for the endpoint charge and
+   makes the trial endpoint B divergence-free.
+4. Uses the mean of the old and projected endpoint fields as midpoint fields,
+   gathered at the particle midpoints for a Boris-form velocity update and
+   used in the curls.
 
-The existing bounded Newton/forward-Jv/restarted-GMRES/Armijo algorithm is shared
-with the synchronous hybrid family. Defaults are nonlinear_rtol=sqrt(eps(T)),
-nonlinear_atol=64eps(T), max_newton=20, max_linear=200, memory=20,
-max_backtrack=12 and max_jv_shrink=8. These are bounded policy, not convergence
-claims. Three block scales stay fixed for the whole solve. Actual action and
-fresh final residual gates are required; owned trial-domain failures alone allow
-bounded probe/line shrink. Unexpected canonical errors rethrow. Failure does
-not retry a different timestep.
+Projecting inside the residual keeps the Gauss and `div B` defects at FFT
+rounding. There is no projection after the solve, so the raw unknown matches
+the published fields only to the nonlinear tolerance.
 
-Constraint defaults are constraint_rtol=256eps(T), constraint_atol=0. Positive
-tolerances must survive conversion. Actual continuity/Gauss/divB defects are
-normalized by fixed positive original-operand reference scales and gated
-separately. Initialization corrects only longitudinal E and rejects inadmissible
-seeded B. Rounded charge totals, FFT/store errors and source/current constraints
-are measured; there is no bitwise Gauss-storage claim. Required finite curls,
-FFT/current/gather intermediates are an explicit range boundary, even when a
-more general completed expression might fit.
+The solver is the bounded Newton / forward-difference Jv / restarted GMRES /
+Armijo algorithm shared with the synchronous implicit hybrid stepper. Keyword
+defaults:
+
+| Keyword | Default |
+| --- | --- |
+| `nonlinear_rtol`, `nonlinear_atol` | `sqrt(eps(T))`, `64eps(T)` |
+| `max_newton`, `max_linear`, `memory` | 20, 200, 20 |
+| `max_backtrack`, `max_jv_shrink` | 12, 8 |
+| `constraint_rtol`, `constraint_atol` | `256eps(T)`, 0 |
+
+Continuity, Gauss and `div B` defects are gated separately against fixed
+reference scales. A failed nonlinear solve throws `ImplicitEMConvergenceError`;
+the step is not retried with a smaller `dt`. Intermediate curls, FFTs, currents and gathers
+must stay finite.
 
 ## Work and diagnostics
 
-The detached `ImplicitEMSolveReport` saves actual residuals/scales/tolerance,
-iteration/evaluation/backtrack counters, constraints and exact signed work.
-Canonical exact kinetic, field and momentum owners supply endpoint differences.
-It reports four pieces whose signed sum is the physical energy change:
+Each step stores an `ImplicitEMSolveReport` with residuals, scales, iteration
+and backtrack counts, constraint defects and exact rational energy and
+momentum changes. The energy change splits into four signed terms:
 
-- Particle map defect: deltaK minus actual particle electric work.
-- Rounded midpoint/gather/deposition pairing defect: particle work minus raw
-  grid-current work.
-- Continuity correction work: raw minus corrected grid-current work.
-- Field equation/mean/FFT defect: deltaU plus corrected grid-current work.
+- Particle map defect: `ΔK` minus particle electric work.
+- Pairing defect: particle work minus raw grid-current work.
+- Continuity-correction work: raw minus corrected grid-current work.
+- Field defect: `ΔU` plus corrected grid-current work.
 
-The continuity correction is a spatial change to current. Its work can persist
-as dt tends to zero at fixed mesh. A tighter nonlinear tolerance need not remove
-it. No term is forced to zero or called conservation. This differs from the
-compatible interpolation used for the work theorem in
-[Angus et al. (2023), equations9–11/18–19](https://debog.github.io/Files/2023_Angus_EtAl_JCP.pdf).
-
-Diagnostics round complete exact reservoirs for display and retain true overflow
-as Inf. Work defects are not computed by subtracting separately rounded Inf
-energies. No exact momentum theorem or matched-error performance claim is made.
+The continuity correction changes the current spatially, so its work can
+persist as `dt → 0` at fixed mesh and is not removed by a tighter nonlinear
+tolerance. This differs from the compatible interpolation behind the energy
+theorem of
+[Angus et al. (2023), Eqs. 9–11, 18–19](https://debog.github.io/Files/2023_Angus_EtAl_JCP.pdf).
+The scheme makes no exact energy or momentum conservation claim.
+`implicit_em_diagnostics` rounds the exact reservoirs for display and keeps
+overflow as `Inf`.
 
 ## Publication and persistence
 
-One instance/population/grid permits one nonreentrant caller; shared FFT work
-requires exclusive borrowing. Every input/storage/alias check and field,
-particle, report and capacity calculation precedes one public commit. Expected
-failure preserves all public physical/source-binding/clock/report state; private
-work may change. Model, ParticleSet and field-array identities remain; particle
-leaves may be replaced. Custom setters, OS protection changes and concurrent
-mutation are outside the ordinary-storage publication contract.
+One stepper permits one caller at a time. All validation and the complete
+solve finish before a single commit; a failed step leaves public fields,
+particles, bindings, clock and report unchanged.
 
-Distinct schema1 `:implicit_empic_midpoint` saves all E/B/J/Jraw/rho_n/rho_np1,
-ordered particles/provenance, fixed configuration/policies, actual synchronous
-clock/history and detached report. Count0 requires zero currents, equal charge
-snapshots, zero history and no report. Advanced history/report must agree and
-last dt must not exceed the completed stored time; variable dt does not require
-time to equal step count times last dt.
-No nonlinear/FFT plans, iterates or warm guesses are saved. There is no RNG;
-archive seed is provenance. Raw checkpoint publication is atomic without a
-separate checksum; the existing run container4 provides the archive checksum.
+Checkpoints use schema 1, integrator `:implicit_empic_midpoint`. They save E,
+B, J, Jraw, `rho_n`, `rho_np1`, ordered particles with provenance, the fixed
+configuration and solver policy, the clock and the last report. Solver plans,
+iterates and warm starts are not saved. At step 0 the currents and history
+must be zero and the two charge snapshots equal. There is no RNG;
+`rng_seed` is provenance only. Raw checkpoints are written atomically without
+a checksum; `archive_run` adds the archive checksum.
 
-Restore requires the same fixed grid/precision/qm/shape/solver/constraint policy
-and population count/order. Destination values/counts/qm/clock/report/source
-bindings may be stale; fixed storage and owner identities remain required.
-Original incoming aliases are checked before whole-graph detachment, then
-validation/preparation runs again. Counts/source bindings and all solver capacity
-are prepared before one commit. Incoming fields/current/rho are copied verbatim;
-private charge/constraint validation does not reconstruct public fields. No
-priming, recentering, projection or nonlinear re-solve occurs. Other explicit or
-hybrid payloads reject with no implicit migration.
+Restore requires the same grid, precision, `q/m`, shape, solver and constraint
+policy, and population count and order. Saved fields and state are copied
+verbatim, with no redeposition, projection or re-solve. Payloads from other
+explicit or hybrid steppers are rejected.
 
-Broader convergence/order/dispersion, failure/reuse/restart and matched
-physical-error cost acceptance remain open beyond the existing CI controls. Larger stable-looking
-steps or the vacuum linear CN response do not establish nonlinear stability or
-resolved kinetic physics. Exact-head remote CI must close for every push.
+## Tests and limits
+
+Tests are in `test/test_implicit_em.jl`. Not established: convergence order,
+dispersion, matched-error cost, and nonlinear stability at large steps.

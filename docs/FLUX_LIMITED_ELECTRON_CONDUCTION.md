@@ -1,133 +1,151 @@
 # Flux-limited electron conduction
 
-`FluxLimitedConductingElectrons` evolves scalar electron pressure on a
-serial periodic CPU `HybridStepper`. It uses the existing joint pressure and
-magnetic field RK4 stages. It supports 1D–3D Float32/Float64 Fourier grids,
-NGP/CIC/TSC, a unit-charge ion population or an ordered positive-ion
-collection, and the existing constant `η, ηH ≥ 0` transport with `de2 = 0`.
+This page covers the spectral (Fourier) heat-conduction closures for stored
+scalar electron pressure:
+
+| Closure | Conductivity | Limiter | Checkpoint policy |
+| --- | --- | --- | --- |
+| `FieldAlignedConductingElectrons` | constant field-aligned tensor | none | 3 |
+| `FluxLimitedConductingElectrons` | isotropic, constant or Spitzer | harmonic | 4 |
+| `FieldAlignedFluxLimitedConductingElectrons` | constant field-aligned tensor | harmonic | 5 |
+| `FieldAlignedSpitzerConductingElectrons` | Spitzer-scaled field-aligned tensor | harmonic | 6 |
+
+The unlimited isotropic `ConductingElectrons` closure (policy 2) is described in
+[EVOLVING_ELECTRONS.md](EVOLVING_ELECTRONS.md). Pressure states with cold cells
+next to warm cells need the face-based closures in
+[FACE_FLUX_LIMITED_ELECTRON_CONDUCTION.md](FACE_FLUX_LIMITED_ELECTRON_CONDUCTION.md).
+
+## Common scope
+
+All four closures run on the serial periodic CPU `HybridStepper` and use its
+joint magnetic-field and pressure RK4 stages:
+
+- Float32 or Float64 `FourierGrid`, 1D–3D, NGP/CIC/TSC.
+- One unit-charge `ParticleSet`, or an ordered collection of positive ions.
+- Constant `η, ηH ≥ 0` with `de2 = 0`, as for scalar transport.
+- Seed finite `st.fields.pe` and `st.fields.B` before `init!`.
+
+Each coefficient must be finite and nonnegative, and a nonzero value must not
+round to zero at grid precision. `γ` must stay greater than one at grid
+precision. The conductive source uses the original stored pressure/density
+quotient `Θ = pe/n` at each stage, with the frozen midpoint density.
+
+`CollisionalHybridStepper` accepts all four closures; ion–ion scattering leaves
+`pe` unchanged. Optional `electron_ion = ElectronIonThermalExchange(...)`
+requires grid `γ = 5/3` and, for the flux-limited closures, the same electron
+mass as the closure. See [COLLISIONAL_HYBRID.md](COLLISIONAL_HYBRID.md) and
+[ELECTRON_ION_THERMAL_EXCHANGE.md](ELECTRON_ION_THERMAL_EXCHANGE.md).
+
+## Unlimited field-aligned tensor (policy 3)
+
+```julia
+closure = FieldAlignedConductingElectrons(5 / 3; κ_parallel = 0.02, κ_perpendicular = 0.0)
+```
+
+`κ_perpendicular` defaults to 0. At every RK stage the conductivity tensor is
+
+```text
+A = κ_perpendicular I + (κ_parallel − κ_perpendicular) B Bᵀ / (B·B)
+```
+
+using all three components of the stage magnetic field, also in 1D and 2D.
+Unequal coefficients require nonzero B at every cell, stage and completed
+endpoint; there is no direction floor and no isotropic fallback. Equal
+coefficients reduce to the isotropic `ConductingElectrons` operator and allow
+B = 0. Two zero coefficients reduce to plain transport.
+
+With the real odd Fourier derivative `D` and the positive Nyquist projector
+`N_d` on each even axis (zero on odd axes), the heat operator is
+
+```text
+L_A Θ   = Σ_d D_d (Σ_j A_dj D_j Θ) − Σ_d N_d (A_dd N_d Θ)
+Fp_heat = s L_A Θ,      s = γ − 1 at grid precision
+<Θ, L_A Θ> = −Σ_cells [(DΘ)ᵀ A (DΘ) + Σ_d A_dd (N_d Θ)²] ≤ 0
+```
+
+Only diagonal Nyquist terms are used; this is a chosen discretization, not a
+unique continuum extension. The identity holds for exact transforms; FFT and
+preparation rounding appear as the diagnostic `adjoint_defect`. Advection,
+compression, Ohmic and hyperresistive heating and conduction are summed and the
+complete pressure rate is rounded once. Every RK pressure must be nonnegative;
+there is no clipping.
+
+## Isotropic flux limiting (policy 4)
 
 ```julia
 closure = FluxLimitedConductingElectrons(
     5 / 3;
     kappa = 0.01,
     electron_mass = 1 / 1836,
-    conductivity = :constant,
+    conductivity = :constant,      # or :spitzer
+    reference_temperature = 1,     # used by :spitzer
 )
 model = HybridModel(closure)
 ```
 
-Initialize the model's stored pressure and magnetic field before `init!`.
-The code uses actual deposited electron density and the exact original
-pressure/density quotient Θ = pe/ne at each pressure stage. Conductivity
-`:constant` uses `kappa` directly. With `:spitzer`, the normalized conductivity
-is `kappa*(Θ/reference_temperature)^(5/2)`. The caller supplies the reference
-conductivity in code units. The closure validates both its stored coefficients
-and their representability at grid precision. The operator uses the original
-stored coefficients. The default α evaluates `0.4*sqrt(2/pi)` in Float64 before
-conversion to the closure type. Use the explicit `{Float32}` constructor to
-choose Float32 coefficient storage.
+`alpha` defaults to `0.4*sqrt(2/pi)`, evaluated in Float64 before conversion.
+Use `FluxLimitedConductingElectrons{Float32}(...)` for Float32 coefficient
+storage. Electron mass is in reference ion-mass units; heat flux is in reference
+pressure times Alfvén speed. The model is
 
-The physical model limits the flux by
-`q_sat = α*pe*sqrt(Θ/electron_mass)`, with electron mass in reference ion-mass
-units. The flux is `-κ(Θ)*grad(Θ)/(1 + κ(Θ)*abs(grad(Θ))/q_sat)` where the
-absolute value is the gradient's vector norm. Heat flux is measured in
-reference pressure times Alfvén speed. The empirical electron cap comes from
-[Cowie and McKee, Eq. 7](https://adsabs.harvard.edu/pdf/1977ApJ...211..135C).
-The harmonic transition and reference temperature exponent correspond to
-[Orlando et al., Eqs. 2–4](https://www.pas.rochester.edu/~shuleli/0706/orlando2005.pdf).
+```text
+κ(Θ)  = kappa                                  (:constant)
+κ(Θ)  = kappa (Θ / reference_temperature)^(5/2) (:spitzer)
+q_sat = alpha pe sqrt(Θ / electron_mass)
+q     = −κ(Θ) ∇Θ / (1 + κ(Θ) |∇Θ| / q_sat)
+```
 
-## Fourier stages
+The saturation level follows
+[Cowie and McKee (1977), Eq. 7](https://adsabs.harvard.edu/pdf/1977ApJ...211..135C);
+the harmonic transition and Spitzer exponent follow
+[Orlando et al. (2005), Eqs. 2–4](https://www.pas.rochester.edu/~shuleli/0706/orlando2005.pdf).
 
-The represented gradient consists of the real odd derivative D and the
-positive diagonal Nyquist channel N for each even axis. The mobility is
-shared over the entire vector. With `q = -a*(DΘ,NΘ)` the heat source is
-`H = -Σ D_d q_Dd + Σ N_d q_Nd`. Odd and Nyquist operators both kill constants,
-with `D* = -D` and `N* = N`. For ideal transforms their joint squared
-wavenumbers recover the full classical Laplacian at constant conductivity
-when the limiter is removed. The Nyquist channel is a discrete completion of
-the operator. The first D components represent spatial heat flux.
+### Fourier stages
 
-Directed square-root enclosures retain original factors even when a partial
-classical flux or thermal speed cannot fit grid precision. The selected
-mobility is the lower bound of an interval with width at most
-`16*2^-precision(T)` times the lower bound. Both gradient and divergence use
-the existing two-term Fourier preparation. Before admitting the computed flux
-the code checks the joint cap on the actual prepared residuals plus their
-removed line anchors. Exact output line projection gives `sum(H) = 0` before
-rounding the complete signed pressure rate. Transform approximation, stage
-combination and pressure advection have their own errors.
+The represented gradient is `(DΘ, NΘ)` and one mobility `a` is shared by the
+whole vector. With `q = −a (DΘ, NΘ)` the source is
+`H = −Σ_d D_d q_Dd + Σ_d N_d q_Nd`, and the pressure rate is `s H`. Both
+operators annihilate constants and the final line projection gives
+`Σ H = 0`. The code checks the joint cap on the prepared flux inputs before
+admitting them.
 
-Write `s = Q(RN_T(γ_grid - 1))` and `g = Q(γ_grid) - 1`, where Q denotes
-exact conversion. The computed conductive pressure rate is `s*H`.
-At frozen density and positive temperature its scalar entropy derivative is
-`V*s/g * Σ H/Θ`, with cell volume V. The operator rejects a negative computed
-projected rate. This condition is distinct from the ideal quadratic balance
-`<Θ,H> = -Σ a*|(DΘ,NΘ)|²`. The final combined RHS is rounded once, and the
-RK step can change density. The gate makes no claim about full-step entropy.
+Each stage also checks the projected entropy rate at frozen density,
+`V s/(γ−1) Σ H/Θ` (cell volume `V`), and rejects a negative value. This gate
+covers the conductive source only, not the full RK step.
 
-Active nonuniform conduction requires strictly positive pressure. A constant
-Θ gives an exact zero heat source, including the wholly cold extension where
-the entropy derivative is undefined. A mixture of cold and warm pressure
-rejects. Zero kappa uses the old transport arithmetic and does not prepare
-the quotient or flux. The frozen pure-diffusion timestep check uses actual
-density and the classical conductivity at each actual RK stage.
-`recommended_dt` uses the current maximum pressure and `nfloor` for its
-Spitzer estimate. The nonlinear coupled stages can still reject a recommended
-step. Reduce and refine the timestep for the intended simulation.
+Admission rules:
+
+- Active nonuniform conduction requires strictly positive pressure.
+- A constant `Θ`, including a wholly cold state, gives exactly zero heat.
+- A mixture of cold and warm cells rejects.
+- `kappa = 0` uses plain transport and skips the quotient and flux.
 
 ## Constant field-aligned conductivity
-
-Use `FieldAlignedFluxLimitedConductingElectrons` with `κ_parallel` and
-`κ_perpendicular` to keep directional heat transport under the same physical
-saturation law. Both conductivities are fixed normalized scalars. This
-closure does not apply the isotropic Spitzer temperature law to the tensor.
 
 ```julia
 closure = FieldAlignedFluxLimitedConductingElectrons(
     5 / 3;
     κ_parallel = 0.02,
-    κ_perpendicular = 0.005,
+    κ_perpendicular = 0.005,   # default 0
     electron_mass = 1 / 1836,
 )
 ```
 
-At each actual pressure stage let
-`A = κ_perpendicular*I + (κ_parallel-κ_perpendicular)*B*Bᵀ/(B·B)`.
-The projector uses the three original stored components of B. Unequal
-coefficients require finite nonzero B, including at initialization,
-completed boundaries and restore. An exactly parallel-only or
-perpendicular-only conductivity is admissible. The equal-coefficient
-limit follows the constant-isotropic arithmetic and does not require
-nonzero B. Two zero coefficients follow inactive transport.
-
-Pad the odd spatial gradient `G_D` with zeros outside the grid dimensions
-and form the physical classical flux magnitude from all three components of
-`P=A*G_D`. The Nyquist completion uses `P_N,d=A_dd*N_d(Θ)` on each represented
-axis. One harmonic scale is shared by these rows:
+The tensor `A` and the nonzero-B rule are those of policy 3; equal coefficients
+use the isotropic constant limiter and allow B = 0. With `P = A G_D` (the odd
+gradient padded to three components) and `P_N,d = A_dd N_d Θ`, one harmonic
+factor scales every channel:
 
 ```text
-ℓ = 1 / (1 + sqrt((|P|² + |P_N|²)/q_sat²))
-q_D = -ℓ P
-q_N = -ℓ P_N
+ℓ   = 1 / (1 + sqrt((|P|² + |P_N|²) / q_sat²))
+q_D = −ℓ P,    q_N = −ℓ P_N
 ```
 
-An out-of-plane component has zero divergence in D<3 but still limits the
-physical flux. Its exact square is subtracted from the local cap budget
-before the prepared odd and Nyquist components are checked. This certifies
-the same joint cap for the actual prepared inputs to the transforms and their
-remaining physical components. Only the represented odd and Nyquist rows
-enter the conservative source. Axis-line projection preserves zero global
-mean. In ideal channels, `sum(Θ*H) = -sum(ℓ*(G_Dᵀ A G_D + Σ A_dd G_N,d²))`
-is nonpositive since A is positive semidefinite. The code checks projected
-entropy separately from that quadratic argument. For each frozen stage,
-`max(κ_parallel, κ_perpendicular)` bounds the effective tensor norm and
-sets the conservative pure-diffusion cap.
+An out-of-plane flux component has no divergence for D < 3 but still counts
+toward the cap. For exact transforms `Σ Θ H ≤ 0` because `A` is positive
+semidefinite.
 
 ## Field-aligned Spitzer conductivity
-
-`FieldAlignedSpitzerConductingElectrons` scales a reference field-aligned
-tensor with the actual temperature at each pressure stage. It uses the same
-serial periodic HybridStepper and stored-pressure interface.
 
 ```julia
 closure = FieldAlignedSpitzerConductingElectrons(
@@ -138,80 +156,57 @@ closure = FieldAlignedSpitzerConductingElectrons(
 )
 ```
 
-The coefficients are conductivities at `reference_temperature`, which must
-be finite and positive. At each collocated Fourier grid point calculate
-`Θ = pe/ne` from the original stored operands and form `A_ref` from the
-actual three-component stage field and the reference coefficients as above.
-The local tensor is `A(Θ) = s A_ref` with
-`s = (Θ/reference_temperature)^(5/2)`. The default transverse reference
-coefficient is zero, giving parallel Spitzer transport in the strongly
-magnetized limit. A nonzero transverse reference coefficient supplies a
-fixed anisotropy ratio that scales with the same temperature power.
-
-Let `P = A_ref*G_D` and `P_N,d = A_ref,dd*N_d(Θ)` be the reference flux
-channels at that point. The shared multiplier for the limited flux is
+`κ_parallel` and `κ_perpendicular` (default 0) are conductivities at
+`reference_temperature`. The local tensor is `A(Θ) = σ A_ref` with
+`σ = (Θ/reference_temperature)^(5/2)`, so a nonzero `κ_perpendicular` gives a
+fixed anisotropy ratio. With reference channels `P = A_ref G_D` and
+`P_N,d = A_ref,dd N_d Θ`:
 
 ```text
-m = s / (1 + sqrt(s² * (|P|² + |P_N|²) / q_sat²))
-q_D = -m P
-q_N = -m P_N
+m   = σ / (1 + sqrt(σ² (|P|² + |P_N|²) / q_sat²))
+q_D = −m P,    q_N = −m P_N
 ```
 
-The code encloses `m` using the exact rational square
-`s² = (Θ/reference_temperature)^5` and the existing directed mobility
-solver. A zero reference flux contributes zero without evaluating a root.
-The conductivity factor, field projector and channel magnitudes do not
-require native intermediate products to fit the grid type. The same prepared
-full-vector cap, conservative projected source and conductive entropy gate
-apply to these channels. Each stage checks the frozen tensor norm against
-the pure-diffusion RK4 ceiling using the maximum actual `Θ` and minimum
-actual density. `recommended_dt` uses the current maximum pressure and
-`nfloor`, with the same conductivity law and a directed upper bound.
+Equal reference coefficients select the isotropic Spitzer path and need no
+field direction. Unequal coefficients require finite nonzero B even for a
+constant or wholly cold temperature. The perpendicular conductivity is not
+derived from field strength or collision frequency.
 
-Equal reference coefficients select the existing isotropic Spitzer path,
-including its lack of a magnetic-direction requirement. Two zero coefficients
-select inactive transport. Unequal coefficients retain the finite nonzero
-magnetic-field requirement, even for a constant or wholly cold temperature.
-The wholly cold state has zero conductive heat. Active mixed cold and warm
-pressure still rejects at validation. This first model does not infer a
-perpendicular conductivity from magnetic strength or collision frequency.
+## Timestep
+
+`recommended_dt(st; NB, safety, d_i, Ω_ci)` adds the frozen pure-conduction
+RK4 limit to the magnetic limit, using `nfloor` and, for field-aligned
+closures, `max(κ_parallel, κ_perpendicular)`. Spitzer closures evaluate the
+conductivity at the current maximum pressure. Each RK stage repeats the check
+with the actual density and temperature. The coupled nonlinear step can still
+reject a recommended `dt`; this bound does not establish positivity or accuracy.
 
 ## Diagnostics and restart
 
 `electron_conduction_diagnostics(st, species)` deposits fresh density at the
-current positions and evaluates the same projected source without changing
-physical state. It records the exact pre-rounding internal energy and variance
-rates, ideal quadratic channel dissipation, measured adjoint defect, and the
-maximum squared cap fractions before and after flux preparation. At positive
-temperature the reported entropy target, chain-rule defect and measured
-adjoint defect sum to the computed conductive entropy rate. The report
-labels wholly cold and inactive domains. It describes the current snapshot.
-Complete-RHS publication rounding and previous stages are outside this
-diagnostic.
+current positions and evaluates the conductive source without changing state.
+It returns exact rational integrals:
 
-Policy-4 raw checkpoints and archives save all present closure parameters,
-pressure, carried force, fields, phase and clock. They validate the exact
-saturation, channel, two-preparation and admission tags and reconstruct
-derived scratch. A plain matching-concrete-type destination can restore
-active saved parameters into an initially zero-conductivity instance.
-Policy 5 adds the original conductivity pair and requires the full-tensor
-cap and magnetic direction tags. It validates the incoming magnetic field
-under the saved coefficient pair. The Spitzer tensor uses policy 6, which
-requires the original-quotient temperature law in addition to the tensor,
-direction, cap and preparation tags. It saves the reference temperature and
-conductivity pair in the closure parameters. Policies 1–5 retain their existing
-payloads. Collisional composition
-retains its fixed model and outer checkpoint schema. Optional electron–ion
-thermal exchange requires exact agreement with its bound electron mass and
-uses the existing grid gamma requirement of 5/3.
+- `internal_energy_rate`, `variance_rate = <Θ, Fp_heat>`,
+  `channel_dissipation` and `adjoint_defect = variance_rate + s·channel_dissipation`.
+- Flux-limited closures add `entropy_domain`, `entropy_target`, entropy defect
+  terms and `max_constitutive_cap_fraction_squared` /
+  `max_prepared_cap_fraction_squared`.
 
-The focused tests use independent four-point Fourier rows, a negative-entropy
-witness, complete steps, rollback and raw/archive continuation. Minimum/latest
-Julia CI and full-step resource validation are pending for the field-aligned
-extension. Its controls compare against independent dense-tensor Fourier rows,
-test the omitted physical component's effect, and exercise the lifecycle and
-restart. The state-dependent tensor still needs independent varying-temperature
-flux, cap, timestep, rollback and restart acceptance. Mixed cold fronts in
-periodic 1D use the [separate face flux-limited closure](FACE_FLUX_LIMITED_ELECTRON_CONDUCTION.md).
-Arbitrary coefficient fields, physical boundaries, implicit, device and MPI
-execution remain outside the spectral implementation.
+The report describes the current snapshot, not a completed RK stage.
+
+Raw checkpoints and archives save the closure parameters, `pe`, the carried
+ion force `E_force`, E, B, phase and clock, plus policy tags for the operator,
+preparation, saturation, field direction and (policy 6) temperature law.
+Restore validates the tags and the incoming B against the saved coefficients,
+and rebuilds scratch arrays. A matching concrete closure type can restore
+active saved coefficients into a zero-conductivity instance.
+
+## Tests and limits
+
+Tests: `test/test_field_aligned_conduction.jl` (policy 3) and
+`test/test_flux_limited_conduction.jl` (policies 4 and 5). No file in `test/`
+exercises `FieldAlignedSpitzerConductingElectrons` yet.
+
+Not supported: spatially varying coefficient fields, physical boundaries,
+implicit time stepping, MPI and GPU execution.

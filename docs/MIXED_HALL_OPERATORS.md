@@ -1,137 +1,104 @@
 # Mixed Hall operators and constrained field projection
 
-This source prerequisite supplies CPU Float32/64 operators and a raw induction
-rate on an SBP x interval with periodic transverse axes. It owns no shock time
-step, particles, reservoir, SAT, clock or RNG. A complete multidimensional
-open-boundary full-Hall shock family remains open. Source/caller review is
-separate from numerical acceptance: no new tests or execution were performed
-under the current implementation-first instruction.
+These CPU Float32/Float64 operators work on a domain with an SBP
+(summation-by-parts) x interval and periodic transverse axes. They supply
+derivatives, the raw Hall induction rate, a magnetic energy ledger and a
+divergence-free projection. They hold no time step, particles or boundary
+sources: [`OpenHallHybrid`](OPEN_HALL_HYBRID.md) builds its serial model on
+them, and [distributed mixed Hall operators](DISTRIBUTED_MIXED_HALL_OPERATORS.md)
+are the MPI pencil counterpart.
 
-`MixedShockOperators(n, L)` supports D2/3 and always three vector components.
-The x spacing is Lx/(nx−1), with nx≥3; transverse spacing is Ld/nd. The x
-operator is registered SpectralOperators `SBP1D`; cached
-`FourierDerivYWorkspace`s act on packed transverse fibres. Even Nyquist odd
-symbols and singleton axes retain the dependency's zero derivative. Plans are
-cached, but packing adds O(cells) copies and measured allocation/cost is pending.
-No new dependency or SpectralOperators floor is required.
+## Operators
+
+`MixedShockOperators(n, L)` supports D = 2 or 3; vector fields always have
+three components. x uses the SpectralOperators `SBP1D` operator with
+`dx = Lx/(nx-1)` and `nx ≥ 3`; transverse axes use cached
+`FourierDerivYWorkspace`s with spacing `Ld/nd`. The derivative is zero for
+the Nyquist mode of an even-length axis and on a single-node axis.
 
 `mixed_gradient!`, `mixed_curl!`, `mixed_divergence!` and
-`mixed_derivative_transpose!` stage their complete outputs. Curl geometry is
-shared with the reduced 3D shock wrapper, preserving that wrapper's derivative
-and subtraction order. The reduced induction equations, direct SAT, defaults
-and checkpoint representation are unchanged by this prerequisite.
-
-All supplied arrays must be ordinary one-based Arrays at grid precision. Roles
-must be independent, including inactive components, operator metadata and live
-workspace buffers. Storage checks use `Base.mightalias`; callers must supply
-arrays whose overlap it reports. Metadata must remain unchanged. One operator
-and workspace serve one caller at a time. Every public output is disjoint from
-inputs/private work; failure before publication may change private work only.
-Nearest rounding and gradual underflow are required. Materialized derivatives,
-transposes and constitutive/rate intermediates must be finite. A later small
-factor does not rescue a rejected materialized intermediate.
-The coordinate expressions also retain their materialized range boundary;
-complete original-geometry range closure is not implied.
-
-The SBP norm is Hx=dx·Qx, Qx=diag(1/2,1,…,1,1/2). The ordinary Euclidean
-transpose uses the existing forward derivative:
+`mixed_derivative_transpose!` write complete outputs. The SBP norm is
+`Hx = dx·Qx` with `Qx = diag(1/2, 1, …, 1, 1/2)`, and the Euclidean transpose
+is formed from the forward derivative:
 
 ```text
-Dxᵀ a = −Qx Dx(Qx⁻¹a) + (E/dx) Qx⁻¹a
-E = diag(−1,0,…,0,1),    Dyᵀ=−Dy, Dzᵀ=−Dz.
+Dxᵀ a = −Qx Dx(Qx⁻¹ a) + (E/dx) Qx⁻¹ a,   E = diag(−1, 0, …, 0, 1)
+Dyᵀ = −Dy,   Dzᵀ = −Dz
 ```
 
-This is an algebraic identity, not a guarantee of native FFT/row symmetry.
-Intermediate Q-inverse and face-lift range is part of the admission boundary.
+## Hall induction rate and energy ledger
 
-`MixedHallWorkspace(op)` and
-`mixed_hall_rhs!(out, B, n, ui, physics, op, work)` supply raw Hall
-induction. The caller provides positive-ion collection-normalized n and ui.
-Use grid-precision `IsothermalElectrons` to materialize Te*n or supply
-`pressure` explicitly with `EvolvingElectrons`. Both require original
-η=ηH=de2=0 and finite n≥nfloor without clipping. The method retains the
-mixed pressure gradient, represented reciprocal, J=curl B, completed
-canonical Ohm rows, and −curl E. A canonical original-product
-source-risk event rejects: a finite completed local E does not establish a
-representable differentiated original source. No periodic spectral recovery,
-nonlinear pressure-chain rule or hidden projection is substituted.
-
-The returned E/J/pe/gradp/ninv/rate are borrowed private fields, valid until
-workspace reuse. `mixed_magnetic_rate_budget(B,E,J,rate,op)` and the RHS report
-evaluate exact rational products of finite stored values and stored quadrature:
-magnetic power, J·E, both outward Poynting faces and their signed identity
-residual. The residual is reported rather than assumed zero. This does not
-certify the supplied J equals curl B or the supplied rate equals −curl E;
-the raw RHS actually constructs those fields. No full coupled energy theorem
-or pressure/Hall boundary stability follows from this ledger.
-
-`MixedHallProjectionWorkspace(op)` serves `project_mixed_field!` and
-`project_mixed_rate!`. They target the restrictive perpendicular space
+`mixed_hall_rhs!(out, B, n, ui, physics, op, work; pressure=nothing)` with
+`work = MixedHallWorkspace(op)` computes
 
 ```text
-V = {v: div v=0, vx(left/right)=0, (curl v)x(left/right)=0}.
+J = curl B,   E = −ui×B + (J×B)/n − ∇pe/n,   out = −curl E
 ```
 
-It includes nontrivial transverse modes and arbitrary x-dependent tangential
-fields in the transverse derivative nullspace. The space describes a
-perpendicular boundary and retains every represented DC and Nyquist mode.
+`n` and `ui` are the ion density and velocity. With grid-precision
+`IsothermalElectrons` the method forms `pe = Te n`; with `EvolvingElectrons`
+pass the stage `pressure` (strictly positive). `physics` must have
+`η = ηH = de2 = 0`, and `n ≥ nfloor` everywhere; density is never clipped.
+Any nonfinite intermediate rejects the call. The returned E, J, pe, ∇pe, 1/n
+and rate arrays are borrowed workspace buffers, valid until the next call.
 
-Projection first eliminates normal face DOFs structurally (`Rn`). Let
-`G = (dx·div, dx·left/right normal curl)` and `Q = I3 ⊗ Qx`. On every
-transverse mode with a nonzero odd derivative symbol, the tangential component
-along its wavevector spans the divergence rows, and its perpendicular
-component spans the face-current rows independently. In the joint transverse
-nullspace, the two dependencies in divergence are the `Qx`-weighted sums
-separately over odd and even x rows. Each face-current block has one sum
-constraint per joint-null class. An odd transverse axis contributes a single
-class, and an even one contributes one per parity (DC and Nyquist).
+`mixed_magnetic_rate_budget(B, E, J, rate, op)` (also part of the RHS report)
+evaluates, in exact rational arithmetic over the stored values and SBP
+quadrature, the magnetic power, `J·E`, the outward Poynting flux at each x face
+and their signed residual. The residual is reported, not assumed zero. The
+ledger is not a full coupled energy or stability theorem.
 
-Remove one representative row per dependency: the first odd and first even x
-row in each product of transverse classes, and the first row of each class on
-each face. The retained row map `K` gives the full-rank multiplier equation
-`K G Rn Q⁻¹ Gᵀ Kᵀ λ = K G Rn v`. It has the original Q projection in exact
-stored-symbol algebra for any rank permitted by the geometry. No numerical
-rank cutoff or approximate null vector chooses the rows. Cold, unshifted,
-unpreconditioned MINRES-QLP still has the original bounded iteration policy.
-The caller receives outputs only after the full represented checks. Workspace
-storage remains O(cells + rows) and no dense operator is assembled.
+## Perpendicular projection
 
-The fresh exact comparison of stored rows, `solve.equation`, measures the
-retained system under the prescribed tolerances. `solve.full_equation` reports
-the historical residual observation over every original row. Since the native
-operator rounds each row separately, that full equation can have an incompatible
-null component even with valid input. It is a diagnostic. Fresh direct checks
-measure the actual divergence and normal current of the entire candidate,
-including the rows omitted from the multiplier equation, in addition to the
-solver's success and strict retained-equation gate.
-Normal faces must be stored zero. Source-scaled direct gates
-use stored-symbol bounds `gdiv=dx*(2/dx+Σ|ky|+Σ|kz|)` and
-`gj=dx*(Σ|ky|+Σ|kz|)`; these are scales, not FFT error theorems. Reports include
-actual residuals and thresholds. Exact rational comparisons prevent overflowed
-tolerances or underflowed scalar subtractions from silently accepting a solve.
+`project_mixed_field!(out, B, op, work)` and
+`project_mixed_rate!(out, rate, B, op, work)` with
+`work = MixedHallProjectionWorkspace(op)` project onto
 
-Field projection also gates Q-orthogonality and energy nonincrease within its
-explicit work budget, reporting the signed energy identity and subtraction
-rounding defect. Rate projection separately admits B's constraints and gates
-the actual represented change in dot_Q(B,rate). Exact power preservation holds
-only for B truly in V and an exact projection; state and solve defects are not
-silently treated as zero. Defaults are relative 100eps(T), absolute zero,
-maxiter=200. Work/state controls are separately exposed; no measured adequacy
-of these defaults is asserted. A failed gate raises `MixedHallProjectionError`
-with actual residual/status context before any public output copy.
+```text
+V = {v : div v = 0,  vx = 0 and (curl v)x = 0 at both x faces}
+```
 
-The global physical norm is the normalized Q norm times the common positive
-stored cell volume. Projection reports use normalized Q units: divergence and
-normal-current gates have dx-scaled field/rate units; work tolerances have
-field² (field projection) or field-times-rate units (rate projection). Magnetic
-face-work reports include the exact stored volume/area factors separately.
-Only the correction arrays in a successful report are borrowed; scalar ledger
-values are detached exact rationals. Rebuild workspaces from geometry after
-restart; the actual evolving caller remains responsible for persisting its
-physical fields and phase.
+which includes all transverse modes, including DC and Nyquist. Normal face
+values are removed structurally. With `G = (dx·div, dx·face normal curl)` and
+`Q = I₃ ⊗ Qx`, the multiplier system is
 
-Package load, native Fourier/adjoint accuracy, mode/nullspace convergence,
-rollback, compiler/JET/format/CI and resource acceptance remain deferred.
-A full coupled Hall shock still needs an explicit physical boundary/SAT,
-pressure/free-energy work, reservoir/newborn phase, stiffness/time controller
-and complete atomic source/RNG/ledger persistence.
+```text
+K G Rn Q⁻¹ Gᵀ Kᵀ λ = K G Rn v
+```
+
+where `K` drops one row per exact dependency: the first odd and first even x
+row of each joint transverse null class in the divergence block, and the first
+row of each class on each face. The choice is deterministic; there is no
+numerical rank cutoff. The solve uses `Krylov.minres_qlp!` without assembling
+a dense matrix.
+
+A projection succeeds only if every gate passes; otherwise it throws
+`MixedHallProjectionError` before writing `out`. The gates are:
+
+- `solve.equation`: the retained system's residual within tolerance.
+  `solve.full_equation` (all original rows) is reported as a diagnostic only.
+- Direct divergence and normal-current checks on the whole candidate, scaled
+  by `gdiv = dx(2/dx + Σ|ky| + Σ|kz|)` and `gj = dx(Σ|ky| + Σ|kz|)`. Stored
+  normal face values must be zero.
+- Field projection: Q-orthogonality and no energy increase.
+  Rate projection: `B` itself must satisfy the constraints (`state_rtol`,
+  `state_atol`), and the change in `dot_Q(B, rate)` is gated.
+
+Keywords and defaults: `rtol = 100eps(T)`, `atol = 0`, `work_rtol = 100eps(T)`,
+`work_atol = 0`, `maxiter = 200`; the rate projection adds
+`state_rtol = 100eps(T)` and `state_atol = 0`. Reports give residuals and
+thresholds in normalized Q units.
+
+## Usage rules
+
+- Inputs are ordinary one-based `Array`s at grid precision, with nearest
+  rounding and gradual underflow.
+- Inputs, outputs and workspaces must not alias (checked with
+  `Base.mightalias`).
+- One caller per operator and workspace at a time.
+- Workspaces hold no physical state; rebuild them from geometry after a
+  restart.
+
+Tests are in `test/test_open_hall_hybrid.jl` ("Mixed Hall operator
+identities", "Mixed Hall projection solves independent rows and checks every
+physical row", "Mixed Hall uniform upstream equilibrium").

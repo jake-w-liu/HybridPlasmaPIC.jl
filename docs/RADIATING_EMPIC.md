@@ -1,89 +1,98 @@
 # Radiation drag in periodic electromagnetic PIC
 
-`RadiatingEMPICStepper` adds reduced radiation reaction to the actual
-relativistic spectral EMPIC particle and field update. It supports periodic
-1D3V, 2D3V and 3D3V CPU Float32 or Float64, nearest rounding, gradual
-underflow and NGP, CIC or TSC. It uses a generic `EMPIC` collection with all
-populations mobile, zero background charge, `neutrality=:require` and ordinary
-particle vectors. A macro interval can use several field intervals, dividing
-species strides, staggered persistent events, or a full-time projected
-Euler–Heun controller. The wrapper owns the inner state and particles
-exclusively while advancing them.
+`RadiatingEMPICStepper` adds reduced radiation reaction to the relativistic
+spectral EMPIC particle and field update. The drag acts on the same velocities
+that drive the current, so radiative cooling feeds back on the fields.
+
+Requirements, checked at construction:
+
+- periodic 1D3V, 2D3V or 3D3V on the CPU, Float32 or Float64, with nearest
+  rounding and gradual underflow;
+- a generic `EMPIC` collection with `relativistic=true`, all populations
+  mobile, `background_charge=0` and `neutrality=:require`;
+- ordinary `Vector` particle storage;
+- NGP, CIC or TSC shapes (the full-time controller needs CIC or TSC);
+- an inner state that has not been stepped yet.
 
 ```julia
 inner = EMPIC(grid, species; background_charge=0, neutrality=:require,
     relativistic=true, n_sub=1, c)
 state = RadiatingEMPICStepper(inner, species;
-    dt, radiation_coefficients=(K_e, K_i))
+    dt, radiation_coefficients=(K_e, K_i))   # variable_dt=false by default
 init!(state, species)
 step!(state, species)
 losses = radiation_ledger(state)
 ```
 
-Supply one finite nonnegative coefficient per population in the units of
-[`apply_radiation_reaction!`](../handoff/history/RADIATION_REACTION_PLAN.md). Each `K` multiplies
-the invariant formed from the actual gathered `E + v × B` and `v ⋅ E`.
-Any species-dependent charge and mass factors for the chosen normalization
-belong in `K`. Neutral populations require `K = 0`.
-Staggered policies use the canonical reduced frozen-rate drag with exponential
-momentum decay.
+Supply one finite nonnegative coefficient `K` per population, in the units of
+`apply_radiation_reaction!` (docstring in
+[`src/particles/radiation_reaction.jl`](../src/particles/radiation_reaction.jl)):
+
+```text
+w = E + v×B,   χ² = |w|² − (v·E/c)²,   F_rad = −K γ² χ² v
+```
+
+`E` and `B` are the fields gathered at the particle. Put any species-dependent
+charge and mass factors for your normalization into `K`. Neutral populations
+must use `K = 0`, and a positive `K` that rounds to zero in the particle
+precision is rejected. With every `K = 0` the wrapper reproduces the bare EMPIC
+step and the ledger stays zero. A zero timestep only validates the state.
+
+The wrapper owns the inner state and the particles while it advances them.
+Particle, field, source clock and ledger values publish together after the
+whole interval succeeds. A rejected source or field operation leaves the
+previous public state and ledger unchanged.
 
 ## Time levels and current for staggered policies
 
-Initialize with physical velocities, positions and seed fields at `t = 0`.
-At an established step, gather `Eⁿ` and centered `Bⁿ` at `xⁿ`. The Lorentz
-kick advances from the preceding to the outgoing half-level. At that same
-position, use its outgoing velocity and gathered fields to evaluate the drag
-invariant and apply drag over the interval between the two carried velocity
-centres. This is a Lorentz-then-drag split with a frozen rate.
+The staggered policies (synchronous, dividing species strides, persistent
+event schedules) use the frozen-rate drag with exponential momentum decay,
+applied as a Lorentz-then-drag split:
 
-The first field step backs up the Lorentz velocity and magnetic field before
-the kick. In the synchronous policy the first drag covers half a field
-interval. Later kicks cover a full interval when that interval stays fixed,
-or the average of the previous and current adjacent intervals. For a dividing species,
-let `Hnew` be its new kick interval and `Hold` its previous interval.
-The first drag covers `Hnew/2`. After startup a due kick bridges the two
-represented velocity centres and applies the drag over
-`Hold/2 + Hnew/2`. A species drifts on every field interval using its
-carried velocity, and receives no additional drag between its kicks.
-The exact per-kick losses combine into the latest macro receipt.
+1. Initialize with velocities, positions and seed fields at `t = 0`.
+2. At a kick, gather `Eⁿ` and centred `Bⁿ` at `xⁿ` and apply the Lorentz kick.
+3. At the same position, evaluate `χ²` from the outgoing velocity and the
+   gathered fields, and apply drag over the interval between the two carried
+   velocity centres.
+4. The cooled velocity drives the wrapped drift, the midpoint current and the
+   endpoint charge. The continuity correction and Maxwell update use those
+   sources.
 
-Use `set_empic_schedule!(state; species_stride)` to replace future
-dividing strides. The field substep count and last accepted species
-intervals stay fixed at that boundary. The source clock records completed
-macro boundaries, and the nested EMPIC diagnostics give each species'
-carried velocity offset.
+The drag never changes charge, marker weight or particle provenance.
 
-With a persistent event schedule, each species receives its first half
-interval of drag at bootstrap. Later drag runs only when its kick is due,
-using the same represented duration between carried velocity centres
-used by the Lorentz kick. The cooled velocity drives all actual drifts
-until the next kick. A macro interval with no due active kick adds zero
-to the ledger. A carried velocity centre can lie ahead of the public
-field boundary, so the radiation receipt follows the carried phase.
-Use the persistent proposal keywords of `set_empic_schedule!` on the
-wrapper to change future selections. The pending kick deadlines stay fixed.
+Drag durations:
 
-Pass `variable_dt=true` at construction and call `step!(state, species, h)`
-to supply the next macro interval. The constructor's `dt` remains the default
-argument. In the unscheduled and dividing modes the actual field interval is
-the represented `h/n_sub`. The prior accepted field and species intervals still
-set the incoming half-levels. Persistent events carry the absolute kick
-deadlines, including deadlines that lie on or beyond the new macro boundary.
-The new macro interval chooses the end of the current call.
+| Situation | Drag interval |
+| --- | --- |
+| First kick (synchronous or dividing) | `Hnew/2` |
+| Later kick, fixed interval | one full interval |
+| Later kick, interval changed | `Hold/2 + Hnew/2` |
+| Persistent schedule, bootstrap | first half interval of each species |
+| Persistent schedule, later | only when that species' kick is due, over the same duration as its Lorentz kick |
 
-The cooled velocity drives the actual wrapped displacement during the
-interval, the recorded midpoint current and endpoint charge. The canonical
-continuity correction and Maxwell update then use those particle sources.
-The drag does not change charge, marker weight or provenance. With every
-`K = 0`, the wrapper delegates to the bare canonical EMPIC candidate and the
-ledger stays zero. A zero timestep validates the ready state without moving
-or accounting anything.
+`Hold` and `Hnew` are the previous and new kick intervals of a species. A
+species drifts every field interval with its carried velocity and gets no
+extra drag between kicks. A macro interval with no due kick adds zero to the
+ledger. Because a carried velocity centre can lie ahead of the public field
+boundary, the radiation receipt follows the carried phase.
+
+Schedule control:
+
+- `set_empic_schedule!(state; species_stride)` replaces future dividing
+  strides. The field substep count and last accepted species intervals stay
+  fixed at that boundary.
+- The persistent proposal keywords of `set_empic_schedule!` change future
+  event selections. Pending kick deadlines stay fixed.
+- `variable_dt=true` at construction enables `step!(state, species, h)`, which
+  sets the next macro interval (`dt` stays the default). In unscheduled and
+  dividing modes the field interval is `h/n_sub`; the prior accepted intervals
+  still set the incoming half-levels. Persistent events keep their absolute
+  deadlines, including ones on or beyond the new macro boundary.
 
 ## Full-time projected Euler–Heun
 
-Construct the inner `EMPIC` with a persistent nominal calendar and a closed
-`error_control` configuration. The full-time controller admits CIC or TSC.
+Build the inner `EMPIC` with a persistent nominal calendar and a closed
+`error_control` configuration (CIC or TSC only):
 
 ```julia
 inner = EMPIC(grid, species; background_charge=0, neutrality=:require,
@@ -94,114 +103,88 @@ init!(state, species)
 step!(state, species, dt)
 ```
 
-Let `r = 1 - |v|²/c²`. The reduced radial momentum derivative per unit
-particle mass is `-K χ² v/r`. The radial derivative of `p = v/sqrt(r)`
-gives the velocity derivative `-K χ² sqrt(r) v`. Both force evaluations
-add this term to the exact Lorentz increment before rounding the complete
-velocity. They use the gathered fields and represented velocity from the
-origin and projected Euler states, respectively. The drag participates in
-the Euler/Heun position, velocity and field comparison that accepts or halves
-an interval. The controller deposits actual stage velocities, including
-the Euler velocity with drag, and projects the currents against represented
-branches. Both particle velocity and magnetic field are synchronized.
+Let `r = 1 − |v|²/c²`. The reduced momentum derivative per unit mass is
+`−K χ² v/r`; for `p = v/sqrt(r)` this is the velocity derivative
+`−K χ² sqrt(r) v`. Both force evaluations (origin and projected Euler state)
+add this term to the exact Lorentz increment before the velocity is rounded.
+The drag therefore takes part in the Euler/Heun comparison that accepts or
+halves an interval, and in the deposited stage currents.
 
-For each stage of represented duration `h`, the external momentum receipt
-per marker is `h * m*w * K χ² * v/r`. The energy receipt contracts the same
-momentum derivative with that stage's velocity, giving
-`h * m*w * K χ² * |v|²/r`. The accepted Heun receipt averages the two
-stage contributions and sums over markers and accepted intervals. These
-are exact rational receipts of the quadrature. They are separate from
-electric particle work and from the measured kinetic energy change.
-The field, particle and coupling defects sum to represented total energy
-change plus the radiation sink. Rejected trials add no sink and retain
-their replayable reason, location and work counters. `radiation_ledger`
-returns signed momentum and nonnegative energy for the latest macro
-interval and all accepted intervals.
+For a stage of represented duration `h`, the receipts per marker are
+
+```text
+momentum  h · m·w · K χ² · v/r
+energy    h · m·w · K χ² · |v|²/r
+```
+
+The accepted Heun receipt averages the two stages and sums over markers and
+accepted intervals. These exact rational receipts are separate from electric
+particle work and from the measured kinetic-energy change. Field, particle and
+coupling defects sum to the represented total-energy change plus the radiation
+sink. Rejected trials add no sink and keep their replayable reason, location
+and work counters.
 
 `set_empic_schedule!(state; error_control=...)` changes future controller
-proposals. The historical controller, actual represented inner durations,
-and configured radiation coefficients determine replay. The exact source
-clock follows the controller's requested interval boundaries. The
-controller separately reports represented elapsed time and the public time
-built from its actual accepted intervals.
+proposals only. The source clock follows the controller's requested interval
+boundaries.
 
 ## Mechanical accounting for staggered drag
 
-For each marker let `v₀` and `v₁` be the represented velocities immediately
-before and after the drag operation, with `sᵢ = |vᵢ|²` and
-`rᵢ = sqrt(1 - sᵢ/c²)`. Using the original marker weight and physical mass,
-the signed sink receipt is
+For each marker, let `v₀` and `v₁` be the velocities just before and after
+drag, `sᵢ = |vᵢ|²` and `rᵢ = sqrt(1 − sᵢ/c²)`. With the marker weight `w` and
+physical mass `m`:
 
 ```text
 ΔK = (m*w) * (s₀ - s₁) / (r₀*r₁*(r₀ + r₁))
 ΔP = (m*w) * (v₀ - v₁)/r₀ + v₁*ΔK/c²
 ```
 
-These are the local kinetic energy and momentum losses from the drag.
-The formulas eliminate subtraction of separately rounded Lorentz energies.
-The ledger resolves exact velocity differences and relativistic gaps from
-the stored IEEE operands, rounds the roots and per-marker receipt at a
-private 256-bit precision, and sums the resulting dyadic receipts exactly.
-Its `last` and `total` records each contain `energy` and signed 3V `momentum`.
-The electromagnetic diagnostics also report the ledger and source clock.
-The mechanical sink measures the represented drag map separately from the
-Lorentz kick and field update. It supplies no radiation spectrum, photon
-transport, electromagnetic recoil field or conservation certificate for an
-entire field–particle step.
+This avoids subtracting separately rounded Lorentz energies. The ledger uses
+exact velocity differences from the stored values, rounds the roots and each
+per-marker receipt at 256-bit precision, and sums the resulting dyadic values
+exactly.
+
+`radiation_ledger(state)` returns `(last, total)`, each with a nonnegative
+`energy` and a signed 3-vector `momentum`. `electromagnetic_diagnostics` adds
+`radiation`, `source_clock` and, for variable intervals, `source_phase`.
+
+The sink measures the drag map only. It provides no radiation spectrum, photon
+transport, electromagnetic recoil field, or conservation certificate for a
+whole field–particle step.
 
 ## Failure and restart
 
-The stage holds the predicted positions, velocities, charge/current and
-Maxwell fields in the canonical private EMPIC candidate. The source receipt,
-clock and physical state publish together after the complete interval has
-passed. A rejected source or field operation preserves the prior public
-state and ledger. Reuse restarts from the public boundary. Source evaluation
-is deterministic and contained within the field and particle transaction.
+`save_checkpoint` and `archive_run` store the relativistic collection
+checkpoint, the coefficients, the constructor interval, the completed source
+clock and the ledger. Pass `rng_seed` to `archive_run` for provenance.
 
-`save_checkpoint` and `archive_run` store the canonical relativistic
-collection checkpoint, fixed source coefficients, constructor interval,
-completed source clock and ledger. The fixed unscheduled one-interval policy
-retains schema 1.
-Subcycled or dividing policies use schema 2, which checks the fixed macro
-and fast durations, the original nested schedule and the count of actual
-field intervals represented by the saved clock.
-Fixed persistent radiation uses schema 3 and carries the nested exact event
-calendar, represented field time, pending kicks and mechanical ledger.
-The exact time must equal the accepted macro count times its original
-macro duration. The latest ledger receipt is zero when the saved event
-report contains no kick with a positive radiation coefficient.
-Restore requires the same configuration and ordered population counts and
-q/m. The field clock must match the fixed sequence of represented timesteps.
-Restore preserves the saved staggered fields and current along with the ledger and prepares future candidates from that state. The serialized ledger
-is completed history. The prior source inputs cannot be reconstructed from
-the saved endpoint alone. Pass `rng_seed` to the archive API for provenance.
+| Schema | Source policy | Used for |
+| --- | --- | --- |
+| 1 | `:post_lorentz_pre_drift` | fixed `dt`, `n_sub = 1`, no schedule |
+| 2 | `:post_due_lorentz_pre_drift` | fixed `dt`, subcycled or dividing strides |
+| 3 | `:post_persistent_kick_pre_drift` | fixed `dt`, persistent events |
+| 4 | `:variable_post_due_lorentz_pre_drift` | `variable_dt`, unscheduled or dividing |
+| 5 | `:variable_post_persistent_kick_pre_drift` | `variable_dt`, persistent events |
+| 6 | `:full_time_projected_euler_heun_radiation` | full-time controller, fixed or variable |
 
-The implementation has been source-reviewed. Numerical and restart behavior
-still require independent acceptance, including zero-source equivalence,
-field-coupled cooling and current, changes in dividing strides, rollback,
-and interval refinement. Persistent tests also need due kicks on both
-sides of a macro boundary, a macro interval without kicks and continuation
-with pending deadlines.
+Restore checks:
 
-Variable unscheduled/dividing radiation uses schema 4. The source stores the
-prior public clock and both exact endpoints of the latest accepted interval.
-Restore replays the `n_sub` represented additions from the saved public clock
-and checks their exact elapsed duration separately. Variable persistent
-radiation uses schema 5. It matches both exact endpoints and the prior public
-clock to the nested event report. Both policies expose these clocks as
-`source_phase` in the electromagnetic diagnostics. Previous accepted steps
-contribute to the retained exact clock, with the latest macro phase available
-for replay. Fixed and variable restores require the matching constructor policy.
-Variable-interval radiation also needs independent source-current refinement
-and restart cases with mixed intervals.
+- the same configuration, ordered population counts and `q/m`, and the
+  matching fixed or variable constructor policy;
+- schemas 1–3: the field clock matches the fixed sequence of represented
+  intervals; schema 3 also checks the nested event calendar and pending kicks;
+- schemas 4–5: the saved `source_phase` (prior public clock and both exact
+  endpoints of the latest interval) replays against the field clock or the
+  nested event report;
+- schema 6: accepted field and particle stages and their work receipts are
+  replayed, rejected trials are rechecked with the same radiation force, and
+  the ledger, controller and sources must agree before publication.
 
-Full-time radiation uses schema 6 for fixed or variable macro intervals.
-It binds the source mode and coefficients to the wrapped full-time phase.
-Restore replays accepted field and particle stages and their work receipts,
-and rechecks rejected trials with the same radiation force. The saved
-radiation ledger, accepted error controller, and full-time particle and
-field sources must agree before publication. Ordinary full-time EMPIC
-checkpoints and staggered radiation schemas 1–5 retain their layouts.
-Runtime qualification includes zero-source equivalence, radiation-current
-coupling, signed momentum and energy quadrature, halving and late rollback,
-and fixed and variable restart with pending nominal deadlines.
+The saved ledger is completed history; earlier source inputs cannot be rebuilt
+from the endpoint.
+
+Source: [`src/integrators/radiating_empic.jl`](../src/integrators/radiating_empic.jl),
+[`src/io/radiating_empic_checkpoint.jl`](../src/io/radiating_empic_checkpoint.jl).
+No test file exercises `RadiatingEMPICStepper` yet; status is tracked in the
+[support matrix](OPENCODE_SUPPORT_MATRIX.md). The frozen-rate factor's error
+bound is in [RADIATION_FORCE_SPAN_PLAN.md](RADIATION_FORCE_SPAN_PLAN.md).

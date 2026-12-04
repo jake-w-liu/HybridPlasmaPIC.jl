@@ -1,670 +1,443 @@
 # Persistent adaptive Yee hybrid PIC
 
-`AdaptiveYeeHybridPIC(mesh, magnetic, ions, nq; dt, edge_atol, face_atol,
-position_atol, velocity_atol, max_iterations, max_orbit_iterations,
-resistivity=nothing, electron_heat=nothing, electron_diffusivity=nothing,
-electron_heat_flux_cap=nothing, electron_pressure=nothing,
-electron_diffusion_substeps=nothing)`
-owns the completed state of the
-[coupled adaptive Hall and ion step](ADAPTIVE_YEE_HYBRID_STEP.md).
-The domain is fully periodic. The closure uses normalized
-unit magnetic permeability. Supply a strictly positive fixed ion charge
-density as a scalar or a vector in canonical leaf order. To recompute
-density during each coupled solve, pass
-[`AdaptiveYeePathIonDensity(background)`](ADAPTIVE_YEE_PATH_ION_DENSITY.md).
-That policy uses the accepted ion trajectories to accumulate exact
-charge weighted by each leaf's fraction of the interval. It divides by the
-leaf volume and adds the specified positive background.
-Ion records, face fluxes and solve controls follow the coupled step's
-admission rules. The constructor starts at time and step zero with a
-stationary nodal deposit, zero applied electric field and an empty receipt.
+`AdaptiveYeeHybridPIC` evolves the magnetic field and a population of
+kinetic ions together on a fixed, fully periodic adaptive Yee complex
+(`CartesianAMRHierarchy{3}` in `Float32` or `Float64`). The electron
+closure is an ideal or resistive Hall law in normalized units with unit
+magnetic permeability. Optional extras are a passive per-leaf electron heat
+reservoir with several diffusion laws, external heating, and a barotropic
+electron pressure.
 
-`step!(model)` advances at the configured positive represented duration
-`model.dt`. An explicit `step!(model, dt)` checks that a positive interval
-represents the same duration. A zero interval, including signed zero,
-preserves the previous accepted fields, clock, current and receipt. Successful
-positive steps replace one complete phase after the original coupled checks,
-including agreement of the new initial nodal charge with the previously
-accepted charge. If the solve or clock cannot advance, the accepted state
-remains available for inspection or retry.
+Source: `src/models/adaptive_yee_hybrid_pic.jl`,
+`src/models/adaptive_yee_hybrid_regrid.jl`,
+`src/fields/adaptive_yee_hybrid_step.jl`,
+`src/fields/adaptive_yee_path_ion_density.jl`,
+`src/fields/adaptive_yee_hybrid_pressure.jl`,
+`src/io/adaptive_yee_hybrid_checkpoint.jl`,
+`src/io/adaptive_yee_hybrid_archive.jl`.
 
-`adaptive_yee_hybrid_state(model)` returns detached copies of the clock,
-fixed duration, exact face fluxes, stored applied electric edge field and
-ordered ion records. It also returns the latest lifted `paths`,
-`current` with both nodal charge vectors and the integrated edge impulse,
-and the signed work `receipt`. With path density, the snapshot includes
-the exact `live_leaf_charge` and the `ion_charge_density` used by the
-accepted Hall solve. The clock uses repeated additions in the
-mesh precision. The model serializes operation ownership across stepping,
-regridding, inspection and checkpoint IO. An overlapping operation raises
-an error.
+```julia
+model = AdaptiveYeeHybridPIC(mesh, magnetic, ions, nq;
+    dt, edge_atol, face_atol, position_atol, velocity_atol,
+    max_iterations, max_orbit_iterations,
+    resistivity = nothing,
+    electron_heat = nothing,
+    electron_diffusivity = nothing,
+    electron_heat_flux_cap = nothing,
+    electron_heat_power_density = nothing,
+    electron_heat_envelope = nothing,
+    electron_pressure = nothing,
+    electron_diffusion_substeps = nothing)
+step!(model)                       # one step of model.dt
+state = adaptive_yee_hybrid_state(model)
+regrid!(model, new_mesh)
+```
+
+## Inputs
+
+- `magnetic` holds the exact face fluxes on `mesh`.
+- `ions` is a one-based vector of records
+  `(position=x, velocity=v, charge=q, mass=m)`. `x` and `v` are Cartesian
+  triples in mesh precision, and `x` starts in the canonical periodic box.
+  `q` is the represented macrocharge, which may be signed or zero. `m` is
+  the positive macromass. Scale charge and mass by the same macro weight.
+  The Lorentz coefficient is the exact ratio `q/m`, and deposition uses the
+  same stored `q`.
+- `nq` is the ion charge density in the Hall row. Pass a strictly positive
+  scalar, a per-leaf vector in canonical leaf order, or
+  `AdaptiveYeePathIonDensity(background)` (see
+  [Path-derived ion density](#path-derived-ion-density)).
+- The four tolerances are finite, nonnegative absolute limits in units of
+  electric line integral, magnetic flux, length and speed. Both iteration
+  budgets must be in `1:(typemax(Int)-1)`.
+- `resistivity` is an optional fixed nonnegative scalar or per-leaf
+  profile.
+
+## Coupled step
+
+`adaptive_yee_hybrid_step(operator, coupling, magnetic, ions, nq, dt;
+edge_atol, face_atol, position_atol, velocity_atol, max_iterations,
+max_orbit_iterations, leaf_joule_work=false, electron_pressure=nothing)`
+is the single-step engine that the model wraps. It is exported for
+one-off use. Pass an `AdaptiveYeeHallInduction` and an `AdaptiveYeeCoupling`
+built on the same canonical mesh. Inputs are read-only, and a rejected call
+leaves them untouched.
+
+Let `h` be the stored duration, `C` the oriented edge-to-face curl and `M₂`
+the magnetic Hodge. The outer fixed point starts from zero electric field.
+Each trial uses one electric edge vector `e` stored in mesh precision:
+
+```text
+b₁    = b₀ - h C e
+b_mid = (b₀ + b₁)/2
+```
+
+Every ion is advanced by the
+[prescribed orbit solve](ADAPTIVE_MAXWELL_SOURCED.md#prescribed-periodic-ion-orbit)
+at `e` and `b_mid`, gathering along its straight lifted trajectory,
+including periodic windings. The trajectories are deposited with
+`adaptive_yee_deposit_current`. The edge impulse divided by `h` is the weak
+ion current `w_i`. The
+[adaptive Hall row](ADAPTIVE_YEE_HALL_INDUCTION.md#compatible-field-equation)
+then gives `e_ideal` and `f_B = -C e_ideal`. The residuals are
+
+```text
+r_E = e - e_ideal
+r_B = b₁ - b₀ - h f_B          (identity: r_B = -h C r_E)
+```
+
+and `‖r_E‖∞`, `‖r_B‖∞` must meet `edge_atol` and `face_atol`. The edge test
+also constrains curl-free electric errors that would change the ion force
+without changing `b`. Once a candidate converges, the step recomputes the
+orbits, deposit, Hall row and residuals from the original state. It then
+checks nodal continuity, leaf magnetic divergence and the exact identity
+`r_B = -h C r_E`. The ion electric work must equal `h w_iᵀ e`, and the
+signed energy identity is
+
+```text
+ΔW_B + Σ ΔK = (M₂ b_mid)ᵀ r_B + h w_iᵀ r_E + Σ (m v̄ · r_v + q E_avg · r_x)
+```
+
+with `r_v` the orbit velocity residual and `r_x = h v̄ - Δx`. The result
+holds the exact `magnetic` fluxes, the stored `electric` edge field,
+detached `ions`, their `orbits`, the deposited `current` and a work
+`receipt`. The receipt holds the face, edge, velocity and drift residual
+work, the endpoint energies and the maximum field residuals.
+
+With nonzero resistivity, Faraday uses the total electric cochain. The ion
+kick gathers the difference with the resistive cochain, which applies
+electron-ion friction with the same gather. The result adds
+`ohmic.electric` and nonnegative `ohmic.joule_work`, and Joule work enters
+the energy balance. `leaf_joule_work=true` adds the per-leaf vector
+`h η[k] J[k]ᵀ M₁[k] J[k]`, whose sum equals `ohmic.joule_work`. This option
+requires resistivity.
+
+A zero duration keeps the input fields and ions. It returns the stationary
+nodal deposit with zero impulse, zero work, zero applied electric field and
+`nothing` for the residual norms. A positive duration must stay positive
+and finite in mesh precision. The call is rejected on failed admission, an
+unsuccessful orbit solve, nonfinite storage, stagnation or an exhausted
+iteration budget.
+
+## Path-derived ion density
+
+`AdaptiveYeePathIonDensity(background)` takes a finite, strictly positive
+background charge density, either a scalar or a per-leaf vector. In each
+coupled trial the leaf density comes from the trial's own lifted
+trajectories:
+
+```text
+Q_live[ℓ] = Σ_p q[p] f[p,ℓ]
+nq[ℓ]     = background[ℓ] + Q_live[ℓ] / V[ℓ]
+```
+
+Here `f[p,ℓ]` is the fraction of ion `p`'s path spent in leaf `ℓ` and
+`V[ℓ]` is the exact leaf volume. Residence comes from the same periodic
+seam and conforming fan traversal as the Whitney deposit, so a path on an
+interface belongs to the canonical fan owner. A stationary ion belongs to
+the leaf selected by canonical point ownership. Each ion's fractions sum
+exactly to one. The live leaf charge must equal both the macrocharge sum
+and each endpoint's total nodal charge. Every leaf's total density must
+stay strictly positive. The background carries no ion current. The step
+result and model snapshot add `ion_charge_density` and `live_leaf_charge`
+in canonical leaf order.
+
+## Model lifecycle
+
+The constructor starts at time and step zero with a stationary nodal
+deposit, zero applied electric field and an empty receipt.
+
+- `step!(model)` advances by `model.dt`. `step!(model, dt)` requires a
+  positive `dt` that represents the same duration. A zero interval,
+  including `-0.0`, changes nothing. A successful step also checks that its
+  initial nodal charge matches the previously accepted charge. A failed
+  step leaves the accepted state in place.
+- `adaptive_yee_hybrid_state(model)` returns a detached copy of `time`,
+  `step`, `dt`, `magnetic`, `electric`, `ions`, `paths`, `current` and
+  `receipt`, plus the optional records described below. The clock is a
+  repeated sum in mesh precision.
+- Stepping, regridding, inspection and checkpoint IO take an exclusive
+  busy flag. An overlapping call raises an error.
 
 ## Electron Joule heat
 
-Set `electron_heat` to a nonnegative initial energy density and enable
-resistivity or diffusion. The heat density may be uniform or indexed by
-canonical leaf. The model multiplies it by the exact leaf volume and stores
-extensive energy. If resistivity is active, each accepted step adds the local
-Whitney Joule work from the same current used by the field solve. The sum of the
-increments equals `ohmic.joule_work` exactly. Together with the magnetic
-and ion kinetic changes it closes the existing signed residual-work
-identity. This Joule reservoir is passive.
+Set `electron_heat` to a nonnegative initial energy density, either uniform
+or per leaf. The model stores extensive energy (density × exact leaf
+volume). The reservoir must be fed by resistivity, diffusion or external
+power, otherwise the constructor rejects it. With resistivity, each step
+adds the per-leaf Whitney Joule work of the accepted current. The
+increments sum exactly to `ohmic.joule_work`. The reservoir is passive and
+does not feed back on the fields or ions.
 
-The snapshot includes `electron_heat.energy` and
-`electron_heat.deposited` in canonical leaf order, together with
-`electron_heat.previous` at the start of the latest physical step.
-The initial snapshot has zero deposits and no predecessor.
+The snapshot field `electron_heat` holds `energy`, `deposited` and
+`previous` (the energy at the start of the latest physical step), all in
+canonical leaf order.
 
 ## Barotropic electron pressure
 
-Set `electron_pressure=κ` with a finite positive coefficient to enable
-`p = κ n²/2` in normalized charge-density units. This option uses ideal
-Hall and `AdaptiveYeePathIonDensity` on a periodic hierarchy. It
-uses its own electron energy. Omit the separate heat reservoir,
-diffusion and power source. An exact zero coefficient selects the
-original pressureless step.
+`electron_pressure=κ` with finite `κ > 0` enables `p = κ n²/2`. It requires
+ideal Hall (no resistivity) and `AdaptiveYeePathIonDensity`, and it cannot
+be combined with `electron_heat`. `κ = 0` selects the pressureless step.
 
-The existing Whitney nodal shapes give exact positive lumped volumes
-`Vᵥ`. Each tetrahedron contributes one quarter of its volume through
-each local nodal lift. The same weights integrate the fixed background
-into its nodal charge `Qbgᵥ`. At each endpoint, the actual deposited
-live charge supplies `nᵥ = (Qᵥ+Qbgᵥ)/Vᵥ`. Both endpoint densities must
-be positive. The Hall normalization continues to use its independently
-assembled positive leaf path density. The persistent model reuses the
-exact nodal volumes and background charge on the accepted hierarchy.
-
-The pressure contribution to the synchronized edge-field target is the
-negative gradient of `κ*(n_before+n_after)/2`. Its exact curl and its
-work against the Ampère current vanish. Along the accepted ion paths,
-`Q_after-Q_before = Gᵀ*I` for the **integrated** edge impulse `I`.
-Consequently the pressure target's work on the ions is the negative
-change of the exact electron energy `κ*sum(Vᵥ*nᵥ²)/2`. The edge residual
-accounts separately for the represented electric solve, including any
-rounding of the total electric field. The reported coupled energy
-includes magnetic energy, ion kinetic energy and barotropic electron
-energy, with the same field and orbit residual-work terms.
-
-The detached snapshot's `electron_pressure` record includes the exact
-gradient cochain, before and after electron energies, pressure target
-work on the ions and the total coupled energy change. Initialization
-computes stationary electron energy from the loaded charge.
+Whitney nodal shapes give exact lumped nodal volumes `Vᵥ`, with each
+tetrahedron contributing a quarter of its volume to each vertex. The same
+weights give the background nodal charge `Qbgᵥ`. The endpoint nodal
+density is `nᵥ = (Qᵥ + Qbgᵥ)/Vᵥ` and must be positive. The pressure term
+added to the edge-field target is `-G(κ (n_before + n_after)/2)`, where `G`
+is the gradient. Its curl and its work against the Ampère current vanish.
+Because `Q_after - Q_before = Gᵀ I` for the integrated edge impulse `I`,
+the pressure work on the ions equals minus the change in electron energy
+`U = κ Σ Vᵥ nᵥ²/2`. The reported coupled energy adds `U` to the magnetic
+and ion kinetic energy. The snapshot's `electron_pressure` record holds the
+gradient cochain, `U` before and after, the pressure work on the ions and
+the total coupled energy change.
 
 ## Electron heat diffusion
 
-With the heat reservoir enabled, set `electron_diffusivity` in units of
-length squared per time. Supply a finite nonnegative scalar for isotropic
-diffusion or a tuple in Cartesian axis order for fixed diagonal diffusion.
-Equal entries select the scalar policy. Omission or all-zero coefficients
-select Joule heating alone. The thermal law uses a fixed,
-uniform heat capacity per unit volume, so temperature is proportional to the
-leaf energy density `u_i=E_i/V_i`. A diffusion step follows the accepted Joule
-deposit and uses its resulting energy densities simultaneously.
+`electron_diffusivity` needs the heat reservoir and runs with or without
+resistivity. Heat capacity per volume is fixed and uniform, so temperature
+is the energy density `u_i = E_i/V_i`. Diffusion runs after the Joule
+deposit and any external heat, and it uses that state for all transfers.
+The snapshot's `electron_diffusion` vector holds the net energy moved into
+each leaf in the latest step. It is zero after construction or a regrid.
 
-An interior face segment or periodic seam with area `A` transfers
-`h κₐ A (u_i - u_j) / d` from its left leaf `i` to its right leaf `j`.
-Here `a` is the face normal axis and `d` is the sum of the two normal
-half-widths. An axis with zero coefficient has zero transfer. At a refinement interface,
-each positive-area fine segment contributes once. The sum of the paired
-increments is exactly zero. A seam joining a leaf to itself contributes no
-exchange. This is a two-point cell-mean flux using the projected normal
-distance. Accuracy for transverse gradients across refinement interfaces
-remains to be qualified.
+**Scalar or diagonal.** Pass a nonnegative scalar or an `(κx, κy, κz)`
+tuple. Equal entries are the scalar policy. Zero coefficients mean Joule
+heating only. A face segment or periodic seam with area `A` moves
+`h κₐ A (u_i - u_j)/d` from leaf `i` to leaf `j`. Here `a` is the normal
+axis and `d` is the sum of the two normal half-widths. At a refinement
+interface each fine segment contributes once, and a self-seam contributes
+nothing. Every leaf must satisfy
 
-The configured interval is accepted only when every leaf satisfies
-`h Σ_f κ_axis(f) A_f / d_f ≤ V_i`, summed over the faces of leaf `i`. The normalization gives a convex
-combination of the post-Joule densities, preserving their range and
-nonnegative energies. A remesh that violates this bound is rejected before
-publication. Diffusion introduces no extra source term in the field or ion
-advance. The detached `electron_diffusion` vector records the net signed
-energy transferred into each leaf. It is zero in an initialized or pending
-remesh phase. `last_physical_electron_diffusion` preserves the previous
-physical step's transfer on the original hierarchy.
+```text
+h Σ_f κ_axis(f) A_f / d_f ≤ V_i
+```
 
-Diffusion also runs with zero or omitted resistivity. In that mode all leaf
-Joule deposits are zero, and the field and particle advance uses the ideal
-Hall operator. Raw and archive schemas 16 and 17 replay the passive heat
-transfer with prescribed or path-derived ion density. Schema 18 replays
-the remesh phase. These schemas accept uniform or regional diffusivity.
+so the update is a convex combination that conserves energy exactly and
+keeps densities in range. The bound is checked at construction, regrid
+and restore, and a violation is rejected. This two-point flux has unqualified accuracy for
+transverse gradients across refinement interfaces.
 
 ### Fixed regional diffusivity
 
-A vector supplies one scalar or three directional diffusivities per leaf in
-canonical order. The coefficients are fixed in space. A face normal to an axis
-uses the two half-cell thermal resistances `w_left / (2 κ_left)` and
-`w_right / (2 κ_right)` for that axis. The face transmits `h A` divided by
-their sum. Either zero coefficient insulates the face, and a wholly insulating
-vector disables diffusion. The positivity bound uses these actual face weights.
+A vector gives one scalar or one 3-tuple per leaf. A face combines the
+half-cell resistances `w_l/(2κ_l) + w_r/(2κ_r)` and transmits `h A` divided
+by their sum. A zero coefficient on either side insulates the face. On
+regrid, refined leaves inherit the parent region, and coarsening requires
+each new leaf to lie in one region. Equal sibling profiles combine at their
+parent.
 
-The model combines equal sibling profiles at their common parent. Refinement
-inherits the enclosing region's coefficients. Coarsening requires each new
-leaf to fit in one canonical region. With nonzero resistivity, raw and archive
-schemas 13 and 14 retain the regional coefficients and replay the latest
-transfer. Schema 15 also replays the pending remesh sequence. Construct the restore target on
-the saved mesh with equivalent per-leaf coefficients. The canonical regions
-match even when the original mesh has a different refinement.
-
-For two unit cubes on a periodic x axis with coefficients `(1,0,0)` and
-`(4,0,0)`, interval `1/4`, initial energies `(1,0)`, and zero Joule work,
-the two x faces each transfer `2/5`. The final energies are `(1/5,4/5)`.
-The same setup with either normal coefficient zero leaves the initial
-energies intact. Hosted qualification of these controls and remesh replay
-remains open.
+Worked example: two unit cubes on a periodic x axis with `(1,0,0)` and
+`(4,0,0)`, `h = 1/4`, energies `(1,0)` and no Joule work. Each x face moves
+`2/5`, giving `(1/5, 4/5)`.
 
 ### Bounded Spitzer diffusivity
 
-Pass a named tuple as `electron_diffusivity` to use a single scalar
-Spitzer law on every leaf.
-
 ```julia
-diffusivity = (
+electron_diffusivity = (
     reference_temperature = 1,
     reference_diffusivity = 1//8,
     maximum_diffusivity = 1//2,
 )
 ```
 
-The three values must be finite and positive, and the maximum must be
-at least the reference diffusivity. Temperature uses the fixed-capacity
-normalization `θ=E/V`, so supply the reference temperature in those same
-units. Both diffusivities have units of length squared per time.
-The law evaluates `κ=min(κ_max, κ_ref*(θ/θ_ref)^(5/2))` after the accepted
-Joule deposit. Below the cap it uses a downward-rounded mesh-precision
-mantissa for the power factor with an exact rational scale.
-
-The default `discretization=:cell_resistance` evaluates the law on each
-leaf and combines the two half-cell resistances. At zero temperature the
-coefficient is zero. A face adjoining a cold leaf is insulating until
-Joule deposition or a remesh adds heat to the leaf. All face transfers use the
-same post-Joule snapshot, including at refinement interfaces and periodic
-seams. The fixed positivity bound uses `κ_max` on both halves of each
-face. Lower actual diffusivity and the optional face flux cap only reduce
-those weights. The paired transfers preserve the post-Joule energy sum
-and keep leaf densities within their post-Joule range.
-
-Schemas 22 and 23 bind this law for prescribed and path-derived ion density.
-They retain the original heat input and replay the Joule deposit and
-nonlinear transfer. Schema 24 replays the physical origin and remesh
-sequence. Each remesh transfers heat by exact overlap and rebuilds the
-fixed positivity bound from the same maximum diffusivity. These schemas
-also accept the existing face flux cap.
+All three values are finite and positive, and `maximum ≥ reference`
+diffusivity. With `θ = E/V`,
+`κ = min(κ_max, κ_ref (θ/θ_ref)^(5/2))`. Below the cap the power factor is
+a downward-rounded mesh-precision mantissa times an exact rational scale.
+The default `discretization=:cell_resistance` evaluates `κ` per leaf and
+combines half-cell resistances, so a face next to a cold leaf
+(`θ = 0`, so `κ = 0`) is insulating. The positivity bound uses `κ_max` on
+both sides. The actual `κ` and the optional flux cap only shrink the
+weights.
 
 #### Cold leaves with interpolated face temperature
 
-Add `discretization=:face_temperature` to the Spitzer tuple to allow heat
-flow into initially cold leaves. Write `w_l,w_r` for the left and right
-cell widths normal to a face segment. Interpolation between the two cell
-centers gives `θ_f=(w_r θ_l+w_l θ_r)/(w_l+w_r)`. A single scalar
-coefficient `κ(θ_f)` then supplies the transfer
-`2h A κ(θ_f)(θ_l-θ_r)/(w_l+w_r)`. Both temperatures and the diffusivity
-come from the same post-Joule state. The optional face cap still applies.
-
-With a hot and cold neighbor the face temperature is positive, so the
-face carries heat toward the cold cell. Since `0 ≤ κ(θ_f) ≤ κ_max`, the
-same bound on total outgoing weights gives a convex update of each leaf
-temperature. Opposite signed increments on the common face give exact
-conservation of total heat. Schemas 25 and 26 replay this policy for
-prescribed and path-derived ion density. Schema 27 replays a completed
-remesh with the same policy and positivity check. Cold-front convergence,
-including at refinement interfaces, still needs independent qualification.
+`discretization=:face_temperature` evaluates one coefficient at
+`θ_f = (w_r θ_l + w_l θ_r)/(w_l + w_r)` and moves
+`2h A κ(θ_f)(θ_l - θ_r)/(w_l + w_r)`. A hot–cold face therefore conducts
+heat into the cold leaf. Since `0 ≤ κ(θ_f) ≤ κ_max`, the same bound keeps
+the update convex and conservative. Worked example: two unit leaves with
+`θ = (1, 0)`, `h = 1/4`, `θ_ref = 1/2` and `κ_ref = κ_max = 1`. Each common
+face moves `1/4`, or `1/8` with cap `1/2`. Cold-front convergence is not
+qualified.
 
 ### Prescribed external electron heat
 
-Set `electron_heat_power_density` to a nonnegative scalar or a 3D array
-with shape `mesh.nbase`. Every refined leaf inherits the power density
-of its base cell. Supply the initial reservoir with `electron_heat`, which
-may be zero. An all-zero source uses the existing configuration.
+`electron_heat_power_density` is a nonnegative scalar or an array of size
+`mesh.nbase`. Refined leaves inherit their base cell's value. Each step adds
+exactly `dt · V_leaf · power` to each leaf, after the Joule deposit and
+before diffusion. It needs the heat reservoir but no resistivity or
+diffusion, and an all-zero source is ignored. The snapshot field
+`electron_external_heat` holds `power_density`, `next_leaf_supply`,
+`last_supply` and `cumulative_supply`. A regrid rebuilds the per-leaf
+supply from the base profile. Regrids and rejected steps add no heat.
 
-The accepted interval of represented length `dt` adds exactly
-`dt * leaf_volume * power_density` to each leaf after Joule deposition
-and before any diffusion. The Joule receipt still measures only Ohmic
-work. The external source can operate with zero resistivity and zero
-diffusivity. The heat remains in the passive reservoir.
-
-`adaptive_yee_hybrid_state(model).electron_external_heat` reports the
-base profile, `next_leaf_supply` in canonical leaf order, the latest
-physical step's total supply and the exact cumulative supply. A remesh
-rebuilds the per-leaf supply from the original profile and preserves the
-total per step. Remeshing and rejected steps add no heat.
-
-Schemas 31 and 32 bind the original power profile and replay the
-latest heat update with either density policy. Schema 33 also
-replays the pending mesh sequence. Restore requires the same
-external power and, when active, the same diffusion and resistivity.
-
-Use `electron_heat_envelope=(times=(0, 1, 2), gains=(0, 1, 0))` to apply
-a nonnegative piecewise-linear pulse with zero gain outside its knots.
-The source integrates the pulse at exact represented times
-`(step-1)*Q(dt)` and `step*Q(dt)`. The prefix integral accounts for
-knot crossings even within one macro interval. Diagnostics derive the
-last and cumulative deposited energy from that integral. The example
-applies one unit of exposure time on its full interval. With a unit
-cell, power density 2 and `dt=1/2`, the four additions are
-`1/4, 3/4, 3/4, 1/4`.
-
-Pulsed sources use schemas 34–36. They retain the represented knot times
-and gains alongside the base-cell power profile and replay the latest
-step and any remesh. A pending remesh preserves the pulse time and
-cumulative supply.
+`electron_heat_envelope=(times=..., gains=...)` scales the source by a
+nonnegative piecewise-linear pulse that is zero outside its knots. The
+pulse is integrated exactly over each interval
+`[(step-1)dt, step·dt]`, including knot crossings. Worked example:
+`times=(0,1,2)`, `gains=(0,1,0)`, unit cell, power 2 and `dt = 1/2` give
+additions `1/4, 3/4, 3/4, 1/4`.
 
 ### Constant tensor transport
 
-Use a symmetric positive-semidefinite Cartesian tensor and a physical
-displacement `δ` no larger than half the shortest period.
-
 ```julia
-electron_diffusivity = (
-    tensor = ((1, 1, 0), (1, 1, 0), (0, 0, 0)),
-    displacement = 1,
-)
+electron_diffusivity = (tensor = ((1, 1, 0), (1, 1, 0), (0, 0, 0)), displacement = 1)
 ```
 
-An exact LDLᵀ factorization expresses the tensor as
-`K = Σ a_s u_s u_sᵀ`, with `a_s > 0` and `max(abs, u_s) = 1`.
-For each direction the method translates the source leaf by `δ*u_s`
-on the periodic mesh. An intersection of volume `V` with a destination
-leaf provides one symmetric exchange weight `dt*a_s*V/δ²`. Its heat
-transfer is that weight times the difference between the two original
-post-Joule heat densities. Each signed transfer appears with opposite
-signs in the two leaves. With a cap, the projected area used for this
-link is `V/δ`. A zero tensor selects the ordinary nondiffusive policy.
-
-Every leaf must have total incident weights no larger than its volume.
-This gives a convex density update, including for initially cold leaves.
-Total heat and uniform density are preserved exactly. On a uniform
-grid aligned with the shift, the unlimited update is a centered second
-difference along each direction. On a refined mesh the shifts are
-projected onto piecewise-constant leaf averages. Check joint mesh and
-displacement refinement to assess convergence to local tensor diffusion.
-The tensor is fixed in the Cartesian frame.
-
-Schemas 28 and 29 bind the tensor and displacement with prescribed and
-path-derived density. Schema 30 replays the translated overlap stencil
-and positivity admission on each historical hierarchy in a pending regrid.
+The tensor is symmetric positive semidefinite and fixed in the Cartesian
+frame. `δ` is at most half the shortest period. An exact LDLᵀ gives
+`K = Σ a_s u_s u_sᵀ` with `a_s > 0` and `max(abs, u_s) = 1`. Each leaf is
+translated by `δ u_s`. An overlap of volume `V` with another leaf has
+exchange weight `dt a_s V/δ²`, and its projected area for the flux cap is
+`V/δ`. Incident weights must not exceed each leaf's volume. On a uniform
+grid aligned with the shift, the update is a centered second difference.
+On refined meshes it is a leaf-averaged nonlocal stencil, so convergence
+needs joint mesh and `δ` refinement. A zero tensor turns diffusion off.
 
 ### Field-aligned transport
 
-Use a positive finite parallel thermal diffusivity `κ` with dimensions of
-length squared per time and a positive physical displacement `δ` at most
-half the shortest period.
-
 ```julia
-electron_diffusivity = (parallel_diffusivity = 1 // 16, displacement = 1 // 2)
+electron_diffusivity = (parallel_diffusivity = 1//16, displacement = 1//2)
 ```
 
-After the coupled Hall solve, the heat substep freezes its accepted endpoint
-magnetic face cochain. The magnetic direction in each source leaf comes from
-the exact volume average of the Raviart–Thomas field reconstructed on that
-leaf's tetrahedra. An affine field has its exact tetrahedral average at the
-centroid. Joule deposition and any configured constant or pulsed supply enter
-the reservoir before heat is exchanged. The resulting heat remains passive.
+The heat stage freezes the accepted endpoint magnetic cochain. Each leaf's
+direction is the exact volume average `B` of the Raviart–Thomas field on
+its tetrahedra. For nonzero `B`, the leaf is translated by
+`±δ B/max(abs, B)`. Each overlap of volume `V` contributes the paired
+coefficient
 
-For a nonzero leaf mean `B`, the two translated copies use
-`±δ B / max(abs, B)`. Each overlap of volume `V` with another leaf contributes
-one paired exchange coefficient
-`dt κ max(abs, B)² V / (2 δ² (B·B))`. That coefficient multiplies the difference
-of the original post-deposition heat densities. Both leaves receive equal
-and opposite transfers. Reversing `B` exchanges the two translations. A
-zero leaf mean initiates no overlaps, although another leaf's translation
-can still couple to it. A uniform nonzero direction gives the same operator
-as the fixed rank-one tensor `κ B Bᵀ/(B·B)` at the same displacement.
+```text
+dt κ max(abs, B)² V / (2 δ² B·B)
+```
 
-With a cap `F`, each half-weight overlap can transfer at most
-`dt F V/(2δ)`. The two periodic copies can coincide at a half-period shift
-and still contribute only their combined full weight and area. Different
-source leaves can connect the same pair with distinct projected overlap
-volumes. Their contributions add, each with its own share of the projected
-area. The sum of all incident weights must be no greater than the receiving
-leaf's volume, even when the cap would reduce the actual flux. This gives
-a convex density update and exact heat conservation. A failed bound rejects
-the whole step before fields, ions, heat or time are published.
-
-Schemas 39 and 40 bind the aligned law for prescribed and path-derived
-density. Same-mesh raw and archive restore reconstruct the accepted Hall
-endpoint and repeat the heat step from its original stored heat. Schema 41
-replays the original physical step before applying the retained regrid
-sequence. Regridding transfers heat by exact volume overlap, takes no
-physical source interval, and carries zero transport on its stationary
-phase. The next step checks the incident-weight bound on its own accepted
-magnetic cochain. This leaf-averaged nonlocal operator needs joint decreasing
-displacement and mesh size to assess convergence to local field-aligned
-diffusion. Hosted qualification is pending for fixed-tensor equivalence,
-field reversal, coincident images, zero-field and cold leaves, variable
-coarse/fine overlaps, capped and uncapped rejection and replay, and
-complete-step cost.
+times the difference of the post-deposition densities. With a cap `F`, each
+half-weight overlap moves at most `dt F V/(2δ)`. A zero leaf mean starts no
+overlaps, but it can still be reached by others. A uniform field reproduces
+the rank-one tensor `κ B Bᵀ/(B·B)`. The incident-weight bound is checked
+before the cap, and failure rejects the whole step.
 
 #### Bounded Spitzer transport along the field
 
-Use the bounded Spitzer coefficient inside the aligned configuration.
-
-```julia
-electron_diffusivity = (
-    parallel_diffusivity = (
-        reference_temperature = 1,
-        reference_diffusivity = 1 // 64,
-        maximum_diffusivity = 1 // 16,
-    ),
-    displacement = 1 // 2,
-)
-```
-
-After Joule deposition and any external power, freeze each leaf's normalized
-temperature `θ = E/V`. For each translated overlap between leaves `l` and
-`r`, use the exact arithmetic midpoint `θ_link = (θ_l + θ_r)/2`. Both leaves
-share the coefficient `κ(θ_link)`, so mirrored overlaps use the same
-temperature even when they were generated by different source directions.
-The coefficient follows the scalar Spitzer law with the same exact cap
-comparison and downward-rounded mesh-precision mantissa below the cap.
-The scalar law's Cartesian face discretization choices do not apply to
-translated overlaps.
-
-Each overlap retains the existing direction, displacement, volume and half
-weight. Replace the fixed parallel diffusivity in its exchange coefficient
-with `κ(θ_link)`. A hot leaf can transfer heat to a cold one along an admitted
-link. Two cold leaves have no transfer. A zero magnetic leaf mean continues
-to initiate no links. The update uses a single temperature snapshot for all
-links, so transfer enumeration does not change the exchange. The optional
-flux cap remains `dt F V/(2δ)` per half-weight overlap.
-
-The positivity check sums the incident weights computed with `κ_max` on
-the realized magnetic graph. This worst-case check applies even to a zero
-heat reservoir or a link with zero temperature difference, and before any
-reduction by the flux cap. Since every actual weight is bounded by its
-admitted maximum and each transfer has an equal and opposite partner, the
-update preserves the heat sum and keeps temperatures within the range of
-the frozen snapshot. Failure rejects the whole step.
-
-Schemas 42 and 43 retain the aligned Spitzer parameters for prescribed and
-path-derived density. Schema 44 replays the original physical step and
-ordered remesh sequence. Raw and archive restore recompute the original
-Hall cochain, Joule and external heat, and projected transfers from the
-saved opening state. Remesh itself transfers the accepted heat by overlap
-and records zero physical transport. Fixed aligned transport retains
-schemas 39–41.
-
-Hosted checks are pending for the exact linked temperature, hot–cold flux,
-saturation against fixed aligned transport at `κ_max`, the cap and worst-case
-positivity rollback, magnetic reversal, and fixed or remeshed continuation.
-Continuum and cold-front convergence need independent mesh, displacement,
-and timestep refinement for this finite-stencil policy.
+`parallel_diffusivity` may be the three-parameter Spitzer tuple. Each
+overlap uses `κ(θ_link)` with `θ_link = (θ_l + θ_r)/2` from a single frozen
+snapshot. Two cold leaves exchange nothing. The positivity check uses
+`κ_max` on every realized link, even with zero heat. The `discretization`
+choice does not apply here.
 
 ### Face heat-flux cap
 
-Set `electron_heat_flux_cap=F` to a finite positive energy per unit face
-area and time. For each face segment, the same two-point law computes
-the signed transfer. Its magnitude is bounded by `h A F`, and both
-leaves receive opposite increments. The bound preserves the direction
-of heat flow and reduces the corresponding convex weights. The original
-positivity condition still applies to the unbounded face weights.
-
-For two unit cubes on a periodic x axis with diffusivity `(1,0,0)`,
-interval `1/4`, initial heat `(1,0)`, zero Joule work and cap `1/2`,
-each x face transfers `1/8`. The final energies are `(3/4,1/4)`.
-Refinement recomputes each segment's cap from its area. For fixed
-diffusivity, schemas 19 and 20 bind the cap for prescribed and path-derived
-density. Schema 21 also rebuilds the historical meshes and replays the
-latest physical transfer.
+`electron_heat_flux_cap=F` (finite, positive, energy per area per time)
+limits each face segment's transfer to `h A F` and keeps its sign. The
+positivity bound still uses the uncapped weights. Worked example: two
+unit cubes with diffusivity `(1,0,0)`, `h = 1/4`, heat `(1,0)` and `F = 1/2`.
+Each x face moves `1/8`, giving `(3/4, 1/4)`.
 
 ### Level-local diffusion substeps
 
-The single diffusion pass needs `h Σ_f κ A_f/d_f ≤ V_i` on every leaf, so
-the finest leaves limit the whole hierarchy. Set
-`electron_diffusion_substeps` to split the diffusion stage into equal
-leaf substeps:
+`electron_diffusion_substeps` splits the diffusion stage so that fine leaves
+do not limit the whole hierarchy:
 
-- a positive integer `m` gives every leaf `m` substeps;
-- `:level` gives leaf `i` the count `m_i = 2^(ℓ_i-ℓ_min)`, where `ℓ_min`
-  is the coarsest leaf level of the current hierarchy;
-- `(base=m, per_level=flag)` gives `m_i = m 2^(ℓ_i-ℓ_min)` when `flag`
-  is true and `m_i = m` otherwise.
+- an integer `m ≥ 1` gives every leaf `m` substeps;
+- `:level` gives leaf `i` the count `m_i = 2^(ℓ_i - ℓ_min)`;
+- `(base=m, per_level=flag)` gives `m·2^(ℓ_i - ℓ_min)` if `flag`, else `m`.
 
-`m=1` without level scaling is the single pass and keeps the existing
-schemas. Each face segment `e` between leaves `l` and `r` uses
-`m_e = max(m_l, m_r)`. The hierarchy is dyadic, so `m_e` is a multiple of
-both leaf counts, and every count divides `M = max_i m_i`. The stage runs
-`M` ticks. At tick `k` a face acts when `k` is a multiple of `M/m_e`, with
-transfer `(X_e/m_e)(ū_l-ū_r)`, where `X_e = 2hκA/(w_l+w_r)` (or the series
-form for regional coefficients) is the full-step exchange. Each `ū` is the
-density held from the start of the leaf's current substep. With a flux cap
-the transfer is clipped to `±hFA/m_e`. A leaf applies its accumulated face
-transfers at the end of each of its own substeps and then refreshes its
-held density. A coarse leaf thus holds piecewise-constant time data while
-its fine neighbor subcycles, and it receives the sum of the fine face
-transfers as a flux register.
-
-Every face transfer enters its two leaves with opposite signs, so the
-total energy is exactly conserved. Within one substep of leaf `i`, each
-incident face contributes a total weight `X_e/m_i`, so the per-leaf bound
-`h Σ_f κ A_f/d_f ≤ m_i V_i` keeps every new density a convex combination
-of held densities. That preserves nonnegativity and the initial density
-range, and the cap only reduces these weights. With equal counts `m`, the
-stage equals `m` single passes at `h/m`. With all counts 1, it equals the
-single pass. Joule work and external heat enter before the subcycled
-stage. The per-substep bound is checked when the model is built and at
-each regrid or restore, where a failure rejects the construction, the
-regrid or the restore. A negative leaf energy during the stage rejects
-the whole step.
-`adaptive_yee_hybrid_state` reports the per-leaf counts as
+`m = 1` without level scaling is the single pass. A face between leaves `l`
+and `r` uses `m_e = max(m_l, m_r)` and acts on ticks that are multiples of
+`M/m_e`, where `M = max_i m_i`. It moves `(X_e/m_e)(ū_l - ū_r)`, where
+`X_e` is the full-step exchange and `ū` is each leaf's density held from the
+start of its current substep. A cap clips this to `±h F A/m_e`. A coarse
+leaf applies the accumulated fine-face transfers at the end of each of its
+own substeps, which acts as a flux register. The per-leaf bound becomes
+`h Σ_f κ A_f/d_f ≤ m_i V_i`. Energy is conserved exactly, and a negative
+leaf energy rejects the step. The snapshot reports the counts as
 `electron_diffusion_substeps`.
 
-Subcycling requires a scalar, per-axis or per-leaf face diffusivity.
-Spitzer, tensor and field-aligned laws are rejected, as are zero
-diffusivity and all-zero regions. Regrid and restore recompute the counts
-from the levels of each hierarchy. Fields and ions still advance with the
-single global `dt`.
+Substeps need a scalar, diagonal or regional face diffusivity. Spitzer,
+tensor and field-aligned laws are rejected, as is zero diffusivity. Fields
+and ions still use the single global `dt`.
 
 ## Regrid an accepted boundary
 
-An active resistivity profile follows the same exact intensive transfer
-as prescribed charge density. Refinement inherits the parent value and
-coarsening requires equal contributing values. A pending remesh exposes
-`last_physical_ohmic` alongside the signed mesh work. Its stationary state
-has zero Joule work. If the electron reservoir is enabled, the remesh
-integrates each old leaf's energy density over exact positive-volume
-intersections with new leaves. Total electron energy is conserved
-through refinement and coarsening, including coarsening of uneven heat.
-`last_physical_electron_heat` retains the original deposit and its
-predecessor on `physical_refinements`.
+`regrid!(model, mesh)` replaces the hierarchy at the accepted clock. The
+new mesh must have the same periodic domain, base counts and precision.
 
-`regrid!(model, mesh)` replaces the hierarchy at the accepted clock and
-step on the same fully periodic domain, with the same base cell counts
-and precision. Magnetic flux transfers by exact Raviart–Thomas
-integration, with checks of the original integrated magnetic divergence
-and periodic seam fluxes. The ions' represented positions, velocities,
-charges and masses remain unchanged. The new hierarchy receives their
-stationary nodal deposit and zero edge impulse. It uses zero applied
-electric field because there is no new physical step on this mesh.
+- Magnetic flux transfers by exact Raviart–Thomas integration, with checks
+  on integrated divergence and seam fluxes.
+- Ions keep their represented state. The new mesh gets their stationary
+  deposit, zero edge impulse and zero applied electric field.
+- Fixed density, path-density background and resistivity transfer as
+  piecewise-constant fields. Refined leaves inherit values, and coarsening
+  across unequal values is rejected. With path density every destination
+  leaf must keep a positive total density.
+- Electron heat transfers by exact volume overlap, so total heat is
+  conserved. The diffusion bound is rebuilt on the new mesh.
+- With barotropic pressure, nodal volumes and background charge are rebuilt
+  and the ions redeposited. A nonpositive nodal density is rejected.
 
-A fixed ion-density profile or a stationary path-density background
-transfers exactly as a piecewise-constant function. Refined leaves
-inherit the source values. A coarsening that would merge different
-values rejects the regrid. With path density, the stationary ion
-deposit must leave every destination leaf's total density positive.
-Supplying the same canonical hierarchy preserves the accepted phase.
-
-While a regrid is pending, the state exposes `last_regrid` with the
-signed magnetic mesh work `½ b_newᵀ M₂_new b_new - ½ b_oldᵀ M₂_old b_old`.
-`mesh_work` sums this exchange over consecutive regrids since the
-previous physical step. The transferred phase has no physical
-`receipt`. The most recent physical receipt and its original hierarchy
-remain available as `last_physical_receipt` and `physical_refinements`.
-The next accepted positive step starts on the replacement mesh and replaces this pending
-history with its own physical receipt. Neither the remesh nor a failed
-advance changes the physical clock.
-
-With barotropic pressure, the replacement hierarchy rebuilds the nodal
-volumes and background charge and redeposits the same ions. A target with
-nonpositive total nodal density rejects the remesh. The difference
-`U_new-U_old` in the exact barotropic electron energy is the signed
-electron mesh work. No pressure impulse or physical compression occurs
-during the remesh. The latest before/after energies and difference are
-in `last_regrid.electron_pressure`. The cumulative `pressure_mesh_work`
-telescopes back to the physical origin, and `coupled_mesh_work` is the
-sum of magnetic and electron mesh work. The snapshot also retains
-`last_physical_electron_pressure` from the original hierarchy.
+While a regrid is pending, the snapshot adds `last_regrid`, `mesh_work` and
+`last_physical_receipt`. `mesh_work` is the sum of
+`½ b_newᵀ M₂ b_new - ½ b_oldᵀ M₂ b_old` since the last physical step.
+`physical_refinements` is the hierarchy of that step. The snapshot also
+adds `last_physical_ohmic`, `last_physical_electron_heat` and
+`last_physical_electron_diffusion` when those models are active. With
+pressure it adds `pressure_mesh_work`, `coupled_mesh_work` (magnetic plus
+electron) and `last_physical_electron_pressure`, and `last_regrid` carries
+an `electron_pressure` report. A regrid does not advance the clock. The
+next step replaces the pending history with its own receipt.
 
 ## Checkpoint and continuation
 
-`save_checkpoint(path, model)` uses the package's atomic raw checkpoint
-writer. Schema 1 stores the fixed-profile configuration. Schema 2 binds
-the path-density background and stores both accepted density vectors.
-Construct a target with the same mesh precision, canonical hierarchy,
-density configuration, represented fixed interval, and all six solve
-controls. Then call `load_checkpoint!(target, path)`. The
-target can start with zero magnetic flux and an empty ion vector. Its
-accepted state is replaced only after validation of the incoming phase.
+`save_checkpoint(path, model)` writes an atomic raw checkpoint, and
+`load_checkpoint!(target, path)` restores it. `archive_run(path, model;
+rng_seed)` writes the same payload inside a checksummed schema-4 run
+archive. `load_archive(path)` returns its metadata and payload, and
+`load_archive!(target, path)` verifies the checksum, then restores it.
 
-The checkpoint stores the latest accepted phase and the preceding magnetic
-and ion input to that step. Before publishing a restore, the reader checks
-the complete configuration and field types and reproduces the saved clock
-from its represented duration and step count. For a positive completed
-step, it reruns the original coupled solve from the preceding input.
-The saved magnetic curl increment, applied electric field, stored ion
-endpoints, exact lifted trajectories, deposited current and signed work
-receipt must match that replay. Schema 2 also checks positivity, the
-leaf charge-to-density conversion, and exact agreement of total
-residence charge with the nodal deposit before solving the replay.
-The original nodal continuity,
-magnetic divergence and work gates run again during replay. An initial
-checkpoint is verified through the canonical zero-step deposit. Save
-performs the same validation before the file is published.
+The target must be built with the same precision, hierarchy, density
+configuration, `dt`, solve controls and physics options (resistivity, heat
+law, cap, external source, envelope, pressure, substeps). Its own fields
+and ions may be empty. The checkpoint stores the latest accepted phase and
+the input to that step. Restore replays the step from that input and checks
+fields, trajectories, current, work, heat and pressure records before
+publishing. A pending regrid also stores the physical origin and the
+ordered replacement hierarchies, and restore replays each transfer and the
+mesh work. Save runs the same validation. A failed restore leaves the
+target unchanged, and continuation needs no startup kick.
 
-The format retains one transition of evidence. A continuation advances
-from the restored accepted state without a startup kick or a field refresh.
+The payload schema is chosen by the first row below that matches the
+configuration (`_ayhym_checkpoint_format` and `_ayhym_regrid_format`):
 
-Use `archive_run(path, model; rng_seed)` to add run provenance and the
-schema-4 archive checksum to the same model payload. The archive
-stores exact rationals in Julia's serialized state. `load_archive(path)`
-verifies the archive and returns its provenance and saved payload.
-`load_archive!(target, path)` verifies the checksum before decoding the
-inner payload and applies the same matching configuration and latest-step
-replay as the raw reader. An archive becomes visible only after its
-complete file has been written. A failed restore preserves the target's
-accepted phase.
+| Configuration | Prescribed density | Path density | Pending regrid |
+|---|---|---|---|
+| Barotropic pressure | — | 37 | 38 |
+| Diffusion substeps (any face law, cap, source) | 45 | 46 | 47 |
+| Field-aligned Spitzer | 42 | 43 | 44 |
+| Field-aligned constant | 39 | 40 | 41 |
+| Pulsed external heat | 34 | 35 | 36 |
+| Constant external heat | 31 | 32 | 33 |
+| Constant tensor | 28 | 29 | 30 |
+| Spitzer, `:face_temperature` | 25 | 26 | 27 |
+| Spitzer, `:cell_resistance` | 22 | 23 | 24 |
+| Fixed diffusivity with flux cap | 19 | 20 | 21 |
+| Fixed diffusivity, no resistivity | 16 | 17 | 18 |
+| Regional diffusivity with resistivity | 13 | 14 | 15 |
+| Scalar/diagonal diffusivity with resistivity | 10 | 11 | 12 |
+| Joule heat reservoir only | 7 | 8 | 9 |
+| Resistive, no reservoir | 4 | 5 | 6 |
+| Ideal Hall | 1 | 2 | 3 |
 
-For a pending regrid, schema 3 stores the latest physical origin,
-its hierarchy and density policy, and the ordered replacement
-hierarchies. Construct the restore target on the final hierarchy with
-the matching density configuration. Restore verifies the physical
-origin, replays each exact transfer and stationary redeposit, and
-checks the final configuration, phase and signed mesh work before
-publishing the replacement. After a positive step on that hierarchy
-the fixed-phase schema 1 or 2 applies again. The archive uses the same
-schema-3 payload under its existing checksum.
+## Tests and open validation
 
-With nonzero resistivity, schemas 4 and 5 retain the prescribed-density
-and path-density layouts with the exact resistivity and the resistive
-cochain and Joule work. Schema 6 also retains the physical origin and
-pending remesh sequence. Restore replays the physical work and the
-transferred resistivity before publishing. Ideal runs without a heat
-reservoir use schemas 1–3. With the electron reservoir, schemas 7 and 8
-store prescribed- and path-density phases. Schema 9 stores a pending
-remesh with its physical origin. Construct a target with the same heat
-policy, for example `electron_heat=0`. Replay recomputes every local
-deposit and transfers the saved reservoir through the mesh sequence.
-It verifies both the represented energy balance and the full rebuilt
-phase before publishing. With nonzero resistivity, uniform diffusion uses
-schemas 10 and 11 for the two density policies and schema 12 for a pending
-remesh. Regional and ideal diffusion use the schemas described above.
-The restore target must have the same exact diffusivity and heat-flux cap,
-if configured. Replay rebuilds
-the diffusion stencil on each historical hierarchy, recomputes the latest
-step's Joule inputs and diffusion transfer, and validates the accepted
-reservoir before replacing any part of the target.
+`test/test_adaptive_yee_heat_subcycling.jl` checks the substep policy
+against an exact two-level dense oracle and against repeated single passes.
+It also covers the positivity bound, the rebuild on a new hierarchy, schema
+selection for 45–47 and 19, and constructor rejection of non-face laws.
 
-Subcycled diffusion uses schemas 45 and 46 for prescribed and path-derived
-density, whatever its Joule, external-heat, cap or regional options. Schema
-47 is the pending remesh. The configuration appends
-`electron_diffusion_substeps=(base=m, per_level=flag)` after the optional
-heat-flux cap. Replay rebuilds the counts on each hierarchy and repeats the
-subcycled transfer. Models without substeps keep their earlier schemas and
-configuration keys.
-
-Barotropic pressure uses schema 37 for fixed-phase raw and archive checkpoints.
-The restore target must supply the same coefficient, hierarchy and
-path-density background. Replay rebuilds the pressure form from the
-original geometry and repeats the accepted coupled step from the
-stored predecessor, including the pressure cochain and electron work.
-For a pending remesh, schema 38 retains the schema-37 origin, ordered
-replacement hierarchies, latest electron mesh-work report and cumulative
-electron mesh work. Replay redeposits stationary charge and rebuilds the
-pressure form on each hierarchy. Load verifies all mesh work before
-publishing the final phase.
-
-## Qualification
-
-The phase lifecycle and restart routes have source review. Hosted
-validation should exercise initialized and completed round trips in both
-formats, uninterrupted versus restarted continuation, and a winding
-orbit with nonzero signed work. Check both mesh precisions, a detached
-accessor, zero-step and failed-step rollback, and rejection of overlapping
-operations. Exercise archive checksum failure and rejection of changed
-topology, density, controls, clock, paths, current, endpoints or work
-even when the archive checksum is valid. Compare refinement and
-coarsening against direct face and charge integrals, check signed mesh
-work across consecutive replacements, and exercise pending remesh
-restart, continuation and rejected nonconstant coarsening. For path density, include
-an empty leaf, a signed path that violates positivity, and a changed
-leaf-residence vector with the same total charge. Measure replay cost
-separately from normal stepping.
-
-For barotropic pressure, check a uniform-density zero gradient and a
-nonuniform winding trajectory across a refinement interface. Independently
-integrate the nodal basis volumes and compare the exact pressure work
-to the electron energy change. Exercise the represented electric residual,
-nonpositive-density rejection and failed-step rollback. Compare
-refinement and coarsening with direct nodal-volume and pressure-energy
-calculations. Check telescoping work, a tampered pressure mesh ledger,
-and raw and archive continuation across several pending remeshes.
-
-Resistive qualification is pending. Check analytic uniform-mode damping,
-a two-leaf weighted Gram assembly with a zero-resistivity region, the
-paired ion and magnetic work, and raw and archive continuation and
-tamper rollback for each resistive schema. For passive heat, independently
-integrate the one- and two-leaf Whitney quadratic forms and check zero
-deposit on inactive leaves. Compare a nonuniform reservoir after
-refinement and coarsening against exact overlap integrals. Exercise
-stationary state, rejected steps and remeshes, and raw and archive
-continuation and corruption rejection for schemas 7–9.
-
-For diffusion, compare exact two-leaf and mixed-level face transfers, including
-paired periodic seams, the zero exchange of self-seams and a zero
-directional coefficient. Check equal entries against the scalar policy,
-uniform heat, the positivity limit and rejected refined meshes, conservation over
-multiple steps, and raw and archive replay with altered diffusivity or
-transfer rows. For capped diffusion, check both signs of a gradient, the
-exact cap and the uncapped branch, segment-area scaling, unchanged uniform
-heat, and continuation and altered-cap rejection for schemas 19–21.
-For Spitzer diffusion, check the reference and saturated regimes, the
-insulating cold limit, a post-Joule coefficient change, and an independent
-two-leaf series-resistance transfer with and without the face flux cap.
-Check rejection from the maximum-based bound on the original and refined
-meshes, and replay and altered-law rejection for schemas 22–24.
-For interpolated face temperature, compare two unit-volume periodic leaves
-with `(θ_l,θ_r)=(1,0)`, `h=1/4`, `θ_ref=1/2`, and `κ_ref=κ_max=1`.
-Each of the two common faces transfers `1/4` without a cap or `1/8` with
-cap `1/2`. Check both directions, an unequal-width interface, conservation,
-raw and archive replay in schemas 25–27, and altered discretization rejection.
-Quantitative interface convergence and resource measurements remain open.
-
-For the displayed rank-one tensor on a periodic `2×2×2` grid of unit
-cells with `dt=1/4`, one hot leaf of density 1 shares heat with its
-diagonal neighbor in the same z plane. The two translated overlaps
-deliver total heat `1/2`, or `1/4` with cap `1/2`. Check reversed
-gradients, full-rank and rank-deficient tensors, indefinite input
-rejection, periodic coarse/fine overlap coverage, tensor and cap
-checkpoint rejection, and exact raw/archive continuation before and
-after a remesh. Hosted runtime and complete-call cost remain open.
-
-An external power density of 2 on a unit-volume base cell supplies
-`1/2` at `dt=1/4`. If the cell is split into eight equal leaves, its
-next step supplies `1/16` per child. Check both mesh precisions, a
-nonuniform base profile, partition conservation, combined Joule heat
-and diffusion, rollback, and raw/archive replay before and after remesh.
-For the pulse, check a step crossing multiple knots, zero exposure at
-both exterior intervals, source-clock rounding, and rejection of altered
-times or gains on restore.
-
-`test/test_adaptive_yee_heat_subcycling.jl` compares level-local substeps
-with an exact two-level dense oracle and with repeated single passes.
-Hosted acceptance of these tests and of model-level replay for schemas
-45–47 is pending.
+No test exercises the rest of the model. That includes the coupled step and
+its work identity, path density, resistivity, Joule heat, the other
+diffusion laws, external heat, pressure, regrid, and raw or archive replay
+for schemas 1–44. Thermal pressure feedback, per-leaf field and ion
+stepping, interface convergence, resource cost and device backends are not
+implemented or not measured.

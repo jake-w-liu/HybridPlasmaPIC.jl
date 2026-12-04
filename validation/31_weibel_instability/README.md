@@ -1,33 +1,44 @@
 # Case 31 — Weibel (current-filamentation) instability
 
-Phase-1 **kinetic instability**, driven in the **full electromagnetic PIC** model
-(`EMPIC`, kinetic electrons + immobile neutralizing ion background). Two
-counter-streaming cold electron beams `±u₀ x̂` supply a velocity-space anisotropy;
-the unstable `k ∥ ŷ` (⊥ the streaming) grows the out-of-plane field `B_z(y)` from
-shot noise.
+Run on the full electromagnetic PIC model (`EMPIC`), which has kinetic electrons
+and an immobile neutralizing ion background. Two counter-streaming electron beams
+`±u₀ x̂` carry a velocity-space anisotropy. The unstable wavevector `k ∥ ŷ` is
+perpendicular to the streaming, so the out-of-plane field `B_z(y)` grows from
+shot noise and saturates as the beams isotropize.
 
-## Why full-PIC, not hybrid
+## Why full PIC, not hybrid
 
-The anisotropy instabilities (cases 29 firehose, 30 EMIC) run on the *hybrid* engine
-because they are ion-scale and magnetized. The Weibel cannot: in the quasineutral
-massless-electron hybrid model `B = 0` is an **exact fixed point** (with uniform
-density the electric field is the curl-free `∇pₑ` term, so `−∇×E = 0`), and only the
-*bulk* ion moments couple to the field — the two beams' transverse drift cancels and
-a seeded `B` merely decays (verified: `B_z/seed` falls monotonically). The full-PIC
-electron dynamics are essential, so this case uses `EMPIC`.
+The firehose and EMIC cases (29, 30) use the hybrid engine. The Weibel mode
+cannot. In the quasineutral massless-electron hybrid model, `B = 0` is an exact
+fixed point: with uniform density the electric field is the curl-free `∇pₑ`
+term, so `−∇×E = 0`. Only bulk ion moments couple to the field, and the beams'
+drifts cancel in them. The instability needs kinetic electrons.
 
 ## Threshold (analytic)
-With `A = (u₀/vth)²` (effective streaming anisotropy `⟨vₓ²⟩/⟨v_y²⟩ = 1 + A`):
 
-    unstable ⇔ A > 1   (bimodal counter-streaming; Weibel 1959, Fried 1959)
+With `A = (u₀/vth)²`, an infinite domain is filamentation-unstable for any
+`A > 0` (Weibel 1959, Fried 1959). The periodic box admits only `k ≥ k_min = 2π/L_y`,
+so the criterion used is
 
-## What is tested (`weibel_growth`)
-Unstable `u₀=0.6, vth=0.1` → `A=36 ≫ 1`; stable `u₀=0` → single Maxwellian, `A=0`.
-`B_z` grows exponentially (`½∫B_z²` from ~1e-4 to ~0.16 over `t≈20`), then saturates as
-the beams isotropize.
+    unstable ⇔ A > A_c = (c·k_min/ω_pe)²,   ω_pe = √n₀ = 1
 
-**Gated (pass):** the counter-streaming case grows `B_z` energy above `0.02` (measured
-~0.16); the no-stream case stays `≤0.005` (~5e-4, shot noise); the threshold flag
-matches. ~300× separation.
+which gives `A_c = 0.25` for `c = 3`, `L_y = 12π`.
 
-`default=false` (research validation; ~10 s).
+## What is tested
+
+`weibel_growth(; u0, vth, N, L, nppc, c, dt, nsteps, seed)` returns `wBz_max`,
+the peak `½∫B_z² dV`.
+
+| Run | `u0`, `vth` | `A` | Gate |
+|---|---|---|---|
+| streaming | 0.6, 0.1 | 36 | `wBz_max ≥ 0.02` |
+| control | 0, 0.1 | 0 | `wBz_max ≤ 0.005` |
+
+The case also checks that `unstable_theory` is true only for the streaming run,
+and that the streaming/control energy ratio is at least 100. Configuration:
+`N=(8,96)`, `L=(4π,12π)`, `nppc=50`, `c=3`, `dt=0.05`, 600 steps, `seed=1`.
+`weibel_growth` rejects a `dt` that breaks the 2-D EM leapfrog limit
+`c·dt·|k|max ≤ 1.9`.
+
+The case is not in the quick set; run it with `--case 31_weibel_instability`.
+Unit tests: `test/test_instabilities.jl`.

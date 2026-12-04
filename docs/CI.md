@@ -1,24 +1,121 @@
 # Hosted verification
 
-The [main workflow](../.github/workflows/HybridPlasmaPIC-CI.yml) uses Julia
-1.12 and latest stable. It runs the package suite, Aqua and JET gates, a
-format check, CUDA host-load checks, real MPI smoke and FFT checks, and
-physical-pencil model jobs on 2, 4, and 8 ranks. Accelerator acceptance also
-requires execution on the target GPU.
+CI runs on GitHub-hosted Ubuntu runners. Julia is not run on the development
+machine. The [main workflow](../.github/workflows/HybridPlasmaPIC-CI.yml) runs
+on every push and pull request, and can also be started by hand. Two manual
+workflows give focused feedback and device coverage.
 
-The staged matrix has 15 package groups on each Julia channel. The main
-revision `454b7df2` had 13. Groups 7, 14 and 15 in the staged matrix split
-existing restart coverage without removing cases. The published and staged
-run IDs are in the [continuation handoff](CLAUDE_HANDOFF.md#published-and-staged-revision-boundaries).
+## Main workflow
 
-Use the [Implementation essentials workflow](../.github/workflows/implementation-essentials.yml)
-for hosted focused checks and `format-candidate` for an exact formatter
-patch after the implementation pass. Keep all assertions and numerical,
-resource, Aqua and JET gates in force. The same ref and SHA share one
-concurrency group, so let the automatic push run register before considering
-another dispatch.
+| Job | Matrix | What it runs |
+|-----|--------|--------------|
+| `test` | Julia `1.12` and `1` (latest stable) × groups 1–16 | `Pkg.test()` with `HPIC_TEST_GROUP` set to the group |
+| `mpi-smoke` | Julia 1.12 × 2, 4, 8 ranks | [`tools/ci_mpi_smoke.jl`](../tools/ci_mpi_smoke.jl) `core`, then `pressure` |
+| `distributed-fft` | Julia 1.12 × 2, 4, 8 ranks | [`tools/ci_distributed_fft.jl`](../tools/ci_distributed_fft.jl) `prepare`, `core`, `metadata` |
+| `distributed-models` | Julia `1.12` and `1` × 2, 4, 8 ranks | the same launcher with `prepare`, `models`, `models-extended` |
+| `cuda-host` | Julia 1.12 with CUDA.jl 6.4.1; latest Julia with CUDA.jl 6.x | loads the CUDA extension without a GPU and runs `test/test_cuda_hybrid_host.jl` and `test/test_cuda_mpi_electrostatic_host.jl` |
+| `format` | Julia 1.12 | JuliaFormatter 1 on the whole repository; uploads `formatter.patch` on failure |
 
-Review the exact candidate's complete run and its logs before a fast-forward.
-Then verify the automatic run on the exact published `main` SHA. Record actual
-results, check stale or failed jobs from raw evidence, and retain measured
-costs separately from functionality. [Package status](OPENCODE_PACKAGE_STATUS.md) · [Exact-revision audit](DEEP_DEBUG_TRACKER.md#current-progress) · [Historical CI records](../handoff/history/CI_RELIABILITY_PLAN.md)
+A full run has 47 jobs: 32 package jobs, 3 MPI smoke, 3 distributed FFT,
+6 physical-pencil model jobs, 2 CUDA host jobs and 1 format job. Every job
+uploads its log as an artifact, including after a failure.
+
+**Package groups.** [`test/runtests.jl`](../test/runtests.jl) defines the 16
+groups as contiguous file lists balanced by measured CI time. With
+`HPIC_TEST_GROUP` unset or `all`, every group runs in the original include
+order (`HPIC_TEST_ORDER`). Any value other than `all` or 1–16 is an error. Group 11
+holds the Aqua (`test/test_quality.jl`) and JET (`test/test_jet.jl`) gates.
+Both analyzers are imported unconditionally from the test target, so a missing
+or broken analyzer fails the job; it does not skip. The JET report budget is
+`JET_TOTAL_BASELINE` in `test/test_jet.jl`. The restart suite is split across
+group 7 (scalar hybrid and electrostatic), group 14 (electromagnetic, Hall,
+collections, particle storage, clocks) and group 15 (configuration ownership,
+publication, serialization, scalar factors). Group 16 holds the newest serial
+regression files, so their failures stay isolated from the older groups.
+
+**MPI smoke.** Each rank uses one Julia thread and one BLAS thread. `core`
+runs `test/test_mpi_multirank.jl --core-only` (limit 20 min, 40 min at 8
+ranks). `pressure` runs `test/test_evolving_pressure_mpi.jl` (limit 20 min)
+and still runs after a core failure, so both results are reported. Running
+`test/test_mpi_multirank.jl` directly without `--core-only` runs both suites.
+
+**Distributed FFT.** `prepare` builds a separate environment with MPI, FFTW,
+PencilArrays and PencilFFTs and the package in development mode. `core` runs
+`test/test_distributed_fft_core.jl` and `metadata` runs
+`test/test_distributed_metadata_alias.jl`, each in its own MPI launch
+(limit 30 min at 8 ranks, 20 min otherwise). Metadata runs after a core
+failure; the job stays red. `test/test_distributed_fft.jl` includes both files
+for the single-process package suite.
+
+**Physical-pencil models.** `models` runs `test/test_distributed_models_core.jl`
+and `models-extended` runs `test/test_distributed_models_extended.jl` (limit
+45 min at 8 ranks, 30 min otherwise; setup gets 30 min on latest Julia or at
+8 ranks, 20 min otherwise). Both files are MPI-only and are not in any package
+group. The core file builds charged electrostatic, electromagnetic and
+isothermal hybrid models and vacuum Maxwell fields on real PencilArrays. It
+checks that an invalid step or a corrupted rank file on one rank fails on
+every rank and leaves all state unchanged, save/load/continuation, a thin unequal-pencil
+case with periodic corner migration, and electrostatic restart on more ranks.
+The extended file adds staggered derivatives, fixed EMPIC populations,
+collisional hybrid closures, collision streams across rank layouts and the
+mixed Hall controller. Shared fixtures live in
+`test/distributed_model_helpers.jl`. The model guides describe the contracts:
+[ES](DISTRIBUTED_ELECTROSTATIC_IMPLEMENTATION.md),
+[EM](DISTRIBUTED_EMPIC_IMPLEMENTATION.md),
+[hybrid](DISTRIBUTED_HYBRID_IMPLEMENTATION.md),
+[Maxwell](DISTRIBUTED_MAXWELL_IMPLEMENTATION.md).
+
+The launcher takes a mode, an environment directory and a rank count of 2, 4
+or 8. Run `prepare` once, then any other mode against the same environment:
+
+```sh
+julia --project=. tools/ci_distributed_fft.jl prepare "$RUNNER_TEMP/distributed-env" 2
+julia --project=. tools/ci_distributed_fft.jl models  "$RUNNER_TEMP/distributed-env" 2
+```
+
+**Shared settings.** Runs for the same workflow, ref and SHA share one
+concurrency group with `cancel-in-progress`, so a second run of the same
+commit cancels the first; runs of different commits never cancel each other.
+The Julia cache action sets `delete-old-caches: 'false'` because the
+read-only token returns HTTP 403 on post-job cache deletion.
+
+## Manual workflows
+
+[Implementation essentials](../.github/workflows/implementation-essentials.yml)
+runs one named suite of existing test files on Julia 1.12 and latest stable,
+with a 30-minute job limit. The suite map is in the workflow file. One outer
+testset collects failures so later files still run, while the job still fails.
+Some suites also run a benchmark or a historical-checkpoint check and upload
+its log. `electromagnetic-species` includes the long legacy EMPIC wave files
+and can reach the time limit; use `electromagnetic-continuity` for a focused
+continuity check. The `format-candidate` choice runs JuliaFormatter 1 on Julia
+1.12 and uploads the exact patch as `formatter-candidate-<sha>`; apply that
+patch rather than formatting locally.
+
+[Resident CUDA device essentials](../.github/workflows/cuda-device-essentials.yml)
+runs `test/test_cuda_hybrid_device.jl` on a self-hosted Linux x64 runner
+labelled `cuda`. The hosted `cuda-host` job only loads the extension and
+checks host-side admission; it does not execute device code. Metal tests run
+on a Mac with `julia test/run_metal_backend.jl`. Accelerator acceptance needs
+a run on the target GPU.
+
+Two further manual workflows, `WhistlerAllocationDiagnostic.yml` and
+`relativistic-normal-diagnostic.yml`, record diagnostic observations only and
+are not acceptance gates.
+
+## Acceptance and publication
+
+- Keep every assertion and every numerical, resource, Aqua and JET gate. Do not
+  drop ranks or tests, raise budgets or swallow exit codes to get a green run.
+- Before fast-forwarding `main`, the exact candidate SHA must pass the full
+  main workflow. Read the raw logs of every job, not just the summary.
+- After the push, the automatic run on the exact published `main` SHA must
+  also pass. Let it start before dispatching anything for the same ref and
+  SHA, since that would cancel it.
+- Report a billing or runner block only when GitHub's diagnostics show it. It
+  never excuses a test failure.
+- Record measured costs separately from functional results.
+
+Current status: [package status](OPENCODE_PACKAGE_STATUS.md) ·
+[exact-revision audit](DEEP_DEBUG_TRACKER.md#current-progress) ·
+[qualification and publication steps](CLAUDE_HANDOFF.md#qualification-and-publication).

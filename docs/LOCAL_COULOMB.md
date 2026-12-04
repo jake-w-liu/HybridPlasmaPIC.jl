@@ -1,32 +1,35 @@
 # Local Coulomb collisions
 
-`collide_coulomb!(species, grid, dt; ...)` advances one nonrelativistic collision
-substep on a periodic `FourierGrid`. It accepts ordered tuples or vectors of
-independent CPU `ParticleSet`s, all with the grid's dimension and Float32/64
-precision. Self and cross-species pairs are selected within each cell. The
-existing `collide_coulomb!(ps, gcoeff, dt)` method remains the prescribed-rate,
-homogeneous single-population operator.
+`collide_coulomb!(species, grid, dt; ...)` advances one nonrelativistic
+Coulomb collision substep on a periodic `FourierGrid`. `species` is an ordered
+tuple or vector of independent CPU `ParticleSet`s with the grid's dimension and
+Float32/64 precision. Self and cross-species pairs are formed within each cell.
+
+The separate method `collide_coulomb!(ps, gcoeff, dt)` is the older
+prescribed-rate operator: it pairs a whole single population (0-D velocity
+relaxation) with a caller-supplied rate coefficient `gcoeff`.
 
 ## Set the units explicitly
 
-The required keywords are `coulomb_log`, `epsilon0` and `weight_to_number`.
-`coulomb_log` is a nonnegative scalar or symmetric species-by-species matrix;
-zero entries disable channels. Neutral species also have no active channels.
-`weight_to_number` converts each stored macro-weight into a real-particle count.
-`epsilon0` uses the same units as the supplied masses, charges, lengths and time.
-The positive `u_floor` regularizes relative speed and defaults to 1e-3 in the
-particle velocity units. Rescale it explicitly when changing unit systems.
+Required keywords:
 
-For the package's hybrid normalization, use `coulomb_normalization(units)` with
-the same `PlasmaUnits` as the fields and particles. Its return value supplies
-`epsilon0` and `weight_to_number`; it does not choose a Coulomb logarithm or
-velocity floor. Use `set_density_weight!` with density normalized by `units.n0`.
-In one or two dimensions, the omitted directions have unit normalized extent;
-physical cell volume is `prod(grid.dx)*d_i^3`. The helper therefore fixes the
-reference transverse length/area used to interpret each macro-weight.
+- `coulomb_log`: a nonnegative scalar or a symmetric species-by-species matrix.
+  Zero entries disable a channel; neutral species have no active channels.
+- `epsilon0`: permittivity in the same units as the masses, charges, lengths and
+  time.
+- `weight_to_number`: converts each stored macro-weight to a real-particle count.
 
-The executable [two-species example](../examples/local_coulomb.jl) shows the
-complete setup. Its call is:
+Optional keywords are `u_floor = 1e-3` (relative-speed floor, in particle
+velocity units; rescale it when changing unit systems), `rng` and `workspace`.
+
+For the package's normalized hybrid units, splat `coulomb_normalization(units)`,
+built from the same `PlasmaUnits` as the fields and particles. It supplies
+`epsilon0` and `weight_to_number` only; it does not choose the Coulomb logarithm
+or `u_floor`. Set weights with `set_density_weight!` using density normalized
+by `units.n0`. In one or two dimensions the omitted directions have unit
+normalized extent, so the physical cell volume is `prod(grid.dx)*d_i^3`.
+
+The runnable [two-species example](../examples/local_coulomb.jl) makes this call:
 
 ```julia
 workspace = CoulombCollisionWorkspace(species, grid)
@@ -36,43 +39,103 @@ collide_coulomb!(species, grid, 0.01;
     workspace, rng)
 ```
 
-Allocate the workspace once and reuse it. Particle-count changes resize its
-buffers; species count and grid cell count must still match. Use a separate
-workspace and RNG for each concurrent collision call.
+Allocate the workspace once and reuse it. It resizes when particle counts
+change; the species count and grid cell count must match the constructor. Use a
+separate workspace and RNG for each concurrent call.
 
 ## Physical and numerical contract
 
-The pair variance uses the reduced physical mass, cell volume, weighted partner
-density and each reused partner's pairing count. Odd self populations use
-half-strength triplets; zero-weight particles never pair. Equal macro weights
-conserve pair momentum and energy to roundoff. Unequal-weight acceptance gives
-statistical conservation and must be assessed across seeds or ensembles.
+- Equal macro-weights conserve pair momentum and energy to roundoff. Unequal
+  weights use Higginson–Holod–Link rejection, which conserves them only in
+  expectation; assess that across seeds or ensembles.
+- The Takizuka–Abe small-angle law switches to isotropic scattering when the
+  sampled variance exceeds one.
+- Conservation does not imply finite-step accuracy. Check relaxation under
+  timestep, cell and population refinement.
+- The operator does not choose the Coulomb logarithm, validate a weak-coupling
+  model for a given application, or include relativistic collision physics.
+- Particle inputs must be finite. An accepted update that cannot be represented
+  as a finite velocity raises `ArgumentError`.
 
-The shared Takizuka–Abe angle law switches to isotropic scattering when its
-variance exceeds unity. The physical prefactor uses mathematical π and retains
-original masses, cell widths and integer partner/reuse counts. Binary scaling
-avoids intermediate rate overflow/underflow; a certified comparison resolves
-the sharp regime boundary. Resolve the collision timestep and check relaxation
-against timestep/cell/population refinement: finite-step accuracy does not
-follow from conservation alone. The operator does not select the Coulomb
-logarithm, validate a weak-coupling model for a physical application, or account
-for relativistic collision physics.
+## Method
 
-Widened, compensated and exact evaluation preserve the stored sampled expression
-where ordinary products or cancellation lose range. Exact completion can
-allocate. Finite particle inputs are required; an accepted proposal that cannot
-be represented as a finite particle velocity raises `ArgumentError`.
+### Pairing
+
+Only positive-weight particles pair. In a cross channel each population is
+shuffled within the cell, the smaller list is cycled, and every entry of the
+larger list is visited. A smaller-list particle used `D_j` times uses density
+coefficient `max(Na,Nb)/D_j` on each visit, so reuse cancels at first order,
+including for nonintegral count ratios.
+
+A self channel has `N-1` partners per particle. Even lists use disjoint pairs;
+odd lists use one half-strength three-edge cycle plus disjoint pairs. Empty and
+single-particle cells do not collide.
+
+For a pair, the rate uses `max(wi,wj)` and each side accepts its update with
+probability `w_other/max(wi,wj)`. The centre-of-mass transform uses the physical
+masses. References: [Takizuka and Abe (1977)](https://doi.org/10.1016/0021-9991(77)90099-7),
+[Higginson, Holod and Link (2020)](https://www.osti.gov/servlets/purl/1623345).
+
+### Rate
+
+With `mu = ma*mb/(ma+mb)`, `V = prod(dx)` and `s = max(norm(g), u_floor)`:
+
+```text
+K        = (qa*qb)^2 * logLambda / (8*pi*epsilon0^2*mu^2)
+variance = K * dt * weight_to_number * wmax * count / (V * reuse * triplet * s^3)
+```
+
+For a self pair `count = N-1` and `reuse = 1`. For a cross pair `count` is the
+larger population's count and `reuse` is the chosen smaller-list particle's
+actual reuse count. `triplet` is 2 on an odd self-triplet edge and 1 otherwise.
+
+For an unlike pair with `f = mb/(ma+mb)`, the small-step reference (away from
+the speed floor), summed over eligible partners, is
+
+```text
+E[Δva]/dt   = -2*f*K*weight_to_number*wb*g/(V*|g|^3)
+Cov(Δva)/dt =  2*f^2*K*weight_to_number*wb/(V*|g|) * (I - g*g'/|g|^2)
+```
+
+The rate keeps the original masses, widths, weights and integer counts through
+binary scaling, so intermediate products do not overflow or underflow. Near
+variance one, a Float32 call first re-evaluates in Float64 and accepts the side
+of one only outside the guard `(64 + 4D)*eps(Float64)`. Otherwise an exact
+rational comparison against Machin-formula bounds on π decides; it does not
+depend on the caller's BigFloat precision.
+
+### Numerical range
+
+The sampled-angle code in `src/particles/coulomb_scattering.jl` is shared by the
+cell-local and prescribed-rate methods. With `δ = tan(θ/2)`, it uses
+`cos(θ) - 1 = -2δ²/(1+δ²)` to keep tiny deflections. An exactly null rotation
+leaves the velocity bits unchanged and consumes the usual draws. Widened,
+compensated or exact arithmetic completes updates that ordinary precision would
+lose; the exact path can allocate.
+
+### Population weight normalization
+
+The prescribed-rate method (`src/particles/collisions.jl`) normalizes weights by
+their maximum and takes the mean over the whole population, zero weights
+included. Hardware floats accumulate in compensated Float64 or wider; BigFloat
+uses local guard bits. A positive weight that rounds to zero after
+normalization is rejected before pairing. The cell-local method counts positive
+weights per cell instead.
 
 ## State, failures and coupled evolution
 
-Validation precedes sampling and workspace staging. Velocities are staged until
-all active channels finish, then published for every population. Validation and
-sampling failures leave particle state unchanged; RNG and scratch may have
-advanced. Positions, weights, identifiers, tags, charges and masses are unchanged. The result is the
-same species collection supplied by the caller.
+Validation runs before sampling. Velocities are staged and published for every
+population only after all channels succeed. A validation or sampling failure
+leaves particles unchanged, though the RNG and workspace may have advanced.
+Positions, weights, ids, tags, charges and masses never change. The call returns
+the same `species` collection.
 
-For coupled evolution, use the family guide for supported phase,
-normalization and checkpoint policy.
+A stand-alone call's RNG is not part of any particle checkpoint. Save the evolved
+RNG with the ordered particle state for exact continuation, and recreate the
+workspace on restart.
+
+For coupled runs, the family guides define phase, normalization and checkpoint
+policy:
 
 - [Serial electrostatic PIC](COLLISIONAL_ELECTROSTATIC.md)
 - [Serial electromagnetic PIC](COLLISIONAL_EMPIC.md)
@@ -81,9 +144,17 @@ normalization and checkpoint policy.
 - [Native-pencil electromagnetic PIC](DISTRIBUTED_COLLISIONAL_EMPIC.md)
 - [Native-pencil hybrid PIC](DISTRIBUTED_COLLISIONAL_HYBRID.md)
 
-A stand-alone call's external RNG is outside a particle checkpoint.
-Retain the evolved RNG alongside the ordered particle state and preserve
-the execution environment. Recreate the derived workspace on restart.
+## Tests
 
-The [method reference](LOCAL_MULTISPECIES_COULOMB_PLAN.md) describes the
-pairing, physical rate, numerical range and qualification contracts.
+Source: `src/particles/coulomb_local.jl`, `src/particles/coulomb_scattering.jl`,
+`src/particles/collisions.jl`.
+
+| Topic | Test file |
+| --- | --- |
+| Pairing, cells, conservation | `test/test_local_coulomb.jl`, `test/test_local_coulomb_boundaries.jl` |
+| Physical rate and variance-one boundary | `test/test_local_coulomb_rates.jl` |
+| Generator statistics, thermal relaxation | `test/test_local_coulomb_statistics.jl`, `test/test_local_coulomb_thermal.jl` |
+| Arithmetic range | `test/test_local_coulomb_range.jl`, `test/test_coulomb_angle_range.jl`, `test/test_coulomb_sampled_update.jl` |
+| Finite draws, null rotations | `test/test_coulomb_finite_draw.jl`, `test/test_coulomb_null_rotation.jl` |
+| Population means | `test/test_coulomb_weight_mean.jl` |
+| Workspace allocation | `test/test_local_coulomb_resources.jl` |
