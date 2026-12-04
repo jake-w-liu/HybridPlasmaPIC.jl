@@ -145,7 +145,8 @@ _ayhym_diffusivity(diffusion::_AYHYMHeatDiffusion) = diffusion.stencil.diffusivi
 
 _ayhym_diffusivity_record(value::Union{_CompositeQ,_AYHYMHeatDiagonal}) = value
 _ayhym_diffusivity_record(law::_AYHYMHeatTensor) = (; law.tensor, law.displacement)
-_ayhym_diffusivity_record(law::_AYHYMAlignedHeatLaw) = (; law.parallel_diffusivity, law.displacement)
+_ayhym_diffusivity_record(law::_AYHYMAlignedHeatLaw) =
+    (; law.parallel_diffusivity, law.displacement)
 function _ayhym_diffusivity_record(law::_AYHYMHeatSpitzer)
     parameters = (; law.reference_temperature, law.reference_diffusivity, law.maximum_diffusivity)
     return law.interpolate_face_temperature ?
@@ -628,14 +629,17 @@ end
 
 function _ayhym_aligned_heat_input(mesh, dt, spec, flux_cap)
     length(spec) == 2 && haskey(spec, :displacement) || throw(
-        ArgumentError("adaptive Yee field-aligned heat requires parallel_diffusivity and displacement"),
+        ArgumentError(
+            "adaptive Yee field-aligned heat requires parallel_diffusivity and displacement",
+        ),
     )
     parallel = spec.parallel_diffusivity
     parallel isa _AycScalar && isfinite(parallel) && parallel > 0 ||
         throw(ArgumentError("adaptive Yee parallel diffusivity must be finite and positive"))
     distance = spec.displacement
-    distance isa _AycScalar && isfinite(distance) && distance > 0 ||
-        throw(ArgumentError("adaptive Yee field-aligned heat displacement must be finite and positive"))
+    distance isa _AycScalar && isfinite(distance) && distance > 0 || throw(
+        ArgumentError("adaptive Yee field-aligned heat displacement must be finite and positive"),
+    )
     law = _AYHYMAlignedHeatLaw(_exact_rational(parallel), _exact_rational(distance))
     return _ayhym_heat_diffusion(mesh, dt, law, flux_cap)
 end
@@ -649,7 +653,9 @@ function _ayhym_heat_diffusion(
     periods = map(_exact_rational, mesh.L)
     distance = law.displacement
     0 < distance <= minimum(periods) / 2 || throw(
-        ArgumentError("adaptive Yee field-aligned heat displacement exceeds half the shortest period"),
+        ArgumentError(
+            "adaptive Yee field-aligned heat displacement exceeds half the shortest period",
+        ),
     )
     half_step = _exact_rational(dt) / 2
     limit = flux_cap === nothing ? nothing : half_step * flux_cap / distance
@@ -931,17 +937,21 @@ function _ayhym_diffuse_heat!(
     return _ayhym_finish_heat_transfer!(energy, transfer)
 end
 
-function _ayhym_heat_magnetic_integral(fan, magnetic)
+function _ayhym_heat_magnetic_direction(fan, magnetic)
     z = zero(_CompositeQ)
     integral = (z, z, z)
     for tet in fan
         centroid = ntuple(d -> sum(point -> point[d], tet.points) / 4, Val(3))
-        field = _ayc_magnetic(tet, centroid, magnetic)
-        # The existing RT reconstruction is affine on each tetrahedron.
-        integral = map((total, value) -> total + tet.volume * value, integral, field)
+        flux = map(row -> _ayt_incidence_sum(row, magnetic), tet.magnetic)
+        # The affine RT basis integrates at the centroid. The tetrahedron
+        # volume cancels its factor in the pointwise reconstruction.
+        contribution = ntuple(d -> _ayc_magnetic_numerator(tet, centroid, flux, d), Val(3))
+        integral = map(+, integral, contribution)
     end
-    # The leaf volume cancels in the normalized directions and weights.
-    return integral
+    # The shared factor 1/3 and the leaf volume cancel on normalization.
+    magnitude = maximum(abs, integral)
+    iszero(magnitude) && return nothing
+    return map(value -> value / magnitude, integral)
 end
 
 function _ayhym_diffuse_heat!(
@@ -957,10 +967,8 @@ function _ayhym_diffuse_heat!(
     transfer = fill(z, length(energy))
     incident = fill(z, length(energy))
     for left in eachindex(energy)
-        field = _ayhym_heat_magnetic_integral(coupling.tetrahedra[left], magnetic)
-        magnitude = maximum(abs, field)
-        iszero(magnitude) && continue
-        direction = map(value -> value / magnitude, field)
+        direction = _ayhym_heat_magnetic_direction(coupling.tetrahedra[left], magnetic)
+        direction === nothing && continue
         displacement = map(value -> stencil.diffusivity.displacement * value, direction)
         exchange_per_volume = stencil.exchange_per_volume / _ayc_dot(direction, direction)
         limit_per_volume = stencil.limit_per_volume
@@ -968,7 +976,12 @@ function _ayhym_diffuse_heat!(
         # positive and negative images coincide on the periodic domain.
         for translation in (displacement, map(-, displacement))
             shifts = _ayhym_heat_translation_images(stencil.periods, translation)
-            _ayhym_foreach_translated_heat_overlap(mesh, stencil.periods, shifts, left) do right, overlap
+            _ayhym_foreach_translated_heat_overlap(
+                mesh,
+                stencil.periods,
+                shifts,
+                left,
+            ) do right, overlap
                 exchange = exchange_per_volume * overlap
                 incident[left] += exchange
                 incident[right] += exchange

@@ -3142,6 +3142,20 @@ function _empic_current_inverse_factor(modes)
     return largest
 end
 
+function _empic_current_range_forward(values, g::FourierGrid{D}, meter) where {D}
+    # A parity pattern on even axes has support only on combinations of DC
+    # and the excluded Nyquist modes. The caller owns the DC coefficient.
+    periods = ntuple(Val(D)) do d
+        n = g.n[d]
+        iseven(n) && iszero(g.kvec[d][n÷2+1]) ? 2 : 1
+    end
+    for I in CartesianIndices(values)
+        anchor = CartesianIndex(ntuple(d -> mod1(I[d], periods[d]), Val(D)))
+        values[I] == values[anchor] || return _em_dyadic_transform(values, g, false, meter)
+    end
+    return fill(zero(eltype(values)), size(values))
+end
+
 function _empic_balanced_current(Jraw, rho_n, rho_np1, g::FourierGrid{D,T}, dt, meter) where {D,T}
     isfinite(dt) &&
         !iszero(dt) &&
@@ -3152,9 +3166,9 @@ function _empic_balanced_current(Jraw, rho_n, rho_np1, g::FourierGrid{D,T}, dt, 
     delta = map(rho_np1, rho_n) do following, opening
         complex(_exact_rational(following) - _exact_rational(opening))
     end
-    density = _em_dyadic_transform(delta, g, false, meter)
+    density = _empic_current_range_forward(delta, g, meter)
     currents = map(Jraw) do raw
-        _em_dyadic_transform(map(value -> complex(_exact_rational(value)), raw), g, false, meter)
+        _empic_current_range_forward(map(value -> complex(_exact_rational(value)), raw), g, meter)
     end
     divisor = _exact_rational(dt)
     dc = first(CartesianIndices(density))
@@ -3170,6 +3184,10 @@ function _empic_balanced_current(Jraw, rho_n, rho_np1, g::FourierGrid{D,T}, dt, 
     factors = map(_empic_current_inverse_factor, currents)
     factors isa NTuple{3,BigInt} || return nothing
     return map(currents, factors) do modes, common
+        if all(I -> I == dc || iszero(modes[I]), CartesianIndices(modes))
+            mean = _from_exact(T, real(modes[dc]) / length(modes))
+            return fill(mean, size(modes))
+        end
         dyadic = isone(common) ? modes : map(value -> common * value, modes)
         # The grid inverse already applies 1/N. Undo only the odd factor.
         spatial = _em_dyadic_transform(dyadic, g, true, meter)

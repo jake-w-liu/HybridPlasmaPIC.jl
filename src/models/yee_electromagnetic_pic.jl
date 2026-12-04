@@ -1169,7 +1169,14 @@ function _ye_next_inflow(previous::_YeeEMOpeningLedger{T}, transfer, recent) whe
     )
 end
 
-function _ye_replay_opening(st::YeeElectromagneticPIC{T}, ledger, species, step, dt, issued) where {T}
+function _ye_replay_opening(
+    st::YeeElectromagneticPIC{T},
+    ledger,
+    species,
+    step,
+    dt,
+    issued,
+) where {T}
     last_transfer = ledger.last
     last_transfer === nothing && return nothing
     rows = last_transfer.particles
@@ -1409,16 +1416,23 @@ function _ye_cluster_capture_totals(
                     )
                 ordinal = 0
                 if arrival.id > prior_id
-                    predicted = newborn_contacts === nothing ? nothing :
-                                pop!(newborn_contacts, arrival.id, nothing)
+                    predicted =
+                        newborn_contacts === nothing ? nothing :
+                        pop!(newborn_contacts, arrival.id, nothing)
                     predicted === nothing &&
                         throw(ArgumentError("electromagnetic newborn capture has no opening row"))
                     row, hit, ordinal = predicted
-                    row.population == s && row.side != side && hit == elapsed &&
-                        row.tag == arrival.tag && isequal(row.weight, arrival.weight) &&
+                    row.population == s &&
+                        row.side != side &&
+                        hit == elapsed &&
+                        row.tag == arrival.tag &&
+                        isequal(row.weight, arrival.weight) &&
                         isequal(row.velocity, arrival.velocity) &&
-                        Q(arrival.start) == (row.side == 1 ? z : limit) ||
-                        throw(ArgumentError("electromagnetic newborn capture differs from its opening row"))
+                        Q(arrival.start) == (row.side == 1 ? z : limit) || throw(
+                        ArgumentError(
+                            "electromagnetic newborn capture differs from its opening row",
+                        ),
+                    )
                 else
                     0 < Q(arrival.start) < limit ||
                         throw(ArgumentError("electromagnetic incumbent capture starts at a plate"))
@@ -2431,11 +2445,13 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real; inflow = nothi
         change = _ye_physical_energy(st, next_stage.candidates, fields) - oldenergy
     else
         # Preserve the endpoint bracket of each live map before any damping.
-        next_inflow_history = inflow_history === nothing ? nothing :
-                              _ye_next_inflow(inflow_history, transfer, opening)
+        next_inflow_history =
+            inflow_history === nothing ? nothing :
+            _ye_next_inflow(inflow_history, transfer, opening)
         checked_opening =
             _ye_validate_inflow(st, next_inflow_history, next_stage.candidates, next_step, tau)
-        grouped = _ye_cluster_capture_totals(st, next_stage.candidates, contact, tau, checked_opening)
+        grouped =
+            _ye_cluster_capture_totals(st, next_stage.candidates, contact, tau, checked_opening)
         transport = if transfer !== nothing
             grouped_transport
         elseif contact === nothing

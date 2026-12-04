@@ -108,7 +108,13 @@ function _ye_thermal_tangent(::Type{T}, rng, temperature, mass, owner = "thermal
     return signbit(unit) ? -magnitude : magnitude
 end
 
-function _ye_thermal_normal_support(st::YeeElectromagneticPIC{T}, side, theta, mass, duration) where {T}
+function _ye_thermal_normal_support(
+    st::YeeElectromagneticPIC{T},
+    side,
+    theta,
+    mass,
+    duration,
+) where {T}
     limit = _exact_rational(st.g.L[1])
     # These are the extreme uniforms on the 52-bit open midpoint grid.
     for u in (0x1p-53, prevfloat(1.0))
