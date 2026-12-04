@@ -462,7 +462,7 @@ function ToroidalAnnulusHybridPIC(
     closure = EvolvingElectrons{T}(T(5) / T(3)),
     beta0 = nothing,
     axisymmetric_equilibrium = nothing,
-    pe0 = zero(T),
+    pe0 = nothing,
     pressure_reservoir = (zero(T), zero(T)),
     div_rtol = sqrt(eps(T)),
     div_atol = zero(T),
@@ -498,9 +498,16 @@ function ToroidalAnnulusHybridPIC(
         _tah_particle_storage(p, T)
         _tah_particle_values(p, mesh)
     end
-    initial_beta = if axisymmetric_equilibrium !== nothing
+    equilibrium_seed = if axisymmetric_equilibrium === nothing
+        nothing
+    else
         beta0 === nothing || throw(ArgumentError("supply beta0 or axisymmetric_equilibrium"))
-        _tah_axisymmetric_equilibrium_flux(mesh, axisymmetric_equilibrium)
+        pe0 === nothing || !hasproperty(axisymmetric_equilibrium, :pressure) ||
+            throw(ArgumentError("supply pe0 or the equilibrium electron pressure profile"))
+        _tah_axisymmetric_equilibrium_seed(mesh, axisymmetric_equilibrium)
+    end
+    initial_beta = if equilibrium_seed !== nothing
+        equilibrium_seed.beta
     elseif beta0 === nothing
         toroidal_annulus_vacuum_flux(mesh; strength = one(T))
     else
@@ -509,7 +516,12 @@ function ToroidalAnnulusHybridPIC(
     initial_beta isa NTuple{3,Array{T,3}} &&
         all(a -> size(a) == mesh.n && all(isfinite, a), initial_beta) ||
         throw(ArgumentError("annular beta0 requires matching finite ordinary arrays"))
-    pressure = if pe0 isa Real
+    imported_pressure = equilibrium_seed === nothing ? nothing : equilibrium_seed.pressure
+    pressure = if imported_pressure !== nothing
+        imported_pressure
+    elseif pe0 === nothing
+        zeros(T, mesh.n)
+    elseif pe0 isa Real
         p = _require_finite_nonnegative_real("annular initial pressure", pe0, T)
         (iszero(pe0) || !iszero(p)) ||
             throw(ArgumentError("nonzero annular pressure disappears on conversion"))

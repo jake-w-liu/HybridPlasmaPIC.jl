@@ -212,10 +212,24 @@ choose a zero-centred table with `:magnetic_axis`.
 The default retains the original flux interval of the F profile. For
 annular nodes beyond the plasma-boundary end, `f_exterior=:edge_constant`
 extends the terminal F value to the rectangular data's extremum on that
-side. The magnetic-axis end still has the original bound. Pressure profiles,
-safety factors and wall contours do not supply particle weights, electron
-pressure or the annulus mesh through this reader. The input must cover the
-chosen physical annulus.
+side. The magnetic-axis end retains the original bound. The input must
+cover the chosen physical annulus.
+
+Set `electron_pressure_scale` to import the tabulated plasma pressure as an
+initial electron pressure. Set it to the desired electron fraction divided
+by the pressure unit of the simulation in Pascals when that model uses a
+constant electron fraction. For a pre-normalized custom table, provide
+`pressure=(psi=labels, values=electron_pressure)` alongside `R`, `Z`, `psi`
+and `F`. Pressure interpolates linearly at the same exact sampled flux labels
+used for the magnetic seed and is rounded once to the pressure field's
+precision. Supply either the pressure profile or `pe0`.
+
+The optional `pressure_exterior=:edge_constant` extends the pressure
+profile on the plasma-boundary side independently of `f_exterior`. The
+default requires every chosen annular label to lie within the pressure table.
+Use explicit `pressure_reservoir` values to set the thermal boundary
+conditions. Particle weights, the annulus mesh and its boundaries still
+come from the simulation inputs. [G-EQDSK pressure definition](https://w3.pppl.gov/ntcc/TORAY/G_EQDSK.pdf)
 
 Choose either `axisymmetric_equilibrium` or `beta0` for the magnetic seed.
 `F` can also be a constant. Each tabulated axis must be strictly monotone.
@@ -246,9 +260,11 @@ particle and field data.
 The imported normal traces on both radial faces become the frozen contact flux.
 A constant sampled flux label on a radial face gives exactly zero normal flux.
 A varying imported trace describes field crossing that
-fixed electrical contact. The supplied ion distribution, `pe0`, and pressure
-reservoirs define the other coupled primaries. Establishing a compatible coupled
-equilibrium requires those data and measured force and boundary residuals.
+fixed electrical contact. The supplied ion distribution, initial pressure,
+and pressure reservoirs define the other coupled primaries. Establishing
+a compatible coupled equilibrium requires those data and measured force
+and boundary residuals. Checkpoints store the resulting physical pressure
+field and require no access to the original import table.
 
 Checkpoints retain the evolving primary flux and both frozen normal traces.
 Use matching imported data or `beta0` with the same two traces when constructing

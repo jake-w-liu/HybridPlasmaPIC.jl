@@ -92,9 +92,18 @@ function _geqdsk_axis(start, width, count, label)
     return axis
 end
 
+function _geqdsk_extend_profile!(labels, values, outward, increasing)
+    beyond = increasing ? outward > last(labels) : outward < last(labels)
+    beyond || return nothing
+    push!(labels, outward)
+    push!(values, last(values))
+    return nothing
+end
+
 """
     read_toroidal_geqdsk(path_or_io; flux_units=:per_radian, poloidal_sign=1,
-                        toroidal_sign=1, z_origin=0, f_exterior=:strict)
+                        toroidal_sign=1, z_origin=0, f_exterior=:strict,
+                        electron_pressure_scale=nothing, pressure_exterior=:strict)
 
 Read standard ASCII G-EQDSK magnetic data as `(R, Z, psi, F)` for the
 `axisymmetric_equilibrium` keyword of [`ToroidalAnnulusHybridPIC`](@ref).
@@ -105,6 +114,12 @@ file's cylindrical Z, or use `:magnetic_axis` to center on the recorded axis.
 `f_exterior=:edge_constant` extends F at its terminal plasma-boundary value
 to the corresponding edge of the rectangular flux data. The strict default
 retains the original interval. The solver requires coverage at its annular nodes.
+
+Set a finite positive `electron_pressure_scale` to include a `pressure` table.
+The scale converts the file's total plasma pressure in Pa into the desired
+electron pressure in model units. The original represented samples and scale
+are multiplied exactly. `pressure_exterior=:edge_constant` extends only the
+plasma-boundary end of this profile with its terminal value.
 """
 function read_toroidal_geqdsk(
     io::IO;
@@ -113,6 +128,8 @@ function read_toroidal_geqdsk(
     toroidal_sign::Integer = 1,
     z_origin::Union{Real,Symbol} = 0,
     f_exterior::Symbol = :strict,
+    electron_pressure_scale::Union{Nothing,Real} = nothing,
+    pressure_exterior::Symbol = :strict,
 )
     flux_units in (:per_radian, :total) ||
         throw(ArgumentError("G-EQDSK flux_units must be :per_radian or :total"))
@@ -120,6 +137,17 @@ function read_toroidal_geqdsk(
         throw(ArgumentError("G-EQDSK poloidal and toroidal signs must be ±1"))
     f_exterior in (:strict, :edge_constant) ||
         throw(ArgumentError("G-EQDSK f_exterior must be :strict or :edge_constant"))
+    pressure_exterior in (:strict, :edge_constant) ||
+        throw(ArgumentError("G-EQDSK pressure_exterior must be :strict or :edge_constant"))
+    scale = if electron_pressure_scale === nothing
+        pressure_exterior === :strict ||
+            throw(ArgumentError("G-EQDSK pressure_exterior requires electron_pressure_scale"))
+        nothing
+    else
+        converted = _tah_equilibrium_number(electron_pressure_scale, "G-EQDSK electron pressure scale")
+        converted > 0 || throw(ArgumentError("G-EQDSK electron pressure scale must be positive"))
+        converted
+    end
     if z_origin isa Symbol && z_origin !== :magnetic_axis
         throw(ArgumentError("G-EQDSK z_origin must be a finite height or :magnetic_axis"))
     end
@@ -144,7 +172,7 @@ function read_toroidal_geqdsk(
 
     F = _geqdsk_block(io, nr, "F")
     toroidal_sign == -1 && map!(-, F, F)
-    _geqdsk_block(io, nr, "plasma pressure"; retain = false)
+    pressure = _geqdsk_block(io, nr, "plasma pressure"; retain = scale !== nothing)
     _geqdsk_block(io, nr, "FF derivative"; retain = false)
     _geqdsk_block(io, nr, "pressure derivative"; retain = false)
     poloidal = _geqdsk_block(io, cells, "poloidal flux")
@@ -156,14 +184,22 @@ function read_toroidal_geqdsk(
     R = _geqdsk_axis(Q(radial_left), Q(radial_width), nr, "R")
     Z = _geqdsk_axis(Q(axial_mid) - Q(axial_width) / 2 - Q(origin), Q(axial_width), nz, "Z")
     labels = _geqdsk_axis(start, stop - start, nr, "F flux")
-    if f_exterior === :edge_constant
-        outward = stop > start ? maximum(poloidal) : minimum(poloidal)
-        if stop > start ? outward > last(labels) : outward < last(labels)
-            push!(labels, outward)
-            push!(F, last(F))
-        end
+    increasing = stop > start
+    outward = if f_exterior === :edge_constant || pressure_exterior === :edge_constant
+        increasing ? maximum(poloidal) : minimum(poloidal)
+    else
+        last(labels)
     end
-    return (R = R, Z = Z, psi = reshape(poloidal, nr, nz), F = (psi = labels, values = F))
+    f_exterior === :edge_constant && _geqdsk_extend_profile!(labels, F, outward, increasing)
+    magnetic = (R = R, Z = Z, psi = reshape(poloidal, nr, nz), F = (psi = labels, values = F))
+    scale === nothing && return magnetic
+    all(_stored_nonnegative, pressure) ||
+        throw(ArgumentError("G-EQDSK plasma pressure samples must be nonnegative"))
+    pressure_labels = labels[1:nr]
+    values = map(value -> scale * Q(value), pressure)
+    pressure_exterior === :edge_constant &&
+        _geqdsk_extend_profile!(pressure_labels, values, outward, increasing)
+    return merge(magnetic, (pressure = (psi = pressure_labels, values = values),))
 end
 
 function read_toroidal_geqdsk(path::AbstractString; kwargs...)
