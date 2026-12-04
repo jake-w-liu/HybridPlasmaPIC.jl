@@ -54,7 +54,7 @@ end
 mutable struct _IonizingESImpactWork{T}
     const witnesses::Vector{_IonizingESImpactWitness{T}}
     exchange::_IonizingESImpactExchange
-    direction_rng_before::Union{Nothing,Random.Xoshiro}
+    batch_rng_before::Union{Nothing,Random.Xoshiro}
 end
 
 mutable struct _IonizingESImpactRecoil{T}
@@ -62,7 +62,7 @@ mutable struct _IonizingESImpactRecoil{T}
     witnesses::Vector{_IonizingESImpactWitness{T}}
     last::_IonizingESImpactExchange
     total::_IonizingESImpactExchange
-    direction_rng_before::Union{Nothing,Random.Xoshiro}
+    batch_rng_before::Union{Nothing,Random.Xoshiro}
 end
 
 _ionizing_es_impact_candidate(::Nothing) = nothing
@@ -240,7 +240,6 @@ function _ionization_prepare_events(
     Eiz,
     rng::Random.Xoshiro,
 ) where {T}
-    work.direction_rng_before = deepcopy(rng)
     sizehint!(work.witnesses, length(born))
     rows = map(born) do p
         electron_direction, ion_direction = _ionizing_es_impact_directions(rng, T)

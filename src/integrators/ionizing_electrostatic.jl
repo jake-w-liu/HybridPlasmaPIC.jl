@@ -719,7 +719,7 @@ function _ionizing_es_boundary(st::IonizingElectrostaticPIC)
     impact = st.impact_recoil
     if impact !== nothing
         length(impact.witnesses) == st.last.events &&
-            (impact.direction_rng_before === nothing) == iszero(st.last.events) ||
+            (iszero(st.last.events) || impact.batch_rng_before !== nothing) ||
             throw(ArgumentError("impact recoil witness inventory differs from latest births"))
         _ionizing_es_check_impact(impact.last, st.last.binding, st.last.events)
         _ionizing_es_check_impact(impact.total, st.total.binding, st.total.events)
@@ -1131,6 +1131,7 @@ function _ionizing_es_react!(
     else
         cooling
     end
+    impact_work === nothing || (impact_work.batch_rng_before = deepcopy(st.candidate_rng))
     # The primitive allocates ids per population. These temporary ranges remain
     # private and are replaced with adjacent globally unique pairs before commit.
     nb = _ionize_mcc_batch!(
@@ -1291,7 +1292,7 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
         total = iszero(last.events) ? st.total : _add_ionizing_es_exchange(st.total, last)
         impact_total = if impact !== nothing && impact_work !== nothing
             length(impact_work.witnesses) == last.events &&
-                (impact_work.direction_rng_before === nothing) == iszero(last.events) ||
+                (impact_work.batch_rng_before !== nothing) == active ||
                 throw(ArgumentError("impact recoil candidate witnesses differ from event count"))
             _ionizing_es_check_impact(impact_work.exchange, last.binding, last.events)
             _ionizing_es_impact_combine(+, impact.total, impact_work.exchange)
@@ -1373,7 +1374,7 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
         if impact !== nothing && impact_work !== nothing && impact_total !== nothing
             impact.witnesses = impact_work.witnesses
             impact.last, impact.total = impact_work.exchange, impact_total
-            impact.direction_rng_before = impact_work.direction_rng_before
+            impact.batch_rng_before = impact_work.batch_rng_before
         end
         st.time, st.step, st.nextid = time, step, next
         st.last, st.total = last, total

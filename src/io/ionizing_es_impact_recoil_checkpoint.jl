@@ -2,22 +2,52 @@ const _IMPACT_IONIZING_ES_CHECKPOINT_KEYS = (
     _MOVING_IONIZING_ES_CHECKPOINT_KEYS...,
     :impact_configuration,
     :impact_witnesses,
-    :impact_direction_rng_before,
+    :impact_batch_rng_before,
     :last_impact,
     :total_impact,
 )
 
-function _ionizing_es_replay_impact_directions(saved, witnesses, ::Type{T}) where {T}
-    before = saved.impact_direction_rng_before
-    if isempty(witnesses)
-        before === nothing ||
-            throw(ArgumentError("empty impact recoil batch contains direction RNG operands"))
-        return nothing
+function _ionizing_es_replay_impact_rng(
+    saved, st::IonizingElectrostaticPIC{D,T}, impact, electrons, witnesses, opening_rows,
+) where {D,T}
+    remaining = st.initial_neutral - (saved.total.neutral - saved.last.neutral)
+    active = saved.step > 0 && opening_rows > 0 && remaining > 0 &&
+             _ionizing_es_has_cross_section(st.cross_section)
+    before = saved.impact_batch_rng_before
+    if !active
+        before === nothing && isempty(witnesses) ||
+            throw(ArgumentError("inactive impact recoil batch contains source RNG operands"))
+        return Int[]
     end
-    before isa Random.Xoshiro && before !== saved.rng ||
-        throw(ArgumentError("impact recoil requires a detached direction RNG operand"))
+    before isa Random.Xoshiro && before !== saved.rng &&
+        before !== st.rng && before !== st.candidate_rng ||
+        throw(ArgumentError("impact recoil requires a detached batch RNG operand"))
     _validate_collisional_rng(before)
     replay = deepcopy(before)
+    rate, batch = _ionizing_es_target_rates(st, st.cross_section, remaining)
+    frame = batch === nothing ? impact.frame : batch
+    me, dt = st.factors[1][2], saved.inner.last_dt
+    rows = Int[]
+    sizehint!(rows, length(witnesses))
+    # Births append in primary slot order. The source changes only the selected
+    # original electron velocities. Recover them from their incoming witnesses.
+    for p = 1:opening_rows
+        next = length(rows) + 1
+        witness = next <= length(witnesses) ? witnesses[next] : nothing
+        selected, velocity = if witness !== nothing && witness.primary_id == electrons.id[p]
+            all(isfinite, witness.incoming) ||
+                throw(ArgumentError("impact recoil requires finite incoming velocities"))
+            true, witness.incoming
+        else
+            false, ntuple(c -> electrons.v[c][p], 3)
+        end
+        result = _ionization_select_target!(frame, velocity, me, st.E_iz, rate, dt, replay, p)
+        result == selected ||
+            throw(ArgumentError("impact recoil selected primaries differ from RNG replay"))
+        selected && push!(rows, p)
+    end
+    length(rows) == length(witnesses) ||
+        throw(ArgumentError("impact recoil selected primaries differ from the opening inventory"))
     for witness in witnesses
         isequal(
             _ionizing_es_impact_directions(replay, T),
@@ -25,8 +55,8 @@ function _ionizing_es_replay_impact_directions(saved, witnesses, ::Type{T}) wher
         ) || throw(ArgumentError("impact recoil Jacobi directions differ from RNG replay"))
     end
     all(k -> isequal(getfield(replay, k), getfield(saved.rng, k)), fieldnames(typeof(replay))) ||
-        throw(ArgumentError("impact recoil final RNG differs from the direction stream replay"))
-    return nothing
+        throw(ArgumentError("impact recoil final RNG differs from the batch replay"))
+    return rows
 end
 
 function _ionizing_es_replay_impact(
@@ -46,7 +76,6 @@ function _ionizing_es_replay_impact(
     witnesses isa Vector{_IonizingESImpactWitness{T}} &&
         length(witnesses) == saved.last.events ||
         throw(ArgumentError("latest impact recoil witnesses differ from the accepted birth count"))
-    _ionizing_es_replay_impact_directions(saved, witnesses, T)
     _ionizing_es_check_impact(saved.last_impact, saved.last.binding, saved.last.events)
     _ionizing_es_check_impact(saved.total_impact, saved.total.binding, saved.total.events)
     iszero(saved.total.events) || _ionizing_es_has_cross_section(st.cross_section) ||
@@ -65,36 +94,17 @@ function _ionizing_es_replay_impact(
     newborn_momentum = (zero_value, zero_value, zero_value)
     me, mi = st.factors[1][2], st.factors[2][2]
     Q = _exact_rational
-    remaining_before = st.initial_neutral - (saved.total.neutral - saved.last.neutral)
-    rate, batch = isempty(witnesses) ? (zero(T), nothing) :
-                  _ionizing_es_target_rates(st, st.cross_section, remaining_before)
-    event_frame = batch === nothing ? impact.frame : batch
     exchange = _ionizing_es_zero_impact()
     opening_rows = first(last_e) - 1
-    # Stable accepted primary order is the canonical ascending particle index.
-    # Avoid indexing every prior marker when this completed boundary had no events.
-    indices = isempty(witnesses) ? Dict{UInt64,Int}() :
-              Dict(e.id[p] => p for p = 1:opening_rows)
-    previous_row = 0
+    primary_rows = _ionizing_es_replay_impact_rng(saved, st, impact, e, witnesses, opening_rows)
     outcomes = _IonizingESImpactOutcome{T}[]
     sizehint!(outcomes, length(witnesses))
-    for (witness, pe, pi) in zip(witnesses, last_e, last_i)
-        row = get(indices, witness.primary_id, 0)
-        previous_row < row <= opening_rows ||
-            throw(ArgumentError("impact recoil primary identity or event order differs"))
-        previous_row = row
+    for (row, witness, pe, pi) in zip(primary_rows, witnesses, last_e, last_i)
         weight = e.weight[pe]
         isequal(weight, e.weight[row]) &&
             isequal(weight, i.weight[pi]) &&
             all(d -> isequal(e.x[d][row], e.x[d][pe]), 1:D) ||
             throw(ArgumentError("impact recoil primary and birth pair do not share weight and position"))
-        all(isfinite, witness.incoming) ||
-            throw(ArgumentError("impact recoil requires finite incoming velocities"))
-        probability = _ionization_candidate_probability(
-            event_frame, witness.incoming, me, st.E_iz, rate, saved.inner.last_dt,
-        )
-        probability !== nothing && probability > zero(T) ||
-            throw(ArgumentError("impact recoil birth has no represented collision probability"))
         outcome, receipt = _ionizing_es_impact_outcome(impact.frame, witness, me, mi, st.E_iz)
         isequal(outcome.primary, ntuple(c -> e.v[c][row], 3)) ||
             throw(ArgumentError("impact recoil primary velocity differs from original operands"))

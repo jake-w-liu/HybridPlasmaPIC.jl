@@ -82,8 +82,9 @@ and anchors, and the merged qualification branch was retired.
 Candidate `7b5a6695` carries the wall, inflow, heat, vacuum dielectric
 and hosted workflow changes. The normal matrix has 41 jobs, including
 independent real-MPI and distributed FFT jobs. Minimum Julia reported
-88 whole-package JET findings against the existing maximum of 86. This
-candidate cannot be promoted. The eight-rank MPI smoke passed.
+88 whole-package JET findings against the existing maximum of 86.
+The candidate completed 40 of 41 jobs, including the eight-rank MPI
+smoke. Its temporary branch was retired and the commit was archived.
 [Full qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47209557718) · [Minimum-Julia compiler gate](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47209557718/job/144622979411).
 The repaired source preflight passed all 286 existing assertions on
 Julia 1.12.7 and 1.13.4. JET reported 84 and 75 findings respectively,
@@ -132,8 +133,10 @@ PIC adds periodic TSC with the same stencil for charge and both force
 gathers. Both additions have source review. Actual-rank and NVIDIA runtime
 and restart qualification remain open.
 [Native collisions](DISTRIBUTED_COLLISIONAL_HYBRID.md) · [CUDA electrostatics](CUDA_ELECTROSTATIC.md).
-The finite-mass impact source binds its exact CM threshold, Jacobi draws
-and latest birth phase in schemas 15/16, with scalar or CM-tabulated cross section. The finite-mass Yee tensor source
+The finite-mass impact source binds its exact CM threshold and replays
+primary selection, Jacobi draws and the latest birth phase in schemas
+15/16. Both scalar and CM-tabulated cross sections use the same batch
+replay. The finite-mass Yee tensor source
 adds magnetic-axis relaxation with schema-11 replay. Adaptive Yee
 external heat binds the base-cell power profile through remesh.
 The quasineutral electric solver writes its eliminated tail into the
