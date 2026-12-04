@@ -17,7 +17,7 @@ end
 """
     CollisionalHybridStepper(inner::HybridStepper, species::AbstractVector;
         dt, rng, coulomb_log, epsilon0, weight_to_number, u_floor=1e-3,
-        electron_ion=nothing, variable_intervals=false)
+        electron_ion=nothing, variable_intervals=false, split=:field_then_coulomb)
 
 First-order CPU composition of [`HybridStepper`](@ref) with cell-local
 [`collide_coulomb!`](@ref). Each nonzero `step!(stepper, species, dt)` pushes the
@@ -56,6 +56,20 @@ durations can change and the last accepted duration joins the canonical
 staggered field kick. This option records exact source intervals for restart.
 `dt = 0` leaves the state and random stream intact. With both sources inactive
 the physical evolution reproduces plain `HybridStepper` stepping exactly.
+
+`split=:coulomb_field_coulomb` (requires `variable_intervals=true` and
+`electron_ion=nothing`) instead applies `h/2` of Coulomb scattering on each
+side of the field step, in integer-time velocities. Before the push, the
+carried velocities are mapped to `t` by a Boris map of duration `p/2` (`p` the
+previous accepted interval; none on the first step) in the stored E and B,
+scattered at the old positions, and mapped back by `-p/2`; the carried E is
+then re-formed. After the field advance, a predictor E at `t+h` maps the new
+half-level velocities forward by `h/2`, scatters them at the new positions and
+maps them back before the canonical carried-E formation. Markers the
+scattering leaves unchanged keep their carried bits. Exact receipts are read
+with `HybridPlasmaPIC.collisional_hybrid_collision_work`. The split is a
+method definition, not an order claim.
+
 The wrapper borrows the inner stepper exclusively and deep-copies an explicit
 Xoshiro or MersenneTwister RNG. Independent wrappers need independent
 inner steppers and populations.
@@ -67,7 +81,7 @@ resets the physical clock but preserves the current RNG stream.
 Checkpoint/restart retains the full advanced RNG state for the same Julia version
 and environment; a seed alone is only provenance.
 """
-mutable struct CollisionalHybridStepper{D,T,S,R,L,M,SH,G<:FourierGrid{D,T},F,X,W,H}
+mutable struct CollisionalHybridStepper{D,T,S,R,L,M,SH,G<:FourierGrid{D,T},F,X,W,H,P}
     const inner::S
     # Concrete, so the collision call dispatches statically and allocates nothing.
     const grid::G
@@ -88,10 +102,19 @@ mutable struct CollisionalHybridStepper{D,T,S,R,L,M,SH,G<:FourierGrid{D,T},F,X,W
     const busy::Threads.Atomic{Bool}
     const electron_ion::X
     const thermal_work::W
+    const split::Symbol
+    # Carried-velocity scratch of the two-sided split; `nothing` for the Lie split.
+    const phase_work::P
     thermal_report::Union{Nothing,NamedTuple}
     phase::Symbol
     source_time::T
     source_count::Int
+    # Accepted two-sided receipts; all zero for the Lie split.
+    last_initial_work::_CollisionalHybridWork
+    last_endpoint_work::_CollisionalHybridWork
+    cumulative_work::_CollisionalHybridWork
+    # In-flight endpoint receipt, set by the source hook and cleared at every exit.
+    pending_endpoint_work::Union{Nothing,_CollisionalHybridWork}
 end
 
 function _validate_collisional_model(inner::HybridStepper{D,T}) where {D,T}
@@ -247,7 +270,17 @@ function CollisionalHybridStepper(
     u_floor::Real = 1e-3,
     electron_ion = nothing,
     variable_intervals::Bool = false,
+    split::Symbol = :field_then_coulomb,
 ) where {D,T}
+    split in (:field_then_coulomb, :coulomb_field_coulomb) ||
+        throw(ArgumentError("unsupported collisional hybrid split policy"))
+    two_sided = split === :coulomb_field_coulomb
+    two_sided &&
+        !variable_intervals &&
+        throw(ArgumentError("two-sided collisional hybrid split requires variable_intervals=true"))
+    two_sided &&
+        electron_ion !== nothing &&
+        throw(ArgumentError("two-sided collisional hybrid split excludes electron-ion exchange"))
     _validate_collisional_model(inner)
     _validate_collisional_populations(species, inner.g)
     # Charge, mass and total count are bound here; repeated calls check their
@@ -281,6 +314,7 @@ function CollisionalHybridStepper(
         deepcopy(owned_rng),
         (zero(T), 0, zero(T)),
     )
+    phase_work = two_sided ? ntuple(_ -> zeros(T, count), 3) : nothing
     st = CollisionalHybridStepper(
         inner,
         inner.g,
@@ -301,10 +335,16 @@ function CollisionalHybridStepper(
         Threads.Atomic{Bool}(false),
         thermal,
         _electron_ion_work(thermal, inner, populations),
+        split,
+        phase_work,
         nothing,
         :uninitialized,
         zero(T),
         0,
+        _zero_collisional_hybrid_work(),
+        _zero_collisional_hybrid_work(),
+        _zero_collisional_hybrid_work(),
+        nothing,
     )
     _validate_collisional_fields(st)
     _validate_electron_ion_binding(st)
@@ -343,6 +383,34 @@ function _validate_collisional_fields(st::CollisionalHybridStepper)
     _evolves_pressure(st.model.closure) && _validate_pressure_step_state(st.inner, st.species)
     _validate_collisional_force_storage(st, st.transaction.Eforce)
     _validate_collisional_cgl_storage(st, st.model.closure)
+    _validate_collisional_phase_work(st, st.phase_work)
+    return nothing
+end
+
+_validate_collisional_phase_work(st, ::Nothing) = nothing
+function _validate_collisional_phase_work(st, work::NTuple{3,Vector})
+    count = sum(first, st.identities; init = 0)
+    inner, saved = st.inner, st.transaction
+    fields = _collisional_field_arrays(values(_hybrid_field_state(inner.fields)))
+    # The carried copy is read together with the gathered inner fields and
+    # written while particles change; it must share storage with none of them.
+    others = (saved.x..., saved.v..., inner.Ep..., inner.Bp..., inner.vpred..., inner.work)
+    for (i, array) in enumerate(work)
+        length(array) == count ||
+            throw(DimensionMismatch("collisional hybrid phase scratch must match particle count"))
+        for j = 1:(i-1)
+            _particle_arrays_mightalias(array, work[j]) &&
+                throw(ArgumentError("collisional hybrid phase scratch must be independent"))
+        end
+        for ps in st.species
+            _mightalias_particle_storage(array, ps) &&
+                throw(ArgumentError("collisional hybrid phase scratch must not alias particles"))
+        end
+        for other in (others..., fields...)
+            _particle_arrays_mightalias(array, other) &&
+                throw(ArgumentError("collisional hybrid phase scratch aliases other storage"))
+        end
+    end
     return nothing
 end
 
@@ -447,6 +515,33 @@ function _validate_collisional_boundary(st::CollisionalHybridStepper)
         )
     end
     _validate_electron_ion_clock(st)
+    st.pending_endpoint_work === nothing ||
+        throw(ArgumentError("collisional hybrid boundary cannot hold an in-flight receipt"))
+    _validate_collisional_hybrid_work(
+        st,
+        (st.last_initial_work, st.last_endpoint_work, st.cumulative_work),
+        st.source_count,
+    )
+    return nothing
+end
+
+# Receipts are accepted ledger values; they have no operand replay. Before an
+# active two-sided step, and always for the Lie split, they are exactly zero.
+# The first opening half acts on synchronous physical velocities, so its two
+# receipts agree, and the first cumulative value is the sum of both halves.
+function _validate_collisional_hybrid_work(st::CollisionalHybridStepper, receipts, count::Int)
+    for work in receipts
+        work isa _CollisionalHybridWork && all(value -> denominator(value) > 0, work) ||
+            throw(ArgumentError("collisional hybrid work must hold two finite exact values"))
+    end
+    initial, endpoint, cumulative = receipts
+    if st.split !== :coulomb_field_coulomb || count == 0 || !_collisional_active(st.coulomb_log)
+        all(work -> all(iszero, work), receipts) ||
+            throw(ArgumentError("collisional hybrid work requires an accepted two-sided step"))
+    elseif count == 1
+        isequal(initial[1], initial[2]) && isequal(cumulative, map(+, initial, endpoint)) ||
+            throw(ArgumentError("collisional hybrid first-step work is inconsistent"))
+    end
     return nothing
 end
 
@@ -472,6 +567,40 @@ function collisional_hybrid_phase(st::CollisionalHybridStepper, species::Abstrac
             ),
         )
         return deepcopy(history.last)
+    finally
+        st.busy[] = false
+    end
+end
+
+"""
+    HybridPlasmaPIC.collisional_hybrid_collision_work(st, species)
+
+Return detached exact receipts of a `split=:coulomb_field_coulomb` wrapper. Each
+value is the `Rational{BigInt}` change of `sum(m*w*|v|^2/2)` over the markers a
+Coulomb half changed, in stored mass, weight and velocity units. The
+`synchronous` values measure the change of the integer-time velocities that
+were scattered. The `carried` values measure the change of the stored carried
+velocities after the inverse Boris map. `last_initial_*` is the opening half
+at the old positions, `last_endpoint_*` the endpoint half at the new
+positions, and `cumulative_*` sums both halves of every accepted step since
+`init!`. The Lie split has no receipts and throws.
+"""
+function collisional_hybrid_collision_work(st::CollisionalHybridStepper, species::AbstractVector)
+    _acquire_collisional!(st)
+    try
+        _validate_collisional_binding(st, species)
+        _validate_collisional_boundary(st)
+        st.split === :coulomb_field_coulomb ||
+            throw(ArgumentError("collisional hybrid work requires split=:coulomb_field_coulomb"))
+        return deepcopy((
+            split_policy = st.split,
+            last_initial_synchronous = st.last_initial_work[1],
+            last_initial_carried = st.last_initial_work[2],
+            last_endpoint_synchronous = st.last_endpoint_work[1],
+            last_endpoint_carried = st.last_endpoint_work[2],
+            cumulative_synchronous = st.cumulative_work[1],
+            cumulative_carried = st.cumulative_work[2],
+        ))
     finally
         st.busy[] = false
     end
@@ -540,6 +669,8 @@ function _init_collisional!(st::CollisionalHybridStepper, species::AbstractVecto
     previous_phase = st.phase
     previous_ledger = (st.source_time, st.source_count)
     previous_report = st.thermal_report
+    previous_work = (st.last_initial_work, st.last_endpoint_work, st.cumulative_work)
+    zero_work = _zero_collisional_hybrid_work()
     st.phase = :inflight
     completed = false
     try
@@ -550,6 +681,8 @@ function _init_collisional!(st::CollisionalHybridStepper, species::AbstractVecto
         _collisional_reset_intervals!(st.intervals, empty_runs)
         st.thermal_report = nothing
         st.thermal_work === nothing || (st.thermal_work.pending = nothing)
+        st.last_initial_work, st.last_endpoint_work, st.cumulative_work =
+            zero_work, zero_work, zero_work
         completed = true
         return st
     finally
@@ -558,7 +691,9 @@ function _init_collisional!(st::CollisionalHybridStepper, species::AbstractVecto
             _collisional_restore_intervals!(st.intervals, prior_intervals)
             st.source_time, st.source_count = previous_ledger
             st.thermal_report = previous_report
+            st.last_initial_work, st.last_endpoint_work, st.cumulative_work = previous_work
         end
+        st.pending_endpoint_work = nothing
         st.phase = completed ? :ready : previous_phase
     end
 end
@@ -570,6 +705,7 @@ end
 # Its default ion-only subflow leaves pe fixed; opt-in thermal exchange follows
 # it before the existing owner recomputes moments, pressure force and carried E.
 function _apply_hybrid_source!(st::CollisionalHybridStepper, species, dtT)
+    st.split === :coulomb_field_coulomb && return _collisional_hybrid_endpoint!(st, species, dtT)
     if st.electron_ion === nothing || _collisional_active(st.coulomb_log)
         collide_coulomb!(
             species,
@@ -585,6 +721,182 @@ function _apply_hybrid_source!(st::CollisionalHybridStepper, species, dtT)
     end
     _apply_electron_ion!(st.electron_ion, st, species, dtT)
     return nothing
+end
+
+# ----------------------------------------------------- two-sided synchronized split
+
+function _collisional_hybrid_phase_kick(
+    v::NTuple{3,T},
+    E::NTuple{3,T},
+    B::NTuple{3,T},
+    factor,
+    lag::T,
+) where {T<:Union{Float32,Float64}}
+    next = _boris_kick_checked(v..., E..., B..., factor, lag)
+    all(isfinite, next) ||
+        throw(ArgumentError("collisional hybrid velocity phase map exceeds numeric range"))
+    return next
+end
+
+@inline _collisional_hybrid_velocity(ps, p) = (ps.v[1][p], ps.v[2][p], ps.v[3][p])
+@inline _collisional_hybrid_gathered(fields, p) = (fields[1][p], fields[2][p], fields[3][p])
+
+# One Coulomb half of duration `duration` in the frame of the integer-time
+# velocities. A nonzero `lag` maps the carried velocities forward with a frozen
+# Boris map in the current particle force and B at the current positions,
+# scatters, and maps the changed markers back with `-lag`. Unchanged markers
+# keep their exact carried bits. Returns the exact receipts and whether any
+# marker changed. The caller owns the transaction; every failure rolls back.
+function _collisional_hybrid_half!(
+    st::CollisionalHybridStepper{D,T},
+    species,
+    duration::T,
+    lag::T,
+) where {D,T}
+    inner, work = st.inner, st.phase_work
+    work isa NTuple{3,Vector{T}} ||
+        throw(ArgumentError("two-sided collisional hybrid split lacks its phase scratch"))
+    _resize_hybrid_particle_workspaces!(inner, length(work[1]))
+    mapped = !iszero(lag)
+    offset = 0
+    for ps in species
+        n = nparticles(ps)
+        for c = 1:3
+            copyto!(work[c], offset + 1, ps.v[c], 1, n)
+        end
+        if mapped
+            ws = _hybrid_particle_workspace(inner, (offset+1):(offset+n))
+            gather_vector!(ws.Ep, _particle_electric_field(inner), ps, inner.g, inner.shape)
+            gather_vector!(ws.Bp, inner.fields.B, ps, inner.g, inner.shape)
+            factor = _validated_boris_factor(ps)
+            for p = 1:n
+                E = _collisional_hybrid_gathered(ws.Ep, p)
+                B = _collisional_hybrid_gathered(ws.Bp, p)
+                v = _collisional_hybrid_velocity(ps, p)
+                next = _collisional_hybrid_phase_kick(v, E, B, factor, lag)
+                for c = 1:3
+                    ps.v[c][p] = next[c]
+                end
+            end
+        end
+        offset += n
+    end
+    # The local collision owner stages in its own workspace; the gathered inner
+    # fields above stay intact for the inverse map.
+    collide_coulomb!(
+        species,
+        st.grid,
+        duration;
+        coulomb_log = st.coulomb_log,
+        epsilon0 = st.epsilon0,
+        weight_to_number = st.weight_to_number,
+        u_floor = st.u_floor,
+        rng = st.rng,
+        workspace = st.workspace,
+    )
+    for ps in species
+        _require_finite_particle_velocities(ps, "collisional hybrid Coulomb half")
+    end
+    synchronous = zero(_CollisionalHybridQ)
+    carried = zero(_CollisionalHybridQ)
+    changed = false
+    offset = 0
+    for ps in species
+        n = nparticles(ps)
+        ws = _hybrid_particle_workspace(inner, (offset+1):(offset+n))
+        factor = _validated_boris_factor(ps)
+        half_mass = _exact_rational(ps.m) / 2
+        for p = 1:n
+            old = (work[1][offset+p], work[2][offset+p], work[3][offset+p])
+            after = _collisional_hybrid_velocity(ps, p)
+            before, next = old, old
+            if mapped
+                E = _collisional_hybrid_gathered(ws.Ep, p)
+                B = _collisional_hybrid_gathered(ws.Bp, p)
+                # Recomputing the deterministic forward map avoids a second scratch.
+                before = _collisional_hybrid_phase_kick(old, E, B, factor, lag)
+                if !isequal(before, after)
+                    next = _collisional_hybrid_phase_kick(after, E, B, factor, -lag)
+                end
+            elseif !isequal(before, after)
+                next = after
+            end
+            # Unchanged markers get their exact carried bits back.
+            for c = 1:3
+                ps.v[c][p] = next[c]
+            end
+            isequal(before, after) && continue
+            changed = true
+            _particle_stored_zero(ps.weight[p]) && continue
+            coefficient = half_mass * _exact_rational(ps.weight[p])
+            change = coefficient * _collisional_empic_speed2_change(before, after)
+            synchronous += change
+            if mapped
+                carried += coefficient * _collisional_empic_speed2_change(old, next)
+            else
+                carried += change
+            end
+        end
+        offset += n
+    end
+    return (synchronous, carried), changed
+end
+
+# Opening half at t^n before the canonical push. The first step acts on the
+# physical synchronous velocities before priming. A changed velocity re-forms
+# the carried E^n with exactly the canonical owner's sequence (init! at step 0,
+# the _step_hybrid! tail with the previous interval otherwise).
+function _collisional_hybrid_opening!(st::CollisionalHybridStepper{D,T}, h::T) where {D,T}
+    inner = st.inner
+    priming = inner.step[] == 0
+    previous = inner.last_dt[]
+    lag = priming ? zero(T) : previous / 2
+    work, changed = _collisional_hybrid_half!(st, st.species, h / 2, lag)
+    if changed
+        _hybrid_integer_moments!(inner, st.species)
+        _carried_ohms_law!(inner)
+        priming || _recenter_carried_E!(inner, st.species, previous)
+        _validate_pressure_electric!(inner)
+    end
+    return work
+end
+
+# Endpoint half at t^{n+1}, called from the canonical source hook after the
+# field advance. The predictor E^{n+1} is formed from the uncollided
+# half-level velocities; the canonical tail then rebuilds the moments and E
+# from the scattered velocities, overwriting every field written here.
+function _collisional_hybrid_endpoint!(
+    st::CollisionalHybridStepper{D,T},
+    species,
+    dtT::T,
+) where {D,T}
+    inner = st.inner
+    _hybrid_integer_moments!(inner, species)
+    _carried_ohms_law!(inner)
+    _recenter_carried_E!(inner, species, dtT)
+    _validate_pressure_electric!(inner)
+    work, _ = _collisional_hybrid_half!(st, species, dtT / 2, dtT / 2)
+    st.pending_endpoint_work = work
+    return nothing
+end
+
+# Accepted (initial, endpoint, cumulative) receipts of a completed step. The Lie
+# split has none; inactive two-sided logarithms run the plain step with zero work.
+function _collisional_hybrid_receipts(st::CollisionalHybridStepper, ::Nothing)
+    st.split === :coulomb_field_coulomb || return nothing
+    zero_work = _zero_collisional_hybrid_work()
+    return (zero_work, zero_work, st.cumulative_work)
+end
+
+function _collisional_hybrid_receipts(
+    st::CollisionalHybridStepper,
+    initial::_CollisionalHybridWork,
+)
+    endpoint = st.pending_endpoint_work
+    endpoint === nothing &&
+        throw(ArgumentError("two-sided collisional hybrid endpoint half did not run"))
+    st.pending_endpoint_work = nothing
+    return (initial, endpoint, map(+, st.cumulative_work, initial, endpoint))
 end
 
 function step!(
@@ -618,10 +930,15 @@ function _step_collisional!(st::CollisionalHybridStepper, species, h, NB)
     _save_collisional_transaction!(st)
     previous_ledger = (st.source_time, st.source_count)
     previous_report = st.thermal_report
+    # Both halves draw from the live stream in order; the transaction above
+    # restores it, the particles and every field on any failure.
+    synchronized = st.split === :coulomb_field_coulomb && _collisional_active(st.coulomb_log)
     st.phase = :inflight
     completed = false
     try
         inner = st.inner
+        st.pending_endpoint_work = nothing
+        initial_work = synchronized ? _collisional_hybrid_opening!(st, h) : nothing
         if _collisional_active(st.coulomb_log) || _electron_ion_active(st.electron_ion)
             _step_hybrid!(inner, st.species, h, NB, st)
         else
@@ -637,12 +954,17 @@ function _step_collisional!(st::CollisionalHybridStepper, species, h, NB)
             )
         end
         report = _collisional_thermal_endpoint(st, time, count, h)
+        receipts = _collisional_hybrid_receipts(st, initial_work)
         _collisional_publish_interval!(candidate)
         st.source_time, st.source_count = time, count
         st.thermal_report = report
+        if receipts !== nothing
+            st.last_initial_work, st.last_endpoint_work, st.cumulative_work = receipts
+        end
         completed = true
         return st
     finally
+        st.pending_endpoint_work = nothing
         if !completed
             _restore_collisional_transaction!(st)
             _collisional_restore_intervals!(st.intervals, prior_intervals)

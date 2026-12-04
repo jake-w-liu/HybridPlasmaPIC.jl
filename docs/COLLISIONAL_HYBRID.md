@@ -7,9 +7,9 @@ adds a reduced two-way scalar-pressure/ion-thermal source; its new numerical,
 compiler/format, scientific and resource acceptance remains pending. The default
 `electron_ion=nothing` retains the ion-only source; scalar models keep schema 1.
 [Algebraic CGL composition](COLLISIONAL_CGL.md) uses full anisotropic rollback
-and distinct schema 4, with its new acceptance pending. This
-slice is **first order** and CPU-only. It supports Float32/Float64 in one to three
-spatial dimensions, periodic Fourier grids, positive-ion populations, standard
+and distinct schema 4, with its new acceptance pending. The default
+split is **first order**, and the composition is CPU-only. It supports
+Float32/Float64 in one to three spatial dimensions, periodic Fourier grids, positive-ion populations, standard
 Vector particle storage, NGP/CIC/TSC, ideal massless isothermal/evolving scalar
 or algebraic CGL electrons (`eta=etaH=de2=0`), and `TransportElectrons` or
 `ConductingElectrons`/`FieldAlignedConductingElectrons` with constant
@@ -110,9 +110,8 @@ public field clock retains each rounded time addition. A positive interval
 must advance it. Read the last completed interval with
 `HybridPlasmaPIC.collisional_hybrid_phase(st, species)`. It returns both
 clocks, the velocity phase and the represented field kick, or `nothing`
-at an initialized seed. This is the staggered post-field Lie composition.
-A synchronized, symmetric or weak-order method would require separate
-derivation and numerical validation.
+at an initialized seed. This is the staggered post-field Lie composition;
+the opt-in two-sided split below is a separate policy.
 
 Supply an explicit `Xoshiro` or `MersenneTwister`. Construction deep-copies it,
 so the caller's RNG is not consumed. The wrapper borrows its inner stepper and
@@ -140,6 +139,61 @@ macro-weights are not automatically real-particle counts. Use
 `coulomb_normalization` with your `PlasmaUnits` for a physical unit conversion;
 do not infer units from the example values below. `u_floor` is a velocity and
 must use the same units as particle velocity.
+
+## Two-sided synchronized split
+
+`split=:coulomb_field_coulomb` requires `variable_intervals=true` (constant
+intervals are allowed) and `electron_ion=nothing`. Every admitted closure is
+supported, because each field refresh calls the canonical owners. Putting a
+second Coulomb half on the carried half-level velocities would only cut one
+`C_h` at `x^{n+1}` into two pieces. The halves therefore act on integer-time
+velocities, as in the EMPIC integer-endpoint split. For an accepted interval
+`h` after a previous interval `p` (no `p` on the first step), one step is:
+
+1. **Opening half at `t^n`.** Copy the carried `v^{n-1/2}`. Gather the
+   particle force (E, or `E_force` for transport) and B at `x^n`, and map
+   `v^n = K_{p/2}(v^{n-1/2})`. `K_s` is the frozen-field Boris map of
+   duration `s`; on the first step the physical velocity is already
+   synchronous and no map is applied. Scatter with `collide_coulomb!` for `h/2`
+   at `x^n`. A changed marker is mapped back with `K_{-p/2}`. An unchanged one
+   keeps its exact carried bits. If any marker changed, E^n is re-formed with
+   the canonical sequence: moments and Ohm's law, plus `p`-recentering after
+   the first step (as `init!` or the end of the previous step formed it).
+2. **Canonical field step.** The kick, or the priming at step 0, uses that
+   E^n. Drift, magnetic and pressure stages are unchanged.
+3. **Endpoint half at `t^{n+1}`.** In the source hook, form a predictor E^{n+1}
+   from the uncollided `v^{n+1/2}` (moments, Ohm, `h`-recentering). Map with
+   `K_{h/2}` in that predictor and `B^{n+1}`, scatter for `h/2` at `x^{n+1}`,
+   and map changed markers back with `K_{-h/2}`. The canonical tail then
+   rebuilds the moments and E from the scattered carried velocities.
+
+The opening map uses the stored E^n and the endpoint map the predictor
+E^{n+1}. The next kick uses the re-formed E. This is the split's frozen-field
+convention, not an inconsistency. Both halves draw from the live RNG in
+order (opening first). A failure at any point restores particles, fields,
+transport force, pressure, clock, interval history, receipts and the RNG.
+The Coulomb source clock still closes at `S+h`, and the carried velocity
+phase stays at `S+h/2`, so the interval records and run replay are those of
+the Lie policy. The added cost per step is one more predictor E^{n+1}
+formation, one more E^n formation when a marker changed, and up to three
+frozen-field Boris maps per marker in each half (forward, a recomputed
+forward map for comparison, and the inverse for changed markers). Exact
+receipts allocate `BigInt` values for each changed marker.
+
+`HybridPlasmaPIC.collisional_hybrid_collision_work(st, species)` returns
+exact `Rational{BigInt}` receipts for the last opening half, the last
+endpoint half and their cumulative sum since `init!`. Each receipt is the
+change of `sum(m*w*|v|^2/2)` over changed markers with nonzero weight. The
+`synchronous` value is measured on the scattered integer-time velocities and
+the `carried` value on the stored velocities after the inverse map. With
+equal weights the synchronous values vanish to pair roundoff. The carried
+values differ from them by the frozen-field work of the two maps. On the
+first step the opening receipts coincide.
+
+No order claim is made. The Takizuka–Abe kernel is itself weakly first order
+in `nu*h`, so any gain over the Lie split can appear only where the
+noncommuting field rotation dominates (`Omega*h >> nu*h`). Weak-order
+refinement against a noncommuting reference is pending hosted acceptance.
 
 ## Example and restart
 
@@ -222,6 +276,15 @@ the runs. The latest thermal receipt is checked against the last accepted
 duration. The fixed schemas 1–4 retain their original layout. Restore into a
 wrapper constructed with the same interval policy and reference configuration.
 
+The two-sided split uses schema 6: the schema-5 payload with
+`source_interval_policy=:field_interval_two_sided_synchronized_v1`, plus
+`split_policy`, `last_initial_work`, `last_endpoint_work` and
+`cumulative_work`. The receipts are ledger values without operand replay.
+Restore checks their exact type, positive denominators, zero values before
+the first step or with inactive logarithms, and first-step consistency. The
+exact field inventory rejects schema 6 in a Lie wrapper and schema 5 in a
+two-sided wrapper.
+
 `archive_run(path, st, ions; rng_seed=42)` uses the same state and existing
 checksum/provenance archive. Its seed is metadata, not a replacement for advanced
 RNG state. Stochastic restart requires the same Julia version/platform and
@@ -283,6 +346,9 @@ The following historical results cover **isothermal electrons only**
 The tests are `test/test_collisional_hybrid.jl`, `test_collisional_checkpoint.jl`
 and `test_collisional_physics.jl`. The [composition plan](../handoff/history/COLLISION_COMPOSITION_RESTART_PLAN.md)
 records the design history and evidence.
+
+The two-sided split is covered by `test/test_collisional_hybrid_two_sided.jl`;
+its hosted acceptance is pending.
 
 The reduced NGP and CIC/TSC thermal sources have their own linked guide and
 pending acceptance. Variable interval runtime qualification should compare

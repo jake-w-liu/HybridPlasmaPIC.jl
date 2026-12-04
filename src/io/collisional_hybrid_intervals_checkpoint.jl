@@ -1,6 +1,11 @@
 const _COLLISIONAL_VARIABLE_FIELDS =
     (:source_interval_policy, :source_runs, :source_elapsed, :last_source_interval)
 const _COLLISIONAL_VARIABLE_POLICY = :field_interval_post_field_midpoint_lie_v1
+# Schema 6: the schema-5 payload of a two-sided synchronized split plus its
+# accepted exact receipts. The receipts are ledger values without operand replay.
+const _COLLISIONAL_TWO_SIDED_FIELDS =
+    (:split_policy, :last_initial_work, :last_endpoint_work, :cumulative_work)
+const _COLLISIONAL_TWO_SIDED_POLICY = :field_interval_two_sided_synchronized_v1
 
 _collisional_variable_checkpoint(base, ::Nothing) = base
 function _collisional_variable_checkpoint(base, history::_CollisionalHybridIntervals)
@@ -14,6 +19,29 @@ function _collisional_variable_checkpoint(base, history::_CollisionalHybridInter
             last_source_interval = deepcopy(history.last),
         ),
     )
+end
+
+function _collisional_split_checkpoint(state, st::CollisionalHybridStepper)
+    st.split === :coulomb_field_coulomb || return state
+    return merge(
+        state,
+        (
+            schema = 6,
+            source_interval_policy = _COLLISIONAL_TWO_SIDED_POLICY,
+            split_policy = st.split,
+            last_initial_work = deepcopy(st.last_initial_work),
+            last_endpoint_work = deepcopy(st.last_endpoint_work),
+            cumulative_work = deepcopy(st.cumulative_work),
+        ),
+    )
+end
+
+function _collisional_load_split!(st::CollisionalHybridStepper, saved)
+    st.split === :coulomb_field_coulomb || return nothing
+    st.last_initial_work = saved.last_initial_work
+    st.last_endpoint_work = saved.last_endpoint_work
+    st.cumulative_work = saved.cumulative_work
+    return nothing
 end
 
 _collisional_load_intervals!(::Nothing, saved) = nothing
@@ -91,13 +119,30 @@ function _validate_collisional_variable_checkpoint(
     else
         1, _COLLISIONAL_CHECKPOINT_FIELDS
     end
-    _electron_ion_record(saved, (base_fields..., _COLLISIONAL_VARIABLE_FIELDS...))
-    saved.schema === 5 && saved.source_interval_policy === _COLLISIONAL_VARIABLE_POLICY || throw(
+    two_sided = st.split === :coulomb_field_coulomb
+    # The exact field inventory rejects cross-loading between schemas 5 and 6.
+    record = (base_fields..., _COLLISIONAL_VARIABLE_FIELDS...)
+    schema, policy = 5, _COLLISIONAL_VARIABLE_POLICY
+    if two_sided
+        record = (record..., _COLLISIONAL_TWO_SIDED_FIELDS...)
+        schema, policy = 6, _COLLISIONAL_TWO_SIDED_POLICY
+    end
+    _electron_ion_record(saved, record)
+    saved.schema === schema && saved.source_interval_policy === policy || throw(
         ArgumentError("variable collisional hybrid requires its declared schema and source split"),
     )
     base = NamedTuple{base_fields}(map(key -> getproperty(saved, key), base_fields))
     _validate_collisional_checkpoint_base(merge(base, (schema = inner_schema,)), st)
     _validate_collisional_interval_replay(saved, T)
+    if two_sided
+        saved.split_policy === :coulomb_field_coulomb ||
+            throw(ArgumentError("two-sided collisional hybrid checkpoint split policy differs"))
+        _validate_collisional_hybrid_work(
+            st,
+            (saved.last_initial_work, saved.last_endpoint_work, saved.cumulative_work),
+            saved.source_count::Int,
+        )
+    end
     history = st.intervals
     history isa _CollisionalHybridIntervals{T} ||
         throw(ArgumentError("variable collisional hybrid destination lacks interval storage"))

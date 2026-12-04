@@ -155,6 +155,7 @@ function _restore_checkpoint_state!(st::CollisionalHybridStepper, species::Abstr
     previous_ledger = (st.source_time, st.source_count)
     previous_report = st.thermal_report
     prior_intervals = _collisional_interval_snapshot(st.intervals)
+    previous_work = (st.last_initial_work, st.last_endpoint_work, st.cumulative_work)
     st.phase = :inflight
     completed = false
     try
@@ -165,6 +166,7 @@ function _restore_checkpoint_state!(st::CollisionalHybridStepper, species::Abstr
         st.source_time = saved.source_time
         st.source_count = saved.source_count
         _collisional_load_intervals!(st.intervals, saved)
+        _collisional_load_split!(st, saved)
         if st.electron_ion !== nothing
             st.thermal_report = saved.thermal_report
             st.thermal_work.pending = nothing
@@ -182,7 +184,9 @@ function _restore_checkpoint_state!(st::CollisionalHybridStepper, species::Abstr
             st.source_time, st.source_count = previous_ledger
             _collisional_restore_intervals!(st.intervals, prior_intervals)
             st.thermal_report = previous_report
+            st.last_initial_work, st.last_endpoint_work, st.cumulative_work = previous_work
         end
+        st.pending_endpoint_work = nothing
         st.phase = completed ? :ready : previous_phase
     end
 end
@@ -231,7 +235,7 @@ end
 
 function _checkpoint_state(st::CollisionalHybridStepper, species::AbstractVector)
     base = _collisional_checkpoint_base(st, species)
-    return _collisional_variable_checkpoint(base, st.intervals)
+    return _collisional_split_checkpoint(_collisional_variable_checkpoint(base, st.intervals), st)
 end
 
 function _validate_checkpoint_state(s, st::CollisionalHybridStepper)

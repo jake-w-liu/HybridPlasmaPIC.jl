@@ -1,4 +1,9 @@
 const _CollisionalHybridQ = Rational{BigInt}
+# Exact (synchronous, carried) receipts of sum(m*w*|v|^2/2) changes made by the
+# two-sided split. This is the same type as the EMPIC receipt, which is defined
+# later in the include order.
+const _CollisionalHybridWork = NTuple{2,_CollisionalHybridQ}
+_zero_collisional_hybrid_work() = (zero(_CollisionalHybridQ), zero(_CollisionalHybridQ))
 const _CollisionalHybridRun{T} = @NamedTuple{dt::T, count::Int}
 const _CollisionalHybridInterval{T} = @NamedTuple{
     step::Int,
