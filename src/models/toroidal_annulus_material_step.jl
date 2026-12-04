@@ -748,7 +748,17 @@ function _tah_material_half_time(h::T) where {T}
     return half
 end
 
-function _tah_material_report(time::T, count, h::T, before, after, stages, endpoint, events, wall) where {T}
+function _tah_material_report(
+    time::T,
+    count,
+    h::T,
+    before,
+    after,
+    stages,
+    endpoint,
+    events,
+    wall,
+) where {T}
     half = _tah_material_half_time(h)
     integrate(value) = _tah_integral(stages[1], half, value) + _tah_integral(stages[2], half, value)
     outward = integrate(r -> sum(r.poynting) + sum(r.enthalpy))
@@ -760,11 +770,23 @@ function _tah_material_report(time::T, count, h::T, before, after, stages, endpo
         events isa Vector{_TAHMaterialWallEvent{T}} ||
             throw(ArgumentError("annular material events differ from their wall receipt"))
         return _TAHMaterialStepReport(
-            time, count, h, before, after, stages, endpoint, events, wall,
-            outward, controller, defect, rk,
+            time,
+            count,
+            h,
+            before,
+            after,
+            stages,
+            endpoint,
+            events,
+            wall,
+            outward,
+            controller,
+            defect,
+            rk,
         )
     end
-    report_type = haskey(wall, :mechanical) ? _TAHRotatingMaterialStepReport : _TAHThermalMaterialStepReport
+    report_type =
+        haskey(wall, :mechanical) ? _TAHRotatingMaterialStepReport : _TAHThermalMaterialStepReport
     return report_type(
         time,
         count,
