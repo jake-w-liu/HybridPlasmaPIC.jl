@@ -269,6 +269,7 @@ function fixture(
     rng = Xoshiro(2718),
     law = :mirror_thermal,
     interspecies = false,
+    midpoint = nothing,
 ) where {T}
     g = FourierGrid((4, 3, LZ), (T(4), T(3), T(LZ)))
     cells = CartesianIndices(g.n)
@@ -293,16 +294,25 @@ function fixture(
         target.weight[index] = target === heavy ? T(1 // 2) : one(T)
     end
     populations = interspecies ? [light, heavy] : [light]
+    # A midpoint (vpar, mu) builds the collisionless mover twin of the same
+    # markers, started from the state left by a pair half.
+    collide = midpoint === nothing
+    if !collide
+        for (k, p) in enumerate(populations)
+            copyto!(p.vpar, midpoint.vpar[k])
+            copyto!(p.mu, midpoint.mu[k])
+        end
+    end
     st = SlabGyrokineticPIC(
         g,
         populations;
         B0 = one(T),
         Te = one(T),
         nring = 4,
-        pair_collision_rate = T(64),
-        pair_collision_populations = interspecies ? (1, 2) : nothing,
-        pair_collision_law = law,
-        collision_rng = rng,
+        pair_collision_rate = collide ? T(64) : zero(T),
+        pair_collision_populations = collide && interspecies ? (1, 2) : nothing,
+        pair_collision_law = collide ? law : :default,
+        collision_rng = collide ? rng : nothing,
         mirror_amplitude = T(1 // 2),
         mirror_y_amplitude = geometry === :vector ? T(1 // 2) : zero(T),
     )
@@ -370,16 +380,60 @@ end
                 end
             end
 
+            # Replay step! half by half with the same seed: the opening half
+            # on the initial markers, the RK4 mover of a collisionless twin
+            # started from the post-half markers and moments, and the closing
+            # half on the moved markers with the continued trial stream.
+            h = T(1 // 32)
+            replay, replay_populations = fixture(T; geometry, interspecies)
+            law = H._sg_collision_law(T, replay.pair, h)
+            H._sg_activate_collision!(replay, replay.pair)
+            half = [H._SlabGyroStage(T, n) for n in replay._counts]
+            H._sg_copy!(half, replay_populations)
+            energy_old, momentum_old = stage_ledger(replay, half, replay.pair.mu)
+            opening_half = H._sg_stage_collision!(replay, half, replay.pair, law)
+            energy_mid, momentum_mid = stage_ledger(replay, half, replay.pair.mu)
+            midpoint = (vpar = [copy(s.vpar) for s in half], mu = deepcopy(replay.pair.mu))
+            twin, twin_populations = fixture(T; geometry, interspecies, midpoint)
+            step!(twin, twin_populations, h)
+            moved = [H._SlabGyroStage(T, n) for n in replay._counts]
+            H._sg_copy!(moved, twin_populations)
+            energy_moved, momentum_moved = stage_ledger(replay, moved, replay.pair.mu)
+            closing_half = H._sg_stage_collision!(replay, moved, replay.pair, law)
+            energy_new, momentum_new = stage_ledger(replay, moved, replay.pair.mu)
+            @test energy_mid - energy_old == opening_half.energy
+            @test energy_new - energy_moved == closing_half.energy
+
             owner_rng = Xoshiro(2718)
             seed_stream = stream(owner_rng)
             st, populations = fixture(T; geometry, interspecies, rng = owner_rng)
-            h = T(1 // 32)
             step!(st, populations, h)
             @test stream(owner_rng) == seed_stream
             d = slab_gyrokinetic_diagnostics(st)
             receipt = d.last_pair_collision
             @test receipt isa H._SlabPairReport
             @test all(>(0), receipt.relaxed_pairs)
+            # The published receipt is the sum of both replayed halves, and the
+            # published endpoint is the replayed one.
+            @test receipt.relaxed_pairs == (opening_half.count, closing_half.count)
+            @test receipt.kinetic_rounding == opening_half.energy + closing_half.energy
+            @test receipt.parallel_rounding == opening_half.impulse + closing_half.impulse
+            @test all(
+                k -> populations[k].X == moved[k].X && populations[k].vpar == moved[k].vpar,
+                eachindex(populations),
+            )
+            @test all(k -> populations[k].mu == replay.pair.mu[k], eachindex(populations))
+            @test stream(st.pair.rng) == stream(replay.pair.trial_rng)
+            # Diagnostics change = pair receipt + mover change, exactly.
+            energy_published, momentum_published =
+                stage_ledger(st, populations, map(p -> p.mu, populations))
+            @test energy_published == energy_new
+            @test momentum_published == momentum_new
+            @test energy_published - energy_old ==
+                  receipt.kinetic_rounding + (energy_moved - energy_mid)
+            @test momentum_published - momentum_old ==
+                  receipt.parallel_rounding + (momentum_moved - momentum_mid)
+            @test d.parallel_momentum == H._from_exact(T, momentum_published)
             kinetic_scale = Q(d.energy.parallel) + Q(d.energy.magnetic_moment)
             @test abs(receipt.kinetic_rounding) <= 64Q(eps(T)) * kinetic_scale
             momentum_scale = sum(

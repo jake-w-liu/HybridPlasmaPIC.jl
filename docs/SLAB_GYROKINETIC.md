@@ -1037,8 +1037,12 @@ both mirror geometries. Its `pair_policy` is
 `:cell_local_planar_mirror_local_B_microcanonical_relative_parallel` or
 `:cell_local_full_vector_mirror_parallel_Bstar_jacobian_microcanonical_relative_parallel`.
 `pair_weighting` is `:weighted` for interspecies or weighted pairs and
-`:equal` otherwise. The payload keys, the detached stream, the receipt checks
-and the local-ring and field validation are the same as for schemas 9 to 14.
+`:equal` otherwise. The payload keys, the detached stream and the local-ring
+and field validation are the same as for schemas 9 to 14. The receipt is
+validated like the constant-guide schemas 9, 11 and 12: bounded pair counts
+and a finite exact ledger. Thermal pairs move `vpar`, so the receipt may carry
+nonzero parallel rounding and has no perpendicular transfer field; the
+zero-parallel-rounding check of schemas 10, 13 and 14 does not apply.
 Schemas 1 to 18 are unchanged.
 
 `archive_run` uses the same physical payload and shared checksum container.
