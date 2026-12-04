@@ -97,15 +97,24 @@ A step from clock `t0` to the rounded clock `t1` of represented duration
 two source halves of a material step use the same `G`. The RK weights sum
 to one, so the step adds exactly `annulus_power*(I(t1) - I(t0))` to the raw
 stage defect, and the cumulative work telescopes to `annulus_power*I(time)`.
-The delivered energy is exact. The mean gain resolves an envelope kink
-inside a step only to first order; the RK order holds only between knots.
+The delivered energy is exact, but the accuracy order is not. The pressure
+rate depends on the pressure, and the stages see the mean `G` instead of
+`g` at their own times. So the local error of a step is of order `h^3`
+times the gain slope, and the source coupling is second order in time
+wherever the gain varies within a step, with or without a knot inside it.
+Fourth-order RK accuracy holds only over steps where the gain is constant.
 Endpoint observations at initialization, after a step, before the next
 operation and at restore use the instantaneous gain `g(time)`.
 
 The state records `rf_opening`, the start `t0` of the last accepted RF
 interval. It is zero before the first step and for unscheduled heat.
 Validation requires `rf_opening + h` to round to the published clock, zero
-at the first step and a positive value afterwards. The diagnostics add
+at the first step and a positive value afterwards. More than one opening
+can round to the same clock, and the checkpoint keeps no other record of
+the previous clock, so restore checks the opening only to clock rounding.
+A restored `last_exposure`, `last_work` and `last_stage_defect` trust the
+saved opening. Cumulative values and continuation use only the published
+time and do not depend on it. The diagnostics add
 `power_gain = g(time)`, `cumulative_exposure = I(time)`, `last_exposure =
 I(time) - I(rf_opening)` and the knots. Their `cumulative_work`,
 `last_work`, `cumulative_outside_energy` and stage-defect splits use these

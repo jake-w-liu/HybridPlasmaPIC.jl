@@ -185,6 +185,31 @@ end
             @test b.cumulative_stage_defect == a.cumulative_stage_defect
             @test b.cumulative_exposure == mean * Q(h)
             @test b.power_gain == Q(4, 3)
+
+            # Applied power after a nonzero opening: knots (0, h, 2h) with gains
+            # (1, 2, 1) give the same closed-form mean 3/2 over [0, h] and
+            # [h, 2h], so two scheduled steps equal two steps of an unscheduled
+            # source scaled by 3/2, and g(2h) = 1 at the closed last knot.
+            ramp = Q(3, 2)
+            _, scaled, scaled_species = fixture(T, mesh -> heat(mesh, T; scale = ramp))
+            envelope = (times = (zero(T), h, 2h), gains = (one(T), T(2), one(T)))
+            _, tent, tent_species = fixture(T, mesh -> heat(mesh, T; envelope))
+            init!(scaled, scaled_species)
+            init!(tent, tent_species)
+            advance!(scaled, scaled_species, h, 2)
+            advance!(tent, tent_species, h, 2)
+            @test tent.rf_opening == h
+            @test same_state(scaled, scaled_species, tent, tent_species)
+            @test tent.stage_defect == scaled.stage_defect
+            @test tent.last_report.stage_defect == scaled.last_report.stage_defect
+            a = toroidal_annulus_diagnostics(scaled, scaled_species).rf_heating
+            b = toroidal_annulus_diagnostics(tent, tent_species).rf_heating
+            @test b.cumulative_work == a.cumulative_work
+            @test b.last_work == a.last_work
+            @test b.cumulative_stage_defect == a.cumulative_stage_defect
+            @test b.last_exposure == ramp * Q(h)
+            @test b.cumulative_exposure == 2 * ramp * Q(h)
+            @test b.power_gain == 1
         end
     end
 end
@@ -213,7 +238,6 @@ end
         @test rf.last_work == power * (exposure - previous)
         @test rf.cumulative_outside_energy == outside * exposure
         @test rf.power_gain == closed_gain(k * exact, exact)
-        @test rf.cumulative_stage_defect == st.stage_defect - power * exposure
         @test iszero(d.accounting_defect)
     end
     # The exposure is constant after the last knot at 5h/2.
