@@ -104,8 +104,12 @@ Julia 1.12.7 and 75 on Julia 1.13.4, with zero package-located findings
 in each job. The new equal-ring exchange still needs direct physics
 and continuation checks.
 [Minimum Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47225950971/job/144680189255) · [Latest Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47225950971/job/144680188624).
-Serial Open Hall now stages affine prescribed heat on the accepted
-dyadic RK4 clock and replays the latest signed heat split. Serial and
+Serial Open Hall stages affine prescribed heat on the accepted dyadic RK4
+clock and replays the latest signed heat split. Its 132 existing Open Hall
+assertions passed on each Julia runtime. Both native pencil variants now
+sample affine heat at their projected RK4 stages. The live-ion generation
+replays heat phase across matching and changed layouts. Direct affine and
+MPI checks remain open. [Hosted serial Open Hall checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47228792860). Serial and
 native pencil antennas stage constant-power reservoir replenishment.
 Adaptive Hall heat now stages periodic Cartesian tensor transport on
 exact leaf overlaps. These implementations have source review.

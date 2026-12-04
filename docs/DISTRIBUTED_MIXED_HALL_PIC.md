@@ -70,7 +70,7 @@ A failed field, heat, or particle candidate leaves the accepted source
 clock, cumulative heat, particles and fields unchanged.
 
 The fixed-moment pressure advance uses the same affine stages. Its caller
-supplies the exact opening time with `source_time::Rational{BigInt}`
+supplies the opening time with `source_time`
 and owns the clock across calls.
 
 ## State, phase and exit work
