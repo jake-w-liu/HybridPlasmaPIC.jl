@@ -3,7 +3,7 @@
 `ImplicitHybridStepper` advances every ion velocity, magnetic field and optional
 independent electron pressure in one bounded nonlinear solve. This is a separate
 integer-time state. Load full-time particle velocities, seed `st.fields.B` and,
-for `EvolvingElectrons`, finite nonnegative `st.fields.pe`. Call `init!(st, species)` before
+for evolving or transport electrons, finite nonnegative `st.fields.pe`. Call `init!(st, species)` before
 `step!(st, species, dt)`. `init!` wraps positions and computes the initial moments
 and Ohm fields privately before replacing the public state.
 
@@ -16,8 +16,9 @@ nonnegative; the density floor must remain positive at that precision.
 `EvolvingElectrons` instead supplies independent stored pressure and a gamma
 that remains finite and greater than one at grid precision. Exact zero pressure
 is admitted. Original gamma type/value remains fixed restart configuration.
-`η = ηH = de2 = 0`. Sources, collisions, subcycles, dissipative transport, orbit
-averaging, device and distributed execution remain open.
+`TransportElectrons` permits constant `η ≥ 0`. The isothermal and ideal pressure
+closures use `η = 0`, and all three use `ηH = de2 = 0`. Sources, collisions,
+subcycles, orbit averaging, device and distributed execution remain open.
 
 The stored normalization is the existing hybrid ion/Alfvén convention:
 `n = sum(q_s*n_s)`, `ui = sum(q_s*n_s*u_s)/n`, `J = curl(B)`, and
@@ -134,6 +135,23 @@ are actual calculated values, not zero conservation placeholders. Gamma and
 energy use the same converted grid coefficient as canonical pressure evolution.
 No continuum energy/momentum theorem is transferred to this represented method.
 
+### Ohmic induction and electron heating
+
+Use `HybridModel(TransportElectrons(γ); η)` to advance Ohmic induction in the
+same nonlinear midpoint solve. The ion Boris map gathers the ideal electric
+force. The magnetic row curls the ideal field and the separate `η*Jmid`
+contribution. The pressure row adds `(γ−1)*η*|Jmid|²` from that same current.
+This follows the [transport closure](EVOLVING_ELECTRONS.md) force and heating
+convention. The timestep advice includes the Ohmic time scale.
+
+The exact report includes `joule_work = h*V*η*sum(abs2,Jmid)`. `Wi` uses the
+ideal ion force and `WJ` includes this Joule work. The fourth work defect is
+`Wi-WJ-P+joule_work` and the sixth is `H+P-joule_work`. Their sum with the
+other four retains the represented total change. The checkpoint and run archive
+bind the resistivity and preconditioner in schemas 7, 8 and 9
+for `:identity`, `:hall` and `:hall_advection`, respectively. Restore checks
+the report identities and retained endpoint state.
+
 ## Bounded Newton and GMRES policy
 
 The constructor controls and defaults are:
@@ -217,7 +235,9 @@ resulting shear from the longitudinal component. On that plane, with
 `S = I-P` and `z = 1+i*a`, the inverse is
 `(z*S+[t×])/(z²+|t|²)`. The denominator has imaginary part `2a` and
 is positive real when `a=0`. The independently evolving pressure row
-uses `1/(1+i*a)` for homogeneous advection. Frozen uniform density
+uses `1/(1+i*a)` for homogeneous advection. Ohmic transport adds the bounded
+`h*η*|k|²/2` factor to the real transverse diagonal of the magnetic symbol.
+Frozen uniform density
 makes the pressure-gradient term curl-free and the perturbed Hall
 current divergence-free. Particle velocity directions pass through.
 Particle orbit response, density feedback and inhomogeneous pressure
@@ -325,7 +345,7 @@ actual canonical `ue = ui - J/n`, represented midpoint `gradp` and raw `Mbar`,
 ```
 pressure_work = RN_T(-h * sum(ue · gradp_mid) * cell_volume)
 continuity_defect = RN_T(maxabs(Q(n1)-Q(n0)+Q(h)*Q(div(Mbar))))
-free_energy_defect = RN_T(Q(F1_T)-Q(F0_T)+pressure_work_exact)
+free_energy_defect = RN_T(Q(F1_T)-Q(F0_T)+pressure_work_exact-joule_work)
 ```
 
 Work and the continuity combination accumulate stored factors exactly before
@@ -356,8 +376,8 @@ single-midpoint represented-map method.
 `load_archive!(st, species, path)` share `:implicit_hybrid_midpoint`, with unchanged
 identity schemas 1 and 2 for isothermal and evolving pressure, respectively.
 The Hall option uses schemas 3 and 4 for those respective closures.
-Hall advection uses schemas 5 and 6. Each binds its right-preconditioning
-policy. Archive restore verifies the `load_run`
+Hall advection uses schemas 5 and 6. Ohmic transport uses schemas 7–9 and
+binds its coefficient and matching preconditioner. Archive restore verifies the `load_run`
 checksum and delegates to the same guarded prepared restore.
 The existing atomic writer and schema-4 archive
 checksum remain the file owners. The seed is provenance; this family has no RNG.

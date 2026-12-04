@@ -55,7 +55,7 @@ end
 # transverse plane its diagonal is z and its skew part is -[t×]. Its shear
 # from the longitudinal input is -im*u_perp*k'. The exact inverse of the
 # transverse row is (z*S + [t×])/(z²+|t|²), S = I-k*k'/|k|².
-function _implicit_hybrid_advective_mode(::Type{T}, k, flow, guide, cap, identity) where {T}
+function _implicit_hybrid_advective_mode(::Type{T}, k, flow, guide, ohmic, cap, identity) where {T}
     k2 = sum(abs2, k)
     iszero(k2) && return identity, one(Complex{T})
     flow_width = sum(abs, flow) * sum(abs, k)
@@ -65,11 +65,12 @@ function _implicit_hybrid_advective_mode(::Type{T}, k, flow, guide, cap, identit
     t = map(x -> alpha * x, k)
     hall_width = maximum(abs, t)
     hall_width > cap && (t = map(x -> x * cap / hall_width, t))
-    all(iszero, u) && iszero(alpha) && return identity, one(Complex{T})
+    damping = min(ohmic * k2, cap)
+    all(iszero, u) && iszero(alpha) && iszero(damping) && return identity, one(Complex{T})
 
-    z = complex(one(a), a)
+    z = complex(one(a) + damping, a)
     den = z * z + sum(abs2, t)
-    # Imaginary part is 2a. When it vanishes the real part is at least one.
+    # When its imaginary part vanishes, the real part is at least one.
     den2 = abs2(den)
     zq = zero(a)
     tx, ty, tz = t
@@ -107,7 +108,8 @@ function _implicit_hybrid_advection_inverse(
     flow = map(u -> half * sum(Q, u) / cells, midpoint.ui)
     hall_factor = half / sum(Q, midpoint.n)
     guide = map(B -> hall_factor * sum(Q, B), midpoint.B)
-    all(iszero, flow) && all(iszero, guide) && return I
+    ohmic = half * Q(T(st.model.η))
+    all(iszero, flow) && all(iszero, guide) && iszero(ohmic) && return I
     axes_k = _implicit_hybrid_preconditioner_axes(st)
     cap = Q(inv(sqrt(sqrt(eps(T)))))
     z = zero(Complex{T})
@@ -124,7 +126,7 @@ function _implicit_hybrid_advection_inverse(
         order[partner] < order[mode] && continue
         physical = map(getindex, axes_k, Tuple(mode))
         k = (physical..., padding...)
-        magnetic, pressure = _implicit_hybrid_advective_mode(T, k, flow, guide, cap, identity)
+        magnetic, pressure = _implicit_hybrid_advective_mode(T, k, flow, guide, ohmic, cap, identity)
         work.magnetic_inverse[mode] = magnetic
         work.magnetic_inverse[partner] = map(conj, magnetic)
         magnetic_active |= magnetic != identity

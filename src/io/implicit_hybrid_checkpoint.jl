@@ -37,7 +37,11 @@ function _implicit_hybrid_checkpoint_report(
 end
 
 function _implicit_hybrid_checkpoint_schema(st::ImplicitHybridStepper)
-    closure_schema = st.model.closure isa EvolvingElectrons ? 2 : 1
+    if st.model.closure isa TransportElectrons
+        st.work.advection !== nothing && return 9
+        return st.work.hall === nothing ? 7 : 8
+    end
+    closure_schema = st.model.closure isa _ImplicitHybridPressureClosure ? 2 : 1
     st.work.advection !== nothing && return closure_schema + 4
     return st.work.hall === nothing ? closure_schema : closure_schema + 2
 end
@@ -63,7 +67,7 @@ function _checkpoint_state(st::ImplicitHybridStepper, species::AbstractVector)
     # The evolving receipt is a known exact numeric record, validated by its
     # report owner. It is not opaque configuration or retained storage metadata.
     metadata =
-        st.model.closure isa EvolvingElectrons ? configuration : (configuration, st.last_report)
+        st.model.closure isa _ImplicitHybridPressureClosure ? configuration : (configuration, st.last_report)
     _validate_checkpoint_configuration(state, st, metadata)
     # Capture itself is detached so the shared writer's validation observes the
     # same independent ordinary arrays that a deserialized payload must own.
@@ -101,7 +105,7 @@ function _validate_checkpoint_state(s, st::ImplicitHybridStepper{D,T}) where {D,
     all(n -> n >= T(st.model.nfloor), s.fields.n) || throw(
         ArgumentError("implicit hybrid checkpoint density must satisfy the strict floor bound"),
     )
-    st.model.closure isa EvolvingElectrons && _validate_evolving_pressure(
+    st.model.closure isa _ImplicitHybridPressureClosure && _validate_evolving_pressure(
         s.fields.pe,
         st.g;
         context = "implicit hybrid checkpoint electron pressure",
@@ -155,7 +159,7 @@ function _validate_checkpoint_state(s, st::ImplicitHybridStepper{D,T}) where {D,
         end
     end
     metadata =
-        st.model.closure isa EvolvingElectrons ? s.configuration : (s.configuration, s.last_report)
+        st.model.closure isa _ImplicitHybridPressureClosure ? s.configuration : (s.configuration, s.last_report)
     _validate_checkpoint_configuration(s, st, metadata)
     return nothing
 end
@@ -200,7 +204,8 @@ Atomically save `:implicit_hybrid_midpoint` with complete public fields, ordered
 particles, synchronous clock/history, fixed physics and solver policy, and the
 last accepted scalar report. Identity preconditioning uses schemas 1 and 2 for
 isothermal and evolving pressure, respectively. Hall preconditioning uses
-schemas 3 and 4. Hall advection uses schemas 5 and 6. Only initialized
+schemas 3 and 4. Hall advection uses schemas 5 and 6. Ohmic transport uses
+schemas 7–9 for identity, Hall and Hall advection. Only initialized
 completed boundaries can be saved.
 """
 function save_checkpoint(path::AbstractString, st::ImplicitHybridStepper, species::AbstractVector)

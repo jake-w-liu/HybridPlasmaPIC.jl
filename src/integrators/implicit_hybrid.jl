@@ -55,6 +55,17 @@ const _ImplicitHybridEvolvingReport{T} = NamedTuple{
     (:solver, :pressure),
     Tuple{ImplicitHybridSolveReport{T},_ImplicitHybridPressureReport{T}},
 }
+const _ImplicitHybridTransportReport{T} = NamedTuple{
+    (:solver, :pressure, :joule_work),
+    Tuple{ImplicitHybridSolveReport{T},_ImplicitHybridPressureReport{T},Rational{BigInt}},
+}
+const _ImplicitHybridReport{T} = Union{
+    Nothing,
+    ImplicitHybridSolveReport{T},
+    _ImplicitHybridEvolvingReport{T},
+    _ImplicitHybridTransportReport{T},
+}
+const _ImplicitHybridPressureClosure = Union{EvolvingElectrons,TransportElectrons}
 
 "A bounded joint implicit solve failed before public state publication."
 struct ImplicitHybridConvergenceError{T} <: Exception
@@ -154,6 +165,7 @@ end
 mutable struct _ImplicitHybridWorkspace{D,T}
     const hall::Union{Nothing,_ImplicitHybridHallWorkspace{D,T}}
     const advection::Union{Nothing,_ImplicitHybridAdvectionWorkspace{D,T}}
+    const ion_electric::Union{Nothing,NTuple{3,Array{T,D}}}
     old::HybridFields{D,T}
     midpoint::HybridFields{D,T}
     endpoint::HybridFields{D,T}
@@ -209,7 +221,7 @@ mutable struct ImplicitHybridStepper{D,T,G,M}
     const time::Base.RefValue{T}
     const step::Base.RefValue{Int}
     const last_dt::Base.RefValue{T}
-    last_report::Union{Nothing,ImplicitHybridSolveReport{T},_ImplicitHybridEvolvingReport{T}}
+    last_report::_ImplicitHybridReport{T}
     busy::Bool
 end
 
@@ -226,17 +238,19 @@ end
 function _implicit_hybrid_model(model::HybridModel, ::Type{T}) where {T}
     if model.closure isa IsothermalElectrons{T}
         _require_finite_nonnegative_real("implicit hybrid Te", model.closure.Te, T)
-    elseif model.closure isa EvolvingElectrons
+    elseif model.closure isa _ImplicitHybridPressureClosure
         _validate_evolving_model(model, T)
     else
         throw(
             ArgumentError(
-                "implicit hybrid requires isothermal electrons at grid precision or ideal evolving scalar electrons",
+                "implicit hybrid requires isothermal, evolving scalar or Ohmic transport electrons",
             ),
         )
     end
-    iszero(model.η) && iszero(model.ηH) && iszero(model.de2) ||
-        throw(ArgumentError("implicit hybrid requires eta = etaH = de2 = 0"))
+    iszero(model.ηH) && iszero(model.de2) &&
+        (model.closure isa TransportElectrons || iszero(model.η)) || throw(
+        ArgumentError("implicit hybrid requires etaH = de2 = 0 and TransportElectrons for eta > 0"),
+    )
     return _require_finite_positive_real("implicit hybrid nfloor", model.nfloor, T)
 end
 
@@ -320,7 +334,7 @@ function _implicit_hybrid_configuration(st::ImplicitHybridStepper{D,T}) where {D
             ),
         )
     end
-    st.model.closure isa EvolvingElectrons || return configuration
+    st.model.closure isa _ImplicitHybridPressureClosure || return configuration
     # Fixed numeric configuration retains the original coefficient exactly,
     # without retaining BigFloat backing storage or replacing the model on load.
     gamma = _exact_rational(st.model.closure.γ)
@@ -336,7 +350,7 @@ function _implicit_hybrid_configuration(st::ImplicitHybridStepper{D,T}) where {D
         nfloor = st.model.nfloor,
         de2 = st.model.de2,
     )
-    return merge(
+    result = merge(
         configuration,
         (
             model = model_signature,
@@ -344,6 +358,15 @@ function _implicit_hybrid_configuration(st::ImplicitHybridStepper{D,T}) where {D
             norm_policy = :fixed_three_block_infinity_v2,
             pressure_policy = :represented_adiabatic_midpoint_v1,
             pressure_report_policy = :exact_six_term_work_v1,
+        ),
+    )
+    st.model.closure isa TransportElectrons || return result
+    return merge(
+        result,
+        (
+            residual_policy = :boris_ion_force_ohmic_faraday_pressure_v1,
+            pressure_policy = :represented_ohmic_midpoint_v1,
+            pressure_report_policy = :exact_joule_paired_six_term_work_v1,
         ),
     )
 end
@@ -412,8 +435,11 @@ function _implicit_hybrid_validate_report(r, ::Type{T}, time, step, h) where {T}
     return nothing
 end
 
+_implicit_hybrid_joule_work(::_ImplicitHybridEvolvingReport) = zero(Rational{BigInt})
+_implicit_hybrid_joule_work(report::_ImplicitHybridTransportReport) = report.joule_work
+
 function _implicit_hybrid_validate_report(
-    r::_ImplicitHybridEvolvingReport{T},
+    r::Union{_ImplicitHybridEvolvingReport{T},_ImplicitHybridTransportReport{T}},
     ::Type{T},
     time,
     step,
@@ -421,6 +447,7 @@ function _implicit_hybrid_validate_report(
 ) where {T}
     _implicit_hybrid_validate_report(r.solver, T, time, step, h)
     p, Q = r.pressure, _exact_rational
+    joule_work = _implicit_hybrid_joule_work(r)
     exact = (
         p.exact_residual,
         p.delta_kinetic,
@@ -432,10 +459,11 @@ function _implicit_hybrid_validate_report(
         p.pressure_work,
         p.pressure_rate_work,
         p.pressure_residual_energy,
+        joule_work,
         p.defects...,
         p.energy_change,
     )
-    all(x -> denominator(x) > 0, exact) ||
+    all(x -> denominator(x) > 0, exact) && joule_work >= 0 ||
         throw(ArgumentError("implicit hybrid pressure report exact values must be finite"))
     isfinite(p.residual) &&
         p.residual >= zero(T) &&
@@ -451,9 +479,9 @@ function _implicit_hybrid_validate_report(
             p.delta_kinetic - p.particle_work,
             p.particle_work - p.ion_current_work,
             p.delta_magnetic + p.current_work,
-            p.ion_current_work - p.current_work - p.pressure_work,
+            p.ion_current_work - p.current_work - p.pressure_work + joule_work,
             p.pressure_residual_energy,
-            p.pressure_rate_work + p.pressure_work,
+            p.pressure_rate_work + p.pressure_work - joule_work,
         ) &&
         p.energy_change ==
         p.delta_kinetic + p.delta_magnetic + p.delta_electron ==
@@ -465,13 +493,15 @@ end
 
 function _implicit_hybrid_report_policy(st::ImplicitHybridStepper{D,T}, r) where {D,T}
     r === nothing && return nothing
-    solver = if st.model.closure isa EvolvingElectrons
-        r isa _ImplicitHybridEvolvingReport{T} ||
+    solver = if st.model.closure isa _ImplicitHybridPressureClosure
+        report_type = st.model.closure isa TransportElectrons ?
+                      _ImplicitHybridTransportReport{T} : _ImplicitHybridEvolvingReport{T}
+        r isa report_type ||
             throw(ArgumentError("implicit hybrid evolving report/model policy differs"))
-        evolving = r::_ImplicitHybridEvolvingReport{T}
-        isequal(evolving.pressure.gamma, T(st.model.closure.γ)) ||
+        isequal(r.pressure.gamma, T(st.model.closure.γ)) &&
+            (!iszero(st.model.η) || iszero(_implicit_hybrid_joule_work(r))) ||
             throw(ArgumentError("implicit hybrid evolving report/model policy differs"))
-        evolving.solver
+        r.solver
     else
         r isa ImplicitHybridSolveReport{T} ||
             throw(ArgumentError("implicit hybrid isothermal report policy differs"))
@@ -531,7 +561,7 @@ function _implicit_hybrid_failure(
         w.residual_evaluations,
         w.backtracks,
         cause,
-        st.model.closure isa EvolvingElectrons ? w.pressure_residual : nothing,
+        st.model.closure isa _ImplicitHybridPressureClosure ? w.pressure_residual : nothing,
     )
 end
 
@@ -549,6 +579,7 @@ function _implicit_hybrid_work_arrays(w::_ImplicitHybridWorkspace)
     end
     return (
         block_arrays...,
+        (w.ion_electric === nothing ? () : w.ion_electric)...,
         _implicit_hybrid_field_arrays(w.old)...,
         _implicit_hybrid_field_arrays(w.midpoint)...,
         _implicit_hybrid_field_arrays(w.endpoint)...,
@@ -631,6 +662,7 @@ function _implicit_hybrid_storage(st::ImplicitHybridStepper{D,T}) where {D,T}
         w.electron_velocity...,
         w.divergence,
         w.rate...,
+        (w.ion_electric === nothing ? () : w.ion_electric)...,
     )
         size(a) == g.n || throw(DimensionMismatch("implicit hybrid grid work dimensions differ"))
     end
@@ -662,9 +694,9 @@ function _implicit_hybrid_storage(st::ImplicitHybridStepper{D,T}) where {D,T}
     for ps in w.old_species
         old_count = Base.checked_add(old_count, length(ps.weight))
     end
-    size(w.pressure_rate) == (st.model.closure isa EvolvingElectrons ? g.n : ntuple(_ -> 0, D)) ||
+    size(w.pressure_rate) == (st.model.closure isa _ImplicitHybridPressureClosure ? g.n : ntuple(_ -> 0, D)) ||
         throw(DimensionMismatch("implicit hybrid pressure-rate storage differs"))
-    n == _implicit_hybrid_dimension(g, old_count, st.model.closure isa EvolvingElectrons) &&
+    n == _implicit_hybrid_dimension(g, old_count, st.model.closure isa _ImplicitHybridPressureClosure) &&
         all(a -> length(a) == old_count, (w.Ep..., w.Bp...)) ||
         throw(DimensionMismatch("implicit hybrid particle work dimensions differ"))
     # Writers, cached bindings and particle containers are separate roles even
@@ -756,7 +788,7 @@ function _implicit_hybrid_boundary(st::ImplicitHybridStepper{D,T}) where {D,T}
         st.fields.floor_count[] == 0 || throw(
         ArgumentError("implicit hybrid public fields must be finite with inactive density floor"),
     )
-    st.model.closure isa EvolvingElectrons && _validate_evolving_pressure(st.fields.pe, st.g)
+    st.model.closure isa _ImplicitHybridPressureClosure && _validate_evolving_pressure(st.fields.pe, st.g)
     return nothing
 end
 
@@ -778,6 +810,7 @@ function _implicit_hybrid_workspace(
     particles,
     controls,
     pressure::Bool,
+    ohmic::Bool,
     preconditioner::Symbol,
 ) where {D,T}
     vector() = ntuple(_ -> zeros(T, g.n), 3)
@@ -801,6 +834,7 @@ function _implicit_hybrid_workspace(
     return _ImplicitHybridWorkspace(
         hall,
         advection,
+        ohmic ? vector() : nothing,
         HybridFields{D,T}(g.n),
         HybridFields{D,T}(g.n),
         HybridFields{D,T}(g.n),
@@ -854,7 +888,7 @@ function _implicit_hybrid_reserve!(st::ImplicitHybridStepper{D,T}, species) wher
     for ps in species
         total = Base.checked_add(total, length(ps.weight))
     end
-    n = _implicit_hybrid_dimension(st.g, total, st.model.closure isa EvolvingElectrons)
+    n = _implicit_hybrid_dimension(st.g, total, st.model.closure isa _ImplicitHybridPressureClosure)
     for stages in (w.old_species, w.midpoint_species, w.endpoint_species)
         _pic_prepare_species_stages!(stages, species)
     end
@@ -890,16 +924,17 @@ end
         nonlinear_atol=64eps(T), max_newton=20, max_linear=200, memory=20,
         max_backtrack=12, max_jv_shrink=8, preconditioner=:identity)
 
-Allocate a synchronous periodic CPU Float32/64 ideal massless hybrid with
-isothermal or independently evolving scalar electron pressure.
+Allocate a synchronous periodic CPU Float32/64 massless hybrid with
+isothermal or independently evolving scalar electron pressure. Use
+`TransportElectrons` for constant Ohmic induction and paired electron heating.
 Every ordinary Vector-backed positive-ion population is mobile. Seed `fields.B`
 and, for evolving electrons, nonnegative `fields.pe`, then call `init!` with
 full-time velocities. Use `preconditioner=:hall` to right-precondition the
 magnetic block with a frozen homogeneous Hall operator. Use
 `preconditioner=:hall_advection` to also include the homogeneous transport
 of magnetic field and evolving pressure at the current Newton base.
-The dimensionless solver defaults set bounded iteration and convergence policies. No leapfrog
-conversion, orbit averaging, transport, source or timestep fallback is provided.
+The dimensionless solver defaults set bounded iteration and convergence policies.
+The particle path uses a single lifted midpoint for deposition and gathering.
 See `docs/IMPLICIT_HYBRID.md` for the represented residual and work limitations.
 """
 function ImplicitHybridStepper(
@@ -953,7 +988,8 @@ function ImplicitHybridStepper(
             g,
             total,
             controls,
-            model.closure isa EvolvingElectrons,
+            model.closure isa _ImplicitHybridPressureClosure,
+            !iszero(model.η),
             preconditioner,
         ),
         Ref(false),
@@ -1003,10 +1039,16 @@ function _implicit_hybrid_moments!(
     return nothing
 end
 
-function _implicit_hybrid_ohm!(st::ImplicitHybridStepper, f)
+function _implicit_hybrid_ohm!(st::ImplicitHybridStepper, f, ion_electric = nothing)
     # These are private fixed-zero inputs to the inactive hyperresistive row.
     foreach(a -> fill!(a, zero(eltype(a))), f.lapJ)
-    ohms_law!(f, st.model, st.g)
+    if ion_electric === nothing
+        ohms_law!(f, st.model, st.g)
+    else
+        _transport_ohms_law!(f, ion_electric, st.model, st.g)
+        all(a -> all(isfinite, a), ion_electric) ||
+            throw(_ImplicitHybridTrialError(:ion_force_range))
+    end
     all(a -> all(isfinite, a), _implicit_hybrid_field_arrays(f)) && f.floor_count[] == 0 ||
         throw(_ImplicitHybridTrialError(:field_range))
     return nothing
@@ -1023,7 +1065,7 @@ function _implicit_hybrid_residual!(
     # accepted/base norm as if that invalid trial had completed.
     w.velocity_residual = T(Inf)
     w.magnetic_residual = T(Inf)
-    pressure = st.model.closure isa EvolvingElectrons
+    pressure = st.model.closure isa _ImplicitHybridPressureClosure
     w.pressure_residual = pressure ? T(Inf) : zero(T)
     pressure && (w.exact_pressure_residual = zero(Rational{BigInt}))
     all(isfinite, z) || throw(_ImplicitHybridTrialError(:iterate_range))
@@ -1053,7 +1095,9 @@ function _implicit_hybrid_residual!(
         end
     end
     _implicit_hybrid_moments!(st, w.midpoint, w.midpoint_species; keep_momentum = true)
-    _implicit_hybrid_ohm!(st, w.midpoint)
+    _implicit_hybrid_ohm!(st, w.midpoint, w.ion_electric)
+    ion_electric = w.ion_electric === nothing ? w.midpoint.E : w.ion_electric
+    eta = T(st.model.η)
     if pressure
         electron_velocity!(
             w.electron_velocity,
@@ -1073,9 +1117,10 @@ function _implicit_hybrid_residual!(
             w.divergence,
             w.midpoint.J,
             gamma,
-            zero(T),
+            eta,
             g,
         )
+        iszero(eta) || _add_ohmic_pressure_heating!(w.pressure_rate, w.midpoint.J, gamma, eta)
         _complete_scalar_pressure_if_needed!(
             w.pressure_rate,
             w.midpoint.pe,
@@ -1084,7 +1129,7 @@ function _implicit_hybrid_residual!(
             w.divergence,
             w.midpoint.J,
             gamma,
-            zero(T),
+            eta,
             active,
             g;
             derivative_risk,
@@ -1103,7 +1148,7 @@ function _implicit_hybrid_residual!(
         indices = (offset+1):(offset+n)
         Ep = ntuple(c -> view(w.Ep[c], indices), 3)
         Bp = ntuple(c -> view(w.Bp[c], indices), 3)
-        gather_vector!(Ep, w.midpoint.E, mid, g, st.shape)
+        gather_vector!(Ep, ion_electric, mid, g, st.shape)
         gather_vector!(Bp, w.midpoint.B, mid, g, st.shape)
         all(a -> all(isfinite, a), (Ep..., Bp...)) ||
             throw(_ImplicitHybridTrialError(:gather_range))
@@ -1137,7 +1182,11 @@ function _implicit_hybrid_residual!(
         offset += n
     end
     w.velocity_residual = vmax
-    faraday_rhs!(w.rate, w.midpoint.E, g)
+    if iszero(eta)
+        faraday_rhs!(w.rate, w.midpoint.E, g)
+    else
+        _complete_transport_faraday_rhs!(w.rate, ion_electric, w.midpoint.J, eta, zero(T), g)
+    end
     all(a -> all(isfinite, a), w.rate) || throw(_ImplicitHybridTrialError(:faraday_range))
     bmax = zero(T)
     for c = 1:3, I in eachindex(w.old.B[c])
@@ -1332,7 +1381,7 @@ function _implicit_hybrid_stage!(st::ImplicitHybridStepper{D,T}, species, h::T) 
     w.velocity_residual = zero(T)
     w.magnetic_residual = zero(T)
     w.pressure_residual = zero(T)
-    st.model.closure isa EvolvingElectrons && (w.exact_pressure_residual = zero(Rational{BigInt}))
+    st.model.closure isa _ImplicitHybridPressureClosure && (w.exact_pressure_residual = zero(Rational{BigInt}))
     w.newton_iterations = 0
     w.linear_iterations = 0
     w.residual_evaluations = 0
@@ -1350,7 +1399,7 @@ function _implicit_hybrid_stage!(st::ImplicitHybridStepper{D,T}, species, h::T) 
         w.z[i] = value
         w.magnetic_scale = max(w.magnetic_scale, abs(value))
     end
-    if st.model.closure isa EvolvingElectrons
+    if st.model.closure isa _ImplicitHybridPressureClosure
         for value in w.old.pe
             i += 1
             w.z[i] = value
@@ -1378,7 +1427,7 @@ function _implicit_hybrid_endpoint!(st::ImplicitHybridStepper{D,T}) where {D,T}
         i += 1
         w.endpoint.B[c][I] = w.z[i]
     end
-    if st.model.closure isa EvolvingElectrons
+    if st.model.closure isa _ImplicitHybridPressureClosure
         w.exact_pressure_residual <= _exact_rational(w.tolerance) ||
             throw(_ImplicitHybridTrialError(:exact_pressure_residual))
         for I in eachindex(w.endpoint.pe)
@@ -1392,11 +1441,16 @@ function _implicit_hybrid_endpoint!(st::ImplicitHybridStepper{D,T}) where {D,T}
     return nothing
 end
 
-function _implicit_hybrid_pressure_report(st::ImplicitHybridStepper{D,T}, pressure_work) where {D,T}
+function _implicit_hybrid_pressure_report(
+    st::ImplicitHybridStepper{D,T},
+    pressure_work,
+    joule_work,
+) where {D,T}
     w, Q = st.work, _exact_rational
     volume, h = prod(Q.(st.g.dx)), Q(w.h)
     gamma = T(st.model.closure.γ)
     denominator = Q(gamma) - 1
+    ion_electric = w.ion_electric === nothing ? w.midpoint.E : w.ion_electric
     delta_kinetic =
         _kinetic_energy_rational(w.endpoint_species) - _kinetic_energy_rational(w.old_species)
     delta_magnetic =
@@ -1416,7 +1470,7 @@ function _implicit_hybrid_pressure_report(st::ImplicitHybridStepper{D,T}, pressu
     ion_work = current_work = rate_work = residual_energy = zero(Rational{BigInt})
     for I in eachindex(w.old.pe)
         for c = 1:3
-            electric = Q(w.midpoint.E[c][I])
+            electric = Q(ion_electric[c][I])
             ion_work += h * volume * Q(w.moment[c][I]) * electric
             current_work += h * volume * Q(w.midpoint.J[c][I]) * electric
         end
@@ -1425,13 +1479,15 @@ function _implicit_hybrid_pressure_report(st::ImplicitHybridStepper{D,T}, pressu
             volume * (Q(w.endpoint.pe[I]) - Q(w.old.pe[I]) - h * Q(w.pressure_rate[I])) /
             denominator
     end
+    # Faraday uses the complete field before Ohmic field publication rounding.
+    current_work += joule_work
     defects = (
         delta_kinetic - particle_work,
         particle_work - ion_work,
         delta_magnetic + current_work,
-        ion_work - current_work - pressure_work,
+        ion_work - current_work - pressure_work + joule_work,
         residual_energy,
-        rate_work + pressure_work,
+        rate_work + pressure_work - joule_work,
     )
     return _ImplicitHybridPressureReport(
         w.pressure_residual,
@@ -1454,7 +1510,7 @@ end
 
 function _implicit_hybrid_report(st::ImplicitHybridStepper{D,T}, time::T, step::Int) where {D,T}
     w, g = st.work, st.g
-    pressure = st.model.closure isa EvolvingElectrons
+    pressure = st.model.closure isa _ImplicitHybridPressureClosure
     before =
         pressure ? electron_internal_energy(w.old.n, st.model.closure, g; pe = w.old.pe) :
         electron_internal_energy(w.old.n, st.model.closure, g)
@@ -1490,7 +1546,11 @@ function _implicit_hybrid_report(st::ImplicitHybridStepper{D,T}, time::T, step::
     pressure_work = _from_exact(T, pressure_work_exact)
     continuity_defect = _from_exact(T, continuity_exact)
     finite_energy = isfinite(before) && isfinite(after)
-    defect = finite_energy ? _from_exact(T, Q(after) - Q(before) + pressure_work_exact) : nothing
+    transport = st.model.closure isa TransportElectrons
+    joule_work = w.ion_electric === nothing ? zero(Rational{BigInt}) :
+                 Q(w.h) * volume * Q(T(st.model.η)) * _field_square_sum_exact(w.midpoint.J)
+    defect = finite_energy ?
+             _from_exact(T, Q(after) - Q(before) + pressure_work_exact - joule_work) : nothing
     report = ImplicitHybridSolveReport{T}(
         step,
         time,
@@ -1513,8 +1573,11 @@ function _implicit_hybrid_report(st::ImplicitHybridStepper{D,T}, time::T, step::
         finite_energy ? :represented_reservoir : :unresolved_free_energy_range,
     )
     if pressure
-        report =
-            (solver = report, pressure = _implicit_hybrid_pressure_report(st, pressure_work_exact))
+        report = (
+            solver = report,
+            pressure = _implicit_hybrid_pressure_report(st, pressure_work_exact, joule_work),
+        )
+        transport && (report = merge(report, (; joule_work)))
     end
     _implicit_hybrid_validate_report(report, T, time, step, w.h)
     _implicit_hybrid_report_policy(st, report)
@@ -1538,7 +1601,7 @@ function _implicit_hybrid_commit!(
     time::T,
     step::Int,
     last_dt::T,
-    report::Union{Nothing,ImplicitHybridSolveReport{T},_ImplicitHybridEvolvingReport{T}},
+    report::_ImplicitHybridReport{T},
 ) where {D,T}
     # Every leaf/type/count and field shape has already passed preparation.
     # Preserve public ParticleSet identities and field-array identities.
@@ -1572,14 +1635,14 @@ function init!(st::ImplicitHybridStepper{D,T}, species::AbstractVector) where {D
         _implicit_hybrid_binding(st, species)
         all(a -> all(isfinite, a), st.fields.B) ||
             throw(ArgumentError("implicit hybrid initial magnetic field must be finite"))
-        st.model.closure isa EvolvingElectrons && _validate_evolving_pressure(st.fields.pe, st.g)
+        st.model.closure isa _ImplicitHybridPressureClosure && _validate_evolving_pressure(st.fields.pe, st.g)
         _implicit_hybrid_stage!(st, species, zero(T))
         w = st.work
         for ps in w.endpoint_species, d = 1:D, p in eachindex(ps.weight)
             ps.x[d][p] = _periodic_coordinate(ps.x[d][p], zero(T), st.g.L[d], st.g.L[d])
         end
         foreach(copyto!, w.endpoint.B, st.fields.B)
-        st.model.closure isa EvolvingElectrons && copyto!(w.endpoint.pe, st.fields.pe)
+        st.model.closure isa _ImplicitHybridPressureClosure && copyto!(w.endpoint.pe, st.fields.pe)
         try
             _implicit_hybrid_moments!(st, w.endpoint, w.endpoint_species)
             _implicit_hybrid_ohm!(st, w.endpoint)
@@ -1704,7 +1767,7 @@ function _implicit_hybrid_resolution_log_rate(st::ImplicitHybridStepper{D,T}) wh
         log_transport = _implicit_hybrid_log_sum(log_transport, log(k[d]) + log_ue)
     end
 
-    log_dp_dn = if closure isa EvolvingElectrons
+    log_dp_dn = if closure isa _ImplicitHybridPressureClosure
         log(Float64(T(closure.γ))) + log(Float64(maximum(f.pe))) - log_n
     else
         log(Float64(closure.Te))
@@ -1717,7 +1780,8 @@ function _implicit_hybrid_resolution_log_rate(st::ImplicitHybridStepper{D,T}) wh
         log_half_hall,
         _implicit_hybrid_log_sum(2log_half_hall, 2log_fast) / 2,
     )
-    return max(log_crossing, log_qm + log_B, log_transport, log_wave)
+    log_ohmic = log(Float64(T(st.model.η))) + 2log_k
+    return max(log_crossing, log_qm + log_B, log_transport, log_wave, log_ohmic)
 end
 
 """
@@ -1775,7 +1839,7 @@ function implicit_hybrid_diagnostics(st::ImplicitHybridStepper, species = st.own
             last_dt = st.last_dt[],
             phase = :synchronous_integer,
             velocity_time_offset = zero(st.time[]),
-            energy = st.model.closure isa EvolvingElectrons ?
+            energy = st.model.closure isa _ImplicitHybridPressureClosure ?
                      energy_budget(
                 species,
                 st.fields.B,
