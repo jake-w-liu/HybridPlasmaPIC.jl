@@ -91,9 +91,19 @@ Julia 1.12.7 and 1.13.4. JET reported 84 and 75 findings respectively,
 with zero package-located reports on each runtime. The repaired revision
 `5d05412a` passed all 41 jobs in the full matrix and was fast-forwarded
 to local and GitHub `main`. The completed qualification branch was retired.
-A separate execution of the full workflow was dispatched against the same
-published `main` revision.
-[Full qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47222855423) · [Published main CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47239161524).
+The push-triggered workflow for that same published `main` revision
+appeared after a separate dispatch. The duplicate dispatch showed
+cancellations, so publication is tracked through the push run.
+[Full qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47222855423) · [Published main CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47239579891) · [Duplicate dispatch](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47239161524).
+
+The later bounded diffuse-plate preflight reported 87 and 77 total JET
+findings on Julia 1.12.7 and 1.13.4, with one package-located finding on
+each. The retained diagnostics identify a captured, updated seed and a
+possible scalar-contact record reaching the Cartesian receipt. The staged
+repair passes the seed directly to each unchanged draw lane and selects
+the work recorder by the contact's stored velocity type. The original
+compiler gates remain in effect.
+[Minimum Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47237914275/job/144721651200) · [Latest Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47237914275/job/144721651543).
 The subsequent source snapshot `3f24e646` passed all 286 existing
 preflight assertions on each runtime, with 85 and 76 total JET findings
 and zero package-located findings. It includes the rotating mixed walls,
