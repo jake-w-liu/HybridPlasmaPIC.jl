@@ -48,6 +48,7 @@ end
 mutable struct _IonizingESImpactWork{T}
     const witnesses::Vector{_IonizingESImpactWitness{T}}
     exchange::_IonizingESImpactExchange
+    direction_rng_before::Union{Nothing,Random.Xoshiro}
 end
 
 mutable struct _IonizingESImpactRecoil{T}
@@ -55,11 +56,12 @@ mutable struct _IonizingESImpactRecoil{T}
     witnesses::Vector{_IonizingESImpactWitness{T}}
     last::_IonizingESImpactExchange
     total::_IonizingESImpactExchange
+    direction_rng_before::Union{Nothing,Random.Xoshiro}
 end
 
 _ionizing_es_impact_candidate(::Nothing) = nothing
 _ionizing_es_impact_candidate(::_IonizingESImpactRecoil{T}) where {T} =
-    _IonizingESImpactWork(_IonizingESImpactWitness{T}[], _ionizing_es_zero_impact())
+    _IonizingESImpactWork(_IonizingESImpactWitness{T}[], _ionizing_es_zero_impact(), nothing)
 
 function _ionizing_es_impact_setup(::Type{T}, config, drift, factors) where {T}
     config === nothing && return nothing
@@ -78,7 +80,7 @@ function _ionizing_es_impact_setup(::Type{T}, config, drift, factors) where {T}
         throw(ArgumentError("impact recoil neutral mass must exactly equal represented electron plus ion mass"))
     frame = _IonizationImpactFrame(mass, fraction, map(Q, drift), m * Mn / (m + Mn))
     z = _ionizing_es_zero_impact()
-    return _IonizingESImpactRecoil(frame, _IonizingESImpactWitness{T}[], z, z)
+    return _IonizingESImpactRecoil(frame, _IonizingESImpactWitness{T}[], z, z, nothing)
 end
 
 _ionizing_es_impact_config(impact) =
@@ -171,7 +173,8 @@ function _ionizing_es_check_impact(exchange, binding, count)
     exchange isa _IonizingESImpactExchange ||
         throw(ArgumentError("invalid impact recoil exchange types"))
     recoil = exchange
-    recoil.kinetic_before >= 0 && recoil.kinetic_after >= 0 &&
+    finite = all(value -> value isa Tuple ? all(isfinite, value) : isfinite(value), recoil)
+    finite && recoil.kinetic_before >= 0 && recoil.kinetic_after >= 0 &&
         recoil.kinetic_after - recoil.kinetic_before + binding ==
         recoil.electron_mode_rounding + recoil.ion_mode_rounding + recoil.lab_rounding &&
         (iszero(count) ? recoil == _ionizing_es_zero_impact() :
@@ -179,6 +182,9 @@ function _ionizing_es_check_impact(exchange, binding, count)
         throw(ArgumentError("impact recoil energy receipt does not balance"))
     return nothing
 end
+
+_ionizing_es_impact_directions(rng, ::Type{T}) where {T} =
+    (ntuple(_ -> randn(rng, T), Val(3)), ntuple(_ -> randn(rng, T), Val(3)))
 
 function _ionizing_es_impact_diagnostics(st, impact, remaining)
     ledger(exchange, ionization) = merge(exchange, (
@@ -205,15 +211,17 @@ function _ionization_prepare_events(
     me,
     mi,
     Eiz,
-    rng,
+    rng::Random.Xoshiro,
 ) where {T}
+    work.direction_rng_before = deepcopy(rng)
     sizehint!(work.witnesses, length(born))
     rows = map(born) do p
+        electron_direction, ion_direction = _ionizing_es_impact_directions(rng, T)
         details = (
             primary_id = electrons.id[p],
             incoming = ntuple(c -> electrons.v[c][p], 3),
-            electron_direction = ntuple(_ -> randn(rng, T), 3),
-            ion_direction = ntuple(_ -> randn(rng, T), 3),
+            electron_direction = electron_direction,
+            ion_direction = ion_direction,
         )
         outcome, exchange = _ionizing_es_impact_outcome(frame, details, me, mi, Eiz)
         work.exchange = _ionizing_es_impact_combine(

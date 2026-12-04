@@ -98,6 +98,13 @@ measured change. The finite-mass event allocates momentum to the three
 outgoing particles, with no compensating work attributed to a prescribed
 background bath.
 
+For masses 1, 4 and 5 with collinear incoming electron and target speeds
+3 and 1 and binding energy 1, the available Jacobi energy is `2/3`.
+The ideal outgoing kinetic energy is 6 and momentum is 8 along the flight
+axis. A partition of `1/2` gives each mode energy `1/3` before storage.
+Hosted qualification should also cover the strict threshold, exhausted
+stock, both precisions and moving-target restart.
+
 ### Finite neutral velocity distribution
 
 For spatially mixed targets with velocity dispersion, supply a finite tuple
@@ -577,8 +584,9 @@ velocity and retain the latest primary IDs, incoming velocities and
 Jacobi direction operands. The loader checks their ordered identities
 and exact weights, recomputes the reaction, checks the primary and both
 back-primed newborn velocities, and validates the accumulated energy
-identities. Older batches retain aggregate energy and momentum receipts.
-The restored live Xoshiro resumes the next source batch.
+identities. It replays the latest Jacobi draws from the retained Xoshiro
+state immediately before the first direction and verifies the completed
+stream. Older batches retain aggregate energy and momentum receipts.
 
 The scalar stationary path keeps the original threshold and draw order.
 Eligible primaries consume their Bernoulli draws in population order,

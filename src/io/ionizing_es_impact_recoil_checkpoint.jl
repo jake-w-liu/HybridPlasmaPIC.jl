@@ -2,9 +2,32 @@ const _IMPACT_IONIZING_ES_CHECKPOINT_KEYS = (
     _MOVING_IONIZING_ES_CHECKPOINT_KEYS...,
     :impact_configuration,
     :impact_witnesses,
+    :impact_direction_rng_before,
     :last_impact,
     :total_impact,
 )
+
+function _ionizing_es_replay_impact_directions(saved, witnesses, ::Type{T}) where {T}
+    before = saved.impact_direction_rng_before
+    if isempty(witnesses)
+        before === nothing ||
+            throw(ArgumentError("empty impact recoil batch contains direction RNG operands"))
+        return nothing
+    end
+    before isa Random.Xoshiro && before !== saved.rng ||
+        throw(ArgumentError("impact recoil requires a detached direction RNG operand"))
+    _validate_collisional_rng(before)
+    replay = deepcopy(before)
+    for witness in witnesses
+        isequal(
+            _ionizing_es_impact_directions(replay, T),
+            (witness.electron_direction, witness.ion_direction),
+        ) || throw(ArgumentError("impact recoil Jacobi directions differ from RNG replay"))
+    end
+    all(k -> isequal(getfield(replay, k), getfield(saved.rng, k)), fieldnames(typeof(replay))) ||
+        throw(ArgumentError("impact recoil final RNG differs from the direction stream replay"))
+    return nothing
+end
 
 function _ionizing_es_replay_impact(
     saved,
@@ -23,6 +46,7 @@ function _ionizing_es_replay_impact(
     witnesses isa Vector{_IonizingESImpactWitness{T}} &&
         length(witnesses) == saved.last.events ||
         throw(ArgumentError("latest impact recoil witnesses differ from the accepted birth count"))
+    _ionizing_es_replay_impact_directions(saved, witnesses, T)
     _ionizing_es_check_impact(saved.last_impact, saved.last.binding, saved.last.events)
     _ionizing_es_check_impact(saved.total_impact, saved.total.binding, saved.total.events)
     previous = _ionizing_es_impact_combine(-, saved.total_impact, saved.last_impact)
@@ -31,6 +55,8 @@ function _ionizing_es_replay_impact(
         saved.total.binding - saved.last.binding,
         saved.total.events - saved.last.events,
     )
+    saved.total.birth_phase_energy - saved.last.birth_phase_energy >= -previous.kinetic_after ||
+        throw(ArgumentError("impact recoil earlier birth work exceeds outgoing kinetic energy"))
     zero_value = zero(_IonizingESQ)
     cooling = _IonizingESCooling(zero_value, (zero_value, zero_value, zero_value), nothing)
     newborn_energy = zero_value

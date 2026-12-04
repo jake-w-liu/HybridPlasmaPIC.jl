@@ -151,6 +151,7 @@ function _checkpoint_state(st::IonizingElectrostaticPIC, species::AbstractVector
             neutral_velocity = st.neutral_velocity,
             impact_configuration = _ionizing_es_impact_config(impact),
             impact_witnesses = deepcopy(impact.witnesses),
+            impact_direction_rng_before = deepcopy(impact.direction_rng_before),
             last_impact = deepcopy(impact.last),
             total_impact = deepcopy(impact.total),
         ))
@@ -709,6 +710,7 @@ function _restore_checkpoint_state!(
             witnesses = saved.impact_witnesses::Vector{_IonizingESImpactWitness{T}},
             last = saved.last_impact::_IonizingESImpactExchange,
             total = saved.total_impact::_IonizingESImpactExchange,
+            direction_rng_before = saved.impact_direction_rng_before::Union{Nothing,Random.Xoshiro},
         )
     end
     # The canonical ES collection loader validates and reserves both destination
@@ -722,6 +724,7 @@ function _restore_checkpoint_state!(
     if impact !== nothing && impact_phase !== nothing
         impact.witnesses = impact_phase.witnesses
         impact.last, impact.total = impact_phase.last, impact_phase.total
+        impact.direction_rng_before = impact_phase.direction_rng_before
     end
     if product_phase === nothing
         st.stream_history = history

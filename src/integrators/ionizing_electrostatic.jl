@@ -717,7 +717,8 @@ function _ionizing_es_boundary(st::IonizingElectrostaticPIC)
     end
     impact = st.impact_recoil
     if impact !== nothing
-        length(impact.witnesses) == st.last.events ||
+        length(impact.witnesses) == st.last.events &&
+            (impact.direction_rng_before === nothing) == iszero(st.last.events) ||
             throw(ArgumentError("impact recoil witness inventory differs from latest births"))
         _ionizing_es_check_impact(impact.last, st.last.binding, st.last.events)
         _ionizing_es_check_impact(impact.total, st.total.binding, st.total.events)
@@ -1133,7 +1134,7 @@ function _ionizing_es_react!(
         rate,
         st.E_iz,
         zero(T),
-        one(T),
+        impact === nothing ? one(T) : impact.frame.neutral_mass,
         st.neutral_velocity,
         Ref(st.nextid),
         Ref(st.nextid),
@@ -1282,7 +1283,8 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
         end
         total = iszero(last.events) ? st.total : _add_ionizing_es_exchange(st.total, last)
         impact_total = if impact !== nothing && impact_work !== nothing
-            length(impact_work.witnesses) == last.events ||
+            length(impact_work.witnesses) == last.events &&
+                (impact_work.direction_rng_before === nothing) == iszero(last.events) ||
                 throw(ArgumentError("impact recoil candidate witnesses differ from event count"))
             _ionizing_es_check_impact(impact_work.exchange, last.binding, last.events)
             _ionizing_es_impact_combine(+, impact.total, impact_work.exchange)
@@ -1364,6 +1366,7 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
         if impact !== nothing && impact_work !== nothing && impact_total !== nothing
             impact.witnesses = impact_work.witnesses
             impact.last, impact.total = impact_work.exchange, impact_total
+            impact.direction_rng_before = impact_work.direction_rng_before
         end
         st.time, st.step, st.nextid = time, step, next
         st.last, st.total = last, total
