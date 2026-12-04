@@ -1,9 +1,9 @@
 # Electromagnetic field-update range repairs
 
-Status: finite-curl repair pushed as `0f53361`. Scaled spectral updates are
-verified on Julia 1.12.7 and 1.13.1 and pushed as `8e7d5be`. The finite-Fourier
-longitudinal projection repair is verified on both versions. Complete continuity
-pipeline range repairs remain open below.
+The finite-curl repair landed at `0f53361`, followed by the scaled spectral
+update at `8e7d5be`. The recorded spectral and finite-Fourier projection
+checks used Julia 1.12.7 and 1.13.1. See the [audit tracker](DEEP_DEBUG_TRACKER.md)
+for later current and continuity range work and its exact-revision evidence.
 
 ## Verified gaps
 

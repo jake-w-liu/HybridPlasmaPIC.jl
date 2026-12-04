@@ -1,14 +1,14 @@
 # Physical-pencil model acceptance
 
 The actual rank-owned models have a separate lifecycle gate from the replicated
-MPI reference and distributed FFT/operator/metadata tests. Source review and
-registration are complete. The first latest-Julia2-rank run at `38d1cd1` passes
-3,728/3,725 charged ES/EM/hybrid assertions per rank. Maxwell's mode controls run,
-then its continuation helper fails on `copy(::Tuple{})` for the empty particle
-collection ([job log](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/42556458252/job/128963184546)).
-The helper now collects population references for both tuples and vectors;
-complete minimum/latest acceptance requires a successful rerun. No convergence,
-scaling, compiler-resource or device result follows from these controls.
+MPI reference and distributed FFT/operator/metadata tests. Published
+`e7c3436d` passed the vacuum and charged ES, EM and hybrid lifecycle checks
+on 2, 4 and 8 ranks on both Julia channels. [Exact candidate](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47185224959)
+
+The first latest-Julia 2-rank run at `38d1cd1` had 3,728/3,725 passing
+charged assertions and a Maxwell continuation failure on `copy(::Tuple{})`.
+The helper now collects tuple and vector population references. Wider
+qualification includes scaling and device execution. [Historical job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/42556458252/job/128963184546)
 
 `test/test_distributed_models_core.jl` constructs real charged electrostatic,
 electromagnetic and isothermal hybrid models on physical PencilArrays, plus

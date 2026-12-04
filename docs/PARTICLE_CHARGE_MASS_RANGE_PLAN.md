@@ -47,7 +47,7 @@ probe SIGSEGV remains unexplained and is not attributed to a converter instructi
 Relativistic native range admission requires a normal derived quotient (or an
 original zero charge) in the existing nearest/gradual context. Kicks additionally
 use the bounded native/DD residual and joint batch accuracy owners in the
-[normal-accuracy plan](RELATIVISTIC_NORMAL_ACCURACY_PLAN.md). A certified DD
+[normal-accuracy plan](../handoff/history/RELATIVISTIC_NORMAL_ACCURACY_PLAN.md). A certified DD
 attempt precedes the inherited exact-gap 256-bit replay; both retain original
 q,m rather than a lossy derived quotient. This does not prove arbitrary-extreme
 accuracy of that replay.
@@ -106,7 +106,7 @@ Keep factor range, scalar/field accuracy, physical phase, checkpoint
 publication and whole-call cost as distinct acceptance checks. Exercises
 should retain the original q/m witnesses and check full-model endpoints,
 zero-step rejection, rollback and checkpoint continuation. The
-[normal relativistic accuracy reference](RELATIVISTIC_NORMAL_ACCURACY_PLAN.md)
+[normal relativistic accuracy reference](../handoff/history/RELATIVISTIC_NORMAL_ACCURACY_PLAN.md)
 describes the bounded numerical evidence and remaining scope. The
 [audit tracker](DEEP_DEBUG_TRACKER.md) points to revision-scoped CI
 and resource evidence.

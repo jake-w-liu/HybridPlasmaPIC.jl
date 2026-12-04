@@ -519,7 +519,7 @@ cannot close the cluster scaling gate.
 
 ## CAP-004 — complete GPU-resident solvers
 
-The shared gathered-push [midpoint storage repair](GATHERED_MIDPOINT_STORAGE_PLAN.md)
+The shared gathered-push [midpoint storage repair](GATHERED_FIELD_STORAGE_PLAN.md#midpoint-output-storage)
 passes all six exact-SHA CI jobs and complete compiler review at `a79a07b`. The
 separate [field-input storage repair](GATHERED_FIELD_STORAGE_PLAN.md) is pushed
 as `0f78536`; [all six exact-SHA jobs and complete compiler review pass](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/40411920570). These correctness

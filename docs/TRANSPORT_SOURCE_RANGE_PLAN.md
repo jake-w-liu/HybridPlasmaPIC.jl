@@ -1,9 +1,8 @@
 # CAP-011 S2: complete represented transport sources
 
-Updated: 2026-11-01. The serial CPU implementation is composed with the shared
-IEEE conversion and particle-factor changes. GitHub validation is pending;
-CAP-011 remains incomplete. This page owns the implemented source domain and
-remaining work. The [transport guide](EVOLVING_ELECTRONS.md#constant-hyperresistive-transport)
+This page records the serial periodic S2 source domain and its numerical
+contracts. The [package tracker](OPENCODE_PACKAGE_STATUS.md) records current
+qualification and remaining CAP-011 work. The [transport guide](EVOLVING_ELECTRONS.md#constant-hyperresistive-transport)
 provides setup; the [model contract](TRANSPORT_HYPERRESISTIVITY_PLAN.md) derives
 the positive heat and periodic discrete balance.
 

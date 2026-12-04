@@ -285,8 +285,8 @@ benchmark revisions.
 The V5 near-light factor and priming integration is recorded at `fd0a168`.
 Its exact-revision CI and compiler review passed. Related bounded output,
 normal-range accuracy and phase checks are described in the
-[output publication](RELATIVISTIC_OUTPUT_PUBLICATION_PLAN.md),
-[normal relativistic accuracy](RELATIVISTIC_NORMAL_ACCURACY_PLAN.md)
+[output publication](../handoff/history/RELATIVISTIC_OUTPUT_PUBLICATION_PLAN.md),
+[normal relativistic accuracy](../handoff/history/RELATIVISTIC_NORMAL_ACCURACY_PLAN.md)
 and [priming intervals](PARTICLE_PRIMING_INTERVALS.md) references.
 The original audit and integration records are retained in Git at
 `85fa93ec`, including failed fixture and comparison receipts.

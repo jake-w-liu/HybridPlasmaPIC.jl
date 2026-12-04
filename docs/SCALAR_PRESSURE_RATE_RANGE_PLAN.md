@@ -1,7 +1,7 @@
 # Coupled scalar pressure rate range
 
-Updated: 2026-11-01. The implementation and essential regressions are prepared;
-GitHub package, compiler, formatter and MPI validation remain pending.
+This page records the scalar stage range contract. The [audit tracker](DEEP_DEBUG_TRACKER.md)
+records verification at the relevant revisions.
 
 The zero-hyperresistivity RK stage shares one signed pressure equation between
 `EvolvingElectrons` and `TransportElectrons`:

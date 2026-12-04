@@ -1,11 +1,8 @@
 # CAP-008 periodic electromagnetic species collections
 
-Persistent nondividing/adaptive species scheduling is a source candidate in
-`empic_collection.jl` and schema3 of `empic_collection_checkpoint.jl`; see
-[persistent schedules](#persistent-nondividing-species-schedules). Its compact
-acceptance source has not run. The historical results below do not accept this
-new mode; numerical, compiler, formatter, scientific and resource gates remain
-unverified for it.
+The generic species collection supports [persistent nondividing schedules](#persistent-nondividing-species-schedules)
+with accepted deadlines and phase in its checkpoint. The [package tracker](OPENCODE_PACKAGE_STATUS.md)
+records the qualification status of source and schedule intersections.
 
 Status: synchronous CPU `EMPIC` collections are implemented with optional
 relativistic motion. Both slices are integrated after independent root source

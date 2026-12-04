@@ -66,7 +66,7 @@ run remains failed.
 - [x] Complete numerical, resource/compiler and production-history replay gates.
 - [x] Commit and push `4f26e1d`; six exact-SHA jobs and complete compiler review pass.
 
-The separate [Coulomb population-mean repair](../../docs/COULOMB_WEIGHT_MEAN_PLAN.md)
+The separate [Coulomb population-mean repair](../../docs/LOCAL_MULTISPECIES_COULOMB_PLAN.md#population-weight-normalization)
 also landed, with its own exact-SHA acceptance; this centering repair does not
 change that physical contract or its retained witnesses.
 

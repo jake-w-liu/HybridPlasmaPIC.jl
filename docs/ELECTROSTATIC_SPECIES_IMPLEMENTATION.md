@@ -1,24 +1,16 @@
 # CAP-008 periodic electrostatic species collections
 
-Status: landed on `main` (2026-10-26) as the first CAP-008 slice. On `cf2c4c5`
-the species, ES/EM, charge, I/O, restart, variable-step, clock, dimension,
-moment, MPI-collection-checkpoint, Aqua and JET suites pass on Julia 1.12.7 and
-1.13.2. V7 functional, storage, allocation and compiler results are recorded
-below; coordinated timing acceptance remains open. The feature landed as
-`d46029e`; its original CI run failed, while containing `4724947` passes
-[all six jobs and complete compiler review](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/40325153253).
-That containing result does not relabel the original failure. Synchronous EM
-collections are now implemented with [acceptance pending](EMPIC_SPECIES_IMPLEMENTATION.md);
-[planar specialized EMPIC1D S1](../handoff/history/EMPIC1D_SPECIES_IMPLEMENTATION_PLAN.md) source is
-also implemented pending GitHub acceptance; multirate and backend integrations
-remain open.
+Periodic electrostatic PIC accepts ordered CPU Float32/64 populations in one
+through three dimensions, with shared Poisson fields and synchronized restart.
+Each population carries its own signed charge, positive mass and particle
+weights. The generic path supports variable intervals. The native pencil path
+has a separate [distribution and restart contract](DISTRIBUTED_ELECTROSTATIC_IMPLEMENTATION.md).
 
-A bounded [local-Coulomb composition](COLLISIONAL_ELECTROSTATIC.md) is now source
-implemented for nonrelativistic all-mobile ordinary-Vector generic collections
-with fixed dt and consistent collision normalization. It stages the field map,
-scattering and advanced RNG before publication, owns a sole physical clock and
-has a distinct complete checkpoint. No tests were added or run; runtime acceptance
-and broader collision intersections remain open.
+[Local Coulomb composition](COLLISIONAL_ELECTROSTATIC.md) covers constant and
+variable intervals on the serial path. Native pencil collisions and their
+stock or global-cell streams have a separate [lifecycle guide](DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md).
+The historical V7 implementation and verification remain below. The
+[package tracker](OPENCODE_PACKAGE_STATUS.md) records current qualification.
 
 ## Pre-edit brief (2026-10-25)
 

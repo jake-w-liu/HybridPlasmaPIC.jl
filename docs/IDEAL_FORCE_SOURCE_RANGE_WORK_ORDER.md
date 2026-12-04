@@ -1,9 +1,9 @@
 # Original-factor ideal field and Faraday completion
 
 Status: **pointwise scalar/CGL range and bounded product-range Faraday prerequisites
-implemented; broad source admission remains open**. GitHub verification is
-pending. The remaining source-aware work blocks any claim of complete
-exponent-range ideal plasma dynamics. The represented-source
+implemented; broad source admission remains open**. The [audit tracker](DEEP_DEBUG_TRACKER.md)
+records exact-revision verification. Complete exponent-range ideal plasma
+dynamics still needs broader source admission. The represented-source
 S2 implementation completes the linear constitutive/operator expression of an
 already represented ideal field; it does not repair this separate loss.
 

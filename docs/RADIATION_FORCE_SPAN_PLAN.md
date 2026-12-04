@@ -65,7 +65,7 @@ checks with registered SpectralOperators 0.1.6 pass the same 54,877 affected,
 108 cold resource/task and 11,447 independent assertions on each runtime.
 All 2,432 raw independent cases match bitwise and all 21 cold allocation
 profiles match the original repair. Remaining integration gates are listed in
-[the tracker](KINEMATICS_V5_INTEGRATION_20261027.md); the historical receipts
+[the tracker](PARTICLE_KINEMATICS_RANGE_PLAN.md#relativistic-accuracy-and-qualification); the historical receipts
 above retain their original source and dependency scope.
 
 ## Conservative arithmetic inventory

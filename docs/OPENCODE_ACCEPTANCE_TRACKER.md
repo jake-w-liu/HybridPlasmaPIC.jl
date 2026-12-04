@@ -6,7 +6,7 @@ handoff checkout.
 The 79 milestone rows record **23 legacy checks, 1 complete milestone (M007), and 55 open**. Checked or complete rows account for **30.4%** of the unweighted checklist. All 11 capability areas retain work. The original handoff snapshot is commit `5aa628513fb854c96b2b387780edef1ea1faa66b`.
 
 Live operator state is in [OPENCODE_PACKAGE_STATUS.md](OPENCODE_PACKAGE_STATUS.md);
-P00/P01 evidence is in [OPENCODE_EXECUTION_LOG.md](OPENCODE_EXECUTION_LOG.md);
+P00/P01 evidence is in [OPENCODE_EXECUTION_LOG.md](../handoff/history/OPENCODE_EXECUTION_LOG.md);
 the required combination index is in
 [OPENCODE_SUPPORT_MATRIX.md](OPENCODE_SUPPORT_MATRIX.md). No row below changes
 status without exact-source executable/science/resource evidence.

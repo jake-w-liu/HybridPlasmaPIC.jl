@@ -1,5 +1,8 @@
 # OpenCode execution log
 
+Historical record for the revisions and runs identified below. See the
+[package tracker](../../docs/OPENCODE_PACKAGE_STATUS.md) for current status.
+
 Started 2026-11-09 on the isolated checkout
 `/Users/jake/EMPIRE/codes/PlasmaWorkspace/HybridPlasmaPIC-electron-ion-overlap-integration-20261109`
 of `origin/implement/cgl-integration-20261109`. This log records operational

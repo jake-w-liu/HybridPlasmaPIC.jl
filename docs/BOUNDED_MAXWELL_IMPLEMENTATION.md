@@ -1,11 +1,11 @@
 # Bounded Maxwell implementation record
 
-Updated: 2026-11-02. CAP-002A provides source-free Cartesian vacuum/cavity
+CAP-002A provides source-free Cartesian vacuum/cavity
 fields. The [prescribed-current slice](#prescribed-current-slice) adds 1D field
 advancement with a supplied impulse. CAP-002 remains incomplete: coupled
 particle/wall models, absorbers and GPU/MPI production integration retain open
 work. [Field-only checkpoint/archive](MAXWELL_VACUUM_CHECKPOINT.md) is now
-source-implemented; its runtime acceptance is deferred. The separate
+available. The [package tracker](OPENCODE_PACKAGE_STATUS.md) records scientific and resource qualification. The separate
 [scalar-conductivity layer](YEE_CONDUCTIVE_LAYER.md) adds graded E/B damping,
 exact loss/work/defect ledgers and complete nested restart source. Separate
 [causal directional ADE PML](YEE_PML.md) source now supplies actual memories,
