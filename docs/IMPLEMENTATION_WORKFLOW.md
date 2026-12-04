@@ -39,19 +39,24 @@ frozen candidate tree and read the existing regressions before promoting the
 combined source. Run the complete workflow against the exact proposed main
 commit, and promote only after all jobs succeed. Record the checked SHA,
 runtime, dependencies and applicable acceptance evidence. Read back main and
-its CI after publication. Billing exceptions require direct evidence.
+monitor the automatic push run at the exact published SHA. Wait for that
+event to appear before starting another run at the same ref and SHA. The
+workflow shares one concurrency group across those events. Billing
+exceptions require direct evidence.
 
 The historical group 2 recorded 2,815 and 2,848 seconds of file-level tests
-on the minimum and latest Julia runtimes. The next release splits that
+on the minimum and latest Julia runtimes. The 38-job matrix split that
 inventory through the oblique Hall history between groups 2 and 12.
 The historical group 1 spent 2,134 seconds on the gathered storage pair on
 minimum Julia and 1,709 seconds on latest. Its remaining files spent 1,101
 and 1,128 seconds. Group 13 runs the pair together because the field suite
 uses the midpoint fixture. These two splits preserve the complete unsharded
-file order and give a 38-job full-workflow matrix. Actual post-split hosted
-durations remain to be measured. The next 41-job matrix separates three
+file order. In the qualification for `5d05412a`, group 13 took 29 minutes
+23 seconds on the minimum Julia and 28 minutes 57 seconds on latest stable.
+The 41-job matrix separates three
 distributed FFT jobs from the real MPI smoke jobs and retains the six
 physical-pencil model jobs at 2, 4 and 8 ranks on both Julia channels.
+[Minimum Julia group 13](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47222855423/job/144669377828) · [Latest Julia group 13](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47222855423/job/144669377927).
 [Minimum Julia timing](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47149683736/job/144407364538) · [Latest Julia timing](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47149683736/job/144407363880).
 [Minimum Julia group 1](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47149683736/job/144407364491) · [Latest Julia group 1](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47149683736/job/144407363637).
 
