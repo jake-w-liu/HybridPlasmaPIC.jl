@@ -286,18 +286,89 @@ struct _YeeEMMultiReflectionReceipt{T}
     end
 end
 
-struct _YeeEMReflectingWall{C,R}
+const _YeeEMMixedReflectionContact = @NamedTuple{
+    contact::_YeeEMSpecularContact,
+    ordinal::Int,
+    incoming::NTuple{3,_YeeLayerQ},
+    ideal_outgoing::NTuple{3,_YeeLayerQ},
+    stored_outgoing::Union{Nothing,NTuple{3,_YeeLayerQ}},
+    wall_impulse::NTuple{3,_YeeLayerQ},
+    wall_heat::_YeeLayerQ,
+    velocity_rounding_work::_YeeLayerQ,
+}
+
+const _YeeEMMixedReflectionLeg = @NamedTuple{
+    population::Int,
+    slot::Int,
+    opened::_YeeLayerQ,
+    closed::_YeeLayerQ,
+    start::_YeeLayerQ,
+    ideal_finish::_YeeLayerQ,
+    deposited_finish::_YeeLayerQ,
+    velocity::NTuple{3,_YeeLayerQ},
+}
+
+const _YeeEMMixedReflectionTrace = @NamedTuple{
+    contacts::Vector{_YeeEMMixedReflectionContact},
+    legs::Vector{_YeeEMMixedReflectionLeg},
+}
+
+struct _YeeEMMixedReflectionReceipt{T}
+    time::T
+    fields::YeeFields{1,T}
+    positions::Vector{Vector{T}}
+    velocities::Vector{NTuple{3,Vector{T}}}
+    contacts::Vector{_YeeEMMixedReflectionContact}
+    legs::Vector{_YeeEMMixedReflectionLeg}
+end
+
+struct _YeeEMReflectingWall{C,R,M}
     coefficients::C
     history::Base.RefValue{Union{Nothing,R}}
     max_contacts::Int
+    mixed::M
 end
 
-function _YeeEMReflectingWall(coefficients, ::Type{R}, max_contacts::Int) where {R}
-    return _YeeEMReflectingWall{typeof(coefficients),R}(
+function _YeeEMReflectingWall(coefficients, ::Type{R}, max_contacts::Int, mixed = nothing) where {R}
+    return _YeeEMReflectingWall{typeof(coefficients),R,typeof(mixed)}(
         coefficients,
         Ref{Union{Nothing,R}}(nothing),
         max_contacts,
+        mixed,
     )
+end
+
+function _ye_mixed_plate_law(law, ::Type{T}) where {T}
+    law === :specular && return :specular
+    law isa NamedTuple && length(law) == 2 ||
+        throw(ArgumentError("mixed electromagnetic plates require one stationary law per face"))
+    kind = get(law, :law, nothing)
+    if kind === :restitution && haskey(law, :coefficient) && law.coefficient isa Real
+        coefficient = first(_yi_restitution_values((law.coefficient, law.coefficient), T))
+        return isone(coefficient) ? :specular : (law = :restitution, coefficient = coefficient)
+    elseif kind === :thermal && haskey(law, :temperature) && law.temperature isa NTuple{3,Real}
+        temperature = map(law.temperature) do value
+            _require_finite_positive_real("electromagnetic plate temperature", value, T)
+        end
+        return (law = :thermal, temperature = temperature)
+    end
+    throw(ArgumentError("mixed electromagnetic plate has an invalid stationary law"))
+end
+
+_ye_diffuse_plate(law) = law isa NamedTuple && law.law === :thermal
+
+function _ye_mixed_plate_configuration(::Type{T}, wall_laws, wall_seed) where {T}
+    wall_laws isa Tuple{Any,Any} ||
+        throw(ArgumentError("mixed electromagnetic walls require left and right laws"))
+    laws = map(law -> _ye_mixed_plate_law(law, T), wall_laws)
+    if any(_ye_diffuse_plate, laws)
+        wall_seed isa Integer && !(wall_seed isa Bool) ||
+            throw(ArgumentError("a diffuse electromagnetic plate requires integer wall_seed"))
+        return (; laws, seed = _nonnegative_uint64("electromagnetic wall_seed", wall_seed))
+    end
+    wall_seed === nothing ||
+        throw(ArgumentError("electromagnetic wall_seed requires a diffuse plate"))
+    return (; laws, seed = nothing)
 end
 
 function _ye_reflecting_configuration(
@@ -305,8 +376,18 @@ function _ye_reflecting_configuration(
     boundary,
     normal_restitution,
     max_contacts,
+    wall_laws,
+    wall_seed,
 ) where {T}
     limit = _require_positive_intlike("max_wall_contacts", max_contacts)
+    if boundary === :mixed
+        normal_restitution === nothing ||
+            throw(ArgumentError("supply restitution coefficients in mixed wall_laws"))
+        mixed = _ye_mixed_plate_configuration(T, wall_laws, wall_seed)
+        return _YeeEMReflectingWall(nothing, _YeeEMMixedReflectionReceipt{T}, limit, mixed)
+    end
+    wall_laws === nothing && wall_seed === nothing ||
+        throw(ArgumentError("wall_laws and wall_seed require particle_boundary=:mixed"))
     if boundary !== :specular
         normal_restitution === nothing && limit == 1 || throw(
             ArgumentError(
@@ -333,13 +414,15 @@ function _ye_restitution_coefficients(st)
     return wall === nothing ? nothing : wall.coefficients
 end
 _ye_multi_reflection(st) = st._specular !== nothing && st._specular.max_contacts > 1
+_ye_mixed_reflection(st) = st._specular === nothing ? nothing : st._specular.mixed
 
 """
     YeeElectromagneticPIC(g; shape::YeeTriangularCloud, c=1,
                          background_charge=zero(T), left_plate_charge=zero(T),
                          conductive_layer=nothing, particle_boundary=:reject,
                          max_drift_captures=1, thermal_inflow=nothing,
-                         normal_restitution=nothing, max_wall_contacts=1)
+                         normal_restitution=nothing, max_wall_contacts=1,
+                         wall_laws=nothing, wall_seed=nothing)
 
 Synchronized fixed-step nonrelativistic CPU Float32/64 1D3V electromagnetic cloud
 PIC on a closed PEC grid. All x/v/E/B are at integer time. Set admissible
@@ -369,6 +452,12 @@ plate charges and requires `conductive_layer=nothing`. Supply
 `normal_restitution=(left, right)` with coefficients in `(0, 1]` for a
 passive wall on either side. The outgoing drift uses the exact contracted
 normal speed and materializes it once before the final kick.
+
+With `particle_boundary=:mixed`, provide a left/right `wall_laws` pair.
+Each stationary plate accepts `:specular`, `(law=:restitution, coefficient=...)`
+or `(law=:thermal, temperature=(Tx,Ty,Tz))`. Diffuse plates require a
+keyed `wall_seed`. They change tangential drift velocities as well as the
+normal velocity. The same strict contact and no-layer rules apply.
 
 With `particle_boundary=:terminal_capture`, one live particle may reach a
 PEC plate exactly at the end of the represented drift. All three live currents
@@ -460,9 +549,11 @@ function YeeElectromagneticPIC(
     thermal_inflow = nothing,
     normal_restitution = nothing,
     max_wall_contacts = 1,
+    wall_laws = nothing,
+    wall_seed = nothing,
 ) where {T}
     g.periodic[1] && throw(ArgumentError("electromagnetic cloud PIC requires closed PEC"))
-    particle_boundary in (:reject, :terminal_capture, :drift_capture, :open, :specular) ||
+    particle_boundary in (:reject, :terminal_capture, :drift_capture, :open, :specular, :mixed) ||
         throw(ArgumentError("unsupported electromagnetic particle boundary policy"))
     capture_limit = _require_positive_intlike("max_drift_captures", max_drift_captures)
     (particle_boundary in (:drift_capture, :open) || capture_limit == 1) ||
@@ -471,17 +562,18 @@ function YeeElectromagneticPIC(
     b = _yl_source_scalar("background_charge", background_charge, T)
     sigma = _yl_source_scalar("left_plate_charge", left_plate_charge, T)
     speed = _require_finite_positive_real("c", c, T)
-    particle_boundary === :specular &&
-        conductive_layer !== nothing &&
-        throw(ArgumentError("specular electromagnetic walls require conductive_layer=nothing"))
-    specular =
-        _ye_reflecting_configuration(T, particle_boundary, normal_restitution, max_wall_contacts)
+    if particle_boundary in (:specular, :mixed) && conductive_layer !== nothing
+        throw(ArgumentError("$particle_boundary electromagnetic walls require conductive_layer=nothing"))
+    end
+    specular = _ye_reflecting_configuration(
+        T, particle_boundary, normal_restitution, max_wall_contacts, wall_laws, wall_seed,
+    )
     fields, candidate = YeeFields(g), YeeFields(g)
     impulse() = ntuple(c -> zeros(T, length(fields.E[c])), 3)
     stage = _YeeLongitudinalStage{T}(ParticleSet{1,T}[], Tuple[], _ElectrostaticHostParticle{1,T}[])
     layer = _ye_make_layer(g, conductive_layer)
     capture =
-        particle_boundary in (:reject, :specular) ? nothing :
+        particle_boundary in (:reject, :specular, :mixed) ? nothing :
         Ref{Union{Nothing,_YeeEMCaptureLedger{T}}}(nothing)
     inflow =
         particle_boundary === :open ? Ref{Union{Nothing,_YeeEMOpeningLedger{T}}}(nothing) : nothing
@@ -2159,6 +2251,7 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real; inflow = nothi
             before,
             factors,
             duration,
+            next_step,
         )
     end
     tied && throw(ArgumentError("electromagnetic drift capture requires a unique earliest hit"))

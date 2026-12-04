@@ -2,6 +2,32 @@ _ye_reflected_normal(normal, ::Nothing, face) = -normal
 _ye_reflected_normal(normal, coefficients::NTuple{2,_YeeLayerQ}, face) =
     -coefficients[face] * normal
 
+function _ye_mixed_plate_departure(::Type{T}, mixed, marker, step, ordinal, face, normal, tangent, mass) where {T}
+    Q = _exact_rational
+    law = mixed.laws[face]
+    if law isa Symbol
+        law === :specular || throw(ArgumentError("invalid electromagnetic plate law"))
+        return -normal, tangent
+    end
+    haskey(law, :coefficient) && return -Q(law.coefficient) * normal, tangent
+    wall_seed = mixed.seed
+    wall_seed isa UInt64 || throw(ArgumentError("diffuse electromagnetic plate is missing a seed"))
+    seed = _combine_seed(wall_seed, 0x7965655f77616c6c)
+    keys = (step, marker.population, marker.slot, marker.id, ordinal, face)
+    for key in keys
+        seed = _combine_seed(seed, UInt64(key))
+    end
+    lane_rng(c) = Random.Xoshiro(_combine_seed(seed, UInt64(c)))
+    temperature = map(Q, law.temperature)
+    speed = _ye_thermal_normal(
+        T, _ye_thermal_open_uniform(lane_rng(1)), temperature[1], mass, "thermal wall",
+    )
+    outgoing = ntuple(Val(2)) do c
+        _ye_thermal_tangent(T, lane_rng(c + 1), temperature[c+1], mass, "thermal wall")
+    end
+    return (face == 1 ? Q(speed) : -Q(speed)), outgoing
+end
+
 function _ye_store_reflected_normal(::Type{T}, normal, face) where {T}
     stored = _from_exact(T, normal)
     isfinite(stored) && (face == 1 ? _stored_positive(stored) : _stored_positive(-stored)) ||
@@ -39,6 +65,42 @@ function _ye_record_reflected_contact!(contacts, marker, hit, mass, stored, posi
         ),
     )
     return _ye_record_reflection!(contacts, contact, mass, hit.incoming, hit.departure, stored)
+end
+
+function _ye_record_reflected_contact!(
+    contacts::Vector{_YeeEMMixedReflectionContact}, marker, hit, mass, stored, position_rounding,
+)
+    velocity = stored === nothing ? hit.departure : stored
+    impulse = map((u, v) -> mass * (u - v), hit.incoming, velocity)
+    heat = mass * (sum(abs2, hit.incoming) - sum(abs2, hit.departure)) / 2
+    rounding = mass * (sum(abs2, velocity) - sum(abs2, hit.departure)) / 2
+    contact = merge(marker, (
+        side = hit.face == 1 ? :left : :right,
+        elapsed = hit.elapsed,
+        wall_momentum = impulse[1],
+        position_rounding = position_rounding,
+    ))
+    push!(contacts, (
+        contact = contact,
+        ordinal = hit.ordinal,
+        incoming = hit.incoming,
+        ideal_outgoing = hit.departure,
+        stored_outgoing = stored,
+        wall_impulse = impulse,
+        wall_heat = heat,
+        velocity_rounding_work = rounding,
+    ))
+    return heat - rounding
+end
+
+function _ye_record_reflection_leg!(legs::Vector{_YeeEMReflectionLeg}, geometry, normal, tangent)
+    push!(legs, merge(geometry, (; normal)))
+    return nothing
+end
+
+function _ye_record_reflection_leg!(legs::Vector{_YeeEMMixedReflectionLeg}, geometry, normal, tangent)
+    push!(legs, merge(geometry, (velocity = (normal, map(_exact_rational, tangent)...),)))
+    return nothing
 end
 
 function _ye_record_reflection!(
@@ -82,8 +144,7 @@ function _ye_record_reflection!(
     return nothing
 end
 
-# The event changes only the normal drift velocity. Carry the exact contact
-# time into both current path integrals.
+# Carry each exact contact into the current path before applying its wall law.
 function _ye_specular_drift!(
     out,
     workspace,
@@ -93,6 +154,7 @@ function _ye_specular_drift!(
     fields,
     factors,
     duration,
+    step::Int,
 ) where {T}
     Q = _exact_rational
     n = st.g.n[1]
@@ -106,7 +168,10 @@ function _ye_specular_drift!(
     wall_policy === nothing &&
         throw(ArgumentError("electromagnetic reflection requires a wall policy"))
     max_contacts = wall_policy.max_contacts
-    contacts, legs = if max_contacts > 1
+    mixed = wall_policy.mixed
+    contacts, legs = if mixed !== nothing
+        _YeeEMMixedReflectionContact[], _YeeEMMixedReflectionLeg[]
+    elseif max_contacts > 1
         _YeeEMMultiReflectionContact[], _YeeEMReflectionLeg[]
     elseif coefficients === nothing
         _YeeEMSpecularContact[], nothing
@@ -121,6 +186,8 @@ function _ye_specular_drift!(
         0 < x < limit ||
             throw(ArgumentError("electromagnetic reflected drift must open in the strict interior"))
         initial_normal = normal
+        tangent = (u[2], u[3])
+        initial_tangent = tangent
         elapsed = zero(duration)
         accumulated_loss = zero(duration)
         hit_count = 0
@@ -129,7 +196,7 @@ function _ye_specular_drift!(
         weight = Q(ps.weight[p])
         mass = zero(limit)
         charge_per_length = Q(ps.q) * weight / delta
-        transverse_per_time = ntuple(c -> charge_per_length * Q(u[c+1]), 2)
+        transverse_per_time = map(v -> charge_per_length * Q(v), tangent)
         while true
             remaining = duration - elapsed
             ideal = x + remaining * normal
@@ -159,7 +226,7 @@ function _ye_specular_drift!(
             segment = map(f -> (closed - elapsed) * f, transverse_per_time)
             _yee_add_transverse_segment!(transverse, x, finish, segment, h, width, twoa2, denom, n)
             if legs !== nothing && (endpoint === nothing || previous !== nothing)
-                push!(
+                _ye_record_reflection_leg!(
                     legs,
                     (
                         population = s,
@@ -169,8 +236,9 @@ function _ye_specular_drift!(
                         start = x,
                         ideal_finish = ideal,
                         deposited_finish = finish,
-                        normal = normal,
                     ),
+                    normal,
+                    tangent,
                 )
             end
             if endpoint !== nothing
@@ -178,7 +246,9 @@ function _ye_specular_drift!(
                     u[1]
                 else
                     stored = _ye_store_reflected_normal(T, normal, previous.face)
-                    outgoing = Q(stored)
+                    # Both tangents are already stored scalars from the opening
+                    # kick or the last diffuse draw. Only the normal rounds here.
+                    outgoing = mixed === nothing ? Q(stored) : (Q(stored), map(Q, tangent)...)
                     last_loss = _ye_record_reflected_contact!(
                         contacts,
                         marker,
@@ -188,8 +258,14 @@ function _ye_specular_drift!(
                         finish - ideal,
                     )
                     if last_loss !== nothing
-                        measured = mass * (initial_normal^2 - outgoing^2) / 2
-                        measured >= 0 && accumulated_loss + last_loss == measured || throw(
+                        measured = if mixed === nothing
+                            mass * (initial_normal^2 - Q(stored)^2) / 2
+                        else
+                            start_velocity = (initial_normal, map(Q, initial_tangent)...)
+                            mass * (sum(abs2, start_velocity) - sum(abs2, outgoing)) / 2
+                        end
+                        (mixed !== nothing || measured >= 0) &&
+                            accumulated_loss + last_loss == measured || throw(
                             ArgumentError("electromagnetic reflected drift wall loss differs"),
                         )
                     end
@@ -197,12 +273,11 @@ function _ye_specular_drift!(
                 end
                 candidate.x[1][p] = endpoint
                 candidate.v[1][p] = normal_out
-                candidate.v[2][p] = u[2]
-                candidate.v[3][p] = u[3]
+                candidate.v[2][p], candidate.v[3][p] = tangent
                 break
             end
             if previous !== nothing
-                contacts isa Vector{_YeeEMMultiReflectionContact} ||
+                contacts isa Union{Vector{_YeeEMMultiReflectionContact},Vector{_YeeEMMixedReflectionContact}} ||
                     throw(ArgumentError("multiple contacts require a multi-reflection receipt"))
                 accumulated_loss += _ye_record_reflected_contact!(
                     contacts,
@@ -213,8 +288,24 @@ function _ye_specular_drift!(
                     zero(limit),
                 )
             end
-            departure = _ye_reflected_normal(normal, coefficients, face)
-            previous = (face = face, elapsed = closed, incoming = normal, departure = departure)
+            if mixed === nothing
+                departure = _ye_reflected_normal(normal, coefficients, face)
+                previous = (face = face, elapsed = closed, incoming = normal, departure = departure)
+            else
+                ordinal = hit_count + 1
+                departure, next_tangent = _ye_mixed_plate_departure(
+                    T, mixed, marker, step, ordinal, face, normal, tangent, Q(ps.m),
+                )
+                previous = (
+                    face = face,
+                    elapsed = closed,
+                    ordinal = ordinal,
+                    incoming = (normal, map(Q, tangent)...),
+                    departure = (departure, map(Q, next_tangent)...),
+                )
+                tangent = next_tangent
+                transverse_per_time = map(v -> charge_per_length * Q(v), tangent)
+            end
             x, normal, elapsed = finish, departure, closed
             hit_count += 1
         end
@@ -227,6 +318,10 @@ function _ye_specular_drift!(
     yee_longitudinal_impulse!(out[1], species, start, finish, st.g, workspace; shape = st.shape)
     _yee_store_transverse_impulse!(out, transverse, T)
     legs === nothing && return contacts
+    if mixed !== nothing
+        return (contacts = contacts::Vector{_YeeEMMixedReflectionContact},
+                legs = legs::Vector{_YeeEMMixedReflectionLeg})
+    end
     return (contacts = contacts::Vector{_YeeEMMultiReflectionContact}, legs = legs)
 end
 
@@ -239,6 +334,7 @@ function _ye_specular_snapshot(
         Vector{_YeeEMSpecularContact},
         Vector{_YeeEMRestitutionContact},
         _YeeEMMultiReflectionTrace,
+        _YeeEMMixedReflectionTrace,
     },
 ) where {C,R,T}
     opening = YeeFields{1,T}(map(copy, fields.E), map(copy, fields.B))
@@ -248,6 +344,10 @@ function _ye_specular_snapshot(
         _YeeEMSpecularReceipt{T}(time, opening, positions, velocities, contacts)
     elseif contacts isa Vector{_YeeEMRestitutionContact}
         _YeeEMRestitutionReceipt{T}(time, opening, positions, velocities, contacts)
+    elseif contacts isa _YeeEMMixedReflectionTrace
+        _YeeEMMixedReflectionReceipt{T}(
+            time, opening, positions, velocities, contacts.contacts, contacts.legs,
+        )
     else
         _YeeEMMultiReflectionReceipt{T}(
             time,
@@ -302,4 +402,28 @@ function _ye_specular_wall_status(
         )
     end
     return report
+end
+
+function _ye_specular_wall_status(receipt::_YeeEMMixedReflectionReceipt)
+    z = zero(_YeeLayerQ)
+    impulse = ((z, z, z), (z, z, z))
+    heat = rounding = (z, z)
+    for entry in receipt.contacts
+        side = entry.contact.side === :left ? 1 : 2
+        impulse = Base.setindex(impulse, map(+, impulse[side], entry.wall_impulse), side)
+        heat = Base.setindex(heat, heat[side] + entry.wall_heat, side)
+        rounding = Base.setindex(rounding, rounding[side] + entry.velocity_rounding_work, side)
+    end
+    transfer = map(-, heat, rounding)
+    return (
+        contacts = copy(receipt.contacts),
+        legs = copy(receipt.legs),
+        wall_momentum = map(first, impulse),
+        wall_vector_impulse = impulse,
+        wall_work = (z, z),
+        wall_heat = heat,
+        velocity_rounding_work = rounding,
+        wall_energy_transfer = transfer,
+        represented_kinetic_loss = sum(transfer),
+    )
 end

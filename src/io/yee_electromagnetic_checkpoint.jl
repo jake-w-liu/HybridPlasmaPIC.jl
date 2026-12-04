@@ -62,7 +62,9 @@ const _YE_CHECKPOINT_FIELDS = (
 
 function _ye_checkpoint_boundary_policies(st)
     if st._specular !== nothing
-        event = if _ye_multi_reflection(st)
+        event = if _ye_mixed_reflection(st) !== nothing
+            :stationary_mixed_bounded_reflection
+        elseif _ye_multi_reflection(st)
             _ye_restitution_coefficients(st) === nothing ?
             :stationary_specular_bounded_multi_contact :
             :stationary_passive_restitution_bounded_multi_contact
@@ -152,7 +154,17 @@ function _ye_validate_checkpoint_configuration(s, st::YeeElectromagneticPIC)
             throw(ArgumentError("checkpoint normal restitution coefficients differ"))
     end
     wall = st._specular
-    if wall !== nothing && wall.max_contacts > 1
+    mixed = _ye_mixed_reflection(st)
+    if mixed === nothing
+        !haskey(s, :mixed_wall) ||
+            throw(ArgumentError("checkpoint mixed plate laws require their wall policy"))
+    else
+        _validate_checkpoint_container(s, (:mixed_wall,))
+        expected = _ye_mixed_wall_checkpoint_configuration(mixed)
+        typeof(s.mixed_wall) === typeof(expected) && isequal(s.mixed_wall, expected) ||
+            throw(ArgumentError("checkpoint mixed plate laws, seed or RNG runtime differ"))
+    end
+    if wall !== nothing && (wall.max_contacts > 1 || mixed !== nothing)
         _validate_checkpoint_container(s, (:max_wall_contacts,))
         s.max_wall_contacts === wall.max_contacts ||
             throw(ArgumentError("checkpoint reflection contact limit differs"))
@@ -169,6 +181,11 @@ function _ye_validate_checkpoint_configuration(s, st::YeeElectromagneticPIC)
             throw(ArgumentError("checkpoint thermal inflow configuration or RNG runtime differs"))
     end
     return nothing
+end
+
+function _ye_mixed_wall_checkpoint_configuration(mixed)
+    runtime = mixed.seed === nothing ? nothing : _collisional_runtime()
+    return (laws = mixed.laws, seed = mixed.seed, runtime = runtime)
 end
 
 function _ye_thermal_checkpoint_configuration(thermal)
@@ -226,6 +243,7 @@ function _ye_validate_thermal_checkpoint_opening(s, thermal)
 end
 
 function _ye_checkpoint_schema(st)
+    _ye_mixed_reflection(st) !== nothing && return 13
     _ye_multi_reflection(st) && return 12
     _ye_restitution_coefficients(st) !== nothing && return 11
     st._specular !== nothing && return 10
@@ -398,7 +416,7 @@ function _ye_validate_specular_checkpoint(
     for velocity in receipt.velocities
         append!(opening_arrays, velocity)
     end
-    if receipt isa _YeeEMMultiReflectionReceipt
+    if receipt isa Union{_YeeEMMultiReflectionReceipt,_YeeEMMixedReflectionReceipt}
         push!(opening_arrays, receipt.contacts, receipt.legs)
     end
     _yee_check_independent_arrays((opening_arrays..., fields.E..., fields.B..., s.last_impulse...))
@@ -427,9 +445,10 @@ function _ye_validate_specular_checkpoint(
         receipt.fields,
         factors,
         duration,
+        s.step,
     )
     recorded =
-        receipt isa _YeeEMMultiReflectionReceipt ?
+        receipt isa Union{_YeeEMMultiReflectionReceipt,_YeeEMMixedReflectionReceipt} ?
         (contacts = receipt.contacts, legs = receipt.legs) : receipt.contacts
     isequal(contacts, recorded) && isequal(impulse, s.last_impulse) ||
         throw(ArgumentError("checkpoint specular wall contacts or current differ on replay"))
@@ -611,8 +630,12 @@ function _ye_checkpoint_state(st::YeeElectromagneticPIC{T}, species, layout) whe
         config = merge(config, (specular_history = deepcopy(st._specular.history[]),))
         restitution = _ye_restitution_coefficients(st)
         restitution === nothing || (config = merge(config, (normal_restitution = restitution,)))
-        if _ye_multi_reflection(st)
+        mixed = _ye_mixed_reflection(st)
+        if _ye_multi_reflection(st) || mixed !== nothing
             config = merge(config, (max_wall_contacts = st._specular.max_contacts,))
+        end
+        if mixed !== nothing
+            config = merge(config, (mixed_wall = _ye_mixed_wall_checkpoint_configuration(mixed),))
         end
     end
     return config
@@ -668,7 +691,9 @@ function archive_run(
     path::AbstractString,
     st::YeeElectromagneticPIC,
     species;
-    boundary_desc::AbstractString = if _ye_restitution_coefficients(st) !== nothing
+    boundary_desc::AbstractString = if _ye_mixed_reflection(st) !== nothing
+        "closed PEC with independent stationary plate laws"
+    elseif _ye_restitution_coefficients(st) !== nothing
         _ye_multi_reflection(st) ? "closed PEC with bounded multi-contact stationary restitution" :
         "closed PEC with stationary passive restitution"
     elseif st._specular !== nothing
