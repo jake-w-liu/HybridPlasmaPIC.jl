@@ -83,6 +83,7 @@ The paired energy balance applies to the antenna substep. The hybrid
 magnetic, pressure, and particle integrators have their respective energy
 budgets.
 
+<a id="constant-power-supply"></a>
 ### Reservoir power supply
 
 Add `reservoir_power = 0.125` alongside `reservoir` in the antenna

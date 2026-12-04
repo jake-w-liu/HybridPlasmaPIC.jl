@@ -8,6 +8,42 @@ applicable G1–G10 gate is missing.
 Status values: `open`, `in progress`, `source reviewed`, `runtime accepted`,
 `science accepted`, `resource accepted`, `complete`, `blocked`.
 
+## Implementation and qualification
+
+The support matrix lists 36 model and capability families with implemented
+source in a documented scope. Work packages also include verification,
+integration and release tasks. The table below covers all 44 package IDs
+and records the work remaining under the current handoff plan.
+
+| Package scope and remaining work | Count | Packages |
+| --- | ---: | --- |
+| Baseline work complete | 2 | P00, P01 |
+| Current scope has passed scientific checks. Further qualification remains | 3 | P02, P04, P29 |
+| Current source or campaign tools are present. The next planned work is qualification | 9 | P09, P12, P19, P21, P26–P28, P32, P35 |
+| Further production source or a required campaign implementation remains | 28 | P03, P05–P08, P10–P11, P13–P18, P20, P22–P25, P30–P31, P33–P34, P36–P41 |
+| Final integrated audit and release remain | 2 | P42, P43 |
+
+[Model scopes](OPENCODE_SUPPORT_MATRIX.md#model-family-rows) · [Package acceptance criteria](OPENCODE_IMPLEMENTATION_HANDOFF.md#packages).
+
+### December 4 delivery record
+
+Five revisions reached `main` after midnight in Taipei, through
+`5d05412a`. Four push-triggered workflows completed successfully. The
+fifth passed the 41-job qualification before publication. Across those
+revisions, the diff changes 103 production files under `src` and `ext`.
+This includes native MPI TSC ions, material and thermal boundary paths,
+adaptive electrostatic restart across mesh and profile changes, and the
+TPS paper integrations.
+[Published diff](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/compare/a4bf04b5...5d05412a) · [Qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47222855423) · [Published CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47239579891).
+
+| Completed source slice | Verification at recorded revision |
+| --- | --- |
+| Bounded diffuse Yee walls, affine Open Hall heat, driven adaptive heat and cold-target finite-mass recoil replay | Both source/compiler jobs passed at the matching source revision. Full qualification of `454b7df2` is tracked separately. [Source checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47239758232) · [Full qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47242571150). |
+| Bounded Yee opening-state profiles and first-drift capture, barotropic pressure and field-aligned heat on adaptive Yee, and bounded electromagnetic current recovery | The combined snapshot `4cf3dc26` passed all 286 existing source checks on each Julia version. Direct model, restart and resource checks remain due. [Source checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47246704066). |
+| Unequal-weight finite-Larmor exchange on identical ring rows and scheduled power for serial and native-pencil antenna reservoirs | Source and Git whitespace review completed. Direct simulation and restart qualification remain due. [Finite-Larmor exchange](SLAB_GYROKINETIC.md#finite-larmor-parallel-exchange-on-equal-ring-rows) · [Antenna power](ANTENNA_HYBRID.md). |
+
+## Package evidence
+
 | Package | Status | Current evidence / next gate |
 |---|---|---|
 | P00 Freeze and reconcile | complete | The November handoff recorded 40/40 matching artifact hashes, seven protected primary files and the original source tree hash. The December audit uses an isolated checkout. [Original evidence](OPENCODE_EXECUTION_LOG.md) · [Current audit](DEEP_DEBUG_TRACKER.md#current-progress). |
