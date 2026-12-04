@@ -57,7 +57,7 @@ Base.hash(report::ToroidalAnnulusStepReport, seed::UInt) =
     hash((typeof(report), ntuple(i -> getfield(report, i), fieldcount(typeof(report)))), seed)
 
 """
-    ToroidalAnnulusHybridPIC(mesh, species; closure, beta0, pe0=0,
+    ToroidalAnnulusHybridPIC(mesh, species; closure, beta0, pe0=nothing,
         pressure_reservoir=(0,0), div_rtol=sqrt(eps(T)), div_atol=0,
         refresh_rtol=sqrt(eps(T)), rf_heating=nothing,
         particle_boundary=:reject, max_wall_contacts=4096,
@@ -66,7 +66,10 @@ Base.hash(report::ToroidalAnnulusStepReport, seed::UInt) =
 
 Coupled full-f ions, magnetic flux and adiabatic electron pressure on a
 positive-J annulus. Fixed electrical contacts and incoming pressure reservoirs
-have explicit measured work. The `:specular`, `:thermal` and `:restitution`
+have explicit measured work. Each pressure reservoir can be a nonnegative
+scalar or a matrix of poloidal-by-toroidal nodal values. Use `:initial_trace`
+to keep the initialized radial face pressures as fixed incoming data.
+The `:specular`, `:thermal` and `:restitution`
 particle policies use a full material drift between two frozen-position
 collective source halves.
 Thermal walls require positive `(inner, outer)` temperatures and a wall seed.
@@ -79,13 +82,13 @@ be `:specular`, `(law=:restitution, coefficient=e)`, or
 `(law=:thermal, temperature=Twall, seed=seed)`. A thermal face can also
 supply its own signed `angular_velocity` about the Cartesian z axis.
 """
-mutable struct ToroidalAnnulusHybridPIC{T,M,C,F}
+mutable struct ToroidalAnnulusHybridPIC{T,M,C,F,P<:Tuple}
     const mesh::M
     const closure::C
     const owners::Vector{_ElectrostaticHostParticle{3,T}}
     const beta::NTuple{3,Array{T,3}}
     const fields::F
-    const pressure_reservoir::NTuple{2,T}
+    const pressure_reservoir::P
     const rf_heating::Union{Nothing,_AnnulusRFHeat{T}}
     const material::Union{Nothing,_TAHMaterialPolicy{T}}
     const div_rtol::T
@@ -113,13 +116,13 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F}
     last_endpoint::Union{Nothing,ToroidalAnnulusStageReport{T}}
     _busy::Threads.Atomic{Bool}
 
-    function ToroidalAnnulusHybridPIC{T,M,C,F}(
+    function ToroidalAnnulusHybridPIC{T,M,C,F,P}(
         mesh::M,
         closure::C,
         owners::Vector{_ElectrostaticHostParticle{3,T}},
         beta::NTuple{3,Array{T,3}},
         fields::F,
-        pressure_reservoir::NTuple{2,T},
+        pressure_reservoir::P,
         rf_heating::Union{Nothing,_AnnulusRFHeat{T}},
         material::Union{Nothing,_TAHMaterialPolicy{T}},
         div_rtol::T,
@@ -146,8 +149,8 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F}
         last_report::Union{Nothing,ToroidalAnnulusStepReport{T},_TAHMaterialReport{T}},
         last_endpoint::Union{Nothing,ToroidalAnnulusStageReport{T}},
         busy::Threads.Atomic{Bool},
-    ) where {T,M,C,F}
-        return new{T,M,C,F}(
+    ) where {T,M,C,F,P<:Tuple}
+        return new{T,M,C,F,P}(
             mesh,
             closure,
             owners,
@@ -336,6 +339,9 @@ function _tah_owned_arrays(st)
     if st.rf_heating !== nothing
         push!(arrays, st.rf_heating.density, st._configuration.rf_heating.density)
     end
+    for (profile, reference) in zip(st.pressure_reservoir, st._configuration.pressure_reservoir)
+        profile isa Matrix && push!(arrays, profile, reference)
+    end
     if st.material !== nothing && st.material.history !== nothing
         positions = st.material.history.phases
         push!(arrays, positions)
@@ -456,6 +462,42 @@ function _tah_make_rate(counts, n, ::Type{T}) where {T}
     return _TAHRate{T}(particles, ntuple(_ -> zeros(T, n), 3), zeros(T, n))
 end
 
+function _tah_reservoir_pressure(value::Real, ::Type{T}) where {T}
+    stored = _require_finite_nonnegative_real("annular pressure reservoir", value, T)
+    (iszero(value) || !iszero(stored)) ||
+        throw(ArgumentError("nonzero pressure reservoir disappears on conversion"))
+    return stored
+end
+
+function _tah_reservoir_face(value, dims, ::Type{T}) where {T}
+    value isa Real && return _tah_reservoir_pressure(value, T)
+    value isa AbstractMatrix ||
+        throw(ArgumentError("annular pressure reservoir requires a scalar or a face matrix"))
+    size(value) == dims ||
+        throw(DimensionMismatch("annular pressure reservoir matrix must match the transverse nodes"))
+    Base.require_one_based_indexing(value)
+    result = Matrix{T}(undef, dims)
+    for I in CartesianIndices(result)
+        sample = value[I]
+        sample isa Real || throw(ArgumentError("annular pressure reservoir values must be real"))
+        result[I] = _tah_reservoir_pressure(sample, T)
+    end
+    return result
+end
+
+function _tah_reservoirs_at_initialization(setting, pressure, mesh::ToroidalAnnulusGrid{T}) where {T}
+    if setting === :initial_trace
+        return (copy(view(pressure, 1, :, :)), copy(view(pressure, mesh.n[1], :, :)))
+    end
+    setting isa Union{Tuple,AbstractVector} && length(setting) == 2 ||
+        throw(DimensionMismatch("annular pressure reservoirs require two faces"))
+    setting isa AbstractVector && Base.require_one_based_indexing(setting)
+    dims = Base.tail(mesh.n)
+    return ntuple(side -> _tah_reservoir_face(setting[side], dims, T), Val(2))
+end
+
+_tah_profiled_pressure(st) = any(value -> value isa Matrix, st.pressure_reservoir)
+
 function ToroidalAnnulusHybridPIC(
     mesh::ToroidalAnnulusGrid{T},
     species::AbstractVector;
@@ -532,21 +574,7 @@ function ToroidalAnnulusHybridPIC(
             throw(ArgumentError("annular pe0 requires matching nonnegative finite pressure"))
         pe0
     end
-    pressure_reservoir isa Union{Tuple,AbstractVector} && length(pressure_reservoir) == 2 ||
-        throw(DimensionMismatch("annular pressure reservoirs require two values"))
-    pressure_reservoir isa AbstractVector && Base.require_one_based_indexing(pressure_reservoir)
-    all(x -> x isa Real, pressure_reservoir) ||
-        throw(ArgumentError("annular pressure reservoirs must be real scalars"))
-    reservoirs = ntuple(2) do side
-        value = _require_finite_nonnegative_real(
-            "annular pressure reservoir",
-            pressure_reservoir[side],
-            T,
-        )
-        (iszero(pressure_reservoir[side]) || !iszero(value)) ||
-            throw(ArgumentError("nonzero pressure reservoir disappears on conversion"))
-        value
-    end
+    reservoirs = _tah_reservoirs_at_initialization(pressure_reservoir, pressure, mesh)
     r = _require_finite_nonnegative_real("annular div_rtol", div_rtol, T)
     a = _require_finite_nonnegative_real("annular div_atol", div_atol, T)
     refresh = _require_finite_positive_real("annular refresh_rtol", refresh_rtol, T)
@@ -595,7 +623,9 @@ function ToroidalAnnulusHybridPIC(
         Tuple(beta[1][radial, j, k] for k = 1:owned.n[3] for j = 1:owned.n[2])
     end
     z = zero(_CompositeQ)
-    st = ToroidalAnnulusHybridPIC{T,typeof(owned),typeof(closure),typeof(fields)}(
+    st = ToroidalAnnulusHybridPIC{
+        T,typeof(owned),typeof(closure),typeof(fields),typeof(reservoirs),
+    }(
         owned,
         closure,
         _ElectrostaticHostParticle{3,T}[p::_ElectrostaticHostParticle{3,T} for p in species],
@@ -630,7 +660,8 @@ function ToroidalAnnulusHybridPIC(
         Threads.Atomic{Bool}(false),
     )
     config = _tah_configuration(st)
-    st._configuration = heat === nothing ? config : deepcopy(config)
+    mutable_configuration = heat !== nothing || _tah_profiled_pressure(st)
+    st._configuration = mutable_configuration ? deepcopy(config) : config
     _tah_storage(st, species)
     return st
 end

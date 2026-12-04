@@ -94,6 +94,9 @@ function _tah_divergence(st, beta)
     return residual, tolerance
 end
 
+@inline _tah_incoming_pressure(reservoir::Real, I) = reservoir
+@inline _tah_incoming_pressure(reservoir::Matrix, I) = reservoir[I[2], I[3]]
+
 function _tah_pressure_source(st, pressure, I; flux = st.work.U[1][I])
     mesh = st.mesh
     side = I[1] == 1 ? 1 : I[1] == mesh.n[1] ? 2 : 0
@@ -102,7 +105,8 @@ function _tah_pressure_source(st, pressure, I; flux = st.work.U[1][I])
     normal = side == 1 ? -1 : 1
     incoming = max(-normal * _exact_rational(flux), zero(_CompositeQ))
     nu = incoming / (J * _exact_rational(mesh.op.sbp.H[I[1]]))
-    source = -nu * (_exact_rational(pressure) - _exact_rational(st.pressure_reservoir[side]))
+    reservoir = _tah_incoming_pressure(st.pressure_reservoir[side], I)
+    source = -nu * (_exact_rational(pressure) - _exact_rational(reservoir))
     return source, nu, side
 end
 
