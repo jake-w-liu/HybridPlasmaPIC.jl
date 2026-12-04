@@ -55,11 +55,13 @@ collisional hybrid closure testset).
 On the 4-vCPU runners 8 ranks are oversubscribed, and the collective-heavy
 mixed Hall controller then ran about 25 times slower per step. Setup gets
 30 min on latest Julia or at 8 ranks, 20 min otherwise. Both files are
-MPI-only and are not in any package group. The core file builds charged electrostatic, electromagnetic and
-isothermal hybrid models and vacuum Maxwell fields on real PencilArrays. It
-checks that an invalid step or a corrupted rank file on one rank fails on
-every rank and leaves all state unchanged, save/load/continuation, a thin unequal-pencil
-case with periodic corner migration, and electrostatic restart on more ranks.
+MPI-only and are not in any package group. The core file builds charged
+electrostatic, electromagnetic and isothermal hybrid models and vacuum Maxwell
+fields on real PencilArrays. It checks that an invalid step or a corrupted rank
+file on one rank fails on every rank and leaves all state unchanged,
+save/load/continuation, a thin unequal-pencil case with periodic corner
+migration, and restart across rank layouts for the electrostatic, Maxwell,
+EMPIC and hybrid models.
 The extended file adds staggered derivatives, fixed EMPIC populations,
 collisional hybrid closures, collision streams across rank layouts and the
 mixed Hall controller. Shared fixtures live in

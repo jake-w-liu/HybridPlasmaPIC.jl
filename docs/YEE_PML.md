@@ -124,9 +124,10 @@ no cross-schema migration. The default archive normalization names the stretch
 
 ## Tests
 
-- `test/test_yee_pml.jl`: construction and twelve steps for Float32/64, D1–3.
+- `test/test_yee_pml.jl`: a Float32 smoke test, construction and twelve steps
+  for D1–3 with finite fields.
 - `test/test_yee_cpml.jl`: an independent trapezoid ADE oracle, explicit
-  kappa=1/alpha=0 matching schema 1, an exact 2D budget, admission limits,
-  raw/archive restart with live memories and cross-schema rejection, and a 1D
-  normal pulse return for classical and CFS layers. The pulse return is logged
-  only; no reflection tolerance has been derived.
+  kappa=1/alpha=0 matching schema 1, an exact 2D budget, admission limits, and
+  raw/archive restart with live memories and cross-schema rejection. No
+  pulse-return or reflection check exists; no reflection tolerance has been
+  derived.

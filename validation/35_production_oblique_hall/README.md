@@ -44,7 +44,8 @@ db_y/dt       =  i*k*(c*u_y - s*u_x) - k^2*c*b_z
 db_z/dt       =  i*k*c*u_z + k^2*c*b_y
 ```
 
-The test checks every reference eigenvector against this matrix and against
+The test checks reference eigenvectors for `k = 0.7, 2`, angles 0, 30 and 75
+degrees, cold and warm pressure, and both signs against this matrix and against
 the scalar dispersion polynomial. The oracle works in
 `(u_x, u_y, u_z, b_x, b_y, b_z, delta_p)`. For each nonzero propagating root
 the density is recovered as `delta_n = k*u_x/omega`, which also holds at `C = 0`;

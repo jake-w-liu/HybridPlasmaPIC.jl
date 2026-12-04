@@ -107,6 +107,11 @@ records which capabilities have test and CI evidence, and the
 - `SpectralOperators` resolves from the General registry (compat `0.1.9`).
 - The test suite has 16 groups selected by `HPIC_TEST_GROUP`; CI runs them
   on Julia 1.12 and the latest stable release. [CI guide](docs/CI.md)
+- The test suite was trimmed to essential coverage: duplicated precision
+  loops, redundant sweeps and near-duplicate scenarios were removed, while
+  every public function, code path, error class, checkpoint round trip and
+  performance guard keeps a test with unchanged tolerances. The extended
+  physical-pencil MPI suite runs at 2 and 4 ranks.
 - Documentation was consolidated: stale plans, run logs and the detailed
   pre-December 2026 changelog were removed; git history keeps them.
   [Documentation map](docs/DOCUMENTATION_MAP.md)

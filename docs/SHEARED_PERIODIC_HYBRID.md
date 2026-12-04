@@ -139,5 +139,4 @@ restore; `load_archive(path)` is a read-only reader. `load_checkpoint!` and
 
 ## Tests
 
-`test/test_sheared_hybrid.jl` ("Coupled periodic shear essentials", Float32 and
-Float64).
+`test/test_sheared_hybrid.jl` ("Coupled periodic shear essentials", Float64).

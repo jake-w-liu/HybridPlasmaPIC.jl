@@ -163,8 +163,9 @@ walls and multi-GPU.
   payloads and rejection of retired schemas 1–2; it performs no device
   evolution.
 - `test/test_cuda_hybrid_device.jl` needs working CUDA and cuFFT and fails,
-  rather than skips, without them. It compares small odd/even cases with the
-  CPU method, including variable intervals, an empty species, changed-count
-  raw/archive continuation and a late rejection with unchanged public state.
+  rather than skips, without them. It compares a small even-grid fixed-interval
+  case and an odd-grid variable-interval case with the CPU method, each with an
+  empty species and changed-count raw/archive continuation, plus a late
+  rejection with unchanged public state.
   Run it with the manual `cuda-device-essentials.yml` workflow on a
   self-hosted Linux x64 runner labelled `cuda`.

@@ -249,10 +249,10 @@ enthalpy. Only accepted fine stages enter the ledgers.
 ## Tests and scope
 
 `test/test_open_hall_limited_heat.jl` checks the saturated field-aligned
-kernel against an exact rational oracle, its admission rules and a
-step/checkpoint round trip. `test/test_distributed_mixed_hall_controller.jl`
-runs the native-pencil controller with evolving pressure and a constant
+kernel and its unsaturated counterpart against an exact rational oracle, the
+limiter admission rules and a step/checkpoint round trip, with the unsaturated
+model as the stepped reference. `test/test_distributed_mixed_hall_controller.jl`
+runs the native-pencil controller with evolving pressure and an affine
 prescribed face flux. The other serial thermal forms (Robin and prescribed
-faces, scalar, fixed-axis and unsaturated field-aligned conduction) have no
-runtime test in `test/`. The model requires strictly positive pressure and density;
+faces, scalar and fixed-axis conduction) have no runtime test in `test/`. The model requires strictly positive pressure and density;
 cold fronts and sheath or material physics are not modelled.

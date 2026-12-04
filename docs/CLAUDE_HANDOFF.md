@@ -42,7 +42,7 @@ reset, stash or remove a checkout that holds unique changes.
    module exports, dependencies, workflows, shared IO codecs, test
    registration and global docs. Each slice agent gets an explicit path list
    and proposes hunks for shared files. The lane table and handoff contents
-   are in the [package plan](OPENCODE_IMPLEMENTATION_HANDOFF.md#first-actions-and-parallel-execution).
+   are in the [package plan](OPENCODE_IMPLEMENTATION_HANDOFF.md#working-order-and-parallel-lanes).
 
 ## Qualification and publication
 

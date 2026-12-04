@@ -119,9 +119,9 @@ Files with any other schema, including the retired pre-η schemas 1 (CIC) and 2
 
 ## Tests and status
 
-`test/test_metal_hybrid_resistive.jl` covers η/ηH admission and schema binding
-on the host, and on a functional Apple GPU the analytic resistive decay, the
-packed Laplacian at Nyquist, raw and archive restart, retired-schema rejection and
-rejection of electron inertia. It runs only on macOS with Metal installed,
+`test/test_metal_hybrid_resistive.jl` covers η/ηH admission, rejection of
+electron inertia and schema binding (including retired schemas 1 and 2) on the
+host, and on a functional Apple GPU the analytic resistive decay, the packed
+Laplacian at Nyquist and raw and archive restart. It runs only on macOS with Metal installed,
 through `julia test/run_metal_backend.jl`. Apple GPU qualification of the
 complete step, rollback and resource use is open.

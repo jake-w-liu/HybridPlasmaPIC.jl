@@ -506,10 +506,11 @@ The schema number is the sum of a base and offsets:
 ## Tests and open scope
 
 [`test/test_toroidal_annulus_hybrid.jl`](../test/test_toroidal_annulus_hybrid.jl)
-covers the coupled smooth model in both precisions (metric against the map
+covers the coupled smooth model in `Float64` (metric against the map
 Jacobian, weighted adjoint and boundary work, vacuum stationarity, zero-flow
 reservoir source, frozen contact traces, rollback after a rejected stage, and
-raw/archive restart).
+raw/archive restart) and checks that a `Float32` step from the vacuum near-equilibrium (a source risk)
+is rejected without changing public state.
 [`test/test_toroidal_annulus_canonical_load.jl`](../test/test_toroidal_annulus_canonical_load.jl)
 covers the canonical loader and the imported seed sampler. The contact queries,
 material wall policies, G-EQDSK reader and rotating loader have no dedicated

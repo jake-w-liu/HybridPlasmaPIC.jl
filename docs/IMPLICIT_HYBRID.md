@@ -311,7 +311,7 @@ step.
 
 - `test/test_implicit_hybrid.jl`: construction, a rational Picard oracle for
   the coupled equations, timestep advice, failure preservation, solver caps,
-  the Jacobian action, and bitwise checkpoint/archive continuation. Its
+  the Jacobian action, and bitwise checkpoint continuation. Its
   helical-mode case seeds each circular polarization in 1D with uniform
   density `n` and guide field `Bx`; with `U = vy + i*vz` and `W = By + i*Bz`,
   the accepted samples must match `(I-h*A/2)^(-1)*(I+h*A/2)` for

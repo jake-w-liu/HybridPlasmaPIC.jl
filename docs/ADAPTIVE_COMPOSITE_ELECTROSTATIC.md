@@ -438,7 +438,8 @@ Analytic cases that the exact Q1 discretization reproduces:
 ## Tests and scope
 
 - `test/test_adaptive_composite_electrostatic.jl`: grounded boxes in 2D/3D,
-  Float32/64, regrid, `adapt!`, raw and archive restart.
+  Float64 with mixed Float32/Float64 clouds, regrid, `adapt!`, raw and
+  archive restart.
 - `test/test_periodic_adaptive_composite_electrostatic.jl`: fully periodic mode.
 - `test/test_harmonic_adaptive_composite_electrostatic.jl`: harmonic field,
   including a mixed periodic/Neumann box.
