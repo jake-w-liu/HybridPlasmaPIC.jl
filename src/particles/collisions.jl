@@ -1306,6 +1306,8 @@ function _ionization_birth_velocities(
     return (v..., v...)
 end
 
+_ionization_prepare_events(frame, ::Nothing, electrons, selected, me, mi, Eiz, rng) = nothing
+
 function _ionize_mcc_batch!(
     receipt,
     electrons::ParticleSet{D,T},
@@ -1320,6 +1322,7 @@ function _ionize_mcc_batch!(
     i_nextid,
     rng,
     frame = nothing,
+    impact_work = nothing,
 ) where {D,T}
     nσT = _require_finite_nonnegative_real("nσ_iz", nσ_iz, T)
     dtT = _validated_nonnegative_dt(T, dt; name = "ionize_mcc!")
@@ -1327,7 +1330,7 @@ function _ionize_mcc_batch!(
     TnT = _require_finite_nonnegative_real("T_n", T_n, T)
     mnT = _require_finite_positive_real("m_n", m_n, T)
     me = _require_finite_positive_real("electron mass", electrons.m, T)
-    _require_finite_positive_real("ion mass", ions.m, T)
+    mi = _require_finite_positive_real("ion mass", ions.m, T)
     qe = _require_finite_real("electron charge", electrons.q, T)
     qi = _require_finite_real("ion charge", ions.q, T)
     qe < zero(T) || throw(ArgumentError("ionize_mcc!: electron species charge must be negative"))
@@ -1389,6 +1392,7 @@ function _ionize_mcc_batch!(
     # cooled primaries, duplicate ids, or a wrapped monotonic counter.
     first_e, next_e = _reserve_ionization_ids(electrons.id, e_nextid, nb, "electron")
     first_i, next_i = _reserve_ionization_ids(ions.id, i_nextid, nb, "ion")
+    outcomes = _ionization_prepare_events(frame, impact_work, electrons, born, me, mi, Eiz, rng)
 
     # Build newborn secondary electrons + ions off-state (batched: one append each).
     new_e = ParticleSet{D,T}(nb; q = electrons.q, m = electrons.m)
@@ -1398,8 +1402,12 @@ function _ionize_mcc_batch!(
             new_e.x[d][k] = ex[d][p]               # born at the incident position
             new_i.x[d][k] = ex[d][p]
         end
-        ev1, ev2, ev3, iv1, iv2, iv3 =
+        ev1, ev2, ev3, iv1, iv2, iv3 = if outcomes === nothing
             _ionization_birth_velocities(frame, k, (unx, uny, unz), vthn, rng)
+        else
+            row = outcomes[k]
+            (row.secondary..., row.ion...)
+        end
         (
             isfinite(ev1) &&
             isfinite(ev2) &&
@@ -1422,7 +1430,9 @@ function _ionize_mcc_batch!(
     @inbounds for (k, p) in enumerate(born)
         velocity = (evx[p], evy[p], evz[p])
         target_frame = _ionization_event_frame(frame, k)
-        cooled = _ionization_primary_after(target_frame, velocity, me, Eiz, ionization_speed)
+        cooled = outcomes === nothing ?
+                 _ionization_primary_after(target_frame, velocity, me, Eiz, ionization_speed) :
+                 outcomes[k].primary
         _record_ionization_cooling!(receipt, velocity, cooled, me, ew[p], target_frame)
         evx[p], evy[p], evz[p] = cooled
     end

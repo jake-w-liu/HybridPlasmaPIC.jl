@@ -111,7 +111,7 @@ end
     YeeColdElectronFluid(g::YeeGrid{1}; ion_charge, electron_mass, electron_charge=-1,
                          c=1, mean_electric_x=0, pressure_coefficient=0,
                          adiabatic_index=nothing, electron_conductivity=0, ten_moment=false,
-                         electron_isotropization_rate=0,
+                         electron_isotropization_rate=0, electron_gyrotropization_rate=0,
                          mobile_ions=nothing, ion_shape=nothing)
 
 Finite-mass, nonrelativistic electrons and a stationary ion background coupled to
@@ -139,6 +139,9 @@ Set `electron_isotropization_rate=(coefficient=C, maximum_rate=νmax)` for a
 local rate proportional to density over temperature to the power 3/2.
 The maximum is optional. The same positive map relaxes the tensor
 without changing its exact trace.
+With isotropization disabled, a positive `electron_gyrotropization_rate`
+relaxes toward the local magnetic-axis gyrotropic tensor. The source is
+inactive at nodes with exactly zero magnetic field.
 Pass `mobile_ions` and a periodic-compatible `YeeTriangularCloud` as
 `ion_shape` to evolve kinetic positive ions with the electron fluid. The fixed
 `ion_charge` then represents an additional stationary charge density.
@@ -185,6 +188,7 @@ function YeeColdElectronFluid(
     electron_conductivity::Union{Real,NamedTuple} = 0,
     ten_moment::Bool = false,
     electron_isotropization_rate::Union{Real,NamedTuple} = 0,
+    electron_gyrotropization_rate::Real = 0,
     mobile_ions = nothing,
     ion_shape = nothing,
 ) where {T}
@@ -232,6 +236,19 @@ function YeeColdElectronFluid(
             throw(ArgumentError("ten-moment electrons require their own tensor pressure law"))
     end
     isotropization_rate = _yee_ten_moment_rate(electron_isotropization_rate, ten_moment, T)
+    gyrotropization_rate = _yee_ten_moment_fixed_rate(
+        "electron gyrotropization rate",
+        electron_gyrotropization_rate,
+        ten_moment,
+        T,
+    )
+    relaxation = if iszero(gyrotropization_rate)
+        isotropization_rate
+    else
+        _yee_ten_moment_relaxation_inactive(isotropization_rate) ||
+            throw(ArgumentError("choose isotropization or gyrotropization for ten-moment pressure"))
+        _YeeTenMomentGyrotropization(gyrotropization_rate)
+    end
     conduction = if _yee_conductivity_inactive(conductivity)
         nothing
     else
@@ -269,7 +286,7 @@ function YeeColdElectronFluid(
     )
     kinetic_ions = _yee_fluid_ions(g, mobile_ions, ion_shape)
     tensor =
-        ten_moment ? _yee_ten_moment_workspace(n, isotropization_rate, conduction === nothing, T) :
+        ten_moment ? _yee_ten_moment_workspace(n, relaxation, conduction === nothing, T) :
         nothing
     return YeeColdElectronFluid(
         g,
@@ -1217,7 +1234,7 @@ function step!(model::YeeColdElectronFluid{T}, dt::Real) where {T}
         half_dt = h / 2
         retention =
             tensor === nothing ? nothing :
-            _yee_ten_moment_deviator_retention(tensor.isotropization_rate, half_dt)
+            _yee_ten_moment_deviator_retention(tensor.pressure_relaxation, half_dt)
         first_pressure = tensor === nothing ? nothing : (tensor.half, tensor.pressure, retention)
         first_kick = _cold_force!(
             s.half,
@@ -1467,7 +1484,7 @@ function yee_cold_electron_diagnostics(model::YeeColdElectronFluid)
         tensor = model._tensor
         if tensor !== nothing
             receipt = deepcopy(tensor.source_storage[])
-            result = if tensor.source_inputs !== nothing
+            if tensor.source_inputs !== nothing
                 _yee_ten_moment_validate_source_inputs(
                     model,
                     _yee_ten_moment_completed_inputs(tensor, model.step[]),
@@ -1479,22 +1496,15 @@ function yee_cold_electron_diagnostics(model::YeeColdElectronFluid)
                     receipt,
                     history,
                 )
-                merge(
-                    result,
-                    (
-                        tensor_source_storage = receipt,
-                        electron_isotropization_law = tensor.isotropization_rate,
-                    ),
-                )
-            elseif _yee_ten_moment_relaxation_inactive(tensor.isotropization_rate)
+            end
+            relaxation = tensor.pressure_relaxation
+            result = if _yee_ten_moment_relaxation_inactive(relaxation)
                 merge(result, (tensor_rotation_storage = receipt,))
             else
                 merge(
                     result,
-                    (
-                        tensor_source_storage = receipt,
-                        electron_isotropization_rate = tensor.isotropization_rate,
-                    ),
+                    (tensor_source_storage = receipt,),
+                    _yee_ten_moment_relaxation_setting(relaxation),
                 )
             end
         end

@@ -245,6 +245,31 @@ apply. The model reports the configured `electron_isotropization_law`
 alongside `tensor_source_storage`. This is a normalized relaxation closure.
 The coefficient sets its strength, with no additional ion energy exchange.
 
+### Magnetic-axis pressure relaxation
+
+With `ten_moment=true`, use `electron_gyrotropization_rate=ν` and leave
+isotropization at zero to relax toward gyrotropy about the local stored
+magnetic field. At nonzero `B`, the target keeps the parallel pressure
+`p∥ = Bᵀ Π B / (Bᵀ B)` and sets perpendicular pressure to
+`p⊥ = (tr(Π) − p∥)/2`. The tensor target is
+`p⊥ I + (p∥ − p⊥) B Bᵀ / (Bᵀ B)`. Exact arithmetic uses the original
+represented field with no square root or normalization rounding.
+
+The same positive factor `r` retains the fraction of the Cayley-rotated
+pressure away from this target in each half-kick. Positive definiteness,
+trace and parallel pressure hold before the common component storage.
+The source leaves the pressure unchanged at an exact magnetic null.
+It leaves density, momentum and ion motion to their existing updates.
+The model reports the configured rate and the combined pressure-source
+storage receipt.
+
+For a magnetic field along x and an opening diagonal pressure
+`(5,4,2)`, the exact target has diagonal `(5,3,3)`. The half-kick
+keeps `Πxx=5` and contracts the rotated perpendicular deviator by `r`.
+Hosted acceptance includes non-axis-aligned fields, zero-field and zero-rate
+reduction, both trace receipts, rollback, and raw/archive restart through
+nonuniform scalar or field-aligned tensor heat.
+
 ### Tensor heat conduction
 
 Set `electron_conductivity=κ` with `ten_moment=true` to add a constant
@@ -498,11 +523,13 @@ replay. The closing density and magnetic field come from the carried state.
 Both raw and archive restore check the represented trace receipt of each
 source half-kick and the six replayed closing pressure components. Initial
 checkpoints carry no source operands. Scalar-rate models retain their
-existing payloads. The raw moments and stage tensors are rebuilt for the
-next step.
+existing payloads. Magnetic-axis relaxation uses schema 11. It binds
+the rate and replays the same opening and closing source operands,
+including the closing heat stage when present. The raw moments and stage
+tensors are rebuilt for the next step.
 
 Runtime qualification remains open for anisotropic wave speeds, magnetic
-rotation, transported off-diagonal pressure, isotropization, tensor heat,
+rotation, transported off-diagonal pressure, pressure relaxation, tensor heat,
 energy accounting, rollback, restart and complete-call cost. The state-dependent
 law also needs density and temperature scaling controls, cap activation, and
 restart through a nonuniform conducted state.

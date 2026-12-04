@@ -525,6 +525,18 @@ Their original commits, recovery refs and checked runs are in
 `workspace-cleanup/retired-published-qualification-20261204.jsonl`. The
 active qualification and source-preflight refs remain until their jobs finish.
 
+The subsequent cleanup archived the standalone workspace-level HybridPSTD
+workflow intact. The workspace root sits outside the four Git repositories.
+Clean worktrees for affine Hall heat, powered pencil antennas, and seeded
+hybrid collisions were removed after their source matched the integrated
+patches. Further patch-equivalent and reviewed historical copies were retired
+with their original revisions and reflogs pinned. The local receipts are
+`archived-workspace-root-workflow-20261204.json`,
+`retired-affine-heat-and-pencil-power-workers-20261204.tsv`,
+`retired-native-hybrid-collision-worker-20261204.tsv`,
+`retired-equivalent-model-worktrees-20261204.jsonl` and
+`retired-reconciled-model-workers-20261204.tsv` under `workspace-cleanup/`.
+
 The final layout and green-main branch checks are tracked in
 the [workspace workflow](IMPLEMENTATION_WORKFLOW.md#workspace-consolidation).
 [Paper integration CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47149683736).
