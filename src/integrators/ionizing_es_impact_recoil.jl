@@ -1,4 +1,4 @@
-# Finite-mass impact with a prescribed cold target and an exact CM threshold.
+# Finite-mass impact with prescribed cold targets and an exact CM threshold.
 struct _IonizationImpactFrame{T}
     neutral_mass::T
     electron_fraction::T
@@ -54,6 +54,7 @@ function _ionizing_es_impact_scale(a::_IonizingESImpactExchange, weight)
 end
 
 mutable struct _IonizingESImpactWork{T}
+    const frame::_IonizationImpactFrame{T}
     const witnesses::Vector{_IonizingESImpactWitness{T}}
     exchange::_IonizingESImpactExchange
     batch_rng_before::Union{Nothing,Random.Xoshiro}
@@ -68,8 +69,14 @@ mutable struct _IonizingESImpactRecoil{T}
 end
 
 _ionizing_es_impact_candidate(::Nothing) = nothing
-_ionizing_es_impact_candidate(::_IonizingESImpactRecoil{T}) where {T} =
-    _IonizingESImpactWork(_IonizingESImpactWitness{T}[], _ionizing_es_zero_impact(), nothing)
+function _ionizing_es_impact_candidate(impact::_IonizingESImpactRecoil{T}) where {T}
+    return _IonizingESImpactWork(
+        impact.frame,
+        _IonizingESImpactWitness{T}[],
+        _ionizing_es_zero_impact(),
+        nothing,
+    )
+end
 
 function _ionizing_es_impact_setup(::Type{T}, config, drift, factors) where {T}
     config === nothing && return nothing
@@ -104,6 +111,15 @@ end
 
 _ionizing_es_impact_config(impact) =
     (neutral_mass = impact.frame.neutral_mass, electron_fraction = impact.frame.electron_fraction)
+
+function _ionizing_es_impact_frame(frame::_IonizationImpactFrame, drift::NTuple{3,_IonizingESQ})
+    return _IonizationImpactFrame(
+        frame.neutral_mass,
+        frame.electron_fraction,
+        drift,
+        frame.reduced_mass,
+    )
+end
 
 _ionization_event_frame(frame::_IonizationImpactFrame, k) = frame.drift
 _ionization_event_frame(batch::_IonizationTabulatedImpact, k) = batch.frame.drift
@@ -234,28 +250,43 @@ end
 _ionizing_es_impact_directions(rng, ::Type{T}) where {T} =
     (ntuple(_ -> randn(rng, T), Val(3)), ntuple(_ -> randn(rng, T), Val(3)))
 
-function _ionizing_es_impact_diagnostics(st, impact, remaining)
-    ledger(exchange, ionization) = merge(
+function _ionizing_es_impact_diagnostics(st, impact, remaining, stream_stock = nothing)
+    ledger(exchange, ionization, debit) = merge(
         exchange,
         (
             binding = ionization.binding,
-            neutral_debit = _ionizing_es_bulk(st, ionization.neutral),
+            neutral_debit = debit,
             momentum_rounding = map(-, exchange.momentum_after, exchange.momentum_before),
             birth_phase_energy = ionization.birth_phase_energy,
             birth_phase_momentum = ionization.birth_phase_momentum,
         ),
     )
+    velocity, stock, last_debit, total_debit = if stream_stock === nothing
+        (
+            st.neutral_velocity,
+            _ionizing_es_bulk(st, remaining),
+            _ionizing_es_bulk(st, st.last.neutral),
+            _ionizing_es_bulk(st, st.total.neutral),
+        )
+    else
+        (
+            stream_stock.velocity,
+            stream_stock.remaining,
+            stream_stock.last.neutral_debit,
+            stream_stock.total.neutral_debit,
+        )
+    end
     return (
         configuration = _ionizing_es_impact_config(impact),
-        velocity = st.neutral_velocity,
-        remaining = _ionizing_es_bulk(st, remaining),
-        last = ledger(impact.last, st.last),
-        total = ledger(impact.total, st.total),
+        velocity = velocity,
+        remaining = stock,
+        last = ledger(impact.last, st.last, last_debit),
+        total = ledger(impact.total, st.total, total_debit),
     )
 end
 
 function _ionization_prepare_events(
-    frame::_IonizationImpactFrame{T},
+    source::Union{_IonizationImpactFrame{T},_IonizationTabulatedImpact{T},_IonizationStreamBatch{T}},
     work::_IonizingESImpactWork{T},
     electrons,
     born,
@@ -265,7 +296,8 @@ function _ionization_prepare_events(
     rng::Random.Xoshiro,
 ) where {T}
     sizehint!(work.witnesses, length(born))
-    rows = map(born) do p
+    rows = Vector{_IonizingESImpactOutcome{T}}(undef, length(born))
+    for (k, p) in enumerate(born)
         electron_direction, ion_direction = _ionizing_es_impact_directions(rng, T)
         details = (
             primary_id = electrons.id[p],
@@ -273,6 +305,9 @@ function _ionization_prepare_events(
             electron_direction = electron_direction,
             ion_direction = ion_direction,
         )
+        frame = source isa _IonizationStreamBatch ?
+                _ionizing_es_impact_frame(work.frame, _ionization_event_frame(source, k)) :
+                work.frame
         outcome, exchange = _ionizing_es_impact_outcome(frame, details, me, mi, Eiz)
         work.exchange = _ionizing_es_impact_combine(
             +,
@@ -280,15 +315,7 @@ function _ionization_prepare_events(
             _ionizing_es_impact_scale(exchange, _exact_rational(electrons.weight[p])),
         )
         push!(work.witnesses, details)
-        return outcome
+        rows[k] = outcome
     end
     return rows
-end
-
-function _ionization_prepare_events(
-    batch::_IonizationTabulatedImpact{T},
-    work::_IonizingESImpactWork{T},
-    args...,
-) where {T}
-    return _ionization_prepare_events(batch.frame, work, args...)
 end

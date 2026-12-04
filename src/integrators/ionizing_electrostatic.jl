@@ -239,7 +239,8 @@ end
     IonizingElectrostaticPIC(g, species; neutral_inventory, cross_section, E_iz, rng,
                              neutral_velocity=(0,0,0), neutral_streams=nothing,
                              elastic_neutral=nothing, recombination=nothing,
-                             reuse_products=false, residence_budget=nothing)
+                             reuse_products=false, residence_budget=nothing,
+                             impact_recoil=nothing)
 
 Periodic nonrelativistic electrostatic PIC with electron-impact ionization and a
 finite, spatially mixed neutral reservoir. Supply `neutral_streams` as a tuple
@@ -285,9 +286,10 @@ Each accepted event consumes its actual macro weight. An overdraw rejects the wh
 step including its random draws, so the caller can try a shorter interval.
 Co-located opposite-charge newborns inherit the selected target velocity by default.
 `impact_recoil=(neutral_mass=..., electron_fraction=...)` selects a finite-mass
-three-body event for a single cold target. The neutral mass must equal the
-represented sum of the two product masses. A cross-section table uses
-center-of-mass energy in this mode.
+three-body event for a single cold target or finite neutral streams. The
+neutral mass must equal the represented sum of the two product masses. The
+threshold and any cross-section table use the selected stream's center-of-mass
+energy.
 After redeposition they are back-primed into the carried velocity phase from the
 actual endpoint field, before publication. The source is a first-order split.
 """
@@ -539,7 +541,6 @@ function IonizingElectrostaticPIC(
     history = streams === nothing ? nothing : _ionizing_es_stream_history(length(streams))
     impact_recoil === nothing ||
         (
-            streams === nothing &&
             elastic_neutral === nothing &&
             recombination === nothing &&
             reuse_products === false &&
@@ -547,7 +548,7 @@ function IonizingElectrostaticPIC(
         ) ||
         throw(
             ArgumentError(
-                "finite-mass impact requires one cold target and its own reaction source",
+                "finite-mass impact requires its own reaction source",
             ),
         )
     impact = _ionizing_es_impact_setup(T, impact_recoil, drift, factors)
@@ -949,19 +950,18 @@ function _ionizing_es_stream_debits(st, targets, weights, used)
     return debit
 end
 
-function _ionizing_es_target_batch(st, rate_scale, section, remaining)
-    streams, history = st.neutral_streams, st.stream_history
+function _ionizing_es_target_batch(st, rate_scale, section, remaining, used)
+    streams = st.neutral_streams
     velocities = streams === nothing ? (st.neutral_velocity,) : map(row -> row.velocity, streams)
     frames = map(v -> map(_exact_rational, v), velocities)
-    rates = if history === nothing
+    rates = if used === nothing
         (rate_scale * remaining,)
     else
-        ntuple(length(streams)) do j
-            return rate_scale * (_ionizing_es_stream_initial(st, j) - history.used[j])
+        ntuple(length(velocities)) do j
+            return rate_scale * (_ionizing_es_stream_initial(st, j) - used[j])
         end
     end
-    Q = _exact_rational
-    threshold_speed_squared = 2Q(st.E_iz) / Q(st.factors[1][2])
+    threshold_speed_squared = 2 * _exact_rational(st.E_iz) / _ionizing_es_relative_energy_mass(st)
     return _IonizationStreamBatch(
         frames,
         velocities,
@@ -979,13 +979,19 @@ function _ionizing_es_target_rates(
     remaining,
 ) where {D,T}
     rate_scale, _ = _ionizing_es_target_law(st, section)
-    if st.stream_history === nothing
+    history = st.stream_history
+    if history === nothing
         rate = _from_exact(T, rate_scale * remaining)
         isfinite(rate) && rate > 0 ||
             throw(ArgumentError("ionizing ES collision rate must remain finite and represented"))
         return rate, nothing
     end
-    return zero(T), _ionizing_es_target_batch(st, rate_scale, nothing, remaining)
+    return zero(T), _ionizing_es_target_batch(st, rate_scale, nothing, remaining, history.used)
+end
+
+function _ionizing_es_relative_energy_mass(st)
+    impact = st.impact_recoil
+    return impact === nothing ? _exact_rational(st.factors[1][2]) : impact.frame.reduced_mass
 end
 
 _ionizing_es_target_law(st, section::Real) =
@@ -993,7 +999,7 @@ _ionizing_es_target_law(st, section::Real) =
 
 function _ionizing_es_target_law(st, section::_IonizingESTabulatedSection)
     Q = _exact_rational
-    law = merge(section.law, (energy_factor = Q(st.factors[1][2]) / 2,))
+    law = merge(section.law, (energy_factor = _ionizing_es_relative_energy_mass(st) / 2,))
     return inv(prod(Q, st.inner.g.L)), law
 end
 
@@ -1003,13 +1009,15 @@ function _ionizing_es_target_rates(
     remaining,
 ) where {D,T}
     impact = st.impact_recoil
-    if impact !== nothing
+    history = st.stream_history
+    if impact !== nothing && history === nothing
         density = remaining / prod(_exact_rational, st.inner.g.L)
         law = (; section.law..., energy_factor = impact.frame.reduced_mass / 2)
         return zero(T), _IonizationTabulatedImpact(impact.frame, density, law)
     end
     scale, law = _ionizing_es_target_law(st, section)
-    return zero(T), _ionizing_es_target_batch(st, scale, law, remaining)
+    used = history === nothing ? nothing : history.used
+    return zero(T), _ionizing_es_target_batch(st, scale, law, remaining, used)
 end
 
 include("ionizing_es_product_reuse.jl")
@@ -1457,7 +1465,9 @@ function electrostatic_diagnostics(st::IonizingElectrostaticPIC, species::Abstra
             end
             return merge(diagnostic, (neutral_product_reuse = reuse,))
         end
-        if history !== nothing
+        stream_stock = if history === nothing
+            nothing
+        else
             remaining = ntuple(length(st.neutral_streams)) do j
                 _ionizing_es_stream_initial(st, j) - history.used[j]
             end
@@ -1465,7 +1475,7 @@ function electrostatic_diagnostics(st::IonizingElectrostaticPIC, species::Abstra
             spread_energy =
                 iszero(inventory.mass) ? zero(_IonizingESQ) :
                 inventory.energy - sum(abs2, inventory.momentum) / (2 * inventory.mass)
-            stream_stock = (
+            (
                 velocity = map(row -> row.velocity, st.neutral_streams),
                 remaining_weight = remaining,
                 remaining = inventory,
@@ -1483,8 +1493,9 @@ function electrostatic_diagnostics(st::IonizingElectrostaticPIC, species::Abstra
                     primary_lab_loss = st.total.kinetic_loss + history.bath_work,
                 ),
             )
-            return merge(diagnostic, (neutral_stream_stock = stream_stock,))
         end
+        stream_stock === nothing ||
+            (diagnostic = merge(diagnostic, (neutral_stream_stock = stream_stock,)))
         impact = st.impact_recoil
         if impact !== nothing
             return merge(
@@ -1494,11 +1505,12 @@ function electrostatic_diagnostics(st::IonizingElectrostaticPIC, species::Abstra
                         st,
                         impact,
                         diagnostic.neutral_remaining,
+                        stream_stock,
                     ),
                 ),
             )
         end
-        _ionizing_es_moving(st) || return diagnostic
+        (stream_stock === nothing && _ionizing_es_moving(st)) || return diagnostic
         remaining = _ionizing_es_bulk(st, diagnostic.neutral_remaining)
         motion = (
             velocity = st.neutral_velocity,
