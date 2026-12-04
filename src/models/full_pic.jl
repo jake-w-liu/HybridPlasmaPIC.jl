@@ -1297,7 +1297,7 @@ function _em_curl_parts!(out, fields, g::FourierGrid{D,T}, meter = nothing) wher
         needed |= _em_scale_bounds(T, exponents[c]..., kexponents[axis]..., length(fields[c]))[3]
     end
     needed || return nothing
-    return ntuple(3) do c
+    return ntuple(Val(3)) do c
         plus, minus = mod1(c + 1, 3), mod1(c + 2, 3)
         parts = Tuple{Array{T,D},Rational{BigInt}}[]
         if plus <= D
