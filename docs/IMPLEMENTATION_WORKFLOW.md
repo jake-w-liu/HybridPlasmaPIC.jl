@@ -56,6 +56,8 @@ file order. In the qualification for `5d05412a`, group 13 took 29 minutes
 The 41-job matrix separates three
 distributed FFT jobs from the real MPI smoke jobs and retains the six
 physical-pencil model jobs at 2, 4 and 8 ranks on both Julia channels.
+The staged 45-job matrix separates the existing restart checks across groups
+7, 14 and 15 on both Julia versions. [Restart split and timings](CI_RELIABILITY_PLAN.md#hosted-restart-suite-timing).
 [Minimum Julia group 13](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47222855423/job/144669377828) · [Latest Julia group 13](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47222855423/job/144669377927).
 [Minimum Julia timing](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47149683736/job/144407364538) · [Latest Julia timing](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47149683736/job/144407363880).
 [Minimum Julia group 1](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47149683736/job/144407364491) · [Latest Julia group 1](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47149683736/job/144407363637).
