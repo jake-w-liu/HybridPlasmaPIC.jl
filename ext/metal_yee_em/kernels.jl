@@ -199,10 +199,8 @@ end
 @inline _mye_path_chart(::_MES.TSC, old, wrapped, winding, displacement, dx, n) =
     _mes_tsc_path_chart(old, wrapped, winding, displacement, dx, n)
 
-@inline _mye_chart_ends(::_MES.CIC, crossing) =
-    crossing > 0 ? (1.0f0, 0.0f0) : (0.0f0, 1.0f0)
-@inline _mye_chart_ends(::_MES.TSC, crossing) =
-    crossing > 0 ? (0.5f0, -0.5f0) : (-0.5f0, 0.5f0)
+@inline _mye_chart_ends(::_MES.CIC, crossing) = crossing > 0 ? (1.0f0, 0.0f0) : (0.0f0, 1.0f0)
+@inline _mye_chart_ends(::_MES.TSC, crossing) = crossing > 0 ? (0.5f0, -0.5f0) : (-0.5f0, 0.5f0)
 
 function _mye_drift!(flag, count, xnew, I, x, v, weight, q, h, L, dx, n, shape = _MES.CIC())
     p = _mes_index()
