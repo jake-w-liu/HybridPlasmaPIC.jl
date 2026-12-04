@@ -26,7 +26,10 @@ const _SG_POPULATION_KEYS = (:X, :vpar, :mu, :weight, :id, :tag, :q, :m)
 
 function _sg_checkpoint_schema(st)
     em = st.electromagnetic
-    _sg_parallel_em_pairs(st.pair) && return 17
+    pair = st.pair
+    if pair !== nothing && _sg_parallel_em_pairs(pair)
+        return pair.weighted ? 18 : 17
+    end
     if em !== nothing && em.zero_larmor
         return st.pair === nothing ? 15 : 16
     end
@@ -148,7 +151,9 @@ function _sg_configuration(st)
                 configuration,
                 (
                     integrator_policy = :canonical_rk4_fixed_ring_parallel_endpoint_exchange,
-                    pair_policy = :equal_weight_finite_larmor_exact_ring_parallel_exchange,
+                    pair_policy = pair.weighted ?
+                                  :weighted_finite_larmor_exact_ring_parallel_exchange :
+                                  :equal_weight_finite_larmor_exact_ring_parallel_exchange,
                     pair_collision_rate = pair.rate,
                     pair_rng_type = Random.Xoshiro,
                 ),
@@ -332,8 +337,20 @@ function _sg_checkpoint_collision_receipt(
         throw(ArgumentError("gyrokinetic checkpoint pair collision counts are invalid"))
     ledger = (receipt.kinetic_rounding, receipt.field_energy_change, receipt.parallel_rounding)
     if _sg_parallel_em_pairs(collision)
-        iszero(first(receipt.relaxed_pairs)) && all(iszero, ledger) ||
-            throw(ArgumentError("fixed-ring parallel pair checkpoint has nonzero source work"))
+        iszero(first(receipt.relaxed_pairs)) &&
+            iszero(receipt.field_energy_change) &&
+            iszero(receipt.parallel_rounding) ||
+            throw(ArgumentError("fixed-ring parallel pair checkpoint has nonzero field work or impulse"))
+        if receipt isa _SlabWeightedParallelPairReport
+            accepted = last(receipt.relaxed_pairs)
+            accepted <= receipt.sampled_pairs <= bound &&
+                0 <= receipt.representation_rejected_pairs <= receipt.sampled_pairs - accepted &&
+                (step != 0 || iszero(receipt.sampled_pairs)) ||
+                throw(ArgumentError("weighted fixed-ring pair checkpoint counts differ"))
+        else
+            iszero(receipt.kinetic_rounding) ||
+                throw(ArgumentError("equal-weight fixed-ring pair checkpoint has nonzero source work"))
+        end
     elseif collision.opening !== nothing
         iszero(receipt.field_energy_change) ||
             throw(ArgumentError("zero-Larmor pair checkpoint cannot contain source field work"))
@@ -476,14 +493,13 @@ function _sg_em_parallel_pair_replay!(
         copyto!(stage[k].vpar, opening.canonical[k])
     end
     probability = _sg_collision_law(T, pair, s.last_dt::T)
-    expected = _sg_parallel_ring_pairs!(
-        st.electromagnetic::_SlabGyroEM{T},
-        st.owners,
-        st._mu,
-        stage,
-        pair.trial_rng,
-        probability,
-    )
+    em = st.electromagnetic::_SlabGyroEM{T}
+    if pair.weighted
+        _sg_em_parallel_pair_opening!(em, st, stage)
+        isequal(em.trial_apar, s.electromagnetic.apar) ||
+            throw(ArgumentError("weighted fixed-ring pair checkpoint opening potential differs"))
+    end
+    expected = _sg_parallel_ring_pairs!(em, st.owners, st._mu, stage, pair, probability)
     receipt = s.last_pair_collision
     all(k -> isequal(stage[k].vpar, s.electromagnetic.canonical[k]), eachindex(stage)) &&
         all(

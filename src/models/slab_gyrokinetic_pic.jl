@@ -226,10 +226,12 @@ pair relaxation with an explicit Xoshiro. Electromagnetic pairs require
 `electromagnetic_gyroaverage=:zero_larmor` for perpendicular energy exchange.
 With finite Larmor averaging, `pair_collision_law=:fixed_ring_parallel`
 exchanges canonical parallel velocities between equal-weight markers of one
-population whose exact nonzero ring rows agree.
-`pair_collision_weighting=:weighted` allows unequal positive weights within
-a population in constant and mirror guides. With a positive pair rate and
-an explicit Xoshiro, `pair_collision_populations=(i, j)` selects one interspecies
+population whose exact nonzero ring rows agree. Add
+`pair_collision_weighting=:weighted` for a reversible weighted reflection
+of the parallel velocities that preserves the represented current.
+The weighted option also allows unequal positive weights within a population
+in the other constant and mirror guide pair laws. With a positive pair rate
+and an explicit Xoshiro, `pair_collision_populations=(i, j)` selects one interspecies
 law in the electrostatic slab. Choose distinct indices for populations that
 each include a positive-weight marker. Their physical masses and positive
 weights may differ. This selection replaces same-population pairing and is
@@ -736,10 +738,9 @@ function SlabGyrokineticPIC(
         !iszero(pair_collision_rate) &&
             permeability !== nothing &&
             !zero_larmor &&
-            !weighted_pair &&
             pair_collision_populations === nothing || throw(
             ArgumentError(
-                "fixed-ring parallel exchange requires finite-Larmor electromagnetic equal-weight same-population pairs",
+                "fixed-ring parallel exchange requires finite-Larmor electromagnetic same-population pairs",
             ),
         )
     end
@@ -2149,7 +2150,9 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
         time, count = _validated_step_clock(st.time, st.step, h)
         time > st.time || throw(ArgumentError("gyrokinetic clock must advance at stored precision"))
         w, collision = st.work, _sg_collision(st)
-        parallel_pairs = _sg_parallel_em_pairs(st.pair)
+        pair = st.pair
+        parallel_pairs = _sg_parallel_em_pairs(pair)
+        weighted_parallel = parallel_pairs && pair !== nothing && pair.weighted
         _sg_copy!(w.old, populations)
         em = st.electromagnetic
         if em !== nothing
@@ -2192,7 +2195,7 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
         _sg_deposit!(st, w.endpoint, radii, moments)
         report, endpoint_scale = _sg_field_and_scale!(st)
         collision_receipt = if parallel_pairs
-            active = st.pair
+            active = pair
             active isa _SlabPairRelaxation ||
                 throw(ArgumentError("fixed-ring parallel exchange lacks its pair workspace"))
             copy!(active.trial_rng, active.rng)
@@ -2200,12 +2203,14 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
                 copyto!(w.old[k].vpar, w.endpoint[k].vpar)
             end
             probability = _sg_collision_law(T, active, h)
+            em_phase = em::_SlabGyroEM{T}
+            weighted_parallel && _sg_em_parallel_pair_opening!(em_phase, st, w.endpoint)
             receipt = _sg_parallel_ring_pairs!(
-                em::_SlabGyroEM{T},
+                em_phase,
                 st.owners,
                 st._mu,
                 w.endpoint,
-                active.trial_rng,
+                active,
                 probability,
             )
             _validate_collisional_rng(active.trial_rng)
@@ -2237,7 +2242,8 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
         em_report = if em === nothing
             nothing
         else
-            _sg_em_solve!(em, st, map(pop -> pop.vpar, w.endpoint); skin = true)
+            weighted_parallel ||
+                _sg_em_solve!(em, st, map(pop -> pop.vpar, w.endpoint); skin = true)
             _sg_em_receipt!(st, w.endpoint)
         end
         em_energy =
@@ -2413,25 +2419,31 @@ function slab_gyrokinetic_diagnostics(st::SlabGyrokineticPIC{T}, populations = s
                 ),
             )
         end
+        pair = st.pair
         if em !== nothing && em.zero_larmor
             diagnostics = merge(diagnostics, (electromagnetic_gyroaverage = :zero_larmor,))
-            if st.pair !== nothing
-                energy = em.energy[]::_SlabEMEnergy
-                collision_rounding = st.pair.report[].kinetic_rounding
-                diagnostics = merge(
-                    diagnostics,
-                    (
-                        energy = merge(
-                            diagnostics.energy,
-                            (
-                                last_perpendicular_collision_rounding = collision_rounding,
-                                last_mover_energy_change = energy.after - energy.before -
-                                                           collision_rounding,
-                            ),
+        end
+        if em !== nothing &&
+           pair !== nothing &&
+           (em.zero_larmor || pair.report[] isa _SlabWeightedParallelPairReport)
+            energy = em.energy[]::_SlabEMEnergy
+            collision_rounding = pair.report[].kinetic_rounding
+            source = em.zero_larmor ?
+                     (; last_perpendicular_collision_rounding = collision_rounding) :
+                     (; last_parallel_collision_rounding = collision_rounding)
+            diagnostics = merge(
+                diagnostics,
+                (
+                    energy = merge(
+                        diagnostics.energy,
+                        (;
+                            source...,
+                            last_mover_energy_change = energy.after - energy.before -
+                                                       collision_rounding,
                         ),
                     ),
-                )
-            end
+                ),
+            )
         end
         if local_tensor
             diagnostics = merge(diagnostics, (polarization_policy = :local_perpendicular,))
