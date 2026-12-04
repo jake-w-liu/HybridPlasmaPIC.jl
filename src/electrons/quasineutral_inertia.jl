@@ -99,12 +99,16 @@ function _qni_ion_moments!(
     species,
     magnetic,
     Bx,
-    dx,
+    dx;
+    partial = nothing,
 )
     Q = _exact_rational
     count = length(density)
     inv_dx = inv(dx)
-    for ps in species
+    for (s, ps) in enumerate(species)
+        # Frictional populations also keep their own charge, current and
+        # electric response, accumulated from the same marker samples.
+        own = partial === nothing ? nothing : partial[s]
         q, ratio = Q(ps.q), Q(ps.q) / Q(ps.m)
         for p in eachindex(ps.weight)
             weight = Q(ps.weight[p])
@@ -120,10 +124,21 @@ function _qni_ion_moments!(
             diagonal[i] += force * a^2
             diagonal[j] += force * b^2
             edge[i] += force * a * b
+            if own !== nothing
+                own.density[i] += charge * a
+                own.density[j] += charge * b
+                own.diagonal[i] += force * a^2
+                own.diagonal[j] += force * b^2
+                own.edge[i] += force * a * b
+            end
             crossing_rate = crossing * inv_dx
             for c = 1:3
                 current[c][i] += charge * a * v[c]
                 current[c][j] += charge * b * v[c]
+                if own !== nothing
+                    own.current[c][i] += charge * a * v[c]
+                    own.current[c][j] += charge * b * v[c]
+                end
                 rotation = force * magnetic_acceleration[c]
                 crossing_momentum = crossing_rate * v[c]
                 current_rate[c][i] += a * rotation - crossing_momentum
@@ -134,21 +149,70 @@ function _qni_ion_moments!(
     return nothing
 end
 
-function _qni_ion_rates(species, E, magnetic, Bx, dx)
+# Electron-ion friction against each population's CIC mean velocity. With
+# per-population charge density ρₛ, charge current Iₛ and constant rate νₛ,
+# the relative velocity is Δₛ=uₑ−Iₛ/ρₛ where ρₛ>0 and zero elsewhere (there
+# Iₛ and every stencil weight also vanish). The electron force density is
+# Rₑ=−mₑΣνₛρₛΔₛ, the Joule density is Q=mₑΣνₛρₛ|Δₛ|², and the ion current
+# derivative gains F=mₑΣνₛAₛΔₛ through the population's own response Aₛ.
+function _qni_friction(rates, moments, electron, mass)
+    Q = _exact_rational
+    count = length(first(electron))
+    blank() = zeros(_QuasineutralQ, count)
+    force = ntuple(_ -> blank(), Val(3))
+    current_rate = ntuple(_ -> blank(), Val(3))
+    heating = blank()
+    relative = map(rates, moments) do rate, own
+        own === nothing && return nothing
+        coefficient = mass * Q(rate)
+        velocity = ntuple(_ -> blank(), Val(3))
+        for i = 1:count
+            own.density[i] > 0 || continue
+            for c = 1:3
+                velocity[c][i] = electron[c][i] - own.current[c][i] / own.density[i]
+            end
+        end
+        for i = 1:count
+            left, right = _cold_previous(i, count), _cold_next(i, count)
+            heating[i] += coefficient * own.density[i] * sum(c -> abs2(velocity[c][i]), 1:3)
+            for c = 1:3
+                du = velocity[c]
+                force[c][i] -= coefficient * own.density[i] * du[i]
+                current_rate[c][i] +=
+                    coefficient *
+                    (own.diagonal[i] * du[i] + own.edge[left] * du[left] + own.edge[i] * du[right])
+            end
+        end
+        (; coefficient, velocity)
+    end
+    return (; force, current_rate, heating, relative)
+end
+
+function _qni_ion_rates(species, E, magnetic, Bx, dx, friction)
     Q = _exact_rational
     count = length(E[1])
-    return map(species) do ps
+    return map(eachindex(species)) do s
+        ps = species[s]
         ratio = Q(ps.q) / Q(ps.m)
+        relative = friction === nothing ? nothing : friction.relative[s]
         position = Vector{_QuasineutralQ}(undef, length(ps.weight))
         acceleration = ntuple(_ -> similar(position), Val(3))
+        # The recoil gathers the relative velocity with the deposit stencil,
+        # so its marker sum is the exact adjoint of the nodal electron force.
+        drag = relative === nothing ? nothing : ntuple(_ -> similar(position), Val(3))
         for p in eachindex(ps.weight)
             i, j, a, b, v, rotation = _qni_marker_sample(ps, p, magnetic, Bx, dx, count)
             position[p] = v[1]
             for c = 1:3
                 acceleration[c][p] = ratio * (a * E[c][i] + b * E[c][j] + rotation[c])
+                if drag !== nothing
+                    du = relative.velocity[c]
+                    drag[c][p] = ratio * relative.coefficient * (a * du[i] + b * du[j])
+                    acceleration[c][p] += drag[c][p]
+                end
             end
         end
-        (; position, acceleration)
+        (; position, acceleration, drag)
     end
 end
 
@@ -161,6 +225,20 @@ function _qni_stage(model, species, magnetic, internal; rates, balance = false)
     density, flow, polar_diagonal, polar_edge = blank(), blank(), blank(), blank()
     current = ntuple(_ -> blank(), Val(3))
     current_rate = ntuple(_ -> blank(), Val(3))
+    frictional = _qni_frictional(model)
+    moments = if frictional
+        map(model.collision_rates) do rate
+            iszero(rate) ? nothing :
+            (
+                density = blank(),
+                current = ntuple(_ -> blank(), Val(3)),
+                diagonal = blank(),
+                edge = blank(),
+            )
+        end
+    else
+        nothing
+    end
     edge_magnetic = map(a -> map(Q, a), magnetic)
     function centered_magnetic(a)
         return [(a[_cold_previous(i, count)] + a[i]) / 2 for i in eachindex(a)]
@@ -176,7 +254,8 @@ function _qni_stage(model, species, magnetic, internal; rates, balance = false)
         species,
         centered,
         Bx,
-        dx,
+        dx;
+        partial = moments,
     )
     floor = Q(model.nfloor)
     all(n -> n > 0 && n >= floor, density) || throw(
@@ -214,6 +293,14 @@ function _qni_stage(model, species, magnetic, internal; rates, balance = false)
         end
         loads[1][i] -= (pressure[right] - pressure[left]) / center_divisor
     end
+    # Friction enters the electron momentum row directly and through the
+    # differentiated ion current. Neither term depends on E.
+    friction = frictional ? _qni_friction(model.collision_rates, moments, electron, mass) : nothing
+    if friction !== nothing
+        for c = 1:3, i = 1:count
+            loads[c][i] += friction.force[c][i] - mass * friction.current_rate[c][i]
+        end
+    end
 
     core = map((n, response) -> n + mass * response, density, polar_diagonal)
     edge = map(a -> mass * a, polar_edge)
@@ -244,16 +331,23 @@ function _qni_stage(model, species, magnetic, internal; rates, balance = false)
         face_flux =
             [flow[i] * (specific[i] + specific[_cold_next(i, count)]) / 2 for i = 1:count]
         ux = electron[1]
-        [
+        transport = [
             -(face_flux[i] - face_flux[_cold_previous(i, count)]) / dx -
             pressure[i] * (ux[_cold_next(i, count)] - ux[_cold_previous(i, count)]) /
             center_divisor for i = 1:count
         ]
+        if friction !== nothing
+            for i in eachindex(transport)
+                transport[i] += friction.heating[i]
+            end
+        end
+        transport
     end
-    ion = _qni_ion_rates(species, E, centered, Bx, dx)
-    stage_rates = merge(fields, (; ion, magnetic = dB, internal = de))
+    joule = friction === nothing ? zero(_QuasineutralQ) : dx * sum(friction.heating)
+    ion = _qni_ion_rates(species, E, centered, Bx, dx, friction)
+    stage_rates = merge(fields, (; ion, magnetic = dB, internal = de, friction, joule))
     balance || return stage_rates
-    energy_rate = _qni_energy_rate(
+    energy_rate, friction_work = _qni_energy_rate(
         species,
         edge_magnetic,
         flow,
@@ -263,7 +357,7 @@ function _qni_stage(model, species, magnetic, internal; rates, balance = false)
         stage_rates,
         mass,
     )
-    return merge(stage_rates, (; energy_rate))
+    return merge(stage_rates, (; energy_rate, friction_work))
 end
 
 function _qni_energy_rate(species, magnetic, flow, current_rate, diagonal, edge, fields, mass)
@@ -279,6 +373,7 @@ function _qni_energy_rate(species, magnetic, flow, current_rate, diagonal, edge,
     end
     count = length(flow)
     dB = fields.magnetic
+    friction = fields.friction
     electron_rate = magnetic_rate = zero(_QuasineutralQ)
     for i in eachindex(flow)
         left, right = _cold_previous(i, count), _cold_next(i, count)
@@ -288,7 +383,8 @@ function _qni_energy_rate(species, magnetic, flow, current_rate, diagonal, edge,
         u = map(a -> a[i], fields.electron_velocity)
         momentum_rate = ntuple(Val(3)) do c
             response = diagonal[i] * E[c][i] + edge[left] * E[c][left] + edge[i] * E[c][right]
-            current_rate[c][i] + response - curl_rate[c]
+            total = current_rate[c][i] + response - curl_rate[c]
+            friction === nothing ? total : total + friction.current_rate[c][i]
         end
         electron_rate += sum(c -> u[c] * momentum_rate[c], 1:3) - density_rate * sum(abs2, u) / 2
         magnetic_rate += magnetic[1][i] * dB[1][i] + magnetic[2][i] * dB[2][i]
@@ -301,5 +397,26 @@ function _qni_energy_rate(species, magnetic, flow, current_rate, diagonal, edge,
         internal = internal_rate,
     )
     iszero(sum(rate)) || error("exact quasineutral semidiscrete energy rate is unbalanced")
-    return rate
+    # Each friction work is evaluated on its own side: the electron force
+    # against the nodal electron velocity and the recoil against each marker.
+    ion_work = electron_work = zero(_QuasineutralQ)
+    if friction !== nothing
+        for (ps, ion) in zip(species, fields.ion)
+            ion.drag === nothing && continue
+            ion_mass = Q(ps.m)
+            for p in eachindex(ps.weight)
+                product = sum(c -> Q(ps.v[c][p]) * ion.drag[c][p], 1:3)
+                ion_work += ion_mass * Q(ps.weight[p]) * product
+            end
+        end
+        for i in eachindex(flow)
+            electron_work +=
+                sum(c -> fields.electron_velocity[c][i] * friction.force[c][i], 1:3)
+        end
+        electron_work *= dx
+    end
+    work = (; electron_work, ion_work, joule = fields.joule)
+    iszero(electron_work + ion_work + work.joule) ||
+        error("exact quasineutral friction work and Joule heating are unbalanced")
+    return rate, work
 end

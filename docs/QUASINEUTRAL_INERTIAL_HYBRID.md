@@ -56,8 +56,11 @@ The code solves the original periodic rows
 
 ```text
 [n Id + mₑ A + mₑ curl curl] E =
-      −n uₑ × B − D₀ pₑ − mₑ [K + D₋(F ūₑ)] .
+      −n uₑ × B − D₀ pₑ − mₑ [K + D₋(F ūₑ)] + Rₑ − mₑ F_I .
 ```
+
+`Rₑ` and `F_I` are the collisional friction terms described below. Both
+are zero when every collision rate is zero.
 
 Here `F` is the instantaneous flux of the CIC charge across each edge,
 `ūₑ` is the arithmetic mean of the two adjoining nodal velocities, `D₋`
@@ -88,6 +91,47 @@ rounding. Choose a timestep by resolving the physical modes and checking
 convergence. Changes in which cell a marker occupies limit smoothness
 at CIC knots.
 
+## Collisional friction
+
+`collision_rates=(ν₁, …)` assigns one constant, finite, nonnegative
+electron-ion momentum-transfer rate to each ion population. The default is
+all zero. A positive rate requires `adiabatic_index` because the
+dissipated energy heats the electron internal energy. The rates are a
+selected law, not derived from Coulomb collisions; state-dependent rates
+are not implemented.
+
+Each population `s` deposits its own charge density `ρₛ`, charge current
+`Iₛ` and electric response `Aₛ` with the same CIC samples as the totals.
+The nodal relative velocity is `Δₛ=uₑ−Iₛ/ρₛ` where `ρₛ>0` and zero
+elsewhere. The three terms are
+
+```text
+Rₑ = −mₑ Σₛ νₛ ρₛ Δₛ             electron force density
+aₚ = (qₛ/mₛ) mₑ νₛ Sₚ·Δₛ         recoil of marker p (gathered with its shape row Sₚ)
+Q  =  mₑ Σₛ νₛ ρₛ |Δₛ|² ≥ 0      Joule heating of the electron internal energy
+```
+
+The ion current derivative gains `F_I=mₑΣₛνₛAₛΔₛ`. Neither `Rₑ` nor `F_I`
+depends on `E`, so the field matrix and its positivity are unchanged. With
+one population, or equal rates, `Rₑ=mₑνJ` with `J=I−n uₑ`, which is a
+resistivity `η=mₑν/n`. Friction acts on the population's mean velocity
+rather than on individual markers, so ion thermal spread is not converted
+to electron heat.
+
+The recoil is the exact adjoint of the nodal force under CIC. Total ion
+momentum therefore gains `−dx ΣRₑ` and ion recoil work, electron friction
+work and Joule heating sum to exactly zero. The diagnostics report
+`friction=(; electron_work, ion_work, joule)`. The ion work is summed
+independently over markers, and the exact zero sum is checked along with
+the full energy balance.
+
+`step!` records the exact RK4 quadrature of the Joule rate as
+`last_joule_heating` and adds it to `cumulative_joule_heating`. That
+quadrature is the Joule part of the internal-energy update before storage
+rounding. `quasineutral_inertial_state` returns both receipts and the
+rates. Because the cumulative receipt is an exact rational sum, its
+denominator can grow over long runs with nonuniform states.
+
 ## Restart and qualification
 
 Raw checkpoints and archives retain the synchronized populations including
@@ -95,11 +139,19 @@ weights, IDs and tags, the two magnetic arrays, optional internal energy,
 clock and energy receipts. Restore verifies the configuration, reconstructs
 density and electric and electron-velocity fields from the saved primitives,
 and checks the endpoint energy before swapping the complete state.
+A model with every collision rate zero writes and reads schema 1. A model
+with a positive rate writes schema 2 with policy
+`:periodic_cic_differentiated_current_friction_rk4_v1`. Schema 2 adds the
+rates to the configuration and appends the two exact Joule receipts.
+Restore requires `0 ≤ last ≤ cumulative`, both zero before the first step
+and equal after it. The destination model selects the schema, so a
+frictional checkpoint cannot load into a friction-free model or the reverse.
 
 Runtime qualification needs independent warm and cold dispersion, one
 nonuniform multispecies derivative and force comparison, the massless
 limit, knot and periodic-seam refinement, positive density/pressure
-admission, late failure and restart. The cyclic system uses a linear
+admission, late failure and restart. The drifting two-ion friction
+regression in `test/test_quasineutral_friction.jl` awaits hosted execution. The cyclic system uses a linear
 number of exact arithmetic operations per solve. The rational operand
 sizes and complete-step costs need measurement. Higher-dimensional and
 nonperiodic geometries, broader shape and closure combinations, and rank

@@ -11,11 +11,14 @@ struct _QuasineutralInertialPhase{T}
     initial_energy::_QuasineutralEnergy
     energy::_QuasineutralEnergy
     last_energy_change::_QuasineutralEnergy
+    last_joule_heating::_QuasineutralQ
+    cumulative_joule_heating::_QuasineutralQ
 end
 
 """
     QuasineutralInertialHybrid(grid, species; electron_mass, guide_field=0,
                               nfloor=0, adiabatic_index=nothing,
+                              collision_rates=nothing,
                               magnetic=nothing, internal_energy=nothing)
 
 Periodic 1D3V hybrid PIC with full electron inertia in the quasineutral,
@@ -24,6 +27,12 @@ no-displacement-current model. The grid is a periodic CPU Float32/Float64
 edge arrays and optional nodal adiabatic internal energy. The electric field
 is an algebraic, three-component nodal solve with reciprocal ion response.
 The constructor initializes the synchronized state.
+
+`collision_rates` gives one constant, finite, nonnegative electron-ion
+momentum-transfer rate per ion population (default all zero). A positive
+rate adds electron friction against that population's CIC mean velocity, the
+equal and opposite ion recoil, and Joule heating of the electron internal
+energy, so it requires `adiabatic_index`.
 """
 struct QuasineutralInertialHybrid{T}
     g::YeeGrid{1,T}
@@ -31,6 +40,7 @@ struct QuasineutralInertialHybrid{T}
     guide_field::T
     nfloor::T
     adiabatic_index::Union{Nothing,T}
+    collision_rates::Tuple
     _species_binding::Tuple
     _phase::Base.RefValue{Union{Nothing,_QuasineutralInertialPhase{T}}}
     _busy::Threads.Atomic{Bool}
@@ -43,6 +53,7 @@ function QuasineutralInertialHybrid(
     guide_field::Real = 0,
     nfloor::Real = 0,
     adiabatic_index::Union{Nothing,Real} = nothing,
+    collision_rates::Union{Nothing,Tuple,AbstractVector} = nothing,
     magnetic = nothing,
     internal_energy = nothing,
 ) where {T}
@@ -71,18 +82,42 @@ function QuasineutralInertialHybrid(
         )
         value
     end
+    rates = _qni_collision_rates(collision_rates, length(species), T)
+    gamma === nothing &&
+        any(r -> !iszero(r), rates) &&
+        throw(ArgumentError("electron-ion friction requires adiabatic electrons for Joule heat"))
     model = QuasineutralInertialHybrid(
         g,
         mass,
         Bx,
         floor,
         gamma,
+        rates,
         _yee_fluid_ion_binding(species),
         Ref{Union{Nothing,_QuasineutralInertialPhase{T}}}(nothing),
         Threads.Atomic{Bool}(false),
     )
     return init!(model, species; magnetic, internal_energy)
 end
+
+function _qni_collision_rates(rates, count, ::Type{T}) where {T}
+    rates === nothing && return ntuple(_ -> zero(T), count)
+    length(rates) == count ||
+        throw(DimensionMismatch("quasineutral friction needs one rate per ion population"))
+    return Tuple(map(collect(rates)) do rate
+        rate isa Real || throw(ArgumentError("quasineutral collision rates must be real"))
+        isfinite(rate) && _stored_nonnegative(rate) ||
+            throw(ArgumentError("quasineutral collision rates must be finite and nonnegative"))
+        stored = _require_finite_nonnegative_real("quasineutral collision rate", rate, T)
+        _particle_stored_zero(stored) &&
+            !_particle_stored_zero(rate) &&
+            throw(ArgumentError("nonzero quasineutral collision rate must be representable"))
+        # A signed zero is stored as +0 so equal laws compare equal on restore.
+        _particle_stored_zero(stored) ? zero(T) : stored
+    end)
+end
+
+_qni_frictional(model::QuasineutralInertialHybrid) = any(r -> !iszero(r), model.collision_rates)
 
 _qni_zero_energy() = _QuasineutralEnergy(ntuple(_ -> zero(_QuasineutralQ), Val(4)))
 
@@ -142,7 +177,8 @@ function _qni_phase(
     internal,
     clock,
     dt,
-    previous,
+    previous;
+    joule::_QuasineutralQ = zero(_QuasineutralQ),
 ) where {T}
     _qni_validate_physical(model, species, magnetic, internal)
     fields = _qni_stage(model, species, magnetic, internal; rates = false)
@@ -160,6 +196,7 @@ function _qni_phase(
     change =
         previous === nothing ? _qni_zero_energy() :
         _QuasineutralEnergy(map(-, Tuple(energy), Tuple(previous.energy)))
+    cumulative_joule = previous === nothing ? joule : previous.cumulative_joule_heating + joule
     return _QuasineutralInertialPhase(
         species,
         magnetic,
@@ -173,6 +210,8 @@ function _qni_phase(
         initial,
         energy,
         change,
+        joule,
+        cumulative_joule,
     )
 end
 
@@ -275,8 +314,9 @@ end
 
 Advance synchronized particles, transverse magnetic field, and optional
 electron internal energy using classical RK4. Each stage constructs its own
-instantaneous CIC current, electron flow, and original-row electric solve.
-A rejected stage leaves the physical state and clock intact.
+instantaneous CIC current, electron flow, friction, and original-row electric
+solve. The exact RK4 quadrature of the Joule rate is the step's heating
+receipt. A rejected stage leaves the physical state and clock intact.
 """
 function step!(model::QuasineutralInertialHybrid{T}, dt::Real) where {T}
     _cold_acquire(model)
@@ -292,14 +332,21 @@ function step!(model::QuasineutralInertialHybrid{T}, dt::Real) where {T}
         c = _qni_stage(model, _qni_advance(model, old, h / 2, (b,), (1,))...; rates = true)
         d = _qni_stage(model, _qni_advance(model, old, h, (c,), (1,))...; rates = true)
         updated = _qni_advance(model, old, h / 6, (a, b, c, d), (1, 2, 2, 1))
-        model._phase[] = _qni_phase(model, updated..., clock, tau, old)
+        joule = h * (a.joule + 2 * b.joule + 2 * c.joule + d.joule) / 6
+        model._phase[] = _qni_phase(model, updated..., clock, tau, old; joule)
         return model
     finally
         _cold_release(model)
     end
 end
 
-"""Return detached synchronized quasineutral fields, ion populations and work history."""
+"""
+    quasineutral_inertial_state(model::QuasineutralInertialHybrid)
+
+Return detached synchronized quasineutral fields, ion populations, collision
+rates, and work history, including the exact last-step and cumulative Joule
+heating receipts.
+"""
 function quasineutral_inertial_state(model::QuasineutralInertialHybrid)
     _cold_acquire(model)
     try
@@ -319,13 +366,22 @@ function quasineutral_inertial_state(model::QuasineutralInertialHybrid)
             energy = s.energy,
             last_energy_change = s.last_energy_change,
             cumulative_energy_change = cumulative,
+            collision_rates = model.collision_rates,
+            last_joule_heating = s.last_joule_heating,
+            cumulative_joule_heating = s.cumulative_joule_heating,
         ))
     finally
         _cold_release(model)
     end
 end
 
-"""Evaluate the original field rows and signed semidiscrete energy rates at the owned endpoint."""
+"""
+    quasineutral_inertial_diagnostics(model::QuasineutralInertialHybrid)
+
+Evaluate the original field rows and signed semidiscrete energy rates at the
+owned endpoint. `friction` reports the exact electron friction work, ion
+recoil work and Joule heating rate, whose sum is checked to be zero.
+"""
 function quasineutral_inertial_diagnostics(model::QuasineutralInertialHybrid{T}) where {T}
     _cold_acquire(model)
     try
@@ -342,6 +398,7 @@ function quasineutral_inertial_diagnostics(model::QuasineutralInertialHybrid{T})
         return (
             energy = deepcopy(state.energy),
             energy_rate = stage.energy_rate,
+            friction = stage.friction_work,
             last_total_change = sum(state.last_energy_change),
             cumulative_total_change = sum(state.energy) - sum(state.initial_energy),
         )
