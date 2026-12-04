@@ -9,6 +9,11 @@ const _AYHYM_REGRID_CHECKPOINT_POLICY = :periodic_completed_remesh_v1
 
 function _ayhym_checkpoint_format(operator, density, heating::Bool, diffusion, external_heat)
     if external_heat !== nothing
+        if external_heat.envelope !== nothing
+            return density isa AdaptiveYeePathIonDensity ?
+                   (35, :periodic_pulsed_electron_heat_path_density_v1) :
+                   (34, :periodic_pulsed_electron_heat_prescribed_density_v1)
+        end
         return density isa AdaptiveYeePathIonDensity ?
                (32, :periodic_external_electron_heat_path_density_v1) :
                (31, :periodic_external_electron_heat_prescribed_density_v1)
@@ -64,7 +69,11 @@ function _ayhym_checkpoint_format(operator, density, heating::Bool, diffusion, e
 end
 
 function _ayhym_regrid_format(operator, heating::Bool, diffusion, external_heat)
-    external_heat === nothing || return (33, :periodic_external_electron_heat_completed_remesh_v1)
+    if external_heat !== nothing
+        return external_heat.envelope === nothing ?
+               (33, :periodic_external_electron_heat_completed_remesh_v1) :
+               (36, :periodic_pulsed_electron_heat_completed_remesh_v1)
+    end
     diffusivity = _ayhym_diffusivity(diffusion)
     if diffusivity isa _AYHYMHeatTensor
         return (30, :periodic_tensor_electron_diffusion_completed_remesh_v1)
@@ -122,6 +131,13 @@ function _ayhym_configuration(
             electron_external_heat_policy = :fixed_base_cell_power_density_v1,
             electron_heat_power_density = external_heat.power_density,
         )
+        envelope = external_heat.envelope
+        if envelope !== nothing
+            configuration = (;
+                configuration...,
+                electron_heat_envelope = (times = Tuple(envelope.times), gains = Tuple(envelope.gains)),
+            )
+        end
     end
     if diffusion !== nothing
         diffusivity = _ayhym_diffusivity(diffusion)
@@ -234,7 +250,7 @@ function _ayhym_checkpoint_density(phase, policy::AdaptiveYeePathIonDensity, top
     return nothing
 end
 
-function _ayhym_checkpoint_heat(heat, count, joule_work, stationary, transfer, external_heat)
+function _ayhym_checkpoint_heat(heat, count, joule_work, stationary, transfer, external_heat, dt, step)
     heat isa _AYHYMElectronHeat &&
         length(heat.energy) == length(heat.deposited) == count &&
         all(q -> isfinite(q) && q >= 0, heat.energy) &&
@@ -253,7 +269,7 @@ function _ayhym_checkpoint_heat(heat, count, joule_work, stationary, transfer, e
             all(q -> isfinite(q) && q >= 0, previous) ||
             throw(ArgumentError("adaptive Yee checkpoint preceding electron heat differs"))
         updated = map(+, previous, heat.deposited)
-        external_heat === nothing || map!(+, updated, updated, external_heat.per_step)
+        _ayhym_add_external_heat!(updated, external_heat, dt, step)
         transfer === nothing || map!(+, updated, updated, transfer)
         updated == heat.energy ||
             throw(ArgumentError("adaptive Yee checkpoint electron heat balance differs"))
@@ -358,6 +374,8 @@ function _ayhym_checkpoint_validate_storage(
             phase.receipt === nothing,
             transfer,
             external_heat,
+            dt,
+            phase.step,
         )
     end
     _ayhy_ions(coupling, phase.ions, T)
@@ -449,7 +467,9 @@ function _ayhym_fixed_checkpoint_candidate(
             energy = heat.previous::Vector{_CompositeQ}
             resistive = operator._resistivity !== nothing
             electron_heat, transfer =
-                _ayhym_advance_heat(copy(energy), solved, diffusion, resistive, external_heat)
+                _ayhym_advance_heat(
+                    copy(energy), solved, diffusion, resistive, external_heat, dt, phase.step,
+                )
         end
     end
     candidate = _ayhym_phase(phase.time, phase.step, solved, previous, electron_heat, transfer)
