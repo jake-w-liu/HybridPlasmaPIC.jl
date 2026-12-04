@@ -27,6 +27,11 @@ function _ayhym_checkpoint_format(
     electron_pressure === nothing || return (37, :periodic_barotropic_path_density_v1)
     diffusivity = _ayhym_diffusivity(diffusion)
     if diffusivity isa _AYHYMAlignedHeatLaw
+        if diffusivity.parallel_diffusivity isa _AYHYMHeatSpitzer
+            return density isa AdaptiveYeePathIonDensity ?
+                   (43, :periodic_aligned_spitzer_electron_diffusion_path_density_v1) :
+                   (42, :periodic_aligned_spitzer_electron_diffusion_prescribed_density_v1)
+        end
         return density isa AdaptiveYeePathIonDensity ?
                (40, :periodic_aligned_electron_diffusion_path_density_v1) :
                (39, :periodic_aligned_electron_diffusion_prescribed_density_v1)
@@ -93,8 +98,11 @@ end
 function _ayhym_regrid_format(operator, heating::Bool, diffusion, external_heat, pressure = nothing)
     pressure === nothing || return (38, :periodic_barotropic_completed_remesh_v1)
     diffusivity = _ayhym_diffusivity(diffusion)
-    diffusivity isa _AYHYMAlignedHeatLaw &&
-        return (41, :periodic_aligned_electron_diffusion_completed_remesh_v1)
+    if diffusivity isa _AYHYMAlignedHeatLaw
+        return diffusivity.parallel_diffusivity isa _AYHYMHeatSpitzer ?
+               (44, :periodic_aligned_spitzer_electron_diffusion_completed_remesh_v1) :
+               (41, :periodic_aligned_electron_diffusion_completed_remesh_v1)
+    end
     if external_heat !== nothing
         return external_heat.envelope === nothing ?
                (33, :periodic_external_electron_heat_completed_remesh_v1) :
@@ -172,8 +180,13 @@ function _ayhym_configuration(
     if diffusion !== nothing
         diffusivity = _ayhym_diffusivity(diffusion)
         policy = if diffusivity isa _AYHYMAlignedHeatLaw
-            resistivity === nothing ? :leaf_aligned_diffusion_v1 :
-            :leaf_joule_work_and_aligned_diffusion_v1
+            if diffusivity.parallel_diffusivity isa _AYHYMHeatSpitzer
+                resistivity === nothing ? :leaf_aligned_spitzer_diffusion_v1 :
+                :leaf_joule_work_and_aligned_spitzer_diffusion_v1
+            else
+                resistivity === nothing ? :leaf_aligned_diffusion_v1 :
+                :leaf_joule_work_and_aligned_diffusion_v1
+            end
         elseif diffusivity isa _AYHYMHeatTensor
             resistivity === nothing ? :leaf_tensor_diffusion_v1 :
             :leaf_joule_work_and_tensor_diffusion_v1

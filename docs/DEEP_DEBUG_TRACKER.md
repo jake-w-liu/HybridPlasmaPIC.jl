@@ -92,8 +92,8 @@ with zero package-located reports on each runtime. The repaired revision
 `5d05412a` passed all 41 jobs in the full matrix and was fast-forwarded
 to local and GitHub `main`. The completed qualification branch was retired.
 The push-triggered workflow for that same published `main` revision
-appeared after a separate dispatch. The duplicate dispatch showed
-cancellations, so publication is tracked through the push run.
+appeared after a separate dispatch and passed all 41 jobs. GitHub canceled
+the duplicate dispatch in the shared concurrency group.
 [Full qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47222855423) · [Published main CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47239579891) · [Duplicate dispatch](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47239161524).
 
 The later bounded diffuse-plate preflight reported 87 and 77 total JET
@@ -142,6 +142,13 @@ evaluation cancels a shared volume factor before computing each direction.
 Schemas 39–41 bind the positive heat update and regrid replay. Uniform-field
 comparison, mixed-leaf transport, restart and cost measurements remain open.
 [Adaptive electron heat](ADAPTIVE_YEE_HYBRID_PIC.md).
+
+Schemas 42–44 add bounded Spitzer diffusivity at the mean represented heat
+density of each projected leaf pair after Joule and prescribed heating.
+Positivity admission uses the configured maximum diffusivity. The physical
+flux cap and exact paired work remain part of restart replay. Direct hosted
+transport, saturation, continuation and cost checks remain open.
+[Field-aligned Spitzer heat](ADAPTIVE_YEE_HYBRID_PIC.md).
 
 The first heat source check reported one package-located finding on Julia
 1.12.7 and 1.13.4. The compiler could route the aligned stencil through the fixed and
