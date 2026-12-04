@@ -765,8 +765,10 @@ after periodic folding. Each marker retains its position and moment.
 
 After the RK4 mover, group and shuffle eligible markers within each
 population by their equal rows and pair neighbors in the shuffled order.
-A pair with identical positions and moments would only relabel markers
-and is skipped. An equal-weight selected pair swaps its two stored
+An equal-weight pair with identical positions and moments would only
+relabel markers and is skipped. An unequal-weight pair can change the
+weighted velocity distribution even at the same position and moment.
+An equal-weight selected pair swaps its two stored
 canonical parallel velocities. Over duration `h` with proposal rate `ν`,
 the Bernoulli probability is `(1-exp(-2νh))/2`. This is the probability
 of an odd number of Poisson exchanges, because two admitted exchanges

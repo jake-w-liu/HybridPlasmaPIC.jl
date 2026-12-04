@@ -287,6 +287,8 @@ function _sg_parallel_ring_pairs!(
     kinetic_rounding = zero(_SlabPitchQ)
     for (k, population) in enumerate(owners)
         state, moments = stage[k], magnetic_moments[k]
+        charge_to_mass = weighted ? _exact_rational(population.q) / _exact_rational(population.m) :
+                         zero(_SlabEMQ)
         groups = Vector{Vector{Int}}()
         by_ring = Dict{Vector{Tuple{Int,_SlabEMQ}},Int}()
         for p in eachindex(population.weight)
@@ -304,20 +306,23 @@ function _sg_parallel_ring_pairs!(
         for members in groups
             length(members) >= 2 || continue
             Random.shuffle!(rng, members)
+            shift = nothing
             for i = 1:2:(length(members)-1)
                 a, b = members[i], members[i+1]
-                # Coincident, otherwise equal phase rows would only relabel markers.
-                if moments[a] == moments[b] && all(x -> x[a] == x[b], state.X)
+                unequal = weighted && population.weight[a] != population.weight[b]
+                # An equal-weight exchange at one phase position only relabels markers.
+                if !unequal && moments[a] == moments[b] && all(x -> x[a] == x[b], state.X)
                     continue
                 end
                 rand(rng, T) < probability || continue
                 weighted && (sampled = Base.checked_add(sampled, 1))
                 va, vb = state.vpar[a], state.vpar[b]
                 isequal(va, vb) && continue
-                if weighted && population.weight[a] != population.weight[b]
+                if unequal
                     wa, wb = population.weight[a], population.weight[b]
-                    charge_to_mass = _exact_rational(population.q) / _exact_rational(population.m)
-                    shift = charge_to_mass * _sg_em_ring_value(em.rows[k][a], em.projected)
+                    if shift === nothing
+                        shift = charge_to_mass * _sg_em_ring_value(em.rows[k][a], em.projected)
+                    end
                     exchange = _sg_weighted_ring_exchange(va, vb, wa, wb, population.m, shift)
                     if exchange === nothing
                         rejected = Base.checked_add(rejected, 1)
