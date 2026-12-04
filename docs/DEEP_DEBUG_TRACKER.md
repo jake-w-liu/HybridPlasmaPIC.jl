@@ -515,7 +515,11 @@ The local SpectralOperators `main` was fast-forwarded to the verified
 auxiliary worktrees were relocated intact. After matching the scaled
 operator predecessors with the released source and tests, the
 SpectralOperators repository has only local and GitHub `main`.
-Its two recovery receipts are under its shared Git `workspace-cleanup/`.
+A later cleanup removed 13 idle, clean checkouts whose commits were
+reachable from `main` or whose patches matched it. Original heads and
+unique reflog commits remain pinned. The SpectralOperators receipt is
+`workspace-cleanup/retired-integrated-spectral-checkouts-20261204.jsonl`.
+Checkouts with local files or distinct patches remain in the archive.
 The December 3 noon cutoff moved another 85 idle HybridPlasmaPIC
 checkouts with their original directory identity and unchanged Git
 status. The receipt is
