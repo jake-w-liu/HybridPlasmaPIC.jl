@@ -442,11 +442,45 @@ const _MixedHallProjectionControls = @NamedTuple{
     maxiter::Int,
 }
 
+# Largest `T` value not above the exact nonnegative bound `q`.
+function _mixed_krylov_bound(::Type{T}, q::Rational{BigInt}) where {T}
+    value = _from_exact(T, q)
+    return _exact_rational(value) > q ? prevfloat(value) : value
+end
+
+# MINRES-QLP stops on its 2-norm residual relative to the 2-norm source, while
+# the exact equation gate bounds the largest row residual by the largest row
+# source. The first stop therefore does not imply the gate. When the solver
+# reports success but the gate fails, solve once more from a cold start with
+# the gate tolerance itself as the absolute 2-norm target; the 2-norm dominates
+# every row, so this target implies the gate up to the solver's residual
+# recurrence. Accepted first solves are unchanged, and every exact gate is
+# still re-evaluated on the returned candidate.
+function _mixed_gate_retry(solve, attempt, ::Type{T}) where {T}
+    solve.solver_solved && !solve.equation.passed || return solve
+    return attempt(zero(T), _mixed_krylov_bound(T, solve.equation.tolerance))
+end
+
 function _mixed_project_candidate!(
     input::NTuple{3,Array{T,D}},
     op::MixedShockOperators{D,T},
     w::MixedHallProjectionWorkspace{D,T},
     controls::_MixedHallProjectionControls,
+) where {D,T}
+    attempt =
+        (krylov_rtol, krylov_atol) ->
+            _mixed_project_attempt!(input, op, w, controls, krylov_rtol, krylov_atol)
+    solve = attempt(_from_exact(T, controls.rtol), _from_exact(T, controls.atol))
+    return _mixed_gate_retry(solve, attempt, T)
+end
+
+function _mixed_project_attempt!(
+    input::NTuple{3,Array{T,D}},
+    op::MixedShockOperators{D,T},
+    w::MixedHallProjectionWorkspace{D,T},
+    controls::_MixedHallProjectionControls,
+    krylov_rtol::T,
+    krylov_atol::T,
 ) where {D,T}
     _mixed_mask!(w.masked, input, op)
     _mixed_constraints!(w.rhs, w.masked, op, w)
@@ -468,8 +502,8 @@ function _mixed_project_candidate!(
         linesearch = false,
         history = false,
         Artol = zero(T),
-        rtol = _from_exact(T, controls.rtol),
-        atol = _from_exact(T, controls.atol),
+        rtol = krylov_rtol,
+        atol = krylov_atol,
         itmax = controls.maxiter,
     )
     _mixed_finite(w.solver.x, "mixed solved multiplier")

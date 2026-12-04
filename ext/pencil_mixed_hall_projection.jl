@@ -370,11 +370,29 @@ end
 
 _mixed_pencil_vector_max(v) = HybridPlasmaPIC._mixed_vector_maxabs(map(parent, v))
 
+# The equation gate and solver statistics are global reductions, so every rank
+# takes the same retry branch (see HybridPlasmaPIC._mixed_gate_retry).
 function _mixed_pencil_project_candidate!(
     input,
     op::DistributedMixedShockOperators{D,T},
     w,
     controls,
+) where {D,T}
+    exact_to = HybridPlasmaPIC._from_exact
+    attempt =
+        (krylov_rtol, krylov_atol) ->
+            _mixed_pencil_project_attempt!(input, op, w, controls, krylov_rtol, krylov_atol)
+    solve = attempt(exact_to(T, controls.rtol), exact_to(T, controls.atol))
+    return HybridPlasmaPIC._mixed_gate_retry(solve, attempt, T)
+end
+
+function _mixed_pencil_project_attempt!(
+    input,
+    op::DistributedMixedShockOperators{D,T},
+    w,
+    controls,
+    krylov_rtol::T,
+    krylov_atol::T,
 ) where {D,T}
     fields, masked = map(parent, input), map(parent, w.masked)
     HybridPlasmaPIC._mixed_mask!(masked, fields, op)
@@ -392,8 +410,8 @@ function _mixed_pencil_project_candidate!(
         linesearch = false,
         history = false,
         Artol = zero(T),
-        rtol = HybridPlasmaPIC._from_exact(T, controls.rtol),
-        atol = HybridPlasmaPIC._from_exact(T, controls.atol),
+        rtol = krylov_rtol,
+        atol = krylov_atol,
         itmax = controls.maxiter,
         timemax = Inf,
     )
