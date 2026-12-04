@@ -538,9 +538,18 @@ function IonizingElectrostaticPIC(
         throw(ArgumentError("use neutral_streams or neutral_velocity for the target distribution"))
     history = streams === nothing ? nothing : _ionizing_es_stream_history(length(streams))
     impact_recoil === nothing ||
-        (streams === nothing && elastic_neutral === nothing &&
-         recombination === nothing && reuse_products === false && residence_budget === nothing) ||
-        throw(ArgumentError("finite-mass impact requires one cold target and its own reaction source"))
+        (
+            streams === nothing &&
+            elastic_neutral === nothing &&
+            recombination === nothing &&
+            reuse_products === false &&
+            residence_budget === nothing
+        ) ||
+        throw(
+            ArgumentError(
+                "finite-mass impact requires one cold target and its own reaction source",
+            ),
+        )
     impact = _ionizing_es_impact_setup(T, impact_recoil, drift, factors)
     _validate_collisional_rng(rng)
     elastic = _ionizing_es_elastic_setup(T, elastic_neutral, rng, g.L)

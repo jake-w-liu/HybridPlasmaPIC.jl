@@ -574,10 +574,19 @@ function YeeElectromagneticPIC(
     sigma = _yl_source_scalar("left_plate_charge", left_plate_charge, T)
     speed = _require_finite_positive_real("c", c, T)
     if particle_boundary in (:specular, :mixed) && conductive_layer !== nothing
-        throw(ArgumentError("$particle_boundary electromagnetic walls require conductive_layer=nothing"))
+        throw(
+            ArgumentError(
+                "$particle_boundary electromagnetic walls require conductive_layer=nothing",
+            ),
+        )
     end
     specular = _ye_reflecting_configuration(
-        T, particle_boundary, normal_restitution, max_wall_contacts, wall_laws, wall_seed,
+        T,
+        particle_boundary,
+        normal_restitution,
+        max_wall_contacts,
+        wall_laws,
+        wall_seed,
     )
     fields, candidate = YeeFields(g), YeeFields(g)
     impulse() = ntuple(c -> zeros(T, length(fields.E[c])), 3)

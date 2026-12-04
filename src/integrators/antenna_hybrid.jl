@@ -38,16 +38,12 @@ function _linear_envelope(envelope, ::Type{T}, owner) where {T}
     envelope isa NamedTuple &&
         length(envelope) == 2 &&
         haskey(envelope, :times) &&
-        haskey(envelope, :gains) ||
-        throw(ArgumentError("$owner requires times and gains"))
+        haskey(envelope, :gains) || throw(ArgumentError("$owner requires times and gains"))
     times, gains = envelope.times, envelope.gains
     times isa Union{Tuple,AbstractVector} &&
         gains isa Union{Tuple,AbstractVector} &&
-        length(times) == length(gains) >= 2 || throw(
-        ArgumentError(
-            "$owner requires equal time and gain lists with at least two knots",
-        ),
-    )
+        length(times) == length(gains) >= 2 ||
+        throw(ArgumentError("$owner requires equal time and gain lists with at least two knots"))
     all(t -> t isa Real && t >= 0, times) ||
         throw(ArgumentError("$owner times must be nonnegative"))
     times = _linear_envelope_values(times, "times", T, owner)

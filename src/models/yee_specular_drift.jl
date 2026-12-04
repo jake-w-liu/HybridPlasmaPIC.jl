@@ -2,7 +2,17 @@ _ye_reflected_normal(normal, ::Nothing, face) = -normal
 _ye_reflected_normal(normal, coefficients::NTuple{2,_YeeLayerQ}, face) =
     -coefficients[face] * normal
 
-function _ye_mixed_plate_departure(::Type{T}, mixed, marker, step, ordinal, face, normal, tangent, mass) where {T}
+function _ye_mixed_plate_departure(
+    ::Type{T},
+    mixed,
+    marker,
+    step,
+    ordinal,
+    face,
+    normal,
+    tangent,
+    mass,
+) where {T}
     Q = _exact_rational
     law = mixed.laws[face]
     if law isa Symbol
@@ -20,7 +30,11 @@ function _ye_mixed_plate_departure(::Type{T}, mixed, marker, step, ordinal, face
     lane_rng(c) = Random.Xoshiro(_combine_seed(seed, UInt64(c)))
     temperature = map(Q, law.temperature)
     speed = _ye_thermal_normal(
-        T, _ye_thermal_open_uniform(lane_rng(1)), temperature[1], mass, "thermal wall",
+        T,
+        _ye_thermal_open_uniform(lane_rng(1)),
+        temperature[1],
+        mass,
+        "thermal wall",
     )
     outgoing = ntuple(Val(2)) do c
         _ye_thermal_tangent(T, lane_rng(c + 1), temperature[c+1], mass, "thermal wall")
@@ -68,28 +82,39 @@ function _ye_record_reflected_contact!(contacts, marker, hit, mass, stored, posi
 end
 
 function _ye_record_reflected_contact!(
-    contacts::Vector{_YeeEMMixedReflectionContact}, marker, hit, mass, stored, position_rounding,
+    contacts::Vector{_YeeEMMixedReflectionContact},
+    marker,
+    hit,
+    mass,
+    stored,
+    position_rounding,
 )
     velocity = stored === nothing ? hit.departure : stored
     impulse = map((u, v) -> mass * (u - v), hit.incoming, velocity)
     heat = mass * (sum(abs2, hit.incoming) - sum(abs2, hit.departure)) / 2
     rounding = mass * (sum(abs2, velocity) - sum(abs2, hit.departure)) / 2
-    contact = merge(marker, (
-        side = hit.face == 1 ? :left : :right,
-        elapsed = hit.elapsed,
-        wall_momentum = impulse[1],
-        position_rounding = position_rounding,
-    ))
-    push!(contacts, (
-        contact = contact,
-        ordinal = hit.ordinal,
-        incoming = hit.incoming,
-        ideal_outgoing = hit.departure,
-        stored_outgoing = stored,
-        wall_impulse = impulse,
-        wall_heat = heat,
-        velocity_rounding_work = rounding,
-    ))
+    contact = merge(
+        marker,
+        (
+            side = hit.face == 1 ? :left : :right,
+            elapsed = hit.elapsed,
+            wall_momentum = impulse[1],
+            position_rounding = position_rounding,
+        ),
+    )
+    push!(
+        contacts,
+        (
+            contact = contact,
+            ordinal = hit.ordinal,
+            incoming = hit.incoming,
+            ideal_outgoing = hit.departure,
+            stored_outgoing = stored,
+            wall_impulse = impulse,
+            wall_heat = heat,
+            velocity_rounding_work = rounding,
+        ),
+    )
     return heat - rounding
 end
 
@@ -98,7 +123,12 @@ function _ye_record_reflection_leg!(legs::Vector{_YeeEMReflectionLeg}, geometry,
     return nothing
 end
 
-function _ye_record_reflection_leg!(legs::Vector{_YeeEMMixedReflectionLeg}, geometry, normal, tangent)
+function _ye_record_reflection_leg!(
+    legs::Vector{_YeeEMMixedReflectionLeg},
+    geometry,
+    normal,
+    tangent,
+)
     push!(legs, merge(geometry, (velocity = (normal, map(_exact_rational, tangent)...),)))
     return nothing
 end
@@ -277,7 +307,8 @@ function _ye_specular_drift!(
                 break
             end
             if previous !== nothing
-                contacts isa Union{Vector{_YeeEMMultiReflectionContact},Vector{_YeeEMMixedReflectionContact}} ||
+                contacts isa
+                Union{Vector{_YeeEMMultiReflectionContact},Vector{_YeeEMMixedReflectionContact}} ||
                     throw(ArgumentError("multiple contacts require a multi-reflection receipt"))
                 accumulated_loss += _ye_record_reflected_contact!(
                     contacts,
@@ -294,7 +325,15 @@ function _ye_specular_drift!(
             else
                 ordinal = hit_count + 1
                 departure, next_tangent = _ye_mixed_plate_departure(
-                    T, mixed, marker, step, ordinal, face, normal, tangent, Q(ps.m),
+                    T,
+                    mixed,
+                    marker,
+                    step,
+                    ordinal,
+                    face,
+                    normal,
+                    tangent,
+                    Q(ps.m),
                 )
                 previous = (
                     face = face,
@@ -319,8 +358,10 @@ function _ye_specular_drift!(
     _yee_store_transverse_impulse!(out, transverse, T)
     legs === nothing && return contacts
     if mixed !== nothing
-        return (contacts = contacts::Vector{_YeeEMMixedReflectionContact},
-                legs = legs::Vector{_YeeEMMixedReflectionLeg})
+        return (
+            contacts = contacts::Vector{_YeeEMMixedReflectionContact},
+            legs = legs::Vector{_YeeEMMixedReflectionLeg},
+        )
     end
     return (contacts = contacts::Vector{_YeeEMMultiReflectionContact}, legs = legs)
 end
@@ -346,7 +387,12 @@ function _ye_specular_snapshot(
         _YeeEMRestitutionReceipt{T}(time, opening, positions, velocities, contacts)
     elseif contacts isa _YeeEMMixedReflectionTrace
         _YeeEMMixedReflectionReceipt{T}(
-            time, opening, positions, velocities, contacts.contacts, contacts.legs,
+            time,
+            opening,
+            positions,
+            velocities,
+            contacts.contacts,
+            contacts.legs,
         )
     else
         _YeeEMMultiReflectionReceipt{T}(

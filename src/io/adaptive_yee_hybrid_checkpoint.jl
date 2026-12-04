@@ -135,7 +135,10 @@ function _ayhym_configuration(
         if envelope !== nothing
             configuration = (;
                 configuration...,
-                electron_heat_envelope = (times = Tuple(envelope.times), gains = Tuple(envelope.gains)),
+                electron_heat_envelope = (
+                    times = Tuple(envelope.times),
+                    gains = Tuple(envelope.gains),
+                ),
             )
         end
     end
@@ -250,7 +253,16 @@ function _ayhym_checkpoint_density(phase, policy::AdaptiveYeePathIonDensity, top
     return nothing
 end
 
-function _ayhym_checkpoint_heat(heat, count, joule_work, stationary, transfer, external_heat, dt, step)
+function _ayhym_checkpoint_heat(
+    heat,
+    count,
+    joule_work,
+    stationary,
+    transfer,
+    external_heat,
+    dt,
+    step,
+)
     heat isa _AYHYMElectronHeat &&
         length(heat.energy) == length(heat.deposited) == count &&
         all(q -> isfinite(q) && q >= 0, heat.energy) &&
@@ -474,10 +486,15 @@ function _ayhym_fixed_checkpoint_candidate(
         if heat !== nothing
             energy = heat.previous::Vector{_CompositeQ}
             resistive = operator._resistivity !== nothing
-            electron_heat, transfer =
-                _ayhym_advance_heat(
-                    copy(energy), solved, diffusion, resistive, external_heat, dt, phase.step,
-                )
+            electron_heat, transfer = _ayhym_advance_heat(
+                copy(energy),
+                solved,
+                diffusion,
+                resistive,
+                external_heat,
+                dt,
+                phase.step,
+            )
         end
     end
     candidate = _ayhym_phase(phase.time, phase.step, solved, previous, electron_heat, transfer)

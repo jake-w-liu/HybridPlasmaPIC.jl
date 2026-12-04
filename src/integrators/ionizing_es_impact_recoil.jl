@@ -132,7 +132,12 @@ function _ionization_candidate_probability(
 end
 
 function _ionization_candidate_probability(
-    batch::_IonizationTabulatedImpact{T}, velocity, me, Eiz, rate, dt,
+    batch::_IonizationTabulatedImpact{T},
+    velocity,
+    me,
+    Eiz,
+    rate,
+    dt,
 ) where {T}
     frame = batch.frame
     speed_squared = _ionizing_es_impact_speed_squared(frame, velocity)
@@ -281,7 +286,9 @@ function _ionization_prepare_events(
 end
 
 function _ionization_prepare_events(
-    batch::_IonizationTabulatedImpact{T}, work::_IonizingESImpactWork{T}, args...,
+    batch::_IonizationTabulatedImpact{T},
+    work::_IonizingESImpactWork{T},
+    args...,
 ) where {T}
     return _ionization_prepare_events(batch.frame, work, args...)
 end

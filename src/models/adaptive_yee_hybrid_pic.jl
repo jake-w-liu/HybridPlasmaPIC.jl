@@ -941,7 +941,10 @@ function AdaptiveYeeHybridPIC(
     diffusion = _ayhym_heat_diffusion(coupling.mesh, stored_dt, electron_diffusivity, flux_cap)
     heat_envelope = _ayhym_heat_envelope(electron_heat_envelope, T)
     external_heat = _ayhym_external_heating(
-        coupling.mesh, stored_dt, electron_heat_power_density, heat_envelope,
+        coupling.mesh,
+        stored_dt,
+        electron_heat_power_density,
+        heat_envelope,
     )
     diffusion !== nothing &&
         heat === nothing &&
@@ -1041,7 +1044,13 @@ function _ayhym_advance(context::_AdaptiveYeeHybridContext, controls, stored_dt)
     candidate_heat, transfer =
         heat === nothing ? (nothing, nothing) :
         _ayhym_advance_heat(
-            heat.energy, solved, diffusion, resistive, external_heat, stored_dt, next_step,
+            heat.energy,
+            solved,
+            diffusion,
+            resistive,
+            external_heat,
+            stored_dt,
+            next_step,
         )
     candidate = _ayhym_phase(next_time, next_step, solved, previous, candidate_heat, transfer)
     return _AdaptiveYeeHybridContext(
