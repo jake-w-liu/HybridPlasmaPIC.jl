@@ -9,8 +9,9 @@ keeps its separate role in upwind enthalpy.
 Pass a left/right pair through `electron_thermal_bath`. Each side is either
 `nothing` for an insulated face, a named tuple with heat transfer coefficient
 and positive bath temperature, or `(outward_flux = value,)`. The values are
-uniform over each face and constant in time. A zero coefficient or flux
-disables that side.
+uniform over each face. The prescribed flux may be constant or affine in
+physical source time. A zero Robin coefficient or constant zero flux disables
+that side.
 Both sides disabled retain the insulated checkpoint policy.
 
 ```julia
@@ -73,6 +74,39 @@ The ideal face heat over accepted duration `h` is `q * total_face_area * h`.
 The represented heat records the difference across the actual pressure-rate
 rounding, using the same signed convention as the Robin receipt.
 
+### Affine prescribed heat flux
+
+For serial `OpenHallHybrid`, specify the value as
+`(outward_flux=(intercept=q0, slope=q1),)`. For example
+
+```julia
+electron_thermal_bath = (
+    (outward_flux=(intercept=0.25, slope=-0.5),),
+    nothing,
+)
+```
+
+The stored coefficients give `q(t) = q0 + q1*t` in exact accumulated source
+time from initialization. Time adds the accepted represented durations,
+including when the public clock rounds. Each coarse RK4 trial uses its
+original interval, and each fine half uses its own opening, midpoint and
+closing source times. Only the accepted fine halves add wall heat to the
+ledger. A zero slope selects the constant or insulated configuration.
+The [native-pencil solver](DISTRIBUTED_MIXED_HALL_PIC.md#affine-electron-heat-flux)
+accepts the same affine profile and samples it at its four projected RK4 stages.
+
+For face area `A` over the accepted interval `[a,b]`, the net ideal outward
+heat is exactly `A*(b-a)*(q(a)+q(b))/2`. With a sign change the separate
+nonnegative inward and outward entries integrate the stage samples with
+their accepted RK4 weights. They are stage quadratures across the sign
+change. The represented heat and signed storage defect still measure the
+actual pressure-rate rounding.
+
+For the example above, a normalized interval from 0 to 1 with one dyadic
+segment has zero net ideal heat. Its accepted pair of RK4 halves contributes
+exactly `A/16` to each unsigned ledger. A zero crossing between stage nodes
+requires a separate comparison against the weighted stage samples.
+
 ## Heat, entropy and restart
 
 `open_hall_diagnostics(model).electron_pressure.bath` gives last-step and
@@ -105,7 +139,7 @@ requires the same fixed geometry, bath and interior diffusion configuration,
 and validates the signed and cumulative energy balances before publication.
 Insulated schemas 1–3 keep their existing payloads.
 
-A prescribed face selects schema 5 for scalar or disabled interior
+A constant prescribed face selects schema 5 for scalar or disabled interior
 conduction. A fixed-axis conductivity tuple uses schema 6, and the
 field-aligned named tuple uses schema 7 with either boundary policy.
 Restore requires the fixed fluxes and verifies signed last
@@ -114,3 +148,13 @@ source time. The full boundary and pressure energy receipts still close
 after adding ideal net outward heat. Runtime qualification includes
 independent insulated, mixed and prescribed modes, flux exhaustion and
 retry, continuation and whole-step cost.
+
+An affine face selects schema 15 with CIC or 16 with TSC, including with
+fixed-axis or field-aligned interior conduction. Restore binds the
+coefficients, reproduces the separate latest stage quadratures from the
+saved dyadic level and exact source interval, and checks cumulative net
+work against the analytic integral from initialization. Cumulative
+inward and outward totals retain the accepted stage quadratures from
+earlier steps. Hosted qualification should include sign changes between
+stage nodes, nonzero pressure-rate rounding, a rejected coarse trial,
+opposite face laws and raw/archive replay after variable durations.

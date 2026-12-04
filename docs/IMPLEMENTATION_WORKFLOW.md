@@ -49,7 +49,9 @@ minimum Julia and 1,709 seconds on latest. Its remaining files spent 1,101
 and 1,128 seconds. Group 13 runs the pair together because the field suite
 uses the midpoint fixture. These two splits preserve the complete unsharded
 file order and give a 38-job full-workflow matrix. Actual post-split hosted
-durations remain to be measured.
+durations remain to be measured. The next 41-job matrix separates three
+distributed FFT jobs from the real MPI smoke jobs and retains the six
+physical-pencil model jobs at 2, 4 and 8 ranks on both Julia channels.
 [Minimum Julia timing](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47149683736/job/144407364538) · [Latest Julia timing](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47149683736/job/144407363880).
 [Minimum Julia group 1](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47149683736/job/144407364491) · [Latest Julia group 1](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47149683736/job/144407363637).
 

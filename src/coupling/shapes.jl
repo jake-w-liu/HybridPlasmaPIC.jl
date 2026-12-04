@@ -176,11 +176,29 @@ end
     i0 = floor(Int, s)
     return (i0, _cic_weights(s, i0))
 end
+
+@inline _tsc_square(::_DefaultScalarOps, value) = value^2
+@inline _tsc_square(ops::_ScalarOps, value) = _scalar_mul(ops, value, value)
+
+@inline function _tsc_weights(
+    s::T,
+    integer_center::Integer,
+    ops::_ScalarOps = _DefaultScalarOps(),
+) where {T}
+    δ = _scalar_sub(ops, s, integer_center)
+    half = T(0.5)
+    left = _scalar_sub(ops, half, δ)
+    right = _scalar_add(ops, half, δ)
+    return (
+        _scalar_mul(ops, half, _tsc_square(ops, left)),
+        _scalar_sub(ops, T(0.75), _tsc_square(ops, δ)),
+        _scalar_mul(ops, half, _tsc_square(ops, right)),
+    )
+end
+
 @inline function _stencil1d(::TSC, s::T) where {T}
     c = round(Int, s)
-    δ = s - c
-    half = T(0.5)
-    return (c - 1, (half * (half - δ)^2, T(0.75) - δ^2, half * (half + δ)^2))
+    return (c - 1, _tsc_weights(s, c))
 end
 
 # Bounded CIC uses the closed physical interval [0,L]. Its exact coordinate is

@@ -16,10 +16,13 @@ struct _CUDAESGrid
     gain::Float64
 end
 
-mutable struct _ResidentCUDAElectrostatic{F,C} <: _CH.CUDAElectrostaticStepper
+const _CESShape = Union{_CH.CIC,_CH.TSC}
+
+mutable struct _ResidentCUDAElectrostatic{F,C,S<:_CESShape} <: _CH.CUDAElectrostaticStepper
     const g::_CUDAESGrid
     const dt::Float64
     const background::Float64
+    const shape::S
     const configuration::C
     const species::Vector{_CHParticle}
     const kicks::Vector{Float64}
@@ -46,6 +49,8 @@ _ces_motion(n) = _CUDAESMotion(_ch_float(n), _ch_float(n))
 _ces_arrays(f::_CUDAESFields) = (f.rho, f.Ex)
 _ces_arrays(w::_CUDAESMotion) = (w.x, w.vx)
 _ces_scope(f, st) = _ch_scope(f, st.context, st.stream)
+_ces_shape_tag(::_CH.CIC) = :CIC
+_ces_shape_tag(::_CH.TSC) = :TSC
 
 function _ces_acquire(st)
     Threads.atomic_cas!(st.busy, false, true) == false ||
@@ -96,7 +101,7 @@ function _ces_metadata(n, L)
     return metadata.dx, multiplier
 end
 
-function _ces_configuration(g, dt, background, species, kicks)
+function _ces_configuration(g, dt, background, species, kicks, shape)
     return (
         n = g.n,
         L = g.L,
@@ -106,7 +111,7 @@ function _ces_configuration(g, dt, background, species, kicks)
         background_charge = background,
         species = Tuple((ps.q, ps.m) for ps in species),
         half_kick = Tuple(kicks),
-        shape = :CIC,
+        shape = _ces_shape_tag(shape),
         boundary = :periodic,
         field_policy = :poisson_projected_dc_nyquist,
         motion_policy = :synchronized_velocity_verlet,
@@ -119,9 +124,10 @@ function _CH.cuda_electrostatic_stepper(n::Tuple, L::Tuple, species; kwargs...)
 end
 
 """
-    cuda_electrostatic_stepper(n, L, species; dt, background_charge=0)
+    cuda_electrostatic_stepper(n, L, species; dt, background_charge=0, shape=CIC())
 
-Create a periodic resident single-device D1/3V Float64 electrostatic CIC solver.
+Create a periodic resident single-device D1/3V Float64 electrostatic solver
+with matched CIC or TSC charge deposition and electric force gathering.
 Every positive step advances synchronized positions, velocities and fields
 with velocity Verlet and an actual resident cuFFT Poisson solve. The electric
 operator projects grid DC and even-grid Nyquist modes; both remain in stored
@@ -133,12 +139,14 @@ function _CH.cuda_electrostatic_stepper(
     species::AbstractVector;
     dt::Real,
     background_charge::Real = 0,
+    shape = _CH.CIC(),
 )
     Sys.WORD_SIZE == 64 || throw(ArgumentError("CUDA electrostatic requires a 64-bit Julia host"))
     length(n) == length(L) == 1 && n[1] isa Integer && L[1] isa Float64 ||
         throw(ArgumentError("CUDA electrostatic requires one integer count and Float64 length"))
     2 <= n[1] <= _CH_INDEX_LIMIT ||
         throw(ArgumentError("CUDA electrostatic grid exceeds its D1 index domain"))
+    shape isa _CESShape || throw(ArgumentError("CUDA electrostatic supports CIC() or TSC()"))
     _ch_positive("electrostatic L", only(L))
     h = _ch_positive("electrostatic dt", _ch_duration(dt))
     background = _ces_signed(background_charge, "background charge")
@@ -175,7 +183,8 @@ function _CH.cuda_electrostatic_stepper(
                 g,
                 h,
                 background,
-                _ces_configuration(g, h, background, owners, kicks),
+                shape,
+                _ces_configuration(g, h, background, owners, kicks, shape),
                 owners,
                 kicks,
                 counts,
@@ -226,6 +235,8 @@ end
 function _ces_storage(st, species; bound = true)
     _CH._boris_accuracy_mode() ||
         throw(ArgumentError("CUDA electrostatic requires nearest rounding and gradual underflow"))
+    st.configuration.shape === _ces_shape_tag(st.shape) ||
+        throw(ArgumentError("CUDA electrostatic shape differs from its configured binding"))
     species isa AbstractVector && axes(species, 1) == Base.OneTo(length(st.species)) ||
         throw(ArgumentError("CUDA electrostatic requires its bound ordered populations"))
     all(length(a) == length(st.species) for a in (st.counts, st.binding, st.motion, st.kicks)) ||
@@ -319,13 +330,14 @@ end
 function _ces_solve!(st, field, positions, species)
     g = st.g
     n, L, dx = only(g.n), only(g.L), only(g.dx)
+    deposit_label = st.shape isa _CH.CIC ? "electrostatic CIC deposit" : "electrostatic TSC deposit"
     fill!(field.rho, st.background)
     for (x, ps) in zip(positions, species)
         _ch_zero(ps.q) && continue
         fill!(st.raw, 0.0)
         _ch_launch!(
             st,
-            "electrostatic CIC deposit",
+            deposit_label,
             _ces_deposit!,
             length(x),
             st.raw,
@@ -334,6 +346,7 @@ function _ces_solve!(st, field, positions, species)
             L,
             dx,
             n,
+            st.shape,
         )
         _ch_launch!(
             st,
@@ -430,6 +443,7 @@ function _CH.step!(
                     L,
                     dx,
                     n,
+                    st.shape,
                 )
             end
             _ces_solve!(st, st.candidate, (w.x for w in st.motion), species)
@@ -446,6 +460,7 @@ function _CH.step!(
                     L,
                     dx,
                     n,
+                    st.shape,
                 )
             end
             binding = [

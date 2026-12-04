@@ -370,9 +370,9 @@ The opening Boris half-kick sets the drift velocity `u`. Starting at `x`,
 a contact with wall coordinate `b` occurs at the exact elapsed time
 `(b - x)/uₓ`. The normal velocity changes sign at contact. The remaining
 drift travels in the opposite direction with the same transverse velocity.
-Each marker can reflect at most once in the step. A contact exactly at the
-closing time, a second contact, or a final center that rounds onto a plate
-rejects the complete step.
+By default each marker can reflect at most once in the step. A contact
+exactly at the closing time, a second contact, or a final center that
+rounds onto a plate rejects the complete step.
 
 The incoming and outgoing pieces share the exact wall position and use the
 once-rounded interior closing center for deposition. For a marker of charge
@@ -421,7 +421,8 @@ The coefficients use grid precision and lie in `(0, 1]`. One uses the
 elastic sign flip on that face. Zero is excluded because the continued
 drift requires strictly inward motion. A nonunit input must remain
 distinct from one after conversion. An outgoing speed that rounds to
-zero, a contact exactly at closing time, a second wall hit, or a final
+zero, a contact exactly at closing time, a second wall hit under the default
+one-contact limit, or a final
 center that rounds onto a plate rejects the whole step. The same closed
 PEC and no-layer configuration applies as for elastic reflection.
 
@@ -452,3 +453,105 @@ matches both represented coefficients and recomputes the contact receipts,
 currents, final fields, and closing particles from the original opening
 fields, positions and velocities. An omitted coefficient pair or `(1, 1)`
 uses the original elastic schema 10.
+
+### Bounded multiple wall contacts
+
+Set `max_wall_contacts` to a positive integer above one with
+`particle_boundary=:specular`. The limit applies to each marker in each
+external step. This works with elastic reflection and with the existing
+`normal_restitution=(left, right)`. The opening and closing positions
+remain strictly interior, including after closing-position rounding.
+A wall event exactly at an external step boundary or another contact
+beyond the configured limit causes complete rollback.
+
+Each contact time and departure velocity is exact. For successive
+contacts, the normal velocity `uᵢ` arriving at a face with coefficient
+`eᵢ` leaves as `uᵢ₊₁ = -eᵢ*uᵢ`. The next leg starts at the exact plate
+position. Only the final departure is rounded for the closing half-kick.
+Every exact leg contributes to both transverse current integrals. The
+closing leg uses the once-rounded interior center as its deposition
+endpoint, as in the one-contact map. The longitudinal differences
+telescope to the signed end-to-end cloud difference. The current rows
+still feed a single full Yee field update and the final Boris half-kick.
+
+The ideal wall heat at each contact is `M*(uᵢ²-uᵢ₊₁²)/2` for marker
+mass times weight `M`. It is nonnegative. The sole rounding correction
+is `M*(u_stored²-u_final²)/2`, booked to the last contact. Earlier
+contacts carry exact ideal momentum and zero rounding work. The last
+contact includes the represented velocity correction in its momentum
+entry. Summed over the marker's contacts, ideal heat minus the signed
+rounding correction equals its nonnegative represented kinetic loss.
+The per-face sum can include signed rounding even at an elastic last
+face. The mechanical work of both stationary plates is zero.
+
+`wall.legs` gives the latest ordered drift legs of reflected markers with exact
+opening and closing times, positions, drift normals and deposition
+endpoints. The contact receipts give elapsed times within the external
+step. `stored_outgoing_normal` is present as a value only at the last hit
+of a marker. Its last contact also gives the signed closing-position
+rounding. `wall.represented_kinetic_loss` sums the stored loss across
+the reflected markers.
+
+Raw and archive schema 12 binds the contact limit and the elastic or
+passive law. Restore rebuilds the original opening state, replays the
+ordered legs, checks the complete contact and wall-energy receipts and
+all three stored current rows, and verifies both kicks, the completed
+field and the energy histories. A limit of one retains schema 10 or 11.
+For a three-hit drift check, use unit length, duration `1/8`, opening
+position `1/4` and first-kicked normal velocity `-24`. Elastic contacts
+occur at `1/96`, `5/96` and `9/96`, in left/right/left order. The closing
+position is `3/4` before the final kick. Independently integrate each
+transverse leg and compare the longitudinal endpoint impulse. Also qualify
+unequal restitution with an elastic closing contact, opening and closing
+ties, budget exhaustion and tampered-leg rejection on restart.
+
+### Independent stationary plate laws
+
+Use `particle_boundary=:mixed` and a left/right `wall_laws` pair to
+choose each plate independently. The supported entries are `:specular`,
+`(law=:restitution, coefficient=e)` with `0 < e ≤ 1`, and
+`(law=:thermal, temperature=(Tx, Ty, Tz))` with finite, positive
+temperatures at grid precision. Any diffuse plate requires `wall_seed`.
+For two passive plates omit the seed. Use this configuration with closed
+PEC fields and no conductive layer, capture or inflow. Every marker
+opens and closes in the strict interior and can have at most
+`max_wall_contacts` strict interior-time contacts per step.
+
+```julia
+st = YeeElectromagneticPIC(g; shape=YeeTriangularCloud(a),
+    particle_boundary=:mixed, max_wall_contacts=4, wall_seed=71,
+    wall_laws=((law=:thermal, temperature=(0.2, 0.1, 0.1)),
+               (law=:restitution, coefficient=0.75)))
+```
+
+A diffuse plate samples an inward flux Maxwellian normal and two
+centered Gaussian tangents. The represented samples use the kinetic
+thermal inflow scaling with particle mass. The random address includes
+the accepted step, population, opening slot and marker ID, contact
+ordinal, plate and Cartesian lane. Failed attempts and retries have no
+live RNG to advance. Passive contacts change only the exact normal.
+Each leg integrates both transverse currents from its own drift
+velocity. The longitudinal cloud differences still telescope from the
+opening to the stored closing center. This current drives the full-step
+Yee update between the two half-kicks.
+
+For a marker of mass times weight `M`, a contact gives the wall the
+signed heat `M*(|u_in|²-|u_out|²)/2` and vector impulse
+`M*(u_in-u_out)` before the final store correction. The diffuse departure
+uses the admitted represented samples in these expressions. Heat can
+have either sign. The last contact records the signed kinetic correction
+from rounding the final normal drift velocity for the closing kick. Each
+tangent already comes from a represented opening velocity or thermal
+sample and carries straight into that kick. The reported final impulse
+uses the actual stored drift velocity. The two stationary plates have
+zero mechanical work. The contact receipt is separate from field
+current work and the closing kick's kinetic change.
+
+Raw and archive schema 13 binds the individual laws, contact limit,
+seed and, for diffuse sampling, RNG runtime. Restore replays the latest
+opening snapshot at the saved accepted step, checking every full-vector
+contact and leg, all three current rows, both kicks, the closing field
+and the energy history. It requires the same wall configuration. Pending
+qualification includes diffuse heating and cooling, a diffuse-to-passive
+flight with changing transverse current, signed ties and rejected
+contact budgets, seed replay, and tampered-contact rejection.

@@ -2,8 +2,8 @@
 
 `metal_electrostatic_stepper` advances periodic electrostatic kinetic
 particles on one Apple GPU. It uses Float32, one spatial coordinate,
-three velocity components, nodal CIC charge, a matching piecewise-constant
-electric face gather, and synchronized velocity Verlet. The model accepts
+three velocity components, nodal CIC or TSC charge, a matched electric face
+gather, and synchronized velocity Verlet. The model accepts
 a nonempty ordered collection of positive, negative or neutral species.
 Each population can be empty. A uniform fixed background charge is optional.
 The normalized electric permittivity is one.
@@ -22,7 +22,7 @@ private(a::Vector{T}) where {T} = Metal.MtlArray{T,1,Metal.PrivateStorage}(a)
 electrons = ParticleSet{1,Float32}(map(private, p.x), map(private, p.v),
     private(p.weight), private(p.id), private(p.tag), p.q, p.m)
 st = metal_electrostatic_stepper((N,), (L,), electrons;
-    dt=1.0f-3, background_charge=1.0f0)
+    dt=1.0f-3, background_charge=1.0f0, shape=TSC())
 init!(st)
 step!(st)
 budget = metal_electrostatic_host_diagnostics(st)
@@ -34,10 +34,12 @@ to the caller's accuracy and stability analysis.
 ## Device field solve and particle motion
 
 Node `i` stores `rho[i]`. Edge `i` stores `Ex[i]` between nodes `i` and `i+1`.
-All components use `N` entries with periodic indexing. Each particle adds
-the represented charge factor `q*w` divided by `dx` to its two neighboring
-nodes with CIC weights. Fixed background and the complete raw charge stay
-in the stored node array.
+All components use `N` entries with periodic indexing. Each particle
+scatters the represented charge factor `q*w` divided by `dx`. The default
+`shape=CIC()` uses two neighboring nodes and the matched top-hat face
+gather. `shape=TSC()` uses three quadratic nodal weights and linear face
+weights. Fixed background and the complete raw charge stay in the stored
+node array.
 
 The field satisfies the projected periodic Gauss equation
 `(Ex[i]-Ex[i-1])/dx = rho[i]-mean(rho)` in exact arithmetic.
@@ -66,18 +68,39 @@ coefficient before its single Float32 rounding.
 
 ## Seam current and work
 
-The allowed represented physical drift is strictly less than half a cell.
-An accepted trajectory crosses at most one checked logical interface.
-Both charge snapshots use the same position-to-CIC map as the current
-scatter. The periodic wind shifts only the integer cell in the lifted
-endpoint. Each local piece from fraction `a` to `b` deposits
-`Ix = q*w*(b-a)` to its face. The endpoint impulses cancel at a crossed
-node, including the seam. In exact arithmetic on the represented
-geometry and shared stored charge amplitude,
+The represented physical drift is strictly less than half a cell.
+Both charge snapshots and the current use the same position-to-cell map.
+The periodic wind shifts the closing integer label by `N` before
+the path is integrated. CIC splits at one crossed nodal interface and a
+local piece from fraction `a` to `b` contributes `q*w*(b-a)` to its face.
+
+For TSC, write the logical position as `s = c + δ`, where the nearest
+node `c` defines a chart with `-1/2 ≤ δ < 1/2`. The face weights are
+`1/2-δ` at face `c-1` and `1/2+δ` at face `c`. An exact chart tie
+selects the next chart, with the same nonzero charge and face weights
+from either side. For a local piece from `a` to `b`, the impulse on each
+face is the represented charge times `(b-a)*(F(a)+F(b))/2`, where `F`
+is that face's linear weight. This is the integral of the face hat. It
+uses endpoint values rather than subtracting two separately rounded
+quadratic primitives. A flight can cross at most one chart boundary.
+Across adjacent charts the represented logical displacement must be
+strictly less than one cell and have the sign of the physical drift.
+A same-chart nonzero path also checks that sign. A represented zero path
+contributes zero. Repeated wrapped nodes or faces on a two-node grid
+receive all their contributions.
+
+For a nodal shape `S_i` and face weight `F_i` in logical coordinates,
+`dS_i/ds = F_(i-1) - F_i`. The face weights sum to one, giving
+`sum(Ix) = q*w*(s_lifted_new - s_old)`. In exact arithmetic on the
+represented geometry and shared charge amplitude,
 
 ```text
 rho_new[i] - rho_old[i] + (Ix[i]-Ix[i-1])/dx = 0 .
 ```
+
+The device materializes the integrals and deposits in checked Float32.
+The represented array identities carry arithmetic and atomic summation
+rounding.
 
 The electrostatic solver constructs the new field from the actual new
 charge. The saved impulse measures the compatible longitudinal field
@@ -109,7 +132,8 @@ hot evolution. Explicit snapshots, diagnostics and persistence transfer
 the stored arrays on request.
 
 `save_checkpoint(path, st)` and `archive_run(path, st; rng_seed=...)` use
-distinct schema 1. The payload retains the actual synchronized positions,
+schema 1 for CIC and schema 2 for TSC. The payload requires a destination
+with its bound shape and retains the actual synchronized positions,
 velocities, provenance and field arrays, prior accepted fields and
 longitudinal velocities, actual last impulse, geometry, fixed policy
 and clock. The archive seed supplies provenance. The model owns no RNG.
@@ -119,7 +143,8 @@ the deterministic device Gauss scan from the saved charge in scratch and
 requires each electric field to match. It publishes the stored fields and
 velocities after validation and synchronization.
 
-Real Metal kernel lowering, numerical accuracy, late rollback,
-continuation and storage/throughput qualification remain required.
-The supported source covers one device, fixed-step periodic D1, CIC,
-native-range Float32 and nonrelativistic electrostatics.
+Real Metal qualification remains required for kernel lowering, independent
+charge and current references, both seam signs, chart ties, a zero path,
+two-node aliasing, late rollback, shape-matched continuation and
+storage/throughput. The source covers one device, fixed-step periodic D1,
+CIC and TSC, native-range Float32 and nonrelativistic electrostatics.

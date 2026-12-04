@@ -206,6 +206,7 @@ include("slab_gyrokinetic_pairs.jl")
                       field_rtol=sqrt(eps(T)), field_atol=0,
                       pitch_collision_rate=0, pair_collision_rate=0, pair_collision_weighting=:equal,
                       pair_collision_populations=nothing, collision_rng=nothing,
+                      pair_collision_law=:default,
                       mirror_amplitude=0, mirror_y_amplitude=0,
                       permeability=nothing, ampere_atol=0,
                       electromagnetic_gyroaverage=:finite_larmor,
@@ -222,8 +223,10 @@ enable local test-particle pitch diffusion at fixed gyrocentre position and
 local magnetic magnitude, for either geometry and field response.
 A positive `pair_collision_rate` uses cell-local, equal-weight conservative
 pair relaxation with an explicit Xoshiro. Electromagnetic pairs require
-`electromagnetic_gyroaverage=:zero_larmor` and exchange perpendicular energy
-at fixed canonical parallel momentum.
+`electromagnetic_gyroaverage=:zero_larmor` for perpendicular energy exchange.
+With finite Larmor averaging, `pair_collision_law=:fixed_ring_parallel`
+exchanges canonical parallel velocities between equal-weight markers of one
+population whose exact nonzero ring rows agree.
 `pair_collision_weighting=:weighted` allows unequal positive weights within
 a population in constant and mirror guides. With a positive pair rate and
 an explicit Xoshiro, `pair_collision_populations=(i, j)` selects one interspecies
@@ -548,13 +551,17 @@ function _sg_geometry(st)
         length(pair.cells) == length(pair.order) == pair_count ||
             throw(DimensionMismatch("gyrokinetic pair grouping workspace geometry changed"))
         opening = pair.opening
-        if opening !== nothing
+        if opening isa _SlabEMPairInputs
             length(opening.X) == N == length(opening.mu) && all(
                 k ->
                     length(opening.mu[k]) == st._counts[k] &&
                         all(a -> length(a) == st._counts[k], opening.X[k]),
                 eachindex(st._counts),
             ) || throw(DimensionMismatch("electromagnetic pair source witness geometry changed"))
+        elseif opening isa _SlabEMParallelPairInputs
+            length(opening.canonical) == N &&
+                all(k -> length(opening.canonical[k]) == st._counts[k], eachindex(st._counts)) ||
+                throw(DimensionMismatch("fixed-ring parallel source witness geometry changed"))
         end
     end
     return nothing
@@ -642,6 +649,7 @@ function SlabGyrokineticPIC(
     pair_collision_rate::Real = zero(T),
     pair_collision_weighting::Symbol = :equal,
     pair_collision_populations::Union{Nothing,Tuple{Integer,Integer}} = nothing,
+    pair_collision_law::Symbol = :default,
     collision_rng = nothing,
     mirror_amplitude::Real = zero(T),
     mirror_y_amplitude::Real = zero(T),
@@ -721,6 +729,20 @@ function SlabGyrokineticPIC(
     pair_collision_weighting in (:equal, :weighted) ||
         throw(ArgumentError("gyrocentre pair collision weighting must be :equal or :weighted"))
     weighted_pair = pair_collision_weighting === :weighted
+    pair_collision_law in (:default, :fixed_ring_parallel) ||
+        throw(ArgumentError("gyrocentre pair law must be :default or :fixed_ring_parallel"))
+    parallel_exchange = pair_collision_law === :fixed_ring_parallel
+    if parallel_exchange
+        !iszero(pair_collision_rate) &&
+            permeability !== nothing &&
+            !zero_larmor &&
+            !weighted_pair &&
+            pair_collision_populations === nothing || throw(
+            ArgumentError(
+                "fixed-ring parallel exchange requires finite-Larmor electromagnetic equal-weight same-population pairs",
+            ),
+        )
+    end
     weighted_pair &&
         iszero(pair_collision_rate) &&
         throw(ArgumentError("weighted gyrocentre pairs require a positive pair collision rate"))
@@ -738,9 +760,10 @@ function SlabGyrokineticPIC(
             throw(ArgumentError("enable a single gyrocentre collision policy"))
         permeability === nothing ||
             zero_larmor ||
+            parallel_exchange ||
             throw(
                 ArgumentError(
-                    "electromagnetic pair relaxation requires an explicit zero-Larmor gyroaverage",
+                    "electromagnetic pairs require explicit zero-Larmor averaging or fixed-ring parallel exchange",
                 ),
             )
         active_pair = _sg_pair_setup(
@@ -754,6 +777,7 @@ function SlabGyrokineticPIC(
             weighted_pair,
             pair_collision_populations,
             zero_larmor,
+            parallel_exchange,
         )
         nothing, active_pair
     end
@@ -1873,13 +1897,22 @@ function _sg_publish!(
     end
     if collision_candidate !== nothing
         collision, receipt = collision_candidate
-        if collision isa _SlabPairRelaxation && collision.opening !== nothing
-            _sg_em_pair_publish_opening!(
-                collision.opening,
-                map(p -> p.X, st.work.old),
-                st._mu,
-                collision.rng,
-            )
+        if collision isa _SlabPairRelaxation
+            opening = collision.opening
+            if opening isa _SlabEMPairInputs
+                _sg_em_pair_publish_opening!(
+                    opening,
+                    map(p -> p.X, st.work.old),
+                    st._mu,
+                    collision.rng,
+                )
+            elseif opening isa _SlabEMParallelPairInputs
+                _sg_em_parallel_publish_opening!(
+                    opening,
+                    map(p -> p.vpar, st.work.old),
+                    collision.rng,
+                )
+            end
         end
         _sg_publish_collision!(st, collision, collision.trial_rng, receipt)
     end
@@ -2013,10 +2046,12 @@ _sg_collision_receipt(::_SlabPitchDiffusion, first, second, field_change) = _Sla
 # Called only after marker, phase, field, history and RNG validation. Fixed
 # vector lengths and Xoshiro-to-Xoshiro copies leave no preparation here.
 function _sg_publish_collision!(st, collision, rng, report)
-    for k in eachindex(st.owners)
-        copyto!(st.owners[k].mu, collision.mu[k])
-        copyto!(st._mu[k], collision.mu[k])
-        copyto!(st._radius[k], collision.radius[k])
+    if !_sg_parallel_em_pairs(st.pair)
+        for k in eachindex(st.owners)
+            copyto!(st.owners[k].mu, collision.mu[k])
+            copyto!(st._mu[k], collision.mu[k])
+            copyto!(st._radius[k], collision.radius[k])
+        end
     end
     copy!(collision.rng, rng)
     collision.report[] = report
@@ -2114,6 +2149,7 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
         time, count = _validated_step_clock(st.time, st.step, h)
         time > st.time || throw(ArgumentError("gyrokinetic clock must advance at stored precision"))
         w, collision = st.work, _sg_collision(st)
+        parallel_pairs = _sg_parallel_em_pairs(st.pair)
         _sg_copy!(w.old, populations)
         em = st.electromagnetic
         if em !== nothing
@@ -2121,7 +2157,7 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
                 copyto!(w.old[k].vpar, em.canonical[k])
             end
         end
-        radii, moments, opening = if collision === nothing
+        radii, moments, opening = if collision === nothing || parallel_pairs
             (st._radius, st._mu, nothing)
         else
             law = _sg_collision_law(T, collision, h)
@@ -2155,7 +2191,26 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
         _sg_wrap!(w.endpoint, st.g)
         _sg_deposit!(st, w.endpoint, radii, moments)
         report, endpoint_scale = _sg_field_and_scale!(st)
-        collision_receipt = if first_interval === nothing
+        collision_receipt = if parallel_pairs
+            active = st.pair
+            active isa _SlabPairRelaxation ||
+                throw(ArgumentError("fixed-ring parallel exchange lacks its pair workspace"))
+            copy!(active.trial_rng, active.rng)
+            for k in eachindex(w.old)
+                copyto!(w.old[k].vpar, w.endpoint[k].vpar)
+            end
+            probability = _sg_collision_law(T, active, h)
+            receipt = _sg_parallel_ring_pairs!(
+                em::_SlabGyroEM{T},
+                st.owners,
+                st._mu,
+                w.endpoint,
+                active.trial_rng,
+                probability,
+            )
+            _validate_collisional_rng(active.trial_rng)
+            receipt
+        elseif first_interval === nothing
             nothing
         else
             active = first_interval.collision

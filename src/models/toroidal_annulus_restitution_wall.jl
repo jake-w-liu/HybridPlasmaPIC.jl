@@ -2,19 +2,19 @@ struct _TAHAnnulusRestitution{T}
     coefficient::NTuple{2,T}
 end
 
+function _tah_restitution_coefficient(::Type{T}, value) where {T}
+    value isa Real && isfinite(value) && _stored_positive(value) && value <= 1 ||
+        throw(ArgumentError("annular restitution coefficients must lie in (0, 1]"))
+    stored = _require_finite_positive_real("annular wall restitution", value, T)
+    (isone(value) || !isone(stored)) ||
+        throw(ArgumentError("annular restitution loses its nonunit value at mesh precision"))
+    return stored
+end
+
 function _tah_restitution_wall(::Type{T}, profile) where {T}
     profile isa Tuple{Real,Real} ||
         throw(ArgumentError("annular wall_restitution requires (inner, outer)"))
-    coefficient = map(profile) do value
-        isfinite(value) && _stored_positive(value) && value <= 1 ||
-            throw(ArgumentError("annular restitution coefficients must lie in (0, 1]"))
-        stored = _require_finite_positive_real("annular wall restitution", value, T)
-        (isone(value) || !isone(stored)) || throw(
-            ArgumentError("annular restitution loses its nonunit value at mesh precision"),
-        )
-        stored
-    end
-    return _TAHAnnulusRestitution{T}(coefficient)
+    return _TAHAnnulusRestitution{T}(map(value -> _tah_restitution_coefficient(T, value), profile))
 end
 
 # The stationary heat-bearing event shape is shared with diffuse walls.
@@ -31,8 +31,29 @@ function _tah_drift_contact(
     law::_TAHAnnulusRestitution{T},
     ordinal::Int,
 ) where {T}
+    return _tah_restitution_contact(
+        mesh,
+        p,
+        v,
+        h,
+        result,
+        budget,
+        law.coefficient[first(result).face],
+        ordinal,
+    )
+end
+
+function _tah_restitution_contact(
+    mesh::ToroidalAnnulusGrid{T},
+    p::_TAHDriftPoint,
+    v::_TAHDriftPoint,
+    h::_CompositeQ,
+    result,
+    budget::_TAHDriftPoint,
+    coefficient::T,
+    ordinal::Int,
+) where {T}
     contact, polynomial = result
-    coefficient = law.coefficient[contact.face]
     if isone(coefficient)
         return _tah_drift_contact(mesh, p, v, h, result, budget, nothing, ordinal)
     end

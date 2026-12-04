@@ -76,6 +76,7 @@ function _ayhym_prepare_regrid(
         throw(ArgumentError("adaptive Yee hybrid transfer requires a different mesh"))
     after = AdaptiveYeeCoupling(mesh)
     diffusion = _ayhym_rebuild_heat_diffusion(after.mesh, dt, context.diffusion)
+    external_heat = _ayhym_rebuild_heat_power(after.mesh, dt, context.external_heat)
     resistivity = context.operator._resistivity
     if resistivity isa Vector{_CompositeQ}
         resistivity = _ayhym_transfer_density(resistivity, before.mesh, after.mesh)
@@ -129,7 +130,7 @@ function _ayhym_prepare_regrid(
         mesh_work = previous.mesh_work + report.mesh_work
     end
     remesh = _AYHYMPendingRegrid(origin, meshes, report, mesh_work)
-    return _AdaptiveYeeHybridContext(operator, after, density, phase, remesh, diffusion)
+    return _AdaptiveYeeHybridContext(operator, after, density, phase, remesh, diffusion, external_heat)
 end
 
 """

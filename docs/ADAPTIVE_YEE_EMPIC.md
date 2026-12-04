@@ -352,7 +352,54 @@ the kinetic change before comparing with the electric current work.
 For grouped stepping, `subcycle_thermal_wall` gives the contact count,
 vector impulse and heat per face summed across every inner interval.
 
-### Tangential motion of thermal material
+## Independent stationary PEC face laws
+
+Set `particle_boundary=:mixed` and supply `wall_laws` as the lower and
+upper entries of the x, y and z axes. Use `nothing` for each periodic
+face. A PEC face accepts `:specular`,
+`(law=:restitution, coefficient=e)` for `0 ≤ e ≤ 1`, or
+`(law=:thermal, temperature=(Tx, Ty, Tz))` with positive finite
+Cartesian thermal energies. Set a common `wall_seed` when a diffuse face
+is present. Each face takes only its own parameters.
+
+```julia
+model = AdaptiveYeeEMPIC(coupling, [ions, electrons];
+    particle_boundary=:mixed,
+    wall_laws=(
+        (:specular, (law=:restitution, coefficient=1//2)),
+        ((law=:thermal, temperature=(1//4, 1//2, 1//4)), :specular),
+        (nothing, nothing),
+    ),
+    wall_seed=17)
+```
+
+In this example x and y conduct and z is periodic. At a simultaneous
+contact, each outward specular or restitution normal uses its own law.
+Each geometrically touched diffuse face draws its own inward Rayleigh
+normal. A resting or inward passive face remains constrained and keeps
+its normal velocity. Only components free of all touched PEC normals
+are eligible for the other diffuse draws. Their Gaussian variance is
+the mean temperature of the diffuse faces in the group divided by the
+particle mass. A group with only passive or specular contacts leaves
+those free components unchanged.
+
+Each applied face consumes one contact from the common step budget.
+The exact event clock and Whitney current treat the ordered legs as
+one closed path. An exact passive normal departure drives the next
+leg, and diffuse samples drive the flight at represented precision.
+The final conversion before the closing Boris kick accounts separately
+for the signed velocity rounding of any exact passive departures.
+
+Each constrained component's impulse and signed heat belong to its
+own face. Diffuse faces share a free component's impulse and heat
+equally. The sum of face heats is `wall_heat`, with positive heat
+received by the walls and `wall_work=-wall_heat` on the ions.
+`wall_velocity_roundoff_work` records the final storage correction,
+and `subcycle_mixed_wall` totals these ledgers across accepted inner
+steps. Tangentially moving walls, capture and inflow use their own
+particle policies.
+
+## Tangential motion of thermal material
 
 The optional `wall_velocity` profile gives Cartesian velocities in the same
 lower/upper face order as `wall_temperature`. Each PEC face accepts two
@@ -516,10 +563,24 @@ patch, including when an interval touches a PEC edge or periodic seam.
 Explicit bounds for the whole face use the original full-face path.
 
 The Cartesian `temperature` components are positive thermal energies.
+Use a fixed triple or a piecewise-linear profile such as
+`temperature=(times=(0, 1), values=((1, 2, 2), (2, 3, 4)))`.
+A profile requires at least two finite, nonnegative, strictly increasing
+knots and one positive Cartesian temperature triple per knot. The knot
+times are exact and the temperatures at the knots are stored in grid
+precision. A launch interpolates those values exactly at its inner
+opening time `(k-1)*h`. Before the first knot and after the last knot it
+uses the corresponding endpoint triple. Every birth in that source and
+opening uses the same triple. The source's flux still controls its quota.
+
 The inward normal speed follows the flux-weighted half-Maxwellian.
 Tangential speeds follow centered Gaussian components shifted by optional
-`drift` in increasing tangential-axis order. The default drift is zero
-and the default tag is zero. No accepted draw depends on the current mesh
+`drift` in increasing tangential-axis order. Use a fixed pair or a profile
+such as `drift=(times=(0, 1), values=((0, -1//4), (1//2, 0)))`. A profile
+uses finite signed tangential velocities and the same exact opening-time
+interpolation and endpoint rules as temperature. Drift changes only the
+mean tangential velocity. Its default is zero, and the default tag is zero.
+No accepted draw depends on the current mesh
 refinements, Julia task scheduling or the number of prescribed births.
 
 Let `F(t)` be the exact flux integral from time zero to `t` and let `h`
@@ -638,19 +699,44 @@ and uses the same opening-window receipt for scalar and profiled sources.
 Restore reconstructs the area and interior rounding from those bounds and
 replays the original keyed positions and velocities. A reservoir that uses
 only full-face sources keeps schema 12 for scalar flux or 14 for profiled
-flux, including explicit full-face bounds. Active conductivity keeps the
-schema 13 envelope around the particle and source state. Regridding
-preserves the source clock, patch geometry, birth ordinals and keyed
-samples and redeposits the net collector charge on the new mesh.
+flux, including explicit full-face bounds. A source with profiled
+`temperature` uses schema 16, including when its flux is profiled or its
+position is restricted to a patch. The schema binds the thermal knots
+and verifies the latest evaluated temperatures and every retained keyed
+birth. Schema 17 binds a profiled drift and the latest exact drift samples,
+including when flux or temperature is profiled. Active conductivity keeps
+the schema 13 envelope around the particle and source state. Regridding
+preserves the source clock, patch geometry, thermal profiles, birth
+ordinals and keyed samples. It
+redeposits the net collector charge on the new mesh.
+
+Schema 18 stores independent stationary wall laws, the shared diffuse
+seed and RNG runtime when applicable, and the signed mixed-face ledger.
+Restore replays each retained contact group, the resulting exact and
+represented velocities, the wrapped or closed endpoints and grouped
+receipts before publishing. The same checkpoint supports regridding
+and the existing Ohmic envelope. For a simultaneous restitution and
+diffuse contact check in a unit box, start the drift at
+`(1/4,1/4,1/2)` with velocity `(-4,-4,0)`. The x and y lower faces are
+reached together at `1/16`. If the x coefficient is `1/2`, its normal
+departs at `2` and gives the x face exactly `6M` of heat, for weighted
+marker mass `M`. The y face supplies the diffuse normal and the free z
+sample. Also qualify a specular–diffuse edge, resting passive faces,
+two diffuse faces with different tangential temperatures, repeated
+contacts, exhausted face budgets and mutated wall-law replay.
 
 The model uses classical particle kinematics and admits mobile species
 and zero-weight tracers. Runtime qualification of thermal sampling,
 mixed-axis capture and work, tangential drift and Galilean heat transfer,
 grouped retry, capture across refinement, and raw and archive continuation
 remains open. Thermal inflow also needs independent face-position and
-velocity statistics, grouped/single history comparisons, opposing and
-adjacent opening contacts, tied receivers, periodic wraps, late rejection
-and restart qualification. Restricted patches also need independent
+velocity statistics, grouped and single-step history comparisons, opposing
+and adjacent opening contacts, tied receivers, periodic wraps, and late
+rollback. For profiled temperature, check knots, interpolation at
+openings, held endpoints, and rejection of changed profile data on restart.
+For profiled drift, check both tangential signs, a zero crossing, unchanged
+normal samples and source quotas, and a grouped raw or archive replay.
+Restricted patches also need independent
 area/count and position checks with mixed source types, a periodic tangent,
 a narrow representable interval, regrid, and changed-bound rejection.
 Profiled inflow also needs nonunit-area integration controls, multi-knot

@@ -28,13 +28,20 @@ const _AYHYMElectronHeat = NamedTuple{
     <:Tuple{Vector{_CompositeQ},Vector{_CompositeQ},Union{Nothing,Vector{_CompositeQ}}},
 }
 
+struct _AYHYMExternalHeating
+    power_density::Union{_CompositeQ,Array{_CompositeQ,3}}
+    per_step::Vector{_CompositeQ}
+    total_per_step::_CompositeQ
+    envelope::Union{Nothing,_AntennaLinearEnvelope{_CompositeQ}}
+end
+
 const _AYHYMHeatLink = @NamedTuple{left::Int, right::Int, exchange::_CompositeQ}
 const _AYHYMSpitzerHeatLink = @NamedTuple{
     left::Int,
     right::Int,
     scale::_CompositeQ,
-    left_width::_CompositeQ,
-    right_width::_CompositeQ,
+    left_fraction::_CompositeQ,
+    right_fraction::_CompositeQ,
 }
 const _AYHYMHeatDiffusivityInput = Union{_AycScalar,NTuple{3,_AycScalar}}
 const _AYHYMHeatAddress = Tuple{Int,NTuple{3,Int}}
@@ -52,10 +59,31 @@ struct _AYHYMHeatSpitzer{T<:Union{Float32,Float64}}
     reference_temperature::_CompositeQ
     reference_diffusivity::_CompositeQ
     maximum_diffusivity::_CompositeQ
+    interpolate_face_temperature::Bool
+
+    function _AYHYMHeatSpitzer{T}(
+        reference_temperature::_CompositeQ,
+        reference_diffusivity::_CompositeQ,
+        maximum_diffusivity::_CompositeQ,
+        interpolate_face_temperature::Bool,
+    ) where {T}
+        return new{T}(
+            reference_temperature,
+            reference_diffusivity,
+            maximum_diffusivity,
+            interpolate_face_temperature,
+        )
+    end
 end
 
-const _AYHYMFixedHeatDiffusivity = Union{_CompositeQ,_AYHYMHeatDiagonal,_AYHYMHeatRegions}
-const _AYHYMHeatDiffusivity = Union{_AYHYMFixedHeatDiffusivity,_AYHYMHeatSpitzer}
+struct _AYHYMHeatTensor
+    tensor::NTuple{3,_AYHYMHeatDiagonal}
+    displacement::_CompositeQ
+end
+
+const _AYHYMFaceHeatDiffusivity = Union{_CompositeQ,_AYHYMHeatDiagonal,_AYHYMHeatRegions}
+const _AYHYMFixedHeatDiffusivity = Union{_AYHYMFaceHeatDiffusivity,_AYHYMHeatTensor}
+const _AYHYMHeatDiffusivity = Union{_AYHYMFaceHeatDiffusivity,_AYHYMHeatSpitzer}
 
 struct _AYHYMFixedHeatStencil{D<:_AYHYMFixedHeatDiffusivity}
     diffusivity::D
@@ -103,8 +131,11 @@ _ayhym_diffusivity(::Nothing) = nothing
 _ayhym_diffusivity(diffusion::_AYHYMHeatDiffusion) = diffusion.stencil.diffusivity
 
 _ayhym_diffusivity_record(value::Union{_CompositeQ,_AYHYMHeatDiagonal}) = value
+_ayhym_diffusivity_record(law::_AYHYMHeatTensor) = (; law.tensor, law.displacement)
 function _ayhym_diffusivity_record(law::_AYHYMHeatSpitzer)
-    return (; law.reference_temperature, law.reference_diffusivity, law.maximum_diffusivity)
+    parameters = (; law.reference_temperature, law.reference_diffusivity, law.maximum_diffusivity)
+    return law.interpolate_face_temperature ?
+           (; parameters..., discretization = :face_temperature) : parameters
 end
 function _ayhym_diffusivity_record(regions::_AYHYMHeatRegions)
     coefficients = regions.coefficients
@@ -218,6 +249,7 @@ struct _AdaptiveYeeHybridContext{T<:Union{Float32,Float64},N,C<:AdaptiveYeeCoupl
     phase::_AdaptiveYeeHybridPhase{T}
     remesh::Union{Nothing,_AYHYMPendingRegrid{T}}
     diffusion::Union{Nothing,_AYHYMHeatDiffusion}
+    external_heat::Union{Nothing,_AYHYMExternalHeating}
 end
 
 """
@@ -225,7 +257,8 @@ end
                          dt, edge_atol, face_atol, position_atol, velocity_atol,
                          max_iterations, max_orbit_iterations, resistivity=nothing,
                          electron_heat=nothing, electron_diffusivity=nothing,
-                         electron_heat_flux_cap=nothing)
+                         electron_heat_flux_cap=nothing, electron_heat_power_density=nothing,
+                         electron_heat_envelope=nothing)
 
 Own a synchronized adaptive Yee Hall and mobile-ion phase on a fully
 periodic domain. Supply a fixed charge density or an
@@ -236,14 +269,25 @@ accepted state with `adaptive_yee_hybrid_state(model)`.
 Supply `electron_heat` as a nonnegative initial energy density to
 accumulate resistive heat as exact per-leaf energy. A scalar supplies a
 uniform density, and a vector follows the canonical leaf order.
+`electron_heat_power_density` supplies a fixed nonnegative external heat
+rate per volume. Pass a scalar or a 3D base-cell array. The exact deposited
+energy enters the reservoir before diffusion and is reported separately
+from Joule work. The optional `electron_heat_envelope=(times=..., gains=...)`
+scales the source by a nonnegative piecewise-linear pulse, integrated over
+each exact physical interval. The gain is zero outside the knot range.
 `electron_diffusivity` adds conservative thermal diffusion after Joule
 deposition. Supply a nonnegative scalar or one coefficient per Cartesian
 axis, either uniformly or per leaf. Use a named tuple with positive
 `reference_temperature`, `reference_diffusivity` and `maximum_diffusivity`
-for bounded scalar Spitzer diffusion. Diffusion also runs with zero resistivity.
+for bounded scalar Spitzer diffusion. Add `discretization=:face_temperature` to
+sample the law at the interpolated face temperature and allow heat into cold leaves.
+Use `(tensor=K, displacement=δ)` for an exact symmetric positive-semidefinite
+3×3 tensor projected onto periodic directional leaf overlaps.
+Diffusion also runs with zero resistivity.
 Set `electron_heat_flux_cap` to a positive finite maximum energy transfer
-per unit face area and time. The fixed interval must satisfy the
-diffusion positivity limit on every mesh.
+per unit area and time. For tensor transport, each overlap uses its volume
+divided by the dominant-axis displacement as its projected area. The fixed
+interval must satisfy the diffusion positivity limit on every mesh.
 """
 struct AdaptiveYeeHybridPIC{T<:Union{Float32,Float64},N}
     _controls::_AYHYMControls
@@ -279,6 +323,108 @@ function _ayhym_initial_heat(operator, profile)
     all(>=(zero(_CompositeQ)), density) ||
         throw(ArgumentError("adaptive Yee hybrid electron heat density must be nonnegative"))
     return _ayhym_stationary_heat(map(*, density, volumes))
+end
+
+function _ayhym_power_density(value)
+    value isa _AycScalar && isfinite(value) && value >= 0 ||
+        throw(ArgumentError("adaptive Yee external heat power density must be finite and nonnegative"))
+    return _exact_rational(value)
+end
+
+_ayhym_heat_envelope(::Nothing, ::Type) = nothing
+
+function _ayhym_heat_envelope(profile, ::Type{T}) where {T}
+    pulse = _linear_envelope(profile, T, "adaptive Yee external heat envelope")
+    all(>=(zero(T)), profile.gains) ||
+        throw(ArgumentError("adaptive Yee external heat envelope gains must be nonnegative"))
+    Q = _exact_rational
+    return _AntennaLinearEnvelope(map(Q, pulse.times), map(Q, pulse.gains), pulse.prefix)
+end
+
+function _ayhym_external_heating(mesh, dt, ::Nothing, envelope)
+    envelope === nothing ||
+        throw(ArgumentError("adaptive Yee external heat envelope requires a power density"))
+    return nothing
+end
+
+function _ayhym_external_heating(mesh, dt, profile::_AycScalar, envelope)
+    density = _ayhym_power_density(profile)
+    return iszero(density) ? nothing : _ayhym_heat_power_stencil(mesh, dt, density, envelope)
+end
+
+function _ayhym_external_heating(mesh, dt, profile::AbstractArray{<:Real,3}, envelope)
+    Base.require_one_based_indexing(profile)
+    size(profile) == mesh.nbase ||
+        throw(DimensionMismatch("adaptive Yee external heat power density must use the base grid"))
+    density = map(_ayhym_power_density, Array(profile))
+    representative = first(density)
+    all(==(representative), density) &&
+        return _ayhym_external_heating(mesh, dt, representative, envelope)
+    return _ayhym_heat_power_stencil(mesh, dt, density, envelope)
+end
+
+function _ayhym_leaf_power_density(profile::Array{_CompositeQ,3}, address::_AYHYMHeatAddress)
+    level, indices = address
+    base_cell = map(index -> ((index - 1) >> level) + 1, indices)
+    return profile[base_cell...]
+end
+
+_ayhym_leaf_power_density(power::_CompositeQ, address) = power
+
+function _ayhym_heat_power_stencil(mesh, dt, density, envelope)
+    interval = _exact_rational(dt)
+    per_step = map(mesh.volumes, mesh.addresses) do volume, address
+        interval * volume * _ayhym_leaf_power_density(density, address)
+    end
+    return _AYHYMExternalHeating(density, per_step, sum(per_step), envelope)
+end
+
+_ayhym_rebuild_heat_power(mesh, dt, ::Nothing) = nothing
+function _ayhym_rebuild_heat_power(mesh, dt, source::_AYHYMExternalHeating)
+    rebuilt = _ayhym_heat_power_stencil(mesh, dt, source.power_density, source.envelope)
+    rebuilt.total_per_step == source.total_per_step ||
+        throw(ArgumentError("adaptive Yee remesh changed the external heat supply"))
+    return rebuilt
+end
+
+function _ayhym_add_external_heat!(energy, source::_AYHYMExternalHeating, dt, step::Int)
+    envelope = source.envelope
+    if envelope === nothing
+        map!(+, energy, energy, source.per_step)
+    else
+        interval = _exact_rational(dt)
+        opening = (step - 1) * interval
+        mean_gain = _antenna_scale(envelope, opening, interval) / interval
+        if !iszero(mean_gain)
+            map!((before, added) -> before + added * mean_gain, energy, energy, source.per_step)
+        end
+    end
+    return nothing
+end
+
+_ayhym_add_external_heat!(energy, ::Nothing, dt, step::Int) = nothing
+
+function _ayhym_external_heat_state(source::_AYHYMExternalHeating, dt, step::Int)
+    envelope = source.envelope
+    z = zero(_CompositeQ)
+    envelope === nothing && return (
+        power_density = source.power_density,
+        next_leaf_supply = source.per_step,
+        last_supply = iszero(step) ? z : source.total_per_step,
+        cumulative_supply = step * source.total_per_step,
+    )
+    interval = _exact_rational(dt)
+    time = step * interval
+    exposure = _antenna_integral(envelope, time)
+    previous_exposure = iszero(step) ? z : _antenna_integral(envelope, time - interval)
+    next_exposure = _antenna_integral(envelope, time + interval)
+    next_gain = (next_exposure - exposure) / interval
+    return (
+        power_density = source.power_density,
+        next_leaf_supply = map(energy -> energy * next_gain, source.per_step),
+        last_supply = source.total_per_step * (exposure - previous_exposure) / interval,
+        cumulative_supply = source.total_per_step * exposure / interval,
+    )
 end
 
 function _ayhym_diffusion_coefficient(value::_AycScalar)
@@ -391,9 +537,21 @@ function _ayhym_heat_diffusion(
     spec::NamedTuple,
     cap,
 ) where {T}
+    if haskey(spec, :tensor) || haskey(spec, :displacement)
+        return _ayhym_tensor_heat_input(mesh, dt, spec, cap)
+    end
     required = (:reference_temperature, :reference_diffusivity, :maximum_diffusivity)
-    length(spec) == length(required) && all(k -> haskey(spec, k), required) ||
+    extra = haskey(spec, :discretization)
+    length(spec) == length(required) + extra && all(k -> haskey(spec, k), required) ||
         throw(ArgumentError("adaptive Yee Spitzer diffusion requires reference and maximum values"))
+    discretization = get(spec, :discretization, :cell_resistance)
+    discretization === :cell_resistance ||
+        discretization === :face_temperature ||
+        throw(
+            ArgumentError(
+                "adaptive Yee Spitzer discretization must be :cell_resistance or :face_temperature",
+            ),
+        )
     values = map(required) do key
         value = getproperty(spec, key)
         value isa _AycScalar && isfinite(value) && value > 0 ||
@@ -403,7 +561,8 @@ function _ayhym_heat_diffusion(
     temperature, reference, maximum = values
     reference <= maximum ||
         throw(ArgumentError("adaptive Yee Spitzer maximum diffusivity is below its reference"))
-    law = _AYHYMHeatSpitzer{T}(temperature, reference, maximum)
+    law =
+        _AYHYMHeatSpitzer{T}(temperature, reference, maximum, discretization === :face_temperature)
     return _ayhym_heat_diffusion(mesh, dt, law, cap)
 end
 
@@ -417,6 +576,115 @@ function _ayhym_heat_diffusion(
     # with both leaves at the configured maximum gives its reachable bound.
     diagonal = _ayhym_heat_diagonal(law.maximum_diffusivity)
     return _ayhym_build_heat_diffusion(mesh, dt, law, diagonal, flux_cap)
+end
+
+function _ayhym_tensor_heat_input(mesh, dt, spec, cap)
+    length(spec) == 2 && haskey(spec, :tensor) && haskey(spec, :displacement) ||
+        throw(ArgumentError("adaptive Yee tensor heat requires tensor and displacement"))
+    raw = spec.tensor
+    raw isa NTuple{3,NTuple{3,_AycScalar}} && all(row -> all(isfinite, row), raw) ||
+        throw(ArgumentError("adaptive Yee electron diffusivity tensor requires three finite rows"))
+    distance = spec.displacement
+    distance isa _AycScalar && isfinite(distance) && distance > 0 ||
+        throw(ArgumentError("adaptive Yee tensor heat displacement must be finite and positive"))
+    tensor = map(row -> map(_exact_rational, row), raw)
+    all(tensor[i][j] == tensor[j][i] for i = 1:3 for j = 1:3) ||
+        throw(ArgumentError("adaptive Yee electron diffusivity tensor must be symmetric"))
+    return _ayhym_heat_diffusion(mesh, dt, _AYHYMHeatTensor(tensor, _exact_rational(distance)), cap)
+end
+
+function _ayhym_tensor_heat_directions(law::_AYHYMHeatTensor)
+    residual = _CompositeQ[law.tensor[i][j] for i = 1:3, j = 1:3]
+    directions = Tuple{_CompositeQ,_AYHYMHeatDiagonal}[]
+    for axis = 1:3
+        pivot = residual[axis, axis]
+        if iszero(pivot) && all(i -> iszero(residual[i, axis]), axis:3)
+            continue
+        end
+        pivot > 0 || throw(
+            ArgumentError("adaptive Yee electron diffusivity tensor must be positive semidefinite"),
+        )
+        direction = ntuple(Val(3)) do i
+            i < axis ? zero(_CompositeQ) : residual[i, axis] / pivot
+        end
+        # Exact LDLᵀ rank-one factors. Normalize each displacement by its
+        # largest component and compensate that scale in the diffusivity.
+        scale = maximum(abs, direction)
+        displacement = map(u -> law.displacement * u / scale, direction)
+        push!(directions, (pivot * scale^2, displacement))
+        for j = (axis+1):3, i = (axis+1):3
+            residual[i, j] -= pivot * direction[i] * direction[j]
+        end
+    end
+    return directions
+end
+
+function _ayhym_tensor_heat_overlaps!(
+    links::Vector{_AYHYMHeatLink},
+    outgoing::Vector{_CompositeQ},
+    limits::Union{Nothing,Vector{_CompositeQ}},
+    mesh,
+    periods::_AYHYMHeatDiagonal,
+    displacement::_AYHYMHeatDiagonal,
+    coefficient::_CompositeQ,
+    limit_per_volume::_CompositeQ,
+)
+    z = zero(_CompositeQ)
+    correction = map((s, period) -> s > 0 ? -period : period, displacement, periods)
+    images = CartesianIndices(map(s -> 0:Int(!iszero(s)), displacement))
+    for left in eachindex(mesh.volumes)
+        coverage = z
+        for image in images
+            shift = ntuple(d -> displacement[d] + image[d] * correction[d], Val(3))
+            lo = ntuple(d -> max(z, mesh.lower[left][d] + shift[d]), Val(3))
+            hi = ntuple(d -> min(periods[d], mesh.upper[left][d] + shift[d]), Val(3))
+            all(d -> lo[d] < hi[d], 1:3) || continue
+            for right in _camr_query(mesh, lo, hi)
+                overlap = prod(
+                    min(hi[d], mesh.upper[right][d]) - max(lo[d], mesh.lower[right][d]) for d = 1:3
+                )
+                coverage += overlap
+                left == right && continue
+                exchange = coefficient * overlap
+                push!(links, (; left, right, exchange))
+                outgoing[left] += exchange
+                outgoing[right] += exchange
+                limits === nothing || push!(limits, limit_per_volume * overlap)
+            end
+        end
+        coverage == mesh.volumes[left] ||
+            throw(ArgumentError("adaptive Yee translated heat overlaps do not cover a leaf"))
+    end
+    return nothing
+end
+
+function _ayhym_heat_diffusion(mesh::CartesianAMRHierarchy{3}, dt, law::_AYHYMHeatTensor, flux_cap)
+    periods = map(_exact_rational, mesh.L)
+    0 < law.displacement <= minimum(periods) / 2 || throw(
+        ArgumentError("adaptive Yee tensor heat displacement exceeds half the shortest period"),
+    )
+    directions = _ayhym_tensor_heat_directions(law)
+    isempty(directions) && return _ayhym_heat_diffusion(mesh, dt, nothing, flux_cap)
+    step = _exact_rational(dt)
+    scale = step / law.displacement^2
+    z = zero(_CompositeQ)
+    limit_per_volume = flux_cap === nothing ? z : step * flux_cap / law.displacement
+    limits = flux_cap === nothing ? nothing : _CompositeQ[]
+    stencil = _AYHYMFixedHeatStencil(law, _AYHYMHeatLink[])
+    outgoing = fill(z, length(mesh.volumes))
+    for (diffusivity, displacement) in directions
+        _ayhym_tensor_heat_overlaps!(
+            stencil.links,
+            outgoing,
+            limits,
+            mesh,
+            periods,
+            displacement,
+            scale * diffusivity,
+            limit_per_volume,
+        )
+    end
+    return _ayhym_finish_heat_diffusion(mesh.volumes, stencil, outgoing, flux_cap, limits)
 end
 
 _ayhym_heat_series_exchange(scale, wl, wr, left, right) = scale / (wl / left + wr / right)
@@ -458,14 +726,15 @@ function _ayhym_build_heat_diffusion(
             _ayhym_heat_series_exchange(double_step * face.area, wleft, wright, left, right)
         end
         if links isa Vector{_AYHYMSpitzerHeatLink}
+            width = wleft + wright
             push!(
                 links,
                 (
                     left = l,
                     right = r,
-                    scale = double_step * face.area,
-                    left_width = wleft,
-                    right_width = wright,
+                    scale = double_step * face.area / width,
+                    left_fraction = wleft / width,
+                    right_fraction = wright / width,
                 ),
             )
         else
@@ -477,27 +746,31 @@ function _ayhym_build_heat_diffusion(
         outgoing[l] += exchange
         outgoing[r] += exchange
     end
-    all(i -> outgoing[i] <= mesh.volumes[i], eachindex(outgoing)) || throw(
+    return _ayhym_finish_heat_diffusion(mesh.volumes, stencil, outgoing, flux_cap, maximum_transfer)
+end
+
+function _ayhym_finish_heat_diffusion(volumes, stencil, outgoing, flux_cap, maximum_transfer)
+    all(i -> outgoing[i] <= volumes[i], eachindex(outgoing)) || throw(
         ArgumentError("adaptive Yee fixed dt exceeds the electron diffusion positivity limit"),
     )
-    return _AYHYMHeatDiffusion(stencil, map(inv, mesh.volumes), flux_cap, maximum_transfer)
+    return _AYHYMHeatDiffusion(stencil, map(inv, volumes), flux_cap, maximum_transfer)
 end
 
 _ayhym_stationary_diffusion(::Nothing) = nothing
 _ayhym_stationary_diffusion(diffusion::_AYHYMHeatDiffusion) =
     fill(zero(_CompositeQ), length(diffusion.inverse_volume))
 
-function _ayhym_heat_cell_diffusivity(density, law::_AYHYMHeatSpitzer{T}) where {T}
-    kref, kmax = law.reference_diffusivity, law.maximum_diffusivity
-    cap_squared = (kmax / kref)^2
-    return map(density) do temperature
-        iszero(temperature) && return zero(_CompositeQ)
-        scale_squared = (temperature / law.reference_temperature)^5
-        scale_squared >= cap_squared && return kmax
-        # Retain a grid-precision mantissa and rational scale even when the
-        # coefficient would underflow an ordinary mesh-precision scalar.
-        return kref * _scaled_positive_rational_root(T, scale_squared, RoundDown)
-    end
+function _ayhym_spitzer_diffusivity(
+    temperature::_CompositeQ,
+    law::_AYHYMHeatSpitzer{T},
+    cap_squared::_CompositeQ,
+) where {T}
+    iszero(temperature) && return zero(_CompositeQ)
+    scale_squared = (temperature / law.reference_temperature)^5
+    scale_squared >= cap_squared && return law.maximum_diffusivity
+    # Retain a grid-precision mantissa and rational scale even when the
+    # coefficient would underflow an ordinary mesh-precision scalar.
+    return law.reference_diffusivity * _scaled_positive_rational_root(T, scale_squared, RoundDown)
 end
 
 function _ayhym_spitzer_heat_link(link::_AYHYMSpitzerHeatLink, coefficients::Vector{_CompositeQ})
@@ -506,15 +779,43 @@ function _ayhym_spitzer_heat_link(link::_AYHYMSpitzerHeatLink, coefficients::Vec
     exchange = if iszero(left) || iszero(right)
         zero(_CompositeQ)
     else
-        _ayhym_heat_series_exchange(link.scale, link.left_width, link.right_width, left, right)
+        _ayhym_heat_series_exchange(link.scale, link.left_fraction, link.right_fraction, left, right)
     end
     return (left = l, right = r, exchange = exchange)
 end
 
-_ayhym_heat_links(stencil::_AYHYMFixedHeatStencil, density) = stencil.links
+function _ayhym_spitzer_temperature_link(
+    link::_AYHYMSpitzerHeatLink,
+    density::Vector{_CompositeQ},
+    law::_AYHYMHeatSpitzer,
+    cap_squared::_CompositeQ,
+)
+    l, r = link.left, link.right
+    left, right = density[l], density[r]
+    exchange = if left == right
+        zero(_CompositeQ)
+    else
+        # Interpolate from the two centers to the common face segment. The
+        # opposite half-width supplies each center's interpolation weight.
+        temperature = link.right_fraction * left + link.left_fraction * right
+        link.scale * _ayhym_spitzer_diffusivity(temperature, law, cap_squared)
+    end
+    return (left = l, right = r, exchange = exchange)
+end
 
-function _ayhym_heat_links(stencil::_AYHYMSpitzerHeatStencil, density)
-    coefficients = _ayhym_heat_cell_diffusivity(density, stencil.diffusivity)
+_ayhym_heat_links(stencil::_AYHYMFixedHeatStencil, density::Vector{_CompositeQ}) = stencil.links
+
+function _ayhym_heat_links(stencil::_AYHYMSpitzerHeatStencil, density::Vector{_CompositeQ})
+    law = stencil.diffusivity
+    cap_squared = (law.maximum_diffusivity / law.reference_diffusivity)^2
+    if law.interpolate_face_temperature
+        return (
+            _ayhym_spitzer_temperature_link(link, density, law, cap_squared) for
+            link in stencil.links
+        )
+    end
+    coefficients =
+        map(temperature -> _ayhym_spitzer_diffusivity(temperature, law, cap_squared), density)
     return (_ayhym_spitzer_heat_link(link, coefficients) for link in stencil.links)
 end
 
@@ -540,7 +841,15 @@ function _ayhym_diffuse_heat!(energy::Vector{_CompositeQ}, diffusion::_AYHYMHeat
     return transfer
 end
 
-function _ayhym_advance_heat(energy::Vector{_CompositeQ}, solved, diffusion, resistive::Bool)
+function _ayhym_advance_heat(
+    energy::Vector{_CompositeQ},
+    solved,
+    diffusion,
+    resistive::Bool,
+    external_heat::Union{Nothing,_AYHYMExternalHeating},
+    dt,
+    step::Int,
+)
     accepted, updated = if resistive
         deposited = get(solved, :leaf_joule_work, nothing)
         deposited isa Vector{_CompositeQ} && length(deposited) == length(energy) ||
@@ -550,6 +859,7 @@ function _ayhym_advance_heat(energy::Vector{_CompositeQ}, solved, diffusion, res
     else
         fill(zero(_CompositeQ), length(energy)), copy(energy)
     end
+    _ayhym_add_external_heat!(updated, external_heat, dt, step)
     transfer = diffusion === nothing ? nothing : _ayhym_diffuse_heat!(updated, diffusion)
     return (energy = updated, deposited = accepted, previous = energy), transfer
 end
@@ -615,6 +925,8 @@ function AdaptiveYeeHybridPIC(
     electron_heat = nothing,
     electron_diffusivity::Union{Nothing,_AYHYMHeatDiffusivityInput,AbstractVector,NamedTuple} = nothing,
     electron_heat_flux_cap::Union{Nothing,_AycScalar} = nothing,
+    electron_heat_power_density::Union{Nothing,_AycScalar,AbstractArray{<:Real,3}} = nothing,
+    electron_heat_envelope = nothing,
 ) where {T}
     _amv_mode(T)
     all(mesh.periodic_axes) ||
@@ -626,11 +938,19 @@ function AdaptiveYeeHybridPIC(
     heat = _ayhym_initial_heat(operator, electron_heat)
     flux_cap = _ayhym_heat_flux_cap(electron_heat_flux_cap)
     diffusion = _ayhym_heat_diffusion(coupling.mesh, stored_dt, electron_diffusivity, flux_cap)
+    heat_envelope = _ayhym_heat_envelope(electron_heat_envelope, T)
+    external_heat = _ayhym_external_heating(
+        coupling.mesh, stored_dt, electron_heat_power_density, heat_envelope,
+    )
     diffusion !== nothing &&
         heat === nothing &&
         throw(ArgumentError("adaptive Yee electron diffusion requires an electron heat reservoir"))
+    external_heat !== nothing &&
+        heat === nothing &&
+        throw(ArgumentError("adaptive Yee external power requires an electron heat reservoir"))
     heat !== nothing &&
         diffusion === nothing &&
+        external_heat === nothing &&
         operator._resistivity === nothing &&
         throw(ArgumentError("adaptive Yee electron heat requires resistivity or diffusion"))
     density = _ayhym_density(ion_charge_density, length(operator.topology.addresses))
@@ -657,7 +977,15 @@ function AdaptiveYeeHybridPIC(
         max_orbit_iterations = Int(max_orbit_iterations),
     )
     phase = _ayhym_phase(zero(T), 0, initial, nothing, heat, _ayhym_stationary_diffusion(diffusion))
-    context = _AdaptiveYeeHybridContext(operator, coupling, density, phase, nothing, diffusion)
+    context = _AdaptiveYeeHybridContext(
+        operator,
+        coupling,
+        density,
+        phase,
+        nothing,
+        diffusion,
+        external_heat,
+    )
     return AdaptiveYeeHybridPIC{T,typeof(density)}(
         controls,
         stored_dt,
@@ -707,13 +1035,23 @@ function _ayhym_advance(context::_AdaptiveYeeHybridContext, controls, stored_dt)
     solved.current.charge_before == old.current.charge_after ||
         throw(ArgumentError("adaptive Yee hybrid step does not start at its accepted charge"))
     previous = (; old.magnetic, old.ions)
-    diffusion = context.diffusion
+    diffusion, external_heat = context.diffusion, context.external_heat
     resistive = operator._resistivity !== nothing
     candidate_heat, transfer =
         heat === nothing ? (nothing, nothing) :
-        _ayhym_advance_heat(heat.energy, solved, diffusion, resistive)
+        _ayhym_advance_heat(
+            heat.energy, solved, diffusion, resistive, external_heat, stored_dt, next_step,
+        )
     candidate = _ayhym_phase(next_time, next_step, solved, previous, candidate_heat, transfer)
-    return _AdaptiveYeeHybridContext(operator, coupling, density, candidate, nothing, diffusion)
+    return _AdaptiveYeeHybridContext(
+        operator,
+        coupling,
+        density,
+        candidate,
+        nothing,
+        diffusion,
+        external_heat,
+    )
 end
 
 function step!(model::AdaptiveYeeHybridPIC{T}, dt::_AycScalar = model.dt) where {T}
@@ -747,6 +1085,11 @@ function adaptive_yee_hybrid_state(model::AdaptiveYeeHybridPIC)
     try
         context = model._state[]
         state = (; model.dt, _ayhym_phase_data(context.phase)...)
+        source = context.external_heat
+        if source !== nothing
+            external = _ayhym_external_heat_state(source, model.dt, state.step)
+            state = (; state..., electron_external_heat = external)
+        end
         remesh = context.remesh
         remesh === nothing && return deepcopy(state)
         pending = (;

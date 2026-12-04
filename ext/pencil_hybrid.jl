@@ -838,7 +838,13 @@ Private periodic migration, q-weighted moments and canonical Ohm fields complete
 before the physical fields, particles and reset phase publish.
 Old E/derived field values may be stale. No velocity unpriming is inferred.
 """
-function HybridPlasmaPIC.init!(model::DistributedHybrid{T}, species) where {T}
+function HybridPlasmaPIC.init!(model::DistributedHybrid, species)
+    return _pencil_hybrid_init!(model, species, nothing)
+end
+
+_pencil_hybrid_initial_particles!(::Nothing, prepared, context) = nothing
+
+function _pencil_hybrid_init!(model::DistributedHybrid{T}, species, source) where {T}
     context = "Distributed hybrid initialization"
     _pencil_hybrid_agreement(model, species, context; ready = false)
     HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "seed field admission") do
@@ -850,6 +856,7 @@ function HybridPlasmaPIC.init!(model::DistributedHybrid{T}, species) where {T}
     end
     staged = _pencil_hybrid_stages!(model, species, context)
     prepared = _pencil_migrate(staged, model.g, model._layout, context)
+    _pencil_hybrid_initial_particles!(source, prepared, context)
     _pencil_hybrid_moments!(model, prepared, context)
     _pencil_hybrid_ohm_prep!(model, context)
     _pencil_hybrid_ohm!(model, model._candidate.B, context)
@@ -883,7 +890,15 @@ are explicitly unsupported. No nonlinear stability certificate is implied.
 Recoverable failure changes private work only. True stored-zero dt validates,
 leaves work/phase unchanged and does not consume initial priming.
 """
-function HybridPlasmaPIC.step!(model::DistributedHybrid{T}, species, dt; NB = 1) where {T}
+function HybridPlasmaPIC.step!(model::DistributedHybrid, species, dt; NB = 1)
+    return _pencil_hybrid_step!(model, species, dt, NB, nothing)
+end
+
+_pencil_hybrid_endpoint_particles!(::Nothing, staged, h, step, context) = staged
+_pencil_hybrid_publishable_particles(::Nothing, model, staged, context) =
+    _pencil_migrate(staged, model.g, model._layout, context)
+
+function _pencil_hybrid_step!(model::DistributedHybrid{T}, species, dt, NB, source) where {T}
     context = "Distributed hybrid step"
     _pencil_hybrid_agreement(model, species, context)
     h, subcycles, clock = _agree_configuration(model.g.fft.comm, context) do
@@ -976,11 +991,12 @@ function HybridPlasmaPIC.step!(model::DistributedHybrid{T}, species, dt; NB = 1)
         pressure_work = _pencil_pressure_add_work(pressure_work, rate_work)
     end
     antenna = _pencil_step_antenna!(model, h, clock, context)
-    _pencil_hybrid_moments!(model, staged, context)
+    endpoint = _pencil_hybrid_endpoint_particles!(source, staged, h, clock[2], context)
+    _pencil_hybrid_moments!(model, endpoint, context)
     _pencil_hybrid_ohm_prep!(model, context)
     _pencil_hybrid_ohm!(model, model._candidate.B, context)
-    _pencil_hybrid_predictor!(model, staged, h, context)
-    prepared = _pencil_migrate(staged, model.g, model._layout, context)
+    _pencil_hybrid_predictor!(model, endpoint, h, context)
+    prepared = _pencil_hybrid_publishable_particles(source, model, endpoint, context)
     binding = _pencil_hybrid_final(model, species, prepared, context, h, clock)
     thermal = _pencil_step_pressure_history(model, pressure_work, clock[2], context)
     return _pencil_hybrid_commit!(model, species, prepared, binding, h, clock, thermal, antenna)

@@ -1,4 +1,6 @@
 const _IonizingESQ = Rational{BigInt}
+include("ionizing_es_impact_recoil.jl")
+
 const _IonizingESProductUse{T} = @NamedTuple{product::Int, before::NTuple{3,T}, after::NTuple{3,T}}
 const _IonizingESLocalProductUse{D,T} =
     @NamedTuple{product::Int, before::NTuple{3,T}, after::NTuple{3,T}, position::NTuple{D,T}}
@@ -281,7 +283,11 @@ The field-first split samples from the electron's new-position carried-half
 velocity relative to each available target using density at the start of the batch.
 Each accepted event consumes its actual macro weight. An overdraw rejects the whole
 step including its random draws, so the caller can try a shorter interval.
-Co-located opposite-charge newborns inherit the selected target velocity at birth.
+Co-located opposite-charge newborns inherit the selected target velocity by default.
+`impact_recoil=(neutral_mass=..., electron_fraction=...)` selects a finite-mass
+three-body event for a single cold target. The neutral mass must equal the
+represented sum of the two product masses. A cross-section table uses
+center-of-mass energy in this mode.
 After redeposition they are back-primed into the carried velocity phase from the
 actual endpoint field, before publication. The source is a first-order split.
 """
@@ -295,6 +301,7 @@ mutable struct IonizingElectrostaticPIC{
     C,
     X,
     F<:Union{Nothing,_IonizingESProductStock{T}},
+    I<:Union{Nothing,_IonizingESImpactRecoil{T}},
 }
     const inner::S
     const species::Vector{_ElectrostaticHostParticle{D,T}}
@@ -308,6 +315,7 @@ mutable struct IonizingElectrostaticPIC{
     const elastic::E
     const recombination::X
     const product_stock::F
+    const impact_recoil::I
     const rng::Random.Xoshiro
     const candidate_rng::Random.Xoshiro
     const busy::Threads.Atomic{Bool}
@@ -333,12 +341,16 @@ mutable struct IonizingElectrostaticPIC{
         elastic::E,
         recombination::X,
         product_stock::F,
+        impact_recoil::I,
         rng::Random.Xoshiro,
         initial_counts::NTuple{2,Int},
         initial_nextid::UInt64,
-    ) where {D,T,S<:ElectrostaticPIC{D,T},P,R,E,C,X,F<:Union{Nothing,_IonizingESProductStock{T}}}
+    ) where {
+        D,T,S<:ElectrostaticPIC{D,T},P,R,E,C,X,F<:Union{Nothing,_IonizingESProductStock{T}},
+        I<:Union{Nothing,_IonizingESImpactRecoil{T}},
+    }
         empty = _zero_ionizing_es_exchange()
-        return new{D,T,S,P,R,E,C,X,F}(
+        return new{D,T,S,P,R,E,C,X,F,I}(
             inner,
             species,
             factors,
@@ -351,6 +363,7 @@ mutable struct IonizingElectrostaticPIC{
             elastic,
             recombination,
             product_stock,
+            impact_recoil,
             deepcopy(rng),
             deepcopy(rng),
             Threads.Atomic{Bool}(false),
@@ -496,6 +509,7 @@ function IonizingElectrostaticPIC(
     recombination = nothing,
     reuse_products::Union{Bool,Symbol} = false,
     residence_budget = nothing,
+    impact_recoil = nothing,
 ) where {D,T}
     _validate_collisional_espic_mode()
     _ionizing_es_population_types(species, g)
@@ -515,6 +529,11 @@ function IonizingElectrostaticPIC(
         any(!iszero, drift) &&
         throw(ArgumentError("use neutral_streams or neutral_velocity for the target distribution"))
     history = streams === nothing ? nothing : _ionizing_es_stream_history(length(streams))
+    impact_recoil === nothing ||
+        (streams === nothing && elastic_neutral === nothing &&
+         recombination === nothing && reuse_products === false && residence_budget === nothing) ||
+        throw(ArgumentError("finite-mass impact requires one cold target and its own reaction source"))
+    impact = _ionizing_es_impact_setup(T, impact_recoil, drift, factors)
     _validate_collisional_rng(rng)
     elastic = _ionizing_es_elastic_setup(T, elastic_neutral, rng, g.L)
     removal = _ionizing_es_recombination_setup(T, recombination, rng, elastic, populations)
@@ -547,6 +566,7 @@ function IonizingElectrostaticPIC(
         elastic,
         removal,
         product_stock,
+        impact,
         rng,
         counts,
         firstid,
@@ -695,6 +715,14 @@ function _ionizing_es_boundary(st::IonizingElectrostaticPIC)
                 eachindex(history.used),
             ) ||
             throw(ArgumentError("ionizing ES neutral stream history disagrees with its inventory"))
+    end
+    impact = st.impact_recoil
+    if impact !== nothing
+        length(impact.witnesses) == st.last.events &&
+            (impact.direction_rng_before === nothing) == iszero(st.last.events) ||
+            throw(ArgumentError("impact recoil witness inventory differs from latest births"))
+        _ionizing_es_check_impact(impact.last, st.last.binding, st.last.events)
+        _ionizing_es_check_impact(impact.total, st.total.binding, st.total.events)
     end
     return nothing
 end
@@ -957,6 +985,12 @@ function _ionizing_es_target_rates(
     section::_IonizingESTabulatedSection,
     remaining,
 ) where {D,T}
+    impact = st.impact_recoil
+    if impact !== nothing
+        density = remaining / prod(_exact_rational, st.inner.g.L)
+        law = (; section.law..., energy_factor = impact.frame.reduced_mass / 2)
+        return zero(T), _IonizationTabulatedImpact(impact.frame, density, law)
+    end
     scale, law = _ionizing_es_target_law(st, section)
     return zero(T), _ionizing_es_target_batch(st, scale, law, remaining)
 end
@@ -1070,13 +1104,25 @@ function _ionizing_es_elastic_diagnostics(elastic::_IonizingESRecoilNeutral)
     )
 end
 
-function _ionizing_es_react!(st::IonizingElectrostaticPIC{D,T}, work, h, rate, batch) where {D,T}
+function _ionizing_es_react!(
+    st::IonizingElectrostaticPIC{D,T},
+    work,
+    h,
+    rate,
+    batch,
+    impact_work,
+) where {D,T}
     e, i = work.staged
     ne, ni = nparticles(e), nparticles(i)
     z = zero(_IonizingESQ)
-    frame =
-        batch === nothing ?
-        (_ionizing_es_moving(st) ? map(_exact_rational, st.neutral_velocity) : nothing) : batch
+    impact = st.impact_recoil
+    frame = if impact !== nothing
+        batch === nothing ? impact.frame : batch
+    elseif batch !== nothing
+        batch
+    else
+        _ionizing_es_moving(st) ? map(_exact_rational, st.neutral_velocity) : nothing
+    end
     history = st.stream_history
     products = batch isa _IonizationProductBatch
     cooling = _IonizingESCooling(z, (z, z, z), history !== nothing || products ? z : nothing)
@@ -1095,12 +1141,13 @@ function _ionizing_es_react!(st::IonizingElectrostaticPIC{D,T}, work, h, rate, b
         rate,
         st.E_iz,
         zero(T),
-        one(T),
+        impact === nothing ? one(T) : impact.frame.neutral_mass,
         st.neutral_velocity,
         Ref(st.nextid),
         Ref(st.nextid),
         st.candidate_rng,
         frame,
+        impact_work,
     )
     nb == 0 && return _zero_ionizing_es_exchange(), st.nextid, nothing, z
     newborn_e = _ionizing_es_birth_tail(e, ne)
@@ -1123,18 +1170,22 @@ function _ionizing_es_react!(st::IonizingElectrostaticPIC{D,T}, work, h, rate, b
         id = st.nextid + 2UInt64(k - 1)
         newborn_e.id[k], newborn_i.id[k] = id, id + one(UInt64)
     end
-    # Cooling is measured before priming. The physical newborns carry exactly
-    # the removed neutral mass at its original velocity.
+    # The prescribed-target policy starts newborns at their stock velocity.
+    # For finite-mass scattering, measure priming from the actual born velocities.
     es = st.inner
     old_field = _ionizing_es_field_energy(work.E, es.g)
     _espic_collection_fields!(es, work.staged)
     field_rounding = _ionizing_es_field_energy(work.E, es.g) - old_field
     newborns = (newborn_e, newborn_i)
+    phase_reference = impact_work === nothing ? stock : (
+        energy = _kinetic_energy_rational(newborns),
+        momentum = _momentum_rational(newborns),
+    )
     _resize_espic_particle_workspaces!(es, nb)
     for newborn in newborns
         _prime_ionizing_es_births!(es.Ep, work.E, es.g, newborn, h)
     end
-    phase = _ionizing_es_birth_phase(newborns, stock)
+    phase = _ionizing_es_birth_phase(newborns, phase_reference)
     return (
         events = nb,
         neutral = consumed,
@@ -1229,13 +1280,24 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
         else
             zero(T), _ionizing_es_product_batch(st, product_stock, work.staged[1], h)
         end
+        impact = st.impact_recoil
+        impact_work = _ionizing_es_impact_candidate(impact)
         last, next, debit, bath_work = if active
             copy!(st.candidate_rng, st.rng)
-            _ionizing_es_react!(st, work, h, rate, batch)
+            _ionizing_es_react!(st, work, h, rate, batch, impact_work)
         else
             (_zero_ionizing_es_exchange(), st.nextid, nothing, zero_stock)
         end
         total = iszero(last.events) ? st.total : _add_ionizing_es_exchange(st.total, last)
+        impact_total = if impact !== nothing && impact_work !== nothing
+            length(impact_work.witnesses) == last.events &&
+                (impact_work.direction_rng_before === nothing) == iszero(last.events) ||
+                throw(ArgumentError("impact recoil candidate witnesses differ from event count"))
+            _ionizing_es_check_impact(impact_work.exchange, last.binding, last.events)
+            _ionizing_es_impact_combine(+, impact.total, impact_work.exchange)
+        else
+            nothing
+        end
         cumulative_bath_work = history === nothing ? zero_stock : history.bath_work + bath_work
         stream_update = if debit === nothing || history === nothing
             nothing
@@ -1308,6 +1370,11 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
             history.last_bath_work, history.bath_work = bath_work, cumulative_bath_work
         end
         product_update === nothing || _ionizing_es_publish_product_update!(product_update)
+        if impact !== nothing && impact_work !== nothing && impact_total !== nothing
+            impact.witnesses = impact_work.witnesses
+            impact.last, impact.total = impact_work.exchange, impact_total
+            impact.direction_rng_before = impact_work.direction_rng_before
+        end
         st.time, st.step, st.nextid = time, step, next
         st.last, st.total = last, total
         return st
@@ -1399,6 +1466,12 @@ function electrostatic_diagnostics(st::IonizingElectrostaticPIC, species::Abstra
                 ),
             )
             return merge(diagnostic, (neutral_stream_stock = stream_stock,))
+        end
+        impact = st.impact_recoil
+        if impact !== nothing
+            return merge(diagnostic, (
+                impact_recoil = _ionizing_es_impact_diagnostics(st, impact, diagnostic.neutral_remaining),
+            ))
         end
         _ionizing_es_moving(st) || return diagnostic
         remaining = _ionizing_es_bulk(st, diagnostic.neutral_remaining)

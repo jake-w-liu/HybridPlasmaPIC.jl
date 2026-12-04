@@ -42,21 +42,12 @@ function _cold_checkpoint_config(model::YeeColdElectronFluid{T}) where {T}
             :periodic_temperature_tensor_gradient
         end
         config = merge(config, (tensor_closure = closure,))
-        if tensor.source_inputs !== nothing
+        relaxation = tensor.pressure_relaxation
+        if !_yee_ten_moment_relaxation_inactive(relaxation)
             config = merge(
                 config,
-                (
-                    electron_isotropization_law = tensor.isotropization_rate,
-                    tensor_source_policy = :cayley_density_temperature_isotropization_v1,
-                ),
-            )
-        elseif !_yee_ten_moment_relaxation_inactive(tensor.isotropization_rate)
-            config = merge(
-                config,
-                (
-                    electron_isotropization_rate = tensor.isotropization_rate,
-                    tensor_source_policy = :cayley_positive_rational_isotropization,
-                ),
+                _yee_ten_moment_relaxation_setting(relaxation),
+                (tensor_source_policy = _yee_ten_moment_source_policy(relaxation),),
             )
         end
     end
@@ -67,12 +58,16 @@ function _cold_checkpoint_config(model::YeeColdElectronFluid{T}) where {T}
 end
 
 _yee_tensor_checkpoint_receipt(tensor) =
-    _yee_ten_moment_relaxation_inactive(tensor.isotropization_rate) ? :tensor_rotation_storage :
+    _yee_ten_moment_relaxation_inactive(tensor.pressure_relaxation) ? :tensor_rotation_storage :
     :tensor_source_storage
 
 function _electron_fluid_checkpoint_policy(model)
     tensor = model._tensor
     if tensor !== nothing
+        if tensor.pressure_relaxation isa _YeeTenMomentGyrotropization
+            return model._ions === nothing ? (11, :periodic_gyrotropizing_ten_moment_yee_v11) :
+                   (11, :periodic_cloud_gyrotropizing_ten_moment_ions_v11)
+        end
         if tensor.source_inputs !== nothing
             return model._ions === nothing ? (10, :periodic_state_relaxing_ten_moment_yee_v10) :
                    (10, :periodic_cloud_state_relaxing_ten_moment_ions_v10)
@@ -85,7 +80,7 @@ function _electron_fluid_checkpoint_policy(model)
             return model._ions === nothing ? (8, :periodic_conducting_ten_moment_yee_v8) :
                    (8, :periodic_cloud_conducting_ten_moment_ions_v8)
         end
-        if !_yee_ten_moment_relaxation_inactive(tensor.isotropization_rate)
+        if !_yee_ten_moment_relaxation_inactive(tensor.pressure_relaxation)
             return model._ions === nothing ? (7, :periodic_relaxing_ten_moment_yee_v7) :
                    (7, :periodic_cloud_relaxing_ten_moment_ions_v7)
         end
@@ -552,6 +547,8 @@ binds the field-aligned conductivity policy and replays it with the saved
 Yee magnetic field. Schema 10 binds the density-temperature rate and retains
 the last opening source operands. It validates both stored trace changes and
 the final tensor, using the last heat replay where configured.
+Schema 11 binds the magnetic-axis pressure relaxation rate and replays the
+same opening and closing source operands.
 """
 function save_checkpoint(path::AbstractString, model::YeeColdElectronFluid)
     _cold_acquire(model)

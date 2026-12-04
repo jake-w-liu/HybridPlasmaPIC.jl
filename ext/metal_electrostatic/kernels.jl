@@ -33,6 +33,35 @@ end
     return Int(base), fraction, ok && 0 <= fraction < 1
 end
 
+@inline function _mes_tsc_location(x, dx, n)
+    base, fraction, valid = _mes_location(x, dx, n)
+    valid || return (0, 0.0f0, false)
+    # A half-node tie selects the next chart. Its only active face weight
+    # is identical to the preceding chart's limiting weight.
+    if fraction >= 0.5f0
+        delta, resolved = _mes_add(fraction, -1.0f0)
+        return (base + 1, delta, resolved)
+    end
+    return (base, fraction, true)
+end
+
+struct _MetalESTSCOps{F} <: HybridPlasmaPIC._ScalarOps
+    flag::F
+end
+
+@inline function _mes_tsc_checked(ops::_MetalESTSCOps, result)
+    value, valid = result
+    valid || _mes_mark!(ops.flag)
+    return value
+end
+
+@inline HybridPlasmaPIC._scalar_mul(ops::_MetalESTSCOps, a, b) =
+    _mes_tsc_checked(ops, _mes_mul(a, b))
+@inline HybridPlasmaPIC._scalar_add(ops::_MetalESTSCOps, a, b) =
+    _mes_tsc_checked(ops, _mes_add(a, b))
+@inline HybridPlasmaPIC._scalar_sub(ops::_MetalESTSCOps, a, b) =
+    _mes_tsc_checked(ops, _mes_add(a, -Float32(b)))
+
 @inline function _mes_scatter!(flag, out, i, value)
     if !_mes_zero(value)
         previous = Metal.atomic_fetch_add_explicit(pointer(out, i), value)
@@ -76,32 +105,86 @@ function _mes_check_field_phase!(flag, count, stored, replayed)
     return nothing
 end
 
-function _mes_charge!(flag, count, rho, x, weight, q, dx, n)
+function _mes_charge!(flag, count, rho, x, weight, q, dx, n, shape = HybridPlasmaPIC.CIC())
     p = _mes_index()
     if p <= count && !_mes_failed(flag)
-        @inbounds begin
-            base, fraction, located = _mes_location(x[p], dx, n)
-            amplitude, charged = _mes_mul(q, weight[p])
-        end
-        density, divided = _mes_div(amplitude, dx)
-        left, okleft = _mes_mul(density, 1.0f0 - fraction)
-        right, okright = _mes_mul(density, fraction)
-        if !(located && charged && divided && okleft && okright)
-            _mes_mark!(flag)
-            return nothing
-        end
-        i = HybridPlasmaPIC._wrapped_cell(base, n)
-        _mes_scatter!(flag, rho, i, left)
-        _mes_scatter!(flag, rho, _mes_next(i, n), right)
+        @inbounds _mes_charge_shape!(shape, flag, rho, x[p], weight[p], q, dx, n)
     end
     return nothing
 end
 
-@inline function _mes_kick(v, E, x, coefficient, dx, n)
-    _mes_zero(coefficient) && return (v, true)
+function _mes_tsc_charge!(flag, count, rho, x, weight, q, dx, n)
+    return _mes_charge!(flag, count, rho, x, weight, q, dx, n, HybridPlasmaPIC.TSC())
+end
+
+@inline function _mes_charge_shape!(::HybridPlasmaPIC.CIC, flag, rho, x, weight, q, dx, n)
+    base, fraction, located = _mes_location(x, dx, n)
+    amplitude, charged = _mes_mul(q, weight)
+    density, divided = _mes_div(amplitude, dx)
+    left, okleft = _mes_mul(density, 1.0f0 - fraction)
+    right, okright = _mes_mul(density, fraction)
+    if !(located && charged && divided && okleft && okright)
+        _mes_mark!(flag)
+        return nothing
+    end
+    i = HybridPlasmaPIC._wrapped_cell(base, n)
+    _mes_scatter!(flag, rho, i, left)
+    _mes_scatter!(flag, rho, _mes_next(i, n), right)
+    return nothing
+end
+
+@inline function _mes_charge_shape!(::HybridPlasmaPIC.TSC, flag, rho, x, weight, q, dx, n)
+    center, delta, located = _mes_tsc_location(x, dx, n)
+    amplitude, charged = _mes_mul(q, weight)
+    density, divided = _mes_div(amplitude, dx)
+    if !(located && charged && divided)
+        _mes_mark!(flag)
+        return nothing
+    end
+    _mes_zero(amplitude) && return nothing
+    ops = _MetalESTSCOps(flag)
+    weights = HybridPlasmaPIC._tsc_weights(delta, 0, ops)
+    _mes_failed(flag) && return nothing
+    for o in eachindex(weights)
+        value, valid = _mes_mul(density, weights[o])
+        if !valid
+            _mes_mark!(flag)
+            return nothing
+        end
+        _mes_scatter!(flag, rho, HybridPlasmaPIC._wrapped_cell(center + o - 2, n), value)
+    end
+    return nothing
+end
+
+@inline function _mes_face_field(::HybridPlasmaPIC.CIC, E, x, dx, n)
     base, _, located = _mes_location(x, dx, n)
     located || return (0.0f0, false)
     @inbounds field = E[HybridPlasmaPIC._wrapped_cell(base, n)]
+    return (field, true)
+end
+
+@inline function _mes_tsc_face_weights(delta)
+    left, okleft = _mes_add(0.5f0, -delta)
+    right, okright = _mes_add(0.5f0, delta)
+    return (left, right, okleft && okright)
+end
+
+@inline function _mes_face_field(::HybridPlasmaPIC.TSC, E, x, dx, n)
+    center, delta, located = _mes_tsc_location(x, dx, n)
+    located || return (0.0f0, false)
+    left, right, supported = _mes_tsc_face_weights(delta)
+    @inbounds a = E[HybridPlasmaPIC._wrapped_cell(center - 1, n)]
+    @inbounds b = E[HybridPlasmaPIC._wrapped_cell(center, n)]
+    va, oka = _mes_mul(left, a)
+    vb, okb = _mes_mul(right, b)
+    value, added = _mes_add(va, vb)
+    return (value, supported && oka && okb && added)
+end
+
+@inline function _mes_kick(v, E, x, coefficient, dx, n, shape)
+    _mes_zero(coefficient) && return (v, true)
+    field, located = _mes_face_field(shape, E, x, dx, n)
+    located || return (0.0f0, false)
     _mes_zero(field) && return (v, true)
     delta, resolved = _mes_mul(coefficient, field)
     value, added = _mes_add(v, delta)
@@ -130,12 +213,107 @@ end
     return nothing
 end
 
-function _mes_drift!(flag, count, xnew, vxnew, I, x, vx, Ex, weight, q, coefficient, dt, L, dx, n)
+@inline function _mes_current_path!(
+    ::HybridPlasmaPIC.CIC, flag, I, old, wrapped, winding, displacement, amplitude, dx, n,
+)
+    left, f0, ok0 = _mes_location(old, dx, n)
+    right, f1, ok1 = _mes_location(wrapped, dx, n)
+    right += winding * n
+    crossing = right - left
+    if !(ok0 && ok1 && -1 <= crossing <= 1)
+        _mes_mark!(flag)
+    elseif crossing == 0
+        _mes_current_piece!(flag, I, left, f0, f1, amplitude, n)
+    else
+        edge0, edge1 = crossing > 0 ? (1.0f0, 0.0f0) : (0.0f0, 1.0f0)
+        _mes_current_piece!(flag, I, left, f0, edge0, amplitude, n)
+        _mes_current_piece!(flag, I, right, edge1, f1, amplitude, n)
+    end
+    return nothing
+end
+
+@inline function _mes_tsc_current_leg(a, b, amplitude)
+    a == b && return (0.0f0, 0.0f0, true)
+    distance, swept = _mes_add(b, -a)
+    charge_path, scaled = _mes_mul(amplitude, distance)
+    left_a, right_a, valid_a = _mes_tsc_face_weights(a)
+    left_b, right_b, valid_b = _mes_tsc_face_weights(b)
+    left_sum, added_l = _mes_add(left_a, left_b)
+    right_sum, added_r = _mes_add(right_a, right_b)
+    left_mean, averaged_l = _mes_mul(left_sum, 0.5f0)
+    right_mean, averaged_r = _mes_mul(right_sum, 0.5f0)
+    left, stored_l = _mes_mul(charge_path, left_mean)
+    right, stored_r = _mes_mul(charge_path, right_mean)
+    return (
+        left, right,
+        swept && scaled && valid_a && valid_b && added_l && added_r &&
+        averaged_l && averaged_r && stored_l && stored_r,
+    )
+end
+
+@inline _mes_tsc_scatter!(flag, I, face, value, n) =
+    _mes_scatter!(flag, I, HybridPlasmaPIC._wrapped_cell(face, n), value)
+
+@inline function _mes_current_path!(
+    ::HybridPlasmaPIC.TSC, flag, I, old, wrapped, winding, displacement, amplitude, dx, n,
+)
+    opening, a, ok0 = _mes_tsc_location(old, dx, n)
+    closing, b, ok1 = _mes_tsc_location(wrapped, dx, n)
+    closing += winding * n
+    crossing = closing - opening
+    # Compare fractions instead of adding nearly cancelling global coordinates.
+    # For different charts, these strict inequalities impose |s1-s0| < 1.
+    # Also require the represented flight to preserve the drift orientation.
+    admitted = if crossing == 0
+        a == b || (b > a ? displacement > 0 : displacement < 0)
+    elseif crossing == 1
+        b < a && displacement > 0
+    else
+        crossing == -1 && b > a && displacement < 0
+    end
+    if !(ok0 && ok1 && admitted)
+        _mes_mark!(flag)
+        return nothing
+    end
+    if crossing == 0
+        left, right, valid = _mes_tsc_current_leg(a, b, amplitude)
+        if !valid
+            _mes_mark!(flag)
+            return nothing
+        end
+        _mes_tsc_scatter!(flag, I, opening - 1, left, n)
+        _mes_tsc_scatter!(flag, I, opening, right, n)
+    else
+        edge = crossing > 0 ? 0.5f0 : -0.5f0
+        aleft, aright, first_ok = _mes_tsc_current_leg(a, edge, amplitude)
+        bleft, bright, last_ok = _mes_tsc_current_leg(-edge, b, amplitude)
+        left, right, shared, middle, added = if crossing > 0
+            joint, resolved = _mes_add(aright, bleft)
+            aleft, bright, joint, opening, resolved
+        else
+            joint, resolved = _mes_add(aleft, bright)
+            bleft, aright, joint, closing, resolved
+        end
+        if !(first_ok && last_ok && added)
+            _mes_mark!(flag)
+            return nothing
+        end
+        _mes_tsc_scatter!(flag, I, middle - 1, left, n)
+        _mes_tsc_scatter!(flag, I, middle, shared, n)
+        _mes_tsc_scatter!(flag, I, middle + 1, right, n)
+    end
+    return nothing
+end
+
+function _mes_drift!(
+    flag, count, xnew, vxnew, I, x, vx, Ex, weight, q, coefficient, dt, L, dx, n,
+    shape = HybridPlasmaPIC.CIC(),
+)
     p = _mes_index()
     if p <= count && !_mes_failed(flag)
         @inbounds begin
             old = x[p]
-            half, kicked = _mes_kick(vx[p], Ex, old, coefficient, dx, n)
+            half, kicked = _mes_kick(vx[p], Ex, old, coefficient, dx, n, shape)
             displacement, multiplied = _mes_mul(dt, half)
             endpoint, resolved = _mes_add(old, displacement)
             if !(kicked && multiplied && resolved && abs(displacement) < dx / 2.0f0)
@@ -155,27 +333,24 @@ function _mes_drift!(flag, count, xnew, vxnew, I, x, vx, Ex, weight, q, coeffici
             end
         end
         _mes_zero(amplitude) && return nothing
-        left, f0, ok0 = _mes_location(old, dx, n)
-        right, f1, ok1 = _mes_location(wrapped, dx, n)
-        right += winding * n
-        crossing = right - left
-        if !(ok0 && ok1 && -1 <= crossing <= 1)
-            _mes_mark!(flag)
-        elseif crossing == 0
-            _mes_current_piece!(flag, I, left, f0, f1, amplitude, n)
-        else
-            edge0, edge1 = crossing > 0 ? (1.0f0, 0.0f0) : (0.0f0, 1.0f0)
-            _mes_current_piece!(flag, I, left, f0, edge0, amplitude, n)
-            _mes_current_piece!(flag, I, right, edge1, f1, amplitude, n)
-        end
+        _mes_current_path!(shape, flag, I, old, wrapped, winding, displacement, amplitude, dx, n)
     end
     return nothing
 end
 
-function _mes_finish!(flag, count, vx, x, Ex, coefficient, dx, n)
+function _mes_tsc_drift!(
+    flag, count, xnew, vxnew, I, x, vx, Ex, weight, q, coefficient, dt, L, dx, n,
+)
+    return _mes_drift!(
+        flag, count, xnew, vxnew, I, x, vx, Ex, weight, q, coefficient, dt, L, dx, n,
+        HybridPlasmaPIC.TSC(),
+    )
+end
+
+function _mes_finish!(flag, count, vx, x, Ex, coefficient, dx, n, shape = HybridPlasmaPIC.CIC())
     p = _mes_index()
     if p <= count && !_mes_failed(flag)
-        @inbounds value, resolved = _mes_kick(vx[p], Ex, x[p], coefficient, dx, n)
+        @inbounds value, resolved = _mes_kick(vx[p], Ex, x[p], coefficient, dx, n, shape)
         if resolved
             @inbounds vx[p] = value
         else
@@ -183,6 +358,10 @@ function _mes_finish!(flag, count, vx, x, Ex, coefficient, dx, n)
         end
     end
     return nothing
+end
+
+function _mes_tsc_finish!(flag, count, vx, x, Ex, coefficient, dx, n)
+    return _mes_finish!(flag, count, vx, x, Ex, coefficient, dx, n, HybridPlasmaPIC.TSC())
 end
 
 function _mes_load_mean!(flag, count, work, input, n)

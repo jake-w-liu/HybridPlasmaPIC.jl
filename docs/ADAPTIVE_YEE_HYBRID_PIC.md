@@ -133,14 +133,14 @@ The three values must be finite and positive, and the maximum must be
 at least the reference diffusivity. Temperature uses the fixed-capacity
 normalization `θ=E/V`, so supply the reference temperature in those same
 units. Both diffusivities have units of length squared per time.
-The law evaluates `κ=min(κ_max, κ_ref*(θ/θ_ref)^(5/2))` on each leaf
-after the accepted Joule deposit. Below the cap it uses a downward-rounded
-mesh-precision mantissa for the power factor with an exact rational scale.
-At zero temperature the coefficient is zero, so a face adjoining a cold
-leaf is insulating until that leaf warms through Joule deposition.
+The law evaluates `κ=min(κ_max, κ_ref*(θ/θ_ref)^(5/2))` after the accepted
+Joule deposit. Below the cap it uses a downward-rounded mesh-precision
+mantissa for the power factor with an exact rational scale.
 
-The face uses the two half-cell resistances of the fixed regional law with
-these freshly evaluated scalar coefficients. All face transfers use the
+The default `discretization=:cell_resistance` evaluates the law on each
+leaf and combines the two half-cell resistances. At zero temperature the
+coefficient is zero. A face adjoining a cold leaf is insulating until
+Joule deposition or a remesh adds heat to the leaf. All face transfers use the
 same post-Joule snapshot, including at refinement interfaces and periodic
 seams. The fixed positivity bound uses `κ_max` on both halves of each
 face. Lower actual diffusivity and the optional face flux cap only reduce
@@ -153,6 +153,99 @@ nonlinear transfer. Schema 24 replays the physical origin and remesh
 sequence. Each remesh transfers heat by exact overlap and rebuilds the
 fixed positivity bound from the same maximum diffusivity. These schemas
 also accept the existing face flux cap.
+
+#### Cold leaves with interpolated face temperature
+
+Add `discretization=:face_temperature` to the Spitzer tuple to allow heat
+flow into initially cold leaves. Write `w_l,w_r` for the left and right
+cell widths normal to a face segment. Interpolation between the two cell
+centers gives `θ_f=(w_r θ_l+w_l θ_r)/(w_l+w_r)`. A single scalar
+coefficient `κ(θ_f)` then supplies the transfer
+`2h A κ(θ_f)(θ_l-θ_r)/(w_l+w_r)`. Both temperatures and the diffusivity
+come from the same post-Joule state. The optional face cap still applies.
+
+With a hot and cold neighbor the face temperature is positive, so the
+face carries heat toward the cold cell. Since `0 ≤ κ(θ_f) ≤ κ_max`, the
+same bound on total outgoing weights gives a convex update of each leaf
+temperature. Opposite signed increments on the common face give exact
+conservation of total heat. Schemas 25 and 26 replay this policy for
+prescribed and path-derived ion density. Schema 27 replays a completed
+remesh with the same policy and positivity check. Cold-front convergence,
+including at refinement interfaces, still needs independent qualification.
+
+### Prescribed external electron heat
+
+Set `electron_heat_power_density` to a nonnegative scalar or a 3D array
+with shape `mesh.nbase`. Every refined leaf inherits the power density
+of its base cell. Supply the initial reservoir with `electron_heat`, which
+may be zero. An all-zero source uses the existing configuration.
+
+The accepted interval of represented length `dt` adds exactly
+`dt * leaf_volume * power_density` to each leaf after Joule deposition
+and before any diffusion. The Joule receipt still measures only Ohmic
+work. The external source can operate with zero resistivity and zero
+diffusivity. The heat remains in the passive reservoir.
+
+`adaptive_yee_hybrid_state(model).electron_external_heat` reports the
+base profile, `next_leaf_supply` in canonical leaf order, the latest
+physical step's total supply and the exact cumulative supply. A remesh
+rebuilds the per-leaf supply from the original profile and preserves the
+total per step. Remeshing and rejected steps add no heat.
+
+Schemas 31 and 32 bind the original power profile and replay the
+latest heat update with either density policy. Schema 33 also
+replays the pending mesh sequence. Restore requires the same
+external power and, when active, the same diffusion and resistivity.
+
+Use `electron_heat_envelope=(times=(0, 1, 2), gains=(0, 1, 0))` to apply
+a nonnegative piecewise-linear pulse with zero gain outside its knots.
+The source integrates the pulse at exact represented times
+`(step-1)*Q(dt)` and `step*Q(dt)`. The prefix integral accounts for
+knot crossings even within one macro interval. Diagnostics derive the
+last and cumulative deposited energy from that integral. The example
+applies one unit of exposure time on its full interval. With a unit
+cell, power density 2 and `dt=1/2`, the four additions are
+`1/4, 3/4, 3/4, 1/4`.
+
+Pulsed sources use schemas 34–36. They retain the represented knot times
+and gains alongside the base-cell power profile and replay the latest
+step and any remesh. A pending remesh preserves the pulse time and
+cumulative supply.
+
+### Constant tensor transport
+
+Use a symmetric positive-semidefinite Cartesian tensor and a physical
+displacement `δ` no larger than half the shortest period.
+
+```julia
+electron_diffusivity = (
+    tensor = ((1, 1, 0), (1, 1, 0), (0, 0, 0)),
+    displacement = 1,
+)
+```
+
+An exact LDLᵀ factorization expresses the tensor as
+`K = Σ a_s u_s u_sᵀ`, with `a_s > 0` and `max(abs, u_s) = 1`.
+For each direction the method translates the source leaf by `δ*u_s`
+on the periodic mesh. An intersection of volume `V` with a destination
+leaf provides one symmetric exchange weight `dt*a_s*V/δ²`. Its heat
+transfer is that weight times the difference between the two original
+post-Joule heat densities. Each signed transfer appears with opposite
+signs in the two leaves. With a cap, the projected area used for this
+link is `V/δ`. A zero tensor selects the ordinary nondiffusive policy.
+
+Every leaf must have total incident weights no larger than its volume.
+This gives a convex density update, including for initially cold leaves.
+Total heat and uniform density are preserved exactly. On a uniform
+grid aligned with the shift, the unlimited update is a centered second
+difference along each direction. On a refined mesh the shifts are
+projected onto piecewise-constant leaf averages. Check joint mesh and
+displacement refinement to assess convergence to local tensor diffusion.
+The tensor is fixed in the Cartesian frame.
+
+Schemas 28 and 29 bind the tensor and displacement with prescribed and
+path-derived density. Schema 30 replays the translated overlap stencil
+and positivity admission on each historical hierarchy in a pending regrid.
 
 ### Face heat-flux cap
 
@@ -275,7 +368,7 @@ schemas 10 and 11 for the two density policies and schema 12 for a pending
 remesh. Regional and ideal diffusion use the schemas described above.
 The restore target must have the same exact diffusivity and heat-flux cap,
 if configured. Replay rebuilds
-face coefficients on each historical hierarchy, recomputes the latest
+the diffusion stencil on each historical hierarchy, recomputes the latest
 step's Joule inputs and diffusion transfer, and validates the accepted
 reservoir before replacing any part of the target.
 
@@ -319,4 +412,27 @@ insulating cold limit, a post-Joule coefficient change, and an independent
 two-leaf series-resistance transfer with and without the face flux cap.
 Check rejection from the maximum-based bound on the original and refined
 meshes, and replay and altered-law rejection for schemas 22–24.
+For interpolated face temperature, compare two unit-volume periodic leaves
+with `(θ_l,θ_r)=(1,0)`, `h=1/4`, `θ_ref=1/2`, and `κ_ref=κ_max=1`.
+Each of the two common faces transfers `1/4` without a cap or `1/8` with
+cap `1/2`. Check both directions, an unequal-width interface, conservation,
+raw and archive replay in schemas 25–27, and altered discretization rejection.
 Quantitative interface convergence and resource measurements remain open.
+
+For the displayed rank-one tensor on a periodic `2×2×2` grid of unit
+cells with `dt=1/4`, one hot leaf of density 1 shares heat with its
+diagonal neighbor in the same z plane. The two translated overlaps
+deliver total heat `1/2`, or `1/4` with cap `1/2`. Check reversed
+gradients, full-rank and rank-deficient tensors, indefinite input
+rejection, periodic coarse/fine overlap coverage, tensor and cap
+checkpoint rejection, and exact raw/archive continuation before and
+after a remesh. Hosted runtime and complete-call cost remain open.
+
+An external power density of 2 on a unit-volume base cell supplies
+`1/2` at `dt=1/4`. If the cell is split into eight equal leaves, its
+next step supplies `1/16` per child. Check both mesh precisions, a
+nonuniform base profile, partition conservation, combined Joule heat
+and diffusion, rollback, and raw/archive replay before and after remesh.
+For the pulse, check a step crossing multiple knots, zero exposure at
+both exterior intervals, source-clock rounding, and rejection of altered
+times or gains on restore.

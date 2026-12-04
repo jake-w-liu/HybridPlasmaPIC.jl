@@ -4,7 +4,9 @@ This source candidate composes the existing rank-owned periodic electrostatic
 PIC with canonical local nonrelativistic Coulomb scattering. Runtime, multi-rank,
 statistical, restart, compiler, formatting and resource acceptance are unverified.
 No tests were added or run for this implementation. This is a bounded CAP-010
-family. A separate [actual-pencil EM composition](DISTRIBUTED_COLLISIONAL_EMPIC.md) has its own field/current phase. Distributed collisional hybrid remains open.
+family. The [actual-pencil EM composition](DISTRIBUTED_COLLISIONAL_EMPIC.md)
+has its own field/current phase. The [isothermal hybrid composition](DISTRIBUTED_COLLISIONAL_HYBRID.md)
+refreshes carried Ohm fields after scattering.
 
 Load HybridPlasmaPIC, MPI and PencilFFTs. Every rank calls
 `distributed_collisional_electrostatic_pic(inner, species; dt, rng, coulomb_log,

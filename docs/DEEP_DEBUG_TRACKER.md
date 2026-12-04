@@ -65,7 +65,8 @@ The subsequent `e7c3436d` candidate partitions the MPI smoke phases. Its
 eight-rank job passed the core and pressure smoke suites and the core and
 metadata FFT suites. All 36 qualification jobs passed, and GitHub and
 local `main` were fast-forwarded to that exact revision. Its 1,934 relative
-Markdown links and anchors passed the source check.
+Markdown links and anchors passed the source check. The separate main
+push passed all 36 jobs.
 [Main push](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47203379131).
 [Eight-rank job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47185224959/job/144535208641).
 [Timed-out qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47174016021) · [Revised qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47185224959).
@@ -89,6 +90,56 @@ Julia 1.12.7 and 1.13.4. JET reported 84 and 75 findings respectively,
 with zero package-located reports on each runtime. The repaired batch
 requires normal full qualification before publication.
 [Minimum Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47220531102/job/144661279064) · [Latest Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47220531102/job/144661279545).
+The subsequent source snapshot `3f24e646` passed all 286 existing
+preflight assertions on each runtime, with 85 and 76 total JET findings
+and zero package-located findings. It includes the rotating mixed walls,
+cold-leaf conduction, sampled NGP calendar and temperature schedule.
+The direct physics, restart and performance campaigns for these new
+paths remain open.
+[Source preflight](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47220804241) · [Hosted formatting](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47220804187).
+The fixed-ring checkpoint now passes its concrete slab model and pair
+policy into the canonical replay. The revised snapshot `273fb946`
+passed 286 existing assertions per runtime. JET reported 84 findings on
+Julia 1.12.7 and 75 on Julia 1.13.4, with zero package-located findings
+in each job. The new equal-ring exchange still needs direct physics
+and continuation checks.
+[Minimum Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47225950971/job/144680189255) · [Latest Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47225950971/job/144680188624).
+Serial Open Hall stages affine prescribed heat on the accepted dyadic RK4
+clock and replays the latest signed heat split. Its 132 existing Open Hall
+assertions passed on each Julia runtime. Both native pencil variants now
+sample affine heat at their projected RK4 stages. The live-ion generation
+replays heat phase across matching and changed layouts. Direct affine and
+MPI checks remain open. [Hosted serial Open Hall checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47228792860). Serial and
+native pencil antennas stage constant-power reservoir replenishment.
+Adaptive Hall heat now stages periodic Cartesian tensor transport on
+exact leaf overlaps. These implementations have source review.
+The existing antenna suite passed 42,077 assertions on each Julia runtime.
+Direct power, thermal and resource checks remain open. [Hosted antenna checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47228793768).
+[Open Hall heat](OPEN_HALL_THERMAL_BATH.md#affine-prescribed-heat-flux) · [Pencil reservoir](DISTRIBUTED_HYBRID_ANTENNA.md#constant-power-supply) · [Adaptive tensor heat](ADAPTIVE_YEE_HYBRID_PIC.md#constant-tensor-transport).
+The mixed-wall preflight reported 12 package-located checks on both
+runtimes for a possibly absent RNG captured by the axis loop. Minimum
+Julia also found an extra tuple conversion through the wall constructor.
+The repair dispatches deterministic and diffuse contacts before forming
+their axis loops and binds the normalized face pair type.
+[Minimum Julia witness](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47226515626/job/144682139928) · [Latest Julia witness](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47226515626/job/144682140455) · [Repair preflight](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47230212520).
+The repair passed 286 existing assertions per runtime, with 85 whole-package
+JET findings on minimum Julia, 75 on latest and zero package-located
+findings on both. This validates the compiler gate. The mixed wall's
+direct physical and continuation checks remain open.
+The native isothermal CIC or TSC hybrid now has a global-cell Coulomb source
+with carried Ohm refresh and native schema-10 restart. CUDA electrostatic
+PIC adds periodic TSC with the same stencil for charge and both force
+gathers. Both additions have source review. Actual-rank and NVIDIA runtime
+and restart qualification remain open.
+[Native collisions](DISTRIBUTED_COLLISIONAL_HYBRID.md) · [CUDA electrostatics](CUDA_ELECTROSTATIC.md).
+The finite-mass impact source binds its exact CM threshold, Jacobi draws
+and latest birth phase in schemas 15/16, with scalar or CM-tabulated cross section. The finite-mass Yee tensor source
+adds magnetic-axis relaxation with schema-11 replay. Adaptive Yee
+external heat binds the base-cell power profile through remesh.
+The quasineutral electric solver writes its eliminated tail into the
+result storage and still checks each original electric row. Hosted
+qualification and measured costs remain open.
+[Impact source](IONIZING_ELECTROSTATIC.md#finite-mass-impact-recoil) · [Yee tensor](YEE_COLD_ELECTRON_FLUID.md#magnetic-axis-pressure-relaxation) · [External heat](ADAPTIVE_YEE_HYBRID_PIC.md#prescribed-external-electron-heat).
 The following integration stages passive inner and outer annulus restitution
 with schemas 17–20. The wall records ideal normal kinetic loss and velocity
 rounding separately and replays the latest impacted Cartesian trajectories.
@@ -100,10 +151,40 @@ exact anchor budget across markers. Raw and archive writes replay the
 detached checkpoint once through the canonical writer. Hosted runtime and
 allocation measurements are pending.
 [Annulus wall contract](TOROIDAL_ANNULUS_HYBRID.md#stationary-normal-restitution-ion-walls).
+The next annulus source assigns independent stationary specular, passive
+restitution or thermal laws to either face. It shares the contact budget
+and keys thermal draws by the full flight order. Schemas 21–24 bind both
+laws and replay the contact sequence. Direct hosted wall-order, work and
+restart qualification remains open.
+The rotating mixed policy adds a signed speed independently to either
+thermal face. Schemas 25–28 bind the opening and cumulative axial wall
+reaction and verify its mechanical work before replay and publication.
+Stationary faces keep their passive work checks. Hosted mixed-speed and
+restart qualification remains open.
+[Mixed annulus walls](TOROIDAL_ANNULUS_HYBRID.md#independent-inner-and-outer-wall-laws).
+The staged thermal report constructor accepts the exact typed stage,
+contact and two-face ledger produced by the model. The minimum-Julia
+compiler trace reached an unconstrained tuple conversion through the
+previous implicit constructor. The serialized report fields stay the same.
+[Minimum-Julia trace](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47218315352/job/144653571110).
 Mapped shear and gyrokinetic restore still admit the original storage
 graphs before detachment. The detached payload now runs the field replay
-once and passes its admitted populations directly to preparation.
+once and passes its admitted populations directly to preparation. The
+sheared checkpoint publishes the endpoint already loaded for field replay,
+reusing its copied coordinates, velocities and flux.
 [Sheared hybrid](SHEARED_PERIODIC_HYBRID.md) · [Gyrokinetic restart](SLAB_GYROKINETIC.md#diagnostics-and-restart).
+Finite-Larmor electromagnetic pairs stage a parallel exchange on identical
+represented ring rows. The selected distinct markers keep their positions
+and moments and exchange canonical velocities. Schema 17 retains the
+pre-source canonical rows and RNG for deterministic replay. The fixed-ring
+step reuses admitted radii and moments. Unequal-ring responses and direct
+hosted validation remain open.
+[Fixed-ring parallel exchange](SLAB_GYROKINETIC.md#finite-larmor-parallel-exchange-on-equal-ring-rows).
+The fixed-ring preflight found a broad checkpoint dispatch and three
+Base conversion reports from an untyped ring lookup. The source now
+binds the pair replay and ring lookup to their concrete checkpoint, row
+and stage inputs. The existing compiler gates still apply.
+[Minimum Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47223205758/job/144670602179) · [Latest Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47223205758/job/144670602827).
 The next compiler pass on Julia 1.12.7 and 1.13.4 reported two package
 findings after the typed stencil repair. The slab checkpoint now binds
 its storage precision for the Fourier potential replay. The adaptive
@@ -115,12 +196,38 @@ at each PEC plate. Schema 11 replays both drift legs, the same three current
 components, heat, velocity rounding and the final kick. Elastic configurations
 retain schema 10.
 [Bounded Yee wall contract](YEE_TERMINAL_CAPTURE.md#passive-normal-restitution).
+Staged schema 12 lifts the one-contact limit for closed bounded Yee when
+explicitly requested. It replays exact drift legs and their three current
+components. Passive contacts use exact intermediate velocities and an
+independent represented loss check at the sole final normal-velocity store.
+Direct three-hit, mixed-coefficient, rollback and restart qualification
+remains open.
+[Multiple Yee wall contacts](YEE_TERMINAL_CAPTURE.md#bounded-multiple-wall-contacts).
+The existing bounded Yee suite passed 107,309 assertions on each of
+Julia 1.12.7 and 1.13.4 for the staged reflection revision. The new
+multi-contact oracle and raw/archive cases remain open.
+[Existing Yee regressions](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47224743072).
 Adaptive Yee thermal inflow also stages rectangular regions on PEC faces.
 The exact rectangular area drives scalar or time-profiled flux and the two
 keyed position draws map into the strict rectangle interior. The inner schema
 15 records the original bounds and replays the grouped openings. The Ohmic
 envelope retains schema 13.
 [Adaptive inflow contract](ADAPTIVE_YEE_EMPIC.md#kinetic-thermal-inflow).
+Staged adaptive wall schema 18 assigns stationary specular, restitution
+or diffuse laws independently to PEC faces. Simultaneous contacts constrain
+all touching normals. Only diffuse faces supply free tangential samples
+and share their heat and reaction. The shared Whitney path and grouped
+contact budget apply. Direct corner, repeated-event and checkpoint
+qualification remains open.
+[Independent PEC face laws](ADAPTIVE_YEE_EMPIC.md#independent-stationary-pec-face-laws).
+Adaptive source schema 16 stages piecewise-linear Cartesian temperature
+on that same launch path. Metered source count and carry still come from
+the independent flux law. The opening samples the represented knot data
+with exact times and replays the existing keyed velocities and positions.
+Staged schema 17 samples independent signed tangential drift on that same
+clock. It reuses the temperature interpolation and prepares the launch
+frame once per source cohort. Direct mixed-flux, temperature, drift, patch
+and grouped replay qualification remains open.
 A subsequent adaptive Hall candidate evaluates capped scalar Spitzer
 diffusivity from post-Joule electron heat. Its fixed timestep bound uses
 the configured maximum diffusivity. Schemas 22–24 replay the paired heat
@@ -134,6 +241,16 @@ replay validator. The destination and reconstructed mesh still undergo
 complete validation before publication. Direct hosted Spitzer remesh
 continuation remains open.
 [Checkpoint dispatch](../src/io/adaptive_yee_hybrid_checkpoint.jl).
+The adaptive Spitzer source also stages a face-temperature policy. It
+interpolates the post-Joule state across each face segment before evaluating
+the bounded diffusivity. This admits heat into a cold neighbor while
+using the same conservative transfer, positivity bound and flux cap.
+Schemas 25–27 bind and replay the policy. Face links store the two exact
+width fractions and area-to-distance scale once per hierarchy. The
+interpolated step reuses these factors for temperature and transfer.
+Direct cold-front, mixed-level interface and raw/archive qualification
+and resource measurements remain open.
+[Cold-leaf transport](ADAPTIVE_YEE_HYBRID_PIC.md#cold-leaves-with-interpolated-face-temperature).
 Adaptive composite ES now stages corner-bias activation and removal at
 grounded conductors with zero fixed affine gradient. Schema 18 retains
 the initial electrode reference and uses each physical and remesh
@@ -314,7 +431,10 @@ were removed after matching their changed file bytes to the published
 history and pinning their original tips and unique reflog commits.
 The receipt is
 `workspace-cleanup/retired-exact-integrated-archived-workers-20261204.jsonl`
-in the primary Git directory.
+in the primary Git directory. A subsequent pass retired three clean
+compiler and planar NGP worktrees whose last patches match staged history.
+The original tips remain pinned. That pass is recorded in
+`workspace-cleanup/retired-dec04-patch-integrated-model-workers.jsonl`.
 
 The original December 4 inventory counted 372 HybridPlasmaPIC Git worktrees.
 Of these, 198 had tracked changes, 16 had untracked files only, 41 had
@@ -421,6 +541,20 @@ Their original commits, recovery refs and checked runs are in
 `workspace-cleanup/retired-published-qualification-20261204.jsonl`. The
 active qualification and source-preflight refs remain until their jobs finish.
 
+The subsequent cleanup archived the standalone workspace-level HybridPSTD
+workflow intact. The workspace root sits outside the four Git repositories.
+Clean worktrees for affine Hall heat, powered pencil antennas, and seeded
+hybrid collisions were removed after their source matched the integrated
+patches. Further patch-equivalent and reviewed historical copies were retired
+with their original revisions and reflogs pinned. The local receipts are
+`archived-workspace-root-workflow-20261204.json`,
+`retired-affine-heat-and-pencil-power-workers-20261204.tsv`,
+`retired-native-hybrid-collision-worker-20261204.tsv`,
+`retired-equivalent-model-worktrees-20261204.jsonl` and
+`retired-reconciled-model-workers-20261204.tsv` under `workspace-cleanup/`.
+`retired-cuda-tsc-and-impact-recoil-workers-20261204.tsv` preserves the
+clean original snapshots for the same CUDA and finite-mass impact features.
+
 The final layout and green-main branch checks are tracked in
 the [workspace workflow](IMPLEMENTATION_WORKFLOW.md#workspace-consolidation).
 [Paper integration CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47149683736).
@@ -460,7 +594,7 @@ the [workspace workflow](IMPLEMENTATION_WORKFLOW.md#workspace-consolidation).
 | Staged compiler follow-up | The initial staged preflight reported eight package-located findings per runtime. The next checks reported two findings per runtime, then one after the ballistic stage ownership fix. The last measured package totals were 91 on Julia 1.12.7 and 74 on Julia 1.13.4. | The remaining package-located finding was the scalar path-density remesh dispatch that had been removed during cleanup. `3bddcdc9` restores that route and binds the reported Hall, emission, radiation and annular paths. Existing compiler limits still apply. [Initial run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47156704637) · [Last measured run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47162174827) · [Current retest](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47164025867). |
 | Planar charge jump and NGP ownership | `bcc73fab` and `8987b11a` implement the zero-duration longitudinal current impulse. `401e7ec3` exports the localizer. `ad9942ba` and `feda3c37` compose the one-sided Euler–Heun and jump phases, including the physical mean current, exact work and metered localization and state receipts. | Whole-macro scheduling, checkpoint continuation and direct hosted physics and resource checks remain open. [Smooth candidate](EMPIC_COUPLED_ERROR_CONTROL.md#one-sided-smooth-ngp-candidate). |
 | Detached planar NGP macro | `87e38074` and `557cb7a0` add a whole-boundary candidate with a shared meter for retries and exact source and represented clocks. It carries outgoing ownership through ordered smooth intervals and jump groups and checks work and resource totals. | The persistent common-clock and nominal-deadline models now consume this macro. Direct event, deadline and resource qualification remain open. [Planar controller guide](EMPIC_COUPLED_ERROR_CONTROL.md). |
-| Persistent planar NGP | The synchronous periodic D1 model uses full-time particle and field storage. It validates the outgoing phase against the shared work cap before publishing and replays the latest macro from its predecessor in raw and archive schema 1. Schema 2 replays fixed exact species deadlines and decision receipts. Schema 3 retains future proposal changes and reconstructs the last macro using its historical admission and pending deadlines. | Source reviewed. Sampled adaptive cadence, source intersections, restart across FFT plans, independent event and deadline oracles and resource measurements remain open. [Persistent NGP](EMPIC_COUPLED_ERROR_CONTROL.md#persistent-synchronous-planar-ngp). |
+| Persistent planar NGP | The synchronous periodic D1 model uses full-time particle and field storage. It validates the outgoing phase against the shared work cap before publishing and replays the latest macro from its predecessor in raw and archive schema 1. Schema 2 replays fixed exact species deadlines and decision receipts. Schema 3 retains future proposal changes and reconstructs the last macro using its historical admission and pending deadlines. Staged schema 4 samples the accepted shared interval hint for the next macro, retaining the exact pending deadlines and historical caps. | Source reviewed. Sampled-cadence qualification, source intersections, restart across FFT plans, independent event and deadline oracles and resource measurements remain open. [Persistent NGP](EMPIC_COUPLED_ERROR_CONTROL.md#persistent-synchronous-planar-ngp). |
 | Planar macro continuity | The optional live diagnostic replays the accepted macro under its historical schedule and verifies the full charge change against every represented smooth and jump impulse. It observes the original Fourier range and reports the DC and Nyquist components separately. | Source reviewed. Independent endpoint sums, alternating and cancelling jumps, replay and observational budget rollback remain open. [Continuity observation](EMPIC_COUPLED_ERROR_CONTROL.md#observe-complete-macro-continuity). |
 | Planar macro load order | The first macro preflight failed to load on both Julia versions because it loaded the rejection method before the coupled controller defined its exception type. [Hosted logs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47169823068). | The module now loads the macro after the coupled controller and before the persistent models. Hosted requalification is pending. |
 | Planar calendar inference and heat-row arithmetic | After the load-order fix, the Julia 1.12.7 preflight passed 284 of 286 assertions, including all nine Aqua checks. JET reported 88 total and one package-located finding at the nominal budget call. [Compiler log](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47176484077/job/144503644897). | The following candidate binds the proposal and decision rows before budget checks and uses typed elementwise heat addition. The zero package-finding requirement and cap of 86 remain in force. |
@@ -468,7 +602,12 @@ the [workspace workflow](IMPLEMENTATION_WORKFLOW.md#workspace-consolidation).
 | Focused compiler acceptance for the combined model batch | Preflight `0547285e` passed on Julia 1.12.7 and 1.13.4. JET reported 83 overall on minimum Julia and 74 on latest under the existing cap of 86. Both jobs had zero package-located findings. | `bcb31a96` checks the matching planar stage at the chart boundary and keeps the finite neutral feedback publication on its partial-weight event type. `c93e1716` applies the hosted formatting artifact. The complete 34-job suite is the release gate. [Compiler CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47168315771) · [Formatter artifact](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47168322542). |
 | Resistive adaptive Hall and live ions | `fd76933b` weights the exact Whitney mass by fixed scalar or per-leaf resistivity. Faraday and ion friction use paired cochains, and the work ledger records nonnegative Joule work. The persistent model transfers the profile conservatively and replays it in schemas 4–6. | Independent damping and weighted Gram checks, restarted continuation, rollback and resource measurements remain open. [Induction](ADAPTIVE_YEE_HALL_INDUCTION.md#resistivity) · [Persistent model](ADAPTIVE_YEE_HYBRID_PIC.md#checkpoint-and-continuation). |
 | Passive adaptive electron Joule heat | The coupled step integrates the accepted current against each weighted Whitney leaf block. The persistent model accumulates extensive heat, transfers it by exact overlap and replays physical and remesh phases in schemas 7–9. | Source reviewed. Independent leaf integrals, remesh and restart qualification, electron pressure feedback and broader transport remain open. [Electron Joule heat](ADAPTIVE_YEE_HYBRID_PIC.md#electron-joule-heat). |
-| Finite antenna reservoir on physical pencils | The staged native source reduces the exact original overlap, curl norm and represented magnetic energy on the existing pencils. It uses the shared reciprocal midpoint and global rounding guard. Schema 8 retains the original owned field and curl for matching or repartitioned replay. | Source reviewed. Hosted actual-rank impulse, signed work, collective rollback and old/new restart qualification remain open. [Distributed reservoir](DISTRIBUTED_HYBRID_ANTENNA.md#finite-reciprocal-reservoir). |
+| Finite antenna reservoir on physical pencils | The staged native source reduces the exact original overlap, curl norm and represented magnetic energy on the existing pencils. It uses the shared reciprocal midpoint and global rounding guard. Schema 8 retains the original owned field and curl for matching or repartitioned replay. | Source reviewed. Hosted actual-rank impulse, signed work, collective rollback and old/new restart qualification remain open. [Distributed reservoir](DISTRIBUTED_HYBRID_ANTENNA.md#finite-reciprocal-reservoir).
+The staged serial finite reservoir also accepts constant supply power.
+It uses the represented source clock to add exact work before the existing
+midpoint exchange. Schemas 7 and 8 bind and replay the supply. Direct
+powered-source and restart qualification remains open.
+[Powered serial reservoir](ANTENNA_HYBRID.md#supply-power-to-the-finite-reservoir). |
 | Smooth full-time endpoint Coulomb | The staged CIC/TSC controller publishes its accepted fields and source rows with velocities scattered on the common boundary. It keeps exact signed endpoint changes and the preceding accepted field-stage operands. Outer schema 4 replays the source and closing RNG before restore. | Source reviewed. Hosted coupled phase, retry, exact restart and independent source-order controls remain open. [Full-time endpoint](COLLISIONAL_EMPIC.md#full-time-coupled-endpoint). |
 | Variable collisional hybrid intervals | The staged serial wrapper applies the original post-field Coulomb and thermal source at the accepted interval and refreshes carried fields. Schema 5 keeps exact source runs and replays the rounded simulated clock and joined midpoint-velocity phase. | Source reviewed. Hosted composition, retry, thermal closure and raw/archive replay remain open. [Collisional hybrid](COLLISIONAL_HYBRID.md). |
 | Rechecked variable clocks and source replay | The repaired exact source preflight `fdc531c5` passed 286/286 checks on both Julia versions and all nine Aqua checks on each. Julia 1.12.7 reported 85 JET findings overall and Julia 1.13.4 reported 75, with zero package-located findings on either. [Julia 1.12.7](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47193076983/job/144563608204) · [Julia 1.13.4](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47193076983/job/144563607680). | The repair types checkpoint interval, heat-region and neutral-residence storage and admits the rollback witness before restoration. The existing coupled EMPIC suite passed 3,578/3,578 on both runtimes. Direct new feature science and full exact-release CI remain open. [EMPIC regressions](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47193076791). |
@@ -587,7 +726,7 @@ the [workspace workflow](IMPLEMENTATION_WORKFLOW.md#workspace-consolidation).
 | Reduced electromagnetic gyrokinetic slab | Shared exact ring values and derivatives drive charge, projected parallel current, the positive Ampère skin term and the canonical mover. | Source-reviewed `af3a1e8` advances the four RK rates and endpoint with signed kinetic species and a constant guide. Schema 8 replays the original kinetic current from the fields and canonical phase. Oblique Alfvén and energy refinement, rollback, raw/archive continuation and resources remain open. [Electromagnetic slab](SLAB_GYROKINETIC.md#electromagnetic-slab-with-kinetic-electrons) |
 | Ohmic transport in native pencil Hall PIC | The same stage current drives full resistive Faraday and positive electron Joule heating. Particles gather the separately carried ideal force. The resistive curls use the represented odd symbols. | Source review traced the paired heat and magnetic-work receipt, induction residual, diffusion limit, collective phase and schema-4 repartitioned restart. MPI decay, rollback and resource measurements remain open. [Pencil hybrid](DISTRIBUTED_HYBRID_IMPLEMENTATION.md). |
 | Relativistic implicit Yee | Proper momentum and Maxwell fields use one coupled midpoint solve. Directed dyadic reciprocal gamma bounds define a subluminal drift and enclose physical signed kinetic change while preserving the discrete work identity. | Source review traced both transverse currents, Gauss/continuity, the energy interval, atomic admission and schema-3 restart. Runtime and compatible higher-dimensional evolution remain open. [Implicit Yee](IMPLICIT_YEE_EM.md). |
-| Resident Metal electrostatic PIC | Signed nodal CIC and a paired face gather drive the actual particle kicks. A device-resident prefix scan constructs the projected periodic field. Each staged drift contributes signed face current across its cell or seam segments. | Source review traced queue and publication order, charge/work receipts, cross-cell indexing and raw/archive restart with a device replay of the saved field. Apple GPU execution, accuracy, rollback and measured cost remain open. [Metal electrostatics](METAL_ELECTROSTATIC.md). |
+| Resident Metal electrostatic PIC | Signed nodal CIC or TSC and a paired face gather drive the particle kicks. A device-resident prefix scan constructs the projected periodic field. Each staged drift contributes signed face current, using the exact linear face-weight integral per TSC segment before Float32 storage. | Source review traced queue and publication order, charge/work receipts, cross-cell indexing and shape-bound raw/archive restart with a device replay of the saved field. The TSC mode uses schema 2 and preserves the CIC schema 1. Apple GPU execution, accuracy, rollback and measured cost remain open. [Metal electrostatics](METAL_ELECTROSTATIC.md). |
 | Resident Metal isothermal hybrid | In-place radix-2 butterflies apply the odd D1 spectral derivative for the Hall fields. The device advances CIC ion moments, Boris drift and frozen-moment RK4 substeps. | Source review traced buffer ownership, both transverse signs, candidate publication and raw/archive field replay. Apple GPU compilation, matched waves and lifecycle, rollback and resources remain open. [Resident Metal hybrid](METAL_HYBRID.md) |
 | Finite recoiling neutral bath | The elastic kernel samples the incoming Maxwellian and records changed represented marker energy and momentum at each accepted collision. Equal and opposite exchange updates the finite elastic bath before the later ionization transaction can publish it. | Source review traced the nonlinear bulk and thermal split, negative-thermal rejection, independent RNG and schema-5 restore. Statistical, restart and resource gates remain open. [Neutral sources](IONIZING_ELECTROSTATIC.md#recoiling-elastic-reservoir). |
 | Open Hall field-aligned heat | Paired forward and backward entropy gradients use the actual stage temperature and magnetic field. The adjoint adds exact opposite edge powers and keeps ideal interior entropy nonnegative. | Schema 7 retains the capped Spitzer coefficients and independent face histories. Oblique convergence, runtime, cold states and distributed aligned heat remain open. [Field-aligned heat](OPEN_HALL_EVOLVING_PRESSURE.md#field-aligned-conductive-heat-flux) |

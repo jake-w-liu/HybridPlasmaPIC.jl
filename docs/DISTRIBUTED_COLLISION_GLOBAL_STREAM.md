@@ -19,9 +19,11 @@ stream = electromagnetic_diagnostics(state, local_species).collision_stream
 
 For an electrostatic inner model, use
 `distributed_collisional_electrostatic_pic` and `electrostatic_diagnostics`.
-The seed accepts an integer in the UInt64 range. Both constructors require
-either a seed or a stock Xoshiro or MersenneTwister. The rank-local policy
-continues to use the provided RNG and its ordinary draw sequence.
+Use [`distributed_collisional_hybrid`](DISTRIBUTED_COLLISIONAL_HYBRID.md) and
+`hybrid_diagnostics` for the native isothermal CIC or TSC hybrid. The hybrid
+requires a seed. The seed accepts an integer in the UInt64 range. The ES
+and EM constructors accept a seed or a stock Xoshiro or MersenneTwister.
+The rank-local policy uses the provided RNG and ordinary draw sequence.
 
 ## Cell ownership and particle order
 
@@ -57,7 +59,7 @@ big-endian order. It uses the following input sequence.
 | --- | --- |
 | 1 | Domain and version, 0x48504943434f4c31 |
 | 2 | User seed |
-| 3 | Solver family, 1 for ES and 2 for EM |
+| 3 | Solver family, 1 for ES, 2 for EM and 3 for hybrid |
 | 4 | Initialization epoch, starting at zero |
 | 5 | Next accepted positive source step, starting at one |
 | 6 | One-based column-major global collision cell |
@@ -93,9 +95,15 @@ clock even when every channel is disabled. Successful reinitialization
 advances the epoch and starts the source count again at zero. It therefore
 supplies a fresh stream at the new step one.
 
+The hybrid scatters after its magnetic subcycles and rebuilds carried
+Ohm fields from the scattered ions. Hybrid schema 10 binds the source
+policy in the native hybrid checkpoint and accepts matching or changed
+layouts. Its field/particle phase is described in the
+[hybrid guide](DISTRIBUTED_COLLISIONAL_HYBRID.md#coupling-and-phase).
+
 Use `save_mpi_checkpoint(dir, state)` and `load_mpi_checkpoint!(state, dir)`
-for the checksummed manifest and rank-file generation. The global policy uses
-payload schema 2 with the policy, seed and initialization epoch alongside the
+for the checksummed manifest and rank-file generation. The global ES and EM
+policies use payload schema 2 with the policy, seed and initialization epoch alongside the
 completed field and source clocks. Restart checks that the saved time matches
 the fixed sequence of rounded steps from zero. The stock policies keep schema
 1 and their full rank RNG states. All restores require the same physical and
@@ -112,6 +120,7 @@ load_mpi_checkpoint!(state, dir; repartition = true)
 
 The destination may use a different supported rank count, logical pencil
 ownership or local memory permutation. All ranks must agree on this option.
+For ES and EM, the changed-layout reader follows the checks below.
 The loader verifies the saved rank ownership cover and rank checksums. It
 copies field samples by logical grid index, including the EM current and both
 density endpoints. It transfers complete particle records through the
