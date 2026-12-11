@@ -73,7 +73,8 @@ records which capabilities have test and CI evidence, and the
   polarization (schema 21). Adiabatic electrons admit signed gyrocentre
   charges with a positive total (schema 22). Reduced EM parallel pair
   exchange supports unequal finite rings with reciprocal root admission and
-  signed work replay (schema 23). [Slab gyrokinetics](docs/SLAB_GYROKINETIC.md)
+  signed work replay (schema 23). A selected cross-population channel also
+  admits unequal charges, masses and weights (24). [Slab gyrokinetics](docs/SLAB_GYROKINETIC.md)
 
 - Native pencil hybrid accepts fixed anisotropic conductivity tensors with
   full pure and odd mixed Fourier symbols (checkpoint offset +22), or

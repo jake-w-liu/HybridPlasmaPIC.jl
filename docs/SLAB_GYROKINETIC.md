@@ -310,7 +310,7 @@ pairs) can be active. Options:
 | Keyword | Values |
 |---|---|
 | `pair_collision_weighting` | `:equal` (default, equal weights within each population) or `:weighted` |
-| `pair_collision_populations` | `nothing` (same-population pairs) or `(i, j)` (interspecies; cannot combine with `:weighted`) |
+| `pair_collision_populations` | `nothing` for same-population pairs or `(i, j)` for one cross-population channel |
 | `pair_collision_law` | `:default`, `:mirror_thermal` (mirror guides), `:fixed_ring_parallel` or `:coupled_ring_parallel` (electromagnetic) |
 
 ```julia
@@ -521,6 +521,42 @@ stored exchange work. Schema 23 replays the coupled sweep from its opening
 canonical rows and Xoshiro state and checks its final potential and receipt.
 The equal-ring law remains available under its existing checkpoint schemas.
 
+### Coupled exchange between two populations
+
+```julia
+simulation = SlabGyrokineticPIC(g, [ions, electrons]; B0=1,
+    permittivity=1, permeability=1, collision_rng=Xoshiro(38),
+    pair_collision_rate=0.25, pair_collision_law=:coupled_ring_parallel,
+    pair_collision_populations=(1, 2))
+```
+
+The selection uses the declared rate for exchanges between those two
+populations. In each common cell the solver shuffles their eligible lists
+independently and matches them up to the shorter list. The resulting
+disjoint pairs enter one randomly ordered sweep. Masses and weight values
+can differ, and the charges keep their signs.
+
+For a marker of mass `mᵢ`, number weight `wᵢ` and charge `qᵢ`, set
+`Mᵢ=mᵢwᵢ`. The canonical momentum held fixed is `MₐUₐ+M_bU_b`, which gives
+the direction and projected current source
+
+```text
+dₐ = M_b/(Mₐ+M_b),  d_b = −Mₐ/(Mₐ+M_b)
+S = P[(qₐ*wₐ*dₐ)*Gₐ + (q_b*w_b*d_b)*G_b]/V
+```
+
+`P` removes the plane mean, `Gᵢ` is a ring row and `V` is the cell volume.
+These independently signed row coefficients enter the directional Ampère
+solve and the reduced energy derivative. The represented forward and reverse
+calculations use the same two effective masses and must recover both original
+velocity bits while keeping canonical momentum exact. Diagnostics retain
+the actual mechanical impulse and the kinetic and magnetic work of the
+exchange.
+
+Schema 24 binds the selected populations and rate and replays the sweep
+from its opening canonical phase and Xoshiro state. A declared zero cross
+rate disables the source and uses the ordinary electromagnetic schema.
+
 ## Diagnostics and restart
 
 `slab_gyrokinetic_diagnostics` reports exact number and charge inventories,
@@ -552,6 +588,7 @@ configuration:
 | 21 | Uniform electrostatic Maxwellian FLR polarization, with either electron model and optional collisions |
 | 22 | Adiabatic electrons with signed gyrocentres and positive net charge |
 | 23 | Electromagnetic coupled finite-Larmor parallel pair exchange |
+| 24 | Electromagnetic coupled finite-Larmor exchange between two populations |
 
 A checkpoint stores every population, `phi`, `rho_gc`, the clock, last report
 and the fixed configuration (plus `A∥`, canonical velocities and receipts for
@@ -559,7 +596,7 @@ electromagnetic runs, and the Xoshiro state and collision receipt for
 stochastic runs). The destination must match configuration, species order and
 fixed charges, masses and weights. Restore re-deposits charge, re-checks the
 saved fields against the same field, gauge and electron gates, and restores
-them verbatim. Electromagnetic pair schemas (16–18 and 23) replay the saved
+them verbatim. Electromagnetic pair schemas (16–18 and 23–24) replay the saved
 source from its opening state and verify the result. Stochastic
 restores require the same Julia version, word size, architecture and kernel.
 Nothing is published until all checks pass.
@@ -591,8 +628,10 @@ electromagnetic slab and the other pair laws have no focused physics tests yet
 schema 20 continuation checks. Maxwellian FLR awaits independent Bessel,
 modal and energy references and schema 21 continuation checks. The coupled
 ring law still needs a direct unequal-row root reference, acceptance-rate and
-work-bound measurements in both precisions, and schema 23 raw/archive
-continuation with accepted and rejected draws. Open physics work includes kinetic dispersion
+work-bound measurements in both precisions, and schema 23–24 raw/archive
+continuation with accepted and rejected draws. A separate interspecies
+reference should exercise unequal charges, masses, and weights.
+Open physics work includes kinetic dispersion
 and finite-Larmor Alfvén references, RK
 truncation-order and refinement studies, independent-code comparison (e.g.
 GX), nonlinear polarization, toroidal

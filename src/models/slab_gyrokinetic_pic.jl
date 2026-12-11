@@ -269,13 +269,15 @@ Use `pair_collision_law=:coupled_ring_parallel` to include distinct
 finite-Larmor rows in the same spatial cell. That law preserves weighted
 canonical momentum and checks the energy and reverse root of each proposed
 exchange using the self-consistent parallel vector potential.
+With `pair_collision_populations=(i, j)` it exchanges between those two
+populations using each marker's charge, mass and weight.
 The weighted option also allows unequal positive weights within a population
-in the other constant and mirror guide pair laws. With a positive pair rate
-and an explicit Xoshiro, `pair_collision_populations=(i, j)` selects one interspecies
-law in the electrostatic slab. Choose distinct indices for populations that
+in the other constant and mirror guide pair laws. In the electrostatic slab,
+`pair_collision_populations=(i, j)` selects one interspecies law with a positive
+pair rate and explicit Xoshiro. Choose distinct indices for populations that
 each include a positive-weight marker. Their physical masses and positive
-weights may differ. This selection replaces same-population pairing and is
-incompatible with `pair_collision_weighting=:weighted`. A static mirror guide
+weights may differ. The electrostatic selection uses the default
+`pair_collision_weighting`. A static mirror guide
 exchanges perpendicular energy at fixed positions and parallel velocities for
 either population selection. With a mirror, `pair_collision_law=:mirror_thermal`
 instead relaxes parallel and perpendicular energy together at fixed positions,
@@ -806,6 +808,8 @@ function SlabGyrokineticPIC(
     )
     coupled_exchange = pair_collision_law === :coupled_ring_parallel
     parallel_exchange = pair_collision_law === :fixed_ring_parallel || coupled_exchange
+    cross_exchange = coupled_exchange && pair_collision_populations !== nothing
+    disabled_cross = cross_exchange && iszero(pair_collision_rate)
     thermal_pair = pair_collision_law === :mirror_thermal
     if thermal_pair
         !iszero(pair_collision_rate) && mirror !== nothing && permeability === nothing || throw(
@@ -815,24 +819,27 @@ function SlabGyrokineticPIC(
         )
     end
     if parallel_exchange
-        !iszero(pair_collision_rate) &&
+        (!iszero(pair_collision_rate) || disabled_cross) &&
             permeability !== nothing &&
-            !zero_larmor &&
-            pair_collision_populations === nothing || throw(
+            !zero_larmor || throw(
             ArgumentError(
-                "parallel ring exchange requires finite-Larmor electromagnetic same-population pairs",
+                "parallel ring exchange requires finite-Larmor electromagnetics and a positive enabled rate",
             ),
         )
+        pair_collision_populations === nothing || cross_exchange ||
+            throw(ArgumentError("fixed-ring parallel exchange requires same-population pairs"))
     end
     weighted_pair &&
-        iszero(pair_collision_rate) &&
+        iszero(pair_collision_rate) && !disabled_cross &&
         throw(ArgumentError("weighted gyrocentre pairs require a positive pair collision rate"))
     if pair_collision_populations !== nothing
-        iszero(pair_collision_rate) &&
+        iszero(pair_collision_rate) && !disabled_cross &&
             throw(ArgumentError("interspecies gyrocentre pairs require a positive collision rate"))
-        !weighted_pair || throw(
+        (!weighted_pair || cross_exchange) || throw(
             ArgumentError("interspecies and weighted same-population laws cannot be combined"),
         )
+        disabled_cross &&
+            _sg_pair_population_indices(pair_collision_populations, owners; require_weights = false)
     end
     pitch, pair = if iszero(pair_collision_rate)
         _sg_pitch_setup(T, pitch_collision_rate, collision_rng, counts), nothing

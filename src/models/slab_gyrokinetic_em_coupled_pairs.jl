@@ -1,11 +1,11 @@
 # At fixed positions and moments, C maps canonical marker velocity to the
 # projected nodal current and M is the perpendicular Laplacian plus skin.
 # Products of nodal fields use the native cell-volume pairing.
-function _sg_em_coupled_direction!(st, row_a, row_b, charge, bare_curvature)
+function _sg_em_coupled_direction!(st, row_a, row_b, charges, bare_curvature)
     em, Q = st.electromagnetic, _exact_rational
     fill!(em.current, zero(_SlabEMQ))
-    density = charge / em.cell_volume
-    for (row, scale) in ((row_a, density), (row_b, -density))
+    for (row, charge) in zip((row_a, row_b), charges)
+        scale = charge / em.cell_volume
         for (i, node) in enumerate(row.nodes)
             em.current[node] += scale * row.weights[i]
         end
@@ -69,19 +69,21 @@ function _sg_em_coupled_state!(st, stage)
     )
 end
 
-function _sg_em_coupled_slope(em, row_a, row_b, va, vb, mass, charge)
-    shift = _sg_em_ring_value(row_a, em.projected) - _sg_em_ring_value(row_b, em.projected)
-    return mass * (_exact_rational(va) - _exact_rational(vb)) - charge * shift
+function _sg_em_coupled_slope(em, row_a, row_b, va, vb, reduced_mass, charges)
+    shift_a = _sg_em_ring_value(row_a, em.projected)
+    shift_b = _sg_em_ring_value(row_b, em.projected)
+    return reduced_mass * (_exact_rational(va) - _exact_rational(vb)) -
+           (charges[1] * shift_a + charges[2] * shift_b)
 end
 
 _sg_em_near_round(x, nearest) =
     isequal(x, nearest) || isequal(x, prevfloat(nearest)) || isequal(x, nextfloat(nearest))
 
-function _sg_em_coupled_target(::Type{T}, va, vb, weights, d, shift) where {T}
+function _sg_em_coupled_target(::Type{T}, va, vb, masses, d, shift) where {T}
     Q = _exact_rational
-    wa, wb = weights
+    ma, mb = masses
     ua, ub = Q(va), Q(vb)
-    momentum = wa * ua + wb * ub
+    momentum = ma * ua + mb * ub
     ta, tb = ua + shift * d[1], ub + shift * d[2]
     a, b = _from_exact(T, ta), _from_exact(T, tb)
     isfinite(a) && isfinite(b) || return nothing
@@ -89,15 +91,15 @@ function _sg_em_coupled_target(::Type{T}, va, vb, weights, d, shift) where {T}
     # neighboring float from independent rounding, with a fixed index-order
     # tie break. The reverse call must make the same discrete decision.
     targets = (
-        (Q(a), (momentum - wa * Q(a)) / wb),
-        ((momentum - wb * Q(b)) / wa, Q(b)),
+        (Q(a), (momentum - ma * Q(a)) / mb),
+        ((momentum - mb * Q(b)) / ma, Q(b)),
     )
     best, best_error = nothing, nothing
     for (qa, qb) in targets
         ra, rb = _from_exact(T, qa), _from_exact(T, qb)
         all(isfinite, (ra, rb)) && Q(ra) == qa && Q(rb) == qb &&
             _sg_em_near_round(ra, a) && _sg_em_near_round(rb, b) || continue
-        error = wa * (qa - ta)^2 + wb * (qb - tb)^2
+        error = ma * (qa - ta)^2 + mb * (qb - tb)^2
         if best_error === nothing || error < best_error
             best, best_error = (ra, rb), error
         end
@@ -122,37 +124,41 @@ function _sg_em_coupled_work_bound(opening, ending, direction, slope_a, slope_b,
     )
 end
 
-function _sg_em_coupled_proposal!(st, stage, opening, k, a, b)
+function _sg_em_coupled_proposal!(st, stage, opening, ka, a, kb, b)
     em, Q = st.electromagnetic, _exact_rational
-    population, velocity = st.owners[k], stage[k].vpar
-    T = eltype(velocity)
-    va, vb = velocity[a], velocity[b]
-    wa, wb = Q(population.weight[a]), Q(population.weight[b])
+    pa, pb = st.owners[ka], st.owners[kb]
+    velocity_a, velocity_b = stage[ka].vpar, stage[kb].vpar
+    T = eltype(velocity_a)
+    va, vb = velocity_a[a], velocity_b[b]
+    wa, wb = Q(pa.weight[a]), Q(pb.weight[b])
     # Swapping two equal markers at the same phase position only relabels them.
-    wa == wb && st._mu[k][a] == st._mu[k][b] && all(x -> x[a] == x[b], stage[k].X) &&
+    ka == kb && wa == wb && st._mu[ka][a] == st._mu[kb][b] &&
+        all(x -> x[a] == x[b], stage[ka].X) &&
         return nothing
-    d = (wb / (wa + wb), -wa / (wa + wb))
-    charge, mass = Q(population.q) * wa * d[1], Q(population.m) * wa * d[1]
-    row_a, row_b = em.rows[k][a], em.rows[k][b]
-    slope_a = _sg_em_coupled_slope(em, row_a, row_b, va, vb, mass, charge)
+    ma, mb = Q(pa.m) * wa, Q(pb.m) * wb
+    d = (mb / (ma + mb), -ma / (ma + mb))
+    reduced_mass = ma * d[1]
+    charges = (Q(pa.q) * wa * d[1], Q(pb.q) * wb * d[2])
+    row_a, row_b = em.rows[ka][a], em.rows[kb][b]
+    slope_a = _sg_em_coupled_slope(em, row_a, row_b, va, vb, reduced_mass, charges)
     accepted = false
     try
-        direction = _sg_em_coupled_direction!(st, row_a, row_b, charge, mass)
+        direction = _sg_em_coupled_direction!(st, row_a, row_b, charges, reduced_mass)
         direction === nothing && return nothing
         abs(slope_a) > direction.residual_scale * opening.residual_l1 || return nothing
         shift = -2slope_a / direction.curvature
-        target = _sg_em_coupled_target(T, va, vb, (wa, wb), d, shift)
+        target = _sg_em_coupled_target(T, va, vb, (ma, mb), d, shift)
         target === nothing && return nothing
         isequal(target, (va, vb)) && return nothing
         qa, qb = map(Q, target)
-        iszero(wa * (qa - Q(va)) + wb * (qb - Q(vb))) || return nothing
-        velocity[a], velocity[b] = target
+        iszero(ma * (qa - Q(va)) + mb * (qb - Q(vb))) || return nothing
+        velocity_a[a], velocity_b[b] = target
 
         ending = _sg_em_coupled_state!(st, stage)
-        slope_b = _sg_em_coupled_slope(em, row_a, row_b, target..., mass, charge)
+        slope_b = _sg_em_coupled_slope(em, row_a, row_b, target..., reduced_mass, charges)
         abs(slope_b) > direction.residual_scale * ending.residual_l1 || return nothing
         reverse = _sg_em_coupled_target(
-            T, target..., (wa, wb), d, -2slope_b / direction.curvature,
+            T, target..., (ma, mb), d, -2slope_b / direction.curvature,
         )
         isequal(reverse, (va, vb)) || return nothing
         actual_shift = (qa - Q(va)) / d[1]
@@ -171,17 +177,13 @@ function _sg_em_coupled_proposal!(st, stage, opening, k, a, b)
         return nothing
     finally
         if !accepted
-            velocity[a], velocity[b] = va, vb
+            velocity_a[a], velocity_b[b] = va, vb
         end
     end
 end
 
-function _sg_em_coupled_ring_pairs!(st, stage, work, probability)
+function _sg_em_coupled_intrapopulation_pairs(st, stage, work)
     rng = work.trial_rng
-    em = st.electromagnetic
-    opening = _sg_em_coupled_state!(st, stage)
-    current = opening
-    accepted_apar = copy(em.trial_apar)
     pairs = NTuple{3,Int}[]
     for (k, population) in enumerate(st.owners)
         order = _sg_pair_cell!(
@@ -199,15 +201,68 @@ function _sg_em_coupled_ring_pairs!(st, stage, work, probability)
             lo = hi + 1
         end
     end
+    return pairs
+end
+
+function _sg_em_coupled_cross_pairs(st, stage, work, populations)
+    ka, kb = populations
+    pairs = NTuple{4,Int}[]
+    separate = length(st.owners[ka].weight)
+    ranges = (1:separate, (separate+1):length(work.cells))
+    cells_a, cells_b = map(range -> view(work.cells, range), ranges)
+    order_a, order_b = map(populations, ranges) do k, range
+        _sg_pair_cell!(
+            view(work.cells, range), view(work.order, range), stage[k].X, st.owners[k].weight,
+            st.g.n, work.inverse_cell_length, st._mu[k],
+        )
+    end
+    rng = work.trial_rng
+    lo_a, lo_b = firstindex(order_a), firstindex(order_b)
+    while lo_a <= lastindex(order_a) && lo_b <= lastindex(order_b)
+        cell_a, cell_b = cells_a[order_a[lo_a]], cells_b[order_b[lo_b]]
+        if cell_a < cell_b
+            lo_a = _sg_pair_cell_end(cells_a, order_a, lo_a, cell_a) + 1
+            continue
+        elseif cell_b < cell_a
+            lo_b = _sg_pair_cell_end(cells_b, order_b, lo_b, cell_b) + 1
+            continue
+        end
+        hi_a = _sg_pair_cell_end(cells_a, order_a, lo_a, cell_a)
+        hi_b = _sg_pair_cell_end(cells_b, order_b, lo_b, cell_b)
+        group_a, group_b = view(order_a, lo_a:hi_a), view(order_b, lo_b:hi_b)
+        hi_a > lo_a && Random.shuffle!(rng, group_a)
+        hi_b > lo_b && Random.shuffle!(rng, group_b)
+        for (a, b) in zip(group_a, group_b)
+            push!(pairs, (ka, a, kb, b))
+        end
+        lo_a, lo_b = hi_a + 1, hi_b + 1
+    end
+    return pairs
+end
+
+_sg_em_coupled_indices(pair::NTuple{3,Int}) = (pair[1], pair[2], pair[1], pair[3])
+_sg_em_coupled_indices(pair::NTuple{4,Int}) = pair
+
+function _sg_em_coupled_ring_pairs!(st, stage, work, probability)
+    rng = work.trial_rng
+    em = st.electromagnetic
+    opening = _sg_em_coupled_state!(st, stage)
+    current = opening
+    accepted_apar = copy(em.trial_apar)
+    pairs = if work.populations === nothing
+        _sg_em_coupled_intrapopulation_pairs(st, stage, work)
+    else
+        _sg_em_coupled_cross_pairs(st, stage, work, work.populations)
+    end
     # Each proposal depends on preceding global field changes. A uniform
     # sweep order samples each order and its reverse with the same probability.
     Random.shuffle!(rng, pairs)
     accepted = sampled = rejected = 0
     bound = zero(_SlabEMQ)
-    for (k, a, b) in pairs
+    for pair in pairs
         rand(rng, typeof(probability)) < probability || continue
         sampled = Base.checked_add(sampled, 1)
-        proposed = _sg_em_coupled_proposal!(st, stage, current, k, a, b)
+        proposed = _sg_em_coupled_proposal!(st, stage, current, _sg_em_coupled_indices(pair)...)
         if proposed === nothing
             rejected = Base.checked_add(rejected, 1)
             copyto!(em.trial_apar, accepted_apar)

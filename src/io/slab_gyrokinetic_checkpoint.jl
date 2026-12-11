@@ -30,7 +30,9 @@ function _sg_checkpoint_schema(st)
     _sg_custom_mirror(st.mirror) && return 20
     em = st.electromagnetic
     pair = st.pair
-    _sg_coupled_em_pairs(pair) && return 23
+    if _sg_coupled_em_pairs(pair)
+        return pair.populations === nothing ? 23 : 24
+    end
     if pair !== nothing && _sg_parallel_em_pairs(pair)
         return pair.weighted ? 18 : 17
     end
@@ -174,6 +176,19 @@ function _sg_configuration(st)
         )
         pair = st.pair
         if _sg_coupled_em_pairs(pair)
+            if pair.populations !== nothing
+                return merge(
+                    configuration,
+                    (
+                        integrator_policy = :canonical_rk4_coupled_ring_parallel_endpoint_exchange,
+                        pair_policy = :reciprocal_projected_ampere_interspecies_exchange_v1,
+                        pair_weighting = :weighted,
+                        pair_collision_rate = pair.rate,
+                        pair_rng_type = Random.Xoshiro,
+                        pair_populations = pair.populations,
+                    ),
+                )
+            end
             return merge(
                 configuration,
                 (

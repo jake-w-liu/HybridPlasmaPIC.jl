@@ -163,14 +163,16 @@ _sg_zero_pair_report(::Type{_SlabMirrorPairReport}) = _SlabMirrorPairReport(
 )
 _sg_zero_collision_report(::_SlabPairRelaxation{T,R}) where {T,R} = _sg_zero_pair_report(R)
 
-function _sg_pair_population_indices(selection::Tuple{Integer,Integer}, owners)
+function _sg_pair_population_indices(
+    selection::Tuple{Integer,Integer}, owners; require_weights = true,
+)
     a, b = selection
     !(a isa Bool || b isa Bool) && 1 <= a <= length(owners) && 1 <= b <= length(owners) && a != b ||
         throw(
             ArgumentError("gyrocentre interspecies pairs require two distinct population indices"),
         )
     indices = (Int(a), Int(b))
-    all(k -> any(_stored_positive, owners[k].weight), indices) ||
+    (!require_weights || all(k -> any(_stored_positive, owners[k].weight), indices)) ||
         throw(ArgumentError("both pair populations must contain a positive-weight gyrocentre"))
     return indices
 end
@@ -201,6 +203,9 @@ function _sg_pair_setup(
         throw(ArgumentError("active gyrocentre pair relaxation requires an explicit Xoshiro"))
     _validate_collisional_rng(rng)
     populations = selection === nothing ? nothing : _sg_pair_population_indices(selection, owners)
+    if coupled_exchange && populations !== nothing
+        populations = minmax(populations...)
+    end
     if !weighted && populations === nothing
         for population in owners
             first_positive = findfirst(_stored_positive, population.weight)
