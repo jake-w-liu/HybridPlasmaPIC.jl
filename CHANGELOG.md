@@ -18,7 +18,8 @@ records which capabilities have test and CI evidence, and the
   induction with paired electron Joule heating, and `subcycles=N`
   (power-of-two Boris substeps with orbit-averaged moments, checkpoint
   schemas 10–18). Conducting electrons add isotropic midpoint heat diffusion
-  (schemas 19–24). [Implicit hybrid](docs/IMPLICIT_HYBRID.md)
+  (schemas 19–24). An optional frozen-field Boris-chain right preconditioner
+  can run with the Fourier blocks (schemas 25/26). [Implicit hybrid](docs/IMPLICIT_HYBRID.md)
 - Serial collisional hybrid: opt-in two-sided synchronized Coulomb split
   `split=:coulomb_field_coulomb` with exact work receipts (checkpoint
   schema 6). [Collisional hybrid](docs/COLLISIONAL_HYBRID.md)

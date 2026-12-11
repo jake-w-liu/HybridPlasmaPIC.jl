@@ -1171,22 +1171,26 @@ function _em_dyadic_transform(
     # The finite input/product bit ranges bound this loop and the integer
     # widths. Empty bands consume no FFT and no additional retained array.
     for band = fld(lowest, width):fld(highest, width)
-        scale = _em_power_of_two(band * width + width)
         occupied = false
         @inbounds for I in eachindex(values)
             digits = map((real(values[I]), imag(values[I]))) do component
-                # The input scan certified a power-of-two denominator. Shift
-                # the magnitude before masking, preserving floor division for
-                # negative bands and keeping the original signed-digit order.
+                iszero(component) && return zero(T)
+                # A left shift by the full band width makes every masked bit
+                # zero. Skip expanding a BigInt for those lower bands.
                 offset = trailing_zeros(denominator(component)) + band * width
-                digit = (abs(numerator(component)) >> offset) & mask
-                normalized = ldexp(T(digit), -width)
+                normalized = if offset <= -width
+                    zero(T)
+                else
+                    digit = (abs(numerator(component)) >> offset) & mask
+                    ldexp(T(digit), -width)
+                end
                 signbit(component) ? -normalized : normalized
             end
             work[I] = complex(digits...)
             occupied |= !iszero(work[I])
         end
         occupied || continue
+        scale = _em_power_of_two(band * width + width)
         _empic_fft_charge!(meter, 1)
         inverse ? (g.iplan * work) : (g.plan * work)
         @inbounds for I in eachindex(work)
