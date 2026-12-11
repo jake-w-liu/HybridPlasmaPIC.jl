@@ -1,4 +1,5 @@
 # Complete ES–Coulomb boundaries use the existing nested ES physical state.
+include("collisional_es_accounting_checkpoint.jl")
 const _COLLISIONAL_ESPIC_CHECKPOINT_FIELDS = (
     :integrator,
     :schema,
@@ -22,7 +23,8 @@ const _COLLISIONAL_ESPIC_CHECKPOINT_FIELDS = (
 
 function _collisional_espic_checkpoint_policy(st)
     if _collisional_espic_synchronous(st)
-        return (schema = 2, split = 2, position = :old_and_new_integer, velocity = :full_time)
+        schema = st.accounting === nothing ? 2 : 3
+        return (; schema, split = 2, position = :old_and_new_integer, velocity = :full_time)
     end
     return (schema = 1, split = 1, position = :new_integer, velocity = :carried_half)
 end
@@ -60,8 +62,19 @@ function _checkpoint_state(st::CollisionalElectrostaticPIC, species::AbstractVec
         source_time = st.source_time,
         source_count = st.source_count,
     )
-    return _collisional_espic_synchronous(st) ?
-           merge(state, (source_last_dt = st.source_last_dt,)) : state
+    _collisional_espic_synchronous(st) &&
+        (state = merge(state, (source_last_dt = st.source_last_dt,)))
+    ledger = st.accounting
+    ledger === nothing && return state
+    source_accounting = deepcopy((
+        runs = ledger.runs,
+        initial = ledger.initial,
+        cumulative = ledger.cumulative,
+        last = ledger.last,
+    ))
+    state = merge(state, (; source_accounting))
+    _ces_validate_accounting_checkpoint(st, state)
+    return state
 end
 
 function _validate_checkpoint_state(s, st::CollisionalElectrostaticPIC{D,T}) where {D,T}
@@ -69,7 +82,15 @@ function _validate_checkpoint_state(s, st::CollisionalElectrostaticPIC{D,T}) whe
         _collisional_espic_synchronous(st) ?
         (_COLLISIONAL_ESPIC_CHECKPOINT_FIELDS..., :source_last_dt) :
         _COLLISIONAL_ESPIC_CHECKPOINT_FIELDS
+    if st.accounting !== nothing
+        fields = (fields..., :source_accounting)
+    end
     _validate_checkpoint_container(s, fields)
+    if st.accounting !== nothing
+        keys(s) == fields || throw(ArgumentError("unsupported collisional ES accounting fields"))
+    elseif haskey(s, :source_accounting)
+        throw(ArgumentError("collisional ES checkpoint requires matching source accounting"))
+    end
     policy = _collisional_espic_checkpoint_policy(st)
     s.integrator === :collisional_espic &&
         s.schema === policy.schema &&
@@ -168,6 +189,7 @@ function _validate_checkpoint_state(s, st::CollisionalElectrostaticPIC{D,T}) whe
         st.inner,
         (s.rng,),
     )
+    st.accounting === nothing || _ces_validate_accounting_checkpoint(st, s)
     return nothing
 end
 
@@ -178,6 +200,8 @@ function _restore_checkpoint_state!(st::CollisionalElectrostaticPIC, species::Ab
     saved = deepcopy(s)
     _validate_checkpoint_state(saved, st)
     last_dt = _collisional_espic_saved_last_dt(saved, st)
+    ledger = st.accounting
+    ledger === nothing || _ces_replay_accounting!(st, saved)
     # Canonical ES restore detaches again, validates destinations and reserves
     # owner capacity before its first store. Fixed matching Vector counts avoid
     # particle resizing. All stock RNG state/cache sizes passed preflight.
@@ -186,6 +210,13 @@ function _restore_checkpoint_state!(st::CollisionalElectrostaticPIC, species::Ab
     st.source_time = saved.source_time
     st.source_count = saved.source_count
     st.source_last_dt = last_dt
+    if ledger !== nothing
+        source = saved.source_accounting
+        ledger.runs = source.runs
+        ledger.initial = source.initial
+        ledger.cumulative = source.cumulative
+        ledger.last = source.last
+    end
     st.phase = :ready
     return st
 end

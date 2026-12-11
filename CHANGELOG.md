@@ -75,6 +75,9 @@ records which capabilities have test and CI evidence, and the
 
 #### Electrostatic PIC and ionization
 
+- Synchronous Coulomb–Verlet–Coulomb electrostatic PIC can retain exact
+  stage work and replay the clock and latest accepted step (schema 3).
+  [Collisional electrostatics](docs/COLLISIONAL_ELECTROSTATIC.md)
 - Cartesian adaptive electrostatics adds material, electrode and boundary
   changes with regrid work; the periodic variant accepts a prescribed
   uniform `harmonic_field` with exact path work, including time-profiled

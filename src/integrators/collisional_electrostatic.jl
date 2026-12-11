@@ -1,9 +1,10 @@
 # Coulomb composition on the canonical periodic ES collection candidate.
+include("collisional_es_accounting.jl")
 
 """
     CollisionalElectrostaticPIC(inner::ElectrostaticPIC, species::AbstractVector;
         dt, rng, coulomb_log, epsilon0, weight_to_number, u_floor=1e-3,
-        split=:field_then_coulomb)
+        split=:field_then_coulomb, source_accounting=false)
 
 CPU composition of periodic electrostatic PIC and cell-local
 nonrelativistic [`collide_coulomb!`](@ref), for Float32/64 in D=1:3. Uses the
@@ -21,6 +22,9 @@ electric velocity-Verlet step. It accepts variable positive intervals. Both
 policies use `dt` when the duration argument to `step!` is omitted.
 Unequal macro-weights inherit conservation in expectation. Symmetric stage
 ordering does not certify the weak order of the collision kernel.
+Set `source_accounting=true` with the synchronous split to retain exact signed
+energy and momentum changes for both collisions and the intervening field map,
+a replayable clock and the latest step's opening for checkpoint verification.
 
 Particle identities/order/counts, q/m, field/collision configuration, configured
 dt and split policy are fixed. Evolution leaves weights/provenance unchanged.
@@ -39,7 +43,7 @@ setters and concurrent external mutation. Use independent states/grids/populatio
 for concurrent calls. The explicit Xoshiro or MersenneTwister is deeply detached;
 init preserves its stream, and restart retains its full same-runtime state.
 """
-mutable struct CollisionalElectrostaticPIC{D,T,S,R,L,G<:FourierGrid{D,T},P}
+mutable struct CollisionalElectrostaticPIC{D,T,S,R,L,G<:FourierGrid{D,T},P,A}
     const inner::S
     const grid::G
     const species::Vector{_ElectrostaticHostParticle{D,T}}
@@ -55,6 +59,7 @@ mutable struct CollisionalElectrostaticPIC{D,T,S,R,L,G<:FourierGrid{D,T},P}
     const rng::R
     const candidate_rng::R
     const workspace::CoulombCollisionWorkspace{T}
+    const accounting::A
     const busy::Threads.Atomic{Bool}
     phase::Symbol
     source_time::T
@@ -105,6 +110,7 @@ function CollisionalElectrostaticPIC(
     weight_to_number::Real,
     u_floor::Real = 1e-3,
     split::Symbol = :field_then_coulomb,
+    source_accounting::Bool = false,
 ) where {D,T}
     _validate_collisional_espic_mode()
     work = _validate_collisional_espic_model(inner)
@@ -120,6 +126,8 @@ function CollisionalElectrostaticPIC(
     else
         throw(ArgumentError("unsupported collisional ES split policy"))
     end
+    source_accounting && split !== :coulomb_verlet_coulomb &&
+        throw(ArgumentError("collisional ES source accounting requires the synchronous split"))
     epsilon = _require_finite_positive_real("epsilon0", epsilon0, T)
     number_scale = _require_finite_positive_real("weight_to_number", weight_to_number, T)
     isequal(epsilon, number_scale) ||
@@ -130,6 +138,7 @@ function CollisionalElectrostaticPIC(
     rng isa Union{Random.Xoshiro,Random.MersenneTwister} ||
         throw(ArgumentError("CollisionalElectrostaticPIC requires Xoshiro or MersenneTwister"))
     _validate_collisional_rng(rng)
+    accounting = source_accounting ? _ces_accounting(inner.g, rng) : nothing
     _validate_checkpoint_configuration((species = species,), inner, (rng,))
     populations = Vector{_ElectrostaticHostParticle{D,T}}(species)
     st = _collisional_espic_publish(
@@ -147,6 +156,7 @@ function CollisionalElectrostaticPIC(
         uf::T,
         deepcopy(rng),
         CoulombCollisionWorkspace(populations, inner.g),
+        accounting,
         Threads.Atomic{Bool}(false),
         :uninitialized,
         zero(T),
@@ -362,7 +372,16 @@ function init!(st::CollisionalElectrostaticPIC{D,T}, species::AbstractVector) wh
         # Canonical init publishes fields before rebinding owners. Reserve all
         # reference capacity first; only compatible ordinary writes then follow.
         sizehint!(_espic_collection(st.inner).owners, length(st.species); shrink = false)
-        init_espic!(st.inner, st.species)
+        ledger = st.accounting
+        if ledger === nothing
+            init_espic!(st.inner, st.species)
+        else
+            work = _espic_collection(st.inner)
+            _espic_collection_fields!(st.inner, st.species)
+            initial = _ces_budget(st.species, _ces_field_energy(st.grid, work.E))
+            _espic_publish_initialized!(st.inner, work, st.species)
+            _ces_accounting_init!(ledger, initial)
+        end
         st.source_time = zero(T)
         st.source_count = 0
         st.source_last_dt = zero(T)
@@ -414,12 +433,18 @@ function _collisional_espic_verlet_candidate!(
     work,
     h,
     active,
+    species = st.species,
+    electric = st.inner.E,
 ) where {D,T}
     inner, grid = st.inner, st.grid
+    account = st.accounting !== nothing
     half = h / 2
-    _espic_prepare_stages!(inner, st.species)
+    _pic_prepare_species_stages!(work.staged, species)
+    old_field = account ? _ces_field_energy(grid, electric) : nothing
+    before = account ? _ces_budget(work.staged, old_field) : nothing
     active && _collisional_espic_scatter_candidate!(st, work, half)
-    _collisional_espic_forward_kick!(inner, work.staged, inner.E, half)
+    after_opening = account && active ? _ces_budget(work.staged, old_field) : before
+    _collisional_espic_forward_kick!(inner, work.staged, electric, half)
     lower = ntuple(_ -> zero(T), Val(D))
     for ps in work.staged
         for d = 1:D, p in eachindex(ps.weight)
@@ -429,8 +454,17 @@ function _collisional_espic_verlet_candidate!(
     end
     _espic_collection_fields!(inner, work.staged)
     _collisional_espic_forward_kick!(inner, work.staged, work.E, half)
+    new_field = account ? _ces_field_energy(grid, work.E) : nothing
+    before_closing = account ? _ces_budget(work.staged, new_field) : nothing
     active && _collisional_espic_scatter_candidate!(st, work, half)
-    return work
+    account || return nothing
+    after = active ? _ces_budget(work.staged, new_field) : before_closing
+    transfer = (
+        opening_collision = _ces_budget_op(-, after_opening, before),
+        verlet = _ces_budget_op(-, before_closing, after_opening),
+        closing_collision = _ces_budget_op(-, after, before_closing),
+    )
+    return (; before, work = transfer)
 end
 
 function step!(
@@ -466,11 +500,18 @@ function step!(
         completed = false
         try
             work = _espic_collection(st.inner)
-            if synchronous
+            ledger = st.accounting
+            accounting = if ledger !== nothing
+                input = _ces_capture_opening(st)
+                staged = _collisional_espic_verlet_candidate!(st, work, h, active)
+                _ces_accounting_candidate(ledger, input, staged, h)
+            elseif synchronous
                 _collisional_espic_verlet_candidate!(st, work, h, active)
+                nothing
             else
                 _espic_collection_advance_candidate!(st.inner, st.species, work, h)
                 active && _collisional_espic_scatter_candidate!(st, work, h)
+                nothing
             end
             active && _validate_collisional_rng(st.candidate_rng)
             # All candidate arithmetic, dimensions and RNG structure passed.
@@ -487,6 +528,7 @@ function step!(
             st.source_time = next_time
             st.source_count = next_count
             st.source_last_dt = h
+            ledger === nothing || _ces_publish_accounting!(ledger, accounting)
             completed = true
             return st
         finally
@@ -511,7 +553,12 @@ function electrostatic_diagnostics(st::CollisionalElectrostaticPIC, species::Abs
                 source_count = st.source_count,
             ),
         )
-        return synchronous ? merge(d, (source_last_dt = st.source_last_dt,)) : d
+        synchronous && (d = merge(d, (source_last_dt = st.source_last_dt,)))
+        ledger = st.accounting
+        ledger === nothing && return d
+        last = ledger.last === nothing ? nothing : ledger.last.work
+        source = deepcopy((; initial = ledger.initial, last, cumulative = ledger.cumulative))
+        return merge(d, (source_accounting = source,))
     finally
         st.busy[] = false
     end
@@ -535,6 +582,7 @@ end
     uf,
     owned_rng::R,
     workspace,
+    accounting,
     atomic,
     label,
     zero_dt,
@@ -556,6 +604,7 @@ end
         owned_rng,
         deepcopy(owned_rng)::R,
         workspace,
+        accounting,
         atomic,
         label,
         zero_dt,

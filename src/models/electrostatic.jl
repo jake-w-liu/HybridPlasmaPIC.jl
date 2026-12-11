@@ -791,6 +791,10 @@ function init_espic!(es::ElectrostaticPIC{D,T}, species::AbstractVector) where {
     _espic_validate_owner_types(_espic_collection(es), species)
     _espic_validate_species(es, species)
     work = _espic_collection_fields!(es, species)
+    return _espic_publish_initialized!(es, work, species)
+end
+
+function _espic_publish_initialized!(es::ElectrostaticPIC{D,T}, work, species) where {D,T}
     _espic_publish_fields!(es, work)
     empty!(work.owners)
     append!(work.owners, species)

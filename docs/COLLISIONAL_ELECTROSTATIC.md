@@ -81,6 +81,23 @@ boundary, so consecutive positive `h` may differ. The stage order is
 symmetric, but no weak-order claim is made for the stochastic kernel. The
 wrapper records the last accepted interval as `source_last_dt`.
 
+### Accounted synchronous split
+
+Set `source_accounting=true` with `split=:coulomb_verlet_coulomb`. The
+`source_accounting` diagnostics contain the exact initial total and signed
+changes in represented energy and particle momentum. `last` and `cumulative`
+each separate `opening_collision`, `verlet` and `closing_collision`.
+The collision terms measure kinetic changes at fixed fields. The Verlet
+term includes the electric field energy change and the particles' kinetic
+change during the field map. Their sum closes the stored endpoint energy
+and momentum balance exactly. Numerical and stochastic changes remain
+visible in their respective stages.
+
+The wrapper detaches the latest opening particles, electric field and RNG
+state, and compresses successive equal step durations into one clock run.
+Accounting expects one continuous simulation. Reinitialize before changing
+the system's total energy or momentum outside the wrapper.
+
 ## Clock, failures and ownership
 
 `source_time` and `source_count` are the only physical clock and collision
@@ -107,8 +124,9 @@ independent states, grids and populations.
 |---|---|---|---|---|
 | 1 | 1 | `:new_integer` | `:carried_half` | — |
 | 2 | 2 | `:old_and_new_integer` | `:full_time` | `source_last_dt` |
+| 3 | 2 | `:old_and_new_integer` | `:full_time` | `source_last_dt`, `source_accounting` |
 
-Both schemas store the generic ES collection payload, the source clock and
+All three schemas store the generic ES collection payload, the source clock and
 count, fixed settings and the full advanced RNG with its algorithm and Julia
 runtime. Only initialized, completed boundaries save, and the destination must
 use the same split policy, counts, q/m, field and collision configuration,
@@ -121,10 +139,16 @@ restore verbatim without a Poisson re-solve. A fresh matching wrapper can
 continue without another `init!`. Plain ES, collisional hybrid and collisional
 EMPIC payloads are rejected; the archive container stays version 4.
 Bitwise stochastic continuation requires the same Julia runtime and platform.
+Schema 3 replays the complete accepted timestep sequence for clock validation.
+It also reruns the latest Coulomb–Verlet–Coulomb step in scratch and checks
+both work receipts, fields, particle records and RNG before publishing.
+Earlier steps retain cumulative receipts.
 
 ## Tests and status
 
 `test/test_collisional_wrappers.jl` constructs and steps the default policy.
-No test yet exercises `:coulomb_verlet_coulomb`; its convergence, relaxation
-and restart qualification is tracked under P37 in
+The synchronous split still needs convergence, relaxation and restart
+qualification. For schema 3, compare a run with alternating intervals against
+an uninterrupted continuation, tamper with the latest opening witness and
+check zero-log collision work. Progress is tracked under P37 in
 [package status](OPENCODE_PACKAGE_STATUS.md).
