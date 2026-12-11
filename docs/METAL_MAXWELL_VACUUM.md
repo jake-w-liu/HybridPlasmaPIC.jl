@@ -20,7 +20,7 @@ diagnostics = metal_maxwell_vacuum_host_diagnostics(st)
 save_checkpoint("metal-vacuum.jls", st)
 ```
 
-Signature: `metal_maxwell_vacuum(g::YeeGrid{1,Float32}; dt, c=1, E=nothing, B=nothing)`.
+Signature: `metal_maxwell_vacuum(g::YeeGrid{1,Float32}; dt, c=1, E=nothing, B=nothing, conductive_layer=nothing)`.
 Seed pairs may be CPU vectors or private Float32 Metal vectors on the bound
 device; the constructor copies them and zero-fills omitted pairs. Advance with
 `step!(st)` or `step_maxwell!(st, dt)`; `dt` must equal the construction step.
@@ -55,6 +55,44 @@ or an unresolved underflow rejects the step. Fields and clock are published
 together only after the device finishes, so a rejected step leaves the
 accepted state unchanged.
 
+## Conductive layer on the PEC vacuum
+
+On a stationary PEC grid, `conductive_layer` can prescribe a quadratic or
+cubic conductivity profile on either end of the interval.
+
+```julia
+grid = YeeGrid((128,), (1.0f0,); boundaries = (:pec,))
+st = metal_maxwell_vacuum(grid; dt = 0.004f0,
+    conductive_layer = (cells = ((8, 12),), peak_rate = ((20.0f0, 30.0f0),)))
+```
+
+The optional `profile=:cubic` selects the cubic profile. The widths must
+leave at least one interior cell. A disabled face uses zero width and zero
+rate. Two disabled faces use the undamped PEC policy. The constructor
+requires `dt*maximum(peak_rate[1])/4 < 1` in addition
+to the vacuum stability bounds. Each step applies a Cayley half step, the
+ordinary PEC magnetic/electric/magnetic update, and a second Cayley half step.
+The node and face factors `(1-r)/(1+r)`, with `r = dt*conductivity/4`, are
+rounded once to Float32. A product that falls outside the native range
+rejects the whole candidate, including the conductive ledger.
+
+The `conductive_layer` diagnostics record the two nonnegative
+`last_losses`, the signed `last_vacuum_defect` from the intervening Yee step,
+and their cumulative values. These use the physical quadratic
+`dx*(Σ E² + c² Σ B²)/2`, with the zero PEC node traces. The exact accounting
+identity is `current_energy + total_loss - initial_energy = total_vacuum_defect`.
+The physical PEC wall flux and the source work are zero. The vacuum
+modified energy remains a separate diagnostic.
+
+Each represented Float32 square is reduced in exact base-`2^8` digits on
+the device. At most `2*(n+1)` digits contribute to a lane, within the checked
+UInt32 headroom at the supported grid size. Only the fixed 560-counter
+energy receipt and scalar status are read on the host during a step. The
+diagnostics include the maximum coefficient errors on the nodes and faces
+and separate energy bounds for coefficient rounding and multiplication
+rounding at the two damping stages. The bounds use their actual input
+energies and the native normal-or-zero product policy.
+
 ## Diagnostics and restart
 
 `metal_maxwell_vacuum_host_diagnostics(st)` reports, with exact host sums,
@@ -74,9 +112,14 @@ rounding in the stages can change it.
 
 `save_checkpoint`/`load_checkpoint!` and `archive_run(path, st; rng_seed)`/
 `load_archive!` store the fields and clock as integrator
-`:metal_maxwell_vacuum_d1`, schema 1 for periodic or schema 2 for PEC. The
-seed is provenance only. A restore needs the same grid and boundary policy,
-`c` and `dt`; it validates the fields and replays the
-clock before publishing.
+`:metal_maxwell_vacuum_d1`, schema 1 for periodic, schema 2 for undamped PEC,
+or schema 3 for PEC with a conductive layer. The seed is provenance only.
+A restore needs the same grid, boundary and layer settings, `c` and `dt`.
+Schema 3 saves the latest opening fields and the signed ledger. Restore
+replays the damping and Yee stages on the device and checks the last signed
+receipt and closing field bits before publishing. All schemas replay the
+clock.
 
-The `test/` suite has no runtime test of this model; it needs a Metal device.
+Metal runtime qualification remains due. For the conductive layer it needs
+graded pulse attenuation, positive and signed energy accounting, late
+native-range rejection, and raw and archive continuation.

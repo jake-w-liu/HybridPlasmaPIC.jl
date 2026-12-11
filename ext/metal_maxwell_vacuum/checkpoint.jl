@@ -7,11 +7,26 @@ function _mvm_checkpoint_record(s, keys_expected; owner = _MVM_CONTEXT)
     return nothing
 end
 
-_mvm_checkpoint_schema(cfg) = _mvm_pec(cfg) ? 2 : 1
+_mvm_checkpoint_schema(cfg) = _mvm_layer_config(cfg) !== nothing ? 3 : _mvm_pec(cfg) ? 2 : 1
+
+function _mvm_validate_host_fields(f, cfg)
+    _mvm_checkpoint_record(f, (:E, :B))
+    f.E isa NTuple{2,Vector{Float32}} && f.B isa NTuple{2,Vector{Float32}} ||
+        throw(ArgumentError("$_MVM_CONTEXT checkpoint requires ordinary transverse CPU vectors"))
+    owner = "$_MVM_CONTEXT checkpoint"
+    _mes_host_physical(f.E, _mvm_nodes(cfg); owner)
+    _mes_host_physical(f.B, only(cfg.n); owner)
+    if _mvm_pec(cfg)
+        all(a -> _mes_zero(first(a)) && _mes_zero(last(a)), f.E) ||
+            throw(ArgumentError("$owner PEC tangential field must be zero at each wall"))
+    end
+    return (f.E..., f.B...)
+end
 
 function _MES._validate_checkpoint_state(s, st::_ResidentMetalVacuum)
-    _mvm_checkpoint_record(s, _MVM_CHECKPOINT_KEYS)
     cfg = st.configuration
+    layered = _mvm_layer_config(cfg) !== nothing
+    _mvm_checkpoint_record(s, layered ? (_MVM_CHECKPOINT_KEYS..., :layer_state) : _MVM_CHECKPOINT_KEYS)
     s.integrator === :metal_maxwell_vacuum_d1 &&
         s.schema === _mvm_checkpoint_schema(cfg) &&
         s.phase === :synchronized_integer ||
@@ -24,17 +39,19 @@ function _MES._validate_checkpoint_state(s, st::_ResidentMetalVacuum)
     _mvm_checkpoint_record(s.runtime, (:julia, :metal, :device))
     all(x -> x isa String && !isempty(x), values(s.runtime)) ||
         throw(ArgumentError("$_MVM_CONTEXT checkpoint requires runtime provenance strings"))
-    _mvm_checkpoint_record(s.fields, (:E, :B))
-    s.fields.E isa NTuple{2,Vector{Float32}} && s.fields.B isa NTuple{2,Vector{Float32}} ||
-        throw(ArgumentError("$_MVM_CONTEXT checkpoint requires ordinary transverse CPU vectors"))
-    owner = "$_MVM_CONTEXT checkpoint"
-    _mes_host_physical(s.fields.E, _mvm_nodes(cfg); owner)
-    _mes_host_physical(s.fields.B, only(cfg.n); owner)
-    if _mvm_pec(cfg)
-        all(a -> _mes_zero(first(a)) && _mes_zero(last(a)), s.fields.E) ||
-            throw(ArgumentError("$owner PEC tangential field must be zero at each wall"))
+    arrays = _mvm_validate_host_fields(s.fields, cfg)
+    if layered
+        layer = s.layer_state
+        _mvm_checkpoint_record(layer, (:opening, :phase))
+        arrays = (arrays..., _mvm_validate_host_fields(layer.opening, cfg)...)
+        current = _mvm_layer_host_energy(cfg, s.fields)
+        opening = _mvm_layer_host_energy(cfg, layer.opening)
+        _mvm_validate_layer_phase(layer.phase, s.step, current; opening)
+        if iszero(s.step)
+            isequal(s.fields, layer.opening) ||
+                throw(ArgumentError("$_MVM_CONTEXT unadvanced conductive fields differ from opening"))
+        end
     end
-    arrays = (s.fields.E..., s.fields.B...)
     for i in eachindex(arrays), j = 1:(i-1)
         _MES._particle_arrays_mightalias(arrays[i], arrays[j]) &&
             throw(ArgumentError("$_MVM_CONTEXT checkpoint field arrays overlap"))
@@ -61,6 +78,12 @@ function _mvm_snapshot_locked(st)
                 device = string(st.device),
             ),
         )
+        if st.layer !== nothing
+            _mvm_check_layer_factors(st)
+            layer = st.layer
+            opening = (E = map(Array, layer.opening.E), B = map(Array, layer.opening.B))
+            saved = merge(saved, (layer_state = (opening = opening, phase = deepcopy(layer.phase)),))
+        end
         _MES._validate_checkpoint_state(saved, st)
         return saved
     end
@@ -109,7 +132,22 @@ function _MES.metal_maxwell_vacuum_host_diagnostics(st::_ResidentMetalVacuum)
         magnetic_mean = map(a -> _MES._exact_float_sum(a) / n, fields.B),
     )
     z = zero(Rational{BigInt})
-    return _mvm_pec(cfg) ? merge(result, (outward_poynting_flux = (z, z),)) : result
+    if _mvm_pec(cfg)
+        result = merge(result, (outward_poynting_flux = (z, z),))
+    end
+    if haskey(s, :layer_state)
+        layer = merge(
+            s.layer_state.phase,
+            (
+                coefficient_error = deepcopy(st.layer.coefficient_error),
+                multiplication_relative_error_bound = deepcopy(st.layer.multiplication_error),
+                last_source_work = z,
+                total_source_work = z,
+            ),
+        )
+        result = merge(result, (conductive_layer = layer,))
+    end
+    return result
 end
 
 function _mvm_modified_energy(E2, B2, transverse, cfg)
@@ -123,8 +161,46 @@ function _mvm_modified_energy(E2, B2, transverse, cfg)
     return dx * (E2 + beta / (2 * alpha) * B2 - alpha * beta * difference_square / 2) / 2
 end
 
+function _mvm_restore_layer_locked!(st, saved)
+    layer, cfg = st.layer, st.configuration
+    current, opening, phase = _mes_batch() do
+        _mvm_check_layer_factors(st)
+        n, nodes = only(cfg.n), _mvm_nodes(cfg)
+        current, opening = _mvm_fields(n, nodes), _mvm_fields(n, nodes)
+        _mes_independent((
+            _mvm_arrays(st.fields)...,
+            _mvm_arrays(st.candidate)...,
+            _mvm_layer_arrays(layer)...,
+            _mvm_arrays(current)...,
+            _mvm_arrays(opening)...,
+            st.flag,
+        ); owner = _MVM_CONTEXT)
+        foreach(copyto!, _mvm_arrays(current), (saved.fields.E..., saved.fields.B...))
+        receipt = saved.layer_state
+        foreach(copyto!, _mvm_arrays(opening), (receipt.opening.E..., receipt.opening.B...))
+        _mvm_validate_fields!(st, current, "restored conductive fields")
+        _mvm_validate_fields!(st, opening, "restored conductive opening fields")
+        if !iszero(saved.step)
+            measured = _mvm_layer_transition!(st, opening, st.candidate)
+            for (recorded, replayed) in zip(_mvm_arrays(current), _mvm_arrays(st.candidate))
+                _mes_launch!(st, _mes_check_field_phase!, length(recorded), recorded, replayed)
+            end
+            _mes_ready!(st, "conductive closing fields on replay"; owner = _MVM_CONTEXT)
+            all(name -> isequal(getproperty(measured, name), getproperty(receipt.phase, name)),
+                keys(measured)) ||
+                throw(ArgumentError("$_MVM_CONTEXT conductive layer receipt differs on replay"))
+        end
+        return current, opening, deepcopy(receipt.phase)
+    end
+    st.fields, st.candidate, layer.opening = current, st.fields, opening
+    layer.phase = phase
+    st.time, st.step = saved.time, saved.step
+    return st
+end
+
 function _mvm_restore_locked!(st, saved)
     _MES._validate_checkpoint_state(saved, st)
+    st.layer === nothing || return _mvm_restore_layer_locked!(st, saved)
     _mes_batch() do
         foreach(copyto!, _mvm_arrays(st.candidate), (saved.fields.E..., saved.fields.B...))
         _mvm_validate_fields!(st, st.candidate, "restored fields")

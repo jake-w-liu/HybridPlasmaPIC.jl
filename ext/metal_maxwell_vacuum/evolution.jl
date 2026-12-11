@@ -5,11 +5,37 @@ struct _MetalVacuumFields
     B::NTuple{2,_MESF}
 end
 
+const _MVMLayerQ = Rational{BigInt}
+const _MVMLayerPhase = @NamedTuple{
+    initial_energy::_MVMLayerQ,
+    opening_energy::_MVMLayerQ,
+    current_energy::_MVMLayerQ,
+    last_losses::NTuple{2,_MVMLayerQ},
+    total_loss::_MVMLayerQ,
+    last_vacuum_defect::_MVMLayerQ,
+    total_vacuum_defect::_MVMLayerQ,
+    last_materialization_bounds::NTuple{2,_MVMLayerQ},
+    total_materialization_bounds::NTuple{2,_MVMLayerQ},
+}
+
+mutable struct _MetalVacuumConductiveLayer
+    const factors::NTuple{2,_MESF}
+    const coefficient_error::NTuple{2,_MVMLayerQ}
+    const multiplication_error::NTuple{2,_MVMLayerQ}
+    const predamped::_MetalVacuumFields
+    const middle::_MetalVacuumFields
+    const bins::_MESFlag
+    const receipt::Vector{UInt32}
+    opening::_MetalVacuumFields
+    phase::Union{Nothing,_MVMLayerPhase}
+end
+
 mutable struct _ResidentMetalVacuum{C,D} <: _MES.MetalMaxwellVacuum
     const configuration::C
     const device::D
     fields::_MetalVacuumFields
     candidate::_MetalVacuumFields
+    const layer::Union{Nothing,_MetalVacuumConductiveLayer}
     const flag::_MESFlag
     time::Float32
     step::Int
@@ -20,6 +46,9 @@ _mvm_pair(n) = ntuple(_ -> _mes_float(n), 2)
 _mvm_arrays(fields::_MetalVacuumFields) = (fields.E..., fields.B...)
 _mvm_pec(cfg) = get(cfg, :boundary, :periodic) === :pec
 _mvm_nodes(cfg) = only(cfg.n) + Int(_mvm_pec(cfg))
+_mvm_fields(n, nodes) = _MetalVacuumFields(_mvm_pair(nodes), _mvm_pair(n))
+
+include("conductive_layer.jl")
 
 @inline function _mvm_field_update(old, plus, minus, factor)
     difference, differenced = _mes_add(plus, -minus)
@@ -94,7 +123,7 @@ function _mvm_parameter(name, value)
     return result
 end
 
-function _mvm_configuration(g, dt, c)
+function _mvm_configuration(g, dt, c, conductive_layer = nothing)
     pec = !only(g.periodic)
     only(g.n) <= _MES_GRID_LIMIT - Int(pec) ||
         throw(ArgumentError("$_MVM_CONTEXT grid exceeds the supported Metal index range"))
@@ -121,7 +150,11 @@ function _mvm_configuration(g, dt, c)
         beta = beta,
         stencil = :periodic_transverse_yee_kdk,
     )
-    return pec ? merge(cfg, (stencil = :pec_transverse_yee_kdk, boundary = :pec)) : cfg
+    conductive_layer === nothing || pec ||
+        throw(ArgumentError("$_MVM_CONTEXT conductive layer requires stationary PEC"))
+    pec && (cfg = merge(cfg, (stencil = :pec_transverse_yee_kdk, boundary = :pec)))
+    layer = _mvm_layer_configuration(g, h, conductive_layer)
+    return layer === nothing ? cfg : merge(cfg, (conductive_layer = layer,))
 end
 
 function _mvm_seed(seed, n, dev, label; owner = _MVM_CONTEXT)
@@ -156,7 +189,8 @@ function _mvm_storage(st)
     foreach(a -> _mes_storage_leaf(a, _mvm_nodes(cfg), st.device; owner = _MVM_CONTEXT), electric)
     foreach(a -> _mes_storage_leaf(a, only(cfg.n), st.device; owner = _MVM_CONTEXT), magnetic)
     _mes_storage_leaf(st.flag, 1, st.device; owner = _MVM_CONTEXT)
-    _mes_independent((electric..., magnetic..., st.flag); owner = _MVM_CONTEXT)
+    _mvm_layer_storage(st.layer, st)
+    _mes_independent((electric..., magnetic..., st.flag, _mvm_layer_arrays(st.layer)...); owner = _MVM_CONTEXT)
     return nothing
 end
 
@@ -190,13 +224,15 @@ function _MES.metal_maxwell_vacuum(g::_MES.YeeGrid; kwargs...)
 end
 
 """
-    metal_maxwell_vacuum(g::YeeGrid{1,Float32}; dt, c=1, E=nothing, B=nothing)
+    metal_maxwell_vacuum(g::YeeGrid{1,Float32}; dt, c=1, E=nothing, B=nothing, conductive_layer=nothing)
 
 Construct a ready-to-step periodic or stationary PEC vacuum Maxwell state.
 The electric pair `(Ey, Ez)` lives at integer nodes and the magnetic pair
 `(By, Bz)` at half-cell faces. For PEC, the electric pair has one additional
 node and zero tangential field at both walls. Seeds may be ordinary CPU or
-private Metal Float32 pairs. Omitted pairs are zero. See `docs/METAL_MAXWELL_VACUUM.md`.
+private Metal Float32 pairs. Omitted pairs are zero. A PEC grid also accepts a
+`conductive_layer=(cells, peak_rate, profile)` named tuple for symmetric
+conductive damping. See `docs/METAL_MAXWELL_VACUUM.md`.
 """
 function _MES.metal_maxwell_vacuum(
     g::_MES.YeeGrid{1,Float32};
@@ -204,18 +240,20 @@ function _MES.metal_maxwell_vacuum(
     c::Real = 1,
     E = nothing,
     B = nothing,
+    conductive_layer = nothing,
 )
-    cfg = _mvm_configuration(g, dt, c)
+    cfg = _mvm_configuration(g, dt, c, conductive_layer)
     _metal_functional() || throw(ArgumentError("$_MVM_CONTEXT requires a functional Metal device"))
     dev, n, nodes = Metal.device(), only(cfg.n), _mvm_nodes(cfg)
     return _mes_batch() do
         fields = _MetalVacuumFields(_mvm_seed(E, nodes, dev, "E"), _mvm_seed(B, n, dev, "B"))
-        candidate = _MetalVacuumFields(_mvm_pair(nodes), _mvm_pair(n))
+        candidate = _mvm_fields(n, nodes)
         st = _ResidentMetalVacuum(
             cfg,
             dev,
             fields,
             candidate,
+            _mvm_allocate_layer(cfg),
             _MESFlag(UInt32[0]),
             0.0f0,
             0,
@@ -223,11 +261,25 @@ function _MES.metal_maxwell_vacuum(
         )
         _mvm_storage(st)
         _mvm_validate_fields!(st, fields, "initial fields")
+        _mvm_initialize_layer!(st.layer, st)
         return st
     end
 end
 
 _MES.maxwell_cfl(st::_ResidentMetalVacuum) = st.configuration.cfl
+
+function _mvm_field_step!(st, old, next)
+    cfg = st.configuration
+    n, nodes = only(cfg.n), _mvm_nodes(cfg)
+    pec = _mvm_pec(cfg)
+    pec && _mes_launch!(st, _mvm_pec_trace!, 1, old.E, nodes)
+    _mes_launch!(st, _mvm_magnetic!, n, next.B, old.B, old.E, cfg.alpha, nodes)
+    electric = pec ? _mvm_pec_electric! : _mvm_electric!
+    _mes_launch!(st, electric, nodes, next.E, old.E, next.B, cfg.beta)
+    # Each thread reads and replaces only its own half-step B entry.
+    _mes_launch!(st, _mvm_magnetic!, n, next.B, next.B, next.E, cfg.alpha, nodes)
+    return nothing
+end
 
 """
     step_maxwell!(st::MetalMaxwellVacuum, dt)
@@ -243,20 +295,11 @@ function _MES.step_maxwell!(st::_ResidentMetalVacuum, dt::Real)
         isequal(h, cfg.dt) || throw(ArgumentError("$_MVM_CONTEXT requires its fixed timestep"))
         next_time, next_step = _MES._validated_step_clock(st.time, st.step, h)
         next_time > st.time || throw(ArgumentError("$_MVM_CONTEXT time must advance"))
-        _mes_batch() do
+        layer_phase = _mes_batch() do
             fill!(st.flag, UInt32(0))
-            n, nodes = only(cfg.n), _mvm_nodes(cfg)
-            old, next = st.fields, st.candidate
-            pec = _mvm_pec(cfg)
-            pec && _mes_launch!(st, _mvm_pec_trace!, 1, old.E, nodes)
-            _mes_launch!(st, _mvm_magnetic!, n, next.B, old.B, old.E, cfg.alpha, nodes)
-            electric = pec ? _mvm_pec_electric! : _mvm_electric!
-            _mes_launch!(st, electric, nodes, next.E, old.E, next.B, cfg.beta)
-            # Each thread reads and replaces only its own half-step B entry.
-            _mes_launch!(st, _mvm_magnetic!, n, next.B, next.B, next.E, cfg.alpha, nodes)
-            _mes_ready!(st, "Yee stages"; owner = _MVM_CONTEXT)
+            _mvm_candidate_step!(st.layer, st, next_step)
         end
-        st.fields, st.candidate = st.candidate, st.fields
+        _mvm_publish_fields!(st.layer, st, layer_phase)
         st.time, st.step = next_time, next_step
         return st
     end

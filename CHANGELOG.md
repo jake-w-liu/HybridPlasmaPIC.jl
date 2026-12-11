@@ -205,6 +205,10 @@ records which capabilities have test and CI evidence, and the
   for CIC and TSC with resistive and hyper-resistive terms and fixed or
   variable intervals (schemas 7–10). [Metal hybrid](docs/METAL_HYBRID.md)
 
+- Resident Metal D1 PEC Yee vacuum supports graded conductive layers. Exact
+  device energy reductions separate loss in both damping halves from the Yee
+  step defect, and schema 3 replays the latest interval. [Metal vacuum](docs/METAL_MAXWELL_VACUUM.md)
+
 - Resident Metal D1 Yee vacuum supports stationary PEC. The electric nodes
   retain exact zero wall traces and diagnostics report zero outward flux
   (checkpoint schema 2). [Metal vacuum](docs/METAL_MAXWELL_VACUUM.md)
