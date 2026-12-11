@@ -106,16 +106,16 @@ row order. Explicit reinitialization starts a new epoch, and a failed step
 keeps the same step address for retry. The bath supports at most 65535 species
 and `typemax(UInt32)` positive steps per epoch.
 
-`bath_source.last_work` is the kinetic change from the bath alone, with
-positive work adding energy to the particles. `previous_work` and
-`total_work` give the opening and closing cumulative values. The device
-computes signed energy increments from scaled velocity differences with
-round-to-nearest products and sums, then sums them in a fixed adjacent-row
-tree. Species totals are added in order. The ledger uses rounded Float64
-work, and a nonfinite work value rejects the candidate. Only a work scalar
-per active nonempty species and bounded status data cross to the host
-during the step. The bath adds two transverse candidate leaves and a work
-buffer per active species.
+`bath_source.last_work` and `last_momentum` give the kinetic energy and
+three-component particle momentum changes from the bath alone. The
+`previous_*` and `total_*` fields give the opening and closing cumulative
+values. Each component is computed from scaled velocity differences and
+summed in a fixed adjacent-row tree with round-to-nearest arithmetic.
+Species totals are added in order. A nonfinite Float64 ledger value rejects
+the candidate. One packed energy and momentum record per active nonempty
+species and bounded status data cross to the host during a step. The bath
+adds two transverse candidate leaves and a transfer buffer per active
+species.
 
 ## Admission and publication
 
@@ -155,7 +155,7 @@ claim of discrete total-energy conservation.
 `save_checkpoint(path, st)` and `archive_run(path, st; rng_seed=...)` write the
 same ordinary host payload. Bare CIC uses schema 1 and bare TSC uses schema 2.
 The velocity bath adds the configured coefficients, Philox seed and
-accepted epoch and work ledger in schemas 3 (CIC) and 4 (TSC).
+accepted epoch and energy and momentum ledger in schemas 3 (CIC) and 4 (TSC).
 Saved state includes actual integer positions and velocities, signed species
 configuration, all provenance leaves, raw charge, electric field, represented
 Poisson multiplier and fixed step history. The archive seed records run
@@ -175,5 +175,5 @@ independent deposit and orbit references, even and odd grids, half-cell
 ties, wrapped and two-node support, changed-count raw and archive restart,
 failure and rollback, and resident transfer and allocation costs. Bath
 qualification includes the predicted drift and variance of a force-free
-population, cold drag, signed work, restart of the next draws and rollback
+population, cold drag, signed energy and momentum, restart of the next draws and rollback
 after an invalid candidate.

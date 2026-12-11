@@ -1,20 +1,39 @@
 # Dedicated family word "CUDAESOU". The counter's cell slot is a resident row
 # ordinal, separate from the physical-cell streams used by Coulomb scattering.
 const _CES_BATH_FAMILY = 0x4355444145534f55
-const _CESBathPhase = NamedTuple{
-    (:epoch, :previous_work, :last_work, :total_work),
-    Tuple{UInt64,Float64,Float64,Float64},
+const _CESBathTransfer = NTuple{4,Float64}
+const _CESBathBuffer = CUDA.CuArray{_CESBathTransfer,1,CUDA.DeviceMemory}
+const _CESBathPhase = @NamedTuple{
+    epoch::UInt64,
+    previous_work::Float64,
+    last_work::Float64,
+    total_work::Float64,
+    previous_momentum::NTuple{3,Float64},
+    last_momentum::NTuple{3,Float64},
+    total_momentum::NTuple{3,Float64},
 }
+
+_ch_leaf(a::_CESBathBuffer, n, ctx, dev) = _ch_vector_binding(a, n, ctx, dev)
 
 struct _CUDAESBathMotion
     transverse::NTuple{2,_CHF}
-    work::_CHF
+    transfer::_CESBathBuffer
 end
 
 _ces_bath(configuration) = get(configuration, :velocity_bath, nothing)
 _ces_bath_active(bath, s) = bath !== nothing && !_ch_zero(bath.frequency[s])
-_ces_zero_bath(epoch::UInt64) =
-    (epoch = epoch, previous_work = 0.0, last_work = 0.0, total_work = 0.0)
+function _ces_zero_bath(epoch::UInt64)
+    z = (0.0, 0.0, 0.0)
+    return (
+        epoch = epoch,
+        previous_work = 0.0,
+        last_work = 0.0,
+        total_work = 0.0,
+        previous_momentum = z,
+        last_momentum = z,
+        total_momentum = z,
+    )
+end
 
 function _ces_bath_nonnegative(value, name)
     value isa Real || throw(ArgumentError("CUDA electrostatic bath $name must be real"))
@@ -66,7 +85,7 @@ function _ces_bath_configuration(settings, dt, species)
     end
     return (;
         policy = :homogeneous_ornstein_uhlenbeck_philox_row_v1,
-        work_policy = :scaled_velocity_difference_fixed_tree_v1,
+        work_policy = :scaled_energy_momentum_difference_fixed_tree_v1,
         frequency = frequencies,
         temperature,
         seed,
@@ -87,12 +106,16 @@ function _ces_bath_phase(st, phase, step)
     all(isfinite, (previous_work, last_work, total_work)) &&
         isequal(previous_work + last_work, total_work) ||
         throw(ArgumentError("CUDA electrostatic bath work history differs"))
+    (; previous_momentum, last_momentum, total_momentum) = phase
+    all(isfinite, (previous_momentum..., last_momentum..., total_momentum...)) &&
+        isequal(map(+, previous_momentum, last_momentum), total_momentum) ||
+        throw(ArgumentError("CUDA electrostatic bath momentum history differs"))
     if iszero(step) || all(_ch_zero, settings.frequency)
         isequal(phase, _ces_zero_bath(phase.epoch)) || throw(
             ArgumentError("CUDA electrostatic bath requires a zero initial or inactive ledger"),
         )
     elseif step == 1
-        isequal(previous_work, 0.0) ||
+        isequal(previous_work, 0.0) && isequal(previous_momentum, (0.0, 0.0, 0.0)) ||
             throw(ArgumentError("CUDA electrostatic bath requires a zero first opening ledger"))
     end
     if _ch_zero(settings.temperature)
@@ -119,7 +142,7 @@ end
     return fraction, power
 end
 
-@inline function _ces_bath_particle_work(before, after, mass, weight)
+@inline function _ces_bath_energy_change(before, after, factor, mass_power)
     vmax = max(
         abs(before[1]),
         abs(before[2]),
@@ -137,10 +160,26 @@ end
         mean = CUDA.mul_rn(0.5, CUDA.add_rn(b, a))
         scaled = CUDA.add_rn(scaled, CUDA.mul_rn(delta, mean))
     end
+    return ldexp(CUDA.mul_rn(scaled, factor), power + power + mass_power)
+end
+
+@inline function _ces_bath_momentum_change(before, after, factor, mass_power)
+    magnitude = max(abs(before), abs(after))
+    _ch_zero(magnitude) && return 0.0
+    _, power = _ces_bath_fraction(magnitude)
+    change = CUDA.sub_rn(ldexp(after, -power), ldexp(before, -power))
+    return ldexp(CUDA.mul_rn(change, factor), power + mass_power)
+end
+
+@inline function _ces_bath_particle_transfer(before, after, mass, weight)
     fm, em = _ces_bath_fraction(mass)
     fw, ew = _ces_bath_fraction(weight)
-    fraction = CUDA.mul_rn(scaled, CUDA.mul_rn(fm, fw))
-    return ldexp(fraction, power + power + em + ew)
+    factor, mass_power = CUDA.mul_rn(fm, fw), em + ew
+    work = _ces_bath_energy_change(before, after, factor, mass_power)
+    momentum = ntuple(Val(3)) do c
+        _ces_bath_momentum_change(before[c], after[c], factor, mass_power)
+    end
+    return (work, momentum...)
 end
 
 @inline function _ces_bath_velocity(old, sample, attenuation, noise)
@@ -167,7 +206,7 @@ function _ces_bath_kick!(
     vx,
     transverse,
     old_transverse,
-    work,
+    transfer,
     weight,
     mass,
     attenuation,
@@ -183,7 +222,7 @@ function _ces_bath_kick!(
             before = (vx[p], old_transverse[1][p], old_transverse[2][p])
             if _ch_zero(weight[p])
                 transverse[1][p], transverse[2][p] = before[2], before[3]
-                work[p] = 0.0
+                transfer[p] = (0.0, 0.0, 0.0, 0.0)
                 return nothing
             end
             stream = _CH._CounterCellStream(key, channel, p % UInt32, step)
@@ -196,34 +235,35 @@ function _ces_bath_kick!(
                 return nothing
             end
             values = (v1, v2, v3)
-            delta = _ces_bath_particle_work(before, values, mass, weight[p])
-            if !isfinite(delta)
+            delta = _ces_bath_particle_transfer(before, values, mass, weight[p])
+            if !all(isfinite, delta)
                 _ch_flag!(status, 4, p, 4)
                 return nothing
             end
             vx[p], transverse[1][p], transverse[2][p] = values
-            work[p] = delta
+            transfer[p] = delta
         end
     end
     return nothing
 end
 
-function _ces_bath_add_pairs!(status, work, stride, count, pairs)
+function _ces_bath_add_pairs!(status, transfer, stride, count, pairs)
     p = _ch_index()
     if p <= pairs
         first = 2 * (p - 1) * stride + 1
         second = first + stride
         if second <= count
-            @inbounds value = CUDA.add_rn(work[first], work[second])
-            isfinite(value) || _ch_flag!(status, 4, first, 4)
-            @inbounds work[first] = value
+            @inbounds left, right = transfer[first], transfer[second]
+            value = map(CUDA.add_rn, left, right)
+            all(isfinite, value) || _ch_flag!(status, 4, first, 4)
+            @inbounds transfer[first] = value
         end
     end
     return nothing
 end
 
-function _ces_bath_sum!(st, work, receipt)
-    count = length(work)
+function _ces_bath_sum!(st, transfer, receipt)
+    count = length(transfer)
     fill!(st.status, Int64(0))
     # The adjacent-pair tree is defined by row indices, independent of CUDA
     # thread blocks. Each level writes disjoint roots on the same stream.
@@ -232,15 +272,15 @@ function _ces_bath_sum!(st, work, receipt)
         pairs = cld(count, 2 * stride)
         CUDA.@cuda fastmath = false threads = 256 blocks = cld(pairs, 256) _ces_bath_add_pairs!(
             st.status,
-            work,
+            transfer,
             stride,
             count,
             pairs,
         )
         stride *= 2
     end
-    _ch_status!(st.status, st.stream, "electrostatic bath work reduction")
-    copyto!(receipt, 1, work, 1, 1)
+    _ch_status!(st.status, st.stream, "electrostatic bath energy and momentum reduction")
+    copyto!(receipt, 1, transfer, 1, 1)
     return only(receipt)
 end
 
@@ -249,8 +289,8 @@ _ces_apply_bath!(st, species, ::Nothing) = nothing
 function _ces_apply_bath!(st, species, counter_step::UInt32)
     settings = _ces_bath(st.configuration)
     key = _CH._counter_cell_key(settings.seed, _CES_BATH_FAMILY, st.bath.epoch)
-    receipt = Vector{Float64}(undef, 1)
-    last_work = 0.0
+    receipt = Vector{_CESBathTransfer}(undef, 1)
+    total = (0.0, 0.0, 0.0, 0.0)
     for (s, (ps, motion)) in enumerate(zip(species, st.motion))
         motion.bath === nothing && continue
         count = length(ps.weight)
@@ -265,7 +305,7 @@ function _ces_apply_bath!(st, species, counter_step::UInt32)
             motion.vx,
             motion.bath.transverse,
             (ps.v[2], ps.v[3]),
-            motion.bath.work,
+            motion.bath.transfer,
             ps.weight,
             ps.m,
             attenuation,
@@ -274,11 +314,14 @@ function _ces_apply_bath!(st, species, counter_step::UInt32)
             channel,
             counter_step,
         )
-        last_work += _ces_bath_sum!(st, motion.bath.work, receipt)
+        total = map(+, total, _ces_bath_sum!(st, motion.bath.transfer, receipt))
     end
-    previous_work = st.bath.total_work
+    last_work, last_momentum = first(total), Base.tail(total)
+    previous_work, previous_momentum = st.bath.total_work, st.bath.total_momentum
     total_work = previous_work + last_work
-    phase = (; epoch = st.bath.epoch, previous_work, last_work, total_work)
+    total_momentum = map(+, previous_momentum, last_momentum)
+    phase = (; epoch = st.bath.epoch, previous_work, last_work, total_work,
+             previous_momentum, last_momentum, total_momentum)
     _ces_bath_phase(st, phase, Int(counter_step))
     return phase
 end

@@ -49,7 +49,7 @@ end
 _ces_fields(n) = _CUDAESFields(_ch_float(n), _ch_float(n))
 _ces_arrays(f::_CUDAESFields) = (f.rho, f.Ex)
 _ces_arrays(w::_CUDAESMotion) =
-    w.bath === nothing ? (w.x, w.vx) : (w.x, w.vx, w.bath.transverse..., w.bath.work)
+    w.bath === nothing ? (w.x, w.vx) : (w.x, w.vx, w.bath.transverse..., w.bath.transfer)
 _ces_scope(f, st) = _ch_scope(f, st.context, st.stream)
 
 function _ces_allocate_motion(configuration, counts)
@@ -57,7 +57,7 @@ function _ces_allocate_motion(configuration, counts)
     return map(eachindex(counts)) do s
         n = counts[s]
         bath = _ces_bath_active(settings, s) ?
-               _CUDAESBathMotion((_ch_float(n), _ch_float(n)), _ch_float(n)) : nothing
+               _CUDAESBathMotion((_ch_float(n), _ch_float(n)), _CESBathBuffer(undef, n)) : nothing
         _CUDAESMotion(_ch_float(n), _ch_float(n), bath)
     end
 end
@@ -66,7 +66,7 @@ function _ces_motion_publication(ps, staged)
     transverse = staged.bath === nothing ? (ps.v[2], ps.v[3]) : staged.bath.transverse
     binding = (staged.x, staged.vx, transverse..., ps.weight, ps.id, ps.tag)
     bath = staged.bath === nothing ?
-           nothing : _CUDAESBathMotion((ps.v[2], ps.v[3]), staged.bath.work)
+           nothing : _CUDAESBathMotion((ps.v[2], ps.v[3]), staged.bath.transfer)
     return binding, _CUDAESMotion(ps.x[1], ps.v[1], bath)
 end
 

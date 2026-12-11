@@ -114,6 +114,10 @@ _ch_scope(f, st::_ResidentCUDAHybrid) = _ch_scope(f, st.context, st.stream)
 function _ch_leaf(a, n, ctx, dev)
     a isa Union{_CHF,_CHI,_CHT,_CHC,_CHStatus} ||
         throw(ArgumentError("CUDA hybrid requires ordinary contiguous DeviceMemory CuVectors"))
+    return _ch_vector_binding(a, n, ctx, dev)
+end
+
+function _ch_vector_binding(a, n, ctx, dev)
     length(a) == n && axes(a, 1) == Base.OneTo(n) ||
         throw(DimensionMismatch("CUDA hybrid device leaf has a mismatched count"))
     CUDA.context(a) == ctx && CUDA.device(a) == dev ||
