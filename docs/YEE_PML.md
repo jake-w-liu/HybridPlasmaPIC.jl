@@ -1,6 +1,6 @@
 # Directional ADE PML for serial Yee fields
 
-`YeePML` wraps a `MaxwellVacuum` with a source-free, causal, directional PML
+`YeePML` wraps a `MaxwellVacuum` with a causal directional PML
 built from auxiliary differential equations (ADE). It uses the
 complex-frequency-shifted (CFS) stretch
 
@@ -56,8 +56,23 @@ Continue a run with checkpoint restore, not `init!`.
   where their rate is zero must be stored zero.
 - D1 Ex and Bx have no derivative and keep their values.
 
-Ordinary divergence is not conserved inside the layer. There is no particle,
-source or material model: `step_maxwell!(pml, h, impulse)` always rejects.
+Ordinary divergence can change inside the layer. Particle coupling, projection
+and material models are outside this field wrapper.
+
+## Prescribed transverse current in 1D
+
+Set `prescribed_current=true` when constructing the wrapper. Call
+`step_maxwell!(pml, h, (Ix, Iy, Iz))` with integrated normalized currents on the
+three electric lattices. Supply independent ordinary vectors of the grid
+precision, a zero longitudinal vector `Ix` and zeros at constrained tangential
+PEC nodes. The full electric stage subtracts the impulse before rounding.
+The magnetic stages and directional memories follow the same ADE updates,
+with the closing magnetic stage using the driven electric field.
+
+With no active layer this is the ordinary sourced 1D Yee map. Omit the impulse
+for a source-free step on the same driven clock. An all-zero impulse gives the
+same fields and work as an omitted impulse. The caller supplies later impulses,
+so restart needs no callback or waveform cache.
 
 ## Equations and admission
 
@@ -97,14 +112,18 @@ With H = prod(dx)·Σ(E² + c²B²)/2, the model records a signed exchange P bet
 fields and memories (the field-norm change from the non-vacuum part
 C = X(1/kappa - 1) + psibar of each corrected derivative). The exact budget is
 
-    Hnew - Hold + P = R,    Hcurrent + total P - initial H = total R.
+    W = dx Σ impulse · (Eold + Enew)/2
+    Hnew - Hold + P + W = R
+    Hcurrent + total P + total W - initial H = total R
 
-P is not heat and can have either sign; R is a signed field defect and is not
-asserted to vanish. `pml_diagnostics` returns `time`, `step`, `field_energy`,
+W is signed work from the field to the prescribed current in 1D, so W is zero
+for a source-free step. P is signed field-memory exchange and R is a signed
+field defect that includes finite-step and representation error. `pml_diagnostics` returns `time`, `step`, `field_energy`,
 `field_energy_exact`, `electric_memory_square_sum`,
 `magnetic_memory_square_sum`, `initial_energy`, `last_exchange`,
 `total_exchange`, `last_field_defect`, `total_field_defect` and
-`bookkeeping_residual`. The memory square sums have derivative units and are not
+`bookkeeping_residual`. Driven models also return `last_source_work` and
+`total_source_work`. The memory square sums have derivative units and are not
 an energy.
 
 ## Checkpoint
@@ -115,12 +134,16 @@ Tag `:yee_ade_pml`.
 |---|---|---|
 | 1 | every kappa_peak = 1 and alpha_peak = 0 | `:causal_directional_kappa1_alpha0_midpoint_kdk_original_h_v1` |
 | 2 | any kappa_peak ≠ 1 or alpha_peak ≠ 0 (adds `kappa_peak`, `alpha_peak`) | `:causal_directional_cfs_kappa_alpha_midpoint_kdk_original_h_v2` |
+| 3 | prescribed current with the classical stretch | `:causal_directional_kappa1_alpha0_midpoint_kdk_prescribed_current_v3` |
+| 4 | prescribed current with the CFS stretch | `:causal_directional_cfs_kappa_alpha_midpoint_kdk_prescribed_current_v4` |
 
-Both store the nested vacuum state, every live memory verbatim and the exact
-exchange/defect ledgers. Schema 1 restores only into a classical destination;
-schema 2 only into a CFS destination with matching kappa/alpha peaks. There is
-no cross-schema migration. The default archive normalization names the stretch
-(`directional_ADE_PML_kappa1_alpha0` or `directional_CFS_PML_kappa_alpha`).
+All four store the vacuum state, directional memories and exact exchange and
+defect ledgers. Driven schemas also save cumulative work and, after a nonzero
+impulse, the latest opening electric arrays and impulse. Restore recomputes
+the latest work against the saved closing electric fields. The destination
+must match the stretch and prescribed-current policy. Default archive
+metadata names the configured stretch and includes the current policy for
+driven runs.
 
 ## Tests
 
@@ -130,4 +153,4 @@ no cross-schema migration. The default archive normalization names the stretch
   kappa=1/alpha=0 matching schema 1, an exact 2D budget, admission limits, and
   raw/archive restart with live memories and cross-schema rejection. No
   pulse-return or reflection check exists; no reflection tolerance has been
-  derived.
+  derived. Prescribed-current stage, work and restart checks are pending.

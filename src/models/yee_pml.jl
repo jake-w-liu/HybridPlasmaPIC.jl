@@ -6,11 +6,31 @@ struct _YeePMLMemory{D,T}
     B::NTuple{3,NTuple{2,Union{Nothing,Array{T,D}}}}
 end
 
+struct _YeePMLCurrentWitness{T}
+    opening::NTuple{3,Vector{T}}
+    impulse::NTuple{3,Vector{T}}
+end
+
+struct _YeePMLCurrent{T}
+    last_work::_YeeLayerQ
+    total_work::_YeeLayerQ
+    witness::Union{Nothing,_YeePMLCurrentWitness{T}}
+end
+
+_yp_empty_current(::Type{T}) where {T} =
+    _YeePMLCurrent{T}(zero(_YeeLayerQ), zero(_YeeLayerQ), nothing)
+
+_yp_current_arrays(::Nothing) = ()
+_yp_current_arrays(current::_YeePMLCurrent) = _yp_current_arrays(current.witness)
+_yp_current_arrays(witness::_YeePMLCurrentWitness) = (witness.opening..., witness.impulse...)
+_yp_current_work(::Nothing) = (zero(_YeeLayerQ), zero(_YeeLayerQ))
+_yp_current_work(current::_YeePMLCurrent) = (current.last_work, current.total_work)
+
 """
     YeePML(vacuum::MaxwellVacuum; dt, cells, peak_rate, profile=:quadratic,
-           kappa_peak=nothing, alpha_peak=nothing)
+           kappa_peak=nothing, alpha_peak=nothing, prescribed_current=false)
 
-Source-free serial Float32/64 directional ADE PML in D1–3 with the
+Serial Float32/64 directional ADE PML in D1–3 with the
 complex-frequency-shifted stretch `kappa + lambda/(alpha + p)`. Each enabled
 curl derivative retains its own causal memory at its E/B target staggering.
 This is not the scalar-conductivity layer. `cells`, `peak_rate`, `kappa_peak`
@@ -30,9 +50,11 @@ are required. D1 Ex/Bx have no derivative/memory and retain their original value
 
 Physical fields, memories, clock and signed exchange/defect budgets stage before
 ordinary publication. Auxiliary exchange is not nonnegative heat. Conductivity
-can change ordinary divergence in the artificial layer; no particle/source,
-projection or material model is supplied. Checkpoints retain every advanced
-memory verbatim; a configuration with any kappa!=1 or nonzero alpha uses schema 2.
+can change ordinary divergence in the artificial layer. In D1,
+`prescribed_current=true` admits transverse time-integrated current through
+`step_maxwell!(pml, dt, impulse)`. Signed current work is tracked separately.
+Checkpoints retain each live memory and, for driven runs, the latest work witness.
+Particle coupling, charge projection and material equations are outside this model.
 One instance requires exclusive access; protected memory, custom setters,
 resource exhaustion and concurrent external mutation are outside ordinary-copy
 guarantees. Runtime/compiler/resource acceptance is deferred.
@@ -45,6 +67,7 @@ mutable struct YeePML{D,T}
     const profile::Symbol
     const kappa_peak::NTuple{D,Tuple{T,T}}
     const alpha_peak::NTuple{D,Tuple{T,T}}
+    const prescribed_current::Bool
     const _memory::_YeePMLMemory{D,T}
     const _candidate_memory::_YeePMLMemory{D,T}
     _axis_rate::NTuple{D,Tuple{Vector{_YeeLayerQ},Vector{_YeeLayerQ}}}
@@ -59,6 +82,7 @@ mutable struct YeePML{D,T}
     total_exchange::_YeeLayerQ
     last_field_defect::_YeeLayerQ
     total_field_defect::_YeeLayerQ
+    current::Union{Nothing,_YeePMLCurrent{T}}
 end
 
 function _yp_mode()
@@ -213,8 +237,10 @@ function _yp_memory_values(memory, g, rates, step)
     return nothing
 end
 
-function _yp_validate_config(model::YeePML; cache::Bool = true)
+function _yp_validate_config(model::YeePML{D}; cache::Bool = true) where {D}
     _yp_mode()
+    model.prescribed_current && D != 1 &&
+        throw(ArgumentError("prescribed Yee PML currents support one spatial dimension"))
     inner = model.inner
     _require_finite_positive_real("c", inner.c, typeof(model.dt))
     isequal(maxwell_cfl(inner), _yee_cfl(inner.g, inner.c)) ||
@@ -281,6 +307,7 @@ function _yp_validate_storage(model::YeePML; check_pec::Bool = true, cache::Bool
         inner._candidate.B...,
         _yp_arrays(model._memory)...,
         _yp_arrays(model._candidate_memory)...,
+        _yp_current_arrays(model.current)...,
         caches...,
     ))
     return nothing
@@ -294,6 +321,7 @@ function YeePML(
     profile::Symbol = :quadratic,
     kappa_peak = nothing,
     alpha_peak = nothing,
+    prescribed_current::Bool = false,
 ) where {D,T}
     _yp_mode()
     h, widths, peaks, kappas, alphas =
@@ -308,6 +336,7 @@ function YeePML(
         profile,
         kappas,
         alphas,
+        prescribed_current,
         _yp_make_memory(vacuum.g, widths),
         _yp_make_memory(vacuum.g, widths),
         _yee_profile_axis_cache(vacuum.g, widths, peaks, profile, one(_YeeLayerQ)),
@@ -322,6 +351,7 @@ function YeePML(
         z,
         z,
         z,
+        prescribed_current ? _yp_empty_current(T) : nothing,
     )
     _yp_validate_config(model)
     _yp_validate_storage(model)
@@ -333,7 +363,10 @@ end
 
 maxwell_cfl(model::YeePML) = maxwell_cfl(model.inner)
 
-function _yp_validate_budget(s, energy, time, step, dt::T, ::Type{T}) where {T}
+function _yp_validate_budget(s, energy, time, step, dt::T, ::Type{T}, current) where {T}
+    last_work, total_work = _yp_current_work(current)
+    denominator(last_work) > 0 && denominator(total_work) > 0 ||
+        throw(ArgumentError("PML source work must be finite exact rational values"))
     s.phase === :ready && s.initialized === true ||
         throw(ArgumentError("PML requires an initialized completed boundary"))
     _validate_checkpoint_clock_state((; time, step), T)
@@ -346,18 +379,53 @@ function _yp_validate_budget(s, energy, time, step, dt::T, ::Type{T}) where {T}
     end
     s.initial_energy >= 0 || throw(ArgumentError("PML initial field norm must be nonnegative"))
     if step == 0
-        _particle_stored_zero(time) &&
+        _particle_stored_zero(time) && iszero(last_work) && iszero(total_work) &&
             all(name -> iszero(getproperty(s, name)), _YEE_PML_LEDGER_FIELDS[2:end]) ||
             throw(ArgumentError("unadvanced PML clock and exchange/defect ledgers must be zero"))
     else
         time > zero(T) && dt <= time || throw(ArgumentError("advanced PML time must be positive"))
         if step == 1
-            s.last_exchange == s.total_exchange && s.last_field_defect == s.total_field_defect ||
+            s.last_exchange == s.total_exchange && s.last_field_defect == s.total_field_defect &&
+                last_work == total_work ||
                 throw(ArgumentError("first-step PML ledgers must match cumulative values"))
         end
     end
-    energy + s.total_exchange - s.initial_energy == s.total_field_defect ||
+    energy + s.total_exchange + total_work - s.initial_energy == s.total_field_defect ||
         throw(ArgumentError("PML fields and exact budget ledgers are inconsistent"))
+    return nothing
+end
+
+function _yp_validate_transverse_impulse(impulse, g::YeeGrid)
+    _yee_validate_impulse(impulse, g)
+    all(iszero, impulse[1]) ||
+        throw(ArgumentError("prescribed Yee PML current must be transverse"))
+    return nothing
+end
+
+_yp_has_transverse_impulse(impulse) = !all(iszero, impulse[2]) || !all(iszero, impulse[3])
+
+function _yp_validate_current(model::YeePML{D,T}, current, closing, step) where {D,T}
+    if !model.prescribed_current
+        current === nothing || throw(ArgumentError("source-free PML carries prescribed current work"))
+        return nothing
+    end
+    current isa _YeePMLCurrent{T} ||
+        throw(ArgumentError("PML prescribed current phase must match its precision"))
+    witness = current.witness
+    if witness === nothing
+        iszero(current.last_work) ||
+            throw(ArgumentError("PML work without an impulse witness must be zero"))
+    else
+        step > 0 || throw(ArgumentError("unadvanced PML cannot carry a current witness"))
+        g = model.inner.g
+        _yee_validate_electric_data(witness.opening, g)
+        _yp_validate_transverse_impulse(witness.impulse, g)
+        _yp_has_transverse_impulse(witness.impulse) ||
+            throw(ArgumentError("PML current witness must carry a nonzero transverse impulse"))
+        work = _yee_source_work_rational(witness.opening, closing, witness.impulse, only(g.dx))
+        work == current.last_work ||
+            throw(ArgumentError("PML source work differs from its electric-stage witness"))
+    end
     return nothing
 end
 
@@ -365,7 +433,10 @@ function _yp_boundary(model::YeePML{D,T}) where {D,T}
     _yee_validate_fields(model.inner.fields, model.inner.g)
     _yp_memory_values(model._memory, model.inner.g, model._axis_rate, model.inner.step[])
     energy = _yee_layer_energy(model.inner.fields, model.inner)
-    _yp_validate_budget(model, energy, model.inner.time[], model.inner.step[], model.dt, T)
+    _yp_validate_budget(
+        model, energy, model.inner.time[], model.inner.step[], model.dt, T, model.current,
+    )
+    _yp_validate_current(model, model.current, model.inner.fields.E, model.inner.step[])
     return energy
 end
 
@@ -419,7 +490,8 @@ function init!(model::YeePML{D,T}) where {D,T}
             last_field_defect = z,
             total_field_defect = z,
         )
-        _yp_validate_budget(budget, energy, time, 0, model.dt, T)
+        current = model.prescribed_current ? _yp_empty_current(T) : nothing
+        _yp_validate_budget(budget, energy, time, 0, model.dt, T, current)
         _yp_copy_memory!(model._memory, model._candidate_memory)
         model.inner.time[] = time
         model.inner.step[] = 0
@@ -431,6 +503,7 @@ function init!(model::YeePML{D,T}) where {D,T}
         model.total_exchange = z
         model.last_field_defect = z
         model.total_field_defect = z
+        model.current = current
         model.ledger_step = 0
         model.initialized = true
         model.phase = :ready
@@ -472,6 +545,7 @@ function _yp_stage!(
     c2,
     volume,
     electric,
+    impulse = nothing,
 ) where {D,T}
     g = model.inner.g
     exchange = zero(_YeeLayerQ)
@@ -513,7 +587,7 @@ function _yp_stage!(
             end
             value = _yee_source_row_exact(
                 original + beta * delta * (terms[1].flux - terms[2].flux),
-                nothing,
+                impulse === nothing ? nothing : impulse[c],
                 I,
                 T,
             )
@@ -534,11 +608,15 @@ function _yp_stage!(
     return volume * exchange
 end
 
-step_maxwell!(model::YeePML, dt::Real) = _yp_step!(model, dt)
-step_maxwell!(model::YeePML, dt::Real, impulse) =
-    throw(ArgumentError("this Yee PML supports source-free evolution only"))
+step_maxwell!(model::YeePML, dt::Real) = _yp_step!(model, dt, nothing)
 
-function _yp_step!(model::YeePML{D,T}, dt::Real) where {D,T}
+function step_maxwell!(model::YeePML, dt::Real, impulse)
+    model.prescribed_current || throw(ArgumentError("this Yee PML is configured for source-free evolution"))
+    impulse === nothing && throw(ArgumentError("impulse must be a tuple of three current arrays"))
+    return _yp_step!(model, dt, impulse)
+end
+
+function _yp_step!(model::YeePML{D,T}, dt::Real, impulse) where {D,T}
     h = _require_finite_positive_real("dt", dt, T)
     _yp_acquire!(model)
     try
@@ -549,6 +627,15 @@ function _yp_step!(model::YeePML{D,T}, dt::Real) where {D,T}
         inner = model.inner
         next_time, next_step = _validated_step_clock(inner.time[], inner.step[], h)
         next_time > inner.time[] || throw(ArgumentError("PML time must advance finitely"))
+        if impulse !== nothing
+            _yp_validate_transverse_impulse(impulse, inner.g)
+            _yee_check_independent_arrays((
+                inner.fields.E..., inner.fields.B..., inner._candidate.E..., inner._candidate.B...,
+                _yp_arrays(model._memory)..., _yp_arrays(model._candidate_memory)...,
+                _yp_current_arrays(model.current)..., impulse...,
+            ))
+            _yp_has_transverse_impulse(impulse) || (impulse = nothing)
+        end
         duration = _exact_rational(h)
         half = duration / 2
         c2 = _exact_rational(inner.c)^2
@@ -583,6 +670,7 @@ function _yp_step!(model::YeePML{D,T}, dt::Real) where {D,T}
                     c2,
                     volume,
                     true,
+                    impulse,
                 )
                 exchange += _yp_stage!(
                     candidate.B,
@@ -597,12 +685,20 @@ function _yp_step!(model::YeePML{D,T}, dt::Real) where {D,T}
                     false,
                 )
             else
-                _yee_candidate_step!(candidate, old, inner.g, h, inner.c, nothing)
+                _yee_candidate_step!(candidate, old, inner.g, h, inner.c, impulse)
                 exchange = zero(_YeeLayerQ)
             end
             _yp_memory_values(staged, inner.g, model._axis_rate, next_step)
             energy = _yee_layer_energy(candidate, inner)
-            defect = energy - initial + exchange
+            work = impulse === nothing ? zero(_YeeLayerQ) :
+                   _yee_source_work_rational(old.E, candidate.E, impulse, only(inner.g.dx))
+            current = model.current
+            if current !== nothing
+                witness = impulse === nothing ? nothing :
+                          _YeePMLCurrentWitness(map(copy, old.E), map(copy, impulse))
+                current = _YeePMLCurrent{T}(work, current.total_work + work, witness)
+            end
+            defect = energy - initial + exchange + work
             total_exchange = model.total_exchange + exchange
             total_defect = model.total_field_defect + defect
             budget = (
@@ -615,7 +711,7 @@ function _yp_step!(model::YeePML{D,T}, dt::Real) where {D,T}
                 last_field_defect = defect,
                 total_field_defect = total_defect,
             )
-            _yp_validate_budget(budget, energy, next_time, next_step, model.dt, T)
+            _yp_validate_budget(budget, energy, next_time, next_step, model.dt, T, current)
             # Complete candidate fields/memories, clock and exact ledgers passed.
             # Only prevalidated fixed-size ordinary copies and typed stores follow.
             _yp_copy_memory!(memory, staged)
@@ -624,6 +720,7 @@ function _yp_step!(model::YeePML{D,T}, dt::Real) where {D,T}
             model.total_exchange = total_exchange
             model.last_field_defect = defect
             model.total_field_defect = total_defect
+            model.current = current
             model.ledger_step = next_step
             completed = true
             return model
@@ -655,7 +752,8 @@ yee_poynting_flux(model::YeePML) = _yp_diagnostic(yee_poynting_flux, model)
     pml_diagnostics(model::YeePML)
 
 Return canonical E/B field norm, signed last/cumulative memory exchange and
-physical field-balance defect, plus exact memory square sums. The latter have
+physical field-balance defect, plus exact memory square sums. Driven models also
+report the last and cumulative signed field-to-current work. The latter have
 derivative units and are not positive augmented material energy or heat. The
 exact bookkeeping residual does not imply zero field defect or finite-grid
 reflectionlessness. Outer Poynting flux keeps actual PEC/periodic semantics.
@@ -668,7 +766,8 @@ function pml_diagnostics(model::YeePML)
         energy = _yp_boundary(model)
         memory_norm(family) =
             _field_square_sum_exact(Tuple(a for pair in family for a in pair if a !== nothing))
-        return (
+        _, total_work = _yp_current_work(model.current)
+        result = (
             time = model.inner.time[],
             step = model.inner.step[],
             field_energy = em_field_energy(model.inner),
@@ -680,8 +779,11 @@ function pml_diagnostics(model::YeePML)
             total_exchange = model.total_exchange,
             last_field_defect = model.last_field_defect,
             total_field_defect = model.total_field_defect,
-            bookkeeping_residual = energy + model.total_exchange - model.initial_energy -
+            bookkeeping_residual = energy + model.total_exchange + total_work - model.initial_energy -
                                    model.total_field_defect,
+        )
+        return model.current === nothing ? result : merge(
+            result, (last_source_work = model.current.last_work, total_source_work = total_work),
         )
     finally
         model.busy[] = false

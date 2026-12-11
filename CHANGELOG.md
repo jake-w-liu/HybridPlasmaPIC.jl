@@ -68,6 +68,10 @@ records which capabilities have test and CI evidence, and the
 
 #### Electromagnetic PIC and fields
 
+- Serial 1D ADE PML accepts prescribed transverse current at the Ampère
+  stage with separate signed source work and latest-work restart validation
+  (schemas 3 and 4). [Yee PML](docs/YEE_PML.md)
+
 - Controlled full-time collisional EMPIC supports an opening and closing
   Coulomb half step with ordered checkpoint replay (schemas 9/10). [Collisional EMPIC](docs/COLLISIONAL_EMPIC.md)
 

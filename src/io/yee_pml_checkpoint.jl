@@ -20,6 +20,8 @@ const _YEE_PML_CHECKPOINT_FIELDS = (
 const _YEE_PML_CHECKPOINT_FIELDS_V2 = (_YEE_PML_CHECKPOINT_FIELDS..., :kappa_peak, :alpha_peak)
 const _YEE_PML_POLICY_V1 = :causal_directional_kappa1_alpha0_midpoint_kdk_original_h_v1
 const _YEE_PML_POLICY_V2 = :causal_directional_cfs_kappa_alpha_midpoint_kdk_original_h_v2
+const _YEE_PML_POLICY_V3 = :causal_directional_kappa1_alpha0_midpoint_kdk_prescribed_current_v3
+const _YEE_PML_POLICY_V4 = :causal_directional_cfs_kappa_alpha_midpoint_kdk_prescribed_current_v4
 const _YEE_PML_PROFILE_POLICY_V1 = :index_staggered_polynomial_v1
 const _YEE_PML_PROFILE_POLICY_V2 = :index_staggered_polynomial_kappa_linear_alpha_v2
 
@@ -29,15 +31,24 @@ function _yp_cfs(model::YeePML)
     return kappa || any(pair -> any(a -> !_particle_stored_zero(a), pair), model.alpha_peak)
 end
 
+function _yp_checkpoint_policy(cfs, driven)
+    if driven
+        return cfs ? (4, _YEE_PML_POLICY_V4) : (3, _YEE_PML_POLICY_V3)
+    end
+    return cfs ? (2, _YEE_PML_POLICY_V2) : (1, _YEE_PML_POLICY_V1)
+end
+
 function _checkpoint_state(model::YeePML)
     _yp_validate_config(model)
     _yp_validate_storage(model)
     _yp_boundary(model)
+    cfs = _yp_cfs(model)
+    schema_version, pml_policy = _yp_checkpoint_policy(cfs, model.prescribed_current)
     saved = (
         integrator = :yee_ade_pml,
-        schema_version = 1,
-        pml_policy = _YEE_PML_POLICY_V1,
-        profile_policy = _YEE_PML_PROFILE_POLICY_V1,
+        schema_version = schema_version,
+        pml_policy = pml_policy,
+        profile_policy = cfs ? _YEE_PML_PROFILE_POLICY_V2 : _YEE_PML_PROFILE_POLICY_V1,
         inner = _checkpoint_state(model.inner),
         memory = (E = model._memory.E, B = model._memory.B),
         dt = model.dt,
@@ -53,17 +64,8 @@ function _checkpoint_state(model::YeePML)
         last_field_defect = model.last_field_defect,
         total_field_defect = model.total_field_defect,
     )
-    _yp_cfs(model) || return saved
-    return merge(
-        saved,
-        (
-            schema_version = 2,
-            pml_policy = _YEE_PML_POLICY_V2,
-            profile_policy = _YEE_PML_PROFILE_POLICY_V2,
-            kappa_peak = model.kappa_peak,
-            alpha_peak = model.alpha_peak,
-        ),
-    )
+    cfs && (saved = merge(saved, (kappa_peak = model.kappa_peak, alpha_peak = model.alpha_peak)))
+    return model.prescribed_current ? merge(saved, (current = model.current,)) : saved
 end
 
 function _yp_checkpoint_memory(s, model::YeePML{D,T}) where {D,T}
@@ -83,16 +85,17 @@ end
 
 function _validate_checkpoint_state(s, model::YeePML{D,T}) where {D,T}
     _yp_validate_config(model; cache = false)
-    # A classical destination accepts only schema 1 and a CFS destination only
-    # schema 2; neither stretch is silently migrated into the other.
     cfs = _yp_cfs(model)
+    driven = model.prescribed_current
+    schema_version, pml_policy = _yp_checkpoint_policy(cfs, driven)
     required = cfs ? _YEE_PML_CHECKPOINT_FIELDS_V2 : _YEE_PML_CHECKPOINT_FIELDS
+    driven && (required = (required..., :current))
     _validate_checkpoint_container(s, required)
     length(keys(s)) == length(required) ||
         throw(ArgumentError("PML checkpoint contains unsupported fields"))
     s.integrator === :yee_ade_pml &&
-        s.schema_version === (cfs ? 2 : 1) &&
-        s.pml_policy === (cfs ? _YEE_PML_POLICY_V2 : _YEE_PML_POLICY_V1) &&
+        s.schema_version === schema_version &&
+        s.pml_policy === pml_policy &&
         s.profile_policy === (cfs ? _YEE_PML_PROFILE_POLICY_V2 : _YEE_PML_PROFILE_POLICY_V1) ||
         throw(ArgumentError("unsupported PML checkpoint schema or policy"))
     _validate_checkpoint_state(s.inner, model.inner)
@@ -105,10 +108,14 @@ function _validate_checkpoint_state(s, model::YeePML{D,T}) where {D,T}
     memory = _yp_checkpoint_memory(s.memory, model)
     rates = _yee_profile_axis_cache(model.inner.g, s.cells, s.peak_rate, s.profile, one(_YeeLayerQ))
     _yp_memory_values(memory, model.inner.g, rates, s.inner.step)
-    _yee_check_independent_arrays((s.inner.fields.E..., s.inner.fields.B..., _yp_arrays(memory)...))
+    current = driven ? s.current : nothing
     fields = YeeFields{D,T}(s.inner.fields.E, s.inner.fields.B)
+    _yp_validate_current(model, current, fields.E, s.inner.step)
+    _yee_check_independent_arrays((
+        fields.E..., fields.B..., _yp_arrays(memory)..., _yp_current_arrays(current)...,
+    ))
     energy = _yee_layer_energy(fields, model.inner)
-    _yp_validate_budget(s, energy, s.inner.time, s.inner.step, s.dt, T)
+    _yp_validate_budget(s, energy, s.inner.time, s.inner.step, s.dt, T, current)
     return nothing
 end
 
@@ -150,6 +157,7 @@ function _restore_checkpoint_state!(model::YeePML, s)
     model.total_exchange = saved.total_exchange
     model.last_field_defect = saved.last_field_defect
     model.total_field_defect = saved.total_field_defect
+    model.current = model.prescribed_current ? saved.current : nothing
     model.ledger_step = saved.ledger_step
     model.initialized = true
     model.phase = :ready
@@ -164,8 +172,9 @@ profile/timestep, synchronized vacuum fields/clock, every live memory and exact
 signed exchange/field-defect ledgers. Ready count-zero memories must all be
 stored zero; advanced memories remain actual state. Classical kappa=1/alpha=0
 configurations write schema 1; any CFS kappa/alpha face writes schema 2 with
-both peak tuples. Derived caches/candidates are omitted. No scalar-absorber,
-forcing or particle state is inferred.
+both peak tuples. Prescribed current uses classical schema 3 or CFS schema 4
+and includes the latest electric-stage witness and exact source-work history.
+Derived caches and candidates are omitted.
 """
 function save_checkpoint(path::AbstractString, model::YeePML)
     _yp_acquire!(model)
@@ -181,11 +190,10 @@ end
 
 Validate matching configuration and complete incoming PML history, detach all
 fields/memories together, rebuild derived rate/kappa/alpha caches and restore
-verbatim. Schema 1 restores only into a classical destination and schema 2 only
-into a CFS destination with identical kappa/alpha peaks. Old
-replaceable destination values may be stale. Physical/memory arrays and clock
-Refs retain identities; no zero-memory migration, field projection or history
-reconstruction occurs. Trusted Serialization/ordinary-copy/exclusive-access
+verbatim. The classical or CFS stretch, kappa/alpha peaks and prescribed-current
+policy must match the destination. Driven schemas recompute latest source work
+from the saved electric-stage witness. Replaceable destination values may be
+stale. Restore retains physical and memory array identities and clock Refs. Trusted Serialization/ordinary-copy/exclusive-access
 premises apply. Runtime continuation acceptance is deferred.
 """
 function load_checkpoint!(model::YeePML, path::AbstractString)
@@ -213,8 +221,9 @@ end
 Archive the same complete ADE PML state through the checksummed run container.
 The seed is provenance only. Default units/boundary metadata describe the actual
 vacuum/PEC/periodic grid and the distinct directional PML, either classical
-kappa1/alpha0 or CFS kappa/alpha; no RNG, source waveform or measured
-reflection result is supplied. Restore with `load_archive!(model, path)`.
+kappa1/alpha0 or CFS kappa/alpha, and identify prescribed-current mode when
+enabled. Future impulses are supplied by the caller. Restore with
+`load_archive!(model, path)`.
 """
 function archive_run(
     path::AbstractString,
@@ -224,7 +233,10 @@ function archive_run(
     kwargs...,
 )
     stretch = _yp_cfs(model) ? "CFS_PML_kappa_alpha" : "ADE_PML_kappa1_alpha0"
-    normalization === nothing && (normalization = "epsilon0=1;mu0=1/c^2;directional_" * stretch)
+    if normalization === nothing
+        drive = model.prescribed_current ? ";prescribed_transverse_current" : ""
+        normalization = "epsilon0=1;mu0=1/c^2;directional_" * stretch * drive
+    end
     boundary_desc === nothing && (
         boundary_desc =
             join(map(p -> p ? "periodic" : "pec", model.inner.g.periodic), ",")::String *
