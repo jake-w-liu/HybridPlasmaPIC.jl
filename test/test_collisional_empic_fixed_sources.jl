@@ -299,17 +299,46 @@ end
         @test endpoint(inner, species, T(10), rng) isa CollisionalEMPICStepper
     end
 
-    # The carried-half policy still rejects every fixed source.
+    # The carried-half policy uses one source interval on the final fast phase.
     carried = :carried_fast_half
-    for source in SOURCES
-        inner, species = build_inner(T, :synchronous, source; n_sub = 1)
+    for source in SOURCES, n_sub in (1, 3)
+        inner, species = build_inner(T, :synchronous, source; n_sub)
         logs = source_logs(T, length(species), 10)
-        @test_throws ArgumentError endpoint(inner, species, logs, rng; policy = carried)
+        st = endpoint(inner, species, logs, rng; policy = carried)
+        bare, reference = build_inner(T, :synchronous, source; n_sub)
+        init!(st, species)
+        init_empic!(bare, reference)
+        dt = macro_dt(T)
+        step!(st, species, dt)
+        step_empic!(bare, reference, dt)
+        reference_rng = copy(rng)
+        collide_coulomb!(
+            reference,
+            bare.g,
+            dt;
+            coulomb_log = logs,
+            epsilon0 = one(T),
+            weight_to_number = one(T),
+            rng = reference_rng,
+        )
+        @test isequal(snapshot(st, species), snapshot(bare, reference))
+        @test draws(st.rng) == draws(reference_rng)
+        saved = H._checkpoint_state(st, species)
+        @test saved.schema === 8
+        @test saved.source_time === H._fixed_step_replayed_time(dt / n_sub, n_sub)
+        wrong_time = nextfloat(saved.source_time)
+        wrong_inner = merge(saved.inner, (time = wrong_time,))
+        wrong_clock = merge(saved, (inner = wrong_inner, source_time = wrong_time))
+        @test_throws ArgumentError H._validate_checkpoint_state(wrong_clock, st)
     end
+    inner, species = build_inner(T, :synchronous, :immobile)
+    @test_throws ArgumentError endpoint(inner, species, T(10), rng; policy = carried)
     all_mobile = (mobile_override = trues(3),)
     inner, species = build_inner(T, :synchronous, :immobile; n_sub = 1, all_mobile...)
     logs = source_logs(T, 3, 10)
-    @test endpoint(inner, species, logs, rng; policy = carried) isa CollisionalEMPICStepper
+    legacy = endpoint(inner, species, logs, rng; policy = carried)
+    init!(legacy, species)
+    @test H._checkpoint_state(legacy, species).schema === 1
 
     for schedule in SCHEDULES
         # All-mobile payloads keep schemas 2/3 and cannot substitute for

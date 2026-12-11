@@ -11,9 +11,10 @@ _zero_collisional_empic_work() = (big(0) // big(1), big(0) // big(1))
 Field-first CPU composition of electromagnetic PIC and
 cell-local nonrelativistic [`collide_coulomb!`](@ref). Supports Float32/64 in
 D=1:3 with ordinary Vector particle leaves and `neutrality=:require`.
-Only the carried-half policy requires all populations mobile and zero
-background charge. The default policy uses fixed
-`dt`, `n_sub=1` and no species schedule. Set
+The default carried-half policy uses fixed `dt` and synchronous populations
+with any fixed `n_sub`. It applies one Coulomb map of duration `dt` after
+the field substeps, using the new positions and the final fast half-time
+velocities. Set
 `collision_velocity_policy=:integer_endpoint` for a shared integer-time
 collision with any fixed `n_sub`, optional dividing species strides and
 positive intervals up to `dt`. Persistent event schedules also use this
@@ -50,11 +51,11 @@ CIC/TSC EMPIC with the projected Euler–Heun controller and `Random.Xoshiro`.
 The one-sided source acts after the accepted field macro, without a new
 field interval, and uses the macro duration for Coulomb scattering.
 
-The integer-endpoint and full-time endpoint policies also accept a fixed
-uniform background and immobile charged populations. Every Coulomb channel
-touching a fixed population must have an exactly zero logarithm. Fixed rows
-take no phase map, impulse or work receipt; the integer endpoint rejects the
-step before publication if scattering changes any stored fixed velocity bit.
+Each policy accepts a fixed uniform background and immobile charged
+populations. Every Coulomb channel touching a fixed population must have
+an exactly zero logarithm. Fixed rows take no phase map, impulse or work
+receipt. The carried-half and integer-endpoint maps reject changes to
+fixed velocity bits before publication.
 
 The inner state is borrowed exclusively. Fields, particles, clocks and RNG stage
 until the whole operation succeeds; expected input/arithmetic/sampling errors
@@ -165,9 +166,8 @@ function _validate_collisional_empic_model(inner::EMPIC{D,T}, policy) where {D,T
         throw(ArgumentError("CollisionalEMPICStepper requires Float32 or Float64"))
     work = _empic_collection(inner)
     if policy === :carried_fast_half
-        work.schedule === nothing && inner.n_sub == 1 || throw(
-            ArgumentError("carried-fast-half collisions require unscheduled EMPIC with n_sub = 1"),
-        )
+        work.schedule === nothing ||
+            throw(ArgumentError("carried-fast-half collisions require synchronous EMPIC"))
     elseif policy === :integer_endpoint
         work.schedule isa Union{Nothing,_EMPICSpeciesSchedule,_EMPICEventSchedule} || throw(
             ArgumentError(
@@ -186,14 +186,6 @@ function _validate_collisional_empic_model(inner::EMPIC{D,T}, policy) where {D,T
     !inner.relativistic ||
         throw(ArgumentError("CollisionalEMPICStepper requires nonrelativistic EMPIC"))
     inner.n_sub >= 1 || throw(ArgumentError("collisional EMPIC n_sub must be positive"))
-    # The endpoint policies exclude fixed rows from phase maps and receipts.
-    # The carried-half source has no such fixed-source derivation.
-    if policy === :carried_fast_half
-        _particle_stored_zero(inner.n0) ||
-            throw(ArgumentError("carried-half collisions require zero background charge"))
-        all(work.mobile) ||
-            throw(ArgumentError("carried-half collisions require every population mobile"))
-    end
     work.neutrality === :require ||
         throw(ArgumentError("CollisionalEMPICStepper requires neutrality = :require"))
     inner.shape isa Union{NGP,CIC,TSC} ||
@@ -425,6 +417,9 @@ _collisional_empic_persistent(st) = _empic_collection(st.inner).schedule isa _EM
 _collisional_empic_fulltime(st) = st.collision_velocity_policy === :full_time_endpoint
 _collisional_empic_fixed_sources(st) =
     !_particle_stored_zero(st.background_binding) || !all(st.mobile_binding)
+_collisional_empic_extended_carried(st) =
+    st.collision_velocity_policy === :carried_fast_half &&
+    (st.n_sub > 1 || _collisional_empic_fixed_sources(st))
 
 function _validate_collisional_empic_history(st, time, count, full, fast)
     valid = if count == 0
@@ -439,6 +434,11 @@ function _validate_collisional_empic_history(st, time, count, full, fast)
         )
     end
     valid || throw(ArgumentError("collisional EMPIC history does not match its timestep policy"))
+    if count > 0 && _collisional_empic_extended_carried(st)
+        intervals = Base.checked_mul(count, st.n_sub)
+        isequal(time, _fixed_step_replayed_time(fast, intervals)) ||
+            throw(ArgumentError("carried EMPIC clock differs from its fast-step history"))
+    end
     return nothing
 end
 
@@ -722,7 +722,7 @@ function _collisional_empic_require_fixed_rows(st::CollisionalEMPICStepper, work
         owner = st.species[i]
         for d = 1:3, p in eachindex(ps.weight)
             isequal(ps.v[d][p], owner.v[d][p]) ||
-                throw(ArgumentError("Coulomb endpoint changed a fixed EMPIC population"))
+                throw(ArgumentError("Coulomb scattering changed a fixed EMPIC population"))
         end
     end
     return nothing
@@ -825,7 +825,13 @@ function _collisional_empic_field_candidate!(st, work, charges, h, initial_colli
     end
     fast = _require_resolved_dt("collisional EMPIC step! dt/n_sub", h / st.n_sub)
     fast > zero(fast) || throw(ArgumentError("collisional EMPIC dt/n_sub must be positive"))
-    next_time, next_step = _validated_step_clock(inner.time[], inner.step[], fast, st.n_sub)
+    next_time, next_step = if _collisional_empic_extended_carried(st)
+        step = Base.checked_add(inner.step[], 1)
+        Base.checked_mul(step, st.n_sub)
+        _fixed_step_replayed_time(fast, st.n_sub, inner.time[]), step
+    else
+        _validated_step_clock(inner.time[], inner.step[], fast, st.n_sub)
+    end
     st.collision_velocity_policy === :integer_endpoint &&
         next_time <= inner.time[] &&
         throw(ArgumentError("collisional EMPIC endpoint clock must advance"))
@@ -866,9 +872,12 @@ function step!(st::CollisionalEMPICStepper{D,T}, species::AbstractVector, dt::Re
             throw(ArgumentError("collisional EMPIC step! exceeds or disagrees with its dt policy"))
         endpoint = st.collision_velocity_policy === :integer_endpoint
         two_sided = st.split === :coulomb_field_coulomb
-        active =
-            endpoint ? _coulomb_active(st.species, st.coulomb_log, T) :
+        extended_carried = _collisional_empic_extended_carried(st)
+        active = if endpoint || extended_carried
+            _coulomb_active(st.species, st.coulomb_log, T)
+        else
             _collisional_active(st.coulomb_log)
+        end
         active && copy!(st.candidate_rng, st.rng)
         previous_phase = st.phase
         st.phase = :inflight
@@ -908,6 +917,7 @@ function step!(st::CollisionalEMPICStepper{D,T}, species::AbstractVector, dt::Re
                 end
                 _validate_collisional_rng(st.candidate_rng)
             end
+            extended_carried && _collisional_empic_require_fixed_rows(st, work)
             # Physical candidate validation is already complete: Coulomb only
             # changes the staged velocities checked above. The normalized stock
             # RNG copy and ordinary fixed-size publication cannot reject valid
@@ -953,7 +963,17 @@ function electromagnetic_diagnostics(st::CollisionalEMPICStepper, species::Abstr
                 ),
             )
         end
-        st.collision_velocity_policy === :carried_fast_half && return result
+        if st.collision_velocity_policy === :carried_fast_half
+            _collisional_empic_extended_carried(st) || return result
+            return merge(
+                result,
+                (
+                    collision_velocity_policy = :carried_fast_half,
+                    collision_last_duration = st.inner.last_dt[],
+                    collision_velocity_time_offset = -_exact_rational(st.inner.last_sub_dt[]) / 2,
+                ),
+            )
+        end
         result = merge(
             result,
             (

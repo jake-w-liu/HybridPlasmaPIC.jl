@@ -57,7 +57,7 @@ keeps its unit reference transverse extent.
 
 | Policy | Inner collection | `step!` interval | Fixed sources |
 |---|---|---|---|
-| `:carried_fast_half` (default) | unscheduled, `n_sub = 1` | must equal `dt` | rejected |
+| `:carried_fast_half` (default) | synchronous; any fixed `n_sub` | must equal `dt` | allowed |
 | `:integer_endpoint` | synchronous, dividing-stride or persistent-event; any fixed `n_sub` | any resolved positive `h ≤ dt` | allowed |
 | `:full_time_endpoint` | coupled `error_control` schedule, CIC/TSC, no radiation | macro duration | allowed |
 
@@ -68,9 +68,18 @@ update.
 
 ### Carried fast half
 
-The canonical field candidate advances positions and E to the next boundary,
-B to the fast half time and velocities to their half level. Collisions then
-use those carried half-time velocities at the new positions.
+The field candidate completes all `n_sub` substeps over the fixed macro
+interval. At the new boundary, E and positions are at integer time, while B
+and every mobile velocity are at the final fast half-time. One Coulomb
+scatter uses those velocities at the new positions for the requested macro
+duration `dt`. The scatter leaves the last drift current and charges in
+place. Different species kick schedules use the integer endpoint policy.
+
+The fast interval is `dt/n_sub` rounded in grid precision. The public
+field and source clocks advance by the represented fast interval at every
+substep. Repeated rounded additions may differ from adding `dt` once.
+For subcycled or fixed-source carried states, restore replays every rounded
+fast interval from initialization and validates the actual published clock.
 
 ### Integer endpoint
 
@@ -100,11 +109,11 @@ field advance. `set_empic_schedule!` also accepts `species_dt`,
 `species_adaptive`, `species_dt_min`, `schedule_limits` and `event_budget`
 for future decisions; pending deadlines are preserved.
 
-### Fixed sources at the integer endpoint
+### Fixed charge sources
 
-The integer-endpoint and full-time endpoint policies admit a nonzero
-`background_charge` and populations declared `mobile=false`. Every Coulomb
-channel touching an immobile population, including its self-channel, needs an
+Every policy admits a nonzero `background_charge` and populations declared
+`mobile=false`. Every Coulomb channel touching an immobile population,
+including its self-channel, needs an
 exactly zero logarithm; construction and every later binding check reject a
 nonzero one.
 
@@ -114,7 +123,8 @@ receipt, and adds no drift current. It deposits the same charge in `rho_n` and
 the Gauss charge target and neutrality admission. Diagnostics report it as
 `background_charge`, and fixed rows have zero `velocity_time_offsets`. If
 scattering changes any stored fixed velocity bit, the step throws an
-`ArgumentError` before publication.
+`ArgumentError` before publication in the carried-half and integer-endpoint
+paths.
 
 ### Full-time coupled endpoint
 
@@ -138,8 +148,10 @@ get no separate collision times, and there is no weak-order guarantee.
 Diagnostics reuse the inner particle moments and field energy and add
 `split_policy` and `source_count`. Synchronous and dividing endpoints report
 `source_time`; persistent and full-time endpoints report the exact calendar
-`source_time` from the inner state plus `collision_public_time`. The full-time
-policy also reports `collision_last_duration` and the `endpoint_coulomb`
+`source_time` from the inner state plus `collision_public_time`. Subcycled
+or fixed-source carried states also report `collision_last_duration` and
+the exact signed nominal half-interval in `collision_velocity_time_offset`.
+The full-time policy also reports `collision_last_duration` and the `endpoint_coulomb`
 ledger of last and cumulative transfers, for stored values immediately before
 and after scattering:
 
@@ -176,13 +188,15 @@ consistent sources and declared velocity phases.
 | 5 | `:full_time_endpoint` | `:coupled_macro_endpoint` | fixed background or immobile rows |
 | 6 | `:integer_endpoint` | `:new_integer` | fixed background or immobile rows |
 | 7 | `:integer_endpoint` (persistent) | `:persistent_event_endpoint` | fixed background or immobile rows |
+| 8 | `:carried_fast_half` with subcycling or fixed sources | `:new_integer` | zero or nonzero background, mobile or immobile rows |
 
 `split_policy = 1` is field-then-collision and `2` is the two-sided split,
 which also stores the initial-half work. Each payload embeds the generic EMPIC
 collection state (with the dividing schedule or persistent calendar when
 selected), the full advanced RNG with its algorithm and runtime, collision
 settings, the source ledger and, for endpoint policies, the work receipts.
-Fixed-source and all-mobile payloads cannot be interchanged.
+Each restore requires the same mobility, background, field subdivision and
+collision policy.
 
 The full-time schemas also store the accepted high-stage particles, the
 post-collision particles, the exact transfer and the Xoshiro state at source
@@ -201,6 +215,6 @@ stochastic continuation requires the same Julia runtime and platform.
 ## Tests and status
 
 Tests: `test/test_collisional_wrappers.jl` (construction and stepping) and
-`test/test_collisional_empic_fixed_sources.jl` (integer-endpoint fixed
-sources). Runtime qualification of the endpoint policies is tracked under P31
+`test/test_collisional_empic_fixed_sources.jl` (carried and integer-endpoint
+fixed sources). Runtime qualification of the endpoint policies is tracked under P31
 and P37 in [package status](OPENCODE_PACKAGE_STATUS.md).
