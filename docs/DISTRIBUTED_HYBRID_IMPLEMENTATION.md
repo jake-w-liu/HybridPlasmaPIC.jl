@@ -78,6 +78,32 @@ caller at a time, with nearest rounding and gradual underflow. The
 communicator and FFT plan stay caller-owned. Fields, particle arrays and
 private work must not overlap (checked with `Base.mightalias`).
 
+## Live repartition
+
+`repartition_hybrid!(destination, source)` copies a completed bare
+`DistributedHybrid` state to a new physical pencil layout on identical or
+congruent communicators. Build the destination with the desired
+`process_grid` and the same grid, precision, shape, closure, transport,
+antenna policy and ordered ion factors. Its local particle populations
+can start empty.
+
+The transfer routes exact particle records to their destination lower-cell
+owners and copies the complete carried fields by global index. It includes
+the integer-time predictor moments, separate ion electric force when
+present, both CGL pressures and the pressure-tensor force. Velocities retain
+their carried phase, including the advanced `−last_dt/2` offset.
+
+Closure work receipts are validated against the transferred pressure.
+Prescribed and finite-reservoir antennas carry their cached curl and
+source history. A finite reservoir also carries the pre-source magnetic
+field used to replay its latest midpoint and verify the work receipt.
+All checks finish before the destination publishes into its existing
+field, particle-owner and clock objects.
+
+The [collisional wrapper checkpoint](DISTRIBUTED_HYBRID_CHECKPOINT.md)
+also preserves the outer collision source. Live transfer qualification
+on real MPI ranks remains pending.
+
 ## Normalization and numerical map
 
 Moments use positive-ion collection semantics:

@@ -239,6 +239,7 @@ include("pencil_hybrid.jl")
 include("pencil_hybrid_antenna.jl")
 include("pencil_hybrid_pressure.jl")
 include("pencil_hybrid_checkpoint.jl")
+include("pencil_hybrid_repartition.jl")
 include("pencil_collisional_hybrid.jl")
 
 end # module

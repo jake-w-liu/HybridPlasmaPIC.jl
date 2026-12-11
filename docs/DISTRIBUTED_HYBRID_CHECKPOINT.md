@@ -90,6 +90,9 @@ layout lookups, FFT plans, the communicator and any RNG state.
 
 ## Restore on a different layout
 
+The bare model also supports [live repartition](DISTRIBUTED_HYBRID_IMPLEMENTATION.md#live-repartition)
+on identical or congruent communicators.
+
 Build the destination grid, FFT plans and hybrid model (same closure and
 shape) on the new communicator; species slots may start empty. Then call
 `load_mpi_checkpoint!(model, dir; repartition = true)` on every rank.

@@ -717,13 +717,7 @@ function _pencil_hybrid_prepare_rank_state(
     )
 end
 
-function _pencil_hybrid_repartition_rank(
-    model::DistributedHybrid{T,G,R,P},
-    manifest,
-    location,
-    collision = nothing,
-) where {T,G,R,P}
-    owned = model._layout.by_rank[model._layout.rank]
+function _pencil_hybrid_restore_staging(model)
     source_model = model._antenna
     fields = _pencil_hybrid_field_arrays(model._candidate)
     antenna_operands = nothing
@@ -738,6 +732,17 @@ function _pencil_hybrid_repartition_rank(
                 (curl = map(parent, model._lapJ), before = map(parent, reservoir.staged_before))
         end
     end
+    return fields, antenna_operands
+end
+
+function _pencil_hybrid_repartition_rank(
+    model::DistributedHybrid{T,G,R,P},
+    manifest,
+    location,
+    collision = nothing,
+) where {T,G,R,P}
+    owned = model._layout.by_rank[model._layout.rank]
+    fields, antenna_operands = _pencil_hybrid_restore_staging(model)
     targets = map(PencilArrays.global_view, fields)
     populations = P[HybridPlasmaPIC.ParticleSet{3,T}(0; q, m) for (q, m) in model._species_scalars]
     configuration = merge(
@@ -804,8 +809,8 @@ be stale; ordinary representation and immutable configuration remain required.
 Deserialize into private rank data, check all aliases, and prepare replacement
 leaves/count rows on every rank before any public store. No reconstruction, deposition,
 Poisson, curl, Ohm, predictor, recentering, priming or field projection occurs.
-Schemas 8 and 9 replay the last antenna substep in scratch to validate the saved
-operands and work.
+Finite-reservoir antenna policies replay the last substep in scratch to
+validate the saved operands and work.
 
 With `repartition=true`, allow a different rank count or physical pencil layout
 on the same global grid. Each destination reads the old rank files intersecting
@@ -859,6 +864,11 @@ function _pencil_hybrid_load_checkpoint!(model::DistributedHybrid, dir, collisio
         # aliases and builds independent, ready-to-publish particle leaves.
         _pencil_hybrid_prepare_rank_state(incoming, manifest, model, rank, nranks, collision)
     end
+    return _pencil_hybrid_restore_prepared!(model, saved, collision, context)
+end
+
+function _pencil_hybrid_restore_prepared!(model::DistributedHybrid, saved, collision, context)
+    comm = model.g.fft.comm
     thermal = get(saved.state, :electron_thermal, nothing)
     _pencil_validate_saved_pressure(model, saved.pressure, thermal, saved.state.step, context)
     antenna = get(saved.state, :antenna_source, nothing)

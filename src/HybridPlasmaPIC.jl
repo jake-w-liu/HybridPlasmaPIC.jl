@@ -605,6 +605,7 @@ export supported_extensions,
     distributed_empic,
     repartition_empic!,
     distributed_hybrid,
+    repartition_hybrid!,
     hybrid_diagnostics
 export gather_at,
     SyntheticProbe,
