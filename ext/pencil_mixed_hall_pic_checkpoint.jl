@@ -92,9 +92,18 @@ function _mixed_pic_checkpoint_config(sim::_DistributedMixedHallPIC)
             (schema = base.schema + 24, heat_policy = :relaxing_robin_source_time_rk4_v1),
         )
     end
+    if aligned && haskey(closure.conductivity, :alpha)
+        base = merge(
+            base,
+            (
+                schema = base.schema + 96,
+                conduction_policy = :insulated_limited_spitzer_entropy_edges_v1,
+            ),
+        )
+    end
     controller = sim.controller
     controller === nothing && return base
-    # Schemas 49-96 mirror 1-48 with the step-doubling controller bound.
+    # The controller adds 48 in both the unsaturated and saturated ranges.
     return merge(
         base,
         (

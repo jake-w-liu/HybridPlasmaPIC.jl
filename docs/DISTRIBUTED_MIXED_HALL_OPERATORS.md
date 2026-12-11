@@ -197,7 +197,9 @@ and `t + h`. The caller owns the source clock between calls.
   `0 ≤ κ⊥ ≤ κ∥`, `Θref > 0`, `B0 > 0`, capped by
   `min(1, (Te/Θref)^(5/2))` and using the stage magnetic field (smooth
   isotropic limit at zero field). See the
-  [serial formula](OPEN_HALL_EVOLVING_PRESSURE.md#field-aligned-conductive-heat-flux).
+  [field-aligned law](OPEN_HALL_EVOLVING_PRESSURE.md#field-aligned-conductive-heat-flux).
+  Add finite positive `electron_mass` and `alpha` together to saturate the
+  flux. [Free-streaming cap](OPEN_HALL_EVOLVING_PRESSURE.md#saturated-field-aligned-heat-flux)
 
 Constant conduction moves power across each node pair toward the colder node
 using `Te = pe/n`, with the serial edge weights. Normal edges stop at the x
@@ -205,6 +207,11 @@ faces; transverse edges wrap. Decomposed axes exchange only the neighbouring
 pressure and density planes, and the field-aligned stencil returns signed
 transpose contributions so corner cross terms are kept. Interior conductive
 powers sum exactly to zero and give nonnegative ideal entropy.
+Saturation uses the owned node's stage pressure and temperature to compute
+`c = alpha * pe * sqrt(Te / electron_mass)`. Each forward or backward flux
+vector `q` is multiplied by `c / (c + sum(abs, q))` before sending its edge
+transfers. The transpose exchange and uncapped timestep bound apply.
+Robin and prescribed heating each use their own x-face law.
 
 Stability is checked at every node; the inequality is strict for
 field-aligned conduction or when any Robin thermostat is active:

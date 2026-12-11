@@ -69,7 +69,8 @@ function _mixed_pencil_conductivity(
 ) where {D,T}
     coefficient === nothing && return nothing
     if coefficient isa NamedTuple
-        coefficients = HybridPlasmaPIC._open_hall_aligned_conductivity(coefficient, T)
+        coefficients =
+            HybridPlasmaPIC._open_hall_aligned_conductivity(coefficient, T; allow_limit = true)
         return iszero(coefficients.parallel) ? nothing : coefficients
     end
     canonical(k) = HybridPlasmaPIC._open_hall_conductivity_value(T, k)
@@ -409,7 +410,7 @@ end
     return (; node, side, slot, factors...)
 end
 
-function _mixed_pencil_aligned_edges!(work::_MixedPencilConduction{D}, B, op) where {D}
+function _mixed_pencil_aligned_edges!(work::_MixedPencilConduction{D}, pressure, B, op) where {D}
     temperature, power = work.temperature, work.power
     for faces in work.remote_power
         faces === nothing && continue
@@ -419,10 +420,12 @@ function _mixed_pencil_aligned_edges!(work::_MixedPencilConduction{D}, B, op) wh
         LinearIndices(axes(selectdim(temperature, d, 1)))
     end
     Q = HybridPlasmaPIC._exact_rational
-    inverse_spacing = map(h -> inv(Q(h)), op.dx)
+    spacing = map(Q, op.dx)
+    inverse_spacing = map(inv, spacing)
     weights = map(Q, op.sbp.H)
-    area_half = prod(Q, Base.tail(op.dx)) / 2
+    area_half = prod(Base.tail(spacing)) / 2
     coefficients = HybridPlasmaPIC._open_hall_aligned_coefficients(work.conductivity)
+    limit = HybridPlasmaPIC._open_hall_heat_limit(work.conductivity)
     field = map(parent, B)
     T = eltype(op.L)
     entropy = zero(Rational{BigInt})
@@ -436,8 +439,19 @@ function _mixed_pencil_aligned_edges!(work::_MixedPencilConduction{D}, B, op) wh
         tensor =
             HybridPlasmaPIC._open_hall_aligned_tensor(T, temperature[I], field, I, coefficients)
         half_volume = area_half * weights[I[1]]
+        cap = limit === nothing ? nothing :
+              HybridPlasmaPIC._open_hall_heat_cap(T, limit, pressure[I], temperature[I])
         for edges in samples
             fluxes = HybridPlasmaPIC._open_hall_aligned_fluxes(edges, tensor, half_volume)
+            if cap !== nothing
+                fluxes = HybridPlasmaPIC._open_hall_limited_fluxes(
+                    edges,
+                    fluxes,
+                    half_volume,
+                    spacing,
+                    cap,
+                )
+            end
             for d = 1:D
                 edge = edges[d]
                 iszero(edge.weight) && continue
@@ -571,7 +585,7 @@ function _mixed_pencil_thermal_rate!(
             heat_received || throw(
                 DimensionMismatch("distributed mixed Hall heat exchange truncated a face"),
             )
-            _mixed_pencil_aligned_edges!(conduction, B, op)
+            _mixed_pencil_aligned_edges!(conduction, pressure, B, op)
         end
         _mixed_pencil_exchange_aligned_power!(conduction, op)
         entropy

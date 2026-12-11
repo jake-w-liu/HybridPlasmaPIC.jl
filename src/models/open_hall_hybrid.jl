@@ -436,7 +436,7 @@ function _open_hall_conductivity_value(::Type{T}, coefficient) where {T}
 end
 
 # The optional (electron_mass, alpha) pair selects the harmonic saturation cap.
-# Only the serial model passes allow_limit=true; native pencils keep rejecting it.
+# Callers opt into admission only when their stage kernel applies the cap.
 function _open_hall_aligned_conductivity(
     spec::NamedTuple,
     ::Type{T};
@@ -445,7 +445,7 @@ function _open_hall_aligned_conductivity(
     limited = haskey(spec, :electron_mass) || haskey(spec, :alpha)
     limited &&
         !allow_limit &&
-        throw(ArgumentError("open Hall flux-limited aligned heat requires the serial model"))
+        throw(ArgumentError("open Hall flux-limited aligned heat was not enabled for this call"))
     base = (:parallel, :perpendicular, :reference_temperature, :magnetic_scale)
     names = limited ? (base..., :electron_mass, :alpha) : base
     length(spec) == length(names) && all(name -> haskey(spec, name), names) ||
@@ -2508,7 +2508,7 @@ end
     end
 end
 
-# Saturation constants of the serial flux-limited law, or nothing when unlimited.
+# Saturation constants of the flux-limited law, or nothing when unlimited.
 function _open_hall_heat_limit(coefficient)
     haskey(coefficient, :alpha) || return nothing
     Q = _exact_rational

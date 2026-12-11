@@ -194,8 +194,9 @@ so `|λq|₂ < c_i`, and `λ → 1` recovers the classical law. One positive fac
 per sample keeps transfers antisymmetric, powers summing to zero, ideal entropy
 nonnegative and the controller bound unchanged. The two samples of an edge can
 saturate differently. The configuration records policy
-`:insulated_limited_spitzer_entropy_edges_v1`. This form is serial only;
-native pencils reject it.
+`:insulated_limited_spitzer_entropy_edges_v1`. The native pencils use the same
+node cap and send the limited transpose transfers across rank boundaries.
+See [distributed interior conduction](DISTRIBUTED_MIXED_HALL_OPERATORS.md#interior-conduction).
 
 ## Boundary heat
 

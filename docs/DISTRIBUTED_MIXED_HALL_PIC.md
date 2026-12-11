@@ -233,11 +233,12 @@ numbers:
 | 17–24 | profiled injection: `16 + s/2` for the even injection schema `s` in 2–16 |
 | +24 (25–48) | relaxing Robin bath |
 | +48 (49–96) | step-doubling controller (binds `max_levels` and the four tolerances) |
+| +96 (97–192) | saturated field-aligned heat (binds `electron_mass` and `alpha`) |
 
-A controlled simulation restores only schemas 49–96 and a default one only
-1–48. Restore checks the face carries and birth counts against the exact
-integrated flux, global ID uniqueness, the controller level and gates, and the
-affine heat quadrature. It reads B and evolved pressure unchanged, rebuilds
+The destination's controls select its exact schema, including the optional
+controller and saturation offsets. Restore checks the face carries and birth
+counts against the exact integrated flux, global ID uniqueness, the controller
+level and gates, and the affine heat quadrature. It reads B and evolved pressure, rebuilds
 the moments, Ohm E, J and isothermal pressure, then checks the ion inventory,
 endpoint energies and magnetic constraints before publishing.
 

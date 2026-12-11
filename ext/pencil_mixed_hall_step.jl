@@ -26,7 +26,8 @@ removes electron energy and negative flux supplies it. Supply a nonnegative
 conductivity scalar or one coefficient per spatial axis to diffuse electron
 temperature on the owned edge graph. A named tuple with `parallel`,
 `perpendicular`, `reference_temperature` and `magnetic_scale` selects
-capped field-aligned conduction on the actual RK-stage magnetic field.
+capped Spitzer field-aligned conduction on the RK-stage magnetic field.
+Include `electron_mass` and `alpha` together for free-streaming saturation.
 Each `electron_thermal_bath` face
 accepts `nothing`, `(coefficient, temperature)` or `(outward_flux,)` as a
 named tuple with the documented keys. The outward flux can be affine,
