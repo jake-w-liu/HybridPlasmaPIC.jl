@@ -464,12 +464,12 @@ _ye_mixed_reflection(st) = st._specular === nothing ? nothing : st._specular.mix
 """
     YeeElectromagneticPIC(g; shape::YeeTriangularCloud, c=1,
                          background_charge=zero(T), left_plate_charge=zero(T),
-                         conductive_layer=nothing, particle_boundary=:reject,
+                         relativistic=false, conductive_layer=nothing, particle_boundary=:reject,
                          max_drift_captures=1, thermal_inflow=nothing, scheduled_inflow=nothing,
                          normal_restitution=nothing, max_wall_contacts=1,
                          wall_laws=nothing, wall_seed=nothing)
 
-Synchronized fixed-step nonrelativistic CPU Float32/64 1D3V electromagnetic cloud
+Synchronized fixed-step CPU Float32/64 1D3V electromagnetic cloud
 PIC on a closed PEC grid. All x/v/E/B are at integer time. Set admissible
 transverse E/B before `init!`; Ex is initialized from the existing cloud Gauss
 and isolated-plate convention. Bx must be stored zero; tangential E endpoints
@@ -484,8 +484,14 @@ are not preserved; other stage quantities still use their existing IEEE owners.
 Explicitly select a fixed physical cloud width. Nearest rounding and gradual
 underflow, frozen source/provenance/storage identities and strict CFL/rest
 guards apply to every particle policy. The default policy also uses a
-conservative full-speed physical-energy exit tube. Every required candidate
+classical full-speed physical-energy exit tube. Every required candidate
 and diagnostic is completed before public publication.
+
+`relativistic=true` admits event-free PEC with synchronized subluminal physical
+velocities and `conductive_layer=nothing`. Both kicks advance proper velocity
+with relativistic Boris, then publish physical velocity. The exact straight
+first-kicked drift and its rounded endpoint must stay strictly inside the plates.
+The same represented cloud current and fixed-step Yee field update apply.
 
 With `particle_boundary=:specular`, each marker may reflect up to
 `max_wall_contacts` times during the first-kicked drift. The default is one.
@@ -575,6 +581,7 @@ struct YeeElectromagneticPIC{T,S<:YeeTriangularCloud,B,P,L,C,F,I,R,W}
     background_charge::B
     left_plate_charge::P
     c::T
+    relativistic::Bool
     fields::YeeFields{1,T}
     time::Base.RefValue{T}
     step::Base.RefValue{Int}
@@ -605,6 +612,7 @@ function YeeElectromagneticPIC(
     c = 1,
     background_charge = zero(T),
     left_plate_charge = zero(T),
+    relativistic::Bool = false,
     conductive_layer = nothing,
     particle_boundary::Symbol = :reject,
     max_drift_captures = 1,
@@ -619,6 +627,10 @@ function YeeElectromagneticPIC(
     g.periodic[1] && throw(ArgumentError("electromagnetic cloud PIC requires closed PEC"))
     particle_boundary in (:reject, :terminal_capture, :drift_capture, :open, :specular, :mixed) ||
         throw(ArgumentError("unsupported electromagnetic particle boundary policy"))
+    !relativistic || (particle_boundary === :reject && conductive_layer === nothing) ||
+        throw(ArgumentError(
+            "relativistic bounded Yee requires particle_boundary=:reject and no conductive layer",
+        ))
     capture_limit = _require_positive_intlike("max_drift_captures", max_drift_captures)
     (particle_boundary in (:drift_capture, :open) || capture_limit == 1) ||
         throw(ArgumentError("a capture limit above one requires :drift_capture or :open"))
@@ -675,6 +687,7 @@ function YeeElectromagneticPIC(
         b,
         sigma,
         speed,
+        relativistic,
         fields,
         Ref(zero(T)),
         Ref(0),
@@ -719,7 +732,14 @@ end
 
 function _yl_validate_populations(st::YeeElectromagneticPIC, species)
     _ye_capture_vectors(st, species)
-    return _yee_closed_validate_populations(st, species)
+    _yee_closed_validate_populations(st, species)
+    if st.relativistic
+        for ps in species, p in eachindex(ps.weight)
+            _subluminal_velocity_exact(ntuple(d -> ps.v[d][p], Val(3)), st.c) ||
+                throw(ArgumentError("relativistic bounded Yee particle $p must have |v| < c"))
+        end
+    end
+    return nothing
 end
 
 function _ye_free_left(st, history, inflow = _ye_inflow_history(st))
@@ -2257,6 +2277,102 @@ function _ye_cluster_drift!(
     return (; stage = next, fields, contact, transfer, transport = transport + final_live_work)
 end
 
+# The wide Boris owner receives the gathered fields and q/m without first
+# narrowing them to grid precision. Only the output velocity is stored as T.
+function _ye_relativistic_kick(st, fields, x, v::NTuple{3,T}, factor, half) where {T}
+    iszero(factor) && return v
+    E, B = _ye_gather(fields, x, st.g, st.shape)
+    all(iszero, E) && all(iszero, B) && return v
+    gap = _exact_lorentz_gap(v..., st.c)
+    wide = _kinematics_bigfloat() do
+        gamma = inv(sqrt(BigFloat(gap)))
+        momentum = map(value -> gamma * BigFloat(value), v)
+        field = map(BigFloat, (E..., B...))
+        out, _ = _boris_rel_momentum(
+            momentum...,
+            field...,
+            BigFloat(factor),
+            BigFloat(half),
+            BigFloat(st.c)^2,
+        )
+        return out
+    end
+    out = map(value -> _kinematics_round(T, value), wide)
+    all(isfinite, out) && _subluminal_velocity_exact(out, st.c) ||
+        throw(ArgumentError("relativistic bounded Yee kick must round to finite |v| < c"))
+    return out
+end
+
+function _ye_step_relativistic!(st::YeeElectromagneticPIC{T}, species, tau, time, step) where {T}
+    # Linearization about zero velocity has the classical mass/charge response.
+    _ye_admit_rest(st, species, tau)
+    g, stage, fields = st.g, st._stage[], st._candidate
+    Q = _exact_rational
+    duration, limit = Q(tau), Q(g.L[1])
+    half = duration / 2
+    factors = [_boris_exact_factor(_validated_boris_factor(ps)) for ps in species]
+    for (ps, candidate, factor) in zip(species, stage.candidates, factors), p in eachindex(ps.weight)
+        x = ps.x[1][p]
+        v = _ye_relativistic_kick(st, st.fields, x, ntuple(d -> ps.v[d][p], Val(3)), factor, half)
+        # Constant physical vx makes strict interior endpoints sufficient to
+        # exclude contact. The represented segment is the one deposited below.
+        exact = Q(x) + duration * Q(v[1])
+        0 < exact < limit ||
+            throw(ArgumentError("relativistic bounded Yee drift reaches a plate"))
+        stored = _from_exact(T, exact)
+        0 < Q(stored) < limit ||
+            throw(ArgumentError("relativistic bounded Yee drift endpoint rounds onto a plate"))
+        candidate.x[1][p] = stored
+        for d in 1:3
+            candidate.v[d][p] = v[d]
+        end
+    end
+    start, finish = map(ps -> ps.x[1], species), map(ps -> ps.x[1], stage.candidates)
+    yee_longitudinal_impulse!(
+        st._impulse[1],
+        species,
+        start,
+        finish,
+        g,
+        st._charge_workspace;
+        shape = st.shape,
+    )
+    _yee_transverse_impulse!(st._impulse, species, stage.candidates, g, st.shape, tau, start, finish)
+    _yee_candidate_step!(fields, st.fields, g, tau, st.c, st._impulse)
+    _ye_validate_fields(st, fields)
+    for (candidate, factor) in zip(stage.candidates, factors), p in eachindex(candidate.weight)
+        x = candidate.x[1][p]
+        velocity = ntuple(d -> candidate.v[d][p], Val(3))
+        v = _ye_relativistic_kick(st, fields, x, velocity, factor, half)
+        for d in 1:3
+            candidate.v[d][p] = v[d]
+        end
+    end
+
+    work = yee_source_work(st.fields.E, fields.E, st._impulse, g)
+    previous = _relativistic_moment_exact(species, st.c, Val(0))
+    next = _relativistic_moment_exact(stage.candidates, st.c, Val(0))
+    all(isfinite, (previous, next, work)) ||
+        throw(ArgumentError("relativistic bounded Yee work and kinetic energies must round finite"))
+    defect = _from_exact(T, Q(next) - Q(previous) - Q(work))
+    field_delta = _yee_layer_energy(fields, st) - _yee_layer_energy(st.fields, st)
+    physical = _relativistic_moment_exact(stage.candidates, st.c, Val(0), field_delta, species)
+    all(isfinite, (defect, physical)) ||
+        throw(ArgumentError("relativistic bounded Yee energy histories must round finite"))
+
+    for (ps, candidate) in zip(species, stage.candidates)
+        copyto!(ps.x[1], candidate.x[1])
+        foreach(copyto!, ps.v, candidate.v)
+    end
+    foreach(copyto!, st.fields.E, fields.E)
+    foreach(copyto!, st.fields.B, fields.B)
+    foreach(copyto!, st.last_impulse, st._impulse)
+    st.time[], st.step[], st.last_dt[] = time, step, tau
+    st.last_work[], st.last_modified_energy_defect[], st.last_physical_energy_change[] =
+        work, defect, physical
+    return st
+end
+
 function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real; inflow = nothing) where {T}
     _yl_require_mode()
     species = _yl_species(particles)
@@ -2272,6 +2388,10 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real; inflow = nothi
     _yl_validate_populations(st, species)
     _yl_validate_bound(st, species)
     _ye_validate_fields(st, st.fields)
+    if st.relativistic
+        inflow === nothing || throw(ArgumentError("inflow requires particle_boundary=:open"))
+        return _ye_step_relativistic!(st, species, tau, next_time, next_step)
+    end
     layer, capture_store = st._layer, st._capture
     capture_state =
         capture_store === nothing ? nothing : (owner = capture_store, history = capture_store[])

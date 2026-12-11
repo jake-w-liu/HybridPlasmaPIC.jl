@@ -96,10 +96,11 @@ function _ye_checkpoint_boundary_policies(st)
         return (:isolated_dynamic_free_plates, current, event)
     end
     if st._capture === nothing
+        event = st.relativistic ? :strict_subluminal_interior_drift : :strict_event_free
         return (
             :isolated_left_derived_right,
             :original_source_path_exact_rounded,
-            :strict_event_free,
+            event,
         )
     end
     if st._drift_contact === nothing
@@ -124,11 +125,16 @@ function _ye_checkpoint_boundary_policies(st)
 end
 
 _ye_checkpoint_integrator_policy(st) =
+    st.relativistic ? :synchronized_relativistic_boris_kdk_yee :
     st._drift_contact === nothing ? :synchronized_boris_kdk_yee :
     :synchronized_boris_segmented_drift_yee
 
+_ye_checkpoint_force_policy(st) =
+    st.relativistic ? :original_geometry_wide_relativistic_boris :
+    :original_geometry_boris_nearest_even
+
 function _ye_validate_checkpoint_configuration(s, st::YeeElectromagneticPIC)
-    _yee_closed_validate_checkpoint_configuration(s, st)
+    _yee_closed_validate_checkpoint_configuration(s, st, _ye_checkpoint_force_policy(st))
     _yl_validate_checkpoint_ieee(:c, s.c, s.c_type, s.c_bits, st.c)
     plate, current, event = _ye_checkpoint_boundary_policies(st)
     s.gauss_policy === :original_source_exact_rounded &&
@@ -287,6 +293,7 @@ function _ye_validate_checkpoint_inflow_opening(s, source)
 end
 
 function _ye_checkpoint_schema(st)
+    st.relativistic && return 19
     # One schema binds every reflecting law to an active layer; the event
     # policy still distinguishes the laws.
     st._specular !== nothing && st._layer !== nothing && return 17
@@ -642,7 +649,7 @@ function _ye_checkpoint_state(st::YeeElectromagneticPIC{T}, species, layout) whe
         field_phase = :synchronized,
         timestep_policy = :fixed_after_first_success,
         arithmetic_policy = :nearest_gradual,
-        force_policy = :original_geometry_boris_nearest_even,
+        force_policy = _ye_checkpoint_force_policy(st),
         force_policy_version = 1,
         gather_policy_version = _YE_CHECKPOINT_POLICY_VERSION,
         current_policy_version = _YE_CHECKPOINT_POLICY_VERSION,
@@ -777,6 +784,7 @@ function load_archive!(st::YeeElectromagneticPIC, species, path::AbstractString)
 end
 
 function _ye_archive_boundary(st::YeeElectromagneticPIC)
+    st.relativistic && return "closed PEC with event-free relativistic particles"
     if st._specular === nothing
         st._inflow_source isa _YeeEMScheduledInflow &&
             return "PEC with scheduled plasma inflow and capture"

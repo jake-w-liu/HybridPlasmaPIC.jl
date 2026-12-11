@@ -2243,14 +2243,19 @@ function _finish_relativistic_energy(
 end
 
 # Component zero is kinetic energy; components 1:3 are physical momenta.
-# All complete moments share the existing rational-radical rounding owner.
-function _relativistic_moment_exact(species, cT::T, ::Val{component}) where {T,component}
+# Signed differences can include an exact field contribution before rounding.
+function _relativistic_moment_exact(
+    species,
+    cT::T,
+    ::Val{component},
+    rational::Rational{BigInt} = zero(Rational{BigInt}),
+    previous = (),
+) where {T,component}
     c2 = _exact_rational(cT)^2
-    rational = zero(Rational{BigInt})
     radicands, coefficients = Rational{BigInt}[], Rational{BigInt}[]
     indices = Dict{Rational{BigInt},Int}()
-    for ps in species
-        mass = _exact_rational(ps.m)
+    for (populations, sign) in ((species, 1), (previous, -1)), ps in populations
+        mass = sign * _exact_rational(ps.m)
         for p in eachindex(ps.weight)
             all(isfinite(ps.v[d][p]) for d = 1:3) ||
                 throw(ArgumentError("particle $p velocity must be finite"))

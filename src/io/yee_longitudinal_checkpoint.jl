@@ -80,8 +80,12 @@ end
 
 # Identical closed-source configuration is checked once; each model owns its
 # distinct integrator and policy contract in its schema-specific wrapper.
-function _yee_closed_validate_checkpoint_configuration(s, st::_ClosedYeeCheckpointStepper)
-    s.force_policy === :original_geometry_boris_nearest_even && s.force_policy_version === 1 ||
+function _yee_closed_validate_checkpoint_configuration(
+    s,
+    st::_ClosedYeeCheckpointStepper,
+    force_policy = :original_geometry_boris_nearest_even,
+)
+    s.force_policy === force_policy && s.force_policy_version === 1 ||
         throw(ArgumentError("unsupported closed Yee checkpoint force policy"))
     T = eltype(st.fields.E[1])
     s.D === 1 && s.T === T ||

@@ -233,7 +233,8 @@ diagnostics = yee_electromagnetic_diagnostics(state, particles)
 Particle, source, plate, rounding-mode and fixed-dt rules follow the
 longitudinal model. All x, v, E and B are at integer time. Ex, By, Bz have N
 entries; Ey, Ez, Bx have N+1. Bx and the Ey/Ez endpoints must be stored zero
-(never projected). The model is nonrelativistic, serial and non-periodic.
+The model is serial and non-periodic, with classical motion by default and an
+event-free relativistic option.
 
 With exact `h = L/N` and stored `delta = dx`:
 
@@ -248,14 +249,14 @@ Iy/z_i = sum(q*w*dt*u_y/z*Cbar_i)/delta   (interior nodes; endpoints 0)
 
 `d_x G0(E) = G1(D_delta E)` follows from the shared cumulative. Masking the
 transverse current at the PEC endpoints, where E is zero, keeps the work
-contraction exact. Currents and Boris kicks use exact original operands and
-round only final entries and final velocity components.
+contraction exact. The current and classical Boris rows use exact original
+operands and round their final entries and velocity components.
 
 The map is a Boris half-kick at old x/E/B, a straight drift with that velocity,
 compatible currents, one B-half / E-full-minus-current / B-half field update,
 and a Boris half-kick at new x/E/B. The ideal map is self-adjoint, hence
-formally second order away from events. With zero transverse fields it reduces
-to the longitudinal map.
+formally second order away from events. Classical motion with zero transverse
+fields reduces to the longitudinal map.
 
 **Admission.** dt must be strictly below the Maxwell CFL, satisfy the
 longitudinal rest bound, and satisfy the combined transverse rest guard
@@ -265,21 +266,21 @@ dt²*(4c²/delta² + sum(q²*w/m)/delta) < 4,
 ```
 
 derived from the rest operator `c²*D'D + sum(q²*w*Cint*Cint'/(m*delta))`. With
-the default `particle_boundary = :reject`, the physical energy
+classical motion and `particle_boundary = :reject`, the physical energy
 `H = K + delta*sum(E² + c²B²)/2` bounds the gathered field by
 `E* = max(1, delta/h)*R` with `R ≥ sqrt(2H/delta)`, and each particle must pass
-`dt*sum(|v|) + dt²*|q/m|*E*/2 < min(x, L−x)`. These guards do not prove
-nonlinear stability or accuracy.
+`dt*sum(|v|) + dt²*|q/m|*E*/2 < min(x, L−x)`.
 
 **Diagnostics.** `em_field_energy` is physical field energy;
 `yee_modified_energy(state, dt)` is the fixed-step modified quadratic.
 `yee_electromagnetic_diagnostics` reports both, kinetic energy and signed Gauss
 residuals with plates. `last_work` is positive out of the field,
-`last_modified_energy_defect` is ΔK − work, and `last_physical_energy_change`
-is the exact physical H difference between stored states.
+`last_modified_energy_defect` is the difference of rounded endpoint kinetic
+energies minus reported work. `last_physical_energy_change` rounds the physical
+H difference between stored states.
 
-**Checkpoint.** The base configuration saves schema 2 (same force policy as
-above). Other options select schemas 3–16; see
+**Checkpoint.** Classical event-free PEC saves schema 2. Material and
+inflow options use their respective schemas 3–18. See
 [particle boundaries in bounded Yee electromagnetics](YEE_TERMINAL_CAPTURE.md).
 All candidates, diagnostics and clocks are staged before public writes, so a
 rejected step leaves particles, fields and histories unchanged.
@@ -289,6 +290,29 @@ rejected step leaves particles, fields and histories unchanged.
 `max_drift_captures`, `capture_newborns`, `thermal_inflow`,
 `normal_restitution`, `max_wall_contacts`, `wall_laws` and `wall_seed` are
 documented in [YEE_TERMINAL_CAPTURE.md](YEE_TERMINAL_CAPTURE.md).
+
+### Relativistic event-free PEC
+
+Set `relativistic=true` with `particle_boundary=:reject` and
+`conductive_layer=nothing`. Particle inputs and outputs store synchronized
+physical velocities with exact `|v| < c`. Each half-kick converts
+`v` to proper velocity `u = γv`, applies relativistic Boris with the gathered
+fields and returns the resulting physical velocity. The wide Boris evaluation
+uses 256-bit precision with the original rational gathers, charge-to-mass
+ratio and half duration. Velocities are rounded to the grid type and checked
+again for `|v| < c`.
+
+The half-kicked drift has constant physical `vx`. Its exact endpoint
+`x + dt*vx` and its grid-precision representation must both be strictly
+interior. The longitudinal current uses the two represented centers. Both
+transverse currents use the half-kicked physical velocities along the same
+represented path. The cold rest-mode bounds and the fixed Maxwell step
+remain in force.
+
+The kinetic energy is `Σ w*m*c²*(γ−1)`. The physical energy change includes
+both kinetic endpoints and the exact field energy difference before the one
+final rounding. Schema 19 binds the relativistic mover and checks the saved
+velocities against `c` on raw and archive restore.
 
 ## Tests
 

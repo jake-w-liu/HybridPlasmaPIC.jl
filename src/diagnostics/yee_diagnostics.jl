@@ -650,11 +650,12 @@ end
 Synchronized physical kinetic/field energies, fixed-step modified field energy
 (`nothing` before the first accepted step), plate charges and complete signed
 Gauss residuals. No Gauss projection is applied. Read-only energy/residual
-values may be infinite. Last source work is positive out of the field;
-`last_modified_energy_defect` uses rounded-diagnostic DeltaK-work, while
-`last_physical_energy_change` is one complete rational physical K+U change.
-Neither quantity is forced to zero. Independent field/current rounding prevents
-bitwise Gauss or modified-energy conservation claims.
+values may be infinite. Last source work is positive out of the field.
+`last_modified_energy_defect` uses rounded-diagnostic DeltaK-work.
+`last_physical_energy_change` rounds the full physical K+U change. For
+relativistic motion, the two kinetic endpoints `K = Σ w*m*c²*(γ-1)` and the
+field-energy difference share one algebraic rounding. Both changes include
+the effects of independently rounded fields and current.
 
 With a transverse conductive layer, `conductive_layer` also reports exact
 face loss, source work and the signed physical field-balance defect for
@@ -682,8 +683,13 @@ function yee_electromagnetic_diagnostics(st::YeeElectromagneticPIC{T}, particles
     layer = st._layer
     field =
         layer === nothing && st._capture === nothing ? nothing : _yee_layer_energy(st.fields, st)
+    kinetic = if st.relativistic
+        _relativistic_moment_exact(species, st.c, Val(0))
+    else
+        _kinetic_energy_checked(species, T, Val(false))
+    end
     result = (
-        kinetic_energy = _kinetic_energy_checked(species, T, Val(false)),
+        kinetic_energy = kinetic,
         field_energy = field === nothing ? em_field_energy(st) : _from_exact(T, field),
         modified_field_energy = st.step[] == 0 ? nothing : yee_modified_energy(st, st.last_dt[]),
         left_plate_charge = first(_yee_closed_plate_values(st)),
