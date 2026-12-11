@@ -33,8 +33,8 @@ records which capabilities have test and CI evidence, and the
   subcycled electron heat diffusion via `electron_diffusion_substeps`
   (schemas 45–47), and independently scheduled base-cell heaters
   (schemas 48–50). The γ=2 electron-pressure option adds exact pressure work,
-  conservative tracer remesh, scheduled heating and Ohmic heat (schemas
-  51–56). [Adaptive hybrid](docs/ADAPTIVE_YEE_HYBRID_PIC.md)
+  conservative tracer remesh, scheduled heating, Ohmic heat and nodal
+  temperature conduction (schemas 51–58). [Adaptive hybrid](docs/ADAPTIVE_YEE_HYBRID_PIC.md)
 - Toroidal annulus: vertical axis and radial or vertical shell displacements,
   mixed radial wall policies, imported equilibrium pressure, nodal pressure
   reservoirs, and a canonical-Maxwellian ion load
@@ -83,6 +83,9 @@ records which capabilities have test and CI evidence, and the
 - Adaptive Yee EM adds selectable absorbing faces. [Adaptive Yee](docs/ADAPTIVE_YEE_EMPIC.md)
 
 #### Electrostatic PIC and ionization
+
+- Metal electrostatics applies a seeded velocity bath on device and records
+  signed energy and momentum changes (schemas 3/4). [Metal electrostatics](docs/METAL_ELECTROSTATIC.md)
 
 - Synchronous Coulomb–Verlet–Coulomb electrostatic PIC can retain exact
   stage work and replay the clock and latest accepted step (schema 3).

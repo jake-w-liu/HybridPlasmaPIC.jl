@@ -194,7 +194,7 @@ CAP-004 · depends on: [P01](#p01) · owners: `ext/HybridPlasmaPICCUDAExt.jl`, `
 
 CAP-004 · depends on: [P12](#p12) · owners: `src/models/cuda_hybrid.jl`, `ext/cuda_hybrid/`, `ext/cuda_electrostatic/`, `ext/metal_electrostatic/`
 
-- **Now:** CUDA has D1 Float64 CIC or TSC isothermal hybrid, with variable leapfrog intervals, and electrostatic PIC. Metal has a D1 Float32 resident electrostatic solver with CIC or TSC. [CUDA hybrid](CUDA_HYBRID.md) · [CUDA electrostatics](CUDA_ELECTROSTATIC.md) · [Metal electrostatics](METAL_ELECTROSTATIC.md)
+- **Now:** CUDA has D1 Float64 CIC or TSC isothermal hybrid, with variable leapfrog intervals, and electrostatic PIC. Metal has a D1 Float32 resident electrostatic solver with CIC or TSC and an optional seeded velocity bath. [CUDA hybrid](CUDA_HYBRID.md) · [CUDA electrostatics](CUDA_ELECTROSTATIC.md) · [Metal electrostatics](METAL_ELECTROSTATIC.md)
 - **Deliver:** Accept the current CUDA and Metal families, then extend dimensions, precision, shapes and active-range recovery.
 - **Close when:** On real devices: repeated coupled steps, independent dispersion, constraints and work, late asynchronous rejection, changed-count continuation, and no per-step host solves or full copies.
 
@@ -293,7 +293,7 @@ CAP-006C · depends on: [P01](#p01) · owners: `src/meshes/cartesian_amr_hierarc
 
 CAP-006C · depends on: [P23](#p23), [P17](#p17), [P18](#p18), [P35](#p35) · owners: `src/meshes/adaptive_yee_topology.jl`, `src/fields/adaptive_yee_transfer.jl`, `src/fields/adaptive_yee_hodge.jl`, `src/models/adaptive_maxwell_sourced.jl`, `src/coupling/adaptive_yee_current.jl`, `src/fields/adaptive_yee_hybrid_step.jl`, `src/models/adaptive_yee_hybrid_pic.jl`, `src/io/adaptive_yee_hybrid_checkpoint.jl`, `src/models/adaptive_composite_electrostatic.jl`, `src/meshes/cartesian_composite_adaptation.jl`
 
-- **Now:** Adaptive Yee with global substeps for sourced and coupled EMPIC, and a persistent Hall and ion model with an electron energy reservoir (Spitzer, tensor and field-aligned diffusion, external heating) whose diffusion can subcycle per leaf level (`electron_diffusion_substeps`). The Hall/ion model evolves γ=2 electron pressure with conservative tracer remesh, scheduled external heating and Ohmic heat. Diffusive tracer heating and per-leaf field and ion stepping are open. [Sourced regridding](ADAPTIVE_MAXWELL_SOURCED.md) · [Adaptive EMPIC](ADAPTIVE_YEE_EMPIC.md) · [Persistent hybrid PIC](ADAPTIVE_YEE_HYBRID_PIC.md)
+- **Now:** Adaptive Yee with global substeps for sourced and coupled EMPIC, and a persistent Hall and ion model with an electron energy reservoir (Spitzer, tensor and field-aligned diffusion, external heating) whose diffusion can subcycle per leaf level (`electron_diffusion_substeps`). The Hall/ion model evolves γ=2 electron pressure with conservative tracer remesh, scheduled external heating, Ohmic heat and bounded nodal temperature conduction. Physical conductivity convergence and per-leaf field and ion stepping are open. [Sourced regridding](ADAPTIVE_MAXWELL_SOURCED.md) · [Adaptive EMPIC](ADAPTIVE_YEE_EMPIC.md) · [Persistent hybrid PIC](ADAPTIVE_YEE_HYBRID_PIC.md)
 - **Deliver:** Compatible coarse-fine currents, reflux and work; local time interpolation and pending subcycles; partition, rebalancing and device hierarchy.
 - **Close when:** Coarse-fine identities; uniform-fine reference and transmission; real subcycle and regrid histories; full restart; hardware and whole-step cost against an equal-error uniform fine mesh.
 
@@ -427,7 +427,7 @@ CAP-010 · depends on: [P36](#p36), [P35](#p35) · owners: `src/fields/antenna.j
 
 CAP-010/011 · depends on: [P03](#p03), [P10](#p10), [P14](#p14), [P36](#p36), [P37](#p37), [P38](#p38) · owners: `ext/pencil_collisional_pic.jl`, `ext/cuda_hybrid/`, `src/particles/collisions.jl`
 
-- **Now:** Native pencil hybrid closures share the global-cell collision scheduler and checkpoint the completed source epoch; native collisional ES, EM and hybrid can select a keyed Philox stream whose counter primitive is available to device kernels. [Hybrid collision phase](DISTRIBUTED_COLLISIONAL_HYBRID.md) · [Counter stream](DEVICE_COUNTER_STREAM.md)
+- **Now:** Native pencil hybrid closures share the global-cell collision scheduler and checkpoint the completed source epoch; native collisional ES, EM and hybrid can select a keyed Philox stream whose counter primitive is available to device kernels. CUDA and Metal electrostatics use that primitive for resident velocity baths with signed transfers. [Hybrid collision phase](DISTRIBUTED_COLLISIONAL_HYBRID.md) · [Counter stream](DEVICE_COUNTER_STREAM.md)
 - **Deliver:** Source schedules, reservoirs and reactions with device-local RNG, IDs and growth and collective publication.
 - **Close when:** Real devices and ranks with growth, empty and imbalanced partitions, stream uniqueness and asynchronous failure; full-generation restart; transfer, memory and cost measured.
 
