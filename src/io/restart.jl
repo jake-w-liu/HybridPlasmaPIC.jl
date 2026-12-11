@@ -247,6 +247,7 @@ function _archive_run(
         OpenHallHybrid,
         ShearedPeriodicHybridPIC,
         ToroidalAnnulusHybridPIC,
+        ToroidalSolidElectrostaticPIC,
         StaticCompositeElectrostaticPIC,
         DynamicCompositeElectrostaticPIC,
         AdaptiveCompositeElectrostaticPIC,

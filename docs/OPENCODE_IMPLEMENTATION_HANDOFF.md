@@ -258,7 +258,7 @@ CAP-006A · depends on: [P01](#p01) · owners: `src/models/sheared_periodic_hybr
 CAP-006A · depends on: [P19](#p19), [P05](#p05) · owners: `src/meshes/toroidal_annulus_mesh.jl`, `src/coupling/toroidal_annulus_hybrid_coupling.jl`, `src/initial_conditions/toroidal_annulus_hybrid.jl`
 
 - **Now:** Elongated, displaced and triangular annular shells, full reciprocal metric and exact material wall contacts, specular, restitution and diffuse thermal walls, finite pressure SAT baths, tabulated and G-EQDSK magnetic seeds, a canonical-Maxwellian ion load (`load_toroidal_annulus_canonical!`) and Raycon heating. [Annulus](TOROIDAL_ANNULUS_HYBRID.md)
-- **Deliver:** Qualify the solid-axis P1 Poisson and conservative particle operators. Add solid-axis particle trajectories and vector Hall evolution, finite-temperature and flow equilibria, general imported meshes, and owned and device implementations. [Solid torus Poisson](TOROIDAL_SOLID_POISSON.md)
+- **Deliver:** Qualify the solid-axis P1 Poisson, conservative particle operators and grounded particle mover. Extend solid-axis particle contacts and implement vector Hall evolution, finite-temperature and flow equilibria, general imported meshes, and owned and device implementations. [Solid torus Poisson](TOROIDAL_SOLID_POISSON.md)
 - **Close when:** Axis, orbit and metric refinement; force balance and symmetry-appropriate invariants; coupled evolution and full persistence; an independent geometry reference and matched-error resources.
 
 <a id="p21"></a>

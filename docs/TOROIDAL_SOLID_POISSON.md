@@ -68,9 +68,68 @@ sum of free residuals. The energy is `ε*uᵀK*u/2` and the receipt keeps the
 signed difference from `uᵀcharge/2`. An inadmissible field candidate leaves
 the destination potential unchanged.
 
-This path covers axisymmetric geometry, loading, charge deposition and
-electrostatics. An axis-inclusive particle mover, wall trajectories and
-the reciprocal Hall vector and pressure operators remain open. Independent
-qualification still needs mesh-refined axis and wall manufactured solutions,
-mixed-sign charge and wall-reaction checks, and Float32/Float64 loading
-measurements.
+## Synchronous electrostatic PIC
+
+```julia
+simulation = ToroidalSolidElectrostaticPIC(mesh, [ions])
+init!(simulation)
+step!(simulation, 1e-4)
+report = toroidal_solid_diagnostics(simulation)
+save_checkpoint("solid-axis.bin", simulation)
+load_checkpoint!(simulation, "solid-axis.bin")
+archive_run("solid-axis-run.bin", simulation)
+```
+
+The model owns a common time level for particles and the grounded P1
+potential. It binds the population order, counts, charge, mass, number
+weights and owner storage. The retained velocity phase is radial and axial
+velocity plus exact represented specific toroidal angular momentum
+`ell = R*v_phi`. Cartesian owner velocities are materialized from this
+phase with the current toroidal turn. Initialization projects the supplied
+Cartesian velocities into the retained phase. Diagnostics expose the kinetic
+energy difference of the Cartesian velocity views.
+
+Each step uses an opening half kick, a free flight, a collective endpoint
+Poisson solve and a closing half kick. The kicks use the physical meridian
+gradient of the P1 potential, which is bounded within each element.
+At the magnetic axis the gradient is the average of the fan gradients
+weighted by their physical volumes. This recovers any common affine
+gradient there. The grounded axisymmetric field exerts zero toroidal torque.
+
+During free flight, the represented opening radius and the retained
+velocities determine
+
+```text
+X(t) = R + t*v_R
+Y(t) = t*ell/R
+R(t) = sqrt(X(t)^2+Y(t)^2)
+Z(t) = Z(0)+t*v_Z
+```
+
+The solver rounds the closing meridian offset from the algebraic radius,
+projects the unchanged flight velocity into the closing radial direction and
+wraps the new toroidal turn into `[0,1)`. It checks each wall half-space over
+the whole flight using the sign of its affine bound and the relevant
+quadratic extrema. An outward crossing or a rounded endpoint outside the
+polygon rejects the whole step. Boundary tangencies whose flights stay
+inside are admissible. The grounded rejection policy transfers zero wall
+work and preserves the marker inventory.
+
+Diagnostics distinguish ideal kick work, kick rounding, free-flight rounding
+and field energy change. Their signed sum is the exact change in the stored
+canonical kinetic and electrostatic energies. Charge summed over the full
+nodal support and carried axial angular momentum are invariants of accepted
+source-free steps. The P1 force can jump across element faces, so the work
+receipt remains part of the numerical result.
+
+Raw checkpoints and archives bind the represented mesh, species and grounded
+policy. They retain the canonical phase, exact carried angular momenta,
+complete potential and charge, clock, work, and latest opening phase.
+The restore path validates the stored Poisson rows, charge and wall reaction
+and replays the latest kick, polygon flight and field solve before publishing.
+
+Independent qualification still needs mesh-refined axis and wall manufactured
+solutions, mixed-sign charge and wall-reaction checks, ballistic and
+electrostatic orbit references, and Float32/Float64 restart measurements.
+Reflecting and absorbing wall laws and the reciprocal Hall vector and
+pressure operators remain open.

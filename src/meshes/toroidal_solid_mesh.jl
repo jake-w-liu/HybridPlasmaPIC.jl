@@ -152,10 +152,10 @@ function _tsm_barycentric(mesh, element, p)
     return (1 - b - c, b, c)
 end
 
-function _tsm_locate(mesh, p)
+function _tsm_locate_index(mesh, p)
     if all(iszero, p)
         z = zero(_CompositeQ)
-        return first(mesh._elements), (one(_CompositeQ), z, z)
+        return 1, (one(_CompositeQ), z, z)
     end
     nt = mesh.poloidal_cells
     j = _tsm_sector(mesh, p)
@@ -168,13 +168,17 @@ function _tsm_locate(mesh, p)
         throw(ArgumentError("particle is outside the solid toroidal polygon"))
     ring = ceil(Int, radius * mesh.radial_rings)
     index = ring == 1 ? j : nt + 2 * ((ring - 2) * nt + j - 1) + 1
-    element = mesh._elements[index]
-    barycentric = _tsm_barycentric(mesh, element, p)
+    barycentric = _tsm_barycentric(mesh, mesh._elements[index], p)
     if ring > 1 && any(<(0), barycentric)
-        element = mesh._elements[index+1]
-        barycentric = _tsm_barycentric(mesh, element, p)
+        index += 1
+        barycentric = _tsm_barycentric(mesh, mesh._elements[index], p)
     end
     all(>=(0), barycentric) ||
         throw(ArgumentError("solid toroidal point does not belong to its meridian element"))
-    return element, barycentric
+    return index, barycentric
+end
+
+function _tsm_locate(mesh, p)
+    index, shape = _tsm_locate_index(mesh, p)
+    return mesh._elements[index], shape
 end

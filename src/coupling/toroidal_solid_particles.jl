@@ -17,6 +17,14 @@ function to_cartesian(mesh::ToroidalSolidGrid{T}, point::NTuple{3,Real}) where {
     )
 end
 
+function _tsm_deposit_marker!(charge, mesh, point, marker_charge)
+    element, shape = _tsm_locate(mesh, point)
+    for i = 1:3
+        charge[element.nodes[i]] += marker_charge * shape[i]
+    end
+    return nothing
+end
+
 """
     toroidal_solid_charge(mesh, populations)
     toroidal_solid_charge(mesh, population)
@@ -39,11 +47,7 @@ function toroidal_solid_charge(mesh::ToroidalSolidGrid{T}, populations::Abstract
             isfinite(w) && w >= 0 ||
                 throw(ArgumentError("solid toroidal number weights must be finite and nonnegative"))
             point, _ = _tsm_chart_point(mesh, ntuple(d -> population.x[d][p], Val(3)))
-            element, shape = _tsm_locate(mesh, point)
-            marker_charge = factor * Q(w)
-            for i = 1:3
-                charge[element.nodes[i]] += marker_charge * shape[i]
-            end
+            _tsm_deposit_marker!(charge, mesh, point, factor * Q(w))
         end
     end
     return charge

@@ -152,6 +152,11 @@ records which capabilities have test and CI evidence, and the
 - Metal electrostatics applies a seeded velocity bath on device and records
   signed energy and momentum changes (schemas 3/4). [Metal electrostatics](docs/METAL_ELECTROSTATIC.md)
 
+- The solid-axis toroidal electrostatic PIC mover couples grounded P1 fields
+  to synchronous particle motion with carried exact axial angular momentum.
+  It rejects outward polygon flights and replays the latest step on raw or
+  archive restart. [Solid torus](docs/TOROIDAL_SOLID_POISSON.md)
+
 - Relativistic spectral EMPIC radiation drag supports stationary charge-only
   species and a fixed uniform background in staggered and full-time stepping
   (checkpoint schemas 1–6). [Radiating EMPIC](docs/RADIATING_EMPIC.md)

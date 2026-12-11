@@ -109,6 +109,13 @@ function toroidal_solid_poisson!(
                  _require_positive_intlike("solid toroidal iterations", maxiter)
     tolerance = absolute + relative * maximum(abs, view(charge, 1:mesh.free))
     trial = _tsm_poisson_trial(mesh, charge, epsilon, wall, tolerance, iterations)
+    result = _tsm_poisson_receipt(mesh, trial, charge, epsilon, wall, tolerance)
+    copyto!(potential, trial)
+    return result
+end
+
+function _tsm_poisson_receipt(mesh, trial, charge, epsilon, wall, tolerance)
+    Q = _exact_rational
     free, boundary = 1:mesh.free, (mesh.free+1):length(trial)
     all(i -> isequal(trial[i], wall), boundary) ||
         throw(ArgumentError("solid toroidal Poisson wall potential changed"))
@@ -123,7 +130,7 @@ function toroidal_solid_poisson!(
     total_charge = sum(charge)
     energy = epsilon * sum(i -> values[i] * action[i], free) / 2
     pairing = sum(i -> values[i] * charge[i], free) / 2
-    result = (
+    return (
         residual = residual,
         tolerance = tolerance,
         wall_reaction = wall_reaction,
@@ -132,6 +139,4 @@ function toroidal_solid_poisson!(
         energy = energy,
         source_pairing_defect = energy - pairing,
     )
-    copyto!(potential, trial)
-    return result
 end

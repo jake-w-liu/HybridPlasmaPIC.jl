@@ -1614,6 +1614,7 @@ function _save_checkpoint(
         OpenHallHybrid,
         ShearedPeriodicHybridPIC,
         ToroidalAnnulusHybridPIC,
+        ToroidalSolidElectrostaticPIC,
         StaticCompositeElectrostaticPIC,
         DynamicCompositeElectrostaticPIC,
         AdaptiveCompositeElectrostaticPIC,
