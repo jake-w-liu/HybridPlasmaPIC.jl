@@ -99,7 +99,8 @@ records which capabilities have test and CI evidence, and the
   (schema 4). [Native EMPIC](docs/DISTRIBUTED_EMPIC_IMPLEMENTATION.md)
 - Native mixed Hall PIC: heat and source phase kept through repartition, and
   an optional `max_levels` step-doubling controller (schemas 49–96). Native
-  field-aligned heat also accepts the serial free-streaming cap. [Native Open Hall](docs/DISTRIBUTED_MIXED_HALL_PIC.md)
+  field-aligned heat accepts the serial free-streaming cap. Finite-capacity
+  Robin baths couple to global ideal face heat at each RK4 stage. [Native Open Hall](docs/DISTRIBUTED_MIXED_HALL_PIC.md)
 - Distributed Fourier grids: `staggered_shift`/`staggered_deriv` half-cell
   operators without a global gather. [Distributed Fourier operators](docs/DISTRIBUTED_FOURIER_OPERATORS.md)
 - MPI/CUDA electrostatics: TSC coupling and occupancy-balanced slab
