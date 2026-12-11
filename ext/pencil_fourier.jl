@@ -69,6 +69,16 @@ struct DistributedFourierGrid{T,F,A,B,R}
     staging_work::NTuple{2,R}
 end
 
+function _checked_fourier_configuration(n, L)
+    nn = _checked_fft_shape(n)
+    (L isa NTuple{3,Float32} || L isa NTuple{3,Float64}) || throw(
+        ArgumentError("distributed Fourier lengths must be a three-tuple of Float32 or Float64"),
+    )
+    all(x -> isfinite(x) && x > zero(x), L) ||
+        throw(ArgumentError("distributed Fourier lengths must be positive and finite"))
+    return nn, L
+end
+
 """
     distributed_fourier_grid(n, L; comm=MPI.COMM_WORLD, process_grid=nothing)
 
@@ -93,16 +103,12 @@ function HybridPlasmaPIC.distributed_fourier_grid(
 )
     HybridPlasmaPIC.ensure_mpi_initialized!()
     nn, lengths = _agree_configuration(comm, "Distributed Fourier grid") do
-        nn = _checked_fft_shape(n)
-        (L isa NTuple{3,Float32} || L isa NTuple{3,Float64}) || throw(
-            ArgumentError(
-                "distributed Fourier lengths must be a three-tuple of Float32 or Float64",
-            ),
-        )
-        all(x -> isfinite(x) && x > zero(x), L) ||
-            throw(ArgumentError("distributed Fourier lengths must be positive and finite"))
-        nn, L
+        _checked_fourier_configuration(n, L)
     end
+    return _build_distributed_fourier_grid(nn, lengths, comm, process_grid)
+end
+
+function _build_distributed_fourier_grid(nn, lengths, comm, process_grid; topology = nothing)
     metadata, count = HybridPlasmaPIC._mpi_collective_stage(
         comm,
         "Distributed Fourier grid",
@@ -112,7 +118,12 @@ function HybridPlasmaPIC.distributed_fourier_grid(
         SpectralOperators._fourier_metadata(nn, lengths), count
     end
     T = eltype(lengths)
-    fft = HybridPlasmaPIC.distributed_fft_plan(nn; comm, real_type = T, process_grid)
+    fft = if topology === nothing
+        HybridPlasmaPIC.distributed_fft_plan(nn; comm, real_type = T, process_grid)
+    else
+        transforms = PencilFFTs.Transforms.expand_dims(PencilFFTs.Transforms.FFT(), Val(3))
+        _build_distributed_fft_plan(nn, transforms, T, topology, comm)
+    end
     return HybridPlasmaPIC._mpi_collective_stage(
         comm,
         "Distributed Fourier grid",
@@ -146,6 +157,8 @@ function HybridPlasmaPIC.distributed_fourier_grid(
         )
     end
 end
+
+include("pencil_active_fourier.jl")
 
 """
     distributed_field(grid)

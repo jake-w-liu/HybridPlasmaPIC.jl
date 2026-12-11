@@ -150,8 +150,8 @@ CAP-002 · depends on: [P05](#p05), [P06](#p06), [P10](#p10), [P14](#p14), [P31]
 
 CAP-003 · depends on: [P01](#p01) · owners: `src/parallel/pencil_decomposition.jl`, `ext/pencil_fourier.jl`, `ext/pencil_particles.jl`
 
-- **Now:** Periodic physical-pencil spectral operators include half-cell shifts, staggered derivatives and explicit or automatically fitting process grids. [Distributed Fourier operators](DISTRIBUTED_FOURIER_OPERATORS.md)
-- **Deliver:** Qualify owned, permuted, thin and empty layouts in all directions; add nonperiodic, wider-shape and staggered support without a global gather in the hot path.
+- **Now:** Periodic physical-pencil spectral operators include half-cell shifts, staggered derivatives and explicit or automatically fitting process grids. A scoped active communicator leaves excess parent ranks with zero ownership and releases all of its MPI handles. [Distributed Fourier operators](DISTRIBUTED_FOURIER_OPERATORS.md)
+- **Deliver:** Qualify owned, permuted and thin pencils, plus ranks with zero ownership in scoped runs; add nonperiodic, wider-shape and staggered support without a global gather in the hot path.
 - **Close when:** Independent operator and moment oracles at real rank counts; null, DC and Nyquist checks; collective invalid-input rejection; bounded owned-plus-halo memory; full communicator and plan cleanup.
 
 <a id="p09"></a>

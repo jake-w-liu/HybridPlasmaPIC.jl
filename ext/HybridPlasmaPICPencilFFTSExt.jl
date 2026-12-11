@@ -37,15 +37,18 @@ function _fft_fitting_process_grids(nranks, limits)
     return candidates
 end
 
+function _checked_fft_process_grid(requested)
+    requested isa Tuple && length(requested) == 2 &&
+        all(x -> x isa Integer && !(x isa Bool), requested) ||
+        throw(ArgumentError("distributed FFT process_grid must be two positive integers"))
+    return ntuple(2) do d
+        HybridPlasmaPIC._require_positive_intlike("process_grid[$d]", requested[d])
+    end
+end
+
 function _fft_process_grid(nranks, limits, requested)
     if requested !== nothing
-        requested isa Tuple &&
-            length(requested) == 2 &&
-            all(x -> x isa Integer && !(x isa Bool), requested) ||
-            throw(ArgumentError("distributed FFT process_grid must be two positive integers"))
-        grid = ntuple(2) do d
-            HybridPlasmaPIC._require_positive_intlike("process_grid[$d]", requested[d])
-        end
+        grid = _checked_fft_process_grid(requested)
         divrem(nranks, grid[1]) == (grid[2], 0) || throw(
             ArgumentError("distributed FFT process_grid $grid must use all $nranks MPI ranks"),
         )
@@ -168,6 +171,10 @@ remain owned by PencilFFTs/PencilArrays; this wrapper does not gather global fie
     end
     nn, transforms, precision, topology_dims = configuration
     topology = PencilArrays.MPITopology(comm, topology_dims)
+    return _build_distributed_fft_plan(nn, transforms, precision, topology, comm)
+end
+
+function _build_distributed_fft_plan(nn, transforms, precision, topology, comm)
     plan = HybridPlasmaPIC._mpi_collective_stage(comm, "Distributed FFT", "plan construction") do
         pencil = PencilArrays.Pencil(topology, nn)
         PencilFFTs.PencilFFTPlan(pencil, transforms, precision)

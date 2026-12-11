@@ -29,6 +29,47 @@ Existing model checkpoint readers bind the saved physical index ranges.
 Recreate the original topology for a matching-layout restart. Models that
 offer `repartition=true` can restore into different pencil bounds.
 
+### Oversubscribed or thin grids
+
+Call `with_active_distributed_fourier_grid` collectively when only a subset
+of the parent communicator should participate in a Fourier run. The default
+chooses the largest rectangular process grid that fits all native complex
+FFT stages, using the ordinary layout preference for that rank count. For
+`(2,3,4)` on seven parent ranks, it runs on the first six ranks with process
+grid `(2,3)`. Set `process_grid=(p,q)` to select an explicit fitting count and
+orientation. Parent ranks are zero-based and active ranks keep their parent
+rank numbers in the split communicator.
+
+```julia
+local_cells = with_active_distributed_fourier_grid(
+    (2, 3, 4), (1.0, 1.0, 1.0); comm = MPI.COMM_WORLD,
+) do grid, placement
+    grid === nothing && return 0
+    rho = distributed_field(grid)
+    E = ntuple(_ -> distributed_field(grid), 3)
+    distributed_poisson_field!(E, rho, grid)
+    return prod(length, placement.owned)
+end
+```
+
+The callback runs on every parent rank. On inactive ranks `grid`,
+`placement.active_rank`, and `placement.active_comm` are `nothing`.
+`placement.owned` contains three empty ranges on those ranks. Active ranks
+receive the ordinary distributed grid and its native physical ranges. Run
+solver and grid collectives in the same order on all active ranks. Any parent
+communicator collectives in the callback involve all parent ranks in the
+same order. Callback errors that can reach the boundary are reported after
+every parent rank arrives there. A rank failure that strands peers inside a
+callback collective is outside this recovery contract.
+
+The scope owns the grid, its fields and derived solvers, the active
+communicator, and its native Cartesian and transpose communicators. Finish
+operations inside the callback and return only independent results, such as
+scalars or copied arrays. The split and transpose communicators are released
+on exit. Production solvers use the active communicator and its ordinary
+checkpoint layout rules. Existing model restrictions on mesh size and
+admission still apply. The wrapper makes no global field copies.
+
 ### Balance particle occupancy
 
 Call `pencil_rebalance_plan(grid, species)` on all ranks with the completed

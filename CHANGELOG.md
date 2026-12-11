@@ -159,6 +159,10 @@ records which capabilities have test and CI evidence, and the
 
 #### Distributed and GPU solvers
 
+- `with_active_distributed_fourier_grid` runs on the largest fitting MPI
+  process grid within an oversubscribed communicator. Inactive parent ranks
+  own no cells, and the scope releases its communicators at exit. [Distributed Fourier](docs/DISTRIBUTED_FOURIER_OPERATORS.md)
+
 - Resident Metal D1 Yee vacuum supports stationary PEC. The electric nodes
   retain exact zero wall traces and diagnostics report zero outward flux
   (checkpoint schema 2). [Metal vacuum](docs/METAL_MAXWELL_VACUUM.md)
