@@ -106,7 +106,12 @@ function _pyee_add_background!(out, background::_PyeeNodalBackground, g)
 end
 
 function _pyee_charge!(out, species, st::ImplicitYeeEMPICStepper)
-    _pyee_charge!(out, species, st.g, st.shape)
+    tensor = st.work.tensor
+    if tensor === nothing
+        _pyee_charge!(out, species, st.g, st.shape)
+    else
+        _pyee_tensor_charge!(out, species, st.g, tensor)
+    end
     _pyee_add_background!(out, st._background, st.g)
     return out
 end

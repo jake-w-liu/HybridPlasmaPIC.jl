@@ -144,6 +144,12 @@ exactly using the same factors in endpoint charge, current and gather.
 `max_orbit_segments` bounds segments per particle per residual. Exceeding
 it rejects the trial. The bound is part of the restart configuration.
 
+The tensor solver reuses its per-axis stencil vectors, exact geometry and
+knot workspace across residual evaluations and restart charge checks. Each
+moving axis contributes up to three ordered crossing streams. Their merge
+coalesces exact ties before counting segments and retains at most
+`max_orbit_segments + 1` distinct knot values, including both endpoints.
+
 Initialization conditions `E` on the deposited charge and checks the seeded
 magnetic forward divergence. Each trial conditions the electric and magnetic
 endpoint cochains (exact prefix construction, rounded once) before the

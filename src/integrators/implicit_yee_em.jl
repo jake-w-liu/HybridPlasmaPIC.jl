@@ -62,6 +62,30 @@ end
 _pyee_gamma_arrays(::Nothing) = ()
 _pyee_gamma_arrays(work::_CompatibleYeeRelativisticWork) = (work.before, work.after)
 
+const _PyeeRational = Rational{BigInt}
+const _PyeeStencilEntry = Tuple{Int,_PyeeRational}
+
+struct _PyeeKnotStream
+    time::_PyeeRational
+    interval::_PyeeRational
+    remaining::Int
+end
+
+struct _CompatibleYeeTensorWork{D}
+    spacing::NTuple{D,_PyeeRational}
+    periods::NTuple{D,_PyeeRational}
+    cloud::NTuple{D,NTuple{2,_PyeeRational}}
+    volume::_PyeeRational
+    nodes::NTuple{D,Vector{_PyeeStencilEntry}}
+    edges::NTuple{D,Vector{_PyeeStencilEntry}}
+    knots::Vector{_PyeeRational}
+    streams::Vector{_PyeeKnotStream}
+end
+
+_pyee_tensor_arrays(::Nothing) = ()
+_pyee_tensor_arrays(work::_CompatibleYeeTensorWork) =
+    (work.nodes..., work.edges..., work.knots, work.streams)
+
 mutable struct _CompatibleYeeWork{T,D}
     old_fields::YeeFields{D,T}
     endpoint::YeeFields{D,T}
@@ -110,6 +134,7 @@ mutable struct _CompatibleYeeWork{T,D}
     residual_evaluations::Int
     backtracks::Int
     const relativity::Union{Nothing,_CompatibleYeeRelativisticWork}
+    const tensor::Union{Nothing,_CompatibleYeeTensorWork{D}}
 end
 mutable struct ImplicitYeeEMPICStepper{T,S,K,M,D,B}
     const g::YeeGrid{D,T}
@@ -278,7 +303,7 @@ _pyee_dimension(g, particles) = Base.checked_add(
     Base.checked_mul(3, particles),
     Base.checked_mul(3 + length(_pyee_magnetic_components(g)), foldl(Base.checked_mul, g.n)),
 )
-function _pyee_work(g::YeeGrid{D,T}, species, controls, mode) where {D,T}
+function _pyee_work(g::YeeGrid{D,T}, shape, species, controls, mode) where {D,T}
     total = foldl((n, ps) -> Base.checked_add(n, nparticles(ps)), species; init = 0)
     dimension = _pyee_dimension(g, total)
     qvec(k) = zeros(Rational{BigInt}, k)
@@ -340,6 +365,7 @@ function _pyee_work(g::YeeGrid{D,T}, species, controls, mode) where {D,T}
         0,
         0,
         relativity,
+        D == 1 ? nothing : _pyee_tensor_work(g, shape),
     )
 end
 function _pyee_reserve!(st::ImplicitYeeEMPICStepper{T}, species) where {T}
@@ -412,6 +438,7 @@ function _pyee_owned_arrays(st::ImplicitYeeEMPICStepper)
         w.kinematic_bound,
         w.factors,
         _pyee_gamma_arrays(w.relativity)...,
+        _pyee_tensor_arrays(w.tensor)...,
         w.z,
         w.residual,
         w.probe,
@@ -464,6 +491,8 @@ function _pyee_storage(st::ImplicitYeeEMPICStepper)
     dimension = _pyee_dimension(st.g, total)
     _pyee_is_relativistic(st) == (w.relativity !== nothing) ||
         throw(ArgumentError("compatible Yee kinematic workspace differs from its policy"))
+    (length(n) > 1) == (w.tensor !== nothing) ||
+        throw(ArgumentError("compatible Yee tensor workspace differs from its grid"))
     all(
         a -> length(a) == total,
         (
@@ -717,7 +746,8 @@ function _pyee_residual!(out::Vector{T}, st::ImplicitYeeEMPICStepper{T}, z::Vect
     v_scale, e_scale, b_scale = Q(w.velocity_scale), Q(w.electric_scale), Q(w.magnetic_scale)
     relativistic = _pyee_is_relativistic(st)
     # Exactly tiled axes keep the canonical lift, so their replay is unchanged.
-    periods = _pyee_period(g)
+    tensor = w.tensor
+    periods = tensor === nothing ? _pyee_period(g) : tensor.periods
     tiled = map((L, P) -> Q(L) == P, g.L, periods)
     i, offset = 0, 0
     for (old, endpoint) in zip(w.old_species, w.endpoint_species)
@@ -770,7 +800,7 @@ function _pyee_residual!(out::Vector{T}, st::ImplicitYeeEMPICStepper{T}, z::Vect
     if g isa YeeGrid{1}
         _pyee_couple!(w, w.old_species, g, st.shape, st.max_orbit_segments)
     else
-        _pyee_couple_tensor!(w, w.old_species, g, st.shape, st.max_orbit_segments)
+        _pyee_couple_tensor!(w, w.old_species, g, st.max_orbit_segments)
     end
     for c = 1:3, index in eachindex(w.current[c])
         value = _from_exact(T, w.exact_current[c][index])
@@ -1072,7 +1102,7 @@ function ImplicitYeeEMPICStepper(
         mode,
         background,
         limit,
-        _pyee_work(g, owners, controls, mode),
+        _pyee_work(g, shape, owners, controls, mode),
         Ref(false),
         Ref(zero(T)),
         Ref(0),

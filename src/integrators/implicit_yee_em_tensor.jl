@@ -1,4 +1,3 @@
-const _PyeeRational = Rational{BigInt}
 # Closed Newton–Cotes rules for one, two or three moving axes. On nodes
 # -4 through 4, the normalized nine-point weights reproduce centered
 # moments 4^(2k)/(2k+1) for k = 0:4. Symmetry gives zero odd moments.
@@ -8,21 +7,32 @@ const _PYEE_ORBIT_RULES = (
     ((989, 5888, -928, 10496, -4540, 10496, -928, 5888, 989), 28350),
 )
 
-function _pyee_tensor_cloud(g, shape)
-    return _pyee_map_widths(g, shape) do width
+function _pyee_tensor_work(g::YeeGrid{D}, shape) where {D}
+    spacing = map(_exact_rational, g.dx)
+    cloud = _pyee_map_widths(g, shape) do width
         half_width = _exact_rational(width)
         half_width, 2half_width^2
     end
+    return _CompatibleYeeTensorWork(
+        spacing,
+        map(*, g.n, spacing),
+        cloud,
+        prod(spacing),
+        ntuple(_ -> _PyeeStencilEntry[], Val(D)),
+        ntuple(_ -> _PyeeStencilEntry[], Val(D)),
+        _PyeeRational[],
+        _PyeeKnotStream[],
+    )
 end
 
 # Fold free-space support into the same periodic incidence orientation as Yee.
 # The nodal cloud is the difference of adjacent edge cumulatives. The
 # dimensionless edge mass is their derivative difference before division by h.
-function _pyee_tensor_stencil!(nodes, edges, x, h, n, cloud)
+function _pyee_tensor_stencil!(nodes, edges, x, h, n, period, cloud)
     empty!(nodes)
     edges === nothing || empty!(edges)
     a, twoa2 = cloud
-    x = mod(x, n * h)
+    x = mod(x, period)
     lo, hi = floor(Int, (x - a) / h), floor(Int, (x + a) / h)
     previous = one(x)
     left = x - lo * h
@@ -46,16 +56,28 @@ function _pyee_tensor_stencil!(nodes, edges, x, h, n, cloud)
     return nothing
 end
 
-function _pyee_charge!(out::Array{_PyeeRational,D}, species, g::YeeGrid{D}, shape) where {D}
+function _pyee_tensor_charge!(
+    out::Array{_PyeeRational,D},
+    species,
+    g::YeeGrid{D},
+    tensor::_CompatibleYeeTensorWork{D},
+) where {D}
     Q = _exact_rational
     fill!(out, zero(_PyeeRational))
-    h, cloud = map(Q, g.dx), _pyee_tensor_cloud(g, shape)
-    nodes = ntuple(_ -> Tuple{Int,_PyeeRational}[], Val(D))
+    h, periods, cloud, nodes = tensor.spacing, tensor.periods, tensor.cloud, tensor.nodes
     for ps in species, p in eachindex(ps.weight)
         charge = Q(ps.q) * Q(ps.weight[p])
         iszero(charge) && continue
         for d = 1:D
-            _pyee_tensor_stencil!(nodes[d], nothing, Q(ps.x[d][p]), h[d], g.n[d], cloud[d])
+            _pyee_tensor_stencil!(
+                nodes[d],
+                nothing,
+                Q(ps.x[d][p]),
+                h[d],
+                g.n[d],
+                periods[d],
+                cloud[d],
+            )
         end
         for row in CartesianIndices(map(length, nodes))
             terms = ntuple(d -> nodes[d][row[d]], Val(D))
@@ -65,36 +87,62 @@ function _pyee_charge!(out::Array{_PyeeRational,D}, species, g::YeeGrid{D}, shap
     return out
 end
 
-function _pyee_tensor_knots!(knots, x, travel, h, a, limit)
+function _pyee_tensor_knots!(tensor::_CompatibleYeeTensorWork, x, travel, limit)
+    knots, streams = tensor.knots, tensor.streams
     empty!(knots)
-    push!(knots, zero(_PyeeRational), one(_PyeeRational))
+    empty!(streams)
+    push!(knots, zero(_PyeeRational))
     for d in eachindex(travel)
-        iszero(travel[d]) && continue
-        for offset in (-a[d], zero(a[d]), a[d])
-            start, stop = minmax(x[d] + offset, x[d] + travel[d] + offset)
+        distance = travel[d]
+        iszero(distance) && continue
+        h, a = tensor.spacing[d], first(tensor.cloud[d])
+        for offset in (-a, zero(a), a)
+            start, stop = minmax(x[d] + offset, x[d] + distance + offset)
             # Keep only strict interior crossings. Index arithmetic is unbounded
             # even when a finite particle displacement spans many periods.
-            lo, hi = floor(BigInt, start / h[d]) + 1, ceil(BigInt, stop / h[d]) - 1
-            hi - lo + 1 < limit || throw(_CompatibleYeeTrialError(:orbit_segment_limit))
-            for k = lo:hi
-                push!(knots, (k * h[d] - offset - x[d]) / travel[d])
+            lo, hi = floor(BigInt, start / h) + 1, ceil(BigInt, stop / h) - 1
+            count = hi - lo + 1
+            count < limit || throw(_CompatibleYeeTrialError(:orbit_segment_limit))
+            count > 0 || continue
+            first_cell = distance > 0 ? lo : hi
+            time = (first_cell * h - offset - x[d]) / distance
+            interval = count > 1 ? h / abs(distance) : zero(h)
+            push!(streams, _PyeeKnotStream(time, interval, Int(count)))
+        end
+    end
+    # Each stream is increasing in time, including paths moving backwards in
+    # space. Consume every stream at a coincident knot before continuing.
+    while !isempty(streams)
+        time = minimum(stream -> stream.time, streams)
+        length(knots) < limit || throw(_CompatibleYeeTrialError(:orbit_segment_limit))
+        push!(knots, time)
+        for i in reverse(eachindex(streams))
+            stream = streams[i]
+            stream.time == time || continue
+            if stream.remaining == 1
+                deleteat!(streams, i)
+            else
+                streams[i] = _PyeeKnotStream(
+                    stream.time + stream.interval,
+                    stream.interval,
+                    stream.remaining - 1,
+                )
             end
         end
     end
-    unique!(sort!(knots))
-    length(knots) - 1 <= limit || throw(_CompatibleYeeTrialError(:orbit_segment_limit))
+    push!(knots, one(_PyeeRational))
     return knots
 end
 
 # One varying factor has degree at most three. The rules have exactness
 # degrees 3, 7 and 9 and share evaluations at consecutive segment endpoints.
-function _pyee_tensor_samples(f, knots, x::NTuple{D}, travel, h, a, limit) where {D}
+function _pyee_tensor_samples(f, tensor, x::NTuple{D}, travel, limit) where {D}
     moving = count(x -> !iszero(x), travel)
     if iszero(moving)
         f(x, one(_PyeeRational))
         return nothing
     end
-    _pyee_tensor_knots!(knots, x, travel, h, a, limit)
+    knots = _pyee_tensor_knots!(tensor, x, travel, limit)
     weights, denominator = _PYEE_ORBIT_RULES[moving]
     subdivisions = length(weights) - 1
     previous_width = zero(_PyeeRational)
@@ -119,18 +167,14 @@ function _pyee_couple_tensor!(
     w::_CompatibleYeeWork{T,D},
     species,
     g::YeeGrid{D,T},
-    shape,
     limit::Int,
 ) where {T,D}
     Q = _exact_rational
-    h, cloud = map(Q, g.dx), _pyee_tensor_cloud(g, shape)
-    a = map(first, cloud)
-    volume = prod(h)
+    tensor = w.tensor::_CompatibleYeeTensorWork{D}
+    h, periods, cloud, volume = tensor.spacing, tensor.periods, tensor.cloud, tensor.volume
+    nodes, edges = tensor.nodes, tensor.edges
     foreach(a -> fill!(a, zero(_PyeeRational)), (w.exact_current..., w.Ep..., w.Bp...))
     fill!(w.kinematic_bound, zero(_PyeeRational))
-    nodes = ntuple(_ -> Tuple{Int,_PyeeRational}[], Val(D))
-    edges = ntuple(_ -> Tuple{Int,_PyeeRational}[], Val(D))
-    knots = _PyeeRational[]
     index = 0
     for ps in species, p in eachindex(ps.weight)
         index += 1
@@ -140,9 +184,17 @@ function _pyee_couple_tensor!(
         charge = Q(ps.q) * Q(ps.weight[p])
         flux = ntuple(c -> charge * w.average_velocity[c][row] / volume, 3)
         path_bound = ntuple(d -> abs(charge * w.path_error[d][row]) / h[d], Val(D))
-        _pyee_tensor_samples(knots, x, travel, h, a, limit) do position, weight
+        _pyee_tensor_samples(tensor, x, travel, limit) do position, weight
             for d = 1:D
-                _pyee_tensor_stencil!(nodes[d], edges[d], position[d], h[d], g.n[d], cloud[d])
+                _pyee_tensor_stencil!(
+                    nodes[d],
+                    edges[d],
+                    position[d],
+                    h[d],
+                    g.n[d],
+                    periods[d],
+                    cloud[d],
+                )
             end
             for c = 1:3
                 electric = ntuple(d -> _yee_node(true, c, d) ? nodes[d] : edges[d], Val(D))
