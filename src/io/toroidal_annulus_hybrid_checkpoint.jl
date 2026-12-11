@@ -41,6 +41,8 @@ const _TAH_PRESSURE_BATH_SCHEMA_OFFSET = 1344
 const _TAH_ION_RF_SCHEMA_OFFSET = 2688
 # The signed triangularity and curved radial levels bind their own geometry.
 const _TAH_TRIANGULAR_SCHEMA_OFFSET = 5376
+# Live ion Raycon profiles add a replay witness above all prescribed schemas.
+const _TAH_ION_RF_FEEDBACK_SCHEMA_OFFSET = 10752
 const _TAH_PARTICLE_KEYS = (:x, :v, :weight, :id, :tag, :q, :m)
 
 function _tah_checkpoint_schema(st)
@@ -59,6 +61,7 @@ function _tah_checkpoint_schema(st)
     _tah_has_pressure_bath(st) && (base += _TAH_PRESSURE_BATH_SCHEMA_OFFSET)
     st.ion_rf_heating === nothing || (base += _TAH_ION_RF_SCHEMA_OFFSET)
     _tah_triangular(st.mesh) && (base += _TAH_TRIANGULAR_SCHEMA_OFFSET)
+    st.ion_rf_heating isa _TAHIonRFFeedback && (base += _TAH_ION_RF_FEEDBACK_SCHEMA_OFFSET)
     _tah_profiled_pressure(st) && (base += 28)
     mixed = _tah_mixed_walls(st)
     mixed === nothing || return base + (_tah_mixed_rotating(mixed) ? 24 : 20)
@@ -118,11 +121,16 @@ function _tah_checkpoint_arrays(saved, populations)
         density === nothing || push!(arrays, density)
     end
     if haskey(saved, :ion_rf_phase)
-        phase = saved.ion_rf_phase
+        history = saved.ion_rf_phase
         heat = saved.configuration.ion_rf_heating
-        push!(arrays, heat.node_power, phase.opening_pending, phase.pending)
+        if history isa _TAHIonRFFeedbackPhase
+            push!(arrays, heat.projection)
+            append!(arrays, heat.projection)
+        else
+            push!(arrays, heat.node_power)
+        end
+        _tah_ion_rf_phase_arrays!(arrays, history)
         heat.envelope === nothing || push!(arrays, heat.envelope.times, heat.envelope.gains)
-        phase.before === nothing || append!(arrays, phase.before)
     end
     return arrays
 end
@@ -199,7 +207,7 @@ function _tah_checkpoint_layout(saved, st::ToroidalAnnulusHybridPIC{T}) where {T
         throw(ArgumentError("annular checkpoint RF feedback phase differs"))
     (!bath || saved.pressure_bath isa _TAHPressureBathPhase) ||
         throw(ArgumentError("annular checkpoint pressure bath phase differs"))
-    (!ions || saved.ion_rf_phase isa _TAHIonRFPhase{T}) ||
+    (!ions || saved.ion_rf_phase isa _tah_ion_rf_phase_type(st.ion_rf_heating, T)) ||
         throw(ArgumentError("annular checkpoint ion RF phase differs"))
     saved.time isa T &&
         saved.step isa Int &&

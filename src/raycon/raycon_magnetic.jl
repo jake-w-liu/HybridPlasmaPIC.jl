@@ -492,8 +492,9 @@ function plasma_profiles(prob::RayconProblem, sflx::Real)
         n[k] = prob.n0[k] * p^prob.nb[k]
         T[k] = prob.t0[k] * pt^prob.nb[k]
     end
-    profile = prob.electron_profile
-    if profile !== nothing && first(profile.s) < s < last(profile.s)
+    for profile in (prob.electron_profile, prob.ion_profile)
+        profile === nothing && continue
+        first(profile.s) < s < last(profile.s) || continue
         k = profile.species
         i = searchsortedlast(profile.s, s)
         h = profile.s[i+1] - profile.s[i]
@@ -510,7 +511,7 @@ function plasma_profiles(prob::RayconProblem, sflx::Real)
         n[k] = exp(log(prob.n0[k]) + prob.nb[k] * log(1 - s^2 * prob.na[k]) + density_log_gain)
         T[k] = exp(log(prob.t0[k]) + prob.nb[k] * log(1 - s^2 * prob.ta[k]) + temperature_log_gain)
         all(isfinite, (n[k], T[k], dLNnds[k], dLNnds2[k])) && n[k] > 0 && T[k] > 0 ||
-            throw(ArgumentError("Raycon coupled electron profile is outside its represented range"))
+            throw(ArgumentError("Raycon coupled species profile is outside its represented range"))
     end
     return (; n, T, dLNnds, dLNnds2)
 end

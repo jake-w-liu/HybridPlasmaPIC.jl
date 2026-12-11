@@ -92,7 +92,7 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F,P<:Tuple}
     const fields::F
     const pressure_reservoir::P
     const rf_heating::Union{Nothing,_AnnulusRFSource{T}}
-    const ion_rf_heating::Union{Nothing,_TAHIonRFHeating{T}}
+    const ion_rf_heating::Union{Nothing,_TAHIonRFSource{T}}
     const material::Union{Nothing,_TAHMaterialPolicy{T}}
     const div_rtol::T
     const div_atol::T
@@ -118,7 +118,7 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F,P<:Tuple}
     rf_opening::T
     rf_feedback::Union{Nothing,_TAHRFFeedbackPhase}
     pressure_bath::Union{Nothing,_TAHPressureBathPhase}
-    ion_rf_phase::Union{Nothing,_TAHIonRFPhase{T}}
+    ion_rf_phase::Union{Nothing,_TAHIonRFPhaseState{T}}
     last_report::Union{Nothing,ToroidalAnnulusStepReport{T},_TAHMaterialReport{T}}
     last_endpoint::Union{Nothing,ToroidalAnnulusStageReport{T}}
     _busy::Threads.Atomic{Bool}
@@ -131,7 +131,7 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F,P<:Tuple}
         fields::F,
         pressure_reservoir::P,
         rf_heating::Union{Nothing,_AnnulusRFSource{T}},
-        ion_rf_heating::Union{Nothing,_TAHIonRFHeating{T}},
+        ion_rf_heating::Union{Nothing,_TAHIonRFSource{T}},
         material::Union{Nothing,_TAHMaterialPolicy{T}},
         div_rtol::T,
         div_atol::T,
@@ -157,7 +157,7 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F,P<:Tuple}
         rf_opening::T,
         rf_feedback::Union{Nothing,_TAHRFFeedbackPhase},
         pressure_bath::Union{Nothing,_TAHPressureBathPhase},
-        ion_rf_phase::Union{Nothing,_TAHIonRFPhase{T}},
+        ion_rf_phase::Union{Nothing,_TAHIonRFPhaseState{T}},
         last_report::Union{Nothing,ToroidalAnnulusStepReport{T},_TAHMaterialReport{T}},
         last_endpoint::Union{Nothing,ToroidalAnnulusStageReport{T}},
         busy::Threads.Atomic{Bool},
@@ -417,15 +417,20 @@ function _tah_owned_arrays(st)
     ions = st.ion_rf_heating
     if ions !== nothing
         reference = st._configuration.ion_rf_heating
-        phase = st.ion_rf_phase
-        push!(arrays, ions.node_power, reference.node_power, phase.opening_pending, phase.pending)
+        if ions isa _TAHIonRFFeedback
+            push!(arrays, ions.projection, reference.projection)
+            append!(arrays, ions.projection)
+            append!(arrays, reference.projection)
+        else
+            push!(arrays, ions.node_power, reference.node_power)
+        end
+        _tah_ion_rf_phase_arrays!(arrays, st.ion_rf_phase)
         if ions.envelope !== nothing
             push!(
                 arrays, ions.envelope.times, ions.envelope.gains, ions.envelope.prefix,
                 reference.envelope.times, reference.envelope.gains,
             )
         end
-        phase.before === nothing || append!(arrays, phase.before)
     end
     for (profile, reference) in zip(st.pressure_reservoir, st._configuration.pressure_reservoir)
         profile isa Matrix && push!(arrays, profile, reference)
@@ -473,7 +478,7 @@ function _tah_storage(st::ToroidalAnnulusHybridPIC{T}, species; values = true) w
         throw(ArgumentError("annular RF feedback phase differs from its source"))
     _tah_has_pressure_bath(st) == (st.pressure_bath isa _TAHPressureBathPhase) ||
         throw(ArgumentError("annular pressure bath phase differs from its contacts"))
-    (st.ion_rf_heating !== nothing) == (st.ion_rf_phase isa _TAHIonRFPhase{T}) ||
+    st.ion_rf_phase isa _tah_ion_rf_phase_type(st.ion_rf_heating, T) ||
         throw(ArgumentError("annular ion RF phase differs from its source"))
     species isa AbstractVector || throw(ArgumentError("annular species must be ordered"))
     Base.require_one_based_indexing(species)

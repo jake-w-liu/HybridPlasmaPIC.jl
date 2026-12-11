@@ -376,8 +376,8 @@ Weights are physical particle numbers. Electron density is `n = sum(q*w*S)/V`,
 resistive, hyperresistive, electron-inertia, collisional or electron heat
 conduction terms. [Raycon heating](RAYCON_ANNULUS_HEATING.md) can add an electron
 power profile through `rf_heating` and an endpoint ion receiver through
-`ion_rf_heating`. Both channels support scheduled power and finite launch
-capacity.
+`ion_rf_heating`. Both channels support scheduled power, finite launch
+capacity and opening-state Raycon feedback.
 
 CIC deposition and gather use the same tensor coefficients (folded radial
 endpoints, periodic angles) with no renormalization or charge repair. Each
@@ -659,6 +659,7 @@ The schema number is the sum of a base and offsets:
 | Finite electron-pressure bath on either face | +1344 |
 | [Prescribed Raycon ion receiver](RAYCON_ANNULUS_HEATING.md#prescribed-ion-heating) | +2688 |
 | Nonzero triangularity | +5376 |
+| [Raycon ion opening-state feedback](RAYCON_ANNULUS_HEATING.md#ion-heating-with-opening-state-feedback) | +10752 |
 
 Shaped raw checkpoints and archives bind the represented offsets, elongation,
 triangularity and mapped metric. Zero triangularity uses the corresponding

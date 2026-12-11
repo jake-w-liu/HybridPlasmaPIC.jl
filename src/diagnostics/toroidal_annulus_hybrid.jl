@@ -280,17 +280,24 @@ function _tah_pressure_bath_diagnostics(st, plasma_energy, material)
 end
 
 function _tah_ion_rf_diagnostics(st)
-    heat, phase = st.ion_rf_heating, st.ion_rf_phase
+    heat, history = st.ion_rf_heating, st.ion_rf_phase
+    phase = _tah_ion_rf_receiver(history)
     exposure = _tah_rf_delivered_exposure(heat, st.time, phase.elapsed)
     increment = _tah_rf_interval_exposure(heat, st.time, st.last_dt, phase.elapsed, phase.opening)
     last, total = phase.last_work, _tah_ion_rf_total(phase)
-    unabsorbed = heat.launch_power - heat.annulus_power - heat.outside_power
-    partition(amount) = (
+    partition(amount, shares) = (
         launched = amount * heat.launch_power,
-        mapped_absorption = amount * heat.annulus_power,
-        outside_absorption = amount * heat.outside_power,
-        unabsorbed_residual = amount * unabsorbed,
+        mapped_absorption = shares[1],
+        outside_absorption = shares[2],
+        unabsorbed_residual = shares[3],
     )
+    node_power, recent, cumulative = if history isa _TAHIonRFFeedbackPhase
+        (history.node_power, map(-, history.total, history.opening), history.total)
+    else
+        unabsorbed = heat.launch_power - heat.annulus_power - heat.outside_power
+        power = (heat.annulus_power, heat.outside_power, unabsorbed)
+        (heat.node_power, map(q -> increment * q, power), map(q -> exposure * q, power))
+    end
     receipt(work) = (
         ideal = work.ideal,
         stored = work.stored,
@@ -298,23 +305,35 @@ function _tah_ion_rf_diagnostics(st)
         cartesian_momentum_residual = work.momentum,
     )
     limit = heat.exposure_limit
-    return (
+    result = (
         population = heat.population,
         ray_species = heat.ray_species,
         deposition_scale = heat.calibration,
         gain_one_launch_power = heat.launch_power,
-        gain_one_node_power = heat.node_power,
+        gain_one_node_power = node_power,
         pending_energy = phase.pending,
         total_pending = sum(phase.pending),
         last_exposure = increment,
         cumulative_exposure = exposure,
-        last_partition = partition(increment),
-        cumulative_partition = partition(exposure),
+        last_partition = partition(increment, recent),
+        cumulative_partition = partition(exposure, cumulative),
         last_work = receipt(last),
         cumulative_work = receipt(total),
         launch_reservoir = limit === nothing ? nothing : (
             initial_energy = limit * heat.launch_power,
             remaining_energy = (limit - exposure) * heat.launch_power,
+        ),
+    )
+    history isa _TAHIonRFFeedbackPhase || return result
+    samples = map(_tah_ion_rf_si_samples(heat, history.moments)) do (n, ti, te)
+        (number_density_m3 = n, ion_temperature_kev = ti, electron_temperature_kev = te)
+    end
+    return merge(
+        result,
+        (
+            electron_ray_species = heat.ray.electron_species,
+            flux_surfaces = heat.ray.labels,
+            opening_density_and_temperatures = samples,
         ),
     )
 end

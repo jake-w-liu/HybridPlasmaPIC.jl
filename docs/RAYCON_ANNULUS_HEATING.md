@@ -275,9 +275,74 @@ applicable schema. Runtime qualification remains open for warm and cold
 loading, sparse release after depletion, coupled convergence and material
 restart with active wall and ion sources.
 
+## Ion heating with opening-state feedback
+
+```julia
+ion_rf = raycon_annulus_ion_heating(mesh, units, problem;
+    ion_species=2, population=1, ion_power=launch_power,
+    deposition_scale=calibrated_scale, launch_energy=capacity,
+    feedback=(flux_surfaces=covered_surfaces, blend_span=(s_lo, s_hi),
+              poloidal_samples=64),
+    s, theta, kr, kz)
+```
+
+Use one singly charged ion population and a Raycon problem with that ion
+and a singly charged electron. The prescribed species share the same
+`n0`, `na`, and `nb`; their prescribed temperatures can differ. Raycon uses
+its own prescribed electron mass in the dispersion. Use reference units
+representable in Float64 and set `units.e` to the Raycon problem's charge
+reference `problem.cnst.e`. Either annular grid precision is supported.
+
+This mode uses the existing Solovev surface projection. Each sampled
+poloidal point must lie in the annulus. At the accepted beginning of the
+step, the selected ion deposit supplies the represented CIC number
+`S0`, Cartesian first moment `S1`, and trace second moment `S2`.
+At each node with physical volume `V` these give
+
+```text
+n_i = S0/V
+p_i = m_i*(S2 − dot(S1,S1)/S0)/(3V)    when S0 > 0
+```
+
+The trace removes local bulk motion before averaging. Zero-support nodes
+contribute zero ion number and pressure. The sampled number and both
+sampled pressures must be strictly positive. The pressure moments and
+accepted electron pressure are averaged over the toroidal sectors and then
+projected onto each flux surface. Raycon receives the same quasineutral
+number density for ions and electrons. The two temperatures come from
+their respective surface pressure divided by surface number density.
+Density converts with `units.n0` to m⁻³, and temperature with
+`B0²/(1000*mu0*n0*e)` to keV. The scalar ion temperature represents the
+trace of the local velocity covariance in Raycon's thermal damping model.
+Logarithmic corrections join the prescribed profiles with the same
+piecewise quintic interpolation used by electron feedback.
+
+Each interval with positive delivered exposure traces once from these
+opening profiles. The latest node map supplies the ion receiver at the
+accepted integer-time endpoint. A zero-exposure interval skips tracing;
+the receiver can still release previously pending energy. The exact launch
+ledger separates mapped ion absorption, outside ion absorption, and the
+unallocated residual of the managed ion budget. The residual is a ledger
+quantity and includes any launch share outside the selected ion channel.
+The launch capacity, when enabled, caps the total debit before the receiver
+can consume it. Trace failures, excessive calibrated absorption, and
+physical step rejection leave the committed model and budget intact.
+
+Diagnostics include `opening_density_and_temperatures` and the latest
+gain-one power map. The opening samples and map are empty and `nothing`,
+respectively, on a zero-exposure interval. Raw and archive checkpoints bind
+the fixed geometry, species, reference units, calibration and complete launch
+settings. Replay uses the retained exact opening surface moments to
+reproduce the trace, verify its power map against the launch budget, and
+replay the receiver's endpoint kick. Feedback adds 10752 to the corresponding
+prescribed-ion schema. Independent qualification remains open for shifted
+and triangular surface sampling, controlled ion damping, zero-dose and
+depletion, and composed material restart.
+
 Source: [`src/raycon/annulus_heating.jl`](../src/raycon/annulus_heating.jl),
 [`src/raycon/annulus_feedback.jl`](../src/raycon/annulus_feedback.jl),
 [`src/raycon/annulus_ion_heating.jl`](../src/raycon/annulus_ion_heating.jl),
+[`src/raycon/annulus_ion_feedback.jl`](../src/raycon/annulus_ion_feedback.jl),
 [`src/models/toroidal_annulus_ion_rf.jl`](../src/models/toroidal_annulus_ion_rf.jl),
 [`src/electrons/annulus_rf_heating.jl`](../src/electrons/annulus_rf_heating.jl).
 Tests: [`test/test_raycon_annulus_power_envelope.jl`](../test/test_raycon_annulus_power_envelope.jl).

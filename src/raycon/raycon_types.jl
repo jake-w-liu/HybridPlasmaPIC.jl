@@ -51,6 +51,8 @@ struct _RayElectronProfile
     log_temperature_gain::Vector{Float64}
 end
 
+const _RayFluxProfile = _RayElectronProfile
+
 """
     RayconProblem(; eq, amass, acharge, n0, na, nb, t0, ta, tb, freq, kphi,
                     model=:cld2x2, cnst=RayconConstants())
@@ -80,15 +82,23 @@ struct RayconProblem
     kphi::Float64
     model::Symbol
     electron_profile::Union{Nothing,_RayElectronProfile}
+    ion_profile::Union{Nothing,_RayFluxProfile}
 end
 
 RayconProblem(cnst, eq, amass, acharge, n0, na, nb, t0, ta, tb, freq, omega, kphi, model) =
-    RayconProblem(cnst, eq, amass, acharge, n0, na, nb, t0, ta, tb, freq, omega, kphi, model, nothing)
+    RayconProblem(cnst, eq, amass, acharge, n0, na, nb, t0, ta, tb, freq, omega, kphi, model, nothing, nothing)
+
+RayconProblem(cnst, eq, amass, acharge, n0, na, nb, t0, ta, tb, freq, omega, kphi, model, profile) =
+    RayconProblem(cnst, eq, amass, acharge, n0, na, nb, t0, ta, tb, freq, omega, kphi, model, profile, nothing)
 
 function _with_electron_profile(prob::RayconProblem, profile::_RayElectronProfile)
+    return _with_flux_profiles(prob, profile, prob.ion_profile)
+end
+
+function _with_flux_profiles(prob::RayconProblem, electron::_RayFluxProfile, ion)
     return RayconProblem(
         prob.cnst, prob.eq, prob.amass, prob.acharge, prob.n0, prob.na, prob.nb, prob.t0,
-        prob.ta, prob.tb, prob.freq, prob.omega, prob.kphi, prob.model, profile,
+        prob.ta, prob.tb, prob.freq, prob.omega, prob.kphi, prob.model, electron, ion,
     )
 end
 
