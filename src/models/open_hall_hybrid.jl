@@ -319,22 +319,55 @@ struct _OpenHallBathHistory
     cumulative::_OpenHallBathLedger
 end
 
-struct _OpenHallElectronBath{F}
-    faces::F
-    history::Base.RefValue{Union{Nothing,_OpenHallBathHistory}}
+# The planar SSP path exchanges exact energy with finite reservoirs.
+# Cold reciprocal temperature has no finite entropy receipt.
+struct _OpenHallPlanarBathLedger
+    inward::NTuple{2,_OpenHallQ}
+    outward::NTuple{2,_OpenHallQ}
 end
 
+function _OpenHallPlanarBathLedger()
+    z = zero(_OpenHallQ)
+    return _OpenHallPlanarBathLedger((z, z), (z, z))
+end
+
+struct _OpenHallPlanarBathHistory
+    last::_OpenHallPlanarBathLedger
+    cumulative::_OpenHallPlanarBathLedger
+end
+
+function _open_hall_bath_add(a::_OpenHallPlanarBathLedger, b::_OpenHallPlanarBathLedger)
+    return _OpenHallPlanarBathLedger(map(+, a.inward, b.inward), map(+, a.outward, b.outward))
+end
+
+struct _OpenHallElectronBath{F,H}
+    faces::F
+    history::Base.RefValue{Union{Nothing,H}}
+end
+
+_open_hall_planar_bath(::_OpenHallElectronBath) = false
+_open_hall_planar_bath(::_OpenHallElectronBath{F,_OpenHallPlanarBathHistory}) where {F} = true
+_open_hall_empty_bath(::_OpenHallElectronBath) = _OpenHallBathLedger()
+_open_hall_empty_bath(::_OpenHallElectronBath{F,_OpenHallPlanarBathHistory}) where {F} =
+    _OpenHallPlanarBathLedger()
+_open_hall_bath_history(last::_OpenHallBathLedger, cumulative) =
+    _OpenHallBathHistory(last, cumulative)
+_open_hall_bath_history(last::_OpenHallPlanarBathLedger, cumulative) =
+    _OpenHallPlanarBathHistory(last, cumulative)
+
 _open_hall_bath_outward(::Nothing) = zero(_OpenHallQ)
-_open_hall_bath_outward(ledger::_OpenHallBathLedger) = sum(ledger.outward) - sum(ledger.inward)
-_open_hall_bath_face_work(ledger::_OpenHallBathLedger, side) =
+_open_hall_bath_outward(ledger::Union{_OpenHallBathLedger,_OpenHallPlanarBathLedger}) =
+    sum(ledger.outward) - sum(ledger.inward)
+_open_hall_bath_face_work(ledger::Union{_OpenHallBathLedger,_OpenHallPlanarBathLedger}, side) =
     ledger.outward[side] - ledger.inward[side]
-_open_hall_bath_storage_defect(::Nothing) = zero(_OpenHallQ)
+_open_hall_bath_storage_defect(::Union{Nothing,_OpenHallPlanarBathLedger}) = zero(_OpenHallQ)
 _open_hall_bath_storage_defect(ledger::_OpenHallBathLedger) =
     sum(ledger.represented_inward) + _open_hall_bath_outward(ledger)
 _open_hall_bath_last(::Nothing) = nothing
-_open_hall_bath_last(history::_OpenHallBathHistory) = history.last
+_open_hall_bath_last(history::Union{_OpenHallBathHistory,_OpenHallPlanarBathHistory}) = history.last
 _open_hall_bath_cumulative(::Nothing) = nothing
-_open_hall_bath_cumulative(history::_OpenHallBathHistory) = history.cumulative
+_open_hall_bath_cumulative(history::Union{_OpenHallBathHistory,_OpenHallPlanarBathHistory}) =
+    history.cumulative
 
 _open_hall_prescribed_heat(face) = face !== nothing && haskey(face, :outward_flux)
 _open_hall_affine_heat(face) = _open_hall_prescribed_heat(face) && face.outward_flux isa NamedTuple
@@ -481,10 +514,17 @@ function _open_hall_bath_faces(
     return all(isnothing, faces) ? nothing : faces
 end
 
-function _open_hall_make_bath(spec, ::Type{T}) where {T}
+function _open_hall_make_bath(spec, ::Type{T}; planar = false) where {T}
     faces = _open_hall_bath_faces(spec, T; allow_affine = true, allow_finite = true)
     faces === nothing && return nothing
-    return _OpenHallElectronBath(faces, Ref{Union{Nothing,_OpenHallBathHistory}}(nothing))
+    if planar
+        all(face -> face === nothing || _open_hall_finite_bath(face), faces) ||
+            throw(ArgumentError("open Hall planar donor boundary heat requires finite-capacity Robin faces"))
+        history = Ref{Union{Nothing,_OpenHallPlanarBathHistory}}(nothing)
+        return _OpenHallElectronBath{typeof(faces),_OpenHallPlanarBathHistory}(faces, history)
+    end
+    history = Ref{Union{Nothing,_OpenHallBathHistory}}(nothing)
+    return _OpenHallElectronBath{typeof(faces),_OpenHallBathHistory}(faces, history)
 end
 
 struct _OpenHallConduction{D,C}
@@ -603,7 +643,7 @@ const _OpenHallDonorWitness{D,T} = @NamedTuple{
     opening_velocity_x::Array{T,D},
 }
 
-const _OpenHallConductingDonorWitness{D,T} = @NamedTuple{
+const _OpenHallDensityDonorWitness{D,T} = @NamedTuple{
     opening_pressure::Array{T,D},
     opening_velocity_x::Array{T,D},
     opening_density::Array{T,D},
@@ -637,7 +677,7 @@ _open_hall_planar_witness(st) =
 _open_hall_planar_arrays(::Nothing) = ()
 _open_hall_planar_arrays(witness::_OpenHallDonorWitness) =
     (witness.opening_pressure, witness.opening_velocity_x)
-_open_hall_planar_arrays(witness::_OpenHallConductingDonorWitness) =
+_open_hall_planar_arrays(witness::_OpenHallDensityDonorWitness) =
     (witness.opening_pressure, witness.opening_velocity_x, witness.opening_density)
 _open_hall_bath_history(::Nothing) = nothing
 _open_hall_bath_history(bath::_OpenHallElectronBath) = bath.history[]
@@ -692,6 +732,7 @@ function _open_hall_thermal_config(thermal)
     bath = thermal.bath
     bath === nothing && return config
     policy =
+        _open_hall_planar_bath(bath) ? :finite_capacity_robin_planar_ssp43_v1 :
         _open_hall_has_finite_bath(bath) ? :finite_capacity_robin_sbp_face_v1 :
         _open_hall_has_relaxing_bath(bath) ? :relaxing_robin_sbp_face_v1 :
         _open_hall_has_affine_heat(bath) ? :affine_prescribed_robin_sbp_face_v1 :
@@ -735,17 +776,16 @@ function _open_hall_make_thermal(
         throw(ArgumentError("pressure controller tolerance disappears at grid precision"))
     A() = zeros(T, op.n)
     conduction = _open_hall_make_conduction(op, conductivity; planar)
-    bath = _open_hall_make_bath(bath_spec, T)
+    bath = _open_hall_make_bath(bath_spec, T; planar)
     thermostat = _open_hall_make_thermostat(op, thermostat_spec)
-    if planar && (bath !== nothing || thermostat !== nothing)
-        throw(ArgumentError("open Hall planar donor pressure requires insulated faces and no thermostat"))
-    end
+    planar && thermostat !== nothing &&
+        throw(ArgumentError("open Hall planar donor pressure does not support a thermostat"))
     donor = if !planar
         nothing
-    elseif conduction === nothing
+    elseif conduction === nothing && bath === nothing
         Ref{Union{Nothing,_OpenHallDonorWitness{D,T}}}(nothing)
     else
-        Ref{Union{Nothing,_OpenHallConductingDonorWitness{D,T}}}(nothing)
+        Ref{Union{Nothing,_OpenHallDensityDonorWitness{D,T}}}(nothing)
     end
     return _OpenHallThermal{D,T,typeof(conduction),typeof(bath),typeof(thermostat),typeof(donor)}(
         pressures,
@@ -1918,7 +1958,9 @@ nonnegative stored and inlet pressures are supported on a grid with singleton
 transverse axes. This donor SSP method uses the accepted longitudinal ion
 velocity throughout the field macro step. A positive scalar conductivity
 joins those stages as insulated Fourier diffusion using the same frozen
-density. The accepted pressure enters the ion kick and completed Ohm field.
+density. Finite-capacity Robin baths can join the same SSP stages to
+exchange exact heat with either planar end node. The accepted pressure
+enters the ion kick and completed Ohm field.
 Each inlet is sampled only when the electron velocity points into the domain.
 A positive scalar `electron_conductivity` adds isotropic temperature diffusion.
 A D-tuple sets separate nonnegative conductivities along the fixed grid axes.
@@ -2414,6 +2456,45 @@ function _open_hall_validate_conduction_history(history, step)
         )
     end
     return nothing
+end
+
+function _open_hall_validate_bath_history(
+    bath::_OpenHallElectronBath{F,_OpenHallPlanarBathHistory}, history, step,
+) where {F}
+    step isa Int && step >= 0 && history isa _OpenHallPlanarBathHistory ||
+        throw(ArgumentError("open Hall planar finite bath requires a completed heat history"))
+    last, total = history.last, history.cumulative
+    for side in 1:2
+        channels = (last.inward[side], last.outward[side], total.inward[side], total.outward[side])
+        _open_hall_finite_scalars(channels)
+        0 <= channels[1] <= channels[3] && 0 <= channels[2] <= channels[4] ||
+            throw(ArgumentError("invalid or unordered open Hall planar bath heat channels"))
+        if iszero(step) || bath.faces[side] === nothing
+            all(iszero, channels) ||
+                throw(ArgumentError("unadvanced or insulated open Hall planar bath carries heat"))
+        end
+        if step == 1
+            channels[1] == channels[3] && channels[2] == channels[4] ||
+                throw(ArgumentError("first open Hall planar bath step must equal its cumulative heat"))
+        end
+    end
+    _open_hall_planar_bath_opening(bath, history)
+    return nothing
+end
+
+# The accepted current and previous reservoir energies have one owner:
+# the initial finite inventory and the respective cumulative heat receipt.
+function _open_hall_planar_bath_opening(bath, history)
+    closing = _open_hall_finite_bath_energies(bath, history.cumulative)
+    opening = ntuple(Val(2)) do side
+        energy = closing[side]
+        energy === nothing && return nothing
+        start = energy - _open_hall_bath_face_work(history.last, side)
+        energy > 0 && start > 0 ||
+            throw(ArgumentError("open Hall planar finite bath needs positive accepted energies"))
+        start
+    end
+    return (; opening, closing)
 end
 
 function _open_hall_validate_bath_history(bath, history, step)
@@ -3191,7 +3272,12 @@ function _open_hall_rk4!(
 )
     w, op, thermal = st.work, st.op, st.thermal
     planar = donor_geometry !== nothing
-    donor = planar ? _open_hall_planar_pressure_step(st, pressure_in, h, donor_geometry) : nothing
+    donor = planar ?
+            _open_hall_planar_pressure_step(st, pressure_in, h, donor_geometry, bath_opening) :
+            nothing
+    # The planar bath is advanced with the donor pressure. The magnetic
+    # stages do not take a second reservoir step.
+    planar && (bath_opening = nothing)
     k = w.rates
     evolve_rk4 = thermal !== nothing && !planar
     rates = evolve_rk4 ? thermal.rates : (nothing, nothing, nothing, nothing)
@@ -3260,7 +3346,9 @@ function _open_hall_rk4!(
     if planar
         return (
             field = ledger, thermal = donor.ledger, conduction = get(donor, :conduction, nothing),
-            bath = nothing, bath_energy = nothing, thermostat = nothing,
+            bath = get(donor, :bath, nothing),
+            bath_energy = get(donor, :bath_energy, nothing),
+            thermostat = nothing,
         )
     end
     thermal_powers = map(p -> p.thermal, powers)
@@ -3285,14 +3373,14 @@ function _open_hall_rk4!(
     return (; field = ledger, thermal = heat, conduction, bath, bath_energy, thermostat)
 end
 
-function _open_hall_bath_pressure_scales(st, bath, energies)
+function _open_hall_bath_pressure_scales(st, bath, energies, opening_density = st.fields.n)
     energies === nothing && return nothing
     Q = _exact_rational
     # n_max E_b/C has pressure units, so the existing pressure tolerances apply.
     return ntuple(Val(2)) do side
         energies[side] === nothing && return nothing
         ix = side == 1 ? 1 : st.op.n[1]
-        density = maximum(selectdim(st.fields.n, 1, ix))
+        density = maximum(selectdim(opening_density, 1, ix))
         Q(density) / Q(bath.faces[side].heat_capacity)
     end
 end
@@ -3317,29 +3405,53 @@ function _open_hall_pressure_gate(thermal, opening, coarse, fine)
     return discrepancy, Q(thermal.atol) + Q(thermal.rtol) * scale
 end
 
+_open_hall_planar_needs_density(st) =
+    _open_hall_conduction(st) !== nothing || _open_hall_electron_bath(st) !== nothing
+
 function _open_hall_planar_geometry(st, velocity, density)
     transport = _open_hall_pressure_transport_geometry(st.op, velocity)
+    if !_open_hall_planar_needs_density(st)
+        return (transport = transport, diffusion = nothing, bath = nothing)
+    end
+    Q = _exact_rational
+    area = prod(Q, Base.tail(st.op.dx))
+    gamma_minus_one = Q(st.model.closure.γ) - 1
+    # Multiply Uᵢ by this inverse capacity to recover Θᵢ without
+    # dividing by pressure or temperature, including at a cold node.
+    inverse_capacity = map((V, n) -> gamma_minus_one / (V * Q(n)), transport.volume, density)
     conduction = _open_hall_conduction(st)
     diffusion = if conduction === nothing
         nothing
     else
-        Q = _exact_rational
-        area = prod(Q, Base.tail(st.op.dx))
         conductance = Q(conduction.coefficient) * area / Q(st.op.dx[1])
-        pressure_scale = conductance * (Q(st.model.closure.γ) - 1)
-        # Uᵢ times this coefficient is KΘᵢ. The capacity Vᵢnᵢ/(γ−1)
-        # uses the same frozen density and SBP volume as the macro step.
-        map((V, n) -> pressure_scale / (V * Q(n)), transport.volume, density)
+        map(c -> conductance * c, inverse_capacity)
     end
-    return (; transport, diffusion)
+    bath = _open_hall_electron_bath(st)
+    bath_faces = if bath === nothing
+        nothing
+    else
+        ntuple(Val(2)) do side
+            face = bath.faces[side]
+            face === nothing && return nothing
+            node = side == 1 ? 1 : st.op.n[1]
+            conductance = Q(face.coefficient) * area
+            return (
+                node = node,
+                plasma_loss = conductance * inverse_capacity[node],
+                reservoir_loss = conductance / Q(face.heat_capacity),
+            )
+        end
+    end
+    return (transport = transport, diffusion = diffusion, bath = bath_faces)
 end
 
-function _open_hall_planar_pressure_step(st, pressure, h, geometry)
+function _open_hall_planar_pressure_step(st, pressure, h, geometry, bath_opening)
     gamma = st.model.closure.γ
     gamma_minus_one = _exact_rational(gamma) - 1
     inflow = map(p -> _exact_rational(p) / gamma_minus_one, st.thermal.faces)
     return _open_hall_pressure_transport_step(
         st.op, pressure, h, gamma, inflow, geometry.transport, geometry.diffusion,
+        geometry.bath, bath_opening,
     )
 end
 
@@ -3352,16 +3464,15 @@ function _open_hall_validate_planar_witness(st::OpenHallHybrid{D,T}, witness, st
             throw(ArgumentError("open Hall inactive donor pressure phase carries an opening witness"))
         return nothing
     end
-    conduction = _open_hall_conduction(st)
-    required = conduction === nothing ? _OpenHallDonorWitness{D,T} :
-               _OpenHallConductingDonorWitness{D,T}
+    needs_density = _open_hall_planar_needs_density(st)
+    required = needs_density ? _OpenHallDensityDonorWitness{D,T} : _OpenHallDonorWitness{D,T}
     witness isa required ||
         throw(ArgumentError("open Hall planar donor pressure needs its latest opening witness"))
     _mixed_array(witness.opening_pressure, st.op, "open Hall opening donor pressure"; finite = true)
     _mixed_array(witness.opening_velocity_x, st.op, "open Hall opening donor velocity"; finite = true)
     all(>=(zero(T)), witness.opening_pressure) ||
         throw(ArgumentError("open Hall donor witness pressure must be nonnegative"))
-    if conduction !== nothing
+    if needs_density
         density = witness.opening_density
         _mixed_array(density, st.op, "open Hall opening donor density"; finite = true)
         floor = _open_hall_physics(st.model, T)
@@ -3376,7 +3487,7 @@ function _open_hall_validate_planar_witness(st::OpenHallHybrid{D,T}, witness, st
 end
 
 function _open_hall_replay_planar_pressure(
-    st, witness, closing, h, report, history, conduction_history,
+    st, witness, closing, h, report, history, conduction_history, bath_history,
 )
     witness === nothing && return nothing
     opening = witness.opening_pressure
@@ -3388,15 +3499,22 @@ function _open_hall_replay_planar_pressure(
     geometry = _open_hall_planar_geometry(st, (velocity, velocity, velocity), density)
     conduction = _open_hall_conduction(st)
     heat = conduction === nothing ? nothing : _open_hall_empty_conduction(conduction, st.op)
+    bath = _open_hall_electron_bath(st)
+    bath_phase = bath === nothing ? nothing : _open_hall_planar_bath_opening(bath, bath_history)
+    bath_energy = bath_phase === nothing ? nothing : bath_phase.opening
+    bath_scales = _open_hall_bath_pressure_scales(st, bath, bath_energy, density)
+    bath_ledger = bath === nothing ? nothing : _open_hall_empty_bath(bath)
     delta, half = _open_hall_pair_duration(h, report.level)
     accepted = opening
     ledger = _OpenHallThermalLedger()
     error = tolerance = zero(_OpenHallQ)
     for _ in 1:report.segments
         coarse, first, fine = try
-            a = _open_hall_planar_pressure_step(st, accepted, delta, geometry)
-            b = _open_hall_planar_pressure_step(st, accepted, half, geometry)
-            c = _open_hall_planar_pressure_step(st, b.pressure, half, geometry)
+            a = _open_hall_planar_pressure_step(st, accepted, delta, geometry, bath_energy)
+            b = _open_hall_planar_pressure_step(st, accepted, half, geometry, bath_energy)
+            c = _open_hall_planar_pressure_step(
+                st, b.pressure, half, geometry, get(b, :bath_energy, nothing),
+            )
             a, b, c
         catch err
             err isa _OpenHallRetry || rethrow()
@@ -3415,6 +3533,17 @@ function _open_hall_replay_planar_pressure(
                 heat, _open_hall_conduction_add(first.conduction, fine.conduction),
             )
         end
+        if bath !== nothing
+            discrepancy = _open_hall_bath_discrepancy(
+                st.thermal, bath_scales, bath_energy, coarse.bath_energy, fine.bath_energy,
+            )
+            discrepancy === nothing ||
+                throw(ArgumentError("open Hall checkpoint donor replay failed bath discrepancy gate"))
+            bath_ledger = _open_hall_bath_add(
+                bath_ledger, _open_hall_bath_add(first.bath, fine.bath),
+            )
+            bath_energy = fine.bath_energy
+        end
         accepted = fine.pressure
     end
     isequal(accepted, closing) &&
@@ -3429,6 +3558,12 @@ function _open_hall_replay_planar_pressure(
         heat.forward == expected.forward && heat.backward == expected.backward ||
             throw(ArgumentError("open Hall checkpoint face heat differs from its donor replay"))
     end
+    if bath !== nothing
+        expected = bath_history.last
+        bath_ledger.inward == expected.inward && bath_ledger.outward == expected.outward &&
+            bath_energy == bath_phase.closing ||
+            throw(ArgumentError("open Hall checkpoint reservoir energies or heat differ from donor replay"))
+    end
     return nothing
 end
 
@@ -3440,12 +3575,13 @@ function _open_hall_field_flow!(st, h)
     conduction = _open_hall_conduction(st)
     centered_conduction = planar === nothing ? conduction : nothing
     bath = _open_hall_electron_bath(st)
-    source_clock = _open_hall_has_timed_heat(bath) ? st.source_elapsed : nothing
+    centered_bath = planar === nothing ? bath : nothing
+    source_clock = _open_hall_has_timed_heat(centered_bath) ? st.source_elapsed : nothing
     thermostat = _open_hall_thermostat(st)
     strict_heat_bound =
-        thermostat !== nothing || _open_hall_has_robin_heat(bath) ||
+        thermostat !== nothing || _open_hall_has_robin_heat(centered_bath) ||
         _open_hall_aligned_conduction(centered_conduction)
-    heat_rowsum = _open_hall_heat_rowsum(st, centered_conduction, bath)
+    heat_rowsum = _open_hall_heat_rowsum(st, centered_conduction, centered_bath)
     bath_initial = _open_hall_finite_bath_energies(
         bath,
         _open_hall_bath_cumulative(_open_hall_bath_history(bath)),
@@ -3479,7 +3615,7 @@ function _open_hall_field_flow!(st, h)
         heat = thermal === nothing ? nothing : _OpenHallThermalLedger()
         conduction_receipt =
             conduction === nothing ? nothing : _open_hall_empty_conduction(conduction, st.op)
-        bath_receipt = bath === nothing ? nothing : _OpenHallBathLedger()
+        bath_receipt = bath === nothing ? nothing : _open_hall_empty_bath(bath)
         thermostat_receipt = thermostat === nothing ? nothing : _OpenHallThermostatLedger()
         bath_opening = bath_initial
         error = tolerance = pressure_error = pressure_tolerance = zero(_OpenHallQ)
@@ -3683,9 +3819,12 @@ function init!(st::OpenHallHybrid{D,T}, species = st.owners) where {D,T}
         )
         _open_hall_source_values(st, source, prepared, 0)
         bath = _open_hall_electron_bath(st)
-        bath_history =
-            bath === nothing ? nothing :
-            _OpenHallBathHistory(_OpenHallBathLedger(), _OpenHallBathLedger())
+        bath_history = if bath === nothing
+            nothing
+        else
+            empty = _open_hall_empty_bath(bath)
+            _open_hall_bath_history(empty, empty)
+        end
         _open_hall_validate_bath_history(bath, bath_history, 0)
         thermostat = _open_hall_thermostat(st)
         empty_thermostat = _OpenHallThermostatLedger()
@@ -3780,8 +3919,8 @@ function step!(st::OpenHallHybrid{D,T}, species::AbstractVector, dt::Real) where
                 opening_pressure = copy(st.fields.pe),
                 opening_velocity_x = copy(st.fields.ui[1]),
             )
-            _open_hall_conduction(st) === nothing ? opening :
-                merge(opening, (opening_density = copy(st.fields.n),))
+            _open_hall_planar_needs_density(st) ?
+                merge(opening, (opening_density = copy(st.fields.n),)) : opening
         end
         _open_hall_validate_planar_witness(st, planar_witness, next_step)
         force, endpoint = st.work.force, st.work.endpoint
@@ -3893,10 +4032,9 @@ function step!(st::OpenHallHybrid{D,T}, species::AbstractVector, dt::Real) where
         else
             previous = bath.history[]
             receipt = field.bath
-            previous isa _OpenHallBathHistory && receipt isa _OpenHallBathLedger || throw(
-                ArgumentError("open Hall electron bath requires its prior and staged receipts"),
-            )
-            _OpenHallBathHistory(receipt, _open_hall_bath_add(previous.cumulative, receipt))
+            previous !== nothing && typeof(receipt) === typeof(previous.last) ||
+                throw(ArgumentError("open Hall electron bath requires its prior and staged receipts"))
+            _open_hall_bath_history(receipt, _open_hall_bath_add(previous.cumulative, receipt))
         end
         _open_hall_validate_bath_history(bath, bath_history, next_step)
         thermostat = _open_hall_thermostat(st)

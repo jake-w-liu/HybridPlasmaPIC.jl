@@ -4,7 +4,7 @@
 default. Evolving electrons carry scalar pressure for an ideal massless gas
 and support interior conduction and heat exchange through the two open x faces.
 The planar donor policy admits cold electron pressure, including with
-insulated scalar heat diffusion.
+scalar heat diffusion and finite-capacity Robin face heat.
 
 ```julia
 physics = HybridModel(EvolvingElectrons(5 / 3); η = 0, ηH = 0, de2 = 0)
@@ -108,8 +108,9 @@ compression, and a stationary velocity leaves the opening pressure intact.
 Set `electron_pressure_transport=:planar_donor` with `EvolvingElectrons` on
 a mixed grid shaped `(nx,1)` or `(nx,1,1)`. Initial and inlet pressures may
 be zero. Density must still meet the ordinary positive floor admission. A scalar
-`electron_conductivity` adds insulated Fourier diffusion. Keep face heat
-and the volumetric thermostat disabled for this pressure policy.
+`electron_conductivity` adds Fourier diffusion through the internal faces.
+Finite-capacity Robin baths can exchange heat at either open face. The
+volumetric thermostat uses the centered pressure policy.
 
 The singleton derivatives are exactly zero. Thus `Jx=0`, and the electron
 normal velocity is the longitudinal ion velocity accepted at the previous
@@ -151,7 +152,8 @@ energy per time.
 Each SSP Euler leg transfers `δ K(Θᵢ−Θᵢ₊₁)` from node i to node i+1.
 The amount is subtracted at one endpoint and added at the other.
 The transfer is well-defined when one or both endpoints are cold.
-There is no conductive transfer through the two open x faces.
+The scalar diffusion operator owns the internal faces. The separate
+finite bath law controls any x boundary heat.
 
 Let `mᵢ` be the number of internal faces at node i. The combined row
 admission for each leg is
@@ -177,6 +179,38 @@ rounding is included in the common signed `rk_defect`. The cold policy
 accounts for energy. It carries no entropy receipt because a warm-to-cold
 face has singular reciprocal-temperature entropy production.
 
+### Finite-capacity planar Robin face
+
+Use `(coefficient=g, temperature=Θ0, heat_capacity=C_b)` on either face
+and `nothing` to insulate the other. Each finite bath starts with
+`E_b=C_b Θ0>0`. At the adjacent SBP endpoint with heat capacity
+`Cᵢ=Vᵢnᵢ/(γ−1)`, the gas receives
+
+```text
+W = G(E_b/C_b − Uᵢ/Cᵢ),    G = A g
+```
+
+and the bath receives the exact opposite power. An Euler leg of duration
+`δ` adds `δW` to the gas node and subtracts it from the reservoir.
+The same leg adds `δG/Cᵢ` to the joint plasma transport and diffusion
+row bound. The reservoir requires `δG/C_b < 1` so its own contribution
+stays strictly positive even with a cold plasma endpoint.
+
+The SSP pressure and bath use the same opening, midpoint, endpoint and
+blended-midpoint stage inputs within each segment. Both use the same
+convex blend. The finite bath is autonomous, so stage time enters through
+the step duration and the staged gas and bath energies. The controller
+compares the coarse and fine bath energy scaled by `nᵢ/C_b`, alongside
+the pressure discrepancy. Only the accepted two-half path contributes
+heat to the receipts.
+
+`electron_pressure.bath.history` gives separate exact inward and
+outward energy by face. Finite bath energy equals its initial inventory
+plus cumulative outward minus inward heat. The stage exchange can warm
+an electron node at zero temperature. The planar receipt measures energy
+without a reciprocal-temperature entropy calculation. Pressure rounding
+belongs to the common signed `rk_defect`; the bath energy remains exact.
+
 ## Thermal ledger and restart
 
 `electron_pressure.history` holds `last` and `cumulative` exact ledgers with
@@ -198,13 +232,15 @@ Checkpoints and archives store the thermal configuration, pressure and its
 histories. Restore checks pressure admission and the thermal balances
 before publishing. The planar donor payload also stores the opening
 pressure and frozen longitudinal velocity of the latest accepted step.
-With active scalar heat it also stores the opening density. Restore
-replays the accepted subdivision and checks the endpoint, pressure
-tolerance and thermal work, including both directions of face heat when
-present. The first matching schema in the table applies.
+With active scalar diffusion or finite face heat it also stores the
+opening density. Restore reconstructs each bath's opening energy from the
+initial inventory and cumulative-minus-latest heat. It replays the accepted
+subdivision and checks the pressure, controller tolerances and work,
+including the outgoing and incoming bath receipts and final bath energy. The first matching schema in the table applies.
 
 | Configuration | CIC | TSC |
 |---|---|---|
+| Planar donor pressure with finite-capacity faces, including optional scalar diffusion | 85 | 86 |
 | Planar donor pressure with scalar diffusion | 67 | 74 |
 | Planar adiabatic donor pressure | 66 | 73 |
 | Finite-capacity Robin face | 21 | 22 |
@@ -219,7 +255,8 @@ present. The first matching schema in the table applies.
 | Evolving pressure, no conduction or face heat | 2 | 9 |
 | Isothermal | 1 | 8 |
 
-Zero conductivity selects the adiabatic donor schema for planar pressure.
+On the planar grid with insulated faces, zero conductivity selects the
+adiabatic donor schema.
 An active volumetric thermostat adds 32 to the selected centered
 evolving-pressure schema and saves its signed work history. The general restart contract is in [Open Hall hybrid](OPEN_HALL_HYBRID.md).
 
@@ -393,9 +430,11 @@ bound is strict. A relaxing bath uses
 `Θb(t) = (τ Θ0 + t Θ∞)/(τ + t)` at the exact source time of each stage; it
 reaches the halfway temperature at `t = τ`.
 
-**Finite-capacity Robin.** One well-mixed bath spans a complete x face in the
-serial model. `C` is its total heat capacity in normalized energy per unit
-temperature. The seed temperature `Θ0` and `C` must be positive and finite
+**Finite-capacity Robin with centered pressure.** One well-mixed bath spans
+a complete x face in the serial model. The planar SSP policy is described
+[above](#finite-capacity-planar-robin-face). `C` is its total heat capacity in
+normalized energy per unit temperature. The seed temperature `Θ0` and
+`C` must be positive and finite
 at grid precision. For each face node the inward plasma power is the same
 Robin power `W_i = A g (Θb − Θ_i)`. The bath exchanges exactly its opposite:
 
@@ -431,7 +470,7 @@ and fine half samples its own stage times; the net ideal outward heat over
 area. The [native-pencil solver](DISTRIBUTED_MIXED_HALL_PIC.md#affine-electron-heat-flux)
 supports the affine and relaxing forms.
 
-**Diagnostics.** `electron_pressure.bath` reports `faces`, `history`
+**Centered-pressure diagnostics.** `electron_pressure.bath` reports `faces`, `history`
 (`last`/`cumulative` with per-face `inward`, `outward`, `represented_inward`,
 plus `ideal_joint_entropy` and `represented_joint_entropy`),
 `last_net_outward`, `cumulative_net_outward` and the storage defects
@@ -454,6 +493,8 @@ still need runtime qualification. The standalone and coupled planar
 warm/cold paths need independent pressure and work comparisons. A
 stationary planar state with one cold node next to a warm node gives a
 direct scalar diffusion and pairwise heat oracle. The coupled cases also
-need ion-force, checkpoint replay and controller rollback checks.
-Coupled cold fronts with resolved transverse axes, cold boundary heat,
-cold state-dependent conduction and sheath laws remain open.
+need ion-force, checkpoint replay and controller rollback checks. Planar
+finite-bath qualification should compare an isolated bath and cold gas node,
+simultaneous two-face exchange, the joint loss bounds and bath replay.
+Coupled cold fronts with resolved transverse axes, cold state-dependent
+conduction and sheath laws remain open.

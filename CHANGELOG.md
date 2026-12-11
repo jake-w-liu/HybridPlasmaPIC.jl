@@ -41,6 +41,8 @@ records which capabilities have test and CI evidence, and the
   in planar geometry with singleton transverse axes (CIC schema 66, TSC 73).
   The same pressure stages support insulated scalar heat diffusion through
   cold nodes with exact face receipts and latest-interval replay (67/74).
+  Finite-capacity Robin baths exchange heat in the same positive pressure
+  stages and replay both the plasma and reservoir phase (85/86).
   The standalone pressure step also adds positive donor
   stages and exact enthalpy work. [Open Hall](docs/OPEN_HALL_HYBRID.md) · [Evolving pressure](docs/OPEN_HALL_EVOLVING_PRESSURE.md)
 - Adaptive Yee hybrid: field-aligned thermal transport and per-leaf

@@ -242,7 +242,7 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
         )
         _open_hall_replay_planar_pressure(
             st, planar_witness, fields.pe, s.last_dt, s.last_report, s.thermal_history,
-            conduction_history,
+            conduction_history, bath_history,
         )
         _open_hall_complete_fields!(st, fields)
         for name in (:E, :J, :gradp, :ninv)
