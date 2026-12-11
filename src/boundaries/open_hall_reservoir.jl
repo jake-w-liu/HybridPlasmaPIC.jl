@@ -72,9 +72,22 @@ function _open_hall_ballistic(position, velocity, age, lengths::NTuple{D,T}) whe
         exit_time = (boundary - x) / vx
         0 <= exit_time <= age && return (face = face, position = nothing)
     end
-    endpoint = ntuple(Val(D)) do d
-        value = _particle_coordinate_native(Q(position[d]), Q(velocity[d]), age)
-        d > 1 && (value = mod(value, Q(lengths[d])))
+    normal_end = _particle_coordinate_native(x, vx, age)
+    endpoint = _open_hall_ballistic_coordinates(position, velocity, age, lengths, normal_end)
+    return (face = 0, position = endpoint)
+end
+
+function _open_hall_ballistic_coordinates(
+    position, velocity, age, lengths::NTuple{D,T}, normal_end,
+) where {D,T}
+    Q = _exact_rational
+    return ntuple(Val(D)) do d
+        value = if d == 1
+            normal_end
+        else
+            displacement = _particle_coordinate_native(Q(position[d]), Q(velocity[d]), age)
+            mod(displacement, Q(lengths[d]))
+        end
         stored = _from_exact(T, value)
         isfinite(stored) || throw(
             ArgumentError("open Hall retained ballistic coordinate exceeds its finite range"),
@@ -84,7 +97,6 @@ function _open_hall_ballistic(position, velocity, age, lengths::NTuple{D,T}) whe
             throw(ArgumentError("open Hall retained coordinate crosses its physical domain"))
         return stored
     end
-    return (face = 0, position = endpoint)
 end
 
 function _open_hall_put_particle!(ps, p, position, velocity, weight, id, tag)

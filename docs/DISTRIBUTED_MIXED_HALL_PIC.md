@@ -2,9 +2,9 @@
 
 `distributed_mixed_hall_pic` advances a D2 or D3 hybrid PIC state on CPU MPI
 pencils. Each rank stores complete SBP x lines for one transverse tile and the
-ions in that tile. The two x faces absorb outgoing ions and can inject
-Maxwellian fluxes; transverse motion is periodic and may cross any number of
-pencil boundaries. The field advance and boundary laws are those of the
+ions in that tile. Each x face can absorb outgoing ions or reflect them
+specularly. Absorbing faces can inject Maxwellian ion fluxes. Transverse
+motion is periodic and may cross any number of pencil boundaries. The field advance and boundary laws are those of the
 [fixed-moment operators](DISTRIBUTED_MIXED_HALL_OPERATORS.md); the serial
 counterpart is [open Hall PIC](OPEN_HALL_HYBRID.md).
 
@@ -46,6 +46,8 @@ Keywords:
   [fixed-moment API](DISTRIBUTED_MIXED_HALL_OPERATORS.md#coupled-scalar-electron-pressure).
 - `electron_temperature_relaxation` sets a volumetric thermostat for
   evolving electrons.
+- `ion_boundary` selects `:absorbing` or `:specular` separately on the low
+  and high x faces. Both default to `:absorbing`.
 - `sources`, `reservoir_seed`, `namespaces`, `max_births`, `max_particles`,
   `max_draws`, `source_flux_profiles`: ion injection (below).
 - `max_levels`, `field_rtol`, `field_atol`, `pressure_rtol`,
@@ -61,11 +63,40 @@ Particles belong to the rank that owns their lower-cell node, for either
 shape. Both shapes fold stencil weights onto the two physical x endpoints and
 wrap transversely; a folded entry adds to its endpoint even when another
 stencil entry has the same index. Migration wraps transverse coordinates.
-x must stay in `[0, Lx]`: the step removes exiting ions first, and any
-remaining x outside that interval is rejected on every rank. Each moment deposit sends one packet (charge plus
+The boundary drift completes before migration. The retained x coordinates
+must lie in `[0, Lx]`, including reflected contacts stored on an endpoint. Each moment deposit sends one packet (charge plus
 three charge-weighted velocity components) per receiving rank, sums exactly,
 divides by the nodal volume `Hx[i]*dy` (2D) or `Hx[i]*dy*dz` (3D), and
 rounds once. E and B gathers share one remote-node request.
+
+### Stationary specular ion walls
+
+For example, set `ion_boundary=(:specular, :absorbing)` on every rank to
+reflect ions at the low x face and keep the high face open. A reflecting
+face requires zero represented injector rate. Each face keeps its separate
+magnetic and electron heat settings.
+
+The wall uses the post-Boris velocity. Exact normal displacement decides
+whether the particle reaches a face, including contact at the end of the
+interval and an outward trajectory starting on a face. A grazing particle
+with zero normal speed has no contact. A reflection flips only the normal
+velocity, which preserves kinetic energy and tangential momentum exactly.
+Two reflecting faces support arbitrarily many hits by folding the exact
+displacement and counting alternating contacts. At a final-time hit the
+accepted state carries the inward velocity. With one reflecting face a
+particle can subsequently leave through the opposite absorbing face in the
+same step.
+
+`report.ion_wall` holds an exact receipt for each species and face.
+`normal_impulse` is the impulse **to the wall** in x, negative at the low
+face and positive at the high face. Particle momentum gains its opposite.
+`contacts` counts all reflections. For a retained reflected particle the
+signed and absolute differences between stored and exact normal position
+are assigned to its last reflecting face. Normal position rounds once.
+The velocity flip has zero rounding and the stationary wall does zero work.
+Absorbing exits carry their actual outgoing velocity and energy in
+`report.exits`. The global balance adds birth and kick momentum and
+subtracts wall impulse before comparing with retained plus exiting momentum.
 
 ### Affine electron heat flux
 
@@ -153,8 +184,8 @@ Each step follows the serial synchronous, first-order order:
    moments held fixed.
 2. Ohm's law gives E at the new field phase; E and B are gathered at the
    starting ion positions.
-3. Boris kick, then a full-step ballistic drift. An ion that reaches an x face
-   by the end of the step exits.
+3. Boris kick, then a full-step ballistic drift through the configured x
+   face laws.
 4. Survivors migrate to their new owners and give the new moments and Ohm
    field.
 
@@ -240,8 +271,11 @@ same Julia version and platform). Policy tag:
 `:represented_face_flux_xoshiro_by_particle_id_v1`. The sampler draws the
 inward flux-weighted normal speed, an age uniform in `[0, h)`, transverse
 position and two tangential normal variates. A newborn drifts ballistically
-over its age without a field kick, wraps transversely and is absorbed at its
-first x exit.
+over its age without a field kick and wraps transversely. If it reaches
+a specular face it reflects and can return to the absorbing injection
+face before the age expires. Newborn reflections enter the same wall
+receipt as existing particles. Births record the sampled momentum and
+exits record the outgoing momentum.
 
 Caps apply to the planned births and to old count plus births, and the global
 draw total is checked before publication. A step with no births advances the
@@ -299,15 +333,18 @@ numbers:
 | +96 (97–192) | saturated field-aligned heat (binds `electron_mass` and `alpha`) |
 | +192 (193–384) | finite-capacity Robin bath with exact heat history |
 | +512 | volumetric temperature relaxation with global profile and exact cumulative work |
+| +1024 | active specular ion wall with a bound face policy and exact latest wall receipt |
 
 The destination's controls select its exact schema. Restore checks the face
 carries and birth counts against the exact integrated flux, global ID
 uniqueness, the controller level and gates, the affine heat quadrature,
 and the opening and closing finite bath energies derived from face work.
 With a thermostat it also checks the profile, its interval bound,
-and the latest and cumulative signed work. A repartitioned destination
-binds the same global thermostat configuration and uses its new owned
-logical ranges. Restore reads B and evolved pressure, rebuilds
+and the latest and cumulative signed work. For specular ions the parser
+checks the declared face law, contact and rounding bounds, and exact
+momentum closure with the signed wall impulse. A repartitioned destination
+retains this global receipt and uses its new logical ranges for any
+thermostat profile. Restore reads B and evolved pressure, rebuilds
 the moments, Ohm E, J and isothermal pressure, then checks the ion inventory,
 endpoint energies and magnetic constraints before publishing.
 
@@ -319,4 +356,6 @@ is published. Files use trusted Julia `Serialization`.
 
 ## Scope
 
-Not supported: finite material walls and GPU execution.
+Material wall dynamics, sheath coupling and GPU execution remain open.
+MPI qualification of specular ions needs endpoint ties, multi-hit drifts,
+mixed faces with newborn return exits, rollback and changed-layout restart.

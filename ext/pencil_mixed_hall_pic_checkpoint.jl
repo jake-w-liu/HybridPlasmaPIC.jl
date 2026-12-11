@@ -131,6 +131,18 @@ function _mixed_pic_checkpoint_config(sim::_DistributedMixedHallPIC)
             thermostat_policy = :volumetric_temperature_relaxation_sbp_rk4_v1,
         ))
     end
+    if sim.ion_boundary !== nothing
+        policy = _mixed_pencil_ion_boundary(sim.ion_boundary)
+        base = merge(
+            base,
+            (
+                schema = base.schema + 1024,
+                phase_policy = :projected_integer_fields_fixed_ion_face_boris_then_drift,
+                ion_boundary = policy,
+                ion_wall_policy = :stationary_axial_specular_exact_drift_v1,
+            ),
+        )
+    end
     controller = sim.controller
     controller === nothing && return base
     # The controller adds 48 in both the unsaturated and saturated ranges.
@@ -487,6 +499,8 @@ function _mixed_pic_checkpoint_phase(record, sim, species)
     )
     config === nothing ||
         (report_keys = (report_keys..., :born, :ion_energy_injected, :reservoir_draws))
+    walls = sim.ion_boundary
+    walls === nothing || (report_keys = (report_keys..., :ion_wall))
     _mixed_pic_checkpoint_keys(data, report_keys)
     field = _mixed_pic_checkpoint_field(data.field, sim, time, step, heat_phase)
     _mixed_pencil_validate_thermostat_history(sim.work.thermal, field, thermostat_cumulative, step)
@@ -523,12 +537,14 @@ function _mixed_pic_checkpoint_phase(record, sim, species)
     added = births === nothing ? empty : foldl(add, births; init = empty)
     supply = add(before, added)
     accounted = add(after, lost)
+    wall = get(data, :ion_wall, nothing)
+    _mixed_pencil_validate_ion_wall(walls, wall, exits, sim.op.L[1], supply.count)
     HybridPlasmaPIC._open_hall_exchange_equal(after, totals) &&
         accounted.count == supply.count &&
         accounted.mass == supply.mass &&
         accounted.charge == supply.charge &&
         accounted.kinetic == supply.kinetic + data.kick_energy &&
-        accounted.momentum == map(+, supply.momentum, data.kick_momentum) &&
+        accounted.momentum == _mixed_pencil_ion_momentum(supply.momentum, data.kick_momentum, wall) &&
         after.kinetic - before.kinetic == data.ion_energy_change &&
         lost.kinetic == data.ion_energy_lost &&
         data.kick_energy - data.kick_work == data.kick_defect ||

@@ -104,6 +104,7 @@ function _mixed_pencil_reservoir_configuration(
     max_births = nothing,
     max_particles = nothing,
     max_draws = nothing,
+    ion_boundary = nothing,
 ) where {D,T}
     (config,) = _agree_configuration(op.comm, _MIXED_PENCIL_RESERVOIR) do
         if sources === nothing
@@ -160,6 +161,13 @@ function _mixed_pencil_reservoir_configuration(
             rate(record, HybridPlasmaPIC._open_hall_source(record), area) for
             pair in records for record in pair
         )
+        if ion_boundary !== nothing
+            for (slot, flux) in enumerate(rates)
+                side = isodd(slot) ? 1 : 2
+                ion_boundary[side] === :absorbing || iszero(flux) ||
+                    throw(ArgumentError("mixed Hall specular ion face requires zero injector rate"))
+            end
+        end
         profiles = _mixed_pencil_flux_profiles(source_flux_profiles, ns)
         limit = HybridPlasmaPIC._open_hall_limit
         record = (
@@ -363,6 +371,7 @@ function _mixed_pencil_reservoir_births(
     retained::Vector{P},
     h::T,
     op::DistributedMixedShockOperators{D,T},
+    walls,
 ) where {D,T,P<:HybridPlasmaPIC.ParticleSet{D,T}}
     comm = op.comm
     rank, ranks = Int(MPI.Comm_rank(comm)), Int(MPI.Comm_size(comm))
@@ -371,6 +380,7 @@ function _mixed_pencil_reservoir_births(
     draws = HybridPlasmaPIC._ReservoirDrawView(random.Xoshiro(stream), config.max_draws, 0)
     empty = HybridPlasmaPIC._OpenHallExchange()
     born, exited = fill(empty, length(plan.counts)), fill(empty, length(plan.counts))
+    ion_wall = _mixed_pencil_empty_ion_wall(walls, length(plan.counts))
     event = HybridPlasmaPIC._open_hall_event
     add = HybridPlasmaPIC._open_hall_exchange_add
     exact = HybridPlasmaPIC._exact_rational
@@ -418,21 +428,24 @@ function _mixed_pencil_reservoir_births(
                 else
                     _mixed_pencil_flux_birth_age(profile, window, sampled.age_draw, duration)
                 end
-                path = HybridPlasmaPIC._open_hall_ballistic(sampled.position, velocity, age, op.L)
+                path = _mixed_pencil_ion_path(sampled.position, velocity, age, op.L, walls)
+                _mixed_pencil_note_ion_wall!(ion_wall, s, receipt.momentum[1], path)
                 if path.face == 0
                     n += 1
                     HybridPlasmaPIC._open_hall_put_particle!(
                         batch,
                         n,
                         path.position,
-                        velocity,
+                        path.velocity,
                         source.weight,
                         id,
                         source.tag,
                     )
                 else
                     out = 2(s - 1) + path.face
-                    exited[out] = add(exited[out], receipt)
+                    escape = path.velocity === velocity ? receipt :
+                             event(ps, source.weight, path.velocity)
+                    exited[out] = add(exited[out], escape)
                 end
             end
         end
@@ -441,24 +454,30 @@ function _mixed_pencil_reservoir_births(
     end
     start == plan.total ||
         throw(ArgumentError("mixed Hall reservoir birth plan population count differs"))
-    return particles, (born = born, exited = exited, draws = BigInt(draws.used))
+    return particles, (born = born, exited = exited, draws = BigInt(draws.used), ion_wall = ion_wall)
 end
 
-function _mixed_pencil_reservoir_inject(config, plan, retained, h, op)
+function _mixed_pencil_reservoir_inject(config, plan, retained, h, op, walls)
     context, comm = _MIXED_PENCIL_RESERVOIR, op.comm
     empty = HybridPlasmaPIC._OpenHallExchange()
     zeros_event() = fill(empty, length(plan.counts))
-    initial = (born = zeros_event(), exited = zeros_event(), draws = BigInt(0))
+    initial = (
+        born = zeros_event(),
+        exited = zeros_event(),
+        draws = BigInt(0),
+        ion_wall = _mixed_pencil_empty_ion_wall(walls, length(plan.counts)),
+    )
     iszero(plan.total) && return merge((particles = retained,), initial)
     particles, local_receipt =
         HybridPlasmaPIC._mpi_collective_stage(comm, context, "detached birth trajectories") do
-            _mixed_pencil_reservoir_births(config, plan, retained, h, op)
+            _mixed_pencil_reservoir_births(config, plan, retained, h, op, walls)
         end
     add_event = HybridPlasmaPIC._open_hall_exchange_add
     add(a, b) = (
         born = map(add_event, a.born, b.born),
         exited = map(add_event, a.exited, b.exited),
         draws = a.draws + b.draws,
+        ion_wall = _mixed_pencil_ion_wall_add(a.ion_wall, b.ion_wall),
     )
     receipt = _pencil_exact_sum(comm, context, "local events", "global events", initial, add) do
         local_receipt
@@ -471,10 +490,17 @@ function _mixed_pencil_reservoir_inject(config, plan, retained, h, op)
     validate = HybridPlasmaPIC._open_hall_exchange_valid
     foreach(validate, receipt.born)
     foreach(validate, receipt.exited)
+    _mixed_pencil_validate_ion_wall(walls, receipt.ion_wall, receipt.exited, op.L[1], plan.total)
     for s in eachindex(config.namespaces)
         born = add_event(receipt.born[2s-1], receipt.born[2s])
         exited = add_event(receipt.exited[2s-1], receipt.exited[2s])
-        validate(add_event(born, exited, -1))
+        inventory = add_event(born, exited, -1)
+        momentum = inventory.momentum
+        normal_wall_impulse = _mixed_pencil_normal_wall_impulse(receipt.ion_wall, s)
+        momentum = Base.setindex(momentum, momentum[1] - normal_wall_impulse, 1)
+        validate(HybridPlasmaPIC._OpenHallExchange(
+            inventory.count, inventory.mass, inventory.charge, momentum, inventory.kinetic,
+        ))
     end
     return merge((particles = particles,), receipt)
 end
