@@ -119,11 +119,19 @@ struct _SlabGyroMirrorRing{T}
     frame_turn::Rational{BigInt}
 end
 
+const _SlabMirrorHarmonic = @NamedTuple{mode::Int, phase_turns::Rational{BigInt}}
+_sg_default_mirror_harmonic() = (mode = 1, phase_turns = zero(Rational{BigInt}))
+_sg_is_default_mirror_harmonic(h::_SlabMirrorHarmonic) = h.mode == 1 && iszero(h.phase_turns)
+
 struct _SlabGyroMirror{T}
     amplitude::T
     wavenumber::Rational{BigInt}
+    harmonic::_SlabMirrorHarmonic
     rings::Vector{Vector{_SlabGyroMirrorRing{T}}}
 end
+
+_SlabGyroMirror(amplitude, wavenumber, rings) =
+    _SlabGyroMirror(amplitude, wavenumber, _sg_default_mirror_harmonic(), rings)
 
 const _SlabMirrorVector = NTuple{3,Rational{BigInt}}
 
@@ -151,7 +159,28 @@ struct _SlabGyroVectorMirror{T}
     amplitude::T
     y_amplitude::T
     wavenumber::Rational{BigInt}
+    harmonics::NTuple{2,_SlabMirrorHarmonic}
     rings::Vector{Vector{_SlabGyroVectorMirrorRing{T}}}
+end
+
+function _SlabGyroVectorMirror(amplitude, y_amplitude, wavenumber, rings)
+    harmonics = ntuple(_ -> _sg_default_mirror_harmonic(), 2)
+    return _SlabGyroVectorMirror(amplitude, y_amplitude, wavenumber, harmonics, rings)
+end
+
+_sg_mirror_harmonics(mirror::_SlabGyroMirror) = (mirror.harmonic, _sg_default_mirror_harmonic())
+_sg_mirror_harmonics(mirror::_SlabGyroVectorMirror) = mirror.harmonics
+_sg_custom_mirror(::Nothing) = false
+_sg_custom_mirror(mirror::_SlabGyroMirror) = !_sg_is_default_mirror_harmonic(mirror.harmonic)
+_sg_custom_mirror(mirror::_SlabGyroVectorMirror) =
+    !all(_sg_is_default_mirror_harmonic, mirror.harmonics)
+
+function _sg_mirror_harmonic_configuration(mirror)
+    harmonics = _sg_mirror_harmonics(mirror)
+    return (
+        mirror_modes = map(h -> h.mode, harmonics),
+        mirror_phase_turns = map(h -> deepcopy(h.phase_turns), harmonics),
+    )
 end
 
 const _SlabPolarizationQ = Rational{BigInt}
@@ -208,6 +237,7 @@ include("slab_gyrokinetic_pairs.jl")
                       pair_collision_populations=nothing, collision_rng=nothing,
                       pair_collision_law=:default,
                       mirror_amplitude=0, mirror_y_amplitude=0,
+                      mirror_modes=(1,1), mirror_phase_turns=(0,0),
                       permeability=nothing, ampere_atol=0,
                       electromagnetic_gyroaverage=:finite_larmor,
                       polarization=permeability === nothing ? :reference : :local_perpendicular)
@@ -247,6 +277,9 @@ Positive `mirror_amplitude=a` uses divergence-free `B=B0*(a*sin(2π*z/Lz),0,1)`,
 local Larmor rings and mirror/curvature characteristics. Positive
 `mirror_y_amplitude=b` adds the component `B0*b*cos(2π*z/Lz)` and uses the full
 vector guiding-centre field with a positive parallel symplectic factor.
+Use `mirror_modes=(nx,ny)` with positive integers and
+`mirror_phase_turns=(fx,fy)` to set the harmonic and phase of each transverse
+component. The angles are `2π*(nx*z/Lz+fx)` and `2π*(ny*z/Lz+fy)`.
 Pass positive `permeability` with exactly neutral kinetic species to solve
 the reduced electromagnetic problem. Its constant-guide policy uses paired
 polarization and evolves canonical parallel momentum internally.
@@ -506,6 +539,7 @@ function _sg_geometry(st)
         end
         isfinite(amplitude) &&
             active &&
+            all(h -> h.mode > 0 && 0 <= h.phase_turns < 1, _sg_mirror_harmonics(st.mirror)) &&
             st.mirror.wavenumber == _exact_rational(2π) / _exact_rational(st.g.L[3]) ||
             throw(ArgumentError("gyrokinetic mirror configuration changed"))
         length(st.mirror.rings) == length(st._counts) &&
@@ -658,6 +692,8 @@ function SlabGyrokineticPIC(
     collision_rng = nothing,
     mirror_amplitude::Real = zero(T),
     mirror_y_amplitude::Real = zero(T),
+    mirror_modes = (1, 1),
+    mirror_phase_turns = (0, 0),
     permeability::Union{Nothing,Real} = nothing,
     ampere_atol::Real = zero(T),
     electromagnetic_gyroaverage::Symbol = :finite_larmor,
@@ -716,12 +752,18 @@ function SlabGyrokineticPIC(
     counts = map(nparticles, owners)
     amplitude = _sg_mirror_amplitude(T, "mirror_amplitude", mirror_amplitude)
     y_amplitude = _sg_mirror_amplitude(T, "mirror_y_amplitude", mirror_y_amplitude)
+    mirror_modes isa Tuple &&
+        mirror_phase_turns isa Tuple &&
+        length(mirror_modes) == length(mirror_phase_turns) == 2 ||
+        throw(ArgumentError("mirror modes and phase turns require x and y entries"))
+    x_harmonic, y_harmonic = map(_sg_mirror_harmonic, mirror_modes, mirror_phase_turns)
     mirror = if !iszero(y_amplitude)
         rings = [Vector{_SlabGyroVectorMirrorRing{T}}(undef, N) for N in counts]
-        _SlabGyroVectorMirror(amplitude, y_amplitude, Q(2π) / Q(g.L[3]), rings)
+        harmonics = (iszero(amplitude) ? _sg_default_mirror_harmonic() : x_harmonic, y_harmonic)
+        _SlabGyroVectorMirror(amplitude, y_amplitude, Q(2π) / Q(g.L[3]), harmonics, rings)
     elseif !iszero(amplitude)
         rings = [Vector{_SlabGyroMirrorRing{T}}(undef, N) for N in counts]
-        _SlabGyroMirror(amplitude, Q(2π) / Q(g.L[3]), rings)
+        _SlabGyroMirror(amplitude, Q(2π) / Q(g.L[3]), x_harmonic, rings)
     else
         nothing
     end
@@ -901,6 +943,15 @@ function _sg_mirror_amplitude(::Type{T}, name, input) where {T}
     return amplitude
 end
 
+function _sg_mirror_harmonic(mode, phase_turns)
+    mode isa Integer && !(mode isa Bool) && 1 <= mode <= typemax(Int) ||
+        throw(ArgumentError("mirror mode must be a positive integer within Int range"))
+    phase_turns isa Union{Integer,Rational,Float16,Float32,Float64,BigFloat} &&
+        isfinite(phase_turns) ||
+        throw(ArgumentError("mirror phase turns must be finite integer, rational or floating values"))
+    return (mode = Int(mode), phase_turns = mod(_exact_rational(phase_turns), 1))
+end
+
 function _sg_radius(::Type{T}, q, m, B, mu) where {T}
     Q = _exact_rational
     radius = _sqrt_from_exact(T, 2Q(m) * Q(mu) / (Q(q)^2 * Q(B)))
@@ -927,18 +978,37 @@ function _sg_mirror_wave(phase)
     return isodd(integer) ? (-sine, -cosine) : (sine, cosine)
 end
 
+function _sg_mirror_wave(harmonic::_SlabMirrorHarmonic, phase)
+    _sg_is_default_mirror_harmonic(harmonic) && return _sg_mirror_wave(phase)
+    # In units of π, a complete longitudinal period advances the harmonic
+    # by an even integer. Reduce exactly before entering the local trig kernel.
+    return _sg_mirror_wave(mod(harmonic.mode * phase + 2 * harmonic.phase_turns, 2))
+end
+
 function _sg_mirror_tilt(mirror::_SlabGyroMirror, phase)
-    sine, cosine = _sg_mirror_wave(phase)
+    harmonic = mirror.harmonic
+    sine, cosine = _sg_mirror_wave(harmonic, phase)
     amplitude = _exact_rational(mirror.amplitude)
-    return amplitude * sine, amplitude * mirror.wavenumber * cosine
+    return amplitude * sine, amplitude * mirror.wavenumber * harmonic.mode * cosine
 end
 
 function _sg_mirror_tilt(mirror::_SlabGyroVectorMirror, phase)
     # A circularly polarized guide retains constant represented magnitude.
-    sine, cosine = _exact_unit_circle(_sg_mirror_wave(phase)...)
+    x_harmonic, y_harmonic = mirror.harmonics
+    x_sine, x_cosine = _exact_unit_circle(_sg_mirror_wave(x_harmonic, phase)...)
+    y_sine, y_cosine = if x_harmonic == y_harmonic
+        x_sine, x_cosine
+    else
+        _exact_unit_circle(_sg_mirror_wave(y_harmonic, phase)...)
+    end
     x, y = map(_exact_rational, (mirror.amplitude, mirror.y_amplitude))
     k = mirror.wavenumber
-    return x * sine, y * cosine, x * k * cosine, -y * k * sine
+    return (
+        x * x_sine,
+        y * y_cosine,
+        x * k * x_harmonic.mode * x_cosine,
+        -y * k * y_harmonic.mode * y_sine,
+    )
 end
 
 function _sg_mirror_field(mirror::_SlabGyroMirror, z::T, length_z::T, B0::T) where {T}
@@ -2480,6 +2550,9 @@ function slab_gyrokinetic_diagnostics(st::SlabGyrokineticPIC{T}, populations = s
                 diagnostics,
                 (magnetic_geometry = :planar_periodic_mirror, mirror_amplitude = mirror.amplitude),
             )
+        end
+        if _sg_custom_mirror(mirror)
+            diagnostics = merge(diagnostics, _sg_mirror_harmonic_configuration(mirror))
         end
         if st.pair !== nothing
             return merge(diagnostics, (last_pair_collision = deepcopy(st.pair.report[]),))

@@ -25,6 +25,7 @@ const _SG_EM_PARALLEL_PAIR_OPENING_KEYS = (:canonical, :rng)
 const _SG_POPULATION_KEYS = (:X, :vpar, :mu, :weight, :id, :tag, :q, :m)
 
 function _sg_checkpoint_schema(st)
+    _sg_custom_mirror(st.mirror) && return 20
     em = st.electromagnetic
     pair = st.pair
     if pair !== nothing && _sg_parallel_em_pairs(pair)
@@ -104,6 +105,9 @@ function _sg_configuration(st)
                 polarization_policy = :homogeneous_reference_full_k_perpendicular,
             ),
         )
+    end
+    if _sg_custom_mirror(st.mirror)
+        baseline = merge(baseline, _sg_mirror_harmonic_configuration(st.mirror))
     end
     if st.polarization !== nothing
         baseline = merge(

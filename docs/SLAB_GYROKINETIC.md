@@ -149,11 +149,35 @@ Xdot    = (vpar*B* + b × A/q)/B*par
 vpardot = -(B*⋅A)/(m*B*par)
 ```
 
-Equal amplitudes give constant `|B|` with a rotating direction. `B*par` must be
-strictly positive at every evaluated stage, endpoint and pitch event; violation
+Equal amplitudes with the same mode and phase give constant `|B|` with a
+rotating direction. `B*par` must be strictly positive at every evaluated
+stage, endpoint and pitch event. A violation
 rejects the step. `minimum_parallel_Bstar` reports the smallest stored value.
 Continuous paths between stages are not checked. The ring frame is
 `e₁ = (1,0,-u)/sqrt(1+u²)`, `e₂ = b × e₁`.
+
+### Longitudinal modes and phase offsets
+
+`mirror_modes=(nₓ,nᵧ)` sets independent positive integer modes. Each
+component can also take a phase in turns through `mirror_phase_turns=(fₓ,fᵧ)`.
+The default modes are `(1,1)` with zero phase. The phase is reduced modulo
+one turn, and each component's settings apply when its amplitude is nonzero.
+
+```julia
+simulation = SlabGyrokineticPIC(g, species; B0=1, Te=1,
+    mirror_amplitude=0.4, mirror_y_amplitude=0.25,
+    mirror_modes=(2,3), mirror_phase_turns=(1//8,0),
+    polarization=:local_perpendicular)
+```
+
+The guide uses `u = aₓ sin(θₓ)`, `v = aᵧ cos(θᵧ)` with
+`θᵢ = 2π(nᵢ z/Lz + fᵢ)`. The periodic reduction applies to both the
+values and the derivatives `u' = (2πnₓ/Lz)aₓ cos(θₓ)` and
+`v' = -(2πnᵧ/Lz)aᵧ sin(θᵧ)`. Mirror drift, ring derivatives,
+local polarization and collision sampling use the same profile.
+Nondefault settings appear in the diagnostics and checkpoint configuration.
+Their convergence depends on resolving the shortest guide wavelength
+and its mirror motion.
 
 ### Local perpendicular polarization
 
@@ -438,6 +462,7 @@ configuration:
 | 15 / 16 | Electromagnetic zero Larmor, without / with pairs |
 | 17 / 18 | Fixed-ring parallel exchange, equal / weighted |
 | 19 | Mirror thermal pairs (planar or full-vector) |
+| 20 | Planar or full-vector mirror with nondefault modes or phases |
 
 A checkpoint stores every population, `phi`, `rho_gc`, the clock, last report
 and the fixed configuration (plus `A∥`, canonical velocities and receipts for
@@ -473,8 +498,9 @@ Tests:
 Mirror bounce, local perpendicular polarization, kinetic electrons, the
 electromagnetic slab and the other pair laws have no focused physics tests yet
 (the thermal-pair test only checks that the default mirror law selects schema
-10 or 14). Open
-physics work: kinetic dispersion and finite-Larmor Alfvén references, RK
+10 or 14). Independent harmonic guides still need seam, polarization and
+schema 20 continuation checks. Open physics work includes kinetic dispersion
+and finite-Larmor Alfvén references, RK
 truncation-order and refinement studies, independent-code comparison (e.g.
 GX), unequal finite-Larmor ring rows, nonlinear polarization, toroidal
 geometry, and MPI/device execution. Status is tracked in
