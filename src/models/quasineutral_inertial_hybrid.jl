@@ -13,12 +13,13 @@ struct _QuasineutralInertialPhase{T}
     last_energy_change::_QuasineutralEnergy
     last_joule_heating::_QuasineutralQ
     cumulative_joule_heating::_QuasineutralQ
+    conduction::Union{Nothing,_QuasineutralConduction}
 end
 
 """
     QuasineutralInertialHybrid(grid, species; electron_mass, guide_field=0,
                               nfloor=0, adiabatic_index=nothing,
-                              collision_rates=nothing,
+                              collision_rates=nothing, electron_conductivity=0,
                               magnetic=nothing, internal_energy=nothing)
 
 Periodic 1D3V hybrid PIC with full electron inertia in the quasineutral,
@@ -32,7 +33,8 @@ The constructor initializes the synchronized state.
 momentum-transfer rate per ion population (default all zero). A positive
 rate adds electron friction against that population's CIC mean velocity, the
 equal and opposite ion recoil, and Joule heating of the electron internal
-energy, so it requires `adiabatic_index`.
+energy, so it requires `adiabatic_index`. A positive `electron_conductivity`
+adds periodic Fourier heat to the same adiabatic reservoir.
 """
 struct QuasineutralInertialHybrid{T}
     g::YeeGrid{1,T}
@@ -41,6 +43,7 @@ struct QuasineutralInertialHybrid{T}
     nfloor::T
     adiabatic_index::Union{Nothing,T}
     collision_rates::Tuple
+    electron_conductivity::T
     _species_binding::Tuple
     _phase::Base.RefValue{Union{Nothing,_QuasineutralInertialPhase{T}}}
     _busy::Threads.Atomic{Bool}
@@ -54,6 +57,7 @@ function QuasineutralInertialHybrid(
     nfloor::Real = 0,
     adiabatic_index::Union{Nothing,Real} = nothing,
     collision_rates::Union{Nothing,Tuple,AbstractVector} = nothing,
+    electron_conductivity::Real = 0,
     magnetic = nothing,
     internal_energy = nothing,
 ) where {T}
@@ -86,6 +90,10 @@ function QuasineutralInertialHybrid(
     gamma === nothing &&
         any(r -> !iszero(r), rates) &&
         throw(ArgumentError("electron-ion friction requires adiabatic electrons for Joule heat"))
+    conductivity = _yee_electron_conductivity(electron_conductivity, T)
+    gamma === nothing &&
+        !iszero(conductivity) &&
+        throw(ArgumentError("quasineutral conduction requires adiabatic electrons"))
     model = QuasineutralInertialHybrid(
         g,
         mass,
@@ -93,6 +101,7 @@ function QuasineutralInertialHybrid(
         floor,
         gamma,
         rates,
+        iszero(conductivity) ? zero(T) : conductivity,
         _yee_fluid_ion_binding(species),
         Ref{Union{Nothing,_QuasineutralInertialPhase{T}}}(nothing),
         Threads.Atomic{Bool}(false),
@@ -120,6 +129,7 @@ function _qni_collision_rates(rates, count, ::Type{T}) where {T}
 end
 
 _qni_frictional(model::QuasineutralInertialHybrid) = any(r -> !iszero(r), model.collision_rates)
+_qni_conducting(model::QuasineutralInertialHybrid) = !iszero(model.electron_conductivity)
 
 _qni_zero_energy() = _QuasineutralEnergy(ntuple(_ -> zero(_QuasineutralQ), Val(4)))
 
@@ -181,6 +191,7 @@ function _qni_phase(
     dt,
     previous;
     joule::_QuasineutralQ = zero(_QuasineutralQ),
+    heat = nothing,
 ) where {T}
     _qni_validate_physical(model, species, magnetic, internal)
     fields = _qni_stage(model, species, magnetic, internal; rates = false)
@@ -199,6 +210,24 @@ function _qni_phase(
         previous === nothing ? _qni_zero_energy() :
         _QuasineutralEnergy(map(-, Tuple(energy), Tuple(previous.energy)))
     cumulative_joule = previous === nothing ? joule : previous.cumulative_joule_heating + joule
+    conduction = if !_qni_conducting(model)
+        nothing
+    elseif previous === nothing
+        z = zero(_QuasineutralQ)
+        _QuasineutralConduction((fill(z, length(density)), z, z, z, z))
+    else
+        net_heat = sum(heat.nodal_heat)
+        iszero(net_heat) || error("exact quasineutral RK4 heat transfer is unbalanced")
+        ideal_change = net_heat + heat.other_internal_work
+        (
+            last_nodal_heat = heat.nodal_heat,
+            last_entropy_production = heat.entropy,
+            cumulative_entropy_production = previous.conduction.cumulative_entropy_production +
+                                            heat.entropy,
+            last_other_internal_work = heat.other_internal_work,
+            last_internal_rounding = change.internal - ideal_change,
+        )
+    end
     return _QuasineutralInertialPhase(
         species,
         magnetic,
@@ -214,6 +243,7 @@ function _qni_phase(
         change,
         joule,
         cumulative_joule,
+        conduction,
     )
 end
 
@@ -311,14 +341,27 @@ function _qni_advance(model::QuasineutralInertialHybrid{T}, old, h, stages, coef
     return species, magnetic, internal
 end
 
+function _qni_conductive_quadrature(stages, weights, interval)
+    heat = map(stage -> stage.conduction, stages)
+    function integrate(values)
+        return interval * sum(k -> weights[k] * values[k], eachindex(weights))
+    end
+    nodal_heat = map((node...) -> integrate(node), map(stage -> stage.nodal_heat_rate, heat)...)
+    return (
+        nodal_heat = nodal_heat,
+        entropy = integrate(map(stage -> stage.entropy_rate, heat)),
+        other_internal_work = integrate(map(stage -> stage.other_internal_rate, heat)),
+    )
+end
+
 """
     step!(model::QuasineutralInertialHybrid, dt)
 
 Advance synchronized particles, transverse magnetic field, and optional
 electron internal energy using classical RK4. Each stage constructs its own
-instantaneous CIC current, electron flow, friction, and original-row electric
-solve. The exact RK4 quadrature of the Joule rate is the step's heating
-receipt. A rejected stage leaves the physical state and clock intact.
+instantaneous CIC current, electron flow, friction, heat flux, and original-row
+electric solve. The work receipts use the same RK4 quadrature as the update.
+A rejected stage leaves the physical state and clock intact.
 """
 function step!(model::QuasineutralInertialHybrid{T}, dt::Real) where {T}
     _cold_acquire(model)
@@ -329,13 +372,18 @@ function step!(model::QuasineutralInertialHybrid{T}, dt::Real) where {T}
         clock = _validated_step_clock(old.time, old.step, tau)
         clock[1] > old.time || throw(ArgumentError("quasineutral clock must advance"))
         h = _exact_rational(tau)
-        a = _qni_stage(model, old.particles, old.magnetic, old.internal_energy; rates = true)
-        b = _qni_stage(model, _qni_advance(model, old, h / 2, (a,), (1,))...; rates = true)
-        c = _qni_stage(model, _qni_advance(model, old, h / 2, (b,), (1,))...; rates = true)
-        d = _qni_stage(model, _qni_advance(model, old, h, (c,), (1,))...; rates = true)
-        updated = _qni_advance(model, old, h / 6, (a, b, c, d), (1, 2, 2, 1))
-        joule = h * (a.joule + 2 * b.joule + 2 * c.joule + d.joule) / 6
-        model._phase[] = _qni_phase(model, updated..., clock, tau, old; joule)
+        stage(species, magnetic, internal) =
+            _qni_stage(model, species, magnetic, internal; rates = true, heat_dt = h)
+        a = stage(old.particles, old.magnetic, old.internal_energy)
+        b = stage(_qni_advance(model, old, h / 2, (a,), (1,))...)
+        c = stage(_qni_advance(model, old, h / 2, (b,), (1,))...)
+        d = stage(_qni_advance(model, old, h, (c,), (1,))...)
+        stages, weights, interval = (a, b, c, d), (1, 2, 2, 1), h / 6
+        updated = _qni_advance(model, old, interval, stages, weights)
+        joule = interval * (a.joule + 2 * b.joule + 2 * c.joule + d.joule)
+        heat = _qni_conducting(model) ? _qni_conductive_quadrature(stages, weights, interval) :
+               nothing
+        model._phase[] = _qni_phase(model, updated..., clock, tau, old; joule, heat)
         return model
     finally
         _cold_release(model)
@@ -347,14 +395,15 @@ end
 
 Return detached synchronized quasineutral fields, ion populations, collision
 rates, and work history, including the exact last-step and cumulative Joule
-heating receipts.
+heating receipts. Conducting models also expose their conductivity and heat
+history.
 """
 function quasineutral_inertial_state(model::QuasineutralInertialHybrid)
     _cold_acquire(model)
     try
         s = _qni_state(model)
         cumulative = _QuasineutralEnergy(map(-, Tuple(s.energy), Tuple(s.initial_energy)))
-        return deepcopy((
+        result = (
             particles = s.particles,
             electric = s.electric,
             magnetic = s.magnetic,
@@ -371,7 +420,17 @@ function quasineutral_inertial_state(model::QuasineutralInertialHybrid)
             collision_rates = model.collision_rates,
             last_joule_heating = s.last_joule_heating,
             cumulative_joule_heating = s.cumulative_joule_heating,
-        ))
+        )
+        if s.conduction !== nothing
+            result = merge(
+                result,
+                (
+                    electron_conductivity = model.electron_conductivity,
+                    conduction = s.conduction,
+                ),
+            )
+        end
+        return deepcopy(result)
     finally
         _cold_release(model)
     end
@@ -383,6 +442,7 @@ end
 Evaluate the original field rows and signed semidiscrete energy rates at the
 owned endpoint. `friction` reports the exact electron friction work, ion
 recoil work and Joule heating rate, whose sum is checked to be zero.
+Conducting models report the exact nodal conductive power and entropy rate.
 """
 function quasineutral_inertial_diagnostics(model::QuasineutralInertialHybrid{T}) where {T}
     _cold_acquire(model)
@@ -397,13 +457,17 @@ function quasineutral_inertial_diagnostics(model::QuasineutralInertialHybrid{T})
             rates = true,
             balance = true,
         )
-        return (
+        result = (
             energy = deepcopy(state.energy),
             energy_rate = stage.energy_rate,
             friction = stage.friction_work,
             last_total_change = sum(state.last_energy_change),
             cumulative_total_change = sum(state.energy) - sum(state.initial_energy),
         )
+        stage.conduction === nothing && return result
+        heat = stage.conduction
+        conduction = (nodal_heat_rate = heat.nodal_heat_rate, entropy_rate = heat.entropy_rate)
+        return merge(result, (; conduction))
     finally
         _cold_release(model)
     end

@@ -14,12 +14,24 @@ const _QNI_CHECKPOINT_FIELDS = (
     :last_energy_change,
 )
 
-# Schema 2 binds positive collision rates and appends the exact Joule receipts.
-# A friction-free model keeps writing and reading schema 1 unchanged.
+# Keep the original schemas 1 and 2 for models without heat conduction.
 const _QNI_FRICTION_CHECKPOINT_FIELDS =
     (_QNI_CHECKPOINT_FIELDS..., :last_joule_heating, :cumulative_joule_heating)
 const _QNI_POLICY = :periodic_cic_differentiated_current_rk4_v1
 const _QNI_FRICTION_POLICY = :periodic_cic_differentiated_current_friction_rk4_v1
+const _QNI_HEAT_POLICY = :periodic_cic_differentiated_current_fourier_rk4_v1
+const _QNI_FRICTION_HEAT_POLICY = :periodic_cic_differentiated_current_friction_fourier_rk4_v1
+
+function _qni_checkpoint_schema(model)
+    if _qni_frictional(model)
+        return _qni_conducting(model) ?
+               ((_QNI_FRICTION_CHECKPOINT_FIELDS..., :conduction), 4, _QNI_FRICTION_HEAT_POLICY) :
+               (_QNI_FRICTION_CHECKPOINT_FIELDS, 2, _QNI_FRICTION_POLICY)
+    end
+    return _qni_conducting(model) ?
+           ((_QNI_CHECKPOINT_FIELDS..., :conduction), 3, _QNI_HEAT_POLICY) :
+           (_QNI_CHECKPOINT_FIELDS, 1, _QNI_POLICY)
+end
 
 _qni_legacy_checkpoint_config(model) = (
     T = typeof(model.electron_mass),
@@ -32,17 +44,22 @@ _qni_legacy_checkpoint_config(model) = (
     species = model._species_binding,
 )
 
-_qni_checkpoint_config(model) =
-    _qni_frictional(model) ?
-    merge(_qni_legacy_checkpoint_config(model), (collision_rates = model.collision_rates,)) :
-    _qni_legacy_checkpoint_config(model)
+function _qni_checkpoint_config(model)
+    config = _qni_legacy_checkpoint_config(model)
+    if _qni_frictional(model)
+        config = merge(config, (collision_rates = model.collision_rates,))
+    end
+    return _qni_conducting(model) ?
+           merge(config, (electron_conductivity = model.electron_conductivity,)) : config
+end
 
 function _qni_checkpoint_locked(model)
     state = _qni_state(model)
+    _, schema, policy = _qni_checkpoint_schema(model)
     saved = (
         integrator = :quasineutral_inertial_hybrid,
-        schema_version = 1,
-        integrator_policy = _QNI_POLICY,
+        schema_version = schema,
+        integrator_policy = policy,
         config = _qni_checkpoint_config(model),
         time = state.time,
         step = state.step,
@@ -58,13 +75,12 @@ function _qni_checkpoint_locked(model)
         saved = merge(
             saved,
             (
-                schema_version = 2,
-                integrator_policy = _QNI_FRICTION_POLICY,
                 last_joule_heating = state.last_joule_heating,
                 cumulative_joule_heating = state.cumulative_joule_heating,
             ),
         )
     end
+    _qni_conducting(model) && (saved = merge(saved, (conduction = state.conduction,)))
     return deepcopy(saved)
 end
 
@@ -79,11 +95,7 @@ end
 
 function _qni_validate_checkpoint(saved, model::QuasineutralInertialHybrid{T}) where {T}
     _cold_arithmetic(T)
-    # The destination's collision law selects the only admissible schema.
-    frictional = _qni_frictional(model)
-    fields, schema, policy =
-        frictional ? (_QNI_FRICTION_CHECKPOINT_FIELDS, 2, _QNI_FRICTION_POLICY) :
-        (_QNI_CHECKPOINT_FIELDS, 1, _QNI_POLICY)
+    fields, schema, policy = _qni_checkpoint_schema(model)
     _validate_checkpoint_container(saved, fields)
     keys(saved) == fields &&
         saved.integrator === :quasineutral_inertial_hybrid &&
@@ -144,10 +156,15 @@ function _qni_validate_checkpoint(saved, model::QuasineutralInertialHybrid{T}) w
         preceding == Tuple(initial) ||
             throw(ArgumentError("first quasineutral step must balance against its initial energy"))
     end
-    last_joule, cumulative_joule = if frictional
+    last_joule, cumulative_joule = if _qni_frictional(model)
         _qni_checkpoint_joule(saved.last_joule_heating, saved.cumulative_joule_heating, saved.step)
     else
         (zero(_QuasineutralQ), zero(_QuasineutralQ))
+    end
+    conduction = if _qni_conducting(model)
+        _qni_checkpoint_conduction(saved.conduction, phase, change.internal)
+    else
+        nothing
     end
     return _QuasineutralInertialPhase(
         phase.particles,
@@ -164,7 +181,38 @@ function _qni_validate_checkpoint(saved, model::QuasineutralInertialHybrid{T}) w
         change,
         last_joule,
         cumulative_joule,
+        conduction,
     )
+end
+
+function _qni_checkpoint_conduction(heat, phase, internal_change)
+    heat isa _QuasineutralConduction &&
+        length(heat.last_nodal_heat) == length(phase.density) ||
+        throw(ArgumentError("quasineutral checkpoint has inconsistent heat receipt storage"))
+    last, cumulative = heat.last_entropy_production, heat.cumulative_entropy_production
+    other, rounding = heat.last_other_internal_work, heat.last_internal_rounding
+    valid(x) = denominator(x) > 0
+    all(valid, heat.last_nodal_heat) &&
+        all(valid, (last, cumulative, other, rounding)) &&
+        0 <= last <= cumulative ||
+        throw(ArgumentError("quasineutral checkpoint heat receipts are invalid or unordered"))
+    net_heat = sum(heat.last_nodal_heat)
+    iszero(net_heat) &&
+        internal_change == net_heat + other + rounding &&
+        phase.energy.internal - rounding > 0 ||
+        throw(ArgumentError("quasineutral checkpoint heat receipts violate internal energy balance"))
+    if iszero(last)
+        all(iszero, heat.last_nodal_heat) ||
+            throw(ArgumentError("zero conductive entropy requires zero heat transfer"))
+    end
+    if iszero(phase.step)
+        all(iszero, (last, cumulative, other, rounding)) ||
+            throw(ArgumentError("unstepped quasineutral checkpoint cannot carry heat work"))
+    elseif phase.step == 1
+        last == cumulative ||
+            throw(ArgumentError("first quasineutral step must carry its whole entropy receipt"))
+    end
+    return heat
 end
 
 function _qni_checkpoint_joule(last, cumulative, step)

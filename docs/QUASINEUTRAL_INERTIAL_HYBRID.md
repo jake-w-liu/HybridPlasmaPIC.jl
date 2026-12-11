@@ -132,6 +132,41 @@ rounding. `quasineutral_inertial_state` returns both receipts and the
 rates. Because the cumulative receipt is an exact rational sum, its
 denominator can grow over long runs with nonuniform states.
 
+## Conductive heat
+
+Set `electron_conductivity=κ` with a finite, positive, representable
+coefficient to evolve Fourier heat on the periodic mesh. The default is
+zero. The policy requires adiabatic electrons. Initialization, stepping and
+restore require positive electron internal energy and CIC density, so
+`Tₑ=pₑ/n=(γ−1)Uₑ/n` is strictly positive in the conducting domain.
+
+At each RK4 stage, the face between nodes `i` and `i+1` transfers heat
+at the signed rate `H[i]=κ(Tₑ[i]−Tₑ[i+1])/dx`. The nodal energy rate
+`H[i−1]−H[i]` enters the internal-energy density equation after division
+by `dx`. The nodal gains and losses sum to zero, including the transfer
+across the periodic seam. The heat flux acts on the electric and particle equations
+through the pressure at subsequent stages. It composes with Joule heating
+in the same internal-energy equation.
+
+Each face produces exact conductive entropy at the rate
+`H[i](1/Tₑ[i+1]−1/Tₑ[i])=κ(Tₑ[i]−Tₑ[i+1])²/(dx Tₑ[i] Tₑ[i+1])`.
+At each of the four stages the exact CIC density must satisfy
+`2*dt*κ*(γ−1) < dx²*minimum(n)`. This gives a positive center weight in
+the forward-Euler diffusion row with frozen density. The coupled RK4
+update also checks each intermediate and final stored internal energy
+for positivity. Resolve coupled modes with the timestep as usual.
+
+`quasineutral_inertial_diagnostics(model).conduction` reports the signed
+nodal heat rates and nonnegative entropy rate at the synchronized state.
+`quasineutral_inertial_state(model).conduction` records the exact RK4
+integrated `last_nodal_heat` and `last_entropy_production` and the
+`cumulative_entropy_production`. Positive nodal heat denotes gain.
+`last_other_internal_work` integrates the other internal-energy terms,
+including any Joule heating. The signed `last_internal_rounding` is the
+final stored internal-energy change minus both ideal work terms. It
+measures storage of the complete internal-energy update from the rounded
+RK stages, where all terms are added before one rounding at each node.
+
 ## Restart and qualification
 
 Raw checkpoints and archives retain the synchronized populations including
@@ -139,20 +174,27 @@ weights, IDs and tags, the two magnetic arrays, optional internal energy,
 clock and energy receipts. Restore verifies the configuration, reconstructs
 density and electric and electron-velocity fields from the saved primitives,
 and checks the endpoint energy before swapping the complete state.
-A model with every collision rate zero writes and reads schema 1. A model
-with a positive rate writes schema 2 with policy
-`:periodic_cic_differentiated_current_friction_rk4_v1`. Schema 2 adds the
-rates to the configuration and appends the two exact Joule receipts.
-Restore requires `0 ≤ last ≤ cumulative`, both zero before the first step
-and equal after it. The destination model selects the schema, so a
-frictional checkpoint cannot load into a friction-free model or the reverse.
+With zero conductivity, collision-free models keep schema 1 and models with
+positive collision rates keep schema 2. Schema 2 adds the collision rates
+and the exact Joule receipts. Conducting models use schema 3 without
+friction and schema 4 with friction. Both add the represented conductivity
+and latest conductive heat, internal-energy rounding and entropy history.
+The destination model selects the schema and must match the source
+configuration. Restore checks the global zero sum of the conductive
+transfer and reconciles the signed internal-energy work and rounding with
+the stored change. Joule and entropy histories require
+`0 ≤ last ≤ cumulative`, both zero at initialization and equal after the
+first step.
 
-Runtime qualification needs independent warm and cold dispersion, one
-nonuniform multispecies derivative and force comparison, the massless
-limit, knot and periodic-seam refinement, positive density/pressure
-admission, late failure and restart. The drifting two-ion friction
-regression in `test/test_quasineutral_friction.jl` awaits hosted execution. The cyclic system uses a linear
-number of exact arithmetic operations per solve. The rational operand
-sizes and complete-step costs need measurement. Higher-dimensional and
-nonperiodic geometries, broader shape and closure combinations, and rank
-and device implementations remain open.
+Runtime qualification needs independent warm and cold dispersion,
+multispecies force and drifting-ion friction comparisons, the massless
+limit, seam refinement, late rollback and fresh-process restart. For
+conductive heat, an even ring with uniform stationary ions, zero field and
+alternating internal-energy perturbations gives a pure diffusion mode with
+decay rate `4κ(γ−1)/(n dx²)`. The centered pressure gradient vanishes for
+this mode. Compare to classical RK4 with the represented stage rounding,
+then exercise nonuniform density and simultaneous friction. The cyclic
+solve uses a linear number of exact arithmetic operations. Rational
+operand sizes and complete-step costs need measurement. Higher-dimensional
+and nonperiodic geometries, broader shape and closure combinations, and
+rank and device implementations remain open.

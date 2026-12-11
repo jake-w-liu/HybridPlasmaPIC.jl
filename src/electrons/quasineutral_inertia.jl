@@ -6,6 +6,14 @@ const _QuasineutralEnergy = @NamedTuple{
     internal::_QuasineutralQ,
 }
 
+const _QuasineutralConduction = @NamedTuple{
+    last_nodal_heat::Vector{_QuasineutralQ},
+    last_entropy_production::_QuasineutralQ,
+    cumulative_entropy_production::_QuasineutralQ,
+    last_other_internal_work::_QuasineutralQ,
+    last_internal_rounding::_QuasineutralQ,
+}
+
 @inline _qni_cross(a, b) =
     (a[2] * b[3] - a[3] * b[2], a[3] * b[1] - a[1] * b[3], a[1] * b[2] - a[2] * b[1])
 
@@ -219,7 +227,34 @@ function _qni_ion_rates(species, E, magnetic, Bx, dx, friction)
     end
 end
 
-function _qni_stage(model, species, magnetic, internal; rates, balance = false)
+# A positive face flux carries heat from node i to its periodic successor.
+# The difference of those fluxes is power per node, before division by dx.
+function _qni_conductive_heat!(internal_rate, pressure, density, conductivity, dx)
+    temperature = map(/, pressure, density)
+    all(>(0), temperature) ||
+        throw(ArgumentError("quasineutral conduction requires positive electron temperature"))
+    coefficient = conductivity / dx
+    count = length(temperature)
+    closing = coefficient * (temperature[end] - temperature[1])
+    incoming = closing
+    heat = similar(internal_rate)
+    entropy = zero(_QuasineutralQ)
+    for i in eachindex(temperature)
+        right = _cold_next(i, count)
+        a, b = temperature[i], temperature[right]
+        difference = a - b
+        outgoing = i == count ? closing : coefficient * difference
+        heat[i] = incoming - outgoing
+        internal_rate[i] += heat[i] / dx
+        iszero(difference) || (entropy += outgoing * difference / (a * b))
+        incoming = outgoing
+    end
+    iszero(sum(heat)) && entropy >= 0 ||
+        error("exact quasineutral heat flux violates energy or entropy balance")
+    return (; nodal_heat_rate = heat, entropy_rate = entropy)
+end
+
+function _qni_stage(model, species, magnetic, internal; rates, balance = false, heat_dt = nothing)
     Q = _exact_rational
     mass, Bx = Q(model.electron_mass), Q(model.guide_field)
     count = only(model.g.n)
@@ -264,6 +299,15 @@ function _qni_stage(model, species, magnetic, internal; rates, balance = false)
     all(n -> n > 0 && n >= floor, density) || throw(
         ArgumentError("quasineutral inertia requires positive physical ion density at every node"),
     )
+    conductivity = _qni_conducting(model) ? Q(model.electron_conductivity) : nothing
+    if conductivity !== nothing && heat_dt !== nothing
+        2 * heat_dt * conductivity * (Q(model.adiabatic_index) - 1) <
+            dx^2 * minimum(density) || throw(
+            ArgumentError(
+                "quasineutral conduction requires 2*dt*electron_conductivity*(γ-1) < dx^2*min(density) at each stage",
+            ),
+        )
+    end
     Jy = [-(edge_magnetic[2][i] - edge_magnetic[2][_cold_previous(i, count)]) / dx for i = 1:count]
     Jz = [(edge_magnetic[1][i] - edge_magnetic[1][_cold_previous(i, count)]) / dx for i = 1:count]
     electron = (
@@ -346,9 +390,16 @@ function _qni_stage(model, species, magnetic, internal; rates, balance = false)
         end
         transport
     end
+    conduction = if conductivity === nothing
+        nothing
+    else
+        other_internal_rate = dx * sum(de)
+        heat = _qni_conductive_heat!(de, pressure, density, conductivity, dx)
+        merge(heat, (; other_internal_rate))
+    end
     joule = friction === nothing ? zero(_QuasineutralQ) : dx * sum(friction.heating)
     ion = _qni_ion_rates(species, E, centered, Bx, dx, friction)
-    stage_rates = merge(fields, (; ion, magnetic = dB, internal = de, friction, joule))
+    stage_rates = merge(fields, (; ion, magnetic = dB, internal = de, friction, joule, conduction))
     balance || return stage_rates
     energy_rate, friction_work = _qni_energy_rate(
         species,
