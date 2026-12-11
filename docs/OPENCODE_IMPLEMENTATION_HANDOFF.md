@@ -141,7 +141,7 @@ CAP-002 · depends on: [P04](#p04), [P05](#p05) · owners: `src/models/yee_pml.j
 
 CAP-002 · depends on: [P05](#p05), [P06](#p06), [P10](#p10), [P14](#p14), [P31](#p31) · owners: `src/models/yee_electromagnetic_pic.jl`, `src/models/full_pic.jl`, `ext/pencil_empic.jl`
 
-- **Now:** Bounded 1D3V Yee resolves tied and successive captures with live current and plate accounting, composes with scheduled species/plate inflow and the conductive layer, and supports relativistic event-free motion and lossless specular reflection. [Capture](YEE_TERMINAL_CAPTURE.md)
+- **Now:** Bounded 1D3V Yee resolves tied and successive captures with live current and plate accounting, composes with scheduled species/plate inflow and the conductive layer, and supports relativistic event-free motion, specular reflection and proper-normal passive restitution. [Capture](YEE_TERMINAL_CAPTURE.md)
 - **Deliver:** Compose relativistic and scheduled species, curved material fields, thermal boundaries, domain ownership and device residency with the accepted boundary model.
 - **Close when:** Each supported combination has phase, current, impulse, work and full persistent state; an independent bounded-plasma comparison; whole-operation rejection; rank and device acceptance at matched error.
 
@@ -373,7 +373,7 @@ CAP-009 · depends on: [P01](#p01) · owners: `src/models/open_hall_hybrid.jl`, 
 
 CAP-009 · depends on: [P32](#p32), [P40](#p40), [P41](#p41) · owners: `src/models/open_hall_hybrid.jl`, `src/boundaries/open_hall_reservoir.jl`, `src/io/open_hall_checkpoint.jl`
 
-- **Now:** Evolving scalar pressure with scalar, diagonal or capped Spitzer field-aligned conduction, a saturated heat limit, and fixed, relaxing, finite-capacity or prescribed face heat. [Evolving pressure](OPEN_HALL_EVOLVING_PRESSURE.md)
+- **Now:** Evolving scalar pressure with scalar, diagonal or capped Spitzer field-aligned conduction, a saturated heat limit, and fixed, relaxing, finite-capacity or prescribed face heat. A volumetric thermostat adds signed heat exchange. Mixed warm/cold fronts require a positivity-preserving enthalpy stage and a cold entropy contract. [Evolving pressure](OPEN_HALL_EVOLVING_PRESSURE.md)
 - **Deliver:** Cold fronts, inertia, material and sheath laws, and complete external work.
 - **Close when:** Independent thermal, charge, momentum and energy fluxes; inlet, outlet and newborn phase; positivity without clipping; reflection and profile refinement; full continuation and late failure.
 
@@ -418,7 +418,7 @@ CAP-010 · depends on: [P35](#p35), [P36](#p36), [P17](#p17) · owners: `src/int
 
 CAP-010 · depends on: [P36](#p36), [P35](#p35) · owners: `src/fields/antenna.jl`, `src/raycon/`, `src/particles/radiation_reaction.jl`, `src/integrators/radiating_empic.jl`, `src/io/radiating_empic_checkpoint.jl`
 
-- **Now:** Serial and pencil hybrid antennas with finite reciprocal energy reservoirs; reduced radiation drag in EMPIC; Raycon annulus heating with scheduled power and optional finite launch energy; independent heater schedules in adaptive Yee. [Antenna](ANTENNA_HYBRID.md) · [Pencil antenna](DISTRIBUTED_HYBRID_ANTENNA.md) · [Radiation](RADIATING_EMPIC.md) · [Raycon heating](RAYCON_ANNULUS_HEATING.md)
+- **Now:** Serial and pencil hybrid antennas with finite reciprocal energy reservoirs; reduced radiation drag in EMPIC; Raycon annulus heating with scheduled power, optional finite launch energy and calibrated opening electron-profile feedback; independent heater schedules in adaptive Yee. [Antenna](ANTENNA_HYBRID.md) · [Pencil antenna](DISTRIBUTED_HYBRID_ANTENNA.md) · [Radiation](RADIATING_EMPIC.md) · [Raycon heating](RAYCON_ANNULUS_HEATING.md)
 - **Deliver:** Receiving reservoirs, coupling time, current, force and external work; callback commit behavior.
 - **Close when:** Analytic power, impulse and charge transfer; zero-source reduction; combined energy and full source and RNG restart; rejected callbacks leave no partial external effect.
 

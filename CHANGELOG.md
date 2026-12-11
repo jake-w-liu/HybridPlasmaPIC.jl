@@ -28,7 +28,8 @@ records which capabilities have test and CI evidence, and the
 - Open Hall: evolving pressure, independently scheduled ion inflow, affine
   prescribed heat, relaxing Robin bath temperatures, and saturated
   field-aligned electron heat `alpha*pe*sqrt(Θ/electron_mass)` (schemas
-  19/20), and finite-capacity Robin baths (21/22). [Open Hall](docs/OPEN_HALL_HYBRID.md) · [Evolving pressure](docs/OPEN_HALL_EVOLVING_PRESSURE.md)
+  19/20), finite-capacity Robin baths (21/22), and a volumetric thermostat
+  with signed work (schema offset +32). [Open Hall](docs/OPEN_HALL_HYBRID.md) · [Evolving pressure](docs/OPEN_HALL_EVOLVING_PRESSURE.md)
 - Adaptive Yee hybrid: field-aligned thermal transport and per-leaf
   subcycled electron heat diffusion via `electron_diffusion_substeps`
   (schemas 45–47), and independently scheduled base-cell heaters
@@ -41,7 +42,8 @@ records which capabilities have test and CI evidence, and the
   in an imported flux field with optional rotation and electrostatic potential
   (`load_toroidal_annulus_canonical!`). Raycon
   heating accepts a piecewise-linear launch-power envelope
-  (`power_envelope`) and a finite `launch_energy` for the selected electron channel. [Toroidal annulus](docs/TOROIDAL_ANNULUS_HYBRID.md) · [Raycon heat](docs/RAYCON_ANNULUS_HEATING.md)
+  (`power_envelope`), a finite `launch_energy`, and calibrated retracing from
+  accepted opening electron profiles. [Toroidal annulus](docs/TOROIDAL_ANNULUS_HYBRID.md) · [Raycon heat](docs/RAYCON_ANNULUS_HEATING.md)
 - Slab gyrokinetic mirror pairs: `pair_collision_law=:mirror_thermal`
   relaxes parallel and perpendicular energy with the `B*par` Jacobian
   (schema 19). Independent mirror harmonics and phases use schema 20.
@@ -77,8 +79,9 @@ records which capabilities have test and CI evidence, and the
   (schema 17). [Bounded Yee walls](docs/YEE_TERMINAL_CAPTURE.md)
 - Bounded Yee accepts independent timed deterministic inflow per population
   and plate, with drift capture and conductive-layer composition (schema 18). [Bounded Yee walls](docs/YEE_TERMINAL_CAPTURE.md)
-- Bounded Yee supports relativistic event-free motion (schema 19) and lossless
-  specular walls with signed wall momentum (20). [Bounded Yee walls](docs/YEE_TERMINAL_CAPTURE.md)
+- Bounded Yee supports relativistic event-free motion (schema 19), lossless
+  specular walls with signed wall momentum (20), and passive restitution
+  with wall heat and rounding work (21). [Bounded Yee walls](docs/YEE_TERMINAL_CAPTURE.md)
 - Adaptive composite electrostatics can change multi-affine electrode voltages
   at completed steps and account for conductor work (schema 22). [Adaptive ES](docs/ADAPTIVE_COMPOSITE_ELECTROSTATIC.md)
 - Adaptive Yee EM adds selectable absorbing faces. [Adaptive Yee](docs/ADAPTIVE_YEE_EMPIC.md)
