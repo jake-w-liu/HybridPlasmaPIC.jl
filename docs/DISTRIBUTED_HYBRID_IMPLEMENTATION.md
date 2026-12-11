@@ -2,7 +2,8 @@
 
 ```julia
 distributed_hybrid(g, species, physics; shape=CIC(), antenna=nothing,
-                   electron_conductivity_axes=nothing)
+                   electron_conductivity_axes=nothing,
+                   electron_conductivity_tensor=nothing)
 ```
 
 advances periodic 3D kinetic ions with a quasineutral Hall field on
@@ -195,11 +196,34 @@ rate gains
 (γ-1) Σ_d κ_d ∂²(pe/n)/∂x_d²
 ```
 
-applied as one Fourier multiplier `Σ_d κ_d k_d² / G` with
+applied as one Fourier multiplier `-Σ_d κ_d k_d² / G` with
 `G = Σ_d κ_d max(k_d²)`, cached on the spectral pencil at construction.
 Inactive axes contribute nothing. The stability bound is the isotropic one
 with `(γ-1) G / min(n)`. Restart rebuilds the multiplier on the destination
 layout.
+
+For a fixed off-axis conductivity, pass
+`electron_conductivity_tensor=((1.0,0.5,0.0),(0.5,1.0,0.0),(0.0,0.0,0.0))`
+or a 3×3 matrix. The tensor must be symmetric and positive semidefinite
+at grid precision. It can use any fixed orientation in mesh coordinates.
+The real decay symbol is
+
+```text
+λ = Σ_i K_ii (k_i^full)² + 2 Σ_{i<j} K_ij k_i^odd k_j^odd
+```
+
+The odd wavenumbers are zero on their even-grid Nyquist. Mixed terms then
+preserve Hermitian symmetry while each diagonal channel keeps its full
+decay. Equivalently, the symbol is the nonnegative quadratic in
+`k^odd` plus the nonnegative diagonal Nyquist terms. The normalizer `G`
+bounds the symbol by summing the maxima of the pure terms and the
+absolute mixed terms. The step uses the same global mean projection, work
+ledger and `(γ-1) G / min(n)` bound as diagonal conduction.
+
+The tensor and operator convention are bound in the checkpoint. An alternate
+layout constructs its own local multiplier. Initial qualification requires an
+oblique single-mode decay test, an even-grid mixed Nyquist case, exact zero
+global conduction work, and matching and changed-layout continuation.
 
 ## Constant Ohmic transport
 

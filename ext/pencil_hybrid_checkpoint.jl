@@ -88,8 +88,10 @@ function _pencil_hybrid_checkpoint_config(model::DistributedHybrid, nranks, coll
         end
         identity = merge(identity, reservoir_configuration)
     end
-    if _pencil_diagonal_policy(model._pressure) !== nothing
-        identity = merge(identity, (schema = identity.schema + 11, base_schema = schema))
+    anisotropic = _pencil_anisotropic_policy(model._pressure)
+    if anisotropic !== nothing
+        offset = _pencil_tensor_heat(anisotropic) ? 22 : 11
+        identity = merge(identity, (schema = identity.schema + offset, base_schema = schema))
     end
     config = merge(identity, _pencil_hybrid_bound_config(model), (nranks = nranks,))
     collision === nothing && return config

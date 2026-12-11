@@ -46,8 +46,8 @@ const _PencilTransportHistory = @NamedTuple{
     cumulative::_PencilTransportLedger,
 }
 
-struct _PencilDiagonalHeat{T,A}
-    conductivity::NTuple{3,T}
+struct _PencilSpectralHeat{C,A}
+    conductivity::C
     gain::_PencilPressureQ
     symbol::A
 end
@@ -66,10 +66,15 @@ end
 _pencil_hybrid_pressure_workspace(g, ::HybridPlasmaPIC.IsothermalElectrons, η, ::Nothing) = nothing
 
 _pencil_diagonal_conductivity(::Nothing, closure, ::Type{T}) where {T} = nothing
-function _pencil_diagonal_conductivity(input, closure, ::Type{T}) where {T}
+function _pencil_require_anisotropic_conductor(closure)
     closure isa HybridPlasmaPIC.ConductingElectrons &&
         HybridPlasmaPIC._particle_stored_zero(closure.κ) ||
-        throw(ArgumentError("directional heat requires ConductingElectrons with zero scalar κ"))
+        throw(ArgumentError("anisotropic heat requires ConductingElectrons with zero scalar κ"))
+    return nothing
+end
+
+function _pencil_diagonal_conductivity(input, closure, ::Type{T}) where {T}
+    _pencil_require_anisotropic_conductor(closure)
     input isa NTuple{3,Real} || throw(
         ArgumentError("distributed directional conductivity requires three real coefficients"),
     )
@@ -91,25 +96,95 @@ function _pencil_diagonal_conductivity(input, closure, ::Type{T}) where {T}
     end
 end
 
-_pencil_diagonal_heat(g, ::Nothing) = nothing
-function _pencil_diagonal_heat(g::DistributedFourierGrid{T}, coefficients::NTuple{3,T}) where {T}
+function _pencil_tensor_conductivity(input, closure, ::Type{T}) where {T}
+    _pencil_require_anisotropic_conductor(closure)
+    rows = if input isa AbstractMatrix
+        Base.require_one_based_indexing(input)
+        size(input) == (3, 3) ||
+            throw(DimensionMismatch("distributed conductivity tensor must be 3 by 3"))
+        ntuple(i -> ntuple(j -> input[i, j], Val(3)), Val(3))
+    elseif input isa NTuple{3,NTuple{3,Real}}
+        input
+    else
+        throw(ArgumentError("distributed conductivity tensor requires three real rows"))
+    end
+    all(x -> x isa Real && isfinite(x), Iterators.flatten(rows)) ||
+        throw(ArgumentError("distributed conductivity tensor entries must be finite and real"))
+    all(rows[i][j] == rows[j][i] for j = 2:3 for i = 1:(j-1)) ||
+        throw(ArgumentError("distributed conductivity tensor must be symmetric"))
+    stored = map(rows) do row
+        map(row) do value
+            coefficient = HybridPlasmaPIC._require_finite_real(
+                "distributed tensor conductivity",
+                value,
+                T,
+            )
+            iszero(coefficient) && !iszero(value) &&
+                throw(ArgumentError("distributed tensor conductivity underflows at grid precision"))
+            iszero(coefficient) ? zero(T) : coefficient
+        end
+    end
+    Q = HybridPlasmaPIC._exact_rational
+    K = map(row -> map(Q, row), stored)
+    a, b, c = K[1]
+    _, d, e = K[2]
+    f = K[3][3]
+    determinant = a * (d * f - e^2) - b * (b * f - c * e) + c * (b * e - c * d)
+    min(a, d, f, a * d - b^2, a * f - c^2, d * f - e^2, determinant) >= 0 ||
+        throw(ArgumentError("represented distributed conductivity tensor must be positive semidefinite"))
+    return stored
+end
+
+function _pencil_heat_coefficients(axes, tensor, closure, ::Type{T}) where {T}
+    tensor === nothing && return _pencil_diagonal_conductivity(axes, closure, T)
+    axes === nothing || throw(ArgumentError("choose either conductivity axes or a tensor"))
+    return _pencil_tensor_conductivity(tensor, closure, T)
+end
+
+function _pencil_build_spectral_heat(rate, g::DistributedFourierGrid{T}, coefficients, gain) where {T}
+    iszero(gain) && return _PencilSpectralHeat(coefficients, gain, nothing)
+    multiplier = similar(g.spectral, T)
+    owned = PencilArrays.global_view(multiplier)
+    for I in CartesianIndices(owned)
+        exact = rate(I) / gain
+        stored = HybridPlasmaPIC._from_exact(T, exact)
+        0 <= exact <= 1 && (iszero(exact) || !iszero(stored)) || throw(
+            ArgumentError("distributed anisotropic conduction lost a normalized Fourier mode"),
+        )
+        owned[I] = -stored
+    end
+    return _PencilSpectralHeat(coefficients, gain, multiplier)
+end
+
+_pencil_spectral_heat(g, ::Nothing) = nothing
+function _pencil_spectral_heat(g::DistributedFourierGrid{T}, coefficients::NTuple{3,T}) where {T}
     Q = HybridPlasmaPIC._exact_rational
     axes = map(coefficients, g.kfull) do coefficient, points
         map(k -> Q(coefficient) * Q(k)^2, points)
     end
     gain = sum(maximum, axes)
-    iszero(gain) && return _PencilDiagonalHeat(coefficients, gain, nothing)
-    multiplier = similar(g.spectral, T)
-    owned = PencilArrays.global_view(multiplier)
-    for I in CartesianIndices(owned)
-        exact = (axes[1][I[1]] + axes[2][I[2]] + axes[3][I[3]]) / gain
-        stored = HybridPlasmaPIC._from_exact(T, exact)
-        (iszero(exact) || !iszero(stored)) || throw(
-            ArgumentError("distributed directional conduction lost a normalized Fourier mode"),
-        )
-        owned[I] = -stored
+    return _pencil_build_spectral_heat(g, coefficients, gain) do I
+        axes[1][I[1]] + axes[2][I[2]] + axes[3][I[3]]
     end
-    return _PencilDiagonalHeat(coefficients, gain, multiplier)
+end
+
+function _pencil_spectral_heat(
+    g::DistributedFourierGrid{T},
+    coefficients::NTuple{3,NTuple{3,T}},
+) where {T}
+    Q = HybridPlasmaPIC._exact_rational
+    diagonal = ntuple(d -> map(k -> Q(coefficients[d][d]) * Q(k)^2, g.kfull[d]), Val(3))
+    odd = map(axis -> map(Q, axis), g.kvec)
+    x, y, z = map(axis -> maximum(abs, axis), odd)
+    xy, xz, yz = 2Q(coefficients[1][2]), 2Q(coefficients[1][3]), 2Q(coefficients[2][3])
+    gain = sum(maximum, diagonal) + abs(xy) * x * y + abs(xz) * x * z + abs(yz) * y * z
+    return _pencil_build_spectral_heat(g, coefficients, gain) do I
+        # Use the represented odd derivatives in mixed terms to retain
+        # Hermitian symmetry at even-grid Nyquist. The pure terms keep kfull².
+        a, b, c = odd[1][I[1]], odd[2][I[2]], odd[3][I[3]]
+        pure = diagonal[1][I[1]] + diagonal[2][I[2]] + diagonal[3][I[3]]
+        pure + xy * a * b + xz * a * c + yz * b * c
+    end
 end
 
 function _pencil_weighted_laplacian!(field, g::DistributedFourierGrid{T}, symbol, context) where {T}
@@ -152,7 +227,7 @@ function _pencil_hybrid_pressure_workspace(
         HybridPlasmaPIC.ConductingElectrons,
     },
     η,
-    directional_coefficients,
+    heat_coefficients,
 )
     field() = HybridPlasmaPIC.distributed_field(g)
     conducting = closure isa HybridPlasmaPIC.ConductingElectrons
@@ -162,7 +237,7 @@ function _pencil_hybrid_pressure_workspace(
         conducting ? _PencilConductingHistory : _PencilPressureHistory
     end
     stage = field()
-    directional = _pencil_diagonal_heat(g, directional_coefficients)
+    directional = _pencil_spectral_heat(g, heat_coefficients)
     active = if directional === nothing
         conducting && !iszero(closure.κ)
     else
@@ -196,12 +271,20 @@ function _pencil_pressure_metadata(work::_PencilHybridPressure)
     return directional === nothing || directional.symbol === nothing ? () : (directional.symbol,)
 end
 
-_pencil_diagonal_policy(work) = nothing
-_pencil_diagonal_policy(work::_PencilHybridPressure) = work.directional
+_pencil_anisotropic_policy(work) = nothing
+_pencil_anisotropic_policy(work::_PencilHybridPressure) = work.directional
+_pencil_tensor_heat(heat::_PencilSpectralHeat) = first(heat.conductivity) isa Tuple
 
 function _pencil_pressure_configuration(work)
-    directional = _pencil_diagonal_policy(work)
+    directional = _pencil_anisotropic_policy(work)
     directional === nothing && return NamedTuple()
+    if _pencil_tensor_heat(directional)
+        return (
+            tensor_conductivity = directional.conductivity,
+            directional_gain = deepcopy(directional.gain),
+            conduction_policy = :exact_quotient_even_pure_odd_mixed_tensor_global_mean_v1,
+        )
+    end
     return (
         directional_conductivity = directional.conductivity,
         directional_gain = deepcopy(directional.gain),

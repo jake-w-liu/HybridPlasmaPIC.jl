@@ -38,6 +38,8 @@ identify the configuration:
 - Diagonal conduction (`electron_conductivity_axes`) adds 11 to the schema it
   would otherwise have (14–17, 19, 20, 22) and binds the three conductivity
   factors and spectral gain.
+- Full fixed tensor conduction (`electron_conductivity_tensor`) adds 22 and
+  binds the represented tensor and the pure/mixed Fourier convention.
 - Schema 10 binds the collision seed, interval, epoch and accepted count. Fixed
   compositions other than isothermal without an antenna also record
   `collision_schema = 2`, `composed_model`, `composed_schema` and

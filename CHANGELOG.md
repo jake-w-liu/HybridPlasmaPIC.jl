@@ -52,6 +52,9 @@ records which capabilities have test and CI evidence, and the
   polarization (schema 21). Adiabatic electrons admit signed gyrocentre
   charges with a positive total (schema 22). [Slab gyrokinetics](docs/SLAB_GYROKINETIC.md)
 
+- Native pencil hybrid accepts fixed anisotropic conductivity tensors with
+  full pure and odd mixed Fourier symbols (checkpoint offset +22).
+  [Pencil hybrid](docs/DISTRIBUTED_HYBRID_IMPLEMENTATION.md)
 - Native pencil collisional hybrid accepts variable intervals. Seeded ES, EM
   and hybrid can also select Philox4x32-10 collision draws, with the selected
   policy bound at restart. [Global streams](docs/DISTRIBUTED_COLLISION_GLOBAL_STREAM.md)

@@ -346,7 +346,8 @@ end
 
 """
     distributed_hybrid(grid, species, physics::HybridModel; shape=CIC(),
-                       antenna=nothing, electron_conductivity_axes=nothing)
+                       antenna=nothing, electron_conductivity_axes=nothing,
+                       electron_conductivity_tensor=nothing)
 
 Collectively allocate periodic 3D CPU Float32/64 positive-ion hybrid fields on
 physical pencils. Use the same `CIC()` (default) or `TSC()` shape on every rank.
@@ -356,7 +357,9 @@ adiabatic index use grid precision. Transport and conducting closures support co
 resistivity with grid-precision completion and a separately carried ideal
 ion force. The model requires ηH/de2 equal to zero. Set
 `electron_conductivity_axes=(κx, κy, κz)` with zero scalar κ to use a
-diagonal conducting closure on the actual Cartesian pencils.
+diagonal conducting closure on the actual Cartesian pencils. Alternatively
+give `electron_conductivity_tensor` a symmetric positive-semidefinite
+(3×3) conductivity in mesh coordinates. Both options use zero scalar κ.
 All populations are mobile and use original q/m. Seed `model.fields.B` and, for
 scalar evolving electrons, `model.fields.pe`. For ideal `EvolvingCGLElectrons`,
 seed both arrays returned by `gyrotropic_electron_pressures(model)` and meet the
@@ -381,6 +384,7 @@ function HybridPlasmaPIC.distributed_hybrid(
     shape = HybridPlasmaPIC.CIC(),
     antenna = nothing,
     electron_conductivity_axes = nothing,
+    electron_conductivity_tensor = nothing,
 ) where {T}
     context = "Distributed hybrid construction"
     layout = HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "ownership construction") do
@@ -407,7 +411,12 @@ function HybridPlasmaPIC.distributed_hybrid(
             Tuple((ps.q, ps.m) for ps in species),
             Tuple(layout.by_rank),
             _pencil_antenna_input(antenna, g),
-            _pencil_diagonal_conductivity(electron_conductivity_axes, physics.closure, T),
+            _pencil_heat_coefficients(
+                electron_conductivity_axes,
+                electron_conductivity_tensor,
+                physics.closure,
+                T,
+            ),
             shape,
         )
     end
