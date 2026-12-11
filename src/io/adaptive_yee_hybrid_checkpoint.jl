@@ -25,6 +25,11 @@ function _ayhym_checkpoint_format(
     electron_pressure = nothing,
 )
     electron_pressure === nothing || return (37, :periodic_barotropic_path_density_v1)
+    if external_heat isa _AYHYMExternalHeatSchedule
+        return density isa AdaptiveYeePathIonDensity ?
+               (49, :periodic_scheduled_electron_heat_path_density_v1) :
+               (48, :periodic_scheduled_electron_heat_prescribed_density_v1)
+    end
     if diffusion !== nothing && diffusion.substeps !== nothing
         return density isa AdaptiveYeePathIonDensity ?
                (46, :periodic_subcycled_electron_diffusion_path_density_v1) :
@@ -102,6 +107,8 @@ end
 
 function _ayhym_regrid_format(operator, heating::Bool, diffusion, external_heat, pressure = nothing)
     pressure === nothing || return (38, :periodic_barotropic_completed_remesh_v1)
+    external_heat isa _AYHYMExternalHeatSchedule &&
+        return (50, :periodic_scheduled_electron_heat_completed_remesh_v1)
     if diffusion !== nothing && diffusion.substeps !== nothing
         return (47, :periodic_subcycled_electron_diffusion_completed_remesh_v1)
     end
@@ -147,7 +154,7 @@ function _ayhym_configuration(
     controls;
     heating::Bool = false,
     diffusion::Union{Nothing,_AYHYMHeatDiffusion} = nothing,
-    external_heat::Union{Nothing,_AYHYMExternalHeating} = nothing,
+    external_heat::Union{Nothing,_AYHYMExternalHeat} = nothing,
     electron_pressure::Union{Nothing,_CompositeQ} = nothing,
 ) where {T}
     topology = operator.topology
@@ -168,7 +175,13 @@ function _ayhym_configuration(
     resistivity = operator._resistivity
     resistivity === nothing || (configuration = (; configuration..., resistivity))
     electron_pressure === nothing || (configuration = (; configuration..., electron_pressure))
-    if external_heat !== nothing
+    if external_heat isa _AYHYMExternalHeatSchedule
+        configuration = (;
+            configuration...,
+            electron_external_heat_policy = :scheduled_base_cell_power_density_v1,
+            electron_heat_sources = map(_ayhym_heat_source_record, external_heat.sources),
+        )
+    elseif external_heat !== nothing
         configuration = (;
             configuration...,
             electron_external_heat_policy = :fixed_base_cell_power_density_v1,
@@ -376,7 +389,7 @@ function _ayhym_checkpoint_validate_storage(
         external_heat === nothing &&
         throw(
             ArgumentError(
-                "adaptive Yee checkpoint electron heat requires resistivity or diffusion",
+                "adaptive Yee checkpoint electron heat requires resistivity, diffusion or external power",
             ),
         )
     resistive && (fields = (fields..., :ohmic))

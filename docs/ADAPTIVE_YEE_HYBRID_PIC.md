@@ -26,6 +26,7 @@ model = AdaptiveYeeHybridPIC(mesh, magnetic, ions, nq;
     electron_heat_flux_cap = nothing,
     electron_heat_power_density = nothing,
     electron_heat_envelope = nothing,
+    electron_heat_sources = nothing,
     electron_pressure = nothing,
     electron_diffusion_substeps = nothing)
 step!(model)                       # one step of model.dt
@@ -280,6 +281,29 @@ pulse is integrated exactly over each interval
 `times=(0,1,2)`, `gains=(0,1,0)`, unit cell, power 2 and `dt = 1/2` give
 additions `1/4, 3/4, 3/4, 1/4`.
 
+Use `electron_heat_sources` to combine independent sources. Each entry
+has a `power_density` scalar or base-cell array and may include its own
+`envelope`. A source without an envelope supplies constant power. Pass the
+entries as a nonempty tuple or vector in place of the single-source keywords.
+Initialize the reservoir with `electron_heat`, which may be zero. For example,
+`heater` can target a subset of base cells while the scalar background heats
+every cell.
+
+```julia
+electron_heat_sources = (
+    (power_density = 1//8,),
+    (power_density = heater, envelope = (times = (0, 1, 2), gains = (0, 1, 0))),
+)
+```
+
+At each leaf the sources add `V_leaf Σ_s P_s ∫ g_s(t) dt` over the
+physical step. The integral uses each source's represented knots, and
+zero-power sources are discarded. The snapshot combines
+`next_leaf_supply`, `last_supply` and `cumulative_supply` across the
+schedule. Its `sources` field reports each active source's base profile,
+envelope and total supply for the last step and since initialization.
+Regrids keep each source's total power and rebuild its leaf distribution.
+
 ### Constant tensor transport
 
 ```julia
@@ -397,7 +421,7 @@ archive. `load_archive(path)` returns its metadata and payload, and
 
 The target must be built with the same precision, hierarchy, density
 configuration, `dt`, solve controls and physics options (resistivity, heat
-law, cap, external source, envelope, pressure, substeps). Its own fields
+law, cap, external sources and envelopes, pressure, substeps). Its own fields
 and ions may be empty. The checkpoint stores the latest accepted phase and
 the input to that step. Restore replays the step from that input and checks
 fields, trajectories, current, work, heat and pressure records before
@@ -412,6 +436,7 @@ configuration (`_ayhym_checkpoint_format` and `_ayhym_regrid_format`):
 | Configuration | Prescribed density | Path density | Pending regrid |
 |---|---|---|---|
 | Barotropic pressure | — | 37 | 38 |
+| Independent external heat sources | 48 | 49 | 50 |
 | Diffusion substeps (any face law, cap, source) | 45 | 46 | 47 |
 | Field-aligned Spitzer | 42 | 43 | 44 |
 | Field-aligned constant | 39 | 40 | 41 |
@@ -438,6 +463,6 @@ selection for 45–47 and 19, and constructor rejection of non-face laws.
 No test exercises the rest of the model. That includes the coupled step and
 its work identity, path density, resistivity, Joule heat, the other
 diffusion laws, external heat, pressure, regrid, and raw or archive replay
-for schemas 1–44. Thermal pressure feedback, per-leaf field and ion
+for schemas 1–44 and 48–50. Thermal pressure feedback, per-leaf field and ion
 stepping, interface convergence, resource cost and device backends are not
 implemented or not measured.
