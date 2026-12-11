@@ -41,7 +41,7 @@ records which capabilities have test and CI evidence, and the
   (schema 19). [Slab gyrokinetics](docs/SLAB_GYROKINETIC.md)
 
 - Native pencil collisional hybrid accepts variable intervals and can select
-  Philox4x32-10 streaming, with restart binding both policies. [Collisional hybrid](docs/DISTRIBUTED_COLLISIONAL_HYBRID.md)
+  Philox4x32-10 collision draws, with restart binding both policies. [Collisional hybrid](docs/DISTRIBUTED_COLLISIONAL_HYBRID.md)
 
 #### Electromagnetic PIC and fields
 
@@ -119,11 +119,10 @@ records which capabilities have test and CI evidence, and the
 - Documentation was consolidated: stale plans, run logs and the detailed
   pre-December 2026 changelog were removed; git history keeps them.
   [Documentation map](docs/DOCUMENTATION_MAP.md)
-- Backward-compatible loading of retired checkpoint schemas was removed; each
-  model now restores only the schemas its current writer emits and rejects the
-  rest. Retired: specialized EMPIC1D collection schema 1, adaptive Yee EMPIC
-  `:open` schemas 9/10, implicit Yee schema 1, CUDA hybrid schemas 1/2, CUDA
-  MPI electrostatic schemas 1–4 and Metal hybrid schemas 1/2.
+- Checkpoint readers preserve documented migrations for EMPIC collections,
+  adaptive open Yee EMPIC, implicit Yee EMPIC, CUDA hybrid, MPI/CUDA
+  electrostatics and Metal hybrid. The matching policies and accepted
+  versions are recorded in the model guides. [Support matrix](docs/OPENCODE_SUPPORT_MATRIX.md)
 
 ## [0.1.0]
 

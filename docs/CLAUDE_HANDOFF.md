@@ -14,8 +14,10 @@ status itself. These documents do:
 
 - `main` on GitHub is the published branch. A commit reaches it only after
   the full hosted matrix passes on that exact commit.
-- Unpublished work sits on feature branches. List them with `git branch -a`
-  and compare with `git log --oneline main..<branch>`.
+- The continuation branch `codex/resume-native-hybrid-20261211` includes the
+  green `01fbf35e` Claude candidate and the follow-on source work. The follow-on
+  commits still need hosted qualification. List unpublished tips with
+  `git branch -a` and compare with `git log --oneline main..<branch>`.
 - Recovery points for retired worktrees and branches are kept under
   `refs/archive/` in the primary repository (`git for-each-ref refs/archive`).
 - The November packet in [handoff/2026-11-09](../handoff/2026-11-09/README.md)

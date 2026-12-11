@@ -43,6 +43,16 @@ its order. This tracker does not.
 | PIC-005 | EMPIC continuity | Density subtraction, FFT materialization and residual arithmetic lose finite results near the floating-point range limits, in both the continuity diagnostic and the current correction. | [EMPIC species](EMPIC_SPECIES_IMPLEMENTATION.md); `_empic_correct_current!` in `src/models/full_pic.jl` | Partly fixed: the diagnostic range repair (`1214234`) and bounded current range recovery for general `EMPIC{D}` (`a15774cf`). Still open: spectra whose odd denominators exceed the bound take the native path; Poisson/Gauss transform range; severe FFT cancellation on arbitrary grids; targeted tests for the recovery path. The specialized `EMPIC1D` current path is unchanged. |
 | ENERGY-004 | Energy diagnostics | Finite reservoirs whose exact sum is finite gave a NaN, infinite or zero `energy_budget` total. | [Evolving electrons](EVOLVING_ELECTRONS.md); `energy_budget` in `src/diagnostics/conservation.jl` | Component repairs are on `main`: kinetic `850fe46`, field `5df5c38`, CGL `63f2420` and inertia `ffdb522`. The source certifies the complete total before it keeps the ordinary sum. Open: resource acceptance, meaning unchanged ordinary allocations and a paired median latency ratio of at most 1.5. |
 
+### Checkpoint migration follow-up
+
+Source comparison with published `454b7df2` shows that `c3994702` removed
+accepted legacy readers for EMPIC collections, adaptive open Yee EMPIC,
+implicit Yee EMPIC, CUDA hybrid, MPI/CUDA electrostatics and Metal hybrid.
+`f889ef28` restores these reader paths on the candidate. Qualification needs
+matching legacy fixtures at the raw and archive entry points where applicable,
+a changed-layout fixture for CUDA MPI, and rejection of incompatible or
+malformed envelopes. See the [support matrix](OPENCODE_SUPPORT_MATRIX.md).
+
 ## Closed defects
 
 | Area | IDs and fix commits | Resolution |
