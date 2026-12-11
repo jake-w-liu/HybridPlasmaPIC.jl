@@ -1,5 +1,14 @@
 # Rank-owned scalar pressure on the same pencils and RK stages as Hall induction.
 const _PencilPressureQ = Rational{BigInt}
+include("pencil_hybrid_aligned_heat.jl")
+
+const _PencilConductingElectrons = Union{
+    HybridPlasmaPIC.ConductingElectrons,
+    HybridPlasmaPIC.FieldAlignedConductingElectrons,
+}
+_pencil_scalar_conductivity(closure::HybridPlasmaPIC.ConductingElectrons) = closure.κ
+_pencil_scalar_conductivity(closure::HybridPlasmaPIC.FieldAlignedConductingElectrons) =
+    closure.κ_parallel == closure.κ_perpendicular ? closure.κ_perpendicular : zero(closure.κ_parallel)
 const _PencilPressureLedger = @NamedTuple{
     internal_change::_PencilPressureQ,
     compression_work::_PencilPressureQ,
@@ -224,24 +233,28 @@ function _pencil_hybrid_pressure_workspace(
     closure::Union{
         HybridPlasmaPIC.EvolvingElectrons,
         HybridPlasmaPIC.TransportElectrons,
-        HybridPlasmaPIC.ConductingElectrons,
+        _PencilConductingElectrons,
     },
     η,
     heat_coefficients,
 )
     field() = HybridPlasmaPIC.distributed_field(g)
-    conducting = closure isa HybridPlasmaPIC.ConductingElectrons
+    conducting = closure isa _PencilConductingElectrons
     H = if _pencil_hybrid_separates_force(closure, η)
         _PencilTransportHistory
     else
         conducting ? _PencilConductingHistory : _PencilPressureHistory
     end
     stage = field()
-    directional = _pencil_spectral_heat(g, heat_coefficients)
-    active = if directional === nothing
-        conducting && !iszero(closure.κ)
+    directional = if closure isa HybridPlasmaPIC.FieldAlignedConductingElectrons
+        _pencil_aligned_heat(g, closure)
     else
-        directional.symbol !== nothing
+        _pencil_spectral_heat(g, heat_coefficients)
+    end
+    active = if directional === nothing
+        conducting && !iszero(_pencil_scalar_conductivity(closure))
+    else
+        _pencil_active_heat(directional)
     end
     conduction = active ? field() : nothing
     return _PencilHybridPressure{typeof(stage),typeof(conduction),H,typeof(directional)}(
@@ -265,10 +278,22 @@ _pencil_hybrid_closure_config(c::HybridPlasmaPIC.ConductingElectrons) = (
     κ = c.κ,
     conduction_policy = :exact_quotient_scaled_native_laplacian_global_mean_v1,
 )
+_pencil_hybrid_closure_config(c::HybridPlasmaPIC.FieldAlignedConductingElectrons) = (
+    gamma = c.γ,
+    κ_parallel = c.κ_parallel,
+    κ_perpendicular = c.κ_perpendicular,
+    conduction_policy = :staged_field_aligned_odd_gradient_real_nyquist_global_mean_v1,
+)
+
+_pencil_active_heat(heat::_PencilSpectralHeat) = heat.symbol !== nothing
+_pencil_active_heat(heat::_PencilAlignedHeat) = !iszero(heat.bound)
+_pencil_heat_metadata(::Nothing) = ()
+_pencil_heat_metadata(heat::_PencilSpectralHeat) = heat.symbol === nothing ? () : (heat.symbol,)
+_pencil_heat_metadata(heat::_PencilAlignedHeat) = (heat.odd..., heat.temperature_modes)
+
 _pencil_pressure_metadata(work) = ()
 function _pencil_pressure_metadata(work::_PencilHybridPressure)
-    directional = work.directional
-    return directional === nothing || directional.symbol === nothing ? () : (directional.symbol,)
+    return _pencil_heat_metadata(work.directional)
 end
 
 _pencil_anisotropic_policy(work) = nothing
@@ -278,6 +303,9 @@ _pencil_tensor_heat(heat::_PencilSpectralHeat) = first(heat.conductivity) isa Tu
 function _pencil_pressure_configuration(work)
     directional = _pencil_anisotropic_policy(work)
     directional === nothing && return NamedTuple()
+    if directional isa _PencilAlignedHeat
+        return (directional_gain = deepcopy(directional.bound),)
+    end
     if _pencil_tensor_heat(directional)
         return (
             tensor_conductivity = directional.conductivity,
@@ -304,6 +332,14 @@ _pencil_pressure_stage(w::_PencilHybridPressure) = w.stage
 _pencil_hybrid_pressure_force(work, fields) = fields.gradp
 _pencil_hybrid_prepare_pressure_force!(work, model, B, context) = nothing
 _pencil_hybrid_pressure_magnetic(work, B, closure) = nothing
+function _pencil_hybrid_pressure_magnetic(
+    work::_PencilHybridPressure,
+    B,
+    ::HybridPlasmaPIC.FieldAlignedConductingElectrons,
+)
+    work.directional isa _PencilAlignedHeat || return nothing
+    return HybridPlasmaPIC._field_aligned_direction!(map(parent, B))
+end
 
 function _pencil_hybrid_validate_pressure(model, fields)
     w = model._pressure
@@ -314,7 +350,12 @@ end
 _pencil_pressure_arrays(::Nothing) = ()
 function _pencil_pressure_arrays(w::_PencilHybridPressure)
     arrays = (w.ue..., w.divergence, w.stage, w.rates...)
-    return w.conduction === nothing ? arrays : (arrays..., w.conduction)
+    w.conduction === nothing && return arrays
+    directional = w.directional
+    if directional isa _PencilAlignedHeat
+        return (arrays..., w.conduction, directional.flux..., directional.channel)
+    end
+    return (arrays..., w.conduction)
 end
 _pencil_pressure_rates(::Nothing) = (nothing, nothing, nothing, nothing)
 _pencil_pressure_rates(w::_PencilHybridPressure) = w.rates
@@ -329,7 +370,7 @@ function _pencil_hybrid_pressure_state(::_PencilHybridPressure, pressure)
     return nothing
 end
 
-function _pencil_prepare_conduction(model, p, context)
+function _pencil_prepare_conduction(model, p, B, context)
     scratch = model._pressure.conduction
     scratch === nothing && return nothing
     f, g = model._candidate, model.g
@@ -375,6 +416,8 @@ function _pencil_prepare_conduction(model, p, context)
     directional = model._pressure.directional
     if directional === nothing
         SpectralOperators.laplacian!(scratch, scratch, g)
+    elseif directional isa _PencilAlignedHeat
+        _pencil_aligned_heat!(scratch, directional, B, g, context)
     else
         symbol = directional.symbol
         symbol === nothing &&
@@ -395,7 +438,8 @@ function _pencil_prepare_conduction(model, p, context)
     end
     return HybridPlasmaPIC._mpi_collective_stage(comm, context, "conduction rate factors") do
         closure = model.physics.closure
-        conductivity = directional === nothing ? Q(closure.κ) : directional.gain
+        conductivity =
+            directional === nothing ? Q(_pencil_scalar_conductivity(closure)) : directional.gain
         heat_scale = conductivity * scale
         laplacian = parent(scratch)
         mean = sum_laplacian / g.count
@@ -431,7 +475,7 @@ function _pencil_hybrid_coupled_rhs!(w::_PencilHybridPressure, model, outB, B, o
         _finite_vector_magnitude(w.ue)
     end
     SpectralOperators.divergence!(w.divergence, w.ue, g)
-    heat = _pencil_prepare_conduction(model, p, context)
+    heat = _pencil_prepare_conduction(model, p, B, context)
     return HybridPlasmaPIC._mpi_collective_stage(comm, context, "pressure rate and work") do
         Q = HybridPlasmaPIC._exact_rational
         base, out, divue = map(parent, (p, outp, w.divergence))
@@ -705,9 +749,14 @@ function _pencil_conduction_decay(model, density)
     Q = HybridPlasmaPIC._exact_rational
     closure = model.physics.closure
     directional = model._pressure.directional
-    gain =
-        directional === nothing ?
-        Q(closure.κ) * HybridPlasmaPIC._conduction_laplacian_gain(model.g) : directional.gain
+    gain = if directional === nothing
+        Q(_pencil_scalar_conductivity(closure)) *
+        HybridPlasmaPIC._conduction_laplacian_gain(model.g)
+    elseif directional isa _PencilAlignedHeat
+        directional.bound
+    else
+        directional.gain
+    end
     return (Q(closure.γ) - 1) * gain / Q(density)
 end
 

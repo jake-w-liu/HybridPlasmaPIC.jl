@@ -225,6 +225,36 @@ layout constructs its own local multiplier. Initial qualification requires an
 oblique single-mode decay test, an even-grid mixed Nyquist case, exact zero
 global conduction work, and matching and changed-layout continuation.
 
+## Stage-dependent field-aligned conduction
+
+Use `FieldAlignedConductingElectrons{T}(γ; κ_parallel, κ_perpendicular)`
+with `distributed_hybrid`. The coefficient tensor follows the magnetic field
+at each coupled Hall/pressure RK stage. Unequal conductivities require a
+nonzero field at every evaluated node. Equal conductivities use the ordinary
+isotropic Laplacian; both zero deactivate heat conduction.
+
+With temperature `Θ = pe/n`, let `D_i` be the real odd Fourier derivative
+and `N_i` the positive Nyquist projection multiplied by the full Nyquist
+wavenumber. The pressure source divided by `γ-1` is
+
+```text
+K = κ_perp I + (κ_parallel - κ_perp) B Bᵀ / |B|²
+Σ_i D_i (K DΘ)_i - Σ_i N_i (K_ii N_i Θ)
+```
+
+The odd part pairs skew-adjoint derivatives with the positive-semidefinite
+tensor. The Nyquist channels are self-adjoint. The pure-conduction stability
+bound uses the largest diffusivity and the sum of the squared represented
+axis gains, with density taken from the owned pressure stage. Fourier
+multiplier arrays, fluxes and Nyquist scratch are layout-local. Only the
+existing scalar projection and work reductions cross the communicator
+outside the Fourier transforms.
+
+The manifest binds both conductivities and the operator convention. Runtime
+qualification needs an independent oblique uniform-field decay check,
+nonuniform-field dissipation, even-grid Nyquist and zero-field admission,
+and restart and live repartition with CIC, TSC and the optional Ohmic term.
+
 ## Constant Ohmic transport
 
 For `TransportElectrons` or `ConductingElectrons` with `η ≥ 0`:

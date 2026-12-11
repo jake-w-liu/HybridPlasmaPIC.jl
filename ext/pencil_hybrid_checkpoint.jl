@@ -16,7 +16,7 @@ function _pencil_hybrid_checkpoint_config(model::DistributedHybrid, nranks, coll
         (7, :distributed_gyrotropic_hybrid, :canonical_boris_coupled_hall_gyrotropic_rk4_v1)
     elseif _pencil_hybrid_has_force(model.fields)
         (4, :distributed_transport_pressure_hybrid, :canonical_boris_split_force_hall_transport_rk4_v1)
-    elseif model.physics.closure isa HybridPlasmaPIC.ConductingElectrons
+    elseif model.physics.closure isa _PencilConductingElectrons
         (
             3,
             :distributed_conducting_pressure_hybrid,
@@ -89,7 +89,9 @@ function _pencil_hybrid_checkpoint_config(model::DistributedHybrid, nranks, coll
         identity = merge(identity, reservoir_configuration)
     end
     anisotropic = _pencil_anisotropic_policy(model._pressure)
-    if anisotropic !== nothing
+    if model.physics.closure isa HybridPlasmaPIC.FieldAlignedConductingElectrons
+        identity = merge(identity, (schema = identity.schema + 33, base_schema = schema))
+    elseif anisotropic !== nothing
         offset = _pencil_tensor_heat(anisotropic) ? 22 : 11
         identity = merge(identity, (schema = identity.schema + offset, base_schema = schema))
     end
@@ -183,8 +185,13 @@ function _pencil_hybrid_checkpoint_common(
             record.electron_thermal,
             record.step;
             history_type,
-            active = hasproperty(expected, :directional_gain) ? !iszero(expected.directional_gain) :
-                     hasproperty(expected, :κ) && !iszero(expected.κ),
+            active = if hasproperty(expected, :directional_gain)
+                !iszero(expected.directional_gain)
+            elseif hasproperty(expected, :κ_parallel)
+                expected.κ_parallel == expected.κ_perpendicular && !iszero(expected.κ_parallel)
+            else
+                hasproperty(expected, :κ) && !iszero(expected.κ)
+            end,
             resistive = transport && !iszero(expected.grid_resistivity),
         )
     end

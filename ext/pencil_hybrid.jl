@@ -82,10 +82,13 @@ function _pencil_hybrid_physics(physics, ::Type{T}) where {T}
         HybridPlasmaPIC.EvolvingElectrons{T},
         HybridPlasmaPIC.TransportElectrons{T},
         HybridPlasmaPIC.ConductingElectrons{T},
+        HybridPlasmaPIC.FieldAlignedConductingElectrons{T},
     }
         isfinite(closure.γ) && closure.γ > one(T) ||
             throw(ArgumentError("distributed hybrid evolving pressure requires finite gamma > 1"))
-        if closure isa HybridPlasmaPIC.ConductingElectrons
+        if closure isa HybridPlasmaPIC.FieldAlignedConductingElectrons
+            HybridPlasmaPIC._field_aligned_conductivities(closure, T)
+        elseif closure isa HybridPlasmaPIC.ConductingElectrons
             isfinite(closure.κ) && HybridPlasmaPIC._stored_nonnegative(closure.κ) || throw(
                 ArgumentError("distributed hybrid conductivity must be finite and nonnegative"),
             )
@@ -102,7 +105,7 @@ function _pencil_hybrid_physics(physics, ::Type{T}) where {T}
     end
     all(HybridPlasmaPIC._particle_stored_zero, (physics.ηH, physics.de2)) ||
         throw(ArgumentError("distributed hybrid requires original ηH = de2 = 0"))
-    η = if closure isa Union{HybridPlasmaPIC.TransportElectrons,HybridPlasmaPIC.ConductingElectrons}
+    η = if closure isa Union{HybridPlasmaPIC.TransportElectrons,_PencilConductingElectrons}
         HybridPlasmaPIC._validate_transport_resistivity(physics, T)
     else
         HybridPlasmaPIC._particle_stored_zero(physics.η) || throw(
@@ -360,6 +363,8 @@ ion force. The model requires ηH/de2 equal to zero. Set
 diagonal conducting closure on the actual Cartesian pencils. Alternatively
 give `electron_conductivity_tensor` a symmetric positive-semidefinite
 (3×3) conductivity in mesh coordinates. Both options use zero scalar κ.
+`FieldAlignedConductingElectrons` instead follows the current stage magnetic
+field on the local pencil.
 All populations are mobile and use original q/m. Seed `model.fields.B` and, for
 scalar evolving electrons, `model.fields.pe`. For ideal `EvolvingCGLElectrons`,
 seed both arrays returned by `gyrotropic_electron_pressures(model)` and meet the
