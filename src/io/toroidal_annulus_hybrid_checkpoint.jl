@@ -39,6 +39,8 @@ const _TAH_RF_FEEDBACK_SCHEMA_OFFSET = 672
 const _TAH_PRESSURE_BATH_SCHEMA_OFFSET = 1344
 # The ion endpoint source adds an independent phase above all prior schemas.
 const _TAH_ION_RF_SCHEMA_OFFSET = 2688
+# The signed triangularity and curved radial levels bind their own geometry.
+const _TAH_TRIANGULAR_SCHEMA_OFFSET = 5376
 const _TAH_PARTICLE_KEYS = (:x, :v, :weight, :id, :tag, :q, :m)
 
 function _tah_checkpoint_schema(st)
@@ -56,6 +58,7 @@ function _tah_checkpoint_schema(st)
     _tah_rf_feedback(st) && (base += _TAH_RF_FEEDBACK_SCHEMA_OFFSET)
     _tah_has_pressure_bath(st) && (base += _TAH_PRESSURE_BATH_SCHEMA_OFFSET)
     st.ion_rf_heating === nothing || (base += _TAH_ION_RF_SCHEMA_OFFSET)
+    _tah_triangular(st.mesh) && (base += _TAH_TRIANGULAR_SCHEMA_OFFSET)
     _tah_profiled_pressure(st) && (base += 28)
     mixed = _tah_mixed_walls(st)
     mixed === nothing || return base + (_tah_mixed_rotating(mixed) ? 24 : 20)

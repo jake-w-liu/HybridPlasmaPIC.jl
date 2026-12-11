@@ -94,12 +94,18 @@ function toroidal_annulus_diagnostics(
         if _tah_radially_shifted(mesh)
             geometry = merge(geometry, (; radial_shift = mesh.radial_shift))
         end
-        # Volume of the two nested elliptic tori from each cross-sectional
+        if _tah_triangular(mesh)
+            geometry = merge(geometry, (; triangularity = mesh.triangularity))
+        end
+        # Volume of the two nested tori from each cross-sectional
         # area and its centroid's circumference.
         inner, outer = Q(mesh.r_inner), Q(mesh.r_outer)
         ring = Q(mesh.R0) * (outer^2 - inner^2)
         if _tah_radially_shifted(mesh)
             ring += Q(mesh.radial_shift) * (outer^3 - inner^3)
+        end
+        if _tah_triangular(mesh)
+            ring += Q(mesh.triangularity) * (outer^3 - inner^3) / 4
         end
         nominal = Q(mesh.elongation) * Q(mesh.tau)^2 * ring / 2
         energy = sum(reservoirs)

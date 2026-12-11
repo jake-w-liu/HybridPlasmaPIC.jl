@@ -278,6 +278,16 @@ function _tah_configuration(st)
         )
         radial && (config = merge(config, (; radial_shift = m.radial_shift)))
     end
+    if _tah_triangular(m)
+        config = merge(
+            config,
+            (
+                geometry = :triangular_annulus_normalized_turns_sigma_minus_one,
+                metric = :triangular_section_full_gram_v1,
+                triangularity = m.triangularity,
+            ),
+        )
+    end
     if st.material !== nothing
         config = merge(
             config,
@@ -687,6 +697,7 @@ function ToroidalAnnulusHybridPIC(
         Z0 = mesh.Z0,
         vertical_shift = mesh.vertical_shift,
         radial_shift = mesh.radial_shift,
+        triangularity = mesh.triangularity,
         T = T,
     )
     beta = map(copy, initial_beta)

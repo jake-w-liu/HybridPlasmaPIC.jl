@@ -73,17 +73,18 @@ Requirements:
 ## Coordinates, metric and cold loading
 
 With `r = r_inner + xi`, elongation `kappa = mesh.elongation`,
-`a = mesh.radial_shift` and `b = mesh.vertical_shift`, the physical map is
+`a = mesh.radial_shift`, `b = mesh.vertical_shift` and
+`delta = mesh.triangularity`, the physical map is
 
 ```text
 theta = 2*pi*u; phi = 2*pi*v
-R = R0+r*(a+cos(theta))
+R = R0+r*(a+cos(theta)+delta*sin(theta)^2)
 Z = Z0+r*(b+kappa*sin(theta))
 x = (R*cos(phi), R*sin(phi), Z)
 ```
 
-The mesh requires `0 < r_inner < r_outer` and `kappa > 0`. The condition
-`a^2+(b/kappa)^2 < 1` keeps the surfaces nested.
+The mesh requires `0 < r_inner < r_outer` and `kappa > 0`. With zero
+triangularity, `a^2+(b/kappa)^2 < 1` keeps the surfaces nested.
 `R0+r_outer*(a−1) > 0` keeps the outer inboard point away from the
 cylindrical axis. The hollow inner boundary avoids the poloidal singularity.
 `to_cartesian(mesh, logical)` and `to_logical(mesh, cartesian)` convert
@@ -146,6 +147,55 @@ electron volume flux. Contacts project the Ohm field onto the normal of
 their own surface. Loaders use the mapped volume and Raycon locates
 absorption midpoints in the same geometry. The torus volume between the walls
 is `kappa*tau^2*(r_outer^2*R_center_outer−r_inner^2*R_center_inner)/2`.
+
+### Triangular cross sections
+
+`triangularity` defaults to zero. A nonzero signed value applies a
+height-dependent radial displacement to each shell. With `B = b/kappa`,
+the mesh admits the conservative global bounds
+
+```text
+abs(delta) < 1/2
+sqrt(a^2+B^2) + abs(delta)*(1/2+abs(B)) < 1
+```
+
+The first bound makes the major radius increase with `cos(theta)`, so
+the inboard and outboard extremes stay at `theta=pi` and `theta=0`.
+The second keeps `kappa*(1+a*c+B*s−delta*s*c*(s+2B))` positive at every angle.
+This is the meridional determinant after dividing out `r`. Positivity
+persists throughout the deformation from the nested ellipse and ensures
+the angle about `(R0,Z0)` winds once with strictly positive derivative.
+The cross sections are nested scaled copies of that closed curve. The
+constructor also checks representable positive Jacobian and major-radius
+bounds and distinct inner and outer major-radius extrema.
+
+The analytic meridional derivatives are
+
+```text
+R_r = a+c+delta*s^2           Z_r = b+kappa*s
+R_u = tau*r*(-s+2*delta*s*c)  Z_u = tau*r*kappa*c
+```
+
+Their Gram matrix and reciprocal frame drive field pairing and transport.
+The signed determinant remains `−J`. The positive radial area vector has
+meridional components proportional to `(kappa*c, s*(1−2*delta*c))`.
+The horizontal shear of the elliptic disk preserves its cross-sectional
+area and displaces its mean major radius to `R0+(a+delta/4)*r`. Substituting
+that centroid in the torus volume formula gives the represented nominal
+volume between the walls.
+
+For the example above with `triangularity=0.25`, the top and bottom have
+`R=3.25` on the inner surface and `R=3.5` on the outer surface. Their
+`Z` values and the inboard and outboard coordinates are the same as in the
+table. The same map supplies physical heights and radii to imported
+equilibria, loaders and Raycon projection.
+
+The inverse evaluates the fixed-radius level using
+`Yz=(Z−Z0−b*r)/kappa` and `C=R0+a*r+delta*Yz^2/r`. Its exact sign is
+that of `(R−C)^2+Yz^2−r^2`, evaluated without a rounded Cartesian major
+radius. At an admitted trial root, the poloidal direction follows from
+`s=Yz/r` and `c=(R−C)/r`. The material phase uses this level to distinguish
+exact wall points from rounded logical endpoints.
 
 The cold loader `load_toroidal_annulus_cold!(ions, mesh; number_density,
 velocity = (0,0,0), particles_per_cell = (1,1,1))` needs exactly
@@ -404,14 +454,18 @@ For a manufactured fixed inflow with uniform plasma pressure `p_*`, let
 `toroidal_annulus_contact(mesh, X, v, h)` returns the first outward wall
 crossing of the straight flight `X + t*v`, `0 ≤ t ≤ h`, or `nothing`. The start
 must lie in the closed annulus. For wall radius `r_w`, set
-`R_c = R0 + radial_shift*r_w`, `D = Xx² + Xy²` and
-`z = Xz − Z0 − vertical_shift*r_w` at the point on the flight.
+`D = Xx² + Xy²`, `Yz = (Xz − Z0 − vertical_shift*r_w)/κ` and
+`C = R0 + radial_shift*r_w + triangularity*Yz²/r_w` along the flight.
 
 ```text
-P(t) = (D + (z/κ)² + R_c² − r_w²)² − 4 R_c² D
+P(t) = (D + Yz² + C² − r_w²)² − 4 C² D
 ```
 
-has the sign of the physical radial residual. Rational Sturm sequences isolate
+has the sign of the physical radial residual. The other factor,
+`(sqrt(D)+C)^2 + Yz² − r_w²`, is strictly positive. Outside the vertical
+span this follows from `Yz² > r_w²`. Within the span, inboard clearance
+implies `C > sqrt(r_w²−Yz²)`. The polynomial has degree up to eight with
+triangularity and four on elliptical walls. Rational Sturm sequences isolate
 roots, so crossings missed by the endpoints are still found; a touch that stays
 inside is skipped. The result has `wall` (`:inner`/`:outer`), `face` (1/2),
 `outward_sign`, `exact_time` (rational bracket) and `time` (mesh-precision
@@ -420,8 +474,11 @@ enclosure). The query changes no state.
 ### Single-contact specular reflection
 
 `toroidal_annulus_specular_contact(mesh, X, v, h)` reflects the velocity at the
-first outward contact. With `A = D + (z/κ)² + R_c² − r_w²`, the normal is
-`(Xx(A − 2R_c²), Xy(A − 2R_c²), A z/κ²)` (reversed at the inner wall).
+first outward contact. At `R=sqrt(D)` the physical normal is proportional to
+`((R−C)*Xx/R, (R−C)*Xy/R, Yz*(1−2*triangularity*(R−C)/r_w)/κ)`
+and reverses at the inner wall. The contact solver evaluates a polynomial
+multiple of this gradient at the isolated root. Material anchors use the
+same gradient for thermal and restitution laws.
 
 ```text
 v′ = v − 2 (v·N) N/(N·N)
@@ -601,10 +658,11 @@ The schema number is the sum of a base and offsets:
 | [Raycon opening-profile feedback](RAYCON_ANNULUS_HEATING.md#feedback-from-the-accepted-electron-profiles) | +672 |
 | Finite electron-pressure bath on either face | +1344 |
 | [Prescribed Raycon ion receiver](RAYCON_ANNULUS_HEATING.md#prescribed-ion-heating) | +2688 |
+| Nonzero triangularity | +5376 |
 
-Shifted raw checkpoints and archives bind the represented offsets, elongation
-and mapped metric. Checkpoints with zero radial shift retain their previous
-schema and configuration.
+Shaped raw checkpoints and archives bind the represented offsets, elongation,
+triangularity and mapped metric. Zero triangularity uses the corresponding
+elliptical or circular schema and configuration.
 
 Finite-bath checkpoints bind each face's density, heat capacity and initial
 temperature. They store the latest interval's opening and closing bath
@@ -633,6 +691,10 @@ qualification. Shifted geometry needs metric, wall, imported-height and
 restart checks across both precisions. The finite pressure bath needs coupled
 relaxation, depletion rollback and raw/archive replay checks. Status is tracked in
 [package status](OPENCODE_PACKAGE_STATUS.md).
+
+Triangular geometry still needs independent metric and volume references,
+analytic contact and tangency cases, projection across both surfaces, and
+material/RF restart checks in both precisions.
 
 Source files: [mesh and metric](../src/meshes/toroidal_annulus_mesh.jl),
 [loaders and magnetic seed](../src/initial_conditions/toroidal_annulus_hybrid.jl),

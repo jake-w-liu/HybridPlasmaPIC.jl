@@ -1,5 +1,4 @@
-# P(t) has the sign of the unsquared radial-level residual because
-# R_center²-r_wall² > 0. Powers are in ascending order throughout this file.
+# Powers are in ascending order throughout this file.
 function _tah_contact_terms(mesh, point, velocity, radius)
     Q = _exact_rational
     x, y, z = point
@@ -15,7 +14,36 @@ function _tah_contact_terms(mesh, point, velocity, radius)
     return (a, b, c), major2
 end
 
+function _tah_triangular_contact_terms(mesh, point, velocity, radius)
+    Q = _exact_rational
+    x, y, z = point
+    u, v, w = velocity
+    lateral = _CompositeQ[_tah_centered_vertical(mesh, z, radius), w / Q(mesh.elongation)]
+    lateral2 = _tah_specular_polynomial_product(lateral, lateral)
+    center = _tah_specular_polynomial_add(
+        _CompositeQ[_tah_radial_center(mesh, radius)], Q(mesh.triangularity) / Q(radius), lateral2,
+    )
+    major2 = _CompositeQ[x^2 + y^2, 2 * (x * u + y * v), u^2 + v^2]
+    center2 = _tah_specular_polynomial_product(center, center)
+    base = _tah_specular_polynomial_add(_CompositeQ[-Q(radius)^2], 1, major2)
+    base = _tah_specular_polynomial_add(base, 1, lateral2)
+    base = _tah_specular_polynomial_add(base, 1, center2)
+    return (; base, center, center2, major2, lateral)
+end
+
 function _tah_contact_polynomial(mesh, point, velocity, radius)
+    if _tah_triangular(mesh)
+        terms = _tah_triangular_contact_terms(mesh, point, velocity, radius)
+        # P = F*((R+C)^2 + lateral^2 - r^2), where F is the physical
+        # radial level. If |lateral| ≤ r, inboard clearance proves
+        # C > sqrt(r^2-lateral^2). Outside that band the second factor
+        # is positive from lateral^2-r^2 alone.
+        return _tah_specular_polynomial_add(
+            _tah_specular_polynomial_product(terms.base, terms.base),
+            -4,
+            _tah_specular_polynomial_product(terms.center2, terms.major2),
+        )
+    end
     (a, b, c), major2 = _tah_contact_terms(mesh, point, velocity, radius)
     scale = 4 * _tah_radial_center(mesh, radius)^2
     return _tah_contact_trim!(

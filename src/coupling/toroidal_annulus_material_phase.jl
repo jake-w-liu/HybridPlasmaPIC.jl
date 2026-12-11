@@ -63,7 +63,7 @@ function _tah_material_phase(mesh::ToroidalAnnulusGrid{T}, point) where {T}
     # Rationalize R−R_center before approximating its positive denominator. Its
     # sign and range through a cancellation do not depend on the rounded root.
     major = _scaled_positive_rational_root(Float64, major2, RoundNearest)
-    center = _tah_radial_center(mesh, radius)
+    center = _tah_section_center_at_height(mesh, radius, vertical)
     radial = (major2 - center^2) / (major + center)
     u = _tah_material_turn(T, vertical, radial)
     v = _tah_material_turn(T, y, x)

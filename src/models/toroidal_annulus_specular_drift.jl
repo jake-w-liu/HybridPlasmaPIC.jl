@@ -38,13 +38,20 @@ function _tah_drift_circle(lateral, radial, radius, bits)
     return (2 * q / (1 + square), side * (1 - square) / (1 + square))
 end
 
-function _tah_drift_wall_anchor(ray, major, radius, kappa, R_center, Z_center, bits)
+function _tah_drift_wall_anchor(ray, major, radius, kappa, R_center, Z_center, bits, delta)
     x, y, z = ray
-    su, cu = _tah_drift_circle((z - Z_center) / kappa, major - R_center, radius, bits)
+    lateral = (z - Z_center) / kappa
+    center = iszero(delta) ? R_center : R_center + delta * lateral^2 / radius
+    su, cu = _tah_drift_circle(lateral, major - center, radius, bits)
     sv, cv = _tah_drift_circle(y, x, major, bits)
     radial = R_center + radius * cu
+    normal_z = su / kappa
+    if !iszero(delta)
+        radial += radius * delta * su^2
+        normal_z *= 1 - 2delta * cu
+    end
     anchor = (radial * cv, radial * sv, Z_center + kappa * radius * su)
-    normal = (cu * cv, cu * sv, su / kappa)
+    normal = (cu * cv, cu * sv, normal_z)
     return anchor, normal
 end
 
@@ -69,7 +76,13 @@ function _tah_drift_anchor(
     radius = Q(wall)
     R_center = _tah_radial_center(mesh, radius)
     Z_center = _tah_vertical_center(mesh, radius)
-    major_term, _ = _tah_contact_terms(mesh, p, v, wall)
+    delta = Q(mesh.triangularity)
+    major_term, center_term = if iszero(delta)
+        (first(_tah_contact_terms(mesh, p, v, wall)), nothing)
+    else
+        terms = _tah_triangular_contact_terms(mesh, p, v, wall)
+        (terms.base, terms.center)
+    end
     bits = precision(T)
     while true
         lo, hi = root.bracket
@@ -83,19 +96,23 @@ function _tah_drift_anchor(
             )
         end
         mid = (lo + hi) / 2
-        major = _tah_contact_eval(major_term, mid) / (2 * R_center)
-        middle = _tah_drift_point(p, v, mid)
-        point, normal =
-            _tah_drift_wall_anchor(middle, major, radius, kappa, R_center, Z_center, bits)
-        bounds = _tah_drift_anchor_error(point, p, v, lo, hi)
-        if lo > 0 &&
-           all(d -> max(abs(bounds[d][1]), abs(bounds[d][2])) <= budget[d], 1:3) &&
-           root.outward * _tah_dot(normal, v) > 0 &&
-           (outgoing === nothing || root.outward * _tah_dot(normal, outgoing) < 0)
-            # The represented incoming segment stops before the algebraic
-            # crossing. The recorded displacement lands exactly on the wall.
-            ray = _tah_drift_point(p, v, lo)
-            return (; time = lo, point, displacement = map(-, point, ray), error = bounds)
+        center = center_term === nothing ? R_center : _tah_contact_eval(center_term, mid)
+        if center > 0
+            major = _tah_contact_eval(major_term, mid) / (2 * center)
+            middle = _tah_drift_point(p, v, mid)
+            point, normal = _tah_drift_wall_anchor(
+                middle, major, radius, kappa, R_center, Z_center, bits, delta,
+            )
+            bounds = _tah_drift_anchor_error(point, p, v, lo, hi)
+            if lo > 0 &&
+               all(d -> max(abs(bounds[d][1]), abs(bounds[d][2])) <= budget[d], 1:3) &&
+               root.outward * _tah_dot(normal, v) > 0 &&
+               (outgoing === nothing || root.outward * _tah_dot(normal, outgoing) < 0)
+                # Stop before the crossing and record the displacement to
+                # the represented point on the exact material wall.
+                ray = _tah_drift_point(p, v, lo)
+                return (; time = lo, point, displacement = map(-, point, ray), error = bounds)
+            end
         end
         root.bracket = _tah_contact_refine(root.polynomial, root.outward, (lo, hi), mid)
         bits = Base.checked_add(bits, 1)

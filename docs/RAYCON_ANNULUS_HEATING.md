@@ -30,8 +30,8 @@ with `amplitude=true` itself. Precomputed histories must use the normalized
   absorbing segment, is rejected.
 - Each positive increment of cumulative absorption between accepted samples is
   placed at the segment midpoint `(R, Z)`. The annulus inverse uses the
-  meridional components `R − R0 − radial_shift*r` and
-  `(Z − Z0 − vertical_shift*r)/kappa` at logical minor radius `r`.
+  meridional components `Yz = (Z − Z0 − vertical_shift*r)/kappa` and
+  `R − R0 − radial_shift*r − triangularity*Yz²/r` at logical minor radius `r`.
 - Midpoints inside the annulus are deposited by radial and poloidal CIC
   weights (exact partition of unity). Midpoints outside count toward
   `outside_power`.

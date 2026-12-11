@@ -65,6 +65,24 @@ end
 
 function _tah_specular_normal(mesh, point, velocity, radius)
     Q = _exact_rational
+    if _tah_triangular(mesh)
+        terms = _tah_triangular_contact_terms(mesh, point, velocity, radius)
+        base, center = terms.base, terms.center
+        meridian = _tah_specular_polynomial_add(base, -2, terms.center2)
+        # At the physical root base=2*C*R, so base*(R-C)=C*(2*R^2-base).
+        radial = _tah_specular_polynomial_product(
+            center, _tah_specular_polynomial_add(map(x -> 2x, terms.major2), -1, base),
+        )
+        vertical_factor = _tah_specular_polynomial_add(
+            base, -2Q(mesh.triangularity) / Q(radius), radial,
+        )
+        lateral = map(y -> y / Q(mesh.elongation), terms.lateral)
+        return (
+            _tah_specular_polynomial_product(meridian, _CompositeQ[point[1], velocity[1]]),
+            _tah_specular_polynomial_product(meridian, _CompositeQ[point[2], velocity[2]]),
+            _tah_specular_polynomial_product(vertical_factor, lateral),
+        )
+    end
     (a, b, c), _ = _tah_contact_terms(mesh, point, velocity, radius)
     major = _CompositeQ[a, b, c]
     center = _tah_radial_center(mesh, radius)

@@ -6,8 +6,8 @@ function _tah_ray_midpoint!(power, mesh::ToroidalAnnulusGrid{T}, R, Z, amount) w
         low, high = level(Q(mesh.r_inner)), level(Q(mesh.r_outer))
         low >= 0 && high <= 0 || return false
         offset, _, radius = _tah_radial_view(mesh, level, low, high)
-        radial = R - _tah_radial_center(mesh, radius)
         vertical = _tah_centered_vertical(mesh, Z, radius)
+        radial = R - _tah_section_center_at_height(mesh, radius, vertical)
         xi = Q(offset)
         turn = _tah_material_turn(T, vertical, radial)
     else

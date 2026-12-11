@@ -47,7 +47,9 @@ records which capabilities have test and CI evidence, and the
   (schemas 48–50). The γ=2 electron-pressure option adds exact pressure work,
   conservative tracer remesh, scheduled heating, Ohmic heat and nodal
   temperature conduction (schemas 51–58). [Adaptive hybrid](docs/ADAPTIVE_YEE_HYBRID_PIC.md)
-- Toroidal annulus: vertical axis and radial or vertical shell displacements,
+- Toroidal annulus: vertical axis, radial or vertical shell displacements,
+  and signed triangular shaping with exact wall contacts (schema offset
+  +5376),
   mixed radial wall policies, imported equilibrium pressure, nodal pressure
   reservoirs, finite pressure baths, and a canonical-Maxwellian ion load
   in an imported flux field with optional rotation and electrostatic potential
