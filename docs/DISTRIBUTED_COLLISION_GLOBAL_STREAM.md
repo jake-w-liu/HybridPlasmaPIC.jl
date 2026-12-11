@@ -77,8 +77,8 @@ across layouts.
 ## Phase, rejection and restart
 
 Collisions run after the inner field map, on the staged new positions and
-carried half-step velocities, over the accepted interval. ES and EM accept
-`step_policy=:variable` (intervals up to `dt`); the hybrid is fixed-interval.
+carried half-step velocities, over the accepted interval. Native ES, EM and
+hybrid accept `step_policy=:variable` for intervals up to `dt`.
 The key's step word advances once per accepted positive step, including steps
 where every channel is disabled. A rejected step leaves the count and epoch
 unchanged, so a retry rebuilds the same keys. A zero interval draws nothing.
@@ -90,8 +90,9 @@ and check the policy, seed and epoch with the fields and clock. Seeded ES/EM
 use payload schema 2 (fixed) or 4 (variable); see the
 [ES checkpoint table](DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md#checkpoint).
 A fixed-step restore checks that the saved time equals the replayed sequence
-of rounded steps; a variable-step restore checks the stored exact interval
-sum. The hybrid uses [schema 10](DISTRIBUTED_COLLISIONAL_HYBRID.md#restart).
+of rounded steps. Variable ES and EM check the stored exact interval sum.
+Variable hybrid validates the latest opening and interval against the native
+field and antenna clock. [Hybrid checkpoint schema](DISTRIBUTED_COLLISIONAL_HYBRID.md#restart)
 All restores need the same physical and collision configuration, Julia
 runtime, and seed or stock algorithm.
 

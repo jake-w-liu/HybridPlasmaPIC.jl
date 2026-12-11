@@ -38,10 +38,11 @@ identify the configuration:
 - Diagonal conduction (`electron_conductivity_axes`) adds 11 to the schema it
   would otherwise have (14–17, 19, 20, 22) and binds the three conductivity
   factors and spectral gain.
-- Schema 10 binds the collision seed, interval, epoch and accepted count. Every
-  composition other than isothermal without an antenna also records
+- Schema 10 binds the collision seed, interval, epoch and accepted count. Fixed
+  compositions other than isothermal without an antenna also record
   `collision_schema = 2`, `composed_model`, `composed_schema` and
-  `composed_integrator_policy`.
+  `composed_integrator_policy`. Variable intervals use `collision_schema = 3`
+  with the native identity, the interval cap, and the latest opening clock.
 - Electrostatic, electromagnetic and serial hybrid checkpoints are rejected.
 
 ## Saved state

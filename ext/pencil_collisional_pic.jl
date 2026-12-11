@@ -419,7 +419,7 @@ function _pencil_collision_validate_elapsed(st, elapsed, time::T, count, interva
     return nothing
 end
 
-function _pencil_collision_step_clock(st, dt, ::Type{T}, context) where {T}
+function _pencil_collision_step_interval(st, dt, ::Type{T}, context) where {T}
     dt isa Real || throw(ArgumentError("$context dt must be real"))
     h = HybridPlasmaPIC._require_resolved_dt(
         context,
@@ -427,14 +427,23 @@ function _pencil_collision_step_clock(st, dt, ::Type{T}, context) where {T}
     )
     if HybridPlasmaPIC._particle_stored_zero(h)
         iszero(dt) || throw(ArgumentError("$context nonzero dt must survive conversion"))
+    elseif st.step_policy === :fixed
+        isequal(h, st.dt) || throw(ArgumentError("$context requires its fixed dt"))
+    else
+        0 < h <= st.dt || throw(ArgumentError("$context interval exceeds its dt cap"))
+    end
+    return h
+end
+
+function _pencil_collision_step_clock(st, dt, ::Type{T}, context) where {T}
+    h = _pencil_collision_step_interval(st, dt, T, context)
+    if HybridPlasmaPIC._particle_stored_zero(h)
         return h, st.source_time, st.source_count, st.source_elapsed
     end
     if st.step_policy === :fixed
-        isequal(h, st.dt) || throw(ArgumentError("$context requires its fixed dt"))
         time, count = HybridPlasmaPIC._validated_step_clock(st.source_time, st.source_count, h)
         elapsed = st.source_elapsed
     else
-        0 < h <= st.dt || throw(ArgumentError("$context interval exceeds its dt cap"))
         elapsed = st.source_elapsed + HybridPlasmaPIC._exact_rational(h)
         time = HybridPlasmaPIC._from_exact(T, elapsed)
         isfinite(time) || throw(ArgumentError("$context time is not representable"))
@@ -749,12 +758,8 @@ function _pencil_collision_checkpoint_common(record, st, expected, ::Type{T}) wh
     return _pencil_collision_checkpoint_clock(st, record)
 end
 
-# Collisional ES and EMPIC carry a `step_policy`; the collisional hybrid is
-# fixed-interval only and overrides this accessor in pencil_collisional_hybrid.jl.
-_pencil_collision_step_policy(st) = st.step_policy
-
 function _pencil_collision_checkpoint_clock(st, record)
-    if _pencil_collision_step_policy(st) === :variable
+    if st.step_policy === :variable
         return _pencil_collision_validate_elapsed(
             st,
             record.source_elapsed,
@@ -763,6 +768,10 @@ function _pencil_collision_checkpoint_clock(st, record)
             record.last_dt,
         )
     end
+    return _pencil_collision_checkpoint_fixed_clock(st, record)
+end
+
+function _pencil_collision_checkpoint_fixed_clock(st, record)
     (record.step == 0 || isequal(record.last_dt, st.dt)) ||
         throw(ArgumentError("Pencil collisional PIC checkpoint fixed interval differs"))
     if st.collision_seed !== nothing

@@ -26,8 +26,9 @@ Requirements:
   has no stock-RNG option. Draws use the
   [global-cell stream](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md) with family
   word 3.
-- The interval is fixed: every positive step must use exactly `dt`. A zero
-  step validates ownership and leaves the clock and stream unchanged.
+- With `step_policy=:fixed`, every positive step uses exactly `dt`. Set
+  `step_policy=:variable` to accept resolved positive intervals up to `dt`.
+  A zero step validates ownership and leaves the clock and stream unchanged.
 - `epsilon0` and `weight_to_number` must be positive and equal after
   conversion. `coulomb_log` is a scalar or a symmetric species matrix.
 - Construct the wrapper before the inner model steps, then call `init!`,
@@ -52,8 +53,10 @@ and still advances the source clock.
    and, for transport or resistive closures, the separate ion force `E_force`)
    and the forward velocity predictor are rebuilt from the scattered ions.
 
-Published positions, B and moments sit at the integer time; velocities keep
-the nominal `-h/2` offset. Scattering does not change positions, markers, B,
+For a step of length `h`, the Boris kick uses half the preceding interval
+plus `h/2` after priming. Coulomb scattering uses `h` and the carried velocity
+keeps the nominal `-h/2` offset. Published positions, B and moments sit at the
+integer time. Scattering does not change positions, markers, B,
 electron pressure or antenna state. The `electron_thermal` ledger and the
 antenna work and reservoir records are formed before scattering, so they
 exclude the ion-only collision substep.
@@ -61,6 +64,9 @@ exclude the ion-only collision substep.
 This is a first-order Lie composition with no exact discrete energy law.
 `hybrid_diagnostics` reports the bare-hybrid quantities plus `split_policy`,
 `source_time`, `source_count` and `collision_stream` (policy, seed, epoch).
+The variable policy also reports `collision_time_before` and
+`collision_last_duration`. The source and field share the sequentially rounded
+native clock, including for pulsed or powered antenna runs.
 Re-initializing an initialized wrapper increments the epoch. A failure in
 collision, migration, predictor or publication preparation leaves the
 published state and stream address unchanged for retry.
@@ -78,11 +84,15 @@ separate ion force, gyrotropic pressures and antenna history.
 `base_schema` records the inner closure: 1 isothermal, 2 evolving,
 3 conducting without a separate ion force, 4 transport or resistive
 conducting, 7 gyrotropic. The ideal isothermal model without an antenna
-keeps the original schema-10 record. Every other composition adds
+keeps the original fixed-step schema-10 record. Other fixed compositions add
 `collision_schema = 2` and the native identity as `composed_model`,
 `composed_schema` and `composed_integrator_policy`.
 
-Load checks the fixed-interval clock and publishes the saved state directly.
+The variable policy uses `collision_schema = 3`, binds `dt` as the interval
+cap, and saves the latest opening time alongside the carried interval.
+Restore verifies the represented opening-to-closing advance and checks the
+opening against the antenna history when one is present. It then publishes
+the saved state directly.
 With `repartition = true`, build the destination with the same physical grid
 and source configuration; fields and markers are routed onto the new pencils
 before publication, and the seed, epoch and next source count keep the same
@@ -99,3 +109,7 @@ resistive transport closure, zero-log bitwise parity with the bare hybrid, an
 active step whose positions, B, pressure and thermal ledger match the bare
 step bitwise while per-cell ion momentum and energy are conserved, same-layout
 restart continuation, and duplicate-ID rollback and retry.
+
+The variable policy still needs focused mixed-interval MPI execution, including
+zero-step and over-cap calls, pulse and reservoir composition, and continuation
+on matching and changed layouts.

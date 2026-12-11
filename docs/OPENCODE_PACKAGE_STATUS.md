@@ -7,12 +7,14 @@ scopes are in the [support matrix](OPENCODE_SUPPORT_MATRIX.md#model-family-rows)
 The frozen `handoff/2026-11-09/WORK_PACKAGES.json` is the original packet and
 is not rewritten here.
 
-States describe the source tree. `main` at `454b7df2` is the last revision
-that passed the full qualification workflow (41/41 jobs,
-[run 47242571150](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47242571150)).
-Work added after it is source-reviewed only: it has focused tests in `test/`
-but no hosted runtime, science or resource acceptance yet, so it does not move
-a package to a higher state.
+States describe the source tree. Published `main` at `454b7df2` passed all 41
+jobs in its push workflow. The later candidate `11cf5dcb` passed all 45 jobs,
+and Claude’s `01fbf35e` passed all 47 jobs in its configured matrix. That matrix
+runs the extended physical-pencil suite at two ranks. Package-specific physics,
+restart compatibility, hardware and resource gates still apply.
+[Published CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47256842189) ·
+[Restart candidate](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47257327995) ·
+[Claude candidate](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47356995656).
 
 Status values: `open`, `in progress`, `source reviewed`, `runtime accepted`,
 `science accepted`, `resource accepted`, `complete`, `blocked`. `open` means at
@@ -42,7 +44,7 @@ least one applicable G1–G10 gate from the handoff is missing.
 | [P07](OPENCODE_IMPLEMENTATION_HANDOFF.md#p07) | Nonperiodic production composition | in progress | Bounded 1D3V Yee composes drift capture, three-component current, plate work, damping, inflow and multi-leg reflection (schemas 5–16); every stationary reflecting law also composes with the transverse conductive layer (schema 17). | Runtime, broader materials, relativistic or scheduled species, rank and device integration. | [Terminal capture](YEE_TERMINAL_CAPTURE.md) |
 | [P08](OPENCODE_IMPLEMENTATION_HANDOFF.md#p08) | Distributed layout | in progress | Real 2/4/8-rank MPI covers metadata, FFT, unequal pencils and corner migration. Distributed Fourier grids provide half-cell shifts and staggered derivatives without a global gather. | Wider layouts, conditioning, scaling. | [Fourier operators](DISTRIBUTED_FOURIER_OPERATORS.md) |
 | [P09](OPENCODE_IMPLEMENTATION_HANDOFF.md#p09) | Pencil solver lifecycles | in progress | Vacuum Maxwell and charged ES, EM and isothermal hybrid lifecycles run on 2/4/8 ranks with rank-local rejection, corrupted-file rollback and matching or changed-layout restart. | Broader phases, resources. | [Pencil electrostatics](DISTRIBUTED_ELECTROSTATIC_IMPLEMENTATION.md) |
-| [P10](OPENCODE_IMPLEMENTATION_HANDOFF.md#p10) | Broader distributed families | in progress | Pencil hybrid: scalar pressure, diagonal conduction, Ohmic heating and ideal CGL (base schema 7). Bare ES/EM/hybrid: CIC or TSC with shape-aware repartition; EM adds relativistic Boris and fixed charge-only rows (schema 4). Collisional ES/EM accept variable intervals (schemas 3/4). | New closures, collision schedules, broader sources. | [Pencil hybrid](DISTRIBUTED_HYBRID_IMPLEMENTATION.md) · [Pencil EMPIC](DISTRIBUTED_EMPIC_IMPLEMENTATION.md) |
+| [P10](OPENCODE_IMPLEMENTATION_HANDOFF.md#p10) | Broader distributed families | in progress | Pencil hybrid: scalar pressure, diagonal conduction, Ohmic heating and ideal CGL (base schema 7). Bare ES/EM/hybrid: CIC or TSC with shape-aware repartition; EM adds relativistic Boris and fixed charge-only rows (schema 4). Collisional ES/EM accept variable intervals (schemas 3/4). Native collisional hybrid adds capped variable intervals and latest-opening replay (`collision_schema = 3`). | Mixed-interval hybrid MPI qualification, new closures and broader sources. | [Pencil hybrid](DISTRIBUTED_HYBRID_IMPLEMENTATION.md) · [Pencil EMPIC](DISTRIBUTED_EMPIC_IMPLEMENTATION.md) · [Collisional hybrid](DISTRIBUTED_COLLISIONAL_HYBRID.md) |
 | [P11](OPENCODE_IMPLEMENTATION_HANDOFF.md#p11) | Repartition and scaling | in progress | Checksummed Maxwell, ES/EM and hybrid state restores onto a changed rank layout. Seeded collisional streams keep their exact phase; stock RNG streams resume bitwise on identical ownership and are reseeded per rank otherwise. | Multi-node scaling; thermal-policy and collisional-stream qualification. | [Hybrid restore](DISTRIBUTED_HYBRID_CHECKPOINT.md) |
 | [P12](OPENCODE_IMPLEMENTATION_HANDOFF.md#p12) | GPU primitive contracts | in progress | Metal primitive tests pass on an Apple M5 with private storage and pinned SpectralOperators 0.1.9 (`test/run_metal_backend.jl`). | Actual-NVIDIA CUDA kernels, range and failure checks, fixed-cost timing. | [Metal electrostatics](METAL_ELECTROSTATIC.md) |
 | [P13](OPENCODE_IMPLEMENTATION_HANDOFF.md#p13) | Resident first solvers | in progress | CUDA Float64 D1/3V isothermal hybrid with variable leapfrog intervals (schemas 3/4) and electrostatic PIC. Metal Float32 electrostatic PIC with a device Gauss scan. Both use CIC or TSC. | NVIDIA and Apple runtime and performance. | [CUDA hybrid](CUDA_HYBRID.md) · [CUDA ES](CUDA_ELECTROSTATIC.md) |
