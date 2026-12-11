@@ -7,7 +7,8 @@ common particle/field step; any species may be a fixed charge-only row. It
 reuses the serial Boris, midpoint-drift, current-projection and spectral
 Maxwell expressions, and shares particle ownership and transport with the
 [distributed electrostatic model](DISTRIBUTED_ELECTROSTATIC_IMPLEMENTATION.md).
-No rank holds a global field or population. Code: `ext/pencil_empic.jl` and
+No rank holds a global field or population. The implementation is in
+`ext/pencil_empic.jl`, `ext/pencil_empic_repartition.jl` and
 `ext/pencil_empic_checkpoint.jl`.
 
 ## Construction
@@ -34,9 +35,10 @@ model = distributed_empic(grid, species; grid_dc = :project, c = 5,
 `mobile = [true, false, ...]` gives one Bool per species (default all `true`),
 identical on every rank. A fixed row matches serial `EMPIC(...; mobile)`:
 
-- every admission (construction, init, step, diagnostics, save, restore)
+- every admission (construction, init, step, diagnostics, save, restore, live repartition)
   requires stored zero velocity on every fixed marker;
-- fixed rows are never primed, kicked or drifted, and never migrate;
+- fixed rows keep their positions, stored velocities and owners during
+  ordinary time steps;
 - they enter both density endpoints and physical neutrality, but their current
   is exactly zero.
 
@@ -132,6 +134,30 @@ fatal resource errors are excluded.
 The model holds 11 physical and 20 private real arrays plus one complex
 spectrum. A normal step costs ten forward and nine inverse FFTs, two charge and
 three current routed passes, gathers and migration. No scaling claim is made.
+
+## Live repartition
+
+`repartition_empic!(destination, source)` copies a completed native EMPIC
+state to a compatible physical pencil layout. Construct the destination
+with the desired `process_grid`, the same precision, geometry, speed, shape,
+mover, mobility flags, ordered species factors and charge policies, on
+identical or congruent communicators. An uninitialized destination can
+start with empty local populations.
+
+All particle records move to their new lower-cell owners. Fixed rows keep
+their exact positions and stored zero velocity while rank ownership can
+change. The transfer carries E, B, J and both density endpoints by global
+index. Exact deposition at the carried positions verifies `rho_np1`,
+which is the current density. `rho_n` retains the preceding density once
+time has advanced. At step zero the accepted phase requires matching
+density endpoints and zero current.
+
+After collective validation, the destination takes the source's initialized
+and primed flags, last step size, time and step count. That phase determines
+the mobile velocity and B half-time offset. Existing destination owners, field
+arrays and clock references persist, and the local particle counts reflect
+the new ownership. Source state is preserved. Real-rank qualification of
+the live transfer remains pending.
 
 ## Checkpoint and restart
 

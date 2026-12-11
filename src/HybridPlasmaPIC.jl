@@ -603,6 +603,7 @@ export supported_extensions,
     distributed_collisional_empic,
     distributed_collisional_hybrid,
     distributed_empic,
+    repartition_empic!,
     distributed_hybrid,
     hybrid_diagnostics
 export gather_at,

@@ -74,6 +74,54 @@ function _pencil_repartition_check_aliases(arrays, references)
     return nothing
 end
 
+_pencil_repartition_layout_arrays(layout) =
+    (layout.by_rank, layout.partitions..., layout.starts..., layout.lookup)
+
+function _pencil_repartition_particle_arrays!(arrays, model)
+    append!(arrays, (model.owners, model._staged))
+    T = eltype(model.g.L)
+    for populations in (model.owners, model._staged), ps in populations
+        ps isa _PencilParticle{T} ||
+            throw(ArgumentError("pencil repartition requires ordinary Vector-backed particles"))
+        append!(arrays, (ps.x..., ps.v..., ps.weight, ps.id, ps.tag))
+    end
+    return arrays
+end
+
+_pencil_repartition_pic_refs(model) =
+    (model.initialized, model.primed, model.last_dt, model.time, model.step)
+
+function _pencil_repartition_check_pic_refs(destination, source)
+    outputs = _pencil_repartition_pic_refs(destination)
+    for input in _pencil_repartition_pic_refs(source), output in outputs
+        input !== output ||
+            throw(ArgumentError("source and destination PIC phase references must be independent"))
+    end
+    return nothing
+end
+
+function _pencil_repartition_particle_counts(source, prepared, context)
+    comm = source.g.fft.comm
+    initial = source.owners
+    change = _pencil_exact_sum(
+        comm,
+        context,
+        "particle count preparation",
+        "particle count accumulation",
+        zeros(BigInt, length(initial)),
+        +,
+    ) do
+        length(prepared) == length(initial) ||
+            throw(ArgumentError("pencil repartition changed the species layout"))
+        BigInt[
+            length(prepared[s].weight) - length(initial[s].weight) for s in eachindex(initial)
+        ]
+    end
+    all(iszero, change) ||
+        throw(ArgumentError("pencil repartition changed the global species counts"))
+    return nothing
+end
+
 # Transport complete components through one reused buffer pair. The caller
 # specifies how each received value is staged or compared to a local witness.
 function _pencil_repartition_field_transfer!(
@@ -121,5 +169,28 @@ function _pencil_repartition_field_transfer!(
     return HybridPlasmaPIC._mpi_collective_stage(comm, context, "final component receipt") do
         unpack!(length(storage.staged))
         finish()
+    end
+end
+
+# In both PIC maps the last component is the density at the current
+# particle positions. Its target already holds the exact deposition witness.
+function _pencil_repartition_pic_fields!(targets, sources, destination, source, context; finish)
+    density_component = length(sources)
+    return _pencil_repartition_field_transfer!(
+        targets,
+        sources,
+        source._layout.by_rank,
+        destination._layout.by_rank,
+        source.g.fft.comm,
+        context;
+        finish,
+    ) do target, I, value, component
+        if component == density_component
+            isequal(target[I], value) || throw(
+                ArgumentError("stored pencil density differs from current particle deposition at $I"),
+            )
+        else
+            target[I] = value
+        end
     end
 end

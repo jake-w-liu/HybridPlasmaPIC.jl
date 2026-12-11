@@ -2,55 +2,20 @@ function _pencil_es_transfer_arrays(model)
     fields = (model.E..., model.rho, model._candidate_E..., model._candidate_rho)
     owned = model._layout.by_rank[model._layout.rank]
     parent_fields = _pencil_repartition_field_backings(fields, model.g, owned)
-    arrays = AbstractArray[parent_fields..., model.owners, model._species_scalars, model._staged]
-    for populations in (model.owners, model._staged), ps in populations
-        append!(arrays, (ps.x..., ps.v..., ps.weight, ps.id, ps.tag))
-    end
-    return arrays
+    arrays = AbstractArray[parent_fields..., model._species_scalars]
+    return _pencil_repartition_particle_arrays!(arrays, model)
 end
-
-_pencil_es_transfer_layout_arrays(layout) =
-    (layout.by_rank, layout.partitions..., layout.starts..., layout.lookup)
-
-_pencil_es_transfer_refs(model) =
-    (model.initialized, model.primed, model.last_dt, model.time, model.step)
 
 function _pencil_es_transfer_storage(destination, source)
     arrays = append!(_pencil_es_transfer_arrays(source), _pencil_es_transfer_arrays(destination))
     references = (
         _pencil_repartition_grid_arrays(source.g)...,
         _pencil_repartition_grid_arrays(destination.g)...,
-        _pencil_es_transfer_layout_arrays(source._layout)...,
-        _pencil_es_transfer_layout_arrays(destination._layout)...,
+        _pencil_repartition_layout_arrays(source._layout)...,
+        _pencil_repartition_layout_arrays(destination._layout)...,
     )
     _pencil_repartition_check_aliases(arrays, references)
-    for input in _pencil_es_transfer_refs(source), output in _pencil_es_transfer_refs(destination)
-        input !== output ||
-            throw(ArgumentError("source and destination electrostatic phase references must be independent"))
-    end
-    return nothing
-end
-
-function _pencil_es_transfer_counts(source, prepared, context)
-    comm = source.g.fft.comm
-    initial = source.owners
-    change = _pencil_exact_sum(
-        comm,
-        context,
-        "particle count preparation",
-        "particle count accumulation",
-        zeros(BigInt, length(initial)),
-        +,
-    ) do
-        length(prepared) == length(initial) ||
-            throw(ArgumentError("electrostatic repartition changed the species layout"))
-        BigInt[
-            length(prepared[s].weight) - length(initial[s].weight) for s in eachindex(initial)
-        ]
-    end
-    all(iszero, change) ||
-        throw(ArgumentError("electrostatic repartition changed the global species counts"))
-    return nothing
+    return _pencil_repartition_check_pic_refs(destination, source)
 end
 
 """
@@ -96,7 +61,7 @@ function HybridPlasmaPIC.repartition_espic!(
         (target.owned_ranges,)
     end
     prepared = _pencil_migrate(source.owners, destination.g, destination._layout, context)
-    _pencil_es_transfer_counts(source, prepared, context)
+    _pencil_repartition_particle_counts(source, prepared, context)
     _pencil_pic_charges(destination, prepared, context)
     _pencil_deposit_moments!(
         destination._candidate_rho,
@@ -109,24 +74,14 @@ function HybridPlasmaPIC.repartition_espic!(
         shape = destination.shape,
     )
     validate_fields() = _finite_vector_magnitude(destination._candidate_E)
-    _pencil_repartition_field_transfer!(
+    _pencil_repartition_pic_fields!(
         (destination._candidate_E..., destination._candidate_rho),
         (source.E..., source.rho),
-        source._layout.by_rank,
-        destination._layout.by_rank,
-        comm,
+        destination,
+        source,
         context;
         finish = validate_fields,
-    ) do target, I, value, component
-        if component > length(source.E)
-            # Exact stencil sums and one rounding per node are independent of
-            # the layout. Verify the stored density before using the candidate.
-            isequal(target[I], value) ||
-                throw(ArgumentError("stored electrostatic density differs from particle deposition at $I"))
-        else
-            target[I] = value
-        end
-    end
+    )
     initialized, primed, last_dt, time, step = phase
     fields = (E = map(parent, destination._candidate_E), rho = parent(destination._candidate_rho))
     state = (; fields, initialized, primed, last_dt, time, step)
