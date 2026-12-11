@@ -136,21 +136,25 @@ function _ionizing_es_maxwell_feed_record(feed::_IonizingESProfiledFeed)
     return merge(feed, (; rate))
 end
 
-_ionizing_es_maxwell_exhaust(::Type, ::Nothing) = nothing
-function _ionizing_es_maxwell_exhaust(::Type{T}, value) where {T}
-    rate = _ionizing_es_maxwell_input(T, "neutral_exhaust frequency", value)
+_ionizing_es_nonnegative_rate(::Type, ::Nothing, owner) = nothing
+
+function _ionizing_es_nonnegative_rate(::Type{T}, value, owner) where {T}
+    rate = _ionizing_es_maxwell_input(T, owner, value)
     return iszero(rate) ? nothing : rate
 end
 
-function _ionizing_es_maxwell_exhaust(::Type{T}, profile::NamedTuple) where {T}
+function _ionizing_es_nonnegative_rate(::Type{T}, profile::NamedTuple, owner) where {T}
     length(profile) == 2 && haskey(profile, :times) && haskey(profile, :rates) ||
-        throw(ArgumentError("neutral_exhaust frequency schedule requires times and rates"))
+        throw(ArgumentError("$owner schedule requires times and rates"))
     rates = profile.rates
     rates isa Union{Tuple,AbstractVector} && all(rate -> rate isa Real && rate >= 0, rates) ||
-        throw(ArgumentError("neutral_exhaust frequency schedule needs nonnegative rates"))
-    envelope = _linear_envelope((times = profile.times, gains = rates), T, "neutral_exhaust schedule")
+        throw(ArgumentError("$owner schedule needs nonnegative rates"))
+    envelope = _linear_envelope((times = profile.times, gains = rates), T, "$owner schedule")
     return all(iszero, envelope.gains) ? nothing : envelope
 end
+
+_ionizing_es_maxwell_exhaust(T, spec) =
+    _ionizing_es_nonnegative_rate(T, spec, "neutral_exhaust frequency")
 
 function _ionizing_es_maxwell_setup(::Type{T}, value, neutral, feed_config, exhaust_spec) where {T}
     exhaust = _ionizing_es_maxwell_exhaust(T, exhaust_spec)

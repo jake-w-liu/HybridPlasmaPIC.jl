@@ -33,6 +33,12 @@ const _EXHAUSTED_CELL_STOCK_IONIZING_ES_CHECKPOINT_KEYS = (
     :cell_exhaust_configuration,
     :cell_exhaust_phase,
 )
+const _SUPPLIED_CELL_STOCK_IONIZING_ES_CHECKPOINT_KEYS = (
+    _CELL_STOCK_IONIZING_ES_CHECKPOINT_KEYS...,
+    :cell_supply_configuration,
+    :cell_exhaust_configuration,
+    :cell_reservoir_phase,
+)
 include("ionizing_es_impact_recoil_checkpoint.jl")
 include("ionizing_es_maxwellian_target_checkpoint.jl")
 const _ELASTIC_IONIZING_ES_CHECKPOINT_KEYS = (
@@ -143,7 +149,15 @@ function _ionizing_es_checkpoint_policy(st)
         else
             tabulated ? :tabulated_cold_cartesian_stock_post_drift : :cold_cartesian_stock_post_drift
         end
-        if st.neutral_streams.exhaust !== nothing
+        reservoir = st.neutral_streams.reservoir
+        if reservoir !== nothing
+            if reservoir.supply !== nothing
+                return (
+                    version + 20,
+                    :cold_cell_stock_supplied_before_post_drift_ionization_v1,
+                    _SUPPLIED_CELL_STOCK_IONIZING_ES_CHECKPOINT_KEYS,
+                )
+            end
             return (
                 version + 16,
                 :cold_cell_stock_post_reaction_residence_exhaust_v1,
@@ -213,18 +227,25 @@ function _checkpoint_state(st::IonizingElectrostaticPIC, species::AbstractVector
                 cell_witnesses = copy(cell_stock.witnesses),
             ),
         )
-        if cell_stock.exhaust !== nothing
-            exhaust = cell_stock.exhaust
-            _ionizing_es_validate_cell_exhaust(
-                exhaust.phase, exhaust, cell_stock, history, st.time, st.step, st.inner.last_dt[],
+        reservoir = cell_stock.reservoir
+        if reservoir !== nothing
+            _ionizing_es_validate_cell_reservoir(
+                reservoir.phase, reservoir, cell_stock, history, st.time, st.step, st.inner.last_dt[],
             )
-            state = merge(
-                state,
-                (
-                    cell_exhaust_configuration = deepcopy(_ionizing_es_cell_exhaust_record(exhaust)),
-                    cell_exhaust_phase = deepcopy(exhaust.phase),
-                ),
-            )
+            exhaust = deepcopy(_ionizing_es_cell_exhaust_record(reservoir.exhaust))
+            phase = deepcopy(reservoir.phase)
+            if reservoir.supply === nothing
+                state = merge(state, (cell_exhaust_configuration = exhaust, cell_exhaust_phase = phase))
+            else
+                state = merge(
+                    state,
+                    (
+                        cell_supply_configuration = deepcopy(_ionizing_es_cell_supply_record(reservoir.supply)),
+                        cell_exhaust_configuration = exhaust,
+                        cell_reservoir_phase = phase,
+                    ),
+                )
+            end
         end
     elseif history !== nothing
         state = merge(
@@ -377,9 +398,18 @@ function _ionizing_es_checkpoint_stream_history(s, st, e, recombination)
         weight = st.recombination.weight
         (Iterators.repeated(weight, old_events), Iterators.repeated(weight, s.last.events))
     end
-    zeros_used = fill(zero(_IonizingESQ), length(st.neutral_streams))
-    old_used = _ionizing_es_stream_debits(st, old_targets, old_weights, zeros_used)
-    last_used = _ionizing_es_stream_debits(st, last_targets, last_weights, old_used)
+    old_used, last_used = if _ionizing_es_cell_has_supply(st.neutral_streams)
+        # The cell reservoir replay checks these birth debits against the
+        # scheduled inflow and the saved opening inventory.
+        (
+            _ionizing_es_stream_debits(st, old_targets, old_weights),
+            _ionizing_es_stream_debits(st, last_targets, last_weights),
+        )
+    else
+        zeros_used = fill(zero(_IonizingESQ), length(st.neutral_streams))
+        prior = _ionizing_es_stream_debits(st, old_targets, old_weights, zeros_used)
+        prior, _ionizing_es_stream_debits(st, last_targets, last_weights, prior)
+    end
     return _IonizingESStreamHistory(
         copy(s.birth_targets),
         map(+, old_used, last_used),
@@ -388,6 +418,9 @@ function _ionizing_es_checkpoint_stream_history(s, st, e, recombination)
         deepcopy(s.bath_work),
     )
 end
+
+_ionizing_es_cell_saved_phase(s, reservoir) =
+    reservoir.supply === nothing ? s.cell_exhaust_phase : s.cell_reservoir_phase
 
 function _ionizing_es_replay_cell_stock(
     s,
@@ -402,12 +435,18 @@ function _ionizing_es_replay_cell_stock(
     witnesses isa Vector{_IonizationCellWitness{T}} && length(witnesses) == s.last.events ||
         throw(ArgumentError("ionizing ES cell-stock witnesses differ from the accepted births"))
     opening_rows = first(last_e) - 1
-    exhaust = stock.exhaust
-    opening_inventory = if exhaust === nothing
+    reservoir = stock.reservoir
+    opening_inventory = if reservoir === nothing
         nothing
     else
-        _ionizing_es_validate_cell_exhaust(
-            s.cell_exhaust_phase, exhaust, stock, history, s.time, s.step, s.inner.last_dt,
+        _ionizing_es_validate_cell_reservoir(
+            _ionizing_es_cell_saved_phase(s, reservoir),
+            reservoir,
+            stock,
+            history,
+            s.time,
+            s.step,
+            s.inner.last_dt,
         )
     end
     populated = if opening_inventory === nothing
@@ -426,7 +465,7 @@ function _ionizing_es_replay_cell_stock(
     replay = deepcopy(before)
     if opening_inventory === nothing
         opening_used = map(-, history.used, history.last_used)
-        opening_inventory = _ionizing_es_cell_inventory(st, opening_used, nothing)
+        opening_inventory = _ionizing_es_cell_inventory(st, opening_used)
     end
     batch = _ionizing_es_cell_batch(st, stock, e.x, opening_inventory)
     me, dt = st.factors[1][2], s.inner.last_dt
@@ -486,11 +525,18 @@ function _validate_ionizing_es_checkpoint(
     if cell_stock isa _IonizingESCellStock
         typeof(s.cell_stock) === typeof(cell_stock.rows) && isequal(s.cell_stock, cell_stock.rows) ||
             throw(ArgumentError("ionizing ES checkpoint prescribed cell stock differs"))
-        if cell_stock.exhaust !== nothing
-            expected_exhaust = _ionizing_es_cell_exhaust_record(cell_stock.exhaust)
+        reservoir = cell_stock.reservoir
+        if reservoir !== nothing
+            expected_exhaust = _ionizing_es_cell_exhaust_record(reservoir.exhaust)
             typeof(s.cell_exhaust_configuration) === typeof(expected_exhaust) &&
                 isequal(s.cell_exhaust_configuration, expected_exhaust) ||
                 throw(ArgumentError("ionizing ES checkpoint cell exhaust configuration differs"))
+            if reservoir.supply !== nothing
+                expected_supply = _ionizing_es_cell_supply_record(reservoir.supply)
+                typeof(s.cell_supply_configuration) === typeof(expected_supply) &&
+                    isequal(s.cell_supply_configuration, expected_supply) ||
+                    throw(ArgumentError("ionizing ES checkpoint cell supply configuration differs"))
+            end
         end
     elseif streamed
         typeof(s.neutral_streams) === typeof(st.neutral_streams) &&
@@ -550,7 +596,7 @@ function _validate_ionizing_es_checkpoint(
                     _ionizing_es_maxwell_validate_removed(s.bath_total_exhaust)
     s.last.events <= s.total.events &&
         s.last.neutral <= s.total.neutral &&
-        (product_stock !== nothing ||
+        (product_stock !== nothing || _ionizing_es_cell_has_supply(cell_stock) ||
          s.total.neutral <= _ionizing_es_neutral_supply(st, s.time, saved_exhaust)) &&
         (impact !== nothing || s.last.kinetic_loss <= s.total.kinetic_loss) &&
         (s.step != 0 || iszero(s.total.events)) ||
@@ -934,11 +980,13 @@ function _restore_checkpoint_state!(
     end
     cell_stock = st.neutral_streams
     cell_phase = if cell_stock isa _IonizingESCellStock
+        reservoir = cell_stock.reservoir
+        phase = reservoir === nothing ? nothing :
+                _ionizing_es_cell_saved_phase(saved, reservoir)::_IonizingESCellReservoirPhase{T}
         (
             witnesses = saved.cell_witnesses::Vector{_IonizationCellWitness{T}},
             rng_before = saved.cell_batch_rng_before::Union{Nothing,Random.Xoshiro},
-            exhaust = cell_stock.exhaust === nothing ? nothing :
-                      saved.cell_exhaust_phase::_IonizingESCellExhaustPhase{T},
+            reservoir = phase,
         )
     else
         nothing
@@ -954,8 +1002,8 @@ function _restore_checkpoint_state!(
     if cell_phase !== nothing
         cell_stock.witnesses = cell_phase.witnesses
         cell_stock.batch_rng_before = cell_phase.rng_before
-        if cell_stock.exhaust !== nothing
-            cell_stock.exhaust.phase = cell_phase.exhaust
+        if cell_stock.reservoir !== nothing
+            cell_stock.reservoir.phase = cell_phase.reservoir
         end
     end
     if impact !== nothing && impact_phase !== nothing

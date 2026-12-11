@@ -187,7 +187,9 @@ records which capabilities have test and CI evidence, and the
   `neutral_cells` gives each cell its own finite cold stock and donor drift,
   with per-cell depletion and latest stochastic batch replay (25–28). An
   optional per-cell residence sink uses an exact accepted schedule clock and
-  separately reports removed mass, momentum and lab energy (41–44).
+  separately reports removed mass, momentum and lab energy (41–44). A
+  scheduled per-cell feed makes fresh stock available before ionization and
+  records the added moments independently (45–48).
   [Ionization](docs/IONIZING_ELECTROSTATIC.md)
 
 #### Distributed and GPU solvers
