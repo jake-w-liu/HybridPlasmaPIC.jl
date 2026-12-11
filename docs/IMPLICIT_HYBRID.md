@@ -121,8 +121,9 @@ rounding in `Wp-Wi`.
 Cost: each residual is about `N` times the particle work, Krylov vectors grow
 by `N` in the particle block, and GMRES may need about `N` extra iterations to
 resolve the substep chain. Large `N` may need larger `max_linear` and
-`memory`. The Hall preconditioners act only on the magnetic and pressure
-blocks; there is no chain preconditioner.
+`memory`. The optional Boris-chain preconditioner targets the dependence
+on the preceding substep velocity, with an option to include the Fourier
+field blocks.
 
 ## Joint evolving pressure and physical work
 
@@ -201,7 +202,7 @@ Ohmic transport arithmetic without conduction scratch.
 | `memory` | 20 | Restart basis size, capped at the system dimension |
 | `max_backtrack` | 12 | Maximum halvings after `alpha = 1` |
 | `max_jv_shrink` | 8 | Maximum halvings of an inadmissible difference probe |
-| `preconditioner` | `:identity` | `:identity`, `:hall` or `:hall_advection` |
+| `preconditioner` | `:identity` | `:identity`, `:hall`, `:hall_advection`, `:boris_chain` or `:hall_advection_chain` |
 | `subcycles` | 1 | Power-of-two particle substeps |
 
 The defaults are engineering policy, not calibrated. Tolerances must be
@@ -244,6 +245,29 @@ use the odd symbols. The mean mode and particle directions pass through
 unchanged. Acceptance still uses the unpreconditioned physical residual.
 Neither preconditioner models particle orbit response or inhomogeneous
 coefficients.
+
+**`:boris_chain`** applies when `subcycles > 1`. At each accepted Newton
+base it freezes the magnetic field gathered on each particle's substep
+orbit. For substep `j`, let `R_j` be the Cartesian Boris Cayley rotation
+at this field and `dt/subcycles`. In the normalized Jacobian the left-hand
+particle block has unit diagonal and `-R_j` coupling to the preceding
+substep. The inverse solves `z_1 = r_1` and
+`z_j = r_j + R_j*z_(j-1)` in order. It retains the first substep and all
+magnetic and pressure directions. **`:hall_advection_chain`** applies the
+same recurrence together with the Fourier blocks above.
+
+The chain holds nine rotation coefficients per particle and later substep.
+Setup uses gathered fields from the existing base residual. It adds no
+residual or finite-difference evaluations, reuses consecutive identical
+gathers within a population, and keeps the original Newton,
+GMRES, and backtracking budgets. The physical residual and line search still
+include the displaced orbit, coupled fields, and pressure. Qualification
+should compare the recurrence with direct triangular substitution, including
+zero field and oblique rotations, and compare setup time, Arnoldi iterations
+and time to the same unpreconditioned residual in a stiff orbit case.
+Check that a rejected solve preserves the prior published report and state.
+Compare uninterrupted continuation with raw and archive restart for both
+chain modes.
 
 Failure throws `ImplicitHybridConvergenceError` with the reason, the last
 completed block norms (`Inf` for an incomplete block), tolerance, iteration
@@ -323,6 +347,10 @@ rng_seed)` and `load_archive!` use integrator `:implicit_hybrid_midpoint`:
 3 for conducting electrons (22–24). Restart requires the recorded
 `subcycles = N` and
 `quadrature_policy = :orbit_averaged_power_two_substep_midpoint_v1`.
+The chain modes use schema 25 for `:boris_chain` and 26 for
+`:hall_advection_chain` across all supported closures. The solver
+configuration binds the particle policy. Rotation coefficients are rebuilt
+from the new step's accepted Newton base on continuation.
 The conducting schemas also bind the original conductivity, its grid
 value and the represented conduction policy. The payload keys are
 `integrator`, `schema`, `configuration`, `phase`, `initialized`, `species`,

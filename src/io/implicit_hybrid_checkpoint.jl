@@ -38,7 +38,11 @@ end
 
 # Schemas 1-18 retain the original closure/preconditioner/subcycle combinations.
 # Conducting electrons use 19-21 at a single midpoint and 22-24 for subcycles.
+# Schemas 25 and 26 bind the particle chain, with Fourier blocks in schema 26.
 function _implicit_hybrid_checkpoint_schema(st::ImplicitHybridStepper)
+    if st.work.chain !== nothing
+        return st.work.advection === nothing ? 25 : 26
+    end
     schema = _implicit_hybrid_midpoint_checkpoint_schema(st)
     st.subcycles == 1 && return schema
     return schema + (st.model.closure isa ConductingElectrons ? 3 : 9)
@@ -216,12 +220,11 @@ end
 
 Atomically save `:implicit_hybrid_midpoint` with complete public fields, ordered
 particles, synchronous clock/history, fixed physics and solver policy, and the
-last accepted scalar report. Identity preconditioning uses schemas 1 and 2 for
-isothermal and evolving pressure, respectively. Hall preconditioning uses
-schemas 3 and 4. Hall advection uses schemas 5 and 6. Ohmic transport uses
-schemas 7–9 for identity, Hall and Hall advection. A stepper constructed with
-`subcycles > 1` uses the corresponding schema plus nine (10–18) and binds its
-subcycle count. Only initialized completed boundaries can be saved.
+last accepted report. Schemas 1–18 cover identity, Hall and Hall advection
+with isothermal, evolving or Ohmic transport electrons. Schemas 19–24 bind
+conducting electrons. The Boris-chain modes use schema 25, or schema 26
+with the Fourier blocks. All subcycled policies bind the subcycle count.
+Only initialized completed boundaries can be saved.
 """
 function save_checkpoint(path::AbstractString, st::ImplicitHybridStepper, species::AbstractVector)
     _acquire_implicit_hybrid!(st)

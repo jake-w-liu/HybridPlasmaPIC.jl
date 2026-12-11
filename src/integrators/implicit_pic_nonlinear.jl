@@ -74,7 +74,8 @@ end
 
 _implicit_pic_right_preconditioner(st) = I
 _implicit_pic_refresh_preconditioner(st) = false
-_implicit_pic_refresh_preconditioner(st::ImplicitHybridStepper) = st.work.advection !== nothing
+_implicit_pic_refresh_preconditioner(st::ImplicitHybridStepper) =
+    st.work.advection !== nothing || st.work.chain !== nothing
 
 function _implicit_pic_solve!(
     st::Union{ImplicitHybridStepper,ImplicitEMPICStepper,ImplicitYeeEMPICStepper},

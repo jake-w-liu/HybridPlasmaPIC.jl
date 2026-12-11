@@ -170,6 +170,7 @@ end
 mutable struct _ImplicitHybridWorkspace{D,T}
     const hall::Union{Nothing,_ImplicitHybridHallWorkspace{D,T}}
     const advection::Union{Nothing,_ImplicitHybridAdvectionWorkspace{D,T}}
+    const chain::Union{Nothing,Vector{NTuple{9,T}}}
     const ion_electric::Union{Nothing,NTuple{3,Array{T,D}}}
     const conductivity::T
     const conduction_quotient::Union{Nothing,Array{Rational{BigInt},D}}
@@ -293,7 +294,7 @@ function _implicit_hybrid_controls(
 end
 
 _implicit_hybrid_preconditioned(w::_ImplicitHybridWorkspace) =
-    w.hall !== nothing || w.advection !== nothing
+    w.hall !== nothing || w.advection !== nothing || w.chain !== nothing
 
 # Each interval h is split into N = subcycles particle substeps of exact
 # duration h/N. A power of two keeps h/N exact while it remains normal, so the
@@ -377,6 +378,18 @@ function _implicit_hybrid_midpoint_configuration(st::ImplicitHybridStepper{D,T})
             (
                 solver_policy = :newton_forward_jv_gmres_hall_advection_right_armijo_v1,
                 preconditioner = :accepted_midpoint_cell_mean_hall_advection_v1,
+            ),
+        )
+    end
+    if st.work.chain !== nothing
+        solver = st.work.advection === nothing ?
+                 :newton_forward_jv_gmres_boris_chain_right_armijo_v1 :
+                 :newton_forward_jv_gmres_hall_advection_boris_chain_right_armijo_v1
+        configuration = merge(
+            configuration,
+            (
+                solver_policy = solver,
+                particle_preconditioner = :accepted_base_frozen_orbit_boris_chain_v1,
             ),
         )
     end
@@ -652,14 +665,16 @@ _implicit_hybrid_particle_arrays(species) =
 function _implicit_hybrid_work_arrays(w::_ImplicitHybridWorkspace)
     hall, advection = w.hall, w.advection
     block_arrays = if hall !== nothing
-        (hall.inverse, hall.spectra..., w.solver.p)
+        (hall.inverse, hall.spectra...)
     elseif advection !== nothing
-        (advection.magnetic_inverse, advection.pressure_inverse, advection.spectra..., w.solver.p)
+        (advection.magnetic_inverse, advection.pressure_inverse, advection.spectra...)
     else
         ()
     end
     return (
         block_arrays...,
+        (w.chain === nothing ? () : (w.chain,))...,
+        (_implicit_hybrid_preconditioned(w) ? (w.solver.p,) : ())...,
         (w.ion_electric === nothing ? () : w.ion_electric)...,
         (w.conduction_quotient === nothing ? () : (w.conduction_quotient,))...,
         _implicit_hybrid_field_arrays(w.old)...,
@@ -793,6 +808,8 @@ function _implicit_hybrid_storage(st::ImplicitHybridStepper{D,T}) where {D,T}
     _implicit_hybrid_dimension(g, slots, st.model.closure isa _ImplicitHybridPressureClosure) &&
         all(a -> length(a) == slots, (w.Ep..., w.Bp...)) ||
         throw(DimensionMismatch("implicit hybrid particle work dimensions differ"))
+    w.chain === nothing || (st.subcycles > 1 && length(w.chain) == slots - old_count) ||
+        throw(DimensionMismatch("implicit hybrid Boris-chain work dimensions differ"))
     # Writers, cached bindings and particle containers are separate roles even
     # when empty. Read-only Fourier metadata may share only with other metadata.
     arrays = (
@@ -908,6 +925,7 @@ function _implicit_hybrid_workspace(
     ohmic::Bool,
     conductivity::T,
     preconditioner::Symbol,
+    subcycles::Int = 1,
 ) where {D,T}
     vector() = ntuple(_ -> zeros(T, g.n), 3)
     particle_vector() = ntuple(_ -> zeros(T, particles), 3)
@@ -919,7 +937,7 @@ function _implicit_hybrid_workspace(
     else
         nothing
     end
-    advection = if preconditioner === :hall_advection
+    advection = if preconditioner in (:hall_advection, :hall_advection_chain)
         magnetic_inverse = Array{NTuple{9,Complex{T}},D}(undef, g.n)
         pressure_inverse = zeros(Complex{T}, pressure ? g.n : ntuple(_ -> 0, D))
         spectra = ntuple(_ -> zeros(Complex{T}, g.n), 3)
@@ -927,9 +945,15 @@ function _implicit_hybrid_workspace(
     else
         nothing
     end
+    chain = if preconditioner in (:boris_chain, :hall_advection_chain)
+        Vector{NTuple{9,T}}(undef, particles - div(particles, subcycles))
+    else
+        nothing
+    end
     return _ImplicitHybridWorkspace(
         hall,
         advection,
+        chain,
         ohmic ? vector() : nothing,
         conductivity,
         iszero(conductivity) ? nothing : Array{Rational{BigInt},D}(undef, g.n),
@@ -994,6 +1018,7 @@ function _implicit_hybrid_reserve!(st::ImplicitHybridStepper{D,T}, species) wher
     for a in (w.Ep..., w.Bp...)
         resize!(a, slots)
     end
+    w.chain === nothing || resize!(w.chain, slots - total)
     for a in (
         w.z,
         w.residual,
@@ -1033,6 +1058,8 @@ full-time velocities. Use `preconditioner=:hall` to right-precondition the
 magnetic block with a frozen homogeneous Hall operator. Use
 `preconditioner=:hall_advection` to also include the homogeneous transport
 of magnetic field and evolving pressure at the current Newton base.
+With `subcycles > 1`, `preconditioner=:boris_chain` inverts the frozen-field
+particle chain. `preconditioner=:hall_advection_chain` applies both blocks.
 The dimensionless solver defaults set bounded iteration and convergence policies.
 With the default `subcycles=1` the particle path uses a single lifted midpoint
 for deposition and gathering. A power-of-two `subcycles=N > 1` instead solves N
@@ -1056,10 +1083,12 @@ function ImplicitHybridStepper(
     subcycles = 1,
 ) where {D,T}
     _implicit_hybrid_mode(T)
-    preconditioner isa Symbol && preconditioner in (:identity, :hall, :hall_advection) || throw(
-        ArgumentError("implicit hybrid preconditioner must be :identity, :hall or :hall_advection"),
-    )
+    preconditioner isa Symbol &&
+        preconditioner in (:identity, :hall, :hall_advection, :boris_chain, :hall_advection_chain) ||
+        throw(ArgumentError("unsupported implicit hybrid right preconditioner"))
     N = _implicit_hybrid_subcycles(subcycles)
+    N > 1 || !(preconditioner in (:boris_chain, :hall_advection_chain)) ||
+        throw(ArgumentError("implicit hybrid Boris-chain preconditioning requires subcycles > 1"))
     _implicit_hybrid_model(model, T)
     species isa Vector{<:ParticleSet{D,T}} &&
         all(ps -> ps isa _ElectrostaticHostParticle{D,T}, species) || throw(
@@ -1097,6 +1126,7 @@ function ImplicitHybridStepper(
             !iszero(model.η),
             _electron_conductivity(model.closure, T),
             preconditioner,
+            N,
         ),
         Ref(false),
         Ref(zero(T)),
@@ -1491,7 +1521,7 @@ end
 # The frozen Hall Jacobian is I - [t×] with t = h*(B̄⋅k)*k/(2n̄).
 # Use exact stored operands during setup. Capping the largest component of t
 # retains the rotation axis and bounds the inverse condition number.
-function _implicit_pic_right_preconditioner(st::ImplicitHybridStepper{D,T}) where {D,T}
+function _implicit_hybrid_field_inverse(st::ImplicitHybridStepper{D,T}) where {D,T}
     w, g = st.work, st.g
     advection = w.advection
     advection !== nothing && return _implicit_hybrid_advection_inverse(st, advection)

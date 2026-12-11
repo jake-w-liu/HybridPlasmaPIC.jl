@@ -226,3 +226,121 @@ function LinearAlgebra.mul!(
     end
     return out
 end
+
+struct _ImplicitHybridChainInverse{S,T,F}
+    state::S
+    rotations::Vector{NTuple{9,T}}
+    field::F
+end
+
+# The canonical Boris rotation applies v × t, with t = (q/m)*dtau*B/2.
+# Its derivative in the opening velocity is the fixed-field Cayley rotation.
+function _implicit_hybrid_chain_rotation(::Type{T}, t) where {T}
+    tx, ty, tz = t
+    t2 = sum(abs2, t)
+    diagonal = 1 - t2
+    denominator = 1 + t2
+    numerators = (
+        diagonal + 2tx^2,
+        2 * (tx * ty + tz),
+        2 * (tx * tz - ty),
+        2 * (tx * ty - tz),
+        diagonal + 2ty^2,
+        2 * (ty * tz + tx),
+        2 * (tx * tz + ty),
+        2 * (ty * tz - tx),
+        diagonal + 2tz^2,
+    )
+    return map(x -> _from_exact(T, x / denominator), numerators)
+end
+
+function _implicit_hybrid_chain_inverse(
+    st::ImplicitHybridStepper{D,T},
+    rotations::Vector{NTuple{9,T}},
+    field,
+) where {D,T}
+    w, N = st.work, st.subcycles
+    Q = _exact_rational
+    half = Q(w.h / N) / 2
+    gather_base, chain_base = 0, 0
+    z, o = zero(T), one(T)
+    identity = (o, z, z, z, o, z, z, z, o)
+    for ps in w.old_species
+        n = length(ps.weight)
+        iszero(n) && continue
+        factor = half * _boris_exact_factor(_validated_boris_factor(ps))
+        previous_field = nothing
+        previous_rotation = identity
+        for k = 2:N, p in eachindex(ps.weight)
+            slot = gather_base + (k - 1) * n + p
+            row = chain_base + (k - 2) * n + p
+            B = ntuple(d -> w.Bp[d][slot], Val(3))
+            rotations[row] = if iszero(factor) || all(iszero, B)
+                identity
+            elseif isequal(B, previous_field)
+                previous_rotation
+            else
+                t = map(b -> factor * Q(b), B)
+                previous_field = B
+                previous_rotation = _implicit_hybrid_chain_rotation(T, t)
+            end
+        end
+        gather_base += N * n
+        chain_base += (N - 1) * n
+    end
+    return _ImplicitHybridChainInverse(st, rotations, field)
+end
+
+function _implicit_pic_right_preconditioner(st::ImplicitHybridStepper)
+    field = _implicit_hybrid_field_inverse(st)
+    rotations = st.work.chain
+    rotations === nothing && return field
+    # The previous accepted residual owns Bp at entry. The preconditioner
+    # caches only its rotations, since later finite-difference probes reuse Bp.
+    return _implicit_hybrid_chain_inverse(st, rotations, field)
+end
+
+@inline function _implicit_hybrid_chain_row(st, rhs::T, a, b, c, x, y, z) where {T}
+    value = rhs + (a * x + b * y + c * z)
+    isfinite(value) && return value
+    # The four terms can cancel even when a native partial sum overflows.
+    Q = _exact_rational
+    all(isfinite, (rhs, x, y, z)) ||
+        throw(_implicit_hybrid_failure(st, :boris_chain_preconditioner_input))
+    rounded = _from_exact(T, Q(rhs) + Q(a) * Q(x) + Q(b) * Q(y) + Q(c) * Q(z))
+    isfinite(rounded) || throw(_implicit_hybrid_failure(st, :boris_chain_preconditioner_range))
+    return rounded
+end
+
+function LinearAlgebra.mul!(
+    out::Vector{T},
+    inverse::_ImplicitHybridChainInverse{<:ImplicitHybridStepper{D,T}},
+    src::Vector{T},
+) where {D,T}
+    st, field = inverse.state, inverse.field
+    length(out) == length(src) == length(st.work.z) ||
+        throw(DimensionMismatch("implicit hybrid Boris-chain inverse vector dimensions differ"))
+    field === I ? copyto!(out, src) : mul!(out, field, src)
+
+    # The velocity scale in the normalized Jacobian cancels the residual
+    # scale. Its frozen-field particle rows have unit diagonal and -R_k
+    # on the previous substep. Field preconditioning leaves these rows intact.
+    base, chain_base = 0, 0
+    N = st.subcycles
+    for ps in st.work.old_species
+        n = length(ps.weight)
+        iszero(n) && continue
+        for k = 2:N, p in eachindex(ps.weight)
+            row = base + 3 * (k - 1) * n + p
+            previous = row - 3n
+            x, y, z = out[previous], out[previous+n], out[previous+2n]
+            R = inverse.rotations[chain_base + (k - 2) * n + p]
+            out[row] = _implicit_hybrid_chain_row(st, out[row], R[1], R[2], R[3], x, y, z)
+            out[row+n] = _implicit_hybrid_chain_row(st, out[row+n], R[4], R[5], R[6], x, y, z)
+            out[row+2n] = _implicit_hybrid_chain_row(st, out[row+2n], R[7], R[8], R[9], x, y, z)
+        end
+        base += 3 * N * n
+        chain_base += (N - 1) * n
+    end
+    return out
+end
