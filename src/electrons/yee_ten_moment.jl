@@ -606,19 +606,19 @@ function _yee_electron_conductivity(spec::NamedTuple, ::Type{T}) where {T}
     required = (:parallel, :perpendicular, :magnetic_scale)
     all(name -> haskey(spec, name), required) &&
         length(spec) == length(required) + haskey(spec, :reference_temperature) || throw(
-        ArgumentError("field-aligned tensor heat needs parallel, perpendicular and magnetic_scale"),
+        ArgumentError("field-aligned heat needs parallel, perpendicular and magnetic_scale"),
     )
     spec.parallel isa Real && spec.perpendicular isa Real ||
-        throw(ArgumentError("field-aligned tensor conductivities must be real"))
+        throw(ArgumentError("field-aligned conductivities must be real"))
     parallel = _yee_electron_conductivity(spec.parallel, T)
     perpendicular = _yee_electron_conductivity(spec.perpendicular, T)
     spec.perpendicular <= spec.parallel &&
         _exact_rational(perpendicular) <= _exact_rational(parallel) ||
-        throw(ArgumentError("perpendicular tensor conductivity cannot exceed the parallel value"))
+        throw(ArgumentError("perpendicular conductivity cannot exceed the parallel value"))
 
     function positive(name, value)
         value isa Real && isfinite(value) && _stored_positive(value) ||
-            throw(ArgumentError("tensor heat $name must be finite and positive"))
+            throw(ArgumentError("field-aligned heat $name must be finite and positive"))
         return _require_finite_positive_real(name, value, T)
     end
     magnetic_scale = positive("magnetic_scale", spec.magnetic_scale)
@@ -631,7 +631,7 @@ end
 
 _yee_conductivity_inactive(coefficient::Real) = _particle_stored_zero(coefficient)
 _yee_conductivity_inactive(coefficient::NamedTuple) = _particle_stored_zero(coefficient.parallel)
-_yee_tensor_aligned_heat(work::_YeeElectronConduction) = work.coefficient isa NamedTuple
+_yee_field_aligned_heat(work::_YeeElectronConduction) = work.coefficient isa NamedTuple
 
 function _yee_tensor_heat_parameters(conductivity::Real, _fields, density, h, dx, flux_cap)
     # Match the scalar Fourier energy flux at isotropy, where tr(P) = 3p.
@@ -644,9 +644,11 @@ function _yee_tensor_heat_parameters(conductivity::Real, _fields, density, h, dx
     return coefficient
 end
 
-function _yee_tensor_heat_parameters(spec::NamedTuple, fields, _density, h, dx, _flux_cap)
+_yee_tensor_heat_parameters(spec::NamedTuple, fields, _density, h, dx, _flux_cap) =
+    _yee_aligned_heat_parameters(spec, fields, 2h / (3dx))
+
+function _yee_aligned_heat_parameters(spec, fields, factor)
     Q = _exact_rational
-    factor = 2h / (3dx)
     parallel, perpendicular = factor * Q(spec.parallel), factor * Q(spec.perpendicular)
     contrast = parallel - perpendicular
     # Bx is constant by magnetic Gauss. The transverse components occupy faces.
@@ -657,16 +659,7 @@ function _yee_tensor_heat_parameters(spec::NamedTuple, fields, _density, h, dx, 
     return (; parallel, perpendicular, contrast, normal_scale2, reference)
 end
 
-_yee_tensor_face_coefficient(coefficient::Rational, fields, i, left, right, T) = coefficient
-
-function _yee_tensor_face_coefficient(
-    parameters::NamedTuple,
-    fields,
-    i,
-    left,
-    right,
-    ::Type{T},
-) where {T}
+function _yee_aligned_heat_coefficient(parameters, fields, i, theta, ::Type{T}) where {T}
     coefficient = parameters.parallel
     if !iszero(parameters.contrast)
         Q = _exact_rational
@@ -677,14 +670,19 @@ function _yee_tensor_face_coefficient(
             (parameters.normal_scale2 + transverse2)
     end
     reference = parameters.reference
-    if reference !== nothing
-        theta = (_yee_tensor_trace(left) + _yee_tensor_trace(right)) / 6
-        if theta < reference
-            ratio = theta / reference
-            coefficient *= ratio^2 * _scaled_positive_rational_root(T, ratio, RoundDown)
-        end
+    if reference !== nothing && theta < reference
+        ratio = theta / reference
+        coefficient *= ratio^2 * _scaled_positive_rational_root(T, ratio, RoundDown)
     end
     return coefficient
+end
+
+_yee_tensor_face_coefficient(coefficient::Rational, fields, i, left, right, T) = coefficient
+
+function _yee_tensor_face_coefficient(parameters::NamedTuple, fields, i, left, right, T)
+    theta = parameters.reference === nothing ? nothing :
+            (_yee_tensor_trace(left) + _yee_tensor_trace(right)) / 6
+    return _yee_aligned_heat_coefficient(parameters, fields, i, theta, T)
 end
 
 _yee_tensor_face_transfer(coefficient, left, right, ::Nothing, ::Type) =
@@ -851,7 +849,7 @@ function _yee_fluid_heat_diagnostics(
     history = work.history[]
     count = only(model.g.n)
     face_energy = zeros(_YeeColdElectronQ, count)
-    detailed_faces = _yee_tensor_aligned_heat(work) || work.flux_cap !== nothing
+    detailed_faces = _yee_field_aligned_heat(work) || work.flux_cap !== nothing
     face_pressure = detailed_faces ? ntuple(_ -> zeros(_YeeColdElectronQ, count), Val(6)) : nothing
     face_conductivity = detailed_faces ? zeros(_YeeColdElectronQ, count) : nothing
     dt = model.last_dt[]

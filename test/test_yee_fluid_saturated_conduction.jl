@@ -10,10 +10,11 @@ function heat_map(before, density, γ, κ, h, dx, mass, limit, ::Type{T}) where 
     stored = Vector{T}(undef, count)
     faces = Vector{Q}(undef, count)
     saturation = limit === nothing ? nothing : Q(limit)^2 / Q(mass)
-    result = H._yee_electron_heat_map(before, density, γ, κ, h, dx, T; saturation) do i, value, face
-        stored[i] = value
-        faces[i] = face
-    end
+    result =
+        H._yee_electron_heat_map(before, density, γ, κ, h, dx, T; saturation) do i, value, face, _
+            stored[i] = value
+            faces[i] = face
+        end
     return result, stored, faces
 end
 

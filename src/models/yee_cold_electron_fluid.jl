@@ -132,14 +132,15 @@ independent pressure `pe=(adiabatic_index-1)*internal_energy`. Seed strictly
 positive `model.internal_energy` at every node before `init!`.
 A positive `electron_conductivity` adds periodic Fourier heat exchange to the
 adiabatic model, using the temperature after the conservative Euler transport.
+A conductivity tuple specifies field-aligned scalar or tensor heat.
 A positive `electron_heat_flux_limit=α` saturates that scalar face flux
 harmonically toward `α*pₑ*sqrt(θ/electron_mass)` of the hotter node.
 Use `ten_moment=true` independently of the scalar laws to evolve all six
 pressure components. Positive conductivity then diffuses the temperature tensor
-after conservative ten-moment transport. For field-aligned tensor heat, pass
+after conservative ten-moment transport. For either field-aligned law, pass
 `electron_conductivity=(parallel=κ₁, perpendicular=κ₂, magnetic_scale=B₀)`
 with an optional positive `reference_temperature`. A positive
-`electron_heat_flux_cap` bounds the full tensor flux for either conductivity.
+`electron_heat_flux_cap` bounds the ten-moment tensor flux.
 Seed the pressure components
 through `yee_electron_pressure_tensor(model)` before `init!`. An optional
 nonnegative `electron_isotropization_rate` relaxes that tensor toward isotropy.
@@ -239,9 +240,6 @@ function YeeColdElectronFluid(
         )
         value
     end
-    electron_conductivity isa NamedTuple &&
-        !ten_moment &&
-        throw(ArgumentError("field-aligned electron conductivity requires ten_moment=true"))
     conductivity = _yee_electron_conductivity(electron_conductivity, T)
     flux_cap = if electron_heat_flux_cap === nothing
         nothing
@@ -985,61 +983,79 @@ function _yee_electron_heat_map(
     dx,
     ::Type{T};
     saturation = nothing,
+    fields = nothing,
 ) where {T}
     Q = _exact_rational
     count = length(before)
     γ_minus_one = Q(γ) - 1
     # Temperature is (γ-1)*e/n. Factor γ-1 out of the two face temperatures
-    # before their difference. The bound leaves a positive center weight in
-    # every exact temperature row with the post-advection density held fixed.
-    # A saturated face only lowers its effective coefficient, so it keeps
-    # the same bound.
-    transfer_coefficient = h * Q(conductivity) * γ_minus_one / dx
-    2 * transfer_coefficient < dx * Q(minimum(density)) || throw(
-        ArgumentError(
-            "electron conduction requires 2*dt*electron_conductivity*(γ-1) < dx^2*min(density)",
-        ),
-    )
+    # before their difference. The classical coefficients bound the capped ones.
+    factor = h * γ_minus_one / dx
+    parameters = if conductivity isa NamedTuple
+        fields === nothing && throw(ArgumentError("field-aligned heat requires Yee fields"))
+        _yee_aligned_heat_parameters(conductivity, fields, factor)
+    else
+        uniform_coefficient = factor * Q(conductivity)
+        2 * uniform_coefficient < dx * Q(minimum(density)) || throw(
+            ArgumentError(
+                "electron conduction requires 2*dt*electron_conductivity*(γ-1) < dx^2*min(density)",
+            ),
+        )
+        uniform_coefficient
+    end
     # The integrated hot-side cap is dt*α*pₑ*sqrt(θ/mₑ). With pₑ=(γ-1)e and
     # θ=(γ-1)s, its square is dt²(α²/mₑ)(γ-1)³e²s for the hotter row (e,s).
     cap_scale = saturation === nothing ? nothing : h^2 * saturation * γ_minus_one^3
-    function face(left, right)
-        classical = transfer_coefficient * (left[2] - right[2])
-        if cap_scale === nothing || iszero(classical)
-            return (classical, zero(_YeeColdElectronQ))
+    exact_zero = zero(_YeeColdElectronQ)
+    function face(i, left, right)
+        coefficient = if parameters isa NamedTuple
+            theta = parameters.reference === nothing ? nothing :
+                    γ_minus_one * (left.specific_internal + right.specific_internal) / 2
+            _yee_aligned_heat_coefficient(parameters, fields, i, theta, T)
+        else
+            parameters
         end
-        energy, specific_internal = left[2] > right[2] ? left : right
-        cap = _scaled_positive_rational_root(T, cap_scale * energy^2 * specific_internal, RoundDown)
+        classical = coefficient * (left.specific_internal - right.specific_internal)
+        if cap_scale === nothing || iszero(classical)
+            return (; coefficient, transfer = classical, fraction = exact_zero)
+        end
+        hot = left.specific_internal > right.specific_internal ? left : right
+        cap = _scaled_positive_rational_root(
+            T,
+            cap_scale * hot.energy^2 * hot.specific_internal,
+            RoundDown,
+        )
         transfer = classical * cap / (cap + abs(classical))
         fraction = (transfer / cap)^2
         fraction < 1 || error("electron heat transfer exceeded its hot-donor cap")
-        return (transfer, fraction)
+        return (; coefficient, transfer, fraction)
     end
     function thermal_row(i)
         energy = Q(before[i])
-        return energy, energy / Q(density[i])
+        n = Q(density[i])
+        return (; energy, n, specific_internal = energy / n)
     end
     first_row, last_row = thermal_row(1), thermal_row(count)
-    closing_face, peak = face(last_row, first_row)
+    closing_face = face(count, last_row, first_row)
+    peak = exact_zero
     incoming = closing_face
     current = first_row
-    stored_change = zero(_YeeColdElectronQ)
+    stored_change = exact_zero
     for i in eachindex(before)
         right = i == count ? first_row : i == count - 1 ? last_row : thermal_row(i + 1)
-        old = current[1]
-        outgoing = if i == count
-            closing_face
-        else
-            limited, fraction = face(current, right)
-            peak = max(peak, fraction)
-            limited
+        old = current.energy
+        outgoing = i == count ? closing_face : face(i, current, right)
+        if parameters isa NamedTuple
+            incoming.coefficient + outgoing.coefficient < dx * current.n ||
+                throw(ArgumentError("field-aligned heat exceeds its diffusion bound at node $i"))
         end
-        ideal = old + (incoming - outgoing) / dx
+        peak = max(peak, outgoing.fraction)
+        ideal = old + (incoming.transfer - outgoing.transfer) / dx
         stored = ideal == old ? before[i] : _cold_represent(T, ideal, "conductive internal energy")
         stored > zero(T) || throw(
             ArgumentError("electron conductive internal energy must remain positive in storage"),
         )
-        visit(i, stored, outgoing)
+        visit(i, stored, outgoing.transfer, outgoing.coefficient)
         stored != before[i] && (stored_change += Q(stored) - old)
         incoming, current = outgoing, right
     end
@@ -1052,7 +1068,7 @@ _yee_electron_heat_saturation(model, work) =
     work.saturation === nothing ? nothing :
     _exact_rational(work.saturation)^2 / _exact_rational(model.electron_mass)
 
-function _yee_fluid_stage_heat!(model::YeeColdElectronFluid{T}, work, h, dx, _fields) where {T}
+function _yee_fluid_stage_heat!(model::YeeColdElectronFluid{T}, work, h, dx, fields) where {T}
     stage = model._stage
     before = work.candidate_before
     copyto!(before, stage.internal_energy)
@@ -1065,7 +1081,8 @@ function _yee_fluid_stage_heat!(model::YeeColdElectronFluid{T}, work, h, dx, _fi
         dx,
         T;
         saturation = _yee_electron_heat_saturation(model, work),
-    ) do i, stored, _
+        fields,
+    ) do i, stored, _energy, _coefficient
         stage.internal_energy[i] = stored
     end
     return _yee_fluid_heat_receipt(work, heat.storage), stage.internal_energy
@@ -1099,7 +1116,8 @@ function _yee_fluid_validate_heat(
     density,
     internal,
     dt,
-    step,
+    step;
+    fields,
 ) where {T}
     _validate_adiabatic_internal(model.g, before)
     all(isfinite, history) ||
@@ -1122,11 +1140,12 @@ function _yee_fluid_validate_heat(
         dx,
         T;
         saturation = _yee_electron_heat_saturation(model, work),
-    ) do i, stored, face_energy
+        fields,
+    ) do i, stored, face_energy, coefficient
         isequal(stored, internal[i]) || throw(
             ArgumentError("electron conductive internal energy differs from its face update"),
         )
-        visit(i, face_energy)
+        visit(i, face_energy, coefficient)
     end
     storage = heat.storage
     storage == history.last_storage_energy &&
@@ -1356,8 +1375,7 @@ function step!(model::YeeColdElectronFluid{T}, dt::Real) where {T}
         _yee_validate_impulse(s.impulse, model.g)
         _yee_candidate_step!(s.fields, model.fields, model.g, dtT, model.c, s.impulse)
         _cold_fields(s.fields, model.g)
-        # The Maxwell candidate depends on the transport impulses. Tensor heat
-        # uses its magnetic field before the final pressure-source half-kick.
+        # Field-aligned heat uses the Maxwell candidate before the final kick.
         advected_pressure = tensor === nothing ? s.internal_energy : tensor.advected
         outgoing_sound = _electron_fluid_sound_squared(model, s.density, advected_pressure, mass)
         conduction = model._conduction
@@ -1500,6 +1518,12 @@ function _yee_fluid_heat_diagnostics(model, work)
     history = work.history[]
     face_energy = zeros(_YeeColdElectronQ, only(model.g.n))
     dt = model.last_dt[]
+    duration = _exact_rational(dt)
+    face_conductivity =
+        _yee_field_aligned_heat(work) ? zeros(_YeeColdElectronQ, length(face_energy)) : nothing
+    scale =
+        face_conductivity === nothing || iszero(duration) ? zero(_YeeColdElectronQ) :
+        _exact_rational(only(model.g.dx)) / (duration * (_exact_rational(model.adiabatic_index) - 1))
     peak = _yee_fluid_validate_heat(
         model,
         work,
@@ -1508,11 +1532,16 @@ function _yee_fluid_heat_diagnostics(model, work)
         model.density,
         model.internal_energy,
         dt,
-        model.step[],
-    ) do i, energy
+        model.step[];
+        fields = model.fields,
+    ) do i, energy, coefficient
         face_energy[i] = energy
+        face_conductivity === nothing || (face_conductivity[i] = scale * coefficient)
     end
-    report = merge(history, (last_face_energy = face_energy, last_duration = _exact_rational(dt)))
+    report = merge(history, (last_face_energy = face_energy, last_duration = duration))
+    if face_conductivity !== nothing
+        report = merge(report, (last_face_classical_conductivity = face_conductivity,))
+    end
     work.saturation === nothing && return report
     return merge(report, (last_max_cap_fraction_squared = peak,))
 end
@@ -1528,6 +1557,8 @@ range and cancellation in the diagnostic totals. The local non-dyadic fluid
 energy/work samples are rounded before accumulation.
 With electron conduction, `conduction.last_face_energy[i]` is the signed
 last transfer from node `i` to the next periodic node, before nodal rounding.
+A field-aligned scalar conductor reports its projected
+`last_face_classical_conductivity` before saturation.
 A saturated scalar conductor also reports `last_max_cap_fraction_squared`,
 the largest exact `(H/H_cap)^2` of the last heat map, replayed from storage.
 """

@@ -36,7 +36,7 @@ function _cold_checkpoint_config(model::YeeColdElectronFluid{T}) where {T}
     if tensor !== nothing
         closure = if heat === nothing
             :zero_heat_flux
-        elseif _yee_tensor_aligned_heat(heat)
+        elseif _yee_field_aligned_heat(heat)
             :periodic_field_aligned_temperature_tensor_gradient
         else
             :periodic_temperature_tensor_gradient
@@ -103,7 +103,7 @@ function _electron_fluid_checkpoint_policy(model)
                    (10, :periodic_cloud_state_relaxing_ten_moment_ions_v10)
         end
         if model._conduction !== nothing
-            if _yee_tensor_aligned_heat(model._conduction)
+            if _yee_field_aligned_heat(model._conduction)
                 return model._ions === nothing ? (9, :periodic_aligned_heat_ten_moment_yee_v9) :
                        (9, :periodic_cloud_aligned_heat_ten_moment_ions_v9)
             end
@@ -118,6 +118,14 @@ function _electron_fluid_checkpoint_policy(model)
                (6, :periodic_cloud_ten_moment_ions_v6)
     end
     heat = model._conduction
+    if heat !== nothing && _yee_field_aligned_heat(heat)
+        if heat.saturation !== nothing
+            return model._ions === nothing ? (17, :periodic_saturated_aligned_euler_v17) :
+                   (17, :periodic_cloud_saturated_aligned_euler_ions_v17)
+        end
+        return model._ions === nothing ? (16, :periodic_aligned_euler_v16) :
+               (16, :periodic_cloud_aligned_euler_ions_v16)
+    end
     if heat !== nothing && heat.saturation !== nothing
         return model._ions === nothing ? (15, :periodic_saturated_conducting_euler_v15) :
                (15, :periodic_cloud_saturated_conducting_euler_ions_v15)
@@ -472,8 +480,9 @@ function _cold_validate_checkpoint(saved, model::YeeColdElectronFluid{T}) where 
             saved.density,
             internal,
             saved.last_dt,
-            saved.step,
-        ) do _, _energy
+            saved.step;
+            fields,
+        ) do _index, _energy, _coefficient
             nothing
         end
         iszero(saved.step) ? zero(_YeeColdElectronQ) :
@@ -587,6 +596,9 @@ Schema 13 binds both isotropic and magnetic-axis relaxation controls and replays
 the same opening and closing source operands. Schema 14 binds the ten-moment
 tensor flux cap. Schema 15 keeps the schema-5 payload and binds the scalar
 hot-donor saturation factor, whose last limited heat map is replayed on restore.
+Schemas 16 and 17 bind the adiabatic field-aligned conductivity law, with
+hot-donor saturation in schema 17. Both replay heat with the saved magnetic
+field.
 """
 function save_checkpoint(path::AbstractString, model::YeeColdElectronFluid)
     _cold_acquire(model)

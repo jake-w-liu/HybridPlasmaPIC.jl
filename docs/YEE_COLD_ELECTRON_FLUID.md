@@ -227,6 +227,7 @@ B₀)` with `0 ≤ κ⊥ ≤ κ∥`, finite `B₀ > 0`, and optional positive
 f(θ) = min(1, (θ/reference_temperature)^(5/2))      (f = 1 without a reference)
 ```
 
+The temperature factor uses a downward-rounded square root.
 With `a[i+1/2] = 2 h κxx/(3 dx)`, each row requires
 `a[i−1/2] + a[i+1/2] < dx n[i]`. Diagnostics add
 `conduction.last_face_pressure_transfer` (six components) and
@@ -261,11 +262,30 @@ limit is checked before and after heat. `conduction.last_face_energy` gives
 mean face power), and `last_storage_energy` / `cumulative_storage_energy` give
 rounding changes, which also enter `transport_storage`.
 
+### Field-aligned scalar heat
+
+Adiabatic electrons also accept the field-aligned conductivity tuple
+described for [tensor heat](#field-aligned-tensor-heat). The same projection
+uses the completed Yee magnetic field at each face. The optional
+temperature factor uses the mean of the two scalar temperatures
+`θ = (γ−1)e*/n*`. At zero magnetic field the projected coefficient is the
+parallel value times the temperature factor. Equal parallel and
+perpendicular conductivities without a reference reduce to constant
+conductivity.
+
+With the projected conductivity `κxx[i]`, define
+`a[i] = h*(γ−1)*κxx[i]/dx`. Each node requires
+`a[i−1] + a[i] < dx*n*[i]`. This makes the heat update a convex combination
+of the local and neighboring temperatures at fixed density. The exact face
+transfers cancel across the periodic grid. Adiabatic energy remains
+strictly positive in storage. `conduction.last_face_classical_conductivity`
+reports the projected values from the last accepted step.
+
 ### Saturated scalar heat flux
 
-`electron_heat_flux_limit = α > 0` (adiabatic electrons with positive scalar
-conductivity; ten-moment runs reject it and use `electron_heat_flux_cap`)
-limits each face by the free-streaming flux of its hotter node `k`:
+For adiabatic conduction, `electron_heat_flux_limit = α > 0` limits
+constant or field-aligned heat flux by the free-streaming flux of the
+hotter node `k` at each face:
 
 ```text
 H_cap[i] = dt*α*pₑ[k]*sqrt(θ[k]/m),    pₑ[k] = (γ-1)*e*[k]
@@ -335,7 +355,7 @@ momentum, fields, last impulse, work history, and policy-specific state).
 same grid, precision, fixed ion profile, coefficients and mean-field policy,
 checks the Gauss and energy receipts, and replays the last source or heat stage
 where the schema requires it. Schema 3 is the mobile-ion form of schemas 1–2;
-schemas 4–15 each have separate fixed-ion and mobile-ion policy tags.
+schemas 4–17 each have separate fixed-ion and mobile-ion policy tags.
 
 | Schema | Policy |
 |---|---|
@@ -354,6 +374,8 @@ schemas 4–15 each have separate fixed-ion and mobile-ion policy tags.
 | 13 | combined isotropization and gyrotropization |
 | 14 | tensor heat-flux cap |
 | 15 | saturated scalar heat (`electron_heat_flux_limit`, limiter `:harmonic_hot_donor_v1`) |
+| 16 | adiabatic field-aligned heat with optional temperature dependence |
+| 17 | adiabatic field-aligned heat with hot-donor saturation |
 
 When several ten-moment options are active, the highest applicable schema is
 used (14 over 13 over 12, and so on down to 6).
