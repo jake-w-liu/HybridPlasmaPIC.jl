@@ -38,6 +38,7 @@ d = electrostatic_diagnostics(st, species)
 
 Keywords: `neutral_inventory`, `cross_section`, `E_iz`, `rng` (required);
 `neutral_velocity`, `neutral_streams`, `neutral_thermal_energy`, `neutral_feed`,
+`neutral_exhaust`,
 `impact_recoil`, `elastic_neutral`, `recombination`, `reuse_products`,
 `residence_budget` (optional). Allowed combinations:
 
@@ -175,6 +176,36 @@ state rejects the whole step, including that interval's feed.
 momentum and lab kinetic energy. The existing debit fields report sampled
 targets. For neutral mass 5 and clock increment `1/2`, the example adds
 weight 1, mass 5, momentum `(5,0,0)` and energy `11/4` before ionization.
+
+### Exhaust from the well-mixed Maxwellian bath
+
+Set `neutral_exhaust=ν` for a constant residence-loss frequency, or pass
+`(times=(...), rates=(...))` for a piecewise-linear frequency. Knot times
+increase at grid precision. A schedule has zero frequency outside its
+knots. A zero scalar or an all-zero valid schedule leaves the existing
+source policy in effect.
+
+The charged drift, neutral feed and ionization batch retain their existing
+order. After the accepted reaction candidate, the exhaust stage removes
+the same fraction of the remaining weight, mass, lab kinetic energy and
+momentum. Its backward-Euler fraction is
+
+```text
+Λ = ∫_{t₀}^{t₁} ν(t) dt,     removed fraction = Λ/(1 + Λ)
+```
+
+The endpoints are represented solver times. The retained fraction
+`1/(1+Λ)` is positive for any finite exposure, and a removal from an
+empty bath is zero. Because the exhaust scales mass, momentum and energy
+by the same factor, the retained drift and internal energy per neutral
+are unchanged by this stage. Later reactions use the reduced weight.
+This first-order split stage models a homogeneous loss of neutral
+inventory at the completed boundary.
+
+`neutral_bath.exhaust` reports the latest exposure and fraction and the
+last and cumulative removed weight, mass, lab momentum and lab kinetic
+energy. `neutral_remaining` includes the loss. The exhaust receipts stay
+separate from sampled reaction debits and external feed.
 
 ### Energy-dependent ionization cross section
 
@@ -410,15 +441,20 @@ streams.
 | 22 | `:tabulated_fed_maxwellian_bath_post_drift_backprime` | fed Maxwellian bath, table |
 | 23 | `:profiled_maxwellian_feed_post_drift_backprime` | Maxwellian bath with scheduled feed |
 | 24 | `:tabulated_profiled_maxwellian_feed_post_drift_backprime` | Maxwellian bath with scheduled feed, table |
+| 35–40 | `:maxwellian_bath_post_reaction_residence_exhaust_v1` | corresponding Maxwellian schemas 19–24 with exhaust |
 
 Elastic (4, 5) and recombination (9–14) records wrap the applicable
-ionization record. Schemas 15–24 store the RNG state at the opening of the
+ionization record. Schemas 15–24 and 35–40 store the RNG state at the opening of the
 latest active batch and replay its primary selection and direction or target
 draws, including batches with zero births; older batches keep aggregate
 receipts. Maxwellian restore requires nonnegative thermal energy before and
 after the latest batch. The fed schemas verify the preceding source time
 against the carried interval, check the latest feed receipt and reconstruct
-the accepted neutral moments before restoring the phase.
+the accepted neutral moments before restoring the phase. Exhaust schemas
+also bind the frequency and residence rule, replay target draws against
+the earlier cumulative removal, and recompute the latest removal from the
+post-reaction bath and saved clock. The accepted bath requires positive
+mass with nonnegative internal energy, or a balanced empty stock.
 
 ## Scope
 

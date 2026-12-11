@@ -59,7 +59,10 @@ end
 mutable struct _IonizingESMaxwellBath{T}
     const thermal_energy::_IonizingESQ
     const feed::Union{Nothing,_IonizingESConstantFeed{T},_IonizingESProfiledFeed{T}}
+    const exhaust::Union{Nothing,_IonizingESQ,_AntennaLinearEnvelope{T}}
     previous_time::T
+    last_exhaust::Union{Nothing,_IonizingESMaxwellDebit}
+    total_exhaust::Union{Nothing,_IonizingESMaxwellDebit}
     targets::Vector{NTuple{3,T}}
     last_debit::_IonizingESMaxwellDebit
     total_debit::_IonizingESMaxwellDebit
@@ -133,10 +136,29 @@ function _ionizing_es_maxwell_feed_record(feed::_IonizingESProfiledFeed)
     return merge(feed, (; rate))
 end
 
-function _ionizing_es_maxwell_setup(::Type{T}, value, neutral, feed_config) where {T}
+_ionizing_es_maxwell_exhaust(::Type, ::Nothing) = nothing
+function _ionizing_es_maxwell_exhaust(::Type{T}, value) where {T}
+    rate = _ionizing_es_maxwell_input(T, "neutral_exhaust frequency", value)
+    return iszero(rate) ? nothing : rate
+end
+
+function _ionizing_es_maxwell_exhaust(::Type{T}, profile::NamedTuple) where {T}
+    length(profile) == 2 && haskey(profile, :times) && haskey(profile, :rates) ||
+        throw(ArgumentError("neutral_exhaust frequency schedule requires times and rates"))
+    rates = profile.rates
+    rates isa Union{Tuple,AbstractVector} && all(rate -> rate isa Real && rate >= 0, rates) ||
+        throw(ArgumentError("neutral_exhaust frequency schedule needs nonnegative rates"))
+    envelope = _linear_envelope((times = profile.times, gains = rates), T, "neutral_exhaust schedule")
+    return all(iszero, envelope.gains) ? nothing : envelope
+end
+
+function _ionizing_es_maxwell_setup(::Type{T}, value, neutral, feed_config, exhaust_spec) where {T}
+    exhaust = _ionizing_es_maxwell_exhaust(T, exhaust_spec)
     if value === nothing
         feed_config === nothing ||
             throw(ArgumentError("neutral_feed requires a Maxwellian neutral_thermal_energy"))
+        exhaust === nothing ||
+            throw(ArgumentError("neutral_exhaust requires a Maxwellian neutral_thermal_energy"))
         return nothing
     end
     thermal = _ionizing_es_maxwell_input(T, "neutral_thermal_energy", value)
@@ -149,7 +171,10 @@ function _ionizing_es_maxwell_setup(::Type{T}, value, neutral, feed_config) wher
     return _IonizingESMaxwellBath{T}(
         thermal,
         feed,
+        exhaust,
         zero(T),
+        exhaust === nothing ? nothing : z,
+        exhaust === nothing ? nothing : z,
         NTuple{3,T}[],
         z,
         z,
@@ -170,10 +195,21 @@ _ionizing_es_maxwell_injected_weight(feed::_IonizingESConstantFeed, time) =
 _ionizing_es_maxwell_injected_weight(feed::_IonizingESProfiledFeed, time) =
     _antenna_integral(feed.rate, time)
 
-function _ionizing_es_neutral_supply(st, time)
+_ionizing_es_maxwell_exhaust_total(::Nothing) = nothing
+_ionizing_es_maxwell_exhaust_total(bath::_IonizingESMaxwellBath) = bath.total_exhaust
+
+function _ionizing_es_neutral_supply(
+    st,
+    time,
+    exhaust = _ionizing_es_maxwell_exhaust_total(st.thermal_bath),
+)
     bath = st.thermal_bath
-    (bath === nothing || bath.feed === nothing) && return st.initial_neutral
-    return st.initial_neutral + _ionizing_es_maxwell_injected_weight(bath.feed, time)
+    total = st.initial_neutral
+    if bath !== nothing && bath.feed !== nothing
+        total += _ionizing_es_maxwell_injected_weight(bath.feed, time)
+    end
+    exhaust === nothing && return total
+    return total - exhaust.mass / _ionizing_es_maxwell_unit_mass(st)
 end
 
 function _ionizing_es_maxwell_inflow_moments(st, feed, weight)
@@ -197,14 +233,71 @@ function _ionizing_es_maxwell_inflow(st, feed::_IonizingESProfiledFeed, opening,
     return _ionizing_es_maxwell_inflow_moments(st, feed, weight)
 end
 
-# Exact remaining bath moments are initial plus inflow minus the sampled debit.
+_ionizing_es_maxwell_exhaust_rate(rate::_IonizingESQ) = rate
+_ionizing_es_maxwell_exhaust_rate(rate::_AntennaLinearEnvelope) =
+    (times = copy(rate.times), rates = copy(rate.gains))
+
+_ionizing_es_maxwell_exhaust_record(rate) = (
+    rate = _ionizing_es_maxwell_exhaust_rate(rate),
+    policy = :post_reaction_backward_euler_residence_v1,
+)
+
+_ionizing_es_maxwell_exposure(rate::_IonizingESQ, opening, closing) =
+    rate * (_exact_rational(closing) - _exact_rational(opening))
+_ionizing_es_maxwell_exposure(rate::_AntennaLinearEnvelope, opening, closing) =
+    _antenna_integral(rate, closing) - _antenna_integral(rate, opening)
+
+function _ionizing_es_maxwell_removed(policy, opening, closing, stock)
+    exposure = _ionizing_es_maxwell_exposure(policy, opening, closing)
+    exposure >= 0 || throw(ArgumentError("neutral exhaust interval exposure must be nonnegative"))
+    fraction = exposure / (1 + exposure)
+    return (
+        mass = fraction * stock.mass,
+        energy = fraction * stock.energy,
+        momentum = map(p -> fraction * p, stock.momentum),
+    )
+end
+
+function _ionizing_es_maxwell_validate_removed(row)
+    row isa _IonizingESMaxwellDebit &&
+        all(isfinite, (row.mass, row.energy, row.momentum...)) &&
+        row.mass >= 0 &&
+        row.energy >= 0 &&
+        sum(abs2, row.momentum) <= 2 * row.mass * row.energy &&
+        (!iszero(row.mass) || iszero(row.energy)) ||
+        throw(ArgumentError("Maxwellian neutral exhaust moments are outside their physical cone"))
+    return row
+end
+
+function _ionizing_es_maxwell_validate_exhaust(last, total, step)
+    recent = _ionizing_es_maxwell_validate_removed(last)
+    cumulative = _ionizing_es_maxwell_validate_removed(total)
+    previous = _ionizing_es_maxwell_validate_removed(
+        _ionizing_es_maxwell_combine(-, cumulative, recent),
+    )
+    if step <= 1
+        previous == _ionizing_es_maxwell_zero_debit() ||
+            throw(ArgumentError("initial Maxwellian exhaust history has a prior removal"))
+        step != 0 || recent == previous ||
+            throw(ArgumentError("unadvanced Maxwellian bath cannot have exhaust work"))
+    end
+    return previous
+end
+
+# Exact remaining bath moments are initial plus inflow minus reactions and exhaust.
 # Theta = K - |P|^2/(2M). Mixing two physical stocks is physical because their
 # internal energies add along with the nonnegative relative bulk-motion energy.
 # Removing a target of mass dm at u from a bath with mass M and bulk velocity U
 # changes Theta by
 # -dm*M/(2*(M-dm))*|u-U|^2 <= 0, so a nonnegative final Theta covers every
 # intermediate state of the batch in any order.
-function _ionizing_es_maxwell_state(st, bath::_IonizingESMaxwellBath, debit, time)
+function _ionizing_es_maxwell_state(
+    st,
+    bath::_IonizingESMaxwellBath,
+    debit,
+    time,
+    exhaust = bath.total_exhaust,
+)
     Q = _exact_rational
     initial_mass = _ionizing_es_maxwell_unit_mass(st) * st.initial_neutral
     drift = map(Q, st.neutral_velocity)
@@ -216,6 +309,11 @@ function _ionizing_es_maxwell_state(st, bath::_IonizingESMaxwellBath, debit, tim
         mass += incoming.mass
         momentum = map(+, momentum, incoming.momentum)
         energy += incoming.energy
+    end
+    if exhaust !== nothing
+        mass -= exhaust.mass
+        momentum = map(-, momentum, exhaust.momentum)
+        energy -= exhaust.energy
     end
     mass >= 0 || throw(ArgumentError("ionization batch exceeds the Maxwellian bath inventory"))
     if iszero(mass)
@@ -250,13 +348,13 @@ function _ionizing_es_maxwell_parameters(::Type{T}, state) where {T}
     return (; state, drift, thermal)
 end
 
-function _ionizing_es_maxwell_validate_feed_clock(previous::T, time::T, step::Int, h::T) where {T}
+function _ionizing_es_maxwell_validate_bath_clock(previous::T, time::T, step::Int, h::T) where {T}
     if step == 0
-        iszero(previous) || throw(ArgumentError("initial neutral feed has a preceding source time"))
+        iszero(previous) || throw(ArgumentError("initial Maxwellian bath has a preceding source time"))
     else
         next, _ = _validated_step_clock(previous, step - 1, h)
         previous < time && iszero(previous) == (step == 1) && isequal(next, time) ||
-            throw(ArgumentError("neutral feed clock differs from its latest accepted interval"))
+            throw(ArgumentError("Maxwellian bath clock differs from its latest accepted interval"))
     end
     return nothing
 end
@@ -270,8 +368,9 @@ function _ionizing_es_maxwell_batch(
     remaining,
     debit,
     time,
+    exhaust = bath.total_exhaust,
 ) where {T}
-    state = _ionizing_es_maxwell_state(st, bath, debit, time)
+    state = _ionizing_es_maxwell_state(st, bath, debit, time, exhaust)
     parameters = _ionizing_es_maxwell_parameters(T, state)
     rate_scale, law = _ionizing_es_target_law(st, section)
     threshold = 2 * _exact_rational(st.E_iz) / _ionizing_es_relative_energy_mass(st)
@@ -405,13 +504,26 @@ function _ionizing_es_maxwell_diagnostics(st, bath::_IonizingESMaxwellBath{T}) w
             primary_lab_loss = st.total.kinetic_loss + bath.bath_work,
         ),
     )
-    bath.feed === nothing && return diagnostic
-    return (;
-        diagnostic...,
+    if bath.feed !== nothing
         feed = (
             configuration = _ionizing_es_maxwell_feed_record(bath.feed),
             last = _ionizing_es_maxwell_inflow(st, bath.feed, bath.previous_time, st.time),
             total = _ionizing_es_maxwell_inflow(st, bath.feed, st.time),
+        )
+        diagnostic = (; diagnostic..., feed)
+    end
+    bath.exhaust === nothing && return diagnostic
+    exposure = _ionizing_es_maxwell_exposure(bath.exhaust, bath.previous_time, st.time)
+    unit_mass = _ionizing_es_maxwell_unit_mass(st)
+    with_weight(row) = (; weight = row.mass / unit_mass, row...)
+    return (;
+        diagnostic...,
+        exhaust = (
+            configuration = _ionizing_es_maxwell_exhaust_record(bath.exhaust),
+            last_exposure = exposure,
+            last_fraction = exposure / (1 + exposure),
+            last = with_weight(bath.last_exhaust),
+            total = with_weight(bath.total_exhaust),
         ),
     )
 end

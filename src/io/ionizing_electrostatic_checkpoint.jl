@@ -119,39 +119,7 @@ function _ionizing_es_checkpoint_policy(st)
     end
     tabulated = st.cross_section isa _IonizingESTabulatedSection
     if st.thermal_bath !== nothing
-        feed = st.thermal_bath.feed
-        if feed isa _IonizingESProfiledFeed
-            return tabulated ?
-                   (
-                24,
-                :tabulated_profiled_maxwellian_feed_post_drift_backprime,
-                _FED_MAXWELL_IONIZING_ES_CHECKPOINT_KEYS,
-            ) :
-                   (
-                23,
-                :profiled_maxwellian_feed_post_drift_backprime,
-                _FED_MAXWELL_IONIZING_ES_CHECKPOINT_KEYS,
-            )
-        end
-        if feed !== nothing
-            return tabulated ?
-                   (
-                22,
-                :tabulated_fed_maxwellian_bath_post_drift_backprime,
-                _FED_MAXWELL_IONIZING_ES_CHECKPOINT_KEYS,
-            ) :
-                   (
-                21,
-                :fed_maxwellian_bath_post_drift_backprime,
-                _FED_MAXWELL_IONIZING_ES_CHECKPOINT_KEYS,
-            )
-        end
-        return tabulated ?
-               (
-            20,
-            :tabulated_maxwellian_bath_post_drift_backprime,
-            _MAXWELL_IONIZING_ES_CHECKPOINT_KEYS,
-        ) : (19, :maxwellian_bath_post_drift_backprime, _MAXWELL_IONIZING_ES_CHECKPOINT_KEYS)
+        return _ionizing_es_maxwell_checkpoint_policy(st.thermal_bath, tabulated)
     end
     if st.neutral_streams !== nothing
         return tabulated ?
@@ -429,9 +397,12 @@ function _validate_ionizing_es_checkpoint(
     _validate_ionizing_es_exchange(s.last, st)
     _validate_ionizing_es_exchange(s.total, st)
     product_stock = st.product_stock
+    saved_exhaust = thermal_bath === nothing || thermal_bath.exhaust === nothing ? nothing :
+                    _ionizing_es_maxwell_validate_removed(s.bath_total_exhaust)
     s.last.events <= s.total.events &&
         s.last.neutral <= s.total.neutral &&
-        (product_stock !== nothing || s.total.neutral <= _ionizing_es_neutral_supply(st, s.time)) &&
+        (product_stock !== nothing ||
+         s.total.neutral <= _ionizing_es_neutral_supply(st, s.time, saved_exhaust)) &&
         (impact !== nothing || s.last.kinetic_loss <= s.total.kinetic_loss) &&
         (s.step != 0 || iszero(s.total.events)) ||
         throw(ArgumentError("ionizing ES source exchanges disagree with its history"))
@@ -831,6 +802,8 @@ function _restore_checkpoint_state!(
         thermal_bath.witnesses = maxwell_phase.witnesses
         thermal_bath.batch_rng_before = maxwell_phase.batch_rng_before
         thermal_bath.previous_time = maxwell_phase.previous_time
+        thermal_bath.last_exhaust = maxwell_phase.last_exhaust
+        thermal_bath.total_exhaust = maxwell_phase.total_exhaust
     end
     if product_phase === nothing
         st.stream_history = stream_phase

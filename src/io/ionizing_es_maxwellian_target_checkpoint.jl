@@ -11,6 +11,39 @@ const _MAXWELL_IONIZING_ES_CHECKPOINT_KEYS =
 const _FED_MAXWELL_IONIZING_ES_CHECKPOINT_KEYS =
     (_MAXWELL_IONIZING_ES_CHECKPOINT_KEYS..., :neutral_feed, :bath_previous_time, :bath_last_feed)
 
+function _ionizing_es_maxwell_checkpoint_policy(bath, tabulated)
+    feed = bath.feed
+    version, phase, fields = if feed isa _IonizingESProfiledFeed
+        (
+            tabulated ? 24 : 23,
+            tabulated ? :tabulated_profiled_maxwellian_feed_post_drift_backprime :
+            :profiled_maxwellian_feed_post_drift_backprime,
+            _FED_MAXWELL_IONIZING_ES_CHECKPOINT_KEYS,
+        )
+    elseif feed !== nothing
+        (
+            tabulated ? 22 : 21,
+            tabulated ? :tabulated_fed_maxwellian_bath_post_drift_backprime :
+            :fed_maxwellian_bath_post_drift_backprime,
+            _FED_MAXWELL_IONIZING_ES_CHECKPOINT_KEYS,
+        )
+    else
+        (
+            tabulated ? 20 : 19,
+            tabulated ? :tabulated_maxwellian_bath_post_drift_backprime :
+            :maxwellian_bath_post_drift_backprime,
+            _MAXWELL_IONIZING_ES_CHECKPOINT_KEYS,
+        )
+    end
+    bath.exhaust === nothing && return version, phase, fields
+    clocked = feed === nothing ? (fields..., :bath_previous_time) : fields
+    return (
+        version + 16,
+        :maxwellian_bath_post_reaction_residence_exhaust_v1,
+        (clocked..., :neutral_exhaust, :bath_last_exhaust, :bath_total_exhaust),
+    )
+end
+
 # Detached restore phase verified from a Maxwellian source payload.
 struct _IonizingESMaxwellReplay{T}
     targets::Vector{NTuple{3,T}}
@@ -21,6 +54,8 @@ struct _IonizingESMaxwellReplay{T}
     witnesses::Vector{_IonizingESMaxwellWitness{T}}
     batch_rng_before::Union{Nothing,Random.Xoshiro}
     previous_time::T
+    last_exhaust::Union{Nothing,_IonizingESMaxwellDebit}
+    total_exhaust::Union{Nothing,_IonizingESMaxwellDebit}
 end
 
 function _ionizing_es_maxwell_checkpoint_fields(st, bath::_IonizingESMaxwellBath)
@@ -32,12 +67,23 @@ function _ionizing_es_maxwell_checkpoint_fields(st, bath::_IonizingESMaxwellBath
         bath_witnesses = copy(bath.witnesses),
         bath_batch_rng_before = deepcopy(bath.batch_rng_before),
     )
-    bath.feed === nothing && return fields
+    if bath.feed !== nothing
+        fields = (;
+            fields...,
+            neutral_feed = deepcopy(_ionizing_es_maxwell_feed_record(bath.feed)),
+            bath_previous_time = bath.previous_time,
+            bath_last_feed = _ionizing_es_maxwell_inflow(st, bath.feed, bath.previous_time, st.time),
+        )
+    end
+    bath.exhaust === nothing && return fields
+    if bath.feed === nothing
+        fields = (; fields..., bath_previous_time = bath.previous_time)
+    end
     return (;
         fields...,
-        neutral_feed = deepcopy(_ionizing_es_maxwell_feed_record(bath.feed)),
-        bath_previous_time = bath.previous_time,
-        bath_last_feed = _ionizing_es_maxwell_inflow(st, bath.feed, bath.previous_time, st.time),
+        neutral_exhaust = deepcopy(_ionizing_es_maxwell_exhaust_record(bath.exhaust)),
+        bath_last_exhaust = deepcopy(bath.last_exhaust),
+        bath_total_exhaust = deepcopy(bath.total_exhaust),
     )
 end
 
@@ -52,11 +98,13 @@ function _ionizing_es_replay_maxwell_batch(
     last_e,
     older_debit,
     last_targets,
+    older_exhaust,
 ) where {D,T}
     witnesses = s.bath_witnesses
     before = s.bath_batch_rng_before
     opening_rows = first(last_e) - 1
-    remaining = _ionizing_es_neutral_supply(st, s.time) - (s.total.neutral - s.last.neutral)
+    remaining =
+        _ionizing_es_neutral_supply(st, s.time, older_exhaust) - (s.total.neutral - s.last.neutral)
     active =
         s.step > 0 &&
         opening_rows > 0 &&
@@ -75,7 +123,9 @@ function _ionizing_es_replay_maxwell_batch(
         throw(ArgumentError("Maxwellian ionization bath requires a detached batch RNG operand"))
     _validate_collisional_rng(before)
     replay = deepcopy(before)
-    batch = _ionizing_es_maxwell_batch(st, bath, st.cross_section, remaining, older_debit, s.time)
+    batch = _ionizing_es_maxwell_batch(
+        st, bath, st.cross_section, remaining, older_debit, s.time, older_exhaust,
+    )
     me, dt = st.factors[1][2], s.inner.last_dt
     rows = Int[]
     sizehint!(rows, length(witnesses))
@@ -131,25 +181,36 @@ function _ionizing_es_replay_maxwell_bath(
         denominator(s.neutral_thermal_energy) > 0 &&
         s.neutral_thermal_energy == bath.thermal_energy ||
         throw(ArgumentError("ionizing ES checkpoint Maxwellian bath configuration differs"))
-    previous_time = if bath.feed === nothing
+    previous_time = if bath.feed === nothing && bath.exhaust === nothing
         zero(T)
     else
-        feed = _ionizing_es_maxwell_feed_record(bath.feed)
-        typeof(s.neutral_feed) === typeof(feed) &&
-            isequal(s.neutral_feed, feed) &&
-            s.bath_previous_time isa T ||
-            throw(ArgumentError("ionizing ES checkpoint neutral feed configuration differs"))
-        _ionizing_es_maxwell_validate_feed_clock(
+        s.bath_previous_time isa T ||
+            throw(ArgumentError("ionizing ES checkpoint bath clock precision differs"))
+        _ionizing_es_maxwell_validate_bath_clock(
             s.bath_previous_time,
             s.time,
             s.step,
             s.inner.last_dt,
         )
-        expected_feed = _ionizing_es_maxwell_inflow(st, bath.feed, s.bath_previous_time, s.time)
+        s.bath_previous_time
+    end
+    if bath.feed !== nothing
+        feed = _ionizing_es_maxwell_feed_record(bath.feed)
+        typeof(s.neutral_feed) === typeof(feed) && isequal(s.neutral_feed, feed) ||
+            throw(ArgumentError("ionizing ES checkpoint neutral feed configuration differs"))
+        expected_feed = _ionizing_es_maxwell_inflow(st, bath.feed, previous_time, s.time)
         typeof(s.bath_last_feed) === typeof(expected_feed) &&
             isequal(s.bath_last_feed, expected_feed) ||
             throw(ArgumentError("ionizing ES checkpoint neutral feed receipt differs"))
-        s.bath_previous_time
+    end
+    last_exhaust, total_exhaust, older_exhaust = if bath.exhaust === nothing
+        nothing, nothing, nothing
+    else
+        config = _ionizing_es_maxwell_exhaust_record(bath.exhaust)
+        typeof(s.neutral_exhaust) === typeof(config) && isequal(s.neutral_exhaust, config) ||
+            throw(ArgumentError("ionizing ES checkpoint neutral exhaust configuration differs"))
+        prior = _ionizing_es_maxwell_validate_exhaust(s.bath_last_exhaust, s.bath_total_exhaust, s.step)
+        s.bath_last_exhaust, s.bath_total_exhaust, prior
     end
     targets = s.birth_target_velocities
     targets isa Vector{NTuple{3,T}} &&
@@ -185,13 +246,19 @@ function _ionizing_es_replay_maxwell_bath(
         view(e.weight, start+old_events+1:start+s.total.events),
     )
     total = _ionizing_es_maxwell_combine(+, older, recent)
-    previous_state = _ionizing_es_maxwell_state(st, bath, older, previous_time)
-    state = _ionizing_es_maxwell_state(st, bath, total, s.time)
-    if bath.feed !== nothing
+    previous_state = _ionizing_es_maxwell_state(st, bath, older, previous_time, older_exhaust)
+    if bath.exhaust !== nothing
+        stock = _ionizing_es_maxwell_state(st, bath, total, s.time, older_exhaust)
+        expected = _ionizing_es_maxwell_removed(bath.exhaust, previous_time, s.time, stock)
+        expected == last_exhaust ||
+            throw(ArgumentError("ionizing ES checkpoint latest neutral exhaust differs from replay"))
+    end
+    state = _ionizing_es_maxwell_state(st, bath, total, s.time, total_exhaust)
+    if bath.feed !== nothing || bath.exhaust !== nothing
         iszero(previous_state.mass) || _ionizing_es_maxwell_parameters(T, previous_state)
         iszero(state.mass) || _ionizing_es_maxwell_parameters(T, state)
     end
-    _ionizing_es_replay_maxwell_batch(s, st, bath, e, last_e, older, last_targets)
+    _ionizing_es_replay_maxwell_batch(s, st, bath, e, last_e, older, last_targets, older_exhaust)
     return _IonizingESMaxwellReplay{T}(
         copy(targets),
         recent,
@@ -201,5 +268,7 @@ function _ionizing_es_replay_maxwell_bath(
         copy(witnesses),
         deepcopy(s.bath_batch_rng_before),
         previous_time,
+        deepcopy(last_exhaust),
+        deepcopy(total_exhaust),
     )
 end

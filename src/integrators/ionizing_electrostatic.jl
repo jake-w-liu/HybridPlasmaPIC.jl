@@ -242,7 +242,7 @@ end
                              elastic_neutral=nothing, recombination=nothing,
                              reuse_products=false, residence_budget=nothing,
                              impact_recoil=nothing, neutral_thermal_energy=nothing,
-                             neutral_feed=nothing)
+                             neutral_feed=nothing, neutral_exhaust=nothing)
 
 Periodic nonrelativistic electrostatic PIC with electron-impact ionization and a
 finite, spatially mixed neutral reservoir. Supply `neutral_streams` as a tuple
@@ -300,6 +300,12 @@ source opening. Births take the sampled velocity, and the exact mass, momentum
 and lab energy of those targets leave the bath. A batch that would leave
 negative thermal energy rejects the whole step. The bath cannot be combined
 with `neutral_streams`, `impact_recoil`, `recombination` or product reuse.
+A positive `neutral_exhaust` frequency or a piecewise-linear `(times, rates)`
+schedule removes a homogeneous fraction of the Maxwellian stock after the
+reaction. The exact backward-Euler residence fraction uses the integrated
+frequency between the two represented source times. Removed neutral weight,
+lab momentum and lab kinetic energy have their own receipts.
+
 With `neutral_feed=(rate=..., velocity=..., thermal_energy_per_neutral=...)`,
 external neutral weight and its exact moments mix into the Maxwellian bath
 over each accepted represented clock interval, before sampling the next
@@ -543,6 +549,7 @@ function IonizingElectrostaticPIC(
     impact_recoil = nothing,
     neutral_thermal_energy = nothing,
     neutral_feed = nothing,
+    neutral_exhaust = nothing,
 ) where {D,T}
     _validate_collisional_espic_mode()
     _ionizing_es_population_types(species, g)
@@ -579,7 +586,9 @@ function IonizingElectrostaticPIC(
             residence_budget === nothing
         ) ||
         throw(ArgumentError("a Maxwellian ionization bath requires its own reaction source"))
-    thermal_bath = _ionizing_es_maxwell_setup(T, neutral_thermal_energy, neutral, neutral_feed)
+    thermal_bath = _ionizing_es_maxwell_setup(
+        T, neutral_thermal_energy, neutral, neutral_feed, neutral_exhaust,
+    )
     impact = _ionizing_es_impact_setup(T, impact_recoil, drift, factors)
     _validate_collisional_rng(rng)
     elastic = _ionizing_es_elastic_setup(T, elastic_neutral, rng, g.L)
@@ -785,13 +794,21 @@ function _ionizing_es_boundary(st::IonizingElectrostaticPIC)
             bath.last_debit.mass == unit_mass * st.last.neutral &&
             bath.total_debit.mass == unit_mass * st.total.neutral ||
             throw(ArgumentError("Maxwellian ionization bath history differs from its births"))
-        if bath.feed !== nothing
-            _ionizing_es_maxwell_validate_feed_clock(
+        if bath.feed !== nothing || bath.exhaust !== nothing
+            _ionizing_es_maxwell_validate_bath_clock(
                 bath.previous_time,
                 st.time,
                 st.step,
                 es.last_dt[],
             )
+        end
+        if bath.exhaust !== nothing
+            previous =
+                _ionizing_es_maxwell_validate_exhaust(bath.last_exhaust, bath.total_exhaust, st.step)
+            stock = _ionizing_es_maxwell_state(st, bath, bath.total_debit, st.time, previous)
+            expected = _ionizing_es_maxwell_removed(bath.exhaust, bath.previous_time, st.time, stock)
+            expected == bath.last_exhaust ||
+                throw(ArgumentError("Maxwellian exhaust differs from its accepted bath interval"))
         end
         _ionizing_es_maxwell_state(st, bath, bath.total_debit, st.time)
     end
@@ -1452,11 +1469,22 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
                 throw(ArgumentError("Maxwellian ionization candidate differs from its births"))
             bath_total = iszero(last.events) ? thermal_bath.total_debit :
                          _ionizing_es_maxwell_combine(+, thermal_bath.total_debit, bath_recent)
-            if thermal_bath.feed !== nothing && !active
-                # An inactive reaction still admits the fed bath before
-                # publishing the new clock.
-                state = _ionizing_es_maxwell_state(st, thermal_bath, bath_total, time)
+            last_exhaust, total_exhaust = if thermal_bath.exhaust !== nothing
+                stock = _ionizing_es_maxwell_state(st, thermal_bath, bath_total, time)
+                removed = _ionizing_es_maxwell_removed(thermal_bath.exhaust, st.time, time, stock)
+                cumulative = _ionizing_es_maxwell_combine(+, thermal_bath.total_exhaust, removed)
+                _ionizing_es_maxwell_validate_exhaust(removed, cumulative, step)
+                state = _ionizing_es_maxwell_state(st, thermal_bath, bath_total, time, cumulative)
                 iszero(state.mass) || _ionizing_es_maxwell_parameters(T, state)
+                removed, cumulative
+            else
+                if thermal_bath.feed !== nothing && !active
+                    # An inactive reaction still admits the fed bath before
+                    # publishing the new clock.
+                    state = _ionizing_es_maxwell_state(st, thermal_bath, bath_total, time)
+                    iszero(state.mass) || _ionizing_es_maxwell_parameters(T, state)
+                end
+                nothing, nothing
             end
             sizehint!(thermal_bath.targets, total.events; shrink = false)
             (
@@ -1464,6 +1492,8 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
                 witnesses = witnesses,
                 last_debit = bath_recent,
                 total_debit = bath_total,
+                last_exhaust,
+                total_exhaust,
                 last_bath_work = bath_work,
                 bath_work = thermal_bath.bath_work + bath_work,
                 batch_rng_before = maxwell_before,
@@ -1522,11 +1552,15 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
             impact.batch_rng_before = impact_work.batch_rng_before
         end
         if thermal_bath !== nothing && bath_update !== nothing
-            thermal_bath.feed === nothing || (thermal_bath.previous_time = st.time)
+            if thermal_bath.feed !== nothing || thermal_bath.exhaust !== nothing
+                thermal_bath.previous_time = st.time
+            end
             append!(thermal_bath.targets, bath_update.samples)
             thermal_bath.witnesses = bath_update.witnesses
             thermal_bath.last_debit = bath_update.last_debit
             thermal_bath.total_debit = bath_update.total_debit
+            thermal_bath.last_exhaust = bath_update.last_exhaust
+            thermal_bath.total_exhaust = bath_update.total_exhaust
             thermal_bath.last_bath_work = bath_update.last_bath_work
             thermal_bath.bath_work = bath_update.bath_work
             thermal_bath.batch_rng_before = bath_update.batch_rng_before
