@@ -216,6 +216,28 @@ struct _YeeEMSpecularReceipt{T}
     end
 end
 
+# Physical wall impulse is momentum_coefficient * sqrt(gamma_squared).
+const _YeeEMRelativisticSpecularContact = @NamedTuple{
+    population::Int,
+    slot::Int,
+    id::UInt64,
+    tag::UInt32,
+    side::Symbol,
+    elapsed::_YeeLayerQ,
+    momentum_coefficient::_YeeLayerQ,
+    gamma_squared::_YeeLayerQ,
+    position_rounding::_YeeLayerQ,
+}
+
+struct _YeeEMRelativisticSpecularReceipt{T}
+    time::T
+    fields::YeeFields{1,T}
+    positions::Vector{Vector{T}}
+    velocities::Vector{NTuple{3,Vector{T}}}
+    contacts::Vector{_YeeEMRelativisticSpecularContact}
+    wall_momentum::NTuple{2,T}
+end
+
 const _YeeEMRestitutionContact = @NamedTuple{
     contact::_YeeEMSpecularContact,
     incoming_normal::_YeeLayerQ,
@@ -423,6 +445,7 @@ function _ye_reflecting_configuration(
     max_contacts,
     wall_laws,
     wall_seed,
+    relativistic,
 ) where {T}
     limit = _require_positive_intlike("max_wall_contacts", max_contacts)
     if boundary === :mixed
@@ -446,6 +469,15 @@ function _ye_reflecting_configuration(
     else
         values = _yi_restitution_values(normal_restitution, T)
         all(isone, values) ? nothing : values
+    end
+    if relativistic
+        # The downward-rounded Maxwell CFL and |vx| < c constrain the
+        # complete drift length to less than one cell and hence less than L.
+        coefficients === nothing && limit == 1 ||
+            throw(ArgumentError(
+                "relativistic bounded Yee requires lossless specular walls and max_wall_contacts=1",
+            ))
+        return _YeeEMReflectingWall(nothing, _YeeEMRelativisticSpecularReceipt{T}, limit)
     end
     if limit > 1
         return _YeeEMReflectingWall(coefficients, _YeeEMMultiReflectionReceipt{T}, limit)
@@ -487,11 +519,12 @@ guards apply to every particle policy. The default policy also uses a
 classical full-speed physical-energy exit tube. Every required candidate
 and diagnostic is completed before public publication.
 
-`relativistic=true` admits event-free PEC with synchronized subluminal physical
-velocities and `conductive_layer=nothing`. Both kicks advance proper velocity
-with relativistic Boris, then publish physical velocity. The exact straight
-first-kicked drift and its rounded endpoint must stay strictly inside the plates.
-The same represented cloud current and fixed-step Yee field update apply.
+`relativistic=true` admits event-free PEC and lossless stationary specular
+walls with synchronized subluminal physical velocities and
+`conductive_layer=nothing`. Both kicks use relativistic Boris in proper
+velocity and publish physical velocity. Specular motion reverses only the
+normal velocity and admits at most one strictly interior contact time per
+marker. The represented cloud current follows each drift leg.
 
 With `particle_boundary=:specular`, each marker may reflect up to
 `max_wall_contacts` times during the first-kicked drift. The default is one.
@@ -627,9 +660,10 @@ function YeeElectromagneticPIC(
     g.periodic[1] && throw(ArgumentError("electromagnetic cloud PIC requires closed PEC"))
     particle_boundary in (:reject, :terminal_capture, :drift_capture, :open, :specular, :mixed) ||
         throw(ArgumentError("unsupported electromagnetic particle boundary policy"))
-    !relativistic || (particle_boundary === :reject && conductive_layer === nothing) ||
+    !relativistic ||
+        (particle_boundary in (:reject, :specular) && conductive_layer === nothing) ||
         throw(ArgumentError(
-            "relativistic bounded Yee requires particle_boundary=:reject and no conductive layer",
+            "relativistic bounded Yee requires :reject or :specular and no conductive layer",
         ))
     capture_limit = _require_positive_intlike("max_drift_captures", max_drift_captures)
     (particle_boundary in (:drift_capture, :open) || capture_limit == 1) ||
@@ -653,6 +687,7 @@ function YeeElectromagneticPIC(
         max_wall_contacts,
         wall_laws,
         wall_seed,
+        relativistic,
     )
     fields, candidate = YeeFields(g), YeeFields(g)
     impulse() = ntuple(c -> zeros(T, length(fields.E[c])), 3)
@@ -1886,6 +1921,10 @@ function _ye_validate_drift_contact(st::YeeElectromagneticPIC{T}, contact, ledge
 end
 
 function _ye_first_live_kick(st, fields, ps, p, factor, half)
+    if st.relativistic
+        velocity = ntuple(d -> ps.v[d][p], Val(3))
+        return _ye_relativistic_kick(st, fields, ps.x[1][p], velocity, factor, half)
+    end
     E, B = _ye_gather(fields, ps.x[1][p], st.g, st.shape)
     u = _yee_particle_half_kick(ntuple(c -> ps.v[c][p], 3), E, B, factor, half)
     all(isfinite, u) || throw(ArgumentError("electromagnetic first kick does not round finite"))
@@ -1894,8 +1933,14 @@ end
 
 function _ye_finish_live_kick!(st, candidates, fields, factors, half)
     for (candidate, factor) in zip(candidates, factors), p in eachindex(candidate.weight)
-        E, B = _ye_gather(fields, candidate.x[1][p], st.g, st.shape)
-        v = _yee_particle_half_kick(ntuple(c -> candidate.v[c][p], 3), E, B, factor, half)
+        x = candidate.x[1][p]
+        velocity = ntuple(d -> candidate.v[d][p], Val(3))
+        v = if st.relativistic
+            _ye_relativistic_kick(st, fields, x, velocity, factor, half)
+        else
+            E, B = _ye_gather(fields, x, st.g, st.shape)
+            _yee_particle_half_kick(velocity, E, B, factor, half)
+        end
         all(isfinite, v) || throw(ArgumentError("electromagnetic final kick does not round finite"))
         for c = 1:3
             candidate.v[c][p] = v[c]
@@ -2303,17 +2348,20 @@ function _ye_relativistic_kick(st, fields, x, v::NTuple{3,T}, factor, half) wher
     return out
 end
 
-function _ye_step_relativistic!(st::YeeElectromagneticPIC{T}, species, tau, time, step) where {T}
-    # Linearization about zero velocity has the classical mass/charge response.
-    _ye_admit_rest(st, species, tau)
-    g, stage, fields = st.g, st._stage[], st._candidate
+function _ye_relativistic_free_drift!(
+    st::YeeElectromagneticPIC{T},
+    species,
+    candidates,
+    factors,
+    tau,
+    duration,
+) where {T}
+    g = st.g
     Q = _exact_rational
-    duration, limit = Q(tau), Q(g.L[1])
-    half = duration / 2
-    factors = [_boris_exact_factor(_validated_boris_factor(ps)) for ps in species]
-    for (ps, candidate, factor) in zip(species, stage.candidates, factors), p in eachindex(ps.weight)
+    limit, half = Q(g.L[1]), duration / 2
+    for (ps, candidate, factor) in zip(species, candidates, factors), p in eachindex(ps.weight)
         x = ps.x[1][p]
-        v = _ye_relativistic_kick(st, st.fields, x, ntuple(d -> ps.v[d][p], Val(3)), factor, half)
+        v = _ye_first_live_kick(st, st.fields, ps, p, factor, half)
         # Constant physical vx makes strict interior endpoints sufficient to
         # exclude contact. The represented segment is the one deposited below.
         exact = Q(x) + duration * Q(v[1])
@@ -2327,7 +2375,7 @@ function _ye_step_relativistic!(st::YeeElectromagneticPIC{T}, species, tau, time
             candidate.v[d][p] = v[d]
         end
     end
-    start, finish = map(ps -> ps.x[1], species), map(ps -> ps.x[1], stage.candidates)
+    start, finish = map(ps -> ps.x[1], species), map(ps -> ps.x[1], candidates)
     yee_longitudinal_impulse!(
         st._impulse[1],
         species,
@@ -2337,30 +2385,64 @@ function _ye_step_relativistic!(st::YeeElectromagneticPIC{T}, species, tau, time
         st._charge_workspace;
         shape = st.shape,
     )
-    _yee_transverse_impulse!(st._impulse, species, stage.candidates, g, st.shape, tau, start, finish)
-    _yee_candidate_step!(fields, st.fields, g, tau, st.c, st._impulse)
-    _ye_validate_fields(st, fields)
-    for (candidate, factor) in zip(stage.candidates, factors), p in eachindex(candidate.weight)
-        x = candidate.x[1][p]
-        velocity = ntuple(d -> candidate.v[d][p], Val(3))
-        v = _ye_relativistic_kick(st, fields, x, velocity, factor, half)
-        for d in 1:3
-            candidate.v[d][p] = v[d]
-        end
-    end
+    _yee_transverse_impulse!(st._impulse, species, candidates, g, st.shape, tau, start, finish)
+    return nothing
+end
 
-    work = yee_source_work(st.fields.E, fields.E, st._impulse, g)
-    previous = _relativistic_moment_exact(species, st.c, Val(0))
-    next = _relativistic_moment_exact(stage.candidates, st.c, Val(0))
+function _ye_relativistic_energy_histories(
+    st::YeeElectromagneticPIC{T},
+    opening,
+    closing,
+    before,
+    after,
+    work,
+) where {T}
+    Q = _exact_rational
+    previous = _relativistic_moment_exact(opening, st.c, Val(0))
+    next = _relativistic_moment_exact(closing, st.c, Val(0))
     all(isfinite, (previous, next, work)) ||
         throw(ArgumentError("relativistic bounded Yee work and kinetic energies must round finite"))
     defect = _from_exact(T, Q(next) - Q(previous) - Q(work))
-    field_delta = _yee_layer_energy(fields, st) - _yee_layer_energy(st.fields, st)
-    physical = _relativistic_moment_exact(stage.candidates, st.c, Val(0), field_delta, species)
+    field_delta = _yee_layer_energy(after, st) - _yee_layer_energy(before, st)
+    physical = _relativistic_moment_exact(closing, st.c, Val(0), field_delta, opening)
     all(isfinite, (defect, physical)) ||
         throw(ArgumentError("relativistic bounded Yee energy histories must round finite"))
+    return defect, physical
+end
 
-    for (ps, candidate) in zip(species, stage.candidates)
+function _ye_step_relativistic!(st::YeeElectromagneticPIC, species, tau, time, step)
+    # Linearization about zero velocity has the classical mass/charge response.
+    _ye_admit_rest(st, species, tau)
+    g, candidates, fields, wall = st.g, st._stage[].candidates, st._candidate, st._specular
+    duration = _exact_rational(tau)
+    factors = [_boris_exact_factor(_validated_boris_factor(ps)) for ps in species]
+    contacts = if wall === nothing
+        _ye_relativistic_free_drift!(st, species, candidates, factors, tau, duration)
+    else
+        _ye_specular_drift!(
+            st._impulse,
+            st._charge_workspace,
+            st,
+            species,
+            candidates,
+            st.fields,
+            factors,
+            duration,
+            step,
+        )
+    end
+    _yee_candidate_step!(fields, st.fields, g, tau, st.c, st._impulse)
+    _ye_validate_fields(st, fields)
+    _ye_finish_live_kick!(st, candidates, fields, factors, duration / 2)
+
+    work = yee_source_work(st.fields.E, fields.E, st._impulse, g)
+    defect, physical =
+        _ye_relativistic_energy_histories(st, species, candidates, st.fields, fields, work)
+    receipt =
+        wall === nothing ? nothing :
+        _ye_specular_snapshot(wall, st.time[], st.fields, species, contacts)
+
+    for (ps, candidate) in zip(species, candidates)
         copyto!(ps.x[1], candidate.x[1])
         foreach(copyto!, ps.v, candidate.v)
     end
@@ -2370,6 +2452,7 @@ function _ye_step_relativistic!(st::YeeElectromagneticPIC{T}, species, tau, time
     st.time[], st.step[], st.last_dt[] = time, step, tau
     st.last_work[], st.last_modified_energy_defect[], st.last_physical_energy_change[] =
         work, defect, physical
+    wall === nothing || (wall.history[] = receipt)
     return st
 end
 

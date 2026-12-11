@@ -62,7 +62,9 @@ const _YE_CHECKPOINT_FIELDS = (
 
 function _ye_checkpoint_boundary_policies(st)
     if st._specular !== nothing
-        event = if _ye_rough_mixed(st)
+        event = if st.relativistic
+            :stationary_relativistic_specular_single_contact
+        elseif _ye_rough_mixed(st)
             :stationary_mixed_tangential_restitution_bounded_reflection
         elseif _ye_mixed_reflection(st) !== nothing
             :stationary_mixed_bounded_reflection
@@ -293,7 +295,7 @@ function _ye_validate_checkpoint_inflow_opening(s, source)
 end
 
 function _ye_checkpoint_schema(st)
-    st.relativistic && return 19
+    st.relativistic && return st._specular === nothing ? 19 : 20
     # One schema binds every reflecting law to an active layer; the event
     # policy still distinguishes the laws.
     st._specular !== nothing && st._layer !== nothing && return 17
@@ -477,6 +479,8 @@ function _ye_validate_specular_checkpoint(
     end
     if receipt isa Union{_YeeEMMultiReflectionReceipt,_YeeEMMixedReflectionReceipt}
         push!(opening_arrays, receipt.contacts, receipt.legs)
+    elseif receipt isa _YeeEMRelativisticSpecularReceipt
+        push!(opening_arrays, receipt.contacts)
     end
     _yee_check_independent_arrays((opening_arrays..., fields.E..., fields.B..., s.last_impulse...))
     for ps in populations, a in opening_arrays
@@ -521,6 +525,10 @@ function _ye_validate_specular_checkpoint(
         (contacts = receipt.contacts, legs = receipt.legs) : receipt.contacts
     isequal(contacts, recorded) && isequal(impulse, s.last_impulse) ||
         throw(ArgumentError("checkpoint specular wall contacts or current differ on replay"))
+    if receipt isa _YeeEMRelativisticSpecularReceipt
+        isequal(receipt.wall_momentum, _ye_relativistic_wall_momentum(T, contacts)) ||
+            throw(ArgumentError("checkpoint relativistic wall momentum differs on replay"))
+    end
     _yee_candidate_step!(closing, before, st.g, s.last_dt, st.c, impulse)
     transport = nothing
     if damping !== nothing
@@ -552,17 +560,22 @@ function _ye_validate_specular_checkpoint(
     else
         _from_exact(T, transport)
     end
-    oldkinetic = _kinetic_energy_checked(opening, T, Val(false))
-    newkinetic = kinetic_energy(candidates)
-    all(isfinite, (oldkinetic, newkinetic, work)) ||
-        throw(ArgumentError("checkpoint specular work/kinetic diagnostics must round finite"))
-    Q = _exact_rational
-    defect = _from_exact(T, Q(newkinetic) - Q(oldkinetic) - Q(work))
-    physical = _from_exact(
-        T,
-        _ye_physical_energy(st, candidates, closing) -
-        _ye_physical_energy(st, opening, receipt.fields),
-    )
+    defect, physical = if st.relativistic
+        _ye_relativistic_energy_histories(st, opening, candidates, receipt.fields, closing, work)
+    else
+        oldkinetic = _kinetic_energy_checked(opening, T, Val(false))
+        newkinetic = kinetic_energy(candidates)
+        all(isfinite, (oldkinetic, newkinetic, work)) ||
+            throw(ArgumentError("checkpoint specular work/kinetic diagnostics must round finite"))
+        Q = _exact_rational
+        defect = _from_exact(T, Q(newkinetic) - Q(oldkinetic) - Q(work))
+        physical = _from_exact(
+            T,
+            _ye_physical_energy(st, candidates, closing) -
+            _ye_physical_energy(st, opening, receipt.fields),
+        )
+        (defect, physical)
+    end
     expected = (s.last_work, s.last_modified_energy_defect, s.last_physical_energy_change)
     isequal((work, defect, physical), expected) ||
         throw(ArgumentError("checkpoint specular energy histories differ on replay"))
@@ -784,7 +797,10 @@ function load_archive!(st::YeeElectromagneticPIC, species, path::AbstractString)
 end
 
 function _ye_archive_boundary(st::YeeElectromagneticPIC)
-    st.relativistic && return "closed PEC with event-free relativistic particles"
+    if st.relativistic
+        return st._specular === nothing ? "closed PEC with event-free relativistic particles" :
+               "closed PEC with relativistic stationary specular particle walls"
+    end
     if st._specular === nothing
         st._inflow_source isa _YeeEMScheduledInflow &&
             return "PEC with scheduled plasma inflow and capture"

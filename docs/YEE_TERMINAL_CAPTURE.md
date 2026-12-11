@@ -426,7 +426,7 @@ rejected capture budgets and restart with both captured and surviving births.
 
 Select `particle_boundary=:specular` on a closed 1D3V PEC grid. The
 [transverse conductive layer](#reflecting-walls-with-the-transverse-conductive-layer)
-is optional. Specular walls keep every marker in its population
+is optional for classical motion. Specular walls keep every marker in its population
 and leave the isolated free-plate charges fixed. The fixed external timestep,
 Maxwell CFL, rest bounds, and synchronized field and particle phase still
 apply.
@@ -468,12 +468,35 @@ and `wall.wall_work` are left/right pairs, with exactly zero work at each
 stationary wall. Field source work and physical energy changes retain their
 separate diagnostics.
 
-Raw and archived specular checkpoints use schema 10. The last accepted
+Classical lossless single-contact checkpoints use schema 10. The last accepted
 step retains the opening fields, positions, and velocities. During restore
 these values reproduce both kicks, the represented current and fields, the
 closing particles, the energy histories, and the contact receipt before any
 public state changes. Resume using the same specular configuration. Schema 10
 stores only the last step's wall receipt.
+
+### Relativistic specular particles
+
+Use `relativistic=true` with `particle_boundary=:specular`,
+`max_wall_contacts=1`, and `conductive_layer=nothing`. Both plates are
+lossless. The normal velocity reverses exactly at the stationary plate and
+the two tangential velocities stay fixed through the contact. This preserves
+`|v|`, `γ` and kinetic energy across the reflection.
+
+The drift uses the first-kicked physical velocities and the reflected current
+path above. The Maxwell CFL and `|vx| < c` bound the full drift length by the
+grid spacing. A collision exactly at the closing time, or a final center
+that rounds onto a plate, rejects the step.
+
+Each contact records the signed `momentum_coefficient = 2*m*w*vx_in` and
+`gamma_squared = 1/(1-|v|²/c²)` as exact rationals. Their product after taking
+the square root of `gamma_squared` gives the signed wall momentum. The two
+plate sums round once to finite grid-precision values. Wall work is exactly
+zero and field source work remains separately reported.
+
+Raw and archived checkpoints use schema 20. The opening witness replays
+the relativistic half-kicks, reflected current, closing field and particle
+state, wall receipts and energy histories before publishing the restart.
 
 ### Passive normal restitution
 

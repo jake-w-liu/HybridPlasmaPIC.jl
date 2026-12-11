@@ -233,8 +233,8 @@ diagnostics = yee_electromagnetic_diagnostics(state, particles)
 Particle, source, plate, rounding-mode and fixed-dt rules follow the
 longitudinal model. All x, v, E and B are at integer time. Ex, By, Bz have N
 entries; Ey, Ez, Bx have N+1. Bx and the Ey/Ez endpoints must be stored zero
-The model is serial and non-periodic, with classical motion by default and an
-event-free relativistic option.
+The model is serial and non-periodic, with classical motion by default.
+Relativistic motion supports event-free and lossless specular PEC.
 
 With exact `h = L/N` and stored `delta = dx`:
 
@@ -313,6 +313,11 @@ The kinetic energy is `Σ w*m*c²*(γ−1)`. The physical energy change includes
 both kinetic endpoints and the exact field energy difference before the one
 final rounding. Schema 19 binds the relativistic mover and checks the saved
 velocities against `c` on raw and archive restore.
+
+Relativistic particles can also use
+[stationary lossless specular walls](YEE_TERMINAL_CAPTURE.md#relativistic-specular-particles).
+That configuration keeps the same field update and accepts the represented
+reflected path under schema 20.
 
 ## Tests
 

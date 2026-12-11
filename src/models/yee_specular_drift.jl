@@ -155,6 +155,36 @@ function _ye_record_reflected_contact!(
     return heat - rounding
 end
 
+function _ye_record_relativistic_specular!(
+    contacts::Vector{_YeeEMRelativisticSpecularContact},
+    marker,
+    hit::_YeeEMPlateContact{_YeeLayerQ},
+    mass,
+    stored,
+    tangent,
+    c,
+    position_rounding,
+)
+    Q = _exact_rational
+    Q(stored) == hit.departure == -hit.incoming ||
+        throw(ArgumentError("relativistic specular contact must reverse normal speed exactly"))
+    c2 = Q(c)^2
+    speed2 = hit.incoming^2 + sum(value -> Q(value)^2, tangent)
+    speed2 < c2 || throw(ArgumentError("relativistic wall contact must have |v| < c"))
+    contact = merge(
+        marker,
+        (
+            side = hit.face == 1 ? :left : :right,
+            elapsed = hit.elapsed,
+            momentum_coefficient = 2 * mass * hit.incoming,
+            gamma_squared = c2 / (c2 - speed2),
+            position_rounding = position_rounding,
+        ),
+    )
+    push!(contacts, contact)
+    return nothing
+end
+
 function _ye_record_reflection_leg!(legs::Vector{_YeeEMReflectionLeg}, geometry, normal, tangent)
     push!(legs, merge(geometry, (; normal)))
     return nothing
@@ -240,6 +270,8 @@ function _ye_specular_drift!(
         _YeeEMMixedReflectionContact[], _YeeEMMixedReflectionLeg[]
     elseif max_contacts > 1
         _YeeEMMultiReflectionContact[], _YeeEMReflectionLeg[]
+    elseif st.relativistic
+        _YeeEMRelativisticSpecularContact[], nothing
     elseif coefficients === nothing
         _YeeEMSpecularContact[], nothing
     else
@@ -321,14 +353,27 @@ function _ye_specular_drift!(
                     else
                         (Q(stored), map(Q, tangent)...)
                     end
-                    last_loss = _ye_record_reflected_contact!(
-                        contacts,
-                        marker,
-                        previous,
-                        mass,
-                        outgoing,
-                        finish - ideal,
-                    )
+                    last_loss = if contacts isa Vector{_YeeEMRelativisticSpecularContact}
+                        _ye_record_relativistic_specular!(
+                            contacts,
+                            marker,
+                            previous,
+                            mass,
+                            stored,
+                            tangent,
+                            st.c,
+                            finish - ideal,
+                        )
+                    else
+                        _ye_record_reflected_contact!(
+                            contacts,
+                            marker,
+                            previous,
+                            mass,
+                            outgoing,
+                            finish - ideal,
+                        )
+                    end
                     if last_loss !== nothing
                         measured = if outgoing isa _YeeLayerQ
                             mass * (initial_normal^2 - Q(stored)^2) / 2
@@ -408,6 +453,33 @@ function _ye_specular_drift!(
     return (contacts = contacts::Vector{_YeeEMMultiReflectionContact}, legs = legs)
 end
 
+function _ye_relativistic_wall_momentum(
+    ::Type{T},
+    contacts::Vector{_YeeEMRelativisticSpecularContact},
+) where {T}
+    wall_momentum = ntuple(2) do i
+        side = i == 1 ? :left : :right
+        rational = zero(_YeeLayerQ)
+        radicands, coefficients = _YeeLayerQ[], _YeeLayerQ[]
+        for contact in contacts
+            contact.side === side || continue
+            a, r = contact.momentum_coefficient, contact.gamma_squared
+            iszero(a) && continue
+            root = _relativistic_rational_sqrt(r)
+            if root === nothing
+                push!(radicands, r)
+                push!(coefficients, a)
+            else
+                rational += a * root
+            end
+        end
+        return _finish_relativistic_energy(T, rational, radicands, coefficients)
+    end
+    all(isfinite, wall_momentum) ||
+        throw(ArgumentError("relativistic specular wall momentum must round finite"))
+    return wall_momentum
+end
+
 function _ye_specular_snapshot(
     ::_YeeEMReflectingWall{C,R},
     time::T,
@@ -415,6 +487,7 @@ function _ye_specular_snapshot(
     species,
     contacts::Union{
         Vector{_YeeEMSpecularContact},
+        Vector{_YeeEMRelativisticSpecularContact},
         Vector{_YeeEMRestitutionContact},
         _YeeEMMultiReflectionTrace,
         _YeeEMMixedReflectionTrace,
@@ -425,6 +498,9 @@ function _ye_specular_snapshot(
     velocities = NTuple{3,Vector{T}}[map(collect, ps.v) for ps in species]
     receipt = if contacts isa Vector{_YeeEMSpecularContact}
         _YeeEMSpecularReceipt{T}(time, opening, positions, velocities, contacts)
+    elseif contacts isa Vector{_YeeEMRelativisticSpecularContact}
+        momentum = _ye_relativistic_wall_momentum(T, contacts)
+        _YeeEMRelativisticSpecularReceipt{T}(time, opening, positions, velocities, contacts, momentum)
     elseif contacts isa Vector{_YeeEMRestitutionContact}
         _YeeEMRestitutionReceipt{T}(time, opening, positions, velocities, contacts)
     elseif contacts isa _YeeEMMixedReflectionTrace
@@ -458,6 +534,15 @@ function _ye_specular_wall_status(receipt::_YeeEMSpecularReceipt)
         sum((c.wall_momentum for c in receipt.contacts if c.side === side); init = z)
     end
     return (contacts = copy(receipt.contacts), wall_momentum = momentum, wall_work = (z, z))
+end
+
+function _ye_specular_wall_status(receipt::_YeeEMRelativisticSpecularReceipt)
+    z = zero(_YeeLayerQ)
+    return (
+        contacts = copy(receipt.contacts),
+        wall_momentum = receipt.wall_momentum,
+        wall_work = (z, z),
+    )
 end
 
 function _ye_specular_wall_status(
