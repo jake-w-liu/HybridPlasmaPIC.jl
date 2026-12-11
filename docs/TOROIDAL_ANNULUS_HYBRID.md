@@ -231,41 +231,60 @@ which the equipotential contacts replace. Velocity tails are not resolved.
 
 `load_toroidal_annulus_canonical!(ions, mesh; equilibrium, ion_density,
 ion_temperature, electron_temperature, particles_per_cell = (1,1,1),
-density_exterior = :strict)` loads a distribution of canonical toroidal
-momentum in an imported axisymmetric field and returns the matching `pe0`:
+density_exterior = :strict, angular_velocity = 0, electrostatic_potential = 0)`
+loads an ion equilibrium of prescribed static axisymmetric fields and returns
+the matching `pe0`:
 
 ```text
 P_phi    = m*R*v_phi + q*psi = m*(x*v_y - y*v_x) + q*psi
 psi_star = P_phi/q = psi(R,Z) + (m/q)*(x*v_y - y*v_x)
-f(x,v)   = N(psi_star) * (m/(2*pi*Ti))^(3/2) * exp(-m*|v|^2/(2*Ti))
+H        = m*|v|²/2 + q*Phi
+f(x,v)   ∝ N(psi_star) * exp(-(H - Omega*P_phi)/Ti)
 ```
 
-With `E = 0`, `f` is a Vlasov steady state of the static field. To leading
-order `n_i = N(psi)` and `n_i*u_phi = (Ti*R/q)*dN/dpsi` (diamagnetic flow, no
-rigid rotation); this holds exactly for the quadrature while a point's labels
-stay in one linear segment of `N`.
+Here `Phi` is the electrostatic potential and `Omega` is the signed angular
+velocity. The shifted Maxwellian has quadrature centre `Omega*R*e_phi`.
+Its density multiplier is `exp(D/Ti)`, where
+
+```text
+D = m*Omega²*(R² - R_ref²)/2 + q*Omega*(psi - psi_ref) - q*(Phi - Phi_ref)
+```
+
+The reference values are taken at the first radial/poloidal mesh node, where
+the multiplier is one. A constant shift of `Phi` cancels. At zero rotation
+and constant potential the original canonical distribution is recovered.
+Its quadrature gives `n_i = N(psi)` and `n_i*u_phi = (Ti*R/q)*dN/dpsi`
+while a point's labels stay in one linear segment of `N`. For constant
+`N`, the flow is rigid rotation and the density is `N*exp(D/Ti)`.
 
 - `equilibrium` is the same table as `axisymmetric_equilibrium`; only `psi` is
   sampled, at each marker's `(R, Z)`. An uncovered marker rejects.
 - `ion_density` is a positive constant or a `(psi = labels, values = N)` table;
   `density_exterior = :edge_constant` clamps labels to the table ends.
+- `electrostatic_potential` is a finite constant or a
+  `(psi = labels, values = Phi)` table. The table must cover the local magnetic
+  flux at every mesh node and load point.
 - Markers use the same 27-point quadrature in the local `(e_R, e_phi, e_Z)`
-  frame. The returned pressure is `q*Te*n_i` at every node.
+  frame. Particle weights use the canonical momentum of the rounded
+  Cartesian velocities. The returned pressure is `q*Te*n_i` at every node.
 
 ```julia
 ions = ParticleSet{3,T}(27*N; q=1, m=1)
 pe0 = load_toroidal_annulus_canonical!(ions, mesh;
     equilibrium=magnetic_seed, ion_density=(psi=labels, values=density),
-    ion_temperature=0.02, electron_temperature=0.01, particles_per_cell=M)
+    ion_temperature=0.02, electron_temperature=0.01, particles_per_cell=M,
+    angular_velocity=0.02, electrostatic_potential=(psi=labels, values=potential))
 simulation = ToroidalAnnulusHybridPIC(mesh, [ions];
     axisymmetric_equilibrium=magnetic_seed, pe0,
     pressure_reservoir=(p_inner, p_outer))
 ```
 
-`magnetic_seed` must not carry a `pressure` entry when `pe0` is given. The
-hybrid Ohm field is not zero in general, so this is not a coupled equilibrium
-unless field and pressure balance; force and Grad–Shafranov residuals must be
-measured.
+`magnetic_seed` must omit `pressure` when `pe0` is given. The potential
+profile defines the ion distribution used at loading. The hybrid model
+computes its evolving electric field from Ohm's law and its radial contacts.
+Measure the force and Grad–Shafranov residuals and check the wall traces
+to assess coupled equilibrium. Checkpoints use the same particle and field
+phase for both canonical loads.
 
 ## Coupling, pressure and radial contacts
 
@@ -515,7 +534,8 @@ is rejected without changing public state.
 [`test/test_toroidal_annulus_canonical_load.jl`](../test/test_toroidal_annulus_canonical_load.jl)
 covers the canonical loader and the imported seed sampler. The contact queries,
 material wall policies, G-EQDSK reader and rotating loader have no dedicated
-in-repo test yet. Status is tracked in
+in-repo test yet. The rotating canonical load still needs flow, potential-gauge
+and restart qualification. Status is tracked in
 [package status](OPENCODE_PACKAGE_STATUS.md).
 
 Source files: [mesh and metric](../src/meshes/toroidal_annulus_mesh.jl),

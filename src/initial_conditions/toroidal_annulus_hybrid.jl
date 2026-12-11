@@ -129,18 +129,21 @@ function load_toroidal_annulus_cold!(
     return p
 end
 
+const _TAH_FAST_EXPONENT_LIMIT = 2048
+
+# A quarter of the fast-path exponent always yields a normal Float64 factor.
+# Keep the complete factor outside floating-point range until it is used.
+_tah_load_exponential(exponent) =
+    _exact_rational(exp(_from_exact(Float64, exponent / 4)))^4
+
 function _tah_rotating_density(::Type{T}, reference, R0, R, scale) where {T}
     exponent = scale * (R - R0) * (R + R0)
     iszero(exponent) && return reference
-    # The ratio of two positive Float64 values fits well within exp(±2048).
-    # Evaluate one quarter to keep the exponential normal, then combine the
-    # represented factor with the density before rounding to the grid type.
-    abs(exponent) <= 2048 ||
+    abs(exponent) <= _TAH_FAST_EXPONENT_LIMIT ||
         throw(ArgumentError("annular rotation density exceeds its represented range"))
-    factor = _exact_rational(exp(_from_exact(Float64, exponent / 4)))
     density = _tah_round(
         T,
-        _exact_rational(reference) * factor^4,
+        _exact_rational(reference) * _tah_load_exponential(exponent),
         "annular rotation density";
         preserve_nonzero = true,
     )
@@ -463,17 +466,71 @@ function _tah_canonical_density(profile, label, exterior, what)
     return _tah_equilibrium_value(profile, label, "ion density flux", what)
 end
 
+function _tah_canonical_factor(flow, radius_squared, psi, what)
+    potential = _tah_equilibrium_value(flow.potential, psi, "electrostatic potential flux", what)
+    exponent =
+        flow.centrifugal * (radius_squared - flow.radius_squared) +
+        flow.charge_over_temperature *
+        (flow.omega * (psi - flow.psi) - (potential - flow.reference_potential))
+    iszero(exponent) && return nothing
+    abs(exponent) <= _TAH_FAST_EXPONENT_LIMIT && return _tah_load_exponential(exponent)
+
+    # Reduce a wide-range exponential to a bounded rational with a separate
+    # binary exponent. The actual pressure or weight may still fit after
+    # the other physical factors are included.
+    bits = precision(Float64) + 8
+    while true
+        interval = _polytropic_scaled_exp_bounds(exponent, exponent, bits)
+        if interval !== nothing
+            lo, hi, scale = interval
+            return ((lo + hi) / 2, scale)
+        end
+        bits = Base.checked_mul(bits, 2)
+    end
+end
+
+_tah_canonical_materialize(::Type{T}, value, ::Nothing, context) where {T} =
+    _tah_round(T, value, context; preserve_nonzero = true)
+
+_tah_canonical_materialize(::Type{T}, value, factor::_CompositeQ, context) where {T} =
+    _tah_round(T, value * factor, context; preserve_nonzero = true)
+
+function _tah_canonical_materialize(
+    ::Type{T},
+    value,
+    factor::Tuple{_CompositeQ,BigInt},
+    context,
+) where {T}
+    mantissa, scale = factor
+    value *= mantissa
+    iszero(value) && return zero(T)
+    binade = scale + ndigits(numerator(value); base = 2) - ndigits(denominator(value); base = 2)
+    # The true binade is either this estimate or one below it. Only pass a
+    # bounded scale to the ordinary exact converter.
+    exponent(nextfloat(zero(T))) - 1 <= binade <= exponent(floatmax(T)) + 1 ||
+        throw(ArgumentError("$context is outside its materialized range"))
+    result = _from_exact(T, value, Int128(scale))
+    isfinite(result) && result > 0 ||
+        throw(ArgumentError("$context is outside its materialized range"))
+    return result
+end
+
 """
     load_toroidal_annulus_canonical!(population, mesh; equilibrium,
         ion_density, ion_temperature, electron_temperature,
-        particles_per_cell=(1,1,1), density_exterior=:strict) -> electron_pressure
+        particles_per_cell=(1,1,1), density_exterior=:strict,
+        angular_velocity=0, electrostatic_potential=0) -> electron_pressure
 
 Load one classical ion population with the canonical Maxwellian
-`f = N(psi_star) * (m/(2*pi*Ti))^(3/2) * exp(-m*|v|^2/(2*Ti))` in the imported
+`f ∝ N(psi_star) * exp(-(H - angular_velocity*P_phi)/Ti)` in the imported
 axisymmetric field `B = grad(psi) × grad(phi) + F*grad(phi)`, where
-`psi_star = P_phi/q = psi(R,Z) + (m/q)*(x*v_y - y*v_x)`. Both `P_phi` and the
-kinetic energy are invariants of a static axisymmetric magnetic field with
-zero electric field, so `f` is a Vlasov steady state of that field alone.
+`psi_star = P_phi/q = psi(R,Z) + (m/q)*(x*v_y - y*v_x)` and
+`H = m*|v|²/2 + q*Phi`. Both `P_phi` and `H` are invariants of the prescribed
+static axisymmetric fields. Supply `electrostatic_potential` as a finite scalar
+or a `(psi=labels, values=Phi)` profile. Completing the square centers the
+velocity quadrature at `angular_velocity*R*e_phi` and adds a spatial weight
+from the centrifugal, poloidal-flux and electrostatic terms. Its multiplier
+is one at the first radial/poloidal mesh node.
 
 `equilibrium` is the table admitted by the constructor's
 `axisymmetric_equilibrium` (`R`, `Z`, `psi`, `F`, optional `pressure`); the
@@ -485,13 +542,14 @@ the table take its end values; the default `:strict` rejects them.
 
 Each quiet logical subcell point carries 27 markers. The three-node
 Gauss–Hermite speeds `(-1,0,1)*sqrt(3*Ti/m)` with weights `(1,4,1)/6` act along
-the local `(e_R, e_phi, e_Z)` frame; stored Cartesian velocities are rounded
-once and come in exact opposite pairs. Each weight is `N(psi_star)` times the
-physical subcell volume and the quadrature weight, rounded once. The returned
+the local `(e_R, e_phi, e_Z)` frame. The canonical label uses the stored
+Cartesian velocity. Each weight is `N(psi_star)` times the spatial multiplier,
+physical subcell volume and quadrature weight. The returned
 detached array is `q*Te*n_i` at every node, with `n_i` the same quadrature of
-`N` at the node's exact flux label and major radius; use it as `pe0`. All
-admission, coverage and rounding checks precede publication; IDs and tags are
-kept. Coupled force balance with the Ohm field is a measurement, not assigned.
+`N` times the nodal multiplier. Use the array as `pe0`. All admission, coverage
+and rounding checks precede publication. IDs and tags are kept. The supplied
+potential defines the targeted static equilibrium. The evolved electric field
+follows the hybrid Ohm closure. Measure coupled force and wall balance.
 """
 function load_toroidal_annulus_canonical!(
     p::ParticleSet{3,T},
@@ -502,6 +560,8 @@ function load_toroidal_annulus_canonical!(
     electron_temperature,
     particles_per_cell = (1, 1, 1),
     density_exterior = :strict,
+    angular_velocity = 0,
+    electrostatic_potential = 0,
 ) where {T}
     layout = _tah_load_setup(p, mesh, particles_per_cell, 27)
     density_exterior === :strict ||
@@ -511,6 +571,10 @@ function load_toroidal_annulus_canonical!(
     Te = _tah_initial_scalar("annular electron_temperature", electron_temperature, T)
     Te >= 0 || throw(ArgumentError("annular electron_temperature must be nonnegative"))
     Q = _exact_rational
+    omega = Q(_tah_initial_scalar("annular angular_velocity", angular_velocity, T))
+    potential = electrostatic_potential isa Real ?
+                _tah_equilibrium_number(electrostatic_potential, "annular electrostatic potential") :
+                _tah_equilibrium_profile(electrostatic_potential, "electrostatic potential")
     profile = if ion_density isa Real
         Q(_tah_initial_scalar("annular ion_density", ion_density, T; positive = true))
     else
@@ -521,6 +585,22 @@ function load_toroidal_annulus_canonical!(
     end
     imported = _tah_equilibrium_table(equilibrium)
     node_psi, _, _ = _tah_equilibrium_node_samples(mesh, imported)
+    rotating = !iszero(omega)
+    flow = if !rotating && potential isa _CompositeQ
+        nothing
+    else
+        psi = first(node_psi)
+        (
+            omega = omega,
+            potential = potential,
+            radius_squared = Q(first(mesh.R))^2,
+            psi = psi,
+            reference_potential =
+                _tah_equilibrium_value(potential, psi, "electrostatic potential flux"),
+            centrifugal = Q(p.m) * omega^2 / (2 * Q(Ti)),
+            charge_over_temperature = Q(p.q) / Q(Ti),
+        )
+    end
     thermal = _sqrt_from_exact(T, 3 * Q(Ti) / Q(p.m))
     isfinite(thermal) && thermal > 0 ||
         throw(ArgumentError("annular thermal quadrature speed must be finite and positive"))
@@ -529,24 +609,28 @@ function load_toroidal_annulus_canonical!(
     # thermal speed; the numerators sum to six, so a product weight sums to 216.
     numerators = (1, 4, 1)
     speeds = ntuple(k -> (k - 2) * Q(thermal), 3)
+    vertical_speeds = (-thermal, zero(T), thermal)
     gyration = Q(p.m) / Q(p.q)
     pressure_scale = Q(p.q) * Q(Te)
     pressure = Array{T,3}(undef, mesh.n)
     for J in CartesianIndices(node_psi)
         major = Q(mesh.R[J])
+        flux = node_psi[J]
+        drift = omega * major
         # Radial and vertical speeds leave psi_star unchanged; their weights
         # sum to one, leaving the toroidal-speed quadrature.
         density = zero(_CompositeQ)
         for b = 1:3
-            label = node_psi[J] + gyration * major * speeds[b]
+            label = flux + gyration * major * (speeds[b] + drift)
             density +=
                 numerators[b] * _tah_canonical_density(profile, label, density_exterior, "node")
         end
-        value = _tah_round(
+        factor = flow === nothing ? nothing : _tah_canonical_factor(flow, major^2, flux, "node")
+        value = _tah_canonical_materialize(
             T,
             pressure_scale * density / 6,
-            "annular canonical electron pressure";
-            preserve_nonzero = true,
+            factor,
+            "annular canonical electron pressure",
         )
         for k = 1:mesh.n[3]
             pressure[J[1], J[2], k] = value
@@ -557,36 +641,45 @@ function load_toroidal_annulus_canonical!(
     positions = ntuple(_ -> Vector{T}(undef, count), 3)
     velocities = ntuple(_ -> Vector{T}(undef, count), 3)
     weights = Vector{T}(undef, count)
+    velocity_plane = CartesianIndices((3, 3))
     marker = 0
     _tah_visit_load_points(mesh, layout) do point, geo, volume
         # The marker flux uses the same represented (R, Z) rule as the nodes.
         height = _tah_equilibrium_height(T, mesh.elongation, geo.r, geo.trig[1], "marker")
-        flux = _tah_equilibrium_psi(imported, Q(geo.R), Q(height), "marker")
+        major = Q(geo.R)
+        flux = _tah_equilibrium_psi(imported, major, Q(height), "marker")
         sine, cosine = _exact_unit_circle(geo.trig[3], geo.trig[4])
         position = _tah_cartesian_point(mesh, geo)
         weight_unit = volume / 216
-        for sample in CartesianIndices((3, 3, 3))
-            a, b, c = Tuple(sample)
-            # Velocity s_a*e_R + s_b*e_phi + s_c*e_Z with e_R=(cos,sin,0) and
-            # e_phi=(-sin,cos,0); nearest rounding is odd, so pairs stay exact.
+        factor = flow === nothing ? nothing :
+                 _tah_canonical_factor(flow, position[1]^2 + position[2]^2, flux, "marker")
+        drift = (-omega * position[2], omega * position[1])
+        plane = ntuple(9) do index
+            a, b = Tuple(velocity_plane[index])
             velocity = map(
                 x -> _tah_round(T, x, "annular canonical velocity"; preserve_nonzero = true),
                 (
-                    speeds[a] * cosine - speeds[b] * sine,
-                    speeds[a] * sine + speeds[b] * cosine,
-                    speeds[c],
+                    drift[1] + speeds[a] * cosine - speeds[b] * sine,
+                    drift[2] + speeds[a] * sine + speeds[b] * cosine,
                 ),
             )
             momentum = position[1] * Q(velocity[2]) - position[2] * Q(velocity[1])
             label = flux + gyration * momentum
             density = _tah_canonical_density(profile, label, density_exterior, "marker")
+            return (; velocity, density = density * numerators[a] * numerators[b])
+        end
+        if rotating && !allunique(map(row -> row.velocity, plane))
+            throw(ArgumentError("annular rotating canonical velocities collapse after rounding"))
+        end
+        for c = 1:3, row in plane
             marker += 1
-            weights[marker] = _tah_round(
+            weights[marker] = _tah_canonical_materialize(
                 T,
-                density * weight_unit * (numerators[a] * numerators[b] * numerators[c]),
-                "annular canonical particle weight";
-                preserve_nonzero = true,
+                row.density * weight_unit * numerators[c],
+                factor,
+                "annular canonical particle weight",
             )
+            velocity = (row.velocity..., vertical_speeds[c])
             for d = 1:3
                 positions[d][marker] = point[d]
                 velocities[d][marker] = velocity[d]
