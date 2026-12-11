@@ -1,3 +1,63 @@
+struct _YeeEMScheduledInflow{S}
+    max_births::Int
+    sources::S
+end
+
+function _ye_inflow_channel(::Type{T}, source) where {T}
+    source.population isa Integer && 1 <= source.population <= typemax(Int) ||
+        throw(ArgumentError("inflow population must be a positive Int index"))
+    side = source.side === :left ? 1 : source.side === :right ? 2 : 0
+    side != 0 || throw(ArgumentError("inflow side must be :left or :right"))
+    flux = _ye_thermal_flux(source.flux)
+    source.weight isa Real && isfinite(source.weight) && _stored_positive(source.weight) ||
+        throw(ArgumentError("inflow marker weight must be finite and positive"))
+    weight = _require_finite_positive_real("inflow marker weight", source.weight, T)
+    return (; population = Int(source.population), side, flux, weight)
+end
+
+function _ye_inflow_tag(source)
+    tag = get(source, :tag, UInt32(0))
+    tag isa Integer && 0 <= tag <= typemax(UInt32) ||
+        throw(ArgumentError("inflow tag must fit in UInt32"))
+    return UInt32(tag)
+end
+
+function _ye_inward_velocity(::Type{T}, value, side) where {T}
+    value isa NTuple{3,Real} && all(isfinite, value) ||
+        throw(ArgumentError("inflow velocity requires three finite Cartesian components"))
+    velocity = map(x -> _require_finite_real("inflow velocity", x, T), value)
+    (side == 1 ? velocity[1] > 0 : velocity[1] < 0) ||
+        throw(ArgumentError("inflow drift velocity must be representably inward"))
+    return velocity
+end
+
+function _ye_scheduled_configuration(::Type{T}, input, boundary) where {T}
+    boundary === :open || throw(ArgumentError("scheduled_inflow requires particle_boundary=:open"))
+    input isa NamedTuple &&
+        haskey(input, :sources) &&
+        all(k -> k in (:sources, :max_births), keys(input)) ||
+        throw(ArgumentError("scheduled_inflow requires sources, with optional max_births"))
+    max_births =
+        _require_positive_intlike("scheduled inflow max_births", get(input, :max_births, 4096))
+    input.sources isa Union{Tuple,AbstractVector} && !isempty(input.sources) ||
+        throw(ArgumentError("scheduled inflow requires an ordered nonempty list of sources"))
+    input.sources isa AbstractVector && Base.require_one_based_indexing(input.sources)
+    sources = map(Tuple(input.sources)) do source
+        required = (:population, :side, :flux, :weight, :velocity)
+        source isa NamedTuple &&
+            all(k -> haskey(source, k), required) &&
+            all(k -> k in (required..., :tag), keys(source)) || throw(
+            ArgumentError(
+                "scheduled inflow source requires population, side, flux, weight and velocity",
+            ),
+        )
+        channel = _ye_inflow_channel(T, source)
+        velocity = _ye_inward_velocity(T, source.velocity, channel.side)
+        return (; channel..., velocity, tag = _ye_inflow_tag(source))
+    end
+    return _YeeEMScheduledInflow(max_births, sources)
+end
+
 function _ye_thermal_configuration(::Type{T}, input, boundary) where {T}
     input === nothing && return nothing
     boundary === :open || throw(ArgumentError("thermal_inflow requires particle_boundary=:open"))
@@ -22,28 +82,10 @@ function _ye_thermal_configuration(::Type{T}, input, boundary) where {T}
                 "thermal inflow source requires population, side, flux, weight and temperature",
             ),
         )
-        source.population isa Integer && 1 <= source.population <= typemax(Int) ||
-            throw(ArgumentError("thermal inflow population must be a positive Int index"))
-        side = source.side === :left ? 1 : source.side === :right ? 2 : 0
-        side != 0 || throw(ArgumentError("thermal inflow side must be :left or :right"))
-        flux = _ye_thermal_flux(source.flux)
-        source.weight isa Real && isfinite(source.weight) && _stored_positive(source.weight) ||
-            throw(ArgumentError("thermal marker weight must be finite and positive"))
-        weight = _require_finite_positive_real("thermal marker weight", source.weight, T)
+        channel = _ye_inflow_channel(T, source)
         temperature = _ye_thermal_source_temperature(T, source.temperature)
         drift = _ye_thermal_source_drift(T, get(source, :drift, (zero(T), zero(T))))
-        tag = get(source, :tag, UInt32(0))
-        tag isa Integer && 0 <= tag <= typemax(UInt32) ||
-            throw(ArgumentError("thermal inflow tag must fit in UInt32"))
-        return (
-            population = Int(source.population),
-            side,
-            flux,
-            weight,
-            temperature,
-            drift,
-            tag = UInt32(tag),
-        )
+        return (; channel..., temperature, drift, tag = _ye_inflow_tag(source))
     end
     return (; seed, max_births, sources)
 end
@@ -75,15 +117,15 @@ _ye_profiled_thermal_state(thermal) = any(
 _ye_thermal_opening_evidence(thermal) =
     _ye_profiled_thermal(thermal) || _ye_profiled_thermal_state(thermal)
 
-_ye_thermal_populations(::Nothing, species) = nothing
-function _ye_thermal_populations(thermal, species)
-    all(source -> source.population <= length(species), thermal.sources) ||
-        throw(ArgumentError("thermal inflow source names a missing population"))
+_ye_inflow_populations(::Nothing, species) = nothing
+function _ye_inflow_populations(inflow, species)
+    all(source -> source.population <= length(species), inflow.sources) ||
+        throw(ArgumentError("inflow source names a missing population"))
     return nothing
 end
 
-function _ye_thermal_schedule(thermal, step, duration)
-    return map(thermal.sources) do source
+function _ye_inflow_schedule(inflow, step, duration)
+    return map(inflow.sources) do source
         _ye_thermal_channel_schedule(source.flux, _exact_rational(source.weight), step, duration)
     end
 end
@@ -125,9 +167,16 @@ function _ye_thermal_normal_support(
     return nothing
 end
 
-function _ye_thermal_velocity_support(st::YeeElectromagneticPIC{T}, species, duration) where {T}
+_ye_inflow_velocity_support(st, ::_YeeEMScheduledInflow, species, duration) = nothing
+
+function _ye_inflow_velocity_support(
+    st::YeeElectromagneticPIC{T},
+    thermal::NamedTuple,
+    species,
+    duration,
+) where {T}
     Q = _exact_rational
-    for source in st._thermal_inflow.sources
+    for source in thermal.sources
         source.temperature isa Tuple || continue
         _ye_thermal_ever_emits(source.flux, source.weight) || continue
         theta = Q(source.temperature[1])
@@ -156,7 +205,42 @@ function _ye_thermal_velocity(::Type{T}, seed, source, channel, draw, mass) wher
     return (normal, tangent...)
 end
 
-function _ye_thermal_opening_rows(
+function _ye_inflow_sampler(
+    st::YeeElectromagneticPIC{T},
+    ::_YeeEMScheduledInflow,
+    source,
+    species,
+    opening,
+    duration,
+    channel,
+) where {T}
+    limit = _exact_rational(st.g.L[1])
+    _ye_opening_path(T, source.side, source.velocity[1], duration, limit, st.capture_newborns)
+    return _ -> source.velocity
+end
+
+function _ye_inflow_sampler(
+    st::YeeElectromagneticPIC{T},
+    thermal::NamedTuple,
+    source,
+    species,
+    opening,
+    duration,
+    channel,
+) where {T}
+    mass = _exact_rational(species[source.population].m)
+    sampled = (;
+        side = source.side,
+        temperature = _ye_thermal_at_opening(source.temperature, opening),
+        drift = _ye_thermal_at_opening(source.drift, opening),
+    )
+    if source.temperature isa _YeeThermalOpeningProfile
+        _ye_thermal_normal_support(st, sampled.side, sampled.temperature[1], mass, duration)
+    end
+    return draw -> _ye_thermal_velocity(T, thermal.seed, sampled, channel, draw, mass)
+end
+
+function _ye_source_opening_rows(
     st::YeeElectromagneticPIC{T},
     schedule,
     species,
@@ -164,30 +248,22 @@ function _ye_thermal_opening_rows(
     duration,
     previous_id,
 ) where {T}
-    thermal = st._thermal_inflow
+    inflow = st._inflow_source
     count = sum(channel -> channel.count - channel.previous, schedule)
     iszero(count) && return nothing
-    count <= thermal.max_births ||
-        throw(ArgumentError("thermal inflow exceeds the configured per-step birth limit"))
+    count <= inflow.max_births ||
+        throw(ArgumentError("inflow exceeds the configured per-step birth limit"))
     BigInt(previous_id) + count <= typemax(UInt64) ||
-        throw(ArgumentError("thermal inflow exhausted particle IDs"))
+        throw(ArgumentError("inflow exhausted particle IDs"))
     rows = _YeeEMOpeningParticle{T}[]
     sizehint!(rows, Int(count))
     opening, _ = _ye_thermal_opening_window(step, duration)
-    for (channel, (source, phase)) in enumerate(zip(thermal.sources, schedule))
+    for (channel, (source, phase)) in enumerate(zip(inflow.sources, schedule))
         phase.previous == phase.count && continue
-        mass = _exact_rational(species[source.population].m)
-        sampled = (;
-            side = source.side,
-            temperature = _ye_thermal_at_opening(source.temperature, opening),
-            drift = _ye_thermal_at_opening(source.drift, opening),
-        )
-        if source.temperature isa _YeeThermalOpeningProfile
-            _ye_thermal_normal_support(st, sampled.side, sampled.temperature[1], mass, duration)
-        end
+        sample = _ye_inflow_sampler(st, inflow, source, species, opening, duration, channel)
         for draw = (phase.previous+1):phase.count
             previous_id += one(UInt64)
-            velocity = _ye_thermal_velocity(T, thermal.seed, sampled, channel, draw, mass)
+            velocity = sample(draw)
             row = _YeeEMOpeningParticle{T}(
                 source.population,
                 source.side,
@@ -196,14 +272,14 @@ function _ye_thermal_opening_rows(
                 source.weight,
                 velocity,
             )
-            _ye_opening_path(st, row, duration)
+            inflow isa _YeeEMScheduledInflow || _ye_opening_path(st, row, duration)
             push!(rows, row)
         end
     end
     return rows
 end
 
-function _ye_validate_thermal_ledger(
+function _ye_validate_inflow_source(
     st::YeeElectromagneticPIC{T},
     ledger,
     species,
@@ -211,15 +287,15 @@ function _ye_validate_thermal_ledger(
     dt;
     replay,
 ) where {T}
-    thermal = st._thermal_inflow
-    thermal === nothing && return nothing
-    _ye_thermal_populations(thermal, species)
+    inflow = st._inflow_source
+    inflow === nothing && return nothing
+    _ye_inflow_populations(inflow, species)
     Q = _exact_rational
     duration = Q(dt)
-    schedule = _ye_thermal_schedule(thermal, step, duration)
+    schedule = _ye_inflow_schedule(inflow, step, duration)
     counts, charges = zeros(BigInt, length(species)), zeros(_YeeLayerQ, length(species))
     face_counts, face_charges = zeros(BigInt, 2), zeros(_YeeLayerQ, 2)
-    for (source, phase) in zip(thermal.sources, schedule)
+    for (source, phase) in zip(inflow.sources, schedule)
         p, side = source.population, source.side
         charge = phase.count * Q(source.weight) * Q(species[p].q)
         counts[p] += phase.count
@@ -231,27 +307,27 @@ function _ye_validate_thermal_ledger(
         charges == ledger.population_charges &&
         Tuple(face_counts) == ledger.total.count &&
         Tuple(face_charges) == ledger.total.charge ||
-        throw(ArgumentError("thermal inflow inventory differs from its source schedule"))
+        throw(ArgumentError("inflow inventory differs from its source schedule"))
     recent = sum(channel -> channel.count - channel.previous, schedule)
     latest = ledger.last
     actual = latest === nothing ? 0 : length(latest.particles)
-    actual == recent && actual <= thermal.max_births ||
-        throw(ArgumentError("thermal inflow latest birth count differs from its source schedule"))
-    replay && step > 0 && _ye_thermal_velocity_support(st, species, duration)
+    actual == recent && actual <= inflow.max_births ||
+        throw(ArgumentError("inflow latest birth count differs from its source schedule"))
+    replay && step > 0 && _ye_inflow_velocity_support(st, inflow, species, duration)
     if replay && latest !== nothing && actual > 0
         prior_id = ledger.last_id - UInt64(actual)
-        expected = _ye_thermal_opening_rows(st, schedule, species, step, duration, prior_id)
+        expected = _ye_source_opening_rows(st, schedule, species, step, duration, prior_id)
         expected === nothing &&
-            throw(ArgumentError("thermal inflow opening sample count differs from replay"))
+            throw(ArgumentError("inflow opening sample count differs from replay"))
         rows = expected::Vector{_YeeEMOpeningParticle{T}}
         length(rows) == actual ||
-            throw(ArgumentError("thermal inflow opening sample count differs from replay"))
+            throw(ArgumentError("inflow opening sample count differs from replay"))
         for (saved, row) in zip(latest.particles, rows)
             all(
                 name -> isequal(getfield(saved, name), getfield(row, name)),
                 fieldnames(typeof(row)),
             ) || throw(
-                ArgumentError("thermal inflow opening sample differs from deterministic replay"),
+                ArgumentError("inflow opening sample differs from deterministic replay"),
             )
         end
     end

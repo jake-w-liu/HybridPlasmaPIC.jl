@@ -279,6 +279,51 @@ Restore recomputes the newborn flight times and verifies each absorbing
 plate, drift velocity, ID and birth slot against the grouped capture
 receipt. Any survivor is verified against its rounded endpoint.
 
+## Scheduled inflow with prescribed launch velocities
+
+Use `scheduled_inflow` on an open boundary to assign independent time-dependent
+marker supplies to populations and plates. Each source uses a fixed inward
+three-component velocity and a fixed marker weight.
+
+```julia
+sources = (
+    (population=1, side=:left, weight=0.5, velocity=(0.2, 0.0, 0.05),
+     flux=(times=(0.0, 0.02, 0.05), values=(0.0, 120.0, 0.0))),
+    (population=2, side=:right, weight=0.25, velocity=(-0.1, 0.04, 0.0),
+     flux=(times=(0.03, 0.07), values=(80.0, 80.0)), tag=4),
+)
+state = YeeElectromagneticPIC(g; shape=YeeTriangularCloud(a),
+    particle_boundary=:open, max_drift_captures=8,
+    scheduled_inflow=(sources=sources, max_births=128))
+init!(state, species)
+step!(state, species, dt)
+inflow = yee_electromagnetic_diagnostics(state, species).open_boundary
+```
+
+Each `flux` gives marker weight per unit time. Supply a positive integer,
+rational, Float32 or Float64 constant, or a piecewise-linear time profile
+with nonnegative flux and zero exterior support. The source emits the
+difference of its cumulative whole-marker counts at the closing and opening
+boundaries. Counts use the exact flux integral
+divided by marker weight and rounded down. For accepted step `k`, the
+integration bounds are `(k - 1)Q(dt)` and `k Q(dt)`, where `Q(dt)` is the exact
+value of the stored fixed interval. Fractional weight carries independently
+for each source. All births occur at the step opening in source order.
+
+The interval birth cap covers all sources and is checked before any birth
+rows are allocated. Births on the same plate share the prescribed-inflow
+charge transfer and electric work bracket. The standard first-flight capture
+option and transverse conductive layer apply. Configure scheduled inflow or
+thermal inflow at construction. The open model also accepts prescribed rows
+per step when used without a configured source.
+
+The `scheduled_sources` entry in `open_boundary` reports each channel's last
+and cumulative counts and pending weight. Raw and archive schema 18 bind the
+ordered rate profiles, launch velocities, weights, tags and birth limit.
+Restore recomputes the latest counts and carries and replays the ordered
+launch rows against the saved birth, current and capture receipts. The
+source uses the step count and fixed interval as its clock.
+
 ## Kinetic thermal inflow
 
 An open solver can supply its own opening rows from a prescribed kinetic

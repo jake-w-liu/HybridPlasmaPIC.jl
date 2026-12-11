@@ -465,7 +465,7 @@ _ye_mixed_reflection(st) = st._specular === nothing ? nothing : st._specular.mix
     YeeElectromagneticPIC(g; shape::YeeTriangularCloud, c=1,
                          background_charge=zero(T), left_plate_charge=zero(T),
                          conductive_layer=nothing, particle_boundary=:reject,
-                         max_drift_captures=1, thermal_inflow=nothing,
+                         max_drift_captures=1, thermal_inflow=nothing, scheduled_inflow=nothing,
                          normal_restitution=nothing, max_wall_contacts=1,
                          wall_laws=nothing, wall_seed=nothing)
 
@@ -539,6 +539,11 @@ drift profiles use their interpolated value at the opening and hold the
 endpoint values outside their knots. The reservoir advances only when
 the physical step is accepted.
 
+An optional `scheduled_inflow` supplies independently timed sources with
+fixed inward 3V launch velocities. Each source specifies `population`, `side`,
+`flux`, `weight`, `velocity`, and optional `tag`. It uses the same exact
+flux integral and opening phase as the thermal reservoir.
+
 `last_modified_energy_defect` is rounded-diagnostic DeltaK minus field source
 work. `last_physical_energy_change` is the complete original-input change of
 physical K+U at the two stored states. Stepping requires finite old/new rounded
@@ -589,7 +594,7 @@ struct YeeElectromagneticPIC{T,S<:YeeTriangularCloud,B,P,L,C,F,I,R,W}
     _capture::C
     _drift_contact::F
     _inflow::I
-    _thermal_inflow::R
+    _inflow_source::R
     _specular::W
     max_drift_captures::Int
     capture_newborns::Bool
@@ -605,6 +610,7 @@ function YeeElectromagneticPIC(
     max_drift_captures = 1,
     capture_newborns::Bool = false,
     thermal_inflow = nothing,
+    scheduled_inflow = nothing,
     normal_restitution = nothing,
     max_wall_contacts = 1,
     wall_laws = nothing,
@@ -618,7 +624,13 @@ function YeeElectromagneticPIC(
         throw(ArgumentError("a capture limit above one requires :drift_capture or :open"))
     (!capture_newborns || particle_boundary === :open) ||
         throw(ArgumentError("capture_newborns requires particle_boundary=:open"))
-    thermal = _ye_thermal_configuration(T, thermal_inflow, particle_boundary)
+    thermal_inflow !== nothing && scheduled_inflow !== nothing &&
+        throw(ArgumentError("select one of thermal_inflow and scheduled_inflow"))
+    source = if scheduled_inflow === nothing
+        _ye_thermal_configuration(T, thermal_inflow, particle_boundary)
+    else
+        _ye_scheduled_configuration(T, scheduled_inflow, particle_boundary)
+    end
     b = _yl_source_scalar("background_charge", background_charge, T)
     sigma = _yl_source_scalar("left_plate_charge", left_plate_charge, T)
     speed = _require_finite_positive_real("c", c, T)
@@ -655,7 +667,7 @@ function YeeElectromagneticPIC(
         typeof(capture),
         typeof(contact),
         typeof(inflow),
-        typeof(thermal),
+        typeof(source),
         typeof(specular),
     }(
         g,
@@ -682,7 +694,7 @@ function YeeElectromagneticPIC(
         capture,
         contact,
         inflow,
-        thermal,
+        source,
         specular,
         capture_limit,
         capture_newborns,
@@ -793,7 +805,7 @@ _ye_validate_phase(st::YeeElectromagneticPIC) = _ye_validate_phase_values(
 function init!(st::YeeElectromagneticPIC{T}, particles) where {T}
     species = _yl_species(particles)
     _yl_validate_populations(st, species)
-    _ye_thermal_populations(st._thermal_inflow, species)
+    _ye_inflow_populations(st._inflow_source, species)
     _ye_validate_fields(st, st.fields)
     stage = _yl_make_stage(species, species, T)
     right = _yee_closed_right_plate(st.left_plate_charge, st.background_charge, st.g.L[1], species)
@@ -1116,11 +1128,7 @@ function _ye_admit_inflow(st::YeeElectromagneticPIC{T}, species, inflow, duratio
         source.weight isa Real && isfinite(source.weight) && _stored_positive(source.weight) ||
             throw(ArgumentError("inflow weight must be finite and positive"))
         weight = _require_finite_positive_real("inflow weight", source.weight, T)
-        source.velocity isa NTuple{3,Real} && all(isfinite, source.velocity) ||
-            throw(ArgumentError("inflow velocity requires three finite Cartesian components"))
-        velocity = map(value -> _require_finite_real("inflow velocity", value, T), source.velocity)
-        (side == 1 ? velocity[1] > 0 : velocity[1] < 0) ||
-            throw(ArgumentError("inflow drift velocity must be representably inward"))
+        velocity = _ye_inward_velocity(T, source.velocity, side)
         source.tag isa Integer && 0 <= source.tag <= typemax(UInt32) ||
             throw(ArgumentError("inflow tag must fit in UInt32"))
         id = Base.checked_add(previous_id, one(UInt64))
@@ -1295,7 +1303,7 @@ function _ye_validate_inflow(
     species,
     step,
     dt;
-    thermal_replay = false,
+    source_replay = false,
 ) where {T}
     if st._inflow === nothing
         ledger === nothing || throw(ArgumentError("electromagnetic closed policy has inflow state"))
@@ -1368,7 +1376,7 @@ function _ye_validate_inflow(
                 throw(ArgumentError("latest electromagnetic inflow exceeds species receipts"))
         end
     end
-    _ye_validate_thermal_ledger(st, ledger, species, step, dt; replay = thermal_replay)
+    _ye_validate_inflow_source(st, ledger, species, step, dt; replay = source_replay)
     return recent
 end
 
@@ -2336,15 +2344,15 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real; inflow = nothi
     stage, g = st._stage[], st.g
     Q = _exact_rational
     duration, length_exact = Q(tau), Q(g.L[1])
-    thermal = st._thermal_inflow
-    opening_rows = if thermal === nothing
+    source = st._inflow_source
+    opening_rows = if source === nothing
         _ye_admit_inflow(st, species, inflow, duration)
     else
         inflow === nothing ||
-            throw(ArgumentError("prescribed inflow cannot override the thermal reservoir"))
-        st.step[] == 0 && _ye_thermal_velocity_support(st, species, duration)
-        phase = _ye_thermal_schedule(thermal, next_step, duration)
-        _ye_thermal_opening_rows(st, phase, species, next_step, duration, inflow_history.last_id)
+            throw(ArgumentError("per-step inflow cannot override a configured source"))
+        st.step[] == 0 && _ye_inflow_velocity_support(st, source, species, duration)
+        phase = _ye_inflow_schedule(source, next_step, duration)
+        _ye_source_opening_rows(st, phase, species, next_step, duration, inflow_history.last_id)
     end
     half = duration / 2
     capture = nothing

@@ -78,12 +78,14 @@ function _ye_checkpoint_boundary_policies(st)
         return (:isolated_left_derived_right, :signed_reflected_cloud_path_exact_rounded, event)
     end
     if st._inflow !== nothing
-        thermal = st._thermal_inflow
-        event = if thermal === nothing
+        source = st._inflow_source
+        event = if source === nothing
             :prescribed_opening_inflow_grouped_drift_capture
-        elseif _ye_profiled_thermal_state(thermal)
+        elseif source isa _YeeEMScheduledInflow
+            :scheduled_opening_inflow_grouped_drift_capture
+        elseif _ye_profiled_thermal_state(source)
             :profiled_thermal_state_inflow_grouped_drift_capture
-        elseif _ye_profiled_thermal(thermal)
+        elseif _ye_profiled_thermal(source)
             :profiled_thermal_inflow_grouped_drift_capture
         else
             :deterministic_thermal_inflow_grouped_drift_capture
@@ -174,15 +176,21 @@ function _ye_validate_checkpoint_configuration(s, st::YeeElectromagneticPIC)
     elseif haskey(s, :max_wall_contacts)
         throw(ArgumentError("checkpoint contact limit requires a multi-contact reflection policy"))
     end
-    if st._thermal_inflow === nothing
-        !haskey(s, :thermal_inflow) ||
-            throw(ArgumentError("checkpoint thermal inflow requires a thermal reservoir"))
-    else
-        _validate_checkpoint_container(s, (:thermal_inflow,))
-        expected = _ye_thermal_checkpoint_configuration(st._thermal_inflow)
-        typeof(s.thermal_inflow) === typeof(expected) && isequal(s.thermal_inflow, expected) ||
-            throw(ArgumentError("checkpoint thermal inflow configuration or RNG runtime differs"))
-    end
+    _ye_validate_checkpoint_inflow_configuration(s, st._inflow_source)
+    return nothing
+end
+
+function _ye_validate_checkpoint_inflow_configuration(s, source)
+    scheduled = source isa _YeeEMScheduledInflow
+    thermal = source isa NamedTuple
+    haskey(s, :thermal_inflow) == thermal && haskey(s, :scheduled_inflow) == scheduled ||
+        throw(ArgumentError("checkpoint inflow source kind differs"))
+    source === nothing && return nothing
+    key = scheduled ? :scheduled_inflow : :thermal_inflow
+    expected = _ye_checkpoint_inflow_configuration(source)
+    saved = getproperty(s, key)
+    typeof(saved) === typeof(expected) && isequal(saved, expected) ||
+        throw(ArgumentError("checkpoint inflow source configuration or RNG runtime differs"))
     return nothing
 end
 
@@ -191,7 +199,18 @@ function _ye_mixed_wall_checkpoint_configuration(mixed)
     return (laws = mixed.laws, seed = mixed.seed, runtime = runtime)
 end
 
-function _ye_thermal_checkpoint_configuration(thermal)
+function _ye_checkpoint_inflow_configuration(inflow::_YeeEMScheduledInflow)
+    sources = map(inflow.sources) do source
+        return merge(source, (flux = _ye_thermal_checkpoint_flux(source.flux),))
+    end
+    return (;
+        max_births = inflow.max_births,
+        sources,
+        policy = :floor_exact_flux_with_prescribed_opening_velocity,
+    )
+end
+
+function _ye_checkpoint_inflow_configuration(thermal::NamedTuple)
     if _ye_profiled_thermal_state(thermal)
         sources = map(thermal.sources) do source
             return merge(
@@ -235,7 +254,7 @@ function _ye_thermal_checkpoint_configuration(thermal)
     )
 end
 
-function _ye_thermal_checkpoint_opening(thermal, step, dt)
+function _ye_checkpoint_inflow_opening(source, step, dt)
     duration = _exact_rational(dt)
     opening, closing = _ye_thermal_opening_window(step, duration)
     evidence = (
@@ -243,30 +262,27 @@ function _ye_thermal_checkpoint_opening(thermal, step, dt)
         phase = :opening,
         opening_time = opening,
         closing_time = closing,
-        channels = _ye_thermal_schedule(thermal, step, duration),
+        channels = _ye_inflow_schedule(source, step, duration),
     )
-    _ye_profiled_thermal_state(thermal) || return evidence
+    (source isa _YeeEMScheduledInflow || !_ye_profiled_thermal_state(source)) && return evidence
     temperatures =
-        map(source -> _ye_thermal_at_opening(source.temperature, opening), thermal.sources)
-    drifts = map(source -> _ye_thermal_at_opening(source.drift, opening), thermal.sources)
+        map(channel -> _ye_thermal_at_opening(channel.temperature, opening), source.sources)
+    drifts = map(channel -> _ye_thermal_at_opening(channel.drift, opening), source.sources)
     return (; evidence..., temperatures, drifts)
 end
 
-function _ye_validate_thermal_checkpoint_opening(s, thermal)
-    if _ye_thermal_opening_evidence(thermal)
-        _validate_checkpoint_container(s, (:thermal_opening_schedule,))
-        expected = _ye_thermal_checkpoint_opening(thermal, s.step, s.last_dt)
-        typeof(s.thermal_opening_schedule) === typeof(expected) &&
-            isequal(s.thermal_opening_schedule, expected) || throw(
-            ArgumentError(
-                "checkpoint thermal opening schedule differs from its exact flux integral",
-            ),
-        )
-    elseif haskey(s, :thermal_opening_schedule)
-        throw(
-            ArgumentError("checkpoint thermal opening schedule requires a profiled thermal source"),
-        )
-    end
+function _ye_validate_checkpoint_inflow_opening(s, source)
+    scheduled = source isa _YeeEMScheduledInflow
+    thermal = !scheduled && _ye_thermal_opening_evidence(source)
+    haskey(s, :thermal_opening_schedule) == thermal &&
+        haskey(s, :scheduled_opening_schedule) == scheduled ||
+        throw(ArgumentError("checkpoint inflow opening schedule kind differs"))
+    (thermal || scheduled) || return nothing
+    key = scheduled ? :scheduled_opening_schedule : :thermal_opening_schedule
+    expected = _ye_checkpoint_inflow_opening(source, s.step, s.last_dt)
+    saved = getproperty(s, key)
+    typeof(saved) === typeof(expected) && isequal(saved, expected) ||
+        throw(ArgumentError("checkpoint inflow opening schedule differs from its flux integral"))
     return nothing
 end
 
@@ -278,10 +294,12 @@ function _ye_checkpoint_schema(st)
     _ye_multi_reflection(st) && return 12
     _ye_restitution_coefficients(st) !== nothing && return 11
     st._specular !== nothing && return 10
+    source = st._inflow_source
+    source isa _YeeEMScheduledInflow && return 18
     st.capture_newborns && return 15
-    _ye_profiled_thermal_state(st._thermal_inflow) && return 14
-    _ye_profiled_thermal(st._thermal_inflow) && return 9
-    st._thermal_inflow !== nothing && return 8
+    _ye_profiled_thermal_state(source) && return 14
+    _ye_profiled_thermal(source) && return 9
+    source !== nothing && return 8
     st._inflow !== nothing && return 7
     st._capture === nothing && return st._layer === nothing ? 2 : 3
     st._drift_contact === nothing && return 4
@@ -350,8 +368,8 @@ function _ye_validate_capture_checkpoint(s, st, populations, layer, fields)
         _validate_checkpoint_container(s, (:inflow_history,))
         s.inflow_history
     end
-    _ye_validate_thermal_checkpoint_opening(s, st._thermal_inflow)
-    opening = _ye_validate_inflow(st, inflow, populations, s.step, s.last_dt; thermal_replay = true)
+    _ye_validate_checkpoint_inflow_opening(s, st._inflow_source)
+    opening = _ye_validate_inflow(st, inflow, populations, s.step, s.last_dt; source_replay = true)
     clustered = _ye_clustered_capture(st)
     if clustered
         _validate_checkpoint_container(s, (:max_drift_captures,))
@@ -678,15 +696,21 @@ function _ye_checkpoint_state(st::YeeElectromagneticPIC{T}, species, layout) whe
         if st._inflow !== nothing
             config = merge(config, (; inflow_history = deepcopy(st._inflow[])))
         end
-        if st._thermal_inflow !== nothing
-            thermal = st._thermal_inflow
-            config = merge(
-                config,
-                (thermal_inflow = deepcopy(_ye_thermal_checkpoint_configuration(thermal)),),
-            )
-            if _ye_thermal_opening_evidence(thermal)
-                opening = _ye_thermal_checkpoint_opening(thermal, st.step[], st.last_dt[])
-                config = merge(config, (thermal_opening_schedule = opening,))
+        source = st._inflow_source
+        if source !== nothing
+            configured = deepcopy(_ye_checkpoint_inflow_configuration(source))
+            if source isa _YeeEMScheduledInflow
+                opening = _ye_checkpoint_inflow_opening(source, st.step[], st.last_dt[])
+                config = merge(
+                    config,
+                    (scheduled_inflow = configured, scheduled_opening_schedule = opening),
+                )
+            else
+                config = merge(config, (thermal_inflow = configured,))
+                if _ye_thermal_opening_evidence(source)
+                    opening = _ye_checkpoint_inflow_opening(source, st.step[], st.last_dt[])
+                    config = merge(config, (thermal_opening_schedule = opening,))
+                end
             end
         end
         _ye_validate_capture_checkpoint(config, st, populations, ledger, st.fields)
@@ -754,6 +778,8 @@ end
 
 function _ye_archive_boundary(st::YeeElectromagneticPIC)
     if st._specular === nothing
+        st._inflow_source isa _YeeEMScheduledInflow &&
+            return "PEC with scheduled plasma inflow and capture"
         return st._inflow === nothing ? "closed PEC" : "PEC with plasma inflow and capture"
     end
     walls = if _ye_rough_mixed(st)
