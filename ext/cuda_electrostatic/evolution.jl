@@ -44,7 +44,7 @@ mutable struct _ResidentCUDAElectrostatic{F,C,S<:_CESShape} <: _CH.CUDAElectrost
     step::Int
     last_dt::Float64
     bath::Union{Nothing,_CESBathPhase}
-    coulomb::Union{Nothing,_CESCoulombPhase}
+    coulomb::Union{Nothing,_CESCoulombPhase,_CESCoulombWithCrossPhase}
     const busy::Threads.Atomic{Bool}
 end
 
@@ -179,7 +179,9 @@ Set `velocity_bath=(frequency=ν, temperature=θ, seed=seed)` to add a
 resident Ornstein–Uhlenbeck source after each accepted field step.
 `frequency` can be one value or a tuple matching the ordered species.
 Use `coulomb=(gcoeff=..., u_floor=..., seed=...)` for a same-species elastic
-cell collision stage on equal positive-weight particles.
+cell collision stage on equal positive-weight particles. Add
+`cross=(species=(a,b), gcoeff=...)` inside that configuration for one matched
+interspecies channel with a common positive weight.
 """
 function _CH.cuda_electrostatic_stepper(
     n::Tuple,
@@ -260,7 +262,7 @@ function _CH.cuda_electrostatic_stepper(
                 0,
                 0.0,
                 bath === nothing ? nothing : _ces_zero_bath(zero(UInt64)),
-                collision === nothing ? nothing : _ces_zero_coulomb(zero(UInt64)),
+                collision === nothing ? nothing : _ces_zero_coulomb(zero(UInt64), collision),
                 Threads.Atomic{Bool}(false),
             )
             _ces_storage(state, owners)
@@ -478,8 +480,9 @@ function _CH.init!(st::_ResidentCUDAElectrostatic, species::AbstractVector = st.
             coulomb = if st.coulomb === nothing
                 nothing
             else
-                epoch = st.coulomb.transfer.epoch
-                _ces_zero_coulomb(st.initialized ? Base.checked_add(epoch, one(UInt64)) : epoch)
+                previous = st.coulomb.transfer.epoch
+                epoch = st.initialized ? Base.checked_add(previous, one(UInt64)) : previous
+                _ces_zero_coulomb(epoch, _ces_coulomb(st.configuration))
             end
             counts = Int[length(ps.weight) for ps in species]
             motion = _ces_allocate_motion(st.configuration, counts)

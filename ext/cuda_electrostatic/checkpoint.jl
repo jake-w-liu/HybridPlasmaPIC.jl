@@ -17,7 +17,10 @@ _ces_schema(::_CH.CIC) = 1
 _ces_schema(::_CH.TSC) = 2
 function _ces_schema(st::_ResidentCUDAElectrostatic)
     base = _ces_schema(st.shape)
-    _ces_coulomb(st.configuration) === nothing || return base + 4
+    cfg = _ces_coulomb(st.configuration)
+    if cfg !== nothing
+        return base + (_ces_cross_channel(cfg) === nothing ? 4 : 6)
+    end
     return base + (_ces_bath(st.configuration) === nothing ? 0 : 2)
 end
 
@@ -32,6 +35,7 @@ end
 
 function _ces_host_state(s, st)
     cfg = _ces_coulomb(st.configuration)
+    cross = _ces_cross_channel(cfg)
     keys = if cfg !== nothing
         (_CES_PAYLOAD_KEYS..., :coulomb_source)
     elseif _ces_bath(st.configuration) !== nothing
@@ -114,14 +118,23 @@ function _ces_host_state(s, st)
                 iszero(s.step) && !isequal(before, ps.v) &&
                     throw(ArgumentError("unadvanced CUDA Coulomb opening velocities differ"))
                 append!(arrays, before)
-                active_rows += count
+                _ces_coulomb_self_active(cfg, i) && (active_rows += count)
             end
         end
     end
     if cfg !== nothing
         source.phase.pair_events <= active_rows &&
-            source.phase.total_pair_events <= active_rows * s.step ||
+            source.phase.total_pair_events <= Int128(active_rows) * s.step ||
             throw(ArgumentError("CUDA electrostatic Coulomb checkpoint counts exceed its source"))
+    end
+    if cross !== nothing
+        a, b = map(i -> s.species[i].weight, cross.species)
+        cap = min(length(a), length(b))
+        (iszero(cap) || first(a) == first(b)) ||
+            throw(ArgumentError("CUDA electrostatic checkpoint lacks a common cross Coulomb weight"))
+        source.phase.cross.pair_events <= cap &&
+            source.phase.cross.total_pair_events <= Int128(cap) * s.step ||
+            throw(ArgumentError("CUDA electrostatic checkpoint cross Coulomb counts exceed its source"))
     end
     for i in eachindex(arrays), j = 1:(i-1)
         _CH._particle_arrays_mightalias(arrays[i], arrays[j]) &&
@@ -245,7 +258,12 @@ function _CH.cuda_electrostatic_host_diagnostics(
             end
         end
         exact = (last_exact_work = work, last_exact_momentum = momentum)
-        return merge(report, (coulomb_source = merge(source.phase, exact),))
+        receipts = merge(source.phase, exact)
+        if haskey(source.phase, :cross)
+            species = s.configuration.coulomb.cross.species
+            receipts = merge(receipts, (cross = merge((; species), source.phase.cross),))
+        end
+        return merge(report, (coulomb_source = receipts,))
     end
     return haskey(s, :bath_source) ? merge(report, (bath_source = s.bath_source,)) : report
 end
@@ -260,13 +278,18 @@ function _ces_restore_coulomb!(st, saved, restored, motion)
     phase = source.phase
     if !iszero(saved.step)
         step = _CH._counter_cell_word("CUDA electrostatic Coulomb replay", saved.step, 1)
-        delta, pairs, triplets = _ces_coulomb_changes!(
+        changes = _ces_coulomb_changes!(
             st, restored, motion, step, phase.transfer.epoch; replay = true,
         )
-        isequal(first(delta), phase.transfer.last_work) &&
-            isequal(Base.tail(delta), phase.transfer.last_momentum) &&
-            pairs == phase.pair_events && triplets == phase.triplets ||
+        isequal(first(changes.delta), phase.transfer.last_work) &&
+            isequal(Base.tail(changes.delta), phase.transfer.last_momentum) &&
+            changes.pairs == phase.pair_events && changes.triplets == phase.triplets ||
             throw(ArgumentError("CUDA electrostatic Coulomb checkpoint receipt differs on replay"))
+        if changes.cross_delta !== nothing
+            recorded = map(k -> (k.last_work, k.last_momentum...), phase.cross.transfer)
+            isequal(changes.cross_delta, recorded) && changes.cross_pairs == phase.cross.pair_events ||
+                throw(ArgumentError("CUDA electrostatic checkpoint cross Coulomb receipt differs on replay"))
+        end
     end
     return phase
 end

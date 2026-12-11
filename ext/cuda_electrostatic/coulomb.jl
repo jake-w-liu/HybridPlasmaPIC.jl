@@ -8,6 +8,19 @@ const _CESCoulombPhase = @NamedTuple{
     total_pair_events::Int,
     total_triplets::Int,
 }
+const _CESCrossCoulombReceipt = @NamedTuple{
+    pair_events::Int,
+    total_pair_events::Int,
+    transfer::NTuple{2,_CESBathPhase},
+}
+const _CESCoulombWithCrossPhase = @NamedTuple{
+    transfer::_CESBathPhase,
+    pair_events::Int,
+    triplets::Int,
+    total_pair_events::Int,
+    total_triplets::Int,
+    cross::_CESCrossCoulombReceipt,
+}
 
 struct _CUDAESCoulombMotion
     before::NTuple{3,_CHF}
@@ -19,7 +32,13 @@ struct _CUDAESCoulombMotion
 end
 
 _ces_coulomb(cfg) = get(cfg, :coulomb, nothing)
-_ces_coulomb_active(cfg, s) = cfg !== nothing && !_ch_zero(cfg.gcdt[s])
+_ces_cross_channel(::Nothing) = nothing
+_ces_cross_channel(cfg) = get(cfg, :cross, nothing)
+_ces_coulomb_self_active(cfg, s) = cfg !== nothing && !_ch_zero(cfg.gcdt[s])
+function _ces_coulomb_active(cfg, s)
+    cross = _ces_cross_channel(cfg)
+    return _ces_coulomb_self_active(cfg, s) || (cross !== nothing && s in cross.species)
+end
 _ces_coulomb_rows(w::_CUDAESCoulombMotion) =
     (w.before..., w.after..., w.transfer, w.keys)
 
@@ -41,12 +60,21 @@ function _ces_coulomb_coefficient(value)
     return _ces_signed(value, "Coulomb coefficient")
 end
 
+function _ces_coulomb_amount(value, dt)
+    _ch_zero(value) && return 0.0
+    Q = _CH._exact_rational
+    scaled = _CH._from_exact(Float64, Q(value) * Q(dt))
+    _ch_supported(scaled) && scaled > 0.0 ||
+        throw(ArgumentError("CUDA electrostatic Coulomb coefficient times dt must stay normal"))
+    return scaled
+end
+
 function _ces_coulomb_configuration(settings, dt, species)
     settings === nothing && return nothing
     required = (:gcoeff, :u_floor, :seed)
-    settings isa NamedTuple && length(settings) == length(required) &&
-        all(name -> haskey(settings, name), required) ||
-        throw(ArgumentError("CUDA electrostatic coulomb requires gcoeff, u_floor and seed"))
+    settings isa NamedTuple && all(name -> haskey(settings, name), required) &&
+        all(name -> name in (required..., :cross), keys(settings)) ||
+        throw(ArgumentError("CUDA electrostatic coulomb requires gcoeff, u_floor and seed and accepts cross"))
     n = length(species)
     n <= _CH._COUNTER_CELL_MAX_SPECIES ||
         throw(ArgumentError("CUDA electrostatic Coulomb supports at most 65535 species"))
@@ -65,15 +93,8 @@ function _ces_coulomb_configuration(settings, dt, species)
             throw(ArgumentError("CUDA electrostatic Coulomb needs one coefficient per species"))
         map(_ces_coulomb_coefficient, settings.gcoeff)
     end
-    Q = _CH._exact_rational
-    gcdt = map(coefficients) do value
-        _ch_zero(value) && return 0.0
-        scaled = _CH._from_exact(Float64, Q(value) * Q(dt))
-        _ch_supported(scaled) && scaled > 0.0 ||
-            throw(ArgumentError("CUDA electrostatic Coulomb coefficient times dt must stay normal"))
-        return scaled
-    end
-    return (;
+    gcdt = map(value -> _ces_coulomb_amount(value, dt), coefficients)
+    config = (;
         policy = :equal_weight_cell_takizuka_abe_seeded_triplets_v1,
         cell_policy = :represented_closing_coordinate_dx_v1,
         arithmetic_policy = :scaled_variance_native_guarded_rne_v1,
@@ -82,6 +103,8 @@ function _ces_coulomb_configuration(settings, dt, species)
         u_floor,
         seed,
     )
+    cross = _ces_coulomb_cross_configuration(get(settings, :cross, nothing), dt, species)
+    return cross === nothing ? config : merge(config, (; cross))
 end
 
 function _ces_zero_coulomb(epoch::UInt64)
@@ -94,19 +117,30 @@ function _ces_zero_coulomb(epoch::UInt64)
     )
 end
 
+function _ces_zero_coulomb(epoch::UInt64, cfg)
+    phase = _ces_zero_coulomb(epoch)
+    _ces_cross_channel(cfg) === nothing && return phase
+    return merge(phase, (cross = _ces_zero_cross_coulomb(epoch),))
+end
+
+function _ces_coulomb_transfer_valid(k)
+    return all(isfinite, (k.previous_work, k.last_work, k.total_work)) &&
+           all(isfinite, (k.previous_momentum..., k.last_momentum..., k.total_momentum...)) &&
+           isequal(k.previous_work + k.last_work, k.total_work) &&
+           isequal(map(+, k.previous_momentum, k.last_momentum), k.total_momentum)
+end
+
 function _ces_validate_coulomb(cfg, phase, step)
     if cfg === nothing
         phase === nothing || throw(ArgumentError("unexpected CUDA electrostatic Coulomb phase"))
         return nothing
     end
     _CH._counter_cell_word("CUDA electrostatic Coulomb step", step, 0)
-    phase isa _CESCoulombPhase ||
+    cross = _ces_cross_channel(cfg)
+    (cross === nothing ? phase isa _CESCoulombPhase : phase isa _CESCoulombWithCrossPhase) ||
         throw(ArgumentError("CUDA electrostatic Coulomb phase layout differs"))
     k = phase.transfer
-    all(isfinite, (k.previous_work, k.last_work, k.total_work)) &&
-        all(isfinite, (k.previous_momentum..., k.last_momentum..., k.total_momentum...)) &&
-        isequal(k.previous_work + k.last_work, k.total_work) &&
-        isequal(map(+, k.previous_momentum, k.last_momentum), k.total_momentum) ||
+    _ces_coulomb_transfer_valid(k) ||
         throw(ArgumentError("CUDA electrostatic Coulomb energy or impulse ledger differs"))
     (; pair_events, triplets, total_pair_events, total_triplets) = phase
     0 <= triplets <= div(pair_events, 3) &&
@@ -114,13 +148,14 @@ function _ces_validate_coulomb(cfg, phase, step)
         0 <= triplets <= total_triplets <= div(total_pair_events, 3) ||
         throw(ArgumentError("CUDA electrostatic Coulomb pair counts differ"))
     if iszero(step) || all(_ch_zero, cfg.gcdt)
-        isequal(phase, _ces_zero_coulomb(k.epoch)) ||
+        iszero(total_pair_events) && iszero(total_triplets) && isequal(k, _ces_zero_bath(k.epoch)) ||
             throw(ArgumentError("CUDA electrostatic inactive Coulomb phase must be zero"))
     elseif step == 1
         pair_events == total_pair_events && triplets == total_triplets &&
             isequal(k.previous_work, 0.0) && isequal(k.previous_momentum, (0.0, 0.0, 0.0)) ||
             throw(ArgumentError("CUDA electrostatic first Coulomb opening ledger must be zero"))
     end
+    cross === nothing || _ces_validate_cross_coulomb(phase.cross, k.epoch, step)
     return nothing
 end
 
@@ -140,6 +175,8 @@ function _ces_coulomb_admit_weights(st, species, motion)
         candidate.coulomb === nothing && continue
         _ch_launch!(st, "equal Coulomb weights", _ces_coulomb_weights!, length(ps.weight), ps.weight)
     end
+    cross = _ces_cross_channel(_ces_coulomb(st.configuration))
+    cross === nothing || _ces_coulomb_admit_cross_weights(st, species, cross)
     return nothing
 end
 
@@ -188,21 +225,26 @@ function _ces_coulomb_offsets!(status, offsets, keys, rows, count)
     return nothing
 end
 
+@inline function _ces_coulomb_shuffle_rows!(keys, first, stop, key, channel, cell, step)
+    stream = _CH._CounterCellStream(key, channel, cell, step)
+    cursor = _CH._counter_cursor()
+    for p = (stop-1):-1:(first+1)
+        j, cursor = _CH._counter_index(stream, cursor, first, UInt64(p - first + 1))
+        cursor.exhausted && return false
+        @inbounds keys[p], keys[j] = keys[j], keys[p]
+    end
+    return true
+end
+
 function _ces_coulomb_shuffle!(status, keys, offsets, receipt, key, channel, step, count)
     cell = _ch_index()
     if cell <= count
         @inbounds first, stop = offsets[cell], offsets[cell+1]
         rows = stop - first
         rows < 2 && return nothing
-        stream = _CH._CounterCellStream(key, channel, cell % UInt32, step)
-        cursor = _CH._counter_cursor()
-        for p = (stop-1):-1:(first+1)
-            j, cursor = _CH._counter_index(stream, cursor, first, UInt64(p - first + 1))
-            if cursor.exhausted
-                _ch_flag!(status, 6, cell, 2)
-                return nothing
-            end
-            @inbounds keys[p], keys[j] = keys[j], keys[p]
+        if !_ces_coulomb_shuffle_rows!(keys, first, stop, key, channel, cell % UInt32, step)
+            _ch_flag!(status, 6, cell, 2)
+            return nothing
         end
         triplet = isodd(rows)
         events = triplet ? 3 + (rows - 3) ÷ 2 : rows ÷ 2
@@ -259,39 +301,51 @@ end
     return -2.0 / (1.0 + q), 2reciprocal / (1.0 + q), azimuth, true
 end
 
+@inline function _ces_coulomb_rotation(
+    a, b, amount, floor_speed, half, key, channel, cell, step, event,
+)
+    z = (0.0, 0.0, 0.0)
+    g = map(CUDA.sub_rn, a, b)
+    all(_ch_supported, g) || return 0.0, z, false
+    speed = _ces_coulomb_norm(g)
+    _ch_zero(speed) && return 0.0, z, true
+    _ch_supported(speed) || return 0.0, z, false
+    longitudinal, transverse, azimuth, valid = _ces_coulomb_angle(
+        amount, max(speed, floor_speed), half, key, channel, cell, step, event,
+    )
+    valid || return 0.0, z, false
+    _ch_zero(longitudinal) && _ch_zero(transverse) && return 0.0, z, true
+
+    direction = map(x -> x / speed, g)
+    x, y, zdir = map(abs, direction)
+    # Use the least aligned axis to keep the perpendicular normalization
+    # independent of how close the relative direction is to a pole.
+    axis = x <= y && x <= zdir ? (1.0, 0.0, 0.0) :
+           y <= zdir ? (0.0, 1.0, 0.0) : (0.0, 0.0, 1.0)
+    normal = _ces_coulomb_cross(direction, axis)
+    normal_length = _ces_coulomb_norm(normal)
+    perpendicular = map(x -> x / normal_length, normal)
+    tangent = _ces_coulomb_cross(direction, perpendicular)
+    sine, cosine = sincospi(azimuth)
+    polar, azim = transverse * cosine, transverse * sine
+    change = ntuple(Val(3)) do d
+        (longitudinal * direction[d] + polar * perpendicular[d]) + azim * tangent[d]
+    end
+    return speed, change, true
+end
+
 @inline function _ces_coulomb_pair!(
     out, i, j, amount, floor_speed, half, key, channel, cell, step, event,
 )
     @inbounds begin
         a = ntuple(d -> out[d][i], Val(3))
         b = ntuple(d -> out[d][j], Val(3))
-        g = map(CUDA.sub_rn, a, b)
-        all(_ch_supported, g) || return false
-        speed = _ces_coulomb_norm(g)
-        _ch_zero(speed) && return true
-        _ch_supported(speed) || return false
-        longitudinal, transverse, azimuth, valid = _ces_coulomb_angle(
-            amount, max(speed, floor_speed), half, key, channel, cell, step, event,
+        speed, change, valid = _ces_coulomb_rotation(
+            a, b, amount, floor_speed, half, key, channel, cell, step, event,
         )
         valid || return false
-        _ch_zero(longitudinal) && _ch_zero(transverse) && return true
-
-        direction = map(x -> x / speed, g)
-        x, y, z = map(abs, direction)
-        # Use the least aligned axis to keep the perpendicular normalization
-        # independent of how close the relative direction is to a pole.
-        axis = x <= y && x <= z ? (1.0, 0.0, 0.0) :
-               y <= z ? (0.0, 1.0, 0.0) : (0.0, 0.0, 1.0)
-        normal = _ces_coulomb_cross(direction, axis)
-        normal_length = _ces_coulomb_norm(normal)
-        perpendicular = map(x -> x / normal_length, normal)
-        tangent = _ces_coulomb_cross(direction, perpendicular)
-        sine, cosine = sincospi(azimuth)
-        polar, azim = transverse * cosine, transverse * sine
-        kick = ntuple(Val(3)) do d
-            (speed / 2) * ((longitudinal * direction[d] + polar * perpendicular[d]) +
-                          azim * tangent[d])
-        end
+        _ch_zero(speed) && return true
+        kick = map(u -> (speed / 2) * u, change)
         newa, newb = map(CUDA.add_rn, a, kick), map(CUDA.sub_rn, b, kick)
         all(_ch_supported, (kick..., newa..., newb...)) || return false
         for d = 1:3
@@ -351,11 +405,22 @@ function _ces_coulomb_transfer!(status, transfer, before, after, weight, mass, r
     return nothing
 end
 
+function _ces_coulomb_order!(st, work, x, count)
+    cells, dx = only(st.g.n), only(st.g.dx)
+    _ch_launch!(st, "Coulomb closing cells", _ces_coulomb_keys!, count, work.keys, x, dx, cells)
+    sort!(work.keys)
+    _ch_launch!(
+        st, "Coulomb cell offsets", _ces_coulomb_offsets!, cells + 1,
+        work.offsets, work.keys, count,
+    )
+    return nothing
+end
+
 function _ces_coulomb_changes!(st, species, motion, counter_step, epoch; replay = false)
     cfg = _ces_coulomb(st.configuration)
     shuffle = _CH._counter_cell_key(cfg.seed, _CES_COULOMB_SHUFFLE, epoch)
     scatter = _CH._counter_cell_key(cfg.seed, _CES_COULOMB_SCATTER, epoch)
-    cells, dx = only(st.g.n), only(st.g.dx)
+    cells = only(st.g.n)
     delta = (0.0, 0.0, 0.0, 0.0)
     pairs, triplets = 0, 0
     receipt = Vector{_CESBathTransfer}(undef, 1)
@@ -364,16 +429,11 @@ function _ces_coulomb_changes!(st, species, motion, counter_step, epoch; replay 
         w === nothing && continue
         n = length(ps.weight)
         iszero(n) && continue
-        x = replay ? only(ps.x) : candidate.x
         before = replay ? w.before : (candidate.vx, ps.v[2], ps.v[3])
         foreach(copyto!, w.after, before)
-        if n > 1
+        if n > 1 && _ces_coulomb_self_active(cfg, s)
             channel = (UInt32(s) << 16) | UInt32(s)
-            _ch_launch!(st, "Coulomb closing cells", _ces_coulomb_keys!, n, w.keys, x, dx, cells)
-            sort!(w.keys)
-            _ch_launch!(
-                st, "Coulomb cell offsets", _ces_coulomb_offsets!, cells + 1, w.offsets, w.keys, n,
-            )
+            _ces_coulomb_order!(st, w, replay ? only(ps.x) : candidate.x, n)
             fill!(w.receipt, Int64(0))
             _ch_launch!(
                 st, "Coulomb cell shuffle", _ces_coulomb_shuffle!, cells,
@@ -392,11 +452,23 @@ function _ces_coulomb_changes!(st, species, motion, counter_step, epoch; replay 
             )
             delta = map(+, delta, _ces_bath_sum!(st, w.transfer, receipt))
         end
-        if replay
-            _ch_launch!(st, "Coulomb velocity replay", _ces_coulomb_check!, n, ps.v, w.after)
+    end
+    cross = _ces_cross_channel(cfg)
+    cross_delta, cross_pairs = if cross === nothing
+        nothing, 0
+    else
+        _ces_cross_coulomb_changes!(st, species, motion, cfg, cross, counter_step, epoch, receipt; replay)
+    end
+    if replay
+        for (ps, candidate) in zip(species, motion)
+            w = candidate.coulomb
+            w === nothing && continue
+            _ch_launch!(
+                st, "Coulomb velocity replay", _ces_coulomb_check!, length(ps.weight), ps.v, w.after,
+            )
         end
     end
-    return delta, pairs, triplets
+    return (; delta, pairs, triplets, cross_delta, cross_pairs)
 end
 
 function _ces_coulomb_check!(status, stored, replayed, n)
@@ -410,16 +482,10 @@ function _ces_coulomb_check!(status, stored, replayed, n)
     return nothing
 end
 
-_ces_apply_coulomb!(st, species, ::Nothing) = nothing
-function _ces_apply_coulomb!(st, species, counter_step::UInt32)
-    old = st.coulomb
-    budget = old.transfer
-    delta, pair_events, triplets = _ces_coulomb_changes!(
-        st, species, st.motion, counter_step, budget.epoch,
-    )
+function _ces_advance_coulomb_transfer(budget, delta)
     last_work, last_momentum = first(delta), Base.tail(delta)
     previous_work, previous_momentum = budget.total_work, budget.total_momentum
-    transfer = (;
+    return (;
         epoch = budget.epoch,
         previous_work,
         last_work,
@@ -428,13 +494,31 @@ function _ces_apply_coulomb!(st, species, counter_step::UInt32)
         last_momentum,
         total_momentum = map(+, previous_momentum, last_momentum),
     )
+end
+
+_ces_apply_coulomb!(st, species, ::Nothing) = nothing
+function _ces_apply_coulomb!(st, species, counter_step::UInt32)
+    old = st.coulomb
+    budget = old.transfer
+    changes = _ces_coulomb_changes!(st, species, st.motion, counter_step, budget.epoch)
+    pair_events, triplets = changes.pairs, changes.triplets
     phase = (;
-        transfer,
+        transfer = _ces_advance_coulomb_transfer(budget, changes.delta),
         pair_events,
         triplets,
         total_pair_events = Base.checked_add(old.total_pair_events, pair_events),
         total_triplets = Base.checked_add(old.total_triplets, triplets),
     )
+    if changes.cross_delta !== nothing
+        cross = (
+            pair_events = changes.cross_pairs,
+            total_pair_events = Base.checked_add(old.cross.total_pair_events, changes.cross_pairs),
+            transfer = map(_ces_advance_coulomb_transfer, old.cross.transfer, changes.cross_delta),
+        )
+        phase = merge(phase, (; cross))
+    end
     _ces_validate_coulomb(_ces_coulomb(st.configuration), phase, Int(counter_step))
     return phase
 end
+
+include("cross_coulomb.jl")

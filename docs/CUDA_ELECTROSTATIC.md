@@ -144,8 +144,46 @@ diagnostic reports attempted pair and triplet counts, signed represented
 energy and momentum defects, and exact last changes from the saved
 velocities. Native range failures reject the candidate before it is published.
 Only counts, reduced transfers and status records cross to the host in
-ordinary stepping. Cross-species and unequal-weight scattering and
-composition with the OU bath remain outside this policy.
+ordinary stepping.
+
+### One cross-species channel
+
+Add `cross=(species=(1,2), gcoeff=2e-4)` within `coulomb` to scatter two
+designated populations. Give the two indices in ascending population order.
+The cross coefficient is a separate, positive prescribed rate prefactor for
+a matched pair. It includes any physical charge, reduced mass, and density
+normalization chosen for the run. Both populations must have nonzero charge
+and share the same uniform positive macro-weight. Their physical masses and
+signed charges may differ. To enable only cross scattering, set the outer
+`gcoeff=0.0`.
+
+Enabled same-species stages finish first. The device then separately shuffles
+both cross lists within each closing cell using independent Philox domains.
+It pairs corresponding slots up to the smaller occupancy. Each marker can
+appear at most once in the cross stage. An empty list gives no pairs and
+extra markers in a larger list retain their pre-cross-stage velocity. This
+pair law uses the prescribed cross coefficient and the same speed floor and
+angular distribution as the self stage. Its effective population relaxation
+depends on the matched fraction. The CPU occupancy-reuse correction belongs
+to its own pairing policy.
+
+Let `Δg` be the rotated relative velocity minus its opening value. With
+physical masses `m_a` and `m_b`, the pair applies
+
+```text
+v_a' = v_a + m_b/(m_a + m_b) * Δg
+v_b' = v_b - m_a/(m_a + m_b) * Δg
+```
+
+The ideal rotation conserves the pair's momentum and kinetic energy. The
+actual device exchanges use the represented endpoints. The `cross` receipt
+inside `coulomb_source` gives the designated indices, matched-pair counts,
+and each population's signed last, opening and accumulated work and momentum
+in that order. The outer rounded receipt describes the self stage. The
+exact last diagnostic reductions cover both stages together. Cross scattering
+keeps positions and particle metadata fixed. Native failures reject the
+whole candidate, including its signed receipts and accepted step. Unequal
+macro-weights and composition with the OU bath remain outside this scope.
 
 ## Admission and publication
 
@@ -186,10 +224,11 @@ claim of discrete total-energy conservation.
 same ordinary host payload. Bare CIC uses schema 1 and bare TSC uses schema 2.
 The velocity bath adds the configured coefficients, Philox seed and
 accepted epoch and energy and momentum ledger in schemas 3 (CIC) and 4 (TSC).
-The Coulomb stage uses schemas 5 and 6. Its checkpoint carries the
-pre-collision velocities and last event/transfer ledger. Restore
-rebuilds the permutation and replays the last collision on the device
-before accepting the recorded velocities and transfers.
+The self Coulomb stage uses schemas 5 and 6. Schemas 7 and 8 add the cross
+policy and separate per-population receipts. A collision checkpoint carries
+the pre-collision velocities and latest event and transfer history. Restore
+rebuilds the latest permutations and replays the configured stages on the
+device, checking accepted velocities and each stage's signed receipts.
 Saved state includes actual integer positions and velocities, signed species
 configuration, all provenance leaves, raw charge, electric field, represented
 Poisson multiplier and fixed step history. The archive seed records run
@@ -214,3 +253,6 @@ after an invalid candidate.
 Coulomb qualification covers cell isolation, empty and odd occupancy, elastic
 energy and impulse defects, weak/strong angular statistics, rollback, and
 same-runtime raw/archive continuation.
+The cross channel also needs qualification of unequal occupancy and physical
+masses, common-weight rejection, signed exchanges between populations, and
+replay with self scattering active.
