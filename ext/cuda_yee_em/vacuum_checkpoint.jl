@@ -1,11 +1,27 @@
 const _CYV_CHECKPOINT_KEYS =
     (:integrator, :schema, :configuration, :phase, :time, :step, :fields, :runtime)
 const _CYV_RUNTIME_KEYS = (:julia, :cuda, :device_name, :device_capability)
-_cyv_schema(cfg) = _cyv_pec(cfg) ? 2 : 1
+_cyv_schema(cfg) = _cyv_layer_config(cfg) === nothing ? (_cyv_pec(cfg) ? 2 : 1) : 3
+
+function _cyv_host_fields(fields, cfg)
+    _ch_keys(fields, (:E, :B))
+    fields.E isa NTuple{2,Vector{Float64}} && fields.B isa NTuple{2,Vector{Float64}} ||
+        throw(ArgumentError("$_CYV_CONTEXT checkpoint requires ordinary transverse CPU vectors"))
+    foreach(a -> _ch_host_vector(a, Float64, _cyv_nodes(cfg)), fields.E)
+    foreach(a -> _ch_host_vector(a, Float64, only(cfg.n)), fields.B)
+    arrays = (fields.E..., fields.B...)
+    _ch_host_supported(arrays)
+    if _cyv_pec(cfg)
+        all(a -> _ch_zero(first(a)) && _ch_zero(last(a)), fields.E) ||
+            throw(ArgumentError("$_CYV_CONTEXT PEC checkpoint requires stored zero tangential endpoints"))
+    end
+    return arrays
+end
 
 function _CH._validate_checkpoint_state(s, st::_ResidentCUDAYeeVacuum)
-    _ch_keys(s, _CYV_CHECKPOINT_KEYS)
     cfg = st.configuration
+    layered = _cyv_layer_config(cfg) !== nothing
+    _ch_keys(s, layered ? (_CYV_CHECKPOINT_KEYS..., :layer_state) : _CYV_CHECKPOINT_KEYS)
     s.integrator === :cuda_yee_vacuum_d1 &&
         s.schema === _cyv_schema(cfg) &&
         s.phase === :synchronized_integer ||
@@ -18,16 +34,18 @@ function _CH._validate_checkpoint_state(s, st::_ResidentCUDAYeeVacuum)
     _ch_keys(s.runtime, _CYV_RUNTIME_KEYS)
     all(x -> x isa String && !isempty(x), values(s.runtime)) ||
         throw(ArgumentError("$_CYV_CONTEXT checkpoint requires runtime provenance strings"))
-    _ch_keys(s.fields, (:E, :B))
-    s.fields.E isa NTuple{2,Vector{Float64}} && s.fields.B isa NTuple{2,Vector{Float64}} ||
-        throw(ArgumentError("$_CYV_CONTEXT checkpoint requires ordinary transverse CPU vectors"))
-    arrays = (s.fields.E..., s.fields.B...)
-    foreach(a -> _ch_host_vector(a, Float64, _cyv_nodes(cfg)), s.fields.E)
-    foreach(a -> _ch_host_vector(a, Float64, only(cfg.n)), s.fields.B)
-    _ch_host_supported(arrays)
-    if _cyv_pec(cfg)
-        all(a -> _ch_zero(first(a)) && _ch_zero(last(a)), s.fields.E) ||
-            throw(ArgumentError("$_CYV_CONTEXT PEC checkpoint requires stored zero tangential endpoints"))
+    arrays = _cyv_host_fields(s.fields, cfg)
+    if layered
+        layer = s.layer_state
+        _ch_keys(layer, (:opening, :phase))
+        arrays = (arrays..., _cyv_host_fields(layer.opening, cfg)...)
+        current = _cyv_layer_host_energy(cfg, s.fields)
+        opening = _cyv_layer_host_energy(cfg, layer.opening)
+        _cyv_validate_layer_phase(layer.phase, s.step, current; opening)
+        if iszero(s.step)
+            isequal(s.fields, layer.opening) ||
+                throw(ArgumentError("$_CYV_CONTEXT unadvanced conductive fields differ from opening"))
+        end
     end
     for i in eachindex(arrays), j = 1:(i-1)
         _CH._particle_arrays_mightalias(arrays[i], arrays[j]) &&
@@ -37,9 +55,14 @@ function _CH._validate_checkpoint_state(s, st::_ResidentCUDAYeeVacuum)
 end
 
 function _cyv_snapshot_locked(st)
-    fields = _cyv_scope(st) do
+    fields, layer_state = _cyv_scope(st) do
         _cyv_field_values(st, st.fields)
-        return (E = map(Array, st.fields.E), B = map(Array, st.fields.B))
+        fields = (E = map(Array, st.fields.E), B = map(Array, st.fields.B))
+        layer = st.layer
+        layer === nothing && return fields, nothing
+        _cyv_check_layer_factors(st)
+        opening = (E = map(Array, layer.opening.E), B = map(Array, layer.opening.B))
+        return fields, (opening = opening, phase = layer.phase)
     end
     version = Base.pkgversion(CUDA)
     version isa VersionNumber ||
@@ -59,6 +82,7 @@ function _cyv_snapshot_locked(st)
             device_capability = string(CUDA.capability(st.device)),
         ),
     )
+    layer_state === nothing || (saved = merge(saved, (; layer_state)))
     _CH._validate_checkpoint_state(saved, st)
     return saved
 end
@@ -104,11 +128,62 @@ function _CH.cuda_yee_em_host_diagnostics(st::_ResidentCUDAYeeVacuum)
     # Tangential E is stored zero at both PEC faces. The cell-averaged
     # electric mean above is the trapezoid rule with those zero endpoints.
     z = zero(Rational{BigInt})
-    return pec ? merge(report, (outward_poynting_flux = (z, z),)) : report
+    report = pec ? merge(report, (outward_poynting_flux = (z, z),)) : report
+    if haskey(s, :layer_state)
+        phase = s.layer_state.phase
+        layer = (;
+            phase...,
+            last_loss = sum(phase.last_losses),
+            coefficient_error = st.layer.coefficient_error,
+            multiplication_relative_error_bound = st.layer.multiplication_error,
+            last_source_work = z,
+            total_source_work = z,
+        )
+        report = merge(report, (conductive_layer = layer,))
+    end
+    return report
+end
+
+function _cyv_restore_layer_locked!(st, saved)
+    layer, cfg = st.layer, st.configuration
+    current, opening, phase = _cyv_scope(st) do
+        _cyv_check_layer_factors(st)
+        n, nodes = only(cfg.n), _cyv_nodes(cfg)
+        current, opening = _cyv_fields(n, nodes), _cyv_fields(n, nodes)
+        _ch_independent((
+            _cyv_arrays(st.fields)...,
+            _cyv_arrays(st.candidate)...,
+            _cyv_layer_arrays(layer)...,
+            _cyv_arrays(current)...,
+            _cyv_arrays(opening)...,
+            st.status,
+        ))
+        foreach(copyto!, _cyv_arrays(current), (saved.fields.E..., saved.fields.B...))
+        receipt = saved.layer_state
+        foreach(copyto!, _cyv_arrays(opening), (receipt.opening.E..., receipt.opening.B...))
+        _cyv_field_values(st, current)
+        _cyv_field_values(st, opening)
+        if !iszero(saved.step)
+            measured = _cyv_layer_transition!(st, opening, st.candidate)
+            _ch_launch!(
+                st, "conductive layer closing fields on replay", _cyv_layer_check_fields!, nodes,
+                _cyv_arrays(current), _cyv_arrays(st.candidate),
+            )
+            all(name -> isequal(getproperty(measured, name), getproperty(receipt.phase, name)),
+                keys(measured)) ||
+                throw(ArgumentError("$_CYV_CONTEXT conductive layer receipt differs on replay"))
+        end
+        return current, opening, receipt.phase
+    end
+    st.fields, st.candidate, layer.opening = current, st.fields, opening
+    layer.phase = phase
+    st.time, st.step = saved.time, saved.step
+    return st
 end
 
 function _cyv_restore_locked!(st, saved)
     _CH._validate_checkpoint_state(saved, st)
+    st.layer === nothing || return _cyv_restore_layer_locked!(st, saved)
     _cyv_scope(st) do
         foreach(copyto!, _cyv_arrays(st.candidate), (saved.fields.E..., saved.fields.B...))
         _cyv_field_values(st, st.candidate)
@@ -134,7 +209,8 @@ function _CH.archive_run(
     path::AbstractString,
     st::_ResidentCUDAYeeVacuum;
     normalization::AbstractString = "epsilon0=1, mu0=1/c^2",
-    boundary_desc::AbstractString = _cyv_pec(st.configuration) ? "stationary PEC" : "periodic",
+    boundary_desc::AbstractString = st.layer !== nothing ? "stationary PEC with conductive layer" :
+                                    _cyv_pec(st.configuration) ? "stationary PEC" : "periodic",
     kwargs...,
 )
     return _cyv_operation(st) do

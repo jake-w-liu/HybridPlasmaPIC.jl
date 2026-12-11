@@ -131,6 +131,9 @@ records which capabilities have test and CI evidence, and the
 
 #### Distributed and GPU solvers
 
+- Resident CUDA D1 stationary-PEC Yee vacuum can apply graded conductive
+  damping. Exact device energy receipts separate both damping halves from
+  the vacuum defect, and schema 3 replays the latest step. [CUDA Yee](docs/CUDA_YEE_ELECTROMAGNETIC.md)
 - Resident CUDA D1 vacuum Yee supports stationary PEC with bounded node
   and cell staggering (schema 2). [CUDA Yee](docs/CUDA_YEE_ELECTROMAGNETIC.md)
 

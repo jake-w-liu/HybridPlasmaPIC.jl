@@ -5,6 +5,31 @@ struct _CUDAYeeVacuumFields
     B::NTuple{2,_CHF}
 end
 
+const _CYVLayerQ = Rational{BigInt}
+const _CYVLayerPhase = @NamedTuple{
+    initial_energy::_CYVLayerQ,
+    opening_energy::_CYVLayerQ,
+    current_energy::_CYVLayerQ,
+    last_losses::NTuple{2,_CYVLayerQ},
+    total_loss::_CYVLayerQ,
+    last_vacuum_defect::_CYVLayerQ,
+    total_vacuum_defect::_CYVLayerQ,
+    last_materialization_bounds::NTuple{2,_CYVLayerQ},
+    total_materialization_bounds::NTuple{2,_CYVLayerQ},
+}
+
+mutable struct _CUDAVacuumConductiveLayer
+    const factors::NTuple{2,_CHF}
+    const coefficient_error::NTuple{2,_CYVLayerQ}
+    const multiplication_error::NTuple{2,_CYVLayerQ}
+    const predamped::_CUDAYeeVacuumFields
+    const middle::_CUDAYeeVacuumFields
+    const bins::_CHStatus
+    const receipt::Vector{Int64}
+    opening::_CUDAYeeVacuumFields
+    phase::Union{Nothing,_CYVLayerPhase}
+end
+
 mutable struct _ResidentCUDAYeeVacuum{C} <: _CH.CUDAYeeEMStepper
     const configuration::C
     const context::CUDA.CuContext
@@ -14,6 +39,7 @@ mutable struct _ResidentCUDAYeeVacuum{C} <: _CH.CUDAYeeEMStepper
     const busy::Threads.Atomic{Bool}
     fields::_CUDAYeeVacuumFields
     candidate::_CUDAYeeVacuumFields
+    const layer::Union{Nothing,_CUDAVacuumConductiveLayer}
     time::Float64
     step::Int
 end
@@ -24,7 +50,7 @@ _cyv_pec(cfg) = get(cfg, :boundary, :periodic) === :pec
 _cyv_nodes(cfg) = only(cfg.n) + Int(_cyv_pec(cfg))
 _cyv_fields(n, nodes = n) = _CUDAYeeVacuumFields(_cyv_pair(nodes), _cyv_pair(n))
 
-function _cyv_configuration(n, L, dt, c, boundaries = (:periodic,))
+function _cyv_configuration(n, L, dt, c, boundaries = (:periodic,), conductive_layer = nothing)
     Sys.WORD_SIZE == 64 || throw(ArgumentError("$_CYV_CONTEXT requires a 64-bit host"))
     length(n) == length(L) == 1 && n[1] isa Integer && L[1] isa Float64 ||
         throw(ArgumentError("$_CYV_CONTEXT needs one integer cell count and Float64 length"))
@@ -52,8 +78,11 @@ function _cyv_configuration(n, L, dt, c, boundaries = (:periodic,))
         electric_factor = beta,
         stencil = :periodic_transverse_yee_kdk,
     )
-    return only(grid.periodic) ? cfg :
-           merge(cfg, (stencil = :pec_transverse_yee_kdk, boundary = :pec))
+    if !only(grid.periodic)
+        cfg = merge(cfg, (stencil = :pec_transverse_yee_kdk, boundary = :pec))
+    end
+    layer = _cyv_layer_configuration(grid, h, conductive_layer)
+    return layer === nothing ? cfg : merge(cfg, (; conductive_layer = layer))
 end
 
 function _cyv_scope(f, ctx, stream)
@@ -95,7 +124,13 @@ function _cyv_storage(st)
         foreach(a -> _ch_leaf(a, n, st.context, st.device), f.B)
     end
     _ch_leaf(st.status, 3, st.context, st.device)
-    _ch_independent((_cyv_arrays(st.fields)..., _cyv_arrays(st.candidate)..., st.status))
+    _cyv_layer_storage(st.layer, st)
+    _ch_independent((
+        _cyv_arrays(st.fields)...,
+        _cyv_arrays(st.candidate)...,
+        _cyv_layer_arrays(st.layer)...,
+        st.status,
+    ))
     return nothing
 end
 
@@ -159,8 +194,8 @@ function _cyv_pec_electric!(status, out, E, B, factor, nodes)
     return nothing
 end
 
-function _cyv_field_step!(st)
-    cfg, fields, trial = st.configuration, st.fields, st.candidate
+function _cyv_field_step!(st, fields = st.fields, trial = st.candidate)
+    cfg = st.configuration
     n = only(cfg.n)
     _cyv_pec(cfg) || return _cye_field_step!(st, n, fields, trial, nothing)
     nodes = _cyv_nodes(cfg)
@@ -182,13 +217,16 @@ function _cyv_field_step!(st)
 end
 
 """
-    cuda_yee_em_stepper(n, L; dt, c=1, E=nothing, B=nothing, boundaries=(:periodic,))
+    cuda_yee_em_stepper(n, L; dt, c=1, E=nothing, B=nothing,
+                        boundaries=(:periodic,), conductive_layer=nothing)
 
 Construct a ready D1 Float64 vacuum Maxwell state on the active CUDA
 device. Supply `E=(Ey,Ez)` at nodes and `B=(By,Bz)` at right faces as ordinary
 CPU vectors or DeviceMemory CuVectors on that device. Omitted pairs are zero.
 With `boundaries=(:pec,)`, electric components have `n+1` nodes with stored
 zero endpoints, and magnetic components have `n` cells.
+Set `conductive_layer=(cells=((left,right),), peak_rate=((left,right),))`
+to apply symmetric fixed conductivity half steps on the PEC domain.
 Both polarizations advance with `step!(state)` or `step_maxwell!(state, dt)`.
 """
 function _CH.cuda_yee_em_stepper(
@@ -199,10 +237,11 @@ function _CH.cuda_yee_em_stepper(
     E = nothing,
     B = nothing,
     boundaries = (:periodic,),
+    conductive_layer = nothing,
 )
     _CH._boris_accuracy_mode() ||
         throw(ArgumentError("$_CYV_CONTEXT requires nearest rounding and gradual underflow"))
-    cfg = _cyv_configuration(n, L, dt, c, boundaries)
+    cfg = _cyv_configuration(n, L, dt, c, boundaries, conductive_layer)
     CUDA.functional() || throw(ArgumentError("$_CYV_CONTEXT requires a functional CUDA device"))
     ctx, dev = CUDA.context(), CUDA.device()
     stream = CUDA.CuStream()
@@ -217,6 +256,7 @@ function _CH.cuda_yee_em_stepper(
             Threads.Atomic{Bool}(false),
             _cyv_fields(n, nodes),
             _cyv_fields(n, nodes),
+            _cyv_allocate_layer(cfg),
             0.0,
             0,
         )
@@ -224,6 +264,7 @@ function _CH.cuda_yee_em_stepper(
         _cyv_seed!(st.fields.E, E, st)
         _cyv_seed!(st.fields.B, B, st)
         _cyv_field_values(st, st.fields)
+        _cyv_initialize_layer!(st.layer, st)
         return st
     end
 end
@@ -237,16 +278,17 @@ function _CH.step_maxwell!(st::_ResidentCUDAYeeVacuum, dt::Real)
         if _ch_zero(h)
             _cyv_scope(st) do
                 _cyv_field_values(st, st.fields)
+                _cyv_validate_layer_ready!(st.layer, st)
             end
             return st
         end
         time, step = _CH._validated_step_clock(st.time, st.step, h)
         time > st.time || throw(ArgumentError("$_CYV_CONTEXT time must advance"))
-        _cyv_scope(st) do
+        phase = _cyv_scope(st) do
             _cyv_field_values(st, st.fields)
-            _cyv_field_step!(st)
+            return _cyv_candidate_step!(st.layer, st)
         end
-        st.fields, st.candidate = st.candidate, st.fields
+        _cyv_publish_fields!(st.layer, st, phase)
         st.time, st.step = time, step
         return st
     end
@@ -254,3 +296,5 @@ end
 
 _CH.step!(st::_ResidentCUDAYeeVacuum; dt::Real = st.configuration.dt) = _CH.step_maxwell!(st, dt)
 _CH.step!(st::_ResidentCUDAYeeVacuum, dt::Real) = _CH.step_maxwell!(st, dt)
+
+include("vacuum_conductive_layer.jl")

@@ -229,5 +229,47 @@ the accepted state. Fetch the published arrays again after each step or
 restore. Propagation, restart, and range rollback still require NVIDIA
 device qualification. PEC qualification should cover standing waves in
 both polarizations, zero wall values, the modified quadratic and
-same-runtime raw/archive continuation. Conductive-layer losses need a
-separate device ledger.
+same-runtime raw/archive continuation.
+
+### Conductive layer on the PEC vacuum
+
+Set `boundaries=(:pec,)` and pass a profile in the host layer's per-axis
+format.
+
+```julia
+vacuum = cuda_yee_em_stepper((N,), (L,); dt, boundaries=(:pec,),
+    conductive_layer=(cells=((8, 8),), peak_rate=((20.0, 20.0),), profile=:quadratic))
+```
+
+Each end uses a quadratic or cubic conductivity profile evaluated at the
+electric nodes and magnetic cell centers. The constructor enforces
+`dt*maximum(peak_rate[1])/4 < 1` and the vacuum CFL. Each step applies
+the Cayley conductivity half step, the PEC Yee step, and the second
+conductivity half step. The sampled factor `(1-r)/(1+r)` with
+`r=dt*conductivity/4` is rounded once to Float64. All fields stay on the
+device and all candidate stages complete before publication.
+
+The `conductive_layer` diagnostic measures physical field energy
+`dx*(Σ E² + c² Σ B²)/2` at each of the four boundaries. The two
+`last_losses` are the drops across the damping half steps, and
+`last_vacuum_defect` is the signed physical energy change across the
+intervening Yee step. Its cumulative identity is
+`current_energy + total_loss - initial_energy = total_vacuum_defect`.
+Source work and physical wall power are zero. The undamped scheme's
+modified quadratic is available as a separate diagnostic.
+
+Each binary64 square is split into exact base-`2^24` digits and reduced
+on the device with Int64 atomic additions. The admission bound is at
+most `2*(N+1)` contributions below `2^24` to any one bin. Only the
+fixed-size integer receipt crosses to the host for energy accounting.
+The diagnostic reports the exact maximum node and cell coefficient
+errors separately. `last_materialization_bounds` and its cumulative pair
+bound energy error due to coefficient rounding and field multiplication
+rounding, respectively. Both use the physical energy of the inputs to
+the two damping stages.
+
+Raw and archived schema 3 carries the opening fields and signed energy
+ledger. Restore replays the last two damping stages and the intervening
+Yee update before publishing. Future NVIDIA qualification needs profile
+and energy comparison with the host layer, pulse attenuation, rejected
+candidate rollback, and raw/archive split runs.
