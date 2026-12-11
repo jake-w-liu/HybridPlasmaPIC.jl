@@ -159,19 +159,30 @@ end
 # The exact operators use the stored spacing, so the represented periodic
 # system has period n*Q(dx) on each axis. It equals Q(L) on exactly tiled grids.
 _pyee_period(g::YeeGrid{D}) where {D} = ntuple(d -> g.n[d] * _exact_rational(g.dx[d]), Val(D))
-function _pyee_extended(g::YeeGrid{D}, shape::YeeTriangularCloud) where {D}
-    a, periods = _exact_rational(shape.half_width), _pyee_period(g)
-    return any(d -> _exact_rational(g.L[d]) != periods[d] || 2a > periods[d], 1:D)
+function _pyee_map_widths(f, ::YeeGrid{D}, shape::YeeTriangularCloud) where {D}
+    value = f(shape.half_width)
+    return ntuple(_ -> value, Val(D))
+end
+_pyee_map_widths(f, ::YeeGrid, shape::Tuple) = map(cloud -> f(cloud.half_width), shape)
+
+function _pyee_extended(g::YeeGrid{D}, shape) where {D}
+    a, periods = _pyee_map_widths(_exact_rational, g, shape), _pyee_period(g)
+    return any(d -> _exact_rational(g.L[d]) != periods[d] || 2a[d] > periods[d], 1:D)
 end
 # Stepper admission. The shared fluid-ion owner keeps the strict
 # _pyee_geometry contract. Bounding a by one period is a cost and support
 # policy: the cloud support then spans at most two periods.
-function _pyee_stepper_geometry(g::YeeGrid{D,T}, shape::YeeTriangularCloud) where {D,T}
+function _pyee_stepper_geometry(g::YeeGrid{D,T}, shape) where {D,T}
     _implicit_em_mode(T)
     all(g.periodic) || throw(ArgumentError("compatible implicit Yee requires an all-periodic grid"))
-    a = _exact_rational(shape.half_width)
-    all(P -> 0 < a <= P, _pyee_period(g)) ||
-        throw(ArgumentError("compatible Yee support policy requires 0 < a <= n*dx on every axis"))
+    (shape isa YeeTriangularCloud || (D > 1 && shape isa NTuple{D,YeeTriangularCloud})) ||
+        throw(ArgumentError("compatible Yee requires one triangular cloud or one per tensor axis"))
+    a, periods = _pyee_map_widths(_exact_rational, g, shape), _pyee_period(g)
+    for d = 1:D
+        0 < a[d] <= periods[d] || throw(
+            ArgumentError("compatible Yee requires 0 < half-width <= n*dx on axis $d"),
+        )
+    end
     return nothing
 end
 # Wrap into [0,P) and round once. A rounded value at or above an unrepresentable
@@ -191,14 +202,15 @@ function _pyee_cell_lift(
     return (wrapped = wrapped, lifted = lifted, winding = winding, defect = lifted - ideal)
 end
 function _pyee_configuration(g, shape, c, scalars, controls, constraints, mode, limit, background)
+    width = shape isa YeeTriangularCloud ? shape.half_width : map(cloud -> cloud.half_width, shape)
     configuration = (
         T = typeof(c),
         ncell = g.n,
         L = g.L,
         dx = g.dx,
         periodic = g.periodic,
-        width_type = typeof(shape.half_width),
-        half_width = shape.half_width,
+        width_type = width isa Tuple ? map(typeof, width) : typeof(width),
+        half_width = width,
         c = c,
         species_scalars = Tuple(scalars),
         mobility = :all_mobile,
@@ -950,7 +962,7 @@ function _pyee_commit!(
 end
 
 """
-    ImplicitYeeEMPICStepper(g::YeeGrid, species; shape::YeeTriangularCloud, c=1,
+    ImplicitYeeEMPICStepper(g::YeeGrid, species; shape, c=1,
                             kinematics=:nonrelativistic, background_charge=0, kwargs...)
 
 Synchronous periodic CPU cloud midpoint PIC in one, two or three spatial
@@ -958,7 +970,9 @@ dimensions with three velocity components. Paired orbit current and electric
 gather share exact coefficients. The periodic system uses the exact cell
 period `P = n*dx` on every axis, which may differ from the rounded stored `L`.
 Requires positions in `[0,P)`, cloud half-width `0 < a <= P` on every axis
-and exact neutrality. `background_charge` is an optional fixed
+and exact neutrality. Supply a single `YeeTriangularCloud` for all axes, or in
+2D and 3D a tuple with one `YeeTriangularCloud` per axis.
+`background_charge` is an optional fixed
 signed charge density, either a uniform scalar or an ordinary grid-precision
 array of nodal dual-cell densities. Its exact integral participates in neutrality.
 The orbit integrals retain signed full-period windings in 1D. In 2D and 3D,
@@ -973,7 +987,7 @@ See docs/IMPLICIT_YEE_EM.md for the represented equations and acceptance scope.
 function ImplicitYeeEMPICStepper(
     g::YeeGrid{D,T},
     species;
-    shape::YeeTriangularCloud,
+    shape,
     c = 1,
     kinematics::Symbol = :nonrelativistic,
     background_charge = 0,

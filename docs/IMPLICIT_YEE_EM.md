@@ -23,7 +23,7 @@ archive_run("state.run", state, species; rng_seed = provenance_seed)
 load_archive!(state, species, "state.run")
 ```
 
-Keywords: `shape::YeeTriangularCloud` (required), `c = 1`,
+Keywords: `shape` (required), `c = 1`,
 `kinematics = :nonrelativistic | :relativistic`, `background_charge = 0`,
 `max_orbit_segments` (2D/3D only, default 4096), `constraint_rtol = 256eps(T)`,
 `constraint_atol = 0`, and the shared solver controls listed
@@ -36,7 +36,10 @@ Requirements, all geometries:
   positive `m`, nonnegative weights. Empty populations are allowed (vacuum).
 - Exact neutrality, including any fixed background (below).
 - Positions in `[0, P)` and cloud half-width `0 < a <= P` on every axis, where
-  `P = n*Q(dx)` is the exact cell period.
+  `P = n*Q(dx)` is the exact cell period. One `YeeTriangularCloud` applies
+  the same physical half-width to all axes. In 2D and 3D, a tuple of
+  clouds can set each half-width independently in grid-axis order.
+  Each width retains its own Float32 or Float64 precision.
 - In 1D, `Bx` must be exactly constant (it may be nonzero). Both transverse
   polarizations evolve.
 
@@ -53,9 +56,10 @@ grid with `L=1`, `n=3` has `P = 1 + 2^-25`, so stored `x = 1f0` is admitted.
 
 **Wide clouds.** Half-widths up to one period are admitted (a support and
 cost policy, not a physical limit). The 1D basis sums images `x + k*P` for
-`|k| <= ceil((a+dx)/P)`; the 2D/3D tensor stencils fold support indices
-modulo `n`. Grids with `Q(L) == P` and `a <= P/2` keep their original
-geometry tags; others record `:periodic_folded_cloud_cell_tiling_v1`,
+`|k| <= ceil((a+dx)/P)`; the 2D/3D tensor stencils fold each axis's support
+indices modulo its cell count. Grids with `Q(L) == P` and `a <= P/2`
+on every axis keep their original geometry tags. Extended grids record
+`:periodic_folded_cloud_cell_tiling_v1`,
 `:periodic_planar_tensor_cell_tiling_v1` or
 `:periodic_3d_tensor_cell_tiling_v1`.
 
@@ -120,9 +124,10 @@ without a smaller-step retry.
 ## Planar periodic geometry
 
 ```julia
-g = YeeGrid((16, 8), (1.0, 1.0); boundaries = (:periodic, :periodic))
+g = YeeGrid((16, 8), (1.0, 4.0); boundaries = (:periodic, :periodic))
 state = ImplicitYeeEMPICStepper(g, species;
-    shape = YeeTriangularCloud(physical_half_width), c = light_speed,
+    shape = (YeeTriangularCloud(0.125), YeeTriangularCloud(2.0)),
+    c = light_speed,
     max_orbit_segments = 4096)
 ```
 
@@ -134,9 +139,10 @@ coefficients, and differentiating the charge basis along the path gives the
 backward incidence of the edge basis (discrete continuity).
 
 The orbit integrator splits the straight lifted path at both axes' cloud
-knots and integrates each polynomial segment exactly. `max_orbit_segments`
-bounds segments per particle per residual; exceeding it is a bounded trial
-rejection. The bound is part of the restart configuration.
+knots using each axis's own half-width. It integrates each polynomial segment
+exactly using the same factors in endpoint charge, current and gather.
+`max_orbit_segments` bounds segments per particle per residual. Exceeding
+it rejects the trial. The bound is part of the restart configuration.
 
 Initialization conditions `E` on the deposited charge and checks the seeded
 magnetic forward divergence. Each trial conditions the electric and magnetic
@@ -233,15 +239,22 @@ Integrator `:implicit_periodic_yee_cloud_midpoint`:
 | 1D relativistic | 3 | 7 | 11 / 15 |
 | 2D, either kinematics | 4 | 8 | 12 / 16 |
 | 3D, either kinematics | 5 | 9 | 13 / 17 |
+| 2D, per-axis clouds | 20 | 24 | 28 / 32 |
+| 3D, per-axis clouds | 21 | 25 | 29 / 33 |
 
-A nonzero background adds 4; a grid with `Q(L) != P` or `a > P/2` adds 8
-(no extra state is stored). A zero background uses the base schema.
+A nonzero background adds 4 to the schema. A grid with `Q(L) != P` or
+`a > P/2` on any axis adds 8.
 Restore accepts legacy schema 1 for the matching 1D nonrelativistic base
 configuration with the original short-path policy. Its next checkpoint
 uses schema 2.
 
+An explicit cloud tuple adds 16 to the corresponding 2D or 3D schema. Restore
+requires the same tuple of original half-width types and values in axis order.
+A scalar cloud keeps its original schema and configuration, including when an
+explicit tuple would give it the same physical widths.
+
 The payload stores all six fields, the three interval currents, the exact old
-and new charges, ordered particles, the original width type and value, fixed
+and new charges, ordered particles, the original width types and values, fixed
 geometry/physics/solver policies, clock, history and report. Background
 schemas store the uniform density as exact numerator/denominator strings or
 the nodal profile as little-endian IEEE bytes; the destination must match

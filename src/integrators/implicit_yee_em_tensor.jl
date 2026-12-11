@@ -8,12 +8,20 @@ const _PYEE_ORBIT_RULES = (
     ((989, 5888, -928, 10496, -4540, 10496, -928, 5888, 989), 28350),
 )
 
+function _pyee_tensor_cloud(g, shape)
+    return _pyee_map_widths(g, shape) do width
+        half_width = _exact_rational(width)
+        half_width, 2half_width^2
+    end
+end
+
 # Fold free-space support into the same periodic incidence orientation as Yee.
 # The nodal cloud is the difference of adjacent edge cumulatives. The
 # dimensionless edge mass is their derivative difference before division by h.
-function _pyee_tensor_stencil!(nodes, edges, x, h, n, a, twoa2)
+function _pyee_tensor_stencil!(nodes, edges, x, h, n, cloud)
     empty!(nodes)
     edges === nothing || empty!(edges)
+    a, twoa2 = cloud
     x = mod(x, n * h)
     lo, hi = floor(Int, (x - a) / h), floor(Int, (x + a) / h)
     previous = one(x)
@@ -41,14 +49,13 @@ end
 function _pyee_charge!(out::Array{_PyeeRational,D}, species, g::YeeGrid{D}, shape) where {D}
     Q = _exact_rational
     fill!(out, zero(_PyeeRational))
-    h, a = map(Q, g.dx), Q(shape.half_width)
-    twoa2 = 2a^2
+    h, cloud = map(Q, g.dx), _pyee_tensor_cloud(g, shape)
     nodes = ntuple(_ -> Tuple{Int,_PyeeRational}[], Val(D))
     for ps in species, p in eachindex(ps.weight)
         charge = Q(ps.q) * Q(ps.weight[p])
         iszero(charge) && continue
         for d = 1:D
-            _pyee_tensor_stencil!(nodes[d], nothing, Q(ps.x[d][p]), h[d], g.n[d], a, twoa2)
+            _pyee_tensor_stencil!(nodes[d], nothing, Q(ps.x[d][p]), h[d], g.n[d], cloud[d])
         end
         for row in CartesianIndices(map(length, nodes))
             terms = ntuple(d -> nodes[d][row[d]], Val(D))
@@ -63,7 +70,7 @@ function _pyee_tensor_knots!(knots, x, travel, h, a, limit)
     push!(knots, zero(_PyeeRational), one(_PyeeRational))
     for d in eachindex(travel)
         iszero(travel[d]) && continue
-        for offset in (-a, zero(a), a)
+        for offset in (-a[d], zero(a[d]), a[d])
             start, stop = minmax(x[d] + offset, x[d] + travel[d] + offset)
             # Keep only strict interior crossings. Index arithmetic is unbounded
             # even when a finite particle displacement spans many periods.
@@ -112,12 +119,12 @@ function _pyee_couple_tensor!(
     w::_CompatibleYeeWork{T,D},
     species,
     g::YeeGrid{D,T},
-    shape::YeeTriangularCloud,
+    shape,
     limit::Int,
 ) where {T,D}
     Q = _exact_rational
-    h, a = map(Q, g.dx), Q(shape.half_width)
-    twoa2 = 2a^2
+    h, cloud = map(Q, g.dx), _pyee_tensor_cloud(g, shape)
+    a = map(first, cloud)
     volume = prod(h)
     foreach(a -> fill!(a, zero(_PyeeRational)), (w.exact_current..., w.Ep..., w.Bp...))
     fill!(w.kinematic_bound, zero(_PyeeRational))
@@ -135,7 +142,7 @@ function _pyee_couple_tensor!(
         path_bound = ntuple(d -> abs(charge * w.path_error[d][row]) / h[d], Val(D))
         _pyee_tensor_samples(knots, x, travel, h, a, limit) do position, weight
             for d = 1:D
-                _pyee_tensor_stencil!(nodes[d], edges[d], position[d], h[d], g.n[d], a, twoa2)
+                _pyee_tensor_stencil!(nodes[d], edges[d], position[d], h[d], g.n[d], cloud[d])
             end
             for c = 1:3
                 electric = ntuple(d -> _yee_node(true, c, d) ? nodes[d] : edges[d], Val(D))
