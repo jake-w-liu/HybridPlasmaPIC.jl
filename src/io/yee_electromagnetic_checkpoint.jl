@@ -62,7 +62,9 @@ const _YE_CHECKPOINT_FIELDS = (
 
 function _ye_checkpoint_boundary_policies(st)
     if st._specular !== nothing
-        event = if st.relativistic
+        event = if st.relativistic && _ye_mixed_reflection(st) !== nothing
+            :stationary_relativistic_thermal_flux_single_contact
+        elseif st.relativistic
             _ye_restitution_coefficients(st) === nothing ?
             :stationary_relativistic_specular_single_contact :
             :stationary_relativistic_passive_proper_normal_restitution_single_contact
@@ -299,6 +301,7 @@ end
 function _ye_checkpoint_schema(st)
     if st.relativistic
         st._specular === nothing && return 19
+        _ye_mixed_reflection(st) === nothing || return 22
         return _ye_restitution_coefficients(st) === nothing ? 20 : 21
     end
     # One schema binds every reflecting law to an active layer; the event
@@ -484,7 +487,11 @@ function _ye_validate_specular_checkpoint(
     end
     if receipt isa Union{_YeeEMMultiReflectionReceipt,_YeeEMMixedReflectionReceipt}
         push!(opening_arrays, receipt.contacts, receipt.legs)
-    elseif receipt isa Union{_YeeEMRelativisticSpecularReceipt,_YeeEMRelativisticRestitutionReceipt}
+    elseif receipt isa Union{
+        _YeeEMRelativisticSpecularReceipt,
+        _YeeEMRelativisticRestitutionReceipt,
+        _YeeEMRelativisticThermalReceipt,
+    }
         push!(opening_arrays, receipt.contacts)
     end
     _yee_check_independent_arrays((opening_arrays..., fields.E..., fields.B..., s.last_impulse...))
@@ -533,9 +540,9 @@ function _ye_validate_specular_checkpoint(
     if receipt isa _YeeEMRelativisticSpecularReceipt
         isequal(receipt.wall_momentum, _ye_relativistic_wall_momentum(T, contacts)) ||
             throw(ArgumentError("checkpoint relativistic wall momentum differs on replay"))
-    elseif receipt isa _YeeEMRelativisticRestitutionReceipt
-        isequal(receipt.balance, _ye_relativistic_restitution_balance(st.c, contacts)) ||
-            throw(ArgumentError("checkpoint relativistic restitution transfer differs on replay"))
+    elseif receipt isa Union{_YeeEMRelativisticRestitutionReceipt,_YeeEMRelativisticThermalReceipt}
+        isequal(receipt.balance, _ye_relativistic_contact_balance(st.c, contacts)) ||
+            throw(ArgumentError("checkpoint relativistic contact transfer differs on replay"))
     end
     _yee_candidate_step!(closing, before, st.g, s.last_dt, st.c, impulse)
     transport = nothing
@@ -807,6 +814,8 @@ end
 function _ye_archive_boundary(st::YeeElectromagneticPIC)
     if st.relativistic
         st._specular === nothing && return "closed PEC with event-free relativistic particles"
+        _ye_mixed_reflection(st) === nothing ||
+            return "closed PEC with relativistic Maxwell–Jüttner wall emission"
         return _ye_restitution_coefficients(st) === nothing ?
                "closed PEC with relativistic stationary specular particle walls" :
                "closed PEC with relativistic stationary passive restitution"

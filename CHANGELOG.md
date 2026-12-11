@@ -94,7 +94,8 @@ records which capabilities have test and CI evidence, and the
   and plate, with drift capture and conductive-layer composition (schema 18). [Bounded Yee walls](docs/YEE_TERMINAL_CAPTURE.md)
 - Bounded Yee supports relativistic event-free motion (schema 19), lossless
   specular walls with signed wall momentum (20), and passive restitution
-  with wall heat and rounding work (21). [Bounded Yee walls](docs/YEE_TERMINAL_CAPTURE.md)
+  with wall heat and rounding work (21), plus flux-weighted Maxwell–Jüttner
+  thermal plates (22). [Bounded Yee walls](docs/YEE_TERMINAL_CAPTURE.md)
 - Adaptive composite electrostatics can change multi-affine electrode voltages
   at completed steps and account for conductor work (schema 22). [Adaptive ES](docs/ADAPTIVE_COMPOSITE_ELECTROSTATIC.md)
 - Adaptive Yee EM adds selectable absorbing faces. [Adaptive Yee](docs/ADAPTIVE_YEE_EMPIC.md)

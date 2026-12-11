@@ -528,6 +528,32 @@ Schema 21 replays both kicks, the represented outgoing velocity and current,
 the field and particle endpoint, and the signed wall transfer under the
 configured coefficients. The all-lossless pair uses schema 20.
 
+
+### Relativistic diffuse thermal particles
+
+Use `relativistic=true`, `particle_boundary=:mixed`, and one law per face,
+for example `wall_laws=((law=:thermal, temperature=0.2), :specular)`.
+Supply an integer `wall_seed`. Temperature is a positive scalar energy in
+the stationary plate frame. The dimensionless value for a particle of
+mass `m` is `θ = temperature/(m*c²)`.
+
+The velocity distribution at a thermal plate is the outgoing normal flux of
+the Maxwell–Jüttner momentum density. For `y = γ − 1`, the radial density
+is proportional to `(y²+2y)*exp(-y/θ)`. The sampler draws Gamma shapes 2 and
+3 with probabilities `1/(1+θ)` and `θ/(1+θ)`, respectively, then draws
+the inward hemisphere cosine with density `2μ` and a uniform azimuth.
+The mixture follows by weighting `exp(-γ/θ) d³p` by normal velocity in
+the plate frame. [Relativistic momentum distribution](https://www.cambridge.org/core/journals/journal-of-plasma-physics/article/momentconserving-discontinuous-galerkin-representation-of-the-relativistic-maxwellian-distribution/B5AB4866DF600B066FDE21805DEFCFF4)
+
+Each kick uses the stored subluminal velocity and deposits both drift legs
+through the same wall point. Field source work and signed wall energy
+exchange are separate. A plate can heat or cool the particles. The last
+contact ledger reports ideal heat, signed velocity-rounding work and the
+represented energy and momentum transfer. Schema 22 binds the plate laws
+and seed and replays each contact from the retained opening phase. Hosted
+qualification needs outgoing flux moments, oblique current, thermal-limit
+and range-rejection checks, and raw and archive continuation.
+
 ### Passive normal restitution
 
 For classical motion with `particle_boundary=:specular`, provide

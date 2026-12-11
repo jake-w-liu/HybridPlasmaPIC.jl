@@ -141,7 +141,7 @@ CAP-002 · depends on: [P04](#p04), [P05](#p05) · owners: `src/models/yee_pml.j
 
 CAP-002 · depends on: [P05](#p05), [P06](#p06), [P10](#p10), [P14](#p14), [P31](#p31) · owners: `src/models/yee_electromagnetic_pic.jl`, `src/models/full_pic.jl`, `ext/pencil_empic.jl`
 
-- **Now:** Bounded 1D3V Yee resolves tied and successive captures with live current and plate accounting, composes with scheduled species/plate inflow and the conductive layer, and supports relativistic event-free motion, specular reflection and proper-normal passive restitution. [Capture](YEE_TERMINAL_CAPTURE.md)
+- **Now:** Bounded 1D3V Yee resolves tied and successive captures with live current and plate accounting, composes with scheduled species/plate inflow and the conductive layer, and supports relativistic event-free motion, specular reflection, proper-normal passive restitution and Maxwell–Jüttner thermal walls. [Capture](YEE_TERMINAL_CAPTURE.md)
 - **Deliver:** Compose relativistic and scheduled species, curved material fields, thermal boundaries, domain ownership and device residency with the accepted boundary model.
 - **Close when:** Each supported combination has phase, current, impulse, work and full persistent state; an independent bounded-plasma comparison; whole-operation rejection; rank and device acceptance at matched error.
 

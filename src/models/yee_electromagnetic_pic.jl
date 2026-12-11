@@ -269,6 +269,30 @@ struct _YeeEMRelativisticRestitutionReceipt{T}
     balance::_YeeEMRelativisticRestitutionBalance{T}
 end
 
+const _YeeEMRelativisticThermalContact = @NamedTuple{
+    population::Int,
+    slot::Int,
+    id::UInt64,
+    tag::UInt32,
+    side::Symbol,
+    law::Symbol,
+    elapsed::_YeeLayerQ,
+    incoming::NTuple{3,_YeeLayerQ},
+    outgoing::NTuple{3,_YeeLayerQ},
+    gamma_squared::NTuple{3,_YeeLayerQ},
+    weighted_mass::_YeeLayerQ,
+    position_rounding::_YeeLayerQ,
+}
+
+struct _YeeEMRelativisticThermalReceipt{T}
+    time::T
+    fields::YeeFields{1,T}
+    positions::Vector{Vector{T}}
+    velocities::Vector{NTuple{3,Vector{T}}}
+    contacts::Vector{_YeeEMRelativisticThermalContact}
+    balance::_YeeEMRelativisticRestitutionBalance{T}
+end
+
 const _YeeEMRestitutionContact = @NamedTuple{
     contact::_YeeEMSpecularContact,
     incoming_normal::_YeeLayerQ,
@@ -469,6 +493,29 @@ function _ye_mixed_plate_configuration(::Type{T}, wall_laws, wall_seed) where {T
     return (; laws, seed = nothing)
 end
 
+function _ye_relativistic_thermal_configuration(::Type{T}, wall_laws, seed) where {T}
+    wall_laws isa Tuple{Any,Any} ||
+        throw(ArgumentError("relativistic mixed walls require one law per plate"))
+    laws = map(wall_laws) do law
+        law === :specular && return :specular
+        law isa NamedTuple && length(law) == 2 && get(law, :law, nothing) === :thermal &&
+            haskey(law, :temperature) && law.temperature isa Real || throw(
+                ArgumentError("relativistic mixed plates require :specular or scalar thermal energy"),
+            )
+        temperature = _require_finite_positive_real(
+            "relativistic plate temperature",
+            law.temperature,
+            T,
+        )
+        return (law = :thermal, temperature = temperature)
+    end
+    any(_ye_diffuse_plate, laws) ||
+        throw(ArgumentError("relativistic mixed walls require at least one thermal plate"))
+    seed isa Integer && !(seed isa Bool) ||
+        throw(ArgumentError("a relativistic thermal plate requires integer wall_seed"))
+    return (; laws, seed = _nonnegative_uint64("electromagnetic wall_seed", seed))
+end
+
 function _ye_reflecting_configuration(
     ::Type{T},
     boundary,
@@ -482,6 +529,12 @@ function _ye_reflecting_configuration(
     if boundary === :mixed
         normal_restitution === nothing ||
             throw(ArgumentError("supply restitution coefficients in mixed wall_laws"))
+        if relativistic
+            limit == 1 ||
+                throw(ArgumentError("relativistic mixed walls require max_wall_contacts=1"))
+            mixed = _ye_relativistic_thermal_configuration(T, wall_laws, wall_seed)
+            return _YeeEMReflectingWall(nothing, _YeeEMRelativisticThermalReceipt{T}, limit, mixed)
+        end
         mixed = _ye_mixed_plate_configuration(T, wall_laws, wall_seed)
         return _YeeEMReflectingWall(nothing, _YeeEMMixedReflectionReceipt{T}, limit, mixed)
     end
@@ -552,7 +605,9 @@ and diagnostic is completed before public publication.
 
 `relativistic=true` admits event-free PEC and stationary specular or passive
 restitution walls with synchronized subluminal physical velocities and
-`conductive_layer=nothing`. Both kicks use relativistic Boris. At a passive
+`conductive_layer=nothing`. Relativistic mixed walls use specular reflection
+or a flux-weighted Maxwell–Jüttner law with one scalar thermal energy per
+diffuse plate. Both kicks use relativistic Boris. At a passive
 plate, `normal_restitution` contracts the reversed **normal proper velocity**
 in the stationary wall frame. The ideal tangential proper velocity stays
 fixed. Each marker has at most one strictly interior contact time per step.
@@ -693,9 +748,9 @@ function YeeElectromagneticPIC(
     particle_boundary in (:reject, :terminal_capture, :drift_capture, :open, :specular, :mixed) ||
         throw(ArgumentError("unsupported electromagnetic particle boundary policy"))
     !relativistic ||
-        (particle_boundary in (:reject, :specular) && conductive_layer === nothing) ||
+        (particle_boundary in (:reject, :specular, :mixed) && conductive_layer === nothing) ||
         throw(ArgumentError(
-            "relativistic bounded Yee requires :reject or :specular and no conductive layer",
+            "relativistic bounded Yee requires :reject, :specular or :mixed and no conductive layer",
         ))
     capture_limit = _require_positive_intlike("max_drift_captures", max_drift_captures)
     (particle_boundary in (:drift_capture, :open) || capture_limit == 1) ||
