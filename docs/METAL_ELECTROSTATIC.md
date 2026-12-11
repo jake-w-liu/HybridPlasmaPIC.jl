@@ -52,8 +52,34 @@ deposition can vary in summation order.
 
 `init!` builds the field from the loaded positions. Each step half-kicks `vx`
 in the old field, drifts and wraps positions, deposits charge, solves the new
-field and completes the half-kick. Transverse velocities are carried unchanged.
+field and completes the half-kick. The electric mover keeps transverse velocities unchanged.
 Positions, velocities and fields are synchronized at step boundaries.
+
+## Prescribed velocity bath
+
+Set `velocity_bath=(frequency=0.1f0, temperature=0.02f0, seed=3)` to
+apply a homogeneous Ornstein–Uhlenbeck bath after the final electric kick.
+Use a scalar frequency or a tuple in population order. Each Cartesian
+component is mapped as
+
+```text
+v_after = exp(-frequency*dt)*v_before
+          + sqrt((1-exp(-2*frequency*dt))*temperature/mass)*Z
+```
+
+The device draws independent Gaussian components from a Float32 Box–Muller
+map of Philox words. Each draw is keyed by the seed, initialization epoch,
+completed step, population and bound row. Populations with zero frequency
+and markers with zero weight bypass the bath. At zero temperature the bath
+only damps. A zero-duration step leaves the bath clock and history intact.
+
+The bath acts at fixed positions and keeps the deposited current and Gauss
+field from the preceding electric step. Per-population Float32 reductions
+report signed bath energy and momentum to a Float64 cumulative ledger.
+Explicit diagnostics compute `velocity_bath.last_exact_work` and
+`velocity_bath.last_exact_momentum` from the accepted endpoint velocities
+and remove exact bath work from the particle work residual. The last
+kinetic-energy change covers all three components.
 
 ## Seam current and work
 
@@ -88,9 +114,9 @@ source failures, and a failed step publishes nothing. `step!(st; dt=0)` only
 validates the ready state. `init!` and restore accept changed particle counts.
 
 A successful step swaps live arrays with scratch, so fetch particle and field
-arrays again after stepping. No host transfer happens during stepping;
-`metal_electrostatic_host_snapshot`, the diagnostics and checkpoints transfer on
-request.
+arrays again after stepping. The bath reads only four reduced scalar receipts
+per population during stepping. Particle and field transfers happen on
+explicit snapshots, diagnostics and checkpoints.
 
 ## Checkpoints
 
@@ -101,12 +127,18 @@ load_checkpoint!(st, path)
 load_archive!(st, path)
 ```
 
-The integrator tag is `:metal_electrostatic_d1`; schema 1 is CIC and schema 2 is
-TSC. The payload holds the configuration, clock, particles, current and previous
-fields, previous `vx`, and the last current impulse. The model owns no RNG; the
-archive seed is provenance only. Restore checks the configuration, re-solves
-Gauss from each stored charge on the device and requires it to match the stored
-field before publishing.
+The integrator tag is `:metal_electrostatic_d1`. Schemas 1 and 2 cover ordinary
+CIC and TSC. The payload holds the configuration, clock, particles, current
+and previous fields, previous `vx`, and the last current impulse. Bath
+configurations use schemas 3 and 4. They additionally retain the counter
+epoch and signed ledger, previous transverse velocities, and the longitudinal
+velocity before the last bath. The configuration's bath seed drives Philox.
+The archive seed records provenance.
+
+Restore re-solves Gauss from each stored charge and requires the stored field
+to match. Bath restore also replays the last velocity update and transfer on
+the device before publication. Matching runtime behavior is required for
+bitwise replay.
 
 ## Scope
 

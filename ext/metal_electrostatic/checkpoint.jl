@@ -20,6 +20,8 @@ const _MES_PARTICLE_KEYS = (:x, :v, :weight, :id, :tag, :q, :m)
 
 _mes_schema(::_MES.CIC) = 1
 _mes_schema(::_MES.TSC) = 2
+_mes_schema(st::_ResidentMetalES) =
+    _mes_bath_config(st.configuration) === nothing ? _mes_schema(st.shape) : _mes_schema(st.shape) + 2
 
 function _mes_host_keys(s, expected)
     s isa NamedTuple && keys(s) == expected ||
@@ -43,9 +45,11 @@ function _mes_host_physical(arrays, n; owner = "Metal electrostatic checkpoint")
 end
 
 function _mes_host_state(s, st)
-    _mes_host_keys(s, _MES_PAYLOAD_KEYS)
+    bath_config = _mes_bath_config(st.configuration)
+    keys = bath_config === nothing ? _MES_PAYLOAD_KEYS : (_MES_PAYLOAD_KEYS..., :velocity_bath)
+    _mes_host_keys(s, keys)
     s.integrator === :metal_electrostatic_d1 &&
-        s.schema === _mes_schema(st.shape) &&
+        s.schema === _mes_schema(st) &&
         s.phase === :synchronized_integer ||
         throw(ArgumentError("unsupported Metal electrostatic checkpoint family, schema or phase"))
     cfg = st.configuration
@@ -62,6 +66,13 @@ function _mes_host_state(s, st)
         s.previous_vx isa Vector &&
         length(s.species) == length(s.previous_vx) == length(st.species) ||
         throw(ArgumentError("Metal electrostatic checkpoint population order differs"))
+    bath = bath_config === nothing ? nothing : s.velocity_bath
+    if bath_config !== nothing
+        _mes_host_keys(bath, (:phase, :populations))
+        _mes_validate_bath_phase(bath_config, bath.phase, s.step)
+        bath.populations isa Vector && length(bath.populations) == length(s.species) ||
+            throw(ArgumentError("Metal electrostatic bath checkpoint population order differs"))
+    end
 
     _mes_host_keys(s.fields, (:rho, :Ex))
     _mes_host_keys(s.previous, (:rho, :Ex))
@@ -94,6 +105,23 @@ function _mes_host_state(s, st)
             )
         end
         append!(arrays, (physical..., ps.id, ps.tag))
+        if bath !== nothing
+            pop = bath.populations[i]
+            (pop !== nothing) == _mes_bath_active(bath_config, i) ||
+                throw(ArgumentError("Metal electrostatic bath checkpoint active population differs"))
+            if pop !== nothing
+                _mes_host_keys(pop, (:pre_vx, :previous_transverse))
+                pop.previous_transverse isa NTuple{2,Vector{Float32}} ||
+                    throw(ArgumentError("Metal electrostatic bath previous velocity layout differs"))
+                extra = (pop.pre_vx, pop.previous_transverse...)
+                _mes_host_physical(extra, n)
+                if iszero(s.step)
+                    isequal(extra, ps.v) ||
+                        throw(ArgumentError("unstepped Metal bath velocities differ from loaded state"))
+                end
+                append!(arrays, extra)
+            end
+        end
     end
     if iszero(s.step)
         isequal(s.fields, s.previous) && all(iszero, s.last_impulse) || throw(
@@ -122,6 +150,14 @@ _mes_snapshot_particle(ps) = (
     m = ps.m,
 )
 
+function _mes_snapshot_bath(bath)
+    populations = map(bath.populations) do pop
+        pop === nothing && return nothing
+        return (pre_vx = Array(pop.pre_vx), previous_transverse = map(Array, pop.previous_transverse))
+    end
+    return (phase = bath.phase, populations = populations)
+end
+
 function _mes_snapshot_locked(st, species)
     Metal.device() == st.device || throw(ArgumentError("Metal electrostatic task device differs"))
     return _mes_batch() do
@@ -132,7 +168,7 @@ function _mes_snapshot_locked(st, species)
             throw(ArgumentError("Metal electrostatic runtime provenance is unavailable"))
         s = (
             integrator = :metal_electrostatic_d1,
-            schema = _mes_schema(st.shape),
+            schema = _mes_schema(st),
             configuration = st.configuration,
             phase = :synchronized_integer,
             initialized = st.initialized,
@@ -150,6 +186,7 @@ function _mes_snapshot_locked(st, species)
                 device = string(st.device),
             ),
         )
+        st.bath === nothing || (s = merge(s, (; velocity_bath = _mes_snapshot_bath(st.bath))))
         _mes_host_state(s, st)
         s
     end
@@ -160,6 +197,8 @@ end
 
 Explicitly transfer the synchronized Metal phase and accepted prior fields,
 longitudinal velocities and current impulse to detached CPU arrays.
+The programmed velocity bath also carries its prior transverse state and
+the longitudinal velocity immediately before the bath.
 """
 function _MES.metal_electrostatic_host_snapshot(
     st::_ResidentMetalES,
@@ -211,18 +250,34 @@ function _MES.metal_electrostatic_host_diagnostics(
         _MES.ParticleSet{1,Float32}(r.x, r.v, r.weight, r.id, r.tag, r.q, r.m) for r in s.species
     ]
     kinetic = _MES._kinetic_energy_rational(populations)
-    delta_kinetic = zero(Rational{BigInt})
-    for (ps, previous) in zip(s.species, s.previous_vx)
-        delta_kinetic +=
-            Q(ps.m) * sum(
-                (
-                    Q(ps.weight[i]) * (Q(ps.v[1][i])^2 - Q(previous[i])^2) for
-                    i in eachindex(previous)
-                );
-                init = zero(Rational{BigInt}),
-            ) / 2
+    delta_kinetic = bath_work = zero(Rational{BigInt})
+    bath_momentum = (bath_work, bath_work, bath_work)
+    bath = get(s, :velocity_bath, nothing)
+    for (index, (ps, previous)) in enumerate(zip(s.species, s.previous_vx))
+        saved = bath === nothing ? nothing : bath.populations[index]
+        if saved === nothing
+            increment = sum(eachindex(previous); init = zero(Rational{BigInt})) do i
+                Q(ps.weight[i]) * (Q(ps.v[1][i])^2 - Q(previous[i])^2)
+            end
+            delta_kinetic += Q(ps.m) * increment / 2
+        else
+            opening = (previous, saved.previous_transverse...)
+            staged = (saved.pre_vx, saved.previous_transverse...)
+            mass = Q(ps.m)
+            for i in eachindex(previous)
+                weighted_mass = mass * Q(ps.weight[i])
+                for d = 1:3
+                    after = Q(ps.v[d][i])
+                    before = Q(staged[d][i])
+                    delta_kinetic += weighted_mass * (after^2 - Q(opening[d][i])^2) / 2
+                    bath_work += weighted_mass * (after^2 - before^2) / 2
+                    p = bath_momentum[d] + weighted_mass * (after - before)
+                    bath_momentum = Base.setindex(bath_momentum, p, d)
+                end
+            end
+        end
     end
-    return (
+    result = (
         time = s.time,
         step = s.step,
         phase = s.phase,
@@ -245,10 +300,40 @@ function _MES.metal_electrostatic_host_diagnostics(
         last_particle_work_residual = delta_kinetic - raw_work,
         last_total_energy_change = delta_electric + delta_kinetic,
     )
+    bath === nothing && return result
+    transfer = (last_exact_work = bath_work, last_exact_momentum = bath_momentum)
+    return merge(
+        result,
+        (
+            last_particle_work_residual = delta_kinetic - raw_work - bath_work,
+            velocity_bath = merge(bath.phase, transfer),
+        ),
+    )
 end
 
 _mes_upload(a::Vector{T}) where {T} = Metal.MtlArray{T,1,Metal.PrivateStorage}(a)
 _mes_upload_fields(f) = _MetalESFields(_mes_upload(f.rho), _mes_upload(f.Ex))
+
+function _mes_upload_bath(st, counts, saved)
+    saved === nothing && return nothing
+    bath = _mes_new_bath(_mes_bath_config(st.configuration), counts, saved.phase)
+    for (pop, history) in zip(bath.populations, saved.populations)
+        pop === nothing && continue
+        copyto!(pop.pre_vx, history.pre_vx)
+        foreach(copyto!, pop.previous_transverse, history.previous_transverse)
+    end
+    return bath
+end
+
+function _mes_replay_bath!(st, bath, particles, step)
+    (bath === nothing || iszero(step)) && return nothing
+    counter_step = _MES._counter_cell_word("Metal electrostatic bath step", step, 1)
+    pre_vx = [pop === nothing ? ps.v[1] : pop.pre_vx for (pop, ps) in zip(bath.populations, particles)]
+    work, momentum = _mes_bath_kernels!(st, bath, particles, counter_step, pre_vx, true)
+    isequal(work, bath.phase.last_work) && isequal(momentum, bath.phase.last_momentum) ||
+        throw(ArgumentError("Metal electrostatic bath checkpoint transfer differs on replay"))
+    return nothing
+end
 
 function _mes_restore!(st, species, saved)
     _mes_storage(st, species; bound = false)
@@ -270,6 +355,7 @@ function _mes_restore!(st, species, saved)
         counts = Int[length(ps.weight) for ps in particles]
         motion = map(_mes_motion, counts)
         previous_vx = map(_mes_upload, saved.previous_vx)
+        bath = _mes_upload_bath(st, counts, get(saved, :velocity_bath, nothing))
         fields, previous = _mes_upload_fields(saved.fields), _mes_upload_fields(saved.previous)
         last_impulse = _mes_upload(saved.last_impulse)
         arrays = Any[
@@ -283,7 +369,7 @@ function _mes_restore!(st, species, saved)
             push!(arrays, vx)
             append!(arrays, _mes_arrays(w))
         end
-        _mes_independent(arrays)
+        _mes_independent(_mes_bath_arrays!(arrays, bath))
         fill!(st.flag, UInt32(0))
         _mes_validate_particles(st, particles)
         n = only(st.configuration.n)
@@ -304,6 +390,7 @@ function _mes_restore!(st, species, saved)
             _mes_launch!(st, _mes_check_field_phase!, n, phase.Ex, replay)
         end
         _mes_ready!(st, "restored state")
+        _mes_replay_bath!(st, bath, particles, saved.step)
         binding = [_mes_binding(ps) for ps in particles]
         (;
             fields,
@@ -311,6 +398,7 @@ function _mes_restore!(st, species, saved)
             candidate = st.fields,
             previous_vx,
             motion,
+            bath,
             last_impulse,
             counts,
             binding,

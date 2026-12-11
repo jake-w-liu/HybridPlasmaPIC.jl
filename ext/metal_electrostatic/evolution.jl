@@ -3,6 +3,7 @@ const _MESF = Metal.MtlArray{Float32,1,Metal.PrivateStorage}
 const _MESI = Metal.MtlArray{UInt64,1,Metal.PrivateStorage}
 const _MEST = Metal.MtlArray{UInt32,1,Metal.PrivateStorage}
 const _MESFlag = Metal.MtlArray{UInt32,1,Metal.SharedStorage}
+const _MESSharedF = Metal.MtlArray{Float32,1,Metal.SharedStorage}
 const _MESParticle = _MES.ParticleSet{1,Float32,_MESF,_MESF,_MESF,_MESI,_MEST}
 const _MESBinding = Tuple{_MESF,_MESF,_MESF,_MESF,_MESF,_MESI,_MEST}
 const _MES_GRID_LIMIT = 1 << 23
@@ -19,6 +20,8 @@ struct _MetalESMotion
     vx::_MESF
 end
 
+include("velocity_bath.jl")
+
 mutable struct _ResidentMetalES{C,D,S<:_MESShape} <: _MES.MetalElectrostaticStepper
     const configuration::C
     const device::D
@@ -31,6 +34,7 @@ mutable struct _ResidentMetalES{C,D,S<:_MESShape} <: _MES.MetalElectrostaticStep
     candidate::_MetalESFields
     previous_vx::Vector{_MESF}
     motion::Vector{_MetalESMotion}
+    bath::Union{Nothing,_MetalESBath}
     last_impulse::_MESF
     candidate_impulse::_MESF
     const work::_MESF
@@ -98,7 +102,7 @@ function _mes_half_kick(q, m, h)
 end
 
 function _mes_storage_leaf(a, n, dev; owner = "Metal electrostatic")
-    a isa Union{_MESF,_MESI,_MEST,_MESFlag} && a.offset == 0 ||
+    a isa Union{_MESF,_MESI,_MEST,_MESFlag,_MESSharedF} && a.offset == 0 ||
         throw(ArgumentError("$owner requires ordinary offset-zero Metal vectors"))
     axes(a, 1) == Base.OneTo(n) ||
         throw(DimensionMismatch("$owner device leaf has incorrect shape"))
@@ -132,7 +136,7 @@ function _mes_owned(st)
         push!(arrays, previous)
         append!(arrays, _mes_arrays(motion))
     end
-    return arrays
+    return _mes_bath_arrays!(arrays, st.bath)
 end
 
 function _mes_storage(st, species; bound = true)
@@ -172,6 +176,7 @@ function _mes_storage(st, species; bound = true)
             _mes_storage_leaf(a, bound ? n : length(a), st.device)
         end
     end
+    _mes_bath_storage(st, st.counts, bound)
     n = only(st.configuration.n)
     for a in (
         _mes_arrays(st.fields)...,
@@ -264,6 +269,7 @@ function _MES.metal_electrostatic_stepper(
     dt::Real,
     background_charge::Real = 0,
     shape = _MES.CIC(),
+    velocity_bath = nothing,
 )
     length(n) == length(L) == 1 && n[1] isa Integer && L[1] isa Float32 ||
         throw(ArgumentError("Metal electrostatic needs one integer count and Float32 length"))
@@ -315,6 +321,8 @@ function _MES.metal_electrostatic_stepper(
         source_policy = _mes_source_policy(shape),
         arithmetic = :native_normal_or_zero,
     )
+    bath = _mes_bath_configuration(velocity_bath, h, owners)
+    bath === nothing || (configuration = merge(configuration, (; velocity_bath = bath)))
     st = _ResidentMetalES(
         configuration,
         dev,
@@ -327,6 +335,7 @@ function _MES.metal_electrostatic_stepper(
         _mes_fields(count),
         map(_mes_float, counts),
         map(_mes_motion, counts),
+        _mes_new_bath(bath, counts),
         _mes_float(count),
         _mes_float(count),
         _mes_float(padded),
@@ -367,6 +376,12 @@ end
 function _mes_boundary!(st, species)
     _mes_storage(st, species)
     _mes_phase(st.initialized, st.time, st.step, st.last_dt, st.configuration.dt)
+    bath = st.bath
+    _mes_validate_bath_phase(
+        _mes_bath_config(st.configuration),
+        bath === nothing ? nothing : bath.phase,
+        st.step,
+    )
     fill!(st.flag, UInt32(0))
     _mes_validate_particles(st, species)
     _mes_launch!(st, _mes_validate_fields!, only(st.configuration.n), _mes_arrays(st.fields))
@@ -433,6 +448,7 @@ function _mes_commit!(st, prepared)
     end
     st.fields, st.previous, st.candidate = prepared.fields, prepared.previous, prepared.candidate
     st.previous_vx, st.motion = prepared.previous_vx, prepared.motion
+    st.bath = prepared.bath
     st.last_impulse, st.candidate_impulse = prepared.last_impulse, st.last_impulse
     st.counts, st.binding = prepared.counts, prepared.binding
     st.time, st.step, st.last_dt = prepared.time, prepared.step, prepared.last_dt
@@ -448,11 +464,19 @@ function _MES.init!(st::_ResidentMetalES, species::AbstractVector = st.species)
             counts = Int[length(ps.weight) for ps in species]
             motion, previous_vx = map(_mes_motion, counts), map(_mes_float, counts)
             previous = _mes_fields(only(st.configuration.n))
+            cfg = _mes_bath_config(st.configuration)
+            phase = if st.bath === nothing
+                nothing
+            else
+                epoch = st.bath.phase.epoch
+                _mes_zero_bath(st.initialized ? Base.checked_add(epoch, one(UInt64)) : epoch)
+            end
+            bath = _mes_new_bath(cfg, counts, phase)
             arrays = Any[_mes_owned(st)..., _mes_arrays(previous)..., previous_vx...]
             for w in motion
                 append!(arrays, _mes_arrays(w))
             end
-            _mes_independent(arrays)
+            _mes_independent(_mes_bath_arrays!(arrays, bath))
             fill!(st.flag, UInt32(0))
             _mes_validate_particles(st, species)
             fields = st.candidate
@@ -462,6 +486,7 @@ function _MES.init!(st::_ResidentMetalES, species::AbstractVector = st.species)
             for (v, ps) in zip(previous_vx, species)
                 copyto!(v, ps.v[1])
             end
+            _mes_bath_seed!(bath, species)
             last_impulse = st.candidate_impulse
             fill!(last_impulse, 0.0f0)
             binding = [_mes_binding(ps) for ps in species]
@@ -472,6 +497,7 @@ function _MES.init!(st::_ResidentMetalES, species::AbstractVector = st.species)
                 candidate = st.fields,
                 previous_vx,
                 motion,
+                bath,
                 last_impulse,
                 counts,
                 binding,
@@ -545,10 +571,11 @@ function _MES.step!(
                     n,
                 )
             end
-            _mes_ready!(st, "drift, deposition, Gauss scan or final kick")
-            binding = [
-                (w.x, w.vx, ps.v[2], ps.v[3], ps.weight, ps.id, ps.tag) for
-                (ps, w) in zip(species, st.motion)
+            bath = _mes_advance_bath(st, species, step, st.bath)
+            bath === nothing && _mes_ready!(st, "drift, deposition, Gauss scan or final kick")
+            binding = _MESBinding[
+                (w.x, _mes_finish_velocity(ps, w, st.bath, i)..., ps.weight, ps.id, ps.tag) for
+                (i, (ps, w)) in enumerate(zip(species, st.motion))
             ]
             previous_vx = [ps.v[1] for ps in species]
             motion =
@@ -559,6 +586,7 @@ function _MES.step!(
                 candidate = st.previous,
                 previous_vx,
                 motion,
+                bath,
                 last_impulse = I,
                 counts = st.counts,
                 binding,
