@@ -3,7 +3,8 @@
 [`OpenHallHybrid`](OPEN_HALL_HYBRID.md) uses isothermal electrons by
 default. Evolving electrons carry scalar pressure for an ideal massless gas
 and support interior conduction and heat exchange through the two open x faces.
-The planar adiabatic policy also admits cold electron pressure.
+The planar donor policy admits cold electron pressure, including with
+insulated scalar heat diffusion.
 
 ```julia
 physics = HybridModel(EvolvingElectrons(5 / 3); η = 0, ηH = 0, de2 = 0)
@@ -25,7 +26,7 @@ Thermal keywords of the constructor:
 | `pe` | Initial pressure array. Fill `model.fields.pe` before `init!` to set it directly |
 | `electron_inflow_pressure` | `(left, right)` inlet pressures |
 | `electron_pressure_transport` | `nothing` for the positive-pressure RK4 policy, or `:planar_donor` for nonnegative pressure |
-| `electron_conductivity` | Interior conduction: scalar, D-tuple or named tuple (below) |
+| `electron_conductivity` | Interior conduction as a scalar, D-tuple or named tuple. Planar donor pressure accepts an active scalar |
 | `electron_thermal_bath` | `(left, right)` face heat policy ([Boundary heat](#boundary-heat)) |
 | `electron_temperature_relaxation` | Volumetric thermostat `(rate=ν, temperature=Θref)` |
 | `pressure_rtol`, `pressure_atol` | Controller tolerances; defaults `sqrt(eps(T))` and `0` |
@@ -106,9 +107,9 @@ compression, and a stationary velocity leaves the opening pressure intact.
 
 Set `electron_pressure_transport=:planar_donor` with `EvolvingElectrons` on
 a mixed grid shaped `(nx,1)` or `(nx,1,1)`. Initial and inlet pressures may
-be zero. Density must still meet the ordinary positive floor admission.
-This adiabatic policy requires interior conduction, face heat and the
-volumetric thermostat to be disabled.
+be zero. Density must still meet the ordinary positive floor admission. A scalar
+`electron_conductivity` adds insulated Fourier diffusion. Keep face heat
+and the volumetric thermostat disabled for this pressure policy.
 
 The singleton derivatives are exactly zero. Thus `Jx=0`, and the electron
 normal velocity is the longitudinal ion velocity accepted at the previous
@@ -136,6 +137,46 @@ A coupled cold-front policy on grids with resolved transverse axes still
 needs a matched pressure force for that graph and a coupled stage work
 law.
 
+### Insulated scalar diffusion on the planar grid
+
+Set `electron_conductivity=κ` to a positive constant. The existing SBP
+node volume is `Vᵢ=A Hᵢ`, where `A` is the transverse area. The normalized
+electron charge magnitude is one, so the opening ion charge deposit is
+the electron number density `nᵢ`. Each internal x face has conductance
+`K=κ A/dx`. With nodal internal energy `Uᵢ=Vᵢpᵢ/(γ−1)`, its temperature
+is `Θᵢ=Uᵢ/Cᵢ` for fixed heat capacity `Cᵢ=Vᵢnᵢ/(γ−1)`. Thus `Cᵢ` has units
+of energy per temperature and the face power `K(Θᵢ−Θᵢ₊₁)` has units of
+energy per time.
+
+Each SSP Euler leg transfers `δ K(Θᵢ−Θᵢ₊₁)` from node i to node i+1.
+The amount is subtracted at one endpoint and added at the other.
+The transfer is well-defined when one or both endpoints are cold.
+There is no conductive transfer through the two open x faces.
+
+Let `mᵢ` be the number of internal faces at node i. The combined row
+admission for each leg is
+
+```text
+δ [(Oᵢ + (γ−1) max(Dᵢ,0))/Vᵢ + mᵢ K/Cᵢ] ≤ 1
+```
+
+where `Oᵢ` and `Dᵢ` come from the donor transport. This sufficient bound
+makes the joint Euler update's center coefficient and all inputs
+nonnegative in exact arithmetic. Each coarse and fine pressure trial
+uses the same frozen density and includes both transport and diffusion.
+The pressure discrepancy gate compares the joint endpoints. Only the
+accepted fine SSP stages enter the thermal and face heat receipts.
+
+`electron_pressure.conduction.history` stores exact heat transferred in
+each direction on every internal face. The `last` and `cumulative`
+summaries give signed `face_transfer` (positive to the right), positive
+`nodal_heating` and `nodal_cooling`, and their signed `nodal_net_heat`.
+Both directional transfers are retained if the heat flux reverses within
+a step. The sum of nodal heat gains equals the sum of losses. Pressure
+rounding is included in the common signed `rk_defect`. The cold policy
+accounts for energy. It carries no entropy receipt because a warm-to-cold
+face has singular reciprocal-temperature entropy production.
+
 ## Thermal ledger and restart
 
 `electron_pressure.history` holds `last` and `cumulative` exact ledgers with
@@ -157,12 +198,14 @@ Checkpoints and archives store the thermal configuration, pressure and its
 histories. Restore checks pressure admission and the thermal balances
 before publishing. The planar donor payload also stores the opening
 pressure and frozen longitudinal velocity of the latest accepted step.
-Restore replays the accepted subdivision's pressure trials and checks the
-endpoint, pressure tolerance and work receipt. The first matching schema
-in the table applies.
+With active scalar heat it also stores the opening density. Restore
+replays the accepted subdivision and checks the endpoint, pressure
+tolerance and thermal work, including both directions of face heat when
+present. The first matching schema in the table applies.
 
 | Configuration | CIC | TSC |
 |---|---|---|
+| Planar donor pressure with scalar diffusion | 67 | 74 |
 | Planar adiabatic donor pressure | 66 | 73 |
 | Finite-capacity Robin face | 21 | 22 |
 | Saturated field-aligned conduction | 19 | 20 |
@@ -176,8 +219,9 @@ in the table applies.
 | Evolving pressure, no conduction or face heat | 2 | 9 |
 | Isothermal | 1 | 8 |
 
-An active volumetric thermostat adds 32 to the selected evolving-pressure
-schema and saves its signed work history. The general restart contract is in [Open Hall hybrid](OPEN_HALL_HYBRID.md).
+Zero conductivity selects the adiabatic donor schema for planar pressure.
+An active volumetric thermostat adds 32 to the selected centered
+evolving-pressure schema and saves its signed work history. The general restart contract is in [Open Hall hybrid](OPEN_HALL_HYBRID.md).
 
 ## Volumetric temperature relaxation
 
@@ -207,14 +251,15 @@ storage receipt. For finite-capacity Robin faces, thermostat energy
 comes from or goes to the external volumetric reservoir. The finite
 face bath still receives only its reciprocal face work.
 
-The thermostat uses the positive-pressure RK4 policy. Combining heat
-sources with the planar donor policy requires a positive source stage
-and an entropy law defined at zero temperature.
+The thermostat uses the positive-pressure RK4 policy. A planar donor
+thermostat would require a positivity-preserving source stage and an
+entropy law defined at zero temperature.
 
 ## Insulated conductive heat flux
 
-Set `electron_conductivity` to a positive scalar for isotropic diffusion, or a
-tuple of D nonnegative coefficients in grid-axis order, e.g.
+For the centered pressure policy, set `electron_conductivity` to a
+positive scalar for isotropic diffusion, or a tuple of D nonnegative
+coefficients in grid-axis order, e.g.
 `(0.01, 0.01, 0.10)` in 3D. Zero, an all-zero tuple or omission disables it.
 With `Θ = p/n` at the stage pressure and frozen density, the law is
 `q[d] = −κ[d] ∂_d Θ`.
@@ -406,7 +451,9 @@ runs the native-pencil controller with evolving pressure and an affine
 prescribed face flux. The other serial thermal forms (Robin and prescribed
 faces including the finite reservoir, scalar and fixed-axis conduction)
 still need runtime qualification. The standalone and coupled planar
-warm/cold paths need independent pressure and work comparisons. The
-coupled case also needs ion-force, checkpoint replay and controller
-rollback checks. Coupled cold fronts with resolved transverse axes,
-cold heat exchange and sheath laws remain open.
+warm/cold paths need independent pressure and work comparisons. A
+stationary planar state with one cold node next to a warm node gives a
+direct scalar diffusion and pairwise heat oracle. The coupled cases also
+need ion-force, checkpoint replay and controller rollback checks.
+Coupled cold fronts with resolved transverse axes, cold boundary heat,
+cold state-dependent conduction and sheath laws remain open.

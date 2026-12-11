@@ -44,31 +44,63 @@ function _open_hall_pressure_transport_geometry(op::MixedShockOperators{D}, velo
     return (; volume, net_flow, outgoing, interior, boundary)
 end
 
-function _open_hall_pressure_transport_euler(energy, geometry, gamma_minus_one, inflow, h)
+_open_hall_planar_diffuse!(candidate, energy, ::Nothing) = nothing
+
+function _open_hall_planar_diffuse!(candidate, energy, conductance_step)
+    transfers = Vector{_OpenHallQ}(undef, length(energy) - 1)
+    left = conductance_step[1] * energy[1]
+    for i in eachindex(transfers)
+        j = i + 1
+        right = conductance_step[j] * energy[j]
+        heat = left - right
+        transfers[i] = heat
+        if !iszero(heat)
+            candidate[i] -= heat
+            candidate[j] += heat
+        end
+        left = right
+    end
+    return transfers
+end
+
+function _open_hall_planar_heat_receipt(a, b, c, d)
     z = zero(_OpenHallQ)
-    density = map(/, energy, geometry.volume)
+    forward = map(a, b, c, d) do e, f, g, h
+        (max(e, z) + max(f, z) + max(g, z)) / 3 + max(h, z)
+    end
+    backward = map(a, b, c, d) do e, f, g, h
+        -(min(e, z) + min(f, z) + min(g, z)) / 3 - min(h, z)
+    end
+    return _OpenHallPlanarHeatLedger(forward, backward)
+end
+
+function _open_hall_pressure_transport_euler(
+    energy, geometry, gamma_minus_one, inflow, h, conductance_step,
+)
+    z = zero(_OpenHallQ)
+    energy_density = map(/, energy, geometry.volume)
     # Compression uses the same oriented volume flows as transport.
     candidate = map(
         (u, e, net) -> u - h * gamma_minus_one * e * net,
         energy,
-        density,
+        energy_density,
         geometry.net_flow,
     )
     gradient_work = z
     for (i, j, flow) in geometry.interior
         amount = h * flow
-        transfer = amount * (flow > 0 ? density[i] : density[j])
+        transfer = amount * (flow > 0 ? energy_density[i] : energy_density[j])
         candidate[i] -= transfer
         candidate[j] += transfer
-        gradient_work += amount * gamma_minus_one * (density[j] - density[i])
+        gradient_work += amount * gamma_minus_one * (energy_density[j] - energy_density[i])
     end
     inlet_work = outward_enthalpy = (z, z)
     for (i, side, flow) in geometry.boundary
         amount = h * flow
-        donor = flow > 0 ? density[i] : inflow[side]
+        donor = flow > 0 ? energy_density[i] : inflow[side]
         transfer = amount * donor
         candidate[i] -= transfer
-        pressure_correction = amount * gamma_minus_one * (donor - density[i])
+        pressure_correction = amount * gamma_minus_one * (donor - energy_density[i])
         inlet_work = Base.setindex(inlet_work, inlet_work[side] + pressure_correction, side)
         enthalpy = (1 + gamma_minus_one) * transfer
         outward_enthalpy = Base.setindex(
@@ -77,11 +109,12 @@ function _open_hall_pressure_transport_euler(energy, geometry, gamma_minus_one, 
             side,
         )
     end
+    transfers = _open_hall_planar_diffuse!(candidate, energy, conductance_step)
     all(>=(z), candidate) ||
         throw(ArgumentError("open Hall donor pressure stage left the nonnegative energy domain"))
     sum(candidate) - sum(energy) == gradient_work + sum(inlet_work) - sum(outward_enthalpy) ||
         throw(ArgumentError("open Hall donor pressure stage does not close exact enthalpy work"))
-    return (; energy = candidate, gradient_work, inlet_work, outward_enthalpy)
+    return (; energy = candidate, gradient_work, inlet_work, outward_enthalpy, transfers)
 end
 
 """
@@ -157,22 +190,30 @@ function open_hall_pressure_transport(
 end
 
 function _open_hall_pressure_transport_step(
-    op::MixedShockOperators{D,T}, pressure, h, gamma, inflow, geometry,
+    op::MixedShockOperators{D,T}, pressure, h, gamma, inflow, geometry, diffusion = nothing,
 ) where {D,T}
     Q = _exact_rational
     z = zero(_OpenHallQ)
     gamma_minus_one = Q(gamma) - 1
     half = Q(h) / 2
-    admitted = all(eachindex(geometry.volume)) do i
+    conductance_step = diffusion === nothing ? nothing : map(rate -> half * rate, diffusion)
+    count = length(geometry.volume)
+    admitted = all(1:count) do i
+        volume = geometry.volume[i]
         expansion = max(geometry.net_flow[i], z)
-        drain = geometry.outgoing[i] + gamma_minus_one * expansion
-        half * drain <= geometry.volume[i]
+        drain = half * (geometry.outgoing[i] + gamma_minus_one * expansion)
+        if conductance_step !== nothing
+            neighbors = Int(i > 1) + Int(i < count)
+            drain += neighbors * conductance_step[i] * volume
+        end
+        drain <= volume
     end
     admitted || throw(_OpenHallRetry(:donor_transport_bound, h))
 
     opening = map((p, v) -> Q(p) * v / gamma_minus_one, pressure, geometry.volume)
-    stage(energy) =
-        _open_hall_pressure_transport_euler(energy, geometry, gamma_minus_one, inflow, half)
+    stage(energy) = _open_hall_pressure_transport_euler(
+        energy, geometry, gamma_minus_one, inflow, half, conductance_step,
+    )
     a = stage(opening)
     b = stage(a.energy)
     c = stage(b.energy)
@@ -201,7 +242,7 @@ function _open_hall_pressure_transport_step(
     final = _open_hall_electron_internal(op, gamma, result)
     ledger = _OpenHallThermalLedger(final - initial, work, enthalpy, z, final - initial - ideal_change)
     _open_hall_thermal_ledger_valid(ledger)
-    return (
+    output = (
         pressure = result,
         dt = h,
         energy_before = initial,
@@ -210,4 +251,7 @@ function _open_hall_pressure_transport_step(
         gradient_work = gradient,
         inlet_pressure_work = inlet_work,
     )
+    diffusion === nothing && return output
+    conduction = _open_hall_planar_heat_receipt(a.transfers, b.transfers, c.transfers, d.transfers)
+    return merge(output, (; conduction))
 end

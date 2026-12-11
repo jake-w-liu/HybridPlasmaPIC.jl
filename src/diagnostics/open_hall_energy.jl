@@ -88,6 +88,24 @@ function _open_hall_interval_value(::Type{T}, interval) where {T}
     return isfinite(lower) && isequal(lower, upper) ? lower : nothing
 end
 
+function _open_hall_planar_heat_summary(ledger::_OpenHallPlanarHeatLedger)
+    net = map(-, ledger.forward, ledger.backward)
+    heating = zeros(_OpenHallQ, length(net) + 1)
+    cooling = zeros(_OpenHallQ, length(heating))
+    for i in eachindex(net)
+        heating[i] += ledger.backward[i]
+        heating[i+1] += ledger.forward[i]
+        cooling[i] += ledger.forward[i]
+        cooling[i+1] += ledger.backward[i]
+    end
+    return (
+        face_transfer = net,
+        nodal_heating = heating,
+        nodal_cooling = cooling,
+        nodal_net_heat = map(-, heating, cooling),
+    )
+end
+
 """
     open_hall_diagnostics(model, species=model.owners)
 
@@ -204,6 +222,18 @@ function open_hall_diagnostics(st::OpenHallHybrid{D,T}, species = st.owners) whe
         work = _open_hall_conduction(st)
         work === nothing && return merge(result, (electron_pressure = pressure,))
         receipt = deepcopy(work.history[])
+        if work isa _OpenHallPlanarConduction
+            z = zero(_OpenHallQ)
+            conduction = (
+                policy = _open_hall_conductive_policy(work),
+                coefficient = work.coefficient,
+                outward_conductive_heat = (z, z),
+                history = receipt,
+                last = _open_hall_planar_heat_summary(receipt.last),
+                cumulative = _open_hall_planar_heat_summary(receipt.cumulative),
+            )
+            return merge(result, (electron_pressure = merge(pressure, (; conduction)),))
+        end
         conduction = (
             coefficient = work.coefficient,
             outward_conductive_heat = (zero(_OpenHallQ), zero(_OpenHallQ)),

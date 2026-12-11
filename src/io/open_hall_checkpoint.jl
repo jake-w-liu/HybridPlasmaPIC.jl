@@ -142,6 +142,17 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
         s.last_report,
         outward_heat,
     )
+    conduction = _open_hall_conduction(st)
+    conduction_history = get(s, :conduction_history, nothing)
+    if conduction !== nothing
+        _open_hall_validate_conduction_history(conduction, conduction_history, s.step, st.op)
+    elseif conduction_history !== nothing
+        throw(
+            ArgumentError(
+                "open Hall checkpoint without interior conduction carries diffusion history",
+            ),
+        )
+    end
     s.floor_count isa Int && s.floor_count == 0 ||
         throw(ArgumentError("open Hall checkpoint requires an inactive density floor"))
 
@@ -187,6 +198,7 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
         s.species,
         profiles...,
         _open_hall_planar_arrays(planar_witness)...,
+        _open_hall_planar_heat_arrays(conduction_history)...,
         field_arrays...,
         _open_hall_particle_arrays(populations)...,
         _open_hall_checkpoint_source_arrays(s.source)...,
@@ -228,7 +240,10 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
             bath_history,
             thermostat_history,
         )
-        _open_hall_replay_planar_pressure(st, planar_witness, fields.pe, s.last_dt, s.last_report, s.thermal_history)
+        _open_hall_replay_planar_pressure(
+            st, planar_witness, fields.pe, s.last_dt, s.last_report, s.thermal_history,
+            conduction_history,
+        )
         _open_hall_complete_fields!(st, fields)
         for name in (:E, :J, :gradp, :ninv)
             isequal(getproperty(fields, name), getproperty(s.fields, name)) || throw(
@@ -237,16 +252,6 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
                 ),
             )
         end
-    end
-    conduction_history = get(s, :conduction_history, nothing)
-    if _open_hall_conduction(st) !== nothing
-        _open_hall_validate_conduction_history(conduction_history, s.step)
-    elseif conduction_history !== nothing
-        throw(
-            ArgumentError(
-                "open Hall checkpoint without interior conduction carries diffusion history",
-            ),
-        )
     end
     _open_hall_direct_state(st, fields.B)
     return populations, fields

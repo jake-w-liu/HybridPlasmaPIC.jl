@@ -74,8 +74,9 @@ is a first-order Lie map:
    The default evolving closure advances pressure in the same stages
    with electron enthalpy inflow and outflow. The
    [planar donor option](OPEN_HALL_EVOLVING_PRESSURE.md#coupled-planar-warmcold-pressure)
-   uses adiabatic SSP stages with the accepted longitudinal velocity
-   held fixed over the field macro step.
+   uses donor SSP stages with the accepted longitudinal velocity and
+   density held fixed over the field macro step. It supports insulated
+   scalar diffusion at nonnegative pressure.
 2. Complete E from the accepted B and the same frozen moments. Gather at the
    old positions and apply the Boris velocity map for the whole duration.
 3. Transport at the post-kick velocity. The first x-face crossing is absorbed
@@ -155,6 +156,7 @@ The payload schema depends on the shape and thermal policy
 | Flux-limited field-aligned conduction (`electron_mass`, `alpha`) | 19 | 20 |
 | Finite-capacity Robin bath | 21 | 22 |
 | Planar adiabatic donor pressure | 66 | 73 |
+| Planar donor pressure with scalar diffusion | 67 | 74 |
 
 When policies combine, a finite-capacity bath takes precedence, followed by
 flux-limited conduction, relaxing Robin, affine heat, aligned conduction,
@@ -172,7 +174,7 @@ configurations are rejected; there is no migration. Restore validates the
 loaded fields, density floor, Bx = 0, direct constraints, pressure
 admission and heat histories before preparing replacements. The planar
 donor policy also replays the latest pressure step from its saved opening
-witness. Restore publishes fields, particles, source state and clocks
+witness, including face heat when scalar diffusion is active. Restore publishes fields, particles, source state and clocks
 together. A rejected restore leaves public state unchanged.
 
 ## Tests

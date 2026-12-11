@@ -37,6 +37,8 @@ records which capabilities have test and CI evidence, and the
   with signed work (schema offset +32). Native MPI also owns thermostat profiles and signed
   work (+512). Warm/cold pressure transport couples to serial open Hall PIC
   in planar geometry with singleton transverse axes (CIC schema 66, TSC 73).
+  The same pressure stages support insulated scalar heat diffusion through
+  cold nodes with exact face receipts and latest-interval replay (67/74).
   The standalone pressure step also adds positive donor
   stages and exact enthalpy work. [Open Hall](docs/OPEN_HALL_HYBRID.md) · [Evolving pressure](docs/OPEN_HALL_EVOLVING_PRESSURE.md)
 - Adaptive Yee hybrid: field-aligned thermal transport and per-leaf
