@@ -127,7 +127,7 @@ function toroidal_annulus_diagnostics(
             cumulative_stage_defect = deepcopy(st.stage_defect),
             cumulative_rk_defect = deepcopy(st.rk_defect),
             accounting_defect = energy - st.initial_energy + st.outward_work - st.controller_work - _tah_material_energy(material) -
-                                st.stage_defect - st.rk_defect,
+                                _tah_ion_rf_stored(st.ion_rf_phase) - st.stage_defect - st.rk_defect,
             physical_volume = volume,
             represented_nominal_volume = nominal,
             quadrature_volume_defect = volume - nominal,
@@ -183,6 +183,9 @@ function toroidal_annulus_diagnostics(
         if st.pressure_bath !== nothing
             bath = _tah_pressure_bath_diagnostics(st, energy, material)
             result = merge(result, (pressure_bath = deepcopy(bath),))
+        end
+        if st.ion_rf_heating !== nothing
+            result = merge(result, (ion_rf_heating = deepcopy(_tah_ion_rf_diagnostics(st)),))
         end
         heat = st.rf_heating
         heat === nothing && return result
@@ -255,7 +258,8 @@ function _tah_pressure_bath_diagnostics(st, plasma_energy, material)
     combined_initial = st.initial_energy + sum(initial)
     external_controller = st.controller_work - sum(cumulative)
     defect = combined_energy - combined_initial + st.outward_work - external_controller -
-             _tah_material_energy(material) - st.stage_defect - st.rk_defect
+             _tah_material_energy(material) - _tah_ion_rf_stored(st.ion_rf_phase) -
+             st.stage_defect - st.rk_defect
     return (
         initial_energy = initial,
         remaining_energy = phase.energy,
@@ -266,6 +270,46 @@ function _tah_pressure_bath_diagnostics(st, plasma_energy, material)
         combined_initial_energy = combined_initial,
         cumulative_external_controller_work = external_controller,
         combined_accounting_defect = defect,
+    )
+end
+
+function _tah_ion_rf_diagnostics(st)
+    heat, phase = st.ion_rf_heating, st.ion_rf_phase
+    exposure = _tah_rf_delivered_exposure(heat, st.time, phase.elapsed)
+    increment = _tah_rf_interval_exposure(heat, st.time, st.last_dt, phase.elapsed, phase.opening)
+    last, total = phase.last_work, _tah_ion_rf_total(phase)
+    unabsorbed = heat.launch_power - heat.annulus_power - heat.outside_power
+    partition(amount) = (
+        launched = amount * heat.launch_power,
+        mapped_absorption = amount * heat.annulus_power,
+        outside_absorption = amount * heat.outside_power,
+        unabsorbed_residual = amount * unabsorbed,
+    )
+    receipt(work) = (
+        ideal = work.ideal,
+        stored = work.stored,
+        storage_residual = work.stored - work.ideal,
+        cartesian_momentum_residual = work.momentum,
+    )
+    limit = heat.exposure_limit
+    return (
+        population = heat.population,
+        ray_species = heat.ray_species,
+        deposition_scale = heat.calibration,
+        gain_one_launch_power = heat.launch_power,
+        gain_one_node_power = heat.node_power,
+        pending_energy = phase.pending,
+        total_pending = sum(phase.pending),
+        last_exposure = increment,
+        cumulative_exposure = exposure,
+        last_partition = partition(increment),
+        cumulative_partition = partition(exposure),
+        last_work = receipt(last),
+        cumulative_work = receipt(total),
+        launch_reservoir = limit === nothing ? nothing : (
+            initial_energy = limit * heat.launch_power,
+            remaining_energy = (limit - exposure) * heat.launch_power,
+        ),
     )
 end
 

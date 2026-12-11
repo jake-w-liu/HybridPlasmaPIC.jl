@@ -1,4 +1,4 @@
-# Raycon electron heating in the toroidal annulus
+# Raycon heating in the toroidal annulus
 
 `raycon_annulus_heating` applies fixed or opening-profile-dependent
 [Raycon](RAY_TRACING.md#raycon-tokamak-mode-conversion) electron heating to
@@ -201,7 +201,83 @@ replay that trace before publication. The feedback schema adds 672 to the
 corresponding fixed-source formula. Numerical convergence of the sampled
 profiles and split feedback remains to be qualified.
 
+## Prescribed ion heating
+
+```julia
+ion_rf = raycon_annulus_ion_heating(mesh, units, problem, rays;
+    ion_species=2, population=1, ion_power=launch_power,
+    deposition_scale=calibrated_scale, launch_energy=capacity)
+simulation = ToroidalAnnulusHybridPIC(mesh, ions; beta0, pe0, ion_rf_heating=ion_rf)
+init!(simulation, ions)
+step!(simulation, ions, dt)
+budget = toroidal_annulus_diagnostics(simulation, ions).ion_rf_heating
+```
+
+Select a positive-charge Raycon species and a single one-based hybrid ion
+population with matching charge and mass. The comparison uses
+`prob.acharge[ion_species]*prob.cnst.e/units.e` and
+`prob.amass[ion_species]*prob.cnst.mp/units.mi`, rounded once to the mesh
+precision. Supply a complete normalized trace with amplitude histories, or
+omit `rays` and pass the launch keywords to run Raycon once at construction.
+This source uses fixed deposition and can coexist with either electron source.
+Each configured channel has its own launch budget.
+
+`ion_power` is the managed launch at unit gain. Supply `deposition_scale`
+to convert the selected Raycon absorption history into fractions of that
+launch. Over-budget calibrated absorption rejects. Segment midpoints use the
+same radial and poloidal CIC map as the fixed electron source. Mapped power
+is divided evenly among toroidal sectors as energy per unit time per node.
+The optional envelope and launch capacity use the same exposure rules as
+for electron heating and apply to the ion channel independently.
+
+```text
+launched = mapped_absorption + outside_absorption + unabsorbed_residual
+mapped_absorption = pending_energy + cumulative_ideal_kinetic_work
+stored_kinetic_work = ideal_kinetic_work + signed_storage_residual
+```
+
+The unabsorbed residual is the balance of the calibrated launch ledger.
+The budget reports last and cumulative launch shares, the pending grid,
+kinetic work and its signed storage residual, Cartesian momentum rounding
+and remaining launch capacity.
+
+After smooth RK4 or the second material source half, each positive-weight
+interior marker is assigned to its nearest logical node along each axis.
+Assignment uses the larger complementary CIC weight, with ties going to the
+first support node. Positions, wall contacts and preceding stage currents
+are preserved. The endpoint refresh uses the new velocities to compute the
+accepted moments and fields.
+
+At each site with at least two eligible markers, let `U` be the mass-weighted
+Cartesian velocity, `Kth` the bulk-frame kinetic energy and `W` the site's
+available energy. When `Kth > 0`, velocity deviations from `U` are multiplied
+by `sqrt(1 + W/Kth)`. For a cold group, markers are assigned from heaviest to
+lightest to whichever of two groups currently has less mass. Marker order
+breaks equal-weight ties. Groups of mass `M1, M2` acquire a relative axial speed
+of `sqrt(2W/μ)`, where `μ = M1*M2/(M1+M2)`. Their opposite axial velocity
+increments have zero mass-weighted sum. Both policies preserve ideal
+Cartesian linear momentum and add exactly `W` before velocity rounding.
+The cold direction is prescribed. A wave momentum or torque transfer law
+would require independent physical input.
+
+A sparse site retains its full energy. A site whose candidate rounded
+velocities gain no kinetic energy also keeps its energy and the opening
+velocities. Later accepted steps can release pending energy even after launch
+depletion. Measured positive kinetic work enters the plasma work ledger
+separately from the RK and wall terms.
+
+Raw and archive checkpoints bind the selected species and population, shaped
+geometry, calibration, power map, envelope and capacity. The source phase
+stores the opening and closing pending fields, work, the exposure clock and
+the latest pre-kick velocities when a site released energy. Restore replays
+the latest kick before publishing. The ion source adds 2688 to the otherwise
+applicable schema. Runtime qualification remains open for warm and cold
+loading, sparse release after depletion, coupled convergence and material
+restart with active wall and ion sources.
+
 Source: [`src/raycon/annulus_heating.jl`](../src/raycon/annulus_heating.jl),
 [`src/raycon/annulus_feedback.jl`](../src/raycon/annulus_feedback.jl),
+[`src/raycon/annulus_ion_heating.jl`](../src/raycon/annulus_ion_heating.jl),
+[`src/models/toroidal_annulus_ion_rf.jl`](../src/models/toroidal_annulus_ion_rf.jl),
 [`src/electrons/annulus_rf_heating.jl`](../src/electrons/annulus_rf_heating.jl).
 Tests: [`test/test_raycon_annulus_power_envelope.jl`](../test/test_raycon_annulus_power_envelope.jl).

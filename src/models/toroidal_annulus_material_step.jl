@@ -758,6 +758,7 @@ function _tah_material_report(
     endpoint,
     events,
     wall::Union{_TAHMaterialWallTotals,_TAHThermalWallTotals,_TAHRotatingWallTotals},
+    ion_work = zero(_CompositeQ),
 ) where {T}
     half = _tah_material_half_time(h)
     integrate(value) = _tah_integral(stages[1], half, value) + _tah_integral(stages[2], half, value)
@@ -765,7 +766,7 @@ function _tah_material_report(
     controller = integrate(r -> sum(r.electric_controller) + sum(r.thermal_controller))
     defect = integrate(r -> r.balance_defect)
     powers = integrate(r -> r.kinetic_power + r.magnetic_power + r.thermal_power)
-    rk = sum(after) - sum(before) - _tah_wall_energy(wall) - powers
+    rk = sum(after) - sum(before) - _tah_wall_energy(wall) - ion_work - powers
     work = (outward, controller, defect, rk)
     if wall isa _TAHMaterialWallTotals
         events isa Vector{_TAHMaterialWallEvent{T}} ||
@@ -813,7 +814,7 @@ function _tah_material_report(
     )
 end
 
-function _tah_step_valid(report::_TAHMaterialReport, time, count, h)
+function _tah_step_valid(report::_TAHMaterialReport, time, count, h, ion_work = zero(_CompositeQ))
     isequal(report.time, time) &&
         report.step == count &&
         isequal(report.dt, h) &&
@@ -838,13 +839,14 @@ function _tah_step_valid(report::_TAHMaterialReport, time, count, h)
         report.endpoint,
         report.events,
         report.wall,
+        ion_work,
     )
     all(
         name -> getfield(report, name) == getfield(expected, name),
         (:outward_work, :controller_work, :stage_defect, :rk_defect),
     ) &&
         sum(report.after) - sum(report.before) + report.outward_work - report.controller_work -
-        _tah_wall_energy(report.wall) == report.stage_defect + report.rk_defect ||
+        _tah_wall_energy(report.wall) - ion_work == report.stage_defect + report.rk_defect ||
         throw(ArgumentError("annular material complete-step work receipt differs"))
     return nothing
 end
@@ -991,13 +993,16 @@ function _tah_material_advance!(st, species, h, time, count)
     _tah_copy!(w.old, w.endpoint.species, w.endpoint.beta, w.endpoint.pe)
     second, bath_end = _tah_rk4_stages!(st, half, rf_gain, bath_mid)
     pressure_bath = _tah_pressure_bath_close(bath_opening, bath_end)
+    ion_rf_phase = _tah_ion_rf_step!(st, w.endpoint, time, h)
     endpoint = _tah_rhs!(
         w.endpoint_rate, st, w.endpoint, h, _tah_rf_instant_gain(st, time, rf_elapsed), bath_end,
     )
     _tah_material_positions(st, history, w.endpoint.species)
     after = _tah_reservoirs(st, w.endpoint.species, w.endpoint.beta, w.endpoint.pe)
-    report =
-        _tah_material_report(time, count, h, before, after, (first, second), endpoint, events, wall)
+    report = _tah_material_report(
+        time, count, h, before, after, (first, second), endpoint, events, wall,
+        _tah_ion_rf_last_stored(ion_rf_phase),
+    )
     outward = st.outward_work + report.outward_work
     controller = st.controller_work + report.controller_work
     defect = st.stage_defect + report.stage_defect
@@ -1020,6 +1025,7 @@ function _tah_material_advance!(st, species, h, time, count)
         rf_opening,
         rf_feedback,
         pressure_bath,
+        ion_rf_phase,
         material_history = history,
     )
     _tah_storage(st, species)
@@ -1041,6 +1047,7 @@ function _tah_material_advance!(st, species, h, time, count)
         rf_opening,
         rf_feedback,
         pressure_bath,
+        ion_rf_phase,
         material_history = history,
     )
 end

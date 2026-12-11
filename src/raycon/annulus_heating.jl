@@ -88,7 +88,7 @@ function raycon_annulus_heating(
     )
 end
 
-function _tah_ray_absorption(mesh, prob, normalized_trace, electron_species)
+function _tah_ray_absorption(mesh, prob, normalized_trace, species)
     hasproperty(normalized_trace, :rays) && hasproperty(normalized_trace, :amplitude) ||
         throw(ArgumentError("RF heating requires normalized Raycon rays with amplitude transport"))
     rays = get(normalized_trace, :rays, nothing)
@@ -118,10 +118,10 @@ function _tah_ray_absorption(mesh, prob, normalized_trace, electron_species)
             all(isfinite, sigma) &&
             all(isfinite, y) &&
             all(isfinite, dep) &&
-            iszero(dep[electron_species, 1]) ||
-            throw(ArgumentError("invalid Raycon trajectory or electron deposition history"))
+            iszero(dep[species, 1]) ||
+            throw(ArgumentError("invalid Raycon trajectory or selected deposition history"))
         for k = 2:length(sigma)
-            change = Q(dep[electron_species, k]) - Q(dep[electron_species, k-1])
+            change = Q(dep[species, k]) - Q(dep[species, k-1])
             sigma[k] >= sigma[k-1] && change >= 0 && (sigma[k] > sigma[k-1] || iszero(change)) ||
                 throw(ArgumentError("Raycon heating requires ordered, nondecreasing absorption"))
             iszero(change) && continue
@@ -179,3 +179,4 @@ function raycon_annulus_heating(
 end
 
 include("annulus_feedback.jl")
+include("annulus_ion_heating.jl")

@@ -1,0 +1,99 @@
+"""
+    raycon_annulus_ion_heating(mesh, units, prob, normalized_trace;
+        ion_species, population, ion_power, deposition_scale, power_envelope=nothing,
+        launch_energy=nothing)
+    raycon_annulus_ion_heating(mesh, units, prob;
+        ion_species, population, ion_power, deposition_scale, power_envelope=nothing,
+        launch_energy=nothing, launch...)
+
+Construct the calibrated, prescribed Raycon ion receiver for
+`ToroidalAnnulusHybridPIC(...; ion_rf_heating=...)`. The positive-charge
+Raycon `ion_species` must match the normalized charge and mass of the
+selected one-based hybrid `population`. `ion_power` is the managed launch
+power in the hybrid normalization at unit envelope gain.
+`deposition_scale` converts the selected raw Raycon deposition history
+to fractions of that launch. The overload without a trace calls Raycon
+with amplitude transport enabled. The optional envelope and finite
+launch capacity apply only to this channel.
+"""
+function raycon_annulus_ion_heating(
+    mesh::ToroidalAnnulusGrid{T},
+    units::PlasmaUnits,
+    prob::Raycon.RayconProblem,
+    normalized_trace::NamedTuple;
+    ion_species::Integer,
+    population::Integer,
+    ion_power::Real,
+    deposition_scale::Real,
+    power_envelope = nothing,
+    launch_energy = nothing,
+) where {T}
+    _tah_geometry(mesh)
+    launch, capacity, scale, envelope, charge, mass = _tah_raycon_ion_inputs(
+        T, units, prob, ion_species, population, ion_power, deposition_scale,
+        power_envelope, launch_energy,
+    )
+    power, absorbed, mapped = _tah_ray_absorption(mesh, prob, normalized_trace, Int(ion_species))
+    absorbed * scale <= 1 ||
+        throw(ArgumentError("calibrated Raycon ion absorption exceeds the managed launch"))
+    conversion = launch * scale
+    sector_conversion = conversion / mesh.n[3]
+    for i in eachindex(power)
+        power[i] *= sector_conversion
+    end
+    return _TAHIonRFHeating{T}(
+        _tah_rf_geometry(mesh), Int(population), Int(ion_species), charge, mass, power,
+        launch, mapped * conversion, (absorbed - mapped) * conversion, scale, envelope,
+        capacity === nothing ? nothing : capacity / launch,
+    )
+end
+
+function _tah_raycon_ion_inputs(
+    ::Type{T}, units, prob, ion_species, population, ion_power, deposition_scale, envelope, energy,
+) where {T}
+    1 <= ion_species <= min(length(prob.acharge), length(prob.amass)) &&
+        1 <= population <= typemax(Int) ||
+        throw(ArgumentError("Raycon ion heating requires one-based species and population indices"))
+    k = Int(ion_species)
+    charge_number, mass_number = prob.acharge[k], prob.amass[k]
+    isfinite(charge_number) && charge_number > 0 && isfinite(mass_number) && mass_number > 0 ||
+        throw(ArgumentError("Raycon ion heating requires a positive finite species charge and mass"))
+    isfinite(prob.cnst.e) && prob.cnst.e > 0 && isfinite(prob.cnst.mp) && prob.cnst.mp > 0 ||
+        throw(ArgumentError("Raycon ion heating requires positive finite charge and mass references"))
+    Q = _exact_rational
+    charge = _tah_round(
+        T, Q(charge_number) * Q(prob.cnst.e) / Q(units.e),
+        "normalized Raycon ion charge"; preserve_nonzero = true,
+    )
+    mass = _tah_round(
+        T, Q(mass_number) * Q(prob.cnst.mp) / Q(units.mi),
+        "normalized Raycon ion mass"; preserve_nonzero = true,
+    )
+    launch = Q(_tah_initial_scalar("Raycon ion_power", ion_power, T; positive = true))
+    scale = Q(_tah_initial_scalar("Raycon deposition_scale", deposition_scale, Float64; positive = true))
+    return launch, _tah_rf_launch_energy(energy, T), scale, _tah_rf_envelope(envelope, T), charge, mass
+end
+
+function raycon_annulus_ion_heating(
+    mesh::ToroidalAnnulusGrid{T},
+    units::PlasmaUnits,
+    prob::Raycon.RayconProblem;
+    ion_species::Integer,
+    population::Integer,
+    ion_power::Real,
+    deposition_scale::Real,
+    power_envelope = nothing,
+    launch_energy = nothing,
+    launch...,
+) where {T}
+    _tah_geometry(mesh)
+    _tah_raycon_ion_inputs(
+        T, units, prob, ion_species, population, ion_power, deposition_scale,
+        power_envelope, launch_energy,
+    )
+    traced = Raycon.trace_rays(units, prob; launch..., amplitude = true)
+    return raycon_annulus_ion_heating(
+        mesh, units, prob, traced;
+        ion_species, population, ion_power, deposition_scale, power_envelope, launch_energy,
+    )
+end

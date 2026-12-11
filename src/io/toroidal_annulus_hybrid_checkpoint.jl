@@ -37,6 +37,8 @@ const _TAH_RADIAL_SHIFT_SCHEMA_OFFSET = 448
 const _TAH_RF_FEEDBACK_SCHEMA_OFFSET = 672
 # The largest previous combination adds 672 to a schema at most 672.
 const _TAH_PRESSURE_BATH_SCHEMA_OFFSET = 1344
+# The ion endpoint source adds an independent phase above all prior schemas.
+const _TAH_ION_RF_SCHEMA_OFFSET = 2688
 const _TAH_PARTICLE_KEYS = (:x, :v, :weight, :id, :tag, :q, :m)
 
 function _tah_checkpoint_schema(st)
@@ -53,6 +55,7 @@ function _tah_checkpoint_schema(st)
     end
     _tah_rf_feedback(st) && (base += _TAH_RF_FEEDBACK_SCHEMA_OFFSET)
     _tah_has_pressure_bath(st) && (base += _TAH_PRESSURE_BATH_SCHEMA_OFFSET)
+    st.ion_rf_heating === nothing || (base += _TAH_ION_RF_SCHEMA_OFFSET)
     _tah_profiled_pressure(st) && (base += 28)
     mixed = _tah_mixed_walls(st)
     mixed === nothing || return base + (_tah_mixed_rotating(mixed) ? 24 : 20)
@@ -111,6 +114,13 @@ function _tah_checkpoint_arrays(saved, populations)
         density = saved.rf_feedback.density
         density === nothing || push!(arrays, density)
     end
+    if haskey(saved, :ion_rf_phase)
+        phase = saved.ion_rf_phase
+        heat = saved.configuration.ion_rf_heating
+        push!(arrays, heat.node_power, phase.opening_pending, phase.pending)
+        heat.envelope === nothing || push!(arrays, heat.envelope.times, heat.envelope.gains)
+        phase.before === nothing || append!(arrays, phase.before)
+    end
     return arrays
 end
 
@@ -167,6 +177,8 @@ function _tah_checkpoint_layout(saved, st::ToroidalAnnulusHybridPIC{T}) where {T
     feedback && (phase_keys = (phase_keys..., :rf_feedback))
     bath = _tah_has_pressure_bath(st)
     bath && (phase_keys = (phase_keys..., :pressure_bath))
+    ions = st.ion_rf_heating !== nothing
+    ions && (phase_keys = (phase_keys..., :ion_rf_phase))
     _tah_checkpoint_keys(saved, material ? (phase_keys..., :material_history) : phase_keys)
     saved.integrator === :toroidal_annulus_hybrid &&
         saved.schema === _tah_checkpoint_schema(st) &&
@@ -184,6 +196,8 @@ function _tah_checkpoint_layout(saved, st::ToroidalAnnulusHybridPIC{T}) where {T
         throw(ArgumentError("annular checkpoint RF feedback phase differs"))
     (!bath || saved.pressure_bath isa _TAHPressureBathPhase) ||
         throw(ArgumentError("annular checkpoint pressure bath phase differs"))
+    (!ions || saved.ion_rf_phase isa _TAHIonRFPhase{T}) ||
+        throw(ArgumentError("annular checkpoint ion RF phase differs"))
     saved.time isa T &&
         saved.step isa Int &&
         saved.last_dt isa T &&
@@ -248,6 +262,7 @@ function _tah_validate_checkpoint_locked(saved, st::ToroidalAnnulusHybridPIC{T})
     reservoirs = _tah_reservoirs(st, populations, saved.beta, saved.fields.pe)
     rf_elapsed = get(saved, :rf_elapsed, zero(_CompositeQ))
     pressure_bath = get(saved, :pressure_bath, nothing)
+    ion_rf_phase = get(saved, :ion_rf_phase, nothing)
     _tah_phase(
         st,
         reservoirs,
@@ -266,6 +281,7 @@ function _tah_validate_checkpoint_locked(saved, st::ToroidalAnnulusHybridPIC{T})
         rf_opening = get(saved, :rf_opening, zero(T)),
         rf_feedback = get(saved, :rf_feedback, nothing),
         pressure_bath,
+        ion_rf_phase,
         material_history = get(saved, :material_history, nothing),
     )
     if st.material !== nothing && saved.last_report !== nothing
@@ -278,6 +294,7 @@ function _tah_validate_checkpoint_locked(saved, st::ToroidalAnnulusHybridPIC{T})
             populations,
         )
     end
+    _tah_ion_rf_replay(st, ion_rf_phase, saved.time, saved.last_dt, populations)
     stage = _tah_make_stage(populations, saved.beta, saved.fields.pe, T)
     _tah_checkpoint_stage_graph(stage, saved, populations, st)
     refreshed = _tah_rhs!(
@@ -334,6 +351,7 @@ function _tah_checkpoint_snapshot_locked(st::ToroidalAnnulusHybridPIC, species)
     _tah_rf_schedule(st) === nothing || (state = merge(state, (rf_opening = st.rf_opening,)))
     _tah_rf_feedback(st) && (state = merge(state, (rf_feedback = st.rf_feedback,)))
     _tah_has_pressure_bath(st) && (state = merge(state, (pressure_bath = st.pressure_bath,)))
+    st.ion_rf_heating === nothing || (state = merge(state, (ion_rf_phase = st.ion_rf_phase,)))
     st.material === nothing || (state = merge(state, (material_history = st.material.history,)))
     return deepcopy(state)
 end
@@ -369,6 +387,7 @@ function _tah_restore_checkpoint_locked!(
         rf_opening = get(saved, :rf_opening, zero(T)),
         rf_feedback = get(saved, :rf_feedback, nothing),
         pressure_bath = get(saved, :pressure_bath, nothing),
+        ion_rf_phase = get(saved, :ion_rf_phase, nothing),
         provenance = true,
         material_history = get(saved, :material_history, nothing),
     )

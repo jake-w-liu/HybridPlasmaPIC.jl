@@ -46,7 +46,7 @@ force, boundary and refinement errors for the problem at hand.
 Constructor keywords and defaults: `closure = EvolvingElectrons{T}(5/3)`,
 `beta0`, `axisymmetric_equilibrium`, `pe0`, `pressure_reservoir = (0, 0)`,
 `div_rtol = sqrt(eps(T))`, `div_atol = 0`, `refresh_rtol = sqrt(eps(T))`,
-`rf_heating`, `particle_boundary = :reject`, `max_wall_contacts = 4096`,
+`rf_heating`, `ion_rf_heating`, `particle_boundary = :reject`, `max_wall_contacts = 4096`,
 `wall_temperature`, `wall_seed`, `wall_angular_velocity`, `wall_restitution`,
 `wall_laws`. `init!` and `toroidal_annulus_diagnostics` default `species` to
 the bound populations.
@@ -325,7 +325,9 @@ Weights are physical particle numbers. Electron density is `n = sum(q*w*S)/V`,
 `EvolvingElectrons` with `gamma > 1`; pressure is evolved. There are no
 resistive, hyperresistive, electron-inertia, collisional or electron heat
 conduction terms. [Raycon heating](RAYCON_ANNULUS_HEATING.md) can add an electron
-power profile with scheduled power or a finite launch reservoir through `rf_heating`.
+power profile through `rf_heating` and an endpoint ion receiver through
+`ion_rf_heating`. Both channels support scheduled power and finite launch
+capacity.
 
 CIC deposition and gather use the same tensor coefficients (folded radial
 endpoints, periodic angles) with no renormalization or charge repair. Each
@@ -557,14 +559,14 @@ visible as signed observations. Electrical controller power is the face sum of
 `V*(Ji − Jcurrent)·(Eused − Eohm)`, and thermal controller power the face sum
 of `V*S_p/(gamma-1)` (positive supplies energy). With outward work `Wout`,
 controller work `Wcontroller`, wall heat to ions `Qwall`, wall mechanical work
-`Mwall`, contact rounding `Rwall`, stage residual `Dstage` and RK residual
-`DRK`,
+`Mwall`, contact rounding `Rwall`, ion RF work stored in the velocities
+`Qion`, stage residual `Dstage` and RK residual `DRK`, the ledger is
 
 ```text
-Hnew − Hold + Wout − Wcontroller − Qwall − Mwall − Rwall = Dstage + DRK
+Hnew − Hold + Wout − Wcontroller − Qwall − Mwall − Rwall − Qion = Dstage + DRK
 ```
 
-holds per step and cumulatively. In `:reject` mode the wall terms are zero.
+The same ledger holds cumulatively. In `:reject` mode the wall terms are zero.
 
 All trial stages are private. A rejected `init!`, `step!` or restore leaves the
 previous public state, clock, report and ledger unchanged. One instance must not
@@ -584,7 +586,7 @@ The schema number is the sum of a base and offsets:
 
 | Component | Value |
 |---|---|
-| base: circular / circular + RF / elongated / elongated + RF | 1 / 2 / 3 / 4 |
+| base: circular / circular + electron RF / elongated / elongated + electron RF | 1 / 2 / 3 / 4 |
 | `:specular` | +4 (5–8) |
 | `:thermal`, stationary | +8 (9–12) |
 | `:thermal`, rotating | +12 (13–16) |
@@ -598,6 +600,7 @@ The schema number is the sum of a base and offsets:
 | Nonzero `radial_shift`, with either vertical setting | +448 |
 | [Raycon opening-profile feedback](RAYCON_ANNULUS_HEATING.md#feedback-from-the-accepted-electron-profiles) | +672 |
 | Finite electron-pressure bath on either face | +1344 |
+| [Prescribed Raycon ion receiver](RAYCON_ANNULUS_HEATING.md#prescribed-ion-heating) | +2688 |
 
 Shifted raw checkpoints and archives bind the represented offsets, elongation
 and mapped metric. Checkpoints with zero radial shift retain their previous

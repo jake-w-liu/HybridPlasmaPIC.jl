@@ -1,0 +1,292 @@
+struct _TAHIonRFHeating{T}
+    geometry::NamedTuple
+    population::Int
+    ray_species::Int
+    charge::T
+    mass::T
+    node_power::Matrix{_CompositeQ}
+    launch_power::_CompositeQ
+    annulus_power::_CompositeQ
+    outside_power::_CompositeQ
+    calibration::_CompositeQ
+    envelope::Union{Nothing,_AntennaLinearEnvelope{_CompositeQ}}
+    exposure_limit::Union{Nothing,_CompositeQ}
+end
+
+struct _TAHIonRFWork
+    ideal::_CompositeQ
+    stored::_CompositeQ
+    momentum::NTuple{3,_CompositeQ}
+end
+
+struct _TAHIonRFPhase{T}
+    elapsed::_CompositeQ
+    opening::T
+    opening_pending::Array{_CompositeQ,3}
+    pending::Array{_CompositeQ,3}
+    before::Union{Nothing,NTuple{3,Vector{T}}}
+    opening_work::_TAHIonRFWork
+    last_work::_TAHIonRFWork
+end
+
+function _tah_ion_rf_zero_work()
+    z = zero(_CompositeQ)
+    return _TAHIonRFWork(z, z, (z, z, z))
+end
+
+function _tah_ion_rf_total(phase::_TAHIonRFPhase)
+    a, b = phase.opening_work, phase.last_work
+    return _TAHIonRFWork(a.ideal + b.ideal, a.stored + b.stored, map(+, a.momentum, b.momentum))
+end
+
+_tah_ion_rf_last_stored(::Nothing) = zero(_CompositeQ)
+_tah_ion_rf_last_stored(phase::_TAHIonRFPhase) = phase.last_work.stored
+_tah_ion_rf_stored(::Nothing) = zero(_CompositeQ)
+_tah_ion_rf_stored(phase::_TAHIonRFPhase) = phase.opening_work.stored + phase.last_work.stored
+
+_tah_ion_rf_initial(mesh, ::Nothing) = nothing
+
+function _tah_ion_rf_initial(mesh::ToroidalAnnulusGrid{T}, heat::_TAHIonRFHeating{T}) where {T}
+    pending = zeros(_CompositeQ, mesh.n)
+    work = _tah_ion_rf_zero_work()
+    return _TAHIonRFPhase{T}(
+        zero(_CompositeQ), zero(T), copy(pending), pending, nothing, work, work,
+    )
+end
+
+function _tah_ion_rf_config(heat::_TAHIonRFHeating)
+    envelope = heat.envelope
+    return (;
+        policy = :raycon_cell_ion_thermal_endpoint_v1,
+        heat.geometry, heat.population, heat.ray_species, heat.charge, heat.mass, heat.node_power,
+        heat.launch_power, heat.annulus_power, heat.outside_power, heat.calibration,
+        envelope = envelope === nothing ? nothing : (times = envelope.times, gains = envelope.gains),
+        heat.exposure_limit,
+    )
+end
+
+function _tah_ion_rf_bind(mesh::ToroidalAnnulusGrid{T}, heat, species) where {T}
+    heat === nothing && return nothing
+    heat isa _TAHIonRFHeating{T} && isequal(heat.geometry, _tah_rf_geometry(mesh)) &&
+        1 <= heat.population <= length(species) && heat.ray_species > 0 ||
+        throw(ArgumentError("annular ion RF requires its original geometry and a selected population"))
+    population = species[heat.population]
+    heat.charge > 0 && heat.mass > 0 && isequal((population.q, population.m), (heat.charge, heat.mass)) ||
+        throw(ArgumentError("annular ion RF receiver charge and mass differ from the ray species"))
+    size(heat.node_power) == (mesh.n[1], mesh.n[2]) &&
+        all(q -> _sce_q_finite(q) && q >= 0, heat.node_power) &&
+        all(_sce_q_finite, (heat.launch_power, heat.annulus_power, heat.outside_power, heat.calibration)) &&
+        heat.launch_power > 0 && heat.calibration > 0 && heat.annulus_power >= 0 &&
+        heat.outside_power >= 0 && heat.annulus_power + heat.outside_power <= heat.launch_power &&
+        mesh.n[3] * sum(heat.node_power) == heat.annulus_power ||
+        throw(ArgumentError("invalid annular ion RF power partition"))
+    _tah_rf_bind_envelope(heat.envelope)
+    limit = heat.exposure_limit
+    limit === nothing || (_sce_q_finite(limit) && limit >= 0) ||
+        throw(ArgumentError("invalid annular ion RF launch capacity"))
+    return deepcopy(heat)
+end
+
+function _tah_ion_rf_group!(groups, population, mesh, available)
+    indices = LinearIndices(available)
+    for i in eachindex(population.weight)
+        iszero(population.weight[i]) && continue
+        logical = ntuple(d -> population.x[d][i], Val(3))
+        # Boundary markers retain the material law's release velocity.
+        0 < logical[1] < mesh.L[1] || continue
+        axes = _tah_material_cic(mesh, logical)
+        node = ntuple(Val(3)) do d
+            a = axes[d]
+            return a.weights[1] >= a.weights[2] ? a.nodes[1] : a.nodes[2]
+        end
+        I = CartesianIndex(node)
+        if available[I] > 0
+            slots = get!(Vector{Int}, groups, indices[I])
+            push!(slots, i)
+        end
+    end
+    return nothing
+end
+
+# Round an ideal affine velocity a + b*sqrt(factor) exactly once.
+_tah_ion_rf_velocity(::Type{T}, a, b, factor) where {T} =
+    _tah_thermal_round(T, a, b * factor, factor)
+
+function _tah_ion_rf_warm!(population::ParticleSet{3,T}, slots, bulk, factor) where {T}
+    Q = _exact_rational
+    for i in slots, d = 1:3
+        v = Q(population.v[d][i])
+        population.v[d][i] = _tah_ion_rf_velocity(T, bulk[d], v - bulk[d], factor)
+    end
+    return nothing
+end
+
+function _tah_ion_rf_cold!(population::ParticleSet{3,T}, slots, mass, work) where {T}
+    Q = _exact_rational
+    indices = sort(slots; by = i -> (-population.weight[i], i))
+    groups = (Int[], Int[])
+    weights = [zero(_CompositeQ), zero(_CompositeQ)]
+    for i in indices
+        side = weights[1] <= weights[2] ? 1 : 2
+        push!(groups[side], i)
+        weights[side] += mass * Q(population.weight[i])
+    end
+    total = sum(weights)
+    reduced = prod(weights) / total
+    factor = 2 * work / reduced
+    for side = 1:2
+        coefficient = (side == 1 ? weights[2] : -weights[1]) / total
+        for i in groups[side]
+            v = Q(population.v[3][i])
+            population.v[3][i] = _tah_ion_rf_velocity(T, v, coefficient, factor)
+        end
+    end
+    return nothing
+end
+
+function _tah_ion_rf_deposit!(population, slots, work, mass, before)
+    Q = _exact_rational
+    represented_mass = zero(_CompositeQ)
+    momentum = ntuple(_ -> zero(_CompositeQ), Val(3))
+    kinetic = zero(_CompositeQ)
+    for i in slots
+        m = mass * Q(population.weight[i])
+        v = ntuple(d -> Q(before[d][i]), Val(3))
+        represented_mass += m
+        momentum = map((p, u) -> p + m * u, momentum, v)
+        kinetic += m * sum(abs2, v) / 2
+    end
+    bulk = map(p -> p / represented_mass, momentum)
+    thermal = kinetic - sum(abs2, momentum) / (2 * represented_mass)
+    if iszero(thermal)
+        _tah_ion_rf_cold!(population, slots, mass, work)
+    else
+        _tah_ion_rf_warm!(population, slots, bulk, 1 + work / thermal)
+    end
+    stored = zero(_CompositeQ)
+    impulse = ntuple(_ -> zero(_CompositeQ), Val(3))
+    for i in slots
+        m = mass * Q(population.weight[i])
+        a = ntuple(d -> Q(before[d][i]), Val(3))
+        b = ntuple(d -> Q(population.v[d][i]), Val(3))
+        impulse = map((p, old, new) -> p + m * (new - old), impulse, a, b)
+        stored += m * (sum(abs2, b) - sum(abs2, a)) / 2
+    end
+    if stored <= 0
+        for i in slots, d = 1:3
+            population.v[d][i] = before[d][i]
+        end
+        return _tah_ion_rf_zero_work()
+    end
+    return _TAHIonRFWork(work, stored, impulse)
+end
+
+function _tah_ion_rf_apply!(population, mesh, heat, pending, exposure)
+    available = copy(pending)
+    if !iszero(exposure)
+        for I in CartesianIndices(available)
+            available[I] += exposure * heat.node_power[I[1], I[2]]
+        end
+    end
+    all(iszero, available) && return (available, nothing, _tah_ion_rf_zero_work())
+    groups = Dict{Int,Vector{Int}}()
+    _tah_ion_rf_group!(groups, population, mesh, available)
+    any(slots -> length(slots) >= 2, values(groups)) ||
+        return (available, nothing, _tah_ion_rf_zero_work())
+    before = map(copy, population.v)
+    mass = _exact_rational(population.m)
+    work = _tah_ion_rf_zero_work()
+    for (i, slots) in groups
+        length(slots) >= 2 || continue
+        site = _tah_ion_rf_deposit!(population, slots, available[i], mass, before)
+        work = _TAHIonRFWork(
+            work.ideal + site.ideal, work.stored + site.stored, map(+, work.momentum, site.momentum),
+        )
+        iszero(site.ideal) || (available[i] = zero(_CompositeQ))
+    end
+    return (available, iszero(work.ideal) ? nothing : before, work)
+end
+
+function _tah_ion_rf_step!(st, stage, time, h)
+    heat = st.ion_rf_heating
+    heat === nothing && return nothing
+    old = st.ion_rf_phase
+    elapsed = old.elapsed + _exact_rational(h)
+    exposure = _tah_rf_interval_exposure(heat, time, h, elapsed, st.time)
+    exposure >= 0 || throw(ArgumentError("annular ion RF exposure cannot decrease"))
+    pending, before, work = _tah_ion_rf_apply!(
+        stage.species[heat.population], st.mesh, heat, old.pending, exposure,
+    )
+    return _TAHIonRFPhase(
+        elapsed, st.time, old.pending, pending, before, _tah_ion_rf_total(old), work,
+    )
+end
+
+function _tah_ion_rf_validate(st, phase, time, count, h)
+    heat = st.ion_rf_heating
+    if heat === nothing
+        phase === nothing || throw(ArgumentError("unexpected annular ion RF phase"))
+        return nothing
+    end
+    phase isa _TAHIonRFPhase{typeof(time)} ||
+        throw(ArgumentError("invalid annular ion RF phase type"))
+    Q = _exact_rational
+    elapsed = phase.elapsed
+    _sce_q_finite(elapsed) || throw(ArgumentError("annular ion RF elapsed exposure must be finite"))
+    valid_clock = if count == 0
+        iszero(elapsed) && isequal(phase.opening, zero(time))
+    else
+        time > 0 && h > 0 && elapsed >= Q(h) &&
+            isfinite(phase.opening) && 0 <= phase.opening < time &&
+            isequal(phase.opening + h, time) &&
+            (count == 1 ? elapsed == Q(h) && isequal(phase.opening, zero(time)) :
+             elapsed > Q(h) && phase.opening > 0) &&
+            abs(Q(time) - elapsed) <= count * (Q(time) - Q(prevfloat(time)))
+    end
+    valid_clock ||
+        throw(ArgumentError("annular ion RF delivery differs from the represented clock"))
+    for pending in (phase.opening_pending, phase.pending)
+        size(pending) == st.mesh.n && all(q -> _sce_q_finite(q) && q >= 0, pending) ||
+            throw(ArgumentError("invalid annular ion RF pending grid"))
+    end
+    for work in (phase.opening_work, phase.last_work)
+        _sce_q_finite(work.ideal) && work.ideal >= 0 &&
+            _sce_q_finite(work.stored) && work.stored >= 0 &&
+            all(_sce_q_finite, work.momentum) &&
+            iszero(work.ideal) == iszero(work.stored) &&
+            (!iszero(work.ideal) || all(iszero, work.momentum)) ||
+            throw(ArgumentError("invalid annular ion RF endpoint work"))
+    end
+    exposure = _tah_rf_delivered_exposure(heat, time, elapsed)
+    increment = _tah_rf_interval_exposure(heat, time, h, elapsed, phase.opening)
+    increment >= 0 &&
+        sum(phase.opening_pending) + phase.opening_work.ideal == heat.annulus_power * (exposure - increment) &&
+        sum(phase.pending) + _tah_ion_rf_total(phase).ideal == heat.annulus_power * exposure ||
+        throw(ArgumentError("annular ion RF pending and released energy differ from mapped absorption"))
+    before = phase.before
+    if iszero(phase.last_work.ideal)
+        before === nothing || throw(ArgumentError("annular ion RF has an unused opening velocity"))
+    else
+        before !== nothing &&
+            all(v -> length(v) == st._counts[heat.population] && all(isfinite, v), before) ||
+            throw(ArgumentError("annular ion RF opening velocity differs from its population"))
+    end
+    return nothing
+end
+
+function _tah_ion_rf_replay(st, phase, time, h, species)
+    heat = st.ion_rf_heating
+    heat === nothing && return nothing
+    population = species[heat.population]
+    replica = only(_tah_clone_species([population], eltype(st.beta[1])))
+    phase.before === nothing || foreach(copyto!, replica.v, phase.before)
+    exposure = _tah_rf_interval_exposure(heat, time, h, phase.elapsed, phase.opening)
+    pending, before, work = _tah_ion_rf_apply!(
+        replica, st.mesh, heat, phase.opening_pending, exposure,
+    )
+    pending == phase.pending && isequal(before, phase.before) &&
+        work.ideal == phase.last_work.ideal && work.stored == phase.last_work.stored &&
+        work.momentum == phase.last_work.momentum && isequal(replica.v, population.v) ||
+        throw(ArgumentError("annular ion RF endpoint velocities or work differ from replay"))
+    return nothing
+end
