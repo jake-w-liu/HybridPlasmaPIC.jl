@@ -5,8 +5,8 @@ and scalar electron pressure on a bounded toroidal annulus with circular,
 elongated, or displaced elliptical surfaces and a hollow inner boundary.
 Every classical RK4 stage
 deposits all populations and recomputes their common fields. Both radial faces
-are stationary equipotential electrical contacts with prescribed incoming
-electron-pressure reservoirs. Ions can be rejected at the walls (default) or
+are stationary equipotential electrical contacts with prescribed or finite
+incoming electron-pressure reservoirs. Ions can be rejected at the walls (default) or
 reflected by specular, normal-restitution or diffuse thermal walls (optionally
 rotating), with an independent law on each face.
 
@@ -340,10 +340,10 @@ initial normal `beta` traces are frozen and checked exactly (they may be
 nonzero; this is not a Meissner condition).
 
 `pressure_reservoir = (p_inner, p_outer)` gives fixed nonnegative incoming
-pressure per face, each a scalar or a poloidal-by-toroidal matrix;
+pressure per face, each a scalar or a poloidal-by-toroidal matrix.
 `:initial_trace` uses the initial face pressures. With outward sign `s = -1`
-(inner) or `+1` (outer), electron contraflux `U^r = J*(ue·er)/h1` and radial
-norm entry `Hf`,
+(inner) or `+1` (outer), electron contraflux `U^r = J*(a^r·ue)` from the
+reciprocal radial frame and radial norm entry `Hf`,
 
 ```text
 a_in = max(-s*U^r, 0)
@@ -358,6 +358,44 @@ stiffness limit, not a full stability or positivity proof).
 With the default `particle_boundary = :reject`, every RK stage must keep each
 particle's radial coordinate in `[0, ell]`; otherwise the step rejects. The
 material policies below reflect ions physically.
+
+### Finite electron-pressure bath
+
+Either face can take a lumped thermal bath in place of a fixed pressure.
+The other face can keep a fixed scalar or profile.
+
+```julia
+bath = (number_density=1.0, heat_capacity=10.0, initial_temperature=0.1)
+simulation = ToroidalAnnulusHybridPIC(mesh, ions; beta0, pe0,
+    pressure_reservoir=(bath, 0.1))
+```
+
+The bath's `number_density` is a prescribed normalized number density
+`n_b > 0`. Its `heat_capacity` is the energy per unit normalized temperature
+`C_b > 0` for the whole face, in the same energy units as the plasma
+reservoirs. The initial temperature is nonnegative. The bath evolves its
+thermal energy `E_b` with the pressure SAT work on that face.
+
+```text
+E_b(0) = C_b * initial_temperature
+p_res  = n_b * E_b/C_b
+P_f    = sum_face(V*S_p/(gamma-1))   # positive into the plasma
+dE_b/dt = -P_f
+```
+
+The SAT acts on inflow. Advective electron enthalpy, electric controller
+work and ion-wall heat remain separate exchanges. The solver evaluates
+bath energy at the same four RK4 stages as the plasma and uses the same
+signed face work to debit the bath. A material step advances the bath
+through the first source half and starts the second source half from that
+temperature. A negative provisional or completed energy rejects the step.
+The reported SAT work uses exact original factors. Pressure-rate and RK
+rounding remain in the existing defect ledger.
+
+For a manufactured fixed inflow with uniform plasma pressure `p_*`, let
+`G = sum_face(V*nu/(gamma-1))`. The bath approaches
+`E_* = C_b*p_*/n_b` with rate `G*n_b/C_b`. A single RK4 map multiplies
+`E_b−E_*` by the classical RK4 stability polynomial at `−h*G*n_b/C_b`.
 
 ### Cartesian outward-contact queries
 
@@ -559,10 +597,23 @@ The schema number is the sum of a base and offsets:
 | Nonzero `Z0` or `vertical_shift`, with zero `radial_shift` | +224 |
 | Nonzero `radial_shift`, with either vertical setting | +448 |
 | [Raycon opening-profile feedback](RAYCON_ANNULUS_HEATING.md#feedback-from-the-accepted-electron-profiles) | +672 |
+| Finite electron-pressure bath on either face | +1344 |
 
 Shifted raw checkpoints and archives bind the represented offsets, elongation
 and mapped metric. Checkpoints with zero radial shift retain their previous
 schema and configuration.
+
+Finite-bath checkpoints bind each face's density, heat capacity and initial
+temperature. They store the latest interval's opening and closing bath
+energies. Restore recomputes the provisional and closing bath energies from
+the saved thermal stage work, including both material halves when present.
+It then checks the endpoint fields and work at the restored bath temperature.
+Fixed pressure reservoirs retain their previous schemas.
+
+`toroidal_annulus_diagnostics(...).pressure_bath` reports per-face energy,
+temperature, and recent and cumulative work to the plasma. Its combined
+accounting includes the bath energy and removes reciprocal bath work from
+the cumulative external controller work.
 
 ## Tests and open scope
 
@@ -575,8 +626,9 @@ is rejected without changing public state.
 [`test/test_toroidal_annulus_canonical_load.jl`](../test/test_toroidal_annulus_canonical_load.jl)
 covers the canonical loader and the imported seed sampler. The contact queries,
 material wall policies, G-EQDSK reader and rotating loader need dedicated
-qualification. Shifted geometry also needs metric, wall, imported-height and
-restart checks across both precisions. Status is tracked in
+qualification. Shifted geometry needs metric, wall, imported-height and
+restart checks across both precisions. The finite pressure bath needs coupled
+relaxation, depletion rollback and raw/archive replay checks. Status is tracked in
 [package status](OPENCODE_PACKAGE_STATUS.md).
 
 Source files: [mesh and metric](../src/meshes/toroidal_annulus_mesh.jl),

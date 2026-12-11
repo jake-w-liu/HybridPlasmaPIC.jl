@@ -985,12 +985,15 @@ function _tah_material_advance!(st, species, h, time, count)
     rf_gain, rf_feedback = _tah_rf_step_control(st, time, h, rf_elapsed, rf_opening)
     before = _tah_reservoirs(st, species, st.beta, st.fields.pe)
     _tah_copy!(w.old, species, st.beta, st.fields.pe)
-    first = _tah_rk4_stages!(st, half, rf_gain)
+    bath_opening = _tah_bath_energy(st.pressure_bath)
+    first, bath_mid = _tah_rk4_stages!(st, half, rf_gain, bath_opening)
     history, events, wall = _tah_material_drift!(st, w.endpoint, h, count)
     _tah_copy!(w.old, w.endpoint.species, w.endpoint.beta, w.endpoint.pe)
-    second = _tah_rk4_stages!(st, half, rf_gain)
-    endpoint =
-        _tah_rhs!(w.endpoint_rate, st, w.endpoint, h, _tah_rf_instant_gain(st, time, rf_elapsed))
+    second, bath_end = _tah_rk4_stages!(st, half, rf_gain, bath_mid)
+    pressure_bath = _tah_pressure_bath_close(bath_opening, bath_end)
+    endpoint = _tah_rhs!(
+        w.endpoint_rate, st, w.endpoint, h, _tah_rf_instant_gain(st, time, rf_elapsed), bath_end,
+    )
     _tah_material_positions(st, history, w.endpoint.species)
     after = _tah_reservoirs(st, w.endpoint.species, w.endpoint.beta, w.endpoint.pe)
     report =
@@ -1016,6 +1019,7 @@ function _tah_material_advance!(st, species, h, time, count)
         rf_elapsed;
         rf_opening,
         rf_feedback,
+        pressure_bath,
         material_history = history,
     )
     _tah_storage(st, species)
@@ -1036,6 +1040,7 @@ function _tah_material_advance!(st, species, h, time, count)
         rf_elapsed;
         rf_opening,
         rf_feedback,
+        pressure_bath,
         material_history = history,
     )
 end

@@ -67,8 +67,9 @@ Base.hash(report::ToroidalAnnulusStepReport, seed::UInt) =
 Coupled full-f ions, magnetic flux and adiabatic electron pressure on a
 positive-J annulus. Fixed electrical contacts and incoming pressure reservoirs
 have explicit measured work. Each pressure reservoir can be a nonnegative
-scalar or a matrix of poloidal-by-toroidal nodal values. Use `:initial_trace`
-to keep the initialized radial face pressures as fixed incoming data.
+scalar, a face matrix, or a finite bath specified by
+`(number_density=..., heat_capacity=..., initial_temperature=...)`.
+Use `:initial_trace` for fixed incoming data from the two initial face traces.
 The `:specular`, `:thermal` and `:restitution`
 particle policies use a full material drift between two frozen-position
 collective source halves.
@@ -114,6 +115,7 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F,P<:Tuple}
     rf_elapsed::_CompositeQ
     rf_opening::T
     rf_feedback::Union{Nothing,_TAHRFFeedbackPhase}
+    pressure_bath::Union{Nothing,_TAHPressureBathPhase}
     last_report::Union{Nothing,ToroidalAnnulusStepReport{T},_TAHMaterialReport{T}}
     last_endpoint::Union{Nothing,ToroidalAnnulusStageReport{T}}
     _busy::Threads.Atomic{Bool}
@@ -150,6 +152,7 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F,P<:Tuple}
         rf_elapsed::_CompositeQ,
         rf_opening::T,
         rf_feedback::Union{Nothing,_TAHRFFeedbackPhase},
+        pressure_bath::Union{Nothing,_TAHPressureBathPhase},
         last_report::Union{Nothing,ToroidalAnnulusStepReport{T},_TAHMaterialReport{T}},
         last_endpoint::Union{Nothing,ToroidalAnnulusStageReport{T}},
         busy::Threads.Atomic{Bool},
@@ -186,6 +189,7 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F,P<:Tuple}
             rf_elapsed,
             rf_opening,
             rf_feedback,
+            pressure_bath,
             last_report,
             last_endpoint,
             busy,
@@ -219,7 +223,7 @@ function _tah_configuration(st)
         moments = :whole_collection_charge_cartesian_current,
         source_policy = :reject_ohm_source_risk,
         boundary = :zero_tangential_covector_incoming_pressure_SAT_v1,
-        pressure_reservoir = st.pressure_reservoir,
+        pressure_reservoir = map(_tah_pressure_reservoir_config, st.pressure_reservoir),
         normal_flux = st._normal_flux,
         sat_coefficient = 1,
         sat_bound = :h_nu_at_most_one_only,
@@ -435,6 +439,8 @@ function _tah_storage(st::ToroidalAnnulusHybridPIC{T}, species; values = true) w
     _tah_geometry(st.mesh)
     _tah_rf_feedback(st) == (st.rf_feedback isa _TAHRFFeedbackPhase) ||
         throw(ArgumentError("annular RF feedback phase differs from its source"))
+    _tah_has_pressure_bath(st) == (st.pressure_bath isa _TAHPressureBathPhase) ||
+        throw(ArgumentError("annular pressure bath phase differs from its contacts"))
     species isa AbstractVector || throw(ArgumentError("annular species must be ordered"))
     Base.require_one_based_indexing(species)
     length(species) ==
@@ -525,8 +531,9 @@ end
 
 function _tah_reservoir_face(value, dims, ::Type{T}) where {T}
     value isa Real && return _tah_reservoir_pressure(value, T)
+    value isa NamedTuple && return _tah_pressure_bath(value, T)
     value isa AbstractMatrix ||
-        throw(ArgumentError("annular pressure reservoir requires a scalar or a face matrix"))
+        throw(ArgumentError("annular pressure reservoir requires a scalar, face matrix or finite bath"))
     size(value) == dims || throw(
         DimensionMismatch("annular pressure reservoir matrix must match the transverse nodes"),
     )
@@ -718,6 +725,7 @@ function ToroidalAnnulusHybridPIC(
             z,
             zero(T),
             _tah_rf_initial_feedback(heat),
+            _tah_initial_pressure_bath(reservoirs),
             nothing,
             nothing,
             Threads.Atomic{Bool}(false),
@@ -743,8 +751,11 @@ function _tah_copy!(destination, species, beta, pe)
     return nothing
 end
 
-function _tah_rhs!(rate, st::ToroidalAnnulusHybridPIC{T}, stage, h::T, rf_gain) where {T}
-    data = _tah_prepare_fields!(st, stage, rate, h, rf_gain)
+function _tah_rhs!(
+    rate, st::ToroidalAnnulusHybridPIC{T}, stage, h::T, rf_gain,
+    bath_energy = _tah_bath_energy(st.pressure_bath),
+) where {T}
+    data = _tah_prepare_fields!(st, stage, rate, h, rf_gain, bath_energy)
     kinetic = particle = zero(_CompositeQ)
     Q = _exact_rational
     for (p, output) in zip(stage.species, rate.particles), marker in eachindex(p.weight)
@@ -800,18 +811,22 @@ function _tah_affine!(destination, original, rates, affine, components)
 end
 
 # All four stages use the same prescribed gain or prepared feedback load.
-function _tah_rk4_stages!(st, h, rf_gain)
+function _tah_rk4_stages!(st, h, rf_gain, bath_opening)
     w = st.work
     components = st.material === nothing ? (:x, :v) : (:v,)
-    p1 = _tah_rhs!(w.rates[1], st, w.old, h, rf_gain)
+    p1 = _tah_rhs!(w.rates[1], st, w.old, h, rf_gain, bath_opening)
     _tah_affine!(w.trial, w.old, (w.rates[1],), _RK4Affine(h, 2), components)
-    p2 = _tah_rhs!(w.rates[2], st, w.trial, h, rf_gain)
+    bath2 = _tah_bath_stage_energy(st, bath_opening, p1, h, 2)
+    p2 = _tah_rhs!(w.rates[2], st, w.trial, h, rf_gain, bath2)
     _tah_affine!(w.trial, w.old, (w.rates[2],), _RK4Affine(h, 2), components)
-    p3 = _tah_rhs!(w.rates[3], st, w.trial, h, rf_gain)
+    bath3 = _tah_bath_stage_energy(st, bath_opening, p2, h, 2)
+    p3 = _tah_rhs!(w.rates[3], st, w.trial, h, rf_gain, bath3)
     _tah_affine!(w.trial, w.old, (w.rates[3],), _RK4Affine(h, 1), components)
-    p4 = _tah_rhs!(w.rates[4], st, w.trial, h, rf_gain)
+    bath4 = _tah_bath_stage_energy(st, bath_opening, p3, h, 1)
+    p4 = _tah_rhs!(w.rates[4], st, w.trial, h, rf_gain, bath4)
     _tah_affine!(w.endpoint, w.old, w.rates, _RK4Affine(h, 6), components)
-    return (p1, p2, p3, p4)
+    stages = (p1, p2, p3, p4)
+    return stages, _tah_bath_rk_energy(st, bath_opening, h, stages)
 end
 
 function _tah_wrap!(stage)
@@ -972,6 +987,7 @@ function _tah_phase(
     rf_elapsed;
     rf_opening,
     rf_feedback = st.rf_feedback,
+    pressure_bath = st.pressure_bath,
     material_history = nothing,
 )
     T = eltype(st.beta[1])
@@ -1027,6 +1043,7 @@ function _tah_phase(
                 throw(ArgumentError("annular first completed interval/history is inconsistent"))
         end
     end
+    _tah_pressure_bath_validate(st, pressure_bath, count, h, report)
     _tah_material_history_valid(st, material_history, report, count, h)
     return nothing
 end
@@ -1119,6 +1136,7 @@ function _tah_publish!(
     rf_elapsed;
     rf_opening,
     rf_feedback = st.rf_feedback,
+    pressure_bath = st.pressure_bath,
     provenance = false,
     material_history = nothing,
 )
@@ -1143,6 +1161,7 @@ function _tah_publish!(
     st.stage_defect, st.rk_defect = defect, rk
     st.rf_elapsed, st.rf_opening = rf_elapsed, rf_opening
     st.rf_feedback = rf_feedback
+    st.pressure_bath = pressure_bath
     st.material === nothing || (st.material.history = material_history)
     st.last_report, st.last_endpoint = report, endpoint
     st.initialized = true
@@ -1158,12 +1177,14 @@ function init!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector = st.own
         material_history = _tah_material_start!(st, st.work.endpoint)
         z = zero(_CompositeQ)
         rf_feedback = _tah_rf_initial_feedback(st.rf_heating)
+        pressure_bath = _tah_initial_pressure_bath(st.pressure_reservoir)
         endpoint = _tah_rhs!(
             st.work.endpoint_rate,
             st,
             st.work.endpoint,
             zero(T),
             _tah_rf_instant_gain(st, zero(T), z),
+            _tah_bath_energy(pressure_bath),
         )
         reservoirs = _tah_reservoirs(
             st,
@@ -1189,6 +1210,7 @@ function init!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector = st.own
             z;
             rf_opening = zero(T),
             rf_feedback,
+            pressure_bath,
             material_history,
         )
         _tah_storage(st, species)
@@ -1209,6 +1231,7 @@ function init!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector = st.own
             z;
             rf_opening = zero(T),
             rf_feedback,
+            pressure_bath,
             material_history,
         )
     finally
@@ -1236,10 +1259,13 @@ function step!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector, dt::Rea
         rf_gain, rf_feedback = _tah_rf_step_control(st, time, h, rf_elapsed, rf_opening)
         before = _tah_reservoirs(st, species, st.beta, st.fields.pe)
         _tah_copy!(w.old, species, st.beta, st.fields.pe)
-        stages = _tah_rk4_stages!(st, h, rf_gain)
+        bath_opening = _tah_bath_energy(st.pressure_bath)
+        stages, bath_end = _tah_rk4_stages!(st, h, rf_gain, bath_opening)
+        pressure_bath = _tah_pressure_bath_close(bath_opening, bath_end)
         _tah_wrap!(w.endpoint)
-        endpoint =
-            _tah_rhs!(w.endpoint_rate, st, w.endpoint, h, _tah_rf_instant_gain(st, time, rf_elapsed))
+        endpoint = _tah_rhs!(
+            w.endpoint_rate, st, w.endpoint, h, _tah_rf_instant_gain(st, time, rf_elapsed), bath_end,
+        )
         after = _tah_reservoirs(st, w.endpoint.species, w.endpoint.beta, w.endpoint.pe)
         report = _tah_step_report(time, count, h, before, after, stages, endpoint)
         outward, controller =
@@ -1262,6 +1288,7 @@ function step!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector, dt::Rea
             rf_elapsed;
             rf_opening,
             rf_feedback,
+            pressure_bath,
         )
         _tah_storage(st, species)
         return _tah_publish!(
@@ -1281,6 +1308,7 @@ function step!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector, dt::Rea
             rf_elapsed;
             rf_opening,
             rf_feedback,
+            pressure_bath,
         )
     finally
         _tah_release(st)

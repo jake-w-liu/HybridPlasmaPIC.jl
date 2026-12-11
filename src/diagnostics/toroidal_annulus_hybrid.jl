@@ -151,7 +151,7 @@ function toroidal_annulus_diagnostics(
                     2,
                 ),
             ),
-            pressure_reservoir = deepcopy(st.pressure_reservoir),
+            pressure_reservoir = deepcopy(map(_tah_pressure_reservoir_config, st.pressure_reservoir)),
             normal_flux_data = deepcopy(st._normal_flux),
             last_report = deepcopy(st.last_report),
             last_endpoint = deepcopy(st.last_endpoint),
@@ -179,6 +179,10 @@ function toroidal_annulus_diagnostics(
                 material_observation = merge(material_observation, axial)
             end
             result = merge(result, (; material = deepcopy(material_observation)))
+        end
+        if st.pressure_bath !== nothing
+            bath = _tah_pressure_bath_diagnostics(st, energy, material)
+            result = merge(result, (pressure_bath = deepcopy(bath),))
         end
         heat = st.rf_heating
         heat === nothing && return result
@@ -240,6 +244,29 @@ function toroidal_annulus_diagnostics(
     finally
         _tah_release(st)
     end
+end
+
+function _tah_pressure_bath_diagnostics(st, plasma_energy, material)
+    phase = st.pressure_bath
+    initial = map(_tah_initial_face_energy, st.pressure_reservoir)
+    recent = map(-, phase.opening, phase.energy)
+    cumulative = map(-, initial, phase.energy)
+    combined_energy = plasma_energy + sum(phase.energy)
+    combined_initial = st.initial_energy + sum(initial)
+    external_controller = st.controller_work - sum(cumulative)
+    defect = combined_energy - combined_initial + st.outward_work - external_controller -
+             _tah_material_energy(material) - st.stage_defect - st.rk_defect
+    return (
+        initial_energy = initial,
+        remaining_energy = phase.energy,
+        temperature = map(_tah_bath_temperature, st.pressure_reservoir, phase.energy),
+        last_work_to_plasma = recent,
+        cumulative_work_to_plasma = cumulative,
+        combined_energy = combined_energy,
+        combined_initial_energy = combined_initial,
+        cumulative_external_controller_work = external_controller,
+        combined_accounting_defect = defect,
+    )
 end
 
 function _tah_rf_feedback_diagnostics(st)

@@ -1,3 +1,5 @@
+include("toroidal_annulus_pressure_bath.jl")
+
 struct ToroidalAnnulusStageReport{T}
     dt::T
     divergence::_CompositeQ
@@ -97,7 +99,13 @@ end
 @inline _tah_incoming_pressure(reservoir::Real, I) = reservoir
 @inline _tah_incoming_pressure(reservoir::Matrix, I) = reservoir[I[2], I[3]]
 
-function _tah_pressure_source(st, pressure, I; flux = st.work.U[1][I])
+function _tah_pressure_source(
+    st,
+    pressure,
+    I;
+    flux = st.work.U[1][I],
+    targets = _tah_pressure_targets(st, _tah_bath_energy(st.pressure_bath)),
+)
     mesh = st.mesh
     side = I[1] == 1 ? 1 : I[1] == mesh.n[1] ? 2 : 0
     side == 0 && return zero(_CompositeQ), zero(_CompositeQ), 0
@@ -106,7 +114,7 @@ function _tah_pressure_source(st, pressure, I; flux = st.work.U[1][I])
     iszero(incoming) && return incoming, incoming, side
     _, J = _tah_metric(mesh, I)
     nu = incoming / (J * _exact_rational(mesh.op.sbp.H[I[1]]))
-    reservoir = _tah_incoming_pressure(st.pressure_reservoir[side], I)
+    reservoir = _tah_incoming_pressure(targets[side], I)
     source = -nu * (_exact_rational(pressure) - _exact_rational(reservoir))
     return source, nu, side
 end
@@ -129,7 +137,11 @@ function _tah_volume_flux(::Type{T}, dual, J, electron) where {T}
     )
 end
 
-function _tah_contact_observation(st, f)
+function _tah_contact_observation(
+    st,
+    f,
+    targets = _tah_pressure_targets(st, _tah_bath_energy(st.pressure_bath)),
+)
     mesh, Q = st.mesh, _exact_rational
     gamma = Q(st.closure.γ)
     nu, thermal, electric, poynting, enthalpy =
@@ -140,7 +152,7 @@ function _tah_contact_observation(st, f)
         volume = _tah_volume(mesh, I)
         E, Ji, j, ue = _tah_row(f.E, I), _tah_row(f.Ji, I), _tah_row(f.J, I), _tah_row(f.ue, I)
         flux = _tah_volume_flux(mesh, I, ue)
-        source, frequency, _ = _tah_pressure_source(st, f.pe[I], I; flux = flux[1])
+        source, frequency, _ = _tah_pressure_source(st, f.pe[I], I; flux = flux[1], targets)
         nu[face] = max(nu[face], frequency)
         thermal[face] += volume * source / (gamma - 1)
         electric[face] +=
@@ -204,10 +216,12 @@ const _TAH_ENDPOINT_DEFECT_KEYS = (
     :pressure_assembly_defect,
 )
 
-function _tah_endpoint_receipt(saved, refreshed, fields, st)
+function _tah_endpoint_receipt(
+    saved, refreshed, fields, st, bath_energy = _tah_bath_energy(st.pressure_bath),
+)
     _tah_report_valid(saved)
     _tah_report_valid(refreshed)
-    contact = _tah_contact_observation(st, fields)
+    contact = _tah_contact_observation(st, fields, _tah_pressure_targets(st, bath_energy))
     all(
         name -> getfield(saved, name) == getproperty(contact, name),
         (:nu, _TAH_ENDPOINT_FACE_POWER_KEYS...),
@@ -243,9 +257,7 @@ function _tah_endpoint_receipt(saved, refreshed, fields, st)
     return nothing
 end
 
-# `rf_gain` is `nothing` for unscheduled or absent heat, else the exact
-# rational gain that multiplies the fixed RF power density at this stage.
-function _tah_prepare_fields!(st, stage, rate, h::T, rf_gain) where {T}
+function _tah_prepare_fields!(st, stage, rate, h::T, rf_gain, bath_energy) where {T}
     mesh, w, Q = st.mesh, st.work, _exact_rational
     f = w.fields
     foreach(p -> _tah_particle_values(p, mesh), stage.species)
@@ -337,6 +349,7 @@ function _tah_prepare_fields!(st, stage, rate, h::T, rf_gain) where {T}
     assembly = zero(_CompositeQ)
     gamma = Q(st.closure.γ)
     thermal_factor = gamma - 1
+    targets = _tah_pressure_targets(st, bath_energy)
     rf_density, rf_pressure_gain = _tah_rf_pressure_source(st, rf_gain, thermal_factor)
     for I in CartesianIndices(f.n)
         _, J = _tah_metric(mesh, I)
@@ -351,7 +364,7 @@ function _tah_prepare_fields!(st, stage, rate, h::T, rf_gain) where {T}
             1,
             Val(3),
         )
-        source, frequency, side = _tah_pressure_source(st, f.pe[I], I)
+        source, frequency, side = _tah_pressure_source(st, f.pe[I], I; targets)
         Q(h) * frequency <= 1 ||
             throw(ArgumentError("annular h*nu exceeds the SAT-only relaxation bound"))
         complete = raw + source
@@ -380,7 +393,7 @@ function _tah_prepare_fields!(st, stage, rate, h::T, rf_gain) where {T}
         covariant = _tah_metric_apply(mesh, I, scales, _tah_row(stage.beta, I))
         magnetic += logical_volume * _tah_dot(covariant, _tah_row(rate.beta, I)) / J
     end
-    contact = _tah_contact_observation(st, f)
+    contact = _tah_contact_observation(st, f, targets)
     Tuple(nu) == contact.nu && Tuple(thermal) == contact.thermal_controller || throw(
         ArgumentError("annular consumed pressure source differs from its contact observation"),
     )

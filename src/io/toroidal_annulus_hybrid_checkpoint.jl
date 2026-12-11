@@ -35,6 +35,8 @@ const _TAH_SHIFTED_SCHEMA_OFFSET = 224
 const _TAH_RADIAL_SHIFT_SCHEMA_OFFSET = 448
 # The prior combinations occupy at most schemas 1:672.
 const _TAH_RF_FEEDBACK_SCHEMA_OFFSET = 672
+# The largest previous combination adds 672 to a schema at most 672.
+const _TAH_PRESSURE_BATH_SCHEMA_OFFSET = 1344
 const _TAH_PARTICLE_KEYS = (:x, :v, :weight, :id, :tag, :q, :m)
 
 function _tah_checkpoint_schema(st)
@@ -50,6 +52,7 @@ function _tah_checkpoint_schema(st)
         base += _TAH_SHIFTED_SCHEMA_OFFSET
     end
     _tah_rf_feedback(st) && (base += _TAH_RF_FEEDBACK_SCHEMA_OFFSET)
+    _tah_has_pressure_bath(st) && (base += _TAH_PRESSURE_BATH_SCHEMA_OFFSET)
     _tah_profiled_pressure(st) && (base += 28)
     mixed = _tah_mixed_walls(st)
     mixed === nothing || return base + (_tah_mixed_rotating(mixed) ? 24 : 20)
@@ -162,6 +165,8 @@ function _tah_checkpoint_layout(saved, st::ToroidalAnnulusHybridPIC{T}) where {T
     scheduled && (phase_keys = _TAH_SCHEDULED_RF_CHECKPOINT_KEYS)
     feedback = _tah_rf_feedback(st)
     feedback && (phase_keys = (phase_keys..., :rf_feedback))
+    bath = _tah_has_pressure_bath(st)
+    bath && (phase_keys = (phase_keys..., :pressure_bath))
     _tah_checkpoint_keys(saved, material ? (phase_keys..., :material_history) : phase_keys)
     saved.integrator === :toroidal_annulus_hybrid &&
         saved.schema === _tah_checkpoint_schema(st) &&
@@ -177,6 +182,8 @@ function _tah_checkpoint_layout(saved, st::ToroidalAnnulusHybridPIC{T}) where {T
         throw(ArgumentError("annular checkpoint RF opening time precision differs"))
     (!feedback || saved.rf_feedback isa _TAHRFFeedbackPhase) ||
         throw(ArgumentError("annular checkpoint RF feedback phase differs"))
+    (!bath || saved.pressure_bath isa _TAHPressureBathPhase) ||
+        throw(ArgumentError("annular checkpoint pressure bath phase differs"))
     saved.time isa T &&
         saved.step isa Int &&
         saved.last_dt isa T &&
@@ -240,6 +247,7 @@ function _tah_validate_checkpoint_locked(saved, st::ToroidalAnnulusHybridPIC{T})
     _tah_contact_fields(st, saved.fields)
     reservoirs = _tah_reservoirs(st, populations, saved.beta, saved.fields.pe)
     rf_elapsed = get(saved, :rf_elapsed, zero(_CompositeQ))
+    pressure_bath = get(saved, :pressure_bath, nothing)
     _tah_phase(
         st,
         reservoirs,
@@ -257,6 +265,7 @@ function _tah_validate_checkpoint_locked(saved, st::ToroidalAnnulusHybridPIC{T})
         rf_elapsed;
         rf_opening = get(saved, :rf_opening, zero(T)),
         rf_feedback = get(saved, :rf_feedback, nothing),
+        pressure_bath,
         material_history = get(saved, :material_history, nothing),
     )
     if st.material !== nothing && saved.last_report !== nothing
@@ -277,9 +286,12 @@ function _tah_validate_checkpoint_locked(saved, st::ToroidalAnnulusHybridPIC{T})
         stage,
         saved.last_dt,
         _tah_rf_instant_gain(st, saved.time, rf_elapsed),
+        _tah_bath_energy(pressure_bath),
     )
     _tah_refresh(saved.fields, st.work.fields, st.refresh_rtol)
-    _tah_endpoint_receipt(saved.last_endpoint, refreshed, saved.fields, st)
+    _tah_endpoint_receipt(
+        saved.last_endpoint, refreshed, saved.fields, st, _tah_bath_energy(pressure_bath),
+    )
     return stage
 end
 
@@ -321,6 +333,7 @@ function _tah_checkpoint_snapshot_locked(st::ToroidalAnnulusHybridPIC, species)
     rf && (state = merge(state, (rf_elapsed = st.rf_elapsed,)))
     _tah_rf_schedule(st) === nothing || (state = merge(state, (rf_opening = st.rf_opening,)))
     _tah_rf_feedback(st) && (state = merge(state, (rf_feedback = st.rf_feedback,)))
+    _tah_has_pressure_bath(st) && (state = merge(state, (pressure_bath = st.pressure_bath,)))
     st.material === nothing || (state = merge(state, (material_history = st.material.history,)))
     return deepcopy(state)
 end
@@ -355,6 +368,7 @@ function _tah_restore_checkpoint_locked!(
         get(saved, :rf_elapsed, zero(_CompositeQ));
         rf_opening = get(saved, :rf_opening, zero(T)),
         rf_feedback = get(saved, :rf_feedback, nothing),
+        pressure_bath = get(saved, :pressure_bath, nothing),
         provenance = true,
         material_history = get(saved, :material_history, nothing),
     )
