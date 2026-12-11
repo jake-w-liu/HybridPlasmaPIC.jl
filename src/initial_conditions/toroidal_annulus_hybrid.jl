@@ -475,15 +475,17 @@ function _tah_canonical_factor(flow, radius_squared, psi, what)
     iszero(exponent) && return nothing
     abs(exponent) <= _TAH_FAST_EXPONENT_LIMIT && return _tah_load_exponential(exponent)
 
-    # Reduce a wide-range exponential to a bounded rational with a separate
-    # binary exponent. The actual pressure or weight may still fit after
-    # the other physical factors are included.
-    bits = precision(Float64) + 8
+    # Keep a separate scale until the density, volume and other physical
+    # factors have been applied. Reuse the initial enclosure at this point.
+    return _tah_canonical_exponential_bounds(exponent, precision(Float64) + 8)
+end
+
+function _tah_canonical_exponential_bounds(exponent, bits)
     while true
         interval = _polytropic_scaled_exp_bounds(exponent, exponent, bits)
         if interval !== nothing
             lo, hi, scale = interval
-            return ((lo + hi) / 2, scale)
+            return (; exponent, lo, hi, scale, bits)
         end
         bits = Base.checked_mul(bits, 2)
     end
@@ -495,24 +497,30 @@ _tah_canonical_materialize(::Type{T}, value, ::Nothing, context) where {T} =
 _tah_canonical_materialize(::Type{T}, value, factor::_CompositeQ, context) where {T} =
     _tah_round(T, value * factor, context; preserve_nonzero = true)
 
-function _tah_canonical_materialize(
-    ::Type{T},
-    value,
-    factor::Tuple{_CompositeQ,BigInt},
-    context,
-) where {T}
-    mantissa, scale = factor
-    value *= mantissa
-    iszero(value) && return zero(T)
+function _tah_round_scaled_load(::Type{T}, value, scale) where {T}
     binade = scale + ndigits(numerator(value); base = 2) - ndigits(denominator(value); base = 2)
-    # The true binade is either this estimate or one below it. Only pass a
-    # bounded scale to the ordinary exact converter.
-    exponent(nextfloat(zero(T))) - 1 <= binade <= exponent(floatmax(T)) + 1 ||
-        throw(ArgumentError("$context is outside its materialized range"))
-    result = _from_exact(T, value, Int128(scale))
-    isfinite(result) && result > 0 ||
-        throw(ArgumentError("$context is outside its materialized range"))
-    return result
+    # The true binade is this estimate or one below it. A representable
+    # endpoint therefore has a scale bounded by the existing integer sizes.
+    binade < exponent(nextfloat(zero(T))) - 1 && return zero(T)
+    binade > exponent(floatmax(T)) + 1 && return T(Inf)
+    return _from_exact(T, value, Int128(scale))
+end
+
+function _tah_canonical_materialize(::Type{T}, value, bounds::NamedTuple, context) where {T}
+    iszero(value) && return zero(T)
+    while true
+        lower = _tah_round_scaled_load(T, value * bounds.lo, bounds.scale)
+        upper = _tah_round_scaled_load(T, value * bounds.hi, bounds.scale)
+        if isequal(lower, upper)
+            isfinite(lower) && lower > 0 ||
+                throw(ArgumentError("$context is outside its materialized range"))
+            return lower
+        end
+        # An exact nonzero rational times exp(x) for nonzero rational x
+        # cannot land exactly on a dyadic rounding boundary.
+        bits = Base.checked_mul(bounds.bits, 2)
+        bounds = _tah_canonical_exponential_bounds(bounds.exponent, bits)
+    end
 end
 
 """

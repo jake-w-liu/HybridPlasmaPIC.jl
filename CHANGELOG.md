@@ -34,7 +34,8 @@ records which capabilities have test and CI evidence, and the
   (schemas 48–50). [Adaptive hybrid](docs/ADAPTIVE_YEE_HYBRID_PIC.md)
 - Toroidal annulus: mixed radial wall policies, imported equilibrium
   pressure, nodal pressure reservoirs, and a canonical-Maxwellian ion load
-  in an imported flux field (`load_toroidal_annulus_canonical!`). Raycon
+  in an imported flux field with optional rotation and electrostatic potential
+  (`load_toroidal_annulus_canonical!`). Raycon
   heating accepts a piecewise-linear launch-power envelope
   (`power_envelope`) and a finite `launch_energy` for the selected electron channel. [Toroidal annulus](docs/TOROIDAL_ANNULUS_HYBRID.md) · [Raycon heat](docs/RAYCON_ANNULUS_HEATING.md)
 - Slab gyrokinetic mirror pairs: `pair_collision_law=:mirror_thermal`
@@ -55,9 +56,9 @@ records which capabilities have test and CI evidence, and the
   heat-flux cap, and saturated scalar heat `electron_heat_flux_limit`
   (schema 15). Adiabatic scalar conduction accepts field-aligned and
   temperature-dependent conductivity, with or without saturation (16/17). [Electron fluid](docs/YEE_COLD_ELECTRON_FLUID.md)
-- Coulomb EMPIC accepts fixed charge sources under the full-time,
-  integer-endpoint and persistent-event endpoint policies; the carried-half
-  policy still rejects them. [Coulomb EMPIC](docs/COLLISIONAL_EMPIC.md)
+- Coulomb EMPIC accepts fixed charge sources in every carried-half or
+  endpoint policy. Synchronous carried-half supports fixed fast substeps and
+  records their represented clock (schema 8). [Coulomb EMPIC](docs/COLLISIONAL_EMPIC.md)
 - Coupled CIC/TSC EMPIC: detached temporal true-error and effectivity
   observation (`empic_error_effectivity`). [Coupled error control](docs/EMPIC_COUPLED_ERROR_CONTROL.md)
 - `YeePML` accepts complex-frequency-shifted `kappa_peak`/`alpha_peak`
@@ -84,6 +85,8 @@ records which capabilities have test and CI evidence, and the
 
 #### Distributed and GPU solvers
 
+- `repartition_maxwell!` transfers live state between compatible pencil
+  layouts on the same ranks. [Distributed Maxwell](docs/DISTRIBUTED_MAXWELL_IMPLEMENTATION.md)
 - Native pencil PIC: variable collision intervals in ES and EM, global-cell
   collision streams, and restart across layouts. Stock-RNG checkpoints
   restore on a changed layout with

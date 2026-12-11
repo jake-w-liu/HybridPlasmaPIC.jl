@@ -267,6 +267,8 @@ while a point's labels stay in one linear segment of `N`. For constant
 - Markers use the same 27-point quadrature in the local `(e_R, e_phi, e_Z)`
   frame. Particle weights use the canonical momentum of the rounded
   Cartesian velocities. The returned pressure is `q*Te*n_i` at every node.
+  When the spatial exponential exceeds the ordinary evaluation range,
+  its enclosure is narrowed after applying the weight or pressure factors.
 
 ```julia
 ions = ParticleSet{3,T}(27*N; q=1, m=1)
