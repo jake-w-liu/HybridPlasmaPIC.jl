@@ -29,6 +29,23 @@ Existing model checkpoint readers bind the saved physical index ranges.
 Recreate the original topology for a matching-layout restart. Models that
 offer `repartition=true` can restore into different pencil bounds.
 
+### Balance particle occupancy
+
+Call `pencil_rebalance_plan(grid, species)` on all ranks with the completed
+rank-local populations. It counts particles by their wrapped lower-cell
+anchors for every process grid that fits the complex FFT. It reduces only
+per-pencil counts and keeps the current process grid when an alternative
+cannot lower peak occupancy.
+
+The returned `process_grid` can construct a destination on the same
+communicator. Move the accepted state with `repartition_espic!`,
+`repartition_empic!` or `repartition_hybrid!`. The planner measures marker
+load. Field compute and communication costs still need separate measurement.
+
+Runtime qualification should place most markers in one transverse slice,
+compare both process-grid orientations to independently binned counts, and
+check tie handling and collective rejection of a misplaced marker.
+
 ## Operators
 
 Every operator is collective over the grid communicator. It forward

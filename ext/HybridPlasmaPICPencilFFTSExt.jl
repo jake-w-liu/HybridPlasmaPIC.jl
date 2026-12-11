@@ -26,6 +26,17 @@ _checked_fft_shape(n) = throw(ArgumentError("distributed FFT grid sizes must be 
 
 _fft_process_grid_fits(grid, limits) = grid[1] <= limits[1] && grid[2] <= limits[2]
 
+function _fft_fitting_process_grids(nranks, limits)
+    candidates = NTuple{2,Int}[]
+    for p = 1:isqrt(nranks)
+        q, remainder = divrem(nranks, p)
+        iszero(remainder) || continue
+        _fft_process_grid_fits((p, q), limits) && push!(candidates, (p, q))
+        p != q && _fft_process_grid_fits((q, p), limits) && push!(candidates, (q, p))
+    end
+    return candidates
+end
+
 function _fft_process_grid(nranks, limits, requested)
     if requested !== nothing
         requested isa Tuple &&
@@ -52,16 +63,11 @@ function _fft_process_grid(nranks, limits, requested)
     # dimension as close to MPI's default as the available axes permit.
     selected = (0, 0)
     distance = nranks
-    for p = 1:isqrt(nranks)
-        q, remainder = divrem(nranks, p)
-        iszero(remainder) || continue
-        for grid in ((p, q), (q, p))
-            _fft_process_grid_fits(grid, limits) || continue
-            cost = abs(grid[1] - preferred[1])
-            if cost < distance
-                selected = grid
-                distance = cost
-            end
+    for grid in _fft_fitting_process_grids(nranks, limits)
+        cost = abs(grid[1] - preferred[1])
+        if cost < distance
+            selected = grid
+            distance = cost
         end
     end
     iszero(selected[1]) && throw(
@@ -219,6 +225,7 @@ include("pencil_maxwell_checkpoint.jl")
 include("pencil_poisson.jl")
 include("pencil_particles.jl")
 include("pencil_repartition.jl")
+include("pencil_rebalance.jl")
 include("pencil_maxwell_repartition.jl")
 include("pencil_mixed_hall_particles.jl")
 include("pencil_mixed_hall_reservoir.jl")

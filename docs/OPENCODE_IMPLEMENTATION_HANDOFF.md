@@ -177,7 +177,7 @@ CAP-003 · depends on: [P09](#p09), [P35](#p35) · owners: `ext/pencil_hybrid.jl
 
 CAP-003 · depends on: [P09](#p09), [P10](#p10) · owners: `ext/pencil_checkpoint.jl`, `ext/pencil_particles.jl`, `src/parallel/pencil_decomposition.jl`
 
-- **Now:** Vacuum, charged ES/EM and admitted hybrid checkpoints resume on changed layouts; collisional pencil repartition declares how stock RNG streams are redistributed. Bare vacuum Maxwell, ES, EMPIC and hybrid also transfer live state between layouts on the same ranks, preserving carried fields and source receipts.
+- **Now:** Vacuum, charged ES/EM and admitted hybrid checkpoints resume on changed layouts; collisional pencil repartition declares how stock RNG streams are redistributed. Bare vacuum Maxwell, ES, EMPIC and hybrid, plus seeded collisional ES, EMPIC and hybrid, transfer live state between layouts on the same ranks. The occupancy planner selects among FFT-compatible layouts before transfer.
 - **Deliver:** Rebalancing, changed-layout RNG redistribution and real multi-node scaling.
 - **Close when:** IDs, weights, charge and streams neither lost nor duplicated; same-layout deterministic and changed-layout statistical contracts kept separate; strong and weak scaling, slowest rank, communication, imbalance and peak storage on named nodes.
 

@@ -606,6 +606,7 @@ export supported_extensions,
     repartition_empic!,
     distributed_hybrid,
     repartition_hybrid!,
+    pencil_rebalance_plan,
     hybrid_diagnostics
 export gather_at,
     SyntheticProbe,

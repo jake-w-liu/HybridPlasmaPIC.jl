@@ -24,7 +24,7 @@ records which capabilities have test and CI evidence, and the
   schema 6). [Collisional hybrid](docs/COLLISIONAL_HYBRID.md)
 - Quasineutral inertial hybrid: constant-rate electron-ion friction per ion
   population with CIC ion recoil and Joule heating of adiabatic electrons
-  (checkpoint schema 2). [Quasineutral inertia](docs/QUASINEUTRAL_INERTIAL_HYBRID.md)
+  (schema 2), plus optional Fourier heat conduction (schemas 3/4). [Quasineutral inertia](docs/QUASINEUTRAL_INERTIAL_HYBRID.md)
 - Open Hall: evolving pressure, independently scheduled ion inflow, affine
   prescribed heat, relaxing Robin bath temperatures, and saturated
   field-aligned electron heat `alpha*pe*sqrt(Θ/electron_mass)` (schemas
@@ -88,7 +88,9 @@ records which capabilities have test and CI evidence, and the
 #### Distributed and GPU solvers
 
 - Vacuum Maxwell, electrostatic PIC, EMPIC and bare hybrid can transfer
-  live state between compatible pencil layouts on the same ranks. [Distributed Maxwell](docs/DISTRIBUTED_MAXWELL_IMPLEMENTATION.md) · [Distributed ES](docs/DISTRIBUTED_ELECTROSTATIC_IMPLEMENTATION.md) · [Distributed EMPIC](docs/DISTRIBUTED_EMPIC_IMPLEMENTATION.md) · [Distributed hybrid](docs/DISTRIBUTED_HYBRID_IMPLEMENTATION.md)
+  live state between compatible pencil layouts on the same ranks. Seeded
+  collisional wrappers transfer their source phase as well. An occupancy
+  planner selects the process grid that minimizes peak marker load. [Distributed Maxwell](docs/DISTRIBUTED_MAXWELL_IMPLEMENTATION.md) · [Distributed ES](docs/DISTRIBUTED_ELECTROSTATIC_IMPLEMENTATION.md) · [Distributed EMPIC](docs/DISTRIBUTED_EMPIC_IMPLEMENTATION.md) · [Distributed hybrid](docs/DISTRIBUTED_HYBRID_IMPLEMENTATION.md)
 - Native pencil PIC: variable collision intervals in ES and EM, global-cell
   collision streams, and restart across layouts. Stock-RNG checkpoints
   restore on a changed layout with

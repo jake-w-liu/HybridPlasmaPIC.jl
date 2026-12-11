@@ -130,6 +130,7 @@ distributed_collisional_electrostatic_pic(args...; kwargs...) =
 
 distributed_hybrid(args...; kwargs...) = _extension_missing(:pencilfft, :distributed_hybrid)
 repartition_hybrid!(args...; kwargs...) = _extension_missing(:pencilfft, :repartition_hybrid!)
+pencil_rebalance_plan(args...; kwargs...) = _extension_missing(:pencilfft, :pencil_rebalance_plan)
 hybrid_diagnostics(args...; kwargs...) = _extension_missing(:pencilfft, :hybrid_diagnostics)
 
 distributed_collisional_empic(args...; kwargs...) =
