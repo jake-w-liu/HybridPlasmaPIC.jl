@@ -2,6 +2,15 @@
 struct _FieldAlignedConductionWorkspace{D}
     norm2::Array{Rational{BigInt},D}
     gradient::NTuple{D,Array{Rational{BigInt},D}}
+    projection::Array{Rational{BigInt},D}
+    flux::Array{Rational{BigInt},D}
+    channel::Array{Rational{BigInt},D}
+end
+
+function _FieldAlignedConductionWorkspace{D}(norm2, gradient) where {D}
+    return _FieldAlignedConductionWorkspace{D}(
+        norm2, gradient, similar(norm2), similar(norm2), similar(norm2),
+    )
 end
 
 _field_aligned_storage(::FourierGrid, ::ElectronClosure) = nothing
@@ -13,7 +22,8 @@ function _field_aligned_storage(g::FourierGrid{D}, ::FieldAlignedConductingElect
 end
 
 _field_aligned_arrays(::Nothing) = ()
-_field_aligned_arrays(w::_FieldAlignedConductionWorkspace) = (w.norm2, w.gradient...)
+_field_aligned_arrays(w::_FieldAlignedConductionWorkspace) =
+    (w.norm2, w.gradient..., w.projection, w.flux, w.channel)
 
 # Pressure steppers validate every conduction workspace through one dispatch.
 _conduction_storage(g, closure) = _field_aligned_storage(g, closure)
@@ -137,10 +147,11 @@ function _field_aligned_conduction!(
     Q = Rational{BigInt}
     parallel, perpendicular = _exact_rational(parallelT), _exact_rational(perpendicularT)
     difference = parallel - perpendicular
+    anisotropic = !iszero(difference)
     iszero(parallel) && iszero(perpendicular) && return zero(Q)
     SpectralOperators._laplacian_gain(g.kfull)
     _validate_field_aligned_direction(closure, B, T, w.norm2)
-    if iszero(difference) && !budget
+    if !anisotropic && !budget
         _add_conduction_pressure!(exact, quotient, coefficient * perpendicular, g)
         return zero(Q)
     end
@@ -149,24 +160,22 @@ function _field_aligned_conduction!(
     end
     dissipation = zero(Q)
     if budget
-        for I in eachindex(quotient)
-            square = sum(d -> w.gradient[d][I]^2, 1:D)
-            aligned =
-                iszero(difference) ? zero(Q) :
-                sum(d -> _exact_rational(B[d][I]) * w.gradient[d][I], 1:D)
-            dissipation +=
-                perpendicular * square +
-                (iszero(difference) ? zero(Q) : difference * aligned^2 / w.norm2[I])
+        dissipation = perpendicular * sum(a -> sum(abs2, a), w.gradient)
+    end
+    if anisotropic
+        projection = w.projection
+        for I in eachindex(projection)
+            aligned = sum(d -> _exact_rational(B[d][I]) * w.gradient[d][I], 1:D)
+            projection[I] = difference * aligned / w.norm2[I]
+            budget && (dissipation += aligned * projection[I])
         end
     end
-    flux, channel = similar(quotient), similar(quotient)
+    flux, channel = w.flux, w.channel
     for d = 1:D
-        if !iszero(difference)
+        if anisotropic
             for I in eachindex(flux)
-                aligned = sum(j -> _exact_rational(B[j][I]) * w.gradient[j][I], 1:D)
-                flux[I] =
-                    perpendicular * w.gradient[d][I] +
-                    difference * _exact_rational(B[d][I]) * aligned / w.norm2[I]
+                flux[I] = perpendicular * w.gradient[d][I] +
+                          _exact_rational(B[d][I]) * w.projection[I]
             end
             _field_aligned_channel!(channel, flux, d, false, g)
             for I in eachindex(exact, channel)
@@ -177,12 +186,12 @@ function _field_aligned_conduction!(
             _field_aligned_channel!(channel, quotient, d, true, g)
             for I in eachindex(flux, channel)
                 diagonal =
-                    iszero(difference) ? perpendicular :
-                    _field_aligned_diagonal(B, w.norm2, I, d, perpendicular, difference)
+                    anisotropic ? _field_aligned_diagonal(B, w.norm2, I, d, perpendicular, difference) :
+                    perpendicular
                 budget && (dissipation += diagonal * channel[I]^2)
-                flux[I] = diagonal * channel[I]
+                anisotropic && (flux[I] = diagonal * channel[I])
             end
-            if !iszero(difference)
+            if anisotropic
                 _field_aligned_channel!(channel, flux, d, true, g)
                 for I in eachindex(exact, channel)
                     exact[I] -= coefficient * channel[I]
@@ -191,7 +200,7 @@ function _field_aligned_conduction!(
         end
     end
     # Equal coefficients retain policy-2 arithmetic even in a diagnostic call.
-    iszero(difference) && _add_conduction_pressure!(exact, quotient, coefficient * perpendicular, g)
+    anisotropic || _add_conduction_pressure!(exact, quotient, coefficient * perpendicular, g)
     return dissipation
 end
 
