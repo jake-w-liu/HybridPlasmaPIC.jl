@@ -40,6 +40,7 @@ function _ace_checkpoint_kind(st, mode = _ace_checkpoint_boundary(st))
     mode === :boundary_series && return :boundary_series_adaptive_composite_es
     mode === :series && return :neumann_series_adaptive_composite_es
     mode === :single && return :neumann_transition_adaptive_composite_es
+    st.harmonic_field isa _ACEHarmonicProfile && return :profiled_harmonic_adaptive_composite_es
     _ace_harmonic_active(st) && return :harmonic_adaptive_composite_es
     _acq_full_tensor_material(st._material) && return :tensor_dielectric_adaptive_composite_es
     _acq_orthotropic_material(st._material) && return :orthotropic_dielectric_adaptive_composite_es
@@ -64,6 +65,7 @@ function _ace_checkpoint_version(st, mode = _ace_checkpoint_boundary(st))
     mode === :voltage && return 12
     mode === :series && return 11
     mode === :single && return 10
+    st.harmonic_field isa _ACEHarmonicProfile && return 21
     _ace_harmonic_active(st) && return 20
     _acq_full_tensor_material(st._material) && return 9
     _acq_orthotropic_material(st._material) && return 8
@@ -998,6 +1000,9 @@ function _ace_checkpoint_data(saved, st::AdaptiveCompositeElectrostaticPIC)
         append!(incoming, _ace_regrid_witness_arrays(saved.regrid_witness, st))
     end
     st._material === nothing || push!(incoming, saved.configuration.dielectric_regions)
+    if st.harmonic_field isa _ACEHarmonicProfile
+        push!(incoming, saved.configuration.harmonic_times, saved.configuration.harmonic_samples)
+    end
     _ace_independent(incoming)
     live_arrays = _ace_live_arrays(st, st._owners)
     for array in incoming, live in live_arrays
@@ -1131,6 +1136,9 @@ function load_checkpoint!(
 end
 function _ace_boundary_description(st::AdaptiveCompositeElectrostaticPIC)
     mesh = st.mesh
+    if st.harmonic_field isa _ACEHarmonicProfile
+        return "time-profiled uniform harmonic electric field with path work; periodic axes $(mesh.periodic_axes), Neumann axes $(mesh.neumann_axes)"
+    end
     if _ace_harmonic_active(st)
         return "prescribed uniform harmonic electric field $(st.harmonic_field) with path work; periodic axes $(mesh.periodic_axes), Neumann axes $(mesh.neumann_axes)"
     end

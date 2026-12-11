@@ -531,8 +531,8 @@ function _ace_gauged_diagnostics_locked(st::AdaptiveCompositeElectrostaticPIC{D}
     return deepcopy(merge(diagnostics, _ace_boundary_transition_observation(st)))
 end
 
-# The field energy U stays the self-field energy. The uniform part adds the
-# constant |E_h|^2 V/2, and its cross term V E_h . mean(-grad phi) vanishes
+# The field energy U stays the self-field energy. The uniform part adds
+# |E_h|^2 V/2, and its cross term V E_h . mean(-grad phi) vanishes
 # because E_h lives on wrapped axes, whose mean self-field is checked to be 0.
 function _ace_harmonic_observation(
     st::AdaptiveCompositeElectrostaticPIC{D},
@@ -540,24 +540,32 @@ function _ace_harmonic_observation(
     history,
     mean_field,
 ) where {D}
-    field = map(_exact_rational, st.harmonic_field)
+    source_time = _ace_harmonic_source_time(st)
+    field = _ace_harmonic_at(st.harmonic_field, source_time)
     volume = prod(_exact_rational, st.mesh.L)
     cross = volume * sum(d -> field[d] * mean_field[d], 1:D; init = zero(_CompositeQ))
     iszero(cross) ||
         throw(ArgumentError("prescribed harmonic field has a nonzero self-field cross energy"))
     last_work = if state.step_report !== nothing
-        _ace_harmonic_path_work(st, state.species, state.transport)
+        _ace_harmonic_path_work(st, state.species, state.transport, state.step_report)
     elseif history !== nothing
         payload = history.state
-        _ace_harmonic_path_work(st, payload.species, get(payload, :transport, nothing))
+        _ace_harmonic_path_work(
+            st,
+            payload.species,
+            get(payload, :transport, nothing),
+            payload.last_step_report,
+        )
     else
         zero(_CompositeQ)
     end
-    return (
-        field = st.harmonic_field,
+    profile = st.harmonic_field isa _ACEHarmonicProfile
+    diagnostic = (
+        field = profile ? field : st.harmonic_field,
         field_energy = volume * sum(abs2, field) / 2,
         cross_energy = cross,
         last_work = last_work,
         cumulative_work = st._harmonic_work,
     )
+    return profile ? (; diagnostic..., source_time) : diagnostic
 end

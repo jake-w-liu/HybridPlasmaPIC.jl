@@ -1,3 +1,5 @@
+include("adaptive_composite_harmonic_profile.jl")
+
 "Actual signed KDK work on the receipt's own Cartesian composite mesh."
 struct AdaptiveCompositeESStepReport{D,T<:Union{Float32,Float64}}
     dt::T
@@ -94,7 +96,7 @@ mutable struct AdaptiveCompositeElectrostaticPIC{D,T<:Union{Float32,Float64},S,B
     _boundary_series::Union{Nothing,NamedTuple}
     _electrode_transition::Union{Nothing,NamedTuple}
     _material_transition::Union{Nothing,NamedTuple}
-    harmonic_field::NTuple{D,T}
+    harmonic_field::Union{NTuple{D,T},_ACEHarmonicProfile{D,T}}
     _harmonic_work::_CompositeQ
     _owners::Vector{_ElectrostaticHostParticle{D,T}}
     _components::Vector{Tuple}
@@ -204,7 +206,8 @@ _ace_retains_work_field(
 ) = _ace_dielectric_electrode(st, material, corners) || _ace_profiled_neumann(flux)
 _ace_carries_transport(st, flux = st.neumann_flux, corners = st.electrode_corners) =
     any(st.mesh.periodic_axes) || _ace_electrode_active(st, corners) || _ace_profiled_neumann(flux)
-_ace_harmonic_active(st) = any(!iszero, st.harmonic_field)
+_ace_harmonic_active(st::AdaptiveCompositeElectrostaticPIC) =
+    _ace_harmonic_active(st.harmonic_field)
 
 # A uniform field with no grounded face is the cohomology class that a
 # single-valued potential on the wrapped axes cannot represent.
@@ -236,22 +239,26 @@ function _ace_harmonic_configuration(mesh::CartesianAMRHierarchy{D}, input, ::Ty
     return field
 end
 
-function _ace_harmonic_vector(st::AdaptiveCompositeElectrostaticPIC{D}) where {D}
-    return ntuple(c -> c <= D ? _exact_rational(st.harmonic_field[c]) : zero(_CompositeQ), 3)
+_ace_harmonic_source_time(st) = st.step * _exact_rational(st.last_dt)
+_ace_harmonic_vector(st) =
+    _ace_harmonic_pad(_ace_harmonic_at(st.harmonic_field, _ace_harmonic_source_time(st)))
+
+function _ace_harmonic_pad(field::NTuple{D,_CompositeQ}) where {D}
+    return ntuple(c -> c <= D ? field[c] : zero(_CompositeQ), 3)
 end
 
-# Exact work of the uniform field along each represented lifted segment:
-# q w E_h . (Q(new_wrapped) + winding Q(L) - Q(old)).
+# Exact work on each represented straight segment uses the time-average field.
 function _ace_harmonic_path_work(
     st::AdaptiveCompositeElectrostaticPIC{D},
     species,
     transport,
+    mean::NTuple{D,_CompositeQ},
 ) where {D}
     transport isa _PeriodicCompositeTransport{D} ||
         throw(ArgumentError("prescribed harmonic work requires a represented path receipt"))
     work = zero(_CompositeQ)
     for d = 1:D
-        field = _exact_rational(st.harmonic_field[d])
+        field = mean[d]
         iszero(field) && continue
         L = _exact_rational(st.mesh.L[d])
         for (s, ps) in enumerate(species), p in eachindex(ps.weight)
@@ -262,6 +269,11 @@ function _ace_harmonic_path_work(
         end
     end
     return work
+end
+
+function _ace_harmonic_path_work(st, species, transport, report::AdaptiveCompositeESStepReport)
+    interval = _ace_harmonic_window(st.harmonic_field, report.step_before, report.dt)
+    return _ace_harmonic_path_work(st, species, transport, interval.mean)
 end
 
 function _ace_harmonic_fixed_boundaries(st)
@@ -454,7 +466,17 @@ function _ace_configuration(
         end
         base = merge(base, (; material, dielectric_regions = regions))
     end
-    if _ace_harmonic_active(st)
+    profile = st.harmonic_field
+    if profile isa _ACEHarmonicProfile
+        base = merge(
+            base,
+            (
+                harmonic_field = :prescribed_profiled_uniform_periodic_path_work_v1,
+                harmonic_times = map(_sce_ieee_config, profile.times),
+                harmonic_samples = map(row -> map(_sce_ieee_config, row), profile.fields),
+            ),
+        )
+    elseif _ace_harmonic_active(st)
         base = merge(
             base,
             (
@@ -569,6 +591,16 @@ function _ace_live_arrays(st, species)
     arrays = _ace_particle_arrays(species)
     push!(arrays, st.phi, st._counts)
     st._material === nothing || push!(arrays, st._configuration.dielectric_regions)
+    profile = st.harmonic_field
+    if profile isa _ACEHarmonicProfile
+        push!(
+            arrays,
+            profile.times,
+            profile.fields,
+            st._configuration.harmonic_times,
+            st._configuration.harmonic_samples,
+        )
+    end
     append!(arrays, _camr_arrays(st.mesh))
     if st._state !== nothing
         append!(arrays, _ace_physical_arrays(st._state; geometry = false))
@@ -977,7 +1009,8 @@ function _ace_step_report(
             throw(ArgumentError("composite state without transport has a stored path receipt"))
     end
     if harmonic
-        external = electrode_work + _ace_harmonic_path_work(st, state.species, state.transport)
+        external =
+            electrode_work + _ace_harmonic_path_work(st, state.species, state.transport, report)
         _ace_step_identities(report, du, dk, external)
     end
     return nothing
@@ -1251,10 +1284,15 @@ function _ace_phase_check(
     if _ace_harmonic_active(st) && n == 1
         retained = _ace_retained_history(phase, history)
         last = if retained === nothing
-            _ace_harmonic_path_work(st, state.species, state.transport)
+            _ace_harmonic_path_work(st, state.species, state.transport, state.step_report)
         else
             payload = retained.state
-            _ace_harmonic_path_work(st, payload.species, get(payload, :transport, nothing))
+            _ace_harmonic_path_work(
+                st,
+                payload.species,
+                get(payload, :transport, nothing),
+                payload.last_step_report,
+            )
         end
         last == harmonic_work || throw(
             ArgumentError(
@@ -1376,11 +1414,14 @@ multi-affine profile, with the first coordinate varying fastest. The voltage
 must be constant along each periodic or Neumann axis. With no conducting faces,
 `periodic_neutrality` selects exact compatibility between total volume charge
 and outward displacement, or an explicit compensating uniform background.
-On such a box, `harmonic_field` prescribes a fixed uniform electric field
-`E_h`, one component per axis, nonzero only on periodic axes. It adds to
-`-grad(phi)` in both kicks, and its exact path work `q w E_h . Δx` enters a
-separate cumulative ledger. It requires vacuum permittivity and homogeneous
-Neumann faces, and the boundary and material setters reject while it is active.
+On such a box, `harmonic_field` prescribes a uniform electric field
+`E_h`, one component per axis, nonzero only on periodic axes. Pass a tuple
+for a constant field or `(times=..., fields=...)` for a piecewise-linear
+waveform with finite support. The two kicks use the exact time-weighted
+harmonic impulses, and work along the represented straight path enters a
+separate cumulative ledger. An active field requires vacuum permittivity and
+homogeneous Neumann faces. The boundary and material setters reject changes
+while the field is active.
 """
 function AdaptiveCompositeElectrostaticPIC(
     mesh::CartesianAMRHierarchy{D,T},
@@ -1451,7 +1492,7 @@ function AdaptiveCompositeElectrostaticPIC(
     owned = _camr_rebuild(mesh)
     material = _acq_material_regions(owned, permittivity)
     harmonic = _ace_harmonic_configuration(mesh, harmonic_field, T)
-    if any(!iszero, harmonic)
+    if _ace_harmonic_active(harmonic)
         material === nothing ||
             throw(ArgumentError("prescribed harmonic field requires vacuum relative permittivity"))
         flux === nothing ||
@@ -1575,13 +1616,15 @@ function step!(
         # The cloud has unit mass, so the uniform harmonic field adds exactly
         # q w E_h to each kick; W_F then contains its actual kick power.
         harmonic = _ace_harmonic_active(st)
-        eh = _ace_harmonic_vector(st)
+        interval = _ace_harmonic_window(st.harmonic_field, st.step, tau)
+        first_harmonic = _ace_harmonic_pad(interval.first)
+        second_harmonic = _ace_harmonic_pad(interval.second)
         for (s, (before, after, factor)) in enumerate(zip(old.species, private, factors)),
             p in eachindex(before.weight)
 
             x = ntuple(d -> _exact_rational(before.x[d][p]), D)
             gathered = _acc_gather(old.mesh, raw, x, st.clouds)
-            field = harmonic ? ntuple(c -> gathered[c] + eh[c], 3) : gathered
+            field = harmonic ? map(+, gathered, first_harmonic) : gathered
             v0 = ntuple(c -> before.v[c][p], 3)
             vhalf =
                 _yee_particle_half_kick(v0, field, ntuple(_ -> zero(_CompositeQ), 3), factor, half)
@@ -1629,7 +1672,7 @@ function step!(
                 ntuple(d -> _exact_rational(after.x[d][p]), D),
                 st.clouds,
             )
-            field = harmonic ? ntuple(c -> gathered[c] + eh[c], 3) : gathered
+            field = harmonic ? map(+, gathered, second_harmonic) : gathered
             halfv = ntuple(c -> after.v[c][p], 3)
             v1 = _yee_particle_half_kick(
                 halfv,
@@ -1660,7 +1703,8 @@ function step!(
         _kinetic_energy_rational(private)
         electrode_work = old.electrode_voltage_energy - endpoint.electrode_voltage_energy
         # The represented lift is complete after the drift loop.
-        hw = harmonic ? _ace_harmonic_path_work(st, private, transport) : zero(_CompositeQ)
+        hw = harmonic ?
+             _ace_harmonic_path_work(st, private, transport, interval.mean) : zero(_CompositeQ)
         external = electrode_work + hw
         df, dk, dx = U1 - U0 + sourcework, K1 - K0 - work, work - sourcework - external
         _, r0 = _acq_residual(old.operator, old.phi, oldsource.total)

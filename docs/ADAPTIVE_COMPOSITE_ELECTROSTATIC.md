@@ -421,6 +421,7 @@ histories (10–19) take precedence; otherwise the first match in the order
 | 18 | `:corner_profile_series_adaptive_composite_es` | Corner bias activation or removal |
 | 19 | `:witnessed_regrid_adaptive_composite_es` | Latest ordinary regrid before any profile change |
 | 20 | `:harmonic_adaptive_composite_es` | Prescribed harmonic field |
+| 21 | `:profiled_harmonic_adaptive_composite_es` | Time-profiled prescribed harmonic field |
 
 Transition histories keep the latest transition, latest regrid and last
 physical step as replayable witnesses; older exchanges are folded into exact
@@ -447,7 +448,7 @@ Analytic cases that the exact Q1 discretization reproduces:
   including a mixed periodic/Neumann box.
 
 Prescribed flux, electrodes and dielectrics have no dedicated tests in
-`test/`; the completed-state setters are tested only for rejection while a
-harmonic field is active. Time-dependent profiles, particle wall events,
+`test/`. The completed-state setters are tested only for rejection while a
+harmonic field is active. Continuous electrode and material profiles, particle wall events,
 EM coupling, subcycling and distributed or GPU execution are not implemented;
 see [the support matrix](OPENCODE_SUPPORT_MATRIX.md) for status.

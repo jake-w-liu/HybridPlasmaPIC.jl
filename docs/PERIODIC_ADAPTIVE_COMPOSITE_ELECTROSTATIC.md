@@ -93,6 +93,49 @@ Checkpoints use `:harmonic_adaptive_composite_es` schema 20, binding `E_h` in th
 configuration and adding `harmonic_work` to the phase. A target with a
 different or absent `E_h` rejects the file.
 
+### Time-profiled harmonic field
+
+Pass vector fields at strictly increasing, nonnegative times for a
+piecewise-linear profile. The field is zero outside the knot range.
+Each sample obeys the same periodic-axis and material restrictions as
+the constant field.
+
+```julia
+st = AdaptiveCompositeElectrostaticPIC(mesh, species; clouds,
+    harmonic_field = (times = (0, 1//2, 1),
+                      fields = ((0, 0), (2, 0), (2, 0))))
+```
+
+The source uses the exact fixed-step clock `t = step * Q(h)`, where `Q(h)`
+is the represented step interval as a rational. Over a step of length
+`h`, the harmonic impulses in the two kicks are
+
+```text
+I_first  = ∫₀ʰ (1 − s/h) E_h(t+s) ds
+I_second = ∫₀ʰ (s/h) E_h(t+s) ds
+```
+
+Both weights are nonnegative on the interval and sum to one. The
+source-only displacement is `h*(q/m)*I_first`, and its velocity change is
+`(q/m)*(I_first + I_second)`, before particle rounding.
+For the example over `h=1`, the x integrals are `7/12` and `11/12`.
+A constant profile over the interval gives `h E_h/2` in each kick.
+
+Path work substitutes the exact interval mean
+`(I_first + I_second)/h` for `E_h` in the constant-field formula. This
+integrates over the represented straight lifted path. The trajectory
+defect retains its difference from the actual kick and source works.
+The diagnostic and field queries sample the instantaneous field at the
+completed source time, and the diagnostic reports that exact `source_time`.
+The external field's instantaneous energy stays outside the particle and
+self-field ledger. A zero step leaves the clock and ledger unchanged.
+
+Schema 21 uses `:profiled_harmonic_adaptive_composite_es` and binds the
+represented knots and field samples. Restore recomputes the most recent
+interval's work from its saved step and path, including the retained
+pre-regrid receipt. Regrid keeps the waveform, source clock and cumulative
+work.
+
 ## Seams, fixed clouds and the composite field
 
 The dyadic forest keeps 2:1 face, edge and corner balance across opposite
@@ -161,4 +204,6 @@ promised. For a mixed periodic/grounded mask, see
 ## Tests
 
 `test/test_periodic_adaptive_composite_electrostatic.jl` and
-`test/test_harmonic_adaptive_composite_electrostatic.jl`.
+`test/test_harmonic_adaptive_composite_electrostatic.jl` cover the periodic
+and constant-harmonic paths. The waveform still needs independent impulse,
+path work and raw/archive continuation checks.
