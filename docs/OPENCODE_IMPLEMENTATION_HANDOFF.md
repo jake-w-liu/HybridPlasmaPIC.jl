@@ -302,7 +302,7 @@ CAP-006C · depends on: [P23](#p23), [P17](#p17), [P18](#p18), [P35](#p35) · ow
 
 CAP-007 · depends on: [P01](#p01) · owners: `validation/mode_history.jl`, `validation/27_nhds_dispersion_comparison/run.jl`, `validation/34_production_parallel_dispersion/run.jl`, `validation/35_production_oblique_hall/run.jl`
 
-- **Now:** Production cases 34 (parallel dispersion), 35 (oblique Hall), 36 (oblique kinetic EMPIC) and 37 (electrostatic kinetic damping). [Case 36](../validation/36_production_oblique_kinetic_empic/README.md) · [Case 37](../validation/37_production_electrostatic_kinetic_damping/README.md)
+- **Now:** Production cases 34 (parallel dispersion), 35 (oblique Hall), 36 (oblique kinetic EMPIC) and 37 (electrostatic kinetic damping) and 38 (stationary thermal Weibel growth). [Case 36](../validation/36_production_oblique_kinetic_empic/README.md) · [Case 37](../validation/37_production_electrostatic_kinetic_damping/README.md)
 - **Deliver:** Pinned external references; kinetic, thermal, mass-ratio, ES and EM damping regimes with correct branch, normalization and uncertainty.
 - **Close when:** Theory never supplies a fitted frequency or rate; frozen windows, cadence and seeds; alias diagnostics; independent references; refinement and held-out observables.
 
