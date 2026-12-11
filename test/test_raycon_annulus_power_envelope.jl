@@ -58,6 +58,7 @@ function heat(mesh, ::Type{T}; scale = one(Q), envelope = nothing) where {T}
         annulus + Q(1, 128) * scale,
         annulus,
         H._tah_rf_envelope(envelope, T),
+        nothing,
     )
 end
 
@@ -115,6 +116,7 @@ end
         good.electron_power,
         good.annulus_power,
         H._AntennaLinearEnvelope(times, gains, prefix),
+        good.exposure_limit,
     )
     @test_throws ArgumentError H._tah_rf_bind(mesh, rebuilt(Q[0, 1], Q[1, 3], Q[0, 1]))
     @test_throws ArgumentError H._tah_rf_bind(mesh, rebuilt(Q[0, 1], Q[1, -1], Q[0, 0]))

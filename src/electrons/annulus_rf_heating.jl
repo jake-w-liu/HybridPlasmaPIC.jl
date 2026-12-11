@@ -8,6 +8,7 @@ struct _AnnulusRFHeat{T}
     electron_power::_CompositeQ
     annulus_power::_CompositeQ
     envelope::Union{Nothing,_AntennaLinearEnvelope{_CompositeQ}}
+    exposure_limit::Union{Nothing,_CompositeQ}
 end
 
 const _TAH_RF_ENVELOPE_OWNER = "Raycon annulus power envelope"
@@ -22,6 +23,14 @@ function _tah_rf_envelope(profile, ::Type{T}) where {T}
         throw(ArgumentError("$_TAH_RF_ENVELOPE_OWNER gains must be nonnegative"))
     Q = _exact_rational
     return _AntennaLinearEnvelope(map(Q, pulse.times), map(Q, pulse.gains), pulse.prefix)
+end
+
+_tah_rf_launch_energy(::Nothing, ::Type) = nothing
+
+function _tah_rf_launch_energy(energy, ::Type{T}) where {T}
+    stored = _tah_initial_scalar("Raycon launch_energy", energy, T)
+    stored >= zero(T) || throw(ArgumentError("Raycon launch_energy must be nonnegative"))
+    return _exact_rational(stored)
 end
 
 function _tah_rf_geometry(mesh)
@@ -45,14 +54,18 @@ function _tah_rf_config(heat)
         density = heat.density,
     )
     envelope = heat.envelope
-    envelope === nothing && return config
-    return merge(
-        config,
-        (
-            policy = :axisymmetric_raycon_electron_power_envelope_v1,
-            envelope = (times = envelope.times, gains = envelope.gains),
-        ),
-    )
+    if envelope !== nothing
+        config = merge(
+            config,
+            (
+                policy = :axisymmetric_raycon_electron_power_envelope_v1,
+                envelope = (times = envelope.times, gains = envelope.gains),
+            ),
+        )
+    end
+    limit = heat.exposure_limit
+    limit === nothing && return config
+    return merge(config, (launch_energy = limit * heat.electron_power,))
 end
 
 _tah_rf_bind_envelope(::Nothing) = nothing
@@ -86,6 +99,11 @@ function _tah_rf_bind(mesh::ToroidalAnnulusGrid{T}, heat) where {T}
         )
     actual == heat.annulus_power || throw(ArgumentError("annular RF profile lost power"))
     _tah_rf_bind_envelope(heat.envelope)
+    limit = heat.exposure_limit
+    if limit !== nothing
+        _sce_q_finite(limit) && limit >= 0 && heat.electron_power > 0 ||
+            throw(ArgumentError("invalid annular RF launch reservoir"))
+    end
     return deepcopy(heat)
 end
 
@@ -97,15 +115,27 @@ _tah_rf_next_opening(st, time) = _tah_rf_schedule(st) === nothing ? zero(time) :
 # Exact exposure I(t), the integral of the gain from zero to the represented time.
 _tah_rf_exposure(envelope, time) = _antenna_integral(envelope, _exact_rational(time))
 
-# The step mean gain G = (I(t1) - I(t0)) / h multiplies the source at every
-# RK stage. RK weights sum to one, so the stage-integrated source work is
-# exactly annulus_power * (I(t1) - I(t0)); cumulative work telescopes to
-# annulus_power * I(time). Unscheduled heat returns `nothing` (gain one).
-function _tah_rf_step_gain(st, opening, time, h)
-    envelope = _tah_rf_schedule(st)
-    envelope === nothing && return nothing
-    exposure = _tah_rf_exposure(envelope, time) - _tah_rf_exposure(envelope, opening)
-    return exposure / _exact_rational(h)
+function _tah_rf_delivered_exposure(heat, time, elapsed)
+    envelope = heat.envelope
+    exposure = envelope === nothing ? elapsed : _tah_rf_exposure(envelope, time)
+    limit = heat.exposure_limit
+    return limit === nothing ? exposure : min(exposure, limit)
+end
+
+function _tah_rf_next_elapsed(st, h)
+    return st.rf_heating === nothing ? st.rf_elapsed : st.rf_elapsed + _exact_rational(h)
+end
+
+# The accepted exposure difference over h is the gain at every RK stage.
+# Its exact work includes any partial depletion within the step and
+# telescopes across accepted steps.
+function _tah_rf_step_gain(st, time, h, elapsed)
+    heat = st.rf_heating
+    heat === nothing && return nothing
+    heat.envelope === nothing && heat.exposure_limit === nothing && return nothing
+    before = _tah_rf_delivered_exposure(heat, st.time, st.rf_elapsed)
+    after = _tah_rf_delivered_exposure(heat, time, elapsed)
+    return (after - before) / _exact_rational(h)
 end
 
 # Instantaneous linear gain, with closed ends at the first and last knots.
@@ -120,10 +150,15 @@ function _tah_rf_envelope_gain(envelope::_AntennaLinearEnvelope{_CompositeQ}, ti
     return gains[i] + (t - times[i]) * (gains[i+1] - gains[i]) / (times[i+1] - times[i])
 end
 
-# Endpoint observations use the instantaneous gain at the published clock, so
-# readiness and restore reproduce the saved endpoint receipt.
-function _tah_rf_instant_gain(st, time)
-    envelope = _tah_rf_schedule(st)
+# Use the candidate's elapsed phase even before publication or during restore.
+function _tah_rf_instant_gain(st, time, elapsed)
+    heat = st.rf_heating
+    heat === nothing && return nothing
+    limit = heat.exposure_limit
+    if limit !== nothing && _tah_rf_delivered_exposure(heat, time, elapsed) == limit
+        return zero(_CompositeQ)
+    end
+    envelope = heat.envelope
     envelope === nothing && return nothing
     return _tah_rf_envelope_gain(envelope, time)
 end

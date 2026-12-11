@@ -172,13 +172,13 @@ function toroidal_annulus_diagnostics(
         heat === nothing && return result
         outside = heat.electron_power - heat.annulus_power
         envelope = heat.envelope
-        # Unscheduled heat has unit gain over the exact represented exposure.
-        # A schedule's exposure is I(time); its last interval is [rf_opening, time].
-        exposure, last_exposure = if envelope === nothing
-            (st.rf_elapsed, Q(st.last_dt))
+        limit = heat.exposure_limit
+        exposure = _tah_rf_delivered_exposure(heat, st.time, st.rf_elapsed)
+        last_exposure = if envelope === nothing && limit === nothing
+            Q(st.last_dt)
         else
-            total = _tah_rf_exposure(envelope, st.time)
-            (total, total - _tah_rf_exposure(envelope, st.rf_opening))
+            opening_elapsed = envelope === nothing ? st.rf_elapsed - Q(st.last_dt) : st.rf_elapsed
+            exposure - _tah_rf_delivered_exposure(heat, st.rf_opening, opening_elapsed)
         end
         work = exposure * heat.annulus_power
         last_work = last_exposure * heat.annulus_power
@@ -196,13 +196,30 @@ function toroidal_annulus_diagnostics(
             cumulative_stage_defect = st.stage_defect - work,
         )
         if envelope !== nothing
-            scheduled = (
-                envelope = (times = envelope.times, gains = envelope.gains),
-                power_gain = _tah_rf_envelope_gain(envelope, st.time),
-                last_exposure = last_exposure,
-                cumulative_exposure = exposure,
+            rf = merge(rf, (envelope = (times = envelope.times, gains = envelope.gains),))
+        end
+        if envelope !== nothing || limit !== nothing
+            gain = _tah_rf_instant_gain(st, st.time, st.rf_elapsed)
+            rf = merge(
+                rf,
+                (
+                    power_gain = gain === nothing ? one(_CompositeQ) : gain,
+                    last_exposure = last_exposure,
+                    cumulative_exposure = exposure,
+                ),
             )
-            rf = merge(rf, scheduled)
+        end
+        if limit !== nothing
+            reservoir = (
+                initial_energy = limit * heat.electron_power,
+                remaining_energy = (limit - exposure) * heat.electron_power,
+                last_debit = last_exposure * heat.electron_power,
+                cumulative_debit = exposure * heat.electron_power,
+            )
+            rf = merge(
+                rf,
+                (launch_reservoir = reservoir, last_outside_energy = last_exposure * outside),
+            )
         end
         return merge(result, (rf_heating = deepcopy(rf),))
     finally

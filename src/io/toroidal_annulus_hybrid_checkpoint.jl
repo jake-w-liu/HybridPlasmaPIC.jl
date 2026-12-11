@@ -24,11 +24,18 @@ const _TAH_SCHEDULED_RF_CHECKPOINT_KEYS = (_TAH_RF_CHECKPOINT_KEYS..., :rf_openi
 # Unscheduled schemas reach at most 4 + 28 + 24 = 56, so a scheduled RF
 # envelope adds 56 and its schemas (58 and above) stay disjoint.
 const _TAH_SCHEDULED_RF_SCHEMA_OFFSET = 56
+# Scheduled schemas reach at most 112. A bounded launch keeps the same
+# phase keys and uses a separate schema with its capacity in configuration.
+const _TAH_LIMITED_RF_SCHEMA_OFFSET = 112
 const _TAH_PARTICLE_KEYS = (:x, :v, :weight, :id, :tag, :q, :m)
 
 function _tah_checkpoint_schema(st)
-    base = (isone(st.mesh.elongation) ? 1 : 3) + (st.rf_heating !== nothing)
+    heat = st.rf_heating
+    base = (isone(st.mesh.elongation) ? 1 : 3) + (heat !== nothing)
     _tah_rf_schedule(st) === nothing || (base += _TAH_SCHEDULED_RF_SCHEMA_OFFSET)
+    if heat !== nothing && heat.exposure_limit !== nothing
+        base += _TAH_LIMITED_RF_SCHEMA_OFFSET
+    end
     _tah_profiled_pressure(st) && (base += 28)
     mixed = _tah_mixed_walls(st)
     mixed === nothing || return base + (_tah_mixed_rotating(mixed) ? 24 : 20)
@@ -207,6 +214,7 @@ function _tah_validate_checkpoint_locked(saved, st::ToroidalAnnulusHybridPIC{T})
     _tah_normal_flux(st, saved.beta)
     _tah_contact_fields(st, saved.fields)
     reservoirs = _tah_reservoirs(st, populations, saved.beta, saved.fields.pe)
+    rf_elapsed = get(saved, :rf_elapsed, zero(_CompositeQ))
     _tah_phase(
         st,
         reservoirs,
@@ -221,7 +229,7 @@ function _tah_validate_checkpoint_locked(saved, st::ToroidalAnnulusHybridPIC{T})
         saved.rk_defect,
         saved.last_report,
         saved.last_endpoint,
-        get(saved, :rf_elapsed, zero(_CompositeQ));
+        rf_elapsed;
         rf_opening = get(saved, :rf_opening, zero(T)),
         material_history = get(saved, :material_history, nothing),
     )
@@ -242,7 +250,7 @@ function _tah_validate_checkpoint_locked(saved, st::ToroidalAnnulusHybridPIC{T})
         st,
         stage,
         saved.last_dt,
-        _tah_rf_instant_gain(st, saved.time),
+        _tah_rf_instant_gain(st, saved.time, rf_elapsed),
     )
     _tah_refresh(saved.fields, st.work.fields, st.refresh_rtol)
     _tah_endpoint_receipt(saved.last_endpoint, refreshed, saved.fields, st)

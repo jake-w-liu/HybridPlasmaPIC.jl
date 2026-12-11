@@ -19,8 +19,7 @@ budget = toroidal_annulus_diagnostics(simulation, ions).rf_heating
 The second method, `raycon_annulus_heating(mesh, units, problem;
 electron_species, electron_power, s, theta, kr, kz, ...)`, runs the trace
 with `amplitude=true` itself. Precomputed histories must use the normalized
-(`d_i`) positions returned by the `PlasmaUnits` Raycon methods. Both methods
-accept `power_envelope` (see below).
+(`d_i`) positions returned by the `PlasmaUnits` Raycon methods.
 
 ## Power transfer
 
@@ -36,8 +35,8 @@ accept `power_envelope` (see below).
   weights (exact partition of unity). Midpoints outside count toward
   `outside_power`.
 - All increments are scaled by `electron_power / (total recorded absorption)`.
-  `electron_power` is the calibrated power in that channel, in normalized
-  energy per unit time.
+  `electron_power` is the strictly positive calibrated power in that channel,
+  in normalized energy per unit time.
 - Power is spread evenly over toroidal sectors and divided by the shaped
   cell volume.
 
@@ -48,9 +47,8 @@ electron_power = annulus_power + outside_power
 annulus_power  = sum(node_volume * deposited_power_density)
 ```
 
-Limits: the source is fixed, one-way and axisymmetric. The hybrid step does
-not retrace rays, and only the selected electron channel is used. There is no
-wave momentum transfer and no plasma feedback on launch power or deposition.
+The deposition profile is fixed, one-way and axisymmetric. Each step reuses
+that profile and deposits thermal energy in the selected electron channel.
 The midpoint approximation depends on ray resolution, especially near the
 radial walls.
 
@@ -86,13 +84,14 @@ I(t) = ∫₀ᵗ g(s) ds              exact trapezoid prefix
 G    = (I(t1) − I(t0)) / h       one gain for every RK stage of a step
 ```
 
-Because RK weights sum to one, a step adds exactly
+For an unbounded launch, the RK weights make the prescribed step work exactly
 `annulus_power*(I(t1) − I(t0))` and cumulative work is
-`annulus_power*I(time)`. The delivered energy is exact, but the coupling is
-second order in time where the gain changes within a step (local error
-`O(h³)` times the gain slope); fourth-order accuracy holds only where the gain
-is constant. Both half-steps of a material step use the same `G`. Endpoint
-observations use the instantaneous `g(time)`.
+`annulus_power*I(time)`. The fluid coupling is second order on smooth gain
+ramps, with a local averaging error of `O(h³)` times the gain slope. At a
+jump onto or off a nonzero endpoint the averaging error is `O(h²)` for
+that step. A smooth RK4 step with constant gain has no gain-averaging error.
+Both half-steps of a material step use the same `G`. Endpoint observations
+use the instantaneous `g(time)`.
 
 Extra diagnostics: `envelope` (the knots), `power_gain = g(time)`,
 `cumulative_exposure = I(time)` and `last_exposure = I(time) − I(rf_opening)`.
@@ -105,6 +104,45 @@ the unscheduled source bitwise, and zero gain reproduces unheated evolution.
 A scheduled source binds its knots in the configuration and stores
 `rf_opening`. Its schema is the unscheduled RF schema plus 56 (58 and above),
 so it never collides with schemas 1–56.
+
+## Finite launch reservoir
+
+Pass `launch_energy=E0` to either constructor to bound the total energy
+supplied by the selected Raycon electron channel. The capacity has units of
+normalized energy and must be finite and nonnegative. It rounds to the mesh
+precision. A nonzero value that vanishes on conversion is rejected.
+
+With no schedule the requested exposure `I` is the exact sum of completed
+step durations. With a schedule it is the integral above. The delivered
+exposure is capped in both cases.
+
+```text
+D           = min(I, E0 / electron_power)
+debit       = electron_power * D
+annulus     = annulus_power * D
+outside     = outside_power * D
+remaining   = E0 − debit
+```
+
+The annulus and outside shares keep their calibrated proportions, including
+when all absorption is outside the mesh. A step that crosses depletion uses
+the delivered increment of `D` divided by the step size as its mean gain.
+Pressure heating uses that gain in every RK stage, including both halves of
+a material step. Instantaneous gain is zero at and after depletion. A zero
+capacity gives unheated evolution. Depletion at nonzero gain has the same
+local averaging error as a jump at a nonzero schedule endpoint.
+
+`rf_heating.launch_reservoir` reports `initial_energy`, `remaining_energy`,
+`last_debit` and `cumulative_debit`. Both the last and cumulative debits
+equal the corresponding annulus work plus outside energy.
+`last_outside_energy`, `last_exposure`, `cumulative_exposure` and
+`power_gain` are available with a finite reservoir, even without a schedule.
+
+The launch capacity is bound in raw and archive checkpoint configuration.
+Remaining energy is derived from the accepted source phase. A rejected
+step leaves that phase and the reported launch balance unchanged. The
+finite-reservoir policy adds 112 to the ordinary RF schema, with or without
+a power envelope.
 
 Source: [`src/raycon/annulus_heating.jl`](../src/raycon/annulus_heating.jl),
 [`src/electrons/annulus_rf_heating.jl`](../src/electrons/annulus_rf_heating.jl).

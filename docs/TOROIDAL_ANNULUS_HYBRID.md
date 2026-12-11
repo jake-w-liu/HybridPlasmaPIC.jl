@@ -274,8 +274,8 @@ Weights are physical particle numbers. Electron density is `n = sum(q*w*S)/V`,
 `ui = Ji/n` and `ue = ui - Jcurrent/n`. The only closure is ideal massless
 `EvolvingElectrons` with `gamma > 1`; pressure is evolved. There are no
 resistive, hyperresistive, electron-inertia, collisional or electron heat
-conduction terms. [Raycon heating](RAYCON_ANNULUS_HEATING.md) can add a fixed
-electron power profile through `rf_heating`.
+conduction terms. [Raycon heating](RAYCON_ANNULUS_HEATING.md) can add an electron
+power profile with scheduled power or a finite launch reservoir through `rf_heating`.
 
 CIC deposition and gather use the same tensor coefficients (folded radial
 endpoints, periodic angles) with no renormalization or charge repair. Each
@@ -502,6 +502,7 @@ The schema number is the sum of a base and offsets:
 | `:mixed`, a rotating thermal face | +24 (25–28) |
 | a matrix reservoir on either face, or `:initial_trace` | +28 (29–56) |
 | [scheduled RF launch power](RAYCON_ANNULUS_HEATING.md#time-dependent-launch-power) | +56 |
+| [finite RF launch energy](RAYCON_ANNULUS_HEATING.md#finite-launch-reservoir) | +112 |
 
 ## Tests and open scope
 

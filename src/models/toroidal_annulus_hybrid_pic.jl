@@ -1049,7 +1049,7 @@ function _tah_ready(st, species)
         st,
         st._committed,
         st.last_dt,
-        _tah_rf_instant_gain(st, st.time),
+        _tah_rf_instant_gain(st, st.time, st.rf_elapsed),
     )
     _tah_refresh(st.fields, st.work.fields, st.refresh_rtol)
     _tah_contact_fields(st, st.fields)
@@ -1109,12 +1109,13 @@ function init!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector = st.own
         _tah_copy!(st.work.endpoint, species, st.beta, st.fields.pe)
         _tah_wrap!(st.work.endpoint)
         material_history = _tah_material_start!(st, st.work.endpoint)
+        z = zero(_CompositeQ)
         endpoint = _tah_rhs!(
             st.work.endpoint_rate,
             st,
             st.work.endpoint,
             zero(T),
-            _tah_rf_instant_gain(st, zero(T)),
+            _tah_rf_instant_gain(st, zero(T), z),
         )
         reservoirs = _tah_reservoirs(
             st,
@@ -1122,7 +1123,7 @@ function init!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector = st.own
             st.work.endpoint.beta,
             st.work.endpoint.pe,
         )
-        initial, z = sum(reservoirs), zero(_CompositeQ)
+        initial = sum(reservoirs)
         _tah_phase(
             st,
             reservoirs,
@@ -1181,18 +1182,19 @@ function step!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector, dt::Rea
         st.material === nothing || return _tah_material_advance!(st, species, h, time, count)
         w = st.work
         rf_opening = _tah_rf_next_opening(st, st.time)
-        rf_gain = _tah_rf_step_gain(st, st.time, time, h)
+        rf_elapsed = _tah_rf_next_elapsed(st, h)
+        rf_gain = _tah_rf_step_gain(st, time, h, rf_elapsed)
         before = _tah_reservoirs(st, species, st.beta, st.fields.pe)
         _tah_copy!(w.old, species, st.beta, st.fields.pe)
         stages = _tah_rk4_stages!(st, h, rf_gain)
         _tah_wrap!(w.endpoint)
-        endpoint = _tah_rhs!(w.endpoint_rate, st, w.endpoint, h, _tah_rf_instant_gain(st, time))
+        endpoint =
+            _tah_rhs!(w.endpoint_rate, st, w.endpoint, h, _tah_rf_instant_gain(st, time, rf_elapsed))
         after = _tah_reservoirs(st, w.endpoint.species, w.endpoint.beta, w.endpoint.pe)
         report = _tah_step_report(time, count, h, before, after, stages, endpoint)
         outward, controller =
             st.outward_work + report.outward_work, st.controller_work + report.controller_work
         defect, rk = st.stage_defect + report.stage_defect, st.rk_defect + report.rk_defect
-        rf_elapsed = st.rf_heating === nothing ? st.rf_elapsed : st.rf_elapsed + _exact_rational(h)
         _tah_phase(
             st,
             after,

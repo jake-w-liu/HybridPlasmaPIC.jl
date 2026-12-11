@@ -19,9 +19,9 @@ end
 
 """
     raycon_annulus_heating(mesh, prob, normalized_trace; electron_species, electron_power,
-        power_envelope=nothing)
+        power_envelope=nothing, launch_energy=nothing)
     raycon_annulus_heating(mesh, units, prob; electron_species, electron_power,
-        power_envelope=nothing, launch...)
+        power_envelope=nothing, launch_energy=nothing, launch...)
 
 Prepare a fixed axisymmetric RF source for `ToroidalAnnulusHybridPIC(...; rf_heating)`.
 Supply a completed normalized `Raycon.trace_rays(units, prob; amplitude=true, ...)`
@@ -34,6 +34,11 @@ Power outside the annulus is reported and does not heat its electrons.
 nonnegative piecewise-linear gain of the simulation time. Knots are rounded to
 the mesh precision and must be nonnegative and strictly increasing; the gain is
 zero outside the knots. `electron_power` remains the power at gain one.
+
+`launch_energy` optionally limits the total energy supplied to this electron
+channel, including absorption outside the annulus. A nonnegative capacity
+rounds to the mesh precision. Both destinations keep their original share
+until the reservoir runs out, after which the source is off.
 """
 function raycon_annulus_heating(
     mesh::ToroidalAnnulusGrid{T},
@@ -42,12 +47,14 @@ function raycon_annulus_heating(
     electron_species::Integer,
     electron_power::Real,
     power_envelope = nothing,
+    launch_energy = nothing,
 ) where {T}
     _tah_geometry(mesh)
     envelope = _tah_rf_envelope(power_envelope, T)
     1 <= electron_species <= length(prob.acharge) && prob.acharge[electron_species] < 0 ||
         throw(ArgumentError("Raycon electron_species must select a negative-charge channel"))
     calibrated = _tah_initial_scalar("Raycon electron_power", electron_power, T; positive = true)
+    capacity = _tah_rf_launch_energy(launch_energy, T)
     hasproperty(normalized_trace, :rays) && hasproperty(normalized_trace, :amplitude) ||
         throw(ArgumentError("RF heating requires normalized Raycon rays with amplitude transport"))
     rays = get(normalized_trace, :rays, nothing)
@@ -94,7 +101,8 @@ function raycon_annulus_heating(
     end
     total > 0 || throw(ArgumentError("Raycon electron channel has no positive deposited history"))
     sum(power) == mapped || throw(ArgumentError("Raycon annular CIC weights lost power"))
-    scale = Q(calibrated) / total
+    calibrated_power = Q(calibrated)
+    scale = calibrated_power / total
     for I in CartesianIndices(power)
         ring_volume = mesh.n[3] * _tah_volume(mesh, CartesianIndex(I[1], I[2], 1))
         power[I] *= scale / ring_volume
@@ -103,9 +111,10 @@ function raycon_annulus_heating(
         _tah_rf_geometry(mesh),
         power,
         Int(electron_species),
-        Q(calibrated),
+        calibrated_power,
         mapped * scale,
         envelope,
+        capacity === nothing ? nothing : capacity / calibrated_power,
     )
 end
 
@@ -116,10 +125,13 @@ function raycon_annulus_heating(
     electron_species::Integer,
     electron_power::Real,
     power_envelope = nothing,
+    launch_energy = nothing,
     launch...,
 ) where {T}
-    # Reject an invalid schedule before the trace.
+    # Validate the prescribed power and reservoir before starting a trace.
+    _tah_initial_scalar("Raycon electron_power", electron_power, T; positive = true)
     _tah_rf_envelope(power_envelope, T)
+    _tah_rf_launch_energy(launch_energy, T)
     traced = Raycon.trace_rays(units, prob; launch..., amplitude = true)
     return raycon_annulus_heating(
         mesh,
@@ -128,5 +140,6 @@ function raycon_annulus_heating(
         electron_species,
         electron_power,
         power_envelope,
+        launch_energy,
     )
 end

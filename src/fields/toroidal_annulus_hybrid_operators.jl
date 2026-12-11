@@ -336,7 +336,12 @@ function _tah_prepare_fields!(st, stage, rate, h::T, rf_gain) where {T}
     thermal = [zero(_CompositeQ), zero(_CompositeQ)]
     assembly = zero(_CompositeQ)
     gamma = Q(st.closure.γ)
+    thermal_factor = gamma - 1
+    rf_pressure_gain = rf_gain === nothing ? thermal_factor : thermal_factor * rf_gain
     heat = st.rf_heating
+    if heat !== nothing && (iszero(heat.annulus_power) || iszero(rf_pressure_gain))
+        heat = nothing
+    end
     for I in CartesianIndices(f.n)
         _, J = _tah_metric(mesh, I)
         w.divue[I] = _tah_round(T, Q(w.divue[I]) / J, "annular electron divergence")
@@ -355,16 +360,15 @@ function _tah_prepare_fields!(st, stage, rate, h::T, rf_gain) where {T}
             throw(ArgumentError("annular h*nu exceeds the SAT-only relaxation bound"))
         complete = raw + source
         if heat !== nothing
-            supplied = (gamma - 1) * heat.density[I[1], I[2]]
-            complete += rf_gain === nothing ? supplied : supplied * rf_gain
+            complete += rf_pressure_gain * heat.density[I[1], I[2]]
         end
         rate.pe[I] =
             _tah_round(T, complete, "annular complete pressure rate"; preserve_nonzero = true)
         volume = _tah_volume(mesh, I)
-        assembly += volume * (Q(rate.pe[I]) - complete) / (gamma - 1)
+        assembly += volume * (Q(rate.pe[I]) - complete) / thermal_factor
         if side != 0
             nu[side] = max(nu[side], frequency)
-            thermal[side] += volume * source / (gamma - 1)
+            thermal[side] += volume * source / thermal_factor
         end
     end
     grid = current = magnetic = pressure = A = zero(_CompositeQ)
@@ -375,7 +379,7 @@ function _tah_prepare_fields!(st, stage, rate, h::T, rf_gain) where {T}
         grid += volume * _tah_dot(Ji, E)
         current += volume * _tah_dot(j, E)
         A += volume * _tah_dot(ue, _tah_row(f.gradp, I))
-        pressure += volume * Q(rate.pe[I]) / (gamma - 1)
+        pressure += volume * Q(rate.pe[I]) / thermal_factor
         logical_volume = volume / J
         covariant = _tah_metric_apply(mesh, I, scales, _tah_row(stage.beta, I))
         magnetic += logical_volume * _tah_dot(covariant, _tah_row(rate.beta, I)) / J
