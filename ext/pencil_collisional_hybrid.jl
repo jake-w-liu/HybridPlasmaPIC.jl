@@ -17,6 +17,7 @@ mutable struct DistributedCollisionalHybrid{T,I,G,S,W,L}
     const rng::Nothing
     const candidate_rng::Nothing
     const collision_seed::UInt64
+    const stream_policy::Symbol
     const workspace::W
     const busy::Base.Threads.Atomic{Bool}
     phase::Symbol
@@ -24,6 +25,15 @@ mutable struct DistributedCollisionalHybrid{T,I,G,S,W,L}
     source_count::Int
     source_time_before::T
     collision_epoch::UInt64
+end
+
+_pencil_collision_seed_algorithm(st::DistributedCollisionalHybrid) = st.stream_policy
+
+function _pencil_chy_validate_source_count(st, count)
+    if st.stream_policy === _PENCIL_PHILOX_COLLISION_POLICY
+        HybridPlasmaPIC._counter_cell_word("source step", count, 0)
+    end
+    return nothing
 end
 
 # Ion–ion scattering changes only the carried ion velocities, after the field
@@ -111,6 +121,7 @@ function _pencil_chy_boundary(st)
     _pencil_hybrid_phase(inner)
     isequal(st.source_time, inner.time[]) && st.source_count == inner.step[] ||
         throw(ArgumentError("distributed collisional hybrid source phase differs from its clock"))
+    _pencil_chy_validate_source_count(st, st.source_count)
     if st.step_policy === :variable
         _pencil_chy_interval_history(
             st,
@@ -163,7 +174,7 @@ function _pencil_chy_config(st)
         policy = :global_cell_endpoint_coulomb_carried_half_v1,
         cell_policy = :canonical_owned_floor_v1,
         order_policy = :positive_weight_id_order_v1,
-        stream_policy = _PENCIL_GLOBAL_COLLISION_POLICY,
+        stream_policy = st.stream_policy,
         collision_seed = st.collision_seed,
         dt = st.dt,
         coulomb_log = copy(st.coulomb_log),
@@ -196,7 +207,8 @@ end
 
 """
     distributed_collisional_hybrid(inner, species; dt, collision_seed,
-        coulomb_log, epsilon0, weight_to_number, u_floor=1e-3, step_policy=:fixed)
+        coulomb_log, epsilon0, weight_to_number, u_floor=1e-3, step_policy=:fixed,
+        collision_stream=:sha256_cell_channel_counter_v1)
 
 Collective periodic 3D CIC or TSC pencil hybrid with ion–ion Coulomb scattering.
 Use `step_policy=:variable` for resolved positive intervals up to `dt`.
@@ -208,6 +220,9 @@ integer positions and carried half-step velocities, after the magnetic and
 pressure subcycles and the antenna source. Endpoint moments, Ohm fields and
 the carried ion force are rebuilt after scattering. The global-cell stream is
 keyed by seed, epoch, accepted source count, cell and species channel.
+Set `collision_stream=:philox4x32_10_cell_channel_counter_v1` to use the
+device-portable generator on the host. It admits up to `typemax(UInt32)`
+global cells and accepted steps per epoch and 65535 species.
 Positive-weight markers must have distinct IDs within each species and
 collision cell. Borrow the inner model, grid and communicator exclusively.
 Call `init!(model, species)` and `step!(model, species, dt; NB=1)`. See
@@ -223,11 +238,12 @@ function HybridPlasmaPIC.distributed_collisional_hybrid(
     weight_to_number,
     u_floor = 1e-3,
     step_policy = :fixed,
+    collision_stream = _PENCIL_GLOBAL_COLLISION_POLICY,
 ) where {T}
     context = "Distributed collisional hybrid construction"
     comm = inner.g.fft.comm
     _pencil_hybrid_agreement(inner, species, context; ready = false)
-    h, ep, ns, uf, logs, seed, _, policy = _agree_configuration(comm, context) do
+    h, ep, ns, uf, logs, seed, _, policy, stream = _agree_configuration(comm, context) do
         _pencil_chy_physics(inner, T)
         _pencil_hybrid_phase(inner)
         iszero(inner.step[]) || throw(
@@ -239,6 +255,15 @@ function HybridPlasmaPIC.distributed_collisional_hybrid(
         )
         step_policy isa Symbol && step_policy in (:fixed, :variable) ||
             throw(ArgumentError("distributed collisional hybrid step policy must be :fixed or :variable"))
+        collision_stream isa Symbol &&
+            collision_stream in (_PENCIL_GLOBAL_COLLISION_POLICY, _PENCIL_PHILOX_COLLISION_POLICY) ||
+            throw(ArgumentError("invalid distributed collisional hybrid stream policy"))
+        if collision_stream === _PENCIL_PHILOX_COLLISION_POLICY
+            cells = prod(BigInt, inner.g.n)
+            HybridPlasmaPIC._counter_cell_word("global cell count", cells, 1)
+            length(species) <= HybridPlasmaPIC._COUNTER_CELL_MAX_SPECIES ||
+                throw(ArgumentError("Philox collisional hybrid supports at most 65535 species"))
+        end
         ep = HybridPlasmaPIC._require_finite_positive_real("epsilon0", epsilon0, T)
         ns = HybridPlasmaPIC._require_finite_positive_real("weight_to_number", weight_to_number, T)
         isequal(ep, ns) ||
@@ -248,7 +273,8 @@ function HybridPlasmaPIC.distributed_collisional_hybrid(
         seed = _pencil_collision_resolve_seed(nothing, collision_seed)
         _pencil_collision_configuration(inner, (species,), (coulomb_log,))
         logs = coulomb_log isa Real ? T(coulomb_log) : Matrix{T}(coulomb_log)
-        return h, ep, ns, uf, logs, seed, HybridPlasmaPIC._collisional_runtime(), step_policy
+        runtime = HybridPlasmaPIC._collisional_runtime()
+        return h, ep, ns, uf, logs, seed, runtime, step_policy, collision_stream
     end
     return HybridPlasmaPIC._mpi_collective_stage(comm, context, "composition allocation") do
         populations = copy(inner.owners)
@@ -267,6 +293,7 @@ function HybridPlasmaPIC.distributed_collisional_hybrid(
             nothing,
             nothing,
             seed,
+            stream,
             HybridPlasmaPIC._coulomb_workspace(populations, T, _pencil_collision_cells(inner)),
             Base.Threads.Atomic{Bool}(false),
             :uninitialized,
@@ -342,6 +369,9 @@ function HybridPlasmaPIC.step!(st::DistributedCollisionalHybrid{T}, species, dt;
         _pencil_chy_agreement(st, species, context)
         h, active = _agree_configuration(st.g.fft.comm, context) do
             h = _pencil_collision_step_interval(st, dt, T, context)
+            if st.stream_policy === _PENCIL_PHILOX_COLLISION_POLICY && !iszero(h)
+                _pencil_chy_validate_source_count(st, Base.checked_add(st.source_count, 1))
+            end
             active = HybridPlasmaPIC._coulomb_active(species, st.coulomb_log, T)
             return h, active
         end
@@ -411,6 +441,7 @@ function _pencil_chy_validate_checkpoint_phase(
 end
 
 function _pencil_collision_checkpoint_clock(st::DistributedCollisionalHybrid, record)
+    _pencil_chy_validate_source_count(st, record.source_count)
     st.step_policy === :fixed && return _pencil_collision_checkpoint_fixed_clock(st, record)
     return _pencil_chy_interval_history(
         st,

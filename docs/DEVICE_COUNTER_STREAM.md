@@ -2,10 +2,10 @@
 
 `src/particles/counter_rng.jl` provides a keyed Philox4x32-10 counter stream
 addressed by seed, solver family, epoch, source step, global cell and species
-channel. It is internal and has no model consumer yet. The SHA-256
-[global collision stream](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md) keeps its
-version-1 policy and outputs; this stream is a separate building block for
-kernel-side draws.
+channel. Native pencil hybrid PIC can select it for its host-side collision
+draws through `collision_stream=:philox4x32_10_cell_channel_counter_v1`.
+The default continues to use the SHA-256 version-1 stream.
+[Global collision streams](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md)
 
 The stream state is two immutable isbits values. The core functions allocate
 nothing and never throw, so CUDA or Metal kernels can call them. Host code
@@ -53,10 +53,10 @@ the key, because each mixing step is a bijection in the field it absorbs.
 Two arbitrary distinct triples share a key with probability about 2^-64.
 
 A cell and channel stream has 2^32 blocks. A draw that needs a further block
-sets the cursor's sticky `exhausted` flag and continues without throwing.
-Kernel callers must return the flag to the host and reject the step if it is
-set. The host adapter `_CounterCellRNG` raises `ArgumentError` and leaves its
-cursor unchanged.
+sets the cursor's sticky `exhausted` flag without generating another block.
+Integer and Gaussian rejection loops stop at that flag. Kernel callers return
+the flag to the host, which rejects the step. The host adapter
+`_CounterCellRNG` raises `ArgumentError` and leaves its cursor unchanged.
 
 ## Draw contract
 
@@ -74,6 +74,7 @@ The conversions match the SHA policy's table:
 forms used by the collision operators. The normal draw needs Float64
 arithmetic on the executing device, which Metal does not provide.
 
-For the same inputs, this stream is not bitwise equal to the SHA-256 v1
-policy. Adopting it in a model requires a new policy name and checkpoint
-schema. Execution on actual CUDA or Metal devices has not been run yet.
+The native hybrid checkpoint binds the selected algorithm and seed. A restart
+with Philox resumes the same cell stream under the saved epoch and source count.
+Qualification includes actual-rank statistics, checkpoint continuation and
+CUDA or Metal execution. [Hybrid checkpoint schema](DISTRIBUTED_COLLISIONAL_HYBRID.md#restart)

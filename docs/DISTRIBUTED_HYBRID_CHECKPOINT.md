@@ -43,6 +43,8 @@ identify the configuration:
   `collision_schema = 2`, `composed_model`, `composed_schema` and
   `composed_integrator_policy`. Variable intervals use `collision_schema = 3`
   with the native identity, the interval cap, and the latest opening clock.
+  Philox uses `collision_schema = 4` (fixed) or `5` (variable), with the same
+  phase layout and its own bound stream policy.
 - Electrostatic, electromagnetic and serial hybrid checkpoints are rejected.
 
 ## Saved state

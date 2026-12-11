@@ -74,6 +74,10 @@ FFT, gather, current accumulation and field evolution can still differ
 across layouts, so full coupled trajectories are not bitwise identical
 across layouts.
 
+Native hybrid can select the [Philox policy](DEVICE_COUNTER_STREAM.md)
+through `collision_stream`. It retains the same cell ownership and species
+ordering. The checkpoint binds the stream and epoch across repartition.
+
 ## Phase, rejection and restart
 
 Collisions run after the inner field map, on the staged new positions and

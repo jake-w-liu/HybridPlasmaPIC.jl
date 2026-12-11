@@ -107,11 +107,13 @@ function _pencil_hybrid_checkpoint_config(model::DistributedHybrid, nranks, coll
     # schema-10 identity. Every other composition also binds the native
     # identity that the collision keys replace.
     fixed = collision.step_policy === :fixed
-    fixed && config.model === :distributed_isothermal_hybrid && return collisional
+    sha = collision.stream_policy === _PENCIL_GLOBAL_COLLISION_POLICY
+    fixed && sha && config.model === :distributed_isothermal_hybrid && return collisional
+    collision_schema = (sha ? 2 : 4) + Int(!fixed)
     return merge(
         collisional,
         (
-            collision_schema = fixed ? 2 : 3,
+            collision_schema = collision_schema,
             composed_model = config.model,
             composed_schema = config.schema,
             composed_integrator_policy = config.integrator_policy,

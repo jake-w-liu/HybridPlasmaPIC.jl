@@ -40,6 +40,9 @@ records which capabilities have test and CI evidence, and the
   relaxes parallel and perpendicular energy with the `B*par` Jacobian
   (schema 19). [Slab gyrokinetics](docs/SLAB_GYROKINETIC.md)
 
+- Native pencil collisional hybrid accepts variable intervals and can select
+  Philox4x32-10 streaming, with restart binding both policies. [Collisional hybrid](docs/DISTRIBUTED_COLLISIONAL_HYBRID.md)
+
 #### Electromagnetic PIC and fields
 
 - Compatible implicit Yee PIC: fixed uniform and nodal charge backgrounds,
@@ -82,7 +85,8 @@ records which capabilities have test and CI evidence, and the
 - Native pencil EMPIC: charge-only fixed populations through `mobile`
   (schema 4). [Native EMPIC](docs/DISTRIBUTED_EMPIC_IMPLEMENTATION.md)
 - Native mixed Hall PIC: heat and source phase kept through repartition, and
-  an optional `max_levels` step-doubling controller (schemas 49–96). [Native Open Hall](docs/DISTRIBUTED_MIXED_HALL_PIC.md)
+  an optional `max_levels` step-doubling controller (schemas 49–96). Native
+  field-aligned heat also accepts the serial free-streaming cap. [Native Open Hall](docs/DISTRIBUTED_MIXED_HALL_PIC.md)
 - Distributed Fourier grids: `staggered_shift`/`staggered_deriv` half-cell
   operators without a global gather. [Distributed Fourier operators](docs/DISTRIBUTED_FOURIER_OPERATORS.md)
 - MPI/CUDA electrostatics: TSC coupling and occupancy-balanced slab

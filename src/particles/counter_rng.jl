@@ -127,10 +127,14 @@ function _counter_cell_stream(
     b::Integer,
 )
     counter_step = _counter_cell_word("step", step, 0)
+    key = _counter_cell_key(seed, family, epoch)
+    return _counter_cell_stream(key, counter_step, global_cell, a, b)
+end
+
+function _counter_cell_stream(key::NTuple{2,UInt32}, counter_step::UInt32, global_cell, a, b)
     cell = _counter_cell_word("global cell", global_cell, 1)
     1 <= a <= b <= _COUNTER_CELL_MAX_SPECIES ||
         throw(ArgumentError("counter channel needs 1 <= a <= b <= 65535, got ($a, $b)"))
-    key = _counter_cell_key(seed, family, epoch)
     channel = (UInt32(a) << 16) | UInt32(b)
     return _CounterCellStream(key, channel, cell, counter_step)
 end
@@ -148,12 +152,14 @@ Return the next 64-bit word and the advanced cursor. Each block supplies
 `output[1] << 32 | output[2]` and then `output[3] << 32 | output[4]`.
 """
 @inline function _counter_next(stream::_CounterCellStream, cursor::_CounterCursor)
+    cursor.exhausted && return zero(UInt64), cursor
     block = cursor.block
     slot = cursor.slot
     output = cursor.output
-    exhausted = cursor.exhausted
     if slot >= 0x02
-        exhausted |= block > typemax(UInt32)
+        if block > typemax(UInt32)
+            return zero(UInt64), _CounterCursor(block, slot, output, true)
+        end
         ctr = (block % UInt32, stream.channel, stream.cell, stream.step)
         output = _philox4x32_10(ctr, stream.key)
         block += one(UInt64)
@@ -161,7 +167,7 @@ Return the next 64-bit word and the advanced cursor. Each block supplies
     end
     hi, lo = slot == 0x00 ? (output[1], output[2]) : (output[3], output[4])
     word = (UInt64(hi) << 32) | UInt64(lo)
-    return word, _CounterCursor(block, slot + 0x01, output, exhausted)
+    return word, _CounterCursor(block, slot + 0x01, output, false)
 end
 
 # Exact scalings of the high 53 or 24 bits, identical to the SHA policy's
@@ -197,7 +203,7 @@ checks this.
 )
     cutoff = mod(zero(UInt64) - span, span)
     word, cursor = _counter_next(stream, cursor)
-    while word < cutoff
+    while word < cutoff && !cursor.exhausted
         word, cursor = _counter_next(stream, cursor)
     end
     return lower + (mod(word, span) % Int), cursor
@@ -215,10 +221,12 @@ Box–Muller cosine branch in Float64 with a nonzero first uniform, converted to
     ::Type{T},
 ) where {T<:Union{Float32,Float64}}
     u, cursor = _counter_uniform(stream, cursor, Float64)
-    while iszero(u)
+    while iszero(u) && !cursor.exhausted
         u, cursor = _counter_uniform(stream, cursor, Float64)
     end
+    cursor.exhausted && return zero(T), cursor
     phase, cursor = _counter_uniform(stream, cursor, Float64)
+    cursor.exhausted && return zero(T), cursor
     return T(sqrt(-2 * log(u)) * cospi(2 * phase)), cursor
 end
 

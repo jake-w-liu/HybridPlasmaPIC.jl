@@ -40,6 +40,8 @@ function _pencil_collision_cell_admission(inner, species, owned = _pencil_collis
 end
 
 const _PENCIL_GLOBAL_COLLISION_POLICY = :sha256_cell_channel_counter_v1
+const _PENCIL_PHILOX_COLLISION_POLICY = :philox4x32_10_cell_channel_counter_v1
+_pencil_collision_seed_algorithm(st) = _PENCIL_GLOBAL_COLLISION_POLICY
 
 # Nine big-endian UInt64 words: domain, seed, solver, epoch, source count,
 # global cell, species a, species b and draw-block ordinal.
@@ -50,10 +52,10 @@ mutable struct _PencilCollisionCounter
     slot::Int
 end
 
-struct _PencilGlobalCollisions
+struct _PencilGlobalCollisions{R}
     owned::NTuple{3,UnitRange{Int}}
     shape::NTuple{3,Int}
-    counter::_PencilCollisionCounter
+    counter::R
 end
 
 function _pencil_collision_encode!(bytes, slot, word::UInt64)
@@ -110,16 +112,29 @@ function HybridPlasmaPIC.Random.randn(
     return T(sqrt(-2 * log(u)) * cospi(2 * phase))
 end
 
+function _pencil_sha_collision_counter(seed, family, epoch, next_step)
+    counter = _PencilCollisionCounter(zeros(UInt8, 72), UInt8[], zero(UInt64), 4)
+    prefix = (UInt64(0x48504943434f4c31), seed, family, epoch, UInt64(next_step))
+    for (i, word) in enumerate(prefix)
+        _pencil_collision_encode!(counter.key, i, word)
+    end
+    return counter
+end
+
 function _pencil_collision_scheduler(st, next_step, family::UInt64)
     seed = st.collision_seed
     seed === nothing && return nothing
     layout = st.inner._layout
-    counter = _PencilCollisionCounter(zeros(UInt8, 72), UInt8[], zero(UInt64), 4)
-    prefix = (UInt64(0x48504943434f4c31), seed, family, st.collision_epoch, UInt64(next_step))
-    for (i, word) in enumerate(prefix)
-        _pencil_collision_encode!(counter.key, i, word)
+    owned = layout.by_rank[layout.rank]
+    epoch = st.collision_epoch
+    counter = if _pencil_collision_seed_algorithm(st) === _PENCIL_PHILOX_COLLISION_POLICY
+        # The collision scheduler resets this adapter before each cell/channel draw.
+        stream = HybridPlasmaPIC._counter_cell_stream(seed, family, epoch, next_step, 1, 1, 1)
+        HybridPlasmaPIC._CounterCellRNG(stream)
+    else
+        _pencil_sha_collision_counter(seed, family, epoch, next_step)
     end
-    return _PencilGlobalCollisions(layout.by_rank[layout.rank], st.g.n, counter)
+    return _PencilGlobalCollisions(owned, st.g.n, counter)
 end
 
 function HybridPlasmaPIC._coulomb_cell_rng(policy::_PencilGlobalCollisions, rng, cell, a, b)
@@ -127,12 +142,22 @@ function HybridPlasmaPIC._coulomb_cell_rng(policy::_PencilGlobalCollisions, rng,
     local_coords = CartesianIndices(map(length, owned))[cell]
     coords = ntuple(d -> first(owned[d]) + (local_coords[d] - 1), 3)
     global_cell = LinearIndices(policy.shape)[coords...]
-    counter = policy.counter
+    return _pencil_collision_cell_counter!(policy.counter, global_cell, a, b)
+end
+
+function _pencil_collision_cell_counter!(counter::_PencilCollisionCounter, global_cell, a, b)
     for (i, word) in enumerate((global_cell, a, b))
         _pencil_collision_encode!(counter.key, 5 + i, UInt64(word))
     end
     counter.block = zero(UInt64)
     counter.slot = 4
+    return counter
+end
+
+function _pencil_collision_cell_counter!(counter::HybridPlasmaPIC._CounterCellRNG, global_cell, a, b)
+    stream = counter.stream
+    counter.stream = HybridPlasmaPIC._counter_cell_stream(stream.key, stream.step, global_cell, a, b)
+    counter.cursor = HybridPlasmaPIC._counter_cursor()
     return counter
 end
 
@@ -227,7 +252,7 @@ function _pencil_collision_diagnostics(st)
     )
     st.collision_seed === nothing && return result
     stream = (
-        policy = _PENCIL_GLOBAL_COLLISION_POLICY,
+        policy = _pencil_collision_seed_algorithm(st),
         seed = st.collision_seed,
         epoch = st.collision_epoch,
     )

@@ -195,10 +195,11 @@ end
     @test !c2.exhausted
     w3, c3 = HybridPlasmaPIC._counter_next(stream, c2)
     @test c3.exhausted
-    # The 32-bit block counter wrapped: the word repeats block zero.
-    @test w3 == first(first(_crng_words(stream, 1)))
-    _, c4 = HybridPlasmaPIC._counter_next(stream, c3)
-    @test c4.exhausted
+    # Exhaustion never regenerates block zero or advances the cursor.
+    @test iszero(w3)
+    @test HybridPlasmaPIC._counter_next(stream, c3) === (zero(UInt64), c3)
+    @test HybridPlasmaPIC._counter_index(stream, c2, 4, UInt64(3)) === (4, c3)
+    @test HybridPlasmaPIC._counter_normal(stream, c2, Float32) === (0.0f0, c3)
 
     rng = HybridPlasmaPIC._CounterCellRNG(stream, last_block)
     rand(rng, Float64)

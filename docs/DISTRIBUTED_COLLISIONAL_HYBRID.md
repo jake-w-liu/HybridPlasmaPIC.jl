@@ -26,6 +26,10 @@ Requirements:
   has no stock-RNG option. Draws use the
   [global-cell stream](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md) with family
   word 3.
+- Set `collision_stream=:philox4x32_10_cell_channel_counter_v1` for the
+  host adapter of the Philox generator. Its address admits up to `2^32-1`
+  global cells and accepted steps per epoch and 65535 species. The default
+  stream is SHA-256. [Philox counter](DEVICE_COUNTER_STREAM.md)
 - With `step_policy=:fixed`, every positive step uses exactly `dt`. Set
   `step_policy=:variable` to accept resolved positive intervals up to `dt`.
   A zero step validates ownership and leaves the clock and stream unchanged.
@@ -90,6 +94,8 @@ keeps the original fixed-step schema-10 record. Other fixed compositions add
 
 The variable policy uses `collision_schema = 3`, binds `dt` as the interval
 cap, and saves the latest opening time alongside the carried interval.
+Philox uses `collision_schema = 4` with fixed intervals and `5` with variable
+intervals. Restore binds the selected stream algorithm as well as its seed.
 Restore verifies the represented opening-to-closing advance and checks the
 opening against the antenna history when one is present. It then publishes
 the saved state directly.

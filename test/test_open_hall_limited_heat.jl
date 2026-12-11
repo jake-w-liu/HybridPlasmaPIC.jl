@@ -102,7 +102,7 @@ _limited_heat_base(::Type{T}, parallel, perpendicular) where {T} = (
     # Key order in the input does not change the bound coefficient tuple.
     swapped = merge((alpha = T(1 / 4), electron_mass = one(T)), base)
     @test aligned(swapped, T; allow_limit = true) === limited
-    # Native pencils call without allow_limit and must keep rejecting it.
+    # The low-level parser requires explicit admission of saturation.
     @test_throws ArgumentError aligned(full, T)
     # Incomplete or extra limiter keys.
     @test_throws ArgumentError aligned(merge(base, (alpha = one(T),)), T; allow_limit = true)
