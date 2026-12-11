@@ -44,6 +44,8 @@ Keywords:
 - `targets`, `sat_speeds`, `electron_conductivity`, `electron_thermal_bath`,
   `electron_outward_heat_flux`: as in the
   [fixed-moment API](DISTRIBUTED_MIXED_HALL_OPERATORS.md#coupled-scalar-electron-pressure).
+- `electron_temperature_relaxation` sets a volumetric thermostat for
+  evolving electrons.
 - `sources`, `reservoir_seed`, `namespaces`, `max_births`, `max_particles`,
   `max_draws`, `source_flux_profiles`: ion injection (below).
 - `max_levels`, `field_rtol`, `field_atol`, `pressure_rtol`,
@@ -114,6 +116,34 @@ Low-level `advance_mixed_hall_field!` callers pass `bath_energy=(low,high)`
 with exact opening energies on finite faces and `nothing` elsewhere.
 Add `thermal.boundary_heat.ideal_outward` from the returned receipt in
 each finite slot to obtain the next opening energy.
+
+### Volumetric temperature relaxation
+
+Set `electron_temperature_relaxation=(rate=ν, temperature=Θref)` in
+`distributed_mixed_hall_pic` or `distributed_mixed_hall_step_workspace`.
+Both inputs can be scalars, or ordinary arrays with the global grid shape
+`op.n` and grid precision. Supply identical values on every rank. The
+workspace copies and binds the global profile as read-only configuration.
+During an advance each rank uses only its owned logical ranges of that
+profile. The frequency is finite and nonnegative, and the reference
+temperature is finite and positive. A zero frequency everywhere selects
+the existing pressure policy.
+
+At each pressure RK stage the local source is `ν(n Θref−pe)`, using
+that stage's pressure and the frozen deposited density. It adds `ν`
+to the local conduction and Robin pressure-row bound. Each attempted
+interval requires its time times the combined bound to be less than one.
+The collective pressure advance retains its positive stage and
+endpoint checks.
+
+The thermostat stores exact ideal heating and cooling magnitudes and
+signed represented work in `thermal.thermostat`. Their accounting uses
+the same SBP node volumes as electron internal energy. Step doubling
+sums only accepted fine transfers. The latest thermostat record is in
+`mixed_hall_pic_state(sim).report.field.thermal.thermostat` and the
+componentwise sum is in `thermostat_cumulative`. The net ideal work is
+`heating−cooling`, and its storage defect is `represented−(heating−cooling)`.
+Conduction and each face bath retain their own separately paired work.
 
 ## State, phase and exit work
 
@@ -268,12 +298,16 @@ numbers:
 | +48 (49–96) | step-doubling controller (binds `max_levels` and the four tolerances) |
 | +96 (97–192) | saturated field-aligned heat (binds `electron_mass` and `alpha`) |
 | +192 (193–384) | finite-capacity Robin bath with exact heat history |
+| +512 | volumetric temperature relaxation with global profile and exact cumulative work |
 
 The destination's controls select its exact schema. Restore checks the face
 carries and birth counts against the exact integrated flux, global ID
 uniqueness, the controller level and gates, the affine heat quadrature,
 and the opening and closing finite bath energies derived from face work.
-It reads B and evolved pressure, rebuilds
+With a thermostat it also checks the profile, its interval bound,
+and the latest and cumulative signed work. A repartitioned destination
+binds the same global thermostat configuration and uses its new owned
+logical ranges. Restore reads B and evolved pressure, rebuilds
 the moments, Ohm E, J and isothermal pressure, then checks the ion inventory,
 endpoint energies and magnetic constraints before publishing.
 

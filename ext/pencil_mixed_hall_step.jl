@@ -14,7 +14,8 @@ end
                                           electron_inflow_pressure=nothing,
                                           electron_outward_heat_flux=nothing,
                                           electron_thermal_bath=nothing,
-                                          electron_conductivity=nothing)
+                                          electron_conductivity=nothing,
+                                          electron_temperature_relaxation=nothing)
 
 Collectively allocate private scratch for a projected RK4 magnetic advance with
 fixed tangential SAT controls. The default speeds and targets are zero. Each
@@ -33,6 +34,9 @@ accepts `nothing`, `(coefficient, temperature)` or `(outward_flux,)` as a
 named tuple with the documented keys. The outward flux can be affine,
 `(outward_flux=(intercept=..., slope=...),)`. Configure at most one law per face.
 A finite Robin bath also takes a positive `heat_capacity` for the full face.
+Supply `electron_temperature_relaxation=(rate=ν, temperature=Θref)` for the
+volumetric source. Scalars or globally sized grid-precision arrays must
+agree across ranks. The stage reads the profile on its owned logical ranges.
 """
 function HybridPlasmaPIC.distributed_mixed_hall_step_workspace(
     op::DistributedMixedShockOperators{D,T};
@@ -42,8 +46,9 @@ function HybridPlasmaPIC.distributed_mixed_hall_step_workspace(
     electron_outward_heat_flux = nothing,
     electron_thermal_bath = nothing,
     electron_conductivity = nothing,
+    electron_temperature_relaxation = nothing,
 ) where {D,T}
-    inflow, bath, conductivity = _agree_configuration(op.comm, _MIXED_PENCIL_ADVANCE) do
+    inflow, bath, conductivity, thermostat = _agree_configuration(op.comm, _MIXED_PENCIL_ADVANCE) do
         faces = _mixed_pencil_inflow_pressure(electron_inflow_pressure, T)
         bath = _mixed_pencil_bath_faces(electron_outward_heat_flux, electron_thermal_bath, T)
         faces !== nothing ||
@@ -55,7 +60,12 @@ function HybridPlasmaPIC.distributed_mixed_hall_step_workspace(
             throw(
                 ArgumentError("mixed Hall electron conduction requires electron inflow pressures"),
             )
-        faces, bath, conductivity
+        thermostat = HybridPlasmaPIC._open_hall_thermostat_parameters(
+            T, op.n, electron_temperature_relaxation,
+        )
+        faces !== nothing || thermostat === nothing ||
+            throw(ArgumentError("mixed Hall thermostat requires electron inflow pressures"))
+        faces, bath, conductivity, thermostat
     end
     sat = HybridPlasmaPIC.distributed_mixed_hall_sat_workspace(op; targets, sat_speeds)
     projection = HybridPlasmaPIC.distributed_mixed_hall_projection_workspace(op)
@@ -71,7 +81,7 @@ function HybridPlasmaPIC.distributed_mixed_hall_step_workspace(
             V(),
             V(),
             ntuple(_ -> V(), 4),
-            _mixed_pencil_thermal_workspace(op, inflow, bath, conductivity),
+            _mixed_pencil_thermal_workspace(op, inflow, bath, conductivity, thermostat),
         )
     end
 end
@@ -169,6 +179,8 @@ function _mixed_pencil_advance_preflight(
                 conductivity,
                 inplace = pressure_inplace,
             )
+            key = _mixed_pencil_thermostat_key(thermal.thermostat, op)
+            key === nothing || (electron = merge(electron, (thermostat = key,)))
         end
         all(HybridPlasmaPIC._particle_stored_zero, (physics.η, physics.ηH, physics.de2)) ||
             throw(ArgumentError("distributed mixed Hall advance requires original η=ηH=de2=0"))
@@ -231,6 +243,7 @@ function _mixed_pencil_advance_preflight(
                 closure.γ,
                 h,
                 op,
+                thermal.thermostat,
             )
         end
         energy = _mixed_pencil_admit_bath_energy(
@@ -644,6 +657,10 @@ function _mixed_pencil_compose_advance(a, b)
         conduction = HybridPlasmaPIC._open_hall_conduction_add(x.conduction, y.conduction)
         thermal = merge(thermal, (; conduction))
     end
+    if haskey(x, :thermostat)
+        thermostat = HybridPlasmaPIC._open_hall_thermostat_add(x.thermostat, y.thermostat)
+        thermal = merge(thermal, (; thermostat))
+    end
     if haskey(x, :boundary_heat)
         keys(x.boundary_heat) == keys(y.boundary_heat) ||
             throw(ArgumentError("mixed Hall controller boundary heat receipts differ in policy"))
@@ -687,7 +704,8 @@ function _mixed_pencil_validate_composed(report, thermal_work, h, op, source_tim
     else
         nothing
     end
-    HybridPlasmaPIC._open_hall_thermal_ledger_valid(thermal.ledger, bath)
+    thermostat = get(thermal, :thermostat, nothing)
+    HybridPlasmaPIC._open_hall_thermal_ledger_valid(thermal.ledger, bath, thermostat)
     return nothing
 end
 
@@ -798,6 +816,7 @@ function _mixed_pencil_controlled_advance!(
                     physics.closure.γ,
                     delta,
                     op,
+                    thermal.thermostat,
                 )
                 violation === nothing
             end

@@ -14,10 +14,11 @@ struct _MixedPencilConduction{D,C,F,H,P}
     remote_power::P
 end
 
-struct _MixedPencilThermalWork{D,T,R,H,C}
+struct _MixedPencilThermalWork{D,T,R,H,C,S}
     faces::NTuple{2,T}
     bath_faces::H
     conduction::C
+    thermostat::S
     stage::R
     rates::NTuple{4,R}
     flux::NTuple{D,R}
@@ -194,12 +195,45 @@ function _mixed_pencil_conduction_workspace(
     )
 end
 
-_mixed_pencil_thermal_workspace(op, ::Nothing, ::Nothing, ::Nothing) = nothing
+_mixed_pencil_thermostat(op, ::Nothing) = nothing
+function _mixed_pencil_thermostat(op, configuration)
+    pencil = PencilArrays.pencil(op.physical)
+    owned = PencilArrays.range_local(pencil, PencilArrays.LogicalOrder())
+    local_profile(value::Real) = value
+    local_profile(value::Array) = view(value, owned...)
+    digest = _mixed_pencil_thermostat_digest(configuration)
+    return (;
+        configuration,
+        owned,
+        digest,
+        rate = local_profile(configuration.rate),
+        temperature = local_profile(configuration.temperature),
+    )
+end
+
+_mixed_pencil_thermostat_digest(configuration) = Tuple(
+    HybridPlasmaPIC.SHA.sha256(HybridPlasmaPIC._serialize_mpi_payload(configuration)),
+)
+_mixed_pencil_thermostat_key(::Nothing, op) = nothing
+function _mixed_pencil_thermostat_key(thermostat, op)
+    owned = PencilArrays.range_local(PencilArrays.pencil(op.physical), PencilArrays.LogicalOrder())
+    thermostat.owned == owned ||
+        throw(ArgumentError("mixed Hall thermostat belongs to different owned logical ranges"))
+    return thermostat.digest
+end
+
+_mixed_pencil_thermostat_config(::Nothing) = nothing
+_mixed_pencil_thermostat_config(thermostat) = thermostat.configuration
+_mixed_pencil_has_thermostat(::Nothing) = false
+_mixed_pencil_has_thermostat(work::_MixedPencilThermalWork) = work.thermostat !== nothing
+
+_mixed_pencil_thermal_workspace(op, ::Nothing, ::Nothing, ::Nothing, ::Nothing) = nothing
 function _mixed_pencil_thermal_workspace(
     op::DistributedMixedShockOperators{D},
     faces::Tuple,
     bath_faces,
     conductivity,
+    thermostat,
 ) where {D}
     field() = HybridPlasmaPIC.distributed_field(op)
     conduction = _mixed_pencil_conduction_workspace(op, conductivity)
@@ -207,6 +241,7 @@ function _mixed_pencil_thermal_workspace(
         faces,
         bath_faces,
         conduction,
+        _mixed_pencil_thermostat(op, thermostat),
         field(),
         ntuple(_ -> field(), 4),
         ntuple(_ -> field(), D),
@@ -251,11 +286,12 @@ end
 
 # Return the first owned node whose explicit conduction or Robin exchange
 # bound fails for duration `h`, or `nothing` when every owned node is admitted.
-function _mixed_pencil_conduction_violation(work, bath_faces, density, gamma, h, op)
+function _mixed_pencil_conduction_violation(work, bath_faces, density, gamma, h, op, thermostat = nothing)
     robin = _mixed_pencil_robin(bath_faces)
-    work === nothing && !robin && return nothing
+    work === nothing && !robin && thermostat === nothing && return nothing
     exact = HybridPlasmaPIC._exact_rational
-    scale = exact(h) * (exact(gamma) - 1)
+    duration = exact(h)
+    scale = duration * (exact(gamma) - 1)
     z = zero(Rational{BigInt})
     edge, interior = work === nothing ? (z, z) : work.rowsum
     low = high = edge
@@ -267,17 +303,21 @@ function _mixed_pencil_conduction_violation(work, bath_faces, density, gamma, h,
         high += row(last(bath_faces), last(op.sbp.H))
     end
     thresholds = (scale * low, scale * interior, scale * high)
-    strict = robin || (work !== nothing && work.remote_power !== nothing)
+    strict = thermostat !== nothing || robin || (work !== nothing && work.remote_power !== nothing)
     for I in CartesianIndices(density)
         region = I[1] == 1 ? 1 : I[1] == op.n[1] ? 3 : 2
         value, threshold = exact(density[I]), thresholds[region]
+        if thermostat !== nothing
+            threshold += duration * value * HybridPlasmaPIC._open_hall_thermostat_rate(thermostat, I)
+        end
         (strict ? value > threshold : value >= threshold) || return I
     end
     return _mixed_pencil_finite_bath_violation(bath_faces, h, op)
 end
 
-function _mixed_pencil_conduction_gate(work, bath_faces, density, gamma, h, op)
-    violation = _mixed_pencil_conduction_violation(work, bath_faces, density, gamma, h, op)
+function _mixed_pencil_conduction_gate(work, bath_faces, density, gamma, h, op, thermostat = nothing)
+    violation =
+        _mixed_pencil_conduction_violation(work, bath_faces, density, gamma, h, op, thermostat)
     violation === nothing && return nothing
     if violation isa NamedTuple
         throw(
@@ -626,7 +666,9 @@ function _mixed_pencil_thermal_rate!(
     bath = work.bath_faces
     heat_zeros = bath === nothing ? () : (z, z, z, z, z, z, z, z)
     conduction_zeros = conduction === nothing ? () : (z, z, z, z)
-    zero_receipt = (z, z, z, z, heat_zeros..., conduction_zeros...)
+    thermostat = work.thermostat
+    thermostat_zeros = thermostat === nothing ? () : (z, z, z)
+    zero_receipt = (z, z, z, z, heat_zeros..., conduction_zeros..., thermostat_zeros...)
     totals = _pencil_exact_sum(
         op.comm,
         _MIXED_PENCIL_ADVANCE,
@@ -660,6 +702,7 @@ function _mixed_pencil_thermal_rate!(
         owned_power, owned_work = z, z
         faces = bath_inward = bath_outward = bath_represented = (z, z)
         bath_ideal_entropy = bath_represented_entropy = z
+        thermostat_heat = thermostat_cool = thermostat_represented = z
         net_edge_power = represented_conduction = represented_entropy = z
         for I in CartesianIndices(pressure)
             weight = weights[I[1]]
@@ -720,10 +763,8 @@ function _mixed_pencil_thermal_rate!(
                         temperature,
                     )
                     if !iszero(inward)
-                        combined = HybridPlasmaPIC._from_exact(
-                            T,
-                            rate + gamma_minus_one * inward / volume,
-                        )
+                        rate += gamma_minus_one * inward / volume
+                        combined = HybridPlasmaPIC._from_exact(T, rate)
                         isfinite(combined) || throw(
                             ArgumentError(
                                 "mixed Hall electron pressure rate with boundary heat exceeds grid range at owned index $I",
@@ -756,6 +797,23 @@ function _mixed_pencil_thermal_rate!(
                     end
                 end
             end
+            if thermostat !== nothing
+                source_rate = HybridPlasmaPIC._open_hall_thermostat_source(
+                    thermostat, I, density[I], pressure[I],
+                )
+                if !iszero(source_rate)
+                    combined = HybridPlasmaPIC._from_exact(T, rate + source_rate)
+                    isfinite(combined) || throw(
+                        ArgumentError("mixed Hall thermostat pressure rate exceeds grid range at owned index $I"),
+                    )
+                    scale = volume / gamma_minus_one
+                    ideal = scale * source_rate
+                    thermostat_heat += max(ideal, 0)
+                    thermostat_cool += max(-ideal, 0)
+                    thermostat_represented += scale * (exact(combined) - exact(represented))
+                    represented = combined
+                end
+            end
             rate_out[I] = represented
             owned_work += volume * work_row
             owned_power += volume * exact(represented) / gamma_minus_one
@@ -771,14 +829,17 @@ function _mixed_pencil_thermal_rate!(
                 bath_represented_entropy,
             )
         end
-        conduction === nothing && return result
-        return (
-            result...,
-            net_edge_power,
-            ideal_entropy,
-            represented_conduction,
-            represented_entropy,
-        )
+        if conduction !== nothing
+            result = (
+                result...,
+                net_edge_power,
+                ideal_entropy,
+                represented_conduction,
+                represented_entropy,
+            )
+        end
+        return thermostat === nothing ? result :
+               (result..., thermostat_heat, thermostat_cool, thermostat_represented)
     end
     power, pressure_work, lower, upper = totals
     bath_ledger =
@@ -793,7 +854,7 @@ function _mixed_pencil_thermal_rate!(
     conduction_ledger = if conduction === nothing
         nothing
     else
-        offset = length(totals) - 4
+        offset = length(totals) - length(thermostat_zeros) - 4
         edge_power, ideal_entropy, represented_conduction, represented_entropy =
             ntuple(i -> totals[offset+i], Val(4))
         iszero(edge_power) &&
@@ -812,12 +873,17 @@ function _mixed_pencil_thermal_rate!(
             represented_entropy,
         )
     end
+    thermostat_ledger = thermostat === nothing ? nothing :
+                        HybridPlasmaPIC._OpenHallThermostatLedger(
+                            totals[end-2], totals[end-1], totals[end],
+                        )
     return (;
         power,
         pressure_work,
         outward_enthalpy = (lower, upper),
         bath_ledger,
         conduction_ledger,
+        thermostat_ledger,
     )
 end
 
@@ -976,7 +1042,12 @@ function _mixed_pencil_thermal_receipt(
             2,
         )
         bath = _mixed_pencil_heat_receipt(w.bath_faces, stages, coefficients, h, op, source_time)
-        spatial_defect = power - work + sum(faces) + HybridPlasmaPIC._open_hall_bath_outward(bath)
+        thermostat = HybridPlasmaPIC._open_hall_thermostat_integral(
+            map(s -> s.thermal.thermostat_ledger, stages),
+            coefficients,
+        )
+        spatial_defect =
+            power - work + sum(faces) + HybridPlasmaPIC._open_hall_external_heat_outward(bath, thermostat)
         delta = final - initial
         ledger = HybridPlasmaPIC._OpenHallThermalLedger(
             delta,
@@ -985,13 +1056,14 @@ function _mixed_pencil_thermal_receipt(
             spatial_defect,
             delta - power,
         )
-        HybridPlasmaPIC._open_hall_thermal_ledger_valid(ledger, bath)
+        HybridPlasmaPIC._open_hall_thermal_ledger_valid(ledger, bath, thermostat)
         report = (energy_before = initial, energy_after = final, ledger = ledger)
         conduction = HybridPlasmaPIC._open_hall_conduction_integral(
             map(s -> s.thermal.conduction_ledger, stages),
             coefficients,
         )
         conduction === nothing || (report = merge(report, (; conduction)))
+        thermostat === nothing || (report = merge(report, (; thermostat)))
         bath === nothing && return report
         outward = map(-, bath.outward, bath.inward)
         boundary_heat = (

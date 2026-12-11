@@ -8,6 +8,7 @@ const _MixedPICCheckpointLedger = Union{
     HybridPlasmaPIC._OpenHallThermalLedger,
     HybridPlasmaPIC._OpenHallConductionLedger,
     HybridPlasmaPIC._OpenHallBathLedger,
+    HybridPlasmaPIC._OpenHallThermostatLedger,
 }
 
 function _mixed_pic_checkpoint_config(sim::_DistributedMixedHallPIC)
@@ -44,7 +45,16 @@ function _mixed_pic_checkpoint_config(sim::_DistributedMixedHallPIC)
         isequal(bath, thermal.bath_faces) &&
             isequal(conductivity, _mixed_pencil_conductivity(op, conductivity)) ||
             throw(ArgumentError("mixed Hall checkpoint requires canonical thermal controls"))
-        (; law = :evolving, gamma = electron.γ, inflow, bath, conductivity)
+        thermostat = _mixed_pencil_thermostat_config(thermal.thermostat)
+        key = _mixed_pencil_thermostat_key(thermal.thermostat, op)
+        config = (; law = :evolving, gamma = electron.γ, inflow, bath, conductivity)
+        if thermostat !== nothing
+            canonical = HybridPlasmaPIC._open_hall_thermostat_parameters(T, op.n, thermostat)
+            isequal(canonical, thermostat) && key == _mixed_pencil_thermostat_digest(thermostat) ||
+                throw(ArgumentError("mixed Hall checkpoint thermostat profile differs from its agreed inputs"))
+            config = merge(config, (; thermostat))
+        end
+        config
     end
     targets, speeds =
         HybridPlasmaPIC._open_hall_sat_parameters(T, work.sat.targets, work.sat.speeds)
@@ -115,6 +125,12 @@ function _mixed_pic_checkpoint_config(sim::_DistributedMixedHallPIC)
             ),
         )
     end
+    if _mixed_pencil_has_thermostat(thermal)
+        base = merge(base, (
+            schema = base.schema + 512,
+            thermostat_policy = :volumetric_temperature_relaxation_sbp_rk4_v1,
+        ))
+    end
     controller = sim.controller
     controller === nothing && return base
     # The controller adds 48 in both the unsaturated and saturated ranges.
@@ -171,6 +187,7 @@ function _mixed_pic_checkpoint_thermal(data, sim, h, source_time, count)
     work = sim.work.thermal
     names = (:energy_before, :energy_after, :ledger)
     work.conduction === nothing || (names = (names..., :conduction))
+    work.thermostat === nothing || (names = (names..., :thermostat))
     bath_faces = work.bath_faces
     bath_faces === nothing || (names = (names..., :boundary_heat))
     _mixed_pic_checkpoint_keys(data, names)
@@ -188,6 +205,16 @@ function _mixed_pic_checkpoint_thermal(data, sim, h, source_time, count)
             (iszero(conduction.represented_entropy) && iszero(conduction.energy_defect))
         ) || throw(ArgumentError("mixed Hall checkpoint conduction balance is inconsistent"))
         staged = merge(staged, (; conduction))
+    end
+    thermostat = if work.thermostat === nothing
+        nothing
+    else
+        ledger_type = HybridPlasmaPIC._OpenHallThermostatLedger
+        row = _mixed_pic_checkpoint_ledger(ledger_type, data.thermostat)
+        history = HybridPlasmaPIC._OpenHallThermostatHistory(row, row)
+        HybridPlasmaPIC._open_hall_validate_thermostat_history(work.thermostat, history, 1)
+        staged = merge(staged, (thermostat = row,))
+        row
     end
     bath = if bath_faces === nothing
         nothing
@@ -235,7 +262,7 @@ function _mixed_pic_checkpoint_thermal(data, sim, h, source_time, count)
         _mixed_pencil_validate_heat_ledger(decoded, bath_faces, h, sim.op, source_time; count)
     end
     HybridPlasmaPIC._open_hall_finite_scalars((before, after))
-    HybridPlasmaPIC._open_hall_thermal_ledger_valid(ledger, bath)
+    HybridPlasmaPIC._open_hall_thermal_ledger_valid(ledger, bath, thermostat)
     after - before == ledger.delta_energy ||
         throw(ArgumentError("mixed Hall checkpoint electron energy change differs from its ledger"))
     return staged
@@ -366,9 +393,16 @@ function _mixed_pic_checkpoint_field(data, sim, time, step, heat_phase)
     end
     staged = merge(data, (field = ledger,))
     thermal_work === nothing && return staged
+    interval = sim.controller === nothing ? h :
+               first(HybridPlasmaPIC._open_hall_pair_duration(h, data.controller.level))
+    if thermal_work.thermostat !== nothing
+        exact = HybridPlasmaPIC._exact_rational
+        rate = thermal_work.thermostat.configuration.rate
+        maximum_rate = rate isa Real ? rate : maximum(rate)
+        exact(interval) * exact(maximum_rate) < 1 ||
+            throw(ArgumentError("mixed Hall checkpoint thermostat violates its interval bound"))
+    end
     if _mixed_pencil_finite_bath(thermal_work.bath_faces)
-        interval = sim.controller === nothing ? h :
-                   first(HybridPlasmaPIC._open_hall_pair_duration(h, data.controller.level))
         _mixed_pencil_finite_bath_violation(thermal_work.bath_faces, interval, sim.op) ===
             nothing ||
             throw(ArgumentError("mixed Hall checkpoint finite bath violates its interval bound"))
@@ -393,6 +427,8 @@ function _mixed_pic_checkpoint_phase(record, sim, species)
     config === nothing || (keys = (keys..., :reservoir_phase))
     heat_active = _mixed_pencil_heat_phase(sim.work.thermal)
     heat_active && (keys = (keys..., :heat_phase))
+    thermostat_active = _mixed_pencil_has_thermostat(sim.work.thermal)
+    thermostat_active && (keys = (keys..., :thermostat_cumulative))
     _mixed_pic_checkpoint_keys(record, keys)
     T = eltype(sim.op.L)
     HybridPlasmaPIC._validate_checkpoint_clock_state(record, T)
@@ -410,6 +446,9 @@ function _mixed_pic_checkpoint_phase(record, sim, species)
     end
     heat_phase =
         heat_active ? _mixed_pic_checkpoint_heat_phase(record.heat_phase, reservoir_phase) : nothing
+    thermostat_cumulative = thermostat_active ? _mixed_pic_checkpoint_ledger(
+        HybridPlasmaPIC._OpenHallThermostatLedger, record.thermostat_cumulative,
+    ) : nothing
     if iszero(step)
         isequal(time, zero(T)) && record.report === nothing || throw(
             ArgumentError("mixed Hall checkpoint step zero must have zero time and no report"),
@@ -430,7 +469,8 @@ function _mixed_pic_checkpoint_phase(record, sim, species)
             energies = HybridPlasmaPIC._open_hall_finite_bath_energies(faces, heat_phase.cumulative)
             _mixed_pencil_admit_bath_energy(faces, energies)
         end
-        return (; time, step, totals, reservoir_phase, report = nothing, heat_phase)
+        _mixed_pencil_validate_thermostat_history(sim.work.thermal, nothing, thermostat_cumulative, step)
+        return (; time, step, totals, reservoir_phase, report = nothing, heat_phase, thermostat_cumulative)
     end
     data = record.report
     report_keys = (
@@ -449,6 +489,7 @@ function _mixed_pic_checkpoint_phase(record, sim, species)
         (report_keys = (report_keys..., :born, :ion_energy_injected, :reservoir_draws))
     _mixed_pic_checkpoint_keys(data, report_keys)
     field = _mixed_pic_checkpoint_field(data.field, sim, time, step, heat_phase)
+    _mixed_pencil_validate_thermostat_history(sim.work.thermal, field, thermostat_cumulative, step)
     data.exits isa Vector && length(data.exits) == Base.checked_mul(2, length(species)) ||
         throw(ArgumentError("mixed Hall checkpoint needs one exit total per species and face"))
     exits =
@@ -500,7 +541,7 @@ function _mixed_pic_checkpoint_phase(record, sim, species)
             throw(ArgumentError("mixed Hall checkpoint birth energy differs from its receipt"))
         report = merge(report, (born = births,))
     end
-    return (; time, step, totals, reservoir_phase, report, heat_phase)
+    return (; time, step, totals, reservoir_phase, report, heat_phase, thermostat_cumulative)
 end
 
 function _mixed_pic_checkpoint_births(data, config, phase, h, time, step, species)
@@ -824,6 +865,10 @@ function HybridPlasmaPIC.save_mpi_checkpoint(dir, sim::_DistributedMixedHallPIC)
             state.heat_phase === nothing || (
                 wire = merge(wire, (; heat_phase = _mixed_pic_checkpoint_wire(state.heat_phase)))
             )
+            if state.thermostat_cumulative !== nothing
+                thermostat_cumulative = _mixed_pic_checkpoint_wire(state.thermostat_cumulative)
+                wire = merge(wire, (; thermostat_cumulative))
+            end
             (wire,)
         end,
     )
@@ -1204,6 +1249,7 @@ function HybridPlasmaPIC.load_mpi_checkpoint!(
                 phase.reservoir_phase,
                 phase.report,
                 phase.heat_phase,
+                phase.thermostat_cumulative,
             )
             candidate isa typeof(sim.state[]) || throw(
                 ArgumentError(

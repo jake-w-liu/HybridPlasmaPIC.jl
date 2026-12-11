@@ -2860,20 +2860,16 @@ function _open_hall_pressure_rate!(
             end
         end
         if thermostat !== nothing
-            frequency = _open_hall_thermostat_rate(thermostat, I)
-            if !iszero(frequency)
-                target = Q(_open_hall_thermostat_value(thermostat.temperature, I)) * Q(density[I])
-                source_rate = frequency * (target - Q(pressure[I]))
-                if !iszero(source_rate)
-                    combined = _from_exact(T, rate + source_rate)
-                    isfinite(combined) || throw(_OpenHallRetry(:thermostat_rate_range, I))
-                    scale = volume / gamma_minus_one
-                    ideal = scale * source_rate
-                    thermostat_heat += max(ideal, 0)
-                    thermostat_cool += max(-ideal, 0)
-                    thermostat_represented += scale * (Q(combined) - Q(represented))
-                    represented = combined
-                end
+            source_rate = _open_hall_thermostat_source(thermostat, I, density[I], pressure[I])
+            if !iszero(source_rate)
+                combined = _from_exact(T, rate + source_rate)
+                isfinite(combined) || throw(_OpenHallRetry(:thermostat_rate_range, I))
+                scale = volume / gamma_minus_one
+                ideal = scale * source_rate
+                thermostat_heat += max(ideal, 0)
+                thermostat_cool += max(-ideal, 0)
+                thermostat_represented += scale * (Q(combined) - Q(represented))
+                represented = combined
             end
         end
         out[I] = represented

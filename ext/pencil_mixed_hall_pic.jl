@@ -3,7 +3,7 @@ const _MIXED_PENCIL_PIC = "Distributed mixed Hall PIC"
 const _MixedPencilHeatPhase =
     @NamedTuple{elapsed::Rational{BigInt}, cumulative::HybridPlasmaPIC._OpenHallBathLedger}
 
-struct _MixedPencilPICState{T,F,P,R,H}
+struct _MixedPencilPICState{T,F,P,R,H,S}
     time::T
     step::Int
     fields::F
@@ -12,6 +12,17 @@ struct _MixedPencilPICState{T,F,P,R,H}
     reservoir_phase::R
     report::Union{Nothing,NamedTuple}
     heat_phase::H
+    thermostat_cumulative::S
+end
+
+function _mixed_pencil_validate_thermostat_history(thermal, field, cumulative, step)
+    active = _mixed_pencil_has_thermostat(thermal)
+    active == (cumulative !== nothing) ||
+        throw(ArgumentError("mixed Hall accepted thermostat history differs from its pressure policy"))
+    active || return nothing
+    last = field === nothing ? HybridPlasmaPIC._OpenHallThermostatLedger() : field.thermal.thermostat
+    history = HybridPlasmaPIC._OpenHallThermostatHistory(last, cumulative)
+    return HybridPlasmaPIC._open_hall_validate_thermostat_history(thermal.thermostat, history, step)
 end
 
 _mixed_pencil_heat_opening(::Nothing, reservoir_phase) = nothing
@@ -231,6 +242,7 @@ function HybridPlasmaPIC.distributed_mixed_hall_pic(
     electron_conductivity = nothing,
     electron_thermal_bath = nothing,
     electron_outward_heat_flux = nothing,
+    electron_temperature_relaxation = nothing,
     sources = nothing,
     source_flux_profiles = nothing,
     namespaces = nothing,
@@ -317,6 +329,7 @@ function HybridPlasmaPIC.distributed_mixed_hall_pic(
         electron_conductivity,
         electron_thermal_bath,
         electron_outward_heat_flux,
+        electron_temperature_relaxation,
     )
     layout = _mixed_pencil_particle_layout(op)
     particles = _mixed_pencil_migrate_particles(op, species, layout)
@@ -369,6 +382,8 @@ function HybridPlasmaPIC.distributed_mixed_hall_pic(
             reservoir_phase,
             nothing,
             heat_phase,
+            _mixed_pencil_has_thermostat(work.thermal) ?
+                HybridPlasmaPIC._OpenHallThermostatLedger() : nothing,
         )
         _DistributedMixedHallPIC(
             op,
@@ -559,6 +574,10 @@ function HybridPlasmaPIC.step!(sim::_DistributedMixedHallPIC, dt::Real)
         faces = work.thermal === nothing ? nothing : work.thermal.bath_faces
         _mixed_pencil_heat_phase(work.thermal) == (old.heat_phase !== nothing) ||
             throw(ArgumentError("mixed Hall accepted heat phase differs from its boundary laws"))
+        prior_field = old.report === nothing ? nothing : old.report.field
+        _mixed_pencil_validate_thermostat_history(
+            work.thermal, prior_field, old.thermostat_cumulative, old.step,
+        )
         energy = old.heat_phase === nothing ? nothing :
                  HybridPlasmaPIC._open_hall_finite_bath_energies(faces, old.heat_phase.cumulative)
         _mixed_pencil_admit_bath_energy(faces, energy)
@@ -650,7 +669,15 @@ function HybridPlasmaPIC.step!(sim::_DistributedMixedHallPIC, dt::Real)
     next = HybridPlasmaPIC._mpi_collective_stage(op.comm, _MIXED_PENCIL_PIC, "step publication") do
         heat_phase =
             _mixed_pencil_next_heat(old.heat_phase, field, reservoir_phase, work.thermal, op)
-        _MixedPencilPICState(time, step, fields, moved, totals, reservoir_phase, report, heat_phase)
+        thermostat_cumulative = old.thermostat_cumulative === nothing ? nothing :
+                                HybridPlasmaPIC._open_hall_thermostat_add(
+                                    old.thermostat_cumulative, field.thermal.thermostat,
+                                )
+        _mixed_pencil_validate_thermostat_history(work.thermal, field, thermostat_cumulative, step)
+        _MixedPencilPICState(
+            time, step, fields, moved, totals, reservoir_phase, report, heat_phase,
+            thermostat_cumulative,
+        )
     end
     sim.state[] = next
     return sim
