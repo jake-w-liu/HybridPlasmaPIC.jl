@@ -228,24 +228,25 @@ exact or scaled evaluation only when a range-sensitive stage is detected.
   complete density plus `dt*div(J)` expression on range-sensitive inputs that the
   canonical spectral operators admit. It keeps true DC drift visible and excludes
   only non-DC null modes. Pass the substep `dt_full/n_sub`.
-- **General `EMPIC` current correction.** When the raw current, density
-  difference or projected spectrum reaches the FFT range guard,
-  `Δρ = ρ_after - ρ_before` is rebuilt exactly from the stored endpoints.
-  It is transformed in dyadic bands and projected so that `i k·Ĵ = -Δρ̂/dt` holds
-  before inverse rounding. The DC current is the exact sum of the raw current.
-  Inputs supported only on DC and excluded Nyquist modes skip the forward FFT.
-  `EMPIC1D` keeps its own current path.
+- **Current correction.** When the raw current, density change or spectrum
+  reaches the FFT range guard, the general and planar solvers rebuild
+  `Δρ = ρ_after - ρ_before` exactly from the stored endpoints. A dyadic-band
+  forward transform feeds the complete modal current law
+  `i k·Ĵ = -Δρ̂/dt`. General `EMPIC` preserves the exact DC sum of the
+  raw current. `EMPIC1D` includes the represented mean current before final
+  spatial rounding. Inputs supported only on DC and excluded Nyquist modes
+  skip the forward FFT.
 
-**Bounded inverse.** For each current component, let `M` be the largest odd part
-of the real/imaginary denominators. The inverse extends `M` to their exact
-least common multiple `C`, staying within `M * 2^w`, where
-`w = max(1, precision(T) - ceil(log2(N)) - 2)` for `N` cells
-(`_em_dyadic_band_width`). Each new factor `d` multiplies by `d/gcd(C, d)`, and
-the bound is checked before multiplying (`_empic_current_inverse_factor`). If any
-component exceeds the bound, the step uses the native current path. Otherwise the
-forward plan is reused on the conjugated spectrum and the real result is divided
-exactly by `C*N` before rounding. All three components must be admitted before
-any current is published. Each FFT launched is charged to the work meter.
+**Range-safe inverse.** For each current component, let `M` be the largest odd
+part of the real and imaginary denominators. The inverse extends `M` to their
+least common multiple `C` while `C ≤ M*2^w`, with
+`w = max(1, precision(T) - ceil(log2(N)) - 2)` for `N` cells. It then
+transforms the conjugated spectrum in dyadic bands and divides by `C*N`.
+If the LCM would exceed the bound, each spectral component is truncated
+on a dyadic lattice with spacing one eighth of the smallest subnormal.
+The normalized inverse then adds less than `sqrt(2)/8` of the smallest
+subnormal of absolute truncation error per output, before FFT roundoff.
+Each actual transform is charged to the work meter.
 
 Tests: `test/test_empic.jl` (Maxwell range, scaled bands, projection, continuity
 diagnostic, current correction), `test/test_empic1d.jl`,

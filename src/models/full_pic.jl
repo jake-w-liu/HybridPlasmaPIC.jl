@@ -448,13 +448,38 @@ function _empic1d_inverse_current_modes!(
 end
 
 function _esirkepov_Jx!(es::EMPIC1D{T}, g, n, cb, tb, Jx0::T, dt::T, meter = nothing) where {T}
-    _empic_fft_charge!(meter, 2)
-    # ρ̂^{n+1} − ρ̂^n
+    bounds = _em_density_transform_bounds(T, n)
+    forward_sensitive = _em_density_transform_lost_range(Jx0, bounds)
     @inbounds for i = 1:n
-        cb[i] = Complex{T}(es.rho_np1[i] - es.rho_n[i])
+        opening, following = es.rho_n[i], es.rho_np1[i]
+        difference = following - opening
+        cb[i] = Complex{T}(difference)
+        forward_sensitive |=
+            _empic_density_difference_sensitive(opening, following, difference, bounds)
     end
+    if forward_sensitive
+        recovered = _empic1d_range_current(es.rho_n, es.rho_np1, g, Jx0, dt, meter)
+        recovered === nothing || return copyto!(es.Jx, recovered)
+    end
+    _empic_fft_charge!(meter, 1)
     g.plan * cb
     _empic1d_inverse_current_modes!(tb, cb, g.ik[1], n, dt)
+    if !forward_sensitive
+        @inbounds for i = 1:n
+            iszero(g.ik[1][i]) && continue
+            mode, current = cb[i], tb[i]
+            lost_component = (iszero(real(current)) && !iszero(imag(mode))) ||
+                             (iszero(imag(current)) && !iszero(real(mode)))
+            if lost_component ||
+               _empic_current_transform_sensitive(mode, bounds) ||
+               _empic_current_transform_sensitive(current, bounds)
+                recovered = _empic1d_range_current(es.rho_n, es.rho_np1, g, Jx0, dt, meter)
+                recovered === nothing || return copyto!(es.Jx, recovered)
+                break
+            end
+        end
+    end
+    _empic_fft_charge!(meter, 1)
     g.iplan * tb
     @inbounds for i = 1:n
         es.Jx[i] = real(tb[i]) + Jx0          # add back the k=0 net current
@@ -3096,6 +3121,7 @@ function _empic_current_mode!(buffers, k, delta, dt, I, dc)
         for d = 1:D
             buffers[d][I] = corrected[d]
         end
+        return true
     elseif I != dc
         # All-zero k covers the true DC mode AND every pure DC/Nyquist index
         # combination (kvec zeros the per-axis Nyquist entry). Only DC is
@@ -3117,7 +3143,7 @@ function _empic_current_mode!(buffers, k, delta, dt, I, dc)
             buffers[c][I] = zero(eltype(buffers[c]))
         end
     end
-    return nothing
+    return false
 end
 
 function _correct_current_continuity!(es::EMPIC{D,T}, dt::T) where {D,T}
@@ -3127,6 +3153,15 @@ end
 @inline _empic_current_transform_sensitive(value::Complex, bounds) =
     _em_density_transform_lost_range(real(value), bounds) ||
     _em_density_transform_lost_range(imag(value), bounds)
+
+@inline function _empic_density_difference_sensitive(opening, following, difference, bounds)
+    return _em_density_transform_lost_range(difference, bounds) || (
+        !iszero(difference) && (
+            _em_density_transform_lost_range(opening, bounds) ||
+            _em_density_transform_lost_range(following, bounds)
+        )
+    )
+end
 
 @inline function _empic_current_odd_denominator(value::Rational{BigInt})
     divisor = denominator(value)
@@ -3174,7 +3209,74 @@ function _empic_current_range_forward(
     return fill(zero(eltype(values)), size(values))
 end
 
-function _empic_balanced_current(Jraw, rho_n, rho_np1, g::FourierGrid{D,T}, dt, meter) where {D,T}
+function _empic_current_range_inverse!(modes, g::FourierGrid{D,T}, meter) where {D,T}
+    count = length(modes)
+    dc = first(CartesianIndices(modes))
+    if all(I -> I == dc || iszero(modes[I]), CartesianIndices(modes))
+        mean = _from_exact(T, real(modes[dc]) / count)
+        return fill(mean, size(modes))
+    end
+
+    common = _empic_current_inverse_factor(modes, _em_dyadic_band_width(T, count))
+    normalizer = BigInt(count)
+    if common === nothing
+        # An unbounded odd LCM can grow with the number of modes. Cut each
+        # component on a dyadic lattice instead. The normalized inverse is
+        # an average of unit-magnitude rotations, so the cutoff contributes
+        # less than sqrt(2)/8 of the smallest subnormal to every output.
+        quantum = _exact_rational(nextfloat(zero(T))) / 8
+        @inbounds for I in eachindex(modes)
+            value = conj(modes[I])
+            digits = map((real(value), imag(value))) do component
+                scaled = component / quantum
+                div(numerator(scaled), denominator(scaled)) * quantum
+            end
+            modes[I] = complex(digits...)
+        end
+    else
+        if isone(common)
+            @inbounds for I in eachindex(modes)
+                modes[I] = conj(modes[I])
+            end
+        else
+            @inbounds for I in eachindex(modes)
+                modes[I] = common * conj(modes[I])
+            end
+        end
+        normalizer *= common
+    end
+    # A forward transform of the conjugate gives the unnormalized inverse
+    # up to output conjugation. Round only after the accumulated real sum
+    # has been normalized.
+    spatial = _em_dyadic_transform(modes, g, false, meter)
+    return map(value -> _from_exact(T, real(value) / normalizer), spatial)
+end
+
+function _empic1d_range_current(rho_n, rho_np1, g::FourierGrid{1}, Jx0, dt, meter)
+    isfinite(Jx0) &&
+        isfinite(dt) &&
+        !iszero(dt) &&
+        all(isfinite, rho_n) &&
+        all(isfinite, rho_np1) &&
+        all(isfinite, only(g.kvec)) || return nothing
+    delta = map(rho_np1, rho_n) do following, opening
+        complex(_exact_rational(following) - _exact_rational(opening))
+    end
+    modes = _empic_current_range_forward(delta, g, meter)
+    k = only(g.kvec)
+    exact_dt = _exact_rational(dt)
+    @inbounds for i in eachindex(modes)
+        modes[i] = if iszero(k[i])
+            zero(eltype(modes))
+        else
+            im * modes[i] / (exact_dt * _exact_rational(k[i]))
+        end
+    end
+    modes[1] = complex(_exact_rational(Jx0) * length(modes))
+    return _empic_current_range_inverse!(modes, g, meter)
+end
+
+function _empic_balanced_current(Jraw, rho_n, rho_np1, g::FourierGrid, dt, meter)
     isfinite(dt) &&
         !iszero(dt) &&
         all(isfinite, rho_n) &&
@@ -3199,26 +3301,7 @@ function _empic_balanced_current(Jraw, rho_n, rho_np1, g::FourierGrid{D,T}, dt, 
         _empic_current_mode!(currents, k, density, divisor, I, dc)
     end
 
-    width = _em_dyadic_band_width(T, length(density))
-    factors = map(modes -> _empic_current_inverse_factor(modes, width), currents)
-    factors isa NTuple{3,BigInt} || return nothing
-    return map(currents, factors) do modes, common
-        if all(I -> I == dc || iszero(modes[I]), CartesianIndices(modes))
-            mean = _from_exact(T, real(modes[dc]) / length(modes))
-            return fill(mean, size(modes))
-        end
-        # A forward transform of the conjugate gives the unnormalized inverse
-        # up to output conjugation. Only the real part will be materialized.
-        # Apply the grid and odd-factor normalization once after summing bands.
-        unit = isone(common)
-        @inbounds for I in eachindex(modes)
-            value = conj(modes[I])
-            modes[I] = unit ? value : common * value
-        end
-        spatial = _em_dyadic_transform(modes, g, false, meter)
-        normalizer = common * length(modes)
-        map(value -> _from_exact(T, real(value) / normalizer), spatial)
-    end
+    return map(modes -> _empic_current_range_inverse!(modes, g, meter), currents)
 end
 
 function _empic_correct_current!(
@@ -3246,12 +3329,7 @@ function _empic_correct_current!(
         difference = following - opening
         delta[I] = Complex{T}(difference)
         forward_sensitive |=
-            _em_density_transform_lost_range(difference, bounds) || (
-                !iszero(difference) && (
-                    _em_density_transform_lost_range(opening, bounds) ||
-                    _em_density_transform_lost_range(following, bounds)
-                )
-            )
+            _empic_density_difference_sensitive(opening, following, difference, bounds)
     end
     if forward_sensitive
         recovered = _empic_balanced_current(Jraw, rho_n, rho_np1, g, dt, meter)
@@ -3270,7 +3348,9 @@ function _empic_correct_current!(
     inverse_sensitive = false
     @inbounds for I in CartesianIndices(delta)
         k = _spectral_wavevector(g, I)
-        _empic_current_mode!(buffers, k, delta, dt, I, dc)
+        if _empic_current_mode!(buffers, k, delta, dt, I, dc)
+            inverse_sensitive |= _empic_current_transform_sensitive(delta[I], bounds)
+        end
         for c = 1:3
             inverse_sensitive |= _empic_current_transform_sensitive(buffers[c][I], bounds)
         end
