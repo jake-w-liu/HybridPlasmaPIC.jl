@@ -1,13 +1,33 @@
 # Distributed periodic Fourier operators
 
 Load `MPI`, `PencilArrays` and `PencilFFTs` with HybridPlasmaPIC, then call
-`distributed_fourier_grid(n, L; comm)` collectively with three positive grid
-sizes and a three-tuple of positive finite Float32 or Float64 lengths. Every
-axis is periodic. Each rank owns the cells of one physical pencil; process
-grids that would leave a pencil empty are rejected. `distributed_field(grid)`
-allocates a zeroed rank-owned field, and `PencilArrays.global_view(field)`
-addresses it by global logical cell indices. Cell `i` on axis `d` sits at
-`x_i = (i - 1) dx_d` with `dx_d = L_d / n_d`.
+`distributed_fourier_grid(n, L; comm, process_grid=nothing)` collectively with
+three positive grid sizes and a three-tuple of positive finite Float32 or
+Float64 lengths. Every axis is periodic. Each rank owns the cells of one
+physical pencil. `distributed_field(grid)` allocates a zeroed rank-owned field,
+and `PencilArrays.global_view(field)` addresses it by global logical cell
+indices. Cell `i` on axis `d` sits at `x_i = (i - 1) dx_d` with `dx_d = L_d / n_d`.
+
+## Process grid
+
+Set `process_grid=(p,q)` in `distributed_fourier_grid` or
+`distributed_fft_plan` to partition the physical y and z axes into `p` and
+`q` parts. The product must equal the communicator size. The same topology
+is used during the Fourier transposes, so its dimensions also have to fit
+the decomposed axes of the later pencils. Those checks use the output size
+on each transformed axis, including real-to-complex shortening.
+
+The default preserves MPI's balanced process grid whenever it fits. If that
+layout would leave a pencil empty, the planner looks for a valid factorization
+closest to MPI's first process-grid dimension. For example, eight ranks
+can use `(2,4)` on a `(2,6,18)` domain where `(4,2)` cannot fit. If no factor
+pair keeps every pencil nonempty, construction fails collectively before
+creating the Cartesian communicator. An explicit request always uses its
+given orientation and must resolve to the same topology on every rank.
+
+Existing model checkpoint readers bind the saved physical index ranges.
+Recreate the original topology for a matching-layout restart. Models that
+offer `repartition=true` can restore into different pencil bounds.
 
 ## Operators
 

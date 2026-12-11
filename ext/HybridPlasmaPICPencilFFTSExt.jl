@@ -24,7 +24,56 @@ end
 
 _checked_fft_shape(n) = throw(ArgumentError("distributed FFT grid sizes must be a tuple"))
 
-function _checked_fft_configuration(n, transform, periodic, real_type, comm)
+_fft_process_grid_fits(grid, limits) = grid[1] <= limits[1] && grid[2] <= limits[2]
+
+function _fft_process_grid(nranks, limits, requested)
+    if requested !== nothing
+        requested isa Tuple &&
+            length(requested) == 2 &&
+            all(x -> x isa Integer && !(x isa Bool), requested) ||
+            throw(ArgumentError("distributed FFT process_grid must be two positive integers"))
+        grid = ntuple(2) do d
+            HybridPlasmaPIC._require_positive_intlike("process_grid[$d]", requested[d])
+        end
+        divrem(nranks, grid[1]) == (grid[2], 0) || throw(
+            ArgumentError("distributed FFT process_grid $grid must use all $nranks MPI ranks"),
+        )
+        _fft_process_grid_fits(grid, limits) || throw(
+            ArgumentError("distributed FFT process_grid $grid produces an empty pencil partition"),
+        )
+        return grid
+    end
+
+    automatic = MPI.Dims_create(nranks, (Cint(0), Cint(0)))
+    preferred = (Int(automatic[1]), Int(automatic[2]))
+    _fft_process_grid_fits(preferred, limits) && return preferred
+
+    # Try both orientations of every factor pair. Keep the first topology
+    # dimension as close to MPI's default as the available axes permit.
+    selected = (0, 0)
+    distance = nranks
+    for p = 1:isqrt(nranks)
+        q, remainder = divrem(nranks, p)
+        iszero(remainder) || continue
+        for grid in ((p, q), (q, p))
+            _fft_process_grid_fits(grid, limits) || continue
+            cost = abs(grid[1] - preferred[1])
+            if cost < distance
+                selected = grid
+                distance = cost
+            end
+        end
+    end
+    iszero(selected[1]) && throw(
+        ArgumentError(
+            "no distributed FFT process grid for $nranks MPI ranks avoids empty pencil partitions " *
+            "with topology limits $limits",
+        ),
+    )
+    return selected
+end
+
+function _checked_fft_configuration(n, transform, periodic, real_type, process_grid, comm)
     (real_type === Float32 || real_type === Float64) ||
         throw(ArgumentError("distributed FFT real_type must be Float32 or Float64"))
     periodic isa NTuple{3,Bool} ||
@@ -53,11 +102,9 @@ function _checked_fft_configuration(n, transform, periodic, real_type, comm)
     end
     # PencilFFTs moves the decomposed axes from (2,3) to (1,3), then (1,2).
     # Its backend does not support empty partitions during those transposes.
-    ranks = MPI.Dims_create(MPI.Comm_size(comm), (Cint(0), Cint(0)))
-    ranks[1] <= min(nn[2], output_sizes[1]) && ranks[2] <= min(nn[3], output_sizes[2]) || throw(
-        ArgumentError("distributed FFT process grid $ranks produces an empty pencil partition"),
-    )
-    return nn, transforms, real_type
+    limits = (min(nn[2], output_sizes[1]), min(nn[3], output_sizes[2]))
+    topology_dims = _fft_process_grid(Int(MPI.Comm_size(comm)), limits, process_grid)
+    return nn, transforms, real_type, topology_dims
 end
 
 @inline function _agree_configuration(f, comm, context)
@@ -84,13 +131,17 @@ end
 end
 
 """
-    distributed_fft_plan(n; comm=MPI.COMM_WORLD, transform=Transforms.FFT(), periodic=(true,true,true), real_type=Float64)
+    distributed_fft_plan(n; comm=MPI.COMM_WORLD, transform=Transforms.FFT(),
+                         periodic=(true,true,true), real_type=Float64, process_grid=nothing)
 
 Collectively construct a fully periodic three-dimensional distributed transform.
 All ranks in `comm` must call with equal grid sizes, equal `real_type` (Float32 or
 Float64), and equal transforms after expanding the single-transform shorthand.
-Transform configuration must support
-serialization and value equality. Empty pencil partitions are rejected.
+Transform configuration must support serialization and value equality.
+`process_grid=(p,q)` specifies how the physical y and z axes are partitioned.
+It must use all ranks, keep every transform-stage pencil nonempty and resolve
+to the same topology on every rank. Without a requested topology the plan
+uses MPI's default where it fits and searches other factorizations when needed.
 
 Recoverable local validation and FFT-plan errors are reported collectively;
 the originating rank retains its exception and peers receive an explicit error.
@@ -103,14 +154,16 @@ remain owned by PencilFFTs/PencilArrays; this wrapper does not gather global fie
     transform = PencilFFTs.Transforms.FFT(),
     periodic = (true, true, true),
     real_type = Float64,
+    process_grid = nothing,
 )
     HybridPlasmaPIC.ensure_mpi_initialized!()
     configuration = _agree_configuration(comm, "Distributed FFT") do
-        _checked_fft_configuration(n, transform, periodic, real_type, comm)
+        _checked_fft_configuration(n, transform, periodic, real_type, process_grid, comm)
     end
-    nn, transforms, precision = configuration
-    pencil = PencilFFTs.Pencil(nn, comm)
+    nn, transforms, precision, topology_dims = configuration
+    topology = PencilArrays.MPITopology(comm, topology_dims)
     plan = HybridPlasmaPIC._mpi_collective_stage(comm, "Distributed FFT", "plan construction") do
+        pencil = PencilArrays.Pencil(topology, nn)
         PencilFFTs.PencilFFTPlan(pencil, transforms, precision)
     end
     return DistributedPencilFFTPlan{typeof(plan),typeof(comm)}(plan, nn, comm)

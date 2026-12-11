@@ -70,11 +70,13 @@ struct DistributedFourierGrid{T,F,A,B,R}
 end
 
 """
-    distributed_fourier_grid(n, L; comm=MPI.COMM_WORLD)
+    distributed_fourier_grid(n, L; comm=MPI.COMM_WORLD, process_grid=nothing)
 
 Collectively construct a periodic 3D Fourier workspace with rank-owned fields.
 Every rank must supply the same three grid sizes and positive finite lengths.
 Lengths have one common Float32 or Float64 type, which selects field precision.
+`process_grid=(p,q)` selects the physical y/z partition as in
+[`distributed_fft_plan`](@ref). The default uses MPI's layout when possible.
 The workspace belongs to one caller at a time; its metadata vectors are read-only.
 The communicator remains caller-owned. Each rank owns one complex physical,
 three complex spectral and three real publication arrays over its cells.
@@ -83,7 +85,12 @@ gradient, divergence, curl, Laplacian, divergence-free projection and spectral
 filters; it does not provide particle halos, distributed stepping or checkpoint
 storage.
 """
-function HybridPlasmaPIC.distributed_fourier_grid(n, L; comm = MPI.COMM_WORLD)
+function HybridPlasmaPIC.distributed_fourier_grid(
+    n,
+    L;
+    comm = MPI.COMM_WORLD,
+    process_grid = nothing,
+)
     HybridPlasmaPIC.ensure_mpi_initialized!()
     nn, lengths = _agree_configuration(comm, "Distributed Fourier grid") do
         nn = _checked_fft_shape(n)
@@ -105,7 +112,7 @@ function HybridPlasmaPIC.distributed_fourier_grid(n, L; comm = MPI.COMM_WORLD)
         SpectralOperators._fourier_metadata(nn, lengths), count
     end
     T = eltype(lengths)
-    fft = HybridPlasmaPIC.distributed_fft_plan(nn; comm, real_type = T)
+    fft = HybridPlasmaPIC.distributed_fft_plan(nn; comm, real_type = T, process_grid)
     return HybridPlasmaPIC._mpi_collective_stage(
         comm,
         "Distributed Fourier grid",
