@@ -50,9 +50,9 @@ The version-1 stream hashes nine big-endian UInt64 words with SHA-256:
 | --- | --- |
 | 1 | Domain and version, `0x48504943434f4c31` |
 | 2 | User seed |
-| 3 | Solver family: 1 ES, 2 EM, 3 hybrid |
+| 3 | Solver family: 1 carried ES, 2 EM, 3 hybrid, 4 symmetric ES |
 | 4 | Initialization epoch, starting at zero |
-| 5 | Next accepted positive source step, starting at one |
+| 5 | Accepted source step or symmetric ES half-step counter |
 | 6 | One-based column-major global collision cell |
 | 7, 8 | One-based species ordinals of the channel, a ≤ b |
 | 9 | Zero-based draw block within that cell and channel |
@@ -76,23 +76,26 @@ The [Philox policy](DEVICE_COUNTER_STREAM.md) retains the same cell ownership
 and species ordering. It admits at most `typemax(UInt32)` cells and positive
 steps per epoch, and at most 65535 ordered species. The step limit is checked
 even when all channels are disabled. The checkpoint binds the stream and epoch
-across repartition.
+across repartition. Symmetric ES interleaves opening and closing counters
+from zero, which admits up to `2^31` full intervals per Philox epoch.
 
 ## Phase, rejection and restart
 
-Collisions run after the inner field map, on the staged new positions and
-carried half-step velocities, over the accepted interval. Native ES, EM and
+The carried split scatters after the inner field map at the new integer
+positions. Symmetric ES scatters for half the interval at each side of
+velocity Verlet. Its two counter ordinals are `2*(step−1)` and
+`2*(step−1)+1` at the same epoch and accepted step count. Native ES, EM and
 hybrid accept `step_policy=:variable` for intervals up to `dt`.
-The key's step word advances once per accepted positive step, including steps
-where every channel is disabled. A rejected step leaves the count and epoch
+The accepted step count advances once per positive interval, including
+steps where every channel is disabled. A rejected step leaves the count and epoch
 unchanged, so a retry rebuilds the same keys. A zero interval draws nothing.
 Re-initializing an initialized wrapper advances the epoch and resets the
 source count, so the next step 1 uses a fresh stream.
 
 `save_mpi_checkpoint(dir, state)` and `load_mpi_checkpoint!(state, dir)` store
-and check the policy, seed and epoch with the fields and clock. ES/EM use
-schema 2/4 with SHA-256 and schema 5/6 with Philox, for fixed and variable
-intervals respectively. See the
+and check the policy, seed and epoch with the fields and clock. Carried
+ES and EM use schema 2/4 with SHA-256 and 5/6 with Philox for fixed and
+variable intervals. Symmetric ES adds 16 and binds both stage keys. See the
 [ES checkpoint table](DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md#checkpoint).
 A fixed-step restore checks that the saved time equals the replayed sequence
 of rounded steps. Variable ES and EM check the stored exact interval sum.

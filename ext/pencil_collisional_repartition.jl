@@ -169,7 +169,10 @@ function _pencil_live_collisional_pic!(destination, source, family, context, rng
             context;
             roles = family.roles,
         )
-        return _pencil_collision_publish_prepared!(family.publish, destination, saved, elapsed)
+        extra = _pencil_collision_prepare_extra(destination, phase, inner, context)
+        return _pencil_collision_publish_prepared!(
+            family.publish, destination, merge(saved, extra), elapsed,
+        )
     end
 end
 

@@ -17,7 +17,7 @@ st = distributed_collisional_electrostatic_pic(inner, species;
     dt, rng = nothing, collision_seed = nothing,
     collision_stream = :sha256_cell_channel_counter_v1,
     coulomb_log, epsilon0, weight_to_number,
-    u_floor = 1e-3, step_policy = :fixed)
+    u_floor = 1e-3, step_policy = :fixed, split_policy = :field_then_coulomb)
 init!(st, species)
 step!(st, species, h)
 electrostatic_diagnostics(st, species)
@@ -53,7 +53,7 @@ is a scalar or a symmetric species-by-species matrix.
 A zero interval only validates ownership; a nonzero interval that rounds to
 zero is rejected.
 
-## Step
+## Carried half-step velocities
 
 1. The first step primes full-time velocities back by `h/2`. After that the
    force kick spans `h_prev/2 + h/2`, where `h_prev` is the last accepted
@@ -63,12 +63,32 @@ zero is rejected.
    new integer-time positions. It changes no position, charge or weight, so
    no second Poisson solve runs. The next kick uses the scattered velocities.
 
-This is a first-order field-then-collision Lie split. It makes no symmetric
-split or exact discrete energy claim. Unequal weights conserve momentum and
-energy in expectation; equal-weight pairs conserve them to rounding.
+The default `:field_then_coulomb` policy is a first-order Lie split.
+Unequal weights conserve momentum and energy in expectation. Equal-weight
+pairs conserve them to rounding.
 
 With all Coulomb logarithms zero the step skips scattering and draws nothing,
 and the field map equals the bare ES map.
+
+## Synchronous Coulomb–Verlet–Coulomb
+
+Set `split_policy=:coulomb_verlet_coulomb` with a shared `collision_seed`.
+This split supports both fixed and variable intervals, with CIC or TSC
+field shapes. Particles, velocities and fields publish at the full-time
+boundary.
+
+1. Scatter staged particles for `h/2` in their opening owner cells.
+2. Gather the stored opening E and kick for `h/2`, then drift for `h`.
+3. Route particles to their new owners and solve the closing charge and E.
+4. Gather the closing E, kick for `h/2` and scatter again for `h/2`
+   in the closing owner cells.
+
+Each half has its own deterministic stream. Family 4 uses counter steps
+`2*(step−1)` and `2*(step−1)+1` for opening and closing, respectively,
+under the same accepted full-step count and initialization epoch.
+Philox admits up to `2^31` full steps per epoch with this split.
+Failed attempts leave both halves' keys available for retry.
+Zero Coulomb logarithms leave the synchronous velocity-Verlet map.
 
 ## Collision cells
 
@@ -94,13 +114,15 @@ allocated.
 
 ## Clock, transaction and diagnostics
 
-The inner `time` and `step` are the physical clock; the wrapper's
-`source_time` and `source_count` must match them. Variable stepping keeps the
-exact rational sum of accepted intervals and rounds it once to grid precision
-for the public clock; each accepted step must advance it. `init!` resets the
-clock and phase but keeps the live stock RNG (a seeded wrapper advances its
-epoch instead). Advance only through the wrapper: stepping the bare inner
-model is detected as a ledger mismatch and rejected.
+For carried half-step velocities the wrapper clock matches the inner
+`time` and `step`. The synchronous split owns its clock and interval in
+the wrapper. Its borrowed inner field holder remains initialized with
+unprimed velocities and zero leapfrog clock. Read the physical clock
+through the wrapper diagnostics and advance only through the wrapper.
+Variable stepping keeps the exact rational sum of accepted intervals and
+rounds it once to grid precision for the public clock. `init!` resets the
+clock and phase. It keeps the live stock RNG or advances the seeded epoch
+on reinitialization.
 
 Fields, particles, clock and RNG publish only after every rank finishes field,
 collision and final preparation. A recoverable local error leaves the public
@@ -110,6 +132,11 @@ or rank-divergent calls are outside this guarantee.
 `electrostatic_diagnostics` adds `split_policy`, `source_time` and
 `source_count`, plus `collision_stream` (policy, seed, epoch) when seeded and
 `exact_source_time` and `collision_last_duration` under variable stepping.
+The synchronous split always exposes `velocity_phase=:synchronous_integer`,
+the latest interval and `last_work`. The receipt gives the exact opening and
+closing total energy and particle momentum, plus their signed changes
+through the opening scatter, Verlet map and closing scatter. It measures
+the represented update, including time-discretization and rounding errors.
 
 ## Checkpoint
 
@@ -127,8 +154,16 @@ epoch. It is not a plain ES checkpoint plus an RNG sidecar.
 | 5 | Philox global seed | fixed |
 | 6 | Philox global seed | variable (stores the exact elapsed sum) |
 
+The symmetric ES split adds 16 to the seeded entries. It uses schemas
+18 and 20 for SHA-256 fixed and variable intervals, and 21 and 22 for
+Philox fixed and variable intervals. These bind the full-time wrapper
+clock, latest interval, collision stage keys and accepted work. Restore
+checks each signed work channel against the aggregate budget and verifies
+the closing budget against the stored fields and particles. The prior
+trajectory is outside this receipt check.
+
 The nested ES record uses schema 1 for CIC and 2 for TSC. Collisional EMPIC
-uses the same payload numbering.
+uses the carried policy's payload numbering.
 
 A default restore needs the same rank count and ownership, precision, q/m,
 fixed parameters, RNG algorithm and Julia runtime. Fields restore verbatim
@@ -153,5 +188,6 @@ provided.
 stock-RNG collisional ES run on half the ranks and restores it on all of them.
 It checks the redistribution admission rules, the derived per-rank seeds
 against an independent oracle, exact field and particle records, and bitwise
-continuation on an identical layout. No test yet exercises seeded ES streams
-or variable intervals.
+continuation on an identical layout. Symmetric ES qualification needs
+independent velocity-Verlet and paired collision checks, clock and zero-step
+checks, and same-layout and repartitioned seeded continuation.

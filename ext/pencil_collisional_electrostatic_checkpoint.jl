@@ -8,11 +8,76 @@ const _PENCIL_CES_POLICY = (
 )
 const _PENCIL_CES_PHASE = (_PENCIL_ES_CHECKPOINT_PHASE..., :phase, :source_time, :source_count)
 
-_pencil_ces_checkpoint_config(st, nranks) = _pencil_collision_checkpoint_config(
-    st,
-    _pencil_es_checkpoint_config(st.inner, nranks; allow_tsc = true),
-    :distributed_collisional_espic,
+function _pencil_ces_checkpoint_config(st, nranks)
+    config = _pencil_collision_checkpoint_config(
+        st,
+        _pencil_es_checkpoint_config(st.inner, nranks; allow_tsc = true),
+        :distributed_collisional_espic,
+    )
+    _pencil_ces_symmetric(st) || return config
+    return merge(
+        config,
+        (
+            schema = config.schema + 16,
+            split_policy = :coulomb_verlet_coulomb_v1,
+            collision_position_policy = :opening_and_closing_integer,
+            collision_velocity_policy = :synchronous_integer,
+            collision_stage_keys = _PENCIL_CES_SYMMETRIC_STAGES,
+        ),
+    )
+end
+
+function _pencil_collision_extra_phase(st::DistributedCollisionalElectrostaticPIC)
+    _pencil_ces_symmetric(st) || return (;)
+    return (source_last_dt = st.source_last_dt, last_work = st.last_work)
+end
+
+function _pencil_collision_checkpoint_source_phase(st::DistributedCollisionalElectrostaticPIC, record)
+    _pencil_ces_symmetric(st) || return _pencil_collision_checkpoint_matching_clock(st, record)
+    iszero(record.step) ||
+        throw(ArgumentError("symmetric collisional ES checkpoint needs an unadvanced field holder"))
+    elapsed = _pencil_collision_checkpoint_elapsed(st, record)
+    _pencil_ces_validate_symmetric_phase(
+        st, record.source_time, record.source_count, record.source_last_dt, elapsed, record.last_work,
+    )
+    if st.step_policy === :fixed
+        replayed = HybridPlasmaPIC._fixed_step_replayed_time(st.dt, record.source_count)
+        isequal(replayed, record.source_time) ||
+            throw(ArgumentError("symmetric collisional ES checkpoint clock differs from its step count"))
+    end
+    return nothing
+end
+
+function _pencil_ces_require_endpoint(st, species, electric, accepted, context)
+    accepted === nothing && return nothing
+    z = zero(Rational{BigInt})
+    baseline = (energy = z, momentum = (z, z, z))
+    add(a, b) = HybridPlasmaPIC._ces_budget_op(+, a, b)
+    actual = _pencil_exact_sum(
+        st.g.fft.comm, context, "local symmetric endpoint budget", "global symmetric endpoint budget",
+        baseline, add,
+    ) do
+        HybridPlasmaPIC._ces_budget(species, _pencil_ces_local_field_energy(st, electric))
+    end
+    actual == accepted.after ||
+        throw(ArgumentError("symmetric collisional ES endpoint differs from its exact work receipt"))
+    return nothing
+end
+
+function _pencil_collision_prepare_extra(
+    st::DistributedCollisionalElectrostaticPIC, phase, inner, context,
 )
+    _pencil_ces_symmetric(st) || return (;)
+    _pencil_ces_require_endpoint(st, inner.particles, inner.state.fields.E, phase.last_work, context)
+    return (source_last_dt = phase.source_last_dt, last_work = deepcopy(phase.last_work))
+end
+
+function _pencil_collision_restore_extra!(st::DistributedCollisionalElectrostaticPIC, saved)
+    _pencil_ces_symmetric(st) || return nothing
+    st.source_last_dt = saved.source_last_dt
+    st.last_work = saved.last_work
+    return nothing
+end
 
 function _pencil_ces_checkpoint_agreement(
     st,
@@ -85,11 +150,12 @@ end
     save_mpi_checkpoint(dir, st::DistributedCollisionalElectrostaticPIC)
 
 Collectively publish one checksummed generation containing complete E/rho,
-ordered rank-owned particles and the completed clock and half phase. The
-generation also records the stock rank RNG or the global collision seed and
+ordered rank-owned particles and the completed clock and velocity phase.
+The generation records the stock rank RNG or the global collision seed and
 epoch. The nested physical record binds the chosen CIC or TSC shape.
-The variable policy also binds the exact elapsed source time and the
-latest carried interval. Use an initialized boundary and matching configuration.
+The variable policy binds the exact elapsed source time. The symmetric
+split binds the latest outer interval, both collision stage keys and the
+exact accepted work. Use an initialized boundary and matching configuration.
 Shared filesystem/exclusive access and trusted Serialization are required. Earlier
 failures preserve the prior manifest; superseded cleanup can report a usable new
 checkpoint. Use a new directory when publishing after a changed-layout restore.
@@ -107,6 +173,7 @@ function HybridPlasmaPIC.save_mpi_checkpoint(dir, st::DistributedCollisionalElec
             _pencil_collision_cell_admission(st.inner, st.species)
         end
         _pencil_pic_charges(st.inner, st.species, context)
+        _pencil_ces_require_endpoint(st, st.species, st.inner.E, st.last_work, context)
         state, phase =
             HybridPlasmaPIC._mpi_collective_stage(comm, context, "complete snapshot preparation") do
                 phase = _pencil_collision_checkpoint_phase(st)
@@ -303,6 +370,9 @@ function HybridPlasmaPIC.load_mpi_checkpoint!(
         repartition &&
             _pencil_collision_check_repartition_moments(comm, saved.moment_delta, context)
         elapsed = _pencil_collision_checkpoint_elapsed(st, manifest)
-        return _pencil_collision_publish_prepared!(_pencil_es_restore_prepared!, st, saved, elapsed)
+        extra = _pencil_collision_prepare_extra(st, manifest, saved.inner, context)
+        return _pencil_collision_publish_prepared!(
+            _pencil_es_restore_prepared!, st, merge(saved, extra), elapsed,
+        )
     end
 end

@@ -410,6 +410,15 @@ function _collisional_espic_scatter_candidate!(st, work, h)
     return nothing
 end
 
+function _collisional_espic_forward_kick!(ps::ParticleSet, electric, h)
+    factor = _validated_boris_factor(ps)
+    # The canonical affine kick subtracts the supplied interval. Its
+    # negative interval adds the forward impulse, retaining original q/m.
+    _espic_prime!(ps, electric, -h, factor, -h * _boris_native_factor(factor), Val(true))
+    _require_finite_particle_velocities(ps, "collisional ES electric half kick")
+    return nothing
+end
+
 function _collisional_espic_forward_kick!(
     inner::ElectrostaticPIC{D,T},
     staged,
@@ -419,11 +428,18 @@ function _collisional_espic_forward_kick!(
     for ps in staged
         _resize_espic_particle_workspaces!(inner, nparticles(ps))
         gather_vector!(inner.Ep, field, ps, inner.g, CIC())
-        factor = _validated_boris_factor(ps)
-        # The canonical affine kick subtracts the supplied interval. Its
-        # negative interval adds the forward impulse, retaining original q/m.
-        _espic_prime!(ps, inner.Ep, -h, factor, -h * _boris_native_factor(factor), Val(true))
-        _require_finite_particle_velocities(ps, "collisional ES electric half kick")
+        _collisional_espic_forward_kick!(ps, inner.Ep, h)
+    end
+    return nothing
+end
+
+function _collisional_espic_verlet_drift!(species, lengths::NTuple{D,T}, h::T) where {D,T}
+    lower = ntuple(_ -> zero(T), Val(D))
+    for ps in species
+        for d = 1:D, p in eachindex(ps.weight)
+            ps.x[d][p] = _coordinate_eval(Val(true), ps.x[d][p], ps.v[d][p], h)
+        end
+        apply_periodic!(ps, lower, lengths)
     end
     return nothing
 end
@@ -445,13 +461,7 @@ function _collisional_espic_verlet_candidate!(
     active && _collisional_espic_scatter_candidate!(st, work, half)
     after_opening = account && active ? _ces_budget(work.staged, old_field) : before
     _collisional_espic_forward_kick!(inner, work.staged, electric, half)
-    lower = ntuple(_ -> zero(T), Val(D))
-    for ps in work.staged
-        for d = 1:D, p in eachindex(ps.weight)
-            ps.x[d][p] = _coordinate_eval(Val(true), ps.x[d][p], ps.v[d][p], h)
-        end
-        apply_periodic!(ps, lower, grid.L)
-    end
+    _collisional_espic_verlet_drift!(work.staged, grid.L, h)
     _espic_collection_fields!(inner, work.staged)
     _collisional_espic_forward_kick!(inner, work.staged, work.E, half)
     new_field = account ? _ces_field_energy(grid, work.E) : nothing

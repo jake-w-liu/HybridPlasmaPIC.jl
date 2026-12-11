@@ -160,6 +160,10 @@ records which capabilities have test and CI evidence, and the
 
 #### Distributed and GPU solvers
 
+- Seeded native-pencil electrostatics can split collisions around the
+  distributed Verlet map, with integer-time velocities, disjoint opening
+  and closing draws, and exact stage work (schemas 18/20/21/22). [Native ES](docs/DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md)
+
 - `with_active_distributed_fourier_grid` runs on the largest fitting MPI
   process grid within an oversubscribed communicator. Inactive parent ranks
   own no cells, and the scope releases its communicators at exit. [Distributed Fourier](docs/DISTRIBUTED_FOURIER_OPERATORS.md)

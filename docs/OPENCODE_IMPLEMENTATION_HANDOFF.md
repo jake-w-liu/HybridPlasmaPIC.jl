@@ -409,7 +409,7 @@ CAP-010 · depends on: [P35](#p35), [P29](#p29) · owners: `src/particles/collis
 
 CAP-010 · depends on: [P35](#p35), [P36](#p36), [P17](#p17) · owners: `src/integrators/collisional_empic.jl`, `src/integrators/collisional_hybrid.jl`, `src/integrators/extrapolated_leapfrog.jl`, `src/io/collisional_empic_checkpoint.jl`, `src/io/collisional_checkpoint.jl`
 
-- **Now:** Variable-interval Coulomb–Verlet–Coulomb stepping in collisional ES, half collisions around the EMPIC field map with integer-endpoint or full-time control, and staggered and two-sided synchronized Coulomb splits in the serial hybrid. [Collisional ES](COLLISIONAL_ELECTROSTATIC.md) · [Collisional EMPIC](COLLISIONAL_EMPIC.md) · [Collisional hybrid](COLLISIONAL_HYBRID.md)
+- **Now:** Variable-interval Coulomb–Verlet–Coulomb stepping in serial and seeded native collisional ES, half collisions around the EMPIC field map with integer-endpoint or full-time control, and staggered and two-sided synchronized Coulomb splits in the serial hybrid. [Collisional ES](COLLISIONAL_ELECTROSTATIC.md) · [Collisional EMPIC](COLLISIONAL_EMPIC.md) · [Collisional hybrid](COLLISIONAL_HYBRID.md)
 - **Deliver:** Stronger split and variable-step phases with accepted and rejected draws and full field, current and pressure refresh.
 - **Close when:** Weak and statistical order from noncommuting source-field refinement; rejected-step retry; uninterrupted and restarted histories agree. A symmetric name is not an order proof.
 

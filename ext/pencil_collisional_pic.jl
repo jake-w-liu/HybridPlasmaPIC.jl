@@ -541,6 +541,10 @@ function _pencil_collision_checkpoint_config(st, inner_config, model)
     )
 end
 
+_pencil_collision_extra_phase(st) = (;)
+_pencil_collision_prepare_extra(st, phase, inner, context) = (;)
+_pencil_collision_restore_extra!(st, saved) = nothing
+
 function _pencil_collision_checkpoint_phase(st)
     phase = (
         initialized = st.inner.initialized[],
@@ -555,15 +559,20 @@ function _pencil_collision_checkpoint_phase(st)
     if st.collision_seed !== nothing
         phase = merge(phase, (collision_epoch = st.collision_epoch,))
     end
-    st.step_policy === :fixed && return phase
-    return merge(phase, (source_elapsed = deepcopy(st.source_elapsed),))
+    if st.step_policy === :variable
+        phase = merge(phase, (source_elapsed = deepcopy(st.source_elapsed),))
+    end
+    return merge(phase, _pencil_collision_extra_phase(st))
 end
 
 function _pencil_collision_phase_fields(st, fields)
     if st.collision_seed !== nothing
         fields = (fields..., :collision_epoch)
     end
-    return st.step_policy === :fixed ? fields : (fields..., :source_elapsed)
+    if st.step_policy === :variable
+        fields = (fields..., :source_elapsed)
+    end
+    return (fields..., keys(_pencil_collision_extra_phase(st))...)
 end
 
 _pencil_collision_checkpoint_elapsed(st, record) =
@@ -591,6 +600,7 @@ function _pencil_collision_publish_prepared!(restore_inner!, st, saved, elapsed)
     st.source_count = saved.source_count
     st.source_elapsed = elapsed
     st.collision_epoch = saved.collision_epoch
+    _pencil_collision_restore_extra!(st, saved)
     st.phase = :ready
     return st
 end
@@ -813,6 +823,13 @@ function _pencil_collision_checkpoint_common(record, st, expected, ::Type{T}) wh
         record.time,
         record.step,
     )
+    return _pencil_collision_checkpoint_source_phase(st, record)
+end
+
+_pencil_collision_checkpoint_source_phase(st, record) =
+    _pencil_collision_checkpoint_matching_clock(st, record)
+
+function _pencil_collision_checkpoint_matching_clock(st, record)
     isequal(record.source_time, record.time) && record.source_count == record.step ||
         throw(ArgumentError("Pencil collisional PIC checkpoint source ledger differs"))
     _pencil_collision_validate_count(st, record.source_count)
