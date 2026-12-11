@@ -63,9 +63,21 @@ struct _CounterCellStream
     channel::UInt32
     cell::UInt32
     step::UInt32
+    block_prefix::UInt32
+    last_block::UInt32
     # Typed constructor only: `_counter_cell_stream` admits every word first.
     _CounterCellStream(key::NTuple{2,UInt32}, channel::UInt32, cell::UInt32, step::UInt32) =
-        new(key, channel, cell, step)
+        new(key, channel, cell, step, zero(UInt32), typemax(UInt32))
+    # An admitted caller can reserve the high block bits for a domain whose
+    # prefix and local block bits are disjoint.
+    _CounterCellStream(
+        key::NTuple{2,UInt32},
+        channel::UInt32,
+        cell::UInt32,
+        step::UInt32,
+        block_prefix::UInt32,
+        last_block::UInt32,
+    ) = new(key, channel, cell, step, block_prefix, last_block)
 end
 
 """
@@ -74,7 +86,7 @@ end
 Functional isbits position within a `_CounterCellStream`. `block` is the next
 zero-based block to generate, `slot` counts the 64-bit words already taken from
 the cached `output` block (2 means the cache is spent), and `exhausted` is a
-sticky flag set when a draw needs a block past `typemax(UInt32)`. A kernel never
+sticky flag set when a draw needs a block beyond the stream's limit. A kernel never
 throws on exhaustion; the host checks the flag after the kernel.
 """
 struct _CounterCursor
@@ -157,10 +169,10 @@ Return the next 64-bit word and the advanced cursor. Each block supplies
     slot = cursor.slot
     output = cursor.output
     if slot >= 0x02
-        if block > typemax(UInt32)
+        if block > stream.last_block
             return zero(UInt64), _CounterCursor(block, slot, output, true)
         end
-        ctr = (block % UInt32, stream.channel, stream.cell, stream.step)
+        ctr = (stream.block_prefix | (block % UInt32), stream.channel, stream.cell, stream.step)
         output = _philox4x32_10(ctr, stream.key)
         block += one(UInt64)
         slot = 0x00

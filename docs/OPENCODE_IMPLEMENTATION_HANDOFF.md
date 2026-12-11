@@ -212,8 +212,8 @@ CAP-004 · depends on: [P13](#p13), [P35](#p35) · owners: `src/models/cuda_hybr
 
 CAP-004 · depends on: [P11](#p11), [P14](#p14) · owners: `src/parallel/pencil_decomposition.jl`, `ext/HybridPlasmaPICPencilFFTSExt.jl`, `ext/cuda_mpi_electrostatic/`, `ext/HybridPlasmaPICCUDAExt.jl`
 
-- **Now:** MPI/CUDA D1/3V electrostatic PIC owns slabs and particles on one device per rank, with CIC or TSC, direct or neighbor migration, changed-rank restore and collective occupancy rebalancing (`cuda_mpi_electrostatic_rebalance!`). Each device counts its owned markers and sends a histogram to rank zero. An accepted layout triggers the full remap. [MPI/CUDA electrostatics](CUDA_MPI_ELECTROSTATIC.md)
-- **Deliver:** Domain-owned arrays and migration with direct-device or accounted host staging, stream ordering, local RNG and repartition.
+- **Now:** MPI/CUDA D1/3V electrostatic PIC owns slabs and particles on one device per rank, with CIC or TSC, direct or neighbor migration, changed-rank restore and collective occupancy rebalancing (`cuda_mpi_electrostatic_rebalance!`). Each device counts its owned markers and sends a histogram to rank zero. An accepted layout triggers the full remap. An optional resident OU source binds Philox to globally unique marker IDs, with signed work and rank-portable restart. [MPI/CUDA electrostatics](CUDA_MPI_ELECTROSTATIC.md)
+- **Deliver:** Qualify owned arrays, accounted host-staged migration, device stream ordering, ID-keyed RNG and repartition on multiple GPUs and nodes.
 - **Close when:** Real multiple devices and nodes; unequal occupancy, arbitrary migration, late failure and restart; matched-error scaling, memory and transfer evidence.
 
 <a id="p16"></a>

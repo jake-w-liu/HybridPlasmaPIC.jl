@@ -154,6 +154,10 @@ records which capabilities have test and CI evidence, and the
 
 #### Distributed and GPU solvers
 
+- MPI/CUDA electrostatics supports a resident neutral velocity bath. Philox
+  draws use global particle IDs and preserve their address across live
+  rebalance and changed-rank restart (schemas 9–12). [MPI/CUDA ES](docs/CUDA_MPI_ELECTROSTATIC.md)
+
 - Resident CUDA D1 stationary-PEC Yee vacuum can apply graded conductive
   damping. Exact device energy receipts separate both damping halves from
   the vacuum defect, and schema 3 replays the latest step. [CUDA Yee](docs/CUDA_YEE_ELECTROMAGNETIC.md)

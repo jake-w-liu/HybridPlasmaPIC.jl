@@ -10,7 +10,7 @@ A uniform fixed background charge is optional. The normalized
 permittivity is one.
 
 Supply the same `(N,), (L,)`, constant timestep, background, particle
-shape, migration policy and ordered species charge/mass pairs on all ranks. Each rank
+shape, migration and bath policies, and ordered species charge/mass pairs on all ranks. Each rank
 supplies its own initial ordinary host populations. Every population may
 be empty on any rank. Rank `r` is zero-based. Construction starts with the
 uniform layout, in which rank `r` owns cells
@@ -92,7 +92,7 @@ and uses the newly solved field for the closing kick. Each CIC gather
 reads the face of the floor cell. A TSC gather uses weights
 `(1/2-δ, 1/2+δ)` on faces `i-1, i`. Each rank exchanges its first and
 last owned electric face at each kick phase to supply the left/right
-halo values. Both transverse velocities retain their values.
+halo values. The field push leaves both transverse velocities unchanged.
 
 CUDA mask scans compact stayers in original order. Only the actual
 departures are packed on the GPU. Each packed particle has seven
@@ -153,6 +153,48 @@ reductions before publishing the step. Both values are zero after `init!`.
 These diagnostics record path information beyond the endpoint charge;
 the electrostatic field uses the owned periodic Gauss solve.
 
+## Resident neutral velocity bath
+
+Pass `velocity_bath=(frequency=(0.4, 0.0), temperature=0.1, seed=42)` to
+enable a prescribed homogeneous Ornstein–Uhlenbeck bath for the first of
+two species. A scalar `frequency` applies to all species. Temperatures and
+frequencies are nonnegative and a zero frequency disables that species.
+The bath acts on the integer-time velocity after the closing field kick.
+It updates each velocity component with
+
+```text
+a = exp(-frequency * dt)
+v_new = a * v_old + sqrt((1 - a^2) * temperature / mass) * G
+```
+
+`G` is a standard normal draw. The kernel keeps positions, weights, charge,
+and fields at the same completed step. Zero temperature gives deterministic
+damping and zero-weight markers are left at their post-field velocities.
+
+Every particle ID must be a positive `UInt64` and globally unique across
+all populations and ranks. Construction and checkpoint restore verify IDs
+collectively using their host metadata. A device witness guards the accepted
+IDs between these operations. The same full-width IDs pass through normal
+migration and rebalancing. Do not edit the owned ID arrays.
+
+The Philox counter uses the accepted step, both 32-bit words of the ID,
+and disjoint block ranges for the species ordinals. Its key binds the seed
+and accepted initialization epoch. Successful reinitialization advances that
+epoch. For a fixed seed, epoch, accepted step, species and ID, the samples are
+the same after changing a slab layout or rank count, even if particle rows
+are reordered. The field solve and local reduction order can still change
+the represented trajectories and diagnostic sums.
+
+`cuda_mpi_electrostatic_diagnostics(st).velocity_bath` reports signed energy
+and three-component momentum transferred to the particles, with last,
+opening, and cumulative values. Device reductions use adjacent pairs in
+the current local particle order. The ranks exchange four scalar receipts
+and sum the rank contributions exactly before materializing the global
+Float64 values. Ordinary stepping uses device particle storage for the
+bath and its ID witness. The migration path still stages its usual packets.
+If a bath proposal fails on any rank, the accepted particles, fields,
+clock, ID witness, and ledger remain at the previous step.
+
 ## Diagnostics and restart
 
 `cuda_mpi_electrostatic_host_snapshot(st)` explicitly copies only the
@@ -173,6 +215,8 @@ configured shape. The manifest records `layout`, the vector of each
 rank's inclusive upper cell, and every shard records its owned bounds in
 that layout. For schemas 1 to 4, restore reconstructs the uniform layout
 from the saved cell and rank counts and validates each shard against it.
+The matching bath-enabled schemas 9 through 12 add the bath settings and
+its accepted epoch and global ledger. Restore requires the same bath policy.
 The shape and migration policy still have to match. With the same rank count,
 the target adopts the saved layout, so a rebalanced run restarts on its
 balanced slabs. The arbitrary migration schemas preserve both global winding
@@ -185,8 +229,8 @@ without evolving or reconstructing them. Use exclusive coordination
 for checkpoint writers and trusted Julia serialization input.
 
 On a different number of ranks, construct the target with the same
-grid, fixed timestep, background, species factors, shape and migration
-policy. Both saved and target layouts must admit the shape's minimum
+grid, fixed timestep, background, species factors, shape, migration and
+bath policies. Both saved and target layouts must admit the shape's minimum
 slab width. With `repartition=true` the target keeps its current
 layout, also on the same rank count.
 Each target rank can supply empty seed populations of the saved species.
@@ -196,7 +240,7 @@ the saved field values by contiguous geometric overlap. Each reader
 routes particle records to the new owners, which verify their device
 ownership before publication. Fields and particle values retain their
 stored bits, with particle order determined by reader round and source.
-The synchronized clock and global winding diagnostic carry over. The
+The synchronized clock, global winding diagnostic and bath phase carry over. The
 new layout starts with zero historical per-rank migration counts.
 Later trajectories can round differently as scatter order and the
 distributed Gauss reduction change. Save the repartitioned state to a
@@ -227,7 +271,8 @@ overlap, preserving their bits. Particle records move to their new owners
 through checked host buffers. Local stayers precede arrivals in
 source-rank order. A global per-species inventory check and device
 ownership validation precede publication. The clock and winding receipt
-carry over, and the per-rank migration receipt restarts at zero.
+carry over along with the bath phase, and the per-rank migration receipt
+restarts at zero.
 Diagnostics report the current `layout`. Later trajectories can round
 differently as scatter order and the distributed Gauss reduction change.
 
@@ -249,6 +294,9 @@ Qualification requires actual multiple NVIDIA devices and MPI to
 measure cross-rank transport, same- and changed-layout restart, live
 rebalancing under unequal occupancy, late rejection and resources at
 matched error. Hosted acceptance of the rebalance path is pending.
+The bath additionally needs multi-device qualification of full-width IDs,
+duplicate-ID rejection, signed transfer, rollback, and ID-keyed draws
+across live rebalancing and changed-rank restart.
 Automatic rebalancing during stepping, GPU-aware direct transport,
 higher-dimensional domains and electromagnetic dynamics remain separate
 capabilities.

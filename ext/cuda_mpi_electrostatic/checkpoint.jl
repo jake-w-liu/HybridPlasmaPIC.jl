@@ -16,12 +16,16 @@ const _DCP_STATE_KEYS = (
 )
 const _DCP_MANIFEST_KEYS = (:integrator, :schema, :configuration, :phase, :generation, :sha256)
 const _DCP_LAYOUT_SCHEMA_OFFSET = 4
+const _DCP_BATH_SCHEMA_OFFSET = 4
 
-_dcp_phase(st) =
-    (; initialized = st.initialized, time = st.time, step = st.step, last_dt = st.last_dt)
+function _dcp_phase(st)
+    phase = (; initialized = st.initialized, time = st.time, step = st.step, last_dt = st.last_dt)
+    return st.bath === nothing ? phase : merge(phase, (bath = st.bath,))
+end
 _dcp_owned(st) = (st.slab.lower, st.slab.upper)
 _dcp_uniform_schema(cfg) = (_dcp_shape(cfg) isa _CH.TSC ? 2 : 0) + (_dcp_is_arbitrary(cfg) ? 2 : 1)
-_dcp_layout_schema(cfg) = _dcp_uniform_schema(cfg) + _DCP_LAYOUT_SCHEMA_OFFSET
+_dcp_layout_schema(cfg) = _dcp_uniform_schema(cfg) + _DCP_LAYOUT_SCHEMA_OFFSET +
+                          (_ces_bath(cfg) === nothing ? 0 : _DCP_BATH_SCHEMA_OFFSET)
 
 function _dcp_snapshot_locked(st)
     _dcp_agree(st.comm, "snapshot phase", _dcp_phase(st))
@@ -70,19 +74,23 @@ _dcp_filename(generation, rank) = joinpath(generation, "rank-$(rank).jls")
 _dcp_digest(path) = open(SHA.sha256, path, "r")
 
 function _dcp_checkpoint_phase(p, st)
-    _ch_keys(p, (:initialized, :time, :step, :last_dt))
+    keys = (:initialized, :time, :step, :last_dt)
+    _ch_keys(p, _ces_bath(st.configuration) === nothing ? keys : (keys..., :bath))
     _ces_phase(p.initialized, p.time, p.step, p.last_dt, st.configuration.dt)
+    _ces_bath_phase(st, get(p, :bath, nothing), p.step)
     isequal(p.time, _CH._fixed_step_replayed_time(st.configuration.dt, p.step)) ||
         throw(ArgumentError("MPI/CUDA slab saved clock does not match its fixed-step replay"))
     return nothing
 end
 
-# Schemas 1–4 imply the uniform layout. Schemas 5–8 store the layout explicitly.
+# Schemas 1–4 imply uniform ownership. Schemas 5–8 store the layout, and
+# schemas 9–12 bind the layout and the accepted bath epoch and ledger.
 function _dcp_manifest(m, st; repartition = false)
     explicit = m isa NamedTuple && haskey(m, :layout)
     _ch_keys(m, explicit ? (_DCP_MANIFEST_KEYS..., :layout) : _DCP_MANIFEST_KEYS)
     cfg = st.configuration
     m.integrator === :cuda_mpi_slab_es_manifest &&
+        (explicit || _ces_bath(cfg) === nothing) &&
         m.schema === (explicit ? _dcp_layout_schema(cfg) : _dcp_uniform_schema(cfg)) &&
         typeof(m.configuration) === typeof(cfg) ||
         throw(ArgumentError("MPI/CUDA slab checkpoint schema or configuration type differs"))
@@ -225,7 +233,11 @@ end
 
 # Publish owned replacements on `layout`. A changed layout allocates its
 # slab-sized candidate, halo, scratch and device owner table before commit.
-function _dcp_restore!(st, state, phase, layout = st.layout)
+function _dcp_restore!(st, state, phase, layout = st.layout; admitted_ids = false)
+    bath = get(phase, :bath, nothing)
+    if bath !== nothing && !admitted_ids
+        _dcp_bath_require_ids(st.comm, (ps.id for ps in state.species))
+    end
     prepared = _dcp_gpu(st, "resident checkpoint replacements") do
         _dcp_storage(st)
         cfg = st.configuration
@@ -242,6 +254,7 @@ function _dcp_restore!(st, state, phase, layout = st.layout)
         )
         particles = _ch_restore_particles(state.species)
         _dcp_validate_particles(st, particles, slab)
+        bath_rows = bath === nothing ? nothing : _dcp_bath_bind(particles, st.bath_rows, _ces_bath(cfg))
         _ch_launch!(st, "restored slab fields", _ch_vector_values!, count, _ces_arrays(fields))
         binding = [_ch_binding(ps) for ps in particles]
         arbitrary = _dcp_is_arbitrary(cfg)
@@ -263,9 +276,9 @@ function _dcp_restore!(st, state, phase, layout = st.layout)
             )
             (replacement, _ces_fields(count))
         end
-        (fields, candidate, geometry, particles, binding, motion, recycled)
+        (fields, candidate, geometry, particles, binding, motion, recycled, bath_rows)
     end
-    fields, candidate, geometry, particles, binding, motion, recycled = prepared
+    fields, candidate, geometry, particles, binding, motion, recycled, bath_rows = prepared
     return _dcp_commit!(
         st,
         particles,
@@ -280,6 +293,8 @@ function _dcp_restore!(st, state, phase, layout = st.layout)
         phase.last_dt,
         state.transfer,
         get(state, :winding, nothing),
+        bath,
+        bath_rows,
     )
 end
 
@@ -406,6 +421,9 @@ function _CH.cuda_mpi_electrostatic_diagnostics(st::_ResidentCUDAMPIES)
                 _DCP_WORDS * 8 * BigInt(st.transfer[2]),
             ),
         )
+        if st.bath !== nothing
+            result = merge(result, (velocity_bath = st.bath,))
+        end
         _dcp_is_arbitrary(st.configuration) || return result
         return merge(
             result,

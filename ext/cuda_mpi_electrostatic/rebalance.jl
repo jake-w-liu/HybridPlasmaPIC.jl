@@ -220,7 +220,9 @@ function _CH.cuda_mpi_electrostatic_rebalance!(st::_ResidentCUDAMPIES)
         owned_bytes = _DCP_CELL_HOST_BYTES * BigInt(length(fields.rho))
         upload = _dcp_host_particle_bytes(species) + owned_bytes + sizeof(Int64) * BigInt(ranks)
         state = (; fields, species, transfer = (0, 0), winding = st.winding)
-        _dcp_restore!(st, state, phase, layout)
+        # The ready snapshot validated accepted ID witnesses. Routing copies
+        # each record to exactly one owner and preserves its immutable ID.
+        _dcp_restore!(st, state, phase, layout; admitted_ids = true)
         receipt(true, download, exchange, upload)
     end
 end

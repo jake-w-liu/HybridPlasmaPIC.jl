@@ -3,6 +3,8 @@ const _DCPMask = CUDA.CuArray{Int32,1,CUDA.DeviceMemory}
 const _DCP_LIMIT = min(_CH_INDEX_LIMIT, Int(typemax(Cint)) ÷ _DCP_WORDS)
 const _DCP_CONTEXT = "MPI/CUDA slab electrostatic"
 
+include("velocity_bath.jl")
+
 struct _DCPSlab
     lower::Int
     upper::Int
@@ -50,6 +52,8 @@ mutable struct _ResidentCUDAMPIES{C} <: _CH.CUDAMPIElectrostaticStepper
     last_dt::Float64
     transfer::NTuple{2,Int}
     winding::Union{Nothing,NTuple{2,Float64}}
+    bath::Union{Nothing,_CESBathPhase}
+    bath_rows::Union{Nothing,Vector{_DCPBathRows}}
     closed::Bool
     const busy::Threads.Atomic{Bool}
 end
@@ -190,7 +194,7 @@ function _dcp_particles(n, q, m)
     )
 end
 
-function _dcp_seed_config(n, L, species, dt, background, ranks, migration, shape)
+function _dcp_seed_config(n, L, species, dt, background, ranks, migration, shape, velocity_bath)
     Sys.WORD_SIZE == 64 || throw(ArgumentError("MPI/CUDA slab requires a 64-bit host"))
     length(n) == length(L) == 1 && n[1] isa Integer && L[1] isa Float64 ||
         throw(ArgumentError("MPI/CUDA slab needs one integer grid count and Float64 length"))
@@ -246,6 +250,10 @@ function _dcp_seed_config(n, L, species, dt, background, ranks, migration, shape
     if shape isa _CH.TSC
         config = merge(config, (shape = :nodal_tsc_face_linear,))
     end
+    bath = _dcp_bath_configuration(velocity_bath, h, species)
+    if bath !== nothing
+        config = merge(config, (velocity_bath = bath,))
+    end
     migration === :neighbor && return config
     return merge(
         config,
@@ -260,7 +268,7 @@ end
 """
     cuda_mpi_electrostatic_stepper(n, L, species; dt, comm=MPI.COMM_WORLD,
                                   background_charge=0, migration=:neighbor,
-                                  shape=CIC())
+                                  shape=CIC(), velocity_bath=nothing)
 
 Collectively construct a rank-owned periodic D1/3V Float64 electrostatic
 solver. Give one already-owned ordinary host seed collection per rank.
@@ -268,6 +276,8 @@ Each participating rank selects a unique physical CUDA device on its node.
 `shape=TSC()` selects quadratic nodal charge and matched linear face gathers,
 with at least two cells on every rank.
 `migration=:arbitrary` enables bounded periodic winding and direct rank routing.
+`velocity_bath=(frequency, temperature, seed)` applies a resident OU kick
+after each closing field kick and requires globally unique positive particle IDs.
 See `docs/CUDA_MPI_ELECTROSTATIC.md`.
 """
 function _CH.cuda_mpi_electrostatic_stepper(
@@ -279,15 +289,28 @@ function _CH.cuda_mpi_electrostatic_stepper(
     background_charge::Real = 0,
     migration = :neighbor,
     shape = _CH.CIC(),
+    velocity_bath = nothing,
 )
     _CH.ensure_mpi_initialized!()
     private_comm = _DCPMPI.Comm_dup(comm)
     try
         rank, size = Int(_DCPMPI.Comm_rank(private_comm)), Int(_DCPMPI.Comm_size(private_comm))
         cfg = _dcp_stage(private_comm, "initial configuration") do
-            _dcp_seed_config(n, L, species, dt, background_charge, size, migration, shape)
+            _dcp_seed_config(
+                n, L, species, dt, background_charge, size, migration, shape, velocity_bath,
+            )
         end
         _dcp_agree(private_comm, "configuration", cfg)
+        bath = _ces_bath(cfg)
+        seed_ids = if bath === nothing
+            nothing
+        else
+            ids = _dcp_stage(private_comm, "velocity bath seed ID preparation") do
+                [copy(ps.id) for ps in species]
+            end
+            _dcp_bath_require_ids(private_comm, ids)
+            ids
+        end
         dev, uuid = _dcp_devices(private_comm, rank)
         return _dcp_stage(private_comm, "initial resident allocation") do
             CUDA.device!(dev) do
@@ -301,11 +324,11 @@ function _CH.cuda_mpi_electrostatic_stepper(
                             x = ps.x,
                             v = ps.v,
                             weight = ps.weight,
-                            id = ps.id,
+                            id = seed_ids === nothing ? ps.id : seed_ids[s],
                             tag = ps.tag,
                             q = ps.q,
                             m = ps.m,
-                        ) for ps in species
+                        ) for (s, ps) in enumerate(species)
                     ])
                     motion =
                         [_dcp_motion(length(ps.weight), _dcp_is_arbitrary(cfg)) for ps in owners]
@@ -339,6 +362,8 @@ function _CH.cuda_mpi_electrostatic_stepper(
                         0.0,
                         (0, 0),
                         _dcp_empty_winding(cfg),
+                        bath === nothing ? nothing : _ces_zero_bath(zero(UInt64)),
+                        bath === nothing ? nothing : _dcp_bath_bind(owners, nothing, bath),
                         false,
                         Threads.Atomic{Bool}(false),
                     )
@@ -382,6 +407,11 @@ function _dcp_storage(st)
     Array(st.owners) == st.layout ||
         throw(ArgumentError("MPI/CUDA slab device owner table differs from its layout"))
     append!(arrays, (st.charge_halo, st.status, st.owners))
+    bath_rows = st.bath_rows
+    bath = _ces_bath(cfg)
+    (bath === nothing) == (st.bath === nothing) == (bath_rows === nothing) &&
+        (bath_rows === nothing || length(bath_rows) == length(st.species)) ||
+        throw(ArgumentError("MPI/CUDA velocity bath workspace inventory changed"))
     for (i, ps) in enumerate(st.species)
         leaves = _ch_binding(ps)
         q, m = st.configuration.species[i]
@@ -398,8 +428,28 @@ function _dcp_storage(st)
         old = st.recycled[i]
         foreach(a -> _dcp_leaf(a, length(old.weight), st), _ch_particle_leaves(old))
         append!(arrays, (leaves..., _dcp_arrays(st.motion[i])..., _ch_particle_leaves(old)...))
+        if bath_rows !== nothing
+            rows = bath_rows[i]
+            _ces_bath_active(bath, i) == (rows.transfer !== nothing) ||
+                throw(ArgumentError("MPI/CUDA velocity bath species workspace differs"))
+            work = _dcp_bath_arrays(rows)
+            foreach(a -> _dcp_leaf(a, np, st), work)
+            append!(arrays, work)
+        end
     end
     _ch_independent(arrays)
+    if bath_rows !== nothing
+        for (ps, rows) in zip(st.species, bath_rows)
+            _ch_launch!(
+                st,
+                "accepted velocity bath particle identity",
+                _dcp_bath_id_values!,
+                length(ps.id),
+                ps.id,
+                rows.accepted_id,
+            )
+        end
+    end
     return nothing
 end
 
@@ -437,6 +487,7 @@ end
 function _dcp_ready(st; marker_counts = nothing)
     _dcp_storage(st)
     _ces_phase(st.initialized, st.time, st.step, st.last_dt, st.configuration.dt)
+    _ces_bath_phase(st, st.bath, st.step)
     marker_counts === nothing || _dcp_leaf(marker_counts, _dcp_count(st.slab), st)
     _dcp_validate_particles(st, st.species; marker_counts)
     _ch_launch!(st, "slab fields", _ch_vector_values!, _dcp_count(st.slab), _ces_arrays(st.fields))
@@ -832,6 +883,8 @@ function _dcp_commit!(
     last_dt,
     transfer,
     winding,
+    bath,
+    bath_rows,
 )
     # No MPI/device calls, conversions or allocations follow this first store.
     for s in eachindex(st.species)
@@ -845,22 +898,27 @@ function _dcp_commit!(
     st.time, st.step, st.last_dt = time, step, last_dt
     st.transfer = transfer
     st.winding = winding
+    st.bath, st.bath_rows = bath, bath_rows
     st.initialized = true
     return st
 end
 
 function _CH.init!(st::_ResidentCUDAMPIES)
     return _dcp_operation(st, :initialize) do
-        _dcp_gpu(st, "initial ready particles") do
+        bath = _dcp_gpu(st, "initial ready particles") do
             _dcp_storage(st)
             _dcp_validate_particles(st, st.species)
+            _ces_bath_phase(st, st.bath, st.step)
+            _ces_bath_reinitialize(st)
         end
+        bath === nothing || _dcp_agree(st.comm, "initial velocity bath epoch", bath)
         _dcp_solve!(st, st.candidate, st.species)
         # Initial particles retain their loaded integer velocities.
         st.fields, st.candidate = st.candidate, st.fields
         st.time, st.step, st.last_dt = 0.0, 0, 0.0
         st.transfer = (0, 0)
         st.winding = _dcp_empty_winding(st.configuration)
+        st.bath = bath
         st.initialized = true
         st
     end
@@ -871,17 +929,19 @@ function _CH.step!(st::_ResidentCUDAMPIES; dt::Real = st.configuration.dt)
         h, clocks = _dcp_stage(st, "fixed phase and timestep") do
             resolved = _ch_duration(dt, st.configuration.dt)
             _ces_phase(st.initialized, st.time, st.step, st.last_dt, st.configuration.dt)
-            resolved, (st.time, st.step, st.last_dt)
+            resolved, (st.time, st.step, st.last_dt, st.bath)
         end
         _dcp_agree(st.comm, "fixed phase and timestep", (h, clocks))
         _dcp_gpu(st, "accepted resident boundary") do
             _dcp_ready(st)
         end
         _ch_zero(h) && return st
-        time, step = _dcp_stage(st, "next clock") do
+        time, step, bath_step = _dcp_stage(st, "next clock") do
             time, step = _CH._validated_step_clock(st.time, st.step, h)
             time > st.time || throw(ArgumentError("MPI/CUDA slab clock must advance"))
-            time, step
+            counter = st.bath === nothing ? nothing :
+                      _CH._counter_cell_word("velocity bath step", step, 1)
+            time, step, counter
         end
         arbitrary = _dcp_is_arbitrary(st.configuration)
         shape = _dcp_shape(st.configuration)
@@ -934,6 +994,7 @@ function _CH.step!(st::_ResidentCUDAMPIES; dt::Real = st.configuration.dt)
             ]
             binding, recycled
         end
+        bath, bath_rows = _dcp_bath_candidate(st, settled.particles, bath_step)
         _dcp_commit!(
             st,
             settled.particles,
@@ -948,6 +1009,8 @@ function _CH.step!(st::_ResidentCUDAMPIES; dt::Real = st.configuration.dt)
             h,
             settled.transfer,
             winding,
+            bath,
+            bath_rows,
         )
     end
 end
