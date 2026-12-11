@@ -58,6 +58,56 @@ failed step leaves the public state unchanged. The accepted pressure enters the
 ion kick and the completed Ohm field; moments are frozen during the field and
 pressure advance, so the coupling is first-order split.
 
+## Standalone warm/cold pressure transport
+
+`open_hall_pressure_transport` evolves a pressure array with a supplied,
+fixed electron velocity on the same mixed grid. Use ordinary arrays in
+the grid precision. Supply the three velocity components in `(x,y,z)`
+order and the two nonnegative inlet pressures in `(left,right)` order.
+For example,
+
+```julia
+result = open_hall_pressure_transport(op, pe, (ux, uy, uz), dt;
+    adiabatic_index = 5 / 3,
+    electron_inflow_pressure = (0.1, 0.0))
+next_pressure = result.pressure
+```
+
+At each interior or periodic face, positive volume flow `F` goes from
+its lower-side node to its upper-side node. It uses the arithmetic mean
+of the two nodal velocities times the dual-face area. The two external
+faces use the outward nodal velocity times their area. Every outgoing
+flow carries its own donor's internal-energy density `e=p/(γ−1)`.
+An incoming flow on an open face carries the prescribed inlet density.
+Each interior transfer enters the receiver with the donor's opposite sign.
+
+For a dual node of volume `V`, let `O` be its sum of outgoing flows
+and `D` the sum of outward signed flows. The local compression power
+is `−pD`. In each Euler leg of length `δ=h/2`, the method requires
+`δ[O+(γ−1)max(D,0)] ≤ V`. The exact energy update then has a nonnegative
+center coefficient and nonnegative incoming terms. SSPRK(4,3) combines
+these legs with nonnegative weights, so mixed warm/cold input remains
+nonnegative. The method rounds the completed pressure once and records
+the exact signed storage difference in `ledger.rk_defect`. The input
+arrays are read-only, including when the row bound or endpoint is rejected.
+
+The discrete compression sum is the graph pressure-gradient work
+`Σ Fᵢⱼ(pⱼ−pᵢ)` minus the outward endpoint pressure flux. The step
+reports the gradient work and the additional inlet-pressure correction
+`F(p_donor−p_endpoint)`, integrated with the actual SSP weights. Together
+they balance the change in electron energy plus the two donor enthalpy
+fluxes, up to the recorded final storage rounding. A uniform x velocity
+with transverse-constant pressure gives the usual donor flux with zero
+compression, and a stationary velocity leaves the opening pressure intact.
+
+Before coupling this map to the field and particle evolution, the Ohm
+pressure force needs to use the matched graph gradient and admit zero
+pressure. The normal gradient pairs with the SBP 2–1 row. The transverse
+graph uses centered face differences, while the existing Ohm path uses
+the Fourier derivative. The coupled integrator also needs projection-aware
+SSP work, thermal entropy at a cold node and a checkpoint witness for the
+new pressure phase.
+
 ## Thermal ledger and restart
 
 `electron_pressure.history` holds `last` and `cumulative` exact ledgers with
@@ -324,5 +374,7 @@ model as the stepped reference. `test/test_distributed_mixed_hall_controller.jl`
 runs the native-pencil controller with evolving pressure and an affine
 prescribed face flux. The other serial thermal forms (Robin and prescribed
 faces including the finite reservoir, scalar and fixed-axis conduction)
-still need runtime qualification. The model requires strictly positive
-pressure and density. Cold fronts and sheath laws remain open.
+still need runtime qualification. The coupled model requires strictly
+positive pressure and density. The standalone warm/cold transport needs
+independent staged pressure and work comparisons. Coupled cold fronts
+and sheath laws remain open.

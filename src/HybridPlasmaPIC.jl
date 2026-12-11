@@ -193,6 +193,7 @@ include("models/hall_mhd.jl")
 include("fields/mixed_shock_operators.jl")
 include("fields/mixed_hall_projection.jl")
 include("models/open_hall_hybrid.jl")
+include("models/open_hall_pressure_transport.jl")
 include("coupling/mixed_cic.jl")
 include("boundaries/open_hall_reservoir.jl")
 include("models/gyrokinetics.jl")
@@ -622,6 +623,7 @@ export coulomb_normalization
 export rh_branches
 export SpectralOperators, exp_filter!, dealias_two_thirds!, fft_friendly_size, with_fftw_wisdom
 export OpenHallHybrid, OpenHallReservoir, OpenHallStepReport, OpenHallControllerError
+export open_hall_pressure_transport
 export ReservoirDrawBudgetError, open_hall_diagnostics
 export GyrocentreSet, SlabGyrokineticPIC, SlabGyrokineticFieldReport, slab_gyrokinetic_diagnostics
 export GuidingCentre,
