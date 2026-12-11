@@ -41,7 +41,28 @@ end
 
 const _PENCIL_GLOBAL_COLLISION_POLICY = :sha256_cell_channel_counter_v1
 const _PENCIL_PHILOX_COLLISION_POLICY = :philox4x32_10_cell_channel_counter_v1
-_pencil_collision_seed_algorithm(st) = _PENCIL_GLOBAL_COLLISION_POLICY
+_pencil_collision_seed_algorithm(st) = st.stream_policy
+
+function _pencil_collision_stream_policy(policy, seed, grid, populations)
+    policy isa Symbol &&
+        policy in (_PENCIL_GLOBAL_COLLISION_POLICY, _PENCIL_PHILOX_COLLISION_POLICY) ||
+        throw(ArgumentError("unknown global collision stream policy"))
+    if policy === _PENCIL_PHILOX_COLLISION_POLICY
+        seed === nothing && throw(ArgumentError("Philox collision streams require collision_seed"))
+        cells = prod(BigInt, grid.n)
+        HybridPlasmaPIC._counter_cell_word("global cell count", cells, 1)
+        populations <= HybridPlasmaPIC._COUNTER_CELL_MAX_SPECIES ||
+            throw(ArgumentError("Philox collision streams support at most 65535 species"))
+    end
+    return policy
+end
+
+function _pencil_collision_validate_count(st, count)
+    if _pencil_collision_seed_algorithm(st) === _PENCIL_PHILOX_COLLISION_POLICY
+        HybridPlasmaPIC._counter_cell_word("source step", count, 0)
+    end
+    return nothing
+end
 
 # Nine big-endian UInt64 words: domain, seed, solver, epoch, source count,
 # global cell, species a, species b and draw-block ordinal.
@@ -199,8 +220,8 @@ function _pencil_collision_resolve_seed(rng, seed)
     return UInt64(seed)
 end
 
-_pencil_collision_stream_config(rng, seed) =
-    seed === nothing ? typeof(rng) : (_PENCIL_GLOBAL_COLLISION_POLICY, seed)
+_pencil_collision_stream_config(rng, seed, policy) =
+    seed === nothing ? typeof(rng) : (policy, seed)
 
 function _pencil_collision_next_epoch(st)
     st.collision_seed === nothing && return zero(UInt64)
@@ -475,6 +496,7 @@ function _pencil_collision_step_clock(st, dt, ::Type{T}, context) where {T}
         count = Base.checked_add(st.source_count, 1)
     end
     time > st.source_time || throw(ArgumentError("$context time must advance"))
+    _pencil_collision_validate_count(st, count)
     return h, time, count, elapsed
 end
 
@@ -497,11 +519,12 @@ function _pencil_collision_checkpoint_config(st, inner_config, model)
         runtime = HybridPlasmaPIC._collisional_runtime(),
     )
     if st.collision_seed !== nothing
+        algorithm = _pencil_collision_seed_algorithm(st)
         config = merge(
             config,
             (
-                schema = 2,
-                rng_algorithm = _PENCIL_GLOBAL_COLLISION_POLICY,
+                schema = algorithm === _PENCIL_PHILOX_COLLISION_POLICY ? 5 : 2,
+                rng_algorithm = algorithm,
                 collision_seed = st.collision_seed,
                 collision_order_policy = :positive_weight_id_order_v1,
             ),
@@ -511,7 +534,7 @@ function _pencil_collision_checkpoint_config(st, inner_config, model)
     return merge(
         config,
         (
-            schema = config.schema + 2,
+            schema = config.schema == 5 ? 6 : config.schema + 2,
             step_policy = :variable,
             clock_policy = :exact_accumulated_intervals_v1,
         ),
@@ -780,6 +803,7 @@ function _pencil_collision_checkpoint_common(record, st, expected, ::Type{T}) wh
     )
     isequal(record.source_time, record.time) && record.source_count == record.step ||
         throw(ArgumentError("Pencil collisional PIC checkpoint source ledger differs"))
+    _pencil_collision_validate_count(st, record.source_count)
     return _pencil_collision_checkpoint_clock(st, record)
 end
 

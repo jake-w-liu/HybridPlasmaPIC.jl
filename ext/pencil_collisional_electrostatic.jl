@@ -15,6 +15,7 @@ mutable struct DistributedCollisionalElectrostaticPIC{T,S,P,R,L,G}
     const rng::R
     const candidate_rng::R
     const collision_seed::Union{Nothing,UInt64}
+    const stream_policy::Symbol
     const workspace::HybridPlasmaPIC.CoulombCollisionWorkspace{T}
     const busy::Base.Threads.Atomic{Bool}
     phase::Symbol
@@ -136,6 +137,7 @@ function _pencil_ces_boundary(st)
     isequal(st.source_time, inner.time[]) && st.source_count == inner.step[] || throw(
         ArgumentError("distributed collisional ES source ledger differs from its inner clock"),
     )
+    _pencil_collision_validate_count(st, st.source_count)
     if st.step_policy === :variable
         _pencil_collision_validate_elapsed(
             st,
@@ -163,7 +165,7 @@ function _pencil_ces_config(st)
         st.epsilon0,
         st.weight_to_number,
         st.u_floor,
-        _pencil_collision_stream_config(st.rng, st.collision_seed),
+        _pencil_collision_stream_config(st.rng, st.collision_seed, st.stream_policy),
         HybridPlasmaPIC._collisional_runtime(),
     )
 end
@@ -190,7 +192,8 @@ end
 
 """
     distributed_collisional_electrostatic_pic(inner, species; dt, rng=nothing, collision_seed=nothing,
-        coulomb_log, epsilon0, weight_to_number, u_floor=1e-3, step_policy=:fixed)
+        coulomb_log, epsilon0, weight_to_number, u_floor=1e-3, step_policy=:fixed,
+        collision_stream=:sha256_cell_channel_counter_v1)
 
 Collective 3D actual-pencil ES/Coulomb composition. Use `step_policy=:variable`
 to accept positive resolved intervals up to `dt`. Each accepted interval is
@@ -203,6 +206,7 @@ grid DC projection. Required positive resolved epsilon0 and weight_to_number
 must be equal. Each rank owns a deeply detached Xoshiro or MersenneTwister; provide the
 same algorithm and independently chosen states. Alternatively, supply one
 shared `collision_seed` in place of `rng` and stable rank-independent IDs.
+Seeded runs can select `collision_stream=:philox4x32_10_cell_channel_counter_v1`.
 Both policies borrow the inner model/grid/communicator exclusively.
 See docs/DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md and
 docs/DISTRIBUTED_COLLISION_GLOBAL_STREAM.md.
@@ -213,6 +217,7 @@ function HybridPlasmaPIC.distributed_collisional_electrostatic_pic(
     dt,
     rng = nothing,
     collision_seed = nothing,
+    collision_stream = _PENCIL_GLOBAL_COLLISION_POLICY,
     coulomb_log,
     epsilon0,
     weight_to_number,
@@ -251,18 +256,29 @@ function HybridPlasmaPIC.distributed_collisional_electrostatic_pic(
         uf = HybridPlasmaPIC._require_finite_positive_real("u_floor", u_floor, T)
         HybridPlasmaPIC._validate_coulomb_logs(coulomb_log, length(species), T)
         seed = _pencil_collision_resolve_seed(rng, collision_seed)
+        stream = _pencil_collision_stream_policy(collision_stream, seed, inner.g, length(species))
         _pencil_collision_configuration(inner, (species, coulomb_log), (rng,))
         _pencil_collision_configuration(inner, (species, rng), (coulomb_log,))
         logs = coulomb_log isa Real ? T(coulomb_log) : Matrix{T}(coulomb_log)
-        stream = _pencil_collision_stream_config(rng, seed)
-        (h, ep, ns, uf, logs, seed, stream, HybridPlasmaPIC._collisional_runtime(), step_policy)
+        return (;
+            h,
+            ep,
+            ns,
+            uf,
+            logs,
+            seed,
+            stream,
+            step_policy,
+            stream_config = _pencil_collision_stream_config(rng, seed, stream),
+            runtime = HybridPlasmaPIC._collisional_runtime(),
+        )
     end
     return HybridPlasmaPIC._mpi_collective_stage(
         inner.g.fft.comm,
         context,
         "composition allocation",
     ) do
-        h, ep, ns, uf, logs, seed = parameters[1:6]
+        (; h, ep, ns, uf, logs, seed, stream, step_policy) = parameters
         populations = _PencilParticle{T}[ps for ps in species]
         owned_rng = deepcopy(rng)
         st = DistributedCollisionalElectrostaticPIC(
@@ -272,7 +288,7 @@ function HybridPlasmaPIC.distributed_collisional_electrostatic_pic(
             copy(inner._species_scalars),
             inner.charge_rtol,
             h,
-            parameters[9]::Symbol,
+            step_policy,
             logs,
             copy(logs),
             ep,
@@ -281,6 +297,7 @@ function HybridPlasmaPIC.distributed_collisional_electrostatic_pic(
             owned_rng,
             deepcopy(owned_rng),
             seed,
+            stream,
             HybridPlasmaPIC._coulomb_workspace(populations, T, _pencil_collision_cells(inner)),
             Base.Threads.Atomic{Bool}(false),
             :uninitialized,

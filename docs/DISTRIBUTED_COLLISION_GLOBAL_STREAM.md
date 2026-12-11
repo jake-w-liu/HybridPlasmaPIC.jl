@@ -21,11 +21,9 @@ stream = electromagnetic_diagnostics(state, local_species).collision_stream
 | [`distributed_collisional_empic`](DISTRIBUTED_COLLISIONAL_EMPIC.md) | `electromagnetic_diagnostics` | seed or stock `Xoshiro`/`MersenneTwister` |
 | [`distributed_collisional_hybrid`](DISTRIBUTED_COLLISIONAL_HYBRID.md) | `hybrid_diagnostics` | seed only |
 
-`collision_stream` reports the policy `:sha256_cell_channel_counter_v1`, the
-seed and the initialization epoch. A separate device-side Philox stream with
-the same draw contract is described in
-[DEVICE_COUNTER_STREAM.md](DEVICE_COUNTER_STREAM.md); it does not change this
-policy.
+`collision_stream` reports the selected algorithm, seed and initialization
+epoch. The default is `:sha256_cell_channel_counter_v1`. Seeded ES, EM and
+hybrid can select `:philox4x32_10_cell_channel_counter_v1`.
 
 ## Cell ownership and particle order
 
@@ -74,9 +72,11 @@ FFT, gather, current accumulation and field evolution can still differ
 across layouts, so full coupled trajectories are not bitwise identical
 across layouts.
 
-Native hybrid can select the [Philox policy](DEVICE_COUNTER_STREAM.md)
-through `collision_stream`. It retains the same cell ownership and species
-ordering. The checkpoint binds the stream and epoch across repartition.
+The [Philox policy](DEVICE_COUNTER_STREAM.md) retains the same cell ownership
+and species ordering. It admits at most `typemax(UInt32)` cells and positive
+steps per epoch, and at most 65535 ordered species. The step limit is checked
+even when all channels are disabled. The checkpoint binds the stream and epoch
+across repartition.
 
 ## Phase, rejection and restart
 
@@ -90,8 +90,9 @@ Re-initializing an initialized wrapper advances the epoch and resets the
 source count, so the next step 1 uses a fresh stream.
 
 `save_mpi_checkpoint(dir, state)` and `load_mpi_checkpoint!(state, dir)` store
-and check the policy, seed and epoch with the fields and clock. Seeded ES/EM
-use payload schema 2 (fixed) or 4 (variable); see the
+and check the policy, seed and epoch with the fields and clock. ES/EM use
+schema 2/4 with SHA-256 and schema 5/6 with Philox, for fixed and variable
+intervals respectively. See the
 [ES checkpoint table](DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md#checkpoint).
 A fixed-step restore checks that the saved time equals the replayed sequence
 of rounded steps. Variable ES and EM check the stored exact interval sum.

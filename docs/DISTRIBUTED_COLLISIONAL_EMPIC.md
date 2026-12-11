@@ -15,6 +15,7 @@ Load HybridPlasmaPIC, MPI and PencilFFTs. Every rank calls, collectively:
 ```julia
 st = distributed_collisional_empic(inner, species;
     dt, rng = nothing, collision_seed = nothing,
+    collision_stream = :sha256_cell_channel_counter_v1,
     coulomb_log, epsilon0, weight_to_number,
     u_floor = 1e-3, step_policy = :fixed)
 init!(st, species)
@@ -26,7 +27,8 @@ load_mpi_checkpoint!(st, dir; repartition = false, rng_redistribution = nothing)
 
 `inner` is a `distributed_empic` that has not stepped yet, with `shape=CIC()`
 (default) or `shape=TSC()`. Pass exactly one of a stock `rng` per rank or a
-shared [`collision_seed`](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md).
+shared [`collision_seed`](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md). Seeded
+runs can select `collision_stream=:philox4x32_10_cell_channel_counter_v1`.
 
 ## Requirements
 
@@ -79,7 +81,7 @@ The manifest is `pencil_collisional_empic_manifest.ser`. One checksummed
 generation stores the complete nested EM state (the eleven E/B/J/rho_n/rho_np1
 arrays, ordered particle leaves and phase), the fixed configuration, the
 source ledger and either the full per-rank stock RNG or the seed and epoch.
-Payload schemas 1–4 follow the
+Payload schemas 1–6 follow the
 [collisional ES numbering](DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md#checkpoint).
 The nested EM record uses schema 1 for CIC and 3 for TSC.
 

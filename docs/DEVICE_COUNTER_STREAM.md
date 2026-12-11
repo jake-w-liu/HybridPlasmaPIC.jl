@@ -74,7 +74,8 @@ The conversions match the SHA policy's table:
 forms used by the collision operators. The normal draw needs Float64
 arithmetic on the executing device, which Metal does not provide.
 
-The native hybrid checkpoint binds the selected algorithm and seed. A restart
-with Philox resumes the same cell stream under the saved epoch and source count.
-Qualification includes actual-rank statistics, checkpoint continuation and
-CUDA or Metal execution. [Hybrid checkpoint schema](DISTRIBUTED_COLLISIONAL_HYBRID.md#restart)
+Native ES, EM and hybrid bind the selected algorithm and seed in their
+checkpoints. A Philox restart uses the saved epoch and source count. Actual-rank
+statistics, checkpoint continuation and device execution remain to qualify.
+[ES/EM checkpoint schemas](DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md#checkpoint) ·
+[Hybrid checkpoint schema](DISTRIBUTED_COLLISIONAL_HYBRID.md#restart)

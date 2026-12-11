@@ -41,8 +41,9 @@ records which capabilities have test and CI evidence, and the
   relaxes parallel and perpendicular energy with the `B*par` Jacobian
   (schema 19). Independent mirror harmonics and phases use schema 20. [Slab gyrokinetics](docs/SLAB_GYROKINETIC.md)
 
-- Native pencil collisional hybrid accepts variable intervals and can select
-  Philox4x32-10 collision draws, with restart binding both policies. [Collisional hybrid](docs/DISTRIBUTED_COLLISIONAL_HYBRID.md)
+- Native pencil collisional hybrid accepts variable intervals. Seeded ES, EM
+  and hybrid can also select Philox4x32-10 collision draws, with the selected
+  policy bound at restart. [Global streams](docs/DISTRIBUTED_COLLISION_GLOBAL_STREAM.md)
 
 #### Electromagnetic PIC and fields
 

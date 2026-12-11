@@ -16,6 +16,7 @@ mutable struct DistributedCollisionalEMPIC{T,S,P,R,L,G}
     const rng::R
     const candidate_rng::R
     const collision_seed::Union{Nothing,UInt64}
+    const stream_policy::Symbol
     const workspace::HybridPlasmaPIC.CoulombCollisionWorkspace{T}
     const busy::Base.Threads.Atomic{Bool}
     phase::Symbol
@@ -150,6 +151,7 @@ function _pencil_cem_boundary(st)
     isequal(st.source_time, inner.time[]) && st.source_count == inner.step[] || throw(
         ArgumentError("distributed collisional EMPIC source ledger differs from its inner clock"),
     )
+    _pencil_collision_validate_count(st, st.source_count)
     if st.step_policy === :variable
         _pencil_collision_validate_elapsed(
             st,
@@ -176,7 +178,7 @@ function _pencil_cem_config(st)
         st.epsilon0,
         st.weight_to_number,
         st.u_floor,
-        _pencil_collision_stream_config(st.rng, st.collision_seed),
+        _pencil_collision_stream_config(st.rng, st.collision_seed, st.stream_policy),
         HybridPlasmaPIC._collisional_runtime(),
     )
 end
@@ -203,7 +205,8 @@ end
 
 """
     distributed_collisional_empic(inner, species; dt, rng=nothing, collision_seed=nothing,
-        coulomb_log, epsilon0, weight_to_number, u_floor=1e-3, step_policy=:fixed)
+        coulomb_log, epsilon0, weight_to_number, u_floor=1e-3, step_policy=:fixed,
+        collision_stream=:sha256_cell_channel_counter_v1)
 
 Collective 3D actual-pencil nonrelativistic EMPIC/Coulomb composition.
 Use `step_policy=:variable` to accept positive resolved intervals up to
@@ -214,7 +217,9 @@ all-mobile ordinary Vector species, zero background, physical neutrality and
 explicit grid DC projection. Required positive resolved epsilon0 and
 weight_to_number must be equal; dt is resolved and strictly sub-CFL. Each rank
 owns a detached stock RNG or uses the shared `collision_seed` with stable
-rank-independent particle IDs. The canonical EM candidate completes
+rank-independent particle IDs. Seeded runs can select
+`collision_stream=:philox4x32_10_cell_channel_counter_v1`.
+The canonical EM candidate completes
 before local scattering at new positions/carried-half velocities; its eleven
 fields and preceding drift current remain unchanged. This is a first-order Lie
 split, without an exact discrete energy law. Borrow inner/grid/comm exclusively;
@@ -227,6 +232,7 @@ function HybridPlasmaPIC.distributed_collisional_empic(
     dt,
     rng = nothing,
     collision_seed = nothing,
+    collision_stream = _PENCIL_GLOBAL_COLLISION_POLICY,
     coulomb_log,
     epsilon0,
     weight_to_number,
@@ -269,18 +275,29 @@ function HybridPlasmaPIC.distributed_collisional_empic(
         uf = HybridPlasmaPIC._require_finite_positive_real("u_floor", u_floor, T)
         HybridPlasmaPIC._validate_coulomb_logs(coulomb_log, length(species), T)
         seed = _pencil_collision_resolve_seed(rng, collision_seed)
+        stream = _pencil_collision_stream_policy(collision_stream, seed, inner.g, length(species))
         _pencil_collision_configuration(inner, (species, coulomb_log), (rng,))
         _pencil_collision_configuration(inner, (species, rng), (coulomb_log,))
         logs = coulomb_log isa Real ? T(coulomb_log) : Matrix{T}(coulomb_log)
-        stream = _pencil_collision_stream_config(rng, seed)
-        (h, ep, ns, uf, logs, seed, stream, HybridPlasmaPIC._collisional_runtime(), step_policy)
+        return (;
+            h,
+            ep,
+            ns,
+            uf,
+            logs,
+            seed,
+            stream,
+            step_policy,
+            stream_config = _pencil_collision_stream_config(rng, seed, stream),
+            runtime = HybridPlasmaPIC._collisional_runtime(),
+        )
     end
     return HybridPlasmaPIC._mpi_collective_stage(
         inner.g.fft.comm,
         context,
         "composition allocation",
     ) do
-        h, ep, ns, uf, logs, seed = parameters[1:6]
+        (; h, ep, ns, uf, logs, seed, stream, step_policy) = parameters
         populations = _PencilParticle{T}[ps for ps in species]
         owned_rng = deepcopy(rng)
         st = DistributedCollisionalEMPIC(
@@ -291,7 +308,7 @@ function HybridPlasmaPIC.distributed_collisional_empic(
             inner.c,
             inner.charge_rtol,
             h,
-            parameters[9]::Symbol,
+            step_policy,
             logs,
             copy(logs),
             ep,
@@ -300,6 +317,7 @@ function HybridPlasmaPIC.distributed_collisional_empic(
             owned_rng,
             deepcopy(owned_rng),
             seed,
+            stream,
             HybridPlasmaPIC._coulomb_workspace(populations, T, _pencil_collision_cells(inner)),
             Base.Threads.Atomic{Bool}(false),
             :uninitialized,

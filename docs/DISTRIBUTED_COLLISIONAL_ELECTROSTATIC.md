@@ -15,6 +15,7 @@ Load HybridPlasmaPIC, MPI and PencilFFTs. Every rank calls, collectively:
 ```julia
 st = distributed_collisional_electrostatic_pic(inner, species;
     dt, rng = nothing, collision_seed = nothing,
+    collision_stream = :sha256_cell_channel_counter_v1,
     coulomb_log, epsilon0, weight_to_number,
     u_floor = 1e-3, step_policy = :fixed)
 init!(st, species)
@@ -87,7 +88,8 @@ allocated.
   rank seeding or independence guarantee.
 - **Global seed (`collision_seed`).** Draws are keyed by global cell, species
   channel, step and seed, independent of rank. Particle IDs must be distinct
-  within each species and cell; see the
+  within each species and cell. Seeded runs can select
+  `collision_stream=:philox4x32_10_cell_channel_counter_v1`. See the
   [global-cell stream](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md).
 
 ## Clock, transaction and diagnostics
@@ -119,9 +121,11 @@ epoch. It is not a plain ES checkpoint plus an RNG sidecar.
 | Payload schema | Stream | Step policy |
 | --- | --- | --- |
 | 1 | stock RNG | fixed |
-| 2 | global seed | fixed |
+| 2 | SHA-256 global seed | fixed |
 | 3 | stock RNG | variable (stores the exact elapsed sum) |
-| 4 | global seed | variable (stores the exact elapsed sum) |
+| 4 | SHA-256 global seed | variable (stores the exact elapsed sum) |
+| 5 | Philox global seed | fixed |
+| 6 | Philox global seed | variable (stores the exact elapsed sum) |
 
 The nested ES record uses schema 1 for CIC and 2 for TSC. Collisional EMPIC
 uses the same payload numbering.
