@@ -558,6 +558,7 @@ The schema number is the sum of a base and offsets:
 | [finite RF launch energy](RAYCON_ANNULUS_HEATING.md#finite-launch-reservoir) | +112 |
 | Nonzero `Z0` or `vertical_shift`, with zero `radial_shift` | +224 |
 | Nonzero `radial_shift`, with either vertical setting | +448 |
+| [Raycon opening-profile feedback](RAYCON_ANNULUS_HEATING.md#feedback-from-the-accepted-electron-profiles) | +672 |
 
 Shifted raw checkpoints and archives bind the represented offsets, elongation
 and mapped metric. Checkpoints with zero radial shift retain their previous

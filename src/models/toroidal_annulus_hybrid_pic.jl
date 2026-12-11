@@ -89,7 +89,7 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F,P<:Tuple}
     const beta::NTuple{3,Array{T,3}}
     const fields::F
     const pressure_reservoir::P
-    const rf_heating::Union{Nothing,_AnnulusRFHeat{T}}
+    const rf_heating::Union{Nothing,_AnnulusRFSource{T}}
     const material::Union{Nothing,_TAHMaterialPolicy{T}}
     const div_rtol::T
     const div_atol::T
@@ -113,6 +113,7 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F,P<:Tuple}
     rk_defect::_CompositeQ
     rf_elapsed::_CompositeQ
     rf_opening::T
+    rf_feedback::Union{Nothing,_TAHRFFeedbackPhase}
     last_report::Union{Nothing,ToroidalAnnulusStepReport{T},_TAHMaterialReport{T}}
     last_endpoint::Union{Nothing,ToroidalAnnulusStageReport{T}}
     _busy::Threads.Atomic{Bool}
@@ -124,7 +125,7 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F,P<:Tuple}
         beta::NTuple{3,Array{T,3}},
         fields::F,
         pressure_reservoir::P,
-        rf_heating::Union{Nothing,_AnnulusRFHeat{T}},
+        rf_heating::Union{Nothing,_AnnulusRFSource{T}},
         material::Union{Nothing,_TAHMaterialPolicy{T}},
         div_rtol::T,
         div_atol::T,
@@ -148,6 +149,7 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F,P<:Tuple}
         rk_defect::_CompositeQ,
         rf_elapsed::_CompositeQ,
         rf_opening::T,
+        rf_feedback::Union{Nothing,_TAHRFFeedbackPhase},
         last_report::Union{Nothing,ToroidalAnnulusStepReport{T},_TAHMaterialReport{T}},
         last_endpoint::Union{Nothing,ToroidalAnnulusStageReport{T}},
         busy::Threads.Atomic{Bool},
@@ -183,6 +185,7 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F,P<:Tuple}
             rk_defect,
             rf_elapsed,
             rf_opening,
+            rf_feedback,
             last_report,
             last_endpoint,
             busy,
@@ -365,7 +368,16 @@ function _tah_owned_arrays(st)
         st._components,
     ]
     if st.rf_heating !== nothing
-        push!(arrays, st.rf_heating.density, st._configuration.rf_heating.density)
+        if _tah_rf_feedback(st)
+            reference_projection = st._configuration.rf_heating.projection
+            push!(arrays, st.rf_heating.projection, reference_projection)
+            append!(arrays, st.rf_heating.projection)
+            append!(arrays, reference_projection)
+            push!(arrays, st.rf_feedback.samples)
+            st.rf_feedback.density === nothing || push!(arrays, st.rf_feedback.density)
+        else
+            push!(arrays, st.rf_heating.density, st._configuration.rf_heating.density)
+        end
         envelope = st.rf_heating.envelope
         if envelope !== nothing
             reference = st._configuration.rf_heating.envelope
@@ -421,6 +433,8 @@ end
 
 function _tah_storage(st::ToroidalAnnulusHybridPIC{T}, species; values = true) where {T}
     _tah_geometry(st.mesh)
+    _tah_rf_feedback(st) == (st.rf_feedback isa _TAHRFFeedbackPhase) ||
+        throw(ArgumentError("annular RF feedback phase differs from its source"))
     species isa AbstractVector || throw(ArgumentError("annular species must be ordered"))
     Base.require_one_based_indexing(species)
     length(species) ==
@@ -703,6 +717,7 @@ function ToroidalAnnulusHybridPIC(
             z,
             z,
             zero(T),
+            _tah_rf_initial_feedback(heat),
             nothing,
             nothing,
             Threads.Atomic{Bool}(false),
@@ -784,7 +799,7 @@ function _tah_affine!(destination, original, rates, affine, components)
     return nothing
 end
 
-# One RF gain serves all four stages; see `_tah_rf_step_gain`.
+# All four stages use the same prescribed gain or prepared feedback load.
 function _tah_rk4_stages!(st, h, rf_gain)
     w = st.work
     components = st.material === nothing ? (:x, :v) : (:v,)
@@ -956,6 +971,7 @@ function _tah_phase(
     endpoint,
     rf_elapsed;
     rf_opening,
+    rf_feedback = st.rf_feedback,
     material_history = nothing,
 )
     T = eltype(st.beta[1])
@@ -981,6 +997,7 @@ function _tah_phase(
         endpoint isa ToroidalAnnulusStageReport{T} ||
         throw(ArgumentError("annular synchronous phase/accounting is invalid"))
     _tah_rf_phase(st, time, count, h, rf_elapsed, rf_opening)
+    _tah_rf_feedback_validate(st, rf_feedback, time, count, h, rf_elapsed, rf_opening)
     _tah_report_valid(endpoint)
     isequal(endpoint.dt, h) ||
         throw(ArgumentError("annular endpoint duration differs from completed interval"))
@@ -1101,6 +1118,7 @@ function _tah_publish!(
     endpoint,
     rf_elapsed;
     rf_opening,
+    rf_feedback = st.rf_feedback,
     provenance = false,
     material_history = nothing,
 )
@@ -1124,6 +1142,7 @@ function _tah_publish!(
     st.initial_energy, st.outward_work, st.controller_work = initial, outward, controller
     st.stage_defect, st.rk_defect = defect, rk
     st.rf_elapsed, st.rf_opening = rf_elapsed, rf_opening
+    st.rf_feedback = rf_feedback
     st.material === nothing || (st.material.history = material_history)
     st.last_report, st.last_endpoint = report, endpoint
     st.initialized = true
@@ -1138,6 +1157,7 @@ function init!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector = st.own
         _tah_wrap!(st.work.endpoint)
         material_history = _tah_material_start!(st, st.work.endpoint)
         z = zero(_CompositeQ)
+        rf_feedback = _tah_rf_initial_feedback(st.rf_heating)
         endpoint = _tah_rhs!(
             st.work.endpoint_rate,
             st,
@@ -1168,6 +1188,7 @@ function init!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector = st.own
             endpoint,
             z;
             rf_opening = zero(T),
+            rf_feedback,
             material_history,
         )
         _tah_storage(st, species)
@@ -1187,6 +1208,7 @@ function init!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector = st.own
             endpoint,
             z;
             rf_opening = zero(T),
+            rf_feedback,
             material_history,
         )
     finally
@@ -1211,7 +1233,7 @@ function step!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector, dt::Rea
         w = st.work
         rf_opening = _tah_rf_next_opening(st, st.time)
         rf_elapsed = _tah_rf_next_elapsed(st, h)
-        rf_gain = _tah_rf_step_gain(st, time, h, rf_elapsed)
+        rf_gain, rf_feedback = _tah_rf_step_control(st, time, h, rf_elapsed, rf_opening)
         before = _tah_reservoirs(st, species, st.beta, st.fields.pe)
         _tah_copy!(w.old, species, st.beta, st.fields.pe)
         stages = _tah_rk4_stages!(st, h, rf_gain)
@@ -1239,6 +1261,7 @@ function step!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector, dt::Rea
             endpoint,
             rf_elapsed;
             rf_opening,
+            rf_feedback,
         )
         _tah_storage(st, species)
         return _tah_publish!(
@@ -1257,6 +1280,7 @@ function step!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector, dt::Rea
             endpoint,
             rf_elapsed;
             rf_opening,
+            rf_feedback,
         )
     finally
         _tah_release(st)

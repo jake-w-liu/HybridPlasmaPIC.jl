@@ -11,6 +11,34 @@ struct _AnnulusRFHeat{T}
     exposure_limit::Union{Nothing,_CompositeQ}
 end
 
+struct _AnnulusRFFeedback{T}
+    geometry::NamedTuple
+    electron_species::Int
+    electron_power::_CompositeQ
+    envelope::Union{Nothing,_AntennaLinearEnvelope{_CompositeQ}}
+    exposure_limit::Union{Nothing,_CompositeQ}
+    ray::NamedTuple
+    projection::Vector{Vector{Pair{CartesianIndex{2},_CompositeQ}}}
+end
+
+const _AnnulusRFSource{T} = Union{_AnnulusRFHeat{T},_AnnulusRFFeedback{T}}
+const _TAHRFPartition = NTuple{3,_CompositeQ}
+
+# The three entries are in-annulus absorption, outside absorption and
+# unabsorbed launch residual. Opening and total contain accumulated energy.
+struct _TAHRFFeedbackPhase
+    samples::Vector{NTuple{2,Float64}}
+    density::Union{Nothing,Matrix{_CompositeQ}}
+    power::_TAHRFPartition
+    opening::_TAHRFPartition
+    total::_TAHRFPartition
+end
+
+struct _TAHRFFeedbackLoad
+    density::Matrix{_CompositeQ}
+    gain::_CompositeQ
+end
+
 const _TAH_RF_ENVELOPE_OWNER = "Raycon annulus power envelope"
 
 _tah_rf_envelope(::Nothing, ::Type) = nothing
@@ -49,7 +77,7 @@ function _tah_rf_geometry(mesh)
     return merge(geometry, (; radial_shift = mesh.radial_shift))
 end
 
-function _tah_rf_config(heat)
+function _tah_rf_config(heat::_AnnulusRFHeat)
     config = (
         policy = :axisymmetric_raycon_electron_power_v1,
         electron_species = heat.electron_species,
@@ -72,6 +100,28 @@ function _tah_rf_config(heat)
     return merge(config, (launch_energy = limit * heat.electron_power,))
 end
 
+function _tah_rf_config(heat::_AnnulusRFFeedback)
+    config = (
+        policy = :raycon_opening_surface_feedback_v1,
+        electron_species = heat.electron_species,
+        electron_power = heat.electron_power,
+        ray = heat.ray,
+        projection = heat.projection,
+    )
+    envelope = heat.envelope
+    envelope === nothing ||
+        (config = merge(config, (envelope = (times = envelope.times, gains = envelope.gains),)))
+    limit = heat.exposure_limit
+    return limit === nothing ? config : merge(config, (launch_energy = limit * heat.electron_power,))
+end
+
+function _tah_rf_integrated_power(mesh, density)
+    return mesh.n[3] * sum(
+        density[I] * _tah_volume(mesh, CartesianIndex(I[1], I[2], 1)) for
+        I in CartesianIndices(density)
+    )
+end
+
 _tah_rf_bind_envelope(::Nothing) = nothing
 
 function _tah_rf_bind_envelope(envelope::_AntennaLinearEnvelope{_CompositeQ})
@@ -88,6 +138,9 @@ end
 
 function _tah_rf_bind(mesh::ToroidalAnnulusGrid{T}, heat) where {T}
     heat === nothing && return nothing
+    if heat isa _AnnulusRFFeedback{T}
+        return _tah_rf_bind_feedback(mesh, heat)
+    end
     heat isa _AnnulusRFHeat{T} && isequal(heat.geometry, _tah_rf_geometry(mesh)) ||
         throw(ArgumentError("RF heating requires its original annular mesh and precision"))
     size(heat.density) == (mesh.n[1], mesh.n[2]) &&
@@ -96,11 +149,7 @@ function _tah_rf_bind(mesh::ToroidalAnnulusGrid{T}, heat) where {T}
         _sce_q_finite(heat.annulus_power) &&
         0 <= heat.annulus_power <= heat.electron_power &&
         heat.electron_species > 0 || throw(ArgumentError("invalid annular RF power profile"))
-    actual =
-        mesh.n[3] * sum(
-            heat.density[I] * _tah_volume(mesh, CartesianIndex(I[1], I[2], 1)) for
-            I in CartesianIndices(heat.density)
-        )
+    actual = _tah_rf_integrated_power(mesh, heat.density)
     actual == heat.annulus_power || throw(ArgumentError("annular RF profile lost power"))
     _tah_rf_bind_envelope(heat.envelope)
     limit = heat.exposure_limit
@@ -109,6 +158,15 @@ function _tah_rf_bind(mesh::ToroidalAnnulusGrid{T}, heat) where {T}
             throw(ArgumentError("invalid annular RF launch reservoir"))
     end
     return deepcopy(heat)
+end
+
+_tah_rf_feedback(st) = st.rf_heating isa _AnnulusRFFeedback
+_tah_rf_zero_partition() = ntuple(_ -> zero(_CompositeQ), 3)
+_tah_rf_initial_feedback(heat) = nothing
+
+function _tah_rf_initial_feedback(heat::_AnnulusRFFeedback)
+    z = _tah_rf_zero_partition()
+    return _TAHRFFeedbackPhase(NTuple{2,Float64}[], nothing, z, z, z)
 end
 
 _tah_rf_schedule(st) = st.rf_heating === nothing ? nothing : st.rf_heating.envelope
@@ -157,7 +215,7 @@ end
 # Use the candidate's elapsed phase even before publication or during restore.
 function _tah_rf_instant_gain(st, time, elapsed)
     heat = st.rf_heating
-    heat === nothing && return nothing
+    heat isa _AnnulusRFHeat || return nothing
     limit = heat.exposure_limit
     if limit !== nothing && _tah_rf_delivered_exposure(heat, time, elapsed) == limit
         return zero(_CompositeQ)
@@ -166,6 +224,77 @@ function _tah_rf_instant_gain(st, time, elapsed)
     envelope === nothing && return nothing
     return _tah_rf_envelope_gain(envelope, time)
 end
+
+function _tah_rf_interval_exposure(heat, time, h, elapsed, opening)
+    opening_elapsed = heat.envelope === nothing ? elapsed - _exact_rational(h) : elapsed
+    return _tah_rf_delivered_exposure(heat, time, elapsed) -
+           _tah_rf_delivered_exposure(heat, opening, opening_elapsed)
+end
+
+function _tah_rf_feedback_validate(st, phase, time, count, h, elapsed, opening)
+    if !_tah_rf_feedback(st)
+        phase === nothing || throw(ArgumentError("unexpected annular RF feedback phase"))
+        return nothing
+    end
+    phase isa _TAHRFFeedbackPhase ||
+        throw(ArgumentError("annular RF feedback phase has incorrect storage"))
+    heat = st.rf_heating
+    exposure = _tah_rf_interval_exposure(heat, time, h, elapsed, opening)
+    launched_energy = heat.electron_power * _tah_rf_delivered_exposure(heat, time, elapsed)
+    all(q -> _sce_q_finite(q) && q >= 0, (phase.power..., phase.opening..., phase.total...)) &&
+        exposure >= 0 &&
+        phase.total == map((before, power) -> before + exposure * power, phase.opening, phase.power) &&
+        sum(phase.total) == launched_energy &&
+        (count > 1 || all(iszero, phase.opening)) ||
+        throw(ArgumentError("annular RF feedback energy partition differs from its launch"))
+    if iszero(exposure)
+        isempty(phase.samples) && phase.density === nothing && all(iszero, phase.power) ||
+            throw(ArgumentError("inactive annular RF feedback phase carries a trace"))
+        return nothing
+    end
+    length(phase.samples) == length(heat.projection) &&
+        all(pair -> all(x -> isfinite(x) && x > 0, pair), phase.samples) &&
+        sum(phase.power) == heat.electron_power ||
+        throw(ArgumentError("annular RF feedback samples or gain-one power differ"))
+    density = phase.density
+    density !== nothing && size(density) == (st.mesh.n[1], st.mesh.n[2]) &&
+        all(q -> _sce_q_finite(q) && q >= 0, density) &&
+        _tah_rf_integrated_power(st.mesh, density) == phase.power[1] ||
+        throw(ArgumentError("annular RF feedback profile lost absorbed power"))
+    return nothing
+end
+
+function _tah_rf_step_control(st, time, h, elapsed, opening)
+    _tah_rf_feedback(st) ||
+        return (_tah_rf_step_gain(st, time, h, elapsed), nothing)
+    previous = st.rf_feedback.total
+    exposure = _tah_rf_interval_exposure(st.rf_heating, time, h, elapsed, opening)
+    if iszero(exposure)
+        inactive = _TAHRFFeedbackPhase(
+            NTuple{2,Float64}[], nothing, _tah_rf_zero_partition(), previous, previous,
+        )
+        return nothing, inactive
+    end
+    exposure > 0 || throw(ArgumentError("annular RF feedback exposure cannot decrease"))
+    # The readiness refresh has just rebuilt n from the accepted owners.
+    samples = _tah_rf_sample_feedback(st.rf_heating, st.work.fields.n, st._committed.pe)
+    density, power = _tah_rf_trace_feedback(st.mesh, st.rf_heating, samples)
+    total = map((before, amount) -> before + exposure * amount, previous, power)
+    phase = _TAHRFFeedbackPhase(samples, density, power, previous, total)
+    load = iszero(power[1]) ? nothing : _TAHRFFeedbackLoad(density, exposure / _exact_rational(h))
+    return load, phase
+end
+
+function _tah_rf_pressure_source(st, gain, thermal_factor)
+    heat = st.rf_heating
+    heat isa _AnnulusRFHeat || return (nothing, thermal_factor)
+    factor = gain === nothing ? thermal_factor : thermal_factor * gain
+    density = iszero(heat.annulus_power) || iszero(factor) ? nothing : heat.density
+    return density, factor
+end
+
+_tah_rf_pressure_source(st, load::_TAHRFFeedbackLoad, thermal_factor) =
+    (load.density, thermal_factor * load.gain)
 
 function _tah_rf_phase(st, time, step, h, elapsed, opening)
     elapsed isa _CompositeQ && _sce_q_finite(elapsed) ||

@@ -182,6 +182,9 @@ function toroidal_annulus_diagnostics(
         end
         heat = st.rf_heating
         heat === nothing && return result
+        if _tah_rf_feedback(st)
+            return merge(result, (rf_heating = deepcopy(_tah_rf_feedback_diagnostics(st)),))
+        end
         outside = heat.electron_power - heat.annulus_power
         envelope = heat.envelope
         limit = heat.exposure_limit
@@ -237,4 +240,41 @@ function toroidal_annulus_diagnostics(
     finally
         _tah_release(st)
     end
+end
+
+function _tah_rf_feedback_diagnostics(st)
+    heat, phase = st.rf_heating, st.rf_feedback
+    recent = map(-, phase.total, phase.opening)
+    cumulative_debit = sum(phase.total)
+    report = (
+        electron_species = heat.electron_species,
+        gain_one_launch_power = heat.electron_power,
+        flux_surfaces = heat.ray.labels,
+        opening_density_and_temperature = phase.samples,
+        gain_one_power_density = phase.density,
+        last_work = recent[1],
+        cumulative_work = phase.total[1],
+        last_outside_absorbed_energy = recent[2],
+        cumulative_outside_absorbed_energy = phase.total[2],
+        last_unabsorbed_residual = recent[3],
+        cumulative_unabsorbed_residual = phase.total[3],
+        last_launch_energy = sum(recent),
+        cumulative_launch_energy = cumulative_debit,
+        last_stage_defect = st.last_report === nothing ? zero(_CompositeQ) :
+                            st.last_report.stage_defect - recent[1],
+        cumulative_stage_defect = st.stage_defect - phase.total[1],
+    )
+    envelope = heat.envelope
+    envelope === nothing ||
+        (report = merge(report, (envelope = (times = envelope.times, gains = envelope.gains),)))
+    limit = heat.exposure_limit
+    limit === nothing && return report
+    initial = limit * heat.electron_power
+    reservoir = (
+        initial_energy = initial,
+        remaining_energy = initial - cumulative_debit,
+        last_debit = sum(recent),
+        cumulative_debit = cumulative_debit,
+    )
+    return merge(report, (launch_reservoir = reservoir,))
 end

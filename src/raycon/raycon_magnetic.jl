@@ -492,5 +492,25 @@ function plasma_profiles(prob::RayconProblem, sflx::Real)
         n[k] = prob.n0[k] * p^prob.nb[k]
         T[k] = prob.t0[k] * pt^prob.nb[k]
     end
+    profile = prob.electron_profile
+    if profile !== nothing && first(profile.s) < s < last(profile.s)
+        k = profile.species
+        i = searchsortedlast(profile.s, s)
+        h = profile.s[i+1] - profile.s[i]
+        t = (s - profile.s[i]) / h
+        # Quintic interpolation leaves both correction derivatives zero at
+        # the knots and joins the prescribed exterior with C² regularity.
+        weight = t^3 * (10 + t * (-15 + 6t))
+        nd = profile.log_density_gain[i+1] - profile.log_density_gain[i]
+        td = profile.log_temperature_gain[i+1] - profile.log_temperature_gain[i]
+        density_log_gain = profile.log_density_gain[i] + weight * nd
+        temperature_log_gain = profile.log_temperature_gain[i] + weight * td
+        dLNnds[k] += (30 * (t * (1 - t))^2 / h) * nd
+        dLNnds2[k] += ((60 * t * (1 - t) * (1 - 2t) / h) / h) * nd
+        n[k] = exp(log(prob.n0[k]) + prob.nb[k] * log(1 - s^2 * prob.na[k]) + density_log_gain)
+        T[k] = exp(log(prob.t0[k]) + prob.nb[k] * log(1 - s^2 * prob.ta[k]) + temperature_log_gain)
+        all(isfinite, (n[k], T[k], dLNnds[k], dLNnds2[k])) && n[k] > 0 && T[k] > 0 ||
+            throw(ArgumentError("Raycon coupled electron profile is outside its represented range"))
+    end
     return (; n, T, dLNnds, dLNnds2)
 end

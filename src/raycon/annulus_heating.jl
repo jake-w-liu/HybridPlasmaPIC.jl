@@ -32,7 +32,7 @@ end
     raycon_annulus_heating(mesh, prob, normalized_trace; electron_species, electron_power,
         power_envelope=nothing, launch_energy=nothing)
     raycon_annulus_heating(mesh, units, prob; electron_species, electron_power,
-        power_envelope=nothing, launch_energy=nothing, launch...)
+        power_envelope=nothing, launch_energy=nothing, feedback=nothing, launch...)
 
 Prepare a fixed axisymmetric RF source for `ToroidalAnnulusHybridPIC(...; rf_heating)`.
 Supply a completed normalized `Raycon.trace_rays(units, prob; amplitude=true, ...)`
@@ -50,6 +50,12 @@ zero outside the knots. `electron_power` remains the power at gain one.
 channel, including absorption outside the annulus. A nonnegative capacity
 rounds to the mesh precision. Both destinations keep their original share
 until the reservoir runs out, after which the source is off.
+
+Pass `feedback=(flux_surfaces=..., blend_span=..., poloidal_samples=...,
+deposition_scale=...)` with the units and launch method to trace from
+the accepted opening electron profiles. In this mode `electron_power`
+is the managed launch power. See `docs/RAYCON_ANNULUS_HEATING.md` for the
+calibration, geometric coverage and exact partition.
 """
 function raycon_annulus_heating(
     mesh::ToroidalAnnulusGrid{T},
@@ -66,6 +72,23 @@ function raycon_annulus_heating(
         throw(ArgumentError("Raycon electron_species must select a negative-charge channel"))
     calibrated = _tah_initial_scalar("Raycon electron_power", electron_power, T; positive = true)
     capacity = _tah_rf_launch_energy(launch_energy, T)
+    power, total, mapped = _tah_ray_absorption(mesh, prob, normalized_trace, electron_species)
+    total > 0 || throw(ArgumentError("Raycon electron channel has no positive deposited history"))
+    calibrated_power = _exact_rational(calibrated)
+    scale = calibrated_power / total
+    _tah_ray_power_density!(power, mesh, scale)
+    return _AnnulusRFHeat{T}(
+        _tah_rf_geometry(mesh),
+        power,
+        Int(electron_species),
+        calibrated_power,
+        mapped * scale,
+        envelope,
+        capacity === nothing ? nothing : capacity / calibrated_power,
+    )
+end
+
+function _tah_ray_absorption(mesh, prob, normalized_trace, electron_species)
     hasproperty(normalized_trace, :rays) && hasproperty(normalized_trace, :amplitude) ||
         throw(ArgumentError("RF heating requires normalized Raycon rays with amplitude transport"))
     rays = get(normalized_trace, :rays, nothing)
@@ -110,23 +133,16 @@ function raycon_annulus_heating(
             _tah_ray_midpoint!(power, mesh, R, Z, change) && (mapped += change)
         end
     end
-    total > 0 || throw(ArgumentError("Raycon electron channel has no positive deposited history"))
     sum(power) == mapped || throw(ArgumentError("Raycon annular CIC weights lost power"))
-    calibrated_power = Q(calibrated)
-    scale = calibrated_power / total
+    return power, total, mapped
+end
+
+function _tah_ray_power_density!(power, mesh, scale)
     for I in CartesianIndices(power)
         ring_volume = mesh.n[3] * _tah_volume(mesh, CartesianIndex(I[1], I[2], 1))
         power[I] *= scale / ring_volume
     end
-    return _AnnulusRFHeat{T}(
-        _tah_rf_geometry(mesh),
-        power,
-        Int(electron_species),
-        calibrated_power,
-        mapped * scale,
-        envelope,
-        capacity === nothing ? nothing : capacity / calibrated_power,
-    )
+    return power
 end
 
 function raycon_annulus_heating(
@@ -137,8 +153,15 @@ function raycon_annulus_heating(
     electron_power::Real,
     power_envelope = nothing,
     launch_energy = nothing,
+    feedback = nothing,
     launch...,
 ) where {T}
+    if feedback !== nothing
+        return _tah_raycon_feedback(
+            mesh, units, prob, feedback, (; launch...);
+            electron_species, electron_power, power_envelope, launch_energy,
+        )
+    end
     # Validate the prescribed power and reservoir before starting a trace.
     _tah_initial_scalar("Raycon electron_power", electron_power, T; positive = true)
     _tah_rf_envelope(power_envelope, T)
@@ -154,3 +177,5 @@ function raycon_annulus_heating(
         launch_energy,
     )
 end
+
+include("annulus_feedback.jl")

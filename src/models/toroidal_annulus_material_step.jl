@@ -978,11 +978,11 @@ end
 function _tah_material_advance!(st, species, h, time, count)
     w = st.work
     half = _tah_material_half_time(h)
-    # Both halves integrate the same gain and 2*half == h exactly, so their
+    # Both halves integrate the same RF load and 2*half == h exactly, so their
     # combined RF work matches the delivered exposure over the full step.
     rf_opening = _tah_rf_next_opening(st, st.time)
     rf_elapsed = _tah_rf_next_elapsed(st, h)
-    rf_gain = _tah_rf_step_gain(st, time, h, rf_elapsed)
+    rf_gain, rf_feedback = _tah_rf_step_control(st, time, h, rf_elapsed, rf_opening)
     before = _tah_reservoirs(st, species, st.beta, st.fields.pe)
     _tah_copy!(w.old, species, st.beta, st.fields.pe)
     first = _tah_rk4_stages!(st, half, rf_gain)
@@ -1015,6 +1015,7 @@ function _tah_material_advance!(st, species, h, time, count)
         endpoint,
         rf_elapsed;
         rf_opening,
+        rf_feedback,
         material_history = history,
     )
     _tah_storage(st, species)
@@ -1034,6 +1035,7 @@ function _tah_material_advance!(st, species, h, time, count)
         endpoint,
         rf_elapsed;
         rf_opening,
+        rf_feedback,
         material_history = history,
     )
 end

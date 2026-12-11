@@ -337,11 +337,7 @@ function _tah_prepare_fields!(st, stage, rate, h::T, rf_gain) where {T}
     assembly = zero(_CompositeQ)
     gamma = Q(st.closure.γ)
     thermal_factor = gamma - 1
-    rf_pressure_gain = rf_gain === nothing ? thermal_factor : thermal_factor * rf_gain
-    heat = st.rf_heating
-    if heat !== nothing && (iszero(heat.annulus_power) || iszero(rf_pressure_gain))
-        heat = nothing
-    end
+    rf_density, rf_pressure_gain = _tah_rf_pressure_source(st, rf_gain, thermal_factor)
     for I in CartesianIndices(f.n)
         _, J = _tah_metric(mesh, I)
         w.divue[I] = _tah_round(T, Q(w.divue[I]) / J, "annular electron divergence")
@@ -359,8 +355,8 @@ function _tah_prepare_fields!(st, stage, rate, h::T, rf_gain) where {T}
         Q(h) * frequency <= 1 ||
             throw(ArgumentError("annular h*nu exceeds the SAT-only relaxation bound"))
         complete = raw + source
-        if heat !== nothing
-            complete += rf_pressure_gain * heat.density[I[1], I[2]]
+        if rf_density !== nothing
+            complete += rf_pressure_gain * rf_density[I[1], I[2]]
         end
         rate.pe[I] =
             _tah_round(T, complete, "annular complete pressure rate"; preserve_nonzero = true)

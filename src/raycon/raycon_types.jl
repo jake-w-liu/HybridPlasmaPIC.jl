@@ -44,6 +44,13 @@ end
 "minor-radius scale `ρ_a = elong·iaspr·r0` used to bracket flux-surface roots (mapFlux.m)"
 rho_edge(eq::SolovevEquilibrium) = eq.elong * eq.iaspr * eq.r0
 
+struct _RayElectronProfile
+    species::Int
+    s::Vector{Float64}
+    log_density_gain::Vector{Float64}
+    log_temperature_gain::Vector{Float64}
+end
+
 """
     RayconProblem(; eq, amass, acharge, n0, na, nb, t0, ta, tb, freq, kphi,
                     model=:cld2x2, cnst=RayconConstants())
@@ -72,6 +79,17 @@ struct RayconProblem
     omega::Float64
     kphi::Float64
     model::Symbol
+    electron_profile::Union{Nothing,_RayElectronProfile}
+end
+
+RayconProblem(cnst, eq, amass, acharge, n0, na, nb, t0, ta, tb, freq, omega, kphi, model) =
+    RayconProblem(cnst, eq, amass, acharge, n0, na, nb, t0, ta, tb, freq, omega, kphi, model, nothing)
+
+function _with_electron_profile(prob::RayconProblem, profile::_RayElectronProfile)
+    return RayconProblem(
+        prob.cnst, prob.eq, prob.amass, prob.acharge, prob.n0, prob.na, prob.nb, prob.t0,
+        prob.ta, prob.tb, prob.freq, prob.omega, prob.kphi, prob.model, profile,
+    )
 end
 
 function RayconProblem(;

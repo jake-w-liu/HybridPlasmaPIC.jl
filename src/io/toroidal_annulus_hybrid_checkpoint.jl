@@ -33,6 +33,8 @@ const _TAH_SHIFTED_SCHEMA_OFFSET = 224
 # Radially displaced surfaces have separate major-radius centers and use a
 # disjoint range even when the vertical offset is zero.
 const _TAH_RADIAL_SHIFT_SCHEMA_OFFSET = 448
+# The prior combinations occupy at most schemas 1:672.
+const _TAH_RF_FEEDBACK_SCHEMA_OFFSET = 672
 const _TAH_PARTICLE_KEYS = (:x, :v, :weight, :id, :tag, :q, :m)
 
 function _tah_checkpoint_schema(st)
@@ -47,6 +49,7 @@ function _tah_checkpoint_schema(st)
     elseif _tah_vertically_shifted(st.mesh)
         base += _TAH_SHIFTED_SCHEMA_OFFSET
     end
+    _tah_rf_feedback(st) && (base += _TAH_RF_FEEDBACK_SCHEMA_OFFSET)
     _tah_profiled_pressure(st) && (base += 28)
     mixed = _tah_mixed_walls(st)
     mixed === nothing || return base + (_tah_mixed_rotating(mixed) ? 24 : 20)
@@ -97,6 +100,13 @@ function _tah_checkpoint_arrays(saved, populations)
         push!(arrays, saved.material_history.phases)
         append!(arrays, saved.material_history.phases)
         saved.last_report === nothing || push!(arrays, saved.last_report.events)
+    end
+    if haskey(saved, :rf_feedback)
+        projection = saved.configuration.rf_heating.projection
+        push!(arrays, projection, saved.rf_feedback.samples)
+        append!(arrays, projection)
+        density = saved.rf_feedback.density
+        density === nothing || push!(arrays, density)
     end
     return arrays
 end
@@ -150,6 +160,8 @@ function _tah_checkpoint_layout(saved, st::ToroidalAnnulusHybridPIC{T}) where {T
     material = st.material !== nothing
     phase_keys = rf ? _TAH_RF_CHECKPOINT_KEYS : _TAH_CHECKPOINT_KEYS
     scheduled && (phase_keys = _TAH_SCHEDULED_RF_CHECKPOINT_KEYS)
+    feedback = _tah_rf_feedback(st)
+    feedback && (phase_keys = (phase_keys..., :rf_feedback))
     _tah_checkpoint_keys(saved, material ? (phase_keys..., :material_history) : phase_keys)
     saved.integrator === :toroidal_annulus_hybrid &&
         saved.schema === _tah_checkpoint_schema(st) &&
@@ -163,6 +175,8 @@ function _tah_checkpoint_layout(saved, st::ToroidalAnnulusHybridPIC{T}) where {T
     report_type = _tah_material_report_type(st, T)
     (!scheduled || saved.rf_opening isa T) ||
         throw(ArgumentError("annular checkpoint RF opening time precision differs"))
+    (!feedback || saved.rf_feedback isa _TAHRFFeedbackPhase) ||
+        throw(ArgumentError("annular checkpoint RF feedback phase differs"))
     saved.time isa T &&
         saved.step isa Int &&
         saved.last_dt isa T &&
@@ -242,6 +256,7 @@ function _tah_validate_checkpoint_locked(saved, st::ToroidalAnnulusHybridPIC{T})
         saved.last_endpoint,
         rf_elapsed;
         rf_opening = get(saved, :rf_opening, zero(T)),
+        rf_feedback = get(saved, :rf_feedback, nothing),
         material_history = get(saved, :material_history, nothing),
     )
     if st.material !== nothing && saved.last_report !== nothing
@@ -305,6 +320,7 @@ function _tah_checkpoint_snapshot_locked(st::ToroidalAnnulusHybridPIC, species)
     )
     rf && (state = merge(state, (rf_elapsed = st.rf_elapsed,)))
     _tah_rf_schedule(st) === nothing || (state = merge(state, (rf_opening = st.rf_opening,)))
+    _tah_rf_feedback(st) && (state = merge(state, (rf_feedback = st.rf_feedback,)))
     st.material === nothing || (state = merge(state, (material_history = st.material.history,)))
     return deepcopy(state)
 end
@@ -319,6 +335,9 @@ function _tah_restore_checkpoint_locked!(
     _tah_checkpoint_layout(incoming, st)
     saved = deepcopy(incoming)
     stage = _tah_validate_checkpoint_locked(saved, st)
+    if _tah_rf_feedback(st)
+        _tah_rf_feedback_replay(st.mesh, st.rf_heating, saved.rf_feedback)
+    end
     return _tah_publish!(
         st,
         stage,
@@ -335,6 +354,7 @@ function _tah_restore_checkpoint_locked!(
         saved.last_endpoint,
         get(saved, :rf_elapsed, zero(_CompositeQ));
         rf_opening = get(saved, :rf_opening, zero(T)),
+        rf_feedback = get(saved, :rf_feedback, nothing),
         provenance = true,
         material_history = get(saved, :material_history, nothing),
     )

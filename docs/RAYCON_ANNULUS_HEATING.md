@@ -1,7 +1,7 @@
 # Raycon electron heating in the toroidal annulus
 
-`raycon_annulus_heating` turns a completed [Raycon](RAY_TRACING.md#raycon-tokamak-mode-conversion)
-absorption history into a fixed electron heating profile for
+`raycon_annulus_heating` applies fixed or opening-profile-dependent
+[Raycon](RAY_TRACING.md#raycon-tokamak-mode-conversion) electron heating to
 [ToroidalAnnulusHybridPIC](TOROIDAL_ANNULUS_HYBRID.md). Build the Raycon
 problem and the hybrid mesh from the same `PlasmaUnits`; the annulus uses ion
 inertial lengths and inverse ion gyrofrequency.
@@ -21,7 +21,7 @@ electron_species, electron_power, s, theta, kr, kz, ...)`, runs the trace
 with `amplitude=true` itself. Precomputed histories must use the normalized
 (`d_i`) positions returned by the `PlasmaUnits` Raycon methods.
 
-## Power transfer
+## Fixed power profile
 
 - `electron_species` must select a negative-charge Raycon species.
 - Each ray must end with status `:end_of_span` or `:left_domain`, in both the
@@ -145,6 +145,63 @@ step leaves that phase and the reported launch balance unchanged. The
 finite-reservoir policy adds 112 to the ordinary RF schema, with or without
 a power envelope.
 
+## Feedback from the accepted electron profiles
+
+```julia
+rf = raycon_annulus_heating(mesh, units, problem;
+    electron_species=1, electron_power=launch_power,
+    feedback=(flux_surfaces=covered_surfaces, blend_span=(s_lo, s_hi),
+              poloidal_samples=64, deposition_scale=calibrated_scale),
+    launch_energy=capacity, s, theta, kr, kz)
+```
+
+Supply increasing Raycon Solovev flux labels strictly inside
+`blend_span`, which must lie in `(0,1]`. At each label the sampler maps the
+actual Solovev surface into the annulus, using the bound inertial length to
+convert the cylindrical coordinates. Every poloidal quadrature point must lie
+in the annulus. The weights are proportional to `R*rho/(ds/dρ)`, the
+axisymmetric volume measure per unit flux and poloidal angle. The samples
+combine these weights with annular CIC interpolation and the toroidal
+average. The annular charge-normalized number `n_e` supplies density and
+the ratio of surface-integrated `p_e` to surface-integrated `n_e` supplies
+the density-weighted temperature. Both samples must be positive.
+
+The selected species is the single singly charged negative species in the
+Raycon problem. Its sample values set multiplicative corrections to the
+prescribed profiles. Quintic interpolation of the logarithmic corrections
+joins the prescribed exterior with continuous first and second derivatives.
+The dispersion uses the corrected logarithmic density derivatives. The
+Solovev magnetic field, ion profiles and all antenna settings remain
+prescribed.
+
+`electron_power` in feedback mode is the managed launch power at unit gain.
+`deposition_scale` converts the Raycon deposition ledger, expressed in
+launch E² units, to a fraction of that power. Supply your calibrated
+conversion for the bound launch and focusing settings. A completed trace
+whose calibrated electron absorption exceeds the launch budget rejects.
+Every accepted debit is exactly the sum of heat absorbed in the mesh,
+absorption outside it, and the unabsorbed launch residual. The residual
+accounts for unallocated power in the ledger. It carries no trajectory or
+physical exit location. An optional finite reservoir keeps
+`initial_energy = remaining_energy + cumulative_debit`.
+
+A step with positive delivered exposure traces once from its accepted opening
+profiles. That map supplies every RK stage and both halves of a material
+step. The endpoint refresh excludes this split source. The next trace sees
+the newly accepted profiles. A step with zero delivered exposure skips the
+trace. A rejected trace or a rejected physical step leaves the accepted
+particles, fields and source ledger in place.
+
+Diagnostics report `opening_density_and_temperature` in m⁻³ and keV,
+`gain_one_power_density`, and the recent and cumulative work, outside
+absorption and unabsorbed residual. A raw or archive checkpoint retains
+the opening samples, latest map and exact ledger. Restore uses the same
+bound geometry, profile settings, units, calibration and launch context to
+replay that trace before publication. The feedback schema adds 672 to the
+corresponding fixed-source formula. Numerical convergence of the sampled
+profiles and split feedback remains to be qualified.
+
 Source: [`src/raycon/annulus_heating.jl`](../src/raycon/annulus_heating.jl),
+[`src/raycon/annulus_feedback.jl`](../src/raycon/annulus_feedback.jl),
 [`src/electrons/annulus_rf_heating.jl`](../src/electrons/annulus_rf_heating.jl).
 Tests: [`test/test_raycon_annulus_power_envelope.jl`](../test/test_raycon_annulus_power_envelope.jl).
