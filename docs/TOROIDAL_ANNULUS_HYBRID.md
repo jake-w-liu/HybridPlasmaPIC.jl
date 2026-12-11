@@ -2,7 +2,7 @@
 
 `ToroidalAnnulusHybridPIC` evolves full-f kinetic ions, primary magnetic flux
 and scalar electron pressure on a bounded toroidal annulus with circular,
-elongated, or displaced elliptical surfaces and a hollow inner boundary.
+elongated, displaced or triangular surfaces and a hollow inner boundary.
 Every classical RK4 stage
 deposits all populations and recomputes their common fields. Both radial faces
 are stationary equipotential electrical contacts with prescribed or finite
@@ -10,8 +10,10 @@ incoming electron-pressure reservoirs. Ions can be rejected at the walls (defaul
 reflected by specular, normal-restitution or diffuse thermal walls (optionally
 rotating), with an independent law on each face.
 
-A solid axis, closed electron thermal walls, boundary-qualified equilibria,
-general mesh import and distributed or device execution remain open.
+Axis-inclusive Hall evolution, closed electron thermal walls, boundary-qualified
+equilibria, general mesh import and distributed or device execution remain
+open. The scalar Poisson model provides a separate axisymmetric solid-axis
+path. [Solid-axis electrostatics](TOROIDAL_SOLID_POISSON.md)
 
 ## Setup and synchronous phase
 

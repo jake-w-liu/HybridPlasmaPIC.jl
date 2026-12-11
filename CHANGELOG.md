@@ -143,6 +143,10 @@ records which capabilities have test and CI evidence, and the
 
 #### Electrostatic PIC and ionization
 
+- Axisymmetric solid toroidal electrostatics uses a P1 meridian mesh with
+  one magnetic-axis vertex, conservative particle charge and an equipotential
+  wall with signed surface reaction. [Solid torus Poisson](docs/TOROIDAL_SOLID_POISSON.md)
+
 - Metal electrostatics applies a seeded velocity bath on device and records
   signed energy and momentum changes (schemas 3/4). [Metal electrostatics](docs/METAL_ELECTROSTATIC.md)
 

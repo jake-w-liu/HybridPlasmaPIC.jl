@@ -214,6 +214,9 @@ include("coupling/toroidal_annulus_hybrid_coupling.jl")
 include("fields/toroidal_annulus_hybrid_operators.jl")
 include("models/toroidal_annulus_hybrid_pic.jl")
 include("initial_conditions/toroidal_annulus_hybrid.jl")
+include("meshes/toroidal_solid_mesh.jl")
+include("coupling/toroidal_solid_particles.jl")
+include("fields/toroidal_solid_poisson.jl")
 
 # --- Diagnostics ---
 include("diagnostics/pressure_tensor.jl")
@@ -470,6 +473,8 @@ export toroidal_annulus_vacuum_flux, toroidal_annulus_diagnostics, read_toroidal
 export toroidal_annulus_contact, toroidal_annulus_specular_contact, toroidal_annulus_specular_drift
 export ToroidalAnnulusMaterialPhase,
     toroidal_annulus_material_phase, toroidal_annulus_material_stencil
+export ToroidalSolidGrid, toroidal_solid_topology, toroidal_solid_poisson!,
+    toroidal_solid_charge, toroidal_solid_gather, load_toroidal_solid_cold!
 export to_logical, load_sheared_uniform!, sheared_hybrid_diagnostics
 export ToroidalGrid,
     gridsize,
