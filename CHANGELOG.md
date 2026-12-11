@@ -124,6 +124,8 @@ records which capabilities have test and CI evidence, and the
 
 - Step preflight rejects positive intervals that round to an unchanged clock,
   including individual electromagnetic substeps.
+- Periodic electrostatic Poisson removes uniform background offsets when
+  their subtraction would round away density variation.
 - Periodic Poisson, Gauss and EMPIC current correction recover from
   range-sensitive transforms through scaled bands. Coupled controller schema 5
   opts into this range while schema 4 retains its work-replay policy. [EMPIC species](docs/EMPIC_SPECIES_IMPLEMENTATION.md)

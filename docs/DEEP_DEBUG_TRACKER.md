@@ -43,6 +43,16 @@ its order. This tracker does not.
 | PIC-005 | EMPIC continuity | Density subtraction, FFT materialization and residual arithmetic lose finite results near the floating-point range limits, in both the continuity diagnostic and the current correction. | [EMPIC species](EMPIC_SPECIES_IMPLEMENTATION.md); `_empic_correct_current!` in `src/models/full_pic.jl` | The diagnostic range repair (`1214234`) and bounded general recovery (`a15774cf`) are on main. The candidate adds planar recovery, guarded Poisson and Gauss transforms, and a bounded inverse for wide spectral denominators. Coupled schema 5 opts into these guards while schema 4 retains its original replay. Severe FFT cancellation on arbitrary grids and targeted runtime coverage remain open. |
 | ENERGY-004 | Energy diagnostics | Finite reservoirs whose exact sum is finite gave a NaN, infinite or zero `energy_budget` total. | [Evolving electrons](EVOLVING_ELECTRONS.md); `energy_budget` in `src/diagnostics/conservation.jl` | Component repairs are on `main`: kinetic `850fe46`, field `5df5c38`, CGL `63f2420` and inertia `ffdb522`. The source certifies the complete total before it keeps the ordinary sum. Open: resource acceptance, meaning unchanged ordinary allocations and a paired median latency ratio of at most 1.5. |
 
+### Uniform background in periodic Poisson solves
+
+On a four-cell grid with density `[1, 2, 1, 0]` and background `2^80`,
+each old Float64 subtraction rounds to the same value. The periodic Poisson
+solve then sees only DC even though the density contains the fundamental
+mode. The candidate keeps the native subtraction when it is exact and
+otherwise chooses an exact shift before the transform. Qualification should
+exercise both public scalar Poisson entry points and compare the fundamental
+electric field with `[1, 0, -1, 0] / k₁`.
+
 ### Represented clock follow-up
 
 The shared step preflight now rejects a positive interval that rounds to an

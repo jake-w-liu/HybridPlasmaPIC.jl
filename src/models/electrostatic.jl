@@ -274,13 +274,42 @@ function poisson_E!(es::ElectrostaticPIC)
     return es.E
 end
 
-function _em_poisson_background_input!(work, density, background, bounds)
+@inline function _em_background_subtraction_residual(background, value, charge)
+    # FastTwoSum's error term, with the larger operand first and the sum
+    # already stored. The caller has admitted nearest rounding and finite sums.
+    return abs(background) >= abs(value) ?
+           -value - (charge - background) :
+           background - (charge + value)
+end
+
+function _em_poisson_background_input!(work, density, background::T, bounds) where {T}
     sensitive = false
+    rounded = false
+    check_translation = !iszero(background) && _boris_accuracy_mode()
     @inbounds for I in eachindex(work, density)
         value = density[I]
         charge = background - value
         work[I] = charge
         sensitive |= _em_density_difference_sensitive(value, background, charge, bounds)
+        rounded |= check_translation && !sensitive && !rounded &&
+                   !iszero(_em_background_subtraction_residual(background, value, charge))
+    end
+    # A uniform background contributes only to DC. If its subtraction
+    # rounded, replace it with a reference whose subtraction is exact.
+    sensitive && return true
+    rounded || return false
+    lower, upper = extrema(density)
+    reference = if zero(T) < lower && upper / 2 <= lower
+        lower
+    elseif upper < zero(T) && upper <= lower / 2
+        upper
+    else
+        zero(T)
+    end
+    @inbounds for I in eachindex(work, density)
+        charge = reference - density[I]
+        work[I] = charge
+        sensitive |= _em_density_transform_lost_range(charge, bounds)
     end
     return sensitive
 end
