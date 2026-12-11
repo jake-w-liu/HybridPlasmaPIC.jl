@@ -362,15 +362,18 @@ function _sg_em_current!(em, st, velocity)
     return _sg_em_project!(em.current, em.current)
 end
 
+@inline function _sg_em_perpendicular_at(a, wx, wy, i, j, k, nx, ny)
+    center = 2a[i, j, k]
+    return wx * (center - a[mod1(i - 1, nx), j, k] - a[mod1(i + 1, nx), j, k]) +
+           wy * (center - a[i, mod1(j - 1, ny), k] - a[i, mod1(j + 1, ny), k])
+end
+
 function _sg_em_ampere!(em, st, skin)
     nx, ny, nz = st.g.n
     a, out = em.projected, em.action
     wx, wy = em.stiffness
     for k = 1:nz, j = 1:ny, i = 1:nx
-        center = 2a[i, j, k]
-        out[i, j, k] =
-            wx * (center - a[mod1(i - 1, nx), j, k] - a[mod1(i + 1, nx), j, k]) +
-            wy * (center - a[i, mod1(j - 1, ny), k] - a[i, mod1(j + 1, ny), k])
+        out[i, j, k] = _sg_em_perpendicular_at(a, wx, wy, i, j, k, nx, ny)
     end
     if skin
         Q = _exact_rational
@@ -421,6 +424,10 @@ function _sg_em_solve!(
     skin::Bool,
 ) where {T<:Union{Float32,Float64}}
     _sg_em_current!(em, st, velocity)
+    return _sg_em_solve_current!(em, st, skin)
+end
+
+function _sg_em_solve_current!(em::_SlabGyroEM{T}, st, skin) where {T<:Union{Float32,Float64}}
     source_norm = maximum(abs, em.current)
     if iszero(source_norm)
         fill!(em.trial_apar, zero(T))
@@ -495,14 +502,20 @@ function _sg_em_check_current!(st, velocity)
     return residual, tolerance, excluded
 end
 
-function _sg_em_receipt!(st, stage; report = true)
-    em, Q = st.electromagnetic, _exact_rational
+function _sg_em_gauge!(em, st)
+    Q = _exact_rational
     gauge = _sg_em_project!(em.projected, em.trial_apar)
     gauge_tolerance =
         Q(em.atol) / em.minimum_eigenvalue + Q(st.field_rtol) * maximum(abs, em.projected)
     gauge <= gauge_tolerance || throw(
         ArgumentError("gyrokinetic parallel vector potential failed its plane-mean gauge gate"),
     )
+    return gauge, gauge_tolerance
+end
+
+function _sg_em_receipt!(st, stage; report = true)
+    em, Q = st.electromagnetic, _exact_rational
+    gauge, gauge_tolerance = _sg_em_gauge!(em, st)
     _sg_em_mechanical!(st, stage)
     _sg_em_ampere!(em, st, false)
     _sg_em_check_current!(st, em.mechanical_exact)

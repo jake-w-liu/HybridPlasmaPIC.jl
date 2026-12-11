@@ -234,6 +234,7 @@ end
 
 include("slab_gyrokinetic_em.jl")
 include("slab_gyrokinetic_pairs.jl")
+include("slab_gyrokinetic_em_coupled_pairs.jl")
 
 """
     SlabGyrokineticPIC(g, populations; B0, Te=nothing, e=1, permittivity=nothing, nring=16,
@@ -264,6 +265,10 @@ exchanges canonical parallel velocities between equal-weight markers of one
 population whose exact nonzero ring rows agree. Add
 `pair_collision_weighting=:weighted` for a reversible weighted reflection
 of the parallel velocities that preserves the represented current.
+Use `pair_collision_law=:coupled_ring_parallel` to include distinct
+finite-Larmor rows in the same spatial cell. That law preserves weighted
+canonical momentum and checks the energy and reverse root of each proposed
+exchange using the self-consistent parallel vector potential.
 The weighted option also allows unequal positive weights within a population
 in the other constant and mirror guide pair laws. With a positive pair rate
 and an explicit Xoshiro, `pair_collision_populations=(i, j)` selects one interspecies
@@ -794,12 +799,13 @@ function SlabGyrokineticPIC(
     pair_collision_weighting in (:equal, :weighted) ||
         throw(ArgumentError("gyrocentre pair collision weighting must be :equal or :weighted"))
     weighted_pair = pair_collision_weighting === :weighted
-    pair_collision_law in (:default, :fixed_ring_parallel, :mirror_thermal) || throw(
+    pair_collision_law in (:default, :fixed_ring_parallel, :coupled_ring_parallel, :mirror_thermal) || throw(
         ArgumentError(
-            "gyrocentre pair law must be :default, :fixed_ring_parallel or :mirror_thermal",
+            "gyrocentre pair law must be :default, :fixed_ring_parallel, :coupled_ring_parallel or :mirror_thermal",
         ),
     )
-    parallel_exchange = pair_collision_law === :fixed_ring_parallel
+    coupled_exchange = pair_collision_law === :coupled_ring_parallel
+    parallel_exchange = pair_collision_law === :fixed_ring_parallel || coupled_exchange
     thermal_pair = pair_collision_law === :mirror_thermal
     if thermal_pair
         !iszero(pair_collision_rate) && mirror !== nothing && permeability === nothing || throw(
@@ -814,7 +820,7 @@ function SlabGyrokineticPIC(
             !zero_larmor &&
             pair_collision_populations === nothing || throw(
             ArgumentError(
-                "fixed-ring parallel exchange requires finite-Larmor electromagnetic same-population pairs",
+                "parallel ring exchange requires finite-Larmor electromagnetic same-population pairs",
             ),
         )
     end
@@ -838,7 +844,7 @@ function SlabGyrokineticPIC(
             parallel_exchange ||
             throw(
                 ArgumentError(
-                    "electromagnetic pairs require explicit zero-Larmor averaging or fixed-ring parallel exchange",
+                    "electromagnetic pairs require explicit zero-Larmor averaging or parallel ring exchange",
                 ),
             )
         active_pair = _sg_pair_setup(
@@ -853,6 +859,7 @@ function SlabGyrokineticPIC(
             pair_collision_populations,
             zero_larmor,
             parallel_exchange,
+            coupled_exchange,
             thermal_pair,
         )
         nothing, active_pair
@@ -2368,6 +2375,7 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
         w, collision = st.work, _sg_collision(st)
         pair = st.pair
         parallel_pairs = _sg_parallel_em_pairs(pair)
+        coupled_parallel = _sg_coupled_em_pairs(pair)
         weighted_parallel = parallel_pairs && pair !== nothing && pair.weighted
         _sg_copy!(w.old, populations)
         em = st.electromagnetic
@@ -2420,15 +2428,14 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
             end
             probability = _sg_collision_law(T, active, h)
             em_phase = em::_SlabGyroEM{T}
-            weighted_parallel && _sg_em_parallel_pair_opening!(em_phase, st, w.endpoint)
-            receipt = _sg_parallel_ring_pairs!(
-                em_phase,
-                st.owners,
-                st._mu,
-                w.endpoint,
-                active,
-                probability,
-            )
+            receipt = if coupled_parallel
+                _sg_em_coupled_ring_pairs!(st, w.endpoint, active, probability)
+            else
+                weighted_parallel && _sg_em_parallel_pair_opening!(em_phase, st, w.endpoint)
+                _sg_parallel_ring_pairs!(
+                    em_phase, st.owners, st._mu, w.endpoint, active, probability,
+                )
+            end
             _validate_collisional_rng(active.trial_rng)
             receipt
         elseif first_interval === nothing
@@ -2458,7 +2465,7 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
         em_report = if em === nothing
             nothing
         else
-            weighted_parallel ||
+            (weighted_parallel || coupled_parallel) ||
                 _sg_em_solve!(em, st, map(pop -> pop.vpar, w.endpoint); skin = true)
             _sg_em_receipt!(st, w.endpoint)
         end
@@ -2648,7 +2655,25 @@ function slab_gyrokinetic_diagnostics(st::SlabGyrokineticPIC{T}, populations = s
         if em !== nothing && em.zero_larmor
             diagnostics = merge(diagnostics, (electromagnetic_gyroaverage = :zero_larmor,))
         end
-        if em !== nothing &&
+        if _sg_coupled_em_pairs(pair)
+            energy = em.energy[]::_SlabEMEnergy
+            receipt = pair.report[]
+            work = receipt.kinetic_energy_change + receipt.field_energy_change
+            diagnostics = merge(
+                diagnostics,
+                (
+                    energy = merge(
+                        diagnostics.energy,
+                        (
+                            last_parallel_collision_kinetic_work = receipt.kinetic_energy_change,
+                            last_parallel_collision_magnetic_work = receipt.field_energy_change,
+                            last_parallel_collision_residual = work,
+                            last_mover_energy_change = energy.after - energy.before - work,
+                        ),
+                    ),
+                ),
+            )
+        elseif em !== nothing &&
            pair !== nothing &&
            (em.zero_larmor || pair.report[] isa _SlabWeightedParallelPairReport)
             energy = em.energy[]::_SlabEMEnergy

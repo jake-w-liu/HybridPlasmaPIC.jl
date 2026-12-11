@@ -65,6 +65,16 @@ struct _SlabMirrorPairReport
     end
 end
 
+struct _SlabCoupledRingParallelPairReport
+    relaxed_pairs::NTuple{2,Int}
+    kinetic_energy_change::_SlabPitchQ
+    field_energy_change::_SlabPitchQ
+    mechanical_parallel_impulse::_SlabPitchQ
+    energy_work_bound::_SlabPitchQ
+    sampled_pairs::Int
+    rejected_pairs::Int
+end
+
 struct _SlabEMPairInputs{T}
     X::Vector{NTuple{3,Vector{T}}}
     mu::Vector{Vector{T}}
@@ -130,12 +140,19 @@ end
 
 _sg_parallel_em_pairs(::Nothing) = false
 _sg_parallel_em_pairs(pair::_SlabPairRelaxation) = pair.opening isa _SlabEMParallelPairInputs
+_sg_coupled_em_pairs(::Nothing) = false
+_sg_coupled_em_pairs(::_SlabPairRelaxation{T,R}) where {T,R} =
+    R === _SlabCoupledRingParallelPairReport
 
 _sg_zero_pair_report(::Type{_SlabPairReport}) =
     _SlabPairReport((0, 0), zero(_SlabPitchQ), zero(_SlabPitchQ), zero(_SlabPitchQ))
 function _sg_zero_pair_report(::Type{_SlabWeightedParallelPairReport})
     z = zero(_SlabPitchQ)
     return _SlabWeightedParallelPairReport((0, 0), z, z, z, 0, 0)
+end
+function _sg_zero_pair_report(::Type{_SlabCoupledRingParallelPairReport})
+    z = zero(_SlabPitchQ)
+    return _SlabCoupledRingParallelPairReport((0, 0), z, z, z, z, 0, 0)
 end
 _sg_zero_pair_report(::Type{_SlabMirrorPairReport}) = _SlabMirrorPairReport(
     (0, 0),
@@ -174,6 +191,7 @@ function _sg_pair_setup(
     selection,
     fixed_canonical::Bool,
     parallel_exchange::Bool,
+    coupled_exchange::Bool,
     thermal::Bool,
 ) where {T}
     isfinite(rate) && _stored_positive(rate) ||
@@ -199,7 +217,9 @@ function _sg_pair_setup(
     inverse_cell_length = map((n, length) -> n / _exact_rational(length), g.n, g.L)
     # The mirror thermal law relaxes parallel velocities with the shared receipt.
     perpendicular = (mirror !== nothing && !thermal) || fixed_canonical
-    report_type = if parallel_exchange && weighted
+    report_type = if coupled_exchange
+        _SlabCoupledRingParallelPairReport
+    elseif parallel_exchange && weighted
         _SlabWeightedParallelPairReport
     elseif perpendicular
         _SlabMirrorPairReport
@@ -593,12 +613,13 @@ function _sg_thermal_mirror_fields(st, mirror, za, zb, population_a, population_
     return field_a, field_b, jacobian
 end
 
-function _sg_pair_cell!(cells, order, positions, weights, n, inverse_cell_length)
+function _sg_pair_cell!(cells, order, positions, weights, n, inverse_cell_length, moments = nothing)
     Q = _exact_rational
     linear = LinearIndices(n)
     used = 0
     for p in eachindex(weights)
         iszero(weights[p]) && continue
+        moments !== nothing && iszero(moments[p]) && continue
         node = ntuple(d -> floor(Int, Q(positions[d][p]) * inverse_cell_length[d]) + 1, 3)
         cells[p] = linear[node...]
         used += 1

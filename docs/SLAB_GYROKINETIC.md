@@ -311,7 +311,7 @@ pairs) can be active. Options:
 |---|---|
 | `pair_collision_weighting` | `:equal` (default, equal weights within each population) or `:weighted` |
 | `pair_collision_populations` | `nothing` (same-population pairs) or `(i, j)` (interspecies; cannot combine with `:weighted`) |
-| `pair_collision_law` | `:default`, `:mirror_thermal` (mirror guides), `:fixed_ring_parallel` (electromagnetic) |
+| `pair_collision_law` | `:default`, `:mirror_thermal` (mirror guides), `:fixed_ring_parallel` or `:coupled_ring_parallel` (electromagnetic) |
 
 ```julia
 using Random
@@ -465,13 +465,61 @@ successful draws. Distinct gyrocentres can share a row: e.g. in a unit
 transverse box with `nring=4`, `B0=q=m=1`, `mu=1/8` (radius 1/2), centres
 `(1/8,1/8)` and `(5/8,5/8)` at the same z sample the same points.
 
-Exchange between markers with unequal ring rows remains open. A fixed-radius
-parallel exchange keeps the charge, polarization and gather rows fixed. It
-changes the canonical current that drives the parallel vector potential. With
-fixed weighted canonical momentum `w₁m₁U₁ + w₂m₂U₂`, the parallel and magnetic
-energy is quadratic along the one remaining exchange direction. Acceptance
-requires checking the candidate Ampère and gauge rows and the reversibility
-of the represented exchange, including near-double roots.
+### Finite-Larmor parallel exchange with coupled Ampère response
+
+```julia
+simulation = SlabGyrokineticPIC(g, [ions, electrons]; B0=1,
+    permittivity=1, permeability=1, collision_rng=Xoshiro(38),
+    pair_collision_rate=0.25, pair_collision_law=:coupled_ring_parallel,
+    pair_collision_weighting=:weighted)
+```
+
+The coupled law can exchange parallel energy between markers with different
+ring rows. It pairs positive-weight, positive-`mu` markers from the same
+population within each periodic cell after RK4. The pair list is randomly
+ordered because each accepted exchange can change the vector potential used
+by later draws. The draw probability is `(1 - exp(-2νh))/2`. The default equal
+weighting requires equal positive weights within each population.
+
+Let `U` be the canonical parallel velocity, `W = diag(wᵢmᵢ)`, `C` the projected
+ring-adjoint canonical-current map, and `M` the projected perpendicular
+Laplacian plus the kinetic skin operator. At the fixed positions and moments,
+the charge, polarization, ring rows and `M` stay fixed. The parallel and
+magnetic energy reduced by Ampère's law is
+
+```text
+H(U) = Uᵀ W U/2 − ⟨C U, M⁻¹ C U⟩/2
+dₐ = w_b/(wₐ+w_b),  d_b = −wₐ/(wₐ+w_b)
+S = C d,  M D = S,  M A = C U
+b = dᵀ W U − ⟨S, A⟩
+κ = dᵀ W d − ⟨S, D⟩
+U′ = U − (2b/κ) d
+```
+
+The nodal inner products include the cell volume. The direction preserves
+weighted canonical momentum. Each directional solve passes the original
+linearized kinetic Ampère residual and plane-mean gauge. A spectral lower
+bound for `M` converts the measured solve residuals into exact bounds for
+positive curvature and for separation from a double root.
+
+The exchange rounds one canonical component and derives the other from the
+exact momentum. Candidates must lie within one floating-point neighbor of
+independent rounding and pass a bitwise reverse calculation at the newly
+solved endpoint. Original kinetic Ampère and gauge gates apply at that
+endpoint. The stored change in kinetic plus magnetic energy must lie within
+the tighter of the forward and reverse error bounds. Those bounds include
+the solver residuals, mechanical velocity rounding, and the quadratic
+remainder from rounding the exchange. Near-double roots, unavailable
+momentum-preserving stores, and field admission failures can reject a draw.
+The draw still advances the RNG while leaving the previous accepted phase
+intact. Acceptance rates depend on the loading and precision.
+
+`last_pair_collision` reports accepted, sampled and rejected counts, signed
+mechanical kinetic and magnetic changes, the measured mechanical parallel
+impulse and the work bound. The mover energy diagnostic removes the net
+stored exchange work. Schema 23 replays the coupled sweep from its opening
+canonical rows and Xoshiro state and checks its final potential and receipt.
+The equal-ring law remains available under its existing checkpoint schemas.
 
 ## Diagnostics and restart
 
@@ -503,6 +551,7 @@ configuration:
 | 20 | Planar or full-vector mirror with nondefault modes or phases |
 | 21 | Uniform electrostatic Maxwellian FLR polarization, with either electron model and optional collisions |
 | 22 | Adiabatic electrons with signed gyrocentres and positive net charge |
+| 23 | Electromagnetic coupled finite-Larmor parallel pair exchange |
 
 A checkpoint stores every population, `phi`, `rho_gc`, the clock, last report
 and the fixed configuration (plus `A∥`, canonical velocities and receipts for
@@ -510,8 +559,8 @@ electromagnetic runs, and the Xoshiro state and collision receipt for
 stochastic runs). The destination must match configuration, species order and
 fixed charges, masses and weights. Restore re-deposits charge, re-checks the
 saved fields against the same field, gauge and electron gates, and restores
-them verbatim (no `init!` or re-solve). Electromagnetic pair schemas (16–18)
-replay the saved source from its opening state and verify the result. Stochastic
+them verbatim. Electromagnetic pair schemas (16–18 and 23) replay the saved
+source from its opening state and verify the result. Stochastic
 restores require the same Julia version, word size, architecture and kernel.
 Nothing is published until all checks pass.
 
@@ -540,10 +589,12 @@ electromagnetic slab and the other pair laws have no focused physics tests yet
 (the thermal-pair test only checks that the default mirror law selects schema
 10 or 14). Independent harmonic guides still need seam, polarization and
 schema 20 continuation checks. Maxwellian FLR awaits independent Bessel,
-modal and energy references and schema 21 continuation checks. Open physics
-work includes kinetic dispersion
+modal and energy references and schema 21 continuation checks. The coupled
+ring law still needs a direct unequal-row root reference, acceptance-rate and
+work-bound measurements in both precisions, and schema 23 raw/archive
+continuation with accepted and rejected draws. Open physics work includes kinetic dispersion
 and finite-Larmor Alfvén references, RK
 truncation-order and refinement studies, independent-code comparison (e.g.
-GX), unequal finite-Larmor ring rows, nonlinear polarization, toroidal
+GX), nonlinear polarization, toroidal
 geometry, and MPI/device execution. Status is tracked in
 [OPENCODE_PACKAGE_STATUS.md](OPENCODE_PACKAGE_STATUS.md) (P21, P22).

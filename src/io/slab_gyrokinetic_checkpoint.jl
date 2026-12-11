@@ -30,6 +30,7 @@ function _sg_checkpoint_schema(st)
     _sg_custom_mirror(st.mirror) && return 20
     em = st.electromagnetic
     pair = st.pair
+    _sg_coupled_em_pairs(pair) && return 23
     if pair !== nothing && _sg_parallel_em_pairs(pair)
         return pair.weighted ? 18 : 17
     end
@@ -172,6 +173,18 @@ function _sg_configuration(st)
             ),
         )
         pair = st.pair
+        if _sg_coupled_em_pairs(pair)
+            return merge(
+                configuration,
+                (
+                    integrator_policy = :canonical_rk4_coupled_ring_parallel_endpoint_exchange,
+                    pair_policy = :reciprocal_projected_ampere_parallel_exchange_v1,
+                    pair_weighting = pair.weighted ? :weighted : :equal,
+                    pair_collision_rate = pair.rate,
+                    pair_rng_type = Random.Xoshiro,
+                ),
+            )
+        end
         if pair !== nothing && _sg_parallel_em_pairs(pair)
             return merge(
                 configuration,
@@ -371,6 +384,20 @@ function _sg_checkpoint_collision_receipt(
     all(n -> 0 <= n <= bound, receipt.relaxed_pairs) &&
         (step != 0 || all(iszero, receipt.relaxed_pairs)) ||
         throw(ArgumentError("gyrokinetic checkpoint pair collision counts are invalid"))
+    if receipt isa _SlabCoupledRingParallelPairReport
+        kinetic, magnetic = receipt.kinetic_energy_change, receipt.field_energy_change
+        ledger = (kinetic, magnetic, receipt.mechanical_parallel_impulse, receipt.energy_work_bound)
+        accepted = last(receipt.relaxed_pairs)
+        iszero(first(receipt.relaxed_pairs)) &&
+            accepted <= receipt.sampled_pairs <= bound &&
+            receipt.rejected_pairs == receipt.sampled_pairs - accepted &&
+            (step != 0 || iszero(receipt.sampled_pairs)) &&
+            all(q -> denominator(q) > 0, ledger) &&
+            (accepted > 0 || all(iszero, ledger)) &&
+            abs(kinetic + magnetic) <= receipt.energy_work_bound ||
+            throw(ArgumentError("coupled-ring pair checkpoint counts or work bounds differ"))
+        return nothing
+    end
     ledger = (receipt.kinetic_rounding, receipt.field_energy_change, receipt.parallel_rounding)
     if _sg_parallel_em_pairs(collision)
         iszero(first(receipt.relaxed_pairs)) &&
@@ -479,7 +506,7 @@ function _sg_em_pair_checkpoint_arrays(st::SlabGyrokineticPIC{T}, pair, s) where
                 eachindex(st._counts),
             ) &&
             saved.rng isa Random.Xoshiro || throw(
-            ArgumentError("fixed-ring parallel pair checkpoint lacks its canonical source rows"),
+            ArgumentError("parallel ring pair checkpoint lacks its canonical source rows"),
         )
         _validate_collisional_rng_pair(saved.rng, opening.rng, "fixed-ring pair restart")
         _validate_collisional_rng_pair(saved.rng, pair.rng, "fixed-ring pair restart")
@@ -523,7 +550,7 @@ function _sg_em_parallel_pair_replay!(
 ) where {T}
     iszero(s.step) && return nothing
     opening = s.pair_opening
-    _validate_collisional_rng_pair(opening.rng, s.pair_rng, "fixed-ring pair endpoints")
+    _validate_collisional_rng_pair(opening.rng, s.pair_rng, "parallel ring pair endpoints")
     copy!(pair.trial_rng, opening.rng)
     stage = st.work.old
     _sg_copy!(stage, populations)
@@ -532,12 +559,19 @@ function _sg_em_parallel_pair_replay!(
     end
     probability = _sg_collision_law(T, pair, s.last_dt::T)
     em = st.electromagnetic::_SlabGyroEM{T}
-    if pair.weighted
-        _sg_em_parallel_pair_opening!(em, st, stage)
+    expected = if _sg_coupled_em_pairs(pair)
+        receipt = _sg_em_coupled_ring_pairs!(st, stage, pair, probability)
         isequal(em.trial_apar, s.electromagnetic.apar) ||
-            throw(ArgumentError("weighted fixed-ring pair checkpoint opening potential differs"))
+            throw(ArgumentError("coupled-ring pair checkpoint endpoint potential differs"))
+        receipt
+    else
+        if pair.weighted
+            _sg_em_parallel_pair_opening!(em, st, stage)
+            isequal(em.trial_apar, s.electromagnetic.apar) ||
+                throw(ArgumentError("weighted fixed-ring pair checkpoint opening potential differs"))
+        end
+        _sg_parallel_ring_pairs!(em, st.owners, st._mu, stage, pair, probability)
     end
-    expected = _sg_parallel_ring_pairs!(em, st.owners, st._mu, stage, pair, probability)
     receipt = s.last_pair_collision
     all(k -> isequal(stage[k].vpar, s.electromagnetic.canonical[k]), eachindex(stage)) &&
         all(
@@ -547,7 +581,7 @@ function _sg_em_parallel_pair_replay!(
         all(
             k -> isequal(getfield(pair.trial_rng, k), getfield(s.pair_rng, k)),
             fieldnames(Random.Xoshiro),
-        ) || throw(ArgumentError("fixed-ring pair canonical endpoints or RNG differ from replay"))
+        ) || throw(ArgumentError("parallel ring pair canonical endpoints or RNG differ from replay"))
     return nothing
 end
 
