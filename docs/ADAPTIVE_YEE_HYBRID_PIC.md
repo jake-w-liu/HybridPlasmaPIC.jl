@@ -232,15 +232,16 @@ the total coupled energy change.
 
 ## Source-free adiabatic electron pressure
 
-The low-level `adaptive_yee_hybrid_step` accepts
-`electron_entropy=S` for a γ=2 electron fluid with positive path-derived
-density and ideal Hall. The input is one positive extensive tracer per
-Whitney vertex. With nodal volume `V`, electron number `N` and tracer
+`AdaptiveYeeHybridPIC` and the low-level `adaptive_yee_hybrid_step` accept
+`electron_entropy=S` for a source-free γ=2 electron fluid with positive
+path-derived density and ideal Hall. The input is one positive extensive
+tracer per Whitney vertex. With nodal volume `V`, electron number `N` and tracer
 density `s=S/V`, the internal energy is `U=S²/(2V)` and pressure is
 `p=s²/2`. The specific tracer `a=S/N=sqrt(2p)/n` is the adiabatic
-invariant. Continue a trajectory by passing the accepted
-`result.electron_adiabatic.entropy_after` as the next `electron_entropy`.
-The returned tracer, magnetic flux and ions belong to the same endpoint.
+invariant. With the low-level step, pass the returned
+`electron_adiabatic.entropy_after` as the next `electron_entropy`. The
+persistent model carries it into `step!` and exposes the same work record
+in the detached snapshot beside the magnetic flux and ions.
 
 Each edge uses the arithmetic mean `ā` of its two opening specific
 tracers. The same edge value determines the conservative tracer transport
@@ -263,11 +264,9 @@ tracer. The energy receipt includes the same field and orbit residuals
 as the Hall step. For spatially constant `a`, the pressure force reduces
 to the barotropic law with `electron_pressure=a²` at admitted timesteps.
 
-This policy uses a fixed fully periodic complex for each call.
-`AdaptiveYeeHybridPIC` continues to own the barotropic and separate
-per-leaf heat policies. Persistent or regridded adiabatic states need
-compatible tracer transfer and restart validation before that model can
-own them.
+Select one of adiabatic tracer, barotropic pressure or the separate
+per-leaf heat reservoir. Adiabatic tracer currently evolves by transport
+and pressure work on the fully periodic complex.
 
 ## Electron heat diffusion
 
@@ -475,6 +474,14 @@ new mesh must have the same periodic domain, base counts and precision.
   conserved. The diffusion bound is rebuilt on the new mesh.
 - With barotropic pressure, nodal volumes and background charge are rebuilt
   and the ions redeposited. A nonpositive nodal density is rejected.
+- With adiabatic pressure, split the old tracer into fixed background and
+  particle contributions by the same Whitney shape used for electron
+  number. Transfer the integrated leaf background by exact volume overlap.
+  Redeposit each marker's tracer, sampled from its old specific tracer, at
+  the same physical position. This preserves total tracer and a uniform
+  specific tracer exactly. A nonpositive closing tracer or electron number
+  rejects the transfer. A request with identical refinements preserves
+  the current state directly.
 
 While a regrid is pending, the snapshot adds `last_regrid`, `mesh_work` and
 `last_physical_receipt`. `mesh_work` is the sum of
@@ -482,10 +489,12 @@ While a regrid is pending, the snapshot adds `last_regrid`, `mesh_work` and
 `physical_refinements` is the hierarchy of that step. The snapshot also
 adds `last_physical_ohmic`, `last_physical_electron_heat` and
 `last_physical_electron_diffusion` when those models are active. With
-pressure it adds `pressure_mesh_work`, `coupled_mesh_work` (magnetic plus
-electron) and `last_physical_electron_pressure`, and `last_regrid` carries
-an `electron_pressure` report. A regrid does not advance the clock. The
-next step replaces the pending history with its own receipt.
+pressure it adds `pressure_mesh_work` and `coupled_mesh_work` (magnetic
+plus electron). The latest physical electron record remains available as
+`last_physical_electron_pressure` or `last_physical_electron_adiabatic`.
+The `last_regrid.electron_pressure` report records the signed change in
+electron energy caused by the mesh transfer. The clock stays fixed and the
+next physical step replaces the pending history with its own receipt.
 
 ## Checkpoint and continuation
 
@@ -498,8 +507,10 @@ archive. `load_archive(path)` returns its metadata and payload, and
 The target must be built with the same precision, hierarchy, density
 configuration, `dt`, solve controls and physics options (resistivity, heat
 law, cap, external sources and envelopes, pressure, substeps). Its own fields
-and ions may be empty. The checkpoint stores the latest accepted phase and
-the input to that step. Restore replays the step from that input and checks
+and ions are replaced by the saved phase. For adiabatic restart, supply
+positive tracer on the target hierarchy to select the policy. The saved
+tracer replaces this input. The checkpoint stores the latest accepted
+phase and the input to that step. Restore replays the step from that input and checks
 fields, trajectories, current, work, heat and pressure records before
 publishing. A pending regrid also stores the physical origin and the
 ordered replacement hierarchies, and restore replays each transfer and the
@@ -511,6 +522,7 @@ configuration (`_ayhym_checkpoint_format` and `_ayhym_regrid_format`):
 
 | Configuration | Prescribed density | Path density | Pending regrid |
 |---|---|---|---|
+| Source-free adiabatic tracer | — | 51 | 52 |
 | Barotropic pressure | — | 37 | 38 |
 | Independent external heat sources | 48 | 49 | 50 |
 | Diffusion substeps (any face law, cap, source) | 45 | 46 | 47 |
@@ -539,6 +551,8 @@ selection for 45–47 and 19, and constructor rejection of non-face laws.
 No test exercises the rest of the model. That includes the coupled step and
 its work identity, path density, resistivity, Joule heat, the other
 diffusion laws, external heat, pressure, regrid, and raw or archive replay
-for schemas 1–44 and 48–50. Thermal pressure feedback, per-leaf field and ion
+for schemas 1–44 and 48–50. Adiabatic tracer needs independent
+nonuniform pressure-curl, coarse/fine tracer, and raw/archive replay checks.
+Thermal pressure feedback from separate leaf heat, per-leaf field and ion
 stepping, interface convergence, resource cost and device backends are not
 implemented or not measured.

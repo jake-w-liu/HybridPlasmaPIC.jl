@@ -38,9 +38,9 @@ end
 
 _ayhym_transfer_heat(::Nothing, before, after) = nothing
 
-function _ayhym_transfer_heat(heat::_AYHYMElectronHeat, before, after)
+function _ayhym_transfer_leaf_integral(source, before, after)
     z = zero(_CompositeQ)
-    density = map(/, heat.energy, before.volumes)
+    density = map(/, source, before.volumes)
     energy = Vector{_CompositeQ}(undef, length(after.addresses))
     for i in eachindex(energy)
         lo, hi = after.lower[i], after.upper[i]
@@ -59,9 +59,67 @@ function _ayhym_transfer_heat(heat::_AYHYMElectronHeat, before, after)
             throw(ArgumentError("adaptive Yee heat remesh does not cover the destination cell"))
         energy[i] = value
     end
-    sum(energy; init = z) == sum(heat.energy; init = z) ||
-        throw(ArgumentError("adaptive Yee heat remesh did not conserve electron energy"))
-    return _ayhym_stationary_heat(energy)
+    sum(energy; init = z) == sum(source; init = z) ||
+        throw(ArgumentError("adaptive Yee remesh did not conserve the leaf integral"))
+    return energy
+end
+
+function _ayhym_transfer_heat(heat::_AYHYMElectronHeat, before, after)
+    return _ayhym_stationary_heat(_ayhym_transfer_leaf_integral(heat.energy, before, after))
+end
+
+function _ayhym_transfer_entropy(context, after)
+    before, phase = context.coupling, context.phase
+    ledger = phase.electron_adiabatic
+    specific = map(/, ledger.entropy_after, ledger.number_after)
+    background = _ayhy_prepare_density(context.operator, context.density).values
+    z = zero(_CompositeQ)
+    # Decompose S=N*a using the same positive nodal basis as the fixed
+    # background and the point-marker deposits that constitute N.
+    leaf_tracer = map(before.tetrahedra, background) do fan, density
+        integral = z
+        for tet in fan
+            weight = tet.volume / 4
+            for row in tet.nodal
+                integral += weight * _ayt_incidence_sum(row, specific)
+            end
+        end
+        return density * integral
+    end
+    leaf_transfer = _ayhym_transfer_leaf_integral(leaf_tracer, before.mesh, after.mesh)
+    tracer_density = _AdaptiveYeePathBackground(map(/, leaf_transfer, after.mesh.volumes))
+    _, tracer = _ayhy_electron_nodal_geometry(after, tracer_density)
+    marker_total = z
+    for ion in phase.ions
+        charge = _exact_rational(ion.charge)
+        iszero(charge) && continue
+        point = map(_exact_rational, ion.position)
+        tet, weight = _ayc_point_tetrahedron(before, point)
+        sampled = sum(i -> weight[i] * _ayt_incidence_sum(tet.nodal[i], specific), 1:4)
+        carried = charge * sampled
+        _ayc_nodal_charge!(tracer, after, point, carried)
+        marker_total += carried
+    end
+    sum(leaf_tracer; init = z) + marker_total ==
+    sum(ledger.entropy_after; init = z) ==
+    sum(tracer; init = z) ||
+        throw(ArgumentError("adaptive Yee remesh did not preserve the electron tracer"))
+    all(>(z), tracer) ||
+        throw(ArgumentError("adaptive Yee remesh left a nonpositive nodal electron tracer"))
+    value = first(specific)
+    uniform_specific = all(==(value), specific) ? value : nothing
+    return (; tracer, uniform_specific)
+end
+
+function _ayhym_check_entropy_regrid(remapped, solved)
+    uniform = remapped.uniform_specific
+    uniform === nothing && return nothing
+    ledger = solved.electron_adiabatic
+    all(
+        i -> ledger.entropy_after[i] == uniform * ledger.number_after[i],
+        eachindex(ledger.entropy_after),
+    ) || throw(ArgumentError("adaptive Yee remesh changed a uniform specific electron tracer"))
+    return nothing
 end
 
 function _ayhym_prepare_regrid(
@@ -97,7 +155,20 @@ function _ayhym_prepare_regrid(
     # At this boundary there is no new physical trajectory or applied E.
     # Use the canonical zero solve to redeposit the stored ions and admit
     # the density policy on the new mesh.
-    solved = _ayhym_solve(operator, after, density, controls, magnetic, old.ions, zero(T); pressure)
+    adiabatic = old.electron_adiabatic
+    remapped = adiabatic === nothing ? nothing : _ayhym_transfer_entropy(context, after)
+    pressure_input = remapped === nothing ? pressure : remapped.tracer
+    solved = _ayhym_solve(
+        operator,
+        after,
+        density,
+        controls,
+        magnetic,
+        old.ions,
+        zero(T);
+        pressure = pressure_input,
+    )
+    remapped === nothing || _ayhym_check_entropy_regrid(remapped, solved)
     isequal(solved.ions, old.ions) &&
         sum(solved.current.charge_after) == sum(old.current.charge_after) ||
         throw(ArgumentError("adaptive Yee hybrid regrid changed the physical ion inventory"))
@@ -112,7 +183,8 @@ function _ayhym_prepare_regrid(
     )
     energy_before = _amv_square_sum(context.operator._hodge.magnetic, old.magnetic) / 2
     energy_after = _amv_square_sum(operator._hodge.magnetic, phase.magnetic) / 2
-    pressure_report = _ayhym_pressure_remesh(old.electron_pressure, phase.electron_pressure)
+    pressure_report =
+        _ayhym_pressure_remesh(_ayhym_pressure_receipt(old), _ayhym_pressure_receipt(phase))
     report = _AYHYMRegridReport(
         old.time,
         old.step,
@@ -163,13 +235,17 @@ function _ayhym_regrid_check_pressure_background(
     return nothing
 end
 
+_ayhym_pressure_receipt(phase::_AdaptiveYeeHybridPhase) =
+    phase.electron_adiabatic === nothing ? phase.electron_pressure : phase.electron_adiabatic
+
 function _ayhym_pressure_remesh(before, after)
     before === nothing && after === nothing && return nothing
-    before isa _AdaptiveYeePressureReceipt && after isa _AdaptiveYeePressureReceipt ||
+    typeof(before) === typeof(after) ||
         throw(ArgumentError("adaptive Yee remesh pressure mode changed across its boundary"))
     after.energy_before == after.energy_after &&
         iszero(after.energy_change) &&
         iszero(after.ion_work) &&
+        iszero(_ayhy_pressure_magnetic_work(after)) &&
         iszero(after.coupled_energy_change) ||
         throw(ArgumentError("adaptive Yee pressure remesh advanced the physical work ledger"))
     energy_before, energy_after = before.energy_after, after.energy_after
@@ -188,7 +264,9 @@ function _ayhym_pressure_mesh_work(pressure::_AYHYMPressureMeshWork, previous, o
         )
         work += accumulated
     end
-    origin_energy = origin.phase.electron_pressure.energy_after
+    ledger = haskey(origin.phase, :electron_adiabatic) ?
+             origin.phase.electron_adiabatic : origin.phase.electron_pressure
+    origin_energy = ledger.energy_after
     work == pressure.energy_after - origin_energy || throw(
         ArgumentError("adaptive Yee pressure mesh work does not telescope to its physical origin"),
     )
@@ -203,7 +281,7 @@ a new hierarchy with the same fully periodic base and domain. The transfer
 preserves exact integrated magnetic divergence and periodic seam flux.
 The clock does not advance. The new phase uses stationary paths, zero
 applied electric field and signed mesh-work receipts for magnetic flux
-and any active barotropic electron pressure.
+and any active electron pressure.
 """
 function regrid!(model::AdaptiveYeeHybridPIC{T}, mesh::CartesianAMRHierarchy{3,T}) where {T}
     _ayhym_acquire(model)

@@ -261,6 +261,7 @@ struct _AdaptiveYeeHybridPhase{T}
     electron_heat::Union{Nothing,_AYHYMElectronHeat}
     electron_diffusion::Union{Nothing,Vector{_CompositeQ}}
     electron_pressure::Union{Nothing,_AdaptiveYeePressureReceipt}
+    electron_adiabatic::Union{Nothing,_AdaptiveYeeAdiabaticReceipt}
 
     function _AdaptiveYeeHybridPhase{T}(
         time::T,
@@ -277,6 +278,7 @@ struct _AdaptiveYeeHybridPhase{T}
         electron_heat::Union{Nothing,_AYHYMElectronHeat},
         electron_diffusion::Union{Nothing,Vector{_CompositeQ}},
         electron_pressure::Union{Nothing,_AdaptiveYeePressureReceipt},
+        electron_adiabatic::Union{Nothing,_AdaptiveYeeAdiabaticReceipt},
     ) where {T}
         return new{T}(
             time,
@@ -293,6 +295,7 @@ struct _AdaptiveYeeHybridPhase{T}
             electron_heat,
             electron_diffusion,
             electron_pressure,
+            electron_adiabatic,
         )
     end
 end
@@ -347,7 +350,7 @@ end
                          electron_heat=nothing, electron_diffusivity=nothing,
                          electron_heat_flux_cap=nothing, electron_heat_power_density=nothing,
                          electron_heat_envelope=nothing, electron_heat_sources=nothing,
-                         electron_pressure=nothing,
+                         electron_pressure=nothing, electron_entropy=nothing,
                          electron_diffusion_substeps=nothing)
 
 Own a synchronized adaptive Yee Hall and mobile-ion phase on a fully
@@ -394,8 +397,11 @@ and the coarse leaf receives the summed face transfers at the end of its own
 substep. Each leaf then needs only `h Σ κ A/d ≤ m_leaf V`.
 With ideal Hall and path ion density, a positive `electron_pressure`
 coefficient enables the conservative barotropic pressure law `p=κ*n²/2`
-without the separate heat reservoir. Regridding accounts for the
-electron energy change of the new nodal representation.
+without the separate heat reservoir. For source-free γ=2 pressure, supply
+positive extensive nodal values through `electron_entropy` in the same
+ideal Hall and path-density domain. The model advances this tracer with
+the electron number flux and saves its physical pressure work separately
+from any electron energy change on remesh.
 """
 struct AdaptiveYeeHybridPIC{T<:Union{Float32,Float64},N}
     _controls::_AYHYMControls
@@ -1467,6 +1473,7 @@ function _ayhym_phase(
         electron_heat,
         electron_diffusion,
         get(solved, :electron_pressure, nothing),
+        get(solved, :electron_adiabatic, nothing),
     )
 end
 
@@ -1490,6 +1497,7 @@ function AdaptiveYeeHybridPIC(
     electron_heat_envelope = nothing,
     electron_heat_sources = nothing,
     electron_pressure = nothing,
+    electron_entropy::Union{Nothing,AbstractVector} = nothing,
     electron_diffusion_substeps = nothing,
 ) where {T}
     _amv_mode(T)
@@ -1540,7 +1548,13 @@ function AdaptiveYeeHybridPIC(
     coefficient === nothing ||
         heat === nothing ||
         throw(ArgumentError("adaptive Yee barotropic pressure uses its own electron energy"))
+    if electron_entropy !== nothing
+        coefficient === nothing && heat === nothing || throw(
+            ArgumentError("adaptive Yee adiabatic pressure requires its own electron reservoir"),
+        )
+    end
     pressure = _ayhym_build_pressure(operator, coupling, density, coefficient)
+    pressure_input = electron_entropy === nothing ? pressure : electron_entropy
     initial = _ayhy_step(
         operator,
         coupling,
@@ -1548,7 +1562,7 @@ function AdaptiveYeeHybridPIC(
         ions,
         density,
         zero(T),
-        pressure;
+        pressure_input;
         edge_atol,
         face_atol,
         position_atol,
@@ -1629,7 +1643,8 @@ function _ayhym_advance(context::_AdaptiveYeeHybridContext, controls, stored_dt)
     next_time, next_step = _validated_step_clock(old.time, old.step, stored_dt)
     next_time > old.time || throw(ArgumentError("adaptive Yee hybrid model clock must advance"))
     operator, coupling, density = context.operator, context.coupling, context.density
-    heat = old.electron_heat
+    heat, adiabatic = old.electron_heat, old.electron_adiabatic
+    pressure_input = adiabatic === nothing ? context.pressure : adiabatic.entropy_after
     solved = _ayhym_solve(
         operator,
         coupling,
@@ -1639,7 +1654,7 @@ function _ayhym_advance(context::_AdaptiveYeeHybridContext, controls, stored_dt)
         old.ions,
         stored_dt;
         heating = heat !== nothing,
-        pressure = context.pressure,
+        pressure = pressure_input,
     )
     solved.current.charge_before == old.current.charge_after ||
         throw(ArgumentError("adaptive Yee hybrid step does not start at its accepted charge"))
@@ -1648,6 +1663,13 @@ function _ayhym_advance(context::_AdaptiveYeeHybridContext, controls, stored_dt)
         pressure isa _AdaptiveYeePressureReceipt &&
             pressure.energy_before == old.electron_pressure.energy_after ||
             throw(ArgumentError("adaptive Yee pressure step does not start at its accepted energy"))
+    end
+    if adiabatic !== nothing
+        next = solved.electron_adiabatic
+        next.entropy_before == adiabatic.entropy_after &&
+            next.number_before == adiabatic.number_after &&
+            next.energy_before == adiabatic.energy_after ||
+            throw(ArgumentError("adaptive Yee step does not start at its accepted adiabatic state"))
     end
     previous = (; old.magnetic, old.ions)
     diffusion, external_heat = context.diffusion, context.external_heat
@@ -1700,7 +1722,8 @@ function _ayhym_phase_data(s)
     s.ohmic === nothing || (state = (; state..., s.ohmic))
     s.electron_heat === nothing || (state = (; state..., s.electron_heat))
     s.electron_diffusion === nothing || (state = (; state..., s.electron_diffusion))
-    return s.electron_pressure === nothing ? state : (; state..., s.electron_pressure)
+    s.electron_pressure === nothing || (state = (; state..., s.electron_pressure))
+    return s.electron_adiabatic === nothing ? state : (; state..., s.electron_adiabatic)
 end
 
 function _ayhym_step_electron_flow(operator, coupling, density, phase, work_field)
@@ -1796,8 +1819,14 @@ function adaptive_yee_hybrid_state(
                 pending...,
                 remesh.pressure_mesh_work,
                 coupled_mesh_work = remesh.mesh_work + pressure_work,
-                last_physical_electron_pressure = remesh.origin.phase.electron_pressure,
             )
+            if context.phase.electron_adiabatic === nothing
+                old_pressure = remesh.origin.phase.electron_pressure
+                pending = (; pending..., last_physical_electron_pressure = old_pressure)
+            else
+                old_adiabatic = remesh.origin.phase.electron_adiabatic
+                pending = (; pending..., last_physical_electron_adiabatic = old_adiabatic)
+            end
         end
         transfer = get(remesh.origin.phase, :electron_diffusion, nothing)
         return deepcopy(

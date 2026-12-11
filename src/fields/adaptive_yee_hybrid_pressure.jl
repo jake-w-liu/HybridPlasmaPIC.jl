@@ -15,6 +15,24 @@ const _AdaptiveYeePressureReceipt = @NamedTuple{
     coupled_energy_change::_CompositeQ,
 }
 
+const _AdaptiveYeeAdiabaticReceipt = @NamedTuple{
+    electric::Vector{_CompositeQ},
+    magnetic_rate::Vector{_CompositeQ},
+    nodal_volume::Vector{_CompositeQ},
+    number_before::Vector{_CompositeQ},
+    number_after::Vector{_CompositeQ},
+    entropy_before::Vector{_CompositeQ},
+    entropy_after::Vector{_CompositeQ},
+    entropy_impulse::Vector{_CompositeQ},
+    electron_number_impulse::Vector{_CompositeQ},
+    energy_before::_CompositeQ,
+    energy_after::_CompositeQ,
+    energy_change::_CompositeQ,
+    ion_work::_CompositeQ,
+    magnetic_work::_CompositeQ,
+    coupled_energy_change::_CompositeQ,
+}
+
 struct _AdaptiveYeeBarotropicPressure{T<:Union{Float32,Float64}}
     coefficient::_CompositeQ
     topology::AdaptiveYeeTopology{T}

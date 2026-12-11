@@ -288,7 +288,7 @@ function _ayhy_result(
         result = (; result..., electron_pressure = pressure_receipt)
     elseif pressure !== nothing
         coupled_energy_change = work.total_energy_change + pressure.energy_change
-        adiabatic = (; pressure..., coupled_energy_change)
+        adiabatic = _AdaptiveYeeAdiabaticReceipt((values(pressure)..., coupled_energy_change))
         result = (; result..., electron_adiabatic = adiabatic)
     end
     operator._resistivity === nothing && return result
