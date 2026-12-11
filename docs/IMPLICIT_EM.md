@@ -25,10 +25,13 @@ Scope:
   components, CIC only.
 - Every grid length must be odd (this avoids non-DC charge modes in the null
   space of the derivative).
-- `species` is an ordinary `Vector` of Vector-backed `ParticleSet`s. Every
-  population is mobile; charges may have either sign, masses are positive,
-  weights nonnegative. Total physical charge must be exactly zero; there is no
-  neutralizing background. Empty collections give the vacuum limit.
+- `species` is an ordinary `Vector` of Vector-backed `ParticleSet`s. Charges
+  may have either sign, masses are positive and weights nonnegative. Supply
+  one Boolean per population with `mobile` to mark charge-only populations.
+  They require zero velocities and keep their positions from initialization
+  or restore. The default makes all populations mobile. Total represented
+  physical charge across all populations must be exactly zero. Empty
+  collections give the vacuum limit.
 - Nonrelativistic motion, no speed clipping. No collisions, sources, walls,
   subcycling, orbit averaging, MPI or GPU path.
 - Normalization `ε₀ = 1`, field energy `(E² + c²B²)/2`; `c` (default 5) must
@@ -46,11 +49,13 @@ the stored `J`/`Jraw` are interval-midpoint data.
 
 ## Actual coupled map
 
-The unknown is the average velocity plus the endpoint E and B. Each residual
+The unknowns are the endpoint velocities of mobile particles and the
+endpoint E and B. Each residual
 evaluation:
 
-1. Moves particles to the half and full positions with the average velocity.
-2. Deposits endpoint charge and raw midpoint current, then applies the
+1. Moves mobile particles to the half and full positions with the average velocity.
+2. Deposits endpoint charge from all populations and raw midpoint current
+   from the mobile populations, then applies the
    spectral longitudinal correction so that the current satisfies discrete
    continuity.
 3. Projects the trial endpoint E onto Gauss's law for the endpoint charge and
@@ -105,7 +110,8 @@ One stepper permits one caller at a time. All validation and the complete
 solve finish before a single commit; a failed step leaves public fields,
 particles, bindings, clock and report unchanged.
 
-Checkpoints use schema 1, integrator `:implicit_empic_midpoint`. They save E,
+Checkpoints use integrator `:implicit_empic_midpoint`, schema 1 with all
+mobile populations or schema 2 with a charge-only population. They save E,
 B, J, Jraw, `rho_n`, `rho_np1`, ordered particles with provenance, the fixed
 configuration and solver policy, the clock and the last report. Solver plans,
 iterates and warm starts are not saved. At step 0 the currents and history
@@ -114,11 +120,13 @@ must be zero and the two charge snapshots equal. There is no RNG;
 a checksum; `archive_run` adds the archive checksum.
 
 Restore requires the same grid, precision, `q/m`, shape, solver and constraint
-policy, and population count and order. Saved fields and state are copied
+policy, population count and order, and the mobility mask. Saved fields and state are copied
 verbatim, with no redeposition, projection or re-solve. Payloads from other
 explicit or hybrid steppers are rejected.
 
 ## Tests and limits
 
 Tests are in `test/test_implicit_em.jl`. Not established: convergence order,
-dispersion, matched-error cost, and nonlinear stability at large steps.
+dispersion, matched-error cost and nonlinear stability at large steps.
+The charge-only mode still needs its own Gauss, immobility and restart
+qualification.

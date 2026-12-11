@@ -130,7 +130,8 @@ function _implicit_em_report(st::ImplicitEMPICStepper{D,T}, time::T, step::Int) 
         _field_energy_rational(w.old.E, w.old.B, Q(st.c)^2, st.g.dx)
     Wp = zero(Rational{BigInt})
     offset = 0
-    for (old, endpoint) in zip(w.old_species, w.endpoint_species)
+    for (s, (old, endpoint)) in enumerate(zip(w.old_species, w.endpoint_species))
+        w.mobile[s] || continue
         for p in eachindex(old.weight), c = 1:3
             Wp +=
                 Q(w.h) * Q(old.q) * Q(old.weight[p]) * (Q(old.v[c][p]) + Q(endpoint.v[c][p])) / 2 *
@@ -188,7 +189,7 @@ function implicit_em_diagnostics(st::ImplicitEMPICStepper{D,T}, species = st.own
         constraints = _implicit_em_ready_constraints!(st)
         K = _kinetic_energy_rational(species)
         U = _field_energy_rational(st.fields.E, st.fields.B, _exact_rational(st.c)^2, st.g.dx)
-        return (
+        result = (
             kinetic = _from_exact(T, K),
             field = _from_exact(T, U),
             total = _from_exact(T, K + U),
@@ -201,6 +202,7 @@ function implicit_em_diagnostics(st::ImplicitEMPICStepper{D,T}, species = st.own
             current_time_offset = st.step[] == 0 ? zero(T) : -st.last_dt[] / 2,
             last_report = deepcopy(st.last_report),
         )
+        return all(st.work.mobile) ? result : merge(result, (mobile = Tuple(st.work.mobile),))
     finally
         st.busy = false
     end

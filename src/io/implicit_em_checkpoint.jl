@@ -54,11 +54,13 @@ function _implicit_em_checkpoint_physical!(
     end
     return nothing
 end
+_implicit_em_checkpoint_schema(st) = all(st.work.mobile) ? 1 : 2
+
 function _implicit_em_checkpoint_data(s, st::ImplicitEMPICStepper{D,T}) where {D,T}
     _implicit_em_binding(st, st.owners; values = false, counts = false, sources = false)
     _implicit_em_checkpoint_keys(s, _IMPLICIT_EM_CHECKPOINT_FIELDS)
     s.integrator === :implicit_empic_midpoint &&
-        s.schema === 1 &&
+        s.schema === _implicit_em_checkpoint_schema(st) &&
         s.phase === :synchronous_integer &&
         s.initialized === true ||
         throw(ArgumentError("unsupported implicit EM checkpoint family/schema/phase"))
@@ -68,6 +70,7 @@ function _implicit_em_checkpoint_data(s, st::ImplicitEMPICStepper{D,T}) where {D
         st._species_scalars,
         st.controls,
         st.constraint_tolerances,
+        st.work.mobile,
     )
     typeof(s.configuration) === typeof(config) && isequal(s.configuration, config) || throw(
         ArgumentError("implicit EM checkpoint fixed configuration must match the destination"),
@@ -134,10 +137,11 @@ function _checkpoint_state(st::ImplicitEMPICStepper, species::AbstractVector)
         st._species_scalars,
         st.controls,
         st.constraint_tolerances,
+        st.work.mobile,
     )
     state = (
         integrator = :implicit_empic_midpoint,
-        schema = 1,
+        schema = _implicit_em_checkpoint_schema(st),
         configuration = config,
         phase = :synchronous_integer,
         initialized = true,
@@ -161,7 +165,7 @@ function _restore_checkpoint_state!(st::ImplicitEMPICStepper, species::AbstractV
     saved = deepcopy(s)
     incoming, fields = _implicit_em_checkpoint_data(saved, st)
     prepared, counts = _implicit_em_replacements(incoming)
-    bindings = _implicit_em_bindings(incoming)
+    bindings = _implicit_em_bindings(incoming, st.work.mobile)
     _implicit_em_reserve!(st, incoming)
     return _implicit_em_commit!(
         st,
@@ -179,9 +183,9 @@ end
 """
     save_checkpoint(path, st::ImplicitEMPICStepper, species)
 
-Atomically save distinct schema1 synchronous implicit EM: full fields/current/
-charge snapshots, ordered particles, fixed policy, actual clock and detached
-complete solve/work report. Nonlinear history is omitted. Initialized completed
+Atomically save synchronous implicit EM fields, current and charge snapshots,
+ordered particles, fixed policy, clock and complete solve/work report.
+Schema 1 covers all-mobile populations. Schema 2 binds a mobility mask. Nonlinear history is omitted. Initialized completed
 boundaries only. The raw checkpoint has no independent checksum.
 """
 function save_checkpoint(path::AbstractString, st::ImplicitEMPICStepper, species::AbstractVector)

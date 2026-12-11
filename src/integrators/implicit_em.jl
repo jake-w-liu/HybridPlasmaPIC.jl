@@ -20,6 +20,7 @@ struct _ImplicitEMBinding{T}
     weight::Vector{T}
     id::Vector{UInt64}
     tag::Vector{UInt32}
+    fixed_position::Union{Nothing,Tuple{Vararg{Vector{T}}}}
 end
 struct ImplicitEMSolveReport{T}
     step::Int
@@ -158,7 +159,7 @@ function _implicit_em_constraint_controls(::Type{T}, rtol, atol) where {T}
     )
     return r, a
 end
-function _implicit_em_configuration(g, c, scalars, controls, constraints)
+function _implicit_em_configuration(g, c, scalars, controls, constraints, mobile)
     return (
         family = :implicit_empic_midpoint,
         D = length(g.n),
@@ -169,7 +170,7 @@ function _implicit_em_configuration(g, c, scalars, controls, constraints)
         c = c,
         species_scalars = Tuple(scalars),
         shape = :cic,
-        mobility = :all_mobile,
+        mobility = all(mobile) ? :all_mobile : Tuple(mobile),
         background = :zero_exact_neutral,
         grid_policy = :odd_axes,
         source_policy = :closed_frozen_weight_id_tag,
@@ -196,8 +197,14 @@ _implicit_em_dimension(g, particles) = Base.checked_add(
     Base.checked_mul(3, particles),
     Base.checked_mul(6, foldl(Base.checked_mul, g.n; init = 1)),
 )
-function _implicit_em_workspace(g::FourierGrid{D,T}, species, controls) where {D,T}
-    count = foldl((n, ps) -> Base.checked_add(n, nparticles(ps)), species; init = 0)
+function _implicit_em_mobile_count(species, mobile)
+    return foldl(zip(species, mobile); init = 0) do count, (ps, active)
+        return active ? Base.checked_add(count, nparticles(ps)) : count
+    end
+end
+
+function _implicit_em_workspace(g::FourierGrid{D,T}, species, controls, mobile) where {D,T}
+    count = _implicit_em_mobile_count(species, mobile)
     n = _implicit_em_dimension(g, count)
     gridvector() = ntuple(_ -> zeros(T, g.n), 3)
     particlevector() = ntuple(_ -> zeros(T, count), 3)
@@ -209,7 +216,7 @@ function _implicit_em_workspace(g::FourierGrid{D,T}, species, controls) where {D
         _ElectrostaticHostParticle{D,T}[],
         _ElectrostaticHostParticle{D,T}[],
         _ElectrostaticHostParticle{D,T}[],
-        fill(true, length(species)),
+        collect(Bool, mobile),
         zeros(T, g.n),
         gridvector(),
         gridvector(),
@@ -246,7 +253,7 @@ function _implicit_em_workspace(g::FourierGrid{D,T}, species, controls) where {D
 end
 function _implicit_em_reserve!(st::ImplicitEMPICStepper{D,T}, species) where {D,T}
     w = st.work
-    total = foldl((n, ps) -> Base.checked_add(n, nparticles(ps)), species; init = 0)
+    total = _implicit_em_mobile_count(species, w.mobile)
     n = _implicit_em_dimension(st.g, total)
     for stages in (w.old_species, w.midpoint_species, w.endpoint_species)
         _pic_prepare_species_stages!(stages, species)
@@ -270,7 +277,10 @@ function _implicit_em_reserve!(st::ImplicitEMPICStepper{D,T}, species) where {D,
     length(w.solver.x) == n || (w.solver = _implicit_hybrid_solver(T, n, st.controls.memory))
     return nothing
 end
-_implicit_em_binding_arrays(bindings) = Tuple(a for b in bindings for a in (b.weight, b.id, b.tag))
+_implicit_em_fixed_arrays(::Nothing) = ()
+_implicit_em_fixed_arrays(position::Tuple) = position
+_implicit_em_binding_arrays(bindings) =
+    Tuple(a for b in bindings for a in (b.weight, b.id, b.tag, _implicit_em_fixed_arrays(b.fixed_position)...))
 function _implicit_em_work_arrays(w::_ImplicitEMWorkspace)
     return (
         _implicit_em_field_arrays(w.old)...,
@@ -325,7 +335,6 @@ function _implicit_em_storage(st::ImplicitEMPICStepper{D,T}) where {D,T}
         axes(a, 1) == Base.OneTo(ns) ||
             throw(DimensionMismatch("implicit EM binding/cache row count differs"))
     end
-    all(w.mobile) || throw(ArgumentError("implicit EM every population is mobile"))
     for f in (st.fields, w.old, w.midpoint, w.endpoint), a in _implicit_em_field_arrays(f)
         size(a) == g.n || throw(DimensionMismatch("implicit EM field dimensions differ"))
     end
@@ -341,7 +350,7 @@ function _implicit_em_storage(st::ImplicitEMPICStepper{D,T}) where {D,T}
             throw(DimensionMismatch("implicit EM private species count differs"))
         foreach(_check_particle_storage_axes, stages)
     end
-    total = foldl((n, ps) -> Base.checked_add(n, nparticles(ps)), w.old_species; init = 0)
+    total = _implicit_em_mobile_count(w.old_species, w.mobile)
     n = _implicit_em_dimension(g, total)
     length(w.z) == n &&
         all(a -> length(a) == total, (w.Ep..., w.Bp...)) &&
@@ -381,13 +390,15 @@ function _implicit_em_storage(st::ImplicitEMPICStepper{D,T}) where {D,T}
     return nothing
 end
 function _implicit_em_particles(st::ImplicitEMPICStepper{D,T}, species) where {D,T}
-    for ps in species
+    for (s, ps) in enumerate(species)
         ps isa _ElectrostaticHostParticle{D,T} ||
             throw(ArgumentError("implicit EM requires matching ordinary Vector particles"))
         _check_particle_storage_axes(ps)
         _validated_boris_factor(ps)
         _validate_particle_positions(ps)
         _require_finite_particle_velocities(ps, "implicit EM")
+        st.work.mobile[s] || all(a -> all(_particle_stored_zero, a), ps.v) ||
+            throw(ArgumentError("implicit EM charge-only populations require zero velocities"))
         all(w -> isfinite(w) && _stored_nonnegative(w), ps.weight) ||
             throw(ArgumentError("implicit EM weights must be finite and nonnegative"))
         for d = 1:D
@@ -425,7 +436,9 @@ function _implicit_em_binding(
     )
     _implicit_em_constraint_controls(T, st.constraint_tolerances...)
     isequal(
-        _implicit_em_configuration(st.g, st.c, st._species_scalars, c, st.constraint_tolerances),
+        _implicit_em_configuration(
+            st.g, st.c, st._species_scalars, c, st.constraint_tolerances, st.work.mobile,
+        ),
         st._configuration,
     ) || throw(ArgumentError("implicit EM fixed configuration binding changed"))
     _implicit_em_storage(st)
@@ -450,15 +463,25 @@ function _implicit_em_binding(
                 isequal(ps.id, binding.id) &&
                 isequal(ps.tag, binding.tag) ||
                 throw(ArgumentError("implicit EM closed weight/provenance binding changed"))
+            if !st.work.mobile[s]
+                isequal(ps.x, binding.fixed_position) ||
+                    throw(ArgumentError("implicit EM charge-only population positions changed"))
+            end
         end
     end
     values && _implicit_em_particles(st, species)
     return nothing
 end
-function _implicit_em_bindings(species::Vector{_ElectrostaticHostParticle{D,T}}) where {D,T}
-    return _ImplicitEMBinding{T}[
-        _ImplicitEMBinding(copy(ps.weight), copy(ps.id), copy(ps.tag)) for ps in species
-    ]
+function _implicit_em_bindings(
+    species::Vector{_ElectrostaticHostParticle{D,T}},
+    mobile = nothing,
+) where {D,T}
+    bindings = Vector{_ImplicitEMBinding{T}}(undef, length(species))
+    for (s, ps) in enumerate(species)
+        fixed = mobile === nothing || mobile[s] ? nothing : map(copy, ps.x)
+        bindings[s] = _ImplicitEMBinding(copy(ps.weight), copy(ps.id), copy(ps.tag), fixed)
+    end
+    return bindings
 end
 function _implicit_em_phase(
     st::ImplicitEMPICStepper{D,T},
@@ -559,7 +582,8 @@ function _implicit_em_residual!(
     w.velocity_residual = w.electric_residual = w.magnetic_residual = T(Inf)
     all(isfinite, z) || throw(_ImplicitEMTrialError(:iterate_range))
     i = 0
-    for (old, mid, endpoint) in zip(w.old_species, w.midpoint_species, w.endpoint_species)
+    for (s, (old, mid, endpoint)) in enumerate(zip(w.old_species, w.midpoint_species, w.endpoint_species))
+        w.mobile[s] || continue
         for c = 1:3, p in eachindex(old.weight)
             i += 1
             endpoint.v[c][p] = z[i]
@@ -611,7 +635,8 @@ function _implicit_em_residual!(
     Q = _exact_rational
     i, offset = 0, 0
     vmax = zero(T)
-    for (old, mid) in zip(w.old_species, w.midpoint_species)
+    for (s, (old, mid)) in enumerate(zip(w.old_species, w.midpoint_species))
+        w.mobile[s] || continue
         n = nparticles(old)
         indices = (offset+1):(offset+n)
         Ep = ntuple(c -> view(w.Ep[c], indices), 3)
@@ -690,9 +715,12 @@ function _implicit_em_stage!(st::ImplicitEMPICStepper{D,T}, species, h::T) where
     w.velocity_residual = w.electric_residual = w.magnetic_residual = T(Inf)
     w.newton_iterations = w.linear_iterations = w.residual_evaluations = w.backtracks = 0
     i = 0
-    for ps in species, c = 1:3, value in ps.v[c]
-        i += 1
-        w.z[i] = value
+    for (s, ps) in enumerate(species)
+        w.mobile[s] || continue
+        for c = 1:3, value in ps.v[c]
+            i += 1
+            w.z[i] = value
+        end
     end
     for field in (w.old.E, w.old.B), c = 1:3, value in field[c]
         i += 1
@@ -725,13 +753,15 @@ function _implicit_em_commit!(st, prepared, counts, bindings, fields, time, step
 end
 
 """
-    ImplicitEMPICStepper(g, CIC(), species; c=5, nonlinear_rtol=sqrt(eps(T)),
+    ImplicitEMPICStepper(g, CIC(), species; c=5, mobile=trues(length(species)),
+        nonlinear_rtol=sqrt(eps(T)),
         nonlinear_atol=64eps(T), max_newton=20, max_linear=200, memory=20,
         max_backtrack=12, max_jv_shrink=8, constraint_rtol=256eps(T), constraint_atol=0)
 
 Distinct nonrelativistic synchronous CPU Float32/64 Vlasov–Maxwell collection on
-odd periodic grids. All ordinary Vector populations are mobile, with exact zero
-physical total charge and frozen weights/count/provenance between init/restore.
+odd periodic grids. Populations marked `mobile=false` supply fixed charge
+with zero velocities. Total physical charge across all populations must be
+exactly zero. Weights, counts and provenance remain fixed between init/restore.
 Seed `fields.E/B`, then initialize full-time particles. No exact conservation,
 nonlinear stability, native-bit compatibility or speed guarantee is implied.
 See docs/IMPLICIT_EM.md. One instance/population/grid permits one caller.
@@ -741,6 +771,7 @@ function ImplicitEMPICStepper(
     shape::CIC,
     species;
     c = 5,
+    mobile::AbstractVector{Bool} = trues(length(species)),
     nonlinear_rtol = sqrt(eps(T)),
     nonlinear_atol = 64eps(T),
     max_newton = 20,
@@ -760,6 +791,8 @@ function ImplicitEMPICStepper(
             "implicit EM requires an ordinary typed Vector of Vector-backed matching populations",
         ),
     )
+    axes(mobile, 1) == Base.OneTo(length(species)) ||
+        throw(ArgumentError("implicit EM mobile must have one Boolean per species with one-based axes"))
     speed = _require_finite_positive_real("implicit EM c", c, T)
     controls = _implicit_pic_controls(
         T,
@@ -775,8 +808,8 @@ function ImplicitEMPICStepper(
     constraints = _implicit_em_constraint_controls(T, constraint_rtol, constraint_atol)
     owners = _ElectrostaticHostParticle{D,T}[ps for ps in species]
     scalars = Tuple{T,T}[(ps.q, ps.m) for ps in owners]
-    bindings = _implicit_em_bindings(owners)
-    config = _implicit_em_configuration(g, speed, scalars, controls, constraints)
+    bindings = _implicit_em_bindings(owners, mobile)
+    config = _implicit_em_configuration(g, speed, scalars, controls, constraints, mobile)
     st = ImplicitEMPICStepper(
         g,
         shape,
@@ -789,7 +822,7 @@ function ImplicitEMPICStepper(
         controls,
         constraints,
         config,
-        _implicit_em_workspace(g, owners, controls),
+        _implicit_em_workspace(g, owners, controls, mobile),
         Ref(false),
         Ref(zero(T)),
         Ref(0),
@@ -820,7 +853,7 @@ function init!(st::ImplicitEMPICStepper{D,T}, species::AbstractVector) where {D,
         foreach(a -> fill!(a, zero(T)), (w.endpoint.J..., w.endpoint.Jraw...))
         _implicit_em_initial_constraints!(st, w.endpoint, w.endpoint_species)
         prepared, counts = _implicit_em_replacements(w.endpoint_species)
-        bindings = _implicit_em_bindings(w.endpoint_species)
+        bindings = _implicit_em_bindings(w.endpoint_species, w.mobile)
         return _implicit_em_commit!(
             st,
             prepared,

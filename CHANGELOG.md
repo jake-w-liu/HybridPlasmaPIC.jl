@@ -87,6 +87,10 @@ records which capabilities have test and CI evidence, and the
 
 #### Electromagnetic PIC and fields
 
+- Implicit spectral EMPIC admits stationary charge-only populations on
+  odd grids. They contribute to Gauss's law and remain outside the
+  nonlinear velocity solve (schema 2). [Implicit EMPIC](docs/IMPLICIT_EM.md)
+
 - Adaptive sourced Maxwell can refine and coarsen by exact leaf energy
   density, using its material-aware field and charge transfer. [Adaptive Maxwell](docs/ADAPTIVE_MAXWELL_SOURCED.md#remesh-a-completed-state)
 - Full-time CIC/TSC EMPIC can set position and velocity tolerances per
