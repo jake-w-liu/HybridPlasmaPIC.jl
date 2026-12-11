@@ -1,6 +1,11 @@
 #!/usr/bin/env julia
 
-include(joinpath(@__DIR__, "..", "common.jl"))
+if !isdefined(@__MODULE__, :ValidationCase)
+    include(joinpath(@__DIR__, "..", "common.jl"))
+end
+if !isdefined(@__MODULE__, :_new_validation_attempt)
+    include(joinpath(@__DIR__, "..", "attempts.jl"))
+end
 include("reference.jl")
 include("history.jl")
 using SHA, TOML
@@ -32,7 +37,7 @@ const _KEMPIC_GATES = (;
     refinement_gamma = 0.045,
 )
 
-function _kempic_receipt(profiles)
+function _kempic_source_hashes()
     root = dirname(dirname(pathof(HybridPlasmaPIC)))
     source_paths = String[
         joinpath(root, "Project.toml"),
@@ -42,7 +47,12 @@ function _kempic_receipt(profiles)
     for (dir, _, files) in walkdir(joinpath(root, "src")), file in files
         endswith(file, ".jl") && push!(source_paths, joinpath(dir, file))
     end
+    push!(source_paths, joinpath(@__DIR__, "..", "attempts.jl"))
     append!(source_paths, filter(isfile, readdir(@__DIR__; join = true)))
+    return Dict(abspath(p) => bytes2hex(sha256(read(p))) for p in source_paths)
+end
+
+function _kempic_receipt(profiles)
     environment = Dict{String,String}()
     project = Base.active_project()
     if project !== nothing
@@ -61,7 +71,7 @@ function _kempic_receipt(profiles)
         "machine" => Sys.MACHINE,
         "julia_threads" => Threads.nthreads(),
         "fftw_threads" => FFTW.get_num_threads(),
-        "source_sha256" => Dict(abspath(p) => bytes2hex(sha256(read(p))) for p in source_paths),
+        "source_sha256" => _kempic_source_hashes(),
         "environment_sha256" => environment,
         "profiles" => format_profile.(profiles),
         "fit_window" => collect(_KEMPIC_WINDOW),
@@ -87,8 +97,9 @@ function _kempic_receipt(profiles)
 end
 
 function _kempic_write_receipt(path, receipt)
-    open(io -> TOML.print(io, receipt; sorted = true), path, "w")
-    return nothing
+    return _write_validation_evidence(path) do io
+        TOML.print(io, receipt; sorted = true)
+    end
 end
 
 function _kempic_write_references(dir, references)
@@ -157,7 +168,7 @@ function _kempic_metric!(
             error_kind = kind,
             error,
             tolerance,
-            artifact = basename(artifact),
+            artifact,
             notes = note,
         ),
     )
@@ -350,11 +361,7 @@ function _kempic_write_progress(dir, receipt, metrics, data, profiles)
     return _kempic_write_receipt(receipt_path, receipt)
 end
 
-function _kempic_case(output::AbstractString)
-    dir = abspath(output)
-    # mkdir refuses evidence-directory reuse, including after a failed attempt.
-    mkpath(dirname(dir))
-    mkdir(dir)
+function _kempic_run(dir::AbstractString; artifact_root = dir)
     profiles = _kempic_profiles()
     receipt = _kempic_receipt(profiles)
     receipt_path = joinpath(dir, "provenance.toml")
@@ -372,24 +379,29 @@ function _kempic_case(output::AbstractString)
             pole = profile.direction == 1 ? reference.forward : reference.backward
             path = joinpath(dir, "$(label).csv")
             history = _kempic_history(path, profile, reference.k, pole)
+            artifact = relpath(path, artifact_root)
             fit = try
                 _kempic_fit(history)
             catch err
                 err isa ArgumentError || rethrow()
                 message = sprint(showerror, err)
                 receipt["fit_failures"][label] = message
-                _kempic_metric!(metrics, label, "fit_available", 0, 1, 1, 0, path; note = message)
+                _kempic_metric!(metrics, label, "fit_available", 0, 1, 1, 0, artifact; note = message)
                 nothing
             end
             if fit !== nothing
                 row =
-                    _kempic_measure!(metrics, label, profile, history, fit, reference.k, pole, path)
+                    _kempic_measure!(metrics, label, profile, history, fit, reference.k, pole, artifact)
                 data[(profile.mode, profile.direction, profile.refinement, profile.seed)] = row
             end
             push!(receipt["completed_profiles"], label)
         end
-        _kempic_uncertainty!(metrics, data, isempty(data) ? "validation_summary.csv" : "fits.csv")
+        summary = isempty(data) ? "validation_summary.csv" : "fits.csv"
+        _kempic_uncertainty!(metrics, data, relpath(joinpath(dir, summary), artifact_root))
+        _kempic_source_hashes() == receipt["source_sha256"] ||
+            error("oblique kinetic validation source changed during the run")
         delete!(receipt, "active_profile")
+        receipt["metric_count"] = length(metrics)
         receipt["status"] = all(m -> m.status == "pass", metrics) ? "pass" : "fail"
     catch err
         receipt["status"] = "error"
@@ -398,7 +410,15 @@ function _kempic_case(output::AbstractString)
         rethrow()
     end
     _kempic_write_progress(dir, receipt, metrics, data, profiles)
-    return receipt["status"] == "pass" ? 0 : 1
+    return metrics
+end
+
+function _kempic_case(output::AbstractString)
+    dir = abspath(output)
+    # mkdir refuses evidence-directory reuse, including after a failed attempt.
+    mkpath(dirname(dir))
+    mkdir(dir)
+    return any(m -> m.status == "fail", _kempic_run(dir)) ? 1 : 0
 end
 
 if abspath(PROGRAM_FILE) == abspath(@__FILE__)

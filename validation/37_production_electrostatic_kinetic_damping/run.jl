@@ -3,6 +3,9 @@ if !isdefined(@__MODULE__, :ValidationCase)
     include(joinpath(@__DIR__, "..", "common.jl"))
 end
 using SHA, TOML
+if !isdefined(@__MODULE__, :_new_validation_attempt)
+    include(joinpath(@__DIR__, "..", "attempts.jl"))
+end
 if !isdefined(@__MODULE__, :_eskd_reference)
     include(joinpath(@__DIR__, "reference.jl"))
 end
@@ -53,6 +56,7 @@ function _eskd_source_hashes()
     paths = String[
         joinpath(root, "Project.toml"),
         joinpath(@__DIR__, "..", "common.jl"),
+        joinpath(@__DIR__, "..", "attempts.jl"),
         joinpath(@__DIR__, "..", "mode_history.jl"),
     ]
     for (dir, _, files) in walkdir(joinpath(root, "src")), file in files
@@ -107,8 +111,9 @@ function _eskd_write_receipt(path, receipt)
         basename(file) => bytes2hex(sha256(read(file))) for
         file in readdir(dir; join = true) if isfile(file) && basename(file) != basename(path)
     )
-    open(io -> TOML.print(io, receipt; sorted = true), path, "w")
-    return nothing
+    return _write_validation_evidence(path) do io
+        TOML.print(io, receipt; sorted = true)
+    end
 end
 
 function _eskd_write_references(dir, references)
@@ -468,27 +473,9 @@ function _eskd_reference_summary(reference)
     )
 end
 
-_eskd_latest_run_path(root) = joinpath(root, "$(_ESKD_ID)_latest_run.txt")
-
-# Name the run directory of the latest attempt that reached pass or fail. The
-# pointer is staged and renamed so a reader never sees a partial name.
-function _eskd_record_latest_run(root, dir)
-    pointer = _eskd_latest_run_path(root)
-    staged = pointer * ".partial"
-    write(staged, basename(dir) * "\n")
-    mv(staged, pointer; force = true)
-    return pointer
-end
-
 function _eskd_case(artifact_dir::AbstractString, profiles)
     root = abspath(artifact_dir)
-    mkpath(root)
-    # Every attempt, including one after a failure, writes into its own new
-    # subdirectory, so evidence is never reused or overwritten. The shared
-    # runners delete top-level *.csv and *.pdf files of the case directory
-    # before each run; they do not descend into this subdirectory.
-    stamp = Dates.format(now(UTC), dateformat"yyyymmddTHHMMSS")
-    dir = mktempdir(root; prefix = "run_$(stamp)_", cleanup = false)
+    dir = _new_validation_attempt(root)
     receipt_path = joinpath(dir, "$(_ESKD_ID)_provenance.toml")
     receipt = _eskd_receipt(profiles)
     _eskd_write_receipt(receipt_path, receipt)
@@ -552,7 +539,7 @@ function _eskd_case(artifact_dir::AbstractString, profiles)
         _eskd_write_receipt(receipt_path, receipt)
         rethrow()
     end
-    _eskd_record_latest_run(root, dir)
+    _publish_validation_attempt(root, _ESKD_ID, dir)
     return metrics
 end
 

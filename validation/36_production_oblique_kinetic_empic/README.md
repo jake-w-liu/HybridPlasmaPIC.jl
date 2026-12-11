@@ -1,6 +1,6 @@
 # Production oblique Maxwellian electron waves
 
-This standalone case evolves the damped Langmuir-connected electromagnetic
+This case evolves the damped Langmuir-connected electromagnetic
 branch with periodic 2D [`EMPIC`](../../src/models/full_pic.jl): kinetic
 Maxwellian electrons, an immobile uniform ion background and a nonzero guide
 field. Both wavevectors have components parallel and perpendicular to the guide
@@ -14,10 +14,19 @@ julia --startup-file=no --project=validation \
   validation/36_production_oblique_kinetic_empic/observe.jl /path/to/new-run
 ```
 
-The output directory must not exist. The observer exits 0 when all gates pass
-and 1 when any gate fails. An execution error is recorded in the receipt and
-rethrown. Raw histories and the receipt are kept in every case. There is no
-`run.jl`, so the case is outside `run_validation.jl` discovery.
+The observer requires a new output directory. The suite also runs this case
+when selected explicitly or with `--all`:
+
+```sh
+julia --startup-file=no --project=validation validation/run_validation.jl \
+  --case 36_production_oblique_kinetic_empic --artifact-dir /path/to/artifacts
+```
+
+The suite puts every attempt in a fresh subdirectory and plots measured
+frequencies and damping rates against the independent reference. Pass
+`--no-plots` to collect evidence without the shared plotting environment.
+Both entry points exit 1 if a gate fails. An execution error is recorded in
+the receipt and rethrown. Raw histories and receipts remain available.
 
 ## Independent wave reference
 

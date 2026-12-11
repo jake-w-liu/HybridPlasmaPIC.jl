@@ -80,20 +80,15 @@ are not touched.
 | `33_raycon_paper_validation` | ray propagation and mode conversion | exact Tracy identities and figure-derived Jaun targets | all |
 | `34_production_parallel_dispersion` | evolved cold parallel hybrid/Hall waves | independent continuum/discrete equations, signed frequency/rate fits and refinement | all |
 | `35_production_oblique_hall` | evolved oblique periodic Hall-MHD waves | independent fluid branches, signed complex-history frequency/rate fits and fourth-order time refinement | all |
+| `36_production_oblique_kinetic_empic` | evolved 2D oblique electromagnetic Maxwellian electron waves | independent Vlasov–Maxwell orbit roots, signed damping and held-out polarization | all |
 | `37_production_electrostatic_kinetic_damping` | evolved 1D electrostatic Langmuir and mobile-ion ion-acoustic waves | independent Maxwellian susceptibility roots, signed damping fits, refinement, recurrence and mass-ratio trend gates | all |
 
 Quick cases use deterministic inputs. Each `all` case README documents its
-initialization, reference assumptions and fixed acceptance limits. Cases 34,
-35 and 37 fit signed frequencies and rates to complex histories from the
-production solvers and report conditional fit errors separately from
-discretization and correlated-particle uncertainty. Case 37 writes each
-attempt into a new `run_<UTC time>_<suffix>` subdirectory, so earlier
-evidence is never overwritten.
-
-[`36_production_oblique_kinetic_empic`](36_production_oblique_kinetic_empic/README.md)
-has no `run.jl` and is outside suite discovery. It runs as a standalone
-observer (`observe.jl`) that writes into a new evidence directory; see its
-README.
+initialization, reference assumptions and fixed acceptance limits. Cases
+34–37 fit signed frequencies and rates to complex histories from the production
+solvers and report conditional fit errors separately from discretization and
+correlated-particle uncertainty. Cases 36 and 37 preserve every attempt in
+its own `run_<UTC time>_<suffix>` subdirectory.
 
 ## Plotting
 

@@ -328,7 +328,7 @@ file_hash(path) = bytes2hex(sha256(read(path)))
         for name in ("$(_ESKD_ID)_continuation.csv", "$(_ESKD_ID)_poles.csv")
             @test receipt["artifact_sha256"][name] == file_hash(joinpath(first_run, name))
         end
-        @test !ispath(_eskd_latest_run_path(root))
+        @test !ispath(_validation_attempt_pointer(root, _ESKD_ID))
         before = read(receipt_path)
         # The shared runners' cleanup must not reach the run evidence.
         _clean_generated_artifacts!(root)
@@ -346,7 +346,7 @@ file_hash(path) = bytes2hex(sha256(read(path)))
         label = _eskd_label(tiny)
         metrics = _eskd_case(root, [tiny])
         run_dir = only(run_dirs(root))
-        @test strip(read(_eskd_latest_run_path(root), String)) == basename(run_dir)
+        @test strip(read(_validation_attempt_pointer(root, _ESKD_ID), String)) == basename(run_dir)
         receipt = TOML.parsefile(joinpath(run_dir, RECEIPT))
         # One profile cannot form a seed ensemble, refinement pairs or the mass trend.
         @test receipt["status"] == "fail"
