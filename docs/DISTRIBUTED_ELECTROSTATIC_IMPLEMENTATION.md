@@ -9,7 +9,7 @@ standalone Poisson solve, the distributed FFT primitives it is built on, and
 checkpoint/restart.
 
 The code lives in `ext/pencil_electrostatic.jl`, `ext/pencil_poisson.jl`,
-`ext/pencil_electrostatic_checkpoint.jl` and `ext/HybridPlasmaPICPencilFFTSExt.jl`.
+`ext/pencil_electrostatic_repartition.jl` and `ext/pencil_electrostatic_checkpoint.jl`.
 The spectral operators on the same grid are described in
 [distributed Fourier operators](DISTRIBUTED_FOURIER_OPERATORS.md).
 
@@ -138,6 +138,29 @@ concurrent use is unsupported. Every step, init and refresh prepares particles
 and fields privately and publishes only after all ranks succeed, so a
 recoverable failure leaves the physical state unchanged on every rank. MPI loss
 and fatal resource errors are excluded.
+
+## Live repartition
+
+`repartition_espic!(destination, source)` copies an initialized bare
+electrostatic model to a new physical pencil layout with the same rank
+count and order. Construct the destination on the desired `process_grid`
+with the same precision, geometry, shape, species factors and charge
+policies. Its local populations can start empty.
+
+Particles route to the destination's lower-cell owners with their original
+records, and the three electric field components use their global logical
+indices. Per-species counts and physical neutrality are checked
+collectively. The transferred density must agree bitwise with the exact
+charge deposition of the routed particles, including the configured
+background. This verifies the relationship between the carried density
+and the particles before publication. The carried electric field stays
+bitwise unchanged.
+
+The destination keeps its `ParticleSet` objects, field arrays and clock
+references. Local particle ordering can change when ownership changes.
+The source stays usable and the destination takes its initialized and
+primed flags, last step size, time and step count. Real-rank qualification
+of the live transfer remains pending.
 
 ## Checkpoint and restart
 
