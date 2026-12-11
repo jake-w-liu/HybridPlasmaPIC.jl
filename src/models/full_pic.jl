@@ -3294,19 +3294,44 @@ end
 
 @inline _em_null_index(I, periods) = CartesianIndex(map(mod1, Tuple(I), periods))
 
-function _em_range_forward(
+function _em_center_null_modes!(values, periods)
+    # One anchor per parity class spans the excluded DC/Nyquist subspace.
+    # The componentwise midrange minimizes the largest centered magnitude
+    # in its class. All coefficients remain dyadic.
+    lower = map(I -> values[I], CartesianIndices(periods))
+    upper = copy(lower)
+    @inbounds for I in CartesianIndices(values)
+        index = _em_null_index(I, periods)
+        value = values[I]
+        lo, hi = lower[index], upper[index]
+        lower[index] = complex(min(real(value), real(lo)), min(imag(value), imag(lo)))
+        upper[index] = complex(max(real(value), real(hi)), max(imag(value), imag(hi)))
+    end
+    midrange = map((lo, hi) -> (lo + hi) / 2, lower, upper)
+    if any(!iszero, midrange)
+        @inbounds for I in CartesianIndices(values)
+            values[I] -= midrange[_em_null_index(I, periods)]
+        end
+    end
+    return values
+end
+
+function _em_range_forward!(
     values::Array{Complex{Rational{BigInt}},D},
     g::FourierGrid{D},
     meter,
 ) where {D}
-    # A parity pattern on even axes has support only on combinations of DC
-    # and the excluded Nyquist modes. The caller owns the null coefficients.
+    # The caller owns the excluded coefficients. Centering keeps a large
+    # background out of the FFT butterflies without changing the active
+    # modes. The older metered route retains its original forward inputs.
     periods = _em_null_periods(g)
     for I in CartesianIndices(values)
-        values[I] == values[_em_null_index(I, periods)] ||
+        if values[I] != values[_em_null_index(I, periods)]
+            _empic_extended_range(meter) && _em_center_null_modes!(values, periods)
             return _em_dyadic_transform(values, g, false, meter)
+        end
     end
-    return fill(zero(eltype(values)), size(values))
+    return fill!(values, zero(eltype(values)))
 end
 
 function _em_null_means(values, g)
@@ -3381,7 +3406,7 @@ function _em_range_poisson(
     # A uniform background belongs to DC. On the scaled path, omit it before
     # the transform and set DC to zero with the other excluded modes.
     input = map(value -> complex(_exact_rational(negate ? -value : value)), source)
-    modes = _em_range_forward(input, g, meter)
+    modes = _em_range_forward!(input, g, meter)
     field = ntuple(_ -> similar(modes), Val(D))
     zero_mode = ntuple(_ -> zero(eltype(modes)), Val(D))
     unit = one(Rational{BigInt})
@@ -3407,10 +3432,11 @@ function _em_range_projected_fields(F, source, g::FourierGrid{D}, meter) where {
         nothing
     else
         input = map(value -> complex(_exact_rational(value)), source)
-        _em_range_forward(input, g, meter)
+        _em_range_forward!(input, g, meter)
     end
     input = ntuple(d -> map(value -> complex(_exact_rational(value)), F[d]), Val(D))
-    field = map(a -> _em_range_forward(a, g, meter), input)
+    null_modes = map(a -> _em_null_means(a, g), input)
+    field = map(a -> _em_range_forward!(a, g, meter), input)
     zero_mode = ntuple(_ -> zero(eltype(field[1])), Val(D))
     unit = one(Rational{BigInt})
     @inbounds for I in CartesianIndices(field[1])
@@ -3426,8 +3452,8 @@ function _em_range_projected_fields(F, source, g::FourierGrid{D}, meter) where {
             field[d][I] = corrected[d]
         end
     end
-    return map(field, input) do modes, values
-        _em_range_inverse!(modes, g, meter, _em_null_means(values, g))
+    return map(field, null_modes) do modes, mean
+        _em_range_inverse!(modes, g, meter, mean)
     end
 end
 
@@ -3441,7 +3467,7 @@ function _empic1d_range_current(rho_n, rho_np1, g::FourierGrid{1}, Jx0, dt, mete
     delta = map(rho_np1, rho_n) do following, opening
         complex(_exact_rational(following) - _exact_rational(opening))
     end
-    modes = _em_range_forward(delta, g, meter)
+    modes = _em_range_forward!(delta, g, meter)
     k = only(g.kvec)
     exact_dt = _exact_rational(dt)
     @inbounds for i in eachindex(modes)
@@ -3465,9 +3491,9 @@ function _empic_balanced_current(Jraw, rho_n, rho_np1, g::FourierGrid, dt, meter
     delta = map(rho_np1, rho_n) do following, opening
         complex(_exact_rational(following) - _exact_rational(opening))
     end
-    density = _em_range_forward(delta, g, meter)
+    density = _em_range_forward!(delta, g, meter)
     currents = map(Jraw) do raw
-        _em_range_forward(map(value -> complex(_exact_rational(value)), raw), g, meter)
+        _em_range_forward!(map(value -> complex(_exact_rational(value)), raw), g, meter)
     end
     divisor = _exact_rational(dt)
     dc = first(CartesianIndices(density))

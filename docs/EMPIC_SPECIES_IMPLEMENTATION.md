@@ -237,7 +237,10 @@ exact or scaled evaluation only when a range-sensitive stage is detected.
   `i k·Ĵ = -Δρ̂/dt`. General `EMPIC` preserves the exact DC sum of the
   raw current. `EMPIC1D` includes the represented mean current before final
   spatial rounding. Inputs supported only on DC and excluded Nyquist modes
-  skip the forward FFT.
+  skip the forward FFT. For mixed inputs, the range path subtracts the
+  exact midrange in each DC/Nyquist parity class before transforming. This
+  removes the common offset without increasing the largest absolute input
+  component in that class.
 
 **Range-safe inverse.** For each current component, let `M` be the largest odd
 part of the real and imaginary denominators. The inverse extends `M` to their

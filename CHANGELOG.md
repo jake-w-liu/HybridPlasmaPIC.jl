@@ -76,7 +76,8 @@ records which capabilities have test and CI evidence, and the
 
 - Cartesian adaptive electrostatics adds material, electrode and boundary
   changes with regrid work; the periodic variant accepts a prescribed
-  uniform `harmonic_field` with exact path work (schema 20). [Adaptive electrostatics](docs/ADAPTIVE_COMPOSITE_ELECTROSTATIC.md) · [Periodic adaptive](docs/PERIODIC_ADAPTIVE_COMPOSITE_ELECTROSTATIC.md)
+  uniform `harmonic_field` with exact path work, including time-profiled
+  fields (schemas 20/21). [Adaptive electrostatics](docs/ADAPTIVE_COMPOSITE_ELECTROSTATIC.md) · [Periodic adaptive](docs/PERIODIC_ADAPTIVE_COMPOSITE_ELECTROSTATIC.md)
 - Impact ionization supports finite-mass recoil from independently
   depleting streams and an evolving Maxwellian neutral bath (schemas 19/20).
   Optional replenishment injects neutral weight, momentum and lab energy
@@ -85,8 +86,8 @@ records which capabilities have test and CI evidence, and the
 
 #### Distributed and GPU solvers
 
-- `repartition_maxwell!` transfers live state between compatible pencil
-  layouts on the same ranks. [Distributed Maxwell](docs/DISTRIBUTED_MAXWELL_IMPLEMENTATION.md)
+- Vacuum Maxwell and electrostatic PIC can transfer live state between
+  compatible pencil layouts on the same ranks. [Distributed Maxwell](docs/DISTRIBUTED_MAXWELL_IMPLEMENTATION.md) · [Distributed ES](docs/DISTRIBUTED_ELECTROSTATIC_IMPLEMENTATION.md)
 - Native pencil PIC: variable collision intervals in ES and EM, global-cell
   collision streams, and restart across layouts. Stock-RNG checkpoints
   restore on a changed layout with
@@ -118,8 +119,8 @@ records which capabilities have test and CI evidence, and the
 ### Fixed
 
 - Periodic Poisson, Gauss and EMPIC current correction recover from
-  range-sensitive transforms through scaled bands. Coupled controller
-  checkpoints retain their original work-replay policy. [EMPIC species](docs/EMPIC_SPECIES_IMPLEMENTATION.md)
+  range-sensitive transforms through scaled bands. Coupled controller schema 5
+  opts into this range while schema 4 retains its work-replay policy. [EMPIC species](docs/EMPIC_SPECIES_IMPLEMENTATION.md)
 - BigFloat radiation attenuation encloses the exponential with integer
   arithmetic, avoiding MPFR’s shared transcendental cache on this path. [Defect tracker](docs/DEEP_DEBUG_TRACKER.md)
 
