@@ -36,15 +36,19 @@ function _implicit_hybrid_checkpoint_report(
     return nothing
 end
 
-# Single-midpoint schemas 1-9 enumerate closure x preconditioner. Orbit-averaged
-# subcycling (subcycles > 1) keeps that enumeration offset by nine (10-18);
-# its configuration also binds the subcycle count and quadrature policy.
+# Schemas 1-18 retain the original closure/preconditioner/subcycle combinations.
+# Conducting electrons use 19-21 at a single midpoint and 22-24 for subcycles.
 function _implicit_hybrid_checkpoint_schema(st::ImplicitHybridStepper)
     schema = _implicit_hybrid_midpoint_checkpoint_schema(st)
-    return st.subcycles == 1 ? schema : schema + 9
+    st.subcycles == 1 && return schema
+    return schema + (st.model.closure isa ConductingElectrons ? 3 : 9)
 end
 
 function _implicit_hybrid_midpoint_checkpoint_schema(st::ImplicitHybridStepper)
+    if st.model.closure isa ConductingElectrons
+        st.work.advection !== nothing && return 21
+        return st.work.hall === nothing ? 19 : 20
+    end
     if st.model.closure isa TransportElectrons
         st.work.advection !== nothing && return 9
         return st.work.hall === nothing ? 7 : 8

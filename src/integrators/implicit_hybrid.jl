@@ -65,7 +65,8 @@ const _ImplicitHybridReport{T} = Union{
     _ImplicitHybridEvolvingReport{T},
     _ImplicitHybridTransportReport{T},
 }
-const _ImplicitHybridPressureClosure = Union{EvolvingElectrons,TransportElectrons}
+const _ImplicitHybridTransportClosure = Union{TransportElectrons,ConductingElectrons}
+const _ImplicitHybridPressureClosure = Union{EvolvingElectrons,_ImplicitHybridTransportClosure}
 
 "A bounded joint implicit solve failed before public state publication."
 struct ImplicitHybridConvergenceError{T} <: Exception
@@ -143,13 +144,17 @@ function Base.showerror(io::IO, err::ImplicitHybridConvergenceError)
     err.cause === nothing || (print(io, "; "); showerror(io, err.cause.ex))
 end
 
-# Only these owned trial-domain checks permit bounded probe/line-search shrink.
-# Exceptions from canonical physics/FFT/storage code are never broadly caught.
+# Only trial-domain failures permit bounded probe/line-search shrink.
+# A conductive rate range failure carries its original error.
 struct _ImplicitHybridTrialError <: Exception
     reason::Symbol
+    cause::Union{Nothing,CapturedException}
 end
-Base.showerror(io::IO, err::_ImplicitHybridTrialError) =
+_ImplicitHybridTrialError(reason::Symbol) = _ImplicitHybridTrialError(reason, nothing)
+function Base.showerror(io::IO, err::_ImplicitHybridTrialError)
     print(io, "implicit hybrid trial is outside the admitted ", err.reason, " domain")
+    err.cause === nothing || (print(io, "; "); showerror(io, err.cause.ex))
+end
 
 struct _ImplicitHybridHallWorkspace{D,T}
     inverse::Array{NTuple{9,T},D}
@@ -166,6 +171,8 @@ mutable struct _ImplicitHybridWorkspace{D,T}
     const hall::Union{Nothing,_ImplicitHybridHallWorkspace{D,T}}
     const advection::Union{Nothing,_ImplicitHybridAdvectionWorkspace{D,T}}
     const ion_electric::Union{Nothing,NTuple{3,Array{T,D}}}
+    const conductivity::T
+    const conduction_quotient::Union{Nothing,Array{Rational{BigInt},D}}
     old::HybridFields{D,T}
     midpoint::HybridFields{D,T}
     endpoint::HybridFields{D,T}
@@ -244,14 +251,14 @@ function _implicit_hybrid_model(model::HybridModel, ::Type{T}) where {T}
     else
         throw(
             ArgumentError(
-                "implicit hybrid requires isothermal, evolving scalar or Ohmic transport electrons",
+                "implicit hybrid requires isothermal, evolving scalar, Ohmic or conducting electrons",
             ),
         )
     end
     iszero(model.ηH) &&
         iszero(model.de2) &&
-        (model.closure isa TransportElectrons || iszero(model.η)) || throw(
-        ArgumentError("implicit hybrid requires etaH = de2 = 0 and TransportElectrons for eta > 0"),
+        (model.closure isa _ImplicitHybridTransportClosure || iszero(model.η)) || throw(
+        ArgumentError("implicit hybrid requires etaH = de2 = 0 and a transport closure for eta > 0"),
     )
     return _require_finite_positive_real("implicit hybrid nfloor", model.nfloor, T)
 end
@@ -399,8 +406,9 @@ function _implicit_hybrid_midpoint_configuration(st::ImplicitHybridStepper{D,T})
             pressure_report_policy = :exact_six_term_work_v1,
         ),
     )
-    st.model.closure isa TransportElectrons || return result
-    return merge(
+    closure = st.model.closure
+    closure isa _ImplicitHybridTransportClosure || return result
+    result = merge(
         result,
         (
             residual_policy = :boris_ion_force_ohmic_faraday_pressure_v1,
@@ -408,6 +416,32 @@ function _implicit_hybrid_midpoint_configuration(st::ImplicitHybridStepper{D,T})
             pressure_report_policy = :exact_joule_paired_six_term_work_v1,
         ),
     )
+    closure isa ConductingElectrons || return result
+    κ = _exact_rational(closure.κ)
+    conducting_model = merge(
+        model_signature,
+        (
+            conductivity_type = typeof(closure.κ),
+            conductivity_grid = T(closure.κ),
+            conductivity_numerator = string(numerator(κ)),
+            conductivity_denominator = string(denominator(κ)),
+        ),
+    )
+    result = merge(
+        result,
+        (
+            model = conducting_model,
+            pressure_policy = :represented_ohmic_isotropic_conduction_midpoint_v1,
+            conduction_policy = :original_quotient_full_laplacian_line_mean_v2,
+        ),
+    )
+    if st.work.advection !== nothing && st.work.conduction_quotient !== nothing
+        result = merge(
+            result,
+            (preconditioner = :accepted_midpoint_cell_mean_hall_advection_conduction_v1,),
+        )
+    end
+    return result
 end
 
 function _implicit_hybrid_phase_values(
@@ -534,7 +568,7 @@ function _implicit_hybrid_report_policy(st::ImplicitHybridStepper{D,T}, r) where
     r === nothing && return nothing
     solver = if st.model.closure isa _ImplicitHybridPressureClosure
         # Narrow with literal types so the field access below is inferable.
-        pressure_report = if st.model.closure isa TransportElectrons
+        pressure_report = if st.model.closure isa _ImplicitHybridTransportClosure
             r isa _ImplicitHybridTransportReport{T} ||
                 throw(ArgumentError("implicit hybrid evolving report/model policy differs"))
             r::_ImplicitHybridTransportReport{T}
@@ -627,6 +661,7 @@ function _implicit_hybrid_work_arrays(w::_ImplicitHybridWorkspace)
     return (
         block_arrays...,
         (w.ion_electric === nothing ? () : w.ion_electric)...,
+        (w.conduction_quotient === nothing ? () : (w.conduction_quotient,))...,
         _implicit_hybrid_field_arrays(w.old)...,
         _implicit_hybrid_field_arrays(w.midpoint)...,
         _implicit_hybrid_field_arrays(w.endpoint)...,
@@ -712,6 +747,13 @@ function _implicit_hybrid_storage(st::ImplicitHybridStepper{D,T}) where {D,T}
         (w.ion_electric === nothing ? () : w.ion_electric)...,
     )
         size(a) == g.n || throw(DimensionMismatch("implicit hybrid grid work dimensions differ"))
+    end
+    κ = _electron_conductivity(st.model.closure, T)
+    isequal(w.conductivity, κ) && iszero(κ) == (w.conduction_quotient === nothing) ||
+        throw(ArgumentError("implicit hybrid conduction scratch disagrees with its closure"))
+    if w.conduction_quotient !== nothing
+        _require_conduction_quotient(w.conduction_quotient, g)
+        SpectralOperators._laplacian_gain(g.kfull)
     end
     n = length(w.z)
     hall = w.hall
@@ -864,6 +906,7 @@ function _implicit_hybrid_workspace(
     controls,
     pressure::Bool,
     ohmic::Bool,
+    conductivity::T,
     preconditioner::Symbol,
 ) where {D,T}
     vector() = ntuple(_ -> zeros(T, g.n), 3)
@@ -888,6 +931,8 @@ function _implicit_hybrid_workspace(
         hall,
         advection,
         ohmic ? vector() : nothing,
+        conductivity,
+        iszero(conductivity) ? nothing : Array{Rational{BigInt},D}(undef, g.n),
         HybridFields{D,T}(g.n),
         HybridFields{D,T}(g.n),
         HybridFields{D,T}(g.n),
@@ -980,7 +1025,8 @@ end
 
 Allocate a synchronous periodic CPU Float32/64 massless hybrid with
 isothermal or independently evolving scalar electron pressure. Use
-`TransportElectrons` for constant Ohmic induction and paired electron heating.
+`TransportElectrons` for constant Ohmic induction and paired electron heating,
+or `ConductingElectrons` to also include isotropic heat transport at the midpoint.
 Every ordinary Vector-backed positive-ion population is mobile. Seed `fields.B`
 and, for evolving electrons, nonnegative `fields.pe`, then call `init!` with
 full-time velocities. Use `preconditioner=:hall` to right-precondition the
@@ -1049,6 +1095,7 @@ function ImplicitHybridStepper(
             controls,
             model.closure isa _ImplicitHybridPressureClosure,
             !iszero(model.η),
+            _electron_conductivity(model.closure, T),
             preconditioner,
         ),
         Ref(false),
@@ -1234,31 +1281,59 @@ function _implicit_hybrid_residual!(
         all(a -> all(isfinite, a), w.electron_velocity) ||
             throw(_ImplicitHybridTrialError(:electron_velocity_range))
         gamma = T(st.model.closure.γ)
-        active, derivative_risk = _prepare_scalar_pressure_rhs!(
-            w.pressure_rate,
-            w.midpoint.pe,
-            w.electron_velocity,
-            w.midpoint.gradp,
-            w.divergence,
-            w.midpoint.J,
-            gamma,
-            eta,
-            g,
-        )
-        iszero(eta) || _add_ohmic_pressure_heating!(w.pressure_rate, w.midpoint.J, gamma, eta)
-        _complete_scalar_pressure_if_needed!(
-            w.pressure_rate,
-            w.midpoint.pe,
-            w.electron_velocity,
-            w.midpoint.gradp,
-            w.divergence,
-            w.midpoint.J,
-            gamma,
-            eta,
-            active,
-            g;
-            derivative_risk,
-        )
+        quotient = w.conduction_quotient
+        if quotient === nothing
+            active, derivative_risk = _prepare_scalar_pressure_rhs!(
+                w.pressure_rate,
+                w.midpoint.pe,
+                w.electron_velocity,
+                w.midpoint.gradp,
+                w.divergence,
+                w.midpoint.J,
+                gamma,
+                eta,
+                g,
+            )
+            iszero(eta) || _add_ohmic_pressure_heating!(w.pressure_rate, w.midpoint.J, gamma, eta)
+            _complete_scalar_pressure_if_needed!(
+                w.pressure_rate,
+                w.midpoint.pe,
+                w.electron_velocity,
+                w.midpoint.gradp,
+                w.divergence,
+                w.midpoint.J,
+                gamma,
+                eta,
+                active,
+                g;
+                derivative_risk,
+            )
+        else
+            _conduction_quotient!(quotient, w.midpoint.pe, w.midpoint.n, g)
+            try
+                _complete_transport_pressure_rhs!(
+                    w.pressure_rate,
+                    w.midpoint.pe,
+                    w.electron_velocity,
+                    w.midpoint.J,
+                    gamma,
+                    eta,
+                    zero(T),
+                    g;
+                    context = "implicit hybrid conductive pressure rate",
+                    κ = w.conductivity,
+                    quotient,
+                )
+            catch err
+                err isa ArgumentError || rethrow()
+                throw(
+                    _ImplicitHybridTrialError(
+                        :conductive_pressure_rate,
+                        CapturedException(err, catch_backtrace()),
+                    ),
+                )
+            end
+        end
         all(isfinite, w.pressure_rate) || throw(_ImplicitHybridTrialError(:pressure_rate_range))
     end
     i = base
@@ -1708,7 +1783,7 @@ function _implicit_hybrid_report(st::ImplicitHybridStepper{D,T}, time::T, step::
     pressure_work = _from_exact(T, pressure_work_exact)
     continuity_defect = _from_exact(T, continuity_exact)
     finite_energy = isfinite(before) && isfinite(after)
-    transport = st.model.closure isa TransportElectrons
+    transport = st.model.closure isa _ImplicitHybridTransportClosure
     joule_work =
         w.ion_electric === nothing ? zero(Rational{BigInt}) :
         Q(w.h) * volume * Q(T(st.model.η)) * _field_square_sum_exact(w.midpoint.J)
@@ -1948,9 +2023,26 @@ function _implicit_hybrid_resolution_log_rate(st::ImplicitHybridStepper{D,T}) wh
         _implicit_hybrid_log_sum(2log_half_hall, 2log_fast) / 2,
     )
     log_ohmic = log(Float64(T(st.model.η))) + 2log_k
+    κ = st.work.conductivity
+    log_conduction = if iszero(κ)
+        -Inf
+    else
+        full_k = map(axis -> Float64(maximum(abs, axis)), g.kfull)
+        all(isfinite, full_k) ||
+            throw(ArgumentError("implicit hybrid full Fourier symbols must be finite"))
+        log(Float64(_pressure_heat_gamma(T(closure.γ)))) +
+        log(Float64(κ)) + 2 * _implicit_hybrid_log_norm(full_k) - log_n
+    end
     # Particle travel and gyration are resolved per substep of duration h/N.
     log_N = log(Float64(st.subcycles))
-    return max(log_crossing - log_N, log_qm + log_B - log_N, log_transport, log_wave, log_ohmic)
+    return max(
+        log_crossing - log_N,
+        log_qm + log_B - log_N,
+        log_transport,
+        log_wave,
+        log_ohmic,
+        log_conduction,
+    )
 end
 
 """
@@ -1959,7 +2051,8 @@ end
 Estimate a timestep from the initialized integer-time state using a shared
 cell-crossing fraction and phase budget `safety ∈ (0, 1]`. The estimate uses
 particle motion and gyromotion, electron transport and frozen Hall/fast-wave
-scales on the grid's odd Fourier symbols. With `subcycles=N`, the particle
+scales on the grid's odd Fourier symbols. Conducting electrons also use the
+thermal diffusion scale on the full Fourier symbols. With `subcycles=N`, the particle
 travel and gyration rates apply to the substep `dt/N`. `max_dt` is a positive
 finite cap at grid precision and sets the interval when all estimated rates
 vanish. Returns zero if the capped estimate cannot resolve a half substep or

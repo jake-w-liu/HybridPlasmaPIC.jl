@@ -29,7 +29,10 @@ d = implicit_hybrid_diagnostics(st, species)
     greater than one at grid precision; exact zero pressure is admitted.
   - `TransportElectrons(γ)` with constant `η ≥ 0`: evolving pressure plus
     Ohmic induction and Joule heating ([below](#ohmic-induction-and-electron-heating)).
-- `η > 0` requires `TransportElectrons`; `ηH = de2 = 0` always.
+  - `ConductingElectrons(γ; κ)`: Ohmic transport with isotropic electron
+    heat conduction ([below](#isotropic-electron-heat-conduction)).
+- `η > 0` requires a transport or conducting closure. All closures require
+  `ηH = de2 = 0`.
 - The density floor `nfloor` must stay positive at grid precision.
 
 Sources, collisions, device and distributed execution are not supported.
@@ -167,6 +170,26 @@ convention. The report adds `joule_work = h*V*η*sum(abs2, Jmid)`; the fourth
 defect becomes `Wi-WJ-P+joule_work` and the sixth `H+P-joule_work`, keeping
 the exact total.
 
+### Isotropic electron heat conduction
+
+`HybridModel(ConductingElectrons(γ; κ); η)` adds constant isotropic heat
+conduction to the joint pressure row. Each nonlinear evaluation, including
+the accepted midpoint, builds the exact quotient
+`Θ = Q(pbar)/Q(nbar)` from its current pressure and deposited density.
+It adds `RN_T(γ-1)*κ*L(Θ)` to the signed pressure rate using the same
+[full Fourier Laplacian and line-mean projection](EVOLVING_ELECTRONS.md#constant-isotropic-conduction)
+as the explicit closure. Conductive heat has exactly zero global sum
+before the complete pressure rate is rounded. The existing pressure
+work receipt includes the final represented rate and its rounding.
+
+Conduction enters the pressure equation. The ideal ion force and Ohmic
+work still use their paired midpoint fields. Orbit subcycling keeps one
+pressure solve over the full interval. Finite nonnegative pressures are
+required at every accepted phase. The Fourier operator and midpoint
+time discretization do not give a positivity theorem. A nonzero
+conductivity must survive grid conversion. `κ = 0` uses the existing
+Ohmic transport arithmetic without conduction scratch.
+
 ## Bounded Newton and GMRES policy
 
 | Keyword | Default | Meaning |
@@ -213,10 +236,14 @@ On the transverse plane (`S = I - k*k'/|k|²`, `z = 1 + i*a`) the inverse is
 transport adds `h*η*|k|²/2` to the transverse diagonal. Each mode bounds
 `|t|∞` and `sum(abs,u)*sum(abs,k)` by `eps(T)^(-1/4)`.
 
-In both cases mean and odd-null modes are identity, particle directions pass
-through unchanged, and acceptance still uses the unpreconditioned physical
-residual. Neither preconditioner models particle orbit response or
-inhomogeneous coefficients.
+With conduction, the pressure inverse is
+`1/(1 + h*RN_T(γ-1)*κ*|k_full|²/(2*nbar) + i*a)`, with a cap
+`eps(T)^(-1/4)` on its conductive diagonal addition. The pressure block
+retains pure Nyquist conduction while the magnetic block and advection
+use the odd symbols. The mean mode and particle directions pass through
+unchanged. Acceptance still uses the unpreconditioned physical residual.
+Neither preconditioner models particle orbit response or inhomogeneous
+coefficients.
 
 Failure throws `ImplicitHybridConvergenceError` with the reason, the last
 completed block norms (`Inf` for an incomplete block), tolerance, iteration
@@ -242,6 +269,7 @@ electron flow    sum_d K_d * (max|ui[d]| + max|J[d]| / nmin)
 coupled waves    H/2 + hypot(H/2, F),  H = K^2*Bmax/nmin,
                  F = K*sqrt(a*(Bmax^2/nmin + c_p))
 Ohmic            η * K^2
+conduction       RN_T(gamma_grid-1)*κ*sum_d max(k_full[d]^2)/nmin
 ```
 
 `N = subcycles`. The wave model recovers the parallel Hall branch for a
@@ -289,10 +317,14 @@ rng_seed)` and `load_archive!` use integrator `:implicit_hybrid_midpoint`:
 | Isothermal | 1 | 3 | 5 |
 | Evolving | 2 | 4 | 6 |
 | Transport (Ohmic) | 7 | 8 | 9 |
+| Conducting | 19 | 20 | 21 |
 
-`subcycles > 1` adds 9 (schemas 10–18) and binds `subcycles = N` and
-`quadrature_policy = :orbit_averaged_power_two_substep_midpoint_v1`;
-restoring across different subcycle counts is rejected. The payload keys are
+`subcycles > 1` adds 9 for the original closures (schemas 10–18) and
+3 for conducting electrons (22–24). Restart requires the recorded
+`subcycles = N` and
+`quadrature_policy = :orbit_averaged_power_two_substep_midpoint_v1`.
+The conducting schemas also bind the original conductivity, its grid
+value and the represented conduction policy. The payload keys are
 `integrator`, `schema`, `configuration`, `phase`, `initialized`, `species`,
 `fields`, `floor_count`, `time`, `step`, `last_dt` and `last_report`. The
 configuration binds the grid, model, charge/mass, all controls and policy
@@ -328,6 +360,6 @@ step.
   a substep oracle, work duality, schemas 10/11 restart and admission.
 - `test/test_implicit_hybrid_phase.jl`: clock admission.
 
-Not yet covered by independent checks: nonuniform residual oracles, temporal
-order and dispersion, the Hall preconditioners' inverse and convergence
-benefit, the Ohmic path's runtime physics, and resource budgets.
+Independent checks remain for nonuniform residuals, temporal order,
+dispersion, the Hall preconditioners' inverse and convergence benefit,
+the Ohmic and conducting paths, conducting restart, and resource budgets.

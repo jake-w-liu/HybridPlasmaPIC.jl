@@ -5,6 +5,7 @@ struct _ImplicitHybridAdvectionInverse{S,W,T}
     magnetic_gain::T
     magnetic_active::Bool
     pressure_active::Bool
+    pressure_includes_conduction::Bool
 end
 
 function _implicit_hybrid_preconditioner_scale(st, input, magnitude::T, gain::T) where {T}
@@ -57,7 +58,7 @@ end
 # transverse row is (z*S + [t×])/(z²+|t|²), S = I-k*k'/|k|².
 function _implicit_hybrid_advective_mode(::Type{T}, k, flow, guide, ohmic, cap, identity) where {T}
     k2 = sum(abs2, k)
-    iszero(k2) && return identity, one(Complex{T})
+    iszero(k2) && return identity, zero(k2)
     flow_width = sum(abs, flow) * sum(abs, k)
     u = flow_width > cap ? map(x -> x * cap / flow_width, flow) : flow
     a = u[1] * k[1] + u[2] * k[2] + u[3] * k[3]
@@ -66,7 +67,7 @@ function _implicit_hybrid_advective_mode(::Type{T}, k, flow, guide, ohmic, cap, 
     hall_width = maximum(abs, t)
     hall_width > cap && (t = map(x -> x * cap / hall_width, t))
     damping = min(ohmic * k2, cap)
-    all(iszero, u) && iszero(alpha) && iszero(damping) && return identity, one(Complex{T})
+    all(iszero, u) && iszero(alpha) && iszero(damping) && return identity, a
 
     z = complex(one(a) + damping, a)
     den = z * z + sum(abs2, t)
@@ -89,9 +90,19 @@ function _implicit_hybrid_advective_mode(::Type{T}, k, flow, guide, ohmic, cap, 
             _from_exact(T, imag(numerator) / den2),
         )
     end
-    pden = 1 + a * a
-    pressure = Complex{T}(_from_exact(T, 1 / pden), _from_exact(T, -a / pden))
-    return magnetic, pressure
+    return magnetic, a
+end
+
+function _implicit_hybrid_conduction_axes(st)
+    return map(st.g.kfull) do axis
+        all(isfinite, axis) && iszero(first(axis)) ||
+            throw(_implicit_hybrid_failure(st, :hall_preconditioner_symbol))
+        squared = map(k -> _exact_rational(k)^2, axis)
+        n = length(squared)
+        all(i -> squared[i] == squared[n-i+2], 2:n) ||
+            throw(_implicit_hybrid_failure(st, :hall_preconditioner_symbol))
+        return squared
+    end
 end
 
 function _implicit_hybrid_advection_inverse(
@@ -109,8 +120,15 @@ function _implicit_hybrid_advection_inverse(
     hall_factor = half / sum(Q, midpoint.n)
     guide = map(B -> hall_factor * sum(Q, B), midpoint.B)
     ohmic = half * Q(T(st.model.η))
-    all(iszero, flow) && all(iszero, guide) && iszero(ohmic) && return I
+    closure = st.model.closure
+    conduction = if w.conduction_quotient === nothing
+        zero(Rational{BigInt})
+    else
+        hall_factor * cells * Q(_pressure_heat_gamma(T(closure.γ))) * Q(w.conductivity)
+    end
+    all(iszero, flow) && all(iszero, guide) && iszero(ohmic) && iszero(conduction) && return I
     axes_k = _implicit_hybrid_preconditioner_axes(st)
+    full_k2 = iszero(conduction) ? nothing : _implicit_hybrid_conduction_axes(st)
     cap = Q(inv(sqrt(sqrt(eps(T)))))
     z = zero(Complex{T})
     o = one(Complex{T})
@@ -126,8 +144,7 @@ function _implicit_hybrid_advection_inverse(
         order[partner] < order[mode] && continue
         physical = map(getindex, axes_k, Tuple(mode))
         k = (physical..., padding...)
-        magnetic, pressure =
-            _implicit_hybrid_advective_mode(T, k, flow, guide, ohmic, cap, identity)
+        magnetic, a = _implicit_hybrid_advective_mode(T, k, flow, guide, ohmic, cap, identity)
         work.magnetic_inverse[mode] = magnetic
         work.magnetic_inverse[partner] = map(conj, magnetic)
         magnetic_active |= magnetic != identity
@@ -135,6 +152,16 @@ function _implicit_hybrid_advection_inverse(
             max_coefficient = max(max_coefficient, abs(real(c)), abs(imag(c)))
         end
         if has_pressure
+            # Pressure advection uses the odd symbols. The conductive row
+            # uses the full Laplacian, including pure Nyquist modes.
+            damping = full_k2 === nothing ? kzero :
+                      min(conduction * sum(d -> full_k2[d][mode[d]], 1:D), cap)
+            diagonal = 1 + damping
+            denominator = diagonal^2 + a^2
+            pressure = Complex{T}(
+                _from_exact(T, diagonal / denominator),
+                _from_exact(T, -a / denominator),
+            )
             work.pressure_inverse[mode] = pressure
             work.pressure_inverse[partner] = conj(pressure)
             pressure_active |= pressure != o
@@ -151,6 +178,7 @@ function _implicit_hybrid_advection_inverse(
         gain,
         magnetic_active,
         pressure_active,
+        full_k2 !== nothing,
     )
 end
 
@@ -183,7 +211,9 @@ function LinearAlgebra.mul!(
         input = reshape(view(src, component(4)), g.n)
         magnitude = maximum(abs, input)
         isfinite(magnitude) || throw(_implicit_hybrid_failure(st, :hall_preconditioner_input))
-        if !_implicit_hybrid_hall_odd_null(input, g.n)
+        unchanged = N.pressure_includes_conduction ?
+                    all(==(first(input)), input) : _implicit_hybrid_hall_odd_null(input, g.n)
+        if !unchanged
             scale = _implicit_hybrid_preconditioner_scale(st, (input,), magnitude, T(2))
             hat = work.spectra[1]
             _implicit_hybrid_preconditioner_load!(st, (hat,), (input,), scale)
