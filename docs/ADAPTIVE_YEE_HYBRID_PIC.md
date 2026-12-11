@@ -143,6 +143,43 @@ stay strictly positive. The background carries no ion current. The step
 result and model snapshot add `ion_charge_density` and `live_leaf_charge`
 in canonical leaf order.
 
+## Electron number flux and work
+
+With path ion density, request `electron_flow=true` in
+`adaptive_yee_hybrid_step` or `adaptive_yee_hybrid_state`. The diagnostic
+uses the accepted physical interval and returns the nodal volumes, positive
+electron numbers before and after, and three integrated oriented edge loads.
+The electron numbers include the fixed background integrated against the
+same Whitney nodal basis as for barotropic pressure.
+
+Let `Iᵢ` be the accepted path ion impulse and let
+`I_A = dt Cᵀ M_B B_mid` be the magnetic Ampère impulse on the same edges.
+The electron number impulse is `Iₙ = Iᵢ − I_A` in normalized units with
+electron charge −1. The exact identities `C G = 0` and
+`Q_after − Q_before = Gᵀ Iᵢ` imply
+`N_after − N_before = Gᵀ Iₙ`. The diagnostic checks the electron identity
+on every node, including periodic and coarse/fine interfaces.
+
+The record's `work` gives signed ion, magnetic and electron pairings
+`Iᵢ·E`, `−I_A·E` and `−Iₙ·E`. They sum to zero exactly. All three
+use the same electric cochain. By default it is the accepted stored field,
+or pass `electron_work_field=E` to evaluate any oriented edge cochain on
+the physical interval's mesh. For example, supplying the barotropic
+pressure cochain recovers positive ion gain as an equal electron loss
+and zero magnetic work. In resistive runs the actual ion mover uses the
+additional friction correction, whose work is in the model receipt.
+The diagnostic computes cochain pairings and does not change the state.
+
+The initial state and a low-level zero step have `electron_flow=nothing`.
+A regrid keeps the last accepted interval on its original mesh, returned
+as `last_physical_electron_flow` with `physical_refinements`. Pass any
+custom work field in that original edge ordering. After the next physical
+step the diagnostic uses the current mesh again. Raw checkpoints and
+archives reconstruct the diagnostic from the retained magnetic midpoint
+witness and accepted nodal continuity data. The diagnostic is a component
+of a future thermal-pressure closure. An evolved closure also needs
+electron enthalpy transport and pressure work on this same electron flux.
+
 ## Model lifecycle
 
 The constructor starts at time and step zero with a stationary nodal

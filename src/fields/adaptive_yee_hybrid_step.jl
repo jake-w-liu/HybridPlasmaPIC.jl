@@ -296,10 +296,55 @@ function _ayhy_result(
     return (; result..., leaf_joule_work = deposited)
 end
 
+function _ayhy_electron_flow(
+    operator,
+    coupling,
+    density::AdaptiveYeePathIonDensity,
+    magnetic_before,
+    magnetic_after,
+    current,
+    dt,
+    electric,
+)
+    iszero(dt) && return nothing
+    topology = operator.topology
+    background = _ayhy_prepare_density(operator, density)
+    nodal_volume, fixed = _ayhy_electron_nodal_geometry(coupling, background)
+    number_before = current.charge_before + fixed
+    number_after = current.charge_after + fixed
+    all(>(0), number_before) && all(>(0), number_after) ||
+        throw(ArgumentError("adaptive Yee electron flow needs positive nodal endpoint number"))
+    b0 = _ayhi_magnetic_values(operator, magnetic_before)
+    midpoint = (b0 + magnetic_after) / 2
+    ampere = _ayhi_ampere_load(operator, midpoint)
+    ampere_impulse = _exact_rational(dt) * ampere.current_load
+    electron_number_impulse = current.impulse - ampere_impulse
+    # The midpoint Ampère load is C' M_B B, so G' annihilates it. Keep
+    # this check on the actual compatible complex and accepted ion path.
+    _ams_continuity(topology, number_before, number_after, electron_number_impulse)
+    field = _ayt_values(electric, length(topology.edges))
+    ion = _ayh_dot(current.impulse, field)
+    magnetic = -_ayh_dot(ampere_impulse, field)
+    electron = -_ayh_dot(electron_number_impulse, field)
+    ion + magnetic + electron == 0 ||
+        throw(ArgumentError("adaptive Yee electron flow violated its exact edge work pairing"))
+    return (;
+        dt,
+        nodal_volume,
+        number_before,
+        number_after,
+        ion_impulse = copy(current.impulse),
+        ampere_impulse,
+        electron_number_impulse,
+        work = (; ion, magnetic, electron),
+    )
+end
+
 """
     adaptive_yee_hybrid_step(operator, coupling, magnetic, ions, ion_charge_density, dt;
                              edge_atol, face_atol, position_atol, velocity_atol,
-                             max_iterations, max_orbit_iterations, electron_pressure=nothing)
+                             max_iterations, max_orbit_iterations, electron_pressure=nothing,
+                             electron_flow=false, electron_work_field=nothing)
 
 Return one coupled Hall and nonrelativistic ion step on matching fixed,
 fully periodic adaptive Yee complexes. Provide one-based ion records
@@ -315,8 +360,11 @@ resistive electric cochain and Joule work in `ohmic`.
 Set `leaf_joule_work=true` to retain the exact Joule work in each canonical leaf.
 An optional positive `electron_pressure` coefficient selects the conservative
 barotropic law `p=electron_pressure*n²/2` with path ion density and ideal Hall.
-A zero step rematerializes the stationary charge and leaves the state
-unchanged. Inputs are read-only.
+With path ion density, `electron_flow=true` adds the accepted electron number
+impulse and its signed ion, magnetic and electron work against the accepted
+electric cochain. Supply `electron_work_field` to pair against a different
+oriented electric cochain on the same mesh. A zero step rematerializes the
+stationary charge and returns no flow interval. Inputs are read-only.
 """
 function adaptive_yee_hybrid_step(
     operator::AdaptiveYeeHallInduction{T},
@@ -326,10 +374,16 @@ function adaptive_yee_hybrid_step(
     ion_charge_density,
     dt::_AycScalar;
     electron_pressure = nothing,
+    electron_flow::Bool = false,
+    electron_work_field::Union{Nothing,AbstractVector} = nothing,
     kwargs...,
 ) where {T}
+    flow_requested = electron_flow || electron_work_field !== nothing
+    flow_requested &&
+        !(ion_charge_density isa AdaptiveYeePathIonDensity) &&
+        throw(ArgumentError("adaptive Yee electron flow requires path ion density"))
     coefficient = _ayhy_pressure_coefficient(electron_pressure)
-    return _ayhy_step(
+    solved = _ayhy_step(
         operator,
         coupling,
         magnetic,
@@ -339,6 +393,19 @@ function adaptive_yee_hybrid_step(
         coefficient;
         kwargs...,
     )
+    flow_requested || return solved
+    field = electron_work_field === nothing ? solved.electric : electron_work_field
+    flow = _ayhy_electron_flow(
+        operator,
+        coupling,
+        ion_charge_density,
+        magnetic,
+        solved.magnetic,
+        solved.current,
+        solved.receipt.dt,
+        field,
+    )
+    return (; solved..., electron_flow = flow)
 end
 
 function _ayhy_step(

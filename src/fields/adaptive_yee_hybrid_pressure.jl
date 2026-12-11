@@ -47,6 +47,17 @@ end
 function _ayhy_pressure_form(coupling, background, coefficient::_CompositeQ)
     background isa _AdaptiveYeePathBackground ||
         throw(ArgumentError("adaptive Yee barotropic pressure requires path ion density"))
+    volumes, charge = _ayhy_electron_nodal_geometry(coupling, background)
+    return _AdaptiveYeeBarotropicPressure(
+        coefficient,
+        coupling.topology,
+        copy(background.values),
+        volumes,
+        charge,
+    )
+end
+
+function _ayhy_electron_nodal_geometry(coupling, background::_AdaptiveYeePathBackground)
     topology = coupling.topology
     z = zero(_CompositeQ)
     volumes = fill(z, length(topology.vertices))
@@ -71,13 +82,7 @@ function _ayhy_pressure_form(coupling, background, coefficient::_CompositeQ)
         sum(volumes) == sum(topology.cell_volumes) &&
         sum(charge) == _ayh_dot(background.values, topology.cell_volumes) ||
         throw(ArgumentError("adaptive Yee pressure nodal volumes or background do not close"))
-    return _AdaptiveYeeBarotropicPressure(
-        coefficient,
-        topology,
-        copy(background.values),
-        volumes,
-        charge,
-    )
+    return volumes, charge
 end
 
 _ayhy_pressure_exchange(::Nothing, topology, current) = nothing

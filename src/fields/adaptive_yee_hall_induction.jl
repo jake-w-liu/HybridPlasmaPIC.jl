@@ -307,9 +307,13 @@ function _ayhi_inverse_density(operator::AdaptiveYeeHallInduction, ion_charge_de
     return map(inv, density)
 end
 
-function _ayhi_ampere(operator, b)
+function _ayhi_ampere_load(operator, b)
     magnetic_dual = _ayh_apply(operator._hodge.magnetic, b)
-    current_load = _amv_adjoint_curl_rows(operator, magnetic_dual)
+    return (; magnetic_dual, current_load = _amv_adjoint_curl_rows(operator, magnetic_dual))
+end
+
+function _ayhi_ampere(operator, b)
+    (; magnetic_dual, current_load) = _ayhi_ampere_load(operator, b)
     current = _ayhi_edge_solve(operator, current_load, "Ampère current")
     return (; magnetic_dual, current_load, current)
 end

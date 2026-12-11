@@ -1703,12 +1703,62 @@ function _ayhym_phase_data(s)
     return s.electron_pressure === nothing ? state : (; state..., s.electron_pressure)
 end
 
-"""Return a detached snapshot of the accepted fields, ions, charge and signed work."""
-function adaptive_yee_hybrid_state(model::AdaptiveYeeHybridPIC)
+function _ayhym_step_electron_flow(operator, coupling, density, phase, work_field)
+    phase.receipt === nothing && return nothing
+    electric = work_field === nothing ? phase.electric : work_field
+    return _ayhy_electron_flow(
+        operator,
+        coupling,
+        density,
+        phase.previous.magnetic,
+        phase.magnetic,
+        phase.current,
+        phase.receipt.dt,
+        electric,
+    )
+end
+
+function _ayhym_origin_electron_flow(mesh::CartesianAMRHierarchy{3,T}, origin, work_field) where {T}
+    origin.phase.receipt === nothing && return nothing
+    config = origin.configuration
+    coupling = AdaptiveYeeCoupling(_camr_rebuild(mesh, config.refinements))
+    operator = AdaptiveYeeHallInduction{T}(coupling; resistivity = get(config, :resistivity, nothing))
+    density = AdaptiveYeePathIonDensity(config.background_charge_density)
+    return _ayhym_step_electron_flow(operator, coupling, density, origin.phase, work_field)
+end
+
+"""
+    adaptive_yee_hybrid_state(model; electron_flow=false, electron_work_field=nothing)
+
+Return a detached snapshot of the accepted fields, ions, charge and signed work.
+With path ion density, `electron_flow=true` includes the accepted electron
+number transport. At a remesh boundary the physical interval belongs to
+`last_physical_electron_flow` on the original mesh. Supply an optional
+`electron_work_field` on that physical interval's mesh to evaluate its exact
+ion, magnetic and electron work. An unstepped state has no flow interval.
+"""
+function adaptive_yee_hybrid_state(
+    model::AdaptiveYeeHybridPIC;
+    electron_flow::Bool = false,
+    electron_work_field::Union{Nothing,AbstractVector} = nothing,
+)
     _ayhym_acquire(model)
     try
         context = model._state[]
         state = (; model.dt, _ayhym_phase_data(context.phase)...)
+        flow_requested = electron_flow || electron_work_field !== nothing
+        if flow_requested
+            context.density isa AdaptiveYeePathIonDensity ||
+                throw(ArgumentError("adaptive Yee electron flow requires path ion density"))
+            flow = _ayhym_step_electron_flow(
+                context.operator,
+                context.coupling,
+                context.density,
+                context.phase,
+                electron_work_field,
+            )
+            state = (; state..., electron_flow = flow)
+        end
         source = context.external_heat
         if source !== nothing
             external = _ayhym_external_heat_state(source, model.dt, state.step)
@@ -1728,6 +1778,14 @@ function adaptive_yee_hybrid_state(model::AdaptiveYeeHybridPIC)
             last_physical_receipt = remesh.origin.phase.receipt,
             physical_refinements = remesh.origin.configuration.refinements,
         )
+        if flow_requested
+            flow = _ayhym_origin_electron_flow(
+                context.coupling.mesh,
+                remesh.origin,
+                electron_work_field,
+            )
+            pending = (; pending..., last_physical_electron_flow = flow)
+        end
         ohmic = get(remesh.origin.phase, :ohmic, nothing)
         ohmic === nothing || (pending = (; pending..., last_physical_ohmic = ohmic))
         heat = get(remesh.origin.phase, :electron_heat, nothing)
