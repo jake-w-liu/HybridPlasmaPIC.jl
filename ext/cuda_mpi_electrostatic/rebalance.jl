@@ -85,19 +85,50 @@ function _dcp_rebalance_loads(counts, previous, layout)
     )
 end
 
-# Owned per-cell marker counts of a rank-local snapshot, summed over species.
-# Ownership uses the same represented floor cell as checkpoint routing.
-function _dcp_occupancy(saved, cfg)
-    lower, upper = saved.owned
-    counts = zeros(Int64, upper - lower + 1)
-    for p in saved.species, x in only(p.x)
-        cell = _dcp_restart_cell(x, cfg)
-        lower <= cell <= upper ||
-            throw(ArgumentError("MPI/CUDA slab rebalance particle is outside its slab"))
-        i = cell - lower + 1
-        counts[i] = Base.checked_add(counts[i], Int64(1))
+function _dcp_device_occupancy(st)
+    return _dcp_gpu(st, "rebalance owned occupancy") do
+        total = reduce(
+            Base.checked_add,
+            (Int64(length(ps.weight)) for ps in st.species);
+            init = Int64(0),
+        )
+        n = _dcp_count(st.slab)
+        1 <= n <= only(st.configuration.n) ||
+            throw(ArgumentError("MPI/CUDA slab occupancy width is outside its grid"))
+        marker_counts = _CHStatus(undef, n)
+        fill!(marker_counts, Int64(0))
+        # Each validated marker contributes one to exactly one cell. No cell
+        # can exceed the checked local total, regardless of contention.
+        _dcp_ready(st; marker_counts)
+        counts = Array(marker_counts)
+        all(>=(0), counts) && reduce(Base.checked_add, counts; init = Int64(0)) == total ||
+            throw(ArgumentError("MPI/CUDA slab device occupancy differs from its particle count"))
+        return counts
     end
-    return counts
+end
+
+function _dcp_rebalance_plan(st, local_counts, previous, width)
+    n, ranks = only(st.configuration.n), st.size
+    gathered, receive = _dcp_stage(st, "rebalance occupancy gather preparation") do
+        widths = _dcp_layout_widths(previous)
+        length(local_counts) == widths[st.rank+1] ||
+            throw(DimensionMismatch("MPI/CUDA slab occupancy differs from its width"))
+        st.rank == 0 || return nothing, nothing
+        counts = Vector{Int64}(undef, n)
+        return counts, _DCPMPI.VBuffer(counts, widths)
+    end
+    _DCPMPI.Gatherv!(local_counts, receive, 0, st.comm)
+    proposed = _dcp_stage(st, "rebalance layout planning") do
+        st.rank == 0 || return nothing
+        layout = _dcp_balanced_layout(gathered, ranks, width)
+        loads = _dcp_rebalance_loads(gathered, previous, layout)
+        return (; layout, loads)
+    end
+    plan = _DCPMPI.bcast(proposed, 0, st.comm)
+    _dcp_stage(st, "rebalance layout admission") do
+        _dcp_check_layout(plan.layout, n, ranks, width)
+    end
+    return plan
 end
 
 function _dcp_host_particle_bytes(species)
@@ -109,51 +140,39 @@ end
     cuda_mpi_electrostatic_rebalance!(st)
 
 Collectively move the slab boundaries of an initialized MPI/CUDA electrostatic
-state to balance the global marker count per rank. The planner places the
-`k`-th cut at the first cell whose global marker prefix reaches `k/P` of the
-total, subject to the particle shape's minimum slab width. The planned layout
-is adopted only when it strictly lowers the maximum per-rank marker load;
-otherwise nothing moves and `changed` is false. Fields keep their
-bits and move by geometric overlap; particle records move to their new owners
-through checked host buffers. The clock and winding receipt are unchanged and
-the per-rank migration receipt restarts at zero. All ranks admit the new
+state to balance the global marker count per rank. The ranks count markers
+by owned cell on the GPU and gather those counts to rank zero. The planner
+places cut `k` at the first cell whose global marker prefix reaches `k/P`
+of the total, subject to the shape's minimum slab width. The planned layout
+is adopted only when it strictly lowers the maximum per-rank marker load.
+Otherwise `changed` is false and the call downloads the histogram only.
+Field values keep their bits and move by geometric overlap. Particle records
+move through checked host buffers. The per-rank migration receipt starts at
+zero with the existing clock and winding receipt. All ranks admit the new
 layout before any rank publishes it.
 
 Returns `(changed, previous_layout, layout, previous_max_load, max_load,
 total_markers, local_host_staging, local_host_staged_bytes)`, where `layout`
 and `max_load` describe the layout in effect after the call. The staging
-receipt counts this rank's device-to-host snapshot, its host MPI payload sent
-to other ranks and its host-to-device upload in bytes.
+receipt counts this rank's device-to-host histogram and any snapshot, its host
+MPI payload sent to other ranks, and its host-to-device upload in bytes.
 """
 function _CH.cuda_mpi_electrostatic_rebalance!(st::_ResidentCUDAMPIES)
     return _dcp_operation(st, :rebalance) do
         _dcp_agree(st.comm, "rebalance current layout", st.layout)
-        saved = _dcp_snapshot_locked(st)
         cfg = st.configuration
-        n, ranks = only(cfg.n), st.size
+        ranks = st.size
         width = _dcp_minimum_slab_width(_dcp_shape(cfg))
         previous = copy(st.layout)
-        phase = _dcp_phase(st)
-        local_counts, widths, gathered = _dcp_stage(st, "rebalance owned occupancy") do
-            counts = _dcp_occupancy(saved, cfg)
-            slab_widths = _dcp_layout_widths(previous)
-            length(counts) == slab_widths[st.rank+1] ||
-                throw(DimensionMismatch("MPI/CUDA slab occupancy differs from its width"))
-            (counts, slab_widths, Vector{Int64}(undef, n))
+        phase = _dcp_agree(st.comm, "rebalance phase", _dcp_phase(st))
+        if _dcp_is_arbitrary(cfg)
+            _dcp_agree(st.comm, "rebalance global winding receipt", st.winding)
         end
-        _DCPMPI.Allgatherv!(local_counts, _DCPMPI.VBuffer(gathered, widths), st.comm)
-        planned = _dcp_stage(st, "rebalance layout planning") do
-            _dcp_balanced_layout(gathered, ranks, width)
-        end
-        layout = _dcp_agree(st.comm, "rebalance layout", planned)
-        loads = _dcp_stage(st, "rebalance layout admission") do
-            _dcp_check_layout(layout, n, ranks, width)
-            _dcp_rebalance_loads(gathered, previous, layout)
-        end
-        cell_bytes = _DCP_CELL_HOST_BYTES * BigInt(length(saved.fields.rho))
-        download = _dcp_host_particle_bytes(saved.species) + cell_bytes
-        occupancy = sizeof(Int64) * BigInt(length(local_counts))
-        function receipt(changed, exchange, upload)
+        counts = _dcp_device_occupancy(st)
+        (; layout, loads) = _dcp_rebalance_plan(st, counts, previous, width)
+        histogram_bytes = sizeof(Int64) * BigInt(length(counts))
+        histogram_sent = st.rank == 0 ? BigInt(0) : histogram_bytes
+        function receipt(changed, download, exchange, upload)
             return (
                 changed = changed,
                 previous_layout = Tuple(previous),
@@ -165,10 +184,11 @@ function _CH.cuda_mpi_electrostatic_rebalance!(st::_ResidentCUDAMPIES)
                 local_host_staged_bytes = download + exchange + upload,
             )
         end
-        # Every rank holds the same occupancy and agreed layouts, so this
-        # decision is collective.
-        loads.adopt || return receipt(false, occupancy, BigInt(0))
+        loads.adopt || return receipt(false, histogram_bytes, histogram_sent, BigInt(0))
 
+        saved = _dcp_snapshot_locked(st)
+        cell_bytes = _DCP_CELL_HOST_BYTES * BigInt(length(saved.fields.rho))
+        download = histogram_bytes + _dcp_host_particle_bytes(saved.species) + cell_bytes
         fields, species = _dcp_stage(st, "rebalance candidate allocation") do
             lower, upper = _dcp_layout_bounds(layout, st.rank)
             count = upper - lower + 1
@@ -196,11 +216,11 @@ function _CH.cuda_mpi_electrostatic_rebalance!(st::_ResidentCUDAMPIES)
             throw(ArgumentError("MPI/CUDA slab particle inventory changed during rebalance"))
         field_bytes = _DCP_CELL_HOST_BYTES * BigInt(field_sent)
         record_bytes = _DCP_WORDS * sizeof(UInt64) * BigInt(routed)
-        exchange = occupancy + field_bytes + record_bytes
+        exchange = histogram_sent + field_bytes + record_bytes
         owned_bytes = _DCP_CELL_HOST_BYTES * BigInt(length(fields.rho))
         upload = _dcp_host_particle_bytes(species) + owned_bytes + sizeof(Int64) * BigInt(ranks)
         state = (; fields, species, transfer = (0, 0), winding = st.winding)
         _dcp_restore!(st, state, phase, layout)
-        receipt(true, exchange, upload)
+        receipt(true, download, exchange, upload)
     end
 end

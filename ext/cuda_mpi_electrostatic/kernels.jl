@@ -20,13 +20,16 @@ end
     return 0
 end
 
-function _dcp_owned!(status, x, L, dx, n, lower, upper, shape, count)
+function _dcp_owned!(status, x, L, dx, n, lower, upper, shape, marker_counts, count)
     p = _ch_index()
     if p <= count
         @inbounds position = x[p]
         cell, _, valid = _dcp_cell(position, L, dx, n)
-        valid && lower <= cell <= upper && _dcp_shape_position(shape, position, L, dx, n) ||
+        if !(valid && lower <= cell <= upper && _dcp_shape_position(shape, position, L, dx, n))
             _ch_flag!(status, 1, p, 1)
+        elseif marker_counts !== nothing
+            CUDA.atomic_add!(pointer(marker_counts, cell - lower + 1), Int64(1))
+        end
     end
     return nothing
 end

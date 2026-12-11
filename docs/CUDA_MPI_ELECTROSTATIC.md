@@ -205,10 +205,11 @@ different directory to keep the old layout's checkpoint available.
 ## Occupancy rebalancing
 
 `cuda_mpi_electrostatic_rebalance!(st)` is a collective operation on an
-initialized state. Each rank copies its owned snapshot to the host and
-counts its markers per owned cell over all species. An `Allgatherv`
-assembles the global count vector `c[1:N]`, with total `T` and prefix
-`C(j) = c[1] + ... + c[j]`. Every rank then computes the same cuts. Cut
+initialized state. Each GPU counts its markers per owned cell over all
+species using the solver's represented floor-cell ownership. Each rank
+downloads its own Int64 histogram. A `Gatherv` assembles the global count
+vector `c[1:N]` on rank zero, with total `T` and prefix
+`C(j) = c[1] + ... + c[j]`. Rank zero computes and broadcasts the cuts. Cut
 `k = 1, ..., P-1` is the smallest `j` with `P*C(j) >= k*T`, clamped to
 `[cut[k-1] + w, N - (P-k)*w]` with `cut[0] = 0`. Here `w` is 1 for CIC
 and 2 for TSC. The last upper bound is `N`. A zero total plans the uniform
@@ -217,11 +218,12 @@ layout. Without clamping, every slab load is strictly below
 minimize the maximum load, and its layout can have a larger maximum load
 than the current one.
 
-The ranks agree on the planned layout before any data moves. The call
-adopts it only when it differs from the current layout and strictly lowers
-the maximum per-rank marker load. Otherwise it returns with
-`changed = false` and moves nothing. Otherwise field values move by geometric
-overlap and keep their bits. Particle records move to their new owners
+The ranks admit the planned layout before moving state. The call adopts it
+only when it differs from the current layout and strictly lowers the maximum
+per-rank marker load. When `changed = false`, each rank downloads
+its histogram and leaves the particle and field arrays in place. An adopted
+layout downloads the owned snapshot and moves field values by geometric
+overlap, preserving their bits. Particle records move to their new owners
 through checked host buffers. Local stayers precede arrivals in
 source-rank order. A global per-species inventory check and device
 ownership validation precede publication. The clock and winding receipt
@@ -232,13 +234,16 @@ differently as scatter order and the distributed Gauss reduction change.
 The receipt holds `changed`, `previous_layout`, `layout`,
 `previous_max_load`, `max_load` and `total_markers`. `layout` and
 `max_load` describe the layout in effect after the call. Its
-`local_host_staging` field reports this rank's host traffic in bytes:
-`download` is the snapshot (52 bytes per particle and 16 per cell),
-`exchange` is the payload sent to other ranks (8 bytes per contributed
-cell count, 16 per field cell and 56 per particle record), and `upload`
-is the new owned state plus the 8-byte-per-rank owner table.
-`local_host_staged_bytes` is their sum. Every rank holds the gathered
-count vector, `8*N` bytes, during the call.
+`local_host_staging` field reports this rank's host traffic in bytes.
+`download` includes 8 bytes per owned histogram cell and, on adoption,
+52 bytes per particle and 16 per field cell in the owned snapshot.
+`exchange` includes only data sent to other ranks. Nonroot ranks send
+8 bytes per owned count to rank zero. Field and particle sends contribute
+16 bytes per field cell and 56 per particle record. `upload` counts the
+new owned state and the 8-byte-per-rank owner table after adoption.
+`local_host_staged_bytes` is their sum. Rank zero temporarily holds the
+global `8*N` byte histogram. Other ranks hold only their local counts.
+Control and planning messages are separate from this payload accounting.
 
 Qualification requires actual multiple NVIDIA devices and MPI to
 measure cross-rank transport, same- and changed-layout restart, live

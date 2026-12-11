@@ -403,7 +403,7 @@ function _dcp_storage(st)
     return nothing
 end
 
-function _dcp_validate_particles(st, species, slab = st.slab)
+function _dcp_validate_particles(st, species, slab = st.slab; marker_counts = nothing)
     cfg = st.configuration
     for ps in species
         _ch_launch!(
@@ -428,15 +428,17 @@ function _dcp_validate_particles(st, species, slab = st.slab)
             slab.lower,
             slab.upper,
             _dcp_shape(cfg),
+            marker_counts,
         )
     end
     return nothing
 end
 
-function _dcp_ready(st)
+function _dcp_ready(st; marker_counts = nothing)
     _dcp_storage(st)
     _ces_phase(st.initialized, st.time, st.step, st.last_dt, st.configuration.dt)
-    _dcp_validate_particles(st, st.species)
+    marker_counts === nothing || _dcp_leaf(marker_counts, _dcp_count(st.slab), st)
+    _dcp_validate_particles(st, st.species; marker_counts)
     _ch_launch!(st, "slab fields", _ch_vector_values!, _dcp_count(st.slab), _ces_arrays(st.fields))
     return nothing
 end
