@@ -20,15 +20,19 @@ end
 
 _cyv_pair(n) = ntuple(_ -> _ch_float(n), 2)
 _cyv_arrays(f::_CUDAYeeVacuumFields) = (f.E..., f.B...)
-_cyv_fields(n) = _CUDAYeeVacuumFields(_cyv_pair(n), _cyv_pair(n))
+_cyv_pec(cfg) = get(cfg, :boundary, :periodic) === :pec
+_cyv_nodes(cfg) = only(cfg.n) + Int(_cyv_pec(cfg))
+_cyv_fields(n, nodes = n) = _CUDAYeeVacuumFields(_cyv_pair(nodes), _cyv_pair(n))
 
-function _cyv_configuration(n, L, dt, c)
+function _cyv_configuration(n, L, dt, c, boundaries = (:periodic,))
     Sys.WORD_SIZE == 64 || throw(ArgumentError("$_CYV_CONTEXT requires a 64-bit host"))
     length(n) == length(L) == 1 && n[1] isa Integer && L[1] isa Float64 ||
         throw(ArgumentError("$_CYV_CONTEXT needs one integer cell count and Float64 length"))
     2 <= n[1] <= _CH_INDEX_LIMIT ||
         throw(ArgumentError("$_CYV_CONTEXT grid exceeds its index range"))
-    grid = _CH.YeeGrid((Int(only(n)),), L; boundaries = (:periodic,))
+    boundaries in ((:periodic,), (:pec,)) ||
+        throw(ArgumentError("$_CYV_CONTEXT boundaries must be (:periodic,) or (:pec,)"))
+    grid = _CH.YeeGrid((Int(only(n)),), L; boundaries)
     h = _ch_positive("Yee vacuum dt", _ch_duration(dt))
     speed = _ch_positive("Yee vacuum c", _cye_signed(c, "wave speed"))
     cfl = _CH._yee_cfl(grid, speed)
@@ -37,7 +41,7 @@ function _cyv_configuration(n, L, dt, c)
     Q = _CH._exact_rational
     2 * Q(alpha) * Q(beta) < 1 ||
         throw(ArgumentError("$_CYV_CONTEXT represented coefficients exceed the stability bound"))
-    return (
+    cfg = (
         n = grid.n,
         L = grid.L,
         dx = grid.dx,
@@ -48,6 +52,8 @@ function _cyv_configuration(n, L, dt, c)
         electric_factor = beta,
         stencil = :periodic_transverse_yee_kdk,
     )
+    return only(grid.periodic) ? cfg :
+           merge(cfg, (stencil = :pec_transverse_yee_kdk, boundary = :pec))
 end
 
 function _cyv_scope(f, ctx, stream)
@@ -64,7 +70,7 @@ end
 _cyv_scope(f, st::_ResidentCUDAYeeVacuum) = _cyv_scope(f, st.context, st.stream)
 
 function _cyv_seed!(dest, seed, st)
-    n = only(st.configuration.n)
+    n = length(first(dest))
     if seed === nothing
         foreach(a -> fill!(a, 0.0), dest)
     elseif seed isa NTuple{2,Vector{Float64}}
@@ -83,11 +89,13 @@ end
 function _cyv_storage(st)
     _CH._boris_accuracy_mode() ||
         throw(ArgumentError("$_CYV_CONTEXT requires nearest rounding and gradual underflow"))
-    n = only(st.configuration.n)
-    arrays = (_cyv_arrays(st.fields)..., _cyv_arrays(st.candidate)...)
-    foreach(a -> _ch_leaf(a, n, st.context, st.device), arrays)
+    n, nodes = only(st.configuration.n), _cyv_nodes(st.configuration)
+    for f in (st.fields, st.candidate)
+        foreach(a -> _ch_leaf(a, nodes, st.context, st.device), f.E)
+        foreach(a -> _ch_leaf(a, n, st.context, st.device), f.B)
+    end
     _ch_leaf(st.status, 3, st.context, st.device)
-    _ch_independent((arrays..., st.status))
+    _ch_independent((_cyv_arrays(st.fields)..., _cyv_arrays(st.candidate)..., st.status))
     return nothing
 end
 
@@ -102,7 +110,29 @@ function _cyv_operation(f, st)
     end
 end
 
+function _cyv_pec_values!(status, E, B, nodes)
+    i = _ch_index()
+    if i <= nodes
+        wall = i == 1 || i == nodes
+        @inbounds for c = 1:2
+            value = E[c][i]
+            _ch_supported(value) && (!wall || _ch_zero(value)) ||
+                _ch_flag!(status, 2, i, c)
+            if i < nodes
+                _ch_supported(B[c][i]) || _ch_flag!(status, 2, i, c + 2)
+            end
+        end
+    end
+    return nothing
+end
+
 function _cyv_field_values(st, fields)
+    if _cyv_pec(st.configuration)
+        return _ch_launch!(
+            st, "PEC Yee vacuum fields", _cyv_pec_values!,
+            _cyv_nodes(st.configuration), fields.E, fields.B,
+        )
+    end
     return _ch_launch!(
         st,
         "Yee vacuum fields",
@@ -112,12 +142,53 @@ function _cyv_field_values(st, fields)
     )
 end
 
-"""
-    cuda_yee_em_stepper(n, L; dt, c=1, E=nothing, B=nothing)
+function _cyv_pec_electric!(status, out, E, B, factor, nodes)
+    i = _ch_index()
+    if i <= nodes
+        @inbounds if i == 1 || i == nodes
+            # Boundaries are validated first. Carry their exact stored zeros.
+            out[1][i], out[2][i] = E[1][i], E[2][i]
+        else
+            y, oky = _cye_curl_increment(B[2][i], B[2][i-1], factor)
+            z, okz = _cye_curl_increment(B[1][i], B[1][i-1], factor)
+            ey, ez = CUDA.sub_rn(E[1][i], y), CUDA.add_rn(E[2][i], z)
+            oky && okz && _ch_supported(ey) && _ch_supported(ez) || _ch_flag!(status, 2, i, 3)
+            out[1][i], out[2][i] = ey, ez
+        end
+    end
+    return nothing
+end
 
-Construct a ready periodic D1 Float64 vacuum Maxwell state on the active CUDA
+function _cyv_field_step!(st)
+    cfg, fields, trial = st.configuration, st.fields, st.candidate
+    n = only(cfg.n)
+    _cyv_pec(cfg) || return _cye_field_step!(st, n, fields, trial, nothing)
+    nodes = _cyv_nodes(cfg)
+    alpha, beta = cfg.magnetic_factor, cfg.electric_factor
+    # Launch over n cells with n+1 electric nodes. The shared forward
+    # derivative therefore reads i+1 for every valid cell, including the last.
+    _ch_launch!(
+        st, "PEC magnetic half step", _cye_magnetic!, n,
+        trial.B, fields.B, fields.E, alpha, nodes,
+    )
+    _ch_launch!(
+        st, "PEC electric step", _cyv_pec_electric!, nodes, trial.E, fields.E, trial.B, beta,
+    )
+    _ch_launch!(
+        st, "PEC magnetic final half step", _cye_magnetic!, n,
+        trial.B, trial.B, trial.E, alpha, nodes,
+    )
+    return nothing
+end
+
+"""
+    cuda_yee_em_stepper(n, L; dt, c=1, E=nothing, B=nothing, boundaries=(:periodic,))
+
+Construct a ready D1 Float64 vacuum Maxwell state on the active CUDA
 device. Supply `E=(Ey,Ez)` at nodes and `B=(By,Bz)` at right faces as ordinary
 CPU vectors or DeviceMemory CuVectors on that device. Omitted pairs are zero.
+With `boundaries=(:pec,)`, electric components have `n+1` nodes with stored
+zero endpoints, and magnetic components have `n` cells.
 Both polarizations advance with `step!(state)` or `step_maxwell!(state, dt)`.
 """
 function _CH.cuda_yee_em_stepper(
@@ -127,15 +198,16 @@ function _CH.cuda_yee_em_stepper(
     c::Real = 1,
     E = nothing,
     B = nothing,
+    boundaries = (:periodic,),
 )
     _CH._boris_accuracy_mode() ||
         throw(ArgumentError("$_CYV_CONTEXT requires nearest rounding and gradual underflow"))
-    cfg = _cyv_configuration(n, L, dt, c)
+    cfg = _cyv_configuration(n, L, dt, c, boundaries)
     CUDA.functional() || throw(ArgumentError("$_CYV_CONTEXT requires a functional CUDA device"))
     ctx, dev = CUDA.context(), CUDA.device()
     stream = CUDA.CuStream()
     return _cyv_scope(ctx, stream) do
-        n = only(cfg.n)
+        n, nodes = only(cfg.n), _cyv_nodes(cfg)
         st = _ResidentCUDAYeeVacuum(
             cfg,
             ctx,
@@ -143,8 +215,8 @@ function _CH.cuda_yee_em_stepper(
             stream,
             CUDA.CuArray{Int64,1,CUDA.DeviceMemory}(undef, 3),
             Threads.Atomic{Bool}(false),
-            _cyv_fields(n),
-            _cyv_fields(n),
+            _cyv_fields(n, nodes),
+            _cyv_fields(n, nodes),
             0.0,
             0,
         )
@@ -172,7 +244,7 @@ function _CH.step_maxwell!(st::_ResidentCUDAYeeVacuum, dt::Real)
         time > st.time || throw(ArgumentError("$_CYV_CONTEXT time must advance"))
         _cyv_scope(st) do
             _cyv_field_values(st, st.fields)
-            _cye_field_step!(st, only(cfg.n), st.fields, st.candidate, nothing)
+            _cyv_field_step!(st)
         end
         st.fields, st.candidate = st.candidate, st.fields
         st.time, st.step = time, step

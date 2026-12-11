@@ -1,14 +1,15 @@
 const _CYV_CHECKPOINT_KEYS =
     (:integrator, :schema, :configuration, :phase, :time, :step, :fields, :runtime)
 const _CYV_RUNTIME_KEYS = (:julia, :cuda, :device_name, :device_capability)
+_cyv_schema(cfg) = _cyv_pec(cfg) ? 2 : 1
 
 function _CH._validate_checkpoint_state(s, st::_ResidentCUDAYeeVacuum)
     _ch_keys(s, _CYV_CHECKPOINT_KEYS)
+    cfg = st.configuration
     s.integrator === :cuda_yee_vacuum_d1 &&
-        s.schema === 1 &&
+        s.schema === _cyv_schema(cfg) &&
         s.phase === :synchronized_integer ||
         throw(ArgumentError("$_CYV_CONTEXT checkpoint family, schema or phase differs"))
-    cfg = st.configuration
     typeof(s.configuration) === typeof(cfg) && isequal(s.configuration, cfg) ||
         throw(ArgumentError("$_CYV_CONTEXT checkpoint fixed configuration differs"))
     _CH._validate_checkpoint_clock_state(s, Float64)
@@ -21,8 +22,13 @@ function _CH._validate_checkpoint_state(s, st::_ResidentCUDAYeeVacuum)
     s.fields.E isa NTuple{2,Vector{Float64}} && s.fields.B isa NTuple{2,Vector{Float64}} ||
         throw(ArgumentError("$_CYV_CONTEXT checkpoint requires ordinary transverse CPU vectors"))
     arrays = (s.fields.E..., s.fields.B...)
-    foreach(a -> _ch_host_vector(a, Float64, only(cfg.n)), arrays)
+    foreach(a -> _ch_host_vector(a, Float64, _cyv_nodes(cfg)), s.fields.E)
+    foreach(a -> _ch_host_vector(a, Float64, only(cfg.n)), s.fields.B)
     _ch_host_supported(arrays)
+    if _cyv_pec(cfg)
+        all(a -> _ch_zero(first(a)) && _ch_zero(last(a)), s.fields.E) ||
+            throw(ArgumentError("$_CYV_CONTEXT PEC checkpoint requires stored zero tangential endpoints"))
+    end
     for i in eachindex(arrays), j = 1:(i-1)
         _CH._particle_arrays_mightalias(arrays[i], arrays[j]) &&
             throw(ArgumentError("$_CYV_CONTEXT checkpoint fields overlap"))
@@ -40,7 +46,7 @@ function _cyv_snapshot_locked(st)
         throw(ArgumentError("$_CYV_CONTEXT CUDA version provenance is unavailable"))
     saved = (
         integrator = :cuda_yee_vacuum_d1,
-        schema = 1,
+        schema = _cyv_schema(st.configuration),
         configuration = st.configuration,
         phase = :synchronized_integer,
         time = st.time,
@@ -74,14 +80,16 @@ function _CH.cuda_yee_em_host_diagnostics(st::_ResidentCUDAYeeVacuum)
     electric = dx * electric_square / 2
     magnetic = dx * Q(cfg.c)^2 * magnetic_square / 2
     difference_square = zero(Rational{BigInt})
-    for a in fields.E, i in eachindex(a)
-        difference_square += (Q(a[_cye_next(i, n)]) - Q(a[i]))^2
+    pec = _cyv_pec(cfg)
+    for a in fields.E, i = 1:n
+        j = pec ? i + 1 : _cye_next(i, n)
+        difference_square += (Q(a[j]) - Q(a[i]))^2
     end
     effective_c2 = beta / (2 * alpha)
     magnetic_metric = effective_c2 * magnetic_square
     gradient_metric = alpha * beta * difference_square / 2
     modified = dx * (electric_square + magnetic_metric - gradient_metric) / 2
-    return (
+    report = (
         time = s.time,
         step = s.step,
         phase = s.phase,
@@ -93,6 +101,10 @@ function _CH.cuda_yee_em_host_diagnostics(st::_ResidentCUDAYeeVacuum)
         electric_mean = map(a -> _CH._exact_float_sum(a) / n, fields.E),
         magnetic_mean = map(a -> _CH._exact_float_sum(a) / n, fields.B),
     )
+    # Tangential E is stored zero at both PEC faces. The cell-averaged
+    # electric mean above is the trapezoid rule with those zero endpoints.
+    z = zero(Rational{BigInt})
+    return pec ? merge(report, (outward_poynting_flux = (z, z),)) : report
 end
 
 function _cyv_restore_locked!(st, saved)
@@ -122,10 +134,11 @@ function _CH.archive_run(
     path::AbstractString,
     st::_ResidentCUDAYeeVacuum;
     normalization::AbstractString = "epsilon0=1, mu0=1/c^2",
+    boundary_desc::AbstractString = _cyv_pec(st.configuration) ? "stationary PEC" : "periodic",
     kwargs...,
 )
     return _cyv_operation(st) do
-        _CH._archive_run(path, st, _cyv_snapshot_locked(st); normalization, kwargs...)
+        _CH._archive_run(path, st, _cyv_snapshot_locked(st); normalization, boundary_desc, kwargs...)
     end
 end
 

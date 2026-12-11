@@ -121,6 +121,9 @@ records which capabilities have test and CI evidence, and the
 
 #### Distributed and GPU solvers
 
+- Resident CUDA D1 vacuum Yee supports stationary PEC with bounded node
+  and cell staggering (schema 2). [CUDA Yee](docs/CUDA_YEE_ELECTROMAGNETIC.md)
+
 - Resident CUDA electrostatics supports equal-weight same-species elastic
   Coulomb scattering with signed transfer and on-device checkpoint replay
   (schemas 5/6). [CUDA electrostatics](docs/CUDA_ELECTROSTATIC.md)

@@ -177,8 +177,8 @@ are separate capabilities.
 
 ## Field-only Maxwell vacuum
 
-Omit the population argument to construct a ready periodic D1 Float64
-vacuum on the active CUDA device. The solver owns two transverse electric
+Omit the population argument to construct a ready D1 Float64 vacuum on
+the active CUDA device. The default boundary is periodic. The solver owns two transverse electric
 and two transverse magnetic buffers for each of the accepted and candidate
 states. It has no cuFFT plan or particle and current storage.
 
@@ -197,6 +197,12 @@ device. The constructor copies them and zero-fills omitted pairs.
 `step!(vacuum)` advances by the constructor interval. A zero interval
 validates the accepted fields and leaves the clock unchanged.
 
+Use `boundaries=(:pec,)` for a stationary perfect conductor at each end.
+Supply `N+1` electric nodes including both stored zero tangential endpoints,
+and `N` magnetic cell centers. Both magnetic half steps use neighboring
+electric nodes within the interval. The electric step uses the adjacent
+magnetic cells at interior nodes and carries the zero wall values.
+
 The magnetic half, electric full and magnetic half stages reuse the CUDA
 Yee curl rows. With separately rounded `α = dt/(2dx)` and `β = dt*c²/dx`,
 the constructor requires a fixed step below `maxwell_cfl(vacuum)` and
@@ -210,11 +216,18 @@ effective wave speed squared `β/(2α)` and the modified field energy
 `dx/2 * (Σ E² + β/(2α) * Σ B² - αβ/2 * Σ (D+E)²)`, where
 `D+E[i] = E[i+1] - E[i]`. The quadratic expression is invariant for the
 exact fixed-step map. Represented kernel arithmetic can change it.
+For PEC, `D+E` uses the `N` differences between successive physical nodes.
+The electric mean is the normalized trapezoid mean with zero endpoints.
+`outward_poynting_flux` reports the exactly zero physical power at both walls.
 
-Raw and archive schema 1 under the distinct `:cuda_yee_vacuum_d1` tag
+Raw and archive schemas 1 (periodic) and 2 (PEC) under the
+`:cuda_yee_vacuum_d1` tag
 store the transverse pairs, configuration, synchronized phase, clock and
 runtime provenance. Restore checks the same configuration, replays the
 fixed clock, and validates fields on the device before swapping them into
 the accepted state. Fetch the published arrays again after each step or
 restore. Propagation, restart, and range rollback still require NVIDIA
-device qualification.
+device qualification. PEC qualification should cover standing waves in
+both polarizations, zero wall values, the modified quadratic and
+same-runtime raw/archive continuation. Conductive-layer losses need a
+separate device ledger.
