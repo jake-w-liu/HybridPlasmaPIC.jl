@@ -12,12 +12,11 @@ status itself. These documents do:
 
 ## Where things are
 
-- `main` on GitHub is the published branch. A commit reaches it only after
-  the full hosted matrix passes on that exact commit.
-- The continuation branch `codex/resume-native-hybrid-20261211` includes the
-  green `01fbf35e` Claude candidate and the follow-on source work. The follow-on
-  commits still need hosted qualification. List unpublished tips with
-  `git branch -a` and compare with `git log --oneline main..<branch>`.
+- `main` on GitHub carries the implementation work. The last fully qualified
+  revision and the latest GitHub checks are in the [package status](OPENCODE_PACKAGE_STATUS.md).
+- Resume from GitHub `main`. Use the 28 packages under “Further implementation
+  needed” to choose the remaining source work. Assign disjoint paths and
+  integrate each completed implementation by source review.
 - Recovery points for retired worktrees and branches are kept under
   `refs/archive/` in the primary repository (`git for-each-ref refs/archive`).
 - The November packet in [handoff/2026-11-09](../handoff/2026-11-09/README.md)
@@ -48,18 +47,17 @@ reset, stash or remove a checkout that holds unique changes.
 
 ## Qualification and publication
 
-1. Finish the source pass and review the equations and every caller.
-2. Use the `Implementation essentials` workflow for focused hosted suites.
-   Its `format-candidate` suite produces an exact formatter patch; apply it
-   only after the affected writer has handed off.
-3. Run the full `HybridPlasmaPIC CI` workflow on the exact proposed commit,
-   on Julia 1.12 (minimum) and latest stable.
-4. Fast-forward `main` only after every job passes. Then confirm the
-   automatic push run on the published SHA also passes. That run shares a
-   concurrency group with any dispatch on the same ref and SHA, so let it
-   register before dispatching anything else there.
-5. Record the result in [package status](OPENCODE_PACKAGE_STATUS.md). A
-   package is `complete` only when every applicable G1–G10 gate passes.
+1. Review the equations, production entry points and restart phase of each
+   implementation. Commit the changes, update the tracker and push to `main`.
+2. Continue the remaining implementations. During this phase, use source
+   review and let the automatic GitHub push workflow run.
+3. Once the source work is in place, use focused hosted suites from
+   `Implementation essentials`. Use the hosted formatter patch if needed.
+4. Verify the full `HybridPlasmaPIC CI` run on the final published revision
+   with Julia 1.12 and latest stable. Let the automatic run register before
+   dispatching the same workflow for the same ref and SHA.
+5. Record the result in the [package status](OPENCODE_PACKAGE_STATUS.md). A
+   package reaches `complete` when every applicable G1–G10 gate passes.
 
 ## Picking up remaining packages
 

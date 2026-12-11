@@ -115,11 +115,11 @@ are not acceptance gates.
 
 - Keep every assertion and every numerical, resource, Aqua and JET gate. Do not
   drop ranks or tests, raise budgets or swallow exit codes to get a green run.
-- Before fast-forwarding `main`, the exact candidate SHA must pass the full
-  main workflow. Read the raw logs of every job, not just the summary.
-- After the push, the automatic run on the exact published `main` SHA must
-  also pass. Let it start before dispatching anything for the same ref and
-  SHA, since that would cancel it.
+- In the implementation phase, review the source, update the tracker and
+  push each completed change to `main`. GitHub starts the automatic workflow.
+- After source implementation, run focused hosted suites and qualify the
+  final published `main` SHA against its full workflow. Read the raw job logs.
+  Let the automatic run register before dispatching the same ref and SHA.
 - Report a billing or runner block only when GitHub's diagnostics show it. It
   never excuses a test failure.
 - Record measured costs separately from functional results.

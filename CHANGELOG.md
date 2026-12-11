@@ -39,7 +39,7 @@ records which capabilities have test and CI evidence, and the
   temperature conduction (schemas 51–58). [Adaptive hybrid](docs/ADAPTIVE_YEE_HYBRID_PIC.md)
 - Toroidal annulus: vertical axis and radial or vertical shell displacements,
   mixed radial wall policies, imported equilibrium pressure, nodal pressure
-  reservoirs, and a canonical-Maxwellian ion load
+  reservoirs, finite pressure baths, and a canonical-Maxwellian ion load
   in an imported flux field with optional rotation and electrostatic potential
   (`load_toroidal_annulus_canonical!`). Raycon
   heating accepts a piecewise-linear launch-power envelope
@@ -102,7 +102,8 @@ records which capabilities have test and CI evidence, and the
 - Impact ionization supports finite-mass recoil from independently
   depleting streams and an evolving Maxwellian neutral bath (schemas 19/20).
   Optional constant (21/22) or scheduled (23/24) replenishment injects
-  neutral weight, momentum and lab energy.
+  neutral weight, momentum and lab energy. A homogeneous residence sink
+  removes those quantities proportionally (schemas 35–40).
   [Ionization](docs/IONIZING_ELECTROSTATIC.md)
 
 #### Distributed and GPU solvers

@@ -257,7 +257,7 @@ CAP-006A · depends on: [P01](#p01) · owners: `src/models/sheared_periodic_hybr
 
 CAP-006A · depends on: [P19](#p19), [P05](#p05) · owners: `src/meshes/toroidal_annulus_mesh.jl`, `src/coupling/toroidal_annulus_hybrid_coupling.jl`, `src/initial_conditions/toroidal_annulus_hybrid.jl`
 
-- **Now:** Elongated annulus with vertical axis and radial or vertical shell displacements, full reciprocal metric, specular, restitution and diffuse thermal walls, tabulated and G-EQDSK magnetic seeds, a canonical-Maxwellian ion load (`load_toroidal_annulus_canonical!`) and Raycon heating. [Annulus](TOROIDAL_ANNULUS_HYBRID.md)
+- **Now:** Elongated annulus with vertical axis and radial or vertical shell displacements, full reciprocal metric, specular, restitution and diffuse thermal walls, finite pressure SAT baths, tabulated and G-EQDSK magnetic seeds, a canonical-Maxwellian ion load (`load_toroidal_annulus_canonical!`) and Raycon heating. [Annulus](TOROIDAL_ANNULUS_HYBRID.md)
 - **Deliver:** Solid-axis topology, finite-temperature and flow equilibria, imported and shaped meshes, then owned and device implementations.
 - **Close when:** Axis, orbit and metric refinement; force balance and symmetry-appropriate invariants; coupled evolution and full persistence; an independent geometry reference and matched-error resources.
 
@@ -400,7 +400,7 @@ CAP-010/011 · depends on: [P01](#p01), [P02](#p02) · owners: `src/integrators/
 
 CAP-010 · depends on: [P35](#p35), [P29](#p29) · owners: `src/particles/collisions.jl`, `src/integrators/ionizing_electrostatic.jl`, `src/io/ionizing_electrostatic_checkpoint.jl`
 
-- **Now:** Periodic electrostatic ionization with pair growth, tabulated cross sections, elastic baths, recombination, neutral products, finite-mass recoil and an evolving Maxwellian bath with optional constant or time-profiled external feed. [Ionizing electrostatics](IONIZING_ELECTROSTATIC.md)
+- **Now:** Periodic electrostatic ionization with pair growth, tabulated cross sections, elastic baths, recombination, neutral products, finite-mass recoil and an evolving Maxwellian bath with optional constant or time-profiled feed and homogeneous residence exhaust. [Ionizing electrostatics](IONIZING_ELECTROSTATIC.md)
 - **Deliver:** Neutral reservoirs, newborn phase and current, growth and monotonic global and per-species IDs with full source clocks and RNG.
 - **Close when:** Independent threshold, rate, recoil, charge and energy statistics; unique IDs after deletion, growth, migration and restart; exhaustion before partial commit.
 
