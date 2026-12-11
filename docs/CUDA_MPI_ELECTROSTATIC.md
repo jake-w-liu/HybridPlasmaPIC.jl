@@ -171,10 +171,12 @@ neighbor migration), 6 (CIC, arbitrary migration), 7 (TSC, neighbor
 migration) or 8 (TSC, arbitrary migration); the TSC schemas bind the
 configured shape. The manifest records `layout`, the vector of each
 rank's inclusive upper cell, and every shard records its owned bounds in
-that layout. Any other schema, including the layout-free schemas 1 to 4,
-is rejected. On the same rank count the target adopts the
-saved layout, so a rebalanced run restarts on its balanced slabs. The
-arbitrary migration schemas preserve the two global winding diagnostics.
+that layout. For schemas 1 to 4, restore reconstructs the uniform layout
+from the saved cell and rank counts and validates each shard against it.
+The shape and migration policy still have to match. With the same rank count,
+the target adopts the saved layout, so a rebalanced run restarts on its
+balanced slabs. The arbitrary migration schemas preserve both global winding
+diagnostics.
 `cuda_mpi_electrostatic_host_snapshot` uses the shard schema.
 Electric and charge halos are derived from the owned state at use.
 Each rank verifies its shard and prepares changed-count replacements.

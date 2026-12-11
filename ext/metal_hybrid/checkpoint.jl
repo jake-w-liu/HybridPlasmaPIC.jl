@@ -15,10 +15,19 @@ const _MHY_FIELD_KEYS = (:n, :ui, :B, :E, :J, :pe, :gradp, :ninv)
 # Schemas 3 (CIC) and 4 (TSC) bind the Ohmic and hyper-resistive coefficients.
 _mhy_schema(::_MES.CIC) = 3
 _mhy_schema(::_MES.TSC) = 4
+_mhy_ideal_schema(::_MES.CIC) = 1
+_mhy_ideal_schema(::_MES.TSC) = 2
 
 function _mhy_saved_configuration(schema, saved, cfg, shape)
-    schema === _mhy_schema(shape) || throw(ArgumentError("$_MHY_CONTEXT checkpoint schema differs"))
-    typeof(saved) === typeof(cfg) && isequal(saved, cfg) ||
+    expected = if schema === _mhy_schema(shape)
+        cfg
+    elseif schema === _mhy_ideal_schema(shape) && iszero(cfg.eta) && iszero(cfg.etaH)
+        # The fixed-step ideal writer stored neither coefficient.
+        Base.structdiff(cfg, NamedTuple{(:eta, :etaH)})
+    else
+        throw(ArgumentError("$_MHY_CONTEXT checkpoint schema differs"))
+    end
+    typeof(saved) === typeof(expected) && isequal(saved, expected) ||
         throw(ArgumentError("$_MHY_CONTEXT checkpoint configuration differs"))
     return nothing
 end

@@ -236,6 +236,9 @@ Integrator `:implicit_periodic_yee_cloud_midpoint`:
 
 A nonzero background adds 4; a grid with `Q(L) != P` or `a > P/2` adds 8
 (no extra state is stored). A zero background uses the base schema.
+Restore accepts legacy schema 1 for the matching 1D nonrelativistic base
+configuration with the original short-path policy. Its next checkpoint
+uses schema 2.
 
 The payload stores all six fields, the three interval currents, the exact old
 and new charges, ordered particles, the original width type and value, fixed

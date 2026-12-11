@@ -92,12 +92,13 @@ electron/ion API. Synchronous `EMPIC` collections preserve their ordered arbitra
 populations, mobility, neutrality/background policy, relativistic mode and c,
 and common fast velocity half level through collection checkpoint schema 1.
 Opted-in generic dividing schedules use schema2/policy1 and per-species strides
-and completed intervals. Their destinations must also be opted in and reject
-generic schema1.
+and completed intervals. Their destinations must also be opted in. A valid
+generic schema-1 payload can migrate there to an all-fast schedule.
 `EMPIC1D` collections use distinct schema 2 `:empic1d_collection`, required
 `polarization=:ex_ey_bz` and integer `schedule_policy=1`, ordered species strides
 and completed species intervals, and their seven specialized physical field arrays.
-Specialized schema-1 payloads are rejected.
+Valid specialized schema-1 payloads also migrate to an all-fast schedule.
+Schema-1 payloads must omit schedule fields.
 Scalar, generic collection and specialized collection payloads cannot be
 interchanged; the surrounding archive container remains schema 4.
 Hall-MHD archives contain the model, fluid and public derived fields, retained

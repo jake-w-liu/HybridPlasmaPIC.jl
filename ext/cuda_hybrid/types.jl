@@ -118,6 +118,8 @@ _ch_shape_tag(::_CH.CIC) = :CIC
 _ch_shape_tag(::_CH.TSC) = :TSC
 _ch_schema(::_CH.CIC) = 3
 _ch_schema(::_CH.TSC) = 4
+_ch_legacy_schema(::_CH.CIC) = 1
+_ch_legacy_schema(::_CH.TSC) = 2
 
 function _ch_configuration(g, model, h, NB, scalars, shape = _CH.CIC())
     return (

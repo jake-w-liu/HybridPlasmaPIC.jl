@@ -34,8 +34,10 @@ const _AEP_CAPTURE_MOVER_POLICY = :synchronized_boris_whitney_rt0_capture_v7
 const _AEP_DRIFTING_WALL_CHECKPOINT_FIELDS = (_AEP_THERMAL_CHECKPOINT_FIELDS..., :wall_velocity)
 const _AEP_DRIFTING_WALL_MOVER_POLICY = :synchronized_boris_whitney_rt0_drifting_thermal_v8
 const _AEP_OPEN_CHECKPOINT_FIELDS = (_AEP_CAPTURE_CHECKPOINT_FIELDS..., :emission)
+const _AEP_OPEN_MOVER_POLICY = :synchronized_boris_whitney_rt0_opening_emission_v9
 const _AEP_THERMAL_INFLOW_CHECKPOINT_FIELDS =
     (_AEP_OPEN_CHECKPOINT_FIELDS..., :thermal_inflow, :thermal_openings, :thermal_schedule)
+const _AEP_THERMAL_INFLOW_MOVER_POLICY = :synchronized_boris_whitney_rt0_thermal_inflow_v10
 const _AEP_OPEN_CONTACT_MOVER_POLICY = :synchronized_boris_whitney_rt0_opening_contact_v11
 const _AEP_THERMAL_INFLOW_CONTACT_MOVER_POLICY =
     :synchronized_boris_whitney_rt0_thermal_inflow_contact_v12
@@ -99,8 +101,11 @@ function _aep_inflow_checkpoint_configuration(inflow)
     )
 end
 
-function _aep_checkpoint_mover(model)
+function _aep_checkpoint_mover(model; legacy_open = false)
     inflow = model._thermal_inflow
+    if legacy_open
+        return inflow === nothing ? _AEP_OPEN_MOVER_POLICY : _AEP_THERMAL_INFLOW_MOVER_POLICY
+    end
     _aep_drift_profiled_thermal(inflow) && return _AEP_PROFILED_DRIFT_MOVER_POLICY
     _aep_temperature_profiled_thermal(inflow) && return _AEP_PROFILED_TEMPERATURE_MOVER_POLICY
     _aep_patched_thermal(inflow) && return _AEP_PATCHED_THERMAL_INFLOW_MOVER_POLICY
@@ -532,12 +537,21 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
     patched = _aep_patched_thermal(inflow)
     temperature_profiled = _aep_temperature_profiled_thermal(inflow)
     drift_profiled = _aep_drift_profiled_thermal(inflow)
+    legacy_open =
+        open &&
+        model.collector_faces === nothing &&
+        !profiled &&
+        !patched &&
+        !temperature_profiled &&
+        !drift_profiled &&
+        saved.schema_version === (inflow === nothing ? 9 : 10)
     version =
         mixed ? 18 :
         drift_profiled ? 17 :
         temperature_profiled ? 16 :
         patched ? 15 :
         profiled ? 14 :
+        legacy_open ? (inflow === nothing ? 9 : 10) :
         inflow !== nothing ? 12 :
         open ? 11 :
         drifting_wall ? 8 :
@@ -568,7 +582,7 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
     keys(saved) == required &&
         saved.integrator === :adaptive_yee_empic &&
         saved.schema_version === version &&
-        saved.mover === _aep_checkpoint_mover(model) ||
+        saved.mover === _aep_checkpoint_mover(model; legacy_open) ||
         throw(ArgumentError("adaptive EMPIC checkpoint kind, schema or mover differs"))
     if mesh_receipt
         saved.particle_boundary === model.particle_boundary &&
@@ -792,6 +806,7 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
         field.last_dt;
         trace,
         replay = true,
+        opening_capture = !legacy_open,
     )
     _aep_validate_capture_history(
         capture,

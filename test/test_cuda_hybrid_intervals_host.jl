@@ -136,14 +136,18 @@ end
     @test ext._ch_host_state(payload(ext, tsc; schema = 4, last = 3H / 4, time = 2H), tsc) ===
           nothing
 
-    # One rejection per admission check: retired key layout (schema 1 without
-    # interval_policy), other shape's schema, fixed interval policy, velocity
-    # offset -dt/2 instead of -last_dt/2, last_dt beyond time, non-NamedTuple.
+    for (st, schema) in ((cic, 1), (tsc, 2))
+        fixed = payload(ext, st; schema, last = H, time = 2H, legacy = true)
+        @test ext._ch_host_state(fixed, st) === nothing
+    end
+
+    # Only the legacy key layout uses fixed phase history.
     function reject(st; kwargs...)
         @test_throws ArgumentError ext._ch_host_state(payload(ext, st; kwargs...), st)
     end
-    reject(cic; schema = 1, last = H, time = 2H, legacy = true)
-    reject(tsc; schema = 2, last = H, time = 2H, legacy = true)
+    reject(cic; schema = 1, last = H / 2, time = 2H, legacy = true)
+    reject(cic; schema = 1, last = H, time = 2H)
+    reject(tsc; schema = 4, last = H, time = 2H, legacy = true)
     reject(cic; schema = 4, last = H, time = 2H)
     reject(tsc; schema = 3, last = H, time = 2H)
     reject(cic; schema = 3, last = H, time = 2H, interval_policy = :fixed)

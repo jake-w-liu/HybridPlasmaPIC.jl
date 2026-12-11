@@ -315,7 +315,7 @@ end
     @test_throws ArgumentError H._restore_checkpoint_state!(unscheduled, rows, saved)
 end
 
-@testset "Schema-1 payload is rejected by an opted-in destination" begin
+@testset "Schema-1 payload migrates to an opted-in dividing destination" begin
     T = Float64
     grid = FourierGrid((6,), (one(T),))
     mobile = Bool[true, true, false]
@@ -338,13 +338,15 @@ end
         rows = [ParticleSet{1,T}(0) for _ = 1:3]
         scheduled =
             EMPIC(FourierGrid(grid.n, grid.L), rows; mobile, species_stride = [4, 2, 0], n_sub = 8)
-        rejects_unchanged(scheduled, rows) do
-            H._restore_checkpoint_state!(scheduled, rows, saved)
-        end
+        H._restore_checkpoint_state!(scheduled, rows, saved)
+        schedule = scheduled.collection.schedule
+        @test schedule.stride == [1, 1, 0]
+        @test schedule.last_species_dt == T[saved.last_sub_dt, saved.last_sub_dt, 0]
         plain_rows = [ParticleSet{1,T}(0) for _ = 1:3]
         plain = EMPIC(FourierGrid(grid.n, grid.L), plain_rows; mobile, n_sub = 4)
         H._restore_checkpoint_state!(plain, plain_rows, saved)
         @test physical(plain, plain_rows) == physical(source, source_species)
+        @test physical(scheduled, rows) == physical(plain, plain_rows)
     end
 end
 

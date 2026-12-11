@@ -358,41 +358,30 @@ _empic_collection_checkpoint_schema(st) =
     _empic_collection(st).schedule isa _EMPICEventSchedule ? 3 :
     (_empic_collection(st).schedule === nothing ? 1 : 2)
 
-function _normalize_empic_collection_checkpoint(s, st::EMPIC)
-    _empic_collection(st).schedule isa _EMPICCoupledSchedule &&
-        return _normalize_empic_coupled_checkpoint(s)
-    _empic_collection(st).schedule isa _EMPICEventSchedule &&
-        return _normalize_empic_event_checkpoint(s)
+function _normalize_empic_collection_checkpoint(s, st::_ElectromagneticCheckpointStepper)
+    schedule = _empic_collection(st).schedule
+    schedule isa _EMPICCoupledSchedule && return _normalize_empic_coupled_checkpoint(s)
+    schedule isa _EMPICEventSchedule && return _normalize_empic_event_checkpoint(s)
     _reject_empic_event_checkpoint_fields(s)
-    _validate_checkpoint_container(s, (:schema_version,))
-    if _empic_collection(st).schedule === nothing
+    if schedule === nothing || s.schema_version === 1
         any(k -> haskey(s, k), _EMPIC_SPECIES_SCHEDULE_CHECKPOINT_FIELDS) && throw(
-            ArgumentError(
-                "an unscheduled generic checkpoint cannot contain species schedule fields",
-            ),
+            ArgumentError("schema-1 electromagnetic checkpoint cannot contain schedule fields"),
         )
-        return s
     end
-    return _normalize_empic_species_schedule_checkpoint(s, st)
-end
-
-function _normalize_empic_collection_checkpoint(s, st::EMPIC1D)
-    _empic_collection(st).schedule isa _EMPICCoupledSchedule &&
-        return _normalize_empic_coupled_checkpoint(s)
-    _empic_collection(st).schedule isa _EMPICEventSchedule &&
-        return _normalize_empic_event_checkpoint(s)
-    _reject_empic_event_checkpoint_fields(s)
-    return s
-end
-
-function _normalize_empic_species_schedule_checkpoint(s, st)
-    _empic_collection(st).schedule isa _EMPICCoupledSchedule &&
-        return _normalize_empic_coupled_checkpoint(s)
-    _empic_collection(st).schedule isa _EMPICEventSchedule &&
-        return _normalize_empic_event_checkpoint(s)
-    _reject_empic_event_checkpoint_fields(s)
-    _validate_checkpoint_container(s, (:schema_version,))
-    return s
+    (schedule === nothing || s.schema_version !== 1) && return s
+    _validate_empic_collection_checkpoint_envelope(s, st, st.g, 1)
+    T = typeof(st.n0)
+    stride = Int[mobile ? 1 : 0 for mobile in s.mobile]
+    history = T[s.step > 0 && mobile ? s.last_sub_dt : zero(T) for mobile in s.mobile]
+    return merge(
+        s,
+        (
+            schema_version = 2,
+            schedule_policy = 1,
+            species_stride = stride,
+            last_species_dt = history,
+        ),
+    )
 end
 
 function _validate_normalized_empic_collection_checkpoint(

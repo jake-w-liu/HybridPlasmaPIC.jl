@@ -91,18 +91,33 @@ if Sys.isapple() && Base.find_package("Metal") !== nothing
         @test_throws ArgumentError configure(resistive_model(); n = 4, Lx = huge)
         @test first(configure(ohmic; n = 4, Lx = huge)).etaH === 0.0f0
 
-        for (shape, current, other) in ((CIC(), 3, 4), (TSC(), 4, 3))
+        for (shape, legacy, current, other) in ((CIC(), 1, 3, 4), (TSC(), 2, 4, 3))
             zero_cfg = first(configure(ideal_model(); shape))
             eta_cfg = first(configure(resistive_model(); shape))
+            legacy_cfg = (
+                n = zero_cfg.n,
+                L = zero_cfg.L,
+                dx = zero_cfg.dx,
+                dt = zero_cfg.dt,
+                NB = zero_cfg.NB,
+                Te = zero_cfg.Te,
+                nfloor = zero_cfg.nfloor,
+                original_nfloor = zero_cfg.original_nfloor,
+                species = zero_cfg.species,
+                half_kick = zero_cfg.half_kick,
+                spectral = zero_cfg.spectral,
+                coupling = zero_cfg.coupling,
+                motion = zero_cfg.motion,
+            )
             check = metal_ext._mhy_saved_configuration
             @test check(current, zero_cfg, zero_cfg, shape) === nothing
             @test check(current, eta_cfg, eta_cfg, shape) === nothing
             @test_throws ArgumentError check(current, zero_cfg, eta_cfg, shape)
-            # Retired pre-η schemas 1/2 and the other shape's schema are rejected;
-            # load_checkpoint! validates the schema through this same check.
-            for schema in (1, 2, other)
-                @test_throws ArgumentError check(schema, zero_cfg, zero_cfg, shape)
-            end
+            @test check(legacy, legacy_cfg, zero_cfg, shape) === nothing
+            @test_throws ArgumentError check(legacy, legacy_cfg, eta_cfg, shape)
+            @test_throws ArgumentError check(legacy, zero_cfg, zero_cfg, shape)
+            @test_throws ArgumentError check(current, legacy_cfg, zero_cfg, shape)
+            @test_throws ArgumentError check(other, zero_cfg, zero_cfg, shape)
         end
     end
 

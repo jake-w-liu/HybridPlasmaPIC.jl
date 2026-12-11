@@ -1500,12 +1500,13 @@ scratch values are recomputed during stepping. `EMPIC` collection schema 1 store
 ordered arbitrary species, per-population mobility, neutrality/background policy
 and the common fast velocity phase alongside these fields. Opted-in generic
 species schedules instead use schema2/policy1 with `species_stride` and
-`last_species_dt`; loading schema2 requires an opted-in destination, and an
-opted-in destination rejects schema1.
+`last_species_dt`; loading schema 2 requires an opted-in destination.
+A valid generic schema-1 payload with no schedule fields can migrate to a
+dividing destination. Mobile rows use stride 1 and retain the saved fast phase.
 `EMPIC1D` collections use distinct schema 2 `:empic1d_collection` with required
 `polarization=:ex_ey_bz`, integer `schedule_policy=1`, ordered `species_stride`
 and `last_species_dt`, and physical `Ex/Ey/Bz/Jx/Jy/rho_n/rho_np1` fields.
-Specialized schema-1 payloads are rejected.
+Valid specialized schema-1 payloads migrate with the same all-fast schedule.
 Scalar, generic collection and specialized collection payloads cannot be
 interchanged. Collection policy, background, tolerance, mobility and shape type
 must match the destination. Saved relativistic mode, c, n_sub, species strides and
@@ -1706,7 +1707,9 @@ collection tag and `:ex_ey_bz` polarization; all populations are validated using
 the saved c and relativistic mode, with exactly planar stored velocities.
 Their saved n_sub and species strides replace destination configuration together;
 each stored species interval is restored independently of the current schedule.
-Specialized schema-1 payloads are rejected. Destination configuration and
+Specialized schema 1 migrates after validation of the original envelope. A
+completed step gives mobile rows their saved `last_sub_dt` history. Schema-1
+payloads with schema-2 schedule fields are rejected. Destination configuration and
 history values being replaced do not constrain an otherwise valid restore.
 Hall-MHD destinations require the same concrete model/closure type; saved model
 parameters replace destination values while existing field arrays remain in place.

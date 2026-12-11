@@ -20,6 +20,7 @@ const _CH_SNAPSHOT_KEYS = (
     :floor_count,
     :runtime,
 )
+const _CH_LEGACY_SNAPSHOT_KEYS = Tuple(key for key in _CH_SNAPSHOT_KEYS if key !== :interval_policy)
 const _CH_PARTICLE_KEYS = (:x, :v, :weight, :id, :tag, :q, :m)
 const _CH_FIELD_KEYS = (:n, :ui, :B, :E, :J, :pe, :gradp, :ninv)
 const _CH_RUNTIME_KEYS =
@@ -45,12 +46,15 @@ function _ch_host_supported(arrays)
 end
 
 function _ch_host_state(s, st)
-    _ch_keys(s, _CH_SNAPSHOT_KEYS)
+    legacy = s isa NamedTuple && keys(s) == _CH_LEGACY_SNAPSHOT_KEYS
+    _ch_keys(s, legacy ? _CH_LEGACY_SNAPSHOT_KEYS : _CH_SNAPSHOT_KEYS)
+    schema = legacy ? _ch_legacy_schema(st.shape) : _ch_schema(st.shape)
     s.integrator === :cuda_hybrid_d1 &&
-        s.schema === _ch_schema(st.shape) &&
+        s.schema === schema &&
         s.policy === _CH_POLICY ||
         throw(ArgumentError("unsupported CUDA hybrid checkpoint family/schema/policy"))
-    s.interval_policy === _CH_INTERVAL_POLICY ||
+    legacy ||
+        s.interval_policy === _CH_INTERVAL_POLICY ||
         throw(ArgumentError("unsupported CUDA hybrid checkpoint interval policy"))
     typeof(s.configuration) === typeof(st.configuration) &&
         isequal(s.configuration, st.configuration) ||
@@ -59,6 +63,10 @@ function _ch_host_state(s, st)
     typeof(s.metadata) === typeof(metadata) && isequal(s.metadata, metadata) ||
         throw(ArgumentError("CUDA hybrid checkpoint Fourier metadata must match exactly"))
     _ch_phase(s.initialized, s.primed, s.time, s.step, s.last_dt)
+    legacy &&
+        s.step > 0 &&
+        !isequal(s.last_dt, st.dt) &&
+        throw(ArgumentError("CUDA hybrid legacy checkpoint last_dt must equal its fixed dt"))
     s.velocity_offset isa Float64 &&
         isequal(s.velocity_offset, s.step == 0 ? 0.0 : -s.last_dt / 2) &&
         s.velocity_phase === (s.step == 0 ? :loaded_integer : :integer_fields_half_velocity) ||

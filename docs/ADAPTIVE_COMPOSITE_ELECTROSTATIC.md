@@ -389,8 +389,10 @@ write raw files and `archive_run(path, st, species; ...)` /
 the policies, current topology, particles, `phi`, phase, ledgers and any
 history needed for replay; derived geometry and solver scratch are rebuilt.
 The restore target must be constructed with the final boundary and material
-profiles. Each schema below is written for its configuration; other schemas
-are rejected. Cross-Julia bitwise portability is not guaranteed.
+profiles. The table lists the schemas written for each configuration. Restore
+validates the recorded schema against the target, including the schema-specific
+checks for earlier supported payloads. Cross-Julia bitwise portability is not
+guaranteed.
 
 The kind is chosen by `_ace_checkpoint_kind` in
 `src/io/adaptive_composite_electrostatic_checkpoint.jl`. Completed-state

@@ -138,7 +138,8 @@ stores all sixteen field arrays, every ordered x/v/weight/id/tag/q/m record,
 grid metadata, model, default interval, `NB`, shape and phase verbatim; the
 saved `velocity_offset` is `-last_dt/2` after a step. Restore requires the
 same shape, default interval and `NB`; the next step may use any admitted
-interval. Older fixed-interval schemas 1 (CIC) and 2 (TSC) are rejected.
+interval. Restore accepts fixed-interval schemas 1 (CIC) and 2 (TSC) with
+`last_dt == dt` after a completed step. These payloads lack `interval_policy`.
 The archive uses the standard checksum container; `rng_seed` is provenance
 only, since this family has no RNG. Plans, streams, contexts and device
 pointers are not serialized.
@@ -160,8 +161,8 @@ walls and multi-GPU.
   runs in the `cuda-host` job of `.github/workflows/HybridPlasmaPIC-CI.yml`
   against CUDA 6.4.1 and the latest 6.x. It checks extension loading,
   dispatch and host admission, including interval phase, schema 3–4
-  payloads and rejection of retired schemas 1–2; it performs no device
-  evolution.
+  payloads and migration of fixed-interval schemas 1–2. Device evolution
+  uses the device tests below.
 - `test/test_cuda_hybrid_device.jl` needs working CUDA and cuFFT and fails,
   rather than skips, without them. It compares a small even-grid fixed-interval
   case and an odd-grid variable-interval case with the CPU method, each with an

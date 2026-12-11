@@ -442,6 +442,11 @@ The schema is chosen from the configuration; the first matching row wins.
 | 2 | `:specular` |
 | 1 | `:reject` |
 
+Restore also accepts schema 9 for plain open boundaries and schema 10 for
+scalar, full-face thermal inflow. Those schemas use the earlier mover and
+require emission history without a terminal first-flight capture. Current
+writers use schemas 11 and 12 for those configurations.
+
 Schemas 3 and above record the mesh ledger, so a destination with
 different refinements can rebuild the saved hierarchy on the same base and
 domain.
