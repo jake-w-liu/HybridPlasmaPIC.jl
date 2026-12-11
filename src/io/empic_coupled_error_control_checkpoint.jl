@@ -1,12 +1,13 @@
 # Schema 4 preserves the original full-time controller. Schema 5 binds the
-# extended spectral range policy and its actual transform work.
+# extended spectral range and its transform work. Corresponding schemas
+# 6 and 7 add population-specific particle tolerances.
 # The shared serializer/archive owners remain the only byte-format owners.
 const _EMPIC_COUPLED_CHECKPOINT_FIELDS =
     (:coupled_control, :coupled_proposal, :coupled_phase, :spectral_signature)
 function _reject_empic_coupled_checkpoint_fields(s)
     _validate_checkpoint_container(s, (:schema_version,))
     (
-        (s.schema_version === 4 || s.schema_version === 5) ||
+        (s.schema_version isa Int && s.schema_version in (4, 5, 6, 7)) ||
         any(k -> haskey(s, k), _EMPIC_COUPLED_CHECKPOINT_FIELDS) ||
         (haskey(s, :phase_policy) && s.phase_policy === :full_time_coupled)
     ) && throw(
@@ -21,10 +22,10 @@ function _normalize_empic_coupled_checkpoint(s)
         s,
         (:schema_version, :schedule_policy, :phase_policy, _EMPIC_COUPLED_CHECKPOINT_FIELDS...),
     )
-    (s.schema_version === 4 || s.schema_version === 5) &&
+    s.schema_version isa Int && s.schema_version in (4, 5, 6, 7) &&
         s.schedule_policy === 3 &&
         s.phase_policy === :full_time_coupled ||
-        throw(ArgumentError("coupled full-time checkpoints require schema 4 or 5 and policy 3"))
+        throw(ArgumentError("coupled full-time checkpoints require schemas 4–7 and policy 3"))
     return s
 end
 function _ec_checkpoint_schedule(st)
@@ -167,6 +168,7 @@ function _ec_prepare_checkpoint(s, st, g::FourierGrid{D,T}; destination = nothin
     _ec_closed((s.species, s.fields, s.coupled_control, s.coupled_proposal, s.coupled_phase))
     _empic_event_checkpoint_proposal_layout(s.coupled_proposal, T)
     control = _ec_control(s.coupled_control, T)
+    _ec_check_population_tolerances(control, length(s.mobile))
     _ec_identical(control, s.coupled_control) ||
         throw(ArgumentError("coupled saved future control is not canonical"))
     p = s.coupled_proposal
@@ -177,9 +179,9 @@ function _ec_prepare_checkpoint(s, st, g::FourierGrid{D,T}; destination = nothin
         throw(ArgumentError("coupled saved base/event budget differs"))
     phase = _ec_checkpoint_phase(s.coupled_phase, T, schedule.radiation, schedule.endpoint_coulomb)
     s.schema_version === _ec_checkpoint_version(control) &&
-        _ec_extended_range(control) === _ec_extended_range(phase.admission_control) &&
-        _ec_extended_range(control) === _ec_extended_range(schedule.control) ||
-        throw(ArgumentError("coupled saved spectral range policy differs"))
+        _ec_same_control_policy(control, phase.admission_control) &&
+        _ec_same_control_policy(control, schedule.control) ||
+        throw(ArgumentError("coupled saved spectral range or population tolerance policy differs"))
     s.spectral_signature isa String && s.spectral_signature == _ec_spectral_signature(g) ||
         throw(ArgumentError("coupled saved spectral operator signature differs"))
     populations = _validate_empic_collection_checkpoint_envelope(s, st, g, s.schema_version)

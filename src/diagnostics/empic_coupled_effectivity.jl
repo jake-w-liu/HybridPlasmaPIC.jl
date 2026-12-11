@@ -72,15 +72,17 @@ function _ece_metric(branch, reference, start, control, g, mobile)
     Q = _exact_rational
     position = zero(_EMPICCoupledQ)
     velocity = zero(_EMPICCoupledQ)
+    periods = map(Q, g.L)
     for s in eachindex(mobile)
         mobile[s] || continue
         a, b = branch.lifted[s], reference.lifted[s]
         u, w = branch.v[s], reference.v[s]
         (a === nothing || b === nothing || u === nothing || w === nothing) &&
             throw(ArgumentError("effectivity mobile species lacks a state row"))
+        scales = _ec_position_scales(control, s, periods)
         for d in eachindex(a)
-            period = Q(g.L[d])
-            scale = Q(control.atol.x) + Q(control.rtol.x) * period
+            period = periods[d]
+            scale = scales[d]
             for p in eachindex(a[d], b[d])
                 delta = a[d][p] - b[d][p]
                 abs(delta) < period / 2 || throw(
@@ -99,8 +101,8 @@ function _ece_metric(branch, reference, start, control, g, mobile)
                     start.v[s][c],
                     u[c],
                     w[c],
-                    control.atol.v,
-                    control.rtol.v,
+                    _ec_species_tolerance(control.atol.v, s),
+                    _ec_species_tolerance(control.rtol.v, s),
                 ),
             )
         end

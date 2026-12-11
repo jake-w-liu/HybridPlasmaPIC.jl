@@ -346,7 +346,7 @@ CAP-008 · depends on: [P01](#p01) · owners: `src/models/empic_collection.jl`, 
 
 CAP-008 · depends on: [P29](#p29) · owners: `src/models/empic_collection.jl`, `src/models/full_pic.jl`, `src/models/empic_coupled_error_control.jl`, `src/models/empic_ngp_persistent.jl`, `src/io/empic_collection_checkpoint.jl`, `src/io/empic_ngp_persistent_checkpoint.jl`
 
-- **Now:** The projected Euler–Heun controller is integrated with replay and restart; `empic_error_effectivity` observes temporal true error and effectivity from detached runs. A synchronous planar NGP model handles certified crossing groups. [Coupled error control](EMPIC_COUPLED_ERROR_CONTROL.md)
+- **Now:** The projected Euler–Heun controller has replay, restart and population-specific particle tolerances; `empic_error_effectivity` observes temporal true error and effectivity from detached runs. A synchronous planar NGP model handles certified crossing groups. [Coupled error control](EMPIC_COUPLED_ERROR_CONTROL.md)
 - **Deliver:** Qualify CIC/TSC full-time pairs; derive NGP jump rules and any multirate cost policy.
 - **Close when:** Branch charges actually differ; independent force, current, Maxwell, clock and work; knot, seam and budget controls; fresh-process replay; order, effectivity and tolerance sweeps; complete-operation resources.
 

@@ -214,7 +214,13 @@ function _ec_charge!(meter::_EMPICCoupledMeter, role::Symbol, count::Int)
 end
 _empic_fft_charge!(meter::_EMPICCoupledMeter, count::Int) = _ec_charge!(meter, :fft_calls, count)
 _ec_extended_range(control) = get(control, :extended_spectral_range, false) === true
-_ec_checkpoint_version(control) = _ec_extended_range(control) ? 5 : 4
+_ec_population_tolerances(control) =
+    any(value -> value isa Tuple, (control.atol.x, control.atol.v, control.rtol.x, control.rtol.v))
+
+_ec_checkpoint_version(control) =
+    4 + Int(_ec_extended_range(control)) + 2 * Int(_ec_population_tolerances(control))
+
+_ec_same_control_policy(a, b) = _ec_checkpoint_version(a) == _ec_checkpoint_version(b)
 _empic_extended_range(meter::_EMPICCoupledMeter) = _ec_extended_range(meter.control)
 function _empic_continuity_observe!(meter::_EMPICCoupledMeter, absolute, scale)
     meter.continuity =
@@ -229,6 +235,46 @@ function _ec_mode(::Type{T}) where {T}
         throw(ArgumentError("coupled control requires nearest rounding and gradual underflow"))
     return nothing
 end
+function _ec_tolerance(value, ::Type{T}, relative::Bool) where {T}
+    name = relative ? "coupled relative tolerance" : "coupled absolute tolerance"
+    result = _empic_event_scalar(name, value, T)
+    if relative
+        _stored_nonnegative(result) && result < one(T) ||
+            throw(ArgumentError("coupled relative tolerances must be in [0,1)"))
+    else
+        _stored_positive(result) || throw(ArgumentError("coupled absolute tolerances must be positive"))
+    end
+    return result
+end
+
+function _ec_tolerance_roles(record, ::Type{T}, domain, relative) where {T}
+    roles = (:x, :v, :E, :B, :clock)
+    record isa NamedTuple && keys(record) == roles ||
+        throw(ArgumentError("coupled tolerances require x/v/E/B/clock roles"))
+    tolerances = map(roles) do role
+        value = getproperty(record, role)
+        if value isa Tuple
+            domain === :cic_tsc_continuous_v1 && role in (:x, :v) && !isempty(value) ||
+                throw(ArgumentError("coupled tolerance tuples require continuous x/v roles and at least one species"))
+            return map(v -> _ec_tolerance(v, T, relative), value)
+        end
+        return _ec_tolerance(value, T, relative)
+    end
+    return NamedTuple{roles}(tolerances)
+end
+
+function _ec_check_population_tolerances(control, count)
+    for record in (control.atol, control.rtol), value in (record.x, record.v)
+        if value isa Tuple && length(value) != count
+            throw(DimensionMismatch("coupled particle tolerance tuples require one entry per ordered population"))
+        end
+    end
+    return nothing
+end
+
+_ec_species_tolerance(value::Real, species) = value
+_ec_species_tolerance(value::Tuple, species) = value[species]
+
 function _ec_control(proposal, ::Type{T}, domain::Symbol = :cic_tsc_continuous_v1) where {T}
     proposal isa NamedTuple ||
         throw(ArgumentError("coupled error_control requires the closed projected-pair proposal"))
@@ -240,28 +286,8 @@ function _ec_control(proposal, ::Type{T}, domain::Symbol = :cic_tsc_continuous_v
     proposal.pair === :projected_euler_heun_v1 &&
         proposal.metric === :component_max_v1 &&
         proposal.domain === domain || throw(ArgumentError("unsupported coupled pair/metric/domain"))
-    roles = (:x, :v, :E, :B, :clock)
-    for name in (:atol, :rtol)
-        record = getproperty(proposal, name)
-        record isa NamedTuple && keys(record) == roles ||
-            throw(ArgumentError("coupled tolerances require x/v/E/B/clock roles"))
-    end
-    atols = NamedTuple{roles}(
-        map(values(proposal.atol)) do v
-            result = _empic_event_scalar("coupled absolute tolerance", v, T)
-            _stored_positive(result) ||
-                throw(ArgumentError("coupled absolute tolerances must be positive"))
-            result
-        end,
-    )
-    rtols = NamedTuple{roles}(
-        map(values(proposal.rtol)) do v
-            result = _empic_event_scalar("coupled relative tolerance", v, T)
-            _stored_nonnegative(result) && result < one(T) ||
-                throw(ArgumentError("coupled relative tolerances must be in[0,1)"))
-            result
-        end,
-    )
+    atols = _ec_tolerance_roles(proposal.atol, T, domain, false)
+    rtols = _ec_tolerance_roles(proposal.rtol, T, domain, true)
     minimum = _empic_event_scalar("coupled h_min", proposal.h_min, T)
     maximum = _empic_event_scalar("coupled h_max", proposal.h_max, T)
     0 < minimum <= maximum ||
@@ -337,6 +363,7 @@ function _empic_coupled_schedule(
     ns <= proposal.budget ||
         throw(ArgumentError("base field partition exceeds coupled event budget"))
     closed = _ec_control(control, T)
+    _ec_check_population_tolerances(closed, length(mobile))
     phase = _ec_zero_phase(T, length(mobile), closed)
     return _EMPICCoupledSchedule{T}(
         proposal,
@@ -794,10 +821,10 @@ function _ec_constraint(stage::Union{EMPIC,EMPIC1D}, meter::_EMPICCoupledMeter)
 end
 function _ec_component_norm(difference, start, low, high, absolute, relative)
     result = zero(_EMPICCoupledQ)
+    atol, rtol = _exact_rational(absolute), _exact_rational(relative)
     for i in eachindex(difference)
         scale =
-            _exact_rational(absolute) +
-            _exact_rational(relative) * max(
+            atol + rtol * max(
                 abs(_exact_rational(start[i])),
                 abs(_exact_rational(low[i])),
                 abs(_exact_rational(high[i])),
@@ -845,38 +872,36 @@ function _ec_observed_constraint_norm(constraint, origin, low, high, control)
         ),
     )
 end
+function _ec_position_scales(control, species, periods)
+    Q = _exact_rational
+    absolute = Q(_ec_species_tolerance(control.atol.x, species))
+    relative = Q(_ec_species_tolerance(control.rtol.x, species))
+    return map(period -> absolute + relative * period, periods)
+end
+
 function _ec_particle_norm(origin, low, high, lifts, mobile, g, control)
     position, velocity = zero(_EMPICCoupledQ), zero(_EMPICCoupledQ)
+    Q = _exact_rational
+    periods = map(Q, g.L)
+    half_periods = map(period -> period / 2, periods)
     for (s, (before, left, right)) in enumerate(zip(origin, low, high))
         mobile[s] || continue
         low_lift, high_lift = lifts.low[s], lifts.high[s]
         (low_lift === nothing || high_lift === nothing) &&
             throw(ArgumentError("coupled mobile species lacks a lift row"))
+        scales = _ec_position_scales(control, s, periods)
+        atol = Q(_ec_species_tolerance(control.atol.v, s))
+        rtol = Q(_ec_species_tolerance(control.rtol.v, s))
         for p in eachindex(before.weight)
             for d in eachindex(before.x)
-                delta = high_lift.lifted[d][p] - low_lift.lifted[d][p]
-                abs(delta) < _exact_rational(g.L[d]) / 2 ||
-                    _ec_reject(:ambiguous_position, :pair, s, p)
-                position = max(
-                    position,
-                    abs(delta) / (
-                        _exact_rational(control.atol.x) +
-                        _exact_rational(control.rtol.x) * _exact_rational(g.L[d])
-                    ),
-                )
+                delta = abs(high_lift.lifted[d][p] - low_lift.lifted[d][p])
+                delta < half_periods[d] || _ec_reject(:ambiguous_position, :pair, s, p)
+                position = max(position, delta / scales[d])
             end
             for c = 1:3
-                scale =
-                    _exact_rational(control.atol.v) +
-                    _exact_rational(control.rtol.v) * max(
-                        abs(_exact_rational(before.v[c][p])),
-                        abs(_exact_rational(left.v[c][p])),
-                        abs(_exact_rational(right.v[c][p])),
-                    )
-                velocity = max(
-                    velocity,
-                    abs(_exact_rational(right.v[c][p]) - _exact_rational(left.v[c][p])) / scale,
-                )
+                u, v = Q(left.v[c][p]), Q(right.v[c][p])
+                scale = atol + rtol * max(abs(Q(before.v[c][p])), abs(u), abs(v))
+                velocity = max(velocity, abs(v - u) / scale)
             end
         end
     end
@@ -1322,6 +1347,7 @@ function _empic_collection_validate_schedule(es, schedule::_EMPICCoupledSchedule
     es.shape isa Union{CIC,TSC} || throw(ArgumentError("coupled error control admits CIC/TSC only"))
     _ec_identical(schedule.control, _ec_control(schedule.control, T)) ||
         throw(ArgumentError("coupled control representation changed"))
+    _ec_check_population_tolerances(schedule.control, length(es.collection.mobile))
     p = schedule.proposal
     _ec_identical(
         p,
@@ -1497,10 +1523,10 @@ function _ec_phase_scalar_check(es, phase, population_count::Int, initialized, c
         coulomb === nothing || throw(ArgumentError("unexpected coupled endpoint Coulomb history"))
     end
     _ec_identical(phase.admission_control, _ec_control(phase.admission_control, T)) &&
-        _ec_extended_range(phase.admission_control) ===
-        _ec_extended_range(es.collection.schedule.control) ||
+        _ec_same_control_policy(phase.admission_control, es.collection.schedule.control) ||
         throw(ArgumentError("coupled historical admission control differs"))
     count = length(es.collection.mobile)
+    _ec_check_population_tolerances(phase.admission_control, count)
     population_count == count &&
         all(a -> axes(a, 1) == Base.OneTo(count), (phase.interval, phase.last, phase.next)) ||
         throw(ArgumentError("coupled phase population rows differ"))
@@ -1794,8 +1820,9 @@ function _empic_coupled_set!(es, n_sub, stride, cap, adaptive, minimum, limits, 
         n_sub <= proposed.budget ||
             throw(ArgumentError("coupled base field partition exceeds event budget"))
         closed = control === nothing ? schedule.control : _ec_control(control, T)
-        _ec_extended_range(closed) === _ec_extended_range(schedule.control) ||
-            throw(ArgumentError("coupled spectral range policy must match construction"))
+        _ec_same_control_policy(closed, schedule.control) ||
+            throw(ArgumentError("coupled spectral range and population tolerance policies must match construction"))
+        _ec_check_population_tolerances(closed, length(es.collection.mobile))
         _empic_collection_validate_schedule(es, schedule)
         es.collection.initialized[] &&
             _ec_ready(es, es.collection.owners, _ec_meter(schedule.phase.admission_control))
