@@ -246,6 +246,15 @@ const _AYHYMReceipt{T} = @NamedTuple{
     total_energy_change::_CompositeQ,
 }
 
+const _AYHYMAdiabaticHeatReceipt = @NamedTuple{
+    leaf_heat::Vector{_CompositeQ},
+    nodal_heat::Vector{_CompositeQ},
+    entropy_after::Vector{_CompositeQ},
+    energy_before::_CompositeQ,
+    energy_after::_CompositeQ,
+    storage_rounding::_CompositeQ,
+}
+
 struct _AdaptiveYeeHybridPhase{T}
     time::T
     step::Int
@@ -262,6 +271,7 @@ struct _AdaptiveYeeHybridPhase{T}
     electron_diffusion::Union{Nothing,Vector{_CompositeQ}}
     electron_pressure::Union{Nothing,_AdaptiveYeePressureReceipt}
     electron_adiabatic::Union{Nothing,_AdaptiveYeeAdiabaticReceipt}
+    electron_adiabatic_heat::Union{Nothing,_AYHYMAdiabaticHeatReceipt}
 
     function _AdaptiveYeeHybridPhase{T}(
         time::T,
@@ -279,6 +289,7 @@ struct _AdaptiveYeeHybridPhase{T}
         electron_diffusion::Union{Nothing,Vector{_CompositeQ}},
         electron_pressure::Union{Nothing,_AdaptiveYeePressureReceipt},
         electron_adiabatic::Union{Nothing,_AdaptiveYeeAdiabaticReceipt},
+        electron_adiabatic_heat::Union{Nothing,_AYHYMAdiabaticHeatReceipt},
     ) where {T}
         return new{T}(
             time,
@@ -296,6 +307,7 @@ struct _AdaptiveYeeHybridPhase{T}
             electron_diffusion,
             electron_pressure,
             electron_adiabatic,
+            electron_adiabatic_heat,
         )
     end
 end
@@ -401,7 +413,9 @@ without the separate heat reservoir. For source-free γ=2 pressure, supply
 positive extensive nodal values through `electron_entropy` in the same
 ideal Hall and path-density domain. The model advances this tracer with
 the electron number flux and saves its physical pressure work separately
-from any electron energy change on remesh.
+from any electron energy change on remesh. The external heat keywords can
+also heat this reservoir after the adiabatic step. The heater records the
+ideal nodal deposit and the signed storage rounding separately.
 """
 struct AdaptiveYeeHybridPIC{T<:Union{Float32,Float64},N}
     _controls::_AYHYMControls
@@ -1430,6 +1444,62 @@ function _ayhym_advance_heat(
     return (energy = updated, deposited = accepted, previous = energy), transfer
 end
 
+function _ayhym_adiabatic_heating(
+    adiabatic::_AdaptiveYeeAdiabaticReceipt,
+    coupling::AdaptiveYeeCoupling{T},
+    source::_AYHYMExternalHeat,
+    dt,
+    source_step,
+) where {T}
+    z = zero(_CompositeQ)
+    leaf_heat = fill(z, length(coupling.mesh.volumes))
+    source_step === nothing || _ayhym_add_external_heat!(leaf_heat, source, dt, source_step)
+    nodal_heat = fill(z, length(adiabatic.nodal_volume))
+    entropy_after = copy(adiabatic.entropy_after)
+    deposited = sum(leaf_heat; init = z)
+    if !iszero(deposited)
+        heat_density = map(/, leaf_heat, coupling.mesh.volumes)
+        _ayhy_each_nodal_volume(coupling) do leaf, node, weight
+            density = heat_density[leaf]
+            iszero(density) || (nodal_heat[node] += density * weight)
+        end
+    end
+    all(>=(z), nodal_heat) && sum(nodal_heat; init = z) == deposited ||
+        throw(ArgumentError("adaptive Yee Whitney heater projection does not conserve heat"))
+    stored_gain = z
+    for i in eachindex(nodal_heat)
+        heat = nodal_heat[i]
+        iszero(heat) && continue
+        original, volume = adiabatic.entropy_after[i], adiabatic.nodal_volume[i]
+        old_square = original^2
+        stored = _sqrt_from_exact(T, old_square + 2 * volume * heat)
+        isfinite(stored) ||
+            throw(ArgumentError("adaptive Yee heated electron tracer exceeds finite grid range"))
+        # A sub-resolution source retains its exact positive opening tracer.
+        updated = max(original, _exact_rational(stored))
+        updated == original && continue
+        entropy_after[i] = updated
+        stored_gain += (updated^2 - old_square) / (2 * volume)
+    end
+    return _AYHYMAdiabaticHeatReceipt((
+        leaf_heat,
+        nodal_heat,
+        entropy_after,
+        adiabatic.energy_after,
+        adiabatic.energy_after + stored_gain,
+        stored_gain - deposited,
+    ))
+end
+
+_ayhym_adiabatic_heating(::Nothing, coupling, source, dt, step) = nothing
+_ayhym_adiabatic_heating(adiabatic::_AdaptiveYeeAdiabaticReceipt, coupling, ::Nothing, dt, step) =
+    nothing
+
+function _ayhym_accepted_entropy(phase::_AdaptiveYeeHybridPhase)
+    heat = phase.electron_adiabatic_heat
+    return heat === nothing ? phase.electron_adiabatic.entropy_after : heat.entropy_after
+end
+
 function _ayhym_phase(
     time::T,
     step::Int,
@@ -1437,6 +1507,7 @@ function _ayhym_phase(
     previous,
     electron_heat = nothing,
     electron_diffusion = nothing,
+    electron_adiabatic_heat = nothing,
 ) where {T}
     paths = Vector{_AYHYMPath}(undef, length(solved.orbits))
     for (i, orbit) in enumerate(solved.orbits)
@@ -1474,6 +1545,7 @@ function _ayhym_phase(
         electron_diffusion,
         get(solved, :electron_pressure, nothing),
         get(solved, :electron_adiabatic, nothing),
+        electron_adiabatic_heat,
     )
 end
 
@@ -1537,6 +1609,7 @@ function AdaptiveYeeHybridPIC(
         throw(ArgumentError("adaptive Yee electron diffusion requires an electron heat reservoir"))
     external_heat !== nothing &&
         heat === nothing &&
+        electron_entropy === nothing &&
         throw(ArgumentError("adaptive Yee external power requires an electron heat reservoir"))
     heat !== nothing &&
         diffusion === nothing &&
@@ -1578,7 +1651,22 @@ function AdaptiveYeeHybridPIC(
         max_iterations = Int(max_iterations),
         max_orbit_iterations = Int(max_orbit_iterations),
     )
-    phase = _ayhym_phase(zero(T), 0, initial, nothing, heat, _ayhym_stationary_diffusion(diffusion))
+    adiabatic_heat = _ayhym_adiabatic_heating(
+        get(initial, :electron_adiabatic, nothing),
+        coupling,
+        external_heat,
+        stored_dt,
+        nothing,
+    )
+    phase = _ayhym_phase(
+        zero(T),
+        0,
+        initial,
+        nothing,
+        heat,
+        _ayhym_stationary_diffusion(diffusion),
+        adiabatic_heat,
+    )
     context = _AdaptiveYeeHybridContext(
         operator,
         coupling,
@@ -1644,7 +1732,7 @@ function _ayhym_advance(context::_AdaptiveYeeHybridContext, controls, stored_dt)
     next_time > old.time || throw(ArgumentError("adaptive Yee hybrid model clock must advance"))
     operator, coupling, density = context.operator, context.coupling, context.density
     heat, adiabatic = old.electron_heat, old.electron_adiabatic
-    pressure_input = adiabatic === nothing ? context.pressure : adiabatic.entropy_after
+    pressure_input = adiabatic === nothing ? context.pressure : _ayhym_accepted_entropy(old)
     solved = _ayhym_solve(
         operator,
         coupling,
@@ -1666,9 +1754,9 @@ function _ayhym_advance(context::_AdaptiveYeeHybridContext, controls, stored_dt)
     end
     if adiabatic !== nothing
         next = solved.electron_adiabatic
-        next.entropy_before == adiabatic.entropy_after &&
+        next.entropy_before == pressure_input &&
             next.number_before == adiabatic.number_after &&
-            next.energy_before == adiabatic.energy_after ||
+            next.energy_before == _ayhym_pressure_energy(old) ||
             throw(ArgumentError("adaptive Yee step does not start at its accepted adiabatic state"))
     end
     previous = (; old.magnetic, old.ions)
@@ -1686,7 +1774,22 @@ function _ayhym_advance(context::_AdaptiveYeeHybridContext, controls, stored_dt)
             stored_dt,
             next_step,
         )
-    candidate = _ayhym_phase(next_time, next_step, solved, previous, candidate_heat, transfer)
+    adiabatic_heat = _ayhym_adiabatic_heating(
+        get(solved, :electron_adiabatic, nothing),
+        coupling,
+        external_heat,
+        stored_dt,
+        next_step,
+    )
+    candidate = _ayhym_phase(
+        next_time,
+        next_step,
+        solved,
+        previous,
+        candidate_heat,
+        transfer,
+        adiabatic_heat,
+    )
     return _AdaptiveYeeHybridContext(
         operator,
         coupling,
@@ -1723,7 +1826,8 @@ function _ayhym_phase_data(s)
     s.electron_heat === nothing || (state = (; state..., s.electron_heat))
     s.electron_diffusion === nothing || (state = (; state..., s.electron_diffusion))
     s.electron_pressure === nothing || (state = (; state..., s.electron_pressure))
-    return s.electron_adiabatic === nothing ? state : (; state..., s.electron_adiabatic)
+    s.electron_adiabatic === nothing || (state = (; state..., s.electron_adiabatic))
+    return s.electron_adiabatic_heat === nothing ? state : (; state..., s.electron_adiabatic_heat)
 end
 
 function _ayhym_step_electron_flow(operator, coupling, density, phase, work_field)
@@ -1826,6 +1930,10 @@ function adaptive_yee_hybrid_state(
             else
                 old_adiabatic = remesh.origin.phase.electron_adiabatic
                 pending = (; pending..., last_physical_electron_adiabatic = old_adiabatic)
+                old_heater = get(remesh.origin.phase, :electron_adiabatic_heat, nothing)
+                if old_heater !== nothing
+                    pending = (; pending..., last_physical_electron_adiabatic_heat = old_heater)
+                end
             end
         end
         transfer = get(remesh.origin.phase, :electron_diffusion, nothing)

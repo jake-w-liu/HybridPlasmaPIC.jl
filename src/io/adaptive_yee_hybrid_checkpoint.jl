@@ -25,7 +25,10 @@ function _ayhym_checkpoint_format(
     electron_pressure = nothing;
     adiabatic::Bool = false,
 )
-    adiabatic && return (51, :periodic_adiabatic_tracer_path_density_v1)
+    if adiabatic
+        return external_heat === nothing ? (51, :periodic_adiabatic_tracer_path_density_v1) :
+               (53, :periodic_adiabatic_tracer_external_heat_v1)
+    end
     electron_pressure === nothing || return (37, :periodic_barotropic_path_density_v1)
     if external_heat isa _AYHYMExternalHeatSchedule
         return density isa AdaptiveYeePathIonDensity ?
@@ -115,7 +118,10 @@ function _ayhym_regrid_format(
     pressure = nothing;
     adiabatic::Bool = false,
 )
-    adiabatic && return (52, :periodic_adiabatic_tracer_completed_remesh_v1)
+    if adiabatic
+        return external_heat === nothing ? (52, :periodic_adiabatic_tracer_completed_remesh_v1) :
+               (54, :periodic_adiabatic_tracer_external_heat_completed_remesh_v1)
+    end
     pressure === nothing || return (38, :periodic_barotropic_completed_remesh_v1)
     external_heat isa _AYHYMExternalHeatSchedule &&
         return (50, :periodic_scheduled_electron_heat_completed_remesh_v1)
@@ -191,6 +197,12 @@ function _ayhym_configuration(
             configuration...,
             electron_adiabatic_policy = :gamma2_centered_specific_whitney_tracer_v1,
         )
+        if external_heat !== nothing
+            configuration = (;
+                configuration...,
+                electron_adiabatic_heat_policy = :post_step_whitney_energy_projection_v1,
+            )
+        end
     end
     if external_heat isa _AYHYMExternalHeatSchedule
         configuration = (;
@@ -423,6 +435,8 @@ function _ayhym_checkpoint_validate_storage(
     end
     electron_pressure === nothing || (fields = (fields..., :electron_pressure))
     adiabatic && (fields = (fields..., :electron_adiabatic))
+    heated_adiabatic = adiabatic && external_heat !== nothing
+    heated_adiabatic && (fields = (fields..., :electron_adiabatic_heat))
     phase_fields = (fields..., :previous)
     _validate_checkpoint_container(phase, phase_fields)
     keys(phase) == phase_fields ||
@@ -464,6 +478,7 @@ function _ayhym_checkpoint_validate_storage(
             throw(ArgumentError("adaptive Yee checkpoint pressure state or work differs"))
     end
     adiabatic && _ayhym_validate_adiabatic_storage(phase, topology)
+    heated_adiabatic && _ayhym_validate_adiabatic_heat_storage(phase, topology)
     length(phase.electric) == length(topology.edges) && all(isfinite, phase.electric) ||
         throw(ArgumentError("adaptive Yee hybrid checkpoint electric cochain differs"))
     joule_work = zero(_CompositeQ)
@@ -559,6 +574,33 @@ function _ayhym_validate_adiabatic_storage(phase, topology)
             all(iszero, (ledger.ion_work, ledger.magnetic_work, ledger.coupled_energy_change)) ||
             throw(ArgumentError("adaptive Yee checkpoint stationary adiabatic state carries work"))
     end
+    return nothing
+end
+
+function _ayhym_validate_adiabatic_heat_storage(phase, topology)
+    heat, adiabatic = phase.electron_adiabatic_heat, phase.electron_adiabatic
+    heat isa _AYHYMAdiabaticHeatReceipt ||
+        throw(ArgumentError("adaptive Yee checkpoint has invalid adiabatic heater receipt types"))
+    length(heat.leaf_heat) == length(topology.addresses) &&
+        length(heat.nodal_heat) == length(heat.entropy_after) == length(topology.vertices) &&
+        all(x -> isfinite(x) && x >= 0, heat.leaf_heat) &&
+        all(x -> isfinite(x) && x >= 0, heat.nodal_heat) &&
+        all(x -> isfinite(x) && x > 0, heat.entropy_after) &&
+        all(isfinite, (heat.energy_before, heat.energy_after, heat.storage_rounding)) ||
+        throw(ArgumentError("adaptive Yee checkpoint has inadmissible adiabatic heater storage"))
+    deposited = sum(heat.leaf_heat)
+    gain = sum(eachindex(heat.entropy_after)) do i
+        old, new = adiabatic.entropy_after[i], heat.entropy_after[i]
+        new >= old && (!iszero(heat.nodal_heat[i]) || new == old) ||
+            throw(ArgumentError("adaptive Yee checkpoint heater changed an inadmissible tracer row"))
+        (new^2 - old^2) / (2 * adiabatic.nodal_volume[i])
+    end
+    deposited == sum(heat.nodal_heat) &&
+        heat.energy_before == adiabatic.energy_after &&
+        heat.energy_after - heat.energy_before == gain &&
+        heat.storage_rounding == gain - deposited &&
+        (phase.receipt !== nothing || iszero(deposited)) ||
+        throw(ArgumentError("adaptive Yee checkpoint adiabatic heater work does not close"))
     return nothing
 end
 
@@ -670,7 +712,22 @@ function _ayhym_fixed_checkpoint_candidate(
             )
         end
     end
-    candidate = _ayhym_phase(phase.time, phase.step, solved, previous, electron_heat, transfer)
+    adiabatic_heat = _ayhym_adiabatic_heating(
+        get(solved, :electron_adiabatic, nothing),
+        coupling,
+        external_heat,
+        dt,
+        phase.receipt === nothing ? nothing : phase.step,
+    )
+    candidate = _ayhym_phase(
+        phase.time,
+        phase.step,
+        solved,
+        previous,
+        electron_heat,
+        transfer,
+        adiabatic_heat,
+    )
     isequal(phase, _ayhym_checkpoint_phase(candidate)) ||
         throw(ArgumentError("adaptive Yee hybrid checkpoint differs from its latest step replay"))
     return _AdaptiveYeeHybridContext(

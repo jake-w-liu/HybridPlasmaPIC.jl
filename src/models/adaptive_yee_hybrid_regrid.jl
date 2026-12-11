@@ -71,7 +71,8 @@ end
 function _ayhym_transfer_entropy(context, after)
     before, phase = context.coupling, context.phase
     ledger = phase.electron_adiabatic
-    specific = map(/, ledger.entropy_after, ledger.number_after)
+    accepted = _ayhym_accepted_entropy(phase)
+    specific = map(/, accepted, ledger.number_after)
     background = _ayhy_prepare_density(context.operator, context.density).values
     z = zero(_CompositeQ)
     # Decompose S=N*a using the same positive nodal basis as the fixed
@@ -101,7 +102,7 @@ function _ayhym_transfer_entropy(context, after)
         marker_total += carried
     end
     sum(leaf_tracer; init = z) + marker_total ==
-    sum(ledger.entropy_after; init = z) ==
+    sum(accepted; init = z) ==
     sum(tracer; init = z) ||
         throw(ArgumentError("adaptive Yee remesh did not preserve the electron tracer"))
     all(>(z), tracer) ||
@@ -173,6 +174,13 @@ function _ayhym_prepare_regrid(
         sum(solved.current.charge_after) == sum(old.current.charge_after) ||
         throw(ArgumentError("adaptive Yee hybrid regrid changed the physical ion inventory"))
     heat = _ayhym_transfer_heat(old.electron_heat, before.mesh, after.mesh)
+    adiabatic_heat = _ayhym_adiabatic_heating(
+        get(solved, :electron_adiabatic, nothing),
+        after,
+        external_heat,
+        dt,
+        nothing,
+    )
     phase = _ayhym_phase(
         old.time,
         old.step,
@@ -180,11 +188,11 @@ function _ayhym_prepare_regrid(
         nothing,
         heat,
         _ayhym_stationary_diffusion(diffusion),
+        adiabatic_heat,
     )
     energy_before = _amv_square_sum(context.operator._hodge.magnetic, old.magnetic) / 2
     energy_after = _amv_square_sum(operator._hodge.magnetic, phase.magnetic) / 2
-    pressure_report =
-        _ayhym_pressure_remesh(_ayhym_pressure_receipt(old), _ayhym_pressure_receipt(phase))
+    pressure_report = _ayhym_pressure_remesh(old, phase)
     report = _AYHYMRegridReport(
         old.time,
         old.step,
@@ -238,7 +246,13 @@ end
 _ayhym_pressure_receipt(phase::_AdaptiveYeeHybridPhase) =
     phase.electron_adiabatic === nothing ? phase.electron_pressure : phase.electron_adiabatic
 
-function _ayhym_pressure_remesh(before, after)
+function _ayhym_pressure_energy(phase::_AdaptiveYeeHybridPhase)
+    heat = phase.electron_adiabatic_heat
+    return heat === nothing ? _ayhym_pressure_receipt(phase).energy_after : heat.energy_after
+end
+
+function _ayhym_pressure_remesh(old, new)
+    before, after = _ayhym_pressure_receipt(old), _ayhym_pressure_receipt(new)
     before === nothing && after === nothing && return nothing
     typeof(before) === typeof(after) ||
         throw(ArgumentError("adaptive Yee remesh pressure mode changed across its boundary"))
@@ -248,7 +262,11 @@ function _ayhym_pressure_remesh(before, after)
         iszero(_ayhy_pressure_magnetic_work(after)) &&
         iszero(after.coupled_energy_change) ||
         throw(ArgumentError("adaptive Yee pressure remesh advanced the physical work ledger"))
-    energy_before, energy_after = before.energy_after, after.energy_after
+    heat = new.electron_adiabatic_heat
+    heat === nothing ||
+        (all(iszero, heat.leaf_heat) && heat.energy_before == heat.energy_after) ||
+        throw(ArgumentError("adaptive Yee pressure remesh deposited physical heater work"))
+    energy_before, energy_after = _ayhym_pressure_energy(old), _ayhym_pressure_energy(new)
     return (; energy_before, energy_after, mesh_work = energy_after - energy_before)
 end
 
@@ -266,7 +284,8 @@ function _ayhym_pressure_mesh_work(pressure::_AYHYMPressureMeshWork, previous, o
     end
     ledger = haskey(origin.phase, :electron_adiabatic) ?
              origin.phase.electron_adiabatic : origin.phase.electron_pressure
-    origin_energy = ledger.energy_after
+    heat = get(origin.phase, :electron_adiabatic_heat, nothing)
+    origin_energy = heat === nothing ? ledger.energy_after : heat.energy_after
     work == pressure.energy_after - origin_energy || throw(
         ArgumentError("adaptive Yee pressure mesh work does not telescope to its physical origin"),
     )

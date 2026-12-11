@@ -92,25 +92,29 @@ function _ayhy_pressure_form(coupling, background, entropy::AbstractVector)
     return _AdaptiveYeeEntropyPressure(volumes, charge, opening)
 end
 
-function _ayhy_electron_nodal_geometry(coupling, background::_AdaptiveYeePathBackground)
-    topology = coupling.topology
-    z = zero(_CompositeQ)
-    volumes = fill(z, length(topology.vertices))
-    charge = similar(volumes)
-    fill!(charge, z)
+function _ayhy_each_nodal_volume(visit, coupling)
     for (leaf, tets) in enumerate(coupling.tetrahedra)
-        density = background.values[leaf]
         for tet in tets
             local_volume = tet.volume / 4
             for row in tet.nodal, (node, basis) in row
                 basis >= 0 || throw(
                     ArgumentError("adaptive Yee pressure requires nonnegative nodal basis lifts"),
                 )
-                weight = local_volume * basis
-                volumes[node] += weight
-                charge[node] += weight * density
+                visit(leaf, node, local_volume * basis)
             end
         end
+    end
+    return nothing
+end
+
+function _ayhy_electron_nodal_geometry(coupling, background::_AdaptiveYeePathBackground)
+    topology = coupling.topology
+    z = zero(_CompositeQ)
+    volumes = fill(z, length(topology.vertices))
+    charge = fill(z, length(topology.vertices))
+    _ayhy_each_nodal_volume(coupling) do leaf, node, weight
+        volumes[node] += weight
+        charge[node] += weight * background.values[leaf]
     end
     all(>(z), volumes) &&
         all(>(z), charge) &&

@@ -5,8 +5,9 @@ kinetic ions together on a fixed, fully periodic adaptive Yee complex
 (`CartesianAMRHierarchy{3}` in `Float32` or `Float64`). The electron
 closure is an ideal or resistive Hall law in normalized units with unit
 magnetic permeability. Optional extras are a passive per-leaf electron heat
-reservoir with several diffusion laws, external heating, and a barotropic
-electron pressure.
+reservoir with several diffusion laws, a barotropic electron pressure, or
+an evolving adiabatic electron pressure. External heaters can drive the
+leaf heat reservoir or the adiabatic pressure.
 
 Source: `src/models/adaptive_yee_hybrid_pic.jl`,
 `src/models/adaptive_yee_hybrid_regrid.jl`,
@@ -28,6 +29,7 @@ model = AdaptiveYeeHybridPIC(mesh, magnetic, ions, nq;
     electron_heat_envelope = nothing,
     electron_heat_sources = nothing,
     electron_pressure = nothing,
+    electron_entropy = nothing,
     electron_diffusion_substeps = nothing)
 step!(model)                       # one step of model.dt
 state = adaptive_yee_hybrid_state(model)
@@ -265,8 +267,34 @@ as the Hall step. For spatially constant `a`, the pressure force reduces
 to the barotropic law with `electron_pressure=a²` at admitted timesteps.
 
 Select one of adiabatic tracer, barotropic pressure or the separate
-per-leaf heat reservoir. Adiabatic tracer currently evolves by transport
-and pressure work on the fully periodic complex.
+per-leaf heat reservoir. Both the adiabatic transport and pressure work
+use the accepted trajectory on the fully periodic complex.
+
+### Heat sources for adiabatic pressure
+
+With `electron_entropy`, the persistent model accepts
+`electron_heat_power_density` and its optional pulse envelope, or a
+collection passed through `electron_heat_sources`. It first solves the
+adiabatic pressure and ion/field step. It then integrates the source over
+that physical interval and distributes each leaf's heat to the vertices
+using its Whitney nodal-volume weights divided by the leaf volume. The
+nonnegative weights preserve the exact ideal heat.
+
+At each heated vertex the model recovers `S=sqrt(S₀²+2V ΔU)` with
+nearest grid-precision rounding, where `S₀` is the post-adiabatic tracer.
+A source too small to increase the stored tracer preserves exactly
+`S₀`. An unheated vertex bypasses rounding altogether. This split applies
+the resulting pressure starting with the next physical step.
+
+The `electron_adiabatic_heat` record saves the signed
+`storage_rounding = energy_after − energy_before − sum(nodal_heat)`
+alongside the ideal leaf and nodal deposits and the accepted tracer. Its
+opening energy is the preceding adiabatic solver's closing energy.
+Construction and remeshing deposit zero heat. A pending remesh retains
+the last physical heater record on its original hierarchy in
+`last_physical_electron_adiabatic_heat`, and remaps the already heated
+tracer. Mesh work compares the accepted electron energies before and
+after remapping.
 
 ## Electron heat diffusion
 
@@ -522,6 +550,7 @@ configuration (`_ayhym_checkpoint_format` and `_ayhym_regrid_format`):
 
 | Configuration | Prescribed density | Path density | Pending regrid |
 |---|---|---|---|
+| Adiabatic tracer with external heat | — | 53 | 54 |
 | Source-free adiabatic tracer | — | 51 | 52 |
 | Barotropic pressure | — | 37 | 38 |
 | Independent external heat sources | 48 | 49 | 50 |
@@ -553,6 +582,8 @@ its work identity, path density, resistivity, Joule heat, the other
 diffusion laws, external heat, pressure, regrid, and raw or archive replay
 for schemas 1–44 and 48–50. Adiabatic tracer needs independent
 nonuniform pressure-curl, coarse/fine tracer, and raw/archive replay checks.
-Thermal pressure feedback from separate leaf heat, per-leaf field and ion
-stepping, interface convergence, resource cost and device backends are not
-implemented or not measured.
+Adiabatic heating needs an independent source projection and sub-resolution
+rounding check plus raw and archive continuation across a scheduled pulse and
+remesh. Diffusive and resistive adiabatic heating, per-leaf field and ion
+stepping, interface convergence, resource cost and device backends remain
+open.
