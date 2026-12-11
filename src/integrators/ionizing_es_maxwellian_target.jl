@@ -9,6 +9,12 @@ const _IonizingESMaxwellDebit =
 
 const _IonizingESMaxwellWitness{T} = @NamedTuple{primary_id::UInt64, incoming::NTuple{3,T}}
 
+const _IonizingESMaxwellFeed{T} = @NamedTuple{
+    rate::_IonizingESQ,
+    velocity::NTuple{3,T},
+    thermal_energy_per_neutral::_IonizingESQ,
+}
+
 # The constant law stores n*sigma in `rate`; a tabulated law stores n and
 # applies the area at the sampled relative energy, as in the stream batch.
 struct _IonizationMaxwellBatch{T,C}
@@ -50,6 +56,8 @@ end
 
 mutable struct _IonizingESMaxwellBath{T}
     const thermal_energy::_IonizingESQ
+    const feed::Union{Nothing,_IonizingESMaxwellFeed{T}}
+    previous_time::T
     targets::Vector{NTuple{3,T}}
     last_debit::_IonizingESMaxwellDebit
     total_debit::_IonizingESMaxwellDebit
@@ -70,19 +78,54 @@ _ionizing_es_maxwell_combine(op, a, b) = (
     momentum = map(op, a.momentum, b.momentum),
 )
 
-function _ionizing_es_maxwell_setup(::Type{T}, value, neutral) where {T}
-    value === nothing && return nothing
+function _ionizing_es_maxwell_input(::Type{T}, name, value) where {T}
     value isa Real ||
-        throw(ArgumentError("neutral_thermal_energy must be a finite nonnegative real"))
-    thermal = _require_finite_nonnegative_real("neutral_thermal_energy", value, T)
-    value >= 0 && (iszero(value) || thermal > 0) ||
-        throw(ArgumentError("positive neutral_thermal_energy must survive grid conversion"))
-    neutral > 0 ||
-        throw(ArgumentError("a Maxwellian ionization bath requires a positive neutral_inventory"))
+        throw(ArgumentError("$name must be a finite nonnegative real"))
+    represented = _require_finite_nonnegative_real(name, value, T)
+    value >= 0 && (iszero(value) || represented > 0) ||
+        throw(ArgumentError("positive $name must survive grid conversion"))
+    return _exact_rational(represented)
+end
+
+function _ionizing_es_maxwell_feed(::Type{T}, config) where {T}
+    config === nothing && return nothing
+    config isa NamedTuple &&
+        length(config) == 3 &&
+        haskey(config, :rate) &&
+        haskey(config, :velocity) &&
+        haskey(config, :thermal_energy_per_neutral) ||
+        throw(ArgumentError("neutral_feed requires rate, velocity and thermal_energy_per_neutral"))
+    rate = _ionizing_es_maxwell_input(T, "neutral_feed rate", config.rate)
+    rate > 0 || throw(ArgumentError("neutral_feed rate must be positive"))
+    thermal = _ionizing_es_maxwell_input(
+        T,
+        "neutral_feed thermal_energy_per_neutral",
+        config.thermal_energy_per_neutral,
+    )
+    return _IonizingESMaxwellFeed{T}((
+        rate,
+        _ionizing_es_neutral_velocity(T, config.velocity),
+        thermal,
+    ))
+end
+
+function _ionizing_es_maxwell_setup(::Type{T}, value, neutral, feed_config) where {T}
+    if value === nothing
+        feed_config === nothing ||
+            throw(ArgumentError("neutral_feed requires a Maxwellian neutral_thermal_energy"))
+        return nothing
+    end
+    thermal = _ionizing_es_maxwell_input(T, "neutral_thermal_energy", value)
+    feed = _ionizing_es_maxwell_feed(T, feed_config)
+    if iszero(neutral) && (feed === nothing || !iszero(thermal))
+        throw(ArgumentError("an empty Maxwellian bath requires neutral_feed and zero thermal energy"))
+    end
     z = _ionizing_es_maxwell_zero_debit()
     q = zero(_IonizingESQ)
     return _IonizingESMaxwellBath{T}(
-        _exact_rational(thermal),
+        thermal,
+        feed,
+        zero(T),
         NTuple{3,T}[],
         z,
         z,
@@ -97,18 +140,49 @@ end
 _ionizing_es_maxwell_unit_mass(st) =
     _exact_rational(st.factors[1][2]) + _exact_rational(st.factors[2][2])
 
-# Exact remaining bath moments after `debit`: M = M0 - dM, P = M0*U0 - dP,
-# K = Theta0 + M0*|U0|^2/2 - dK and Theta = K - |P|^2/(2M). Removing a target
-# of mass dm at u from a bath with mass M and bulk velocity U changes Theta by
+_ionizing_es_maxwell_injected_weight(feed::_IonizingESMaxwellFeed, interval) =
+    feed.rate * _exact_rational(interval)
+
+function _ionizing_es_neutral_supply(st, time)
+    bath = st.thermal_bath
+    (bath === nothing || bath.feed === nothing) && return st.initial_neutral
+    return st.initial_neutral + _ionizing_es_maxwell_injected_weight(bath.feed, time)
+end
+
+function _ionizing_es_maxwell_inflow(st, feed::_IonizingESMaxwellFeed, interval)
+    weight = _ionizing_es_maxwell_injected_weight(feed, interval)
+    bulk = _ionizing_es_bulk(st, weight, feed.velocity)
+    return (;
+        weight,
+        bulk.mass,
+        energy = bulk.energy + weight * feed.thermal_energy_per_neutral,
+        bulk.momentum,
+    )
+end
+
+_ionizing_es_maxwell_inflow(st, feed, opening, closing) =
+    _ionizing_es_maxwell_inflow(st, feed, _exact_rational(closing) - _exact_rational(opening))
+
+# Exact remaining bath moments are initial plus inflow minus the sampled debit.
+# Theta = K - |P|^2/(2M). Mixing two physical stocks is physical because their
+# internal energies add along with the nonnegative relative bulk-motion energy.
+# Removing a target of mass dm at u from a bath with mass M and bulk velocity U
+# changes Theta by
 # -dm*M/(2*(M-dm))*|u-U|^2 <= 0, so a nonnegative final Theta covers every
 # intermediate state of the batch in any order.
-function _ionizing_es_maxwell_state(st, bath::_IonizingESMaxwellBath, debit)
+function _ionizing_es_maxwell_state(st, bath::_IonizingESMaxwellBath, debit, time)
     Q = _exact_rational
     initial_mass = _ionizing_es_maxwell_unit_mass(st) * st.initial_neutral
     drift = map(Q, st.neutral_velocity)
     mass = initial_mass - debit.mass
     momentum = map((u, p) -> initial_mass * u - p, drift, debit.momentum)
     energy = bath.thermal_energy + initial_mass * sum(abs2, drift) / 2 - debit.energy
+    if bath.feed !== nothing && !iszero(time)
+        incoming = _ionizing_es_maxwell_inflow(st, bath.feed, time)
+        mass += incoming.mass
+        momentum = map(+, momentum, incoming.momentum)
+        energy += incoming.energy
+    end
     mass >= 0 || throw(ArgumentError("ionization batch exceeds the Maxwellian bath inventory"))
     if iszero(mass)
         all(iszero, momentum) && iszero(energy) || throw(
@@ -126,8 +200,7 @@ function _ionizing_es_maxwell_state(st, bath::_IonizingESMaxwellBath, debit)
     return (; mass, momentum, energy, bulk_energy, thermal_energy)
 end
 
-function _ionizing_es_maxwell_parameters(st, bath::_IonizingESMaxwellBath{T}, debit) where {T}
-    state = _ionizing_es_maxwell_state(st, bath, debit)
+function _ionizing_es_maxwell_parameters(::Type{T}, state) where {T}
     state.mass > 0 ||
         throw(ArgumentError("an exhausted Maxwellian ionization bath has no velocity distribution"))
     drift = map(state.momentum) do component
@@ -143,6 +216,17 @@ function _ionizing_es_maxwell_parameters(st, bath::_IonizingESMaxwellBath{T}, de
     return (; state, drift, thermal)
 end
 
+function _ionizing_es_maxwell_validate_feed_clock(previous::T, time::T, step::Int, h::T) where {T}
+    if step == 0
+        iszero(previous) || throw(ArgumentError("initial neutral feed has a preceding source time"))
+    else
+        next, _ = _validated_step_clock(previous, step - 1, h)
+        previous < time && iszero(previous) == (step == 1) && isequal(next, time) ||
+            throw(ArgumentError("neutral feed clock differs from its latest accepted interval"))
+    end
+    return nothing
+end
+
 # Opening batch at the bath state after `debit`, with `remaining` the
 # unconsumed neutral weight. Threshold and rate laws match the stream batch.
 function _ionizing_es_maxwell_batch(
@@ -151,8 +235,10 @@ function _ionizing_es_maxwell_batch(
     section,
     remaining,
     debit,
+    time,
 ) where {T}
-    parameters = _ionizing_es_maxwell_parameters(st, bath, debit)
+    state = _ionizing_es_maxwell_state(st, bath, debit, time)
+    parameters = _ionizing_es_maxwell_parameters(T, state)
     rate_scale, law = _ionizing_es_target_law(st, section)
     threshold = 2 * _exact_rational(st.E_iz) / _ionizing_es_relative_energy_mass(st)
     return _IonizationMaxwellBatch(
@@ -240,9 +326,9 @@ function _ionizing_es_maxwell_debit(unit_mass, samples, weights)
     )
 end
 
-function _ionizing_es_maxwell_diagnostics(st, bath::_IonizingESMaxwellBath)
-    state = _ionizing_es_maxwell_state(st, bath, bath.total_debit)
-    weight = st.initial_neutral - st.total.neutral
+function _ionizing_es_maxwell_diagnostics(st, bath::_IonizingESMaxwellBath{T}) where {T}
+    state = _ionizing_es_maxwell_state(st, bath, bath.total_debit, st.time)
+    weight = _ionizing_es_neutral_supply(st, st.time) - st.total.neutral
     remaining = if iszero(state.mass)
         (
             weight = weight,
@@ -255,7 +341,7 @@ function _ionizing_es_maxwell_diagnostics(st, bath::_IonizingESMaxwellBath)
             temperature_energy = nothing,
         )
     else
-        parameters = _ionizing_es_maxwell_parameters(st, bath, bath.total_debit)
+        parameters = _ionizing_es_maxwell_parameters(T, state)
         (
             weight = weight,
             mass = state.mass,
@@ -267,7 +353,7 @@ function _ionizing_es_maxwell_diagnostics(st, bath::_IonizingESMaxwellBath)
             temperature_energy = 2 * state.thermal_energy / (3 * weight),
         )
     end
-    return (
+    diagnostic = (
         configuration = (
             inventory = st.initial_neutral,
             velocity = st.neutral_velocity,
@@ -283,6 +369,15 @@ function _ionizing_es_maxwell_diagnostics(st, bath::_IonizingESMaxwellBath)
             debit = bath.total_debit,
             bath_work = bath.bath_work,
             primary_lab_loss = st.total.kinetic_loss + bath.bath_work,
+        ),
+    )
+    bath.feed === nothing && return diagnostic
+    return (;
+        diagnostic...,
+        feed = (
+            configuration = bath.feed,
+            last = _ionizing_es_maxwell_inflow(st, bath.feed, bath.previous_time, st.time),
+            total = _ionizing_es_maxwell_inflow(st, bath.feed, st.time),
         ),
     )
 end

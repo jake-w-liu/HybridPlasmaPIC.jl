@@ -263,8 +263,9 @@ function _ionizing_es_publish_product_update!(update)
     return nothing
 end
 
-_ionizing_es_remaining_neutral(st, ::Nothing) = st.initial_neutral - st.total.neutral
-_ionizing_es_remaining_neutral(st, stock::_IonizingESProductStock) =
+_ionizing_es_remaining_neutral(st, ::Nothing, time = st.time) =
+    _ionizing_es_neutral_supply(st, time) - st.total.neutral
+_ionizing_es_remaining_neutral(st, stock::_IonizingESProductStock, time = st.time) =
     sum(stock.available; init = zero(_IonizingESQ))
 
 function _ionizing_es_product_boundary(st, stock)

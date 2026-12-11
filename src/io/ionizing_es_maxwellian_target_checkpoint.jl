@@ -8,8 +8,10 @@ const _IONIZING_ES_MAXWELL_FIELDS = (
 )
 const _MAXWELL_IONIZING_ES_CHECKPOINT_KEYS =
     (_MOVING_IONIZING_ES_CHECKPOINT_KEYS..., _IONIZING_ES_MAXWELL_FIELDS...)
+const _FED_MAXWELL_IONIZING_ES_CHECKPOINT_KEYS =
+    (_MAXWELL_IONIZING_ES_CHECKPOINT_KEYS..., :neutral_feed, :bath_previous_time, :bath_last_feed)
 
-# Detached restore phase rebuilt and verified from a schema 19/20 payload.
+# Detached restore phase verified from a Maxwellian source payload.
 struct _IonizingESMaxwellReplay{T}
     targets::Vector{NTuple{3,T}}
     last_debit::_IonizingESMaxwellDebit
@@ -18,16 +20,24 @@ struct _IonizingESMaxwellReplay{T}
     bath_work::_IonizingESQ
     witnesses::Vector{_IonizingESMaxwellWitness{T}}
     batch_rng_before::Union{Nothing,Random.Xoshiro}
+    previous_time::T
 end
 
-function _ionizing_es_maxwell_checkpoint_fields(bath::_IonizingESMaxwellBath)
-    return (
+function _ionizing_es_maxwell_checkpoint_fields(st, bath::_IonizingESMaxwellBath)
+    fields = (
         neutral_thermal_energy = deepcopy(bath.thermal_energy),
         birth_target_velocities = copy(bath.targets),
         last_bath_work = deepcopy(bath.last_bath_work),
         bath_work = deepcopy(bath.bath_work),
         bath_witnesses = copy(bath.witnesses),
         bath_batch_rng_before = deepcopy(bath.batch_rng_before),
+    )
+    bath.feed === nothing && return fields
+    return (;
+        fields...,
+        neutral_feed = deepcopy(bath.feed),
+        bath_previous_time = bath.previous_time,
+        bath_last_feed = _ionizing_es_maxwell_inflow(st, bath.feed, bath.previous_time, st.time),
     )
 end
 
@@ -46,7 +56,7 @@ function _ionizing_es_replay_maxwell_batch(
     witnesses = s.bath_witnesses
     before = s.bath_batch_rng_before
     opening_rows = first(last_e) - 1
-    remaining = st.initial_neutral - (s.total.neutral - s.last.neutral)
+    remaining = _ionizing_es_neutral_supply(st, s.time) - (s.total.neutral - s.last.neutral)
     active =
         s.step > 0 &&
         opening_rows > 0 &&
@@ -65,7 +75,7 @@ function _ionizing_es_replay_maxwell_batch(
         throw(ArgumentError("Maxwellian ionization bath requires a detached batch RNG operand"))
     _validate_collisional_rng(before)
     replay = deepcopy(before)
-    batch = _ionizing_es_maxwell_batch(st, bath, st.cross_section, remaining, older_debit)
+    batch = _ionizing_es_maxwell_batch(st, bath, st.cross_section, remaining, older_debit, s.time)
     me, dt = st.factors[1][2], s.inner.last_dt
     rows = Int[]
     sizehint!(rows, length(witnesses))
@@ -121,6 +131,25 @@ function _ionizing_es_replay_maxwell_bath(
         denominator(s.neutral_thermal_energy) > 0 &&
         s.neutral_thermal_energy == bath.thermal_energy ||
         throw(ArgumentError("ionizing ES checkpoint Maxwellian bath configuration differs"))
+    previous_time = if bath.feed === nothing
+        zero(T)
+    else
+        s.neutral_feed isa _IonizingESMaxwellFeed{T} &&
+            isequal(s.neutral_feed, bath.feed) &&
+            s.bath_previous_time isa T ||
+            throw(ArgumentError("ionizing ES checkpoint neutral feed configuration differs"))
+        _ionizing_es_maxwell_validate_feed_clock(
+            s.bath_previous_time,
+            s.time,
+            s.step,
+            s.inner.last_dt,
+        )
+        expected_feed = _ionizing_es_maxwell_inflow(st, bath.feed, s.bath_previous_time, s.time)
+        typeof(s.bath_last_feed) === typeof(expected_feed) &&
+            isequal(s.bath_last_feed, expected_feed) ||
+            throw(ArgumentError("ionizing ES checkpoint neutral feed receipt differs"))
+        s.bath_previous_time
+    end
     targets = s.birth_target_velocities
     targets isa Vector{NTuple{3,T}} &&
         length(targets) == s.total.events &&
@@ -155,8 +184,12 @@ function _ionizing_es_replay_maxwell_bath(
         view(e.weight, start+old_events+1:start+s.total.events),
     )
     total = _ionizing_es_maxwell_combine(+, older, recent)
-    _ionizing_es_maxwell_state(st, bath, older)
-    _ionizing_es_maxwell_state(st, bath, total)
+    previous_state = _ionizing_es_maxwell_state(st, bath, older, previous_time)
+    state = _ionizing_es_maxwell_state(st, bath, total, s.time)
+    if bath.feed !== nothing
+        iszero(previous_state.mass) || _ionizing_es_maxwell_parameters(T, previous_state)
+        iszero(state.mass) || _ionizing_es_maxwell_parameters(T, state)
+    end
     _ionizing_es_replay_maxwell_batch(s, st, bath, e, last_e, older, last_targets)
     return _IonizingESMaxwellReplay{T}(
         copy(targets),
@@ -166,5 +199,6 @@ function _ionizing_es_replay_maxwell_bath(
         deepcopy(s.bath_work),
         copy(witnesses),
         deepcopy(s.bath_batch_rng_before),
+        previous_time,
     )
 end

@@ -37,7 +37,7 @@ d = electrostatic_diagnostics(st, species)
 ```
 
 Keywords: `neutral_inventory`, `cross_section`, `E_iz`, `rng` (required);
-`neutral_velocity`, `neutral_streams`, `neutral_thermal_energy`,
+`neutral_velocity`, `neutral_streams`, `neutral_thermal_energy`, `neutral_feed`,
 `impact_recoil`, `elastic_neutral`, `recombination`, `reuse_products`,
 `residence_budget` (optional). Allowed combinations:
 
@@ -110,8 +110,9 @@ stream alone. Overdraw of any stream rejects the step.
 ### Evolving Maxwellian ionization reservoir
 
 Set `neutral_thermal_energy = Θ0 ≥ 0` to replace the single cold target with
-a finite, spatially mixed Maxwellian bath of weight `W0 = neutral_inventory > 0`,
+a spatially mixed Maxwellian bath of weight `W0 = neutral_inventory`,
 bulk velocity `U0 = neutral_velocity` and total internal energy `Θ0`.
+An unforced bath starts with positive weight.
 
 ```julia
 st = IonizingElectrostaticPIC(g, species;
@@ -141,6 +142,33 @@ equals a single stream at `U0`. Because each primary samples its own target,
 the per-step probability is `E[1 - exp(-λ dt)]`, not `1 - exp(-E[λ] dt)`
 (first order in the optical depth). Primary recoil goes to the target frame
 and is reported as bath work; it is not added to the bath.
+
+### Replenish the Maxwellian bath
+
+`neutral_feed` requires `neutral_thermal_energy` and supplies a constant
+positive neutral weight per unit time.
+Supply a bulk velocity and nonnegative internal kinetic energy per injected
+neutral. The bath can start empty by setting both initial inventory and
+initial thermal energy to zero.
+
+```julia
+neutral_feed = (rate = 2.0, velocity = (1.0, 0.0, 0.0), thermal_energy_per_neutral = 0.25)
+```
+
+Between represented solver times `t₀` and `t₁`, the source adds exact
+weight `ΔW = rate*(t₁-t₀)`, mass `ΔM = (m_e+m_i)*ΔW`, momentum
+`ΔM*velocity`, and lab kinetic energy
+`ΔM*|velocity|²/2 + ΔW*thermal_energy_per_neutral`. The post-drift reaction
+batch uses the mixed bath at `t₁`, including its added weight in the
+density. Target selection still uses the represented particle step
+interval. Incoming and resident internal energies mix together with the
+relative bulk kinetic energy. An overdraw or a nonphysical remaining
+state rejects the whole step, including that interval's feed.
+
+`neutral_bath.feed.last` and `.total` report the supplied weight, mass,
+momentum and lab kinetic energy. The existing debit fields report sampled
+targets. For neutral mass 5 and clock increment `1/2`, the example adds
+weight 1, mass 5, momentum `(5,0,0)` and energy `11/4` before ionization.
 
 ### Energy-dependent ionization cross section
 
@@ -372,13 +400,17 @@ streams.
 | 18 | `:finite_mass_jacobi_tabulated_stream_impact_post_drift` | impact recoil, streams, table |
 | 19 | `:maxwellian_bath_post_drift_backprime` | Maxwellian bath |
 | 20 | `:tabulated_maxwellian_bath_post_drift_backprime` | Maxwellian bath, table |
+| 21 | `:fed_maxwellian_bath_post_drift_backprime` | fed Maxwellian bath |
+| 22 | `:tabulated_fed_maxwellian_bath_post_drift_backprime` | fed Maxwellian bath, table |
 
 Elastic (4, 5) and recombination (9–14) records wrap the applicable
-ionization record. Schemas 15–20 store the RNG state at the opening of the
+ionization record. Schemas 15–22 store the RNG state at the opening of the
 latest active batch and replay its primary selection and direction or target
 draws, including batches with zero births; older batches keep aggregate
-receipts. Schema 19/20 restore also requires nonnegative thermal energy before
-and after the latest batch.
+receipts. Maxwellian restore requires nonnegative thermal energy before and
+after the latest batch. The fed schemas verify the preceding source time
+against the carried interval, check the latest feed receipt and reconstruct
+the accepted neutral moments before restoring the phase.
 
 ## Scope
 
@@ -404,4 +436,6 @@ accelerators; MPI.
 Streams, tables and elastic scattering appear only inside the bath tests
 (as the cold-bath comparison, a schema 20 case and the nested elastic
 record). Finite-mass recoil, recombination, ballistic products and product
-reuse have no regression tests yet.
+reuse have no regression tests yet. Fed-bath qualification still needs
+variable-step inflow accounting, overdraw rollback and matching raw/archive
+continuation for schemas 21–22.

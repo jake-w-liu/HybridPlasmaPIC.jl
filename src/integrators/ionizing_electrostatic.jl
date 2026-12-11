@@ -241,7 +241,8 @@ end
                              neutral_velocity=(0,0,0), neutral_streams=nothing,
                              elastic_neutral=nothing, recombination=nothing,
                              reuse_products=false, residence_budget=nothing,
-                             impact_recoil=nothing, neutral_thermal_energy=nothing)
+                             impact_recoil=nothing, neutral_thermal_energy=nothing,
+                             neutral_feed=nothing)
 
 Periodic nonrelativistic electrostatic PIC with electron-impact ionization and a
 finite, spatially mixed neutral reservoir. Supply `neutral_streams` as a tuple
@@ -299,6 +300,11 @@ source opening. Births take the sampled velocity, and the exact mass, momentum
 and lab energy of those targets leave the bath. A batch that would leave
 negative thermal energy rejects the whole step. The bath cannot be combined
 with `neutral_streams`, `impact_recoil`, `recombination` or product reuse.
+With `neutral_feed=(rate=..., velocity=..., thermal_energy_per_neutral=...)`,
+external neutral weight and its exact moments mix into the Maxwellian bath
+over each accepted represented clock interval, before sampling the next
+batch. Set both initial inventory and initial thermal energy to zero to
+start with an empty fed bath.
 After redeposition they are back-primed into the carried velocity phase from the
 actual endpoint field, before publication. The source is a first-order split.
 """
@@ -535,6 +541,7 @@ function IonizingElectrostaticPIC(
     residence_budget = nothing,
     impact_recoil = nothing,
     neutral_thermal_energy = nothing,
+    neutral_feed = nothing,
 ) where {D,T}
     _validate_collisional_espic_mode()
     _ionizing_es_population_types(species, g)
@@ -571,7 +578,7 @@ function IonizingElectrostaticPIC(
             residence_budget === nothing
         ) ||
         throw(ArgumentError("a Maxwellian ionization bath requires its own reaction source"))
-    thermal_bath = _ionizing_es_maxwell_setup(T, neutral_thermal_energy, neutral)
+    thermal_bath = _ionizing_es_maxwell_setup(T, neutral_thermal_energy, neutral, neutral_feed)
     impact = _ionizing_es_impact_setup(T, impact_recoil, drift, factors)
     _validate_collisional_rng(rng)
     elastic = _ionizing_es_elastic_setup(T, elastic_neutral, rng, g.L)
@@ -611,8 +618,10 @@ function IonizingElectrostaticPIC(
         counts,
         firstid,
     )
-    thermal_bath === nothing ||
-        _ionizing_es_maxwell_parameters(st, thermal_bath, thermal_bath.total_debit)
+    if thermal_bath !== nothing && !iszero(neutral)
+        state = _ionizing_es_maxwell_state(st, thermal_bath, thermal_bath.total_debit, zero(T))
+        _ionizing_es_maxwell_parameters(T, state)
+    end
     _ionizing_es_validate_binding(st, species)
     return st
 end
@@ -733,7 +742,7 @@ function _ionizing_es_boundary(st::IonizingElectrostaticPIC)
         throw(ArgumentError("ionizing ES completed fields must be finite"))
     product_stock = st.product_stock
     if product_stock === nothing
-        0 <= st.total.neutral <= st.initial_neutral ||
+        0 <= st.total.neutral <= _ionizing_es_neutral_supply(st, st.time) ||
             throw(ArgumentError("ionizing ES neutral inventory is out of range"))
     else
         _ionizing_es_product_boundary(st, product_stock)
@@ -775,7 +784,15 @@ function _ionizing_es_boundary(st::IonizingElectrostaticPIC)
             bath.last_debit.mass == unit_mass * st.last.neutral &&
             bath.total_debit.mass == unit_mass * st.total.neutral ||
             throw(ArgumentError("Maxwellian ionization bath history differs from its births"))
-        _ionizing_es_maxwell_state(st, bath, bath.total_debit)
+        if bath.feed !== nothing
+            _ionizing_es_maxwell_validate_feed_clock(
+                bath.previous_time,
+                st.time,
+                st.step,
+                es.last_dt[],
+            )
+        end
+        _ionizing_es_maxwell_state(st, bath, bath.total_debit, st.time)
     end
     return nothing
 end
@@ -1170,6 +1187,8 @@ function _ionizing_es_react!(
     h,
     rate,
     batch,
+    remaining,
+    time,
     impact_work,
 ) where {D,T}
     e, i = work.staged
@@ -1216,7 +1235,7 @@ function _ionizing_es_react!(
     newborn_e = _ionizing_es_birth_tail(e, ne)
     newborn_i = _ionizing_es_birth_tail(i, ni)
     consumed = _exact_float_sum(newborn_e.weight)
-    consumed <= _ionizing_es_remaining_neutral(st, st.product_stock) ||
+    consumed <= remaining ||
         throw(ArgumentError("ionization batch exceeds the remaining neutral inventory"))
     debit, stock = if batch isa _IonizationProductBatch
         _ionizing_es_product_debits(st, batch, newborn_e, receipt::_IonizingESProductCooling)
@@ -1226,13 +1245,12 @@ function _ionizing_es_react!(
             throw(ArgumentError("a sampled ionization batch requires its Maxwellian bath"))
         unit_mass = _ionizing_es_maxwell_unit_mass(st)
         recent = _ionizing_es_maxwell_debit(unit_mass, batch.samples, newborn_e.weight)
-        # Reject before publication if the batch would empty the bath
-        # inconsistently or leave negative internal kinetic energy.
-        _ionizing_es_maxwell_state(
-            st,
-            bath,
-            _ionizing_es_maxwell_combine(+, bath.total_debit, recent),
-        )
+        # Check the depleted bath before field work or publication.
+        cumulative = _ionizing_es_maxwell_combine(+, bath.total_debit, recent)
+        state = _ionizing_es_maxwell_state(st, bath, cumulative, time)
+        if bath.feed !== nothing && !iszero(state.mass)
+            _ionizing_es_maxwell_parameters(T, state)
+        end
         recent, recent
     elseif history === nothing
         nothing, _ionizing_es_bulk(st, consumed)
@@ -1312,7 +1330,7 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
         es = st.inner
         zero_stock = zero(_IonizingESQ)
         product_stock = st.product_stock
-        remaining = _ionizing_es_remaining_neutral(st, product_stock)
+        remaining = _ionizing_es_remaining_neutral(st, product_stock, time)
         active =
             !iszero(remaining) &&
             _ionizing_es_has_cross_section(st.cross_section) &&
@@ -1360,6 +1378,7 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
                 st.cross_section,
                 remaining,
                 thermal_bath.total_debit,
+                time,
             )
         elseif product_stock === nothing
             _ionizing_es_target_rates(st, st.cross_section, remaining)
@@ -1372,7 +1391,7 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
         maxwell_before = batch isa _IonizationMaxwellBatch ? deepcopy(st.rng) : nothing
         last, next, debit, bath_work = if active
             copy!(st.candidate_rng, st.rng)
-            _ionizing_es_react!(st, work, h, rate, batch, impact_work)
+            _ionizing_es_react!(st, work, h, rate, batch, remaining, time, impact_work)
         else
             (_zero_ionizing_es_exchange(), st.nextid, nothing, zero_stock)
         end
@@ -1430,16 +1449,20 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
                 bath_recent isa _IonizingESMaxwellDebit &&
                 (maxwell_before !== nothing) == active ||
                 throw(ArgumentError("Maxwellian ionization candidate differs from its births"))
+            bath_total = iszero(last.events) ? thermal_bath.total_debit :
+                         _ionizing_es_maxwell_combine(+, thermal_bath.total_debit, bath_recent)
+            if thermal_bath.feed !== nothing && !active
+                # An inactive reaction still admits the fed bath before
+                # publishing the new clock.
+                state = _ionizing_es_maxwell_state(st, thermal_bath, bath_total, time)
+                _ionizing_es_maxwell_parameters(T, state)
+            end
             sizehint!(thermal_bath.targets, total.events; shrink = false)
             (
                 samples = samples,
                 witnesses = witnesses,
                 last_debit = bath_recent,
-                total_debit = _ionizing_es_maxwell_combine(
-                    +,
-                    thermal_bath.total_debit,
-                    bath_recent,
-                ),
+                total_debit = bath_total,
                 last_bath_work = bath_work,
                 bath_work = thermal_bath.bath_work + bath_work,
                 batch_rng_before = maxwell_before,
@@ -1498,6 +1521,7 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
             impact.batch_rng_before = impact_work.batch_rng_before
         end
         if thermal_bath !== nothing && bath_update !== nothing
+            thermal_bath.feed === nothing || (thermal_bath.previous_time = st.time)
             append!(thermal_bath.targets, bath_update.samples)
             thermal_bath.witnesses = bath_update.witnesses
             thermal_bath.last_debit = bath_update.last_debit

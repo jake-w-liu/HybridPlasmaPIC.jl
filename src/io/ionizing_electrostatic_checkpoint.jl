@@ -119,6 +119,19 @@ function _ionizing_es_checkpoint_policy(st)
     end
     tabulated = st.cross_section isa _IonizingESTabulatedSection
     if st.thermal_bath !== nothing
+        if st.thermal_bath.feed !== nothing
+            return tabulated ?
+                   (
+                22,
+                :tabulated_fed_maxwellian_bath_post_drift_backprime,
+                _FED_MAXWELL_IONIZING_ES_CHECKPOINT_KEYS,
+            ) :
+                   (
+                21,
+                :fed_maxwellian_bath_post_drift_backprime,
+                _FED_MAXWELL_IONIZING_ES_CHECKPOINT_KEYS,
+            )
+        end
         return tabulated ?
                (
             20,
@@ -189,7 +202,7 @@ function _checkpoint_state(st::IonizingElectrostaticPIC, species::AbstractVector
     end
     thermal_bath = st.thermal_bath
     if thermal_bath !== nothing
-        state = merge(state, _ionizing_es_maxwell_checkpoint_fields(thermal_bath))
+        state = merge(state, _ionizing_es_maxwell_checkpoint_fields(st, thermal_bath))
     end
     if impact !== nothing
         state = merge(
@@ -404,7 +417,7 @@ function _validate_ionizing_es_checkpoint(
     product_stock = st.product_stock
     s.last.events <= s.total.events &&
         s.last.neutral <= s.total.neutral &&
-        (product_stock !== nothing || s.total.neutral <= st.initial_neutral) &&
+        (product_stock !== nothing || s.total.neutral <= _ionizing_es_neutral_supply(st, s.time)) &&
         (impact !== nothing || s.last.kinetic_loss <= s.total.kinetic_loss) &&
         (s.step != 0 || iszero(s.total.events)) ||
         throw(ArgumentError("ionizing ES source exchanges disagree with its history"))
@@ -803,6 +816,7 @@ function _restore_checkpoint_state!(
         thermal_bath.bath_work = maxwell_phase.bath_work
         thermal_bath.witnesses = maxwell_phase.witnesses
         thermal_bath.batch_rng_before = maxwell_phase.batch_rng_before
+        thermal_bath.previous_time = maxwell_phase.previous_time
     end
     if product_phase === nothing
         st.stream_history = stream_phase
