@@ -64,7 +64,8 @@ records which capabilities have test and CI evidence, and the
   energy in a selected ion population at the endpoint, with unapplied heat
   retained for later steps and the latest kick replayed at restart. A live
   trace can sample accepted quasineutral density and separate ion and electron
-  temperatures (offset +10752). [Toroidal annulus](docs/TOROIDAL_ANNULUS_HYBRID.md) · [Raycon heat](docs/RAYCON_ANNULUS_HEATING.md)
+  temperatures (offset +10752). Raycon checks the represented Float64 mass,
+  profile exponent and rate inputs before tracing. [Toroidal annulus](docs/TOROIDAL_ANNULUS_HYBRID.md) · [Raycon heat](docs/RAYCON_ANNULUS_HEATING.md)
 - Slab gyrokinetic mirror pairs: `pair_collision_law=:mirror_thermal`
   relaxes parallel and perpendicular energy with the `B*par` Jacobian
   (schema 19). Independent mirror harmonics and phases use schema 20.

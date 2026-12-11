@@ -144,22 +144,21 @@ function RayconProblem(;
     isfinite(kphi) || throw(ArgumentError("kphi must be finite"))
     model in (:cld2x2, :cld3x3, :msw1x1) ||
         throw(ArgumentError("model must be :cld2x2, :cld3x3 or :msw1x1 (got $model)"))
-    return RayconProblem(
-        cnst,
-        eq,
-        Float64.(collect(amass)),
-        Float64.(collect(acharge)),
-        Float64.(collect(n0)),
-        Float64.(collect(na)),
-        Float64.(collect(nb)),
-        Float64.(collect(t0)),
-        Float64.(collect(ta)),
-        Float64.(collect(tb)),
-        Float64(freq),
-        2π * Float64(freq),
-        Float64(kphi),
-        model,
-    )
+    profiles = map((amass, acharge, n0, na, nb, t0, ta, tb)) do values
+        stored = Float64.(collect(values))
+        all(isfinite, stored) ||
+            throw(ArgumentError("Raycon species profiles must remain finite in Float64"))
+        return stored
+    end
+    masses, _, _, _, exponents = profiles
+    all(>(0), masses) && all(>(0), exponents) ||
+        throw(ArgumentError("Raycon masses and density exponents must stay positive in Float64"))
+    frequency = Float64(freq)
+    omega = 2π * frequency
+    toroidal = Float64(kphi)
+    isfinite(omega) && omega > 0 && isfinite(toroidal) ||
+        throw(ArgumentError("Raycon frequency and toroidal wavenumber must fit the Float64 rate domain"))
+    return RayconProblem(cnst, eq, profiles..., frequency, omega, toroidal, model)
 end
 
 """
