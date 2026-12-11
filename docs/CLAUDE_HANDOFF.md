@@ -14,8 +14,8 @@ status itself. These documents do:
 
 - `main` on GitHub carries the implementation work. The last fully qualified
   revision and the latest GitHub checks are in the [package status](OPENCODE_PACKAGE_STATUS.md).
-- Resume from GitHub `main`. Use the 28 packages under “Further implementation
-  needed” to choose the remaining source work. Assign disjoint paths and
+- Resume from GitHub `main`. Use “Further implementation needed” in the
+  package tracker to choose the remaining source work. Assign disjoint paths and
   integrate each completed implementation by source review.
 - Recovery points for retired worktrees and branches are kept under
   `refs/archive/` in the primary repository (`git for-each-ref refs/archive`).

@@ -122,7 +122,8 @@ records which capabilities have test and CI evidence, and the
 
 - Vacuum Maxwell, electrostatic PIC, EMPIC and bare hybrid can transfer
   live state between compatible pencil layouts on the same ranks. Seeded
-  collisional wrappers transfer their source phase as well. An occupancy
+  collisional wrappers transfer their source phase as well. Stock ES/EM RNGs
+  transfer on identical ownership and can explicitly reseed on changed layouts. An occupancy
   planner selects the process grid that minimizes peak marker load. [Distributed Maxwell](docs/DISTRIBUTED_MAXWELL_IMPLEMENTATION.md) · [Distributed ES](docs/DISTRIBUTED_ELECTROSTATIC_IMPLEMENTATION.md) · [Distributed EMPIC](docs/DISTRIBUTED_EMPIC_IMPLEMENTATION.md) · [Distributed hybrid](docs/DISTRIBUTED_HYBRID_IMPLEMENTATION.md)
 - Native pencil PIC: variable collision intervals in ES and EM, global-cell
   collision streams, and restart across layouts. Stock-RNG checkpoints

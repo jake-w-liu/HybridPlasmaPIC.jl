@@ -108,7 +108,14 @@ source)` or `repartition_hybrid!(destination, source)` with matching seeded
 wrappers on identical or congruent communicators. Construct the destination on
 its own grid, field and Coulomb workspace with the same physical configuration,
 collision seed, stream algorithm and step policy. The ordered pencil boxes may
-differ. Stock rank streams use the checkpoint policy below.
+differ. The stock-RNG ES and EM wrappers also support live transfer on
+identical or congruent communicators with a matching RNG algorithm. Identical
+ordered ownership copies each rank's current RNG. Changed ownership requires
+`rng_redistribution=:sha256_destination_rank_reseed_v1`. The in-memory seed binds
+the ordered source RNG digests, the two ownership layouts, the completed
+clock and the destination rank. Repeat the same transfer from the same
+completed state to reproduce the same seeding. This follows the domain of
+live transfer and has its own seed identity alongside the checkpoint policy.
 
 The transfer routes detached whole particles and carried fields by global
 indices. It checks both collision-cell ownership and exact global particle
