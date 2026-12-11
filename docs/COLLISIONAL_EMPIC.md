@@ -91,7 +91,7 @@ with the same fields. Markers left unchanged by scattering keep their original
 carried bits. For a dividing schedule, `set_empic_schedule!(composed;
 species_stride=[...])` changes future strides.
 
-With `split=:coulomb_field_coulomb` (integer endpoint only) the scattering is
+With `split=:coulomb_field_coulomb` the integer-endpoint scattering is
 split into two halves around the full field map. The first half uses the old
 positions and previous intervals (the physical velocities on step zero); the
 second uses the new positions. Both halves draw from the same staged RNG.
@@ -130,8 +130,8 @@ paths.
 
 Use `:full_time_endpoint` with an `EMPIC` collection configured with
 `error_control`, `species_dt` and `event_budget` (see
-[coupled error control](EMPIC_COUPLED_ERROR_CONTROL.md)) and the default
-split. The controller completes its accepted Euler–Heun intervals; the Coulomb
+[coupled error control](EMPIC_COUPLED_ERROR_CONTROL.md)). Under the default
+split the controller completes its accepted Euler–Heun intervals; the Coulomb
 kernel then acts once on the accepted endpoint positions and velocities for
 the represented macro duration. There is no extra field interval or half-kick.
 Stored E, B, current and charge come from the accepted field branch and are
@@ -140,8 +140,14 @@ collision transfer separate from the field-map defect. Use
 `set_empic_schedule!(composed; error_control=proposal)` at a completed
 boundary to change future controller settings.
 
-This is a one-sided split on the macro calendar: adaptive field subintervals
-get no separate collision times, and there is no weak-order guarantee.
+With `split=:coulomb_field_coulomb`, apply one half collision to synchronized
+velocities before the first field trial and the other after the accepted macro
+endpoint. Both durations are half of the represented request. The controller
+uses the same scattered opening state through its adaptive field retries.
+Positions and charge stay fixed during both collisions. The source owns both
+draw sequences and publishes them only with the completed macro state.
+Qualification needs work and RNG replay, rollback after a late rejected macro,
+and independent weak-order evidence.
 
 ## Diagnostics and work receipts
 
@@ -153,7 +159,8 @@ or fixed-source carried states also report `collision_last_duration` and
 the exact signed nominal half-interval in `collision_velocity_time_offset`.
 The full-time policy also reports `collision_last_duration` and the `endpoint_coulomb`
 ledger of last and cumulative transfers, for stored values immediately before
-and after scattering:
+and after scattering. The two-sided full-time diagnostic also reports separate
+`opening_coulomb` and `closing_coulomb` transfers.
 
     Δp = Σ m w (v_after − v_before),   ΔK = Σ m w (|v_after|² − |v_before|²) / 2.
 
@@ -189,9 +196,11 @@ consistent sources and declared velocity phases.
 | 6 | `:integer_endpoint` | `:new_integer` | fixed background or immobile rows |
 | 7 | `:integer_endpoint` (persistent) | `:persistent_event_endpoint` | fixed background or immobile rows |
 | 8 | `:carried_fast_half` with subcycling or fixed sources | `:new_integer` | zero or nonzero background, mobile or immobile rows |
+| 9 | `:full_time_endpoint`, two-sided split | `:coupled_macro_opening_and_endpoint` | all mobile, zero background |
+| 10 | `:full_time_endpoint`, two-sided split | `:coupled_macro_opening_and_endpoint` | fixed background or immobile rows |
 
 `split_policy = 1` is field-then-collision and `2` is the two-sided split,
-which also stores the initial-half work. Each payload embeds the generic EMPIC
+which also stores the opening-half work. Each payload embeds the generic EMPIC
 collection state (with the dividing schedule or persistent calendar when
 selected), the full advanced RNG with its algorithm and runtime, collision
 settings, the source ledger and, for endpoint policies, the work receipts.
@@ -200,8 +209,9 @@ collision policy.
 
 The full-time schemas also store the accepted high-stage particles, the
 post-collision particles, the exact transfer and the Xoshiro state at source
-opening. The loader replays the cell-local collision from those operands and
-checks the stored velocities and closing RNG before publication.
+opening. Schemas 9/10 add the opening particle witness when the source is
+active. The loader replays that half before the endpoint half in the same
+RNG stream and verifies both resulting velocities and the final RNG.
 
 Use `load_checkpoint!` for a raw file and `load_archive!` to verify the run
 checksum first. Both validate the whole payload before publication. The

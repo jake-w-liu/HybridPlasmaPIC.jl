@@ -31,7 +31,8 @@ split forms the canonical EMPIC candidate, then scatters at the new
 integer-time positions. The endpoint policy applies
 opposite Boris maps around the source to translate each row between its own
 carried velocity phase and the common collision time.
-Use `split=:coulomb_field_coulomb` with the integer-endpoint policy for half
+Use `split=:coulomb_field_coulomb` with the integer-endpoint or full-time
+policy for half
 collisions on both sides of the full field map. The first half acts on physical
 velocities before initial priming, or in the previous integer frame on later
 steps. A half collision leaves positions and charge unchanged. The canonical
@@ -49,7 +50,9 @@ all-zero Coulomb logarithms skip collision and all RNG copying.
 Set `collision_velocity_policy=:full_time_endpoint` for nonrelativistic
 CIC/TSC EMPIC with the projected Euler–Heun controller and `Random.Xoshiro`.
 The one-sided source acts after the accepted field macro, without a new
-field interval, and uses the macro duration for Coulomb scattering.
+field interval. The two-sided split uses the exact represented half of the
+requested macro duration at both boundaries. Adaptive field trials reuse the
+same scattered opening state.
 
 Each policy accepts a fixed uniform background and immobile charged
 populations. Every Coulomb channel touching a fixed population must have
@@ -241,8 +244,9 @@ function CollisionalEMPICStepper(
     work = _validate_collisional_empic_model(inner, collision_velocity_policy)
     (
         split === :field_then_coulomb ||
-        (split === :coulomb_field_coulomb && collision_velocity_policy === :integer_endpoint)
-    ) || throw(ArgumentError("two-sided Coulomb splitting requires integer-endpoint collisions"))
+        (split === :coulomb_field_coulomb &&
+         collision_velocity_policy in (:integer_endpoint, :full_time_endpoint))
+    ) || throw(ArgumentError("two-sided Coulomb splitting requires integer or full-time endpoints"))
     _validate_collisional_empic_population_storage(species, inner.g)
     _empic_collection_validate_species(inner, species)
     _empic_collection_validate_phase(inner)
@@ -558,6 +562,13 @@ function _collisional_empic_scatter!(st, staged, h; rng = st.candidate_rng)
         rng,
         workspace = st.workspace,
     )
+end
+
+function _collisional_empic_half_duration(duration)
+    half = duration / 2
+    _stored_positive(half) && 2 * _exact_rational(half) == _exact_rational(duration) ||
+        throw(ArgumentError("two-sided full-time Coulomb requires an exact represented half interval"))
+    return half
 end
 
 function _collisional_empic_coupled_candidate!(endpoint, particles, duration)
@@ -954,13 +965,26 @@ function electromagnetic_diagnostics(st::CollisionalEMPICStepper, species::Abstr
             (source_count = st.source_count,),
         )
         if _collisional_empic_fulltime(st)
-            return merge(
+            result = merge(
                 result,
                 (
                     collision_velocity_policy = :full_time_endpoint,
                     collision_last_duration = st.inner.last_dt[],
                     collision_velocity_time_offset = zero(_EMPICCoupledQ),
                 ),
+            )
+            st.split === :field_then_coulomb && return result
+            phase = st.inner.collection.schedule.phase
+            opening = phase.report === nothing ?
+                      _ec_zero_coulomb() : phase.report.opening_coulomb.transfer
+            full = phase.coulomb === nothing ? _ec_zero_coulomb() : phase.coulomb.last
+            closing = (
+                energy = full.energy - opening.energy,
+                momentum = map(-, full.momentum, opening.momentum),
+            )
+            return merge(
+                result,
+                (opening_coulomb = deepcopy(opening), closing_coulomb = deepcopy(closing)),
             )
         end
         if st.collision_velocity_policy === :carried_fast_half

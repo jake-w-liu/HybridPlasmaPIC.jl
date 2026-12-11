@@ -2012,6 +2012,19 @@ function _empic_coupled_step!(
         proposal = schedule.proposal
         admission_costs = _ec_costs(meter)
         _empic_collection_prepare!(es, species)
+        symmetric = endpoint !== nothing && endpoint.owner.split === :coulomb_field_coulomb
+        half = symmetric && endpoint.active ? _collisional_empic_half_duration(duration) : duration
+        opening_coulomb = if symmetric && endpoint.active
+            before = NamedTuple[deepcopy(_checkpoint_particle_state(ps)) for ps in work.staged]
+            _ec_charge!(meter, :report_cells, _ec_report_cells(before))
+            _collisional_empic_coupled_candidate!(endpoint, work.staged, half)
+            transfer = _ec_endpoint_coulomb_transfer(before, work.staged, work.mobile)
+            (; before, transfer)
+        elseif symmetric
+            (before = nothing, transfer = _ec_zero_coulomb())
+        else
+            nothing
+        end
         stage = work.stage
         start, finish = original.time, original.time + _exact_rational(duration)
         source, elapsed, clock_value = start, original.elapsed, stage.time[]
@@ -2172,6 +2185,7 @@ function _empic_coupled_step!(
             clock_defect = _exact_rational(clock_value) - _exact_rational(es.time[]) -
                            _exact_rational(duration),
         )
+        opening_coulomb === nothing || (report = merge(report, (; opening_coulomb)))
         ledger = original.radiation
         if radiation !== nothing
             transfer = _ec_radiation_work(summary)
@@ -2181,15 +2195,18 @@ function _empic_coupled_step!(
         coulomb = nothing
         if endpoint !== nothing
             # The accepted high-stage row in the field report stays pre-source.
-            # Scatter only staged endpoint velocities, using the whole macro
-            # duration without another field-time interval or source row.
-            _collisional_empic_coupled_candidate!(endpoint, work.staged, duration)
+            # Scatter only staged endpoint velocities. This consumes neither
+            # another field-time interval nor a trajectory current row.
+            _collisional_empic_coupled_candidate!(endpoint, work.staged, half)
             previous = _ec_coulomb_total(original.coulomb)
             transfer = _ec_endpoint_coulomb_transfer(
                 last(intervals).high.species,
                 work.staged,
                 work.mobile,
             )
+            if opening_coulomb !== nothing
+                transfer = _ec_add_coulomb(opening_coulomb.transfer, transfer)
+            end
             coulomb =
                 (previous = previous, last = transfer, total = _ec_add_coulomb(previous, transfer))
         end
@@ -2365,9 +2382,14 @@ function _ec_report_check(
     r isa NamedTuple || throw(ArgumentError("coupled report is absent"))
     r = r::NamedTuple
     radiation = es.collection.schedule.radiation
-    report_keys =
-        radiation === nothing ? _EC_REPORT_KEYS :
+    opening_transfer = _ec_zero_coulomb()
+    report_keys = if radiation !== nothing
         (_EC_REPORT_KEYS..., :radiation_before, :radiation)
+    elseif es.collection.schedule.endpoint_coulomb && haskey(r, :opening_coulomb)
+        (_EC_REPORT_KEYS..., :opening_coulomb)
+    else
+        _EC_REPORT_KEYS
+    end
     keys(r) == report_keys || throw(ArgumentError("coupled report has noncanonical fields"))
     _ec_closed(r)
     r.kind === (es isa EMPIC ? :vector : :planar) &&
@@ -2445,6 +2467,23 @@ function _ec_report_check(
         _ec_report_cells(r) == r.costs.report_cells ||
         throw(ArgumentError("coupled report event/cell bound differs"))
     _ec_independent(_ec_role_arrays(r))
+    if haskey(r, :opening_coulomb)
+        opening = r.opening_coulomb
+        opening isa NamedTuple && keys(opening) == (:before, :transfer) &&
+            opening.transfer isa _EMPICEndpointCoulombTransfer ||
+            throw(ArgumentError("coupled opening Coulomb receipt has invalid storage"))
+        if opening.before === nothing
+            opening.transfer == _ec_zero_coulomb() ||
+                throw(ArgumentError("inactive coupled opening Coulomb source has a transfer"))
+        else
+            origin = first(r.intervals).origin
+            _ec_snapshot_check(es, (species = opening.before, fields = origin.fields))
+            opening.transfer ==
+            _ec_endpoint_coulomb_transfer(opening.before, origin.species, es.collection.mobile) ||
+                throw(ArgumentError("coupled opening Coulomb represented transfer differs"))
+        end
+        opening_transfer = opening.transfer
+    end
     H = copy(r.initial_calendar.interval)
     a = deepcopy(r.initial_calendar.last)
     b = deepcopy(r.initial_calendar.next)
@@ -2720,8 +2759,9 @@ function _ec_report_check(
         _ec_species_records_equal(previous_high.species, species) ||
             throw(ArgumentError("coupled report ending particles differ"))
     else
-        coulomb.last ==
-        _ec_endpoint_coulomb_transfer(previous_high.species, species, es.collection.mobile) ||
+        closing_transfer =
+            _ec_endpoint_coulomb_transfer(previous_high.species, species, es.collection.mobile)
+        coulomb.last == _ec_add_coulomb(opening_transfer, closing_transfer) ||
             throw(ArgumentError("coupled endpoint Coulomb represented transfer differs"))
     end
     expected_cost = _ec_cost_add(_ec_cost_add(r.admission_costs, r.verification_costs), trial_cost)
@@ -2759,7 +2799,7 @@ function _ec_report_check(
         prior_loss = previous.energy
     end
     if coulomb !== nothing
-        prior_loss -= coulomb.previous.energy
+        prior_loss -= coulomb.previous.energy + opening_transfer.energy
     end
     r.defects_before isa NamedTuple &&
         keys(r.defects_before) == (:field, :particle, :coupling) &&

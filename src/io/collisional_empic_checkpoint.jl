@@ -26,17 +26,25 @@ _collisional_empic_split_version(st) = st.split === :coulomb_field_coulomb ? 2 :
 # schemas, so all-mobile zero-background payloads and fixed-source payloads
 # cannot be interchanged: 2/6 integer endpoint, 3/7 persistent event endpoint,
 # 4/5 full-time endpoint. Schema 8 binds carried-half subcycling or fixed
-# sources to the exact sequence of represented fast intervals.
+# sources to the exact sequence of represented fast intervals. Schemas 9/10
+# keep the opening witness for the two-sided coupled full-time policy.
 function _collisional_empic_schema(st)
     fixed = _collisional_empic_fixed_sources(st)
-    _collisional_empic_fulltime(st) && return fixed ? 5 : 4
+    if _collisional_empic_fulltime(st)
+        offset = st.split === :coulomb_field_coulomb ? 5 : 0
+        return (fixed ? 5 : 4) + offset
+    end
     _collisional_empic_persistent(st) && return fixed ? 7 : 3
     st.collision_velocity_policy === :integer_endpoint && return fixed ? 6 : 2
     return _collisional_empic_extended_carried(st) ? 8 : 1
 end
-_collisional_empic_position_policy(st) =
-    _collisional_empic_fulltime(st) ? :coupled_macro_endpoint :
-    _collisional_empic_persistent(st) ? :persistent_event_endpoint : :new_integer
+function _collisional_empic_position_policy(st)
+    if _collisional_empic_fulltime(st)
+        return st.split === :coulomb_field_coulomb ?
+               :coupled_macro_opening_and_endpoint : :coupled_macro_endpoint
+    end
+    return _collisional_empic_persistent(st) ? :persistent_event_endpoint : :new_integer
+end
 
 function _validate_collisional_empic_work(st, last_work, cumulative_work, initial_work, count)
     receipts =
@@ -127,11 +135,21 @@ function _validate_collisional_empic_fulltime_replay(
     end
     report = inner.coupled_phase.report
     report isa NamedTuple || throw(ArgumentError("missing accepted full-time Coulomb field report"))
+    symmetric = st.split === :coulomb_field_coulomb
+    haskey(report, :opening_coulomb) == symmetric ||
+        throw(ArgumentError("full-time Coulomb opening receipt differs from its split"))
+    opening = symmetric ? report.opening_coulomb : nothing
+    if symmetric
+        opening isa NamedTuple && keys(opening) == (:before, :transfer) &&
+            opening.transfer isa _EMPICEndpointCoulombTransfer ||
+            throw(ArgumentError("invalid full-time Coulomb opening witness"))
+    end
     before = last(report.intervals).high.species
     active = _coulomb_active(before, st.coulomb_log, T)
     if !active
         ledger = inner.coupled_phase.endpoint_coulomb
         previous_rng === nothing &&
+            (!symmetric || opening.before === nothing) &&
             ledger isa _EMPICEndpointCoulombLedger &&
             ledger.total == _ec_zero_coulomb() &&
             _ec_identical(before, inner.species) ||
@@ -154,7 +172,16 @@ function _validate_collisional_empic_fulltime_replay(
     )
     particles = [_checkpoint_species(deepcopy(record), Val(D), T) for record in before]
     observed = deepcopy(previous_rng)
-    _collisional_empic_scatter!(st, particles, inner.last_dt; rng = observed)
+    duration = symmetric ? _collisional_empic_half_duration(inner.last_dt) : inner.last_dt
+    if symmetric
+        opening.before isa Vector ||
+            throw(ArgumentError("active full-time Coulomb opening lacks its particle witness"))
+        initial = [_checkpoint_species(deepcopy(record), Val(D), T) for record in opening.before]
+        _collisional_empic_scatter!(st, initial, duration; rng = observed)
+        _ec_species_records_equal(first(report.intervals).origin.species, initial) ||
+            throw(ArgumentError("full-time Coulomb opening velocities differ from replay"))
+    end
+    _collisional_empic_scatter!(st, particles, duration; rng = observed)
     _ec_species_records_equal(inner.species, particles) && all(
         name -> isequal(getfield(observed, name), getfield(saved.rng, name)),
         fieldnames(typeof(observed)),
@@ -185,12 +212,12 @@ function _validate_checkpoint_state(s, st::CollisionalEMPICStepper{D,T}) where {
     elseif any(k -> haskey(s, k), _COLLISIONAL_EMPIC_ENDPOINT_FIELDS)
         throw(ArgumentError("carried-half checkpoints cannot contain endpoint work"))
     end
-    if split_version == 2
+    if endpoint && split_version == 2
         _validate_checkpoint_container(s, (:last_initial_work,))
         s.last_initial_work isa _CollisionalEMPICWork ||
             throw(ArgumentError("two-sided collisional EMPIC checkpoints require initial work"))
     elseif haskey(s, :last_initial_work)
-        throw(ArgumentError("one-sided collisional EMPIC checkpoints cannot contain initial work"))
+        throw(ArgumentError("unexpected carried integer-endpoint opening work"))
     end
     isequal(s.runtime, _collisional_runtime()) || throw(
         ArgumentError("collisional EMPIC checkpoint requires the same Julia runtime and platform"),
@@ -251,7 +278,7 @@ function _validate_checkpoint_state(s, st::CollisionalEMPICStepper{D,T}) where {
         s.inner.last_dt,
         s.inner.last_sub_dt,
     )
-    initial_work = split_version == 2 ? s.last_initial_work : nothing
+    initial_work = endpoint && split_version == 2 ? s.last_initial_work : nothing
     endpoint && _validate_collisional_empic_work(
         st,
         s.last_work,
@@ -313,7 +340,7 @@ function _restore_checkpoint_state!(st::CollisionalEMPICStepper, species::Abstra
     last_work = endpoint ? saved.last_work : _zero_collisional_empic_work()
     cumulative_work = endpoint ? saved.cumulative_work : _zero_collisional_empic_work()
     last_initial_work =
-        _collisional_empic_split_version(st) == 2 ? saved.last_initial_work :
+        endpoint && _collisional_empic_split_version(st) == 2 ? saved.last_initial_work :
         _zero_collisional_empic_work()
     # The canonical nested restore completes its own validation, detachment and
     # capacity reservation before its first public store. Counts cannot change.

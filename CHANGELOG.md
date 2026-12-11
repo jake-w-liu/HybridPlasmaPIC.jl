@@ -63,6 +63,9 @@ records which capabilities have test and CI evidence, and the
 
 #### Electromagnetic PIC and fields
 
+- Controlled full-time collisional EMPIC supports an opening and closing
+  Coulomb half step with ordered checkpoint replay (schemas 9/10). [Collisional EMPIC](docs/COLLISIONAL_EMPIC.md)
+
 - Periodic compatible implicit Yee supports vacuum Maxwell right preconditioning
   with prefix-conditioned staggered symbols (checkpoint offset +32). [Implicit Yee](docs/IMPLICIT_YEE_EM.md)
 
