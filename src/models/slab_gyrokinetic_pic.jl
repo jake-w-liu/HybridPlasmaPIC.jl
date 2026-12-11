@@ -1767,11 +1767,19 @@ function _sg_maxwellian_flr(g::FourierGrid{3,T}, owners, B, input) where {T}
             ),
         )
     end
-    kx_squared = map(x -> Q(x)^2, g.kfull[1])
-    ky_squared = map(y -> Q(y)^2, g.kfull[2])
-    symbol = Matrix{_SlabPitchQ}(undef, length(kx_squared), length(ky_squared))
-    for j in eachindex(ky_squared), i in eachindex(kx_squared)
-        kperp_squared = kx_squared[i] + ky_squared[j]
+    nx, ny = g.n[1], g.n[2]
+    kx_squared = [Q(g.kfull[1][i])^2 for i = 1:(nx÷2+1)]
+    ky_squared = [Q(g.kfull[2][j])^2 for j = 1:(ny÷2+1)]
+    symbol = Matrix{_SlabPitchQ}(undef, nx, ny)
+    for j = 1:ny, i = 1:nx
+        # Canonical full Fourier metadata puts the nonnegative modes first,
+        # including the even-grid Nyquist. The symbol is even in each axis.
+        ix, jy = abs(g.midx[1][i]) + 1, abs(g.midx[2][j]) + 1
+        if i != ix || j != jy
+            symbol[i, j] = symbol[ix, jy]
+            continue
+        end
+        kperp_squared = kx_squared[ix] + ky_squared[jy]
         symbol[i, j] = sum(
             amplitude * _sg_maxwellian_complement(kperp_squared * radius_squared)
             for (amplitude, radius_squared) in species

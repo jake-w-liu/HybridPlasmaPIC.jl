@@ -228,9 +228,9 @@ Maxwellian susceptibility is independent of the evolving marker moments. See
 
 The Bessel complement uses a small-argument series, a scaled positive
 series, and a large-argument expansion, with Float64 arithmetic. The
-perpendicular coefficients are cached once, reused across parallel modes,
-and shared by the solve, the fresh residual and the quadratic polarization
-energy. The modified adiabatic response or the kinetic-electron vacuum term
+perpendicular coefficients are evaluated on the nonnegative quadrant.
+The cached values are reused for opposite signs and across parallel modes
+in the solve, the fresh residual and the quadratic polarization energy. The modified adiabatic response or the kinetic-electron vacuum term
 still supplies the purely parallel modes. The potential DC stays zero. Diagnostics and checkpoints record the
 reference temperatures.
 Kinetic-electron configurations include the electron population in the sum.
