@@ -55,10 +55,11 @@ function _pencil_repartition_alias(a, b)
     end
 end
 
-function _pencil_repartition_grid_arrays(g)
-    pencil_arrays = (g.physical, g.spectral, g.spectral_work..., g.staging, g.staging_work...)
-    return (map(parent, pencil_arrays)..., g.kfull..., g.kvec..., g.ik..., g.midx...)
-end
+_pencil_repartition_grid_workspace(g) =
+    map(parent, (g.physical, g.spectral, g.spectral_work..., g.staging, g.staging_work...))
+
+_pencil_repartition_grid_arrays(g) =
+    (_pencil_repartition_grid_workspace(g)..., g.kfull..., g.kvec..., g.ik..., g.midx...)
 
 function _pencil_repartition_check_aliases(arrays, references)
     for (i, array) in enumerate(arrays)

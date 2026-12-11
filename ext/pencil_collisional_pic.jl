@@ -582,6 +582,19 @@ function _pencil_collision_restore_rng!(st, rng)
     return nothing
 end
 
+# The caller has validated and detached both bodies. Only stock buffer copies
+# and completed physical/clock stores follow.
+function _pencil_collision_publish_prepared!(restore_inner!, st, saved, elapsed)
+    _pencil_collision_restore_rng!(st, saved.rng)
+    restore_inner!(st.inner, saved.inner)
+    st.source_time = saved.source_time
+    st.source_count = saved.source_count
+    st.source_elapsed = elapsed
+    st.collision_epoch = saved.collision_epoch
+    st.phase = :ready
+    return st
+end
+
 # Stock rank streams cannot be split or merged across a changed pencil layout.
 # The declared policy derives one fresh stream per destination rank from the
 # saved generation; identical ordered ownership resumes the saved streams.
@@ -669,8 +682,7 @@ function _pencil_collision_rank_envelope(state, manifest, st, rank, config, phas
 end
 
 function _pencil_collision_repartition_moments(inner, species)
-    charges =
-        HybridPlasmaPIC._pic_collection_charges(inner.g, zero(inner.background_charge), species)
+    charges = HybridPlasmaPIC._pic_collection_charges(inner.g, zero(eltype(inner.g.L)), species)
     count = sum(ps -> BigInt(length(ps.weight)), species; init = BigInt(0))
     return (
         count // BigInt(1),

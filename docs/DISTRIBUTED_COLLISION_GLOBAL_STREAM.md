@@ -101,6 +101,28 @@ field and antenna clock. [Hybrid checkpoint schema](DISTRIBUTED_COLLISIONAL_HYBR
 All restores need the same physical and collision configuration, Julia
 runtime, and seed or stock algorithm.
 
+### Live transfer on the same MPI ranks
+
+Use `repartition_espic!(destination, source)`, `repartition_empic!(destination,
+source)` or `repartition_hybrid!(destination, source)` with matching seeded
+wrappers on identical or congruent communicators. Construct the destination on
+its own grid, field and Coulomb workspace with the same physical configuration,
+collision seed, stream algorithm and step policy. The ordered pencil boxes may
+differ. Stock rank streams use the checkpoint policy below.
+
+The transfer routes detached whole particles and carried fields by global
+indices. It checks both collision-cell ownership and exact global particle
+count, charge, momentum and kinetic energy. ES and EM also verify the current
+density against the routed particles. Hybrid carries the thermal and antenna
+histories and the reservoir's field operands with the original leapfrog phase.
+The destination receives the same collision epoch, source count and time,
+including the exact elapsed sum for variable ES and EM and the latest interval
+opening for variable hybrid. No collision draw runs during the transfer. The
+next accepted source step uses the same global keys as the source.
+
+The source stays available on its original layout. The destination publishes
+its particles, fields and collision phase together after collective admission.
+
 ### Restore onto a different pencil layout
 
 Build the destination on the same global grid with the saved `collision_seed`

@@ -37,8 +37,13 @@ function HybridPlasmaPIC.repartition_espic!(
     destination::DistributedElectrostaticPIC,
     source::DistributedElectrostaticPIC,
 )
-    comm = source.g.fft.comm
     context = "Distributed electrostatic repartition"
+    saved = _pencil_es_prepare_live_repartition(destination, source, context)
+    return _pencil_es_restore_prepared!(destination, saved)
+end
+
+function _pencil_es_prepare_live_repartition(destination, source, context)
+    comm = source.g.fft.comm
     (configuration, _), phase = _pencil_es_agreement(source, source.owners, context; allow_tsc = true)
     _agree_configuration(comm, context) do
         MPI.Comm_compare(comm, destination.g.fft.comm) in (MPI.IDENT, MPI.CONGRUENT) || throw(
@@ -85,5 +90,5 @@ function HybridPlasmaPIC.repartition_espic!(
     initialized, primed, last_dt, time, step = phase
     fields = (E = map(parent, destination._candidate_E), rho = parent(destination._candidate_rho))
     state = (; fields, initialized, primed, last_dt, time, step)
-    return _pencil_es_restore_prepared!(destination, (state = state, particles = prepared))
+    return (state = state, particles = prepared)
 end

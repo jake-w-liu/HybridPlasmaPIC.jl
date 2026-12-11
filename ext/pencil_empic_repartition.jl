@@ -72,8 +72,13 @@ function HybridPlasmaPIC.repartition_empic!(
     destination::DistributedEMPIC,
     source::DistributedEMPIC,
 )
-    comm = source.g.fft.comm
     context = "Distributed electromagnetic repartition"
+    saved = _pencil_empic_prepare_live_repartition(destination, source, context)
+    return _pencil_empic_restore_prepared!(destination, saved)
+end
+
+function _pencil_empic_prepare_live_repartition(destination, source, context)
+    comm = source.g.fft.comm
     configuration, _, phase = _pencil_empic_agreement(
         source,
         source.owners,
@@ -115,7 +120,7 @@ function HybridPlasmaPIC.repartition_empic!(
         context;
         shape = destination.shape,
     )
-    saved = _pencil_repartition_pic_fields!(
+    return _pencil_repartition_pic_fields!(
         _pencil_empic_field_arrays(destination._candidate),
         _pencil_empic_field_arrays(_pencil_empic_physical(source)),
         destination,
@@ -123,5 +128,4 @@ function HybridPlasmaPIC.repartition_empic!(
         context;
         finish = () -> _pencil_empic_prepare_live_restore(destination, prepared, phase),
     )
-    return _pencil_empic_restore_prepared!(destination, saved)
 end

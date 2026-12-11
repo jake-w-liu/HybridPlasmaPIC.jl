@@ -314,15 +314,11 @@ function HybridPlasmaPIC.load_mpi_checkpoint!(
         repartition &&
             _pencil_collision_check_repartition_moments(comm, saved.moment_delta, context)
         elapsed = _pencil_collision_checkpoint_elapsed(st, manifest)
-        # Every fixed stock buffer size and ordinary replacement is prepared.
-        # Only stock copies and typed stores follow.
-        _pencil_collision_restore_rng!(st, saved.rng)
-        _pencil_empic_restore_prepared!(st.inner, saved.inner)
-        st.source_time = saved.source_time
-        st.source_count = saved.source_count
-        st.source_elapsed = elapsed
-        st.collision_epoch = saved.collision_epoch
-        st.phase = :ready
-        st
+        return _pencil_collision_publish_prepared!(
+            _pencil_empic_restore_prepared!,
+            st,
+            saved,
+            elapsed,
+        )
     end
 end

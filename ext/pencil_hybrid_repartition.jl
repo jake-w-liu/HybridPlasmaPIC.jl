@@ -139,8 +139,13 @@ function HybridPlasmaPIC.repartition_hybrid!(
     destination::DistributedHybrid,
     source::DistributedHybrid,
 )
-    comm = source.g.fft.comm
     context = "Distributed hybrid repartition"
+    saved = _pencil_hybrid_prepare_live_repartition(destination, source, context)
+    return _pencil_hybrid_restore_prepared!(destination, saved, nothing, context)
+end
+
+function _pencil_hybrid_prepare_live_repartition(destination, source, context)
+    comm = source.g.fft.comm
     nranks = Int(MPI.Comm_size(comm))
     accepted = _pencil_hybrid_agreement(source, source.owners, context)
     phase, thermal = accepted[3], accepted[4]
@@ -179,7 +184,7 @@ function HybridPlasmaPIC.repartition_hybrid!(
         thermal,
         antenna,
     )
-    saved = _pencil_repartition_field_transfer!(
+    return _pencil_repartition_field_transfer!(
         fields,
         stored,
         source._layout.by_rank,
@@ -190,5 +195,4 @@ function HybridPlasmaPIC.repartition_hybrid!(
     ) do target, I, value, _component
         target[I] = value
     end
-    return _pencil_hybrid_restore_prepared!(destination, saved, nothing, context)
 end
