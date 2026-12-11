@@ -288,7 +288,9 @@ component. The angles are `2π*(nx*z/Lz+fx)` and `2π*(ny*z/Lz+fy)`.
 Pass positive `permeability` with exactly neutral kinetic species to solve
 the reduced electromagnetic problem. Its constant-guide policy uses paired
 polarization and evolves canonical parallel momentum internally.
-The default electrostatic field response uses homogeneous reference polarization.
+With adiabatic electrons, charged gyrocentres of either sign require positive
+net kinetic charge. The default electrostatic field response uses homogeneous
+reference polarization.
 `polarization=:local_perpendicular` uses a conservative local perpendicular tensor.
 `polarization=:maxwellian_flr` takes one positive reference energy per population
 in `polarization_temperatures` and uses the Maxwellian Bessel response in a
@@ -437,6 +439,7 @@ function _sg_inventory(populations, g, e)
     return (charge = charge, mass = mass, ne0 = charge / (Q(e) * _sg_volume(g)))
 end
 _sg_kinetic_electrons(st) = !iszero(st.permittivity)
+_sg_signed_adiabatic(st) = st.work.rho_exact !== nothing && !_sg_kinetic_electrons(st)
 
 function _sg_population(p::GyrocentreSet{T}; values = true) where {T}
     N = nparticles(p)
@@ -575,8 +578,8 @@ function _sg_geometry(st)
         (st.rho_gc, st.phi, st._lambda, st.work.rho, st.work.phi, st.work.source, st.work.phihat),
     ) || throw(DimensionMismatch("gyrokinetic field/work geometry changed"))
     rho_exact = st.work.rho_exact
-    if _sg_kinetic_electrons(st)
-        rho_exact !== nothing && size(rho_exact) == st.g.n ||
+    if rho_exact !== nothing
+        size(rho_exact) == st.g.n ||
             throw(DimensionMismatch("signed gyrokinetic charge workspace geometry changed"))
     end
     for k in eachindex(st.owners)
@@ -754,12 +757,10 @@ function SlabGyrokineticPIC(
             ),
         )
     else
-        all(p -> p.q > 0, owners) && inventory.charge > 0 || throw(
-            ArgumentError(
-                "adiabatic electrons require positive-ion gyrocentres with positive full-f number",
-            ),
-        )
+        inventory.charge > 0 ||
+            throw(ArgumentError("adiabatic electrons require positive net gyrocentre charge"))
     end
+    signed_charge = kinetic || any(p -> p.q < 0, owners)
     chi = _from_exact(T, inventory.mass / (_sg_volume(g) * Q(B)^2))
     alpha = kinetic ? zero(T) : _from_exact(T, Q(charge)^2 * inventory.ne0 / Q(temp))
     display = kinetic ? zero(T) : _from_exact(T, inventory.ne0)
@@ -919,7 +920,7 @@ function SlabGyrokineticPIC(
         zeros(T, g.n),
         zeros(Complex{T}, g.n),
         zeros(Complex{T}, g.n),
-        kinetic ? zeros(Rational{BigInt}, g.n) : nothing,
+        signed_charge ? zeros(Rational{BigInt}, g.n) : nothing,
     )
     st = SlabGyrokineticPIC{T,typeof(g),typeof(pitch),typeof(pair)}(
         g,
@@ -1482,7 +1483,7 @@ function _sg_deposit!(
     st.electromagnetic === nothing || return _sg_em_deposit_charge!(st, stage, radii)
     # Signed species can cancel even when every native partial is finite.
     # Retain the original marker and basis factors until one nodal rounding.
-    _sg_kinetic_electrons(st) && return _sg_deposit_exact!(st, stage, radii, moments, false)
+    st.work.rho_exact === nothing || return _sg_deposit_exact!(st, stage, radii, moments, false)
     out, g = st.work.rho, st.g
     fill!(out, zero(T))
     lost = false

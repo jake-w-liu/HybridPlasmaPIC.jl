@@ -25,6 +25,7 @@ const _SG_EM_PARALLEL_PAIR_OPENING_KEYS = (:canonical, :rng)
 const _SG_POPULATION_KEYS = (:X, :vpar, :mu, :weight, :id, :tag, :q, :m)
 
 function _sg_checkpoint_schema(st)
+    _sg_signed_adiabatic(st) && return 22
     st.flr === nothing || return 21
     _sg_custom_mirror(st.mirror) && return 20
     em = st.electromagnetic
@@ -134,6 +135,15 @@ function _sg_configuration(st)
                 normalization = :coherent_si_form_permittivity,
                 permittivity = st.permittivity,
                 vacuum_operator = vacuum_operator,
+            ),
+        )
+    end
+    if _sg_signed_adiabatic(st)
+        baseline = merge(
+            baseline,
+            (
+                background_policy = :exact_positive_net_signed_inventory,
+                deposition_policy = :signed_original_tsc_factors_single_nodal_rounding,
             ),
         )
     end

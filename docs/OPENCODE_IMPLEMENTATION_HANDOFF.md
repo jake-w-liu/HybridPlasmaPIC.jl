@@ -275,7 +275,7 @@ CAP-006B · depends on: [P01](#p01) · owners: `src/models/slab_gyrokinetic_pic.
 
 CAP-006B · depends on: [P21](#p21), [P20](#p20), [P35](#p35) · owners: `src/models/gyrokinetics.jl`, `src/models/slab_gyrokinetic_pic.jl`, `src/models/slab_gyrokinetic_em.jl`, `src/io/slab_gyrokinetic_checkpoint.jl`, `src/particles/collisions.jl`
 
-- **Now:** Kinetic electrons with finite vacuum permittivity, planar and full-vector guide fields, pitch diffusion, a reduced electromagnetic slab, pair collisions including mirror laws (`pair_collision_law=:mirror_thermal`), and Maxwellian FLR polarization in uniform electrostatic slabs. General unequal-ring exchange is open. [Slab gyrokinetics](SLAB_GYROKINETIC.md)
+- **Now:** Kinetic electrons with finite vacuum permittivity, planar and full-vector guide fields, pitch diffusion, a reduced electromagnetic slab, pair collisions including mirror laws (`pair_collision_law=:mirror_thermal`), and Maxwellian FLR polarization in uniform electrostatic slabs. Adiabatic electrons admit signed gyrocentre populations with positive net charge. General unequal-ring exchange is open. [Slab gyrokinetics](SLAB_GYROKINETIC.md)
 - **Deliver:** Geometry, mirror and bounce physics; an evolving-weight model; gyrokinetic collision Jacobian and invariants; kinetic-electron EM and free energy; valid source, backend and AMR compositions.
 - **Close when:** Independent mirror and bounce cases and matched Cyclone-class benchmarks; FLR and free energy; full restart and transport uncertainty. Slab results do not accept absent geometry.
 

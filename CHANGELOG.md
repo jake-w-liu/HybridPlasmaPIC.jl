@@ -46,7 +46,8 @@ records which capabilities have test and CI evidence, and the
   relaxes parallel and perpendicular energy with the `B*par` Jacobian
   (schema 19). Independent mirror harmonics and phases use schema 20.
   Uniform electrostatic slabs can use Maxwellian finite-Larmor-radius
-  polarization (schema 21). [Slab gyrokinetics](docs/SLAB_GYROKINETIC.md)
+  polarization (schema 21). Adiabatic electrons admit signed gyrocentre
+  charges with a positive total (schema 22). [Slab gyrokinetics](docs/SLAB_GYROKINETIC.md)
 
 - Native pencil collisional hybrid accepts variable intervals. Seeded ES, EM
   and hybrid can also select Philox4x32-10 collision draws, with the selected

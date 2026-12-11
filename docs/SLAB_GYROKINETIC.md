@@ -62,8 +62,11 @@ ne    = ne0 + (alpha/e)*P(phi)
 
 where `P` subtracts the y–z plane average at each x (no response to zonal
 modes). Electron density must stay positive at every stage; there is no floor.
-Adiabatic mode requires positive-ion gyrocentres. This is a linear modified
-adiabatic approximation; the reported `k_perp*rho` coverage does not certify
+Adiabatic mode requires positive total represented gyrocentre charge.
+Positive and negative ion populations can coexist. When a gyrocentre
+population has negative charge, each nodal sum retains its signed charge and
+TSC factors exactly before rounding to grid precision. This is a linear
+modified adiabatic approximation. The reported `k_perp*rho` coverage does not certify
 the small-fluctuation, long-wavelength ordering. The model follows
 [Lanti et al., ORB5, sections 2.2, 2.3.1 and 2.3.3](https://arxiv.org/pdf/1905.01906v1);
 the magnetic-moment convention is
@@ -228,8 +231,8 @@ series, and a large-argument expansion, with Float64 arithmetic. The
 perpendicular coefficients are cached once, reused across parallel modes,
 and shared by the solve, the fresh residual and the quadratic polarization
 energy. The modified adiabatic response or the kinetic-electron vacuum term
-still supplies the purely parallel modes. The potential DC stays zero.
-Diagnostics and schema 21 checkpoints record the reference temperatures.
+still supplies the purely parallel modes. The potential DC stays zero. Diagnostics and checkpoints record the
+reference temperatures.
 Kinetic-electron configurations include the electron population in the sum.
 
 ## Kinetic electrons with finite vacuum permittivity
@@ -462,13 +465,13 @@ successful draws. Distinct gyrocentres can share a row: e.g. in a unit
 transverse box with `nring=4`, `B0=q=m=1`, `mu=1/8` (radius 1/2), centres
 `(1/8,1/8)` and `(5/8,5/8)` at the same z sample the same points.
 
-Exchange between markers with unequal ring rows is not implemented. It would
-change `G`, so the charge, polarization, Ampère and gauge rows must be checked
-on detached candidate rings; the weighted canonical momentum
-`w₁m₁U₁ + w₂m₂U₂` would be held fixed, with parallel plus magnetic energy a
-positive quadratic in the remaining degree of freedom; the forward and reverse
-measure and the RNG rules for infeasible or near-double roots must be derived
-before an acceptance law is chosen.
+Exchange between markers with unequal ring rows remains open. A fixed-radius
+parallel exchange keeps the charge, polarization and gather rows fixed. It
+changes the canonical current that drives the parallel vector potential. With
+fixed weighted canonical momentum `w₁m₁U₁ + w₂m₂U₂`, the parallel and magnetic
+energy is quadratic along the one remaining exchange direction. Acceptance
+requires checking the candidate Ampère and gauge rows and the reversibility
+of the represented exchange, including near-double roots.
 
 ## Diagnostics and restart
 
@@ -499,6 +502,7 @@ configuration:
 | 19 | Mirror thermal pairs (planar or full-vector) |
 | 20 | Planar or full-vector mirror with nondefault modes or phases |
 | 21 | Uniform electrostatic Maxwellian FLR polarization, with either electron model and optional collisions |
+| 22 | Adiabatic electrons with signed gyrocentres and positive net charge |
 
 A checkpoint stores every population, `phi`, `rho_gc`, the clock, last report
 and the fixed configuration (plus `A∥`, canonical velocities and receipts for
