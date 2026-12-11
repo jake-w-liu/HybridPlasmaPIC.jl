@@ -37,6 +37,7 @@ function _open_hall_checkpoint_schema(st)
     schema = _open_hall_base_checkpoint_schema(st)
     # TSC uses the corresponding thermal layouts under distinct policy IDs.
     shape_schema = st.shape isa TSC ? schema + (schema >= 15 ? 1 : 7) : schema
+    st.ion_boundary === nothing || (shape_schema += 128)
     _open_hall_planar_donor(st) === nothing || return shape_schema + 64
     return _open_hall_thermostat(st) === nothing ? shape_schema : shape_schema + 32
 end
@@ -67,6 +68,7 @@ _open_hall_checkpoint_source_arrays(source) = (
     source.exits,
     source.last_births,
     source.last_exits,
+    _open_hall_ion_wall_arrays(get(source, :ion_wall, nothing))...,
 )
 
 function _open_hall_checkpoint_rng_metadata(st, s)

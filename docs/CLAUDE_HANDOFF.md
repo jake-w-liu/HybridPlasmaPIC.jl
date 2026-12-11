@@ -17,8 +17,9 @@ status itself. These documents do:
 - Resume from GitHub `main`. Use “Further implementation needed” in the
   package tracker to choose the remaining source work. Assign disjoint paths and
   integrate each completed implementation by source review.
-- Recovery points for retired worktrees and branches are kept under
-  `refs/archive/` in the primary repository (`git for-each-ref refs/archive`).
+- GitHub has one working branch, `main`. The retired December 4 staging
+  history remains in the [archive tag](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/tree/archive/staged-limited-heat-and-em-pairs-20261204).
+  Local retired worktree recovery points remain under `refs/archive/`.
 - The November packet in [handoff/2026-11-09](../handoff/2026-11-09/README.md)
   is frozen history. Do not edit it.
 

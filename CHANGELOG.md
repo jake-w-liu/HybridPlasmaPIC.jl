@@ -37,7 +37,8 @@ records which capabilities have test and CI evidence, and the
   with signed work (schema offset +32). Native MPI also owns thermostat profiles and signed
   work (+512). Native Open Hall also supports independent absorbing or
   specular ion faces with signed wall impulse and changed-layout restart
-  (+1024). Warm/cold pressure transport couples to serial open Hall PIC
+  (+1024). Serial Open Hall shares that exact boundary path and records
+  latest and cumulative ion wall receipts (+128). Warm/cold pressure transport couples to serial open Hall PIC
   in planar geometry with singleton transverse axes (CIC schema 66, TSC 73).
   The same pressure stages support insulated scalar heat diffusion through
   cold nodes with exact face receipts and latest-interval replay (67/74).

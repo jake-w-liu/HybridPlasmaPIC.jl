@@ -2,7 +2,7 @@
 
 `OpenHallHybrid` is a serial CPU hybrid PIC model in D2 or D3 with Float32 or
 Float64 state. It carries mobile positive ions with CIC or TSC shapes and
-massless electrons. The two x faces are open numerical reservoirs, and the
+massless electrons. Each x face can absorb or reflect ions, and the
 transverse axes are periodic. Fields use the mixed SBP/Fourier operators of
 [`MixedShockOperators`](MIXED_HALL_OPERATORS.md) with the restrictive
 perpendicular face space `Bx = Jx = 0`. Bx is stored as zero. The differentiated
@@ -25,7 +25,7 @@ physics, or complete open-boundary energy conservation.
 ```julia
 model = OpenHallHybrid(op, physics, species, sources;
     rng, max_levels, max_births, max_particles, max_draws,
-    targets, sat_speeds, shape = CIC())
+    targets, sat_speeds, shape = CIC(), ion_boundary = (:absorbing, :absorbing))
 ```
 
 - `op`: a `MixedShockOperators(n, L)` of the grid precision `T`.
@@ -36,6 +36,8 @@ model = OpenHallHybrid(op, physics, species, sources;
 - `sources[s] = (left, right)`: a pair of `OpenHallReservoir{T}` records. Each
   binds density, inward normal drift and spread, two tangential drifts and
   spreads, a positive macro weight and a `UInt32` tag.
+- `ion_boundary` selects `:absorbing` or `:specular` independently for
+  the two ion faces. Use zero represented source flux on specular faces.
 - `targets`: two constant tangential B targets; `sat_speeds`: nonnegative SAT
   face coefficients. The default B seed is the exact convex interpolation
   between the targets with Bx = 0. A supplied `B` is copied and must pass the
@@ -79,10 +81,10 @@ is a first-order Lie map:
    and finite-capacity Robin face heat at nonnegative pressure.
 2. Complete E from the accepted B and the same frozen moments. Gather at the
    old positions and apply the Boris velocity map for the whole duration.
-3. Transport at the post-kick velocity. The first x-face crossing is absorbed
-   (exact equality counts as an exit); transverse motion wraps. Reservoir births
-   created during transport drift only for their remaining age and do not
-   receive the kick.
+3. Transport at the post-kick velocity through the configured x-face laws.
+   A face reached exactly at the end of the step applies its law. Transverse
+   motion wraps. Reservoir births drift only for their remaining age, using
+   their sampled velocities.
 4. Deposit endpoint moments and complete pressure, current and Ohm fields.
    Particles, fields, source state and clocks publish together only after every
    check passes.
@@ -94,6 +96,31 @@ counts as both and consumes its ID; IDs are never reused.
 Moments divide the exact shape-weighted charge and momentum by
 `H[ix] * prod(dx_transverse)`. Every node needs finite n, momentum and ui and
 `n >= nfloor`; there is no clipping.
+
+## Stationary specular ion walls
+
+Set `ion_boundary=(:specular, :absorbing)` for a reflecting left wall and an
+absorbing right outlet. Specular reflection reverses only the normal ion
+velocity. It preserves the ion's kinetic energy exactly. A particle
+starting on a wall with outward velocity reflects at time zero. A
+final-time reflection stores the inward velocity. With two reflecting
+faces the exact axial drift counts repeated crossings by quotient and
+remainder. A particle that reflects at one face can exit through the
+opposite absorbing face in the same interval.
+
+A newborn from an absorbing face uses the same trajectory during its
+sampled age. Its birth receipt records the sampled momentum, and any
+return exit records the outgoing momentum. Magnetic SAT and electron
+heat laws have independent controls.
+
+`open_hall_diagnostics(model).source.ion_wall` gives the latest opening
+ion momentum and the `last` and `cumulative` wall receipts by species and
+face. The signed wall impulse is negative at the left face and positive
+at the right. Plasma momentum gains the opposite impulse. The receipts
+also include the number of contacts and signed and absolute normal
+position rounding, attributed to the final reflecting face of each
+retained reflected particle. Outlet events stay in the separate exit
+ledger and the stationary wall does zero kinetic work.
 
 ## Field controller, work and limits
 
@@ -161,12 +188,14 @@ The payload schema depends on the shape and thermal policy
 
 When policies combine, a finite-capacity bath takes precedence, followed by
 flux-limited conduction, relaxing Robin, affine heat, aligned conduction,
-directional conduction, and a constant bath.
+directional conduction, and a constant bath. A specular ion face adds
+128 to the selected payload schema and binds the pair of ion face laws.
 
 The payload holds the fixed configuration, the ordered particles (positions,
 three velocities, weights, IDs, tags, q and m), every `HybridFields` role, the
 clock and last report, the exact source and energy ledgers, any thermal,
-conduction and bath histories, and the full RNG state with a runtime stamp.
+conduction, bath and ion wall histories, and the full RNG state with a
+runtime stamp.
 Private plans, trial solutions and buffers are not saved.
 
 Restore requires the same configuration, shape, thermal policy, species order,
@@ -176,12 +205,17 @@ loaded fields, density floor, Bx = 0, direct constraints, pressure
 admission and heat histories before preparing replacements. The planar
 donor policy also replays the latest pressure step from its saved opening
 witness, including scalar diffusion and finite-capacity face work
-when those policies are active. Restore publishes fields, particles, source state and clocks
-together. A rejected restore leaves public state unchanged.
+when those policies are active. Specular restart validates the latest
+and cumulative momentum balances and wall receipt bounds before
+publishing. It stores aggregate contacts and work. Restore publishes
+fields, particles, source state and clocks together. A rejected restore
+leaves public state unchanged.
 
 ## Tests
 
 `test/test_open_hall_hybrid.jl` covers the isothermal CIC model (including
 save, load and archive round trips), the mixed operator identities, projection
 and SAT control. `test/test_open_hall_limited_heat.jl` covers flux-limited
-aligned heat with CIC and TSC, including restart.
+aligned heat with CIC and TSC, including restart. Specular wall
+qualification needs exact final-time ties, repeated reflections, a
+newborn return exit, source rollback and raw/archive continuation.
