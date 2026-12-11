@@ -5,7 +5,7 @@ function _tah_contact_terms(mesh, point, velocity, radius)
     x, y, z = point
     u, v, w = velocity
     kappa = Q(mesh.elongation)
-    z /= kappa
+    z = _tah_centered_vertical(mesh, z, radius)
     w /= kappa
     major2 = (x^2 + y^2, 2 * (x * u + y * v), u^2 + v^2)
     R0 = Q(mesh.R0)
@@ -223,8 +223,8 @@ end
 """
     toroidal_annulus_contact(mesh, point, velocity, duration)
 
-Find the first outward crossing of the circular or elongated annulus along
-a straight Cartesian flight `point + t*velocity`, `0 ≤ t ≤ duration`.
+Find the first outward crossing of the annulus along a straight Cartesian
+flight `point + t*velocity`, `0 ≤ t ≤ duration`.
 Inputs are stored in mesh precision before exact classification. Return
 `nothing` if no outward contact occurs, or a receipt with the inner/outer
 face, the radial exit sign, a rational isolating interval `exact_time`, and

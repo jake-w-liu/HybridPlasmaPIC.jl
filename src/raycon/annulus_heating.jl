@@ -2,13 +2,23 @@ function _tah_ray_midpoint!(power, mesh::ToroidalAnnulusGrid{T}, R, Z, amount) w
     Q = _exact_rational
     # Classify against the original radii without a rounded hypot at a contact.
     radial = R - Q(mesh.R0)
-    vertical = Z / Q(mesh.elongation)
-    radius_squared = radial^2 + vertical^2
-    Q(mesh.r_inner)^2 <= radius_squared <= Q(mesh.r_outer)^2 || return false
-    r = _sqrt_from_exact(T, radius_squared)
-    xi = Q(r) - Q(mesh.r_inner)
-    angle = atan(_from_exact(T, vertical), _from_exact(T, radial)) / mesh.tau
-    turn = _periodic_coordinate(angle, zero(T), one(T), one(T))
+    if _tah_shifted(mesh)
+        level = _tah_radius_level(mesh, R^2, Z)
+        low, high = level(Q(mesh.r_inner)), level(Q(mesh.r_outer))
+        low >= 0 && high <= 0 || return false
+        offset, _, radius = _tah_radial_view(mesh, level, low, high)
+        vertical = _tah_centered_vertical(mesh, Z, radius)
+        xi = Q(offset)
+        turn = _tah_material_turn(T, vertical, radial)
+    else
+        vertical = Z / Q(mesh.elongation)
+        radius_squared = radial^2 + vertical^2
+        Q(mesh.r_inner)^2 <= radius_squared <= Q(mesh.r_outer)^2 || return false
+        r = _sqrt_from_exact(T, radius_squared)
+        xi = Q(r) - Q(mesh.r_inner)
+        angle = atan(_from_exact(T, vertical), _from_exact(T, radial)) / mesh.tau
+        turn = _periodic_coordinate(angle, zero(T), one(T), one(T))
+    end
     stencil = (_stencil1d(CIC(), xi / Q(mesh.dx[1])), _stencil1d(CIC(), Q(turn) / Q(mesh.dx[2])))
     for offset in ((1, 1), (2, 1), (1, 2), (2, 2))
         i = _stencil_node_index(stencil, size(power), offset, Val(:fold_x))

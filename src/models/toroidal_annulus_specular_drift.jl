@@ -38,12 +38,12 @@ function _tah_drift_circle(lateral, radial, radius, bits)
     return (2 * q / (1 + square), side * (1 - square) / (1 + square))
 end
 
-function _tah_drift_wall_anchor(ray, major, R0, radius, kappa, bits)
+function _tah_drift_wall_anchor(ray, major, R0, radius, kappa, center, bits)
     x, y, z = ray
-    su, cu = _tah_drift_circle(z / kappa, major - R0, radius, bits)
+    su, cu = _tah_drift_circle((z - center) / kappa, major - R0, radius, bits)
     sv, cv = _tah_drift_circle(y, x, major, bits)
     radial = R0 + radius * cu
-    anchor = (radial * cv, radial * sv, kappa * radius * su)
+    anchor = (radial * cv, radial * sv, center + kappa * radius * su)
     normal = (cu * cv, cu * sv, su / kappa)
     return anchor, normal
 end
@@ -67,6 +67,7 @@ function _tah_drift_anchor(
     R0, kappa = Q(mesh.R0), Q(mesh.elongation)
     wall = face == 1 ? mesh.r_inner : mesh.r_outer
     radius = Q(wall)
+    center = _tah_vertical_center(mesh, radius)
     major_term, _ = _tah_contact_terms(mesh, p, v, wall)
     bits = precision(T)
     while true
@@ -83,7 +84,7 @@ function _tah_drift_anchor(
         mid = (lo + hi) / 2
         major = _tah_contact_eval(major_term, mid) / (2 * R0)
         middle = _tah_drift_point(p, v, mid)
-        point, normal = _tah_drift_wall_anchor(middle, major, R0, radius, kappa, bits)
+        point, normal = _tah_drift_wall_anchor(middle, major, R0, radius, kappa, center, bits)
         bounds = _tah_drift_anchor_error(point, p, v, lo, hi)
         if lo > 0 &&
            all(d -> max(abs(bounds[d][1]), abs(bounds[d][2])) <= budget[d], 1:3) &&
@@ -102,8 +103,8 @@ end
 """
     toroidal_annulus_specular_drift(mesh, point, velocity, duration; max_wall_contacts=4096)
 
-Propagate the complete stationary-specular Cartesian drift in a circular or
-elongated annulus, including the time left after each contact. A
+Propagate the complete stationary-specular Cartesian drift in the annulus,
+including the time left after each contact. A
 `Rational{BigInt}` position can be passed back without conversion. Other
 position components, velocity and duration are initially stored in mesh
 precision. The returned position and clock are exact rationals for this
@@ -151,7 +152,7 @@ end
 function _tah_drift_anchor_budget(mesh::ToroidalAnnulusGrid{T}) where {T}
     Q = _exact_rational
     xy = Q(mesh.R0) + Q(mesh.r_outer)
-    vertical = Q(mesh.elongation) * Q(mesh.r_outer)
+    vertical = (Q(mesh.elongation) + abs(Q(mesh.vertical_shift))) * Q(mesh.r_outer)
     return map(x -> _exact_binary_scale(x, -precision(T)), (xy, xy, vertical))
 end
 

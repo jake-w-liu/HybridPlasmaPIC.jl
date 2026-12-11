@@ -365,11 +365,9 @@ function _tah_equilibrium_psi(equilibrium, R, Z, what = "node")
     return (1 - y) * lower + y * upper
 end
 
-# The represented physical height Z = kappa*r*sin(theta) of a node or marker,
-# from its represented radius and poloidal sine.
-_tah_equilibrium_height(::Type{T}, elongation, radius, sine, what) where {T} = _tah_round(
+_tah_equilibrium_height(mesh::ToroidalAnnulusGrid{T}, radius, sine, what) where {T} = _tah_round(
     T,
-    _exact_rational(elongation) * _exact_rational(radius) * _exact_rational(sine),
+    _tah_height(mesh, radius, sine),
     "annular equilibrium $what Z",
 )
 
@@ -379,7 +377,7 @@ function _tah_equilibrium_node_samples(mesh::ToroidalAnnulusGrid{T}, equilibrium
     for J in CartesianIndices(psi)
         i, j = Tuple(J)
         sine = _tah_poloidal(mesh, j)[1]
-        z = _tah_equilibrium_height(T, mesh.elongation, mesh.r[i], sine, "node")
+        z = _tah_equilibrium_height(mesh, mesh.r[i], sine, "node")
         psi[J] = _tah_equilibrium_psi(equilibrium, Q(mesh.R[J]), Q(z))
         toroidal[J] = _tah_equilibrium_value(equilibrium.F, psi[J], "toroidal F flux")
     end
@@ -653,7 +651,7 @@ function load_toroidal_annulus_canonical!(
     marker = 0
     _tah_visit_load_points(mesh, layout) do point, geo, volume
         # The marker flux uses the same represented (R, Z) rule as the nodes.
-        height = _tah_equilibrium_height(T, mesh.elongation, geo.r, geo.trig[1], "marker")
+        height = _tah_equilibrium_height(mesh, geo.r, geo.trig[1], "marker")
         major = Q(geo.R)
         flux = _tah_equilibrium_psi(imported, major, Q(height), "marker")
         sine, cosine = _exact_unit_circle(geo.trig[3], geo.trig[4])

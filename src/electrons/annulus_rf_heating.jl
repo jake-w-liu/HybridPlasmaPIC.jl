@@ -42,7 +42,9 @@ function _tah_rf_geometry(mesh)
         tau = mesh.tau,
         dx = mesh.dx,
     )
-    return isone(mesh.elongation) ? geometry : merge(geometry, (; elongation = mesh.elongation))
+    isone(mesh.elongation) || (geometry = merge(geometry, (; elongation = mesh.elongation)))
+    _tah_shifted(mesh) || return geometry
+    return merge(geometry, (; Z0 = mesh.Z0, vertical_shift = mesh.vertical_shift))
 end
 
 function _tah_rf_config(heat)

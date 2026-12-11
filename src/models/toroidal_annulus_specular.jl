@@ -74,7 +74,8 @@ function _tah_specular_normal(mesh, point, velocity, radius)
     return ntuple(3) do d
         factor = d == 3 ? major : meridian
         scale = d == 3 ? vertical_scale : one(_CompositeQ)
-        _tah_specular_polynomial_product(factor, _CompositeQ[scale*point[d], scale*velocity[d]])
+        position = d == 3 ? point[d] - _tah_vertical_center(mesh, radius) : point[d]
+        _tah_specular_polynomial_product(factor, _CompositeQ[scale*position, scale*velocity[d]])
     end
 end
 

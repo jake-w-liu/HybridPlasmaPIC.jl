@@ -85,6 +85,14 @@ function toroidal_annulus_diagnostics(
         if !isone(mesh.elongation)
             geometry = merge(geometry, (; elongation = mesh.elongation))
         end
+        if _tah_shifted(mesh)
+            geometry = merge(
+                geometry,
+                (; elongation = mesh.elongation, Z0 = mesh.Z0, vertical_shift = mesh.vertical_shift),
+            )
+        end
+        # Vertical displacement leaves the integrated volume unchanged. The
+        # additional Jacobian term is proportional to sin(theta)*(R0+r*cos(theta)).
         nominal =
             Q(mesh.elongation) *
             Q(mesh.tau)^2 *

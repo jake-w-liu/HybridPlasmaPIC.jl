@@ -12,6 +12,8 @@ struct ToroidalAnnulusGrid{T,O}
     r_inner::T
     r_outer::T
     elongation::T
+    Z0::T
+    vertical_shift::T
     tau::T
     r::Vector{T}
     R::Matrix{T}
@@ -30,6 +32,8 @@ struct ToroidalAnnulusGrid{T,O}
         r_inner::T,
         r_outer::T,
         elongation::T,
+        Z0::T,
+        vertical_shift::T,
         tau::T,
         r::Vector{T},
         R::Matrix{T},
@@ -48,6 +52,8 @@ struct ToroidalAnnulusGrid{T,O}
             r_inner,
             r_outer,
             elongation,
+            Z0,
+            vertical_shift,
             tau,
             r,
             R,
@@ -90,14 +96,26 @@ function _tah_basis(mesh::ToroidalAnnulusGrid, I::CartesianIndex{3})
     return _tah_basis(su, cu, sv, cv)
 end
 
-function _tah_factors(tau, r, R, elongation)
+_tah_shifted(mesh) = !iszero(mesh.Z0) || !iszero(mesh.vertical_shift)
+_tah_orthogonal(mesh) = isone(mesh.elongation) && iszero(mesh.vertical_shift)
+
+function _tah_factors(tau, r, R, vertical_jacobian)
     Q = _exact_rational
     h = (one(_CompositeQ), Q(tau) * Q(r), Q(tau) * Q(R))
-    return h, Q(elongation) * prod(h)
+    return h, Q(vertical_jacobian) * prod(h)
 end
 
-_tah_metric(mesh::ToroidalAnnulusGrid, I::CartesianIndex{3}) =
-    _tah_factors(mesh.tau, mesh.r[I[1]], mesh.R[I[1], I[2]], mesh.elongation)
+function _tah_vertical_jacobian(mesh, sine)
+    kappa = _exact_rational(mesh.elongation)
+    iszero(mesh.vertical_shift) && return kappa
+    return kappa + _exact_rational(mesh.vertical_shift) * _exact_rational(sine)
+end
+
+function _tah_metric(mesh::ToroidalAnnulusGrid, I::CartesianIndex{3})
+    sine = _tah_poloidal(mesh, I[2])[1]
+    vertical = _tah_vertical_jacobian(mesh, sine)
+    return _tah_factors(mesh.tau, mesh.r[I[1]], mesh.R[I[1], I[2]], vertical)
+end
 
 function _tah_scale_direction(direction, scale, vertical)
     x, y, z = direction
@@ -107,28 +125,69 @@ end
 _tah_scale_frame(basis, scales, vertical) =
     map((direction, scale) -> _tah_scale_direction(direction, scale, vertical), basis, scales)
 
-_tah_primal(mesh, basis, h) = _tah_scale_frame(basis, h, _exact_rational(mesh.elongation))
-_tah_reciprocal(mesh, basis, h) =
-    _tah_scale_frame(basis, map(inv, h), inv(_exact_rational(mesh.elongation)))
+function _tah_primal(mesh, basis, h)
+    frame = _tah_scale_frame(basis, h, _exact_rational(mesh.elongation))
+    iszero(mesh.vertical_shift) && return frame
+    a, b, c = frame
+    return ((a[1], a[2], a[3] + _exact_rational(mesh.vertical_shift)), b, c)
+end
+
+function _tah_reciprocal(mesh, basis, h)
+    kappa = _exact_rational(mesh.elongation)
+    iszero(mesh.vertical_shift) && return _tah_scale_frame(basis, map(inv, h), inv(kappa))
+    sine, cosine = basis[1][3], basis[2][3]
+    ep = basis[3]
+    ex, ey = ep[2], -ep[1]
+    shift = _exact_rational(mesh.vertical_shift)
+    vertical = _tah_vertical_jacobian(mesh, sine)
+    radial_scale = kappa * cosine / vertical
+    poloidal_scale = -(kappa * sine + shift) / (h[2] * vertical)
+    return (
+        (ex * radial_scale, ey * radial_scale, sine / vertical),
+        (ex * poloidal_scale, ey * poloidal_scale, cosine / (h[2] * vertical)),
+        map(x -> x / h[3], ep),
+    )
+end
 
 _tah_transform(frame, coordinates) = ntuple(c -> sum(frame[d][c] * coordinates[d] for d = 1:3), 3)
 
 function _tah_metric_apply(mesh, I, h, values)
-    isone(mesh.elongation) && return ntuple(c -> h[c]^2 * values[c], 3)
+    _tah_orthogonal(mesh) && return ntuple(c -> h[c]^2 * values[c], 3)
     sine, cosine = _tah_poloidal(mesh, I[2])
-    elongation2 = _exact_rational(mesh.elongation)^2
-    rr = cosine^2 + elongation2 * sine^2
-    ru = h[2] * (elongation2 - 1) * sine * cosine
-    uu = h[2]^2 * (sine^2 + elongation2 * cosine^2)
+    kappa = _exact_rational(mesh.elongation)
+    dr_z = kappa * sine + _exact_rational(mesh.vertical_shift)
+    du_z = kappa * cosine
+    rr = cosine^2 + dr_z^2
+    ru = h[2] * (dr_z * du_z - sine * cosine)
+    uu = h[2]^2 * (sine^2 + du_z^2)
     return (rr * values[1] + ru * values[2], ru * values[1] + uu * values[2], h[3]^2 * values[3])
 end
 
 function _tah_area_vector(mesh, I)
-    _, J = _tah_metric(mesh, I)
     Q = _exact_rational
-    measure = J * Q(mesh.dx[2]) * Q(mesh.dx[3])
-    return _tah_scale_direction(_tah_basis(mesh, I)[1], measure, inv(Q(mesh.elongation)))
+    kappa = Q(mesh.elongation)
+    # The fixed-r tangents contain no radial center derivative. The shift
+    # factor in J cancels its reciprocal in J*grad(xi).
+    measure = kappa * Q(mesh.tau)^2 * Q(mesh.r[I[1]]) * Q(mesh.R[I[1], I[2]]) *
+              Q(mesh.dx[2]) * Q(mesh.dx[3])
+    return _tah_scale_direction(_tah_basis(mesh, I)[1], measure, inv(kappa))
 end
+
+function _tah_vertical_center(mesh, r)
+    axis = _exact_rational(mesh.Z0)
+    iszero(mesh.vertical_shift) && return axis
+    return axis + _exact_rational(mesh.vertical_shift) * _exact_rational(r)
+end
+
+function _tah_height(mesh, r, sine)
+    Q = _exact_rational
+    relative = Q(mesh.elongation) * Q(r) * Q(sine)
+    _tah_shifted(mesh) || return relative
+    return _tah_vertical_center(mesh, r) + relative
+end
+
+_tah_centered_vertical(mesh, z, r) =
+    (_exact_rational(z) - _tah_vertical_center(mesh, r)) / _exact_rational(mesh.elongation)
 
 function _tah_volume(
     mesh::ToroidalAnnulusGrid,
@@ -142,12 +201,14 @@ function _tah_volume(
 end
 
 """
-    ToroidalAnnulusGrid((Nr, Nu, Nv); R0, r_inner, r_outer, elongation=1, T=Float64)
+    ToroidalAnnulusGrid((Nr, Nu, Nv); R0, r_inner, r_outer, elongation=1, Z0=0,
+        vertical_shift=0, T=Float64)
 
 Nonsingular toroidal annulus with elliptical cross section, an SBP radial
-interval and periodic normalized turns. Positive vertical elongation scales
-the physical Z coordinate. Unit elongation selects the circular map.
-The logical orientation is sigma=-1.
+interval and periodic normalized turns. The vertical coordinate is
+`Z0 + r*(vertical_shift + elongation*sin(2π*u))`. Require
+`abs(vertical_shift) < elongation` so the shifted surfaces are nested and
+the logical orientation stays sigma=-1.
 """
 function ToroidalAnnulusGrid(
     n::NTuple{3,Integer};
@@ -155,6 +216,8 @@ function ToroidalAnnulusGrid(
     r_inner,
     r_outer,
     elongation = 1,
+    Z0 = 0,
+    vertical_shift = 0,
     T::Type = Float64,
 )
     T in (Float32, Float64) || throw(ArgumentError("toroidal annulus requires Float32 or Float64"))
@@ -165,6 +228,12 @@ function ToroidalAnnulusGrid(
     inner = _require_finite_positive_real("annular inner radius", r_inner, T)
     outer = _require_finite_positive_real("annular outer radius", r_outer, T)
     shape = _require_finite_positive_real("annular vertical elongation", elongation, T)
+    axis = _require_finite_real("annular vertical axis", Z0, T)
+    shift = _require_finite_real("annular vertical shift", vertical_shift, T)
+    (iszero(axis) == iszero(Z0)) && (iszero(shift) == iszero(vertical_shift)) ||
+        throw(ArgumentError("annular vertical axis and shift must survive conversion"))
+    abs(shift) < shape ||
+        throw(ArgumentError("annular absolute vertical shift must be below elongation"))
     inner < outer < major || throw(ArgumentError("require 0 < r_inner < r_outer < R0"))
     ell = _tah_round(
         T,
@@ -189,7 +258,7 @@ function ToroidalAnnulusGrid(
     for k in eachindex(sv)
         sv[k], cv[k] = _tah_trig(op.coordinates[3][k])
     end
-    directions = if isone(shape)
+    directions = if isone(shape) && iszero(shift)
         nothing
     else
         poloidal = _TahDirection[_exact_unit_circle(su[j], cu[j]) for j in eachindex(su)]
@@ -216,6 +285,8 @@ function ToroidalAnnulusGrid(
         inner,
         outer,
         shape,
+        axis,
+        shift,
         tau,
         r,
         R,
@@ -238,7 +309,9 @@ function _tah_geometry(mesh::ToroidalAnnulusGrid{T}) where {T}
         isequal(mesh.dx, mesh.op.dx) &&
         0 < mesh.r_inner < mesh.r_outer < mesh.R0 &&
         isfinite(mesh.elongation) &&
-        mesh.elongation > 0 &&
+        isfinite(mesh.Z0) &&
+        isfinite(mesh.vertical_shift) &&
+        abs(mesh.vertical_shift) < mesh.elongation &&
         isequal(mesh.tau, T(2pi)) &&
         isequal(
             mesh.L[1],
@@ -256,13 +329,14 @@ function _tah_geometry(mesh::ToroidalAnnulusGrid{T}) where {T}
         length(mesh.sv) == length(mesh.cv) == mesh.n[3] ||
         throw(DimensionMismatch("annular metric cache sizes changed"))
     directions = mesh._directions
-    isone(mesh.elongation) == (directions === nothing) ||
+    _tah_orthogonal(mesh) == (directions === nothing) ||
         throw(ArgumentError("annular angular cache differs from its geometry"))
     if directions !== nothing
         length(directions[1]) == mesh.n[2] && length(directions[2]) == mesh.n[3] ||
             throw(DimensionMismatch("annular shaped angular cache sizes changed"))
     end
     vertical = zero(T)
+    lower, upper = mesh.Z0, mesh.Z0
     for i in eachindex(mesh.r)
         expected = _tah_round(
             T,
@@ -280,6 +354,13 @@ function _tah_geometry(mesh::ToroidalAnnulusGrid{T}) where {T}
             )
             vertical < z || throw(ArgumentError("annular vertical radius nodes collapsed"))
             vertical = z
+        end
+        if _tah_shifted(mesh)
+            south = _tah_round(T, _tah_height(mesh, expected, -1), "annular lower extremum")
+            north = _tah_round(T, _tah_height(mesh, expected, 1), "annular upper extremum")
+            south < lower <= upper < north ||
+                throw(ArgumentError("annular shifted vertical extrema collapsed"))
+            lower, upper = south, north
         end
     end
     isequal(mesh.r[end], mesh.r_outer) || throw(ArgumentError("annular outer node changed"))
@@ -347,7 +428,7 @@ function _tah_point_geometry(mesh::ToroidalAnnulusGrid{T}, point) where {T}
         preserve_nonzero = true,
     )
     r > 0 && R > 0 || throw(ArgumentError("annular point is singular"))
-    h, J = _tah_factors(mesh.tau, r, R, mesh.elongation)
+    h, J = _tah_factors(mesh.tau, r, R, _tah_vertical_jacobian(mesh, su))
     basis = _tah_basis(su, cu, sv, cv)
     dual = _tah_reciprocal(mesh, basis, h)
     return (; r, R, J, dual, toroidal = basis[3], trig = (su, cu, sv, cv))
@@ -357,11 +438,12 @@ function _tah_cartesian_point(mesh, geometry)
     Q = _exact_rational
     su, cu, sv, cv = map(Q, geometry.trig)
     radius = Q(geometry.r)
-    if isone(mesh.elongation)
-        return _toroidal_cartesian_point(Q(mesh.R0), radius, su, cu, sv, cv)
+    if _tah_orthogonal(mesh)
+        x, y, z = _toroidal_cartesian_point(Q(mesh.R0), radius, su, cu, sv, cv)
+        return (x, y, z + Q(mesh.Z0))
     end
     major = Q(geometry.R)
-    return (major * cv, major * sv, Q(mesh.elongation) * radius * su)
+    return (major * cv, major * sv, _tah_height(mesh, radius, su))
 end
 
 function to_cartesian(mesh::ToroidalAnnulusGrid{T}, point::NTuple{3,Real}) where {T}
@@ -376,18 +458,30 @@ function _tah_compare_shaped_radius(base, cross2, target)
     return difference < 0 ? -1 : cmp(difference^2, cross2)
 end
 
+# The shifted meridional ellipses are nested. At any trial radius, compute
+# the sign of the level function without rounding sqrt(X² + Y²).
+function _tah_radius_level(mesh, major2, z)
+    Q = _exact_rational
+    R0, kappa = Q(mesh.R0), Q(mesh.elongation)
+    radial = major2 + R0^2
+    cross2 = 4 * R0^2 * major2
+    vertical = (Q(z) - Q(mesh.Z0)) / kappa
+    shift = Q(mesh.vertical_shift) / kappa
+    if iszero(shift)
+        base = radial + vertical^2
+        return radius -> _tah_compare_shaped_radius(base, cross2, radius)
+    end
+    return radius ->
+        _tah_compare_shaped_radius(radial + (vertical - shift * radius)^2, cross2, radius)
+end
+
 function _tah_shaped_meridian(mesh::ToroidalAnnulusGrid{T}, x, y, z, major) where {T}
     Q = _exact_rational
     R2, R0 = Q(x)^2 + Q(y)^2, Q(mesh.R0)
-    vertical = Q(z) / Q(mesh.elongation)
-    # r² = R² + R0² + (Z/κ)² - 2R0*sqrt(R²). Classify the
-    # original Cartesian sample without rounding that square root.
-    base = R2 + R0^2 + vertical^2
-    cross2 = 4 * R0^2 * R2
-    _tah_compare_shaped_radius(base, cross2, Q(mesh.r_inner)) >= 0 &&
-        _tah_compare_shaped_radius(base, cross2, Q(mesh.r_outer)) <= 0 ||
+    level = _tah_radius_level(mesh, R2, z)
+    level(Q(mesh.r_inner)) >= 0 && level(Q(mesh.r_outer)) <= 0 ||
         throw(ArgumentError("Cartesian point is outside the admitted shaped annulus"))
-    compare(n, e) = _tah_compare_shaped_radius(base, cross2, _exact_binary_scale(Q(n), Int(e)))
+    compare(n, e) = level(_exact_binary_scale(Q(n), Int(e)))
     lo, hi = exponent(mesh.r_inner), exponent(mesh.r_outer) + 1
     one_integer = BigInt(1)
     while hi - lo > 1
@@ -402,6 +496,7 @@ function _tah_shaped_meridian(mesh::ToroidalAnnulusGrid{T}, x, y, z, major) wher
     # The rationalized meridional component feeds only the angle. The radius
     # and its wall admission are rounded from the original nested root.
     radial = (R2 - R0^2) / (Q(major) + R0)
+    vertical = _tah_centered_vertical(mesh, z, radius)
     return radius,
     _tah_round(T, radial, "annular meridian R"),
     _tah_round(T, vertical, "annular meridian Z")
@@ -410,6 +505,9 @@ end
 function to_logical(mesh::ToroidalAnnulusGrid{T}, point::NTuple{3,Real}) where {T}
     _tah_geometry(mesh)
     x, y, z = ntuple(d -> _require_finite_real("annular Cartesian coordinate", point[d], T), 3)
+    if _tah_shifted(mesh)
+        return _tah_material_phase(mesh, map(_exact_rational, (x, y, z))).logical
+    end
     major = hypot(x, y)
     isfinite(major) && major > 0 ||
         throw(ArgumentError("Cartesian point has no admitted toroidal major radius"))

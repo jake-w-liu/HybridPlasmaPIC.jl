@@ -29,8 +29,9 @@ with `amplitude=true` itself. Precomputed histories must use the normalized
   a decreasing absorption history or a nonpositive major radius on an
   absorbing segment, is rejected.
 - Each positive increment of cumulative absorption between accepted samples is
-  placed at the segment midpoint `(R, Z)`. The logical radius and angle use
-  `R − R0` and `Z/kappa` for elongation `kappa`.
+  placed at the segment midpoint `(R, Z)`. The annulus inverse uses the
+  meridional components `R − R0` and
+  `(Z − Z0 − vertical_shift*r)/kappa` at logical minor radius `r`.
 - Midpoints inside the annulus are deposited by radial and poloidal CIC
   weights (exact partition of unity). Midpoints outside count toward
   `outside_power`.

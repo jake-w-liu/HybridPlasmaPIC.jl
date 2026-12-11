@@ -301,7 +301,7 @@ function _tah_prepare_fields!(st, stage, rate, h::T, rf_gain) where {T}
             else
                 # For a shaped contact the reciprocal radial direction is
                 # normal to the wall. Preserve the actual normal E component.
-                covariant = if face && !isone(mesh.elongation)
+                covariant = if face && !_tah_orthogonal(mesh)
                     _tah_dot(dual[1], electric) / _tah_dot(dual[1], dual[1])
                 else
                     _tah_dot(primal[c], electric)

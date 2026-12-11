@@ -21,10 +21,9 @@ function _tah_material_turn(::Type{T}, lateral, radial) where {T}
     return iszero(turn) ? zero(T) : turn
 end
 
-function _tah_material_offset(mesh::ToroidalAnnulusGrid{T}, base, cross2, inner) where {T}
+function _tah_material_offset(mesh::ToroidalAnnulusGrid{T}, level, inner) where {T}
     Q = _exact_rational
-    compare(n, e) =
-        _tah_compare_shaped_radius(base, cross2, inner + _exact_binary_scale(Q(n), Int(e)))
+    compare(n, e) = level(inner + _exact_binary_scale(Q(n), Int(e)))
     lo = Int128(exponent(nextfloat(zero(T)))) - 2
     # The exact annulus width lies strictly below twice its positive store.
     hi = Int128(exponent(mesh.L[1])) + 2
@@ -39,28 +38,29 @@ function _tah_material_offset(mesh::ToroidalAnnulusGrid{T}, base, cross2, inner)
     return _round_exact_comparison(T, lo, compare, false)
 end
 
+function _tah_radial_view(mesh::ToroidalAnnulusGrid{T}, level, low, high) where {T}
+    Q = _exact_rational
+    inner, outer = Q(mesh.r_inner), Q(mesh.r_outer)
+    iszero(low) && return (zero(T), :inner, inner)
+    iszero(high) && return (mesh.L[1], :outer, outer)
+    xi = _tah_material_offset(mesh, level, inner)
+    0 <= xi <= mesh.L[1] || throw(ArgumentError("annular material radial view is unrepresentable"))
+    return xi, :interior, clamp(inner + Q(xi), inner, outer)
+end
+
 function _tah_material_phase(mesh::ToroidalAnnulusGrid{T}, point) where {T}
     Q = _exact_rational
     all(isfinite, point) || throw(ArgumentError("annular material position must be finite"))
     x, y, z = point
     major2 = x^2 + y^2
-    R0, inner, outer, kappa = map(Q, (mesh.R0, mesh.r_inner, mesh.r_outer, mesh.elongation))
-    vertical = z / kappa
-    base = major2 + R0^2 + vertical^2
-    cross2 = 4 * R0^2 * major2
-    low = _tah_compare_shaped_radius(base, cross2, inner)
-    high = _tah_compare_shaped_radius(base, cross2, outer)
+    R0 = Q(mesh.R0)
+    level = _tah_radius_level(mesh, major2, z)
+    low, high = level(Q(mesh.r_inner)), level(Q(mesh.r_outer))
     low >= 0 && high <= 0 && major2 > 0 || throw(
         ArgumentError("annular material position starts outside the closed Cartesian annulus"),
     )
-    if iszero(low)
-        xi, wall = zero(T), :inner
-    elseif iszero(high)
-        xi, wall = mesh.L[1], :outer
-    else
-        xi, wall = _tah_material_offset(mesh, base, cross2, inner), :interior
-    end
-    0 <= xi <= mesh.L[1] || throw(ArgumentError("annular material radial view is unrepresentable"))
+    xi, wall, radius = _tah_radial_view(mesh, level, low, high)
+    vertical = _tah_centered_vertical(mesh, z, radius)
     # Rationalize R−R0 before approximating its positive denominator. Its
     # sign and range through a cancellation do not depend on the rounded root.
     major = _scaled_positive_rational_root(Float64, major2, RoundNearest)
@@ -88,7 +88,7 @@ function _tah_material_embed(mesh::ToroidalAnnulusGrid{T}, point) where {T}
     su, cu = _exact_unit_circle(_tah_trig(u)...)
     sv, cv = _exact_unit_circle(_tah_trig(v)...)
     R = Q(mesh.R0) + r * cu
-    return (R * cv, R * sv, Q(mesh.elongation) * r * su)
+    return (R * cv, R * sv, _tah_height(mesh, r, su))
 end
 
 """
