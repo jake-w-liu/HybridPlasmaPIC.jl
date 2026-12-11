@@ -460,8 +460,105 @@ end
     return map(x -> T(x * factor), vf)
 end
 
-# Other element types (BigFloat and generic AbstractFloat) keep the original native momentum
-# update at the ambient precision and rounding mode.
+_radiation_decay(exponent::AbstractFloat) = exp(exponent)
+
+# For x in (0, 1/2], the alternating series for exp(-x) gives an integer
+# enclosure on a dyadic lattice. Each term is enclosed before it is added
+# or subtracted, including the first omitted term.
+function _radiation_decay_interval(numerator, divisor, bits)
+    scale = BigInt(1) << bits
+    lower = upper = term_lower = term_upper = scale
+    k = 1
+    while true
+        denominator = divisor * k
+        term_lower = div(term_lower * numerator, denominator)
+        term_upper = cld(term_upper * numerator, denominator)
+        if isodd(k)
+            lower -= term_upper
+            upper -= term_lower
+        else
+            lower += term_lower
+            upper += term_upper
+        end
+        if isone(term_upper)
+            return isodd(k) ? (lower, min(upper + 1, scale)) : (lower - 1, min(upper, scale))
+        end
+        k += 1
+    end
+end
+
+function _radiation_decay_round(integer, scale, bits, emin, mode, raw_mode)
+    if ndigits(integer; base = 2) + scale < Int128(emin) - 1
+        return mode === RoundUp || mode === RoundFromZero ?
+               nextfloat(zero(BigFloat)) : zero(BigFloat)
+    end
+    result = BigFloat(0; precision = bits)
+    ccall(
+        (:mpfr_set_z_2exp, Base.MPFR.libmpfr),
+        Cint,
+        (Ref{BigFloat}, Ref{BigInt}, Clong, Base.MPFR.MPFRRoundingMode),
+        result,
+        integer,
+        Clong(scale),
+        raw_mode,
+    )
+    return result
+end
+
+function _radiation_decay(exponent::BigFloat)
+    iszero(exponent) && return one(BigFloat)
+    isnan(exponent) && return exponent
+    exponent < 0 || throw(ArgumentError("radiation decay exponent must be nonpositive"))
+    isinf(exponent) && return zero(BigFloat)
+
+    bits = precision(BigFloat)
+    mode = rounding(BigFloat)
+    raw_mode = Base.MPFR.rounding_raw(BigFloat)
+    emin = ccall((:mpfr_get_emin, Base.MPFR.libmpfr), Clong, ())
+    magnitude, power, _ = Base.decompose(exponent)
+    binade = Int128(ndigits(magnitude; base = 2) - 1) + power
+    if binade < -Int128(bits) - 2
+        # 1 - a < exp(-a) < 1. Here a is below half of the gap under one.
+        return mode === RoundDown || mode === RoundToZero ?
+               prevfloat(one(BigFloat)) : one(BigFloat)
+    end
+    cutoff = BigInt(max(Int128(0), 2 - Int128(emin)))
+    if _compare_scaled(magnitude, Int128(power), cutoff, Int128(0)) >= 0
+        # exp(-a) < 2^(-a) and 2^(emin-2) is half the smallest normal.
+        return mode === RoundUp || mode === RoundFromZero ?
+               nextfloat(zero(BigFloat)) : zero(BigFloat)
+    end
+
+    squarings = Int(max(0, binade + 2))
+    shift = Int128(power) - squarings
+    numerator = shift >= 0 ? magnitude << Int(shift) : magnitude
+    divisor = BigInt(1) << Int(max(0, -shift))
+    guard = squarings + ndigits(bits; base = 2) + 8
+    while true
+        width = Base.checked_add(bits, guard)
+        lower, upper = _radiation_decay_interval(numerator, divisor, width)
+        scale = -Int128(width)
+        for _ = 1:squarings
+            lower *= lower
+            upper *= upper
+            # Keep only the leading width bits while enclosing both squared
+            # endpoints. The binary exponent carries the full decay range.
+            skip = ndigits(upper; base = 2) - width
+            lower >>= skip
+            upper = cld(upper, BigInt(1) << skip)
+            scale = 2scale + skip
+        end
+        lo = _radiation_decay_round(lower, scale, bits, emin, mode, raw_mode)
+        hi = _radiation_decay_round(upper, scale, bits, emin, mode, raw_mode)
+        isequal(lo, hi) && return lo
+        # A nonzero dyadic exponent has a transcendental exponential, so it
+        # cannot land on one of the dyadic rounding boundaries.
+        guard = Base.checked_mul(2, guard)
+    end
+end
+
+# Non-IEEE element types retain the momentum update at ambient precision.
+# BigFloat attenuation uses the integer enclosure without MPFR's exp cache.
 function _radiation_reaction_generic!(
     ps::ParticleSet{D,T},
     Ex,
@@ -491,7 +588,7 @@ function _radiation_reaction_generic!(
         χ2 = (wx * wx + wy * wy + wz * wz) - (vE * vE) / c2 # radiation invariant
         χ2 > 0 || continue
         # dp/dt = F_rad = −K γ² χ² v = −(K γ χ²) p, so p decays by exactly exp(−K γ χ² dt)
-        s = γ * exp(-KT * γ * χ2 * dtT)
+        s = γ * _radiation_decay(-KT * γ * χ2 * dtT)
         px = s * ux
         py = s * uy
         pz = s * uz
@@ -540,8 +637,9 @@ increases. Results are normwise accurate: within a few ulps of `|v|` of the exac
 substep for the stored inputs. Particles whose native rounding bound or range fails
 are re-evaluated in a wider format or exponent-scaled double-double arithmetic; amplified
 invariant uncertainty is completed from the original operands with exact integers. Other
-element types such as `BigFloat` use the native momentum update at the ambient
-precision. Their velocity writes are staged: if a rounded output is outside the
+element types such as `BigFloat` use the momentum update at ambient precision.
+For `BigFloat`, an integer enclosure rounds the decay factor without calling
+MPFR`s cached exponential. Their velocity writes are staged: if a rounded output is outside the
 existing supported subluminal domain, `ArgumentError` is raised with the particle
 velocities unchanged. This uses three temporary velocity vectors. `K ≥ 0`, `dt ≥ 0`,
 `c > 0`; these parameters and `E, B` must remain finite in

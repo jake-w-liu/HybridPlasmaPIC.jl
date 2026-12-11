@@ -1,4 +1,4 @@
-/* Standalone MPFR shared-cache diagnostic. See docs/MPFR_UPSTREAM_REPORT.md.
+/* Standalone MPFR shared-cache diagnostic. See handoff/history/MPFR_UPSTREAM_REPORT.md.
  * A passing fresh process does not certify thread safety or correct rounding. */
 #include <math.h>
 #include <pthread.h>

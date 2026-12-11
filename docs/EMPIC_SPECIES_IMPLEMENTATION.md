@@ -290,8 +290,8 @@ transform or error policy.
   theorem for any schedule.
 - Spectral Nyquist null space and FFT conditioning apply to every continuity
   claim; see the range limits above.
-- Spectra outside the bounded-inverse policy, electrostatic and Gauss transform
-  range, and severe FFTW cancellation on arbitrary grids are open.
+- Severe FFT cancellation on arbitrary grids and wider-range replay in the
+  coupled controller are open.
 - These collections are periodic and CPU-resident. Nonperiodic boundaries and
   source growth under persistent schedules are not supported. Distributed
   EMPIC is covered in [DISTRIBUTED_EMPIC_IMPLEMENTATION.md](DISTRIBUTED_EMPIC_IMPLEMENTATION.md).

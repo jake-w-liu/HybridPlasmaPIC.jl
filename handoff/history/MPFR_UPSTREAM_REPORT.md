@@ -8,7 +8,9 @@ Current status is tracked in the [debug tracker](../../docs/DEEP_DEBUG_TRACKER.m
 - Stock Julia 1.12 and 1.13 runtimes bundle MPFR 4.2.2 with thread-local state
   and shared constant caches. Concurrent `BigFloat` transcendental evaluation
   (π, `log(2)`, and `log` through the cache) can return wrong values.
-- HybridPlasmaPIC adds no lock or workaround; hardware-float paths are unaffected.
+- Hardware-float radiation avoids these MPFR functions. The current candidate
+  also computes BigFloat radiation attenuation by integer enclosure. The
+  package leaves the loaded MPFR library and its cache configuration untouched.
 - Probe: `julia --startup-file=no --threads=4 tools/audit_mpfr_cache.jl`. Any
   wrong value exits nonzero. A pass does not certify thread safety.
 - An unmodified MPFR built with `--disable-shared-cache --enable-thread-safe`
