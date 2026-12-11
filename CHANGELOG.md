@@ -184,7 +184,9 @@ records which capabilities have test and CI evidence, and the
   neutral weight, momentum and lab energy. A homogeneous residence sink
   removes those quantities proportionally (schemas 35–40). In D1–3,
   `neutral_cells` gives each cell its own finite cold stock and donor drift,
-  with per-cell depletion and latest stochastic batch replay (25–28).
+  with per-cell depletion and latest stochastic batch replay (25–28). An
+  optional per-cell residence sink uses an exact accepted schedule clock and
+  separately reports removed mass, momentum and lab energy (41–44).
   [Ionization](docs/IONIZING_ELECTROSTATIC.md)
 
 #### Distributed and GPU solvers

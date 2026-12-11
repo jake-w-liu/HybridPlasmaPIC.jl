@@ -39,13 +39,13 @@ d = electrostatic_diagnostics(st, species)
 Supply `cross_section`, `E_iz`, `rng` and either `neutral_inventory` or
 `neutral_cells`. Optional keywords include
 `neutral_velocity`, `neutral_streams`, `neutral_thermal_energy`, `neutral_feed`,
-`neutral_exhaust`,
+`neutral_exhaust`, `neutral_cell_exhaust`,
 `impact_recoil`, `elastic_neutral`, `recombination`, `reuse_products`,
 and `residence_budget`.
 
 | Option | Cannot be combined with |
 |---|---|
-| `neutral_cells` | homogeneous stock, streams, nonzero global drift, feed or exhaust, thermal or impact recoil sources, elastic scattering, recombination, product reuse |
+| `neutral_cells` | homogeneous stock, streams, nonzero global drift, Maxwellian feed or exhaust, thermal or impact recoil sources, elastic scattering, recombination, product reuse |
 | `neutral_streams` | a nonzero `neutral_velocity`; `neutral_thermal_energy` |
 | `neutral_thermal_energy` | `neutral_streams`, `impact_recoil`, `recombination`, product reuse |
 | `impact_recoil` | `elastic_neutral`, `recombination`, product reuse |
@@ -144,6 +144,29 @@ intact. Primary traversal keeps its existing particle order. A positive
 represented event probability uses one draw from the source's Xoshiro stream.
 In D2 and D3, `neutral_cell_stock.cell_shape` gives the original grid shape
 for interpreting its flattened receipt arrays.
+
+Set `neutral_cell_exhaust` to one entry per cell in the same shape and order.
+Each entry can be `nothing`, a nonnegative constant frequency, or a schedule
+`(times = (...), rates = (...))` with at least two nonnegative knots. The rate
+interpolates linearly between knots and is zero outside. All-zero rates keep
+the original unforced source and checkpoint schema.
+
+The charged drift and reaction run first and use the opening neutral stock.
+For each cell, integrate the configured frequency over the accepted interval
+to obtain the dimensionless exposure `Λ`. The implicit first-order drain
+takes `W Λ/(1 + Λ)` from the remaining weight `W` after reaction, leaving
+`W / (1 + Λ)` in the cell. Both balances use exact arithmetic. A positive
+exposure drains the stock even when no primary reacts. A zero-duration call
+leaves the source phase intact. The drain changes only the donor stock for
+the next charged step.
+
+The schedule clock is the exact sum of represented accepted durations. It
+advances with the completed charged step, independently of rounding in the
+public simulation clock. `neutral_cell_stock.exhaust` reports the opening
+and closing elapsed times and the latest and cumulative removed weights by
+cell. Each receipt includes the associated lab-frame mass, momentum and
+kinetic energy summed over the fixed cell velocities. The reaction receipts
+report ionization debits separately.
 
 ### Evolving Maxwellian ionization reservoir
 
@@ -484,6 +507,7 @@ streams.
 | 27 | `:cold_cartesian_stock_post_drift` | prescribed cold D2/D3 cell stock |
 | 28 | `:tabulated_cold_cartesian_stock_post_drift` | prescribed cold D2/D3 cell stock, table |
 | 35–40 | `:maxwellian_bath_post_reaction_residence_exhaust_v1` | corresponding Maxwellian schemas 19–24 with exhaust |
+| 41–44 | `:cold_cell_stock_post_reaction_residence_exhaust_v1` | corresponding cell-stock schemas 25–28 with exhaust |
 
 Elastic (4, 5) and recombination (9–14) records wrap the applicable
 ionization record. Schemas 15–24 and 35–40 store the RNG state at the opening of the
@@ -501,17 +525,21 @@ The cell-stock restart binds the same ordered cell profile and reconstructs
 opening balances from birth target and weight history. It replays the latest
 active batch's Xoshiro selection, primary cooling and signed work, including
 batches with zero births. Newborn position, donor velocity, and carried phase
-are checked against that replay.
+are checked against that replay. Cell exhaust also checks the configured
+frequency in each cell, the latest accepted clock interval, the cumulative
+stock balance, and the drain following the replayed reaction. The saved
+opening stock and cumulative withdrawals support variable-step continuation.
+The record retains the latest drain interval and aggregate withdrawals from
+earlier intervals.
 
 ## Scope
 
-Not supported: recoil returned to the evolving bath; a Maxwellian bath
-combined with streams, finite-mass recoil or recombination; continuous
-Maxwellian targets for the other source types; local (cell-resolved)
-prescribed stock in D2 and D3; spatial neutral transport, feed or thermal
-closure for prescribed cell stock; calibrated differential secondary spectra;
-electromagnetic current; multirate integration;
-accelerators; MPI.
+Open source work includes recoil returned to the evolving bath, composition
+of the Maxwellian bath with streams, finite-mass recoil or recombination,
+and continuous Maxwellian targets for the other source types. Prescribed
+cell stock still needs spatial neutral transport, feed and thermal closure.
+Calibrated differential secondary spectra, electromagnetic current,
+multirate integration, accelerators and MPI remain open.
 
 ## Tests
 

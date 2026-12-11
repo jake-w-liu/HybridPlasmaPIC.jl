@@ -264,7 +264,8 @@ function _ionizing_es_publish_product_update!(update)
 end
 
 _ionizing_es_remaining_neutral(st, ::Nothing, time = st.time) =
-    _ionizing_es_neutral_supply(st, time) - st.total.neutral
+    _ionizing_es_neutral_supply(st, time) - st.total.neutral -
+    _ionizing_es_cell_total_removed(st.neutral_streams)
 _ionizing_es_remaining_neutral(st, stock::_IonizingESProductStock, time = st.time) =
     sum(stock.available; init = zero(_IonizingESQ))
 
