@@ -311,6 +311,7 @@ pairs) can be active. Options:
 |---|---|
 | `pair_collision_weighting` | `:equal` (default, equal weights within each population) or `:weighted` |
 | `pair_collision_populations` | `nothing` for same-population pairs or `(i, j)` for one cross-population channel |
+| `pair_collision_channels` | Ordered tuple or vector of `(populations=(i, j), rate=ν)` records for disjoint coupled ring exchanges |
 | `pair_collision_law` | `:default`, `:mirror_thermal` (mirror guides), `:fixed_ring_parallel` or `:coupled_ring_parallel` (electromagnetic) |
 
 ```julia
@@ -557,6 +558,47 @@ Schema 24 binds the selected populations and rate and replays the sweep
 from its opening canonical phase and Xoshiro state. A declared zero cross
 rate disables the source and uses the ordinary electromagnetic schema.
 
+### Ordered disjoint coupled channels
+
+```julia
+simulation = SlabGyrokineticPIC(g, [ions1, electrons1, ions2, electrons2];
+    B0=1, permittivity=1, permeability=1, collision_rng=Xoshiro(38),
+    pair_collision_law=:coupled_ring_parallel,
+    pair_collision_channels=((populations=(1, 2), rate=0.25),
+                             (populations=(3, 4), rate=0.5)))
+```
+
+Each active population belongs to at most one declared cross channel.
+The two indices in a channel are ordered by population index. The declaration
+order of active channels determines their matching draws. Zero-rate entries
+claim no populations and consume no draws. An optional scalar
+`pair_collision_rate` pairs the unlisted populations internally using
+`pair_collision_weighting`. Supply `pair_collision_populations` for the
+single-channel selector or use the channel list for the ordered sweep.
+
+Each cross channel independently matches its positive-weight, positive-`mu`
+markers in common cells. The combined set of disjoint pairs is shuffled as
+one sweep. An eligible pair is drawn with its channel's
+`(1 - exp(-2νh))/2` probability, and each accepted pair updates the Ampère
+field before the next proposal. Matching uses positions and magnetic
+moments, which stay fixed throughout the sweep. Consequently a permutation
+and its reverse have the same scheduling probability, and each admitted
+pair passes the same represented forward and reverse gates at the two
+complete field states.
+
+`last_pair_collision.total` and `.same_population` report accepted, sampled
+and rejected counts, signed kinetic and magnetic work, mechanical impulse
+and the represented energy bound. `last_pair_collision.cross_population`
+provides the same receipt under each cross channel's indices. A channel
+with no sampled pairs has a zero receipt. The per-channel changes reconcile
+exactly to the measured change over the combined sweep.
+
+Schema 25 binds the ordered active channel table, scalar rate and its
+weighting. Raw and archive replay reconstruct the sweep from its opening
+canonical rows and Xoshiro state and verify its complete endpoint field,
+canonical velocity and per-channel work. An all-zero table uses the
+corresponding ordinary or legacy single-channel schema and draw sequence.
+
 ## Diagnostics and restart
 
 `slab_gyrokinetic_diagnostics` reports exact number and charge inventories,
@@ -589,6 +631,7 @@ configuration:
 | 22 | Adiabatic electrons with signed gyrocentres and positive net charge |
 | 23 | Electromagnetic coupled finite-Larmor parallel pair exchange |
 | 24 | Electromagnetic coupled finite-Larmor exchange between two populations |
+| 25 | Electromagnetic coupled finite-Larmor exchange with an ordered disjoint cross-channel table |
 
 A checkpoint stores every population, `phi`, `rho_gc`, the clock, last report
 and the fixed configuration (plus `A∥`, canonical velocities and receipts for
@@ -596,7 +639,7 @@ electromagnetic runs, and the Xoshiro state and collision receipt for
 stochastic runs). The destination must match configuration, species order and
 fixed charges, masses and weights. Restore re-deposits charge, re-checks the
 saved fields against the same field, gauge and electron gates, and restores
-them verbatim. Electromagnetic pair schemas (16–18 and 23–24) replay the saved
+them verbatim. Electromagnetic pair schemas (16–18 and 23–25) replay the saved
 source from its opening state and verify the result. Stochastic
 restores require the same Julia version, word size, architecture and kernel.
 Nothing is published until all checks pass.
@@ -628,9 +671,11 @@ electromagnetic slab and the other pair laws have no focused physics tests yet
 schema 20 continuation checks. Maxwellian FLR awaits independent Bessel,
 modal and energy references and schema 21 continuation checks. The coupled
 ring law still needs a direct unequal-row root reference, acceptance-rate and
-work-bound measurements in both precisions, and schema 23–24 raw/archive
+work-bound measurements in both precisions, and schema 23–25 raw/archive
 continuation with accepted and rejected draws. A separate interspecies
-reference should exercise unequal charges, masses, and weights.
+reference should exercise unequal charges, masses and weights. The channel
+table needs a combined-field reference with accepted, rejected, and
+unsampled channels in the same sweep.
 Open physics work includes kinetic dispersion
 and finite-Larmor Alfvén references, RK
 truncation-order and refinement studies, independent-code comparison (e.g.

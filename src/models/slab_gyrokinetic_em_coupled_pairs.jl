@@ -186,6 +186,7 @@ function _sg_em_coupled_intrapopulation_pairs(st, stage, work)
     rng = work.trial_rng
     pairs = NTuple{3,Int}[]
     for (k, population) in enumerate(st.owners)
+        _sg_ring_listed(work.channels, k) && continue
         order = _sg_pair_cell!(
             work.cells, work.order, stage[k].X, population.weight, st.g.n,
             work.inverse_cell_length, st._mu[k],
@@ -208,7 +209,7 @@ function _sg_em_coupled_cross_pairs(st, stage, work, populations)
     ka, kb = populations
     pairs = NTuple{4,Int}[]
     separate = length(st.owners[ka].weight)
-    ranges = (1:separate, (separate+1):length(work.cells))
+    ranges = (1:separate, (separate+1):(separate+length(st.owners[kb].weight)))
     cells_a, cells_b = map(range -> view(work.cells, range), ranges)
     order_a, order_b = map(populations, ranges) do k, range
         _sg_pair_cell!(
@@ -243,6 +244,18 @@ end
 _sg_em_coupled_indices(pair::NTuple{3,Int}) = (pair[1], pair[2], pair[1], pair[3])
 _sg_em_coupled_indices(pair::NTuple{4,Int}) = pair
 
+function _sg_em_coupled_draw!(st, stage, current, accepted_apar, indices)
+    em = st.electromagnetic
+    proposed = _sg_em_coupled_proposal!(st, stage, current, indices...)
+    if proposed === nothing
+        copyto!(em.trial_apar, accepted_apar)
+        _sg_em_project!(em.projected, em.trial_apar)
+        return current, nothing
+    end
+    copyto!(accepted_apar, em.trial_apar)
+    return proposed
+end
+
 function _sg_em_coupled_ring_pairs!(st, stage, work, probability)
     rng = work.trial_rng
     em = st.electromagnetic
@@ -262,20 +275,82 @@ function _sg_em_coupled_ring_pairs!(st, stage, work, probability)
     for pair in pairs
         rand(rng, typeof(probability)) < probability || continue
         sampled = Base.checked_add(sampled, 1)
-        proposed = _sg_em_coupled_proposal!(st, stage, current, _sg_em_coupled_indices(pair)...)
-        if proposed === nothing
+        current, work_bound = _sg_em_coupled_draw!(
+            st, stage, current, accepted_apar, _sg_em_coupled_indices(pair),
+        )
+        if work_bound === nothing
             rejected = Base.checked_add(rejected, 1)
-            copyto!(em.trial_apar, accepted_apar)
-            _sg_em_project!(em.projected, em.trial_apar)
         else
             accepted = Base.checked_add(accepted, 1)
-            current, work_bound = proposed
             bound += work_bound
-            copyto!(accepted_apar, em.trial_apar)
         end
     end
     return _SlabCoupledRingParallelPairReport(
         (0, accepted), current.kinetic - opening.kinetic, current.magnetic - opening.magnetic,
         current.momentum - opening.momentum, bound, sampled, rejected,
     )
+end
+
+function _sg_ring_record_draw(ledger, opening, ending, bound)
+    sampled = Base.checked_add(ledger.sampled, 1)
+    if bound === nothing
+        return merge(ledger, (; sampled, rejected = Base.checked_add(ledger.rejected, 1)))
+    end
+    return merge(
+        ledger,
+        (
+            sampled = sampled,
+            accepted = Base.checked_add(ledger.accepted, 1),
+            kinetic_energy_change = ledger.kinetic_energy_change + ending.kinetic - opening.kinetic,
+            field_energy_change = ledger.field_energy_change + ending.magnetic - opening.magnetic,
+            mechanical_parallel_impulse = ledger.mechanical_parallel_impulse + ending.momentum - opening.momentum,
+            energy_work_bound = ledger.energy_work_bound + bound,
+        ),
+    )
+end
+
+function _sg_em_coupled_channel_pairs!(st, stage, work::_SlabPairRelaxation{T}, h) where {T}
+    rng = work.trial_rng
+    opening = _sg_em_coupled_state!(st, stage)
+    current = opening
+    accepted_apar = copy(st.electromagnetic.trial_apar)
+    schedule = NTuple{5,Int}[]
+    probabilities = T[zero(T)]
+    if _stored_positive(work.rate)
+        probabilities[1] = _sg_ring_probability(T, work.rate, h)
+        for pair in _sg_em_coupled_intrapopulation_pairs(st, stage, work)
+            push!(schedule, (_sg_em_coupled_indices(pair)..., 1))
+        end
+    end
+    for (i, channel) in enumerate(work.channels)
+        push!(probabilities, _sg_ring_probability(T, channel.rate, h))
+        for pair in _sg_em_coupled_cross_pairs(st, stage, work, channel.populations)
+            push!(schedule, (pair..., i + 1))
+        end
+    end
+    # Eligibility depends only on the fixed phase positions and moments.
+    # Across all channels the uniform permutation has the same probability
+    # as its reverse, even though each pair shares the global Ampère field.
+    Random.shuffle!(rng, schedule)
+    scopes = fill(_sg_ring_zero_ledger(), length(probabilities))
+    for (ka, a, kb, b, scope) in schedule
+        rand(rng, T) < probabilities[scope] || continue
+        before = current
+        current, bound = _sg_em_coupled_draw!(st, stage, before, accepted_apar, (ka, a, kb, b))
+        scopes[scope] = _sg_ring_record_draw(scopes[scope], before, current, bound)
+    end
+    report = _sg_ring_channel_report(work.channels, Tuple(scopes))
+    total = report.total
+    total.kinetic_energy_change == current.kinetic - opening.kinetic &&
+        total.field_energy_change == current.magnetic - opening.magnetic &&
+        total.mechanical_parallel_impulse == current.momentum - opening.momentum ||
+        throw(ArgumentError("coupled gyrocentre channel receipts do not reconcile"))
+    return report
+end
+
+function _sg_em_coupled_ring_step!(st, stage, work::_SlabPairRelaxation{T}, h) where {T}
+    if isempty(work.channels)
+        return _sg_em_coupled_ring_pairs!(st, stage, work, _sg_collision_law(T, work, h))
+    end
+    return _sg_em_coupled_channel_pairs!(st, stage, work, h)
 end

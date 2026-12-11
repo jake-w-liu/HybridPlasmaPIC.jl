@@ -75,6 +75,56 @@ struct _SlabCoupledRingParallelPairReport
     rejected_pairs::Int
 end
 
+const _SlabRingChannel{T} = @NamedTuple{populations::NTuple{2,Int}, rate::T}
+const _SlabRingChannelLedger = @NamedTuple{
+    accepted::Int,
+    sampled::Int,
+    rejected::Int,
+    kinetic_energy_change::_SlabPitchQ,
+    field_energy_change::_SlabPitchQ,
+    mechanical_parallel_impulse::_SlabPitchQ,
+    energy_work_bound::_SlabPitchQ,
+}
+const _SlabRingCrossReceipt = @NamedTuple{
+    populations::NTuple{2,Int}, work::_SlabRingChannelLedger,
+}
+
+struct _SlabCoupledRingChannelReport
+    total::_SlabRingChannelLedger
+    same_population::_SlabRingChannelLedger
+    cross_population::Tuple{Vararg{_SlabRingCrossReceipt}}
+end
+
+function _sg_ring_zero_ledger()
+    z = zero(_SlabPitchQ)
+    return _SlabRingChannelLedger((0, 0, 0, z, z, z, z))
+end
+
+function _sg_ring_channel_report(channels, scopes)
+    same, cross = first(scopes), Base.tail(scopes)
+    total = foldl(cross; init = same) do a, b
+        _SlabRingChannelLedger((
+            Base.checked_add(a.accepted, b.accepted),
+            Base.checked_add(a.sampled, b.sampled),
+            Base.checked_add(a.rejected, b.rejected),
+            a.kinetic_energy_change + b.kinetic_energy_change,
+            a.field_energy_change + b.field_energy_change,
+            a.mechanical_parallel_impulse + b.mechanical_parallel_impulse,
+            a.energy_work_bound + b.energy_work_bound,
+        ))
+    end
+    cross_receipts = map((channel, work) -> (; channel.populations, work), channels, cross)
+    return _SlabCoupledRingChannelReport(total, same, cross_receipts)
+end
+
+function _sg_ring_zero_channel_report(channels)
+    zero_work = _sg_ring_zero_ledger()
+    return _sg_ring_channel_report(channels, (zero_work, map(_ -> zero_work, channels)...))
+end
+
+_sg_ring_work_report(report::_SlabCoupledRingParallelPairReport) = report
+_sg_ring_work_report(report::_SlabCoupledRingChannelReport) = report.total
+
 struct _SlabEMPairInputs{T}
     X::Vector{NTuple{3,Vector{T}}}
     mu::Vector{Vector{T}}
@@ -95,6 +145,7 @@ struct _SlabPairRelaxation{T,R,W}
     weighted::Bool
     thermal::Bool
     populations::Union{Nothing,NTuple{2,Int}}
+    channels::Tuple{Vararg{_SlabRingChannel{T}}}
     rng::Random.Xoshiro
     trial_rng::Random.Xoshiro
     mu::Vector{Vector{T}}
@@ -110,6 +161,7 @@ struct _SlabPairRelaxation{T,R,W}
         weighted::Bool,
         thermal::Bool,
         populations::Union{Nothing,NTuple{2,Int}},
+        channels::Tuple{Vararg{_SlabRingChannel{T}}},
         rng::Random.Xoshiro,
         trial_rng::Random.Xoshiro,
         mu::Vector{Vector{T}},
@@ -125,6 +177,7 @@ struct _SlabPairRelaxation{T,R,W}
             weighted,
             thermal,
             populations,
+            channels,
             rng,
             trial_rng,
             mu,
@@ -142,7 +195,7 @@ _sg_parallel_em_pairs(::Nothing) = false
 _sg_parallel_em_pairs(pair::_SlabPairRelaxation) = pair.opening isa _SlabEMParallelPairInputs
 _sg_coupled_em_pairs(::Nothing) = false
 _sg_coupled_em_pairs(::_SlabPairRelaxation{T,R}) where {T,R} =
-    R === _SlabCoupledRingParallelPairReport
+    R === _SlabCoupledRingParallelPairReport || R === _SlabCoupledRingChannelReport
 
 _sg_zero_pair_report(::Type{_SlabPairReport}) =
     _SlabPairReport((0, 0), zero(_SlabPitchQ), zero(_SlabPitchQ), zero(_SlabPitchQ))
@@ -162,6 +215,8 @@ _sg_zero_pair_report(::Type{_SlabMirrorPairReport}) = _SlabMirrorPairReport(
     zero(_SlabPitchQ),
 )
 _sg_zero_collision_report(::_SlabPairRelaxation{T,R}) where {T,R} = _sg_zero_pair_report(R)
+_sg_zero_collision_report(pair::_SlabPairRelaxation{T,_SlabCoupledRingChannelReport}) where {T} =
+    _sg_ring_zero_channel_report(pair.channels)
 
 function _sg_pair_population_indices(
     selection::Tuple{Integer,Integer}, owners; require_weights = true,
@@ -181,6 +236,43 @@ _sg_pair_workspace_length(counts, ::Nothing) = maximum(counts)
 _sg_pair_workspace_length(counts, populations::NTuple{2,Int}) =
     Base.checked_add(counts[populations[1]], counts[populations[2]])
 
+function _sg_pair_workspace_length(counts, populations, channels)
+    count = _sg_pair_workspace_length(counts, populations)
+    for channel in channels
+        count = max(count, _sg_pair_workspace_length(counts, channel.populations))
+    end
+    return count
+end
+
+_sg_ring_listed(channels, k) = any(channel -> k in channel.populations, channels)
+
+function _sg_ring_channels(::Type{T}, declarations, owners) where {T}
+    declarations isa Union{Tuple,AbstractVector} ||
+        throw(ArgumentError("gyrocentre pair channels must be an ordered tuple or vector"))
+    isempty(declarations) && return ()
+    channels = _SlabRingChannel{T}[]
+    selected = Set{Int}()
+    for channel in declarations
+        channel isa NamedTuple && length(channel) == 2 &&
+            haskey(channel, :populations) && haskey(channel, :rate) &&
+            channel.populations isa Tuple{Integer,Integer} && channel.rate isa Real ||
+            throw(ArgumentError("each gyrocentre pair channel requires populations=(i,j) and rate"))
+        rate = _require_finite_nonnegative_real("gyrocentre pair channel rate", channel.rate, T)
+        (iszero(channel.rate) || _stored_positive(rate)) ||
+            throw(ArgumentError("positive gyrocentre pair channel rate underflowed"))
+        pair = _sg_pair_population_indices(
+            channel.populations, owners; require_weights = !iszero(rate),
+        )
+        iszero(rate) && continue
+        populations = minmax(pair...)
+        any(k -> k in selected, populations) &&
+            throw(ArgumentError("active gyrocentre pair channels must have disjoint populations"))
+        union!(selected, populations)
+        push!(channels, (; populations, rate))
+    end
+    return Tuple(channels)
+end
+
 function _sg_pair_setup(
     ::Type{T},
     rate,
@@ -191,14 +283,22 @@ function _sg_pair_setup(
     mirror,
     weighted::Bool,
     selection,
+    channels,
     fixed_canonical::Bool,
     parallel_exchange::Bool,
     coupled_exchange::Bool,
     thermal::Bool,
 ) where {T}
-    isfinite(rate) && _stored_positive(rate) ||
-        throw(ArgumentError("gyrocentre pair collision rate must be finite and positive"))
-    stored = _require_finite_positive_real("gyrocentre pair collision rate", rate, T)
+    stored = if isempty(channels)
+        isfinite(rate) && _stored_positive(rate) ||
+            throw(ArgumentError("gyrocentre pair collision rate must be finite and positive"))
+        _require_finite_positive_real("gyrocentre pair collision rate", rate, T)
+    else
+        value = _require_finite_nonnegative_real("gyrocentre same-population pair rate", rate, T)
+        (iszero(rate) || _stored_positive(value)) ||
+            throw(ArgumentError("positive gyrocentre same-population pair rate underflowed"))
+        value
+    end
     rng isa Random.Xoshiro ||
         throw(ArgumentError("active gyrocentre pair relaxation requires an explicit Xoshiro"))
     _validate_collisional_rng(rng)
@@ -206,8 +306,9 @@ function _sg_pair_setup(
     if coupled_exchange && populations !== nothing
         populations = minmax(populations...)
     end
-    if !weighted && populations === nothing
-        for population in owners
+    if !weighted && populations === nothing && !iszero(stored)
+        for (k, population) in enumerate(owners)
+            _sg_ring_listed(channels, k) && continue
             first_positive = findfirst(_stored_positive, population.weight)
             first_positive === nothing && continue
             weight = population.weight[first_positive]
@@ -218,20 +319,21 @@ function _sg_pair_setup(
             )
         end
     end
-    count = _sg_pair_workspace_length(counts, populations)
+    count = _sg_pair_workspace_length(counts, populations, channels)
     inverse_cell_length = map((n, length) -> n / _exact_rational(length), g.n, g.L)
     # The mirror thermal law relaxes parallel velocities with the shared receipt.
     perpendicular = (mirror !== nothing && !thermal) || fixed_canonical
-    report_type = if coupled_exchange
-        _SlabCoupledRingParallelPairReport
+    report = if !isempty(channels)
+        _sg_ring_zero_channel_report(channels)
+    elseif coupled_exchange
+        _sg_zero_pair_report(_SlabCoupledRingParallelPairReport)
     elseif parallel_exchange && weighted
-        _SlabWeightedParallelPairReport
+        _sg_zero_pair_report(_SlabWeightedParallelPairReport)
     elseif perpendicular
-        _SlabMirrorPairReport
+        _sg_zero_pair_report(_SlabMirrorPairReport)
     else
-        _SlabPairReport
+        _sg_zero_pair_report(_SlabPairReport)
     end
-    report = _sg_zero_pair_report(report_type)
     opening = if parallel_exchange
         _SlabEMParallelPairInputs([zeros(T, n) for n in counts], deepcopy(rng))
     elseif fixed_canonical
@@ -248,6 +350,7 @@ function _sg_pair_setup(
         weighted,
         thermal,
         populations,
+        channels,
         deepcopy(rng),
         deepcopy(rng),
         [zeros(T, n) for n in counts],
@@ -260,15 +363,19 @@ function _sg_pair_setup(
     )
 end
 
+function _sg_ring_probability(::Type{T}, rate, h) where {T}
+    rate_time = _exact_rational(rate) * _exact_rational(h)
+    probability = -expm1(-_from_exact(T, 2rate_time)) / 2
+    0 < probability <= 1 ||
+        throw(ArgumentError("gyrocentre ring exchange probability is not representable"))
+    return probability
+end
+
 function _sg_collision_law(::Type{T}, work::_SlabPairRelaxation, h) where {T}
+    # The exchange is an involution, so sample the odd Poisson events.
+    _sg_parallel_em_pairs(work) && return _sg_ring_probability(T, work.rate, h)
     rate_time = _exact_rational(work.rate) * _exact_rational(h)
-    probability = if _sg_parallel_em_pairs(work)
-        # The reversible exchange proposal is an involution. Draw the
-        # probability that the rate-time Poisson count is odd.
-        -expm1(-_from_exact(T, 2rate_time)) / 2
-    else
-        -expm1(-_from_exact(T, rate_time / 2))
-    end
+    probability = -expm1(-_from_exact(T, rate_time / 2))
     0 < probability <= 1 ||
         throw(ArgumentError("gyrocentre pair relaxation probability is not representable"))
     return probability

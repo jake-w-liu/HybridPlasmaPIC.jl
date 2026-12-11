@@ -241,6 +241,7 @@ include("slab_gyrokinetic_em_coupled_pairs.jl")
                       field_rtol=sqrt(eps(T)), field_atol=0,
                       pitch_collision_rate=0, pair_collision_rate=0, pair_collision_weighting=:equal,
                       pair_collision_populations=nothing, collision_rng=nothing,
+                      pair_collision_channels=(),
                       pair_collision_law=:default,
                       mirror_amplitude=0, mirror_y_amplitude=0,
                       mirror_modes=(1,1), mirror_phase_turns=(0,0),
@@ -271,6 +272,9 @@ canonical momentum and checks the energy and reverse root of each proposed
 exchange using the self-consistent parallel vector potential.
 With `pair_collision_populations=(i, j)` it exchanges between those two
 populations using each marker's charge, mass and weight.
+Use `pair_collision_channels=((populations=(i,j), rate=nu), ...)` for ordered
+disjoint cross-population channels. The scalar rate then pairs unlisted
+populations within themselves.
 The weighted option also allows unequal positive weights within a population
 in the other constant and mirror guide pair laws. In the electrostatic slab,
 `pair_collision_populations=(i, j)` selects one interspecies law with a positive
@@ -612,7 +616,7 @@ function _sg_geometry(st)
     end
     pair = st.pair
     if pair !== nothing
-        pair_count = _sg_pair_workspace_length(st._counts, pair.populations)
+        pair_count = _sg_pair_workspace_length(st._counts, pair.populations, pair.channels)
         length(pair.cells) == length(pair.order) == pair_count ||
             throw(DimensionMismatch("gyrokinetic pair grouping workspace geometry changed"))
         opening = pair.opening
@@ -714,6 +718,7 @@ function SlabGyrokineticPIC(
     pair_collision_rate::Real = zero(T),
     pair_collision_weighting::Symbol = :equal,
     pair_collision_populations::Union{Nothing,Tuple{Integer,Integer}} = nothing,
+    pair_collision_channels = (),
     pair_collision_law::Symbol = :default,
     collision_rng = nothing,
     mirror_amplitude::Real = zero(T),
@@ -808,8 +813,14 @@ function SlabGyrokineticPIC(
     )
     coupled_exchange = pair_collision_law === :coupled_ring_parallel
     parallel_exchange = pair_collision_law === :fixed_ring_parallel || coupled_exchange
+    channels = _sg_ring_channels(T, pair_collision_channels, owners)
+    active_channels = !isempty(channels)
+    (!active_channels || (coupled_exchange && pair_collision_populations === nothing)) ||
+        throw(ArgumentError("active pair channels require the coupled ring law and a dedicated channel list"))
     cross_exchange = coupled_exchange && pair_collision_populations !== nothing
     disabled_cross = cross_exchange && iszero(pair_collision_rate)
+    disabled_channels = coupled_exchange && iszero(pair_collision_rate) && !active_channels &&
+                        !isempty(pair_collision_channels)
     thermal_pair = pair_collision_law === :mirror_thermal
     if thermal_pair
         !iszero(pair_collision_rate) && mirror !== nothing && permeability === nothing || throw(
@@ -819,7 +830,7 @@ function SlabGyrokineticPIC(
         )
     end
     if parallel_exchange
-        (!iszero(pair_collision_rate) || disabled_cross) &&
+        (!iszero(pair_collision_rate) || disabled_cross || active_channels || disabled_channels) &&
             permeability !== nothing &&
             !zero_larmor || throw(
             ArgumentError(
@@ -830,7 +841,7 @@ function SlabGyrokineticPIC(
             throw(ArgumentError("fixed-ring parallel exchange requires same-population pairs"))
     end
     weighted_pair &&
-        iszero(pair_collision_rate) && !disabled_cross &&
+        iszero(pair_collision_rate) && !disabled_cross && !active_channels && !disabled_channels &&
         throw(ArgumentError("weighted gyrocentre pairs require a positive pair collision rate"))
     if pair_collision_populations !== nothing
         iszero(pair_collision_rate) && !disabled_cross &&
@@ -841,7 +852,7 @@ function SlabGyrokineticPIC(
         disabled_cross &&
             _sg_pair_population_indices(pair_collision_populations, owners; require_weights = false)
     end
-    pitch, pair = if iszero(pair_collision_rate)
+    pitch, pair = if iszero(pair_collision_rate) && !active_channels
         _sg_pitch_setup(T, pitch_collision_rate, collision_rng, counts), nothing
     else
         iszero(pitch_collision_rate) ||
@@ -864,6 +875,7 @@ function SlabGyrokineticPIC(
             mirror,
             weighted_pair,
             pair_collision_populations,
+            channels,
             zero_larmor,
             parallel_exchange,
             coupled_exchange,
@@ -2433,11 +2445,11 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
             for k in eachindex(w.old)
                 copyto!(w.old[k].vpar, w.endpoint[k].vpar)
             end
-            probability = _sg_collision_law(T, active, h)
             em_phase = em::_SlabGyroEM{T}
             receipt = if coupled_parallel
-                _sg_em_coupled_ring_pairs!(st, w.endpoint, active, probability)
+                _sg_em_coupled_ring_step!(st, w.endpoint, active, h)
             else
+                probability = _sg_collision_law(T, active, h)
                 weighted_parallel && _sg_em_parallel_pair_opening!(em_phase, st, w.endpoint)
                 _sg_parallel_ring_pairs!(
                     em_phase, st.owners, st._mu, w.endpoint, active, probability,
@@ -2664,7 +2676,7 @@ function slab_gyrokinetic_diagnostics(st::SlabGyrokineticPIC{T}, populations = s
         end
         if _sg_coupled_em_pairs(pair)
             energy = em.energy[]::_SlabEMEnergy
-            receipt = pair.report[]
+            receipt = _sg_ring_work_report(pair.report[])
             work = receipt.kinetic_energy_change + receipt.field_energy_change
             diagnostics = merge(
                 diagnostics,
@@ -2725,6 +2737,9 @@ function slab_gyrokinetic_diagnostics(st::SlabGyrokineticPIC{T}, populations = s
             diagnostics = merge(diagnostics, _sg_mirror_harmonic_configuration(mirror))
         end
         if st.pair !== nothing
+            if !isempty(st.pair.channels)
+                diagnostics = merge(diagnostics, (pair_collision_channels = st.pair.channels,))
+            end
             return merge(diagnostics, (last_pair_collision = deepcopy(st.pair.report[]),))
         elseif st.pitch !== nothing
             return merge(diagnostics, (last_pitch_collision = st.pitch.report[],))

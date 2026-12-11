@@ -31,6 +31,7 @@ function _sg_checkpoint_schema(st)
     em = st.electromagnetic
     pair = st.pair
     if _sg_coupled_em_pairs(pair)
+        !isempty(pair.channels) && return 25
         return pair.populations === nothing ? 23 : 24
     end
     if pair !== nothing && _sg_parallel_em_pairs(pair)
@@ -176,6 +177,19 @@ function _sg_configuration(st)
         )
         pair = st.pair
         if _sg_coupled_em_pairs(pair)
+            if !isempty(pair.channels)
+                return merge(
+                    configuration,
+                    (
+                        integrator_policy = :canonical_rk4_coupled_ring_parallel_endpoint_exchange,
+                        pair_policy = :reciprocal_projected_ampere_disjoint_channels_v1,
+                        pair_weighting = pair.weighted ? :weighted : :equal,
+                        pair_collision_rate = pair.rate,
+                        pair_rng_type = Random.Xoshiro,
+                        pair_channels = pair.channels,
+                    ),
+                )
+            end
             if pair.populations !== nothing
                 return merge(
                     configuration,
@@ -389,6 +403,9 @@ function _sg_checkpoint_collision_receipt(
 ) where {T,R}
     receipt isa R ||
         throw(ArgumentError("gyrokinetic checkpoint requires its pair collision receipt"))
+    if receipt isa _SlabCoupledRingChannelReport
+        return _sg_checkpoint_ring_channel_report(st, collision, receipt, step)
+    end
     populations = collision.populations
     bound = if populations === nothing
         sum(weights -> count(!iszero, weights) ÷ 2, st._weight)
@@ -443,6 +460,44 @@ function _sg_checkpoint_collision_receipt(
     all(q -> denominator(q) > 0, ledger) &&
         (!all(iszero, receipt.relaxed_pairs) || all(iszero, ledger)) ||
         throw(ArgumentError("gyrokinetic checkpoint pair collision receipt is invalid"))
+    return nothing
+end
+
+function _sg_checkpoint_ring_channel_work(work, bound, step)
+    kinetic, magnetic = work.kinetic_energy_change, work.field_energy_change
+    ledger = (kinetic, magnetic, work.mechanical_parallel_impulse, work.energy_work_bound)
+    0 <= work.accepted <= work.sampled <= bound &&
+        work.rejected == work.sampled - work.accepted &&
+        (step != 0 || iszero(work.sampled)) &&
+        all(q -> denominator(q) > 0, ledger) &&
+        (work.accepted > 0 || all(iszero, ledger)) &&
+        abs(kinetic + magnetic) <= work.energy_work_bound ||
+        throw(ArgumentError("gyrokinetic ring channel checkpoint counts or work differ"))
+    return nothing
+end
+
+function _sg_checkpoint_ring_channel_report(st, collision, receipt, step)
+    channels, cross = collision.channels, receipt.cross_population
+    map(r -> r.populations, cross) == map(c -> c.populations, channels) ||
+        throw(ArgumentError("gyrokinetic ring channel checkpoint order or populations differ"))
+    positive = map(w -> count(!iszero, w), st._weight)
+    same_bound = 0
+    if _stored_positive(collision.rate)
+        for k in eachindex(positive)
+            _sg_ring_listed(channels, k) && continue
+            same_bound = Base.checked_add(same_bound, positive[k] ÷ 2)
+        end
+    end
+    _sg_checkpoint_ring_channel_work(receipt.same_population, same_bound, step)
+    for record in cross
+        a, b = record.populations
+        _sg_checkpoint_ring_channel_work(record.work, min(positive[a], positive[b]), step)
+    end
+    expected = _sg_ring_channel_report(
+        channels, (receipt.same_population, map(r -> r.work, cross)...),
+    )
+    isequal(receipt.total, expected.total) ||
+        throw(ArgumentError("gyrokinetic ring channel checkpoint totals do not reconcile"))
     return nothing
 end
 
@@ -572,14 +627,14 @@ function _sg_em_parallel_pair_replay!(
     for k in eachindex(stage)
         copyto!(stage[k].vpar, opening.canonical[k])
     end
-    probability = _sg_collision_law(T, pair, s.last_dt::T)
     em = st.electromagnetic::_SlabGyroEM{T}
     expected = if _sg_coupled_em_pairs(pair)
-        receipt = _sg_em_coupled_ring_pairs!(st, stage, pair, probability)
+        receipt = _sg_em_coupled_ring_step!(st, stage, pair, s.last_dt::T)
         isequal(em.trial_apar, s.electromagnetic.apar) ||
             throw(ArgumentError("coupled-ring pair checkpoint endpoint potential differs"))
         receipt
     else
+        probability = _sg_collision_law(T, pair, s.last_dt::T)
         if pair.weighted
             _sg_em_parallel_pair_opening!(em, st, stage)
             isequal(em.trial_apar, s.electromagnetic.apar) ||
