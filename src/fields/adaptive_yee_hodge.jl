@@ -295,6 +295,36 @@ function _amv_hodge(
     )
 end
 
+function _ayh_add_leaf!(output, hodge::_AdaptiveYeeFormHodge, input, leaf, scales, average, correction)
+    block = hodge.blocks[leaf]
+    scale = scales === nothing ? nothing : scales[leaf]
+    scale !== nothing && iszero(scale) && return nothing
+    if block.lumped
+        for (id, weight) in zip(block.entities, block.weights)
+            output[id] += _ayh_scale(weight * input[id], scale)
+        end
+        return nothing
+    end
+
+    # M x = D y + Q (average - R' D y / volume), where
+    # average = Q' x / volume and y = x - R average.
+    fill!(average, zero(_CompositeQ))
+    for (id, row) in zip(block.entities, block.consistency), d = 1:3
+        average[d] += row[d] * input[id] / block.volume
+    end
+    copyto!(correction, average)
+    for (id, weight) in zip(block.entities, block.weights)
+        axis, measure = hodge.directions[id], hodge.measures[id]
+        z = weight * (input[id] - measure * average[axis])
+        output[id] += _ayh_scale(z, scale)
+        correction[axis] -= measure * z / block.volume
+    end
+    for (id, row) in zip(block.entities, block.consistency), d = 1:3
+        output[id] += _ayh_scale(row[d] * correction[d], scale)
+    end
+    return nothing
+end
+
 function _ayh_apply(hodge::_AdaptiveYeeFormHodge, input, scales = hodge.scales)
     if hodge.lumped && scales === hodge.scales
         return [hodge.diagonal[i] * input[i] for i in eachindex(hodge.diagonal)]
@@ -302,32 +332,8 @@ function _ayh_apply(hodge::_AdaptiveYeeFormHodge, input, scales = hodge.scales)
     output = fill(zero(_CompositeQ), length(hodge.diagonal))
     average = fill(zero(_CompositeQ), 3)
     correction = similar(average)
-    for (k, block) in enumerate(hodge.blocks)
-        scale = scales === nothing ? nothing : scales[k]
-        scale !== nothing && iszero(scale) && continue
-        if block.lumped
-            for (id, weight) in zip(block.entities, block.weights)
-                output[id] += _ayh_scale(weight * input[id], scale)
-            end
-            continue
-        end
-
-        # M x = D y + Q (average - R' D y / volume), where
-        # average = Q' x / volume and y = x - R average.
-        fill!(average, zero(_CompositeQ))
-        for (id, row) in zip(block.entities, block.consistency), d = 1:3
-            average[d] += row[d] * input[id] / block.volume
-        end
-        copyto!(correction, average)
-        for (id, weight) in zip(block.entities, block.weights)
-            axis, measure = hodge.directions[id], hodge.measures[id]
-            z = weight * (input[id] - measure * average[axis])
-            output[id] += _ayh_scale(z, scale)
-            correction[axis] -= measure * z / block.volume
-        end
-        for (id, row) in zip(block.entities, block.consistency), d = 1:3
-            output[id] += _ayh_scale(row[d] * correction[d], scale)
-        end
+    for leaf in eachindex(hodge.blocks)
+        _ayh_add_leaf!(output, hodge, input, leaf, scales, average, correction)
     end
     return output
 end
@@ -529,14 +535,22 @@ function _ayh_fan_form(
     return _AdaptiveYeeFanForm(geometry, blocks, diagonal, comparison, scales)
 end
 
-function _ayh_apply(hodge::_AdaptiveYeeFanForm, input)
-    output = fill(zero(_CompositeQ), length(hodge.diagonal))
-    for block in hodge.blocks, (j, source) in enumerate(block.entities)
+function _ayh_add_leaf!(output, hodge::_AdaptiveYeeFanForm, input, leaf, scales, average, correction)
+    block = hodge.blocks[leaf]
+    for (j, source) in enumerate(block.entities)
         value = input[source]
         iszero(value) && continue
         for (i, target) in enumerate(block.entities)
             output[target] += block.matrix[i, j] * value
         end
+    end
+    return nothing
+end
+
+function _ayh_apply(hodge::_AdaptiveYeeFanForm, input)
+    output = fill(zero(_CompositeQ), length(hodge.diagonal))
+    for leaf in eachindex(hodge.blocks)
+        _ayh_add_leaf!(output, hodge, input, leaf, nothing, nothing, nothing)
     end
     return output
 end

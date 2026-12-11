@@ -1585,6 +1585,7 @@ function _save_checkpoint(
         HallMHDState,
         MaxwellVacuum,
         AdaptiveMaxwellVacuum,
+        AdaptiveMaxwellMultirate,
         AdaptiveMaxwellSourced,
         AdaptiveYeeHybridPIC,
         AdaptiveYeeEMPIC,

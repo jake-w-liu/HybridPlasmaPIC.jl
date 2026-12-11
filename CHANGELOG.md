@@ -152,6 +152,11 @@ records which capabilities have test and CI evidence, and the
 - Metal electrostatics applies a seeded velocity bath on device and records
   signed energy and momentum changes (schemas 3/4). [Metal electrostatics](docs/METAL_ELECTROSTATIC.md)
 
+- Adaptive vacuum Maxwell supports level-dependent magnetic Hodge kicks with
+  a common fine-clock Faraday drift. The symmetric split accounts for physical
+  energy changes and endpoint rounding separately, and restores with latest
+  macro-step replay. [Adaptive Maxwell](docs/ADAPTIVE_MAXWELL_VACUUM.md#level-dependent-time-stepping)
+
 - The solid-axis toroidal electrostatic PIC mover couples grounded P1 fields
   to synchronous particle motion with carried exact axial angular momentum.
   It rejects outward polygon flights and replays the latest step on raw or

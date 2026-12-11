@@ -117,3 +117,52 @@ regions use [charge-conserving adaptive Maxwell](ADAPTIVE_MAXWELL_SOURCED.md)
 or [adaptive EMPIC](ADAPTIVE_YEE_EMPIC.md). Dispersive media and distributed
 or GPU execution are not implemented. There are no dedicated tests for this
 model in `test/`.
+
+## Level-dependent time stepping
+
+`AdaptiveMaxwellMultirate` advances the same spatial Maxwell operator on a
+fixed periodic or PEC topology with a prescribed macro duration. It supports
+Float32 and Float64 with the same scalar and Cartesian diagonal media as
+`AdaptiveMaxwellVacuum`. Initialize it with synchronized oriented electric
+edge integrals and magnetic face fluxes.
+
+```julia
+model = AdaptiveMaxwellMultirate(topology; dt=macro_dt, c, permittivity, permeability)
+init!(model, electric_edge_integrals, magnetic_face_fluxes)
+step_maxwell!(model)
+report = adaptive_maxwell_diagnostics(model)
+```
+
+The magnetic Hodge is the sum of its physical leaf contributions. Leaves
+at level `ℓ` use kick interval `macro_dt / 2^(ℓ - ℓ_min)`. Each kick adds the
+adjoint curl of that level's magnetic Hodge action to the electric
+displacement. Recursively nested half kicks bracket exact constitutive
+solves and Faraday drifts at the finest interval. Coarse levels therefore
+avoid evaluating their magnetic force on every fine tick. The electric
+constitutive solve and Faraday drift still cover the whole mesh. At a single
+level the map becomes electric half kick, magnetic drift and electric half
+kick. The symmetric composition is second order in time for the fixed
+spatial operator.
+
+The constructor checks the maximum number of fine intervals, exact
+representability of the fine duration, the global CFL bound at that duration,
+and each level's conservative kick bound. Convergence and stability of the
+combined split, including resonances, require separate numerical
+qualification. The clock adds the represented finest interval; diagnostics
+report both finest-step and macro-step counts.
+
+Each kick uses the same coarse–fine face incidences as the full adjoint curl.
+Each drift uses the full curl. The completed candidate preserves bulk electric
+Gauss quantities and magnetic divergence exactly. Endpoints round once to
+field precision. Diagnostics return detached fields, stored Gauss quantities
+and the signed physical-energy change from the split and from endpoint
+rounding separately. The work ledger closes on represented physical energy.
+
+Raw checkpoints and run archives use a dedicated schema 1. Restore matches
+mesh, medium, macro duration and occupied level schedule, then replays the
+latest macro interval against its stored endpoints and work. The existing
+single-rate schemas continue to use their own integration policy. The
+multirate model currently owns source-free fixed-topology evolution. The
+remaining acceptance cases cover uniform-mode order, coarse–fine wave
+transmission, sensitive split resonances, long runs, rollback, restart and
+cost at matched error.

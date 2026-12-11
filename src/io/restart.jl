@@ -218,6 +218,7 @@ function _archive_run(
         HallMHDState,
         MaxwellVacuum,
         AdaptiveMaxwellVacuum,
+        AdaptiveMaxwellMultirate,
         AdaptiveMaxwellSourced,
         AdaptiveYeeHybridPIC,
         AdaptiveYeeEMPIC,

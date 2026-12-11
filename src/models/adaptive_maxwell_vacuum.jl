@@ -574,10 +574,6 @@ function _amv_diagnostics_locked(model)
     curl = adaptive_yee_curl(model.topology, e)
     energy = _amv_energies(model, e, b, curl, _exact_rational(model.last_dt))
     displacement = _ayh_apply(model._hodge.electric, e)
-    charge = _amv_electric_charge(model, displacement)
-    bulk = findall(model._hodge.free_vertices)
-    walls = findall(!, model._hodge.free_vertices)
-    electric_periods, magnetic_periods = _amv_periods(model, displacement, b)
     diagnostic = (
         time = model.time,
         step = model.step,
@@ -586,6 +582,19 @@ function _amv_diagnostics_locked(model)
         magnetic_energy = energy.magnetic,
         modified_energy = energy.modified,
         last_roundoff_work = model.last_roundoff_work,
+    )
+    diagnostic = merge(diagnostic, _amv_gauss_diagnostics(model, displacement, b))
+    constitutive = _amv_constitutive(model)
+    constitutive === nothing && return diagnostic
+    return merge(diagnostic, (constitutive = deepcopy(constitutive),))
+end
+
+function _amv_gauss_diagnostics(model, displacement, b)
+    charge = _amv_electric_charge(model, displacement)
+    bulk = findall(model._hodge.free_vertices)
+    walls = findall(!, model._hodge.free_vertices)
+    electric_periods, magnetic_periods = _amv_periods(model, displacement, b)
+    return (
         electric_nodes = bulk,
         electric_gauss = charge[bulk],
         wall_nodes = walls,
@@ -594,7 +603,4 @@ function _amv_diagnostics_locked(model)
         electric_closed_pairings = electric_periods,
         magnetic_seam_fluxes = magnetic_periods,
     )
-    constitutive = _amv_constitutive(model)
-    constitutive === nothing && return diagnostic
-    return merge(diagnostic, (constitutive = deepcopy(constitutive),))
 end

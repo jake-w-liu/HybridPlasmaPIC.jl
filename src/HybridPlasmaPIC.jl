@@ -167,6 +167,7 @@ include("models/yee_fluid_ions.jl")
 include("electrons/quasineutral_inertia.jl")
 include("models/quasineutral_inertial_hybrid.jl")
 include("models/adaptive_maxwell_vacuum.jl")
+include("models/adaptive_maxwell_multirate.jl")
 include("models/adaptive_maxwell_sourced.jl")
 include("coupling/adaptive_yee_current.jl")
 include("coupling/adaptive_yee_magnetic.jl")
@@ -263,6 +264,7 @@ include("io/maxwell_vacuum_checkpoint.jl")
 include("io/yee_cold_electron_fluid_checkpoint.jl")
 include("io/quasineutral_inertial_hybrid_checkpoint.jl")
 include("io/adaptive_maxwell_vacuum_checkpoint.jl")
+include("io/adaptive_maxwell_multirate_checkpoint.jl")
 include("io/adaptive_maxwell_sourced_checkpoint.jl")
 include("io/adaptive_yee_hybrid_checkpoint.jl")
 include("io/adaptive_yee_hybrid_archive.jl")
@@ -658,7 +660,7 @@ export composite_electrostatic_diagnostics, patch_electric_field, set_neumann_fl
 export set_electrode_corners!, set_electrostatic_boundary_profiles!, set_dielectric_permittivity!
 export AdaptiveYeeTopology,
     adaptive_yee_gradient, adaptive_yee_curl, adaptive_yee_divergence, adaptive_yee_restrict
-export AdaptiveMaxwellVacuum, adaptive_maxwell_diagnostics
+export AdaptiveMaxwellVacuum, AdaptiveMaxwellMultirate, adaptive_maxwell_diagnostics
 export AdaptiveMaxwellSourced, AdaptiveYeeCurrent, adaptive_maxwell_leaf_energy_density
 export AdaptiveYeeCoupling,
     AdaptiveYeeTrajectory, adaptive_yee_deposit_current, adaptive_yee_gather_electric
