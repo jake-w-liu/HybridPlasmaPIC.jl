@@ -1,11 +1,12 @@
-# Schema4 preserves the full-time controller and its own historical admission.
+# Schema 4 preserves the original full-time controller. Schema 5 binds the
+# extended spectral range policy and its actual transform work.
 # The shared serializer/archive owners remain the only byte-format owners.
 const _EMPIC_COUPLED_CHECKPOINT_FIELDS =
     (:coupled_control, :coupled_proposal, :coupled_phase, :spectral_signature)
 function _reject_empic_coupled_checkpoint_fields(s)
     _validate_checkpoint_container(s, (:schema_version,))
     (
-        s.schema_version === 4 ||
+        (s.schema_version === 4 || s.schema_version === 5) ||
         any(k -> haskey(s, k), _EMPIC_COUPLED_CHECKPOINT_FIELDS) ||
         (haskey(s, :phase_policy) && s.phase_policy === :full_time_coupled)
     ) && throw(
@@ -20,12 +21,10 @@ function _normalize_empic_coupled_checkpoint(s)
         s,
         (:schema_version, :schedule_policy, :phase_policy, _EMPIC_COUPLED_CHECKPOINT_FIELDS...),
     )
-    s.schema_version === 4 && s.schedule_policy === 3 && s.phase_policy === :full_time_coupled ||
-        throw(
-            ArgumentError(
-                "coupled full-time checkpoints require schema4/policy3 without phase migration",
-            ),
-        )
+    (s.schema_version === 4 || s.schema_version === 5) &&
+        s.schedule_policy === 3 &&
+        s.phase_policy === :full_time_coupled ||
+        throw(ArgumentError("coupled full-time checkpoints require schema 4 or 5 and policy 3"))
     return s
 end
 function _ec_checkpoint_schedule(st)
@@ -177,9 +176,13 @@ function _ec_prepare_checkpoint(s, st, g::FourierGrid{D,T}; destination = nothin
     s.n_sub isa Int && 1 <= s.n_sub <= proposal.budget ||
         throw(ArgumentError("coupled saved base/event budget differs"))
     phase = _ec_checkpoint_phase(s.coupled_phase, T, schedule.radiation, schedule.endpoint_coulomb)
+    s.schema_version === _ec_checkpoint_version(control) &&
+        _ec_extended_range(control) === _ec_extended_range(phase.admission_control) &&
+        _ec_extended_range(control) === _ec_extended_range(schedule.control) ||
+        throw(ArgumentError("coupled saved spectral range policy differs"))
     s.spectral_signature isa String && s.spectral_signature == _ec_spectral_signature(g) ||
         throw(ArgumentError("coupled saved spectral operator signature differs"))
-    populations = _validate_empic_collection_checkpoint_envelope(s, st, g, 4)
+    populations = _validate_empic_collection_checkpoint_envelope(s, st, g, s.schema_version)
     # The constructor only allocates/adopts saved scalar policy; no init/solve/
     # projection is invoked. Incoming primaries are copied verbatim to context.
     context =
@@ -274,7 +277,7 @@ function _empic_coupled_checkpoint_state_locked(st, species)
     original = merge(
         common,
         (
-            schema_version = 4,
+            schema_version = _ec_checkpoint_version(schedule.control),
             schedule_policy = 3,
             phase_policy = :full_time_coupled,
             species = NamedTuple[_checkpoint_particle_state(ps) for ps in ordinary],

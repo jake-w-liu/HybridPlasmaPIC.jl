@@ -1006,8 +1006,12 @@ function _empic_collection_validate_polarization(::EMPIC1D, ps, mobile)
     return nothing
 end
 
-function _empic_collection_initialize_fields!(stage::EMPIC1D{T}, meter = nothing) where {T}
-    _empic1d_gauss!(stage, meter)
+function _empic_collection_initialize_fields!(
+    stage::EMPIC1D{T},
+    meter = nothing;
+    null_modes = nothing,
+) where {T}
+    _empic1d_gauss!(stage, meter; null_modes)
     all(a -> all(isfinite, a), (stage.Ex, stage.Ey)) ||
         throw(ArgumentError("electromagnetic initialized field exceeds numeric range"))
     copyto!(stage.rho_np1, stage.rho_n)

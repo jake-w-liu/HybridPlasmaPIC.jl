@@ -42,7 +42,11 @@ The values above are illustrative; choose them for your units and problem.
 Each `atol` must be finite and positive after conversion to `T`; each `rtol`
 must be in `[0,1)`. `0 < h_min <= h_max`, both resolved in `T`. Each budget is
 a positive integer that fits in `Int`. The policy requires nearest rounding
-and gradual underflow (no flushed subnormals).
+and gradual underflow (no flushed subnormals). To use range-guarded
+current and constraint projections, append `extended_spectral_range=true`
+to the proposal. In this mode the controller charges each actual transform
+and keeps the input longitudinal null field during planar initialization.
+The FFT accuracy limit still applies. [Range arithmetic](EMPIC_SPECIES_IMPLEMENTATION.md#current-transform-accuracy-limit)
 
 ```julia
 using HybridPlasmaPIC
@@ -162,18 +166,19 @@ time or memory measurements.
 `set_empic_schedule!` (EMPIC) and `set_empic1d_schedule!` (EMPIC1D) accept a
 new complete `error_control` proposal and the persistent keywords
 (`species_dt`, `species_adaptive`, `species_dt_min`, `schedule_limits`,
-`event_budget`). Pair, metric and domain are fixed. Updates affect future
+`event_budget`). Pair, metric, domain and spectral range policy are fixed. Updates affect future
 choices only; pending deadlines and the existing report keep their original
 admission. All fallible work finishes before publication, so a late failure
 leaves the whole call unpublished. States that share a grid and its FFT
 scratch must not be used concurrently.
 
-Raw `save_checkpoint` and checksummed `archive_run` store schema 4 with
-`schedule_policy=3` and `phase_policy=:full_time_coupled`: full-time
+Raw `save_checkpoint` and checksummed `archive_run` store schema 4 for
+the default solver or schema 5 for the extended spectral range solver.
+Both use `schedule_policy=3` and `phase_policy=:full_time_coupled`. They store full-time
 primaries, source state, spectral-operator signature, clocks, calendar,
 future and historical controller state, the bounded report and the ledger.
-Restore accepts only that combination, replays the last accepted report
-natively and publishes the saved phase without re-solving or re-priming.
+Restore requires the matching spectral range policy. It replays the last
+accepted report and publishes the saved phase without re-solving or re-priming.
 Schemas 1–3 and other operator signatures are not migrated. Uninitialized
 seeds restore as uninitialized. Native FFT plans and wisdom are not saved;
 replay must agree on the destination.

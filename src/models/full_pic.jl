@@ -989,12 +989,19 @@ function init_empic!(
     return es
 end
 
-function _empic1d_gauss!(es::EMPIC1D, meter = nothing)
-    _em_1d_poisson!(es.Ex, es.rho_n, es.g, nothing, meter)
+function _empic1d_gauss!(es::EMPIC1D, meter = nothing; null_modes = nothing)
+    _em_1d_poisson!(es.Ex, es.rho_n, es.g, nothing, meter, null_modes)
     return nothing
 end
 
-function _em_1d_poisson!(out, source, g::FourierGrid{1,T}, offset, meter) where {T}
+function _em_1d_poisson!(
+    out,
+    source,
+    g::FourierGrid{1,T},
+    offset,
+    meter,
+    null_modes = nothing,
+) where {T}
     n, cb = only(g.n), g.cbuf
     bounds = _em_density_transform_bounds(T, n)
     recover_range = _empic_extended_range(meter)
@@ -1007,7 +1014,7 @@ function _em_1d_poisson!(out, source, g::FourierGrid{1,T}, offset, meter) where 
         _em_poisson_background_input!(cb, source, offset, bounds)
     end
     if sensitive
-        recovered = _em_range_poisson(source, g, meter; negate = offset !== nothing)
+        recovered = _em_range_poisson(source, g, meter; negate = offset !== nothing, null_modes)
         recovered === nothing || return copyto!(out, only(recovered))
     end
     _empic_fft_charge!(meter, 1)
@@ -1027,13 +1034,18 @@ function _em_1d_poisson!(out, source, g::FourierGrid{1,T}, offset, meter) where 
         end
     end
     if inverse_sensitive && !sensitive
-        recovered = _em_range_poisson(source, g, meter; negate = offset !== nothing)
+        recovered = _em_range_poisson(source, g, meter; negate = offset !== nothing, null_modes)
         recovered === nothing || return copyto!(out, only(recovered))
     end
     _empic_fft_charge!(meter, 1)
     g.iplan * cb
     @inbounds for i = 1:n
-        out[i] = real(cb[i])
+        value = real(cb[i])
+        out[i] = if null_modes === nothing || !isfinite(value)
+            value
+        else
+            _from_exact(T, _exact_rational(value) + null_modes[mod1(i, length(null_modes))])
+        end
     end
     return out
 end
@@ -3358,7 +3370,13 @@ function _em_range_inverse!(modes, g::FourierGrid{D,T}, meter, null = nothing) w
     end
 end
 
-function _em_range_poisson(source, g::FourierGrid{D}, meter; negate::Bool = false) where {D}
+function _em_range_poisson(
+    source,
+    g::FourierGrid{D},
+    meter;
+    negate::Bool = false,
+    null_modes = nothing,
+) where {D}
     all(isfinite, source) && all(k -> all(isfinite, k), g.kvec) || return nothing
     # A uniform background belongs to DC. On the scaled path, omit it before
     # the transform and set DC to zero with the other excluded modes.
@@ -3378,7 +3396,7 @@ function _em_range_poisson(source, g::FourierGrid{D}, meter; negate::Bool = fals
             field[d][I] = corrected[d]
         end
     end
-    return map(a -> _em_range_inverse!(a, g, meter), field)
+    return map(a -> _em_range_inverse!(a, g, meter, null_modes), field)
 end
 
 function _em_range_projected_fields(F, source, g::FourierGrid{D}, meter) where {D}

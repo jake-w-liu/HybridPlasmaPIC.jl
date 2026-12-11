@@ -353,10 +353,12 @@ function load_archive!(
     return _restore_checkpoint_state!(st, species, loaded.state)
 end
 
-_empic_collection_checkpoint_schema(st) =
-    _empic_collection(st).schedule isa _EMPICCoupledSchedule ? 4 :
-    _empic_collection(st).schedule isa _EMPICEventSchedule ? 3 :
-    (_empic_collection(st).schedule === nothing ? 1 : 2)
+function _empic_collection_checkpoint_schema(st)
+    schedule = _empic_collection(st).schedule
+    schedule isa _EMPICCoupledSchedule && return _ec_checkpoint_version(schedule.control)
+    schedule isa _EMPICEventSchedule && return 3
+    return schedule === nothing ? 1 : 2
+end
 
 function _normalize_empic_collection_checkpoint(s, st::_ElectromagneticCheckpointStepper)
     schedule = _empic_collection(st).schedule

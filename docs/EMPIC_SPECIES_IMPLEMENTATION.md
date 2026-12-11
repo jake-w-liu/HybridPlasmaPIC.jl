@@ -248,9 +248,9 @@ If the LCM would exceed the bound, each spectral component is truncated
 on a dyadic lattice with spacing one eighth of the smallest subnormal.
 The normalized inverse then adds less than `sqrt(2)/8` of the smallest
 subnormal of absolute truncation error per output, before FFT roundoff.
-The coupled controller keeps its existing transform route because schema 4
-validates saved work counts against replay. The wider range paths apply to
-the uncontrolled solvers.
+The wider range paths apply to uncontrolled solvers and coupled states
+constructed with `extended_spectral_range=true`. Existing coupled schema 4
+replays its original transform route and work counts.
 
 Tests: `test/test_empic.jl` (Maxwell range, scaled bands, projection, continuity
 diagnostic, current correction), `test/test_empic1d.jl`,
@@ -290,8 +290,8 @@ transform or error policy.
   theorem for any schedule.
 - Spectral Nyquist null space and FFT conditioning apply to every continuity
   claim; see the range limits above.
-- Severe FFT cancellation on arbitrary grids and wider-range replay in the
-  coupled controller are open.
+- Severe FFT cancellation on arbitrary grids and hosted verification of
+  the extended spectral range policy are open.
 - These collections are periodic and CPU-resident. Nonperiodic boundaries and
   source growth under persistent schedules are not supported. Distributed
   EMPIC is covered in [DISTRIBUTED_EMPIC_IMPLEMENTATION.md](DISTRIBUTED_EMPIC_IMPLEMENTATION.md).

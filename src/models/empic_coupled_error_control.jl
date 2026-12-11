@@ -213,8 +213,9 @@ function _ec_charge!(meter::_EMPICCoupledMeter, role::Symbol, count::Int)
     return nothing
 end
 _empic_fft_charge!(meter::_EMPICCoupledMeter, count::Int) = _ec_charge!(meter, :fft_calls, count)
-# Schema 4 verifies stored work receipts against the original transform route.
-_empic_extended_range(::_EMPICCoupledMeter) = false
+_ec_extended_range(control) = get(control, :extended_spectral_range, false) === true
+_ec_checkpoint_version(control) = _ec_extended_range(control) ? 5 : 4
+_empic_extended_range(meter::_EMPICCoupledMeter) = _ec_extended_range(meter.control)
 function _empic_continuity_observe!(meter::_EMPICCoupledMeter, absolute, scale)
     meter.continuity =
         isfinite(absolute) && isfinite(scale) ?
@@ -229,8 +230,13 @@ function _ec_mode(::Type{T}) where {T}
     return nothing
 end
 function _ec_control(proposal, ::Type{T}, domain::Symbol = :cic_tsc_continuous_v1) where {T}
-    proposal isa NamedTuple && keys(proposal) == _EC_CONTROL_KEYS ||
+    proposal isa NamedTuple ||
         throw(ArgumentError("coupled error_control requires the closed projected-pair proposal"))
+    extended = keys(proposal) == (_EC_CONTROL_KEYS..., :extended_spectral_range) &&
+               domain === :cic_tsc_continuous_v1 &&
+               proposal.extended_spectral_range === true
+    (keys(proposal) == _EC_CONTROL_KEYS || extended) ||
+        throw(ArgumentError("coupled error_control requires a supported projected-pair proposal"))
     proposal.pair === :projected_euler_heun_v1 &&
         proposal.metric === :component_max_v1 &&
         proposal.domain === domain || throw(ArgumentError("unsupported coupled pair/metric/domain"))
@@ -271,7 +277,7 @@ function _ec_control(proposal, ::Type{T}, domain::Symbol = :cic_tsc_continuous_v
             Int(v)
         end,
     )
-    return merge(
+    control = merge(
         (
             pair = proposal.pair,
             metric = proposal.metric,
@@ -283,6 +289,7 @@ function _ec_control(proposal, ::Type{T}, domain::Symbol = :cic_tsc_continuous_v
         ),
         limits,
     )
+    return extended ? merge(control, (extended_spectral_range = true,)) : control
 end
 function _ec_zero_phase(
     ::Type{T},
@@ -1489,7 +1496,9 @@ function _ec_phase_scalar_check(es, phase, population_count::Int, initialized, c
     else
         coulomb === nothing || throw(ArgumentError("unexpected coupled endpoint Coulomb history"))
     end
-    _ec_identical(phase.admission_control, _ec_control(phase.admission_control, T)) ||
+    _ec_identical(phase.admission_control, _ec_control(phase.admission_control, T)) &&
+        _ec_extended_range(phase.admission_control) ===
+        _ec_extended_range(es.collection.schedule.control) ||
         throw(ArgumentError("coupled historical admission control differs"))
     count = length(es.collection.mobile)
     population_count == count &&
@@ -1664,6 +1673,10 @@ function _ec_initialize_fields!(stage::EMPIC1D, meter)
         mean = _exact_float_sum(Ex) / n
         (mean, mean)
     end
+    if _empic_extended_range(meter)
+        seed_modes = iseven(n) ? [odd_mean, even_mean] : [odd_mean]
+        return _empic_collection_initialize_fields!(stage, meter; null_modes = seed_modes)
+    end
     _empic_collection_initialize_fields!(stage, meter)
     # The legacy charge solve fills only the nonzero-k modes. Add the seed
     # null modes to that result before rounding each complete field value.
@@ -1781,6 +1794,8 @@ function _empic_coupled_set!(es, n_sub, stride, cap, adaptive, minimum, limits, 
         n_sub <= proposed.budget ||
             throw(ArgumentError("coupled base field partition exceeds event budget"))
         closed = control === nothing ? schedule.control : _ec_control(control, T)
+        _ec_extended_range(closed) === _ec_extended_range(schedule.control) ||
+            throw(ArgumentError("coupled spectral range policy must match construction"))
         _empic_collection_validate_schedule(es, schedule)
         es.collection.initialized[] &&
             _ec_ready(es, es.collection.owners, _ec_meter(schedule.phase.admission_control))
