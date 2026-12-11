@@ -15,6 +15,8 @@ const _CES_PAYLOAD_KEYS = (
 
 _ces_schema(::_CH.CIC) = 1
 _ces_schema(::_CH.TSC) = 2
+_ces_schema(st::_ResidentCUDAElectrostatic) =
+    _ces_schema(st.shape) + (_ces_bath(st.configuration) === nothing ? 0 : 2)
 
 function _ces_check_multiplier(st)
     dx, expected = _ces_metadata(st.g.n, st.g.L)
@@ -26,9 +28,11 @@ function _ces_check_multiplier(st)
 end
 
 function _ces_host_state(s, st)
-    _ch_keys(s, _CES_PAYLOAD_KEYS)
+    keys = _ces_bath(st.configuration) === nothing ?
+           _CES_PAYLOAD_KEYS : (_CES_PAYLOAD_KEYS..., :bath_source)
+    _ch_keys(s, keys)
     s.integrator === :cuda_electrostatic_d1 &&
-        s.schema === _ces_schema(st.shape) &&
+        s.schema === _ces_schema(st) &&
         s.phase === :synchronized_integer ||
         throw(ArgumentError("unsupported CUDA electrostatic checkpoint family, schema or phase"))
     typeof(s.configuration) === typeof(st.configuration) &&
@@ -40,6 +44,7 @@ function _ces_host_state(s, st)
     isequal(dx, st.g.dx) && isequal(s.poisson_multiplier, expected) ||
         throw(ArgumentError("CUDA electrostatic checkpoint Poisson metadata differs"))
     _ces_phase(s.initialized, s.time, s.step, s.last_dt, st.dt)
+    _ces_bath_phase(st, get(s, :bath_source, nothing), s.step)
     isequal(s.time, _CH._fixed_step_replayed_time(st.dt, s.step)) || throw(
         ArgumentError("CUDA electrostatic checkpoint time differs from its fixed step history"),
     )
@@ -94,7 +99,7 @@ function _ces_snapshot_locked(st, species)
         multiplier = _ces_check_multiplier(st)
         saved = (
             integrator = :cuda_electrostatic_d1,
-            schema = _ces_schema(st.shape),
+            schema = _ces_schema(st),
             configuration = st.configuration,
             poisson_multiplier = multiplier,
             phase = :synchronized_integer,
@@ -106,6 +111,7 @@ function _ces_snapshot_locked(st, species)
             fields = (rho = Array(st.fields.rho), Ex = Array(st.fields.Ex)),
             runtime = _ch_runtime(st),
         )
+        st.bath === nothing || (saved = merge(saved, (bath_source = st.bath,)))
         _ces_host_state(saved, st)
         saved
     end
@@ -165,7 +171,7 @@ function _CH.cuda_electrostatic_host_diagnostics(
     end
     kinetic = _CH._kinetic_energy_rational(populations)
     electric = dx * _CH._field_square_sum_exact((Ex,)) / 2
-    return (
+    report = (
         time = s.time,
         step = s.step,
         phase = s.phase,
@@ -178,6 +184,7 @@ function _CH.cuda_electrostatic_host_diagnostics(
         electric_mean = _CH._exact_float_sum(Ex) / n,
         projected_gauss_error = error,
     )
+    return haskey(s, :bath_source) ? merge(report, (bath_source = s.bath_source,)) : report
 end
 
 function _ces_restore!(st, species, s)
@@ -189,7 +196,7 @@ function _ces_restore!(st, species, s)
         _ces_check_multiplier(st)
         restored = _ch_restore_particles(saved.species)
         counts = Int[length(ps.weight) for ps in restored]
-        motion = map(_ces_motion, counts)
+        motion = _ces_allocate_motion(st.configuration, counts)
         fields = _CUDAESFields(
             _ch_device_vector(saved.fields.rho),
             _ch_device_vector(saved.fields.Ex),
@@ -218,6 +225,7 @@ function _ces_restore!(st, species, s)
             time = saved.time,
             step = saved.step,
             last_dt = saved.last_dt,
+            bath = get(saved, :bath_source, nothing),
         )
     end
     return _ces_commit!(st, prepared)

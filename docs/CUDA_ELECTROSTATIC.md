@@ -63,9 +63,59 @@ drifts and wraps the candidate positions, deposits and solves at those
 positions, and applies the second electric half kick from that new field.
 Positions, all three velocity components and fields share integer time at
 accepted boundaries. The field accelerates only longitudinal velocity.
-The two transverse velocities and ordinary-step provenance leaves retain
-their original device storage. A true zero timestep validates the current
-boundary and leaves the state unchanged.
+Without a velocity bath, both transverse velocity leaves retain their
+original device storage. Provenance leaves keep their original storage
+throughout. A true zero timestep validates the current boundary and leaves
+the state unchanged.
+
+## Prescribed velocity bath
+
+Add a spatially uniform, stationary neutral thermostat to selected species:
+
+```julia
+st = cuda_electrostatic_stepper((N,), (L,), electrons;
+    dt=1e-3, background_charge=1.0, shape=TSC(),
+    velocity_bath=(frequency=0.05, temperature=2e-3, seed=0x42))
+init!(st)
+step!(st)
+work = cuda_electrostatic_host_diagnostics(st).bath_source
+```
+
+`frequency` is a nonnegative inverse-time value or a tuple in species
+order. `temperature` is the normalized bath energy `k_B T_b`.
+For each positive-weight marker with rate `ν > 0` and species mass `m`,
+the bath applies the exact constant-coefficient Ornstein–Uhlenbeck map to
+the three accepted-boundary candidate velocities after the second electric
+kick. In each component the new velocity is
+`exp(-ν dt) * v + sqrt(-expm1(-2ν dt)) * sqrt(k_B T_b / m) * Z`, where
+the `Z` are independent standard normal draws. The field step and bath map
+are composed by endpoint splitting. The bath supplies or receives kinetic
+energy and momentum. It is a prescribed reservoir without finite capacity
+or reciprocal particle collisions. Positions and weights stay unchanged
+during the bath, so the accepted charge and field solve remain valid.
+
+The scalar factors use their represented Float64 values. Positive
+attenuation and thermal noise scales must be normally represented.
+Zero-rate species and zero-weight markers receive no bath kick. A
+zero-temperature bath applies drag and consumes no random draws.
+
+Philox addresses the three draws by the bath seed, initialization epoch,
+accepted positive step, species ordinal and one-based resident row ordinal.
+The draw sequence is independent of kernel launch grouping. Restore preserves
+row order. Explicit reinitialization starts a new epoch, and a failed step
+keeps the same step address for retry. The bath supports at most 65535 species
+and `typemax(UInt32)` positive steps per epoch.
+
+`bath_source.last_work` is the kinetic change from the bath alone, with
+positive work adding energy to the particles. `previous_work` and
+`total_work` give the opening and closing cumulative values. The device
+computes signed energy increments from scaled velocity differences with
+round-to-nearest products and sums, then sums them in a fixed adjacent-row
+tree. Species totals are added in order. The ledger uses rounded Float64
+work, and a nonfinite work value rejects the candidate. Only a work scalar
+per active nonempty species and bounded status data cross to the host
+during the step. The bath adds two transverse candidate leaves and a work
+buffer per active species.
 
 ## Admission and publication
 
@@ -86,8 +136,9 @@ Explicit reinitialization or restore may change counts. Scratch, fields and
 particle storage roles are checked for independence.
 
 Positive steps replace the resident longitudinal position and velocity
-leaves and both public field leaves after synchronization. Refetch them
-after mutation because earlier references may become scratch. The
+leaves and both public field leaves after synchronization. Bath-active
+species also replace the two transverse velocity leaves. Refetch these
+leaves after mutation because earlier references may become scratch. The
 operation restores the caller's context and stream before publication.
 Expected validation and numerical failures leave the live fields, particles
 and clock intact. Device/context loss or an asynchronous driver failure
@@ -102,22 +153,27 @@ claim of discrete total-energy conservation.
 ## Restart and qualification
 
 `save_checkpoint(path, st)` and `archive_run(path, st; rng_seed=...)` write the
-same ordinary host payload. CIC uses its original electrostatic schema 1
-and TSC uses schema 2. Saved state includes actual integer positions and
-velocities, signed species configuration, all provenance leaves, raw charge,
-electric field, represented Poisson multiplier and fixed step history. The archive seed records
-provenance. The model owns no RNG. Atomic summation order and FFT rounding
-can vary across GPU executions.
+same ordinary host payload. Bare CIC uses schema 1 and bare TSC uses schema 2.
+The velocity bath adds the configured coefficients, Philox seed and
+accepted epoch and work ledger in schemas 3 (CIC) and 4 (TSC).
+Saved state includes actual integer positions and velocities, signed species
+configuration, all provenance leaves, raw charge, electric field, represented
+Poisson multiplier and fixed step history. The archive seed records run
+provenance. The bath uses its own configured seed. Atomic summation order,
+cuFFT rounding and device math may vary across GPU environments.
 
 `load_checkpoint!(st, path)` and `load_archive!(st, path)` prepare complete
 replacements on the bound device, validate and synchronize them, then
 publish without an implicit field solve or velocity adjustment. Matching
-shape, geometry, background, timestep, species order and charge/mass are required.
+shape, geometry, background, timestep, bath configuration, species order
+and charge/mass are required.
 The saved counts can differ from the current counts. The run archive
 verifies its checksum before restoration.
 
 This source requires real NVIDIA qualification for kernel lowering,
 independent deposit and orbit references, even and odd grids, half-cell
 ties, wrapped and two-node support, changed-count raw and archive restart,
-failure and rollback, and resident transfer and allocation costs. Scope
-ends at a single-device D1 nonrelativistic electrostatic solver with CIC and TSC.
+failure and rollback, and resident transfer and allocation costs. Bath
+qualification includes the predicted drift and variance of a force-free
+population, cold drag, signed work, restart of the next draws and rollback
+after an invalid candidate.

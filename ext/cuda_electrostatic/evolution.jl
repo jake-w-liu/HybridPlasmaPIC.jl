@@ -6,6 +6,7 @@ end
 struct _CUDAESMotion
     x::_CHF
     vx::_CHF
+    bath::Union{Nothing,_CUDAESBathMotion}
 end
 
 struct _CUDAESGrid
@@ -41,14 +42,33 @@ mutable struct _ResidentCUDAElectrostatic{F,C,S<:_CESShape} <: _CH.CUDAElectrost
     time::Float64
     step::Int
     last_dt::Float64
+    bath::Union{Nothing,_CESBathPhase}
     const busy::Threads.Atomic{Bool}
 end
 
 _ces_fields(n) = _CUDAESFields(_ch_float(n), _ch_float(n))
-_ces_motion(n) = _CUDAESMotion(_ch_float(n), _ch_float(n))
 _ces_arrays(f::_CUDAESFields) = (f.rho, f.Ex)
-_ces_arrays(w::_CUDAESMotion) = (w.x, w.vx)
+_ces_arrays(w::_CUDAESMotion) =
+    w.bath === nothing ? (w.x, w.vx) : (w.x, w.vx, w.bath.transverse..., w.bath.work)
 _ces_scope(f, st) = _ch_scope(f, st.context, st.stream)
+
+function _ces_allocate_motion(configuration, counts)
+    settings = _ces_bath(configuration)
+    return map(eachindex(counts)) do s
+        n = counts[s]
+        bath = _ces_bath_active(settings, s) ?
+               _CUDAESBathMotion((_ch_float(n), _ch_float(n)), _ch_float(n)) : nothing
+        _CUDAESMotion(_ch_float(n), _ch_float(n), bath)
+    end
+end
+
+function _ces_motion_publication(ps, staged)
+    transverse = staged.bath === nothing ? (ps.v[2], ps.v[3]) : staged.bath.transverse
+    binding = (staged.x, staged.vx, transverse..., ps.weight, ps.id, ps.tag)
+    bath = staged.bath === nothing ?
+           nothing : _CUDAESBathMotion((ps.v[2], ps.v[3]), staged.bath.work)
+    return binding, _CUDAESMotion(ps.x[1], ps.v[1], bath)
+end
 
 function _ces_acquire(st)
     Threads.atomic_cas!(st.busy, false, true) == false ||
@@ -122,7 +142,8 @@ function _CH.cuda_electrostatic_stepper(n::Tuple, L::Tuple, species; kwargs...)
 end
 
 """
-    cuda_electrostatic_stepper(n, L, species; dt, background_charge=0, shape=CIC())
+    cuda_electrostatic_stepper(n, L, species; dt, background_charge=0, shape=CIC(),
+        velocity_bath=nothing)
 
 Create a periodic resident single-device D1/3V Float64 electrostatic solver
 with matched CIC or TSC charge deposition and electric force gathering.
@@ -130,6 +151,10 @@ Every positive step advances synchronized positions, velocities and fields
 with velocity Verlet and an actual resident cuFFT Poisson solve. The electric
 operator projects grid DC and even-grid Nyquist modes; both remain in stored
 charge. See `docs/CUDA_ELECTROSTATIC.md` for phase and admission.
+
+Set `velocity_bath=(frequency=ν, temperature=θ, seed=seed)` to add a
+resident Ornstein–Uhlenbeck source after each accepted field step.
+`frequency` can be one value or a tuple matching the ordered species.
 """
 function _CH.cuda_electrostatic_stepper(
     n::Tuple,
@@ -138,6 +163,7 @@ function _CH.cuda_electrostatic_stepper(
     dt::Real,
     background_charge::Real = 0,
     shape = _CH.CIC(),
+    velocity_bath = nothing,
 )
     Sys.WORD_SIZE == 64 || throw(ArgumentError("CUDA electrostatic requires a 64-bit Julia host"))
     length(n) == length(L) == 1 && n[1] isa Integer && L[1] isa Float64 ||
@@ -152,6 +178,7 @@ function _CH.cuda_electrostatic_stepper(
         throw(ArgumentError("CUDA electrostatic requires nearest rounding and gradual underflow"))
     owners = _ch_populations(species)
     kicks = [_ces_kick_factor(ps.q, ps.m, h) for ps in owners]
+    bath = _ces_bath_configuration(velocity_bath, h, owners)
     counts = Int[length(ps.weight) for ps in owners]
     dimensions = (Int(only(n)),)
     dx, multiplier = _ces_metadata(dimensions, L)
@@ -177,19 +204,21 @@ function _CH.cuda_electrostatic_stepper(
             for a in (_ces_arrays(fields)..., _ces_arrays(candidate)...)
                 fill!(a, 0.0)
             end
+            base = _ces_configuration(g, h, background, owners, kicks, shape)
+            configuration = bath === nothing ? base : merge(base, (velocity_bath = bath,))
             state = _ResidentCUDAElectrostatic(
                 g,
                 h,
                 background,
                 shape,
-                _ces_configuration(g, h, background, owners, kicks, shape),
+                configuration,
                 owners,
                 kicks,
                 counts,
                 [_ch_binding(ps) for ps in owners],
                 fields,
                 candidate,
-                map(_ces_motion, counts),
+                _ces_allocate_motion(configuration, counts),
                 _ch_float(count),
                 _ch_fourier(count),
                 CUDA.CuArray{Int64,1,CUDA.DeviceMemory}(undef, 3),
@@ -200,6 +229,7 @@ function _CH.cuda_electrostatic_stepper(
                 0.0,
                 0,
                 0.0,
+                bath === nothing ? nothing : _ces_zero_bath(zero(UInt64)),
                 Threads.Atomic{Bool}(false),
             )
             _ces_storage(state, owners)
@@ -235,6 +265,9 @@ function _ces_storage(st, species; bound = true)
         throw(ArgumentError("CUDA electrostatic requires nearest rounding and gradual underflow"))
     st.configuration.shape === _ch_shape_tag(st.shape) ||
         throw(ArgumentError("CUDA electrostatic shape differs from its configured binding"))
+    settings = _ces_bath(st.configuration)
+    (settings === nothing) == (st.bath === nothing) ||
+        throw(ArgumentError("CUDA electrostatic bath phase differs from its configuration"))
     species isa AbstractVector && axes(species, 1) == Base.OneTo(length(st.species)) ||
         throw(ArgumentError("CUDA electrostatic requires its bound ordered populations"))
     all(length(a) == length(st.species) for a in (st.counts, st.binding, st.motion, st.kicks)) ||
@@ -254,6 +287,8 @@ function _ces_storage(st, species; bound = true)
                 throw(ArgumentError("CUDA electrostatic particle binding changed; call init!"))
         end
         foreach(a -> _ch_leaf(a, np, st.context, st.device), leaves)
+        _ces_bath_active(settings, s) == (st.motion[s].bath !== nothing) ||
+            throw(ArgumentError("CUDA electrostatic bath workspace differs from its configuration"))
         for a in _ces_arrays(st.motion[s])
             _ch_leaf(a, bound ? np : length(a), st.context, st.device)
         end
@@ -314,6 +349,7 @@ end
 function _ces_boundary(st, species)
     _ces_storage(st, species)
     _ces_phase(st.initialized, st.time, st.step, st.last_dt, st.dt)
+    _ces_bath_phase(st, st.bath, st.step)
     _ces_particle_values(st, species)
     _ch_launch!(
         st,
@@ -383,6 +419,7 @@ function _ces_commit!(st, prepared)
     st.fields, st.candidate = prepared.fields, st.fields
     st.motion, st.counts, st.binding = prepared.motion, prepared.counts, prepared.binding
     st.time, st.step, st.last_dt = prepared.time, prepared.step, prepared.last_dt
+    st.bath = prepared.bath
     st.initialized = true
     return st
 end
@@ -393,14 +430,24 @@ function _CH.init!(st::_ResidentCUDAElectrostatic, species::AbstractVector = st.
         prepared = _ces_scope(st) do
             _ces_storage(st, species; bound = false)
             _ces_particle_values(st, species)
+            bath = _ces_bath_reinitialize(st)
             counts = Int[length(ps.weight) for ps in species]
-            motion = map(_ces_motion, counts)
+            motion = _ces_allocate_motion(st.configuration, counts)
             arrays = Any[_ces_owned(st)..., (a for w in motion for a in _ces_arrays(w))...]
             _ch_independent(arrays)
             _ces_solve!(st, st.candidate, (ps.x[1] for ps in species), species)
             binding = [_ch_binding(ps) for ps in species]
             CUDA.synchronize(st.stream)
-            (; fields = st.candidate, motion, counts, binding, time = 0.0, step = 0, last_dt = 0.0)
+            (;
+                fields = st.candidate,
+                motion,
+                counts,
+                binding,
+                time = 0.0,
+                step = 0,
+                last_dt = 0.0,
+                bath,
+            )
         end
         return _ces_commit!(st, prepared)
     finally
@@ -423,6 +470,8 @@ function _CH.step!(
             _ch_zero(h) && return nothing
             time, step = _CH._validated_step_clock(st.time, st.step, h)
             time > st.time || throw(ArgumentError("CUDA electrostatic time must advance"))
+            bath_step = st.bath === nothing ? nothing :
+                        _CH._counter_cell_word("CUDA electrostatic bath step", step, 1)
             L, dx, n = only(st.g.L), only(st.g.dx), only(st.g.n)
             for (s, ps) in enumerate(species)
                 w = st.motion[s]
@@ -461,14 +510,14 @@ function _CH.step!(
                     st.shape,
                 )
             end
-            binding = [
-                (w.x, w.vx, ps.v[2], ps.v[3], ps.weight, ps.id, ps.tag) for
-                (ps, w) in zip(species, st.motion)
-            ]
-            motion = [_CUDAESMotion(ps.x[1], ps.v[1]) for ps in species]
+            bath = _ces_apply_bath!(st, species, bath_step)
+            binding, motion = similar(st.binding), similar(st.motion)
+            for (s, ps) in enumerate(species)
+                binding[s], motion[s] = _ces_motion_publication(ps, st.motion[s])
+            end
             counts = st.counts
             CUDA.synchronize(st.stream)
-            (; fields = st.candidate, motion, counts, binding, time, step, last_dt = h)
+            (; fields = st.candidate, motion, counts, binding, time, step, last_dt = h, bath)
         end
         prepared === nothing && return st
         return _ces_commit!(st, prepared)
