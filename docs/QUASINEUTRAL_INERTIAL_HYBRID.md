@@ -93,44 +93,60 @@ at CIC knots.
 
 ## Collisional friction
 
-`collision_rates=(ν₁, …)` assigns one constant, finite, nonnegative
-electron-ion momentum-transfer rate to each ion population. The default is
-all zero. A positive rate requires `adiabatic_index` because the
-dissipated energy heats the electron internal energy. The rates are a
-selected law, not derived from Coulomb collisions; state-dependent rates
-are not implemented.
+Each `collision_rates` entry assigns one ion population either a scalar rate
+or a `(parallel=ν∥, perpendicular=ν⊥)` pair. All rates are constant,
+finite and nonnegative. The default is all zero. Equal parallel and
+perpendicular rates select the same policy as a scalar. Active friction
+requires `adiabatic_index` because it heats the electron internal energy.
 
-Each population `s` deposits its own charge density `ρₛ`, charge current
-`Iₛ` and electric response `Aₛ` with the same CIC samples as the totals.
-The nodal relative velocity is `Δₛ=uₑ−Iₛ/ρₛ` where `ρₛ>0` and zero
-elsewhere. The three terms are
+Each population `s` deposits its charge density `ρₛ`, charge current
+`Iₛ` and electric response `Aₛ` using the same CIC samples as the totals.
+The nodal relative velocity is `Δₛ=uₑ−Iₛ/ρₛ` where `ρₛ>0`. For anisotropic
+rates, `B` contains the guide field and the two transverse edge fields
+averaged to the node at the current RK stage. The mass-scaled drag vector is
 
 ```text
-Rₑ = −mₑ Σₛ νₛ ρₛ Δₛ             electron force density
-aₚ = (qₛ/mₛ) mₑ νₛ Sₚ·Δₛ         recoil of marker p (gathered with its shape row Sₚ)
-Q  =  mₑ Σₛ νₛ ρₛ |Δₛ|² ≥ 0      Joule heating of the electron internal energy
+Gₛ = mₑ [ν⊥ Δₛ + (ν∥−ν⊥) B (B⋅Δₛ)/|B|²]
 ```
 
-The ion current derivative gains `F_I=mₑΣₛνₛAₛΔₛ`. Neither `Rₑ` nor `F_I`
-depends on `E`, so the field matrix and its positivity are unchanged. With
-one population, or equal rates, `Rₑ=mₑνJ` with `J=I−n uₑ`, which is a
-resistivity `η=mₑν/n`. Friction acts on the population's mean velocity
-rather than on individual markers, so ion thermal spread is not converted
-to electron heat.
+The scalar law gives `Gₛ=mₑνₛΔₛ`. A node with zero population support
+has no drag. A zero field is also admitted when the supported population
+has exactly zero relative velocity or its rates are isotropic. At a
+drifting anisotropic node, initialization, trial stages, endpoint
+completion and restore require a nonzero field to define the direction.
 
-The recoil is the exact adjoint of the nodal force under CIC. Total ion
-momentum therefore gains `−dx ΣRₑ` and ion recoil work, electron friction
-work and Joule heating sum to exactly zero. The diagnostics report
-`friction=(; electron_work, ion_work, joule)`. The ion work is summed
-independently over markers, and the exact zero sum is checked along with
-the full energy balance.
+The same nodal vector determines all four channels.
 
-`step!` records the exact RK4 quadrature of the Joule rate as
-`last_joule_heating` and adds it to `cumulative_joule_heating`. That
-quadrature is the Joule part of the internal-energy update before storage
-rounding. `quasineutral_inertial_state` returns both receipts and the
-rates. Because the cumulative receipt is an exact rational sum, its
-denominator can grow over long runs with nonuniform states.
+```text
+Rₑ = −Σₛ ρₛ Gₛ               electron force density
+aₚ = (qₛ/mₛ) Sₚ·Gₛ           marker recoil from its CIC shape row Sₚ
+F_I = Σₛ Aₛ Gₛ               differentiated ion current from the recoil
+Q = Σₛ ρₛ Δₛ⋅Gₛ ≥ 0         electron Joule heating per unit volume
+```
+
+The heat is the sum of parallel and perpendicular squared relative
+speeds weighted by their nonnegative rates. `Rₑ` and `F_I` are known from
+the stage before solving for `E`, so the original electric matrix and its
+positivity carry over to the tensor law. With one population, or equal
+scalar rates, `Rₑ=mₑνJ` with `J=I−n uₑ`, corresponding to
+`η=mₑν/n`. Drag resolves each population's mean flow while leaving its
+thermal spread outside the dissipation law.
+
+The marker recoil is the exact CIC adjoint of the nodal force. Its total
+ion force is `−dx ΣRₑ`. The independent ion recoil work, electron work
+and Joule heating sum to exactly zero. Diagnostics report these work
+rates in `friction`. With anisotropic drag, `tensor_drag` also exposes
+the exact population `nodal_drag` vectors and total three-component
+`ion_force` at the synchronized state.
+
+The timestep records exact RK4 quadrature of the Joule rate as
+`last_joule_heating` and `cumulative_joule_heating`. These receipts
+describe the Joule part of the internal-energy update before storage
+rounding. The tensor policy also records the two signed works and
+three-component `ion_impulse` in `tensor_drag.last` and
+`tensor_drag.cumulative` in `quasineutral_inertial_state`. These use
+the same four stages as the accepted particle and field advance.
+Exact rational histories can grow in denominator over long runs.
 
 ## Conductive heat
 
@@ -177,12 +193,19 @@ and checks the endpoint energy before swapping the complete state.
 With zero conductivity, collision-free models keep schema 1 and models with
 positive collision rates keep schema 2. Schema 2 adds the collision rates
 and the exact Joule receipts. Conducting models use schema 3 without
-friction and schema 4 with friction. Both add the represented conductivity
-and latest conductive heat, internal-energy rounding and entropy history.
-The destination model selects the schema and must match the source
-configuration. Restore checks the global zero sum of the conductive
-transfer and reconciles the signed internal-energy work and rounding with
-the stored change. Joule and entropy histories require
+friction and schema 4 with scalar friction. Both add the represented
+conductivity and latest conductive heat, internal-energy rounding and
+entropy history. Active anisotropic drag uses schema 5, or schema 6 with
+conductivity. These store the represented rate pairs, signed work and
+ion impulse and the latest opening particle phase space, magnetic field
+and internal energy. Restore replays that RK4 step to check the stored
+endpoint and latest work receipts. It also verifies that cumulative
+signed work closes against cumulative Joule heating.
+
+The destination selects the schema and must match the source
+configuration. Restore verifies the global zero sum of conductive
+transfer and reconciles the signed internal-energy work and rounding
+with the stored change. Joule and entropy histories require
 `0 ≤ last ≤ cumulative`, both zero at initialization and equal after the
 first step.
 
@@ -193,8 +216,11 @@ conductive heat, an even ring with uniform stationary ions, zero field and
 alternating internal-energy perturbations gives a pure diffusion mode with
 decay rate `4κ(γ−1)/(n dx²)`. The centered pressure gradient vanishes for
 this mode. Compare to classical RK4 with the represented stage rounding,
-then exercise nonuniform density and simultaneous friction. The cyclic
-solve uses a linear number of exact arithmetic operations. Rational
+then exercise nonuniform density and simultaneous friction. For tensor
+drag, compare parallel and perpendicular drifts and an oblique field
+against the projector, including rank-one rates, zero-field admission
+and rollback, and raw and archive replay. The cyclic solve uses a linear
+number of exact arithmetic operations. Rational
 operand sizes and complete-step costs need measurement. Higher-dimensional
 and nonperiodic geometries, broader shape and closure combinations, and
 rank and device implementations remain open.

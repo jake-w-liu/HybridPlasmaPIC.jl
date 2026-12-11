@@ -25,7 +25,9 @@ records which capabilities have test and CI evidence, and the
   schema 6). [Collisional hybrid](docs/COLLISIONAL_HYBRID.md)
 - Quasineutral inertial hybrid: constant-rate electron-ion friction per ion
   population with CIC ion recoil and Joule heating of adiabatic electrons
-  (schema 2), plus optional Fourier heat conduction (schemas 3/4). [Quasineutral inertia](docs/QUASINEUTRAL_INERTIAL_HYBRID.md)
+  (schema 2), plus optional Fourier heat conduction (schemas 3/4). Parallel
+  and perpendicular drag coefficients use the stage magnetic field and preserve
+  a paired force, work and Joule heat budget with endpoint replay (schemas 5/6). [Quasineutral inertia](docs/QUASINEUTRAL_INERTIAL_HYBRID.md)
 - Open Hall: evolving pressure, independently scheduled ion inflow, affine
   prescribed heat, relaxing Robin bath temperatures, and saturated
   field-aligned electron heat `alpha*pe*sqrt(Θ/electron_mass)` (schemas

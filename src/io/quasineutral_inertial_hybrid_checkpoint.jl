@@ -21,8 +21,16 @@ const _QNI_POLICY = :periodic_cic_differentiated_current_rk4_v1
 const _QNI_FRICTION_POLICY = :periodic_cic_differentiated_current_friction_rk4_v1
 const _QNI_HEAT_POLICY = :periodic_cic_differentiated_current_fourier_rk4_v1
 const _QNI_FRICTION_HEAT_POLICY = :periodic_cic_differentiated_current_friction_fourier_rk4_v1
+const _QNI_TENSOR_DRAG_CHECKPOINT_FIELDS = (_QNI_FRICTION_CHECKPOINT_FIELDS..., :tensor_drag)
+const _QNI_TENSOR_DRAG_POLICY = :periodic_cic_differentiated_current_tensor_drag_rk4_v1
+const _QNI_TENSOR_DRAG_HEAT_POLICY = :periodic_cic_differentiated_current_tensor_drag_fourier_rk4_v1
 
 function _qni_checkpoint_schema(model)
+    if _qni_tensor_drag(model)
+        return _qni_conducting(model) ?
+               ((_QNI_TENSOR_DRAG_CHECKPOINT_FIELDS..., :conduction), 6, _QNI_TENSOR_DRAG_HEAT_POLICY) :
+               (_QNI_TENSOR_DRAG_CHECKPOINT_FIELDS, 5, _QNI_TENSOR_DRAG_POLICY)
+    end
     if _qni_frictional(model)
         return _qni_conducting(model) ?
                ((_QNI_FRICTION_CHECKPOINT_FIELDS..., :conduction), 4, _QNI_FRICTION_HEAT_POLICY) :
@@ -80,6 +88,7 @@ function _qni_checkpoint_locked(model)
             ),
         )
     end
+    _qni_tensor_drag(model) && (saved = merge(saved, (tensor_drag = state.tensor_drag,)))
     _qni_conducting(model) && (saved = merge(saved, (conduction = state.conduction,)))
     return deepcopy(saved)
 end
@@ -166,6 +175,13 @@ function _qni_validate_checkpoint(saved, model::QuasineutralInertialHybrid{T}) w
     else
         nothing
     end
+    tensor_drag = if _qni_tensor_drag(model)
+        _qni_checkpoint_tensor_drag(
+            model, saved.tensor_drag, phase, preceding, last_joule, cumulative_joule, conduction,
+        )
+    else
+        nothing
+    end
     return _QuasineutralInertialPhase(
         phase.particles,
         phase.magnetic,
@@ -182,7 +198,78 @@ function _qni_validate_checkpoint(saved, model::QuasineutralInertialHybrid{T}) w
         last_joule,
         cumulative_joule,
         conduction,
+        tensor_drag,
     )
+end
+
+function _qni_checkpoint_tensor_drag(
+    model::QuasineutralInertialHybrid{T},
+    history,
+    phase,
+    preceding,
+    last_joule,
+    cumulative_joule,
+    conduction,
+) where {T}
+    history isa _QuasineutralDragHistory{T} ||
+        throw(ArgumentError("quasineutral tensor drag requires a typed work history"))
+    valid(receipt, joule) =
+        all(isfinite, (receipt.electron_work, receipt.ion_work, receipt.ion_impulse...)) &&
+        receipt.electron_work + receipt.ion_work + joule == 0
+    last, cumulative = history.last, history.cumulative
+    valid(last, last_joule) && valid(cumulative, cumulative_joule) ||
+        throw(ArgumentError("quasineutral tensor drag work does not balance its Joule receipt"))
+    opening = history.opening
+    if iszero(phase.step)
+        z = _qni_zero_drag_receipt()
+        opening === nothing && last == z && cumulative == z ||
+            throw(ArgumentError("unstepped quasineutral tensor drag must have no work or witness"))
+        return history
+    end
+    if phase.step == 1
+        last == cumulative ||
+            throw(ArgumentError("first quasineutral step must carry its whole tensor drag receipt"))
+    end
+    opening isa _QuasineutralDragOpening{T} &&
+        length(opening.phase_space) == length(phase.particles) ||
+        throw(ArgumentError("quasineutral tensor drag requires the latest opening phase"))
+    opened = map(opening.phase_space, phase.particles) do marker, endpoint
+        ParticleSet{1,T}(
+            (marker.x,), marker.v, endpoint.weight, endpoint.id, endpoint.tag,
+            endpoint.q, endpoint.m,
+        )
+    end
+    fixed = Tuple(a for ps in phase.particles for a in _yee_fluid_ion_arrays(ps))
+    moving = Tuple(a for marker in opening.phase_space for a in (marker.x, marker.v...))
+    _yee_check_independent_arrays((
+        fixed..., moving..., opening.magnetic..., opening.internal_energy,
+        phase.magnetic..., phase.internal_energy,
+    ))
+    old = (particles = opened, magnetic = opening.magnetic, internal_energy = opening.internal_energy)
+    _qni_validate_physical(model, old.particles, old.magnetic, old.internal_energy)
+    h = _exact_rational(phase.last_dt)
+    stage = _qni_stage(model, old.particles, old.magnetic, old.internal_energy;
+                       rates = true, heat_dt = h)
+    opening_energy = _qni_energy(model, old.particles, old.magnetic, old.internal_energy, stage)
+    Tuple(opening_energy) == preceding ||
+        throw(ArgumentError("quasineutral tensor drag witness differs from the preceding energy"))
+    trial = _qni_step_candidate(model, old, h; opening_stage = stage)
+    ions, magnetic, internal = trial.updated
+    ion_phase_matches = all(zip(ions, phase.particles)) do (a, b)
+        isequal((a.x, a.v), (b.x, b.v))
+    end
+    physical = isequal(magnetic, phase.magnetic) &&
+               isequal(internal, phase.internal_energy) && ion_phase_matches
+    physical && trial.joule == last_joule && trial.drag_receipt == last ||
+        throw(ArgumentError("quasineutral endpoint or tensor drag work differs from exact RK replay"))
+    if conduction !== nothing
+        heat = trial.heat
+        isequal(heat.nodal_heat, conduction.last_nodal_heat) &&
+            heat.entropy == conduction.last_entropy_production &&
+            heat.other_internal_work == conduction.last_other_internal_work ||
+            throw(ArgumentError("quasineutral conductivity work differs from tensor drag RK replay"))
+    end
+    return history
 end
 
 function _qni_checkpoint_conduction(heat, phase, internal_change)
