@@ -230,6 +230,45 @@ and ion kinetic energy. The snapshot's `electron_pressure` record holds the
 gradient cochain, `U` before and after, the pressure work on the ions and
 the total coupled energy change.
 
+## Source-free adiabatic electron pressure
+
+The low-level `adaptive_yee_hybrid_step` accepts
+`electron_entropy=S` for a γ=2 electron fluid with positive path-derived
+density and ideal Hall. The input is one positive extensive tracer per
+Whitney vertex. With nodal volume `V`, electron number `N` and tracer
+density `s=S/V`, the internal energy is `U=S²/(2V)` and pressure is
+`p=s²/2`. The specific tracer `a=S/N=sqrt(2p)/n` is the adiabatic
+invariant. Continue a trajectory by passing the accepted
+`result.electron_adiabatic.entropy_after` as the next `electron_entropy`.
+The returned tracer, magnetic flux and ions belong to the same endpoint.
+
+Each edge uses the arithmetic mean `ā` of its two opening specific
+tracers. The same edge value determines the conservative tracer transport
+and the pressure electric cochain:
+
+```text
+S₁ − S₀ = Gᵀ(ā Iₙ)
+Eₚ      = −ā G[(S₀ + S₁)/(2V)]
+```
+
+Here `Iₙ` is the electron number impulse on the actual candidate path
+and magnetic midpoint. The step requires the total outgoing tracer at
+each node to be less than its opening inventory. It also verifies
+positive closing tracer and electron number. The source-free policy
+conserves total `S` and uses the midpoint identity
+`Σ(U₁−U₀) = −Iₙ·Eₚ`. The ion pressure work is `Iᵢ·Eₚ` and the
+magnetic pressure work is `−I_A·Eₚ`. The pressure curl participates in
+the Faraday target and its residual, including for nonuniform specific
+tracer. The energy receipt includes the same field and orbit residuals
+as the Hall step. For spatially constant `a`, the pressure force reduces
+to the barotropic law with `electron_pressure=a²` at admitted timesteps.
+
+This policy uses a fixed fully periodic complex for each call.
+`AdaptiveYeeHybridPIC` continues to own the barotropic and separate
+per-leaf heat policies. Persistent or regridded adiabatic states need
+compatible tracer transfer and restart validation before that model can
+own them.
+
 ## Electron heat diffusion
 
 `electron_diffusivity` needs the heat reservoir and runs with or without

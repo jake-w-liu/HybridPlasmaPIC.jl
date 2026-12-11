@@ -98,11 +98,16 @@ function _ayhy_trial(
         ampere,
     )
     hall = _ayhi_complete_induction(operator, ideal, ampere, ohmic)
-    pressure_exchange = _ayhy_pressure_exchange(pressure, topology, current)
+    pressure_exchange =
+        _ayhy_pressure_exchange(pressure, topology, current, ampere.current_load, h)
     target =
         pressure_exchange === nothing ? hall.electric : hall.electric + pressure_exchange.electric
+    pressure_rate =
+        pressure_exchange === nothing ? nothing : get(pressure_exchange, :magnetic_rate, nothing)
+    magnetic_rate =
+        pressure_rate === nothing ? hall.magnetic_rate : hall.magnetic_rate + pressure_rate
     edge_residual = exact_electric - target
-    face_residual = increment - h * hall.magnetic_rate
+    face_residual = increment - h * magnetic_rate
     return (;
         magnetic,
         midpoint,
@@ -182,6 +187,7 @@ function _ayhy_work(operator, before::Vector{_CompositeQ}, accepted, h::_Composi
     joule_work = zero(_CompositeQ)
     pressure = accepted.pressure
     pressure_work = pressure === nothing ? zero(_CompositeQ) : pressure.ion_work
+    pressure_magnetic_work = _ayhy_pressure_magnetic_work(pressure)
     pressure_change = pressure === nothing ? zero(_CompositeQ) : pressure.energy_change
     if accepted.hall !== nothing
         hall = accepted.hall
@@ -202,8 +208,8 @@ function _ayhy_work(operator, before::Vector{_CompositeQ}, accepted, h::_Composi
         joule_work = ohmic === nothing ? zero(_CompositeQ) : h * ohmic.power
         magnetic_applied_work = -h * _ayh_dot(hall.current_load, accepted.exact_electric)
         pressure === nothing ||
-            iszero(_ayh_dot(hall.current_load, pressure.electric)) ||
-            throw(ArgumentError("adaptive Yee barotropic pressure did work on the Ampère current"))
+            pressure_magnetic_work == -h * _ayh_dot(hall.current_load, pressure.electric) ||
+            throw(ArgumentError("adaptive Yee pressure work differs on the Ampère current"))
         h * hall.magnetic_energy_rate == -ideal_ion_work - joule_work ||
             throw(ArgumentError("adaptive Yee hybrid ideal Hall and ion powers do not pair"))
     else
@@ -221,7 +227,7 @@ function _ayhy_work(operator, before::Vector{_CompositeQ}, accepted, h::_Composi
         ion.kinetic_change == applied_ion_work + orbit_residual_work &&
         magnetic_energy_change ==
         magnetic_applied_work ==
-        face_residual_work - ideal_ion_work - joule_work &&
+        face_residual_work - ideal_ion_work - joule_work + pressure_magnetic_work &&
         total_energy_change + pressure_change + joule_work ==
         field_residual_work + orbit_residual_work ||
         throw(ArgumentError("adaptive Yee hybrid step violated its exact coupled work identity"))
@@ -274,12 +280,16 @@ function _ayhy_result(
     density = accepted.density_result
     density === nothing || (result = (; result..., density...))
     pressure = accepted.pressure
-    if pressure !== nothing
+    if pressure isa _AdaptiveYeePressureExchange
         pressure_receipt = _AdaptiveYeePressureReceipt((
             values(pressure)...,
             work.total_energy_change + pressure.energy_change,
         ))
         result = (; result..., electron_pressure = pressure_receipt)
+    elseif pressure !== nothing
+        coupled_energy_change = work.total_energy_change + pressure.energy_change
+        adiabatic = (; pressure..., coupled_energy_change)
+        result = (; result..., electron_adiabatic = adiabatic)
     end
     operator._resistivity === nothing && return result
     ohmic = accepted.ohmic
@@ -310,18 +320,13 @@ function _ayhy_electron_flow(
     topology = operator.topology
     background = _ayhy_prepare_density(operator, density)
     nodal_volume, fixed = _ayhy_electron_nodal_geometry(coupling, background)
-    number_before = current.charge_before + fixed
-    number_after = current.charge_after + fixed
-    all(>(0), number_before) && all(>(0), number_after) ||
-        throw(ArgumentError("adaptive Yee electron flow needs positive nodal endpoint number"))
+    number_before, number_after = _ayhy_electron_numbers(current, fixed)
     b0 = _ayhi_magnetic_values(operator, magnetic_before)
     midpoint = (b0 + magnetic_after) / 2
     ampere = _ayhi_ampere_load(operator, midpoint)
     ampere_impulse = _exact_rational(dt) * ampere.current_load
-    electron_number_impulse = current.impulse - ampere_impulse
-    # The midpoint Ampère load is C' M_B B, so G' annihilates it. Keep
-    # this check on the actual compatible complex and accepted ion path.
-    _ams_continuity(topology, number_before, number_after, electron_number_impulse)
+    electron_number_impulse =
+        _ayhy_electron_impulse(topology, current, number_before, number_after, ampere_impulse)
     field = _ayt_values(electric, length(topology.edges))
     ion = _ayh_dot(current.impulse, field)
     magnetic = -_ayh_dot(ampere_impulse, field)
@@ -344,7 +349,8 @@ end
     adaptive_yee_hybrid_step(operator, coupling, magnetic, ions, ion_charge_density, dt;
                              edge_atol, face_atol, position_atol, velocity_atol,
                              max_iterations, max_orbit_iterations, electron_pressure=nothing,
-                             electron_flow=false, electron_work_field=nothing)
+                             electron_entropy=nothing, electron_flow=false,
+                             electron_work_field=nothing)
 
 Return one coupled Hall and nonrelativistic ion step on matching fixed,
 fully periodic adaptive Yee complexes. Provide one-based ion records
@@ -360,6 +366,9 @@ resistive electric cochain and Joule work in `ohmic`.
 Set `leaf_joule_work=true` to retain the exact Joule work in each canonical leaf.
 An optional positive `electron_pressure` coefficient selects the conservative
 barotropic law `p=electron_pressure*n²/2` with path ion density and ideal Hall.
+Instead pass a positive extensive nodal `electron_entropy` vector for the
+source-free γ=2 adiabatic closure. The result's
+`electron_adiabatic.entropy_after` supplies the next step's tracer.
 With path ion density, `electron_flow=true` adds the accepted electron number
 impulse and its signed ion, magnetic and electron work against the accepted
 electric cochain. Supply `electron_work_field` to pair against a different
@@ -374,6 +383,7 @@ function adaptive_yee_hybrid_step(
     ion_charge_density,
     dt::_AycScalar;
     electron_pressure = nothing,
+    electron_entropy::Union{Nothing,AbstractVector} = nothing,
     electron_flow::Bool = false,
     electron_work_field::Union{Nothing,AbstractVector} = nothing,
     kwargs...,
@@ -383,6 +393,10 @@ function adaptive_yee_hybrid_step(
         !(ion_charge_density isa AdaptiveYeePathIonDensity) &&
         throw(ArgumentError("adaptive Yee electron flow requires path ion density"))
     coefficient = _ayhy_pressure_coefficient(electron_pressure)
+    electron_entropy === nothing ||
+        coefficient === nothing ||
+        throw(ArgumentError("adaptive Yee adiabatic and barotropic pressure are mutually exclusive"))
+    pressure = electron_entropy === nothing ? coefficient : electron_entropy
     solved = _ayhy_step(
         operator,
         coupling,
@@ -390,7 +404,7 @@ function adaptive_yee_hybrid_step(
         ions,
         ion_charge_density,
         dt,
-        coefficient;
+        pressure;
         kwargs...,
     )
     flow_requested || return solved
@@ -415,7 +429,7 @@ function _ayhy_step(
     ions::AbstractVector,
     ion_charge_density,
     dt::_AycScalar,
-    pressure_input::Union{Nothing,_CompositeQ,_AdaptiveYeeBarotropicPressure{T}};
+    pressure_input::Union{Nothing,_CompositeQ,_AdaptiveYeeBarotropicPressure{T},AbstractVector};
     edge_atol::_AycScalar,
     face_atol::_AycScalar,
     position_atol::_AycScalar,
@@ -449,9 +463,10 @@ function _ayhy_step(
 
     before = collect(_ayhi_magnetic_values(operator, magnetic))
     density = _ayhy_prepare_density(operator, ion_charge_density)
-    pressure_input === nothing ||
-        operator._resistivity === nothing ||
-        throw(ArgumentError("adaptive Yee barotropic pressure requires ideal Hall"))
+    if pressure_input !== nothing && operator._resistivity !== nothing
+        law = pressure_input isa AbstractVector ? "adiabatic" : "barotropic"
+        throw(ArgumentError("adaptive Yee $law pressure requires ideal Hall"))
+    end
     pressure = _ayhy_pressure_form(coupling, density, pressure_input)
     input = _ayhy_ions(coupling, ions, T)
     electric = fill!(Vector{T}(undef, length(operator.topology.edges)), zero(T))
@@ -464,7 +479,13 @@ function _ayhy_step(
             orbits,
             deposited.current,
             hall = nothing,
-            pressure = _ayhy_pressure_exchange(pressure, operator.topology, deposited.current),
+            pressure = _ayhy_pressure_exchange(
+                pressure,
+                operator.topology,
+                deposited.current,
+                nothing,
+                h,
+            ),
             ideal_electric = exact_electric,
             ohmic = nothing,
             exact_electric,

@@ -23,6 +23,12 @@ struct _AdaptiveYeeBarotropicPressure{T<:Union{Float32,Float64}}
     background_charge::Vector{_CompositeQ}
 end
 
+struct _AdaptiveYeeEntropyPressure
+    volumes::Vector{_CompositeQ}
+    background_charge::Vector{_CompositeQ}
+    entropy::Vector{_CompositeQ}
+end
+
 _ayhy_pressure_setting(::Nothing) = nothing
 _ayhy_pressure_setting(form::_AdaptiveYeeBarotropicPressure) = form.coefficient
 
@@ -55,6 +61,17 @@ function _ayhy_pressure_form(coupling, background, coefficient::_CompositeQ)
         volumes,
         charge,
     )
+end
+
+function _ayhy_pressure_form(coupling, background, entropy::AbstractVector)
+    background isa _AdaptiveYeePathBackground ||
+        throw(ArgumentError("adaptive Yee adiabatic pressure requires path ion density"))
+    topology = coupling.topology
+    opening = collect(_ayt_values(entropy, length(topology.vertices)))
+    all(>(0), opening) ||
+        throw(ArgumentError("adaptive Yee adiabatic pressure requires positive nodal entropy tracer"))
+    volumes, charge = _ayhy_electron_nodal_geometry(coupling, background)
+    return _AdaptiveYeeEntropyPressure(volumes, charge, opening)
 end
 
 function _ayhy_electron_nodal_geometry(coupling, background::_AdaptiveYeePathBackground)
@@ -120,4 +137,95 @@ function _ayhy_pressure_exchange(pressure::_AdaptiveYeeBarotropicPressure, topol
         energy_change,
         ion_work,
     ))
+end
+
+function _ayhy_electron_numbers(current, fixed)
+    before = current.charge_before + fixed
+    after = current.charge_after + fixed
+    all(>(0), before) && all(>(0), after) ||
+        throw(ArgumentError("adaptive Yee electron flow needs positive nodal endpoint number"))
+    return before, after
+end
+
+function _ayhy_electron_impulse(topology, current, before, after, ampere_impulse)
+    impulse = current.impulse - ampere_impulse
+    # The midpoint Ampère load is C' M_B B, so G' annihilates it. Keep
+    # this check on the actual compatible complex and accepted ion path.
+    _ams_continuity(topology, before, after, impulse)
+    return impulse
+end
+
+_ayhy_pressure_exchange(pressure, topology, current, current_load, h) =
+    _ayhy_pressure_exchange(pressure, topology, current)
+
+_ayhy_pressure_magnetic_work(::Nothing) = zero(_CompositeQ)
+_ayhy_pressure_magnetic_work(exchange::_AdaptiveYeePressureExchange) = zero(_CompositeQ)
+_ayhy_pressure_magnetic_work(exchange) = exchange.magnetic_work
+
+function _ayhy_pressure_exchange(
+    pressure::_AdaptiveYeeEntropyPressure,
+    topology,
+    current,
+    current_load,
+    h,
+)
+    z = zero(_CompositeQ)
+    number_before, number_after = _ayhy_electron_numbers(current, pressure.background_charge)
+    ampere_impulse = current_load === nothing ? fill(z, length(topology.edges)) : h * current_load
+    electron_number_impulse =
+        _ayhy_electron_impulse(topology, current, number_before, number_after, ampere_impulse)
+    entropy_before = pressure.entropy
+    specific = map(/, entropy_before, number_before)
+    entropy_after = copy(entropy_before)
+    outgoing = fill(z, length(entropy_before))
+    entropy_impulse = similar(electron_number_impulse)
+    edge_specific = similar(electron_number_impulse)
+    for (i, edge) in enumerate(topology.edges)
+        left, right = edge.vertices
+        value = (specific[left] + specific[right]) / 2
+        edge_specific[i] = value
+        transfer = value * electron_number_impulse[i]
+        entropy_impulse[i] = transfer
+        left == right && continue
+        entropy_after[left] -= transfer
+        entropy_after[right] += transfer
+        if transfer > 0
+            outgoing[left] += transfer
+        else
+            outgoing[right] -= transfer
+        end
+    end
+    all(i -> outgoing[i] < entropy_before[i] && entropy_after[i] > 0, eachindex(outgoing)) ||
+        throw(
+            ArgumentError("adaptive Yee adiabatic pressure exceeds its positive tracer transport bound"),
+        )
+    _ams_continuity(topology, entropy_before, entropy_after, entropy_impulse)
+
+    volumes = pressure.volumes
+    midpoint = map((a, b, volume) -> (a + b) / (2 * volume), entropy_before, entropy_after, volumes)
+    gradient = adaptive_yee_gradient(topology, midpoint)
+    electric = map((a, g) -> -a * g, edge_specific, gradient)
+    energy_before = sum(i -> entropy_before[i]^2 / (2 * volumes[i]), eachindex(volumes))
+    energy_after = sum(i -> entropy_after[i]^2 / (2 * volumes[i]), eachindex(volumes))
+    energy_change = energy_after - energy_before
+    ion_work = _ayh_dot(current.impulse, electric)
+    magnetic_work = -_ayh_dot(ampere_impulse, electric)
+    ion_work + magnetic_work == _ayh_dot(electron_number_impulse, electric) == -energy_change ||
+        throw(ArgumentError("adaptive Yee adiabatic pressure violated its exact work identity"))
+    return (;
+        electric,
+        magnetic_rate = map(-, adaptive_yee_curl(topology, electric)),
+        nodal_volume = volumes,
+        number_before,
+        number_after,
+        entropy_before,
+        entropy_after,
+        entropy_impulse,
+        electron_number_impulse,
+        energy_before,
+        energy_after,
+        energy_change,
+        ion_work,
+        magnetic_work,
+    )
 end
