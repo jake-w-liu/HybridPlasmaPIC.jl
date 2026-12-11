@@ -56,10 +56,14 @@ function _ye_mixed_plate_departure(
         mass,
         "thermal wall",
     )
-    outgoing = (
-        _ye_thermal_tangent(T, _ye_mixed_plate_lane(seed, 2), temperature[2], mass, "thermal wall"),
-        _ye_thermal_tangent(T, _ye_mixed_plate_lane(seed, 3), temperature[3], mass, "thermal wall"),
-    )
+    drift = get(law, :drift, (zero(T), zero(T)))
+    outgoing = ntuple(Val(2)) do d
+        lane = d + 1
+        centered = _ye_thermal_tangent(
+            T, _ye_mixed_plate_lane(seed, lane), temperature[lane], mass, "thermal wall",
+        )
+        return _ye_thermal_drifted_tangent(T, centered, drift[d], "thermal wall")
+    end
     return (face == 1 ? Q(speed) : -Q(speed)), outgoing
 end
 

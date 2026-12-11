@@ -461,19 +461,35 @@ function _ye_mixed_plate_law(law, ::Type{T}) where {T}
         end
         return (law = :restitution, coefficient = coefficient, tangential = tangential)
     elseif kind === :thermal &&
-           length(law) == 2 &&
+           (length(law) == 2 || (length(law) == 3 && haskey(law, :drift))) &&
            haskey(law, :temperature) &&
            law.temperature isa NTuple{3,Real}
         temperature = map(law.temperature) do value
             _require_finite_positive_real("electromagnetic plate temperature", value, T)
         end
-        return (law = :thermal, temperature = temperature)
+        stored = (law = :thermal, temperature = temperature)
+        haskey(law, :drift) || return stored
+        law.drift isa NTuple{2,Real} && all(isfinite, law.drift) ||
+            throw(ArgumentError("electromagnetic thermal plate drift requires finite y and z velocities"))
+        drift = map(law.drift) do value
+            speed = _require_finite_real("electromagnetic thermal plate drift", value, T)
+            iszero(value) == iszero(speed) ||
+                throw(ArgumentError("electromagnetic thermal plate drift must survive grid conversion"))
+            return speed
+        end
+        return all(iszero, drift) ? stored : merge(stored, (; drift))
     end
     throw(ArgumentError("mixed electromagnetic plate has an invalid stationary law"))
 end
 
 _ye_diffuse_plate(law) = law isa NamedTuple && law.law === :thermal
 _ye_rough_plate(law) = law isa NamedTuple && haskey(law, :tangential)
+_ye_drifting_thermal_plate(law) = _ye_diffuse_plate(law) && haskey(law, :drift)
+function _ye_drifting_thermal_mixed(st)
+    mixed = _ye_mixed_reflection(st)
+    return mixed !== nothing && any(_ye_drifting_thermal_plate, mixed.laws)
+end
+
 function _ye_rough_mixed(st)
     mixed = _ye_mixed_reflection(st)
     return mixed !== nothing && any(_ye_rough_plate, mixed.laws)
@@ -627,8 +643,9 @@ With `particle_boundary=:mixed`, provide a left/right `wall_laws` pair.
 Each stationary plate accepts `:specular`, `(law=:restitution, coefficient=...)`,
 `(law=:restitution, coefficient=..., tangential=...)` or
 `(law=:thermal, temperature=(Tx,Ty,Tz))`. Diffuse plates require a
-keyed `wall_seed`. They change tangential drift velocities as well as the
-normal velocity. A rough restitution plate with `tangential` in `[0, 1]`
+keyed `wall_seed`. A nonrelativistic thermal particle reservoir may also
+prescribe `drift=(Uy,Uz)`, the mean emitted tangential velocity. The
+electric constraints remain those of the stationary PEC planes. A rough restitution plate with `tangential` in `[0, 1]`
 also scales each stored tangential drift velocity by that coefficient and
 rounds it once to grid precision, so its wall heat is nonnegative. The same
 strict contact rules apply.

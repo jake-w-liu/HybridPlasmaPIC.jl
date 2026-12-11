@@ -734,6 +734,14 @@ function yee_electromagnetic_diagnostics(st::YeeElectromagneticPIC{T}, particles
     if st._specular !== nothing
         receipt = st._specular.history[]
         wall = receipt === nothing ? nothing : _ye_specular_wall_status(receipt)
+        if wall !== nothing && _ye_drifting_thermal_mixed(st)
+            work = map(_ye_mixed_reflection(st).laws, wall.wall_vector_impulse) do law, impulse
+                _ye_drifting_thermal_plate(law) || return zero(_YeeLayerQ)
+                return _exact_rational(law.drift[1]) * impulse[2] +
+                       _exact_rational(law.drift[2]) * impulse[3]
+            end
+            wall = merge(wall, (wall_work = work, wall_frame_heat = map(-, wall.wall_energy_transfer, work)))
+        end
         return merge(result, (specular_wall = wall,))
     end
     st._capture === nothing && return result

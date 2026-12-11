@@ -150,6 +150,13 @@ function _ye_thermal_tangent(::Type{T}, rng, temperature, mass, owner = "thermal
     return signbit(unit) ? -magnitude : magnitude
 end
 
+function _ye_thermal_drifted_tangent(::Type{T}, centered, drift, owner) where {T}
+    iszero(drift) && return centered
+    velocity = _from_exact(T, _exact_rational(centered) + _exact_rational(drift))
+    isfinite(velocity) || throw(ArgumentError("$owner drifted sample is unrepresentable"))
+    return velocity
+end
+
 function _ye_thermal_normal_support(
     st::YeeElectromagneticPIC{T},
     side,
@@ -196,11 +203,7 @@ function _ye_thermal_velocity(::Type{T}, seed, source, channel, draw, mass) wher
     normal = source.side == 1 ? speed : -speed
     tangent = ntuple(2) do d
         centered = _ye_thermal_tangent(T, rng, temperature[d+1], mass)
-        iszero(source.drift[d]) && return centered
-        velocity = _from_exact(T, Q(centered) + Q(source.drift[d]))
-        isfinite(velocity) ||
-            throw(ArgumentError("thermal inflow drifted sample is unrepresentable"))
-        return velocity
+        return _ye_thermal_drifted_tangent(T, centered, source.drift[d], "thermal inflow")
     end
     return (normal, tangent...)
 end

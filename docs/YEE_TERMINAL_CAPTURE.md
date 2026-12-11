@@ -657,14 +657,16 @@ transverse leg and compare the longitudinal endpoint impulse. Also qualify
 unequal restitution with an elastic closing contact, opening and closing
 ties, budget exhaustion and tampered-leg rejection on restart.
 
-### Independent stationary plate laws
+### Independent plate laws
 
 Use `particle_boundary=:mixed` and a left/right `wall_laws` pair to
 choose each plate independently. The supported entries are `:specular`,
 `(law=:restitution, coefficient=e)` with `0 < e ≤ 1`,
 `(law=:restitution, coefficient=e, tangential=eₜ)` with `0 ≤ eₜ ≤ 1`, and
 `(law=:thermal, temperature=(Tx, Ty, Tz))` with finite, positive
-temperatures at grid precision. Any diffuse plate requires `wall_seed`.
+temperatures at grid precision. A thermal plate may also specify the finite
+mean tangential emission velocity `drift=(Uy,Uz)`. Any diffuse plate
+requires `wall_seed`.
 For two passive plates omit the seed. Use this configuration with closed
 PEC fields, an optional conductive layer, and no capture or inflow.
 Every marker opens and closes in the strict interior and can have at
@@ -678,7 +680,7 @@ st = YeeElectromagneticPIC(g; shape=YeeTriangularCloud(a),
 ```
 
 A diffuse plate samples an inward flux Maxwellian normal and two
-centered Gaussian tangents. The represented samples use the kinetic
+Gaussian tangents with the prescribed means. The represented samples use the kinetic
 thermal inflow scaling with particle mass. The random address includes
 the accepted step, population, opening slot and marker ID, contact
 ordinal, plate and Cartesian lane. Failed attempts and retries have no
@@ -696,13 +698,19 @@ have either sign. The last contact records the signed kinetic correction
 from rounding the final normal drift velocity for the closing kick. Each
 tangent already comes from a represented opening velocity, thermal
 sample or rough-plate rounding and carries straight into that kick. The reported final impulse
-uses the actual stored drift velocity. The two stationary plates have
-zero mechanical work. The contact receipt is separate from field
+uses the actual stored drift velocity. For a drifting thermal reservoir,
+`wall_work` reports `Uy*I_y + Uz*I_z` for each face using the represented
+wall impulse, and `wall_frame_heat` is the remaining signed energy in the
+moving reservoir's frame. Their sum is `wall_energy_transfer`. This
+prescribes tangential particle flow at the fixed PEC plane. The contact
+receipt is separate from field
 current work and the closing kick's kinetic change.
 
 Raw and archive schema 13 binds the individual laws, contact limit,
 seed and, for diffuse sampling, RNG runtime. A model with a rough plate
-(below) uses schema 16 instead. Restore replays the latest
+(below) uses schema 16 instead. A drifting thermal reservoir uses schema 23,
+or 24 when the transverse conductive layer is active. Zero drift keeps
+the original stationary policy. Restore replays the latest
 opening snapshot at the saved accepted step, checking every full-vector
 contact and leg, all three current rows, both kicks, the closing field
 and the energy history. It requires the same wall configuration. Pending

@@ -78,6 +78,10 @@ records which capabilities have test and CI evidence, and the
 
 #### Electromagnetic PIC and fields
 
+- Nonrelativistic bounded Yee thermal plates accept a prescribed mean
+  tangential emission velocity. The wall receipt splits transfer into
+  mechanical work and reservoir-frame heat (schemas 23/24). [Yee walls](docs/YEE_TERMINAL_CAPTURE.md#independent-plate-laws)
+
 - Serial 1D ADE PML accepts prescribed transverse current at the Ampère
   stage with separate signed source work and latest-work restart validation
   (schemas 3 and 4). [Yee PML](docs/YEE_PML.md)

@@ -68,6 +68,8 @@ function _ye_checkpoint_boundary_policies(st)
             _ye_restitution_coefficients(st) === nothing ?
             :stationary_relativistic_specular_single_contact :
             :stationary_relativistic_passive_proper_normal_restitution_single_contact
+        elseif _ye_drifting_thermal_mixed(st)
+            :mixed_thermal_tangential_drift_bounded_reflection
         elseif _ye_rough_mixed(st)
             :stationary_mixed_tangential_restitution_bounded_reflection
         elseif _ye_mixed_reflection(st) !== nothing
@@ -304,7 +306,8 @@ function _ye_checkpoint_schema(st)
         _ye_mixed_reflection(st) === nothing || return 22
         return _ye_restitution_coefficients(st) === nothing ? 20 : 21
     end
-    # One schema binds every reflecting law to an active layer; the event
+    _ye_drifting_thermal_mixed(st) && return st._layer === nothing ? 23 : 24
+    # The legacy layer schema binds stationary reflecting laws; the event
     # policy still distinguishes the laws.
     st._specular !== nothing && st._layer !== nothing && return 17
     _ye_mixed_reflection(st) !== nothing && return _ye_rough_mixed(st) ? 16 : 13
@@ -825,7 +828,9 @@ function _ye_archive_boundary(st::YeeElectromagneticPIC)
             return "PEC with scheduled plasma inflow and capture"
         return st._inflow === nothing ? "closed PEC" : "PEC with plasma inflow and capture"
     end
-    walls = if _ye_rough_mixed(st)
+    walls = if _ye_drifting_thermal_mixed(st)
+        "closed PEC with tangentially drifting thermal particle reservoirs"
+    elseif _ye_rough_mixed(st)
         "closed PEC with independent stationary plate laws and tangential restitution"
     elseif _ye_mixed_reflection(st) !== nothing
         "closed PEC with independent stationary plate laws"
