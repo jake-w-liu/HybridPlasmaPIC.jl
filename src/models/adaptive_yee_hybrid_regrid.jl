@@ -174,13 +174,7 @@ function _ayhym_prepare_regrid(
         sum(solved.current.charge_after) == sum(old.current.charge_after) ||
         throw(ArgumentError("adaptive Yee hybrid regrid changed the physical ion inventory"))
     heat = _ayhym_transfer_heat(old.electron_heat, before.mesh, after.mesh)
-    adiabatic_heat = _ayhym_adiabatic_heating(
-        get(solved, :electron_adiabatic, nothing),
-        after,
-        external_heat,
-        dt,
-        nothing,
-    )
+    adiabatic_heat = _ayhym_adiabatic_heating(solved, after, external_heat, nothing)
     phase = _ayhym_phase(
         old.time,
         old.step,

@@ -350,7 +350,7 @@ end
                              edge_atol, face_atol, position_atol, velocity_atol,
                              max_iterations, max_orbit_iterations, electron_pressure=nothing,
                              electron_entropy=nothing, electron_flow=false,
-                             electron_work_field=nothing)
+                             electron_work_field=nothing, leaf_joule_work=false)
 
 Return one coupled Hall and nonrelativistic ion step on matching fixed,
 fully periodic adaptive Yee complexes. Provide one-based ion records
@@ -366,9 +366,11 @@ resistive electric cochain and Joule work in `ohmic`.
 Set `leaf_joule_work=true` to retain the exact Joule work in each canonical leaf.
 An optional positive `electron_pressure` coefficient selects the conservative
 barotropic law `p=electron_pressure*n²/2` with path ion density and ideal Hall.
-Instead pass a positive extensive nodal `electron_entropy` vector for the
-source-free γ=2 adiabatic closure. The result's
-`electron_adiabatic.entropy_after` supplies the next step's tracer.
+Pass a positive extensive nodal `electron_entropy` vector for the γ=2
+adiabatic closure. With ideal Hall, use `electron_adiabatic.entropy_after` for
+the next step. A resistive step deposits its exact leaf Joule work after the
+adiabatic solve and returns the heated tracer in
+`electron_adiabatic_heat.entropy_after`.
 With path ion density, `electron_flow=true` adds the accepted electron number
 impulse and its signed ion, magnetic and electron work against the accepted
 electric cochain. Supply `electron_work_field` to pair against a different
@@ -386,6 +388,7 @@ function adaptive_yee_hybrid_step(
     electron_entropy::Union{Nothing,AbstractVector} = nothing,
     electron_flow::Bool = false,
     electron_work_field::Union{Nothing,AbstractVector} = nothing,
+    leaf_joule_work::Bool = false,
     kwargs...,
 ) where {T}
     flow_requested = electron_flow || electron_work_field !== nothing
@@ -397,6 +400,7 @@ function adaptive_yee_hybrid_step(
         coefficient === nothing ||
         throw(ArgumentError("adaptive Yee adiabatic and barotropic pressure are mutually exclusive"))
     pressure = electron_entropy === nothing ? coefficient : electron_entropy
+    adiabatic_joule = electron_entropy !== nothing && operator._resistivity !== nothing
     solved = _ayhy_step(
         operator,
         coupling,
@@ -405,8 +409,13 @@ function adaptive_yee_hybrid_step(
         ion_charge_density,
         dt,
         pressure;
+        leaf_joule_work = leaf_joule_work || adiabatic_joule,
         kwargs...,
     )
+    if adiabatic_joule
+        heater = _ayhym_adiabatic_heating(solved, coupling, nothing, nothing)
+        solved = (; solved..., electron_adiabatic_heat = heater)
+    end
     flow_requested || return solved
     field = electron_work_field === nothing ? solved.electric : electron_work_field
     flow = _ayhy_electron_flow(
@@ -463,10 +472,10 @@ function _ayhy_step(
 
     before = collect(_ayhi_magnetic_values(operator, magnetic))
     density = _ayhy_prepare_density(operator, ion_charge_density)
-    if pressure_input !== nothing && operator._resistivity !== nothing
-        law = pressure_input isa AbstractVector ? "adiabatic" : "barotropic"
-        throw(ArgumentError("adaptive Yee $law pressure requires ideal Hall"))
-    end
+    pressure_input !== nothing &&
+        !(pressure_input isa AbstractVector) &&
+        operator._resistivity !== nothing &&
+        throw(ArgumentError("adaptive Yee barotropic pressure requires ideal Hall"))
     pressure = _ayhy_pressure_form(coupling, density, pressure_input)
     input = _ayhy_ions(coupling, ions, T)
     electric = fill!(Vector{T}(undef, length(operator.topology.edges)), zero(T))

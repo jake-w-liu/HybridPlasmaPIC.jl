@@ -6,8 +6,8 @@ kinetic ions together on a fixed, fully periodic adaptive Yee complex
 closure is an ideal or resistive Hall law in normalized units with unit
 magnetic permeability. Optional extras are a passive per-leaf electron heat
 reservoir with several diffusion laws, a barotropic electron pressure, or
-an evolving adiabatic electron pressure. External heaters can drive the
-leaf heat reservoir or the adiabatic pressure.
+an evolving adiabatic electron pressure. External and resistive Joule
+heating can drive the leaf heat reservoir or the adiabatic pressure.
 
 Source: `src/models/adaptive_yee_hybrid_pic.jl`,
 `src/models/adaptive_yee_hybrid_regrid.jl`,
@@ -232,18 +232,18 @@ and ion kinetic energy. The snapshot's `electron_pressure` record holds the
 gradient cochain, `U` before and after, the pressure work on the ions and
 the total coupled energy change.
 
-## Source-free adiabatic electron pressure
+## Adiabatic electron pressure
 
 `AdaptiveYeeHybridPIC` and the low-level `adaptive_yee_hybrid_step` accept
-`electron_entropy=S` for a source-free γ=2 electron fluid with positive
-path-derived density and ideal Hall. The input is one positive extensive
-tracer per Whitney vertex. With nodal volume `V`, electron number `N` and tracer
+`electron_entropy=S` for a γ=2 electron fluid with positive path-derived
+density. The input is one positive extensive tracer per Whitney vertex. With nodal volume `V`, electron number `N` and tracer
 density `s=S/V`, the internal energy is `U=S²/(2V)` and pressure is
 `p=s²/2`. The specific tracer `a=S/N=sqrt(2p)/n` is the adiabatic
-invariant. With the low-level step, pass the returned
-`electron_adiabatic.entropy_after` as the next `electron_entropy`. The
-persistent model carries it into `step!` and exposes the same work record
-in the detached snapshot beside the magnetic flux and ions.
+invariant. With the low-level ideal Hall step, pass the returned
+`electron_adiabatic.entropy_after` as the next `electron_entropy`. With
+resistivity, pass `electron_adiabatic_heat.entropy_after`. The persistent
+model carries the accepted tracer into `step!` and exposes the work record
+beside the synchronized magnetic flux and ions.
 
 Each edge uses the arithmetic mean `ā` of its two opening specific
 tracers. The same edge value determines the conservative tracer transport
@@ -280,6 +280,15 @@ that physical interval and distributes each leaf's heat to the vertices
 using its Whitney nodal-volume weights divided by the leaf volume. The
 nonnegative weights preserve the exact ideal heat.
 
+With positive resistivity, the ion mover uses the electric cochain less
+its Ohmic part, and Faraday uses the full cochain. The pressure tracer
+still follows the difference between the accepted ion and midpoint Ampère
+impulses. The resistive field loses exactly `h J_A·E_η` to Joule work.
+The heater projects the exact accepted leaf Joule work with the same
+Whitney weights and can add external power from the same interval. Both
+persistent and low-level resistive steps return the heated closing tracer.
+The persistent model also supports simultaneous external heating.
+
 At each heated vertex the model recovers `S=sqrt(S₀²+2V ΔU)` with
 nearest grid-precision rounding, where `S₀` is the post-adiabatic tracer.
 A source too small to increase the stored tracer preserves exactly
@@ -288,8 +297,13 @@ the resulting pressure starting with the next physical step.
 
 The `electron_adiabatic_heat` record saves the signed
 `storage_rounding = energy_after − energy_before − sum(nodal_heat)`
-alongside the ideal leaf and nodal deposits and the accepted tracer. Its
-opening energy is the preceding adiabatic solver's closing energy.
+alongside the ideal leaf and nodal deposits and the accepted tracer.
+In a resistive step, `leaf_joule_heat` and `leaf_external_heat` identify
+the two source contributions to `leaf_heat`. Opening heater energy is the
+adiabatic solver's closing energy. The system energy change is the pressure
+step's `coupled_energy_change` plus the heater energy gain. This credits
+the Ohmic magnetic loss using the accepted represented thermal gain and
+keeps source storage rounding in its own receipt.
 Construction and remeshing deposit zero heat. A pending remesh retains
 the last physical heater record on its original hierarchy in
 `last_physical_electron_adiabatic_heat`, and remaps the already heated
@@ -550,6 +564,7 @@ configuration (`_ayhym_checkpoint_format` and `_ayhym_regrid_format`):
 
 | Configuration | Prescribed density | Path density | Pending regrid |
 |---|---|---|---|
+| Resistive adiabatic tracer, with optional external heat | — | 55 | 56 |
 | Adiabatic tracer with external heat | — | 53 | 54 |
 | Source-free adiabatic tracer | — | 51 | 52 |
 | Barotropic pressure | — | 37 | 38 |
@@ -584,6 +599,7 @@ for schemas 1–44 and 48–50. Adiabatic tracer needs independent
 nonuniform pressure-curl, coarse/fine tracer, and raw/archive replay checks.
 Adiabatic heating needs an independent source projection and sub-resolution
 rounding check plus raw and archive continuation across a scheduled pulse and
-remesh. Diffusive and resistive adiabatic heating, per-leaf field and ion
-stepping, interface convergence, resource cost and device backends remain
-open.
+remesh. The resistive composition also needs independent magnetic-loss,
+ion-force and nodal Joule comparisons. Diffusive adiabatic heating,
+per-leaf field and ion stepping, interface convergence, resource cost
+and device backends remain open.

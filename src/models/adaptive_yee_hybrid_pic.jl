@@ -255,6 +255,19 @@ const _AYHYMAdiabaticHeatReceipt = @NamedTuple{
     storage_rounding::_CompositeQ,
 }
 
+const _AYHYMAdiabaticJouleReceipt = @NamedTuple{
+    leaf_heat::Vector{_CompositeQ},
+    nodal_heat::Vector{_CompositeQ},
+    entropy_after::Vector{_CompositeQ},
+    energy_before::_CompositeQ,
+    energy_after::_CompositeQ,
+    storage_rounding::_CompositeQ,
+    leaf_joule_heat::Vector{_CompositeQ},
+    leaf_external_heat::Vector{_CompositeQ},
+}
+
+const _AYHYMAdiabaticHeater = Union{_AYHYMAdiabaticHeatReceipt,_AYHYMAdiabaticJouleReceipt}
+
 struct _AdaptiveYeeHybridPhase{T}
     time::T
     step::Int
@@ -271,7 +284,7 @@ struct _AdaptiveYeeHybridPhase{T}
     electron_diffusion::Union{Nothing,Vector{_CompositeQ}}
     electron_pressure::Union{Nothing,_AdaptiveYeePressureReceipt}
     electron_adiabatic::Union{Nothing,_AdaptiveYeeAdiabaticReceipt}
-    electron_adiabatic_heat::Union{Nothing,_AYHYMAdiabaticHeatReceipt}
+    electron_adiabatic_heat::Union{Nothing,_AYHYMAdiabaticHeater}
 
     function _AdaptiveYeeHybridPhase{T}(
         time::T,
@@ -289,7 +302,7 @@ struct _AdaptiveYeeHybridPhase{T}
         electron_diffusion::Union{Nothing,Vector{_CompositeQ}},
         electron_pressure::Union{Nothing,_AdaptiveYeePressureReceipt},
         electron_adiabatic::Union{Nothing,_AdaptiveYeeAdiabaticReceipt},
-        electron_adiabatic_heat::Union{Nothing,_AYHYMAdiabaticHeatReceipt},
+        electron_adiabatic_heat::Union{Nothing,_AYHYMAdiabaticHeater},
     ) where {T}
         return new{T}(
             time,
@@ -410,12 +423,12 @@ substep. Each leaf then needs only `h Σ κ A/d ≤ m_leaf V`.
 With ideal Hall and path ion density, a positive `electron_pressure`
 coefficient enables the conservative barotropic pressure law `p=κ*n²/2`
 without the separate heat reservoir. For source-free γ=2 pressure, supply
-positive extensive nodal values through `electron_entropy` in the same
-ideal Hall and path-density domain. The model advances this tracer with
-the electron number flux and saves its physical pressure work separately
-from any electron energy change on remesh. The external heat keywords can
-also heat this reservoir after the adiabatic step. The heater records the
-ideal nodal deposit and the signed storage rounding separately.
+positive extensive nodal values through `electron_entropy` with path ion
+density. The model advances this tracer with the electron number flux and
+saves its physical pressure work separately from remesh energy. The
+external heat keywords and resistive Joule work heat this reservoir after
+the adiabatic step. The heater records the source deposits and the signed
+storage rounding separately.
 """
 struct AdaptiveYeeHybridPIC{T<:Union{Float32,Float64},N}
     _controls::_AYHYMControls
@@ -1444,16 +1457,28 @@ function _ayhym_advance_heat(
     return (energy = updated, deposited = accepted, previous = energy), transfer
 end
 
-function _ayhym_adiabatic_heating(
-    adiabatic::_AdaptiveYeeAdiabaticReceipt,
-    coupling::AdaptiveYeeCoupling{T},
-    source::_AYHYMExternalHeat,
-    dt,
-    source_step,
-) where {T}
+function _ayhym_adiabatic_heating(solved, coupling::AdaptiveYeeCoupling{T}, source, step) where {T}
+    adiabatic = get(solved, :electron_adiabatic, nothing)
+    adiabatic === nothing && return nothing
+    ohmic = get(solved, :ohmic, nothing)
+    source === nothing && ohmic === nothing && return nothing
     z = zero(_CompositeQ)
-    leaf_heat = fill(z, length(coupling.mesh.volumes))
-    source_step === nothing || _ayhym_add_external_heat!(leaf_heat, source, dt, source_step)
+    leaf_external = fill(z, length(coupling.mesh.volumes))
+    if source !== nothing && step !== nothing
+        _ayhym_add_external_heat!(leaf_external, source, solved.receipt.dt, step)
+    end
+    joule = if ohmic === nothing
+        nothing
+    else
+        ledger = get(solved, :leaf_joule_work, nothing)
+        ledger isa Vector{_CompositeQ} &&
+            length(ledger) == length(leaf_external) &&
+            all(x -> isfinite(x) && x >= z, ledger) &&
+            sum(ledger) == ohmic.joule_work ||
+            throw(ArgumentError("adaptive Yee adiabatic heater lacks its accepted leaf Joule work"))
+        ledger
+    end
+    leaf_heat = joule === nothing ? leaf_external : map(+, joule, leaf_external)
     nodal_heat = fill(z, length(adiabatic.nodal_volume))
     entropy_after = copy(adiabatic.entropy_after)
     deposited = sum(leaf_heat; init = z)
@@ -1481,19 +1506,17 @@ function _ayhym_adiabatic_heating(
         entropy_after[i] = updated
         stored_gain += (updated^2 - old_square) / (2 * volume)
     end
-    return _AYHYMAdiabaticHeatReceipt((
+    receipt = (
         leaf_heat,
         nodal_heat,
         entropy_after,
         adiabatic.energy_after,
         adiabatic.energy_after + stored_gain,
         stored_gain - deposited,
-    ))
+    )
+    return joule === nothing ? _AYHYMAdiabaticHeatReceipt(receipt) :
+           _AYHYMAdiabaticJouleReceipt((receipt..., joule, leaf_external))
 end
-
-_ayhym_adiabatic_heating(::Nothing, coupling, source, dt, step) = nothing
-_ayhym_adiabatic_heating(adiabatic::_AdaptiveYeeAdiabaticReceipt, coupling, ::Nothing, dt, step) =
-    nothing
 
 function _ayhym_accepted_entropy(phase::_AdaptiveYeeHybridPhase)
     heat = phase.electron_adiabatic_heat
@@ -1642,6 +1665,7 @@ function AdaptiveYeeHybridPIC(
         velocity_atol,
         max_iterations,
         max_orbit_iterations,
+        leaf_joule_work = electron_entropy !== nothing && operator._resistivity !== nothing,
     )
     controls = (;
         edge_atol = _exact_rational(edge_atol),
@@ -1651,13 +1675,7 @@ function AdaptiveYeeHybridPIC(
         max_iterations = Int(max_iterations),
         max_orbit_iterations = Int(max_orbit_iterations),
     )
-    adiabatic_heat = _ayhym_adiabatic_heating(
-        get(initial, :electron_adiabatic, nothing),
-        coupling,
-        external_heat,
-        stored_dt,
-        nothing,
-    )
+    adiabatic_heat = _ayhym_adiabatic_heating(initial, coupling, external_heat, nothing)
     phase = _ayhym_phase(
         zero(T),
         0,
@@ -1712,7 +1730,8 @@ function _ayhym_solve(
     heating = false,
     pressure = nothing,
 )
-    leaf_joule_work = heating && operator._resistivity !== nothing
+    leaf_joule_work =
+        (heating || pressure isa AbstractVector) && operator._resistivity !== nothing
     return _ayhy_step(
         operator,
         coupling,
@@ -1774,13 +1793,7 @@ function _ayhym_advance(context::_AdaptiveYeeHybridContext, controls, stored_dt)
             stored_dt,
             next_step,
         )
-    adiabatic_heat = _ayhym_adiabatic_heating(
-        get(solved, :electron_adiabatic, nothing),
-        coupling,
-        external_heat,
-        stored_dt,
-        next_step,
-    )
+    adiabatic_heat = _ayhym_adiabatic_heating(solved, coupling, external_heat, next_step)
     candidate = _ayhym_phase(
         next_time,
         next_step,
