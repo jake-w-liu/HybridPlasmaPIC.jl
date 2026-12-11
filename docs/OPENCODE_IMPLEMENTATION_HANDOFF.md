@@ -141,7 +141,7 @@ CAP-002 · depends on: [P04](#p04), [P05](#p05) · owners: `src/models/yee_pml.j
 
 CAP-002 · depends on: [P05](#p05), [P06](#p06), [P10](#p10), [P14](#p14), [P31](#p31) · owners: `src/models/yee_electromagnetic_pic.jl`, `src/models/full_pic.jl`, `ext/pencil_empic.jl`
 
-- **Now:** Bounded 1D3V Yee resolves tied and successive captures with live current and plate accounting, and composes with independent scheduled species/plate inflow and the conductive layer. [Capture](YEE_TERMINAL_CAPTURE.md)
+- **Now:** Bounded 1D3V Yee resolves tied and successive captures with live current and plate accounting, composes with scheduled species/plate inflow and the conductive layer, and supports relativistic event-free motion and lossless specular reflection. [Capture](YEE_TERMINAL_CAPTURE.md)
 - **Deliver:** Compose relativistic and scheduled species, curved material fields, thermal boundaries, domain ownership and device residency with the accepted boundary model.
 - **Close when:** Each supported combination has phase, current, impulse, work and full persistent state; an independent bounded-plasma comparison; whole-operation rejection; rank and device acceptance at matched error.
 
@@ -293,7 +293,7 @@ CAP-006C · depends on: [P01](#p01) · owners: `src/meshes/cartesian_amr_hierarc
 
 CAP-006C · depends on: [P23](#p23), [P17](#p17), [P18](#p18), [P35](#p35) · owners: `src/meshes/adaptive_yee_topology.jl`, `src/fields/adaptive_yee_transfer.jl`, `src/fields/adaptive_yee_hodge.jl`, `src/models/adaptive_maxwell_sourced.jl`, `src/coupling/adaptive_yee_current.jl`, `src/fields/adaptive_yee_hybrid_step.jl`, `src/models/adaptive_yee_hybrid_pic.jl`, `src/io/adaptive_yee_hybrid_checkpoint.jl`, `src/models/adaptive_composite_electrostatic.jl`, `src/meshes/cartesian_composite_adaptation.jl`
 
-- **Now:** Adaptive Yee with global substeps for sourced and coupled EMPIC, and a persistent Hall and ion model with an electron energy reservoir (Spitzer, tensor and field-aligned diffusion, external heating) whose diffusion can subcycle per leaf level (`electron_diffusion_substeps`). Per-leaf field and ion stepping is open. [Sourced regridding](ADAPTIVE_MAXWELL_SOURCED.md) · [Adaptive EMPIC](ADAPTIVE_YEE_EMPIC.md) · [Persistent hybrid PIC](ADAPTIVE_YEE_HYBRID_PIC.md)
+- **Now:** Adaptive Yee with global substeps for sourced and coupled EMPIC, and a persistent Hall and ion model with an electron energy reservoir (Spitzer, tensor and field-aligned diffusion, external heating) whose diffusion can subcycle per leaf level (`electron_diffusion_substeps`). The low-level Hall/ion step also evolves γ=2 electron pressure without heat sources. Persistent tracer, heat feedback and per-leaf field and ion stepping are open. [Sourced regridding](ADAPTIVE_MAXWELL_SOURCED.md) · [Adaptive EMPIC](ADAPTIVE_YEE_EMPIC.md) · [Persistent hybrid PIC](ADAPTIVE_YEE_HYBRID_PIC.md)
 - **Deliver:** Compatible coarse-fine currents, reflux and work; local time interpolation and pending subcycles; partition, rebalancing and device hierarchy.
 - **Close when:** Coarse-fine identities; uniform-fine reference and transmission; real subcycle and regrid histories; full restart; hardware and whole-step cost against an equal-error uniform fine mesh.
 

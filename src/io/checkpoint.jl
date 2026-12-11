@@ -1483,7 +1483,8 @@ at the stored precision to match the unit Maxwell source coefficient.
 `CollisionalElectrostaticPIC` keeps full RNG, normalization and source clock.
 Schema 1 saves the fixed field-then-collision policy and its carried half-time
 velocities. Schema 2 saves the variable Coulomb–Verlet–Coulomb policy with
-full-time velocities and the previous actual source interval. Collision
+full-time velocities and the previous actual source interval. Schema 3 adds
+opt-in source work, exact clock replay and the latest opening witness. Collision
 `epsilon0` and `weight_to_number` are explicit, positive and equal at stored precision.
 For [`Electrostatic1D`](@ref) and [`ElectrostaticPIC`](@ref), save the electron
 particles, electric field, number density, background density, and priming/timestep
