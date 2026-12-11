@@ -32,9 +32,10 @@ records which capabilities have test and CI evidence, and the
 - Adaptive Yee hybrid: field-aligned thermal transport and per-leaf
   subcycled electron heat diffusion via `electron_diffusion_substeps`
   (schemas 45–47), and independently scheduled base-cell heaters
-  (schemas 48–50). The low-level hybrid step can evolve source-free γ=2
-  electron pressure with exact pressure work on the compatible electron flux. [Adaptive hybrid](docs/ADAPTIVE_YEE_HYBRID_PIC.md)
-- Toroidal annulus: mixed radial wall policies, imported equilibrium
+  (schemas 48–50). The γ=2 electron-pressure option adds exact pressure work,
+  conservative tracer remesh and scheduled heating (schemas 51–54). [Adaptive hybrid](docs/ADAPTIVE_YEE_HYBRID_PIC.md)
+- Toroidal annulus: vertical axis and shell displacements, mixed radial wall
+  policies, imported equilibrium
   pressure, nodal pressure reservoirs, and a canonical-Maxwellian ion load
   in an imported flux field with optional rotation and electrostatic potential
   (`load_toroidal_annulus_canonical!`). Raycon
@@ -120,7 +121,7 @@ records which capabilities have test and CI evidence, and the
   (schemas 3/4). Metal hybrid adds resistive and hyper-resistive Ohm terms
   (fixed schemas 3/4, variable schemas 5/6). [CUDA Yee](docs/CUDA_YEE_ELECTROMAGNETIC.md) · [Metal Yee](docs/METAL_YEE_ELECTROMAGNETIC.md) · [CUDA hybrid](docs/CUDA_HYBRID.md) · [Metal hybrid](docs/METAL_HYBRID.md)
 - Resident CUDA electrostatic PIC can apply a seeded neutral velocity bath
-  after the field step and records its signed kinetic work (schemas 3/4).
+  after the field step and records its signed energy and momentum (schemas 3/4).
   [CUDA electrostatics](docs/CUDA_ELECTROSTATIC.md)
 - An internal keyed Philox4x32-10 counter stream for device-side draws.
   [Device counter stream](docs/DEVICE_COUNTER_STREAM.md)

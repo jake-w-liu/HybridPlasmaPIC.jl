@@ -141,7 +141,7 @@ EMPIC payloads are rejected; the archive container stays version 4.
 Bitwise stochastic continuation requires the same Julia runtime and platform.
 Schema 3 replays the complete accepted timestep sequence for clock validation.
 It also reruns the latest Coulomb–Verlet–Coulomb step in scratch and checks
-both work receipts, fields, particle records and RNG before publishing.
+stage work, fields, particle records and RNG before publishing.
 Earlier steps retain cumulative receipts.
 
 ## Tests and status
