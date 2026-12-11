@@ -115,6 +115,7 @@ distributed_maxwell_vacuum(args...; kwargs...) =
     _extension_missing(:pencilfft, :distributed_maxwell_vacuum)
 distributed_maxwell_diagnostics(args...; kwargs...) =
     _extension_missing(:pencilfft, :distributed_maxwell_diagnostics)
+repartition_maxwell!(args...; kwargs...) = _extension_missing(:pencilfft, :repartition_maxwell!)
 distributed_poisson_field!(args...; kwargs...) =
     _extension_missing(:pencilfft, :distributed_poisson_field!)
 distributed_electrostatic_pic(args...; kwargs...) =

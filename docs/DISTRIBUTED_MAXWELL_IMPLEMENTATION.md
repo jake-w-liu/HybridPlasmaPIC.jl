@@ -17,12 +17,16 @@ Grid operator tests are `test/test_distributed_derivative.jl`,
 
 ## Distributed Fourier grid
 
-`distributed_fourier_grid(n, L; comm=MPI.COMM_WORLD)` is the shared workspace
+`distributed_fourier_grid(n, L; comm=MPI.COMM_WORLD, process_grid=nothing)` is the shared workspace
 for every pencil model. `L` is a three-tuple of one Float32 or Float64 type and
 selects the field precision; geometry is agreed collectively. Each rank owns
 one physical pencil, and `distributed_field(grid)` returns a zeroed real field
 on it. `PencilArrays.global_view(field)` addresses owned cells by global
 logical index without copying.
+
+`process_grid=(p,q)` selects the number of partitions along the physical y
+and z axes. All ranks provide the same selection. Each dimension must
+keep every transpose layout nonempty.
 
 The grid supplies collective `deriv!`, `gradient!`, `divergence!`, `curl!`,
 `laplacian!`, `project_divfree!`, `exp_filter!`, `dealias_two_thirds!`,
@@ -63,6 +67,28 @@ overlap each other or the grid workspace. All three curls write private
 fields; the six physical arrays and the clock are committed only after the
 last collective success, so a recoverable failure leaves the state unchanged
 on every rank.
+
+## Live repartition
+
+Call `repartition_maxwell!(destination, source)` collectively to copy a live
+state onto a different physical pencil layout. Construct the destination
+with the same global grid, precision and wave speed, using the desired
+`process_grid`. Both communicators must contain the same processes in the
+same rank order. Duplication with `MPI.Comm_dup` preserves that order.
+
+The six fields move by global logical index through typed MPI exchanges.
+Each rank uses one field's worth of send and receive storage and reuses it
+for each component. Only its peer intersections are packed. The source
+stays usable and the destination retains its plan, arrays and clock
+references. Its field values, time and step publish together after all
+ranks validate receipt. An invalid source or overlapping storage rejects
+the collective operation.
+
+The transfer preserves stored field values, including signed zero. Future
+steps depend on the FFT layout's roundoff. Use the
+[changed-layout checkpoint](#checkpoint-and-restart) to restart with a
+different rank count. Real-rank qualification of the live transfer remains
+pending.
 
 ## Synchronized spectral map
 
