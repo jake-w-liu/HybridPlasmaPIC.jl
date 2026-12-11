@@ -86,6 +86,8 @@ records which capabilities have test and CI evidence, and the
 
 #### Electromagnetic PIC and fields
 
+- Adaptive sourced Maxwell can refine and coarsen by exact leaf energy
+  density, using its material-aware field and charge transfer. [Adaptive Maxwell](docs/ADAPTIVE_MAXWELL_SOURCED.md#remesh-a-completed-state)
 - Full-time CIC/TSC EMPIC can set position and velocity tolerances per
   population. The controller, effectivity diagnostic and restart share
   those scales (controller schemas 6/7). [Error control](docs/EMPIC_COUPLED_ERROR_CONTROL.md)

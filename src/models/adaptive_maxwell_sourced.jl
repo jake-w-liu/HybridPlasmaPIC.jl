@@ -906,6 +906,116 @@ function regrid!(model::AdaptiveMaxwellSourced{T}, mesh::CartesianAMRHierarchy{3
     end
 end
 
+function _ams_leaf_energy_density(model)
+    field = model._field
+    _ams_storage(model)
+    e, b = _amv_fields(field, field.electric, field.magnetic)
+    hodge = field._hodge
+    volumes = field.topology.cell_volumes
+    density = Vector{_CompositeQ}(undef, length(volumes))
+    for leaf in eachindex(volumes)
+        energy = _ayh_leaf_square(hodge.electric, e, leaf) +
+                 field._speed_squared * _ayh_leaf_square(hodge.magnetic, b, leaf)
+        energy >= 0 || throw(ArgumentError("adaptive Maxwell leaf energy must be nonnegative"))
+        density[leaf] = energy / (2 * volumes[leaf])
+    end
+    return density
+end
+
+"""
+    adaptive_maxwell_leaf_energy_density(model::AdaptiveMaxwellSourced)
+
+Return exact detached physical electric plus magnetic energy per unit volume
+in canonical leaf order. Contributions use the same constitutive Hodge as
+the field solve. This indicator excludes the time discretization correction
+and does not update the state.
+"""
+function adaptive_maxwell_leaf_energy_density(model::AdaptiveMaxwellSourced)
+    _ams_acquire(model)
+    try
+        return _ams_leaf_energy_density(model)
+    finally
+        _amv_release(model)
+    end
+end
+
+"""
+    adapt!(model::AdaptiveMaxwellSourced; refine_threshold, coarsen_threshold,
+           max_level, buffer=0, max_leaves=nothing)
+
+Refine leaves with physical field energy density above `refine_threshold`.
+Coarsen complete sibling groups when all are at or below `coarsen_threshold`
+and share the same material. Each call changes one tagged level at a time,
+plus the optional same-level buffer and 2:1 balance closure. Phase, charge,
+mesh work and stability use the same transaction as `regrid!`. The accepted
+field interval must still fit the refined mesh's CFL limit.
+"""
+function adapt!(
+    model::AdaptiveMaxwellSourced{T};
+    refine_threshold::Real,
+    coarsen_threshold::Real,
+    max_level::Integer,
+    buffer::Integer = 0,
+    max_leaves::Union{Nothing,Integer} = nothing,
+) where {T}
+    _ams_acquire(model)
+    try
+        high = _require_finite_nonnegative_real("adaptive Maxwell refine threshold", refine_threshold, T)
+        low = _require_finite_nonnegative_real("adaptive Maxwell coarsen threshold", coarsen_threshold, T)
+        iszero(refine_threshold) == iszero(high) && iszero(coarsen_threshold) == iszero(low) ||
+            throw(ArgumentError("adaptive Maxwell nonzero thresholds must survive grid conversion"))
+        (low < high || iszero(high) && iszero(low)) ||
+            throw(ArgumentError("adaptive Maxwell coarsen threshold must be below the refine threshold"))
+        field = model._field
+        _amv_phase(field, field.time, field.step, field.last_dt, field.last_roundoff_work)
+        topology = field.topology
+        depth = maximum(first, topology.addresses)
+        depth <= max_level <= typemax(Int) && 0 <= buffer <= typemax(Int) ||
+            throw(ArgumentError("adaptive Maxwell level or buffer is outside the admitted range"))
+        limit, margin = Int(max_level), Int(buffer)
+        mesh = _ayt_topology_mesh(topology)
+        isequal(mesh.addresses, topology.addresses) ||
+            throw(ArgumentError("adaptive Maxwell topology and leaf energy ordering differ"))
+        denominators = _aca_denominators(mesh.nbase, limit)
+        base_count = foldl(Base.checked_mul, mesh.nbase; init = 1)
+        cap = if max_leaves === nothing
+            nothing
+        else
+            base_count <= max_leaves <= typemax(Int) ||
+                throw(ArgumentError("adaptive Maxwell leaf limit must cover the base mesh and fit Int"))
+            # In 3D one split replaces a leaf with its eight children.
+            div(Int(max_leaves) - base_count, 7)
+        end
+        density = _ams_leaf_energy_density(model)
+        high_exact, low_exact = _exact_rational(high), _exact_rational(low)
+        hodge = field._hodge
+        sigma = model._material === nothing ? nothing : model._material.conductivity
+        materials = (hodge.electric.scales, hodge.magnetic.scales, sigma)
+        refined = Set{eltype(mesh.addresses)}(mesh.refinements)
+        for address in mesh.refinements
+            children = _camr_children(address)
+            all(child -> haskey(mesh.leaf_index, child), children) || continue
+            indices = map(child -> mesh.leaf_index[child], children)
+            all(i -> density[i] <= low_exact, indices) || continue
+            same_material = all(materials) do profile
+                profile === nothing || all(i -> profile[i] == profile[first(indices)], indices)
+            end
+            same_material && delete!(refined, address)
+        end
+        tags = [
+            address for (address, value) in zip(mesh.addresses, density)
+            if first(address) < limit && value > high_exact
+        ]
+        _aca_buffer_tags!(refined, mesh, tags, denominators, margin; cap)
+        _aca_balance!(refined, mesh, denominators, limit; cap)
+        proposal = Tuple(sort!(collect(refined)))
+        isequal(proposal, mesh.refinements) && return model
+        return _ams_regrid_locked!(model, _camr_rebuild(mesh, proposal))
+    finally
+        _amv_release(model)
+    end
+end
+
 function _ams_regrid_locked!(model::AdaptiveMaxwellSourced{T}, mesh) where {T}
     field = model._field
     topology = field.topology

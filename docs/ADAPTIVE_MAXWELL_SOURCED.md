@@ -87,6 +87,22 @@ the new CFL bound.
 after Gauss correction and after rounding). Clock and last-step work are
 unchanged by a regrid.
 
+Use `adaptive_maxwell_leaf_energy_density(model)` to inspect exact physical
+field-energy density in current leaf order. It includes the local relative
+permittivity and permeability and uses the same Hodge forms as evolution.
+
+```julia
+adapt!(model; refine_threshold=0.02, coarsen_threshold=0.005,
+    max_level=2, buffer=1, max_leaves=4096)
+```
+
+`adapt!` refines leaves above the upper threshold and coarsens complete
+sibling groups at or below the lower threshold when their materials match.
+The optional buffer wraps on periodic axes. Balance closure restores 2:1
+neighbor levels and the leaf cap is checked before transferring fields.
+The existing fixed interval must fit the proposed mesh. Adaptation uses the
+same charge, curl, work and checkpoint transaction as a manual regrid.
+
 ## Deposit prescribed particle paths
 
 `AdaptiveYeeCoupling(mesh)` splits each face tile about its center and cones
@@ -219,6 +235,6 @@ chain but keeps cumulative mesh work.
 
 ## Scope
 
-All time steps are global; there are no per-leaf time steps or automatic
-refinement for this model. CPU Float32/Float64 only. There are no dedicated
+All field time steps are global. Call `adapt!` at a completed boundary
+when the leaf energy indicator calls for refinement. CPU Float32/Float64 only. There are no dedicated
 tests for this model or `adaptive_yee_ion_orbit` in `test/`.

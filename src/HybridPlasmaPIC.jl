@@ -651,7 +651,7 @@ export set_electrode_corners!, set_electrostatic_boundary_profiles!, set_dielect
 export AdaptiveYeeTopology,
     adaptive_yee_gradient, adaptive_yee_curl, adaptive_yee_divergence, adaptive_yee_restrict
 export AdaptiveMaxwellVacuum, adaptive_maxwell_diagnostics
-export AdaptiveMaxwellSourced, AdaptiveYeeCurrent
+export AdaptiveMaxwellSourced, AdaptiveYeeCurrent, adaptive_maxwell_leaf_energy_density
 export AdaptiveYeeCoupling,
     AdaptiveYeeTrajectory, adaptive_yee_deposit_current, adaptive_yee_gather_electric
 export adaptive_yee_gather_magnetic, adaptive_yee_ion_orbit

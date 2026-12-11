@@ -332,6 +332,46 @@ function _ayh_apply(hodge::_AdaptiveYeeFormHodge, input, scales = hodge.scales)
     return output
 end
 
+# Exact local contributions to x' M x. The consistency term and the
+# weighted residual are the two squares behind the global block apply.
+function _ayh_leaf_square(hodge::_AdaptiveYeeFormHodge, input, leaf)
+    block = hodge.blocks[leaf]
+    value = if block.lumped
+        sum(
+            (weight * input[id]^2 for (id, weight) in zip(block.entities, block.weights));
+            init = zero(_CompositeQ),
+        )
+    else
+        average = ntuple(Val(3)) do d
+            sum(
+                (row[d] * input[id] for (id, row) in zip(block.entities, block.consistency));
+                init = zero(_CompositeQ),
+            ) / block.volume
+        end
+        projected = block.volume * sum(abs2, average)
+        for (id, weight) in zip(block.entities, block.weights)
+            residual = input[id] - hodge.measures[id] * average[hodge.directions[id]]
+            projected += weight * residual^2
+        end
+        projected
+    end
+    scale = hodge.scales === nothing ? nothing : hodge.scales[leaf]
+    return _ayh_scale(value, scale)
+end
+
+function _ayh_leaf_square(hodge::_AdaptiveYeeFanForm, input, leaf)
+    block = hodge.blocks[leaf]
+    value = zero(_CompositeQ)
+    for (j, id) in enumerate(block.entities)
+        x = input[id]
+        value += block.matrix[j, j] * x^2
+        for i = 1:(j-1)
+            value += 2 * block.matrix[i, j] * input[block.entities[i]] * x
+        end
+    end
+    return value
+end
+
 function _ayh_upper_bound(hodge::_AdaptiveYeeFormHodge)
     bound = one(_CompositeQ)
     for block in hodge.blocks
