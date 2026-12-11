@@ -44,20 +44,36 @@ function _open_hall_pressure_transport_geometry(op::MixedShockOperators{D}, velo
     return (; volume, net_flow, outgoing, interior, boundary)
 end
 
-_open_hall_planar_diffuse!(candidate, energy, ::Nothing) = nothing
+_open_hall_planar_diffuse!(candidate, energy, ::Nothing, saturation, ::Type{T}) where {T} =
+    nothing
 
-function _open_hall_planar_diffuse!(candidate, energy, conductance_step)
+function _open_hall_planar_diffuse!(candidate, energy, conductance_step, saturation, ::Type{T}) where {T}
     transfers = Vector{_OpenHallQ}(undef, length(energy) - 1)
     left = conductance_step[1] * energy[1]
+    hot_node = 0
+    cap = saturation === nothing ? nothing : zero(_OpenHallQ)
     for i in eachindex(transfers)
         j = i + 1
         right = conductance_step[j] * energy[j]
         heat = left - right
-        transfers[i] = heat
         if !iszero(heat)
+            if saturation !== nothing
+                # A nonzero classical flux has one strictly warmer node.
+                # Evaluate its cap from the opening energy of this Euler leg.
+                donor = heat > 0 ? i : j
+                if donor != hot_node
+                    hot = energy[donor]
+                    pressure = hot * saturation.pressure_per_energy[donor]
+                    temperature = hot * saturation.temperature_per_energy[donor]
+                    cap = _open_hall_heat_cap(T, saturation, pressure, temperature)
+                    hot_node = donor
+                end
+                heat *= cap / (cap + abs(heat))
+            end
             candidate[i] -= heat
             candidate[j] += heat
         end
+        transfers[i] = heat
         left = right
     end
     return transfers
@@ -95,7 +111,8 @@ end
 
 function _open_hall_pressure_transport_euler(
     energy, geometry, gamma_minus_one, inflow, h, conductance_step, bath_energy, bath_step,
-)
+    saturation, ::Type{T},
+) where {T}
     z = zero(_OpenHallQ)
     energy_density = map(/, energy, geometry.volume)
     # Compression uses the same oriented volume flows as transport.
@@ -128,7 +145,7 @@ function _open_hall_pressure_transport_euler(
             side,
         )
     end
-    transfers = _open_hall_planar_diffuse!(candidate, energy, conductance_step)
+    transfers = _open_hall_planar_diffuse!(candidate, energy, conductance_step, saturation, T)
     bath_heat, closing_bath = _open_hall_planar_exchange_bath!(candidate, energy, bath_energy, bath_step)
     boundary_heat = bath_heat === nothing ? z : sum(bath_heat)
     all(>=(z), candidate) ||
@@ -229,6 +246,7 @@ function _open_hall_pressure_transport_step(
     diffusion = nothing,
     bath_faces = nothing,
     bath_opening = nothing,
+    saturation = nothing,
 ) where {D,T}
     Q = _exact_rational
     z = zero(_OpenHallQ)
@@ -251,6 +269,7 @@ function _open_hall_pressure_transport_step(
         expansion = max(geometry.net_flow[i], z)
         drain = half * (geometry.outgoing[i] + gamma_minus_one * expansion)
         if conductance_step !== nothing
+            # The cap can only reduce the nonnegative face conductance.
             neighbors = Int(i > 1) + Int(i < count)
             drain += neighbors * conductance_step[i] * volume
         end
@@ -263,8 +282,11 @@ function _open_hall_pressure_transport_step(
     admitted || throw(_OpenHallRetry(:donor_transport_bound, h))
 
     opening = map((p, v) -> Q(p) * v / gamma_minus_one, pressure, geometry.volume)
+    saturation_step = saturation === nothing ? nothing :
+                      merge(saturation, (alpha = half * saturation.alpha,))
     stage(energy, bath) = _open_hall_pressure_transport_euler(
         energy, geometry, gamma_minus_one, inflow, half, conductance_step, bath, bath_step,
+        saturation_step, T,
     )
     a = stage(opening, bath_opening)
     b = stage(a.energy, a.bath_energy)

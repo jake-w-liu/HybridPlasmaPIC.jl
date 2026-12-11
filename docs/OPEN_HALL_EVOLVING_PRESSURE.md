@@ -4,7 +4,8 @@
 default. Evolving electrons carry scalar pressure for an ideal massless gas
 and support interior conduction and heat exchange through the two open x faces.
 The planar donor policy admits cold electron pressure, including with
-scalar heat diffusion and finite-capacity Robin face heat.
+scalar heat diffusion, a hot-donor flux cap and finite-capacity Robin face
+heat.
 
 ```julia
 physics = HybridModel(EvolvingElectrons(5 / 3); η = 0, ηH = 0, de2 = 0)
@@ -26,7 +27,7 @@ Thermal keywords of the constructor:
 | `pe` | Initial pressure array. Fill `model.fields.pe` before `init!` to set it directly |
 | `electron_inflow_pressure` | `(left, right)` inlet pressures |
 | `electron_pressure_transport` | `nothing` for the positive-pressure RK4 policy, or `:planar_donor` for nonnegative pressure |
-| `electron_conductivity` | Interior conduction as a scalar, D-tuple or named tuple. Planar donor pressure accepts an active scalar |
+| `electron_conductivity` | Interior conduction as a scalar, D-tuple or named tuple. Planar donor pressure accepts scalar Fourier conduction with an optional hot-donor cap |
 | `electron_thermal_bath` | `(left, right)` face heat policy ([Boundary heat](#boundary-heat)) |
 | `electron_temperature_relaxation` | Volumetric thermostat `(rate=ν, temperature=Θref)` |
 | `pressure_rtol`, `pressure_atol` | Controller tolerances; defaults `sqrt(eps(T))` and `0` |
@@ -179,6 +180,37 @@ rounding is included in the common signed `rk_defect`. The cold policy
 accounts for energy. It carries no entropy receipt because a warm-to-cold
 face has singular reciprocal-temperature entropy production.
 
+### Hot-donor cap on planar internal faces
+
+Set `electron_conductivity=(scalar=κ, electron_mass=mₑ, alpha=α)`
+to limit the scalar Fourier transfer. The represented mass and `α`
+must be finite and positive. Zero `κ` disables diffusion. For a face with
+nonzero classical transfer, let the hot node be the one losing heat.
+The pressure uses that Euler leg's joint stage energy and the actual
+SBP volume `V`. Temperature uses the same energy and the heat capacity
+`C=Vn/(γ−1)` from the frozen represented opening density.
+
+```text
+q_cl = δ K (Θ_left − Θ_right)
+Q_cap = δ A α p_hot sqrt(Θ_hot/mₑ)
+q_limited = q_cl Q_cap/(Q_cap + |q_cl|)
+```
+
+Both `q_cl` and `Q_cap` are energies transferred over the leg. A
+nonzero classical transfer selects a strictly positive donor temperature
+even when the recipient is cold. Equal temperatures give zero transfer
+without a root evaluation. The scaled, downward-rounded root keeps the
+represented cap positive and bounded by the ideal free-streaming value.
+The same limited energy is subtracted from one node and added to the
+other. The multiplier lies between zero and one, so the classical joint
+row bound still guarantees nonnegative SSP stages.
+
+Each accepted fine stage records the limited transfer in the existing
+directional heat history. Diagnostics show the represented cap parameters
+under `electron_pressure.conduction.saturation`. Finite Robin faces can
+run in the same stages under their reciprocal conductance law. The cap
+applies to the internal plasma faces.
+
 ### Finite-capacity planar Robin face
 
 Use `(coefficient=g, temperature=Θ0, heat_capacity=C_b)` on either face
@@ -236,7 +268,8 @@ With active scalar diffusion or finite face heat it also stores the
 opening density. Restore reconstructs each bath's opening energy from the
 initial inventory and cumulative-minus-latest heat. It replays the accepted
 subdivision and checks the pressure, controller tolerances and work,
-including the outgoing and incoming bath receipts and final bath energy. The first matching schema in the table applies.
+including the outgoing and incoming bath receipts and final bath energy.
+The first matching schema in the table applies.
 
 | Configuration | CIC | TSC |
 |---|---|---|
@@ -255,8 +288,11 @@ including the outgoing and incoming bath receipts and final bath energy. The fir
 | Evolving pressure, no conduction or face heat | 2 | 9 |
 | Isothermal | 1 | 8 |
 
-On the planar grid with insulated faces, zero conductivity selects the
-adiabatic donor schema.
+Active planar hot-donor saturation adds 256 to the selected payload
+schema and binds its represented mass and `α`. Restore recomputes the
+cap throughout the latest accepted pressure subdivision and checks both
+directions of heat transfer. On the planar grid with insulated faces,
+zero conductivity selects the adiabatic donor schema.
 An active volumetric thermostat adds 32 to the selected centered
 evolving-pressure schema and saves its signed work history. The general restart contract is in [Open Hall hybrid](OPEN_HALL_HYBRID.md).
 
@@ -496,5 +532,6 @@ direct scalar diffusion and pairwise heat oracle. The coupled cases also
 need ion-force, checkpoint replay and controller rollback checks. Planar
 finite-bath qualification should compare an isolated bath and cold gas node,
 simultaneous two-face exchange, the joint loss bounds and bath replay.
-Coupled cold fronts with resolved transverse axes, cold state-dependent
-conduction and sheath laws remain open.
+The capped policy needs separate warm-to-cold, equal-temperature and
+cap-dominated comparisons. Coupled cold fronts with resolved transverse
+axes, cold state-dependent conduction and sheath laws remain open.

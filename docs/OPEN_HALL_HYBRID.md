@@ -78,7 +78,8 @@ is a first-order Lie map:
    [planar donor option](OPEN_HALL_EVOLVING_PRESSURE.md#coupled-planar-warmcold-pressure)
    uses donor SSP stages with the accepted longitudinal velocity and
    density held fixed over the field macro step. It supports scalar diffusion
-   and finite-capacity Robin face heat at nonnegative pressure.
+   with an optional hot-donor cap and finite-capacity Robin face heat at
+   nonnegative pressure.
 2. Complete E from the accepted B and the same frozen moments. Gather at the
    old positions and apply the Boris velocity map for the whole duration.
 3. Transport at the post-kick velocity through the configured x-face laws.
@@ -190,6 +191,8 @@ When policies combine, a finite-capacity bath takes precedence, followed by
 flux-limited conduction, relaxing Robin, affine heat, aligned conduction,
 directional conduction, and a constant bath. A specular ion face adds
 128 to the selected payload schema and binds the pair of ion face laws.
+An active planar hot-donor heat cap adds 256 and binds its represented
+electron mass and saturation coefficient.
 
 The payload holds the fixed configuration, the ordered particles (positions,
 three velocities, weights, IDs, tags, q and m), every `HybridFields` role, the

@@ -267,8 +267,9 @@ struct _OpenHallPlanarHeatHistory
     cumulative::_OpenHallPlanarHeatLedger
 end
 
-struct _OpenHallPlanarConduction{T}
+struct _OpenHallPlanarConduction{T,S}
     coefficient::T
+    saturation::S
     history::Base.RefValue{Union{Nothing,_OpenHallPlanarHeatHistory}}
 end
 
@@ -583,7 +584,18 @@ function _open_hall_make_conduction(
     op::MixedShockOperators{D,T}, coefficient; planar = false,
 ) where {D,T}
     coefficient === nothing && return nothing
-    value = if coefficient isa NamedTuple
+    saturation = nothing
+    value = if planar && coefficient isa NamedTuple && haskey(coefficient, :scalar)
+        names = (:scalar, :electron_mass, :alpha)
+        length(coefficient) == length(names) && all(key -> haskey(coefficient, key), names) ||
+            throw(ArgumentError("open Hall capped planar conductivity needs scalar, electron_mass and alpha"))
+        coefficient.electron_mass isa Real && coefficient.alpha isa Real ||
+            throw(ArgumentError("open Hall planar heat cap needs real electron_mass and alpha"))
+        mass = _flux_limited_positive("electron_mass", coefficient.electron_mass, T)
+        alpha = _flux_limited_positive("alpha", coefficient.alpha, T)
+        saturation = (electron_mass = mass, alpha = alpha)
+        _open_hall_conductivity_value(T, coefficient.scalar)
+    elseif coefficient isa NamedTuple
         _open_hall_aligned_conductivity(coefficient, T; allow_limit = true)
     elseif coefficient isa Tuple
         length(coefficient) == D || throw(
@@ -603,7 +615,7 @@ function _open_hall_make_conduction(
         value isa T ||
             throw(ArgumentError("open Hall planar donor heat requires a constant scalar conductivity"))
         return _OpenHallPlanarConduction(
-            value, Ref{Union{Nothing,_OpenHallPlanarHeatHistory}}(nothing),
+            value, saturation, Ref{Union{Nothing,_OpenHallPlanarHeatHistory}}(nothing),
         )
     end
     return _OpenHallConduction(
@@ -627,7 +639,11 @@ _open_hall_conductive_policy(work) =
     _open_hall_aligned_conduction(work) ? :insulated_spitzer_entropy_edges_v1 :
     _open_hall_directional_conduction(work) ? :insulated_diagonal_conductivity_edges_v1 :
     :insulated_orthogonal_edges_v1
-_open_hall_conductive_policy(::_OpenHallPlanarConduction) = :insulated_planar_scalar_ssp43_v1
+_open_hall_planar_saturation(::Union{Nothing,_OpenHallConduction}) = nothing
+_open_hall_planar_saturation(work::_OpenHallPlanarConduction) = work.saturation
+_open_hall_conductive_policy(work::_OpenHallPlanarConduction) =
+    work.saturation === nothing ? :insulated_planar_scalar_ssp43_v1 :
+    :insulated_planar_scalar_hot_donor_cap_ssp43_v1
 
 _open_hall_conductivity_axes(::Nothing, ::Val{D}) where {D} = ntuple(_ -> zero(_OpenHallQ), Val(D))
 function _open_hall_conductivity_axes(work::_OpenHallConduction, ::Val{D}) where {D}
@@ -718,6 +734,8 @@ function _open_hall_thermal_config(thermal)
                 electron_conductivity = work.coefficient,
             ),
         )
+        saturation = _open_hall_planar_saturation(work)
+        saturation === nothing || (config = merge(config, (planar_heat_flux_limit = saturation,)))
     end
     thermostat = thermal.thermostat
     if thermostat !== nothing
@@ -2024,7 +2042,9 @@ nonnegative stored and inlet pressures are supported on a grid with singleton
 transverse axes. This donor SSP method uses the accepted longitudinal ion
 velocity throughout the field macro step. A positive scalar conductivity
 joins those stages as insulated Fourier diffusion using the same frozen
-density. Finite-capacity Robin baths can join the same SSP stages to
+density. Set `electron_conductivity=(scalar=κ, electron_mass=mₑ, alpha=α)`
+to apply a hot-donor free-streaming cap to internal planar heat transfers.
+Finite-capacity Robin baths can join the same SSP stages to
 exchange exact heat with either planar end node. The accepted pressure
 enters the ion kick and completed Ohm field.
 Each inlet is sampled only when the electron velocity points into the domain.
@@ -3490,7 +3510,7 @@ _open_hall_planar_needs_density(st) =
 function _open_hall_planar_geometry(st, velocity, density)
     transport = _open_hall_pressure_transport_geometry(st.op, velocity)
     if !_open_hall_planar_needs_density(st)
-        return (transport = transport, diffusion = nothing, bath = nothing)
+        return (transport = transport, diffusion = nothing, bath = nothing, saturation = nothing)
     end
     Q = _exact_rational
     area = prod(Q, Base.tail(st.op.dx))
@@ -3521,7 +3541,21 @@ function _open_hall_planar_geometry(st, velocity, density)
             )
         end
     end
-    return (transport = transport, diffusion = diffusion, bath = bath_faces)
+    cap = _open_hall_planar_saturation(conduction)
+    saturation = if cap === nothing
+        nothing
+    else
+        limit = _open_hall_heat_limit(cap)
+        # Integrate the flux over the SBP face here and over each leg in
+        # the pressure step. Pressure and temperature use that leg's U.
+        (
+            alpha = area * limit.alpha,
+            inverse_mass = limit.inverse_mass,
+            pressure_per_energy = map(V -> gamma_minus_one / V, transport.volume),
+            temperature_per_energy = inverse_capacity,
+        )
+    end
+    return (transport = transport, diffusion = diffusion, bath = bath_faces, saturation = saturation)
 end
 
 function _open_hall_planar_pressure_step(st, pressure, h, geometry, bath_opening)
@@ -3530,7 +3564,7 @@ function _open_hall_planar_pressure_step(st, pressure, h, geometry, bath_opening
     inflow = map(p -> _exact_rational(p) / gamma_minus_one, st.thermal.faces)
     return _open_hall_pressure_transport_step(
         st.op, pressure, h, gamma, inflow, geometry.transport, geometry.diffusion,
-        geometry.bath, bath_opening,
+        geometry.bath, bath_opening, geometry.saturation,
     )
 end
 

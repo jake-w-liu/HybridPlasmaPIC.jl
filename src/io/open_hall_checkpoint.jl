@@ -38,6 +38,7 @@ function _open_hall_checkpoint_schema(st)
     # TSC uses the corresponding thermal layouts under distinct policy IDs.
     shape_schema = st.shape isa TSC ? schema + (schema >= 15 ? 1 : 7) : schema
     st.ion_boundary === nothing || (shape_schema += 128)
+    _open_hall_planar_saturation(_open_hall_conduction(st)) === nothing || (shape_schema += 256)
     _open_hall_planar_donor(st) === nothing || return shape_schema + 64
     return _open_hall_thermostat(st) === nothing ? shape_schema : shape_schema + 32
 end
