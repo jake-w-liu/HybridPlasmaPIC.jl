@@ -26,6 +26,7 @@ Thermal keywords of the constructor:
 | `electron_inflow_pressure` | `(left, right)` inlet pressures, strictly positive |
 | `electron_conductivity` | Interior conduction: scalar, D-tuple or named tuple (below) |
 | `electron_thermal_bath` | `(left, right)` face heat policy ([Boundary heat](#boundary-heat)) |
+| `electron_temperature_relaxation` | Volumetric thermostat `(rate=ν, temperature=Θref)` |
 | `pressure_rtol`, `pressure_atol` | Controller tolerances; defaults `sqrt(eps(T))` and `0` |
 
 `EvolvingElectrons` must use the grid precision. The inlet pressure applies
@@ -64,11 +65,12 @@ pressure advance, so the coupling is first-order split.
 `spatial_defect` and `rk_defect`:
 
 ```text
-ΔU = pressure_work − Σ outward_enthalpy − bath_net_outward + spatial_defect + rk_defect
+ΔU = pressure_work − Σ outward_enthalpy − bath_net_outward
+     + thermostat_net_work + spatial_defect + rk_defect
 ```
 
 `spatial_defect` collects derivative, flux and rate rounding (including the
-conduction and face-heat storage defects reported below); `rk_defect`
+conduction, face heat and thermostat storage defects reported below); `rk_defect`
 compares the stored endpoint change with the RK integral of the represented
 rate. The ledger is exact bookkeeping, not a proof of nonlinear stability.
 
@@ -91,7 +93,42 @@ matching row wins:
 | Evolving pressure, no conduction or face heat | 2 | 9 |
 | Isothermal | 1 | 8 |
 
-The general restart contract is in [Open Hall hybrid](OPEN_HALL_HYBRID.md).
+An active volumetric thermostat adds 32 to the selected evolving-pressure
+schema and saves its signed work history. The general restart contract is in [Open Hall hybrid](OPEN_HALL_HYBRID.md).
+
+## Volumetric temperature relaxation
+
+Set `electron_temperature_relaxation=(rate=ν, temperature=Θref)` to
+relax the stored pressure toward `p_ref=n Θref` during each pressure
+stage. The rate has units of inverse time and is nonnegative. The
+reference temperature is strictly positive. Each value can be a scalar
+or an ordinary grid-precision array matching `op.n`. A zero rate
+everywhere disables the thermostat.
+
+With frozen stage density, the pressure source is `ν(p_ref-p)`.
+Multiplying by the SBP node volume and dividing by `γ−1` gives the
+signed power on the electron internal energy. The controller adds the
+local `ν` to the conductive and Robin pressure-row bound, and requires
+the proposed segment duration times the combined bound to be below one.
+It still checks actual positive pressure at every stage and samples the
+accepted fine trajectory for all work receipts.
+
+The thermostat can heat and cool different nodes in the same interval.
+`electron_pressure.thermostat` reports ideal heating and cooling
+separately in its last and cumulative histories, the signed net ideal
+work, and the signed represented-minus-ideal storage defect. The
+represented power compares the two rounded pressure rates at the same
+stage before and after the volumetric source. It follows conductive and
+Robin effects in that rate assembly, so each effect keeps its separate
+storage receipt. For finite-capacity Robin faces, thermostat energy
+comes from or goes to the external volumetric reservoir. The finite
+face bath still receives only its reciprocal face work.
+
+The thermostat requires the existing positive-pressure policy. A
+mixed warm/cold option needs a positivity-preserving enthalpy transport
+stage and an entropy law with a defined cold endpoint. The centered
+SBP/Fourier pressure terms and the current RK4 spectral row bound do
+not supply those properties.
 
 ## Insulated conductive heat flux
 

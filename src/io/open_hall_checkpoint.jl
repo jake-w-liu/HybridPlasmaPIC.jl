@@ -35,18 +35,18 @@ end
 
 function _open_hall_checkpoint_schema(st)
     schema = _open_hall_base_checkpoint_schema(st)
-    schema >= 15 && return st.shape isa TSC ? schema + 1 : schema
     # TSC uses the corresponding thermal layouts under distinct policy IDs.
-    return st.shape isa TSC ? schema + 7 : schema
+    shape_schema = st.shape isa TSC ? schema + (schema >= 15 ? 1 : 7) : schema
+    return _open_hall_thermostat(st) === nothing ? shape_schema : shape_schema + 32
 end
 
 function _open_hall_checkpoint_fields(st)
     schema = _open_hall_base_checkpoint_schema(st)
     schema == 1 && return _OPEN_HALL_CHECKPOINT_FIELDS
-    schema == 2 && return (_OPEN_HALL_CHECKPOINT_FIELDS..., :thermal_history)
-    fields = (_OPEN_HALL_CHECKPOINT_FIELDS..., :thermal_history, :conduction_history)
-    _open_hall_electron_bath(st) === nothing && return fields
-    return (fields..., :bath_history)
+    fields = schema == 2 ? (_OPEN_HALL_CHECKPOINT_FIELDS..., :thermal_history) :
+             (_OPEN_HALL_CHECKPOINT_FIELDS..., :thermal_history, :conduction_history)
+    _open_hall_electron_bath(st) === nothing || (fields = (fields..., :bath_history))
+    return _open_hall_thermostat(st) === nothing ? fields : (fields..., :thermostat_history)
 end
 
 function _open_hall_checkpoint_keys(s, required)
@@ -81,6 +81,7 @@ function _open_hall_checkpoint_rng_metadata(st, s)
         thermal = get(s, :thermal_history, nothing)
         conduction = get(s, :conduction_history, nothing)
         bath = get(s, :bath_history, nothing)
+        thermostat = get(s, :thermostat_history, nothing)
         for value in (
             s.species,
             s.fields,
@@ -89,6 +90,7 @@ function _open_hall_checkpoint_rng_metadata(st, s)
             thermal,
             conduction,
             bath,
+            thermostat,
             _collisional_rng_buffers(s.rng),
         )
             _visit_checkpoint_objects(remember, value; backing)
@@ -118,7 +120,13 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
     _validate_collisional_rng(s.rng)
     bath_history = get(s, :bath_history, nothing)
     _open_hall_validate_bath_history(_open_hall_electron_bath(st), bath_history, s.step)
-    outward_heat = _open_hall_bath_outward(_open_hall_bath_last(bath_history))
+    thermostat = _open_hall_thermostat(st)
+    thermostat_history = get(s, :thermostat_history, nothing)
+    _open_hall_validate_thermostat_history(thermostat, thermostat_history, s.step)
+    outward_heat = _open_hall_external_heat_outward(
+        _open_hall_bath_last(bath_history),
+        _open_hall_thermostat_last(thermostat_history),
+    )
     _open_hall_phase_values(
         st,
         s.initialized,
@@ -163,8 +171,15 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
         Tuple(a for value in values(s.fields) for a in (value isa Tuple ? value : (value,)))
     all(a -> a isa Array{T,D} && all(isfinite, a), field_arrays) ||
         throw(ArgumentError("open Hall checkpoint fields must be finite ordinary matching Arrays"))
+    profiles = if thermostat === nothing
+        ()
+    else
+        closure = s.configuration.electron_pressure
+        Tuple(a for a in (closure.thermostat_rate, closure.thermostat_temperature) if a isa Array)
+    end
     incoming = (
         s.species,
+        profiles...,
         field_arrays...,
         _open_hall_particle_arrays(populations)...,
         _open_hall_checkpoint_source_arrays(s.source)...,
@@ -204,6 +219,7 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
             s.last_report,
             s.source.cumulative,
             bath_history,
+            thermostat_history,
         )
         _open_hall_complete_fields!(st, fields)
         for name in (:E, :J, :gradp, :ninv)
@@ -265,6 +281,10 @@ function _checkpoint_state(st::OpenHallHybrid, species::AbstractVector)
     if bath !== nothing
         state = merge(state, (bath_history = bath.history[],))
     end
+    thermostat = _open_hall_thermostat(st)
+    if thermostat !== nothing
+        state = merge(state, (thermostat_history = thermostat.history[],))
+    end
     # Live metadata links were checked by the boundary owner before detachment.
     # One whole-graph copy preserves actual physical/source/stream values.
     saved = deepcopy(state)
@@ -297,6 +317,7 @@ function _restore_checkpoint_state!(st::OpenHallHybrid, species::AbstractVector,
         st.thermal === nothing ? nothing : saved.thermal_history,
         _open_hall_conduction(st) === nothing ? nothing : saved.conduction_history,
         get(saved, :bath_history, nothing),
+        get(saved, :thermostat_history, nothing),
     )
 end
 

@@ -184,6 +184,23 @@ function open_hall_diagnostics(st::OpenHallHybrid{D,T}, species = st.owners) whe
             end
             pressure = merge(pressure, (bath = heat,))
         end
+        thermostat = _open_hall_thermostat(st)
+        last_thermostat_defect = cumulative_thermostat_defect = zero(_OpenHallQ)
+        if thermostat !== nothing
+            history = deepcopy(thermostat.history[])
+            last_thermostat_defect = _open_hall_thermostat_defect(history.last)
+            cumulative_thermostat_defect = _open_hall_thermostat_defect(history.cumulative)
+            volume_source = (;
+                rate = deepcopy(thermostat.rate),
+                temperature = deepcopy(thermostat.temperature),
+                history,
+                last_net_work = _open_hall_thermostat_net(history.last),
+                cumulative_net_work = _open_hall_thermostat_net(history.cumulative),
+                last_storage_defect = last_thermostat_defect,
+                cumulative_storage_defect = cumulative_thermostat_defect,
+            )
+            pressure = merge(pressure, (thermostat = volume_source,))
+        end
         work = _open_hall_conduction(st)
         work === nothing && return merge(result, (electron_pressure = pressure,))
         receipt = deepcopy(work.history[])
@@ -195,10 +212,12 @@ function open_hall_diagnostics(st::OpenHallHybrid{D,T}, species = st.owners) whe
             cumulative_entropy_roundoff = receipt.cumulative.represented_entropy -
                                           receipt.cumulative.ideal_entropy,
             last_advective_spatial_defect = pressure.history.last.spatial_defect -
-                                            receipt.last.energy_defect - last_bath_defect,
+                                            receipt.last.energy_defect - last_bath_defect -
+                                            last_thermostat_defect,
             cumulative_advective_spatial_defect = pressure.history.cumulative.spatial_defect -
                                                   receipt.cumulative.energy_defect -
-                                                  cumulative_bath_defect,
+                                                  cumulative_bath_defect -
+                                                  cumulative_thermostat_defect,
         )
         return merge(result, (electron_pressure = merge(pressure, (conduction = conduction,)),))
     finally
