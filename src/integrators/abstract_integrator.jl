@@ -10,9 +10,13 @@ function _validated_step_clock(time::T, step::Int, dt, substeps::Int = 1) where 
         throw(ArgumentError("simulation time must be finite and nonnegative"))
     0 <= step < typemax(Int) ||
         throw(ArgumentError("simulation step count cannot advance within Int range"))
+    advances_time = dt > zero(T)
     next_time = time
     for _ = 1:substeps
-        next_time += dt
+        candidate = next_time + dt
+        advances_time && !(candidate > next_time) &&
+            throw(ArgumentError("positive simulation interval does not advance the clock"))
+        next_time = candidate
     end
     isfinite(next_time) || throw(
         ArgumentError("simulation time after stepping must be finite and representable as $T"),

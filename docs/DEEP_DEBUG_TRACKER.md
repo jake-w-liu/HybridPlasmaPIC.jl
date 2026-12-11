@@ -43,6 +43,16 @@ its order. This tracker does not.
 | PIC-005 | EMPIC continuity | Density subtraction, FFT materialization and residual arithmetic lose finite results near the floating-point range limits, in both the continuity diagnostic and the current correction. | [EMPIC species](EMPIC_SPECIES_IMPLEMENTATION.md); `_empic_correct_current!` in `src/models/full_pic.jl` | The diagnostic range repair (`1214234`) and bounded general recovery (`a15774cf`) are on main. The candidate adds planar recovery, guarded Poisson and Gauss transforms, and a bounded inverse for wide spectral denominators. Coupled schema 5 opts into these guards while schema 4 retains its original replay. Severe FFT cancellation on arbitrary grids and targeted runtime coverage remain open. |
 | ENERGY-004 | Energy diagnostics | Finite reservoirs whose exact sum is finite gave a NaN, infinite or zero `energy_budget` total. | [Evolving electrons](EVOLVING_ELECTRONS.md); `energy_budget` in `src/diagnostics/conservation.jl` | Component repairs are on `main`: kinetic `850fe46`, field `5df5c38`, CGL `63f2420` and inertia `ffdb522`. The source certifies the complete total before it keeps the ordinary sum. Open: resource acceptance, meaning unchanged ordinary allocations and a paired median latency ratio of at most 1.5. |
 
+### Represented clock follow-up
+
+The shared step preflight now rejects a positive interval that rounds to an
+unchanged clock, before a particle or field update. Each fast EMPIC interval
+must advance under the same sequential rounding used for restart. The scalar
+MPI reference step reports local preflight rejection to peers before the
+first deposition reduction. Runtime checks remain pending for
+`time = 1.0, dt = eps(1.0)/4`, a fast step that crosses a power of two before
+a subsequent interval stalls, and a one-rank preflight failure.
+
 ### Checkpoint migration follow-up
 
 Source comparison with published `454b7df2` shows that `c3994702` removed

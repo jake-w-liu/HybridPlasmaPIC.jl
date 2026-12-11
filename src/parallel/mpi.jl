@@ -801,12 +801,14 @@ function _mpi_hybrid_step_inputs(
 ) where {D,T}
     _evolves_pressure(st.model.closure) &&
         return _mpi_hybrid_collective_step_inputs(st, ps, ctx, dt, NB, migrate)
-    dtT = _validated_step_dt(T, dt, NB; min_NB = 1, name = "mpi_step!")
-    iszero(dtT) && return (dtT, st.time[], st.step[], 0)
-    _validate_hybrid_clock_phase(st.time[], st.step[], st.last_dt[])
-    next_time, next_step = _validated_step_clock(st.time[], st.step[], dtT)
-    _require_finite_positive_real("nfloor", st.model.nfloor, T)
-    return dtT, next_time, next_step, _validate_hybrid_species(ps)
+    return _mpi_collective_validate(ctx) do
+        dtT = _validated_step_dt(T, dt, NB; min_NB = 1, name = "mpi_step!")
+        iszero(dtT) && return (dtT, st.time[], st.step[], 0)
+        _validate_hybrid_clock_phase(st.time[], st.step[], st.last_dt[])
+        next_time, next_step = _validated_step_clock(st.time[], st.step[], dtT)
+        _require_finite_positive_real("nfloor", st.model.nfloor, T)
+        (dtT, next_time, next_step, _validate_hybrid_species(ps))
+    end
 end
 
 function _mpi_hybrid_step_inputs(
@@ -1031,8 +1033,8 @@ set is migrated through [`mpi_migrate_particles!`](@ref) after the field update.
 For collections, migration runs separately in population order and requires
 Vector-backed particle components. Views support `migrate_particles=false`.
 All ranks must use the same ordered species, timestep/subcycle/migration settings
-and integrator phase. Collection input validation failures are reported on every
-rank before particles, fields or workspaces change; zero dt remains a no-op.
+and integrator phase. Step preflight failures are reported on every rank
+before particles, fields or workspaces change. Zero dt remains a no-op.
 As for the scalar interface, callers supply matching grids, models and replicated
 fields on every rank, including evolving electron pressure. `EvolvingElectrons`
 uses the serial joint field/pressure subcycles; its input and numerical validation

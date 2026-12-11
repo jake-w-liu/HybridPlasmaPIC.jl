@@ -118,6 +118,8 @@ records which capabilities have test and CI evidence, and the
 
 ### Fixed
 
+- Step preflight rejects positive intervals that round to an unchanged clock,
+  including individual electromagnetic substeps.
 - Periodic Poisson, Gauss and EMPIC current correction recover from
   range-sensitive transforms through scaled bands. Coupled controller schema 5
   opts into this range while schema 4 retains its work-replay policy. [EMPIC species](docs/EMPIC_SPECIES_IMPLEMENTATION.md)
