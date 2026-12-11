@@ -153,9 +153,9 @@ records which capabilities have test and CI evidence, and the
   depleting streams and an evolving Maxwellian neutral bath (schemas 19/20).
   Optional constant (21/22) or scheduled (23/24) replenishment injects
   neutral weight, momentum and lab energy. A homogeneous residence sink
-  removes those quantities proportionally (schemas 35–40). In 1D,
+  removes those quantities proportionally (schemas 35–40). In D1–3,
   `neutral_cells` gives each cell its own finite cold stock and donor drift,
-  with per-cell depletion and latest stochastic batch replay (25/26).
+  with per-cell depletion and latest stochastic batch replay (25–28).
   [Ionization](docs/IONIZING_ELECTROSTATIC.md)
 
 #### Distributed and GPU solvers

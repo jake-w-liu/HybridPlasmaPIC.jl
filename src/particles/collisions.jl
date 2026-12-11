@@ -1122,15 +1122,16 @@ end
 
 const _IonizationCellWitness{T} = @NamedTuple{primary_id::UInt64,incoming::NTuple{3,T}}
 
-struct _IonizationCellBatch{T,C}
+struct _IonizationCellBatch{T,D,C}
     frames::Vector{NTuple{3,Rational{BigInt}}}
     velocities::Vector{NTuple{3,T}}
     rates::Vector{Rational{BigInt}}
     threshold_speed_squared::Rational{BigInt}
     cross_section::C
     targets::Vector{Int}
-    position::Vector{T}
-    inverse_volume::Rational{BigInt}
+    position::NTuple{D,Vector{T}}
+    dimensions::NTuple{D,Int}
+    inverse_cell_length::NTuple{D,Rational{BigInt}}
     witnesses::Vector{_IonizationCellWitness{T}}
 end
 
@@ -1255,7 +1256,7 @@ _ionization_hazard_probability(::Type{T}, dt, hazard) where {T} =
     -expm1(-_from_exact(T, _exact_rational(dt) * hazard))
 
 function _ionization_select_target!(
-    batch::_IonizationCellBatch{T},
+    batch::_IonizationCellBatch{T,D},
     velocity,
     me,
     Eiz,
@@ -1263,11 +1264,14 @@ function _ionization_select_target!(
     dt,
     rng,
     p,
-) where {T}
-    coordinate = _exact_rational(batch.position[p]) * batch.inverse_volume
-    0 <= coordinate < length(batch.rates) ||
-        throw(ArgumentError("cell-stock primaries must be in the represented periodic interval"))
-    j = floor(Int, coordinate) + 1
+) where {T,D}
+    node = ntuple(Val(D)) do d
+        coordinate = _exact_rational(batch.position[d][p]) * batch.inverse_cell_length[d]
+        0 <= coordinate < batch.dimensions[d] ||
+            throw(ArgumentError("cell-stock primaries must be in the represented periodic box"))
+        return floor(Int, coordinate) + 1
+    end
+    j = LinearIndices(batch.dimensions)[node...]
     iszero(batch.rates[j]) && return false
     hazard = _ionization_velocity_hazard(batch, map(_exact_rational, velocity), j)
     iszero(hazard) && return false

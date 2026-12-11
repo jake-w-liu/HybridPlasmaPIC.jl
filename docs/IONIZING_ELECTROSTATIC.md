@@ -112,9 +112,10 @@ stream alone. Overdraw of any stream rejects the step.
 
 ### Prescribed cold cell stock
 
-In D1, give `neutral_cells` one row per periodic cell, ordered from `x = 0`
-to the seam at `L`. The rows hold individual macro-weight inventories and
-donor velocities. Here the first four cells contain moving stock and the
+Give `neutral_cells` one row per periodic cell in D1–3. Supply an array
+with shape `g.n`, or a tuple or vector in column-major order with the first
+axis changing fastest. Each row holds a macro-weight inventory and donor
+velocity. Here the first four cells contain moving stock and the
 remaining four cells are empty.
 
 ```julia
@@ -128,9 +129,9 @@ st = IonizingElectrostaticPIC(g, species;
 
 Each primary samples only the cell containing its represented position after
 the electrostatic drift. Cell boundaries are the exact equally spaced
-fractions of the represented length, with a boundary point assigned to the
-cell on its right. The opening cell weight divided by the exact cell volume
-`L/n` sets the batch density. Constant and tabulated cross sections use the
+fractions of each represented axis length. An interior face point uses
+the cell on its high-index side for that axis. The opening cell weight
+divided by the exact volume `prod(L[d]/n[d])` sets the batch density. Constant and tabulated cross sections use the
 same strict relative-energy threshold and target-frame cooling as other cold
 targets. Each selected primary produces a pair at its position with the cell
 donor's cold velocity, before back-priming. The stock remains fixed in space
@@ -141,6 +142,8 @@ Every cell retains its own exact debit balance. Any cell overdraw rejects
 the entire step with the previous particles, fields, clocks, stock and RNG
 intact. Primary traversal keeps its existing particle order. A positive
 represented event probability uses one draw from the source's Xoshiro stream.
+In D2 and D3, `neutral_cell_stock.cell_shape` gives the original grid shape
+for interpreting its flattened receipt arrays.
 
 ### Evolving Maxwellian ionization reservoir
 
@@ -478,6 +481,8 @@ streams.
 | 24 | `:tabulated_profiled_maxwellian_feed_post_drift_backprime` | Maxwellian bath with scheduled feed, table |
 | 25 | `:cold_cell_stock_post_drift` | prescribed cold D1 cell stock |
 | 26 | `:tabulated_cold_cell_stock_post_drift` | prescribed cold D1 cell stock, table |
+| 27 | `:cold_cartesian_stock_post_drift` | prescribed cold D2/D3 cell stock |
+| 28 | `:tabulated_cold_cartesian_stock_post_drift` | prescribed cold D2/D3 cell stock, table |
 | 35–40 | `:maxwellian_bath_post_reaction_residence_exhaust_v1` | corresponding Maxwellian schemas 19–24 with exhaust |
 
 Elastic (4, 5) and recombination (9–14) records wrap the applicable

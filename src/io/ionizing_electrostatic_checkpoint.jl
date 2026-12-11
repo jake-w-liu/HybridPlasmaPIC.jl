@@ -131,11 +131,14 @@ function _ionizing_es_checkpoint_policy(st)
         return _ionizing_es_maxwell_checkpoint_policy(st.thermal_bath, tabulated)
     end
     if st.neutral_streams isa _IonizingESCellStock
-        return (
-            tabulated ? 26 : 25,
-            tabulated ? :tabulated_cold_cell_stock_post_drift : :cold_cell_stock_post_drift,
-            _CELL_STOCK_IONIZING_ES_CHECKPOINT_KEYS,
-        )
+        single_axis = length(st.inner.g.n) == 1
+        version = single_axis ? (tabulated ? 26 : 25) : (tabulated ? 28 : 27)
+        policy = if single_axis
+            tabulated ? :tabulated_cold_cell_stock_post_drift : :cold_cell_stock_post_drift
+        else
+            tabulated ? :tabulated_cold_cartesian_stock_post_drift : :cold_cartesian_stock_post_drift
+        end
+        return (version, policy, _CELL_STOCK_IONIZING_ES_CHECKPOINT_KEYS)
     end
     if st.neutral_streams !== nothing
         return tabulated ?
@@ -385,7 +388,7 @@ function _ionizing_es_replay_cell_stock(
     _validate_collisional_rng(before)
     replay = deepcopy(before)
     opening_used = map(-, history.used, history.last_used)
-    batch = _ionizing_es_cell_batch(st, stock, e.x[1], opening_used)
+    batch = _ionizing_es_cell_batch(st, stock, e.x, opening_used)
     me, dt = st.factors[1][2], s.inner.last_dt
     first_birth = s.total.events - s.last.events
     z = zero(_IonizingESQ)
@@ -406,7 +409,7 @@ function _ionizing_es_replay_cell_stock(
         selected || continue
         newborn = last_e[k]
         batch.targets[k] == history.targets[first_birth+k] &&
-            isequal(e.x[1][newborn], e.x[1][p]) &&
+            all(x -> isequal(x[newborn], x[p]), e.x) &&
             isequal(e.weight[newborn], e.weight[p]) ||
             throw(ArgumentError("ionizing ES cell-stock donor or newborn differs from replay"))
         frame = _ionization_event_frame(batch, k)

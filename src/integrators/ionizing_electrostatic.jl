@@ -261,7 +261,7 @@ finite neutral reservoir. Supply `neutral_streams` as a tuple
 of `(fraction=..., velocity=(...))` entries to resolve finite velocity dispersion
 with independently depleting streams. Fractions are normalized to the total
 inventory. Without streams, use the single cold bulk velocity.
-In D1, give `neutral_cells` as one `(inventory=..., velocity=(...))` row per
+Give `neutral_cells` as one `(inventory=..., velocity=(...))` row per
 periodic cell in place of `neutral_inventory`. Each row is a prescribed cold
 stock depleted only by sources at primaries' represented closing positions.
 With `reuse_products=true` and zero external inventory, the available
@@ -522,11 +522,16 @@ end
 
 function _ionizing_es_cell_stock(g::FourierGrid{D,T}, cells) where {D,T}
     cells === nothing && return nothing
-    D == 1 && cells isa Union{Tuple,AbstractVector} && length(cells) == g.n[1] ||
-        throw(ArgumentError("neutral_cells requires one prescribed inventory row per D1 cell"))
+    cells isa Union{Tuple,AbstractArray} ||
+        throw(ArgumentError("neutral_cells requires a tuple, vector or array of inventory rows"))
+    cells isa AbstractArray && Base.require_one_based_indexing(cells)
+    count = foldl(Base.checked_mul, g.n; init = 1)
+    valid_shape = cells isa Union{Tuple,AbstractVector} ? length(cells) == count : size(cells) == g.n
+    valid_shape || throw(ArgumentError("neutral_cells requires one inventory per periodic grid cell"))
     rows = _IonizingESCellRow{T}[]
-    sizehint!(rows, g.n[1])
-    for row in cells
+    sizehint!(rows, count)
+    ordered = cells isa AbstractArray ? (cells[I] for I in CartesianIndices(cells)) : cells
+    for row in ordered
         row isa NamedTuple && keys(row) == (:inventory, :velocity) && row.inventory isa Real ||
             throw(ArgumentError("each neutral cell needs an inventory and a velocity"))
         inventory = _require_finite_nonnegative_real("neutral cell inventory", row.inventory, T)
@@ -1157,6 +1162,8 @@ function _ionizing_es_cell_batch(
     rates = [cell_scale * (_ionizing_es_stream_initial(st, j) - opening_used[j]) for j = 1:n]
     velocities = _ionizing_es_target_velocities(stock)
     frames = map(v -> map(_exact_rational, v), velocities)
+    g = st.inner.g
+    inverse_cell_length = map((cells, period) -> cells / _exact_rational(period), g.n, g.L)
     return _IonizationCellBatch(
         frames,
         velocities,
@@ -1165,7 +1172,8 @@ function _ionizing_es_cell_batch(
         law,
         Int[],
         position,
-        n / _exact_rational(st.inner.g.L[1]),
+        g.n,
+        inverse_cell_length,
         _IonizationCellWitness{T}[],
     )
 end
@@ -1487,7 +1495,7 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
         rate, batch = if !active
             zero(T), nothing
         elseif cell_stock isa _IonizingESCellStock
-            zero(T), _ionizing_es_cell_batch(st, cell_stock, work.staged[1].x[1], history.used)
+            zero(T), _ionizing_es_cell_batch(st, cell_stock, work.staged[1].x, history.used)
         elseif thermal_bath !== nothing
             zero(T),
             _ionizing_es_maxwell_batch(
@@ -1778,8 +1786,12 @@ function electrostatic_diagnostics(st::IonizingElectrostaticPIC, species::Abstra
             )
         end
         if cell_resolved
-            cell_volume = _exact_rational(st.inner.g.L[1]) / length(st.neutral_streams)
+            g = st.inner.g
+            cell_volume = prod(_exact_rational, g.L) / length(st.neutral_streams)
             cell_stock = merge(stream_stock, (; cell_volume))
+            if length(g.n) > 1
+                cell_stock = merge(cell_stock, (cell_shape = g.n,))
+            end
             return merge(diagnostic, (neutral_cell_stock = cell_stock,))
         end
         stream_stock === nothing ||
