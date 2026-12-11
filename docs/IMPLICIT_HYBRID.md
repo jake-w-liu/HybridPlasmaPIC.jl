@@ -30,7 +30,10 @@ d = implicit_hybrid_diagnostics(st, species)
   - `TransportElectrons(γ)` with constant `η ≥ 0`: evolving pressure plus
     Ohmic induction and Joule heating ([below](#ohmic-induction-and-electron-heating)).
   - `ConductingElectrons(γ; κ)`: Ohmic transport with isotropic electron
-    heat conduction ([below](#isotropic-electron-heat-conduction)).
+    heat conduction.
+  - `FieldAlignedConductingElectrons(γ; κ_parallel, κ_perpendicular)`:
+    Ohmic transport with anisotropic conduction at the coupled midpoint.
+    [Heat conduction](#electron-heat-conduction)
 - `η > 0` requires a transport or conducting closure. All closures require
   `ηH = de2 = 0`.
 - The density floor `nfloor` must stay positive at grid precision.
@@ -171,7 +174,7 @@ convention. The report adds `joule_work = h*V*η*sum(abs2, Jmid)`; the fourth
 defect becomes `Wi-WJ-P+joule_work` and the sixth `H+P-joule_work`, keeping
 the exact total.
 
-### Isotropic electron heat conduction
+### Electron heat conduction
 
 `HybridModel(ConductingElectrons(γ; κ); η)` adds constant isotropic heat
 conduction to the joint pressure row. Each nonlinear evaluation, including
@@ -190,6 +193,15 @@ required at every accepted phase. The Fourier operator and midpoint
 time discretization do not give a positivity theorem. A nonzero
 conductivity must survive grid conversion. `κ = 0` uses the existing
 Ohmic transport arithmetic without conduction scratch.
+
+For `FieldAlignedConductingElectrons`, the tensor at each grid point is
+`κ_perpendicular*I + (κ_parallel-κ_perpendicular)*Bbar*Bbar'/dot(Bbar,Bbar)`.
+It is rebuilt from the current trial midpoint. The existing real odd-gradient
+operator supplies cross terms and separate diagonal Nyquist complements.
+Unequal grid coefficients require a nonzero magnetic field at every node of
+the midpoint and both endpoints. Equal coefficients reduce to the isotropic
+map. Both zero coefficients skip conduction entirely. The exact mean-zero
+transport source enters the same combined pressure balance.
 
 ## Bounded Newton and GMRES policy
 
@@ -241,7 +253,9 @@ With conduction, the pressure inverse is
 `1/(1 + h*RN_T(γ-1)*κ*|k_full|²/(2*nbar) + i*a)`, with a cap
 `eps(T)^(-1/4)` on its conductive diagonal addition. The pressure block
 retains pure Nyquist conduction while the magnetic block and advection
-use the odd symbols. The mean mode and particle directions pass through
+use the odd symbols. For field-aligned transport, the preconditioner uses
+`max(κ_parallel, κ_perpendicular)` as the isotropic spectral envelope while
+the physical residual retains the midpoint tensor. The mean mode and particle directions pass through
 unchanged. Acceptance still uses the unpreconditioned physical residual.
 Neither preconditioner models particle orbit response or inhomogeneous
 coefficients.
@@ -341,14 +355,17 @@ rng_seed)` and `load_archive!` use integrator `:implicit_hybrid_midpoint`:
 | Isothermal | 1 | 3 | 5 |
 | Evolving | 2 | 4 | 6 |
 | Transport (Ohmic) | 7 | 8 | 9 |
-| Conducting | 19 | 20 | 21 |
+| Isotropic conducting | 19 | 20 | 21 |
+| Field-aligned conducting | 27 | 28 | 29 |
 
 `subcycles > 1` adds 9 for the original closures (schemas 10–18) and
-3 for conducting electrons (22–24). Restart requires the recorded
+3 for isotropic conducting electrons (22–24) or field-aligned conduction
+(30–32). Restart requires the recorded
 `subcycles = N` and
 `quadrature_policy = :orbit_averaged_power_two_substep_midpoint_v1`.
 The chain modes use schema 25 for `:boris_chain` and 26 for
-`:hall_advection_chain` across all supported closures. The solver
+`:hall_advection_chain` for the original closures. Field-aligned chain
+modes use 33 and 34. The solver
 configuration binds the particle policy. Rotation coefficients are rebuilt
 from the new step's accepted Newton base on continuation.
 The conducting schemas also bind the original conductivity, its grid
@@ -390,4 +407,6 @@ step.
 
 Independent checks remain for nonuniform residuals, temporal order,
 dispersion, the Hall preconditioners' inverse and convergence benefit,
-the Ohmic and conducting paths, conducting restart, and resource budgets.
+Ohmic and conducting paths, conducting restart and resource budgets. For
+field-aligned conduction, the first checks are isotropic reduction,
+oblique and Nyquist decay, zero-direction rejection and raw/archive replay.

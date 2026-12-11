@@ -164,9 +164,10 @@ end
     FieldAlignedConductingElectrons(γ=5/3; κ_parallel, κ_perpendicular=0)
 
 Stored scalar electron pressure with field-aligned Fourier conduction on a
-serial periodic CPU `HybridStepper`. The conductivity tensor is
+serial periodic CPU `HybridStepper`, `ImplicitHybridStepper` or native MPI
+pencil hybrid. The conductivity tensor is
 `κ_perpendicular*I + (κ_parallel-κ_perpendicular)*B*B'/dot(B,B)` using the actual
-magnetic field at each joint B/pressure RK stage and all three field components.
+three-component magnetic field at each explicit RK stage or implicit midpoint.
 Unequal grid-resolved conductivities require nonzero B at every grid point.
 Equal conductivities use the isotropic operator of `ConductingElectrons`.
 
@@ -178,8 +179,8 @@ the coupled explicit RK map have no unconditional positivity or stability
 guarantee. Only the complete pressure source is rounded and range-checked.
 Policy-3 checkpoints retain the operator convention and carried ion force.
 Ion-ion collisional composition leaves pressure fixed during scattering.
-Electron-ion exchange, CGL pressure, implicit and distributed/device evolution
-are outside this closure's contract.
+Electron-ion exchange, CGL pressure and resident device evolution are outside
+this closure's contract.
 """
 struct FieldAlignedConductingElectrons{T<:AbstractFloat} <: ElectronClosure
     γ::T

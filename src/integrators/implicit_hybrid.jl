@@ -65,7 +65,8 @@ const _ImplicitHybridReport{T} = Union{
     _ImplicitHybridEvolvingReport{T},
     _ImplicitHybridTransportReport{T},
 }
-const _ImplicitHybridTransportClosure = Union{TransportElectrons,ConductingElectrons}
+const _ImplicitHybridTransportClosure =
+    Union{TransportElectrons,ConductingElectrons,FieldAlignedConductingElectrons}
 const _ImplicitHybridPressureClosure = Union{EvolvingElectrons,_ImplicitHybridTransportClosure}
 
 "A bounded joint implicit solve failed before public state publication."
@@ -174,6 +175,7 @@ mutable struct _ImplicitHybridWorkspace{D,T}
     const ion_electric::Union{Nothing,NTuple{3,Array{T,D}}}
     const conductivity::T
     const conduction_quotient::Union{Nothing,Array{Rational{BigInt},D}}
+    const aligned_conduction::Union{Nothing,_FieldAlignedConductionWorkspace{D}}
     old::HybridFields{D,T}
     midpoint::HybridFields{D,T}
     endpoint::HybridFields{D,T}
@@ -429,6 +431,33 @@ function _implicit_hybrid_midpoint_configuration(st::ImplicitHybridStepper{D,T})
             pressure_report_policy = :exact_joule_paired_six_term_work_v1,
         ),
     )
+    if closure isa FieldAlignedConductingElectrons
+        originals = map(_exact_rational, (closure.κ_parallel, closure.κ_perpendicular))
+        conducting_model = merge(
+            model_signature,
+            (
+                conductivity_type = typeof(closure.κ_parallel),
+                conductivity_grid = _field_aligned_conductivities(closure, T),
+                conductivity_numerator = map(x -> string(numerator(x)), originals),
+                conductivity_denominator = map(x -> string(denominator(x)), originals),
+            ),
+        )
+        result = merge(
+            result,
+            (
+                model = conducting_model,
+                pressure_policy = :represented_ohmic_field_aligned_conduction_midpoint_v1,
+                conduction_policy = :original_quotient_stage_direction_odd_and_nyquist_v1,
+            ),
+        )
+        if st.work.advection !== nothing && st.work.conduction_quotient !== nothing
+            result = merge(
+                result,
+                (preconditioner = :accepted_midpoint_cell_mean_hall_advection_max_conduction_v1,),
+            )
+        end
+        return result
+    end
     closure isa ConductingElectrons || return result
     κ = _exact_rational(closure.κ)
     conducting_model = merge(
@@ -677,6 +706,7 @@ function _implicit_hybrid_work_arrays(w::_ImplicitHybridWorkspace)
         (_implicit_hybrid_preconditioned(w) ? (w.solver.p,) : ())...,
         (w.ion_electric === nothing ? () : w.ion_electric)...,
         (w.conduction_quotient === nothing ? () : (w.conduction_quotient,))...,
+        _field_aligned_arrays(w.aligned_conduction)...,
         _implicit_hybrid_field_arrays(w.old)...,
         _implicit_hybrid_field_arrays(w.midpoint)...,
         _implicit_hybrid_field_arrays(w.endpoint)...,
@@ -763,13 +793,18 @@ function _implicit_hybrid_storage(st::ImplicitHybridStepper{D,T}) where {D,T}
     )
         size(a) == g.n || throw(DimensionMismatch("implicit hybrid grid work dimensions differ"))
     end
-    κ = _electron_conductivity(st.model.closure, T)
+    closure = st.model.closure
+    κ = _electron_conductivity(closure, T)
     isequal(w.conductivity, κ) && iszero(κ) == (w.conduction_quotient === nothing) ||
         throw(ArgumentError("implicit hybrid conduction scratch disagrees with its closure"))
     if w.conduction_quotient !== nothing
         _require_conduction_quotient(w.conduction_quotient, g)
         SpectralOperators._laplacian_gain(g.kfull)
     end
+    _implicit_hybrid_unequal_conductivities(closure, T) == (w.aligned_conduction !== nothing) ||
+        throw(ArgumentError("implicit hybrid field-aligned scratch disagrees with its closure"))
+    all(a -> size(a) == g.n, _field_aligned_arrays(w.aligned_conduction)) ||
+        throw(DimensionMismatch("implicit hybrid field-aligned work dimensions differ"))
     n = length(w.z)
     hall = w.hall
     if hall !== nothing
@@ -901,6 +936,7 @@ function _implicit_hybrid_boundary(st::ImplicitHybridStepper{D,T}) where {D,T}
     )
     st.model.closure isa _ImplicitHybridPressureClosure &&
         _validate_evolving_pressure(st.fields.pe, st.g)
+    _validate_field_aligned_direction(st.model.closure, st.fields.B, T)
     return nothing
 end
 
@@ -917,13 +953,23 @@ function _implicit_hybrid_solver(::Type{T}, n, memory; right_preconditioned::Boo
     return s
 end
 
+_implicit_hybrid_unequal_conductivities(::ElectronClosure, ::Type) = false
+
+function _implicit_hybrid_unequal_conductivities(
+    closure::FieldAlignedConductingElectrons,
+    ::Type{T},
+) where {T}
+    parallel, perpendicular = _field_aligned_conductivities(closure, T)
+    return parallel != perpendicular
+end
+
 function _implicit_hybrid_workspace(
     g::FourierGrid{D,T},
     particles,
     controls,
     pressure::Bool,
     ohmic::Bool,
-    conductivity::T,
+    closure::ElectronClosure,
     preconditioner::Symbol,
     subcycles::Int = 1,
 ) where {D,T}
@@ -950,6 +996,9 @@ function _implicit_hybrid_workspace(
     else
         nothing
     end
+    conductivity = _electron_conductivity(closure, T)
+    aligned = _implicit_hybrid_unequal_conductivities(closure, T) ?
+              _field_aligned_storage(g, closure) : nothing
     return _ImplicitHybridWorkspace(
         hall,
         advection,
@@ -957,6 +1006,7 @@ function _implicit_hybrid_workspace(
         ohmic ? vector() : nothing,
         conductivity,
         iszero(conductivity) ? nothing : Array{Rational{BigInt},D}(undef, g.n),
+        aligned,
         HybridFields{D,T}(g.n),
         HybridFields{D,T}(g.n),
         HybridFields{D,T}(g.n),
@@ -1051,7 +1101,9 @@ end
 Allocate a synchronous periodic CPU Float32/64 massless hybrid with
 isothermal or independently evolving scalar electron pressure. Use
 `TransportElectrons` for constant Ohmic induction and paired electron heating,
-or `ConductingElectrons` to also include isotropic heat transport at the midpoint.
+or `ConductingElectrons` to include isotropic heat transport at the midpoint.
+`FieldAlignedConductingElectrons` uses the actual midpoint magnetic field for
+anisotropic transport. Equal conductivities use the isotropic operator.
 Every ordinary Vector-backed positive-ion population is mobile. Seed `fields.B`
 and, for evolving electrons, nonnegative `fields.pe`, then call `init!` with
 full-time velocities. Use `preconditioner=:hall` to right-precondition the
@@ -1124,7 +1176,7 @@ function ImplicitHybridStepper(
             controls,
             model.closure isa _ImplicitHybridPressureClosure,
             !iszero(model.η),
-            _electron_conductivity(model.closure, T),
+            model.closure,
             preconditioner,
             N,
         ),
@@ -1353,6 +1405,9 @@ function _implicit_hybrid_residual!(
                     context = "implicit hybrid conductive pressure rate",
                     κ = w.conductivity,
                     quotient,
+                    closure = w.aligned_conduction === nothing ? nothing : st.model.closure,
+                    B = w.midpoint.B,
+                    conduction_work = w.aligned_conduction,
                 )
             catch err
                 err isa ArgumentError || rethrow()
@@ -1694,6 +1749,16 @@ function _implicit_hybrid_endpoint!(st::ImplicitHybridStepper{D,T}) where {D,T}
             w.endpoint.pe[I] = w.z[i]
         end
     end
+    if w.aligned_conduction !== nothing
+        try
+            _validate_field_aligned_direction(st.model.closure, w.endpoint.B, T)
+        catch err
+            err isa ArgumentError || rethrow()
+            throw(
+                _ImplicitHybridTrialError(:conductive_direction, CapturedException(err, catch_backtrace())),
+            )
+        end
+    end
     _implicit_hybrid_moments!(st, w.endpoint, w.endpoint_species)
     _implicit_hybrid_ohm!(st, w.endpoint)
     return nothing
@@ -1906,6 +1971,7 @@ function init!(st::ImplicitHybridStepper{D,T}, species::AbstractVector) where {D
             throw(ArgumentError("implicit hybrid initial magnetic field must be finite"))
         st.model.closure isa _ImplicitHybridPressureClosure &&
             _validate_evolving_pressure(st.fields.pe, st.g)
+        _validate_field_aligned_direction(st.model.closure, st.fields.B, T)
         _implicit_hybrid_stage!(st, species, zero(T))
         w = st.work
         for ps in w.endpoint_species, d = 1:D, p in eachindex(ps.weight)

@@ -230,8 +230,8 @@ CAP-005 · depends on: [P01](#p01) · owners: `src/integrators/implicit_pic_nonl
 
 CAP-005 · depends on: [P16](#p16) · owners: `src/integrators/implicit_hybrid.jl`, `src/electrons/energy_equation.jl`, `src/io/implicit_hybrid_checkpoint.jl`
 
-- **Now:** Joint isothermal and evolving-pressure solve with optional Ohmic induction, isotropic electron heat diffusion and power-of-two orbit-averaged ion subcycles (`subcycles=N`). Frozen-field Boris-chain preconditioning can run alone or with the Fourier field blocks. [Implicit hybrid](IMPLICIT_HYBRID.md)
-- **Deliver:** Qualify the particle and Fourier preconditioner blocks, then extend the admitted coupled physics.
+- **Now:** Joint isothermal and evolving-pressure solve with optional Ohmic induction, isotropic or field-aligned midpoint diffusion and power-of-two orbit-averaged ion subcycles (`subcycles=N`). Frozen-field Boris-chain preconditioning can run alone or with the Fourier field blocks. [Implicit hybrid](IMPLICIT_HYBRID.md)
+- **Deliver:** Qualify the particle and Fourier preconditioner blocks and midpoint heat, then extend coupled physics and backend ownership.
 - **Close when:** Independent nonlinear equations, residuals, positivity and zero-pressure limits; order, dispersion and tolerance sweeps; late rollback; fresh, stale and legacy continuation; time-to-error cost.
 
 <a id="p18"></a>

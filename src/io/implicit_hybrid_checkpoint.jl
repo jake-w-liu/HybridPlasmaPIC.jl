@@ -38,8 +38,17 @@ end
 
 # Schemas 1-18 retain the original closure/preconditioner/subcycle combinations.
 # Conducting electrons use 19-21 at a single midpoint and 22-24 for subcycles.
-# Schemas 25 and 26 bind the particle chain, with Fourier blocks in schema 26.
+# Schemas 25 and 26 bind the particle chain. Field-aligned conduction uses
+# 27–29 at a single midpoint, 30–32 for subcycles and 33/34 for the two chains.
 function _implicit_hybrid_checkpoint_schema(st::ImplicitHybridStepper)
+    if st.model.closure isa FieldAlignedConductingElectrons
+        if st.work.chain !== nothing
+            return st.work.advection === nothing ? 33 : 34
+        end
+        first = st.subcycles == 1 ? 27 : 30
+        st.work.advection !== nothing && return first + 2
+        return st.work.hall === nothing ? first : first + 1
+    end
     if st.work.chain !== nothing
         return st.work.advection === nothing ? 25 : 26
     end
@@ -127,6 +136,7 @@ function _validate_checkpoint_state(s, st::ImplicitHybridStepper{D,T}) where {D,
         st.g;
         context = "implicit hybrid checkpoint electron pressure",
     )
+    _validate_field_aligned_direction(st.model.closure, s.fields.B, T)
     s.species isa Vector && length(s.species) == length(st.owners) ||
         throw(ArgumentError("implicit hybrid checkpoint requires its ordered population count"))
     populations = _ElectrostaticHostParticle{D,T}[]

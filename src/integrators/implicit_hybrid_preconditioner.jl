@@ -153,7 +153,8 @@ function _implicit_hybrid_advection_inverse(
         end
         if has_pressure
             # Pressure advection uses the odd symbols. The conductive row
-            # uses the full Laplacian, including pure Nyquist modes.
+            # uses the full Laplacian, including pure Nyquist modes. The cached
+            # coefficient is the larger eigenvalue for a field-aligned closure.
             damping = full_k2 === nothing ? kzero :
                       min(conduction * sum(d -> full_k2[d][mode[d]], 1:D), cap)
             diagonal = 1 + damping
