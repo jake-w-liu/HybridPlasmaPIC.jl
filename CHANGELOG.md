@@ -159,6 +159,10 @@ records which capabilities have test and CI evidence, and the
 
 #### Distributed and GPU solvers
 
+- Resident Metal D1 Yee vacuum supports stationary PEC. The electric nodes
+  retain exact zero wall traces and diagnostics report zero outward flux
+  (checkpoint schema 2). [Metal vacuum](docs/METAL_MAXWELL_VACUUM.md)
+
 - MPI/CUDA electrostatics supports a resident neutral velocity bath. Philox
   draws use global particle IDs and preserve their address across live
   rebalance and changed-rank restart (schemas 9–12). [MPI/CUDA ES](docs/CUDA_MPI_ELECTROSTATIC.md)
