@@ -21,6 +21,7 @@ mutable struct _ResidentMetalHybrid{C,D,W,R} <: _MES.MetalHybridStepper
     const fft::_MetalHybridFFT
     const work::W
     const tableau::R
+    const variable_dt::Bool
     const flag::_MESFlag
     const busy::Threads.Atomic{Bool}
     fields::_MHYFields
@@ -29,6 +30,8 @@ mutable struct _ResidentMetalHybrid{C,D,W,R} <: _MES.MetalHybridStepper
     binding::Vector{_MESBinding}
     time::Float32
     step::Int
+    last_dt::Float32
+    time_before::Float32
     initialized::Bool
 end
 
@@ -146,6 +149,53 @@ function _mhy_phase(cfg, time, step)
     return nothing
 end
 
+function _mhy_half_interval(h)
+    half = h / 2.0f0
+    _mes_supported(half) && half > 0.0f0 ||
+        throw(ArgumentError("$_MHY_CONTEXT half interval must be positive normal Float32"))
+    return half
+end
+
+function _mhy_variable_phase(time, step, last, before)
+    time isa Float32 &&
+        before isa Float32 &&
+        last isa Float32 &&
+        step isa Int &&
+        step >= 0 &&
+        _mes_supported(time) &&
+        _mes_supported(before) ||
+        throw(ArgumentError("$_MHY_CONTEXT variable clock or carried phase differs"))
+    if iszero(step)
+        all(x -> isequal(x, 0.0f0), (time, last, before)) ||
+            throw(ArgumentError("$_MHY_CONTEXT unstepped interval phase must start at zero"))
+    else
+        _mhy_half_interval(last)
+        (step == 1 ? isequal(before, 0.0f0) : before > 0.0f0) &&
+            time > before &&
+            isequal(time, before + last) ||
+            throw(ArgumentError("$_MHY_CONTEXT clock does not replay its last interval"))
+    end
+    return nothing
+end
+
+function _mhy_tableau(h, nb)
+    magnetic_dt = _MES._from_exact(Float32, _MES._exact_rational(h) / nb)
+    tableau = map(divisor -> _MES._RK4Affine(magnetic_dt, divisor), (2, 1, 6))
+    all(op -> _mes_supported(op.coefficient) && op.coefficient > 0.0f0, tableau) ||
+        throw(ArgumentError("$_MHY_CONTEXT RK4 coefficient is outside its native range"))
+    return tableau
+end
+
+function _mhy_half_kicks(factors, h)
+    return map(factors) do (q, m)
+        q > 0 || throw(ArgumentError("$_MHY_CONTEXT requires positive ion charges"))
+        coefficient = _mes_half_kick(q, m, h)
+        isfinite(2.0f0 * coefficient) ||
+            throw(ArgumentError("$_MHY_CONTEXT Boris coefficient exceeds native range"))
+        return coefficient
+    end
+end
+
 _mhy_shape_tag(::_MES.CIC) = :nodal_cic
 _mhy_shape_tag(::_MES.TSC) = :nodal_tsc
 
@@ -177,16 +227,8 @@ function _mhy_configuration(n, L, model, owners, dt, NB, shape = _MES.CIC())
     floor = _mvm_parameter("hybrid density floor", model.nfloor)
     floor < model.nfloor && (floor = nextfloat(floor))
     isfinite(floor) || throw(ArgumentError("$_MHY_CONTEXT density floor exceeds Float32 range"))
-    Q = _MES._exact_rational
-    magnetic_dt = _MES._from_exact(Float32, Q(h) / nb)
-    tableau = map(divisor -> _MES._RK4Affine(magnetic_dt, divisor), (2, 1, 6))
-    _mes_supported(h / 2.0f0) &&
-        h / 2.0f0 > 0 &&
-        all(op -> _mes_supported(op.coefficient) && op.coefficient > 0, tableau) || throw(
-        ArgumentError(
-            "$_MHY_CONTEXT fixed half-step or RK4 coefficient is outside its native range",
-        ),
-    )
+    _mhy_half_interval(h)
+    tableau = _mhy_tableau(h, nb)
     grid = _MES.SpectralOperators._fourier_metadata((n,), (L,))
     modes = imag.(only(grid.ik))
     dx = only(grid.dx)
@@ -206,13 +248,7 @@ function _mhy_configuration(n, L, model, owners, dt, NB, shape = _MES.CIC())
         )
     end
     factors = Tuple((ps.q, ps.m) for ps in owners)
-    half_kick = map(factors) do (q, m)
-        q > 0 || throw(ArgumentError("$_MHY_CONTEXT requires positive ion charges"))
-        coefficient = _mes_half_kick(q, m, h)
-        isfinite(2.0f0 * coefficient) ||
-            throw(ArgumentError("$_MHY_CONTEXT Boris coefficient exceeds native range"))
-        coefficient
-    end
+    half_kick = _mhy_half_kicks(factors, h)
     cfg = (
         n = (n,),
         L = (L,),
@@ -271,6 +307,7 @@ function _MES.metal_hybrid_stepper(
     NB::Integer = 1,
     shape = _MES.CIC(),
     B = nothing,
+    variable_dt::Bool = false,
 )
     shape isa Union{_MES.CIC,_MES.TSC} || throw(ArgumentError("$_MHY_CONTEXT requires CIC or TSC"))
     cells, length_x = only(n), only(L)
@@ -316,6 +353,7 @@ function _MES.metal_hybrid_stepper(
             fft,
             work,
             tableau,
+            variable_dt,
             _MESFlag(UInt32[0]),
             Threads.Atomic{Bool}(false),
             fields,
@@ -324,6 +362,8 @@ function _MES.metal_hybrid_stepper(
             map(_mes_binding, owners),
             0.0f0,
             0,
+            0.0f0,
+            0.0f0,
             false,
         )
         return _MES.init!(st)
@@ -400,10 +440,10 @@ function _mhy_field_rhs!(st, out, B)
     return nothing
 end
 
-function _mhy_advance_B!(st, B)
+function _mhy_advance_B!(st, B, tableau)
     cfg, w = st.configuration, st.work
     n = only(cfg.n)
-    half, whole, finish = st.tableau
+    half, whole, finish = tableau
     k1, k2, k3, k4 = w.rates
     for _ = 1:cfg.NB
         _mhy_field_rhs!(st, k1, B)
@@ -425,7 +465,7 @@ function _mhy_validate_fields!(st, fields)
     return nothing
 end
 
-function _mhy_publish!(st, fields, binding, motion, time, step)
+function _mhy_publish!(st, fields, binding, motion, time, step, last_dt, time_before)
     for (ps, leaves) in zip(st.species, binding)
         ps.x = (leaves[1],)
         ps.v = (leaves[2], leaves[3], leaves[4])
@@ -433,6 +473,7 @@ function _mhy_publish!(st, fields, binding, motion, time, step)
     end
     st.fields, st.candidate = fields, st.fields
     st.binding, st.motion = binding, motion
+    st.last_dt, st.time_before = last_dt, time_before
     st.time, st.step, st.initialized = time, step, true
     return st
 end
@@ -461,7 +502,7 @@ function _MES.init!(st::_ResidentMetalHybrid, species::AbstractVector = st.speci
         _mhy_ohm_fields!(st, next, next.B, next.ui)
         _mhy_validate_fields!(st, next)
         _mes_ready!(st, "initial phase"; owner = _MHY_CONTEXT)
-        return _mhy_publish!(st, next, binding, motion, 0.0f0, 0)
+        return _mhy_publish!(st, next, binding, motion, 0.0f0, 0, 0.0f0, 0.0f0)
     end
 end
 
@@ -473,18 +514,41 @@ function _MES.step!(
     return _mhy_operation(st, species) do
         cfg, next, current = st.configuration, st.candidate, st.fields
         st.initialized || throw(ArgumentError("$_MHY_CONTEXT must be initialized before stepping"))
-        _mhy_phase(cfg, st.time, st.step)
-        h = _mes_duration(dt, cfg.dt)
+        before = st.time
+        if st.variable_dt
+            _mhy_variable_phase(before, st.step, st.last_dt, st.time_before)
+        else
+            _mhy_phase(cfg, before, st.step)
+        end
+        h = _mes_duration(dt, st.variable_dt ? nothing : cfg.dt)
+        trial = if _mes_zero(h)
+            nothing
+        else
+            default_interval = isequal(h, cfg.dt)
+            half = default_interval ? h / 2.0f0 : _mhy_half_interval(h)
+            time, step = _MES._validated_step_clock(before, st.step, h)
+            time > before || throw(ArgumentError("$_MHY_CONTEXT dt does not advance its clock"))
+            # The priming kick uses the same factor as the first Boris kick.
+            kick = (!st.variable_dt || iszero(st.step)) ? h : st.last_dt / 2.0f0 + half
+            predictor = default_interval ? cfg.half_kick : _mhy_half_kicks(cfg.species, h)
+            boris = if isequal(kick, h)
+                predictor
+            elseif isequal(kick, cfg.dt)
+                cfg.half_kick
+            else
+                _mhy_half_kicks(cfg.species, kick)
+            end
+            tableau = default_interval ? st.tableau : _mhy_tableau(h, cfg.NB)
+            (; time, step, predictor, boris, tableau)
+        end
         n, dx, L = only(cfg.n), only(cfg.dx), only(cfg.L)
         fill!(st.flag, UInt32(0))
         _mes_validate_particles(st, species)
         _mhy_validate_fields!(st, current)
-        if iszero(h)
+        if trial === nothing
             _mes_ready!(st, "completed boundary"; owner = _MHY_CONTEXT)
             return st
         end
-        time, step = _MES._validated_step_clock(st.time, st.step, h)
-        time > st.time || throw(ArgumentError("$_MHY_CONTEXT dt does not advance its clock"))
         for (s, (ps, w)) in enumerate(zip(species, st.motion))
             _mes_launch!(
                 st,
@@ -497,7 +561,7 @@ function _MES.step!(
                 ps.v,
                 current.E,
                 current.B,
-                cfg.half_kick[s],
+                trial.boris[s],
                 h,
                 L,
                 dx,
@@ -516,7 +580,7 @@ function _MES.step!(
         )
         _mhy_prepare_pressure!(st, frozen, frozen.n)
         foreach(copyto!, next.B, current.B)
-        _mhy_advance_B!(st, next.B)
+        _mhy_advance_B!(st, next.B, trial.tableau)
         _mhy_deposit_moments!(st, next, (w.x for w in st.motion), (w.v for w in st.motion), species)
         _mhy_prepare_pressure!(st, next, next.n)
         _mhy_ohm_fields!(st, next, next.B, next.ui)
@@ -530,7 +594,7 @@ function _MES.step!(
                 w.x,
                 next.E,
                 next.B,
-                cfg.half_kick[s],
+                trial.predictor[s],
                 dx,
                 n,
                 st.shape,
@@ -553,8 +617,7 @@ function _MES.step!(
             (x = only(ps.x), v = ps.v, midpoint = w.midpoint, predictor = w.predictor) for
             (ps, w) in zip(species, st.motion)
         ]
-        _mhy_phase(cfg, time, step)
         _mes_ready!(st, "complete hybrid candidate"; owner = _MHY_CONTEXT)
-        return _mhy_publish!(st, next, binding, motion, time, step)
+        return _mhy_publish!(st, next, binding, motion, trial.time, trial.step, h, before)
     end
 end

@@ -1,6 +1,6 @@
 # Resident Metal isothermal hybrid
 
-`metal_hybrid_stepper(n, L, model, species; dt, NB=1, shape=CIC(), B=nothing)`
+`metal_hybrid_stepper(n, L, model, species; dt, NB=1, shape=CIC(), B=nothing, variable_dt=false)`
 advances periodic Float32 D1/3V ions with massless isothermal electrons and
 optional resistivity η and hyper-resistivity ηH on one Apple Metal device.
 Density, ion moments, particles, the magnetic field and the carried electric
@@ -45,7 +45,14 @@ The constructor returns a ready state. `init!(state)` resets the clock and
 treats the current particle velocities as integer-time values. A successful
 step swaps position, velocity and field storage with scratch, so fetch those
 arrays again after stepping; weight, id and tag storage persist. A zero-length
-step only checks the ready state. Snapshots return detached host arrays.
+step validates the ready state and preserves the last interval. Snapshots
+return detached host arrays.
+
+Pass `variable_dt=true` at construction to use `step!(state; dt=h)` with
+different positive intervals. A call without `dt` uses the constructor
+interval. Each interval must advance the Float32 clock. Its half interval,
+particle kick factors, and magnetic RK4 coefficients must fit the native
+range before device staging.
 
 ## Equations and phase
 
@@ -72,10 +79,13 @@ gather E and B and to deposit each population's density and momentum. TSC uses
 the same quadratic weights and chart rule (ties go to the next chart) as
 [Metal electrostatics](METAL_ELECTROSTATIC.md).
 
-Each step: Boris rotation, periodic drift, moments frozen at the midpoint for
-all `NB` RK4 magnetic subcycles, then an endpoint Euler predictor for the
-carried electric field. The first step starts with an Euler back-prime, and the
-stored ion velocity is at `t - dt/2` after a positive step.
+Each step applies a Boris rotation and periodic drift, freezes the midpoint
+moments for all `NB` RK4 magnetic subcycles, and computes an endpoint Euler
+predictor for the carried electric field. The first step back-primes by
+`h/2` and kicks for `h`. Later Boris kicks span
+`last_dt/2 + h/2` between the old and new velocity centers. The drift uses
+`h`, the magnetic subcycles use `h/NB`, and the predictor uses `h/2`.
+The stored ion velocity is nominally at `t - last_dt/2` after acceptance.
 
 Derivatives use in-place radix-2 FFTs on the device with the SpectralOperators
 first-derivative table (zero DC and Nyquist symbols). One complex transform
@@ -86,7 +96,8 @@ transform of `J_y + i J_z`, and runs only when ηH ≠ 0.
 
 For a transverse mode of wavenumber `k`, the resistive decay rate is
 `λ = ηk² + ηHk⁴`. Explicit RK4 is stable on the negative real axis only for
-`(dt/NB)·λ ≲ 2.78` at the largest represented mode; choose `NB` accordingly.
+`(h/NB)·λ ≲ 2.78` at the largest represented mode. The bound applies to
+each requested interval.
 
 ## Range and failure
 
@@ -106,17 +117,26 @@ load_checkpoint!(state, "metal-hybrid.chk")
 load_archive!(state, "metal-hybrid.run")
 ```
 
-The integrator tag is `:metal_hybrid_d1`. Current files use schema 3 (CIC) or
-schema 4 (TSC). They bind the grid, stepping, closure, Float32 `eta` and `etaH`
+The integrator tag is `:metal_hybrid_d1`. Fixed-interval files use schema 3
+(CIC) or schema 4 (TSC). They bind the grid, stepping, closure, Float32 `eta` and `etaH`
 (stored after `Te` in the configuration), shape and population charge and mass,
 and store the sixteen field and moment arrays (`n`, `ui`×3, `B`×3, `E`×3, `J`×3,
 `pe`, `gradp`, `ninv`), the ordered particles and the clock. Restore recomputes
 the derived field rows on the device from the stored moments and requires them
 to match before committing.
 
+Variable-interval files use schema 5 (CIC) or 6 (TSC). They also store the
+previous step's opening clock and interval as `time_before` and `last_dt`.
+Restore checks the rounded clock addition, velocity offset and admitted
+last-interval coefficients. The next step uses the restored half interval
+for its Boris kick. Host diagnostics include both history values for variable
+states.
+
 Pre-resistivity schemas 1 (CIC) and 2 (TSC) restore into matching ideal
 destinations with zero η and ηH. The legacy configuration must match
-exactly after omitting those two coefficients.
+exactly after omitting those two coefficients. A variable destination
+can also resume a matching fixed checkpoint by replaying its saved fixed
+clock. Loading a variable checkpoint requires a variable destination.
 
 ## Tests and status
 
@@ -125,5 +145,5 @@ electron inertia and schema binding on the host, including migration from
 schemas 1 and 2. On a functional Apple GPU it covers analytic resistive
 decay, the packed Laplacian at Nyquist and raw and archive restart. It runs
 on macOS with Metal installed through `julia test/run_metal_backend.jl`.
-Apple GPU qualification of the
-complete step, rollback and resource use is open.
+Apple GPU qualification of variable-interval parity and restart, complete
+step rollback, and resource use remains open.
