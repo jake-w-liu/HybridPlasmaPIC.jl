@@ -10,6 +10,7 @@ an evolving adiabatic electron pressure. External and resistive Joule
 heating can drive the leaf heat reservoir or the adiabatic pressure.
 
 Source: `src/models/adaptive_yee_hybrid_pic.jl`,
+`src/models/adaptive_yee_hybrid_conduction.jl`,
 `src/models/adaptive_yee_hybrid_regrid.jl`,
 `src/fields/adaptive_yee_hybrid_step.jl`,
 `src/fields/adaptive_yee_path_ion_density.jl`,
@@ -310,10 +311,41 @@ the last physical heater record on its original hierarchy in
 tracer. Mesh work compares the accepted electron energies before and
 after remapping.
 
+### Temperature conduction for adiabatic pressure
+
+With `electron_entropy`, a positive scalar `electron_diffusivity=κ`
+enables a conduction pass after adiabatic transport and any external or
+Joule heating. At each vertex it uses the accepted temperature
+`Tᵢ=Uᵢ/Nᵢ`. Each adjacent leaf pair supplies an integrated scalar face
+conductance `2 dt κ A/(w_left+w_right)`, including periodic seams and
+coarse/fine face tiles. The pass distributes that conductance across
+vertex pairs by multiplying the two normalized Whitney nodal-volume
+weights. Repeated pairs add to a single symmetric conductance `Gᵢⱼ`.
+This scalar face input defines a projected nodal stencil. Its effective
+continuum conductivity and accuracy at refinement interfaces still need
+measurement.
+
+A pair moves `Gᵢⱼ(Tᵢ−Tⱼ)` from vertex `i` to vertex `j`. The step
+requires `sum_j Gᵢⱼ < Nᵢ` at every vertex, which leaves a strictly
+positive coefficient on the opening energy in each row. The ideal nodal
+increments sum to zero. Each pair contributes the nonnegative opening
+affinity `Gᵢⱼ(Tᵢ−Tⱼ)²/(TᵢTⱼ)` to the conductive entropy receipt.
+
+The `electron_adiabatic_conduction` record holds the ideal signed nodal
+heat, opening-temperature entropy production, accepted tracer, and signed
+storage rounding. The pass recovers the tracer from the new energy with
+nearest grid-precision square-root rounding and retains the opening
+tracer for unresolved transfers. The next pressure step uses the accepted
+conductive endpoint. Conduction has no flux cap or leaf subcycling in
+this closure. It makes no transfer at construction or remesh. A pending
+remesh exposes the original interval's
+`last_physical_electron_adiabatic_conduction` and rebuilds the links for
+the next physical step.
+
 ## Electron heat diffusion
 
-`electron_diffusivity` needs the heat reservoir and runs with or without
-resistivity. Heat capacity per volume is fixed and uniform, so temperature
+For the separate leaf reservoir, `electron_diffusivity` runs with or
+without resistivity. Heat capacity per volume is fixed and uniform, so temperature
 is the energy density `u_i = E_i/V_i`. Diffusion runs after the Joule
 deposit and any external heat, and it uses that state for all transfers.
 The snapshot's `electron_diffusion` vector holds the net energy moved into
@@ -564,6 +596,7 @@ configuration (`_ayhym_checkpoint_format` and `_ayhym_regrid_format`):
 
 | Configuration | Prescribed density | Path density | Pending regrid |
 |---|---|---|---|
+| Adiabatic tracer with temperature conduction | — | 57 | 58 |
 | Resistive adiabatic tracer, with optional external heat | — | 55 | 56 |
 | Adiabatic tracer with external heat | — | 53 | 54 |
 | Source-free adiabatic tracer | — | 51 | 52 |
@@ -600,6 +633,8 @@ nonuniform pressure-curl, coarse/fine tracer, and raw/archive replay checks.
 Adiabatic heating needs an independent source projection and sub-resolution
 rounding check plus raw and archive continuation across a scheduled pulse and
 remesh. The resistive composition also needs independent magnetic-loss,
-ion-force and nodal Joule comparisons. Diffusive adiabatic heating,
-per-leaf field and ion stepping, interface convergence, resource cost
-and device backends remain open.
+ion-force and nodal Joule comparisons. The conductive closure needs
+independent pair, entropy and nodal-capacity oracles, plus refinement and
+checkpoint comparisons. Tensor or limited adiabatic conduction, per-leaf
+field and ion stepping, interface convergence, resource cost and device
+backends remain open.

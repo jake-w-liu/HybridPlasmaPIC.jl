@@ -24,8 +24,10 @@ function _ayhym_checkpoint_format(
     external_heat,
     electron_pressure = nothing;
     adiabatic::Bool = false,
+    conduction::Union{Nothing,_AYHYMAdiabaticConduction} = nothing,
 )
     if adiabatic
+        conduction === nothing || return (57, :periodic_adiabatic_tracer_conduction_v1)
         operator._resistivity === nothing || return (55, :periodic_adiabatic_tracer_joule_heat_v1)
         return external_heat === nothing ? (51, :periodic_adiabatic_tracer_path_density_v1) :
                (53, :periodic_adiabatic_tracer_external_heat_v1)
@@ -118,8 +120,11 @@ function _ayhym_regrid_format(
     external_heat,
     pressure = nothing;
     adiabatic::Bool = false,
+    conduction::Union{Nothing,_AYHYMAdiabaticConduction} = nothing,
 )
     if adiabatic
+        conduction === nothing ||
+            return (58, :periodic_adiabatic_tracer_conduction_completed_remesh_v1)
         operator._resistivity === nothing ||
             return (56, :periodic_adiabatic_tracer_joule_heat_completed_remesh_v1)
         return external_heat === nothing ? (52, :periodic_adiabatic_tracer_completed_remesh_v1) :
@@ -176,6 +181,7 @@ function _ayhym_configuration(
     external_heat::Union{Nothing,_AYHYMExternalHeat} = nothing,
     electron_pressure::Union{Nothing,_CompositeQ} = nothing,
     adiabatic::Bool = false,
+    conduction::Union{Nothing,_AYHYMAdiabaticConduction} = nothing,
 ) where {T}
     topology = operator.topology
     geometry = (;
@@ -211,6 +217,13 @@ function _ayhym_configuration(
                 electron_adiabatic_heat_policy = :post_step_whitney_energy_projection_v1,
             )
         end
+    end
+    if conduction !== nothing
+        configuration = (;
+            configuration...,
+            electron_adiabatic_conductivity = conduction.coefficient,
+            electron_adiabatic_conduction_policy = :paired_whitney_temperature_v1,
+        )
     end
     if external_heat isa _AYHYMExternalHeatSchedule
         configuration = (;
@@ -282,6 +295,7 @@ function _ayhym_configuration(context::_AdaptiveYeeHybridContext, dt, controls)
         external_heat = context.external_heat,
         electron_pressure = _ayhy_pressure_setting(context.pressure),
         adiabatic = _ayhym_adiabatic(context),
+        conduction = context.adiabatic_conduction,
     )
 end
 
@@ -298,6 +312,7 @@ function _ayhym_fixed_checkpoint(context, dt, controls)
         context.external_heat,
         _ayhy_pressure_setting(context.pressure);
         adiabatic = _ayhym_adiabatic(context),
+        conduction = context.adiabatic_conduction,
     )
     return (
         integrator = :adaptive_yee_hybrid_pic,
@@ -321,6 +336,7 @@ function _ayhym_checkpoint_snapshot(model)
         context.external_heat,
         context.pressure;
         adiabatic = _ayhym_adiabatic(context),
+        conduction = context.adiabatic_conduction,
     )
     snapshot = (
         integrator = :adaptive_yee_hybrid_pic,
@@ -420,6 +436,7 @@ function _ayhym_checkpoint_validate_storage(
     external_heat = nothing,
     electron_pressure = nothing,
     adiabatic::Bool = false,
+    conduction::Union{Nothing,_AYHYMAdiabaticConduction} = nothing,
 ) where {T}
     fields = _AYHYM_COMMON_PHASE_FIELDS
     if density isa AdaptiveYeePathIonDensity
@@ -445,6 +462,7 @@ function _ayhym_checkpoint_validate_storage(
     adiabatic && (fields = (fields..., :electron_adiabatic))
     heated_adiabatic = adiabatic && (resistive || external_heat !== nothing)
     heated_adiabatic && (fields = (fields..., :electron_adiabatic_heat))
+    conduction === nothing || (fields = (fields..., :electron_adiabatic_conduction))
     phase_fields = (fields..., :previous)
     _validate_checkpoint_container(phase, phase_fields)
     keys(phase) == phase_fields ||
@@ -506,6 +524,7 @@ function _ayhym_checkpoint_validate_storage(
     if heated_adiabatic
         _ayhym_validate_adiabatic_heat_storage(phase, topology, resistive, joule_work)
     end
+    conduction === nothing || _ayhym_validate_conduction_storage(phase, topology)
     if heating
         leaves = length(topology.addresses)
         transfer = if diffusion === nothing
@@ -624,6 +643,43 @@ function _ayhym_validate_adiabatic_heat_storage(phase, topology, resistive, joul
     return nothing
 end
 
+function _ayhym_validate_conduction_storage(phase, topology)
+    conduction = phase.electron_adiabatic_conduction
+    conduction isa _AYHYMAdiabaticConductionReceipt ||
+        throw(ArgumentError("adaptive Yee checkpoint has invalid conduction receipt types"))
+    heat = get(phase, :electron_adiabatic_heat, nothing)
+    adiabatic = phase.electron_adiabatic
+    tracer = heat === nothing ? adiabatic.entropy_after : heat.entropy_after
+    opening = heat === nothing ? adiabatic.energy_after : heat.energy_after
+    length(conduction.nodal_heat) == length(conduction.entropy_after) == length(topology.vertices) &&
+        all(isfinite, conduction.nodal_heat) &&
+        all(x -> isfinite(x) && x > 0, conduction.entropy_after) &&
+        all(isfinite, (conduction.energy_before, conduction.energy_after,
+                       conduction.entropy_production, conduction.storage_rounding)) ||
+        throw(ArgumentError("adaptive Yee checkpoint has inadmissible conduction storage"))
+    total = sum(eachindex(tracer)) do i
+        accepted = conduction.entropy_after[i]
+        change = conduction.nodal_heat[i]
+        valid_sign = iszero(change) ? accepted == tracer[i] :
+                     (accepted - tracer[i]) * change >= 0
+        valid_sign || throw(ArgumentError("adaptive Yee checkpoint conduction reversed a transfer"))
+        accepted^2 / (2 * adiabatic.nodal_volume[i])
+    end
+    iszero(sum(conduction.nodal_heat)) &&
+        conduction.entropy_production >= 0 &&
+        conduction.energy_before == opening &&
+        conduction.energy_after == total &&
+        conduction.energy_after - opening == conduction.storage_rounding ||
+        throw(ArgumentError("adaptive Yee checkpoint conductive heat or energy balance differs"))
+    if phase.receipt === nothing || iszero(conduction.entropy_production)
+        all(iszero, conduction.nodal_heat) &&
+            iszero(conduction.entropy_production) &&
+            iszero(conduction.storage_rounding) ||
+            throw(ArgumentError("adaptive Yee checkpoint inactive conduction has physical work"))
+    end
+    return nothing
+end
+
 function _ayhym_fixed_checkpoint_candidate(
     saved,
     operator::AdaptiveYeeHallInduction{T},
@@ -636,6 +692,7 @@ function _ayhym_fixed_checkpoint_candidate(
     external_heat = nothing,
     pressure = nothing,
     adiabatic::Bool = false,
+    conduction::Union{Nothing,_AYHYMAdiabaticConduction} = nothing,
 ) where {T}
     _validate_checkpoint_container(saved, _AYHYM_CHECKPOINT_FIELDS)
     electron_pressure = _ayhy_pressure_setting(pressure)
@@ -647,6 +704,7 @@ function _ayhym_fixed_checkpoint_candidate(
         external_heat,
         electron_pressure;
         adiabatic,
+        conduction,
     )
     keys(saved) == _AYHYM_CHECKPOINT_FIELDS &&
         saved.integrator === :adaptive_yee_hybrid_pic &&
@@ -664,6 +722,7 @@ function _ayhym_fixed_checkpoint_candidate(
         external_heat,
         electron_pressure,
         adiabatic,
+        conduction,
     )
     typeof(saved.configuration) === typeof(expected) && isequal(saved.configuration, expected) ||
         throw(ArgumentError("adaptive Yee hybrid checkpoint configuration differs"))
@@ -679,6 +738,7 @@ function _ayhym_fixed_checkpoint_candidate(
         external_heat,
         electron_pressure,
         adiabatic,
+        conduction,
     )
     isequal(phase.time, _fixed_step_replayed_time(dt, phase.step)) ||
         throw(ArgumentError("adaptive Yee hybrid checkpoint clock differs from fixed-step replay"))
@@ -734,6 +794,7 @@ function _ayhym_fixed_checkpoint_candidate(
     end
     source_step = phase.receipt === nothing ? nothing : phase.step
     adiabatic_heat = _ayhym_adiabatic_heating(solved, coupling, external_heat, source_step)
+    conductive = _ayhym_conduct_adiabatic(solved, adiabatic_heat, conduction, input !== nothing)
     candidate = _ayhym_phase(
         phase.time,
         phase.step,
@@ -742,6 +803,7 @@ function _ayhym_fixed_checkpoint_candidate(
         electron_heat,
         transfer,
         adiabatic_heat,
+        conductive,
     )
     isequal(phase, _ayhym_checkpoint_phase(candidate)) ||
         throw(ArgumentError("adaptive Yee hybrid checkpoint differs from its latest step replay"))
@@ -754,6 +816,7 @@ function _ayhym_fixed_checkpoint_candidate(
         diffusion,
         external_heat,
         pressure,
+        conduction,
     )
 end
 
@@ -770,6 +833,7 @@ function _ayhym_regrid_origin(origin, target::_AdaptiveYeeHybridContext{T}, dt, 
         target.external_heat,
         coefficient;
         adiabatic,
+        conduction = target.adiabatic_conduction,
     )
     keys(origin) == _AYHYM_CHECKPOINT_FIELDS &&
         origin.integrator === :adaptive_yee_hybrid_pic &&
@@ -806,6 +870,7 @@ function _ayhym_regrid_origin(origin, target::_AdaptiveYeeHybridContext{T}, dt, 
     density = _ayhym_density(input, length(mesh.addresses))
     diffusion = _ayhym_rebuild_heat_diffusion(coupling.mesh, dt, target.diffusion)
     external_heat = _ayhym_rebuild_heat_power(coupling.mesh, dt, target.external_heat)
+    conduction = _ayhym_rebuild_adiabatic_conduction(coupling, dt, target.adiabatic_conduction)
     pressure = _ayhym_build_pressure(operator, coupling, density, coefficient)
     return _ayhym_fixed_checkpoint_candidate(
         origin,
@@ -819,6 +884,7 @@ function _ayhym_regrid_origin(origin, target::_AdaptiveYeeHybridContext{T}, dt, 
         external_heat,
         pressure,
         adiabatic,
+        conduction,
     )
 end
 
@@ -843,6 +909,7 @@ function _ayhym_regrid_checkpoint_candidate(
         target.external_heat,
         target.pressure;
         adiabatic,
+        conduction = target.adiabatic_conduction,
     )
     keys(saved) == fields &&
         saved.integrator === :adaptive_yee_hybrid_pic &&
@@ -869,6 +936,7 @@ function _ayhym_regrid_checkpoint_candidate(
         external_heat = target.external_heat,
         electron_pressure,
         adiabatic,
+        conduction = target.adiabatic_conduction,
     )
     report_fields =
         active_pressure ? (_AYHYM_REGRID_REPORT_FIELDS..., :electron_pressure) :
@@ -941,6 +1009,7 @@ function _ayhym_checkpoint_candidate(saved, model::AdaptiveYeeHybridPIC{T}) wher
         context.external_heat,
         context.pressure;
         adiabatic = _ayhym_adiabatic(context),
+        conduction = context.adiabatic_conduction,
     )
     if saved.schema_version === regrid_schema
         return _ayhym_regrid_checkpoint_candidate(saved, context, model.dt, model._controls)
@@ -957,6 +1026,7 @@ function _ayhym_checkpoint_candidate(saved, model::AdaptiveYeeHybridPIC{T}) wher
         external_heat = context.external_heat,
         pressure = context.pressure,
         adiabatic = _ayhym_adiabatic(context),
+        conduction = context.adiabatic_conduction,
     )
 end
 

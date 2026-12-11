@@ -137,6 +137,7 @@ function _ayhym_prepare_regrid(
     after = AdaptiveYeeCoupling(mesh)
     diffusion = _ayhym_rebuild_heat_diffusion(after.mesh, dt, context.diffusion)
     external_heat = _ayhym_rebuild_heat_power(after.mesh, dt, context.external_heat)
+    conduction = _ayhym_rebuild_adiabatic_conduction(after, dt, context.adiabatic_conduction)
     resistivity = context.operator._resistivity
     if resistivity isa Vector{_CompositeQ}
         resistivity = _ayhym_transfer_density(resistivity, before.mesh, after.mesh)
@@ -175,6 +176,7 @@ function _ayhym_prepare_regrid(
         throw(ArgumentError("adaptive Yee hybrid regrid changed the physical ion inventory"))
     heat = _ayhym_transfer_heat(old.electron_heat, before.mesh, after.mesh)
     adiabatic_heat = _ayhym_adiabatic_heating(solved, after, external_heat, nothing)
+    conductive = _ayhym_conduct_adiabatic(solved, adiabatic_heat, conduction, false)
     phase = _ayhym_phase(
         old.time,
         old.step,
@@ -183,6 +185,7 @@ function _ayhym_prepare_regrid(
         heat,
         _ayhym_stationary_diffusion(diffusion),
         adiabatic_heat,
+        conductive,
     )
     energy_before = _amv_square_sum(context.operator._hodge.magnetic, old.magnetic) / 2
     energy_after = _amv_square_sum(operator._hodge.magnetic, phase.magnetic) / 2
@@ -220,6 +223,7 @@ function _ayhym_prepare_regrid(
         diffusion,
         external_heat,
         pressure,
+        conduction,
     )
 end
 
@@ -241,6 +245,8 @@ _ayhym_pressure_receipt(phase::_AdaptiveYeeHybridPhase) =
     phase.electron_adiabatic === nothing ? phase.electron_pressure : phase.electron_adiabatic
 
 function _ayhym_pressure_energy(phase::_AdaptiveYeeHybridPhase)
+    conduction = phase.electron_adiabatic_conduction
+    conduction === nothing || return conduction.energy_after
     heat = phase.electron_adiabatic_heat
     return heat === nothing ? _ayhym_pressure_receipt(phase).energy_after : heat.energy_after
 end
@@ -260,6 +266,10 @@ function _ayhym_pressure_remesh(old, new)
     heat === nothing ||
         (all(iszero, heat.leaf_heat) && heat.energy_before == heat.energy_after) ||
         throw(ArgumentError("adaptive Yee pressure remesh deposited physical heater work"))
+    conduction = new.electron_adiabatic_conduction
+    conduction === nothing ||
+        (all(iszero, conduction.nodal_heat) && conduction.energy_before == conduction.energy_after) ||
+        throw(ArgumentError("adaptive Yee pressure remesh advanced conductive heat"))
     energy_before, energy_after = _ayhym_pressure_energy(old), _ayhym_pressure_energy(new)
     return (; energy_before, energy_after, mesh_work = energy_after - energy_before)
 end
@@ -279,7 +289,12 @@ function _ayhym_pressure_mesh_work(pressure::_AYHYMPressureMeshWork, previous, o
     ledger = haskey(origin.phase, :electron_adiabatic) ?
              origin.phase.electron_adiabatic : origin.phase.electron_pressure
     heat = get(origin.phase, :electron_adiabatic_heat, nothing)
-    origin_energy = heat === nothing ? ledger.energy_after : heat.energy_after
+    conduction = get(origin.phase, :electron_adiabatic_conduction, nothing)
+    origin_energy = if conduction !== nothing
+        conduction.energy_after
+    else
+        heat === nothing ? ledger.energy_after : heat.energy_after
+    end
     work == pressure.energy_after - origin_energy || throw(
         ArgumentError("adaptive Yee pressure mesh work does not telescope to its physical origin"),
     )
