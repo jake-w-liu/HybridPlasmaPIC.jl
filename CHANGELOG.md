@@ -189,6 +189,10 @@ records which capabilities have test and CI evidence, and the
   process grid within an oversubscribed communicator. Inactive parent ranks
   own no cells, and the scope releases its communicators at exit. [Distributed Fourier](docs/DISTRIBUTED_FOURIER_OPERATORS.md)
 
+- Resident Metal D1 hybrid supports quadratic polytropic electron pressure
+  for CIC and TSC with resistive and hyper-resistive terms and fixed or
+  variable intervals (schemas 7–10). [Metal hybrid](docs/METAL_HYBRID.md)
+
 - Resident Metal D1 Yee vacuum supports stationary PEC. The electric nodes
   retain exact zero wall traces and diagnostics report zero outward flux
   (checkpoint schema 2). [Metal vacuum](docs/METAL_MAXWELL_VACUUM.md)

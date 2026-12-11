@@ -173,7 +173,60 @@ function _mhy_normalize!(flag, count, n, ui, nfloor)
     return nothing
 end
 
-function _mhy_pressure!(flag, count, pe, ninv, n, Te, nfloor)
+struct _MHYQuadraticPressure
+    amplitude::Float32
+    reference::Float32
+    power_offset::Int32
+end
+
+@inline function _mhy_pressure_fraction(x::Float32)
+    bits = _mes_bits(x)
+    fraction = reinterpret(Float32, (bits & 0x007fffff) | 0x3f000000)
+    power = ((bits >> 23) % Int32) - Int32(126)
+    return fraction, power
+end
+
+function _mhy_pressure_law(cfg)
+    pressure = get(cfg, :pressure, nothing)
+    pressure === nothing && return cfg.Te
+    _mes_zero(pressure.pe0) && return _MHYQuadraticPressure(pressure.pe0, 1.0f0, Int32(0))
+    amplitude, amplitude_power = _mhy_pressure_fraction(pressure.pe0)
+    reference, reference_power = _mhy_pressure_fraction(pressure.n0)
+    return _MHYQuadraticPressure(amplitude, reference, amplitude_power - Int32(2) * reference_power)
+end
+
+@inline function _mhy_scale_pressure(x::Float32, shift::Int32)
+    _mes_supported(x) && x > 0.0f0 || return 0.0f0, false
+    bits = reinterpret(UInt32, x)
+    fraction = bits & 0x007fffff
+    exponent = ((bits >> 23) % Int32) + shift
+    if Int32(1) <= exponent <= Int32(254)
+        return reinterpret(Float32, fraction | (UInt32(exponent) << 23)), true
+    end
+    if exponent == Int32(0) && fraction == 0x007fffff
+        # This exact dyadic is the midpoint just below the smallest normal.
+        # Round to the even significand without materializing a subnormal.
+        return reinterpret(Float32, 0x00800000), true
+    end
+    return 0.0f0, false
+end
+
+@inline _mhy_pressure_value(Te::Float32, n, ops) = _MES._isothermal_pressure_value(Te, n, ops)
+
+@inline function _mhy_pressure_value(law::_MHYQuadraticPressure, n, ops)
+    _mes_zero(law.amplitude) && return law.amplitude
+    density, density_power = _mhy_pressure_fraction(n)
+    reference = law.reference
+    ratio = _MES._scalar_div(ops, density, reference)
+    residual = fma(-ratio, reference, density)
+    relative = _MES._scalar_div(ops, _MES._scalar_div(ops, residual, reference), ratio)
+    square = _MES._scalar_mul(ops, ratio, ratio)
+    adjusted = fma(square, _MES._scalar_mul(ops, 2.0f0, relative), square)
+    scaled = _MES._scalar_mul(ops, law.amplitude, adjusted)
+    return _mye_checked(ops, _mhy_scale_pressure(scaled, law.power_offset + Int32(2) * density_power))
+end
+
+function _mhy_pressure!(flag, count, pe, ninv, n, law, nfloor)
     i = _mes_index()
     if i <= count && !_mes_failed(flag)
         @inbounds density = n[i]
@@ -182,7 +235,7 @@ function _mhy_pressure!(flag, count, pe, ninv, n, Te, nfloor)
             return nothing
         end
         ops = _MetalYeeBorisOps(flag)
-        @inbounds pe[i] = _MES._isothermal_pressure_value(Te, density, ops)
+        @inbounds pe[i] = _mhy_pressure_value(law, density, ops)
         @inbounds ninv[i] = _MES._hybrid_density_inverse(density, Float32, ops)
     end
     return nothing

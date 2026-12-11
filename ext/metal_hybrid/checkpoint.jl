@@ -22,11 +22,14 @@ _mhy_ideal_schema(::_MES.CIC) = 1
 _mhy_ideal_schema(::_MES.TSC) = 2
 _mhy_variable_schema(::_MES.CIC) = 5
 _mhy_variable_schema(::_MES.TSC) = 6
+_mhy_schema(shape, cfg) = _mhy_schema(shape) + (haskey(cfg, :pressure) ? 4 : 0)
+_mhy_variable_schema(shape, cfg) = _mhy_variable_schema(shape) + (haskey(cfg, :pressure) ? 4 : 0)
 
 function _mhy_saved_configuration(schema, saved, cfg, shape)
-    expected = if schema === _mhy_schema(shape)
+    expected = if schema === _mhy_schema(shape, cfg)
         cfg
-    elseif schema === _mhy_ideal_schema(shape) && iszero(cfg.eta) && iszero(cfg.etaH)
+    elseif !haskey(cfg, :pressure) && schema === _mhy_ideal_schema(shape) &&
+           iszero(cfg.eta) && iszero(cfg.etaH)
         # The fixed-step ideal writer stored neither coefficient.
         Base.structdiff(cfg, NamedTuple{(:eta, :etaH)})
     else
@@ -59,10 +62,10 @@ function _mhy_checkpoint_history(s, st, variable)
     cfg = st.configuration
     if variable
         st.variable_dt &&
-            s.schema === _mhy_variable_schema(st.shape) &&
+            s.schema === _mhy_variable_schema(st.shape, cfg) &&
             s.interval_policy === _MHY_INTERVAL_POLICY ||
             throw(ArgumentError("$_MHY_CONTEXT checkpoint interval policy differs"))
-        _mhy_saved_configuration(_mhy_schema(st.shape), s.configuration, cfg, st.shape)
+        _mhy_saved_configuration(_mhy_schema(st.shape, cfg), s.configuration, cfg, st.shape)
         _mhy_variable_phase(s.time, s.step, s.last_dt, s.time_before)
         if !iszero(s.step) && !isequal(s.last_dt, cfg.dt)
             _mhy_half_kicks(cfg.species, s.last_dt)
@@ -152,7 +155,7 @@ function _mhy_snapshot_locked(st)
     last = st.variable_dt ? st.last_dt : cfg.dt
     saved = (
         integrator = :metal_hybrid_d1,
-        schema = st.variable_dt ? _mhy_variable_schema(st.shape) : _mhy_schema(st.shape),
+        schema = st.variable_dt ? _mhy_variable_schema(st.shape, cfg) : _mhy_schema(st.shape, cfg),
         configuration = cfg,
         velocity_phase = iszero(st.step) ? :loaded_integer : :integer_fields_half_velocity,
         velocity_offset = iszero(st.step) ? 0.0f0 : -last / 2.0f0,
@@ -207,8 +210,14 @@ function _MES.metal_hybrid_host_diagnostics(
     grid = _MES.FourierGrid(cfg.n, cfg.L)
     divergence = zeros(Float32, cfg.n)
     _MES.divergence!(divergence, f.B, grid)
+    pressure = get(cfg, :pressure, nothing)
+    closure = if pressure === nothing
+        _MES.IsothermalElectrons(cfg.Te)
+    else
+        _MES.PolytropicElectrons(pressure.pe0, pressure.n0, pressure.gamma)
+    end
     diagnostics = (
-        energy = _MES.energy_budget(particles, f.B, f.n, _MES.IsothermalElectrons(cfg.Te), grid),
+        energy = _MES.energy_budget(particles, f.B, f.n, closure, grid),
         momentum = _MES.momentum_budget(particles, f.B, grid),
         divergence_max = maximum(abs, divergence),
         minimum_density = minimum(f.n),
@@ -217,6 +226,12 @@ function _MES.metal_hybrid_host_diagnostics(
         velocity_phase = s.velocity_phase,
         velocity_offset = s.velocity_offset,
     )
+    if pressure !== nothing
+        represented = _MES._exact_rational(only(cfg.dx)) * _MES._exact_float_sum(f.pe)
+        diagnostics = merge(
+            diagnostics, (represented_electron_internal = _MES._from_exact(Float32, represented),),
+        )
+    end
     hasproperty(s, :last_dt) || return diagnostics
     return merge(diagnostics, (last_dt = s.last_dt, time_before = s.time_before))
 end

@@ -1,8 +1,9 @@
-# Resident Metal isothermal hybrid
+# Resident Metal hybrid
 
 `metal_hybrid_stepper(n, L, model, species; dt, NB=1, shape=CIC(), B=nothing, variable_dt=false)`
-advances periodic Float32 D1/3V ions with massless isothermal electrons and
-optional resistivity η and hyper-resistivity ηH on one Apple Metal device.
+advances periodic Float32 D1/3V ions with a massless isothermal or quadratic
+polytropic electron closure on one Apple Metal device. Resistivity η and
+hyper-resistivity ηH are optional.
 Density, ion moments, particles, the magnetic field and the carried electric
 field all stay in private device storage.
 
@@ -61,18 +62,32 @@ The normalized closure is
 ```text
 n   = Σ_s q_s n_s
 u_i = (Σ_s q_s n_s u_s) / n
-p_e = T_e n
 J   = curl(B)
 E   = -u_i × B + (J × B)/n + η J - ηH ∇²J - grad(p_e)/n
 ∂t B = -curl(E)
 ```
 
-- `Te` must be finite and nonnegative.
+- `IsothermalElectrons(Te)` uses `p_e = Te*n`. `Te` is zero or positive
+  normal Float32.
+- `PolytropicElectrons(pe0, n0, 2.0f0)` uses `p_e = pe0*(n/n0)^2` with the
+  charge-equivalent density above. `pe0` is zero or positive normal Float32,
+  `n0` is positive normal Float32, and the represented exponent is exactly two.
 - η and ηH are converted to Float32 and must each be zero or a normal Float32
   that stays nonzero if the model value is nonzero. With η = ηH = 0 the Ohm
   kernel does exactly the arithmetic of the ideal kernel.
 - With ηH ≠ 0, `(π/dx)²` must be a normal Float32.
 - Electron inertia is not implemented: `de2` must be zero.
+
+The Metal quadratic pressure evaluates the normalized ratio on bounded
+binary mantissas. It uses a Float32 fused multiply-add to retain the
+division residual, corrects the squared ratio, and then sets the physical
+binary scale. This keeps an otherwise unrepresentable squared ratio from
+rejecting a representable final pressure. A positive coefficient must
+produce positive normal pressure, including the tie that rounds up to the
+smallest normal Float32. An exact zero coefficient produces zero pressure.
+Metal's native rounding can differ from the CPU complete-input evaluation.
+The existing spectral gradient always differentiates the actual device
+pressure before applying `-grad(p_e)/n`.
 
 `shape=CIC()` (default) or `shape=TSC()` sets the nodal weights used both to
 gather E and B and to deposit each population's density and momentum. TSC uses
@@ -117,22 +132,32 @@ load_checkpoint!(state, "metal-hybrid.chk")
 load_archive!(state, "metal-hybrid.run")
 ```
 
-The integrator tag is `:metal_hybrid_d1`. Fixed-interval files use schema 3
-(CIC) or schema 4 (TSC). They bind the grid, stepping, closure, Float32 `eta` and `etaH`
-(stored after `Te` in the configuration), shape and population charge and mass,
-and store the sixteen field and moment arrays (`n`, `ui`×3, `B`×3, `E`×3, `J`×3,
-`pe`, `gradp`, `ninv`), the ordered particles and the clock. Restore recomputes
-the derived field rows on the device from the stored moments and requires them
-to match before committing.
+The integrator tag is `:metal_hybrid_d1`. Files bind the grid, stepping,
+closure, Float32 `eta` and `etaH`, shape and population charge and mass.
+They store the sixteen field and moment arrays (`n`, `ui`×3, `B`×3, `E`×3,
+`J`×3, `pe`, `gradp`, `ninv`), the ordered particles and the clock. Restore
+recomputes the pressure, pressure gradient, reciprocal density, current and
+electric field on the device from the stored moments. Those rows must match
+bitwise before publication.
 
-Variable-interval files use schema 5 (CIC) or 6 (TSC). They also store the
-previous step's opening clock and interval as `time_before` and `last_dt`.
+| Closure and timestep policy | CIC | TSC |
+|---|---:|---:|
+| Isothermal, fixed | 3 | 4 |
+| Isothermal, variable | 5 | 6 |
+| Quadratic polytropic, fixed | 7 | 8 |
+| Quadratic polytropic, variable | 9 | 10 |
+
+Variable-interval files also store the previous step's opening clock and
+interval as `time_before` and `last_dt`.
 Restore checks the rounded clock addition, velocity offset and admitted
 last-interval coefficients. The next step uses the restored half interval
 for its Boris kick. Host diagnostics include both history values for variable
 states.
+The quadratic host diagnostics compute the host energy budget with the
+configured closure and also report `represented_electron_internal`, the
+integral of the stored device pressure for `γ = 2`.
 
-Pre-resistivity schemas 1 (CIC) and 2 (TSC) restore into matching ideal
+Pre-resistivity schemas 1 (CIC) and 2 (TSC) restore into matching isothermal ideal
 destinations with zero η and ηH. The legacy configuration must match
 exactly after omitting those two coefficients. A variable destination
 can also resume a matching fixed checkpoint by replaying its saved fixed
@@ -147,3 +172,6 @@ decay, the packed Laplacian at Nyquist and raw and archive restart. It runs
 on macOS with Metal installed through `julia test/run_metal_backend.jl`.
 Apple GPU qualification of variable-interval parity and restart, complete
 step rollback, and resource use remains open.
+The quadratic closure also needs Apple GPU qualification for nonunit `n0`,
+zero `pe0`, pressure range and rollback near the Float32 normal bounds,
+both shapes, and fixed and variable raw/archive replay.

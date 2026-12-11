@@ -1,5 +1,9 @@
 const _MHY_CONTEXT = "Metal hybrid"
-const _MHYModel = _MES.HybridModel{_MES.IsothermalElectrons{Float32}}
+const _MHYModel = Union{
+    _MES.HybridModel{_MES.IsothermalElectrons{Float32}},
+    _MES.HybridModel{_MES.PolytropicElectrons{Float32}},
+}
+const _MHY_QUADRATIC_PRESSURE_POLICY = :quadratic_scaled_ratio_residual_native_v1
 const _MHYVector = NTuple{3,_MESF}
 const _MHYFields = @NamedTuple{
     n::_MESF,
@@ -213,6 +217,30 @@ function _mhy_coefficient(name, value)
     return _mes_zero(represented) ? 0.0f0 : represented
 end
 
+function _mhy_closure_configuration(closure::_MES.IsothermalElectrons{Float32})
+    Te = closure.Te
+    _mes_supported(Te) && Te >= 0 ||
+        throw(ArgumentError("$_MHY_CONTEXT requires nonnegative zero or normal Te"))
+    return (; Te)
+end
+
+function _mhy_closure_configuration(closure::_MES.PolytropicElectrons{Float32})
+    isequal(closure.γ, 2.0f0) ||
+        throw(ArgumentError("$_MHY_CONTEXT polytropic electrons require represented gamma = 2"))
+    _mes_supported(closure.pe0) && closure.pe0 >= 0.0f0 ||
+        throw(ArgumentError("$_MHY_CONTEXT pe0 must be zero or positive normal Float32"))
+    _mes_supported(closure.n0) && closure.n0 > 0.0f0 ||
+        throw(ArgumentError("$_MHY_CONTEXT reference density n0 must be positive normal Float32"))
+    return (
+        pressure = (
+            policy = _MHY_QUADRATIC_PRESSURE_POLICY,
+            pe0 = closure.pe0,
+            n0 = closure.n0,
+            gamma = closure.γ,
+        ),
+    )
+end
+
 function _mhy_configuration(n, L, model, owners, dt, NB, shape = _MES.CIC())
     h = _mvm_parameter("hybrid dt", dt)
     NB > 0 && NB <= typemax(Int) || throw(ArgumentError("$_MHY_CONTEXT NB must be a positive Int"))
@@ -221,9 +249,7 @@ function _mhy_configuration(n, L, model, owners, dt, NB, shape = _MES.CIC())
         throw(ArgumentError("$_MHY_CONTEXT requires de2=0 (no electron inertia)"))
     eta = _mhy_coefficient("η", model.η)
     etaH = _mhy_coefficient("ηH", model.ηH)
-    Te = model.closure.Te
-    _mes_supported(Te) && Te >= 0 ||
-        throw(ArgumentError("$_MHY_CONTEXT requires nonnegative zero or normal Te"))
+    closure = _mhy_closure_configuration(model.closure)
     floor = _mvm_parameter("hybrid density floor", model.nfloor)
     floor < model.nfloor && (floor = nextfloat(floor))
     isfinite(floor) || throw(ArgumentError("$_MHY_CONTEXT density floor exceeds Float32 range"))
@@ -249,13 +275,13 @@ function _mhy_configuration(n, L, model, owners, dt, NB, shape = _MES.CIC())
     end
     factors = Tuple((ps.q, ps.m) for ps in owners)
     half_kick = _mhy_half_kicks(factors, h)
-    cfg = (
+    cfg = (;
         n = (n,),
         L = (L,),
         dx = (dx,),
         dt = h,
         NB = nb,
-        Te = Te,
+        closure...,
         eta = eta,
         etaH = etaH,
         nfloor = floor,
@@ -293,7 +319,7 @@ end
 function _MES.metal_hybrid_stepper(n::Tuple, L::Tuple, model::_MES.HybridModel, species; kwargs...)
     throw(
         ArgumentError(
-            "$_MHY_CONTEXT requires a Float32 D1 grid, Float32 isothermal electrons and private Metal particles",
+            "$_MHY_CONTEXT requires a Float32 D1 grid, isothermal or quadratic Float32 electrons and private Metal particles",
         ),
     )
 end
@@ -397,7 +423,7 @@ function _mhy_prepare_pressure!(st, workspace, density)
         workspace.pe,
         workspace.ninv,
         density,
-        cfg.Te,
+        _mhy_pressure_law(cfg),
         cfg.nfloor,
     )
     _mhy_derivative!(st, workspace.gradp, nothing, workspace.pe, nothing, (1.0f0, 1.0f0))
