@@ -91,13 +91,17 @@ function toroidal_annulus_diagnostics(
                 (; elongation = mesh.elongation, Z0 = mesh.Z0, vertical_shift = mesh.vertical_shift),
             )
         end
-        # Vertical displacement leaves the integrated volume unchanged. The
-        # additional Jacobian term is proportional to sin(theta)*(R0+r*cos(theta)).
-        nominal =
-            Q(mesh.elongation) *
-            Q(mesh.tau)^2 *
-            Q(mesh.R0) *
-            (Q(mesh.r_outer)^2 - Q(mesh.r_inner)^2) / 2
+        if _tah_radially_shifted(mesh)
+            geometry = merge(geometry, (; radial_shift = mesh.radial_shift))
+        end
+        # Volume of the two nested elliptic tori from each cross-sectional
+        # area and its centroid's circumference.
+        inner, outer = Q(mesh.r_inner), Q(mesh.r_outer)
+        ring = Q(mesh.R0) * (outer^2 - inner^2)
+        if _tah_radially_shifted(mesh)
+            ring += Q(mesh.radial_shift) * (outer^3 - inner^3)
+        end
+        nominal = Q(mesh.elongation) * Q(mesh.tau)^2 * ring / 2
         energy = sum(reservoirs)
         result = (
             time = st.time,

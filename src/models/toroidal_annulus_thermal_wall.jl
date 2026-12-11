@@ -53,15 +53,17 @@ end
 function _tah_wall_anchor_normal(mesh::ToroidalAnnulusGrid, point::_TAHDriftPoint, face::Int)
     Q = _exact_rational
     x, y, z = point
-    R0, kappa = Q(mesh.R0), Q(mesh.elongation)
+    kappa = Q(mesh.elongation)
     radius = Q(face == 1 ? mesh.r_inner : mesh.r_outer)
+    R_center = _tah_radial_center(mesh, radius)
     relative_z = z - _tah_vertical_center(mesh, radius)
     major2 = x^2 + y^2
     # The analytic wall equation supplies the exact positive major radius.
-    R = (major2 + (relative_z / kappa)^2 + R0^2 - radius^2) / (2 * R0)
+    R = (major2 + (relative_z / kappa)^2 + R_center^2 - radius^2) / (2 * R_center)
     R > 0 && R^2 == major2 || throw(ArgumentError("annular anchor differs from its physical wall"))
     side = face == 1 ? 1 : -1
-    normal = (side * (R - R0) * x / R, side * (R - R0) * y / R, side * relative_z / kappa^2)
+    radial = side * (R - R_center) / R
+    normal = (radial * x, radial * y, side * relative_z / kappa^2)
     norm2 = sum(abs2, normal)
     norm2 > 0 || throw(ArgumentError("annular wall anchor normal is singular"))
     return normal, norm2, R

@@ -30,6 +30,9 @@ const _TAH_LIMITED_RF_SCHEMA_OFFSET = 112
 # All unshifted compositions fit in 1:224. Axis or shell offsets bind a new
 # physical geometry in both the raw checkpoint and run archive.
 const _TAH_SHIFTED_SCHEMA_OFFSET = 224
+# Radially displaced surfaces have separate major-radius centers and use a
+# disjoint range even when the vertical offset is zero.
+const _TAH_RADIAL_SHIFT_SCHEMA_OFFSET = 448
 const _TAH_PARTICLE_KEYS = (:x, :v, :weight, :id, :tag, :q, :m)
 
 function _tah_checkpoint_schema(st)
@@ -39,7 +42,11 @@ function _tah_checkpoint_schema(st)
     if heat !== nothing && heat.exposure_limit !== nothing
         base += _TAH_LIMITED_RF_SCHEMA_OFFSET
     end
-    _tah_shifted(st.mesh) && (base += _TAH_SHIFTED_SCHEMA_OFFSET)
+    if _tah_radially_shifted(st.mesh)
+        base += _TAH_RADIAL_SHIFT_SCHEMA_OFFSET
+    elseif _tah_vertically_shifted(st.mesh)
+        base += _TAH_SHIFTED_SCHEMA_OFFSET
+    end
     _tah_profiled_pressure(st) && (base += 28)
     mixed = _tah_mixed_walls(st)
     mixed === nothing || return base + (_tah_mixed_rotating(mixed) ? 24 : 20)

@@ -67,9 +67,10 @@ function _tah_specular_normal(mesh, point, velocity, radius)
     Q = _exact_rational
     (a, b, c), _ = _tah_contact_terms(mesh, point, velocity, radius)
     major = _CompositeQ[a, b, c]
-    meridian = _CompositeQ[a-2*Q(mesh.R0)^2, b, c]
+    center = _tah_radial_center(mesh, radius)
+    meridian = _CompositeQ[a-2*center^2, b, c]
     vertical_scale = inv(Q(mesh.elongation)^2)
-    # At contact A=2R0*sqrt(X²+Y²). The polynomial vector is the physical
+    # At contact A=2R_center*sqrt(X²+Y²). The polynomial vector is the physical
     # radial gradient divided by 2 and scaled by A, which is strictly positive.
     return ntuple(3) do d
         factor = d == 3 ? major : meridian

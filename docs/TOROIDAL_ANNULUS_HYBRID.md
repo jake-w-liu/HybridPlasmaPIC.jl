@@ -2,7 +2,7 @@
 
 `ToroidalAnnulusHybridPIC` evolves full-f kinetic ions, primary magnetic flux
 and scalar electron pressure on a bounded toroidal annulus with circular,
-vertically elongated, or vertically shifted surfaces and a hollow inner boundary.
+elongated, or displaced elliptical surfaces and a hollow inner boundary.
 Every classical RK4 stage
 deposits all populations and recomputes their common fields. Both radial faces
 are stationary equipotential electrical contacts with prescribed incoming
@@ -72,26 +72,28 @@ Requirements:
 
 ## Coordinates, metric and cold loading
 
-With `r = r_inner + xi`, elongation `kappa = mesh.elongation` and
-`slope = mesh.vertical_shift`, the physical map is
+With `r = r_inner + xi`, elongation `kappa = mesh.elongation`,
+`a = mesh.radial_shift` and `b = mesh.vertical_shift`, the physical map is
 
 ```text
 theta = 2*pi*u; phi = 2*pi*v
-x = ((R0+r*cos(theta))*cos(phi),
-     (R0+r*cos(theta))*sin(phi),
-     Z0+r*(slope+kappa*sin(theta)))
+R = R0+r*(a+cos(theta))
+Z = Z0+r*(b+kappa*sin(theta))
+x = (R*cos(phi), R*sin(phi), Z)
 ```
 
-The mesh requires `0 < r_inner < r_outer < R0` and `abs(slope) < kappa`.
-The hollow inner boundary avoids the poloidal coordinate singularity.
+The mesh requires `0 < r_inner < r_outer` and `kappa > 0`. The condition
+`a^2+(b/kappa)^2 < 1` keeps the surfaces nested.
+`R0+r_outer*(a−1) > 0` keeps the outer inboard point away from the
+cylindrical axis. The hollow inner boundary avoids the poloidal singularity.
 `to_cartesian(mesh, logical)` and `to_logical(mesh, cartesian)` convert
 between the coordinate systems. For the exact Cartesian owner of a wall
 point, use `toroidal_annulus_material_phase(mesh, logical; coordinates=:logical)`.
 
 `MixedShockOperators` supply SBP-(2,1) radial derivatives and periodic
 transverse derivatives over logical lengths `(ell, 1, 1)`,
-`ell = r_outer - r_inner`. With `tau = T(2*pi)` and `R = R0 + r*cos(theta)`,
-the circular metric is `h = (1, tau*r, tau*R)`, `J = prod(h)`, `Gii = hi²`.
+`ell = r_outer - r_inner`. With `tau = T(2*pi)`, the undisplaced circular
+metric is `h = (1, tau*r, tau*R)`, `J = prod(h)`, `Gii = hi²`.
 
 The coordinate order `(r, theta, phi)` is left-handed, so the curl orientation
 is `sigma = -1`. The primary field is `beta^i = J*B^i` with covector
@@ -108,41 +110,42 @@ exact local finite-volume Gauss law.
 ### Elongation and displaced surfaces
 
 `elongation` scales the vertical semi-axis. `Z0` sets the vertical axis
-location and `vertical_shift` moves the surface center with minor radius.
-Both offsets default to zero. For `s = sin(theta)`, `c = cos(theta)` and
-`h_u = tau*r`, the nonzero metric entries and positive volume Jacobian are
+location. `radial_shift` and `vertical_shift` give the radial and vertical
+motion of the surface center per unit minor radius. All three parameters
+default to zero. For `s = sin(theta)`, `c = cos(theta)` and `h_u = tau*r`,
+the nonzero metric entries and positive volume Jacobian are
 
 ```text
-G_rr = c² + (kappa*s+slope)²
-G_ru = h_u*((kappa*s+slope)*kappa*c-s*c)
+G_rr = (a+c)² + (kappa*s+b)²
+G_ru = h_u*((kappa*s+b)*kappa*c-s*(a+c))
 G_uu = h_u²*(s² + kappa²*c²)
 G_vv = (tau*R)²
-J    = (kappa+slope*s)*tau²*r*R
+J    = (kappa*(1+a*c)+b*s)*tau²*r*R
 ```
 
 The signed map determinant is `−J`. In coordinates `(R − R0, (Z − Z0)/kappa)`,
-two nested surfaces at radii `r1 < r2` have center separation
-`abs(slope)*(r2−r1)/kappa < r2−r1`. At trial radius `q`, the inverse
-classifies the sign of
-`(R−R0)^2 + ((Z−Z0−slope*q)/kappa)^2 − q^2` against the original Cartesian
-coordinates. Each fixed wall uses that same level and its own center.
+two surfaces at radii `r1 < r2` have center separation
+`sqrt(a^2+(b/kappa)^2)*(r2−r1) < r2−r1`. The inverse evaluates the exact
+sign of `(R−R0−a*q)^2 + ((Z−Z0−b*q)/kappa)^2 − q^2` at trial radius `q`.
+Each fixed wall uses that same level and its own center.
 Contact reconstruction uses exact rational unit directions and retains
 exact wall membership in the material phase.
 
 For example, let `R0=3`, `r_inner=0.5`, `r_outer=1`, `elongation=1.5`,
-`Z0=0.5` and `vertical_shift=0.25`. At toroidal turn zero, the four
-vertical extrema all have `(X,Y)=(3,0)).
+`Z0=0.5` and both shell shifts equal to `0.25`. These are the
+cylindrical coordinates at the four extrema of each surface.
 
-| Surface | `Z` at `u=0.25` | `Z` at `u=0.75` |
-|---|---:|---:|
-| Inner | 1.375 | −0.125 |
-| Outer | 2.25 | −0.75 |
+| Surface | At `u=0` | At `u=0.25` | At `u=0.5` | At `u=0.75` |
+|---|---|---|---|---|
+| Inner | (3.625, 0.625) | (3.125, 1.375) | (2.625, 0.625) | (3.125, −0.125) |
+| Outer | (4.25, 0.75) | (3.25, 2.25) | (2.25, 0.75) | (3.25, −0.75) |
 
 The full Gram matrix is used for magnetic covectors and energy, the reciprocal
 frame for pressure gradients and logical ion drift, and `J*a^i·u_e` for
 electron volume flux. Contacts project the Ohm field onto the normal of
 their own surface. Loaders use the mapped volume and Raycon locates
-absorption midpoints in the same geometry.
+absorption midpoints in the same geometry. The torus volume between the walls
+is `kappa*tau^2*(r_outer^2*R_center_outer−r_inner^2*R_center_inner)/2`.
 
 The cold loader `load_toroidal_annulus_cold!(ions, mesh; number_density,
 velocity = (0,0,0), particles_per_cell = (1,1,1))` needs exactly
@@ -183,10 +186,9 @@ init!(simulation, species)
 
 Axes must be strictly monotone (either direction). `psi` is interpolated
 bilinearly at the annular `(R, Z)` nodes and `F` linearly at the sampled flux
-label. An uncovered node or label rejects the constructor. Supply heights
-in the same frame as `Z0+r*(vertical_shift+kappa*sin(theta))`. For the
-example above, a table spanning `Z = −0.75` to `Z = 2.25` covers the full
-vertical extent.
+label. An uncovered node or label rejects the constructor. Supply the `R`
+and `Z` axes in the same frame as the mesh map. For the example above,
+`R = 2.25` to `4.25` and `Z = −0.75` to `2.25` cover both spatial extents.
 
 `read_toroidal_geqdsk(path_or_io; ...)` builds the same table from an EFIT or
 other ASCII G-EQDSK file (fixed-width or whitespace-separated, Fortran D
@@ -361,11 +363,12 @@ material policies below reflect ions physically.
 
 `toroidal_annulus_contact(mesh, X, v, h)` returns the first outward wall
 crossing of the straight flight `X + t*v`, `0 ≤ t ≤ h`, or `nothing`. The start
-must lie in the closed annulus. For wall radius `r_w`, let `D = Xx² + Xy²`
-and `z = Xz − Z0 − vertical_shift*r_w` at the point on the flight.
+must lie in the closed annulus. For wall radius `r_w`, set
+`R_c = R0 + radial_shift*r_w`, `D = Xx² + Xy²` and
+`z = Xz − Z0 − vertical_shift*r_w` at the point on the flight.
 
 ```text
-P(t) = (D + (z/κ)² + R₀² − r_w²)² − 4 R₀² D
+P(t) = (D + (z/κ)² + R_c² − r_w²)² − 4 R_c² D
 ```
 
 has the sign of the physical radial residual. Rational Sturm sequences isolate
@@ -377,8 +380,8 @@ enclosure). The query changes no state.
 ### Single-contact specular reflection
 
 `toroidal_annulus_specular_contact(mesh, X, v, h)` reflects the velocity at the
-first outward contact. With `A = D + (z/κ)² + R₀² − r_w²`, the normal is
-`(Xx(A − 2R₀²), Xy(A − 2R₀²), A z/κ²)` (reversed at the inner wall).
+first outward contact. With `A = D + (z/κ)² + R_c² − r_w²`, the normal is
+`(Xx(A − 2R_c²), Xy(A − 2R_c²), A z/κ²)` (reversed at the inner wall).
 
 ```text
 v′ = v − 2 (v·N) N/(N·N)
@@ -395,7 +398,7 @@ consumes the whole duration with reflections. The returned `position` is an
 exact rational Cartesian tuple that can be passed to the next call. After each
 contact the path restarts from an anchor exactly on the wall; each component of
 `anchor_displacement` from the line contact is at most `2^-precision(T)` times
-the axis scale (`R0 + r_outer` horizontally,
+the axis scale (`R0 + (1+radial_shift)*r_outer` horizontally,
 `(κ+abs(vertical_shift))*r_outer` vertically). Each
 event records `time` and `exact_contact_time`. Impulses and
 `specific_velocity_rounding_work` are summed over events; specular walls supply
@@ -553,11 +556,12 @@ The schema number is the sum of a base and offsets:
 | a matrix reservoir on either face, or `:initial_trace` | +28 (29–56) |
 | [scheduled RF launch power](RAYCON_ANNULUS_HEATING.md#time-dependent-launch-power) | +56 |
 | [finite RF launch energy](RAYCON_ANNULUS_HEATING.md#finite-launch-reservoir) | +112 |
-| Nonzero `Z0` or `vertical_shift` | +224 |
+| Nonzero `Z0` or `vertical_shift`, with zero `radial_shift` | +224 |
+| Nonzero `radial_shift`, with either vertical setting | +448 |
 
-Shifted raw checkpoints and archives bind both represented offsets, elongation
-and the mapped metric. Unshifted checkpoints keep their original schema and
-configuration.
+Shifted raw checkpoints and archives bind the represented offsets, elongation
+and mapped metric. Checkpoints with zero radial shift retain their previous
+schema and configuration.
 
 ## Tests and open scope
 

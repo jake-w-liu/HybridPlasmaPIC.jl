@@ -1,5 +1,5 @@
 # P(t) has the sign of the unsquared radial-level residual because
-# R0²-r_wall² > 0. Powers are in ascending order throughout this file.
+# R_center²-r_wall² > 0. Powers are in ascending order throughout this file.
 function _tah_contact_terms(mesh, point, velocity, radius)
     Q = _exact_rational
     x, y, z = point
@@ -8,8 +8,8 @@ function _tah_contact_terms(mesh, point, velocity, radius)
     z = _tah_centered_vertical(mesh, z, radius)
     w /= kappa
     major2 = (x^2 + y^2, 2 * (x * u + y * v), u^2 + v^2)
-    R0 = Q(mesh.R0)
-    a = major2[1] + z^2 + R0^2 - Q(radius)^2
+    center = _tah_radial_center(mesh, radius)
+    a = major2[1] + z^2 + center^2 - Q(radius)^2
     b = major2[2] + 2 * z * w
     c = major2[3] + w^2
     return (a, b, c), major2
@@ -17,7 +17,7 @@ end
 
 function _tah_contact_polynomial(mesh, point, velocity, radius)
     (a, b, c), major2 = _tah_contact_terms(mesh, point, velocity, radius)
-    scale = 4 * _exact_rational(mesh.R0)^2
+    scale = 4 * _tah_radial_center(mesh, radius)^2
     return _tah_contact_trim!(
         _CompositeQ[a^2-scale*major2[1], 2a*b-scale*major2[2], b^2+2a*c-scale*major2[3], 2b*c, c^2],
     )

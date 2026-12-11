@@ -53,7 +53,6 @@ function _tah_material_phase(mesh::ToroidalAnnulusGrid{T}, point) where {T}
     all(isfinite, point) || throw(ArgumentError("annular material position must be finite"))
     x, y, z = point
     major2 = x^2 + y^2
-    R0 = Q(mesh.R0)
     level = _tah_radius_level(mesh, major2, z)
     low, high = level(Q(mesh.r_inner)), level(Q(mesh.r_outer))
     low >= 0 && high <= 0 && major2 > 0 || throw(
@@ -61,10 +60,11 @@ function _tah_material_phase(mesh::ToroidalAnnulusGrid{T}, point) where {T}
     )
     xi, wall, radius = _tah_radial_view(mesh, level, low, high)
     vertical = _tah_centered_vertical(mesh, z, radius)
-    # Rationalize R−R0 before approximating its positive denominator. Its
+    # Rationalize R−R_center before approximating its positive denominator. Its
     # sign and range through a cancellation do not depend on the rounded root.
     major = _scaled_positive_rational_root(Float64, major2, RoundNearest)
-    radial = (major2 - R0^2) / (major + R0)
+    center = _tah_radial_center(mesh, radius)
+    radial = (major2 - center^2) / (major + center)
     u = _tah_material_turn(T, vertical, radial)
     v = _tah_material_turn(T, y, x)
     return ToroidalAnnulusMaterialPhase(point, (xi, u, v), wall)
@@ -87,7 +87,7 @@ function _tah_material_embed(mesh::ToroidalAnnulusGrid{T}, point) where {T}
     r = xi == mesh.L[1] ? Q(mesh.r_outer) : Q(mesh.r_inner) + Q(xi)
     su, cu = _exact_unit_circle(_tah_trig(u)...)
     sv, cv = _exact_unit_circle(_tah_trig(v)...)
-    R = Q(mesh.R0) + r * cu
+    R = _tah_major_coordinate(mesh, r, cu)
     return (R * cv, R * sv, _tah_height(mesh, r, su))
 end
 

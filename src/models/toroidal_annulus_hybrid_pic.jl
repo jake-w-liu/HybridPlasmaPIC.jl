@@ -240,12 +240,21 @@ function _tah_configuration(st)
         )
     end
     if _tah_shifted(m)
+        radial = _tah_radially_shifted(m)
+        geometry = radial ? :radially_shifted_annulus_normalized_turns_sigma_minus_one :
+                   :vertically_shifted_annulus_normalized_turns_sigma_minus_one
+        metric = if radial
+            :radial_shell_displacement_full_gram_v1
+        elseif iszero(m.vertical_shift)
+            config.metric
+        else
+            :radially_shifted_elongation_full_gram_v1
+        end
         config = merge(
             config,
             (
-                geometry = :vertically_shifted_annulus_normalized_turns_sigma_minus_one,
-                metric = iszero(m.vertical_shift) ?
-                         config.metric : :radially_shifted_elongation_full_gram_v1,
+                geometry = geometry,
+                metric = metric,
                 boundary = _tah_orthogonal(m) ?
                            config.boundary : :normal_e_projection_incoming_pressure_sat_v1,
                 elongation = m.elongation,
@@ -253,6 +262,7 @@ function _tah_configuration(st)
                 vertical_shift = m.vertical_shift,
             ),
         )
+        radial && (config = merge(config, (; radial_shift = m.radial_shift)))
     end
     if st.material !== nothing
         config = merge(
@@ -629,6 +639,7 @@ function ToroidalAnnulusHybridPIC(
         elongation = mesh.elongation,
         Z0 = mesh.Z0,
         vertical_shift = mesh.vertical_shift,
+        radial_shift = mesh.radial_shift,
         T = T,
     )
     beta = map(copy, initial_beta)

@@ -1,16 +1,17 @@
 function _tah_ray_midpoint!(power, mesh::ToroidalAnnulusGrid{T}, R, Z, amount) where {T}
     Q = _exact_rational
     # Classify against the original radii without a rounded hypot at a contact.
-    radial = R - Q(mesh.R0)
     if _tah_shifted(mesh)
         level = _tah_radius_level(mesh, R^2, Z)
         low, high = level(Q(mesh.r_inner)), level(Q(mesh.r_outer))
         low >= 0 && high <= 0 || return false
         offset, _, radius = _tah_radial_view(mesh, level, low, high)
+        radial = R - _tah_radial_center(mesh, radius)
         vertical = _tah_centered_vertical(mesh, Z, radius)
         xi = Q(offset)
         turn = _tah_material_turn(T, vertical, radial)
     else
+        radial = R - Q(mesh.R0)
         vertical = Z / Q(mesh.elongation)
         radius_squared = radial^2 + vertical^2
         Q(mesh.r_inner)^2 <= radius_squared <= Q(mesh.r_outer)^2 || return false
