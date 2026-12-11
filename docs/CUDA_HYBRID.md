@@ -1,13 +1,14 @@
-# Resident CUDA isothermal hybrid
+# Resident CUDA hybrid
 
 `cuda_hybrid_stepper` builds a periodic, single-NVIDIA-device, D1/3V Float64
 hybrid solver whose particles and fields stay resident on the GPU. Ions keep
-all three velocity components; massless isothermal electrons supply the
-quasineutral Ohm closure. Both transverse magnetic polarizations and Hall
-evolution are included. The state is a `CUDAHybridStepper`, available after
+all three velocity components. Massless electrons use an isothermal or
+quadratic polytropic pressure in the quasineutral Ohm closure. Both transverse
+magnetic polarizations and Hall evolution are included. The state is a
+`CUDAHybridStepper`, available after
 `import CUDA`; the CPU `HybridStepper` is unchanged.
 
-Status: host admission and extension loading run in CI. Execution on NVIDIA
+Status: isothermal host admission and extension loading run in CI. Execution on NVIDIA
 hardware has not been qualified; it is tracked under P13 in
 [package status](OPENCODE_PACKAGE_STATUS.md). No device trajectory, memory or
 speed result is asserted here.
@@ -59,7 +60,19 @@ keeps its own positive q, m and number weights. The grid density is the
 charge-equivalent `n = Σ q_s n_s`; ion bulk velocity is
 `u_i = Σ q_s n_s u_s / n`. The equations are
 
-    pe = Te n,   J = curl B,   E = -u_i × B + (J × B)/n - grad(pe)/n,   dB/dt = -curl E.
+    J = curl B,   E = -u_i × B + (J × B)/n - grad(pe)/n,   dB/dt = -curl E.
+
+`IsothermalElectrons(Te)` uses `pe = Te*n`. Select the quadratic law with
+`HybridModel(PolytropicElectrons(pe0, n0, 2.0); nfloor=1e-8)`. It uses
+`pe = pe0*(n/n0)^2` with the charge-equivalent density, and `n0` may differ
+from one. CUDA evaluates the law using bounded binary mantissas, a fused
+division-residual correction, and final exponent scaling. The correction
+retains the small density-minus-ratio-times-reference residual without
+rounding its product separately. The squared ratio can underflow or overflow
+by itself even when the coefficient brings the final pressure into range. The
+CPU's complete evaluation and the CUDA native result can round differently,
+particularly near sensitive range boundaries. The force uses the spectral
+gradient of the materialized device pressure at each moment evaluation.
 
 `shape=CIC()` (default) or `shape=TSC()` sets the same periodic stencil for
 moment scatter and for E and B gathers at every stage. TSC uses the shared
@@ -81,7 +94,11 @@ between runs. No discrete energy theorem or nonlinear stability is asserted.
 
 ## Admission, ownership and failure
 
-- CIC or TSC; finite `Te ≥ 0`; positive normal `nfloor`;
+- CIC or TSC. Isothermal `Te` and quadratic `pe0` are zero or positive normal
+  Float64. Quadratic `n0` is positive normal and the represented exponent is
+  exactly `2.0`. A positive coefficient requires every resulting pressure
+  to be positive normal. An exact zero coefficient produces zero pressure.
+  The density floor is positive normal.
   `eta = etaH = de2 = 0`; `2 ≤ N ≤ typemax(Int32) - 2`; positive normal L
   and dx.
 - For each step: `h`, `h/2`, `h/NB`, `h/NB/2`, `h/NB/6` and the kick interval
@@ -122,7 +139,11 @@ fields and are saved.
 `cuda_hybrid_host_snapshot` synchronizes and copies every physical particle,
 field and provenance leaf to the host. `cuda_hybrid_host_diagnostics` takes
 one snapshot and applies the host energy, momentum and Fourier divergence
-diagnostics. Neither changes the evolution state.
+diagnostics. For the quadratic closure, `energy.electron_internal` integrates
+the host closure at the saved density. `represented_electron_internal`
+and `represented_electron_internal_exact` give the rounded and exact
+integrals of the stored device pressure using the same cell volume. Both use
+`γ − 1 = 1` for the internal-energy denominator.
 
 ```julia
 save_checkpoint("cuda-hybrid.chk", st)
@@ -132,13 +153,16 @@ load_archive!(st, "cuda-hybrid.run")
 # Forms with an explicit species vector also exist; load_archive(path) only inspects.
 ```
 
-The `:cuda_hybrid_d1` family writes schema 3 (CIC) or 4 (TSC) under numerical
-policy 1, with `interval_policy=:variable_leapfrog_average_kick`. A payload
+The `:cuda_hybrid_d1` family writes schemas 3 and 4 for isothermal CIC and TSC
+respectively, or 5 and 6 for quadratic polytropic CIC and TSC. All four use
+`interval_policy=:variable_leapfrog_average_kick`. A payload
 stores all sixteen field arrays, every ordered x/v/weight/id/tag/q/m record,
 grid metadata, model, default interval, `NB`, shape and phase verbatim; the
 saved `velocity_offset` is `-last_dt/2` after a step. Restore requires the
-same shape, default interval and `NB`; the next step may use any admitted
-interval. Restore accepts fixed-interval schemas 1 (CIC) and 2 (TSC) with
+same closure parameters, shape, default interval and `NB`. The next step may
+use any admitted interval. Quadratic records check the saved pressure and
+reciprocal against the saved density and closure arithmetic. Isothermal
+restore accepts fixed-interval schemas 1 (CIC) and 2 (TSC) with
 `last_dt == dt` after a completed step. These payloads lack `interval_policy`.
 The archive uses the standard checksum container; `rng_seed` is provenance
 only, since this family has no RNG. Plans, streams, contexts and device
@@ -170,3 +194,7 @@ walls and multi-GPU.
   rejection with unchanged public state.
   Run it with the manual `cuda-device-essentials.yml` workflow on a
   self-hosted Linux x64 runner labelled `cuda`.
+
+Quadratic device qualification remains due for nonunit reference density,
+scaled pressure range and late rejection, both shapes, variable intervals,
+and raw and archive continuation against the corresponding CPU law.

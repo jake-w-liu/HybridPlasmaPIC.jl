@@ -54,7 +54,7 @@ function _ch_snapshot_locked(st, species)
         metadata = _ch_device_metadata(st) # Explicit snapshot boundary permits full transfer.
         saved = (
             integrator = :cuda_hybrid_d1,
-            schema = _ch_schema(st.shape),
+            schema = _ch_schema(st.shape, st.model.closure),
             policy = _CH_POLICY,
             configuration = st.configuration,
             metadata = metadata,
@@ -115,12 +115,18 @@ function _CH.cuda_hybrid_host_diagnostics(
     g = _CH.FourierGrid(s.configuration.n, s.configuration.L)
     divergence = zeros(Float64, g.n)
     _CH.divergence!(divergence, s.fields.B, g)
-    return (
+    pressure = get(s.configuration, :pressure, nothing)
+    closure = if pressure === nothing
+        _CH.IsothermalElectrons(s.configuration.Te)
+    else
+        _CH.PolytropicElectrons(pressure.pe0, pressure.n0, pressure.gamma)
+    end
+    result = (
         energy = _CH.energy_budget(
             populations,
             s.fields.B,
             s.fields.n,
-            _CH.IsothermalElectrons(s.configuration.Te),
+            closure,
             g,
         ),
         momentum = _CH.momentum_budget(populations, s.fields.B, g),
@@ -131,5 +137,14 @@ function _CH.cuda_hybrid_host_diagnostics(
         velocity_phase = s.velocity_phase,
         velocity_offset = s.velocity_offset,
         floor_count = s.floor_count,
+    )
+    pressure === nothing && return result
+    represented = _CH._exact_rational(g.dx[1]) * _CH._exact_float_sum(s.fields.pe)
+    return merge(
+        result,
+        (
+            represented_electron_internal = _CH._from_exact(Float64, represented),
+            represented_electron_internal_exact = represented,
+        ),
     )
 end

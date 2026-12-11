@@ -162,6 +162,10 @@ records which capabilities have test and CI evidence, and the
 
 #### Distributed and GPU solvers
 
+- Resident CUDA D1 hybrid supports quadratic polytropic electrons with CIC
+  or TSC and variable leapfrog intervals (schemas 5 and 6). Diagnostics
+  report exact energy from the stored pressure. [CUDA hybrid](docs/CUDA_HYBRID.md)
+
 - Seeded native-pencil electrostatics can split collisions around the
   distributed Verlet map, with integer-time velocities, disjoint opening
   and closing draws, and exact stage work (schemas 18/20/21/22). [Native ES](docs/DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md)

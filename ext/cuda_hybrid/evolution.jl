@@ -11,7 +11,7 @@ end
 function _CH.cuda_hybrid_stepper(n::Tuple, L::Tuple, model, species; kwargs...)
     throw(
         ArgumentError(
-            "CUDA hybrid requires Float64 isothermal HybridModel and ordinary D1 DeviceMemory particles",
+            "CUDA hybrid requires a Float64 isothermal or quadratic polytropic HybridModel and ordinary D1 DeviceMemory particles",
         ),
     )
 end
@@ -204,7 +204,7 @@ function _ch_pressure_prepare!(st, pe, gradp, ninv, n)
         pe,
         ninv,
         n,
-        st.model.closure.Te,
+        _ch_pressure_law(st.model.closure),
         st.model.nfloor,
     )
     _ch_gradient!(st, gradp[1], pe)

@@ -1,6 +1,7 @@
 import Serialization
 
-# Current schemas 3 (CIC) and 4 (TSC) record the variable-interval policy.
+# Isothermal schemas 3/4 and quadratic polytropic schemas 5/6 record
+# the variable-interval policy for CIC/TSC respectively.
 const _CH_SNAPSHOT_KEYS = (
     :integrator,
     :schema,
@@ -45,12 +46,27 @@ function _ch_host_supported(arrays)
     return nothing
 end
 
+function _ch_validate_snapshot_pressure(f, closure::_CH.PolytropicElectrons{Float64})
+    law = _ch_pressure_law(closure)
+    ops = _CH._DefaultScalarOps()
+    for i in eachindex(f.n)
+        pressure, valid = _ch_pressure_result(law, f.n[i], ops)
+        inverse = _CH._hybrid_density_inverse(f.n[i], Float64, ops)
+        valid && isequal(f.pe[i], pressure) && isequal(f.ninv[i], inverse) ||
+            throw(ArgumentError("CUDA hybrid checkpoint pressure or reciprocal differs at cell $i"))
+    end
+    return nothing
+end
+
 function _ch_host_state(s, st)
     legacy = s isa NamedTuple && keys(s) == _CH_LEGACY_SNAPSHOT_KEYS
     _ch_keys(s, legacy ? _CH_LEGACY_SNAPSHOT_KEYS : _CH_SNAPSHOT_KEYS)
-    schema = legacy ? _ch_legacy_schema(st.shape) : _ch_schema(st.shape)
+    closure = st.model.closure
+    polytropic = closure isa _CH.PolytropicElectrons{Float64}
+    schema = legacy ? _ch_legacy_schema(st.shape) : _ch_schema(st.shape, closure)
     s.integrator === :cuda_hybrid_d1 &&
         s.schema === schema &&
+        !(legacy && polytropic) &&
         s.policy === _CH_POLICY ||
         throw(ArgumentError("unsupported CUDA hybrid checkpoint family/schema/policy"))
     legacy ||
@@ -136,6 +152,7 @@ function _ch_host_state(s, st)
         all(x -> x > 0, s.fields.ninv) &&
         all(x -> x >= 0, s.fields.pe) ||
         throw(ArgumentError("CUDA hybrid checkpoint density/pressure/reciprocal is invalid"))
+    polytropic && _ch_validate_snapshot_pressure(s.fields, closure)
     all(x -> x == s.fields.B[1][1], s.fields.B[1]) ||
         throw(ArgumentError("CUDA hybrid checkpoint Bx must be spatially constant"))
     append!(arrays, physical)

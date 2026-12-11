@@ -11,9 +11,23 @@ function _ch_positive(name, x::Float64)
     return x
 end
 
-function _ch_model(model::_CHModel)
-    _ch_supported(model.closure.Te) && model.closure.Te >= 0 ||
+function _ch_validate_closure(closure::_CH.IsothermalElectrons{Float64})
+    _ch_supported(closure.Te) && closure.Te >= 0 ||
         throw(ArgumentError("CUDA hybrid Te must be zero or positive normal Float64"))
+    return nothing
+end
+
+function _ch_validate_closure(closure::_CH.PolytropicElectrons{Float64})
+    isequal(closure.γ, 2.0) ||
+        throw(ArgumentError("CUDA hybrid polytropic electrons require represented gamma = 2"))
+    _ch_supported(closure.pe0) && closure.pe0 >= 0 ||
+        throw(ArgumentError("CUDA hybrid pe0 must be zero or positive normal Float64"))
+    _ch_positive("polytropic reference density n0", closure.n0)
+    return nothing
+end
+
+function _ch_model(model::_CHModel)
+    _ch_validate_closure(model.closure)
     _ch_positive("nfloor", model.nfloor)
     all(_CH._particle_stored_zero, (model.η, model.ηH, model.de2)) ||
         throw(ArgumentError("CUDA hybrid requires original η = ηH = de2 = 0"))

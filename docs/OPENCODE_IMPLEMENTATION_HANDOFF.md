@@ -203,7 +203,7 @@ CAP-004 · depends on: [P12](#p12) · owners: `src/models/cuda_hybrid.jl`, `ext/
 
 CAP-004 · depends on: [P13](#p13), [P35](#p35) · owners: `src/models/cuda_hybrid.jl`, `ext/cuda_hybrid/`, `ext/cuda_yee_em/`, `ext/metal_yee_em/`, `ext/metal_hybrid/`, `ext/HybridPlasmaPICMetalExt.jl`
 
-- **Now:** CUDA Float64 and Metal Float32 periodic D1/3V Yee EM with CIC or TSC and field-only vacuum Maxwell. Both D1 vacuum solvers support stationary PEC. CUDA also supports graded conductive damping with a device energy receipt. Metal Float32 spectral isothermal hybrid has CIC or TSC, variable intervals and optional resistive and hyper-resistive Ohm terms. [CUDA Yee EM](CUDA_YEE_ELECTROMAGNETIC.md) · [Metal Yee EM](METAL_YEE_ELECTROMAGNETIC.md) · [Metal vacuum Maxwell](METAL_MAXWELL_VACUUM.md) · [Metal hybrid](METAL_HYBRID.md)
+- **Now:** CUDA Float64 and Metal Float32 periodic D1/3V Yee EM with CIC or TSC and field-only vacuum Maxwell. Both D1 vacuum solvers support stationary PEC. CUDA also supports graded conductive damping with a device energy receipt. Resident CUDA hybrid adds quadratic polytropic electron pressure. Metal Float32 spectral isothermal hybrid has CIC or TSC, variable intervals and optional resistive and hyper-resistive Ohm terms. [CUDA Yee EM](CUDA_YEE_ELECTROMAGNETIC.md) · [Metal Yee EM](METAL_YEE_ELECTROMAGNETIC.md) · [Metal vacuum Maxwell](METAL_MAXWELL_VACUUM.md) · [Metal hybrid](METAL_HYBRID.md)
 - **Deliver:** Port each required serial family, closure and source to resident storage where valid.
 - **Close when:** Each advertised device row passes numerical, scientific, failure, restart and resource gates with declared atomic-order tolerance; host replay or import-only success does not count.
 

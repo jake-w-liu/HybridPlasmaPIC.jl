@@ -6,11 +6,15 @@ const _CHT = CUDA.CuArray{UInt32,1,CUDA.DeviceMemory}
 const _CHC = CUDA.CuArray{ComplexF64,1,CUDA.DeviceMemory}
 const _CHStatus = CUDA.CuArray{Int64,1,CUDA.DeviceMemory}
 const _CHParticle = _CH.ParticleSet{1,Float64,_CHF,_CHF,_CHF,_CHI,_CHT}
-const _CHModel = _CH.HybridModel{_CH.IsothermalElectrons{Float64}}
+const _CHModel = Union{
+    _CH.HybridModel{_CH.IsothermalElectrons{Float64}},
+    _CH.HybridModel{_CH.PolytropicElectrons{Float64}},
+}
 const _CH_POLICY = 1
 # Current payloads record the serial variable-dt leapfrog map: the kick after a
 # primed step spans last_dt/2 + dt/2.
 const _CH_INTERVAL_POLICY = :variable_leapfrog_average_kick
+const _CH_QUADRATIC_PRESSURE_POLICY = :quadratic_scaled_ratio_residual_rne
 const _CH_INDEX_LIMIT = Int(typemax(Int32)) - 2
 
 struct _CUDAHybridFields
@@ -118,16 +122,29 @@ _ch_shape_tag(::_CH.CIC) = :CIC
 _ch_shape_tag(::_CH.TSC) = :TSC
 _ch_schema(::_CH.CIC) = 3
 _ch_schema(::_CH.TSC) = 4
+_ch_schema(shape, ::_CH.IsothermalElectrons{Float64}) = _ch_schema(shape)
+_ch_schema(shape, ::_CH.PolytropicElectrons{Float64}) = _ch_schema(shape) + 2
 _ch_legacy_schema(::_CH.CIC) = 1
 _ch_legacy_schema(::_CH.TSC) = 2
 
+_ch_closure_configuration(closure::_CH.IsothermalElectrons{Float64}) = (Te = closure.Te,)
+_ch_closure_configuration(closure::_CH.PolytropicElectrons{Float64}) = (
+    pressure = (
+        policy = _CH_QUADRATIC_PRESSURE_POLICY,
+        pe0 = closure.pe0,
+        n0 = closure.n0,
+        gamma = closure.γ,
+    ),
+)
+
 function _ch_configuration(g, model, h, NB, scalars, shape = _CH.CIC())
-    return (
+    closure = _ch_closure_configuration(model.closure)
+    return (;
         n = g.n,
         L = g.L,
         dx = g.dx,
         gain = g.gain,
-        Te = model.closure.Te,
+        closure...,
         nfloor = model.nfloor,
         eta = model.η,
         etaH = model.ηH,

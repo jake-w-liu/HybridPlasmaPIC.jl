@@ -272,7 +272,55 @@ function _ch_normalize!(status, n, u, nfloor, count)
     return nothing
 end
 
-function _ch_pressure!(status, pe, ninv, n, Te, nfloor, count)
+struct _CHQuadraticPressure
+    amplitude::Float64
+    reference::Float64
+    power_offset::Int32
+end
+
+@inline function _ch_pressure_fraction(value::Float64)
+    # For a positive normal Float64 this is the exact decomposition x = f*2^e,
+    # with f in [1/2, 1). Both the CPU mirror and the device use these bits.
+    bits = reinterpret(UInt64, value)
+    fraction = reinterpret(Float64, (bits & 0x000fffffffffffff) | 0x3fe0000000000000)
+    power = ((bits >> 52) % Int32) - Int32(1022)
+    return fraction, power
+end
+
+_ch_pressure_law(closure::_CH.IsothermalElectrons{Float64}) = closure.Te
+
+function _ch_pressure_law(closure::_CH.PolytropicElectrons{Float64})
+    _ch_zero(closure.pe0) && return _CHQuadraticPressure(closure.pe0, 1.0, Int32(0))
+    amplitude, amplitude_power = _ch_pressure_fraction(closure.pe0)
+    reference, reference_power = _ch_pressure_fraction(closure.n0)
+    return _CHQuadraticPressure(amplitude, reference, amplitude_power - Int32(2) * reference_power)
+end
+
+@inline _ch_pressure_fma(::_CH._DefaultScalarOps, a, b, c) = fma(a, b, c)
+@inline _ch_pressure_fma(::_CUDARNOps, a, b, c) = CUDA.fma_rn(a, b, c)
+
+@inline function _ch_pressure_result(Te::Float64, n, ops)
+    value = _CH._isothermal_pressure_value(Te, n, ops)
+    return value, _ch_supported(value) && !_CH._deposition_product_lost(Te, n, value)
+end
+
+@inline function _ch_pressure_result(law::_CHQuadraticPressure, n, ops)
+    _ch_zero(law.amplitude) && return law.amplitude, true
+    density, density_power = _ch_pressure_fraction(n)
+    reference = law.reference
+    ratio = _CH._scalar_div(ops, density, reference)
+    # Mirror the host's first-order ratio correction on bounded mantissas.
+    # Only the final binary rescaling materializes the physical pressure.
+    residual = _ch_pressure_fma(ops, -ratio, reference, density)
+    relative = _CH._scalar_div(ops, _CH._scalar_div(ops, residual, reference), ratio)
+    square = _CH._scalar_mul(ops, ratio, ratio)
+    adjusted = _ch_pressure_fma(ops, square, _CH._scalar_mul(ops, 2.0, relative), square)
+    scaled = _CH._scalar_mul(ops, law.amplitude, adjusted)
+    value = ldexp(scaled, law.power_offset + Int32(2) * density_power)
+    return value, _ch_supported(value) && value > 0.0
+end
+
+function _ch_pressure!(status, pe, ninv, n, law, nfloor, count)
     i = _ch_index()
     if i <= count
         @inbounds begin
@@ -280,13 +328,12 @@ function _ch_pressure!(status, pe, ninv, n, Te, nfloor, count)
                 _ch_flag!(status, 6, i, 1)
                 return nothing
             end
-            pressure = _CH._isothermal_pressure_value(Te, n[i], _CUDARNOps())
-            inv = _CH._hybrid_density_inverse(n[i], Float64, _CUDARNOps())
-            if _CH._deposition_product_lost(Te, n[i], pressure) ||
-               !_ch_supported(pressure) ||
-               !_ch_supported(inv) ||
-               inv <= 0
+            ops = _CUDARNOps()
+            pressure, valid = _ch_pressure_result(law, n[i], ops)
+            inv = _CH._hybrid_density_inverse(n[i], Float64, ops)
+            if !valid || !_ch_supported(inv) || inv <= 0
                 _ch_flag!(status, 6, i, 1)
+                return nothing
             end
             pe[i], ninv[i] = pressure, inv
         end
