@@ -355,7 +355,7 @@ CAP-008 · depends on: [P29](#p29) · owners: `src/models/empic_collection.jl`, 
 
 CAP-008 · depends on: [P30](#p30), [P35](#p35), [P05](#p05), [P09](#p09), [P14](#p14) · owners: `src/models/empic_collection.jl`, `src/integrators/collisional_empic.jl`, `src/integrators/collisional_electrostatic.jl`
 
-- **Now:** Periodic EMPIC applies Coulomb scattering under synchronous, dividing and persistent schedules and at the full-time controller boundary; the integer-endpoint policy admits fixed charge sources. Reduced radiation accepts variable macro intervals. [Collisional EMPIC](COLLISIONAL_EMPIC.md)
+- **Now:** Periodic EMPIC applies Coulomb scattering under synchronous, dividing and persistent schedules and at the full-time controller boundary; the integer-endpoint policy admits fixed charge sources. Reduced radiation accepts variable macro intervals and stationary charge sources. [Collisional EMPIC](COLLISIONAL_EMPIC.md) · [Radiation](RADIATING_EMPIC.md)
 - **Deliver:** Each supported phase, current, source, impulse and work transaction across collisions, relativity, boundaries, nonmobile rows, partition and residency.
 - **Close when:** Noncommuting coupled controls and order; continuity and work across events; no partial macro or RNG commit; full pending state and rank or device restart. Removing a guard never passes.
 

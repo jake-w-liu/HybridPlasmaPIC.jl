@@ -79,7 +79,8 @@ function _validate_checkpoint_state(s, st::RadiatingEMPICStepper{D,T}) where {D,
         isequal(inner.c, st.c) &&
         isequal(inner.shape, st.shape) &&
         inner.neutrality === :require &&
-        all(inner.mobile) ||
+        isequal(inner.n0, st.background_charge) &&
+        Tuple(inner.mobile) == st.mobile ||
         throw(ArgumentError("radiating EMPIC checkpoint requires its matching relativistic model"))
     s.source_clock isa Tuple{T,Int} && isequal(s.source_clock, (inner.time, inner.step)) ||
         throw(ArgumentError("radiating EMPIC checkpoint source and field clocks differ"))

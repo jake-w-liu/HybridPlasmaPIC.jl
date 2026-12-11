@@ -59,14 +59,16 @@ returns the removed particle kinetic energy and signed momentum.
 With a full-time coupled controller, the reduced radiation derivative
 enters both projected Euler–Heun stages and the accepted Heun work rule.
 
-The model uses all-mobile CPU Float32/64 populations, standard particle
-vectors, synchronous, dividing or persistent staggered kicks or projected
-Euler–Heun on the full-time collection, zero background charge and
-`neutrality=:require`. The particle/field/source values publish together. The
+The model uses CPU Float32/64 populations with standard particle vectors and
+`neutrality=:require`. It supports synchronous, dividing and persistent
+staggered kicks or projected Euler–Heun on the full-time collection. Fixed
+populations contribute charge only and require zero stored velocity and a zero
+radiation coefficient. A fixed uniform background may supply part of the
+charge balance. The particle, field and source values publish together. The
 ledger is a mechanical drag sink. See `docs/RADIATING_EMPIC.md` for the model,
 coefficient and accounting conventions.
 """
-mutable struct RadiatingEMPICStepper{D,T,S<:EMPIC{D,T},G,SH,K<:Tuple,I<:Tuple}
+mutable struct RadiatingEMPICStepper{D,T,S<:EMPIC{D,T},G,SH,K<:Tuple,I<:Tuple,M<:Tuple}
     const inner::S
     const grid::G
     const species::Vector{_ElectrostaticHostParticle{D,T}}
@@ -74,6 +76,8 @@ mutable struct RadiatingEMPICStepper{D,T,S<:EMPIC{D,T},G,SH,K<:Tuple,I<:Tuple}
     const c::T
     const shape::SH
     const charge_rtol::T
+    const background_charge::T
+    const mobile::M
     const dt::T
     const fast_dt::T
     const n_sub::Int
@@ -93,13 +97,15 @@ mutable struct RadiatingEMPICStepper{D,T,S<:EMPIC{D,T},G,SH,K<:Tuple,I<:Tuple}
         c::T,
         shape::SH,
         charge_rtol::T,
+        background_charge::T,
+        mobile::M,
         dt::T,
         fast_dt::T,
         n_sub::Int,
         variable_dt::Bool,
         coefficients::K,
-    ) where {D,T,S<:EMPIC{D,T},G,SH,K<:Tuple,I<:Tuple}
-        return new{D,T,S,G,SH,K,I}(
+    ) where {D,T,S<:EMPIC{D,T},G,SH,K<:Tuple,I<:Tuple,M<:Tuple{Vararg{Bool}}}
+        return new{D,T,S,G,SH,K,I,M}(
             inner,
             grid,
             species,
@@ -107,6 +113,8 @@ mutable struct RadiatingEMPICStepper{D,T,S<:EMPIC{D,T},G,SH,K<:Tuple,I<:Tuple}
             c,
             shape,
             charge_rtol,
+            background_charge,
+            mobile,
             dt,
             fast_dt,
             n_sub,
@@ -130,28 +138,26 @@ function _radiating_empic_model(inner::EMPIC{D,T}) where {D,T}
     work = _empic_collection(inner)
     schedule = work.schedule
     inner.relativistic &&
-        schedule isa
-        Union{Nothing,_EMPICSpeciesSchedule,_EMPICEventSchedule,_EMPICCoupledSchedule} &&
-        all(work.mobile) ||
-        throw(ArgumentError("radiating EMPIC requires an all-mobile relativistic collection"))
-    _particle_stored_zero(inner.n0) && work.neutrality === :require ||
-        throw(ArgumentError("radiating EMPIC requires zero background and neutrality=:require"))
+        schedule isa Union{Nothing,_EMPICSpeciesSchedule,_EMPICEventSchedule,_EMPICCoupledSchedule} ||
+        throw(ArgumentError("radiating EMPIC requires a supported relativistic collection"))
+    work.neutrality === :require ||
+        throw(ArgumentError("radiating EMPIC requires neutrality=:require"))
     inner.shape isa Union{NGP,CIC,TSC} ||
         throw(ArgumentError("radiating EMPIC requires NGP, CIC or TSC"))
     _require_finite_positive_real("radiating EMPIC c", inner.c, T)
     return work
 end
 
-function _radiating_empic_coefficient(K, q, ::Type{T}) where {T}
+function _radiating_empic_coefficient(K, q, mobile::Bool, ::Type{T}) where {T}
     K isa Real && isfinite(K) && _stored_nonnegative(K) ||
         throw(ArgumentError("radiation coefficients must be finite and nonnegative"))
     value = _require_finite_nonnegative_real("radiation coefficient", K, T)
     iszero(value) &&
         !_particle_stored_zero(K) &&
         throw(ArgumentError("positive radiation coefficients must survive precision conversion"))
-    iszero(q) &&
+    (!mobile || iszero(q)) &&
         !iszero(value) &&
-        throw(ArgumentError("neutral populations require a zero radiation coefficient"))
+        throw(ArgumentError("fixed and neutral populations require a zero radiation coefficient"))
     return value
 end
 
@@ -183,8 +189,8 @@ function RadiatingEMPICStepper(
     length(radiation_coefficients) == length(species) ||
         throw(DimensionMismatch("radiating EMPIC needs one coefficient per population"))
     K = Tuple(
-        _radiating_empic_coefficient(k, ps.q, T) for
-        (k, ps) in zip(radiation_coefficients, species)
+        _radiating_empic_coefficient(k, ps.q, mobile, T) for
+        (k, ps, mobile) in zip(radiation_coefficients, species, work.mobile)
     )
     identities = Tuple((ps, nparticles(ps), ps.q, ps.m) for ps in species)
     st = RadiatingEMPICStepper(
@@ -195,6 +201,8 @@ function RadiatingEMPICStepper(
         inner.c,
         inner.shape,
         work.charge_rtol,
+        inner.n0,
+        Tuple(work.mobile),
         h,
         fast,
         inner.n_sub,
@@ -257,8 +265,13 @@ function _validate_radiating_empic_binding(
     inner.g === st.grid || throw(ArgumentError("radiating EMPIC grid is fixed"))
     work = _radiating_empic_model(inner)
     inner.n_sub == st.n_sub || throw(ArgumentError("radiating EMPIC field substep count is fixed"))
-    isequal((inner.c, inner.shape, work.charge_rtol), (st.c, st.shape, st.charge_rtol)) ||
-        throw(ArgumentError("radiating EMPIC field configuration is fixed"))
+    isequal(
+        (inner.c, inner.shape, work.charge_rtol, inner.n0),
+        (st.c, st.shape, st.charge_rtol, st.background_charge),
+    ) || throw(ArgumentError("radiating EMPIC field configuration is fixed"))
+    length(work.mobile) == length(st.mobile) &&
+        all(i -> work.mobile[i] === st.mobile[i], eachindex(work.mobile)) ||
+        throw(ArgumentError("radiating EMPIC population mobility is fixed"))
     _require_resolved_dt("radiating EMPIC dt", _require_finite_positive_real("dt", st.dt, T))
     _espic_validate_collection_type(species, st.grid)
     length(species) == length(st.species) == length(st.identities) == length(st.coefficients) ||
@@ -272,7 +285,7 @@ function _validate_radiating_empic_binding(
             throw(ArgumentError("radiating EMPIC charges and masses are fixed"))
         K = st.coefficients[i]
         K isa T || throw(ArgumentError("radiating EMPIC requires grid-precision coefficients"))
-        _radiating_empic_coefficient(K, q, T)
+        _radiating_empic_coefficient(K, q, st.mobile[i], T)
     end
     charges = if values
         _empic_collection_validate_species(inner, st.species)

@@ -1582,8 +1582,8 @@ function _ec_validate_phase(
     if coefficients !== nothing
         length(coefficients) == length(species) ||
             throw(DimensionMismatch("coupled radiation population rows differ"))
-        for (ps, K) in zip(species, coefficients)
-            _radiating_empic_coefficient(K, ps.q, eltype(es.rho_n))
+        for (ps, K, mobile) in zip(species, coefficients, es.collection.mobile)
+            _radiating_empic_coefficient(K, ps.q, mobile, eltype(es.rho_n))
         end
     end
     if initialized

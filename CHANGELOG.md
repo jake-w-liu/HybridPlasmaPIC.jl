@@ -150,6 +150,10 @@ records which capabilities have test and CI evidence, and the
 - Metal electrostatics applies a seeded velocity bath on device and records
   signed energy and momentum changes (schemas 3/4). [Metal electrostatics](docs/METAL_ELECTROSTATIC.md)
 
+- Relativistic spectral EMPIC radiation drag supports stationary charge-only
+  species and a fixed uniform background in staggered and full-time stepping
+  (checkpoint schemas 1–6). [Radiating EMPIC](docs/RADIATING_EMPIC.md)
+
 - Synchronous Coulomb–Verlet–Coulomb electrostatic PIC can retain exact
   stage work and replay the clock and latest accepted step (schema 3).
   [Collisional electrostatics](docs/COLLISIONAL_ELECTROSTATIC.md)

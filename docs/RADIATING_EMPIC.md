@@ -8,8 +8,9 @@ Requirements, checked at construction:
 
 - periodic 1D3V, 2D3V or 3D3V on the CPU, Float32 or Float64, with nearest
   rounding and gradual underflow;
-- a generic `EMPIC` collection with `relativistic=true`, all populations
-  mobile, `background_charge=0` and `neutrality=:require`;
+- a generic `EMPIC` collection with `relativistic=true` and
+  `neutrality=:require`; a fixed uniform background can supply part of the
+  charge balance;
 - ordinary `Vector` particle storage;
 - NGP, CIC or TSC shapes (the full-time controller needs CIC or TSC);
 - an inner state that has not been stepped yet.
@@ -33,10 +34,12 @@ w = E + v×B,   χ² = |w|² − (v·E/c)²,   F_rad = −K γ² χ² v
 ```
 
 `E` and `B` are the fields gathered at the particle. Put any species-dependent
-charge and mass factors for your normalization into `K`. Neutral populations
-must use `K = 0`, and a positive `K` that rounds to zero in the particle
-precision is rejected. With every `K = 0` the wrapper reproduces the bare EMPIC
-step and the ledger stays zero. A zero timestep only validates the state.
+charge and mass factors for your normalization into `K`. Neutral and fixed
+populations must use `K = 0`. Fixed populations (`mobile[i] = false`) deposit
+charge only and require zero stored velocity. Positive coefficients must
+survive conversion to the particle precision. With every `K = 0` the wrapper
+reproduces the bare EMPIC step and the ledger stays zero. A zero timestep only
+validates the state.
 
 The wrapper owns the inner state and the particles while it advances them.
 Particle, field, source clock and ledger values publish together after the
@@ -169,8 +172,10 @@ clock and the ledger. Pass `rng_seed` to `archive_run` for provenance.
 
 Restore checks:
 
-- the same configuration, ordered population counts and `q/m`, and the
-  matching fixed or variable constructor policy;
+- the same configuration, including the fixed background charge, ordered
+  population counts, `q/m`, mobility and fixed or variable constructor
+  policy. The nested collection checkpoint carries mobility and background
+  charge in all six radiation schemas;
 - schemas 1–3: the field clock matches the fixed sequence of represented
   intervals; schema 3 also checks the nested event calendar and pending kicks;
 - schemas 4–5: the saved `source_phase` (prior public clock and both exact
