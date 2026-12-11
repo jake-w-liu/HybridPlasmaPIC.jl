@@ -312,6 +312,43 @@ combined changes) separates conductor and free-row work from the electrode
 reference jump. `electrode.cumulative_work` keeps reporting physical-step
 work after removal.
 
+## Programmed corner voltages
+
+On a vacuum mesh with a conducting axis, set an `electrode_program` in the
+constructor. This 2D example raises the right plate voltage at completed
+step 8 and returns to zero at completed step 16.
+
+```julia
+program = (
+    steps = (0, 8, 16),
+    corners = ((0.0, 0.0, 0.0, 0.0),
+               (0.0, 0.1, 0.0, 0.1),
+               (0.0, 0.0, 0.0, 0.0)),
+)
+st = AdaptiveCompositeElectrostaticPIC(mesh, species; clouds, electrode_program=program)
+init!(st, species)
+```
+
+Knots are strictly increasing global step numbers beginning at zero. The
+physical clock advances by one fixed duration for each successful step.
+Identical consecutive samples leave the boundary phase and ledger intact.
+The profile is constant between knots and holds its final value beyond the
+last knot. Samples use the conducting box's corner order and must be
+constant along periodic and Neumann axes. Choose this option in place of
+fixed electrode voltages. Any prescribed Neumann data stay fixed.
+
+At a knot, the entire particle step uses the preceding profile. The
+conductor then changes voltage at the completed boundary, with particles
+held fixed for the new field solve. The step and solve publish together.
+The `boundary_transition` diagnostic distinguishes conductor and free-row
+residual work from the reference jump. The `electrode` diagnostic separately
+retains accumulated physical-step work, including through zero-voltage
+intervals. Regrids preserve the active knot and global clock.
+
+Schema 22 binds the canonical program and replays the latest boundary and
+regrid witnesses. Construct a fresh restore target with the same program.
+The saved step selects its active profile for raw and archive restore.
+
 ## Piecewise-constant relative permittivity
 
 `permittivity` accepts a positive finite scalar, a tuple of diagonal
@@ -388,15 +425,16 @@ write raw files and `archive_run(path, st, species; ...)` /
 `load_archive!(st, species, path)` write checksummed archives. Saved state is
 the policies, current topology, particles, `phi`, phase, ledgers and any
 history needed for replay; derived geometry and solver scratch are rebuilt.
-The restore target must be constructed with the final boundary and material
-profiles. The table lists the schemas written for each configuration. Restore
+The restore target uses the final boundary and material profiles for manual
+changes, or the matching program for scheduled electrodes. Restore
 validates the recorded schema against the target, including the schema-specific
 checks for earlier supported payloads. Cross-Julia bitwise portability is not
 guaranteed.
 
 The kind is chosen by `_ace_checkpoint_kind` in
-`src/io/adaptive_composite_electrostatic_checkpoint.jl`. Completed-state
-histories (10–19) take precedence; otherwise the first match in the order
+`src/io/adaptive_composite_electrostatic_checkpoint.jl`. Programmed electrodes
+use schema 22 at every phase. Completed-state histories (10–19) take
+precedence for other configurations. Otherwise the first match in the order
 20, 9, 8, 7, 6, 5, 4, 3, 2, then 1 applies.
 
 | Schema | Kind | State |
@@ -422,6 +460,7 @@ histories (10–19) take precedence; otherwise the first match in the order
 | 19 | `:witnessed_regrid_adaptive_composite_es` | Latest ordinary regrid before any profile change |
 | 20 | `:harmonic_adaptive_composite_es` | Prescribed harmonic field |
 | 21 | `:profiled_harmonic_adaptive_composite_es` | Time-profiled prescribed harmonic field |
+| 22 | `:programmed_electrode_adaptive_composite_es` | Corner voltage program and completed-step transitions |
 
 Transition histories keep the latest transition, latest regrid and last
 physical step as replayable witnesses; older exchanges are folded into exact

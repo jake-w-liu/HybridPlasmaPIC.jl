@@ -58,6 +58,11 @@ struct _AdaptiveCompositePhysical{D,T<:Union{Float32,Float64}}
     last_electrode_work::_CompositeQ
     prior_work_phi::Union{Nothing,Vector{T}}
 end
+struct _ACEElectrodeProgram{N,T}
+    steps::Tuple{Vararg{Int}}
+    corners::Tuple{Vararg{NTuple{N,T}}}
+end
+
 mutable struct AdaptiveCompositeElectrostaticPIC{D,T<:Union{Float32,Float64},S,B,F}
     mesh::CartesianAMRHierarchy{D,T}
     phi::Vector{T}
@@ -83,6 +88,7 @@ mutable struct AdaptiveCompositeElectrostaticPIC{D,T<:Union{Float32,Float64},S,B
     periodic_neutrality::Symbol
     const electrode_gradient::NTuple{D,T}
     electrode_corners::Union{Nothing,NTuple{4,T},NTuple{8,T}}
+    const electrode_program::Union{Nothing,_ACEElectrodeProgram{4,T},_ACEElectrodeProgram{8,T}}
     neumann_flux::Union{Nothing,NTuple{D,NTuple{2,_AcqNeumannFaceFlux}}}
     _material::Union{Nothing,_AcqMaterialRegions{D}}
     _initial_electrode_voltage_energy::_CompositeQ
@@ -130,6 +136,7 @@ mutable struct AdaptiveCompositeElectrostaticPIC{D,T<:Union{Float32,Float64},S,B
         periodic_neutrality::Symbol,
         electrode_gradient::NTuple{D,T},
         electrode_corners::Union{Nothing,NTuple{4,T},NTuple{8,T}},
+        electrode_program::Union{Nothing,_ACEElectrodeProgram{4,T},_ACEElectrodeProgram{8,T}},
         neumann_flux::Union{Nothing,NTuple{D,NTuple{2,_AcqNeumannFaceFlux}}},
         _material::Union{Nothing,_AcqMaterialRegions{D}},
         _initial_electrode_voltage_energy::_CompositeQ,
@@ -168,6 +175,7 @@ mutable struct AdaptiveCompositeElectrostaticPIC{D,T<:Union{Float32,Float64},S,B
             periodic_neutrality,
             electrode_gradient,
             electrode_corners,
+            electrode_program,
             neumann_flux,
             _material,
             _initial_electrode_voltage_energy,
@@ -276,14 +284,20 @@ function _ace_harmonic_path_work(st, species, transport, report::AdaptiveComposi
     return _ace_harmonic_path_work(st, species, transport, interval.mean)
 end
 
-function _ace_harmonic_fixed_boundaries(st)
+function _ace_check_manual_boundary_change(st)
+    st.electrode_program === nothing ||
+        throw(ArgumentError("adaptive composite electrode program fixes its boundary and material profiles"))
     _ace_harmonic_active(st) && throw(
         ArgumentError("prescribed harmonic field requires fixed vacuum homogeneous boundaries"),
     )
     return nothing
 end
 
-function _ace_corner_configuration(mesh::CartesianAMRHierarchy{D,T}, values) where {D,T}
+function _ace_corner_configuration(
+    mesh::CartesianAMRHierarchy{D,T},
+    values;
+    explicit_zero::Bool = false,
+) where {D,T}
     values === nothing && return nothing
     count = 1 << D
     values isa NTuple{count,Real} ||
@@ -311,10 +325,56 @@ function _ace_corner_configuration(mesh::CartesianAMRHierarchy{D,T}, values) whe
             )
         iszero(value) ? zero(T) : value
     end
-    all(iszero, corners) && return nothing
+    !explicit_zero && all(iszero, corners) && return nothing
     _camr_has_gauge(mesh) &&
         throw(ArgumentError("adaptive composite electrode voltage requires a conducting axis"))
     return corners
+end
+
+function _ace_electrode_program(mesh::CartesianAMRHierarchy{D,T}, input) where {D,T}
+    input === nothing && return nothing
+    input isa NamedTuple && length(input) == 2 && haskey(input, :steps) && haskey(input, :corners) ||
+        throw(ArgumentError("adaptive composite electrode program requires steps and corner profiles"))
+    input.steps isa Union{Tuple,AbstractVector} && input.corners isa Union{Tuple,AbstractVector} &&
+        length(input.steps) == length(input.corners) && !isempty(input.steps) ||
+        throw(ArgumentError("adaptive composite program needs matched nonempty steps and profiles"))
+    steps = map(Tuple(input.steps)) do step
+        step isa Integer && !(step isa Bool) && 0 <= step <= typemax(Int) ||
+            throw(ArgumentError("adaptive composite electrode knots require nonnegative Int steps"))
+        return Int(step)
+    end
+    first(steps) == 0 && all(i -> steps[i] > steps[i-1], 2:length(steps)) ||
+        throw(ArgumentError("adaptive composite electrode steps must increase strictly from zero"))
+    corners = map(Tuple(input.corners)) do profile
+        profile === nothing &&
+            throw(ArgumentError("adaptive composite electrode knots require explicit corner voltages"))
+        return _ace_corner_configuration(mesh, profile; explicit_zero = true)
+    end
+    # Identical samples leave the original phase and boundary ledger intact.
+    indices = Tuple(findall(i -> i == 1 || !isequal(corners[i], corners[i-1]), eachindex(corners)))
+    return _ACEElectrodeProgram{1 << D,T}(
+        map(i -> steps[i], indices),
+        map(i -> corners[i], indices),
+    )
+end
+
+function _ace_electrode_program_index(program::_ACEElectrodeProgram, step)
+    lo, hi = 1, length(program.steps)
+    while lo < hi
+        mid = lo + cld(hi - lo, 2)
+        if program.steps[mid] <= step
+            lo = mid
+        else
+            hi = mid - 1
+        end
+    end
+    return lo
+end
+
+function _ace_program_corners(st, step)
+    program = st.electrode_program
+    program === nothing && return st.electrode_corners
+    return program.corners[_ace_electrode_program_index(program, step)]
 end
 
 function _ace_neumann_density(value)
@@ -485,6 +545,15 @@ function _ace_configuration(
             ),
         )
     end
+    program = st.electrode_program
+    program === nothing || return merge(
+        base,
+        (
+            electrode = :completed_step_multiaffine_dirichlet_program_v1,
+            electrode_steps = program.steps,
+            electrode_samples = program.corners,
+        ),
+    )
     _ace_electrode_active(st, corners) || return base
     corners === nothing || return merge(
         base,
@@ -1154,6 +1223,52 @@ function _ace_retained_history(phase, history)
     return 0 < phase.step == transition.before.global_step ? transition.before : nothing
 end
 
+function _ace_electrode_program_phase(st, phase, history, flux, corners)
+    program = st.electrode_program
+    program === nothing && return nothing
+    index = _ace_electrode_program_index(program, phase.step)
+    isequal(corners, program.corners[index]) &&
+        isequal(flux, st.neumann_flux) &&
+        _ace_single_boundary_transition(phase) === nothing &&
+        !haskey(phase, :material_transition) ||
+        throw(ArgumentError("adaptive composite active electrode program profile differs"))
+    series = _ace_series(phase)
+    if index == 1
+        series === nothing ||
+            throw(ArgumentError("adaptive composite electrode program has an early transition"))
+    else
+        series !== nothing && !_ace_material_series(series) && _ace_composed_series(series) &&
+            series.count == index - 1 &&
+            series.latest.step == program.steps[index] &&
+            isequal(series.latest.before_corners, program.corners[index-1]) &&
+            isequal(series.latest.after_corners, corners) &&
+            isequal(series.latest.before_flux, flux) &&
+            isequal(series.latest.after_flux, flux) &&
+            iszero(series.prefix.neumann_work) &&
+            iszero(series.latest.report.neumann_work) ||
+            throw(ArgumentError("adaptive composite electrode transition differs from its program"))
+        if history !== nothing
+            prior_index = _ace_electrode_program_index(program, phase.step - 1)
+            history.transition_count == prior_index - 1 &&
+                isequal(history.electrode_corners, program.corners[prior_index]) &&
+                isequal(history.neumann_flux, flux) ||
+                throw(ArgumentError("adaptive composite retained drift uses the wrong electrode knot"))
+        end
+    end
+    if phase.regrid_count > 0
+        r = phase.last_regrid_report
+        before_index = _ace_electrode_program_index(program, r.step)
+        witness = series === nothing ? get(phase, :regrid_witness, nothing) : series.regrid
+        witness !== nothing &&
+            witness.before !== nothing &&
+            witness.transition_count == before_index - 1 &&
+            isequal(witness.corners, program.corners[before_index]) &&
+            isequal(witness.flux, flux) ||
+            throw(ArgumentError("adaptive composite remesh uses the wrong electrode knot"))
+    end
+    return nothing
+end
+
 function _ace_phase_check(
     st::AdaptiveCompositeElectrostaticPIC{D,T},
     state,
@@ -1314,6 +1429,7 @@ function _ace_phase_check(
         _ace_regrid_report_check(st, state, phase, flux)
         witness === nothing || _ace_regrid_witness_phase(witness, state, phase)
     end
+    _ace_electrode_program_phase(st, phase, history, flux, corners)
     return nothing
 end
 function _ace_ready(st::AdaptiveCompositeElectrostaticPIC{D,T}, species::AbstractVector) where {D,T}
@@ -1396,7 +1512,7 @@ function _ace_publish!(
 end
 """
     AdaptiveCompositeElectrostaticPIC(mesh, species; clouds, permittivity, neumann_flux,
-                                      electrode_gradient, electrode_corners,
+                                      electrode_gradient, electrode_corners, electrode_program,
                                       harmonic_field, ...)
 
 Coupled 2D3V/3D3V PIC with fixed tensor clouds and per-axis grounded, periodic
@@ -1411,7 +1527,11 @@ The optional `electrode_gradient` sets the
 constant gradient of an affine Dirichlet voltage on the conducting faces.
 Alternatively, `electrode_corners` sets the fixed corner voltages of a
 multi-affine profile, with the first coordinate varying fastest. The voltage
-must be constant along each periodic or Neumann axis. With no conducting faces,
+must be constant along each periodic or Neumann axis. With conducting faces
+and vacuum permittivity, use `electrode_program=(steps=..., corners=...)` to
+change the profile at completed global steps, beginning with step zero. Each
+transition follows both particle kicks and holds particles fixed during the
+new conductor solve. With no conducting faces,
 `periodic_neutrality` selects exact compatibility between total volume charge
 and outward displacement, or an explicit compensating uniform background.
 On such a box, `harmonic_field` prescribes a uniform electric field
@@ -1434,6 +1554,7 @@ function AdaptiveCompositeElectrostaticPIC(
     periodic_neutrality::Symbol = :require,
     electrode_gradient = ntuple(_ -> zero(T), D),
     electrode_corners = nothing,
+    electrode_program = nothing,
     permittivity = nothing,
     neumann_flux = nothing,
     harmonic_field = nothing,
@@ -1483,7 +1604,11 @@ function AdaptiveCompositeElectrostaticPIC(
     electrode_corners !== nothing &&
         any(!iszero, gradient) &&
         throw(ArgumentError("choose either adaptive composite electrode slopes or corner voltages"))
-    corners = _ace_corner_configuration(mesh, electrode_corners)
+    program = _ace_electrode_program(mesh, electrode_program)
+    program === nothing || (electrode_corners === nothing && all(iszero, gradient)) ||
+        throw(ArgumentError("adaptive composite electrode program replaces fixed electrode voltages"))
+    corners = program === nothing ? _ace_corner_configuration(mesh, electrode_corners) :
+              first(program.corners)
     flux = _ace_neumann_configuration(mesh, neumann_flux)
     _ace_populations(species, Val(D), T)
     factors = Tuple(_validated_charge_mass(ps) for ps in species)
@@ -1492,6 +1617,8 @@ function AdaptiveCompositeElectrostaticPIC(
     owned = _camr_rebuild(mesh)
     material = _acq_material_regions(owned, permittivity)
     harmonic = _ace_harmonic_configuration(mesh, harmonic_field, T)
+    program === nothing || (material === nothing && !_ace_harmonic_active(harmonic)) ||
+        throw(ArgumentError("adaptive composite electrode program requires vacuum and no harmonic drive"))
     if _ace_harmonic_active(harmonic)
         material === nothing ||
             throw(ArgumentError("prescribed harmonic field requires vacuum relative permittivity"))
@@ -1533,6 +1660,7 @@ function AdaptiveCompositeElectrostaticPIC(
         periodic_neutrality,
         gradient,
         corners,
+        program,
         flux,
         material,
         z,
@@ -1557,7 +1685,9 @@ function init!(st::AdaptiveCompositeElectrostaticPIC{D,T}, species::AbstractVect
         _ace_storage(st, species; binding = false, counts = false)
         _ace_values(st.mesh, species, st._factors)
         private = _ace_copy(species, Val(D), T)
-        state, _ = _ace_physical(st, st.mesh, private)
+        corners = _ace_program_corners(st, 0)
+        operator = _ace_operator(st, st.mesh; corners)
+        state, _ = _ace_physical(st, st.mesh, private; operator)
         z = zero(_CompositeQ)
         phase = (
             time = zero(T),
@@ -1580,8 +1710,9 @@ function init!(st::AdaptiveCompositeElectrostaticPIC{D,T}, species::AbstractVect
         owners, components, counts = _ElectrostaticHostParticle{D,T}[ps for ps in species],
         Tuple[_sce_particle_arrays(ps) for ps in species],
         Int[length(ps.weight) for ps in species]
-        _ace_phase_check(st, state, nothing, phase)
+        _ace_phase_check(st, state, nothing, phase; corners)
         _ace_prepared(st, state, species, phi, nothing)
+        st.electrode_corners = corners
         return _ace_publish!(st, state, phi, owners, components, counts, nothing, phase)
     finally
         _ace_release(st)
@@ -1758,8 +1889,10 @@ function step!(
             electrode_work,
             _ace_retains_work_field(st) ? copy(old.phi) : nothing,
         )
+        corners = _ace_program_corners(st, count)
+        changing_voltage = !isequal(corners, st.electrode_corners)
         phase = merge(
-            _ace_phase(st),
+            _ace_phase(st; include_transition = !changing_voltage),
             (
                 time = time,
                 step = count,
@@ -1771,28 +1904,78 @@ function step!(
             ),
         )
         phase = _ace_with_harmonic_phase(st, phase, st._harmonic_work + hw)
-        phi = copy(state.phi)
         _ace_physical_values(st, state, newsource)
-        _ace_phase_check(st, state, nothing, phase; source = newsource, prior_source = oldsource)
-        _ace_prepared(st, state, species, phi, nothing)
+        history = series = nothing
+        if changing_voltage
+            state, newsource, history, series =
+                _ace_prepare_program_knot(st, state, newsource, phase, corners)
+            phase = merge(
+                phase,
+                (epoch_start_time = time, epoch_start_step = count, neumann_series = series),
+            )
+        end
+        phi = copy(state.phi)
+        _ace_phase_check(
+            st, state, history, phase;
+            source = newsource,
+            prior_source = oldsource,
+            corners,
+        )
+        _ace_prepared(st, state, species, phi, history; series)
         for (public, prepared) in zip(species, private)
             foreach(copyto!, public.x, prepared.x)
             foreach(copyto!, public.v, prepared.v)
         end
-        return _ace_publish!(st, state, phi, st._owners, st._components, st._counts, nothing, phase)
+        st.electrode_corners = corners
+        return _ace_publish!(st, state, phi, st._owners, st._components, st._counts, history, phase)
     finally
         _ace_release(st)
     end
 end
-function _ace_physical_history(st, state)
+function _ace_physical_history(st, state, phase = st)
     return (
-        epoch_start_time = st.epoch_start_time,
-        epoch_start_step = st.epoch_start_step,
-        global_time = st.time,
-        global_step = st.step,
-        last_dt = st.last_dt,
+        epoch_start_time = phase.epoch_start_time,
+        epoch_start_step = phase.epoch_start_step,
+        global_time = phase.time,
+        global_step = phase.step,
+        last_dt = phase.last_dt,
         state = _ace_physical_payload(state, st),
     )
+end
+
+function _ace_prepare_program_knot(st, endpoint, endpoint_source, phase, corners)
+    flux, before_corners = st.neumann_flux, st.electrode_corners
+    operator = _ace_operator(st, endpoint.mesh, flux; corners)
+    state, source = _ace_physical(st, endpoint.mesh, endpoint.species; flux, operator)
+    source.total == endpoint_source.total ||
+        throw(ArgumentError("adaptive composite electrode knot changed its volume source"))
+    _ace_physical_values(st, state, source; flux, corners)
+    count = _ace_boundary_count(st)
+    latest = (
+        time = phase.time,
+        step = phase.step,
+        last_dt = phase.last_dt,
+        regrid_count = phase.regrid_count,
+        before_flux = deepcopy(flux),
+        after_flux = deepcopy(flux),
+        before = _ace_physical_payload(endpoint, st; step_receipt = false),
+        after_phi = copy(state.phi),
+        after_solve_report = deepcopy(state.solve_report),
+        report = _ace_boundary_work(endpoint, operator, state.phi, source; composed = true),
+        before_corners = before_corners,
+        after_corners = corners,
+    )
+    series = (
+        count = Base.checked_add(count, 1),
+        prefix = _ace_series_prefix(st),
+        latest = latest,
+        regrid = _ace_series_regrid(st, count, true),
+    )
+    history = merge(
+        _ace_physical_history(st, endpoint, phase),
+        (neumann_flux = deepcopy(flux), transition_count = count, electrode_corners = before_corners),
+    )
+    return state, source, history, series
 end
 
 function _ace_neumann_change(st, mesh, before, after; corners = st.electrode_corners)
@@ -2027,7 +2210,7 @@ function set_neumann_flux!(
         oldsource = _ace_ready(st, species)
         profile = _ace_neumann_configuration(st.mesh, flux)
         isequal(profile, st.neumann_flux) && return st
-        _ace_harmonic_fixed_boundaries(st)
+        _ace_check_manual_boundary_change(st)
         return _ace_set_boundary_series!(st, species, oldsource, profile, st.electrode_corners)
     finally
         _ace_release(st)
@@ -2118,6 +2301,7 @@ function set_electrode_corners!(
         previous = st.electrode_corners
         profile = _ace_corner_configuration(st.mesh, corners)
         isequal(profile, previous) && return st
+        _ace_check_manual_boundary_change(st)
         if _ace_crosses_corner_fallback(previous, profile) || _ace_has_material_history(st)
             return _ace_set_profile_series!(
                 st,
@@ -2192,7 +2376,7 @@ function set_electrostatic_boundary_profiles!(
             permittivity === nothing ? st._material : _acq_material_regions(st.mesh, permittivity)
         same_material = isequal(material, st._material)
         same_flux && same_corners && same_material && return st
-        _ace_harmonic_fixed_boundaries(st)
+        _ace_check_manual_boundary_change(st)
         if _ace_crosses_corner_fallback(st.electrode_corners, next_corners) ||
            !same_material ||
            _ace_has_material_history(st)

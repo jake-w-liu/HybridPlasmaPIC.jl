@@ -29,6 +29,7 @@ function _ace_checkpoint_boundary(st)
     return st._regrid_witness === nothing ? :static : :static_regrid
 end
 function _ace_checkpoint_kind(st, mode = _ace_checkpoint_boundary(st))
+    st.electrode_program === nothing || return :programmed_electrode_adaptive_composite_es
     mode === :static_regrid && return :witnessed_regrid_adaptive_composite_es
     mode === :corner_profile_series && return :corner_profile_series_adaptive_composite_es
     mode === :vacuum_profile_series &&
@@ -55,6 +56,7 @@ function _ace_checkpoint_kind(st, mode = _ace_checkpoint_boundary(st))
     return :adaptive_composite_es
 end
 function _ace_checkpoint_version(st, mode = _ace_checkpoint_boundary(st))
+    st.electrode_program === nothing || return 22
     mode === :static_regrid && return 19
     mode === :corner_profile_series && return 18
     mode === :vacuum_profile_series && return 17
@@ -543,7 +545,8 @@ end
 
 function _ace_saved_corners(st, corners)
     _ace_saved_corner_type(st, corners)
-    isequal(_ace_corner_configuration(st.mesh, corners), corners) ||
+    explicit_zero = st.electrode_program !== nothing
+    isequal(_ace_corner_configuration(st.mesh, corners; explicit_zero), corners) ||
         throw(ArgumentError("adaptive composite boundary history has noncanonical corners"))
     return corners
 end
@@ -587,7 +590,7 @@ function _ace_regrid_witness_arrays(witness, st)
     _ace_corner_fallback_supported(st) &&
         witness.transition_count === 0 &&
         isequal(flux, st.neumann_flux) &&
-        isequal(corners, st.electrode_corners) &&
+        isequal(corners, _ace_program_corners(st, 0)) &&
         isequal(material, get(st._configuration, :dielectric_regions, nothing)) || throw(
         ArgumentError("adaptive composite original remesh profiles differ from their static phase"),
     )
@@ -813,7 +816,8 @@ function _ace_replay_series_regrid(st, current, phase, series, latest_before)
         flux,
         corners,
         material;
-        check_solve = _ace_material_series(series) || iszero(regrid.transition_count),
+        check_solve = st.electrode_program !== nothing ||
+                      _ace_material_series(series) || iszero(regrid.transition_count),
     )
     latest = series.latest
     if direct_predecessor
@@ -870,6 +874,10 @@ function _ace_replay_neumann_series(st, current, phase, history)
     end
     source = _ace_source(st, mesh, before.species, flux)
     phi = _ace_replay_series_field(st, latest, mesh, operator, source)
+    if st.electrode_program !== nothing
+        _ace_material_check_original_solve(st, before.operator, before.phi, before.solve_report, source)
+        _ace_material_check_original_solve(st, operator, phi, latest.after_solve_report, source)
+    end
     isequal(latest.report, _ace_boundary_work(before, operator, phi, source; composed)) ||
         throw(ArgumentError("adaptive composite Neumann series work differs from replay"))
     if latest.regrid_count == phase.regrid_count
@@ -939,7 +947,8 @@ function _ace_checkpoint_data(saved, st::AdaptiveCompositeElectrostaticPIC)
     elseif saved isa NamedTuple && haskey(saved, :electrode_transition)
         :voltage
     elseif saved isa NamedTuple && haskey(saved, :neumann_series)
-        get(saved, :schema_version, nothing) === 13 ? :boundary_series : :series
+        schema = get(saved, :schema_version, nothing)
+        schema === 13 || schema === 22 ? :boundary_series : :series
     elseif saved isa NamedTuple && haskey(saved, :neumann_transition)
         :single
     elseif saved isa NamedTuple && haskey(saved, :regrid_witness)
@@ -960,7 +969,13 @@ function _ace_checkpoint_data(saved, st::AdaptiveCompositeElectrostaticPIC)
             "unsupported adaptive composite checkpoint family/schema/phase/configuration",
         ),
     )
-    incoming = _ace_payload_arrays(saved.current, st)
+    if st.electrode_program !== nothing
+        mode in (:static, :static_regrid, :boundary_series) &&
+            saved.step isa Int && saved.step >= 0 ||
+            throw(ArgumentError("adaptive composite electrode program checkpoint phase differs"))
+    end
+    corners = _ace_program_corners(st, saved.step)
+    incoming = _ace_payload_arrays(saved.current, st; corners)
     series_mode = mode in (:series, :boundary_series)
     fallback = mode === :corner_profile_series
     vacuum = mode === :vacuum_profile_series
@@ -1012,12 +1027,12 @@ function _ace_checkpoint_data(saved, st::AdaptiveCompositeElectrostaticPIC)
             ),
         )
     end
-    current = _ace_prepare_payload(st, saved.current)
+    current = _ace_prepare_payload(st, saved.current; corners)
     phase = NamedTuple{phase_fields}(Tuple(getproperty(saved, name) for name in phase_fields))
     mode === :single && _ace_replay_neumann_transition(st, current, phase)
     mode === :voltage && _ace_replay_electrode_transition(st, current, phase)
     mode === :material && _ace_replay_material_transition(st, current, phase)
-    _ace_phase_check(st, current, saved.history, phase)
+    _ace_phase_check(st, current, saved.history, phase; corners)
     mode === :static_regrid && _ace_replay_static_regrid(st, phase, saved.regrid_witness)
     series_mode && _ace_replay_neumann_series(st, current, phase, saved.history)
     material_series && _ace_replay_material_series(st, current, phase, saved.history)
@@ -1095,6 +1110,7 @@ function _ace_restore_locked!(
         _publish_particle_replacement!(destination, replacement)
         destination.q, destination.m = replacement.q, replacement.m
     end
+    st.electrode_corners = _ace_program_corners(st, phase.step)
     return _ace_publish!(st, current, public_phi, owners, components, counts, history, phase)
 end
 function _restore_checkpoint_state!(
@@ -1136,6 +1152,8 @@ function load_checkpoint!(
 end
 function _ace_boundary_description(st::AdaptiveCompositeElectrostaticPIC)
     mesh = st.mesh
+    st.electrode_program === nothing ||
+        return "Cartesian electrode voltage program at completed global steps"
     if st.harmonic_field isa _ACEHarmonicProfile
         return "time-profiled uniform harmonic electric field with path work; periodic axes $(mesh.periodic_axes), Neumann axes $(mesh.neumann_axes)"
     end

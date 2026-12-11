@@ -274,7 +274,7 @@ function set_dielectric_permittivity!(
         oldsource = _ace_ready(st, species)
         material = _acq_material_regions(st.mesh, permittivity)
         isequal(material, st._material) && return st
-        _ace_harmonic_fixed_boundaries(st)
+        _ace_check_manual_boundary_change(st)
         retained = _ace_has_material_history(st)
         if st._material === nothing ||
            material === nothing ||
