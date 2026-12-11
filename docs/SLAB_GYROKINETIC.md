@@ -2,10 +2,10 @@
 
 `SlabGyrokineticPIC` evolves full-f gyrocentre populations and a
 self-consistent potential in a 3D periodic Cartesian box. It is serial CPU only.
-Options add static mirror guide fields, a local perpendicular polarization
-operator, kinetic electrons, a reduced electromagnetic (parallel vector
-potential) slab, pitch-angle scattering and several gyrocentre pair-collision
-laws. Toroidal geometry, nonlinear polarization, AMR, MPI and device execution
+Options add static mirror guide fields, local perpendicular and Maxwellian
+finite-Larmor-radius polarization, kinetic electrons, a reduced
+electromagnetic slab with parallel vector potential, pitch-angle scattering
+and several gyrocentre pair-collision laws. Toroidal geometry, nonlinear polarization, AMR, MPI and device execution
 are not supported.
 
 `GyrocentreSet{T}(N; q, m)` holds fields `X` (three vectors), `vpar`, `mu`
@@ -75,7 +75,7 @@ Fixed-radius gyro-rings deposit gyroaveraged charge with TSC and interpolate
 the same potential. The force differentiates that interpolated basis; it is
 not a TSC gather of a separately differentiated spectral field.
 
-With adiabatic electrons the field equation is
+With reference polarization and adiabatic electrons the field equation is
 
 ```
 chi*(-Delta_perp) phi + alpha*P(phi) = Pi0(rho_gc)
@@ -198,6 +198,40 @@ normalized CG (at most twice the node count), then checks a fresh residual from
 the original rows against `field_atol + field_rtol*source_norm`. The default
 `polarization=:reference` keeps the full-k Fourier operator.
 
+### Maxwellian finite-Larmor-radius polarization
+
+In a uniform electrostatic slab, use `polarization=:maxwellian_flr` and
+`polarization_temperatures` in population order. Each temperature is a
+positive reference energy in the same units as `Te`.
+
+```julia
+simulation = SlabGyrokineticPIC(g, [population]; B0=1, Te=1,
+    polarization=:maxwellian_flr, polarization_temperatures=(0.4,))
+```
+
+This option replaces `chi*k_perp²` in the Fourier field equation by
+
+```
+P_FLR(k_perp) = sum_s[(q_s²*n0_s/T_s)*(1 - Γ₀(b_s))]
+b_s          = k_perp²*m_s*T_s/(q_s²*B0²)
+Γ₀(b)        = exp(-b)*I₀(b)
+```
+
+Here `n0_s` is the population's fixed represented number divided by the box
+volume. `I₀` is the modified Bessel function of order zero. The small-`b`
+limit recovers the homogeneous long-wavelength coefficient. The fixed
+Maxwellian susceptibility is independent of the evolving marker moments. See
+[the gyrokinetic quasineutrality operator, Eq. 2.12](https://www.cambridge.org/core/journals/journal-of-plasma-physics/article/energetic-bounds-on-gyrokinetic-instabilities-part-1-fundamentals/B8C335991FAC854BD7B76D2B225B4755).
+
+The Bessel complement uses a small-argument series, a scaled positive
+series, and a large-argument expansion, with Float64 arithmetic. The
+perpendicular coefficients are cached once, reused across parallel modes,
+and shared by the solve, the fresh residual and the quadratic polarization
+energy. The modified adiabatic response or the kinetic-electron vacuum term
+still supplies the purely parallel modes. The potential DC stays zero.
+Diagnostics and schema 21 checkpoints record the reference temperatures.
+Kinetic-electron configurations include the electron population in the sum.
+
 ## Kinetic electrons with finite vacuum permittivity
 
 Pass a positive `permittivity` and omit `Te` to evolve electrons as gyrocentres.
@@ -266,7 +300,8 @@ counts, represented kinetic rounding, parallel momentum change and
 
 A positive `pair_collision_rate` with an explicit `collision_rng::Xoshiro`
 enables cell-local pair collisions in the electrostatic slab, with either
-electron model and either polarization. Only one collision policy (pitch or
+electron model and any electrostatic polarization admitted by the guide.
+Only one collision policy (pitch or
 pairs) can be active. Options:
 
 | Keyword | Values |
@@ -463,6 +498,7 @@ configuration:
 | 17 / 18 | Fixed-ring parallel exchange, equal / weighted |
 | 19 | Mirror thermal pairs (planar or full-vector) |
 | 20 | Planar or full-vector mirror with nondefault modes or phases |
+| 21 | Uniform electrostatic Maxwellian FLR polarization, with either electron model and optional collisions |
 
 A checkpoint stores every population, `phi`, `rho_gc`, the clock, last report
 and the fixed configuration (plus `A∥`, canonical velocities and receipts for
@@ -499,7 +535,9 @@ Mirror bounce, local perpendicular polarization, kinetic electrons, the
 electromagnetic slab and the other pair laws have no focused physics tests yet
 (the thermal-pair test only checks that the default mirror law selects schema
 10 or 14). Independent harmonic guides still need seam, polarization and
-schema 20 continuation checks. Open physics work includes kinetic dispersion
+schema 20 continuation checks. Maxwellian FLR awaits independent Bessel,
+modal and energy references and schema 21 continuation checks. Open physics
+work includes kinetic dispersion
 and finite-Larmor Alfvén references, RK
 truncation-order and refinement studies, independent-code comparison (e.g.
 GX), unequal finite-Larmor ring rows, nonlinear polarization, toroidal

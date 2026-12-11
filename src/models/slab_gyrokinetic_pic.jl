@@ -79,6 +79,11 @@ end
 
 const _SlabPitchQ = Rational{BigInt}
 
+struct _SlabMaxwellianFLR{T}
+    temperatures::Tuple{Vararg{T}}
+    symbol::Matrix{_SlabPitchQ}
+end
+
 struct _SlabPitchReport
     scattered::NTuple{2,Int}
     kinetic_rounding::_SlabPitchQ
@@ -285,6 +290,9 @@ the reduced electromagnetic problem. Its constant-guide policy uses paired
 polarization and evolves canonical parallel momentum internally.
 The default electrostatic field response uses homogeneous reference polarization.
 `polarization=:local_perpendicular` uses a conservative local perpendicular tensor.
+`polarization=:maxwellian_flr` takes one positive reference energy per population
+in `polarization_temperatures` and uses the Maxwellian Bessel response in a
+uniform electrostatic slab.
 See `docs/SLAB_GYROKINETIC.md` for units, nullspace and acceptance limitations.
 """
 mutable struct SlabGyrokineticPIC{T,G,C,P}
@@ -322,6 +330,7 @@ mutable struct SlabGyrokineticPIC{T,G,C,P}
         _SlabGyroPolarization{T,_SlabPolarizationRow},
         _SlabGyroPolarization{T,_SlabVectorPolarizationRow},
     }
+    const flr::Union{Nothing,_SlabMaxwellianFLR{T}}
     initialized::Bool
     time::T
     step::Int
@@ -364,6 +373,7 @@ mutable struct SlabGyrokineticPIC{T,G,C,P}
             _SlabGyroPolarization{T,_SlabPolarizationRow},
             _SlabGyroPolarization{T,_SlabVectorPolarizationRow},
         },
+        flr::Union{Nothing,_SlabMaxwellianFLR{T}},
         initialized::Bool,
         time::T,
         step::Int,
@@ -402,6 +412,7 @@ mutable struct SlabGyrokineticPIC{T,G,C,P}
             electromagnetic,
             mirror,
             polarization,
+            flr,
             initialized,
             time,
             step,
@@ -489,6 +500,7 @@ function _sg_storage_arrays(st)
         append!(arrays, st.mirror.rings)
     end
     st.polarization === nothing || append!(arrays, _sg_polarization_arrays(st.polarization))
+    st.flr === nothing || push!(arrays, st.flr.symbol)
     append!(arrays, _sg_em_arrays(st.electromagnetic))
     append!(
         arrays,
@@ -547,6 +559,10 @@ function _sg_geometry(st)
             throw(DimensionMismatch("gyrokinetic mirror ring cache must match the fixed inventory"))
     end
     st.polarization === nothing || _validate_sg_polarization(st)
+    if st.flr !== nothing
+        size(st.flr.symbol) == (st.g.n[1], st.g.n[2]) && length(st.flr.temperatures) == N ||
+            throw(DimensionMismatch("gyrokinetic Maxwellian polarization geometry changed"))
+    end
     st.electromagnetic === nothing || _sg_em_geometry(st.electromagnetic, st)
     all(
         a -> length(a) == N,
@@ -698,6 +714,7 @@ function SlabGyrokineticPIC(
     ampere_atol::Real = zero(T),
     electromagnetic_gyroaverage::Symbol = :finite_larmor,
     polarization::Symbol = permeability === nothing ? :reference : :local_perpendicular,
+    polarization_temperatures = nothing,
 ) where {T<:Union{Float32,Float64}}
     _boris_accuracy_mode() ||
         throw(ArgumentError("slab gyrokinetics requires nearest rounding and gradual underflow"))
@@ -849,14 +866,25 @@ function SlabGyrokineticPIC(
             ),
         )
     end
-    electromagnetic = _sg_em_setup(g, owners, permeability, ampere_atol, rtol, zero_larmor)
-    tensor = if polarization === :reference
-        nothing
-    elseif polarization === :local_perpendicular
-        _sg_polarization_storage(g, mirror, chi, alpha, epsilon)
+    polarization in (:reference, :local_perpendicular, :maxwellian_flr) || throw(
+        ArgumentError(
+            "gyrokinetic polarization must be :reference, :local_perpendicular or :maxwellian_flr",
+        ),
+    )
+    flr = if polarization === :maxwellian_flr
+        mirror === nothing && permeability === nothing ||
+            throw(ArgumentError("Maxwellian FLR polarization requires a uniform electrostatic slab"))
+        _sg_maxwellian_flr(g, owners, B, polarization_temperatures)
     else
-        throw(ArgumentError("gyrokinetic polarization must be :reference or :local_perpendicular"))
+        polarization_temperatures === nothing || throw(
+            ArgumentError("polarization_temperatures requires polarization=:maxwellian_flr"),
+        )
+        nothing
     end
+    electromagnetic = _sg_em_setup(g, owners, permeability, ampere_atol, rtol, zero_larmor)
+    tensor =
+        polarization === :local_perpendicular ?
+        _sg_polarization_storage(g, mirror, chi, alpha, epsilon) : nothing
     radii = [T[_sg_radius(T, p.q, p.m, B, mu) for mu in p.mu] for p in owners]
     phases = NTuple{2,T}[]
     for k = 0:(count-1)
@@ -867,9 +895,10 @@ function SlabGyrokineticPIC(
     gain = one(T)
     if tensor === nothing
         χ, α, ε = Q(chi), Q(alpha), Q(epsilon)
+        flr_symbol = flr === nothing ? nothing : flr.symbol
         for I in CartesianIndices(lambda)
             all(==(1), Tuple(I)) && continue
-            value = _from_exact(T, sum(_sg_mode_operators(g, I, χ, α, ε)))
+            value = _from_exact(T, sum(_sg_mode_operators(g, I, χ, α, ε, flr_symbol)))
             isfinite(value) && value >= floatmin(T) || throw(
                 ArgumentError(
                     "gyrokinetic non-DC field symbols must be positive finite normal values",
@@ -923,6 +952,7 @@ function SlabGyrokineticPIC(
         electromagnetic,
         mirror,
         tensor,
+        flr,
         false,
         zero(T),
         0,
@@ -1666,14 +1696,102 @@ function _sg_fft!(out, field, g::FourierGrid{3,T}, gain::T) where {T}
     all(isfinite, out) || throw(ArgumentError("gyrokinetic FFT data are not finite"))
     return scale
 end
-function _sg_mode_operators(g, I, chi, alpha, epsilon)
+# Return a represented approximation to 1 - exp(-b)*I₀(b). At small b
+# evaluate the complement divided by b to avoid losing its leading term.
+function _sg_maxwellian_complement(b::_SlabPitchQ)
+    x = _from_exact(Float64, b)
+    x <= eps(Float64) / 4 && return b
+    if x <= 1
+        term = total = 1.0
+        correction = 0.0
+        m = 1
+        while true
+            term *= -x * (2m + 1) / (m + 1)^2
+            abs(term) <= eps(Float64) / 8 && break
+            total, correction = _gyro_compensated_add(total, correction, term)
+            m += 1
+        end
+        return b * _exact_rational(total + correction)
+    end
+    if x <= 128
+        # Sum the positive scaled I₀ series, stopping after a bound on
+        # its decreasing tail falls below the rounding scale.
+        term = total = exp(-x)
+        correction = 0.0
+        m = 1
+        while true
+            ratio = (x / (2m))^2
+            if ratio < 1 && term * ratio <= (1 - ratio) * (eps(Float64) / 8)
+                break
+            end
+            term *= ratio
+            total, correction = _gyro_compensated_add(total, correction, term)
+            m += 1
+        end
+        return _exact_rational(1 - (total + correction))
+    end
+    # The Bessel integral bounds Γ₀ by 1/sqrt(pi*b) + exp(-b)/2.
+    x >= 0x1p112 && return one(_SlabPitchQ)
+    # Twelve corrections of the large-argument scaled I₀ expansion.
+    term = total = 1.0
+    for m = 1:12
+        term *= (2m - 1)^2 / (8m * x)
+        total += term
+    end
+    return _exact_rational(1 - total / sqrt(2π * x))
+end
+
+function _sg_maxwellian_flr(g::FourierGrid{3,T}, owners, B, input) where {T}
+    input isa Union{Tuple,AbstractVector} && length(input) == length(owners) || throw(
+        ArgumentError("Maxwellian FLR polarization requires one reference temperature per population"),
+    )
+    temperatures = map(Tuple(input)) do value
+        value isa Real && !(value isa Bool) ||
+            throw(ArgumentError("gyrokinetic polarization temperatures must be real energies"))
+        _require_finite_positive_real("gyrokinetic polarization temperature", value, T)
+    end
     Q = _exact_rational
-    kperp_squared = Q(g.kfull[1][I[1]])^2 + Q(g.kfull[2][I[2]])^2
+    volume = _sg_volume(g)
+    guide_squared = Q(B)^2
+    species = Tuple{_SlabPitchQ,_SlabPitchQ}[]
+    for (p, temperature) in zip(owners, temperatures)
+        number = _exact_float_sum(p.weight)
+        iszero(number) && continue
+        charge_squared = Q(p.q)^2
+        push!(
+            species,
+            (
+                charge_squared * number / (volume * Q(temperature)),
+                Q(p.m) * Q(temperature) / (charge_squared * guide_squared),
+            ),
+        )
+    end
+    kx_squared = map(x -> Q(x)^2, g.kfull[1])
+    ky_squared = map(y -> Q(y)^2, g.kfull[2])
+    symbol = Matrix{_SlabPitchQ}(undef, length(kx_squared), length(ky_squared))
+    for j in eachindex(ky_squared), i in eachindex(kx_squared)
+        kperp_squared = kx_squared[i] + ky_squared[j]
+        symbol[i, j] = sum(
+            amplitude * _sg_maxwellian_complement(kperp_squared * radius_squared)
+            for (amplitude, radius_squared) in species
+        )
+    end
+    return _SlabMaxwellianFLR{T}(temperatures, symbol)
+end
+
+function _sg_mode_operators(g, I, chi, alpha, epsilon, flr_symbol)
+    Q = _exact_rational
+    kperp_squared = if flr_symbol === nothing || !iszero(epsilon)
+        Q(g.kfull[1][I[1]])^2 + Q(g.kfull[2][I[2]])^2
+    else
+        zero(chi)
+    end
+    polarization = flr_symbol === nothing ? chi * kperp_squared : flr_symbol[I[1], I[2]]
     if !iszero(epsilon)
-        return chi * kperp_squared, epsilon * (kperp_squared + Q(g.kfull[3][I[3]])^2)
+        return polarization, epsilon * (kperp_squared + Q(g.kfull[3][I[3]])^2)
     end
     screened = g.midx[2][I[2]] != 0 || g.midx[3][I[3]] != 0
-    return chi * kperp_squared, screened ? alpha : zero(alpha)
+    return polarization, screened ? alpha : zero(alpha)
 end
 
 function _sg_source_norm(st, source_scale)
@@ -1749,6 +1867,7 @@ function _sg_field_receipt(st::SlabGyrokineticPIC{T}, source_scale, phi_scale) w
     source_norm = _sg_source_norm(st, source_scale)
     data = st.polarization
     χ, α, ε = Q(st.chi), Q(st.alpha), Q(st.permittivity)
+    flr_symbol = st.flr === nothing ? nothing : st.flr.symbol
     rho_factor, phi_factor = Q(source_scale), Q(phi_scale)
     minimum_symbol = nothing
     for I in CartesianIndices(w.source)
@@ -1758,7 +1877,7 @@ function _sg_field_receipt(st::SlabGyrokineticPIC{T}, source_scale, phi_scale) w
         (data !== nothing || I == CartesianIndex(1, 1, 1)) && continue
         rhohat = w.source[I]
         rr, ri = Q(real(rhohat)) * rho_factor, Q(imag(rhohat)) * rho_factor
-        symbol = sum(_sg_mode_operators(g, I, χ, α, ε))
+        symbol = sum(_sg_mode_operators(g, I, χ, α, ε, flr_symbol))
         minimum_symbol = minimum_symbol === nothing ? symbol : min(minimum_symbol, symbol)
         residual = max(residual, abs(symbol * pr - rr) / N, abs(symbol * pi - ri) / N)
     end
@@ -2171,11 +2290,12 @@ function _sg_field_energy(st, scale, potential = st.work.phi)
     end
     Upol = Uresponse = zero(_SlabPitchQ)
     χ, α, ε = Q(st.chi), Q(st.alpha), Q(st.permittivity)
+    flr_symbol = st.flr === nothing ? nothing : st.flr.symbol
     factor = _sg_cell_volume(st.g) * Q(scale)^2 / (2length(st.phi))
     for I in CartesianIndices(st.work.phihat)
         z = st.work.phihat[I]
         square = Q(real(z))^2 + Q(imag(z))^2
-        pol, response = _sg_mode_operators(st.g, I, χ, α, ε)
+        pol, response = _sg_mode_operators(st.g, I, χ, α, ε, flr_symbol)
         Upol += pol * square
         Uresponse += response * square
     end
@@ -2480,6 +2600,15 @@ function slab_gyrokinetic_diagnostics(st::SlabGyrokineticPIC{T}, populations = s
                 (
                     electron_policy = :kinetic_full_f,
                     energy = merge(diagnostics.energy, (vacuum_electric = reservoirs[4],)),
+                ),
+            )
+        end
+        if st.flr !== nothing
+            diagnostics = merge(
+                diagnostics,
+                (
+                    polarization_policy = :maxwellian_flr,
+                    polarization_temperatures = st.flr.temperatures,
                 ),
             )
         end

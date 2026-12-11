@@ -25,6 +25,7 @@ const _SG_EM_PARALLEL_PAIR_OPENING_KEYS = (:canonical, :rng)
 const _SG_POPULATION_KEYS = (:X, :vpar, :mu, :weight, :id, :tag, :q, :m)
 
 function _sg_checkpoint_schema(st)
+    st.flr === nothing || return 21
     _sg_custom_mirror(st.mirror) && return 20
     em = st.electromagnetic
     pair = st.pair
@@ -133,6 +134,16 @@ function _sg_configuration(st)
                 normalization = :coherent_si_form_permittivity,
                 permittivity = st.permittivity,
                 vacuum_operator = vacuum_operator,
+            ),
+        )
+    end
+    if st.flr !== nothing
+        baseline = merge(
+            baseline,
+            (
+                coefficient_policy = :maxwellian_bessel_complement_float64_reference_v1,
+                polarization_policy = :maxwellian_flr_full_k_perpendicular,
+                polarization_temperatures = st.flr.temperatures,
             ),
         )
     end

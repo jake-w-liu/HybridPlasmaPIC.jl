@@ -257,7 +257,7 @@ CAP-006A · depends on: [P01](#p01) · owners: `src/models/sheared_periodic_hybr
 
 CAP-006A · depends on: [P19](#p19), [P05](#p05) · owners: `src/meshes/toroidal_annulus_mesh.jl`, `src/coupling/toroidal_annulus_hybrid_coupling.jl`, `src/initial_conditions/toroidal_annulus_hybrid.jl`
 
-- **Now:** Elongated annulus with vertical axis and shell displacements, full reciprocal metric, specular, restitution and diffuse thermal walls, tabulated and G-EQDSK magnetic seeds, a canonical-Maxwellian ion load (`load_toroidal_annulus_canonical!`) and Raycon heating. [Annulus](TOROIDAL_ANNULUS_HYBRID.md)
+- **Now:** Elongated annulus with vertical axis and radial or vertical shell displacements, full reciprocal metric, specular, restitution and diffuse thermal walls, tabulated and G-EQDSK magnetic seeds, a canonical-Maxwellian ion load (`load_toroidal_annulus_canonical!`) and Raycon heating. [Annulus](TOROIDAL_ANNULUS_HYBRID.md)
 - **Deliver:** Solid-axis topology, finite-temperature and flow equilibria, imported and shaped meshes, then owned and device implementations.
 - **Close when:** Axis, orbit and metric refinement; force balance and symmetry-appropriate invariants; coupled evolution and full persistence; an independent geometry reference and matched-error resources.
 
@@ -275,7 +275,7 @@ CAP-006B · depends on: [P01](#p01) · owners: `src/models/slab_gyrokinetic_pic.
 
 CAP-006B · depends on: [P21](#p21), [P20](#p20), [P35](#p35) · owners: `src/models/gyrokinetics.jl`, `src/models/slab_gyrokinetic_pic.jl`, `src/models/slab_gyrokinetic_em.jl`, `src/io/slab_gyrokinetic_checkpoint.jl`, `src/particles/collisions.jl`
 
-- **Now:** Kinetic electrons with finite vacuum permittivity, planar and full-vector guide fields, pitch diffusion, a reduced electromagnetic slab, and pair collisions including mirror laws (`pair_collision_law=:mirror_thermal`). General unequal-ring exchange is open. [Slab gyrokinetics](SLAB_GYROKINETIC.md)
+- **Now:** Kinetic electrons with finite vacuum permittivity, planar and full-vector guide fields, pitch diffusion, a reduced electromagnetic slab, pair collisions including mirror laws (`pair_collision_law=:mirror_thermal`), and Maxwellian FLR polarization in uniform electrostatic slabs. General unequal-ring exchange is open. [Slab gyrokinetics](SLAB_GYROKINETIC.md)
 - **Deliver:** Geometry, mirror and bounce physics; an evolving-weight model; gyrokinetic collision Jacobian and invariants; kinetic-electron EM and free energy; valid source, backend and AMR compositions.
 - **Close when:** Independent mirror and bounce cases and matched Cyclone-class benchmarks; FLR and free energy; full restart and transport uncertainty. Slab results do not accept absent geometry.
 
@@ -284,7 +284,7 @@ CAP-006B · depends on: [P21](#p21), [P20](#p20), [P35](#p35) · owners: `src/mo
 
 CAP-006C · depends on: [P01](#p01) · owners: `src/meshes/cartesian_amr_hierarchy.jl`, `src/fields/cartesian_composite_poisson.jl`, `src/models/adaptive_composite_electrostatic.jl`
 
-- **Now:** Static and dynamic composite electrostatic PIC with periodic, conducting and Neumann axes, electrode voltages, dielectric regions and profile changes across regrids; periodic boxes accept a prescribed uniform harmonic field. [Adaptive electrostatics](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md) · [Periodic adaptive ES](PERIODIC_ADAPTIVE_COMPOSITE_ELECTROSTATIC.md)
+- **Now:** Static and dynamic composite electrostatic PIC with periodic, conducting and Neumann axes, fixed and programmed electrode voltages, dielectric regions and profile changes across regrids; periodic boxes accept a prescribed uniform harmonic field. [Adaptive electrostatics](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md) · [Periodic adaptive ES](PERIODIC_ADAPTIVE_COMPOSITE_ELECTROSTATIC.md)
 - **Deliver:** Accept hierarchy, cloud, Q1, KDK and regrid histories, then broader electrode and source contracts.
 - **Close when:** Independent constraints, quadrature, manufactured fields and gauge residuals; interface and self-force work; separate time and space refinement; repeated regrid continuation and late failure.
 
@@ -293,7 +293,7 @@ CAP-006C · depends on: [P01](#p01) · owners: `src/meshes/cartesian_amr_hierarc
 
 CAP-006C · depends on: [P23](#p23), [P17](#p17), [P18](#p18), [P35](#p35) · owners: `src/meshes/adaptive_yee_topology.jl`, `src/fields/adaptive_yee_transfer.jl`, `src/fields/adaptive_yee_hodge.jl`, `src/models/adaptive_maxwell_sourced.jl`, `src/coupling/adaptive_yee_current.jl`, `src/fields/adaptive_yee_hybrid_step.jl`, `src/models/adaptive_yee_hybrid_pic.jl`, `src/io/adaptive_yee_hybrid_checkpoint.jl`, `src/models/adaptive_composite_electrostatic.jl`, `src/meshes/cartesian_composite_adaptation.jl`
 
-- **Now:** Adaptive Yee with global substeps for sourced and coupled EMPIC, and a persistent Hall and ion model with an electron energy reservoir (Spitzer, tensor and field-aligned diffusion, external heating) whose diffusion can subcycle per leaf level (`electron_diffusion_substeps`). The Hall/ion model evolves γ=2 electron pressure with conservative tracer remesh and scheduled external heating. Resistive and diffusive tracer heating and per-leaf field and ion stepping are open. [Sourced regridding](ADAPTIVE_MAXWELL_SOURCED.md) · [Adaptive EMPIC](ADAPTIVE_YEE_EMPIC.md) · [Persistent hybrid PIC](ADAPTIVE_YEE_HYBRID_PIC.md)
+- **Now:** Adaptive Yee with global substeps for sourced and coupled EMPIC, and a persistent Hall and ion model with an electron energy reservoir (Spitzer, tensor and field-aligned diffusion, external heating) whose diffusion can subcycle per leaf level (`electron_diffusion_substeps`). The Hall/ion model evolves γ=2 electron pressure with conservative tracer remesh, scheduled external heating and Ohmic heat. Diffusive tracer heating and per-leaf field and ion stepping are open. [Sourced regridding](ADAPTIVE_MAXWELL_SOURCED.md) · [Adaptive EMPIC](ADAPTIVE_YEE_EMPIC.md) · [Persistent hybrid PIC](ADAPTIVE_YEE_HYBRID_PIC.md)
 - **Deliver:** Compatible coarse-fine currents, reflux and work; local time interpolation and pending subcycles; partition, rebalancing and device hierarchy.
 - **Close when:** Coarse-fine identities; uniform-fine reference and transmission; real subcycle and regrid histories; full restart; hardware and whole-step cost against an equal-error uniform fine mesh.
 

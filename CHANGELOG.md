@@ -33,17 +33,20 @@ records which capabilities have test and CI evidence, and the
   subcycled electron heat diffusion via `electron_diffusion_substeps`
   (schemas 45–47), and independently scheduled base-cell heaters
   (schemas 48–50). The γ=2 electron-pressure option adds exact pressure work,
-  conservative tracer remesh and scheduled heating (schemas 51–54). [Adaptive hybrid](docs/ADAPTIVE_YEE_HYBRID_PIC.md)
-- Toroidal annulus: vertical axis and shell displacements, mixed radial wall
-  policies, imported equilibrium
-  pressure, nodal pressure reservoirs, and a canonical-Maxwellian ion load
+  conservative tracer remesh, scheduled heating and Ohmic heat (schemas
+  51–56). [Adaptive hybrid](docs/ADAPTIVE_YEE_HYBRID_PIC.md)
+- Toroidal annulus: vertical axis and radial or vertical shell displacements,
+  mixed radial wall policies, imported equilibrium pressure, nodal pressure
+  reservoirs, and a canonical-Maxwellian ion load
   in an imported flux field with optional rotation and electrostatic potential
   (`load_toroidal_annulus_canonical!`). Raycon
   heating accepts a piecewise-linear launch-power envelope
   (`power_envelope`) and a finite `launch_energy` for the selected electron channel. [Toroidal annulus](docs/TOROIDAL_ANNULUS_HYBRID.md) · [Raycon heat](docs/RAYCON_ANNULUS_HEATING.md)
 - Slab gyrokinetic mirror pairs: `pair_collision_law=:mirror_thermal`
   relaxes parallel and perpendicular energy with the `B*par` Jacobian
-  (schema 19). Independent mirror harmonics and phases use schema 20. [Slab gyrokinetics](docs/SLAB_GYROKINETIC.md)
+  (schema 19). Independent mirror harmonics and phases use schema 20.
+  Uniform electrostatic slabs can use Maxwellian finite-Larmor-radius
+  polarization (schema 21). [Slab gyrokinetics](docs/SLAB_GYROKINETIC.md)
 
 - Native pencil collisional hybrid accepts variable intervals. Seeded ES, EM
   and hybrid can also select Philox4x32-10 collision draws, with the selected
@@ -75,6 +78,8 @@ records which capabilities have test and CI evidence, and the
   and plate, with drift capture and conductive-layer composition (schema 18). [Bounded Yee walls](docs/YEE_TERMINAL_CAPTURE.md)
 - Bounded Yee supports relativistic event-free motion (schema 19) and lossless
   specular walls with signed wall momentum (20). [Bounded Yee walls](docs/YEE_TERMINAL_CAPTURE.md)
+- Adaptive composite electrostatics can change multi-affine electrode voltages
+  at completed steps and account for conductor work (schema 22). [Adaptive ES](docs/ADAPTIVE_COMPOSITE_ELECTROSTATIC.md)
 - Adaptive Yee EM adds selectable absorbing faces. [Adaptive Yee](docs/ADAPTIVE_YEE_EMPIC.md)
 
 #### Electrostatic PIC and ionization
