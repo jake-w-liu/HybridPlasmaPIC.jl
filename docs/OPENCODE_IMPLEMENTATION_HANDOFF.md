@@ -177,7 +177,7 @@ CAP-003 · depends on: [P09](#p09), [P35](#p35) · owners: `ext/pencil_hybrid.jl
 
 CAP-003 · depends on: [P09](#p09), [P10](#p10) · owners: `ext/pencil_checkpoint.jl`, `ext/pencil_particles.jl`, `src/parallel/pencil_decomposition.jl`
 
-- **Now:** Vacuum, charged ES/EM and admitted hybrid checkpoints resume on changed layouts; collisional pencil repartition declares how stock RNG streams are redistributed. Vacuum Maxwell and periodic electrostatic PIC also transfer live state between layouts on the same ranks.
+- **Now:** Vacuum, charged ES/EM and admitted hybrid checkpoints resume on changed layouts; collisional pencil repartition declares how stock RNG streams are redistributed. Bare vacuum Maxwell, ES, EMPIC and hybrid also transfer live state between layouts on the same ranks, preserving carried fields and source receipts.
 - **Deliver:** Rebalancing, changed-layout RNG redistribution and real multi-node scaling.
 - **Close when:** IDs, weights, charge and streams neither lost nor duplicated; same-layout deterministic and changed-layout statistical contracts kept separate; strong and weak scaling, slowest rank, communication, imbalance and peak storage on named nodes.
 
@@ -203,7 +203,7 @@ CAP-004 · depends on: [P12](#p12) · owners: `src/models/cuda_hybrid.jl`, `ext/
 
 CAP-004 · depends on: [P13](#p13), [P35](#p35) · owners: `src/models/cuda_hybrid.jl`, `ext/cuda_hybrid/`, `ext/cuda_yee_em/`, `ext/metal_yee_em/`, `ext/metal_hybrid/`, `ext/HybridPlasmaPICMetalExt.jl`
 
-- **Now:** CUDA Float64 and Metal Float32 periodic D1/3V Yee EM with CIC or TSC; Metal vacuum Maxwell; a Metal Float32 spectral isothermal hybrid with CIC or TSC and optional resistive and hyper-resistive Ohm terms. [CUDA Yee EM](CUDA_YEE_ELECTROMAGNETIC.md) · [Metal Yee EM](METAL_YEE_ELECTROMAGNETIC.md) · [Metal vacuum Maxwell](METAL_MAXWELL_VACUUM.md) · [Metal hybrid](METAL_HYBRID.md)
+- **Now:** CUDA Float64 and Metal Float32 periodic D1/3V Yee EM with CIC or TSC and field-only vacuum Maxwell. Metal Float32 spectral isothermal hybrid has CIC or TSC, variable intervals and optional resistive and hyper-resistive Ohm terms. [CUDA Yee EM](CUDA_YEE_ELECTROMAGNETIC.md) · [Metal Yee EM](METAL_YEE_ELECTROMAGNETIC.md) · [Metal vacuum Maxwell](METAL_MAXWELL_VACUUM.md) · [Metal hybrid](METAL_HYBRID.md)
 - **Deliver:** Port each required serial family, closure and source to resident storage where valid.
 - **Close when:** Each advertised device row passes numerical, scientific, failure, restart and resource gates with declared atomic-order tolerance; host replay or import-only success does not count.
 
@@ -212,7 +212,7 @@ CAP-004 · depends on: [P13](#p13), [P35](#p35) · owners: `src/models/cuda_hybr
 
 CAP-004 · depends on: [P11](#p11), [P14](#p14) · owners: `src/parallel/pencil_decomposition.jl`, `ext/HybridPlasmaPICPencilFFTSExt.jl`, `ext/cuda_mpi_electrostatic/`, `ext/HybridPlasmaPICCUDAExt.jl`
 
-- **Now:** MPI/CUDA D1/3V electrostatic PIC owns slabs and particles on one device per rank, with CIC or TSC, direct or neighbor migration, changed-rank restore and collective occupancy rebalancing (`cuda_mpi_electrostatic_rebalance!`). [MPI/CUDA electrostatics](CUDA_MPI_ELECTROSTATIC.md)
+- **Now:** MPI/CUDA D1/3V electrostatic PIC owns slabs and particles on one device per rank, with CIC or TSC, direct or neighbor migration, changed-rank restore and collective occupancy rebalancing (`cuda_mpi_electrostatic_rebalance!`). Each device counts its owned markers and sends a histogram to rank zero. An accepted layout triggers the full remap. [MPI/CUDA electrostatics](CUDA_MPI_ELECTROSTATIC.md)
 - **Deliver:** Domain-owned arrays and migration with direct-device or accounted host staging, stream ordering, local RNG and repartition.
 - **Close when:** Real multiple devices and nodes; unequal occupancy, arbitrary migration, late failure and restart; matched-error scaling, memory and transfer evidence.
 
@@ -230,7 +230,7 @@ CAP-005 · depends on: [P01](#p01) · owners: `src/integrators/implicit_pic_nonl
 
 CAP-005 · depends on: [P16](#p16) · owners: `src/integrators/implicit_hybrid.jl`, `src/electrons/energy_equation.jl`, `src/io/implicit_hybrid_checkpoint.jl`
 
-- **Now:** Joint isothermal and evolving-pressure solve with optional Ohmic induction and power-of-two orbit-averaged ion subcycles (`subcycles=N`). [Implicit hybrid](IMPLICIT_HYBRID.md)
+- **Now:** Joint isothermal and evolving-pressure solve with optional Ohmic induction, isotropic electron heat diffusion and power-of-two orbit-averaged ion subcycles (`subcycles=N`). [Implicit hybrid](IMPLICIT_HYBRID.md)
 - **Deliver:** Method-specific preconditioning and later physics only after its contracts.
 - **Close when:** Independent nonlinear equations, residuals, positivity and zero-pressure limits; order, dispersion and tolerance sweeps; late rollback; fresh, stale and legacy continuation; time-to-error cost.
 
@@ -239,7 +239,7 @@ CAP-005 · depends on: [P16](#p16) · owners: `src/integrators/implicit_hybrid.j
 
 CAP-005 · depends on: [P16](#p16), [P04](#p04) · owners: `src/integrators/implicit_em.jl`, `src/integrators/implicit_yee_em.jl`, `src/io/implicit_em_checkpoint.jl`
 
-- **Now:** Spectral and compatible periodic D1–3 Yee maps with signed windings, optional proper momentum, fixed charge backgrounds, cell-tiled periods and wide clouds. [Implicit Yee](IMPLICIT_YEE_EM.md)
+- **Now:** Spectral and compatible periodic D1–3 Yee maps with signed windings, optional proper momentum, fixed charge backgrounds, cell-tiled periods and independent wide-cloud widths per axis. [Implicit Yee](IMPLICIT_YEE_EM.md)
 - **Deliver:** Accept the current source, current, field and work equations; extend spacing, boundaries, relativistic schedules and backends.
 - **Close when:** Independent coupled solves; continuity, Gauss and work defects; multi-cell and seam controls; order separated from mesh and particle error; exact phase restart and late failure.
 

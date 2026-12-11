@@ -17,7 +17,8 @@ records which capabilities have test and CI evidence, and the
 - Periodic implicit hybrid: Newton-base Hall advection, constant Ohmic
   induction with paired electron Joule heating, and `subcycles=N`
   (power-of-two Boris substeps with orbit-averaged moments, checkpoint
-  schemas 10–18). [Implicit hybrid](docs/IMPLICIT_HYBRID.md)
+  schemas 10–18). Conducting electrons add isotropic midpoint heat diffusion
+  (schemas 19–24). [Implicit hybrid](docs/IMPLICIT_HYBRID.md)
 - Serial collisional hybrid: opt-in two-sided synchronized Coulomb split
   `split=:coulomb_field_coulomb` with exact work receipts (checkpoint
   schema 6). [Collisional hybrid](docs/COLLISIONAL_HYBRID.md)
@@ -86,8 +87,8 @@ records which capabilities have test and CI evidence, and the
 
 #### Distributed and GPU solvers
 
-- Vacuum Maxwell and electrostatic PIC can transfer live state between
-  compatible pencil layouts on the same ranks. [Distributed Maxwell](docs/DISTRIBUTED_MAXWELL_IMPLEMENTATION.md) · [Distributed ES](docs/DISTRIBUTED_ELECTROSTATIC_IMPLEMENTATION.md)
+- Vacuum Maxwell, electrostatic PIC, EMPIC and bare hybrid can transfer
+  live state between compatible pencil layouts on the same ranks. [Distributed Maxwell](docs/DISTRIBUTED_MAXWELL_IMPLEMENTATION.md) · [Distributed ES](docs/DISTRIBUTED_ELECTROSTATIC_IMPLEMENTATION.md) · [Distributed EMPIC](docs/DISTRIBUTED_EMPIC_IMPLEMENTATION.md) · [Distributed hybrid](docs/DISTRIBUTED_HYBRID_IMPLEMENTATION.md)
 - Native pencil PIC: variable collision intervals in ES and EM, global-cell
   collision streams, and restart across layouts. Stock-RNG checkpoints
   restore on a changed layout with
@@ -102,11 +103,13 @@ records which capabilities have test and CI evidence, and the
 - Distributed Fourier grids: `staggered_shift`/`staggered_deriv` half-cell
   operators without a global gather. [Distributed Fourier operators](docs/DISTRIBUTED_FOURIER_OPERATORS.md)
 - MPI/CUDA electrostatics: TSC coupling and occupancy-balanced slab
-  rebalancing via `cuda_mpi_electrostatic_rebalance!` (schemas 5–8).
+  rebalancing via `cuda_mpi_electrostatic_rebalance!` (schemas 5–8). Ranks
+  send device-computed occupancy to rank zero before staging a remap.
   [MPI/CUDA electrostatics](docs/CUDA_MPI_ELECTROSTATIC.md)
-- Resident CUDA and Metal Yee EM add TSC coupling. The resident CUDA hybrid
-  accepts a different interval each step, and the resident Metal hybrid adds
-  resistive and hyper-resistive Ohm terms (both schemas 3/4). [CUDA Yee](docs/CUDA_YEE_ELECTROMAGNETIC.md) · [Metal Yee](docs/METAL_YEE_ELECTROMAGNETIC.md) · [CUDA hybrid](docs/CUDA_HYBRID.md) · [Metal hybrid](docs/METAL_HYBRID.md)
+- Resident CUDA and Metal Yee EM add TSC coupling and field-only vacuum
+  Maxwell solvers. CUDA hybrid accepts a different interval each step
+  (schemas 3/4). Metal hybrid adds resistive and hyper-resistive Ohm terms
+  (fixed schemas 3/4, variable schemas 5/6). [CUDA Yee](docs/CUDA_YEE_ELECTROMAGNETIC.md) · [Metal Yee](docs/METAL_YEE_ELECTROMAGNETIC.md) · [CUDA hybrid](docs/CUDA_HYBRID.md) · [Metal hybrid](docs/METAL_HYBRID.md)
 - An internal keyed Philox4x32-10 counter stream for device-side draws.
   [Device counter stream](docs/DEVICE_COUNTER_STREAM.md)
 
@@ -133,10 +136,7 @@ records which capabilities have test and CI evidence, and the
 - `SpectralOperators` resolves from the General registry (compat `0.1.9`).
 - The test suite has 16 groups selected by `HPIC_TEST_GROUP`; CI runs them
   on Julia 1.12 and the latest stable release. [CI guide](docs/CI.md)
-- The test suite was trimmed to essential coverage: duplicated precision
-  loops, redundant sweeps and near-duplicate scenarios were removed, while
-  every public function, code path, error class, checkpoint round trip and
-  performance guard keeps a test with unchanged tolerances. The extended
+- Duplicate precision loops and parameter sweeps were removed. The extended
   physical-pencil MPI suite runs at 2 ranks.
 - Documentation was consolidated: stale plans, run logs and the detailed
   pre-December 2026 changelog were removed; git history keeps them.
