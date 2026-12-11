@@ -70,9 +70,12 @@ All of x, v, B, E and the moments are synchronous integer-time values. One step
 is a first-order Lie map:
 
 1. Hold the old moments n and ui fixed and advance B with the nonlinear mixed
-   Hall right-hand side, tangential SAT and a projected RK4 controller. The
-   evolving closure advances pressure in the same stages with electron
-   enthalpy inflow and outflow.
+   Hall right-hand side, tangential SAT and a projected RK4 controller.
+   The default evolving closure advances pressure in the same stages
+   with electron enthalpy inflow and outflow. The
+   [planar donor option](OPEN_HALL_EVOLVING_PRESSURE.md#coupled-planar-warmcold-pressure)
+   uses adiabatic SSP stages with the accepted longitudinal velocity
+   held fixed over the field macro step.
 2. Complete E from the accepted B and the same frozen moments. Gather at the
    old positions and apply the Boris velocity map for the whole duration.
 3. Transport at the post-kick velocity. The first x-face crossing is absorbed
@@ -151,6 +154,7 @@ The payload schema depends on the shape and thermal policy
 | Relaxing Robin bath | 17 | 18 |
 | Flux-limited field-aligned conduction (`electron_mass`, `alpha`) | 19 | 20 |
 | Finite-capacity Robin bath | 21 | 22 |
+| Planar adiabatic donor pressure | 66 | 73 |
 
 When policies combine, a finite-capacity bath takes precedence, followed by
 flux-limited conduction, relaxing Robin, affine heat, aligned conduction,
@@ -165,10 +169,11 @@ Private plans, trial solutions and buffers are not saved.
 Restore requires the same configuration, shape, thermal policy, species order,
 namespaces, q/m, RNG algorithm and Julia runtime. Other model families and
 configurations are rejected; there is no migration. Restore validates the
-loaded fields (finite, floor, Bx = 0, direct constraints, positive pressure,
-heat histories) without projecting B, prepares every replacement before the
-first public write, and does not redeposit, resample, solve fields or prime
-velocities. A rejected restore leaves public state unchanged.
+loaded fields, density floor, Bx = 0, direct constraints, pressure
+admission and heat histories before preparing replacements. The planar
+donor policy also replays the latest pressure step from its saved opening
+witness. Restore publishes fields, particles, source state and clocks
+together. A rejected restore leaves public state unchanged.
 
 ## Tests
 

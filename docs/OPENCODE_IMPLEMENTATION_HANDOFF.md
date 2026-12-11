@@ -373,8 +373,8 @@ CAP-009 · depends on: [P01](#p01) · owners: `src/models/open_hall_hybrid.jl`, 
 
 CAP-009 · depends on: [P32](#p32), [P40](#p40), [P41](#p41) · owners: `src/models/open_hall_hybrid.jl`, `src/boundaries/open_hall_reservoir.jl`, `src/io/open_hall_checkpoint.jl`
 
-- **Now:** Evolving scalar pressure with scalar, diagonal or capped Spitzer field-aligned conduction, a saturated heat limit, and fixed, relaxing, finite-capacity or prescribed face heat. A volumetric thermostat adds signed heat exchange. A standalone positive donor map advances mixed warm/cold pressure at fixed velocity. Coupled cold fronts still need a paired pressure-gradient owner, positive field/particle stages and a cold entropy contract. [Evolving pressure](OPEN_HALL_EVOLVING_PRESSURE.md)
-- **Deliver:** Cold fronts, inertia, material and sheath laws, and complete external work.
+- **Now:** Evolving scalar pressure with scalar, diagonal or capped Spitzer field-aligned conduction, a saturated heat limit, and fixed, relaxing, finite-capacity or prescribed face heat. A volumetric thermostat adds signed heat exchange. A positive donor map advances mixed warm/cold pressure. The serial singleton-transverse Hall model couples this update to the field controller and ion push with accepted-stage work and restart replay. Transversely varying cold fronts still need a paired pressure-gradient owner, positive field/particle stages and a cold entropy contract. [Evolving pressure](OPEN_HALL_EVOLVING_PRESSURE.md)
+- **Deliver:** Transversely varying cold fronts, cold-safe heat transport, inertia, material and sheath laws, and complete external work.
 - **Close when:** Independent thermal, charge, momentum and energy fluxes; inlet, outlet and newborn phase; positivity without clipping; reflection and profile refinement; full continuation and late failure.
 
 <a id="p34"></a>

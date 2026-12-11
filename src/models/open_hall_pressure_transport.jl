@@ -133,9 +133,9 @@ function open_hall_pressure_transport(
     h = _validated_nonnegative_dt(T, dt; name = "open Hall donor pressure transport")
     iszero(h) && !iszero(dt) &&
         throw(ArgumentError("open Hall donor transport duration disappears at grid precision"))
-    initial = _open_hall_electron_internal(op, gamma, pressure)
-    z = zero(_OpenHallQ)
     if iszero(h)
+        initial = _open_hall_electron_internal(op, gamma, pressure)
+        z = zero(_OpenHallQ)
         return (
             pressure = copy(pressure),
             dt = h,
@@ -148,14 +148,27 @@ function open_hall_pressure_transport(
     end
 
     geometry = _open_hall_pressure_transport_geometry(op, electron_velocity)
+    try
+        return _open_hall_pressure_transport_step(op, pressure, h, gamma, inflow, geometry)
+    catch err
+        err isa _OpenHallRetry || rethrow()
+        throw(ArgumentError("open Hall donor pressure step rejected: $(err.reason)"))
+    end
+end
+
+function _open_hall_pressure_transport_step(
+    op::MixedShockOperators{D,T}, pressure, h, gamma, inflow, geometry,
+) where {D,T}
+    Q = _exact_rational
+    z = zero(_OpenHallQ)
+    gamma_minus_one = Q(gamma) - 1
     half = Q(h) / 2
     admitted = all(eachindex(geometry.volume)) do i
         expansion = max(geometry.net_flow[i], z)
         drain = geometry.outgoing[i] + gamma_minus_one * expansion
         half * drain <= geometry.volume[i]
     end
-    admitted ||
-        throw(ArgumentError("open Hall donor pressure exceeds its explicit transport row bound"))
+    admitted || throw(_OpenHallRetry(:donor_transport_bound, h))
 
     opening = map((p, v) -> Q(p) * v / gamma_minus_one, pressure, geometry.volume)
     stage(energy) =
@@ -177,13 +190,14 @@ function open_hall_pressure_transport(
         a.outward_enthalpy, b.outward_enthalpy, c.outward_enthalpy, d.outward_enthalpy,
     )
     work = gradient + sum(inlet_work)
+    initial = sum(opening)
     ideal_change = sum(d.energy) - initial
     ideal_change == work - sum(enthalpy) ||
         throw(ArgumentError("open Hall donor pressure SSP work does not close"))
     result = map(d.energy, opening, pressure, geometry.volume) do updated, old, p, v
         updated == old ? p : _from_exact(T, gamma_minus_one * updated / v)
     end
-    _mixed_finite(result, "open Hall donor endpoint pressure")
+    all(isfinite, result) || throw(_OpenHallRetry(:donor_pressure_range, h))
     final = _open_hall_electron_internal(op, gamma, result)
     ledger = _OpenHallThermalLedger(final - initial, work, enthalpy, z, final - initial - ideal_change)
     _open_hall_thermal_ledger_valid(ledger)

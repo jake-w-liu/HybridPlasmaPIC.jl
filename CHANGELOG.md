@@ -31,7 +31,9 @@ records which capabilities have test and CI evidence, and the
   field-aligned electron heat `alpha*pe*sqrt(Θ/electron_mass)` (schemas
   19/20), finite-capacity Robin baths (21/22), and a volumetric thermostat
   with signed work (schema offset +32). Native MPI also owns thermostat profiles and signed
-  work (+512). Standalone warm/cold pressure transport adds positive donor
+  work (+512). Warm/cold pressure transport couples to serial open Hall PIC
+  in planar geometry with singleton transverse axes (CIC schema 66, TSC 73).
+  The standalone pressure step also adds positive donor
   stages and exact enthalpy work. [Open Hall](docs/OPEN_HALL_HYBRID.md) · [Evolving pressure](docs/OPEN_HALL_EVOLVING_PRESSURE.md)
 - Adaptive Yee hybrid: field-aligned thermal transport and per-leaf
   subcycled electron heat diffusion via `electron_diffusion_substeps`

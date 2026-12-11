@@ -1,9 +1,9 @@
 # Evolving electron pressure in open Hall PIC
 
-This guide covers the electron thermal model of
-[`OpenHallHybrid`](OPEN_HALL_HYBRID.md): a stored scalar pressure for an ideal
-massless electron gas, optional interior heat conduction, and heat exchange
-through the two open x faces. The default closure is isothermal.
+[`OpenHallHybrid`](OPEN_HALL_HYBRID.md) uses isothermal electrons by
+default. Evolving electrons carry scalar pressure for an ideal massless gas
+and support interior conduction and heat exchange through the two open x faces.
+The planar adiabatic policy also admits cold electron pressure.
 
 ```julia
 physics = HybridModel(EvolvingElectrons(5 / 3); η = 0, ηH = 0, de2 = 0)
@@ -22,8 +22,9 @@ Thermal keywords of the constructor:
 
 | Keyword | Meaning |
 |---|---|
-| `pe` | Initial pressure array, strictly positive (or fill `model.fields.pe` before `init!`) |
-| `electron_inflow_pressure` | `(left, right)` inlet pressures, strictly positive |
+| `pe` | Initial pressure array. Fill `model.fields.pe` before `init!` to set it directly |
+| `electron_inflow_pressure` | `(left, right)` inlet pressures |
+| `electron_pressure_transport` | `nothing` for the positive-pressure RK4 policy, or `:planar_donor` for nonnegative pressure |
 | `electron_conductivity` | Interior conduction: scalar, D-tuple or named tuple (below) |
 | `electron_thermal_bath` | `(left, right)` face heat policy ([Boundary heat](#boundary-heat)) |
 | `electron_temperature_relaxation` | Volumetric thermostat `(rate=ν, temperature=Θref)` |
@@ -36,7 +37,8 @@ particles and sets no electron number flux; ion births still come from the
 
 ## Pressure and boundary work
 
-At each projected Hall stage the electron velocity is
+With the default pressure policy, initial and inlet pressures must be
+strictly positive. At each projected Hall stage the electron velocity is
 `u_e = ui − J/n`, and the stored stage pressure gives the `∇pe` term in Ohm's
 law. The pressure follows the enthalpy form of adiabatic advection:
 
@@ -100,13 +102,39 @@ fluxes, up to the recorded final storage rounding. A uniform x velocity
 with transverse-constant pressure gives the usual donor flux with zero
 compression, and a stationary velocity leaves the opening pressure intact.
 
-Before coupling this map to the field and particle evolution, the Ohm
-pressure force needs to use the matched graph gradient and admit zero
-pressure. The normal gradient pairs with the SBP 2–1 row. The transverse
-graph uses centered face differences, while the existing Ohm path uses
-the Fourier derivative. The coupled integrator also needs projection-aware
-SSP work, thermal entropy at a cold node and a checkpoint witness for the
-new pressure phase.
+## Coupled planar warm/cold pressure
+
+Set `electron_pressure_transport=:planar_donor` with `EvolvingElectrons` on
+a mixed grid shaped `(nx,1)` or `(nx,1,1)`. Initial and inlet pressures may
+be zero. Density must still meet the ordinary positive floor admission.
+This adiabatic policy requires interior conduction, face heat and the
+volumetric thermostat to be disabled.
+
+The singleton derivatives are exactly zero. Thus `Jx=0`, and the electron
+normal velocity is the longitudinal ion velocity accepted at the previous
+completed boundary. That velocity is fixed throughout the field macro
+step. The pressure gradient is longitudinal, so its electric field has
+zero curl and does no magnetic current or normal Poynting work. Each
+magnetic RK segment can use the segment's opening pressure in Ohm's law
+while the pressure follows the donor SSP stage map. The segment controller
+gates both the magnetic and pressure coarse/fine discrepancies and
+publishes only the accepted two-half trajectory. The usual trial
+refinement handles a failed donor row bound. Exhausting it leaves fields,
+particles, source state, RNG, clocks and receipts unchanged.
+
+In x, `Σ Fᵢⱼ(pⱼ−pᵢ)` is the ideal SBP 2–1 pairing
+`Σ Vᵢ uₓᵢ (Dₓp)ᵢ`, because each internal face uses the average
+of its two nodal velocities. The stored Ohm gradient can round.
+The accepted donor pressure enters the actual ion Boris force and the
+completed Ohm field with the newly deposited moments. The thermal ledger
+uses the SSP work with the inlet correction and the signed pressure
+storage rounding. The full energy residual also includes the coupling
+split and numerical defects.
+
+The multi-axis donor graph uses centered transverse face differences.
+A coupled cold-front policy on grids with resolved transverse axes still
+needs a matched pressure force for that graph and a coupled stage work
+law.
 
 ## Thermal ledger and restart
 
@@ -119,18 +147,23 @@ new pressure phase.
      + thermostat_net_work + spatial_defect + rk_defect
 ```
 
-`spatial_defect` collects derivative, flux and rate rounding (including the
-conduction, face heat and thermostat storage defects reported below); `rk_defect`
+For the centered policy, `spatial_defect` collects derivative, flux and
+rate rounding, including the heat sources described below. Its `rk_defect`
 compares the stored endpoint change with the RK integral of the represented
-rate. The ledger is exact bookkeeping, not a proof of nonlinear stability.
+rate. The planar donor policy has zero `spatial_defect` and records the
+signed final pressure storage difference in `rk_defect`.
 
-Checkpoints and archives store the thermal configuration, pressure and all
-thermal histories. Restore checks positive pressure and the thermal balances
-before publishing. The schema depends on the thermal configuration; the first
-matching row wins:
+Checkpoints and archives store the thermal configuration, pressure and its
+histories. Restore checks pressure admission and the thermal balances
+before publishing. The planar donor payload also stores the opening
+pressure and frozen longitudinal velocity of the latest accepted step.
+Restore replays the accepted subdivision's pressure trials and checks the
+endpoint, pressure tolerance and work receipt. The first matching schema
+in the table applies.
 
 | Configuration | CIC | TSC |
 |---|---|---|
+| Planar adiabatic donor pressure | 66 | 73 |
 | Finite-capacity Robin face | 21 | 22 |
 | Saturated field-aligned conduction | 19 | 20 |
 | Relaxing Robin face | 17 | 18 |
@@ -174,11 +207,9 @@ storage receipt. For finite-capacity Robin faces, thermostat energy
 comes from or goes to the external volumetric reservoir. The finite
 face bath still receives only its reciprocal face work.
 
-The thermostat requires the existing positive-pressure policy. A
-mixed warm/cold option needs a positivity-preserving enthalpy transport
-stage and an entropy law with a defined cold endpoint. The centered
-SBP/Fourier pressure terms and the current RK4 spectral row bound do
-not supply those properties.
+The thermostat uses the positive-pressure RK4 policy. Combining heat
+sources with the planar donor policy requires a positive source stage
+and an entropy law defined at zero temperature.
 
 ## Insulated conductive heat flux
 
@@ -374,7 +405,8 @@ model as the stepped reference. `test/test_distributed_mixed_hall_controller.jl`
 runs the native-pencil controller with evolving pressure and an affine
 prescribed face flux. The other serial thermal forms (Robin and prescribed
 faces including the finite reservoir, scalar and fixed-axis conduction)
-still need runtime qualification. The coupled model requires strictly
-positive pressure and density. The standalone warm/cold transport needs
-independent staged pressure and work comparisons. Coupled cold fronts
-and sheath laws remain open.
+still need runtime qualification. The standalone and coupled planar
+warm/cold paths need independent pressure and work comparisons. The
+coupled case also needs ion-force, checkpoint replay and controller
+rollback checks. Coupled cold fronts with resolved transverse axes,
+cold heat exchange and sheath laws remain open.
