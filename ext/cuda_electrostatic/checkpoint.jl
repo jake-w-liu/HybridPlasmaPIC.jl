@@ -15,8 +15,11 @@ const _CES_PAYLOAD_KEYS = (
 
 _ces_schema(::_CH.CIC) = 1
 _ces_schema(::_CH.TSC) = 2
-_ces_schema(st::_ResidentCUDAElectrostatic) =
-    _ces_schema(st.shape) + (_ces_bath(st.configuration) === nothing ? 0 : 2)
+function _ces_schema(st::_ResidentCUDAElectrostatic)
+    base = _ces_schema(st.shape)
+    _ces_coulomb(st.configuration) === nothing || return base + 4
+    return base + (_ces_bath(st.configuration) === nothing ? 0 : 2)
+end
 
 function _ces_check_multiplier(st)
     dx, expected = _ces_metadata(st.g.n, st.g.L)
@@ -28,8 +31,14 @@ function _ces_check_multiplier(st)
 end
 
 function _ces_host_state(s, st)
-    keys = _ces_bath(st.configuration) === nothing ?
-           _CES_PAYLOAD_KEYS : (_CES_PAYLOAD_KEYS..., :bath_source)
+    cfg = _ces_coulomb(st.configuration)
+    keys = if cfg !== nothing
+        (_CES_PAYLOAD_KEYS..., :coulomb_source)
+    elseif _ces_bath(st.configuration) !== nothing
+        (_CES_PAYLOAD_KEYS..., :bath_source)
+    else
+        _CES_PAYLOAD_KEYS
+    end
     _ch_keys(s, keys)
     s.integrator === :cuda_electrostatic_d1 &&
         s.schema === _ces_schema(st) &&
@@ -53,6 +62,14 @@ function _ces_host_state(s, st)
         throw(ArgumentError("CUDA electrostatic checkpoint runtime provenance must be strings"))
     s.species isa Vector && length(s.species) == length(st.species) ||
         throw(ArgumentError("CUDA electrostatic checkpoint population count differs"))
+    source = get(s, :coulomb_source, nothing)
+    active_rows = Int128(0)
+    if cfg !== nothing
+        _ch_keys(source, (:phase, :before))
+        _ces_validate_coulomb(cfg, source.phase, s.step)
+        source.before isa Vector && length(source.before) == length(s.species) ||
+            throw(ArgumentError("CUDA electrostatic Coulomb checkpoint population order differs"))
+    end
     _ch_keys(s.fields, (:rho, :Ex))
     fields = (s.fields.rho, s.fields.Ex)
     foreach(a -> _ch_host_vector(a, Float64, n), fields)
@@ -83,6 +100,28 @@ function _ces_host_state(s, st)
         all(x -> 0 <= x < only(st.g.L), only(ps.x)) && all(>=(0), ps.weight) ||
             throw(ArgumentError("CUDA electrostatic checkpoint positions or weights are invalid"))
         append!(arrays, (physical..., ps.id, ps.tag))
+        if cfg !== nothing
+            before = source.before[i]
+            (before !== nothing) == _ces_coulomb_active(cfg, i) ||
+                throw(ArgumentError("CUDA electrostatic Coulomb checkpoint active rows differ"))
+            if before !== nothing
+                before isa NTuple{3,Vector{Float64}} ||
+                    throw(ArgumentError("CUDA electrostatic Coulomb opening velocity layout differs"))
+                foreach(a -> _ch_host_vector(a, Float64, count), before)
+                _ch_host_supported(before)
+                (iszero(count) || first(ps.weight) > 0 && all(==(first(ps.weight)), ps.weight)) ||
+                    throw(ArgumentError("CUDA electrostatic Coulomb requires equal positive weights"))
+                iszero(s.step) && !isequal(before, ps.v) &&
+                    throw(ArgumentError("unadvanced CUDA Coulomb opening velocities differ"))
+                append!(arrays, before)
+                active_rows += count
+            end
+        end
+    end
+    if cfg !== nothing
+        source.phase.pair_events <= active_rows &&
+            source.phase.total_pair_events <= active_rows * s.step ||
+            throw(ArgumentError("CUDA electrostatic Coulomb checkpoint counts exceed its source"))
     end
     for i in eachindex(arrays), j = 1:(i-1)
         _CH._particle_arrays_mightalias(arrays[i], arrays[j]) &&
@@ -112,6 +151,13 @@ function _ces_snapshot_locked(st, species)
             runtime = _ch_runtime(st),
         )
         st.bath === nothing || (saved = merge(saved, (bath_source = st.bath,)))
+        if st.coulomb !== nothing
+            before = map(st.motion) do motion
+                work = motion.coulomb
+                return work === nothing ? nothing : map(Array, work.before)
+            end
+            saved = merge(saved, (coulomb_source = (phase = st.coulomb, before = before),))
+        end
         _ces_host_state(saved, st)
         saved
     end
@@ -184,7 +230,45 @@ function _CH.cuda_electrostatic_host_diagnostics(
         electric_mean = _CH._exact_float_sum(Ex) / n,
         projected_gauss_error = error,
     )
+    if haskey(s, :coulomb_source)
+        source = s.coulomb_source
+        work = zero(Rational{BigInt})
+        momentum = (work, work, work)
+        for (ps, before) in zip(s.species, source.before)
+            before === nothing && continue
+            mass = Q(ps.m)
+            for p in eachindex(ps.weight), d = 1:3
+                weight = mass * Q(ps.weight[p])
+                u, v = Q(before[d][p]), Q(ps.v[d][p])
+                work += weight * (v^2 - u^2) / 2
+                momentum = Base.setindex(momentum, momentum[d] + weight * (v - u), d)
+            end
+        end
+        exact = (last_exact_work = work, last_exact_momentum = momentum)
+        return merge(report, (coulomb_source = merge(source.phase, exact),))
+    end
     return haskey(s, :bath_source) ? merge(report, (bath_source = s.bath_source,)) : report
+end
+
+function _ces_restore_coulomb!(st, saved, restored, motion)
+    source = get(saved, :coulomb_source, nothing)
+    source === nothing && return nothing
+    for (candidate, before) in zip(motion, source.before)
+        before === nothing && continue
+        foreach(copyto!, candidate.coulomb.before, before)
+    end
+    phase = source.phase
+    if !iszero(saved.step)
+        step = _CH._counter_cell_word("CUDA electrostatic Coulomb replay", saved.step, 1)
+        delta, pairs, triplets = _ces_coulomb_changes!(
+            st, restored, motion, step, phase.transfer.epoch; replay = true,
+        )
+        isequal(first(delta), phase.transfer.last_work) &&
+            isequal(Base.tail(delta), phase.transfer.last_momentum) &&
+            pairs == phase.pair_events && triplets == phase.triplets ||
+            throw(ArgumentError("CUDA electrostatic Coulomb checkpoint receipt differs on replay"))
+    end
+    return phase
 end
 
 function _ces_restore!(st, species, s)
@@ -215,6 +299,7 @@ function _ces_restore!(st, species, s)
             only(st.g.n),
             _ces_arrays(fields),
         )
+        coulomb = _ces_restore_coulomb!(st, saved, restored, motion)
         binding = [_ch_binding(ps) for ps in restored]
         CUDA.synchronize(st.stream)
         (;
@@ -226,6 +311,7 @@ function _ces_restore!(st, species, s)
             step = saved.step,
             last_dt = saved.last_dt,
             bath = get(saved, :bath_source, nothing),
+            coulomb,
         )
     end
     return _ces_commit!(st, prepared)

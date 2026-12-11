@@ -120,6 +120,10 @@ records which capabilities have test and CI evidence, and the
 
 #### Distributed and GPU solvers
 
+- Resident CUDA electrostatics supports equal-weight same-species elastic
+  Coulomb scattering with signed transfer and on-device checkpoint replay
+  (schemas 5/6). [CUDA electrostatics](docs/CUDA_ELECTROSTATIC.md)
+
 - Vacuum Maxwell, electrostatic PIC, EMPIC and bare hybrid can transfer
   live state between compatible pencil layouts on the same ranks. Seeded
   collisional wrappers transfer their source phase as well. Stock ES/EM RNGs

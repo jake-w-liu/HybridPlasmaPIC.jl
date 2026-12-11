@@ -63,7 +63,7 @@ drifts and wraps the candidate positions, deposits and solves at those
 positions, and applies the second electric half kick from that new field.
 Positions, all three velocity components and fields share integer time at
 accepted boundaries. The field accelerates only longitudinal velocity.
-Without a velocity bath, both transverse velocity leaves retain their
+The field-only configuration keeps both transverse velocity leaves in their
 original device storage. Provenance leaves keep their original storage
 throughout. A true zero timestep validates the current boundary and leaves
 the state unchanged.
@@ -117,6 +117,36 @@ species and bounded status data cross to the host during a step. The bath
 adds two transverse candidate leaves and a transfer buffer per active
 species.
 
+## Resident cell-local Coulomb scattering
+
+Set `coulomb=(gcoeff=1e-4, u_floor=1e-3, seed=0x42)` to scatter each
+enabled population after the final electric kick. Supply a scalar
+`gcoeff` or a tuple in population order. Zero coefficients leave those
+populations inactive. Each enabled population requires uniform, positive
+marker weights and its single bound mass. The collision stage keeps particle
+positions and counts fixed, so the closing charge and electric field stay in
+their accepted phase.
+
+The device sorts unique keys from the represented closing cell and marker
+row, then Philox shuffles each cell's contiguous segment. After the shuffle,
+disjoint pairs mutate their own rows. An odd cell with at least three markers
+uses three sequential half-variance pairs on its first triplet. Empty cells
+and singletons have zero events. Shuffling and scattering use separate
+Philox domains with the same seed, initialization epoch, accepted step,
+population and cell. Each scatter event owns two fixed Philox blocks.
+
+The equal-weight Takizuka–Abe law uses variance
+`gcoeff*dt/max(relative_speed,u_floor)^3`, with Gaussian half-angle tangent
+at or below represented variance one and an isotropic angle above it. The
+two markers receive opposite changes about their common center of mass.
+The ideal pair conserves energy and momentum. The `coulomb_source`
+diagnostic reports attempted pair and triplet counts, signed represented
+energy and momentum defects, and exact last changes from the saved
+velocities. Native range failures reject the candidate before it is published.
+Only counts, reduced transfers and status records cross to the host in
+ordinary stepping. Cross-species and unequal-weight scattering and
+composition with the OU bath remain outside this policy.
+
 ## Admission and publication
 
 The model requires a functional CUDA and cuFFT context, a periodic D1
@@ -156,6 +186,10 @@ claim of discrete total-energy conservation.
 same ordinary host payload. Bare CIC uses schema 1 and bare TSC uses schema 2.
 The velocity bath adds the configured coefficients, Philox seed and
 accepted epoch and energy and momentum ledger in schemas 3 (CIC) and 4 (TSC).
+The Coulomb stage uses schemas 5 and 6. Its checkpoint carries the
+pre-collision velocities and last event/transfer ledger. Restore
+rebuilds the permutation and replays the last collision on the device
+before accepting the recorded velocities and transfers.
 Saved state includes actual integer positions and velocities, signed species
 configuration, all provenance leaves, raw charge, electric field, represented
 Poisson multiplier and fixed step history. The archive seed records run
@@ -166,7 +200,7 @@ cuFFT rounding and device math may vary across GPU environments.
 replacements on the bound device, validate and synchronize them, then
 publish without an implicit field solve or velocity adjustment. Matching
 shape, geometry, background, timestep, bath configuration, species order
-and charge/mass are required.
+and charge/mass are required, along with the same Coulomb policy when used.
 The saved counts can differ from the current counts. The run archive
 verifies its checksum before restoration.
 
@@ -177,3 +211,6 @@ failure and rollback, and resident transfer and allocation costs. Bath
 qualification includes the predicted drift and variance of a force-free
 population, cold drag, signed energy and momentum, restart of the next draws and rollback
 after an invalid candidate.
+Coulomb qualification covers cell isolation, empty and odd occupancy, elastic
+energy and impulse defects, weak/strong angular statistics, rollback, and
+same-runtime raw/archive continuation.

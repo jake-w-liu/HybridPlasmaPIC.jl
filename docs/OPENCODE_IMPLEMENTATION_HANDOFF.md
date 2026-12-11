@@ -106,7 +106,7 @@ CAP-001 · depends on: [P01](#p01) · owners: `src/particles/coulomb_local.jl`, 
 
 CAP-001 · depends on: [P02](#p02), [P08](#p08), [P13](#p13) · owners: `ext/pencil_collisional_pic.jl`, `ext/pencil_collisional_empic.jl`, `ext/HybridPlasmaPICCUDAExt.jl`
 
-- **Now:** Pencil electrostatic, EMPIC and every native pencil hybrid closure draw collisions from [global-cell keys](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md) with seeded replay on matching or changed layouts. Native collisional ES, EM and hybrid can select a device-portable keyed Philox4x32-10 cell stream. [Counter stream](DEVICE_COUNTER_STREAM.md)
+- **Now:** Pencil electrostatic, EMPIC and every native pencil hybrid closure draw collisions from [global-cell keys](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md) with seeded replay on matching or changed layouts. Native collisional ES, EM and hybrid can select a device-portable keyed Philox4x32-10 cell stream. CUDA ES also owns same-species equal-weight Coulomb pairs and odd triplets on device. [Counter stream](DEVICE_COUNTER_STREAM.md)
 - **Deliver:** Cross-rank pairing or whole collision cells per rank; device pairing, stream and reuse ownership.
 - **Close when:** On real 2/4/8 ranks and devices: unique pair coverage, empty peers, imbalance, conservation in expectation, rank-local and device rejection, and advanced-stream continuation.
 
