@@ -35,7 +35,7 @@ function _ionizing_es_maxwell_checkpoint_fields(st, bath::_IonizingESMaxwellBath
     bath.feed === nothing && return fields
     return (;
         fields...,
-        neutral_feed = deepcopy(bath.feed),
+        neutral_feed = deepcopy(_ionizing_es_maxwell_feed_record(bath.feed)),
         bath_previous_time = bath.previous_time,
         bath_last_feed = _ionizing_es_maxwell_inflow(st, bath.feed, bath.previous_time, st.time),
     )
@@ -134,8 +134,9 @@ function _ionizing_es_replay_maxwell_bath(
     previous_time = if bath.feed === nothing
         zero(T)
     else
-        s.neutral_feed isa _IonizingESMaxwellFeed{T} &&
-            isequal(s.neutral_feed, bath.feed) &&
+        feed = _ionizing_es_maxwell_feed_record(bath.feed)
+        typeof(s.neutral_feed) === typeof(feed) &&
+            isequal(s.neutral_feed, feed) &&
             s.bath_previous_time isa T ||
             throw(ArgumentError("ionizing ES checkpoint neutral feed configuration differs"))
         _ionizing_es_maxwell_validate_feed_clock(

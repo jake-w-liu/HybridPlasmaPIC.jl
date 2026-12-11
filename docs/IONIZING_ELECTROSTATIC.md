@@ -145,8 +145,8 @@ and is reported as bath work; it is not added to the bath.
 
 ### Replenish the Maxwellian bath
 
-`neutral_feed` requires `neutral_thermal_energy` and supplies a constant
-positive neutral weight per unit time.
+`neutral_feed` requires `neutral_thermal_energy` and supplies neutral weight
+at a constant positive or piecewise-linear rate.
 Supply a bulk velocity and nonnegative internal kinetic energy per injected
 neutral. The bath can start empty by setting both initial inventory and
 initial thermal energy to zero.
@@ -155,8 +155,14 @@ initial thermal energy to zero.
 neutral_feed = (rate = 2.0, velocity = (1.0, 0.0, 0.0), thermal_energy_per_neutral = 0.25)
 ```
 
+For a scheduled pulse, set
+`rate = (times = (1.0, 2.0, 3.0), rates = (0.0, 2.0, 0.0))`.
+Knot times increase at grid precision. Rates are nonnegative with at least one
+positive knot. The rate is zero outside the knot span. An empty bath with
+zero inflow takes no target draws.
+
 Between represented solver times `t₀` and `t₁`, the source adds exact
-weight `ΔW = rate*(t₁-t₀)`, mass `ΔM = (m_e+m_i)*ΔW`, momentum
+weight `ΔW = ∫ₜ₀ᵗ¹ rate(t) dt`, mass `ΔM = (m_e+m_i)*ΔW`, momentum
 `ΔM*velocity`, and lab kinetic energy
 `ΔM*|velocity|²/2 + ΔW*thermal_energy_per_neutral`. The post-drift reaction
 batch uses the mixed bath at `t₁`, including its added weight in the
@@ -402,9 +408,11 @@ streams.
 | 20 | `:tabulated_maxwellian_bath_post_drift_backprime` | Maxwellian bath, table |
 | 21 | `:fed_maxwellian_bath_post_drift_backprime` | fed Maxwellian bath |
 | 22 | `:tabulated_fed_maxwellian_bath_post_drift_backprime` | fed Maxwellian bath, table |
+| 23 | `:profiled_maxwellian_feed_post_drift_backprime` | Maxwellian bath with scheduled feed |
+| 24 | `:tabulated_profiled_maxwellian_feed_post_drift_backprime` | Maxwellian bath with scheduled feed, table |
 
 Elastic (4, 5) and recombination (9–14) records wrap the applicable
-ionization record. Schemas 15–22 store the RNG state at the opening of the
+ionization record. Schemas 15–24 store the RNG state at the opening of the
 latest active batch and replay its primary selection and direction or target
 draws, including batches with zero births; older batches keep aggregate
 receipts. Maxwellian restore requires nonnegative thermal energy before and
@@ -438,4 +446,6 @@ Streams, tables and elastic scattering appear only inside the bath tests
 record). Finite-mass recoil, recombination, ballistic products and product
 reuse have no regression tests yet. Fed-bath qualification still needs
 variable-step inflow accounting, overdraw rollback and matching raw/archive
-continuation for schemas 21–22.
+continuation for schemas 21–24. The triangular pulse above should add weights
+`1/4`, `3/2` and `1/4` over represented intervals `[1, 1.5]`,
+`[1.5, 2.5]` and `[2.5, 4]`.

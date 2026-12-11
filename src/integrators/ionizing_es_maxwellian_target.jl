@@ -9,11 +9,13 @@ const _IonizingESMaxwellDebit =
 
 const _IonizingESMaxwellWitness{T} = @NamedTuple{primary_id::UInt64, incoming::NTuple{3,T}}
 
-const _IonizingESMaxwellFeed{T} = @NamedTuple{
-    rate::_IonizingESQ,
+const _IonizingESMaxwellFeed{T,R} = @NamedTuple{
+    rate::R,
     velocity::NTuple{3,T},
     thermal_energy_per_neutral::_IonizingESQ,
 }
+const _IonizingESConstantFeed{T} = _IonizingESMaxwellFeed{T,_IonizingESQ}
+const _IonizingESProfiledFeed{T} = _IonizingESMaxwellFeed{T,_AntennaLinearEnvelope{T}}
 
 # The constant law stores n*sigma in `rate`; a tabulated law stores n and
 # applies the area at the sampled relative energy, as in the stream batch.
@@ -56,7 +58,7 @@ end
 
 mutable struct _IonizingESMaxwellBath{T}
     const thermal_energy::_IonizingESQ
-    const feed::Union{Nothing,_IonizingESMaxwellFeed{T}}
+    const feed::Union{Nothing,_IonizingESConstantFeed{T},_IonizingESProfiledFeed{T}}
     previous_time::T
     targets::Vector{NTuple{3,T}}
     last_debit::_IonizingESMaxwellDebit
@@ -87,6 +89,23 @@ function _ionizing_es_maxwell_input(::Type{T}, name, value) where {T}
     return _exact_rational(represented)
 end
 
+function _ionizing_es_maxwell_feed_rate(::Type{T}, value) where {T}
+    rate = _ionizing_es_maxwell_input(T, "neutral_feed rate", value)
+    rate > 0 || throw(ArgumentError("neutral_feed rate must be positive"))
+    return rate
+end
+
+function _ionizing_es_maxwell_feed_rate(::Type{T}, profile::NamedTuple) where {T}
+    length(profile) == 2 && haskey(profile, :times) && haskey(profile, :rates) ||
+        throw(ArgumentError("neutral_feed rate schedule requires times and rates"))
+    rates = profile.rates
+    rates isa Union{Tuple,AbstractVector} &&
+        all(rate -> rate isa Real && rate >= 0, rates) &&
+        any(>(0), rates) ||
+        throw(ArgumentError("neutral_feed rate schedule needs nonnegative rates and a positive knot"))
+    return _linear_envelope((times = profile.times, gains = rates), T, "neutral_feed rate schedule")
+end
+
 function _ionizing_es_maxwell_feed(::Type{T}, config) where {T}
     config === nothing && return nothing
     config isa NamedTuple &&
@@ -95,18 +114,23 @@ function _ionizing_es_maxwell_feed(::Type{T}, config) where {T}
         haskey(config, :velocity) &&
         haskey(config, :thermal_energy_per_neutral) ||
         throw(ArgumentError("neutral_feed requires rate, velocity and thermal_energy_per_neutral"))
-    rate = _ionizing_es_maxwell_input(T, "neutral_feed rate", config.rate)
-    rate > 0 || throw(ArgumentError("neutral_feed rate must be positive"))
+    rate = _ionizing_es_maxwell_feed_rate(T, config.rate)
     thermal = _ionizing_es_maxwell_input(
         T,
         "neutral_feed thermal_energy_per_neutral",
         config.thermal_energy_per_neutral,
     )
-    return _IonizingESMaxwellFeed{T}((
+    return (;
         rate,
-        _ionizing_es_neutral_velocity(T, config.velocity),
-        thermal,
-    ))
+        velocity = _ionizing_es_neutral_velocity(T, config.velocity),
+        thermal_energy_per_neutral = thermal,
+    )
+end
+
+_ionizing_es_maxwell_feed_record(feed::_IonizingESConstantFeed) = feed
+function _ionizing_es_maxwell_feed_record(feed::_IonizingESProfiledFeed)
+    rate = (times = copy(feed.rate.times), rates = copy(feed.rate.gains))
+    return merge(feed, (; rate))
 end
 
 function _ionizing_es_maxwell_setup(::Type{T}, value, neutral, feed_config) where {T}
@@ -140,8 +164,11 @@ end
 _ionizing_es_maxwell_unit_mass(st) =
     _exact_rational(st.factors[1][2]) + _exact_rational(st.factors[2][2])
 
-_ionizing_es_maxwell_injected_weight(feed::_IonizingESMaxwellFeed, interval) =
-    feed.rate * _exact_rational(interval)
+_ionizing_es_maxwell_injected_weight(feed::_IonizingESConstantFeed, time) =
+    feed.rate * _exact_rational(time)
+
+_ionizing_es_maxwell_injected_weight(feed::_IonizingESProfiledFeed, time) =
+    _antenna_integral(feed.rate, time)
 
 function _ionizing_es_neutral_supply(st, time)
     bath = st.thermal_bath
@@ -149,8 +176,7 @@ function _ionizing_es_neutral_supply(st, time)
     return st.initial_neutral + _ionizing_es_maxwell_injected_weight(bath.feed, time)
 end
 
-function _ionizing_es_maxwell_inflow(st, feed::_IonizingESMaxwellFeed, interval)
-    weight = _ionizing_es_maxwell_injected_weight(feed, interval)
+function _ionizing_es_maxwell_inflow_moments(st, feed, weight)
     bulk = _ionizing_es_bulk(st, weight, feed.velocity)
     return (;
         weight,
@@ -160,8 +186,16 @@ function _ionizing_es_maxwell_inflow(st, feed::_IonizingESMaxwellFeed, interval)
     )
 end
 
-_ionizing_es_maxwell_inflow(st, feed, opening, closing) =
+_ionizing_es_maxwell_inflow(st, feed, time) =
+    _ionizing_es_maxwell_inflow_moments(st, feed, _ionizing_es_maxwell_injected_weight(feed, time))
+
+_ionizing_es_maxwell_inflow(st, feed::_IonizingESConstantFeed, opening, closing) =
     _ionizing_es_maxwell_inflow(st, feed, _exact_rational(closing) - _exact_rational(opening))
+
+function _ionizing_es_maxwell_inflow(st, feed::_IonizingESProfiledFeed, opening, closing)
+    weight = _antenna_integral(feed.rate, closing) - _antenna_integral(feed.rate, opening)
+    return _ionizing_es_maxwell_inflow_moments(st, feed, weight)
+end
 
 # Exact remaining bath moments are initial plus inflow minus the sampled debit.
 # Theta = K - |P|^2/(2M). Mixing two physical stocks is physical because their
@@ -375,7 +409,7 @@ function _ionizing_es_maxwell_diagnostics(st, bath::_IonizingESMaxwellBath{T}) w
     return (;
         diagnostic...,
         feed = (
-            configuration = bath.feed,
+            configuration = _ionizing_es_maxwell_feed_record(bath.feed),
             last = _ionizing_es_maxwell_inflow(st, bath.feed, bath.previous_time, st.time),
             total = _ionizing_es_maxwell_inflow(st, bath.feed, st.time),
         ),

@@ -119,7 +119,21 @@ function _ionizing_es_checkpoint_policy(st)
     end
     tabulated = st.cross_section isa _IonizingESTabulatedSection
     if st.thermal_bath !== nothing
-        if st.thermal_bath.feed !== nothing
+        feed = st.thermal_bath.feed
+        if feed isa _IonizingESProfiledFeed
+            return tabulated ?
+                   (
+                24,
+                :tabulated_profiled_maxwellian_feed_post_drift_backprime,
+                _FED_MAXWELL_IONIZING_ES_CHECKPOINT_KEYS,
+            ) :
+                   (
+                23,
+                :profiled_maxwellian_feed_post_drift_backprime,
+                _FED_MAXWELL_IONIZING_ES_CHECKPOINT_KEYS,
+            )
+        end
+        if feed !== nothing
             return tabulated ?
                    (
                 22,

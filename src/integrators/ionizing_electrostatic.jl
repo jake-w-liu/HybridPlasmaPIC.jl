@@ -303,8 +303,9 @@ with `neutral_streams`, `impact_recoil`, `recombination` or product reuse.
 With `neutral_feed=(rate=..., velocity=..., thermal_energy_per_neutral=...)`,
 external neutral weight and its exact moments mix into the Maxwellian bath
 over each accepted represented clock interval, before sampling the next
-batch. Set both initial inventory and initial thermal energy to zero to
-start with an empty fed bath.
+batch. Use a positive constant rate or a piecewise-linear
+`rate=(times=..., rates=...)` that supplies weight between its first and last
+knots. Set initial inventory and thermal energy to zero to start empty.
 After redeposition they are back-primed into the carried velocity phase from the
 actual endpoint field, before publication. The source is a first-order split.
 """
@@ -1455,7 +1456,7 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
                 # An inactive reaction still admits the fed bath before
                 # publishing the new clock.
                 state = _ionizing_es_maxwell_state(st, thermal_bath, bath_total, time)
-                _ionizing_es_maxwell_parameters(T, state)
+                iszero(state.mass) || _ionizing_es_maxwell_parameters(T, state)
             end
             sizehint!(thermal_bath.targets, total.events; shrink = false)
             (

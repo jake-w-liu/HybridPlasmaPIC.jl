@@ -81,8 +81,8 @@ records which capabilities have test and CI evidence, and the
   fields (schemas 20/21). [Adaptive electrostatics](docs/ADAPTIVE_COMPOSITE_ELECTROSTATIC.md) · [Periodic adaptive](docs/PERIODIC_ADAPTIVE_COMPOSITE_ELECTROSTATIC.md)
 - Impact ionization supports finite-mass recoil from independently
   depleting streams and an evolving Maxwellian neutral bath (schemas 19/20).
-  Optional replenishment injects neutral weight, momentum and lab energy
-  (21/22).
+  Optional constant (21/22) or scheduled (23/24) replenishment injects
+  neutral weight, momentum and lab energy.
   [Ionization](docs/IONIZING_ELECTROSTATIC.md)
 
 #### Distributed and GPU solvers
