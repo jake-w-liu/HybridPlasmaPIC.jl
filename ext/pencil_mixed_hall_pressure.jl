@@ -35,7 +35,12 @@ function _mixed_pencil_inflow_pressure(value, ::Type{T}) where {T}
 end
 
 function _mixed_pencil_bath_faces(heat, bath, ::Type{T}) where {T}
-    general = HybridPlasmaPIC._open_hall_bath_faces(bath, T; allow_affine = true)
+    general = HybridPlasmaPIC._open_hall_bath_faces(
+        bath,
+        T;
+        allow_affine = true,
+        allow_finite = true,
+    )
     heat === nothing && return general
     heat isa Tuple{Real,Real} ||
         throw(ArgumentError("mixed Hall outward electron heat flux needs a (low, high) real pair"))
@@ -60,6 +65,11 @@ _mixed_pencil_relaxing_bath(faces::Tuple) = any(HybridPlasmaPIC._open_hall_relax
 _mixed_pencil_timed_heat(::Nothing) = false
 _mixed_pencil_timed_heat(faces::Tuple) = any(HybridPlasmaPIC._open_hall_timed_heat, faces)
 _mixed_pencil_timed_heat(w::_MixedPencilThermalWork) = _mixed_pencil_timed_heat(w.bath_faces)
+_mixed_pencil_finite_bath(::Nothing) = false
+_mixed_pencil_finite_bath(faces::Tuple) = any(HybridPlasmaPIC._open_hall_finite_bath, faces)
+_mixed_pencil_heat_phase(::Nothing) = false
+_mixed_pencil_heat_phase(w::_MixedPencilThermalWork) =
+    _mixed_pencil_timed_heat(w) || _mixed_pencil_finite_bath(w.bath_faces)
 _mixed_pencil_directional_heat(faces) =
     _mixed_pencil_robin(faces) || _mixed_pencil_affine_heat(faces)
 
@@ -228,6 +238,17 @@ end
 
 @inline _mixed_pencil_x_region(i, n) = HybridPlasmaPIC._open_hall_end_node(i, n) ? 1 : 2
 
+function _mixed_pencil_finite_bath_violation(faces, h, op)
+    _mixed_pencil_finite_bath(faces) || return nothing
+    Q = HybridPlasmaPIC._exact_rational
+    measure = Q(h) * prod(Q, Base.tail(op.dx)) * op.transverse_count
+    for (side, face) in enumerate(faces)
+        HybridPlasmaPIC._open_hall_finite_bath(face) || continue
+        measure * Q(face.coefficient) < Q(face.heat_capacity) || return (; bath_face = side)
+    end
+    return nothing
+end
+
 # Return the first owned node whose explicit conduction or Robin exchange
 # bound fails for duration `h`, or `nothing` when every owned node is admitted.
 function _mixed_pencil_conduction_violation(work, bath_faces, density, gamma, h, op)
@@ -252,17 +273,24 @@ function _mixed_pencil_conduction_violation(work, bath_faces, density, gamma, h,
         value, threshold = exact(density[I]), thresholds[region]
         (strict ? value > threshold : value >= threshold) || return I
     end
-    return nothing
+    return _mixed_pencil_finite_bath_violation(bath_faces, h, op)
 end
 
 function _mixed_pencil_conduction_gate(work, bath_faces, density, gamma, h, op)
     violation = _mixed_pencil_conduction_violation(work, bath_faces, density, gamma, h, op)
-    violation === nothing || throw(
+    violation === nothing && return nothing
+    if violation isa NamedTuple
+        throw(
+            ArgumentError(
+                "distributed mixed Hall finite bath face $(violation.bath_face) exceeds its explicit timestep bound",
+            ),
+        )
+    end
+    throw(
         ArgumentError(
             "distributed mixed Hall electron heat exchange exceeds its explicit timestep bound at owned index $violation",
         ),
     )
-    return nothing
 end
 
 _mixed_pencil_thermal_arrays(::Nothing) = ()
@@ -547,6 +575,7 @@ function _mixed_pencil_thermal_rate!(
     physics,
     op::DistributedMixedShockOperators{D,T},
     source_time,
+    bath_energy,
 ) where {D,T}
     # The Ohm stage has already admitted and stored this pressure, its
     # spatial gradient, the same-stage current, and the density reciprocal.
@@ -620,7 +649,12 @@ function _mixed_pencil_thermal_rate!(
         area = prod(exact, Base.tail(op.dx))
         enthalpy = area * gamma / gamma_minus_one
         weights = map(exact, op.sbp.H)
-        bath_faces = HybridPlasmaPIC._open_hall_bath_stage_faces(bath, area, source_time)
+        bath_faces = HybridPlasmaPIC._open_hall_bath_stage_faces(
+            bath,
+            area,
+            source_time,
+            bath_energy,
+        )
         divergence = parent(work.divergence)
         rate_out = parent(out)
         owned_power, owned_work = z, z
@@ -712,6 +746,11 @@ function _mixed_pencil_thermal_rate!(
                         if !iszero(affinity)
                             bath_ideal_entropy += inward * affinity
                             bath_represented_entropy += transfer * affinity
+                            if HybridPlasmaPIC._open_hall_finite_bath(bath[side])
+                                # The bath loses ideal heat, while the pressure
+                                # receives the represented source increment.
+                                bath_represented_entropy += (transfer - inward) * face.reciprocal
+                            end
                         end
                         represented = combined
                     end
@@ -834,15 +873,15 @@ function _mixed_pencil_validate_heat_ledger(
     count::Int = 1,
 )
     count > 0 || throw(ArgumentError("mixed Hall heat ledger needs a positive RK4 interval count"))
-    all(
-        >=(0),
-        (
-            ledger.inward...,
-            ledger.outward...,
-            ledger.ideal_joint_entropy,
-            ledger.represented_joint_entropy,
-        ),
-    ) && (!iszero(ledger.ideal_joint_entropy) || iszero(ledger.represented_joint_entropy)) ||
+    finite_exchange = any(1:2) do side
+        HybridPlasmaPIC._open_hall_finite_bath(faces[side]) &&
+            (!iszero(ledger.inward[side]) || !iszero(ledger.outward[side]))
+    end
+    all(>=(0), ledger.inward) &&
+        all(>=(0), ledger.outward) &&
+        ledger.ideal_joint_entropy >= 0 &&
+        (finite_exchange || ledger.represented_joint_entropy >= 0) &&
+        (!iszero(ledger.ideal_joint_entropy) || iszero(ledger.represented_joint_entropy)) ||
         throw(ArgumentError("mixed Hall boundary heat violates its energy or entropy ledger"))
     exact = HybridPlasmaPIC._exact_rational
     duration = exact(h)

@@ -33,7 +33,12 @@ function _mixed_pic_checkpoint_config(sim::_DistributedMixedHallPIC)
             ArgumentError("mixed Hall checkpoint requires grid-precision evolving electrons"),
         )
         inflow = _mixed_pencil_inflow_pressure(thermal.faces, T)
-        bath = HybridPlasmaPIC._open_hall_bath_faces(thermal.bath_faces, T; allow_affine = true)
+        bath = HybridPlasmaPIC._open_hall_bath_faces(
+            thermal.bath_faces,
+            T;
+            allow_affine = true,
+            allow_finite = true,
+        )
         conductivity =
             thermal.conduction === nothing ? nothing : thermal.conduction.conductivity
         isequal(bath, thermal.bath_faces) &&
@@ -98,6 +103,15 @@ function _mixed_pic_checkpoint_config(sim::_DistributedMixedHallPIC)
             (
                 schema = base.schema + 96,
                 conduction_policy = :insulated_limited_spitzer_entropy_edges_v1,
+            ),
+        )
+    end
+    if thermal !== nothing && _mixed_pencil_finite_bath(thermal.bath_faces)
+        base = merge(
+            base,
+            (
+                schema = base.schema + 192,
+                finite_bath_policy = :finite_capacity_robin_sbp_face_rk4_v1,
             ),
         )
     end
@@ -273,6 +287,7 @@ function _mixed_pic_checkpoint_heat_history(phase, last, opening, faces, op)
             stage_split = false,
         )
     end
+    _mixed_pencil_validate_bath_energies(faces, last, whole)
     return nothing
 end
 
@@ -351,6 +366,13 @@ function _mixed_pic_checkpoint_field(data, sim, time, step, heat_phase)
     end
     staged = merge(data, (field = ledger,))
     thermal_work === nothing && return staged
+    if _mixed_pencil_finite_bath(thermal_work.bath_faces)
+        interval = sim.controller === nothing ? h :
+                   first(HybridPlasmaPIC._open_hall_pair_duration(h, data.controller.level))
+        _mixed_pencil_finite_bath_violation(thermal_work.bath_faces, interval, sim.op) ===
+            nothing ||
+            throw(ArgumentError("mixed Hall checkpoint finite bath violates its interval bound"))
+    end
     thermal = _mixed_pic_checkpoint_thermal(data.thermal, sim, h, source_time, count)
     if heat_phase !== nothing && source_time !== nothing
         last = _mixed_pencil_directional_ledger(thermal.boundary_heat)
@@ -369,8 +391,8 @@ function _mixed_pic_checkpoint_phase(record, sim, species)
     config = sim.reservoir
     keys = (:time, :step, :totals, :report)
     config === nothing || (keys = (keys..., :reservoir_phase))
-    timed_heat = _mixed_pencil_timed_heat(sim.work.thermal)
-    timed_heat && (keys = (keys..., :heat_phase))
+    heat_active = _mixed_pencil_heat_phase(sim.work.thermal)
+    heat_active && (keys = (keys..., :heat_phase))
     _mixed_pic_checkpoint_keys(record, keys)
     T = eltype(sim.op.L)
     HybridPlasmaPIC._validate_checkpoint_clock_state(record, T)
@@ -387,7 +409,7 @@ function _mixed_pic_checkpoint_phase(record, sim, species)
         phase
     end
     heat_phase =
-        timed_heat ? _mixed_pic_checkpoint_heat_phase(record.heat_phase, reservoir_phase) : nothing
+        heat_active ? _mixed_pic_checkpoint_heat_phase(record.heat_phase, reservoir_phase) : nothing
     if iszero(step)
         isequal(time, zero(T)) && record.report === nothing || throw(
             ArgumentError("mixed Hall checkpoint step zero must have zero time and no report"),
@@ -403,7 +425,10 @@ function _mixed_pic_checkpoint_phase(record, sim, species)
             iszero(heat_phase.elapsed) &&
                 _mixed_pic_checkpoint_wire(heat_phase.cumulative) ==
                 _mixed_pic_checkpoint_wire(HybridPlasmaPIC._OpenHallBathLedger()) ||
-                throw(ArgumentError("step-zero mixed Hall time-dependent heat phase must be empty"))
+                throw(ArgumentError("step-zero mixed Hall heat phase must be empty"))
+            faces = sim.work.thermal.bath_faces
+            energies = HybridPlasmaPIC._open_hall_finite_bath_energies(faces, heat_phase.cumulative)
+            _mixed_pencil_admit_bath_energy(faces, energies)
         end
         return (; time, step, totals, reservoir_phase, report = nothing, heat_phase)
     end

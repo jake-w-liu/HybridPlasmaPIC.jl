@@ -32,6 +32,7 @@ Each `electron_thermal_bath` face
 accepts `nothing`, `(coefficient, temperature)` or `(outward_flux,)` as a
 named tuple with the documented keys. The outward flux can be affine,
 `(outward_flux=(intercept=..., slope=...),)`. Configure at most one law per face.
+A finite Robin bath also takes a positive `heat_capacity` for the full face.
 """
 function HybridPlasmaPIC.distributed_mixed_hall_step_workspace(
     op::DistributedMixedShockOperators{D,T};
@@ -75,6 +76,30 @@ function HybridPlasmaPIC.distributed_mixed_hall_step_workspace(
     end
 end
 
+function _mixed_pencil_admit_bath_energy(faces, energy)
+    finite = _mixed_pencil_finite_bath(faces)
+    if !finite
+        energy === nothing ||
+            throw(ArgumentError("mixed Hall bath energy requires a finite Robin face"))
+        return nothing
+    end
+    energy isa Tuple{Any,Any} ||
+        throw(ArgumentError("mixed Hall finite baths need a (low, high) opening energy pair"))
+    return ntuple(Val(2)) do side
+        value = energy[side]
+        if !HybridPlasmaPIC._open_hall_finite_bath(faces[side])
+            value === nothing ||
+                throw(ArgumentError("mixed Hall nonfinite-capacity faces need a nothing energy slot"))
+            return nothing
+        end
+        value isa Union{Integer,Rational,Float16,Float32,Float64,BigFloat} &&
+            isfinite(value) &&
+            value > 0 ||
+            throw(ArgumentError("mixed Hall finite bath opening energy must be positive and finite"))
+        HybridPlasmaPIC._exact_rational(value)
+    end
+end
+
 function _mixed_pencil_advance_preflight(
     out,
     B,
@@ -87,6 +112,7 @@ function _mixed_pencil_advance_preflight(
     settings,
     pressure,
     source_time,
+    bath_energy,
 ) where {D,T}
     configuration = _agree_configuration(op.comm, _MIXED_PENCIL_ADVANCE) do
         work isa DistributedMixedHallStepWorkspace && work.sat.hall.op === op || throw(
@@ -115,7 +141,12 @@ function _mixed_pencil_advance_preflight(
                 ),
             )
             _mixed_pencil_inflow_pressure(thermal.faces, T)
-            bath = HybridPlasmaPIC._open_hall_bath_faces(thermal.bath_faces, T; allow_affine = true)
+            bath = HybridPlasmaPIC._open_hall_bath_faces(
+                thermal.bath_faces,
+                T;
+                allow_affine = true,
+                allow_finite = true,
+            )
             isequal(bath, thermal.bath_faces) || throw(
                 ArgumentError(
                     "distributed mixed Hall workspace contains noncanonical boundary heat laws",
@@ -202,7 +233,11 @@ function _mixed_pencil_advance_preflight(
                 op,
             )
         end
-        (h, control, floor, electron, inplace, work.sat.targets, work.sat.speeds, opening)
+        energy = _mixed_pencil_admit_bath_energy(
+            thermal === nothing ? nothing : thermal.bath_faces,
+            bath_energy,
+        )
+        (h, control, floor, electron, inplace, work.sat.targets, work.sat.speeds, opening, energy)
     end
     h, control = configuration[1], configuration[2]
     from_exact = HybridPlasmaPIC._from_exact
@@ -218,7 +253,8 @@ function _mixed_pencil_advance_preflight(
         state_rtol = from_exact(T, control.state_rtol),
         state_atol = from_exact(T, control.state_atol),
     ),
-    last(configuration)
+    configuration[8],
+    configuration[9]
 end
 
 function _mixed_pencil_rk_affine!(out, initial, h, divisor, rates, weights, op)
@@ -259,6 +295,7 @@ function _mixed_pencil_advance_rate!(
     volume,
     options,
     source_time,
+    bath_energy,
 )
     result = _mixed_pencil_sat_stage!(out, B, n, ui, physics, op, work.sat; pressure)
     thermal = _mixed_pencil_thermal_rate!(
@@ -271,6 +308,7 @@ function _mixed_pencil_advance_rate!(
         physics,
         op,
         source_time,
+        bath_energy,
     )
     project =
         HybridPlasmaPIC.project_mixed_rate!(out, result.rate, B, op, work.projection; options...)
@@ -379,6 +417,9 @@ all ranks. For an affine heat face or relaxing Robin bath, give the opening phys
 `source_time`, a finite nonnegative integer, rational or binary floating-point
 number. Its exact represented value sets the RK4 stage times. Both outputs
 publish together on success.
+For finite Robin baths supply `bath_energy=(low,high)` with a positive opening
+energy in each finite face slot and `nothing` elsewhere. Add the corresponding
+`thermal.boundary_heat.ideal_outward` to obtain each finite endpoint energy.
 """
 function HybridPlasmaPIC.advance_mixed_hall_field!(
     out_B,
@@ -399,6 +440,7 @@ function HybridPlasmaPIC.advance_mixed_hall_field!(
     work_atol = zero(T),
     maxiter = 200,
     source_time = nothing,
+    bath_energy = nothing,
 ) where {D,T}
     settings = (rtol, atol, work_rtol, work_atol, state_rtol, state_atol, maxiter)
     pressure = (out = out_pe, input = pe)
@@ -414,6 +456,7 @@ function HybridPlasmaPIC.advance_mixed_hall_field!(
         settings,
         pressure,
         source_time,
+        bath_energy,
     )
 end
 
@@ -429,8 +472,9 @@ function _mixed_pencil_advance!(
     settings,
     pressure,
     source_time = nothing,
+    bath_energy = nothing,
 )
-    h, field_options, state_options, opening = _mixed_pencil_advance_preflight(
+    h, field_options, state_options, opening, energy = _mixed_pencil_advance_preflight(
         out,
         B,
         n,
@@ -442,13 +486,12 @@ function _mixed_pencil_advance!(
         settings,
         pressure,
         source_time,
+        bath_energy,
     )
-    middle_time, final_time = if opening === nothing
-        nothing, nothing
-    else
-        interval = HybridPlasmaPIC._exact_rational(h)
-        opening + interval / 2, opening + interval
-    end
+    duration = opening === nothing && energy === nothing ? nothing :
+               HybridPlasmaPIC._exact_rational(h)
+    middle_time, final_time = opening === nothing ? (nothing, nothing) :
+                              (opening + duration / 2, opening + duration)
     rate_options = merge(field_options, state_options)
     volume = prod(HybridPlasmaPIC._exact_rational, op.dx)
     k = work.rates
@@ -468,8 +511,9 @@ function _mixed_pencil_advance!(
         volume,
         rate_options,
         opening,
+        energy,
     )
-    later = ntuple(Val(3)) do j
+    function advance_stage(j, previous_power)
         divisor = j == 3 ? 1 : 2
         _mixed_pencil_rk_affine!(work.predicted, B, h, divisor, (k[j],), (1,), op)
         _mixed_pencil_pressure_affine!(pstage, pe, h, divisor, (kp[j],), (1,), op)
@@ -480,8 +524,16 @@ function _mixed_pencil_advance!(
             work.projection;
             field_options...,
         )
-        energy = volume * (projection.energy_after - projection.energy_before)
+        projection_energy = volume * (projection.energy_after - projection.energy_before)
         stage_time = j == 3 ? final_time : middle_time
+        # Stage powers have already been reduced globally. The local
+        # energy test therefore returns the same result on every rank.
+        stage_bath = energy === nothing ? nothing :
+                     HybridPlasmaPIC._open_hall_advance_bath(
+                         energy,
+                         previous_power.thermal.bath_ledger,
+                         duration / divisor,
+                     )
         power = _mixed_pencil_advance_rate!(
             k[j+1],
             kp[j+1],
@@ -495,11 +547,15 @@ function _mixed_pencil_advance!(
             volume,
             rate_options,
             stage_time,
+            stage_bath,
         )
-        return (; energy, power)
+        return (energy = projection_energy, power = power)
     end
-    stage_energy = sum(s -> s.energy, later)
-    powers = (first, map(s -> s.power, later)...)
+    second = advance_stage(1, first)
+    third = advance_stage(2, second.power)
+    fourth = advance_stage(3, third.power)
+    stage_energy = second.energy + third.energy + fourth.energy
+    powers = (first, second.power, third.power, fourth.power)
     _mixed_pencil_rk_affine!(work.predicted, B, h, 6, k, (1, 2, 2, 1), op)
     _mixed_pencil_pressure_affine!(pstage, pe, h, 6, kp, (1, 2, 2, 1), op)
     endpoint = HybridPlasmaPIC.project_mixed_field!(
@@ -519,6 +575,7 @@ function _mixed_pencil_advance!(
         magnetic = _mixed_pencil_advance_receipt(h, powers, stage_energy, endpoint, volume)
         thermal === nothing ? magnetic : merge(magnetic, (; thermal))
     end
+    _mixed_pencil_bath_endpoint(energy, report, work.thermal)
     _mixed_pencil_publish!(out, work.stage, 3)
     if pressure !== nothing
         copyto!(parent(pressure.out), parent(pstage))
@@ -552,6 +609,12 @@ function _mixed_pencil_receipt_bath(heat, faces)
         z,
         z,
     )
+end
+
+_mixed_pencil_bath_endpoint(::Nothing, report, thermal) = nothing
+function _mixed_pencil_bath_endpoint(opening, report, thermal)
+    ledger = _mixed_pencil_receipt_bath(report.thermal.boundary_heat, thermal.bath_faces)
+    return HybridPlasmaPIC._open_hall_advance_bath(opening, ledger, 1)
 end
 
 # Join two consecutive accepted advance receipts. The second call starts
@@ -651,6 +714,31 @@ function _mixed_pencil_controller_discrepancy(coarse, fine, base, pressure)
     return (error, scale, perror, pscale)
 end
 
+function _mixed_pencil_bath_pressure_scales(faces, density, op)
+    _mixed_pencil_finite_bath(faces) || return nothing
+    Q = HybridPlasmaPIC._exact_rational
+    z = zero(Rational{BigInt})
+    global_density = _pencil_exact_sum(
+        op.comm,
+        _MIXED_PENCIL_ADVANCE,
+        "owned finite bath face densities",
+        "global finite bath face densities",
+        (z, z),
+        (a, b) -> map(max, a, b),
+    ) do
+        owned = parent(density)
+        ntuple(Val(2)) do side
+            HybridPlasmaPIC._open_hall_finite_bath(faces[side]) || return z
+            ix = side == 1 ? 1 : op.n[1]
+            return Q(maximum(selectdim(owned, 1, ix)))
+        end
+    end
+    return ntuple(Val(2)) do side
+        HybridPlasmaPIC._open_hall_finite_bath(faces[side]) || return nothing
+        return global_density[side] / Q(faces[side].heat_capacity)
+    end
+end
+
 # Advance the accepted magnetic field (and evolved pressure) over `h` with the
 # serial open Hall dyadic step-doubling controller. Level `L` splits `h` into
 # `2^L` segments of length `δ=h/2^L`. Each segment compares one projected RK4
@@ -658,10 +746,9 @@ end
 # when the exact global maximum discrepancy is at most `atol+rtol*scale`.
 # A level whose segment duration breaks the explicit heat bound on any rank, or
 # whose discrepancy exceeds the gate, is retried at the next level. Exceptions
-# raised inside one RK4 trial are not retried: they are rank-asymmetric
-# (`ArgumentError` at the origin, `ErrorException` elsewhere) and reject the
-# step. `B_out` and `pe_out` hold the running segment base and the accepted
-# result; the caller publishes nothing when this throws.
+# from owned stages reject the step through the collective guards. A finite
+# bath energy retry acts only on globally reduced powers, so all ranks take
+# the same retry. The caller publishes only after the entire level succeeds.
 function _mixed_pencil_controlled_advance!(
     B_out,
     pe_out,
@@ -674,12 +761,18 @@ function _mixed_pencil_controlled_advance!(
     source_time,
     controller,
     scratch,
+    bath_initial,
 )
     Q = HybridPlasmaPIC._exact_rational
     z = zero(Rational{BigInt})
     thermal = work.thermal
     n, ui = fields.n, fields.ui
     pressure = scratch.pressure
+    bath_scales = _mixed_pencil_bath_pressure_scales(
+        thermal === nothing ? nothing : thermal.bath_faces,
+        n,
+        op,
+    )
     detail = nothing
     for level = 0:controller.max_levels
         delta, half = try
@@ -723,53 +816,71 @@ function _mixed_pencil_controlled_advance!(
         end
         receipt = nothing
         error = tolerance = pressure_error = pressure_tolerance = z
+        bath_opening = bath_initial
         accepted = true
         for segment = 1:(Int(1)<<level)
             start = source_time === nothing ? nothing : source_time + (segment - 1) * Q(delta)
             middle = start === nothing ? nothing : start + Q(half)
             pair(out, input) = thermal === nothing ? nothing : (out = out, input = input)
-            _mixed_pencil_advance!(
-                scratch.coarse,
-                B_out,
-                n,
-                ui,
-                physics,
-                op,
-                work,
-                delta,
-                settings,
-                pair(pressure === nothing ? nothing : pressure.coarse, pe_out),
-                start,
-            )
-            leading = _mixed_pencil_advance!(
-                scratch.half,
-                B_out,
-                n,
-                ui,
-                physics,
-                op,
-                work,
-                half,
-                settings,
-                pair(pressure === nothing ? nothing : pressure.half, pe_out),
-                start,
-            )
-            trailing = _mixed_pencil_advance!(
-                scratch.fine,
-                scratch.half,
-                n,
-                ui,
-                physics,
-                op,
-                work,
-                half,
-                settings,
-                pair(
-                    pressure === nothing ? nothing : pressure.fine,
-                    pressure === nothing ? nothing : pressure.half,
-                ),
-                middle,
-            )
+            leading, trailing, coarse_bath, fine_bath = try
+                coarse = _mixed_pencil_advance!(
+                    scratch.coarse,
+                    B_out,
+                    n,
+                    ui,
+                    physics,
+                    op,
+                    work,
+                    delta,
+                    settings,
+                    pair(pressure === nothing ? nothing : pressure.coarse, pe_out),
+                    start,
+                    bath_opening,
+                )
+                first = _mixed_pencil_advance!(
+                    scratch.half,
+                    B_out,
+                    n,
+                    ui,
+                    physics,
+                    op,
+                    work,
+                    half,
+                    settings,
+                    pair(pressure === nothing ? nothing : pressure.half, pe_out),
+                    start,
+                    bath_opening,
+                )
+                middle_bath = _mixed_pencil_bath_endpoint(bath_opening, first, thermal)
+                second = _mixed_pencil_advance!(
+                    scratch.fine,
+                    scratch.half,
+                    n,
+                    ui,
+                    physics,
+                    op,
+                    work,
+                    half,
+                    settings,
+                    pair(
+                        pressure === nothing ? nothing : pressure.fine,
+                        pressure === nothing ? nothing : pressure.half,
+                    ),
+                    middle,
+                    middle_bath,
+                )
+                (
+                    first,
+                    second,
+                    _mixed_pencil_bath_endpoint(bath_opening, coarse, thermal),
+                    _mixed_pencil_bath_endpoint(middle_bath, second, thermal),
+                )
+            catch err
+                err isa HybridPlasmaPIC._OpenHallRetry && err.reason === :bath_energy || rethrow()
+                detail = (segment = segment, bath_energy = err.detail)
+                accepted = false
+                break
+            end
             measured = _pencil_exact_sum(
                 op.comm,
                 _MIXED_PENCIL_ADVANCE,
@@ -812,6 +923,30 @@ function _mixed_pencil_controlled_advance!(
                     break
                 end
             end
+            if bath_scales !== nothing
+                for side = 1:2
+                    bath_scale = bath_scales[side]
+                    bath_scale === nothing && continue
+                    bath_error = bath_scale * abs(coarse_bath[side] - fine_bath[side])
+                    limit = Q(controller.pressure_atol) +
+                            Q(controller.pressure_rtol) * bath_scale *
+                            max(bath_opening[side], fine_bath[side])
+                    if bath_error >= pressure_error
+                        pressure_error, pressure_tolerance = bath_error, limit
+                    end
+                    if bath_error > limit
+                        detail = (
+                            segment = segment,
+                            bath_face = side,
+                            bath_error = bath_error,
+                            tolerance = limit,
+                        )
+                        accepted = false
+                        break
+                    end
+                end
+                accepted || break
+            end
             receipt = HybridPlasmaPIC._mpi_collective_stage(
                 op.comm,
                 _MIXED_PENCIL_ADVANCE,
@@ -825,6 +960,7 @@ function _mixed_pencil_controlled_advance!(
                 thermal === nothing || copyto!(parent(pe_out), parent(pressure.fine))
                 composed
             end
+            bath_opening = fine_bath
         end
         accepted || continue
         return HybridPlasmaPIC._mpi_collective_stage(
@@ -834,6 +970,8 @@ function _mixed_pencil_controlled_advance!(
         ) do
             count = Base.checked_mul(2, Int(1) << level)
             _mixed_pencil_validate_composed(receipt, thermal, h, op, source_time, count)
+            _mixed_pencil_bath_endpoint(bath_initial, receipt, thermal) == bath_opening ||
+                throw(ArgumentError("mixed Hall finite bath endpoints differ from accepted face work"))
             merge(
                 receipt,
                 (

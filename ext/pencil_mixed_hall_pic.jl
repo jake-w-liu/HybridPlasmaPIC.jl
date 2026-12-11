@@ -30,6 +30,18 @@ _mixed_pencil_directional_ledger(heat) = HybridPlasmaPIC._OpenHallBathLedger(
     heat.represented_joint_entropy,
 )
 
+function _mixed_pencil_validate_bath_energies(faces, last, cumulative)
+    energies = HybridPlasmaPIC._open_hall_finite_bath_energies(faces, cumulative)
+    energies === nothing && return nothing
+    for (side, energy) in enumerate(energies)
+        energy === nothing && continue
+        opening = energy - HybridPlasmaPIC._open_hall_bath_face_work(last, side)
+        energy > 0 && opening > 0 ||
+            throw(ArgumentError("mixed Hall finite baths need positive accepted endpoint energies"))
+    end
+    return energies
+end
+
 _mixed_pencil_next_heat(::Nothing, field, reservoir_phase, thermal, op) = nothing
 function _mixed_pencil_next_heat(
     heat::_MixedPencilHeatPhase,
@@ -52,6 +64,7 @@ function _mixed_pencil_next_heat(
         zero(proposed.elapsed);
         stage_split = false,
     )
+    _mixed_pencil_validate_bath_energies(thermal.bath_faces, last, proposed.cumulative)
     return proposed
 end
 
@@ -191,7 +204,7 @@ Ion seeds are detached and routed to their lower-cell owners. The initial
 magnetic field is projected, and ion moments and Ohm fields are set from
 the synchronized particles. Supply stored pressure and inflow pressures for
 evolving electrons. A face can prescribe an affine outward heat flux or use
-a relaxing Robin temperature through `electron_thermal_bath`. The two x faces absorb
+a relaxing or finite-capacity Robin bath through `electron_thermal_bath`. The two x faces absorb
 outgoing particle centers and have independent magnetic and thermal conditions.
 The transverse dimensions are periodic. Supply explicit source records and a
 reservoir seed to inject ions. Optional `source_flux_profiles` assigns
@@ -344,7 +357,7 @@ function HybridPlasmaPIC.distributed_mixed_hall_pic(
         "initial publication",
     ) do
         heat_phase =
-            _mixed_pencil_timed_heat(work.thermal) ?
+            _mixed_pencil_heat_phase(work.thermal) ?
             (elapsed = zero(Rational{BigInt}), cumulative = HybridPlasmaPIC._OpenHallBathLedger()) :
             nothing
         snapshot = _MixedPencilPICState(
@@ -530,7 +543,10 @@ end
 function HybridPlasmaPIC.step!(sim::_DistributedMixedHallPIC, dt::Real)
     op, physics, work, old = sim.op, sim.physics, sim.work, sim.state[]
     T = typeof(old.time)
-    h, time, step, floor, shape, source_time = _agree_configuration(op.comm, _MIXED_PENCIL_PIC) do
+    h, time, step, floor, shape, source_time, bath_energy = _agree_configuration(
+        op.comm,
+        _MIXED_PENCIL_PIC,
+    ) do
         isfinite(dt) && dt >= zero(dt) || throw(
             ArgumentError("mixed Hall PIC timestep must be originally finite and nonnegative"),
         )
@@ -540,14 +556,20 @@ function HybridPlasmaPIC.step!(sim::_DistributedMixedHallPIC, dt::Real)
             throw(ArgumentError("mixed Hall PIC nonzero timestep disappears in grid precision"))
         floor = HybridPlasmaPIC._require_finite_positive_real("nfloor", physics.nfloor, T)
         source_time = _mixed_pencil_heat_opening(old.heat_phase, old.reservoir_phase)
+        faces = work.thermal === nothing ? nothing : work.thermal.bath_faces
+        _mixed_pencil_heat_phase(work.thermal) == (old.heat_phase !== nothing) ||
+            throw(ArgumentError("mixed Hall accepted heat phase differs from its boundary laws"))
+        energy = old.heat_phase === nothing ? nothing :
+                 HybridPlasmaPIC._open_hall_finite_bath_energies(faces, old.heat_phase.cumulative)
+        _mixed_pencil_admit_bath_energy(faces, energy)
         if iszero(h)
-            return h, old.time, old.step, floor, sim.shape, source_time
+            return h, old.time, old.step, floor, sim.shape, source_time, energy
         end
         HybridPlasmaPIC._require_resolved_dt("mixed Hall PIC", h)
         time, step = HybridPlasmaPIC._validated_step_clock(old.time, old.step, h)
         time > old.time ||
             throw(ArgumentError("mixed Hall PIC clock must advance in grid precision"))
-        return h, time, step, floor, sim.shape, source_time
+        return h, time, step, floor, sim.shape, source_time, energy
     end
     iszero(h) && return sim
     reservoir = sim.reservoir
@@ -589,6 +611,7 @@ function HybridPlasmaPIC.step!(sim::_DistributedMixedHallPIC, dt::Real)
             sim.settings,
             pressure,
             source_time,
+            bath_energy,
         )
     else
         _mixed_pencil_controlled_advance!(
@@ -603,6 +626,7 @@ function HybridPlasmaPIC.step!(sim::_DistributedMixedHallPIC, dt::Real)
             source_time,
             controller,
             scratch,
+            bath_energy,
         )
     end
     force = _mixed_pencil_hall_electric!(B, f.n, f.ui, physics, op, work.sat.hall; pressure = pe)

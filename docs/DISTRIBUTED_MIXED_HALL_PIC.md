@@ -70,9 +70,8 @@ rounds once. E and B gathers share one remote-node request.
 For evolved pressure,
 `electron_thermal_bath=((outward_flux=(intercept=q0, slope=q1),), nothing)`
 prescribes an affine outward flux on the low x face and insulates the high
-face. Each face independently takes insulation, constant flux, affine flux, or
-a Robin bath with fixed or relaxing temperature; a zero slope is a constant
-flux.
+face. Each face independently takes insulation, constant flux, affine flux,
+or a Robin bath. A zero slope gives constant flux.
 
 The step length `h` advances an exact source clock. On an interval opening at
 `t`, the four RK4 pressure stages sample `q0 + q1*s` at
@@ -85,6 +84,36 @@ and cumulative boundary heat; the public `time` is rounded sequentially. With
 injection active, heat and reservoir clocks agree exactly. Variable step
 lengths are allowed. A relaxing Robin temperature
 ([serial guide](OPEN_HALL_EVOLVING_PRESSURE.md)) uses the same clock.
+
+### Finite-capacity Robin baths
+
+Give a Robin face a positive `heat_capacity` for the whole transverse face
+to evolve its temperature with the electron pressure.
+
+```julia
+electron_thermal_bath = (
+    (coefficient = 0.1, temperature = 1.0, heat_capacity = 2.0),
+    nothing,
+)
+```
+
+The bath starts with energy `C*T0`. Each RK4 stage uses its current
+`T_b = E_b/C`, and the exact total ideal heat leaving the plasma enters
+the bath with the opposite sign to the plasma source. The boundary
+receipt records ideal outward heat and represented inward heat separately.
+Their sum is the gas-side rounding defect paired with the ideal bath update.
+The occupied finite faces use the existing cumulative heat phase, with
+`E_b = C*T0 + cumulative.outward - cumulative.inward` on each face.
+
+Each RK4 interval must satisfy the plasma heat bound and
+`h*A*coefficient/C < 1` on every finite face. The full area `A` is the
+transverse node area times the global transverse count. Stages and
+endpoints require positive bath energy.
+
+Low-level `advance_mixed_hall_field!` callers pass `bath_energy=(low,high)`
+with exact opening energies on finite faces and `nothing` elsewhere.
+Add `thermal.boundary_heat.ideal_outward` from the returned receipt in
+each finite slot to obtain the next opening energy.
 
 ## State, phase and exit work
 
@@ -128,7 +157,11 @@ max|p_coarse - p_fine| ≤ pressure_atol + pressure_rtol · max(p_base, p_fine) 
 ```
 
 A failed segment restarts the step at the next level. Levels whose `δ` breaks
-the conduction or Robin heat bound are skipped. Defaults are
+the conduction or Robin heat bound are skipped. For a finite bath the
+coarse and fine paths share the same opening energy, and the second half
+starts from the first half's endpoint. The controller applies the pressure
+tolerances to the energy difference scaled by `max_face(n)/C`.
+Defaults are
 `field_rtol = pressure_rtol = sqrt(eps(T))` and `field_atol = pressure_atol = 0`;
 pressure tolerances are rejected for isothermal electrons. Require
 `field_rtol < 1`, a positive tolerance and `max_levels < 8*sizeof(Int) - 2`.
@@ -234,11 +267,13 @@ numbers:
 | +24 (25–48) | relaxing Robin bath |
 | +48 (49–96) | step-doubling controller (binds `max_levels` and the four tolerances) |
 | +96 (97–192) | saturated field-aligned heat (binds `electron_mass` and `alpha`) |
+| +192 (193–384) | finite-capacity Robin bath with exact heat history |
 
-The destination's controls select its exact schema, including the optional
-controller and saturation offsets. Restore checks the face carries and birth
-counts against the exact integrated flux, global ID uniqueness, the controller
-level and gates, and the affine heat quadrature. It reads B and evolved pressure, rebuilds
+The destination's controls select its exact schema. Restore checks the face
+carries and birth counts against the exact integrated flux, global ID
+uniqueness, the controller level and gates, the affine heat quadrature,
+and the opening and closing finite bath energies derived from face work.
+It reads B and evolved pressure, rebuilds
 the moments, Ohm E, J and isothermal pressure, then checks the ion inventory,
 endpoint energies and magnetic constraints before publishing.
 

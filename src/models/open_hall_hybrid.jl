@@ -325,11 +325,15 @@ _open_hall_has_timed_heat(bath::_OpenHallElectronBath) = any(_open_hall_timed_he
 _open_hall_has_robin_heat(::Nothing) = false
 _open_hall_has_robin_heat(bath::_OpenHallElectronBath) = any(_open_hall_robin_heat, bath.faces)
 
-function _open_hall_finite_bath_energies(bath, ledger)
-    _open_hall_has_finite_bath(bath) || return nothing
+_open_hall_finite_bath_energies(::Nothing, ledger) = nothing
+_open_hall_finite_bath_energies(bath::_OpenHallElectronBath, ledger) =
+    _open_hall_finite_bath_energies(bath.faces, ledger)
+
+function _open_hall_finite_bath_energies(faces::Tuple, ledger)
+    any(_open_hall_finite_bath, faces) || return nothing
     Q = _exact_rational
     return ntuple(Val(2)) do side
-        face = bath.faces[side]
+        face = faces[side]
         _open_hall_finite_bath(face) || return nothing
         Q(face.heat_capacity) * Q(face.temperature) + _open_hall_bath_face_work(ledger, side)
     end
