@@ -36,14 +36,16 @@ step!(st, species, 0.01)
 d = electrostatic_diagnostics(st, species)
 ```
 
-Keywords: `neutral_inventory`, `cross_section`, `E_iz`, `rng` (required);
+Supply `cross_section`, `E_iz`, `rng` and either `neutral_inventory` or
+`neutral_cells`. Optional keywords include
 `neutral_velocity`, `neutral_streams`, `neutral_thermal_energy`, `neutral_feed`,
 `neutral_exhaust`,
 `impact_recoil`, `elastic_neutral`, `recombination`, `reuse_products`,
-`residence_budget` (optional). Allowed combinations:
+and `residence_budget`.
 
 | Option | Cannot be combined with |
 |---|---|
+| `neutral_cells` | homogeneous stock, streams, nonzero global drift, feed or exhaust, thermal or impact recoil sources, elastic scattering, recombination, product reuse |
 | `neutral_streams` | a nonzero `neutral_velocity`; `neutral_thermal_energy` |
 | `neutral_thermal_energy` | `neutral_streams`, `impact_recoil`, `recombination`, product reuse |
 | `impact_recoil` | `elastic_neutral`, `recombination`, product reuse |
@@ -107,6 +109,38 @@ One Bernoulli draw decides the event; a categorical draw over `λ_j/Σλ` picks
 the target only when more than one hazard is positive. Newborns take the
 selected `U_j`, the primary cools in that frame, and the debit comes from that
 stream alone. Overdraw of any stream rejects the step.
+
+### Prescribed cold cell stock
+
+In D1, give `neutral_cells` one row per periodic cell, ordered from `x = 0`
+to the seam at `L`. The rows hold individual macro-weight inventories and
+donor velocities. Here the first four cells contain moving stock and the
+remaining four cells are empty.
+
+```julia
+cells = [
+    (inventory = j <= 4 ? 2.0 : 0.0, velocity = (0.2, 0.0, 0.0))
+    for j in 1:g.n[1]
+]
+st = IonizingElectrostaticPIC(g, species;
+    neutral_cells = cells, cross_section = 10.0, E_iz = 0.125, rng = Xoshiro(42))
+```
+
+Each primary samples only the cell containing its represented position after
+the electrostatic drift. Cell boundaries are the exact equally spaced
+fractions of the represented length, with a boundary point assigned to the
+cell on its right. The opening cell weight divided by the exact cell volume
+`L/n` sets the batch density. Constant and tabulated cross sections use the
+same strict relative-energy threshold and target-frame cooling as other cold
+targets. Each selected primary produces a pair at its position with the cell
+donor's cold velocity, before back-priming. The stock remains fixed in space
+between sources. Its specified velocity determines reaction kinematics,
+debit momentum and energy, and signed work against the prescribed target.
+
+Every cell retains its own exact debit balance. Any cell overdraw rejects
+the entire step with the previous particles, fields, clocks, stock and RNG
+intact. Primary traversal keeps its existing particle order. A positive
+represented event probability uses one draw from the source's Xoshiro stream.
 
 ### Evolving Maxwellian ionization reservoir
 
@@ -389,6 +423,7 @@ trajectories are not co-evolved with the reaction inside the step.
 | `neutral_remaining`, `nextid` | remaining stock and id high-water mark |
 | `neutral_motion` | moving single target: stock mass, momentum, energy, debits and `bath_work = U·recoil` |
 | `neutral_stream_stock` | streams: per-stream weight, stock moments, velocity-spread energy, debits and `bath_work` |
+| `neutral_cell_stock` | D1 cells: exact cell volume, per-cell weight and drift, stock moments, per-cell debits and signed `bath_work` |
 | `neutral_bath` | Maxwellian bath: weight, mass, momentum, energy, bulk velocity, thermal speed, thermal energy, temperature `2Θ/(3W)`, debits, `bath_work`, `primary_lab_loss` |
 | `impact_recoil` | finite-mass receipts (above) |
 | `neutral_elastic` | energy and momentum given to the elastic bath; `drift_work`, `bath_frame_energy`, and for the recoiling bath its state |
@@ -441,6 +476,8 @@ streams.
 | 22 | `:tabulated_fed_maxwellian_bath_post_drift_backprime` | fed Maxwellian bath, table |
 | 23 | `:profiled_maxwellian_feed_post_drift_backprime` | Maxwellian bath with scheduled feed |
 | 24 | `:tabulated_profiled_maxwellian_feed_post_drift_backprime` | Maxwellian bath with scheduled feed, table |
+| 25 | `:cold_cell_stock_post_drift` | prescribed cold D1 cell stock |
+| 26 | `:tabulated_cold_cell_stock_post_drift` | prescribed cold D1 cell stock, table |
 | 35–40 | `:maxwellian_bath_post_reaction_residence_exhaust_v1` | corresponding Maxwellian schemas 19–24 with exhaust |
 
 Elastic (4, 5) and recombination (9–14) records wrap the applicable
@@ -455,14 +492,20 @@ also bind the frequency and residence rule, replay target draws against
 the earlier cumulative removal, and recompute the latest removal from the
 post-reaction bath and saved clock. The accepted bath requires positive
 mass with nonnegative internal energy, or a balanced empty stock.
+The cell-stock restart binds the same ordered cell profile and reconstructs
+opening balances from birth target and weight history. It replays the latest
+active batch's Xoshiro selection, primary cooling and signed work, including
+batches with zero births. Newborn position, donor velocity, and carried phase
+are checked against that replay.
 
 ## Scope
 
 Not supported: recoil returned to the evolving bath; a Maxwellian bath
 combined with streams, finite-mass recoil or recombination; continuous
 Maxwellian targets for the other source types; local (cell-resolved)
-sampling of the external prescribed inventory; calibrated differential
-secondary spectra; electromagnetic current; multirate integration;
+prescribed stock in D2 and D3; spatial neutral transport, feed or thermal
+closure for prescribed cell stock; calibrated differential secondary spectra;
+electromagnetic current; multirate integration;
 accelerators; MPI.
 
 ## Tests
@@ -485,3 +528,6 @@ variable-step inflow accounting, overdraw rollback and matching raw/archive
 continuation for schemas 21–24. The triangular pulse above should add weights
 `1/4`, `3/2` and `1/4` over represented intervals `[1, 1.5]`,
 `[1.5, 2.5]` and `[2.5, 4]`.
+Cell-stock qualification needs adjacent cells with different drifts, a face
+and periodic seam, per-cell overdraw rollback, signed work and exact remaining
+balances, and raw/archive continuation after active zero-birth batches.

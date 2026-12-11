@@ -19,6 +19,15 @@ const _IONIZING_ES_CHECKPOINT_KEYS = (
 const _MOVING_IONIZING_ES_CHECKPOINT_KEYS = (_IONIZING_ES_CHECKPOINT_KEYS..., :neutral_velocity)
 const _STREAM_IONIZING_ES_CHECKPOINT_KEYS =
     (_IONIZING_ES_CHECKPOINT_KEYS..., :neutral_streams, :birth_targets, :last_bath_work, :bath_work)
+const _CELL_STOCK_IONIZING_ES_CHECKPOINT_KEYS = (
+    _IONIZING_ES_CHECKPOINT_KEYS...,
+    :cell_stock,
+    :birth_targets,
+    :last_bath_work,
+    :bath_work,
+    :cell_batch_rng_before,
+    :cell_witnesses,
+)
 include("ionizing_es_impact_recoil_checkpoint.jl")
 include("ionizing_es_maxwellian_target_checkpoint.jl")
 const _ELASTIC_IONIZING_ES_CHECKPOINT_KEYS = (
@@ -121,6 +130,13 @@ function _ionizing_es_checkpoint_policy(st)
     if st.thermal_bath !== nothing
         return _ionizing_es_maxwell_checkpoint_policy(st.thermal_bath, tabulated)
     end
+    if st.neutral_streams isa _IonizingESCellStock
+        return (
+            tabulated ? 26 : 25,
+            tabulated ? :tabulated_cold_cell_stock_post_drift : :cold_cell_stock_post_drift,
+            _CELL_STOCK_IONIZING_ES_CHECKPOINT_KEYS,
+        )
+    end
     if st.neutral_streams !== nothing
         return tabulated ?
                (
@@ -169,7 +185,20 @@ function _checkpoint_state(st::IonizingElectrostaticPIC, species::AbstractVector
     )
     history = st.stream_history
     impact = st.impact_recoil
-    if history !== nothing
+    cell_stock = st.neutral_streams
+    if cell_stock isa _IonizingESCellStock
+        state = merge(
+            state,
+            (
+                cell_stock = copy(cell_stock.rows),
+                birth_targets = copy(history.targets),
+                last_bath_work = deepcopy(history.last_bath_work),
+                bath_work = deepcopy(history.bath_work),
+                cell_batch_rng_before = deepcopy(cell_stock.batch_rng_before),
+                cell_witnesses = copy(cell_stock.witnesses),
+            ),
+        )
+    elseif history !== nothing
         state = merge(
             state,
             (
@@ -332,6 +361,69 @@ function _ionizing_es_checkpoint_stream_history(s, st, e, recombination)
     )
 end
 
+function _ionizing_es_replay_cell_stock(
+    s,
+    st,
+    stock::_IonizingESCellStock{T},
+    e,
+    last_e,
+    history,
+) where {T}
+    witnesses = s.cell_witnesses
+    before = s.cell_batch_rng_before
+    witnesses isa Vector{_IonizationCellWitness{T}} && length(witnesses) == s.last.events ||
+        throw(ArgumentError("ionizing ES cell-stock witnesses differ from the accepted births"))
+    opening_rows = first(last_e) - 1
+    opening_debit = s.total.neutral - s.last.neutral
+    if !_ionizing_es_cell_active(st, s.step, opening_rows, opening_debit)
+        before === nothing && isempty(witnesses) ||
+            throw(ArgumentError("inactive ionizing ES cell stock contains batch operands"))
+        return nothing
+    end
+    before isa Random.Xoshiro && before !== s.rng ||
+        throw(ArgumentError("ionizing ES cell stock requires a detached opening Xoshiro state"))
+    _validate_collisional_rng(before)
+    replay = deepcopy(before)
+    opening_used = map(-, history.used, history.last_used)
+    batch = _ionizing_es_cell_batch(st, stock, e.x[1], opening_used)
+    me, dt = st.factors[1][2], s.inner.last_dt
+    first_birth = s.total.events - s.last.events
+    z = zero(_IonizingESQ)
+    cooling = _IonizingESCooling(z, (z, z, z), z)
+    k = 1
+    # Source cooling changes only selected primary velocities. Closing positions
+    # and other velocities are the original inputs to the latest selection.
+    for p = 1:opening_rows
+        witness = k <= length(witnesses) ? witnesses[k] : nothing
+        selected = witness !== nothing && witness.primary_id == e.id[p]
+        final = ntuple(c -> e.v[c][p], 3)
+        incoming = selected ? witness.incoming : final
+        all(isfinite, incoming) ||
+            throw(ArgumentError("ionizing ES cell-stock replay requires finite primary velocity"))
+        accepted = _ionization_select_target!(batch, incoming, me, st.E_iz, zero(T), dt, replay, p)
+        accepted == selected ||
+            throw(ArgumentError("ionizing ES cell-stock primary differs from RNG replay"))
+        selected || continue
+        newborn = last_e[k]
+        batch.targets[k] == history.targets[first_birth+k] &&
+            isequal(e.x[1][newborn], e.x[1][p]) &&
+            isequal(e.weight[newborn], e.weight[p]) ||
+            throw(ArgumentError("ionizing ES cell-stock donor or newborn differs from replay"))
+        frame = _ionization_event_frame(batch, k)
+        cooled = _ionization_primary_after(frame, incoming, me, st.E_iz, zero(T))
+        isequal(cooled, final) ||
+            throw(ArgumentError("ionizing ES cell-stock cooled primary differs from replay"))
+        _record_ionization_cooling!(cooling, incoming, cooled, me, e.weight[p], frame)
+        k += 1
+    end
+    k == length(witnesses) + 1 &&
+        cooling.kinetic_loss == s.last.kinetic_loss && cooling.recoil == s.last.recoil &&
+        cooling.bath_work == s.last_bath_work &&
+        all(f -> isequal(getfield(replay, f), getfield(s.rng, f)), fieldnames(Random.Xoshiro)) ||
+        throw(ArgumentError("ionizing ES cell-stock work or final RNG differs from batch replay"))
+    return nothing
+end
+
 function _validate_ionizing_es_checkpoint(
     s,
     st::IonizingElectrostaticPIC{D,T},
@@ -347,7 +439,11 @@ function _validate_ionizing_es_checkpoint(
         throw(ArgumentError("unsupported ionizing ES checkpoint schema or birth phase"))
     streamed = st.stream_history !== nothing
     impact = st.impact_recoil
-    if streamed
+    cell_stock = st.neutral_streams
+    if cell_stock isa _IonizingESCellStock
+        typeof(s.cell_stock) === typeof(cell_stock.rows) && isequal(s.cell_stock, cell_stock.rows) ||
+            throw(ArgumentError("ionizing ES checkpoint prescribed cell stock differs"))
+    elseif streamed
         typeof(s.neutral_streams) === typeof(st.neutral_streams) &&
             isequal(s.neutral_streams, st.neutral_streams) ||
             throw(ArgumentError("ionizing ES checkpoint neutral velocity quadrature differs"))
@@ -372,6 +468,10 @@ function _validate_ionizing_es_checkpoint(
     if thermal_bath !== nothing
         owned = merge(owned, (thermal_bath = thermal_bath,))
         streams = (streams..., s.birth_target_velocities, s.bath_witnesses, s.bath_batch_rng_before)
+    end
+    if cell_stock isa _IonizingESCellStock
+        owned = merge(owned, (; cell_stock))
+        streams = (streams..., s.cell_stock, s.cell_batch_rng_before, s.cell_witnesses)
     end
     if streamed
         _validate_checkpoint_configuration(
@@ -473,6 +573,9 @@ function _validate_ionizing_es_checkpoint(
     end
     _exact_float_sum(view(e.weight, last_e)) == s.last.neutral ||
         throw(ArgumentError("ionizing ES last neutral debit differs from saved birth weights"))
+    if cell_stock isa _IonizingESCellStock
+        _ionizing_es_replay_cell_stock(s, st, cell_stock, e, last_e, history)
+    end
     replay =
         impact === nothing ? nothing :
         _ionizing_es_replay_impact(s, st, impact, e, i, last_e, last_i, history)
@@ -780,6 +883,15 @@ function _restore_checkpoint_state!(
             batch_rng_before = saved.impact_batch_rng_before::Union{Nothing,Random.Xoshiro},
         )
     end
+    cell_stock = st.neutral_streams
+    cell_phase = if cell_stock isa _IonizingESCellStock
+        (
+            witnesses = saved.cell_witnesses::Vector{_IonizationCellWitness{T}},
+            rng_before = saved.cell_batch_rng_before::Union{Nothing,Random.Xoshiro},
+        )
+    else
+        nothing
+    end
     # The canonical ES collection loader validates and reserves both destination
     # populations, then copies the carried fields, phase and particles verbatim.
     _restore_checkpoint_state!(st.inner, st.species, saved.inner)
@@ -788,6 +900,10 @@ function _restore_checkpoint_state!(
     st.initial_counts = saved.initial_counts
     st.initial_nextid, st.nextid = saved.initial_nextid, saved.nextid
     st.last, st.total = saved.last, saved.total
+    if cell_phase !== nothing
+        cell_stock.witnesses = cell_phase.witnesses
+        cell_stock.batch_rng_before = cell_phase.rng_before
+    end
     if impact !== nothing && impact_phase !== nothing
         impact.witnesses = impact_phase.witnesses
         impact.last, impact.total = impact_phase.last, impact_phase.total

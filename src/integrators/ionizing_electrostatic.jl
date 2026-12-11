@@ -73,6 +73,17 @@ function _ionizing_es_stream_history(n)
     return _IonizingESStreamHistory(Int[], fill(z, n), fill(z, n), z, z)
 end
 
+const _IonizingESCellRow{T} = @NamedTuple{inventory::T,velocity::NTuple{3,T}}
+
+mutable struct _IonizingESCellStock{T}
+    const rows::Vector{_IonizingESCellRow{T}}
+    batch_rng_before::Union{Nothing,Random.Xoshiro}
+    witnesses::Vector{_IonizationCellWitness{T}}
+end
+
+Base.length(stock::_IonizingESCellStock) = length(stock.rows)
+Base.getindex(stock::_IonizingESCellStock, j::Int) = stock.rows[j]
+
 const _IonizingESElasticExchange =
     @NamedTuple{bath_energy::_IonizingESQ, bath_momentum::NTuple{3,_IonizingESQ}}
 
@@ -239,16 +250,20 @@ end
 """
     IonizingElectrostaticPIC(g, species; neutral_inventory, cross_section, E_iz, rng,
                              neutral_velocity=(0,0,0), neutral_streams=nothing,
+                             neutral_cells=nothing,
                              elastic_neutral=nothing, recombination=nothing,
                              reuse_products=false, residence_budget=nothing,
                              impact_recoil=nothing, neutral_thermal_energy=nothing,
                              neutral_feed=nothing, neutral_exhaust=nothing)
 
 Periodic nonrelativistic electrostatic PIC with electron-impact ionization and a
-finite, spatially mixed neutral reservoir. Supply `neutral_streams` as a tuple
+finite neutral reservoir. Supply `neutral_streams` as a tuple
 of `(fraction=..., velocity=(...))` entries to resolve finite velocity dispersion
 with independently depleting streams. Fractions are normalized to the total
 inventory. Without streams, use the single cold bulk velocity.
+In D1, give `neutral_cells` as one `(inventory=..., velocity=(...))` row per
+periodic cell in place of `neutral_inventory`. Each row is a prescribed cold
+stock depleted only by sources at primaries' represented closing positions.
 With `reuse_products=true` and zero external inventory, the available
 ballistic products of unequal-weight recombination supply a spatially mixed
 target distribution. Use `reuse_products=:cell_local` to sample those
@@ -505,6 +520,24 @@ function _ionizing_es_neutral_streams(::Type{T}, streams) where {T}
     return map(row -> (fraction = row.fraction / normalizer, velocity = row.velocity), rows)
 end
 
+function _ionizing_es_cell_stock(g::FourierGrid{D,T}, cells) where {D,T}
+    cells === nothing && return nothing
+    D == 1 && cells isa Union{Tuple,AbstractVector} && length(cells) == g.n[1] ||
+        throw(ArgumentError("neutral_cells requires one prescribed inventory row per D1 cell"))
+    rows = _IonizingESCellRow{T}[]
+    sizehint!(rows, g.n[1])
+    for row in cells
+        row isa NamedTuple && keys(row) == (:inventory, :velocity) && row.inventory isa Real ||
+            throw(ArgumentError("each neutral cell needs an inventory and a velocity"))
+        inventory = _require_finite_nonnegative_real("neutral cell inventory", row.inventory, T)
+        (iszero(row.inventory) || !iszero(inventory)) ||
+            throw(ArgumentError("positive neutral cell inventory must survive conversion"))
+        velocity = _ionizing_es_neutral_velocity(T, row.velocity)
+        push!(rows, (inventory = inventory, velocity = velocity))
+    end
+    return _IonizingESCellStock(rows, nothing, _IonizationCellWitness{T}[])
+end
+
 function _ionizing_es_population_types(species, grid::FourierGrid{D,T}) where {D,T}
     _espic_validate_collection_type(species, grid)
     length(species) == 2 ||
@@ -536,12 +569,13 @@ end
 function IonizingElectrostaticPIC(
     g::FourierGrid{D,T},
     species::AbstractVector;
-    neutral_inventory::Real,
+    neutral_inventory::Union{Nothing,Real} = nothing,
     cross_section,
     E_iz::Real,
     rng::Random.Xoshiro,
     neutral_velocity::NTuple{3,<:Real} = ntuple(_ -> zero(T), 3),
     neutral_streams = nothing,
+    neutral_cells = nothing,
     elastic_neutral = nothing,
     recombination = nothing,
     reuse_products::Union{Bool,Symbol} = false,
@@ -552,19 +586,32 @@ function IonizingElectrostaticPIC(
     neutral_exhaust = nothing,
 ) where {D,T}
     _validate_collisional_espic_mode()
+    cell_stock = _ionizing_es_cell_stock(g, neutral_cells)
+    if cell_stock === nothing
+        neutral_inventory !== nothing || throw(UndefKeywordError(:neutral_inventory))
+    else
+        neutral_inventory === nothing &&
+            neutral_streams === nothing && all(iszero, neutral_velocity) &&
+            elastic_neutral === nothing && recombination === nothing &&
+            reuse_products === false && residence_budget === nothing &&
+            impact_recoil === nothing && neutral_thermal_energy === nothing &&
+            neutral_feed === nothing && neutral_exhaust === nothing ||
+            throw(ArgumentError("neutral_cells requires its own prescribed cold target source"))
+    end
     _ionizing_es_population_types(species, g)
     populations = Vector{_ElectrostaticHostParticle{D,T}}(species)
     inner = ElectrostaticPIC(g, populations)
     factors = _ionizing_es_factors(populations)
-    neutral = _require_finite_nonnegative_real("neutral_inventory", neutral_inventory, T)
+    neutral = cell_stock === nothing ?
+              _require_finite_nonnegative_real("neutral_inventory", neutral_inventory, T) : zero(T)
     σ = _ionizing_es_cross_section(T, cross_section)
     binding = _require_finite_nonnegative_real("E_iz", E_iz, T)
-    (iszero(neutral_inventory) || !iszero(neutral)) &&
+    (cell_stock !== nothing || iszero(neutral_inventory) || !iszero(neutral)) &&
         (!(cross_section isa Real) || iszero(cross_section) || !iszero(σ)) &&
         (iszero(E_iz) || !iszero(binding)) ||
         throw(ArgumentError("positive ionization inputs must survive conversion"))
     drift = _ionizing_es_neutral_velocity(T, neutral_velocity)
-    streams = _ionizing_es_neutral_streams(T, neutral_streams)
+    streams = cell_stock === nothing ? _ionizing_es_neutral_streams(T, neutral_streams) : cell_stock
     streams !== nothing &&
         any(!iszero, drift) &&
         throw(ArgumentError("use neutral_streams or neutral_velocity for the target distribution"))
@@ -609,11 +656,13 @@ function IonizingElectrostaticPIC(
             throw(ArgumentError("elastic electron–neutral mass fractions must remain represented"))
     end
     firstid = _ionizing_es_first_id(populations[1].id, populations[2].id)
+    initial_neutral = cell_stock === nothing ? _exact_rational(neutral) :
+                      sum(row -> _exact_rational(row.inventory), cell_stock.rows)
     st = IonizingElectrostaticPIC(
         inner,
         populations,
         factors,
-        _exact_rational(neutral),
+        initial_neutral,
         σ,
         binding,
         drift,
@@ -776,6 +825,18 @@ function _ionizing_es_boundary(st::IonizingElectrostaticPIC)
                 eachindex(history.used),
             ) ||
             throw(ArgumentError("ionizing ES neutral stream history disagrees with its inventory"))
+    end
+    cell_stock = st.neutral_streams
+    if cell_stock isa _IonizingESCellStock
+        active = _ionizing_es_cell_active(
+            st,
+            st.step,
+            nparticles(st.species[1]) - st.last.events,
+            st.total.neutral - st.last.neutral,
+        )
+        length(cell_stock.witnesses) == st.last.events &&
+            (cell_stock.batch_rng_before !== nothing) == active ||
+            throw(ArgumentError("ionizing ES cell-stock witness disagrees with the last batch"))
     end
     impact = st.impact_recoil
     if impact !== nothing
@@ -990,13 +1051,24 @@ function _ionizing_es_birth_phase(newborns, stock)
     return (energy = energy - stock.energy, momentum = map(-, momentum, stock.momentum))
 end
 
-_ionizing_es_stream_initial(st, j) = st.initial_neutral * st.neutral_streams[j].fraction
+_ionizing_es_stream_initial(st, j) = _ionizing_es_target_initial(st, st.neutral_streams, j)
+_ionizing_es_target_initial(st, streams::Tuple, j) = st.initial_neutral * streams[j].fraction
+_ionizing_es_target_initial(st, stock::_IonizingESCellStock, j) =
+    _exact_rational(stock[j].inventory)
+
+_ionizing_es_target_velocities(streams::Tuple) = map(row -> row.velocity, streams)
+_ionizing_es_target_velocities(stock::_IonizingESCellStock) = map(row -> row.velocity, stock.rows)
+
+_ionizing_es_cell_active(st, step, primaries, opening_debit) =
+    step > 0 && primaries > 0 && opening_debit < st.initial_neutral &&
+    _ionizing_es_has_cross_section(st.cross_section)
 
 function _ionizing_es_stream_bulk(st, amounts)
     z = zero(_IonizingESQ)
     mass = energy = z
     momentum = (z, z, z)
     for (j, amount) in enumerate(amounts)
+        iszero(amount) && continue
         bulk = _ionizing_es_bulk(st, amount, st.neutral_streams[j].velocity)
         mass += bulk.mass
         energy += bulk.energy
@@ -1071,6 +1143,31 @@ function _ionizing_es_target_law(st, section::_IonizingESTabulatedSection)
     Q = _exact_rational
     law = merge(section.law, (energy_factor = _ionizing_es_relative_energy_mass(st) / 2,))
     return inv(prod(Q, st.inner.g.L)), law
+end
+
+function _ionizing_es_cell_batch(
+    st,
+    stock::_IonizingESCellStock{T},
+    position,
+    opening_used,
+) where {T}
+    n = length(stock)
+    scale, law = _ionizing_es_target_law(st, st.cross_section)
+    cell_scale = n * scale
+    rates = [cell_scale * (_ionizing_es_stream_initial(st, j) - opening_used[j]) for j = 1:n]
+    velocities = _ionizing_es_target_velocities(stock)
+    frames = map(v -> map(_exact_rational, v), velocities)
+    return _IonizationCellBatch(
+        frames,
+        velocities,
+        rates,
+        2 * _exact_rational(st.E_iz) / _ionizing_es_relative_energy_mass(st),
+        law,
+        Int[],
+        position,
+        n / _exact_rational(st.inner.g.L[1]),
+        _IonizationCellWitness{T}[],
+    )
 end
 
 function _ionizing_es_target_rates(
@@ -1273,7 +1370,7 @@ function _ionizing_es_react!(
     elseif history === nothing
         nothing, _ionizing_es_bulk(st, consumed)
     else
-        batch isa _IonizationStreamBatch ||
+        batch isa Union{_IonizationStreamBatch,_IonizationCellBatch} ||
             throw(ArgumentError("ionizing ES stream history requires a staged target batch"))
         debited = _ionizing_es_stream_debits(st, batch.targets, newborn_e.weight, history.used)
         debited, _ionizing_es_stream_bulk(st, debited)
@@ -1386,8 +1483,11 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
         end
         active = active && !isempty(work.staged[1].id)
         thermal_bath = st.thermal_bath
+        cell_stock = st.neutral_streams
         rate, batch = if !active
             zero(T), nothing
+        elseif cell_stock isa _IonizingESCellStock
+            zero(T), _ionizing_es_cell_batch(st, cell_stock, work.staged[1].x[1], history.used)
         elseif thermal_bath !== nothing
             zero(T),
             _ionizing_es_maxwell_batch(
@@ -1407,11 +1507,21 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
         impact_work = _ionizing_es_impact_candidate(impact)
         # The detached opening state lets restart replay the latest batch.
         maxwell_before = batch isa _IonizationMaxwellBatch ? deepcopy(st.rng) : nothing
+        cell_before = batch isa _IonizationCellBatch ? deepcopy(st.rng) : nothing
         last, next, debit, bath_work = if active
             copy!(st.candidate_rng, st.rng)
             _ionizing_es_react!(st, work, h, rate, batch, remaining, time, impact_work)
         else
             (_zero_ionizing_es_exchange(), st.nextid, nothing, zero_stock)
+        end
+        cell_update = if cell_stock isa _IonizingESCellStock
+            witnesses = batch isa _IonizationCellBatch ? batch.witnesses :
+                        _IonizationCellWitness{T}[]
+            length(witnesses) == last.events ||
+                throw(ArgumentError("ionizing ES cell-stock witness count differs from births"))
+            (; witnesses, rng_before = cell_before)
+        else
+            nothing
         end
         total = iszero(last.events) ? st.total : _add_ionizing_es_exchange(st.total, last)
         impact_total = if impact !== nothing && impact_work !== nothing
@@ -1428,7 +1538,7 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
         stream_update = if debit === nothing || history === nothing
             nothing
         else
-            targets = (batch::_IonizationStreamBatch).targets
+            targets = (batch::Union{_IonizationStreamBatch,_IonizationCellBatch}).targets
             live = history::_IonizingESStreamHistory
             sizehint!(live.targets, total.events; shrink = false)
             (used = map(+, live.used, debit), last_used = debit, targets = targets)
@@ -1545,6 +1655,10 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
             end
             history.last_bath_work, history.bath_work = bath_work, cumulative_bath_work
         end
+        if cell_update !== nothing
+            cell_stock.witnesses = cell_update.witnesses
+            cell_stock.batch_rng_before = cell_update.rng_before
+        end
         product_update === nothing || _ionizing_es_publish_product_update!(product_update)
         if impact !== nothing && impact_work !== nothing && impact_total !== nothing
             impact.witnesses = impact_work.witnesses
@@ -1629,34 +1743,44 @@ function electrostatic_diagnostics(st::IonizingElectrostaticPIC, species::Abstra
             end
             return merge(diagnostic, (neutral_product_reuse = reuse,))
         end
+        cell_resolved = st.neutral_streams isa _IonizingESCellStock
         stream_stock = if history === nothing
             nothing
         else
-            remaining = ntuple(length(st.neutral_streams)) do j
-                _ionizing_es_stream_initial(st, j) - history.used[j]
+            remaining = if cell_resolved
+                [_ionizing_es_stream_initial(st, j) - history.used[j] for j in eachindex(history.used)]
+            else
+                ntuple(length(st.neutral_streams)) do j
+                    _ionizing_es_stream_initial(st, j) - history.used[j]
+                end
             end
             inventory = _ionizing_es_stream_bulk(st, remaining)
             spread_energy =
                 iszero(inventory.mass) ? zero(_IonizingESQ) :
                 inventory.energy - sum(abs2, inventory.momentum) / (2 * inventory.mass)
             (
-                velocity = map(row -> row.velocity, st.neutral_streams),
+                velocity = _ionizing_es_target_velocities(st.neutral_streams),
                 remaining_weight = remaining,
                 remaining = inventory,
                 velocity_spread_energy = spread_energy,
                 last = (
-                    debited_weight = Tuple(history.last_used),
+                    debited_weight = cell_resolved ? copy(history.last_used) : Tuple(history.last_used),
                     neutral_debit = _ionizing_es_stream_bulk(st, history.last_used),
                     bath_work = history.last_bath_work,
                     primary_lab_loss = st.last.kinetic_loss + history.last_bath_work,
                 ),
                 total = (
-                    debited_weight = Tuple(history.used),
+                    debited_weight = cell_resolved ? copy(history.used) : Tuple(history.used),
                     neutral_debit = _ionizing_es_stream_bulk(st, history.used),
                     bath_work = history.bath_work,
                     primary_lab_loss = st.total.kinetic_loss + history.bath_work,
                 ),
             )
+        end
+        if cell_resolved
+            cell_volume = _exact_rational(st.inner.g.L[1]) / length(st.neutral_streams)
+            cell_stock = merge(stream_stock, (; cell_volume))
+            return merge(diagnostic, (neutral_cell_stock = cell_stock,))
         end
         stream_stock === nothing ||
             (diagnostic = merge(diagnostic, (neutral_stream_stock = stream_stock,)))

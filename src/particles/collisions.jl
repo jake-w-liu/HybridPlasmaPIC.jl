@@ -1120,6 +1120,20 @@ struct _IonizationStreamBatch{T,N,C}
     targets::Vector{Int}
 end
 
+const _IonizationCellWitness{T} = @NamedTuple{primary_id::UInt64,incoming::NTuple{3,T}}
+
+struct _IonizationCellBatch{T,C}
+    frames::Vector{NTuple{3,Rational{BigInt}}}
+    velocities::Vector{NTuple{3,T}}
+    rates::Vector{Rational{BigInt}}
+    threshold_speed_squared::Rational{BigInt}
+    cross_section::C
+    targets::Vector{Int}
+    position::Vector{T}
+    inverse_volume::Rational{BigInt}
+    witnesses::Vector{_IonizationCellWitness{T}}
+end
+
 struct _IonizationProductCells
     primary::Vector{Int}
     targets::Dict{Int,Vector{Int}}
@@ -1179,7 +1193,8 @@ struct _IonizationProductBatch{T,C,S}
     end
 end
 
-const _IonizationVelocityBatch{T} = Union{_IonizationStreamBatch{T},_IonizationProductBatch{T}}
+const _IonizationVelocityBatch{T} =
+    Union{_IonizationStreamBatch{T},_IonizationCellBatch{T},_IonizationProductBatch{T}}
 
 function _ionization_cross_section_at(table, energy)
     knots, areas = table.energy, table.cross_section
@@ -1217,7 +1232,8 @@ _ionization_has_targets(batch::_IonizationVelocityBatch, rate) = any(!iszero, ba
     return probability !== nothing && rand(rng, typeof(dt)) < probability
 end
 
-_ionization_target_rows(batch::_IonizationVelocityBatch, p) = eachindex(batch.hazards)
+_ionization_target_rows(batch::Union{_IonizationStreamBatch,_IonizationProductBatch}, p) =
+    eachindex(batch.hazards)
 function _ionization_target_rows(
     batch::_IonizationProductBatch{T,C,_IonizationProductCells},
     p,
@@ -1233,6 +1249,32 @@ function _ionization_velocity_hazard(batch::_IonizationVelocityBatch{T}, velocit
     coefficient = _ionization_target_coefficient(batch.cross_section, rate, speed_squared)
     coefficient === nothing && return zero(rate)
     return coefficient * _scaled_positive_rational_root(T, speed_squared, RoundNearest)
+end
+
+_ionization_hazard_probability(::Type{T}, dt, hazard) where {T} =
+    -expm1(-_from_exact(T, _exact_rational(dt) * hazard))
+
+function _ionization_select_target!(
+    batch::_IonizationCellBatch{T},
+    velocity,
+    me,
+    Eiz,
+    rate,
+    dt,
+    rng,
+    p,
+) where {T}
+    coordinate = _exact_rational(batch.position[p]) * batch.inverse_volume
+    0 <= coordinate < length(batch.rates) ||
+        throw(ArgumentError("cell-stock primaries must be in the represented periodic interval"))
+    j = floor(Int, coordinate) + 1
+    iszero(batch.rates[j]) && return false
+    hazard = _ionization_velocity_hazard(batch, map(_exact_rational, velocity), j)
+    iszero(hazard) && return false
+    probability = _ionization_hazard_probability(T, dt, hazard)
+    !iszero(probability) && rand(rng, T) < probability || return false
+    push!(batch.targets, j)
+    return true
 end
 
 function _ionization_select_target!(
@@ -1262,7 +1304,7 @@ function _ionization_select_target!(
         total += hazard
     end
     iszero(total) && return false
-    probability = -expm1(-_from_exact(T, Q(dt) * total))
+    probability = _ionization_hazard_probability(T, dt, total)
     !iszero(probability) && rand(rng, T) < probability || return false
     target = first_eligible
     if multiple
@@ -1307,6 +1349,26 @@ function _ionization_birth_velocities(
 end
 
 _ionization_prepare_events(frame, ::Nothing, electrons, selected, me, mi, Eiz, rng) = nothing
+
+function _ionization_prepare_events(
+    batch::_IonizationCellBatch,
+    ::Nothing,
+    electrons,
+    selected,
+    me,
+    mi,
+    Eiz,
+    rng,
+)
+    sizehint!(batch.witnesses, length(selected))
+    for p in selected
+        push!(
+            batch.witnesses,
+            (primary_id = electrons.id[p], incoming = ntuple(c -> electrons.v[c][p], 3)),
+        )
+    end
+    return nothing
+end
 
 function _ionize_mcc_batch!(
     receipt,
