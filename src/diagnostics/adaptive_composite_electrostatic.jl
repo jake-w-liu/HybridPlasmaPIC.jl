@@ -106,10 +106,19 @@ function composite_electric_field(
         _ace_release(st)
     end
 end
-"Detached patch volume means of the total field, including covered cells; particle forces use the full gradient."
+"""
+    patch_electric_field(st::AdaptiveCompositeElectrostaticPIC, patch; ghost_layers=nothing)
+
+Return detached volume means of the total patch field, including covered
+cells. With integer `ghost_layers`, return `(interior, ghosts)` where each
+ghost row has its `cell` geometry and `field` volume mean, or `field=nothing`
+outside a physical face. Periodic ghost values are taken from their physical
+images. Particle forces use the full Q1 gradient.
+"""
 function patch_electric_field(
     st::AdaptiveCompositeElectrostaticPIC{D,T},
-    patch::Integer,
+    patch::Integer;
+    ghost_layers::Union{Nothing,Integer} = nothing,
 ) where {D,T}
     _ace_acquire(st)
     try
@@ -131,7 +140,18 @@ function patch_electric_field(
                     throw(ArgumentError("composite patch mean is nonfinite"))
             end
         end
-        return result
+        ghost_layers === nothing && return result
+        lengths = map(_exact_rational, st.mesh.L)
+        ghosts = map(_camr_patch_ghosts(st.mesh, patch, ghost_layers)) do cell
+            isempty(cell.sources) && return (; cell, field = nothing)
+            shift = map(*, cell.periodic_shift, lengths)
+            lo, hi = map(-, cell.lower, shift), map(-, cell.upper, shift)
+            mean = _acq_box_field(st.mesh, raw, lo, hi, (first(s) for s in cell.sources))
+            field = map(value -> _from_exact(T, value), map(+, mean, harmonic))
+            all(isfinite, field) || throw(ArgumentError("composite ghost mean is nonfinite"))
+            return (; cell, field)
+        end
+        return (; interior = result, ghosts)
     finally
         _ace_release(st)
     end

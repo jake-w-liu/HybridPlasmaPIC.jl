@@ -124,6 +124,9 @@ records which capabilities have test and CI evidence, and the
 - Synchronous Coulomb–Verlet–Coulomb electrostatic PIC can retain exact
   stage work and replay the clock and latest accepted step (schema 3).
   [Collisional electrostatics](docs/COLLISIONAL_ELECTROSTATIC.md)
+- Cartesian adaptive electrostatics derives patch ghost ownership from exact
+  overlaps of current physical leaves and exposes conservative electric-field
+  means across coarse/fine and periodic boundaries. [Adaptive electrostatics](docs/ADAPTIVE_COMPOSITE_ELECTROSTATIC.md)
 - Cartesian adaptive electrostatics adds material, electrode and boundary
   changes with regrid work; the periodic variant accepts a prescribed
   uniform `harmonic_field` with exact path work, including time-profiled

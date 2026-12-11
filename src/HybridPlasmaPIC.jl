@@ -639,6 +639,7 @@ export YeeLongitudinalPIC, yee_longitudinal_diagnostics
 export StaticAMRHierarchy1D, StaticCompositeElectrostaticPIC, StaticCompositeESReport
 export DynamicCompositeElectrostaticPIC, DynamicCompositeESRegridReport, regrid!, adapt!
 export CartesianAMRHierarchy,
+    cartesian_amr_patch_ghosts,
     AdaptiveCompositeElectrostaticPIC,
     AdaptiveCompositeESSolveReport,
     AdaptiveCompositeESStepReport,

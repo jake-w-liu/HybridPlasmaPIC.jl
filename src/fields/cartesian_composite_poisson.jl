@@ -786,12 +786,14 @@ function _acq_field(mesh::CartesianAMRHierarchy{D}, raw, k::Int, x) where {D}
         return value
     end
 end
-function _acq_box_field(mesh::CartesianAMRHierarchy{D}, raw, lo, hi) where {D}
+function _acq_box_field(
+    mesh::CartesianAMRHierarchy{D}, raw, lo, hi, leaves = _camr_query(mesh, lo, hi),
+) where {D}
     total = fill(zero(_CompositeQ), 3)
     covered = zero(_CompositeQ)
     volume = prod(d -> hi[d] - lo[d], 1:D)
     volume > 0 || throw(ArgumentError("composite field averaging box must have positive volume"))
-    for k in _camr_query(mesh, lo, hi)
+    for k in leaves
         l = ntuple(d -> max(lo[d], mesh.lower[k][d]), D)
         u = ntuple(d -> min(hi[d], mesh.upper[k][d]), D)
         v = prod(d -> u[d] - l[d], 1:D)

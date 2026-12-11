@@ -117,7 +117,21 @@ tolerance relaxation; nonconvergence rejects before anything is published.
 Forces use the full piecewise gradient. `composite_electric_field(st, x)`
 returns the field at a point (outer faces use the interior trace, internal
 ties use the right leaf). `patch_electric_field(st, patch)` returns per-cell
-volume means, which are for diagnostics and tagging, not the particle force.
+volume means for diagnostics and tagging.
+
+`cartesian_amr_patch_ghosts(mesh, patch; layers=1)` enumerates the patch shell
+at the patch's own resolution. Each interior or periodic ghost lists only
+valid physical leaves, with exact intersection volume fractions summing to
+one. The fractions give conservative restriction of leaf averages and
+coarse-to-fine extension of piecewise constant data. An exterior ghost
+identifies the crossed nonperiodic faces and has no source leaves.
+
+Use `patch_electric_field(st, patch; ghost_layers=1)` to get
+`(interior, ghosts)`. Its ghost fields are actual Q1 gradient volume means
+over those intersections, including any prescribed harmonic field. An
+exterior ghost gives `field=nothing`. Ghosts are derived on request after
+regridding or restart. Particle forces and the composite solve still use the
+global physical leaves and their constraints.
 
 The residual is weak Galerkin Gauss. Q1 normal E can jump across interfaces;
 face fluxes, normal jumps and boundary flux/reaction discrepancy are reported

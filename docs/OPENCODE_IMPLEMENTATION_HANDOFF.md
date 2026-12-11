@@ -195,7 +195,7 @@ CAP-004 · depends on: [P01](#p01) · owners: `ext/HybridPlasmaPICCUDAExt.jl`, `
 CAP-004 · depends on: [P12](#p12) · owners: `src/models/cuda_hybrid.jl`, `ext/cuda_hybrid/`, `ext/cuda_electrostatic/`, `ext/metal_electrostatic/`
 
 - **Now:** CUDA has D1 Float64 CIC or TSC isothermal hybrid, with variable leapfrog intervals, and electrostatic PIC. Metal has a D1 Float32 resident electrostatic solver with CIC or TSC and an optional seeded velocity bath. [CUDA hybrid](CUDA_HYBRID.md) · [CUDA electrostatics](CUDA_ELECTROSTATIC.md) · [Metal electrostatics](METAL_ELECTROSTATIC.md)
-- **Deliver:** Accept the current CUDA and Metal families, then extend dimensions, precision, shapes and active-range recovery.
+- **Deliver:** Qualify the initial periodic CUDA and Metal solvers. Wider dimensions, precision, shapes and closures are tracked in [P14](#p14).
 - **Close when:** On real devices: repeated coupled steps, independent dispersion, constraints and work, late asynchronous rejection, changed-count continuation, and no per-step host solves or full copies.
 
 <a id="p14"></a>
@@ -221,7 +221,7 @@ CAP-004 · depends on: [P11](#p11), [P14](#p14) · owners: `src/parallel/pencil_
 
 CAP-005 · depends on: [P01](#p01) · owners: `src/integrators/implicit_pic_nonlinear.jl`, `src/integrators/gmres_storage.jl`, `src/initial_conditions/shock_cn.jl`, `src/integrators/timestep_bounds.jl`
 
-- **Now:** Residual-controlled solves and timestep advice for admitted implicit families; the 3D shock Crank–Nicolson solve reuses cached transverse FFT plans. [Shock CN](SHOCK_CN.md)
+- **Now:** A common bounded residual, finite-difference Jacobian and GMRES owner for implicit hybrid, spectral EMPIC and Yee EMPIC, with family-specific timestep advice; the 3D shock Crank–Nicolson solve reuses cached transverse FFT plans. [Shock CN](SHOCK_CN.md)
 - **Deliver:** Qualify residual scaling, Jacobian-vector products, GMRES and budgets; optimize measured repeated FFT and Krylov work.
 - **Close when:** Independently assembled equations and amplification; fresh final residuals; budget, domain and backtracking failures; no hidden explicit, smaller-step or direct fallback; matched-accuracy full-call cost.
 
@@ -284,8 +284,8 @@ CAP-006B · depends on: [P21](#p21), [P20](#p20), [P35](#p35) · owners: `src/mo
 
 CAP-006C · depends on: [P01](#p01) · owners: `src/meshes/cartesian_amr_hierarchy.jl`, `src/fields/cartesian_composite_poisson.jl`, `src/models/adaptive_composite_electrostatic.jl`
 
-- **Now:** Static and dynamic composite electrostatic PIC with periodic, conducting and Neumann axes, fixed and programmed electrode voltages, dielectric regions and profile changes across regrids; periodic boxes accept a prescribed uniform harmonic field. [Adaptive electrostatics](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md) · [Periodic adaptive ES](PERIODIC_ADAPTIVE_COMPOSITE_ELECTROSTATIC.md)
-- **Deliver:** Accept hierarchy, cloud, Q1, KDK and regrid histories, then broader electrode and source contracts.
+- **Now:** Static and dynamic composite electrostatic PIC with periodic, conducting and Neumann axes, fixed and programmed electrode voltages, dielectric regions and profile changes across regrids; periodic boxes accept a prescribed uniform harmonic field. Patch ghosts map to exact overlaps of physical leaves and provide composite field averages. [Adaptive electrostatics](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md) · [Periodic adaptive ES](PERIODIC_ADAPTIVE_COMPOSITE_ELECTROSTATIC.md)
+- **Deliver:** Qualify the serial hierarchy, ghosts, cloud, Q1, KDK, electrodes, sources and regrid history. Distributed halo exchange and adaptive EM/hybrid coupling are tracked in [P24](#p24).
 - **Close when:** Independent constraints, quadrature, manufactured fields and gauge residuals; interface and self-force work; separate time and space refinement; repeated regrid continuation and late failure.
 
 <a id="p24"></a>

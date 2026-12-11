@@ -7,6 +7,15 @@ struct _CartesianAMRPatch{D}
     covered::Vector{Bool}
     leaves::Vector{Int}
 end
+struct _CartesianAMRGhostCell{D}
+    index::NTuple{D,Int}
+    lower::NTuple{D,_CompositeQ}
+    upper::NTuple{D,_CompositeQ}
+    periodic_shift::NTuple{D,Int}
+    exterior::NTuple{D,Int}
+    sources::Vector{Pair{Int,_CompositeQ}}
+end
+
 struct _CartesianAMRFace{D}
     axis::Int
     left::Int
@@ -661,6 +670,91 @@ _camr_rebuild(mesh, refinements = mesh.refinements) = CartesianAMRHierarchy(
     periodic = mesh.periodic_axes,
     neumann = mesh.neumann_axes,
 )
+"""
+    cartesian_amr_patch_ghosts(mesh::CartesianAMRHierarchy, patch; layers=1)
+
+Return the ghost shell of the numbered patch at its level, in logical index
+order. Each cell gives `index`, exact physical `lower` and `upper` corners,
+`periodic_shift` (periods by which the cell is displaced from its physical
+image), `exterior` (-1 for the lower physical boundary, +1 for the upper,
+and zero otherwise), and `sources` (local physical leaf index => exact
+volume fraction). Interior and periodic cells have source fractions summing
+to one. Exterior cells carry the crossed faces and no sources. The shell is
+derived from the current valid leaves; covered cells never supply ghost data.
+"""
+function cartesian_amr_patch_ghosts(
+    mesh::CartesianAMRHierarchy,
+    patch::Integer;
+    layers::Integer = 1,
+)
+    _camr_validate(mesh)
+    return _camr_patch_ghosts(mesh, patch, layers)
+end
+
+function _camr_patch_ghosts(mesh::CartesianAMRHierarchy{D}, patch, layers) where {D}
+    1 <= patch <= length(mesh.patches) ||
+        throw(ArgumentError("Cartesian ghost patch index is invalid"))
+    0 <= layers <= typemax(Int) ||
+        throw(ArgumentError("Cartesian ghost layers must be nonnegative and fit Int"))
+    result = _CartesianAMRGhostCell{D}[]
+    iszero(layers) && return result
+    width = Int(layers)
+    p = mesh.patches[Int(patch)]
+    low, high = first(p.cells)[2], last(p.cells)[2]
+    counts = map(n -> Base.checked_mul(n, one(Int) << p.level), mesh.nbase)
+    lengths = map(_exact_rational, mesh.L)
+    dx = map(/, lengths, counts)
+    # These ranges are bounded before iterating even when several widths or
+    # axis extents are large enough that their product would overflow.
+    expanded = ntuple(Val(D)) do d
+        Base.checked_add(high[d] - low[d] + 1, Base.checked_mul(2, width))
+        (low[d] - width):Base.checked_add(high[d], width)
+    end
+    foldl(Base.checked_mul, map(length, expanded); init = 1)
+    # Assign a corner or edge to the first axis on which it is outside the
+    # patch. Disjoint rectangular strips enumerate the shell only.
+    for axis = 1:D, side = 1:2
+        strip = side == 1 ? (first(expanded[axis]):(low[axis]-1)) :
+                           ((high[axis]+1):last(expanded[axis]))
+        ranges = ntuple(Val(D)) do d
+            d < axis && return low[d]:high[d]
+            d == axis && return strip
+            return expanded[d]
+        end
+        for cell in CartesianIndices(ranges)
+            push!(result, _camr_ghost_cell(mesh, Tuple(cell), counts, lengths, dx))
+        end
+    end
+    sort!(result; by = cell -> reverse(cell.index))
+    return result
+end
+
+function _camr_ghost_cell(mesh::CartesianAMRHierarchy{D}, index, counts, lengths, dx) where {D}
+    shift = ntuple(d -> mesh.periodic_axes[d] ? fld(index[d] - 1, counts[d]) : 0, Val(D))
+    exterior = ntuple(Val(D)) do d
+        mesh.periodic_axes[d] && return 0
+        return index[d] < 1 ? -1 : Int(index[d] > counts[d])
+    end
+    lo = ntuple(d -> (index[d] - 1) * dx[d], Val(D))
+    hi = ntuple(d -> lo[d] + dx[d], Val(D))
+    sources = Pair{Int,_CompositeQ}[]
+    if all(iszero, exterior)
+        physical_lo = ntuple(d -> lo[d] - shift[d] * lengths[d], Val(D))
+        physical_hi = ntuple(d -> physical_lo[d] + dx[d], Val(D))
+        volume = prod(dx)
+        for leaf in _camr_query(mesh, physical_lo, physical_hi)
+            overlap = prod(1:D) do d
+                min(physical_hi[d], mesh.upper[leaf][d]) - max(physical_lo[d], mesh.lower[leaf][d])
+            end
+            overlap > 0 || error("Cartesian ghost query returned a zero-volume leaf intersection")
+            push!(sources, leaf => overlap / volume)
+        end
+        sum(last, sources; init = zero(_CompositeQ)) == 1 ||
+            throw(ArgumentError("Cartesian ghost cell is not covered exactly once by physical leaves"))
+    end
+    return _CartesianAMRGhostCell(index, lo, hi, shift, exterior, sources)
+end
+
 function _camr_record(mesh)
     patch(p) = (p.parent, p.level, p.cells, p.valid, p.covered, p.leaves)
     face(f) = (f.axis, f.left, f.right, f.lower, f.upper, f.area)
