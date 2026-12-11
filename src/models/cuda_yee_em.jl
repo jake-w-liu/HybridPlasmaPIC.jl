@@ -1,8 +1,9 @@
 """
     CUDAYeeEMStepper <: AbstractIntegrator
 
-Backend-independent dispatch boundary for the optional periodic resident CUDA
-Yee electromagnetic PIC solver. Construct it using `cuda_yee_em_stepper`.
+Backend-independent dispatch boundary for periodic resident CUDA Yee fields.
+Use `cuda_yee_em_stepper` with populations for electromagnetic PIC or omit
+them for the transverse Maxwell vacuum.
 """
 abstract type CUDAYeeEMStepper <: AbstractIntegrator end
 

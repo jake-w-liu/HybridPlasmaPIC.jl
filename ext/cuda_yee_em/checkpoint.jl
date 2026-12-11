@@ -369,3 +369,5 @@ function _CH.load_archive!(st::_ResidentCUDAYeeEM, species::AbstractVector, path
         _ces_release(st)
     end
 end
+
+include("vacuum_checkpoint.jl")

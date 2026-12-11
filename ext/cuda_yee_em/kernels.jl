@@ -336,34 +336,40 @@ end
     return value, _ch_supported(difference) && resolved
 end
 
-function _cye_magnetic!(status, out, B, E, factor, n, count)
+# Both layouts end with the transverse pair. The charged layout also has a
+# longitudinal component and the integrated current.
+function _cye_magnetic!(status, out::NTuple{C}, B, E, factor, n, count) where {C}
     i = _ch_index()
     if i <= count
         j = _cye_next(i, n)
         @inbounds begin
-            y, oky = _cye_curl_increment(E[3][j], E[3][i], factor)
-            z, okz = _cye_curl_increment(E[2][j], E[2][i], factor)
-            by = CUDA.add_rn(B[2][i], y)
-            bz = CUDA.sub_rn(B[3][i], z)
+            y, oky = _cye_curl_increment(E[C][j], E[C][i], factor)
+            z, okz = _cye_curl_increment(E[C-1][j], E[C-1][i], factor)
+            by = CUDA.add_rn(B[C-1][i], y)
+            bz = CUDA.sub_rn(B[C][i], z)
             oky && okz && _ch_supported(by) && _ch_supported(bz) || _ch_flag!(status, 2, i, 2)
-            out[1][i], out[2][i], out[3][i] = B[1][i], by, bz
+            C == 3 && (out[1][i] = B[1][i])
+            out[C-1][i], out[C][i] = by, bz
         end
     end
     return nothing
 end
 
-function _cye_electric!(status, out, E, B, I, factor, n, count)
+function _cye_electric!(status, out::NTuple{C}, E, B, I, factor, n, count) where {C}
     i = _ch_index()
     if i <= count
         j = _cye_previous(i, n)
         @inbounds begin
-            y, oky = _cye_curl_increment(B[3][i], B[3][j], factor)
-            z, okz = _cye_curl_increment(B[2][i], B[2][j], factor)
-            ey_vacuum = CUDA.sub_rn(E[2][i], y)
-            ez_vacuum = CUDA.add_rn(E[3][i], z)
-            ex = _ch_zero(I[1][i]) ? E[1][i] : CUDA.sub_rn(E[1][i], I[1][i])
-            ey = CUDA.sub_rn(ey_vacuum, I[2][i])
-            ez = CUDA.sub_rn(ez_vacuum, I[3][i])
+            y, oky = _cye_curl_increment(B[C][i], B[C][j], factor)
+            z, okz = _cye_curl_increment(B[C-1][i], B[C-1][j], factor)
+            ey_vacuum = CUDA.sub_rn(E[C-1][i], y)
+            ez_vacuum = CUDA.add_rn(E[C][i], z)
+            ex, ey, ez = if C == 3
+                longitudinal = _ch_zero(I[1][i]) ? E[1][i] : CUDA.sub_rn(E[1][i], I[1][i])
+                longitudinal, CUDA.sub_rn(ey_vacuum, I[2][i]), CUDA.sub_rn(ez_vacuum, I[3][i])
+            else
+                0.0, ey_vacuum, ez_vacuum
+            end
             oky &&
                 okz &&
                 _ch_supported(ey_vacuum) &&
@@ -371,7 +377,8 @@ function _cye_electric!(status, out, E, B, I, factor, n, count)
                 _ch_supported(ex) &&
                 _ch_supported(ey) &&
                 _ch_supported(ez) || _ch_flag!(status, 2, i, 3)
-            out[1][i], out[2][i], out[3][i] = ex, ey, ez
+            C == 3 && (out[1][i] = ex)
+            out[C-1][i], out[C][i] = ey, ez
         end
     end
     return nothing

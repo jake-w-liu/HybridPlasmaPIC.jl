@@ -440,21 +440,19 @@ function _cye_kick!(st, motion, input, x, fields, factor)
     return nothing
 end
 
-function _cye_field_step!(st)
-    n = only(st.g.n)
-    B, E = st.fields.B, st.fields.E
-    trial, I = st.candidate, st.candidate_impulse
+function _cye_field_step!(st, n, fields, trial, impulse)
+    B, E = fields.B, fields.E
     magnetic, electric = st.configuration.magnetic_factor, st.configuration.electric_factor
     _ch_launch!(st, "Yee magnetic half step", _cye_magnetic!, n, trial.B, B, E, magnetic, n)
     _ch_launch!(
         st,
-        "Yee sourced electric step",
+        impulse === nothing ? "Yee vacuum electric step" : "Yee sourced electric step",
         _cye_electric!,
         n,
         trial.E,
         E,
         trial.B,
-        I,
+        impulse,
         electric,
         n,
     )
@@ -471,6 +469,9 @@ function _cye_field_step!(st)
     )
     return nothing
 end
+
+_cye_field_step!(st::_ResidentCUDAYeeEM) =
+    _cye_field_step!(st, only(st.g.n), st.fields, st.candidate, st.candidate_impulse)
 
 function _cye_commit!(st, prepared)
     # All candidate writes and context/stream restoration precede these
@@ -618,3 +619,5 @@ _CH.step!(st::_ResidentCUDAYeeEM, species::AbstractVector, dt::Real) = _CH.step!
 _CH.step!(st::_ResidentCUDAYeeEM, ps::_CHParticle; dt::Real = st.dt) =
     _CH.step!(st, _CHParticle[ps]; dt)
 _CH.step!(st::_ResidentCUDAYeeEM, ps::_CHParticle, dt::Real) = _CH.step!(st, ps; dt)
+
+include("vacuum.jl")

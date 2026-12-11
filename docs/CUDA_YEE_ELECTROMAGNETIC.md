@@ -174,3 +174,47 @@ to one device, fixed-step periodic D1, nonrelativistic particles, and the
 stated shape and resolved drift domain. Boundaries, collisions,
 relativistic species, higher dimensions and wider native-range repair
 are separate capabilities.
+
+## Field-only Maxwell vacuum
+
+Omit the population argument to construct a ready periodic D1 Float64
+vacuum on the active CUDA device. The solver owns two transverse electric
+and two transverse magnetic buffers for each of the accepted and candidate
+states. It has no cuFFT plan or particle and current storage.
+
+```julia
+N, L, dt = 64, 1.0, 0.004
+ey = [sinpi(2i / N) for i in 0:N-1]
+vacuum = cuda_yee_em_stepper((N,), (L,); dt, E = (ey, zeros(N)))
+step_maxwell!(vacuum, dt)
+energy = cuda_yee_em_host_diagnostics(vacuum)
+save_checkpoint("cuda-vacuum.chk", vacuum)
+```
+
+Pass a pair `E=(Ey, Ez)` at nodes and `B=(By, Bz)` at right faces. Seeds
+may be ordinary Float64 CPU or DeviceMemory CUDA vectors on the bound
+device. The constructor copies them and zero-fills omitted pairs.
+`step!(vacuum)` advances by the constructor interval. A zero interval
+validates the accepted fields and leaves the clock unchanged.
+
+The magnetic half, electric full and magnetic half stages reuse the CUDA
+Yee curl rows. With separately rounded `α = dt/(2dx)` and `β = dt*c²/dx`,
+the constructor requires a fixed step below `maxwell_cfl(vacuum)` and
+`2αβ < 1`. Each polarization has dispersion
+`sin²(ω dt/2) = 2αβ sin²(k dx/2)`. Each stage checks its native
+arithmetic before a buffer swap. The step leaves the physical arrays
+resident and publishes accepted fields and clock together.
+
+Host diagnostics report exact stored physical energies, component means,
+effective wave speed squared `β/(2α)` and the modified field energy
+`dx/2 * (Σ E² + β/(2α) * Σ B² - αβ/2 * Σ (D+E)²)`, where
+`D+E[i] = E[i+1] - E[i]`. The quadratic expression is invariant for the
+exact fixed-step map. Represented kernel arithmetic can change it.
+
+Raw and archive schema 1 under the distinct `:cuda_yee_vacuum_d1` tag
+store the transverse pairs, configuration, synchronized phase, clock and
+runtime provenance. Restore checks the same configuration, replays the
+fixed clock, and validates fields on the device before swapping them into
+the accepted state. Fetch the published arrays again after each step or
+restore. Propagation, restart, and range rollback still require NVIDIA
+device qualification.
