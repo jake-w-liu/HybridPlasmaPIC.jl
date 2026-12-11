@@ -27,18 +27,19 @@ records which capabilities have test and CI evidence, and the
 - Open Hall: evolving pressure, independently scheduled ion inflow, affine
   prescribed heat, relaxing Robin bath temperatures, and saturated
   field-aligned electron heat `alpha*pe*sqrt(Θ/electron_mass)` (schemas
-  19/20). [Open Hall](docs/OPEN_HALL_HYBRID.md) · [Evolving pressure](docs/OPEN_HALL_EVOLVING_PRESSURE.md)
+  19/20), and finite-capacity Robin baths (21/22). [Open Hall](docs/OPEN_HALL_HYBRID.md) · [Evolving pressure](docs/OPEN_HALL_EVOLVING_PRESSURE.md)
 - Adaptive Yee hybrid: field-aligned thermal transport and per-leaf
   subcycled electron heat diffusion via `electron_diffusion_substeps`
-  (schemas 45–47). [Adaptive hybrid](docs/ADAPTIVE_YEE_HYBRID_PIC.md)
+  (schemas 45–47), and independently scheduled base-cell heaters
+  (schemas 48–50). [Adaptive hybrid](docs/ADAPTIVE_YEE_HYBRID_PIC.md)
 - Toroidal annulus: mixed radial wall policies, imported equilibrium
   pressure, nodal pressure reservoirs, and a canonical-Maxwellian ion load
   in an imported flux field (`load_toroidal_annulus_canonical!`). Raycon
   heating accepts a piecewise-linear launch-power envelope
-  (`power_envelope`, schemas 58 and above). [Toroidal annulus](docs/TOROIDAL_ANNULUS_HYBRID.md) · [Raycon heat](docs/RAYCON_ANNULUS_HEATING.md)
+  (`power_envelope`) and a finite `launch_energy` for the selected electron channel. [Toroidal annulus](docs/TOROIDAL_ANNULUS_HYBRID.md) · [Raycon heat](docs/RAYCON_ANNULUS_HEATING.md)
 - Slab gyrokinetic mirror pairs: `pair_collision_law=:mirror_thermal`
   relaxes parallel and perpendicular energy with the `B*par` Jacobian
-  (schema 19). [Slab gyrokinetics](docs/SLAB_GYROKINETIC.md)
+  (schema 19). Independent mirror harmonics and phases use schema 20. [Slab gyrokinetics](docs/SLAB_GYROKINETIC.md)
 
 - Native pencil collisional hybrid accepts variable intervals and can select
   Philox4x32-10 collision draws, with restart binding both policies. [Collisional hybrid](docs/DISTRIBUTED_COLLISIONAL_HYBRID.md)
@@ -47,10 +48,12 @@ records which capabilities have test and CI evidence, and the
 
 - Compatible implicit Yee PIC: fixed uniform and nodal charge backgrounds,
   and grids whose stored length is not an exact multiple of the spacing,
-  with cloud half-widths up to one period (schemas 10–17). [Implicit Yee](docs/IMPLICIT_YEE_EM.md)
+  with cloud half-widths up to one period (schemas 10–17). Tensor grids
+  also accept independent widths for each axis. [Implicit Yee](docs/IMPLICIT_YEE_EM.md)
 - Finite-mass Yee electrons: combined tensor relaxation, an optional tensor
   heat-flux cap, and saturated scalar heat `electron_heat_flux_limit`
-  (schema 15). [Electron fluid](docs/YEE_COLD_ELECTRON_FLUID.md)
+  (schema 15). Adiabatic scalar conduction accepts field-aligned and
+  temperature-dependent conductivity, with or without saturation (16/17). [Electron fluid](docs/YEE_COLD_ELECTRON_FLUID.md)
 - Coulomb EMPIC accepts fixed charge sources under the full-time,
   integer-endpoint and persistent-event endpoint policies; the carried-half
   policy still rejects them. [Coulomb EMPIC](docs/COLLISIONAL_EMPIC.md)
@@ -63,6 +66,8 @@ records which capabilities have test and CI evidence, and the
 - Stationary reflecting plates (specular, restitution, multi-contact, rough
   and diffuse thermal) compose with the transverse conductive layer
   (schema 17). [Bounded Yee walls](docs/YEE_TERMINAL_CAPTURE.md)
+- Bounded Yee accepts independent timed deterministic inflow per population
+  and plate, with drift capture and conductive-layer composition (schema 18). [Bounded Yee walls](docs/YEE_TERMINAL_CAPTURE.md)
 - Adaptive Yee EM adds selectable absorbing faces. [Adaptive Yee](docs/ADAPTIVE_YEE_EMPIC.md)
 
 #### Electrostatic PIC and ionization
@@ -72,6 +77,8 @@ records which capabilities have test and CI evidence, and the
   uniform `harmonic_field` with exact path work (schema 20). [Adaptive electrostatics](docs/ADAPTIVE_COMPOSITE_ELECTROSTATIC.md) · [Periodic adaptive](docs/PERIODIC_ADAPTIVE_COMPOSITE_ELECTROSTATIC.md)
 - Impact ionization supports finite-mass recoil from independently
   depleting streams and an evolving Maxwellian neutral bath (schemas 19/20).
+  Optional replenishment injects neutral weight, momentum and lab energy
+  (21/22).
   [Ionization](docs/IONIZING_ELECTROSTATIC.md)
 
 #### Distributed and GPU solvers
@@ -103,6 +110,14 @@ records which capabilities have test and CI evidence, and the
 - Validation case 37 measures Langmuir and ion-acoustic Landau damping from
   production electrostatic PIC. [Case 37](validation/37_production_electrostatic_kinetic_damping/README.md)
 - TPS benchmark sources and generation scripts. [Paper benchmarks](benchmark/tps_papers/README.md)
+
+### Fixed
+
+- Periodic Poisson, Gauss and EMPIC current correction recover from
+  range-sensitive transforms through scaled bands. Coupled controller
+  checkpoints retain their original work-replay policy. [EMPIC species](docs/EMPIC_SPECIES_IMPLEMENTATION.md)
+- BigFloat radiation attenuation encloses the exponential with integer
+  arithmetic, avoiding MPFR’s shared transcendental cache on this path. [Defect tracker](docs/DEEP_DEBUG_TRACKER.md)
 
 ### Changed
 

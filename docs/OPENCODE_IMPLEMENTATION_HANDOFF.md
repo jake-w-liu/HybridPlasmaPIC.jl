@@ -106,7 +106,7 @@ CAP-001 · depends on: [P01](#p01) · owners: `src/particles/coulomb_local.jl`, 
 
 CAP-001 · depends on: [P02](#p02), [P08](#p08), [P13](#p13) · owners: `ext/pencil_collisional_pic.jl`, `ext/pencil_collisional_empic.jl`, `ext/HybridPlasmaPICCUDAExt.jl`
 
-- **Now:** Pencil electrostatic, EMPIC and every native pencil hybrid closure draw collisions from [global-cell keys](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md) with seeded replay on matching or changed layouts. A device-portable keyed Philox4x32-10 cell stream (`src/particles/counter_rng.jl`) exists for future kernels. [Counter stream](DEVICE_COUNTER_STREAM.md)
+- **Now:** Pencil electrostatic, EMPIC and every native pencil hybrid closure draw collisions from [global-cell keys](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md) with seeded replay on matching or changed layouts. Native collisional hybrid can select a device-portable keyed Philox4x32-10 cell stream. [Counter stream](DEVICE_COUNTER_STREAM.md)
 - **Deliver:** Cross-rank pairing or whole collision cells per rank; device pairing, stream and reuse ownership.
 - **Close when:** On real 2/4/8 ranks and devices: unique pair coverage, empty peers, imbalance, conservation in expectation, rank-local and device rejection, and advanced-stream continuation.
 
@@ -141,7 +141,7 @@ CAP-002 · depends on: [P04](#p04), [P05](#p05) · owners: `src/models/yee_pml.j
 
 CAP-002 · depends on: [P05](#p05), [P06](#p06), [P10](#p10), [P14](#p14), [P31](#p31) · owners: `src/models/yee_electromagnetic_pic.jl`, `src/models/full_pic.jl`, `ext/pencil_empic.jl`
 
-- **Now:** Bounded 1D3V Yee resolves tied and successive captures with live current and plate accounting, and composes with opening inflow and the conductive layer. [Capture](YEE_TERMINAL_CAPTURE.md)
+- **Now:** Bounded 1D3V Yee resolves tied and successive captures with live current and plate accounting, and composes with independent scheduled species/plate inflow and the conductive layer. [Capture](YEE_TERMINAL_CAPTURE.md)
 - **Deliver:** Compose relativistic and scheduled species, curved material fields, thermal boundaries, domain ownership and device residency with the accepted boundary model.
 - **Close when:** Each supported combination has phase, current, impulse, work and full persistent state; an independent bounded-plasma comparison; whole-operation rejection; rank and device acceptance at matched error.
 
@@ -150,7 +150,7 @@ CAP-002 · depends on: [P05](#p05), [P06](#p06), [P10](#p10), [P14](#p14), [P31]
 
 CAP-003 · depends on: [P01](#p01) · owners: `src/parallel/pencil_decomposition.jl`, `ext/pencil_fourier.jl`, `ext/pencil_particles.jl`
 
-- **Now:** Periodic physical-pencil spectral operators, including half-cell shift and staggered derivatives. [Distributed Fourier operators](DISTRIBUTED_FOURIER_OPERATORS.md)
+- **Now:** Periodic physical-pencil spectral operators include half-cell shifts, staggered derivatives and explicit or automatically fitting process grids. [Distributed Fourier operators](DISTRIBUTED_FOURIER_OPERATORS.md)
 - **Deliver:** Qualify owned, permuted, thin and empty layouts in all directions; add nonperiodic, wider-shape and staggered support without a global gather in the hot path.
 - **Close when:** Independent operator and moment oracles at real rank counts; null, DC and Nyquist checks; collective invalid-input rejection; bounded owned-plus-halo memory; full communicator and plan cleanup.
 
@@ -373,7 +373,7 @@ CAP-009 · depends on: [P01](#p01) · owners: `src/models/open_hall_hybrid.jl`, 
 
 CAP-009 · depends on: [P32](#p32), [P40](#p40), [P41](#p41) · owners: `src/models/open_hall_hybrid.jl`, `src/boundaries/open_hall_reservoir.jl`, `src/io/open_hall_checkpoint.jl`
 
-- **Now:** Evolving scalar pressure with scalar, diagonal or capped Spitzer field-aligned conduction, a saturated heat limit, and Robin or prescribed face heat. [Evolving pressure](OPEN_HALL_EVOLVING_PRESSURE.md)
+- **Now:** Evolving scalar pressure with scalar, diagonal or capped Spitzer field-aligned conduction, a saturated heat limit, and fixed, relaxing, finite-capacity or prescribed face heat. [Evolving pressure](OPEN_HALL_EVOLVING_PRESSURE.md)
 - **Deliver:** Cold fronts, inertia, material and sheath laws, and complete external work.
 - **Close when:** Independent thermal, charge, momentum and energy fluxes; inlet, outlet and newborn phase; positivity without clipping; reflection and profile refinement; full continuation and late failure.
 
@@ -400,7 +400,7 @@ CAP-010/011 · depends on: [P01](#p01), [P02](#p02) · owners: `src/integrators/
 
 CAP-010 · depends on: [P35](#p35), [P29](#p29) · owners: `src/particles/collisions.jl`, `src/integrators/ionizing_electrostatic.jl`, `src/io/ionizing_electrostatic_checkpoint.jl`
 
-- **Now:** Periodic electrostatic ionization with pair growth, tabulated cross sections, elastic baths, recombination, neutral products, finite-mass recoil and an evolving Maxwellian ionization bath. [Ionizing electrostatics](IONIZING_ELECTROSTATIC.md)
+- **Now:** Periodic electrostatic ionization with pair growth, tabulated cross sections, elastic baths, recombination, neutral products, finite-mass recoil and an evolving Maxwellian bath with optional external feed. [Ionizing electrostatics](IONIZING_ELECTROSTATIC.md)
 - **Deliver:** Neutral reservoirs, newborn phase and current, growth and monotonic global and per-species IDs with full source clocks and RNG.
 - **Close when:** Independent threshold, rate, recoil, charge and energy statistics; unique IDs after deletion, growth, migration and restart; exhaustion before partial commit.
 
@@ -418,7 +418,7 @@ CAP-010 · depends on: [P35](#p35), [P36](#p36), [P17](#p17) · owners: `src/int
 
 CAP-010 · depends on: [P36](#p36), [P35](#p35) · owners: `src/fields/antenna.jl`, `src/raycon/`, `src/particles/radiation_reaction.jl`, `src/integrators/radiating_empic.jl`, `src/io/radiating_empic_checkpoint.jl`
 
-- **Now:** Serial and pencil hybrid antennas with finite reciprocal energy reservoirs; reduced radiation drag in EMPIC; Raycon annulus heating with piecewise-linear launch power; prescribed heating in adaptive Yee. [Antenna](ANTENNA_HYBRID.md) · [Pencil antenna](DISTRIBUTED_HYBRID_ANTENNA.md) · [Radiation](RADIATING_EMPIC.md) · [Raycon heating](RAYCON_ANNULUS_HEATING.md)
+- **Now:** Serial and pencil hybrid antennas with finite reciprocal energy reservoirs; reduced radiation drag in EMPIC; Raycon annulus heating with scheduled power and optional finite launch energy; independent heater schedules in adaptive Yee. [Antenna](ANTENNA_HYBRID.md) · [Pencil antenna](DISTRIBUTED_HYBRID_ANTENNA.md) · [Radiation](RADIATING_EMPIC.md) · [Raycon heating](RAYCON_ANNULUS_HEATING.md)
 - **Deliver:** Receiving reservoirs, coupling time, current, force and external work; callback commit behavior.
 - **Close when:** Analytic power, impulse and charge transfer; zero-source reduction; combined energy and full source and RNG restart; rejected callbacks leave no partial external effect.
 
@@ -427,7 +427,7 @@ CAP-010 · depends on: [P36](#p36), [P35](#p35) · owners: `src/fields/antenna.j
 
 CAP-010/011 · depends on: [P03](#p03), [P10](#p10), [P14](#p14), [P36](#p36), [P37](#p37), [P38](#p38) · owners: `ext/pencil_collisional_pic.jl`, `ext/cuda_hybrid/`, `src/particles/collisions.jl`
 
-- **Now:** Native pencil hybrid closures share the global-cell collision scheduler and checkpoint the completed source epoch; a keyed Philox counter stream is ready for device kernels. [Hybrid collision phase](DISTRIBUTED_COLLISIONAL_HYBRID.md) · [Counter stream](DEVICE_COUNTER_STREAM.md)
+- **Now:** Native pencil hybrid closures share the global-cell collision scheduler and checkpoint the completed source epoch; native collisional hybrid can select a keyed Philox stream whose counter primitive is available to device kernels. [Hybrid collision phase](DISTRIBUTED_COLLISIONAL_HYBRID.md) · [Counter stream](DEVICE_COUNTER_STREAM.md)
 - **Deliver:** Source schedules, reservoirs and reactions with device-local RNG, IDs and growth and collective publication.
 - **Close when:** Real devices and ranks with growth, empty and imbalanced partitions, stream uniqueness and asynchronous failure; full-generation restart; transfer, memory and cost measured.
 
