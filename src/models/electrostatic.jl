@@ -97,24 +97,8 @@ function _resize_espic_particle_workspaces!(es::ElectrostaticPIC, N::Integer)
 end
 
 "Solve −∂²φ = ρ/ε0, E = −∂φ, spectrally: Ê_m = −i ρ̂_m/(ε0 k_m), Ê_0 = 0."
-function poisson_E!(es::Electrostatic1D{T}) where {T}
-    g = es.g
-    n = g.n[1]
-    cb = g.cbuf
-    @inbounds for i = 1:n
-        cb[i] = Complex{T}(es.n0 - es.ne[i])
-    end
-    g.plan * cb
-    k = g.kvec[1]
-    @inbounds for m = 1:n
-        km = k[m]
-        cb[m] = km == 0 ? zero(Complex{T}) : (-im * cb[m]) / km
-    end
-    g.iplan * cb
-    @inbounds for i = 1:n
-        es.E[i] = real(cb[i])
-    end
-    return es.E
+function poisson_E!(es::Electrostatic1D)
+    return _em_1d_poisson!(es.E, es.ne, es.g, es.n0, nothing)
 end
 
 # Longitudinal Fourier modes share exact-zero classification and one cold
@@ -290,27 +274,58 @@ function poisson_E!(es::ElectrostaticPIC)
     return es.E
 end
 
+function _em_poisson_background_input!(work, density, background, bounds)
+    sensitive = false
+    @inbounds for I in eachindex(work, density)
+        value = density[I]
+        charge = background - value
+        work[I] = charge
+        sensitive |= _em_density_difference_sensitive(value, background, charge, bounds)
+    end
+    return sensitive
+end
+
+function _espic_range_poisson!(E, ne, g::FourierGrid{D,T}) where {D,T}
+    recovered = _em_range_poisson(ne, g, nothing; negate = true)
+    recovered === nothing && return false
+    for d = 1:D
+        copyto!(E[d], recovered[d])
+    end
+    for d = (D+1):3
+        fill!(E[d], zero(T))
+    end
+    return true
+end
+
 function _espic_poisson_E!(E, ne, n0::T, g::FourierGrid{D,T}) where {D,T}
     cb = g.cbuf
-    @inbounds for I in CartesianIndices(cb)
-        cb[I] = Complex{T}(n0 - ne[I])
-    end
+    bounds = _em_density_transform_bounds(T, length(cb))
+    forward_sensitive = _em_poisson_background_input!(cb, ne, n0, bounds)
+    forward_sensitive && _espic_range_poisson!(E, ne, g) && return E
     g.plan * cb
-    for c = 1:3
-        fill!(E[c], zero(T))
-    end
     buffers = (g.tbuf, g.abuf, g.sbuf)
+    inverse_sensitive = false
     @inbounds for I in CartesianIndices(cb)
-        values = _spectral_poisson_mode(_spectral_wavevector(g, I), cb[I])
+        k = _spectral_wavevector(g, I)
+        if !_spectral_mode_is_null(k)
+            inverse_sensitive |= _em_transform_sensitive(cb[I], bounds)
+        end
+        values = _spectral_poisson_mode(k, cb[I])
         for d = 1:D
             buffers[d][I] = values[d]
+            inverse_sensitive |= _em_transform_sensitive(values[d], bounds) ||
+                                 (!iszero(k[d]) && _em_longitudinal_zero_lost(cb[I], values[d]))
         end
     end
+    !forward_sensitive && inverse_sensitive && _espic_range_poisson!(E, ne, g) && return E
     for d = 1:D
         g.iplan * buffers[d]
         for I in CartesianIndices(cb)
             E[d][I] = real(buffers[d][I])
         end
+    end
+    for d = (D+1):3
+        fill!(E[d], zero(T))
     end
     return E
 end

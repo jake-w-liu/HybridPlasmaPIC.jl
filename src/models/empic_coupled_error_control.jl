@@ -213,6 +213,8 @@ function _ec_charge!(meter::_EMPICCoupledMeter, role::Symbol, count::Int)
     return nothing
 end
 _empic_fft_charge!(meter::_EMPICCoupledMeter, count::Int) = _ec_charge!(meter, :fft_calls, count)
+# Schema 4 verifies stored work receipts against the original transform route.
+_empic_extended_range(::_EMPICCoupledMeter) = false
 function _empic_continuity_observe!(meter::_EMPICCoupledMeter, absolute, scale)
     meter.continuity =
         isfinite(absolute) && isfinite(scale) ?
@@ -768,10 +770,8 @@ function _ec_constraint(stage::Union{EMPIC,EMPIC1D}, meter::_EMPICCoupledMeter)
         stage isa EMPIC ? map(copy, E) : (copy(stage.Ex), copy(stage.Ey), zeros(T, stage.g.n))
     projectedB =
         stage isa EMPIC ? map(copy, B) : (zeros(T, stage.g.n), zeros(T, stage.g.n), copy(stage.Bz))
-    _empic_fft_charge!(meter, 7)
-    _spectral_divergence_project!(projectedE, stage.rho_np1, stage.g)
-    _empic_fft_charge!(meter, 6)
-    _spectral_divergence_project!(projectedB, nothing, stage.g)
+    _spectral_divergence_project!(projectedE, stage.rho_np1, stage.g, meter)
+    _spectral_divergence_project!(projectedB, nothing, stage.g, meter)
     e = ntuple(
         c -> map((a, b) -> _exact_rational(a) - _exact_rational(b), projectedE[c], E[c]),
         length(E),
@@ -1651,8 +1651,7 @@ function _ec_publish!(es, work, phase, shadow; particles)
     return es
 end
 function _ec_initialize_fields!(stage::EMPIC, meter)
-    _empic_fft_charge!(meter, 7)
-    return _empic_collection_initialize_fields!(stage)
+    return _empic_collection_initialize_fields!(stage, meter)
 end
 function _ec_initialize_fields!(stage::EMPIC1D, meter)
     Ex = stage.Ex
@@ -1665,8 +1664,7 @@ function _ec_initialize_fields!(stage::EMPIC1D, meter)
         mean = _exact_float_sum(Ex) / n
         (mean, mean)
     end
-    _empic_fft_charge!(meter, 2)
-    _empic_collection_initialize_fields!(stage)
+    _empic_collection_initialize_fields!(stage, meter)
     # The legacy charge solve fills only the nonzero-k modes. Add the seed
     # null modes to that result before rounding each complete field value.
     if odd_mean == even_mean

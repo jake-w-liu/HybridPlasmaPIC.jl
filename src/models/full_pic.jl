@@ -448,14 +448,15 @@ function _empic1d_inverse_current_modes!(
 end
 
 function _esirkepov_Jx!(es::EMPIC1D{T}, g, n, cb, tb, Jx0::T, dt::T, meter = nothing) where {T}
+    recover_range = _empic_extended_range(meter)
     bounds = _em_density_transform_bounds(T, n)
-    forward_sensitive = _em_density_transform_lost_range(Jx0, bounds)
+    forward_sensitive = recover_range && _em_density_transform_lost_range(Jx0, bounds)
     @inbounds for i = 1:n
         opening, following = es.rho_n[i], es.rho_np1[i]
         difference = following - opening
         cb[i] = Complex{T}(difference)
         forward_sensitive |=
-            _empic_density_difference_sensitive(opening, following, difference, bounds)
+            recover_range && _em_density_difference_sensitive(opening, following, difference, bounds)
     end
     if forward_sensitive
         recovered = _empic1d_range_current(es.rho_n, es.rho_np1, g, Jx0, dt, meter)
@@ -464,15 +465,10 @@ function _esirkepov_Jx!(es::EMPIC1D{T}, g, n, cb, tb, Jx0::T, dt::T, meter = not
     _empic_fft_charge!(meter, 1)
     g.plan * cb
     _empic1d_inverse_current_modes!(tb, cb, g.ik[1], n, dt)
-    if !forward_sensitive
+    if recover_range && !forward_sensitive
         @inbounds for i = 1:n
             iszero(g.ik[1][i]) && continue
-            mode, current = cb[i], tb[i]
-            lost_component = (iszero(real(current)) && !iszero(imag(mode))) ||
-                             (iszero(imag(current)) && !iszero(real(mode)))
-            if lost_component ||
-               _empic_current_transform_sensitive(mode, bounds) ||
-               _empic_current_transform_sensitive(current, bounds)
+            if _em_longitudinal_transform_sensitive(cb[i], tb[i], bounds)
                 recovered = _empic1d_range_current(es.rho_n, es.rho_np1, g, Jx0, dt, meter)
                 recovered === nothing || return copyto!(es.Jx, recovered)
                 break
@@ -984,11 +980,8 @@ function init_empic!(
     end
     _ensure_electron_buffers!(es, nparticles(e))
     es.mobile && _ensure_ion_buffers!(es, nparticles(ions))
-    g = es.g
-    n = g.n[1]
-    cb = g.cbuf
     _charge_density!(es.rho_n, es.ne, es, e, ions)
-    _empic1d_gauss!(es, g, n, cb)
+    _empic1d_gauss!(es)
     es.time[] = zero(T)                 # (re)start at t=0; step==0 triggers leapfrog priming
     es.step[] = 0
     es.last_dt[] = zero(T)
@@ -996,21 +989,53 @@ function init_empic!(
     return es
 end
 
-function _empic1d_gauss!(es::EMPIC1D{T}, g, n, cb) where {T}
-    @inbounds for i = 1:n
-        cb[i] = Complex{T}(es.rho_n[i])
+function _empic1d_gauss!(es::EMPIC1D, meter = nothing)
+    _em_1d_poisson!(es.Ex, es.rho_n, es.g, nothing, meter)
+    return nothing
+end
+
+function _em_1d_poisson!(out, source, g::FourierGrid{1,T}, offset, meter) where {T}
+    n, cb = only(g.n), g.cbuf
+    bounds = _em_density_transform_bounds(T, n)
+    recover_range = _empic_extended_range(meter)
+    sensitive = if !recover_range && offset === nothing
+        cb .= source
+        false
+    elseif offset === nothing
+        _em_projection_input!(cb, source, bounds)
+    else
+        _em_poisson_background_input!(cb, source, offset, bounds)
     end
+    if sensitive
+        recovered = _em_range_poisson(source, g, meter; negate = offset !== nothing)
+        recovered === nothing || return copyto!(out, only(recovered))
+    end
+    _empic_fft_charge!(meter, 1)
     g.plan * cb
-    k = g.kvec[1]
+    k = only(g.kvec)
+    inverse_sensitive = false
     @inbounds for m = 1:n
         km = k[m]
-        cb[m] = km == 0 ? zero(Complex{T}) : (-im * cb[m]) / km   # Êx = −iρ̂/k
+        if iszero(km)
+            cb[m] = zero(Complex{T})
+        else
+            mode = cb[m]
+            field = (-im * mode) / km
+            inverse_sensitive |=
+                recover_range && _em_longitudinal_transform_sensitive(mode, field, bounds)
+            cb[m] = field
+        end
     end
+    if inverse_sensitive && !sensitive
+        recovered = _em_range_poisson(source, g, meter; negate = offset !== nothing)
+        recovered === nothing || return copyto!(out, only(recovered))
+    end
+    _empic_fft_charge!(meter, 1)
     g.iplan * cb
     @inbounds for i = 1:n
-        es.Ex[i] = real(cb[i])
+        out[i] = real(cb[i])
     end
-    return nothing
+    return out
 end
 
 # ---------------------------------------------------------------- substep
@@ -1042,6 +1067,7 @@ end
 end
 
 _empic_fft_charge!(::Nothing, count::Int) = nothing
+_empic_extended_range(::Nothing) = true
 _empic_continuity_observe!(::Nothing, absolute, scale) = nothing
 
 function _em_exact_update_coefficients(c, dt)
@@ -2952,51 +2978,96 @@ end
     return es
 end
 
-function _enforce_gauss!(es::EMPIC{D,T}) where {D,T}
-    return _empic_gauss!(es.E, es.rho_n, es.g)
+function _enforce_gauss!(es::EMPIC, meter = nothing)
+    return _empic_gauss!(es.E, es.rho_n, es.g, meter)
 end
 
-@inline function _spectral_divergence_source!(
-    g::FourierGrid{D,T},
-    source::AbstractArray{T,D},
-) where {D,T}
-    srchat = g.sbuf
-    srchat .= source
-    g.plan * srchat
-    return srchat
+function _em_projection_input!(work, input, bounds)
+    sensitive = false
+    @inbounds for I in eachindex(work, input)
+        value = input[I]
+        work[I] = value
+        sensitive |= _em_density_transform_lost_range(value, bounds)
+    end
+    return sensitive
 end
-@inline _spectral_divergence_source!(g::FourierGrid{D,T}, ::Nothing) where {D,T} =
-    fill!(g.sbuf, zero(Complex{T}))
+
 function _spectral_divergence_project!(
     F::NTuple{3,Array{T,D}},
     source,
     g::FourierGrid{D,T},
+    meter = nothing,
 ) where {D,T}
-    srchat = _spectral_divergence_source!(g, source)
-    buffers = (g.cbuf, g.tbuf, g.abuf)
-    for c = 1:3
-        buffers[c] .= F[c]
-        g.plan * buffers[c]
+    srchat = g.sbuf
+    bounds = _em_density_transform_bounds(T, length(srchat))
+    recover_range = _empic_extended_range(meter)
+    components = recover_range ? D : 3
+    forward_sensitive = if source === nothing
+        fill!(srchat, zero(Complex{T}))
+        false
+    elseif recover_range
+        _em_projection_input!(srchat, source, bounds)
+    else
+        srchat .= source
+        false
     end
+    buffers = (g.cbuf, g.tbuf, g.abuf)
+    for d = 1:components
+        if recover_range
+            forward_sensitive |= _em_projection_input!(buffers[d], F[d], bounds)
+        else
+            buffers[d] .= F[d]
+        end
+    end
+    if forward_sensitive
+        recovered = _em_range_projected_fields(F, source, g, meter)
+        if recovered !== nothing
+            foreach(copyto!, ntuple(d -> F[d], Val(D)), recovered)
+            return F
+        end
+    end
+    if source !== nothing
+        _empic_fft_charge!(meter, 1)
+        g.plan * srchat
+    end
+    for d = 1:components
+        _empic_fft_charge!(meter, 1)
+        g.plan * buffers[d]
+    end
+    inverse_sensitive = false
     @inbounds for I in CartesianIndices(srchat)
         k = _spectral_wavevector(g, I)
         if !_spectral_mode_is_null(k)
+            inverse_sensitive |= recover_range && _em_transform_sensitive(srchat[I], bounds)
             original = ntuple(d -> buffers[d][I], Val(D))
             corrected = _spectral_project_mode(original, k, srchat[I], one(T))
             for d = 1:D
                 buffers[d][I] = corrected[d]
             end
         end
+        if recover_range
+            for d = 1:D
+                inverse_sensitive |= _em_transform_sensitive(buffers[d][I], bounds)
+            end
+        end
     end
-    for c = 1:3
-        g.iplan * buffers[c]
-        F[c] .= real.(buffers[c])
+    if inverse_sensitive && !forward_sensitive
+        recovered = _em_range_projected_fields(F, source, g, meter)
+        if recovered !== nothing
+            foreach(copyto!, ntuple(d -> F[d], Val(D)), recovered)
+            return F
+        end
+    end
+    for d = 1:components
+        _empic_fft_charge!(meter, 1)
+        g.iplan * buffers[d]
+        F[d] .= real.(buffers[d])
     end
     return F
 end
 
-_empic_gauss!(E, rho_n, g::FourierGrid{D,T}) where {D,T} =
-    _spectral_divergence_project!(E, rho_n, g)
+_empic_gauss!(E, rho_n, g::FourierGrid, meter = nothing) =
+    _spectral_divergence_project!(E, rho_n, g, meter)
 
 function _charge_density!(
     rho::Array{T,D},
@@ -3150,11 +3221,22 @@ function _correct_current_continuity!(es::EMPIC{D,T}, dt::T) where {D,T}
     return _empic_correct_current!(es.J, es.Jraw, es.rho_n, es.rho_np1, es.g, dt)
 end
 
-@inline _empic_current_transform_sensitive(value::Complex, bounds) =
+@inline _em_transform_sensitive(value::Complex, bounds) =
     _em_density_transform_lost_range(real(value), bounds) ||
     _em_density_transform_lost_range(imag(value), bounds)
 
-@inline function _empic_density_difference_sensitive(opening, following, difference, bounds)
+@inline function _em_longitudinal_transform_sensitive(source, result, bounds)
+    return _em_transform_sensitive(source, bounds) ||
+           _em_transform_sensitive(result, bounds) ||
+           _em_longitudinal_zero_lost(source, result)
+end
+
+@inline function _em_longitudinal_zero_lost(source, result)
+    return (iszero(real(result)) && !iszero(imag(source))) ||
+           (iszero(imag(result)) && !iszero(real(source)))
+end
+
+@inline function _em_density_difference_sensitive(opening, following, difference, bounds)
     return _em_density_transform_lost_range(difference, bounds) || (
         !iszero(difference) && (
             _em_density_transform_lost_range(opening, bounds) ||
@@ -3192,29 +3274,47 @@ function _empic_current_inverse_factor(modes, width::Int)
     return common
 end
 
-function _empic_current_range_forward(
+function _em_null_periods(g)
+    return map(g.n, g.kvec) do n, wavevector
+        iseven(n) && iszero(wavevector[n÷2+1]) ? 2 : 1
+    end
+end
+
+@inline _em_null_index(I, periods) = CartesianIndex(map(mod1, Tuple(I), periods))
+
+function _em_range_forward(
     values::Array{Complex{Rational{BigInt}},D},
     g::FourierGrid{D},
     meter,
 ) where {D}
     # A parity pattern on even axes has support only on combinations of DC
-    # and the excluded Nyquist modes. The caller owns the DC coefficient.
-    periods = map(g.n, g.kvec) do n, wavevector
-        iseven(n) && iszero(wavevector[n÷2+1]) ? 2 : 1
-    end
+    # and the excluded Nyquist modes. The caller owns the null coefficients.
+    periods = _em_null_periods(g)
     for I in CartesianIndices(values)
-        anchor = CartesianIndex(map(mod1, Tuple(I), periods))
-        values[I] == values[anchor] || return _em_dyadic_transform(values, g, false, meter)
+        values[I] == values[_em_null_index(I, periods)] ||
+            return _em_dyadic_transform(values, g, false, meter)
     end
     return fill(zero(eltype(values)), size(values))
 end
 
-function _empic_current_range_inverse!(modes, g::FourierGrid{D,T}, meter) where {D,T}
+function _em_null_means(values, g)
+    periods = _em_null_periods(g)
+    totals = fill(zero(Rational{BigInt}), periods)
+    @inbounds for I in CartesianIndices(values)
+        totals[_em_null_index(I, periods)] += real(values[I])
+    end
+    count = div(length(values), length(totals))
+    return map(total -> total / count, totals)
+end
+
+function _em_range_inverse!(modes, g::FourierGrid{D,T}, meter, null = nothing) where {D,T}
     count = length(modes)
-    dc = first(CartesianIndices(modes))
-    if all(I -> I == dc || iszero(modes[I]), CartesianIndices(modes))
-        mean = _from_exact(T, real(modes[dc]) / count)
-        return fill(mean, size(modes))
+    indices = CartesianIndices(modes)
+    dc = first(indices)
+    if all(I -> I == dc || iszero(modes[I]), indices)
+        mean = real(modes[dc]) / count
+        null === nothing && return fill(_from_exact(T, mean), size(modes))
+        return map(I -> _from_exact(T, mean + null[_em_null_index(I, size(null))]), indices)
     end
 
     common = _empic_current_inverse_factor(modes, _em_dyadic_band_width(T, count))
@@ -3249,7 +3349,68 @@ function _empic_current_range_inverse!(modes, g::FourierGrid{D,T}, meter) where 
     # up to output conjugation. Round only after the accumulated real sum
     # has been normalized.
     spatial = _em_dyadic_transform(modes, g, false, meter)
-    return map(value -> _from_exact(T, real(value) / normalizer), spatial)
+    if null === nothing
+        return map(value -> _from_exact(T, real(value) / normalizer), spatial)
+    end
+    return map(indices) do I
+        mean = null[_em_null_index(I, size(null))]
+        _from_exact(T, mean + real(spatial[I]) / normalizer)
+    end
+end
+
+function _em_range_poisson(source, g::FourierGrid{D}, meter; negate::Bool = false) where {D}
+    all(isfinite, source) && all(k -> all(isfinite, k), g.kvec) || return nothing
+    # A uniform background belongs to DC. On the scaled path, omit it before
+    # the transform and set DC to zero with the other excluded modes.
+    input = map(value -> complex(_exact_rational(negate ? -value : value)), source)
+    modes = _em_range_forward(input, g, meter)
+    field = ntuple(_ -> similar(modes), Val(D))
+    zero_mode = ntuple(_ -> zero(eltype(modes)), Val(D))
+    unit = one(Rational{BigInt})
+    @inbounds for I in CartesianIndices(modes)
+        k = _spectral_wavevector(g, I)
+        corrected = if _spectral_mode_is_null(k)
+            zero_mode
+        else
+            _spectral_exact_projected_coefficients(zero_mode, map(_exact_rational, k), modes[I], unit)
+        end
+        for d = 1:D
+            field[d][I] = corrected[d]
+        end
+    end
+    return map(a -> _em_range_inverse!(a, g, meter), field)
+end
+
+function _em_range_projected_fields(F, source, g::FourierGrid{D}, meter) where {D}
+    (source === nothing || all(isfinite, source)) &&
+        all(d -> all(isfinite, F[d]), 1:D) &&
+        all(k -> all(isfinite, k), g.kvec) || return nothing
+    srchat = if source === nothing
+        nothing
+    else
+        input = map(value -> complex(_exact_rational(value)), source)
+        _em_range_forward(input, g, meter)
+    end
+    input = ntuple(d -> map(value -> complex(_exact_rational(value)), F[d]), Val(D))
+    field = map(a -> _em_range_forward(a, g, meter), input)
+    zero_mode = ntuple(_ -> zero(eltype(field[1])), Val(D))
+    unit = one(Rational{BigInt})
+    @inbounds for I in CartesianIndices(field[1])
+        k = _spectral_wavevector(g, I)
+        corrected = if _spectral_mode_is_null(k)
+            zero_mode
+        else
+            original = ntuple(d -> field[d][I], Val(D))
+            rhs = srchat === nothing ? zero(eltype(field[1])) : srchat[I]
+            _spectral_exact_projected_coefficients(original, map(_exact_rational, k), rhs, unit)
+        end
+        for d = 1:D
+            field[d][I] = corrected[d]
+        end
+    end
+    return map(field, input) do modes, values
+        _em_range_inverse!(modes, g, meter, _em_null_means(values, g))
+    end
 end
 
 function _empic1d_range_current(rho_n, rho_np1, g::FourierGrid{1}, Jx0, dt, meter)
@@ -3262,7 +3423,7 @@ function _empic1d_range_current(rho_n, rho_np1, g::FourierGrid{1}, Jx0, dt, mete
     delta = map(rho_np1, rho_n) do following, opening
         complex(_exact_rational(following) - _exact_rational(opening))
     end
-    modes = _empic_current_range_forward(delta, g, meter)
+    modes = _em_range_forward(delta, g, meter)
     k = only(g.kvec)
     exact_dt = _exact_rational(dt)
     @inbounds for i in eachindex(modes)
@@ -3273,7 +3434,7 @@ function _empic1d_range_current(rho_n, rho_np1, g::FourierGrid{1}, Jx0, dt, mete
         end
     end
     modes[1] = complex(_exact_rational(Jx0) * length(modes))
-    return _empic_current_range_inverse!(modes, g, meter)
+    return _em_range_inverse!(modes, g, meter)
 end
 
 function _empic_balanced_current(Jraw, rho_n, rho_np1, g::FourierGrid, dt, meter)
@@ -3286,9 +3447,9 @@ function _empic_balanced_current(Jraw, rho_n, rho_np1, g::FourierGrid, dt, meter
     delta = map(rho_np1, rho_n) do following, opening
         complex(_exact_rational(following) - _exact_rational(opening))
     end
-    density = _empic_current_range_forward(delta, g, meter)
+    density = _em_range_forward(delta, g, meter)
     currents = map(Jraw) do raw
-        _empic_current_range_forward(map(value -> complex(_exact_rational(value)), raw), g, meter)
+        _em_range_forward(map(value -> complex(_exact_rational(value)), raw), g, meter)
     end
     divisor = _exact_rational(dt)
     dc = first(CartesianIndices(density))
@@ -3301,7 +3462,12 @@ function _empic_balanced_current(Jraw, rho_n, rho_np1, g::FourierGrid, dt, meter
         _empic_current_mode!(currents, k, density, divisor, I, dc)
     end
 
-    return map(modes -> _empic_current_range_inverse!(modes, g, meter), currents)
+    if !_empic_extended_range(meter)
+        width = _em_dyadic_band_width(eltype(first(Jraw)), length(density))
+        any(modes -> _empic_current_inverse_factor(modes, width) === nothing, currents) &&
+            return nothing
+    end
+    return map(modes -> _em_range_inverse!(modes, g, meter), currents)
 end
 
 function _empic_correct_current!(
@@ -3329,7 +3495,7 @@ function _empic_correct_current!(
         difference = following - opening
         delta[I] = Complex{T}(difference)
         forward_sensitive |=
-            _empic_density_difference_sensitive(opening, following, difference, bounds)
+            _em_density_difference_sensitive(opening, following, difference, bounds)
     end
     if forward_sensitive
         recovered = _empic_balanced_current(Jraw, rho_n, rho_np1, g, dt, meter)
@@ -3349,10 +3515,11 @@ function _empic_correct_current!(
     @inbounds for I in CartesianIndices(delta)
         k = _spectral_wavevector(g, I)
         if _empic_current_mode!(buffers, k, delta, dt, I, dc)
-            inverse_sensitive |= _empic_current_transform_sensitive(delta[I], bounds)
+            inverse_sensitive |=
+                _empic_extended_range(meter) && _em_transform_sensitive(delta[I], bounds)
         end
         for c = 1:3
-            inverse_sensitive |= _empic_current_transform_sensitive(buffers[c][I], bounds)
+            inverse_sensitive |= _em_transform_sensitive(buffers[c][I], bounds)
         end
     end
     if inverse_sensitive && !forward_sensitive

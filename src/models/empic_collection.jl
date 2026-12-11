@@ -542,8 +542,8 @@ function init_empic!(es::Union{EMPIC,EMPIC1D}, species::AbstractVector)
     return es
 end
 
-function _empic_collection_initialize_fields!(stage::EMPIC{D,T}) where {D,T}
-    _enforce_gauss!(stage)
+function _empic_collection_initialize_fields!(stage::EMPIC{D,T}, meter = nothing) where {D,T}
+    _enforce_gauss!(stage, meter)
     all(a -> all(isfinite, a), stage.E) ||
         throw(ArgumentError("electromagnetic initialized field exceeds numeric range"))
     copyto!(stage.rho_np1, stage.rho_n)
@@ -1006,9 +1006,8 @@ function _empic_collection_validate_polarization(::EMPIC1D, ps, mobile)
     return nothing
 end
 
-function _empic_collection_initialize_fields!(stage::EMPIC1D{T}) where {T}
-    g = stage.g
-    _empic1d_gauss!(stage, g, g.n[1], g.cbuf)
+function _empic_collection_initialize_fields!(stage::EMPIC1D{T}, meter = nothing) where {T}
+    _empic1d_gauss!(stage, meter)
     all(a -> all(isfinite, a), (stage.Ex, stage.Ey)) ||
         throw(ArgumentError("electromagnetic initialized field exceeds numeric range"))
     copyto!(stage.rho_np1, stage.rho_n)

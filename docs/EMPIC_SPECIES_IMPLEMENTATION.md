@@ -220,10 +220,12 @@ exact or scaled evaluation only when a range-sensitive stage is detected.
   (`_em_curl_parts!`). Each derivative keeps at most `cld(hi-lo+1, width+1)` band
   arrays, with no persistent cache. Derivatives stay at FFTW precision: modes lost
   to FFT cancellation are not recovered.
-- **Longitudinal projection** (Poisson, Gauss and current correction). Null modes
-  are classified from the actual wavevector components; range-sensitive modes
-  evaluate the complete longitudinal expression exactly. True DC, pure Nyquist
-  and mixed modes keep distinct rules.
+- **Longitudinal projection.** Periodic electrostatic Poisson and EMPIC Gauss
+  use scaled forward and inverse transforms when their inputs or modes cross
+  the FFT range guard. Gauss and magnetic projection retain the original
+  exact mean in each DC/Nyquist parity class on that route. Components outside
+  the spatial dimensions remain untouched. Poisson assigns zero to the
+  excluded modes, including a uniform charge background.
 - **Continuity diagnostic.** `charge_conservation_residual` evaluates the
   complete density plus `dt*div(J)` expression on range-sensitive inputs that the
   canonical spectral operators admit. It keeps true DC drift visible and excludes
@@ -246,7 +248,9 @@ If the LCM would exceed the bound, each spectral component is truncated
 on a dyadic lattice with spacing one eighth of the smallest subnormal.
 The normalized inverse then adds less than `sqrt(2)/8` of the smallest
 subnormal of absolute truncation error per output, before FFT roundoff.
-Each actual transform is charged to the work meter.
+The coupled controller keeps its existing transform route because schema 4
+validates saved work counts against replay. The wider range paths apply to
+the uncontrolled solvers.
 
 Tests: `test/test_empic.jl` (Maxwell range, scaled bands, projection, continuity
 diagnostic, current correction), `test/test_empic1d.jl`,
