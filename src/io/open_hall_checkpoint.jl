@@ -23,7 +23,7 @@ function _open_hall_base_checkpoint_schema(st)
     st.thermal === nothing && return 1
     conduction = _open_hall_conduction(st)
     bath = _open_hall_electron_bath(st)
-    # The saturated aligned law takes precedence over every exterior heat policy.
+    _open_hall_has_finite_bath(bath) && return 21
     _open_hall_limited_conduction(conduction) && return 19
     _open_hall_has_relaxing_bath(bath) && return 17
     _open_hall_has_affine_heat(bath) && return 15
@@ -315,10 +315,10 @@ the capped field-aligned conductivity configuration and the same stage
 receipts. TSC uses schemas 8–14 with the matching thermal layouts and
 fixed folded TSC deposit and gather policies. Affine prescribed heat flux
 uses schemas 15/16. A relaxing Robin temperature uses schemas 17/18.
-Flux-limited field-aligned conduction uses schemas 19/20 with any exterior
-heat policy, with CIC first in each pair. Save initialized completed
-boundaries. The raw checkpoint has no
-separate checksum. `archive_run` uses the existing checksummed run container.
+Flux-limited field-aligned conduction uses schemas 19/20 unless a finite
+capacity Robin face selects schemas 21/22. CIC is first in each pair.
+Save initialized, completed boundaries. `archive_run` uses the checksummed
+run container.
 """
 function save_checkpoint(path::AbstractString, st::OpenHallHybrid, species::AbstractVector)
     _acquire_open_hall!(st)

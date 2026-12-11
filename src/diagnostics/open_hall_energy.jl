@@ -161,6 +161,27 @@ function open_hall_diagnostics(st::OpenHallHybrid{D,T}, species = st.owners) whe
             if _open_hall_has_prescribed_heat(bath)
                 heat = merge(heat, (joint_entropy_scope = :robin_faces,))
             end
+            energies = _open_hall_finite_bath_energies(bath, cumulative_bath)
+            if energies !== nothing
+                reservoirs = ntuple(Val(2)) do side
+                    stored = energies[side]
+                    stored === nothing && return nothing
+                    face = bath.faces[side]
+                    Q = _exact_rational
+                    capacity = Q(face.heat_capacity)
+                    return (
+                        temperature = stored / capacity,
+                        energy = stored,
+                        initial_energy = capacity * Q(face.temperature),
+                        last_energy_change = _open_hall_bath_face_work(last_bath, side),
+                    )
+                end
+                total = sum(r.energy for r in reservoirs if r !== nothing)
+                heat = merge(
+                    heat,
+                    (finite_reservoirs = reservoirs, energy_with_plasma = first(energy) + total),
+                )
+            end
             pressure = merge(pressure, (bath = heat,))
         end
         work = _open_hall_conduction(st)

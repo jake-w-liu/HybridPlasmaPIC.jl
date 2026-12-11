@@ -64,7 +64,7 @@ pressure advance, so the coupling is first-order split.
 `spatial_defect` and `rk_defect`:
 
 ```text
-ΔU = pressure_work − Σ outward_enthalpy + spatial_defect + rk_defect
+ΔU = pressure_work − Σ outward_enthalpy − bath_net_outward + spatial_defect + rk_defect
 ```
 
 `spatial_defect` collects derivative, flux and rate rounding (including the
@@ -79,7 +79,8 @@ matching row wins:
 
 | Configuration | CIC | TSC |
 |---|---|---|
-| Saturated field-aligned conduction, any face policy | 19 | 20 |
+| Finite-capacity Robin face | 21 | 22 |
+| Saturated field-aligned conduction | 19 | 20 |
 | Relaxing Robin face | 17 | 18 |
 | Affine prescribed face | 15 | 16 |
 | Field-aligned conduction | 7 | 14 |
@@ -207,6 +208,7 @@ See [distributed interior conduction](DISTRIBUTED_MIXED_HALL_OPERATORS.md#interi
 | `nothing` | Insulated |
 | `(coefficient = g, temperature = Θb)` | Robin exchange with a fixed bath |
 | `(coefficient = g, temperature = (initial = Θ0, asymptote = Θ∞, timescale = τ))` | Robin with relaxing bath temperature |
+| `(coefficient = g, temperature = Θ0, heat_capacity = C)` | Robin exchange with a finite-capacity bath |
 | `(outward_flux = q,)` | Constant prescribed flux per unit area |
 | `(outward_flux = (intercept = q0, slope = q1),)` | Affine prescribed flux in source time |
 
@@ -227,6 +229,35 @@ the row bound above (scaled by `(γ−1)/n`), and with an active Robin face the
 bound is strict. A relaxing bath uses
 `Θb(t) = (τ Θ0 + t Θ∞)/(τ + t)` at the exact source time of each stage; it
 reaches the halfway temperature at `t = τ`.
+
+**Finite-capacity Robin.** One well-mixed bath spans a complete x face in the
+serial model. `C` is its total heat capacity in normalized energy per unit
+temperature. The seed temperature `Θ0` and `C` must be positive and finite
+at grid precision. For each face node the inward plasma power is the same
+Robin power `W_i = A g (Θb − Θ_i)`. The bath exchanges exactly its opposite:
+
+```text
+E_b = C Θb
+dE_b/dt = −Σ_i W_i
+```
+
+Each RK stage evaluates `Θb` from the trial bath energy. The dyadic controller
+requires positive trial and final energies and includes the bath loss
+`g A_face / C` in its row bound, with `A_face` the sum of the nodal quadrature
+areas. It also compares the coarse and fine bath temperatures after scaling
+by the largest frozen plasma density on that face, using the existing
+pressure tolerances. Only the accepted fine trajectory contributes work.
+
+The accepted bath energy is its initial energy plus cumulative ideal
+outward face heat. Restore binds the capacity and verifies positive bath
+energies before and after the latest accepted step. Diagnostics give each
+finite face's temperature, initial and current energy, and latest energy
+change under `bath.finite_reservoirs`. `bath.energy_with_plasma` adds all
+finite-bath energies to the ion kinetic, electron internal and magnetic
+energies. The storage defect tracks the rounding difference between ideal
+exchange and stored plasma heating. The finite face's represented entropy uses the
+represented plasma power and ideal opposite bath power, so storage
+rounding can change its sign near thermal equilibrium.
 
 **Prescribed flux.** `W = −A q` per face node; positive `q` removes heat. It
 adds nothing to the row bound, but each RK stage and endpoint must keep
@@ -255,5 +286,6 @@ limiter admission rules and a step/checkpoint round trip, with the unsaturated
 model as the stepped reference. `test/test_distributed_mixed_hall_controller.jl`
 runs the native-pencil controller with evolving pressure and an affine
 prescribed face flux. The other serial thermal forms (Robin and prescribed
-faces, scalar and fixed-axis conduction) have no runtime test in `test/`. The model requires strictly positive pressure and density;
-cold fronts and sheath or material physics are not modelled.
+faces including the finite reservoir, scalar and fixed-axis conduction)
+still need runtime qualification. The model requires strictly positive
+pressure and density. Cold fronts and sheath laws remain open.

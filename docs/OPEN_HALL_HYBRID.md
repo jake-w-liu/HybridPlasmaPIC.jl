@@ -150,9 +150,11 @@ The payload schema depends on the shape and thermal policy
 | Affine prescribed face heat | 15 | 16 |
 | Relaxing Robin bath | 17 | 18 |
 | Flux-limited field-aligned conduction (`electron_mass`, `alpha`) | 19 | 20 |
+| Finite-capacity Robin bath | 21 | 22 |
 
-When policies combine, flux-limited conduction takes precedence, then relaxing
-Robin, affine heat, aligned, directional, and finally a constant bath.
+When policies combine, a finite-capacity bath takes precedence, followed by
+flux-limited conduction, relaxing Robin, affine heat, aligned conduction,
+directional conduction, and a constant bath.
 
 The payload holds the fixed configuration, the ordered particles (positions,
 three velocities, weights, IDs, tags, q and m), every `HybridFields` role, the
