@@ -26,8 +26,8 @@ load_archive!(state, species, "state.run")
 Keywords: `shape` (required), `c = 1`,
 `kinematics = :nonrelativistic | :relativistic`, `background_charge = 0`,
 `max_orbit_segments` (2D/3D only, default 4096), `constraint_rtol = 256eps(T)`,
-`constraint_atol = 0`, and the shared solver controls listed
-[below](#actual-coupled-equations).
+`constraint_atol = 0`, `preconditioner = :identity | :vacuum_maxwell`, and
+the shared solver controls listed [below](#actual-coupled-equations).
 
 Requirements, all geometries:
 
@@ -120,6 +120,36 @@ backtracking solver uses `nonlinear_rtol = sqrt(eps(T))`,
 scales stay fixed per solve, and the exact solver-row norms are also gated so
 a residual that rounds to zero cannot pass. Exhaustion rejects the step
 without a smaller-step retry.
+
+### Vacuum Maxwell right preconditioning
+
+Choose `preconditioner=:vacuum_maxwell` to invert the frozen-source field
+block in the normalized Newton correction. The particle correction keeps
+its original identity action. For a Fourier bin `θ_d = 2πm_d/n_d`, the
+forward/backward difference symbols are
+`d⁺_d = (exp(iθ_d)-1)/dx_d` and `d⁻_d = -conj(d⁺_d)`. All even-axis
+Nyquist rows retain their staggered difference.
+
+At a nonzero bin the successive-axis prefix conditions the electric and
+magnetic corrections through the first nonzero axis. The resulting
+projections enforce backward electric and forward magnetic divergence at
+fixed endpoint charge. Curl maps land in those respective ranges. The
+transverse vacuum solve uses `1/(1 + (dt*c/2)^2*sum(abs2,d⁺))`; the two
+curl couplings use the stored electric and magnetic scales from the
+Newton normalization. The zero bin passes through. In 1D the longitudinal
+electric direction passes through and the solve handles both transverse
+polarizations.
+
+Single-threaded FFT plans and per-mode coefficients are private workspace.
+Setup uses the step duration and scales before the first GMRES call. The
+original nonlinear residual, exact residual gates, linear acceptance
+and iteration budgets still decide publication. The identity policy is
+the default.
+
+Qualification should compare the inverse against a direct conditioned
+vacuum block on unequal-spaced 2D/3D grids, and against both 1D Nyquist
+polarizations. Compare setup and solve costs at the same accepted residual,
+including rejections and raw/archive continuation.
 
 ## Planar periodic geometry
 
@@ -258,6 +288,11 @@ An explicit cloud tuple adds 16 to the corresponding 2D or 3D schema. Restore
 requires the same tuple of original half-width types and values in axis order.
 A scalar cloud keeps its original schema and configuration, including when an
 explicit tuple would give it the same physical widths.
+
+The vacuum Maxwell policy adds 32 to the corresponding schema and saves
+the solver policy in configuration. Reconstructed plans and symbols
+belong to the destination workspace, and each positive step builds its
+own normalized coefficients.
 
 The payload stores all six fields, the three interval currents, the exact old
 and new charges, ordered particles, the original width types and values, fixed

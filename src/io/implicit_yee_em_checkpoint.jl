@@ -32,7 +32,8 @@ function _pyee_checkpoint_schema(st)
     schema = st._background === nothing ? geometry : geometry + 4
     _pyee_extended(st.g, st.shape) && (schema += 8)
     # A tuple of per-axis half-widths uses a distinct tensor configuration.
-    return st.shape isa Tuple ? schema + 16 : schema
+    st.shape isa Tuple && (schema += 16)
+    return st.work.maxwell === nothing ? schema : schema + 32
 end
 function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T,S,K,M,D}) where {T,S,K,M,D}
     _pyee_binding(st, st.owners; values = false, counts = false, sources = false)

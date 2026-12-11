@@ -62,6 +62,9 @@ records which capabilities have test and CI evidence, and the
 
 #### Electromagnetic PIC and fields
 
+- Periodic compatible implicit Yee supports vacuum Maxwell right preconditioning
+  with prefix-conditioned staggered symbols (checkpoint offset +32). [Implicit Yee](docs/IMPLICIT_YEE_EM.md)
+
 - Compatible implicit Yee PIC: fixed uniform and nodal charge backgrounds,
   and grids whose stored length is not an exact multiple of the spacing,
   with cloud half-widths up to one period (schemas 10–17). Tensor grids

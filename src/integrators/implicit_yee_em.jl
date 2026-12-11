@@ -86,6 +86,22 @@ _pyee_tensor_arrays(::Nothing) = ()
 _pyee_tensor_arrays(work::_CompatibleYeeTensorWork) =
     (work.nodes..., work.edges..., work.knots, work.streams)
 
+struct _PyeeMaxwellMode{T}
+    pivot::Int
+    diagonal::T
+    projection::NTuple{2,Complex{T}}
+    from_magnetic::NTuple{2,NTuple{3,Complex{T}}}
+    from_electric::NTuple{2,NTuple{3,Complex{T}}}
+end
+
+struct _PyeeMaxwellWork{D,T,F,I}
+    modes::Array{_PyeeMaxwellMode{T},D}
+    buffer::Array{Complex{T},D}
+    spectra::NTuple{6,Array{Complex{T},D}}
+    forward::F
+    inverse::I
+end
+
 mutable struct _CompatibleYeeWork{T,D}
     old_fields::YeeFields{D,T}
     endpoint::YeeFields{D,T}
@@ -135,6 +151,7 @@ mutable struct _CompatibleYeeWork{T,D}
     backtracks::Int
     const relativity::Union{Nothing,_CompatibleYeeRelativisticWork}
     const tensor::Union{Nothing,_CompatibleYeeTensorWork{D}}
+    const maxwell::Union{Nothing,_PyeeMaxwellWork{D,T}}
 end
 mutable struct ImplicitYeeEMPICStepper{T,S,K,M,D,B}
     const g::YeeGrid{D,T}
@@ -226,7 +243,9 @@ function _pyee_cell_lift(
     lifted = _exact_rational(wrapped) + winding * period
     return (wrapped = wrapped, lifted = lifted, winding = winding, defect = lifted - ideal)
 end
-function _pyee_configuration(g, shape, c, scalars, controls, constraints, mode, limit, background)
+function _pyee_configuration(
+    g, shape, c, scalars, controls, constraints, mode, limit, background, maxwell::Bool = false,
+)
     width = shape isa YeeTriangularCloud ? shape.half_width : map(cloud -> cloud.half_width, shape)
     configuration = (
         T = typeof(c),
@@ -276,6 +295,16 @@ function _pyee_configuration(g, shape, c, scalars, controls, constraints, mode, 
     end
     background === nothing ||
         (configuration = merge(configuration, _pyee_background_configuration(background)))
+    if maxwell
+        configuration = merge(
+            configuration,
+            (
+                solver = :newton_forward_jv_gmres_vacuum_maxwell_right_armijo_v1,
+                preconditioner = :prefix_conditioned_staggered_vacuum_midpoint_v1,
+                preconditioner_fft = :fftw_estimate_single_thread_v1,
+            ),
+        )
+    end
     _pyee_is_relativistic(mode) || return configuration
     return merge(
         configuration,
@@ -296,6 +325,7 @@ _pyee_configuration(st::ImplicitYeeEMPICStepper) = _pyee_configuration(
     st._kinematics,
     st.max_orbit_segments,
     st._background,
+    st.work.maxwell !== nothing,
 )
 _pyee_magnetic_components(::YeeGrid{1}) = 2:3
 _pyee_magnetic_components(::YeeGrid) = 1:3
@@ -303,7 +333,7 @@ _pyee_dimension(g, particles) = Base.checked_add(
     Base.checked_mul(3, particles),
     Base.checked_mul(3 + length(_pyee_magnetic_components(g)), foldl(Base.checked_mul, g.n)),
 )
-function _pyee_work(g::YeeGrid{D,T}, shape, species, controls, mode) where {D,T}
+function _pyee_work(g::YeeGrid{D,T}, shape, species, controls, mode, maxwell::Bool = false) where {D,T}
     total = foldl((n, ps) -> Base.checked_add(n, nparticles(ps)), species; init = 0)
     dimension = _pyee_dimension(g, total)
     qvec(k) = zeros(Rational{BigInt}, k)
@@ -347,7 +377,7 @@ function _pyee_work(g::YeeGrid{D,T}, shape, species, controls, mode) where {D,T}
         vector(),
         vector(),
         vector(),
-        _implicit_hybrid_solver(T, dimension, controls.memory),
+        _implicit_hybrid_solver(T, dimension, controls.memory; right_preconditioned = maxwell),
         zero(T),
         zero(Rational{BigInt}),
         one(T),
@@ -366,6 +396,7 @@ function _pyee_work(g::YeeGrid{D,T}, shape, species, controls, mode) where {D,T}
         0,
         relativity,
         D == 1 ? nothing : _pyee_tensor_work(g, shape),
+        maxwell ? _pyee_maxwell_work(g) : nothing,
     )
 end
 function _pyee_reserve!(st::ImplicitYeeEMPICStepper{T}, species) where {T}
@@ -398,8 +429,11 @@ function _pyee_reserve!(st::ImplicitYeeEMPICStepper{T}, species) where {T}
     )
         resize!(a, dimension)
     end
-    length(w.solver.x) == dimension ||
-        (w.solver = _implicit_hybrid_solver(T, dimension, st.controls.memory))
+    if length(w.solver.x) != dimension
+        w.solver = _implicit_hybrid_solver(
+            T, dimension, st.controls.memory; right_preconditioned = w.maxwell !== nothing,
+        )
+    end
     return nothing
 end
 function _pyee_owned_arrays(st::ImplicitYeeEMPICStepper)
@@ -439,6 +473,8 @@ function _pyee_owned_arrays(st::ImplicitYeeEMPICStepper)
         w.factors,
         _pyee_gamma_arrays(w.relativity)...,
         _pyee_tensor_arrays(w.tensor)...,
+        _pyee_maxwell_arrays(w.maxwell)...,
+        (w.maxwell === nothing ? () : (w.solver.p,))...,
         w.z,
         w.residual,
         w.probe,
@@ -518,7 +554,12 @@ function _pyee_storage(st::ImplicitYeeEMPICStepper)
             w.action,
         ),
     ) || throw(DimensionMismatch("compatible Yee nonlinear work differs"))
-    _validate_gmres_workspace_layout(w.solver, dimension)
+    _pyee_maxwell_storage(w.maxwell, st.g)
+    _validate_gmres_workspace_layout(
+        w.solver,
+        dimension;
+        right_preconditioned = w.maxwell !== nothing,
+    )
     all(a -> length(a) == dimension, _gmres_workspace_vectors(w.solver)) ||
         throw(DimensionMismatch("compatible Yee GMRES work differs"))
     arrays = _pyee_owned_arrays(st)
@@ -993,7 +1034,8 @@ end
 
 """
     ImplicitYeeEMPICStepper(g::YeeGrid, species; shape, c=1,
-                            kinematics=:nonrelativistic, background_charge=0, kwargs...)
+                            kinematics=:nonrelativistic, background_charge=0,
+                            preconditioner=:identity, kwargs...)
 
 Synchronous periodic CPU cloud midpoint PIC in one, two or three spatial
 dimensions with three velocity components. Paired orbit current and electric
@@ -1012,6 +1054,8 @@ One-dimensional Bx may be a nonzero constant.
 With `kinematics=:relativistic`, particle velocity slots store synchronized
 proper velocity `u=p/m`. The path, full Lorentz force and current share the
 relativistic discrete work gradient.
+Use `preconditioner=:vacuum_maxwell` for a right preconditioner on the
+prefix-conditioned Yee field block.
 See docs/IMPLICIT_YEE_EM.md for the represented equations and acceptance scope.
 """
 function ImplicitYeeEMPICStepper(
@@ -1028,11 +1072,15 @@ function ImplicitYeeEMPICStepper(
     memory = 20,
     max_backtrack = 12,
     max_jv_shrink = 8,
+    preconditioner = :identity,
     constraint_rtol = 256eps(T),
     constraint_atol = zero(T),
     max_orbit_segments = nothing,
 ) where {D,T}
     _pyee_stepper_geometry(g, shape)
+    preconditioner in (:identity, :vacuum_maxwell) ||
+        throw(ArgumentError("compatible Yee preconditioner must be :identity or :vacuum_maxwell"))
+    maxwell = preconditioner === :vacuum_maxwell
     background = _pyee_background(g, background_charge)
     limit = if D == 1
         max_orbit_segments === nothing ||
@@ -1083,6 +1131,7 @@ function ImplicitYeeEMPICStepper(
         mode,
         limit,
         background,
+        maxwell,
     )
     st = ImplicitYeeEMPICStepper(
         g,
@@ -1102,7 +1151,7 @@ function ImplicitYeeEMPICStepper(
         mode,
         background,
         limit,
-        _pyee_work(g, shape, owners, controls, mode),
+        _pyee_work(g, shape, owners, controls, mode, maxwell),
         Ref(false),
         Ref(zero(T)),
         Ref(0),
@@ -1200,3 +1249,4 @@ function step!(st::ImplicitYeeEMPICStepper{T}, species::AbstractVector, dt::Real
 end
 
 include("implicit_yee_em_tensor.jl")
+include("implicit_yee_em_preconditioner.jl")
