@@ -162,7 +162,22 @@ Raw checkpoints and run archives use a dedicated schema 1. Restore matches
 mesh, medium, macro duration and occupied level schedule, then replays the
 latest macro interval against its stored endpoints and work. The existing
 single-rate schemas continue to use their own integration policy. The
-multirate model currently owns source-free fixed-topology evolution. The
 remaining acceptance cases cover uniform-mode order, coarse–fine wave
 transmission, sensitive split resonances, long runs, rollback, restart and
 cost at matched error.
+
+With `sourced=true`, initialize with `init!(model, electric, magnetic, charge)`
+or use `init!(model, charge; magnetic)` to solve for the curl-free Gauss
+field. Advance with `step_maxwell!(model, current)` where `current` is an
+[`AdaptiveYeeCurrent`](ADAPTIVE_MAXWELL_SOURCED.md) on the same topology. The
+current supplies an integrated edge impulse and exact starting and ending
+nodal charge. The step uses two equal half impulses around the multirate
+vacuum map, corresponding to one macro-averaged current. Each impulse records
+its exact signed work using the electric field midpoint of that kick. Its
+work is positive when the current removes field energy. Diagnostics record
+this separately from splitting and rounding. Bulk electric Gauss defects
+carry through the exact update, and the endpoint conversion can round them.
+Sourced schema 2 replays the latest impulse and checks its work and endpoint
+fields. This path uses fixed topology and prescribed currents. Self-consistent
+particle currents, Ohmic materials and regridding have their own acceptance
+work.

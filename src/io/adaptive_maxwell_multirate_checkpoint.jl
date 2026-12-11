@@ -11,14 +11,18 @@ const _AMR_MAXWELL_CHECKPOINT_FIELDS = (
     :latest,
 )
 
+const _AMR_MAXWELL_SOURCED_FIELDS = (_AMR_MAXWELL_CHECKPOINT_FIELDS..., :source)
+
 _amr_maxwell_layout(st) = Tuple((band.level, band.subdivisions) for band in st._levels)
 
 function _amr_maxwell_checkpoint_snapshot(st)
     _amr_maxwell_clock(st)
-    return (
+    source = st._source
+    snapshot = (
         integrator = :adaptive_maxwell_multirate,
-        schema_version = 1,
-        policy = :dyadic_leaf_magnetic_hodge_symmetric_split_v1,
+        schema_version = source === nothing ? 1 : 2,
+        policy = source === nothing ? :dyadic_leaf_magnetic_hodge_symmetric_split_v1 :
+                 :dyadic_leaf_magnetic_hodge_symmetric_current_split_v1,
         dt = st.dt,
         levels = _amr_maxwell_layout(st),
         field = _amv_checkpoint_snapshot(st._field),
@@ -27,14 +31,52 @@ function _amr_maxwell_checkpoint_snapshot(st)
         rounding_work = st.rounding_work,
         latest = deepcopy(st._latest),
     )
+    source === nothing && return snapshot
+    record = (
+        charge = copy(source.charge),
+        impulse = source.impulse === nothing ? nothing : copy(source.impulse),
+        last_work = source.last_work,
+        total_work = source.total_work,
+    )
+    return merge(snapshot, (source = record,))
+end
+
+function _amr_maxwell_checkpoint_transition(field, source, step)
+    _validate_checkpoint_container(source, (:charge, :impulse, :last_work, :total_work))
+    keys(source) == (:charge, :impulse, :last_work, :total_work) &&
+        source.charge isa Vector{_CompositeQ} &&
+        all(x -> x isa _CompositeQ && isfinite(x), (source.last_work, source.total_work)) ||
+        throw(ArgumentError("adaptive Maxwell checkpoint source layout or work differs"))
+    topology = field.topology
+    charge = _ams_charge(topology, source.charge)
+    impulse = source.impulse
+    if impulse === nothing
+        iszero(source.last_work) || throw(ArgumentError("missing current cannot do work"))
+        opening = charge
+    else
+        impulse isa Vector{_CompositeQ} && any(!iszero, impulse) ||
+            throw(ArgumentError("adaptive Maxwell checkpoint impulse layout or activity differs"))
+        _ayt_values(impulse, length(topology.edges))
+        Base.mightalias(charge, impulse) && throw(ArgumentError("charge and impulse arrays overlap"))
+        opening = _ams_charge(topology, charge + _amv_nodal_divergence(topology, impulse))
+    end
+    if iszero(step)
+        impulse === nothing && iszero(source.total_work) ||
+            throw(ArgumentError("unadvanced adaptive Maxwell checkpoint has source history"))
+    end
+    return (; opening, charge, impulse)
 end
 
 function _validate_checkpoint_state(saved, st::AdaptiveMaxwellMultirate{T}) where {T}
-    _validate_checkpoint_container(saved, _AMR_MAXWELL_CHECKPOINT_FIELDS)
-    keys(saved) == _AMR_MAXWELL_CHECKPOINT_FIELDS &&
+    sourced = st._source !== nothing
+    keys_expected = sourced ? _AMR_MAXWELL_SOURCED_FIELDS : _AMR_MAXWELL_CHECKPOINT_FIELDS
+    policy = sourced ? :dyadic_leaf_magnetic_hodge_symmetric_current_split_v1 :
+             :dyadic_leaf_magnetic_hodge_symmetric_split_v1
+    _validate_checkpoint_container(saved, keys_expected)
+    keys(saved) == keys_expected &&
         saved.integrator === :adaptive_maxwell_multirate &&
-        saved.schema_version === 1 &&
-        saved.policy === :dyadic_leaf_magnetic_hodge_symmetric_split_v1 &&
+        saved.schema_version === (sourced ? 2 : 1) &&
+        saved.policy === policy &&
         saved.dt isa T && isequal(saved.dt, st.dt) &&
         isequal(saved.levels, _amr_maxwell_layout(st)) ||
         throw(ArgumentError("adaptive Maxwell checkpoint integration policy or configuration differs"))
@@ -44,9 +86,12 @@ function _validate_checkpoint_state(saved, st::AdaptiveMaxwellMultirate{T}) wher
     all(x -> x isa _CompositeQ && isfinite(x), work) && saved.initial_energy >= 0 ||
         throw(ArgumentError("adaptive Maxwell multirate checkpoint work types differ"))
     endpoint = saved.field
+    transition = sourced ? _amr_maxwell_checkpoint_transition(field, saved.source, endpoint.step) :
+                 nothing
+    source_work = sourced ? saved.source.total_work : zero(_CompositeQ)
     e, b = _amv_fields(field, endpoint.electric, endpoint.magnetic)
     energy = _amr_maxwell_energy(field, e, b)
-    energy == saved.initial_energy + saved.splitting_work + saved.rounding_work ||
+    energy == saved.initial_energy + saved.splitting_work + saved.rounding_work - source_work ||
         throw(ArgumentError("adaptive Maxwell multirate checkpoint cumulative work differs"))
     latest = saved.latest
     if iszero(endpoint.step)
@@ -60,15 +105,17 @@ function _validate_checkpoint_state(saved, st::AdaptiveMaxwellMultirate{T}) wher
     arrays = (endpoint.electric, endpoint.magnetic, latest.electric, latest.magnetic)
     _yee_check_independent_arrays(arrays)
     e0, b0 = _amv_fields(field, latest.electric, latest.magnetic)
-    replay = _amr_maxwell_candidate(st, e0, b0)
+    replay = _amr_maxwell_candidate(st, e0, b0, transition)
     isequal(endpoint.electric, replay.electric) && isequal(endpoint.magnetic, replay.magnetic) &&
         isequal(latest.work, replay.work) &&
-        isequal(endpoint.last_roundoff_work, replay.work.rounding) ||
+        isequal(endpoint.last_roundoff_work, replay.work.rounding) &&
+        (!sourced || isequal(saved.source.last_work, replay.source_work)) ||
         throw(ArgumentError("adaptive Maxwell checkpoint macro step differs from replay"))
     if endpoint.step == st._substeps
         isequal(saved.initial_energy, replay.work.initial) &&
             isequal(saved.splitting_work, replay.work.splitting) &&
-            isequal(saved.rounding_work, replay.work.rounding) ||
+            isequal(saved.rounding_work, replay.work.rounding) &&
+            isequal(source_work, replay.source_work) ||
             throw(ArgumentError("adaptive Maxwell multirate checkpoint first macro work differs"))
     end
     return nothing
@@ -87,6 +134,12 @@ function _amr_maxwell_restore_locked!(st, saved)
     st.initial_energy, st.splitting_work, st.rounding_work =
         state.initial_energy, state.splitting_work, state.rounding_work
     st._latest = state.latest
+    source = st._source
+    if source !== nothing
+        saved_source = state.source
+        source.charge, source.impulse = saved_source.charge, saved_source.impulse
+        source.last_work, source.total_work = saved_source.last_work, saved_source.total_work
+    end
     return st
 end
 

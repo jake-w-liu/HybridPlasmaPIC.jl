@@ -157,7 +157,8 @@ records which capabilities have test and CI evidence, and the
 - Adaptive vacuum Maxwell supports level-dependent magnetic Hodge kicks with
   a common fine-clock Faraday drift. The symmetric split accounts for physical
   energy changes and endpoint rounding separately, and restores with latest
-  macro-step replay. [Adaptive Maxwell](docs/ADAPTIVE_MAXWELL_VACUUM.md#level-dependent-time-stepping)
+  macro-step replay. An optional prescribed charge-conserving current adds a
+  signed work receipt and schema 2 replay. [Adaptive Maxwell](docs/ADAPTIVE_MAXWELL_VACUUM.md#level-dependent-time-stepping)
 
 - The solid-axis toroidal electrostatic PIC mover couples grounded P1 fields
   to synchronous particle motion with carried exact axial angular momentum.

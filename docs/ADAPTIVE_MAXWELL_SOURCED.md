@@ -6,6 +6,10 @@ evolves 3D Maxwell on an adaptive Yee topology with the same field Hodge and
 as [adaptive vacuum Maxwell](ADAPTIVE_MAXWELL_VACUUM.md). It also owns an
 extensive free nodal charge, carried by prescribed and Ohmic currents.
 
+`AdaptiveMaxwellMultirate(...; sourced=true)` accepts the same prescribed
+current with level-dependent magnetic force intervals on fixed topology.
+See [level-dependent time stepping](ADAPTIVE_MAXWELL_VACUUM.md#level-dependent-time-stepping).
+
 Sources are current impulses integrated over one field step:
 `AdaptiveYeeCurrent(topology, q_before, q_after, impulse)`. Pass one to
 `step_maxwell!(model, h, current)`. The model checks that `q_before` matches
