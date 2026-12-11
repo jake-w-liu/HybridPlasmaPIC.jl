@@ -478,8 +478,9 @@ stores only the last step's wall receipt.
 ### Relativistic specular particles
 
 Use `relativistic=true` with `particle_boundary=:specular`,
-`max_wall_contacts=1`, and `conductive_layer=nothing`. Both plates are
-lossless. The normal velocity reverses exactly at the stationary plate and
+`max_wall_contacts=1`, and `conductive_layer=nothing`. For two lossless
+plates, omit `normal_restitution` or set both coefficients to one.
+The normal velocity reverses exactly at the stationary plate and
 the two tangential velocities stay fixed through the contact. This preserves
 `|v|`, `γ` and kinetic energy across the reflection.
 
@@ -498,9 +499,38 @@ Raw and archived checkpoints use schema 20. The opening witness replays
 the relativistic half-kicks, reflected current, closing field and particle
 state, wall receipts and energy histories before publishing the restart.
 
+### Relativistic passive restitution
+
+With the same stationary specular configuration, pass
+`normal_restitution=(e_left, e_right)` with each coefficient in `(0,1]`.
+In the stationary wall frame the ideal outgoing proper velocity is
+`(-e*u_x, u_y, u_z)` for incoming `u = γv`. The smooth plate keeps the
+ideal tangential momentum and dissipates kinetic energy. Conversion back
+to physical velocity can change both tangential velocity components.
+
+The incoming leg and wall time use the first-kicked physical velocity.
+The outgoing leg and its current use the materialized outgoing vector.
+The map rounds the physical components to nearest, with magnitude rounding
+toward zero when needed to preserve passivity. The represented outgoing
+normal velocity must point away from the plate, with a strictly interior
+closing center. Both legs share the exact wall coordinate, so their
+longitudinal cumulative cloud differences telescope.
+
+For weighted mass `M`, the contact record retains exact rational velocity
+components and Lorentz squares. The plate diagnostics report signed vector
+momentum `M*(γ_in*v_in - γ_out*v_out)`, ideal heat
+`M*c²*(γ_in - γ_ideal)`, and signed velocity-rounding work
+`M*c²*(γ_out - γ_ideal)`. The represented wall energy is
+`M*c²*(γ_in - γ_out)`. Each plate total rounds once from the algebraic
+contact terms. Mechanical wall work is zero for the stationary plate.
+
+Schema 21 replays both kicks, the represented outgoing velocity and current,
+the field and particle endpoint, and the signed wall transfer under the
+configured coefficients. The all-lossless pair uses schema 20.
+
 ### Passive normal restitution
 
-With `particle_boundary=:specular`, provide
+For classical motion with `particle_boundary=:specular`, provide
 `normal_restitution=(left, right)` to set independent coefficients for the
 plates.
 

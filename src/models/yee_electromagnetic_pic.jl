@@ -238,6 +238,37 @@ struct _YeeEMRelativisticSpecularReceipt{T}
     wall_momentum::NTuple{2,T}
 end
 
+const _YeeEMRelativisticRestitutionContact = @NamedTuple{
+    population::Int,
+    slot::Int,
+    id::UInt64,
+    tag::UInt32,
+    side::Symbol,
+    elapsed::_YeeLayerQ,
+    coefficient::_YeeLayerQ,
+    incoming::NTuple{3,_YeeLayerQ},
+    outgoing::NTuple{3,_YeeLayerQ},
+    gamma_squared::NTuple{3,_YeeLayerQ},
+    weighted_mass::_YeeLayerQ,
+    position_rounding::_YeeLayerQ,
+}
+
+const _YeeEMRelativisticRestitutionBalance{T} = @NamedTuple{
+    wall_impulse::NTuple{2,NTuple{3,T}},
+    wall_heat::NTuple{2,T},
+    velocity_rounding_work::NTuple{2,T},
+    wall_energy_transfer::NTuple{2,T},
+}
+
+struct _YeeEMRelativisticRestitutionReceipt{T}
+    time::T
+    fields::YeeFields{1,T}
+    positions::Vector{Vector{T}}
+    velocities::Vector{NTuple{3,Vector{T}}}
+    contacts::Vector{_YeeEMRelativisticRestitutionContact}
+    balance::_YeeEMRelativisticRestitutionBalance{T}
+end
+
 const _YeeEMRestitutionContact = @NamedTuple{
     contact::_YeeEMSpecularContact,
     incoming_normal::_YeeLayerQ,
@@ -473,11 +504,11 @@ function _ye_reflecting_configuration(
     if relativistic
         # The downward-rounded Maxwell CFL and |vx| < c constrain the
         # complete drift length to less than one cell and hence less than L.
-        coefficients === nothing && limit == 1 ||
-            throw(ArgumentError(
-                "relativistic bounded Yee requires lossless specular walls and max_wall_contacts=1",
-            ))
-        return _YeeEMReflectingWall(nothing, _YeeEMRelativisticSpecularReceipt{T}, limit)
+        limit == 1 ||
+            throw(ArgumentError("relativistic bounded Yee requires max_wall_contacts=1"))
+        receipt = coefficients === nothing ? _YeeEMRelativisticSpecularReceipt{T} :
+                  _YeeEMRelativisticRestitutionReceipt{T}
+        return _YeeEMReflectingWall(coefficients, receipt, limit)
     end
     if limit > 1
         return _YeeEMReflectingWall(coefficients, _YeeEMMultiReflectionReceipt{T}, limit)
@@ -519,12 +550,13 @@ guards apply to every particle policy. The default policy also uses a
 classical full-speed physical-energy exit tube. Every required candidate
 and diagnostic is completed before public publication.
 
-`relativistic=true` admits event-free PEC and lossless stationary specular
-walls with synchronized subluminal physical velocities and
-`conductive_layer=nothing`. Both kicks use relativistic Boris in proper
-velocity and publish physical velocity. Specular motion reverses only the
-normal velocity and admits at most one strictly interior contact time per
-marker. The represented cloud current follows each drift leg.
+`relativistic=true` admits event-free PEC and stationary specular or passive
+restitution walls with synchronized subluminal physical velocities and
+`conductive_layer=nothing`. Both kicks use relativistic Boris. At a passive
+plate, `normal_restitution` contracts the reversed **normal proper velocity**
+in the stationary wall frame. The ideal tangential proper velocity stays
+fixed. Each marker has at most one strictly interior contact time per step.
+The represented cloud current follows each drift leg.
 
 With `particle_boundary=:specular`, each marker may reflect up to
 `max_wall_contacts` times during the first-kicked drift. The default is one.
@@ -2440,7 +2472,7 @@ function _ye_step_relativistic!(st::YeeElectromagneticPIC, species, tau, time, s
         _ye_relativistic_energy_histories(st, species, candidates, st.fields, fields, work)
     receipt =
         wall === nothing ? nothing :
-        _ye_specular_snapshot(wall, st.time[], st.fields, species, contacts)
+        _ye_specular_snapshot(wall, st.time[], st.fields, species, contacts, st.c)
 
     for (ps, candidate) in zip(species, candidates)
         copyto!(ps.x[1], candidate.x[1])

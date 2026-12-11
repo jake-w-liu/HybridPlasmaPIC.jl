@@ -672,6 +672,9 @@ The specular wall policy reports the last exact contact times, signed normal
 momentum transferred to each plate, and position rounding in `specular_wall`.
 Relativistic specular contacts keep each exact impulse factor and Lorentz
 factor squared. Total momentum per plate is rounded once and wall work is zero.
+Relativistic passive restitution reports the full vector impulse, ideal wall
+heat, signed velocity-rounding work and represented energy transfer. Each
+plate total rounds once from the exact Lorentz factors of its contacts.
 Passive normal restitution also reports ideal heat gained by each wall,
 signed velocity-rounding work on the ions, and represented wall energy transfer.
 """

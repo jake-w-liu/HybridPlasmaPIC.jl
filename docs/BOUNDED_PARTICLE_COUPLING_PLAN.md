@@ -234,7 +234,8 @@ Particle, source, plate, rounding-mode and fixed-dt rules follow the
 longitudinal model. All x, v, E and B are at integer time. Ex, By, Bz have N
 entries; Ey, Ez, Bx have N+1. Bx and the Ey/Ez endpoints must be stored zero
 The model is serial and non-periodic, with classical motion by default.
-Relativistic motion supports event-free and lossless specular PEC.
+Relativistic motion supports event-free, lossless specular and passive
+restitution PEC.
 
 With exact `h = L/N` and stored `delta = dx`:
 
@@ -316,8 +317,9 @@ velocities against `c` on raw and archive restore.
 
 Relativistic particles can also use
 [stationary lossless specular walls](YEE_TERMINAL_CAPTURE.md#relativistic-specular-particles).
-That configuration keeps the same field update and accepts the represented
-reflected path under schema 20.
+Use [relativistic passive restitution](YEE_TERMINAL_CAPTURE.md#relativistic-passive-restitution)
+to contract the normal proper velocity at the wall. Both use the same field
+update with reflected paths and have dedicated checkpoint schemas 20 and 21.
 
 ## Tests
 

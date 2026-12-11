@@ -185,6 +185,76 @@ function _ye_record_relativistic_specular!(
     return nothing
 end
 
+function _ye_relativistic_restitution_departure(
+    ::Type{T},
+    normal,
+    tangent,
+    c,
+    coefficient,
+    face,
+) where {T}
+    isone(coefficient) && return (_ye_store_reflected_normal(T, -normal, face), tangent...)
+    Q = _exact_rational
+    incoming = (normal, map(Q, tangent)...)
+    c2 = Q(c)^2
+    speed2 = sum(abs2, incoming)
+    speed2 < c2 ||
+        throw(ArgumentError("relativistic wall contact must have |v| < c"))
+    # Projection in proper velocity is a common scale on the Cartesian
+    # coordinates after contracting the signed normal. This ratio is γ0²/γi².
+    projected = (-coefficient * normal, incoming[2], incoming[3])
+    scale2 = c2 / (c2 - (1 - coefficient^2) * normal^2)
+    signs = (normal > 0, signbit(tangent[1]), signbit(tangent[2]))
+    materialize(mode) = ntuple(Val(3)) do d
+        _sqrt_from_exact(T, projected[d]^2 * scale2, Int128(0), mode, signs[d])
+    end
+    outgoing = materialize(RoundNearest)
+    if sum(v -> Q(v)^2, outgoing) > speed2
+        # Independent component rounding may exceed the incoming speed when
+        # one plate removes less energy than one velocity quantum. Rounding
+        # magnitudes toward zero bounds the stored speed by the ideal speed.
+        outgoing = materialize(RoundToZero)
+    end
+    normal_out = outgoing[1]
+    (face == 1 ? _stored_positive(normal_out) : _stored_positive(-normal_out)) ||
+        throw(ArgumentError("relativistic restitution must depart the wall at grid precision"))
+    return outgoing
+end
+
+function _ye_record_relativistic_restitution!(
+    contacts::Vector{_YeeEMRelativisticRestitutionContact},
+    marker,
+    hit::_YeeEMPlateContact{NTuple{3,_YeeLayerQ}},
+    mass,
+    outgoing,
+    c,
+    coefficient,
+    position_rounding,
+)
+    c2 = _exact_rational(c)^2
+    before2, after2 = sum(abs2, hit.incoming), sum(abs2, outgoing)
+    outgoing == hit.departure && after2 <= before2 < c2 ||
+        throw(ArgumentError("relativistic restitution must remain passive and subluminal"))
+    gamma0 = c2 / (c2 - before2)
+    gamma_ideal = (c2 - (1 - coefficient^2) * hit.incoming[1]^2) / (c2 - before2)
+    gamma_after = c2 / (c2 - after2)
+    contact = merge(
+        marker,
+        (
+            side = hit.face == 1 ? :left : :right,
+            elapsed = hit.elapsed,
+            coefficient = coefficient,
+            incoming = hit.incoming,
+            outgoing = outgoing,
+            gamma_squared = (gamma0, gamma_ideal, gamma_after),
+            weighted_mass = mass,
+            position_rounding = position_rounding,
+        ),
+    )
+    push!(contacts, contact)
+    return nothing
+end
+
 function _ye_record_reflection_leg!(legs::Vector{_YeeEMReflectionLeg}, geometry, normal, tangent)
     push!(legs, merge(geometry, (; normal)))
     return nothing
@@ -261,6 +331,7 @@ function _ye_specular_drift!(
     transverse = ntuple(_ -> zeros(_YeeLayerQ, n + 1), 2)
     restitution = _ye_restitution_coefficients(st)
     coefficients = restitution === nothing ? nothing : map(Q, restitution)
+    relativistic_restitution = st.relativistic && coefficients !== nothing
     wall_policy = st._specular
     wall_policy === nothing &&
         throw(ArgumentError("electromagnetic reflection requires a wall policy"))
@@ -270,6 +341,8 @@ function _ye_specular_drift!(
         _YeeEMMixedReflectionContact[], _YeeEMMixedReflectionLeg[]
     elseif max_contacts > 1
         _YeeEMMultiReflectionContact[], _YeeEMReflectionLeg[]
+    elseif relativistic_restitution
+        _YeeEMRelativisticRestitutionContact[], nothing
     elseif st.relativistic
         _YeeEMRelativisticSpecularContact[], nothing
     elseif coefficients === nothing
@@ -345,15 +418,25 @@ function _ye_specular_drift!(
                     u[1]
                 else
                     stored = _ye_store_reflected_normal(T, normal, previous.face)
-                    # Both tangents are already stored scalars from the opening
-                    # kick, the last diffuse draw or the last rough-plate
-                    # rounding. Only the normal rounds here.
+                    # Tangents are the stored results of the opening kick or
+                    # the last contact. Only the normal is materialized here.
                     outgoing = if previous isa _YeeEMPlateContact{_YeeLayerQ}
                         Q(stored)
                     else
                         (Q(stored), map(Q, tangent)...)
                     end
-                    last_loss = if contacts isa Vector{_YeeEMRelativisticSpecularContact}
+                    last_loss = if relativistic_restitution
+                        _ye_record_relativistic_restitution!(
+                            contacts,
+                            marker,
+                            previous,
+                            mass,
+                            outgoing,
+                            st.c,
+                            coefficients[previous.face],
+                            finish - ideal,
+                        )
+                    elseif contacts isa Vector{_YeeEMRelativisticSpecularContact}
                         _ye_record_relativistic_specular!(
                             contacts,
                             marker,
@@ -407,21 +490,33 @@ function _ye_specular_drift!(
                 )
             end
             ordinal = hit_count + 1
-            if mixed === nothing
+            if mixed === nothing && !relativistic_restitution
                 departure = _ye_reflected_normal(normal, coefficients, face)
                 previous = _YeeEMPlateContact(face, closed, ordinal, normal, departure)
             else
-                departure, next_tangent = _ye_mixed_plate_departure(
-                    T,
-                    mixed,
-                    marker,
-                    step,
-                    ordinal,
-                    face,
-                    normal,
-                    tangent,
-                    Q(ps.m),
-                )
+                departure, next_tangent = if relativistic_restitution
+                    velocity = _ye_relativistic_restitution_departure(
+                        T,
+                        normal,
+                        tangent,
+                        st.c,
+                        coefficients[face],
+                        face,
+                    )
+                    (Q(velocity[1]), (velocity[2], velocity[3]))
+                else
+                    _ye_mixed_plate_departure(
+                        T,
+                        mixed,
+                        marker,
+                        step,
+                        ordinal,
+                        face,
+                        normal,
+                        tangent,
+                        Q(ps.m),
+                    )
+                end
                 previous = _YeeEMPlateContact(
                     face,
                     closed,
@@ -480,6 +575,61 @@ function _ye_relativistic_wall_momentum(
     return wall_momentum
 end
 
+function _ye_relativistic_restitution_balance(
+    c::T,
+    contacts::Vector{_YeeEMRelativisticRestitutionContact},
+) where {T}
+    c2 = _exact_rational(c)^2
+    z = zero(_YeeLayerQ)
+    empty = ntuple(_ -> z, Val(6))
+    plates = ntuple(Val(2)) do i
+        side = i == 1 ? :left : :right
+        grouped = Dict{_YeeLayerQ,NTuple{6,_YeeLayerQ}}()
+        for contact in contacts
+            contact.side === side || continue
+            mass = contact.weighted_mass
+            iszero(mass) && continue
+            rest_energy = mass * c2
+            p0 = map(value -> mass * value, contact.incoming)
+            p1 = map(value -> -mass * value, contact.outgoing)
+            # The six rows are wall momentum, ideal heat, signed velocity
+            # rounding work and represented energy transfer. Each endpoint
+            # multiplies its own exact Lorentz radical.
+            coefficients = (
+                (p0..., rest_energy, z, rest_energy),
+                (z, z, z, -rest_energy, -rest_energy, z),
+                (p1..., z, rest_energy, -rest_energy),
+            )
+            for (radicand, terms) in zip(contact.gamma_squared, coefficients)
+                grouped[radicand] = map(+, get(grouped, radicand, empty), terms)
+            end
+        end
+        rational = empty
+        radicands, coefficients = _YeeLayerQ[], NTuple{6,_YeeLayerQ}[]
+        for (radicand, terms) in grouped
+            all(iszero, terms) && continue
+            root = _relativistic_rational_sqrt(radicand)
+            if root === nothing
+                push!(radicands, radicand)
+                push!(coefficients, terms)
+            else
+                rational = map((a, b) -> a + b * root, rational, terms)
+            end
+        end
+        return ntuple(Val(6)) do d
+            _finish_relativistic_energy(T, rational[d], radicands, [x[d] for x in coefficients])
+        end
+    end
+    all(plate -> all(isfinite, plate), plates) ||
+        throw(ArgumentError("relativistic restitution wall impulse and energy must round finite"))
+    return (
+        wall_impulse = map(x -> (x[1], x[2], x[3]), plates),
+        wall_heat = map(x -> x[4], plates),
+        velocity_rounding_work = map(x -> x[5], plates),
+        wall_energy_transfer = map(x -> x[6], plates),
+    )
+end
+
 function _ye_specular_snapshot(
     ::_YeeEMReflectingWall{C,R},
     time::T,
@@ -488,10 +638,12 @@ function _ye_specular_snapshot(
     contacts::Union{
         Vector{_YeeEMSpecularContact},
         Vector{_YeeEMRelativisticSpecularContact},
+        Vector{_YeeEMRelativisticRestitutionContact},
         Vector{_YeeEMRestitutionContact},
         _YeeEMMultiReflectionTrace,
         _YeeEMMixedReflectionTrace,
     },
+    c = nothing,
 ) where {C,R,T}
     opening = YeeFields{1,T}(map(copy, fields.E), map(copy, fields.B))
     positions = Vector{T}[collect(ps.x[1]) for ps in species]
@@ -501,6 +653,9 @@ function _ye_specular_snapshot(
     elseif contacts isa Vector{_YeeEMRelativisticSpecularContact}
         momentum = _ye_relativistic_wall_momentum(T, contacts)
         _YeeEMRelativisticSpecularReceipt{T}(time, opening, positions, velocities, contacts, momentum)
+    elseif contacts isa Vector{_YeeEMRelativisticRestitutionContact}
+        balance = _ye_relativistic_restitution_balance(c, contacts)
+        _YeeEMRelativisticRestitutionReceipt{T}(time, opening, positions, velocities, contacts, balance)
     elseif contacts isa Vector{_YeeEMRestitutionContact}
         _YeeEMRestitutionReceipt{T}(time, opening, positions, velocities, contacts)
     elseif contacts isa _YeeEMMixedReflectionTrace
@@ -542,6 +697,16 @@ function _ye_specular_wall_status(receipt::_YeeEMRelativisticSpecularReceipt)
         contacts = copy(receipt.contacts),
         wall_momentum = receipt.wall_momentum,
         wall_work = (z, z),
+    )
+end
+
+function _ye_specular_wall_status(receipt::_YeeEMRelativisticRestitutionReceipt)
+    z = zero(_YeeLayerQ)
+    return (;
+        contacts = copy(receipt.contacts),
+        wall_momentum = map(first, receipt.balance.wall_impulse),
+        wall_work = (z, z),
+        receipt.balance...,
     )
 end
 
