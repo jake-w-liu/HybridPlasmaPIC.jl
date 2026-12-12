@@ -121,9 +121,9 @@ function _open_hall_planar_directional_heat(a, b, c, d)
     return forward, backward
 end
 
-_open_hall_planar_exchange_bath!(candidate, energy, ::Nothing, ::Nothing) = (nothing, nothing)
+_open_hall_donor_exchange_bath!(candidate, energy, ::Nothing, ::Nothing) = (nothing, nothing)
 
-function _open_hall_planar_exchange_bath!(candidate, energy, bath_energy, bath_step)
+function _open_hall_donor_exchange_bath!(candidate, energy, bath_energy, bath_step)
     stage = ntuple(Val(2)) do side
         face = bath_step[side]
         face === nothing && return nothing
@@ -138,6 +138,15 @@ function _open_hall_planar_exchange_bath!(candidate, energy, bath_energy, bath_s
     heat = map(face -> face === nothing ? zero(_OpenHallQ) : face.heat, stage)
     closing = map(face -> face === nothing ? nothing : face.energy, stage)
     return heat, closing
+end
+
+_open_hall_donor_bath_inward(::Nothing) = zero(_OpenHallQ)
+_open_hall_donor_bath_inward(heat::Tuple) = sum(heat)
+_open_hall_donor_bath_inward(heat::_OpenHallPlanarBathLedger) = -_open_hall_bath_outward(heat)
+
+_open_hall_donor_bath_blend(::Nothing, ::Nothing) = nothing
+function _open_hall_donor_bath_blend(opening::Tuple, endpoint::Tuple)
+    return map((a, b) -> a === nothing ? nothing : (2 * a + b) / 3, opening, endpoint)
 end
 
 function _open_hall_pressure_transport_euler(
@@ -181,8 +190,8 @@ function _open_hall_pressure_transport_euler(
     else
         _open_hall_multidim_diffuse!(candidate, energy, graph_diffusion, h, T)
     end
-    bath_heat, closing_bath = _open_hall_planar_exchange_bath!(candidate, energy, bath_energy, bath_step)
-    boundary_heat = bath_heat === nothing ? z : sum(bath_heat)
+    bath_heat, closing_bath = _open_hall_donor_exchange_bath!(candidate, energy, bath_energy, bath_step)
+    boundary_heat = _open_hall_donor_bath_inward(bath_heat)
     all(>=(z), candidate) ||
         throw(ArgumentError("open Hall donor pressure stage left the nonnegative energy domain"))
     sum(candidate) - sum(energy) ==
@@ -331,13 +340,7 @@ function _open_hall_pressure_transport_step(
     b = stage(a.energy, a.bath_energy)
     c = stage(b.energy, b.bath_energy)
     intermediate = map((x, y) -> (2 * x + y) / 3, opening, c.energy)
-    intermediate_bath = if bath_opening === nothing
-        nothing
-    else
-        map(bath_opening, c.bath_energy) do x, y
-            x === nothing ? nothing : (2 * x + y) / 3
-        end
-    end
+    intermediate_bath = _open_hall_donor_bath_blend(bath_opening, c.bath_energy)
     d = stage(intermediate, intermediate_bath)
     # The convex combination attenuates the first three Euler receipts
     # by one third. The last Euler leg contributes its entire receipt.

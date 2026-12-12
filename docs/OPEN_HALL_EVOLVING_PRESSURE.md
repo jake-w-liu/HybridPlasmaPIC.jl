@@ -28,7 +28,7 @@ Thermal keywords of the constructor:
 | `electron_inflow_pressure` | `(left, right)` inlet pressures |
 | `electron_pressure_transport` | `nothing` for positive-pressure RK4, `:planar_donor` for singleton transverse axes, or `:multidimensional_donor` for nonnegative pressure on a resolved mixed grid |
 | `electron_conductivity` | Interior conduction. Both donor policies accept scalar Fourier conductivity with an optional hot-donor cap. The multidimensional donor accepts a field-aligned tensor and an optional shared donor cap in its positive stencil range. The centered policy also accepts fixed-axis tuples |
-| `electron_thermal_bath` | `(left, right)` face heat policy ([Boundary heat](#boundary-heat)) |
+| `electron_thermal_bath` | `(left, right)` face heat policy. Donor pressure admits finite-capacity Robin faces ([Boundary heat](#boundary-heat)) |
 | `electron_temperature_relaxation` | Volumetric thermostat `(rate=ν, temperature=Θref)` |
 | `pressure_rtol`, `pressure_atol` | Controller tolerances; defaults `sqrt(eps(T))` and `0` |
 
@@ -322,7 +322,8 @@ Conductances multiply the averaged weights by the link's dual volume.
 An axial link uses face area times spacing. A diagonal crossing x uses
 the full interior cell volume. A diagonal in one x plane uses that
 plane's SBP dual volume, including its half weight at either axial end.
-Edges leaving x are omitted for insulation, and transverse edges wrap.
+The interior diffusion stencil omits edges leaving x, and transverse edges
+wrap. A finite face bath adds its own normal Robin links.
 Singleton axes contribute no links. Two-cell periodic axes keep their
 distinct wrapped paths even when paths have the same endpoint pair.
 
@@ -361,6 +362,45 @@ reduces its magnitude, and is debited and credited exactly. The joint
 classical row bound still applies. Restart binds the cap parameters and
 rechecks each stage's signed budget and directional heat receipts.
 
+### Finite-capacity Robin baths on resolved faces
+
+Each active entry of `electron_thermal_bath=(left, right)` has
+`(coefficient=κb, temperature=Θb0, heat_capacity=Cb)`. The capacity is for
+one entire face. Set an entry to `nothing` for insulation. The reservoirs
+compose with adiabatic transport, scalar diffusion or positive-stencil
+tensor diffusion, including the optional interior heat caps.
+
+A leg of duration `δ` exchanges
+
+```text
+ΔUi = δ κb Ai (Eb/Cb - pe[i]/n[i])
+ΔEb = -Σi ΔUi
+```
+
+Here `Ai` is the same transverse node area used by the boundary transport
+graph. It multiplies the face conductance while the plasma node uses
+its own half-weight axial SBP volume `Vi`. The joint plasma loss row adds
+`κb Ai (γ-1)/n[i]` in volume units alongside transport, expansion and
+interior diffusion. The reservoir separately requires
+`δ Σi κb Ai/Cb < 1`, including every node on its face. Cold plasma nodes
+can receive heat, and the bath state stays positive.
+
+All four projected stages use the opening plasma pressure and reservoir
+energy of that stage. The bath follows the same two-thirds/one-third
+blend before the last Euler leg. Thus the first three receipts contribute
+one third each and the last contributes in full. `bath.history` records
+gross inward and outward heat separately by side. One face can do both
+in a single leg when its nodes have different temperatures. The accepted
+reservoir energy follows from the initial inventory plus cumulative
+outward minus inward heat. Plasma stage rounding is accounted for in the
+thermal ledger. This path uses no reciprocal-temperature entropy
+receipt through cold fronts.
+
+The controller compares the coarse and fine bath endpoints in pressure
+units using `max(n_face)/Cb`. Each trial starts from the same reservoir
+opening; the second fine half uses the first half's reservoir endpoint.
+Only the accepted fine path contributes to the physical histories.
+
 ## Thermal ledger and restart
 
 `electron_pressure.history` holds `last` and `cumulative` exact ledgers with
@@ -382,8 +422,10 @@ Checkpoints and archives store the thermal configuration, pressure and its
 histories. Restore checks pressure admission and the thermal balances
 before publishing. The multidimensional donor payload includes the opening
 magnetic field, pressure, density and ion velocity. Restore replays the
-accepted coarse/fine segments and checks both endpoints, both error gates,
-and the magnetic and thermal work. The planar donor payload stores the opening
+accepted coarse/fine segments and checks field and pressure endpoints, their
+error gates, and the magnetic and thermal work. With finite reservoirs it
+also checks each bath gate, both directional receipts and the reservoir
+endpoint. The planar donor payload stores the opening
 pressure and frozen longitudinal velocity of the latest accepted step.
 With active scalar diffusion or finite face heat it also stores the
 opening density. Restore reconstructs each bath's opening energy from the
@@ -394,6 +436,8 @@ The first matching schema in the table applies.
 
 | Configuration | CIC | TSC |
 |---|---|---|
+| Multidimensional donor pressure with finite-capacity faces and positive-stencil tensor diffusion | 1557 | 1558 |
+| Multidimensional donor pressure with finite-capacity faces, including optional scalar diffusion | 533 | 534 |
 | Planar donor pressure with finite-capacity faces, including optional scalar diffusion | 85 | 86 |
 | Planar donor pressure with scalar diffusion | 67 | 74 |
 | Planar adiabatic donor pressure | 66 | 73 |
@@ -654,9 +698,10 @@ still need runtime qualification. The standalone and coupled planar
 warm/cold paths need independent pressure and work comparisons. A
 stationary planar state with one cold node next to a warm node gives a
 direct scalar diffusion and pairwise heat oracle. The coupled cases also
-need ion-force, checkpoint replay and controller rollback checks. Planar
-finite-bath qualification should compare an isolated bath and cold gas node,
+need ion-force, checkpoint replay and controller rollback checks. Finite-bath qualification should compare an isolated bath and cold gas node,
 simultaneous two-face exchange, the joint loss bounds and bath replay.
+On a resolved face, include simultaneous heating and cooling at different
+nodes and check both gross heat directions.
 The capped policy needs separate warm-to-cold, equal-temperature and
 cap-dominated comparisons. The multidimensional donor needs resolved-axis
 work pairing, two-cell periodic, warm/cold transport, restart and rollback

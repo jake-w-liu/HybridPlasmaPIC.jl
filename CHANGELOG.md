@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Couple multidimensional Open Hall donor pressure and induction to
+  finite Robin reservoirs. Account for heat in both directions across each
+  face, enforce joint stage loss bounds and replay accepted bath energies.
+
 - Grow synchronized CUDA electrostatic populations from a finite neutral
   reservoir. Philox positions, consecutive global IDs, equal and opposite
   insertion charge, and exact supplied kinetic budgets follow accepted

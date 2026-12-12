@@ -347,7 +347,7 @@ struct _OpenHallBathHistory
     cumulative::_OpenHallBathLedger
 end
 
-# The planar SSP path exchanges exact energy with finite reservoirs.
+# The donor SSP paths exchange exact energy with finite reservoirs.
 # Cold reciprocal temperature has no finite entropy receipt.
 struct _OpenHallPlanarBathLedger
     inward::NTuple{2,_OpenHallQ}
@@ -373,8 +373,8 @@ struct _OpenHallElectronBath{F,H}
     history::Base.RefValue{Union{Nothing,H}}
 end
 
-_open_hall_planar_bath(::_OpenHallElectronBath) = false
-_open_hall_planar_bath(::_OpenHallElectronBath{F,_OpenHallPlanarBathHistory}) where {F} = true
+_open_hall_donor_bath(::_OpenHallElectronBath) = false
+_open_hall_donor_bath(::_OpenHallElectronBath{F,_OpenHallPlanarBathHistory}) where {F} = true
 _open_hall_empty_bath(::_OpenHallElectronBath) = _OpenHallBathLedger()
 _open_hall_empty_bath(::_OpenHallElectronBath{F,_OpenHallPlanarBathHistory}) where {F} =
     _OpenHallPlanarBathLedger()
@@ -549,12 +549,12 @@ function _open_hall_bath_faces(
     return all(isnothing, faces) ? nothing : faces
 end
 
-function _open_hall_make_bath(spec, ::Type{T}; planar = false) where {T}
+function _open_hall_make_bath(spec, ::Type{T}; donor = false) where {T}
     faces = _open_hall_bath_faces(spec, T; allow_affine = true, allow_finite = true)
     faces === nothing && return nothing
-    if planar
+    if donor
         all(face -> face === nothing || _open_hall_finite_bath(face), faces) ||
-            throw(ArgumentError("open Hall planar donor boundary heat requires finite-capacity Robin faces"))
+            throw(ArgumentError("open Hall donor boundary heat requires finite-capacity Robin faces"))
         history = Ref{Union{Nothing,_OpenHallPlanarBathHistory}}(nothing)
         return _OpenHallElectronBath{typeof(faces),_OpenHallPlanarBathHistory}(faces, history)
     end
@@ -812,6 +812,9 @@ function _open_hall_thermal_arrays(thermal::_OpenHallThermal)
     )
 end
 
+_open_hall_donor_bath_policy(::_OpenHallMultidimDonor) = :finite_capacity_robin_mixed_donor_ssp43_v1
+_open_hall_donor_bath_policy(::Base.RefValue) = :finite_capacity_robin_planar_ssp43_v1
+
 function _open_hall_thermal_config(thermal)
     config = (
         policy = :conservative_enthalpy_upwind_sbp_v1,
@@ -859,7 +862,7 @@ function _open_hall_thermal_config(thermal)
     bath = thermal.bath
     bath === nothing && return config
     policy =
-        _open_hall_planar_bath(bath) ? :finite_capacity_robin_planar_ssp43_v1 :
+        _open_hall_donor_bath(bath) ? _open_hall_donor_bath_policy(thermal.planar_donor) :
         _open_hall_has_finite_bath(bath) ? :finite_capacity_robin_sbp_face_v1 :
         _open_hall_has_relaxing_bath(bath) ? :relaxing_robin_sbp_face_v1 :
         _open_hall_has_affine_heat(bath) ? :affine_prescribed_robin_sbp_face_v1 :
@@ -907,13 +910,11 @@ function _open_hall_make_thermal(
     A() = zeros(T, op.n)
     graph = multidim ? _open_hall_pressure_graph(op) : nothing
     conduction = _open_hall_make_conduction(op, conductivity; planar, donor_graph = graph)
-    bath = _open_hall_make_bath(bath_spec, T; planar)
+    bath = _open_hall_make_bath(bath_spec, T; donor = planar || multidim)
     thermostat = _open_hall_make_thermostat(op, thermostat_spec)
-    planar && thermostat !== nothing &&
-        throw(ArgumentError("open Hall planar donor pressure does not support a thermostat"))
+    (planar || multidim) && thermostat !== nothing &&
+        throw(ArgumentError("open Hall donor pressure does not support a thermostat"))
     donor = if multidim
-        bath === nothing && thermostat === nothing ||
-            throw(ArgumentError("open Hall multidimensional donor pressure requires insulated faces without a thermostat"))
         witness = Ref{Union{Nothing,_OpenHallMultidimDonorWitness{D,T}}}(nothing)
         _OpenHallMultidimDonor{D,T,typeof(graph)}(graph, witness)
     elseif !planar
@@ -2185,8 +2186,9 @@ The same scalar hot-donor cap applies independently to each internal face.
 A field-aligned tensor can use positive axial and diagonal exchanges when its
 mesh-scaled tensor satisfies the donor stage bound. Its optional cap limits
 the total outgoing flux magnitude per hot node across all of its links.
-Finite-capacity Robin baths can join the same SSP stages to
-exchange exact heat with either planar end node. The accepted pressure
+A finite-capacity Robin reservoir can join the same SSP stages at either
+x face. It exchanges heat with each boundary node using that node's SBP
+face area and the shared stage reservoir temperature. The accepted pressure
 enters the ion kick and completed Ohm field.
 Each inlet is sampled only when the electron velocity points into the domain.
 A positive scalar `electron_conductivity` adds isotropic temperature diffusion.
@@ -2711,36 +2713,36 @@ function _open_hall_validate_bath_history(
     bath::_OpenHallElectronBath{F,_OpenHallPlanarBathHistory}, history, step,
 ) where {F}
     step isa Int && step >= 0 && history isa _OpenHallPlanarBathHistory ||
-        throw(ArgumentError("open Hall planar finite bath requires a completed heat history"))
+        throw(ArgumentError("open Hall donor finite bath requires a completed heat history"))
     last, total = history.last, history.cumulative
     for side in 1:2
         channels = (last.inward[side], last.outward[side], total.inward[side], total.outward[side])
         _open_hall_finite_scalars(channels)
         0 <= channels[1] <= channels[3] && 0 <= channels[2] <= channels[4] ||
-            throw(ArgumentError("invalid or unordered open Hall planar bath heat channels"))
+            throw(ArgumentError("invalid or unordered open Hall donor bath heat channels"))
         if iszero(step) || bath.faces[side] === nothing
             all(iszero, channels) ||
-                throw(ArgumentError("unadvanced or insulated open Hall planar bath carries heat"))
+                throw(ArgumentError("unadvanced or insulated open Hall donor bath carries heat"))
         end
         if step == 1
             channels[1] == channels[3] && channels[2] == channels[4] ||
-                throw(ArgumentError("first open Hall planar bath step must equal its cumulative heat"))
+                throw(ArgumentError("first open Hall donor bath step must equal its cumulative heat"))
         end
     end
-    _open_hall_planar_bath_opening(bath, history)
+    _open_hall_donor_bath_opening(bath, history)
     return nothing
 end
 
 # The accepted current and previous reservoir energies have one owner:
 # the initial finite inventory and the respective cumulative heat receipt.
-function _open_hall_planar_bath_opening(bath, history)
+function _open_hall_donor_bath_opening(bath, history)
     closing = _open_hall_finite_bath_energies(bath, history.cumulative)
     opening = ntuple(Val(2)) do side
         energy = closing[side]
         energy === nothing && return nothing
         start = energy - _open_hall_bath_face_work(history.last, side)
         energy > 0 && start > 0 ||
-            throw(ArgumentError("open Hall planar finite bath needs positive accepted energies"))
+            throw(ArgumentError("open Hall donor finite bath needs positive accepted energies"))
         start
     end
     return (; opening, closing)
@@ -3781,7 +3783,7 @@ function _open_hall_replay_planar_pressure(
     conduction = _open_hall_conduction(st)
     heat = conduction === nothing ? nothing : _open_hall_empty_conduction(conduction, st.op)
     bath = _open_hall_electron_bath(st)
-    bath_phase = bath === nothing ? nothing : _open_hall_planar_bath_opening(bath, bath_history)
+    bath_phase = bath === nothing ? nothing : _open_hall_donor_bath_opening(bath, bath_history)
     bath_energy = bath_phase === nothing ? nothing : bath_phase.opening
     bath_scales = _open_hall_bath_pressure_scales(st, bath, bath_energy, density)
     bath_ledger = bath === nothing ? nothing : _open_hall_empty_bath(bath)
@@ -3861,7 +3863,7 @@ function _open_hall_field_flow!(st, h)
     advance! = multidim === nothing ? _open_hall_rk4! : _open_hall_multidim_ssp!
     planar = _open_hall_planar_donor(st)
     donor_geometry = if multidim !== nothing
-        _open_hall_multidim_diffusion(st, multidim.graph, st.fields.n)
+        _open_hall_multidim_thermal_geometry(st, multidim.graph, st.fields.n)
     elseif planar !== nothing
         _open_hall_planar_geometry(st, st.fields.ui, st.fields.n)
     else
@@ -3870,7 +3872,7 @@ function _open_hall_field_flow!(st, h)
     conduction = _open_hall_conduction(st)
     centered_conduction = planar === nothing && multidim === nothing ? conduction : nothing
     bath = _open_hall_electron_bath(st)
-    centered_bath = planar === nothing ? bath : nothing
+    centered_bath = planar === nothing && multidim === nothing ? bath : nothing
     source_clock = _open_hall_has_timed_heat(centered_bath) ? st.source_elapsed : nothing
     thermostat = _open_hall_thermostat(st)
     strict_heat_bound =
@@ -4354,6 +4356,11 @@ function step!(st::OpenHallHybrid{D,T}, species::AbstractVector, dt::Real) where
             _open_hall_bath_history(receipt, _open_hall_bath_add(previous.cumulative, receipt))
         end
         _open_hall_validate_bath_history(bath, bath_history, next_step)
+        if bath_history !== nothing && _open_hall_multidim_donor(st) !== nothing
+            energies = _open_hall_finite_bath_energies(bath, bath_history.cumulative)
+            energies == field.bath_energy ||
+                throw(ArgumentError("open Hall accepted mixed donor bath endpoint differs from its history"))
+        end
         thermostat = _open_hall_thermostat(st)
         thermostat_history = if thermostat === nothing
             nothing

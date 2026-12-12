@@ -80,7 +80,11 @@ is a first-order Lie map:
    uses donor SSP stages with the accepted longitudinal velocity and
    density held fixed over the field macro step. It supports scalar diffusion
    with an optional hot-donor cap and finite-capacity Robin face heat at
-   nonnegative pressure.
+   nonnegative pressure. The
+   [multidimensional donor option](OPEN_HALL_EVOLVING_PRESSURE.md#coupled-multidimensional-warmcold-pressure)
+   uses the resolved graph and couples its pressure to magnetic induction.
+   It supports scalar or positive-stencil tensor diffusion and shares one
+   finite heat reservoir across the nodes on each active x face.
 2. Complete E from the accepted B and the same frozen moments. Gather at the
    old positions and apply the Boris velocity map for the whole duration.
 3. Transport at the post-kick velocity through the configured x-face laws.
@@ -207,6 +211,11 @@ The payload schema depends on the shape and thermal policy
 | Planar adiabatic donor pressure | 66 | 73 |
 | Planar donor pressure with scalar diffusion | 67 | 74 |
 | Planar donor pressure with finite-capacity Robin faces | 85 | 86 |
+| Multidimensional adiabatic donor pressure | 514 | 521 |
+| Multidimensional donor pressure with scalar diffusion | 515 | 522 |
+| Multidimensional donor pressure with positive-stencil tensor diffusion | 1539 | 1546 |
+| Multidimensional donor pressure with finite-capacity Robin faces, with optional scalar diffusion | 533 | 534 |
+| Multidimensional donor pressure with finite-capacity Robin faces and positive-stencil tensor diffusion | 1557 | 1558 |
 
 PCS adds 2048 to the corresponding CIC schema, preserving all wall and thermal
 policy offsets. Cubic deposition, gather and restart await qualification.
@@ -217,7 +226,7 @@ directional conduction, and a constant bath. A reflecting ion face adds
 128 to the selected payload schema and binds the pair of ion face laws.
 A partial face adds a further 4096 and binds the represented fractions,
 contact limit and exact absorption and reflection receipts.
-An active planar hot-donor heat cap adds 256 and binds its represented
+An active donor hot-donor heat cap adds 256 and binds its represented
 electron mass and saturation coefficient.
 
 The payload holds the fixed configuration, the ordered particles (positions,
@@ -231,10 +240,10 @@ Restore requires the same configuration, shape, thermal policy, species order,
 namespaces, q/m, RNG algorithm and Julia runtime. Other model families and
 configurations are rejected; there is no migration. Restore validates the
 loaded fields, density floor, Bx = 0, direct constraints, pressure
-admission and heat histories before preparing replacements. The planar
-donor policy also replays the latest pressure step from its saved opening
-witness, including scalar diffusion and finite-capacity face work
-when those policies are active. Specular restart validates the latest
+admission and heat histories before preparing replacements. Donor
+policies replay the latest pressure step from its saved opening witness,
+including active conduction and finite-capacity face work. The
+multidimensional replay also checks coupled magnetic induction. Specular restart validates the latest
 and cumulative momentum balances and wall receipt bounds before
 publishing. It stores aggregate contacts and work. Restore publishes
 fields, particles, source state and clocks together. A rejected restore

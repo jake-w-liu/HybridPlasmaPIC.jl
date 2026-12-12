@@ -176,8 +176,9 @@ function open_hall_diagnostics(st::OpenHallHybrid{D,T}, species = st.owners) whe
                 last_storage_defect = last_bath_defect,
                 cumulative_storage_defect = cumulative_bath_defect,
             )
-            if _open_hall_planar_bath(bath)
-                heat = merge(heat, (policy = :finite_capacity_robin_planar_ssp43_v1,))
+            if _open_hall_donor_bath(bath)
+                policy = _open_hall_donor_bath_policy(_open_hall_pressure_policy(st))
+                heat = merge(heat, (policy = policy,))
             elseif _open_hall_has_prescribed_heat(bath)
                 heat = merge(heat, (joint_entropy_scope = :robin_faces,))
             end
