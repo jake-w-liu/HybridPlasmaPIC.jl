@@ -1,0 +1,82 @@
+# Periodic electromagnetic pair source
+
+`PairedEMPICStepper` grows two mobile, Vector-backed full electromagnetic PIC
+populations in a serial periodic Fourier grid of dimension 1–3. The first
+population has negative charge and the second has the equal opposite charge.
+Their masses may differ. This source prescribes a finite external reservoir
+with uniform positions over the domain and a common Cartesian injection velocity.
+It models particle supply without impact-ionization chemistry, binding-energy
+loss or neutral transport.
+
+```julia
+g = FourierGrid((8,), (1.0,))
+electrons = ParticleSet{1,Float64}(0; q=-1, m=1)
+ions = ParticleSet{1,Float64}(0; q=1, m=25)
+species = [electrons, ions]
+st = PairedEMPICStepper(g, species; pair_rate=40, pair_capacity=500,
+    pair_weight=0.01, velocity=(0.1, 0, 0), seed=7, n_sub=2,
+    birth_limit=16, c=1)
+init!(st)
+step!(st, 0.05)
+report = electromagnetic_diagnostics(st).source
+```
+
+The default `id_namespace=:shared` requires positive globally unique initial
+IDs. Each new pair receives consecutive IDs above the initial maximum. With
+`id_namespace=:per_species`, positive IDs must be unique within a population.
+Each population counts from its own maximum and a particle is identified by
+its species and ID together. The constructor checks that the entire supply
+fits in each namespace. Both members receive the same positive macroweight
+and `birth_tag`. Philox uses the negative species ID and each Cartesian
+direction to draw the pair's common position. A rejected
+step leaves the same IDs and coordinates available on retry. The wrapper
+owns the inner collection and its particle phase. Supply optional starting
+electric and magnetic fields through `st.inner` before initialization.
+
+## Accepted time and charge
+
+`pair_rate` is a total pair count per unit time over the domain. At a completed
+macro boundary with represented time `t`, the cumulative born count is
+`min(pair_capacity, floor(pair_rate*t))`. The calculation uses the exact
+rational values of the represented rate and public clock. That clock follows
+the native represented fast-step sequence. A macro step crossing several
+deadlines places the whole batch at its closing endpoint, subject to
+`birth_limit`. A zero duration preserves the source phase. Variable macro
+durations use the fixed declared `n_sub` and the synchronous native kick policy.
+
+Birth supplies equal opposite charge and current at its prescribed full-time
+phase. Signed nodal stencil contributions are summed before rounding throughout
+this model, so adding a colocated pair changes neither the represented accepted
+charge density nor its DC correction. The completed trajectory current belongs
+to the elapsed interval. Newborns begin trajectories and contribute interval
+current on the next accepted step.
+
+The wrapper reconstructs closing integer-time magnetic field from the carried
+magnetic half phase and closing electric field. It then backward-primes each
+newborn's prescribed full-time velocity by half of the last fast interval. This
+puts new and existing particles on the same stored velocity phase, including
+when the next macro duration changes. Diagnostics report the exact cumulative
+supplied macroweight per species, lab-frame kinetic energy and momentum, plus
+the latest signed kinetic and momentum differences caused by converting the
+newborns to the carried phase. Those phase differences are separate from
+physical reservoir transfers.
+
+## Restart and qualification
+
+Raw checkpoints and checksummed archives use paired EMPIC schema 1. Restore
+requires matching source configuration, initial marker metadata and native
+collection axes, shape and subcycles. It checks the accepted clock and ID
+sequence, re-deposits signed endpoint charge, and replays the latest
+batch's positions, carried velocities and phase receipt from the saved fields.
+For a fresh restart destination, construct with the initial inventory and use
+`load_checkpoint!(st, path)` or `load_archive!(st, path)`. Archive metadata's
+`rng_seed` is provenance. The source uses its saved `seed` for continuation.
+
+The source uses finite energy and momentum transfers with an external
+reservoir and the native explicit nonrelativistic mover. Runtime qualification
+requires independent represented charge/current cancellation checks with
+preexisting charge, endpoint priming in nonzero electric and magnetic fields,
+variable-step and capacity-boundary cases, and raw/archive continuation and
+rollback checks. Multirate particle schedules, collisions, moving or reacting
+donors, nonperiodic boundaries and device/distributed operation are outside
+this intersection.

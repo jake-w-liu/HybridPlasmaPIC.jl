@@ -12,6 +12,11 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Add `PairedEMPICStepper` for finite uniform pair supply in periodic D1–3.
+  The source uses common full-time birth velocities, signed nodal deposition,
+  shared or per-species IDs and endpoint velocity priming. Checkpoints and
+  archives replay the last batch against the closing fields.
+
 - CUDA and Metal electrostatics can pair every marker on the larger side of a
   mixed cell. Each thread advances one smaller-side marker in encounter order.
   The optional `pairing=:reuse` policy scales rates by occupancy, actual reuse

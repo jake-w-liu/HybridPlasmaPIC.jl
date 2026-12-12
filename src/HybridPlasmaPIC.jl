@@ -157,6 +157,7 @@ include("models/empic_ngp_persistent.jl")
 include("integrators/collisional_empic.jl")
 include("integrators/collisional_electrostatic.jl")
 include("integrators/ionizing_electrostatic.jl")
+include("integrators/paired_empic.jl")
 include("integrators/implicit_hybrid.jl")
 include("integrators/implicit_em.jl")
 include("integrators/implicit_yee_em.jl")
@@ -284,6 +285,7 @@ include("io/collisional_checkpoint.jl")
 include("io/collisional_empic_checkpoint.jl")
 include("io/collisional_electrostatic_checkpoint.jl")
 include("io/ionizing_electrostatic_checkpoint.jl")
+include("io/paired_empic_checkpoint.jl")
 include("io/open_hall_checkpoint.jl")
 include("io/metadata.jl")
 include("io/hdf5_output.jl")
@@ -642,6 +644,7 @@ export GyrocentreSet, SlabGyrokineticPIC, SlabGyrokineticFieldReport, slab_gyrok
 export GuidingCentre,
     exb_drift, gradb_drift, curvature_drift, drift_velocity, push_guiding_centre!, gyroaverage
 export CAMCLStepper, init_camcl!, step_camcl!
+export PairedEMPICStepper
 export EMPIC, EMPIC1D, init_empic!, step_empic!, em_field_energy, charge_conservation_residual
 export empic1d_charge_jump, empic1d_ngp_localize, empic1d_ngp_trial, empic1d_ngp_macro
 export PlanarNGPEMPICStepper
