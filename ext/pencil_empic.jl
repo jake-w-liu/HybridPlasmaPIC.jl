@@ -13,6 +13,7 @@ struct DistributedEMPIC{T,G,R,P,S,F,A<:_PencilPICShape}
     grid_dc::Symbol
     shape::A
     relativistic::Bool
+    n_sub::Int
     mobile::Vector{Bool}
     owners::Vector{P}
     _species_scalars::Vector{Tuple{T,T}}
@@ -67,6 +68,8 @@ end
 # Representation only: load may replace stale public values, phase and counts.
 function _pencil_empic_storage(model::DistributedEMPIC{T}) where {T}
     ns = length(model.owners)
+    model.n_sub >= 1 ||
+        throw(ArgumentError("distributed electromagnetic substep count must be positive"))
     length(model._species_scalars) == ns &&
         axes(model._population_counts, 1) == Base.OneTo(ns) &&
         axes(model.mobile, 1) == Base.OneTo(ns) ||
@@ -267,6 +270,7 @@ function _pencil_empic_bound_config(
     configuration = merge(configuration, _pencil_shape_configuration(model.shape))
     # All-mobile models keep their earlier binding so schema 1-3 restarts load unchanged.
     all(model.mobile) || (configuration = merge(configuration, (mobile = Tuple(model.mobile),)))
+    model.n_sub == 1 || (configuration = merge(configuration, (n_sub = model.n_sub,)))
     return model.relativistic ?
            merge(configuration, (velocity_policy = :physical_v_supported_subluminal_v1,)) :
            configuration
@@ -281,6 +285,9 @@ function _pencil_empic_finite_fields(fields)
     return nothing
 end
 
+_pencil_empic_fast_dt(dt, n_sub) = n_sub == 1 ? dt : dt / n_sub
+_pencil_empic_last_sub_dt(model) = _pencil_empic_fast_dt(model.last_dt[], model.n_sub)
+
 function _pencil_empic_phase_values(
     initialized::Bool,
     primed::Bool,
@@ -288,13 +295,23 @@ function _pencil_empic_phase_values(
     time::T,
     step::Int,
     cfl::T,
+    n_sub::Int = 1,
 ) where {T}
-    _pencil_pic_phase_values(initialized, primed, last_dt, time, step)
+    fast = _pencil_empic_fast_dt(last_dt, n_sub)
+    _pencil_pic_phase_values(initialized, primed, fast, time, step)
     primed &&
-        !(last_dt < cfl) &&
+        !(fast < cfl) &&
         throw(
-            ArgumentError("distributed electromagnetic timestep history must be strictly sub-CFL"),
+            ArgumentError("distributed electromagnetic fast timestep history must be strictly sub-CFL"),
         )
+    if n_sub > 1
+        HybridPlasmaPIC._validate_empic_clock_phase(time, step, last_dt, fast)
+        if primed
+            minimum_time = HybridPlasmaPIC._fixed_step_replayed_time(fast, n_sub)
+            (step == 1 ? isequal(time, minimum_time) : time >= minimum_time) ||
+                throw(ArgumentError("distributed electromagnetic clock differs from its common substep history"))
+        end
+    end
     return nothing
 end
 
@@ -320,6 +337,7 @@ function _pencil_empic_phase(model)
         model.time[],
         model.step[],
         model._cfl,
+        model.n_sub,
     )
     _pencil_empic_phase_fields(
         map(parent, model.J),
@@ -362,11 +380,12 @@ end
 """
     distributed_empic(grid, species; grid_dc, c=5, background_charge=0,
                       neutrality=:require, charge_rtol=64eps(T), shape=CIC(), relativistic=false,
-                      mobile=nothing)
+                      mobile=nothing, n_sub=1)
 
 Collectively allocate periodic 3D CPU Float32/64 electromagnetic PIC on actual
-physical pencils. Ordered Vector-backed populations use CIC, TSC or PCS with one common
-particle/field step. `mobile` (default all `true`) is one Bool per species and must
+physical pencils. Ordered Vector-backed populations use CIC, TSC or PCS with
+`n_sub` common particle and Maxwell substeps per requested interval. Every rank
+uses the same fixed positive count. `mobile` (default all `true`) is one Bool per species and must
 agree on every rank. A fixed row (`false`) needs stored zero velocity at every
 admission, never primes, kicks or drifts, keeps its owner rank and contributes
 charge to both density endpoints only; its exact current term is zero. It absorbs
@@ -397,6 +416,7 @@ function HybridPlasmaPIC.distributed_empic(
     shape = HybridPlasmaPIC.CIC(),
     relativistic = false,
     mobile = nothing,
+    n_sub = 1,
 ) where {T}
     context = "Distributed electromagnetic PIC"
     layout = HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "ownership construction") do
@@ -430,6 +450,8 @@ function HybridPlasmaPIC.distributed_empic(
             throw(ArgumentError("neutrality must be :require or :neutralize"))
         grid_dc === :project || throw(ArgumentError("grid_dc must explicitly be :project"))
         relativistic isa Bool || throw(ArgumentError("relativistic must be Bool"))
+        n_sub isa Integer && !(n_sub isa Bool) && 1 <= n_sub <= typemax(Int) ||
+            throw(ArgumentError("distributed electromagnetic n_sub must be a positive Int"))
         c isa Real && background_charge isa Real && charge_rtol isa Real ||
             throw(ArgumentError("speed, background charge and tolerance must be real"))
         speed = HybridPlasmaPIC._require_finite_positive_real("c", c, T)
@@ -452,7 +474,7 @@ function HybridPlasmaPIC.distributed_empic(
         grid_dc,
         Tuple((ps.q, ps.m) for ps in species),
         Tuple(layout.by_rank),
-        (shape, relativistic, mobility)
+        (shape, relativistic, mobility, Int(n_sub))
     end
     return HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "model allocation") do
         vector() = ntuple(_ -> HybridPlasmaPIC.distributed_field(g), 3)
@@ -465,7 +487,7 @@ function HybridPlasmaPIC.distributed_empic(
         )
         physical = fields()
         P = _PencilParticle{T}
-        admitted_shape, admitted_mover, admitted_mobility = last(parameters)
+        admitted_shape, admitted_mover, admitted_mobility, admitted_substeps = last(parameters)
         model = DistributedEMPIC(
             g,
             physical.E,
@@ -480,6 +502,7 @@ function HybridPlasmaPIC.distributed_empic(
             parameters[9],
             admitted_shape,
             admitted_mover,
+            admitted_substeps,
             Bool[flag for flag in admitted_mobility],
             P[ps for ps in species],
             Tuple{T,T}[(ps.q, ps.m) for ps in species],
@@ -636,6 +659,17 @@ function _pencil_empic_constraint!(
     return _publish_components!(out, staging)
 end
 
+function _pencil_empic_resize_midpoints!(model::DistributedEMPIC{T}, species) where {T}
+    while length(model._midpoints) < length(species)
+        push!(model._midpoints, ntuple(_ -> T[], 3))
+    end
+    resize!(model._midpoints, length(species))
+    for (ps, mid) in zip(species, model._midpoints), a in mid
+        resize!(a, length(ps.weight))
+    end
+    return nothing
+end
+
 function _pencil_empic_stages!(model::DistributedEMPIC{T}, species, context) where {T}
     return HybridPlasmaPIC._mpi_collective_stage(
         model.g.fft.comm,
@@ -646,13 +680,7 @@ function _pencil_empic_stages!(model::DistributedEMPIC{T}, species, context) whe
         for ps in model._staged
             HybridPlasmaPIC.apply_periodic!(ps, ntuple(_ -> zero(T), 3), model.g.L)
         end
-        while length(model._midpoints) < length(species)
-            push!(model._midpoints, ntuple(_ -> T[], 3))
-        end
-        resize!(model._midpoints, length(species))
-        for (ps, mid) in zip(model._staged, model._midpoints), a in mid
-            resize!(a, length(ps.weight))
-        end
+        _pencil_empic_resize_midpoints!(model, model._staged)
         for (out, source) in zip(
             _pencil_empic_field_arrays(model._candidate),
             _pencil_empic_field_arrays(_pencil_empic_physical(model)),
@@ -830,7 +858,9 @@ function _pencil_empic_advance_candidate!(
 ) where {T}
     _pencil_empic_require_mover(model, allow_relativistic)
     _pencil_require_particle_shape(model.shape, allow_tsc)
-    relativistic = model.relativistic
+    _pencil_empic_phase_values(true, true, h, next_time, next_step, model._cfl, model.n_sub)
+    fast = _pencil_empic_fast_dt(h, model.n_sub)
+    previous = model.primed[] ? _pencil_empic_last_sub_dt(model) : fast
     staged = opening === nothing ? _pencil_empic_stages!(model, species, context) : opening
     fields = model._candidate
     _pencil_deposit_moments!(
@@ -843,11 +873,31 @@ function _pencil_empic_advance_candidate!(
         context;
         shape = model.shape,
     )
+    for child = 1:model.n_sub
+        if child > 1
+            current = staged
+            HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "next fast interval") do
+                # Periodic migration detaches and reorders rows without moving
+                # their stored positions, so the last closing charge is current.
+                copyto!(parent(fields.rho_n), parent(fields.rho_np1))
+                _pencil_empic_resize_midpoints!(model, current)
+            end
+        end
+        prime = child == 1 && !model.primed[]
+        staged = _pencil_empic_substep_candidate!(model, staged, fast, previous, prime, context)
+        previous = fast
+    end
+    return staged
+end
+
+function _pencil_empic_substep_candidate!(
+    model::DistributedEMPIC{T}, staged, h, previous, prime, context,
+) where {T}
+    fields, relativistic = model._candidate, model.relativistic
     electric =
         _pencil_gather(fields.E, staged, model.g, model._layout, context; shape = model.shape)
     _pencil_empic_curl!(model, fields.E, context)
-    previous = model.primed[] ? model.last_dt[] : h
-    if !model.primed[]
+    if prime
         magnetic =
             _pencil_gather(fields.B, staged, model.g, model._layout, context; shape = model.shape)
         HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "leapfrog priming") do
@@ -962,7 +1012,6 @@ function _pencil_empic_advance_candidate!(
             nothing,
         )
         _pencil_empic_finite_fields(fields)
-        _pencil_empic_phase_values(true, true, h, next_time, next_step, model._cfl)
     end
     prepared = _pencil_migrate(staged, model.g, model._layout, context)
     return prepared
@@ -971,11 +1020,13 @@ end
 """
     step_empic!(model::DistributedEMPIC, species, dt)
 
-Collectively advance mobile populations and staggered Maxwell fields by one
-nonnegative converted dt; fixed populations stay at rest and add charge only.
-Nonzero dt must advance the finite clock and be strictly sub-CFL. Existing
+Collectively advance mobile populations and staggered Maxwell fields through
+one nonnegative converted dt, with `n_sub` common fast intervals. Fixed
+populations stay at rest and add charge only. Every positive fast interval
+must advance the finite clock and be strictly sub-CFL. Existing
 original-factor prime/Boris/midpoint drift and scalar Maxwell owners are shared. Exact routed moments precede one represented-mode current
-constraint; periodic ownership migration precedes final atomic publication.
+constraint at each fast interval. Periodic ownership migration precedes
+final atomic publication.
 Recoverable failure preserves all public particles/fields/phase/count bindings;
 private work may change. True stored-zero dt validates and leaves work unchanged.
 """
@@ -991,12 +1042,17 @@ function HybridPlasmaPIC.step_empic!(model::DistributedEMPIC{T}, species, dt) wh
         if HybridPlasmaPIC._particle_stored_zero(h)
             h, model.time[], model.step[]
         else
-            h < model._cfl || throw(
+            fast = HybridPlasmaPIC._require_resolved_dt(
+                "distributed EMPIC fast timestep", _pencil_empic_fast_dt(h, model.n_sub),
+            )
+            zero(T) < fast < model._cfl || throw(
                 ArgumentError(
-                    "dt must be strictly below the distributed spectral Maxwell CFL limit",
+                    "dt/n_sub must be positive and strictly below the distributed spectral Maxwell CFL limit",
                 ),
             )
-            time, step = HybridPlasmaPIC._validated_step_clock(model.time[], model.step[], h)
+            time, step = HybridPlasmaPIC._validated_step_clock(
+                model.time[], model.step[], fast, model.n_sub,
+            )
             time > model.time[] ||
                 throw(ArgumentError("distributed electromagnetic time must advance"))
             h, time, step
@@ -1106,7 +1162,7 @@ function _pencil_empic_residuals(model::DistributedEMPIC{T}, context) where {T}
             unresolved = max(unresolved, abs(Q(density[I]) - Q(resolved[I])))
         end
         if model.step[] > 0
-            delta, h = parent(model._candidate.rho_n), Q(model.last_dt[])
+            delta, h = parent(model._candidate.rho_n), Q(_pencil_empic_last_sub_dt(model))
             for I in eachindex(delta, divJ)
                 value = Q(delta[I])
                 continuity = max(continuity, abs(value + h * Q(divJ[I])))
@@ -1388,7 +1444,8 @@ function HybridPlasmaPIC.electromagnetic_diagnostics(model::DistributedEMPIC{T},
         declared_volume, grid_volume = prod(Q, model.g.L), prod(BigInt, model.g.n) * volume
         grid_charge = (model.step[] == 0 ? grid_n : grid_np1) * volume
         physical_compensator = model.neutrality === :neutralize ? -charges.net : zero(_PencilCharge)
-        offset = model.primed[] ? -model.last_dt[] / 2 : zero(T)
+        fast = _pencil_empic_last_sub_dt(model)
+        offset = model.primed[] ? -fast / 2 : zero(T)
         moments = if mechanical === nothing
             relativistic
         else
@@ -1398,7 +1455,7 @@ function HybridPlasmaPIC.electromagnetic_diagnostics(model::DistributedEMPIC{T},
                 total = HybridPlasmaPIC._from_exact(T, mechanical.kinetic + field),
             )
         end
-        merge(
+        result = merge(
             (
                 time = model.time[],
                 step = model.step[],
@@ -1425,5 +1482,7 @@ function HybridPlasmaPIC.electromagnetic_diagnostics(model::DistributedEMPIC{T},
             ),
             residuals,
         )
+        model.n_sub == 1 && return result
+        return merge(result, (n_sub = model.n_sub, last_dt = model.last_dt[], last_sub_dt = fast))
     end
 end

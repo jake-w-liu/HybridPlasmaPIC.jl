@@ -2,8 +2,8 @@
 
 `distributed_empic` runs coupled 3D periodic CPU Float32/Float64
 electromagnetic PIC on PencilFFTs physical pencils. It advances
-nonrelativistic or relativistic species with CIC, TSC or PCS coupling and one
-common particle/field step; any species may be a fixed charge-only row. It
+nonrelativistic or relativistic species with CIC, TSC or PCS coupling on
+common particle and field substeps. Any species may be a fixed charge-only row. It
 reuses the serial Boris, midpoint-drift, current-projection and spectral
 Maxwell expressions, and shares particle ownership and transport with the
 [distributed electrostatic model](DISTRIBUTED_ELECTROSTATIC_IMPLEMENTATION.md).
@@ -16,7 +16,7 @@ No rank holds a global field or population. The implementation is in
 ```julia
 model = distributed_empic(grid, species; grid_dc = :project, c = 5,
             background_charge = 0, neutrality = :require, charge_rtol = 64eps(T),
-            shape = CIC(), relativistic = false, mobile = nothing)
+            shape = CIC(), relativistic = false, mobile = nothing, n_sub = 1)
 ```
 
 - `grid` comes from `distributed_fourier_grid`. `species` is an ordinary
@@ -28,7 +28,8 @@ model = distributed_empic(grid, species; grid_dc = :project, c = 5,
 - `relativistic = true` selects the relativistic Boris mover on `u = gamma*v`,
   storing physical `v`. The same `c` is used for Maxwell and particles, and every
   population must stay in the supported subluminal range.
-- All populations share the mover, shape and step.
+- All populations share the mover, shape and common fast interval. Choose
+  a fixed positive `n_sub` when constructing the model.
 
 ## Fixed charge-only populations
 
@@ -61,15 +62,16 @@ migrates particles, deposits rho, corrects only the resolved longitudinal E
 (seed transverse and derivative-null E and seed B are kept), zeros J, copies
 rho into both endpoints and resets time and phase. div B is not projected.
 
-`step_empic!(model, species, dt)` takes a `dt` that is either stored zero (a
-no-op after validation) or at least `2floatmin(T)` and strictly below
-`maxwell_cfl(model)`, the rounded-down vacuum spectral bound. That bound is a
-vacuum stability limit, not a plasma timestep prescription. Variable steps are
-allowed.
+`step_empic!(model, species, dt)` advances one macro interval. A stored
+zero duration validates the completed state and leaves it intact. For a
+positive duration every fast interval `h=dt/n_sub` must be at least
+`2floatmin(T)` and strictly below `maxwell_cfl(model)`, the rounded-down
+vacuum spectral bound. The requested macro duration may vary between calls.
 
 E and positions are full-time. After a positive step, velocity and B lag by
-`last_dt/2`. The first step primes velocity with a backward half kick and B with
-a backward magnetic half step. For preceding interval `p` and new step `h`:
+half the last fast interval. The first fast interval primes velocity with a
+backward half kick and B with a backward magnetic half step. With preceding
+fast interval `p` and new fast interval `h` the update is
 
 ```text
 Bc        = Bcarried - (p/2)*curl(Eold)
@@ -84,6 +86,15 @@ Enew      = Eold + h*(c²*curl(Bnew) - J)
 In relativistic mode the kick works in `u = gamma*v`; drift and current use the
 stored physical `v`. A velocity that fails the subluminal check rejects the step
 before drift.
+
+Every fast interval deposits the midpoint current, corrects its resolved
+longitudinal part and migrates the detached particle candidate. The next
+interval reuses its exact closing charge as the opening density. The clock
+advances by `n_sub` separately rounded additions of `h`, as in the serial
+collection, and the public step count advances by one. The model publishes
+the final child only after all ranks complete the whole macro. `J`,
+`rho_n` and `rho_np1` describe the last fast interval. The collisional
+wrapper uses `n_sub=1`.
 
 ## Ownership, deposition and spectral limits
 
@@ -113,9 +124,13 @@ before drift.
 energy, three momentum components and field energy (with `c²` and the stored
 cell volume) exactly across ranks before one rounding. It reports the physical
 and grid charge ledgers, the grid-DC change between endpoints, the velocity and
-magnetic offset `-last_dt/2`, and absolute Gauss and continuity residuals
+magnetic half-time offsets, and absolute Gauss and continuity residuals
 (`gauss_residual_max`, `continuity_residual_max`; continuity is `nothing` at
 step 0). The staggered energy is not a conserved total.
+
+With `n_sub>1` the report includes `n_sub`, the last macro duration `last_dt`
+and the last represented fast interval `last_sub_dt`. Continuity uses that
+fast interval and the two saved density endpoints.
 
 In relativistic mode the particle terms are `Σ w*m*c²*(gamma-1)` and
 `Σ w*m*gamma*v`. Exact lower and upper bounds are reduced across ranks first. If
@@ -133,15 +148,16 @@ succeed, so a recoverable failure leaves public state unchanged. MPI loss and
 fatal resource errors are excluded.
 
 The model holds 11 physical and 20 private real arrays plus one complex
-spectrum. A normal step costs ten forward and nine inverse FFTs, two charge and
-three current routed passes, gathers and migration. No scaling claim is made.
+spectrum. Each fast interval costs ten forward and nine inverse FFTs, a closing
+charge pass, three current routed passes, gathers and migration. The first
+interval of a macro also routes its opening charge.
 
 ## Live repartition
 
 `repartition_empic!(destination, source)` copies a completed native EMPIC
 state to a compatible physical pencil layout. Construct the destination
 with the desired `process_grid`, the same precision, geometry, speed, shape,
-mover, mobility flags, ordered species factors and charge policies, on
+mover, mobility flags, common substep count, ordered species factors and charge policies, on
 identical or congruent communicators. An uninitialized destination can
 start with empty local populations.
 
@@ -154,8 +170,9 @@ time has advanced. At step zero the accepted phase requires matching
 density endpoints and zero current.
 
 After collective validation, the destination takes the source's initialized
-and primed flags, last step size, time and step count. That phase determines
-the mobile velocity and B half-time offset. Existing destination owners, field
+and primed flags, last macro duration, time and step count. The common
+substep count determines the carried fast interval from that duration.
+Existing destination owners, field
 arrays and clock references persist, and the local particle counts reflect
 the new ownership. Source state is preserved. Real-rank qualification of
 the live transfer remains pending.
@@ -179,17 +196,19 @@ state without another `init_empic!`.
 | 4 | any of 1–3 with at least one fixed row; records `base_schema` and the `mobile` tuple |
 | 5 | PCS, either mover |
 | 6 | PCS with fixed rows, base schema 5 and the `mobile` tuple |
+| 17–22 | corresponding schemas 1–6 with fixed common subcycles and a fast carried phase |
 
 - Manifest `pencil_empic_manifest.ser`, generations `_pencil_empic_*`, one
-  SHA-256-checked rank file per rank. All-mobile models write schemas 1–3 or 5.
+  SHA-256-checked rank file per rank.
 - Must match exactly: precision, global n/L/dx, `c`, mover, shape, mobility,
-  background charge, neutrality policy and tolerance, `grid_dc = :project`,
+  common substep count, background charge, neutrality policy and tolerance, `grid_dc = :project`,
   ordered species q/m. The default mode also requires the same rank count, owned
   ranges and memory permutation. Local particle counts may change.
 - Saved per rank: eleven arrays (E, B, J components, `rho_n`, `rho_np1`) in
   parent order, every x/v/weight/ID/tag/q/m record, and initialized/primed,
   `last_dt`, time and step. At step 0, J must be zero and the two rho endpoints
-  identical; an advanced state needs a positive sub-CFL `last_dt`.
+  identical. An advanced state needs a positive macro duration and a resolved
+  sub-CFL interval `last_dt/n_sub`.
 - Loading copies everything verbatim: no redeposit, projection, recentering,
   priming or migration. The count cache is rebuilt from the loaded particles.
   Relativistic loads check that all velocities are subluminal; fixed rows must
@@ -218,6 +237,7 @@ continuation) and
 rows against a uniform background with restart and repartition; CIC
 nonrelativistic fixed-row admission, rollback, stepping and rejection of a positive
 scalar Coulomb logarithm). Schemas
-2 and 3 have no dedicated actual-rank continuation test yet. Not supported:
-other shapes, subcycling, relativistic collisions, nonperiodic fields or
-particles, and GPU.
+2 and 3 have no dedicated actual-rank continuation test yet. The common
+subcycled mode still needs actual-rank continuation and whole-macro rollback
+qualification. Per-species schedules, relativistic collisions, nonperiodic fields
+and GPU execution remain outside this model.

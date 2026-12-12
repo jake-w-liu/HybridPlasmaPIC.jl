@@ -39,7 +39,7 @@ function _pencil_empic_prepare_live_restore(
 ) where {T}
     _pencil_empic_species(destination, prepared; counts = false)
     _pencil_owned_particles(prepared, destination.g, destination._layout)
-    _pencil_empic_phase_values(phase..., destination._cfl)
+    _pencil_empic_phase_values(phase..., destination._cfl, destination.n_sub)
     candidate = destination._candidate
     _pencil_empic_finite_fields(candidate)
     fields = (
@@ -61,7 +61,7 @@ end
 Collectively move a copy of the initialized periodic native EMPIC state to
 a compatible physical pencil layout on identical or congruent MPI
 communicators. Precision, geometry, speed, mover, shape, fixed population
-flags, species factors and charge policies must match.
+flags, common substep count, species factors and charge policies must match.
 
 All particle records, both density endpoints and all E/B/J components
 retain their stored values. Fixed particles can change owners without

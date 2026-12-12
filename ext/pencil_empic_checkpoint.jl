@@ -36,22 +36,31 @@ function _pencil_empic_checkpoint_config(
     else
         (;)
     end
+    subcycled = model.n_sub > 1
+    schema = (fixed ? (pcs ? 6 : 4) : base_schema) + (subcycled ? 16 : 0)
+    integrator_policy = if subcycled
+        relativistic ? :canonical_relativistic_boris_carried_b_common_subcycles_v1 :
+        :canonical_boris_carried_b_common_subcycles_v1
+    else
+        relativistic ? :canonical_relativistic_boris_carried_b_single_rate_v1 :
+        :canonical_boris_carried_b_single_rate_v1
+    end
+    field_phase = subcycled ? :integer_e_x_initial_full_then_carried_fast_b_v_v1 :
+                  :integer_e_x_initial_full_then_carried_b_v_v1
     return merge(
         (
-            schema = fixed ? (pcs ? 6 : 4) : base_schema,
+            schema = schema,
             model = :distributed_empic,
-            integrator_policy = relativistic ?
-                                :canonical_relativistic_boris_carried_b_single_rate_v1 :
-                                :canonical_boris_carried_b_single_rate_v1,
+            integrator_policy = integrator_policy,
             current_policy = current,
             charge_policy = charge,
             derivative_policy = :represented_odd_nyquist_zero_v1,
             layout_policy = :matching_physical_pencil_cic_anchor_v1,
-            field_phase = :integer_e_x_initial_full_then_carried_b_v_v1,
+            field_phase = field_phase,
             shape = _pencil_shape_tag(model.shape),
             mobility = fixed ? :fixed_rows_charge_only_v1 : :all_mobile,
             relativistic = relativistic,
-            n_sub = 1,
+            n_sub = model.n_sub,
         ),
         fixed_rows,
         _pencil_empic_bound_config(model; allow_relativistic, allow_tsc),
@@ -113,6 +122,7 @@ function _pencil_empic_checkpoint_common(
         record.time,
         record.step,
         model._cfl,
+        model.n_sub,
     )
     return nothing
 end
@@ -242,7 +252,7 @@ end
 """
     save_mpi_checkpoint(dir, model::DistributedEMPIC) -> manifest_path
 
-Collectively save an initialized matching-layout single-rate EM PIC boundary.
+Collectively save an initialized matching-layout EM PIC macro boundary.
 Each rank detaches E/B/J/rho_n/rho_np1 and complete ordered local particles.
 Exact cached configuration, actual layout and sole magnetic/velocity timestep
 history persist. Initial current is stored zero with identical density endpoints;

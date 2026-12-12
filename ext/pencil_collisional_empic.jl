@@ -83,6 +83,8 @@ function _pencil_cem_binding(
 ) where {T}
     inner = st.inner
     _pencil_empic_mode(T)
+    inner.n_sub == 1 ||
+        throw(ArgumentError("distributed collisional EMPIC requires an inner model with n_sub=1"))
     (!values || st.phase !== :uninitialized || iszero(st.collision_epoch)) ||
         throw(ArgumentError("uninitialized collisional PIC requires a zero collision epoch"))
     st.g === inner.g || throw(ArgumentError("distributed collisional EMPIC grid is fixed"))
@@ -269,6 +271,8 @@ function HybridPlasmaPIC.distributed_collisional_empic(
     context = "Distributed collisional EMPIC construction"
     _pencil_empic_agreement(inner, species, context; ready = false, allow_tsc = true)
     parameters = _agree_configuration(inner.g.fft.comm, context) do
+        inner.n_sub == 1 ||
+            throw(ArgumentError("distributed collisional EMPIC requires an inner model with n_sub=1"))
         HybridPlasmaPIC._validate_coulomb_logs(coulomb_log, length(species), T)
         HybridPlasmaPIC._validate_collisional_empic_fixed_logs(coulomb_log, inner.mobile)
         _pencil_empic_phase_values(

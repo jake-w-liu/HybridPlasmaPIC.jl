@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Native pencil EMPIC accepts fixed-count common subcycles. Each interval
+  advances particles, current, fields and ownership together. The macro
+  endpoint retains the last fast current and phase across repartition.
+
 - Solid toroidal facets accept independent poloidal and toroidal restitution.
   The mover updates angular momentum on each contact and records component
   heat and signed angular impulse. Schema 4 replays the last sequence.
