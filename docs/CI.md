@@ -2,8 +2,8 @@
 
 CI runs on GitHub-hosted Ubuntu runners. Julia is not run on the development
 machine. The [main workflow](../.github/workflows/HybridPlasmaPIC-CI.yml) runs
-on every push and pull request, and can also be started by hand. Two manual
-workflows give focused feedback and device coverage.
+on every push and pull request, and can also be started by hand. Four manual workflows
+provide focused checks, CUDA device coverage and diagnostics.
 
 ## Main workflow
 

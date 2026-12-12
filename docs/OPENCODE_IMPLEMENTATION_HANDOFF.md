@@ -11,13 +11,13 @@ The frozen November packet holds the original package records and source reviews
 
 ## Working rules
 
-Push each coherent change to a validation branch and repair confirmed failures from the exact-head logs. Main receives only a reviewed revision whose full required CI has passed; a later merge or rebase that changes source needs fresh acceptance. Never raise the JET cap (`JET_TOTAL_BASELINE = 86` in `test/test_jet.jl`), weaken filters, loosen numerical tolerances, remove cases, skip failed jobs or turn errors into success to obtain green CI. Source review alone cannot establish runtime or scientific correctness.
+Review each coherent change by source inspection and push it to `main` with its tracker updates. GitHub checks each pushed revision. Check the failing SHA before comparing logs with the current source and repair confirmed defects. Final qualification requires all checks on the exact published revision. Never raise the JET cap (`JET_TOTAL_BASELINE = 86` in `test/test_jet.jl`), weaken filters, loosen numerical tolerances, remove cases, skip failed jobs or turn errors into success to obtain green CI. Source review alone cannot establish runtime or scientific correctness.
 
 <a id="first-actions-and-parallel-execution"></a>
 ## Working order and parallel lanes
 
 1. Freeze a short pre-edit contract per slice: equations, admitted inputs, canonical owners and callers, commit point, checkpoint schema, independent oracle, resource targets and matrix rows. Set error, order and noise thresholds from a derivation or pinned reference before seeing results.
-2. Implement the complete slice (evolution, diagnostics, rejection, persistence and docs), review every caller, then run compact essential controls remotely. Do not postpone a known failure to a later testing phase.
+2. Implement evolution, diagnostics, rejection, persistence and docs together. Review every caller. Address confirmed failures from automatic CI as they arrive. Run the focused hosted suites after the implementation phase.
 3. Update the package status, tracker, support matrix and user guides together at the same revision.
 4. After the last implementation, run a fresh whole-code audit, then qualify and publish the final revision under P43.
 
@@ -25,7 +25,7 @@ Acceptance dependencies govern when a package can close; they do not serialize u
 
 | Lane | Packages | Shared paths that need lead coordination |
 |---|---|---|
-| CI and integration | P00–P01, central registrations, final promotion | `src/HybridPlasmaPIC.jl`, `Project.toml`, `.github/workflows/`, shared IO unions and codecs, global docs, `test/runtests.jl` |
+| CI and integration | P00–P01, central registrations, release qualification | `src/HybridPlasmaPIC.jl`, `Project.toml`, `.github/workflows/`, shared IO unions and codecs, global docs, `test/runtests.jl` |
 | Collisions and sources | P02–P03, P35–P39 | `collisional_hybrid.jl`, collision, checkpoint and RNG owners, particle growth |
 | Bounded EM and open boundaries | P04–P07, P32–P34 | Yee field, boundary and coupling owners; implicit EM and source/current owners |
 | Distributed and device | P08–P15 | Extension registration and shared array/operator interfaces (single writer) |
@@ -88,7 +88,7 @@ CAP-GLOBAL · depends on: none · owners: `Project.toml`, `docs/DEEP_DEBUG_TRACK
 
 CAP-GLOBAL · depends on: [P00](#p00) · owners: `.github/workflows/HybridPlasmaPIC-CI.yml`, `.github/workflows/implementation-essentials.yml`, `test/test_jet.jl`, `src/models/empic_collection.jl`
 
-- **Now:** The November loader and compiler blockers are repaired; the whole-tree JET cap stays at 86.
+- **Now:** The November loader and compiler repairs are in place. The whole-tree JET cap stays at 86. Later CI findings and pending evidence are tracked in [Open defects](DEEP_DEBUG_TRACKER.md#open-defects).
 - **Deliver:** Triage every failed job from raw logs (compiler trees, formatter findings, focused prerequisites, MPI failures) and keep every numerical, compiler and resource gate.
 - **Close when:** Every failure has a raw-log and source disposition, and minimum and latest Julia, focused and neighbor tests, Aqua, concrete inference, whole-tree JET and all required exact-head jobs pass.
 

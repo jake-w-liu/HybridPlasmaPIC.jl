@@ -12,8 +12,9 @@ status itself. These documents do:
 
 ## Where things are
 
-- `main` on GitHub carries the implementation work. The last fully qualified
-  revision and the latest GitHub checks are in the [package status](OPENCODE_PACKAGE_STATUS.md).
+- GitHub `main` carries the implementation. Compare the last qualified
+  [revision](OPENCODE_PACKAGE_STATUS.md) with the [latest checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/workflows/HybridPlasmaPIC-CI.yml?query=branch%3Amain).
+  [Open defects](DEEP_DEBUG_TRACKER.md#open-defects) records repairs awaiting hosted results.
 - Resume from GitHub `main`. Use “Further implementation needed” in the
   package tracker to choose the remaining source work. Assign disjoint paths and
   integrate each completed implementation by source review.
@@ -23,7 +24,7 @@ status itself. These documents do:
 - The November packet in [handoff/2026-11-09](../handoff/2026-11-09/README.md)
   is frozen history. Do not edit it.
 
-Start new work in a fresh worktree from the branch you are continuing. Never
+Use detached worktrees from the current `main` for parallel tasks. Never
 reset, stash or remove a checkout that holds unique changes.
 
 ## Working rules
@@ -48,8 +49,11 @@ reset, stash or remove a checkout that holds unique changes.
 
 ## Qualification and publication
 
-1. Review the equations, production entry points and restart phase of each
-   implementation. Commit the changes, update the tracker and push to `main`.
+1. Review the equations, production entry points and restart phase. Commit
+   each implementation with its guide and tracker changes and push to `main`.
+   For work co-authored by Codex, include the Git trailer
+   `Co-authored-by: Codex <267193182+codex@users.noreply.github.com>`.
+   Preserve original authorship when integrating other contributions.
 2. Continue the remaining implementations. During this phase, use source
    review and let the automatic GitHub push workflow run.
 3. Once the source work is in place, use focused hosted suites from
@@ -62,24 +66,12 @@ reset, stash or remove a checkout that holds unique changes.
 
 ## Picking up remaining packages
 
-Pick a package that is ready in the [package status](OPENCODE_PACKAGE_STATUS.md)
-chart, read its section in the [package plan](OPENCODE_IMPLEMENTATION_HANDOFF.md#detailed-work-packages),
-and check its model doc and the support matrix for what already exists.
-
-| Packages | Remaining source work | Evidence needed |
-|---|---|---|
-| P03, P08, P10–P11, P39 | Native decomposition, collision schedules and source growth across layouts and devices | Canonical global IDs and cells, no RNG drift when rank count changes, rollback, measured multi-node scaling |
-| P05–P07 | Moving and wider material boundaries, absorber spectra, grouped contacts, scheduled species, boundary/backend composition | Charge and work at contact, reflection and transmission, late rollback, restart |
-| P13–P15 | More resident CUDA and Metal families and geometries; multi-GPU phase and source transfer | Current, Gauss law, restart, rollback and scaling on target hardware |
-| P16–P18, P30–P31 | Implicit orbit and geometry intersections, true-error control, source scheduling, boundaries and backends | Nonlinear and assembled residuals, amplification and error, failure reuse, restart, cost at matched error |
-| P20, P22–P24 | Annular axis and imported geometry, kinetic EM gyrokinetics, adaptive material and operator integration, thermal feedback, local subcycling | Geometry and adjoints, field and particle constraints, remesh work, boundaries, restart |
-| P25 | Pinned kinetic wave matrix and independent reference inputs | Frozen parameters, fit windows, uncertainty and refinement before trends or tolerances are accepted |
-| P33–P34 | Open cold-front, inertia and material transport; native and device composition | Pressure and thermal work, boundary response, source phase, restart, scale |
-| P36–P38, P40–P41 | Stateful reaction and RF feedback, moving charged trajectories, neutral coupling, higher-order source laws, nonperiodic tensor heat, finite electron dynamics | Independently derived rates; momentum, energy and charge balance; RNG or source replay; timestep refinement |
-
-Packages at their qualification gate need hosted runs, not new source. P42
-closes with an independent whole-code audit and measured optimization; P43
-with the final compatibility matrix, release and docs.
+Use the [summary](OPENCODE_PACKAGE_STATUS.md#summary) to choose a package.
+The package row names its remaining work and model guide. Follow the
+corresponding [deliverables and acceptance criteria](OPENCODE_IMPLEMENTATION_HANDOFF.md#packages).
+Keep scientific qualification, hardware measurements and source work
+separate. P42 covers the independent audit and measured optimization.
+P43 covers compatibility, release and final documentation.
 
 ## Workspace consolidation
 

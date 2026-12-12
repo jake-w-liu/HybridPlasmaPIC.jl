@@ -30,8 +30,8 @@ JuliaFormatter 1 with the repository `.JuliaFormatter.toml`.
 
 ## Publication
 
-Review the candidate and its GitHub checks before integration, keep existing
-gates intact, and confirm the normal `main` run on the published commit. When
+Review each change before publication and keep existing gates intact.
+Check the automatic GitHub run for the published commit on `main`. When
 public behavior changes, update the relevant model guide, the
 [package status](docs/OPENCODE_PACKAGE_STATUS.md) and the
 [changelog](CHANGELOG.md). The [continuation handoff](docs/CLAUDE_HANDOFF.md)
