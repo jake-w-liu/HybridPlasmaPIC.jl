@@ -36,9 +36,13 @@ runs can select `collision_stream=:philox4x32_10_cell_channel_counter_v1`.
 The [collisional ES requirements](DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md#requirements)
 apply, with these additions:
 
-- The inner model must be nonrelativistic (`relativistic=false`) and
-  all-mobile; fixed charge-only populations are rejected because scattering
-  would give them a velocity.
+- The inner model must be nonrelativistic (`relativistic=false`).
+  Fixed rows retain stored zero velocities and deposit charge. Use a
+  symmetric logarithm matrix with zeros throughout each fixed row and
+  column, including its diagonal. For example, with `mobile=[true,false]`,
+  `coulomb_log=[10.0 0.0; 0.0 0.0]` enables only the first population's
+  self collisions. A scalar zero disables all channels. Both splits retain
+  the original species ordinals for the random streams.
 - `dt` must be strictly below the inner spectral Maxwell CFL limit. Under
   `step_policy=:variable` it is the upper bound on each interval.
 - `epsilon0 == weight_to_number` after conversion: Maxwell's source
@@ -112,6 +116,8 @@ source ledger and either the full per-rank stock RNG or the seed and epoch.
 Payload schemas 1–6 follow the
 [collisional ES numbering](DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md#checkpoint).
 The nested EM record uses schema 1 for CIC, 3 for TSC and 5 for PCS.
+With fixed rows, the inner schema is 4 for CIC/TSC or 6 for PCS and
+binds the mobility mask. Add 32 to the outer schema for either split.
 The two-sided seeded split uses schemas 18, 20, 21 and 22 for SHA-256
 fixed, SHA-256 variable, Philox fixed and Philox variable, respectively.
 These bind the two stream domains and carry the exact source ledger.

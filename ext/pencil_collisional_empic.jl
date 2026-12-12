@@ -15,6 +15,7 @@ mutable struct DistributedCollisionalEMPIC{T,S,P,R,L,G}
     const g::G
     const species::Vector{P}
     const identities::Vector{Tuple{T,T}}
+    const mobile_binding::Tuple{Vararg{Bool}}
     const c::T
     const charge_rtol::T
     const dt::T
@@ -74,13 +75,6 @@ function _pencil_cem_roles(st, extra = ())
     return _pencil_collision_roles(st, writers, readonly, extra)
 end
 
-# Coulomb scattering would give fixed charge-only rows a velocity.
-function _pencil_cem_require_all_mobile(inner)
-    all(inner.mobile) ||
-        throw(ArgumentError("distributed collisional EMPIC requires all-mobile populations"))
-    return nothing
-end
-
 function _pencil_cem_binding(
     st::DistributedCollisionalEMPIC{T},
     species;
@@ -92,7 +86,8 @@ function _pencil_cem_binding(
     (!values || st.phase !== :uninitialized || iszero(st.collision_epoch)) ||
         throw(ArgumentError("uninitialized collisional PIC requires a zero collision epoch"))
     st.g === inner.g || throw(ArgumentError("distributed collisional EMPIC grid is fixed"))
-    _pencil_cem_require_all_mobile(inner)
+    HybridPlasmaPIC._collisional_empic_matching_mobility(inner.mobile, st.mobile_binding) ||
+        throw(ArgumentError("distributed collisional EMPIC mobility is fixed"))
     (!values || st.phase in (:uninitialized, :ready)) ||
         throw(ArgumentError("invalid distributed collisional EMPIC phase"))
     st.step_policy in (:fixed, :variable) ||
@@ -134,6 +129,7 @@ function _pencil_cem_binding(
     isequal(st.coulomb_log, st.log_binding) ||
         throw(ArgumentError("distributed collisional EMPIC logs are fixed"))
     HybridPlasmaPIC._validate_coulomb_logs(st.coulomb_log, length(species), T)
+    HybridPlasmaPIC._validate_collisional_empic_fixed_logs(st.coulomb_log, st.mobile_binding)
     for width in st.g.dx
         HybridPlasmaPIC._require_finite_positive_real("grid cell width", width, T)
     end
@@ -239,9 +235,10 @@ Use `step_policy=:variable` to accept positive resolved intervals up to
 the strictly sub-CFL `dt` bound. The default requires a fixed interval.
 The inner field model may use CIC, TSC or PCS. Positive-weight particles still
 collide in their canonical periodic floor cell on the migrated owner. Uses
-all-mobile ordinary Vector species, zero background, physical neutrality and
-explicit grid DC projection. Required positive resolved epsilon0 and
-weight_to_number must be equal; dt is resolved and strictly sub-CFL. Each rank
+ordinary Vector species, zero background, physical neutrality and explicit grid DC
+projection. Fixed rows require zero incident Coulomb logarithms in both splits.
+The positive resolved epsilon0 and weight_to_number must be equal. The
+interval is resolved and strictly sub-CFL. Each rank
 owns a detached stock RNG or uses the shared `collision_seed` with stable
 rank-independent particle IDs. Seeded runs can select
 `collision_stream=:philox4x32_10_cell_channel_counter_v1`.
@@ -272,7 +269,8 @@ function HybridPlasmaPIC.distributed_collisional_empic(
     context = "Distributed collisional EMPIC construction"
     _pencil_empic_agreement(inner, species, context; ready = false, allow_tsc = true)
     parameters = _agree_configuration(inner.g.fft.comm, context) do
-        _pencil_cem_require_all_mobile(inner)
+        HybridPlasmaPIC._validate_coulomb_logs(coulomb_log, length(species), T)
+        HybridPlasmaPIC._validate_collisional_empic_fixed_logs(coulomb_log, inner.mobile)
         _pencil_empic_phase_values(
             inner.initialized[],
             inner.primed[],
@@ -303,7 +301,6 @@ function HybridPlasmaPIC.distributed_collisional_empic(
         isequal(ep, ns) ||
             throw(ArgumentError("epsilon0 and weight_to_number must resolve equally"))
         uf = HybridPlasmaPIC._require_finite_positive_real("u_floor", u_floor, T)
-        HybridPlasmaPIC._validate_coulomb_logs(coulomb_log, length(species), T)
         seed = _pencil_collision_resolve_seed(rng, collision_seed)
         split_policy isa Symbol && split_policy in (:field_then_coulomb, :coulomb_field_coulomb) ||
             throw(ArgumentError("distributed collisional EMPIC split policy differs"))
@@ -344,6 +341,7 @@ function HybridPlasmaPIC.distributed_collisional_empic(
             inner.g,
             populations,
             copy(inner._species_scalars),
+            Tuple(inner.mobile),
             inner.c,
             inner.charge_rtol,
             h,

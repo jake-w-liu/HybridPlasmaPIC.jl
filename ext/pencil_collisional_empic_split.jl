@@ -164,8 +164,11 @@ function _pencil_cem_half!(st::DistributedCollisionalEMPIC{T}, particles, durati
     return HybridPlasmaPIC._mpi_collective_stage(comm, context, "synchronized electromagnetic Coulomb half") do
         carried, synchronous = _pencil_cem_prepare_half!(particles, participants, gathers, lag)
         _pencil_collision_apply!(st, particles, duration, step, family, true)
-        for ps in particles
+        # The opening half feeds the drift current before the usual endpoint
+        # publication checks. Admit fixed rows at this boundary as well.
+        for (i, ps) in enumerate(particles)
             HybridPlasmaPIC._require_finite_particle_velocities(ps, "distributed EMPIC collision")
+            st.mobile_binding[i] || _pencil_empic_require_fixed_rest(ps)
         end
         _pencil_cem_finish_half!(particles, participants, gathers, lag, carried, synchronous)
     end

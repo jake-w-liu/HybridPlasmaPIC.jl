@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Allow fixed charge rows in native collisional EMPIC with all incident
+  Coulomb channels disabled. Preserve their species ordinals and bind
+  mobility through both collision splits and repartition.
+
 - Apply seeded Coulomb half steps at both integer-time boundaries of
   distributed EMPIC. Save the signed work and momentum in synchronized
   and carried velocities across restart and repartition.

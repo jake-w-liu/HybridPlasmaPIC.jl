@@ -14,6 +14,12 @@ function _pencil_cem_checkpoint_config(st, nranks)
         _pencil_empic_checkpoint_config(st.inner, nranks; allow_tsc = true),
         :distributed_collisional_empic,
     )
+    if !all(st.mobile_binding)
+        config = merge(
+            config,
+            (schema = config.schema + 32, fixed_collision_policy = :zero_incident_logs_v1),
+        )
+    end
     _pencil_cem_symmetric(st) || return config
     return merge(
         config,

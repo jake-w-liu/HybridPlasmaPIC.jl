@@ -371,7 +371,7 @@ agree on every rank. A fixed row (`false`) needs stored zero velocity at every
 admission, never primes, kicks or drifts, keeps its owner rank and contributes
 charge to both density endpoints only; its exact current term is zero. It absorbs
 field force, so particle momentum is not conserved, as in serial `EMPIC`.
-The distributed Coulomb composition rejects fixed rows. `relativistic=true` uses
+Coulomb scattering requires zero incident logs on fixed rows. `relativistic=true` uses
 the canonical relativistic Boris mover on physical stored velocities in its
 supported subluminal domain. Every rank supplies every species,
 including empty local populations; q/m and configuration agree, local counts need

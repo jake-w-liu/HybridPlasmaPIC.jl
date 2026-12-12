@@ -50,7 +50,8 @@ rho(node) = background + sum_mobile q*w*S/dV + sum_fixed q*w*S/dV
 
 Fixed rows add no kinetic energy or momentum. They absorb field force without
 moving, so total particle momentum is not conserved (as in serial EMPIC). The
-[collisional composition](DISTRIBUTED_COLLISIONAL_EMPIC.md) rejects fixed rows.
+[collisional composition](DISTRIBUTED_COLLISIONAL_EMPIC.md) requires every
+Coulomb logarithm incident on a fixed row to vanish.
 
 ## Initialization and stepping
 
@@ -215,8 +216,8 @@ changed-layout restart, rollback after rejected restores, retry and
 continuation) and
 `test/test_distributed_empic_fixed_populations.jl` (TSC relativistic fixed
 rows against a uniform background with restart and repartition; CIC
-nonrelativistic fixed-row admission, rollback, stepping and the Coulomb
-rejection). Schemas
+nonrelativistic fixed-row admission, rollback, stepping and rejection of a positive
+scalar Coulomb logarithm). Schemas
 2 and 3 have no dedicated actual-rank continuation test yet. Not supported:
 other shapes, subcycling, relativistic collisions, nonperiodic fields or
 particles, and GPU.

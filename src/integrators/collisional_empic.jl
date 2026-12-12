@@ -203,8 +203,12 @@ _collisional_empic_matching_mobility(mobile, binding) =
 function _validate_collisional_empic_fixed_logs(logs, mobile)
     all(mobile) && return nothing
     if logs isa Real
-        _particle_stored_zero(logs) ||
-            throw(ArgumentError("fixed EMPIC populations require zero incident Coulomb logarithms"))
+        _particle_stored_zero(logs) || throw(
+            ArgumentError(
+                "a positive scalar Coulomb logarithm requires all-mobile EMPIC populations. " *
+                "Fixed rows require zero incident Coulomb logarithms",
+            ),
+        )
         return nothing
     end
     for i in eachindex(mobile)
