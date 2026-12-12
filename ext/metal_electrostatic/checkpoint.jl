@@ -24,9 +24,10 @@ function _mes_schema(st::_ResidentMetalES)
     base = _mes_schema(st.shape)
     coulomb = _mes_coulomb_config(st.configuration)
     if coulomb !== nothing
-        cross_offset = _mes_coulomb_cross(coulomb) === nothing ? 4 : 6
+        cross = _mes_coulomb_cross(coulomb)
+        cross_offset = cross === nothing ? 4 : 6
         weight_offset = _mes_coulomb_stochastic(coulomb) ? 4 : 0
-        return base + cross_offset + weight_offset
+        return base + cross_offset + weight_offset + (_des_cross_reuse(cross) ? 8 : 0)
     end
     _mes_bath_config(st.configuration) === nothing || return base + 2
     return base
@@ -164,7 +165,7 @@ function _mes_host_state(s, st)
         cross = _mes_coulomb_cross(coulomb_config)
         if cross !== nothing
             a, b = map(i -> s.species[i].weight, cross.species)
-            cap = min(length(a), length(b))
+            cap = _des_cross_cap(cross, length(a), length(b))
             (stochastic || iszero(cap) || first(a) == first(b)) ||
                 throw(ArgumentError("Metal electrostatic checkpoint lacks a common cross Coulomb weight"))
             phase.cross.pair_events <= cap && phase.cross.total_pair_events <= Int128(cap) * s.step ||
@@ -362,8 +363,10 @@ function _MES.metal_electrostatic_host_diagnostics(
     end
     receipts = merge(coulomb.phase, transfer)
     if haskey(coulomb.phase, :cross)
-        indices = s.configuration.coulomb.cross.species
-        receipts = merge(receipts, (; cross = merge((; species = indices), coulomb.phase.cross)))
+        policy = s.configuration.coulomb.cross
+        cross = merge((species = policy.species,), coulomb.phase.cross)
+        _des_cross_reuse(policy) && (cross = merge(cross, (pairing = :reuse,)))
+        receipts = merge(receipts, (; cross))
     end
     return merge(result, (; coulomb_source = receipts))
 end

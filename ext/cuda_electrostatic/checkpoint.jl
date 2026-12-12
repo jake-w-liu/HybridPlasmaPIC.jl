@@ -19,8 +19,10 @@ function _ces_schema(st::_ResidentCUDAElectrostatic)
     base = _ces_schema(st.shape)
     cfg = _ces_coulomb(st.configuration)
     if cfg !== nothing
-        offset = _ces_cross_channel(cfg) === nothing ? 4 : 6
-        return base + offset + (_ces_stochastic_weights(cfg) ? 4 : 0)
+        cross = _ces_cross_channel(cfg)
+        offset = cross === nothing ? 4 : 6
+        weight_offset = _ces_stochastic_weights(cfg) ? 4 : 0
+        return base + offset + weight_offset + (_des_cross_reuse(cross) ? 8 : 0)
     end
     return base + (_ces_bath(st.configuration) === nothing ? 0 : 2)
 end
@@ -132,7 +134,7 @@ function _ces_host_state(s, st)
     end
     if cross !== nothing
         a, b = map(i -> s.species[i].weight, cross.species)
-        cap = min(length(a), length(b))
+        cap = _des_cross_cap(cross, length(a), length(b))
         (_ces_stochastic_weights(cfg) || iszero(cap) || first(a) == first(b)) ||
             throw(ArgumentError("CUDA electrostatic checkpoint lacks a common cross Coulomb weight"))
         source.phase.cross.pair_events <= cap &&
@@ -263,8 +265,10 @@ function _CH.cuda_electrostatic_host_diagnostics(
         exact = (last_exact_work = work, last_exact_momentum = momentum)
         receipts = merge(source.phase, exact)
         if haskey(source.phase, :cross)
-            species = s.configuration.coulomb.cross.species
-            receipts = merge(receipts, (cross = merge((; species), source.phase.cross),))
+            policy = s.configuration.coulomb.cross
+            cross = merge((species = policy.species,), source.phase.cross)
+            _des_cross_reuse(policy) && (cross = merge(cross, (pairing = :reuse,)))
+            receipts = merge(receipts, (; cross))
         end
         return merge(report, (coulomb_source = receipts,))
     end

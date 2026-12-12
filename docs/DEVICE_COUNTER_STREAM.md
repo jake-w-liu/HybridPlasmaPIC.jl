@@ -83,10 +83,13 @@ statistics, checkpoint continuation and device execution remain to qualify.
 ## Marker weight decisions
 
 Resident stochastic Coulomb scattering reserves a separate family with
-the device domain in its high word (`CESW` on CUDA and `MESW` on Metal) and the ordered
+the device domain in its high word (`CESW` on CUDA and `MESW` on Metal for self and matched pairs,
+`CRUW` and `MRUW` for cyclic reuse) and the ordered
 species channel in its low word. The four counter words are the block,
 one-based pair event within the cell, cell and accepted step. Rejections
-cannot consume another event's angle or shuffle.
+cannot consume another event's angle or shuffle. For cyclic reuse the event
+is the one-based ordinal in the larger shuffled list. The shuffle and angle
+keys use separate domains from matched pairing on each device.
 
 For positive normal weights, split each IEEE value into its integer
 mantissa and exponent. Write the smaller-to-larger ratio as

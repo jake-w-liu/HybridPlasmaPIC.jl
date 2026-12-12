@@ -392,8 +392,11 @@ end
     return map(first, unit), speed, valid && all(last, unit)
 end
 
+@inline _mes_coulomb_rate_parts(amount::Float32) = _mes_bath_fraction(amount)
+@inline _mes_coulomb_rate_parts(amount::Tuple{Float32,Int32}) = amount
+
 @inline function _mes_coulomb_angle(amount, speed, half, key, channel, cell, step, event)
-    rate, rate_power = _mes_bath_fraction(amount)
+    rate, rate_power = _mes_coulomb_rate_parts(amount)
     velocity, velocity_power = _mes_bath_fraction(speed)
     mantissa = rate / (velocity * velocity * velocity)
     exponent = rate_power - Int32(3) * velocity_power - Int32(half)

@@ -117,7 +117,7 @@ event and triplet counts, a signed energy and momentum ledger, and exact
 `last_exact_work` and `last_exact_momentum` from the stored velocities. The
 particle work residual removes the exact collision-stage change.
 
-### One matched cross-species channel
+### One cross-species channel
 
 Add `cross=(species=(1,2), gcoeff=0.005f0)` inside the `coulomb` setting to
 scatter two designated populations. Use two ascending species indices and
@@ -151,6 +151,24 @@ the designated species and matched-pair counts. The outer transfer ledger
 covers the self stage. Exact `last_exact_work` and `last_exact_momentum`
 cover both stages together.
 
+### Cell occupancy reuse
+
+Set `pairing=:reuse` inside `cross` to scatter every larger-list row in a
+closing cell with both populations present. Each shuffled smaller-list slot
+owns a disjoint chain of larger partners. Events in that chain use the
+smaller marker's latest accepted velocity. The cross coefficient in this
+mode is the physical variance prefactor per unit macro-weight before
+the cell occupancy correction. The numerator of each event's variance is
+`gcoeff*dt*n_large*max(w_a,w_b)/actual_reuse_count`. The factors are
+materialized in scaled Float32 arithmetic.
+
+The report includes `pairing=:reuse` and counts one event per larger-list
+row in each interacting cell. Transfers use the stored opening and final
+velocity of each marker, including the final velocity of a repeatedly used
+marker. This mode has separate Philox domains for shuffles, angles and
+stochastic weight decisions, and follows the same chain and rate law as the
+[CUDA reuse channel](CUDA_ELECTROSTATIC.md#cell-occupancy-reuse).
+
 ### Unequal macroweights
 
 Add `weight_policy=:stochastic` to the outer `coulomb` setting to allow any
@@ -160,8 +178,9 @@ velocity rotations. In an unequal pair the lighter marker always takes its
 velocity update and the heavier marker takes its update with probability
 `w_light/w_heavy`. Equal-weight pairs update both markers. The random
 decision samples the ratio of the stored weights using a distinct Philox
-stream keyed by epoch, step, channel, cell and event. The scattering
-coefficients retain their prescribed values.
+stream keyed by epoch, step, channel, cell and event. Matched pairs use their
+prescribed coefficient. The reuse policy applies the occupancy and weight
+factor above.
 
 Both markers receive the same expected weighted exchange factor
 `min(w_a, w_b)`. Consequently, the ideal pair conserves weighted kinetic
@@ -230,13 +249,14 @@ pre-scatter velocities and signed transfer and event histories. Schemas 7
 and 8 add the cross policy and its two signed histories. Stochastic-weight
 configurations use schemas 9 and 10 for self scattering or 11 and 12 with
 cross scattering. They bind the weight policy and replay its decisions
-from the stored weights and source clock. The archive seed records
+from the stored weights and source clock. Reuse uses schemas 15 and 16
+with equal weights or 19 and 20 with stochastic weights. The archive seed records
 provenance.
 
 Restore re-solves Gauss from each stored charge and requires the stored field
 to match. A velocity source replays the last update and transfer on the device
 before publication. Coulomb replay also recomputes the pair and triplet counts.
-Cross restore compares each cross population's last transfer and the matched
+Cross restore compares each cross population's last transfer and the event
 count separately from the self-stage receipt. Matching runtime behavior is
 required for bitwise replay.
 
@@ -245,5 +265,5 @@ required for bitwise replay.
 One device, fixed-step periodic D1, CIC or TSC, normal-range Float32,
 nonrelativistic electrostatics. Apple GPU runtime and resource qualification
 remain open, including UInt64 grouping, self and unequal-mass cross
-scattering, stochastic weight acceptance, and restart.
+scattering, long reuse chains, stochastic weight acceptance, and restart.
 [Package status](OPENCODE_PACKAGE_STATUS.md)

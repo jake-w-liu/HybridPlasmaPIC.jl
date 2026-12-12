@@ -288,8 +288,11 @@ end
     (a[2] * b[3] - a[3] * b[2], a[3] * b[1] - a[1] * b[3], a[1] * b[2] - a[2] * b[1])
 @inline _ces_coulomb_norm(a) = hypot(hypot(a[1], a[2]), a[3])
 
+@inline _ces_coulomb_rate_parts(amount::Float64) = _ces_bath_fraction(amount)
+@inline _ces_coulomb_rate_parts(amount::Tuple{Float64,Int32}) = amount
+
 @inline function _ces_coulomb_angle(amount, speed, fraction, key, channel, cell, step, event)
-    rate, erate = _ces_bath_fraction(amount)
+    rate, erate = _ces_coulomb_rate_parts(amount)
     velocity, evelocity = _ces_bath_fraction(speed)
     mantissa = rate / (velocity * velocity * velocity)
     exponent = erate - Int32(3) * evelocity - Int32(fraction)

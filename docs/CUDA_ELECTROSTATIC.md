@@ -164,8 +164,7 @@ appear at most once in the cross stage. An empty list gives no pairs and
 extra markers in a larger list retain their pre-cross-stage velocity. This
 pair law uses the prescribed cross coefficient and the same speed floor and
 angular distribution as the self stage. Its effective population relaxation
-depends on the matched fraction. The CPU occupancy-reuse correction belongs
-to its own pairing policy.
+depends on the matched fraction.
 
 Let `Δg` be the rotated relative velocity minus its opening value. With
 physical masses `m_a` and `m_b`, the pair applies
@@ -185,6 +184,36 @@ keeps positions and particle metadata fixed. Native failures reject the
 whole candidate, including its signed receipts and accepted step. The OU
 bath remains a separate source choice.
 
+### Cell occupancy reuse
+
+Set `cross=(species=(a,b), gcoeff=..., pairing=:reuse)` to use every marker
+in the larger list of each closing cell. A cell with one empty list has
+no cross events. Each shuffled slot in the smaller list owns a chain of
+larger-list partners with ordinals `slot + j*n_small` in zero-based indexing.
+Those chains touch disjoint rows. Encounters within each chain apply in
+increasing order, so each new encounter sees the smaller marker's velocity
+after any accepted preceding update.
+
+For this policy, `gcoeff` is the prescribed physical variance prefactor per
+unit macro-weight before the cell occupancy correction. The numerator of
+the event variance is
+
+```text
+gcoeff * dt * n_large * max(w_a, w_b) / actual_reuse_count
+```
+
+The actual reuse count is the number of partners assigned to that smaller
+marker. The speed floor and the physical mass fractions remain in the
+pair law. Scaled coefficients keep weight, occupancy and time ratios
+separate until the angle calculation. Equal and stochastic weights
+are both supported.
+
+The cross report includes `pairing=:reuse` and counts one event per larger
+row in an interacting cell. Each row contributes one signed transfer from
+its stored velocity at cross opening to its stored velocity after its
+final encounter. Independent Philox domains bind the reuse shuffles,
+angle draws and stochastic acceptance decisions to the saved source clock.
+
 ### Unequal marker weights
 
 Use `weight_policy=:stochastic` inside `coulomb` for positive normal
@@ -195,7 +224,8 @@ For each event, including each sequential triplet kick, the lighter
 marker takes its full physical velocity update. The heavier marker takes
 its update with probability `min(w_a,w_b)/max(w_a,w_b)`. A rejected
 marker keeps its pre-event bits. Equal weights update both markers.
-The angular coefficient is still the prescribed rate for a matched pair.
+Matched pairs use their prescribed coefficient. The reuse policy applies
+the occupancy and weight factor above.
 The acceptance rule changes the effective per-marker rate.
 
 The expected weight receiving each partner's update is the smaller
@@ -246,7 +276,9 @@ The velocity bath adds the configured coefficients, Philox seed and
 accepted epoch and energy and momentum ledger in schemas 3 (CIC) and 4 (TSC).
 The self Coulomb stage uses schemas 5 and 6. Schemas 7 and 8 add the cross
 policy and separate per-population receipts. Stochastic weights use 9 and
-10 for self only, or 11 and 12 with a cross channel. A collision checkpoint carries
+10 for self only, or 11 and 12 with a matched cross channel. Reuse uses
+schemas 15 and 16 with equal weights or 19 and 20 with stochastic weights.
+A collision checkpoint carries
 the pre-collision velocities and latest event and transfer history. Restore
 rebuilds the latest permutations and replays the configured stages on the
 device, checking accepted velocities and each stage's signed receipts.
@@ -275,6 +307,6 @@ Coulomb qualification covers cell isolation, empty and odd occupancy, elastic
 energy and impulse defects, weak/strong angular statistics, rollback, and
 same-runtime raw/archive continuation.
 The cross channel also needs qualification of unequal occupancy and physical
-masses, common-weight rejection, signed exchanges between populations, and
-replay with self scattering active. Stochastic weights also require acceptance
+masses, common-weight rejection, signed exchanges between populations, long
+reuse chains, and replay with self scattering active. Stochastic weights also require acceptance
 frequency, conditional conservation and interrupted-run replay checks.

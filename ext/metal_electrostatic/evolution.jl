@@ -266,7 +266,8 @@ Create a resident periodic D1/3V Float32 kinetic electrostatic solver.
 Nodal CIC or TSC charge supplies a work-efficient device Gauss prefix solve.
 The electric face gather and trajectory impulse use the matched top-hat or
 linear face basis, respectively. An optional Coulomb source supports self
-scattering and one matched cross-species channel. Set `weight_policy=:stochastic`
+scattering and one cross-species channel. Set `pairing=:reuse` in the cross
+channel to scatter all rows in each occupied pair of cell lists. Set `weight_policy=:stochastic`
 inside `coulomb` for unequal positive weights. The Coulomb source or a
 prescribed velocity bath acts after the final electric kick.
 See `docs/METAL_ELECTROSTATIC.md`.

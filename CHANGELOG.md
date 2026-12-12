@@ -12,6 +12,11 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- CUDA and Metal electrostatics can pair every marker on the larger side of a
+  mixed cell. Each thread advances one smaller-side marker in encounter order.
+  The optional `pairing=:reuse` policy scales rates by occupancy, actual reuse
+  and marker weight. Restart records the policy and signed transfers.
+
 - Collect a fraction of the reduced EMPIC drag loss in a finite passive
   receiver. Track stored heat, released heat, escaped energy and the
   impulse to its mount. Observers receive detached completed snapshots.
