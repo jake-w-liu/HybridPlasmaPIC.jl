@@ -1,4 +1,4 @@
-# Solid-axis toroidal electrostatics
+# Solid-axis toroidal electrostatics and Hall induction
 
 `ToroidalSolidGrid` fills an axisymmetric torus with a triangular meridian
 mesh. The first canonical vertex represents the entire magnetic axis.
@@ -484,3 +484,88 @@ continuation. Mixed thermal qualification also needs independent
 re-emission-to-capture orbits, signed thermal exchange and restart
 comparisons after slot compaction. Secondary emission and evolving
 surface temperature remain open.
+
+## Axisymmetric Hall induction
+
+`ToroidalSolidHall` evolves a magnetic field on the same generated or
+imported triangular meridian. This is electron MHD for stationary
+neutralizing ions, prescribed positive electron number density, negligible
+electron inertia, and no electron pressure force. The model uses coherent
+units. Supply the permeability, positive elementary charge, and optional
+constant nonnegative Ohmic resistivity in those units. Density can be
+uniform or given per canonical triangle.
+
+```julia
+mesh = ToroidalSolidGrid((4, 16); R0=3.0, a=1.0)
+topology = toroidal_solid_topology(mesh)
+psi = zeros(length(topology.meridian))
+psi[1] = 0.01
+hall = ToroidalSolidHall(mesh; poloidal_flux=psi, electron_density=1.0,
+    elementary_charge=1.0, permeability=1.0, resistivity=0.002)
+step!(hall, 1e-4)
+report = toroidal_solid_diagnostics(hall)
+fields = toroidal_solid_hall_fields(hall)
+save_checkpoint("solid-hall.bin", hall)
+```
+
+The canonical nodal quantity `psi=R*Aphi` determines the poloidal field
+`(B_R,B_Z)=(-∂Z psi,∂R psi)/R`. Piecewise-linear `psi` yields matching
+normal flux at each shared edge and zero divergence in every element.
+Its wall values are zero, giving zero normal magnetic field on the wall.
+A second degree of freedom is the signed toroidal magnetic flux in each
+triangle. It scales that triangle's `1/R` toroidal basis. The normalization
+uses the same three positive meridian quadrature points as the field
+pairings. A spatially constant `R*Bphi` is a discrete curl-free mode.
+Both cochains default to zero and remain rational through all time stages.
+
+The electric field uses oriented meridian Whitney edge voltages and nodal
+values of `R*Ephi`. The wall has zero tangential electric trace in both
+directions. The toroidal flux rate is the oriented meridian voltage around
+the triangle, positive for a counterclockwise traversal in `(R,Z)`.
+Internal voltages cancel in the sum, preserving net toroidal flux exactly.
+The poloidal flux rate is `-R*Ephi`.
+
+Ampère's volume current is projected into the same constrained electric
+space using the negative adjoint of this Faraday rate and the magnetic
+energy metric. Testing the curl-adjoint load against discrete gradients
+gives zero. The diagnostic reports the weak divergence of the materialized
+current after its mass solve. The volume projection omits a separate wall
+surface current. The electron drift gives
+
+```text
+E = (J × B)/(e n_e) + η J.
+```
+
+The same volume quadrature and basis pair this row with the current,
+so the ideal Hall term does zero discrete work. Ampère and Ohm mass solves
+check their original rows independently. Set `rtol` for the relative
+component of both tests and `ampere_atol` or `ohm_atol` for an absolute
+tolerance in the corresponding generalized source units.
+
+The explicit RK4 step evaluates the coupled field at every stage and
+checks the closing state before publishing. There is no automatic
+stiffness controller. Choose the timestep to resolve the Hall and
+Ohmic dynamics and check time and mesh refinement. The work diagnostic
+reports nonnegative Ohmic heat and two signed defects. One comes from the
+projected mass solves. The other is the difference between magnetic
+energy change and the RK4 integral of magnetic power. Their identity is
+
+```text
+magnetic_energy_change + ohmic_heat = solve_defect + time_defect.
+```
+
+Ohmic heat leaves the field model for a prescribed thermal sink.
+Magnetic, electric and current samples are in `(R, toroidal, Z)` order.
+The electric and current vectors contain the free vertex values
+(`R*Ephi` and `R*Jphi`) followed by the integrals on the listed oriented
+interior edges. Cochains and samples returned by the accessor are detached.
+Multiplying the reported `toroidal_flux_weights` by a constant seeds the
+discrete curl-free toroidal field on the same mesh.
+
+Raw checkpoints and archives use `:toroidal_solid_hall` schema 1. Restore
+matches the mesh, closure, tolerances and boundary policy. It reconstructs
+the latest opening fields, replays all RK4 stages, and checks closing
+cochains, the clock, conserved flux and signed work before publication.
+Restore requires compatible represented mass solves. Runtime qualification
+remains due for manufactured Hall transport, the vacuum harmonic, Ohmic
+decay, meridian mesh refinement, rollback and restart on imported meshes.

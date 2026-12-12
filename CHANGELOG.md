@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Advance axisymmetric Hall induction on generated and imported solid torus
+  meshes with stationary ions. Use paired Faraday and Ampère operators,
+  track Ohmic heat and solver work, and replay the latest RK4 interval.
+
 - Fold implicit Yee midpoint trajectories at PEC contacts, including proper
   momentum. Couple each leg to the current and force solve, account for plate
   impulse, and replay reflected intervals under PEC schemas 5–8.
