@@ -82,7 +82,9 @@ archive_run("solid-axis-run.bin", simulation)
 
 The model owns a common time level for particles and the grounded P1
 potential. It binds the population order, counts, charge, mass, number
-weights and owner storage. The retained velocity phase is radial and axial
+weights and owner storage at initialization. The absorbing policy
+compacts those same owner arrays as markers are collected. The retained
+velocity phase is radial and axial
 velocity plus exact represented specific toroidal angular momentum
 `ell = R*v_phi`. Cartesian owner velocities are materialized from this
 phase with the current toroidal turn. Initialization projects the supplied
@@ -253,6 +255,71 @@ The difference stays in wall rounding. The thermal bath can supply
 energy to the plasma, and the exact stored energy and axial angular
 momentum balances include that exchange.
 
+### Grounded collecting facets
+
+```julia
+collectors = [isodd(i) for i in 1:mesh.poloidal_cells]
+collector = ToroidalSolidElectrostaticPIC(
+    mesh, [ions]; particle_boundary=:absorbing, absorbing_facets=collectors,
+)
+init!(collector)
+step!(collector, 1e-4)
+collection = toroidal_solid_diagnostics(collector).absorption
+```
+
+Omit `absorbing_facets` to collect on every facet. A Boolean mask follows
+canonical poloidal facet order. Each `false` facet reflects specularly.
+The mover orders the first outward contact against all competing facets
+before choosing the response. A reflection traces the remaining time
+with the same exact carried angular momentum. A collector terminates the
+trajectory with no closing kick on that marker. An unresolved corner,
+unrepresentable incidence or exhausted contact budget rejects the step
+without publishing particle, field or wall changes.
+
+The collector stores a contact's original population, slot, ID and tag,
+facet, contact ordinal, elapsed time bracket, rational meridian anchor,
+represented turn, local incident velocity and exact carried angular
+momentum. Surviving markers retain their original order and provenance,
+even across repeated losses. The latest contact ledger is ordered by
+population and original slot. The time bracket describes the current
+represented orbit, including any materialized preceding reflections.
+The shared contact report gives the bounds on the time and position
+materialization. A population may become empty and still has a logical
+owner and an original slot inventory.
+
+A marker of charge `Q` intercepted at fraction `s` along its facet
+adds `Q*(1−s)` and `Q*s` to the two boundary vertices. The solver
+cross-checks these values against full P1 scatter at the contact. The
+reported `weak_charge_transport` satisfies the exact nodal balance
+
+```text
+closing_live_charge − opening_live_charge + collected_charge_increment
+    = integrated_current_paired_with_grad_lambda
+```
+
+For a continuous P1 test function, the right-hand side equals the
+weighted change of its endpoint values along each represented orbit.
+This is the weak integrated current on the scalar charge basis. The
+Poisson step receives live marker charge only. The grounded Dirichlet
+reaction remains a field diagnostic. The accumulated surface load
+records signed charge delivered to ground and does not impose a
+floating surface potential or modify the Poisson boundary data.
+
+For each absorbed marker with weight `w`, species mass `m`, local
+incident velocity `v` and carried `ell`, the collecting facet gains
+mass `w*m`, impulse `w*m*v`, axial angular impulse `w*m*ell` and
+kinetic energy `w*m*|v|²/2`. The signed `wall_work` is minus the
+collected kinetic energy. The difference between the represented contact
+kinetic energy and the carried flight energy goes into wall rounding.
+The exact live-plus-collected axial angular momentum is invariant.
+Collecting-facet receipts exclude specular impulse. All contacts share
+the contact budget and contribute to the wall rounding report.
+Diagnostics give the cumulative facet and nodal loads and mean collected
+charge per revolved facet area. The area equals `τ*(R_a+R_b)*|b−a|/2`
+for the facet's meridian endpoints, with `τ=T(2π)`. The area and density
+views are rounded at grid precision and the squared area is exact.
+Diagnostics reject overflow or a nonzero area or density rounding to zero.
+
 ### Restart
 
 Raw checkpoints and archives bind the represented mesh, species and grounded
@@ -273,9 +340,15 @@ receipts before accepting the restored step.
 Thermal re-emission uses schema 5. It binds the represented temperatures,
 seed and sampler runtime. Restore replays the accepted step from the
 opening field, particles and carried angular momenta, including all draw
-addresses, sampled velocities and facet work. Schemas 1–4 retain their
-existing layouts.
-The default rejection policy continues to use schema 1.
+addresses, sampled velocities and facet work.
+Collection uses schema 6. It binds the facet mask, immutable seed weights,
+original ID and tag inventory, compact opening and closing slot maps,
+exact angular phase, latest contacts and cumulative facet and nodal
+deposits. Restore independently rebuilds both live P1 deposits and replays
+the opening-to-closing transition, including the lost slots and weak
+charge balance. Supply a destination constructed with the original fixed
+population counts, weights and storage types. Restore may resize its
+live arrays to the saved count. Schemas 1–5 keep their existing layouts.
 
 Independent qualification still needs mesh-refined axis and wall manufactured
 solutions, mixed-sign charge and wall-reaction checks, ballistic and
@@ -285,9 +358,14 @@ multiple reflections and endpoint snaps against independent orbit references.
 Passive restitution also needs oblique and repeated-contact impulse, heat,
 stored energy rejection and restart comparisons. Tangential qualification
 includes poloidal-only invariance, both signs of toroidal impulse, competing
-facets and exact restart after repeated contacts. Absorbing wall laws and
-the reciprocal Hall vector and pressure operators remain open.
+facets and exact restart after repeated contacts. The reciprocal Hall
+vector and pressure operators remain open.
 
 Thermal qualification remains open for incident-angle independence of
 the outgoing flux density, signed heating and cooling, repeated-contact
 draw replay, and raw/archive continuation in Float32 and Float64.
+Collection still needs independent ballistic impact and flux comparisons,
+mixed-sign and zero-weight inventories, empty populations, mixed-facet
+and rejected-corner trajectories, and Float32/Float64 raw and archive
+continuation. Secondary emission and collecting/thermal mixed boundaries
+remain open.

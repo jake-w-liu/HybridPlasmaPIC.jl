@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Collect particles on grounded solid toroidal facets, retaining live marker
+  provenance, P1 surface loads, kinetic and angular receipts and latest-step
+  replay in schema 6.
+
 - Add resident paired births to Metal electrostatic PIC with exact cancellation
   for identical paths, separate kinetic supply and device replay (21–22).
 

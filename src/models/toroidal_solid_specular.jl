@@ -326,7 +326,8 @@ function _tse_store_wall_point(mesh::ToroidalSolidGrid{T}, walls, point, face, v
 end
 
 function _tse_specular_drift(
-    mesh::ToroidalSolidGrid{T}, walls, point, vr, vz, ell, h, budget, restitution = nothing,
+    mesh::ToroidalSolidGrid{T}, walls, point, vr, vz, ell, h, budget, restitution = nothing;
+    absorbers = nothing,
 ) where {T}
     Q = _exact_rational
     opening_duration = h
@@ -344,6 +345,21 @@ function _tse_specular_drift(
         root, face = contact
         wall = walls[face]
         nr, nz, _ = wall
+        if absorbers !== nothing && absorbers[face]
+            capture = _tse_absorption_contact(T, mesh, walls, leg, root, face, point, ell)
+            work += capture.rounding
+            time_width = max(time_width, capture.anchor.time_width)
+            position_bound = max(position_bound, capture.anchor.error)
+            omitted = max(omitted, capture.anchor.omitted)
+            absorbed = (;
+                facet = face, ordinal = count, elapsed = opening_duration - h + capture.anchor.time,
+                time_width = capture.anchor.time_width, meridian = capture.anchor.point,
+                turn = capture.turn, velocity = capture.velocity, ell,
+            )
+            return point, vr, vz, (;
+                count, work, time_width, position_bound, omitted, endpoint_snap, ell, absorbed,
+            )
+        end
         if restitution === nothing
             next_r, next_z = _tse_specular_velocity(T, wall, leg, root)
             nr * Q(next_r) + nz * Q(next_z) < 0 ||
