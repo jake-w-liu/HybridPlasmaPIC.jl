@@ -34,7 +34,7 @@ hyperresistivity and conduction keep their own coefficients and heating.
 ## Supported configurations
 
 - Periodic Cartesian CPU grids, Float32/Float64, 1–3D, three velocity
-  components, positive ions in standard `Vector` storage, NGP/CIC/TSC shapes.
+  components, positive ions in standard `Vector` storage, NGP/CIC/TSC/PCS shapes.
 - Electron closures with stored scalar pressure that `CollisionalHybridStepper`
   admits: `EvolvingElectrons`, `TransportElectrons`, `ConductingElectrons`,
   `FieldAlignedConductingElectrons`, `FluxLimitedConductingElectrons`,
@@ -95,11 +95,13 @@ theta_s* = (1-beta_s) theta_s + beta_s theta_e*
 which conserves reservoir energy and does not decrease Maxwellian moment
 entropy.
 
-## CIC/TSC overlap network
+## Thermal overlap network
 
-CIC/TSC use thermal policy 2. Ion thermal frames are periodic floor cells
+CIC, TSC and PCS use thermal policy 2. Ion thermal frames are periodic floor cells
 with `W_f = sum w`, `C_f = 3W_f/2` and one temperature per species and frame.
 The stored shape factors give the incidence `H_fj = sum_(p in f) w_p S_pj`.
+On short axes, multiple stencil terms can reach the same node. Their
+contributions add to a single frame–node edge before the thermal solve.
 The source keeps the actual stored weights and reports the defects
 `F_f = sum_j H_fj - W_f` and `D_j = ne_j V - sum_f q_f H_fj`, which satisfy
 `sum_j ne_j V - sum_f q_f W_f = sum_j D_j + sum_f q_f F_f`.
@@ -137,14 +139,14 @@ against the stored particles and pressure (no RNG draws) and returns a
 detached copy, or `nothing` right after `init!`. It covers the last source
 split only, not whole-run conservation. It includes the coefficient enclosure,
 target, actual reservoirs, momentum/energy defects and bounds, and the
-entropy enclosure. NGP reports per-node `cells`. CIC/TSC reports add
+entropy enclosure. NGP reports per-node `cells`. CIC/TSC/PCS reports add
 `initial_frames`, `incidence`, ordered `edges` (with `beta = (lower, selected,
 upper)`, `cold`, `target`, `electron_target`), `density`, `initial_pressure`,
 `frame_partition` and `charge_defect`.
 
 ## Restart
 
-NGP exchange uses collisional checkpoint schema 2; CIC/TSC uses schema 3. Both
+NGP exchange uses collisional checkpoint schema 2; CIC/TSC/PCS use schema 3. Both
 store the fixed configuration, the source receipt and clock, the full fields,
 pressure, force, particles, timestep and the advanced RNG state; restore does
 not replay the exchange. With `variable_intervals=true` the variable schema 5

@@ -32,7 +32,7 @@ is the accepted field interval. Its input velocities are carried at that
 interval's midpoint. Call `init!` before active stepping.
 
 Supports Float32/Float64, D=1:3, standard Vector particle storage, positive ions,
-NGP/CIC/TSC, ideal massless `IsothermalElectrons`, `EvolvingElectrons` or `CGLElectrons`, and
+NGP/CIC/TSC/PCS, ideal massless `IsothermalElectrons`, `EvolvingElectrons` or `CGLElectrons`, and
 `TransportElectrons`, `ConductingElectrons`, `FieldAlignedConductingElectrons` or
 `FluxLimitedConductingElectrons`, `FieldAlignedFluxLimitedConductingElectrons` or
 `FieldAlignedSpitzerConductingElectrons`
@@ -46,7 +46,7 @@ scalar thermal exchange is admitted. Full anisotropic fields are rolled back and
 persisted under CGL schema 4. The existing force floor and raw-B energy limits
 remain; this composition adds no global conservation or stability theorem.
 Thermal exchange requires grid γ=T(5/3) and actual ne≥nfloor. NGP keeps its
-simultaneous nodal star; CIC/TSC use ordered positive frame/node overlap edges;
+simultaneous nodal star; CIC/TSC/PCS use ordered positive frame/node overlap edges;
 it omits drag and finite electron momentum. Ohmic/hyperresistive heating and
 conduction occur only in the field stages. Transport rolls back its independently
 carried ion force as well as the full E. The ordered populations,
@@ -143,8 +143,8 @@ function _validate_collisional_model(inner::HybridStepper{D,T}) where {D,T}
         _validate_evolving_model(model, T)
     end
     _require_finite_positive_real("nfloor", model.nfloor, T)
-    inner.shape isa Union{NGP,CIC,TSC} ||
-        throw(ArgumentError("CollisionalHybridStepper requires NGP, CIC or TSC"))
+    inner.shape isa Union{NGP,CIC,TSC,PCS} ||
+        throw(ArgumentError("CollisionalHybridStepper requires NGP, CIC, TSC or PCS"))
     return nothing
 end
 

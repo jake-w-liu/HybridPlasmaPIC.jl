@@ -391,7 +391,7 @@ CAP-009 · depends on: [P33](#p33), [P10](#p10), [P14](#p14) · owners: `src/mod
 
 CAP-010/011 · depends on: [P01](#p01), [P02](#p02) · owners: `src/integrators/collisional_hybrid.jl`, `src/electrons/thermal_exchange.jl`, `src/io/collisional_checkpoint.jl`, `src/electrons/field_aligned_conduction.jl`
 
-- **Now:** Serial and pencil collisional wrappers, NGP/CIC/TSC thermal exchange and ideal CGL. [Collisional hybrid](COLLISIONAL_HYBRID.md) · [Collisional CGL](COLLISIONAL_CGL.md)
+- **Now:** Serial and pencil collisional wrappers, NGP/CIC/TSC/PCS thermal exchange and ideal CGL. [Collisional hybrid](COLLISIONAL_HYBRID.md) · [Collisional CGL](COLLISIONAL_CGL.md)
 - **Deliver:** Accept each source and transport family at the integrated head, keeping existing checkpoint schemas and coefficient policies.
 - **Close when:** Independent relaxation, rate and force; energy, momentum and entropy; sparse, cold and mixed-precision limits; exact zero-source reduction; late RNG undo and full continuation.
 

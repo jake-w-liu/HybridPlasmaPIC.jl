@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Serial collisional and antenna hybrid steppers accept `PCS()`.
+  Electron–ion heat exchange binds the cubic stencil and accumulates
+  repeated periodic node contributions before the ordered thermal update.
+
 - Serial `EMPIC` and `EMPIC1D` collections admit `PCS()` under synchronous,
   dividing, persistent and full-time schedules. The cubic controller domain
   records integer knot crossings and binds the shape during replay.

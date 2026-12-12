@@ -25,7 +25,7 @@ conventions. `rng` must be a `Xoshiro` or `MersenneTwister`; the wrapper keeps
 its own copy.
 
 **Admitted scope:** Float32/Float64 grids, standard `Vector` particle storage,
-1–3 spatial dimensions with three velocity components, NGP/CIC/TSC, fixed
+1–3 spatial dimensions with three velocity components, NGP/CIC/TSC/PCS, fixed
 counts/charges/masses, `η = ηH = de2 = 0`, and `electron_ion = nothing`. Scalar
 electron–ion thermal exchange is rejected because CGL has no evolving scalar
 pressure. Fixed steps are the default; `variable_intervals=true` and

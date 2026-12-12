@@ -21,7 +21,7 @@ step!(st, species, h; NB=1)
 ## Scope
 
 - CPU, Float32/Float64, D = 1–3, periodic Fourier grids, positive ions,
-  ordinary `Vector` particle storage, NGP/CIC/TSC.
+  ordinary `Vector` particle storage, NGP/CIC/TSC/PCS.
 - Ideal closures with `eta = etaH = de2 = 0`: `IsothermalElectrons`,
   `EvolvingElectrons` and algebraic `CGLElectrons`
   ([collisional CGL](COLLISIONAL_CGL.md)).
@@ -54,7 +54,7 @@ from `t` to `t+h`:
 2. `collide_coulomb!` over `h` at the new positions with the half-level
    velocities. The ion–ion subflow leaves stored electron pressure unchanged.
 3. With `electron_ion` enabled, the thermal source exchanges ion kinetic
-   energy with stored electron pressure (NGP: nodal star; CIC/TSC: ordered
+   energy with stored electron pressure (NGP: nodal star; CIC/TSC/PCS: ordered
    frame/node overlap edges).
 4. Integer-time moments, Ohm's law and the carried-E recentering are formed
    from the collided velocities, giving E at `t+h`. Transport also refreshes
@@ -200,7 +200,7 @@ resized. Invalid or incompatible payloads are rejected before publication.
 |---|---|
 | 1 | scalar closures, thermal exchange disabled |
 | 2 | NGP thermal exchange |
-| 3 | CIC/TSC thermal exchange |
+| 3 | CIC/TSC/PCS thermal exchange |
 | 4 | CGL |
 | 5 | `variable_intervals=true`, Lie split: the applicable 1–4 payload plus runs of equal intervals, the exact elapsed source time and the last interval receipt |
 | 6 | two-sided split: the schema-5 payload with `source_interval_policy=:field_interval_two_sided_synchronized_v1`, `split_policy` and the work receipts |

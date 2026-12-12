@@ -381,7 +381,7 @@ end
 function _validate_collisional_overlap_checkpoint(s, st::CollisionalHybridStepper{D,T}) where {D,T}
     _electron_ion_record(s, _COLLISIONAL_THERMAL_CHECKPOINT_FIELDS)
     s.schema isa Int && s.schema == 3 ||
-        throw(ArgumentError("CIC/TSC thermal overlap requires collisional schema 3"))
+        throw(ArgumentError("CIC/TSC/PCS thermal overlap requires collisional schema 3"))
     expected = _electron_ion_configuration(st.electron_ion)
     typeof(s.electron_ion) === typeof(expected) && isequal(s.electron_ion, expected) || throw(
         ArgumentError("thermal overlap checkpoint configuration must match the bound destination"),

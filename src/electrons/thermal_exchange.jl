@@ -63,10 +63,10 @@ function _bind_electron_ion(
     species,
 ) where {D,T}
     _evolves_pressure(inner.model.closure) &&
-        inner.shape isa Union{NGP,CIC,TSC} &&
+        inner.shape isa Union{NGP,CIC,TSC,PCS} &&
         iszero(inner.model.de2) || throw(
         ArgumentError(
-            "electron-ion thermal exchange requires stored scalar pressure, NGP/CIC/TSC and de2 = 0",
+            "electron-ion thermal exchange requires stored scalar pressure, NGP/CIC/TSC/PCS and de2 = 0",
         ),
     )
     T <: Union{Float32,Float64} ||
@@ -132,9 +132,10 @@ _electron_ion_configuration(config::_ElectronIonThermalConfig{T,N,NGP}) where {T
 )
 
 _electron_ion_policy(::NGP) = 1
-_electron_ion_policy(::Union{CIC,TSC}) = 2
+_electron_ion_policy(::Union{CIC,TSC,PCS}) = 2
 _electron_ion_shape(::Type{CIC}) = :cic
 _electron_ion_shape(::Type{TSC}) = :tsc
+_electron_ion_shape(::Type{PCS}) = :pcs
 function _electron_ion_configuration(config::_ElectronIonThermalConfig{T,N,S}) where {T,N,S}
     return (
         policy = config.policy,
@@ -169,7 +170,7 @@ function _validate_electron_ion_config(
     precision(T) + 16 <= config.log_bits <= 4096 ||
         throw(ArgumentError("invalid electron-ion entropy precision"))
     _evolves_pressure(inner.model.closure) &&
-        inner.shape isa Union{NGP,CIC,TSC} &&
+        inner.shape isa Union{NGP,CIC,TSC,PCS} &&
         T(inner.model.closure.γ) == T(5 / 3) &&
         iszero(inner.model.de2) ||
         throw(ArgumentError("electron-ion thermal model and shape are fixed"))

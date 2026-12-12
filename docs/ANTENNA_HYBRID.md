@@ -27,7 +27,7 @@ step!(st, ions, 0.001; NB = 2)
 work = antenna_work(st)
 ```
 
-Constructor keywords: `shape` (`NGP`, `CIC` (default) or `TSC`),
+Constructor keywords: `shape` (`NGP`, `CIC` (default), `TSC` or `PCS`),
 `envelope`, `reservoir` and `reservoir_power`.
 
 **Closures.** Ideal `EvolvingElectrons` and the scalar transport closures

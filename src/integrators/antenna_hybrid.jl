@@ -357,7 +357,7 @@ function AntennaHybridStepper(
     T in (Float32, Float64) || throw(ArgumentError("antenna hybrid requires Float32 or Float64"))
     model.closure isa Union{EvolvingElectrons,_ScalarTransportClosure} ||
         throw(ArgumentError("antenna hybrid requires ideal evolving or scalar transport electrons"))
-    shape isa Union{NGP,CIC,TSC} ||
+    shape isa Union{NGP,CIC,TSC,PCS} ||
         throw(ArgumentError("unsupported antenna hybrid particle shape"))
     for a in E_ant
         size(a) == g.n || throw(DimensionMismatch("antenna profile must match the Fourier grid"))
