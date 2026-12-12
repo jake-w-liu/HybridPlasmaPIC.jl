@@ -19,7 +19,8 @@ function _ces_schema(st::_ResidentCUDAElectrostatic)
     base = _ces_schema(st.shape)
     cfg = _ces_coulomb(st.configuration)
     if cfg !== nothing
-        return base + (_ces_cross_channel(cfg) === nothing ? 4 : 6)
+        offset = _ces_cross_channel(cfg) === nothing ? 4 : 6
+        return base + offset + (_ces_stochastic_weights(cfg) ? 4 : 0)
     end
     return base + (_ces_bath(st.configuration) === nothing ? 0 : 2)
 end
@@ -113,8 +114,10 @@ function _ces_host_state(s, st)
                     throw(ArgumentError("CUDA electrostatic Coulomb opening velocity layout differs"))
                 foreach(a -> _ch_host_vector(a, Float64, count), before)
                 _ch_host_supported(before)
-                (iszero(count) || first(ps.weight) > 0 && all(==(first(ps.weight)), ps.weight)) ||
-                    throw(ArgumentError("CUDA electrostatic Coulomb requires equal positive weights"))
+                all(>(0), ps.weight) &&
+                    (_ces_stochastic_weights(cfg) || isempty(ps.weight) ||
+                     all(==(first(ps.weight)), ps.weight)) ||
+                    throw(ArgumentError("CUDA electrostatic Coulomb weights violate the configured policy"))
                 iszero(s.step) && !isequal(before, ps.v) &&
                     throw(ArgumentError("unadvanced CUDA Coulomb opening velocities differ"))
                 append!(arrays, before)
@@ -130,7 +133,7 @@ function _ces_host_state(s, st)
     if cross !== nothing
         a, b = map(i -> s.species[i].weight, cross.species)
         cap = min(length(a), length(b))
-        (iszero(cap) || first(a) == first(b)) ||
+        (_ces_stochastic_weights(cfg) || iszero(cap) || first(a) == first(b)) ||
             throw(ArgumentError("CUDA electrostatic checkpoint lacks a common cross Coulomb weight"))
         source.phase.cross.pair_events <= cap &&
             source.phase.cross.total_pair_events <= Int128(cap) * s.step ||

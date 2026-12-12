@@ -183,7 +183,8 @@ resident Ornstein–Uhlenbeck source after each accepted field step.
 Use `coulomb=(gcoeff=..., u_floor=..., seed=...)` for a same-species elastic
 cell collision stage on equal positive-weight particles. Add
 `cross=(species=(a,b), gcoeff=...)` inside that configuration for one matched
-interspecies channel with a common positive weight.
+interspecies channel with a common positive weight. Use `weight_policy=:stochastic`
+inside `coulomb` to admit positive nonuniform weights for both stages.
 """
 function _CH.cuda_electrostatic_stepper(
     n::Tuple,

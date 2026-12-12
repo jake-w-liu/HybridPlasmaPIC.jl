@@ -1,6 +1,8 @@
 # Independent shuffle and scatter domains, "CUDAESCS" and "CUDAESCA".
 const _CES_COULOMB_SHUFFLE = 0x4355444145534353
 const _CES_COULOMB_SCATTER = 0x4355444145534341
+# "CESW" with the low 32 bits reserved for the ordered species channel.
+const _CES_COULOMB_WEIGHT = 0x4345535700000000
 const _CESCoulombPhase = @NamedTuple{
     transfer::_CESBathPhase,
     pair_events::Int,
@@ -32,6 +34,12 @@ struct _CUDAESCoulombMotion
 end
 
 _ces_coulomb(cfg) = get(cfg, :coulomb, nothing)
+_ces_stochastic_weights(::Nothing) = false
+_ces_stochastic_weights(cfg) = get(cfg, :weight_policy, :equal) === :stochastic
+function _ces_weight_key(cfg, epoch, channel)
+    _ces_stochastic_weights(cfg) || return nothing
+    return _CH._counter_weight_key(cfg.seed, _CES_COULOMB_WEIGHT, epoch, channel)
+end
 _ces_cross_channel(::Nothing) = nothing
 _ces_cross_channel(cfg) = get(cfg, :cross, nothing)
 _ces_coulomb_self_active(cfg, s) = cfg !== nothing && !_ch_zero(cfg.gcdt[s])
@@ -73,8 +81,11 @@ function _ces_coulomb_configuration(settings, dt, species)
     settings === nothing && return nothing
     required = (:gcoeff, :u_floor, :seed)
     settings isa NamedTuple && all(name -> haskey(settings, name), required) &&
-        all(name -> name in (required..., :cross), keys(settings)) ||
-        throw(ArgumentError("CUDA electrostatic coulomb requires gcoeff, u_floor and seed and accepts cross"))
+        all(name -> name in (required..., :cross, :weight_policy), keys(settings)) ||
+        throw(ArgumentError("CUDA electrostatic coulomb requires gcoeff, u_floor and seed, with optional cross and weight_policy"))
+    policy = get(settings, :weight_policy, :equal)
+    policy === :equal || policy === :stochastic ||
+        throw(ArgumentError("CUDA electrostatic Coulomb weight_policy must be :equal or :stochastic"))
     n = length(species)
     n <= _CH._COUNTER_CELL_MAX_SPECIES ||
         throw(ArgumentError("CUDA electrostatic Coulomb supports at most 65535 species"))
@@ -103,6 +114,15 @@ function _ces_coulomb_configuration(settings, dt, species)
         u_floor,
         seed,
     )
+    if policy === :stochastic
+        config = merge(
+            config,
+            (
+                policy = :stochastic_weight_cell_takizuka_abe_seeded_triplets_v1,
+                weight_policy = policy,
+            ),
+        )
+    end
     cross = _ces_coulomb_cross_configuration(get(settings, :cross, nothing), dt, species)
     return cross === nothing ? config : merge(config, (; cross))
 end
@@ -159,22 +179,28 @@ function _ces_validate_coulomb(cfg, phase, step)
     return nothing
 end
 
-function _ces_coulomb_weights!(status, weights, count)
+function _ces_coulomb_weights!(status, weights, stochastic, count)
     p = _ch_index()
     if p <= count
         @inbounds value = weights[p]
         @inbounds reference = weights[1]
-        value == reference && _ch_supported(value) && value > 0 || _ch_flag!(status, 6, p, 0)
+        (stochastic || value == reference) && _ch_supported(value) && value > 0 ||
+            _ch_flag!(status, 6, p, 0)
     end
     return nothing
 end
 
 function _ces_coulomb_admit_weights(st, species, motion)
+    cfg = _ces_coulomb(st.configuration)
+    stochastic = _ces_stochastic_weights(cfg)
     for (ps, candidate) in zip(species, motion)
         candidate.coulomb === nothing && continue
-        _ch_launch!(st, "equal Coulomb weights", _ces_coulomb_weights!, length(ps.weight), ps.weight)
+        _ch_launch!(
+            st, "Coulomb weights", _ces_coulomb_weights!, length(ps.weight), ps.weight, stochastic,
+        )
     end
-    cross = _ces_cross_channel(_ces_coulomb(st.configuration))
+    stochastic && return nothing
+    cross = _ces_cross_channel(cfg)
     cross === nothing || _ces_coulomb_admit_cross_weights(st, species, cross)
     return nothing
 end
@@ -329,6 +355,8 @@ end
 
 @inline function _ces_coulomb_pair!(
     out,
+    weights,
+    weight_key,
     i,
     j,
     amount,
@@ -348,11 +376,17 @@ end
         )
         valid || return false
         _ch_zero(speed) && return true
+        keep_a, keep_b, valid = _CH._counter_weight_accepts(
+            weights[i], weights[j], weight_key, cell, step, event % UInt32,
+        )
+        valid || return false
         kick = map(u -> (speed / 2) * u, change)
-        newa, newb = map(CUDA.add_rn, a, kick), map(CUDA.sub_rn, b, kick)
+        newa = keep_a ? map(CUDA.add_rn, a, kick) : a
+        newb = keep_b ? map(CUDA.sub_rn, b, kick) : b
         all(_ch_supported, (kick..., newa..., newb...)) || return false
         for d = 1:3
-            out[d][i], out[d][j] = newa[d], newb[d]
+            keep_a && (out[d][i] = newa[d])
+            keep_b && (out[d][j] = newb[d])
         end
     end
     return true
@@ -361,6 +395,8 @@ end
 function _ces_coulomb_scatter!(
     status,
     out,
+    weights,
+    weight_key,
     keys,
     offsets,
     amount,
@@ -385,6 +421,8 @@ function _ces_coulomb_scatter!(
                 for (event, (i, j)) in enumerate(((a, b), (b, c), (c, a)))
                     valid = _ces_coulomb_pair!(
                         out,
+                        weights,
+                        weight_key,
                         i,
                         j,
                         amount,
@@ -407,6 +445,8 @@ function _ces_coulomb_scatter!(
                 event = prefix + remainder ÷ 2 + 1
                 valid = _ces_coulomb_pair!(
                     out,
+                    weights,
+                    weight_key,
                     i,
                     j,
                     amount,
@@ -473,9 +513,11 @@ function _ces_coulomb_changes!(st, species, motion, counter_step, epoch; replay 
                 st, "Coulomb cell shuffle", _ces_coulomb_shuffle!, cells,
                 w.keys, w.offsets, w.receipt, shuffle, channel, counter_step,
             )
+            weight_key = _ces_weight_key(cfg, epoch, channel)
             _ch_launch!(
                 st, "Coulomb pair scatter", _ces_coulomb_scatter!, n,
-                w.after, w.keys, w.offsets, cfg.gcdt[s], cfg.u_floor, scatter, channel, counter_step,
+                w.after, ps.weight, weight_key, w.keys, w.offsets, cfg.gcdt[s], cfg.u_floor,
+                scatter, channel, counter_step,
             )
             events, odd = Array(w.receipt)
             pairs += events

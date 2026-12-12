@@ -99,7 +99,7 @@ end
     return kick, _ch_supported(magnitude) && magnitude > 0.0
 end
 
-@inline function _ces_cross_pair_velocities(a, b, fractions, speed, change)
+@inline function _ces_cross_pair_velocities(a, b, fractions, speed, change, keep_a, keep_b)
     fa, ea = _ces_bath_fraction(fractions[1])
     fb, eb = _ces_bath_fraction(fractions[2])
     fs, es = _ces_bath_fraction(speed)
@@ -108,8 +108,8 @@ end
     factor_a = CUDA.mul_rn(fs, fb)
     factor_b = CUDA.mul_rn(fs, fa)
     rows = ntuple(Val(3)) do d
-        ka, oka = _ces_cross_kick(factor_a, es + eb, change[d])
-        kb, okb = _ces_cross_kick(factor_b, es + ea, change[d])
+        ka, oka = keep_a ? _ces_cross_kick(factor_a, es + eb, change[d]) : (0.0, true)
+        kb, okb = keep_b ? _ces_cross_kick(factor_b, es + ea, change[d]) : (0.0, true)
         na = _ch_zero(ka) ? a[d] : CUDA.add_rn(a[d], ka)
         nb = _ch_zero(kb) ? b[d] : CUDA.sub_rn(b[d], kb)
         (na, nb, oka && okb && _ch_supported(na) && _ch_supported(nb))
@@ -118,7 +118,8 @@ end
 end
 
 function _ces_cross_scatter!(
-    status, left, right, scan_left, receipt, fractions, amount, floor_speed, key, channel, step, rows,
+    status, left, right, scan_left, receipt, fractions, amount, floor_speed, key, weight_key,
+    channel, step, rows,
 )
     p = _ch_index()
     if p <= rows
@@ -142,7 +143,16 @@ function _ces_cross_scatter!(
                 return nothing
             end
             _ch_zero(speed) && return nothing
-            na, nb, valid = _ces_cross_pair_velocities(a, b, fractions, speed, change)
+            keep_a, keep_b, valid = _CH._counter_weight_accepts(
+                wa[i], wb[j], weight_key, cell % UInt32, step, (slot + 1) % UInt32,
+            )
+            if !valid
+                _ch_flag!(status, 6, p, 3)
+                return nothing
+            end
+            na, nb, valid = _ces_cross_pair_velocities(
+                a, b, fractions, speed, change, keep_a, keep_b,
+            )
             if !valid
                 _ch_flag!(status, 6, p, 3)
                 return nothing
@@ -172,6 +182,7 @@ function _ces_cross_coulomb_changes!(st, species, motion, cfg, cross, step, epoc
     scatter = _CH._counter_cell_key(cfg.seed, _CES_CROSS_SCATTER, epoch)
     channel = (UInt32(a) << 16) | UInt32(b)
     reverse_channel = (UInt32(b) << 16) | UInt32(a)
+    weight_key = _ces_weight_key(cfg, epoch, channel)
     for (s, count, shuffle_channel) in zip((a, b), counts, (channel, reverse_channel))
         candidate = motion[s]
         work = candidate.coulomb
@@ -195,7 +206,8 @@ function _ces_cross_coulomb_changes!(st, species, motion, cfg, cross, step, epoc
     scan_left = counts[1] <= counts[2]
     _ch_launch!(
         st, "cross Coulomb matched scattering", _ces_cross_scatter!, min(counts...),
-        left, right, scan_left, wa.receipt, cross.fractions, cross.gcdt, cfg.u_floor, scatter, channel, step,
+        left, right, scan_left, wa.receipt, cross.fractions, cross.gcdt, cfg.u_floor,
+        scatter, weight_key, channel, step,
     )
     events = first(Array(wa.receipt))
     delta = (_ces_bath_sum!(st, wa.transfer, receipt), _ces_bath_sum!(st, wb.transfer, receipt))

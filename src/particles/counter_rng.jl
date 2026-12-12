@@ -280,3 +280,72 @@ function Random.randn(rng::_CounterCellRNG, ::Type{T}) where {T<:Union{Float32,F
     value, cursor = _counter_normal(rng.stream, rng.cursor, T)
     return _counter_commit!(rng, value, cursor)
 end
+
+# A weight decision owns its entire (block, event, cell, step) stream. The
+# host packs the channel into the low half of a reserved device family word.
+function _counter_weight_key(seed, domain::UInt64, epoch, channel::UInt32)
+    iszero(domain % UInt32) || throw(ArgumentError("weight key domain overlaps its channel"))
+    return _counter_cell_key(seed, domain | UInt64(channel), epoch)
+end
+
+# Both device owners admit only positive normal weights before scattering.
+# Separate the exponent and the integer mantissa, including its hidden bit.
+@inline function _counter_weight_parts(x::Float32)
+    u = reinterpret(UInt32, x)
+    return u >> 23, (u & 0x007fffff) | 0x00800000
+end
+
+@inline function _counter_weight_parts(x::Float64)
+    u = reinterpret(UInt64, x)
+    return (u >> 52) % UInt32, (u & 0x000fffffffffffff) | 0x0010000000000000
+end
+
+# Take 24 (53) bits, or one bit more for a doubled denominator. The first
+# word is reserved for the exponent test. Metal needs only the UInt32 path.
+@inline _counter_weight_draw(words, ::UInt32, extra) = words[2] >> (UInt32(8) - extra)
+@inline function _counter_weight_draw(words, ::UInt64, extra)
+    bits = (UInt64(words[2]) << 32) | UInt64(words[3])
+    return bits >> (UInt32(11) - extra)
+end
+
+@inline _counter_weight_accepts(a, b, ::Nothing, cell, step, event) = (true, true, true)
+
+@inline function _counter_weight_accepts(
+    a::T,
+    b::T,
+    key::NTuple{2,UInt32},
+    cell::UInt32,
+    step::UInt32,
+    event::UInt32,
+) where {T<:Union{Float32,Float64}}
+    a == b && return true, true, true
+    left = a < b
+    lo, hi = left ? (a, b) : (b, a)
+    elo, mlo = _counter_weight_parts(lo)
+    ehi, mhi = _counter_weight_parts(hi)
+    # lo/hi = 2^(-gap) * mlo/den. A larger low mantissa implies at least
+    # one exponent bit is available to put the integer ratio below one.
+    extra = UInt32(mlo > mhi)
+    gap = ehi - elo - extra
+    den = mhi << extra
+    block = zero(UInt32)
+    while true
+        words = _philox4x32_10((block, event, cell, step), key)
+        take = min(gap, UInt32(32))
+        if !iszero(take) && !iszero(words[1] >> (UInt32(32) - take))
+            return left, !left, true
+        end
+        gap -= take
+        if iszero(gap)
+            draw = _counter_weight_draw(words, den, extra)
+            if draw < den
+                accept = draw < mlo
+                return left || accept, !left || accept, true
+            end
+            # Retry only the integer draw. Repeating the exponent test
+            # would bias unequal pairs with a nonzero exponent gap.
+        end
+        block == typemax(UInt32) && return false, false, false
+        block += UInt32(1)
+    end
+end

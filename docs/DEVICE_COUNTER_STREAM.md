@@ -79,3 +79,22 @@ checkpoints. A Philox restart uses the saved epoch and source count. Actual-rank
 statistics, checkpoint continuation and device execution remain to qualify.
 [ES/EM checkpoint schemas](DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md#checkpoint) ·
 [Hybrid checkpoint schema](DISTRIBUTED_COLLISIONAL_HYBRID.md#restart)
+
+## Marker weight decisions
+
+Resident stochastic Coulomb scattering reserves a separate family with
+the device domain in its high word (`CESW` on CUDA) and the ordered
+species channel in its low word. The four counter words are the block,
+one-based pair event within the cell, cell and accepted step. Rejections
+cannot consume another event's angle or shuffle.
+
+For positive normal weights, split each IEEE value into its integer
+mantissa and exponent. Write the smaller-to-larger ratio as
+`2^(-gap) * m_lo / den`. If the lower weight has the larger mantissa,
+double the denominator and reduce the exponent gap by one. Test the
+required zero bits in groups of at most 32 using the first Philox word.
+Then use fresh bits from the second word (and third for Float64) for
+an integer uniform draw below `den`. Reject out-of-range integers and
+repeat just the integer draw. The heavier update is accepted when the
+integer is below `m_lo`. This avoids rounding a tiny probability to zero.
+Exhaustion rejects the candidate before the counter would wrap.

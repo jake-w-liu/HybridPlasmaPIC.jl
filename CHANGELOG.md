@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Support unequal positive marker weights for CUDA electrostatic
+  Coulomb pairs, odd triplets and matched interspecies collisions. Draw
+  the heavier marker's acceptance from the represented weight ratio.
+
 - Apply grid-resolved prescribed electron heating in implicit hybrid
   solves. Limit delivery to a shared energy budget while retaining the
   spatial profile through partial depletion and restart.

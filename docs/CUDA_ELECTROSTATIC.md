@@ -122,7 +122,7 @@ species.
 Set `coulomb=(gcoeff=1e-4, u_floor=1e-3, seed=0x42)` to scatter each
 enabled population after the final electric kick. Supply a scalar
 `gcoeff` or a tuple in population order. Zero coefficients leave those
-populations inactive. Each enabled population requires uniform, positive
+self stages inactive. By default each enabled population requires uniform, positive
 marker weights and its single bound mass. The collision stage keeps particle
 positions and counts fixed, so the closing charge and electric field stay in
 their accepted phase.
@@ -153,7 +153,7 @@ designated populations. Give the two indices in ascending population order.
 The cross coefficient is a separate, positive prescribed rate prefactor for
 a matched pair. It includes any physical charge, reduced mass, and density
 normalization chosen for the run. Both populations must have nonzero charge
-and share the same uniform positive macro-weight. Their physical masses and
+and by default share the same uniform positive macro-weight. Their physical masses and
 signed charges may differ. To enable only cross scattering, set the outer
 `gcoeff=0.0`.
 
@@ -182,8 +182,28 @@ and each population's signed last, opening and accumulated work and momentum
 in that order. The outer rounded receipt describes the self stage. The
 exact last diagnostic reductions cover both stages together. Cross scattering
 keeps positions and particle metadata fixed. Native failures reject the
-whole candidate, including its signed receipts and accepted step. Unequal
-macro-weights and composition with the OU bath remain outside this scope.
+whole candidate, including its signed receipts and accepted step. The OU
+bath remains a separate source choice.
+
+### Unequal marker weights
+
+Use `weight_policy=:stochastic` inside `coulomb` for positive normal
+weights that vary within or between populations. The default `:equal`
+keeps the earlier admission rules and checkpoint format.
+
+For each event, including each sequential triplet kick, the lighter
+marker takes its full physical velocity update. The heavier marker takes
+its update with probability `min(w_a,w_b)/max(w_a,w_b)`. A rejected
+marker keeps its pre-event bits. Equal weights update both markers.
+The angular coefficient is still the prescribed rate for a matched pair.
+The acceptance rule changes the effective per-marker rate.
+
+The expected weight receiving each partner's update is the smaller
+weight. Ideal weighted energy and momentum therefore balance in
+expectation. A single unequal-weight event can have a nonzero defect.
+Counts include all attempts. The signed work and momentum receipts use
+only the velocities that were stored. A separate [Philox domain](DEVICE_COUNTER_STREAM.md#marker-weight-decisions)
+isolates acceptance draws from the permutation and angle.
 
 ## Admission and publication
 
@@ -225,7 +245,8 @@ same ordinary host payload. Bare CIC uses schema 1 and bare TSC uses schema 2.
 The velocity bath adds the configured coefficients, Philox seed and
 accepted epoch and energy and momentum ledger in schemas 3 (CIC) and 4 (TSC).
 The self Coulomb stage uses schemas 5 and 6. Schemas 7 and 8 add the cross
-policy and separate per-population receipts. A collision checkpoint carries
+policy and separate per-population receipts. Stochastic weights use 9 and
+10 for self only, or 11 and 12 with a cross channel. A collision checkpoint carries
 the pre-collision velocities and latest event and transfer history. Restore
 rebuilds the latest permutations and replays the configured stages on the
 device, checking accepted velocities and each stage's signed receipts.
@@ -255,4 +276,5 @@ energy and impulse defects, weak/strong angular statistics, rollback, and
 same-runtime raw/archive continuation.
 The cross channel also needs qualification of unequal occupancy and physical
 masses, common-weight rejection, signed exchanges between populations, and
-replay with self scattering active.
+replay with self scattering active. Stochastic weights also require acceptance
+frequency, conditional conservation and interrupted-run replay checks.
