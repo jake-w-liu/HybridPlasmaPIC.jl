@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Add axial isothermal current inertia to serial Open Hall. The SBP solve
+  retains ideal tangential traces and records current energy and signed face
+  work. Checkpoints replay the latest field step (schema offset 8192).
+
 - Grow matched electrostatic pairs on MPI/CUDA slabs from a finite global
   reservoir. Route birth ordinals to owners and replay the latest batch across
   layout changes (schemas 13–16).

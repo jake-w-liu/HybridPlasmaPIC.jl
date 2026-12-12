@@ -65,15 +65,20 @@ end
 
 function _open_hall_complete_fields!(st::OpenHallHybrid, f::HybridFields)
     w = st.work.hall
-    # Init/endpoint/force need the completed local field, not a differentiated
-    # source certificate. The RHS separately retains its canonical risk reject.
+    # Only inertial completion differentiates the represented electric field
+    # to check the interior current response.
     pressure = st.thermal === nothing ? nothing : f.pe
     planar_pressure = _open_hall_planar_donor(st) !== nothing
     donor = _open_hall_multidim_donor(st)
     donor_gradient = donor === nothing ? nothing : _open_hall_donor_gradient(donor.graph, pressure)
-    _mixed_hall_electric!(
-        f.B, f.n, f.ui, st.model, st.op, w; pressure, planar_pressure, donor_gradient,
+    risk = _mixed_hall_electric!(
+        f.B, f.n, f.ui, _open_hall_ideal_model(st), st.op, w;
+        pressure, planar_pressure, donor_gradient,
     )
+    inertia = _open_hall_inertia(st)
+    inertia !== nothing && risk &&
+        throw(ArgumentError("open Hall inertial completion needs a materializable ideal source"))
+    _open_hall_complete_inertia!(st, w.E, inertia)
     copyto!(f.pe, w.pe)
     copyto!(f.ninv, w.ninv)
     for (out, input) in ((f.E, w.E), (f.J, w.J), (f.gradp, w.gradp), (f.lapJ, w.lapJ))

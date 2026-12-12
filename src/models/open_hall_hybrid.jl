@@ -165,11 +165,12 @@ struct _OpenHallControls{T,P}
     projection::P
 end
 
-mutable struct _OpenHallWorkspace{D,T,H,P}
+mutable struct _OpenHallWorkspace{D,T,H,P,I}
     endpoint::HybridFields{D,T}
     force::HybridFields{D,T}
     hall::H
     projection::P
+    inertia::I
     base::NTuple{3,Array{T,D}}
     coarse::NTuple{3,Array{T,D}}
     half::NTuple{3,Array{T,D}}
@@ -1047,6 +1048,8 @@ struct _OpenHallRetry <: Exception
     detail::Any
 end
 
+include("open_hall_current_inertia.jl")
+
 function _open_hall_limit(name, value)
     value isa Integer && 0 <= value <= typemax(Int) ||
         throw(ArgumentError("$name must be a nonnegative Int-sized integer"))
@@ -1130,8 +1133,9 @@ function _open_hall_physics(model::HybridModel, ::Type{T}) where {T}
     else
         throw(ArgumentError("open Hall requires grid-precision isothermal or evolving electrons"))
     end
-    all(_particle_stored_zero, (model.η, model.ηH, model.de2)) ||
-        throw(ArgumentError("open Hall requires original eta=etaH=de2=0"))
+    all(_particle_stored_zero, (model.η, model.ηH)) ||
+        throw(ArgumentError("open Hall requires original eta=etaH=0"))
+    _open_hall_inertia_coefficient(model, T)
     return _require_finite_positive_real("open Hall nfloor", model.nfloor, T)
 end
 
@@ -1156,6 +1160,7 @@ function _open_hall_work_arrays(w::_OpenHallWorkspace)
         _open_hall_field_arrays(w.force)...,
         _mixed_hall_arrays(w.hall)...,
         _mixed_projection_arrays(w.projection)...,
+        _open_hall_inertia_arrays(w.inertia)...,
         w.base...,
         w.coarse...,
         w.half...,
@@ -1195,6 +1200,7 @@ function _open_hall_owned_arrays(st::OpenHallHybrid)
         _open_hall_planar_heat_arrays(_open_hall_conduction_history(_open_hall_conduction(st)))...,
         _open_hall_thermostat_arrays(_open_hall_thermostat(st))...,
         _open_hall_planar_arrays(_open_hall_donor_witness(st))...,
+        _open_hall_inertia_witness_arrays(_open_hall_inertia_witness(st))...,
         _open_hall_donor_graph_arrays(_open_hall_multidim_donor(st))...,
         _mixed_operator_arrays(st.op)...,
         _collisional_rng_buffers(st.rng)...,
@@ -1255,6 +1261,16 @@ function _open_hall_configuration(
             ),
         )
     end
+    if !_particle_stored_zero(model.de2)
+        config = merge(
+            config,
+            (
+                electron_inertia_policy = _OPEN_HALL_INERTIA_POLICY,
+                inertia_coefficient = _open_hall_inertia_coefficient(model, eltype(op.temp)),
+                report_policy = :fixed_log_interval_current_inertia_signed_work_v1,
+            ),
+        )
+    end
     thermal === nothing && return config
     return merge(
         config,
@@ -1272,6 +1288,16 @@ end
 function _open_hall_bound_configuration(st::OpenHallHybrid{D,T}) where {D,T}
     _mixed_storage(st.op)
     _open_hall_physics(st.model, T)
+    inertia = _open_hall_inertia(st)
+    coefficient = _open_hall_inertia_coefficient(st.model, T)
+    if iszero(coefficient)
+        inertia === nothing || throw(ArgumentError("open Hall inertia workspace needs a positive coefficient"))
+    else
+        inertia isa _OpenHallCurrentInertia &&
+            isequal(inertia.coefficient, coefficient) &&
+            all(isone, Base.tail(st.op.n)) && all(iszero, st.sat_speeds) ||
+            throw(ArgumentError("open Hall current-inertia workspace or boundary policy changed"))
+    end
     (st.thermal === nothing) == (st.model.closure isa IsothermalElectrons{T}) ||
         throw(ArgumentError("open Hall thermal storage must match its electron closure"))
     c = st.controls
@@ -1349,6 +1375,7 @@ function _open_hall_storage(st::OpenHallHybrid{D,T}; rng_metadata = true) where 
         end
     end
     _mixed_projection_storage(st.work.projection, st.op)
+    _open_hall_inertia_storage(st.work.inertia, st.op)
     st.work.hall.n == st.op.n ||
         throw(DimensionMismatch("open Hall electric workspace shape changed"))
     for a in (
@@ -1521,6 +1548,8 @@ function _open_hall_phase_values(
 end
 
 function _open_hall_direct_state(st, B)
+    (_open_hall_inertia(st) === nothing || all(iszero, B[1])) ||
+        throw(ArgumentError("open Hall current inertia requires identically zero longitudinal B"))
     c = st.controls.projection
     source = _exact_rational(_mixed_vector_maxabs(B))
     result =
@@ -1562,6 +1591,7 @@ function _open_hall_boundary(st::OpenHallHybrid, species = st.owners; differenti
     )
     _open_hall_fields(st, st.fields)
     _open_hall_validate_donor_witness(st, _open_hall_donor_witness(st), st.step[])
+    _open_hall_validate_inertia_witness(st, _open_hall_inertia_witness(st), st.step[])
     if st.thermal !== nothing
         _open_hall_validate_thermal_history(
             st,
@@ -2087,6 +2117,7 @@ function _open_hall_commit!(
     bath_history = nothing,
     thermostat_history = nothing,
     planar_witness = nothing,
+    inertia_witness = nothing,
 )
     for s in eachindex(st.owners)
         _publish_particle_replacement!(st.owners[s], prepared[s])
@@ -2121,6 +2152,8 @@ function _open_hall_commit!(
     thermostat === nothing || (thermostat.history[] = thermostat_history)
     donor_ref = _open_hall_donor_ref(_open_hall_pressure_policy(st))
     donor_ref === nothing || (donor_ref[] = planar_witness)
+    inertia = _open_hall_inertia(st)
+    inertia === nothing || (inertia.witness[] = inertia_witness)
     st.last_dt[] = last_dt
     st.time[] = time
     st.step[] = step
@@ -2128,7 +2161,7 @@ function _open_hall_commit!(
     return st
 end
 
-function _open_hall_workspace(op::MixedShockOperators{D,T}) where {D,T}
+function _open_hall_workspace(op::MixedShockOperators{D,T}, inertia) where {D,T}
     A() = zeros(T, op.n)
     V() = (A(), A(), A())
     return _OpenHallWorkspace(
@@ -2136,6 +2169,7 @@ function _open_hall_workspace(op::MixedShockOperators{D,T}) where {D,T}
         HybridFields{D,T}(op.n),
         MixedHallWorkspace(op),
         MixedHallProjectionWorkspace(op),
+        inertia,
         V(),
         V(),
         V(),
@@ -2170,7 +2204,11 @@ CIC, TSC and PCS fold the normal stencil on the endpoint nodes.
 absorption fraction for each x face. A reflecting face requires zero
 represented injection. The contact limit bounds repeated partial trajectories.
 Magnetic and electron thermal conditions have independent settings.
-Isothermal electrons are the default closure. With `EvolvingElectrons`, seed
+Isothermal electrons are the default closure. On singleton transverse axes,
+positive `HybridModel.de2` adds constant current inertia with zero magnetic
+SAT and identically zero `Bx`. The axial SBP solve retains the ideal tangential
+electric trace on each x face. See the Open Hall guide for work and replay.
+With `EvolvingElectrons`, seed
 positive stored pressure and supply both electron inlet pressures for the
 default RK pressure policy. With `electron_pressure_transport=:planar_donor`,
 nonnegative stored and inlet pressures are supported on a grid with singleton
@@ -2289,6 +2327,7 @@ function OpenHallHybrid(
     length(sources) == length(species) && all(s -> s isa NTuple{2,OpenHallReservoir{T}}, sources) ||
         throw(ArgumentError("open Hall requires one fixed same-precision source pair per species"))
     _open_hall_sat_parameters(T, targets, sat_speeds)
+    inertia = _open_hall_make_inertia(op, physics, sat_speeds)
     length(namespaces) == length(species) ||
         throw(DimensionMismatch("open Hall namespace count differs"))
     ids = UInt64[_particle_species(s) for s in namespaces]
@@ -2401,7 +2440,7 @@ function OpenHallHybrid(
             Ref(0),
             Ref(zero(T)),
             nothing,
-            _open_hall_workspace(op),
+            _open_hall_workspace(op, inertia),
             thermal,
             walls,
             nothing,
@@ -2470,9 +2509,21 @@ function _open_hall_project_field!(st, out, B)
         err isa MixedHallProjectionError || rethrow()
         throw(_OpenHallRetry(:projection, err))
     end
+    _open_hall_require_inertial_projection(st, out, B)
     _open_hall_projection_metrics!(w, result; field = true)
     return nothing
 end
+
+function _open_hall_stage_projection!(st, out, raw)
+    if _open_hall_inertia(st) !== nothing
+        _open_hall_project_field!(st, out, raw)
+        return zero(_OpenHallQ)
+    end
+    before = _open_hall_magnetic(raw, st.op)
+    _open_hall_project_field!(st, out, raw)
+    return _open_hall_magnetic(out, st.op) - before
+end
+
 function _open_hall_project_rate!(st, out, rate, B)
     c, w = st.controls.projection, st.work
     w.rate_projections += 1
@@ -2495,6 +2546,7 @@ function _open_hall_project_rate!(st, out, rate, B)
         err isa MixedHallProjectionError || rethrow()
         throw(_OpenHallRetry(:projection, err))
     end
+    _open_hall_require_inertial_projection(st, out, rate)
     _open_hall_projection_metrics!(w, result; field = false)
     return nothing
 end
@@ -3452,35 +3504,46 @@ function _open_hall_rate!(
     w, op = st.work, st.op
     w.rhs_evaluations += 1
     planar_pressure = _open_hall_planar_donor(st) !== nothing
-    result = mixed_hall_rhs!(
-        w.combined, B, n, ui, st.model, op, w.hall; pressure, planar_pressure, donor_gradient,
-    )
+    inertia = _open_hall_inertia(st)
+    raw = if inertia === nothing
+        result = mixed_hall_rhs!(
+            w.combined, B, n, ui, st.model, op, w.hall; pressure, planar_pressure, donor_gradient,
+        )
+        result.budget
+    else
+        _open_hall_inertial_raw_rate!(st, inertia, B, n, ui)
+    end
     thermal =
         _open_hall_pressure_rate!(st, pressure_rate, pressure, n, ui, B, source_time, bath_energy)
-    for a in w.sat
-        fill!(a, zero(T))
+    sat, assembled = if inertia === nothing
+        for a in w.sat
+            fill!(a, zero(T))
+        end
+        for side = 1:2, I in CartesianIndices(Base.tail(op.n)), c = 2:3
+            ix = side == 1 ? 1 : op.n[1]
+            index = CartesianIndex((ix, Tuple(I)...))
+            _, value = _open_hall_sat_row(
+                B[c][index],
+                st.targets[side][c-1],
+                st.sat_speeds[side],
+                op.sbp.H[ix],
+            )
+            w.sat[c][index] = value
+        end
+        foreach(a -> _mixed_finite(a, "open Hall materialized SAT"), w.sat)
+        for c = 1:3, I in CartesianIndices(w.raw[c])
+            w.raw[c][I] = _open_hall_sat_assemble(w.combined[c][I], w.sat[c][I])
+        end
+        foreach(a -> _mixed_finite(a, "open Hall materialized combined rate"), w.raw)
+        _open_hall_power(B, w.sat, op), _open_hall_power(B, w.raw, op)
+    else
+        # The axial inertial branch admits zero SAT and checks that projection
+        # preserves the Faraday rows, so all three stage powers agree.
+        foreach(copyto!, w.raw, w.combined)
+        zero(_OpenHallQ), raw.magnetic_power
     end
-    for side = 1:2, I in CartesianIndices(Base.tail(op.n)), c = 2:3
-        ix = side == 1 ? 1 : op.n[1]
-        index = CartesianIndex((ix, Tuple(I)...))
-        _, value = _open_hall_sat_row(
-            B[c][index],
-            st.targets[side][c-1],
-            st.sat_speeds[side],
-            op.sbp.H[ix],
-        )
-        w.sat[c][index] = value
-    end
-    foreach(a -> _mixed_finite(a, "open Hall materialized SAT"), w.sat)
-    for c = 1:3, I in CartesianIndices(w.raw[c])
-        w.raw[c][I] = _open_hall_sat_assemble(w.combined[c][I], w.sat[c][I])
-    end
-    foreach(a -> _mixed_finite(a, "open Hall materialized combined rate"), w.raw)
-    raw = result.budget
-    sat = _open_hall_power(B, w.sat, op)
-    assembled = _open_hall_power(B, w.raw, op)
     _open_hall_project_rate!(st, out, w.raw, B)
-    projected = _open_hall_power(B, out, op)
+    projected = inertia === nothing ? _open_hall_power(B, out, op) : assembled
     return (
         raw = raw.magnetic_power,
         current = raw.current_work,
@@ -3491,6 +3554,7 @@ function _open_hall_rate!(
         projection = projected - assembled,
         total = projected,
         thermal = thermal,
+        inertia = get(raw, :inertia, nothing),
     )
 end
 
@@ -3554,27 +3618,21 @@ function _open_hall_rk4!(
     stage_energy = zero(_OpenHallQ)
     _open_hall_affine!(w.raw, input, h, 2, (k[1],), (1,))
     _open_hall_pressure_affine!(pstage, pressure_in, h, 2, (rates[1],), (1,))
-    before = _open_hall_magnetic(w.raw, op)
-    _open_hall_project_field!(st, w.stage, w.raw)
-    stage_energy += _open_hall_magnetic(w.stage, op) - before
+    stage_energy += _open_hall_stage_projection!(st, w.stage, w.raw)
     bath_second =
         bath_opening === nothing ? nothing :
         _open_hall_advance_bath(bath_opening, p1.thermal.bath, half_duration)
     p2 = _open_hall_rate!(st, k[2], w.stage, n, ui, stage_pressure, rates[2], midpoint, bath_second)
     _open_hall_affine!(w.raw, input, h, 2, (k[2],), (1,))
     _open_hall_pressure_affine!(pstage, pressure_in, h, 2, (rates[2],), (1,))
-    before = _open_hall_magnetic(w.raw, op)
-    _open_hall_project_field!(st, w.stage, w.raw)
-    stage_energy += _open_hall_magnetic(w.stage, op) - before
+    stage_energy += _open_hall_stage_projection!(st, w.stage, w.raw)
     bath_third =
         bath_opening === nothing ? nothing :
         _open_hall_advance_bath(bath_opening, p2.thermal.bath, half_duration)
     p3 = _open_hall_rate!(st, k[3], w.stage, n, ui, stage_pressure, rates[3], midpoint, bath_third)
     _open_hall_affine!(w.raw, input, h, 1, (k[3],), (1,))
     _open_hall_pressure_affine!(pstage, pressure_in, h, 1, (rates[3],), (1,))
-    before = _open_hall_magnetic(w.raw, op)
-    _open_hall_project_field!(st, w.stage, w.raw)
-    stage_energy += _open_hall_magnetic(w.stage, op) - before
+    stage_energy += _open_hall_stage_projection!(st, w.stage, w.raw)
     bath_fourth =
         bath_opening === nothing ? nothing :
         _open_hall_advance_bath(bath_opening, p3.thermal.bath, duration)
@@ -3585,10 +3643,10 @@ function _open_hall_rk4!(
     else
         _open_hall_pressure_affine!(pressure_out, pressure_in, h, 6, rates, (1, 2, 2, 1))
     end
-    raw_final = _open_hall_magnetic(w.raw, op)
-    initial = _open_hall_magnetic(input, op)
+    raw_final = _open_hall_weighted_field_energy(st, w.raw)
+    initial = _open_hall_weighted_field_energy(st, input)
     _open_hall_project_field!(st, out, w.raw)
-    final = _open_hall_magnetic(out, op)
+    final = _open_hall_inertia(st) === nothing ? _open_hall_magnetic(out, op) : raw_final
     coefficients = (duration / 6, duration / 3, duration / 3, duration / 6)
     powers = (p1, p2, p3, p4)
     integral(name) = sum(coefficients[i] * getproperty(powers[i], name) for i = 1:4)
@@ -3635,7 +3693,8 @@ function _open_hall_rk4!(
     conduction =
         pressure_in === nothing ? nothing :
         _open_hall_conduction_integral(map(p -> p.conduction, thermal_powers), coefficients)
-    return (; field = ledger, thermal = heat, conduction, bath, bath_energy, thermostat)
+    inertia = _open_hall_inertia_quadrature(powers, coefficients)
+    return (; field = ledger, thermal = heat, conduction, bath, bath_energy, thermostat, inertia)
 end
 
 function _open_hall_bath_pressure_scales(st, bath, energies, opening_density = st.fields.n)
@@ -3911,6 +3970,7 @@ function _open_hall_field_flow!(st, h)
         ledger = _OpenHallFieldLedger()
         heat = thermal === nothing ? nothing : _OpenHallThermalLedger()
         donor_work = multidim === nothing ? nothing : _open_hall_donor_work_zero()
+        inertia_work = _open_hall_inertia(st) === nothing ? nothing : _open_hall_inertia_zero_work()
         conduction_receipt =
             conduction === nothing ? nothing : _open_hall_empty_conduction(conduction, st.op)
         bath_receipt = bath === nothing ? nothing : _open_hall_empty_bath(bath)
@@ -3970,6 +4030,9 @@ function _open_hall_field_flow!(st, h)
                     pressure_work = _open_hall_donor_work_add(
                         get(first, :pressure_work, nothing), get(second, :pressure_work, nothing),
                     ),
+                    inertia = _open_hall_inertia_add(
+                        get(first, :inertia, nothing), get(second, :inertia, nothing),
+                    ),
                     conduction = _open_hall_conduction_add(first.conduction, second.conduction),
                     bath = _open_hall_bath_add(first.bath, second.bath),
                     thermostat = _open_hall_thermostat_add(first.thermostat, second.thermostat),
@@ -4019,6 +4082,7 @@ function _open_hall_field_flow!(st, h)
             end
             ledger = _open_hall_field_add(ledger, trial.field)
             donor_work = _open_hall_donor_work_add(donor_work, trial.pressure_work)
+            inertia_work = _open_hall_inertia_add(inertia_work, trial.inertia)
             conduction_receipt = _open_hall_conduction_add(conduction_receipt, trial.conduction)
             bath_receipt = _open_hall_bath_add(bath_receipt, trial.bath)
             thermostat_receipt = _open_hall_thermostat_add(thermostat_receipt, trial.thermostat)
@@ -4036,6 +4100,7 @@ function _open_hall_field_flow!(st, h)
             pressure = pressure.base,
             thermal = heat,
             pressure_work = donor_work,
+            inertia = inertia_work,
             pressure_error = pressure_error,
             pressure_tolerance = pressure_tolerance,
             conduction = conduction_receipt,
@@ -4234,6 +4299,17 @@ function step!(st::OpenHallHybrid{D,T}, species::AbstractVector, dt::Real) where
             nothing
         end
         _open_hall_validate_donor_witness(st, planar_witness, next_step)
+        inertia_witness = if field.inertia === nothing
+            nothing
+        else
+            (
+                opening_magnetic = map(copy, st.fields.B),
+                opening_density = copy(st.fields.n),
+                opening_velocity = map(copy, st.fields.ui),
+                work = field.inertia,
+            )
+        end
+        _open_hall_validate_inertia_witness(st, inertia_witness, next_step)
         force, endpoint = st.work.force, st.work.endpoint
         _copy_hybrid_fields!(force, st.fields)
         for c = 1:3
@@ -4440,6 +4516,7 @@ function step!(st::OpenHallHybrid{D,T}, species::AbstractVector, dt::Real) where
             bath_history,
             thermostat_history,
             planar_witness,
+            inertia_witness,
         )
     finally
         st.busy = false

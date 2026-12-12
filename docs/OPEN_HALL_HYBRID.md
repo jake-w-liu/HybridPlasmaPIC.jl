@@ -10,7 +10,9 @@ Jx and divergence pass configured residual gates; they are not exact operator
 identities. The model supplies full nonlinear Hall and pressure induction and
 is separate from the reduced `PerpShock`.
 
-Electrons are isothermal by default. With `EvolvingElectrons`, the model
+Electrons are isothermal by default. The [axial current-inertia policy](#axial-electron-current-inertia)
+adds the leading constant-coefficient inertia term on singleton transverse
+grids. With `EvolvingElectrons`, the model
 advances a scalar pressure with optional interior conduction and Robin or
 prescribed heat at each face; see
 [evolving electron pressure](OPEN_HALL_EVOLVING_PRESSURE.md). The MPI pencil
@@ -30,7 +32,8 @@ model = OpenHallHybrid(op, physics, species, sources;
 
 - `op`: a `MixedShockOperators(n, L)` of the grid precision `T`.
 - `physics`: `HybridModel` with `IsothermalElectrons` or `EvolvingElectrons`
-  (γ > 1), original `η = ηH = de2 = 0` and a positive `nfloor`.
+  (γ > 1), original `η = ηH = 0` and a positive `nfloor`. The default
+  `de2 = 0` is massless. Positive `de2` uses the axial isothermal policy.
 - `species`: 1 to 65536 ordinary `Vector`-backed `ParticleSet`s of precision `T`.
   Charges, masses and population order stay fixed.
 - `sources[s] = (left, right)`: a pair of `OpenHallReservoir{T}` records. Each
@@ -102,6 +105,68 @@ counts as both and consumes its ID; IDs are never reused.
 Moments divide the exact shape-weighted charge and momentum by
 `H[ix] * prod(dx_transverse)`. Every node needs finite n, momentum and ui and
 `n >= nfloor`; there is no clipping.
+
+## Axial electron current inertia
+
+Set `HybridModel(IsothermalElectrons(Te); de2=...)` with a positive resolved
+coefficient in grid precision. Use a D2 or D3 mixed grid with singleton
+transverse axes, stored `Bx = 0` at every node, and
+`sat_speeds = (zero(T), zero(T))` in the grid precision `T`.
+Magnetic targets still seed the default field.
+The ion face laws and particle reservoirs retain their own settings.
+
+This policy uses a constant reference electron inertial length squared.
+With the longitudinal closure and the Hall force in the ideal Ohm field
+`E₀`, it keeps the term `de2 ∂t J` on the interior tangential rows.
+Let `D` be the same one-sided/centered SBP derivative used by curl and
+`H` its diagonal norm. Faraday gives `∂t Jₜ = D² Eₜ`, so the actual
+electric solve is
+
+```text
+(I - de2 D²) Eₜ = E₀,ₜ  at the interior x nodes
+Eₜ = E₀,ₜ               at both x faces
+Ex = E₀,x               at every node
+```
+
+The face condition supplies the ideal tangential electric trace and leaves
+a current-energy reaction at the two boundary rows. Multiplying the
+interior rows by `H` makes their matrix the principal interior block of
+`H + de2 Dᵀ H D`, which is positive definite. The two parity chains of its
+interior stencil share one cached exact factorization for both components.
+The solved field is rounded once per interior node. Completion and the
+stage RHS check the represented interior residual using the projection
+relative and absolute tolerances. The final Faraday rate uses that electric
+field. Axial field and rate projections must preserve the represented
+transverse rows and retain zero longitudinal field or rate.
+
+The model uses the same solve at each RK stage and when completing the
+integer-time electric field for the ion kick and the accepted endpoint.
+The active field energy is `∫ (|B|² + de2 |J|²)/2` with the existing SBP
+weights. The signed outward inertia work rate at each face node is
+`-de2 * V_face * J⋅∂t J`, where `V_face` includes the half axial SBP
+weight and the transverse face area. Adding this to the electromagnetic
+Poynting term pairs the active field power with `∫ J⋅E₀`. The exact
+stored-field ledger includes the remaining differentiated and time-integration
+defects.
+
+`open_hall_diagnostics(model).electron_inertia` reports the current
+energy and the latest signed change, per-face outward inertia work,
+electromagnetic Poynting work and worst accepted represented equation
+residual. With inertia active, the existing field ledger's
+`delta_magnetic` carries the extended field energy change, and
+`outward_poynting` carries both boundary terms. The top-level
+`magnetic` diagnostic remains the ordinary magnetic energy.
+
+Checkpoint and archive records bind the coefficient and trace policy.
+Their latest witness stores the opening B and frozen density and ion
+velocity, along with the two face receipts. Restore replays the accepted
+coarse/fine field segments, checks the magnetic endpoint and signed work,
+and verifies the completed electric field and total endpoint energy before
+publishing. The inertia policy adds 8192 to the corresponding
+isothermal payload schema. It covers axial reference current inertia.
+A density-dependent inertia coefficient, the convective electron momentum
+terms, transverse magnetic structure, and magnetic SAT forcing require
+additional boundary and work equations.
 
 ## Stationary ion walls
 
@@ -218,7 +283,7 @@ The payload schema depends on the shape and thermal policy
 | Multidimensional donor pressure with finite-capacity Robin faces and positive-stencil tensor diffusion | 1557 | 1558 |
 
 PCS adds 2048 to the corresponding CIC schema, preserving all wall and thermal
-policy offsets. Cubic deposition, gather and restart await qualification.
+policy offsets. The axial current-inertia policy adds 8192. Cubic deposition, gather and restart await qualification.
 
 When policies combine, a finite-capacity bath takes precedence, followed by
 flux-limited conduction, relaxing Robin, affine heat, aligned conduction,

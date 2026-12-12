@@ -23,13 +23,13 @@ function _open_hall_energy_interval(st, f, species)
     if st.thermal !== nothing
         energy =
             _kinetic_energy_rational(species) +
-            _open_hall_magnetic(f.B, st.op) +
+            _open_hall_weighted_field_energy(st, f.B) +
             _open_hall_electron_internal(st, f.pe)
         return energy, energy
     end
     terms = _open_hall_electron_terms(st, f)
     lower, upper = _isothermal_log_bounds(terms, st.controls.log_bits)
-    offset = _kinetic_energy_rational(species) + _open_hall_magnetic(f.B, st.op)
+    offset = _kinetic_energy_rational(species) + _open_hall_weighted_field_energy(st, f.B)
     return lower + offset, upper + offset
 end
 
@@ -45,7 +45,7 @@ function _open_hall_energy_change_interval(st, old, endpoint, old_species, new_s
     lower, upper = _isothermal_log_bounds(terms, st.controls.log_bits)
     offset =
         _kinetic_energy_rational(new_species) - _kinetic_energy_rational(old_species) +
-        _open_hall_magnetic(endpoint.B, st.op) - _open_hall_magnetic(old.B, st.op)
+        _open_hall_weighted_field_energy(st, endpoint.B) - _open_hall_weighted_field_energy(st, old.B)
     return lower + offset, upper + offset
 end
 
@@ -155,6 +155,30 @@ function open_hall_diagnostics(st::OpenHallHybrid{D,T}, species = st.owners) whe
             log_bits = st.controls.log_bits,
             scope = :qualified_perpendicular_numerical_reservoir,
         )
+        inertia = _open_hall_inertia(st)
+        if inertia !== nothing
+            witness = _open_hall_inertia_witness(st)
+            current_energy = _open_hall_current_energy(st, st.fields.B)
+            work = if witness === nothing
+                nothing
+            else
+                (
+                    current_energy_change =
+                        current_energy - _open_hall_current_energy(st, witness.opening_magnetic),
+                    outward_boundary = witness.work.outward,
+                    electromagnetic_poynting =
+                        st.last_report.field.outward_poynting - sum(witness.work.outward),
+                    equation_residual = witness.work.equation_residual,
+                )
+            end
+            electron_inertia = (
+                policy = _OPEN_HALL_INERTIA_POLICY,
+                coefficient = inertia.coefficient,
+                current_energy = current_energy,
+                last = work,
+            )
+            result = merge(result, (; electron_inertia, scope = :axial_current_inertia_numerical_reservoir))
+        end
         st.thermal === nothing && return result
         pressure = (
             internal_energy = _open_hall_electron_internal(st, st.fields.pe),

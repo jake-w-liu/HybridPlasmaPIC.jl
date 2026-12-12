@@ -39,6 +39,7 @@ function _open_hall_checkpoint_schema(st)
     shape_schema = st.shape isa TSC ? schema + (schema >= 15 ? 1 : 7) : schema
     # The existing wall, bath and donor policies occupy the low eleven bits.
     st.shape isa PCS && (shape_schema += 2048)
+    _open_hall_inertia(st) === nothing || (shape_schema += 8192)
     st.ion_boundary === nothing || (shape_schema += 128)
     st.ion_boundary isa _OpenHallPartialIonBoundary && (shape_schema += 4096)
     _open_hall_donor_saturation(_open_hall_conduction(st)) === nothing || (shape_schema += 256)
@@ -52,7 +53,10 @@ end
 
 function _open_hall_checkpoint_fields(st)
     schema = _open_hall_base_checkpoint_schema(st)
-    schema == 1 && return _OPEN_HALL_CHECKPOINT_FIELDS
+    if schema == 1
+        return _open_hall_inertia(st) === nothing ? _OPEN_HALL_CHECKPOINT_FIELDS :
+               (_OPEN_HALL_CHECKPOINT_FIELDS..., :inertia_witness)
+    end
     fields = schema == 2 ? (_OPEN_HALL_CHECKPOINT_FIELDS..., :thermal_history) :
              (_OPEN_HALL_CHECKPOINT_FIELDS..., :thermal_history, :conduction_history)
     _open_hall_electron_bath(st) === nothing || (fields = (fields..., :bath_history))
@@ -117,6 +121,7 @@ function _open_hall_checkpoint_rng_metadata(st, s)
             bath,
             thermostat,
             planar_witness,
+            get(s, :inertia_witness, nothing),
             _collisional_rng_buffers(s.rng),
         )
             _visit_checkpoint_objects(remember, value; backing)
@@ -151,6 +156,8 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
     _open_hall_validate_thermostat_history(thermostat, thermostat_history, s.step)
     planar_witness = _open_hall_saved_donor_witness(st, s)
     _open_hall_validate_donor_witness(st, planar_witness, s.step)
+    inertia_witness = get(s, :inertia_witness, nothing)
+    _open_hall_validate_inertia_witness(st, inertia_witness, s.step)
     outward_heat = _open_hall_external_heat_outward(
         _open_hall_bath_last(bath_history),
         _open_hall_thermostat_last(thermostat_history),
@@ -220,6 +227,7 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
         s.species,
         profiles...,
         _open_hall_planar_arrays(planar_witness)...,
+        _open_hall_inertia_witness_arrays(inertia_witness)...,
         _open_hall_planar_heat_arrays(conduction_history)...,
         field_arrays...,
         _open_hall_particle_arrays(populations)...,
@@ -273,8 +281,19 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
                 conduction_history, bath_history,
             )
         end
+    end
+    inertial = _open_hall_inertia(st) !== nothing
+    if inertial
+        _open_hall_replay_inertia(st, inertia_witness, fields, s.last_dt, s.last_report)
+        if s.step > 0
+            _open_hall_energy_interval(st, fields, populations) == s.last_report.energy_after ||
+                throw(ArgumentError("open Hall inertial checkpoint endpoint energy differs from its report"))
+        end
+    end
+    if st.thermal !== nothing || inertial
         _open_hall_complete_fields!(st, fields)
-        for name in (:E, :J, :gradp, :ninv)
+        completed = inertial ? (:E, :J, :gradp, :ninv, :pe, :lapJ) : (:E, :J, :gradp, :ninv)
+        for name in completed
             isequal(getproperty(fields, name), getproperty(s.fields, name)) || throw(
                 ArgumentError(
                     "open Hall checkpoint $name differs from completed pressure and fields",
@@ -331,6 +350,9 @@ function _checkpoint_state(st::OpenHallHybrid, species::AbstractVector)
     if witness !== nothing
         state = merge(state, NamedTuple{(witness,)}((_open_hall_donor_witness(st),)))
     end
+    if _open_hall_inertia(st) !== nothing
+        state = merge(state, (inertia_witness = _open_hall_inertia_witness(st),))
+    end
     # Live metadata links were checked by the boundary owner before detachment.
     # One whole-graph copy preserves actual physical/source/stream values.
     saved = deepcopy(state)
@@ -365,6 +387,7 @@ function _restore_checkpoint_state!(st::OpenHallHybrid, species::AbstractVector,
         get(saved, :bath_history, nothing),
         get(saved, :thermostat_history, nothing),
         _open_hall_saved_donor_witness(st, saved),
+        get(saved, :inertia_witness, nothing),
     )
 end
 
@@ -386,6 +409,8 @@ uses schemas 15/16. A relaxing Robin temperature uses schemas 17/18.
 Flux-limited field-aligned conduction uses schemas 19/20 unless a finite
 capacity Robin face selects schemas 21/22. CIC is first in each pair.
 PCS adds 2048 to the matching CIC layout and binds its folded stencil.
+Axial current inertia adds 8192 to its isothermal layout and binds the
+electric trace policy and latest accepted field-step witness.
 Save initialized, completed boundaries. `archive_run` uses the checksummed
 run container.
 """
