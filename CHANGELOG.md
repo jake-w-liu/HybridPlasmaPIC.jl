@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Couple resident CUDA D1/3V Yee particles to stationary conducting plates
+  with specular contact, deterministic current accumulation, induced charge,
+  wall impulse and replayable work diagnostics.
+
 - Advance guiding centres in a prescribed circular tokamak field with
   canonical momentum, bracketed mirror turns, energy diagnostics and
   replay of the last RK4 step on restart.

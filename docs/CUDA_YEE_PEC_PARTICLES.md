@@ -1,0 +1,95 @@
+# Resident CUDA electromagnetic PIC with conducting plates
+
+`cuda_yee_pec_em_stepper` advances nonrelativistic D1/3V Float64 particles and
+Maxwell fields on one CUDA device. The two stationary PEC plates reflect particles
+specularly. Use a nonempty ordered list of DeviceMemory populations or one
+DeviceMemory `ParticleSet`. Each species can be empty, and its charge may have
+either sign or be zero. The constructor returns a ready state.
+
+```julia
+using HybridPlasmaPIC
+import CUDA
+
+dev(a::Vector{T}) where {T} = CUDA.CuArray{T,1,CUDA.DeviceMemory}(a)
+p = ParticleSet{1,Float64}(1; q=-1.0, m=1.0)
+p.x[1][1] = 7.99
+p.v[1][1] = 0.5
+p.v[2][1] = 0.1
+p.weight[1] = 0.01
+electrons = ParticleSet{1,Float64}(
+    map(dev, p.x), map(dev, p.v), dev(p.weight), dev(p.id), dev(p.tag), p.q, p.m,
+)
+state = cuda_yee_pec_em_stepper((64,), (8.0,), electrons; dt=0.025)
+step!(state)
+latest = cuda_yee_em_host_diagnostics(state)
+```
+
+The normalized units use `ε₀=1` and `μ₀=1/c²`. Positions are inclusive on
+`[0,L]`. The exactly tiled uniform grid has `n` longitudinal electric and
+transverse magnetic faces and `n+1` transverse electric and charge nodes.
+The optional `E=(Ey,Ez)` and `B=(By,Bz)` seeds accept Float64 CPU or resident
+vectors. The electric endpoint seeds must be zero. `left_electric` initializes
+the first longitudinal face. The interior Gauss solve determines the other faces;
+the longitudinal field then evolves by Ampère's law. This leaves the cavity's
+electric trace free to respond to the particles. `Bx` is zero. The fixed positive
+interval must satisfy the represented Maxwell CFL bound.
+
+## Particle contact and current
+
+A synchronized Boris half kick is followed by drift, the PEC Yee
+magnetic/electric/magnetic update, and a closing Boris half kick. The
+opening drift speed obeys `abs(vx)*dt < dx`, so it can hit at most one plate
+in the interval. At contact, the plate reverses only the drift's normal
+velocity. An outward particle at a plate reflects immediately. A contact
+exactly at the closing time also reverses the drift velocity. An ambiguous
+or unrepresentable contact or remainder rejects the proposal.
+
+The nodal CIC cloud stores extensive charge `Q` per unit transverse area.
+The normal impulse `Ix` is `q*w` times the signed overlap in cell units.
+Reflected normal legs telescope to the endpoint incidence. The transverse
+impulses integrate the linear nodal weights through the outgoing and returning
+leg durations separately. A leg with a stationary represented position keeps
+its nodal weights over that leg. Stored transverse impulses include both plates.
+The PEC field update projects out the plate tangential electric coefficients,
+so those current coefficients do zero electric work. Interior Gauss and
+the endpoint-inclusive continuity residual use the stored arrays.
+
+```text
+interior Gauss:  Ex[i] - Ex[i-1] = Q[i]
+all-node continuity: Q_new[i] - Q_old[i] + Ix[i] - Ix[i-1] = 0
+plate charge: (Ex[1] - Q[1], -Ex[end] - Q[end])
+```
+
+Here the missing face impulse outside each plate is zero. Each deposited
+Float64 term enters an integer accumulator. The rounded sum is independent
+of CUDA atomic arrival order. CUDA field updates, contact materialization
+and source products still round in Float64. The step applies a numerical
+admission envelope to the resulting continuity and Gauss residuals.
+
+## Work and restart
+
+`cuda_yee_em_host_diagnostics(state)` returns the latest scalar record,
+including per-plate contact counts, left/right signed normal impulse delivered
+to the plate, and induced plate charge. Ideal mechanical wall work is zero
+because the reflection changes the sign of the drift velocity's normal
+component. Positive current work transfers energy from the fields to the
+particles. The record separates the synchronized field energy change plus
+current work from the kinetic energy change minus current work. These defects
+measure the actual split integrator and its arithmetic. All sums use
+represented terms.
+
+Fields, particles, proposal storage and trajectory reductions stay on the
+CUDA device. Stepping transfers a bounded number of control and diagnostic
+scalars. `cuda_yee_em_host_snapshot(state)` downloads the committed arrays
+and latest opening state. The raw `save_checkpoint`/`load_checkpoint!` and
+`archive_run`/`load_archive!` methods use the same fixed grid, species factors,
+ordered population sizes and wall policy. They replay the most recent
+particle/field step and its work/contact history on the destination device
+before publishing a restart. The phase at step zero replays the initial
+charge and longitudinal solve. Rejected proposals leave committed arrays
+and the clock intact.
+
+This constructor covers CIC, one fixed interval, a single CUDA device and
+elastic normal reflection at both plates. Other shape orders, relativistic or
+multicontact drift, absorbing or thermal particle walls, and field damping
+require separate implementations.

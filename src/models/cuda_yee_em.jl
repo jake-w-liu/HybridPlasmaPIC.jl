@@ -1,13 +1,15 @@
 """
     CUDAYeeEMStepper <: AbstractIntegrator
 
-Backend-independent dispatch boundary for periodic resident CUDA Yee fields.
+Backend-independent dispatch boundary for resident CUDA Yee fields.
 Use `cuda_yee_em_stepper` with populations for electromagnetic PIC or omit
-them for the transverse Maxwell vacuum.
+them for the transverse Maxwell vacuum. Use `cuda_yee_pec_em_stepper` for
+charged particle/field evolution between stationary conducting plates.
 """
 abstract type CUDAYeeEMStepper <: AbstractIntegrator end
 
 cuda_yee_em_stepper(args...; kwargs...) = _extension_missing(:cuda, :cuda_yee_em_stepper)
+cuda_yee_pec_em_stepper(args...; kwargs...) = _extension_missing(:cuda, :cuda_yee_pec_em_stepper)
 cuda_yee_em_host_snapshot(args...; kwargs...) =
     _extension_missing(:cuda, :cuda_yee_em_host_snapshot)
 cuda_yee_em_host_diagnostics(args...; kwargs...) =

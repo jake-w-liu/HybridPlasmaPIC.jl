@@ -227,7 +227,8 @@ resource acceptance require real NVIDIA execution. This source is scoped
 to one device, fixed-step periodic D1, nonrelativistic particles, and the
 stated shape and resolved drift domain. Boundaries, collisions,
 relativistic species, higher dimensions and wider native-range repair
-are separate capabilities.
+are separate capabilities. For charged particles between conducting plates,
+see [CUDA Yee PEC particles](CUDA_YEE_PEC_PARTICLES.md).
 
 ## Field-only Maxwell vacuum
 
