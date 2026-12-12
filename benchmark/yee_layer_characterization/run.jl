@@ -1,0 +1,365 @@
+using HybridPlasmaPIC
+
+include("packet.jl")
+
+const CASES = [
+    LayerCase("normal-conductive", :conductive),
+    LayerCase("normal-pml", :pml),
+    LayerCase("normal-cpml", :cpml),
+    LayerCase("normal-cpml-long-wave", :cpml; wavelength = 2.0),
+    LayerCase("normal-cpml-short-wave", :cpml; wavelength = 0.5),
+    LayerCase("normal-cpml-fine", :cpml; resolution = 32),
+    LayerCase("normal-cpml-shallow", :cpml; depth = 1.0),
+    LayerCase("normal-cpml-deep", :cpml; depth = 3.0),
+    LayerCase("oblique-conductive-te", :conductive; geometry = :slab, transverse_mode = 2),
+    LayerCase("oblique-pml-te", :pml; geometry = :slab, transverse_mode = 2),
+    LayerCase("oblique-cpml-te", :cpml; geometry = :slab, transverse_mode = 2),
+    LayerCase("oblique-cpml-tm", :cpml; geometry = :slab, transverse_mode = 2, polarization = :tm),
+    LayerCase("oblique-cpml-low-angle", :cpml; geometry = :slab, transverse_mode = 1),
+    LayerCase("corner-conductive", :conductive; geometry = :corner, resolution = 8,
+              depth = 1.5, profile = :cubic),
+    LayerCase("corner-pml", :pml; geometry = :corner, resolution = 8, depth = 1.5),
+    LayerCase("corner-cpml", :cpml; geometry = :corner, resolution = 8, depth = 1.5),
+]
+
+function matched_vacuum(n, case, plan)
+    grid = YeeGrid(n, map(count -> count * plan.dx, n); boundaries = plan.boundaries)
+    return seed_packet!(MaxwellVacuum(grid; c = 1.0), case, plan)
+end
+
+function check_common_seed(reference, vacuums)
+    for vacuum in vacuums, family in (:E, :B)
+        a, b = getproperty(vacuum.fields, family), getproperty(reference.fields, family)
+        for (short, long) in zip(a, b)
+            all(index -> isequal(short[index], long[index]), CartesianIndices(short)) ||
+                throw(ArgumentError("material and vacuum runs have different seed data on their common grid"))
+        end
+    end
+    return nothing
+end
+
+function material_run(case, plan, active_axes)
+    vacuum = matched_vacuum(plan.n, case, plan)
+    cells = ntuple(d -> (0, d in active_axes ? plan.depth : 0), length(plan.n))
+    peaks = map(width -> (0.0, iszero(width[2]) ? 0.0 : case.peak_rate), cells)
+    dt, profile = plan.dt, case.profile
+    owner = if case.method === :conductive
+        YeeConductiveLayer(vacuum; dt, cells, peak_rate = peaks, profile, face_accounting = true)
+    elseif case.method === :pml
+        YeePML(vacuum; dt, cells, peak_rate = peaks, profile)
+    else
+        kappa = map(width -> (1.0, iszero(width[2]) ? 1.0 : 2.0), cells)
+        alpha = map(width -> (0.0, iszero(width[2]) ? 0.0 : 0.4), cells)
+        YeePML(vacuum; dt, cells, peak_rate = peaks, profile, kappa_peak = kappa, alpha_peak = alpha)
+    end
+    init!(owner)
+    return (; vacuum, owner)
+end
+
+function budget_row(run, name, stage)
+    owner = run.owner
+    if owner isa YeeConductiveLayer
+        d = absorber_diagnostics(owner)
+        return (;
+            run = name, stage, d.step, d.time, field_energy = Float64(d.field_energy_exact),
+            loss = Float64(d.total_loss), exchange = missing,
+            defect = Float64(d.total_field_defect),
+            high_x_loss = Float64(d.total_face_loss[1][2]),
+            high_y_loss = length(d.total_face_loss) == 2 ? Float64(d.total_face_loss[2][2]) : missing,
+            electric_memory_square_sum = missing, magnetic_memory_square_sum = missing,
+            exact_budget_closed = iszero(d.bookkeeping_residual),
+        )
+    end
+    d = pml_diagnostics(owner)
+    return (;
+        run = name, stage, d.step, d.time, field_energy = Float64(d.field_energy_exact),
+        loss = missing, exchange = Float64(d.total_exchange), defect = Float64(d.total_field_defect),
+        high_x_loss = missing, high_y_loss = missing,
+        electric_memory_square_sum = Float64(d.electric_memory_square_sum),
+        magnetic_memory_square_sum = Float64(d.magnetic_memory_square_sum),
+        exact_budget_closed = iszero(d.bookkeeping_residual),
+    )
+end
+
+function checkpoint_stages(plan)
+    stages = Dict(0 => :opening, plan.reflection.last => :return, plan.last_step => :late)
+    plan.incident === nothing || (stages[plan.incident.last] = :incident)
+    return stages
+end
+
+function slab_probe(vacuums, case, plan)
+    electric = case.polarization === :te
+    family = electric ? :electric : :magnetic
+    coordinates = yee_coordinates(first(vacuums).g, family, 3)
+    index = findfirst(==(plan.plane), first(coordinates))
+    index === nothing && throw(ArgumentError("measurement plane is off its selected Yee lattice"))
+    for vacuum in vacuums
+        peer = yee_coordinates(vacuum.g, family, 3)
+        peer[1][index] == plan.plane &&
+            (length(peer) == 1 || peer[2] == coordinates[2]) ||
+            throw(ArgumentError("incident and reflected probe lattices differ"))
+    end
+    phase = length(coordinates) == 1 ? ComplexF64[] :
+            map(y -> cis(-plan.carrier.k[2] * y), coordinates[2])
+    return (; electric, index, phase)
+end
+
+function probe_value(vacuum, probe)
+    field = probe.electric ? vacuum.fields.E[3] : vacuum.fields.B[3]
+    index = probe.index
+    isempty(probe.phase) && return ComplexF64(field[index])
+    return sum(j -> field[index, j] * probe.phase[j], eachindex(probe.phase)) / length(probe.phase)
+end
+
+function fluence(samples, field, window, dt)
+    return dt * sum(abs2(getproperty(sample, field)) for sample in samples if
+                    window.first <= sample.step <= window.last)
+end
+
+function spectrum(samples, field, window, omega, dt)
+    return dt * sum(getproperty(sample, field) * cis(omega * sample.time) for sample in samples if
+                    window.first <= sample.step <= window.last)
+end
+
+function slab_measurements(case, plan)
+    reference = matched_vacuum(plan.reference_n, case, plan)
+    bare = matched_vacuum(plan.n, case, plan)
+    active = material_run(case, plan, (1,))
+    check_common_seed(reference, (bare, active.vacuum))
+    probe = slab_probe((reference, bare, active.vacuum), case, plan)
+    samples, budgets = NamedTuple[], NamedTuple[]
+    stages = checkpoint_stages(plan)
+    dt = plan.dt
+    for step in 0:plan.last_step
+        if step > 0
+            step_maxwell!(reference, dt)
+            step_maxwell!(bare, dt)
+            step_maxwell!(active.owner, dt)
+        end
+        incoming = probe_value(reference, probe)
+        measured = probe_value(active.vacuum, probe)
+        control = probe_value(bare, probe)
+        push!(samples, (;
+            step, time = step * dt, reference = incoming, layer = measured, pec = control,
+            scattered = measured - incoming, pec_scattered = control - incoming,
+        ))
+        haskey(stages, step) && push!(budgets, budget_row(active, :layer, stages[step]))
+    end
+    incident = fluence(samples, :reference, plan.incident, dt)
+    isfinite(incident) && incident > 0 ||
+        throw(ArgumentError("reference incident probe has no resolved fluence"))
+    ratio(field, window) = fluence(samples, field, window, dt) / incident
+    summary = (
+        incident_fluence = incident,
+        return_fluence_ratio = ratio(:scattered, plan.reflection),
+        late_fluence_ratio = ratio(:scattered, plan.late),
+        pec_return_fluence_ratio = ratio(:pec_scattered, plan.reflection),
+        reference_return_leakage = ratio(:reference, plan.reflection),
+        pre_return_scattered_ratio = ratio(:scattered, plan.early),
+    )
+    frequencies = collect(mode.omega for mode in plan.modes)
+    source = map(omega -> spectrum(samples, :reference, plan.incident, omega, dt), frequencies)
+    largest = maximum(abs2, source)
+    # The limit flags bins poorly illuminated by this finite observation. It
+    # does not set a reflection acceptance threshold.
+    floor = 1e-8 * largest
+    spectral = map(frequencies, source) do omega, incoming
+        scattered = spectrum(samples, :scattered, plan.reflection, omega, dt)
+        control = spectrum(samples, :pec_scattered, plan.reflection, omega, dt)
+        noise = spectrum(samples, :reference, plan.reflection, omega, dt)
+        resolved = abs2(incoming) > floor
+        response = resolved ? scattered / incoming : missing
+        return (
+            frequency = omega / (2π), incident_real = real(incoming), incident_imag = imag(incoming),
+            reflected_real = real(scattered), reflected_imag = imag(scattered),
+            response_real = resolved ? real(response) : missing,
+            response_imag = resolved ? imag(response) : missing,
+            response_power = resolved ? abs2(response) : missing,
+            pec_power = resolved ? abs2(control / incoming) : missing,
+            reference_leakage = resolved ? abs2(noise / incoming) : missing, resolved,
+        )
+    end
+    trace = map(samples) do row
+        return (;
+            row.step, row.time, reference_real = real(row.reference), reference_imag = imag(row.reference),
+            layer_real = real(row.layer), layer_imag = imag(row.layer),
+            pec_real = real(row.pec), pec_imag = imag(row.pec),
+            scattered_real = real(row.scattered), scattered_imag = imag(row.scattered),
+        )
+    end
+    return (; trace, budgets, spectral, summary)
+end
+
+function corner_ranges(vacuum, reference, roi)
+    return ntuple(2) do field
+        family = field == 1 ? :electric : :magnetic
+        ntuple(3) do c
+            points = yee_coordinates(vacuum.g, family, c)
+            extended = yee_coordinates(reference.g, family, c)
+            ranges = map(points, extended) do line, other
+                indices = searchsortedfirst(line, roi[1]):searchsortedlast(line, roi[2])
+                !isempty(indices) && all(i -> line[i] == other[i], indices) ||
+                    throw(ArgumentError("corner observation mismatch between Yee lattices"))
+                return indices
+            end
+            return CartesianIndices(ranges)
+        end
+    end
+end
+
+function corner_energy(both, x_only, y_only, bare, reference, ranges, volume)
+    scattered = interaction = control = 0.0
+    for (field, lattice) in zip((:E, :B), ranges)
+        candidate, x, y, pec, free =
+            map(v -> getproperty(v.fields, field), (both, x_only, y_only, bare, reference))
+        for c in 1:3, index in lattice[c]
+            scattered += abs2(candidate[c][index] - free[c][index])
+            control += abs2(pec[c][index] - free[c][index])
+            # Both single-face controls retain PEC on the inactive upper face.
+            # Subtract the effect of switching on x at fixed y, once with and
+            # once without the y layer. All four terms share the small grid.
+            with_y = candidate[c][index] - y[c][index]
+            without_y = x[c][index] - pec[c][index]
+            interaction += abs2(with_y - without_y)
+        end
+    end
+    return volume * scattered / 2, volume * interaction / 2, volume * control / 2
+end
+
+function corner_measurements(case, plan)
+    reference = matched_vacuum(plan.reference_n, case, plan)
+    bare = matched_vacuum(plan.n, case, plan)
+    both = material_run(case, plan, (1, 2))
+    x_only = material_run(case, plan, (1,))
+    y_only = material_run(case, plan, (2,))
+    check_common_seed(reference, (bare, both.vacuum, x_only.vacuum, y_only.vacuum))
+    ranges = corner_ranges(both.vacuum, reference, plan.roi)
+    initial = em_field_energy(reference)
+    isfinite(initial) && initial > 0 || throw(ArgumentError("corner seed has no finite reference energy"))
+    trace, budgets = NamedTuple[], NamedTuple[]
+    stages = checkpoint_stages(plan)
+    for step in 0:plan.last_step
+        if step > 0
+            step_maxwell!(reference, plan.dt)
+            step_maxwell!(bare, plan.dt)
+            for run in (both, x_only, y_only)
+                step_maxwell!(run.owner, plan.dt)
+            end
+        end
+        if iszero(rem(step, plan.sample_stride))
+            scattered, interaction, control = corner_energy(
+                both.vacuum, x_only.vacuum, y_only.vacuum, bare, reference, ranges, plan.dx^2,
+            )
+            push!(trace, (;
+                step, time = step * plan.dt, scattered_energy = scattered,
+                interaction_energy = interaction, scattered_ratio = scattered / initial,
+                interaction_ratio = interaction / initial,
+                pec_scattered_energy = control, pec_scattered_ratio = control / initial,
+            ))
+        end
+        if haskey(stages, step)
+            for (name, run) in zip((:both, :x_only, :y_only), (both, x_only, y_only))
+                push!(budgets, budget_row(run, name, stages[step]))
+            end
+        end
+    end
+    peak(field, window) = maximum(getproperty(row, field) for row in trace if
+                                 window.first <= row.step <= window.last)
+    summary = (
+        reference_initial_energy = initial,
+        pre_return_peak = peak(:scattered_ratio, plan.early),
+        return_peak = peak(:scattered_ratio, plan.reflection),
+        peak_interaction = peak(:interaction_ratio, plan.reflection),
+        pec_return_peak = peak(:pec_scattered_ratio, plan.reflection),
+        late_peak = peak(:scattered_ratio, plan.late),
+        late_peak_interaction = peak(:interaction_ratio, plan.late),
+    )
+    return (; trace, budgets, spectral = nothing, summary)
+end
+
+csv_cell(::Missing) = ""
+function csv_cell(value::AbstractString)
+    any(character -> character in (',', '"', '\n', '\r'), value) || return value
+    return "\"" * replace(value, "\"" => "\"\"") * "\""
+end
+csv_cell(value) = string(value)
+
+function write_table(path, rows)
+    open(path, "w") do io
+        println(io, join(keys(first(rows)), ','))
+        for row in rows
+            println(io, join(map(csv_cell, values(row)), ','))
+        end
+    end
+end
+
+function run_case(case, output)
+    path = joinpath(output, case.name)
+    ispath(path) && throw(ArgumentError("measurement directory already exists: $path"))
+    plan = case_plan(case)
+    println("Measuring ", case.name, " on ", plan.n, " against reference ", plan.reference_n)
+    result = case.geometry === :corner ? corner_measurements(case, plan) : slab_measurements(case, plan)
+    mkpath(output)
+    mkdir(path)
+    write_table(joinpath(path, "metadata.csv"), [(
+        name = case.name, method = case.method, geometry = case.geometry, polarization = case.polarization,
+        profile = case.profile, resolution = case.resolution, requested_vacuum_wavelength = case.wavelength,
+        depth = case.depth, cells_per_layer = plan.depth, peak_rate = case.peak_rate,
+        kappa_peak = case.method === :cpml ? 2.0 : 1.0,
+        alpha_peak = case.method === :cpml ? 0.4 : 0.0,
+        dx = plan.dx, dt = plan.dt, nx = first(plan.n), ny = length(plan.n) == 2 ? plan.n[2] : 1,
+        reference_nx = first(plan.reference_n),
+        reference_ny = length(plan.reference_n) == 2 ? plan.reference_n[2] : 1,
+        carrier_frequency = plan.carrier.omega / (2π), kx = plan.carrier.k[1], ky = plan.carrier.k[2],
+        group_vx = plan.carrier.group[1], group_vy = plan.carrier.group[2],
+        window_group_min = plan.source_group_bounds[1], window_group_max = plan.source_group_bounds[2],
+        group_angle_degrees = rad2deg(atan(plan.carrier.group[2], plan.carrier.group[1])),
+        probe_x = case.geometry === :corner ? missing : plan.plane,
+        roi_start = case.geometry === :corner ? plan.roi[1] : missing,
+        roi_end = case.geometry === :corner ? plan.roi[2] : missing,
+        interface_x = plan.interface, sample_stride = plan.sample_stride,
+        incident_start = plan.incident === nothing ? missing : plan.incident.first * plan.dt,
+        incident_end = plan.incident === nothing ? missing : plan.incident.last * plan.dt,
+        return_start = plan.reflection.first * plan.dt, return_end = plan.reflection.last * plan.dt,
+        late_start = plan.late.first * plan.dt, late_end = plan.late.last * plan.dt,
+        last_step = plan.last_step, seed_x = plan.center[1], seed_y = plan.center[2],
+        taper_flat_radius = plan.taper[1], taper_outer_radius = plan.taper[2],
+        julia_version = VERSION, package_version = Base.pkgversion(HybridPlasmaPIC),
+        revision = get(ENV, "HPIC_REVISION", ""),
+    )])
+    write_table(joinpath(path, "trace.csv"), result.trace)
+    write_table(joinpath(path, "budget.csv"), result.budgets)
+    write_table(joinpath(path, "summary.csv"), [result.summary])
+    result.spectral === nothing || write_table(joinpath(path, "spectrum.csv"), result.spectral)
+    return nothing
+end
+
+function main(args)
+    if args == ["--list"]
+        foreach(case -> println(case.name), CASES)
+        return
+    end
+    length(args) == 2 ||
+        throw(ArgumentError("usage: run.jl CASE|normal|oblique|corner|all OUTPUT; use --list for cases"))
+    requested, output = args
+    selected = if requested == "all"
+        CASES
+    elseif requested == "normal"
+        filter(case -> case.geometry === :normal, CASES)
+    elseif requested == "oblique"
+        filter(case -> case.geometry === :slab, CASES)
+    elseif requested == "corner"
+        filter(case -> case.geometry === :corner, CASES)
+    else
+        filter(case -> case.name == requested, CASES)
+    end
+    isempty(selected) && throw(ArgumentError("unknown measurement case: $requested"))
+    for case in selected
+        run_case(case, output)
+    end
+    return nothing
+end
+
+if abspath(PROGRAM_FILE) == abspath(@__FILE__)
+    main(ARGS)
+end

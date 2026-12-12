@@ -12,6 +12,11 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Add a 16-case Yee vacuum packet campaign for conductive, ADE PML and
+  complex-frequency-shifted layers. It separates measured return signals,
+  PEC controls, corner interaction and late energy. No reflection limits
+  have been qualified.
+
 - Compare all case 39 production whistler fits against a pinned NHDS
   angular scan at each mass ratio. Archive the inputs, build receipt,
   raw complex poles and extrapolation differences. Execution is pending.

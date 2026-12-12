@@ -109,5 +109,5 @@ uses the same graded profile but damps only the transverse components; see
 
 Tests are in `test/test_yee_pml.jl`: exact face accounting at a 2D overlap with
 restart, face-ledger rollback after a failed step, and a 1D normal-incidence
-pulse whose returning energy is compared with a bare PEC reference. Oblique,
-multi-frequency and edge/corner reflection are not characterized.
+pulse whose returning energy is compared with a bare PEC reference. The [packet campaign](../benchmark/yee_layer_characterization/README.md)
+adds oblique and two-face controls. Measurements are pending.
