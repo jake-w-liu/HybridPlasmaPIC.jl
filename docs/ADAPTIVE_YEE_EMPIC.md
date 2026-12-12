@@ -224,11 +224,26 @@ kinetic change may differ from current work. `particle_work_defect`,
 `last_splitting_work` and `last_roundoff_work` sum to
 `last_total_energy_defect` for the physical field and particle energies.
 
-This mode admits fixed hierarchies with periodic flight and strictly interior
-PEC trajectories (`particle_boundary=:reject`), and zero conductivity.
-Regrid, wall interactions, emissions and extra global substeps belong to
-the single-rate field method. Convergence, interface transmission and
-whole-step cost still require numerical qualification.
+This mode admits fixed hierarchies and zero conductivity. Periodic flight
+and the `:reject`, `:specular` and `:restitution` particle boundaries use the
+same finest clock. For either reflecting policy, the actual reflected legs
+deposit the interval's Whitney current. A contact at the final endpoint
+reflects before the closing Boris kick. At an opening endpoint an outward
+flight can create a new contact at that interval's time zero. Simultaneous
+face contacts remain grouped. The `max_wall_contacts` face budget applies to
+each fine interval, including contacts by zero-weight markers.
+
+Reflecting diagnostics add `last_wall_intervals` with the contact history
+and exact wall receipt for each fine interval. `wall_impulse` is the signed
+normal impulse delivered to the wall. `wall_work_by_face` is the signed
+change in particle kinetic energy due to the material, zero for specular
+reflection and nonpositive for passive restitution. Both use lower/upper
+pairs in axis order. Restitution's terminal velocity rounding is reported
+separately. The after-wall defects remove both contributions.
+
+Regridding, thermal and mixed walls, capture and emissions, and extra
+global substeps use the single-rate field method. Convergence, interface
+transmission and whole-step cost still require numerical qualification.
 
 ## Specular PEC particle contacts
 
@@ -465,7 +480,8 @@ The schema is chosen from the configuration; the first matching row wins.
 
 | Schema | Used when |
 |---|---|
-| 20 | `multirate_dt` is set |
+| 21 | `multirate_dt` with `:specular` or `:restitution` |
+| 20 | `multirate_dt` with `:reject` |
 | 19 | `collector_faces` is set (wraps the state below) |
 | 13 | Nonzero `conductivity` (wraps the state below) |
 | 18 | `:mixed` |
@@ -495,6 +511,11 @@ Restore recomputes every fine trajectory, current and magnetic Hodge
 interval, and checks final fields, particle records, charge, and individual
 work receipts before publication. The raw and archive routes use the same
 replay.
+
+Reflecting schema 21 also binds the face budget, boundary policy and exact
+restitution coefficients. Its replay compares the grouped contacts at each
+fine interval and the exact directional wall work and impulse before
+publishing.
 
 Schemas 3 and above record the mesh ledger, so a destination with
 different refinements can rebuild the saved hierarchy on the same base and

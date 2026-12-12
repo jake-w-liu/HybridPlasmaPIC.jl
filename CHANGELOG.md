@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Deposit reflected Whitney paths in multirate adaptive Yee EMPIC.
+  Bind specular or passive restitution events and their per-face impulse
+  and work to each fine interval in the latest macro step.
+
 - Support passive normal restitution for repeated contacts on a grounded
   solid torus. Record impulse, ideal and represented heat by facet and
   replay the latest flight on restart.

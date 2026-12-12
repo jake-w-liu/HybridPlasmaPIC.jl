@@ -1,4 +1,5 @@
 const _AEP_MULTIRATE_POLICY = :yee_whitney_particle_dyadic_maxwell_interval_currents_v1
+const _AEP_MULTIRATE_REFLECTING_POLICY = :yee_whitney_particle_dyadic_maxwell_reflecting_intervals_v1
 const _AEP_MULTIRATE_FIELDS = (
     :integrator,
     :schema_version,
@@ -18,12 +19,22 @@ const _AEP_MULTIRATE_OPENING_FIELDS = (
     :electric, :magnetic, :particles, :intervals, :work, :ledger,
 )
 
-_aep_multirate_wire_configuration(mode) =
-    (dt = mode.dt, fast_dt = mode.fast_dt, level_intervals = _aep_multirate_layout(mode))
+function _aep_multirate_wire_configuration(model)
+    mode = model._multirate
+    cfg = (dt = mode.dt, fast_dt = mode.fast_dt, level_intervals = _aep_multirate_layout(mode))
+    _aep_wall_trace(model) || return cfg
+    wall = (
+        policy = model.particle_boundary,
+        max_contacts = model.max_wall_contacts,
+        normal_restitution = model.normal_restitution,
+    )
+    return merge(cfg, (; wall))
+end
 
 function _aep_multirate_checkpoint(model)
     _aep_multirate_boundary(model)
     sourced, mode = model._sourced, model._multirate
+    reflecting = _aep_wall_trace(model)
     opening = mode.latest
     latest = if opening === nothing
         nothing
@@ -37,11 +48,14 @@ function _aep_multirate_checkpoint(model)
             ledger = deepcopy(opening.ledger),
         )
     end
+    if reflecting && latest !== nothing
+        latest = merge(latest, (; wall_intervals = deepcopy(opening.wall_intervals)))
+    end
     return (
         integrator = :adaptive_yee_empic,
-        schema_version = 20,
-        policy = _AEP_MULTIRATE_POLICY,
-        configuration = _aep_multirate_wire_configuration(mode),
+        schema_version = reflecting ? 21 : 20,
+        policy = reflecting ? _AEP_MULTIRATE_REFLECTING_POLICY : _AEP_MULTIRATE_POLICY,
+        configuration = deepcopy(_aep_multirate_wire_configuration(model)),
         field = _amv_checkpoint_snapshot(sourced._field),
         background_density = deepcopy(model.background_density),
         charge = deepcopy(sourced._charge),
@@ -72,14 +86,40 @@ function _aep_multirate_checkpoint_populations(records, model::AdaptiveYeeEMPIC{
     return particles
 end
 
+function _aep_multirate_checkpoint_wall_intervals!(model::AdaptiveYeeEMPIC{T}, intervals, arrays) where {T}
+    intervals isa Vector{_AdaptiveYeeMultirateWallInterval{T}} &&
+        length(intervals) == model._multirate.substeps &&
+        all(i -> isassigned(intervals, i), eachindex(intervals)) ||
+        throw(ArgumentError("adaptive EMPIC multirate checkpoint wall interval layout differs"))
+    push!(arrays, intervals)
+    expected = _aep_restitution(model) ?
+               Vector{_AdaptiveYeeRestitutionEvent} : Vector{_AdaptiveYeeWallEvent{T}}
+    for interval in intervals
+        events = interval.events
+        events isa expected && length(events) <= model.max_wall_contacts &&
+            all(i -> isassigned(events, i), eachindex(events)) &&
+            0 <= interval.work.wall_contact_count <= model.max_wall_contacts ||
+            throw(ArgumentError("adaptive EMPIC multirate checkpoint wall events or budget differ"))
+        isempty(events) || push!(arrays, events)
+    end
+    return nothing
+end
+
+function _aep_multirate_same_wall_interval(saved, replay)
+    a, b = saved.events, replay.events
+    return isequal(saved.work, replay.work) && length(a) == length(b) &&
+           all(i -> _aep_same_wall_event(a[i], b[i]), eachindex(a))
+end
+
 function _aep_validate_multirate_checkpoint(saved, model::AdaptiveYeeEMPIC{T}) where {T}
     mode, field = model._multirate, model._sourced._field
-    expected = _aep_multirate_wire_configuration(mode)
+    reflecting = _aep_wall_trace(model)
+    expected = _aep_multirate_wire_configuration(model)
     _validate_checkpoint_container(saved, _AEP_MULTIRATE_FIELDS)
     keys(saved) == _AEP_MULTIRATE_FIELDS &&
         saved.integrator === :adaptive_yee_empic &&
-        saved.schema_version === 20 &&
-        saved.policy === _AEP_MULTIRATE_POLICY &&
+        saved.schema_version === (reflecting ? 21 : 20) &&
+        saved.policy === (reflecting ? _AEP_MULTIRATE_REFLECTING_POLICY : _AEP_MULTIRATE_POLICY) &&
         typeof(saved.configuration) === typeof(expected) && isequal(saved.configuration, expected) &&
         saved.background_density isa _CompositeQ &&
         isequal(saved.background_density, model.background_density) ||
@@ -112,8 +152,10 @@ function _aep_validate_multirate_checkpoint(saved, model::AdaptiveYeeEMPIC{T}) w
     end
 
     latest = saved.latest
-    _validate_checkpoint_container(latest, _AEP_MULTIRATE_OPENING_FIELDS)
-    keys(latest) == _AEP_MULTIRATE_OPENING_FIELDS &&
+    opening_fields = reflecting ? (_AEP_MULTIRATE_OPENING_FIELDS..., :wall_intervals) :
+                     _AEP_MULTIRATE_OPENING_FIELDS
+    _validate_checkpoint_container(latest, opening_fields)
+    keys(latest) == opening_fields &&
         latest.electric isa Vector{T} && latest.magnetic isa Vector{T} &&
         latest.intervals isa Vector{_AdaptiveYeeMultirateInterval} &&
         length(latest.intervals) == mode.substeps &&
@@ -122,6 +164,9 @@ function _aep_validate_multirate_checkpoint(saved, model::AdaptiveYeeEMPIC{T}) w
         latest.ledger isa _AdaptiveYeeMultirateLedger && all(isfinite, latest.ledger) ||
         throw(ArgumentError("adaptive EMPIC multirate checkpoint opening phase differs"))
     append!(arrays, (latest.electric, latest.magnetic, latest.intervals))
+    if reflecting
+        _aep_multirate_checkpoint_wall_intervals!(model, latest.wall_intervals, arrays)
+    end
     opening = _aep_multirate_checkpoint_populations(latest.particles, model, arrays)
     _yee_check_independent_arrays(arrays)
     e0, b0 = _amv_fields(field, latest.electric, latest.magnetic)
@@ -132,7 +177,7 @@ function _aep_validate_multirate_checkpoint(saved, model::AdaptiveYeeEMPIC{T}) w
         (count != 1 || all(iszero, prior)) ||
         throw(ArgumentError("adaptive EMPIC multirate checkpoint opening field work differs"))
     replay = _aep_multirate_candidate(
-        model, opening, _aep_copy(opening, T), _aep_copy(opening, T), _AdaptiveYeeWallEvent{T}[],
+        model, opening, _aep_copy(opening, T), _aep_copy(opening, T), similar(model._wall_events, 0),
         e0, b0, charge0, endpoint.step - mode.substeps, energy0,
     )
     isequal((endpoint.electric, endpoint.magnetic), (replay.electric, replay.magnetic)) &&
@@ -143,6 +188,13 @@ function _aep_validate_multirate_checkpoint(saved, model::AdaptiveYeeEMPIC{T}) w
         isequal(saved.last_current_work, replay.current_work) &&
         isequal(saved.last_kinetic_change, replay.kinetic_change) ||
         throw(ArgumentError("adaptive EMPIC multirate checkpoint macro interval differs from replay"))
+    if reflecting
+        same = all(eachindex(latest.wall_intervals)) do i
+            _aep_multirate_same_wall_interval(latest.wall_intervals[i], replay.wall_intervals[i])
+        end
+        same ||
+            throw(ArgumentError("adaptive EMPIC multirate checkpoint wall interval differs from replay"))
+    end
     expected_ledger = (
         splitting = prior.splitting + replay.work.splitting,
         rounding = prior.rounding + replay.work.rounding,
@@ -167,8 +219,15 @@ function _aep_restore_multirate!(model::AdaptiveYeeEMPIC{T}, saved) where {T}
         _AdaptiveYeeMultirateOpening(
             copy(record.electric), copy(record.magnetic), _aep_copy(validated.opening, T),
             deepcopy(record.intervals), deepcopy(record.work), deepcopy(record.ledger),
+            deepcopy(get(record, :wall_intervals, nothing)),
         )
     end
+    events = if latest === nothing || latest.wall_intervals === nothing
+        similar(model._wall_events, 0)
+    else
+        copy(last(latest.wall_intervals).events)
+    end
+    candidate_events = similar(events, 0)
     endpoint = saved.field
     charge = deepcopy(saved.charge)
     _amv_publish!(
@@ -177,6 +236,7 @@ function _aep_restore_multirate!(model::AdaptiveYeeEMPIC{T}, saved) where {T}
     )
     _ams_publish_charge!(sourced, charge, saved.last_current_work)
     model._particles, model._candidate, model._subcycle_stage = particles, candidate, nothing
+    model._wall_events, model._candidate_wall_events = events, candidate_events
     model.last_kinetic_change = saved.last_kinetic_change
     mode.initial_energy = saved.initial_energy
     mode.splitting_work, mode.rounding_work, mode.current_work = saved.ledger

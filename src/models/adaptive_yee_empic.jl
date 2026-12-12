@@ -217,6 +217,20 @@ const _AdaptiveYeeMultirateLedger = @NamedTuple{
     current::_CompositeQ,
 }
 
+const _AdaptiveYeeWallFaceValues = NTuple{3,NTuple{2,_CompositeQ}}
+const _AdaptiveYeeReflectingWallWork = @NamedTuple{
+    wall_contact_count::Int,
+    wall_impulse::_AdaptiveYeeWallFaceValues,
+    wall_work::_CompositeQ,
+    wall_work_by_face::_AdaptiveYeeWallFaceValues,
+    wall_velocity_roundoff_work::_CompositeQ,
+}
+
+struct _AdaptiveYeeMultirateWallInterval{T<:Union{Float32,Float64}}
+    events::Union{Vector{_AdaptiveYeeWallEvent{T}},Vector{_AdaptiveYeeRestitutionEvent}}
+    work::_AdaptiveYeeReflectingWallWork
+end
+
 struct _AdaptiveYeeMultirateOpening{T<:Union{Float32,Float64}}
     electric::Vector{T}
     magnetic::Vector{T}
@@ -224,6 +238,7 @@ struct _AdaptiveYeeMultirateOpening{T<:Union{Float32,Float64}}
     intervals::Vector{_AdaptiveYeeMultirateInterval}
     work::_AdaptiveMaxwellMultirateWork
     ledger::_AdaptiveYeeMultirateLedger
+    wall_intervals::Union{Nothing,Vector{_AdaptiveYeeMultirateWallInterval{T}}}
 end
 
 mutable struct _AdaptiveYeeMultirate{T<:Union{Float32,Float64}}
@@ -279,8 +294,8 @@ count uses the source area and launches as one cohort at each inner opening.
 The contact budget counts faces per step.
 The field and particles commit at one synchronized phase that admits `regrid!`.
 Set `multirate_dt` to use fine-interval particle trajectories and a dyadic
-leaf-level Maxwell split on a fixed hierarchy with `:reject` particle boundaries
-and zero conductivity.
+leaf-level Maxwell split on a fixed hierarchy with zero conductivity and
+`:reject`, `:specular` or `:restitution` particle boundaries.
 """
 mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
     coupling::AdaptiveYeeCoupling{T}
@@ -1094,21 +1109,34 @@ function _aep_wall_receipts(model)
     _aep_thermal(model) && return _aep_thermal_receipts(model, model._wall_events, model._particles)
     _aep_mixed(model) &&
         return _aep_mixed_wall_receipts(model, model._wall_events, model._particles)
-    impulse = fill(zero(_CompositeQ), 2, 3)
-    work = zero(_CompositeQ)
-    roundoff = zero(_CompositeQ)
+    wall = _aep_reflecting_wall_work(model, model._wall_events, model._particles)
+    report = (
+        wall_contact_count = wall.wall_contact_count,
+        wall_impulse = wall.wall_impulse,
+        wall_work = wall.wall_work,
+        wall_events = deepcopy(model._wall_events),
+    )
+    return _aep_restitution(model) ?
+           merge(report, (; wall_velocity_roundoff_work = wall.wall_velocity_roundoff_work)) : report
+end
+
+function _aep_reflecting_wall_work(model, events, particles)
+    z = zero(_CompositeQ)
+    impulse = fill(z, 2, 3)
+    work = fill(z, 2, 3)
+    roundoff = z
     contacts = 0
     restitution = _aep_restitution(model)
     # In reverse order, the first receipt for an axis supplies its exact
     # terminal velocity before the single rounding at the end of the drift.
     key = (0, 0)
     seen = (false, false, false)
-    for event in Iterators.reverse(model._wall_events)
+    for event in Iterators.reverse(events)
         if (event.population, event.particle) != key
             key = (event.population, event.particle)
             seen = (false, false, false)
         end
-        ps = model._particles[event.population]
+        ps = particles[event.population]
         mass = _exact_rational(ps.m) * _exact_rational(ps.weight[event.particle])
         for d = 1:3
             side = event.sides[d]
@@ -1116,8 +1144,9 @@ function _aep_wall_receipts(model)
             contacts += 1
             incoming = _exact_rational(event.incoming_normal[d])
             outgoing = restitution ? _aep_outgoing_normal(model, d, side, incoming) : -incoming
-            impulse[_aep_face_index(side), d] += mass * (incoming - outgoing)
-            work += mass * (outgoing - incoming) * (outgoing + incoming) / 2
+            face = _aep_face_index(side)
+            impulse[face, d] += mass * (incoming - outgoing)
+            work[face, d] += mass * (outgoing - incoming) * (outgoing + incoming) / 2
             if restitution && !seen[d]
                 represented = _exact_rational(_from_exact(eltype(ps.v[d]), outgoing))
                 roundoff += mass * (represented - outgoing) * (represented + outgoing) / 2
@@ -1125,13 +1154,13 @@ function _aep_wall_receipts(model)
             end
         end
     end
-    report = (
+    return (
         wall_contact_count = contacts,
         wall_impulse = ntuple(d -> (impulse[1, d], impulse[2, d]), 3),
-        wall_work = work,
-        wall_events = deepcopy(model._wall_events),
+        wall_work = sum(work),
+        wall_work_by_face = ntuple(d -> (work[1, d], work[2, d]), 3),
+        wall_velocity_roundoff_work = roundoff,
     )
-    return restitution ? merge(report, (; wall_velocity_roundoff_work = roundoff)) : report
 end
 
 function _aep_thermal_ledger(model, events, particles)

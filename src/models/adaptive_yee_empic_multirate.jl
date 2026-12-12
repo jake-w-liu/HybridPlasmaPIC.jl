@@ -1,8 +1,8 @@
 _aep_multirate_configuration(sourced, boundary, ::Nothing, cap) = nothing
 
 function _aep_multirate_configuration(sourced, boundary, dt::Real, cap)
-    boundary === :reject && sourced._material === nothing ||
-        throw(ArgumentError("adaptive EMPIC multirate needs :reject particles and zero conductivity"))
+    boundary in (:reject, :specular, :restitution) && sourced._material === nothing ||
+        throw(ArgumentError("adaptive EMPIC multirate needs event-free or passive reflecting particles and zero conductivity"))
     limit = _require_positive_intlike("adaptive EMPIC max_multirate_substeps", cap)
     levels, duration, fast, count = _amr_maxwell_schedule(sourced._field, dt, limit)
     z = zero(_CompositeQ)
@@ -89,6 +89,40 @@ function _aep_multirate_interval!(
     return electric, work
 end
 
+function _aep_multirate_wall_interval(
+    model::AdaptiveYeeEMPIC{T}, events, particles, step, dt,
+) where {T}
+    _aep_validate_wall_events(model, events, particles, step, dt)
+    work = _aep_reflecting_wall_work(model, events, particles)
+    return _AdaptiveYeeMultirateWallInterval{T}(copy(events), work)
+end
+
+function _aep_multirate_wall_totals(intervals)
+    z = zero(_CompositeQ)
+    impulse = fill(z, 2, 3)
+    work = fill(z, 2, 3)
+    contacts = 0
+    roundoff = z
+    if intervals !== nothing
+        for interval in intervals
+            receipt = interval.work
+            contacts = Base.checked_add(contacts, receipt.wall_contact_count)
+            roundoff += receipt.wall_velocity_roundoff_work
+            for d = 1:3, f = 1:2
+                impulse[f, d] += receipt.wall_impulse[d][f]
+                work[f, d] += receipt.wall_work_by_face[d][f]
+            end
+        end
+    end
+    return (
+        wall_contact_count = contacts,
+        wall_impulse = ntuple(d -> (impulse[1, d], impulse[2, d]), 3),
+        wall_work = sum(work),
+        wall_work_by_face = ntuple(d -> (work[1, d], work[2, d]), 3),
+        wall_velocity_roundoff_work = roundoff,
+    )
+end
+
 function _aep_multirate_candidate(
     model::AdaptiveYeeEMPIC{T}, owned, first, alternate, events, e, b, charge, opening_step, energy,
 ) where {T}
@@ -103,6 +137,8 @@ function _aep_multirate_candidate(
     divergence = adaptive_yee_divergence(field.topology, b)
     scratch = (fill(z, length(b)), fill(z, 3), fill(z, 3))
     intervals = Vector{_AdaptiveYeeMultirateInterval}(undef, mode.substeps)
+    wall_intervals = _aep_wall_trace(model) ?
+                     Vector{_AdaptiveYeeMultirateWallInterval{T}}(undef, mode.substeps) : nothing
     particles, destination = owned, first
     electric = magnetic = nothing
     final_energy = stored_energy = z
@@ -131,6 +167,11 @@ function _aep_multirate_candidate(
             model, particles, destination, gather_e, gather_b, h / 2, factors, nothing,
         )
         intervals[k] = (; current_work = work, kinetic_change = delta)
+        if wall_intervals !== nothing
+            wall_intervals[k] = _aep_multirate_wall_interval(
+                model, events, destination, opening_step + k, mode.fast_dt,
+            )
+        end
         current_work += work
         kinetic_change += delta
         e, charge, particles = next_e, after, destination
@@ -138,6 +179,11 @@ function _aep_multirate_candidate(
     end
     _kinetic_energy_rational(particles) - _kinetic_energy_rational(owned) == kinetic_change ||
         throw(ArgumentError("adaptive EMPIC multirate kinetic change does not telescope"))
+    if wall_intervals !== nothing
+        count = sum(interval -> Int128(interval.work.wall_contact_count), wall_intervals)
+        count <= typemax(Int) ||
+            throw(ArgumentError("adaptive EMPIC multirate macro wall contact count exceeds Int"))
+    end
     field_work = _AdaptiveMaxwellMultirateWork((
         energy, final_energy, stored_energy, final_energy - energy + current_work,
         stored_energy - final_energy,
@@ -149,6 +195,7 @@ function _aep_multirate_candidate(
         particles,
         spare = destination,
         intervals,
+        wall_intervals,
         work = field_work,
         current_work,
         kinetic_change,
@@ -181,6 +228,7 @@ function _aep_multirate_step!(model::AdaptiveYeeEMPIC{T}, dt, count, emissions) 
     )
     latest = _AdaptiveYeeMultirateOpening(
         copy(field.electric), copy(field.magnetic), owned, result.intervals, work, ledger,
+        result.wall_intervals,
     )
     previous = mode.latest === nothing ? nothing : mode.latest.particles
     _amv_publish!(
@@ -189,6 +237,10 @@ function _aep_multirate_step!(model::AdaptiveYeeEMPIC{T}, dt, count, emissions) 
     _ams_publish_charge!(model._sourced, result.charge, result.current_work)
     model._particles, model._candidate, model._subcycle_stage =
         result.particles, result.spare, previous
+    if result.wall_intervals !== nothing
+        model._wall_events, model._candidate_wall_events =
+            model._candidate_wall_events, model._wall_events
+    end
     model.last_kinetic_change = result.kinetic_change
     mode.splitting_work, mode.rounding_work, mode.current_work = totals
     mode.latest = latest
@@ -235,6 +287,20 @@ function _aep_multirate_diagnostics(model)
         last_intervals = latest === nothing ? nothing : copy(latest.intervals),
     )
     diagnostic = merge(diagnostic, gauss)
+    if _aep_wall_trace(model)
+        intervals = latest === nothing ? nothing : latest.wall_intervals
+        wall = _aep_multirate_wall_totals(intervals)
+        corrected = defect - wall.wall_work - wall.wall_velocity_roundoff_work
+        diagnostic = merge(
+            diagnostic,
+            wall,
+            (
+                last_wall_intervals = deepcopy(intervals),
+                particle_work_defect_after_wall = corrected,
+                last_total_energy_defect_after_wall = corrected + last_split + field.last_roundoff_work,
+            ),
+        )
+    end
     constitutive = _amv_constitutive(field)
     return constitutive === nothing ? diagnostic : merge(diagnostic, (; constitutive))
 end
