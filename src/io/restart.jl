@@ -250,6 +250,7 @@ function _archive_run(
         MetalYeeEMStepper,
         MetalHybridStepper,
         SlabGyrokineticPIC,
+        AdaptiveSlabGyrokineticPIC,
         OpenHallHybrid,
         ShearedPeriodicHybridPIC,
         ToroidalAnnulusHybridPIC,

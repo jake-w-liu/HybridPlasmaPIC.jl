@@ -1640,6 +1640,7 @@ function _save_checkpoint(
         MetalYeeEMStepper,
         MetalHybridStepper,
         SlabGyrokineticPIC,
+        AdaptiveSlabGyrokineticPIC,
         OpenHallHybrid,
         ShearedPeriodicHybridPIC,
         ToroidalAnnulusHybridPIC,

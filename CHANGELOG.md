@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Evolve kinetic gyrocentre rings on a periodic adaptive Q1 hierarchy with
+  density-based refinement, coarsening, transfer work and replay of the
+  latest remesh and RK4 step.
+
 - Construct rotating electrostatic equilibria on generated or imported solid
   tori. Damped Newton iterations use a matrix-free P1 Jacobian and measure
   the final residual against the actual multispecies particle load.

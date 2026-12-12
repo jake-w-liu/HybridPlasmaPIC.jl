@@ -203,6 +203,7 @@ include("coupling/mixed_cic.jl")
 include("boundaries/open_hall_reservoir.jl")
 include("models/gyrokinetics.jl")
 include("models/slab_gyrokinetic_pic.jl")
+include("models/adaptive_slab_gyrokinetic.jl")
 include("models/toroidal_guiding_centre.jl")
 include("models/sheared_periodic_hybrid_pic.jl")
 include("models/cuda_hybrid.jl")
@@ -267,6 +268,7 @@ include("io/static_composite_electrostatic_checkpoint.jl")
 include("io/dynamic_composite_electrostatic_checkpoint.jl")
 include("io/adaptive_composite_electrostatic_checkpoint.jl")
 include("io/slab_gyrokinetic_checkpoint.jl")
+include("io/adaptive_slab_gyrokinetic_checkpoint.jl")
 include("io/toroidal_guiding_centre_checkpoint.jl")
 include("io/sheared_hybrid_checkpoint.jl")
 include("io/toroidal_annulus_hybrid_checkpoint.jl")
@@ -678,6 +680,7 @@ export open_hall_pressure_transport
 export ReservoirDrawBudgetError, open_hall_diagnostics
 export GyrocentreSet, SlabGyrokineticPIC, SlabGyrokineticFieldReport, slab_gyrokinetic_diagnostics
 export CUDASlabGyrokineticPIC, cuda_slab_gyrokinetic_pic, cuda_slab_gyrokinetic_snapshot
+export AdaptiveSlabGyrokineticPIC
 export ToroidalGuidingCentre, toroidal_guiding_centre_field, toroidal_guiding_centre_snapshot,
     toroidal_guiding_centre_diagnostics
 export GuidingCentre,
