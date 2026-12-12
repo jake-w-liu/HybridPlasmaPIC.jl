@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Distribute material Yee particles across MPI slabs. Route endpoints before
+  the final kick, share exact trajectory currents and wall transfers, and
+  preserve the serial restart format across rank counts.
+
 - Run dyadic adaptive Maxwell field steps on CUDA with resident sparse
   level operators, a checked electric solve, field work and host-assisted
   conservative regridding.

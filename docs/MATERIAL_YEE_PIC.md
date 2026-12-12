@@ -116,3 +116,39 @@ and transcendental arithmetic.
 Source review covers the paths above. Independent continuity, grouped
 corner events, cold and relativistic limits, work and refinement, late
 failure, split-run and performance measurements remain due.
+
+## MPI particle ownership
+
+```julia
+using MPI
+# Supply a configured serial model on every rank.
+owned = distributed_material_yee_pic(model; comm=MPI.COMM_WORLD)
+step!(owned; substeps=3)
+shard = material_yee_snapshot(owned)
+balance = material_yee_diagnostics(owned)
+save_checkpoint("box-mpi.chk", owned)
+```
+
+Use identical initial species metadata, schedules, fields' grid and runtime
+policies on all ranks. Rank zero supplies the actual opening phase.
+The communicator may have at most one rank per x cell. Every model operation,
+including diagnostics, snapshot and I/O, is collective and must be called
+in the same order. Each rank owns the live positions and velocities in a
+contiguous x slab. The initial metadata, birth schedule and Maxwell fields
+are replicated. A marker on an interior split plane belongs to the cell on
+the right. The upper conducting wall belongs to the final cell.
+
+The opening owner handles each entire flight, including legs in remote
+slabs. Emitters have exactly one owner. Live endpoints migrate directly
+by MPI all-to-all before the closing kick. Owners exchange sparse exact
+charge, current, wall and event contributions. The same stable inventory
+order and ID-keyed draws apply after migration. A failed local proposal
+signals its peers before the next transport or publication.
+
+Snapshots return only the local particles and the replicated fields and
+current. Diagnostics sum kinetic energy over live shards and report
+`counts_by_rank`. Rank zero gathers endpoint and opening particles only
+for I/O and writes the serial schema after replay. Serial and distributed
+readers can resume those files with a changed rank count. Whole-state
+setup and I/O, replicated field cost and MPI byte-count limits bound this
+backend. Multi-rank correctness, rollback and scaling await qualification.

@@ -300,6 +300,10 @@ end
 function _my_work(cfg, opening, frame, work, events)
     field = _my_field_energy(cfg, frame.fields) - _my_field_energy(cfg, opening.fields)
     kinetic = _my_kinetic(cfg, frame.species) - _my_kinetic(cfg, opening.species)
+    return _my_work_balance(field, kinetic, work, events)
+end
+
+function _my_work_balance(field, kinetic, work, events)
     gain = sum(event -> event.energy, events; init = zero(_CompositeQ))
     return _MYWork((field, kinetic, work, gain, field + work, kinetic - work + gain))
 end

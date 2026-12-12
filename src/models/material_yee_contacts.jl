@@ -160,13 +160,15 @@ function _my_flight!(cfg, step, pop, ps, i, fields, current, surface, events)
     return true
 end
 
-function _my_inject!(cfg, species, events, surface, step, issued)
+function _my_inject!(cfg, species, events, surface, step, issued, owner = nothing)
     Q = _exact_rational
     z = zero(_CompositeQ)
     while issued < length(cfg.births)
         b = cfg.births[issued+1]
         b.step > step && break
         b.step == step || throw(ArgumentError("material Yee emission schedule skipped an event"))
+        issued += 1
+        owner === nothing || owner(b.position) || continue
         ps = species[b.population]
         foreach(push!, ps.x, b.position)
         foreach(push!, ps.v, b.velocity)
@@ -178,7 +180,6 @@ function _my_inject!(cfg, species, events, surface, step, issued)
         _my_deposit!(surface, cfg, point, -Q(ps.q) * Q(b.weight))
         _my_event!(events, cfg, step, z, b.population, ps, length(ps.weight), :birth,
                    point, sides, (z, z, z), map(Q, b.velocity))
-        issued += 1
     end
     return issued
 end
