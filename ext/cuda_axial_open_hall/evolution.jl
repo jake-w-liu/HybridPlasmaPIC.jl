@@ -2,6 +2,7 @@ function _CH.cuda_axial_open_hall(
     n::Integer, L::Float64, model::_CH.HybridModel, species;
     dt::Real, subcycles::Integer = 1, targets = ((0.0, 0.0), (0.0, 0.0)), B = nothing,
     sources = nothing, max_births = nothing, max_particles = nothing,
+    ion_boundary = (:specular, :specular),
 )
     Sys.WORD_SIZE == 64 || throw(ArgumentError("CUDA axial Open Hall requires a 64-bit Julia host"))
     3 <= n <= _CH_INDEX_LIMIT || throw(ArgumentError("CUDA axial Open Hall needs at least three axial nodes"))
@@ -46,7 +47,9 @@ function _CH.cuda_axial_open_hall(
         boundary = :axial_upwind_sat_specular_ions_v1, field = :perpendicular_sbp_cic_rk4_v1,
     )
     reservoirs = _aoh_reservoir_config(sources, counts, L, h, max_births, max_particles)
-    config = reservoirs === nothing ? base_config : merge(base_config, (; reservoirs))
+    injected = reservoirs === nothing ? base_config : merge(base_config, (; reservoirs))
+    ion_outflow = _aoh_outflow_policy(ion_boundary, counts)
+    config = ion_outflow === nothing ? injected : merge(injected, (; ion_outflow))
     CUDA.context()
     CUDA.stream()
     return CUDA.context!(context) do
@@ -62,7 +65,7 @@ function _CH.cuda_axial_open_hall(
                 Threads.Atomic{Bool}(false), live, candidate, opening,
                 [_aoh_orbit(k) for k in counts],
                 [_aoh_motion(k) for k in counts], map(_ch_binding, owners),
-                false, 0.0, 0, nothing, _aoh_zero_report(),
+                false, 0.0, 0, nothing, _aoh_zero_report(), _aoh_new_flux(config),
             )
             _aoh_admit(st, owners; ready = false)
             if B !== nothing
@@ -174,8 +177,12 @@ function _aoh_advance_field!(st, B, opening)
     ))
 end
 
-function _aoh_advance_ions!(st, species, E, B, opening = nothing, workspace = st.motion)
+function _aoh_advance_ions!(
+    st, species, E, B, opening = nothing, workspace = st.motion,
+    flux = _aoh_flux_workspaces(st.flux),
+)
     c = st.config
+    absorbing = flux === nothing ? (false, false) : c.ion_outflow.absorbing
     totals = ntuple(_ -> zero(_AOHQ), 4)
     for (s, ps) in enumerate(species)
         motion = workspace[s]
@@ -188,10 +195,12 @@ function _aoh_advance_ions!(st, species, E, B, opening = nothing, workspace = st
         scales = _ch_scales(st, motion, v, factor.qm * c.dt / 2, Val(:boris))
         admitted, _ = _CH._boris_batch_admission(factor.qm * c.dt / 2, factor, c.dt, scales...)
         admitted || throw(ArgumentError("CUDA axial Boris kick exceeds its resident native range"))
+        wall = flux === nothing ? (nothing, nothing, nothing) :
+               (flux[s].side, flux[s].mask, flux[s].kick)
         _ch_launch!(
-            st, "Boris with axial specular drift", _aoh_boris_drift!, count,
+            st, "Boris with axial material faces", _aoh_boris_drift!, count,
             motion.x, motion.v, motion.work, x, v, motion.Ep, motion.Bp,
-            ps.weight, ps.q, ps.m, factor.qm, c.dt, c.L,
+            ps.weight, ps.q, ps.m, factor.qm, c.dt, c.L, absorbing, wall...,
         )
         totals = map(+, totals, map(_aoh_reduced, motion.work))
     end
@@ -202,16 +211,19 @@ function _CH.init!(st::_ResidentCUDAAxialOpenHall, species::AbstractVector = st.
     _aoh_acquire(st)
     try
         !st.initialized || throw(ArgumentError("CUDA axial Open Hall initialization is one-time"))
-        _aoh_scope(st) do
+        flux = _aoh_scope(st) do
             _aoh_admit(st, species; ready = false)
             out = st.candidate
             foreach(copyto!, out.B, st.fields.B)
             _aoh_moments!(st, out, map(ps -> ps.x[1], species), map(ps -> ps.v, species), species)
             _aoh_complete_fields!(st, out, out)
             _aoh_field_values(st, out)
+            initialized = st.flux === nothing ? nothing : _aoh_flux_init!(st, st.flux, species)
             CUDA.synchronize(st.stream)
+            return initialized
         end
         st.fields, st.candidate = st.candidate, st.fields
+        st.flux = flux
         st.initialized = true
         return st
     finally
@@ -244,17 +256,28 @@ function _CH.step!(st::_ResidentCUDAAxialOpenHall, species::AbstractVector = st.
             field = _aoh_advance_field!(st, out.B, st.fields)
             _aoh_complete_fields!(st, out, st.fields)
             ions = _aoh_advance_ions!(st, species, out.E, out.B)
-            endpoint = _aoh_candidate_populations(st, species, st.motion, plan)
+            flux = st.flux
+            endpoint, retained = _aoh_candidate_populations(st, species, st.motion, plan, _aoh_flux_workspaces(flux))
             _aoh_moments!(st, out, map(ps -> ps.x[1], endpoint), map(ps -> ps.v, endpoint), endpoint)
             _aoh_complete_fields!(st, out, out)
             _aoh_field_values(st, out)
             opening_ions = [_AOHOrbit(ps.x[1], ps.v) for ps in species]
             recycled = _aoh_next_motion(st, endpoint)
             bindings = map(_ch_binding, endpoint)
+            next_flux = if flux === nothing
+                nothing
+            else
+                work = _aoh_flux_next_work(flux, endpoint)
+                latest = _aoh_flux_receipt!(
+                    st, flux.work, work, species, st.motion, endpoint, retained,
+                    _aoh_flux_open_inventory(st, flux), ions, step,
+                )
+                _aoh_flux_next(st, flux, work, endpoint, latest)
+            end
             report = (field = field, ions = ions)
             cumulative = (field = _aoh_add(st.cumulative.field, field), ions = _aoh_add(st.cumulative.ions, ions))
             CUDA.synchronize(st.stream)
-            return (; time, step, endpoint, opening_ions, recycled, bindings, report, cumulative)
+            return (; time, step, endpoint, opening_ions, recycled, bindings, report, cumulative, next_flux)
         end
         prepared === nothing && return st
         for (ps, row) in zip(st.species, prepared.endpoint)
@@ -266,6 +289,7 @@ function _CH.step!(st::_ResidentCUDAAxialOpenHall, species::AbstractVector = st.
         st.motion, st.binding = prepared.recycled, prepared.bindings
         st.time, st.step = prepared.time, prepared.step
         st.last, st.cumulative = prepared.report, prepared.cumulative
+        st.flux = prepared.next_flux
         return st
     finally
         _aoh_release(st)

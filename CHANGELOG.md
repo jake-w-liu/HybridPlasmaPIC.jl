@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Compose independent absorbing and specular faces with finite ion inflow
+  in CUDA axial Open Hall. Preserve survivor ordering and replay the latest
+  exits, charge, momentum, energy and population changes in schemas 3/4.
+
 - Advance axisymmetric Hall induction on generated and imported solid torus
   meshes with stationary ions. Use paired Faraday and Ampère operators,
   track Ohmic heat and solver work, and replay the latest RK4 interval.

@@ -17,6 +17,44 @@ const _AOHIonWork = @NamedTuple{
 }
 const _AOHReport = @NamedTuple{field::_AOHFieldWork, ions::_AOHIonWork}
 
+const _AOHInt = CUDA.CuArray{Int32,1,CUDA.DeviceMemory}
+const _AOHMetadata = @NamedTuple{weight::_CHF, id::_CHI, tag::_CHT}
+const _AOHExchange = @NamedTuple{
+    count::Int, weight::_AOHQ, mass::_AOHQ, charge::_AOHQ,
+    momentum::NTuple{3,_AOHQ}, kinetic::_AOHQ,
+}
+const _AOHExits = Vector{NTuple{2,_AOHExchange}}
+const _AOHFluxHistory = @NamedTuple{
+    exits::_AOHExits, kicked::NTuple{3,_AOHQ}, balance::_AOHExchange,
+}
+const _AOHFluxLatest = @NamedTuple{
+    before::Vector{_AOHExchange}, after::Vector{_AOHExchange}, loss::_AOHFluxHistory,
+}
+const _AOHFluxLedger = @NamedTuple{
+    initial::Vector{_AOHExchange}, latest::Union{Nothing,_AOHFluxLatest},
+    cumulative::_AOHFluxHistory,
+}
+
+struct _AOHFluxWork
+    side::_AOHInt
+    mask::_AOHInt
+    prefix::_AOHInt
+    moments::NTuple{5,_CHF}
+    kick::_AOHVector
+end
+
+_aoh_flux_work(n) = _AOHFluxWork(
+    _AOHInt(undef, n), _AOHInt(undef, n), _AOHInt(undef, n),
+    ntuple(_ -> _ch_float(n), 5), _ch_vector3(n),
+)
+_aoh_flux_arrays(w) = (w.side, w.mask, w.prefix, w.moments..., w.kick...)
+
+struct _AOHFluxState
+    work::Vector{_AOHFluxWork}
+    metadata::Vector{Union{Nothing,_AOHMetadata}}
+    ledger::Union{Nothing,_AOHFluxLedger}
+end
+
 # Keep independent accepted-opening and proposal arrays. A later failed
 # step may overwrite the proposal, never the latest replay operands.
 struct _AOHOrbit
@@ -77,6 +115,7 @@ mutable struct _ResidentCUDAAxialOpenHall{C} <: _CH.CUDAAxialOpenHall
     step::Int
     last::Union{Nothing,_AOHReport}
     cumulative::_AOHReport
+    flux::Union{Nothing,_AOHFluxState}
 end
 
 function _aoh_zero_report()
@@ -89,7 +128,7 @@ end
 
 _aoh_add_value(a, b) = a + b
 _aoh_add_value(a::Tuple, b::Tuple) = map(+, a, b)
-_aoh_add(a::S, b::S) where {S<:Union{_AOHFieldWork,_AOHIonWork}} =
+_aoh_add(a::S, b::S) where {S<:Union{_AOHFieldWork,_AOHIonWork,_AOHExchange}} =
     S(map(_aoh_add_value, values(a), values(b)))
 
 _aoh_acquire(st) = Threads.atomic_cas!(st.busy, false, true) == false ||
@@ -107,6 +146,13 @@ function _aoh_owned(st)
         append!(arrays, _ch_particle_leaves(ps))
         append!(arrays, _aoh_motion_arrays(motion))
     end
+    flux = st.flux
+    if flux !== nothing
+        for (w, meta) in zip(flux.work, flux.metadata)
+            append!(arrays, _aoh_flux_arrays(w))
+            meta === nothing || append!(arrays, values(meta))
+        end
+    end
     return arrays
 end
 
@@ -120,8 +166,14 @@ function _aoh_admit(st, species; ready = true)
         throw(ArgumentError("CUDA axial Open Hall requires its ordered populations and private workspaces"))
     _ch_leaf(st.status, 3, st.context, st.device)
     _ch_independent(_aoh_owned(st))
-    live_counts = _aoh_population_counts(st.config, st.step)
-    opening_counts = _aoh_population_counts(st.config, max(0, st.step - 1))
+    flux = st.flux
+    (flux !== nothing) == _aoh_has_outflow(st.config) ||
+        throw(ArgumentError("CUDA axial outflow workspace policy differs"))
+    if flux !== nothing
+        length(flux.work) == length(flux.metadata) == count_species ||
+            throw(ArgumentError("CUDA axial outflow population workspace differs"))
+    end
+    live_counts, opening_counts = _aoh_owned_counts(st, flux)
     reservoirs = _aoh_reservoirs(st.config)
     for s in eachindex(species)
         ps = species[s]
@@ -142,8 +194,16 @@ function _aoh_admit(st, species; ready = true)
             _ch_leaf(a, opening_counts[s], st.context, st.device)
         end
         _ch_launch!(st, "axial particles", _aoh_particle_values!, count, ps.x[1], ps.v, ps.weight, st.config.L)
-        if reservoirs !== nothing
-            _ch_launch!(st, "axial reservoir seed IDs", _aoh_seed_id!, st.config.counts[s], ps.id, UInt64(s - 1))
+        if flux !== nothing
+            for a in _aoh_flux_arrays(flux.work[s])
+                _ch_leaf(a, count, st.context, st.device)
+            end
+            for a in values(_aoh_open_metadata(flux.metadata[s], ps))
+                _ch_leaf(a, opening_counts[s], st.context, st.device)
+            end
+        end
+        if (reservoirs !== nothing && flux === nothing) || (flux !== nothing && st.step == 0)
+            _ch_launch!(st, "axial open ion seed IDs", _aoh_seed_id!, st.config.counts[s], ps.id, UInt64(s - 1))
         end
     end
     for fields in (st.fields, st.candidate, st.opening), a in _ch_field_arrays(fields)

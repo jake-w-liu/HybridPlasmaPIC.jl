@@ -96,8 +96,10 @@ function _aoh_birth_plan(config, step)
     closing = _aoh_delivered_counts(r, step)
     sum(sum, closing) - sum(sum, opening) <= r.max_births ||
         throw(ArgumentError("CUDA axial reservoir birth batch exceeds max_births"))
-    sum(config.counts) + sum(sum, closing) <= r.max_particles ||
-        throw(ArgumentError("CUDA axial reservoir closing inventory exceeds max_particles"))
+    if !_aoh_has_outflow(config)
+        sum(config.counts) + sum(sum, closing) <= r.max_particles ||
+            throw(ArgumentError("CUDA axial reservoir closing inventory exceeds max_particles"))
+    end
     return map(r.faces, opening, closing) do pair, before, after
         map((face, first, last) -> _aoh_reservoir_plan(face, first, last, step), pair, before, after)
     end
@@ -176,24 +178,32 @@ function _aoh_emit!(status, x, v, weight, id, tag, offset, L, face, namespace, b
     return nothing
 end
 
-function _aoh_candidate_population(st, s, ps, motion, pair)
+function _aoh_candidate_population(st, s, ps, motion, pair, kept, flux)
     opening = length(motion.x)
     growth = pair === nothing ? 0 : sum(_aoh_batch_count, pair)
-    if iszero(growth)
+    if iszero(growth) && kept == opening
         return _CH.ParticleSet{1,Float64}(
             (motion.x,), motion.v, ps.weight, ps.id, ps.tag, ps.q, ps.m,
         )
     end
-    count = opening + growth
+    count = kept + growth
     x, v = _ch_float(count), _ch_vector3(count)
     weight, id, tag = _ch_float(count), _CHI(undef, count), _CHT(undef, count)
-    if opening > 0
-        for (to, from) in zip((x, v..., weight, id, tag), (motion.x, motion.v..., ps.weight, ps.id, ps.tag))
-            copyto!(to, 1, from, 1, opening)
+    if kept > 0
+        if kept == opening
+            for (to, from) in zip((x, v..., weight, id, tag), (motion.x, motion.v..., ps.weight, ps.id, ps.tag))
+                copyto!(to, 1, from, 1, kept)
+            end
+        else
+            _ch_launch!(
+                st, "axial survivor compaction", _aoh_keep_ions!, opening,
+                x, v, weight, id, tag, motion.x, motion.v, ps.weight, ps.id, ps.tag,
+                flux.side, flux.prefix, kept,
+            )
         end
     end
-    offset = opening
-    for (face, batch) in enumerate(pair)
+    offset = kept
+    for (face, batch) in enumerate(pair === nothing ? () : pair)
         batch === nothing && continue
         _ch_launch!(
             st, "resident cold reservoir emission", _aoh_emit!, batch.count,
@@ -204,11 +214,25 @@ function _aoh_candidate_population(st, s, ps, motion, pair)
     return _CH.ParticleSet{1,Float64}((x,), v, weight, id, tag, ps.q, ps.m)
 end
 
-function _aoh_candidate_populations(st, species, motion, plan)
-    return _CHParticle[
-        _aoh_candidate_population(st, s, ps, motion[s], plan === nothing ? nothing : plan[s])
-        for (s, ps) in enumerate(species)
+function _aoh_candidate_populations(st, species, motion, plan, flux = nothing)
+    retained = if flux === nothing
+        [length(w.x) for w in motion]
+    else
+        [_aoh_flux_retained!(f, length(w.x)) for (f, w) in zip(flux, motion)]
+    end
+    sources = _aoh_reservoirs(st.config)
+    if flux !== nothing && sources !== nothing
+        births = sum(pair -> sum(_aoh_batch_count, pair), plan)
+        sum(retained) + births <= sources.max_particles ||
+            throw(ArgumentError("CUDA axial survivor-plus-birth inventory exceeds max_particles"))
+    end
+    endpoint = _CHParticle[
+        _aoh_candidate_population(
+            st, s, ps, motion[s], plan === nothing ? nothing : plan[s],
+            retained[s], flux === nothing ? nothing : flux[s],
+        ) for (s, ps) in enumerate(species)
     ]
+    return endpoint, retained
 end
 
 function _aoh_equal_birth_metadata!(status, w, ids, tags, saved_w, saved_ids, saved_tags, count)
