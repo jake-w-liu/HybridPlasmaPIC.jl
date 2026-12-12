@@ -46,9 +46,9 @@ function _sg_free_checkpoint_arrays(st::SlabGyrokineticPIC{T}, saved, population
                      all(x -> 0 <= x < st.g.L[d], opening.X[k][d]), 1:3) ||
             throw(ArgumentError("gyrokinetic free-energy opening phase differs from fixed geometry"))
     end
-    if st.pair === nothing
+    if st.pair === nothing || _sg_parallel_em_pairs(st.pair)
         all(k -> isequal(opening.mu[k], populations[k].mu), eachindex(st._counts)) ||
-            throw(ArgumentError("source-free gyrokinetic free-energy record changes fixed moments"))
+            throw(ArgumentError("gyrokinetic free-energy record changes fixed moments"))
     else
         pair_opening = saved.pair_opening
         isequal(opening.X, pair_opening.X) && isequal(opening.mu, pair_opening.mu) ||
@@ -83,7 +83,25 @@ function _sg_free_checkpoint_opening!(st, saved, radii, first_moments)
     return before, opened
 end
 
-function _sg_free_checkpoint_endpoint!(st, saved, populations, opening_budget, free_pair)
+function _sg_free_checkpoint_mover!(st, saved, populations, radii, moments)
+    opening = saved.free_energy.opening
+    w = st.work
+    for k in eachindex(w.old)
+        foreach(copyto!, w.old[k].X, opening.X[k])
+        copyto!(w.old[k].vpar, opening.canonical[k])
+    end
+    _sg_rhs!(w.rates[1], st, w.old, radii, moments)
+    report, _ = _sg_rk4_after_first!(st, saved.last_dt, radii, moments)
+    canonical = saved.pair_opening.canonical
+    all(k -> isequal(w.endpoint[k].X, populations[k].X) &&
+             isequal(w.endpoint[k].vpar, canonical[k]), eachindex(w.endpoint)) &&
+        isequal(w.rho, saved.rho_gc) && isequal(w.phi, saved.phi) &&
+        all(k -> isequal(getfield(report, k), getfield(saved.last_report, k)), fieldnames(typeof(report))) ||
+        throw(ArgumentError("gyrokinetic checkpoint RK4 mover differs from its pre-exchange endpoint"))
+    return _sg_free_parallel_phase!(st, w.endpoint, moments)
+end
+
+function _sg_free_checkpoint_endpoint!(st, saved, populations, opening_budget, free_pair, parallel_before)
     budget = saved.free_energy.latest
     magnetic = saved.electromagnetic.ampere.magnetic_energy
     electrostatic = _sg_field_energy(st, one(st.B0))
@@ -91,14 +109,19 @@ function _sg_free_checkpoint_endpoint!(st, saved, populations, opening_budget, f
     after = _sg_free_phase(
         st, populations, em.mechanical, map(p -> p.mu, populations), electrostatic, magnetic,
     )
-    closing = free_pair === nothing ? after :
+    closing = if parallel_before !== nothing
+        parallel_before.phase
+    elseif free_pair === nothing
+        after
+    else
         _sg_free_phase(st, populations, em.mechanical, free_pair.moments, electrostatic, magnetic)
+    end
     before, opened = opening_budget === nothing ? (after, after) : opening_budget
     expected = (before = before, after_opening = opened, before_closing = closing, after = after)
     expected == budget ||
         throw(ArgumentError("gyrokinetic free-energy stages differ from the replayed boundary and collision phases"))
     receipt = st.pair === nothing ? nothing : saved.last_pair_collision
     half_work = free_pair === nothing ? nothing : free_pair.work
-    _sg_free_check_collisions(expected, receipt, half_work)
+    _sg_free_check_collisions(expected, receipt, half_work; parallel = _sg_parallel_em_pairs(st.pair))
     return nothing
 end

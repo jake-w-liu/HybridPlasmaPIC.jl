@@ -590,8 +590,22 @@ source receipt before publication. `opening_collision`, `mover` and
 `closing_collision` report the signed Hamiltonian, free-energy and
 species entropy changes across the actual source and mover boundaries.
 The source-free path, including finite Larmor averaging, has zero
-collision entries. Finite-ring parallel pair laws retain their own
-endpoint exchange receipts.
+collision entries.
+
+With finite Larmor averaging, enable `pair_collision_law=:fixed_ring_parallel`
+or `:coupled_ring_parallel` together with `electromagnetic_free_energy`.
+The fixed-ring policy admits its equal-weight and weighted options. The
+coupled policy admits within-population exchange, a selected interspecies
+pair, or its ordered disjoint channel table. All use the full-step
+endpoint exchange and have zero `opening_collision` work. The mover ends
+at the RK4 endpoint after solving Ampère for the precollision canonical
+velocities. The closing exchange uses that same physical phase. It
+changes the measured parallel kinetic and, for coupled rings, magnetic
+energies. The code compares these two signed changes separately against
+the collision receipt. Fixed moments and electrostatic energies are
+identical across the exchange. The diagnostic includes all five energy
+components for each stage alongside the total Hamiltonian, free-energy
+and species entropy changes.
 
 ### Zero-Larmor perpendicular pair exchange
 
@@ -803,6 +817,7 @@ configuration:
 | 26 | Collisionless kinetic electrostatics with transverse shear and local perpendicular polarization |
 | 27 | Number-preserving Maxwellian full-f weight bath with uniform kinetic electrostatics |
 | 28 | Kinetic electromagnetic full-f relative entropy and source-resolved work, with optional zero-Larmor perpendicular pairs |
+| 29 | Kinetic electromagnetic full-f budgets with fixed- or coupled-finite-ring parallel endpoint exchange |
 
 A checkpoint stores every population, `phi`, `rho_gc`, the clock, last report
 and the fixed configuration (plus `A∥`, canonical velocities and receipts for
@@ -832,6 +847,16 @@ state, retaining the first half's moments for both sides of the mover.
 It verifies the two source-work entries and all reconstructed entropy
 and energy values. The mover contribution is the difference of its
 admitted boundary phases.
+
+Schema 29 also replays all four RK4 stages from the saved synchronized
+opening. It compares the resulting positions, pre-exchange canonical
+velocities, charge, potential and field receipt. It reconstructs the
+Ampère solution and entropy at that point, replays the endpoint pair
+schedule and RNG, and then checks the published canonical and mechanical
+velocities, magnetic field and both parts of the collision work. The
+same recovery checks apply to raw checkpoints and archives. Scientific
+qualification still needs accepted and rejected collision draws for
+each law, signed work and entropy, rollback and split-run continuation.
 
 `archive_run(path, simulation, species; rng_seed)` uses the same payload in the
 checksummed run container; `rng_seed` is provenance only (the active stream is

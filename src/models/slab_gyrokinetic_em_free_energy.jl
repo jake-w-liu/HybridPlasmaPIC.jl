@@ -260,13 +260,41 @@ function _sg_free_initial(st, stage, receipt, energy)
     return _SlabFreeHistory{eltype(st.phi)}(phase, budget, nothing)
 end
 
-function _sg_free_check_collisions(budget, receipt, half_work)
+function _sg_free_parallel_phase!(st, stage, moments)
+    em = st.electromagnetic
+    _sg_em_solve!(em, st, map(p -> p.vpar, stage); skin = true)
+    ampere = _sg_em_receipt!(st, stage)
+    electrostatic = _sg_field_energy(st, one(st.B0))
+    phase = _sg_free_phase(st, stage, em.mechanical, moments, electrostatic, ampere.magnetic_energy)
+    return (; phase, ampere)
+end
+
+function _sg_free_check_parallel(budget, receipt)
+    before, opened, closing, after = budget
+    before == opened ||
+        throw(ArgumentError("gyrokinetic parallel pair history contains an opening exchange"))
+    (closing.perpendicular, closing.polarization, closing.electric) ==
+        (after.perpendicular, after.polarization, after.electric) ||
+        throw(ArgumentError("gyrokinetic parallel exchange changed fixed moments or electrostatic energy"))
+    kinetic, magnetic = if receipt isa Union{_SlabCoupledRingParallelPairReport,_SlabCoupledRingChannelReport}
+        work = _sg_ring_work_report(receipt)
+        work.kinetic_energy_change, work.field_energy_change
+    else
+        receipt.kinetic_rounding, receipt.field_energy_change
+    end
+    kinetic == after.parallel - closing.parallel && magnetic == after.magnetic - closing.magnetic ||
+        throw(ArgumentError("gyrokinetic parallel and magnetic energy changes differ from the pair receipt"))
+    return nothing
+end
+
+function _sg_free_check_collisions(budget, receipt, half_work; parallel = false)
     before, opened, closing, after = budget
     if receipt === nothing
         before == opened && closing == after ||
             throw(ArgumentError("gyrokinetic source-free energy budget contains collision work"))
         return nothing
     end
+    parallel && return _sg_free_check_parallel(budget, receipt)
     for (a, b) in ((before, opened), (closing, after))
         (a.parallel, a.polarization, a.electric, a.magnetic) ==
             (b.parallel, b.polarization, b.electric, b.magnetic) ||
@@ -279,14 +307,24 @@ function _sg_free_check_collisions(budget, receipt, half_work)
     return nothing
 end
 
-function _sg_free_diagnostics(free)
+function _sg_free_diagnostics(free; parallel = false)
     history = free.history[]
     before, opened, closing, after = history.latest
-    delta(a, b) = (
-        kinetic_and_field_energy = _sg_free_hamiltonian(b) - _sg_free_hamiltonian(a),
-        free_energy = _sg_free_total(b) - _sg_free_total(a),
-        relative_entropy = map(-, b.relative_entropy, a.relative_entropy),
-    )
+    function delta(a, b)
+        changes = (
+            kinetic_and_field_energy = _sg_free_hamiltonian(b) - _sg_free_hamiltonian(a),
+            free_energy = _sg_free_total(b) - _sg_free_total(a),
+            relative_entropy = map(-, b.relative_entropy, a.relative_entropy),
+        )
+        parallel || return changes
+        return merge(changes, (
+            parallel_kinetic = b.parallel - a.parallel,
+            perpendicular_kinetic = b.perpendicular - a.perpendicular,
+            polarization = b.polarization - a.polarization,
+            electric = b.electric - a.electric,
+            magnetic = b.magnetic - a.magnetic,
+        ))
+    end
     return deepcopy((
         reference = _sg_free_configuration(free),
         relative_entropy = after.relative_entropy,
@@ -302,15 +340,21 @@ end
 
 function _sg_free_complete(
     st, opening::_SlabFreeOpening{T}, before, opened, preclose, endpoint, moments,
-    ampere, energy, collision, half_work,
+    ampere, energy, collision, half_work;
+    parallel_before = nothing,
 ) where {T}
     em = st.electromagnetic
     electrostatic = _sg_field_energy(st, one(st.B0))
     after = _sg_free_phase(st, endpoint, em.mechanical, moments, electrostatic, ampere.magnetic_energy)
-    closing = preclose === nothing ? after :
+    closing = if parallel_before !== nothing
+        parallel_before
+    elseif preclose === nothing
+        after
+    else
         _sg_free_phase(st, endpoint, em.mechanical, preclose, electrostatic, ampere.magnetic_energy)
+    end
     budget = (before = before, after_opening = opened, before_closing = closing, after = after)
-    _sg_free_check_collisions(budget, collision, half_work)
+    _sg_free_check_collisions(budget, collision, half_work; parallel = parallel_before !== nothing)
     _sg_free_hamiltonian(before) == energy.before && _sg_free_hamiltonian(after) == energy.after ||
         throw(ArgumentError("gyrokinetic free energy and Hamiltonian budgets use different endpoint phases"))
     return _SlabFreeHistory{T}(em.free.history[].initial, budget, opening)

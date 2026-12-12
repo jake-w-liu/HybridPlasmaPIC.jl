@@ -40,10 +40,14 @@ function _sg_em_coupled_direction!(st, row_a, row_b, charges, bare_curvature)
     return (; curvature, curvature_error, residual_scale)
 end
 
-function _sg_em_coupled_state!(st, stage)
+function _sg_em_coupled_state!(st, stage; initial = nothing)
     em, Q = st.electromagnetic, _exact_rational
-    _sg_em_solve!(em, st, map(pop -> pop.vpar, stage); skin = true)
-    receipt = _sg_em_receipt!(st, stage)
+    receipt = if initial === nothing
+        _sg_em_solve!(em, st, map(pop -> pop.vpar, stage); skin = true)
+        _sg_em_receipt!(st, stage)
+    else
+        initial
+    end
     _sg_em_current!(em, st, em.mechanical_exact)
     residual_l1 = residual_squared = zero(_SlabEMQ)
     for i in eachindex(em.current, em.action)
@@ -260,10 +264,10 @@ function _sg_em_coupled_draw!(st, stage, current, accepted_apar, indices)
     return proposed
 end
 
-function _sg_em_coupled_ring_pairs!(st, stage, work, probability)
+function _sg_em_coupled_ring_pairs!(st, stage, work, probability; initial)
     rng = work.trial_rng
     em = st.electromagnetic
-    opening = _sg_em_coupled_state!(st, stage)
+    opening = _sg_em_coupled_state!(st, stage; initial)
     current = opening
     accepted_apar = copy(em.trial_apar)
     pairs = if work.populations === nothing
@@ -318,9 +322,9 @@ function _sg_ring_record_draw(ledger, opening, ending, bound)
     )
 end
 
-function _sg_em_coupled_channel_pairs!(st, stage, work::_SlabPairRelaxation{T}, h) where {T}
+function _sg_em_coupled_channel_pairs!(st, stage, work::_SlabPairRelaxation{T}, h; initial) where {T}
     rng = work.trial_rng
-    opening = _sg_em_coupled_state!(st, stage)
+    opening = _sg_em_coupled_state!(st, stage; initial)
     current = opening
     accepted_apar = copy(st.electromagnetic.trial_apar)
     schedule = NTuple{5,Int}[]
@@ -357,9 +361,9 @@ function _sg_em_coupled_channel_pairs!(st, stage, work::_SlabPairRelaxation{T}, 
     return report
 end
 
-function _sg_em_coupled_ring_step!(st, stage, work::_SlabPairRelaxation{T}, h) where {T}
+function _sg_em_coupled_ring_step!(st, stage, work::_SlabPairRelaxation{T}, h; initial = nothing) where {T}
     if isempty(work.channels)
-        return _sg_em_coupled_ring_pairs!(st, stage, work, _sg_collision_law(T, work, h))
+        return _sg_em_coupled_ring_pairs!(st, stage, work, _sg_collision_law(T, work, h); initial)
     end
-    return _sg_em_coupled_channel_pairs!(st, stage, work, h)
+    return _sg_em_coupled_channel_pairs!(st, stage, work, h; initial)
 end

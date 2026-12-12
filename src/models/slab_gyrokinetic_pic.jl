@@ -373,7 +373,8 @@ Maxwellian and weight-quantum declaration per active population.
 Set `electromagnetic_free_energy` to a reference with one temperature per
 population and common normalized `parallel_edges` and `moment_edges` to
 measure coarse-grained gyrocentre relative entropy and stage-resolved work.
-It supports source-free EM and the symmetric zero-Larmor perpendicular pairs.
+It supports source-free EM, symmetric zero-Larmor perpendicular pairs and
+the fixed- or coupled-finite-ring parallel endpoint exchanges.
 See `docs/SLAB_GYROKINETIC.md` for units, nullspace and acceptance limitations.
 """
 mutable struct SlabGyrokineticPIC{T,G,C,P}
@@ -1029,8 +1030,8 @@ function SlabGyrokineticPIC(
         nothing
     end
     electromagnetic_free_energy === nothing ||
-        (permeability !== nothing && (pair === nothing || zero_larmor)) ||
-        throw(ArgumentError("gyrokinetic electromagnetic free energy requires a source-free EM slab or zero-Larmor perpendicular pairs"))
+        permeability !== nothing ||
+        throw(ArgumentError("gyrokinetic electromagnetic free energy requires an electromagnetic slab"))
     free = _sg_free_setup(T, electromagnetic_free_energy, owners)
     electromagnetic = _sg_em_setup(g, owners, permeability, ampere_atol, rtol, zero_larmor, free)
     bath = if weight_bath === nothing
@@ -2365,6 +2366,20 @@ function _sg_affine!(dest, old, rates, op)
     end
     return nothing
 end
+function _sg_rk4_after_first!(st, h, radii, moments)
+    w = st.work
+    _sg_affine!(w.trial, w.old, (w.rates[1],), _RK4Affine(h, 2))
+    _sg_rhs!(w.rates[2], st, w.trial, radii, moments)
+    _sg_affine!(w.trial, w.old, (w.rates[2],), _RK4Affine(h, 2))
+    _sg_rhs!(w.rates[3], st, w.trial, radii, moments)
+    _sg_affine!(w.trial, w.old, (w.rates[3],), _RK4Affine(h, 1))
+    _sg_rhs!(w.rates[4], st, w.trial, radii, moments)
+    _sg_affine!(w.endpoint, w.old, w.rates, _RK4Affine(h, 6))
+    _sg_wrap!(w.endpoint, st.g)
+    _sg_deposit!(st, w.endpoint, radii, moments)
+    return _sg_field_and_scale!(st)
+end
+
 function _sg_wrap!(stage, g)
     for pop in stage, d = 1:3, p in eachindex(pop.vpar)
         x = pop.X[d][p]
@@ -2705,16 +2720,9 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
                 sum(_sg_field_energy(st, first_scale)) - opening.before : zero(_SlabPitchQ)
             (collision = opening.collision, law = opening.law, event = opening.first, work = work)
         end
-        _sg_affine!(w.trial, w.old, (w.rates[1],), _RK4Affine(h, 2))
-        _sg_rhs!(w.rates[2], st, w.trial, radii, moments)
-        _sg_affine!(w.trial, w.old, (w.rates[2],), _RK4Affine(h, 2))
-        _sg_rhs!(w.rates[3], st, w.trial, radii, moments)
-        _sg_affine!(w.trial, w.old, (w.rates[3],), _RK4Affine(h, 1))
-        _sg_rhs!(w.rates[4], st, w.trial, radii, moments)
-        _sg_affine!(w.endpoint, w.old, w.rates, _RK4Affine(h, 6))
-        _sg_wrap!(w.endpoint, st.g)
-        _sg_deposit!(st, w.endpoint, radii, moments)
-        report, endpoint_scale = _sg_field_and_scale!(st)
+        report, endpoint_scale = _sg_rk4_after_first!(st, h, radii, moments)
+        free_parallel = free !== nothing && parallel_pairs ?
+                        _sg_free_parallel_phase!(st, w.endpoint, moments) : nothing
         free_preclose_moments = free === nothing || opening === nothing ? nothing : map(copy, moments)
         free_collision_work = nothing
         collision_receipt = if parallel_pairs
@@ -2727,10 +2735,12 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
             end
             em_phase = em::_SlabGyroEM{T}
             receipt = if coupled_parallel
-                _sg_em_coupled_ring_step!(st, w.endpoint, active, h)
+                initial = free_parallel === nothing ? nothing : free_parallel.ampere
+                _sg_em_coupled_ring_step!(st, w.endpoint, active, h; initial)
             else
                 probability = _sg_collision_law(T, active, h)
-                weighted_parallel && _sg_em_parallel_pair_opening!(em_phase, st, w.endpoint)
+                weighted_parallel && free_parallel === nothing &&
+                    _sg_em_parallel_pair_opening!(em_phase, st, w.endpoint)
                 _sg_parallel_ring_pairs!(
                     em_phase, st.owners, st._mu, w.endpoint, active, probability,
                 )
@@ -2765,7 +2775,7 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
         em_report = if em === nothing
             nothing
         else
-            (weighted_parallel || coupled_parallel) ||
+            (weighted_parallel || coupled_parallel || free_parallel !== nothing) ||
                 _sg_em_solve!(em, st, map(pop -> pop.vpar, w.endpoint); skin = true)
             _sg_em_receipt!(st, w.endpoint)
         end
@@ -2776,7 +2786,8 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
         else
             _sg_free_complete(
                 st, free_opening, free_before, free_opened, free_preclose_moments,
-                w.endpoint, moments, em_report, em_energy, collision_receipt, free_collision_work,
+                w.endpoint, moments, em_report, em_energy, collision_receipt, free_collision_work;
+                parallel_before = free_parallel === nothing ? nothing : free_parallel.phase,
             )
         end
         collision_candidate = collision === nothing ? nothing : (collision, collision_receipt)
@@ -2971,7 +2982,8 @@ function slab_gyrokinetic_diagnostics(st::SlabGyrokineticPIC{T}, populations = s
                 )
                 current == em.free.history[].latest.after ||
                     throw(ArgumentError("gyrokinetic free energy differs from the accepted endpoint"))
-                diagnostics = merge(diagnostics, (free_energy = _sg_free_diagnostics(em.free),))
+                budget = _sg_free_diagnostics(em.free; parallel = _sg_parallel_em_pairs(st.pair))
+                diagnostics = merge(diagnostics, (free_energy = budget,))
             end
         end
         pair = st.pair

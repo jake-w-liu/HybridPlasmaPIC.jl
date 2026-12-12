@@ -26,7 +26,9 @@ const _SG_EM_PARALLEL_PAIR_OPENING_KEYS = (:canonical, :rng)
 const _SG_POPULATION_KEYS = (:X, :vpar, :mu, :weight, :id, :tag, :q, :m)
 
 function _sg_checkpoint_schema(st)
-    st.electromagnetic === nothing || st.electromagnetic.free === nothing || return 28
+    if st.electromagnetic !== nothing && st.electromagnetic.free !== nothing
+        return _sg_parallel_em_pairs(st.pair) ? 29 : 28
+    end
     st.weight_bath === nothing || return 27
     st.mirror isa _SlabGyroSpatialMirror && return 26
     _sg_signed_adiabatic(st) && return 22
@@ -690,7 +692,8 @@ function _sg_em_parallel_pair_replay!(
     st::SlabGyrokineticPIC{T},
     pair::_SlabPairRelaxation{T},
     s,
-    populations,
+    populations;
+    initial = nothing,
 ) where {T}
     iszero(s.step) && return nothing
     opening = s.pair_opening
@@ -703,16 +706,16 @@ function _sg_em_parallel_pair_replay!(
     end
     em = st.electromagnetic::_SlabGyroEM{T}
     expected = if _sg_coupled_em_pairs(pair)
-        receipt = _sg_em_coupled_ring_step!(st, stage, pair, s.last_dt::T)
+        receipt = _sg_em_coupled_ring_step!(st, stage, pair, s.last_dt::T; initial)
         isequal(em.trial_apar, s.electromagnetic.apar) ||
             throw(ArgumentError("coupled-ring pair checkpoint endpoint potential differs"))
         receipt
     else
         probability = _sg_collision_law(T, pair, s.last_dt::T)
-        if pair.weighted
-            _sg_em_parallel_pair_opening!(em, st, stage)
+        pair.weighted && initial === nothing && _sg_em_parallel_pair_opening!(em, st, stage)
+        if pair.weighted || initial !== nothing
             isequal(em.trial_apar, s.electromagnetic.apar) ||
-                throw(ArgumentError("weighted fixed-ring pair checkpoint opening potential differs"))
+                throw(ArgumentError("fixed-ring pair checkpoint pre-exchange potential differs"))
         end
         _sg_parallel_ring_pairs!(em, st.owners, st._mu, stage, pair, probability)
     end
@@ -923,15 +926,22 @@ function _sg_checkpoint_data(s, st::SlabGyrokineticPIC{T}) where {T}
     first_moments = free_pair === nothing ? nothing : free_pair.moments
     free = em === nothing ? nothing : em.free
     opening_budget = free === nothing ? nothing : _sg_free_checkpoint_opening!(st, s, radii, first_moments)
-    _sg_copy!(st.work.endpoint, populations)
-    if st.weight_bath === nothing
-        _sg_deposit!(st, st.work.endpoint, radii, moments)
+    parallel_pairs = _sg_parallel_em_pairs(pair)
+    parallel_before = if free !== nothing && parallel_pairs && !iszero(s.step)
+        _sg_free_checkpoint_mover!(st, s, populations, radii, moments)
     else
+        nothing
+    end
+    _sg_copy!(st.work.endpoint, populations)
+    if st.weight_bath !== nothing
         weights = map(p -> p.weight, populations)
         _sg_deposit_exact!(st, st.work.endpoint, radii, moments, false, weights)
+    elseif parallel_before === nothing
+        _sg_deposit!(st, st.work.endpoint, radii, moments)
     end
-    if pair !== nothing && _sg_parallel_em_pairs(pair)
-        _sg_em_parallel_pair_replay!(st, pair, s, populations)
+    if parallel_pairs
+        initial = parallel_before === nothing ? nothing : parallel_before.ampere
+        _sg_em_parallel_pair_replay!(st, pair, s, populations; initial)
     end
     isequal(st.work.rho, s.rho_gc) || throw(
         ArgumentError("gyrokinetic saved density differs from its full-f populations/quadrature"),
@@ -949,7 +959,8 @@ function _sg_checkpoint_data(s, st::SlabGyrokineticPIC{T}) where {T}
             throw(ArgumentError("gyrokinetic local field receipt differs from replay"))
     end
     em === nothing || _sg_em_checkpoint_replay!(st, s, populations)
-    free === nothing || _sg_free_checkpoint_endpoint!(st, s, populations, opening_budget, free_pair)
+    free === nothing ||
+        _sg_free_checkpoint_endpoint!(st, s, populations, opening_budget, free_pair, parallel_before)
     st.weight_bath === nothing || _sg_weight_checkpoint_replay!(st, s, populations)
     return populations
 end

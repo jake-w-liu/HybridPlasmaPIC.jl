@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Separate finite-ring parallel collision work from mover and field energy
+  in the full-f gyrokinetic budget. Schema 29 replays the latest RK4 orbit
+  and the fixed or coupled endpoint exchange.
+
 - Solid-torus P1 Poisson and electrostatic PIC accept imported conforming
   convex meridians with a supplied axis vertex. The mesh keeps input indices,
   distinct collinear material facets and restart geometry.
