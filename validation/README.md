@@ -83,12 +83,13 @@ are not touched.
 | `36_production_oblique_kinetic_empic` | evolved 2D oblique electromagnetic Maxwellian electron waves | independent Vlasov–Maxwell orbit roots, signed damping and held-out polarization | all |
 | `37_production_electrostatic_kinetic_damping` | evolved 1D electrostatic Langmuir and mobile-ion ion-acoustic waves | independent Maxwellian susceptibility roots, signed damping fits, refinement, recurrence and mass-ratio trend gates | all |
 | `38_production_thermal_weibel` | stationary unmagnetized bi-Maxwellian electrons in Fourier EMPIC | independent Vlasov–Maxwell growth pole, held-out electric/current polarization, refinement and isotropic control | all |
+| [`39_production_mobile_whistler`](39_production_mobile_whistler/README.md) | parallel electromagnetic whistlers with live ions at mass ratios 16 and 64 | kinetic damping, signed frequency, held-out polarization, seed and refinement checks | all |
 
 Quick cases use deterministic inputs. Each `all` case README documents its
 initialization, reference assumptions and fixed acceptance limits. Cases
-34–38 fit signed frequencies and rates to complex histories from the production
+34–39 fit signed frequencies and rates to complex histories from the production
 solvers and report conditional fit errors separately from discretization and
-correlated-particle uncertainty. Cases 36 and 37 preserve every attempt in
+correlated-particle uncertainty. Cases 36–39 preserve every attempt in
 its own `run_<UTC time>_<suffix>` subdirectory.
 
 ## Plotting

@@ -12,6 +12,11 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Add opt-in production case 39 for electromagnetic whistler damping
+  at two ion masses with an independent kinetic response and held-out
+  polarization checks. Write named fit rows in column order for both
+  thermal wave campaigns.
+
 - Support unequal positive marker weights for CUDA electrostatic
   Coulomb pairs, odd triplets and matched interspecies collisions. Draw
   the heavier marker's acceptance from the represented weight ratio.

@@ -100,7 +100,9 @@ function _write_csv(path::AbstractString, header, rows)
     open(path, "w") do io
         println(io, join(_csv_escape.(header), ","))
         for row in rows
-            println(io, join(_csv_escape.(row), ","))
+            # Fit records may be named tuples. Iterate in field order,
+            # which also works for ordinary tuple and vector rows.
+            println(io, join((_csv_escape(value) for value in row), ","))
         end
     end
     return path
