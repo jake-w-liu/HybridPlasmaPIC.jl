@@ -13,7 +13,8 @@ const _AMR_MAXWELL_CHECKPOINT_FIELDS = (
 
 const _AMR_MAXWELL_SOURCED_FIELDS = (_AMR_MAXWELL_CHECKPOINT_FIELDS..., :source)
 
-_amr_maxwell_layout(st) = Tuple((band.level, band.subdivisions) for band in st._levels)
+_amr_maxwell_layout(st) = _amr_maxwell_level_layout(st._levels)
+_amr_maxwell_level_layout(levels) = Tuple((band.level, band.subdivisions) for band in levels)
 
 function _amr_maxwell_checkpoint_snapshot(st)
     _amr_maxwell_clock(st)
@@ -31,6 +32,8 @@ function _amr_maxwell_checkpoint_snapshot(st)
         rounding_work = st.rounding_work,
         latest = deepcopy(st._latest),
     )
+    history = st._hierarchy_changes
+    history === nothing || return _amr_maxwell_hierarchy_snapshot(snapshot, history)
     source === nothing && return snapshot
     record = (
         charge = copy(source.charge),
@@ -68,6 +71,11 @@ function _amr_maxwell_checkpoint_transition(field, source, step)
 end
 
 function _validate_checkpoint_state(saved, st::AdaptiveMaxwellMultirate{T}) where {T}
+    _validate_checkpoint_container(saved, (:schema_version,))
+    if saved.schema_version === 3
+        _amr_maxwell_prepare_hierarchy_checkpoint(saved, st)
+        return nothing
+    end
     sourced = st._source !== nothing
     keys_expected = sourced ? _AMR_MAXWELL_SOURCED_FIELDS : _AMR_MAXWELL_CHECKPOINT_FIELDS
     policy = sourced ? :dyadic_leaf_magnetic_hodge_symmetric_current_split_v1 :
@@ -124,6 +132,8 @@ end
 function _amr_maxwell_restore_locked!(st, saved)
     field = st._field
     _amv_storage(field)
+    _validate_checkpoint_container(saved, (:schema_version,))
+    saved.schema_version === 3 && return _amr_maxwell_restore_hierarchy!(st, saved)
     _validate_checkpoint_state(saved, st)
     state = deepcopy(saved)
     endpoint = state.field
@@ -134,6 +144,7 @@ function _amr_maxwell_restore_locked!(st, saved)
     st.initial_energy, st.splitting_work, st.rounding_work =
         state.initial_energy, state.splitting_work, state.rounding_work
     st._latest = state.latest
+    st._hierarchy_changes = nothing
     source = st._source
     if source !== nothing
         saved_source = state.source
@@ -144,31 +155,31 @@ function _amr_maxwell_restore_locked!(st, saved)
 end
 
 function _checkpoint_state(st::AdaptiveMaxwellMultirate)
-    _amv_acquire(st._field)
+    _amr_maxwell_acquire(st)
     try
         saved = _amr_maxwell_checkpoint_snapshot(st)
         _validate_checkpoint_state(saved, st)
         return saved
     finally
-        _amv_release(st._field)
+        _amr_maxwell_release(st)
     end
 end
 
 function _restore_checkpoint_state!(st::AdaptiveMaxwellMultirate, saved)
-    _amv_acquire(st._field)
+    _amr_maxwell_acquire(st)
     try
         return _amr_maxwell_restore_locked!(st, saved)
     finally
-        _amv_release(st._field)
+        _amr_maxwell_release(st)
     end
 end
 
 function save_checkpoint(path::AbstractString, st::AdaptiveMaxwellMultirate)
-    _amv_acquire(st._field)
+    _amr_maxwell_acquire(st)
     try
         return _save_checkpoint(path, st, _amr_maxwell_checkpoint_snapshot(st))
     finally
-        _amv_release(st._field)
+        _amr_maxwell_release(st)
     end
 end
 
@@ -183,16 +194,18 @@ function archive_run(
     normalization::AbstractString = "epsilon0=1",
     kwargs...,
 )
-    _amv_acquire(st._field)
+    _amr_maxwell_acquire(st)
     try
         return _archive_run(
             path, st, _amr_maxwell_checkpoint_snapshot(st); boundary_desc, normalization, kwargs...,
         )
     finally
-        _amv_release(st._field)
+        _amr_maxwell_release(st)
     end
 end
 
 function load_archive!(st::AdaptiveMaxwellMultirate, path::AbstractString)
     return _restore_checkpoint_state!(st, load_run(path).state)
 end
+
+include("adaptive_maxwell_multirate_regrid_checkpoint.jl")

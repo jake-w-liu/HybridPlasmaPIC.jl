@@ -114,7 +114,9 @@ addresses, lengths, periodic mask, `c`, precision and constitutive profiles.
 Storage is CPU Float32 or Float64 with nearest rounding and gradual
 underflow. This model has no `regrid!`; for regridding on fixed material
 regions use [charge-conserving adaptive Maxwell](ADAPTIVE_MAXWELL_SOURCED.md)
-or [adaptive EMPIC](ADAPTIVE_YEE_EMPIC.md). Dispersive media and distributed
+or [adaptive EMPIC](ADAPTIVE_YEE_EMPIC.md). The source-free level-dependent
+Maxwell solver also supports [regridding](#regridding-level-dependent-maxwell).
+Dispersive media and distributed
 or GPU execution are not implemented. There are no dedicated tests for this
 model in `test/`.
 
@@ -179,5 +181,40 @@ this separately from splitting and rounding. Bulk electric Gauss defects
 carry through the exact update, and the endpoint conversion can round them.
 Sourced schema 2 replays the latest impulse and checks its work and endpoint
 fields. This path uses fixed topology and prescribed currents. [Adaptive EMPIC](ADAPTIVE_YEE_EMPIC.md#dyadic-maxwell-evolution-with-fine-clock-particles)
-recomputes particle currents on each fine interval. Ohmic materials and
-regridding remain outside the multirate field update.
+recomputes particle currents on each fine interval. Ohmic materials use the
+single-rate field method.
+
+### Regridding level-dependent Maxwell
+
+Use `regrid!(model, mesh)` on a source-free `AdaptiveMaxwellMultirate` at a
+completed macro boundary. The replacement is a canonical balanced dyadic
+hierarchy on the same base domain, with the same periodic or PEC axes.
+Refinement and coarsening can change the number of fine intervals. The
+configured macro duration stays fixed, and the new schedule must satisfy its
+exact represented cadence, finest CFL and each level's kick bound. The
+accepted macro count, accumulated finest count and represented time are
+preserved. Future time additions use the new finest interval.
+
+Whitney/RT transfer checks electric curl, magnetic divergence and periodic
+magnetic seam fluxes before rounding. The old represented electric Gauss
+cochain is transferred on the nodal basis with PEC wall strata preserved.
+A curl-free correction enforces the transferred bulk Gauss constraint
+exactly before publication rounding. A proposed mesh must preserve the
+original constitutive regions. Coarsening across distinct material values
+or moving nodal charge across a PEC stratum rejects the operation.
+
+Diagnostics add `regrid_count`, `mesh_work` and `last_regrid`. The last
+record reports physical field energies before transfer, after transfer,
+after Gauss correction and after rounding, plus the accepted clock and new
+finest cadence. Cumulative mesh work stays separate from Maxwell splitting
+and evolution rounding. `last_work` reports the most recent macro step on
+the active hierarchy and clears when a regrid commits.
+
+Schema 3 stores the originating hierarchy and medium, the accepted retiming
+calendar and the opening fields of the latest regrid. Restore starts from a
+model with matching origin and macro duration, reconstructs the schedule
+history and replays the latest transfer. If the active mesh has advanced,
+restore also replays its latest macro step. When the checkpoint is at the
+regrid boundary, the regenerated target fields must match the saved fields.
+Raw checkpoints and archives use the same replay. Wave transmission,
+changing-level stability, and cost over long runs require qualification.

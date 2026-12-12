@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Transfer source-free multirate Maxwell fields between compatible
+  adaptive hierarchies. Preserve the global clock across changes in fine
+  cadence and replay the latest mesh transfer and active-mesh step.
+
 - Add opt-in production case 39 for electromagnetic whistler damping
   at two ion masses with an independent kinetic response and held-out
   polarization checks. Write named fit rows in column order for both

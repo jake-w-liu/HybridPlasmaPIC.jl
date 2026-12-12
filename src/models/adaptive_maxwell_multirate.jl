@@ -20,6 +20,32 @@ struct _AdaptiveMaxwellMultirateStep{T}
     work::_AdaptiveMaxwellMultirateWork
 end
 
+const _AdaptiveMaxwellMacroClock{T} =
+    NamedTuple{(:time, :step, :finest_step),Tuple{T,Int,Int}}
+
+const _AdaptiveMaxwellRemeshWork = @NamedTuple{
+    before::_CompositeQ,
+    transferred::_CompositeQ,
+    corrected::_CompositeQ,
+    stored::_CompositeQ,
+}
+
+struct _AdaptiveMaxwellRetiming{T}
+    refinements::Tuple
+    clock::_AdaptiveMaxwellMacroClock{T}
+    fast_dt::T
+    substeps::Int
+    work::_AdaptiveMaxwellRemeshWork
+end
+
+struct _AdaptiveMaxwellHierarchyChanges{T}
+    origin::NamedTuple
+    entries::Vector{_AdaptiveMaxwellRetiming{T}}
+    opening_electric::Vector{T}
+    opening_magnetic::Vector{T}
+    mesh_work::_CompositeQ
+end
+
 mutable struct _AdaptiveMaxwellMultirateSource
     charge::Vector{_CompositeQ}
     impulse::Union{Nothing,Vector{_CompositeQ}}
@@ -38,21 +64,33 @@ on the finest clock. A symmetric split advances the original spatial Maxwell
 operator and retains the bulk electric and magnetic Gauss quantities in exact
 candidate arithmetic. With `sourced=true`, an optional `AdaptiveYeeCurrent`
 supplies a charge-conserving macro impulse in two symmetric half kicks.
-Use `init!`, `step_maxwell!` and
-`adaptive_maxwell_diagnostics` for the completed macro state.
+Use `init!`, `step_maxwell!` and `adaptive_maxwell_diagnostics` for the
+completed macro state. Source-free fields also support `regrid!` at a
+completed boundary.
 """
 mutable struct AdaptiveMaxwellMultirate{T<:Union{Float32,Float64}}
-    const _field::AdaptiveMaxwellVacuum{T}
-    const _levels::Vector{_AdaptiveMaxwellLevel}
+    _field::AdaptiveMaxwellVacuum{T}
+    _levels::Vector{_AdaptiveMaxwellLevel}
     const dt::T
-    const _fast_dt::T
-    const _substeps::Int
+    _fast_dt::T
+    _substeps::Int
+    const _max_substeps::Int
     const _source::Union{Nothing,_AdaptiveMaxwellMultirateSource}
     initial_energy::_CompositeQ
     splitting_work::_CompositeQ
     rounding_work::_CompositeQ
     _latest::Union{Nothing,_AdaptiveMaxwellMultirateStep{T}}
+    _hierarchy_changes::Union{Nothing,_AdaptiveMaxwellHierarchyChanges{T}}
+    const _busy::Threads.Atomic{Bool}
 end
+
+function _amr_maxwell_acquire(st)
+    Threads.atomic_cas!(st._busy, false, true) == false ||
+        throw(ArgumentError("adaptive Maxwell multirate already has an active operation"))
+    return nothing
+end
+
+_amr_maxwell_release(st) = (Threads.atomic_xchg!(st._busy, false); nothing)
 
 function _amr_maxwell_frequency_bound(field, faces)
     hodge, topology = field._hodge, field.topology
@@ -128,7 +166,10 @@ function AdaptiveMaxwellMultirate(
     else
         nothing
     end
-    return AdaptiveMaxwellMultirate(field, levels, h, fast, substeps, source, z, z, z, nothing)
+    return AdaptiveMaxwellMultirate(
+        field, levels, h, fast, substeps, limit, source, z, z, z, nothing, nothing,
+        Threads.Atomic{Bool}(false),
+    )
 end
 
 function _amr_maxwell_kick!(field, displacement, b, band, scratch, h)
@@ -202,20 +243,25 @@ function _amr_maxwell_current_kick!(field, displacement, electric, half_impulse)
     return closing, work
 end
 
-function _amr_maxwell_candidate(st::AdaptiveMaxwellMultirate{T}, e, b, source = nothing) where {T}
-    field, topology = st._field, st._field.topology
+_amr_maxwell_candidate(st::AdaptiveMaxwellMultirate, e, b, source = nothing) =
+    _amr_maxwell_candidate(st._field, st._levels, st.dt, e, b, source)
+
+function _amr_maxwell_candidate(
+    field::AdaptiveMaxwellVacuum{T}, levels, dt, e, b, source = nothing,
+) where {T}
+    topology = field.topology
     hodge = field._hodge
     opening_displacement = _ayh_apply(hodge.electric, e)
     displacement, flux = copy(opening_displacement), copy(b)
     z = zero(_CompositeQ)
     scratch = (fill(z, length(b)), fill(z, 3), fill(z, 3))
-    duration = _exact_rational(st.dt)
+    duration = _exact_rational(dt)
     half_impulse = source === nothing || source.impulse === nothing ? nothing : source.impulse / 2
     source_work = z
     if half_impulse !== nothing
         _, source_work = _amr_maxwell_current_kick!(field, displacement, e, half_impulse)
     end
-    _amr_maxwell_split!(field, st._levels, 1, displacement, flux, scratch, duration, 1)
+    _amr_maxwell_split!(field, levels, 1, displacement, flux, scratch, duration, 1)
     field_e = _ayh_inverse(hodge.electric, hodge.free_edges, displacement)
     if half_impulse !== nothing
         field_e, closing_work = _amr_maxwell_current_kick!(field, displacement, field_e, half_impulse)
@@ -253,7 +299,11 @@ function _amr_maxwell_clock(st)
                 st._latest !== nothing && isequal(field.last_dt, st._fast_dt)
     iszero(remainder) && completed ||
         throw(ArgumentError("adaptive Maxwell clock is outside a completed macro boundary"))
-    return count
+    local_clock = (time = field.time, step = count, finest_step = field.step)
+    history = st._hierarchy_changes
+    history === nothing && return local_clock
+    base = last(history.entries).clock
+    return _amr_maxwell_segment_clock(base, st._fast_dt, st._substeps, count)
 end
 
 function _amr_maxwell_initialize!(st::AdaptiveMaxwellMultirate{T}, e, b, charge) where {T}
@@ -272,6 +322,7 @@ function _amr_maxwell_initialize!(st::AdaptiveMaxwellMultirate{T}, e, b, charge)
     end
     _amv_publish!(field, stored_e, stored_b, zero(T), 0, zero(T), z)
     st.initial_energy, st.splitting_work, st.rounding_work, st._latest = initial, z, z, nothing
+    st._hierarchy_changes = nothing
     if source !== nothing
         source.charge, source.impulse, source.last_work, source.total_work = nodal, nothing, z, z
     end
@@ -284,21 +335,21 @@ function init!(
     magnetic::AbstractVector,
     charge::Union{Nothing,AbstractVector} = nothing,
 )
-    field = st._field
-    _amv_acquire(field)
+    _amr_maxwell_acquire(st)
     try
+        field = st._field
         _amv_storage(field)
         e, b = _amv_fields(field, electric, magnetic)
         return _amr_maxwell_initialize!(st, e, b, charge)
     finally
-        _amv_release(field)
+        _amr_maxwell_release(st)
     end
 end
 
 function init!(st::AdaptiveMaxwellMultirate, charge::AbstractVector; magnetic = nothing)
-    field = st._field
-    _amv_acquire(field)
+    _amr_maxwell_acquire(st)
     try
+        field = st._field
         _amv_storage(field)
         st._source !== nothing || throw(ArgumentError("prescribed charge requires sourced=true"))
         q = _ams_charge(field.topology, charge)
@@ -308,7 +359,7 @@ function init!(st::AdaptiveMaxwellMultirate, charge::AbstractVector; magnetic = 
         _amv_pec(field._hodge, e, b)
         return _amr_maxwell_initialize!(st, e, b, q)
     finally
-        _amv_release(field)
+        _amr_maxwell_release(st)
     end
 end
 
@@ -331,10 +382,10 @@ function step_maxwell!(
     dt::Real = st.dt,
     current::Union{Nothing,AdaptiveYeeCurrent} = nothing,
 ) where {T}
-    field = st._field
-    _amv_acquire(field)
+    _amr_maxwell_acquire(st)
     try
-        _amr_maxwell_clock(st)
+        field = st._field
+        clock = _amr_maxwell_clock(st)
         duration = _amv_duration(field, dt)
         e, b = _amv_fields(field, field.electric, field.magnetic)
         transition = _amr_maxwell_source_transition(st, current)
@@ -347,11 +398,14 @@ function step_maxwell!(
             throw(ArgumentError("adaptive Maxwell multirate requires its fixed macro duration"))
         next = Base.checked_add(field.step, st._substeps)
         time = _fixed_step_replayed_time(st._fast_dt, st._substeps, field.time)
+        if st._hierarchy_changes !== nothing
+            _amr_maxwell_segment_clock(clock, st._fast_dt, st._substeps, 1)
+        end
         candidate = _amr_maxwell_candidate(st, e, b, transition)
         work = candidate.work
         source = st._source
         accepted_source_work = source === nothing ? zero(_CompositeQ) : source.total_work
-        work.initial == st.initial_energy + st.splitting_work + st.rounding_work - accepted_source_work ||
+        work.initial == _amr_maxwell_energy_ledger(st) - accepted_source_work ||
             throw(ArgumentError("adaptive Maxwell multirate opening energy changed; call init!"))
         latest = _AdaptiveMaxwellMultirateStep(copy(field.electric), copy(field.magnetic), work)
         splitting, rounding = st.splitting_work + work.splitting, st.rounding_work + work.rounding
@@ -378,7 +432,7 @@ function step_maxwell!(
         end
         return st
     finally
-        _amv_release(field)
+        _amr_maxwell_release(st)
     end
 end
 
@@ -393,10 +447,10 @@ step!(st::AdaptiveMaxwellMultirate, current::AdaptiveYeeCurrent) = step_maxwell!
 
 """Return detached synchronized fields, Gauss quantities and physical-energy changes."""
 function adaptive_maxwell_diagnostics(st::AdaptiveMaxwellMultirate)
-    field = st._field
-    _amv_acquire(field)
+    _amr_maxwell_acquire(st)
     try
-        count = _amr_maxwell_clock(st)
+        field = st._field
+        clock = _amr_maxwell_clock(st)
         e, b = _amv_fields(field, field.electric, field.magnetic)
         displacement = _ayh_apply(field._hodge.electric, e)
         gauss = _amv_gauss_diagnostics(field, displacement, b)
@@ -404,21 +458,32 @@ function adaptive_maxwell_diagnostics(st::AdaptiveMaxwellMultirate)
             (level = band.level, substeps = band.subdivisions, dt = st.dt / band.subdivisions)
         end
         diagnostic = (
-            time = field.time,
-            step = count,
+            time = clock.time,
+            step = clock.step,
             electric_energy = _ayh_dot(e, displacement) / 2,
             magnetic_energy = _amr_maxwell_magnetic_energy(field, b),
-            last_dt = iszero(count) ? zero(st.dt) : st.dt,
+            last_dt = iszero(clock.step) ? zero(st.dt) : st.dt,
             electric = copy(field.electric),
             magnetic = copy(field.magnetic),
             level_intervals = intervals,
-            finest_step = field.step,
+            finest_step = clock.finest_step,
             initial_energy = st.initial_energy,
             splitting_work = st.splitting_work,
             rounding_work = st.rounding_work,
             last_work = st._latest === nothing ? nothing : st._latest.work,
         )
         result = merge(diagnostic, gauss)
+        history = st._hierarchy_changes
+        if history !== nothing
+            result = merge(
+                result,
+                (
+                    regrid_count = length(history.entries),
+                    mesh_work = history.mesh_work,
+                    last_regrid = deepcopy(last(history.entries)),
+                ),
+            )
+        end
         source = st._source
         source === nothing && return result
         return merge(result, (
@@ -428,6 +493,8 @@ function adaptive_maxwell_diagnostics(st::AdaptiveMaxwellMultirate)
             total_current_work = source.total_work,
         ))
     finally
-        _amv_release(field)
+        _amr_maxwell_release(st)
     end
 end
+
+include("adaptive_maxwell_multirate_regrid.jl")
