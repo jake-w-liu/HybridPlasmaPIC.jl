@@ -148,9 +148,10 @@ count. The regular free-flight rounding term includes final chart storage.
 Diagnostics distinguish ideal kick work, kick rounding, free-flight rounding
 and field energy change. Their signed sum together with wall rounding equals
 the exact change in stored canonical kinetic and electrostatic energy. Charge
-summed over the full nodal support and carried axial angular momentum are
-invariants of accepted source-free steps. The P1 force can jump across element
-faces, so the work receipt remains part of the numerical result.
+summed over the full nodal support is invariant. Carried axial angular
+momentum is invariant for the specular and normal-only responses. The P1
+force can jump across element faces, so the work receipt remains part of the
+numerical result.
 
 ### Passive normal restitution
 
@@ -186,6 +187,36 @@ The signed `wall_work` is minus the ideal heat. Together with wall
 rounding and the ordinary kick, drift and field channels it closes the
 exact stored energy change.
 
+### Passive tangential restitution
+
+With `particle_boundary=:specular`, `poloidal_restitution=e_p` and
+`toroidal_restitution=e_φ` retain the stated fractions of the two tangent
+components after a contact. Each is in `[0,1]` at grid precision. Zero
+stops that tangent component at the anchor and one keeps it. Both can
+combine with `normal_restitution=e_n`.
+
+For represented incoming meridian velocity `u`, let
+`u_n=(n⋅u)n/|n|²` and `u_p=u−u_n`. The meridian response is
+`e_p*u_p−e_n*u_n`. At major radius `R_a` of the certified anchor, the
+toroidal velocities are `ell_in/R_a` and `ell_out/R_a`, where the
+exact carried value is updated by `ell_out=e_φ*ell_in`. Each later
+contact traces from the preceding inward release and its updated
+`ell`. Intersecting candidate time brackets are ordered by exact root
+comparison. A genuinely simultaneous facet corner rejects the step.
+The rounded release must remain inward and passive in both meridian
+energy and the full carried kinetic energy. An endpoint stored on the
+wall must also pass the full energy check at its stored radius.
+
+Each facet receipt reports ideal heat by normal, poloidal and toroidal
+component. Their respective per-unit-mass terms are
+`(1−e_n²)|u_n|²/2`, `(1−e_p²)|u_p|²/2` and
+`(ell_in²−ell_out²)/(2R_a²)`. The three signed impulse components
+use the local radial, axial and toroidal basis. The wall also gains the
+exact axial angular impulse `M*(ell_in−ell_out)`. The difference
+between ideal and represented heat remains in wall rounding. The
+diagnostics retain both the latest and cumulative facet receipts and
+close stored axial angular momentum against cumulative wall torque.
+
 ### Restart
 
 Raw checkpoints and archives bind the represented mesh, species and grounded
@@ -199,6 +230,10 @@ bounds. Passive restitution uses schema 3 and binds its represented
 coefficient. Restore replays the latest endpoints and facet receipts.
 Earlier exchanges are checked against the cumulative contact and heat
 balances and the sign of the outward normal impulse on each facet.
+Tangential restitution uses schema 4. It stores the opening and closing
+carried angular momenta separately and binds all three coefficients.
+Replay checks both the endpoint angular momenta and the ordered contact
+receipts before accepting the restored step.
 The default rejection policy continues to use schema 1.
 
 Independent qualification still needs mesh-refined axis and wall manufactured
@@ -207,5 +242,7 @@ electrostatic orbit references, and Float32/Float64 restart measurements.
 Specular qualification also needs inner-wall grazing, competing contacts,
 multiple reflections and endpoint snaps against independent orbit references.
 Passive restitution also needs oblique and repeated-contact impulse, heat,
-stored energy rejection and restart comparisons. Absorbing wall laws and the reciprocal Hall vector and pressure operators
-remain open.
+stored energy rejection and restart comparisons. Tangential qualification
+includes poloidal-only invariance, both signs of toroidal impulse, competing
+facets and exact restart after repeated contacts. Absorbing wall laws and
+the reciprocal Hall vector and pressure operators remain open.

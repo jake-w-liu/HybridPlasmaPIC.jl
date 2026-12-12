@@ -57,10 +57,34 @@ const _TSERestitutionStepReport = @NamedTuple{
     restitution::Vector{_TSERestitutionFacet},
 }
 
+const _TSETangentialFacet = @NamedTuple{
+    contacts::Int,
+    impulse::NTuple{3,_CompositeQ},
+    angular_impulse::_CompositeQ,
+    heat_components::NTuple{3,_CompositeQ},
+    represented_heat::_CompositeQ,
+}
+
+const _TSETangentialStepReport = @NamedTuple{
+    base::_TSEStepReport,
+    specular::_TSEWallReport,
+    restitution::Vector{_TSETangentialFacet},
+}
+
+const _TSEReflectionReport = Union{
+    _TSESpecularStepReport,_TSERestitutionStepReport,_TSETangentialStepReport,
+}
+
+struct _TSETangentialHistory
+    opening_ell::Union{Nothing,Vector{Vector{_CompositeQ}}}
+    initial_angular_momentum::_CompositeQ
+end
+
 """
     ToroidalSolidElectrostaticPIC(mesh, species;
         permittivity=1, rtol=sqrt(eps(T)), atol=0,
-        particle_boundary=:reject, max_wall_contacts=4096, normal_restitution=1)
+        particle_boundary=:reject, max_wall_contacts=4096, normal_restitution=1,
+        poloidal_restitution=1, toroidal_restitution=1)
 
 Synchronous axisymmetric electrostatic PIC on a solid toroidal meridian.
 Particles use regular `(R-R0,Z-Z0,toroidal_turn)` chart positions and
@@ -68,8 +92,9 @@ Cartesian velocity views. The mover carries exact specific axial angular
 momentum through grounded Poisson solves and free flight. Use
 `particle_boundary=:specular` for stationary meridian-facet reflections.
 A finite `normal_restitution` in `(0,1]` contracts the reflected normal
-velocity without transferring axial angular momentum. The default policy
-rejects a flight that exits the polygon.
+velocity. The two tangential coefficients retain fractions of the poloidal
+and toroidal tangential velocities in `[0,1]`. Toroidal contraction transfers
+axial angular momentum to the wall. The default policy rejects outward flights.
 """
 mutable struct ToroidalSolidElectrostaticPIC{T} <: AbstractModel
     const mesh::ToroidalSolidGrid{T}
@@ -82,6 +107,7 @@ mutable struct ToroidalSolidElectrostaticPIC{T} <: AbstractModel
     const particle_boundary::Symbol
     const max_wall_contacts::Int
     const normal_restitution::T
+    const tangential_restitution::NTuple{2,T}
     const _columns::Vector{Tuple}
     const _factors::Vector{NTuple{2,T}}
     const _weights::Vector{Vector{T}}
@@ -98,26 +124,33 @@ mutable struct ToroidalSolidElectrostaticPIC{T} <: AbstractModel
     cumulative_work::NTuple{4,_CompositeQ}
     cumulative_wall_rounding::_CompositeQ
     wall_contacts::Int
-    _restitution::Union{Nothing,Vector{_TSERestitutionFacet}}
-    last_report::Union{Nothing,_TSEStepReport,_TSESpecularStepReport,_TSERestitutionStepReport}
+    _restitution::Union{Nothing,Vector{_TSERestitutionFacet},Vector{_TSETangentialFacet}}
+    _tangential_history::Union{Nothing,_TSETangentialHistory}
+    last_report::Union{Nothing,_TSEStepReport,_TSEReflectionReport}
     const _busy::Threads.Atomic{Bool}
 end
 
 _tse_zero_work() = ntuple(_ -> zero(_CompositeQ), Val(4))
 _tse_base_report(r::_TSEStepReport) = r
-_tse_base_report(r::Union{_TSESpecularStepReport,_TSERestitutionStepReport}) = r.base
-_tse_has_restitution(st) = !isone(st.normal_restitution)
+_tse_base_report(r::_TSEReflectionReport) = r.base
+_tse_has_tangential(st) = !all(isone, st.tangential_restitution)
+_tse_has_restitution(st) = !isone(st.normal_restitution) || _tse_has_tangential(st)
 function _tse_report_type(st)
     st.particle_boundary === :specular || return _TSEStepReport
+    _tse_has_tangential(st) && return _TSETangentialStepReport
     return _tse_has_restitution(st) ? _TSERestitutionStepReport : _TSESpecularStepReport
 end
 _tse_wall_totals(::_TSEStepReport) = (zero(_CompositeQ), 0)
-_tse_wall_totals(r::Union{_TSESpecularStepReport,_TSERestitutionStepReport}) =
+_tse_wall_totals(r::_TSEReflectionReport) =
     (r.specular.rounding, r.specular.contacts)
 
 function _tse_empty_restitution(st)
     _tse_has_restitution(st) || return nothing
     z = zero(_CompositeQ)
+    if _tse_has_tangential(st)
+        return fill((contacts = 0, impulse = (z, z, z), angular_impulse = z,
+                     heat_components = (z, z, z), represented_heat = z), st.mesh.poloidal_cells)
+    end
     return fill((contacts = 0, impulse = (z, z), ideal_heat = z, represented_heat = z),
                 st.mesh.poloidal_cells)
 end
@@ -131,20 +164,45 @@ function _tse_restitution_add(a::_TSERestitutionFacet, b::_TSERestitutionFacet)
     )
 end
 
+function _tse_restitution_add(a::_TSETangentialFacet, b::_TSETangentialFacet, sign = 1)
+    return (
+        contacts = Base.checked_add(a.contacts, sign * b.contacts),
+        impulse = map((u, v) -> u + sign * v, a.impulse, b.impulse),
+        angular_impulse = a.angular_impulse + sign * b.angular_impulse,
+        heat_components = map((u, v) -> u + sign * v, a.heat_components, b.heat_components),
+        represented_heat = a.represented_heat + sign * b.represented_heat,
+    )
+end
+
+_tse_cumulative_restitution(st, report) = nothing
+_tse_cumulative_restitution(st, report::_TSERestitutionStepReport) =
+    map(_tse_restitution_add, st._restitution::Vector{_TSERestitutionFacet}, report.restitution)
+_tse_cumulative_restitution(st, report::_TSETangentialStepReport) =
+    map(_tse_restitution_add, st._restitution::Vector{_TSETangentialFacet}, report.restitution)
+
 function _tse_record_restitution!(wall, face, exchange)
     mass = wall.mass
-    current = (
-        contacts = 1,
-        impulse = map(v -> mass * v, exchange.impulse),
-        ideal_heat = mass * exchange.heat,
-        represented_heat = mass * exchange.actual,
-    )
+    impulse = map(v -> mass * v, exchange.impulse)
+    current = if wall.tangential === nothing
+        (contacts = 1, impulse = impulse, ideal_heat = mass * exchange.heat,
+         represented_heat = mass * exchange.actual)
+    else
+        (contacts = 1, impulse = impulse, angular_impulse = mass * exchange.angular_impulse,
+         heat_components = map(v -> mass * v, exchange.heat), represented_heat = mass * exchange.actual)
+    end
     wall.transfers[face] = _tse_restitution_add(wall.transfers[face], current)
     return nothing
 end
 
+_tse_ideal_impact_heat(heat::_CompositeQ) = heat
+_tse_ideal_impact_heat(heat::NTuple{3,_CompositeQ}) = sum(heat)
 _tse_wall_heat(::Nothing) = zero(_CompositeQ)
-_tse_wall_heat(transfers) = sum(row -> row.ideal_heat, transfers; init = zero(_CompositeQ))
+_tse_wall_heat(transfers::Vector{_TSERestitutionFacet}) =
+    sum(row -> row.ideal_heat, transfers; init = zero(_CompositeQ))
+_tse_wall_heat(transfers::Vector{_TSETangentialFacet}) =
+    sum(row -> sum(row.heat_components), transfers; init = zero(_CompositeQ))
+_tse_wall_angular_impulse(transfers::Vector{_TSETangentialFacet}) =
+    sum(row -> row.angular_impulse, transfers; init = zero(_CompositeQ))
 _tse_wall_energy(rounding, transfers) = rounding - _tse_wall_heat(transfers)
 
 function _tse_restitution_impulse_valid(wall, impulse, ideal_heat, represented_heat)
@@ -177,6 +235,9 @@ function _tse_check_restitution_history(st, report, rounding, contacts, transfer
             throw(ArgumentError("elastic solid toroidal phase carries restitution receipts"))
         return nothing
     end
+    if _tse_has_tangential(st)
+        return _tse_check_tangential_history(st, report, rounding, contacts, transfers)
+    end
     _tse_check_restitution_facets(st, transfers, rounding, contacts)
     report === nothing && return nothing
     last_rounding, last_contacts = _tse_wall_totals(report)
@@ -191,6 +252,50 @@ function _tse_check_restitution_history(st, report, rounding, contacts, transfer
             _tse_restitution_impulse_valid(wall, prior_impulse, prior_ideal, prior_heat) &&
             (latest.contacts < total.contacts || latest == total) ||
             throw(ArgumentError("solid toroidal latest facet exchange exceeds its history"))
+    end
+    return nothing
+end
+
+function _tse_check_tangential_row(st, wall, row::_TSETangentialFacet)
+    ep, et = st.tangential_restitution
+    heat = row.heat_components
+    values = (row.impulse..., row.angular_impulse, heat..., row.represented_heat)
+    row.contacts >= 0 && all(_sce_q_finite, values) &&
+        all(>=(0), heat) && row.represented_heat >= 0 &&
+        (!isone(st.normal_restitution) || iszero(heat[1])) &&
+        (!isone(ep) || iszero(heat[2])) &&
+        (!isone(et) || iszero(heat[3])) &&
+        (!iszero(heat[3]) || (iszero(row.impulse[3]) && iszero(row.angular_impulse))) &&
+        (all(iszero, values) ||
+         (row.contacts > 0 && wall[1] * row.impulse[1] + wall[2] * row.impulse[2] > 0)) ||
+        throw(ArgumentError("invalid solid toroidal tangential restitution facet receipt"))
+    return nothing
+end
+
+function _tse_check_tangential_facets(st, transfers, rounding, contacts)
+    transfers isa Vector{_TSETangentialFacet} && length(transfers) == length(st._walls) ||
+        throw(ArgumentError("solid toroidal tangential receipts must match the facets"))
+    foreach((wall, row) -> _tse_check_tangential_row(st, wall, row), st._walls, transfers)
+    sum(row -> BigInt(row.contacts), transfers) == contacts &&
+        _tse_wall_heat(transfers) - sum(row -> row.represented_heat, transfers) == rounding ||
+        throw(ArgumentError("solid toroidal tangential contact and energy ledgers do not close"))
+    return nothing
+end
+
+function _tse_check_tangential_history(st, report, rounding, contacts, transfers)
+    _tse_check_tangential_facets(st, transfers, rounding, contacts)
+    total_facets = transfers::Vector{_TSETangentialFacet}
+    report === nothing && return nothing
+    latest = report::_TSETangentialStepReport
+    last_rounding, last_contacts = _tse_wall_totals(latest)
+    _tse_check_tangential_facets(st, latest.restitution, last_rounding, last_contacts)
+    latest.base.wall_work == -_tse_wall_heat(latest.restitution) ||
+        throw(ArgumentError("solid toroidal tangential work differs from ideal heat"))
+    for (current, total, wall) in zip(latest.restitution, total_facets, st._walls)
+        current.contacts <= total.contacts ||
+            throw(ArgumentError("solid toroidal latest facet count exceeds its history"))
+        prior = _tse_restitution_add(total, current, -1)
+        _tse_check_tangential_row(st, wall, prior)
     end
     return nothing
 end
@@ -236,7 +341,8 @@ function _tse_geometry_record(mesh)
 end
 
 function _tse_configuration(
-    mesh, factors, weights, epsilon, rtol, atol, boundary, max_wall_contacts, normal_restitution,
+    mesh, factors, weights, epsilon, rtol, atol, boundary, max_wall_contacts,
+    normal_restitution, tangential_restitution,
 )
     configuration = (;
         geometry = _tse_geometry_record(mesh), factors, weights, epsilon, rtol, atol,
@@ -244,6 +350,17 @@ function _tse_configuration(
         orbits = :carried_axial_momentum_grounded_polygon_reject,
     )
     boundary === :reject && return configuration
+    if !all(isone, tangential_restitution)
+        return merge(
+            configuration,
+            (
+                orbits = :carried_axial_momentum_grounded_polygon_tangential_restitution,
+                max_wall_contacts = max_wall_contacts,
+                normal_restitution = normal_restitution,
+                tangential_restitution = tangential_restitution,
+            ),
+        )
+    end
     if !isone(normal_restitution)
         return merge(
             configuration,
@@ -259,11 +376,21 @@ function _tse_configuration(
     )
 end
 
+function _tse_tangential_coefficient(name, value, ::Type{T}) where {T}
+    0 <= value <= 1 || throw(ArgumentError("solid toroidal $name must lie in [0,1]"))
+    stored = _tah_initial_scalar("solid toroidal $name", value, T)
+    iszero(stored) == iszero(value) && isone(stored) == isone(value) ||
+        throw(ArgumentError("solid toroidal $name must preserve its interior value"))
+    return iszero(stored) ? zero(T) : stored
+end
+
 function ToroidalSolidElectrostaticPIC(
     mesh::ToroidalSolidGrid{T}, species::AbstractVector;
     permittivity = 1, rtol = sqrt(eps(T)), atol = 0,
     particle_boundary::Symbol = :reject, max_wall_contacts::Integer = 4096,
     normal_restitution::Real = 1,
+    poloidal_restitution::Real = 1,
+    toroidal_restitution::Real = 1,
 ) where {T}
     _mixed_mode(T)
     Base.require_one_based_indexing(species)
@@ -293,20 +420,25 @@ function ToroidalSolidElectrostaticPIC(
     restitution = _tah_initial_scalar("solid toroidal normal restitution", normal_restitution, T; positive = true)
     isone(restitution) == isone(normal_restitution) ||
         throw(ArgumentError("solid toroidal restitution must preserve its nonunit value"))
-    particle_boundary === :specular || isone(restitution) ||
+    tangential = (
+        _tse_tangential_coefficient("poloidal restitution", poloidal_restitution, T),
+        _tse_tangential_coefficient("toroidal restitution", toroidal_restitution, T),
+    )
+    particle_boundary === :specular || (isone(restitution) && all(isone, tangential)) ||
         throw(ArgumentError("solid toroidal restitution requires stationary reflecting facets"))
     owned = deepcopy(mesh)
     configuration = deepcopy(_tse_configuration(
-        owned, factors, weights, epsilon, relative, absolute, particle_boundary, contacts, restitution,
+        owned, factors, weights, epsilon, relative, absolute, particle_boundary, contacts,
+        restitution, tangential,
     ))
     n = first(gridsize(owned))
-    return ToroidalSolidElectrostaticPIC(
+    return ToroidalSolidElectrostaticPIC{T}(
         owned, owners, zeros(T, n), zeros(_CompositeQ, n), epsilon, relative, absolute,
-        particle_boundary, contacts, restitution,
+        particle_boundary, contacts, restitution, tangential,
         columns, factors, weights, _tse_polygon_walls(owned), configuration,
         [zeros(_CompositeQ, length(w)) for w in weights], nothing, nothing,
         zero(T), 0, zero(T), zero(T), zero(_CompositeQ), _tse_zero_work(),
-        zero(_CompositeQ), 0, nothing, nothing,
+        zero(_CompositeQ), 0, nothing, nothing, nothing,
         Threads.Atomic{Bool}(false),
     )
 end
@@ -330,7 +462,7 @@ function _tse_storage(st::ToroidalSolidElectrostaticPIC{T}, species) where {T}
     end
     configuration = _tse_configuration(
         st.mesh, st._factors, st._weights, st.epsilon, st.rtol, st.atol,
-        st.particle_boundary, st.max_wall_contacts, st.normal_restitution,
+        st.particle_boundary, st.max_wall_contacts, st.normal_restitution, st.tangential_restitution,
     )
     isequal(configuration, st._configuration) && st._walls == _tse_polygon_walls(st.mesh) ||
         throw(ArgumentError("solid toroidal geometry or configuration changed"))
@@ -409,6 +541,64 @@ function _tse_kinetic(st, motion, angular)
     return energy
 end
 
+function _tse_angular_momentum(st, angular)
+    Q = _exact_rational
+    total = zero(_CompositeQ)
+    for k in eachindex(st._weights)
+        mass = Q(st._factors[k][2])
+        for i in eachindex(st._weights[k])
+            total += mass * Q(st._weights[k][i]) * angular[k][i]
+        end
+    end
+    return total
+end
+
+function _tse_angular_storage(st, angular)
+    angular isa Vector{Vector{_CompositeQ}} && length(angular) == length(st._weights) ||
+        throw(ArgumentError("solid toroidal carried angular momentum populations differ"))
+    for (row, weight) in zip(angular, st._weights)
+        length(row) == length(weight) && all(_sce_q_finite, row) ||
+            throw(ArgumentError("solid toroidal carried angular momentum storage differs"))
+    end
+    return nothing
+end
+
+function _tse_check_angular_history(st, step, angular, history, report, transfers)
+    if !_tse_has_tangential(st)
+        history === nothing || throw(ArgumentError("solid toroidal elastic phase carries angular wall history"))
+        return nothing
+    end
+    history isa _TSETangentialHistory && _sce_q_finite(history.initial_angular_momentum) ||
+        throw(ArgumentError("solid toroidal tangential phase lacks a finite angular momentum history"))
+    _tse_angular_storage(st, angular)
+    current = _tse_angular_momentum(st, angular)
+    total_facets = transfers::Vector{_TSETangentialFacet}
+    current + _tse_wall_angular_impulse(total_facets) == history.initial_angular_momentum ||
+        throw(ArgumentError("solid toroidal cumulative wall torque does not close axial momentum"))
+    opening = history.opening_ell
+    if iszero(step)
+        opening === nothing ||
+            throw(ArgumentError("unadvanced solid toroidal phase has a previous angular momentum state"))
+        return nothing
+    end
+    _tse_angular_storage(st, opening)
+    opening = opening::Vector{Vector{_CompositeQ}}
+    if isone(st.tangential_restitution[2])
+        isequal(angular, opening) ||
+            throw(ArgumentError("solid toroidal poloidal wall response changed axial momentum"))
+    else
+        for (current_row, opening_row) in zip(angular, opening), i in eachindex(current_row)
+            previous, next = opening_row[i], current_row[i]
+            min(previous, 0) <= next <= max(previous, 0) ||
+                throw(ArgumentError("solid toroidal wall amplified or reversed axial momentum"))
+        end
+    end
+    latest = report::_TSETangentialStepReport
+    _tse_angular_momentum(st, opening) - current == _tse_wall_angular_impulse(latest.restitution) ||
+        throw(ArgumentError("solid toroidal latest wall torque does not close axial momentum"))
+    return nothing
+end
+
 function _tse_kick!(st, motion, field, half)
     Q = _exact_rational
     ideal = zero(_CompositeQ)
@@ -438,12 +628,20 @@ function _tse_advance(st, old, angular, duration)
     reflects = st.particle_boundary === :specular
     transfers = _tse_empty_restitution(st)
     coefficient = _exact_rational(st.normal_restitution)
+    tangential = _tse_has_tangential(st) ? map(_exact_rational, st.tangential_restitution) : nothing
+    next_angular = tangential === nothing ? angular : map(copy, angular)
     contacts = 0
     time_width = meridian_error = omitted_displacement = endpoint_snap = wall_rounding = zero(_CompositeQ)
     for (k, row) in enumerate(motion), i in eachindex(row.radial)
         if reflects
             mass = _exact_rational(st._factors[k][2]) * _exact_rational(st._weights[k][i])
-            restitution = transfers === nothing ? nothing : (; coefficient, transfers, mass)
+            restitution = if transfers === nothing
+                nothing
+            elseif transfers isa Vector{_TSETangentialFacet}
+                (; coefficient, tangential = tangential::NTuple{2,_CompositeQ}, transfers, mass)
+            else
+                (; coefficient, tangential = nothing, transfers, mass)
+            end
             point, radial, axial, wall = _tse_specular_drift(
                 st.mesh, st._walls, _tse_point(row, i), row.radial[i], row.axial[i], angular[k][i], h,
                 st.max_wall_contacts, restitution,
@@ -455,6 +653,9 @@ function _tse_advance(st, old, angular, duration)
             omitted_displacement = max(omitted_displacement, wall.omitted)
             endpoint_snap = max(endpoint_snap, wall.endpoint_snap)
             row.axial[i] = axial
+            if tangential !== nothing
+                next_angular[k][i] = wall.ell
+            end
         else
             point, radial = _tse_free_drift(
                 st.mesh, st._walls, _tse_point(row, i), row.radial[i], row.axial[i], angular[k][i], h,
@@ -465,12 +666,12 @@ function _tse_advance(st, old, angular, duration)
         end
         row.radial[i] = radial
     end
-    after_drift = _tse_kinetic(st, motion, angular)
+    after_drift = _tse_kinetic(st, motion, next_angular)
     next = _tse_refresh(st, motion)
     sum(next.charge) == sum(old.charge) ||
         throw(ArgumentError("solid toroidal source-free particle charge changed"))
     closing = _tse_kick!(st, motion, _tse_gradient(st.mesh, next.potential), h / 2)
-    final = _tse_kinetic(st, motion, angular)
+    final = _tse_kinetic(st, motion, next_angular)
     ideal = opening + closing
     kick_rounding = after_kick - initial + final - after_drift - ideal
     wall_work = -_tse_wall_heat(transfers)
@@ -479,12 +680,12 @@ function _tse_advance(st, old, angular, duration)
         (initial, old.field.energy), (final, next.field.energy),
         ideal, kick_rounding, drift_rounding, next.field.energy - old.field.energy, wall_work,
     ))
-    reflects || return next, base
+    reflects || return next, next_angular, base
     specular = _TSEWallReport((contacts, wall_rounding, time_width, meridian_error, omitted_displacement, endpoint_snap))
     if transfers !== nothing
-        return next, (base = base, specular = specular, restitution = transfers)
+        return next, next_angular, (base = base, specular = specular, restitution = transfers)
     end
-    return next, (; base, specular)
+    return next, next_angular, (; base, specular)
 end
 
 function _tse_prepared_velocities(st, phase, angular)
@@ -497,6 +698,12 @@ function _tse_ready(st, species)
     _tse_storage(st, species)
     phase = st._current
     phase === nothing && throw(ArgumentError("initialize the solid toroidal PIC before evolution"))
+    _tse_check_wall_history(
+        st, st.step, st.last_report, st.cumulative_wall_rounding, st.wall_contacts, st._restitution,
+    )
+    _tse_check_angular_history(
+        st, st.step, st._ell, st._tangential_history, st.last_report, st._restitution,
+    )
     velocity = _tse_prepared_velocities(st, phase, st._ell)
     for (k, p) in enumerate(st.owners)
         isequal(p.x, phase.motion[k].x) &&
@@ -505,9 +712,6 @@ function _tse_ready(st, species)
     end
     isequal(st.potential, phase.potential) && isequal(st.charge, phase.charge) ||
         throw(ArgumentError("solid toroidal public field views changed"))
-    _tse_check_wall_history(
-        st, st.step, st.last_report, st.cumulative_wall_rounding, st.wall_contacts, st._restitution,
-    )
     _tse_kinetic(st, phase.motion, st._ell) + phase.field.energy - st.initial_energy ==
         sum(st.cumulative_work) + _tse_wall_energy(st.cumulative_wall_rounding, st._restitution) ||
         throw(ArgumentError("solid toroidal energy ledger changed"))
@@ -516,7 +720,7 @@ end
 
 function _tse_publish!(
     st, phase, angular, velocity, opening, time, count, h, opening_time, initial, work, wall_totals,
-    report, restitution,
+    report, restitution, tangential_history,
 )
     for (k, p) in enumerate(st.owners)
         foreach(copyto!, p.x, phase.motion[k].x)
@@ -532,6 +736,7 @@ function _tse_publish!(
     st.initial_energy, st.cumulative_work, st.last_report = initial, work, report
     st.cumulative_wall_rounding, st.wall_contacts = wall_totals
     st._restitution = restitution
+    st._tangential_history = tangential_history
     return st
 end
 
@@ -543,9 +748,12 @@ function init!(st::ToroidalSolidElectrostaticPIC{T}, species::AbstractVector = s
         phase = _tse_refresh(st, motion)
         velocity = _tse_prepared_velocities(st, phase, angular)
         initial = _tse_kinetic(st, motion, angular) + phase.field.energy
+        angular_history = _tse_has_tangential(st) ?
+                          _TSETangentialHistory(nothing, _tse_angular_momentum(st, angular)) : nothing
         return _tse_publish!(
             st, phase, angular, velocity, nothing, zero(T), 0, zero(T), zero(T),
             initial, _tse_zero_work(), (zero(_CompositeQ), 0), nothing, _tse_empty_restitution(st),
+            angular_history,
         )
     finally
         st._busy[] = false
@@ -560,20 +768,23 @@ function step!(st::ToroidalSolidElectrostaticPIC{T}, species::AbstractVector, dt
         h >= 0 || throw(ArgumentError("solid toroidal time step must be nonnegative"))
         iszero(h) && return st
         time, count = _validated_step_clock(st.time, st.step, h)
-        next, report = _tse_advance(st, old, st._ell, h)
+        next, angular, report = _tse_advance(st, old, st._ell, h)
         work = map(+, st.cumulative_work, _tse_work(report))
         rounding, contacts = _tse_wall_totals(report)
         wall_totals = st.cumulative_wall_rounding + rounding, Base.checked_add(st.wall_contacts, contacts)
-        restitution = report isa _TSERestitutionStepReport ?
-                      map(_tse_restitution_add, st._restitution, report.restitution) : nothing
+        restitution = _tse_cumulative_restitution(st, report)
         _tse_check_wall_history(st, count, report, wall_totals..., restitution)
+        history = st._tangential_history
+        angular_history = history === nothing ? nothing :
+                          _TSETangentialHistory(st._ell, history.initial_angular_momentum)
+        _tse_check_angular_history(st, count, angular, angular_history, report, restitution)
         wall_energy = _tse_wall_energy(first(wall_totals), restitution)
         sum(_tse_base_report(report).after) - st.initial_energy == sum(work) + wall_energy ||
             throw(ArgumentError("solid toroidal completed work ledger differs"))
-        velocity = _tse_prepared_velocities(st, next, st._ell)
+        velocity = _tse_prepared_velocities(st, next, angular)
         return _tse_publish!(
-            st, next, st._ell, velocity, old, time, count, h, st.time, st.initial_energy,
-            work, wall_totals, report, restitution,
+            st, next, angular, velocity, old, time, count, h, st.time, st.initial_energy,
+            work, wall_totals, report, restitution, angular_history,
         )
     finally
         st._busy[] = false
@@ -582,16 +793,12 @@ end
 
 step!(st::ToroidalSolidElectrostaticPIC, dt::Real) = step!(st, st.owners, dt)
 
-"Grounded electrostatic energy and conserved canonical phase inventories."
+"Grounded electrostatic energy, canonical axial momentum and wall receipts."
 function toroidal_solid_diagnostics(st::ToroidalSolidElectrostaticPIC, species::AbstractVector = st.owners)
     _tse_acquire(st)
     try
         phase = _tse_ready(st, species)
-        Q = _exact_rational
-        angular_momentum = zero(_CompositeQ)
-        for k in eachindex(st.owners), i in eachindex(st._ell[k])
-            angular_momentum += Q(st._factors[k][2]) * Q(st._weights[k][i]) * st._ell[k][i]
-        end
+        angular_momentum = _tse_angular_momentum(st, st._ell)
         kinetic = _tse_kinetic(st, phase.motion, st._ell)
         result = (
             time = st.time, step = st.step, last_dt = st.last_dt, charge = sum(phase.charge),
@@ -616,6 +823,15 @@ function toroidal_solid_diagnostics(st::ToroidalSolidElectrostaticPIC, species::
             result = merge(result, (;
                 restitution = (coefficient = st.normal_restitution, last = latest,
                                cumulative = st._restitution),
+            ))
+        end
+        if _tse_has_tangential(st)
+            history = st._tangential_history::_TSETangentialHistory
+            result = merge(result, (;
+                st.tangential_restitution,
+                history.initial_angular_momentum,
+                axial_angular_impulse =
+                    _tse_wall_angular_impulse(st._restitution::Vector{_TSETangentialFacet}),
             ))
         end
         return deepcopy(result)

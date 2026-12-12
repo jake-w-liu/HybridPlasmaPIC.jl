@@ -4,9 +4,11 @@ const _TSE_CHECKPOINT_KEYS = (
 )
 const _TSE_SPECULAR_CHECKPOINT_KEYS = (_TSE_CHECKPOINT_KEYS..., :wall_rounding, :wall_contacts)
 const _TSE_RESTITUTION_CHECKPOINT_KEYS = (_TSE_SPECULAR_CHECKPOINT_KEYS..., :restitution)
+const _TSE_TANGENTIAL_CHECKPOINT_KEYS = (_TSE_RESTITUTION_CHECKPOINT_KEYS..., :angular_history)
 
 function _tse_checkpoint_policy(st)
     st.particle_boundary === :specular || return (1, _TSE_CHECKPOINT_KEYS)
+    _tse_has_tangential(st) && return (4, _TSE_TANGENTIAL_CHECKPOINT_KEYS)
     return _tse_has_restitution(st) ? (3, _TSE_RESTITUTION_CHECKPOINT_KEYS) :
            (2, _TSE_SPECULAR_CHECKPOINT_KEYS)
 end
@@ -53,6 +55,13 @@ function _tse_checkpoint_graph(st, saved)
     if _tse_has_restitution(st)
         push!(arrays, saved.restitution)
         saved.report === nothing || push!(arrays, saved.report.restitution)
+    end
+    if _tse_has_tangential(st)
+        opening = saved.angular_history.opening_ell
+        if opening !== nothing
+            push!(arrays, opening)
+            append!(arrays, opening)
+        end
     end
     _tah_independent(arrays)
 
@@ -122,6 +131,10 @@ function _tse_checkpoint_admission(saved, st::ToroidalSolidElectrostaticPIC{T}) 
             all(_sce_q_finite, saved.ell[k]) ||
             throw(ArgumentError("solid toroidal checkpoint angular momentum or marker provenance differs"))
     end
+    _tse_check_angular_history(
+        st, saved.step, saved.ell, get(saved, :angular_history, nothing), saved.report,
+        get(saved, :restitution, nothing),
+    )
     _tse_checkpoint_phase_storage(st, saved.motion)
     saved.opening === nothing || _tse_checkpoint_phase_storage(st, saved.opening)
     _tse_checkpoint_graph(st, saved)
@@ -154,11 +167,15 @@ function _tse_checkpoint_data(saved, st)
     phase, angular = saved.motion, saved.ell
     wall_totals = _tse_saved_wall_totals(saved)
     restitution = get(saved, :restitution, nothing)
+    angular_history = get(saved, :angular_history, nothing)
     _tse_checkpoint_fields(st, phase)
     if saved.opening !== nothing
         _tse_checkpoint_fields(st, saved.opening)
-        expected, report = _tse_advance(st, saved.opening, angular, saved.last_dt)
-        _tse_same_phase(expected, phase) && isequal(report, saved.report) ||
+        opening_ell = angular_history === nothing ? angular :
+                      angular_history.opening_ell::Vector{Vector{_CompositeQ}}
+        expected, expected_ell, report = _tse_advance(st, saved.opening, opening_ell, saved.last_dt)
+        _tse_same_phase(expected, phase) && isequal(expected_ell, angular) &&
+            isequal(report, saved.report) ||
             throw(ArgumentError("solid toroidal checkpoint latest flight or work differs from replay"))
         (saved.step != 1 || (saved.work == _tse_work(report) &&
             saved.initial_energy == sum(_tse_base_report(report).before) &&
@@ -204,6 +221,9 @@ function _tse_checkpoint_snapshot(st, species)
     if _tse_has_restitution(st)
         result = merge(result, (restitution = st._restitution,))
     end
+    if _tse_has_tangential(st)
+        result = merge(result, (angular_history = st._tangential_history,))
+    end
     return deepcopy(result)
 end
 
@@ -220,6 +240,7 @@ function _tse_restore_checkpoint!(st, species, incoming)
         st, saved.motion, saved.ell, velocity, saved.opening, saved.time, saved.step,
         saved.last_dt, saved.opening_time, saved.initial_energy, saved.work,
         _tse_saved_wall_totals(saved), saved.report, get(saved, :restitution, nothing),
+        get(saved, :angular_history, nothing),
     )
 end
 
@@ -263,6 +284,7 @@ load_checkpoint!(st::ToroidalSolidElectrostaticPIC, path::AbstractString) =
     load_checkpoint!(st, st.owners, path)
 
 function _tse_archive_boundary(st)
+    _tse_has_tangential(st) && return "grounded toroidal polygon; stationary tangential restitution"
     _tse_has_restitution(st) && return "grounded toroidal polygon; stationary passive restitution"
     return st.particle_boundary === :specular ?
            "grounded toroidal polygon; stationary specular facets" :

@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Solid toroidal facets accept independent poloidal and toroidal restitution.
+  The mover updates angular momentum on each contact and records component
+  heat and signed angular impulse. Schema 4 replays the last sequence.
+
 - Extend periodic implicit hybrid coupling to TSC and PCS at every midpoint
   and endpoint, including orbit subcycles and evolving gyrotropic pressure.
   Shape-specific restart ranges leave existing CIC schemas unchanged.
