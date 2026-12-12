@@ -12,7 +12,7 @@ const _ELECTRON_CELL_DRAG_CHECKPOINT_FIELDS = (
     :total,
 )
 
-_electron_cell_configuration(st) = (
+_electron_cell_base_configuration(st) = (
     n = st.grid.n,
     lengths = st.grid.L,
     dx = st.grid.dx,
@@ -22,12 +22,23 @@ _electron_cell_configuration(st) = (
     policy = :periodic_collision_cell_ordered_symmetric_v1,
 )
 
+_electron_cell_schema(st) = iszero(st.ion_heat_fraction) ? 1 : 2
+
+function _electron_cell_configuration(st)
+    base = _electron_cell_base_configuration(st)
+    iszero(st.ion_heat_fraction) && return base
+    return merge(base, (
+        ion_heat_fraction = st.ion_heat_fraction,
+        ion_heat_policy = :rescale_or_heaviest_counterstream_v1,
+    ))
+end
+
 function _electron_cell_snapshot_locked(st, species)
     _electron_cell_binding(st, species)
     _electron_cell_phase(st, st.time, st.step, st._last, st._total)
     return deepcopy((
         integrator = :electron_ion_cell_drag,
-        schema_version = 1,
+        schema_version = _electron_cell_schema(st),
         configuration = _electron_cell_configuration(st),
         mass = st.mass,
         velocity = st.velocity,
@@ -54,7 +65,7 @@ function _electron_cell_checkpoint_data(saved, st::ElectronIonCellDrag{D,T}) whe
     _validate_checkpoint_container(saved, _ELECTRON_CELL_DRAG_CHECKPOINT_FIELDS)
     keys(saved) == _ELECTRON_CELL_DRAG_CHECKPOINT_FIELDS &&
         saved.integrator === :electron_ion_cell_drag &&
-        saved.schema_version === 1 ||
+        saved.schema_version === _electron_cell_schema(st) ||
         throw(ArgumentError("electron cell drag checkpoint keys or schema differ"))
     expected = _electron_cell_configuration(st)
     typeof(saved.configuration) === typeof(expected) && isequal(saved.configuration, expected) ||

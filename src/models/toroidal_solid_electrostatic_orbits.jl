@@ -45,18 +45,18 @@ end
 
 function _tse_round_radius(::Type{T}, major2, axis) where {T}
     # Round sqrt(D) - R0 before either large operand is rounded.
-    compare(n, e) = _tah_thermal_component_sign(
+    compare(n, e) = _inverse_root_sum_sign(
         -axis - _exact_binary_scale(_exact_rational(n), Int(e)), major2, major2,
     )
     sign = cmp(major2, axis^2)
     iszero(sign) && return zero(T)
     if sign < 0
-        negative_compare(n, e) = _tah_thermal_component_sign(
+        negative_compare(n, e) = _inverse_root_sum_sign(
             axis - _exact_binary_scale(_exact_rational(n), Int(e)), -major2, major2,
         )
-        return _tah_round_wall_velocity(T, negative_compare, true, "solid toroidal drift radius")
+        return _round_finite_component(T, negative_compare, true, "solid toroidal drift radius")
     end
-    return _tah_round_wall_velocity(T, compare, false, "solid toroidal drift radius")
+    return _round_finite_component(T, compare, false, "solid toroidal drift radius")
 end
 
 function _tse_drift_turn(::Type{T}, turn, x, y) where {T}

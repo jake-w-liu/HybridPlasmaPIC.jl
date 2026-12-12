@@ -118,23 +118,8 @@ function _tah_thermal_lanes(
     return Q(normal), map(Q, tangent), ideal
 end
 
-# The sign of a + b/sqrt(norm2) needs a square comparison only for opposed signs.
-function _tah_thermal_component_sign(a, b, norm2)
-    x, y = cmp(a, 0), cmp(b, 0)
-    iszero(x) && return y
-    (iszero(y) || x == y) && return x
-    return x * cmp(a^2 * norm2, b^2)
-end
-
-function _tah_thermal_round(::Type{T}, a, b, norm2) where {T}
-    iszero(b) && return _tah_round(T, a, "annular thermal Cartesian velocity")
-    Q = _exact_rational
-    sign = _tah_thermal_component_sign(a, b, norm2)
-    iszero(sign) && return zero(T)
-    compare(n, e) =
-        _tah_thermal_component_sign(sign * a - _exact_binary_scale(Q(n), Int(e)), sign * b, norm2)
-    return _tah_round_wall_velocity(T, compare, sign < 0, "annular thermal Cartesian velocity")
-end
+_tah_thermal_round(::Type{T}, a, b, norm2) where {T} =
+    _round_inverse_root_sum(T, a, b, norm2, "annular thermal Cartesian velocity")
 
 function _tah_drift_contact(
     mesh::ToroidalAnnulusGrid{T},

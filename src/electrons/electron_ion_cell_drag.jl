@@ -3,6 +3,8 @@ const _ElectronDriftVector = NTuple{3,_ElectronDriftQ}
 struct _ElectronCellMoment
     mass::_ElectronDriftQ
     momentum::_ElectronDriftVector
+    kinetic::_ElectronDriftQ
+    heaviest::Int
 end
 
 struct _ElectronCellDragLedger
@@ -27,12 +29,16 @@ function _electron_cell_accumulate(previous, last)
 end
 
 """
-    ElectronIonCellDrag(grid, species; mass, velocity, thermal_energy, dt, relaxation_rates)
+    ElectronIonCellDrag(grid, species; mass, velocity, thermal_energy, dt, relaxation_rates,
+                        ion_heat_fraction=0)
 
 Spatial electron recoil and heating from cell-local ion drift. The periodic
 grid locates ion markers. Each cell stores fixed electron mass, three bulk
 velocity components and total thermal energy. The supplied rate for a
 species decays its local relative velocity against that cell's electrons.
+An optional fraction in [0,1] of the released energy heats that ion species
+about its new mean. Positive ion heating requires two positive-weight markers
+of the receiving species in the cell. The rest heats the electron reservoir.
 Use `step!(source, species[, dt])` to apply a fixed-duration source step.
 Particle positions and weights may be updated by an external mover between
 calls. The source itself holds them fixed, uses no RNG, and stages all
@@ -46,6 +52,7 @@ mutable struct ElectronIonCellDrag{D,T,G<:FourierGrid{D,T},R<:Tuple,I<:Tuple,F<:
     const thermal_energy::Array{T,D}
     const dt::T
     const relaxation_rates::R
+    const ion_heat_fraction::T
     const _species_factors::I
     const _full::F
     const _half::F
@@ -105,6 +112,7 @@ function ElectronIonCellDrag(
     thermal_energy::Array{T,D},
     dt::Real,
     relaxation_rates::Union{Tuple,Vector},
+    ion_heat_fraction::Real = 0,
 ) where {D,T<:Union{Float32,Float64}}
     _electron_cell_mode(T)
     _check_spatial_dimension(D)
@@ -119,6 +127,9 @@ function ElectronIonCellDrag(
     rates = Tuple(
         _electron_drift_nonnegative("electron cell drag rate", r, T) for r in relaxation_rates
     )
+    fraction = _electron_drift_nonnegative("ion heat fraction", ion_heat_fraction, T)
+    ion_heat_fraction <= 1 && isone(ion_heat_fraction) == isone(fraction) ||
+        throw(ArgumentError("ion heat fraction must preserve its value class in [0,1]"))
     factors = Tuple((ps.q, ps.m) for ps in species)
     duration = _exact_rational(h)
     depths = map(rate -> duration * _exact_rational(rate), rates)
@@ -132,6 +143,7 @@ function ElectronIonCellDrag(
         copy(thermal_energy),
         h,
         rates,
+        fraction,
         factors,
         full,
         half,
@@ -241,7 +253,8 @@ end
 function _electron_cell_inventory(st, species)
     Q = _exact_rational
     z = zero(_ElectronDriftQ)
-    empty = _ElectronCellMoment(z, (z, z, z))
+    empty = _ElectronCellMoment(z, (z, z, z), z, 0)
+    sharing = !iszero(st.ion_heat_fraction)
     rows = Dict{Int,Vector{Int}}()
     cells = [
         iszero(rate) ? Int[] : zeros(Int, length(ps.weight)) for
@@ -263,10 +276,61 @@ function _electron_cell_inventory(st, species)
             end
             m = mass * Q(ps.weight[p])
             momentum = ntuple(c -> old.momentum[c] + m * Q(ps.v[c][p]), 3)
-            moments[s][cell] = _ElectronCellMoment(old.mass + m, momentum)
+            kinetic, heaviest = old.kinetic, old.heaviest
+            if sharing
+                kinetic += m * sum(v -> Q(v[p])^2, ps.v) / 2
+                if iszero(heaviest) || ps.weight[p] > ps.weight[heaviest]
+                    heaviest = p
+                end
+            end
+            moments[s][cell] = _ElectronCellMoment(old.mass + m, momentum, kinetic, heaviest)
         end
     end
     return cells, moments, rows
+end
+
+# For a warm group the seed is the original velocity fluctuation. A cold
+# group uses two opposed streams along the first dissipative relative drift.
+# The pivot has the largest mass, with stable storage order breaking ties.
+struct _ElectronCellHeatMap
+    opening::_ElectronDriftVector
+    closing::_ElectronDriftVector
+    direction::_ElectronDriftVector
+    pivot::Int
+    pivot_fraction::_ElectronDriftQ
+    inverse_scale_squared::_ElectronDriftQ
+end
+
+function _electron_cell_heat_map(ps, moment, opening, closing, direction, heat)
+    Q = _exact_rational
+    mass = moment.mass
+    thermal = moment.kinetic - mass * sum(abs2, opening) / 2
+    thermal >= 0 || throw(ArgumentError("cell drag found negative ion thermal energy"))
+    if thermal > 0
+        return _ElectronCellHeatMap(
+            opening, closing, direction, 0, zero(thermal), thermal / (thermal + heat),
+        )
+    end
+    pivot = moment.heaviest
+    fraction = Q(ps.m) * Q(ps.weight[pivot]) / mass
+    fraction < 1 ||
+        throw(ArgumentError("positive cell ion heating requires at least two contributing markers"))
+    # Coefficients (1-f, -f) give zero net impulse for group masses f*M
+    # and (1-f)*M. The seed energy is their relative kinetic energy.
+    seed = mass * fraction * (1 - fraction) * sum(abs2, direction) / 2
+    seed > 0 || throw(ArgumentError("cell ion heating lacks a relative drift direction"))
+    return _ElectronCellHeatMap(opening, closing, direction, pivot, fraction, seed / heat)
+end
+
+function _electron_cell_heated_velocity(::Type{T}, mapdata, p, c, old_value) where {T}
+    seed = if iszero(mapdata.pivot)
+        old_value - mapdata.opening[c]
+    else
+        (Int(p == mapdata.pivot) - mapdata.pivot_fraction) * mapdata.direction[c]
+    end
+    return _round_inverse_root_sum(
+        T, mapdata.closing[c], seed, mapdata.inverse_scale_squared, "cell ion velocity",
+    )
 end
 
 struct _ElectronCellUpdate{T}
@@ -281,8 +345,11 @@ function _electron_cell_prepare(st::ElectronIonCellDrag{D,T}, species) where {D,
     heating = fill(z, length(species))
     cells, moments, rows = _electron_cell_inventory(st, species)
     shifts = [Dict{Int,_ElectronDriftVector}() for _ in species]
+    fraction = Q(st.ion_heat_fraction)
+    heating_maps = iszero(fraction) ? nothing : [Dict{Int,_ElectronCellHeatMap}() for _ in species]
     means = fill((z, z, z), length(species))
     old = similar(means)
+    directions = iszero(fraction) ? nothing : similar(means)
     masses = fill(z, length(species))
     local_heat = similar(masses)
     updates = _ElectronCellUpdate{T}[]
@@ -307,6 +374,7 @@ function _electron_cell_prepare(st::ElectronIonCellDrag{D,T}, species) where {D,
             st._full,
             st._half,
             local_heat,
+            directions,
         )
         velocity = ntuple(3) do c
             return ue[c] == old_ue[c] ? old_velocity[c] :
@@ -314,10 +382,16 @@ function _electron_cell_prepare(st::ElectronIonCellDrag{D,T}, species) where {D,
         end
         heat = z
         for s in active
-            shift = map(-, means[s], old[s])
-            all(iszero, shift) || (shifts[s][cell] = shift)
+            ion_heat = iszero(fraction) ? z : fraction * local_heat[s]
+            if heating_maps !== nothing && directions !== nothing && ion_heat > 0
+                heating_maps[s][cell] = _electron_cell_heat_map(
+                    species[s], moments[s][cell], old[s], means[s], directions[s], ion_heat,
+                )
+            elseif means[s] != old[s]
+                shifts[s][cell] = map(-, means[s], old[s])
+            end
             heating[s] += local_heat[s]
-            heat += local_heat[s]
+            heat += iszero(ion_heat) ? local_heat[s] : local_heat[s] - ion_heat
         end
         old_thermal = st.thermal_energy[cell]
         new_thermal =
@@ -339,20 +413,27 @@ function _electron_cell_prepare(st::ElectronIonCellDrag{D,T}, species) where {D,
     velocities = Vector{NTuple{3,Vector{T}}}(undef, length(species))
     for (s, ps) in enumerate(species)
         row = shifts[s]
-        if isempty(row)
+        maps = heating_maps === nothing ? nothing : heating_maps[s]
+        if isempty(row) && (maps === nothing || isempty(maps))
             velocities[s] = ps.v
             continue
         end
         velocity = map(copy, ps.v)
         mass = Q(ps.m)
         for p in eachindex(cells[s])
-            shift = get(row, cells[s][p], zero_shift)
-            all(iszero, shift) && continue
+            cell = cells[s][p]
+            shift = get(row, cell, zero_shift)
+            sharing = maps === nothing ? nothing : get(maps, cell, nothing)
+            sharing === nothing && all(iszero, shift) && continue
             marker_mass = mass * Q(ps.weight[p])
             for c = 1:3
-                iszero(shift[c]) && continue
+                sharing === nothing && iszero(shift[c]) && continue
                 old_value = Q(ps.v[c][p])
-                stored = _electron_drift_store(T, old_value + shift[c], "cell ion velocity")
+                stored = if sharing === nothing
+                    _electron_drift_store(T, old_value + shift[c], "cell ion velocity")
+                else
+                    _electron_cell_heated_velocity(T, sharing, p, c, old_value)
+                end
                 new_value = Q(stored)
                 impulse = marker_mass * (new_value - old_value)
                 momentum = Base.setindex(momentum, momentum[c] + impulse, c)
@@ -362,8 +443,10 @@ function _electron_cell_prepare(st::ElectronIonCellDrag{D,T}, species) where {D,
         end
         velocities[s] = velocity
     end
-    heat = sum(heating; init = z)
-    last = _ElectronCellDragLedger(heating, momentum, kinetic_change + heat, thermal_change - heat)
+    electron_heat = (1 - fraction) * sum(heating; init = z)
+    last = _ElectronCellDragLedger(
+        heating, momentum, kinetic_change + electron_heat, thermal_change - electron_heat,
+    )
     return (; updates, velocities, last)
 end
 
@@ -397,8 +480,8 @@ function step!(st::ElectronIonCellDrag{D,T}, species::AbstractVector, dt::Real =
     end
 end
 
-function _electron_cell_report(ledger)
-    return (
+function _electron_cell_report(st, ledger)
+    base = (
         heating_by_species = ledger.heating,
         drift_heating = sum(ledger.heating; init = zero(_ElectronDriftQ)),
         momentum_defect = ledger.momentum_defect,
@@ -406,6 +489,13 @@ function _electron_cell_report(ledger)
         thermal_rounding = ledger.thermal_rounding,
         energy_defect = ledger.kinetic_rounding + ledger.thermal_rounding,
     )
+    iszero(st.ion_heat_fraction) && return base
+    fraction = _exact_rational(st.ion_heat_fraction)
+    return merge(base, (
+        ion_heating_by_species = map(x -> fraction * x, ledger.heating),
+        ion_heating = fraction * base.drift_heating,
+        electron_heating = (1 - fraction) * base.drift_heating,
+    ))
 end
 
 """Return the completed source clock and exact last-step and cumulative drag budgets."""
@@ -416,8 +506,8 @@ function electron_cell_drag_diagnostics(st::ElectronIonCellDrag)
         return deepcopy((
             time = st.time,
             step = st.step,
-            last = _electron_cell_report(st._last),
-            cumulative = _electron_cell_report(st._total),
+            last = _electron_cell_report(st, st._last),
+            cumulative = _electron_cell_report(st, st._total),
         ))
     finally
         st._busy[] = false

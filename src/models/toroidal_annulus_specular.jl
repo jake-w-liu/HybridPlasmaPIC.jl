@@ -114,24 +114,7 @@ function _tah_specular_round(::Type{T}, root, numerator, denominator) where {T}
             _tah_specular_polynomial_add(magnitude, -target, denominator),
         )
     end
-    return _tah_round_wall_velocity(T, compare, sign < 0, "annular specular velocity")
-end
-
-function _tah_round_wall_velocity(::Type{T}, compare, negative, context) where {T}
-    lower = Int128(exponent(nextfloat(zero(T)))) - 2
-    # The component is bounded by the Euclidean norm of three finite stores.
-    upper = Int128(exponent(floatmax(T))) + 2
-    while upper - lower > 1
-        mid = (lower + upper) >> 1
-        if compare(BigInt(1), mid) >= 0
-            lower = mid
-        else
-            upper = mid
-        end
-    end
-    result = _round_exact_comparison(T, lower, compare, negative)
-    isfinite(result) || throw(ArgumentError("$context is outside its materialized range"))
-    return result
+    return _round_finite_component(T, compare, sign < 0, "annular specular velocity")
 end
 
 function _tah_specular_at_contact(

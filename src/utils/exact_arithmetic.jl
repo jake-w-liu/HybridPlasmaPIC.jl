@@ -153,6 +153,67 @@ function _round_exact_comparison(
     return ldexp(T(lower), Int(quantum))
 end
 
+function _round_finite_component(::Type{T}, compare, negative, context) where {T}
+    lower = Int128(exponent(nextfloat(zero(T)))) - 2
+    # A binade above the largest finite one selects the overflow endpoint.
+    upper = Int128(exponent(floatmax(T))) + 2
+    while upper - lower > 1
+        mid = (lower + upper) >> 1
+        if compare(BigInt(1), mid) >= 0
+            lower = mid
+        else
+            upper = mid
+        end
+    end
+    result = _round_exact_comparison(T, lower, compare, negative)
+    isfinite(result) || throw(ArgumentError("$context is outside its materialized range"))
+    return result
+end
+
+# The sign of a + b/sqrt(norm2) needs a square comparison only for opposed signs.
+function _inverse_root_sum_sign(a, b, norm2)
+    x, y = cmp(a, 0), cmp(b, 0)
+    iszero(x) && return y
+    (iszero(y) || x == y) && return x
+    return x * cmp(a^2 * norm2, b^2)
+end
+
+# Round a + b / sqrt(norm2) in one operation, including near cancellation.
+function _round_inverse_root_sum(
+    ::Type{T}, a::Rational{BigInt}, b::Rational{BigInt}, norm2::Rational{BigInt}, context,
+) where {T}
+    norm2 > 0 || throw(ArgumentError("$context needs a positive squared denominator"))
+    if iszero(b)
+        result = _from_exact(T, a)
+        isfinite(result) || throw(ArgumentError("$context is outside its materialized range"))
+        return result
+    end
+    if iszero(a)
+        result = _sqrt_from_exact(T, b^2 / norm2, Int128(0), RoundNearest, b < 0)
+        isfinite(result) || throw(ArgumentError("$context is outside its materialized range"))
+        return result
+    end
+    direction = _inverse_root_sum_sign(a, b, norm2)
+    iszero(direction) && return zero(T)
+    # Multiply by the denominator of a once. At every candidate n*2^e
+    # compare the signed integer remainder with the same radical, without
+    # repeated rational normalization at every mantissa bit.
+    den = denominator(a)
+    signed = direction * numerator(a)
+    root_sign = direction * cmp(b, 0)
+    square = (den * b)^2 / norm2
+    function compare(n, e)
+        shift = max(0, -Int(e))
+        remainder = (signed << shift) - ((n * den) << max(0, Int(e)))
+        side = cmp(remainder, 0)
+        (iszero(side) || side == root_sign) && return root_sign
+        return side * _compare_scaled(
+            remainder^2 * denominator(square), Int128(0), numerator(square), Int128(2 * shift),
+        )
+    end
+    return _round_finite_component(T, compare, direction < 0, context)
+end
+
 function _from_exact(::Type{T}, value::Rational{BigInt}, power::Int128) where {T<:AbstractFloat}
     n, d = numerator(value), denominator(value)
     iszero(n) && return zero(T)

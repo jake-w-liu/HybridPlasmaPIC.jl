@@ -2,7 +2,7 @@
 
 Two isolated sources exchange bulk momentum between a finite-mass electron
 reservoir and positive ion populations, turning the removed relative-drift
-energy into electron heat:
+energy into heat.
 
 - `electron_ion_drift_exchange!` acts on one homogeneous reservoir.
 - `ElectronIonCellDrag` applies the same pair law independently in every cell
@@ -30,8 +30,8 @@ ue' = ue + I/Me,  us' = us - I/Ms  bulk velocities after
 
 The centre-of-mass velocity is fixed and `us' - ue' = r*d`. Every
 positive-weight marker of the species gets the same shift `us' - us`, so
-velocity deviations about the species mean are preserved. All removed pair bulk
-energy goes into electron heat (no ion heating). Zero-weight markers, empty
+velocity deviations about the species mean are preserved by the bulk exchange.
+By default all removed pair energy heats the electrons. Zero-weight markers, empty
 populations and zero-rate species do not participate.
 
 Several active species use a symmetric split: half intervals in the given
@@ -96,27 +96,53 @@ construction. `dt` is fixed and positive; `step!` with zero duration is a
 no-op. Positions, weights, charges, IDs and tags are not changed, so an
 external mover may advance ions between calls.
 
+## Ion share of drift heat
+
+Set `ion_heat_fraction=f` on `ElectronIonCellDrag` to transfer a fraction
+`0 ≤ f ≤ 1` of each species' accumulated pair loss `H` to its own random
+motion. Apply the split after the symmetric sequence in each cell. Electrons
+receive `(1−f)H`. The same fraction applies to all species and steps.
+
+For positive initial random kinetic energy `K`, the target velocity is
+`us' + (v−us) * sqrt(1+fH/K)`. The centered deviations have zero weighted
+mean. Their energy increases by `fH` and the bulk impulse stays unchanged.
+
+For a cold population with positive assigned heat, take the first nonzero
+relative drift in the pair sequence as direction `d`. The heaviest marker
+(first in storage order on ties) has mass fraction `r`. Give it deviation
+`(1−r) A d` and every other contributing marker `−r A d`, where
+`A² = 2 fH / (Ms r (1−r) |d|²)`. This deterministic two-stream seed
+preserves the pair momentum. It is anisotropic. Positive assigned heat with
+only one contributing marker rejects the whole step before publication.
+Each final component is rounded once by comparing the exact radical to
+binary grid points. Zero-weight rows do not enter the split.
+
 ## Diagnostics
 
 `electron_cell_drag_diagnostics` returns the completed source `time` and
 `step` and two exact ledgers, `last` and `cumulative`, each with
 `heating_by_species`, `drift_heating`, `momentum_defect`, `kinetic_rounding`,
 `thermal_rounding` and `energy_defect`. The ledgers are accumulated from the
-cells and markers each step changes. A rejected step leaves every public
+cells and markers each step changes. With sharing enabled, the two ledgers
+also give the ideal `ion_heating_by_species`, `ion_heating` and
+`electron_heating`. The total pair loss remains `drift_heating`.
+`kinetic_rounding` includes ion fluctuation rounding and both bulk species'
+velocity rounding. The electron reservoir records `thermal_rounding`.
+A rejected step leaves every public
 velocity, thermal value and ledger unchanged.
 
 ## Restart and scope
 
 `save_checkpoint(path, source, species)`, `load_checkpoint!`,
 `archive_run(path, source, species; rng_seed)` and `load_archive!` use
-`integrator = :electron_ion_cell_drag`, `schema_version = 1`. They store the
+`integrator = :electron_ion_cell_drag`. Schema 1 retains the electron-only
+policy. Schema 2 binds the positive fraction and cold-stream policy. They store the
 fixed configuration (grid, interval, rates, species q/m), the three electron
 fields, ordered ion records, the source clock and both ledgers. `rng_seed` is
 provenance only. Loading requires the same precision, grid, cell masses,
 interval, rates and ordered charges and masses; particle counts may differ.
 
-Not covered: self-consistent Coulomb rates, ion heating, electron–ion
-temperature equilibration (see
-[thermal exchange](ELECTRON_ION_THERMAL_EXCHANGE.md)), field coupling, and
-MPI/device execution. `ElectronIonCellDrag` has no test file yet; only the
-homogeneous source is exercised by the test suite.
+[Temperature equilibration](ELECTRON_ION_THERMAL_EXCHANGE.md) is a separate
+source. The cell map prescribes rates and excludes field evolution and
+MPI/device execution. Runtime checks remain due for unequal weights, cold
+and warm cells, single-marker rollback, signed defects and restart.

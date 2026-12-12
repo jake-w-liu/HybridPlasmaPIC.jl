@@ -93,11 +93,16 @@ function _electron_drift_pair(ue, ui, me, mi, transfer)
     return electron, ion, heat
 end
 
-function _electron_drift_symmetric!(means, masses, ue, me, active, full, half, heating)
+function _electron_drift_symmetric!(
+    means, masses, ue, me, active, full, half, heating, seed_directions = nothing,
+)
     count = length(active)
     for j in Iterators.flatten((eachindex(active), (count-1):-1:1))
         i = active[j]
         transfer = j == count ? full[i] : half[i]
+        if seed_directions !== nothing && iszero(heating[i])
+            seed_directions[i] = map(-, means[i], ue)
+        end
         ue, means[i], heat = _electron_drift_pair(ue, means[i], me, masses[i], transfer)
         heating[i] += heat
     end

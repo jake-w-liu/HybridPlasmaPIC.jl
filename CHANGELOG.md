@@ -12,6 +12,11 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Allow `ElectronIonCellDrag` to deliver a fraction of lost drift energy to
+  the participating ion population. Warm populations expand about their
+  new mean. Cold populations receive opposite streams along the relative
+  drift. Schema 2 binds the split and diagnostics separate the two shares.
+
 - Add Ohmic and hyperresistive terms to the resident CUDA spectral hybrid.
   Active models check the frozen magnetic RK4 interval and replay the
   current and electric field when loading schemas 7–10.
