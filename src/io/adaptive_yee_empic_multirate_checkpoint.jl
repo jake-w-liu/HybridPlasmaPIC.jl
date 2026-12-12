@@ -1,5 +1,6 @@
 const _AEP_MULTIRATE_POLICY = :yee_whitney_particle_dyadic_maxwell_interval_currents_v1
 const _AEP_MULTIRATE_REFLECTING_POLICY = :yee_whitney_particle_dyadic_maxwell_reflecting_intervals_v1
+const _AEP_MULTIRATE_DIFFUSE_POLICY = :yee_whitney_particle_dyadic_maxwell_diffuse_intervals_v1
 const _AEP_MULTIRATE_FIELDS = (
     :integrator,
     :schema_version,
@@ -19,6 +20,12 @@ const _AEP_MULTIRATE_OPENING_FIELDS = (
     :electric, :magnetic, :particles, :intervals, :work, :ledger,
 )
 
+function _aep_multirate_checkpoint_policy(model)
+    _aep_multirate_diffuse_wall(model) && return (22, _AEP_MULTIRATE_DIFFUSE_POLICY)
+    _aep_wall_trace(model) && return (21, _AEP_MULTIRATE_REFLECTING_POLICY)
+    return 20, _AEP_MULTIRATE_POLICY
+end
+
 function _aep_multirate_wire_configuration(model)
     mode = model._multirate
     cfg = (dt = mode.dt, fast_dt = mode.fast_dt, level_intervals = _aep_multirate_layout(mode))
@@ -28,6 +35,18 @@ function _aep_multirate_wire_configuration(model)
         max_contacts = model.max_wall_contacts,
         normal_restitution = model.normal_restitution,
     )
+    if _aep_multirate_diffuse_wall(model)
+        wall = merge(
+            wall,
+            (
+                laws = model.wall_laws,
+                temperature = model.wall_temperature,
+                velocity = model.wall_velocity,
+                seed = model.wall_seed,
+                runtime = model.wall_seed === nothing ? nothing : _collisional_runtime(),
+            ),
+        )
+    end
     return merge(cfg, (; wall))
 end
 
@@ -35,6 +54,7 @@ function _aep_multirate_checkpoint(model)
     _aep_multirate_boundary(model)
     sourced, mode = model._sourced, model._multirate
     reflecting = _aep_wall_trace(model)
+    version, policy = _aep_multirate_checkpoint_policy(model)
     opening = mode.latest
     latest = if opening === nothing
         nothing
@@ -53,8 +73,8 @@ function _aep_multirate_checkpoint(model)
     end
     return (
         integrator = :adaptive_yee_empic,
-        schema_version = reflecting ? 21 : 20,
-        policy = reflecting ? _AEP_MULTIRATE_REFLECTING_POLICY : _AEP_MULTIRATE_POLICY,
+        schema_version = version,
+        policy = policy,
         configuration = deepcopy(_aep_multirate_wire_configuration(model)),
         field = _amv_checkpoint_snapshot(sourced._field),
         background_density = deepcopy(model.background_density),
@@ -87,13 +107,22 @@ function _aep_multirate_checkpoint_populations(records, model::AdaptiveYeeEMPIC{
 end
 
 function _aep_multirate_checkpoint_wall_intervals!(model::AdaptiveYeeEMPIC{T}, intervals, arrays) where {T}
-    intervals isa Vector{_AdaptiveYeeMultirateWallInterval{T}} &&
+    layout = _aep_multirate_diffuse_wall(model) ?
+             Vector{_AdaptiveYeeMultirateDiffuseInterval{T}} : Vector{_AdaptiveYeeMultirateWallInterval{T}}
+    intervals isa layout &&
         length(intervals) == model._multirate.substeps &&
         all(i -> isassigned(intervals, i), eachindex(intervals)) ||
         throw(ArgumentError("adaptive EMPIC multirate checkpoint wall interval layout differs"))
     push!(arrays, intervals)
-    expected = _aep_restitution(model) ?
-               Vector{_AdaptiveYeeRestitutionEvent} : Vector{_AdaptiveYeeWallEvent{T}}
+    expected = if _aep_thermal(model)
+        Vector{_AdaptiveYeeThermalEvent{T}}
+    elseif _aep_mixed(model)
+        Vector{_AdaptiveYeeMixedWallEvent}
+    elseif _aep_restitution(model)
+        Vector{_AdaptiveYeeRestitutionEvent}
+    else
+        Vector{_AdaptiveYeeWallEvent{T}}
+    end
     for interval in intervals
         events = interval.events
         events isa expected && length(events) <= model.max_wall_contacts &&
@@ -114,12 +143,13 @@ end
 function _aep_validate_multirate_checkpoint(saved, model::AdaptiveYeeEMPIC{T}) where {T}
     mode, field = model._multirate, model._sourced._field
     reflecting = _aep_wall_trace(model)
+    version, policy = _aep_multirate_checkpoint_policy(model)
     expected = _aep_multirate_wire_configuration(model)
     _validate_checkpoint_container(saved, _AEP_MULTIRATE_FIELDS)
     keys(saved) == _AEP_MULTIRATE_FIELDS &&
         saved.integrator === :adaptive_yee_empic &&
-        saved.schema_version === (reflecting ? 21 : 20) &&
-        saved.policy === (reflecting ? _AEP_MULTIRATE_REFLECTING_POLICY : _AEP_MULTIRATE_POLICY) &&
+        saved.schema_version === version &&
+        saved.policy === policy &&
         typeof(saved.configuration) === typeof(expected) && isequal(saved.configuration, expected) &&
         saved.background_density isa _CompositeQ &&
         isequal(saved.background_density, model.background_density) ||

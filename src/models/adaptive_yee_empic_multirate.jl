@@ -1,8 +1,10 @@
 _aep_multirate_configuration(sourced, boundary, ::Nothing, cap) = nothing
 
 function _aep_multirate_configuration(sourced, boundary, dt::Real, cap)
-    boundary in (:reject, :specular, :restitution) && sourced._material === nothing ||
-        throw(ArgumentError("adaptive EMPIC multirate needs event-free or passive reflecting particles and zero conductivity"))
+    boundary in (:reject, :specular, :restitution, :thermal, :mixed) &&
+        sourced._material === nothing || throw(
+            ArgumentError("adaptive EMPIC multirate needs :reject or closed reflecting boundaries and zero conductivity"),
+        )
     limit = _require_positive_intlike("adaptive EMPIC max_multirate_substeps", cap)
     levels, duration, fast, count = _amr_maxwell_schedule(sourced._field, dt, limit)
     z = zero(_CompositeQ)
@@ -93,8 +95,34 @@ function _aep_multirate_wall_interval(
     model::AdaptiveYeeEMPIC{T}, events, particles, step, dt,
 ) where {T}
     _aep_validate_wall_events(model, events, particles, step, dt)
+    if _aep_multirate_diffuse_wall(model)
+        work = _aep_multirate_diffuse_wall_work(model, events, particles)
+        return _AdaptiveYeeMultirateDiffuseInterval{T}(copy(events), work)
+    end
     work = _aep_reflecting_wall_work(model, events, particles)
     return _AdaptiveYeeMultirateWallInterval{T}(copy(events), work)
+end
+
+_aep_multirate_diffuse_wall(model) = _aep_thermal(model) || _aep_mixed(model)
+
+function _aep_multirate_diffuse_wall_work(model, events, particles)
+    mixed = _aep_mixed(model)
+    ledger = mixed ? _aep_mixed_wall_ledger(model, (events,), particles) :
+             _aep_thermal_ledger(model, events, particles)
+    z = zero(_CompositeQ)
+    zero_faces = ntuple(_ -> (z, z), 3)
+    heat = ledger.wall_heat_by_face
+    mechanical = get(ledger, :wall_mechanical_energy_by_face, zero_faces)
+    work = ntuple(d -> ntuple(f -> -heat[d][f] - mechanical[d][f], 2), 3)
+    return (
+        wall_contact_count = ledger.wall_contact_count,
+        wall_vector_impulse = ledger.wall_vector_impulse,
+        wall_heat_by_face = heat,
+        wall_mechanical_energy_by_face = mechanical,
+        wall_work = sum(sum, work),
+        wall_work_by_face = work,
+        wall_velocity_roundoff_work = mixed ? ledger.wall_velocity_roundoff_work : z,
+    )
 end
 
 function _aep_multirate_wall_totals(intervals)
@@ -123,6 +151,42 @@ function _aep_multirate_wall_totals(intervals)
     )
 end
 
+function _aep_multirate_diffuse_wall_totals(intervals)
+    z = zero(_CompositeQ)
+    impulse = fill(z, 3, 2, 3)
+    heat = fill(z, 2, 3)
+    mechanical = fill(z, 2, 3)
+    contacts = 0
+    roundoff = z
+    if intervals !== nothing
+        for interval in intervals
+            receipt = interval.work
+            contacts = Base.checked_add(contacts, receipt.wall_contact_count)
+            roundoff += receipt.wall_velocity_roundoff_work
+            for d = 1:3, f = 1:2
+                heat[f, d] += receipt.wall_heat_by_face[d][f]
+                mechanical[f, d] += receipt.wall_mechanical_energy_by_face[d][f]
+                for c = 1:3
+                    impulse[c, f, d] += receipt.wall_vector_impulse[d][f][c]
+                end
+            end
+        end
+    end
+    wall_heat, wall_mechanical_energy = sum(heat), sum(mechanical)
+    return (
+        wall_contact_count = contacts,
+        wall_impulse = ntuple(d -> (impulse[d, 1, d], impulse[d, 2, d]), 3),
+        wall_vector_impulse = ntuple(d -> ntuple(f -> ntuple(c -> impulse[c, f, d], 3), 2), 3),
+        wall_work = -wall_heat - wall_mechanical_energy,
+        wall_work_by_face = ntuple(d -> ntuple(f -> -heat[f, d] - mechanical[f, d], 2), 3),
+        wall_heat = wall_heat,
+        wall_heat_by_face = ntuple(d -> (heat[1, d], heat[2, d]), 3),
+        wall_mechanical_energy = wall_mechanical_energy,
+        wall_mechanical_energy_by_face = ntuple(d -> (mechanical[1, d], mechanical[2, d]), 3),
+        wall_velocity_roundoff_work = roundoff,
+    )
+end
+
 function _aep_multirate_candidate(
     model::AdaptiveYeeEMPIC{T}, owned, first, alternate, events, e, b, charge, opening_step, energy,
 ) where {T}
@@ -137,8 +201,13 @@ function _aep_multirate_candidate(
     divergence = adaptive_yee_divergence(field.topology, b)
     scratch = (fill(z, length(b)), fill(z, 3), fill(z, 3))
     intervals = Vector{_AdaptiveYeeMultirateInterval}(undef, mode.substeps)
-    wall_intervals = _aep_wall_trace(model) ?
-                     Vector{_AdaptiveYeeMultirateWallInterval{T}}(undef, mode.substeps) : nothing
+    wall_intervals = if _aep_multirate_diffuse_wall(model)
+        Vector{_AdaptiveYeeMultirateDiffuseInterval{T}}(undef, mode.substeps)
+    elseif _aep_wall_trace(model)
+        Vector{_AdaptiveYeeMultirateWallInterval{T}}(undef, mode.substeps)
+    else
+        nothing
+    end
     particles, destination = owned, first
     electric = magnetic = nothing
     final_energy = stored_energy = z
@@ -289,7 +358,8 @@ function _aep_multirate_diagnostics(model)
     diagnostic = merge(diagnostic, gauss)
     if _aep_wall_trace(model)
         intervals = latest === nothing ? nothing : latest.wall_intervals
-        wall = _aep_multirate_wall_totals(intervals)
+        wall = _aep_multirate_diffuse_wall(model) ?
+               _aep_multirate_diffuse_wall_totals(intervals) : _aep_multirate_wall_totals(intervals)
         corrected = defect - wall.wall_work - wall.wall_velocity_roundoff_work
         diagnostic = merge(
             diagnostic,

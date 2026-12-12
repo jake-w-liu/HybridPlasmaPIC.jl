@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Apply diffuse thermal and mixed PEC contact laws on the adaptive
+  EMPIC fine clock. Save per-face heat, mechanical work and impulse and
+  regenerate each contact from the accepted draw address on restart.
+
 - Add synchronized opening and closing Coulomb halves to the native
   pencil hybrid. Preserve signed synchronous and carried work and separate
   stream domains across variable steps, repartition and restart.

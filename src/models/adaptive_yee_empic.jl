@@ -231,6 +231,21 @@ struct _AdaptiveYeeMultirateWallInterval{T<:Union{Float32,Float64}}
     work::_AdaptiveYeeReflectingWallWork
 end
 
+const _AdaptiveYeeDiffuseWallWork = @NamedTuple{
+    wall_contact_count::Int,
+    wall_vector_impulse::_AdaptiveYeeFaceVectors,
+    wall_heat_by_face::_AdaptiveYeeWallFaceValues,
+    wall_mechanical_energy_by_face::_AdaptiveYeeWallFaceValues,
+    wall_work::_CompositeQ,
+    wall_work_by_face::_AdaptiveYeeWallFaceValues,
+    wall_velocity_roundoff_work::_CompositeQ,
+}
+
+struct _AdaptiveYeeMultirateDiffuseInterval{T<:Union{Float32,Float64}}
+    events::Union{Vector{_AdaptiveYeeThermalEvent{T}},Vector{_AdaptiveYeeMixedWallEvent}}
+    work::_AdaptiveYeeDiffuseWallWork
+end
+
 struct _AdaptiveYeeMultirateOpening{T<:Union{Float32,Float64}}
     electric::Vector{T}
     magnetic::Vector{T}
@@ -238,7 +253,11 @@ struct _AdaptiveYeeMultirateOpening{T<:Union{Float32,Float64}}
     intervals::Vector{_AdaptiveYeeMultirateInterval}
     work::_AdaptiveMaxwellMultirateWork
     ledger::_AdaptiveYeeMultirateLedger
-    wall_intervals::Union{Nothing,Vector{_AdaptiveYeeMultirateWallInterval{T}}}
+    wall_intervals::Union{
+        Nothing,
+        Vector{_AdaptiveYeeMultirateWallInterval{T}},
+        Vector{_AdaptiveYeeMultirateDiffuseInterval{T}},
+    }
 end
 
 mutable struct _AdaptiveYeeMultirate{T<:Union{Float32,Float64}}
@@ -295,7 +314,7 @@ The contact budget counts faces per step.
 The field and particles commit at one synchronized phase that admits `regrid!`.
 Set `multirate_dt` to use fine-interval particle trajectories and a dyadic
 leaf-level Maxwell split on a fixed hierarchy with zero conductivity and
-`:reject`, `:specular` or `:restitution` particle boundaries.
+`:reject`, `:specular`, `:restitution`, `:thermal` or `:mixed` particle boundaries.
 """
 mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
     coupling::AdaptiveYeeCoupling{T}

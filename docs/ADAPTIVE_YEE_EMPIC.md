@@ -225,9 +225,9 @@ kinetic change may differ from current work. `particle_work_defect`,
 `last_total_energy_defect` for the physical field and particle energies.
 
 This mode admits fixed hierarchies and zero conductivity. Periodic flight
-and the `:reject`, `:specular` and `:restitution` particle boundaries use the
-same finest clock. For either reflecting policy, the actual reflected legs
-deposit the interval's Whitney current. A contact at the final endpoint
+and the `:reject`, `:specular`, `:restitution`, `:thermal` and `:mixed` particle
+boundaries use the same finest clock. The actual reflected legs deposit
+the interval's Whitney current. A contact at the final endpoint
 reflects before the closing Boris kick. At an opening endpoint an outward
 flight can create a new contact at that interval's time zero. Simultaneous
 face contacts remain grouped. The `max_wall_contacts` face budget applies to
@@ -241,9 +241,18 @@ reflection and nonpositive for passive restitution. Both use lower/upper
 pairs in axis order. Restitution's terminal velocity rounding is reported
 separately. The after-wall defects remove both contributions.
 
-Regridding, thermal and mixed walls, capture and emissions, and extra
-global substeps use the single-rate field method. Convergence, interface
-transmission and whole-step cost still require numerical qualification.
+Thermal and mixed contacts also report the full vector impulse for each
+face and its signed heat and mechanical energy exchange. A thermal wall's
+prescribed tangential velocity can do mechanical work. In a mixed contact
+each face owns its normal exchange, and diffuse faces share the tangential
+exchange. The draw address uses the wall seed, global fine step, population,
+particle row and ID, and that particle's contact ordinal within the fine
+interval. A rejected macro leaves the fine clock and accepted contact
+history unchanged.
+
+Regridding, capture and emissions, and extra global substeps use the
+single-rate field method. Convergence, interface transmission and
+whole-step cost still require numerical qualification.
 
 ## Specular PEC particle contacts
 
@@ -480,6 +489,7 @@ The schema is chosen from the configuration; the first matching row wins.
 
 | Schema | Used when |
 |---|---|
+| 22 | `multirate_dt` with `:thermal` or `:mixed` |
 | 21 | `multirate_dt` with `:specular` or `:restitution` |
 | 20 | `multirate_dt` with `:reject` |
 | 19 | `collector_faces` is set (wraps the state below) |
@@ -516,6 +526,12 @@ Reflecting schema 21 also binds the face budget, boundary policy and exact
 restitution coefficients. Its replay compares the grouped contacts at each
 fine interval and the exact directional wall work and impulse before
 publishing.
+
+Schema 22 binds the diffuse temperatures, tangential wall velocities or
+mixed face laws, and the seed and Julia runtime provenance when the wall
+uses random draws. Replay regenerates every outgoing wall sample and
+compares each fine interval's grouped events and exact impulse, heat,
+mechanical work and rounding receipts.
 
 Schemas 3 and above record the mesh ledger, so a destination with
 different refinements can rebuild the saved hierarchy on the same base and
