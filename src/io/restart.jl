@@ -239,6 +239,7 @@ function _archive_run(
         ImplicitEMPICStepper,
         ImplicitYeeEMPICStepper,
         CUDAHybridStepper,
+        CUDAAxialOpenHall,
         CUDAElectrostaticStepper,
         CUDAYeeEMStepper,
         MetalElectrostaticStepper,

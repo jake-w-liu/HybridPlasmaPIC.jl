@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Add resident CUDA axial Open Hall with upwind magnetic boundaries,
+  SBP-volume moments and specular ion impacts. Restore checks folded
+  deposition and replays the latest RK4 advance, Boris orbits and work.
+
 - Serial axial Open Hall accepts Ohmic induction with optional current inertia.
   The stage solver holds ideal tangential face values, separates direct
   friction from the ion kick and reports heat exported to the isothermal bath.

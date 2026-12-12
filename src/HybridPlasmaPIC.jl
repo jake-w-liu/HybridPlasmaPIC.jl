@@ -203,6 +203,7 @@ include("models/gyrokinetics.jl")
 include("models/slab_gyrokinetic_pic.jl")
 include("models/sheared_periodic_hybrid_pic.jl")
 include("models/cuda_hybrid.jl")
+include("models/cuda_axial_open_hall.jl")
 include("models/cuda_electrostatic.jl")
 include("models/cuda_yee_em.jl")
 include("models/cuda_mpi_electrostatic.jl")
@@ -407,6 +408,9 @@ export HybridStepper,
     cuda_hybrid_stepper,
     cuda_hybrid_host_snapshot,
     cuda_hybrid_host_diagnostics,
+    CUDAAxialOpenHall,
+    cuda_axial_open_hall,
+    cuda_axial_open_hall_host_snapshot,
     CUDAElectrostaticStepper,
     cuda_electrostatic_stepper,
     cuda_electrostatic_host_snapshot,

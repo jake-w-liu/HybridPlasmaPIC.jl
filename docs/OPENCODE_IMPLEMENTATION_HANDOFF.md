@@ -382,7 +382,7 @@ CAP-009 · depends on: [P32](#p32), [P40](#p40), [P41](#p41) · owners: `src/mod
 
 CAP-009 · depends on: [P33](#p33), [P10](#p10), [P14](#p14) · owners: `src/models/open_hall_hybrid.jl`, `src/boundaries/open_hall_reservoir.jl`, `ext/pencil_mixed_hall.jl`, `ext/pencil_hybrid.jl`
 
-- **Now:** Native D2/3 pencils run projected Hall RK4 with isothermal or evolving pressure, live Boris ions, independent absorbing, specular, fractional or sheathed ion faces, metered births, finite Robin baths, a volumetric thermostat and a step-doubling field controller, with same- or changed-layout restart. [Distributed mixed Hall](DISTRIBUTED_MIXED_HALL_OPERATORS.md) · [Live ions](DISTRIBUTED_MIXED_HALL_PIC.md)
+- **Now:** Native D2/3 pencils run projected Hall RK4 with isothermal or evolving pressure, live Boris ions, independent absorbing, specular, fractional or sheathed ion faces, metered births, finite Robin baths, a volumetric thermostat and a step-doubling field controller, with same- or changed-layout restart. [CUDA axial Open Hall](CUDA_AXIAL_OPEN_HALL.md) adds single-GPU isothermal induction with upwind magnetic SAT, reflecting CIC ions and latest-step field, orbit and work replay. [Distributed mixed Hall](DISTRIBUTED_MIXED_HALL_OPERATORS.md) · [Live ions](DISTRIBUTED_MIXED_HALL_PIC.md)
 - **Deliver:** Reservoirs, growth, IDs, mixed operators and closures with real ownership and residency.
 - **Close when:** Rank and device injection and migration; flux and profile equivalence; collective late failure; full restart and scaling at matched shock accuracy.
 

@@ -1,0 +1,263 @@
+function _CH.cuda_axial_open_hall(n::Integer, L::Float64, model::_CH.HybridModel, species;
+                                  dt::Real, subcycles::Integer = 1,
+                                  targets = ((0.0, 0.0), (0.0, 0.0)), B = nothing)
+    Sys.WORD_SIZE == 64 || throw(ArgumentError("CUDA axial Open Hall requires a 64-bit Julia host"))
+    3 <= n <= _CH_INDEX_LIMIT || throw(ArgumentError("CUDA axial Open Hall needs at least three axial nodes"))
+    count = Int(n)
+    _ch_positive("axial length", L)
+    dx = _ch_positive("axial spacing", L / (count - 1))
+    _ch_positive("SBP boundary half spacing", dx / 2)
+    _ch_positive("SBP centered span", 2dx)
+    _ch_positive("axial half length", L / 2)
+    model.closure isa _CH.IsothermalElectrons{Float64} &&
+        all(_ch_zero, (model.η, model.ηH, model.de2)) ||
+        throw(ArgumentError("CUDA axial Open Hall requires ideal Float64 isothermal electrons"))
+    _ch_positive("nfloor", model.nfloor)
+    _ch_supported(model.closure.Te) && model.closure.Te >= 0 ||
+        throw(ArgumentError("CUDA axial Open Hall requires a supported nonnegative Te"))
+    targets isa NTuple{2,NTuple{2,Float64}} && all(_ch_supported, Iterators.flatten(targets)) ||
+        throw(ArgumentError("CUDA axial Open Hall needs two finite tangential face targets"))
+    h, steps = _ch_fixed_step(dt, subcycles)
+    fast = _ch_positive("magnetic substep", h / steps)
+    Q = _CH._exact_rational
+    steps * Q(fast) == Q(h) ||
+        throw(ArgumentError("CUDA axial Open Hall magnetic substeps must tile the macro interval exactly"))
+    CUDA.functional() || throw(ArgumentError("CUDA axial Open Hall requires a functional CUDA device"))
+    owners = _ch_populations(species)
+    counts = Tuple(length(ps.weight) for ps in owners)
+    foreach(counts) do k
+        0 <= k <= _CH_INDEX_LIMIT || throw(ArgumentError("CUDA axial Open Hall population exceeds its index range"))
+    end
+    scalars = Tuple((ps.q, ps.m) for ps in owners)
+    factors = _CH._BorisSpeciesFactors{Float64}[
+        _CH._BorisSpeciesFactors(_ch_positive("q", q), _ch_positive("m", m), _ch_positive("q/m", q / m))
+        for (q, m) in scalars
+    ]
+    context, device = CUDA.context(owners[1].x[1]), CUDA.device(owners[1].x[1])
+    for (ps, k) in zip(owners, counts), a in _ch_particle_leaves(ps)
+        _ch_leaf(a, k, context, device)
+    end
+    _ch_independent(Any[a for ps in owners for a in _ch_particle_leaves(ps)])
+    config = (
+        n = count, L = L, dx = dx, dt = h, subcycles = steps, fast = fast, targets = targets,
+        nfloor = model.nfloor, Te = model.closure.Te, counts = counts, scalars = scalars,
+        boundary = :axial_upwind_sat_specular_ions_v1, field = :perpendicular_sbp_cic_rk4_v1,
+    )
+    CUDA.context()
+    CUDA.stream()
+    return CUDA.context!(context) do
+        stream = CUDA.CuStream()
+        _ch_scope(context, stream) do
+            live, candidate, opening = _ch_fields(count), _ch_fields(count), _ch_fields(count)
+            for a in live.B
+                fill!(a, 0.0)
+            end
+            st = _ResidentCUDAAxialOpenHall(
+                config, owners, factors, _aoh_work(count),
+                CUDA.CuArray{Int64,1,CUDA.DeviceMemory}(undef, 3), context, device, stream,
+                Threads.Atomic{Bool}(false), live, candidate, opening,
+                [_AOHOrbit(_ch_float(k), _ch_vector3(k)) for k in counts],
+                [_aoh_motion(k) for k in counts], map(_ch_binding, owners),
+                false, 0.0, 0, nothing, _aoh_zero_report(),
+            )
+            _aoh_admit(st, owners; ready = false)
+            if B !== nothing
+                B isa NTuple{2,_CHF} || throw(ArgumentError("CUDA axial Open Hall B seed requires device By and Bz vectors"))
+                foreach(a -> _ch_leaf(a, count, context, device), B)
+                _ch_independent(Any[_aoh_owned(st)..., B...])
+                copyto!(live.B[2], B[1])
+                copyto!(live.B[3], B[2])
+            end
+            _ch_launch!(st, "axial magnetic seed", _ch_vector_values!, count, live.B)
+            st
+        end
+    end
+end
+
+function _aoh_moments!(st, output, positions, velocities, species)
+    (; L, dx, n, nfloor) = st.config
+    raw = st.work.raw
+    foreach(a -> fill!(a, 0.0), raw)
+    for (s, ps) in enumerate(species)
+        _ch_launch!(
+            st, "folded charge and momentum", _aoh_deposit!, length(ps.weight),
+            raw, positions[s], velocities[s], ps.weight, ps.q, L, dx, n,
+        )
+    end
+    _ch_launch!(st, "SBP-volume moments", _aoh_finish_moments!, n, output.n, output.ui, raw, dx, nfloor)
+    return nothing
+end
+
+function _aoh_complete_fields!(st, out, moments)
+    (; n, dx, Te) = st.config
+    _ch_launch!(st, "axial electron pressure", _aoh_pressure!, n, out.pe, out.ninv, moments.n, Te)
+    _ch_launch!(st, "axial current and pressure derivative", _aoh_curl_pressure!, n, out.J, out.gradp, out.B, out.pe, dx)
+    _ch_launch!(
+        st, "axial completed Ohm field", _ch_ohm!, n,
+        out.E, moments.ui, out.B, out.J, out.gradp, out.ninv, 0.0, 0.0, nothing,
+    )
+    return nothing
+end
+
+function _aoh_field_values(st, f)
+    _ch_launch!(
+        st, "resident axial fields", _ch_field_values!, st.config.n,
+        _ch_field_arrays(f), f.n, f.pe, f.ninv, st.config.nfloor, true,
+    )
+    all(iszero, f.B[1]) && all(iszero, f.J[1]) ||
+        throw(ArgumentError("CUDA axial Open Hall requires zero axial B and J"))
+    return nothing
+end
+
+function _aoh_reduced(array)
+    isempty(array) && return zero(_AOHQ)
+    value = sum(array)
+    isfinite(value) || throw(ArgumentError("CUDA axial Open Hall work reduction exceeds Float64 range"))
+    return _CH._exact_rational(value)
+end
+
+function _aoh_magnetic_energy(st, B)
+    out = st.work.receipt[1]
+    _ch_launch!(st, "SBP magnetic energy", _aoh_magnetic_energy!, st.config.n, out, B, st.config.dx)
+    return _aoh_reduced(out)
+end
+
+function _aoh_rate!(st, rate, B, opening)
+    w, c = st.work, st.config
+    _ch_launch!(st, "stage axial current", _aoh_current!, c.n, w.J, B, c.dx)
+    _ch_launch!(
+        st, "stage axial Ohm field", _ch_ohm!, c.n,
+        w.E, opening.ui, B, w.J, opening.gradp, opening.ninv, 0.0, 0.0, nothing,
+    )
+    _ch_launch!(
+        st, "axial Faraday/SAT and face work", _aoh_rate_work!, c.n,
+        rate, w.receipt, w.E, B, w.J, opening.ui, c.targets, c.dx,
+    )
+    return map(_aoh_reduced, w.receipt)
+end
+
+function _aoh_advance_field!(st, B, opening)
+    c, w = st.config, st.work
+    Q = _CH._exact_rational
+    speed = maximum(abs, opening.ui[1])
+    isfinite(speed) && 4 * Q(c.fast) * Q(speed) < Q(c.dx) ||
+        throw(ArgumentError("CUDA axial Open Hall fast interval exceeds its frozen-velocity SBP bound"))
+    foreach(copyto!, B, opening.B)
+    before = _aoh_magnetic_energy(st, B)
+    half = _CH._RK4Affine(c.fast, 2)
+    full = _CH._RK4Affine(c.fast, 1)
+    final = _CH._RK4Affine(c.fast, 6)
+    channels = ntuple(_ -> zero(_AOHQ), 6)
+    k1, k2, k3, k4 = w.rates
+    for _ = 1:c.subcycles
+        a = _aoh_rate!(st, k1, B, opening)
+        _ch_launch!(st, "axial RK half stage", _ch_affine!, c.n, w.trial, B, (k1,), half)
+        b = _aoh_rate!(st, k2, w.trial, opening)
+        _ch_launch!(st, "axial RK half stage", _ch_affine!, c.n, w.trial, B, (k2,), half)
+        d = _aoh_rate!(st, k3, w.trial, opening)
+        _ch_launch!(st, "axial RK full stage", _ch_affine!, c.n, w.trial, B, (k3,), full)
+        e = _aoh_rate!(st, k4, w.trial, opening)
+        _ch_launch!(st, "axial RK endpoint", _ch_affine!, c.n, B, B, w.rates, final)
+        channels = map(
+            (total, p, q, r, s) -> total + Q(c.fast) * (p + 2q + 2r + s) / 6, channels, a, b, d, e,
+        )
+    end
+    raw, current, sat, assembly, left, right = channels
+    change = _aoh_magnetic_energy(st, B) - before
+    return _AOHFieldWork((
+        change, raw, current, (left, right), sat, assembly,
+        raw + current + left + right, change - raw - sat - assembly,
+    ))
+end
+
+function _aoh_advance_ions!(st, species, E, B, opening = nothing)
+    c = st.config
+    totals = ntuple(_ -> zero(_AOHQ), 4)
+    for (s, ps) in enumerate(species)
+        motion = st.motion[s]
+        count = length(ps.weight)
+        iszero(count) && continue
+        x, v = opening === nothing ? (ps.x[1], ps.v) : (opening[s].x, opening[s].v)
+        _ch_launch!(st, "folded electric gather", _aoh_gather!, count, motion.Ep, E, x, c.L, c.dx, c.n)
+        _ch_launch!(st, "folded magnetic gather", _aoh_gather!, count, motion.Bp, B, x, c.L, c.dx, c.n)
+        factor = st.factors[s]
+        scales = _ch_scales(st, motion, v, factor.qm * c.dt / 2, Val(:boris))
+        admitted, _ = _CH._boris_batch_admission(factor.qm * c.dt / 2, factor, c.dt, scales...)
+        admitted || throw(ArgumentError("CUDA axial Boris kick exceeds its resident native range"))
+        _ch_launch!(
+            st, "Boris with axial specular drift", _aoh_boris_drift!, count,
+            motion.x, motion.v, motion.work, x, v, motion.Ep, motion.Bp,
+            ps.weight, ps.q, ps.m, factor.qm, c.dt, c.L,
+        )
+        totals = map(+, totals, map(_aoh_reduced, motion.work))
+    end
+    return _AOHIonWork((totals[1], totals[2], (totals[3], totals[4])))
+end
+
+function _CH.init!(st::_ResidentCUDAAxialOpenHall, species::AbstractVector = st.species)
+    _aoh_acquire(st)
+    try
+        !st.initialized || throw(ArgumentError("CUDA axial Open Hall initialization is one-time"))
+        _aoh_scope(st) do
+            _aoh_admit(st, species; ready = false)
+            out = st.candidate
+            foreach(copyto!, out.B, st.fields.B)
+            _aoh_moments!(st, out, map(ps -> ps.x[1], species), map(ps -> ps.v, species), species)
+            _aoh_complete_fields!(st, out, out)
+            _aoh_field_values(st, out)
+            CUDA.synchronize(st.stream)
+        end
+        st.fields, st.candidate = st.candidate, st.fields
+        st.initialized = true
+        return st
+    finally
+        _aoh_release(st)
+    end
+end
+
+function _CH.step!(st::_ResidentCUDAAxialOpenHall, species::AbstractVector = st.species; dt::Real = st.config.dt)
+    _aoh_acquire(st)
+    try
+        h = _ch_duration(dt)
+        iszero(h) || isequal(h, st.config.dt) ||
+            throw(ArgumentError("CUDA axial Open Hall requires its fixed macro interval"))
+        prepared = _aoh_scope(st) do
+            _aoh_admit(st, species)
+            _aoh_field_values(st, st.fields)
+            iszero(h) && return nothing
+            time, step = _CH._validated_step_clock(st.time, st.step, h)
+            out = st.candidate
+            field = _aoh_advance_field!(st, out.B, st.fields)
+            _aoh_complete_fields!(st, out, st.fields)
+            ions = _aoh_advance_ions!(st, species, out.E, out.B)
+            _aoh_moments!(st, out, map(w -> w.x, st.motion), map(w -> w.v, st.motion), species)
+            _aoh_complete_fields!(st, out, out)
+            _aoh_field_values(st, out)
+            opening_ions = [_AOHOrbit(ps.x[1], ps.v) for ps in species]
+            recycled = [
+                _AOHMotion(old.x, old.v, w.Ep, w.Bp, w.scales, w.work) for
+                (old, w) in zip(st.opening_ions, st.motion)
+            ]
+            bindings = [(w.x, w.v..., ps.weight, ps.id, ps.tag) for (ps, w) in zip(species, st.motion)]
+            report = (field = field, ions = ions)
+            cumulative = (field = _aoh_add(st.cumulative.field, field), ions = _aoh_add(st.cumulative.ions, ions))
+            CUDA.synchronize(st.stream)
+            return (; time, step, opening_ions, recycled, bindings, report, cumulative)
+        end
+        prepared === nothing && return st
+        for (ps, w) in zip(st.species, st.motion)
+            ps.x, ps.v = (w.x,), w.v
+        end
+        st.opening, st.fields, st.candidate = st.fields, st.candidate, st.opening
+        st.opening_ions = prepared.opening_ions
+        st.motion, st.binding = prepared.recycled, prepared.bindings
+        st.time, st.step = prepared.time, prepared.step
+        st.last, st.cumulative = prepared.report, prepared.cumulative
+        return st
+    finally
+        _aoh_release(st)
+    end
+end
+
+_CH.step!(st::_ResidentCUDAAxialOpenHall, dt::Real) = _CH.step!(st; dt)
+_CH.step!(st::_ResidentCUDAAxialOpenHall, species::AbstractVector, dt::Real) = _CH.step!(st, species; dt)
