@@ -101,7 +101,14 @@ function _tah_drift_anchor(
             major = _tah_contact_eval(major_term, mid) / (2 * center)
             middle = _tah_drift_point(p, v, mid)
             point, normal = _tah_drift_wall_anchor(
-                middle, major, radius, kappa, R_center, Z_center, bits, delta,
+                middle,
+                major,
+                radius,
+                kappa,
+                R_center,
+                Z_center,
+                bits,
+                delta,
             )
             bounds = _tah_drift_anchor_error(point, p, v, lo, hi)
             if lo > 0 &&

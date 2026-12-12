@@ -787,7 +787,11 @@ function _acq_field(mesh::CartesianAMRHierarchy{D}, raw, k::Int, x) where {D}
     end
 end
 function _acq_box_field(
-    mesh::CartesianAMRHierarchy{D}, raw, lo, hi, leaves = _camr_query(mesh, lo, hi),
+    mesh::CartesianAMRHierarchy{D},
+    raw,
+    lo,
+    hi,
+    leaves = _camr_query(mesh, lo, hi),
 ) where {D}
     total = fill(zero(_CompositeQ), 3)
     covered = zero(_CompositeQ)

@@ -1984,7 +1984,10 @@ function _implicit_hybrid_endpoint!(st::ImplicitHybridStepper{D,T}) where {D,T}
         catch err
             err isa ArgumentError || rethrow()
             throw(
-                _ImplicitHybridTrialError(:conductive_direction, CapturedException(err, catch_backtrace())),
+                _ImplicitHybridTrialError(
+                    :conductive_direction,
+                    CapturedException(err, catch_backtrace()),
+                ),
             )
         end
     end

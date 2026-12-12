@@ -105,11 +105,13 @@ end
 _tah_vertically_shifted(mesh) = !iszero(mesh.Z0) || !iszero(mesh.vertical_shift)
 _tah_radially_shifted(mesh) = !iszero(mesh.radial_shift)
 _tah_triangular(mesh) = !iszero(mesh.triangularity)
-_tah_shifted(mesh) = _tah_vertically_shifted(mesh) || _tah_radially_shifted(mesh) ||
-                     _tah_triangular(mesh)
+_tah_shifted(mesh) =
+    _tah_vertically_shifted(mesh) || _tah_radially_shifted(mesh) || _tah_triangular(mesh)
 _tah_orthogonal(mesh) =
-    isone(mesh.elongation) && iszero(mesh.vertical_shift) &&
-    !_tah_radially_shifted(mesh) && !_tah_triangular(mesh)
+    isone(mesh.elongation) &&
+    iszero(mesh.vertical_shift) &&
+    !_tah_radially_shifted(mesh) &&
+    !_tah_triangular(mesh)
 
 function _tah_triangular_section_margin(kappa, radial_shift, vertical_shift, triangularity)
     Q = _exact_rational
@@ -126,7 +128,8 @@ end
 
 function _tah_nested_section(kappa, radial_shift, vertical_shift, triangularity = 0)
     iszero(triangularity) ||
-        return _tah_triangular_section_margin(kappa, radial_shift, vertical_shift, triangularity) > 0
+        return _tah_triangular_section_margin(kappa, radial_shift, vertical_shift, triangularity) >
+               0
     iszero(radial_shift) && return abs(vertical_shift) < kappa
     Q = _exact_rational
     return Q(radial_shift)^2 + (Q(vertical_shift) / Q(kappa))^2 < 1
@@ -219,18 +222,16 @@ function _tah_primal(mesh, basis, h)
         return ((a[1], a[2], a[3] + Q(mesh.vertical_shift)), b, c)
     end
     shift = Q(mesh.radial_shift)
-    radial = (
-        a[1] + shift * basis[3][2],
-        a[2] - shift * basis[3][1],
-        a[3] + Q(mesh.vertical_shift),
-    )
+    radial = (a[1] + shift * basis[3][2], a[2] - shift * basis[3][1], a[3] + Q(mesh.vertical_shift))
     return (radial, b, c)
 end
 
 function _tah_reciprocal(mesh, basis, h)
     Q = _exact_rational
     kappa = Q(mesh.elongation)
-    iszero(mesh.vertical_shift) && !_tah_radially_shifted(mesh) && !_tah_triangular(mesh) &&
+    iszero(mesh.vertical_shift) &&
+        !_tah_radially_shifted(mesh) &&
+        !_tah_triangular(mesh) &&
         return _tah_scale_frame(basis, map(inv, h), inv(kappa))
     sine, cosine = basis[1][3], basis[2][3]
     ep = basis[3]
@@ -267,7 +268,11 @@ function _tah_metric_apply(mesh, I, h, values)
         rr = d.radial_R^2 + d.radial_Z^2
         ru = h[2] * (d.radial_R * d.angle_R + d.radial_Z * d.angle_Z)
         uu = h[2]^2 * (d.angle_R^2 + d.angle_Z^2)
-        return (rr * values[1] + ru * values[2], ru * values[1] + uu * values[2], h[3]^2 * values[3])
+        return (
+            rr * values[1] + ru * values[2],
+            ru * values[1] + uu * values[2],
+            h[3]^2 * values[3],
+        )
     end
     kappa = _exact_rational(mesh.elongation)
     dr_R = _tah_radially_shifted(mesh) ? cosine + _exact_rational(mesh.radial_shift) : cosine
@@ -284,8 +289,13 @@ function _tah_area_vector(mesh, I)
     kappa = Q(mesh.elongation)
     # The fixed-r tangents contain no radial center derivative. The shift
     # factor in J cancels its reciprocal in J*grad(xi).
-    measure = kappa * Q(mesh.tau)^2 * Q(mesh.r[I[1]]) * Q(mesh.R[I[1], I[2]]) *
-              Q(mesh.dx[2]) * Q(mesh.dx[3])
+    measure =
+        kappa *
+        Q(mesh.tau)^2 *
+        Q(mesh.r[I[1]]) *
+        Q(mesh.R[I[1], I[2]]) *
+        Q(mesh.dx[2]) *
+        Q(mesh.dx[3])
     if _tah_triangular(mesh)
         basis = _tah_basis(mesh, I)
         s, c = basis[1][3], basis[2][3]
@@ -323,19 +333,28 @@ function _tah_triangular_bounds(mesh::ToroidalAnnulusGrid{T}) where {T}
     Q = _exact_rational
     inner, outer = Q(mesh.r_inner), Q(mesh.r_outer)
     # Both radial extrema have sine = 0 when |triangularity| < 1/2.
-    inboard, outboard = _tah_major_coordinate(mesh, outer, -1), _tah_major_coordinate(mesh, outer, 1)
+    inboard, outboard =
+        _tah_major_coordinate(mesh, outer, -1), _tah_major_coordinate(mesh, outer, 1)
     in_outer = _tah_round(T, inboard, "annular inboard radius"; preserve_nonzero = true)
     out_outer = _tah_round(T, outboard, "annular outboard radius")
     lower, upper = min(inboard, Q(in_outer)), max(outboard, Q(out_outer))
     margin = _tah_triangular_section_margin(
-        mesh.elongation, mesh.radial_shift, mesh.vertical_shift, mesh.triangularity,
+        mesh.elongation,
+        mesh.radial_shift,
+        mesh.vertical_shift,
+        mesh.triangularity,
     )
     scale = Q(mesh.tau)^2
     _tah_round(
-        T, scale * inner * lower * margin, "annular minimum Jacobian"; preserve_nonzero = true,
+        T,
+        scale * inner * lower * margin,
+        "annular minimum Jacobian";
+        preserve_nonzero = true,
     )
     _tah_round(
-        T, scale * outer * upper * (2Q(mesh.elongation) - margin), "annular maximum Jacobian",
+        T,
+        scale * outer * upper * (2Q(mesh.elongation) - margin),
+        "annular maximum Jacobian",
     )
     in_inner = _tah_round(T, _tah_major_coordinate(mesh, inner, -1), "inner inboard radius")
     out_inner = _tah_round(T, _tah_major_coordinate(mesh, inner, 1), "inner outboard radius")
@@ -389,8 +408,10 @@ function ToroidalAnnulusGrid(
     shift = _require_finite_real("annular vertical shift", vertical_shift, T)
     radial = _require_finite_real("annular radial shift", radial_shift, T)
     triangle = _require_finite_real("annular triangularity", triangularity, T)
-    (iszero(axis) == iszero(Z0)) && (iszero(shift) == iszero(vertical_shift)) &&
-        (iszero(radial) == iszero(radial_shift)) && (iszero(triangle) == iszero(triangularity)) ||
+    (iszero(axis) == iszero(Z0)) &&
+        (iszero(shift) == iszero(vertical_shift)) &&
+        (iszero(radial) == iszero(radial_shift)) &&
+        (iszero(triangle) == iszero(triangularity)) ||
         throw(ArgumentError("annular axis and shaping parameters must survive conversion"))
     _tah_nested_section(shape, radial, shift, triangle) ||
         throw(ArgumentError("annular shaping requires a positive nested-section margin"))

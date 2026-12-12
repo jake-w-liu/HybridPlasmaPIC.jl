@@ -75,7 +75,7 @@ function _ionizing_es_stream_history(n)
     return _IonizingESStreamHistory(Int[], fill(z, n), fill(z, n), z, z)
 end
 
-const _IonizingESCellRow{T} = @NamedTuple{inventory::T,velocity::NTuple{3,T}}
+const _IonizingESCellRow{T} = @NamedTuple{inventory::T, velocity::NTuple{3,T}}
 
 mutable struct _IonizingESCellStock{T}
     const rows::Vector{_IonizingESCellRow{T}}
@@ -1947,7 +1947,8 @@ function electrostatic_diagnostics(st::IonizingElectrostaticPIC, species::Abstra
                 remaining = inventory,
                 velocity_spread_energy = spread_energy,
                 last = (
-                    debited_weight = cell_resolved ? copy(history.last_used) : Tuple(history.last_used),
+                    debited_weight = cell_resolved ? copy(history.last_used) :
+                                     Tuple(history.last_used),
                     neutral_debit = _ionizing_es_stream_bulk(st, history.last_used),
                     bath_work = history.last_bath_work,
                     primary_lab_loss = st.last.kinetic_loss + history.last_bath_work,

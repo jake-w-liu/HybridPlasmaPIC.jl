@@ -18,12 +18,14 @@ function _tah_triangular_contact_terms(mesh, point, velocity, radius)
     Q = _exact_rational
     x, y, z = point
     u, v, w = velocity
-    lateral = _CompositeQ[_tah_centered_vertical(mesh, z, radius), w / Q(mesh.elongation)]
+    lateral = _CompositeQ[_tah_centered_vertical(mesh, z, radius), w/Q(mesh.elongation)]
     lateral2 = _tah_specular_polynomial_product(lateral, lateral)
     center = _tah_specular_polynomial_add(
-        _CompositeQ[_tah_radial_center(mesh, radius)], Q(mesh.triangularity) / Q(radius), lateral2,
+        _CompositeQ[_tah_radial_center(mesh, radius)],
+        Q(mesh.triangularity) / Q(radius),
+        lateral2,
     )
-    major2 = _CompositeQ[x^2 + y^2, 2 * (x * u + y * v), u^2 + v^2]
+    major2 = _CompositeQ[x^2+y^2, 2*(x*u+y*v), u^2+v^2]
     center2 = _tah_specular_polynomial_product(center, center)
     base = _tah_specular_polynomial_add(_CompositeQ[-Q(radius)^2], 1, major2)
     base = _tah_specular_polynomial_add(base, 1, lateral2)

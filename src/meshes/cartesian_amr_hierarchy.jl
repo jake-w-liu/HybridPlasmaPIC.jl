@@ -708,14 +708,15 @@ function _camr_patch_ghosts(mesh::CartesianAMRHierarchy{D}, patch, layers) where
     # axis extents are large enough that their product would overflow.
     expanded = ntuple(Val(D)) do d
         Base.checked_add(high[d] - low[d] + 1, Base.checked_mul(2, width))
-        (low[d] - width):Base.checked_add(high[d], width)
+        (low[d]-width):Base.checked_add(high[d], width)
     end
     foldl(Base.checked_mul, map(length, expanded); init = 1)
     # Assign a corner or edge to the first axis on which it is outside the
     # patch. Disjoint rectangular strips enumerate the shell only.
     for axis = 1:D, side = 1:2
-        strip = side == 1 ? (first(expanded[axis]):(low[axis]-1)) :
-                           ((high[axis]+1):last(expanded[axis]))
+        strip =
+            side == 1 ? (first(expanded[axis]):(low[axis]-1)) :
+            ((high[axis]+1):last(expanded[axis]))
         ranges = ntuple(Val(D)) do d
             d < axis && return low[d]:high[d]
             d == axis && return strip
@@ -749,8 +750,9 @@ function _camr_ghost_cell(mesh::CartesianAMRHierarchy{D}, index, counts, lengths
             overlap > 0 || error("Cartesian ghost query returned a zero-volume leaf intersection")
             push!(sources, leaf => overlap / volume)
         end
-        sum(last, sources; init = zero(_CompositeQ)) == 1 ||
-            throw(ArgumentError("Cartesian ghost cell is not covered exactly once by physical leaves"))
+        sum(last, sources; init = zero(_CompositeQ)) == 1 || throw(
+            ArgumentError("Cartesian ghost cell is not covered exactly once by physical leaves"),
+        )
     end
     return _CartesianAMRGhostCell(index, lo, hi, shift, exterior, sources)
 end

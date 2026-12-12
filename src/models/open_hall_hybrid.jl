@@ -4537,9 +4537,7 @@ function step!(st::OpenHallHybrid{D,T}, species::AbstractVector, dt::Real) where
                 field.conduction,
                 _open_hall_conduction_add(previous.cumulative, field.conduction),
             )
-            _open_hall_validate_conduction_history(
-                conduction, conduction_history, next_step, st.op,
-            )
+            _open_hall_validate_conduction_history(conduction, conduction_history, next_step, st.op)
         end
         _open_hall_source_values(st, source, transport.particles, next_step; report)
         _open_hall_phase_values(st, true, next_time, next_step, h, report, outward_heat)

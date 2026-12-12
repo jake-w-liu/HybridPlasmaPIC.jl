@@ -535,7 +535,8 @@ function _ionizing_es_replay_cell_stock(
         k += 1
     end
     k == length(witnesses) + 1 &&
-        cooling.kinetic_loss == s.last.kinetic_loss && cooling.recoil == s.last.recoil &&
+        cooling.kinetic_loss == s.last.kinetic_loss &&
+        cooling.recoil == s.last.recoil &&
         cooling.bath_work == s.last_bath_work &&
         all(f -> isequal(getfield(replay, f), getfield(s.rng, f)), fieldnames(Random.Xoshiro)) ||
         throw(ArgumentError("ionizing ES cell-stock work or final RNG differs from batch replay"))

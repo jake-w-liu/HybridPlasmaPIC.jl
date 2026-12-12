@@ -103,8 +103,10 @@ function _tah_rf_geometry(mesh)
     isone(mesh.elongation) || (geometry = merge(geometry, (; elongation = mesh.elongation)))
     _tah_shifted(mesh) || return geometry
     geometry = merge(geometry, (; Z0 = mesh.Z0, vertical_shift = mesh.vertical_shift))
-    _tah_radially_shifted(mesh) && (geometry = merge(geometry, (; radial_shift = mesh.radial_shift)))
-    return _tah_triangular(mesh) ? merge(geometry, (; triangularity = mesh.triangularity)) : geometry
+    _tah_radially_shifted(mesh) &&
+        (geometry = merge(geometry, (; radial_shift = mesh.radial_shift)))
+    return _tah_triangular(mesh) ? merge(geometry, (; triangularity = mesh.triangularity)) :
+           geometry
 end
 
 function _tah_rf_config(heat::_AnnulusRFHeat)
