@@ -42,6 +42,7 @@ function _open_hall_checkpoint_schema(st)
     _open_hall_inertia(st) === nothing || (shape_schema += 8192)
     st.ion_boundary === nothing || (shape_schema += 128)
     st.ion_boundary isa _OpenHallPartialIonBoundary && (shape_schema += 4096)
+    st.ion_boundary isa _OpenHallSheathIonBoundary && (shape_schema += 16384)
     _open_hall_donor_saturation(_open_hall_conduction(st)) === nothing || (shape_schema += 256)
     if _open_hall_multidim_donor(st) !== nothing
         tensor = _open_hall_conduction(st) isa _OpenHallMultidimTensorConduction
@@ -411,6 +412,8 @@ capacity Robin face selects schemas 21/22. CIC is first in each pair.
 PCS adds 2048 to the matching CIC layout and binds its folded stencil.
 Axial current inertia adds 8192 to its isothermal layout and binds the
 electric trace policy and latest accepted field-step witness.
+An active ion sheath adds 16384 to the corresponding specular-face layout
+and binds the potential, material law and exact collection/turning work.
 Save initialized, completed boundaries. `archive_run` uses the checksummed
 run container.
 """

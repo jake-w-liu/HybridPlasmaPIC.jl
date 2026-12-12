@@ -981,8 +981,8 @@ mutable struct OpenHallHybrid{D,T,O,M,R,C,W,K,H,S<:Union{CIC,TSC,PCS}} <: Abstra
     last_report::Union{Nothing,OpenHallStepReport{T}}
     const work::W
     const thermal::H
-    const ion_boundary::Union{Nothing,NTuple{2,Symbol},_OpenHallPartialIonBoundary{T}}
-    ion_wall_history::Union{Nothing,_OpenHallIonWallHistory,_OpenHallPartialIonWallHistory}
+    const ion_boundary::Union{Nothing,NTuple{2,Symbol},_OpenHallPartialIonBoundary{T},_OpenHallSheathIonBoundary{T}}
+    ion_wall_history::Union{Nothing,_OpenHallIonWallHistory,_OpenHallPartialIonWallHistory,_OpenHallSheathWallHistory}
     busy::Bool
 
     function OpenHallHybrid(
@@ -1021,8 +1021,8 @@ mutable struct OpenHallHybrid{D,T,O,M,R,C,W,K,H,S<:Union{CIC,TSC,PCS}} <: Abstra
             Union{Nothing,OpenHallStepReport{T}},
             W,
             H,
-            Union{Nothing,NTuple{2,Symbol},_OpenHallPartialIonBoundary{T}},
-            Union{Nothing,_OpenHallIonWallHistory,_OpenHallPartialIonWallHistory},
+            Union{Nothing,NTuple{2,Symbol},_OpenHallPartialIonBoundary{T},_OpenHallSheathIonBoundary{T}},
+            Union{Nothing,_OpenHallIonWallHistory,_OpenHallPartialIonWallHistory,_OpenHallSheathWallHistory},
             Bool,
         },
     ) where {D,T,O,M,R,C,W,K,H,S<:Union{CIC,TSC,PCS}}
@@ -1880,7 +1880,7 @@ function _open_hall_validate_wall_history(st, source, step, report, current, las
     )
     previous = map((total, last) -> _open_hall_ion_wall_add(total, last, -1),
                    history.cumulative, history.last)
-    previous_exits = walls isa _OpenHallPartialIonBoundary ?
+    previous_exits = _open_hall_wall_needs_factors(walls) ?
                      map((total, last) -> _open_hall_exchange_add(total, last, -1), source.exits, source.last_exits) :
                      source.exits
     _open_hall_validate_ion_wall(
@@ -2200,7 +2200,7 @@ end
     OpenHallHybrid(op, physics, species, sources; rng, max_levels, max_births,
         max_particles, max_draws, targets, sat_speeds, shape=CIC(), B=nothing, pe=nothing,
         ion_boundary=(:absorbing, :absorbing), max_ion_wall_contacts=4096,
-        electron_inflow_pressure=nothing, electron_conductivity=nothing,
+        ion_sheath_potential=nothing, electron_inflow_pressure=nothing, electron_conductivity=nothing,
         electron_thermal_bath=nothing, electron_temperature_relaxation=nothing, ...)
 
 CPU D2/3 positive-ion synchronous Hall numerical reservoir model. The default
@@ -2208,6 +2208,10 @@ CIC, TSC and PCS fold the normal stencil on the endpoint nodes.
 `ion_boundary` independently selects `:absorbing`, `:specular` or a partial
 absorption fraction for each x face. A reflecting face requires zero
 represented injection. The contact limit bounds repeated partial trajectories.
+A signed `ion_sheath_potential` can turn ions before collection at each x face.
+It prescribes the material-minus-plasma potential. Active sheath faces need
+zero represented injection and keep their material impact energy and sheath
+work separate from the plasma-side loss receipts.
 Magnetic and electron thermal conditions have independent settings.
 Isothermal electrons are the default closure. On singleton transverse axes,
 positive `HybridModel.de2` adds constant current inertia with zero magnetic
@@ -2281,6 +2285,7 @@ function OpenHallHybrid(
     shape::ShapeFunction = CIC(),
     ion_boundary = (:absorbing, :absorbing),
     max_ion_wall_contacts = _OPEN_HALL_DEFAULT_PARTIAL_CONTACT_LIMIT,
+    ion_sheath_potential = nothing,
     B = nothing,
     pe = nothing,
     electron_inflow_pressure = nothing,
@@ -2351,13 +2356,15 @@ function OpenHallHybrid(
         throw(ArgumentError("open Hall initial population exceeds max_particles"))
     records = NTuple{2,OpenHallReservoir{T}}[pair for pair in sources]
     fluxes = NTuple{2,T}[map(_open_hall_source, pair) for pair in records]
-    walls = _open_hall_ion_boundary(ion_boundary, T, max_ion_wall_contacts)
+    walls = _open_hall_ion_boundary(
+        ion_boundary, T, max_ion_wall_contacts; sheath_potential = ion_sheath_potential,
+    )
     if walls !== nothing
         area = prod(_exact_rational, Base.tail(op.L))
         for (record, flux) in zip(records, fluxes), side in 1:2
             _open_hall_ion_face_is_absorbing(walls, side) ||
                 iszero(_open_hall_birth_rate(record[side], flux[side], area)) ||
-                throw(ArgumentError("open Hall reflecting ion face requires zero injector rate"))
+                throw(ArgumentError("open Hall reflecting or sheathed ion face requires zero injector rate"))
         end
     end
     rng isa Union{Random.Xoshiro,Random.MersenneTwister} ||

@@ -165,7 +165,7 @@ function _mixed_pencil_reservoir_configuration(
             for (slot, flux) in enumerate(rates)
                 side = isodd(slot) ? 1 : 2
                 _mixed_pencil_ion_face_is_absorbing(ion_boundary, side) || iszero(flux) ||
-                    throw(ArgumentError("mixed Hall reflecting ion face requires zero injector rate"))
+                    throw(ArgumentError("mixed Hall reflecting or sheathed ion face requires zero injector rate"))
             end
         end
         profiles = _mixed_pencil_flux_profiles(source_flux_profiles, ns)
@@ -491,7 +491,7 @@ function _mixed_pencil_reservoir_inject(config, plan, retained, h, op, walls)
     validate = HybridPlasmaPIC._open_hall_exchange_valid
     foreach(validate, receipt.born)
     foreach(validate, receipt.exited)
-    scalars = walls isa HybridPlasmaPIC._OpenHallPartialIonBoundary ?
+    scalars = _mixed_pencil_wall_needs_factors(walls) ?
               map(ps -> (ps.q, ps.m), particles) : nothing
     _mixed_pencil_validate_ion_wall(walls, receipt.ion_wall, receipt.exited, op.L[1], plan.total, scalars)
     for s in eachindex(config.namespaces)

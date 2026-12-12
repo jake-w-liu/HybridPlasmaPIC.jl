@@ -18,16 +18,17 @@ prescribed heat at each face; see
 [evolving electron pressure](OPEN_HALL_EVOLVING_PRESSURE.md). The MPI pencil
 counterpart is [live ions on mixed Hall pencils](DISTRIBUTED_MIXED_HALL_PIC.md).
 
-Scope limits: this is a numerical reservoir boundary. It is not transparent
-Hall outflow, a well-posedness or stability theorem, material or sheath
-physics, or complete open-boundary energy conservation.
+The reservoir uses prescribed material laws and optional thin ion sheaths.
+Transparent Hall outflow, stability guarantees, self-consistent sheath
+fields and full open-boundary energy closure remain outside this model.
 
 ## Construction and phase
 
 ```julia
 model = OpenHallHybrid(op, physics, species, sources;
     rng, max_levels, max_births, max_particles, max_draws,
-    targets, sat_speeds, shape = CIC(), ion_boundary = (:absorbing, :absorbing))
+    targets, sat_speeds, shape = CIC(), ion_boundary = (:absorbing, :absorbing),
+    ion_sheath_potential = nothing)
 ```
 
 - `op`: a `MixedShockOperators(n, L)` of the grid precision `T`.
@@ -213,6 +214,45 @@ nonzero weight losses on surviving records. The separate exit count
 counts whole records, including depletions. The signed external energy
 term subtracts both classes of kinetic loss from birth energy.
 
+### Prescribed thin ion sheath
+
+Set `ion_sheath_potential=(Vleft, Vright)` to prescribe the signed
+material-minus-plasma potential on each x face. A zero or `nothing` entry
+selects the bare material face. For example, use
+`ion_boundary=(0.25, :absorbing)` and `ion_sheath_potential=(V, 0)`
+to impose a barrier in front of a partially absorbing left face. The
+active sheath face requires zero represented ion injection. Births from
+the opposite face obey the sheath during their remaining flight.
+
+The first and later wall contacts use the exact post-kick
+species factors and incident normal kinetic energy. At a face with
+potential `V`, compare `m vₓ²/2` with `q V`. At or below the barrier an
+ion reflects specularly before reaching the material. An admitted ion
+has material normal kinetic energy `m vₓ²/2 − q V` and its original
+tangential kinetic energy. The material applies its absorption fraction
+to the incident weight. A remaining marker leaves the idealized sheath
+with the reversed plasma-side normal velocity and its original tangential
+velocity. The sheath has zero transit time, including a contact at the
+end of the step. The contact limit also counts complete exits.
+
+Sheath wall rows retain the bare-material channels under `wall` and
+report `blocked_contacts`, `blocked_charge`, and the normal energy of the
+blocked ions. `collected_normal_energy` is the plasma-side normal energy
+of collected weight. `material_normal_energy` and `material_energy`
+are the normal and total arrival energies. `sheath_work` is the signed
+work on collected ions, `−V * collected_charge`. Therefore the material
+arrival energy equals the plasma-side kinetic loss plus sheath work.
+The loss and recoil in the particle balance use plasma-side momentum
+and energy. The same receipts cover full absorption and remainder
+depletion. A negative potential accelerates positive ions toward the
+material.
+
+Checkpoint and archive restore bind the prescribed potential and material
+fractions and verify the signed work, barrier receipt and collected
+energy identities. The thin law is a stationary numerical boundary
+with prescribed potential. Self-consistent sheath fields, electron
+currents, finite sheath flight time and material evolution remain open.
+
 ## Field controller, work and limits
 
 Each RK stage uses the exact original-duration expression with one final
@@ -290,7 +330,9 @@ flux-limited conduction, relaxing Robin, affine heat, aligned conduction,
 directional conduction, and a constant bath. A reflecting ion face adds
 128 to the selected payload schema and binds the pair of ion face laws.
 A partial face adds a further 4096 and binds the represented fractions,
-contact limit and exact absorption and reflection receipts.
+contact limit and exact absorption and reflection receipts. An active
+ion sheath adds 16384 to the specular-face layout and binds the potential,
+material law and sheath receipts.
 An active donor hot-donor heat cap adds 256 and binds its represented
 electron mass and saturation coefficient.
 

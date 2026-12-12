@@ -137,11 +137,17 @@ function _mixed_pic_checkpoint_config(sim::_DistributedMixedHallPIC)
     end
     if sim.ion_boundary !== nothing
         policy = sim.ion_boundary
-        partial = policy isa HybridPlasmaPIC._OpenHallPartialIonBoundary
+        offset = if policy isa HybridPlasmaPIC._OpenHallSheathIonBoundary
+            17408 # The specular-face layout plus the sheath policy offset.
+        elseif policy isa HybridPlasmaPIC._OpenHallPartialIonBoundary
+            5120
+        else
+            1024
+        end
         base = merge(
             base,
             (
-                schema = base.schema + (partial ? 5120 : 1024),
+                schema = base.schema + offset,
                 phase_policy = :projected_integer_fields_fixed_ion_face_boris_then_drift,
                 ion_boundary = policy,
                 ion_wall_policy = HybridPlasmaPIC._open_hall_ion_wall_policy(policy),
@@ -215,6 +221,29 @@ function _mixed_pic_partial_wall(record)
         record.absolute_mass_rounding,
         record.depletions,
     )
+end
+
+function _mixed_pic_checkpoint_wire(row::HybridPlasmaPIC._OpenHallSheathWall)
+    return (
+        wall = _mixed_pic_checkpoint_wire(row.wall),
+        blocked_contacts = row.blocked_contacts,
+        blocked_charge = row.blocked_charge,
+        blocked_normal_energy = row.blocked_normal_energy,
+        collected_normal_energy = row.collected_normal_energy,
+        material_normal_energy = row.material_normal_energy,
+        material_energy = row.material_energy,
+        sheath_work = row.sheath_work,
+    )
+end
+
+function _mixed_pic_sheath_wall(record)
+    S = HybridPlasmaPIC._OpenHallSheathWall
+    names = fieldnames(S)
+    _mixed_pic_checkpoint_keys(record, names)
+    values = map(name -> getproperty(record, name), Base.tail(names))
+    all(i -> typeof(values[i]) === fieldtype(S, i + 1), eachindex(values)) ||
+        throw(ArgumentError("mixed Hall sheath wall ledger types differ from the schema"))
+    return S(_mixed_pic_partial_wall(record.wall), values...)
 end
 
 function _mixed_pic_checkpoint_ledger(::Type{S}, record) where {S<:_MixedPICCheckpointLedger}
@@ -604,6 +633,10 @@ function _mixed_pic_checkpoint_phase(record, sim, species)
         wall isa Vector && length(wall) == length(exits) ||
             throw(ArgumentError("mixed Hall needs one partial wall row per species and face"))
         wall = HybridPlasmaPIC._OpenHallPartialIonWall[_mixed_pic_partial_wall(row) for row in wall]
+    elseif walls isa HybridPlasmaPIC._OpenHallSheathIonBoundary
+        wall isa Vector && length(wall) == length(exits) ||
+            throw(ArgumentError("mixed Hall needs one sheath wall row per species and face"))
+        wall = HybridPlasmaPIC._OpenHallSheathWall[_mixed_pic_sheath_wall(row) for row in wall]
     end
     _mixed_pencil_validate_ion_wall(walls, wall, exits, sim.op.L[1], supply.count, species)
     loss = _mixed_pencil_wall_loss(lost, wall)

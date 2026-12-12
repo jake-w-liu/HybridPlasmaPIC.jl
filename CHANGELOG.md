@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Add prescribed thin ion sheaths to serial and native Open Hall. Track
+  threshold reflections and distinguish plasma loss from material arrival
+  energy for both full and fractional absorption.
+
 - Regrid multirate adaptive EMPIC at synchronized macro boundaries. Recompute
   the fine cadence and particle charge, preserve global wall draw addresses
   and replay the latest transfer chain with its mesh energy (schema 25).

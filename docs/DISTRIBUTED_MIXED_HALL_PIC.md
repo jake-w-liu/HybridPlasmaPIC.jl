@@ -49,7 +49,9 @@ Keywords:
   evolving electrons.
 - `ion_boundary` selects `:absorbing`, `:specular` or an absorption
   fraction separately on the low and high x faces. Both default to
-  `:absorbing`. `max_ion_wall_contacts` bounds fractional trajectories.
+  `:absorbing`. `max_ion_wall_contacts` bounds fractional or sheathed trajectories.
+  `ion_sheath_potential=(Vleft,Vright)` selects an optional prescribed
+  material-minus-plasma potential on each face.
 - `sources`, `reservoir_seed`, `namespaces`, `max_births`, `max_particles`,
   `max_draws`, `source_flux_profiles`: ion injection (below).
 - `max_levels`, `field_rtol`, `field_atol`, `pressure_rtol`,
@@ -109,6 +111,26 @@ whole exits, while `report.exits` counts whole records. Fractional and
 specular faces require zero represented injection, also with a flux
 profile. A contact-limit rejection leaves the prior distributed state
 and source phase intact.
+
+### Prescribed thin ion sheath
+
+The native solver applies the [serial thin sheath law](OPEN_HALL_HYBRID.md#prescribed-thin-ion-sheath)
+on the rank owning each privately advanced particle. Every rank agrees
+on the signed potentials and face fractions. The exact per-particle
+test compares the post-kick normal kinetic energy against `q V`;
+a tie reflects specularly. Admitted ions lose or gain `q V` in normal
+kinetic energy on reaching the material. Reflected weight returns with
+its original plasma-side speed. Active sheath faces require zero source
+flux, including when a flux profile is supplied.
+
+The global `report.ion_wall` includes ordered per-species and per-face
+material arrival energies, signed sheath work on collected ions and
+barrier-turning receipts. `report.ion_energy_lost` remains the exterior
+kinetic loss used in conservation checks. The same receipt applies to
+newborns that contact a face during their remaining flight. Matching
+and changed-layout restore preserve the signed aggregate histories and
+check their material/exterior energy and momentum identities before
+publication.
 
 ### Affine electron heat flux
 
@@ -348,6 +370,7 @@ numbers:
 | +1024 | active specular ion wall with a bound face policy and exact latest wall receipt |
 | +2048 | PCS version of the corresponding CIC layout |
 | +4096 in addition to +1024 | partial ion absorption with bound fractions and contact limit |
+| +16384 in addition to +1024 | prescribed ion sheath with bound potential, material law and signed work |
 
 The destination's controls select its exact schema. Restore checks the face
 carries and birth counts against the exact integrated flux, global ID
@@ -371,6 +394,6 @@ is published. Files use trusted Julia `Serialization`.
 
 ## Scope
 
-Material wall dynamics, sheath coupling and GPU execution remain open.
+Self-consistent sheath coupling, material wall dynamics and GPU execution remain open.
 MPI qualification of specular ions needs endpoint ties, multi-hit drifts,
 mixed faces with newborn return exits, rollback and changed-layout restart.

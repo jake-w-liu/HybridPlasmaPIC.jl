@@ -209,6 +209,7 @@ end
     distributed_mixed_hall_pic(op, physics, species, B; shape=CIC(), pressure=nothing,
                                electron_inflow_pressure=nothing, sources=nothing,
                                ion_boundary=(:absorbing, :absorbing), max_ion_wall_contacts=4096,
+                               ion_sheath_potential=nothing,
                                source_flux_profiles=nothing, max_levels=nothing,
                                field_rtol=nothing, field_atol=nothing,
                                pressure_rtol=nothing, pressure_atol=nothing, ...)
@@ -222,6 +223,8 @@ evolving electrons. A face can prescribe an affine outward heat flux or use
 a relaxing or finite-capacity Robin bath through `electron_thermal_bath`.
 Each x ion face can absorb, reflect specularly or absorb a fraction of the
 marker weight using `ion_boundary`. The contact limit bounds partial paths.
+A signed `ion_sheath_potential` supplies an optional thin material-minus-plasma
+potential step per x face. Active sheath faces need zero inlet flux.
 These faces have independent magnetic and thermal conditions.
 The transverse dimensions are periodic. Supply explicit source records and a
 reservoir seed to inject ions. Optional `source_flux_profiles` assigns
@@ -252,6 +255,7 @@ function HybridPlasmaPIC.distributed_mixed_hall_pic(
     sources = nothing,
     ion_boundary = (:absorbing, :absorbing),
     max_ion_wall_contacts = HybridPlasmaPIC._OPEN_HALL_DEFAULT_PARTIAL_CONTACT_LIMIT,
+    ion_sheath_potential = nothing,
     source_flux_profiles = nothing,
     namespaces = nothing,
     reservoir_seed = nothing,
@@ -310,7 +314,9 @@ function HybridPlasmaPIC.distributed_mixed_hall_pic(
             pressure_atol,
             pressure !== nothing,
         )
-        walls = _mixed_pencil_ion_boundary(ion_boundary, T, max_ion_wall_contacts)
+        walls = _mixed_pencil_ion_boundary(
+            ion_boundary, T, max_ion_wall_contacts; sheath_potential = ion_sheath_potential,
+        )
         floor, controls, closure, _pencil_shape_tag(shape), controller, walls
     end
     floor, controls, controller, walls = config[1], config[2], config[5], config[6]
@@ -542,7 +548,7 @@ function _mixed_pencil_pic_receipt(local_transport, moved, previous, field, inje
         loss = _mixed_pencil_wall_loss(exits, wall)
         accounted = add_exchange(new, loss)
         supply = add_exchange(old, born)
-        scalars = walls isa HybridPlasmaPIC._OpenHallPartialIonBoundary ?
+        scalars = _mixed_pencil_wall_needs_factors(walls) ?
                   map(ps -> (ps.q, ps.m), moved) : nothing
         _mixed_pencil_validate_ion_wall(walls, wall, exited, op.L[1], supply.count, scalars)
         accounted.count == supply.count &&
