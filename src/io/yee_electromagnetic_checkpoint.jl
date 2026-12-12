@@ -303,8 +303,12 @@ end
 function _ye_checkpoint_schema(st)
     if st.relativistic
         st._specular === nothing && return 19
-        _ye_mixed_reflection(st) === nothing || return 22
-        return _ye_restitution_coefficients(st) === nothing ? 20 : 21
+        schema = if _ye_mixed_reflection(st) !== nothing
+            22
+        else
+            _ye_restitution_coefficients(st) === nothing ? 20 : 21
+        end
+        return st._layer === nothing ? schema : schema + 5
     end
     _ye_drifting_thermal_mixed(st) && return st._layer === nothing ? 23 : 24
     # The legacy layer schema binds stationary reflecting laws; the event
@@ -549,6 +553,7 @@ function _ye_validate_specular_checkpoint(
     end
     _yee_candidate_step!(closing, before, st.g, s.last_dt, st.c, impulse)
     transport = nothing
+    field_delta = nothing
     if damping !== nothing
         _ye_validate_fields(st, closing)
         # Source work brackets the sourced map, and the final kick gathers from
@@ -558,9 +563,10 @@ function _ye_validate_specular_checkpoint(
         losses = map(+, first_loss, _ye_layer_damp!(closing, closing, st, damping))
         oldfield = _yee_layer_energy(receipt.fields, st)
         newfield = _yee_layer_energy(closing, st)
+        field_delta = newfield - oldfield
         layer.last_face_loss == losses &&
             layer.last_work == transport &&
-            layer.last_defect == newfield - oldfield + sum(losses) + transport ||
+            layer.last_defect == field_delta + sum(losses) + transport ||
             throw(ArgumentError("checkpoint specular layer receipts differ on replay"))
     end
     isequal(closing.E, fields.E) && isequal(closing.B, fields.B) ||
@@ -579,7 +585,9 @@ function _ye_validate_specular_checkpoint(
         _from_exact(T, transport)
     end
     defect, physical = if st.relativistic
-        _ye_relativistic_energy_histories(st, opening, candidates, receipt.fields, closing, work)
+        delta = field_delta === nothing ?
+                _yee_layer_energy(closing, st) - _yee_layer_energy(receipt.fields, st) : field_delta
+        _ye_relativistic_energy_histories(st, opening, candidates, delta, work)
     else
         oldkinetic = _kinetic_energy_checked(opening, T, Val(false))
         newkinetic = kinetic_energy(candidates)
@@ -817,11 +825,14 @@ end
 function _ye_archive_boundary(st::YeeElectromagneticPIC)
     if st.relativistic
         st._specular === nothing && return "closed PEC with event-free relativistic particles"
-        _ye_mixed_reflection(st) === nothing ||
-            return "closed PEC with relativistic Maxwell–Jüttner wall emission"
-        return _ye_restitution_coefficients(st) === nothing ?
-               "closed PEC with relativistic stationary specular particle walls" :
-               "closed PEC with relativistic stationary passive restitution"
+        walls = if _ye_mixed_reflection(st) !== nothing
+            "closed PEC with relativistic Maxwell–Jüttner wall emission"
+        elseif _ye_restitution_coefficients(st) !== nothing
+            "closed PEC with relativistic stationary passive restitution"
+        else
+            "closed PEC with relativistic stationary specular particle walls"
+        end
+        return st._layer === nothing ? walls : walls * " with transverse conductive layer"
     end
     if st._specular === nothing
         st._inflow_source isa _YeeEMScheduledInflow &&

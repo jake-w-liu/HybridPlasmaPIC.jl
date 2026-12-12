@@ -477,9 +477,11 @@ stores only the last step's wall receipt.
 
 ### Relativistic specular particles
 
-Use `relativistic=true` with `particle_boundary=:specular`,
-`max_wall_contacts=1`, and `conductive_layer=nothing`. For two lossless
-plates, omit `normal_restitution` or set both coefficients to one.
+Use `relativistic=true` with `particle_boundary=:specular` and
+`max_wall_contacts=1`. For two lossless plates, omit `normal_restitution`
+or set both coefficients to one. The optional
+[transverse layer](YEE_TRANSVERSE_CONDUCTIVE_PIC.md) applies to each
+relativistic reflecting law.
 The normal velocity reverses exactly at the stationary plate and
 the two tangential velocities stay fixed through the contact. This preserves
 `|v|`, `γ` and kinetic energy across the reflection.
@@ -495,7 +497,8 @@ the square root of `gamma_squared` gives the signed wall momentum. The two
 plate sums round once to finite grid-precision values. Wall work is exactly
 zero and field source work remains separately reported.
 
-Raw and archived checkpoints use schema 20. The opening witness replays
+Raw and archived checkpoints use schema 20, or 25 with the active layer.
+The opening witness replays
 the relativistic half-kicks, reflected current, closing field and particle
 state, wall receipts and energy histories before publishing the restart.
 
@@ -524,9 +527,10 @@ momentum `M*(γ_in*v_in - γ_out*v_out)`, ideal heat
 `M*c²*(γ_in - γ_out)`. Each plate total rounds once from the algebraic
 contact terms. Mechanical wall work is zero for the stationary plate.
 
-Schema 21 replays both kicks, the represented outgoing velocity and current,
-the field and particle endpoint, and the signed wall transfer under the
-configured coefficients. The all-lossless pair uses schema 20.
+Schema 21, or 26 with the active layer, replays both kicks, the represented
+outgoing velocity and current, the field and particle endpoint, and the
+signed wall transfer under the configured coefficients. The all-lossless
+pair uses the corresponding lossless schema.
 
 
 ### Relativistic diffuse thermal particles
@@ -549,8 +553,9 @@ Each kick uses the stored subluminal velocity and deposits both drift legs
 through the same wall point. Field source work and signed wall energy
 exchange are separate. A plate can heat or cool the particles. The last
 contact ledger reports ideal heat, signed velocity-rounding work and the
-represented energy and momentum transfer. Schema 22 binds the plate laws
-and seed and replays each contact from the retained opening phase. Hosted
+represented energy and momentum transfer. Schema 22, or 27 with the active
+layer, binds the plate laws and seed and replays each contact from the
+retained opening phase. Hosted
 qualification needs outgoing flux moments, oblique current, thermal-limit
 and range-rejection checks, and raw and archive continuation.
 
@@ -744,9 +749,10 @@ of this law is pending.
 
 ### Reflecting walls with the transverse conductive layer
 
-Every `:specular` and `:mixed` law, including bounded multiple contacts,
-restitution, rough and diffuse plates, accepts a nonzero
-[`conductive_layer`](YEE_TRANSVERSE_CONDUCTIVE_PIC.md). One step applies
+The stationary `:specular` and `:mixed` policies accept a nonzero
+[`conductive_layer`](YEE_TRANSVERSE_CONDUCTIVE_PIC.md). This includes
+classical bounded multiple contacts, restitution, rough and diffuse plates,
+and relativistic single-contact specular, passive and thermal walls. One step applies
 the first damping half-step to the opening field. The first Boris half-kick
 gathers from that damped field. The reflected drift, contacts, wall receipts
 and the three current rows are then built exactly as without a layer, and
@@ -760,17 +766,20 @@ is the exact `dx/2*sum(J*(E_before+E_after))` over the sourced map, where
 `E_before` is the first-damped field and `E_after` is the sourced field before
 the second half-step. `last_work` is that value rounded once.
 The field defect is `ΔU + loss + work`, measured from the undamped opening
-field to the damped closing field. `last_physical_energy_change` is the
-complete rational `Δ(K+U)` between the same stored states, and
+field to the damped closing field. `last_physical_energy_change` rounds the
+complete `Δ(K+U)` between the same stored states. The relativistic kinetic
+term uses the stored physical velocities and their Lorentz factors.
 `last_modified_energy_defect` keeps its meaning. A layer with both faces
 disabled selects the unlayered map and schema.
 
-Raw and archive schema 17 covers every reflecting law with an active layer.
-The event policy still names the law. The opening snapshot holds the
+Raw and archive schema 17 covers the classical stationary reflecting laws
+with an active layer. Relativistic active layers use schemas 25–27 for the
+lossless, passive and thermal laws. The event policy names the wall law. The opening snapshot holds the
 undamped opening field. Restore replays the first damping half-step, the
 contacts and current, the sourced field, both kicks and the second half-step.
 It then checks both face losses, the exact source work and the field defect
 against the saved layer ledger, along with the closing field, the particles and
-the energy histories. Schemas 10–13 and 16 keep their unlayered meaning. Each
+the energy histories. The classical schemas 10–13 and 16 and relativistic
+schemas 20–22 keep their unlayered meaning. Each
 schema restores only into a destination that has the same wall laws and layer.
 Hosted acceptance of this composition is pending.

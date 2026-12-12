@@ -123,7 +123,7 @@ CAP-002 · depends on: [P01](#p01) · owners: `src/models/yee_electromagnetic_pi
 
 CAP-002 · depends on: [P04](#p04) · owners: `src/models/yee_electromagnetic_pic.jl`, `src/models/yee_impact_longitudinal_pic.jl`, `src/models/yee_absorbing_longitudinal_pic.jl`, `src/models/adaptive_yee_empic.jl`
 
-- **Now:** Bounded 1D3V Yee plates support specular, tangential-restitution and capture contacts. Adaptive Yee supports specular, passive-restitution and diffuse thermal contacts on 3D faces, edges and corners, exact first-wall capture, and prescribed or thermal emission. Grounded solid toroidal PIC supports repeated stationary specular contacts on isolated polygon facets. [Plate walls](YEE_TERMINAL_CAPTURE.md) · [Longitudinal contacts](YEE_IMPACT_LONGITUDINAL.md) · [Adaptive EMPIC](ADAPTIVE_YEE_EMPIC.md)
+- **Now:** Bounded 1D3V Yee plates support specular, tangential-restitution and capture contacts, plus relativistic reflecting contacts with transverse damping. Adaptive Yee supports specular, passive-restitution and diffuse thermal contacts on 3D faces, edges and corners, exact first-wall capture, and prescribed or thermal emission. Grounded solid toroidal PIC supports repeated stationary specular contacts on isolated polygon facets. [Plate walls](YEE_TERMINAL_CAPTURE.md) · [Longitudinal contacts](YEE_IMPACT_LONGITUDINAL.md) · [Adaptive EMPIC](ADAPTIVE_YEE_EMPIC.md)
 - **Deliver:** Complete 2D/3D crossed-cell, face, edge and corner paths; repeated impact, capture and injection; transverse, material, sheath and emission laws; surface reservoirs and IDs.
 - **Close when:** No lost path remainder or duplicated charge or IDs; local continuity including wall flux; impulse and energy in the receiving reservoirs; simultaneous events, late failure and pending-event restart.
 
@@ -141,7 +141,7 @@ CAP-002 · depends on: [P04](#p04), [P05](#p05) · owners: `src/models/yee_pml.j
 
 CAP-002 · depends on: [P05](#p05), [P06](#p06), [P10](#p10), [P14](#p14), [P31](#p31) · owners: `src/models/yee_electromagnetic_pic.jl`, `src/models/full_pic.jl`, `ext/pencil_empic.jl`
 
-- **Now:** Bounded 1D3V Yee resolves tied and successive captures with live current and plate accounting, composes with scheduled species/plate inflow and the conductive layer, and supports relativistic event-free motion, specular reflection, proper-normal passive restitution and Maxwell–Jüttner thermal walls. Nonrelativistic diffuse thermal reservoirs can also prescribe tangential flow with separate wall-frame heat and work. [Capture](YEE_TERMINAL_CAPTURE.md)
+- **Now:** Bounded 1D3V Yee resolves tied and successive captures with live current and plate accounting, composes with scheduled species/plate inflow and the conductive layer, and supports relativistic event-free motion, specular reflection, proper-normal passive restitution and Maxwell–Jüttner thermal walls. Each relativistic reflecting law composes with the transverse layer (25–27). Nonrelativistic diffuse thermal reservoirs can also prescribe tangential flow with separate wall-frame heat and work. [Capture](YEE_TERMINAL_CAPTURE.md)
 - **Deliver:** Compose relativistic and scheduled species, curved material fields, thermal boundaries, domain ownership and device residency with the accepted boundary model.
 - **Close when:** Each supported combination has phase, current, impulse, work and full persistent state; an independent bounded-plasma comparison; whole-operation rejection; rank and device acceptance at matched error.
 

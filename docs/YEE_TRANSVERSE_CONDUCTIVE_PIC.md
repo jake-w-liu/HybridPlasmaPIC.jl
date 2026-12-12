@@ -5,7 +5,9 @@ advancing the actual charged particles and their three deposited currents.
 The model retains a closed 1D PEC grid. Particles start inside the domain.
 The layer also composes with passive terminal capture, passive drift capture,
 prescribed, scheduled and thermal inflow, and the stationary `:specular` and
-`:mixed` reflecting walls. [Particle boundary policies](YEE_TERMINAL_CAPTURE.md).
+`:mixed` reflecting walls. Relativistic reflecting walls can use the layer
+with lossless reflection, passive proper-normal restitution or stationary
+Maxwell–Jüttner emission. [Particle boundary policies](YEE_TERMINAL_CAPTURE.md).
 
 ```julia
 grid = YeeGrid((64,), (1.0,))
@@ -61,6 +63,24 @@ the remainder. The open policy also admits prescribed births at either
 plate during the opening drift phase. General open particle boundaries,
 CPML and multidimensional interfaces remain open.
 
+## Relativistic reflecting walls
+
+Set `relativistic=true` with `particle_boundary=:specular` or `:mixed`. The
+relativistic Boris kicks use the first-damped and sourced fields,
+respectively. The reflected current uses the incoming and outgoing
+represented physical-velocity legs through their shared wall coordinate.
+The layer operates on the transverse fields and carries no particle
+charge or wall momentum.
+
+The relativistic policies keep their single-contact and subluminal
+admission rules. Passive restitution contracts normal proper momentum in
+the stationary wall frame. The seeded thermal law samples the stationary
+Maxwell–Jüttner outgoing flux. The wall diagnostic keeps signed momentum,
+ideal heat, and signed velocity-rounding work where the law admits energy
+exchange. Its represented transfer is distinct from the nonnegative
+energy removed by the two layer halves. Event-free relativistic drift uses
+the unlayered policy.
+
 ## Exact field ledger
 
 For every affected stored sample, the receiving face gets the exact decrease
@@ -104,10 +124,13 @@ precision rates and exact ledgers. Event-free states with both faces disabled
 use schema 2. Terminal capture uses schema 4, single drift capture uses
 schema 5, and grouped drift capture uses schema 6. Prescribed opening inflow uses
 schema 7, and scheduled inflow with prescribed launch velocities uses schema 18.
-Each can run with or without the layer. Reflecting walls with an
-active layer use schema 17 for every wall law; their restore replays the
-last step from its undamped opening snapshot, including both damping
-half-steps and the face, work and defect receipts. Restore
+Each can run with or without the layer. Classical stationary reflecting
+walls with an active layer use schema 17. Relativistic lossless, passive
+and thermal reflection with an active layer use schemas 25, 26 and 27.
+Their unlayered counterparts use 20, 21 and 22. Reflecting restore replays
+the latest drift and both kicks from its undamped opening snapshot,
+including both damping half-steps and the separate face, source work,
+field defect and wall transfer receipts. Restore
 requires the same layer configuration, validates the cumulative field
 balance, and detaches incoming values before publication. Both
 `load_checkpoint!(state, particles, path)` and
@@ -116,4 +139,7 @@ balance, and detaches incoming values before publication. Both
 The implementation has source-level review. Charged propagation and use of
 the layer in both polarizations, continuity inside the damping region, energy
 and face budgets, late rollback, restart continuation, reflection and resource
-measurements still need runtime qualification.
+measurements still need runtime qualification. Relativistic qualification
+should compare each wall law with disabled and active layers, including
+both polarizations, signed passive or thermal exchange, rejection after
+initial damping, and raw and archive replay.

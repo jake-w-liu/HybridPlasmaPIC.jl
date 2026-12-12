@@ -653,8 +653,9 @@ classical full-speed physical-energy exit tube. Every required candidate
 and diagnostic is completed before public publication.
 
 `relativistic=true` admits event-free PEC and stationary specular or passive
-restitution walls with synchronized subluminal physical velocities and
-`conductive_layer=nothing`. Relativistic mixed walls use specular reflection
+restitution walls with synchronized subluminal physical velocities.
+Relativistic reflecting walls also accept the transverse conductive layer.
+Relativistic mixed walls use specular reflection
 or a flux-weighted Maxwell–Jüttner law with one scalar thermal energy per
 diffuse plate. Both kicks use relativistic Boris. At a passive
 plate, `normal_restitution` contracts the reversed **normal proper velocity**
@@ -797,11 +798,11 @@ function YeeElectromagneticPIC(
     g.periodic[1] && throw(ArgumentError("electromagnetic cloud PIC requires closed PEC"))
     particle_boundary in (:reject, :terminal_capture, :drift_capture, :open, :specular, :mixed) ||
         throw(ArgumentError("unsupported electromagnetic particle boundary policy"))
-    !relativistic ||
-        (particle_boundary in (:reject, :specular, :mixed) && conductive_layer === nothing) ||
-        throw(ArgumentError(
-            "relativistic bounded Yee requires :reject, :specular or :mixed and no conductive layer",
-        ))
+    !relativistic || particle_boundary in (:reject, :specular, :mixed) ||
+        throw(ArgumentError("relativistic bounded Yee requires :reject, :specular or :mixed"))
+    layer = _ye_make_layer(g, conductive_layer)
+    relativistic && particle_boundary === :reject && layer !== nothing &&
+        throw(ArgumentError("relativistic conductive-layer Yee requires reflecting particle walls"))
     capture_limit = _require_positive_intlike("max_drift_captures", max_drift_captures)
     (particle_boundary in (:drift_capture, :open) || capture_limit == 1) ||
         throw(ArgumentError("a capture limit above one requires :drift_capture or :open"))
@@ -829,7 +830,6 @@ function YeeElectromagneticPIC(
     fields, candidate = YeeFields(g), YeeFields(g)
     impulse() = ntuple(c -> zeros(T, length(fields.E[c])), 3)
     stage = _YeeLongitudinalStage{T}(ParticleSet{1,T}[], Tuple[], _ElectrostaticHostParticle{1,T}[])
-    layer = _ye_make_layer(g, conductive_layer)
     capture =
         particle_boundary in (:reject, :specular, :mixed) ? nothing :
         Ref{Union{Nothing,_YeeEMCaptureLedger{T}}}(nothing)
@@ -2530,8 +2530,7 @@ function _ye_relativistic_energy_histories(
     st::YeeElectromagneticPIC{T},
     opening,
     closing,
-    before,
-    after,
+    field_delta::_YeeLayerQ,
     work,
 ) where {T}
     Q = _exact_rational
@@ -2540,17 +2539,30 @@ function _ye_relativistic_energy_histories(
     all(isfinite, (previous, next, work)) ||
         throw(ArgumentError("relativistic bounded Yee work and kinetic energies must round finite"))
     defect = _from_exact(T, Q(next) - Q(previous) - Q(work))
-    field_delta = _yee_layer_energy(after, st) - _yee_layer_energy(before, st)
     physical = _relativistic_moment_exact(closing, st.c, Val(0), field_delta, opening)
     all(isfinite, (defect, physical)) ||
         throw(ArgumentError("relativistic bounded Yee energy histories must round finite"))
     return defect, physical
 end
 
-function _ye_step_relativistic!(st::YeeElectromagneticPIC, species, tau, time, step)
+function _ye_step_relativistic!(st::YeeElectromagneticPIC{T}, species, tau, time, step) where {T}
     # Linearization about zero velocity has the classical mass/charge response.
     _ye_admit_rest(st, species, tau)
     g, candidates, fields, wall = st.g, st._stage[].candidates, st._candidate, st._specular
+    layer = st._layer
+    oldfield = _yee_layer_energy(st.fields, st)
+    layer_step = if layer === nothing
+        nothing
+    else
+        previous = layer.ledger[]
+        _ye_validate_layer_ledger(
+            st, previous, oldfield, st.time[], st.step[], st.last_dt[], st.last_work[],
+        )
+        damping = _ye_layer_damping(st, tau)
+        first_loss = _ye_layer_damp!(layer.before, st.fields, st, damping)
+        (; previous, damping, first_loss)
+    end
+    before = layer === nothing ? st.fields : layer.before
     duration = _exact_rational(tau)
     factors = [_boris_exact_factor(_validated_boris_factor(ps)) for ps in species]
     contacts = if wall === nothing
@@ -2562,19 +2574,31 @@ function _ye_step_relativistic!(st::YeeElectromagneticPIC, species, tau, time, s
             st,
             species,
             candidates,
-            st.fields,
+            before,
             factors,
             duration,
             step,
         )
     end
-    _yee_candidate_step!(fields, st.fields, g, tau, st.c, st._impulse)
+    _yee_candidate_step!(fields, before, g, tau, st.c, st._impulse)
     _ye_validate_fields(st, fields)
     _ye_finish_live_kick!(st, candidates, fields, factors, duration / 2)
 
-    work = yee_source_work(st.fields.E, fields.E, st._impulse, g)
+    work, field_delta, next_layer = if layer_step === nothing
+        transport = yee_source_work(before.E, fields.E, st._impulse, g)
+        transport, _yee_layer_energy(fields, st) - oldfield, nothing
+    else
+        exact_work = _yee_source_work_rational(before.E, fields.E, st._impulse, g.dx[1])
+        transport = _from_exact(T, exact_work)
+        final_loss = _ye_layer_damp!(fields, fields, st, layer_step.damping)
+        loss = map(+, layer_step.first_loss, final_loss)
+        newfield = _yee_layer_energy(fields, st)
+        ledger = _ye_next_layer_ledger(layer_step.previous, loss, exact_work, oldfield, newfield)
+        _ye_validate_layer_ledger(st, ledger, newfield, time, step, tau, transport)
+        transport, newfield - oldfield, ledger
+    end
     defect, physical =
-        _ye_relativistic_energy_histories(st, species, candidates, st.fields, fields, work)
+        _ye_relativistic_energy_histories(st, species, candidates, field_delta, work)
     receipt =
         wall === nothing ? nothing :
         _ye_specular_snapshot(wall, st.time[], st.fields, species, contacts, st.c)
@@ -2589,6 +2613,9 @@ function _ye_step_relativistic!(st::YeeElectromagneticPIC, species, tau, time, s
     st.time[], st.step[], st.last_dt[] = time, step, tau
     st.last_work[], st.last_modified_energy_defect[], st.last_physical_energy_change[] =
         work, defect, physical
+    if layer !== nothing && next_layer !== nothing
+        layer.ledger[] = next_layer
+    end
     wall === nothing || (wall.history[] = receipt)
     return st
 end

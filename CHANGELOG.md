@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Compose relativistic Yee specular, proper-normal restitution and thermal
+  contacts with transverse damping. Replay both damping halves, trajectory
+  current, wall transfer and source work on restore.
+
 - Drive the resident Metal PEC conductive layer with transverse current
   impulses. Track signed source work independently of damping and replay
   the latest impulse and field state.
