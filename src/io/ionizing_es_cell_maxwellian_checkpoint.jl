@@ -8,6 +8,11 @@ const _CELL_MAXWELL_IONIZING_ES_CHECKPOINT_KEYS = (
     :bath_witnesses,
     :bath_batch_rng_before,
 )
+const _TRANSPORTED_CELL_MAXWELL_IONIZING_ES_CHECKPOINT_KEYS = (
+    _CELL_MAXWELL_IONIZING_ES_CHECKPOINT_KEYS...,
+    :cell_bath_transport,
+    :cell_bath_transport_opening,
+)
 
 struct _IonizingESCellMaxwellReplay{T}
     targets::Vector{_IonizingESCellMaxwellTarget{T}}
@@ -19,10 +24,18 @@ struct _IonizingESCellMaxwellReplay{T}
     bath_work::_IonizingESQ
     witnesses::Vector{_IonizingESMaxwellWitness{T}}
     batch_rng_before::Union{Nothing,Random.Xoshiro}
+    transport::Union{Nothing,_IonizingESCellMaxwellTransport}
 end
 
 function _ionizing_es_cell_maxwell_checkpoint_policy(st, tabulated)
     base = length(st.inner.g.n) == 1 ? 53 : 55
+    if st.thermal_bath.transport !== nothing
+        return (
+            base + Int(tabulated) + 4,
+            :ballistic_moment_cell_maxwellian_transport_before_reaction_v1,
+            _TRANSPORTED_CELL_MAXWELL_IONIZING_ES_CHECKPOINT_KEYS,
+        )
+    end
     return (
         base + Int(tabulated),
         :cell_maxwellian_bath_post_drift_backprime_v1,
@@ -31,7 +44,7 @@ function _ionizing_es_cell_maxwell_checkpoint_policy(st, tabulated)
 end
 
 function _ionizing_es_cell_maxwell_checkpoint_fields(bath::_IonizingESCellMaxwellBath)
-    return (
+    result = (
         neutral_cell_baths = deepcopy(bath.rows),
         cell_bath_remaining = deepcopy(map(row -> row.moments, bath.remaining)),
         birth_cell_targets = copy(bath.targets),
@@ -40,6 +53,35 @@ function _ionizing_es_cell_maxwell_checkpoint_fields(bath::_IonizingESCellMaxwel
         bath_witnesses = copy(bath.witnesses),
         bath_batch_rng_before = deepcopy(bath.batch_rng_before),
     )
+    bath.transport === nothing && return result
+    return (;
+        result...,
+        cell_bath_transport = :ballistic_moments,
+        cell_bath_transport_opening = deepcopy(bath.transport.before),
+    )
+end
+
+function _ionizing_es_replay_cell_maxwell_transport(
+    s, st::IonizingElectrostaticPIC{D,T}, bath, older, recent,
+) where {D,T}
+    before = s.cell_bath_transport_opening
+    s.cell_bath_transport === :ballistic_moments &&
+        before isa Vector{_IonizingESMaxwellDebit} && length(before) == length(bath.rows) &&
+        all(row -> all(q -> denominator(q) > 0, (row.mass, row.energy, row.momentum...)), before) ||
+        throw(ArgumentError("invalid opening cell Maxwellian transport inventory or policy"))
+    initial_total = _ionizing_es_cell_maxwell_total(bath.initial)
+    _ionizing_es_cell_maxwell_total(before) == _ionizing_es_maxwell_combine(-, initial_total, older.total) &&
+        (s.step > 1 || isequal(before, bath.initial)) ||
+        throw(ArgumentError("cell Maxwellian transport opening differs from the accepted inventory"))
+    opening = [_ionizing_es_cell_maxwell_state(T, row) for row in before]
+    translated = _ionizing_es_translate_cell_maxwell(st.inner.g, opening, s.inner.last_dt)
+    z = _ionizing_es_maxwell_zero_debit()
+    total_debit = [
+        _ionizing_es_maxwell_combine(+, get(older.by_cell, j, z), get(recent.by_cell, j, z)) for
+        j in eachindex(before)
+    ]
+    transport = _IonizingESCellMaxwellTransport(deepcopy(before), total_debit)
+    return translated, transport
 end
 
 function _ionizing_es_replay_cell_maxwell_bath(
@@ -64,10 +106,15 @@ function _ionizing_es_replay_cell_maxwell_bath(
         total.mass == bath.unit_mass * s.total.neutral ||
         throw(ArgumentError("cell Maxwellian ionization debits differ from the saved neutral weights"))
     z = _ionizing_es_maxwell_zero_debit()
-    opening = [
-        _ionizing_es_cell_maxwell_withdraw(T, moments, get(older.by_cell, j, z)) for
-        (j, moments) in enumerate(bath.initial)
-    ]
+    opening, transport = if bath.transport === nothing
+        states = [
+            _ionizing_es_cell_maxwell_withdraw(T, moments, get(older.by_cell, j, z)) for
+            (j, moments) in enumerate(bath.initial)
+        ]
+        states, nothing
+    else
+        _ionizing_es_replay_cell_maxwell_transport(s, st, bath, older, recent)
+    end
     remaining = copy(opening)
     for (j, debit) in recent.by_cell
         remaining[j] = _ionizing_es_cell_maxwell_withdraw(T, opening[j].moments, debit)
@@ -92,7 +139,7 @@ function _ionizing_es_replay_cell_maxwell_bath(
     return _IonizingESCellMaxwellReplay{T}(
         copy(targets), remaining, recent.by_cell, recent.total, total,
         deepcopy(s.last_bath_work), deepcopy(s.bath_work), copy(s.bath_witnesses),
-        deepcopy(s.bath_batch_rng_before),
+        deepcopy(s.bath_batch_rng_before), transport,
     )
 end
 
@@ -104,5 +151,9 @@ function _ionizing_es_restore_cell_maxwell!(bath::_IonizingESCellMaxwellBath{T},
     bath.bath_work = phase.bath_work
     bath.witnesses = phase.witnesses
     bath.batch_rng_before = phase.batch_rng_before
+    if bath.transport !== nothing && phase.transport !== nothing
+        bath.transport.before = phase.transport.before
+        bath.transport.total_debit = phase.transport.total_debit
+    end
     return nothing
 end

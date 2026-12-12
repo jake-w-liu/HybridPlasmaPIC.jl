@@ -611,6 +611,7 @@ function _validate_ionizing_es_checkpoint(
             streams..., s.neutral_cell_baths, s.cell_bath_remaining, s.birth_cell_targets,
             s.bath_witnesses, s.bath_batch_rng_before,
         )
+        thermal_bath.transport === nothing || (streams = (streams..., s.cell_bath_transport_opening))
     elseif thermal_bath isa _IonizingESMaxwellBath
         owned = merge(owned, (thermal_bath = thermal_bath,))
         streams = (streams..., s.birth_target_velocities, s.bath_witnesses, s.bath_batch_rng_before)

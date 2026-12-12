@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- `neutral_cell_bath_transport=:ballistic_moments` streams neutral mass,
+  momentum and lab energy through periodic cell overlaps before ionization.
+  Diagnostics separate redistribution from local reaction withdrawals.
+
 - The implicit Yee solver extends particle subcycling to two and three
   dimensions. Each orbit leg integrates the cloud on its actual path and
   checks its current against the endpoint charges at all affected nodes.

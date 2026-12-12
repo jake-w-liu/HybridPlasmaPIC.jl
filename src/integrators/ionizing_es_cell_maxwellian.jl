@@ -8,10 +8,13 @@ const _IonizingESCellMaxwellState{T} = @NamedTuple{
     moments::_IonizingESMaxwellDebit, drift::NTuple{3,T}, thermal::T,
 }
 
+include("ionizing_es_cell_maxwellian_transport.jl")
+
 mutable struct _IonizingESCellMaxwellBath{T}
     const rows::Vector{_IonizingESCellMaxwellRow{T}}
     const initial::Vector{_IonizingESMaxwellDebit}
     const unit_mass::_IonizingESQ
+    const transport::Union{Nothing,_IonizingESCellMaxwellTransport}
     remaining::Vector{_IonizingESCellMaxwellState{T}}
     targets::Vector{_IonizingESCellMaxwellTarget{T}}
     last_debit::Dict{Int,_IonizingESMaxwellDebit}
@@ -36,8 +39,12 @@ function _ionizing_es_cell_maxwell_state(::Type{T}, moments::_IonizingESMaxwellD
     return (moments = moments, drift = parameters.drift, thermal = parameters.thermal)
 end
 
-function _ionizing_es_cell_maxwell_setup(g::FourierGrid{D,T}, config, factors) where {D,T}
-    config === nothing && return nothing
+function _ionizing_es_cell_maxwell_setup(g::FourierGrid{D,T}, config, factors, transport_policy) where {D,T}
+    if config === nothing
+        transport_policy === nothing ||
+            throw(ArgumentError("neutral_cell_bath_transport requires neutral_cell_baths"))
+        return nothing
+    end
     count = foldl(Base.checked_mul, g.n; init = 1)
     ordered = _ionizing_es_cell_values(g, config, count, "neutral_cell_baths")
     Q = _exact_rational
@@ -66,10 +73,18 @@ function _ionizing_es_cell_maxwell_setup(g::FourierGrid{D,T}, config, factors) w
         push!(remaining, _ionizing_es_cell_maxwell_state(T, moments))
     end
     z = zero(_IonizingESQ)
+    transport = _ionizing_es_cell_maxwell_transport(initial, transport_policy)
     return _IonizingESCellMaxwellBath{T}(
-        rows, initial, unit_mass, remaining, _IonizingESCellMaxwellTarget{T}[],
+        rows, initial, unit_mass, transport, remaining, _IonizingESCellMaxwellTarget{T}[],
         Dict{Int,_IonizingESMaxwellDebit}(), z, z, _IonizingESMaxwellWitness{T}[], nothing,
     )
+end
+
+function _ionizing_es_cell_maxwell_opening(bath::_IonizingESCellMaxwellBath, g, dt)
+    bath.transport === nothing && return (stock = bath.remaining, before = nothing)
+    before = map(row -> row.moments, bath.remaining)
+    stock = _ionizing_es_translate_cell_maxwell(g, bath.remaining, dt)
+    return (; stock, before)
 end
 
 struct _IonizationCellMaxwellBatch{T,D,C} <: _IonizationSampledTargetBatch{T}
@@ -159,14 +174,15 @@ function _ionizing_es_cell_maxwell_candidate(bath::_IonizingESCellMaxwellBath{T}
     ]
     recent = _ionizing_es_cell_maxwell_debits(bath.unit_mass, length(bath.rows), targets, weights)
     updated = Dict{Int,_IonizingESCellMaxwellState{T}}(
-        j => _ionizing_es_cell_maxwell_withdraw(T, bath.remaining[j].moments, debit)
+        j => _ionizing_es_cell_maxwell_withdraw(T, batch.opening[j].moments, debit)
         for (j, debit) in recent.by_cell
     )
     return (; targets, recent.by_cell, recent.total, updated)
 end
 
 function _ionizing_es_cell_maxwell_phase(
-    bath::_IonizingESCellMaxwellBath{T}, batch, recent, ids, before, work, active, events, total_events,
+    bath::_IonizingESCellMaxwellBath{T}, opening, batch, recent, ids, before, work, active,
+    events, total_events,
 ) where {T}
     witnesses = if batch isa _IonizationCellMaxwellBatch
         _IonizingESMaxwellWitness{T}[
@@ -180,10 +196,29 @@ function _ionizing_es_cell_maxwell_phase(
         (recent === nothing ? iszero(events) : length(recent.targets) == events) ||
         throw(ArgumentError("cell Maxwellian source candidate differs from its births"))
     recent === nothing || sizehint!(bath.targets, total_events; shrink = false)
-    return (; recent, witnesses, before, work, total_work = bath.bath_work + work)
+    transport = bath.transport
+    cumulative = if transport === nothing || recent === nothing
+        nothing
+    else
+        Dict{Int,_IonizingESMaxwellDebit}(
+            j => _ionizing_es_maxwell_combine(+, transport.total_debit[j], debit)
+            for (j, debit) in recent.by_cell
+        )
+    end
+    return (; opening, recent, cumulative, witnesses, before, work, total_work = bath.bath_work + work)
 end
 
 function _ionizing_es_cell_maxwell_publish!(bath::_IonizingESCellMaxwellBath, phase)
+    transport = bath.transport
+    if transport !== nothing
+        bath.remaining = phase.opening.stock
+        transport.before = phase.opening.before
+        if phase.cumulative !== nothing
+            for (j, debit) in phase.cumulative
+                transport.total_debit[j] = debit
+            end
+        end
+    end
     recent = phase.recent
     if recent === nothing
         empty!(bath.last_debit)
@@ -230,11 +265,14 @@ function _ionizing_es_cell_maxwell_diagnostics(st, bath::_IonizingESCellMaxwellB
         )
     end
     latest = [get(bath.last_debit, j, z) for j in eachindex(stock)]
-    cumulative = [
-        _ionizing_es_maxwell_combine(-, bath.initial[j], stock[j].moments) for j in eachindex(stock)
-    ]
+    transport = bath.transport
+    cumulative = if transport === nothing
+        [_ionizing_es_maxwell_combine(-, bath.initial[j], stock[j].moments) for j in eachindex(stock)]
+    else
+        copy(transport.total_debit)
+    end
     g = st.inner.g
-    return (
+    result = (
         configuration = copy(bath.rows),
         cell_shape = g.n,
         cell_volume = prod(_exact_rational, g.L) / length(stock),
@@ -252,4 +290,6 @@ function _ionizing_es_cell_maxwell_diagnostics(st, bath::_IonizingESCellMaxwellB
             primary_lab_loss = st.total.kinetic_loss + bath.bath_work,
         ),
     )
+    transport === nothing && return result
+    return merge(result, (transport = _ionizing_es_cell_maxwell_transport_diagnostics(st, bath, transport),))
 end

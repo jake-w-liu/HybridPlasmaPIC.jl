@@ -347,8 +347,9 @@ negative thermal energy rejects the whole step. The bath cannot be combined
 with `neutral_streams`, `impact_recoil`, `recombination` or product reuse.
 Use `neutral_cell_baths` in place of the homogeneous reservoir to supply
 independent `(inventory, velocity, thermal_energy)` rows for D1–3 periodic
-cells. Each primary samples from its post-drift cell and its target leaves
-the same cell. There is no transport or external supply between these baths.
+cells. Set `neutral_cell_bath_transport=:ballistic_moments` to transport
+those neutral moments by periodic overlaps before the reaction. Each primary
+samples from its post-drift cell and its target leaves the same cell.
 A positive `neutral_exhaust` frequency or a piecewise-linear `(times, rates)`
 schedule removes a homogeneous fraction of the Maxwellian stock after the
 reaction. The exact backward-Euler residence fraction uses the integrated
@@ -632,6 +633,7 @@ function IonizingElectrostaticPIC(
     neutral_cell_exhaust = nothing,
     neutral_cell_transport = nothing,
     neutral_cell_baths = nothing,
+    neutral_cell_bath_transport = nothing,
     elastic_neutral = nothing,
     recombination = nothing,
     reuse_products::Union{Bool,Symbol} = false,
@@ -663,7 +665,7 @@ function IonizingElectrostaticPIC(
     populations = Vector{_ElectrostaticHostParticle{D,T}}(species)
     inner = ElectrostaticPIC(g, populations)
     factors = _ionizing_es_factors(populations)
-    cell_bath = _ionizing_es_cell_maxwell_setup(g, neutral_cell_baths, factors)
+    cell_bath = _ionizing_es_cell_maxwell_setup(g, neutral_cell_baths, factors, neutral_cell_bath_transport)
     neutral = !cell_resolved ?
               _require_finite_nonnegative_real("neutral_inventory", neutral_inventory, T) : zero(T)
     σ = _ionizing_es_cross_section(T, cross_section)
@@ -1593,6 +1595,11 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
         end
         active = active && !isempty(work.staged[1].id)
         thermal_bath = st.thermal_bath
+        maxwell_opening = if thermal_bath isa _IonizingESCellMaxwellBath
+            _ionizing_es_cell_maxwell_opening(thermal_bath, es.g, h)
+        else
+            nothing
+        end
         elapsed = reservoir === nothing ? nothing : reservoir.phase.elapsed + _exact_rational(h)
         cell_input = if reservoir === nothing
             nothing
@@ -1615,7 +1622,7 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
             zero(T), _ionizing_es_cell_batch(st, cell_stock, work.staged[1].x, cell_opening)
         elseif thermal_bath isa _IonizingESCellMaxwellBath
             zero(T), _ionizing_es_cell_maxwell_batch(
-                st, thermal_bath, thermal_bath.remaining, work.staged[1].x,
+                st, thermal_bath, maxwell_opening.stock, work.staged[1].x,
             )
         elseif thermal_bath isa _IonizingESMaxwellBath
             zero(T),
@@ -1698,7 +1705,7 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
         end
         cell_bath_update = if thermal_bath isa _IonizingESCellMaxwellBath
             _ionizing_es_cell_maxwell_phase(
-                thermal_bath, batch, debit, work.staged[1].id, maxwell_before,
+                thermal_bath, maxwell_opening, batch, debit, work.staged[1].id, maxwell_before,
                 bath_work, active, last.events, total.events,
             )
         else

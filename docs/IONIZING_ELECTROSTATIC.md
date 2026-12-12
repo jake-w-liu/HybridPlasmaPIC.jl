@@ -40,13 +40,13 @@ Supply `cross_section`, `E_iz`, `rng` and one of `neutral_inventory`,
 `neutral_cells`, or `neutral_cell_baths`. Optional keywords include
 `neutral_velocity`, `neutral_streams`, `neutral_thermal_energy`, `neutral_feed`,
 `neutral_exhaust`, `neutral_cell_supply`, `neutral_cell_exhaust`,
-`neutral_cell_transport`, `impact_recoil`, `elastic_neutral`, `recombination`, `reuse_products`,
-and `residence_budget`.
+`neutral_cell_transport`, `neutral_cell_bath_transport`, `impact_recoil`,
+`elastic_neutral`, `recombination`, `reuse_products`, and `residence_budget`.
 
 | Option | Cannot be combined with |
 |---|---|
 | `neutral_cells` | homogeneous stock, streams, nonzero global drift, Maxwellian feed or exhaust, thermal or impact recoil sources, elastic scattering, recombination, product reuse |
-| `neutral_cell_baths` | other neutral stocks, nonzero global drift, feed, exhaust, transport, impact recoil, elastic scattering, recombination, product reuse |
+| `neutral_cell_baths` | other neutral stocks, nonzero global drift, feed, exhaust, cold-stock transport, impact recoil, elastic scattering, recombination, product reuse |
 | `neutral_streams` | a nonzero `neutral_velocity`; `neutral_thermal_energy` |
 | `neutral_thermal_energy` | `neutral_streams`, `impact_recoil`, `recombination`, product reuse |
 | `impact_recoil` | `elastic_neutral`, `recombination`, product reuse |
@@ -270,15 +270,41 @@ that cell. Selective withdrawals change the next batch's drift and thermal
 speed. A step rejects any overdraw, negative remaining internal energy,
 unbalanced empty cell, or stock whose sampling parameters cannot be
 represented. At zero thermal energy the drift must be exact at grid
-precision. The reservoir follows the local moment model within each fixed
-cell. Intercell neutral motion and other reaction branches remain separate
-policies.
+precision. Each cell retains its neutral stock by default.
 
 `electrostatic_diagnostics(...).neutral_cell_baths` gives the cell shape and
 volume, remaining moments and represented sampling parameters by cell, and
 latest and cumulative withdrawals in lab coordinates. Primary loss in the
 sampled target frame and signed target-frame work use the same convention
 as the homogeneous Maxwellian bath.
+
+### Periodic transport of cell Maxwellians
+
+Set `neutral_cell_bath_transport=:ballistic_moments` with `neutral_cell_baths`
+to stream neutral moments during the accepted interval before ionization.
+Each cell streams a center packet at its represented drift and a symmetric
+pair with offsets `±a e_d` along each nonsingleton spatial axis. Each side
+packet carries one eighth of the cell mass `M`. Its offset `a` is twice the
+thermal speed rounded downward at grid precision. Each pair resolves
+`Ma²/8` of the cell's internal energy. The rest stays within the packets
+as internal energy, including energy in unresolved directions. A cold cell
+streams one packet at its exact represented drift.
+
+The packet moment sums recover the opening mass, momentum and lab kinetic
+energy exactly. Each packet's displacement uses the represented cell
+drift and exact binary offset. The periodic overlaps set its deposition
+weights. The destination sums the incoming moments and closes them as a new
+local Maxwellian before sampling reaction targets. The cubature uses up to
+seven packet velocities in D3 and finite-volume averaging at cell boundaries.
+Zero-duration and singleton-lattice translations have identity overlap.
+An unrepresentable destination sampling state rejects the step, including
+a cold destination whose exact drift cannot represent a target velocity.
+
+The transport diagnostic reports global opening and transported moments,
+signed changes per cell, and the thermal-energy change from spatial
+redistribution and local moment closure. The global transported lab energy
+and momentum are exactly conserved. Per-cell reaction withdrawals remain
+separate and refer to the cell that supplied the target.
 
 ### Replenish the Maxwellian bath
 
@@ -587,6 +613,7 @@ streams.
 | 45–48 | `:cold_cell_stock_supplied_before_post_drift_ionization_v1` | corresponding cell-stock schemas 25–28 with supply and optional exhaust |
 | 49–52 | `:cold_cell_stock_periodic_overlap_before_sources_v1` | corresponding cell-stock schemas 25–28 with periodic transport and optional supply and exhaust |
 | 53–56 | `:cell_maxwellian_bath_post_drift_backprime_v1` | independent cell Maxwellians, D1 scalar/table then D2/D3 scalar/table |
+| 57–60 | `:ballistic_moment_cell_maxwellian_transport_before_reaction_v1` | the same cell Maxwellians with periodic moment transport |
 
 Elastic (4, 5) and recombination (9–14) records wrap the applicable
 ionization record. Schemas 15–24 and 35–40 store the RNG state at the opening of the
@@ -622,6 +649,11 @@ withdrawals from the retained birth weights and checks the remaining moments
 before and after the latest reaction against the saved closing inventory.
 When the latest step had an active batch, restore replays the cell choices,
 target draws, selection, cooling and final Xoshiro state, even with zero births.
+The transport schemas also retain the opening moments of the last accepted
+interval. Restore checks their global balance against all preceding birth
+withdrawals, replays the exact periodic overlaps with the accepted step
+duration, and independently checks the closing cell state after ionization.
+Earlier transport enters through the saved opening moments.
 
 ## Scope
 
