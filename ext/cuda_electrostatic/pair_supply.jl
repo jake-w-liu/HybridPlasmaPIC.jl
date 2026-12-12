@@ -119,7 +119,7 @@ function _ces_pair_prefix(species, counts)
 end
 
 function _ces_pair_seed(st, species, counts)
-    cfg = _ces_pair_supply(st.configuration)
+    cfg = _ces_growth_config(st.configuration)
     cfg === nothing && return nothing, nothing
     originals = Tuple(counts)
     _ces_pair_capacity(cfg.capacity, originals)
@@ -149,7 +149,7 @@ function _ces_pair_seed(st, species, counts)
 end
 
 function _ces_pair_inventory!(
-    status, x, v, weights, L, ids, tags, prefix, initial_max_id, weight, tag, species, before, count,
+    status, x, v, weights, L, ids, tags, prefix, initial_max_id, weight, tag, species, before, schedule, count,
 )
     _ch_particle_values!(status, x, v, weights, L, count)
     p = _ch_index()
@@ -158,7 +158,8 @@ function _ces_pair_inventory!(
             isequal(weights[p], prefix[1][p]) && ids[p] == prefix[2][p] && tags[p] == prefix[3][p] ||
                 _ch_flag!(status, 4, p, 0)
         else
-            isequal(weights[p], weight) && ids[p] == _ces_pair_id(initial_max_id, p - before, species) &&
+            slot = schedule === nothing ? p - before : schedule[p-before][2]
+            isequal(weights[p], weight) && ids[p] == _ces_pair_id(initial_max_id, slot, species) &&
                 tags[p] == tag ||
                 _ch_flag!(status, 4, p, 1)
         end
@@ -166,14 +167,17 @@ function _ces_pair_inventory!(
     return nothing
 end
 
-function _ces_pair_inventory(st, species, phase, prefix)
-    cfg = _ces_pair_supply(st.configuration)
+function _ces_pair_inventory(
+    st, species, phase, prefix,
+    schedule = st.photo_stock === nothing ? nothing : st.photo_stock.lifetimes,
+)
+    cfg = _ces_growth_config(st.configuration)
     for (s, ps) in enumerate(species)
         _ch_launch!(
             st, "pair supply immutable inventory", _ces_pair_inventory!, length(ps.weight),
             ps.x[1], ps.v, ps.weight, only(st.g.L), ps.id, ps.tag,
             prefix[s], phase.initial_max_id, cfg.weight, cfg.tag,
-            s, phase.initial_counts[s],
+            s, phase.initial_counts[s], schedule,
         )
     end
     return nothing
@@ -274,7 +278,11 @@ function _ces_pair_grow!(st, species, phase)
         append!(arrays, _ces_arrays(w))
     end
     _ch_independent(arrays)
-    _ces_pair_apply!(st, binding, phase, Tuple(st.counts), Val(false))
+    if st.photo_stock === nothing
+        _ces_pair_apply!(st, binding, phase, Tuple(st.counts), Val(false))
+    else
+        _ces_photo_apply!(st, binding, phase, Tuple(st.counts), st.photo_stock, Val(false))
+    end
     return binding, motion, counts
 end
 

@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- CUDA electrostatic PIC can ionize a finite stationary neutral stock. The
+  device orders optical lifetimes, creates charge-neutral pairs with recoil
+  at accepted Verlet endpoints and checks the latest batch on restart.
+
 - Add prescribed thin ion sheaths to serial and native Open Hall. Track
   threshold reflections and distinguish plasma loss from material arrival
   energy for both full and fractional absorption.

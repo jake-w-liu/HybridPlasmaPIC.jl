@@ -120,6 +120,67 @@ and length-dependent scratch. Refetch live leaves after a step. Batches
 use device-to-device copies for old rows and generate new rows on-device.
 The OU velocity bath and Coulomb scattering are separate source choices.
 
+## Finite neutral photoionization
+
+Choose `photoionization` in place of the prescribed pair rate. It starts
+with a finite uniform population of stationary neutral markers and a
+prescribed, optically thin, monochromatic photon exposure. Charged products
+use the same negative/positive population order, equal opposite charges,
+fixed macroweight, shared ID namespace and endpoint insertion as the pair
+supply.
+
+```julia
+st = cuda_electrostatic_stepper((64,), (2π,), species; dt=0.01, shape=TSC(),
+    photoionization=(hazard=0.8, capacity=400, weight=0.01,
+                     photon_energy=1.4, binding_energy=1.0,
+                     seed=7, birth_limit=32, tag=2))
+init!(st)
+step!(st)
+reaction = cuda_electrostatic_host_diagnostics(st).photoionization
+```
+
+`hazard` is a nonnegative ionization probability rate per remaining neutral
+and unit time. Each neutral ordinal draws one independent Philox midpoint
+uniform from a strictly open Float64 grid. Its represented optical lifetime
+is `D=-log(U)`. The device sorts the lifetime table by `(D, neutral ordinal)`
+once, then uses binary search at each requested boundary to select the new
+portion satisfying `D ≤ hazard*t`. The comparison uses the exact product of
+the stored hazard and boundary time, including a fused residual when the
+rounded product equals the lifetime. Lifetimes at the same represented
+value share the endpoint and use the ordinal to order the batch. A neutral
+can react once. Charged IDs use its original ordinal even when reactions
+occur out of that order. The endpoint clock, accepted inventory and source
+counters advance together. A batch beyond `birth_limit` rejects before the
+mover starts.
+
+The prescribed photon energy is at least the positive binding energy
+`I`. With reduced product mass `μ`, the ideal stationary-neutral recoil
+has opposite momenta of magnitude `sqrt(2μ*(photon_energy-I))`. The
+direction uses an independent symmetric six-axis quadrature in 3V. Its
+equal axis probabilities and sign preserve the first two isotropic
+angular moments. Photon momentum and neutral motion are outside this
+stationary, nonrelativistic closure. The two represented speeds round
+toward zero, and the residual excess energy and signed momentum appear
+in the recoil-rounding receipts. At threshold both speeds are zero.
+
+Each accepted event removes one neutral macroweight and absorbs one photon
+per corresponding neutral. Its two products appear colocated after the
+closing electric kick with their full-time recoil velocities. Birth leaves
+the accepted field unchanged and adds no trajectory to the elapsed interval.
+Diagnostics report
+last and accumulated neutral number, mass and kinetic energy removed,
+photon number and energy absorbed, binding energy, charged kinetic energy,
+and the recoil rounding. The exact represented energy partition is
+absorbed photon energy equals binding energy plus charged kinetic energy
+plus recoil energy rounding. The model has no photon transport, shadowing
+or recurrent neutral supply. Smaller `dt` resolves the placement of
+ionization events in time.
+
+Ordinary stepping reads only the two selected prefix counts from the
+lifetime table. The lifetimes, selected births and charged motion remain
+on-device. Initialization and explicit checkpoints store one lifetime
+and ordinal per neutral marker.
+
 ## Prescribed velocity bath
 
 Add a spatially uniform, stationary neutral thermostat to selected species:
@@ -337,6 +398,10 @@ phase. Restore checks the represented stencil charge within its native
 atomic-roundoff enclosure. It replays Poisson from the saved charge and
 regenerates the latest batch on the device before publishing. Exact electric
 replay requires matching native FFT and arithmetic results.
+Photoionization uses schemas 23 and 24 for CIC and TSC. These schemas
+bind the full represented optical table and verify its device regeneration,
+the accepted optical counts, and the latest recoil and birth rows before
+publication. Ordinary rate-supply payloads keep their schemas 21 and 22.
 
 A collision checkpoint carries
 the pre-collision velocities and latest event and transfer history. Restore
@@ -373,4 +438,7 @@ frequency, conditional conservation and interrupted-run replay checks.
 Pair supply qualification requires neutral insertion with existing charged
 rows, moving pairs with unequal masses, integer endpoint velocity and
 next-kick phase, capacity and ID range rejection, rollback, and changed-count
-raw and archive replay. The source currently runs on one CUDA device.
+raw and archive replay. Photoionization additionally needs qualification
+of the survival distribution, exact clock thresholds, the recoil and photon
+ledger, late failure before publication, and changed-count continuation.
+Both sources currently run on one CUDA device.

@@ -17,6 +17,7 @@ _ces_schema(::_CH.CIC) = 1
 _ces_schema(::_CH.TSC) = 2
 function _ces_schema(st::_ResidentCUDAElectrostatic)
     base = _ces_schema(st.shape)
+    _ces_photo_config(st.configuration) === nothing || return base + 22
     _ces_pair_supply(st.configuration) === nothing || return base + 20
     cfg = _ces_coulomb(st.configuration)
     if cfg !== nothing
@@ -37,9 +38,13 @@ function _ces_check_multiplier(st)
     return expected
 end
 
-function _ces_pair_host_inventory(st, saved, policy, phase)
+function _ces_pair_host_inventory(st, saved, policy, phase, lifetimes = nothing)
     counts = map(ps -> length(ps.weight), saved.species)
-    _ces_pair_phase(policy, phase, saved.time, saved.step, st.dt, counts)
+    if lifetimes === nothing
+        _ces_pair_phase(policy, phase, saved.time, saved.step, st.dt, counts)
+    else
+        _ces_photo_phase(policy, phase, saved.time, saved.step, st.dt, counts)
+    end
     original_ids = Set{UInt64}()
     for (s, ps) in enumerate(saved.species)
         before = phase.initial_counts[s]
@@ -49,8 +54,9 @@ function _ces_pair_host_inventory(st, saved, policy, phase)
                 throw(ArgumentError("CUDA electrostatic incoming original pair IDs are invalid"))
             push!(original_ids, id)
         end
-        for slot = 1:phase.born
-            i = before + slot
+        for p = 1:phase.born
+            i = before + p
+            slot = lifetimes === nothing ? p : lifetimes[p][2]
             ps.id[i] == _ces_pair_id(phase.initial_max_id, slot, s) &&
                 isequal(ps.weight[i], policy.weight) && ps.tag[i] == policy.tag ||
                 throw(ArgumentError("CUDA electrostatic incoming pair metadata differ"))
@@ -101,8 +107,25 @@ function _ces_pair_charge_replay(st, saved, phase)
     return nothing
 end
 
+function _ces_photo_host_source(s, st, policy)
+    record = s.photo_source
+    _ch_keys(record, (:phase, :lifetimes))
+    _ch_host_vector(record.lifetimes, _CESPhotoRecord, policy.capacity)
+    seen = falses(policy.capacity)
+    for (index, (depth, slot)) in enumerate(record.lifetimes)
+        _ch_supported(depth) && depth >= 0x1p-54 && 1 <= slot <= policy.capacity &&
+            !seen[Int(slot)] &&
+            (index == 1 || _ces_photo_order(record.lifetimes[index-1], record.lifetimes[index])) ||
+            throw(ArgumentError("CUDA electrostatic checkpoint optical lifetimes or neutral IDs differ"))
+        seen[Int(slot)] = true
+    end
+    _ces_pair_host_inventory(st, s, policy, record.phase, record.lifetimes)
+    return nothing
+end
+
 function _ces_host_state(s, st)
     policy = _ces_pair_supply(st.configuration)
+    photo = _ces_photo_config(st.configuration)
     cfg = _ces_coulomb(st.configuration)
     cross = _ces_cross_channel(cfg)
     keys = if cfg !== nothing
@@ -111,6 +134,8 @@ function _ces_host_state(s, st)
         (_CES_PAYLOAD_KEYS..., :bath_source)
     elseif policy !== nothing
         (_CES_PAYLOAD_KEYS..., :pair_source)
+    elseif photo !== nothing
+        (_CES_PAYLOAD_KEYS..., :photo_source)
     else
         _CES_PAYLOAD_KEYS
     end
@@ -210,6 +235,10 @@ function _ces_host_state(s, st)
             throw(ArgumentError("CUDA electrostatic checkpoint cross Coulomb counts exceed its source"))
     end
     policy === nothing || _ces_pair_host_inventory(st, s, policy, s.pair_source)
+    if photo !== nothing
+        _ces_photo_host_source(s, st, photo)
+        push!(arrays, s.photo_source.lifetimes)
+    end
     for i in eachindex(arrays), j = 1:(i-1)
         _CH._particle_arrays_mightalias(arrays[i], arrays[j]) &&
             throw(ArgumentError("CUDA electrostatic checkpoint arrays must be independent"))
@@ -238,7 +267,17 @@ function _ces_snapshot_locked(st, species)
             runtime = _ch_runtime(st),
         )
         st.bath === nothing || (saved = merge(saved, (bath_source = st.bath,)))
-        st.pair_supply === nothing || (saved = merge(saved, (pair_source = st.pair_supply,)))
+        if st.photo_stock !== nothing
+            phase = st.pair_supply
+            cfg = _ces_photo_config(st.configuration)
+            old, born = _ces_photo_counts(st, st.photo_stock, cfg, phase.last_opening, st.time)
+            born == phase.born && born - old == phase.last_born ||
+                throw(ArgumentError("CUDA electrostatic live photoionization clock differs from its lifetimes"))
+            source = (phase = phase, lifetimes = Array(st.photo_stock.lifetimes))
+            saved = merge(saved, (photo_source = source,))
+        elseif st.pair_supply !== nothing
+            saved = merge(saved, (pair_source = st.pair_supply,))
+        end
         if st.coulomb !== nothing
             before = map(st.motion) do motion
                 work = motion.coulomb
@@ -342,6 +381,22 @@ function _CH.cuda_electrostatic_host_diagnostics(
         end
         return merge(report, (coulomb_source = receipts,))
     end
+    if haskey(s, :photo_source)
+        source, policy = s.photo_source, s.configuration.photoionization
+        phase = source.phase
+        last = (phase.born - phase.last_born + 1):phase.born
+        return merge(
+            report,
+            (photoionization = merge(
+                phase,
+                (
+                    remaining = policy.capacity - phase.born,
+                    last_transfer = _ces_photo_transfer(policy, s.species, source.lifetimes, last),
+                    total_transfer = _ces_photo_transfer(policy, s.species, source.lifetimes, 1:phase.born),
+                ),
+            ),),
+        )
+    end
     if haskey(s, :pair_source)
         source, policy = s.pair_source, s.configuration.pair_supply
         return merge(
@@ -399,8 +454,10 @@ function _ces_restore!(st, species, s)
         _ces_host_state(s, st)
         saved = deepcopy(s)
         _ces_host_state(saved, st)
-        pair_supply = get(saved, :pair_source, nothing)
+        photo = get(saved, :photo_source, nothing)
+        pair_supply = photo === nothing ? get(saved, :pair_source, nothing) : photo.phase
         pair_supply === nothing || _ces_pair_charge_replay(st, saved, pair_supply)
+        photo_stock = photo === nothing ? nothing : _ces_restore_photo_stock(st, photo, saved)
         _ces_check_multiplier(st)
         restored = _ch_restore_particles(saved.species)
         counts = Int[length(ps.weight) for ps in restored]
@@ -410,6 +467,9 @@ function _ces_restore!(st, species, s)
             _ch_device_vector(saved.fields.Ex),
         )
         arrays = Any[_ces_owned(st)..., _ces_arrays(fields)...]
+        if photo_stock !== nothing
+            push!(arrays, photo_stock.lifetimes, photo_stock.counts)
+        end
         pair_prefix = if pair_supply === nothing
             nothing
         else
@@ -436,7 +496,12 @@ function _ces_restore!(st, species, s)
         binding = [_ch_binding(ps) for ps in restored]
         if pair_supply !== nothing
             openings = Tuple(count - pair_supply.last_born for count in counts)
-            _ces_pair_apply!(st, binding, pair_supply, openings, Val(true))
+            if photo_stock === nothing
+                _ces_pair_apply!(st, binding, pair_supply, openings, Val(true))
+            else
+                _ces_photo_apply!(st, binding, pair_supply, openings, photo_stock, Val(true))
+                _ces_pair_inventory(st, restored, pair_supply, pair_prefix, photo_stock.lifetimes)
+            end
             _ces_poisson!(st, st.candidate.Ex, fields.rho)
             _ch_launch!(
                 st, "pair supply checkpoint Poisson replay", _ces_pair_field_replay!,
@@ -456,6 +521,7 @@ function _ces_restore!(st, species, s)
             coulomb,
             pair_supply,
             pair_prefix,
+            photo_stock,
         )
     end
     return _ces_commit!(st, prepared)
