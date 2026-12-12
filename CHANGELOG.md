@@ -637,6 +637,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Fixed
 
+- Check for absent scalar inventory and missing cell histories directly
+  in ionizing electrostatics. Separate the triangular and circular annulus
+  normal polynomials so only the applicable one enters the contact closure.
+
 - Admit particles on a reflecting PEC face in both phases of adaptive
   multirate EMPIC restart. Periodic coordinates still use the half-open box.
 

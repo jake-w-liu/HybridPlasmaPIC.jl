@@ -670,11 +670,11 @@ function IonizingElectrostaticPIC(
     inner = ElectrostaticPIC(g, populations; shape)
     factors = _ionizing_es_factors(populations)
     cell_bath = _ionizing_es_cell_maxwell_setup(g, neutral_cell_baths, factors, neutral_cell_bath_transport)
-    neutral = !cell_resolved ?
-              _require_finite_nonnegative_real("neutral_inventory", neutral_inventory, T) : zero(T)
+    neutral = neutral_inventory === nothing ? zero(T) :
+              _require_finite_nonnegative_real("neutral_inventory", neutral_inventory, T)
     σ = _ionizing_es_cross_section(T, cross_section)
     binding = _require_finite_nonnegative_real("E_iz", E_iz, T)
-    (cell_resolved || iszero(neutral_inventory) || !iszero(neutral)) &&
+    (neutral_inventory === nothing || iszero(neutral_inventory) || !iszero(neutral)) &&
         (!(cross_section isa Real) || iszero(cross_section) || !iszero(σ)) &&
         (iszero(E_iz) || !iszero(binding)) ||
         throw(ArgumentError("positive ionization inputs must survive conversion"))
@@ -1864,6 +1864,7 @@ function electrostatic_diagnostics(st::IonizingElectrostaticPIC, species::Abstra
         cell_owner = st.neutral_streams
         cell_resolved = cell_owner isa _IonizingESCellStock
         cell_remaining = if cell_resolved
+            history === nothing && throw(ArgumentError("cell-resolved ionization lacks stream history"))
             reservoir = cell_owner.reservoir
             if reservoir === nothing
                 _ionizing_es_cell_inventory(st, history.used)
@@ -1960,8 +1961,9 @@ function electrostatic_diagnostics(st::IonizingElectrostaticPIC, species::Abstra
             )
         end
         if cell_resolved
+            stream_stock === nothing && throw(ArgumentError("cell-resolved ionization lacks stock diagnostics"))
             g = st.inner.g
-            cell_volume = prod(_exact_rational, g.L) / length(st.neutral_streams)
+            cell_volume = prod(_exact_rational, g.L) / length(cell_owner)
             cell_stock = merge(stream_stock, (; cell_volume))
             if length(g.n) > 1
                 cell_stock = merge(cell_stock, (cell_shape = g.n,))
