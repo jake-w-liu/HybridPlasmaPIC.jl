@@ -1,6 +1,6 @@
 # Resident periodic Metal electrostatic PIC
 
-`metal_electrostatic_stepper(n, L, species; dt, background_charge=0, shape=CIC(), velocity_bath=nothing, coulomb=nothing, pair_supply=nothing)`
+`metal_electrostatic_stepper(n, L, species; dt, background_charge=0, shape=CIC(), velocity_bath=nothing, coulomb=nothing, pair_supply=nothing, photoionization=nothing)`
 advances periodic electrostatic particles on one Apple GPU: Float32, one spatial
 coordinate, three velocity components, nodal CIC or TSC charge, a matched
 electric face gather and synchronized velocity Verlet. `species` is a nonempty
@@ -107,6 +107,57 @@ Birth batches create replacement device arrays by resident blits and kernels.
 Refetch all live particle leaves after a step with growth. A source instance
 has one initialized reservoir. Start a new state to open another reservoir.
 The OU bath and Coulomb scattering are separate source policies.
+
+## Finite neutral photoionization
+
+Use `photoionization` as the particle source to ionize a finite, uniform
+stock of stationary neutral markers in a prescribed optically thin,
+monochromatic exposure. The products use the same ordered, equal-opposite
+populations and positive unique seed IDs as pair supply.
+
+```julia
+negative = device_particle(ParticleSet{1,Float32}(0; q=-1, m=1))
+positive = device_particle(ParticleSet{1,Float32}(0; q=1, m=25))
+st = metal_electrostatic_stepper((64,), (8.0f0,), [negative, positive];
+    dt=0.01f0, shape=TSC(),
+    photoionization=(hazard=0.8f0, capacity=400, weight=0.01f0,
+                     photon_energy=1.4f0, binding_energy=1.0f0,
+                     seed=7, birth_limit=32, tag=2))
+init!(st)
+step!(st)
+reaction = metal_electrostatic_host_diagnostics(st).photoionization
+```
+
+Each neutral ordinal draws an independent Philox midpoint uniform `U`
+on the open 23-bit Float32 grid and receives the represented optical
+depth `D = -log(U)`. The hazard is a nonnegative reaction rate per
+remaining neutral and unit time. A neutral reacts at the first accepted
+Verlet boundary where `D <= hazard*t`. The device orders positive depth
+bits and neutral ordinals in packed UInt64 keys using its resident
+MPSGraph sort. A binary search compares the represented depths against
+the exact product of the Float32 hazard and clock using integer
+significands and exponents. Equal depths share a boundary and are
+ordered by ordinal. Each neutral reacts once, and the original ordinal
+determines the two stable product IDs. A batch larger than `birth_limit`
+rejects before particle motion.
+
+For reduced product mass `μ` and excess photon energy `ΔE`, the ideal
+pair has opposite momenta of magnitude `sqrt(2μΔE)`. An independent
+Philox stream selects one of six equally likely Cartesian axis
+directions. Float32 recoil speeds round toward zero. Both products
+start colocated with zero recoil at the binding threshold. The native
+birth kernel runs after the closing electric kick. Its coincident pair
+adds zero charge and no trajectory impulse to the elapsed interval.
+Later separated partners use the ordinary matched charge and current
+rules. This policy models stationary neutrals and omits photon
+momentum, spatially varying exposure and transport of the neutral stock.
+
+Diagnostics report remaining stock and exact represented latest and
+cumulative neutral mass and number, absorbed photon number and energy,
+binding energy, product kinetic energy, and signed recoil rounding.
+Kinetic and total energy changes include the latest birth. The
+particle-work residual uses the elapsed electric update. Pair supply,
+velocity baths and Coulomb scattering are alternative source policies.
 
 ## Prescribed velocity bath
 
@@ -280,8 +331,9 @@ A successful step swaps live arrays with scratch, so fetch particle and field
 arrays again after stepping. During stepping the bath transfers four reduced
 Float32 values per population. Coulomb transfers those plus two UInt32 counts
 per population. One cross channel adds eight Float32 values and one UInt32
-count. The device status flag also crosses to the host. Particle and field
-transfers happen on explicit snapshots, diagnostics and checkpoints.
+count. Photoionization reads the two scalar optical-prefix counts. The
+device status flag also crosses to the host. Particle, field and optical
+table transfers happen on explicit snapshots, diagnostics and checkpoints.
 
 ## Checkpoints
 
@@ -306,7 +358,10 @@ cross scattering. They bind the weight policy and replay its decisions
 from the stored weights and source clock. Reuse uses schemas 15 and 16
 with equal weights or 19 and 20 with stochastic weights. Pair supply uses
 schemas 21 and 22, binding the fixed reservoir, original ID high-water mark
-and latest birth phase. The archive seed records provenance.
+and latest birth phase. Photoionization uses schemas 23 and 24, binding
+the optical and recoil policies, packed lifetime table, neutral-ordinal
+namespace and initial, opening and closing inventory counts. The source
+seed drives the device draws. The archive seed records provenance.
 
 Restore re-solves Gauss from each stored charge and requires the stored field
 to match. A velocity source replays the last update and transfer on the device
@@ -314,8 +369,11 @@ before publication. Coulomb replay also recomputes the pair and triplet counts.
 Cross restore compares each cross population's last transfer and the event
 count separately from the self-stage receipt. Pair restore verifies the
 complete issued ID sequence, both Gauss witnesses and the latest device
-birth rows, including their previous-vx entries. Matching runtime behavior
-is required for bitwise replay.
+birth rows, including their previous-vx entries. Photoionization
+regenerates and compares the entire sorted lifetime table on Metal,
+verifies the optical prefixes and all issued ordinals, and regenerates
+the latest colocated positions and recoil rows. Matching Metal optical
+arithmetic is required for bitwise replay.
 
 ## Scope
 
@@ -325,5 +383,8 @@ remain open, including UInt64 grouping, self and unequal-mass cross
 scattering, long reuse chains, stochastic weight acceptance, and restart.
 Pair supply also needs device qualification for half-kick phase and work,
 coincident path cancellation, capacity and ID rollover rejection, rollback
-and changed-count raw/archive continuation.
+and changed-count raw/archive continuation. Photoionization still
+needs Apple GPU checks of lifetime ties, finite inventory and rollback,
+equal- and unequal-mass recoil, coincident charge cancellation and raw
+and archive continuation after growth.
 [Package status](OPENCODE_PACKAGE_STATUS.md)

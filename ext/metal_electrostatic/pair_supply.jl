@@ -120,7 +120,7 @@ function _mes_pair_prefix(species, counts)
 end
 
 function _mes_pair_seed(st, species, counts)
-    cfg = _mes_pair_config(st.configuration)
+    cfg = _mes_growth_config(st.configuration)
     cfg === nothing && return nothing, nothing
     prefix_counts = Tuple(counts)
     _mes_pair_capacity(cfg.capacity, prefix_counts)
@@ -157,7 +157,7 @@ function _mes_pair_seed(st, species, counts)
 end
 
 function _mes_pair_inventory!(
-    flag, count, weights, ids, tags, prefix, origin, weight, tag, species, base,
+    flag, count, weights, ids, tags, prefix, origin, weight, tag, species, base, lifetimes,
 )
     p = _mes_index()
     if p <= count && !_mes_failed(flag)
@@ -165,7 +165,9 @@ function _mes_pair_inventory!(
             same = isequal(weights[p], prefix[1][p]) && ids[p] == prefix[2][p] && tags[p] == prefix[3][p]
             same || _mes_mark!(flag)
         else
-            same = isequal(weights[p], weight) && ids[p] == _mes_pair_id(origin, p - base, species) &&
+            rank = p - base
+            slot = lifetimes === nothing ? rank : _mes_photo_slot(lifetimes[rank])
+            same = isequal(weights[p], weight) && ids[p] == _mes_pair_id(origin, slot, species) &&
                    tags[p] == tag
             same || _mes_mark!(flag)
         end
@@ -175,11 +177,13 @@ end
 
 function _mes_pair_inventory(st, species)
     source, prefix = st.pair_supply, st.pair_prefix
-    cfg = _mes_pair_config(st.configuration)
+    cfg = _mes_growth_config(st.configuration)
+    stock = st.photo_stock
+    lifetimes = stock === nothing ? nothing : stock.lifetimes
     for (s, ps) in enumerate(species)
         _mes_launch!(
             st, _mes_pair_inventory!, length(ps.id), ps.weight, ps.id, ps.tag, prefix[s],
-            source.initial_max_id, cfg.weight, cfg.tag, s, source.initial_counts[s],
+            source.initial_max_id, cfg.weight, cfg.tag, s, source.initial_counts[s], lifetimes,
         )
     end
     return nothing
@@ -188,6 +192,7 @@ end
 function _mes_pair_proposal(st, time)
     phase = st.pair_supply
     phase === nothing && return nothing
+    st.photo_stock === nothing || return _mes_photo_proposal(st, time)
     cfg = _mes_pair_config(st.configuration)
     born = _mes_pair_due(cfg, time)
     batch = born - phase.born
@@ -261,6 +266,13 @@ function _mes_pair_apply!(st, binding, previous, phase, opening, mode)
     return nothing
 end
 
+function _mes_apply_growth!(st, binding, previous, phase, opening, stock, mode)
+    if stock === nothing
+        return _mes_pair_apply!(st, binding, previous, phase, opening, mode)
+    end
+    return _mes_photo_apply!(st, binding, previous, phase, opening, stock, mode)
+end
+
 function _mes_grow_pairs!(st, species, source)
     nnew = source.last_born
     counts = [k + nnew for k in st.counts]
@@ -286,8 +298,8 @@ function _mes_grow_pairs!(st, species, source)
         append!(arrays, _mes_arrays(work))
     end
     _mes_independent(arrays)
-    _mes_pair_apply!(st, binding, previous_vx, source, Tuple(st.counts), Val(false))
-    _mes_ready!(st, "pair supply closing birth")
+    _mes_apply_growth!(st, binding, previous_vx, source, Tuple(st.counts), st.photo_stock, Val(false))
+    _mes_ready!(st, "paired closing birth")
     return binding, previous_vx, motion, counts
 end
 
@@ -359,7 +371,7 @@ end
 function _mes_pair_paths!(st, species, impulse, h)
     source = st.pair_supply
     cfg = st.configuration
-    policy = _mes_pair_config(cfg)
+    policy = _mes_growth_config(cfg)
     _mes_launch!(
         st, _mes_pair_drift!, source.born,
         _mes_arrays(st.motion[1]), _mes_arrays(st.motion[2]),

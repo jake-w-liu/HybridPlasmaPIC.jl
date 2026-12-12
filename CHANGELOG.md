@@ -12,6 +12,9 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Ionize finite cold neutrals in resident Metal electrostatics using
+  optical lifetimes, paired growth, recoil diagnostics and checkpoint replay.
+
 - Couple resident CUDA D1/3V Yee particles to stationary conducting plates
   with specular contact, deterministic current accumulation, induced charge,
   wall impulse and replayable work diagnostics.
