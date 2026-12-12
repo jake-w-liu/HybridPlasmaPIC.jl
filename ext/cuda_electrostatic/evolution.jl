@@ -1,3 +1,5 @@
+include("pair_supply.jl")
+
 struct _CUDAESFields
     rho::_CHF
     Ex::_CHF
@@ -45,6 +47,8 @@ mutable struct _ResidentCUDAElectrostatic{F,C,S<:_CESShape} <: _CH.CUDAElectrost
     last_dt::Float64
     bath::Union{Nothing,_CESBathPhase}
     coulomb::Union{Nothing,_CESCoulombPhase,_CESCoulombWithCrossPhase}
+    pair_supply::Union{Nothing,_CESPairPhase}
+    pair_prefix::Union{Nothing,NTuple{2,_CESPairPrefix}}
     const busy::Threads.Atomic{Bool}
 end
 
@@ -168,7 +172,7 @@ end
 
 """
     cuda_electrostatic_stepper(n, L, species; dt, background_charge=0, shape=CIC(),
-        velocity_bath=nothing, coulomb=nothing)
+        velocity_bath=nothing, coulomb=nothing, pair_supply=nothing)
 
 Create a periodic resident single-device D1/3V Float64 electrostatic solver
 with matched CIC or TSC charge deposition and electric force gathering.
@@ -187,6 +191,8 @@ interspecies channel with a common positive weight. Set `pairing=:reuse` in
 the cross channel to scatter all rows in each occupied pair of cell lists.
 Use `weight_policy=:stochastic`
 inside `coulomb` to admit positive nonuniform weights for both stages.
+`pair_supply=(rate=..., capacity=..., weight=...)` adds a finite homogeneous
+source of colocated opposite-charge pairs at the synchronized endpoint.
 """
 function _CH.cuda_electrostatic_stepper(
     n::Tuple,
@@ -197,6 +203,7 @@ function _CH.cuda_electrostatic_stepper(
     shape = _CH.CIC(),
     velocity_bath = nothing,
     coulomb = nothing,
+    pair_supply = nothing,
 )
     Sys.WORD_SIZE == 64 || throw(ArgumentError("CUDA electrostatic requires a 64-bit Julia host"))
     length(n) == length(L) == 1 && n[1] isa Integer && L[1] isa Float64 ||
@@ -216,9 +223,12 @@ function _CH.cuda_electrostatic_stepper(
         throw(
             ArgumentError("select either a CUDA electrostatic velocity bath or Coulomb scattering"),
         )
+    pair_supply === nothing || (velocity_bath === nothing && coulomb === nothing) ||
+        throw(ArgumentError("CUDA electrostatic pair supply requires its own source phase"))
     bath = _ces_bath_configuration(velocity_bath, h, owners)
     collision = _ces_coulomb_configuration(coulomb, h, owners)
     counts = Int[length(ps.weight) for ps in owners]
+    supply = _ces_pair_configuration(pair_supply, owners, counts)
     dimensions = (Int(only(n)),)
     dx, multiplier = _ces_metadata(dimensions, L)
     _ch_positive("electrostatic dx", only(dx))
@@ -246,6 +256,7 @@ function _CH.cuda_electrostatic_stepper(
             base = _ces_configuration(g, h, background, owners, kicks, shape)
             configuration = bath === nothing ? base : merge(base, (velocity_bath = bath,))
             collision === nothing || (configuration = merge(configuration, (; coulomb = collision)))
+            supply === nothing || (configuration = merge(configuration, (pair_supply = supply,)))
             state = _ResidentCUDAElectrostatic(
                 g,
                 h,
@@ -271,6 +282,8 @@ function _CH.cuda_electrostatic_stepper(
                 0.0,
                 bath === nothing ? nothing : _ces_zero_bath(zero(UInt64)),
                 collision === nothing ? nothing : _ces_zero_coulomb(zero(UInt64), collision),
+                nothing,
+                nothing,
                 Threads.Atomic{Bool}(false),
             )
             _ces_storage(state, owners)
@@ -298,6 +311,11 @@ function _ces_owned(st)
         append!(arrays, _ch_particle_leaves(ps))
         append!(arrays, _ces_arrays(w))
     end
+    if st.pair_prefix !== nothing
+        for leaves in st.pair_prefix
+            append!(arrays, leaves)
+        end
+    end
     return arrays
 end
 
@@ -312,6 +330,15 @@ function _ces_storage(st, species; bound = true)
         throw(ArgumentError("CUDA electrostatic bath phase differs from its configuration"))
     (collision === nothing) == (st.coulomb === nothing) ||
         throw(ArgumentError("CUDA electrostatic Coulomb phase differs from its configuration"))
+    supply = _ces_pair_supply(st.configuration)
+    ready = supply !== nothing && st.initialized
+    ready == (st.pair_supply !== nothing) == (st.pair_prefix !== nothing) ||
+        throw(ArgumentError("CUDA electrostatic paired source phase differs from its configuration"))
+    if ready
+        for (count, leaves) in zip(st.pair_supply.initial_counts, st.pair_prefix)
+            foreach(a -> _ch_leaf(a, count, st.context, st.device), leaves)
+        end
+    end
     species isa AbstractVector && axes(species, 1) == Base.OneTo(length(st.species)) ||
         throw(ArgumentError("CUDA electrostatic requires its bound ordered populations"))
     all(length(a) == length(st.species) for a in (st.counts, st.binding, st.motion, st.kicks)) ||
@@ -403,7 +430,12 @@ function _ces_boundary(st, species)
     _ces_phase(st.initialized, st.time, st.step, st.last_dt, st.dt)
     _ces_bath_phase(st, st.bath, st.step)
     _ces_validate_coulomb(_ces_coulomb(st.configuration), st.coulomb, st.step)
-    _ces_particle_values(st, species)
+    _ces_pair_phase(_ces_pair_supply(st.configuration), st.pair_supply, st.time, st.step, st.dt, st.counts)
+    if st.pair_supply === nothing
+        _ces_particle_values(st, species)
+    else
+        _ces_pair_inventory(st, species, st.pair_supply, st.pair_prefix)
+    end
     _ces_coulomb_admit_weights(st, species, st.motion)
     _ch_launch!(
         st,
@@ -419,23 +451,29 @@ function _ces_solve!(st, field, positions, species)
     g = st.g
     n, L, dx = only(g.n), only(g.L), only(g.dx)
     deposit_label = st.shape isa _CH.CIC ? "electrostatic CIC deposit" : "electrostatic TSC deposit"
+    source = st.pair_supply
+    paired = source !== nothing && source.born > 0
+    if paired
+        # Only a previously inserted pair needs access to both rows.
+        positions = Tuple(positions)
+    end
     fill!(field.rho, st.background)
-    for (x, ps) in zip(positions, species)
+    for (s, (x, ps)) in enumerate(zip(positions, species))
         _ch_zero(ps.q) && continue
         fill!(st.raw, 0.0)
-        _ch_launch!(
-            st,
-            deposit_label,
-            _ces_deposit!,
-            length(x),
-            st.raw,
-            x,
-            ps.weight,
-            L,
-            dx,
-            n,
-            st.shape,
-        )
+        if paired
+            other = 3 - s
+            _ch_launch!(
+                st, "electrostatic pair inventory deposit", _ces_deposit_pair_inventory!,
+                length(x), st.raw, x, positions[other], ps.weight,
+                source.initial_counts[s], source.initial_counts[other], L, dx, n, st.shape,
+            )
+        else
+            _ch_launch!(
+                st, deposit_label, _ces_deposit!, length(x),
+                st.raw, x, ps.weight, L, dx, n, st.shape,
+            )
+        end
         _ch_launch!(
             st,
             "electrostatic charge assembly",
@@ -447,18 +485,22 @@ function _ces_solve!(st, field, positions, species)
             dx,
         )
     end
-    scale = _ch_fft_scale(st, (field.rho,))
-    _ch_forward!(st, field.rho, scale)
+    return _ces_poisson!(st, field.Ex, field.rho)
+end
+
+function _ces_poisson!(st, electric, charge)
+    scale = _ch_fft_scale(st, (charge,))
+    _ch_forward!(st, charge, scale)
     _ch_launch!(
         st,
         "electrostatic Poisson multiplier",
         _ces_poisson_mode!,
-        n,
+        only(st.g.n),
         st.fourier.accumulator,
         st.fourier.input,
-        g.ik,
+        st.g.ik,
     )
-    _ch_inverse_store!(st, field.Ex, scale)
+    _ch_inverse_store!(st, electric, scale)
     return nothing
 end
 
@@ -475,6 +517,8 @@ function _ces_commit!(st, prepared)
     st.time, st.step, st.last_dt = prepared.time, prepared.step, prepared.last_dt
     st.bath = prepared.bath
     st.coulomb = prepared.coulomb
+    st.pair_supply = prepared.pair_supply
+    st.pair_prefix = prepared.pair_prefix
     st.initialized = true
     return st
 end
@@ -484,6 +528,8 @@ function _CH.init!(st::_ResidentCUDAElectrostatic, species::AbstractVector = st.
     try
         prepared = _ces_scope(st) do
             _ces_storage(st, species; bound = false)
+            st.pair_supply === nothing ||
+                throw(ArgumentError("CUDA electrostatic pair supply already has an accepted phase"))
             _ces_particle_values(st, species)
             bath = _ces_bath_reinitialize(st)
             coulomb = if st.coulomb === nothing
@@ -494,8 +540,14 @@ function _CH.init!(st::_ResidentCUDAElectrostatic, species::AbstractVector = st.
                 _ces_zero_coulomb(epoch, _ces_coulomb(st.configuration))
             end
             counts = Int[length(ps.weight) for ps in species]
+            pair_supply, pair_prefix = _ces_pair_seed(st, species, counts)
             motion = _ces_allocate_motion(st.configuration, counts)
             arrays = Any[_ces_owned(st)..., (a for w in motion for a in _ces_arrays(w))...]
+            if pair_prefix !== nothing
+                for leaves in pair_prefix
+                    append!(arrays, leaves)
+                end
+            end
             _ch_independent(arrays)
             _ces_coulomb_seed!(st, species, motion)
             _ces_solve!(st, st.candidate, (ps.x[1] for ps in species), species)
@@ -511,6 +563,8 @@ function _CH.init!(st::_ResidentCUDAElectrostatic, species::AbstractVector = st.
                 last_dt = 0.0,
                 bath,
                 coulomb,
+                pair_supply,
+                pair_prefix,
             )
         end
         return _ces_commit!(st, prepared)
@@ -534,6 +588,7 @@ function _CH.step!(
             _ch_zero(h) && return nothing
             time, step = _CH._validated_step_clock(st.time, st.step, h)
             time > st.time || throw(ArgumentError("CUDA electrostatic time must advance"))
+            pair_supply = _ces_pair_proposal(st, time)
             bath_step =
                 st.bath === nothing ? nothing :
                 _CH._counter_cell_word("CUDA electrostatic bath step", step, 1)
@@ -580,11 +635,15 @@ function _CH.step!(
             end
             bath = _ces_apply_bath!(st, species, bath_step)
             coulomb = _ces_apply_coulomb!(st, species, coulomb_step)
-            binding, motion = similar(st.binding), similar(st.motion)
-            for (s, ps) in enumerate(species)
-                binding[s], motion[s] = _ces_motion_publication(ps, st.motion[s])
+            binding, motion, counts = if pair_supply === nothing || iszero(pair_supply.last_born)
+                leaves, recycled = similar(st.binding), similar(st.motion)
+                for (s, ps) in enumerate(species)
+                    leaves[s], recycled[s] = _ces_motion_publication(ps, st.motion[s])
+                end
+                leaves, recycled, st.counts
+            else
+                _ces_pair_grow!(st, species, pair_supply)
             end
-            counts = st.counts
             CUDA.synchronize(st.stream)
             (;
                 fields = st.candidate,
@@ -596,6 +655,8 @@ function _CH.step!(
                 last_dt = h,
                 bath,
                 coulomb,
+                pair_supply,
+                pair_prefix = st.pair_prefix,
             )
         end
         prepared === nothing && return st

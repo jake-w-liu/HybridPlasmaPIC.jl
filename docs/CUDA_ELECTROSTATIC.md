@@ -3,9 +3,10 @@
 `cuda_electrostatic_stepper` advances the periodic electrostatic
 Vlasov–Poisson system on one NVIDIA device. It supports D1/3V Float64
 particles, matched CIC or TSC scatter and gather, a uniform fixed background
-charge, and any fixed ordered combination of positive, negative or neutral mobile
-species. The CUDA extension owns device fields, cuFFT plans and candidate
-particle storage.
+charge, and any ordered combination of positive, negative or neutral mobile
+species. A finite pair supply can grow one matched pair of populations.
+The CUDA extension owns device fields, cuFFT plans and candidate particle
+storage.
 
 ```julia
 using HybridPlasmaPIC
@@ -65,8 +66,59 @@ Positions, all three velocity components and fields share integer time at
 accepted boundaries. The field accelerates only longitudinal velocity.
 The field-only configuration keeps both transverse velocity leaves in their
 original device storage. Provenance leaves keep their original storage
-throughout. A true zero timestep validates the current boundary and leaves
-the state unchanged.
+throughout when the particle count stays fixed. A true zero timestep
+validates the current boundary and leaves the state unchanged.
+
+## Finite charge-neutral pair supply
+
+Choose two mobile populations ordered negative and positive, with equal
+opposite charge and any positive masses. Use globally unique positive IDs
+for the loaded markers. Both populations can start empty.
+
+```julia
+neg_host = ParticleSet{1,Float64}(0; q=-1, m=1)
+pos_host = ParticleSet{1,Float64}(0; q=1, m=25)
+device_particle(p) = ParticleSet{1,Float64}(map(dev, p.x), map(dev, p.v),
+    dev(p.weight), dev(p.id), dev(p.tag), p.q, p.m)
+species = [device_particle(neg_host), device_particle(pos_host)]
+st = cuda_electrostatic_stepper((64,), (2π,), species; dt=0.01, shape=TSC(),
+    pair_supply=(rate=128, capacity=400, weight=0.01, seed=7,
+                 velocity=(0.1, 0.0, 0.0), birth_limit=8, tag=1))
+init!(st)
+step!(st)
+budget = cuda_electrostatic_host_diagnostics(st).pair_source
+```
+
+The total domain rate is in pairs per unit time. At a positive accepted
+boundary with represented time `t`, the cumulative number is
+`min(capacity, floor(rate*t))`, evaluated using the exact represented rate
+and time. The optional `birth_limit` caps each closing batch and defaults
+to the reservoir capacity. The seed, velocity and tag default to zero.
+The two markers of each pair use consecutive IDs above the original
+global maximum. The source checks the entire reservation against UInt64
+and device row capacity. Initialization checks global ID uniqueness on
+the device and binds the loaded weights, IDs and tags. A source instance
+has one initialized reservoir. Initialize a fresh state to start a new one.
+
+The initial maximum ID and the accepted birth count determine the next ID.
+Each pair receives a common uniform coordinate from a Philox counter keyed
+by the pair's first ID and seed. The birth kernel runs on the device after
+the completed Verlet step. It writes the prescribed common full-time
+velocity, ready for the next native electric half kick. The closing charge
+and electric field retain the elapsed interval's solution because the
+newborns have equal opposite charge and identical represented stencils.
+At future deposits each still-coincident source pair cancels before the
+per-species atomic sums. Separated ions and electrons each deposit their
+charge through the usual stencil and signed assembly.
+
+The diagnostic reports latest and cumulative pair count, reservoir
+remainder, supplied number per species, kinetic energy and momentum.
+Pair insertion contributes zero grid charge and no electric-field energy
+jump. The phase history advances only after both replacement populations
+and device work are ready. Each birth batch can replace all particle leaves
+and length-dependent scratch. Refetch live leaves after a step. Batches
+use device-to-device copies for old rows and generate new rows on-device.
+The OU velocity bath and Coulomb scattering are separate source choices.
 
 ## Prescribed velocity bath
 
@@ -250,8 +302,9 @@ Particle leaves are one-based, ordinary contiguous DeviceMemory CuVectors
 on the same context and device. Each population can be empty within the
 nonempty ordered owner list. Weights must be nonnegative and positions lie
 in `[0,L)`. The object order and original charges/masses remain fixed.
-Explicit reinitialization or restore may change counts. Scratch, fields and
-particle storage roles are checked for independence.
+Counts change on restore, on explicit reinitialization without a pair
+source, or at an accepted pair birth. Scratch, fields and particle storage
+roles are checked for independence.
 
 Positive steps replace the resident longitudinal position and velocity
 leaves and both public field leaves after synchronization. Bath-active
@@ -278,6 +331,13 @@ The self Coulomb stage uses schemas 5 and 6. Schemas 7 and 8 add the cross
 policy and separate per-population receipts. Stochastic weights use 9 and
 10 for self only, or 11 and 12 with a matched cross channel. Reuse uses
 schemas 15 and 16 with equal weights or 19 and 20 with stochastic weights.
+Pair supply uses schemas 21 and 22 for CIC and TSC. These records bind the
+reservoir settings, original count and ID range, and latest accepted birth
+phase. Restore checks the represented stencil charge within its native
+atomic-roundoff enclosure. It replays Poisson from the saved charge and
+regenerates the latest batch on the device before publishing. Exact electric
+replay requires matching native FFT and arithmetic results.
+
 A collision checkpoint carries
 the pre-collision velocities and latest event and transfer history. Restore
 rebuilds the latest permutations and replays the configured stages on the
@@ -290,9 +350,9 @@ cuFFT rounding and device math may vary across GPU environments.
 
 `load_checkpoint!(st, path)` and `load_archive!(st, path)` prepare complete
 replacements on the bound device, validate and synchronize them, then
-publish without an implicit field solve or velocity adjustment. Matching
-shape, geometry, background, timestep, bath configuration, species order
-and charge/mass are required, along with the same Coulomb policy when used.
+publish the saved field and velocity values. Matching shape, geometry,
+background, timestep, species order and charge/mass are required, along
+with the same configured source policy when used.
 The saved counts can differ from the current counts. The run archive
 verifies its checksum before restoration.
 
@@ -310,3 +370,7 @@ The cross channel also needs qualification of unequal occupancy and physical
 masses, common-weight rejection, signed exchanges between populations, long
 reuse chains, and replay with self scattering active. Stochastic weights also require acceptance
 frequency, conditional conservation and interrupted-run replay checks.
+Pair supply qualification requires neutral insertion with existing charged
+rows, moving pairs with unequal masses, integer endpoint velocity and
+next-kick phase, capacity and ID range rejection, rollback, and changed-count
+raw and archive replay. The source currently runs on one CUDA device.

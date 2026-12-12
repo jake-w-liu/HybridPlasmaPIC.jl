@@ -17,6 +17,7 @@ _ces_schema(::_CH.CIC) = 1
 _ces_schema(::_CH.TSC) = 2
 function _ces_schema(st::_ResidentCUDAElectrostatic)
     base = _ces_schema(st.shape)
+    _ces_pair_supply(st.configuration) === nothing || return base + 20
     cfg = _ces_coulomb(st.configuration)
     if cfg !== nothing
         cross = _ces_cross_channel(cfg)
@@ -36,13 +37,80 @@ function _ces_check_multiplier(st)
     return expected
 end
 
+function _ces_pair_host_inventory(st, saved, policy, phase)
+    counts = map(ps -> length(ps.weight), saved.species)
+    _ces_pair_phase(policy, phase, saved.time, saved.step, st.dt, counts)
+    original_ids = Set{UInt64}()
+    for (s, ps) in enumerate(saved.species)
+        before = phase.initial_counts[s]
+        for i = 1:before
+            id = ps.id[i]
+            0 < id <= phase.initial_max_id && !(id in original_ids) ||
+                throw(ArgumentError("CUDA electrostatic incoming original pair IDs are invalid"))
+            push!(original_ids, id)
+        end
+        for slot = 1:phase.born
+            i = before + slot
+            ps.id[i] == _ces_pair_id(phase.initial_max_id, slot, s) &&
+                isequal(ps.weight[i], policy.weight) && ps.tag[i] == policy.tag ||
+                throw(ArgumentError("CUDA electrostatic incoming pair metadata differ"))
+        end
+    end
+    maximum(original_ids; init = zero(UInt64)) == phase.initial_max_id ||
+        throw(ArgumentError("CUDA electrostatic incoming pair namespace starts at the wrong ID"))
+    return nothing
+end
+
+# Check the stored charge against original represented stencil factors while
+# allowing the device's atomic addition order. Each contribution incurs one
+# scatter product, at most width*count positive additions, a division and a
+# charge product, and at most two signed additions.
+function _ces_pair_charge_replay(st, saved, phase)
+    Q = _CH._exact_rational
+    n, L, dx = only(st.g.n), only(st.g.L), only(st.g.dx)
+    background = Q(st.background)
+    expected = fill(background, n)
+    magnitude = fill(abs(background), n)
+    largest = maximum(ps -> length(ps.weight), saved.species)
+    operations = _CH.width(st.shape) * largest + 5
+    relative = Q(eps(Float64)) / 2
+    limit = operations * relative / (1 - operations * relative)
+    for (s, ps) in enumerate(saved.species)
+        scale = Q(ps.q) / Q(dx)
+        opening = phase.initial_counts[s]
+        other = saved.species[3-s].x[1]
+        other_opening = phase.initial_counts[3-s]
+        for i in eachindex(ps.weight)
+            x = ps.x[1][i]
+            if i > opening && x == other[other_opening+i-opening]
+                continue
+            end
+            f = _CH._periodic_cell_position(x, L, dx)
+            base, factors = _CH._stencil1d(st.shape, f)
+            weight = scale * Q(ps.weight[i])
+            for o in eachindex(factors)
+                node = _CH._wrapped_cell(base + o - 1, n)
+                contribution = weight * Q(factors[o])
+                expected[node] += contribution
+                magnitude[node] += abs(contribution)
+            end
+        end
+    end
+    all(i -> abs(Q(saved.fields.rho[i]) - expected[i]) <= limit * magnitude[i], eachindex(expected)) ||
+        throw(ArgumentError("CUDA electrostatic saved pair charge exceeds its deposition roundoff bound"))
+    return nothing
+end
+
 function _ces_host_state(s, st)
+    policy = _ces_pair_supply(st.configuration)
     cfg = _ces_coulomb(st.configuration)
     cross = _ces_cross_channel(cfg)
     keys = if cfg !== nothing
         (_CES_PAYLOAD_KEYS..., :coulomb_source)
     elseif _ces_bath(st.configuration) !== nothing
         (_CES_PAYLOAD_KEYS..., :bath_source)
+    elseif policy !== nothing
+        (_CES_PAYLOAD_KEYS..., :pair_source)
     else
         _CES_PAYLOAD_KEYS
     end
@@ -141,6 +209,7 @@ function _ces_host_state(s, st)
             source.phase.cross.total_pair_events <= Int128(cap) * s.step ||
             throw(ArgumentError("CUDA electrostatic checkpoint cross Coulomb counts exceed its source"))
     end
+    policy === nothing || _ces_pair_host_inventory(st, s, policy, s.pair_source)
     for i in eachindex(arrays), j = 1:(i-1)
         _CH._particle_arrays_mightalias(arrays[i], arrays[j]) &&
             throw(ArgumentError("CUDA electrostatic checkpoint arrays must be independent"))
@@ -169,6 +238,7 @@ function _ces_snapshot_locked(st, species)
             runtime = _ch_runtime(st),
         )
         st.bath === nothing || (saved = merge(saved, (bath_source = st.bath,)))
+        st.pair_supply === nothing || (saved = merge(saved, (pair_source = st.pair_supply,)))
         if st.coulomb !== nothing
             before = map(st.motion) do motion
                 work = motion.coulomb
@@ -272,6 +342,20 @@ function _CH.cuda_electrostatic_host_diagnostics(
         end
         return merge(report, (coulomb_source = receipts,))
     end
+    if haskey(s, :pair_source)
+        source, policy = s.pair_source, s.configuration.pair_supply
+        return merge(
+            report,
+            (pair_source = merge(
+                source,
+                (
+                    remaining = policy.capacity - source.born,
+                    last_transfer = _ces_pair_transfer(policy, s.species, source.last_born),
+                    total_transfer = _ces_pair_transfer(policy, s.species, source.born),
+                ),
+            ),),
+        )
+    end
     return haskey(s, :bath_source) ? merge(report, (bath_source = s.bath_source,)) : report
 end
 
@@ -301,12 +385,22 @@ function _ces_restore_coulomb!(st, saved, restored, motion)
     return phase
 end
 
+function _ces_pair_field_replay!(status, replayed, saved, count)
+    i = _ch_index()
+    if i <= count
+        @inbounds isequal(replayed[i], saved[i]) || _ch_flag!(status, 8, i, 3)
+    end
+    return nothing
+end
+
 function _ces_restore!(st, species, s)
     prepared = _ces_scope(st) do
         _ces_storage(st, species; bound = false)
         _ces_host_state(s, st)
         saved = deepcopy(s)
         _ces_host_state(saved, st)
+        pair_supply = get(saved, :pair_source, nothing)
+        pair_supply === nothing || _ces_pair_charge_replay(st, saved, pair_supply)
         _ces_check_multiplier(st)
         restored = _ch_restore_particles(saved.species)
         counts = Int[length(ps.weight) for ps in restored]
@@ -316,6 +410,15 @@ function _ces_restore!(st, species, s)
             _ch_device_vector(saved.fields.Ex),
         )
         arrays = Any[_ces_owned(st)..., _ces_arrays(fields)...]
+        pair_prefix = if pair_supply === nothing
+            nothing
+        else
+            prefix = _ces_pair_prefix(restored, pair_supply.initial_counts)
+            for leaves in prefix
+                append!(arrays, leaves)
+            end
+            prefix
+        end
         for (ps, w) in zip(restored, motion)
             append!(arrays, _ch_particle_leaves(ps))
             append!(arrays, _ces_arrays(w))
@@ -331,6 +434,15 @@ function _ces_restore!(st, species, s)
         )
         coulomb = _ces_restore_coulomb!(st, saved, restored, motion)
         binding = [_ch_binding(ps) for ps in restored]
+        if pair_supply !== nothing
+            openings = Tuple(count - pair_supply.last_born for count in counts)
+            _ces_pair_apply!(st, binding, pair_supply, openings, Val(true))
+            _ces_poisson!(st, st.candidate.Ex, fields.rho)
+            _ch_launch!(
+                st, "pair supply checkpoint Poisson replay", _ces_pair_field_replay!,
+                only(st.g.n), st.candidate.Ex, fields.Ex,
+            )
+        end
         CUDA.synchronize(st.stream)
         (;
             fields,
@@ -342,6 +454,8 @@ function _ces_restore!(st, species, s)
             last_dt = saved.last_dt,
             bath = get(saved, :bath_source, nothing),
             coulomb,
+            pair_supply,
+            pair_prefix,
         )
     end
     return _ces_commit!(st, prepared)

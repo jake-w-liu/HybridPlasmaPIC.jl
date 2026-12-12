@@ -12,6 +12,11 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Grow synchronized CUDA electrostatic populations from a finite neutral
+  reservoir. Philox positions, consecutive global IDs, equal and opposite
+  insertion charge, and exact supplied kinetic budgets follow accepted
+  batches. Schemas 21 and 22 include the source phase and latest birth replay.
+
 - Compose common native pencil EMPIC substeps with field-then-Coulomb
   or seeded two-sided collisions. Carry fast half-step velocities, replay
   macro source clocks and preserve signed work through repartition.

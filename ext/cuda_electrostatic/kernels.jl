@@ -3,27 +3,46 @@
     return stencil[1], valid
 end
 
+@inline function _ces_deposit_row!(status, raw, x, w, p, L, dx, n, shape)
+    stencil, valid = _ces_stencil(shape, x, L, dx, n)
+    if !valid
+        _ch_flag!(status, 3, p, 0)
+        return nothing
+    end
+    base, weights = stencil
+    for o in eachindex(weights)
+        factor = weights[o]
+        value = CUDA.mul_rn(w, factor)
+        if !_ch_supported(factor) ||
+           !_ch_supported(value) ||
+           _CH._deposition_product_lost(w, factor, value)
+            _ch_flag!(status, 5, p, o)
+            return nothing
+        end
+        node = _CH._wrapped_cell(base + o - 1, n)
+        CUDA.atomic_add!(pointer(raw, node), value)
+    end
+    return nothing
+end
+
 function _ces_deposit!(status, raw, x, weight, L, dx, n, shape, count)
     p = _ch_index()
     if p <= count
-        @inbounds stencil, valid = _ces_stencil(shape, x[p], L, dx, n)
-        if !valid
-            _ch_flag!(status, 3, p, 0)
-            return nothing
-        end
-        @inbounds w = weight[p]
-        base, weights = stencil
-        for o in eachindex(weights)
-            factor = weights[o]
-            value = CUDA.mul_rn(w, factor)
-            if !_ch_supported(factor) ||
-               !_ch_supported(value) ||
-               _CH._deposition_product_lost(w, factor, value)
-                _ch_flag!(status, 5, p, o)
-                return nothing
+        @inbounds _ces_deposit_row!(status, raw, x[p], weight[p], p, L, dx, n, shape)
+    end
+    return nothing
+end
+
+function _ces_deposit_pair_inventory!(
+    status, raw, x, other, weight, opening, other_opening, L, dx, n, shape, count,
+)
+    p = _ch_index()
+    if p <= count
+        @inbounds begin
+            coordinate = x[p]
+            if p <= opening || coordinate != other[other_opening+p-opening]
+                _ces_deposit_row!(status, raw, coordinate, weight[p], p, L, dx, n, shape)
             end
-            node = _CH._wrapped_cell(base + o - 1, n)
-            CUDA.atomic_add!(pointer(raw, node), value)
         end
     end
     return nothing
