@@ -140,6 +140,55 @@ function _tse_specular_velocity(::Type{T}, wall, leg, root) where {T}
     return next_r, next_z
 end
 
+function _tse_restitution_incident(::Type{T}, wall, leg, root) where {T}
+    nr, nz, bound = wall
+    if iszero(nr)
+        nz * leg.w > 0 ||
+            throw(ArgumentError("solid toroidal restitution requires strictly outward incidence"))
+        t = first(root.bracket)
+        major2 = _tse_quadratic_value(leg.D..., t)
+        major2 > 0 || throw(ArgumentError("solid toroidal contact has nonpositive major radius"))
+        radial = leg.radial_numerator[1] + t * leg.radial_numerator[2]
+        stored = _sqrt_from_exact(T, radial^2 / major2, Int128(0), RoundNearest, radial < 0)
+        isfinite(stored) || throw(ArgumentError("solid toroidal incident velocity is not finite"))
+        return (_exact_rational(stored), leg.w)
+    end
+    radial = _CompositeQ[abs(nr) * x for x in leg.radial_numerator]
+    side = cmp(nr, 0)
+    major = _CompositeQ[side * (bound - nz * leg.z), -side * nz * leg.w]
+    outward = _tah_specular_polynomial_add(map(x -> nr * x, radial), nz * leg.w, major)
+    _tah_specular_sign(root, outward) > 0 ||
+        throw(ArgumentError("solid toroidal restitution requires strictly outward incidence"))
+    return (_exact_rational(_tah_specular_round(T, root, radial, major)), leg.w)
+end
+
+function _tse_restitution_departure(::Type{T}, normal, incoming, coefficient, leg, ell, R) where {T}
+    Q = _exact_rational
+    projection = _tsm_dot(normal, incoming)
+    projection > 0 ||
+        throw(ArgumentError("solid toroidal represented restitution incidence must point outward"))
+    norm2 = sum(abs2, normal)
+    scale = (1 + coefficient) * projection / norm2
+    ideal = map((velocity, n) -> velocity - scale * n, incoming, normal)
+    # The first cap makes the rounded meridional response passive. The
+    # second also covers the represented azimuthal energy at the anchor.
+    available = leg.u^2 + leg.w^2 + leg.vphi^2 - (ell / R)^2
+    energy_cap = min(sum(abs2, incoming), available)
+    outgoing = map(v -> _tah_round(T, v, "solid toroidal restituted velocity"), ideal)
+    if sum(v -> Q(v)^2, outgoing) > energy_cap
+        outgoing = map(outgoing, ideal) do stored, value
+            return abs(Q(stored)) > abs(value) ?
+                   copysign(prevfloat(abs(stored)), stored) : stored
+        end
+    end
+    velocity = map(Q, outgoing)
+    sum(abs2, velocity) <= energy_cap && _tsm_dot(normal, velocity) < 0 ||
+        throw(ArgumentError("solid toroidal restitution cannot store a passive inward velocity"))
+    heat = (1 - coefficient^2) * projection^2 / (2 * norm2)
+    actual = (available - sum(abs2, velocity)) / 2
+    return (; outgoing, impulse = map(-, incoming, velocity), heat, actual)
+end
+
 function _tse_wall_edge(mesh, face)
     next = mod1(face + 1, mesh.poloidal_cells)
     return mesh._meridian[mesh.free+face], mesh._meridian[mesh.free+next]
@@ -238,7 +287,9 @@ function _tse_store_wall_point(mesh::ToroidalSolidGrid{T}, walls, point, face, v
     return best, sum(abs, map(-, map(Q, best), point))
 end
 
-function _tse_specular_drift(mesh::ToroidalSolidGrid{T}, walls, point, vr, vz, ell, h, budget) where {T}
+function _tse_specular_drift(
+    mesh::ToroidalSolidGrid{T}, walls, point, vr, vz, ell, h, budget, restitution = nothing,
+) where {T}
     Q = _exact_rational
     count = 0
     work = time_width = position_bound = omitted = endpoint_snap = zero(_CompositeQ)
@@ -252,18 +303,31 @@ function _tse_specular_drift(mesh::ToroidalSolidGrid{T}, walls, point, vr, vz, e
         count < budget || throw(ArgumentError("solid toroidal specular contact budget exhausted"))
         count += 1
         root, face = contact
-        next_r, next_z = _tse_specular_velocity(T, walls[face], leg, root)
-        nr, nz, _ = walls[face]
-        nr * Q(next_r) + nz * Q(next_z) < 0 ||
-            throw(ArgumentError("solid toroidal rounded reflection has no strictly inward velocity"))
-        anchor = _tse_specular_anchor(mesh, walls, leg, root, face)
+        wall = walls[face]
+        nr, nz, _ = wall
+        if restitution === nothing
+            next_r, next_z = _tse_specular_velocity(T, wall, leg, root)
+            nr * Q(next_r) + nz * Q(next_z) < 0 ||
+                throw(ArgumentError("solid toroidal rounded reflection has no strictly inward velocity"))
+            anchor = _tse_specular_anchor(mesh, walls, leg, root, face)
+            R = Q(mesh.R0) + anchor.point[1]
+            work += (Q(next_r)^2 + Q(next_z)^2 + (ell / R)^2 -
+                     (leg.u^2 + leg.w^2 + leg.vphi^2)) / 2
+        else
+            incident = _tse_restitution_incident(T, wall, leg, root)
+            anchor = _tse_specular_anchor(mesh, walls, leg, root, face)
+            R = Q(mesh.R0) + anchor.point[1]
+            exchange = _tse_restitution_departure(
+                T, (nr, nz), incident, restitution.coefficient, leg, ell, R,
+            )
+            next_r, next_z = exchange.outgoing
+            work += exchange.heat - exchange.actual
+            _tse_record_restitution!(restitution, face, exchange)
+        end
         _tse_admitted_flight(walls, leg.D, leg.z, leg.w, anchor.time) ||
             throw(ArgumentError("solid toroidal specular contact follows an inadmissible flight"))
         x, y = leg.R + anchor.time * leg.u, anchor.time * leg.vphi
         turn = _tse_drift_turn(T, point[3], x, y)
-        R = Q(mesh.R0) + anchor.point[1]
-        work += (Q(next_r)^2 + Q(next_z)^2 + (ell / R)^2 -
-                 (leg.u^2 + leg.w^2 + leg.vphi^2)) / 2
         time_width = max(time_width, anchor.time_width)
         position_bound = max(position_bound, anchor.error)
         omitted = max(omitted, anchor.omitted)

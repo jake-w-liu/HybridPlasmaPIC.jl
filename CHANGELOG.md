@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Support passive normal restitution for repeated contacts on a grounded
+  solid torus. Record impulse, ideal and represented heat by facet and
+  replay the latest flight on restart.
+
 - Add scheduled uniform electron heating to implicit hybrid pressure with
   a fixed dose in every trial and separate source work on restart.
 

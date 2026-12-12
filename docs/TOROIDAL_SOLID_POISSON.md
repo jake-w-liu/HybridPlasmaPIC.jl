@@ -132,7 +132,7 @@ outward grazing without a strictly outward incident velocity, ambiguous
 endpoint storage and exhausted contact budgets reject the whole step.
 
 For an algebraic contact the continued flight starts from a rational point
-strictly inside the selected facet. The diagnostics retain the largest
+on the relative interior of the selected facet. The diagnostics retain the largest
 bracket width in time, the largest bound on meridian contact error, and the
 largest displacement bound for the truncated part of an incoming flight across
 all contacts in the step. The latter two bounds are at most
@@ -140,7 +140,7 @@ all contacts in the step. The latter two bounds are at most
 meridian displacement from materializing an endpoint that lands on the
 wall in the particle chart.
 
-The wall transfers zero ideal energy. The specular report records the
+The lossless wall transfers zero ideal energy. The specular report records the
 contact count and signed kinetic rounding from the reflected velocity and
 restart point. Diagnostics also expose cumulative wall rounding and contact
 count. The regular free-flight rounding term includes final chart storage.
@@ -152,19 +152,60 @@ summed over the full nodal support and carried axial angular momentum are
 invariants of accepted source-free steps. The P1 force can jump across element
 faces, so the work receipt remains part of the numerical result.
 
+### Passive normal restitution
+
+Set `normal_restitution=e` with `particle_boundary=:specular` to contract
+the normal velocity on every facet. The coefficient must stay in
+`(0,1]` at grid precision. A nonunit input must remain distinct from
+one after conversion. One uses the lossless specular path.
+
+After certifying a unique impact, the mover materializes the incoming
+meridional velocity `u=(v_R,v_Z)` at the contact. It applies the
+stationary law `u' = u − (1+e)(n⋅u)n/|n|²` with the selected facet normal
+`n`. The ideal tangential velocity and the carried `ell=R*vφ` are
+unchanged by the response. The outgoing representation must point
+strictly inward and satisfy both the incident meridional energy bound
+and the full kinetic bound at the rational anchor. If nearest rounding
+would exceed either bound, the components round toward zero. Failure
+to store a passive inward release rejects the step. The same contact
+budget, corner rejection, positive major radius and full-flight
+admission apply through successive rebounds.
+
+For weighted mass `M`, the ideal heat at a contact is
+`M*(1−e²)*(n⋅u)²/(2|n|²)`. The represented heat is the exact decrease
+of the carried kinetic energy between that leg and its outgoing anchor.
+The signed wall rounding is ideal heat minus represented heat. The
+impulse received by the wall is `M*(u−u')` using the represented
+meridional velocities. Its components use the local radial and axial
+basis. There is no azimuthal impulse. Any final position snap is still
+accounted for in the ordinary drift rounding.
+
+Diagnostics give the latest and cumulative contact counts, signed
+meridional impulse, ideal heat and represented heat in polygon facet order.
+The signed `wall_work` is minus the ideal heat. Together with wall
+rounding and the ordinary kick, drift and field channels it closes the
+exact stored energy change.
+
+### Restart
+
 Raw checkpoints and archives bind the represented mesh, species and grounded
 policy. They retain the canonical phase, exact carried angular momenta,
 complete potential and charge, clock, work, and latest opening phase.
 The restore path validates the stored Poisson rows, charge and wall reaction
 and replays the latest kick, polygon flight and field solve before publishing.
-Specular schema 2 binds the wall policy and contact budget and replays the
-latest reflection count, signed rounding and materialization bounds. The
-default rejection policy continues to use schema 1.
+Elastic specular schema 2 binds the wall policy and contact budget and
+replays the latest reflection count, signed rounding and materialization
+bounds. Passive restitution uses schema 3 and binds its represented
+coefficient. Restore replays the latest endpoints and facet receipts.
+Earlier exchanges are checked against the cumulative contact and heat
+balances and the sign of the outward normal impulse on each facet.
+The default rejection policy continues to use schema 1.
 
 Independent qualification still needs mesh-refined axis and wall manufactured
 solutions, mixed-sign charge and wall-reaction checks, ballistic and
 electrostatic orbit references, and Float32/Float64 restart measurements.
 Specular qualification also needs inner-wall grazing, competing contacts,
 multiple reflections and endpoint snaps against independent orbit references.
-Absorbing wall laws and the reciprocal Hall vector and pressure operators
+Passive restitution also needs oblique and repeated-contact impulse, heat,
+stored energy rejection and restart comparisons. Absorbing wall laws and the reciprocal Hall vector and pressure operators
 remain open.

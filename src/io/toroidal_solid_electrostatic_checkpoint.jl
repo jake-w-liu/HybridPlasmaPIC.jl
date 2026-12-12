@@ -3,6 +3,13 @@ const _TSE_CHECKPOINT_KEYS = (
     :time, :step, :last_dt, :opening_time, :initial_energy, :work, :report,
 )
 const _TSE_SPECULAR_CHECKPOINT_KEYS = (_TSE_CHECKPOINT_KEYS..., :wall_rounding, :wall_contacts)
+const _TSE_RESTITUTION_CHECKPOINT_KEYS = (_TSE_SPECULAR_CHECKPOINT_KEYS..., :restitution)
+
+function _tse_checkpoint_policy(st)
+    st.particle_boundary === :specular || return (1, _TSE_CHECKPOINT_KEYS)
+    return _tse_has_restitution(st) ? (3, _TSE_RESTITUTION_CHECKPOINT_KEYS) :
+           (2, _TSE_SPECULAR_CHECKPOINT_KEYS)
+end
 
 _tse_saved_wall_totals(saved) = (
     get(saved, :wall_rounding, zero(_CompositeQ)), get(saved, :wall_contacts, 0),
@@ -43,6 +50,10 @@ function _tse_checkpoint_graph(st, saved)
     end
     _tse_checkpoint_arrays!(arrays, saved.motion)
     saved.opening === nothing || _tse_checkpoint_arrays!(arrays, saved.opening)
+    if _tse_has_restitution(st)
+        push!(arrays, saved.restitution)
+        saved.report === nothing || push!(arrays, saved.report.restitution)
+    end
     _tah_independent(arrays)
 
     objects = IdDict{Any,Nothing}()
@@ -70,10 +81,9 @@ function _tse_checkpoint_graph(st, saved)
 end
 
 function _tse_checkpoint_admission(saved, st::ToroidalSolidElectrostaticPIC{T}) where {T}
-    reflects = st.particle_boundary === :specular
-    expected_keys = reflects ? _TSE_SPECULAR_CHECKPOINT_KEYS : _TSE_CHECKPOINT_KEYS
+    schema, expected_keys = _tse_checkpoint_policy(st)
     saved isa NamedTuple && keys(saved) == expected_keys &&
-        saved.integrator === :toroidal_solid_electrostatic && saved.schema === (reflects ? 2 : 1) &&
+        saved.integrator === :toroidal_solid_electrostatic && saved.schema === schema &&
         saved.phase === :synchronous_axial_momentum &&
         typeof(saved.configuration) === typeof(st._configuration) &&
         isequal(saved.configuration, st._configuration) ||
@@ -84,7 +94,9 @@ function _tse_checkpoint_admission(saved, st::ToroidalSolidElectrostaticPIC{T}) 
         saved.work isa NTuple{4,_CompositeQ} && all(_sce_q_finite, saved.work) ||
         throw(ArgumentError("solid toroidal checkpoint clock or energy ledger differs"))
     wall_rounding, wall_contacts = _tse_saved_wall_totals(saved)
-    _tse_check_wall_history(st, saved.step, saved.report, wall_rounding, wall_contacts)
+    _tse_check_wall_history(
+        st, saved.step, saved.report, wall_rounding, wall_contacts, get(saved, :restitution, nothing),
+    )
     if iszero(saved.step)
         isequal(saved.time, zero(T)) && isequal(saved.last_dt, zero(T)) &&
             isequal(saved.opening_time, zero(T)) &&
@@ -141,6 +153,7 @@ end
 function _tse_checkpoint_data(saved, st)
     phase, angular = saved.motion, saved.ell
     wall_totals = _tse_saved_wall_totals(saved)
+    restitution = get(saved, :restitution, nothing)
     _tse_checkpoint_fields(st, phase)
     if saved.opening !== nothing
         _tse_checkpoint_fields(st, saved.opening)
@@ -149,11 +162,12 @@ function _tse_checkpoint_data(saved, st)
             throw(ArgumentError("solid toroidal checkpoint latest flight or work differs from replay"))
         (saved.step != 1 || (saved.work == _tse_work(report) &&
             saved.initial_energy == sum(_tse_base_report(report).before) &&
-            wall_totals == _tse_wall_totals(report))) ||
+            wall_totals == _tse_wall_totals(report) &&
+            (restitution === nothing || restitution == report.restitution))) ||
             throw(ArgumentError("solid toroidal checkpoint first-step work differs"))
     end
     _tse_kinetic(st, phase.motion, angular) + phase.field.energy - saved.initial_energy ==
-        sum(saved.work) + first(wall_totals) ||
+        sum(saved.work) + _tse_wall_energy(first(wall_totals), restitution) ||
         throw(ArgumentError("solid toroidal checkpoint cumulative work differs"))
     return _tse_prepared_velocities(st, phase, angular)
 end
@@ -166,10 +180,10 @@ end
 
 function _tse_checkpoint_snapshot(st, species)
     current = _tse_ready(st, species)
-    reflects = st.particle_boundary === :specular
+    schema, _ = _tse_checkpoint_policy(st)
     result = (
         integrator = :toroidal_solid_electrostatic,
-        schema = reflects ? 2 : 1,
+        schema = schema,
         phase = :synchronous_axial_momentum,
         configuration = st._configuration,
         motion = current,
@@ -184,8 +198,11 @@ function _tse_checkpoint_snapshot(st, species)
         work = st.cumulative_work,
         report = st.last_report,
     )
-    if reflects
+    if st.particle_boundary === :specular
         result = merge(result, (wall_rounding = st.cumulative_wall_rounding, wall_contacts = st.wall_contacts))
+    end
+    if _tse_has_restitution(st)
+        result = merge(result, (restitution = st._restitution,))
     end
     return deepcopy(result)
 end
@@ -202,7 +219,7 @@ function _tse_restore_checkpoint!(st, species, incoming)
     return _tse_publish!(
         st, saved.motion, saved.ell, velocity, saved.opening, saved.time, saved.step,
         saved.last_dt, saved.opening_time, saved.initial_energy, saved.work,
-        _tse_saved_wall_totals(saved), saved.report,
+        _tse_saved_wall_totals(saved), saved.report, get(saved, :restitution, nothing),
     )
 end
 
@@ -245,13 +262,18 @@ end
 load_checkpoint!(st::ToroidalSolidElectrostaticPIC, path::AbstractString) =
     load_checkpoint!(st, st.owners, path)
 
+function _tse_archive_boundary(st)
+    _tse_has_restitution(st) && return "grounded toroidal polygon; stationary passive restitution"
+    return st.particle_boundary === :specular ?
+           "grounded toroidal polygon; stationary specular facets" :
+           "grounded toroidal polygon; reject outward particle flights"
+end
+
 function archive_run(
     path::AbstractString, st::ToroidalSolidElectrostaticPIC, species::AbstractVector = st.owners;
     rng_seed::Integer = 0,
     normalization::AbstractString = "coherent electrostatic; regular toroidal chart, Cartesian velocity",
-    boundary_desc::AbstractString = st.particle_boundary === :specular ?
-        "grounded toroidal polygon; stationary specular facets" :
-        "grounded toroidal polygon; reject outward particle flights",
+    boundary_desc::AbstractString = _tse_archive_boundary(st),
     kwargs...,
 )
     _tse_acquire(st)
