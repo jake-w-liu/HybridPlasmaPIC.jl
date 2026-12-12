@@ -26,6 +26,7 @@ const _SG_EM_PARALLEL_PAIR_OPENING_KEYS = (:canonical, :rng)
 const _SG_POPULATION_KEYS = (:X, :vpar, :mu, :weight, :id, :tag, :q, :m)
 
 function _sg_checkpoint_schema(st)
+    st.electromagnetic === nothing || st.electromagnetic.free === nothing || return 28
     st.weight_bath === nothing || return 27
     st.mirror isa _SlabGyroSpatialMirror && return 26
     _sg_signed_adiabatic(st) && return 22
@@ -214,6 +215,8 @@ function _sg_configuration(st)
                 current_policy = :projected_ring_adjoint_kinetic_current,
             ),
         )
+        em.free === nothing ||
+            (configuration = merge(configuration, (free_energy = _sg_free_configuration(em.free),)))
         pair = st.pair
         if _sg_coupled_em_pairs(pair)
             if !isempty(pair.channels)
@@ -442,6 +445,9 @@ function _sg_checkpoint_configuration(s, st)
     end
     if haskey(s, :weight_history)
         physical = merge(physical, (weight_history = s.weight_history,))
+    end
+    if haskey(s, :free_energy)
+        physical = merge(physical, (free_energy = s.free_energy,))
     end
     return _validate_checkpoint_configuration(physical, st, s.configuration)
 end
@@ -741,6 +747,7 @@ function _sg_em_pair_replay!(st::SlabGyrokineticPIC{T}, pair, s, populations) wh
     end
     probability = _sg_collision_law(T, pair, s.last_dt)
     first = _sg_stage_collision!(st, stage, pair, probability)
+    opening_moments = st.electromagnetic.free === nothing ? nothing : map(copy, pair.mu)
     # The zero-Larmor mover leaves the opening collision's represented moments
     # unchanged. Only its accepted ending positions enter the closing pair draw.
     _sg_copy!(stage, populations)
@@ -758,7 +765,7 @@ function _sg_em_pair_replay!(st::SlabGyrokineticPIC{T}, pair, s, populations) wh
         ) || throw(
         ArgumentError("electromagnetic pair endpoint moments, work or RNG differ from replay"),
     )
-    return nothing
+    return opening_moments === nothing ? nothing : (moments = opening_moments, work = (first.energy, second.energy))
 end
 
 function _sg_weight_checkpoint_arrays(st::SlabGyrokineticPIC{T}, history, step) where {T}
@@ -805,6 +812,9 @@ function _sg_checkpoint_admission(s, st::SlabGyrokineticPIC{T}) where {T}
     else
         active ? _SG_PITCH_CHECKPOINT_KEYS : _SG_CHECKPOINT_KEYS
     end
+    if em !== nothing && em.free !== nothing
+        keys = (keys..., :free_energy)
+    end
     _sg_checkpoint_keys(s, keys)
     s.integrator === :slab_gyrokinetic_fullf &&
         s.schema === _sg_checkpoint_schema(st) &&
@@ -840,6 +850,9 @@ function _sg_checkpoint_admission(s, st::SlabGyrokineticPIC{T}) where {T}
         append!(arrays, _sg_weight_checkpoint_arrays(st, s.weight_history, s.step))
     end
     em === nothing || append!(arrays, _sg_em_checkpoint_arrays(st, s.electromagnetic))
+    if em !== nothing && em.free !== nothing
+        append!(arrays, _sg_free_checkpoint_arrays(st, s, populations))
+    end
     if pair !== nothing && pair.opening !== nothing
         append!(arrays, _sg_em_pair_checkpoint_arrays(st, pair, s))
     end
@@ -903,9 +916,13 @@ function _sg_checkpoint_data(s, st::SlabGyrokineticPIC{T}) where {T}
     em, pair = st.electromagnetic, st.pair
     # Check the stored fields against the original equations.
     radii, moments = _sg_checkpoint_ring_inputs!(st, s, populations)
+    free_pair = nothing
     if pair !== nothing && pair.opening isa _SlabEMPairInputs
-        _sg_em_pair_replay!(st, pair, s, populations)
+        free_pair = _sg_em_pair_replay!(st, pair, s, populations)
     end
+    first_moments = free_pair === nothing ? nothing : free_pair.moments
+    free = em === nothing ? nothing : em.free
+    opening_budget = free === nothing ? nothing : _sg_free_checkpoint_opening!(st, s, radii, first_moments)
     _sg_copy!(st.work.endpoint, populations)
     if st.weight_bath === nothing
         _sg_deposit!(st, st.work.endpoint, radii, moments)
@@ -932,6 +949,7 @@ function _sg_checkpoint_data(s, st::SlabGyrokineticPIC{T}) where {T}
             throw(ArgumentError("gyrokinetic local field receipt differs from replay"))
     end
     em === nothing || _sg_em_checkpoint_replay!(st, s, populations)
+    free === nothing || _sg_free_checkpoint_endpoint!(st, s, populations, opening_budget, free_pair)
     st.weight_bath === nothing || _sg_weight_checkpoint_replay!(st, s, populations)
     return populations
 end
@@ -1027,6 +1045,9 @@ function _checkpoint_state(st::SlabGyrokineticPIC, populations::AbstractVector)
         end
         saved = merge(saved, (pair_opening = operands,))
     end
+    if em !== nothing && em.free !== nothing
+        saved = merge(saved, (free_energy = deepcopy(em.free.history[]),))
+    end
     _sg_checkpoint_configuration(saved, st)
     return saved
 end
@@ -1097,6 +1118,7 @@ function _restore_checkpoint_state!(
         saved.last_report;
         em_report,
         em_energy,
+        em_free = get(saved, :free_energy, nothing),
         weight_candidate,
     )
 end
@@ -1158,3 +1180,5 @@ end
 function load_archive!(st::SlabGyrokineticPIC, path::AbstractString)
     return load_archive!(st, st.owners, path)
 end
+
+include("slab_gyrokinetic_em_free_checkpoint.jl")

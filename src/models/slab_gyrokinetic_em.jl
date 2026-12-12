@@ -49,6 +49,7 @@ struct _SlabGyroEM{T}
     solver::Krylov.CgWorkspace{T,T,Vector{T}}
     report::Base.RefValue{Union{Nothing,_SlabEMReport}}
     energy::Base.RefValue{Union{Nothing,_SlabEMEnergy}}
+    free::Union{Nothing,_SlabFreeEnergy{T}}
 
     function _SlabGyroEM(
         permeability::T,
@@ -73,6 +74,7 @@ struct _SlabGyroEM{T}
         solver::Krylov.CgWorkspace{T,T,Vector{T}},
         report::Base.RefValue{Union{Nothing,_SlabEMReport}},
         energy::Base.RefValue{Union{Nothing,_SlabEMEnergy}},
+        free::Union{Nothing,_SlabFreeEnergy{T}},
     ) where {T}
         return new{T}(
             permeability,
@@ -97,6 +99,7 @@ struct _SlabGyroEM{T}
             solver,
             report,
             energy,
+            free,
         )
     end
 end
@@ -108,6 +111,7 @@ function _sg_em_setup(
     atol::Real,
     rtol::T,
     zero_larmor::Bool,
+    free::Union{Nothing,_SlabFreeEnergy{T}},
 ) where {T<:Union{Float32,Float64}}
     isfinite(atol) && _stored_nonnegative(atol) ||
         throw(ArgumentError("Ampère absolute tolerance must be finite and nonnegative"))
@@ -167,6 +171,7 @@ function _sg_em_setup(
         solver,
         Ref{Union{Nothing,_SlabEMReport}}(nothing),
         Ref{Union{Nothing,_SlabEMEnergy}}(nothing),
+        free,
     )
 end
 
@@ -200,6 +205,20 @@ function _sg_em_arrays(em::_SlabGyroEM)
         solver.stats.qvals,
         solver.stats.Acond,
     ]
+    if em.free !== nothing
+        free = em.free
+        push!(arrays, free.parallel_cuts, free.moment_cuts, free.parallel_probability, free.moment_probability)
+        history = free.history[]
+        if history !== nothing && history.opening !== nothing
+            opening = history.opening
+            push!(arrays, opening.X, opening.canonical, opening.mu, opening.phi, opening.apar)
+            append!(arrays, opening.canonical)
+            append!(arrays, opening.mu)
+            for position in opening.X
+                append!(arrays, position)
+            end
+        end
+    end
     return arrays
 end
 
@@ -241,6 +260,8 @@ function _sg_em_boundary(em)
             "gyrokinetic electromagnetic boundary requires finite fields and canonical phase",
         ),
     )
+    em.free === nothing || em.free.history[] !== nothing ||
+        throw(ArgumentError("gyrokinetic electromagnetic free-energy boundary lacks its history"))
     return nothing
 end
 

@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Slab gyrokinetics can track electromagnetic free energy against a
+  Maxwellian in physical phase-space cells, separate both perpendicular
+  collision half-steps from mover work and replay the budget on restart.
+
 - MPI/CUDA slabs now distribute the cold photoionization reservoir by neutral
   ordinal, bound births collectively and check optical depths and issued IDs
   when restarting across different rank counts.

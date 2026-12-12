@@ -529,6 +529,70 @@ polarization + vacuum electric + `ΔV*A∥ᵀL⊥A∥/2`. `energy.last_total_cha
 `energy.cumulative_total_change` and `last_ampere.current_pairing_defect` expose
 the represented energy changes.
 
+### Full-f electromagnetic free energy and collision work
+
+```julia
+reference = (temperatures=(1.0, 0.5),
+    parallel_edges=(-4.0, -2.0, -1.0, 0.0, 1.0, 2.0, 4.0),
+    moment_edges=(0.25, 0.5, 1.0, 2.0, 4.0, 8.0))
+simulation = SlabGyrokineticPIC(g, [ions, electrons]; B0=1,
+    permittivity=1, permeability=1, electromagnetic_gyroaverage=:zero_larmor,
+    pair_collision_rate=0.25, collision_rng=Xoshiro(38),
+    electromagnetic_free_energy=reference)
+init!(simulation)
+step!(simulation, [ions, electrons], 0.001)
+budget = slab_gyrokinetic_diagnostics(simulation).free_energy
+```
+
+Supply a reference temperature energy `θ_s = k_B T_s` in joules for
+each population in order. An optional `drifts` tuple gives the
+reference parallel velocities in metres per second and defaults to
+zero. Each velocity cell is defined by the signed normalized speed
+`ξ = (v∥−u_s)*sqrt(m_s/θ_s)` and the nonnegative normalized
+perpendicular energy `η = μ*B0/θ_s`. Both lists contain interior cut
+values. The partition includes the two parallel tails and the magnetic
+moment tail. Its spatial cells are the periodic field-grid control
+volumes. The diagnostic uses the represented mechanical velocity.
+
+With a constant guide, the gyrophase-integrated volume measure is
+`dΓ = (2π B0/m_s) d³X dv∥ dμ`. The parallel-canonical shift of
+velocity has unit Jacobian. The homogeneous Maxwellian of the same
+total population number has a standard-normal marginal in `ξ`, an
+exponential marginal in `η`, and uniform spatial mass. For cell `b`
+its represented reference number `F_b` is the product of that
+population number, the spatial volume fraction and the Gaussian and
+exponential interval probabilities. Each marginal is normalized exactly
+after representing the probabilities. [Gyrocentre velocity-space measure](https://doi.org/10.1063/5.0066064).
+
+For `N_b` the sum of the marker number weights in the cell, the
+diagnostic evaluates
+
+```text
+D_s = Σ_b [N_b log(N_b/F_b) − N_b + F_b]
+free_energy = Σ_s θ_s D_s + polarization + vacuum_electric + magnetic
+```
+
+Empty cells contribute their full reference number. This is the relative
+entropy of the partitioned full-f measure, or equivalently of the
+density that has each measured cell mass and the reference shape
+within that cell. `D_s` has units of particle number and the free
+energy is in joules. It depends on diagnostic resolution. Structure
+within cells is unresolved, including the shape of the far tails.
+Stochastic draws can have either sign in the measured entropy budget.
+
+For zero-Larmor perpendicular exchange the budget samples the accepted
+state, the first collision half-step, the closing mover state and the
+second collision half-step. Each collision half-step keeps charge,
+parallel velocity and both fields fixed. Its exact energy transfer is
+`B0 Σ w (μ_after−μ_before)`, the magnetic-moment work over that
+half-step. The diagnostic compares each value with the corresponding
+source receipt before publication. `opening_collision`, `mover` and
+`closing_collision` report the signed Hamiltonian, free-energy and
+species entropy changes across the actual source and mover boundaries.
+The source-free path, including finite Larmor averaging, has zero
+collision entries. Finite-ring parallel pair laws retain their own
+endpoint exchange receipts.
+
 ### Zero-Larmor perpendicular pair exchange
 
 `electromagnetic_gyroaverage=:zero_larmor` evaluates every shape row at the
@@ -706,8 +770,8 @@ corresponding ordinary or legacy single-channel schema and draw sequence.
 ## Diagnostics and restart
 
 `slab_gyrokinetic_diagnostics` reports exact number and charge inventories,
-parallel momentum, parallel kinetic, `mu*B`, polarization, electron free energy
-(and vacuum and magnetic energy where active), their total, a signed
+parallel momentum, parallel kinetic, `mu*B`, polarization, adiabatic electron
+response energy (or vacuum and magnetic energy where active), their total, a signed
 source-pairing defect and the receipts named above. Saturated values carry
 range flags. No exact finite-step energy or momentum theorem is claimed.
 
@@ -738,6 +802,7 @@ configuration:
 | 25 | Electromagnetic coupled finite-Larmor exchange with an ordered disjoint cross-channel table |
 | 26 | Collisionless kinetic electrostatics with transverse shear and local perpendicular polarization |
 | 27 | Number-preserving Maxwellian full-f weight bath with uniform kinetic electrostatics |
+| 28 | Kinetic electromagnetic full-f relative entropy and source-resolved work, with optional zero-Larmor perpendicular pairs |
 
 A checkpoint stores every population, `phi`, `rho_gc`, the clock, last report
 and the fixed configuration (plus `A∥`, canonical velocities and receipts for
@@ -758,6 +823,15 @@ against their respective deposits. For a fresh destination, supply any
 admitted active weights with the saved species totals and compatible marker
 IDs. Stochastic restores require the same Julia version, word size, architecture and kernel.
 Nothing is published until all checks pass.
+
+Schema 28 binds the represented reference probabilities and fixed
+temperature, drift and cut declarations. It admits the two saved
+field boundaries and reconstructs the four budget phases. If pairs are
+active it replays both collision halves from the saved opening RNG
+state, retaining the first half's moments for both sides of the mover.
+It verifies the two source-work entries and all reconstructed entropy
+and energy values. The mover contribution is the difference of its
+admitted boundary phases.
 
 `archive_run(path, simulation, species; rng_seed)` uses the same payload in the
 checksummed run container; `rng_seed` is provenance only (the active stream is

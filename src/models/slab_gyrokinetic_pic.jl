@@ -287,6 +287,7 @@ function _sg_pitch_setup(::Type{T}, rate::Real, rng, counts) where {T}
     )
 end
 
+include("slab_gyrokinetic_em_free_energy.jl")
 include("slab_gyrokinetic_em.jl")
 include("slab_gyrokinetic_pairs.jl")
 include("slab_gyrokinetic_em_coupled_pairs.jl")
@@ -303,6 +304,7 @@ include("slab_gyrokinetic_weights.jl")
                       mirror_modes=(1,1), mirror_phase_turns=(0,0), mirror_x_shear=nothing,
                       permeability=nothing, ampere_atol=0,
                       electromagnetic_gyroaverage=:finite_larmor,
+                      electromagnetic_free_energy=nothing,
                       weight_bath=nothing, polarization=permeability === nothing ? :reference : :local_perpendicular)
 
 Collective 3D periodic CPU full-f positive-ion gyrokinetics with equilibrium
@@ -368,6 +370,10 @@ uniform electrostatic slab.
 `weight_bath` selects a number-preserving full-f weight source for the uniform,
 collisionless kinetic slab with local perpendicular polarization. Supply one
 Maxwellian and weight-quantum declaration per active population.
+Set `electromagnetic_free_energy` to a reference with one temperature per
+population and common normalized `parallel_edges` and `moment_edges` to
+measure coarse-grained gyrocentre relative entropy and stage-resolved work.
+It supports source-free EM and the symmetric zero-Larmor perpendicular pairs.
 See `docs/SLAB_GYROKINETIC.md` for units, nullspace and acceptance limitations.
 """
 mutable struct SlabGyrokineticPIC{T,G,C,P}
@@ -811,6 +817,7 @@ function SlabGyrokineticPIC(
     permeability::Union{Nothing,Real} = nothing,
     ampere_atol::Real = zero(T),
     electromagnetic_gyroaverage::Symbol = :finite_larmor,
+    electromagnetic_free_energy = nothing,
     weight_bath = nothing,
     polarization::Symbol = permeability === nothing ? :reference : :local_perpendicular,
     polarization_temperatures = nothing,
@@ -1021,7 +1028,11 @@ function SlabGyrokineticPIC(
         )
         nothing
     end
-    electromagnetic = _sg_em_setup(g, owners, permeability, ampere_atol, rtol, zero_larmor)
+    electromagnetic_free_energy === nothing ||
+        (permeability !== nothing && (pair === nothing || zero_larmor)) ||
+        throw(ArgumentError("gyrokinetic electromagnetic free energy requires a source-free EM slab or zero-Larmor perpendicular pairs"))
+    free = _sg_free_setup(T, electromagnetic_free_energy, owners)
+    electromagnetic = _sg_em_setup(g, owners, permeability, ampere_atol, rtol, zero_larmor, free)
     bath = if weight_bath === nothing
         nothing
     else
@@ -2373,6 +2384,7 @@ function _sg_publish!(
     report;
     em_report = nothing,
     em_energy = nothing,
+    em_free = nothing,
     collision_candidate = nothing,
     weight_candidate = nothing,
 )
@@ -2380,6 +2392,8 @@ function _sg_publish!(
     if em !== nothing
         em_report isa _SlabEMReport && em_energy isa _SlabEMEnergy ||
             error("electromagnetic slab publication requires an admitted Ampère receipt")
+        (em.free === nothing ? em_free === nothing : em_free isa _SlabFreeHistory{eltype(st.phi)}) ||
+            error("electromagnetic slab publication differs from its free-energy policy")
     end
     if collision_candidate !== nothing
         collision, receipt = collision_candidate
@@ -2409,6 +2423,7 @@ function _sg_publish!(
         end
         em.report[] = em_report
         em.energy[] = em_energy
+        em.free === nothing || (em.free.history[] = em_free)
     end
     st.weight_bath === nothing || _sg_publish_weight_bath!(st, weight_candidate, step)
     for k in eachindex(st.owners)
@@ -2594,6 +2609,8 @@ function init!(st::SlabGyrokineticPIC{T}, populations::AbstractVector = st.owner
         em_report = em === nothing ? nothing : _sg_em_init!(em, st, st.work.endpoint)
         em_energy =
             em_report === nothing ? nothing : _sg_em_energy_history(st, em_report, true, st._mu)
+        em_free = em === nothing || em.free === nothing ? nothing :
+                  _sg_free_initial(st, st.work.endpoint, em_report, em_energy)
         collision = _sg_collision(st)
         collision === nothing || (collision.report[] = _sg_zero_collision_report(collision))
         return _sg_publish!(
@@ -2607,6 +2624,7 @@ function init!(st::SlabGyrokineticPIC{T}, populations::AbstractVector = st.owner
             report;
             em_report,
             em_energy,
+            em_free,
         )
     finally
         _sg_release(st)
@@ -2644,6 +2662,15 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
         weighted_parallel = parallel_pairs && pair !== nothing && pair.weighted
         _sg_copy!(w.old, populations)
         em = st.electromagnetic
+        free = em === nothing ? nothing : em.free
+        free_opening = free === nothing ? nothing : _sg_free_opening(st)
+        free_electrostatic = free === nothing ? nothing : _sg_field_energy(st, one(T), st.phi)
+        free_velocity = free === nothing ? nothing : map(p -> p.vpar, populations)
+        free_before = free === nothing ? nothing : _sg_free_phase(
+            st, populations, free_velocity, st._mu, free_electrostatic, em.report[].magnetic_energy,
+        )
+        free === nothing || free_before == free.history[].latest.after ||
+            throw(ArgumentError("gyrokinetic free-energy opening phase differs from its accepted endpoint"))
         if em !== nothing
             for k in eachindex(w.old)
                 copyto!(w.old[k].vpar, em.canonical[k])
@@ -2664,6 +2691,11 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
             end
             (collision.radius, collision.mu, (; collision, law, first, before))
         end
+        free_opened = if free === nothing || opening === nothing
+            free_before
+        else
+            _sg_free_phase(st, populations, free_velocity, moments, free_electrostatic, em.report[].magnetic_energy)
+        end
         first_scale = _sg_rhs!(w.rates[1], st, w.old, radii, moments)
         first_interval = if opening === nothing
             nothing
@@ -2683,6 +2715,8 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
         _sg_wrap!(w.endpoint, st.g)
         _sg_deposit!(st, w.endpoint, radii, moments)
         report, endpoint_scale = _sg_field_and_scale!(st)
+        free_preclose_moments = free === nothing || opening === nothing ? nothing : map(copy, moments)
+        free_collision_work = nothing
         collision_receipt = if parallel_pairs
             active = pair
             active isa _SlabPairRelaxation ||
@@ -2708,6 +2742,7 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
         else
             active = first_interval.collision
             second = _sg_stage_collision!(st, w.endpoint, active, first_interval.law)
+            free === nothing || (free_collision_work = (first_interval.event.energy, second.energy))
             # At fixed X the represented radius determines the deposit.
             # Reuse the admitted field whenever every ring remains unchanged.
             closing_work = if second.radius_changed
@@ -2736,6 +2771,14 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
         end
         em_energy =
             em_report === nothing ? nothing : _sg_em_energy_history(st, em_report, false, moments)
+        em_free = if free === nothing
+            nothing
+        else
+            _sg_free_complete(
+                st, free_opening, free_before, free_opened, free_preclose_moments,
+                w.endpoint, moments, em_report, em_energy, collision_receipt, free_collision_work,
+            )
+        end
         collision_candidate = collision === nothing ? nothing : (collision, collision_receipt)
         weight_candidate = nothing
         if st.weight_bath !== nothing
@@ -2752,6 +2795,7 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
             report;
             em_report,
             em_energy,
+            em_free,
             collision_candidate,
             weight_candidate,
         )
@@ -2921,6 +2965,14 @@ function slab_gyrokinetic_diagnostics(st::SlabGyrokineticPIC{T}, populations = s
                     ),
                 ),
             )
+            if em.free !== nothing
+                current = _sg_free_phase(
+                    st, populations, em.mechanical, st._mu, (Upol, Uresponse), magnetic,
+                )
+                current == em.free.history[].latest.after ||
+                    throw(ArgumentError("gyrokinetic free energy differs from the accepted endpoint"))
+                diagnostics = merge(diagnostics, (free_energy = _sg_free_diagnostics(em.free),))
+            end
         end
         pair = st.pair
         if em !== nothing && em.zero_larmor
