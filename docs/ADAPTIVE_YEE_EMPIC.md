@@ -341,9 +341,10 @@ and `wall_mechanical_energy`; the heat fields hold the remainder, so
 
 `particle_boundary=:mixed` takes `wall_laws` as lower/upper entries per
 axis. Periodic faces use `nothing`. A PEC face takes `:specular`,
-`(law=:restitution, coefficient=e)` with `0 ≤ e ≤ 1`, or
-`(law=:thermal, temperature=(Tx, Ty, Tz))`. Set `wall_seed` when any face
-is thermal.
+`(law=:restitution, coefficient=e)` with `0 ≤ e ≤ 1`,
+`(law=:thermal, temperature=(Tx, Ty, Tz))` or
+`(law=:sheath, wall_potential=V, temperature=(Tx, Ty, Tz))`.
+Set `wall_seed` for thermal and sheath faces.
 
 ```julia
 model = AdaptiveYeeEMPIC(coupling, [ions, electrons];
@@ -356,11 +357,20 @@ model = AdaptiveYeeEMPIC(coupling, [ions, electrons];
     wall_seed=17)
 ```
 
-At a simultaneous contact each specular or restitution normal uses its own
-law and each thermal face draws its own inward normal. Components free of
-every touched normal take a Gaussian draw at the mean temperature of the
-thermal faces in the group; a group with no thermal face leaves them
-unchanged. Each face uses one contact from the step budget. Impulse and
+A sheath represents a prescribed potential jump from plasma edge to wall.
+For each incident normal, `m*v_n²/2 ≤ qV` gives an elastic turn. Above the
+barrier the same marker returns with inward normal energy
+`max(qV,0) - T_n*log(U)` for an open uniform draw `U`. This samples the
+escaping flux for either sign of the potential. The two crossings have
+opposite charge and cancel the static potential work. The PEC field solve
+has no separate sheath layer.
+
+At an edge or corner every touched normal stays constrained. A turning
+sheath exchanges normal impulse only. A resting or departing particle has
+no new sheath impact on that axis. Each thermal or transmitting face draws
+its own inward normal. Free components draw from a Gaussian at the mean
+temperature of these diffuse faces, which divide the tangential work and
+impulse equally. With no diffuse face the free components stay unchanged. Each face uses one contact from the step budget. Impulse and
 heat accounting follow the thermal policy, with `wall_work = -wall_heat`
 and `wall_velocity_roundoff_work` for the final storage rounding. Grouped
 steps report `subcycle_mixed_wall`.
@@ -489,12 +499,14 @@ The schema is chosen from the configuration; the first matching row wins.
 
 | Schema | Used when |
 |---|---|
-| 22 | `multirate_dt` with `:thermal` or `:mixed` |
+| 24 | `multirate_dt` with at least one sheath face |
+| 23 | Synchronized `:mixed` with at least one sheath face |
+| 22 | `multirate_dt` with `:thermal` or `:mixed` without sheaths |
 | 21 | `multirate_dt` with `:specular` or `:restitution` |
 | 20 | `multirate_dt` with `:reject` |
 | 19 | `collector_faces` is set (wraps the state below) |
 | 13 | Nonzero `conductivity` (wraps the state below) |
-| 18 | `:mixed` |
+| 18 | `:mixed` without sheaths |
 | 17 | Thermal inflow with a profiled `drift` |
 | 16 | Thermal inflow with a profiled `temperature` |
 | 15 | Thermal inflow with a `patch` |

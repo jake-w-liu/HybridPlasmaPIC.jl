@@ -48,8 +48,11 @@ end
 
 const _AdaptiveYeeRestitutionFace = @NamedTuple{law::Symbol, coefficient::_CompositeQ}
 const _AdaptiveYeeThermalFace = @NamedTuple{law::Symbol, temperature::_AdaptiveYeePoint}
+const _AdaptiveYeeSheathFace = @NamedTuple{
+    law::Symbol, temperature::_AdaptiveYeePoint, wall_potential::_CompositeQ,
+}
 const _AdaptiveYeeMixedWallFace =
-    Union{Nothing,Symbol,_AdaptiveYeeRestitutionFace,_AdaptiveYeeThermalFace}
+    Union{Nothing,Symbol,_AdaptiveYeeRestitutionFace,_AdaptiveYeeThermalFace,_AdaptiveYeeSheathFace}
 const _AdaptiveYeeMixedWalls = NTuple{3,NTuple{2,_AdaptiveYeeMixedWallFace}}
 
 struct _AdaptiveYeeCaptureEvent{T<:Union{Float32,Float64}}
@@ -297,6 +300,8 @@ components for each PEC face in lower/upper axis order and pass a wall seed.
 Optional tangential wall velocities use the same face order and keep the
 PEC planes fixed.
 The mixed policy selects each stationary face law with `wall_laws`.
+Use `(law=:sheath, temperature=(Tx, Ty, Tz), wall_potential=V)` to reflect
+normal energies at or below `qV` and diffusely re-emit transmitted particles.
 Periodic entries use `nothing`. At a grouped contact only the diffuse
 faces supply thermal samples, and every touched normal stays constrained.
 The capture policy stops drift at the first PEC contact, removes the particle,
@@ -1734,12 +1739,10 @@ function _aep_draw_wall_tangent(::Type{T}, rng, temperature, mass) where {T}
     return signbit(unit) ? -v : v
 end
 
-function _aep_draw_wall_normal(::Type{T}, rng, temperature, mass, side) where {T}
-    # Midpoints of 52-bit bins give a strictly open uniform draw.
-    u = (Float64(rand(rng, UInt64) >> 12) + 0.5) * 0x1p-52
-    v = _sqrt_from_exact(T, _exact_rational(-2 * log(u)) * temperature / mass)
-    isfinite(v) && _stored_positive(v) ||
-        throw(ArgumentError("adaptive EMPIC thermal wall normal must be representably inward"))
+function _aep_draw_wall_normal(
+    ::Type{T}, rng, temperature, mass, side, barrier = zero(_CompositeQ),
+) where {T}
+    v = _ye_sheath_normal(T, _ye_thermal_open_uniform(rng), temperature, mass, barrier)
     return side < 0 ? v : -v
 end
 

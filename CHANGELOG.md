@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Resolve prescribed sheath barriers independently on adaptive 3D Yee faces.
+  Retain reflected normals through simultaneous thermal contacts and replay
+  the charge-dependent heat and impulse split (schemas 23–24).
+
 - Add axial isothermal current inertia to serial Open Hall. The SBP solve
   retains ideal tangential traces and records current energy and signed face
   work. Checkpoints replay the latest field step (schema offset 8192).

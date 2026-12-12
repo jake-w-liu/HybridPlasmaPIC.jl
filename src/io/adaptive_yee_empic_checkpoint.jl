@@ -58,6 +58,7 @@ const _AEP_MIXED_WALL_CHECKPOINT_FIELDS = (
     :wall_runtime,
     :wall_ledger,
 )
+const _AEP_SHEATH_MOVER_POLICY = :synchronized_boris_whitney_rt0_sheath_wall_v23
 const _AEP_MIXED_WALL_MOVER_POLICY = :synchronized_boris_whitney_rt0_stationary_mixed_wall_v18
 
 function _aep_inflow_checkpoint_configuration(inflow)
@@ -114,6 +115,7 @@ function _aep_checkpoint_mover(model; legacy_open = false)
            _aep_open(model) ? _AEP_OPEN_CONTACT_MOVER_POLICY :
            _aep_capture(model) ? _AEP_CAPTURE_MOVER_POLICY :
            _aep_drifting_wall(model) ? _AEP_DRIFTING_WALL_MOVER_POLICY :
+           _aep_has_sheath(model) ? _AEP_SHEATH_MOVER_POLICY :
            _aep_mixed(model) ? _AEP_MIXED_WALL_MOVER_POLICY :
            _aep_thermal(model) ? _AEP_THERMAL_MOVER_POLICY :
            _aep_restitution(model) ? _AEP_RESTITUTION_MOVER_POLICY :
@@ -252,6 +254,7 @@ function _aep_checkpoint_payload(model)
         field.magnetic,
     )
     version =
+        _aep_has_sheath(model) ? 23 :
         mixed ? 18 :
         _aep_drift_profiled_thermal(inflow) ? 17 :
         _aep_temperature_profiled_thermal(inflow) ? 16 :
@@ -547,6 +550,7 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
         !drift_profiled &&
         saved.schema_version === (inflow === nothing ? 9 : 10)
     version =
+        _aep_has_sheath(model) ? 23 :
         mixed ? 18 :
         drift_profiled ? 17 :
         temperature_profiled ? 16 :
