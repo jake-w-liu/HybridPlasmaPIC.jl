@@ -4,6 +4,8 @@ struct _MetalYeeBorisOps{F} <: _MES._ScalarOps
     flag::F
 end
 
+include("../device_yee_pcs.jl")
+
 @inline function _mye_checked(ops, result)
     last(result) || _mes_mark!(ops.flag)
     return first(result)
@@ -26,6 +28,7 @@ end
 
 @inline _mye_location(::_MES.CIC, x, dx, n) = _mes_location(x, dx, n)
 @inline _mye_location(::_MES.TSC, x, dx, n) = _mes_tsc_location(x, dx, n)
+@inline _mye_location(::_MES.PCS, x, dx, n) = _mes_location(x, dx, n)
 
 function _mye_locations!(flag, count, x, dx, n, shape = _MES.CIC())
     p = _mes_index()
@@ -38,6 +41,46 @@ end
 
 function _mye_tsc_locations!(flag, count, x, dx, n)
     return _mye_locations!(flag, count, x, dx, n, _MES.TSC())
+end
+
+function _mye_pcs_locations!(flag, count, x, dx, n)
+    return _mye_locations!(flag, count, x, dx, n, _MES.PCS())
+end
+
+@inline function _mye_pcs_nodes(cell, n)
+    i = _MES._wrapped_cell(cell - 1, n)
+    j = _mes_next(i, n)
+    k = _mes_next(j, n)
+    return (i, j, k, _mes_next(k, n))
+end
+
+function _mye_pcs_charge!(flag, count, rho, x, weight, q, dx, n)
+    p = _mes_index()
+    if p <= count && !_mes_failed(flag)
+        @inbounds cell, f, located = _mes_location(x[p], dx, n)
+        @inbounds amplitude, charged = _mes_mul(q, weight[p])
+        density, divided = _mes_div(amplitude, dx)
+        if !(located && charged && divided)
+            _mes_mark!(flag)
+            return nothing
+        end
+        _mes_zero(amplitude) && return nothing
+        nodal, _, resolved = _dyee_pcs_weights(f, _mes_add, _mes_mul)
+        if !resolved
+            _mes_mark!(flag)
+            return nothing
+        end
+        nodes = _mye_pcs_nodes(cell, n)
+        for k in eachindex(nodes)
+            value, valid = _mes_mul(density, nodal[k])
+            if !valid
+                _mes_mark!(flag)
+                return nothing
+            end
+            _mes_scatter!(flag, rho, nodes[k], value)
+        end
+    end
+    return nothing
 end
 
 @inline function _mye_kick_fields(::_MES.CIC, flag, E, B, x, dx, n)
@@ -74,6 +117,31 @@ end
     ey = _mye_tsc_nodal(E[2], i, j, k, nodal, ops)
     ez = _mye_tsc_nodal(E[3], i, j, k, nodal, ops)
     return ex, ey, ez, by, bz, supported && xok && byok && bzok && !_mes_failed(flag)
+end
+
+@inline function _mye_pcs_weighted_gather(field, indices, weights, ops)
+    @inbounds value = _MES._scalar_mul(ops, field[indices[1]], weights[1])
+    @inbounds for k = 2:length(weights)
+        part = _MES._scalar_mul(ops, field[indices[k]], weights[k])
+        value = _MES._scalar_add(ops, value, part)
+    end
+    return value
+end
+
+@inline function _mye_kick_fields(::_MES.PCS, flag, E, B, x, dx, n)
+    cell, f, located = _mes_location(x, dx, n)
+    located || return (0.0f0, 0.0f0, 0.0f0, 0.0f0, 0.0f0, false)
+    nodal, staggered, resolved = _dyee_pcs_weights(f, _mes_add, _mes_mul)
+    resolved || return (0.0f0, 0.0f0, 0.0f0, 0.0f0, 0.0f0, false)
+    nodes = _mye_pcs_nodes(cell, n)
+    faces = (nodes[1], nodes[2], nodes[3])
+    ops = _MetalYeeBorisOps(flag)
+    ex = _mye_pcs_weighted_gather(E[1], faces, staggered, ops)
+    ey = _mye_pcs_weighted_gather(E[2], nodes, nodal, ops)
+    ez = _mye_pcs_weighted_gather(E[3], nodes, nodal, ops)
+    by = _mye_pcs_weighted_gather(B[1], faces, staggered, ops)
+    bz = _mye_pcs_weighted_gather(B[2], faces, staggered, ops)
+    return ex, ey, ez, by, bz, !_mes_failed(flag)
 end
 
 function _mye_kick!(flag, count, out, v, x, E, B, Bx, coefficient, dx, n, shape = _MES.CIC())
@@ -121,6 +189,10 @@ end
 
 function _mye_tsc_kick!(flag, count, out, v, x, E, B, Bx, coefficient, dx, n)
     return _mye_kick!(flag, count, out, v, x, E, B, Bx, coefficient, dx, n, _MES.TSC())
+end
+
+function _mye_pcs_kick!(flag, count, out, v, x, E, B, Bx, coefficient, dx, n)
+    return _mye_kick!(flag, count, out, v, x, E, B, Bx, coefficient, dx, n, _MES.PCS())
 end
 
 @inline function _mye_current_piece!(::_MES.CIC, flag, I, cell, a, b, duration, charge, jy, jz, n)
@@ -181,6 +253,44 @@ end
     return nothing
 end
 
+@inline function _mye_current_piece!(::_MES.PCS, flag, I, cell, a, b, duration, charge, jy, jz, n)
+    _mes_zero(duration) && return nothing
+    sweep, swept = _mes_add(b, -a)
+    longitudinal, okx = _mes_mul(charge, sweep)
+    transverse_y, oky = _mes_mul(jy, duration)
+    transverse_z, okz = _mes_mul(jz, duration)
+    if !(swept && okx && oky && okz)
+        _mes_mark!(flag)
+        return nothing
+    end
+    _mes_zero(longitudinal) && _mes_zero(transverse_y) && _mes_zero(transverse_z) && return nothing
+    nodal, staggered, weights_ok = _dyee_pcs_path_means(a, b, _mes_add, _mes_mul)
+    if !weights_ok
+        _mes_mark!(flag)
+        return nothing
+    end
+    nodes = _mye_pcs_nodes(cell, n)
+    for k = 1:3
+        x, valid = _mes_mul(longitudinal, staggered[k])
+        if !valid
+            _mes_mark!(flag)
+            return nothing
+        end
+        _mes_scatter!(flag, I[1], nodes[k], x)
+    end
+    for k = 1:4
+        y, yok = _mes_mul(transverse_y, nodal[k])
+        z, zok = _mes_mul(transverse_z, nodal[k])
+        if !(yok && zok)
+            _mes_mark!(flag)
+            return nothing
+        end
+        _mes_scatter!(flag, I[2], nodes[k], y)
+        _mes_scatter!(flag, I[3], nodes[k], z)
+    end
+    return nothing
+end
+
 @inline function _mye_path_chart(::_MES.CIC, old, wrapped, winding, displacement, dx, n)
     left, f0, ok0 = _mes_location(old, dx, n)
     right, f1, ok1 = _mes_location(wrapped, dx, n)
@@ -192,8 +302,16 @@ end
 @inline _mye_path_chart(::_MES.TSC, old, wrapped, winding, displacement, dx, n) =
     _mes_tsc_path_chart(old, wrapped, winding, displacement, dx, n)
 
+@inline function _mye_path_chart(::_MES.PCS, old, wrapped, winding, displacement, dx, n)
+    left, right, f0, f1, crossing, located =
+        _mye_path_chart(_MES.CIC(), old, wrapped, winding, displacement, dx, n)
+    admitted = located && _dyee_pcs_path_admitted(crossing, f0, f1, displacement)
+    return left, right, f0, f1, crossing, admitted
+end
+
 @inline _mye_chart_ends(::_MES.CIC, crossing) = crossing > 0 ? (1.0f0, 0.0f0) : (0.0f0, 1.0f0)
 @inline _mye_chart_ends(::_MES.TSC, crossing) = crossing > 0 ? (0.5f0, -0.5f0) : (-0.5f0, 0.5f0)
+@inline _mye_chart_ends(::_MES.PCS, crossing) = _mye_chart_ends(_MES.CIC(), crossing)
 
 function _mye_drift!(flag, count, xnew, I, x, v, weight, q, h, L, dx, n, shape = _MES.CIC())
     p = _mes_index()
@@ -253,6 +371,10 @@ end
 
 function _mye_tsc_drift!(flag, count, xnew, I, x, v, weight, q, h, L, dx, n)
     return _mye_drift!(flag, count, xnew, I, x, v, weight, q, h, L, dx, n, _MES.TSC())
+end
+
+function _mye_pcs_drift!(flag, count, xnew, I, x, v, weight, q, h, L, dx, n)
+    return _mye_drift!(flag, count, xnew, I, x, v, weight, q, h, L, dx, n, _MES.PCS())
 end
 
 function _mye_electric!(flag, count, out, E, B, impulse, coefficient)

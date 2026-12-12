@@ -15,6 +15,7 @@ const _MYE_CHECKPOINT_KEYS = (
 
 _mye_schema(::_MES.CIC) = 1
 _mye_schema(::_MES.TSC) = 2
+_mye_schema(::_MES.PCS) = 3
 
 function _mye_validate_host_fields(f, n)
     _mvm_checkpoint_record(f, (:E, :B, :rho); owner = _MYE_CONTEXT)
@@ -198,7 +199,8 @@ function _MES.metal_yee_em_host_diagnostics(st::_ResidentMetalYeeEM)
         last_particle_work_residual = delta_kinetic - work,
         last_total_energy_change = delta_field + delta_kinetic,
     )
-    return st.shape isa _MES.TSC ? (; result..., shape = _mes_shape_tag(st.shape)) : result
+    st.shape isa _MES.CIC && return result
+    return (; result..., shape = _mye_shape_tag(st.shape))
 end
 
 function _mye_restore_locked!(st, s)
@@ -235,6 +237,12 @@ function _mye_restore_locked!(st, s)
             replay = st.candidate.E[1]
             _mye_initial_Ex!(st, replay, fields.rho)
             _mes_launch!(st, _mes_check_field_phase!, n, fields.E[1], replay)
+        elseif st.shape isa _MES.PCS
+            replay = st.candidate
+            _mye_field_step!(st, replay, impulse, previous)
+            for (accepted, candidate) in zip((fields.E..., fields.B...), (replay.E..., replay.B...))
+                _mes_launch!(st, _mes_check_field_phase!, n, accepted, candidate)
+            end
         end
         _mes_ready!(st, "restored synchronized phase"; owner = _MYE_CONTEXT)
         binding = _MESBinding[_mes_binding(p) for p in particles]

@@ -1,6 +1,13 @@
 @inline _cye_next(i, n) = i == n ? 1 : i + 1
 @inline _cye_previous(i, n) = i == 1 ? n : i - 1
 
+include("../device_yee_pcs.jl")
+
+@inline function _cye_sum(a, b)
+    value = CUDA.add_rn(a, b)
+    return value, _ch_supported(value) && (!_ch_zero(value) || a == -b)
+end
+
 @inline function _cye_product(a, b)
     value = CUDA.mul_rn(a, b)
     valid = _ch_supported(value) && !_CH._deposition_product_lost(a, b, value)
@@ -15,6 +22,7 @@ end
 end
 
 @inline _cye_location(::_CH.CIC, x, L, dx, n) = _cye_location(x, L, dx, n)
+@inline _cye_location(::_CH.PCS, x, L, dx, n) = _cye_location(x, L, dx, n)
 
 @inline function _cye_location(::_CH.TSC, x, L, dx, n)
     s, center, valid = _ch_tsc_chart(x, L, dx, n)
@@ -65,6 +73,34 @@ end
     by, okby = _cye_weighted_gather(B[2], faces, face_weights)
     bz, okbz = _cye_weighted_gather(B[3], faces, face_weights)
     @inbounds return (ex, ey, ez), (B[1][i], by, bz), okx && oky && okz && okby && okbz
+end
+
+@inline function _cye_pcs_nodes(cell, n)
+    i = _CH._wrapped_cell(cell - 1, n)
+    j = _cye_next(i, n)
+    k = _cye_next(j, n)
+    return (i, j, k, _cye_next(k, n))
+end
+
+@inline function _cye_gather_fields(::_CH.PCS, E, B, cell, f, n)
+    nodal, staggered, resolved = _dyee_pcs_weights(f, _cye_sum, _cye_product)
+    nodes = _cye_pcs_nodes(cell, n)
+    faces = (nodes[1], nodes[2], nodes[3])
+    ex, okx = _cye_weighted_gather(E[1], faces, staggered)
+    ey, oky = _cye_weighted_gather(E[2], nodes, nodal)
+    ez, okz = _cye_weighted_gather(E[3], nodes, nodal)
+    by, okby = _cye_weighted_gather(B[2], faces, staggered)
+    bz, okbz = _cye_weighted_gather(B[3], faces, staggered)
+    @inbounds return (ex, ey, ez), (B[1][nodes[2]], by, bz), resolved && okx && oky && okz && okby && okbz
+end
+
+function _cye_pcs_locations!(status, x, L, dx, n, count)
+    p = _ch_index()
+    if p <= count
+        @inbounds _, _, valid = _cye_location(_CH.PCS(), x[p], L, dx, n)
+        valid || _ch_flag!(status, 3, p, 0)
+    end
+    return nothing
 end
 
 function _cye_gather!(status, Ep, Bp, E, B, x, L, dx, n, shape, count)
@@ -127,6 +163,19 @@ end
     nodes = (_cye_previous(i, n), i, _cye_next(i, n))
     @inbounds for k = 1:3
         value, valid = _cye_product(density, weights[k])
+        valid || return false
+        !_ch_zero(value) && CUDA.atomic_add!(pointer(rho, nodes[k]), value)
+    end
+    return true
+end
+
+@inline function _cye_charge!(::_CH.PCS, rho, cell, f, density, n)
+    _ch_zero(density) && return true
+    nodal, _, resolved = _dyee_pcs_weights(f, _cye_sum, _cye_product)
+    resolved || return false
+    nodes = _cye_pcs_nodes(cell, n)
+    @inbounds for k = 1:4
+        value, valid = _cye_product(density, nodal[k])
         valid || return false
         !_ch_zero(value) && CUDA.atomic_add!(pointer(rho, nodes[k]), value)
     end
@@ -217,7 +266,35 @@ end
     return true
 end
 
+@inline function _cye_trajectory_piece!(::_CH.PCS, I, cell, a, b, fraction, q, load_y, load_z, n)
+    _ch_zero(fraction) && return true
+    sweep, swept = _cye_sum(b, -a)
+    longitudinal, okx = _cye_product(q, sweep)
+    transverse_y, oky = _cye_product(load_y, fraction)
+    transverse_z, okz = _cye_product(load_z, fraction)
+    swept && okx && oky && okz || return false
+    _ch_zero(longitudinal) && _ch_zero(transverse_y) && _ch_zero(transverse_z) && return true
+    nodal, staggered, weights_ok = _dyee_pcs_path_means(a, b, _cye_sum, _cye_product)
+    weights_ok || return false
+    nodes = _cye_pcs_nodes(cell, n)
+    @inbounds for k = 1:3
+        x, valid = _cye_product(longitudinal, staggered[k])
+        valid || return false
+        !_ch_zero(x) && CUDA.atomic_add!(pointer(I[1], nodes[k]), x)
+    end
+    @inbounds for k = 1:4
+        y, yok = _cye_product(transverse_y, nodal[k])
+        z, zok = _cye_product(transverse_z, nodal[k])
+        yok && zok || return false
+        !_ch_zero(y) && CUDA.atomic_add!(pointer(I[2], nodes[k]), y)
+        !_ch_zero(z) && CUDA.atomic_add!(pointer(I[3], nodes[k]), z)
+    end
+    return true
+end
+
 @inline _cye_crossing(::_CH.CIC, crossed, a, b, distance) = -1 <= crossed <= 1
+@inline _cye_crossing(::_CH.PCS, crossed, a, b, distance) =
+    _dyee_pcs_path_admitted(crossed, a, b, distance)
 
 @inline function _cye_crossing(::_CH.TSC, crossed, a, b, distance)
     if crossed == 0
@@ -227,6 +304,7 @@ end
 end
 
 @inline _cye_chart_boundary(::_CH.CIC, crossed) = crossed > 0 ? (1.0, 0.0) : (0.0, 1.0)
+@inline _cye_chart_boundary(::_CH.PCS, crossed) = _cye_chart_boundary(_CH.CIC(), crossed)
 @inline _cye_chart_boundary(::_CH.TSC, crossed) = crossed > 0 ? (0.5, -0.5) : (-0.5, 0.5)
 
 @inline function _cye_wrap(endpoint, L)

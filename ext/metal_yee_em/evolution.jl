@@ -1,5 +1,6 @@
 const _MYE_CONTEXT = "Metal Yee electromagnetic PIC"
 const _MYEVector = NTuple{3,_MESF}
+const _MYEShape = Union{_MES.CIC,_MES.TSC,_MES.PCS}
 
 struct _MetalYeeEMFields
     E::_MYEVector
@@ -12,7 +13,7 @@ struct _MetalYeeEMMotion
     v::_MYEVector
 end
 
-mutable struct _ResidentMetalYeeEM{C,D,P,S<:_MESShape} <: _MES.MetalYeeEMStepper
+mutable struct _ResidentMetalYeeEM{C,D,P,S<:_MYEShape} <: _MES.MetalYeeEMStepper
     const configuration::C
     const shape::S
     const device::D
@@ -41,9 +42,14 @@ _mye_motion(n) = _MetalYeeEMMotion(_mes_float(n), _mye_vector(n))
 _mye_arrays(f::_MetalYeeEMFields) = (f.E..., f.B..., f.rho)
 
 _mye_shape_kernels(::_MES.CIC) =
-    (locations = _mye_locations!, kick = _mye_kick!, drift = _mye_drift!)
+    (locations = _mye_locations!, kick = _mye_kick!, drift = _mye_drift!, charge = _mes_charge!)
 _mye_shape_kernels(::_MES.TSC) =
-    (locations = _mye_tsc_locations!, kick = _mye_tsc_kick!, drift = _mye_tsc_drift!)
+    (locations = _mye_tsc_locations!, kick = _mye_tsc_kick!, drift = _mye_tsc_drift!, charge = _mes_tsc_charge!)
+_mye_shape_kernels(::_MES.PCS) =
+    (locations = _mye_pcs_locations!, kick = _mye_pcs_kick!, drift = _mye_pcs_drift!, charge = _mye_pcs_charge!)
+
+_mye_shape_tag(shape::_MES.TSC) = _mes_shape_tag(shape)
+_mye_shape_tag(::_MES.PCS) = :nodal_pcs_face_quadratic
 
 function _mye_signed(value, name)
     rounded = Float32(value)
@@ -134,7 +140,7 @@ end
 Create an initialized, resident periodic Float32 electromagnetic PIC state.
 Supply ordered private Metal particle populations, optional transverse
 `(Ey, Ez)` and `(By, Bz)` seed pairs, and a constant longitudinal `Bx`.
-Choose `CIC()` or `TSC()` for nodal charge and the corresponding staggered
+Choose `CIC()`, `TSC()` or `PCS()` for nodal charge and the corresponding staggered
 field gathers and trajectory currents. The initial longitudinal electric
 field is derived by the device Gauss solve. See
 `docs/METAL_YEE_ELECTROMAGNETIC.md`.
@@ -151,8 +157,9 @@ function _MES.metal_yee_em_stepper(
     E = nothing,
     B = nothing,
 )
+    only(g.periodic) || throw(ArgumentError("$_MYE_CONTEXT requires a periodic Yee grid"))
     base = _mvm_configuration(g, dt, c)
-    shape isa _MESShape || throw(ArgumentError("$_MYE_CONTEXT supports CIC() or TSC()"))
+    shape isa _MYEShape || throw(ArgumentError("$_MYE_CONTEXT supports CIC(), TSC() or PCS()"))
     n, dx, h = only(base.n), only(base.dx), base.dt
     _mvm_parameter("half-cell width", dx / 2.0f0)
     !isempty(species) &&
@@ -184,7 +191,15 @@ function _MES.metal_yee_em_stepper(
             common,
             (
                 coupling = :tsc_transverse_and_compatible_longitudinal_segment_impulse,
-                shape = _mes_shape_tag(shape),
+                shape = _mye_shape_tag(shape),
+            ),
+        )
+    elseif shape isa _MES.PCS
+        merge(
+            common,
+            (
+                coupling = :pcs_transverse_and_compatible_longitudinal_segment_impulse,
+                shape = _mye_shape_tag(shape),
             ),
         )
     else
@@ -232,7 +247,7 @@ function _mye_charge!(st, rho, positions)
     cfg = st.configuration
     n, dx = only(cfg.n), only(cfg.dx)
     fill!(rho, cfg.background_charge)
-    charge = _mes_shape_kernels(st.shape).charge
+    charge = _mye_shape_kernels(st.shape).charge
     for (ps, x) in zip(st.species, positions)
         _mes_zero(ps.q) && continue
         _mes_launch!(st, charge, length(x), rho, x, ps.weight, ps.q, dx, n)
@@ -280,12 +295,12 @@ function _mye_kick!(st, out, v, x, fields, i)
     return nothing
 end
 
-function _mye_field_step!(st, trial, impulse)
+function _mye_field_step!(st, trial, impulse, old = st.fields)
     cfg = st.configuration
-    n, old = only(cfg.n), st.fields
-    _mes_launch!(st, _mvm_magnetic!, n, trial.B, old.B, (old.E[2], old.E[3]), cfg.alpha)
+    n = only(cfg.n)
+    _mes_launch!(st, _mvm_magnetic!, n, trial.B, old.B, (old.E[2], old.E[3]), cfg.alpha, n)
     _mes_launch!(st, _mye_electric!, n, trial.E, old.E, trial.B, impulse, cfg.beta)
-    _mes_launch!(st, _mvm_magnetic!, n, trial.B, trial.B, (trial.E[2], trial.E[3]), cfg.alpha)
+    _mes_launch!(st, _mvm_magnetic!, n, trial.B, trial.B, (trial.E[2], trial.E[3]), cfg.alpha, n)
     return nothing
 end
 

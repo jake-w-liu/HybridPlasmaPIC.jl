@@ -3,8 +3,8 @@
 `cuda_yee_em_stepper` couples nonrelativistic kinetic particles to
 self-consistent Maxwell fields on a single NVIDIA device. It supports
 periodic D1/3V Float64, signed mobile species, a fixed uniform background
-charge, and either nodal CIC with constant face weights or nodal TSC
-with linear face weights. Electric and magnetic fields
+charge, and nodal CIC, TSC or PCS with constant, linear or quadratic
+face weights, respectively. Electric and magnetic fields
 and all particle positions and velocities share integer time at completed
 boundaries. The normalized units have `ε₀ = 1` and `μ₀ = 1/c²`.
 
@@ -31,8 +31,8 @@ The example sets a small transverse current. The factory also accepts a
 fixed ordered vector of populations. Each population can be empty and the
 owner list must be nonempty. Original q/m, order, timestep, grid and wave
 speed are fixed. The default `shape=CIC()` is immutable. Pass
-`shape=TSC()` when constructing a state to select the quadratic nodal
-cloud and its matching staggered face coupling.
+`shape=TSC()` for a quadratic nodal cloud or `shape=PCS()` for a cubic
+nodal cloud with its corresponding staggered face coupling.
 
 ## Stagger and charge conservation
 
@@ -93,6 +93,32 @@ applies in exact arithmetic, including periodic seams and coincident
 wrapped stencil entries on a two-node grid. Native coordinate rounding,
 products and accumulation determine the measured Float64 residuals.
 
+### PCS trajectory coupling
+
+For a particle in the floor cell `i`, use its local fraction `f` and
+`l=1-f`. The four weights on nodes `i-1, i, i+1, i+2` and the three
+weights on faces `i-1, i, i+1` are
+
+```text
+S = (l³, 1+3l(1+fl), 1+3f(1+fl), f³) / 6
+F = (l²/2, 1/2+fl, f²/2)
+```
+
+Charge and the transverse electric gathers use `S`. The longitudinal
+electric and transverse magnetic gathers use `F`. The derivative of a
+node weight is its preceding face weight minus its following face weight.
+On each represented piece the longitudinal impulse uses the signed sweep
+times the mean face weights. The transverse impulses use the elapsed
+piece fraction times the mean node weights. Each mean uses the normalized
+Simpson rule on the two endpoints and midpoint, which is exact for these
+polynomials in exact arithmetic.
+
+The floor chart splits a crossing at the intervening node, including at
+the periodic seam. The limiting nodal and face weights match the adjacent
+chart after wrapping. Coincident stencil entries on a small grid both
+contribute. The represented path keeps the drift orientation. Native
+rounding and atomic order contribute to the measured continuity residual.
+
 ## Initialization and coupled step
 
 Supply finite optional device `E` and `B` tuples. Longitudinal `Bx` must be
@@ -118,8 +144,8 @@ publishes no fields, particle phase, impulse or clock.
 The kernel requires strict `h*c/dx < 1`, finite native coefficients
 and signed normal or zero charge, and strictly less than half a cell
 of physical displacement along each accepted drift. A represented path
-can cross at most one checked cell interface for CIC or one checked
-nearest-node chart interface for TSC. The represented TSC path must
+can cross at most one checked cell interface for CIC or PCS or one checked
+nearest-node chart interface for TSC. Represented TSC and PCS paths must
 follow the drift direction. These conditions limit the supported native
 integrator and do not guarantee nonlinear stability
 or resolve relativistic motion. Unsupported range or Boris native
@@ -152,10 +178,10 @@ total physical energy change are reported independently. The method
 uses explicit splitting and finite arithmetic and does not enforce
 discrete physical energy conservation.
 
-Raw checkpoints and checksummed archives use schema 1 for CIC and
-schema 2 for TSC, with the selected shape bound in the immutable
-configuration. A restore must target the same shape. TSC diagnostics
-also report `shape = :nodal_tsc_face_linear`. Both schemas store signed
+Raw checkpoints and checksummed archives use schemas 1, 2 and 3 for
+CIC, TSC and PCS. A restore must target the shape bound in the immutable
+configuration. TSC and PCS diagnostics report `shape = :nodal_tsc_face_linear`
+and `shape = :nodal_pcs_face_quadratic`, respectively. Records store signed
 population configuration and provenance, current fields and particles,
 prior fields and velocities, actual input impulse,
 staggered bootstrap metadata and fixed integer clock. Changed-count
@@ -163,7 +189,8 @@ restore prepares complete ordinary DeviceMemory replacements on the
 bound device before publication. The decoder checks the clock and replays
 both magnetic half-steps and all three electric components from the prior
 accepted fields and stored impulse. It restores the accepted physical
-fields and velocities as stored. After a successful step or restore, refetch
+fields and velocities as stored. PCS restore also admits the saved particle
+positions to the native floor chart. After a successful step or restore, refetch
 the arrays from the state and populations because former published
 buffers can serve as new scratch. Write access to those arrays during
 state operations is outside the exclusive-use contract.

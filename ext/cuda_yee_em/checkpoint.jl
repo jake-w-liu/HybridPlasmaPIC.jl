@@ -79,6 +79,7 @@ end
 
 _cye_schema(::_CH.CIC) = 1
 _cye_schema(::_CH.TSC) = 2
+_cye_schema(::_CH.PCS) = 3
 
 function _cye_host_state(s, st)
     _ch_keys(s, _CYE_PAYLOAD_KEYS)
@@ -293,6 +294,15 @@ function _cye_restore!(st, species, saved)
         end
         _ch_independent(arrays)
         _ces_particle_values(st, restored)
+        if st.shape isa _CH.PCS
+            for ps in restored
+                x = only(ps.x)
+                _ch_launch!(
+                    st, "restored Yee EM PCS chart", _cye_pcs_locations!, length(x),
+                    x, only(st.g.L), only(st.g.dx), only(st.g.n),
+                )
+            end
+        end
         _cye_field_values(st, fields)
         _cye_field_values(st, previous)
         n = only(st.g.n)

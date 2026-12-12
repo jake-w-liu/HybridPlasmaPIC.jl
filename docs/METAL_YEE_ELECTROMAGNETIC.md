@@ -28,7 +28,7 @@ metal_yee_em_stepper(g::YeeGrid{1,Float32}, species; dt, c=1, shape=CIC(),
   private Metal Float32 vectors; omitted pairs are zero). The constructor
   copies them.
 - `Bx` is a fixed uniform axial field.
-- `shape` is `CIC()` or `TSC()`.
+- `shape` is `CIC()`, `TSC()` or `PCS()`.
 - `background_charge` is a uniform charge that carries no current.
 - `mean_electric_x` sets the uniform part of the initial `Ex`.
 
@@ -69,6 +69,17 @@ on an outer node is `(a² + ab + b²)/6` times the duration fraction, where `a`,
 `b` are that node's face weights at the segment ends; the centre node takes
 the remainder.
 
+**PCS.** The floor chart has four cubic node weights and three quadratic
+face weights. Charge and transverse electric gathers use the node weights.
+Longitudinal electric and transverse magnetic gathers use the face weights.
+Each node derivative is its preceding face weight minus its following
+face weight. The normalized Simpson rule integrates both sets of
+polynomials exactly within a chart in exact arithmetic. Longitudinal
+impulses use the signed sweep and transverse impulses use the piece
+duration fraction. The two chart representations match at a shared node,
+including the periodic seam. The formulas are shared with the
+[CUDA PCS coupling](CUDA_YEE_ELECTROMAGNETIC.md#pcs-trajectory-coupling).
+
 ## Field advance
 
 The initial `Ex` comes from a device Gauss solve with the mean charge removed,
@@ -93,15 +104,17 @@ fields, velocities and impulses. It reports `kinetic_energy`, `field_energy`,
 mean of old and new `E`), and the work residuals `last_field_work_residual`,
 `last_modified_field_work_residual` and `last_particle_work_residual`. The
 modified-field residual checks the exact discrete Yee work identity; the step
-does not project energy. With TSC the result also carries the shape tag.
+does not project energy. TSC and PCS diagnostics also carry the shape tag.
 `metal_yee_em_host_snapshot(st)` copies the state to the host.
 
 `save_checkpoint`/`load_checkpoint!` and `archive_run`/`load_archive!` use
-integrator `:metal_yee_em_d1`, schema 1 for CIC and 2 for TSC. A restore needs
+integrator `:metal_yee_em_d1`, with schemas 1, 2 and 3 for CIC, TSC and PCS. A restore needs
 the same grid, `dt`, `c`, `background_charge`, `mean_electric_x`, `Bx`,
 species order and factors, and shape; population sizes may differ. It
 validates the fields, checks the initial `Ex` against a Gauss replay and
-replays the clock before publishing. `init!(st)` instead restarts the clock
+replays the clock before publishing. For a stepped PCS record, the device
+also replays the Maxwell update from the saved prior fields and last impulse.
+`init!(st)` restarts the clock
 and rebuilds `Ex` from the current particles, keeping the transverse fields.
 
 The `test/` suite has no runtime test of this model; it needs a Metal device.

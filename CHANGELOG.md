@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Pair cubic nodal charge with quadratic face currents in resident CUDA and
+  Metal periodic Yee EM. Schema 3 binds PCS. Both Metal magnetic half
+  steps now supply the periodic node count required by the field kernel.
+
 - Add a transversely sheared periodic guide to collisionless kinetic
   gyrokinetics. Use both field gradients in the ring force and pair
   the local polarization rows with their transpose. Schema 26 rechecks

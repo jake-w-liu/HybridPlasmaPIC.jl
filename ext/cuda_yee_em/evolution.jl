@@ -114,6 +114,7 @@ end
 
 _cye_shape_tag(::_CH.CIC) = :nodal_cic_face_top_hat
 _cye_shape_tag(::_CH.TSC) = :nodal_tsc_face_linear
+_cye_shape_tag(::_CH.PCS) = :nodal_pcs_face_quadratic
 
 function _cye_configuration(g, h, c, background, mean, factors, magnetic, electric, shape)
     return (
@@ -146,8 +147,8 @@ end
                         mean_electric_x=0, E=nothing, B=nothing, shape=CIC())
 
 Create a resident periodic D1/3V Float64 electromagnetic Yee PIC state.
-Select nodal CIC with constant face weights or nodal TSC with linear face
-weights. Both options use matched trajectory currents and synchronized
+Select nodal CIC, TSC or PCS with degree-lowered face
+weights. Each shape uses matched trajectory currents and synchronized
 nonrelativistic Boris and Yee stages. See
 `docs/CUDA_YEE_ELECTROMAGNETIC.md` for the numerical and phase contract.
 """
@@ -163,8 +164,8 @@ function _CH.cuda_yee_em_stepper(
     B = nothing,
     shape = _CH.CIC(),
 )
-    shape isa Union{_CH.CIC,_CH.TSC} ||
-        throw(ArgumentError("CUDA Yee EM requires CIC() or TSC() particle shape"))
+    shape isa Union{_CH.CIC,_CH.TSC,_CH.PCS} ||
+        throw(ArgumentError("CUDA Yee EM requires CIC(), TSC() or PCS() particle shape"))
     Sys.WORD_SIZE == 64 || throw(ArgumentError("CUDA Yee EM requires a 64-bit host"))
     length(n) == length(L) == 1 && n[1] isa Integer && L[1] isa Float64 ||
         throw(ArgumentError("CUDA Yee EM needs one integer cell count and Float64 length"))
