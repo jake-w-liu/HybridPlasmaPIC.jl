@@ -95,17 +95,7 @@ function _amr_maxwell_levels(field, maximum_substeps)
     end
 end
 
-function AdaptiveMaxwellMultirate(
-    topology::AdaptiveYeeTopology{T};
-    dt::Real,
-    c = 1,
-    permittivity = nothing,
-    permeability = nothing,
-    max_substeps = 1024,
-    sourced::Bool = false,
-) where {T}
-    limit = _require_positive_intlike("adaptive Maxwell max_substeps", max_substeps)
-    field = AdaptiveMaxwellVacuum(topology; c, permittivity, permeability)
+function _amr_maxwell_schedule(field::AdaptiveMaxwellVacuum{T}, dt, limit) where {T}
     levels = _amr_maxwell_levels(field, limit)
     h = _require_finite_positive_real("adaptive Maxwell macro duration", dt, T)
     exact = _exact_rational(h)
@@ -117,6 +107,21 @@ function AdaptiveMaxwellMultirate(
         exact^2 * band.frequency_bound < 4 * big(band.subdivisions)^2 ||
             throw(ArgumentError("Maxwell kick interval exceeds the bound at level $(band.level)"))
     end
+    return levels, h, fast, substeps
+end
+
+function AdaptiveMaxwellMultirate(
+    topology::AdaptiveYeeTopology{T};
+    dt::Real,
+    c = 1,
+    permittivity = nothing,
+    permeability = nothing,
+    max_substeps = 1024,
+    sourced::Bool = false,
+) where {T}
+    limit = _require_positive_intlike("adaptive Maxwell max_substeps", max_substeps)
+    field = AdaptiveMaxwellVacuum(topology; c, permittivity, permeability)
+    levels, h, fast, substeps = _amr_maxwell_schedule(field, dt, limit)
     z = zero(_CompositeQ)
     source = if sourced
         _AdaptiveMaxwellMultirateSource(fill(z, length(field.topology.vertices)), nothing, z, z)

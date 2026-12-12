@@ -31,7 +31,8 @@ AdaptiveYeeEMPIC(coupling, species; c=1, background_density=0,
                  electric=nothing, magnetic=nothing, particle_boundary=:reject,
                  max_wall_contacts=4096, normal_restitution=((1, 1), (1, 1), (1, 1)),
                  wall_temperature=nothing, wall_seed=nothing, wall_velocity=nothing,
-                 thermal_inflow=nothing, wall_laws=nothing, collector_faces=nothing)
+                 thermal_inflow=nothing, wall_laws=nothing, collector_faces=nothing,
+                 multirate_dt=nothing, max_multirate_substeps=1024)
 ```
 
 By default the initial electric field solves bulk Gauss for the particle
@@ -188,6 +189,46 @@ per-interval work and wall events under `inner`.
 
 All leaves share one interval. Per-leaf time steps and regridding inside a
 batch are not supported.
+
+## Dyadic Maxwell evolution with fine-clock particles
+
+Set `multirate_dt` to a fixed positive macro duration and call
+`step!(model, multirate_dt)`. The hierarchy determines the fastest interval as
+the macro duration divided by two to the power of the level span. It must
+divide exactly in field precision and lie below `maxwell_cfl(model)`. Each
+magnetic Hodge band also checks its own interval bound. The optional
+`max_multirate_substeps` caps the number of fine intervals.
+
+Every particle advances on the finest clock. Each interval gathers its
+opening electric and magnetic field for the first Boris half-kick, drifts
+and deposits its own Whitney current and endpoint charges. The field takes
+half that integrated current in each of two displacement kicks. Between
+them it applies the magnetic Hodge kicks due on each level and one common
+Faraday drift. The closing Boris half-kick gathers the resulting electric
+and magnetic fields. Internal fine boundaries share the exact field candidate,
+and the final half-kick uses the represented macro endpoint that the next
+step sees. For zero current this field schedule implements the same
+[dyadic vacuum split](ADAPTIVE_MAXWELL_VACUUM.md#level-dependent-time-stepping).
+
+Each fine path checks exact nodal continuity, and each field interval checks
+the corresponding bulk electric Gauss change and magnetic divergence.
+Fields round once at the macro boundary. Charge, fields, particles and work
+publish together only after every fine interval succeeds. A zero-duration
+call validates the current state and leaves its history intact.
+
+Diagnostics report macro `step`, `finest_step`, `finest_dt`, level interval
+counts, and `last_intervals` with the signed current work and particle kinetic
+change for every fine interval. The field accounts each half-current kick
+using the electric field averaged across that kick. The exact particle
+kinetic change may differ from current work. `particle_work_defect`,
+`last_splitting_work` and `last_roundoff_work` sum to
+`last_total_energy_defect` for the physical field and particle energies.
+
+This mode admits fixed hierarchies with periodic flight and strictly interior
+PEC trajectories (`particle_boundary=:reject`), and zero conductivity.
+Regrid, wall interactions, emissions and extra global substeps belong to
+the single-rate field method. Convergence, interface transmission and
+whole-step cost still require numerical qualification.
 
 ## Specular PEC particle contacts
 
@@ -424,6 +465,7 @@ The schema is chosen from the configuration; the first matching row wins.
 
 | Schema | Used when |
 |---|---|
+| 20 | `multirate_dt` is set |
 | 19 | `collector_faces` is set (wraps the state below) |
 | 13 | Nonzero `conductivity` (wraps the state below) |
 | 18 | `:mixed` |
@@ -446,6 +488,13 @@ Restore also accepts schema 9 for plain open boundaries and schema 10 for
 scalar, full-face thermal inflow. Those schemas use the earlier mover and
 require emission history without a terminal first-flight capture. Current
 writers use schemas 11 and 12 for those configurations.
+
+Schema 20 binds the configured fixed hierarchy, material coefficients and
+dyadic clock. It stores the latest macro opening fields and particles.
+Restore recomputes every fine trajectory, current and magnetic Hodge
+interval, and checks final fields, particle records, charge, and individual
+work receipts before publication. The raw and archive routes use the same
+replay.
 
 Schemas 3 and above record the mesh ledger, so a destination with
 different refinements can rebuild the saved hierarchy on the same base and

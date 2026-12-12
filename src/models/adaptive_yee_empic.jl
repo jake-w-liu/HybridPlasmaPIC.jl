@@ -206,13 +206,46 @@ struct _AdaptiveYeeOhmicRemesh
     _AdaptiveYeeOhmicRemesh(physical::NamedTuple, meshes::Vector{Tuple}) = new(physical, meshes)
 end
 
+const _AdaptiveYeeMultirateInterval = @NamedTuple{
+    current_work::_CompositeQ,
+    kinetic_change::_CompositeQ,
+}
+
+const _AdaptiveYeeMultirateLedger = @NamedTuple{
+    splitting::_CompositeQ,
+    rounding::_CompositeQ,
+    current::_CompositeQ,
+}
+
+struct _AdaptiveYeeMultirateOpening{T<:Union{Float32,Float64}}
+    electric::Vector{T}
+    magnetic::Vector{T}
+    particles::Vector{_ElectrostaticHostParticle{3,T}}
+    intervals::Vector{_AdaptiveYeeMultirateInterval}
+    work::_AdaptiveMaxwellMultirateWork
+    ledger::_AdaptiveYeeMultirateLedger
+end
+
+mutable struct _AdaptiveYeeMultirate{T<:Union{Float32,Float64}}
+    const levels::Vector{_AdaptiveMaxwellLevel}
+    const dt::T
+    const fast_dt::T
+    const substeps::Int
+    initial_energy::_CompositeQ
+    splitting_work::_CompositeQ
+    rounding_work::_CompositeQ
+    current_work::_CompositeQ
+    latest::Union{Nothing,_AdaptiveYeeMultirateOpening{T}}
+end
+
 """
     AdaptiveYeeEMPIC(coupling, species; c=1, background_density=0,
                     permittivity=nothing, permeability=nothing, conductivity=nothing,
                     electric=nothing, magnetic=nothing, particle_boundary=:reject,
                     max_wall_contacts=4096, normal_restitution=((1, 1), (1, 1), (1, 1)),
                     wall_temperature=nothing, wall_seed=nothing, wall_velocity=nothing,
-                    thermal_inflow=nothing, wall_laws=nothing, collector_faces=nothing)
+                    thermal_inflow=nothing, wall_laws=nothing, collector_faces=nothing,
+                    multirate_dt=nothing, max_multirate_substeps=1024)
 
 Own a CPU 3D3V nonrelativistic particle and electromagnetic state on an
 adaptive Yee hierarchy. Positive relative permittivity and permeability take
@@ -245,6 +278,9 @@ rectangle in ascending Cartesian tangential-axis order. The exact supplied
 count uses the source area and launches as one cohort at each inner opening.
 The contact budget counts faces per step.
 The field and particles commit at one synchronized phase that admits `regrid!`.
+Set `multirate_dt` to use fine-interval particle trajectories and a dyadic
+leaf-level Maxwell split on a fixed hierarchy with `:reject` particle boundaries
+and zero conductivity.
 """
 mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
     coupling::AdaptiveYeeCoupling{T}
@@ -274,6 +310,7 @@ mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
     _last_subcycle::Union{Nothing,_AdaptiveYeeSubcycleReport{T}}
     _ohmic_remesh::Union{Nothing,_AdaptiveYeeOhmicRemesh}
     _subcycle_stage::Union{Nothing,Vector{_ElectrostaticHostParticle{3,T}}}
+    const _multirate::Union{Nothing,_AdaptiveYeeMultirate{T}}
     const _busy::Threads.Atomic{Bool}
 
     function AdaptiveYeeEMPIC(
@@ -295,6 +332,8 @@ mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
         thermal_inflow = nothing,
         wall_laws = nothing,
         collector_faces = nothing,
+        multirate_dt = nothing,
+        max_multirate_substeps::Integer = 1024,
     ) where {T,R}
         isfinite(background_density) ||
             throw(ArgumentError("adaptive EMPIC background density must be finite"))
@@ -359,9 +398,13 @@ mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
         else
             _AdaptiveYeeWallEvent{T}[]
         end
+        sourced = AdaptiveMaxwellSourced(coupling.topology; c, permittivity, permeability, conductivity)
+        multirate = _aep_multirate_configuration(
+            sourced, particle_boundary, multirate_dt, max_multirate_substeps,
+        )
         model = new{T}(
             coupling,
-            AdaptiveMaxwellSourced(coupling.topology; c, permittivity, permeability, conductivity),
+            sourced,
             density,
             _aep_background(coupling, density),
             particle_boundary,
@@ -387,6 +430,7 @@ mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
             nothing,
             nothing,
             nothing,
+            multirate,
             Threads.Atomic{Bool}(false),
         )
         return init!(model, species; electric, magnetic)
@@ -667,7 +711,9 @@ function init!(
             capture,
         )
         e, b = _aep_initial_fields(field, charge, electric, magnetic)
+        initial = _aep_multirate_initial_energy(model._multirate, field, e, b)
         _ams_initialize!(sourced, e, b, charge)
+        _aep_multirate_reset!(model._multirate, initial)
         model._particles, model._candidate = particles, candidate
         model._capture = capture
         model._emission = emission
@@ -2386,6 +2432,9 @@ function step!(
         1 <= substeps <= typemax(Int) ||
             throw(ArgumentError("adaptive EMPIC substeps must be a positive Int"))
         count = Int(substeps)
+        if model._multirate !== nothing
+            return _aep_multirate_step!(model, dt, count, emissions)
+        end
         sourced = model._sourced
         field = sourced._field
         _ams_storage(sourced)
@@ -2656,6 +2705,8 @@ new field bound.
 function regrid!(model::AdaptiveYeeEMPIC{T}, mesh::CartesianAMRHierarchy{3,T}) where {T}
     _aep_acquire(model)
     try
+        model._multirate === nothing ||
+            throw(ArgumentError("adaptive EMPIC multirate requires a fixed hierarchy"))
         return _aep_regrid_locked!(model, mesh, _aep_regrid_inputs(model))
     finally
         _aep_release(model)
@@ -2967,6 +3018,8 @@ function adapt!(
 
     _aep_acquire(model)
     try
+        model._multirate === nothing ||
+            throw(ArgumentError("adaptive EMPIC multirate requires a fixed hierarchy"))
         fields = _aep_regrid_inputs(model)
         mesh = model.coupling.mesh
         refinements =
@@ -2993,6 +3046,7 @@ end
 function adaptive_maxwell_diagnostics(model::AdaptiveYeeEMPIC)
     _aep_acquire(model)
     try
+        model._multirate === nothing || return _aep_multirate_diagnostics(model)
         field = model._sourced._field
         _aep_clock(model)
         emission, subcycle = model._emission, model._last_subcycle
@@ -3157,3 +3211,5 @@ function adaptive_maxwell_diagnostics(model::AdaptiveYeeEMPIC)
         _aep_release(model)
     end
 end
+
+include("adaptive_yee_empic_multirate.jl")

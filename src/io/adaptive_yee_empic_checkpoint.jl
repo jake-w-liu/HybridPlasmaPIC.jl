@@ -169,6 +169,7 @@ function _aep_ohmic_endpoint(sourced)
 end
 
 function _aep_checkpoint_snapshot(model)
+    model._multirate === nothing || return _aep_multirate_checkpoint(model)
     state = _aep_checkpoint_payload(model)
     if model._sourced._material !== nothing
         state = (
@@ -834,11 +835,16 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
 end
 
 function _validate_checkpoint_state(saved, model::AdaptiveYeeEMPIC)
-    _aep_checkpoint_particles(saved, model)
+    if model._multirate === nothing
+        _aep_checkpoint_particles(saved, model)
+    else
+        _aep_validate_multirate_checkpoint(saved, model)
+    end
     return nothing
 end
 
 function _aep_restore_locked!(model::AdaptiveYeeEMPIC{T}, saved) where {T}
+    model._multirate === nothing || return _aep_restore_multirate!(model, saved)
     _ams_storage(model._sourced)
     incoming = _aep_checkpoint_particles(saved, model)
     particles = _aep_copy(incoming.particles, T)
@@ -866,6 +872,8 @@ function _aep_restore_locked!(model::AdaptiveYeeEMPIC{T}, saved) where {T}
     model._ohmic_remesh = remesh
     return model
 end
+
+include("adaptive_yee_empic_multirate_checkpoint.jl")
 
 function _restore_checkpoint_state!(model::AdaptiveYeeEMPIC, saved)
     _aep_acquire(model)

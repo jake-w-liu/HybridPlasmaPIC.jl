@@ -178,6 +178,6 @@ work is positive when the current removes field energy. Diagnostics record
 this separately from splitting and rounding. Bulk electric Gauss defects
 carry through the exact update, and the endpoint conversion can round them.
 Sourced schema 2 replays the latest impulse and checks its work and endpoint
-fields. This path uses fixed topology and prescribed currents. Self-consistent
-particle currents, Ohmic materials and regridding have their own acceptance
-work.
+fields. This path uses fixed topology and prescribed currents. [Adaptive EMPIC](ADAPTIVE_YEE_EMPIC.md#dyadic-maxwell-evolution-with-fine-clock-particles)
+recomputes particle currents on each fine interval. Ohmic materials and
+regridding remain outside the multirate field update.

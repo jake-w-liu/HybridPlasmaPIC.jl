@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Couple adaptive EMPIC trajectories on each finest interval to dyadic
+  Maxwell field updates, with signed current work, Gauss checks and full
+  latest-step replay on a fixed mesh.
+
 - Allow strict event-free relativistic Yee trajectories inside a transverse
   conductive layer. Schema 28 retains the undamped opening for step replay.
 
