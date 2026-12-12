@@ -21,6 +21,7 @@ struct _MetalESMotion
 end
 
 include("velocity_bath.jl")
+include("coulomb.jl")
 
 mutable struct _ResidentMetalES{C,D,S<:_MESShape} <: _MES.MetalElectrostaticStepper
     const configuration::C
@@ -35,6 +36,7 @@ mutable struct _ResidentMetalES{C,D,S<:_MESShape} <: _MES.MetalElectrostaticStep
     previous_vx::Vector{_MESF}
     motion::Vector{_MetalESMotion}
     bath::Union{Nothing,_MetalESBath}
+    coulomb::Union{Nothing,_MetalESCoulomb}
     last_impulse::_MESF
     candidate_impulse::_MESF
     const work::_MESF
@@ -136,7 +138,8 @@ function _mes_owned(st)
         push!(arrays, previous)
         append!(arrays, _mes_arrays(motion))
     end
-    return _mes_bath_arrays!(arrays, st.bath)
+    _mes_bath_arrays!(arrays, st.bath)
+    return _mes_coulomb_arrays!(arrays, st.coulomb)
 end
 
 function _mes_storage(st, species; bound = true)
@@ -177,6 +180,7 @@ function _mes_storage(st, species; bound = true)
         end
     end
     _mes_bath_storage(st, st.counts, bound)
+    _mes_coulomb_storage(st, st.counts, bound)
     n = only(st.configuration.n)
     for a in (
         _mes_arrays(st.fields)...,
@@ -255,12 +259,15 @@ function _MES.metal_electrostatic_stepper(n::Tuple, L::Tuple, species; kwargs...
 end
 
 """
-    metal_electrostatic_stepper(n, L, species; dt, background_charge=0, shape=CIC())
+    metal_electrostatic_stepper(n, L, species; dt, background_charge=0, shape=CIC(),
+        velocity_bath=nothing, coulomb=nothing)
 
 Create a resident periodic D1/3V Float32 kinetic electrostatic solver.
 Nodal CIC or TSC charge supplies a work-efficient device Gauss prefix solve.
 The electric face gather and trajectory impulse use the matched top-hat or
-linear face basis, respectively. See `docs/METAL_ELECTROSTATIC.md`.
+linear face basis, respectively. An optional same-species Coulomb source or
+prescribed velocity bath acts after the final electric kick.
+See `docs/METAL_ELECTROSTATIC.md`.
 """
 function _MES.metal_electrostatic_stepper(
     n::Tuple,
@@ -270,6 +277,7 @@ function _MES.metal_electrostatic_stepper(
     background_charge::Real = 0,
     shape = _MES.CIC(),
     velocity_bath = nothing,
+    coulomb = nothing,
 )
     length(n) == length(L) == 1 && n[1] isa Integer && L[1] isa Float32 ||
         throw(ArgumentError("Metal electrostatic needs one integer count and Float32 length"))
@@ -321,8 +329,12 @@ function _MES.metal_electrostatic_stepper(
         source_policy = _mes_source_policy(shape),
         arithmetic = :native_normal_or_zero,
     )
+    velocity_bath !== nothing && coulomb !== nothing &&
+        throw(ArgumentError("Metal electrostatic accepts one completed-velocity source"))
     bath = _mes_bath_configuration(velocity_bath, h, owners)
+    collision = _mes_coulomb_configuration(coulomb, h, owners)
     bath === nothing || (configuration = merge(configuration, (; velocity_bath = bath)))
+    collision === nothing || (configuration = merge(configuration, (; coulomb = collision)))
     st = _ResidentMetalES(
         configuration,
         dev,
@@ -336,6 +348,7 @@ function _MES.metal_electrostatic_stepper(
         map(_mes_float, counts),
         map(_mes_motion, counts),
         _mes_new_bath(bath, counts),
+        _mes_new_coulomb(collision, counts, count),
         _mes_float(count),
         _mes_float(count),
         _mes_float(padded),
@@ -352,6 +365,7 @@ function _MES.metal_electrostatic_stepper(
     _mes_batch() do
         foreach(a -> fill!(a, 0.0f0), _mes_arrays(st.fields))
         _mes_validate_particles(st, owners)
+        _mes_coulomb_admit_weights!(st, st.coulomb, owners)
         _mes_ready!(st, "seed")
     end
     return st
@@ -382,8 +396,15 @@ function _mes_boundary!(st, species)
         bath === nothing ? nothing : bath.phase,
         st.step,
     )
+    coulomb = st.coulomb
+    _mes_validate_coulomb_phase(
+        _mes_coulomb_config(st.configuration),
+        coulomb === nothing ? nothing : coulomb.phase,
+        st.step,
+    )
     fill!(st.flag, UInt32(0))
     _mes_validate_particles(st, species)
+    _mes_coulomb_admit_weights!(st, coulomb, species)
     _mes_launch!(st, _mes_validate_fields!, only(st.configuration.n), _mes_arrays(st.fields))
     return nothing
 end
@@ -448,7 +469,7 @@ function _mes_commit!(st, prepared)
     end
     st.fields, st.previous, st.candidate = prepared.fields, prepared.previous, prepared.candidate
     st.previous_vx, st.motion = prepared.previous_vx, prepared.motion
-    st.bath = prepared.bath
+    st.bath, st.coulomb = prepared.bath, prepared.coulomb
     st.last_impulse, st.candidate_impulse = prepared.last_impulse, st.last_impulse
     st.counts, st.binding = prepared.counts, prepared.binding
     st.time, st.step, st.last_dt = prepared.time, prepared.step, prepared.last_dt
@@ -472,13 +493,23 @@ function _MES.init!(st::_ResidentMetalES, species::AbstractVector = st.species)
                 _mes_zero_bath(st.initialized ? Base.checked_add(epoch, one(UInt64)) : epoch)
             end
             bath = _mes_new_bath(cfg, counts, phase)
+            collision = _mes_coulomb_config(st.configuration)
+            coulomb_phase = if st.coulomb === nothing
+                nothing
+            else
+                epoch = st.coulomb.phase.transfer.epoch
+                _mes_zero_coulomb(st.initialized ? Base.checked_add(epoch, one(UInt64)) : epoch)
+            end
+            coulomb = _mes_new_coulomb(collision, counts, only(st.configuration.n), coulomb_phase)
             arrays = Any[_mes_owned(st)..., _mes_arrays(previous)..., previous_vx...]
             for w in motion
                 append!(arrays, _mes_arrays(w))
             end
-            _mes_independent(_mes_bath_arrays!(arrays, bath))
+            _mes_bath_arrays!(arrays, bath)
+            _mes_independent(_mes_coulomb_arrays!(arrays, coulomb))
             fill!(st.flag, UInt32(0))
             _mes_validate_particles(st, species)
+            _mes_coulomb_admit_weights!(st, coulomb, species)
             fields = st.candidate
             _mes_solve!(st, fields, (only(ps.x) for ps in species), species)
             _mes_ready!(st, "initialization")
@@ -487,6 +518,7 @@ function _MES.init!(st::_ResidentMetalES, species::AbstractVector = st.species)
                 copyto!(v, ps.v[1])
             end
             _mes_bath_seed!(bath, species)
+            _mes_coulomb_seed!(coulomb, species)
             last_impulse = st.candidate_impulse
             fill!(last_impulse, 0.0f0)
             binding = [_mes_binding(ps) for ps in species]
@@ -498,6 +530,7 @@ function _MES.init!(st::_ResidentMetalES, species::AbstractVector = st.species)
                 previous_vx,
                 motion,
                 bath,
+                coulomb,
                 last_impulse,
                 counts,
                 binding,
@@ -572,9 +605,11 @@ function _MES.step!(
                 )
             end
             bath = _mes_advance_bath(st, species, step, st.bath)
-            bath === nothing && _mes_ready!(st, "drift, deposition, Gauss scan or final kick")
+            coulomb = _mes_advance_coulomb(st, species, step, st.coulomb)
+            source = st.bath === nothing ? st.coulomb : st.bath
+            source === nothing && _mes_ready!(st, "drift, deposition, Gauss scan or final kick")
             binding = _MESBinding[
-                (w.x, _mes_finish_velocity(ps, w, st.bath, i)..., ps.weight, ps.id, ps.tag)
+                (w.x, _mes_finish_velocity(ps, w, source, i)..., ps.weight, ps.id, ps.tag)
                 for (i, (ps, w)) in enumerate(zip(species, st.motion))
             ]
             previous_vx = [ps.v[1] for ps in species]
@@ -587,6 +622,7 @@ function _MES.step!(
                 previous_vx,
                 motion,
                 bath,
+                coulomb,
                 last_impulse = I,
                 counts = st.counts,
                 binding,

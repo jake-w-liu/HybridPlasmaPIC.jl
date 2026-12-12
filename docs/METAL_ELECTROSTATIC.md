@@ -1,6 +1,6 @@
 # Resident periodic Metal electrostatic PIC
 
-`metal_electrostatic_stepper(n, L, species; dt, background_charge=0, shape=CIC())`
+`metal_electrostatic_stepper(n, L, species; dt, background_charge=0, shape=CIC(), velocity_bath=nothing, coulomb=nothing)`
 advances periodic electrostatic particles on one Apple GPU: Float32, one spatial
 coordinate, three velocity components, nodal CIC or TSC charge, a matched
 electric face gather and synchronized velocity Verlet. `species` is a nonempty
@@ -81,6 +81,43 @@ Explicit diagnostics compute `velocity_bath.last_exact_work` and
 and remove exact bath work from the particle work residual. The last
 kinetic-energy change covers all three components.
 
+## Same-species Coulomb scattering
+
+Set `coulomb=(gcoeff=0.01f0, u_floor=0.02f0, seed=3)` to scatter velocities
+after the final electric kick. `gcoeff` is the prescribed variance coefficient,
+with units of speed cubed per time in the model's units. It can be a scalar
+or a tuple in population order. A zero coefficient disables scattering for
+that population. Each active, nonempty population requires a uniform positive
+Float32 macroweight. Different populations may have different weights or
+masses. Choose the bath or Coulomb scattering when constructing the stepper.
+
+The device groups each active population by the closing physical position.
+It divides the represented coordinate by the represented cell width and
+clamps the upper rounded coordinate to the last cell. A native MPSGraph
+UInt64 sort orders the packed cell and bound row, and a device check verifies
+the exact permutation before cell-local Philox shuffling. GPU support for this
+sort is required. The shuffle and angle use distinct counters keyed by seed,
+initialization epoch, completed step, cell and species, with a separate angle
+block per event. The particle arrays stay in their bound row order.
+
+Equal-mass pairs rotate the relative velocity around its center of mass. The
+angle uses a Gaussian half-angle tangent when
+`gcoeff*dt/max(relative_speed, u_floor)^3 ≤ 1` and an isotropic direction
+at larger represented variance. Even groups use disjoint pairs. An odd
+group of at least three rotates its first shuffled triplet in three sequential
+pair events, applying half variance to each, and pairs the remaining rows.
+A singleton keeps its velocity. The stage preserves charge and position.
+The ideal pair map preserves kinetic energy and momentum. Float32 rounding
+can change both, and the owner rejects values outside its supported native
+domain, including nonzero intermediate underflow.
+
+The `coulomb_source` diagnostic reports the most recent and cumulative pair
+event and triplet counts, a signed energy and momentum ledger, and exact
+`last_exact_work` and `last_exact_momentum` from the stored velocities. The
+particle work residual removes the exact collision-stage change. This owner
+supports self scattering. Cross-species scattering and simultaneous bath and
+Coulomb updates remain outside its scope.
+
 ## Seam current and work
 
 Each drift must move less than half a cell. CIC splits a path at one crossed
@@ -114,9 +151,10 @@ source failures, and a failed step publishes nothing. `step!(st; dt=0)` only
 validates the ready state. `init!` and restore accept changed particle counts.
 
 A successful step swaps live arrays with scratch, so fetch particle and field
-arrays again after stepping. The bath reads only four reduced scalar receipts
-per population during stepping. Particle and field transfers happen on
-explicit snapshots, diagnostics and checkpoints.
+arrays again after stepping. During stepping the bath transfers four reduced
+Float32 values per population. Coulomb transfers those plus two UInt32 counts
+per population. The device status flag also crosses to the host. Particle and
+field transfers happen on explicit snapshots, diagnostics and checkpoints.
 
 ## Checkpoints
 
@@ -133,16 +171,18 @@ and previous fields, previous `vx`, and the last current impulse. Bath
 configurations use schemas 3 and 4. They additionally retain the counter
 epoch and signed ledger, previous transverse velocities, and the longitudinal
 velocity before the last bath. The configuration's bath seed drives Philox.
-The archive seed records provenance.
+Coulomb schemas 5 and 6 retain the separate source policy, seed, epoch,
+pre-scatter velocities and signed transfer and event histories. The archive
+seed records provenance.
 
 Restore re-solves Gauss from each stored charge and requires the stored field
-to match. Bath restore also replays the last velocity update and transfer on
-the device before publication. Matching runtime behavior is required for
-bitwise replay.
+to match. A velocity source replays the last update and transfer on the device
+before publication. Coulomb replay also recomputes the pair and triplet counts.
+Matching runtime behavior is required for bitwise replay.
 
 ## Scope
 
 One device, fixed-step periodic D1, CIC or TSC, normal-range Float32,
-nonrelativistic electrostatics. There are no Metal electrostatic tests in
-`test/`; Apple GPU runtime and resource qualification are open (see
-[package status](OPENCODE_PACKAGE_STATUS.md)).
+nonrelativistic electrostatics. Apple GPU runtime and resource qualification
+remain open, including the new UInt64 grouping, scattering and restart paths.
+[Package status](OPENCODE_PACKAGE_STATUS.md)

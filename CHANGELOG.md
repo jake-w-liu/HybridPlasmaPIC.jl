@@ -12,6 +12,9 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Add resident Metal electrostatic self Coulomb scattering with cell-keyed
+  pairs, odd triplets, signed transfer diagnostics and device replay.
+
 - Apply the hot-donor free-streaming limit to each internal face in the
   multidimensional Open Hall pressure update.
 
