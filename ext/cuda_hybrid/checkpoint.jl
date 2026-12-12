@@ -1,7 +1,8 @@
 import Serialization
 
 # Isothermal schemas 3/4 and quadratic polytropic schemas 5/6 record
-# the variable-interval policy for CIC/TSC respectively.
+# the variable-interval policy for CIC/TSC respectively. Active dissipation
+# adds four to the schema and records the latest frozen stability scales.
 const _CH_SNAPSHOT_KEYS = (
     :integrator,
     :schema,
@@ -22,6 +23,7 @@ const _CH_SNAPSHOT_KEYS = (
     :runtime,
 )
 const _CH_LEGACY_SNAPSHOT_KEYS = Tuple(key for key in _CH_SNAPSHOT_KEYS if key !== :interval_policy)
+const _CH_DISSIPATIVE_SNAPSHOT_KEYS = (_CH_SNAPSHOT_KEYS..., :last_dissipation)
 const _CH_PARTICLE_KEYS = (:x, :v, :weight, :id, :tag, :q, :m)
 const _CH_FIELD_KEYS = (:n, :ui, :B, :E, :J, :pe, :gradp, :ninv)
 const _CH_RUNTIME_KEYS =
@@ -59,11 +61,17 @@ function _ch_validate_snapshot_pressure(f, closure::_CH.PolytropicElectrons{Floa
 end
 
 function _ch_host_state(s, st)
+    dissipative = _ch_dissipative(st.model)
     legacy = s isa NamedTuple && keys(s) == _CH_LEGACY_SNAPSHOT_KEYS
-    _ch_keys(s, legacy ? _CH_LEGACY_SNAPSHOT_KEYS : _CH_SNAPSHOT_KEYS)
+    expected = if dissipative
+        _CH_DISSIPATIVE_SNAPSHOT_KEYS
+    else
+        legacy ? _CH_LEGACY_SNAPSHOT_KEYS : _CH_SNAPSHOT_KEYS
+    end
+    _ch_keys(s, expected)
     closure = st.model.closure
     polytropic = closure isa _CH.PolytropicElectrons{Float64}
-    schema = legacy ? _ch_legacy_schema(st.shape) : _ch_schema(st.shape, closure)
+    schema = legacy ? _ch_legacy_schema(st.shape) : _ch_schema(st.shape, st.model)
     s.integrator === :cuda_hybrid_d1 &&
         s.schema === schema &&
         !(legacy && polytropic) &&
@@ -79,6 +87,8 @@ function _ch_host_state(s, st)
     typeof(s.metadata) === typeof(metadata) && isequal(s.metadata, metadata) ||
         throw(ArgumentError("CUDA hybrid checkpoint Fourier metadata must match exactly"))
     _ch_phase(s.initialized, s.primed, s.time, s.step, s.last_dt)
+    rates = get(s, :last_dissipation, nothing)
+    _ch_dissipation_history(st, s.step, s.last_dt, rates)
     legacy &&
         s.step > 0 &&
         !isequal(s.last_dt, st.dt) &&
@@ -155,6 +165,10 @@ function _ch_host_state(s, st)
     polytropic && _ch_validate_snapshot_pressure(s.fields, closure)
     all(x -> x == s.fields.B[1][1], s.fields.B[1]) ||
         throw(ArgumentError("CUDA hybrid checkpoint Bx must be spatially constant"))
+    if rates !== nothing
+        isequal(rates.axial_field, abs(s.fields.B[1][1])) ||
+            throw(ArgumentError("CUDA hybrid checkpoint axial field differs from its frozen rates"))
+    end
     append!(arrays, physical)
     append!(arrays, (s.metadata.midx..., s.metadata.kfull..., s.metadata.ik..., s.metadata.kvec...))
     destination_metadata =
@@ -228,6 +242,17 @@ function _CH._restore_checkpoint_state!(st::_ResidentCUDAHybrid, species::Abstra
         _ch_independent(arrays)
         _ch_values(st, particles)
         _ch_fields_values(st, fields)
+        if _ch_dissipative(st.model)
+            work = st.work
+            _ch_constitutive!(st, work.E, work.J, fields.B, fields.ui, fields.gradp, fields.ninv)
+            _ch_launch!(
+                st,
+                "checkpoint dissipative Ohm and current replay",
+                _ch_same_ohm_fields!,
+                st.g.n[1],
+                work.E, work.J, fields.E, fields.J,
+            )
+        end
         binding = [_ch_binding(ps) for ps in particles]
         CUDA.synchronize(st.stream)
         (
@@ -240,6 +265,7 @@ function _CH._restore_checkpoint_state!(st::_ResidentCUDAHybrid, species::Abstra
             saved.step,
             saved.last_dt,
             saved.primed,
+            get(saved, :last_dissipation, nothing),
         )
     end
     return _ch_commit!(st, prepared...)

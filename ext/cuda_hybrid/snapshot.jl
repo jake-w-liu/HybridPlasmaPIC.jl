@@ -40,10 +40,17 @@ end
 
 function _ch_device_metadata(st)
     expected = _CH.SpectralOperators._fourier_metadata(st.g.n, st.g.L)
+    diffusivity = _ch_dissipation_grid(expected, st.model)
     isequal(st.g.metadata, expected) &&
         isequal(Array(st.g.ik), expected.ik[1]) &&
-        st.g.gain == maximum(abs, expected.kvec[1]) ||
+        st.g.gain == diffusivity.odd &&
+        st.g.laplace_gain == diffusivity.laplace_gain &&
+        st.g.decay == diffusivity.decay ||
         throw(ArgumentError("CUDA hybrid spectral metadata changed"))
+    if diffusivity.hyper
+        isequal(Array(st.g.full::_CHF), expected.kfull[1]) ||
+            throw(ArgumentError("CUDA hybrid full Laplacian metadata changed"))
+    end
     return deepcopy(expected)
 end
 
@@ -54,7 +61,7 @@ function _ch_snapshot_locked(st, species)
         metadata = _ch_device_metadata(st) # Explicit snapshot boundary permits full transfer.
         saved = (
             integrator = :cuda_hybrid_d1,
-            schema = _ch_schema(st.shape, st.model.closure),
+            schema = _ch_schema(st.shape, st.model),
             policy = _CH_POLICY,
             configuration = st.configuration,
             metadata = metadata,
@@ -71,6 +78,9 @@ function _ch_snapshot_locked(st, species)
             floor_count = 0,
             runtime = _ch_runtime(st),
         )
+        if _ch_dissipative(st.model)
+            saved = merge(saved, (last_dissipation = st.last_dissipation,))
+        end
         _ch_host_state(saved, st)
         saved
     end
@@ -138,6 +148,18 @@ function _CH.cuda_hybrid_host_diagnostics(
         velocity_offset = s.velocity_offset,
         floor_count = s.floor_count,
     )
+    if haskey(s, :last_dissipation)
+        result = merge(
+            result,
+            (
+                ohm_dissipation = (
+                    eta = s.configuration.eta,
+                    etaH = s.configuration.etaH,
+                    last_frozen_rates = s.last_dissipation,
+                ),
+            ),
+        )
+    end
     pressure === nothing && return result
     represented = _CH._exact_rational(g.dx[1]) * _CH._exact_float_sum(s.fields.pe)
     return merge(

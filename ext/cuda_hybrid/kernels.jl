@@ -341,7 +341,7 @@ function _ch_pressure!(status, pe, ninv, n, law, nfloor, count)
     return nothing
 end
 
-function _ch_ohm!(status, E, u, B, J, gp, ninv, eta, etaH, count)
+function _ch_ohm!(status, E, u, B, J, gp, ninv, eta, etaH, lap, count)
     i = _ch_index()
     if i <= count
         @inbounds begin
@@ -349,6 +349,7 @@ function _ch_ohm!(status, E, u, B, J, gp, ninv, eta, etaH, count)
             v = (u[1][i], u[2][i], u[3][i])
             j = (J[1][i], J[2][i], J[3][i])
             inv = ninv[i]
+            lap_y, lap_z = lap === nothing ? (0.0, 0.0) : (lap[1][i], lap[2][i])
             r1 = _CH._ohm_scalar_native(
                 v[2],
                 v[3],
@@ -375,7 +376,7 @@ function _ch_ohm!(status, E, u, B, J, gp, ninv, eta, etaH, count)
                 eta,
                 j[2],
                 etaH,
-                0.0,
+                lap_y,
                 nothing,
                 _CUDARNOps(),
             )
@@ -390,7 +391,7 @@ function _ch_ohm!(status, E, u, B, J, gp, ninv, eta, etaH, count)
                 eta,
                 j[3],
                 etaH,
-                0.0,
+                lap_z,
                 nothing,
                 _CUDARNOps(),
             )
@@ -464,6 +465,43 @@ function _ch_fft_mode!(status, out, hat, ik, sign, accumulate, count)
                 _CH.SpectralOperators._ik_store_value(hat[i], ik[i])
             isfinite(value) || _ch_flag!(status, 8, i, 2)
             out[i] = value
+        end
+    end
+    return nothing
+end
+
+@inline function _ch_laplacian_component(status, x, k, i, component)
+    once = CUDA.mul_rn(x, k)
+    twice = CUDA.mul_rn(once, k)
+    lost = !_ch_zero(x) && !_ch_zero(k) && (_ch_zero(once) || _ch_zero(twice))
+    if !_ch_supported(x) || !_ch_supported(once) || !_ch_supported(twice) || lost
+        _ch_flag!(status, 8, i, component)
+    end
+    return CUDA.sub_rn(0.0, twice)
+end
+
+function _ch_fft_laplacian_modes!(status, out, hat, full, count)
+    i = _ch_index()
+    if i <= count
+        @inbounds begin
+            value, k = hat[i], full[i]
+            # Match the serial ordered multiplication without forming k².
+            re = _ch_laplacian_component(status, real(value), k, i, 1)
+            im = _ch_laplacian_component(status, imag(value), k, i, 2)
+            out[i] = ComplexF64(re, im)
+        end
+    end
+    return nothing
+end
+
+function _ch_same_ohm_fields!(status, actual_E, actual_J, saved_E, saved_J, count)
+    i = _ch_index()
+    if i <= count
+        @inbounds for c = 1:3
+            if !isequal(actual_E[c][i], saved_E[c][i]) ||
+                !isequal(actual_J[c][i], saved_J[c][i])
+                _ch_flag!(status, 6, i, c)
+            end
         end
     end
     return nothing

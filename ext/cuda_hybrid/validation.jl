@@ -26,11 +26,79 @@ function _ch_validate_closure(closure::_CH.PolytropicElectrons{Float64})
     return nothing
 end
 
+_ch_dissipative(model::_CHModel) = !_ch_zero(model.η) || !_ch_zero(model.ηH)
+
 function _ch_model(model::_CHModel)
     _ch_validate_closure(model.closure)
     _ch_positive("nfloor", model.nfloor)
-    all(_CH._particle_stored_zero, (model.η, model.ηH, model.de2)) ||
-        throw(ArgumentError("CUDA hybrid requires original η = ηH = de2 = 0"))
+    all(x -> _ch_supported(x) && x >= 0, (model.η, model.ηH)) ||
+        throw(ArgumentError("CUDA hybrid η and ηH must be zero or nonnegative normal Float64"))
+    _ch_zero(model.de2) || throw(ArgumentError("CUDA hybrid requires de2 = 0"))
+    return nothing
+end
+
+function _ch_diffusion_decay(odd, model)
+    _ch_dissipative(model) || return zero(Rational{BigInt})
+    Q = _CH._exact_rational
+    k2 = Q(odd)^2
+    return k2 * (Q(model.η) + Q(model.ηH) * k2)
+end
+
+function _ch_dissipation_grid(metadata, model)
+    odd = maximum(abs, metadata.kvec[1])
+    hyper = !_ch_zero(model.ηH)
+    laplace_gain = if hyper
+        all(_ch_supported, metadata.kfull[1]) ||
+            throw(ArgumentError("CUDA hybrid Laplacian wavenumbers must be zero or normal"))
+        _ch_positive("largest squared full wavenumber",
+                     _CH.SpectralOperators._laplacian_gain(metadata.kfull))
+    else
+        0.0
+    end
+    # kvec is kfull with the even-grid Nyquist entry set to zero. The two
+    # curls suppress that entry, so the largest active k gives the decay bound.
+    return (; odd, hyper, laplace_gain, decay = _ch_diffusion_decay(odd, model))
+end
+
+function _ch_dissipation_interval(decay, h, NB)
+    a = _CH._exact_rational(h / NB) * decay
+    a < 557 // 200 ||
+        throw(ArgumentError("CUDA hybrid magnetic substep exceeds the strict RK4 diffusion bound"))
+    return a
+end
+
+function _ch_mixed_interval(g, h, NB, rates::_CHDissipationRates)
+    _ch_supported(rates.axial_speed) && rates.axial_speed >= 0 &&
+        _ch_supported(rates.axial_field) && rates.axial_field >= 0 &&
+        _ch_supported(rates.inverse_density) && rates.inverse_density > 0 ||
+        throw(ArgumentError("CUDA hybrid frozen magnetic stability scales are invalid"))
+    Q = _CH._exact_rational
+    a = _ch_dissipation_interval(g.decay, h, NB)
+    k = Q(g.gain)
+    # D1 frozen-moment advection is -∂x(ui_x * B_perp). The Hall operator
+    # is a signed rotation of ∂x((Bx/n) * ∂x(B_perp)).
+    frequency = k * Q(rates.axial_speed) + k^2 * Q(rates.axial_field) * Q(rates.inverse_density)
+    b = Q(h / NB) * frequency
+    # The exact constant-coefficient RK4 polygon is shared with the
+    # recommended_dt bound in abstract_integrator.jl.
+    (3 // 10) * a + b < 14 // 5 &&
+        (13 // 20) * a + (17 // 20) * b < 111 // 40 &&
+        (17 // 20) * a + (13 // 20) * b < 111 // 40 &&
+        a + (57 // 200) * b < 557 // 200 ||
+        throw(ArgumentError("CUDA hybrid frozen magnetic substep exceeds the mixed RK4 bound"))
+    return nothing
+end
+
+function _ch_dissipation_history(st, step, last, rates)
+    if !_ch_dissipative(st.model) || iszero(step)
+        rates === nothing ||
+            throw(ArgumentError("CUDA hybrid checkpoint or state has an unexpected diffusion receipt"))
+    else
+        rates isa _CHDissipationRates ||
+            throw(ArgumentError("CUDA hybrid advanced dissipative phase requires frozen rates"))
+        _ch_fixed_step(last, st.NB)
+        _ch_mixed_interval(st.g, last, st.NB, rates)
+    end
     return nothing
 end
 
@@ -160,7 +228,7 @@ function _ch_owned(st::_ResidentCUDAHybrid)
         _ch_work_arrays(st.work)...,
         st.fourier.input,
         st.fourier.accumulator,
-        st.g.ik,
+        _ch_grid_arrays(st.g)...,
         st.status,
     ]
     for w in st.motion
@@ -187,6 +255,11 @@ function _ch_storage(st::_ResidentCUDAHybrid, species; counts = true, binding = 
         a in (st.scalars, st.factors, st.counts, st.binding, st.motion)
     ) || throw(ArgumentError("CUDA hybrid population workspace/binding layout changed"))
     _ch_fixed_step(st.dt, st.NB)
+    hyper = !_ch_zero(st.model.ηH)
+    ((st.g.full !== nothing) == hyper) && ((st.work.lapJ !== nothing) == hyper) ||
+        throw(ArgumentError("CUDA hybrid Laplacian storage disagrees with its fixed coefficients"))
+    st.g.decay == _ch_diffusion_decay(st.g.gain, st.model) ||
+        throw(ArgumentError("CUDA hybrid cached diffusion bound differs from the fixed configuration"))
     _CH._boris_accuracy_mode() ||
         throw(ArgumentError("CUDA hybrid requires host nearest rounding and gradual underflow"))
     for (s, ps) in enumerate(species)
@@ -219,7 +292,7 @@ function _ch_storage(st::_ResidentCUDAHybrid, species; counts = true, binding = 
     for (s, w) in enumerate(st.motion), a in _ch_motion_arrays(w)
         _ch_leaf(a, counts ? st.counts[s] : length(a), st.context, st.device)
     end
-    for a in (st.fourier.input, st.fourier.accumulator, st.g.ik)
+    for a in (st.fourier.input, st.fourier.accumulator, _ch_grid_arrays(st.g)...)
         _ch_leaf(a, n, st.context, st.device)
     end
     for plan in (st.fourier.forward, st.fourier.inverse)
@@ -295,6 +368,7 @@ end
 function _ch_boundary(st, species = st.species)
     _ch_storage(st, species)
     _ch_phase(st.initialized, st.primed, st.time, st.step, st.last_dt)
+    _ch_dissipation_history(st, st.step, st.last_dt, st.last_dissipation)
     _ch_values(st, species)
     _ch_fields_values(st, st.fields)
     return nothing

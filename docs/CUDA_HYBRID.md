@@ -4,7 +4,8 @@
 hybrid solver whose particles and fields stay resident on the GPU. Ions keep
 all three velocity components. Massless electrons use an isothermal or
 quadratic polytropic pressure in the quasineutral Ohm closure. Both transverse
-magnetic polarizations and Hall evolution are included. The state is a
+magnetic polarizations, Hall evolution, Ohmic resistivity and hyperresistivity
+are supported. The state is a
 `CUDAHybridStepper`, available after
 `import CUDA`; the CPU `HybridStepper` is unchanged.
 
@@ -60,7 +61,9 @@ keeps its own positive q, m and number weights. The grid density is the
 charge-equivalent `n = Σ q_s n_s`; ion bulk velocity is
 `u_i = Σ q_s n_s u_s / n`. The equations are
 
-    J = curl B,   E = -u_i × B + (J × B)/n - grad(pe)/n,   dB/dt = -curl E.
+    J = curl B
+    E = -u_i × B + (J × B)/n - grad(pe)/n + η J - ηH ∇²J
+    dB/dt = -curl E
 
 `IsothermalElectrons(Te)` uses `pe = Te*n`. Select the quadratic law with
 `HybridModel(PolytropicElectrons(pe0, n0, 2.0); nfloor=1e-8)`. It uses
@@ -87,10 +90,37 @@ each of `NB` subcycles. Endpoint moments and a forward half-kick predictor
 over `h/2` then rebuild the carried integer-time E; the predictor does not
 replace the carried half-time velocity.
 
-Derivatives are collocated spectral with the even-grid Nyquist mode zeroed,
-using full-complex cuFFT normalized once on inverse. Constant Bx is kept.
-Atomic scatter order and cuFFT rounding need not match CPU bits or repeat
-between runs. No discrete energy theorem or nonlinear stability is asserted.
+First derivatives are collocated spectral with the even-grid Nyquist mode
+zeroed. Each full-complex cuFFT is normalized once on inverse. Constant Bx
+is kept. Atomic scatter order and cuFFT rounding can differ from CPU and
+between runs.
+
+### Ohmic and hyperresistive evolution
+
+Set `η` or `ηH` on `HybridModel` to activate dissipation. Both coefficients
+default to zero. Ohm's law uses the dissipative field at initialization,
+every magnetic RK4 stage and each carried endpoint refresh. The algebraic
+pressure law stays independent of dissipation.
+
+When `ηH>0`, the resident Laplacian transforms the two transverse current
+components separately with the full even wavenumber and the ordered
+`-(hat*k)*k` multiplier. The Laplacian retains the full Nyquist symbol.
+Each enclosing curl uses the odd derivative, so the pure diffusion rate of
+a magnetic mode is `k_odd² * (η + ηH*k_full²)` and the even-grid alternating
+magnetic mode has zero damping. A zero hyperresistivity bypasses these
+transforms and buffers.
+
+For every positive dissipative interval the actual Float64 `h/NB` must
+satisfy the strict pure-decay RK4 bound. The default interval is checked
+before device setup. Once the midpoint density and velocity are available,
+each trial also checks the inscribed mixed RK4 stability polygon using
+`kmax*max(abs(ui_x)) + kmax²*abs(Bx)*max(1/n)` as a frequency bound and the
+maximum pure decay. Here `kmax` is the largest absolute odd symbol. These
+bounds certify the constant-coefficient frozen magnetic modes. For
+spatially varying moments, the second check limits the represented sizes of
+the frozen advection and Hall operators. Accuracy and stability of the
+inhomogeneous, coupled particle and field problem also depend on the
+resolved scales and chosen interval.
 
 ## Admission, ownership and failure
 
@@ -99,8 +129,10 @@ between runs. No discrete energy theorem or nonlinear stability is asserted.
   exactly `2.0`. A positive coefficient requires every resulting pressure
   to be positive normal. An exact zero coefficient produces zero pressure.
   The density floor is positive normal.
-  `eta = etaH = de2 = 0`; `2 ≤ N ≤ typemax(Int32) - 2`; positive normal L
-  and dx.
+  `η` and `ηH` are zero or positive normal Float64 and `de2 = 0`.
+  Active hyperresistivity requires a positive normal largest squared full
+  wavenumber and representable ordered products. The grid requires
+  `2 ≤ N ≤ typemax(Int32) - 2` with positive normal L and dx.
 - For each step: `h`, `h/2`, `h/NB`, `h/NB/2`, `h/NB/6` and the kick interval
   `last_dt/2 + h/2` must be positive normal. These are checked before any
   device work.
@@ -143,7 +175,9 @@ diagnostics. For the quadratic closure, `energy.electron_internal` integrates
 the host closure at the saved density. `represented_electron_internal`
 and `represented_electron_internal_exact` give the rounded and exact
 integrals of the stored device pressure using the same cell volume. Both use
-`γ − 1 = 1` for the internal-energy denominator.
+`γ − 1 = 1` for the internal-energy denominator. Dissipative diagnostics
+expose both coefficients and the three frozen scales used by the latest
+accepted mixed bound.
 
 ```julia
 save_checkpoint("cuda-hybrid.chk", st)
@@ -154,14 +188,16 @@ load_archive!(st, "cuda-hybrid.run")
 ```
 
 The `:cuda_hybrid_d1` family writes schemas 3 and 4 for isothermal CIC and TSC
-respectively, or 5 and 6 for quadratic polytropic CIC and TSC. All four use
-`interval_policy=:variable_leapfrog_average_kick`. A payload
+respectively, or 5 and 6 for quadratic polytropic CIC and TSC with ideal Ohm's
+law. With active dissipation the corresponding schemas are 7–10 and the
+payload also binds the fixed dissipative policy and latest frozen scales.
+All these schemas use `interval_policy=:variable_leapfrog_average_kick`. A payload
 stores all sixteen field arrays, every ordered x/v/weight/id/tag/q/m record,
 grid metadata, model, default interval, `NB`, shape and phase verbatim; the
 saved `velocity_offset` is `-last_dt/2` after a step. Restore requires the
-same closure parameters, shape, default interval and `NB`. The next step may
+same closure parameters, resistivities, shape, default interval and `NB`. The next step may
 use any admitted interval. Quadratic records check the saved pressure and
-reciprocal against the saved density and closure arithmetic. Isothermal
+reciprocal against the saved density and closure arithmetic. Ideal isothermal
 restore accepts fixed-interval schemas 1 (CIC) and 2 (TSC) with
 `last_dt == dt` after a completed step. These payloads lack `interval_policy`.
 The archive uses the standard checksum container; `rng_seed` is provenance
@@ -169,10 +205,13 @@ only, since this family has no RNG. Plans, streams, contexts and device
 pointers are not serialized.
 
 Restore validates the payload, prepares same-device replacements, synchronizes
-and then publishes. Saved particle counts may differ from the destination. No
-deposit, field solve or recentering reconstructs saved values. Bitwise
-continuation across devices or driver versions is not promised, and CPU,
-Metal or other-family payloads cannot be loaded.
+and then publishes the saved values verbatim. For a dissipative record it
+also checks the stored interval and frozen-scale receipt, and privately
+replays the carried current and Ohm field against the saved arrays. The
+receipt is a record of midpoint reductions. The in-step midpoint particle
+state is outside the payload. Saved particle counts may differ from the
+destination. Exact Ohm replay requires matching native FFT and arithmetic
+results. This family accepts its own CUDA payloads.
 
 Init and step do no full host transfer; small scalar status transfers
 synchronize the device. Not supported: D2/3, Float32, other shapes or
@@ -198,3 +237,7 @@ walls and multi-GPU.
 Quadratic device qualification remains due for nonunit reference density,
 scaled pressure range and late rejection, both shapes, variable intervals,
 and raw and archive continuation against the corresponding CPU law.
+Dissipative qualification requires isolated Ohmic and hyperresistive mode
+decay in both polarizations on odd and even grids, alternating-mode
+semantics, mixed-rate and range rejection with rollback, and schema 7–10
+raw and archive replay after variable intervals.

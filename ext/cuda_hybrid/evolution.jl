@@ -37,6 +37,10 @@ function _CH.cuda_hybrid_stepper(
     h, nb = _ch_fixed_step(dt, NB)
     _CH._boris_accuracy_mode() ||
         throw(ArgumentError("CUDA hybrid requires host nearest rounding and gradual underflow"))
+    metadata = _CH.SpectralOperators._fourier_metadata((Int(n[1]),), L)
+    _ch_positive("dx", metadata.dx[1])
+    dissipative_grid = _ch_dissipation_grid(metadata, model)
+    _ch_dissipative(model) && _ch_dissipation_interval(dissipative_grid.decay, h, nb)
     CUDA.functional() && CUDA.cuFFT.functional() ||
         throw(ArgumentError("CUDA hybrid requires a functional CUDA device and cuFFT"))
     owners = _ch_populations(species)
@@ -49,8 +53,6 @@ function _CH.cuda_hybrid_stepper(
         push!(scalars, (ps.q, ps.m))
         push!(factors, _CH._BorisSpeciesFactors(ps.q, ps.m, qm))
     end
-    metadata = _CH.SpectralOperators._fourier_metadata((Int(n[1]),), L)
-    _ch_positive("dx", metadata.dx[1])
     ctx, dev = CUDA.context(owners[1].x[1]), CUDA.device(owners[1].x[1])
     counts = Int[length(ps.weight) for ps in owners]
     for (ps, k) in zip(owners, counts)
@@ -66,13 +68,18 @@ function _CH.cuda_hybrid_stepper(
         _ch_scope(ctx, stream) do
             count = Int(n[1])
             ik = CUDA.CuArray{ComplexF64,1,CUDA.DeviceMemory}(metadata.ik[1])
+            full = dissipative_grid.hyper ?
+                   CUDA.CuArray{Float64,1,CUDA.DeviceMemory}(metadata.kfull[1]) : nothing
             g = _CUDAHybridGrid(
                 (count,),
                 L,
                 metadata.dx,
                 metadata,
                 ik,
-                maximum(abs, metadata.kvec[1]),
+                dissipative_grid.odd,
+                full,
+                dissipative_grid.laplace_gain,
+                dissipative_grid.decay,
             )
             fields, candidate = _ch_fields(count), _ch_fields(count)
             for f in (fields, candidate), a in _ch_field_arrays(f)
@@ -95,7 +102,7 @@ function _CH.cuda_hybrid_stepper(
                 fields,
                 candidate,
                 motion,
-                _ch_work(count),
+                _ch_work(count, dissipative_grid.hyper),
                 _ch_fourier(count),
                 CUDA.CuArray{Int64,1,CUDA.DeviceMemory}(undef, 3),
                 ctx,
@@ -106,6 +113,7 @@ function _CH.cuda_hybrid_stepper(
                 0.0,
                 0,
                 0.0,
+                nothing,
                 Threads.Atomic{Bool}(false),
             )
             _ch_storage(state, owners)
@@ -213,6 +221,12 @@ end
 
 function _ch_constitutive!(st, E, J, B, u, gradp, ninv)
     _ch_curl!(st, J, B)
+    lap = st.work.lapJ
+    if lap !== nothing
+        full = st.g.full::_CHF
+        _ch_laplacian!(st, lap[1], J[2], full)
+        _ch_laplacian!(st, lap[2], J[3], full)
+    end
     _ch_launch!(
         st,
         "Ohm/source-risk",
@@ -226,6 +240,7 @@ function _ch_constitutive!(st, E, J, B, u, gradp, ninv)
         ninv,
         st.model.η,
         st.model.ηH,
+        lap,
     )
     return nothing
 end
@@ -242,6 +257,18 @@ function _ch_rhs!(st, out, B)
     _ch_curl!(st, out, w.E)
     _ch_launch!(st, "Faraday sign", _ch_negate!, st.g.n[1], out)
     return nothing
+end
+
+function _ch_frozen_dissipation(st, B, h)
+    _ch_dissipative(st.model) || return nothing
+    w = st.work
+    rates = (
+        axial_speed = maximum(abs, w.frozen_ui[1]),
+        axial_field = maximum(abs, B[1]),
+        inverse_density = maximum(w.ninv),
+    )
+    _ch_mixed_interval(st.g, h, st.NB, rates)
+    return rates
 end
 
 function _ch_advance_B!(st, B, h)
@@ -275,7 +302,9 @@ function _ch_replacements(species, motion)
     ]
 end
 
-function _ch_commit!(st, particles, fields, counts, binding, recycled, time, count, last, primed)
+function _ch_commit!(
+    st, particles, fields, counts, binding, recycled, time, count, last, primed, dissipation,
+)
     # Every argument/typed replacement is prepared, all device work synchronized,
     # and caller context/stream restored before this first public store.
     for s in eachindex(st.species)
@@ -294,6 +323,7 @@ function _ch_commit!(st, particles, fields, counts, binding, recycled, time, cou
     st.time = time
     st.step = count
     st.last_dt = last
+    st.last_dissipation = dissipation
     st.primed = primed
     st.initialized = true
     return st
@@ -335,7 +365,7 @@ function _CH.init!(st::_ResidentCUDAHybrid, species::AbstractVector = st.species
             CUDA.synchronize(st.stream)
             (replacements, st.candidate, counts, binding, recycled)
         end
-        return _ch_commit!(st, prepared..., 0.0, 0, 0.0, false)
+        return _ch_commit!(st, prepared..., 0.0, 0, 0.0, false, nothing)
     finally
         _ch_release(st)
     end
@@ -347,7 +377,10 @@ function _CH.step!(st::_ResidentCUDAHybrid, species::AbstractVector = st.species
     _ch_acquire(st)
     try
         h = _ch_duration(dt)
-        _ch_zero(h) || _ch_fixed_step(h, st.NB)
+        if !_ch_zero(h)
+            _ch_fixed_step(h, st.NB)
+            _ch_dissipative(st.model) && _ch_dissipation_interval(st.g.decay, h, st.NB)
+        end
         prepared = _ch_scope(st) do
             _ch_boundary(st, species)
             _ch_zero(h) && return nothing
@@ -398,6 +431,7 @@ function _CH.step!(st::_ResidentCUDAHybrid, species::AbstractVector = st.species
                 species,
             )
             _ch_pressure_prepare!(st, w.pe, w.gradp, w.ninv, w.frozen_n)
+            dissipation = _ch_frozen_dissipation(st, st.candidate.B, h)
             _ch_advance_B!(st, st.candidate.B, h)
             positions = [m.x for m in st.motion]
             _ch_moments!(
@@ -442,7 +476,10 @@ function _CH.step!(st::_ResidentCUDAHybrid, species::AbstractVector = st.species
             replacements = _ch_replacements(species, st.motion)
             recycled = _ch_recycled_motion(species, st.motion)
             CUDA.synchronize(st.stream)
-            (replacements, st.candidate, copy(st.counts), binding, recycled, time, count, h, true)
+            (
+                replacements, st.candidate, copy(st.counts), binding, recycled,
+                time, count, h, true, dissipation,
+            )
         end
         prepared === nothing && return st
         return _ch_commit!(st, prepared...)

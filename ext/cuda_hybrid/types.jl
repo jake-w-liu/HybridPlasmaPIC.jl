@@ -15,6 +15,9 @@ const _CH_POLICY = 1
 # primed step spans last_dt/2 + dt/2.
 const _CH_INTERVAL_POLICY = :variable_leapfrog_average_kick
 const _CH_QUADRATIC_PRESSURE_POLICY = :quadratic_scaled_ratio_residual_rne
+const _CH_DISSIPATION_POLICY = :full_even_current_laplacian_mixed_rk4
+const _CHDissipationRates =
+    @NamedTuple{axial_speed::Float64,axial_field::Float64,inverse_density::Float64}
 const _CH_INDEX_LIMIT = Int(typemax(Int32)) - 2
 
 struct _CUDAHybridFields
@@ -51,7 +54,12 @@ struct _CUDAHybridGrid{M}
     metadata::M
     ik::_CHC
     gain::Float64
+    full::Union{Nothing,_CHF}
+    laplace_gain::Float64
+    decay::Rational{BigInt}
 end
+
+_ch_grid_arrays(g::_CUDAHybridGrid) = g.full === nothing ? (g.ik,) : (g.ik, g.full)
 
 struct _CUDAHybridFourier{P,Q}
     input::_CHC
@@ -71,6 +79,7 @@ struct _CUDAHybridWork
     E::NTuple{3,_CHF}
     J::NTuple{3,_CHF}
     rates::NTuple{4,NTuple{3,_CHF}}
+    lapJ::Union{Nothing,NTuple{2,_CHF}}
 end
 
 _ch_work_arrays(w::_CUDAHybridWork) = (
@@ -87,6 +96,7 @@ _ch_work_arrays(w::_CUDAHybridWork) = (
     w.rates[2]...,
     w.rates[3]...,
     w.rates[4]...,
+    something(w.lapJ, ())...,
 )
 
 mutable struct _ResidentCUDAHybrid{G,F,C} <: _CH.CUDAHybridStepper
@@ -115,6 +125,7 @@ mutable struct _ResidentCUDAHybrid{G,F,C} <: _CH.CUDAHybridStepper
     time::Float64
     step::Int
     last_dt::Float64
+    last_dissipation::Union{Nothing,_CHDissipationRates}
     busy::Threads.Atomic{Bool}
 end
 
@@ -124,6 +135,8 @@ _ch_schema(::_CH.CIC) = 3
 _ch_schema(::_CH.TSC) = 4
 _ch_schema(shape, ::_CH.IsothermalElectrons{Float64}) = _ch_schema(shape)
 _ch_schema(shape, ::_CH.PolytropicElectrons{Float64}) = _ch_schema(shape) + 2
+_ch_schema(shape, model::_CHModel) =
+    _ch_schema(shape, model.closure) + (_ch_dissipative(model) ? 4 : 0)
 _ch_legacy_schema(::_CH.CIC) = 1
 _ch_legacy_schema(::_CH.TSC) = 2
 
@@ -139,7 +152,7 @@ _ch_closure_configuration(closure::_CH.PolytropicElectrons{Float64}) = (
 
 function _ch_configuration(g, model, h, NB, scalars, shape = _CH.CIC())
     closure = _ch_closure_configuration(model.closure)
-    return (;
+    baseline = (;
         n = g.n,
         L = g.L,
         dx = g.dx,
@@ -159,6 +172,8 @@ function _ch_configuration(g, model, h, NB, scalars, shape = _CH.CIC())
         arithmetic = :separate_rne_native_reject,
         boundary = :periodic_constant_Bx,
     )
+    return _ch_dissipative(model) ?
+           merge(baseline, (dissipation = _CH_DISSIPATION_POLICY,)) : baseline
 end
 
 _ch_particle_leaves(ps::_CHParticle) = (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)
@@ -192,7 +207,7 @@ function _ch_motion(n)
     )
 end
 
-function _ch_work(n)
+function _ch_work(n, laplace::Bool)
     return _CUDAHybridWork(
         ntuple(_ -> _ch_float(n), 4),
         _ch_float(n),
@@ -204,5 +219,6 @@ function _ch_work(n)
         _ch_vector3(n),
         _ch_vector3(n),
         ntuple(_ -> _ch_vector3(n), 4),
+        laplace ? (_ch_float(n), _ch_float(n)) : nothing,
     )
 end

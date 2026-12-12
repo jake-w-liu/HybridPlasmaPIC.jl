@@ -8,14 +8,14 @@ function _ch_fourier(n)
     return _CUDAHybridFourier(input, accumulator, forward, inverse)
 end
 
-function _ch_fft_scale(st, fields)
+function _ch_fft_scale(st, fields, gain = st.g.gain)
     magnitude = 0.0
     for field in fields
         value = maximum(abs, field) # One bounded scalar control transfer per component.
         isfinite(value) || throw(ArgumentError("CUDA hybrid Fourier input must be finite"))
         magnitude = max(magnitude, value)
     end
-    safe = _CH.SpectralOperators._fft_safe_magnitude(Float64, st.g.n[1], st.g.gain)
+    safe = _CH.SpectralOperators._fft_safe_magnitude(Float64, st.g.n[1], gain)
     return _CH.SpectralOperators._fft_input_scale(magnitude, safe)
 end
 
@@ -53,6 +53,22 @@ function _ch_gradient!(st, out, field)
         st.g.ik,
         1.0,
         false,
+    )
+    _ch_inverse_store!(st, out, scale)
+    return nothing
+end
+
+function _ch_laplacian!(st, out, field, full::_CHF)
+    scale = _ch_fft_scale(st, (field,), st.g.laplace_gain)
+    _ch_forward!(st, field, scale)
+    _ch_launch!(
+        st,
+        "Fourier current Laplacian mode",
+        _ch_fft_laplacian_modes!,
+        st.g.n[1],
+        st.fourier.accumulator,
+        st.fourier.input,
+        full,
     )
     _ch_inverse_store!(st, out, scale)
     return nothing

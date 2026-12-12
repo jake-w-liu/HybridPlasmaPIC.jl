@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Add Ohmic and hyperresistive terms to the resident CUDA spectral hybrid.
+  Active models check the frozen magnetic RK4 interval and replay the
+  current and electric field when loading schemas 7–10.
+
 - Native pencil EMPIC accepts fixed-count common subcycles. Each interval
   advances particles, current, fields and ownership together. The macro
   endpoint retains the last fast current and phase across repartition.
