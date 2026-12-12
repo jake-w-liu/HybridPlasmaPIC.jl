@@ -88,22 +88,67 @@ function _open_hall_interval_value(::Type{T}, interval) where {T}
     return isfinite(lower) && isequal(lower, upper) ? lower : nothing
 end
 
-function _open_hall_planar_heat_summary(ledger::_OpenHallPlanarHeatLedger)
-    net = map(-, ledger.forward, ledger.backward)
-    heating = zeros(_OpenHallQ, length(net) + 1)
-    cooling = zeros(_OpenHallQ, length(heating))
-    for i in eachindex(net)
-        heating[i] += ledger.backward[i]
-        heating[i+1] += ledger.forward[i]
-        cooling[i] += ledger.forward[i]
-        cooling[i+1] += ledger.backward[i]
+function _open_hall_heat_link_offset(face::Tuple{Int,Int,Int,_OpenHallQ}, ::Val{D}) where {D}
+    axis = face[3]
+    1 <= axis <= D || throw(ArgumentError("open Hall axial heat link has an invalid axis"))
+    return ntuple(d -> Int(d == axis), Val(D))
+end
+
+function _open_hall_heat_link_offset(
+    face::Tuple{Int,Int,Int,Int,Int,_OpenHallQ}, ::Val{D},
+) where {D}
+    _, _, major, minor, direction, _ = face
+    valid = iszero(minor) ? iszero(direction) : major < minor <= D && direction in (-1, 1)
+    1 <= major <= D && valid || throw(ArgumentError("open Hall tensor heat link has an invalid offset"))
+    return ntuple(d -> d == major ? 1 : d == minor ? direction : 0, Val(D))
+end
+
+function _open_hall_heat_links(faces, shape::NTuple{D,Int}) where {D}
+    indices = CartesianIndices(shape)
+    return map(faces) do face
+        i, j = face[1], face[2]
+        1 <= i <= length(indices) && 1 <= j <= length(indices) && i != j ||
+            throw(ArgumentError("open Hall heat link has invalid grid endpoints"))
+        offset = _open_hall_heat_link_offset(face, Val(D))
+        origin, destination = indices[i], indices[j]
+        all(d -> iszero(offset[d]) || shape[d] > 1, 1:D) ||
+            throw(ArgumentError("open Hall heat link crosses a singleton axis"))
+        expected = ntuple(Val(D)) do d
+            neighbor = origin[d] + offset[d]
+            d == 1 ? neighbor : mod1(neighbor, shape[d])
+        end
+        Tuple(destination) == expected ||
+            throw(ArgumentError("open Hall heat link direction disagrees with its grid endpoints"))
+        return (; origin, destination, offset)
+    end
+end
+
+function _open_hall_heat_summary(ledger::_OpenHallPlanarHeatLedger, endpoints, shape)
+    count = length(endpoints)
+    length(ledger.forward) == count == length(ledger.backward) ||
+        throw(DimensionMismatch("open Hall oriented heat receipt differs from its link table"))
+    heating = zeros(_OpenHallQ, shape)
+    cooling = zeros(_OpenHallQ, shape)
+    transfer = Vector{_OpenHallQ}(undef, count)
+    for (edge, (i, j)) in enumerate(endpoints)
+        forward, backward = ledger.forward[edge], ledger.backward[edge]
+        heating[i] += backward
+        heating[j] += forward
+        cooling[i] += forward
+        cooling[j] += backward
+        transfer[edge] = forward - backward
     end
     return (
-        face_transfer = net,
+        face_transfer = transfer,
         nodal_heating = heating,
         nodal_cooling = cooling,
         nodal_net_heat = map(-, heating, cooling),
     )
+end
+
+function _open_hall_planar_heat_summary(ledger::_OpenHallPlanarHeatLedger)
+    count = length(ledger.forward)
+    return _open_hall_heat_summary(ledger, zip(1:count, 2:(count+1)), (count + 1,))
 end
 
 """
@@ -113,7 +158,8 @@ Detached exact particle/source/work scalars and energy intervals. The isothermal
 electron enthalpy uses an endpoint trapezoid estimate. Evolving electrons report
 the accepted stage quadrature by face and exact represented internal energy.
 An active thermal face reports Robin or prescribed heat. Joint entropy
-accounts for the Robin faces.
+accounts for the Robin faces. Multidimensional donor conduction reports
+oriented link endpoints and accumulates heat on the corresponding grid nodes.
 The total residual includes coupling, spatial, time and reservoir contributions.
 Stored-norm and declared geometry are separate.
 Private transforms may change while direct B constraints are checked.
@@ -261,9 +307,28 @@ function open_hall_diagnostics(st::OpenHallHybrid{D,T}, species = st.owners) whe
                 coefficient = work.coefficient,
                 outward_conductive_heat = (z, z),
                 history = receipt,
-                last = _open_hall_planar_heat_summary(receipt.last),
-                cumulative = _open_hall_planar_heat_summary(receipt.cumulative),
             )
+            if work isa _OpenHallPlanarConduction
+                conduction = merge(
+                    conduction,
+                    (
+                        last = _open_hall_planar_heat_summary(receipt.last),
+                        cumulative = _open_hall_planar_heat_summary(receipt.cumulative),
+                    ),
+                )
+            else
+                shape = st.op.n
+                links = _open_hall_heat_links(work.faces, shape)
+                endpoints = ((link.origin, link.destination) for link in links)
+                conduction = merge(
+                    conduction,
+                    (
+                        links = links,
+                        last = _open_hall_heat_summary(receipt.last, endpoints, shape),
+                        cumulative = _open_hall_heat_summary(receipt.cumulative, endpoints, shape),
+                    ),
+                )
+            end
             saturation = _open_hall_donor_saturation(work)
             saturation === nothing || (conduction = merge(conduction, (; saturation)))
             return merge(result, (electron_pressure = merge(pressure, (; conduction)),))

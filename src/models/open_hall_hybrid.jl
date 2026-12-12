@@ -275,10 +275,10 @@ struct _OpenHallPlanarConduction{T,S}
     history::Base.RefValue{Union{Nothing,_OpenHallPlanarHeatHistory}}
 end
 
-struct _OpenHallMultidimConduction{T,S}
+struct _OpenHallMultidimConduction{T,S,F}
     coefficient::T
     saturation::S
-    face_count::Int
+    faces::F
     history::Base.RefValue{Union{Nothing,_OpenHallPlanarHeatHistory}}
 end
 
@@ -655,7 +655,7 @@ function _open_hall_make_conduction(
         value isa T ||
             throw(ArgumentError("open Hall multidimensional donor heat requires scalar or tensor conductivity"))
         return _OpenHallMultidimConduction(
-            value, saturation, length(donor_graph.faces),
+            value, saturation, donor_graph.faces,
             Ref{Union{Nothing,_OpenHallPlanarHeatHistory}}(nothing),
         )
     end
@@ -795,9 +795,11 @@ _open_hall_donor_graph_arrays(donor::_OpenHallMultidimDonor) =
     (donor.graph.volume, donor.graph.faces, donor.graph.boundary_faces)
 _open_hall_bath_history(::Nothing) = nothing
 _open_hall_bath_history(bath::_OpenHallElectronBath) = bath.history[]
-_open_hall_conduction_arrays(::Union{Nothing,_OpenHallPlanarConduction,_OpenHallMultidimConduction}) = ()
-_open_hall_conduction_arrays(work::_OpenHallMultidimTensorConduction) = (work.faces,)
+_open_hall_conduction_arrays(::Union{Nothing,_OpenHallDonorConduction}) = ()
 _open_hall_conduction_arrays(work::_OpenHallConduction) = (work.temperature, work.power)
+# Scalar diffusion shares the donor graph's registered face vector.
+_open_hall_conduction_topology_arrays(work) = ()
+_open_hall_conduction_topology_arrays(work::_OpenHallMultidimTensorConduction) = (work.faces,)
 
 _open_hall_thermal_arrays(::Nothing) = ()
 function _open_hall_thermal_arrays(thermal::_OpenHallThermal)
@@ -1197,6 +1199,7 @@ function _open_hall_owned_arrays(st::OpenHallHybrid)
         _open_hall_work_arrays(st.work)...,
         _open_hall_thermal_arrays(st.thermal)...,
         _open_hall_conduction_arrays(_open_hall_conduction(st))...,
+        _open_hall_conduction_topology_arrays(_open_hall_conduction(st))...,
         _open_hall_planar_heat_arrays(_open_hall_conduction_history(_open_hall_conduction(st)))...,
         _open_hall_thermostat_arrays(_open_hall_thermostat(st))...,
         _open_hall_planar_arrays(_open_hall_donor_witness(st))...,
@@ -1396,9 +1399,11 @@ function _open_hall_storage(st::OpenHallHybrid{D,T}; rng_metadata = true) where 
     for a in st.work.moment
         size(a) == st.op.n || throw(DimensionMismatch("open Hall exact moment work differs"))
     end
-    for a in _open_hall_conduction_arrays(_open_hall_conduction(st))
+    conduction = _open_hall_conduction(st)
+    for a in _open_hall_conduction_arrays(conduction)
         size(a) == st.op.n || throw(DimensionMismatch("open Hall conductive work geometry differs"))
     end
+    _open_hall_validate_conduction_topology(st, conduction)
     all(a -> a isa Vector{T}, (st.work.Ep..., st.work.Bp...)) ||
         throw(ArgumentError("open Hall gather work requires Vectors"))
     refs = (
@@ -2696,8 +2701,9 @@ _open_hall_conduction_history(work) = work.history[]
 
 _open_hall_empty_conduction(::_OpenHallConduction, op) = _OpenHallConductionLedger()
 _open_hall_donor_heat_count(::_OpenHallPlanarConduction, op) = op.n[1] - 1
-_open_hall_donor_heat_count(work::_OpenHallMultidimConduction, op) = work.face_count
-_open_hall_donor_heat_count(work::_OpenHallMultidimTensorConduction, op) = length(work.faces)
+_open_hall_donor_heat_count(
+    work::Union{_OpenHallMultidimConduction,_OpenHallMultidimTensorConduction}, op,
+) = length(work.faces)
 
 function _open_hall_empty_conduction(work::_OpenHallDonorConduction, op)
     count = _open_hall_donor_heat_count(work, op)
@@ -2717,14 +2723,14 @@ function _open_hall_validate_conduction_history(
     count = _open_hall_donor_heat_count(work, op)
     for channel in arrays
         length(channel) == count && all(x -> isfinite(x) && x >= 0, channel) ||
-            throw(ArgumentError("open Hall donor heat receipt has invalid face energy"))
+            throw(ArgumentError("open Hall donor heat receipt has invalid link energy"))
         step == 0 && !all(iszero, channel) &&
             throw(ArgumentError("unadvanced open Hall donor heat receipts must be zero"))
     end
     last, total = history.last, history.cumulative
     for (a, b) in ((last.forward, total.forward), (last.backward, total.backward))
         all(i -> a[i] <= b[i], eachindex(a)) && (step != 1 || a == b) ||
-            throw(ArgumentError("open Hall latest planar heat exceeds its cumulative face receipt"))
+            throw(ArgumentError("open Hall latest donor heat exceeds its cumulative link receipt"))
     end
     return nothing
 end

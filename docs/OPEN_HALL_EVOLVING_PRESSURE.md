@@ -300,6 +300,23 @@ still applies. Restart binds the represented cap parameters and checks
 the latest limited transfers face by face. Zero `κ` selects the adiabatic
 schema. Boundary and volumetric heat use their dedicated policies.
 
+For either scalar or tensor heat, `electron_pressure.conduction.links[e]`
+gives the Cartesian `origin` and `destination` and the logical grid
+`offset` of link `e` before transverse wrapping. These entries index
+`history.last.forward` and `backward`, the cumulative channels and both
+`face_transfer` vectors. Positive signed transfer runs from origin to
+destination. Distinct axial or diagonal paths keep separate receipts even
+when they share endpoints on a two-cell periodic axis.
+
+The `nodal_heating`, `nodal_cooling` and `nodal_net_heat` arrays have shape
+`op.n`. They give extensive energy for each grid node in the same units as
+the signed transfers. The sum of net nodal heat is zero, and each direction
+contributes its gross loss and gain at its actual endpoints. This is the
+interior conduction contribution before pressure storage rounding. Robin
+reservoir heat is reported separately under `electron_pressure.bath`.
+Matching checkpoint and archive restores use the same canonical link order
+for accepted-stage replay and diagnostics.
+
 ### Field-aligned diffusion in the positive stencil range
 
 The multidimensional donor also accepts the
@@ -706,6 +723,9 @@ The capped policy needs separate warm-to-cold, equal-temperature and
 cap-dominated comparisons. The multidimensional donor needs resolved-axis
 work pairing, two-cell periodic, warm/cold transport, restart and rollback
 qualification. The tensor path also needs diagonal-dominance, oblique-link,
-cold transfer, and oriented checkpoint comparisons. The shared tensor
+cold transfer, and oriented checkpoint comparisons. Compare the nodal
+diagnostics with the signed incidence of the saved links on a resolved
+periodic plane and on a two-cell transverse axis with coincident diagonal
+endpoints. The shared tensor
 cap also needs diagonal-area and simultaneous-outflow comparisons.
 Sheath laws remain open.

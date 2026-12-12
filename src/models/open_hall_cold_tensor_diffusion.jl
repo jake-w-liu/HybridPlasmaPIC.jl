@@ -1,3 +1,15 @@
+function _open_hall_multidim_tensor_link_count(op::MixedShockOperators{D}, graph) where {D}
+    cells = length(graph.volume)
+    interior_x = cells - cells ÷ op.n[1]
+    count = length(graph.faces)
+    for d = 1:D, e = (d+1):D
+        (isone(op.n[d]) || isone(op.n[e])) && continue
+        diagonal = Base.checked_mul(2, d == 1 ? interior_x : cells)
+        count = Base.checked_add(count, diagonal)
+    end
+    return count
+end
+
 function _open_hall_multidim_tensor_faces(op::MixedShockOperators{D}, graph) where {D}
     dx = map(_exact_rational, op.dx)
     full_volume = prod(dx)
@@ -5,6 +17,7 @@ function _open_hall_multidim_tensor_faces(op::MixedShockOperators{D}, graph) whe
         i, j, d, area = face
         return (i, j, d, 0, 0, area * dx[d])
     end
+    sizehint!(faces, _open_hall_multidim_tensor_link_count(op, graph))
     sites = LinearIndices(op.n)
     for d = 1:D, e = (d+1):D
         (isone(op.n[d]) || isone(op.n[e])) && continue

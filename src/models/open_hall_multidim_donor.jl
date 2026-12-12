@@ -58,6 +58,23 @@ function _open_hall_donor_leg_work(st, ui, gradient, graph, euler, half)
     return work
 end
 
+_open_hall_validate_conduction_topology(st, work) = nothing
+
+function _open_hall_validate_conduction_topology(st, work::_OpenHallMultidimConduction)
+    donor = _open_hall_multidim_donor(st)
+    donor !== nothing && work.faces === donor.graph.faces ||
+        throw(ArgumentError("open Hall scalar heat requires its donor graph's face table"))
+    return nothing
+end
+
+function _open_hall_validate_conduction_topology(st, work::_OpenHallMultidimTensorConduction)
+    donor = _open_hall_multidim_donor(st)
+    donor !== nothing || throw(ArgumentError("open Hall tensor heat requires its donor graph"))
+    length(work.faces) == _open_hall_multidim_tensor_link_count(st.op, donor.graph) ||
+        throw(DimensionMismatch("open Hall tensor heat link table differs from its graph geometry"))
+    return nothing
+end
+
 function _open_hall_multidim_diffusion(st, graph, density)
     work = _open_hall_conduction(st)
     work === nothing && return nothing
@@ -70,7 +87,7 @@ function _open_hall_multidim_diffusion(st, graph, density)
     gamma = Q(st.model.closure.γ) - 1
     inverse_capacity = map((v, n) -> gamma / (v * Q(n)), graph.volume, density)
     total_conductance = zeros(_OpenHallQ, size(graph.volume))
-    conductance = map(graph.faces) do face
+    conductance = map(work.faces) do face
         i, j, d, area = face
         value = coefficient * area / dx[d]
         total_conductance[i] += value
@@ -85,7 +102,7 @@ function _open_hall_multidim_diffusion(st, graph, density)
         (; _open_hall_heat_limit(cap)..., pressure_per_energy = map(v -> gamma / v, graph.volume))
     end
     return (
-        faces = graph.faces,
+        faces = work.faces,
         conductance = conductance,
         inverse_capacity = inverse_capacity,
         row_loss = row_loss,

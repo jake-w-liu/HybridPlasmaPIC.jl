@@ -546,6 +546,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Fixed
 
+- Validate Open Hall tensor links separately from grid arrays. Accumulate
+  scalar and tensor heat at the actual endpoints of each link, preserving
+  diagonal and periodic directions in diagnostics.
+
 - Require matching Open Hall heat and bath history types. Check the centered
   conductivity and planar pressure result before reading stage data.
 
