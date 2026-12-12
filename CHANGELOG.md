@@ -12,6 +12,9 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Project periodic CUDA Yee face currents for either Boris mover, retain
+  the raw impulses, replay every corrected step and report signed work.
+
 - Advance periodic CUDA Yee particles with relativistic Boris half kicks,
   subluminal velocity checks, signed kinetic work and endpoint replay.
 

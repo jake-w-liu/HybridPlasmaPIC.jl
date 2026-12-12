@@ -35,6 +35,11 @@ speed are fixed. The default `shape=CIC()` is immutable. Pass
 `shape=TSC()` for a quadratic nodal cloud or `shape=PCS()` for a cubic
 nodal cloud with its corresponding staggered face coupling.
 
+Pass [`current_correction=:longitudinal`](CUDA_YEE_CURRENT_CORRECTION.md)
+to project the deposited face current before each Ampère update. This
+option adds 12 to the uncorrected PIC schema numbers below and includes
+the signed correction work in diagnostics.
+
 ## Stagger and charge conservation
 
 Nodal arrays store `ρ, Ey, Ez, Bx` at `x_i`. Face arrays store

@@ -100,7 +100,8 @@ _cye_schema(::_CH.TSC) = 2
 _cye_schema(::_CH.PCS) = 3
 _cye_schema(st::_ResidentCUDAYeeEM) =
     _cye_schema(st.shape) + (st.cycles === nothing ? 0 : 3) +
-    (_cye_rel_policy(st.configuration) === nothing ? 0 : 6)
+    (_cye_rel_policy(st.configuration) === nothing ? 0 : 6) +
+    (st.projection === nothing ? 0 : 12)
 
 function _cye_host_subluminal(v, c)
     for i in eachindex(v[1])
@@ -118,6 +119,7 @@ function _cye_host_state(s, st)
     keys = st.cycles === nothing ? _CYE_PAYLOAD_KEYS : (_CYE_PAYLOAD_KEYS..., :subcycle_history)
     relativistic = _cye_rel_policy(st.configuration) !== nothing
     relativistic && (keys = (keys..., :previous_position))
+    st.projection === nothing || (keys = (keys..., :raw_longitudinal))
     _ch_keys(s, keys)
     s.integrator === :cuda_yee_em_d1 &&
         s.schema === _cye_schema(st) &&
@@ -151,6 +153,7 @@ function _cye_host_state(s, st)
     if st.cycles !== nothing
         _yee_validate_fine!(arrays, s, _cye_host_field_arrays, _cye_host_impulse, _ch_supported, "CUDA Yee EM")
     end
+    st.projection === nothing || _cye_projection_history!(arrays, s, n)
     _cye_validate_field_receipt(s, n)
     for (i, ps) in enumerate(s.species)
         _ch_keys(ps, _CH_PARTICLE_KEYS)
@@ -233,6 +236,10 @@ function _cye_snapshot_locked(st, species)
         end
         if st.opening_position !== nothing
             saved = merge(saved, (previous_position = map(Array, st.opening_position.accepted),))
+        end
+        if st.projection !== nothing
+            raw = iszero(st.step) ? Vector{Float64}[] : map(Array, st.projection.accepted)
+            saved = merge(saved, (raw_longitudinal = raw,))
         end
         _cye_host_state(saved, st)
         saved
@@ -335,6 +342,9 @@ function _CH.cuda_yee_em_host_diagnostics(
     fine === nothing || (diagnostics = merge(diagnostics, fine))
     if relativistic
         diagnostics = merge(diagnostics, (relativistic = true, particle_momentum = particle_momentum))
+    end
+    if hasproperty(s, :raw_longitudinal)
+        diagnostics = merge(diagnostics, _cye_projection_report(s))
     end
     st.shape isa _CH.CIC && return diagnostics
     return merge(diagnostics, (shape = s.configuration.shape,))
@@ -455,7 +465,11 @@ function _cye_restore!(st, species, saved)
         _cye_field_values(st, previous)
         n = only(st.g.n)
         _ch_launch!(st, "restored Yee EM impulse", _ch_vector_values!, n, last_impulse)
-        if (cycles !== nothing || opening_position !== nothing) && iszero(saved.step)
+        if st.projection !== nothing
+            _cye_restore_projection!(st, saved, previous, fields, last_impulse, cycles)
+        end
+        replay_single = opening_position !== nothing || st.projection !== nothing
+        if (cycles !== nothing || replay_single) && iszero(saved.step)
             replay = st.candidate
             copyto!(replay.rho, fields.rho)
             _cye_bootstrap!(st, replay)
@@ -469,7 +483,7 @@ function _cye_restore!(st, species, saved)
                 _cye_check_substep!(st, opening, closing, impulse, n)
                 opening = closing
             end
-        elseif opening_position !== nothing
+        elseif replay_single
             _cye_check_substep!(st, previous, fields, last_impulse, n)
         end
         if opening_position === nothing
