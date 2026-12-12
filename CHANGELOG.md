@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Couple ion orbits on generated or imported solid toroidal meshes to
+  cold-electron Hall induction. Track ion work, charge-rate residuals and
+  toroidal flux through RK4 and restart.
+
 - Evolve guide-field Hall dispersion on CUDA axial Open Hall grids with
   prescribed tangential electric traces, an SBP timestep bound and separate
   face, current and magnetic work diagnostics.

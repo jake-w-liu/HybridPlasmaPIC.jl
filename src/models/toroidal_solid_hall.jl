@@ -5,6 +5,7 @@ struct _TSHPoint
     chart::_SolidMeridianPoint
     volume::_CompositeQ
     inverse_radius::_CompositeQ
+    barycentric::NTuple{3,_CompositeQ}
     electric::NTuple{6,_TSHVector}
     poloidal::NTuple{3,_TSHVector}
 end
@@ -146,6 +147,23 @@ function _tsh_edges(mesh)
     return sort!(free)
 end
 
+function _tsh_electric_basis(gradient, orientation, coordinates, inv_r)
+    z = zero(_CompositeQ)
+    toroidal = map(l -> (z, l * inv_r, z), coordinates)
+    meridian = ntuple(3) do i
+        j = mod1(i + 1, 3)
+        value = ntuple(d -> orientation[i] *
+            (coordinates[i] * gradient[j][d] - coordinates[j] * gradient[i][d]), 2)
+        return (value[1], z, value[2])
+    end
+    return (toroidal..., meridian...)
+end
+
+function _tsh_poloidal_basis(gradient, inv_r)
+    z = zero(_CompositeQ)
+    return map(grad -> (-grad[2] * inv_r, z, grad[1] * inv_r), gradient)
+end
+
 function _tsh_element(mesh, e, edge_slots, tau)
     corners = map(i -> mesh._meridian[i], e.nodes)
     a, b, c = corners
@@ -156,7 +174,6 @@ function _tsh_element(mesh, e, edge_slots, tau)
     orientation = map(e -> e[1] < e[2] ? 1 : -1, pairs)
     edges = map(e -> get(edge_slots, _tsh_edge(e...), 0), pairs)
     major = _exact_rational(mesh.R0)
-    z = zero(_CompositeQ)
     points = ntuple(3) do q
         # Positive degree-two triangle quadrature. All paired operations
         # use the same represented toroidal volume weight at each sample.
@@ -165,17 +182,9 @@ function _tsh_element(mesh, e, edge_slots, tau)
         radius = major + chart[1]
         radius > 0 || throw(ArgumentError("solid Hall quadrature reaches a nonpositive major radius"))
         inv_r = inv(radius)
-        toroidal_electric = map(l -> (z, l * inv_r, z), coordinates)
-        meridian_electric = ntuple(3) do i
-            j = mod1(i + 1, 3)
-            value = ntuple(d -> orientation[i] *
-                (coordinates[i] * e.gradient[j][d] - coordinates[j] * e.gradient[i][d]), 2)
-            return (value[1], z, value[2])
-        end
-        poloidal = map(grad -> (-grad[2] * inv_r, z, grad[1] * inv_r), e.gradient)
-        return _TSHPoint(
-            chart, tau * area * radius / 3, inv_r, (toroidal_electric..., meridian_electric...), poloidal,
-        )
+        electric = _tsh_electric_basis(e.gradient, orientation, coordinates, inv_r)
+        poloidal = _tsh_poloidal_basis(e.gradient, inv_r)
+        return _TSHPoint(chart, tau * area * radius / 3, inv_r, coordinates, electric, poloidal)
     end
     sum(p -> p.volume, points) == e.volume ||
         throw(ArgumentError("solid Hall toroidal quadrature volume differs from its mesh"))
@@ -251,8 +260,9 @@ function LinearAlgebra.mul!(out::Vector{T}, A::_TSHMassOperator{T}, input::Vecto
     return out
 end
 
-function _tsh_mass_solve(st::ToroidalSolidHall{T}, rhs, atol, name) where {T}
+function _tsh_mass_solve(st, rhs, atol, name)
     Q, A, cfg = _exact_rational, st.mass, st.configuration
+    T = eltype(A)
     norm = maximum(abs, rhs)
     tolerance = atol + cfg.rtol * norm
     n = length(rhs)
@@ -330,16 +340,21 @@ function _tsh_sample_b(cell, p, magnetic, flux)
 end
 
 function _tsh_hall_load(st, magnetic, current)
+    cfg = st.configuration
+    inverse = map(n -> inv(cfg.elementary_charge * n), cfg.electron_density)
+    return _tsh_hall_load(st, magnetic, current, (k, _) -> inverse[k])
+end
+
+function _tsh_hall_load(st, magnetic, current, inverse_charge_density)
     out = zeros(_CompositeQ, length(current))
-    cfg, free = st.configuration, st.mesh.free
+    free = st.mesh.free
     for (k, cell) in enumerate(st.op.elements)
         slots = (cell.nodes..., cell.edges...)
-        inverse_charge = inv(cfg.elementary_charge * cfg.electron_density[k])
         for p in cell.points
             j = _tsh_evaluate(p.electric, current, slots)
             b = _tsh_sample_b(cell, p, magnetic, magnetic[free + k])
             hall = _tsh_cross(j, b)
-            scale = p.volume * inverse_charge
+            scale = p.volume * inverse_charge_density(k, p)
             for (local_slot, index) in enumerate(slots)
                 iszero(index) && continue
                 out[index] += scale * _tsh_dots(p.electric[local_slot], hall)
@@ -352,7 +367,7 @@ end
 _tsh_pairing(a, b) = sum(i -> a[i] * b[i], eachindex(a, b))
 _tsh_flux(st, b) = sum(view(b, st.mesh.free+1:length(b)))
 
-function _tsh_weak_current_divergence(st, load)
+function _tsh_current_divergence(st, load)
     free = st.mesh.free
     out = zeros(_CompositeQ, free)
     # Testing the edge load against the gradient of a zero-wall P1
@@ -362,8 +377,10 @@ function _tsh_weak_current_divergence(st, load)
         a <= free && (out[a] += value)
         b <= free && (out[b] -= value)
     end
-    return maximum(abs, out)
+    return out
 end
+
+_tsh_weak_current_divergence(st, load) = maximum(abs, _tsh_current_divergence(st, load))
 
 function _tsh_seed_value(::Type{T}, x, name) where {T}
     stored = _tah_initial_scalar(name, x, T)

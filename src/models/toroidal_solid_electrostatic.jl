@@ -735,11 +735,14 @@ function _tse_initial_motion(st::ToroidalSolidElectrostaticPIC{T}) where {T}
     return motion, angular
 end
 
-function _tse_cartesian_velocity(mesh::ToroidalSolidGrid{T}, row, ell, i) where {T}
+_tse_cartesian_velocity(mesh::ToroidalSolidGrid, row, ell, i) =
+    _tsm_cartesian_velocity(mesh, row, ell[i], i)
+
+function _tsm_cartesian_velocity(mesh::ToroidalSolidGrid{T}, row, ell, i) where {T}
     Q = _exact_rational
     sine, cosine = _exact_unit_circle(_tah_trig(row.x[3][i])...)
     radial = Q(row.radial[i])
-    toroidal = ell[i] / (Q(mesh.R0) + Q(row.x[1][i]))
+    toroidal = ell / (Q(mesh.R0) + Q(row.x[1][i]))
     return (
         _tah_round(T, radial * cosine - toroidal * sine, "solid toroidal Cartesian velocity"),
         _tah_round(T, radial * sine + toroidal * cosine, "solid toroidal Cartesian velocity"),

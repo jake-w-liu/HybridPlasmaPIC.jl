@@ -589,3 +589,85 @@ Restore requires compatible represented mass solves. Runtime qualification
 remains due for manufactured Hall transport, the vacuum harmonic, Ohmic
 decay, differential rotation, pressure-driven curl, meridian mesh
 refinement, rollback and restart on imported meshes.
+
+## Live-ion Hall hybrid PIC
+
+`ToroidalSolidHybridPIC` couples ideal Hall induction to moving kinetic
+ions on the same generated or imported solid meridian. It uses cold,
+massless electrons and quasineutrality. The model owns a copy of the
+initial ion populations. Give positive charge and mass, nonnegative
+number weights, chart positions `(R-R0,Z-Z0,toroidal_turn)`, and
+Cartesian seed velocities.
+
+```julia
+mesh = ToroidalSolidGrid((4, 16); R0=3.0, a=1.0)
+topology = toroidal_solid_topology(mesh)
+ions = ParticleSet{3,Float64}(length(topology.triangles) + 1; q=1, m=1)
+load_toroidal_solid_cold!(ions, mesh; number_density=1)
+psi = zeros(length(topology.meridian))
+psi[1] = 0.01
+model = ToroidalSolidHybridPIC(mesh, ions; poloidal_flux=psi, permeability=1)
+step!(model, 1e-4)
+fields_and_ions = toroidal_solid_hybrid_snapshot(model)
+work = toroidal_solid_diagnostics(model)
+save_checkpoint("solid-hybrid.bin", model)
+```
+
+The magnetic state is the poloidal vertex flux and toroidal triangle
+flux described above. The same stationary PEC electric trace gives zero
+normal poloidal magnetic flux at the wall and preserves net toroidal
+magnetic flux. The live-ion model keeps one fixed geometry and admits
+only trajectories contained in its convex meridian. Its RK stages and
+the convex hull of its reconstructed meridian flight are checked before
+publication. It does not include wall reflection or capture,
+finite electron pressure, or resistive momentum exchange.
+
+Charge scatter uses the P1 barycentric weights. The ion current feeds
+the dual of the same Whitney and toroidal electric basis that the mover
+gathers. It is paired with the actual represented stage velocities.
+The current projection therefore checks the exact instantaneous free
+vertex charge-rate identity. Electron charge density magnitude is
+`e*n_e = Σ_i λ_i Q_i/V_i + background_charge_density`, with the
+vertex-lumped volumes `V_i`. An optional uniform immobile background
+contributes charge and no current. All Hall quadrature densities must
+be positive at every stage. The explicit macro-step continuity defect
+compares the actual endpoint nodal charge change with the RK4 integral
+of the instantaneous particle charge rate.
+
+The first mass solve projects the curl-adjoint Ampère load minus the
+ion-current load, so the represented relative current is `J-J_i`.
+The Ohm solve projects `(J-J_i) × B/(e*n_e)` with the same electric
+mass. This ideal Hall term has zero discrete work against `J-J_i`.
+The finite mass solves keep a signed residual-work receipt.
+
+The ion mover advances radial and axial Lorentz acceleration, including
+the radial cylindrical metric term, and advances the toroidal turn
+using the toroidal velocity. Faraday and the matched flux gather give
+
+```text
+Pφ = m R vφ + q ψ
+vφ = (Pφ − q ψ)/(m R).
+```
+
+The model keeps `Pφ` exactly, reconstructs `vφ` at each stage, and
+measures kinetic energy in the authoritative cylindrical phase after
+initial Cartesian projection. The snapshot gives detached Cartesian
+velocity views and the carried canonical momenta. These velocity views
+are rounded at materialization.
+
+Magnetic power plus ion electric work equals the mass-solve residual
+work at each stage. The diagnostic reports the signed ion work, mass
+solve work and separate magnetic and kinetic time-integration defects.
+The two time defects and the mass-solve work close the total represented
+energy change. Use orbit, mesh and timestep refinement to assess
+accuracy, especially across element edges where P1 magnetic gradients
+can jump.
+
+Raw checkpoints and checksummed archives use
+`:toroidal_solid_hybrid_pic` schema 1. Restore binds the geometry,
+boundary, mass-solve policy and particle inventory. It replays the
+latest coupled RK4 advance from the saved opening cochains and
+canonical particle phase, then checks closing particles, charge,
+fields and signed work before publishing. Runtime qualification
+remains due for moving charge, coupled Hall wave propagation,
+interface crossings, rollback and raw or archive continuation.
