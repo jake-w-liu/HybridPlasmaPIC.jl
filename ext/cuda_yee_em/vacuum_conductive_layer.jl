@@ -1,4 +1,4 @@
-# Exact squares of normal binary64 values have a common quantum 2^-2148.
+# Exact products of normal binary64 values have a common quantum 2^-2148.
 # An aligned 106-bit significand can touch six adjacent 24-bit bins.
 const _CYV_BIN_BITS = 24
 const _CYV_BIN_MASK = (one(UInt64) << _CYV_BIN_BITS) - one(UInt64)
@@ -28,12 +28,11 @@ function _cyv_layer_configuration(grid, dt, options)
     )
 end
 
-function _cyv_bin_headroom(nodes)
-    # Each metric/phase is independent. It has at most two field components
-    # with at most 'nodes' terms per component and each square contributes
-    # at most one unsigned 24-bit digit to a given bin.
-    bound = Int128(2) * Int128(nodes) * Int128(_CYV_BIN_MASK)
-    bound <= typemax(Int64) ||
+function _cyv_bin_headroom(nodes, terms = 2)
+    # Each square or work-product term supplies at most one unsigned 24-bit
+    # digit per bin. Bound each metric and sign bucket independently.
+    bound = Int128(terms) * Int128(nodes) * Int128(_CYV_BIN_MASK)
+    0 < bound <= typemax(Int64) ||
         throw(ArgumentError("$_CYV_CONTEXT energy bins exceed Int64 headroom"))
     return Int64(bound)
 end
@@ -115,9 +114,9 @@ function _cyv_check_layer_factors(st)
     return nothing
 end
 
-function _cyv_layer_empty(energy)
+function _cyv_layer_empty(energy, driven = false)
     z = zero(_CYVLayerQ)
-    return (
+    phase = (
         initial_energy = energy,
         opening_energy = energy,
         current_energy = energy,
@@ -128,16 +127,20 @@ function _cyv_layer_empty(energy)
         last_materialization_bounds = (z, z),
         total_materialization_bounds = (z, z),
     )
+    return driven ? merge(phase, (last_source_work = z, total_source_work = z)) : phase
 end
 
-function _cyv_validate_layer_phase(phase, step, current; opening = nothing)
-    phase isa _CYVLayerPhase ||
+function _cyv_validate_layer_phase(phase, step, current; opening = nothing, driven = false)
+    (driven ? phase isa _CYVDrivenLayerPhase : phase isa _CYVLayerPhase) ||
         throw(ArgumentError("$_CYV_CONTEXT conductive field ledger is missing"))
     p = phase
+    last_work = get(p, :last_source_work, zero(_CYVLayerQ))
+    total_work = get(p, :total_source_work, zero(_CYVLayerQ))
     all(isfinite, (
         p.initial_energy, p.opening_energy, p.current_energy, p.last_losses...,
         p.total_loss, p.last_vacuum_defect, p.total_vacuum_defect,
         p.last_materialization_bounds..., p.total_materialization_bounds...,
+        last_work, total_work,
     )) &&
         0 <= p.initial_energy &&
         0 <= p.opening_energy &&
@@ -147,32 +150,36 @@ function _cyv_validate_layer_phase(phase, step, current; opening = nothing)
     last = sum(p.last_losses)
     all(>=(0), p.last_losses) && last <= p.total_loss &&
         all(i -> 0 <= p.last_materialization_bounds[i] <= p.total_materialization_bounds[i], 1:2) &&
-        current + last - p.opening_energy == p.last_vacuum_defect &&
-        current + p.total_loss - p.initial_energy == p.total_vacuum_defect ||
+        current + last + last_work - p.opening_energy == p.last_vacuum_defect &&
+        current + p.total_loss + total_work - p.initial_energy == p.total_vacuum_defect ||
         throw(ArgumentError("$_CYV_CONTEXT signed conductive field ledger does not close"))
     if step == 0
-        isequal(p, _cyv_layer_empty(current)) ||
+        isequal(p, _cyv_layer_empty(current, driven)) ||
             throw(ArgumentError("$_CYV_CONTEXT unadvanced conductive ledger must be empty"))
     elseif step == 1
         p.initial_energy == p.opening_energy && p.total_loss == last &&
             p.total_vacuum_defect == p.last_vacuum_defect &&
+            total_work == last_work &&
             p.total_materialization_bounds == p.last_materialization_bounds ||
             throw(ArgumentError("$_CYV_CONTEXT first conductive step ledger differs"))
     end
     return nothing
 end
 
-@inline function _cyv_layer_square_bins!(bins, base, x)
-    bits = reinterpret(UInt64, x) & 0x7fffffffffffffff
-    iszero(bits) && return nothing
-    code = ((bits >> 52) % Int) - 1
-    index, shift = divrem(2code, _CYV_BIN_BITS)
-    mantissa = (bits & 0x000fffffffffffff) | 0x0010000000000000
-    lo, hi = mantissa & 0x00000000ffffffff, mantissa >> 32
-    lo2 = lo * lo
-    cross = (hi * lo) << 1
-    low = lo2 + (cross << 32)
-    high = hi * hi + (cross >> 32) + UInt64(low < lo2)
+@inline function _cyv_layer_product_bins!(bins, base, xbits, ybits)
+    (iszero(xbits) || iszero(ybits)) && return nothing
+    code = ((xbits >> 52) % Int) + ((ybits >> 52) % Int) - 2
+    index, shift = divrem(code, _CYV_BIN_BITS)
+    x = (xbits & 0x000fffffffffffff) | 0x0010000000000000
+    y = (ybits & 0x000fffffffffffff) | 0x0010000000000000
+    lo_x, hi_x = x & 0x00000000ffffffff, x >> 32
+    lo_y, hi_y = y & 0x00000000ffffffff, y >> 32
+    # Each significand has at most 53 bits. The low-limb addition wraps,
+    # and the two cross terms occupy at most 54 bits before the carry.
+    low_product = lo_x * lo_y
+    cross = hi_x * lo_y + hi_y * lo_x
+    low = low_product + (cross << 32)
+    high = hi_x * hi_y + (cross >> 32) + UInt64(low < low_product)
     chunks = (
         low & _CYV_BIN_MASK,
         (low >> 24) & _CYV_BIN_MASK,
@@ -189,6 +196,11 @@ end
     end
     iszero(carry) || CUDA.atomic_add!(pointer(bins, base + index + 6), Int64(carry))
     return nothing
+end
+
+@inline function _cyv_layer_square_bins!(bins, base, x)
+    bits = reinterpret(UInt64, x) & 0x7fffffffffffffff
+    return _cyv_layer_product_bins!(bins, base, bits, bits)
 end
 
 function _cyv_layer_tally!(status, bins, stages, nodes)
@@ -219,7 +231,7 @@ function _cyv_layer_tally!(status, bins, stages, nodes)
     return nothing
 end
 
-function _cyv_layer_decode_square(receipt, slot, bound)
+function _cyv_decode_binary_sum(receipt, slot, bound)
     accumulator = BigInt(0)
     base = (slot - 1) * _CYV_BIN_COUNT
     for i = (base+_CYV_BIN_COUNT):-1:(base+1)
@@ -246,8 +258,8 @@ function _cyv_layer_energies(st, fields)
     magnetic_metric = metric * Q(cfg.c)^2
     return ntuple(length(fields)) do i
         (
-            metric * _cyv_layer_decode_square(layer.receipt, 2i - 1, bound),
-            magnetic_metric * _cyv_layer_decode_square(layer.receipt, 2i, bound),
+            metric * _cyv_decode_binary_sum(layer.receipt, 2i - 1, bound),
+            magnetic_metric * _cyv_decode_binary_sum(layer.receipt, 2i, bound),
         )
     end
 end
@@ -288,11 +300,11 @@ function _cyv_layer_half!(st, out, source)
     return nothing
 end
 
-function _cyv_layer_transition!(st, opening, final)
+function _cyv_layer_transition!(st, opening, final, impulse = nothing)
     layer = st.layer
     before, middle = layer.predamped, layer.middle
     _cyv_layer_half!(st, before, opening)
-    _cyv_field_step!(st, before, middle)
+    _cyv_field_step!(st, before, middle, impulse)
     _cyv_layer_half!(st, final, middle)
     energies = _cyv_layer_energies(st, (opening, before, middle, final))
     h0, h1, h2, h3 = map(sum, energies)
@@ -304,13 +316,16 @@ function _cyv_layer_transition!(st, opening, final)
     damped_input = map(+, energies[1], energies[3])
     bound(errors) = 2 * sum(i -> errors[i] * damped_input[i], 1:2)
     materialization = (bound(layer.coefficient_error), bound(layer.multiplication_error))
-    return (
+    measured = (
         opening_energy = h0,
         current_energy = h3,
         last_losses = losses,
         last_vacuum_defect = h2 - h1,
         last_materialization_bounds = materialization,
     )
+    st.current === nothing && return measured
+    work = impulse === nothing ? zero(_CYVLayerQ) : _cyv_current_work!(st, impulse, before.E, middle.E)
+    return merge(measured, (last_vacuum_defect = measured.last_vacuum_defect + work, last_source_work = work))
 end
 
 _cyv_initialize_layer!(::Nothing, st) = nothing
@@ -318,26 +333,27 @@ function _cyv_initialize_layer!(layer::_CUDAVacuumConductiveLayer, st)
     energy = sum(only(_cyv_layer_energies(st, (st.fields,))))
     foreach(copyto!, _cyv_arrays(layer.opening), _cyv_arrays(st.fields))
     CUDA.synchronize(st.stream)
-    layer.phase = _cyv_layer_empty(energy)
+    layer.phase = _cyv_layer_empty(energy, st.current !== nothing)
     return nothing
 end
 
 _cyv_validate_layer_ready!(::Nothing, st) = nothing
 function _cyv_validate_layer_ready!(layer::_CUDAVacuumConductiveLayer, st)
     energy = sum(only(_cyv_layer_energies(st, (st.fields,))))
-    return _cyv_validate_layer_phase(layer.phase, st.step, energy)
+    return _cyv_validate_layer_phase(layer.phase, st.step, energy; driven = st.current !== nothing)
 end
 
-function _cyv_candidate_step!(::Nothing, st)
+function _cyv_candidate_step!(::Nothing, st, ::Nothing)
     _cyv_field_step!(st)
     return nothing
 end
 
-function _cyv_candidate_step!(layer::_CUDAVacuumConductiveLayer, st)
-    measured = _cyv_layer_transition!(st, st.fields, st.candidate)
+function _cyv_candidate_step!(layer::_CUDAVacuumConductiveLayer, st, impulse)
+    measured = _cyv_layer_transition!(st, st.fields, st.candidate, impulse)
     opening = measured.opening_energy
     previous = layer.phase
-    _cyv_validate_layer_phase(previous, st.step, opening)
+    driven = st.current !== nothing
+    _cyv_validate_layer_phase(previous, st.step, opening; driven)
     next = merge(
         previous,
         measured,
@@ -348,7 +364,10 @@ function _cyv_candidate_step!(layer::_CUDAVacuumConductiveLayer, st)
                 map(+, previous.total_materialization_bounds, measured.last_materialization_bounds),
         ),
     )
-    _cyv_validate_layer_phase(next, st.step + 1, measured.current_energy; opening)
+    if driven
+        next = merge(next, (total_source_work = previous.total_source_work + measured.last_source_work,))
+    end
+    _cyv_validate_layer_phase(next, st.step + 1, measured.current_energy; opening, driven)
     return next
 end
 
@@ -357,7 +376,9 @@ function _cyv_publish_fields!(::Nothing, st, ::Nothing)
     return nothing
 end
 
-function _cyv_publish_fields!(layer::_CUDAVacuumConductiveLayer, st, phase::_CYVLayerPhase)
+function _cyv_publish_fields!(
+    layer::_CUDAVacuumConductiveLayer, st, phase::Union{_CYVLayerPhase,_CYVDrivenLayerPhase},
+)
     st.fields, st.candidate, layer.opening = st.candidate, layer.opening, st.fields
     layer.phase = phase
     return nothing

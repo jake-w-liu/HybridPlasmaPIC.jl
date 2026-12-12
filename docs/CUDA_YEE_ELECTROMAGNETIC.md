@@ -215,7 +215,8 @@ Host diagnostics report exact stored physical energies, component means,
 effective wave speed squared `β/(2α)` and the modified field energy
 `dx/2 * (Σ E² + β/(2α) * Σ B² - αβ/2 * Σ (D+E)²)`, where
 `D+E[i] = E[i+1] - E[i]`. The quadratic expression is invariant for the
-exact fixed-step map. Represented kernel arithmetic can change it.
+exact fixed-step map without damping or sources. Represented kernel
+arithmetic can change it.
 For PEC, `D+E` uses the `N` differences between successive physical nodes.
 The electric mean is the normalized trapezoid mean with zero endpoints.
 `outward_poynting_flux` reports the exactly zero physical power at both walls.
@@ -253,7 +254,7 @@ The `conductive_layer` diagnostic measures physical field energy
 `dx*(Σ E² + c² Σ B²)/2` at each of the four boundaries. The two
 `last_losses` are the drops across the damping half steps, and
 `last_vacuum_defect` is the signed physical energy change across the
-intervening Yee step. Its cumulative identity is
+intervening Yee step in the source-free mode. Its cumulative identity is
 `current_energy + total_loss - initial_energy = total_vacuum_defect`.
 Source work and physical wall power are zero. The undamped scheme's
 modified quadratic is available as a separate diagnostic.
@@ -273,3 +274,43 @@ ledger. Restore replays the last two damping stages and the intervening
 Yee update before publishing. Future NVIDIA qualification needs profile
 and energy comparison with the host layer, pulse attenuation, rejected
 candidate rollback, and raw/archive split runs.
+
+### Prescribed transverse current with the PEC layer
+
+Set `prescribed_current=true` when constructing the PEC vacuum with an
+active conductive layer. Pass `current_impulse=(Iy, Iz)` at each driven
+positive step. These arrays contain the time integral of transverse current
+density on the `N+1` electric nodes in units with permittivity one. The
+electric stage subtracts each impulse once between the two conductive half
+steps. The caller supplies the integrated values directly.
+
+```julia
+vacuum = cuda_yee_em_stepper((N,), (L,); dt, boundaries=(:pec,),
+    conductive_layer=(cells=((8, 8),), peak_rate=((20.0, 20.0),)),
+    prescribed_current=true)
+step_maxwell!(vacuum, dt; current_impulse=(Iy, Iz))
+```
+
+Each component must be an ordinary Float64 DeviceMemory `CuArray` on the
+bound device and context, with zero impulse at both PEC wall nodes and
+normal-or-zero values everywhere. The owner copies it into independent
+device storage. Input may be reused after the call completes. Omitting the
+impulse gives a source-free step with the same conductive profile.
+
+The signed source work is `dx/2 * Σ I·(E_before + E_after)`, using the
+electric fields immediately before and after the central Yee step. Positive
+work is energy transferred from the field to the prescribed current. The
+owner reduces positive and negative binary64 product digits in separate
+Int64 bins, with at most `4*(N+1)` contributions per bin of each sign.
+Only reduced work and energy receipts and scalar control cross to the host
+during ordinary stepping. The conductive losses retain their original
+definitions, and the driven defect adds source work to the central field
+energy change. The cumulative identity is
+`current_energy + total_loss + total_source_work - initial_energy = total_vacuum_defect`.
+
+Raw and archive schema 4 binds the driven policy and records the last
+accepted impulse alongside the opening fields and ledger. Restore compares
+the latest device replay's closing bits, conductive losses, and source work.
+The caller supplies subsequent impulses after restart. NVIDIA qualification
+remains due for both work signs, PEC rejection and rollback, exact work
+receipts, and raw/archive continuation.
