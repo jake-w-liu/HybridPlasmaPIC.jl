@@ -11,7 +11,7 @@ The frozen November packet holds the original package records and source reviews
 
 ## Working rules
 
-Review each coherent change by source inspection and push it to `main` with its tracker updates. GitHub checks each pushed revision. Check the failing SHA before comparing logs with the current source and repair confirmed defects. Final qualification requires all checks on the exact published revision. Never raise the JET cap (`JET_TOTAL_BASELINE = 86` in `test/test_jet.jl`), weaken filters, loosen numerical tolerances, remove cases, skip failed jobs or turn errors into success to obtain green CI. Source review alone cannot establish runtime or scientific correctness.
+Review each coherent change by source inspection and push it to `main` with its tracker updates. GitHub queues each push under the [branch concurrency policy](CI.md#main-workflow). Check the failing SHA before comparing logs with the current source and repair confirmed defects. Final qualification requires all checks on the exact published revision. Never raise the JET cap (`JET_TOTAL_BASELINE = 86` in `test/test_jet.jl`), weaken filters, loosen numerical tolerances, remove cases, skip failed jobs or turn errors into success to obtain green CI. Source review alone cannot establish runtime or scientific correctness.
 
 <a id="first-actions-and-parallel-execution"></a>
 ## Working order and parallel lanes

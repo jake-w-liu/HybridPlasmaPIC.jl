@@ -1,8 +1,8 @@
 # Hosted verification
 
 CI runs on GitHub-hosted Ubuntu runners. Julia is not run on the development
-machine. The [main workflow](../.github/workflows/HybridPlasmaPIC-CI.yml) runs
-on every push and pull request, and can also be started by hand. Four manual workflows
+machine. The [main workflow](../.github/workflows/HybridPlasmaPIC-CI.yml) queues
+on each push and pull request and also supports manual dispatch. Four manual workflows
 provide focused checks, CUDA device coverage and diagnostics.
 
 ## Main workflow
@@ -81,9 +81,11 @@ julia --project=. tools/ci_distributed_fft.jl prepare "$RUNNER_TEMP/distributed-
 julia --project=. tools/ci_distributed_fft.jl models  "$RUNNER_TEMP/distributed-env" 2
 ```
 
-**Shared settings.** Runs for the same workflow, ref and SHA share one
-concurrency group with `cancel-in-progress`, so a second run of the same
-commit cancels the first; runs of different commits never cancel each other.
+**Queue policy.** Each branch and pull request has its own automatic queue.
+The running suite finishes. A newer push replaces the pending revision under
+[GitHub's single-pending concurrency policy](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency).
+Manual runs use their own run IDs. A superseded revision has no qualifying
+result. Match the successful run's commit to the published revision.
 The Julia cache action sets `delete-old-caches: 'false'` because the
 read-only token returns HTTP 403 on post-job cache deletion.
 
