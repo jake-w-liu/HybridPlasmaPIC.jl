@@ -69,6 +69,61 @@ original device storage. Provenance leaves keep their original storage
 throughout when the particle count stays fixed. A true zero timestep
 validates the current boundary and leaves the state unchanged.
 
+## Relativistic proper-velocity stepping
+
+Set `relativistic_c=c` to select the collisionless relativistic D1/3V model,
+with the same periodic CIC or TSC field solve. Use `c` in the same velocity
+units as the three seed velocities.
+
+```julia
+st = cuda_electrostatic_stepper(
+    (N,), (L,), electrons; dt=1e-3, background_charge=1.0,
+    shape=TSC(), relativistic_c=1.0,
+)
+init!(st)
+step!(st)
+budget = cuda_electrostatic_host_diagnostics(st)
+```
+
+The seed `ParticleSet.v` is physical velocity and must have
+`vx² + vy² + vz² < c²`. Initialization converts to `u=γ v` (proper velocity,
+or momentum per unit mass) and publishes the physical velocity of the
+represented proper phase. This conversion can round the seed velocities.
+Each positive interval uses
+
+```text
+u_x^(1/2) = u_x^n + (q/m) E_x^n dt/2
+x^(n+1)   = wrap(x^n + dt u_x^(1/2) / sqrt(1 + |u^(1/2)|²/c²))
+u_x^(n+1) = u_x^(1/2) + (q/m) E_x^(n+1) dt/2 .
+```
+
+The transverse proper velocities are constant. The physical transverse
+velocities change when the longitudinal kick changes the Lorentz factor.
+The resident proper phase carries forward between steps. A timestep
+reconstructs the public physical velocity from that phase, and admission
+certifies strict subluminality of the represented velocity at the premises
+of the drift and at the endpoint. Near the light-speed boundary the check
+uses an outward bound on the original component squares. A velocity whose
+represented norm cannot be certified below `c` rejects the proposal.
+
+The relativistic spread deposits signed Float64 charge products through
+integer bins, which makes the rounded nodal sum independent of atomic
+arrival order. The diagnostic kinetic energy is the measured sum of
+`w m c²(γ-1)` from the stored proper velocities, using a rationalized
+mass-shell expression to avoid subtracting rest energy. The signed
+`kick_work` is obtained from the accepted proper-momentum change across
+both electric half kicks. The ledger separates its rounding defect in
+kinetic energy from the change in self-field energy. The total energy
+change measures the explicit split scheme and arithmetic.
+
+Raw checkpoints and run archives use the dedicated
+`:cuda_relativistic_electrostatic_d1` schema 1. Restore binds `c`, shape,
+grid, ordered species factors and fixed counts. It replays the latest
+proper kicks, physical drift, fields and work on the destination device
+before publishing either phase. At step zero it replays the Poisson
+solve and admissible mass-shell state. The velocity bath, Coulomb and
+particle supply policies require the nonrelativistic model.
+
 ## Finite charge-neutral pair supply
 
 Choose two mobile populations ordered negative and positive, with equal
@@ -363,12 +418,12 @@ Particle leaves are one-based, ordinary contiguous DeviceMemory CuVectors
 on the same context and device. Each population can be empty within the
 nonempty ordered owner list. Weights must be nonnegative and positions lie
 in `[0,L)`. The object order and original charges/masses remain fixed.
-Counts change on restore, on explicit reinitialization without a pair
-source, or at an accepted pair birth. Scratch, fields and particle storage
+The relativistic policy fixes counts. Nonrelativistic counts can change
+on restore, on reinitialization without a pair source or at a pair birth. Scratch, fields and particle storage
 roles are checked for independence.
 
 Positive steps replace the resident longitudinal position and velocity
-leaves and both public field leaves after synchronization. Bath-active
+leaves and both public field leaves after synchronization. Bath-active and relativistic
 species also replace the two transverse velocity leaves. Refetch these
 leaves after mutation because earlier references may become scratch. The
 operation restores the caller's context and stream before publication.
@@ -378,9 +433,10 @@ can leave the device unusable.
 
 The hot evolution uses bounded scalar status and FFT-control transfers and
 keeps all particle and field physics resident. The explicit host snapshot
-and diagnostics perform full transfers on request. The diagnostics return
-exact reductions of represented kinetic and electric energy and make no
-claim of discrete total-energy conservation.
+and diagnostics perform full transfers on request. The ordinary model reports exact reductions of the represented energy.
+The relativistic policy reduces rounded particle and field contributions
+in signed bins and transfers six scalar metrics. Neither method enforces
+discrete total-energy conservation.
 
 ## Restart and qualification
 

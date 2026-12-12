@@ -15,9 +15,10 @@ status itself. These documents do:
 - GitHub `main` carries the implementation. Compare the last qualified
   [revision](OPENCODE_PACKAGE_STATUS.md) with the [latest checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/workflows/HybridPlasmaPIC-CI.yml?query=branch%3Amain).
   [Open defects](DEEP_DEBUG_TRACKER.md#open-defects) records repairs awaiting hosted results.
-- Resume from GitHub `main`. Use “Further implementation needed” in the
-  package tracker to choose the remaining source work. Assign disjoint paths and
-  integrate each completed implementation by source review.
+- Resume from GitHub `main`. The nine remaining source packages have moved to
+  qualification for the combinations in the support matrix. Check the latest
+  run and [defect tracker](DEEP_DEBUG_TRACKER.md#open-defects) first. Compare
+  failures with the source at the failing commit before changing current code.
 - GitHub has one working branch, `main`. The retired December 4 staging
   history remains in the [archive tag](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/tree/archive/staged-limited-heat-and-em-pairs-20261204).
   Local retired worktree recovery points remain under `refs/archive/`.
@@ -54,10 +55,11 @@ reset, stash or remove a checkout that holds unique changes.
    For work co-authored by Codex, include the Git trailer
    `Co-authored-by: Codex <267193182+codex@users.noreply.github.com>`.
    Preserve original authorship when integrating other contributions.
-2. Continue the remaining implementations. During this phase, use source
-   review and let the automatic GitHub push workflow run.
-3. Once the source work is in place, use focused hosted suites from
-   `Implementation essentials`. Use the hosted formatter patch if needed.
+2. Check hosted formatting, JET, fixed-source EMPIC and two-rank MPI results.
+   Apply the hosted format patch to matching source and inspect every change.
+3. Use focused GitHub suites from `Implementation essentials` and the model
+   guides for scientific and restart checks. Record device, allocation and
+   scaling results separately. Reopen a package if a required path is missing.
 4. Verify the full `HybridPlasmaPIC CI` run on the final published revision
    with Julia 1.12 and latest stable. Let the automatic run register before
    dispatching the same workflow for the same ref and SHA.

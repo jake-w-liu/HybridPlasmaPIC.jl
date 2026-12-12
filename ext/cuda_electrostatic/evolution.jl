@@ -174,7 +174,8 @@ end
 
 """
     cuda_electrostatic_stepper(n, L, species; dt, background_charge=0, shape=CIC(),
-        velocity_bath=nothing, coulomb=nothing, pair_supply=nothing, photoionization=nothing)
+        velocity_bath=nothing, coulomb=nothing, pair_supply=nothing, photoionization=nothing,
+        relativistic_c=nothing)
 
 Create a periodic resident single-device D1/3V Float64 electrostatic solver
 with matched CIC or TSC charge deposition and electric force gathering.
@@ -197,6 +198,7 @@ inside `coulomb` to admit positive nonuniform weights for both stages.
 source of colocated opposite-charge pairs at the synchronized endpoint.
 `photoionization` instead creates pairs by ionizing a finite stationary neutral reservoir
 with a constant hazard and an explicitly prescribed photon and binding energy.
+Pass `relativistic_c` for collisionless relativistic proper-velocity evolution.
 """
 function _CH.cuda_electrostatic_stepper(
     n::Tuple,
@@ -209,6 +211,7 @@ function _CH.cuda_electrostatic_stepper(
     coulomb = nothing,
     pair_supply = nothing,
     photoionization = nothing,
+    relativistic_c::Union{Nothing,Real} = nothing,
 )
     Sys.WORD_SIZE == 64 || throw(ArgumentError("CUDA electrostatic requires a 64-bit Julia host"))
     length(n) == length(L) == 1 && n[1] isa Integer && L[1] isa Float64 ||
@@ -222,6 +225,11 @@ function _CH.cuda_electrostatic_stepper(
     _CH._boris_accuracy_mode() ||
         throw(ArgumentError("CUDA electrostatic requires nearest rounding and gradual underflow"))
     owners = _ch_populations(species)
+    if relativistic_c !== nothing
+        all(isnothing, (velocity_bath, coulomb, pair_supply, photoionization)) ||
+            throw(ArgumentError("CUDA relativistic electrostatic PIC requires the source-free policy"))
+        return _cesr_construct((Int(only(n)),), L, owners, h, background, shape, relativistic_c)
+    end
     kicks = [_ces_kick_factor(ps.q, ps.m, h) for ps in owners]
     velocity_bath === nothing ||
         coulomb === nothing ||

@@ -12,6 +12,9 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Carry proper velocity through resident CUDA electrostatic PIC with
+  signed charge assembly, relativistic work diagnostics and device replay.
+
 - Project periodic CUDA Yee face currents for either Boris mover, retain
   the raw impulses, replay every corrected step and report signed work.
 
