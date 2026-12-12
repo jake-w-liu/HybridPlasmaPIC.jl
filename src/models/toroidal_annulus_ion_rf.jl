@@ -29,7 +29,34 @@ struct _TAHIonRFFeedback{T}
     projection::_TAHIonRFProjection
 end
 
-const _TAHIonRFSource{T} = Union{_TAHIonRFHeating{T},_TAHIonRFFeedback{T}}
+struct _TAHIonRFBinding{T}
+    ray_species::Int
+    population::Int
+    charge::T
+    mass::T
+end
+
+struct _TAHJointIonRFHeating{T}
+    geometry::NamedTuple
+    receivers::Vector{_TAHIonRFBinding{T}}
+    launch_power::_CompositeQ
+    calibration::_CompositeQ
+    envelope::Union{Nothing,_AntennaLinearEnvelope{_CompositeQ}}
+    exposure_limit::Union{Nothing,_CompositeQ}
+    ray::NamedTuple
+    projection::_TAHIonRFProjection
+
+    function _TAHJointIonRFHeating(
+        geometry::NamedTuple, receivers::Vector{_TAHIonRFBinding{T}}, launch_power::_CompositeQ,
+        calibration::_CompositeQ, envelope::Union{Nothing,_AntennaLinearEnvelope{_CompositeQ}},
+        exposure_limit::Union{Nothing,_CompositeQ}, ray::NamedTuple, projection::_TAHIonRFProjection,
+    ) where {T}
+        return new{T}(geometry, receivers, launch_power, calibration, envelope, exposure_limit, ray, projection)
+    end
+end
+
+const _TAHIonRFSource{T} = Union{_TAHIonRFHeating{T},_TAHIonRFFeedback{T},_TAHJointIonRFHeating{T}}
+const _TAHIonRFTraceSource = Union{_TAHIonRFFeedback,_TAHJointIonRFHeating}
 
 struct _TAHIonRFWork
     ideal::_CompositeQ
@@ -80,9 +107,41 @@ struct _TAHMultiIonRFFeedbackPhase{T}
 end
 
 const _TAHIonRFLivePhase = Union{_TAHIonRFFeedbackPhase,_TAHMultiIonRFFeedbackPhase}
-const _TAHIonRFPhaseState{T} = Union{_TAHIonRFPhase{T},_TAHIonRFFeedbackPhase{T},_TAHMultiIonRFFeedbackPhase{T}}
+const _TAHReceiverRFShares = NTuple{2,_CompositeQ}
 
-_tah_ion_rf_multi(heat) = heat isa _TAHIonRFFeedback && haskey(heat.ray, :ion_populations)
+struct _TAHJointIonRFPartition
+    receivers::Vector{_TAHReceiverRFShares}
+    other::_CompositeQ
+    unallocated::_CompositeQ
+
+    function _TAHJointIonRFPartition(receivers::Vector{_TAHReceiverRFShares}, other::_CompositeQ, unallocated::_CompositeQ)
+        return new(receivers, other, unallocated)
+    end
+end
+
+struct _TAHJointIonRFPhase{T}
+    receivers::Vector{_TAHIonRFPhase{T}}
+    moments::Matrix{_CompositeQ}
+    node_power::Union{Nothing,Vector{Matrix{_CompositeQ}}}
+    power::_TAHJointIonRFPartition
+    opening::_TAHJointIonRFPartition
+    total::_TAHJointIonRFPartition
+
+    function _TAHJointIonRFPhase(
+        receivers::Vector{_TAHIonRFPhase{T}}, moments::Matrix{_CompositeQ},
+        node_power::Union{Nothing,Vector{Matrix{_CompositeQ}}}, power::_TAHJointIonRFPartition,
+        opening::_TAHJointIonRFPartition, total::_TAHJointIonRFPartition,
+    ) where {T}
+        return new{T}(receivers, moments, node_power, power, opening, total)
+    end
+end
+
+const _TAHIonRFPhaseState{T} = Union{
+    _TAHIonRFPhase{T},_TAHIonRFFeedbackPhase{T},_TAHMultiIonRFFeedbackPhase{T},_TAHJointIonRFPhase{T},
+}
+
+_tah_ion_rf_multi(heat) = heat isa _TAHJointIonRFHeating ||
+                          (heat isa _TAHIonRFFeedback && haskey(heat.ray, :ion_populations))
 
 _tah_ion_rf_receiver(phase::_TAHIonRFPhase) = phase
 _tah_ion_rf_receiver(phase::_TAHIonRFLivePhase) = phase.receiver
@@ -90,6 +149,7 @@ _tah_ion_rf_phase_type(::Nothing, ::Type) = Nothing
 _tah_ion_rf_phase_type(::_TAHIonRFHeating, ::Type{T}) where {T} = _TAHIonRFPhase{T}
 _tah_ion_rf_phase_type(heat::_TAHIonRFFeedback, ::Type{T}) where {T} =
     _tah_ion_rf_multi(heat) ? _TAHMultiIonRFFeedbackPhase{T} : _TAHIonRFFeedbackPhase{T}
+_tah_ion_rf_phase_type(::_TAHJointIonRFHeating, ::Type{T}) where {T} = _TAHJointIonRFPhase{T}
 _tah_ion_rf_zero_partition() = ntuple(_ -> zero(_CompositeQ), Val(3))
 
 function _tah_ion_rf_phase_arrays!(arrays, history)
@@ -169,12 +229,9 @@ end
 
 function _tah_ion_rf_bind(mesh::ToroidalAnnulusGrid{T}, heat, species) where {T}
     heat === nothing && return nothing
-    heat isa _TAHIonRFSource{T} && isequal(heat.geometry, _tah_rf_geometry(mesh)) &&
-        1 <= heat.population <= length(species) && heat.ray_species > 0 ||
-        throw(ArgumentError("annular ion RF requires its original geometry and a selected population"))
-    population = species[heat.population]
-    heat.charge > 0 && heat.mass > 0 && isequal((population.q, population.m), (heat.charge, heat.mass)) ||
-        throw(ArgumentError("annular ion RF receiver charge and mass differ from the ray species"))
+    heat isa _TAHIonRFSource{T} && isequal(heat.geometry, _tah_rf_geometry(mesh)) ||
+        throw(ArgumentError("annular ion RF requires its original geometry and precision"))
+    _tah_ion_rf_bind_targets(heat, species)
     all(q -> _sce_q_finite(q) && q > 0, (heat.launch_power, heat.calibration)) ||
         throw(ArgumentError("invalid annular ion RF launch power or calibration"))
     _tah_rf_bind_envelope(heat.envelope)
@@ -183,6 +240,16 @@ function _tah_ion_rf_bind(mesh::ToroidalAnnulusGrid{T}, heat, species) where {T}
         throw(ArgumentError("invalid annular ion RF launch capacity"))
     _tah_ion_rf_bind_power(mesh, heat, species)
     return deepcopy(heat)
+end
+
+function _tah_ion_rf_bind_targets(heat, species)
+    1 <= heat.population <= length(species) && heat.ray_species > 0 ||
+        throw(ArgumentError("annular ion RF requires a selected population"))
+    population = species[heat.population]
+    isfinite(heat.charge) && isfinite(heat.mass) && heat.charge > 0 && heat.mass > 0 &&
+        isequal((population.q, population.m), (heat.charge, heat.mass)) ||
+        throw(ArgumentError("annular ion RF receiver charge and mass differ from the ray species"))
+    return nothing
 end
 
 function _tah_ion_rf_power_map_valid(mesh, power, mapped)
@@ -322,6 +389,7 @@ function _tah_ion_rf_step!(st, stage, time, h)
     heat = st.ion_rf_heating
     heat === nothing && return nothing
     history = st.ion_rf_phase
+    heat isa _TAHJointIonRFHeating && return _tah_joint_ion_rf_step!(st, stage, time, h, heat, history)
     old = _tah_ion_rf_receiver(history)
     elapsed = old.elapsed + _exact_rational(h)
     exposure = _tah_rf_interval_exposure(heat, time, h, elapsed, st.time)
@@ -329,22 +397,28 @@ function _tah_ion_rf_step!(st, stage, time, h)
     if heat isa _TAHIonRFFeedback
         return _tah_ion_rf_step_feedback!(st, stage, heat, history, old, elapsed, exposure)
     end
-    return _tah_ion_rf_receive!(st, stage, old, elapsed, exposure, heat.node_power)
+    return _tah_ion_rf_receive!(
+        st.mesh, stage.species[heat.population], old, elapsed, st.time, exposure, heat.node_power,
+    )
 end
 
-function _tah_ion_rf_step_feedback!(st, stage, heat, history::_TAHIonRFFeedbackPhase, old, elapsed, exposure)
+function _tah_ion_rf_step_feedback!(st, stage, heat::_TAHIonRFFeedback, history::_TAHIonRFFeedbackPhase, old, elapsed, exposure)
     moments = iszero(exposure) ? NTuple{3,_CompositeQ}[] : _tah_ion_rf_sample_opening(st, heat)
     node_power, power = _tah_ion_rf_trace_feedback(st.mesh, heat, moments)
-    receiver = _tah_ion_rf_receive!(st, stage, old, elapsed, exposure, node_power)
+    receiver = _tah_ion_rf_receive!(
+        st.mesh, stage.species[heat.population], old, elapsed, st.time, exposure, node_power,
+    )
     ledger = map((previous, share) -> previous + exposure * share, history.total, power)
     return _TAHIonRFFeedbackPhase(receiver, moments, node_power, power, history.total, ledger)
 end
 
-function _tah_ion_rf_step_feedback!(st, stage, heat, history::_TAHMultiIonRFFeedbackPhase, old, elapsed, exposure)
+function _tah_ion_rf_step_feedback!(st, stage, heat::_TAHIonRFFeedback, history::_TAHMultiIonRFFeedbackPhase, old, elapsed, exposure)
     moments = iszero(exposure) ? _tah_multi_ion_rf_moment_storage(heat, 0) :
               _tah_multi_ion_rf_sample_opening(st, heat)
     node_power, power, other = _tah_ion_rf_trace_feedback(st.mesh, heat, moments)
-    receiver = _tah_ion_rf_receive!(st, stage, old, elapsed, exposure, node_power)
+    receiver = _tah_ion_rf_receive!(
+        st.mesh, stage.species[heat.population], old, elapsed, st.time, exposure, node_power,
+    )
     ledger = map((previous, share) -> previous + exposure * share, history.total, power)
     return _TAHMultiIonRFFeedbackPhase(
         receiver, moments, node_power, power, history.total, ledger, other, history.total_other,
@@ -352,13 +426,12 @@ function _tah_ion_rf_step_feedback!(st, stage, heat, history::_TAHMultiIonRFFeed
     )
 end
 
-function _tah_ion_rf_receive!(st, stage, old, elapsed, exposure, node_power)
-    population = st.ion_rf_heating.population
+function _tah_ion_rf_receive!(mesh, population, old, elapsed, opening, exposure, node_power)
     pending, before, work = _tah_ion_rf_apply!(
-        stage.species[population], st.mesh, node_power, old.pending, exposure,
+        population, mesh, node_power, old.pending, exposure,
     )
     return _TAHIonRFPhase(
-        elapsed, st.time, old.pending, pending, before, _tah_ion_rf_total(old), work,
+        elapsed, opening, old.pending, pending, before, _tah_ion_rf_total(old), work,
     )
 end
 
@@ -367,22 +440,36 @@ function _tah_ion_rf_validate(st, history, time, count, h)
     history isa _tah_ion_rf_phase_type(heat, typeof(time)) ||
         throw(ArgumentError("invalid annular ion RF phase type"))
     heat === nothing && return nothing
+    heat isa _TAHJointIonRFHeating && return _tah_joint_ion_rf_validate(st, heat, history, time, count, h)
     phase = _tah_ion_rf_receiver(history)
-    Q = _exact_rational
     elapsed = phase.elapsed
+    _tah_ion_rf_validate_clock(elapsed, phase.opening, time, count, h)
+    exposure = _tah_rf_delivered_exposure(heat, time, elapsed)
+    increment = _tah_rf_interval_exposure(heat, time, h, elapsed, phase.opening)
+    increment >= 0 || throw(ArgumentError("annular ion RF exposure cannot decrease"))
+    opening_mapped, mapped = _tah_ion_rf_mapped(st.mesh, heat, history, exposure, increment)
+    return _tah_ion_rf_validate_receiver(st, phase, heat.population, opening_mapped, mapped)
+end
+
+function _tah_ion_rf_validate_clock(elapsed, opening, time, count, h)
+    Q = _exact_rational
     _sce_q_finite(elapsed) || throw(ArgumentError("annular ion RF elapsed exposure must be finite"))
     valid_clock = if count == 0
-        iszero(elapsed) && isequal(phase.opening, zero(time))
+        iszero(elapsed) && isequal(opening, zero(time))
     else
         time > 0 && h > 0 && elapsed >= Q(h) &&
-            isfinite(phase.opening) && 0 <= phase.opening < time &&
-            isequal(phase.opening + h, time) &&
-            (count == 1 ? elapsed == Q(h) && isequal(phase.opening, zero(time)) :
-             elapsed > Q(h) && phase.opening > 0) &&
+            isfinite(opening) && 0 <= opening < time &&
+            isequal(opening + h, time) &&
+            (count == 1 ? elapsed == Q(h) && isequal(opening, zero(time)) :
+             elapsed > Q(h) && opening > 0) &&
             abs(Q(time) - elapsed) <= count * (Q(time) - Q(prevfloat(time)))
     end
     valid_clock ||
         throw(ArgumentError("annular ion RF delivery differs from the represented clock"))
+    return nothing
+end
+
+function _tah_ion_rf_validate_receiver(st, phase, population, opening_mapped, mapped)
     for pending in (phase.opening_pending, phase.pending)
         size(pending) == st.mesh.n && all(q -> _sce_q_finite(q) && q >= 0, pending) ||
             throw(ArgumentError("invalid annular ion RF pending grid"))
@@ -395,10 +482,6 @@ function _tah_ion_rf_validate(st, history, time, count, h)
             (!iszero(work.ideal) || all(iszero, work.momentum)) ||
             throw(ArgumentError("invalid annular ion RF endpoint work"))
     end
-    exposure = _tah_rf_delivered_exposure(heat, time, elapsed)
-    increment = _tah_rf_interval_exposure(heat, time, h, elapsed, phase.opening)
-    increment >= 0 || throw(ArgumentError("annular ion RF exposure cannot decrease"))
-    opening_mapped, mapped = _tah_ion_rf_mapped(st.mesh, heat, history, exposure, increment)
     sum(phase.opening_pending) + phase.opening_work.ideal == opening_mapped &&
         sum(phase.pending) + _tah_ion_rf_total(phase).ideal == mapped ||
         throw(ArgumentError("annular ion RF pending and released energy differ from mapped absorption"))
@@ -407,7 +490,7 @@ function _tah_ion_rf_validate(st, history, time, count, h)
         before === nothing || throw(ArgumentError("annular ion RF has an unused opening velocity"))
     else
         before !== nothing &&
-            all(v -> length(v) == st._counts[heat.population] && all(isfinite, v), before) ||
+            all(v -> length(v) == st._counts[population] && all(isfinite, v), before) ||
             throw(ArgumentError("annular ion RF opening velocity differs from its population"))
     end
     return nothing
@@ -464,6 +547,7 @@ end
 function _tah_ion_rf_replay(st, history, time, h, species)
     heat = st.ion_rf_heating
     heat === nothing && return nothing
+    heat isa _TAHJointIonRFHeating && return _tah_joint_ion_rf_replay(st, heat, history, time, h, species)
     if _tah_ion_rf_multi(heat)
         ray = heat.ray
         _tah_multi_ion_rf_bind_populations(
@@ -471,13 +555,16 @@ function _tah_ion_rf_replay(st, history, time, h, species)
         )
     end
     phase = _tah_ion_rf_receiver(history)
-    population = species[heat.population]
-    replica = only(_tah_clone_species([population], eltype(st.beta[1])))
-    phase.before === nothing || foreach(copyto!, replica.v, phase.before)
     exposure = _tah_rf_interval_exposure(heat, time, h, phase.elapsed, phase.opening)
     node_power = _tah_ion_rf_replay_power(st.mesh, heat, history)
+    return _tah_ion_rf_replay_receiver(st.mesh, species[heat.population], phase, exposure, node_power)
+end
+
+function _tah_ion_rf_replay_receiver(mesh::ToroidalAnnulusGrid{T}, population, phase, exposure, node_power) where {T}
+    replica = only(_tah_clone_species([population], T))
+    phase.before === nothing || foreach(copyto!, replica.v, phase.before)
     pending, before, work = _tah_ion_rf_apply!(
-        replica, st.mesh, node_power, phase.opening_pending, exposure,
+        replica, mesh, node_power, phase.opening_pending, exposure,
     )
     pending == phase.pending && isequal(before, phase.before) &&
         work.ideal == phase.last_work.ideal && work.stored == phase.last_work.stored &&
@@ -485,3 +572,5 @@ function _tah_ion_rf_replay(st, history, time, h, species)
         throw(ArgumentError("annular ion RF endpoint velocities or work differ from replay"))
     return nothing
 end
+
+include("toroidal_annulus_joint_ion_rf.jl")

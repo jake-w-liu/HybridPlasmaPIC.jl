@@ -45,6 +45,8 @@ const _TAH_TRIANGULAR_SCHEMA_OFFSET = 5376
 const _TAH_ION_RF_FEEDBACK_SCHEMA_OFFSET = 10752
 # Multispecies surface moments and the other-species absorption ledger have a separate witness.
 const _TAH_MULTI_ION_RF_FEEDBACK_SCHEMA_OFFSET = 21504
+# One launch can have several distinct endpoint receivers and work witnesses.
+const _TAH_JOINT_ION_RF_SCHEMA_OFFSET = 43008
 const _TAH_PARTICLE_KEYS = (:x, :v, :weight, :id, :tag, :q, :m)
 
 function _tah_checkpoint_schema(st)
@@ -63,8 +65,9 @@ function _tah_checkpoint_schema(st)
     _tah_has_pressure_bath(st) && (base += _TAH_PRESSURE_BATH_SCHEMA_OFFSET)
     st.ion_rf_heating === nothing || (base += _TAH_ION_RF_SCHEMA_OFFSET)
     _tah_triangular(st.mesh) && (base += _TAH_TRIANGULAR_SCHEMA_OFFSET)
-    st.ion_rf_heating isa _TAHIonRFFeedback && (base += _TAH_ION_RF_FEEDBACK_SCHEMA_OFFSET)
+    st.ion_rf_heating isa _TAHIonRFTraceSource && (base += _TAH_ION_RF_FEEDBACK_SCHEMA_OFFSET)
     _tah_ion_rf_multi(st.ion_rf_heating) && (base += _TAH_MULTI_ION_RF_FEEDBACK_SCHEMA_OFFSET)
+    st.ion_rf_heating isa _TAHJointIonRFHeating && (base += _TAH_JOINT_ION_RF_SCHEMA_OFFSET)
     _tah_profiled_pressure(st) && (base += 28)
     mixed = _tah_mixed_walls(st)
     mixed === nothing || return base + (_tah_mixed_rotating(mixed) ? 24 : 20)
@@ -126,9 +129,10 @@ function _tah_checkpoint_arrays(saved, populations)
     if haskey(saved, :ion_rf_phase)
         history = saved.ion_rf_phase
         heat = saved.configuration.ion_rf_heating
-        if history isa _TAHIonRFLivePhase
+        if history isa Union{_TAHIonRFLivePhase,_TAHJointIonRFPhase}
             push!(arrays, heat.projection)
             append!(arrays, heat.projection)
+            history isa _TAHJointIonRFPhase && push!(arrays, heat.receivers)
         else
             push!(arrays, heat.node_power)
         end

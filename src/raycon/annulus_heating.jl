@@ -1,10 +1,10 @@
-function _tah_ray_midpoint!(power, mesh::ToroidalAnnulusGrid{T}, R, Z, amount) where {T}
+function _tah_ray_midpoint_stencil(mesh::ToroidalAnnulusGrid{T}, R, Z) where {T}
     Q = _exact_rational
     # Classify against the original radii without a rounded hypot at a contact.
     if _tah_shifted(mesh)
         level = _tah_radius_level(mesh, R^2, Z)
         low, high = level(Q(mesh.r_inner)), level(Q(mesh.r_outer))
-        low >= 0 && high <= 0 || return false
+        low >= 0 && high <= 0 || return nothing
         offset, _, radius = _tah_radial_view(mesh, level, low, high)
         vertical = _tah_centered_vertical(mesh, Z, radius)
         radial = R - _tah_section_center_at_height(mesh, radius, vertical)
@@ -14,17 +14,27 @@ function _tah_ray_midpoint!(power, mesh::ToroidalAnnulusGrid{T}, R, Z, amount) w
         radial = R - Q(mesh.R0)
         vertical = Z / Q(mesh.elongation)
         radius_squared = radial^2 + vertical^2
-        Q(mesh.r_inner)^2 <= radius_squared <= Q(mesh.r_outer)^2 || return false
+        Q(mesh.r_inner)^2 <= radius_squared <= Q(mesh.r_outer)^2 || return nothing
         r = _sqrt_from_exact(T, radius_squared)
         xi = Q(r) - Q(mesh.r_inner)
         angle = atan(_from_exact(T, vertical), _from_exact(T, radial)) / mesh.tau
         turn = _periodic_coordinate(angle, zero(T), one(T), one(T))
     end
-    stencil = (_stencil1d(CIC(), xi / Q(mesh.dx[1])), _stencil1d(CIC(), Q(turn) / Q(mesh.dx[2])))
+    return (_stencil1d(CIC(), xi / Q(mesh.dx[1])), _stencil1d(CIC(), Q(turn) / Q(mesh.dx[2])))
+end
+
+function _tah_ray_scatter_midpoint!(power, stencil, amount)
     for offset in ((1, 1), (2, 1), (1, 2), (2, 2))
         i = _stencil_node_index(stencil, size(power), offset, Val(:fold_x))
         power[i...] += amount * stencil[1][2][offset[1]] * stencil[2][2][offset[2]]
     end
+    return nothing
+end
+
+function _tah_ray_midpoint!(power, mesh, R, Z, amount)
+    stencil = _tah_ray_midpoint_stencil(mesh, R, Z)
+    stencil === nothing && return false
+    _tah_ray_scatter_midpoint!(power, stencil, amount)
     return true
 end
 
@@ -93,7 +103,7 @@ function _tah_ray_absorption(mesh, prob, normalized_trace, species)
     return power, total, mapped
 end
 
-function _tah_ray_absorption_ledger(mesh, prob, normalized_trace, species, all_species)
+function _tah_ray_absorption_paths(normalized_trace)
     hasproperty(normalized_trace, :rays) && hasproperty(normalized_trace, :amplitude) ||
         throw(ArgumentError("RF heating requires normalized Raycon rays with amplitude transport"))
     rays = get(normalized_trace, :rays, nothing)
@@ -104,27 +114,31 @@ function _tah_ray_absorption_ledger(mesh, prob, normalized_trace, species, all_s
         length(rays) == length(amplitude) ||
         throw(ArgumentError("RF heating requires one amplitude trajectory per ray"))
     Base.require_one_based_indexing(rays, amplitude)
+    return zip(rays, amplitude)
+end
+
+function _tah_ray_absorption_history(ray, transport, species_count)
+    all(key -> hasproperty(transport, key), (:sigma, :y, :dep, :status)) &&
+        hasproperty(ray, :status) &&
+        ray.status in (:end_of_span, :left_domain) &&
+        transport.status in (:end_of_span, :left_domain) ||
+        throw(ArgumentError("RF heating requires a complete ray and amplitude result"))
+    sigma, y, dep = transport.sigma, transport.y, transport.dep
+    sigma isa Vector{Float64} && y isa Matrix{Float64} && dep isa Matrix{Float64} &&
+        !isempty(sigma) && size(y) == (4, length(sigma)) &&
+        size(dep) == (species_count, length(sigma)) && all(isfinite, sigma) &&
+        all(isfinite, y) && all(isfinite, dep) ||
+        throw(ArgumentError("invalid Raycon trajectory or deposition history"))
+    return sigma, y, dep
+end
+
+function _tah_ray_absorption_ledger(mesh, prob, normalized_trace, species, all_species)
     Q = _exact_rational
     power = zeros(_CompositeQ, mesh.n[1], mesh.n[2])
     total = mapped = other = zero(_CompositeQ)
-    for (ray, transport) in zip(rays, amplitude)
-        all(key -> hasproperty(transport, key), (:sigma, :y, :dep, :status)) &&
-            hasproperty(ray, :status) &&
-            ray.status in (:end_of_span, :left_domain) &&
-            transport.status in (:end_of_span, :left_domain) ||
-            throw(ArgumentError("RF heating requires a complete ray and amplitude result"))
-        sigma, y, dep = transport.sigma, transport.y, transport.dep
-        sigma isa Vector{Float64} &&
-            y isa Matrix{Float64} &&
-            dep isa Matrix{Float64} &&
-            !isempty(sigma) &&
-            size(y) == (4, length(sigma)) &&
-            size(dep) == (length(prob.acharge), length(sigma)) &&
-            all(isfinite, sigma) &&
-            all(isfinite, y) &&
-            all(isfinite, dep) &&
-            iszero(dep[species, 1]) ||
-            throw(ArgumentError("invalid Raycon trajectory or selected deposition history"))
+    for (ray, transport) in _tah_ray_absorption_paths(normalized_trace)
+        sigma, y, dep = _tah_ray_absorption_history(ray, transport, length(prob.acharge))
+        iszero(dep[species, 1]) || throw(ArgumentError("invalid Raycon selected deposition history"))
         if all_species
             other += _tah_ray_other_absorption(sigma, y, dep, species)
         end

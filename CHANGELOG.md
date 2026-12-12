@@ -12,6 +12,9 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Share a single annular Raycon trace across multiple ion receivers. Retain
+  each population's pending energy and replay each endpoint kick on restore.
+
 - Project quasineutral heat onto the stage magnetic field, optionally scale
   conductivity with temperature and limit flux using the hot donor. Restore
   replays the latest RK4 step with its original particles and fields.

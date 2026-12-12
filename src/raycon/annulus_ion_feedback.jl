@@ -25,6 +25,18 @@ end
 function _tah_raycon_ion_feedback(
     mesh::ToroidalAnnulusGrid{T}, units, prob, ion_species, population, feedback, launch, source,
 ) where {T}
+    ray, projection = _tah_ion_feedback_context(mesh, units, prob, ion_species, population, feedback, launch)
+    launch_power, capacity, calibration, envelope, charge, mass = source
+    return _TAHIonRFFeedback{T}(
+        _tah_rf_geometry(mesh), population, ion_species, charge, mass, launch_power,
+        calibration, envelope, capacity === nothing ? nothing : capacity / launch_power,
+        ray, projection,
+    )
+end
+
+function _tah_ion_feedback_context(
+    mesh::ToroidalAnnulusGrid{T}, units, prob, ion_species, population, feedback, launch,
+) where {T}
     options = (:flux_surfaces, :blend_span, :poloidal_samples)
     feedback isa NamedTuple || throw(ArgumentError("annular ion feedback options must be a named tuple"))
     multi = haskey(feedback, :ion_populations)
@@ -56,17 +68,12 @@ function _tah_raycon_ion_feedback(
     end
     launch_record = _tah_feedback_launch(; launch...)
     projection = [_tah_rf_surface_projection(mesh, baseline.eq, s, points, di) for s in labels]
-    launch_power, capacity, calibration, envelope, charge, mass = source
     ray = (;
         problem, units = record, di, temperature, electron_species = electron, labels, span,
         poloidal_samples = points, launch = launch_record,
     )
     multi && (ray = merge(ray, (; ion_populations = mapping)))
-    return _TAHIonRFFeedback{T}(
-        _tah_rf_geometry(mesh), population, ion_species, charge, mass, launch_power,
-        calibration, envelope, capacity === nothing ? nothing : capacity / launch_power,
-        ray, projection,
-    )
+    return ray, projection
 end
 
 function _tah_ion_rf_bind_power(mesh::ToroidalAnnulusGrid{T}, heat::_TAHIonRFFeedback, species) where {T}
@@ -81,6 +88,11 @@ function _tah_ion_rf_bind_power(mesh::ToroidalAnnulusGrid{T}, heat::_TAHIonRFFee
             isequal(_tah_raycon_ion_species(T, units, problem, heat.ray_species), (heat.charge, heat.mass)) ||
             throw(ArgumentError("annular ion feedback requires its sole matching ion population"))
     end
+    return _tah_ion_rf_bind_context(mesh, heat, units, problem)
+end
+
+function _tah_ion_rf_bind_context(mesh, heat, units, problem)
+    ray = heat.ray
     length(heat.projection) == length(ray.labels) > 0 ||
         throw(ArgumentError("annular ion feedback has no matched flux surfaces"))
     isequal(_tah_ion_feedback_scales(units), (ray.di, ray.temperature)) &&

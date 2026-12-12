@@ -128,3 +128,4 @@ function raycon_annulus_ion_heating(
 end
 
 include("annulus_ion_feedback.jl")
+include("annulus_joint_ion_heating.jl")

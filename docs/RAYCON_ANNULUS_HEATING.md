@@ -386,8 +386,7 @@ work. Other species affect the trace and their measured absorption appears
 in `last_other_species_absorption` and `cumulative_other_species_absorption`.
 The `last_unallocated_launch` and `cumulative_unallocated_launch` fields
 record the remaining ledger balance. For this mode the legacy
-`unabsorbed_residual` field contains the sum of those two shares. Heating
-more than one receiver from the same launch remains a separate capability.
+`unabsorbed_residual` field contains the sum of those two shares.
 
 Raw and archive restore validate the species bijection, replay the latest
 full trace from the exact opening surface moments, verify the calibrated
@@ -396,11 +395,52 @@ This mode adds 21504 to the single-ion feedback schema. Independent
 qualification remains open for unequal-charge mixtures, profile curvature
 and damping across blends, and finite-budget restart with a material wall.
 
+### Several receivers from one launch
+
+```julia
+ion_rf = raycon_annulus_ion_heating(mesh, units, problem, (2=>1, 3=>2);
+    ion_power=launch_power, deposition_scale=calibrated_scale,
+    launch_energy=capacity, power_envelope=envelope,
+    feedback=(flux_surfaces=covered_surfaces, blend_span=(s_lo, s_hi),
+              poloidal_samples=64, ion_populations=(2=>1, 3=>2)),
+    s, theta, kr, kz)
+```
+
+The positional tuple selects at least two receivers from the complete
+`ion_populations` mapping. Raycon runs one trace from all accepted opening
+species, and target order follows the Raycon species index. A species or
+population can receive heat at most once. Both receivers in the example
+use the same managed launch and the same `deposition_scale`. A simulation
+with additional positive species can include them in the live profile
+mapping while leaving them outside the receiver tuple.
+
+Each selected channel deposits its own absorption history in the annulus.
+A common segment midpoint gives the CIC weights for all channels on that
+segment. The exact debit is the sum of mapped and outside absorption of
+every receiver, absorption by the other Raycon species, and the unallocated
+launch balance. All channels share the schedule and capacity. A rejected
+history or over-budget trace leaves every receiver and the reservoir at
+their opening state.
+
+Each receiver's pending grid can release heat only into its own population.
+The kick uses the same warm and cold policies as the single receiver and
+leaves material-wall release velocities intact. A step with zero delivered
+exposure skips tracing and can release previously mapped heat. Diagnostics
+list per-receiver power maps, pending energy, absorption and signed
+kinetic and momentum rounding residuals, alongside the common launch debit.
+Raw and archive restore replay one trace and every receiver's last endpoint
+kick before publication. This layout adds 43008 to the single-receiver
+multi-ion feedback schema. Qualification remains open for distinct warm
+and cold receivers, sparse carry after launch depletion, budget rejection,
+and material-wall restart at both mesh precisions.
+
 Source: [`src/raycon/annulus_heating.jl`](../src/raycon/annulus_heating.jl),
 [`src/raycon/annulus_feedback.jl`](../src/raycon/annulus_feedback.jl),
 [`src/raycon/annulus_ion_heating.jl`](../src/raycon/annulus_ion_heating.jl),
 [`src/raycon/annulus_ion_feedback.jl`](../src/raycon/annulus_ion_feedback.jl),
 [`src/raycon/annulus_multi_ion_feedback.jl`](../src/raycon/annulus_multi_ion_feedback.jl),
+[`src/raycon/annulus_joint_ion_heating.jl`](../src/raycon/annulus_joint_ion_heating.jl),
 [`src/models/toroidal_annulus_ion_rf.jl`](../src/models/toroidal_annulus_ion_rf.jl),
+[`src/models/toroidal_annulus_joint_ion_rf.jl`](../src/models/toroidal_annulus_joint_ion_rf.jl),
 [`src/electrons/annulus_rf_heating.jl`](../src/electrons/annulus_rf_heating.jl).
 Tests: [`test/test_raycon_annulus_power_envelope.jl`](../test/test_raycon_annulus_power_envelope.jl).

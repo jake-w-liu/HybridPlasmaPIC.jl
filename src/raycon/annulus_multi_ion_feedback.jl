@@ -7,14 +7,7 @@ function _tah_multi_ion_feedback_species(::Type{T}, prob, units, selected, recei
         throw(ArgumentError("multi-ion Raycon feedback requires positive ion species, one electron and a common charge unit"))
     input isa Tuple && length(input) == length(ions) ||
         throw(ArgumentError("multi-ion Raycon feedback requires one species-to-population pair for each ion"))
-    valid_pairs = all(input) do pair
-        pair isa Pair || return false
-        all((pair.first, pair.second)) do x
-            x isa Integer && !(x isa Bool) && 1 <= x <= typemax(Int)
-        end
-    end
-    valid_pairs || throw(ArgumentError("multi-ion Raycon feedback requires positive integer indices"))
-    mapping = Tuple(sort!([Int(pair.first) => Int(pair.second) for pair in input]; by = first))
+    mapping = _tah_ray_population_pairs(input)
     first.(mapping) == Tuple(ions) && sort!([last(pair) for pair in mapping]) == collect(eachindex(ions)) &&
         (selected => receiver) in mapping ||
         throw(ArgumentError("multi-ion Raycon feedback requires a bijection containing the selected receiver"))
@@ -32,10 +25,24 @@ function _tah_multi_ion_feedback_species(::Type{T}, prob, units, selected, recei
     return electron, mapping
 end
 
+function _tah_ray_population_pairs(input::Tuple)
+    valid_pairs = all(input) do pair
+        pair isa Pair || return false
+        all((pair.first, pair.second)) do x
+            x isa Integer && !(x isa Bool) && 1 <= x <= typemax(Int)
+        end
+    end
+    valid_pairs || throw(ArgumentError("Raycon species and population indices must be positive integers"))
+    return Tuple(sort!([Int(pair.first) => Int(pair.second) for pair in input]; by = first))
+end
+
 function _tah_multi_ion_rf_bind_populations(::Type{T}, heat, units, problem, species) where {T}
-    ray = heat.ray
+    return _tah_multi_ion_rf_bind_populations(T, heat.ray, heat.ray_species, heat.population, units, problem, species)
+end
+
+function _tah_multi_ion_rf_bind_populations(::Type{T}, ray, selected, receiver, units, problem, species) where {T}
     electron, mapping = _tah_multi_ion_feedback_species(
-        T, problem, units, heat.ray_species, heat.population, ray.ion_populations,
+        T, problem, units, selected, receiver, ray.ion_populations,
     )
     length(species) == length(mapping) && electron == ray.electron_species &&
         isequal(mapping, ray.ion_populations) ||
@@ -142,6 +149,13 @@ end
 
 function _tah_ion_rf_trace_feedback(mesh, heat, moments::Matrix{_CompositeQ})
     isempty(moments) && return nothing, _tah_ion_rf_zero_partition(), zero(_CompositeQ)
+    problem, trace = _tah_multi_ion_rf_trace(heat, moments)
+    return _tah_raycon_ion_power_ledger(
+        mesh, problem, trace, heat.ray_species, heat.launch_power, heat.calibration, true,
+    )
+end
+
+function _tah_multi_ion_rf_trace(heat, moments)
     _tah_ion_rf_check_samples(heat, moments)
     ray = heat.ray
     base = _tah_rf_ray_problem(ray.problem)
@@ -157,8 +171,5 @@ function _tah_ion_rf_trace_feedback(mesh, heat, moments::Matrix{_CompositeQ})
         push!(ions, _tah_rf_profile_correction(ray, base, species, input; baseline))
     end
     problem = Raycon._with_flux_profiles(base, electron, Raycon._RayQuasineutralIonProfiles(ions))
-    trace = _tah_rf_run_trace(ray, problem)
-    return _tah_raycon_ion_power_ledger(
-        mesh, problem, trace, heat.ray_species, heat.launch_power, heat.calibration, true,
-    )
+    return problem, _tah_rf_run_trace(ray, problem)
 end

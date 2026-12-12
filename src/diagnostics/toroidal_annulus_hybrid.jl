@@ -279,8 +279,16 @@ function _tah_pressure_bath_diagnostics(st, plasma_energy, material)
     )
 end
 
+_tah_ion_rf_work_record(work) = (
+    ideal = work.ideal,
+    stored = work.stored,
+    storage_residual = work.stored - work.ideal,
+    cartesian_momentum_residual = work.momentum,
+)
+
 function _tah_ion_rf_diagnostics(st)
     heat, history = st.ion_rf_heating, st.ion_rf_phase
+    heat isa _TAHJointIonRFHeating && return _tah_joint_ion_rf_diagnostics(st, heat, history)
     phase = _tah_ion_rf_receiver(history)
     exposure = _tah_rf_delivered_exposure(heat, st.time, phase.elapsed)
     increment = _tah_rf_interval_exposure(heat, st.time, st.last_dt, phase.elapsed, phase.opening)
@@ -298,12 +306,6 @@ function _tah_ion_rf_diagnostics(st)
         power = (heat.annulus_power, heat.outside_power, unabsorbed)
         (heat.node_power, map(q -> increment * q, power), map(q -> exposure * q, power))
     end
-    receipt(work) = (
-        ideal = work.ideal,
-        stored = work.stored,
-        storage_residual = work.stored - work.ideal,
-        cartesian_momentum_residual = work.momentum,
-    )
     limit = heat.exposure_limit
     result = (
         population = heat.population,
@@ -317,8 +319,8 @@ function _tah_ion_rf_diagnostics(st)
         cumulative_exposure = exposure,
         last_partition = partition(increment, recent),
         cumulative_partition = partition(exposure, cumulative),
-        last_work = receipt(last),
-        cumulative_work = receipt(total),
+        last_work = _tah_ion_rf_work_record(last),
+        cumulative_work = _tah_ion_rf_work_record(total),
         launch_reservoir = limit === nothing ? nothing : (
             initial_energy = limit * heat.launch_power,
             remaining_energy = (limit - exposure) * heat.launch_power,
@@ -347,6 +349,45 @@ function _tah_ion_rf_diagnostics(st)
             electron_ray_species = heat.ray.electron_species,
             flux_surfaces = heat.ray.labels,
             opening_density_and_temperatures = samples,
+        ),
+    )
+end
+
+function _tah_joint_ion_rf_diagnostics(st, heat, history::_TAHJointIonRFPhase)
+    clock_phase = first(history.receivers)
+    exposure = _tah_rf_delivered_exposure(heat, st.time, clock_phase.elapsed)
+    increment = _tah_rf_interval_exposure(heat, st.time, st.last_dt, clock_phase.elapsed, clock_phase.opening)
+    total, opening = history.total, history.opening
+    maps = history.node_power
+    receivers = map(eachindex(heat.receivers)) do i
+        binding, receiver_phase = heat.receivers[i], history.receivers[i]
+        mapped, outside = total.receivers[i]
+        recent_mapped, recent_outside = map(-, total.receivers[i], opening.receivers[i])
+        return (;
+            binding.ray_species, binding.population,
+            gain_one_node_power = maps === nothing ? nothing : maps[i],
+            pending_energy = receiver_phase.pending, total_pending = sum(receiver_phase.pending),
+            last_absorption = (mapped = recent_mapped, outside = recent_outside),
+            cumulative_absorption = (; mapped, outside),
+            last_work = _tah_ion_rf_work_record(receiver_phase.last_work),
+            cumulative_work = _tah_ion_rf_work_record(_tah_ion_rf_total(receiver_phase)),
+        )
+    end
+    limit = heat.exposure_limit
+    return (;
+        receivers, gain_one_launch_power = heat.launch_power, deposition_scale = heat.calibration,
+        electron_ray_species = heat.ray.electron_species, ion_populations = heat.ray.ion_populations,
+        flux_surfaces = heat.ray.labels,
+        opening_density_and_temperatures = _tah_ion_rf_si_samples(heat, history.moments),
+        last_exposure = increment, cumulative_exposure = exposure,
+        last_debit = increment * heat.launch_power, cumulative_debit = exposure * heat.launch_power,
+        last_other_species_absorption = total.other - opening.other,
+        cumulative_other_species_absorption = total.other,
+        last_unallocated_launch = total.unallocated - opening.unallocated,
+        cumulative_unallocated_launch = total.unallocated,
+        launch_reservoir = limit === nothing ? nothing : (
+            initial_energy = limit * heat.launch_power,
+            remaining_energy = (limit - exposure) * heat.launch_power,
         ),
     )
 end

@@ -418,10 +418,11 @@ function _tah_owned_arrays(st)
     ions = st.ion_rf_heating
     if ions !== nothing
         reference = st._configuration.ion_rf_heating
-        if ions isa _TAHIonRFFeedback
+        if ions isa _TAHIonRFTraceSource
             push!(arrays, ions.projection, reference.projection)
             append!(arrays, ions.projection)
             append!(arrays, reference.projection)
+            ions isa _TAHJointIonRFHeating && push!(arrays, ions.receivers, reference.receivers)
         else
             push!(arrays, ions.node_power, reference.node_power)
         end
