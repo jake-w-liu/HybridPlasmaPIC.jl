@@ -24,6 +24,7 @@ end
 function _pyee_checkpoint_schema(st)
     if _pyee_pec(st.g)
         base = _pyee_is_relativistic(st) ? 2 : 1
+        st.work.specular === nothing || (base += 4)
         return st._background === nothing ? base : base + 2
     end
     geometry = if st.g isa YeeGrid{3}
@@ -123,7 +124,7 @@ function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T,S,K,M,D}) where 
     _validate_checkpoint_configuration(s, st, s.configuration)
     fields = YeeFields{D,T}(s.fields.E, s.fields.B)
     _pyee_field_values(fields, st.g)
-    if orbit === nothing || orbit isa _PyeePECInterval
+    if orbit === nothing || orbit isa _PyeePECPhase
         _pyee_charge!(st.work.charge1, populations, st)
     else
         _pyee_orbit_charge!(st.work.charge1, populations, orbit.positions, st)
@@ -151,6 +152,12 @@ function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T,S,K,M,D}) where 
     )
     if s.step > 0
         report = _pyee_common_report(s.last_report)
+        if orbit isa _PyeePECReflectionInterval
+            wall = orbit.wall
+            _pyee_specular_momentum_matches(
+                report.momentum_change, wall.wall_impulse, wall.lorentz_impulse, wall.residual_impulse,
+            ) || throw(ArgumentError("compatible PEC saved wall momentum differs from its solve report"))
+        end
         if relativistic
             kinetic = _pyee_relativistic_kinetic_bounds(st, populations)
             kinetic == s.last_report.kinetic_after || throw(
@@ -172,7 +179,7 @@ function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T,S,K,M,D}) where 
             ),
         )
     end
-    if orbit isa _PyeePECInterval
+    if orbit isa _PyeePECPhase
         _pyee_replay_pec!(st, orbit, populations, s)
     elseif orbit !== nothing
         _pyee_replay_orbits!(st, orbit, populations, s)

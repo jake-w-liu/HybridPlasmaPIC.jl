@@ -307,6 +307,8 @@ function _pyee_report(st::ImplicitYeeEMPICStepper{T}, time::T, step::Int) where 
         _pyee_periodic_current_bound(st, w, volume, face_areas)
     end
     p0, p1 = _momentum_rational(w.old_species), _momentum_rational(w.endpoint_species)
+    momentum_change = ntuple(c -> p1[c] - p0[c], 3)
+    _pyee_finish_specular!(st, momentum_change)
     report = CompatibleYeeSolveReport(
         step,
         time,
@@ -336,7 +338,7 @@ function _pyee_report(st::ImplicitYeeEMPICStepper{T}, time::T, step::Int) where 
         curl_work,
         (DK - Wp, Wp - Wstar, Wstar - W, DU + W),
         DK + DU,
-        ntuple(c -> p1[c] - p0[c], 3),
+        momentum_change,
     )
     if relativity !== nothing
         report = RelativisticYeeSolveReport(

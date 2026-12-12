@@ -29,8 +29,8 @@ Keywords: `shape` (required), `c = 1`,
 `max_orbit_segments` (2D/3D only, default 4096), `constraint_rtol = 256eps(T)`,
 `constraint_atol = 0`, `preconditioner = :identity | :vacuum_maxwell`, and
 the shared solver controls listed [below](#actual-coupled-equations).
-Set `particle_boundary=:reject` for a 1D PEC cavity. Periodic grids use
-`particle_boundary=:periodic`.
+For a 1D PEC cavity, select `particle_boundary=:reject` or
+`:specular`. Periodic grids use `particle_boundary=:periodic`.
 
 Periodic requirements:
 
@@ -138,6 +138,54 @@ through an event-free step. The report retains residual and rounding
 work at finite precision. A uniform or nodal `background_charge`
 has half-cell weights at the two end nodes and full cell weights
 elsewhere, and carries no current.
+
+### Lossless specular plate contacts
+
+```julia
+state = ImplicitYeeEMPICStepper(g, species;
+    shape = YeeTriangularCloud(physical_half_width), c = light_speed,
+    particle_boundary = :specular, max_wall_contacts = 32)
+init!(state, species)
+step!(state, species, dt)
+contact_work = implicit_yee_em_diagnostics(state, species).specular_wall
+```
+
+The nonlinear unknown is the endpoint velocity in an unfolded chart.
+One midpoint velocity (or the existing relativistic discrete gradient)
+defines the exact trial path before folding. Crossing each successive
+multiple of the cavity length reverses the physical normal direction.
+The path is integrated in order through both plates, with a per-marker
+contact budget. An exact arrival at the closing time includes its
+reflection. A centre opening on a plate with outward momentum must
+have an immediate contact. Every accepted contact needs strictly
+outward reconstructed incidence, and an exact terminal contact must
+leave a strictly inward stored velocity. Failure of those gates
+preserves the previous physical interval.
+
+For normal parity `s = ±1` on a leg, the physical path velocity is
+`(s*Vx,Vy,Vz)`. In unfolded coordinates the leg gathers
+`(s*Ex,Ey,Ez)` and `(0,s*By,s*Bz)`. These transformed fields enter
+the same Lorentz residual as the midpoint velocity. Current uses the
+physical velocity and the exact fraction of the interval spent on
+that leg. Thus every leg pairs particle electric work with its grid
+current, including repeated plate crossings. Normal charge flux
+telescopes across the folded legs. Their exact closing coordinate
+is rounded only for the published particle and charge deposit, with
+the resulting nodal defect bounded separately. A marker whose trial
+has no contacts uses the original represented straight-leg pairing.
+
+The mover reconstructs incident velocity or proper momentum by
+integrating the chart Lorentz force up to each leg boundary. A plate
+receives twice the signed incident weighted normal momentum. The
+ledger counts contacts by plate and records the ordered population,
+marker identity, contact fraction and incoming velocity or proper
+velocity. The normal flip preserves kinetic energy, including the
+relativistic mass shell. Its wall work is exactly zero. The reported
+particle momentum change plus plate impulse equals the integrated
+physical Lorentz impulse plus the represented nonlinear residual
+impulse. The split resolves contacts of the discrete midpoint path
+with one chart velocity. It is a midpoint approximation to physical
+impact timing in varying fields.
 
 ## Actual coupled equations
 
@@ -419,14 +467,16 @@ matching kinematics. The archive seed records provenance. Raw checkpoints
 are written atomically and archives carry the run container checksum.
 
 PEC uses the integrator `:implicit_pec_yee_cloud_midpoint`. Schemas
-1 and 2 bind nonrelativistic and relativistic motion respectively,
-and a nonzero background adds 2. An advanced checkpoint stores the
+1 and 2 bind event-free nonrelativistic and relativistic motion.
+Specular motion uses schemas 5 and 6. A nonzero background adds 2
+in either mode. An advanced checkpoint stores the
 latest opening positions, velocities and fields with the accepted
 nonlinear unknowns. Raw and archive restore reconstruct the opening
 deposit, recompute the initial and accepted residuals, and check the
 published particle path, currents, field, charge and signed work
-before publication. This evaluates the recorded solution and its
-physical constraints directly.
+before publication. Specular checkpoints also bind the contact
+budget and regenerate the ordered impacts, wall impulse, and
+represented momentum balance from the recorded nonlinear endpoint.
 
 The periodic and cavity models run collisionless particles on a serial
 CPU.
@@ -455,7 +505,8 @@ need independent proper-momentum work bounds and checks near the light-speed
 limit. Tensor subcycles need diagonal paths through simultaneous knots,
 anisotropic cloud widths and segment-budget rejection in 2D and 3D.
 PEC qualification needs independent cavity modes, nonneutral Gauss
-and plate closure, grazing-centre paths, charged relativistic orbits
-and raw/archive replay after nonzero current. PEC contact laws,
+and plate closure, both-plate and terminal impacts, charged
+relativistic reflection and raw/archive replay after nonzero
+current. Absorbing, passive, and thermal implicit contacts,
 particle subcycles, nonuniform spacing and mixed-dimensional
 cavities remain open.

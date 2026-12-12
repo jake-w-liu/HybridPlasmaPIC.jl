@@ -79,6 +79,9 @@ function _pyee_couple_pec!(w, g::YeeGrid{1}, shape)
 end
 
 _pyee_orbit_arrays(i::_PyeePECInterval) = (i.opening, i.velocity..., _pyee_fields(i.fields)..., i.solution)
+_pyee_orbit_arrays(i::_PyeePECReflectionInterval) = (_pyee_orbit_arrays(i.opening)..., i.wall.contacts)
+_pyee_pec_opening_interval(interval::_PyeePECInterval) = interval
+_pyee_pec_opening_interval(interval::_PyeePECReflectionInterval) = interval.opening
 
 function _pyee_capture_pec_phase(st::ImplicitYeeEMPICStepper{T}, initial) where {T}
     initial && return nothing
@@ -95,7 +98,9 @@ function _pyee_capture_pec_phase(st::ImplicitYeeEMPICStepper{T}, initial) where 
         end
     end
     fields = YeeFields{1,T}(map(copy, w.old_fields.E), map(copy, w.old_fields.B))
-    return _PyeePECInterval(st.time[], opening, velocity, fields, copy(w.z))
+    interval = _PyeePECInterval(st.time[], opening, velocity, fields, copy(w.z))
+    w.specular === nothing && return interval
+    return _PyeePECReflectionInterval(interval, deepcopy(w.specular.ledger::_PyeePECSpecularLedger))
 end
 
 function _pyee_validate_pec_phase(st::ImplicitYeeEMPICStepper{T}, interval, species, time, step, h) where {T}
@@ -103,6 +108,19 @@ function _pyee_validate_pec_phase(st::ImplicitYeeEMPICStepper{T}, interval, spec
         interval === nothing || throw(ArgumentError("unadvanced compatible PEC has an interval witness"))
         return nothing
     end
+    if st.work.specular === nothing
+        interval isa _PyeePECInterval{T} ||
+            throw(ArgumentError("compatible event-free PEC requires its straight interval witness"))
+    else
+        interval isa _PyeePECReflectionInterval{T} ||
+            throw(ArgumentError("compatible specular PEC requires its contact interval witness"))
+        wall = interval.wall
+        counts, impulse = _pyee_specular_contact_totals(st, wall.contacts, species)
+        counts == wall.counts && impulse == wall.wall_impulse &&
+            all(isfinite, (wall.lorentz_impulse..., wall.residual_impulse...)) ||
+            throw(ArgumentError("compatible PEC reflected wall receipt differs from its contact list"))
+    end
+    interval = _pyee_pec_opening_interval(interval)
     interval isa _PyeePECInterval{T} && isfinite(interval.opening_time) &&
         0 <= interval.opening_time < time && isequal(interval.opening_time + h, time) &&
         (step == 1 ? iszero(interval.opening_time) : interval.opening_time > 0) ||
@@ -130,6 +148,13 @@ function _pyee_replay_pec!(st, interval::_PyeePECInterval, species, saved)
         end
     end
     _pyee_replay_accepted_trial!(st, interval, species, saved)
+    return nothing
+end
+
+function _pyee_replay_pec!(st, interval::_PyeePECReflectionInterval, species, saved)
+    _pyee_replay_pec!(st, interval.opening, species, saved)
+    isequal(st.work.specular.ledger, interval.wall) ||
+        throw(ArgumentError("compatible PEC wall contacts or momentum differ on replay"))
     return nothing
 end
 
@@ -177,11 +202,16 @@ function _pyee_pec_diagnostics(st)
     source = st.charge_np1
     surfaces = _pyee_pec_surfaces(st.fields, source)
     interval = st.orbit_phase
-    before = interval === nothing ? surfaces : _pyee_pec_surfaces(interval.fields, st.charge_n)
-    return (
+    before = interval === nothing ? surfaces :
+             _pyee_pec_surfaces(_pyee_pec_opening_interval(interval).fields, st.charge_n)
+    result = (
         field_boundary = :homogeneous_pec,
         surface_charge = surfaces,
         surface_charge_change = map(-, surfaces, before),
         conductor_charge_balance = sum(surfaces) + sum(source),
     )
+    st.work.specular === nothing && return result
+    z = zero(_PyeeRational)
+    wall = interval === nothing ? nothing : deepcopy(merge(interval.wall, (wall_work = (z, z),)))
+    return merge(result, (specular_wall = wall,))
 end

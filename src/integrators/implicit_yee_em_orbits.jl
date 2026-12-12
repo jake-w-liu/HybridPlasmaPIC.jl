@@ -60,7 +60,7 @@ function _pyee_orbit_storage(st::ImplicitYeeEMPICStepper{T,S,K,M,D}, particles, 
     work, schedule = st.work.orbits, st.orbit_schedule
     if work === nothing
         phase = st.orbit_phase
-        schedule === nothing && (phase === nothing || (_pyee_pec(st.g) && phase isa _PyeePECInterval{T})) ||
+        schedule === nothing && (phase === nothing || (_pyee_pec(st.g) && phase isa _PyeePECPhase{T})) ||
             throw(ArgumentError("single-orbit compatible Yee carries subcycle state"))
         return nothing
     end
