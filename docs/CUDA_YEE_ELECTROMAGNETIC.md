@@ -155,6 +155,33 @@ evolution. Synchronized scalar controls and reductions are used.
 Full host transfers occur in explicitly requested diagnostics,
 snapshots and persistence.
 
+## Fixed synchronized subcycles
+
+Set `subcycles=4` to publish one macro step after four coupled Boris–Yee
+steps. `dt` is the macro interval. The fine interval must be positive,
+normal Float64, and divide the represented macro interval exactly. The
+Maxwell CFL and half-cell drift limit apply to each fine interval. All
+populations use the same cadence, and the second Boris kick closes each
+fine interval before another begins. Every fine Maxwell advance uses the
+current integrated over its own trajectory. All candidates stay on the
+GPU and only the closing macro boundary publishes.
+
+The clock and step count advance at the macro cadence. The saved
+macro impulse adds the represented fine impulses in chronological order.
+Diagnostics also report the maximum difference between that aggregate
+and the exact sum, the worst fine continuity and longitudinal Ampère
+errors, and source work summed using the actual electric endpoints of
+each fine stage. The additional memory scales with grid cells times
+subcycles for the double-buffered latest field and impulse history, plus
+one private alternate position and velocity per particle.
+
+Raw and archive schemas 4, 5 and 6 bind subcycles for CIC, TSC and PCS,
+with matching macro and fine intervals required. The latest field and
+impulse history replays each fine Maxwell advance before restore. The
+particle state restores at the synchronized macro endpoint with no pending
+fine steps. Hardware qualification includes fine-step equivalence,
+rollback after a later fine stage fails, and raw/archive continuation.
+
 ## Diagnostics and persistence
 
 The resident state keeps the prior accepted fields, particle
@@ -178,8 +205,8 @@ total physical energy change are reported independently. The method
 uses explicit splitting and finite arithmetic and does not enforce
 discrete physical energy conservation.
 
-Raw checkpoints and checksummed archives use schemas 1, 2 and 3 for
-CIC, TSC and PCS. A restore must target the shape bound in the immutable
+Single-step raw checkpoints and checksummed archives use schemas 1, 2
+and 3 for CIC, TSC and PCS. A restore must target the shape bound in the immutable
 configuration. TSC and PCS diagnostics report `shape = :nodal_tsc_face_linear`
 and `shape = :nodal_pcs_face_quadratic`, respectively. Records store signed
 population configuration and provenance, current fields and particles,

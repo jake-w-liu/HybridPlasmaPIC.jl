@@ -16,6 +16,7 @@ const _MYE_CHECKPOINT_KEYS = (
 _mye_schema(::_MES.CIC) = 1
 _mye_schema(::_MES.TSC) = 2
 _mye_schema(::_MES.PCS) = 3
+_mye_schema(st::_ResidentMetalYeeEM) = _mye_schema(st.shape) + (st.cycles === nothing ? 0 : 3)
 
 function _mye_validate_host_fields(f, n)
     _mvm_checkpoint_record(f, (:E, :B, :rho); owner = _MYE_CONTEXT)
@@ -26,10 +27,18 @@ function _mye_validate_host_fields(f, n)
     return arrays
 end
 
+function _mye_host_impulse(impulse, n)
+    impulse isa NTuple{3,Vector{Float32}} ||
+        throw(ArgumentError("$_MYE_CONTEXT checkpoint requires three ordinary impulse vectors"))
+    _mes_host_physical(impulse, n; owner = _MYE_CONTEXT)
+    return nothing
+end
+
 function _MES._validate_checkpoint_state(s, st::_ResidentMetalYeeEM)
-    _mvm_checkpoint_record(s, _MYE_CHECKPOINT_KEYS; owner = _MYE_CONTEXT)
+    keys = st.cycles === nothing ? _MYE_CHECKPOINT_KEYS : (_MYE_CHECKPOINT_KEYS..., :subcycle_history)
+    _mvm_checkpoint_record(s, keys; owner = _MYE_CONTEXT)
     s.integrator === :metal_yee_em_d1 &&
-        s.schema === _mye_schema(st.shape) &&
+        s.schema === _mye_schema(st) &&
         s.phase === :synchronized_integer ||
         throw(ArgumentError("$_MYE_CONTEXT checkpoint family, schema or phase differs"))
     cfg = st.configuration
@@ -42,14 +51,17 @@ function _MES._validate_checkpoint_state(s, st::_ResidentMetalYeeEM)
     all(x -> x isa String && !isempty(x), values(s.runtime)) ||
         throw(ArgumentError("$_MYE_CONTEXT checkpoint requires runtime provenance strings"))
     n = only(cfg.n)
-    s.last_impulse isa NTuple{3,Vector{Float32}} ||
-        throw(ArgumentError("$_MYE_CONTEXT checkpoint requires three ordinary impulse vectors"))
-    _mes_host_physical(s.last_impulse, n; owner = _MYE_CONTEXT)
+    _mye_host_impulse(s.last_impulse, n)
     arrays = AbstractArray[
         _mye_validate_host_fields(s.fields, n)...,
         _mye_validate_host_fields(s.previous, n)...,
         s.last_impulse...,
     ]
+    if st.cycles !== nothing
+        _yee_validate_fine!(
+            arrays, s, _mye_validate_host_fields, _mye_host_impulse, _mes_supported, _MYE_CONTEXT,
+        )
+    end
     s.species isa Vector &&
         s.previous_velocity isa Vector &&
         length(s.species) == length(s.previous_velocity) == length(cfg.species) ||
@@ -102,7 +114,7 @@ function _mye_snapshot_locked(st)
             throw(ArgumentError("$_MYE_CONTEXT runtime provenance is unavailable"))
         saved = (
             integrator = :metal_yee_em_d1,
-            schema = _mye_schema(st.shape),
+            schema = _mye_schema(st),
             configuration = st.configuration,
             phase = :synchronized_integer,
             time = st.time,
@@ -118,6 +130,10 @@ function _mye_snapshot_locked(st)
                 device = string(st.device),
             ),
         )
+        if st.cycles !== nothing
+            fine = _yee_download_fine(st.cycles.accepted, st.step, _mye_download)
+            saved = merge(saved, (subcycle_history = fine,))
+        end
         _MES._validate_checkpoint_state(saved, st)
         return saved
     end
@@ -176,7 +192,9 @@ function _MES.metal_yee_em_host_diagnostics(st::_ResidentMetalYeeEM)
     delta_field = dx * ((E2 - old_E2) + c2 * (B2 - old_B2)) / 2
     modified = _mvm_modified_energy(E2, B2, (f.E[2], f.E[3]), cfg)
     old_modified = _mvm_modified_energy(old_E2, old_B2, (previous.E[2], previous.E[3]), cfg)
-    work = _MES._yee_source_work_rational(previous.E, f.E, I, only(cfg.dx))
+    fine = st.cycles === nothing ? nothing : _yee_fine_report(s, Q, _MES._yee_source_work_rational)
+    work = fine === nothing ? _MES._yee_source_work_rational(previous.E, f.E, I, only(cfg.dx)) :
+           fine.last_fine_source_work
     result = (
         time = s.time,
         step = s.step,
@@ -199,8 +217,18 @@ function _MES.metal_yee_em_host_diagnostics(st::_ResidentMetalYeeEM)
         last_particle_work_residual = delta_kinetic - work,
         last_total_energy_change = delta_field + delta_kinetic,
     )
+    fine === nothing || (result = merge(result, fine))
     st.shape isa _MES.CIC && return result
     return (; result..., shape = _mye_shape_tag(st.shape))
+end
+
+function _mye_check_substep!(st, previous, fields, impulse, n)
+    replay = st.candidate
+    _mye_field_step!(st, replay, impulse, previous)
+    for (accepted, candidate) in zip((fields.E..., fields.B...), (replay.E..., replay.B...))
+        _mes_launch!(st, _mes_check_field_phase!, n, accepted, candidate)
+    end
+    return nothing
 end
 
 function _mye_restore_locked!(st, s)
@@ -217,7 +245,11 @@ function _mye_restore_locked!(st, s)
                 p.m,
             ) for p in s.species
         ]
-        motion = [_mye_motion(length(p.weight)) for p in particles]
+        counts = Int[length(p.weight) for p in particles]
+        motion = map(_mye_motion, counts)
+        cycles = _yee_restore_cycles(
+            st.cycles, s, counts, _mye_upload, _mes_upload, _mye_position_velocity,
+        )
         previous_velocity = _MYEVector[map(_mes_upload, v) for v in s.previous_velocity]
         fields, previous = _mye_upload(s.fields), _mye_upload(s.previous)
         impulse = map(_mes_upload, s.last_impulse)
@@ -237,12 +269,15 @@ function _mye_restore_locked!(st, s)
             replay = st.candidate.E[1]
             _mye_initial_Ex!(st, replay, fields.rho)
             _mes_launch!(st, _mes_check_field_phase!, n, fields.E[1], replay)
-        elseif st.shape isa _MES.PCS
-            replay = st.candidate
-            _mye_field_step!(st, replay, impulse, previous)
-            for (accepted, candidate) in zip((fields.E..., fields.B...), (replay.E..., replay.B...))
-                _mes_launch!(st, _mes_check_field_phase!, n, accepted, candidate)
+        elseif cycles !== nothing
+            opening = previous
+            for (k, fine_impulse) in enumerate(cycles.accepted.impulses)
+                closing = k == st.configuration.subcycles ? fields : cycles.accepted.fields[k]
+                _mye_check_substep!(st, opening, closing, fine_impulse, n)
+                opening = closing
             end
+        elseif st.shape isa _MES.PCS
+            _mye_check_substep!(st, previous, fields, impulse, n)
         end
         _mes_ready!(st, "restored synchronized phase"; owner = _MYE_CONTEXT)
         binding = _MESBinding[_mes_binding(p) for p in particles]
@@ -254,6 +289,7 @@ function _mye_restore_locked!(st, s)
             motion,
             binding,
             impulse,
+            cycles,
             time = s.time,
             step = s.step,
         )

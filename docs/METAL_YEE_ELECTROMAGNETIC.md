@@ -21,7 +21,7 @@ save_checkpoint("metal-yee.jls", st)
 ```julia
 metal_yee_em_stepper(g::YeeGrid{1,Float32}, species; dt, c=1, shape=CIC(),
                      background_charge=0, mean_electric_x=0, Bx=0,
-                     E=nothing, B=nothing)
+                     E=nothing, B=nothing, subcycles=1)
 ```
 
 - `E = (Ey, Ez)` and `B = (By, Bz)` are optional transverse seeds (CPU or
@@ -90,9 +90,36 @@ the electric stage subtracts the transverse impulses. `dt` must satisfy the
 Yee CFL conditions of that solver. These conditions do not resolve plasma
 oscillations or particle motion.
 
-Everything stays on the device; one status scalar is read per step. A
+Everything stays on the device. One status scalar is read per step. A
 nonfinite or subnormal value, lost nonzero arithmetic or an out-of-range drift
 rejects the step without publishing fields, particles or clock.
+
+## Fixed synchronized subcycles
+
+Set `subcycles=4` to advance four coupled Boris–Yee fine intervals per
+accepted macro step `dt`. The represented macro duration must divide
+exactly into normal Float32 fine durations. The reported Maxwell CFL,
+particle drift bound and native arithmetic checks apply at the fine
+cadence. Each fine interval completes both particle kicks and uses its
+own trajectory impulse to advance Maxwell. All populations share the
+cadence. The owner publishes fields, particles, diagnostics and clock
+only after every fine interval has passed its device checks.
+
+The device sums the fine impulses in order for the macro checkpoint.
+The diagnostics report exact source work summed over each fine interval
+using its actual two electric endpoints. They also expose maximum fine
+continuity and longitudinal Ampère residuals and the error from rounding
+the macro impulse sum. The additional device workspace keeps two banks
+of grid-sized fine fields and impulses, plus alternate position and
+velocity buffers. Full histories transfer only for explicit snapshots,
+diagnostics or persistence.
+
+Raw and archive schemas 4, 5 and 6 bind the subcycled CIC, TSC and PCS
+policies. Restore requires the same macro and fine intervals, validates
+the impulse sum, and replays all latest fine Maxwell stages on the device.
+Particles restore synchronized at the accepted macro endpoint. Metal
+qualification includes fine-step equivalence, rollback on later fine
+failures, and raw/archive continuation.
 
 ## Diagnostics and restart
 
@@ -108,7 +135,7 @@ does not project energy. TSC and PCS diagnostics also carry the shape tag.
 `metal_yee_em_host_snapshot(st)` copies the state to the host.
 
 `save_checkpoint`/`load_checkpoint!` and `archive_run`/`load_archive!` use
-integrator `:metal_yee_em_d1`, with schemas 1, 2 and 3 for CIC, TSC and PCS. A restore needs
+integrator `:metal_yee_em_d1`, with single-step schemas 1, 2 and 3 for CIC, TSC and PCS. A restore needs
 the same grid, `dt`, `c`, `background_charge`, `mean_electric_x`, `Bx`,
 species order and factors, and shape; population sizes may differ. It
 validates the fields, checks the initial `Ex` against a Gauss replay and

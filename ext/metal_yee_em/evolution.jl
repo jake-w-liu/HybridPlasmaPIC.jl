@@ -1,3 +1,5 @@
+include("../resident_yee_subcycles.jl")
+
 const _MYE_CONTEXT = "Metal Yee electromagnetic PIC"
 const _MYEVector = NTuple{3,_MESF}
 const _MYEShape = Union{_MES.CIC,_MES.TSC,_MES.PCS}
@@ -13,7 +15,7 @@ struct _MetalYeeEMMotion
     v::_MYEVector
 end
 
-mutable struct _ResidentMetalYeeEM{C,D,P,S<:_MYEShape} <: _MES.MetalYeeEMStepper
+mutable struct _ResidentMetalYeeEM{C,D,P,S<:_MYEShape,K} <: _MES.MetalYeeEMStepper
     const configuration::C
     const shape::S
     const device::D
@@ -26,6 +28,7 @@ mutable struct _ResidentMetalYeeEM{C,D,P,S<:_MYEShape} <: _MES.MetalYeeEMStepper
     previous_velocity::Vector{_MYEVector}
     last_impulse::_MYEVector
     candidate_impulse::_MYEVector
+    cycles::K
     const work::_MESF
     const increment::_MESF
     const controls::_MESF
@@ -39,6 +42,7 @@ end
 _mye_vector(n) = ntuple(_ -> _mes_float(n), 3)
 _mye_fields(n) = _MetalYeeEMFields(_mye_vector(n), _mvm_pair(n), _mes_float(n))
 _mye_motion(n) = _MetalYeeEMMotion(_mes_float(n), _mye_vector(n))
+_mye_position_velocity(n) = (_mes_float(n), _mye_vector(n))
 _mye_arrays(f::_MetalYeeEMFields) = (f.E..., f.B..., f.rho)
 
 _mye_shape_kernels(::_MES.CIC) =
@@ -94,6 +98,22 @@ function _mye_storage(st)
     leaf(st.controls, 2)
     leaf(st.flag, 1)
     owned = Any[grid_arrays..., st.work, st.controls, st.flag]
+    if st.cycles !== nothing
+        length(st.cycles.alternate) == length(species) ||
+            throw(ArgumentError("$_MYE_CONTEXT fine particle workspace differs"))
+        for ((x, v), ps) in zip(st.cycles.alternate, species)
+            foreach(a -> leaf(a, length(ps.weight)), (x, v...))
+            append!(owned, (x, v...))
+        end
+        for bank in (st.cycles.accepted, st.cycles.candidate)
+            length(bank.fields) == cfg.subcycles - 1 && length(bank.impulses) == cfg.subcycles ||
+                throw(ArgumentError("$_MYE_CONTEXT fine field workspace differs"))
+            for a in _yee_cycle_grid_arrays(bank)
+                leaf(a, n)
+                push!(owned, a)
+            end
+        end
+    end
     for (i, ps) in enumerate(species)
         leaves = _mes_binding(ps)
         isequal((ps.q, ps.m), cfg.species[i]) &&
@@ -135,14 +155,15 @@ end
 """
     metal_yee_em_stepper(g::YeeGrid{1,Float32}, species; dt, c=1, shape=CIC(),
                          background_charge=0, mean_electric_x=0, Bx=0,
-                         E=nothing, B=nothing)
+                         E=nothing, B=nothing, subcycles=1)
 
 Create an initialized, resident periodic Float32 electromagnetic PIC state.
 Supply ordered private Metal particle populations, optional transverse
 `(Ey, Ez)` and `(By, Bz)` seed pairs, and a constant longitudinal `Bx`.
 Choose `CIC()`, `TSC()` or `PCS()` for nodal charge and the corresponding staggered
 field gathers and trajectory currents. The initial longitudinal electric
-field is derived by the device Gauss solve. See
+field is derived by the device Gauss solve. For `subcycles>1`, each published
+step spans `dt` and runs that many coupled fine intervals. See
 `docs/METAL_YEE_ELECTROMAGNETIC.md`.
 """
 function _MES.metal_yee_em_stepper(
@@ -156,11 +177,17 @@ function _MES.metal_yee_em_stepper(
     Bx::Real = 0,
     E = nothing,
     B = nothing,
+    subcycles = 1,
 )
     only(g.periodic) || throw(ArgumentError("$_MYE_CONTEXT requires a periodic Yee grid"))
-    base = _mvm_configuration(g, dt, c)
+    h = _mvm_parameter("dt", dt)
+    fine, subcycles = _yee_fine_duration(h, subcycles, _MES, _MYE_CONTEXT)
+    base = _mvm_configuration(g, fine, c)
+    if subcycles > 1
+        base = merge(base, (dt = h, subcycles = subcycles, fine_dt = fine))
+    end
     shape isa _MYEShape || throw(ArgumentError("$_MYE_CONTEXT supports CIC(), TSC() or PCS()"))
-    n, dx, h = only(base.n), only(base.dx), base.dt
+    n, dx = only(base.n), only(base.dx)
     _mvm_parameter("half-cell width", dx / 2.0f0)
     !isempty(species) &&
         axes(species, 1) == Base.OneTo(length(species)) &&
@@ -181,7 +208,7 @@ function _MES.metal_yee_em_stepper(
             Bx = _mye_signed(Bx, "fixed axial magnetic field"),
             scan_cells = nextpow(2, n),
             species = Tuple((ps.q, ps.m) for ps in owners),
-            boris = Tuple(_mye_boris_coefficient(ps.q, ps.m, h) for ps in owners),
+            boris = Tuple(_mye_boris_coefficient(ps.q, ps.m, fine) for ps in owners),
             motion_policy = :synchronized_boris_half_drift_half,
             coupling = :cic_transverse_and_compatible_longitudinal_segment_impulse,
         ),
@@ -215,6 +242,7 @@ function _MES.metal_yee_em_stepper(
         Ey, Ez = _mvm_seed(E, n, dev, "E"; owner = _MYE_CONTEXT)
         magnetic = _mvm_seed(B, n, dev, "B"; owner = _MYE_CONTEXT)
         fields = _MetalYeeEMFields((_mes_float(n), Ey, Ez), magnetic, _mes_float(n))
+        cycles = _yee_cycle_banks(n, subcycles, counts, _mye_fields, _mye_vector, _mye_position_velocity)
         st = _ResidentMetalYeeEM(
             cfg,
             shape,
@@ -228,6 +256,7 @@ function _MES.metal_yee_em_stepper(
             map(_mye_vector, counts),
             _mye_vector(n),
             _mye_vector(n),
+            cycles,
             _mes_float(cfg.scan_cells),
             _mes_float(n),
             _mes_float(2),
@@ -305,6 +334,8 @@ function _mye_field_step!(st, trial, impulse, old = st.fields)
 end
 
 function _mye_publish!(st, prepared)
+    prepared.cycles isa typeof(st.cycles) ||
+        throw(ArgumentError("$_MYE_CONTEXT prepared fine workspace differs from its owner"))
     for (ps, leaves) in zip(st.species, prepared.binding)
         ps.x = (leaves[1],)
         ps.v = (leaves[2], leaves[3], leaves[4])
@@ -314,6 +345,7 @@ function _mye_publish!(st, prepared)
     st.previous_velocity, st.motion, st.binding =
         prepared.previous_velocity, prepared.motion, prepared.binding
     st.last_impulse, st.candidate_impulse = prepared.impulse, st.last_impulse
+    st.cycles = prepared.cycles
     st.time, st.step, st.initialized = prepared.time, prepared.step, true
     return st
 end
@@ -352,12 +384,69 @@ function _MES.init!(st::_ResidentMetalYeeEM)
                 motion = st.motion,
                 binding = st.binding,
                 impulse,
+                cycles = st.cycles,
                 time = 0.0f0,
                 step = 0,
             )
         end
         return _mye_publish!(st, prepared)
     end
+end
+
+function _mye_substep!(st, input, motion, old, next, impulse, h)
+    cfg = st.configuration
+    n, L, dx = only(cfg.n), only(cfg.L), only(cfg.dx)
+    foreach(a -> fill!(a, 0.0f0), impulse)
+    drift = _mye_shape_kernels(st.shape).drift
+    for (i, (ps, (x, v), w)) in enumerate(zip(st.species, input, motion))
+        _mye_kick!(st, w.v, v, x, old, i)
+        _mes_launch!(
+            st, drift, length(x), w.x, impulse, x, w.v, ps.weight, ps.q, h, L, dx, n,
+        )
+    end
+    _mye_charge!(st, next.rho, (w.x for w in motion))
+    _mye_field_step!(st, next, impulse, old)
+    for (i, w) in enumerate(motion)
+        _mye_kick!(st, w.v, w.v, w.x, next, i)
+    end
+    _mes_launch!(st, _mes_validate_fields!, n, (_mye_arrays(next)..., impulse...))
+    return nothing
+end
+
+function _mye_accumulate_impulse!(flag, count, macro_impulse, fine)
+    i = _mes_index()
+    if i <= count && !_mes_failed(flag)
+        @inbounds for d = 1:3
+            combined, valid = _mes_add(macro_impulse[d][i], fine[d][i])
+            valid || _mes_mark!(flag)
+            macro_impulse[d][i] = combined
+        end
+    end
+    return nothing
+end
+
+function _mye_subcycle_proposal(st, input, impulse)
+    cfg, cycles = st.configuration, st.cycles
+    bank = cycles.candidate
+    odd = st.motion
+    even = [_MetalYeeEMMotion(x, v) for (x, v) in cycles.alternate]
+    preceding = st.fields
+    for k = 1:cfg.subcycles
+        motion = isodd(k) ? odd : even
+        next = k == cfg.subcycles ? st.candidate : bank.fields[k]
+        fine_impulse = bank.impulses[k]
+        _mye_substep!(st, input, motion, preceding, next, fine_impulse, cfg.fine_dt)
+        if k == 1
+            foreach(copyto!, impulse, fine_impulse)
+        else
+            _mes_launch!(st, _mye_accumulate_impulse!, only(cfg.n), impulse, fine_impulse)
+        end
+        preceding = next
+        input = ((w.x, w.v) for w in motion)
+    end
+    final, spare = isodd(cfg.subcycles) ? (odd, even) : (even, odd)
+    accepted = (accepted = bank, candidate = cycles.accepted, alternate = [(w.x, w.v) for w in spare])
+    return final, accepted
 end
 
 function _MES.step!(st::_ResidentMetalYeeEM; dt::Real = st.configuration.dt)
@@ -369,40 +458,20 @@ function _MES.step!(st::_ResidentMetalYeeEM; dt::Real = st.configuration.dt)
         time, step = _MES._validated_step_clock(st.time, st.step, h)
         time > st.time || throw(ArgumentError("$_MYE_CONTEXT time must advance"))
         prepared = _mes_batch() do
-            n, L, dx = only(cfg.n), only(cfg.L), only(cfg.dx)
+            n = only(cfg.n)
             trial, impulse = st.candidate, st.candidate_impulse
             fill!(st.flag, UInt32(0))
             _mes_validate_particles(st, st.species)
             _mes_launch!(st, _mes_validate_fields!, n, _mye_arrays(st.fields))
-            foreach(a -> fill!(a, 0.0f0), impulse)
-            drift = _mye_shape_kernels(st.shape).drift
-            for (i, ps) in enumerate(st.species)
-                w, x = st.motion[i], only(ps.x)
-                _mye_kick!(st, w.v, ps.v, x, st.fields, i)
-                _mes_launch!(
-                    st,
-                    drift,
-                    length(x),
-                    w.x,
-                    impulse,
-                    x,
-                    w.v,
-                    ps.weight,
-                    ps.q,
-                    h,
-                    L,
-                    dx,
-                    n,
-                )
+            input = ((only(ps.x), ps.v) for ps in st.species)
+            final, cycles = if st.cycles === nothing
+                _mye_substep!(st, input, st.motion, st.fields, trial, impulse, h)
+                st.motion, nothing
+            else
+                _mye_subcycle_proposal(st, input, impulse)
             end
-            _mye_charge!(st, trial.rho, (w.x for w in st.motion))
-            _mye_field_step!(st, trial, impulse)
-            for (i, w) in enumerate(st.motion)
-                _mye_kick!(st, w.v, w.v, w.x, trial, i)
-            end
-            _mes_launch!(st, _mes_validate_fields!, n, (_mye_arrays(trial)..., impulse...))
             binding = _MESBinding[
-                (w.x, w.v..., ps.weight, ps.id, ps.tag) for (ps, w) in zip(st.species, st.motion)
+                (w.x, w.v..., ps.weight, ps.id, ps.tag) for (ps, w) in zip(st.species, final)
             ]
             previous_velocity = _MYEVector[ps.v for ps in st.species]
             motion = _MetalYeeEMMotion[
@@ -418,6 +487,7 @@ function _MES.step!(st::_ResidentMetalYeeEM; dt::Real = st.configuration.dt)
                 motion,
                 binding,
                 impulse,
+                cycles,
                 time,
                 step,
             )

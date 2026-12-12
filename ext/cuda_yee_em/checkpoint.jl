@@ -35,17 +35,10 @@ function _cye_host_field_arrays(fields, n)
     return arrays
 end
 
-function _cye_validate_field_receipt(s, n)
-    if iszero(s.step)
-        isequal(s.fields, s.previous) && all(a -> all(iszero, a), s.last_impulse) || throw(
-            ArgumentError("unstepped CUDA Yee EM requires matching prior fields and zero impulse"),
-        )
-        return nothing
-    end
-
-    old_e, old_b = s.previous.E, s.previous.B
-    new_e, new_b, impulse = s.fields.E, s.fields.B, s.last_impulse
-    magnetic, electric = s.configuration.magnetic_factor, s.configuration.electric_factor
+function _cye_validate_field_stage(previous, fields, impulse, cfg, n)
+    old_e, old_b = previous.E, previous.B
+    new_e, new_b = fields.E, fields.B
+    magnetic, electric = cfg.magnetic_factor, cfg.electric_factor
     isequal(new_b[1], old_b[1]) ||
         throw(ArgumentError("CUDA Yee EM stored Bx changes across a completed step"))
 
@@ -77,14 +70,41 @@ function _cye_validate_field_receipt(s, n)
     return nothing
 end
 
+function _cye_validate_field_receipt(s, n)
+    if iszero(s.step)
+        isequal(s.fields, s.previous) && all(a -> all(iszero, a), s.last_impulse) ||
+            throw(ArgumentError("unstepped CUDA Yee EM requires matching prior fields and zero impulse"))
+    elseif hasproperty(s, :subcycle_history)
+        previous = s.previous
+        for (k, impulse) in enumerate(s.subcycle_history.impulses)
+            fields = k == s.configuration.subcycles ? s.fields : s.subcycle_history.fields[k]
+            _cye_validate_field_stage(previous, fields, impulse, s.configuration, n)
+            previous = fields
+        end
+    else
+        _cye_validate_field_stage(s.previous, s.fields, s.last_impulse, s.configuration, n)
+    end
+    return nothing
+end
+
+function _cye_host_impulse(impulse, n)
+    impulse isa NTuple{3,Vector{Float64}} ||
+        throw(ArgumentError("CUDA Yee EM checkpoint requires three CPU impulse vectors"))
+    foreach(a -> _ch_host_vector(a, Float64, n), impulse)
+    _ch_host_supported(impulse)
+    return nothing
+end
+
 _cye_schema(::_CH.CIC) = 1
 _cye_schema(::_CH.TSC) = 2
 _cye_schema(::_CH.PCS) = 3
+_cye_schema(st::_ResidentCUDAYeeEM) = _cye_schema(st.shape) + (st.cycles === nothing ? 0 : 3)
 
 function _cye_host_state(s, st)
-    _ch_keys(s, _CYE_PAYLOAD_KEYS)
+    keys = st.cycles === nothing ? _CYE_PAYLOAD_KEYS : (_CYE_PAYLOAD_KEYS..., :subcycle_history)
+    _ch_keys(s, keys)
     s.integrator === :cuda_yee_em_d1 &&
-        s.schema === _cye_schema(st.shape) &&
+        s.schema === _cye_schema(st) &&
         s.phase === :synchronized_integer ||
         throw(ArgumentError("unsupported CUDA Yee EM checkpoint family, schema or phase"))
     typeof(s.configuration) === typeof(st.configuration) &&
@@ -106,12 +126,12 @@ function _cye_host_state(s, st)
         throw(ArgumentError("CUDA Yee EM checkpoint ordered populations differ"))
     fields = _cye_host_field_arrays(s.fields, n)
     previous = _cye_host_field_arrays(s.previous, n)
-    s.last_impulse isa NTuple{3,Vector{Float64}} ||
-        throw(ArgumentError("CUDA Yee EM checkpoint requires three CPU impulse vectors"))
-    foreach(a -> _ch_host_vector(a, Float64, n), s.last_impulse)
-    _ch_host_supported(s.last_impulse)
-    _cye_validate_field_receipt(s, n)
+    _cye_host_impulse(s.last_impulse, n)
     arrays = AbstractArray[fields..., previous..., s.last_impulse..., s.gauss_multiplier]
+    if st.cycles !== nothing
+        _yee_validate_fine!(arrays, s, _cye_host_field_arrays, _cye_host_impulse, _ch_supported, "CUDA Yee EM")
+    end
+    _cye_validate_field_receipt(s, n)
     for (i, ps) in enumerate(s.species)
         _ch_keys(ps, _CH_PARTICLE_KEYS)
         q, m, _ = st.configuration.factors[i]
@@ -160,7 +180,7 @@ function _cye_snapshot_locked(st, species)
         multiplier = _cye_device_multiplier(st)
         saved = (
             integrator = :cuda_yee_em_d1,
-            schema = _cye_schema(st.shape),
+            schema = _cye_schema(st),
             configuration = st.configuration,
             gauss_multiplier = multiplier,
             phase = :synchronized_integer,
@@ -175,6 +195,10 @@ function _cye_snapshot_locked(st, species)
             last_impulse = map(Array, st.last_impulse),
             runtime = _ch_runtime(st),
         )
+        if st.cycles !== nothing
+            fine = _yee_download_fine(st.cycles.accepted, st.step, _cye_snapshot_fields)
+            saved = merge(saved, (subcycle_history = fine,))
+        end
         _cye_host_state(saved, st)
         saved
     end
@@ -237,7 +261,10 @@ function _CH.cuda_yee_em_host_diagnostics(
     field = _CH._field_energy_rational(f.E, f.B, coefficient, s.configuration.dx)
     delta_field =
         field - _CH._field_energy_rational(previous.E, previous.B, coefficient, s.configuration.dx)
-    work = _CH._yee_source_work_rational(previous.E, f.E, impulse, only(s.configuration.dx))
+    fine = st.cycles === nothing ? nothing : _yee_fine_report(s, Q, _CH._yee_source_work_rational)
+    work = fine === nothing ?
+           _CH._yee_source_work_rational(previous.E, f.E, impulse, only(s.configuration.dx)) :
+           fine.last_fine_source_work
     diagnostics = (
         time = s.time,
         step = s.step,
@@ -258,6 +285,7 @@ function _CH.cuda_yee_em_host_diagnostics(
         last_particle_work_residual = delta_kinetic - work,
         last_total_energy_change = delta_field + delta_kinetic,
     )
+    fine === nothing || (diagnostics = merge(diagnostics, fine))
     st.shape isa _CH.CIC && return diagnostics
     return merge(diagnostics, (shape = s.configuration.shape,))
 end
@@ -267,6 +295,26 @@ _cye_upload_fields(f) = _CUDAYeeEMFields(
     map(_ch_device_vector, f.B),
     _ch_device_vector(f.rho),
 )
+
+function _cye_replay_fields!(status, actual, expected, count)
+    i = _ch_index()
+    if i <= count
+        @inbounds for d in eachindex(actual)
+            isequal(actual[d][i], expected[d][i]) || _ch_flag!(status, 8, i, d)
+        end
+    end
+    return nothing
+end
+
+function _cye_check_substep!(st, previous, fields, impulse, n)
+    replay = st.candidate
+    _cye_field_step!(st, n, previous, replay, impulse)
+    _ch_launch!(
+        st, "Yee EM fine Maxwell replay", _cye_replay_fields!, n,
+        (replay.E..., replay.B...), (fields.E..., fields.B...),
+    )
+    return nothing
+end
 
 function _cye_restore!(st, species, saved)
     prepared = _ces_scope(st) do
@@ -281,6 +329,9 @@ function _cye_restore!(st, species, saved)
         previous_velocity = [map(_ch_device_vector, v) for v in saved.previous_velocity]
         fields, previous = _cye_upload_fields(saved.fields), _cye_upload_fields(saved.previous)
         last_impulse = map(_ch_device_vector, saved.last_impulse)
+        cycles = _yee_restore_cycles(
+            st.cycles, saved, counts, _cye_upload_fields, _ch_device_vector, _cye_position_velocity,
+        )
         arrays = Any[
             _cye_owned(st)...,
             _cye_arrays(fields)...,
@@ -291,6 +342,14 @@ function _cye_restore!(st, species, saved)
             append!(arrays, _ch_particle_leaves(ps))
             append!(arrays, v)
             append!(arrays, _cye_arrays(w))
+        end
+        if cycles !== nothing
+            if !iszero(saved.step)
+                append!(arrays, _yee_cycle_grid_arrays(cycles.accepted))
+            end
+            for (x, v) in cycles.alternate
+                append!(arrays, (x, v...))
+            end
         end
         _ch_independent(arrays)
         _ces_particle_values(st, restored)
@@ -307,6 +366,21 @@ function _cye_restore!(st, species, saved)
         _cye_field_values(st, previous)
         n = only(st.g.n)
         _ch_launch!(st, "restored Yee EM impulse", _ch_vector_values!, n, last_impulse)
+        if cycles !== nothing && iszero(saved.step)
+            replay = st.candidate
+            copyto!(replay.rho, fields.rho)
+            _cye_bootstrap!(st, replay)
+            _ch_launch!(
+                st, "Yee EM initial Gauss replay", _cye_replay_fields!, n, (replay.E[1],), (fields.E[1],),
+            )
+        elseif cycles !== nothing
+            opening = previous
+            for (k, impulse) in enumerate(cycles.accepted.impulses)
+                closing = k == st.configuration.subcycles ? fields : cycles.accepted.fields[k]
+                _cye_check_substep!(st, opening, closing, impulse, n)
+                opening = closing
+            end
+        end
         for v in previous_velocity
             _ch_launch!(st, "restored Yee EM previous velocity", _ch_vector_values!, length(v[1]), v)
         end
@@ -319,6 +393,7 @@ function _cye_restore!(st, species, saved)
             previous_velocity,
             motion,
             last_impulse,
+            cycles,
             counts,
             binding,
             time = saved.time,

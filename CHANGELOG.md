@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- CUDA and Metal periodic Yee EM accept synchronized particle and field
+  subcycles. They publish once per macro interval and retain the latest
+  fine impulses and field endpoints for work and Maxwell replay.
+
 - Add resident CUDA axial Open Hall with upwind magnetic boundaries,
   SBP-volume moments and specular ion impacts. Restore checks folded
   deposition and replays the latest RK4 advance, Boris orbits and work.
