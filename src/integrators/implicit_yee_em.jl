@@ -65,6 +65,12 @@ _pyee_gamma_arrays(work::_CompatibleYeeRelativisticWork) = (work.before, work.af
 const _PyeeRational = Rational{BigInt}
 const _PyeeStencilEntry = Tuple{Int,_PyeeRational}
 
+struct _PyeeNonuniformTile
+    charge::Vector{_PyeeRational}
+    current::NTuple{3,Vector{_PyeeRational}}
+    rounding::Vector{_PyeeRational}
+end
+
 struct _PyeeOrbitInterval{T}
     opening_time::T
     opening::Vector{_PyeeRational}
@@ -261,9 +267,10 @@ mutable struct _CompatibleYeeWork{T,D}
     const maxwell::Union{Nothing,_PyeeMaxwellWork{D,T}}
     const orbits::Union{Nothing,_PyeeOrbitWork,_PyeeTensorOrbitWork{D}}
     const specular::Union{Nothing,_PyeePECSpecularWork}
+    const nonuniform::Union{Nothing,Vector{_PyeeNonuniformTile}}
 end
-mutable struct ImplicitYeeEMPICStepper{T,S,K,M,D,B}
-    const g::YeeGrid{D,T}
+mutable struct ImplicitYeeEMPICStepper{T,S,K,M,D,B,G}
+    const g::G
     const shape::S
     const c::T
     const fields::YeeFields{D,T}
@@ -296,6 +303,9 @@ include("implicit_yee_em_pec.jl")
 include("implicit_yee_em_pec_specular.jl")
 
 _pyee_fields(f::YeeFields) = (f.E..., f.B...)
+_pyee_1d(g) = g isa Union{YeeGrid{1},NonuniformYeeGrid}
+_pyee_config_spacing(g::YeeGrid) = g.dx
+_pyee_config_spacing(::NonuniformYeeGrid) = nothing
 _pyee_is_relativistic(model::ImplicitYeeEMPICStepper) = _pyee_is_relativistic(model._kinematics)
 _pyee_is_relativistic(mode::Val) = mode isa Val{:relativistic}
 function _pyee_geometry(g::YeeGrid{D,T}, shape::YeeTriangularCloud) where {D,T}
@@ -374,13 +384,14 @@ function _pyee_configuration(
     maxwell::Bool = false,
     orbit_schedule = nothing,
     max_wall_contacts = nothing,
+    orbit_tiles = 1,
 )
     width = shape isa YeeTriangularCloud ? shape.half_width : map(cloud -> cloud.half_width, shape)
     configuration = (
         T = typeof(c),
         ncell = g.n,
         L = g.L,
-        dx = g.dx,
+        dx = _pyee_config_spacing(g),
         periodic = g.periodic,
         width_type = width isa Tuple ? map(typeof, width) : typeof(width),
         half_width = width,
@@ -404,7 +415,7 @@ function _pyee_configuration(
         max_jv_shrink = controls.max_jv_shrink,
         constraint_tolerances = constraints,
     )
-    if !(g isa YeeGrid{1})
+    if !_pyee_1d(g)
         geometry, path = if g isa YeeGrid{2}
             :periodic_planar_tensor_exact_tiling_v1, :planar_union_knots_exact_polynomial_v1
         else
@@ -435,6 +446,9 @@ function _pyee_configuration(
             :periodic_3d_tensor_cell_tiling_v1
         end
         configuration = merge(configuration, (; geometry))
+    end
+    if g isa NonuniformYeeGrid
+        configuration = merge(configuration, _pyee_nonuniform_configuration(g, orbit_tiles))
     end
     background === nothing ||
         (configuration = merge(configuration, _pyee_background_configuration(background)))
@@ -481,8 +495,10 @@ _pyee_configuration(st::ImplicitYeeEMPICStepper) = _pyee_configuration(
     st.work.maxwell !== nothing,
     st.orbit_schedule,
     _pyee_wall_budget(st.work.specular),
+    st.work.nonuniform === nothing ? 1 : length(st.work.nonuniform),
 )
 _pyee_magnetic_components(::YeeGrid{1}) = 2:3
+_pyee_magnetic_components(::NonuniformYeeGrid) = 2:3
 _pyee_magnetic_components(::YeeGrid) = 1:3
 _pyee_component_length(g, electric, c) = foldl(Base.checked_mul, _yee_shape(g, electric, c))
 _pyee_electric_length(g) =
@@ -495,14 +511,8 @@ _pyee_dimension(g, particles) = Base.checked_add(
     ),
 )
 function _pyee_work(
-    g::YeeGrid{D,T},
-    shape,
-    species,
-    controls,
-    mode,
-    maxwell::Bool = false,
-    orbit_schedule = nothing,
-    max_wall_contacts = nothing,
+    g, ::Val{D}, ::Type{T}, shape, species, controls, mode,
+    maxwell::Bool, orbit_schedule, max_wall_contacts, orbit_tiles,
 ) where {D,T}
     total = foldl((n, ps) -> Base.checked_add(n, nparticles(ps)), species; init = 0)
     slots = _pyee_orbit_slots(species, orbit_schedule, total)
@@ -570,6 +580,7 @@ function _pyee_work(
         maxwell ? _pyee_maxwell_work(g) : nothing,
         orbit_schedule === nothing ? nothing : _pyee_make_orbit_work(g, total, slots),
         _pyee_make_specular_work(max_wall_contacts, total),
+        _pyee_nonuniform_work(g, orbit_tiles),
     )
 end
 function _pyee_reserve!(st::ImplicitYeeEMPICStepper{T}, species) where {T}
@@ -661,6 +672,7 @@ function _pyee_owned_arrays(st::ImplicitYeeEMPICStepper)
         _pyee_orbit_arrays(w.orbits)...,
         _pyee_orbit_arrays(st.orbit_phase)...,
         _pyee_specular_arrays(w.specular)...,
+        _pyee_nonuniform_arrays(st.g, w.nonuniform)...,
         (w.maxwell === nothing ? () : (w.solver.p,))...,
         w.z,
         w.residual,
@@ -708,6 +720,7 @@ function _pyee_storage(st::ImplicitYeeEMPICStepper)
     dimension = _pyee_dimension(st.g, slots)
     _pyee_orbit_storage(st, total, slots)
     _pyee_specular_storage(st, total)
+    _pyee_nonuniform_storage(st.g, w.nonuniform)
     _pyee_is_relativistic(st) == (w.relativity !== nothing) ||
         throw(ArgumentError("compatible Yee kinematic workspace differs from its policy"))
     (length(n) > 1) == (w.tensor !== nothing) ||
@@ -822,7 +835,7 @@ end
 function _pyee_field_values(fields, g)
     _yee_validate_fields(fields, g)
     _pyee_pec(g) && _yee_validate_pec(fields, g)
-    if g isa YeeGrid{1}
+    if _pyee_1d(g)
         first_value = _exact_rational(first(fields.B[1]))
         all(v -> _exact_rational(v) == first_value, fields.B[1]) ||
             throw(ArgumentError("one-dimensional Bx must be exactly constant"))
@@ -1088,7 +1101,7 @@ function _pyee_residual!(out::Vector{T}, st::ImplicitYeeEMPICStepper{T}, z::Vect
         i += 1
         w.endpoint.E[c][index] = z[i]
     end
-    if g isa YeeGrid{1}
+    if _pyee_1d(g)
         copyto!(w.endpoint.B[1], w.old_fields.B[1])
         fill!(w.exact_magnetic_residual[1], zero(Rational{BigInt}))
     end
@@ -1117,6 +1130,8 @@ function _pyee_residual!(out::Vector{T}, st::ImplicitYeeEMPICStepper{T}, z::Vect
         _pyee_couple_tensor_orbits!(st, orbit)
     elseif w.specular !== nothing
         _pyee_couple_specular!(w, g, st.shape)
+    elseif g isa NonuniformYeeGrid
+        _pyee_couple_nonuniform!(st, g)
     elseif _pyee_pec(g)
         _pyee_couple_pec!(w, g, st.shape)
     elseif g isa YeeGrid{1}
@@ -1162,16 +1177,18 @@ function _pyee_residual!(out::Vector{T}, st::ImplicitYeeEMPICStepper{T}, z::Vect
     w.exact_residuals = (exact_v, exact_e, exact_b)
     return map(x -> _from_exact(T, x), w.exact_residuals)
 end
-function _pyee_charge_scale(st, fields, species, charge)
+_pyee_charge_scale(st, fields, species, charge) = _pyee_charge_scale(st.g, fields, species, charge)
+
+function _pyee_charge_scale(g::YeeGrid, fields, species, charge)
     Q = _exact_rational
     magnitude = sum(
         (abs(Q(ps.q) * Q(weight)) for ps in species for weight in ps.weight);
         init = zero(Rational{BigInt}),
     )
-    volume = prod(Q, st.g.dx)
+    volume = prod(Q, g.dx)
     incidence = maximum(CartesianIndices(charge)) do i
-        axis_sum = sum(eachindex(st.g.n)) do d
-            return abs(_yee_difference_exact(fields.E[d], i, d, st.g, false))
+        axis_sum = sum(eachindex(g.n)) do d
+            return abs(_yee_difference_exact(fields.E[d], i, d, g, false))
         end
         return volume * axis_sum
     end
@@ -1242,7 +1259,7 @@ function _pyee_gauss_ex!(
     for i = 2:n
         prefix[i] = prefix[i-1] + charge[i]
     end
-    prefix_mean = sum(prefix) / n
+    prefix_mean = _pyee_ex_mean(st.g, prefix)
     for i = 1:n
         value = _from_exact(T, mean + prefix[i] - prefix_mean)
         isfinite(value) || throw(failure)
@@ -1250,8 +1267,15 @@ function _pyee_gauss_ex!(
     end
     return nothing
 end
-function _pyee_condition_electric!(st, g::YeeGrid{1}, charge, failure)
-    mean = sum(_exact_rational, st.work.endpoint.E[1]) / g.n[1]
+_pyee_ex_mean(g::YeeGrid{1}, row) = sum(_exact_rational, row) / g.n[1]
+
+_pyee_condition_electric!(st, g::YeeGrid{1}, charge, failure) =
+    _pyee_condition_1d_electric!(st, g, charge, failure)
+_pyee_condition_electric!(st, g::NonuniformYeeGrid, charge, failure) =
+    _pyee_condition_1d_electric!(st, g, charge, failure)
+
+function _pyee_condition_1d_electric!(st, g, charge, failure)
+    mean = _pyee_ex_mean(g, st.work.endpoint.E[1])
     _pyee_gauss_ex!(st, charge, mean, failure)
     if _pyee_pec(g)
         for c in 2:3
@@ -1273,6 +1297,7 @@ function _pyee_condition_electric!(st, g::YeeGrid, charge, failure)
     )
 end
 _pyee_condition_magnetic!(w, g::YeeGrid{1}, failure) = nothing
+_pyee_condition_magnetic!(w, g::NonuniformYeeGrid, failure) = nothing
 _pyee_condition_magnetic!(w, g::YeeGrid, failure) =
     _pyee_tensor_divergence!(w.endpoint.B, w.exact_magnetic_residual, nothing, g, true, failure)
 _pyee_divergence(fields, i, g, forward) =
@@ -1351,9 +1376,18 @@ one interval and defaults to 32. Both kinematics share the reflecting chart
 and the identity preconditioner.
 See docs/IMPLICIT_YEE_EM.md for the represented equations and acceptance scope.
 """
+function ImplicitYeeEMPICStepper(g::YeeGrid{D,T}, species; kwargs...) where {D,T}
+    return _pyee_construct(g, Val(D), T, species; kwargs...)
+end
+
 function ImplicitYeeEMPICStepper(
-    g::YeeGrid{D,T},
-    species;
+    g::NonuniformYeeGrid{T}, species; particle_boundary::Symbol = :reject, kwargs...,
+) where {T}
+    return _pyee_construct(deepcopy(g), Val(1), T, species; particle_boundary, kwargs...)
+end
+
+function _pyee_construct(
+    g, ::Val{D}, ::Type{T}, species;
     shape,
     c = 1,
     kinematics::Symbol = :nonrelativistic,
@@ -1372,8 +1406,18 @@ function ImplicitYeeEMPICStepper(
     subcycles = 1,
     particle_boundary::Symbol = :periodic,
     max_wall_contacts = nothing,
+    orbit_tiles::Integer = 1,
 ) where {D,T}
     _pyee_stepper_geometry(g, shape)
+    if g isa NonuniformYeeGrid
+        particle_boundary === :reject ||
+            throw(ArgumentError("nonuniform implicit PEC requires event-free particle trajectories"))
+        !(orbit_tiles isa Bool) && 1 <= orbit_tiles <= typemax(Int) ||
+            throw(ArgumentError("nonuniform implicit PEC orbit_tiles must be a positive integer"))
+        Base.checked_mul(Int(orbit_tiles), g.n[1])
+    elseif orbit_tiles != 1
+        throw(ArgumentError("orbit_tiles applies to nonuniform implicit PEC"))
+    end
     if _pyee_pec(g)
         particle_boundary in (:reject, :specular) ||
             throw(ArgumentError("compatible implicit PEC requires particle_boundary=:reject or :specular"))
@@ -1451,8 +1495,9 @@ function ImplicitYeeEMPICStepper(
         maxwell,
         schedule,
         wall_budget,
+        Int(orbit_tiles),
     )
-    st = ImplicitYeeEMPICStepper(
+    st = ImplicitYeeEMPICStepper{T,typeof(shape),typeof(config),typeof(mode),D,typeof(background),typeof(g)}(
         g,
         shape,
         speed,
@@ -1471,7 +1516,7 @@ function ImplicitYeeEMPICStepper(
         background,
         limit,
         schedule,
-        _pyee_work(g, shape, owners, controls, mode, maxwell, schedule, wall_budget),
+        _pyee_work(g, Val(D), T, shape, owners, controls, mode, maxwell, schedule, wall_budget, Int(orbit_tiles)),
         Ref(false),
         Ref(zero(T)),
         Ref(0),
@@ -1574,3 +1619,5 @@ end
 
 include("implicit_yee_em_tensor.jl")
 include("implicit_yee_em_preconditioner.jl")
+
+include("implicit_yee_em_nonuniform.jl")

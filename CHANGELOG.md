@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Use nonuniform Yee cell and dual metrics in the coupled implicit PEC
+  solver, including cloud coupling, field work, Gauss constraints and restart.
+  CPU orbit tiles use independent exact current reductions.
+
 - Distribute material Yee particles across MPI slabs. Route endpoints before
   the final kick, share exact trajectory currents and wall transfers, and
   preserve the serial restart format across rank counts.

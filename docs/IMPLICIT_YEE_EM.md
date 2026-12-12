@@ -1,8 +1,8 @@
 # Compatible implicit Yee electromagnetic PIC
 
-`ImplicitYeeEMPICStepper` is a synchronous, serial CPU midpoint PIC for
-periodic Yee grids in 1D3V, 2D3V and 3D3V and a homogeneous 1D3V PEC cavity.
-The orbit-averaged current and the
+`ImplicitYeeEMPICStepper` is a synchronous CPU midpoint PIC for periodic
+Yee grids in 1D3V, 2D3V and 3D3V and homogeneous 1D3V PEC cavities,
+including nonuniform axial spacing. The orbit-averaged current and the
 electric gather use the same exact rational cloud coefficients, so the
 particle work and the grid-current work pair term by term. Kinematics are
 nonrelativistic by default; an optional relativistic mode stores proper
@@ -186,6 +186,64 @@ physical Lorentz impulse plus the represented nonlinear residual
 impulse. The split resolves contacts of the discrete midpoint path
 with one chart velocity. It is a midpoint approximation to physical
 impact timing in varying fields.
+
+## Nonuniform one-dimensional PEC cavity
+
+Construct `NonuniformYeeGrid(nodes)` with a one-based Float32 or Float64
+vector of at least three finite, strictly increasing nodes starting at
+zero. The final coordinate sets the cavity length. The solver owns a
+copy of those represented coordinates. Use `yee_coordinates` for field
+initialization at the actual nodes and cell centers.
+
+```julia
+g = NonuniformYeeGrid([0.0, 0.125, 0.375, 0.625, 1.0])
+state = ImplicitYeeEMPICStepper(g, species;
+    shape=YeeTriangularCloud(0.06), c=light_speed, orbit_tiles=4)
+init!(state, species)
+step!(state, species, dt)
+budget = implicit_yee_em_diagnostics(state, species)
+```
+
+The nonuniform branch advances one event-free orbit per particle using
+velocity or proper velocity. It uses the same fully coupled Newton–GMRES
+solve with the identity preconditioner. A trial centre crossing a plate
+fails before publication. Retained field conditions are zero tangential
+electric field at the plates and zero normal magnetic field throughout.
+A uniform or nodal fixed charge density is optional.
+
+For consecutive nodes `x_i` and `x_{i+1}`, let the cell width be
+`h_i = x_{i+1}-x_i`. The nodal dual width is
+`d_i = (h_{i-1}+h_i)/2` in the interior and half the single incident width
+at a plate. The forward transverse curl divides the nodal differences
+by `h_i`. The paired backward curl divides the cell differences by
+`d_i`. The energy weights `Ex, By, Bz` by `h_i` and `Ey, Ez, Bx` by
+`d_i` per unit transverse area. In the metric-weighted curl work, the
+cell and nodal measures cancel the derivative denominators. The remaining
+incidences transpose with zero PEC boundary flux. The longitudinal
+Gauss reconstruction preserves the trial cell-length-weighted mean
+of `Ex`. Ampère's equation advances that mean. Background charge uses
+each node's actual dual width.
+
+The same physical triangular cloud is integrated against the cell and
+nodal basis on each unequal interval. If `A_i(x)` is the cell-averaged
+cumulative cloud, then the interior nodal weight is
+`A_{i-1}(x)-A_i(x)`. The first and last weights carry the clamped tails.
+The orbit-averaged derivative of `A_i` gives the longitudinal current
+coefficient. Its electric gather multiplies that coefficient by
+`h_i`. Transverse current divides the orbit-averaged nodal weight by
+`d_i` and the transverse gather keeps the nodal weight itself. These
+are the same coefficients in scatter and gather, with exact charge,
+continuity and work pairings before storage rounding. The report
+separates kinematic coordinate rounding, current rounding and the
+accepted nonlinear residual work.
+
+`orbit_tiles` defaults to one. Multiple tiles partition charge and
+current deposition across Julia CPU tasks with independent scratch
+arrays. Each tile also gathers fields for its own disjoint marker
+range. Exact tile sums combine in tile order. The field solve and
+nonlinear iteration remain serial. Scratch use grows with the number
+of tiles and mesh vertices. Nonuniform specular trajectories, periodic
+grids, higher-dimensional meshes and GPU execution remain open.
 
 ## Actual coupled equations
 
@@ -478,8 +536,14 @@ before publication. Specular checkpoints also bind the contact
 budget and regenerate the ordered impacts, wall impulse, and
 represented momentum balance from the recorded nonlinear endpoint.
 
-The periodic and cavity models run collisionless particles on a serial
-CPU.
+Nonuniform cavities use the integrator
+`:implicit_nonuniform_pec_yee_cloud_midpoint` with schemas 1 and 2 for
+event-free nonrelativistic and relativistic motion, plus 2 for a
+nonzero background. They bind the original represented node coordinates,
+orbit tile count and metric policy. Raw and archive restore require the
+matching mesh and reconstruct its endpoint and opening charges, weighted
+Gauss and curl rows, latest accepted orbit/current and signed work
+before publication.
 
 ## Tests
 
@@ -507,6 +571,9 @@ anisotropic cloud widths and segment-budget rejection in 2D and 3D.
 PEC qualification needs independent cavity modes, nonneutral Gauss
 and plate closure, both-plate and terminal impacts, charged
 relativistic reflection and raw/archive replay after nonzero
-current. Absorbing, passive, and thermal implicit contacts,
-particle subcycles, nonuniform spacing and mixed-dimensional
+current. Nonuniform PEC qualification needs independent unequal-cell
+Maxwell and particle references, plate Gauss and work accounting,
+threaded scatter parity, and changed-count raw and archive replay.
+Absorbing, passive and thermal implicit contacts, cavity particle
+subcycles, nonuniform periodic and tensor meshes, and mixed-dimensional
 cavities remain open.

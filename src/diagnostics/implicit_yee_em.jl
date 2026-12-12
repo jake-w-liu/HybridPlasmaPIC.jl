@@ -254,9 +254,53 @@ function _pyee_single_orbit_work(w)
     return Wp, particle_residual
 end
 
+_pyee_metric_pair(g::YeeGrid, a, b, electric) =
+    prod(_exact_rational, g.dx) * _implicit_em_dot_exact(a, b)
+
+function _pyee_metric_pair(g::NonuniformYeeGrid, a, b, electric)
+    Q = _exact_rational
+    result = zero(_PyeeRational)
+    for c = 1:3
+        weights = _yee_node(electric, c, 1) ? g._dual : g._width
+        for i in eachindex(a[c])
+            result += weights[i] * Q(a[c][i]) * Q(b[c][i])
+        end
+    end
+    return result
+end
+
+_pyee_field_energy(g::YeeGrid, fields, light2) =
+    _field_energy_rational(fields.E, fields.B, light2, g.dx)
+
+function _pyee_field_energy(g::NonuniformYeeGrid, fields, light2)
+    return (_pyee_metric_pair(g, fields.E, fields.E, true) +
+            light2 * _pyee_metric_pair(g, fields.B, fields.B, false)) / 2
+end
+
+_pyee_field_measure(::YeeGrid, electric, c, i) = 1
+_pyee_global_measure(g::YeeGrid) = prod(_exact_rational, g.dx)
+_pyee_global_measure(::NonuniformYeeGrid) = 1
+_pyee_field_measure(g::NonuniformYeeGrid, electric, c, i) =
+    _yee_node(electric, c, 1) ? g._dual[i[1]] : g._width[i[1]]
+
+function _pyee_curl_work(g, w, light2)
+    power = zero(_PyeeRational)
+    for c in 1:3
+        for i in CartesianIndices(w.mean_E[c])
+            power += _pyee_field_measure(g, true, c, i) *
+                     w.mean_E[c][i] * _yee_curl_exact(w.mean_B, i, c, g, false)
+        end
+        for i in CartesianIndices(w.mean_B[c])
+            power -= _pyee_field_measure(g, false, c, i) *
+                     w.mean_B[c][i] * _yee_curl_exact(w.mean_E, i, c, g, true)
+        end
+    end
+    return power * w.tau * _pyee_global_measure(g) * light2
+end
+
 function _pyee_report(st::ImplicitYeeEMPICStepper{T}, time::T, step::Int) where {T}
     w, Q = st.work, _exact_rational
-    if !(st.g isa YeeGrid{1}) || w.orbits !== nothing || _pyee_pec(st.g)
+    if !_pyee_1d(st.g) || w.orbits !== nothing || _pyee_pec(st.g)
         # Check the represented endpoints as well as the Newton coordinates.
         physical_e = maximum(a -> maximum(abs, a), w.exact_electric_residual) / Q(w.electric_scale)
         physical_b = maximum(a -> maximum(abs, a), w.exact_magnetic_residual) / Q(w.magnetic_scale)
@@ -278,31 +322,18 @@ function _pyee_report(st::ImplicitYeeEMPICStepper{T}, time::T, step::Int) where 
     else
         relativity.delta
     end
-    DU =
-        _field_energy_rational(w.endpoint.E, w.endpoint.B, Q(st.c)^2, st.g.dx) -
-        _field_energy_rational(w.old_fields.E, w.old_fields.B, Q(st.c)^2, st.g.dx)
+    g, light2 = st.g, Q(st.c)^2
+    DU = _pyee_field_energy(g, w.endpoint, light2) - _pyee_field_energy(g, w.old_fields, light2)
     Wp, particle_residual = w.orbits === nothing ? _pyee_single_orbit_work(w) : _pyee_orbit_work(st)
-    volume = prod(Q, st.g.dx)
-    Wstar = w.tau * volume * _implicit_em_dot_exact(w.mean_E, w.exact_current)
-    W = w.tau * volume * _implicit_em_dot_exact(w.mean_E, w.current)
-    field_residual =
-        volume * (
-            _implicit_em_dot_exact(w.mean_E, w.exact_electric_residual) +
-            Q(st.c)^2 * _implicit_em_dot_exact(w.mean_B, w.exact_magnetic_residual)
-        )
-    curl_work = zero(Rational{BigInt})
-    for c in 1:3
-        for i in CartesianIndices(w.mean_E[c])
-            curl_work += w.mean_E[c][i] * _yee_curl_exact(w.mean_B, i, c, st.g, false)
-        end
-        for i in CartesianIndices(w.mean_B[c])
-            curl_work -= w.mean_B[c][i] * _yee_curl_exact(w.mean_E, i, c, st.g, true)
-        end
-    end
-    curl_work *= w.tau * volume * Q(st.c)^2
+    Wstar = w.tau * _pyee_metric_pair(g, w.mean_E, w.exact_current, true)
+    W = w.tau * _pyee_metric_pair(g, w.mean_E, w.current, true)
+    field_residual = _pyee_metric_pair(g, w.mean_E, w.exact_electric_residual, true) +
+                     light2 * _pyee_metric_pair(g, w.mean_B, w.exact_magnetic_residual, false)
+    curl_work = _pyee_curl_work(g, w, light2)
     current_bound = if _pyee_pec(st.g)
         _pyee_pec_current_bound(w)
     else
+        volume = prod(Q, st.g.dx)
         face_areas = map(h -> volume / Q(h), st.g.dx)
         _pyee_periodic_current_bound(st, w, volume, face_areas)
     end
@@ -403,7 +434,7 @@ function implicit_yee_em_diagnostics(st::ImplicitYeeEMPICStepper{T}, species = s
             nothing
         end
         K = bounds === nothing ? _kinetic_energy_rational(species) : (bounds[1] + bounds[2]) / 2
-        U = _field_energy_rational(st.fields.E, st.fields.B, _exact_rational(st.c)^2, st.g.dx)
+        U = _pyee_field_energy(st.g, st.fields, _exact_rational(st.c)^2)
         result = (
             kinetic = _from_exact(T, K),
             field = _from_exact(T, U),
@@ -426,7 +457,7 @@ function implicit_yee_em_diagnostics(st::ImplicitYeeEMPICStepper{T}, species = s
                 ),
             )
         end
-        if !(st.g isa YeeGrid{1})
+        if !_pyee_1d(st.g)
             result = merge(result, (magnetic_gauss = _pyee_magnetic_gauss(st.fields, st.g),))
         elseif _pyee_pec(st.g)
             result = merge(result, _pyee_pec_diagnostics(st))

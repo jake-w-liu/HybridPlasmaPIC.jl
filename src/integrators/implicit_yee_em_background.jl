@@ -110,7 +110,9 @@ end
 
 function _pyee_charge!(out, species, st::ImplicitYeeEMPICStepper)
     tensor = st.work.tensor
-    if _pyee_pec(st.g)
+    if st.g isa NonuniformYeeGrid
+        _pyee_nonuniform_charge!(out, species, st)
+    elseif _pyee_pec(st.g)
         fill!(out, zero(_PyeeRational))
         _yee_charge_kernel!(out, species, nothing, nothing, st.g, Val(true), Val(:charge), st.shape)
     elseif tensor === nothing

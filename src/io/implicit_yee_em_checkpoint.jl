@@ -42,6 +42,7 @@ function _pyee_checkpoint_schema(st)
     return st.orbit_schedule === nothing ? schema : schema + 128
 end
 _pyee_checkpoint_family(g) = _pyee_pec(g) ? :implicit_pec_yee_cloud_midpoint : :implicit_periodic_yee_cloud_midpoint
+_pyee_checkpoint_family(::NonuniformYeeGrid) = :implicit_nonuniform_pec_yee_cloud_midpoint
 _pyee_checkpoint_has_interval(st) = _pyee_pec(st.g) || st.orbit_schedule !== nothing
 
 function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T,S,K,M,D}) where {T,S,K,M,D}

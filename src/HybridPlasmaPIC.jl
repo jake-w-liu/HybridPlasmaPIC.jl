@@ -160,6 +160,7 @@ include("integrators/ionizing_electrostatic.jl")
 include("integrators/paired_empic.jl")
 include("integrators/implicit_hybrid.jl")
 include("integrators/implicit_em.jl")
+include("meshes/nonuniform_yee_grid.jl")
 include("integrators/implicit_yee_em.jl")
 include("integrators/implicit_pic_nonlinear.jl")
 include("models/maxwell_vacuum.jl")
@@ -412,6 +413,7 @@ export HybridStepper,
     ImplicitEMConvergenceError,
     implicit_em_diagnostics,
     ImplicitYeeEMPICStepper,
+    NonuniformYeeGrid,
     CompatibleYeeSolveReport,
     RelativisticYeeSolveReport,
     implicit_yee_em_diagnostics,
