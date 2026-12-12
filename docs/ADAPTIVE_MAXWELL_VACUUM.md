@@ -114,8 +114,8 @@ addresses, lengths, periodic mask, `c`, precision and constitutive profiles.
 Storage is CPU Float32 or Float64 with nearest rounding and gradual
 underflow. This model has no `regrid!`; for regridding on fixed material
 regions use [charge-conserving adaptive Maxwell](ADAPTIVE_MAXWELL_SOURCED.md)
-or [adaptive EMPIC](ADAPTIVE_YEE_EMPIC.md). The source-free level-dependent
-Maxwell solver also supports [regridding](#regridding-level-dependent-maxwell).
+or [adaptive EMPIC](ADAPTIVE_YEE_EMPIC.md). The level-dependent Maxwell
+solver also supports [regridding](#regridding-level-dependent-maxwell).
 Dispersive media and distributed
 or GPU execution are not implemented. There are no dedicated tests for this
 model in `test/`.
@@ -179,14 +179,14 @@ its exact signed work using the electric field midpoint of that kick. Its
 work is positive when the current removes field energy. Diagnostics record
 this separately from splitting and rounding. Bulk electric Gauss defects
 carry through the exact update, and the endpoint conversion can round them.
-Sourced schema 2 replays the latest impulse and checks its work and endpoint
-fields. This path uses fixed topology and prescribed currents. [Adaptive EMPIC](ADAPTIVE_YEE_EMPIC.md#dyadic-maxwell-evolution-with-fine-clock-particles)
-recomputes particle currents on each fine interval. Ohmic materials use the
-single-rate field method.
+For runs on one topology, sourced schema 2 replays the latest impulse and
+checks its work and endpoint fields. Adaptive EMPIC recomputes its particle
+currents on each fine interval. Ohmic materials use the single-rate field
+method. [Adaptive EMPIC](ADAPTIVE_YEE_EMPIC.md#dyadic-maxwell-evolution-with-fine-clock-particles)
 
 ### Regridding level-dependent Maxwell
 
-Use `regrid!(model, mesh)` on a source-free `AdaptiveMaxwellMultirate` at a
+Use `regrid!(model, mesh)` on `AdaptiveMaxwellMultirate` at a
 completed macro boundary. The replacement is a canonical balanced dyadic
 hierarchy on the same base domain, with the same periodic or PEC axes.
 Refinement and coarsening can change the number of fine intervals. The
@@ -196,12 +196,13 @@ accepted macro count, accumulated finest count and represented time are
 preserved. Future time additions use the new finest interval.
 
 Whitney/RT transfer checks electric curl, magnetic divergence and periodic
-magnetic seam fluxes before rounding. The old represented electric Gauss
-cochain is transferred on the nodal basis with PEC wall strata preserved.
-A curl-free correction enforces the transferred bulk Gauss constraint
-exactly before publication rounding. A proposed mesh must preserve the
-original constitutive regions. Coarsening across distinct material values
-or moving nodal charge across a PEC stratum rejects the operation.
+magnetic seam fluxes before rounding. The nodal transfer preserves PEC wall
+strata. A source-free model transfers the old represented electric Gauss
+cochain. A model with `sourced=true` transfers its prescribed charge. A
+curl-free correction enforces the transferred bulk Gauss constraint before
+publication rounding. A proposed mesh must preserve the original constitutive
+regions. Coarsening across distinct material values or moving nodal charge
+across a PEC stratum rejects the operation.
 
 Diagnostics add `regrid_count`, `mesh_work` and `last_regrid`. The last
 record reports physical field energies before transfer, after transfer,
@@ -216,5 +217,13 @@ model with matching origin and macro duration, reconstructs the schedule
 history and replays the latest transfer. If the active mesh has advanced,
 restore also replays its latest macro step. When the checkpoint is at the
 regrid boundary, the regenerated target fields must match the saved fields.
+
+Prescribed-current runs preserve `last_current_work` and `total_current_work`
+at the regrid boundary. The old edge impulse belongs to its original
+topology. Build the next `AdaptiveYeeCurrent` on the destination topology
+using the transported charge reported by diagnostics. Schema 4 replays the
+latest source macro before the regrid, every consecutive transfer at that
+boundary, and the latest macro on the active hierarchy when present. Its
+checks bind the transported charge and current work as well as the fields.
 Raw checkpoints and archives use the same replay. Wave transmission,
 changing-level stability, and cost over long runs require qualification.

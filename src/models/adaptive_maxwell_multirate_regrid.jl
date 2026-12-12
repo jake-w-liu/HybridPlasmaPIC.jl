@@ -51,6 +51,7 @@ end
 
 function _amr_maxwell_regrid_candidate(
     field::AdaptiveMaxwellVacuum{T}, origin, origin_mesh, old_mesh, mesh, dt, limit,
+    prescribed_charge = nothing,
 ) where {T}
     topology = field.topology
     before, after = AdaptiveYeeCoupling(old_mesh), AdaptiveYeeCoupling(mesh)
@@ -67,9 +68,11 @@ function _amr_maxwell_regrid_candidate(
         throw(ArgumentError("adaptive Maxwell multirate transfer changed its magnetic seam flux"))
     _amv_pec(destination._hodge, e, b)
 
-    # Transfer the represented old Gauss cochain, including any rounding defect,
-    # with the same nodal and wall-stratum map as fixed-charge Maxwell.
-    q0 = _amv_electric_charge(field, _ayh_apply(field._hodge.electric, old_e))
+    # The prescribed source owns its nodal charge. A source-free field
+    # instead transfers the represented divergence of its displacement.
+    q0 = prescribed_charge === nothing ?
+         _amv_electric_charge(field, _ayh_apply(field._hodge.electric, old_e)) :
+         _ams_charge(topology, prescribed_charge)
     q1 = fill(zero(_CompositeQ), length(after.topology.vertices))
     _ams_regrid_charge!(
         (_field = destination, _material = nothing, _charge = q1), after,
@@ -101,23 +104,35 @@ function _amr_maxwell_regrid_candidate(
         stored = _amr_maxwell_energy(destination, stored_e, stored_b),
     )
     _amv_publish!(destination, electric, magnetic, zero(T), 0, zero(T), zero(_CompositeQ))
-    return (; field = destination, levels, fast_dt, substeps, work)
+    charge = prescribed_charge === nothing ? nothing : q1
+    return (; field = destination, levels, fast_dt, substeps, work, charge)
+end
+
+function _amr_maxwell_regrid_source_opening(st, field, source, history, before_e, before_b)
+    source === nothing && return nothing
+    if iszero(field.step) && history !== nothing
+        return history.source_opening
+    end
+    first_transfer = history === nothing ? 1 : Base.checked_add(length(history.entries), 1)
+    return _AdaptiveMaxwellSourceRegrid(
+        first_transfer, before_e, before_b, st._latest, deepcopy(source),
+        st.splitting_work, st.rounding_work,
+    )
 end
 
 """
     regrid!(model::AdaptiveMaxwellMultirate, mesh)
 
-Transfer source-free fields to a canonical dyadic hierarchy on the same domain
-at a completed macro boundary. Preserve the accepted clock and rebuild the
-level-dependent schedule at the configured macro duration. Record the change
-in represented physical field energy as mesh work.
+Transfer fields and any prescribed nodal charge to a canonical dyadic
+hierarchy on the same domain at a completed macro boundary. Preserve the
+accepted clock and rebuild the level-dependent schedule at the configured
+macro duration. Record the change in represented physical field energy as
+mesh work.
 """
 function regrid!(st::AdaptiveMaxwellMultirate{T}, mesh::CartesianAMRHierarchy{3,T}) where {T}
     _amr_maxwell_acquire(st)
     try
-        st._source === nothing ||
-            throw(ArgumentError("adaptive Maxwell multirate regrid requires source-free fields"))
-        field = st._field
+        field, source = st._field, st._source
         topology = field.topology
         mesh.nbase == topology.nbase &&
             isequal(mesh.L, topology.L) &&
@@ -134,10 +149,12 @@ function regrid!(st::AdaptiveMaxwellMultirate{T}, mesh::CartesianAMRHierarchy{3,
         origin_mesh = history === nothing ? old_mesh : CartesianAMRHierarchy(
             origin.nbase, origin.lengths, origin.refinements; periodic = origin.periodic_axes,
         )
+        charge = source === nothing ? nothing : source.charge
+        source_work = source === nothing ? zero(_CompositeQ) : source.total_work
         candidate = _amr_maxwell_regrid_candidate(
-            field, origin, origin_mesh, old_mesh, mesh, st.dt, st._max_substeps,
+            field, origin, origin_mesh, old_mesh, mesh, st.dt, st._max_substeps, charge,
         )
-        candidate.work.before == _amr_maxwell_energy_ledger(st) ||
+        candidate.work.before == _amr_maxwell_energy_ledger(st) - source_work ||
             throw(ArgumentError("adaptive Maxwell multirate opening field energy differs from its ledger"))
         _amr_maxwell_segment_clock(clock, candidate.fast_dt, candidate.substeps, 1)
         entry = _AdaptiveMaxwellRetiming(
@@ -145,14 +162,23 @@ function regrid!(st::AdaptiveMaxwellMultirate{T}, mesh::CartesianAMRHierarchy{3,
         )
         entries = history === nothing ? [entry] : [history.entries; entry]
         previous_work = history === nothing ? zero(_CompositeQ) : history.mesh_work
+        before_e, before_b = copy(field.electric), copy(field.magnetic)
+        source_opening = _amr_maxwell_regrid_source_opening(
+            st, field, source, history, before_e, before_b,
+        )
         changes = _AdaptiveMaxwellHierarchyChanges(
-            origin, entries, copy(field.electric), copy(field.magnetic),
+            origin, entries, before_e, before_b,
             previous_work + candidate.work.stored - candidate.work.before,
+            source_opening,
         )
         st._field, st._levels, st._fast_dt, st._substeps =
             candidate.field, candidate.levels, candidate.fast_dt, candidate.substeps
         st._latest = nothing
         st._hierarchy_changes = changes
+        if source !== nothing
+            source.charge, source.impulse, source.last_work =
+                candidate.charge, nothing, zero(_CompositeQ)
+        end
         return st
     finally
         _amr_maxwell_release(st)

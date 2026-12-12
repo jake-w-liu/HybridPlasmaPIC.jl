@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Multirate Maxwell regrids now transport prescribed nodal charge and keep
+  the signed current work. Restart replays the last pre-transfer macro step
+  and consecutive transfers at that boundary.
+
 - `ImplicitYeeEMPICStepper` accepts unequal dyadic orbit counts per
   population in 1D, including proper-momentum motion. The coupled solve
   carries exact positions, accumulates work on each leg and replays the

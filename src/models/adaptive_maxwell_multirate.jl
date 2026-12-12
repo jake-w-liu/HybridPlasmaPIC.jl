@@ -38,19 +38,30 @@ struct _AdaptiveMaxwellRetiming{T}
     work::_AdaptiveMaxwellRemeshWork
 end
 
+mutable struct _AdaptiveMaxwellMultirateSource
+    charge::Vector{_CompositeQ}
+    impulse::Union{Nothing,Vector{_CompositeQ}}
+    last_work::_CompositeQ
+    total_work::_CompositeQ
+end
+
+struct _AdaptiveMaxwellSourceRegrid{T}
+    first_transfer::Int
+    electric::Vector{T}
+    magnetic::Vector{T}
+    latest::Union{Nothing,_AdaptiveMaxwellMultirateStep{T}}
+    source::_AdaptiveMaxwellMultirateSource
+    splitting_work::_CompositeQ
+    rounding_work::_CompositeQ
+end
+
 struct _AdaptiveMaxwellHierarchyChanges{T}
     origin::NamedTuple
     entries::Vector{_AdaptiveMaxwellRetiming{T}}
     opening_electric::Vector{T}
     opening_magnetic::Vector{T}
     mesh_work::_CompositeQ
-end
-
-mutable struct _AdaptiveMaxwellMultirateSource
-    charge::Vector{_CompositeQ}
-    impulse::Union{Nothing,Vector{_CompositeQ}}
-    last_work::_CompositeQ
-    total_work::_CompositeQ
+    source_opening::Union{Nothing,_AdaptiveMaxwellSourceRegrid{T}}
 end
 
 """
@@ -65,8 +76,8 @@ operator and retains the bulk electric and magnetic Gauss quantities in exact
 candidate arithmetic. With `sourced=true`, an optional `AdaptiveYeeCurrent`
 supplies a charge-conserving macro impulse in two symmetric half kicks.
 Use `init!`, `step_maxwell!` and `adaptive_maxwell_diagnostics` for the
-completed macro state. Source-free fields also support `regrid!` at a
-completed boundary.
+completed macro state. `regrid!` transfers fields and any prescribed charge
+at a completed boundary.
 """
 mutable struct AdaptiveMaxwellMultirate{T<:Union{Float32,Float64}}
     _field::AdaptiveMaxwellVacuum{T}
@@ -486,10 +497,15 @@ function adaptive_maxwell_diagnostics(st::AdaptiveMaxwellMultirate)
         end
         source = st._source
         source === nothing && return result
+        last_current = if history !== nothing && iszero(field.step)
+            history.source_opening.source.last_work
+        else
+            source.last_work
+        end
         return merge(result, (
             charge = copy(source.charge),
             electric_gauss_defect = gauss.electric_gauss - source.charge[gauss.electric_nodes],
-            last_current_work = source.last_work,
+            last_current_work = last_current,
             total_current_work = source.total_work,
         ))
     finally

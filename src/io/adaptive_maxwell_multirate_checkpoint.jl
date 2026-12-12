@@ -16,6 +16,13 @@ const _AMR_MAXWELL_SOURCED_FIELDS = (_AMR_MAXWELL_CHECKPOINT_FIELDS..., :source)
 _amr_maxwell_layout(st) = _amr_maxwell_level_layout(st._levels)
 _amr_maxwell_level_layout(levels) = Tuple((band.level, band.subdivisions) for band in levels)
 
+_amr_maxwell_source_snapshot(source) = (
+    charge = copy(source.charge),
+    impulse = source.impulse === nothing ? nothing : copy(source.impulse),
+    last_work = source.last_work,
+    total_work = source.total_work,
+)
+
 function _amr_maxwell_checkpoint_snapshot(st)
     _amr_maxwell_clock(st)
     source = st._source
@@ -33,18 +40,12 @@ function _amr_maxwell_checkpoint_snapshot(st)
         latest = deepcopy(st._latest),
     )
     history = st._hierarchy_changes
-    history === nothing || return _amr_maxwell_hierarchy_snapshot(snapshot, history)
+    history === nothing || return _amr_maxwell_hierarchy_snapshot(snapshot, history, source)
     source === nothing && return snapshot
-    record = (
-        charge = copy(source.charge),
-        impulse = source.impulse === nothing ? nothing : copy(source.impulse),
-        last_work = source.last_work,
-        total_work = source.total_work,
-    )
-    return merge(snapshot, (source = record,))
+    return merge(snapshot, (source = _amr_maxwell_source_snapshot(source),))
 end
 
-function _amr_maxwell_checkpoint_transition(field, source, step)
+function _amr_maxwell_checkpoint_transition(field, source, step; retimed = false)
     _validate_checkpoint_container(source, (:charge, :impulse, :last_work, :total_work))
     keys(source) == (:charge, :impulse, :last_work, :total_work) &&
         source.charge isa Vector{_CompositeQ} &&
@@ -64,7 +65,7 @@ function _amr_maxwell_checkpoint_transition(field, source, step)
         opening = _ams_charge(topology, charge + _amv_nodal_divergence(topology, impulse))
     end
     if iszero(step)
-        impulse === nothing && iszero(source.total_work) ||
+        impulse === nothing && (retimed || iszero(source.total_work)) ||
             throw(ArgumentError("unadvanced adaptive Maxwell checkpoint has source history"))
     end
     return (; opening, charge, impulse)
@@ -72,7 +73,7 @@ end
 
 function _validate_checkpoint_state(saved, st::AdaptiveMaxwellMultirate{T}) where {T}
     _validate_checkpoint_container(saved, (:schema_version,))
-    if saved.schema_version === 3
+    if saved.schema_version in (3, 4)
         _amr_maxwell_prepare_hierarchy_checkpoint(saved, st)
         return nothing
     end
@@ -133,7 +134,7 @@ function _amr_maxwell_restore_locked!(st, saved)
     field = st._field
     _amv_storage(field)
     _validate_checkpoint_container(saved, (:schema_version,))
-    saved.schema_version === 3 && return _amr_maxwell_restore_hierarchy!(st, saved)
+    saved.schema_version in (3, 4) && return _amr_maxwell_restore_hierarchy!(st, saved)
     _validate_checkpoint_state(saved, st)
     state = deepcopy(saved)
     endpoint = state.field
