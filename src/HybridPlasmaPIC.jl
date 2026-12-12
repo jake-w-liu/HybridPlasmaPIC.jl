@@ -149,6 +149,7 @@ include("electrons/electron_ion_cell_drag.jl")
 include("models/empic_transaction.jl")
 include("models/full_pic.jl")
 include("models/empic_collection.jl")
+include("models/empic_schedule_planning.jl")
 include("integrators/radiating_empic.jl")
 include("models/empic_coupled_error_control.jl")
 include("models/empic_ngp_macro.jl")
@@ -645,6 +646,7 @@ export EMPIC, EMPIC1D, init_empic!, step_empic!, em_field_energy, charge_conserv
 export empic1d_charge_jump, empic1d_ngp_localize, empic1d_ngp_trial, empic1d_ngp_macro
 export PlanarNGPEMPICStepper
 export set_empic1d_schedule!, set_empic_schedule!
+export EMPICSchedulePlan, plan_empic_schedule
 export electromagnetic_diagnostics, empic_error_effectivity
 export RadiatingEMPICStepper, radiation_ledger
 export YeeLongitudinalPIC, yee_longitudinal_diagnostics

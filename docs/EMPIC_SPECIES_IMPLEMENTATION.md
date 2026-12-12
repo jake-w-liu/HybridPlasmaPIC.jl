@@ -98,6 +98,56 @@ generic state (constructed without `species_stride`) cannot be switched to a
 dividing schedule; construct a new state. An explicit all-ones stride is
 bitwise identical to the unscheduled collection.
 
+### Choosing a dividing schedule
+
+`plan_empic_schedule` chooses the lowest weighted work among a finite list
+of `n_sub_candidates`. Give `species_dt_max` for every population and a zero
+entry for each fixed population. `field_dt_max` bounds the fast field
+interval. The planner checks the actual represented division, exact
+spacing between scheduled kicks, and the opening kick across the carried
+species or magnetic half levels. Equal costs favor fewer fast steps.
+
+```julia
+mobile = [true, true, false]
+plan = plan_empic_schedule(g, populations, 0.24;
+    mobile, species_dt_max=[0.08, 0.12, 0.0], field_dt_max=0.04,
+    n_sub_candidates=4:24, event_budget=80)
+model = EMPIC(g, populations, plan)
+init_empic!(model, populations)
+step_empic!(model, populations, plan.dt)
+
+next = plan_empic_schedule(model, 0.20;
+    species_dt_max=[0.08, 0.12, 0.0], field_dt_max=0.04,
+    n_sub_candidates=4:24)
+set_empic_schedule!(model, next)
+step_empic!(model, populations, next.dt)
+```
+
+The planar equivalents use `EMPIC1D(g, populations, plan)` and
+`set_empic1d_schedule!(model, plan)`. Planning from a grid uses the opening
+phase at time zero. Planning from an initialized dividing collection uses
+its current roster and accepted timestep history. An uninitialized state
+accepts an explicit roster through `plan_empic_schedule(model, populations,
+dt; ...)` and the setter's `species` keyword. The setter verifies the
+precision, roster and completed boundary. Use the recorded `plan.dt` for
+the planned step, and replan when the requested duration or phase changes.
+
+The receipt reports the represented field and species intervals, the
+opening kicks, and the projected time from repeated fast clock additions.
+Its exact cost uses `cost_weights=(field=1, charge=1, transport=1, kick=1)`.
+The weights apply to field steps and magnetic priming, charge marker
+visits, mobile drift/current marker visits, and marker kicks and primes.
+`event_budget` caps field intervals, magnetic priming, population kicks and
+population priming. `cost_budget` caps the weighted total. `search_budget`
+caps candidate and trial-divisor checks. A failed search or application
+leaves the accepted phase intact.
+
+The ceilings and weights are supplied by the caller. The result estimates
+scheduled work and applies to the dividing leapfrog owner. Persistent kick
+deadlines and the coupled error controller retain their own cost and
+acceptance rules. Checkpoints retain the selected strides and carry history
+in the existing dividing schema.
+
 ## Persistent nondividing schedules
 
 `species_dt = H` (one finite positive cap per mobile row, zero for fixed rows)

@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Plan dividing CPU EMPIC schedules under field and species interval
+  ceilings. Report scheduled work and projected clock error, and reject
+  a changed roster or carried time history before installing the plan.
+
 - Use quadratic and cubic ion splines in the periodic inertial hybrid.
   Their edge flux differentiates the nodal deposit. The electric solve,
   drag recoil, energy balance and restart use the same shape.
