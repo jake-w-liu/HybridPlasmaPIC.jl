@@ -93,8 +93,9 @@ interval reuses its exact closing charge as the opening density. The clock
 advances by `n_sub` separately rounded additions of `h`, as in the serial
 collection, and the public step count advances by one. The model publishes
 the final child only after all ranks complete the whole macro. `J`,
-`rho_n` and `rho_np1` describe the last fast interval. The collisional
-wrapper uses `n_sub=1`.
+`rho_n` and `rho_np1` describe the last fast interval. The
+[collisional wrapper](DISTRIBUTED_COLLISIONAL_EMPIC.md) admits common substeps
+when their exact represented sum equals the collision macro interval.
 
 ## Ownership, deposition and spectral limits
 

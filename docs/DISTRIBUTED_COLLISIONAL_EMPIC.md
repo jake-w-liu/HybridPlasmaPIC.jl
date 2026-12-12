@@ -27,8 +27,8 @@ load_mpi_checkpoint!(st, dir; repartition = false, rng_redistribution = nothing)
 ```
 
 `inner` is a `distributed_empic` that has not stepped yet, with `shape=CIC()`
-(default), `shape=TSC()` or `shape=PCS()`. Pass exactly one of a stock `rng` per rank or a
-shared [`collision_seed`](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md). Seeded
+(default), `shape=TSC()` or `shape=PCS()`, and a fixed common `n_sub ≥ 1`.
+Pass exactly one of a stock `rng` per rank or a shared [`collision_seed`](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md). Seeded
 runs can select `collision_stream=:philox4x32_10_cell_channel_counter_v1`.
 
 ## Requirements
@@ -43,8 +43,11 @@ apply, with these additions:
   `coulomb_log=[10.0 0.0; 0.0 0.0]` enables only the first population's
   self collisions. A scalar zero disables all channels. Both splits retain
   the original species ordinals for the random streams.
-- `dt` must be strictly below the inner spectral Maxwell CFL limit. Under
-  `step_policy=:variable` it is the upper bound on each interval.
+- `dt` is the macro interval, or its upper bound under
+  `step_policy=:variable`. The represented fast interval `h/n_sub` must be
+  resolved and strictly below the inner spectral Maxwell CFL limit. A
+  positive macro must equal the exact sum of its represented fast intervals.
+  For example, `h = 3/128` tiles into three substeps of `1/128`.
 - `epsilon0 == weight_to_number` after conversion: Maxwell's source
   coefficient is `weight_to_number/epsilon0`, so equality keeps the inner
   unit coefficients.
@@ -56,14 +59,16 @@ forms charge, corrects the longitudinal E from Gauss's law, keeps the seeded
 transverse E and B, and zeros J.
 
 With the default `split_policy=:field_then_coulomb`, each positive step
-runs the complete EM candidate first.
+runs all common EMPIC fast substeps first. Let `f = h/n_sub`.
 
-- The first step primes B and velocities from full time using `h`. Later
-  steps center the magnetic gather with `h_prev/2`, and the kick and carried
-  B update span `h_prev/2 + h/2`.
-- Drift, midpoint current, continuity correction and the E update use `h`.
-- E and positions reach the new integer time; B and velocities stay at the
-  nominal offset `-h/2`.
+- The first substep primes B and velocities from full time using `f`.
+  At the next macro boundary the magnetic gather uses the preceding fast
+  half interval and the kick spans `f_prev/2 + f/2`. Within a macro the
+  fast interval stays fixed.
+- Each substep deposits the midpoint current, corrects continuity, updates
+  the fields and migrates the detached particles using `f`.
+- E and positions reach the new integer time. B and velocities carry the
+  nominal offset `-f/2`. J and the charge pair describe the final substep.
 
 Coulomb scattering then acts over `h` on the carried half-step velocities at
 the new positions. It changes no position, charge, weight or field. J stays
@@ -75,9 +80,14 @@ This is a first-order field-then-collision Lie split. Diagnostics report
 post-collision kinetic energy and momentum with the carried E/B energy.
 
 `electromagnetic_diagnostics` adds the same collision fields as the ES
-wrapper: `split_policy`, `source_time`, `source_count`, `collision_stream`
-when seeded, and `exact_source_time` and `collision_last_duration` under
-variable stepping.
+wrapper: `split_policy`, `source_time`, `source_count` and seeded
+`collision_stream`. With common substeps the public source clock matches
+the native sequence of rounded fast additions, and `exact_source_time`
+reports the sum of represented macro intervals. `collision_last_duration`
+is the full last macro. In the subcycled field-then-Coulomb split,
+`collision_work.closing` and `collision_work.cumulative` give signed exact
+changes in carried kinetic energy and momentum. For `n_sub=1`, variable
+stepping retains its previous exact public clock convention.
 
 ### Two-sided integer-time collisions
 
@@ -89,14 +99,14 @@ source step and epoch.
 
 The first opening half scatters the physical velocities from `init!`.
 At later openings and at the closing endpoint, the source centers B using
-the corresponding carried interval and gathers E and centered B at the
+the preceding or closing fast interval and gathers E and centered B at the
 integer-time positions. A frozen Boris push maps the carried velocities
 to the collision time. The source scatters for half the interval and maps
 changed markers back with the opposite lag. Unchanged markers retain their
 carried velocity bits.
 
-The opening impulse enters the canonical Maxwell step and its deposited
-drift current. The closing impulse changes only the migrated particle
+The opening impulse enters the first canonical Maxwell substep and its
+deposited drift current. The closing impulse changes only the migrated particle
 velocities. It leaves the completed E/B/J and density endpoints in their
 usual integer or carried phase. A zero interval leaves both source halves
 and their clocks untouched.
@@ -121,9 +131,19 @@ binds the mobility mask. Add 32 to the outer schema for either split.
 The two-sided seeded split uses schemas 18, 20, 21 and 22 for SHA-256
 fixed, SHA-256 variable, Philox fixed and Philox variable, respectively.
 These bind the two stream domains and carry the exact source ledger.
+Common substeps add 64 to the matching outer schema, with the nested EMPIC
+schema selecting the common fast phase. The new schemas bind the substep
+count and exact macro tiling. Fixed clocks replay all fast additions from
+the accepted count. Variable checkpoints retain exact elapsed source time
+and the preceding rounded macro boundary, which replays the latest native
+clock update. With two completed macros the first interval also replays
+exactly. Longer histories must admit a dyadic fast-interval sum and satisfy
+the elapsed-time, count and rounding bounds.
+
 Restore checks the closing carried work against the restored mechanical
-budget and resumes at the saved source step and epoch. The record keeps the
-receipts and the closing state for continuation.
+budget for the seeded two-sided split and for subcycled field-then-Coulomb.
+The saved source step, epoch, and carried fields and particles continue
+through matching, changed-layout, and live repartition.
 
 Restore performs no current redeposit, field projection, B recentering,
 priming, migration or Maxwell solve. The matching-layout and `repartition=true`
@@ -136,5 +156,6 @@ File-level behaviour follows the
 ## Tests
 
 `test/test_distributed_empic_fixed_populations.jl` checks that the
-constructor rejects fixed charge-only populations. No test yet steps the
-collisional EMPIC or restores its checkpoint.
+constructor rejects a positive scalar Coulomb logarithm with fixed
+charge-only populations. Actual-rank stepping and restart qualification
+for the collisional wrapper remain pending.

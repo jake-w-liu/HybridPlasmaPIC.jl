@@ -24,15 +24,23 @@ _pencil_cem_finite_budget(budget) =
     all(q -> denominator(q) > 0, (budget.energy, budget.momentum...))
 
 function _pencil_cem_validate_work(st, work, count, last_dt)
-    _pencil_cem_symmetric(st) || return nothing
+    _pencil_cem_records_work(st) || return nothing
     work isa _PencilCEMEndpointWork ||
-        throw(ArgumentError("integer-endpoint collisional EMPIC work layout differs"))
+        throw(ArgumentError("collisional EMPIC work layout differs"))
     if iszero(count)
         isequal(work, _pencil_cem_zero_endpoint_work()) ||
             throw(ArgumentError("initial collisional EMPIC endpoint work must be zero"))
         return nothing
     end
-    HybridPlasmaPIC._collisional_empic_half_duration(last_dt)
+    symmetric = _pencil_cem_symmetric(st)
+    if symmetric
+        HybridPlasmaPIC._collisional_empic_half_duration(last_dt)
+    else
+        z = _pencil_cem_zero_budget()
+        work.opening == _pencil_cem_zero_half_work() &&
+            all(receipt -> receipt.synchronous == z, (work.closing, work.previous, work.cumulative)) ||
+            throw(ArgumentError("field-then-Coulomb work requires only a carried closing impulse"))
+    end
     before = work.closing_before
     before !== nothing && _pencil_cem_finite_budget(before) && before.energy >= 0 ||
         throw(ArgumentError("invalid carried kinetic budget before the closing EMPIC collision"))
@@ -43,10 +51,11 @@ function _pencil_cem_validate_work(st, work, count, last_dt)
     closing = _pencil_cem_budget_add(before, work.closing.carried)
     closing.energy >= 0 &&
         work.cumulative == _pencil_cem_half_add(_pencil_cem_half_add(work.previous, work.opening), work.closing) ||
-        throw(ArgumentError("integer-endpoint collisional EMPIC work ledger differs"))
+        throw(ArgumentError("collisional EMPIC work ledger differs"))
     if count == 1
-        work.previous == _pencil_cem_zero_half_work() && work.opening.synchronous == work.opening.carried ||
-            throw(ArgumentError("first EMPIC collision must open at physical integer time"))
+        work.previous == _pencil_cem_zero_half_work() &&
+            (!symmetric || work.opening.synchronous == work.opening.carried) ||
+            throw(ArgumentError("first EMPIC collision has inconsistent opening work"))
     end
     return nothing
 end
@@ -136,9 +145,11 @@ function _pencil_cem_finish_half!(particles, participants, gathers, lag, carried
     return (synchronous = synced_work, carried = gathers === nothing ? synced_work : stored_work)
 end
 
-function _pencil_cem_half!(st::DistributedCollisionalEMPIC{T}, particles, duration, field_interval, step, family, context) where {T}
+function _pencil_cem_half!(
+    st::DistributedCollisionalEMPIC{T}, particles, duration, fast_interval, step, family, context,
+) where {T}
     comm, inner = st.g.fft.comm, st.inner
-    lag = field_interval / 2
+    lag = fast_interval / 2
     participants = HybridPlasmaPIC._mpi_collective_stage(comm, context, "integer-time collision inventory") do
         counts = HybridPlasmaPIC._collisional_empic_endpoint_counts(particles, st.coulomb_log, inner.mobile, T)
         findall(!iszero, counts)
@@ -149,7 +160,7 @@ function _pencil_cem_half!(st::DistributedCollisionalEMPIC{T}, particles, durati
         fields = inner._candidate
         _pencil_empic_curl!(inner, fields.E, context)
         HybridPlasmaPIC._mpi_collective_stage(comm, context, "integer-time magnetic centering") do
-            _pencil_empic_magnetic!(inner._Bc, fields.B, inner._curl, field_interval, zero(T))
+            _pencil_empic_magnetic!(inner._Bc, fields.B, inner._curl, fast_interval, zero(T))
         end
         _pencil_gather_fields(
             (fields.E, inner._Bc),

@@ -821,15 +821,13 @@ function _pencil_collision_checkpoint_common(record, st, expected, ::Type{T}) wh
         record.source_count isa Int || throw(
         ArgumentError("Pencil collisional PIC checkpoint requires a typed completed phase/clock"),
     )
-    _pencil_pic_phase_values(
-        record.initialized,
-        record.primed,
-        record.last_dt,
-        record.time,
-        record.step,
-    )
+    _pencil_collision_checkpoint_field_phase(st, record)
     return _pencil_collision_checkpoint_source_phase(st, record)
 end
+
+_pencil_collision_checkpoint_field_phase(st, record) = _pencil_pic_phase_values(
+    record.initialized, record.primed, record.last_dt, record.time, record.step,
+)
 
 _pencil_collision_checkpoint_source_phase(st, record) =
     _pencil_collision_checkpoint_matching_clock(st, record)

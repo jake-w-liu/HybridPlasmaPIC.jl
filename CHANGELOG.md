@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Compose common native pencil EMPIC substeps with field-then-Coulomb
+  or seeded two-sided collisions. Carry fast half-step velocities, replay
+  macro source clocks and preserve signed work through repartition.
+
 - Add a 16-case Yee vacuum packet campaign for conductive, ADE PML and
   complex-frequency-shifted layers. It separates measured return signals,
   PEC controls, corner interaction and late energy. No reflection limits

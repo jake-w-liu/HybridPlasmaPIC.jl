@@ -20,27 +20,58 @@ function _pencil_cem_checkpoint_config(st, nranks)
             (schema = config.schema + 32, fixed_collision_policy = :zero_incident_logs_v1),
         )
     end
-    _pencil_cem_symmetric(st) || return config
+    if _pencil_cem_symmetric(st)
+        config = merge(
+            config,
+            (
+                schema = config.schema + 16,
+                split_policy = :coulomb_field_coulomb_v1,
+                collision_position_policy = :opening_and_closing_integer,
+                collision_velocity_policy = :integer_endpoint,
+                collision_stage_keys = _PENCIL_CEM_ENDPOINT_STAGES,
+            ),
+        )
+    end
+    st.inner.n_sub == 1 && return config
     return merge(
         config,
         (
-            schema = config.schema + 16,
-            split_policy = :coulomb_field_coulomb_v1,
-            collision_position_policy = :opening_and_closing_integer,
-            collision_velocity_policy = :integer_endpoint,
-            collision_stage_keys = _PENCIL_CEM_ENDPOINT_STAGES,
+            schema = config.schema + 64,
+            clock_policy = _pencil_cem_witnesses_clock(st) ?
+                           :native_fast_clock_exact_source_elapsed_v1 :
+                           :native_fixed_fast_clock_v1,
+            macro_duration_policy = :exact_represented_common_fast_tiling_v1,
+            collision_velocity_policy = _pencil_cem_symmetric(st) ? :integer_endpoint : :carried_fast_half,
         ),
     )
 end
 
 function _pencil_collision_extra_phase(st::DistributedCollisionalEMPIC)
-    _pencil_cem_symmetric(st) || return (;)
-    return (endpoint_work = deepcopy(st.endpoint_work),)
+    phase = _pencil_cem_witnesses_clock(st) ? (source_previous_time = st.source_previous_time,) : (;)
+    _pencil_cem_records_work(st) || return phase
+    return merge(phase, (endpoint_work = deepcopy(st.endpoint_work),))
 end
 
+_pencil_collision_checkpoint_field_phase(st::DistributedCollisionalEMPIC, record) =
+    _pencil_empic_phase_values(
+        record.initialized,
+        record.primed,
+        record.last_dt,
+        record.time,
+        record.step,
+        st.inner._cfl,
+        st.inner.n_sub,
+    )
+
 function _pencil_collision_checkpoint_source_phase(st::DistributedCollisionalEMPIC, record)
-    _pencil_collision_checkpoint_matching_clock(st, record)
-    _pencil_cem_symmetric(st) || return nothing
+    isequal(record.source_time, record.time) && record.source_count == record.step ||
+        throw(ArgumentError("collisional EMPIC checkpoint source ledger differs"))
+    _pencil_cem_validate_clock(
+        st, record.source_time, record.source_count, record.last_dt,
+        get(record, :source_elapsed, zero(Rational{BigInt})),
+        get(record, :source_previous_time, zero(record.time)),
+    )
+    _pencil_cem_records_work(st) || return nothing
     return _pencil_cem_validate_work(st, record.endpoint_work, record.source_count, record.last_dt)
 end
 
@@ -63,16 +94,17 @@ function _pencil_cem_require_work_endpoint(st, species, work, context)
 end
 
 function _pencil_collision_prepare_extra(st::DistributedCollisionalEMPIC, phase, inner, context)
-    _pencil_cem_symmetric(st) || return (;)
+    extra = _pencil_cem_witnesses_clock(st) ? (source_previous_time = phase.source_previous_time,) : (;)
+    _pencil_cem_records_work(st) || return extra
     _pencil_cem_require_work_endpoint(st, inner.particles, phase.endpoint_work, context)
     return HybridPlasmaPIC._mpi_collective_stage(st.g.fft.comm, context, "detached EMPIC work ledger") do
-        (endpoint_work = deepcopy(phase.endpoint_work),)
+        merge(extra, (endpoint_work = deepcopy(phase.endpoint_work),))
     end
 end
 
 function _pencil_collision_restore_extra!(st::DistributedCollisionalEMPIC, saved)
-    _pencil_cem_symmetric(st) || return nothing
-    st.endpoint_work = saved.endpoint_work
+    _pencil_cem_witnesses_clock(st) && (st.source_previous_time = saved.source_previous_time)
+    _pencil_cem_records_work(st) && (st.endpoint_work = saved.endpoint_work)
     return nothing
 end
 
@@ -125,14 +157,6 @@ function _pencil_cem_manifest(path, st, nranks; repartition = false)
         )
     end
     _pencil_collision_checkpoint_common(record, st, configuration, eltype(st.g.L))
-    _pencil_empic_phase_values(
-        record.initialized,
-        record.primed,
-        record.last_dt,
-        record.time,
-        record.step,
-        st.inner._cfl,
-    )
     source_ranks = configuration.inner_config.nranks
     record.generation isa String || throw(ArgumentError("checkpoint generation must be a String"))
     _pencil_checkpoint_generation_name(
@@ -177,7 +201,7 @@ function HybridPlasmaPIC.save_mpi_checkpoint(dir, st::DistributedCollisionalEMPI
             _pencil_collision_cell_admission(st.inner, st.species)
         end
         _pencil_pic_charges(st.inner, st.species, context)
-        _pencil_cem_symmetric(st) &&
+        _pencil_cem_records_work(st) &&
             _pencil_cem_require_work_endpoint(st, st.species, st.endpoint_work, context)
         state, phase =
             HybridPlasmaPIC._mpi_collective_stage(comm, context, "complete snapshot preparation") do
