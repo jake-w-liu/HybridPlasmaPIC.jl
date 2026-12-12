@@ -43,7 +43,9 @@ end
 # Spectral flux-limited conduction follows the same layout at offset +8.
 function _implicit_hybrid_checkpoint_schema(st::ImplicitHybridStepper)
     schema = _implicit_hybrid_base_checkpoint_schema(st)
-    return st.external_heat === nothing ? schema : schema + 42
+    source = st.external_heat
+    source === nothing && return schema
+    return schema + 42 + 42 * _implicit_hybrid_profiled_heat(source) + 84 * (source.energy_limit !== nothing)
 end
 
 function _implicit_hybrid_base_checkpoint_schema(st::ImplicitHybridStepper)
@@ -97,7 +99,12 @@ function _checkpoint_state(st::ImplicitHybridStepper, species::AbstractVector)
         last_dt = st.last_dt[],
         last_report = st.last_report,
     )
-    st.external_heat === nothing || (state = merge(state, (heat_phase = st.heat_phase,)))
+    source = st.external_heat
+    if source !== nothing
+        state = merge(state, (heat_phase = st.heat_phase,))
+        profile = source.profile_reference
+        profile === nothing || (state = merge(state, (heat_power_profile = copy(profile),)))
+    end
     # The evolving receipt is a known exact numeric record, validated by its
     # report owner. It is not opaque configuration or retained storage metadata.
     metadata =
@@ -111,8 +118,10 @@ end
 
 function _validate_checkpoint_state(s, st::ImplicitHybridStepper{D,T}) where {D,T}
     _implicit_hybrid_binding(st, st.owners; values = false, counts = false)
-    expected = st.external_heat === nothing ? _IMPLICIT_HYBRID_CHECKPOINT_FIELDS :
+    source = st.external_heat
+    expected = source === nothing ? _IMPLICIT_HYBRID_CHECKPOINT_FIELDS :
                (_IMPLICIT_HYBRID_CHECKPOINT_FIELDS..., :heat_phase)
+    _implicit_hybrid_profiled_heat(source) && (expected = (expected..., :heat_power_profile))
     _implicit_hybrid_checkpoint_keys(s, expected)
     s.integrator === :implicit_hybrid_midpoint &&
         s.schema === _implicit_hybrid_checkpoint_schema(st) &&
@@ -170,7 +179,13 @@ function _validate_checkpoint_state(s, st::ImplicitHybridStepper{D,T}) where {D,
         push!(populations, ps)
     end
     _validate_hybrid_species(populations)
-    arrays = (s.species, field_arrays..., _implicit_hybrid_particle_arrays(populations)...)
+    profile = get(s, :heat_power_profile, nothing)
+    if source !== nothing && source.profile_reference !== nothing
+        profile isa Array{T,D} && isequal(profile, source.profile_reference) ||
+            throw(ArgumentError("implicit hybrid checkpoint electron heat profile differs from the fixed source"))
+    end
+    profile_arrays = profile === nothing ? () : (profile,)
+    arrays = (s.species, field_arrays..., _implicit_hybrid_particle_arrays(populations)..., profile_arrays...)
     live = (
         _implicit_hybrid_field_arrays(st.fields)...,
         st.owners,
@@ -255,6 +270,7 @@ with isothermal, evolving or Ohmic transport electrons. Schemas 19–24 bind
 conducting electrons. The Boris-chain modes use schema 25, or schema 26
 with the Fourier blocks. All subcycled policies bind the subcycle count.
 Prescribed electron heat adds a separate source phase at schema offset +42.
+Spatial profiles add a further 42 and a finite energy limit adds 84.
 Only initialized completed boundaries can be saved.
 """
 function save_checkpoint(path::AbstractString, st::ImplicitHybridStepper, species::AbstractVector)

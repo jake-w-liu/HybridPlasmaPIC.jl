@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Apply grid-resolved prescribed electron heating in implicit hybrid
+  solves. Limit delivery to a shared energy budget while retaining the
+  spatial profile through partial depletion and restart.
+
 - Apply diffuse thermal and mixed PEC contact laws on the adaptive
   EMPIC fine clock. Save per-face heat, mechanical work and impulse and
   regenerate each contact from the accepted draw address on restart.

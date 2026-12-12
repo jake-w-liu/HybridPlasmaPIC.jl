@@ -40,7 +40,7 @@ d = implicit_hybrid_diagnostics(st, species)
   `ηH = de2 = 0`.
 - The density floor `nfloor` must stay positive at grid precision.
 
-Evolving pressure closures support [prescribed uniform electron heating](#prescribed-electron-heating).
+Evolving pressure closures support [prescribed electron heating](#prescribed-electron-heating).
 This stepper runs on the serial CPU with mobile collisionless ions.
 
 The normalization is the hybrid ion/Alfvén convention:
@@ -182,43 +182,52 @@ the exact total.
 ```julia
 st = ImplicitHybridStepper(g, model, CIC(), species;
     electron_heat_power_density = 0.02,
-    electron_heat_envelope = (times = (0.0, 1.0, 2.0), gains = (0.0, 1.0, 0.0)))
+    electron_heat_envelope = (times = (0.0, 1.0, 2.0), gains = (0.0, 1.0, 0.0)),
+    electron_heat_energy_limit = 0.01)
 ```
 
 With any evolving pressure closure, `electron_heat_power_density` is a
-uniform nonnegative energy per unit physical volume and simulation time.
-Omit the envelope for constant power. An envelope is piecewise linear with
-nonnegative gains and strictly increasing nonnegative times. Power and knots
-round to grid precision, and nonzero settings must survive conversion. The
-gain is zero outside the knot interval. Zero power uses the source-free
-policy. The source supplies energy to the electron pressure equation.
+nonnegative energy per unit physical volume and simulation time. Supply a
+scalar or a one-based array with the same shape and indexing as `fields.pe`.
+The constructor owns a copy of the array. A uniform grid profile reduces to
+the scalar policy. Omit the envelope for constant power. An envelope is
+piecewise linear with nonnegative gains and strictly increasing nonnegative
+times. Its gain is zero outside the knot interval. Power, knots and capacity
+round to grid precision, and nonzero settings must survive conversion.
 
-Let `s` be the exact sum of the represented durations of accepted steps.
-The next interval uses the following exact dose.
+Let `s` be the exact sum of the represented durations of accepted steps and
+`Pᵢ` the prescribed power density at cell `i`. The total power at unit gain
+is `Ptotal = V*sum(Pᵢ)`. With an unbounded source the delivered exposure
+`D(s)` equals the envelope integral from zero to `s`. With initial energy
+limit `E0` and positive `Ptotal`, `D(s)` is that integral capped at
+`E0/Ptotal`. Zero capacity gives zero dose. Zero power without a capacity
+uses the source-free policy. A zero-power reservoir retains its full energy.
+Every step uses the following exact dose.
 
 ```text
-A     = ∫ from s to s+Q(h) of gain(t) dt
-Δpe   = (gamma-1)*power_density*A
-Wheat = Ncells*V*power_density*A
-Gp    = RN_T((Q(p1)-Q(p0)-Q(h)*Q(Fp)-Δpe)/Q(Sp))
+A     = D(s+Q(h)) - D(s)
+Δpeᵢ  = (gamma-1)*Pᵢ*A
+Wheat = Ptotal*A
+Gpᵢ   = RN_T((Q(p1ᵢ)-Q(p0ᵢ)-Q(h)*Q(Fpᵢ)-Δpeᵢ)/Q(Sp))
 ```
 
 The dose is fixed for all residual evaluations in that interval, including
 Newton probes, backtracking and the final pressure check. The intrinsic rate
 `Fp` retains advection, compression, and any enabled Joule and conduction
 terms. Independent particle subcycles share the one pressure dose over `h`.
-If the intrinsic rate vanishes, uniform pressure rises by `Δpe` up to the
-represented solve tolerance. A rejected solve leaves the heat phase and
-budget at the last accepted state.
+If the intrinsic rate vanishes, each pressure rises by `Δpeᵢ` up to the
+represented solve tolerance. A step that reaches depletion preserves the
+profile's spatial proportions and spends only the remaining energy. A
+rejected solve leaves the heat phase and reservoir at the last accepted state.
 
 The heated report adds `external_heat_work = Wheat` and records `joule_work`
 for all heated closures, with zero Joule work in the adiabatic closure.
 The pressure residual energy is `R = deltaUe - H - Wheat`, where `H` is the
 represented intrinsic pressure-rate work. The six signed pressure defects
-sum to `deltaK + deltaB + deltaUe - Wheat`. The diagnostics expose the exact
-elapsed clock, most recent heat supply and cumulative heat supply under
-`external_heat`. Spatial heating profiles and finite source reservoirs are
-outside this policy.
+sum to `deltaK + deltaB + deltaUe - Wheat`. The diagnostics expose the profile,
+unit-gain total power, exact elapsed clock, recent and cumulative heat supply
+under `external_heat`. For a finite reservoir, its remaining energy is
+`E0 - cumulative_work`.
 
 ### Electron heat conduction
 
@@ -442,10 +451,12 @@ Unknown keys or mismatched policy are rejected. The family has no RNG; the
 archive seed is provenance only.
 
 Prescribed heat adds 42 to the otherwise applicable schema and appends the
-`heat_phase` record. The configuration binds the represented power and
-schedule. Restore checks the exact source clock against the published
-opening and closing clocks and re-integrates the latest heat dose against
-the stored report. The phase supplies the next exact integration start.
+`heat_phase` record. A nonuniform profile adds another 42 and stores the
+detached `heat_power_profile`. A finite energy limit adds 84. Restore binds
+the represented power, schedule and capacity, compares every saved grid
+profile entry to the configured source, and re-integrates the latest dose
+against the accepted report. The exact source clock and remaining capacity
+carry into the next interval.
 
 Only initialized states can be saved. Particles and every public field array
 are stored verbatim. Restore requires the same species count, order and q/m
@@ -484,4 +495,6 @@ Limited heat also needs a midpoint cap and Spitzer reference, cold-state
 admission, preconditioner and continuation checks for schemas 35–42.
 Prescribed heat needs constant and knot-crossing dose checks, zero-power and
 zero-exposure comparisons, cold and warm pressure solves, and raw and archive
-continuation with variable steps.
+continuation with variable steps. Spatial and capped modes also need checks
+of nonuniform pressure deposition, zero-power cells, partial depletion, and
+profile identity on restore.
