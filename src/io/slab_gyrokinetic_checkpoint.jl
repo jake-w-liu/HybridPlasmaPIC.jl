@@ -25,6 +25,7 @@ const _SG_EM_PARALLEL_PAIR_OPENING_KEYS = (:canonical, :rng)
 const _SG_POPULATION_KEYS = (:X, :vpar, :mu, :weight, :id, :tag, :q, :m)
 
 function _sg_checkpoint_schema(st)
+    st.mirror isa _SlabGyroSpatialMirror && return 26
     _sg_signed_adiabatic(st) && return 22
     st.flr === nothing || return 21
     _sg_custom_mirror(st.mirror) && return 20
@@ -88,7 +89,19 @@ function _sg_configuration(st)
         field_norm = :normalized_modal_component_max,
         fixed_invariants = :particle_counts_charge_mass_mu_fullf_weight,
     )
-    if st.mirror isa _SlabGyroVectorMirror
+    if st.mirror isa _SlabGyroSpatialMirror
+        baseline = merge(
+            baseline,
+            (
+                magnetic_geometry = :periodic_full_vector_transverse_shear,
+                mirror_amplitude = st.mirror.amplitude,
+                mirror_y_amplitude = st.mirror.y_amplitude,
+                mirror_x_shear = deepcopy(st.mirror.shear),
+                characteristic_policy = :full_vector_guiding_center_positive_parallel_Bstar_v1,
+                ring_policy = :local_B_two_axis_perpendicular_frame_xz_center_derivatives,
+            ),
+        )
+    elseif st.mirror isa _SlabGyroVectorMirror
         baseline = merge(
             baseline,
             (
@@ -786,7 +799,15 @@ function _sg_checkpoint_data(s, st::SlabGyrokineticPIC{T}) where {T}
     copyto!(st.work.phi, s.phi)
     source_scale = _sg_fft!(st.work.source, s.rho_gc, st.g, st._gain)
     phi_scale = _sg_fft!(st.work.phihat, s.phi, st.g, one(T))
-    _sg_field_receipt(st, source_scale, phi_scale)
+    field = _sg_field_receipt(st, source_scale, phi_scale)
+    if st.mirror isa _SlabGyroSpatialMirror
+        # The finite-difference residual, gauge and charge defect depend only
+        # on the original nodal values, unlike the displayed FFT witnesses.
+        saved = s.last_report
+        receipt = (field.residual, field.gauge, field.charge_defect)
+        isequal(receipt, (saved.residual, saved.gauge, saved.charge_defect)) ||
+            throw(ArgumentError("gyrokinetic transverse shear field receipt differs from replay"))
+    end
     em === nothing || _sg_em_checkpoint_replay!(st, s, populations)
     return populations
 end

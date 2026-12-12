@@ -192,12 +192,48 @@ function _SlabGyroVectorMirror(amplitude, y_amplitude, wavenumber, rings)
     return _SlabGyroVectorMirror(amplitude, y_amplitude, wavenumber, harmonics, rings)
 end
 
+struct _SlabGyroSpatialField
+    B::Rational{BigInt}
+    squared_B::Rational{BigInt}
+    gradient_B::_SlabMirrorVector
+    direction::_SlabMirrorVector
+    curl_direction::_SlabMirrorVector
+    torsion::Rational{BigInt}
+    frame::NTuple{2,_SlabMirrorVector}
+    derivative_x_frame::NTuple{2,_SlabMirrorVector}
+    derivative_z_frame::NTuple{2,_SlabMirrorVector}
+end
+
+struct _SlabGyroSpatialMirrorRing{T}
+    center::NTuple{3,T}
+    radius::T
+    mu::T
+    field::_SlabGyroSpatialField
+    Bstar::_SlabMirrorVector
+    parallel_Bstar::Rational{BigInt}
+end
+
+struct _SlabGyroSpatialMirror{T}
+    amplitude::T
+    y_amplitude::T
+    wavenumber::Rational{BigInt}
+    transverse_wavenumber::Rational{BigInt}
+    harmonics::NTuple{2,_SlabMirrorHarmonic}
+    shear::_SlabMirrorHarmonic
+    rings::Vector{Vector{_SlabGyroSpatialMirrorRing{T}}}
+end
+
+const _SlabGyroFullVectorMirror = Union{_SlabGyroVectorMirror,_SlabGyroSpatialMirror}
+const _SlabGyroFullVectorField = Union{_SlabGyroVectorField,_SlabGyroSpatialField}
+const _SlabGyroFullVectorRing = Union{_SlabGyroVectorMirrorRing,_SlabGyroSpatialMirrorRing}
+
 _sg_mirror_harmonics(mirror::_SlabGyroMirror) = (mirror.harmonic, _sg_default_mirror_harmonic())
-_sg_mirror_harmonics(mirror::_SlabGyroVectorMirror) = mirror.harmonics
+_sg_mirror_harmonics(mirror::_SlabGyroFullVectorMirror) = mirror.harmonics
 _sg_custom_mirror(::Nothing) = false
 _sg_custom_mirror(mirror::_SlabGyroMirror) = !_sg_is_default_mirror_harmonic(mirror.harmonic)
 _sg_custom_mirror(mirror::_SlabGyroVectorMirror) =
     !all(_sg_is_default_mirror_harmonic, mirror.harmonics)
+_sg_custom_mirror(::_SlabGyroSpatialMirror) = true
 
 function _sg_mirror_harmonic_configuration(mirror)
     harmonics = _sg_mirror_harmonics(mirror)
@@ -263,7 +299,7 @@ include("slab_gyrokinetic_em_coupled_pairs.jl")
                       pair_collision_channels=(),
                       pair_collision_law=:default,
                       mirror_amplitude=0, mirror_y_amplitude=0,
-                      mirror_modes=(1,1), mirror_phase_turns=(0,0),
+                      mirror_modes=(1,1), mirror_phase_turns=(0,0), mirror_x_shear=nothing,
                       permeability=nothing, ampere_atol=0,
                       electromagnetic_gyroaverage=:finite_larmor,
                       polarization=permeability === nothing ? :reference : :local_perpendicular)
@@ -315,6 +351,9 @@ vector guiding-centre field with a positive parallel symplectic factor.
 Use `mirror_modes=(nx,ny)` with positive integers and
 `mirror_phase_turns=(fx,fy)` to set the harmonic and phase of each transverse
 component. The angles are `2π*(nx*z/Lz+fx)` and `2π*(ny*z/Lz+fy)`.
+`mirror_x_shear=(mode=n, phase_turns=f)` multiplies the y component by
+`sin(2π*(n*x/Lx+f))`. This collisionless kinetic electrostatic option
+requires positive `mirror_y_amplitude` and local perpendicular polarization.
 Pass positive `permeability` with exactly neutral kinetic species to solve
 the reduced electromagnetic problem. Its constant-guide policy uses paired
 polarization and evolves canonical parallel momentum internally.
@@ -356,7 +395,7 @@ mutable struct SlabGyrokineticPIC{T,G,C,P}
     const pitch::C
     const pair::P
     const electromagnetic::Union{Nothing,_SlabGyroEM{T}}
-    const mirror::Union{Nothing,_SlabGyroMirror{T},_SlabGyroVectorMirror{T}}
+    const mirror::Union{Nothing,_SlabGyroMirror{T},_SlabGyroVectorMirror{T},_SlabGyroSpatialMirror{T}}
     const polarization::Union{
         Nothing,
         _SlabGyroPolarization{T,_SlabPolarizationRow},
@@ -399,7 +438,7 @@ mutable struct SlabGyrokineticPIC{T,G,C,P}
         pitch::C,
         pair::P,
         electromagnetic::Union{Nothing,_SlabGyroEM{T}},
-        mirror::Union{Nothing,_SlabGyroMirror{T},_SlabGyroVectorMirror{T}},
+        mirror::Union{Nothing,_SlabGyroMirror{T},_SlabGyroVectorMirror{T},_SlabGyroSpatialMirror{T}},
         polarization::Union{
             Nothing,
             _SlabGyroPolarization{T,_SlabPolarizationRow},
@@ -572,11 +611,25 @@ function _sg_storage(st)
     end
     return nothing
 end
+function _sg_validate_spatial_mirror(st, mirror::_SlabGyroSpatialMirror)
+    mirror.transverse_wavenumber == _exact_rational(2π) / _exact_rational(st.g.L[1]) &&
+        mirror.shear.mode > 0 &&
+        0 <= mirror.shear.phase_turns < 1 &&
+        isfinite(st.permittivity) &&
+        st.permittivity >= floatmin(typeof(st.permittivity)) &&
+        iszero(st.alpha) &&
+        st.polarization !== nothing &&
+        st.electromagnetic === nothing &&
+        _sg_collision(st) === nothing ||
+        throw(ArgumentError("gyrokinetic transverse shear configuration changed"))
+    return nothing
+end
+
 function _sg_geometry(st)
     N = length(st.owners)
     if st.mirror !== nothing
         amplitude = st.mirror.amplitude
-        active = if st.mirror isa _SlabGyroVectorMirror
+        active = if st.mirror isa _SlabGyroFullVectorMirror
             y = st.mirror.y_amplitude
             isfinite(y) && _stored_positive(y) && _stored_nonnegative(amplitude)
         else
@@ -587,6 +640,7 @@ function _sg_geometry(st)
             all(h -> h.mode > 0 && 0 <= h.phase_turns < 1, _sg_mirror_harmonics(st.mirror)) &&
             st.mirror.wavenumber == _exact_rational(2π) / _exact_rational(st.g.L[3]) ||
             throw(ArgumentError("gyrokinetic mirror configuration changed"))
+        st.mirror isa _SlabGyroSpatialMirror && _sg_validate_spatial_mirror(st, st.mirror)
         length(st.mirror.rings) == length(st._counts) &&
             all(i -> length(st.mirror.rings[i]) == st._counts[i], eachindex(st._counts)) ||
             throw(DimensionMismatch("gyrokinetic mirror ring cache must match the fixed inventory"))
@@ -744,6 +798,7 @@ function SlabGyrokineticPIC(
     mirror_y_amplitude::Real = zero(T),
     mirror_modes = (1, 1),
     mirror_phase_turns = (0, 0),
+    mirror_x_shear = nothing,
     permeability::Union{Nothing,Real} = nothing,
     ampere_atol::Real = zero(T),
     electromagnetic_gyroaverage::Symbol = :finite_larmor,
@@ -806,9 +861,36 @@ function SlabGyrokineticPIC(
         length(mirror_modes) == length(mirror_phase_turns) == 2 ||
         throw(ArgumentError("mirror modes and phase turns require x and y entries"))
     x_harmonic, y_harmonic = map(_sg_mirror_harmonic, mirror_modes, mirror_phase_turns)
-    mirror = if !iszero(y_amplitude)
+    harmonics = (iszero(amplitude) ? _sg_default_mirror_harmonic() : x_harmonic, y_harmonic)
+    mirror = if mirror_x_shear !== nothing
+        mirror_x_shear isa NamedTuple &&
+            length(mirror_x_shear) == 2 &&
+            hasproperty(mirror_x_shear, :mode) &&
+            hasproperty(mirror_x_shear, :phase_turns) ||
+            throw(ArgumentError("mirror_x_shear requires mode and phase_turns"))
+        kinetic && permeability === nothing && polarization === :local_perpendicular &&
+            _stored_positive(y_amplitude) &&
+            iszero(pitch_collision_rate) &&
+            iszero(pair_collision_rate) &&
+            pair_collision_channels isa Union{Tuple,AbstractVector} &&
+            isempty(pair_collision_channels) || throw(
+            ArgumentError(
+                "transverse mirror shear requires positive mirror_y_amplitude and collisionless kinetic local-perpendicular electrostatics",
+            ),
+        )
+        shear = _sg_mirror_harmonic(mirror_x_shear.mode, mirror_x_shear.phase_turns)
+        rings = [Vector{_SlabGyroSpatialMirrorRing{T}}(undef, N) for N in counts]
+        _SlabGyroSpatialMirror(
+            amplitude,
+            y_amplitude,
+            Q(2π) / Q(g.L[3]),
+            Q(2π) / Q(g.L[1]),
+            harmonics,
+            shear,
+            rings,
+        )
+    elseif !iszero(y_amplitude)
         rings = [Vector{_SlabGyroVectorMirrorRing{T}}(undef, N) for N in counts]
-        harmonics = (iszero(amplitude) ? _sg_default_mirror_harmonic() : x_harmonic, y_harmonic)
         _SlabGyroVectorMirror(amplitude, y_amplitude, Q(2π) / Q(g.L[3]), harmonics, rings)
     elseif !iszero(amplitude)
         rings = [Vector{_SlabGyroMirrorRing{T}}(undef, N) for N in counts]
@@ -1071,7 +1153,7 @@ function _sg_mirror_tilt(mirror::_SlabGyroMirror, phase)
     return amplitude * sine, amplitude * mirror.wavenumber * harmonic.mode * cosine
 end
 
-function _sg_mirror_tilt(mirror::_SlabGyroVectorMirror, phase)
+function _sg_mirror_tilt(mirror::_SlabGyroFullVectorMirror, phase)
     # A circularly polarized guide retains constant represented magnitude.
     x_harmonic, y_harmonic = mirror.harmonics
     x_sine, x_cosine = _exact_unit_circle(_sg_mirror_wave(x_harmonic, phase)...)
@@ -1142,12 +1224,64 @@ function _sg_mirror_field(mirror::_SlabGyroVectorMirror, z::T, length_z::T, B0::
     )
 end
 
+_sg_mirror_at(mirror, X, g, B0) = _sg_mirror_field(mirror, X[3], g.L[3], B0)
+
+_sg_spatial_shear_wave(mirror::_SlabGyroSpatialMirror, phase_x) =
+    _exact_unit_circle(_sg_mirror_wave(mirror.shear, phase_x)...)
+
+function _sg_mirror_at(mirror::_SlabGyroSpatialMirror, X, g, B0)
+    Q = _exact_rational
+    period_x, period_z = Q(g.L[1]), Q(g.L[3])
+    phase_x = 2 * mod(Q(X[1]), period_x) / period_x
+    phase_z = 2 * mod(Q(X[3]), period_z) / period_z
+    u, longitudinal_v, uz, longitudinal_vz = _sg_mirror_tilt(mirror, phase_z)
+    shear, cosine = _sg_spatial_shear_wave(mirror, phase_x)
+    v = shear * longitudinal_v
+    vz = shear * longitudinal_vz
+    vx = longitudinal_v * mirror.transverse_wavenumber * mirror.shear.mode * cosine
+    metric2 = 1 + u^2 + v^2
+    metric = _scaled_positive_rational_root(Float64, metric2, RoundNearest)
+    plane2 = 1 + u^2
+    plane = _scaled_positive_rational_root(Float64, plane2, RoundNearest)
+    zq = zero(metric)
+    change_x = v * vx / metric2
+    change_z = (u * uz + v * vz) / metric2
+    direction = (u / metric, v / metric, inv(metric))
+    db_x = map((a, b) -> a - b * change_x, (zq, vx / metric, zq), direction)
+    db_z = map((a, b) -> a - b * change_z, (uz / metric, vz / metric, zq), direction)
+    curl = (-db_z[2], db_z[1] - db_x[3], db_x[2])
+    # W⋅curl(W)/|W|² for the unnormalized direction W = (u, v, 1).
+    torsion = (v * uz - u * vz + vx) / metric2
+    first = (inv(plane), zq, -u / plane)
+    first_change_z = u * uz / plane2
+    dfirst_z = map((a, b) -> a - b * first_change_z, (zq, zq, -uz / plane), first)
+    second = _sg_vector_cross(direction, first)
+    dsecond_z = map(
+        +,
+        _sg_vector_cross(db_z, first),
+        _sg_vector_cross(direction, dfirst_z),
+    )
+    base = Q(B0)
+    B = base * metric
+    return _SlabGyroSpatialField(
+        B,
+        base^2 * metric2,
+        (B * change_x, zq, B * change_z),
+        direction,
+        curl,
+        torsion,
+        (first, second),
+        ((zq, zq, zq), _sg_vector_cross(db_x, first)),
+        (dfirst_z, dsecond_z),
+    )
+end
+
 # Non-throwing admission of `B*par = |B| + change`. When the torsion term is
 # negative, also check the sign before approximation of the square-root magnitude.
-_sg_parallel_Bstar_admits(field::_SlabGyroVectorField, change) =
+_sg_parallel_Bstar_admits(field::_SlabGyroFullVectorField, change) =
     (change >= 0 || change^2 < field.squared_B) && field.B + change > 0
 
-function _sg_parallel_Bstar(field::_SlabGyroVectorField, coefficient)
+function _sg_parallel_Bstar(field::_SlabGyroFullVectorField, coefficient)
     change = coefficient * field.torsion
     _sg_parallel_Bstar_admits(field, change) ||
         throw(ArgumentError("gyrocentre full-vector B* parallel must be strictly positive"))
@@ -1166,6 +1300,10 @@ end
 
 function _sg_polarization_row(mirror::_SlabGyroVectorMirror, phase, χ, inverse_spacing)
     u, v, _, _ = _sg_mirror_tilt(mirror, phase)
+    return _sg_vector_polarization_row(u, v, χ, inverse_spacing)
+end
+
+function _sg_vector_polarization_row(u, v, χ, inverse_spacing)
     dx, dy, dz = inverse_spacing
     factor = χ / (2 * (1 + u^2 + v^2)^2)
     # W²I - (u,v,1)(u,v,1)' is the squared cross-product form.
@@ -1196,11 +1334,29 @@ function _sg_polarization_rows(mirror::_SlabGyroVectorMirror, nz, χ, inverse_sp
     ]
 end
 
+_sg_grid_polarization_rows(mirror, grid, χ, spacing) =
+    _sg_polarization_rows(mirror, grid.n[3], χ, spacing)
+
+function _sg_grid_polarization_rows(mirror::_SlabGyroSpatialMirror, g, χ, spacing)
+    Q = _exact_rational
+    nx, _, nz = g.n
+    shear = [first(_sg_spatial_shear_wave(mirror, 2Q(i - 1) / nx)) for i = 1:nx]
+    # The y direction shares one row per x-z node, with x contiguous.
+    rows = Vector{_SlabVectorPolarizationRow}(undef, Base.checked_mul(nx, nz))
+    for k = 1:nz
+        u, v, _, _ = _sg_mirror_tilt(mirror, 2Q(k - 1) / nz)
+        for i = 1:nx
+            rows[i + (k - 1) * nx] = _sg_vector_polarization_row(u, v * shear[i], χ, spacing)
+        end
+    end
+    return rows
+end
+
 function _sg_polarization_coefficients(g, mirror, chi, alpha, epsilon)
     Q = _exact_rational
     inverse_spacing = map(x -> inv(Q(x)), g.dx)
     χ, α = Q(chi), Q(alpha)
-    rows = _sg_polarization_rows(mirror, g.n[3], χ, inverse_spacing)
+    rows = _sg_grid_polarization_rows(mirror, g, χ, inverse_spacing)
     x_gradient = inverse_spacing[1]
     polarization_upper = 4χ * sum(abs2, inverse_spacing)
     vacuum = map(d -> Q(epsilon) * d^2, inverse_spacing)
@@ -1221,7 +1377,7 @@ end
 
 function _sg_polarization_storage(
     g::FourierGrid{3,T},
-    mirror::Union{Nothing,_SlabGyroMirror,_SlabGyroVectorMirror},
+    mirror::Union{Nothing,_SlabGyroMirror,_SlabGyroFullVectorMirror},
     chi::T,
     alpha::T,
     epsilon::T,
@@ -1309,6 +1465,7 @@ function _sg_apply_local_polarization!(w::_SlabGyroPolarization, g)
     values, out = w.potential, w.action
     fill!(out, zero(_SlabPolarizationQ))
     nx, ny, nz = g.n
+    x_dependent = length(w.rows) != nz
     for I in CartesianIndices(values), shift in (-1, 1)
         i, j, k = Tuple(I)
         ix = CartesianIndex(mod1(i + shift, nx), j, k)
@@ -1316,7 +1473,7 @@ function _sg_apply_local_polarization!(w::_SlabGyroPolarization, g)
         iz = CartesianIndex(i, j, mod1(k + shift, nz))
         center = values[I]
         tx, ty, tz = _sg_polarization_transfer(
-            w.rows[k],
+            w.rows[x_dependent ? i + (k - 1) * nx : k],
             w.x_gradient,
             values[ix] - center,
             values[iy] - center,
@@ -1412,11 +1569,11 @@ function _sg_ring(st::SlabGyrokineticPIC{T}, stage, k, p, radii, moments = st._m
     X = ntuple(d -> stage[k].X[d][p], 3)
     mirror = st.mirror
     if mirror !== nothing
-        field = _sg_mirror_field(mirror, X[3], st.g.L[3], st.B0)
+        field = _sg_mirror_at(mirror, X, st.g, st.B0)
         q, m = st._qm[k]
         mu = moments[k][p]
         radius = _sg_radius(T, q, m, field.B, mu)
-        if field isa _SlabGyroVectorField
+        if field isa _SlabGyroFullVectorField
             Q = _exact_rational
             coefficient = Q(m) * Q(stage[k].vpar[p]) / Q(q)
             parallel = _sg_parallel_Bstar(field, coefficient)
@@ -1425,6 +1582,9 @@ function _sg_ring(st::SlabGyrokineticPIC{T}, stage, k, p, radii, moments = st._m
                 field.direction,
                 field.curl_direction,
             )
+            if field isa _SlabGyroSpatialField
+                return _SlabGyroSpatialMirrorRing(X, radius, mu, field, Bstar, parallel)
+            end
             return _SlabGyroVectorMirrorRing(X, radius, mu, field, Bstar, parallel)
         end
         return _SlabGyroMirrorRing(
@@ -1465,7 +1625,10 @@ function _sg_frame_vector(frame, cosine, sine)
     return map((e1, e2) -> cosine * e1 + sine * e2, frame...)
 end
 
-function _sg_ring_point(ring::_SlabGyroVectorMirrorRing{T}, phase) where {T}
+function _sg_ring_point(
+    ring::Union{_SlabGyroVectorMirrorRing{T},_SlabGyroSpatialMirrorRing{T}},
+    phase,
+) where {T}
     iszero(ring.radius) && return ring.center
     Q = _exact_rational
     radial = _sg_frame_vector(ring.field.frame, map(Q, phase)...)
@@ -1713,15 +1876,35 @@ function _sg_ring_z_gradient(ring::_SlabGyroVectorMirrorRing, phase, sample)
     return Q(sample[4]) + Q(ring.radius) * _sg_vector_dot(map(Q, Base.tail(sample)), derivative)
 end
 
+_sg_ring_gradient(ring, phase, sample) =
+    (sample[2], sample[3], _sg_ring_z_gradient(ring, phase, sample))
+
+function _sg_ring_gradient(ring::_SlabGyroSpatialMirrorRing, phase, sample)
+    iszero(ring.radius) && return Base.tail(sample)
+    Q = _exact_rational
+    cosine, sine = map(Q, phase)
+    field = ring.field
+    radial = _sg_frame_vector(field.frame, cosine, sine)
+    gradient = map(Q, Base.tail(sample))
+    radial_sample = _sg_vector_dot(gradient, radial) / (2 * field.B)
+    dx_frame = _sg_frame_vector(field.derivative_x_frame, cosine, sine)
+    dz_frame = _sg_frame_vector(field.derivative_z_frame, cosine, sine)
+    radius = Q(ring.radius)
+    correction_x = _sg_vector_dot(gradient, dx_frame) - field.gradient_B[1] * radial_sample
+    correction_z = _sg_vector_dot(gradient, dz_frame) - field.gradient_B[3] * radial_sample
+    return (gradient[1] + radius * correction_x, sample[3], gradient[3] + radius * correction_z)
+end
+
 function _sg_gather(st::SlabGyrokineticPIC{T}, ring) where {T}
     sums = ntuple(_ -> ((zero(T), zero(T), 0, true), nothing), 4)
     for phase in st._phases
         sample = _sg_sample(st.work.phi, _sg_ring_point(ring, phase), st.g)
+        gx, gy, gz = _sg_ring_gradient(ring, phase, sample)
         sums = (
             _sg_stream_add(sums[1], sample[1]),
-            _sg_stream_add(sums[2], sample[2]),
-            _sg_stream_add(sums[3], sample[3]),
-            _sg_stream_add(sums[4], _sg_ring_z_gradient(ring, phase, sample)),
+            _sg_stream_add(sums[2], gx),
+            _sg_stream_add(sums[3], gy),
+            _sg_stream_add(sums[4], gz),
         )
     end
     values = (
@@ -2068,9 +2251,19 @@ function _sg_characteristic(
     return map(x -> _from_exact(T, x), (dX..., dv))
 end
 
+function _sg_mirror_force(field::_SlabGyroVectorField, q, mu, gx, gy, gz)
+    Q = _exact_rational
+    return (q * Q(gx), q * Q(gy), q * Q(gz) + mu * field.derivative_B)
+end
+
+function _sg_mirror_force(field::_SlabGyroSpatialField, q, mu, gx, gy, gz)
+    gradients = map(_exact_rational, (gx, gy, gz))
+    return map((electric, magnetic) -> q * electric + mu * magnetic, gradients, field.gradient_B)
+end
+
 function _sg_characteristic(
     st::SlabGyrokineticPIC{T},
-    ring::_SlabGyroVectorMirrorRing,
+    ring::_SlabGyroFullVectorRing,
     k,
     v,
     gx,
@@ -2080,7 +2273,7 @@ function _sg_characteristic(
     Q = _exact_rational
     q, m = map(Q, st._qm[k])
     velocity = Q(v)
-    force = (q * Q(gx), q * Q(gy), q * Q(gz) + Q(ring.mu) * ring.field.derivative_B)
+    force = _sg_mirror_force(ring.field, q, Q(ring.mu), gx, gy, gz)
     drift = _sg_vector_cross(ring.field.direction, force)
     Bstar, parallel = ring.Bstar, ring.parallel_Bstar
     dX = map((b, d) -> (velocity * b + d / q) / parallel, Bstar, drift)
@@ -2404,10 +2597,11 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
         )
         if iszero(h)
             mirror = st.mirror
-            if mirror isa _SlabGyroVectorMirror
+            if mirror isa _SlabGyroFullVectorMirror
                 Q = _exact_rational
                 for ps in populations, p in eachindex(ps.weight)
-                    field = _sg_mirror_field(mirror, ps.X[3][p], st.g.L[3], st.B0)
+                    X = ntuple(d -> ps.X[d][p], 3)
+                    field = _sg_mirror_at(mirror, X, st.g, st.B0)
                     _sg_parallel_Bstar(field, Q(ps.m) * Q(ps.vpar[p]) / Q(ps.q))
                 end
             end
@@ -2568,11 +2762,12 @@ function slab_gyrokinetic_diagnostics(st::SlabGyrokineticPIC{T}, populations = s
                 if mirror === nothing
                     Kmu += Q(p.weight[i]) * Q(p.mu[i]) * Q(st.B0)
                 else
-                    field = _sg_mirror_field(mirror, p.X[3][i], st.g.L[3], st.B0)
+                    X = ntuple(d -> p.X[d][i], 3)
+                    field = _sg_mirror_at(mirror, X, st.g, st.B0)
                     Kmu += Q(p.weight[i]) * Q(p.mu[i]) * field.B
                     local_radius = _sg_radius(T, p.q, p.m, field.B, p.mu[i])
                     radius = max(radius, local_radius)
-                    kperp_squared = if field isa _SlabGyroVectorField
+                    kperp_squared = if field isa _SlabGyroFullVectorField
                         coefficient = Q(p.m) * Q(p.vpar[i]) / Q(p.q)
                         parallel = _sg_parallel_Bstar(field, coefficient)
                         parallel_min = if parallel_min === nothing
@@ -2741,11 +2936,16 @@ function slab_gyrokinetic_diagnostics(st::SlabGyrokineticPIC{T}, populations = s
         if local_tensor
             diagnostics = merge(diagnostics, (polarization_policy = :local_perpendicular,))
         end
-        if mirror isa _SlabGyroVectorMirror
+        if mirror isa _SlabGyroFullVectorMirror
+            geometry = if mirror isa _SlabGyroSpatialMirror
+                :transversely_sheared_periodic_mirror
+            else
+                :full_vector_periodic_mirror
+            end
             diagnostics = merge(
                 diagnostics,
                 (
-                    magnetic_geometry = :full_vector_periodic_mirror,
+                    magnetic_geometry = geometry,
                     mirror_amplitude = mirror.amplitude,
                     mirror_y_amplitude = mirror.y_amplitude,
                     minimum_parallel_Bstar = parallel_min,
@@ -2759,6 +2959,9 @@ function slab_gyrokinetic_diagnostics(st::SlabGyrokineticPIC{T}, populations = s
         end
         if _sg_custom_mirror(mirror)
             diagnostics = merge(diagnostics, _sg_mirror_harmonic_configuration(mirror))
+        end
+        if mirror isa _SlabGyroSpatialMirror
+            diagnostics = merge(diagnostics, (mirror_x_shear = deepcopy(mirror.shear),))
         end
         if st.pair !== nothing
             if !isempty(st.pair.channels)

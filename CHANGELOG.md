@@ -12,6 +12,11 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Add a transversely sheared periodic guide to collisionless kinetic
+  gyrokinetics. Use both field gradients in the ring force and pair
+  the local polarization rows with their transpose. Schema 26 rechecks
+  the deposited density and nodal field receipts.
+
 - Split incident Open Hall marker weight between absorption and specular
   reflection on each contact. Serial and native MPI runs record the removed
   inventory, reflected impulse, weight rounding and depletions.

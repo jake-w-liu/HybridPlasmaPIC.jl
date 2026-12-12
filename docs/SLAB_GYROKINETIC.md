@@ -182,6 +182,42 @@ Nondefault settings appear in the diagnostics and checkpoint configuration.
 Their convergence depends on resolving the shortest guide wavelength
 and its mirror motion.
 
+### Transversely sheared guide
+
+For exactly neutral kinetic species, supply `permittivity>0`,
+`polarization=:local_perpendicular`, a positive `mirror_y_amplitude`, and
+`mirror_x_shear=(mode=n, phase_turns=f)`. The transverse harmonic uses a
+positive integer mode and reduces its phase modulo one turn.
+
+```julia
+simulation = SlabGyrokineticPIC(g, species; B0=1, permittivity=1,
+    mirror_amplitude=0.4, mirror_y_amplitude=0.25,
+    mirror_modes=(2, 3), mirror_x_shear=(mode=1, phase_turns=1//8),
+    polarization=:local_perpendicular)
+```
+
+The static guide is `B = B0*(u(z), v(z)*s(x), 1)`, where `u,v` use the
+longitudinal harmonics above and `s(x) = sin(2π*(n*x/Lx+f))`.
+Its divergence is identically zero. Write `w = v(z)*s(x)` and
+`W² = 1 + u² + w²`. The guiding-centre drift uses the analytic gradient of
+`|B|` and curl of `b` in both varying coordinates, with
+`b⋅curl(b) = (w*∂z(u) - u*∂z(w) + ∂x(w))/W²`. The positive `B*par` gate
+uses this torsion, including its signed transverse term. Guide evaluation is
+periodic at the x and z seams.
+
+Each ring uses its local radius and two perpendicular frame vectors. Gather
+differentiates the same radius and frame in x and z that deposition evaluates
+on its ring. The characteristic uses
+`A = q*grad(gyroaverage(phi)) + mu*grad(|B|)` in both position and parallel
+velocity, giving `A⋅dX/dt + m*vpar*dvpar/dt = 0` for the unrounded rates.
+Diagnostics use the local `mu*|B(x,z)|` reservoir and the same discrete
+field energy as the solve. The finite RK4 energy error depends on resolution,
+including resolution of the x and z guide harmonics.
+
+This option is collisionless. Adiabatic electrons, the homogeneous and
+Maxwellian FLR polarization options, and electromagnetic perturbations are
+separate model configurations.
+
 ### Local perpendicular polarization
 
 `polarization=:local_perpendicular` replaces the reference Fourier operator by
@@ -196,8 +232,11 @@ L    = (D₊ᵀ A D₊ + D₋ᵀ A D₋)/2 + alpha*P_yz
 semidefinite with only the constant null mode. On zero-mean fields it is bounded
 below by `min(lambda_x/2, alpha/(1+2*Lambda/lambda_x))`, with
 `lambda_x = 16*min_z(A_xx)/(nx*dx)²` and `Lambda = 4*chi*sum_d(1/dx_d²)`; this
-sets the gauge scale. Each stage solves `L phi = rho_gc - mean(rho_gc)` by a
-normalized CG (at most twice the node count), then checks a fresh residual from
+sets the gauge scale. For the transverse shear, the same paired stencil uses
+`A(x,z)` at each distinct node in the x–z plane. Its kinetic field operator
+adds the periodic vacuum Laplacian and uses the zero-mean lower bound
+`16*min_d(permittivity/(n_d*dx_d)^2)`. Each stage solves
+`L phi = rho_gc - mean(rho_gc)` by a normalized CG (at most twice the node count), then checks a fresh residual from
 the original rows against `field_atol + field_rtol*source_norm`. The default
 `polarization=:reference` keeps the full-k Fourier operator.
 
@@ -632,6 +671,7 @@ configuration:
 | 23 | Electromagnetic coupled finite-Larmor parallel pair exchange |
 | 24 | Electromagnetic coupled finite-Larmor exchange between two populations |
 | 25 | Electromagnetic coupled finite-Larmor exchange with an ordered disjoint cross-channel table |
+| 26 | Collisionless kinetic electrostatics with transverse shear and local perpendicular polarization |
 
 A checkpoint stores every population, `phi`, `rho_gc`, the clock, last report
 and the fixed configuration (plus `A∥`, canonical velocities and receipts for
@@ -640,8 +680,10 @@ stochastic runs). The destination must match configuration, species order and
 fixed charges, masses and weights. Restore re-deposits charge, re-checks the
 saved fields against the same field, gauge and electron gates, and restores
 them verbatim. Electromagnetic pair schemas (16–18 and 23–25) replay the saved
-source from its opening state and verify the result. Stochastic
-restores require the same Julia version, word size, architecture and kernel.
+source from its opening state and verify the result. Schema 26 binds both
+longitudinal harmonics and the transverse shear, rebuilds finite rings and
+charge, and checks the saved exact nodal residual, gauge and charge-defect
+displays against replay. Stochastic restores require the same Julia version, word size, architecture and kernel.
 Nothing is published until all checks pass.
 
 `archive_run(path, simulation, species; rng_seed)` uses the same payload in the
@@ -668,7 +710,11 @@ Mirror bounce, local perpendicular polarization, kinetic electrons, the
 electromagnetic slab and the other pair laws have no focused physics tests yet
 (the thermal-pair test only checks that the default mirror law selects schema
 10 or 14). Independent harmonic guides still need seam, polarization and
-schema 20 continuation checks. Maxwellian FLR awaits independent Bessel,
+schema 20 continuation checks. The transversely sheared guide needs
+independent x–z derivative and tensor references, finite-ring gather
+checks near both seams, step refinement and field/particle work checks,
+and schema 26 raw/archive continuation and admission checks. Maxwellian
+FLR awaits independent Bessel,
 modal and energy references and schema 21 continuation checks. The coupled
 ring law still needs a direct unequal-row root reference, acceptance-rate and
 work-bound measurements in both precisions, and schema 23–25 raw/archive
