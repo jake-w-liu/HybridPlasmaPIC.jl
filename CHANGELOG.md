@@ -12,6 +12,11 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Add a Maxwellian weight bath for uniform kinetic electrostatic slabs.
+  The source conserves the quantized number of each species, recomputes
+  signed gyroaveraged charge and potential, and replays the latest particle
+  and field transfers in schema 27.
+
 - Bounded Yee electromagnetics can capture one relativistic marker at the
   endpoint or during drift, with or without transverse damping. Schemas
   29–32 replay the opening state, live path, plate transfer and layer work.

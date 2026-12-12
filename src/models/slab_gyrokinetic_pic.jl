@@ -290,6 +290,7 @@ end
 include("slab_gyrokinetic_em.jl")
 include("slab_gyrokinetic_pairs.jl")
 include("slab_gyrokinetic_em_coupled_pairs.jl")
+include("slab_gyrokinetic_weights.jl")
 
 """
     SlabGyrokineticPIC(g, populations; B0, Te=nothing, e=1, permittivity=nothing, nring=16,
@@ -302,7 +303,7 @@ include("slab_gyrokinetic_em_coupled_pairs.jl")
                       mirror_modes=(1,1), mirror_phase_turns=(0,0), mirror_x_shear=nothing,
                       permeability=nothing, ampere_atol=0,
                       electromagnetic_gyroaverage=:finite_larmor,
-                      polarization=permeability === nothing ? :reference : :local_perpendicular)
+                      weight_bath=nothing, polarization=permeability === nothing ? :reference : :local_perpendicular)
 
 Collective 3D periodic CPU full-f positive-ion gyrokinetics with equilibrium
 long-wavelength polarization, modified adiabatic electrons and fixed number
@@ -364,6 +365,9 @@ reference polarization.
 `polarization=:maxwellian_flr` takes one positive reference energy per population
 in `polarization_temperatures` and uses the Maxwellian Bessel response in a
 uniform electrostatic slab.
+`weight_bath` selects a number-preserving full-f weight source for the uniform,
+collisionless kinetic slab with local perpendicular polarization. Supply one
+Maxwellian and weight-quantum declaration per active population.
 See `docs/SLAB_GYROKINETIC.md` for units, nullspace and acceptance limitations.
 """
 mutable struct SlabGyrokineticPIC{T,G,C,P}
@@ -402,6 +406,7 @@ mutable struct SlabGyrokineticPIC{T,G,C,P}
         _SlabGyroPolarization{T,_SlabVectorPolarizationRow},
     }
     const flr::Union{Nothing,_SlabMaxwellianFLR{T}}
+    const weight_bath::Union{Nothing,_SlabGyroWeightBath{T}}
     initialized::Bool
     time::T
     step::Int
@@ -445,6 +450,7 @@ mutable struct SlabGyrokineticPIC{T,G,C,P}
             _SlabGyroPolarization{T,_SlabVectorPolarizationRow},
         },
         flr::Union{Nothing,_SlabMaxwellianFLR{T}},
+        weight_bath::Union{Nothing,_SlabGyroWeightBath{T}},
         initialized::Bool,
         time::T,
         step::Int,
@@ -484,6 +490,7 @@ mutable struct SlabGyrokineticPIC{T,G,C,P}
             mirror,
             polarization,
             flr,
+            weight_bath,
             initialized,
             time,
             step,
@@ -554,6 +561,7 @@ function _sg_storage_arrays(st)
     append!(arrays, st._mu)
     append!(arrays, st._weight)
     append!(arrays, st._radius)
+    st.weight_bath === nothing || _sg_weight_storage!(arrays, st.weight_bath)
     append!(arrays, _sg_work_arrays(st.work))
     collision = _sg_collision(st)
     if collision !== nothing
@@ -670,6 +678,7 @@ function _sg_geometry(st)
         all(a -> length(a) == st._counts[k], (st._mu[k], st._weight[k], st._radius[k])) ||
             throw(DimensionMismatch("gyrokinetic invariant/radius geometry changed"))
     end
+    st.weight_bath === nothing || _sg_weight_bath_geometry(st, st.weight_bath)
     for collection in (st.work.old, st.work.trial, st.work.endpoint, st.work.rates...)
         length(collection) == N ||
             throw(DimensionMismatch("gyrokinetic stage population count changed"))
@@ -802,6 +811,7 @@ function SlabGyrokineticPIC(
     permeability::Union{Nothing,Real} = nothing,
     ampere_atol::Real = zero(T),
     electromagnetic_gyroaverage::Symbol = :finite_larmor,
+    weight_bath = nothing,
     polarization::Symbol = permeability === nothing ? :reference : :local_perpendicular,
     polarization_temperatures = nothing,
 ) where {T<:Union{Float32,Float64}}
@@ -1012,6 +1022,18 @@ function SlabGyrokineticPIC(
         nothing
     end
     electromagnetic = _sg_em_setup(g, owners, permeability, ampere_atol, rtol, zero_larmor)
+    bath = if weight_bath === nothing
+        nothing
+    else
+        kinetic && mirror === nothing && electromagnetic === nothing &&
+            pitch === nothing && pair === nothing && polarization === :local_perpendicular ||
+            throw(
+                ArgumentError(
+                    "gyrokinetic weight bath requires a uniform collisionless kinetic slab with local perpendicular polarization",
+                ),
+            )
+        _sg_weight_bath_setup(T, weight_bath, owners, g)
+    end
     tensor =
         polarization === :local_perpendicular ?
         _sg_polarization_storage(g, mirror, chi, alpha, epsilon) : nothing
@@ -1083,6 +1105,7 @@ function SlabGyrokineticPIC(
         mirror,
         tensor,
         flr,
+        bath,
         false,
         zero(T),
         0,
@@ -1645,7 +1668,9 @@ _sg_stencil(point, g) =
 _sg_deposited_ring(st, stage, k, p, radii) =
     st.mirror === nothing ? _sg_ring(st, stage, k, p, radii) : st.mirror.rings[k][p]
 
-function _sg_deposit_exact!(st::SlabGyrokineticPIC{T}, stage, radii, moments, reuse_rings) where {T}
+function _sg_deposit_exact!(
+    st::SlabGyrokineticPIC{T}, stage, radii, moments, reuse_rings, marker_weights = nothing,
+) where {T}
     out, g, scratch = st.work.rho, st.g, st.work.rho_exact
     Q = _exact_rational
     z = zero(Rational{BigInt})
@@ -1658,7 +1683,8 @@ function _sg_deposit_exact!(st::SlabGyrokineticPIC{T}, stage, radii, moments, re
             st.mirror === nothing || (st.mirror.rings[k][p] = value)
             value
         end
-        charge = Q(pset.q) * Q(pset.weight[p])
+        number = marker_weights === nothing ? pset.weight[p] : marker_weights[k][p]
+        charge = Q(pset.q) * Q(number)
         for phase in st._phases
             stencil = _sg_stencil(_sg_ring_point(ring, phase), g)
             iszero(charge) && continue
@@ -2348,6 +2374,7 @@ function _sg_publish!(
     em_report = nothing,
     em_energy = nothing,
     collision_candidate = nothing,
+    weight_candidate = nothing,
 )
     em = st.electromagnetic
     if em !== nothing
@@ -2383,6 +2410,7 @@ function _sg_publish!(
         em.report[] = em_report
         em.energy[] = em_energy
     end
+    st.weight_bath === nothing || _sg_publish_weight_bath!(st, weight_candidate, step)
     for k in eachindex(st.owners)
         for d = 1:3, p in eachindex(st.owners[k].vpar)
             @inbounds st.owners[k].X[d][p] = stage[k].X[d][p]
@@ -2709,6 +2737,10 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
         em_energy =
             em_report === nothing ? nothing : _sg_em_energy_history(st, em_report, false, moments)
         collision_candidate = collision === nothing ? nothing : (collision, collision_receipt)
+        weight_candidate = nothing
+        if st.weight_bath !== nothing
+            report, weight_candidate = _sg_finish_weight_bath!(st, w.endpoint, h, report)
+        end
         return _sg_publish!(
             st,
             w.endpoint,
@@ -2721,6 +2753,7 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
             em_report,
             em_energy,
             collision_candidate,
+            weight_candidate,
         )
     finally
         _sg_release(st)
@@ -2962,6 +2995,18 @@ function slab_gyrokinetic_diagnostics(st::SlabGyrokineticPIC{T}, populations = s
         end
         if mirror isa _SlabGyroSpatialMirror
             diagnostics = merge(diagnostics, (mirror_x_shear = deepcopy(mirror.shear),))
+        end
+        if st.weight_bath !== nothing
+            bath = st.weight_bath
+            return merge(
+                diagnostics,
+                (
+                    weight_bath = (
+                        last_transfer = deepcopy(bath.last),
+                        total_transfer = _sg_add_weight_transfer(bath.prior, bath.last),
+                    ),
+                ),
+            )
         end
         if st.pair !== nothing
             if !isempty(st.pair.channels)

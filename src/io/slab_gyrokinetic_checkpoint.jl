@@ -13,6 +13,7 @@ const _SG_CHECKPOINT_KEYS = (
     :last_dt,
     :last_report,
 )
+const _SG_WEIGHT_CHECKPOINT_KEYS = (_SG_CHECKPOINT_KEYS..., :weight_history)
 const _SG_EM_CHECKPOINT_KEYS = (_SG_CHECKPOINT_KEYS..., :electromagnetic)
 const _SG_EM_STATE_KEYS = (:apar, :canonical, :ampere, :energy)
 const _SG_PITCH_CHECKPOINT_KEYS =
@@ -25,6 +26,7 @@ const _SG_EM_PARALLEL_PAIR_OPENING_KEYS = (:canonical, :rng)
 const _SG_POPULATION_KEYS = (:X, :vpar, :mu, :weight, :id, :tag, :q, :m)
 
 function _sg_checkpoint_schema(st)
+    st.weight_bath === nothing || return 27
     st.mirror isa _SlabGyroSpatialMirror && return 26
     _sg_signed_adiabatic(st) && return 22
     st.flr === nothing || return 21
@@ -60,6 +62,19 @@ function _sg_checkpoint_schema(st)
     return st.pitch === nothing ? 1 : 2
 end
 
+function _sg_weight_configuration(row::_SlabGyroWeightRow)
+    return (
+        rate = row.rate,
+        temperature = row.temperature,
+        drift = row.drift,
+        quantum = row.quantum,
+        total_quanta = row.quanta,
+        phase_volumes = copy(row.volume),
+        ids = copy(row.ids),
+    )
+end
+_sg_weight_configuration(::Nothing) = nothing
+
 function _sg_configuration(st)
     baseline = (
         dimension = 3,
@@ -89,6 +104,17 @@ function _sg_configuration(st)
         field_norm = :normalized_modal_component_max,
         fixed_invariants = :particle_counts_charge_mass_mu_fullf_weight,
     )
+    if st.weight_bath !== nothing
+        baseline = merge(
+            baseline,
+            (
+                fixed_invariants = :particle_counts_charge_mass_mu_species_number,
+                integrator_policy = :collective_rk4_then_full_f_weight_relaxation,
+                weight_policy = :normalized_maxwellian_quadrature_exact_prefix_quantum_v1,
+                weight_bath = map(_sg_weight_configuration, st.weight_bath.rows),
+            ),
+        )
+    end
     if st.mirror isa _SlabGyroSpatialMirror
         baseline = merge(
             baseline,
@@ -313,6 +339,29 @@ function _sg_checkpoint_keys(s, expected)
         throw(ArgumentError("gyrokinetic checkpoint fields/schema do not match"))
     return nothing
 end
+function _sg_checkpoint_weights(st, weights::Vector, k)
+    bath = st.weight_bath
+    row = bath === nothing ? nothing : bath.rows[k]
+    if row === nothing
+        isequal(weights, st._weight[k]) ||
+            throw(ArgumentError("gyrokinetic checkpoint fixed marker weights differ"))
+    else
+        length(weights) == st._counts[k] && all(isfinite, weights) ||
+            throw(ArgumentError("gyrokinetic checkpoint weight row is invalid"))
+        unit = _exact_rational(row.quantum)
+        remaining = row.quanta
+        for w in weights
+            quanta = _sg_weight_quanta(w, unit)
+            quanta <= remaining ||
+                throw(ArgumentError("gyrokinetic checkpoint exceeds its exact species number"))
+            remaining -= quanta
+        end
+        iszero(remaining) ||
+            throw(ArgumentError("gyrokinetic checkpoint exact species number differs"))
+    end
+    return nothing
+end
+
 function _sg_checkpoint_population(s, st::SlabGyrokineticPIC{T}, k) where {T}
     _sg_checkpoint_keys(s, _SG_POPULATION_KEYS)
     s.X isa NTuple{3,Vector{T}} &&
@@ -331,9 +380,13 @@ function _sg_checkpoint_population(s, st::SlabGyrokineticPIC{T}, k) where {T}
         (
             (_sg_collision(st) !== nothing && !_sg_parallel_em_pairs(st.pair)) ||
             isequal(p.mu, st._mu[k])
-        ) &&
-        isequal(p.weight, st._weight[k]) ||
+        ) ||
         throw(ArgumentError("gyrokinetic checkpoint fixed population inventory/mu differs"))
+    _sg_checkpoint_weights(st, p.weight, k)
+    if st.weight_bath !== nothing && st.weight_bath.rows[k] !== nothing
+        isequal(p.id, st.weight_bath.rows[k].ids) ||
+            throw(ArgumentError("gyrokinetic checkpoint marker IDs differ from its bath quadrature"))
+    end
     for d = 1:3, x in p.X[d]
         0 <= x < st.g.L[d] || throw(
             ArgumentError(
@@ -386,6 +439,9 @@ function _sg_checkpoint_configuration(s, st)
     end
     if haskey(s, :pair_opening)
         physical = merge(physical, (pair_opening = s.pair_opening,))
+    end
+    if haskey(s, :weight_history)
+        physical = merge(physical, (weight_history = s.weight_history,))
     end
     return _validate_checkpoint_configuration(physical, st, s.configuration)
 end
@@ -705,12 +761,44 @@ function _sg_em_pair_replay!(st::SlabGyrokineticPIC{T}, pair, s, populations) wh
     return nothing
 end
 
+function _sg_weight_checkpoint_arrays(st::SlabGyrokineticPIC{T}, history, step) where {T}
+    _sg_checkpoint_keys(history, (:opening, :prior, :last, :total))
+    for transfer in (history.prior, history.last, history.total)
+        transfer isa _SlabGyroWeightTransfer && all(q -> denominator(q) > 0, transfer) ||
+            throw(ArgumentError("gyrokinetic checkpoint weight bath transfer is invalid"))
+    end
+    isequal(_sg_add_weight_transfer(history.prior, history.last), history.total) ||
+        throw(ArgumentError("gyrokinetic checkpoint weight bath transfer does not reconcile"))
+    zero_transfer = _sg_zero_weight_transfer()
+    if iszero(step)
+        history.opening === nothing && isequal(history.prior, zero_transfer) &&
+            isequal(history.last, zero_transfer) ||
+            throw(ArgumentError("gyrokinetic initial weight bath cannot contain completed work"))
+        return ()
+    end
+    step == 1 && !isequal(history.prior, zero_transfer) &&
+        throw(ArgumentError("gyrokinetic first weight bath step cannot contain prior work"))
+    opening = history.opening
+    _sg_checkpoint_keys(opening, (:weights, :phi))
+    opening.weights isa Vector{Vector{T}} &&
+        length(opening.weights) == length(st.owners) &&
+        opening.phi isa Array{T,3} && size(opening.phi) == st.g.n &&
+        all(isfinite, opening.phi) ||
+        throw(ArgumentError("gyrokinetic checkpoint weight bath opening layout differs"))
+    for (k, weights) in enumerate(opening.weights)
+        _sg_checkpoint_weights(st, weights, k)
+    end
+    return (opening.weights, opening.weights..., opening.phi)
+end
+
 function _sg_checkpoint_admission(s, st::SlabGyrokineticPIC{T}) where {T}
     _sg_bind(st, st.owners; values = false)
     active = st.pitch !== nothing
     em = st.electromagnetic
     pair = st.pair
-    keys = if pair !== nothing
+    keys = if st.weight_bath !== nothing
+        _SG_WEIGHT_CHECKPOINT_KEYS
+    elseif pair !== nothing
         pair.opening === nothing ? _SG_PAIR_CHECKPOINT_KEYS : _SG_EM_PAIR_CHECKPOINT_KEYS
     elseif em !== nothing
         _SG_EM_CHECKPOINT_KEYS
@@ -748,6 +836,9 @@ function _sg_checkpoint_admission(s, st::SlabGyrokineticPIC{T}) where {T}
         ArgumentError("gyrokinetic checkpoint fields must be finite matching ordinary Arrays"),
     )
     arrays = Any[s.populations, s.rho_gc, s.phi, s.configuration.phases]
+    if st.weight_bath !== nothing
+        append!(arrays, _sg_weight_checkpoint_arrays(st, s.weight_history, s.step))
+    end
     em === nothing || append!(arrays, _sg_em_checkpoint_arrays(st, s.electromagnetic))
     if pair !== nothing && pair.opening !== nothing
         append!(arrays, _sg_em_pair_checkpoint_arrays(st, pair, s))
@@ -780,6 +871,33 @@ function _sg_checkpoint_admission(s, st::SlabGyrokineticPIC{T}) where {T}
     return populations
 end
 
+function _sg_weight_checkpoint_replay!(st::SlabGyrokineticPIC{T}, s, populations) where {T}
+    iszero(s.step) && return nothing
+    w, history = st.work, s.weight_history
+    opening = history.opening
+    transfer, changed = _sg_weight_candidate!(st, w.endpoint, opening.weights, s.last_dt)
+    all(k -> isequal(st.weight_bath.candidate[k], populations[k].weight), eachindex(populations)) ||
+        throw(ArgumentError("gyrokinetic checkpoint weights differ from latest bath replay"))
+    if changed
+        after = sum(_sg_field_energy(st, one(T)))
+        _sg_deposit_exact!(st, w.endpoint, st._radius, st._mu, false, opening.weights)
+        copyto!(w.phi, opening.phi)
+        source_scale = _sg_fft!(w.source, w.rho, st.g, st._gain)
+        phi_scale = _sg_fft!(w.phihat, w.phi, st.g, one(T))
+        _sg_field_receipt(st, source_scale, phi_scale)
+        before = sum(_sg_field_energy(st, one(T)))
+        transfer = merge(transfer, (field_energy = after - before,))
+        copyto!(w.rho, s.rho_gc)
+        copyto!(w.phi, s.phi)
+    else
+        isequal(opening.phi, s.phi) ||
+            throw(ArgumentError("gyrokinetic unchanged weight bath must retain its opening field"))
+    end
+    isequal(transfer, history.last) ||
+        throw(ArgumentError("gyrokinetic checkpoint latest weight bath work differs from replay"))
+    return nothing
+end
+
 function _sg_checkpoint_data(s, st::SlabGyrokineticPIC{T}) where {T}
     populations = _sg_checkpoint_admission(s, st)
     em, pair = st.electromagnetic, st.pair
@@ -789,7 +907,12 @@ function _sg_checkpoint_data(s, st::SlabGyrokineticPIC{T}) where {T}
         _sg_em_pair_replay!(st, pair, s, populations)
     end
     _sg_copy!(st.work.endpoint, populations)
-    _sg_deposit!(st, st.work.endpoint, radii, moments)
+    if st.weight_bath === nothing
+        _sg_deposit!(st, st.work.endpoint, radii, moments)
+    else
+        weights = map(p -> p.weight, populations)
+        _sg_deposit_exact!(st, st.work.endpoint, radii, moments, false, weights)
+    end
     if pair !== nothing && _sg_parallel_em_pairs(pair)
         _sg_em_parallel_pair_replay!(st, pair, s, populations)
     end
@@ -800,15 +923,16 @@ function _sg_checkpoint_data(s, st::SlabGyrokineticPIC{T}) where {T}
     source_scale = _sg_fft!(st.work.source, s.rho_gc, st.g, st._gain)
     phi_scale = _sg_fft!(st.work.phihat, s.phi, st.g, one(T))
     field = _sg_field_receipt(st, source_scale, phi_scale)
-    if st.mirror isa _SlabGyroSpatialMirror
+    if st.mirror isa _SlabGyroSpatialMirror || st.weight_bath !== nothing
         # The finite-difference residual, gauge and charge defect depend only
         # on the original nodal values, unlike the displayed FFT witnesses.
         saved = s.last_report
         receipt = (field.residual, field.gauge, field.charge_defect)
         isequal(receipt, (saved.residual, saved.gauge, saved.charge_defect)) ||
-            throw(ArgumentError("gyrokinetic transverse shear field receipt differs from replay"))
+            throw(ArgumentError("gyrokinetic local field receipt differs from replay"))
     end
     em === nothing || _sg_em_checkpoint_replay!(st, s, populations)
+    st.weight_bath === nothing || _sg_weight_checkpoint_replay!(st, s, populations)
     return populations
 end
 function _validate_checkpoint_state(s, st::SlabGyrokineticPIC)
@@ -843,6 +967,21 @@ function _checkpoint_state(st::SlabGyrokineticPIC, populations::AbstractVector)
         last_dt = st.last_dt,
         last_report = st.last_report,
     )
+    if st.weight_bath !== nothing
+        bath = st.weight_bath
+        opening = if iszero(st.step)
+            nothing
+        else
+            (weights = map(copy, bath.previous), phi = copy(bath.previous_phi))
+        end
+        history = (
+            opening = opening,
+            prior = deepcopy(bath.prior),
+            last = deepcopy(bath.last),
+            total = _sg_add_weight_transfer(bath.prior, bath.last),
+        )
+        saved = merge(saved, (weight_history = history,))
+    end
     if st.pair !== nothing
         saved = merge(
             saved,
@@ -901,6 +1040,19 @@ function _restore_checkpoint_state!(
     _sg_checkpoint_admission(s, st)
     saved = deepcopy(s)
     incoming = _sg_checkpoint_data(saved, st)
+    weight_candidate = if st.weight_bath === nothing
+        nothing
+    else
+        history = saved.weight_history
+        opening = history.opening
+        (
+            weights = map(p -> p.weight, incoming),
+            previous = opening === nothing ? nothing : opening.weights,
+            previous_phi = opening === nothing ? nothing : opening.phi,
+            prior = history.prior,
+            last = history.last,
+        )
+    end
     em = st.electromagnetic
     if em === nothing
         # Electrostatic field replay leaves the admitted endpoint intact.
@@ -928,7 +1080,9 @@ function _restore_checkpoint_state!(
     end
     for k in eachindex(st.owners), i in eachindex(st.owners[k].weight)
         @inbounds st.owners[k].mu[i] = incoming[k].mu[i]
-        @inbounds st.owners[k].weight[i] = incoming[k].weight[i]
+        if st.weight_bath === nothing
+            @inbounds st.owners[k].weight[i] = incoming[k].weight[i]
+        end
         @inbounds st.owners[k].id[i] = incoming[k].id[i]
         @inbounds st.owners[k].tag[i] = incoming[k].tag[i]
     end
@@ -943,6 +1097,7 @@ function _restore_checkpoint_state!(
         saved.last_report;
         em_report,
         em_energy,
+        weight_candidate,
     )
 end
 

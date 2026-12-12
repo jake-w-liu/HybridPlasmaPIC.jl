@@ -4,8 +4,8 @@
 self-consistent potential in a 3D periodic Cartesian box. It is serial CPU only.
 Options add static mirror guide fields, local perpendicular and Maxwellian
 finite-Larmor-radius polarization, kinetic electrons, a reduced
-electromagnetic slab with parallel vector potential, pitch-angle scattering
-and several gyrocentre pair-collision laws. Toroidal geometry, nonlinear polarization, AMR, MPI and device execution
+electromagnetic slab with parallel vector potential, pitch-angle scattering,
+gyrocentre pair collisions and a number-preserving full-f weight bath. Toroidal geometry, nonlinear polarization, AMR, MPI and device execution
 are not supported.
 
 `GyrocentreSet{T}(N; q, m)` holds fields `X` (three vectors), `vpar`, `mu`
@@ -304,6 +304,71 @@ all three axes. Both work with planar and full-vector mirrors and with pitch
 diffusion. The vacuum energy is reported as `energy.vacuum_electric`. Small
 permittivity makes parallel modes stiff for explicit RK4. A constrained
 quasineutral kinetic limit is not implemented.
+
+## Evolving full-f weights
+
+`weight_bath` enables homogeneous Maxwellian relaxation on the current
+gyrocentre support. It requires exactly neutral kinetic species with positive
+`permittivity`, a constant guide, `polarization=:local_perpendicular`, and
+collisionless electrostatic evolution.
+
+Supply one tuple or vector entry per population. Use `nothing` for a passive
+row and a named tuple `(rate, temperature, drift, quantum, phase_volumes)` for
+an active one. The rate is in inverse time, temperature is an energy, and
+drift is a parallel velocity. The positive `phase_volumes` are quadrature
+measures in gyrocentre phase space tied to the original marker ID and row
+order. A common factor in these volumes cancels in the normalization.
+
+```julia
+bath = (
+    (rate=0.2, temperature=0.1, drift=0.0, quantum=2.0^-20,
+     phase_volumes=ones(length(ions.weight))),
+    nothing,
+)
+simulation = SlabGyrokineticPIC(g, [ions, electrons]; B0=1,
+    permittivity=1, polarization=:local_perpendicular, weight_bath=bath)
+```
+
+At the end of the existing RK4 mover, hold the represented coordinates and
+velocities fixed. With species number `N`, quadrature volumes `Ωᵢ`, and
+reference drift `u`, define
+
+```
+Eᵢ = m*(vparᵢ-u)^2/2 + muᵢ*B0
+pᵢ = Ωᵢ*exp(-Eᵢ/temperature) / Σⱼ Ωⱼ*exp(-Eⱼ/temperature)
+dwᵢ/dt = rate*(N*pᵢ - wᵢ)
+```
+
+The exact frozen-support law over interval `h` blends the previous weights
+and `N*p` with relaxation fraction `-expm1(-rate*h)`. The source evaluates
+the represented thermal factors after subtracting the smallest `Eᵢ`.
+For shifted energies above 512 temperatures, eight equal exponential
+factors are multiplied as rationals before applying the phase volume.
+Terms beyond 4096 temperatures are treated as zero. For Float64 their
+total contribution is below `2^-3600` quanta even at the largest possible
+phase-volume ratio, row count and number of quanta. The prefix rule applies
+to these represented scores.
+It then rounds each successive cumulative weight to the nearest integer
+quantum. Differences of these nondecreasing cumulative counts are
+nonnegative and differ from their unquantized slot by at most one quantum.
+The final cumulative count is exactly the opening number. Active opening
+weights must be multiples of the represented power-of-two quantum, with a
+total quantum count up to `2^precision(T)` and finite total weight in grid
+precision. A quantum too coarse for the desired interval can leave small
+relaxation changes unresolved.
+
+After relaxation, an actual weight change triggers signed ring redeposition
+and another potential solve. The accepted state keeps the new weights,
+density and potential together. The diagnostics report the latest and
+cumulative signed changes of parallel kinetic energy, perpendicular kinetic
+energy, field energy and parallel momentum due to the bath. The field
+change uses the same polarization and vacuum quadratics as the ordinary
+diagnostics. Each species keeps its exact represented number and charge.
+This full-f model redistributes number among fixed markers. A reservoir
+can exchange energy and momentum, and its reference distribution is resolved
+only where the marker quadrature has support. The endpoint splitting has
+first-order source coupling. Delta-f, momentum-conserving self-collisions,
+marker creation, mirror guides and electromagnetic baths are separate work.
 
 ## Optional local Lorentz pitch diffusion
 
@@ -672,18 +737,26 @@ configuration:
 | 24 | Electromagnetic coupled finite-Larmor exchange between two populations |
 | 25 | Electromagnetic coupled finite-Larmor exchange with an ordered disjoint cross-channel table |
 | 26 | Collisionless kinetic electrostatics with transverse shear and local perpendicular polarization |
+| 27 | Number-preserving Maxwellian full-f weight bath with uniform kinetic electrostatics |
 
 A checkpoint stores every population, `phi`, `rho_gc`, the clock, last report
 and the fixed configuration (plus `A∥`, canonical velocities and receipts for
 electromagnetic runs, and the Xoshiro state and collision receipt for
 stochastic runs). The destination must match configuration, species order and
-fixed charges, masses and weights. Restore re-deposits charge, re-checks the
+fixed charges and masses. Ordinary models require matching fixed weights.
+Schema 27 matches the active species number, declared quantum and marker
+quadrature while restoring the individual evolved weights. Restore re-deposits charge, re-checks the
 saved fields against the same field, gauge and electron gates, and restores
 them verbatim. Electromagnetic pair schemas (16–18 and 23–25) replay the saved
 source from its opening state and verify the result. Schema 26 binds both
 longitudinal harmonics and the transverse shear, rebuilds finite rings and
 charge, and checks the saved exact nodal residual, gauge and charge-defect
-displays against replay. Stochastic restores require the same Julia version, word size, architecture and kernel.
+displays against replay. Schema 27 stores the latest opening weights and
+pre-relaxation potential and replays the weight transfer and signed work at
+the published coordinates. Opening and closing potentials are admitted
+against their respective deposits. For a fresh destination, supply any
+admitted active weights with the saved species totals and compatible marker
+IDs. Stochastic restores require the same Julia version, word size, architecture and kernel.
 Nothing is published until all checks pass.
 
 `archive_run(path, simulation, species; rng_seed)` uses the same payload in the
@@ -713,8 +786,10 @@ electromagnetic slab and the other pair laws have no focused physics tests yet
 schema 20 continuation checks. The transversely sheared guide needs
 independent x–z derivative and tensor references, finite-ring gather
 checks near both seams, step refinement and field/particle work checks,
-and schema 26 raw/archive continuation and admission checks. Maxwellian
-FLR awaits independent Bessel,
+and schema 26 raw/archive continuation and admission checks. The weight
+bath needs independent Maxwellian quadrature, quantum conservation and
+positivity, field and particle work, split refinement, and schema 27
+replay and rollback checks. Maxwellian FLR awaits independent Bessel,
 modal and energy references and schema 21 continuation checks. The coupled
 ring law still needs a direct unequal-row root reference, acceptance-rate and
 work-bound measurements in both precisions, and schema 23–25 raw/archive
