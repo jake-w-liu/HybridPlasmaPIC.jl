@@ -59,11 +59,16 @@ const _ImplicitHybridTransportReport{T} = NamedTuple{
     (:solver, :pressure, :joule_work),
     Tuple{ImplicitHybridSolveReport{T},_ImplicitHybridPressureReport{T},Rational{BigInt}},
 }
+const _ImplicitHybridHeatedReport{T} = NamedTuple{
+    (:solver, :pressure, :joule_work, :external_heat_work),
+    Tuple{ImplicitHybridSolveReport{T},_ImplicitHybridPressureReport{T},Rational{BigInt},Rational{BigInt}},
+}
 const _ImplicitHybridReport{T} = Union{
     Nothing,
     ImplicitHybridSolveReport{T},
     _ImplicitHybridEvolvingReport{T},
     _ImplicitHybridTransportReport{T},
+    _ImplicitHybridHeatedReport{T},
 }
 const _ImplicitHybridTransportClosure = Union{
     TransportElectrons,
@@ -72,6 +77,14 @@ const _ImplicitHybridTransportClosure = Union{
     _FluxLimitedTransportClosure,
 }
 const _ImplicitHybridPressureClosure = Union{EvolvingElectrons,_ImplicitHybridTransportClosure}
+
+struct _ImplicitHybridHeatSource{T}
+    power_density::T
+    envelope::Union{Nothing,_AntennaLinearEnvelope{Rational{BigInt}}}
+    schedule::Tuple
+end
+
+const _ImplicitHybridHeatPhase{T} = NamedTuple{(:elapsed, :opening_time),Tuple{Rational{BigInt},T}}
 
 "A bounded joint implicit solve failed before public state publication."
 struct ImplicitHybridConvergenceError{T} <: Exception
@@ -211,6 +224,7 @@ mutable struct _ImplicitHybridWorkspace{D,T}
     action::Vector{T}
     solver::Krylov.GmresWorkspace{T,T,Vector{T}}
     h::T
+    external_pressure_increment::Rational{BigInt}
     velocity_scale::T
     magnetic_scale::T
     pressure_scale::T
@@ -236,14 +250,18 @@ mutable struct ImplicitHybridStepper{D,T,G,M}
     const _population_counts::Vector{Int}
     const controls::_ImplicitHybridControls{T}
     const subcycles::Int
+    const external_heat::Union{Nothing,_ImplicitHybridHeatSource{T}}
     const work::_ImplicitHybridWorkspace{D,T}
     const initialized::Base.RefValue{Bool}
     const time::Base.RefValue{T}
     const step::Base.RefValue{Int}
     const last_dt::Base.RefValue{T}
+    heat_phase::Union{Nothing,_ImplicitHybridHeatPhase{T}}
     last_report::_ImplicitHybridReport{T}
     busy::Bool
 end
+
+include("implicit_hybrid_heating.jl")
 
 function _implicit_hybrid_mode(::Type{T}) where {T}
     T in (Float32, Float64) && Base.rounding(T) === RoundNearest && !Base.get_zero_subnormals() ||
@@ -334,14 +352,13 @@ end
 
 function _implicit_hybrid_configuration(st::ImplicitHybridStepper)
     configuration = _implicit_hybrid_midpoint_configuration(st)
-    st.subcycles == 1 && return configuration
-    return merge(
-        configuration,
-        (
-            quadrature_policy = :orbit_averaged_power_two_substep_midpoint_v1,
-            subcycles = st.subcycles,
-        ),
-    )
+    if st.subcycles != 1
+        configuration = merge(configuration, (
+            quadrature_policy = :orbit_averaged_power_two_substep_midpoint_v1, subcycles = st.subcycles,
+        ))
+    end
+    heat = st.external_heat
+    return heat === nothing ? configuration : merge(configuration, (external_heat = _implicit_hybrid_heat_configuration(heat),))
 end
 
 function _implicit_hybrid_midpoint_configuration(st::ImplicitHybridStepper{D,T}) where {D,T}
@@ -577,10 +594,12 @@ function _implicit_hybrid_validate_report(r, ::Type{T}, time, step, h) where {T}
 end
 
 _implicit_hybrid_joule_work(::_ImplicitHybridEvolvingReport) = zero(Rational{BigInt})
-_implicit_hybrid_joule_work(report::_ImplicitHybridTransportReport) = report.joule_work
+_implicit_hybrid_joule_work(report::Union{_ImplicitHybridTransportReport,_ImplicitHybridHeatedReport}) = report.joule_work
+_implicit_hybrid_heat_work(report) = zero(Rational{BigInt})
+_implicit_hybrid_heat_work(report::_ImplicitHybridHeatedReport) = report.external_heat_work
 
 function _implicit_hybrid_validate_report(
-    r::Union{_ImplicitHybridEvolvingReport{T},_ImplicitHybridTransportReport{T}},
+    r::Union{_ImplicitHybridEvolvingReport{T},_ImplicitHybridTransportReport{T},_ImplicitHybridHeatedReport{T}},
     ::Type{T},
     time,
     step,
@@ -589,6 +608,7 @@ function _implicit_hybrid_validate_report(
     _implicit_hybrid_validate_report(r.solver, T, time, step, h)
     p, Q = r.pressure, _exact_rational
     joule_work = _implicit_hybrid_joule_work(r)
+    heat_work = _implicit_hybrid_heat_work(r)
     exact = (
         p.exact_residual,
         p.delta_kinetic,
@@ -601,10 +621,11 @@ function _implicit_hybrid_validate_report(
         p.pressure_rate_work,
         p.pressure_residual_energy,
         joule_work,
+        heat_work,
         p.defects...,
         p.energy_change,
     )
-    all(x -> denominator(x) > 0, exact) && joule_work >= 0 ||
+    all(x -> denominator(x) > 0, exact) && min(joule_work, heat_work) >= 0 ||
         throw(ArgumentError("implicit hybrid pressure report exact values must be finite"))
     isfinite(p.residual) &&
         p.residual >= zero(T) &&
@@ -615,7 +636,7 @@ function _implicit_hybrid_validate_report(
         0 <= p.exact_residual <= Q(r.solver.tolerance) &&
         isequal(p.residual, _from_exact(T, p.exact_residual)) ||
         throw(ArgumentError("implicit hybrid pressure report residual policy differs"))
-    p.delta_electron - p.pressure_rate_work == p.pressure_residual_energy &&
+    p.delta_electron - p.pressure_rate_work - heat_work == p.pressure_residual_energy &&
         p.defects == (
             p.delta_kinetic - p.particle_work,
             p.particle_work - p.ion_current_work,
@@ -624,11 +645,16 @@ function _implicit_hybrid_validate_report(
             p.pressure_residual_energy,
             p.pressure_rate_work + p.pressure_work - joule_work,
         ) &&
-        p.energy_change ==
-        p.delta_kinetic + p.delta_magnetic + p.delta_electron ==
-        sum(p.defects) &&
+        p.energy_change == p.delta_kinetic + p.delta_magnetic + p.delta_electron &&
+        p.energy_change == sum(p.defects) + heat_work &&
         isequal(r.solver.pressure_work, _from_exact(T, p.pressure_work)) ||
         throw(ArgumentError("implicit hybrid complete pressure work identities differ"))
+    if r isa _ImplicitHybridHeatedReport && r.solver.free_energy_defect !== nothing
+        expected = Q(r.solver.electron_free_energy_after) - Q(r.solver.electron_free_energy_before) +
+                   p.pressure_work - joule_work - heat_work
+        isequal(r.solver.free_energy_defect, _from_exact(T, expected)) ||
+            throw(ArgumentError("implicit hybrid externally heated electron work differs"))
+    end
     return nothing
 end
 
@@ -636,7 +662,11 @@ function _implicit_hybrid_report_policy(st::ImplicitHybridStepper{D,T}, r) where
     r === nothing && return nothing
     solver = if st.model.closure isa _ImplicitHybridPressureClosure
         # Narrow with literal types so the field access below is inferable.
-        pressure_report = if st.model.closure isa _ImplicitHybridTransportClosure
+        pressure_report = if st.external_heat !== nothing
+            r isa _ImplicitHybridHeatedReport{T} ||
+                throw(ArgumentError("implicit hybrid heated report/model policy differs"))
+            r::_ImplicitHybridHeatedReport{T}
+        elseif st.model.closure isa _ImplicitHybridTransportClosure
             r isa _ImplicitHybridTransportReport{T} ||
                 throw(ArgumentError("implicit hybrid evolving report/model policy differs"))
             r::_ImplicitHybridTransportReport{T}
@@ -894,6 +924,11 @@ function _implicit_hybrid_storage(st::ImplicitHybridStepper{D,T}) where {D,T}
         g.sbuf,
     )
     metadata = (g.midx..., g.kfull..., g.ik..., g.kvec...)
+    heat_arrays = _implicit_hybrid_heat_arrays(st.external_heat)
+    for i in eachindex(heat_arrays), j = 1:(i-1)
+        _particle_arrays_mightalias(heat_arrays[i], heat_arrays[j]) &&
+            throw(ArgumentError("implicit hybrid electron heat schedule storage overlaps"))
+    end
     for i in eachindex(arrays)
         for j = 1:(i-1)
             _particle_arrays_mightalias(arrays[i], arrays[j]) && throw(
@@ -903,6 +938,10 @@ function _implicit_hybrid_storage(st::ImplicitHybridStepper{D,T}) where {D,T}
         for a in metadata
             _particle_arrays_mightalias(arrays[i], a) &&
                 throw(ArgumentError("implicit hybrid writers must not alias Fourier metadata"))
+        end
+        for a in heat_arrays
+            _particle_arrays_mightalias(arrays[i], a) &&
+                throw(ArgumentError("implicit hybrid writers must not alias electron heat schedule storage"))
         end
     end
     return nothing
@@ -962,6 +1001,7 @@ function _implicit_hybrid_boundary(st::ImplicitHybridStepper{D,T}) where {D,T}
         st.last_report,
     )
     _implicit_hybrid_report_policy(st, st.last_report)
+    _implicit_hybrid_validate_heat_phase(st, st.heat_phase, st.time[], st.step[], st.last_dt[], st.last_report)
     nf = _implicit_hybrid_model(st.model, T)
     all(a -> all(isfinite, a), _implicit_hybrid_field_arrays(st.fields)) &&
         all(n -> n >= nf, st.fields.n) &&
@@ -1080,6 +1120,7 @@ function _implicit_hybrid_workspace(
             right_preconditioned = preconditioner !== :identity,
         ),
         zero(T),
+        zero(Rational{BigInt}),
         one(T),
         one(T),
         one(T),
@@ -1138,7 +1179,8 @@ end
 """
     ImplicitHybridStepper(g, model, CIC(), species; nonlinear_rtol=sqrt(eps(T)),
         nonlinear_atol=64eps(T), max_newton=20, max_linear=200, memory=20,
-        max_backtrack=12, max_jv_shrink=8, preconditioner=:identity, subcycles=1)
+        max_backtrack=12, max_jv_shrink=8, preconditioner=:identity, subcycles=1,
+        electron_heat_power_density=nothing, electron_heat_envelope=nothing)
 
 Allocate a synchronous periodic CPU Float32/64 massless hybrid with
 isothermal or independently evolving scalar electron pressure. Use
@@ -1161,6 +1203,8 @@ With the default `subcycles=1` the particle path uses a single lifted midpoint
 for deposition and gathering. A power-of-two `subcycles=N > 1` instead solves N
 chained Boris substeps of duration `dt/N` per particle inside the same joint
 solve; Ohm, Faraday and pressure use the orbit-averaged midpoint moments.
+An evolving closure also accepts a uniform `electron_heat_power_density`
+and optional nonnegative piecewise-linear `electron_heat_envelope`.
 See `docs/IMPLICIT_HYBRID.md` for the represented residual and work limitations.
 """
 function ImplicitHybridStepper(
@@ -1177,6 +1221,8 @@ function ImplicitHybridStepper(
     max_jv_shrink = 8,
     preconditioner = :identity,
     subcycles = 1,
+    electron_heat_power_density = nothing,
+    electron_heat_envelope = nothing,
 ) where {D,T}
     _implicit_hybrid_mode(T)
     preconditioner isa Symbol &&
@@ -1186,6 +1232,7 @@ function ImplicitHybridStepper(
     N > 1 || !(preconditioner in (:boris_chain, :hall_advection_chain)) ||
         throw(ArgumentError("implicit hybrid Boris-chain preconditioning requires subcycles > 1"))
     _implicit_hybrid_model(model, T)
+    heat = _implicit_hybrid_heat_source(T, model.closure, electron_heat_power_density, electron_heat_envelope)
     species isa Vector{<:ParticleSet{D,T}} &&
         all(ps -> ps isa _ElectrostaticHostParticle{D,T}, species) || throw(
         ArgumentError(
@@ -1214,6 +1261,7 @@ function ImplicitHybridStepper(
         Int[length(ps.weight) for ps in owners],
         controls,
         N,
+        heat,
         _implicit_hybrid_workspace(
             g,
             Base.checked_mul(total, N),
@@ -1228,6 +1276,7 @@ function ImplicitHybridStepper(
         Ref(zero(T)),
         Ref(0),
         Ref(zero(T)),
+        _implicit_hybrid_initial_heat(heat, T),
         nothing,
         false,
     )
@@ -1551,9 +1600,12 @@ function _implicit_hybrid_residual!(
     if pressure
         pmax = zero(T)
         exactmax = zero(Rational{BigInt})
+        increment = w.external_pressure_increment
+        heated = !iszero(increment)
         for I in eachindex(w.old.pe)
             i += 1
-            exact = (Q(z[i]) - Q(w.old.pe[I]) - Qh * Q(w.pressure_rate[I])) / Qpscale
+            change = Q(z[i]) - Q(w.old.pe[I]) - Qh * Q(w.pressure_rate[I])
+            exact = (heated ? change - increment : change) / Qpscale
             value = _from_exact(T, exact)
             isfinite(value) || throw(_ImplicitHybridTrialError(:residual_range))
             out[i] = value
@@ -1724,6 +1776,7 @@ function _implicit_hybrid_stage!(st::ImplicitHybridStepper{D,T}, species, h::T) 
     w = st.work
     _copy_hybrid_fields!(w.old, st.fields)
     w.h = h
+    w.external_pressure_increment = zero(Rational{BigInt})
     w.velocity_scale = one(T)
     w.magnetic_scale = one(T)
     w.pressure_scale = one(T)
@@ -1824,6 +1877,7 @@ function _implicit_hybrid_pressure_report(
     st::ImplicitHybridStepper{D,T},
     pressure_work,
     joule_work,
+    heat_work,
 ) where {D,T}
     w, Q = st.work, _exact_rational
     volume, h = prod(Q.(st.g.dx)), Q(w.h)
@@ -1855,7 +1909,7 @@ function _implicit_hybrid_pressure_report(
         end
         base += 3N * n
     end
-    ion_work = current_work = rate_work = residual_energy = zero(Rational{BigInt})
+    ion_work = current_work = rate_work = zero(Rational{BigInt})
     for I in eachindex(w.old.pe)
         for c = 1:3
             electric = Q(ion_electric[c][I])
@@ -1863,10 +1917,8 @@ function _implicit_hybrid_pressure_report(
             current_work += h * volume * Q(w.midpoint.J[c][I]) * electric
         end
         rate_work += h * volume * Q(w.pressure_rate[I]) / denominator
-        residual_energy +=
-            volume * (Q(w.endpoint.pe[I]) - Q(w.old.pe[I]) - h * Q(w.pressure_rate[I])) /
-            denominator
     end
+    residual_energy = delta_electron - rate_work - heat_work
     # Faraday uses the complete field before Ohmic field publication rounding.
     current_work += joule_work
     defects = (
@@ -1938,8 +1990,9 @@ function _implicit_hybrid_report(st::ImplicitHybridStepper{D,T}, time::T, step::
     joule_work =
         w.ion_electric === nothing ? zero(Rational{BigInt}) :
         Q(w.h) * volume * Q(T(st.model.η)) * _field_square_sum_exact(w.midpoint.J)
+    heat_work = _implicit_hybrid_staged_heat_work(st)
     defect =
-        finite_energy ? _from_exact(T, Q(after) - Q(before) + pressure_work_exact - joule_work) :
+        finite_energy ? _from_exact(T, Q(after) - Q(before) + pressure_work_exact - joule_work - heat_work) :
         nothing
     report = ImplicitHybridSolveReport{T}(
         step,
@@ -1965,9 +2018,13 @@ function _implicit_hybrid_report(st::ImplicitHybridStepper{D,T}, time::T, step::
     if pressure
         report = (
             solver = report,
-            pressure = _implicit_hybrid_pressure_report(st, pressure_work_exact, joule_work),
+            pressure = _implicit_hybrid_pressure_report(st, pressure_work_exact, joule_work, heat_work),
         )
-        transport && (report = merge(report, (; joule_work)))
+        if st.external_heat !== nothing
+            report = merge(report, (; joule_work, external_heat_work = heat_work))
+        elseif transport
+            report = merge(report, (; joule_work))
+        end
     end
     _implicit_hybrid_validate_report(report, T, time, step, w.h)
     _implicit_hybrid_report_policy(st, report)
@@ -1992,6 +2049,7 @@ function _implicit_hybrid_commit!(
     step::Int,
     last_dt::T,
     report::_ImplicitHybridReport{T},
+    heat_phase::Union{Nothing,_ImplicitHybridHeatPhase{T}},
 ) where {D,T}
     # Every leaf/type/count and field shape has already passed preparation.
     # Preserve public ParticleSet identities and field-array identities.
@@ -2008,6 +2066,7 @@ function _implicit_hybrid_commit!(
     st.step[] = step
     st.last_dt[] = last_dt
     st.last_report = report
+    st.heat_phase = heat_phase
     return st
 end
 
@@ -2060,6 +2119,7 @@ function init!(st::ImplicitHybridStepper{D,T}, species::AbstractVector) where {D
             0,
             zero(T),
             nothing,
+            _implicit_hybrid_initial_heat(st.external_heat, T),
         )
     finally
         st.busy = false
@@ -2096,6 +2156,7 @@ function step!(st::ImplicitHybridStepper{D,T}, species::AbstractVector, dt::Real
             throw(ArgumentError("implicit hybrid clock must advance at stored precision"))
         _implicit_hybrid_substep_duration(st, h)
         _implicit_hybrid_stage!(st, species, h)
+        heat_phase = _implicit_hybrid_stage_heat!(st, h)
         _implicit_hybrid_solve!(st)
         report = try
             _implicit_hybrid_endpoint!(st)
@@ -2110,6 +2171,7 @@ function step!(st::ImplicitHybridStepper{D,T}, species::AbstractVector, dt::Real
                 ),
             )
         end
+        _implicit_hybrid_validate_heat_phase(st, heat_phase, time, count, h, report)
         prepared, counts = _implicit_hybrid_replacements(st.work.endpoint_species)
         return _implicit_hybrid_commit!(
             st,
@@ -2121,6 +2183,7 @@ function step!(st::ImplicitHybridStepper{D,T}, species::AbstractVector, dt::Real
             count,
             h,
             report,
+            heat_phase,
         )
     finally
         st.busy = false
@@ -2257,7 +2320,7 @@ function implicit_hybrid_diagnostics(st::ImplicitHybridStepper, species = st.own
     try
         _implicit_hybrid_binding(st, species)
         _implicit_hybrid_boundary(st)
-        return (
+        result = (
             time = st.time[],
             step = st.step[],
             last_dt = st.last_dt[],
@@ -2275,6 +2338,8 @@ function implicit_hybrid_diagnostics(st::ImplicitHybridStepper, species = st.own
             momentum = momentum_budget(species, st.fields.B, st.g),
             last_solve = st.last_report,
         )
+        source = st.external_heat
+        return source === nothing ? result : merge(result, (external_heat = _implicit_hybrid_heat_diagnostics(st, source),))
     finally
         st.busy = false
     end

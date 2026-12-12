@@ -40,7 +40,8 @@ d = implicit_hybrid_diagnostics(st, species)
   `ηH = de2 = 0`.
 - The density floor `nfloor` must stay positive at grid precision.
 
-Sources, collisions, device and distributed execution are not supported.
+Evolving pressure closures support [prescribed uniform electron heating](#prescribed-electron-heating).
+This stepper runs on the serial CPU with mobile collisionless ions.
 
 The normalization is the hybrid ion/Alfvén convention:
 `n = sum(q_s*n_s)`, `ui = sum(q_s*n_s*u_s)/n`, `J = curl(B)`, and
@@ -175,6 +176,49 @@ magnetic row curls the ideal field plus `η*Jmid`; the pressure row adds
 convention. The report adds `joule_work = h*V*η*sum(abs2, Jmid)`; the fourth
 defect becomes `Wi-WJ-P+joule_work` and the sixth `H+P-joule_work`, keeping
 the exact total.
+
+### Prescribed electron heating
+
+```julia
+st = ImplicitHybridStepper(g, model, CIC(), species;
+    electron_heat_power_density = 0.02,
+    electron_heat_envelope = (times = (0.0, 1.0, 2.0), gains = (0.0, 1.0, 0.0)))
+```
+
+With any evolving pressure closure, `electron_heat_power_density` is a
+uniform nonnegative energy per unit physical volume and simulation time.
+Omit the envelope for constant power. An envelope is piecewise linear with
+nonnegative gains and strictly increasing nonnegative times. Power and knots
+round to grid precision, and nonzero settings must survive conversion. The
+gain is zero outside the knot interval. Zero power uses the source-free
+policy. The source supplies energy to the electron pressure equation.
+
+Let `s` be the exact sum of the represented durations of accepted steps.
+The next interval uses the following exact dose.
+
+```text
+A     = ∫ from s to s+Q(h) of gain(t) dt
+Δpe   = (gamma-1)*power_density*A
+Wheat = Ncells*V*power_density*A
+Gp    = RN_T((Q(p1)-Q(p0)-Q(h)*Q(Fp)-Δpe)/Q(Sp))
+```
+
+The dose is fixed for all residual evaluations in that interval, including
+Newton probes, backtracking and the final pressure check. The intrinsic rate
+`Fp` retains advection, compression, and any enabled Joule and conduction
+terms. Independent particle subcycles share the one pressure dose over `h`.
+If the intrinsic rate vanishes, uniform pressure rises by `Δpe` up to the
+represented solve tolerance. A rejected solve leaves the heat phase and
+budget at the last accepted state.
+
+The heated report adds `external_heat_work = Wheat` and records `joule_work`
+for all heated closures, with zero Joule work in the adiabatic closure.
+The pressure residual energy is `R = deltaUe - H - Wheat`, where `H` is the
+represented intrinsic pressure-rate work. The six signed pressure defects
+sum to `deltaK + deltaB + deltaUe - Wheat`. The diagnostics expose the exact
+elapsed clock, most recent heat supply and cumulative heat supply under
+`external_heat`. Spatial heating profiles and finite source reservoirs are
+outside this policy.
 
 ### Electron heat conduction
 
@@ -352,9 +396,10 @@ scales, iteration counts, endpoint electron free energies and:
 ```text
 pressure_work      = RN_T(-h * sum(ue·gradp_mid) * cell_volume)
 continuity_defect  = RN_T(maxabs(Q(n1) - Q(n0) + Q(h)*Q(div(Mbar))))
-free_energy_defect = RN_T(Q(F1_T) - Q(F0_T) + pressure_work_exact - joule_work)
+free_energy_defect = RN_T(Q(F1_T) - Q(F0_T) + pressure_work_exact - joule_work - external_heat_work)
 ```
 
+Runs without prescribed heat use zero for `external_heat_work` in this formula.
 If either endpoint free energy is infinite, the report records
 `:unresolved_free_energy_range` and `free_energy_defect = nothing`. These are
 represented diagnostics, not an exact electron-work theorem; for evolving runs
@@ -396,6 +441,12 @@ tags; evolving schemas also bind the original gamma type and exact value.
 Unknown keys or mismatched policy are rejected. The family has no RNG; the
 archive seed is provenance only.
 
+Prescribed heat adds 42 to the otherwise applicable schema and appends the
+`heat_phase` record. The configuration binds the represented power and
+schedule. Restore checks the exact source clock against the published
+opening and closing clocks and re-integrates the latest heat dose against
+the stored report. The phase supplies the next exact integration start.
+
 Only initialized states can be saved. Particles and every public field array
 are stored verbatim. Restore requires the same species count, order and q/m
 (particle counts may change), validates the incoming state, and publishes it
@@ -431,3 +482,6 @@ field-aligned conduction, the first checks are isotropic reduction,
 oblique and Nyquist decay, zero-direction rejection and raw/archive replay.
 Limited heat also needs a midpoint cap and Spitzer reference, cold-state
 admission, preconditioner and continuation checks for schemas 35–42.
+Prescribed heat needs constant and knot-crossing dose checks, zero-power and
+zero-exposure comparisons, cold and warm pressure solves, and raw and archive
+continuation with variable steps.

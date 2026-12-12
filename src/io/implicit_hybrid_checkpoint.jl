@@ -42,6 +42,11 @@ end
 # 27–29 at a single midpoint, 30–32 for subcycles and 33/34 for the two chains.
 # Spectral flux-limited conduction follows the same layout at offset +8.
 function _implicit_hybrid_checkpoint_schema(st::ImplicitHybridStepper)
+    schema = _implicit_hybrid_base_checkpoint_schema(st)
+    return st.external_heat === nothing ? schema : schema + 42
+end
+
+function _implicit_hybrid_base_checkpoint_schema(st::ImplicitHybridStepper)
     closure = st.model.closure
     if closure isa Union{FieldAlignedConductingElectrons,_FluxLimitedTransportClosure}
         offset = closure isa _FluxLimitedTransportClosure ? 8 : 0
@@ -92,6 +97,7 @@ function _checkpoint_state(st::ImplicitHybridStepper, species::AbstractVector)
         last_dt = st.last_dt[],
         last_report = st.last_report,
     )
+    st.external_heat === nothing || (state = merge(state, (heat_phase = st.heat_phase,)))
     # The evolving receipt is a known exact numeric record, validated by its
     # report owner. It is not opaque configuration or retained storage metadata.
     metadata =
@@ -105,7 +111,9 @@ end
 
 function _validate_checkpoint_state(s, st::ImplicitHybridStepper{D,T}) where {D,T}
     _implicit_hybrid_binding(st, st.owners; values = false, counts = false)
-    _implicit_hybrid_checkpoint_keys(s, _IMPLICIT_HYBRID_CHECKPOINT_FIELDS)
+    expected = st.external_heat === nothing ? _IMPLICIT_HYBRID_CHECKPOINT_FIELDS :
+               (_IMPLICIT_HYBRID_CHECKPOINT_FIELDS..., :heat_phase)
+    _implicit_hybrid_checkpoint_keys(s, expected)
     s.integrator === :implicit_hybrid_midpoint &&
         s.schema === _implicit_hybrid_checkpoint_schema(st) &&
         s.phase === :synchronous_integer &&
@@ -121,6 +129,7 @@ function _validate_checkpoint_state(s, st::ImplicitHybridStepper{D,T}) where {D,
     s.time isa T && s.step isa Int && s.last_dt isa T ||
         throw(ArgumentError("implicit hybrid checkpoint clock/history types differ"))
     _implicit_hybrid_checkpoint_report(s.last_report, st, s.time, s.step, s.last_dt)
+    _implicit_hybrid_validate_heat_phase(st, get(s, :heat_phase, nothing), s.time, s.step, s.last_dt, s.last_report)
     s.floor_count isa Int && s.floor_count == 0 ||
         throw(ArgumentError("implicit hybrid checkpoint requires an inactive density floor"))
     references = _hybrid_field_state(st.fields)
@@ -141,6 +150,11 @@ function _validate_checkpoint_state(s, st::ImplicitHybridStepper{D,T}) where {D,
     )
     _validate_flux_pressure(s.fields.pe, st.model.closure)
     _validate_field_aligned_direction(st.model.closure, s.fields.B, T)
+    if st.external_heat !== nothing && s.step > 0
+        thermal = electron_internal_energy(s.fields.n, st.model.closure, st.g; pe = s.fields.pe)
+        isequal(s.last_report.solver.electron_free_energy_after, thermal) ||
+            throw(ArgumentError("implicit hybrid heated checkpoint endpoint thermal energy differs"))
+    end
     s.species isa Vector && length(s.species) == length(st.owners) ||
         throw(ArgumentError("implicit hybrid checkpoint requires its ordered population count"))
     populations = _ElectrostaticHostParticle{D,T}[]
@@ -164,6 +178,7 @@ function _validate_checkpoint_state(s, st::ImplicitHybridStepper{D,T}) where {D,
         st._population_counts,
         _implicit_hybrid_particle_arrays(st.owners)...,
         _implicit_hybrid_work_arrays(st.work)...,
+        _implicit_hybrid_heat_arrays(st.external_heat)...,
         st.g.cbuf,
         st.g.tbuf,
         st.g.abuf,
@@ -226,6 +241,7 @@ function _restore_checkpoint_state!(
         saved.step,
         saved.last_dt,
         saved.last_report,
+        get(saved, :heat_phase, nothing),
     )
 end
 
@@ -238,6 +254,7 @@ last accepted report. Schemas 1–18 cover identity, Hall and Hall advection
 with isothermal, evolving or Ohmic transport electrons. Schemas 19–24 bind
 conducting electrons. The Boris-chain modes use schema 25, or schema 26
 with the Fourier blocks. All subcycled policies bind the subcycle count.
+Prescribed electron heat adds a separate source phase at schema offset +42.
 Only initialized completed boundaries can be saved.
 """
 function save_checkpoint(path::AbstractString, st::ImplicitHybridStepper, species::AbstractVector)

@@ -12,6 +12,9 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Add scheduled uniform electron heating to implicit hybrid pressure with
+  a fixed dose in every trial and separate source work on restart.
+
 - Couple adaptive EMPIC trajectories on each finest interval to dyadic
   Maxwell field updates, with signed current work, Gauss checks and full
   latest-step replay on a fixed mesh.
