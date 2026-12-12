@@ -24,7 +24,7 @@ function _tsh_checkpoint_snapshot(st)
     _tsh_boundary(st)
     return (
         integrator = :toroidal_solid_hall,
-        schema = 1,
+        schema = st.drive === nothing ? 1 : 2,
         phase = :synchronized_meridian_flux_v1,
         configuration = deepcopy(st.configuration),
         state = _tsh_state_record(st.state),
@@ -65,7 +65,7 @@ end
 function _tsh_checkpoint_replay(s, st::ToroidalSolidHall{T}) where {T}
     _validate_checkpoint_container(s, _TSH_CHECKPOINT_KEYS)
     keys(s) == _TSH_CHECKPOINT_KEYS && s.integrator === :toroidal_solid_hall &&
-        s.schema === 1 && s.phase === :synchronized_meridian_flux_v1 ||
+        s.schema === (st.drive === nothing ? 1 : 2) && s.phase === :synchronized_meridian_flux_v1 ||
         throw(ArgumentError("solid Hall checkpoint family or phase differs"))
     typeof(s.configuration) === typeof(st.configuration) && isequal(s.configuration, st.configuration) ||
         throw(ArgumentError("solid Hall checkpoint geometry, material or mass-solve policy differs"))
@@ -87,29 +87,27 @@ function _tsh_checkpoint_replay(s, st::ToroidalSolidHall{T}) where {T}
             s.state.current_divergence) >= 0 ||
         throw(ArgumentError("solid Hall checkpoint invalid energy, flux or residual receipt"))
     for transfer in (s.prior_work, s.last_work, s.total_work)
-        transfer isa _TSHWork && all(isfinite, transfer) && transfer.ohmic_heat >= 0 ||
+        transfer isa typeof(st.total_work) && all(isfinite, transfer) && transfer.ohmic_heat >= 0 ||
             throw(ArgumentError("solid Hall checkpoint invalid work receipt"))
     end
     _tsh_add_work(s.prior_work, s.last_work) == s.total_work &&
         _tsh_flux(st, s.state.magnetic) == s.initial_toroidal_flux &&
-        s.state.energy - s.initial_energy + s.total_work.ohmic_heat ==
-            s.total_work.solve_defect + s.total_work.time_defect ||
+        _tsh_balanced(s.state.energy - s.initial_energy, s.total_work) ||
         throw(ArgumentError("solid Hall checkpoint cumulative flux or energy does not close"))
 
     expected = if iszero(s.step)
-        s.opening === nothing && s.prior_work == s.last_work == _tsh_zero_work() &&
+        s.opening === nothing && s.prior_work == s.last_work == _tsh_zero_work(st.drive) &&
             s.state.energy == s.initial_energy ||
             throw(ArgumentError("solid Hall initial checkpoint contains completed work"))
         _tsh_stage(st, copy(s.state.magnetic))
     else
         _tsh_checkpoint_magnetic(st, s.opening)
         _yee_check_independent_arrays((s.opening, s.state.magnetic))
-        s.step != 1 || s.prior_work == _tsh_zero_work() ||
+        s.step != 1 || s.prior_work == _tsh_zero_work(st.drive) ||
             throw(ArgumentError("solid Hall first checkpoint step contains earlier work"))
         opening = _tsh_stage(st, copy(s.opening))
         _tsh_flux(st, s.opening) == s.initial_toroidal_flux &&
-            opening.energy - s.initial_energy + s.prior_work.ohmic_heat ==
-                s.prior_work.solve_defect + s.prior_work.time_defect ||
+            _tsh_balanced(opening.energy - s.initial_energy, s.prior_work) ||
             throw(ArgumentError("solid Hall checkpoint opening flux or energy differs"))
         state, work = _tsh_rk4(st, opening, _exact_rational(s.last_dt))
         work == s.last_work || throw(ArgumentError("solid Hall checkpoint latest work differs from RK4 replay"))
@@ -154,7 +152,7 @@ load_checkpoint!(st::ToroidalSolidHall, path::AbstractString) = _tsh_restore!(st
 function archive_run(
     path::AbstractString, st::ToroidalSolidHall;
     rng_seed::Integer = 0,
-    normalization::AbstractString = "axisymmetric electron MHD; coherent electromagnetic units",
+    normalization::AbstractString = "axisymmetric Hall induction in coherent electromagnetic units",
     filter_desc::AbstractString = "",
     boundary_desc::AbstractString = "stationary PEC solid meridian",
     diagnostic_desc::AbstractString = "",

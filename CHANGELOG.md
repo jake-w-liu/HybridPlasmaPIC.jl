@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Drive solid-torus Hall induction with prescribed toroidal rotation and
+  electron pressure. Reuse sparse edge loads and reconcile the signed work
+  of each drive at every stage and in schema 2 replay.
+
 - Compose independent absorbing and specular faces with finite ion inflow
   in CUDA axial Open Hall. Preserve survivor ordering and replay the latest
   exits, charge, momentum, energy and population changes in schemas 3/4.

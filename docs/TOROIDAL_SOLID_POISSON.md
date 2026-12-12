@@ -471,8 +471,8 @@ multiple reflections and endpoint snaps against independent orbit references.
 Passive restitution also needs oblique and repeated-contact impulse, heat,
 stored energy rejection and restart comparisons. Tangential qualification
 includes poloidal-only invariance, both signs of toroidal impulse, competing
-facets and exact restart after repeated contacts. The reciprocal Hall
-vector and pressure operators remain open.
+facets and exact restart after repeated contacts. Live-ion coupling to
+[Hall induction](#axisymmetric-hall-induction) remains open.
 
 Thermal qualification remains open for incident-angle independence of
 the outgoing flux density, signed heating and cooling, repeated-contact
@@ -488,10 +488,9 @@ surface temperature remain open.
 ## Axisymmetric Hall induction
 
 `ToroidalSolidHall` evolves a magnetic field on the same generated or
-imported triangular meridian. This is electron MHD for stationary
-neutralizing ions, prescribed positive electron number density, negligible
-electron inertia, and no electron pressure force. The model uses coherent
-units. Supply the permeability, positive elementary charge, and optional
+imported triangular meridian. The model prescribes a positive electron
+number density, neglects electron inertia and uses coherent units.
+The default electron MHD model has stationary ions and no pressure force. Supply the permeability, positive elementary charge, and optional
 constant nonnegative Ohmic resistivity in those units. Density can be
 uniform or given per canonical triangle.
 
@@ -533,8 +532,24 @@ current after its mass solve. The volume projection omits a separate wall
 surface current. The electron drift gives
 
 ```text
-E = (J × B)/(e n_e) + η J.
+E = (J × B)/(e n_e) + η J − u_i × B − ∇p_e/(e n_e).
 ```
+
+The optional `angular_velocity` and nonnegative `electron_pressure`
+are time-independent scalars or P1 values in canonical vertex order.
+The toroidal ion velocity is `u_i = R Ω e_phi`. The motional term
+reduces to `−Ω ∇psi`, so its meridian edge loads are linear in the
+current stage's poloidal flux. The solver assembles this sparse map
+and the fixed pressure load once. A constant pressure gives zero load.
+Varying density by triangle allows a pressure-driven curl. The electric
+field still has zero tangential trace at the wall.
+
+The model prescribes these profiles externally. Ion momentum and
+electron pressure are not evolved, and arbitrary profiles need not be
+force-balanced equilibria. The diagnostics give instantaneous
+`rotation_power` and `pressure_power`. Each is the negative pairing
+of its electric load with the projected current. Positive work supplies
+magnetic energy.
 
 The same volume quadrature and basis pair this row with the current,
 so the ideal Hall term does zero discrete work. Ampère and Ohm mass solves
@@ -551,9 +566,11 @@ projected mass solves. The other is the difference between magnetic
 energy change and the RK4 integral of magnetic power. Their identity is
 
 ```text
-magnetic_energy_change + ohmic_heat = solve_defect + time_defect.
+magnetic_energy_change + ohmic_heat = rotation_work + pressure_work
+                                    + solve_defect + time_defect.
 ```
 
+The two drive terms are absent and zero in the undriven model.
 Ohmic heat leaves the field model for a prescribed thermal sink.
 Magnetic, electric and current samples are in `(R, toroidal, Z)` order.
 The electric and current vectors contain the free vertex values
@@ -562,10 +579,13 @@ interior edges. Cochains and samples returned by the accessor are detached.
 Multiplying the reported `toroidal_flux_weights` by a constant seeds the
 discrete curl-free toroidal field on the same mesh.
 
-Raw checkpoints and archives use `:toroidal_solid_hall` schema 1. Restore
-matches the mesh, closure, tolerances and boundary policy. It reconstructs
+Raw checkpoints and archives use `:toroidal_solid_hall` schema 1 when
+both drive profiles vanish. Schema 2 binds the two nonzero or mixed
+profiles and their signed work. Restore matches the mesh, closure,
+tolerances and boundary policy. It reconstructs
 the latest opening fields, replays all RK4 stages, and checks closing
 cochains, the clock, conserved flux and signed work before publication.
 Restore requires compatible represented mass solves. Runtime qualification
 remains due for manufactured Hall transport, the vacuum harmonic, Ohmic
-decay, meridian mesh refinement, rollback and restart on imported meshes.
+decay, differential rotation, pressure-driven curl, meridian mesh
+refinement, rollback and restart on imported meshes.

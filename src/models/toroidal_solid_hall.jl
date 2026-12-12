@@ -39,6 +39,19 @@ const _TSHWork = @NamedTuple{
     time_defect::_CompositeQ,
 }
 
+const _TSHDrivenWork = @NamedTuple{
+    ohmic_heat::_CompositeQ,
+    solve_defect::_CompositeQ,
+    time_defect::_CompositeQ,
+    rotation_work::_CompositeQ,
+    pressure_work::_CompositeQ,
+}
+
+struct _TSHDrive
+    rotation::_TSHRows
+    pressure::Vector{_CompositeQ}
+end
+
 struct _TSHState{T}
     magnetic::Vector{_CompositeQ}
     current::Vector{T}
@@ -51,15 +64,20 @@ struct _TSHState{T}
     power::_CompositeQ
     heat::_CompositeQ
     solve_defect::_CompositeQ
+    rotation_power::_CompositeQ
+    pressure_power::_CompositeQ
 end
 
 """
     ToroidalSolidHall(mesh; poloidal_flux, toroidal_flux, electron_density=1,
                       elementary_charge=1, permeability=1, resistivity=0,
+                      angular_velocity=nothing, electron_pressure=nothing,
                       rtol=sqrt(eps(T)), ampere_atol=0, ohm_atol=0, maxiter=0)
 
 Axisymmetric electron-MHD induction on a generated or imported solid torus.
-The positive ion background is stationary and electron density is prescribed.
+Electron density is prescribed. Optionally set toroidal ion angular velocity
+and electron pressure as scalars or nodal P1 profiles in canonical order.
+They enter Ohm's law as external drives with separate signed work.
 Supply `R*A_phi` at canonical vertices with zero trace on the conducting
 wall and signed physical toroidal magnetic flux on each canonical triangle.
 Both fields default to zero. Resistivity is a constant and electron density
@@ -67,10 +85,11 @@ may be a scalar or a vector in canonical triangle order. The constructor
 publishes a checked initial field. `step!` advances the Hall and resistive
 terms and `toroidal_solid_hall_fields` returns detached cochains and samples.
 """
-mutable struct ToroidalSolidHall{T,C,S} <: AbstractIntegrator
+mutable struct ToroidalSolidHall{T,C,S,W<:Union{_TSHWork,_TSHDrivenWork}} <: AbstractIntegrator
     const mesh::ToroidalSolidGrid{T}
     const configuration::C
     const op::_TSHOperators
+    const drive::Union{Nothing,_TSHDrive}
     const mass::_TSHMassOperator{T}
     const solver::S
     state::_TSHState{T}
@@ -81,9 +100,9 @@ mutable struct ToroidalSolidHall{T,C,S} <: AbstractIntegrator
     opening::Union{Nothing,Vector{_CompositeQ}}
     initial_energy::_CompositeQ
     initial_toroidal_flux::_CompositeQ
-    prior_work::_TSHWork
-    last_work::_TSHWork
-    total_work::_TSHWork
+    prior_work::W
+    last_work::W
+    total_work::W
     const _busy::Threads.Atomic{Bool}
 end
 
@@ -92,8 +111,13 @@ _tsh_dots(a, b) = sum(map(*, a, b))
 _tsh_cross(a, b) = (a[2] * b[3] - a[3] * b[2],
                    a[3] * b[1] - a[1] * b[3],
                    a[1] * b[2] - a[2] * b[1])
-_tsh_zero_work() = _TSHWork(ntuple(_ -> zero(_CompositeQ), 3))
-_tsh_add_work(a, b) = _TSHWork(map(+, Tuple(a), Tuple(b)))
+_tsh_zero_work(::Nothing) = _TSHWork(ntuple(_ -> zero(_CompositeQ), 3))
+_tsh_zero_work(::_TSHDrive) = _TSHDrivenWork(ntuple(_ -> zero(_CompositeQ), 5))
+_tsh_add_work(a::W, b::W) where {W<:Union{_TSHWork,_TSHDrivenWork}} = W(map(+, Tuple(a), Tuple(b)))
+_tsh_input(work::_TSHWork) = zero(_CompositeQ)
+_tsh_input(work::_TSHDrivenWork) = work.rotation_work + work.pressure_work
+_tsh_balanced(change, work) =
+    change + work.ohmic_heat == _tsh_input(work) + work.solve_defect + work.time_defect
 _tsh_value(values, index) = iszero(index) ? zero(_CompositeQ) : values[index]
 
 function _tsh_edges(mesh)
@@ -341,6 +365,80 @@ function _tsh_weak_current_divergence(st, load)
     return maximum(abs, out)
 end
 
+function _tsh_seed_value(::Type{T}, x, name) where {T}
+    stored = _tah_initial_scalar(name, x, T)
+    return _exact_rational(x isa Union{Integer,Rational,AbstractFloat} ? x : stored)
+end
+
+function _tsh_nodal_drive(mesh::ToroidalSolidGrid{T}, input, name) where {T}
+    n = length(mesh._meridian)
+    if input isa Real
+        return fill(_tsh_seed_value(T, input, name), n)
+    end
+    return _tsh_seed(T, input, n, name)
+end
+
+function _tsh_drives(mesh, op, cfg, angular_velocity, electron_pressure)
+    angular_velocity === nothing && electron_pressure === nothing && return cfg, nothing
+    omega = _tsh_nodal_drive(mesh, angular_velocity, "solid Hall angular velocity")
+    pressure = _tsh_nodal_drive(mesh, electron_pressure, "solid Hall electron pressure")
+    all(>=(zero(_CompositeQ)), pressure) ||
+        throw(ArgumentError("solid Hall electron pressure must be nonnegative"))
+    all(iszero, omega) && all(iszero, pressure) && return cfg, nothing
+
+    # For a toroidal flow u_phi = R Ω, -u × B = -Ω ∇ψ. Both drives
+    # have only meridian components. Assemble once in the constrained
+    # Whitney test space, retaining the stage dependence on ψ.
+    rotation = [Dict{Int,_CompositeQ}() for _ in op.edges]
+    load = zeros(_CompositeQ, length(op.edges))
+    for (k, cell) in enumerate(op.elements)
+        element = mesh._elements[k]
+        inverse_charge = inv(cfg.elementary_charge * cfg.electron_density[k])
+        for p in cell.points
+            # The first three basis vectors have toroidal value λ_i/R.
+            speed = sum(i -> omega[element.nodes[i]] * p.electric[i][2], 1:3) / p.inverse_radius
+            for (j, edge) in enumerate(cell.edges)
+                iszero(edge) && continue
+                row = edge - mesh.free
+                test = p.electric[3+j]
+                for i in 1:3
+                    node = element.nodes[i]
+                    gradient = element.gradient[i]
+                    pairing = -p.volume * (test[1] * gradient[1] + test[3] * gradient[2])
+                    load[row] += pairing * pressure[node] * inverse_charge
+                    if node <= mesh.free && !iszero(speed)
+                        terms = rotation[row]
+                        terms[node] = get(terms, node, zero(_CompositeQ)) + pairing * speed
+                    end
+                end
+            end
+        end
+    end
+    rows = map(rotation) do row
+        [(i, row[i]) for i in sort!(collect(keys(row))) if !iszero(row[i])]
+    end
+    driven = merge(cfg, (
+        angular_velocity = omega, electron_pressure = pressure,
+        drive = :prescribed_toroidal_rotation_and_pressure_v1,
+    ))
+    return driven, _TSHDrive(rows, load)
+end
+
+_tsh_drive_load!(rhs, ::Nothing, b, current, free) = (zero(_CompositeQ), zero(_CompositeQ))
+
+function _tsh_drive_load!(rhs, drive::_TSHDrive, b, current, free)
+    rotation = pressure = zero(_CompositeQ)
+    for (i, terms) in enumerate(drive.rotation)
+        edge = free + i
+        flow = sum(t -> t[2] * b[t[1]], terms; init = zero(_CompositeQ))
+        load = drive.pressure[i]
+        rhs[edge] += flow + load
+        rotation -= current[edge] * flow
+        pressure -= current[edge] * load
+    end
+    return rotation, pressure
+end
+
 function _tsh_stage(st::ToroidalSolidHall{T}, b) where {T}
     for value in b
         _tah_round(T, value, "solid Hall magnetic cochain"; preserve_nonzero = true)
@@ -357,6 +455,7 @@ function _tsh_stage(st::ToroidalSolidHall{T}, b) where {T}
         throw(ArgumentError("solid Hall cross product does work in its paired quadrature"))
     resistivity = cfg.resistivity
     rhs = map((f, j) -> f + resistivity * j, hall, current.action)
+    rotation, pressure = _tsh_drive_load!(rhs, st.drive, b, current.exact, st.mesh.free)
     electric = _tsh_mass_solve(st, rhs, cfg.ohm_atol, "Ohm")
     rate = _tsh_faraday(st, electric.exact)
     iszero(_tsh_flux(st, rate)) ||
@@ -366,11 +465,11 @@ function _tsh_stage(st::ToroidalSolidHall{T}, b) where {T}
     heat = resistivity * _tsh_pairing(current.exact, current.action)
     solve_defect = _tsh_pairing(current.defect, electric.exact) -
                    _tsh_pairing(current.exact, electric.defect)
-    energy >= 0 && heat >= 0 && power + heat == solve_defect ||
+    energy >= 0 && heat >= 0 && power + heat == rotation + pressure + solve_defect ||
         throw(ArgumentError("solid Hall discrete Ampère/Ohm work does not close"))
     return _TSHState(
         b, current.values, electric.values, energy, current.residual, electric.residual,
-        divergence, rate, power, heat, solve_defect,
+        divergence, rate, power, heat, solve_defect, rotation, pressure,
     )
 end
 
@@ -379,10 +478,7 @@ function _tsh_seed(::Type{T}, input, count, name) where {T}
     input isa AbstractVector{<:Real} && length(input) == count ||
         throw(DimensionMismatch("solid Hall $name must match its canonical mesh dimension"))
     Base.require_one_based_indexing(input)
-    return map(Vector(input)) do x
-        stored = _tah_initial_scalar(name, x, T)
-        _exact_rational(x isa Union{Integer,Rational,AbstractFloat} ? x : stored)
-    end
+    return [_tsh_seed_value(T, x, name) for x in input]
 end
 
 function ToroidalSolidHall(
@@ -393,6 +489,8 @@ function ToroidalSolidHall(
     elementary_charge = 1,
     permeability = 1,
     resistivity = 0,
+    angular_velocity = nothing,
+    electron_pressure = nothing,
     rtol = sqrt(eps(T)),
     ampere_atol = 0,
     ohm_atol = 0,
@@ -439,12 +537,15 @@ function ToroidalSolidHall(
         boundary = :stationary_pec_zero_tangential_e_v1,
         operator = :axisymmetric_p1_flux_whitney_meridian_hall_rk4_v1,
     )
+    configuration, drive = _tsh_drives(owned, op, cfg, angular_velocity, electron_pressure)
     mass = _TSHMassOperator{T}(op.electric_mass, op.mass_scale, zeros(_CompositeQ, n), zeros(_CompositeQ, n))
     solver = Krylov.CgWorkspace(n, n, Vector{T})
-    z, work = zero(_CompositeQ), _tsh_zero_work()
-    state = _TSHState(b, zeros(T, n), zeros(T, n), z, z, z, z, zeros(_CompositeQ, length(b)), z, z, z)
+    z, work = zero(_CompositeQ), _tsh_zero_work(drive)
+    state = _TSHState(
+        b, zeros(T, n), zeros(T, n), z, z, z, z, zeros(_CompositeQ, length(b)), z, z, z, z, z,
+    )
     st = ToroidalSolidHall(
-        owned, cfg, op, mass, solver, state, zero(T), 0, zero(T), zero(T),
+        owned, configuration, op, drive, mass, solver, state, zero(T), 0, zero(T), zero(T),
         nothing, z, sum(flux), work, work, work, Threads.Atomic{Bool}(false),
     )
     return init!(st)
@@ -466,7 +567,7 @@ end
 function init!(st::ToroidalSolidHall{T}) where {T}
     return _tsh_operation(st) do
         state = _tsh_stage(st, copy(st.state.magnetic))
-        flux, work = _tsh_flux(st, state.magnetic), _tsh_zero_work()
+        flux, work = _tsh_flux(st, state.magnetic), _tsh_zero_work(st.drive)
         st.state = state
         st.time, st.step, st.last_dt, st.opening_time = zero(T), 0, zero(T), zero(T)
         st.opening = nothing
@@ -486,9 +587,15 @@ function _tsh_rk4(st, before, h)
     magnetic = map((x, a, b, c, d) -> x + advance(a, b, c, d), old, opening.rate, b.rate, c.rate, d.rate)
     state = _tsh_stage(st, magnetic)
     weighted(key) = advance(getproperty(opening, key), getproperty(b, key), getproperty(c, key), getproperty(d, key))
-    work = _TSHWork((weighted(:heat), weighted(:solve_defect), state.energy - before.energy - weighted(:power)))
+    change = state.energy - before.energy
+    terms = (weighted(:heat), weighted(:solve_defect), change - weighted(:power))
+    work = if st.drive === nothing
+        _TSHWork(terms)
+    else
+        _TSHDrivenWork((terms..., weighted(:rotation_power), weighted(:pressure_power)))
+    end
     _tsh_flux(st, old) == _tsh_flux(st, state.magnetic) && work.ohmic_heat >= 0 &&
-        state.energy - before.energy + work.ohmic_heat == work.solve_defect + work.time_defect ||
+        _tsh_balanced(change, work) ||
         throw(ArgumentError("solid Hall step does not close its toroidal flux or energy ledger"))
     return state, work
 end
@@ -496,7 +603,7 @@ end
 function _tsh_boundary(st)
     state, total = st.state, st.total_work
     _tsh_flux(st, state.magnetic) == st.initial_toroidal_flux &&
-        state.energy - st.initial_energy + total.ohmic_heat == total.solve_defect + total.time_defect ||
+        _tsh_balanced(state.energy - st.initial_energy, total) ||
         throw(ArgumentError("solid Hall accepted flux or energy differs from its history"))
     return nothing
 end
@@ -513,7 +620,7 @@ function step!(st::ToroidalSolidHall{T}, dt::Real) where {T}
         state, work = _tsh_rk4(st, old, _exact_rational(h))
         prior = st.total_work
         total = _tsh_add_work(prior, work)
-        state.energy - st.initial_energy + total.ohmic_heat == total.solve_defect + total.time_defect ||
+        _tsh_balanced(state.energy - st.initial_energy, total) ||
             throw(ArgumentError("solid Hall cumulative energy does not close"))
         st.opening, st.opening_time = old.magnetic, st.time
         st.state, st.time, st.step, st.last_dt = state, time, step, h
@@ -568,6 +675,8 @@ function toroidal_solid_diagnostics(st::ToroidalSolidHall)
             ampere_residual = state.ampere_residual,
             ohm_residual = state.ohm_residual,
             weak_current_divergence = state.current_divergence,
+            rotation_power = state.rotation_power,
+            pressure_power = state.pressure_power,
             last_work = st.last_work,
             cumulative_work = total,
         )
