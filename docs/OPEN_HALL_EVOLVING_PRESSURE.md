@@ -171,9 +171,33 @@ summaries give signed `face_transfer` (positive to the right), positive
 `nodal_heating` and `nodal_cooling`, and their signed `nodal_net_heat`.
 Both directional transfers are retained if the heat flux reverses within
 a step. The sum of nodal heat gains equals the sum of losses. Pressure
-rounding is included in the common signed `rk_defect`. The cold policy
-accounts for energy. It carries no entropy receipt because a warm-to-cold
-face has singular reciprocal-temperature entropy production.
+rounding is included in the common signed `rk_defect`.
+
+### Donor heat entropy
+
+Call `open_hall_diagnostics(model; donor_entropy=true)` for planar or
+multidimensional donor pressure. The field `electron_pressure.donor_entropy`
+is `nothing` before the first step. It then reports the latest accepted
+step for `interior`, the two axial `faces` and their `total`. Disabled
+channels give zero. The default diagnostic skips the replay.
+
+For each actual heat transfer of magnitude `Q` from `Th` to `Tc`, the
+warm contribution is `Q (Th − Tc)/(Th Tc)`. Zero heat contributes zero
+even if both temperatures vanish. The replay uses the opening density
+and each stage's gas and reservoir energies. It includes both accepted
+half steps per segment, with Euler weights `(1/3, 1/3, 1/3, 1)`. It checks
+`gross_heat` against both directions of the stored heat history.
+
+For a cold recipient, adding a common positive ε to both temperatures
+in the reciprocal law gives the asymptotic production
+`cold_heat/ε + regular_part + O(ε)`. Here `cold_heat` sums heat received
+at zero temperature and `regular_part` equals `warm_production` minus
+the sum of `Q/Th` for those transfers. The field `production` is the
+exact warm value when `cold_heat` vanishes and `:positive_infinity`
+otherwise. No temperature floor enters the update. This is the ideal
+stage quadrature for heat exchange alone. It excludes advection,
+compression, mixing and rounding, and does not estimate the change of
+a finite-step state entropy.
 
 ### Hot-donor cap on planar internal faces
 
@@ -234,9 +258,9 @@ heat to the receipts.
 `electron_pressure.bath.history` gives separate exact inward and
 outward energy by face. Finite bath energy equals its initial inventory
 plus cumulative outward minus inward heat. The stage exchange can warm
-an electron node at zero temperature. The planar receipt measures energy
-without a reciprocal-temperature entropy calculation. Pressure rounding
-belongs to the common signed `rk_defect`; the bath energy remains exact.
+an electron node at zero temperature. [Donor heat entropy](#donor-heat-entropy)
+resolves each transfer. Pressure rounding belongs to the common signed
+`rk_defect`. The bath energy remains exact.
 
 ## Coupled multidimensional warm/cold pressure
 
@@ -350,8 +374,7 @@ as scalar diffusion. The directional heat history lists axial edges
 first, then diagonal edges by increasing axis pair, sign `(-1,+1)` and
 column-major node order. Raw and archive replay rebuild the stage tensors
 and latest accepted exchanges from the opening pressure, density and
-magnetic field. This form admits zero temperature without an entropy
-rate based on its reciprocal.
+magnetic field. The heat update does not divide by temperature.
 
 ### Shared hot-donor cap for the tensor
 
@@ -410,8 +433,8 @@ gross inward and outward heat separately by side. One face can do both
 in a single leg when its nodes have different temperatures. The accepted
 reservoir energy follows from the initial inventory plus cumulative
 outward minus inward heat. Plasma stage rounding is accounted for in the
-thermal ledger. This path uses no reciprocal-temperature entropy
-receipt through cold fronts.
+thermal ledger. Optional [entropy replay](#donor-heat-entropy) resolves
+each gas–bath link before summing the face totals.
 
 The controller compares the coarse and fine bath endpoints in pressure
 units using `max(n_face)/Cb`. Each trial starts from the same reservoir

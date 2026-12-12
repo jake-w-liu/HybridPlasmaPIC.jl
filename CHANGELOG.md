@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Report accepted-stage entropy production for planar and multidimensional
+  Open Hall donor heat. Resolve transfers to zero temperature as an exact
+  singular limit and reconcile gross heat against the stored step.
+
 - Inject finite monoenergetic ion cohorts on CUDA at either axial Hall
   boundary. Track source work and available stock, and replay the latest
   resident population growth in schema 2.

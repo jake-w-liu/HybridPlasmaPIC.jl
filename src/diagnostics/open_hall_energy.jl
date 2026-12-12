@@ -1,3 +1,5 @@
+include("open_hall_donor_entropy.jl")
+
 # Fixed-bit rational intervals for actual SBP quadrature. No local rounded
 # reservoir totals or same-odd-sign theorem is used on signed differences.
 function _open_hall_electron_terms(st::OpenHallHybrid{D,T}, f) where {D,T}
@@ -152,7 +154,7 @@ function _open_hall_planar_heat_summary(ledger::_OpenHallPlanarHeatLedger)
 end
 
 """
-    open_hall_diagnostics(model, species=model.owners)
+    open_hall_diagnostics(model, species=model.owners; donor_entropy=false)
 
 Detached exact particle/source/work scalars and energy intervals. The isothermal
 electron enthalpy uses an endpoint trapezoid estimate. Evolving electrons report
@@ -162,14 +164,22 @@ ideal current work and electromagnetic and inertia fluxes.
 An active thermal face reports Robin or prescribed heat. Joint entropy
 accounts for the Robin faces. Multidimensional donor conduction reports
 oriented link endpoints and accumulates heat on the corresponding grid nodes.
+With `donor_entropy=true`, replay the latest accepted donor stages and
+report conductive and finite-bath entropy production under
+`electron_pressure.donor_entropy`. A positive transfer into a cold node
+has a divergent reciprocal-temperature limit. No temperature floor is applied.
 The total residual includes coupling, spatial, time and reservoir contributions.
 Stored-norm and declared geometry are separate.
 Private transforms may change while direct B constraints are checked.
 """
-function open_hall_diagnostics(st::OpenHallHybrid{D,T}, species = st.owners) where {D,T}
+function open_hall_diagnostics(
+    st::OpenHallHybrid{D,T}, species = st.owners; donor_entropy::Bool = false,
+) where {D,T}
     _acquire_open_hall!(st)
     try
         _open_hall_boundary(st, species)
+        donor_entropy && _open_hall_pressure_policy(st) === nothing &&
+            throw(ArgumentError("donor_entropy requires planar or multidimensional donor pressure"))
         totals = _open_hall_particle_totals(species)
         energy = _open_hall_energy_interval(st, st.fields, species)
         grid_charge = _open_hall_grid_charge(st, st.fields)
@@ -257,6 +267,9 @@ function open_hall_diagnostics(st::OpenHallHybrid{D,T}, species = st.owners) whe
             inflow_pressure = st.thermal.faces,
             history = deepcopy(st.thermal.history[]),
         )
+        if donor_entropy
+            pressure = merge(pressure, (donor_entropy = _open_hall_donor_entropy(st),))
+        end
         bath = _open_hall_electron_bath(st)
         bath_history = deepcopy(_open_hall_bath_history(bath))
         last_bath = _open_hall_bath_last(bath_history)

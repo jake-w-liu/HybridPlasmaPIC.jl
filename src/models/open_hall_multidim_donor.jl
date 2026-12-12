@@ -161,7 +161,9 @@ function _open_hall_multidim_bath_step(bath, duration)
     return _OpenHallMultidimBathStep(bath, duration)
 end
 
-function _open_hall_donor_exchange_bath!(candidate, energy, bath_energy, step::_OpenHallMultidimBathStep)
+function _open_hall_donor_exchange_bath!(
+    candidate, energy, bath_energy, step::_OpenHallMultidimBathStep, entropy, divisor,
+)
     z = zero(_OpenHallQ)
     exchanges = ntuple(Val(2)) do side
         face = step.geometry.faces[side]
@@ -170,6 +172,8 @@ function _open_hall_donor_exchange_bath!(candidate, energy, bath_energy, step::_
         inward = outward = z
         for (i, plasma_loss, reservoir_loss) in face.links
             heat = step.duration * (reservoir_loss * opening - plasma_loss * energy[i])
+            entropy === nothing ||
+                _open_hall_bath_entropy!(entropy, side, i, opening, energy[i], heat, divisor)
             candidate[i] += heat
             inward += max(heat, z)
             outward += max(-heat, z)
@@ -234,6 +238,7 @@ end
 
 function _open_hall_multidim_pressure_leg(
     st, pressure, ui, gradient, graph, half, gamma, inflow, diffusion, bath_energy, bath_step,
+    entropy, divisor,
 )
     Q = _exact_rational
     hall = st.work.hall
@@ -251,7 +256,7 @@ function _open_hall_multidim_pressure_leg(
     energy = map((p, volume) -> Q(p) * volume / gamma, pressure, graph.volume)
     euler = _open_hall_pressure_transport_euler(
         energy, geometry, gamma, inflow, half, nothing, bath_energy, bath_step, nothing,
-        eltype(pressure), diffusion,
+        eltype(pressure), diffusion, entropy, divisor,
     )
     work = _open_hall_donor_leg_work(st, ui, gradient, graph, euler, half)
     return (
@@ -287,6 +292,7 @@ end
 
 function _open_hall_multidim_ssp!(
     st, out, input, h, n, ui, pressure_out, pressure_in, source_start, bath_opening, donor_geometry,
+    entropy = nothing,
 )
     w, op, thermal = st.work, st.op, st.thermal
     graph = _open_hall_multidim_donor(st).graph
@@ -306,7 +312,7 @@ function _open_hall_multidim_ssp!(
         stage_diffusion = _open_hall_multidim_stage_diffusion(diffusion, pressure, B)
         euler = _open_hall_multidim_pressure_leg(
             st, pressure, ui, gradient, graph, half, gamma, inflow, stage_diffusion,
-            bath_energy, bath_step,
+            bath_energy, bath_step, entropy, k == 4 ? 1 : 3,
         )
         if k == 3
             _open_hall_multidim_field_blend!(w.raw, input, B, rate, half)
@@ -407,7 +413,7 @@ function _open_hall_validate_donor_witness(st::OpenHallHybrid{D,T}, witness, ste
 end
 
 function _open_hall_replay_multidim_pressure(
-    st, witness, closing, h, report, history, conduction_history, bath_history,
+    st, witness, closing, h, report, history, conduction_history, bath_history, entropy = nothing,
 )
     witness === nothing && return nothing
     w, thermal = st.work, st.thermal
@@ -449,11 +455,11 @@ function _open_hall_replay_multidim_pressure(
             )
             first = _open_hall_multidim_ssp!(
                 st, w.half, w.base, half, density, velocity,
-                thermal.half, thermal.base, nothing, bath_energy, geometry,
+                thermal.half, thermal.base, nothing, bath_energy, geometry, entropy,
             )
             fine = _open_hall_multidim_ssp!(
                 st, w.fine, w.half, half, density, velocity,
-                thermal.fine, thermal.half, nothing, first.bath_energy, geometry,
+                thermal.fine, thermal.half, nothing, first.bath_energy, geometry, entropy,
             )
             difference, limit = _open_hall_field_gate(st, w.base, w.coarse, w.fine)
             discrepancy, pressure_limit =

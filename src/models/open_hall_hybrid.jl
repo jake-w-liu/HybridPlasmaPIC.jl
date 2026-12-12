@@ -3813,13 +3813,13 @@ function _open_hall_planar_geometry(st, velocity, density)
     return (transport = transport, diffusion = diffusion, bath = bath_faces, saturation = saturation)
 end
 
-function _open_hall_planar_pressure_step(st, pressure, h, geometry, bath_opening)
+function _open_hall_planar_pressure_step(st, pressure, h, geometry, bath_opening, entropy = nothing)
     gamma = st.model.closure.γ
     gamma_minus_one = _exact_rational(gamma) - 1
     inflow = map(p -> _exact_rational(p) / gamma_minus_one, st.thermal.faces)
     return _open_hall_pressure_transport_step(
         st.op, pressure, h, gamma, inflow, geometry.transport, geometry.diffusion,
-        geometry.bath, bath_opening, geometry.saturation,
+        geometry.bath, bath_opening, geometry.saturation, entropy,
     )
 end
 
@@ -3859,7 +3859,7 @@ function _open_hall_same_thermal_work(a::_OpenHallThermalLedger, b::_OpenHallThe
 end
 
 function _open_hall_replay_planar_pressure(
-    st, witness, closing, h, report, history, conduction_history, bath_history,
+    st, witness, closing, h, report, history, conduction_history, bath_history, entropy = nothing,
 )
     witness === nothing && return nothing
     opening = witness.opening_pressure
@@ -3883,9 +3883,9 @@ function _open_hall_replay_planar_pressure(
     for _ in 1:report.segments
         coarse, first, fine = try
             a = _open_hall_planar_pressure_step(st, accepted, delta, geometry, bath_energy)
-            b = _open_hall_planar_pressure_step(st, accepted, half, geometry, bath_energy)
+            b = _open_hall_planar_pressure_step(st, accepted, half, geometry, bath_energy, entropy)
             c = _open_hall_planar_pressure_step(
-                st, b.pressure, half, geometry, get(b, :bath_energy, nothing),
+                st, b.pressure, half, geometry, get(b, :bath_energy, nothing), entropy,
             )
             a, b, c
         catch err

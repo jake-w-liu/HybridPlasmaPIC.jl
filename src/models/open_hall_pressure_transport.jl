@@ -121,14 +121,17 @@ function _open_hall_planar_directional_heat(a, b, c, d)
     return forward, backward
 end
 
-_open_hall_donor_exchange_bath!(candidate, energy, ::Nothing, ::Nothing) = (nothing, nothing)
+_open_hall_donor_exchange_bath!(candidate, energy, ::Nothing, ::Nothing, entropy, divisor) =
+    (nothing, nothing)
 
-function _open_hall_donor_exchange_bath!(candidate, energy, bath_energy, bath_step)
+function _open_hall_donor_exchange_bath!(candidate, energy, bath_energy, bath_step, entropy, divisor)
     stage = ntuple(Val(2)) do side
         face = bath_step[side]
         face === nothing && return nothing
         i = face.node
         heat = face.reservoir_loss * bath_energy[side] - face.plasma_loss * energy[i]
+        entropy === nothing ||
+            _open_hall_bath_entropy!(entropy, side, i, bath_energy[side], energy[i], heat, divisor)
         updated = bath_energy[side] - heat
         updated > 0 ||
             throw(_OpenHallRetry(:bath_energy, (side = side, energy = updated)))
@@ -151,7 +154,7 @@ end
 
 function _open_hall_pressure_transport_euler(
     energy, geometry, gamma_minus_one, inflow, h, conductance_step, bath_energy, bath_step,
-    saturation, ::Type{T}, graph_diffusion = nothing,
+    saturation, ::Type{T}, graph_diffusion, entropy, divisor,
 ) where {T}
     z = zero(_OpenHallQ)
     energy_density = map(/, energy, geometry.volume)
@@ -190,7 +193,12 @@ function _open_hall_pressure_transport_euler(
     else
         _open_hall_multidim_diffuse!(candidate, energy, graph_diffusion, h, T)
     end
-    bath_heat, closing_bath = _open_hall_donor_exchange_bath!(candidate, energy, bath_energy, bath_step)
+    if entropy !== nothing && transfers !== nothing
+        _open_hall_interior_entropy!(entropy, energy, transfers, graph_diffusion, divisor)
+    end
+    bath_heat, closing_bath = _open_hall_donor_exchange_bath!(
+        candidate, energy, bath_energy, bath_step, entropy, divisor,
+    )
     boundary_heat = _open_hall_donor_bath_inward(bath_heat)
     all(>=(z), candidate) ||
         throw(ArgumentError("open Hall donor pressure stage left the nonnegative energy domain"))
@@ -295,6 +303,7 @@ function _open_hall_pressure_transport_step(
     bath_faces = nothing,
     bath_opening = nothing,
     saturation = nothing,
+    entropy = nothing,
 ) where {D,T}
     Q = _exact_rational
     z = zero(_OpenHallQ)
@@ -332,16 +341,16 @@ function _open_hall_pressure_transport_step(
     opening = map((p, v) -> Q(p) * v / gamma_minus_one, pressure, geometry.volume)
     saturation_step = saturation === nothing ? nothing :
                       merge(saturation, (alpha = half * saturation.alpha,))
-    stage(energy, bath) = _open_hall_pressure_transport_euler(
+    stage(energy, bath, divisor) = _open_hall_pressure_transport_euler(
         energy, geometry, gamma_minus_one, inflow, half, conductance_step, bath, bath_step,
-        saturation_step, T,
+        saturation_step, T, nothing, entropy, divisor,
     )
-    a = stage(opening, bath_opening)
-    b = stage(a.energy, a.bath_energy)
-    c = stage(b.energy, b.bath_energy)
+    a = stage(opening, bath_opening, 3)
+    b = stage(a.energy, a.bath_energy, 3)
+    c = stage(b.energy, b.bath_energy, 3)
     intermediate = map((x, y) -> (2 * x + y) / 3, opening, c.energy)
     intermediate_bath = _open_hall_donor_bath_blend(bath_opening, c.bath_energy)
-    d = stage(intermediate, intermediate_bath)
+    d = stage(intermediate, intermediate_bath, 1)
     # The convex combination attenuates the first three Euler receipts
     # by one third. The last Euler leg contributes its entire receipt.
     gradient = (a.gradient_work + b.gradient_work + c.gradient_work) / 3 + d.gradient_work
