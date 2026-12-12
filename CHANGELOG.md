@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- The implicit Yee solver extends particle subcycling to two and three
+  dimensions. Each orbit leg integrates the cloud on its actual path and
+  checks its current against the endpoint charges at all affected nodes.
+
 - Serial collisional and antenna hybrid steppers accept `PCS()`.
   Electron–ion heat exchange binds the cubic stencil and accumulates
   repeated periodic node contributions before the ordered thermal update.

@@ -239,7 +239,7 @@ CAP-005 · depends on: [P16](#p16) · owners: `src/integrators/implicit_hybrid.j
 
 CAP-005 · depends on: [P16](#p16), [P04](#p04) · owners: `src/integrators/implicit_em.jl`, `src/integrators/implicit_yee_em.jl`, `src/io/implicit_em_checkpoint.jl`
 
-- **Now:** Implicit spectral EMPIC on odd grids accepts charge-only populations. Compatible periodic D1–3 Yee maps support signed windings, optional proper momentum, fixed charge backgrounds, cell-tiled periods, independent wide-cloud widths per axis, and optional right preconditioning by the prefix-conditioned vacuum Maxwell block. D1 accepts unequal dyadic orbit counts in a common field solve, including relativistic kinematics and restart replay. [Implicit Yee](IMPLICIT_YEE_EM.md)
+- **Now:** Implicit spectral EMPIC on odd grids accepts charge-only populations. Compatible periodic D1–3 Yee maps support signed windings, optional proper momentum, fixed charge backgrounds, cell-tiled periods, independent wide-cloud widths per axis, and optional right preconditioning by the prefix-conditioned vacuum Maxwell block. D1–3 accept unequal dyadic orbit counts in a common field solve, including relativistic kinematics and restart replay. [Implicit Yee](IMPLICIT_YEE_EM.md)
 - **Deliver:** Accept the current source, current, field and work equations; extend spacing, boundaries, relativistic schedules and backends.
 - **Close when:** Independent coupled solves; continuity, Gauss and work defects; multi-cell and seam controls; order separated from mesh and particle error; exact phase restart and late failure.
 
@@ -355,7 +355,7 @@ CAP-008 · depends on: [P29](#p29) · owners: `src/models/empic_collection.jl`, 
 
 CAP-008 · depends on: [P30](#p30), [P35](#p35), [P05](#p05), [P09](#p09), [P14](#p14) · owners: `src/models/empic_collection.jl`, `src/integrators/collisional_empic.jl`, `src/integrators/collisional_electrostatic.jl`
 
-- **Now:** Periodic EMPIC applies Coulomb scattering under synchronous, dividing and persistent schedules and at the full-time controller boundary; the integer-endpoint policy admits fixed charge sources. Reduced radiation accepts variable macro intervals and stationary charge sources. [Implicit Yee](IMPLICIT_YEE_EM.md) supports nonrelativistic and proper-momentum D1 orbit subcycles with fixed charge backgrounds. [Collisional EMPIC](COLLISIONAL_EMPIC.md) · [Radiation](RADIATING_EMPIC.md)
+- **Now:** Periodic EMPIC applies Coulomb scattering under synchronous, dividing and persistent schedules and at the full-time controller boundary; the integer-endpoint policy admits fixed charge sources. Reduced radiation accepts variable macro intervals and stationary charge sources. [Implicit Yee](IMPLICIT_YEE_EM.md) supports nonrelativistic and proper-momentum D1–3 orbit subcycles with fixed charge backgrounds. [Collisional EMPIC](COLLISIONAL_EMPIC.md) · [Radiation](RADIATING_EMPIC.md)
 - **Deliver:** Each supported phase, current, source, impulse and work transaction across collisions, relativity, boundaries, nonmobile rows, partition and residency.
 - **Close when:** Noncommuting coupled controls and order; continuity and work across events; no partial macro or RNG commit; full pending state and rank or device restart. Removing a guard never passes.
 

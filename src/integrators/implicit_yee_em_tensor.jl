@@ -56,6 +56,18 @@ function _pyee_tensor_stencil!(nodes, edges, x, h, n, period, cloud)
     return nothing
 end
 
+function _pyee_each_tensor_node(f, tensor::_CompatibleYeeTensorWork{D}, g::YeeGrid{D}, position) where {D}
+    h, periods, cloud, nodes = tensor.spacing, tensor.periods, tensor.cloud, tensor.nodes
+    for d = 1:D
+        _pyee_tensor_stencil!(nodes[d], nothing, position[d], h[d], g.n[d], periods[d], cloud[d])
+    end
+    for row in CartesianIndices(map(length, nodes))
+        terms = ntuple(d -> nodes[d][row[d]], Val(D))
+        f(CartesianIndex(map(first, terms)), prod(last, terms))
+    end
+    return nothing
+end
+
 function _pyee_tensor_charge!(
     out::Array{_PyeeRational,D},
     species,
@@ -64,26 +76,34 @@ function _pyee_tensor_charge!(
 ) where {D}
     Q = _exact_rational
     fill!(out, zero(_PyeeRational))
-    h, periods, cloud, nodes = tensor.spacing, tensor.periods, tensor.cloud, tensor.nodes
     for ps in species, p in eachindex(ps.weight)
         charge = Q(ps.q) * Q(ps.weight[p])
         iszero(charge) && continue
-        for d = 1:D
-            _pyee_tensor_stencil!(
-                nodes[d],
-                nothing,
-                Q(ps.x[d][p]),
-                h[d],
-                g.n[d],
-                periods[d],
-                cloud[d],
-            )
-        end
-        for row in CartesianIndices(map(length, nodes))
-            terms = ntuple(d -> nodes[d][row[d]], Val(D))
-            out[CartesianIndex(map(first, terms))] += charge * prod(last, terms)
+        position = ntuple(d -> Q(ps.x[d][p]), Val(D))
+        _pyee_each_tensor_node(tensor, g, position) do i, coefficient
+            out[i] += charge * coefficient
         end
     end
+    return out
+end
+
+function _pyee_orbit_charge!(
+    out::Array{_PyeeRational,D}, species, positions::NTuple{D,Vector{_PyeeRational}}, st,
+) where {D}
+    Q = _exact_rational
+    tensor = st.work.tensor::_CompatibleYeeTensorWork{D}
+    fill!(out, zero(_PyeeRational))
+    marker = 0
+    for ps in species, p in eachindex(ps.weight)
+        marker += 1
+        charge = Q(ps.q) * Q(ps.weight[p])
+        iszero(charge) && continue
+        position = ntuple(d -> positions[d][marker], Val(D))
+        _pyee_each_tensor_node(tensor, st.g, position) do i, coefficient
+            out[i] += charge * coefficient
+        end
+    end
+    _pyee_add_background!(out, st._background, st.g)
     return out
 end
 
@@ -163,6 +183,74 @@ function _pyee_tensor_samples(f, tensor, x::NTuple{D}, travel, limit) where {D}
     return nothing
 end
 
+struct _PyeeTensorLegBalance{D}
+    rows::Dict{CartesianIndex{D},_PyeeRational}
+    face_scale::NTuple{D,_PyeeRational}
+end
+
+@inline _pyee_tensor_continuity!(w, g, ::Nothing, c, i, coefficient, contribution) = nothing
+
+@inline function _pyee_tensor_continuity!(w, g::YeeGrid{D}, path_bound::NTuple{D,_PyeeRational}, c, i, coefficient, contribution) where {D}
+    c <= D && !iszero(path_bound[c]) || return nothing
+    # The three-moving-axis rule has signed weights.
+    bound = path_bound[c] * abs(coefficient)
+    indices = _yee_difference_indices(i, c, g, true)
+    indices === nothing && error("compatible Yee current has no spatial edge")
+    next = first(indices)
+    w.kinematic_bound[i] += bound
+    w.kinematic_bound[next] += bound
+    return nothing
+end
+
+@inline function _pyee_tensor_continuity!(w, g, leg::_PyeeTensorLegBalance{D}, c, i, coefficient, contribution) where {D}
+    c <= D && !iszero(contribution) || return nothing
+    transfer = leg.face_scale[c] * contribution
+    indices = _yee_difference_indices(i, c, g, true)
+    indices === nothing && error("compatible Yee subcycle current has no spatial edge")
+    next = first(indices)
+    _pyee_orbit_balance!(leg.rows, i, transfer)
+    _pyee_orbit_balance!(leg.rows, next, -transfer)
+    return nothing
+end
+
+function _pyee_couple_tensor_segment!(
+    w, g::YeeGrid{D}, tensor::_CompatibleYeeTensorWork{D}, limit, row, x, travel, flux, continuity,
+) where {D}
+    h, periods, cloud = tensor.spacing, tensor.periods, tensor.cloud
+    nodes, edges = tensor.nodes, tensor.edges
+    _pyee_tensor_samples(tensor, x, travel, limit) do position, weight
+        for d = 1:D
+            _pyee_tensor_stencil!(nodes[d], edges[d], position[d], h[d], g.n[d], periods[d], cloud[d])
+        end
+        for c = 1:3
+            electric = ntuple(d -> _yee_node(true, c, d) ? nodes[d] : edges[d], Val(D))
+            # In 2D the in-plane magnetic rows share the in-plane E bases.
+            magnetic_component = D == 2 && c <= 2 ? 3 - c : 0
+            for stencil_row in CartesianIndices(map(length, electric))
+                terms = ntuple(d -> electric[d][stencil_row[d]], Val(D))
+                i = CartesianIndex(map(first, terms))
+                coefficient = weight * prod(last, terms)
+                contribution = flux[c] * coefficient
+                w.exact_current[c][i] += contribution
+                w.Ep[c][row] += w.mean_E[c][i] * coefficient
+                if magnetic_component != 0
+                    w.Bp[magnetic_component][row] += w.mean_B[magnetic_component][i] * coefficient
+                end
+                _pyee_tensor_continuity!(w, g, continuity, c, i, coefficient, contribution)
+            end
+        end
+        for c = (D == 2 ? 3 : 1):3
+            magnetic = ntuple(d -> _yee_node(false, c, d) ? nodes[d] : edges[d], Val(D))
+            for stencil_row in CartesianIndices(map(length, magnetic))
+                terms = ntuple(d -> magnetic[d][stencil_row[d]], Val(D))
+                i = CartesianIndex(map(first, terms))
+                w.Bp[c][row] += w.mean_B[c][i] * weight * prod(last, terms)
+            end
+        end
+    end
+    return nothing
+end
+
 function _pyee_couple_tensor!(
     w::_CompatibleYeeWork{T,D},
     species,
@@ -171,66 +259,65 @@ function _pyee_couple_tensor!(
 ) where {T,D}
     Q = _exact_rational
     tensor = w.tensor::_CompatibleYeeTensorWork{D}
-    h, periods, cloud, volume = tensor.spacing, tensor.periods, tensor.cloud, tensor.volume
-    nodes, edges = tensor.nodes, tensor.edges
+    h, volume = tensor.spacing, tensor.volume
     foreach(a -> fill!(a, zero(_PyeeRational)), (w.exact_current..., w.Ep..., w.Bp...))
     fill!(w.kinematic_bound, zero(_PyeeRational))
-    index = 0
+    row = 0
     for ps in species, p in eachindex(ps.weight)
-        index += 1
-        row = index
+        row += 1
         x = ntuple(d -> Q(ps.x[d][p]), Val(D))
         travel = ntuple(d -> w.lift[d][row] - x[d], Val(D))
         charge = Q(ps.q) * Q(ps.weight[p])
         flux = ntuple(c -> charge * w.average_velocity[c][row] / volume, 3)
         path_bound = ntuple(d -> abs(charge * w.path_error[d][row]) / h[d], Val(D))
-        _pyee_tensor_samples(tensor, x, travel, limit) do position, weight
-            for d = 1:D
-                _pyee_tensor_stencil!(
-                    nodes[d],
-                    edges[d],
-                    position[d],
-                    h[d],
-                    g.n[d],
-                    periods[d],
-                    cloud[d],
-                )
-            end
-            for c = 1:3
-                electric = ntuple(d -> _yee_node(true, c, d) ? nodes[d] : edges[d], Val(D))
-                # In 2D the in-plane magnetic rows share the in-plane E bases.
-                magnetic_component = D == 2 && c <= 2 ? 3 - c : 0
-                bound_scale = c <= D ? path_bound[c] : zero(_PyeeRational)
-                for stencil_row in CartesianIndices(map(length, electric))
-                    terms = ntuple(d -> electric[d][stencil_row[d]], Val(D))
-                    i = CartesianIndex(map(first, terms))
-                    coefficient = weight * prod(last, terms)
-                    w.exact_current[c][i] += flux[c] * coefficient
-                    w.Ep[c][row] += w.mean_E[c][i] * coefficient
-                    if magnetic_component != 0
-                        w.Bp[magnetic_component][row] +=
-                            w.mean_B[magnetic_component][i] * coefficient
+        _pyee_couple_tensor_segment!(w, g, tensor, limit, row, x, travel, flux, path_bound)
+    end
+    return nothing
+end
+
+function _pyee_couple_tensor_orbits!(st, orbit::_PyeeTensorOrbitWork{D}) where {D}
+    w, g, Q = st.work, st.g, _exact_rational
+    tensor = w.tensor::_CompatibleYeeTensorWork{D}
+    counts = st.orbit_schedule::Tuple{Vararg{Int}}
+    limit, volume = st.max_orbit_segments, tensor.volume
+    # A leg contributes its current averaged over the macro interval. The
+    # macro duration and face area recover its integrated incidence.
+    leg = _PyeeTensorLegBalance(orbit.balance, map(h -> w.tau * volume / h, tensor.spacing))
+    foreach(a -> fill!(a, zero(_PyeeRational)), (w.exact_current..., w.Ep..., w.Bp..., w.kinematic_bound))
+    particle_base = slot_base = 0
+    for (s, old) in enumerate(w.old_species)
+        n, count = nparticles(old), counts[s]
+        iszero(n) && continue
+        for k = 1:count
+            for p = 1:n
+                row = slot_base + p
+                x = ntuple(d -> orbit.origins[d][row], Val(D))
+                travel = ntuple(d -> w.lift[d][row] - x[d], Val(D))
+                charge = Q(old.q) * Q(old.weight[p])
+                density = charge / (count * volume)
+                flux = ntuple(c -> density * w.average_velocity[c][row], Val(3))
+                moving_charge = !iszero(charge) && any(!iszero, travel)
+                if moving_charge
+                    empty!(leg.rows)
+                    endpoint = if k == count
+                        ntuple(d -> orbit.endpoint[d][particle_base+p], Val(D))
+                    else
+                        ntuple(d -> orbit.origins[d][row+n], Val(D))
                     end
-                    if !iszero(bound_scale)
-                        # The three-moving-axis rule has signed weights.
-                        bound = bound_scale * abs(coefficient)
-                        indices = _yee_difference_indices(i, c, g, true)
-                        indices === nothing && error("compatible Yee current has no spatial edge")
-                        next = first(indices)
-                        w.kinematic_bound[i] += bound
-                        w.kinematic_bound[next] += bound
+                    _pyee_each_tensor_node(tensor, g, x) do i, coefficient
+                        _pyee_orbit_balance!(leg.rows, i, -charge * coefficient)
+                    end
+                    _pyee_each_tensor_node(tensor, g, endpoint) do i, coefficient
+                        _pyee_orbit_balance!(leg.rows, i, charge * coefficient)
                     end
                 end
+                _pyee_couple_tensor_segment!(w, g, tensor, limit, row, x, travel, flux, moving_charge ? leg : nothing)
+                !moving_charge || all(iszero, values(leg.rows)) ||
+                    error("compatible Yee tensor particle subinterval violates exact cloud continuity")
             end
-            for c = (D == 2 ? 3 : 1):3
-                magnetic = ntuple(d -> _yee_node(false, c, d) ? nodes[d] : edges[d], Val(D))
-                for stencil_row in CartesianIndices(map(length, magnetic))
-                    terms = ntuple(d -> magnetic[d][stencil_row[d]], Val(D))
-                    i = CartesianIndex(map(first, terms))
-                    w.Bp[c][row] += w.mean_B[c][i] * weight * prod(last, terms)
-                end
-            end
+            slot_base += n
         end
+        particle_base += n
     end
     return nothing
 end

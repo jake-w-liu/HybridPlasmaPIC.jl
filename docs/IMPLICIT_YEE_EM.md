@@ -87,8 +87,8 @@ wrapped positions, periodized charge, and orbit-averaged current and gather
 from the same particle and field unknowns. In 1D the path keeps its signed
 winding: each complete period contributes an exact uniform term, and the
 remaining sub-period segment uses the cloud primitives normalized by the full
-signed displacement. A zero path uses the stationary basis. In 1D either
-kinematic policy can divide an orbit into a chain of straight legs.
+signed displacement. A zero path uses the stationary basis. Either kinematic
+policy can divide an orbit into a chain of straight legs.
 
 The longitudinal electric basis is the path average of `dx*g_e`; transverse
 components use the nodal cloud average. The same coefficients deposit current
@@ -120,7 +120,7 @@ scales stay fixed per solve, and the exact solver-row norms are also gated so
 a residual that rounds to zero cannot pass. Exhaustion rejects the step
 without a smaller-step retry.
 
-### 1D particle orbit subcycling
+### Particle orbit subcycling
 
 ```julia
 state = ImplicitYeeEMPICStepper(g, populations;
@@ -135,24 +135,26 @@ velocity endpoints. All legs gather from the common conditioned macro
 midpoint fields. `dt/N_s` must resolve both half intervals. The additional
 unknowns and coupling evaluations scale with the scheduled particle count.
 
-The model carries an exact wrapped position between legs and between accepted
-steps. At the macro endpoint the public particle position is its rounded
-periodic view. Charge, orbit gather and current use the exact coordinates.
-Restart and ready admission verify the rounded view against that carried
-position. Each charged moving leg checks the signed balance between its
-nodal charge difference and its time-integrated current at all touched nodes.
-The macro current uses the exact duration-weighted sum of the leg currents,
-then rounds once to the field precision. Its unrounded nodal balance is also
-checked directly. The reported continuity defect accounts for the stored
-current rounding.
+The model carries an exact wrapped position on each axis between legs and
+between accepted steps. At the macro endpoint the public particle position
+is its rounded periodic view. Charge, orbit gather and current use the exact
+coordinates. Restart and ready admission verify the rounded view against the
+carried position. In 2D and 3D each leg uses the tensor cloud's exact union-knot
+quadrature on all moving axes. The configured `max_orbit_segments` applies to
+each tensor leg. Each charged moving leg checks the signed balance between
+its nodal charge difference and the incidence of its time-integrated current
+at all touched nodes. The macro current uses the exact duration-weighted sum
+of the leg currents, then rounds once to field precision. Its unrounded
+nodal balance is also checked. The reported continuity defect accounts for
+the stored current rounding.
 
 Electric work is summed over all legs with their own duration and shares the
 same gather factors as the macro current. The physical kinetic changes
-telescope over the velocity chain. One fresh residual checks the accepted leg and field
-unknowns, and the represented endpoint field residual and signed work are
-checked before publication. A rejection leaves the exact positions, public
-particles, fields, current and prior interval receipt unchanged. Tensor
-grids use the single-orbit schedule.
+telescope over the velocity chain. One fresh residual checks the accepted
+leg and field unknowns, and the represented endpoint field residual and
+signed work are checked before publication. A rejection leaves the exact
+positions, public particles, fields, current and prior interval receipt
+unchanged.
 
 ### Vacuum Maxwell right preconditioning
 
@@ -294,7 +296,7 @@ speed stays below `c`. The report wraps the common solve in
 particles of `|m*w*(|u₁|²-|u₀|²)|*(Rhi-Rlo)`. Diagnostics add exact
 `kinetic_bounds` and `total_bounds`.
 
-In 1D subcycling, each leg solves for its closing proper velocity and uses
+With subcycling, each leg solves for its closing proper velocity and uses
 the two proper-velocity vertices to form the directed gradient. The solver
 checks `dot(V,V) < c²` in exact arithmetic before using that gradient for the
 leg's displacement, current, gathers and force. The physical kinetic-energy
@@ -338,12 +340,13 @@ belong to the destination workspace, and each positive step builds its
 own normalized coefficients.
 
 An active orbit schedule adds 128 and binds the count for each ordered
-population. It stores the exact closing coordinates. For an advanced state,
-it also stores the latest opening coordinates, velocities, fields and solved
-unknowns. Restore rebuilds the initial and final residuals from that interval,
-checks the subcycle paths, charge snapshots, current, fields and signed work,
-and publishes only after the replay agrees. This replay evaluates the recorded
-solution with the current solver operators.
+population. It stores the exact closing coordinates, with one row per axis
+in tensor geometry. For an advanced state, it also stores the latest opening
+coordinates, velocities, fields and solved unknowns. Restore rebuilds the
+initial and final residuals from that interval, checks the subcycle paths,
+charge snapshots, current, fields and signed work, and publishes only after
+the replay agrees. This replay evaluates the recorded solution with the
+current solver operators.
 
 The payload stores all six fields, the three interval currents, the exact old
 and new charges, ordered particles, the original width types and values, fixed
@@ -379,4 +382,5 @@ Subcycle qualification needs independent variable-step trajectories, mixed
 population counts, signed seam and full-period crossings, and raw and
 archive replay with nonzero grid-current work. Relativistic subcycles also
 need independent proper-momentum work bounds and checks near the light-speed
-limit.
+limit. Tensor subcycles need diagonal paths through simultaneous knots,
+anisotropic cloud widths and segment-budget rejection in 2D and 3D.

@@ -85,6 +85,28 @@ struct _PyeeOrbitWork
     balance::Dict{Int,_PyeeRational}
 end
 
+struct _PyeeTensorOrbitInterval{D,T}
+    opening_time::T
+    opening::NTuple{D,Vector{_PyeeRational}}
+    velocity::NTuple{3,Vector{T}}
+    fields::YeeFields{D,T}
+    solution::Vector{T}
+end
+
+struct _PyeeTensorOrbitPhase{D,T}
+    positions::NTuple{D,Vector{_PyeeRational}}
+    interval::Union{Nothing,_PyeeTensorOrbitInterval{D,T}}
+end
+
+struct _PyeeTensorOrbitWork{D}
+    opening::NTuple{D,Vector{_PyeeRational}}
+    endpoint::NTuple{D,Vector{_PyeeRational}}
+    origins::NTuple{D,Vector{_PyeeRational}}
+    balance::Dict{CartesianIndex{D},_PyeeRational}
+end
+
+const _PyeeOrbitPhaseState{D,T} = Union{_PyeeOrbitPhase{T},_PyeeTensorOrbitPhase{D,T}}
+
 struct _PyeeKnotStream
     time::_PyeeRational
     interval::_PyeeRational
@@ -185,7 +207,7 @@ mutable struct _CompatibleYeeWork{T,D}
     const relativity::Union{Nothing,_CompatibleYeeRelativisticWork}
     const tensor::Union{Nothing,_CompatibleYeeTensorWork{D}}
     const maxwell::Union{Nothing,_PyeeMaxwellWork{D,T}}
-    const orbits::Union{Nothing,_PyeeOrbitWork}
+    const orbits::Union{Nothing,_PyeeOrbitWork,_PyeeTensorOrbitWork{D}}
 end
 mutable struct ImplicitYeeEMPICStepper{T,S,K,M,D,B}
     const g::YeeGrid{D,T}
@@ -212,7 +234,7 @@ mutable struct ImplicitYeeEMPICStepper{T,S,K,M,D,B}
     const step::Base.RefValue{Int}
     const last_dt::Base.RefValue{T}
     last_report::Union{Nothing,CompatibleYeeSolveReport{T},RelativisticYeeSolveReport{T}}
-    orbit_phase::Union{Nothing,_PyeeOrbitPhase{T}}
+    orbit_phase::Union{Nothing,_PyeeOrbitPhaseState{D,T}}
     const busy::Threads.Atomic{Bool}
 end
 include("implicit_yee_em_background.jl")
@@ -352,8 +374,11 @@ function _pyee_configuration(
         )
     end
     if orbit_schedule !== nothing
+        path = g isa YeeGrid{1} ? :chained_exact_wrapped_periodic_lifts_v1 :
+               :chained_exact_wrapped_tensor_union_knots_v1
         configuration = merge(configuration, (
-            orbit_subcycles = orbit_schedule, path = :chained_exact_wrapped_periodic_lifts_v1,
+            orbit_subcycles = orbit_schedule,
+            path = path,
             current = :duration_weighted_subcycle_orbit_adjoint_v1,
         ))
     end
@@ -460,7 +485,7 @@ function _pyee_work(
         relativity,
         D == 1 ? nothing : _pyee_tensor_work(g, shape),
         maxwell ? _pyee_maxwell_work(g) : nothing,
-        orbit_schedule === nothing ? nothing : _PyeeOrbitWork(qvec(total), qvec(total), qvec(slots), Dict{Int,_PyeeRational}()),
+        orbit_schedule === nothing ? nothing : _pyee_make_orbit_work(g, total, slots),
     )
 end
 function _pyee_reserve!(st::ImplicitYeeEMPICStepper{T}, species) where {T}
@@ -482,9 +507,9 @@ function _pyee_reserve!(st::ImplicitYeeEMPICStepper{T}, species) where {T}
     end
     orbit = w.orbits
     if orbit !== nothing
-        resize!(orbit.opening, total)
-        resize!(orbit.endpoint, total)
-        resize!(orbit.origins, slots)
+        foreach(row -> resize!(row, total), _pyee_orbit_axes(orbit.opening))
+        foreach(row -> resize!(row, total), _pyee_orbit_axes(orbit.endpoint))
+        foreach(row -> resize!(row, slots), _pyee_orbit_axes(orbit.origins))
     end
     dimension = _pyee_dimension(st.g, slots)
     for a in (
@@ -976,8 +1001,10 @@ function _pyee_residual!(out::Vector{T}, st::ImplicitYeeEMPICStepper{T}, z::Vect
         w.mean_E[c][index] = (Q(w.old_fields.E[c][index]) + Q(w.endpoint.E[c][index])) / 2
         w.mean_B[c][index] = (Q(w.old_fields.B[c][index]) + Q(w.endpoint.B[c][index])) / 2
     end
-    if orbit !== nothing
+    if orbit isa _PyeeOrbitWork
         _pyee_couple_orbits!(st)
+    elseif orbit isa _PyeeTensorOrbitWork
+        _pyee_couple_tensor_orbits!(st, orbit)
     elseif g isa YeeGrid{1}
         _pyee_couple!(w, w.old_species, g, st.shape, st.max_orbit_segments)
     else
@@ -1143,7 +1170,7 @@ function _pyee_commit!(
     count::Int,
     h::T,
     report::Union{Nothing,CompatibleYeeSolveReport{T},RelativisticYeeSolveReport{T}},
-    orbit_phase::Union{Nothing,_PyeeOrbitPhase{T}},
+    orbit_phase::Union{Nothing,_PyeeOrbitPhaseState{D,T}},
 ) where {T,S,K,M,D}
     for s in eachindex(st.owners)
         _publish_particle_replacement!(st.owners[s], prepared[s])
@@ -1188,9 +1215,9 @@ proper velocity `u=p/m`. The path, full Lorentz force and current share the
 relativistic discrete work gradient.
 Use `preconditioner=:vacuum_maxwell` for a right preconditioner on the
 prefix-conditioned Yee field block.
-In 1D, `subcycles` can be a power of two or a tuple of power-of-two counts
-in population order. Chained trajectories use exact wrapped coordinates and
-one shared macro field solve with either velocity or proper momentum.
+`subcycles` can be a power of two or a tuple of power-of-two counts in
+population order. Chained trajectories use exact wrapped coordinates and one
+shared macro field solve with either velocity or proper momentum.
 See docs/IMPLICIT_YEE_EM.md for the represented equations and acceptance scope.
 """
 function ImplicitYeeEMPICStepper(
@@ -1255,7 +1282,7 @@ function ImplicitYeeEMPICStepper(
     )
     constraints = _implicit_em_constraint_controls(T, constraint_rtol, constraint_atol)
     owners = _ElectrostaticHostParticle{D,T}[ps for ps in species]
-    schedule = _pyee_orbit_schedule(subcycles, g, length(owners))
+    schedule = _pyee_orbit_schedule(subcycles, length(owners))
     scalars = Tuple{T,T}[(ps.q, ps.m) for ps in owners]
     bindings = _implicit_em_bindings(owners)
     config = _pyee_configuration(
@@ -1296,7 +1323,7 @@ function ImplicitYeeEMPICStepper(
         Ref(0),
         Ref(zero(T)),
         nothing,
-        _pyee_orbit_initial_phase(schedule, T),
+        _pyee_orbit_initial_phase(schedule, g),
         Threads.Atomic{Bool}(false),
     )
     _pyee_reserve!(st, owners)
