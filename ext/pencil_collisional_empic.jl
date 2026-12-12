@@ -1,4 +1,15 @@
 # Actual-pencil EM/Coulomb composition; collision physics stays in coulomb_local.jl.
+const _PENCIL_CEM_ENDPOINT_STAGES = (opening = UInt64(7), closing = UInt64(8))
+const _PencilCEMBudget = HybridPlasmaPIC._CollisionalESBudget
+const _PencilCEMHalfWork = @NamedTuple{synchronous::_PencilCEMBudget, carried::_PencilCEMBudget}
+const _PencilCEMEndpointWork = @NamedTuple{
+    opening::_PencilCEMHalfWork,
+    closing::_PencilCEMHalfWork,
+    previous::_PencilCEMHalfWork,
+    cumulative::_PencilCEMHalfWork,
+    closing_before::Union{Nothing,_PencilCEMBudget},
+}
+
 mutable struct DistributedCollisionalEMPIC{T,S,P,R,L,G}
     const inner::S
     const g::G
@@ -8,6 +19,7 @@ mutable struct DistributedCollisionalEMPIC{T,S,P,R,L,G}
     const charge_rtol::T
     const dt::T
     const step_policy::Symbol
+    const split_policy::Symbol
     const coulomb_log::L
     const log_binding::L
     const epsilon0::T
@@ -24,7 +36,12 @@ mutable struct DistributedCollisionalEMPIC{T,S,P,R,L,G}
     source_count::Int
     source_elapsed::Rational{BigInt}
     collision_epoch::UInt64
+    endpoint_work::_PencilCEMEndpointWork
 end
+
+_pencil_cem_symmetric(st) = st.split_policy === :coulomb_field_coulomb
+
+include("pencil_collisional_empic_split.jl")
 
 function _pencil_cem_roles(st, extra = ())
     inner, g = st.inner, st.g
@@ -80,6 +97,9 @@ function _pencil_cem_binding(
         throw(ArgumentError("invalid distributed collisional EMPIC phase"))
     st.step_policy in (:fixed, :variable) ||
         throw(ArgumentError("distributed collisional EMPIC step policy differs"))
+    st.split_policy in (:field_then_coulomb, :coulomb_field_coulomb) &&
+        (!_pencil_cem_symmetric(st) || st.collision_seed !== nothing) ||
+        throw(ArgumentError("distributed collisional EMPIC split policy differs"))
     _pencil_empic_storage(inner)
     _pencil_empic_species(inner, species; bound = true, values, factors = values, counts)
     length(species) == length(st.species) == length(st.identities) ||
@@ -165,12 +185,13 @@ function _pencil_cem_boundary(st)
             ArgumentError("distributed collisional EMPIC carried interval differs from fixed dt"),
         )
     end
+    _pencil_cem_validate_work(st, st.endpoint_work, st.source_count, inner.last_dt[])
     _pencil_empic_finite_fields(_pencil_empic_physical(inner))
     return nothing
 end
 
 function _pencil_cem_config(st)
-    return (
+    config = (
         _pencil_empic_bound_config(st.inner; allow_tsc = true),
         st.dt,
         st.step_policy,
@@ -181,6 +202,8 @@ function _pencil_cem_config(st)
         _pencil_collision_stream_config(st.rng, st.collision_seed, st.stream_policy),
         HybridPlasmaPIC._collisional_runtime(),
     )
+    _pencil_cem_symmetric(st) || return config
+    return (config..., st.split_policy, _PENCIL_CEM_ENDPOINT_STAGES)
 end
 
 function _pencil_cem_agreement(
@@ -198,6 +221,9 @@ function _pencil_cem_agreement(
         if ready && st.step_policy === :variable
             clock = (clock..., st.inner.last_dt[], st.source_elapsed)
         end
+        if ready && _pencil_cem_symmetric(st)
+            clock = (clock..., st.endpoint_work)
+        end
         epoch = initializing ? _pencil_collision_next_epoch(st) : zero(UInt64)
         (_pencil_cem_config(st), clock, epoch)
     end
@@ -206,7 +232,7 @@ end
 """
     distributed_collisional_empic(inner, species; dt, rng=nothing, collision_seed=nothing,
         coulomb_log, epsilon0, weight_to_number, u_floor=1e-3, step_policy=:fixed,
-        collision_stream=:sha256_cell_channel_counter_v1)
+        collision_stream=:sha256_cell_channel_counter_v1, split_policy=:field_then_coulomb)
 
 Collective 3D actual-pencil nonrelativistic EMPIC/Coulomb composition.
 Use `step_policy=:variable` to accept positive resolved intervals up to
@@ -222,8 +248,11 @@ rank-independent particle IDs. Seeded runs can select
 The canonical EM candidate completes
 before local scattering at new positions/carried-half velocities; its eleven
 fields and preceding drift current remain unchanged. This is a first-order Lie
-split, without an exact discrete energy law. Borrow inner/grid/comm exclusively;
-see docs/DISTRIBUTED_COLLISIONAL_EMPIC.md and
+split. Borrow the inner model, grid and communicator exclusively.
+Opt in to `split_policy=:coulomb_field_coulomb` with a global collision seed
+to apply half collisions at the opening and closing integer times. The inner
+fields and particle velocities retain their native carried phase.
+See docs/DISTRIBUTED_COLLISIONAL_EMPIC.md and
 docs/DISTRIBUTED_COLLISION_GLOBAL_STREAM.md for phases and restart.
 """
 function HybridPlasmaPIC.distributed_collisional_empic(
@@ -238,6 +267,7 @@ function HybridPlasmaPIC.distributed_collisional_empic(
     weight_to_number,
     u_floor = 1e-3,
     step_policy = :fixed,
+    split_policy = :field_then_coulomb,
 ) where {T}
     context = "Distributed collisional EMPIC construction"
     _pencil_empic_agreement(inner, species, context; ready = false, allow_tsc = true)
@@ -275,6 +305,13 @@ function HybridPlasmaPIC.distributed_collisional_empic(
         uf = HybridPlasmaPIC._require_finite_positive_real("u_floor", u_floor, T)
         HybridPlasmaPIC._validate_coulomb_logs(coulomb_log, length(species), T)
         seed = _pencil_collision_resolve_seed(rng, collision_seed)
+        split_policy isa Symbol && split_policy in (:field_then_coulomb, :coulomb_field_coulomb) ||
+            throw(ArgumentError("distributed collisional EMPIC split policy differs"))
+        split_policy === :coulomb_field_coulomb && seed === nothing &&
+            throw(ArgumentError("integer-endpoint collisional EMPIC requires collision_seed"))
+        if split_policy === :coulomb_field_coulomb && step_policy === :fixed
+            HybridPlasmaPIC._collisional_empic_half_duration(h)
+        end
         stream =
             _pencil_collision_stream_policy(collision_stream, seed, inner.g, length(species))
         _pencil_collision_configuration(inner, (species, coulomb_log), (rng,))
@@ -289,6 +326,7 @@ function HybridPlasmaPIC.distributed_collisional_empic(
             seed,
             stream,
             step_policy,
+            split_policy,
             stream_config = _pencil_collision_stream_config(rng, seed, stream),
             runtime = HybridPlasmaPIC._collisional_runtime(),
         )
@@ -298,7 +336,7 @@ function HybridPlasmaPIC.distributed_collisional_empic(
         context,
         "composition allocation",
     ) do
-        (; h, ep, ns, uf, logs, seed, stream, step_policy) = parameters
+        (; h, ep, ns, uf, logs, seed, stream, step_policy, split_policy) = parameters
         populations = _PencilParticle{T}[ps for ps in species]
         owned_rng = deepcopy(rng)
         st = DistributedCollisionalEMPIC(
@@ -310,6 +348,7 @@ function HybridPlasmaPIC.distributed_collisional_empic(
             inner.charge_rtol,
             h,
             step_policy,
+            split_policy,
             logs,
             copy(logs),
             ep,
@@ -326,6 +365,7 @@ function HybridPlasmaPIC.distributed_collisional_empic(
             0,
             zero(Rational{BigInt}),
             zero(UInt64),
+            _pencil_cem_zero_endpoint_work(),
         )
         _pencil_cem_binding(st, species; counts = false)
         st
@@ -338,11 +378,13 @@ function HybridPlasmaPIC.init!(st::DistributedCollisionalEMPIC{T}, species) wher
         _, _, next_epoch =
             _pencil_cem_agreement(st, species, context; ready = false, initializing = true)
         initial_time, initial_count, initial_elapsed = zero(T), 0, zero(Rational{BigInt})
+        work = _pencil_cem_zero_endpoint_work()
         HybridPlasmaPIC.init_empic!(st.inner, species)
         st.source_time = initial_time
         st.source_count = initial_count
         st.source_elapsed = initial_elapsed
         st.collision_epoch = next_epoch
+        st.endpoint_work = work
         st.phase = :ready
         st
     end
@@ -360,16 +402,31 @@ function HybridPlasmaPIC.step!(st::DistributedCollisionalEMPIC{T}, species, dt) 
             _pencil_collision_cell_admission(st.inner, species)
         end
         HybridPlasmaPIC._particle_stored_zero(h) && return st
-        active = HybridPlasmaPIC._mpi_collective_stage(
+        active, half = HybridPlasmaPIC._mpi_collective_stage(
             st.g.fft.comm,
             context,
             "collision preparation",
         ) do
-            active = HybridPlasmaPIC._coulomb_active(species, st.coulomb_log, T)
-            _pencil_collision_prepare_rng!(st, active)
-            active
+            enabled = HybridPlasmaPIC._coulomb_active(species, st.coulomb_log, T)
+            duration = _pencil_cem_symmetric(st) ?
+                       HybridPlasmaPIC._collisional_empic_half_duration(h) : zero(T)
+            _pencil_collision_prepare_rng!(st, enabled)
+            enabled, duration
         end
         _pencil_pic_charges(st.inner, species, context)
+        symmetric = _pencil_cem_symmetric(st)
+        opening, first_work = if symmetric && active
+            staged = _pencil_empic_stages!(st.inner, species, context)
+            HybridPlasmaPIC._mpi_collective_stage(st.g.fft.comm, context, "opening collision storage") do
+                _pencil_cem_collision_storage(st, staged)
+            end
+            work = _pencil_cem_half!(
+                st, staged, half, st.inner.last_dt[], next_step, _PENCIL_CEM_ENDPOINT_STAGES.opening, context,
+            )
+            staged, work
+        else
+            nothing, symmetric ? _pencil_cem_zero_half_work() : nothing
+        end
         prepared = _pencil_empic_advance_candidate!(
             st.inner,
             species,
@@ -378,22 +435,33 @@ function HybridPlasmaPIC.step!(st::DistributedCollisionalEMPIC{T}, species, dt) 
             next_step,
             context;
             allow_tsc = true,
+            opening,
         )
-        HybridPlasmaPIC._mpi_collective_stage(
+        closing_before = HybridPlasmaPIC._mpi_collective_stage(
             st.g.fft.comm,
             context,
             "local collision candidate",
         ) do
-            HybridPlasmaPIC._validate_local_coulomb_species(prepared, Val(3), T)
-            HybridPlasmaPIC._validate_coulomb_workspace(
-                st.workspace,
-                prepared,
-                T,
-                _pencil_collision_cells(st.inner),
-                st.coulomb_log,
-            )
-            _pencil_cem_roles(st, prepared)
-            _pencil_collision_apply!(st, prepared, h, next_step, UInt64(2), active)
+            _pencil_cem_collision_storage(st, prepared)
+            if symmetric
+                active || _pencil_collision_cell_admission(st.inner, prepared)
+                _pencil_cem_particle_budget(prepared)
+            else
+                _pencil_collision_apply!(st, prepared, h, next_step, UInt64(2), active)
+                nothing
+            end
+        end
+        endpoint_work = if symmetric
+            last_work = if active
+                _pencil_cem_half!(
+                    st, prepared, half, h, next_step, _PENCIL_CEM_ENDPOINT_STAGES.closing, context,
+                )
+            else
+                _pencil_cem_zero_half_work()
+            end
+            _pencil_cem_reduce_work(st, first_work, last_work, closing_before, h, next_step, context)
+        else
+            nothing
         end
         binding = _pencil_empic_final(st.inner, species, prepared, context)
         HybridPlasmaPIC._mpi_collective_stage(
@@ -416,6 +484,7 @@ function HybridPlasmaPIC.step!(st::DistributedCollisionalEMPIC{T}, species, dt) 
         st.source_time = next_time
         st.source_count = next_step
         st.source_elapsed = next_elapsed
+        endpoint_work === nothing || (st.endpoint_work = endpoint_work)
         st.phase = :ready
         st
     end
@@ -429,6 +498,19 @@ function HybridPlasmaPIC.electromagnetic_diagnostics(st::DistributedCollisionalE
             HybridPlasmaPIC.electromagnetic_diagnostics(st.inner, species),
             _pencil_collision_diagnostics(st),
         )
+        if _pencil_cem_symmetric(st)
+            work = st.endpoint_work
+            result = merge(
+                result,
+                (
+                    split_policy = st.split_policy,
+                    collision_velocity_policy = :integer_endpoint,
+                    collision_last_duration = st.inner.last_dt[],
+                    collision_stage_keys = _PENCIL_CEM_ENDPOINT_STAGES,
+                    collision_work = deepcopy((opening = work.opening, closing = work.closing, cumulative = work.cumulative)),
+                ),
+            )
+        end
         st.step_policy === :fixed && return result
         return merge(
             result,

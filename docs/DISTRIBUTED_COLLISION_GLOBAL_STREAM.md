@@ -50,7 +50,7 @@ The version-1 stream hashes nine big-endian UInt64 words with SHA-256:
 | --- | --- |
 | 1 | Domain and version, `0x48504943434f4c31` |
 | 2 | User seed |
-| 3 | Solver family: 1 carried ES, 2 EM, 3 carried hybrid, 4 symmetric ES, 5 and 6 synchronized hybrid opening and closing |
+| 3 | Solver family: 1 carried ES, 2 carried EM, 3 carried hybrid, 4 symmetric ES, 5 and 6 synchronized hybrid opening and closing, 7 and 8 synchronized EM opening and closing |
 | 4 | Initialization epoch, starting at zero |
 | 5 | Accepted source step or symmetric ES half-step counter |
 | 6 | One-based column-major global collision cell |
@@ -95,8 +95,9 @@ source count, so the next step 1 uses a fresh stream.
 `save_mpi_checkpoint(dir, state)` and `load_mpi_checkpoint!(state, dir)` store
 and check the policy, seed and epoch with the fields and clock. Carried
 ES and EM use schema 2/4 with SHA-256 and 5/6 with Philox for fixed and
-variable intervals. Symmetric ES adds 16 and binds both stage keys. See the
-[ES checkpoint table](DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md#checkpoint).
+variable intervals. The two-sided ES and EM policies add 16 and bind both stage keys. See the
+[ES checkpoint table](DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md#checkpoint) and
+[EM integer-time split](DISTRIBUTED_COLLISIONAL_EMPIC.md#two-sided-integer-time-collisions).
 A fixed-step restore checks that the saved time equals the replayed sequence
 of rounded steps. Variable ES and EM check the stored exact interval sum.
 Variable hybrid validates the latest opening and interval against the native

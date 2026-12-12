@@ -815,7 +815,8 @@ function _pencil_empic_magnetic!(out, old, curl, previous, following, backward =
     return nothing
 end
 
-# Includes original private first-step priming; public phase remains unchanged.
+# Includes original private first-step priming. A wrapper may supply its
+# detached opening after a position-preserving source.
 function _pencil_empic_advance_candidate!(
     model::DistributedEMPIC{T},
     species,
@@ -825,11 +826,12 @@ function _pencil_empic_advance_candidate!(
     context;
     allow_relativistic = false,
     allow_tsc = false,
+    opening = nothing,
 ) where {T}
     _pencil_empic_require_mover(model, allow_relativistic)
     _pencil_require_particle_shape(model.shape, allow_tsc)
     relativistic = model.relativistic
-    staged = _pencil_empic_stages!(model, species, context)
+    staged = opening === nothing ? _pencil_empic_stages!(model, species, context) : opening
     fields = model._candidate
     _pencil_deposit_moments!(
         fields.rho_n,

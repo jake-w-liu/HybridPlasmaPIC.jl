@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Apply seeded Coulomb half steps at both integer-time boundaries of
+  distributed EMPIC. Save the signed work and momentum in synchronized
+  and carried velocities across restart and repartition.
+
 - Plan dividing CPU EMPIC schedules under field and species interval
   ceilings. Report scheduled work and projected clock error, and reject
   a changed roster or carried time history before installing the plan.

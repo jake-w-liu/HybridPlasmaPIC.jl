@@ -8,11 +8,67 @@ const _PENCIL_CEM_POLICY = (
 )
 const _PENCIL_CEM_PHASE = (_PENCIL_EMPIC_CHECKPOINT_PHASE..., :phase, :source_time, :source_count)
 
-_pencil_cem_checkpoint_config(st, nranks) = _pencil_collision_checkpoint_config(
-    st,
-    _pencil_empic_checkpoint_config(st.inner, nranks; allow_tsc = true),
-    :distributed_collisional_empic,
-)
+function _pencil_cem_checkpoint_config(st, nranks)
+    config = _pencil_collision_checkpoint_config(
+        st,
+        _pencil_empic_checkpoint_config(st.inner, nranks; allow_tsc = true),
+        :distributed_collisional_empic,
+    )
+    _pencil_cem_symmetric(st) || return config
+    return merge(
+        config,
+        (
+            schema = config.schema + 16,
+            split_policy = :coulomb_field_coulomb_v1,
+            collision_position_policy = :opening_and_closing_integer,
+            collision_velocity_policy = :integer_endpoint,
+            collision_stage_keys = _PENCIL_CEM_ENDPOINT_STAGES,
+        ),
+    )
+end
+
+function _pencil_collision_extra_phase(st::DistributedCollisionalEMPIC)
+    _pencil_cem_symmetric(st) || return (;)
+    return (endpoint_work = deepcopy(st.endpoint_work),)
+end
+
+function _pencil_collision_checkpoint_source_phase(st::DistributedCollisionalEMPIC, record)
+    _pencil_collision_checkpoint_matching_clock(st, record)
+    _pencil_cem_symmetric(st) || return nothing
+    return _pencil_cem_validate_work(st, record.endpoint_work, record.source_count, record.last_dt)
+end
+
+function _pencil_cem_require_work_endpoint(st, species, work, context)
+    before = work.closing_before
+    before === nothing && return nothing
+    actual = _pencil_exact_sum(
+        st.g.fft.comm,
+        context,
+        "local carried EMPIC endpoint budget",
+        "global carried EMPIC endpoint budget",
+        _pencil_cem_zero_budget(),
+        _pencil_cem_budget_add,
+    ) do
+        _pencil_cem_particle_budget(species)
+    end
+    actual == _pencil_cem_budget_add(before, work.closing.carried) ||
+        throw(ArgumentError("collisional EMPIC work differs from the stored carried particle endpoint"))
+    return nothing
+end
+
+function _pencil_collision_prepare_extra(st::DistributedCollisionalEMPIC, phase, inner, context)
+    _pencil_cem_symmetric(st) || return (;)
+    _pencil_cem_require_work_endpoint(st, inner.particles, phase.endpoint_work, context)
+    return HybridPlasmaPIC._mpi_collective_stage(st.g.fft.comm, context, "detached EMPIC work ledger") do
+        (endpoint_work = deepcopy(phase.endpoint_work),)
+    end
+end
+
+function _pencil_collision_restore_extra!(st::DistributedCollisionalEMPIC, saved)
+    _pencil_cem_symmetric(st) || return nothing
+    st.endpoint_work = saved.endpoint_work
+    return nothing
+end
 
 function _pencil_cem_checkpoint_agreement(
     st,
@@ -115,6 +171,8 @@ function HybridPlasmaPIC.save_mpi_checkpoint(dir, st::DistributedCollisionalEMPI
             _pencil_collision_cell_admission(st.inner, st.species)
         end
         _pencil_pic_charges(st.inner, st.species, context)
+        _pencil_cem_symmetric(st) &&
+            _pencil_cem_require_work_endpoint(st, st.species, st.endpoint_work, context)
         state, phase =
             HybridPlasmaPIC._mpi_collective_stage(comm, context, "complete snapshot preparation") do
                 phase = _pencil_collision_checkpoint_phase(st)
@@ -314,10 +372,11 @@ function HybridPlasmaPIC.load_mpi_checkpoint!(
         repartition &&
             _pencil_collision_check_repartition_moments(comm, saved.moment_delta, context)
         elapsed = _pencil_collision_checkpoint_elapsed(st, manifest)
+        extra = _pencil_collision_prepare_extra(st, manifest, saved.inner, context)
         return _pencil_collision_publish_prepared!(
             _pencil_empic_restore_prepared!,
             st,
-            saved,
+            merge(saved, extra),
             elapsed,
         )
     end

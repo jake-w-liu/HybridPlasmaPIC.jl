@@ -3,8 +3,8 @@
 `distributed_collisional_empic` adds cell-local nonrelativistic
 [Coulomb scattering](LOCAL_COULOMB.md) to the rank-owned periodic
 [distributed EMPIC](DISTRIBUTED_EMPIC_IMPLEMENTATION.md). It shares collision
-cells, random streams, the publication transaction and the checkpoint schema
-numbering with the
+cells, random streams, the publication transaction and the legacy checkpoint
+schema numbering with the
 [collisional ES wrapper](DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md); this
 guide covers what differs.
 
@@ -17,7 +17,8 @@ st = distributed_collisional_empic(inner, species;
     dt, rng = nothing, collision_seed = nothing,
     collision_stream = :sha256_cell_channel_counter_v1,
     coulomb_log, epsilon0, weight_to_number,
-    u_floor = 1e-3, step_policy = :fixed)
+    u_floor = 1e-3, step_policy = :fixed,
+    split_policy = :field_then_coulomb)
 init!(st, species)
 step!(st, species, h)
 electromagnetic_diagnostics(st, species)
@@ -50,7 +51,8 @@ apply, with these additions:
 forms charge, corrects the longitudinal E from Gauss's law, keeps the seeded
 transverse E and B, and zeros J.
 
-Each positive step runs the complete EM candidate first:
+With the default `split_policy=:field_then_coulomb`, each positive step
+runs the complete EM candidate first.
 
 - The first step primes B and velocities from full time using `h`. Later
   steps center the magnetic gather with `h_prev/2`, and the kick and carried
@@ -65,15 +67,41 @@ the drift current that produced the step; the density endpoints, continuity
 residual and fields are not recomputed, and no second Maxwell solve runs.
 The next step uses the scattered velocities directly.
 
-This is a first-order field-then-collision Lie split with no symmetric split
-or exact discrete energy claim. Diagnostics report post-collision kinetic
-energy and momentum with the carried E/B energy; they do not synchronize
-velocities.
+This is a first-order field-then-collision Lie split. Diagnostics report
+post-collision kinetic energy and momentum with the carried E/B energy.
 
 `electromagnetic_diagnostics` adds the same collision fields as the ES
 wrapper: `split_policy`, `source_time`, `source_count`, `collision_stream`
 when seeded, and `exact_source_time` and `collision_last_duration` under
 variable stepping.
+
+### Two-sided integer-time collisions
+
+Pass `split_policy=:coulomb_field_coulomb` with a global `collision_seed`.
+Both seeded stream policies, fixed and variable intervals, and CIC, TSC and
+PCS are supported. Each interval must have a positive exact represented half.
+The opening and closing halves use distinct random-stream keys at the same
+source step and epoch.
+
+The first opening half scatters the physical velocities from `init!`.
+At later openings and at the closing endpoint, the source centers B using
+the corresponding carried interval and gathers E and centered B at the
+integer-time positions. A frozen Boris push maps the carried velocities
+to the collision time. The source scatters for half the interval and maps
+changed markers back with the opposite lag. Unchanged markers retain their
+carried velocity bits.
+
+The opening impulse enters the canonical Maxwell step and its deposited
+drift current. The closing impulse changes only the migrated particle
+velocities. It leaves the completed E/B/J and density endpoints in their
+usual integer or carried phase. A zero interval leaves both source halves
+and their clocks untouched.
+
+`electromagnetic_diagnostics(...).collision_work` reports the opening,
+closing and cumulative signed changes in kinetic energy and momentum.
+Each receipt gives both the synchronized change and the change in stored
+carried velocities. These are measured source transfers. The field
+energy error and split convergence order require separate qualification.
 
 ## Checkpoint
 
@@ -84,6 +112,12 @@ source ledger and either the full per-rank stock RNG or the seed and epoch.
 Payload schemas 1–6 follow the
 [collisional ES numbering](DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md#checkpoint).
 The nested EM record uses schema 1 for CIC, 3 for TSC and 5 for PCS.
+The two-sided seeded split uses schemas 18, 20, 21 and 22 for SHA-256
+fixed, SHA-256 variable, Philox fixed and Philox variable, respectively.
+These bind the two stream domains and carry the exact source ledger.
+Restore checks the closing carried work against the restored mechanical
+budget and resumes at the saved source step and epoch. The record keeps the
+receipts and the closing state for continuation.
 
 Restore performs no current redeposit, field projection, B recentering,
 priming, migration or Maxwell solve. The matching-layout and `repartition=true`
