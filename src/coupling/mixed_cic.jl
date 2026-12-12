@@ -63,10 +63,10 @@ function _open_hall_moments!(st::OpenHallHybrid{D,T}, f::HybridFields{D,T}, spec
     return nothing
 end
 
-function _open_hall_complete_fields!(st::OpenHallHybrid, f::HybridFields)
+function _open_hall_complete_fields!(st::OpenHallHybrid, f::HybridFields; ion_force = false)
     w = st.work.hall
-    # Only inertial completion differentiates the represented electric field
-    # to check the interior current response.
+    # The axial branch checks the represented electric equation before
+    # selecting the friction-free kick or the full induction field.
     pressure = st.thermal === nothing ? nothing : f.pe
     planar_pressure = _open_hall_planar_donor(st) !== nothing
     donor = _open_hall_multidim_donor(st)
@@ -77,8 +77,8 @@ function _open_hall_complete_fields!(st::OpenHallHybrid, f::HybridFields)
     )
     inertia = _open_hall_inertia(st)
     inertia !== nothing && risk &&
-        throw(ArgumentError("open Hall inertial completion needs a materializable ideal source"))
-    _open_hall_complete_inertia!(st, w.E, inertia)
+        throw(ArgumentError("open Hall axial completion needs a materializable ideal source"))
+    _open_hall_complete_inertia!(st, w.E, inertia, ion_force)
     copyto!(f.pe, w.pe)
     copyto!(f.ninv, w.ninv)
     for (out, input) in ((f.E, w.E), (f.J, w.J), (f.gradp, w.gradp), (f.lapJ, w.lapJ))

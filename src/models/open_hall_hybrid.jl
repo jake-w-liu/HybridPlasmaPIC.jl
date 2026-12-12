@@ -1135,8 +1135,9 @@ function _open_hall_physics(model::HybridModel, ::Type{T}) where {T}
     else
         throw(ArgumentError("open Hall requires grid-precision isothermal or evolving electrons"))
     end
-    all(_particle_stored_zero, (model.η, model.ηH)) ||
-        throw(ArgumentError("open Hall requires original eta=etaH=0"))
+    _particle_stored_zero(model.ηH) ||
+        throw(ArgumentError("open Hall requires zero hyperresistivity"))
+    _open_hall_resistivity(model, T)
     _open_hall_inertia_coefficient(model, T)
     return _require_finite_positive_real("open Hall nfloor", model.nfloor, T)
 end
@@ -1274,6 +1275,16 @@ function _open_hall_configuration(
             ),
         )
     end
+    if !_particle_stored_zero(model.η)
+        config = merge(
+            config,
+            (
+                ohmic_policy = _OPEN_HALL_OHMIC_POLICY,
+                resistivity = _open_hall_resistivity(model, eltype(op.temp)),
+                report_policy = :axial_ohmic_signed_reservoir_work_v1,
+            ),
+        )
+    end
     thermal === nothing && return config
     return merge(
         config,
@@ -1293,11 +1304,14 @@ function _open_hall_bound_configuration(st::OpenHallHybrid{D,T}) where {D,T}
     _open_hall_physics(st.model, T)
     inertia = _open_hall_inertia(st)
     coefficient = _open_hall_inertia_coefficient(st.model, T)
-    if iszero(coefficient)
-        inertia === nothing || throw(ArgumentError("open Hall inertia workspace needs a positive coefficient"))
+    resistivity = _open_hall_resistivity(st.model, T)
+    if iszero(coefficient) && iszero(resistivity)
+        inertia === nothing || throw(ArgumentError("open Hall axial workspace needs inertia or resistivity"))
     else
         inertia isa _OpenHallCurrentInertia &&
             isequal(inertia.coefficient, coefficient) &&
+            isequal(inertia.resistivity, resistivity) &&
+            inertia.diffusion_bound == _open_hall_diffusion_bound(st.op.dx[1], coefficient, resistivity) &&
             all(isone, Base.tail(st.op.n)) && all(iszero, st.sat_speeds) ||
             throw(ArgumentError("open Hall current-inertia workspace or boundary policy changed"))
     end
@@ -1554,7 +1568,7 @@ end
 
 function _open_hall_direct_state(st, B)
     (_open_hall_inertia(st) === nothing || all(iszero, B[1])) ||
-        throw(ArgumentError("open Hall current inertia requires identically zero longitudinal B"))
+        throw(ArgumentError("open Hall axial induction requires identically zero longitudinal B"))
     c = st.controls.projection
     source = _exact_rational(_mixed_vector_maxabs(B))
     result =
@@ -1581,10 +1595,12 @@ function _open_hall_boundary(st::OpenHallHybrid, species = st.owners; differenti
     thermostat = _open_hall_thermostat(st)
     thermostat_history = _open_hall_thermostat_history(thermostat)
     _open_hall_validate_thermostat_history(thermostat, thermostat_history, st.step[])
+    witness = _open_hall_inertia_witness(st)
+    _open_hall_validate_inertia_witness(st, witness, st.step[])
     outward_heat = _open_hall_external_heat_outward(
         _open_hall_bath_last(bath_history),
         _open_hall_thermostat_last(thermostat_history),
-    )
+    ) + _open_hall_joule(witness)
     _open_hall_phase_values(
         st,
         true,
@@ -1596,7 +1612,6 @@ function _open_hall_boundary(st::OpenHallHybrid, species = st.owners; differenti
     )
     _open_hall_fields(st, st.fields)
     _open_hall_validate_donor_witness(st, _open_hall_donor_witness(st), st.step[])
-    _open_hall_validate_inertia_witness(st, _open_hall_inertia_witness(st), st.step[])
     if st.thermal !== nothing
         _open_hall_validate_thermal_history(
             st,
@@ -2214,9 +2229,11 @@ zero represented injection and keep their material impact energy and sheath
 work separate from the plasma-side loss receipts.
 Magnetic and electron thermal conditions have independent settings.
 Isothermal electrons are the default closure. On singleton transverse axes,
-positive `HybridModel.de2` adds constant current inertia with zero magnetic
-SAT and identically zero `Bx`. The axial SBP solve retains the ideal tangential
-electric trace on each x face. See the Open Hall guide for work and replay.
+positive `HybridModel.de2` or `HybridModel.η` enables axial current inertia
+or Ohmic induction with zero magnetic SAT and identically zero `Bx`.
+Both terms may be active together. The axial SBP solve retains the ideal
+tangential electric trace at each x face. Interior resistive work goes to
+the isothermal reservoir, and the ion force excludes direct resistive drag.
 With `EvolvingElectrons`, seed
 positive stored pressure and supply both electron inlet pressures for the
 default RK pressure policy. With `electron_pressure_transport=:planar_donor`,
@@ -3550,7 +3567,7 @@ function _open_hall_rate!(
         foreach(a -> _mixed_finite(a, "open Hall materialized combined rate"), w.raw)
         _open_hall_power(B, w.sat, op), _open_hall_power(B, w.raw, op)
     else
-        # The axial inertial branch admits zero SAT and checks that projection
+        # The axial induction branch admits zero SAT and checks that projection
         # preserves the Faraday rows, so all three stage powers agree.
         foreach(copyto!, w.raw, w.combined)
         zero(_OpenHallQ), raw.magnetic_power
@@ -3951,6 +3968,7 @@ function _open_hall_field_flow!(st, h)
         thermostat !== nothing || _open_hall_has_robin_heat(centered_bath) ||
         _open_hall_aligned_conduction(centered_conduction)
     heat_rowsum = _open_hall_heat_rowsum(st, centered_conduction, centered_bath)
+    axial = _open_hall_inertia(st)
     bath_initial = _open_hall_finite_bath_energies(
         bath,
         _open_hall_bath_cumulative(_open_hall_bath_history(bath)),
@@ -3969,7 +3987,13 @@ function _open_hall_field_flow!(st, h)
             err isa ArgumentError || rethrow()
             throw(OpenHallControllerError(level, :duration, err))
         end
-        if strict_heat_bound && _exact_rational(delta) * heat_rowsum >= 1
+        # Classical RK4 is contractive on the negative real interval [-2,0].
+        # Check the coarse proposal as well as both accepted half segments.
+        if axial !== nothing && !iszero(axial.resistivity) &&
+           _exact_rational(delta) * axial.diffusion_bound > 2
+            detail = (induction_interval = delta, ohmic_rate_bound = axial.diffusion_bound)
+            continue
+        elseif strict_heat_bound && _exact_rational(delta) * heat_rowsum >= 1
             detail = (conduction_interval = delta, heat_rowsum = heat_rowsum)
             continue
         elseif centered_conduction !== nothing && _exact_rational(delta) * heat_rowsum > 1
@@ -3983,7 +4007,7 @@ function _open_hall_field_flow!(st, h)
         ledger = _OpenHallFieldLedger()
         heat = thermal === nothing ? nothing : _OpenHallThermalLedger()
         donor_work = multidim === nothing ? nothing : _open_hall_donor_work_zero()
-        inertia_work = _open_hall_inertia(st) === nothing ? nothing : _open_hall_inertia_zero_work()
+        inertia_work = axial === nothing ? nothing : _open_hall_inertia_zero_work(st)
         conduction_receipt =
             conduction === nothing ? nothing : _open_hall_empty_conduction(conduction, st.op)
         bath_receipt = bath === nothing ? nothing : _open_hall_empty_bath(bath)
@@ -4315,12 +4339,18 @@ function step!(st::OpenHallHybrid{D,T}, species::AbstractVector, dt::Real) where
         inertia_witness = if field.inertia === nothing
             nothing
         else
-            (
+            axial_witness = (
                 opening_magnetic = map(copy, st.fields.B),
                 opening_density = copy(st.fields.n),
                 opening_velocity = map(copy, st.fields.ui),
                 work = field.inertia,
             )
+            if haskey(field.inertia, :joule)
+                previous_joule = _open_hall_total_joule(_open_hall_inertia_witness(st))
+                merge(axial_witness, (cumulative_joule = previous_joule + field.inertia.joule,))
+            else
+                axial_witness
+            end
         end
         _open_hall_validate_inertia_witness(st, inertia_witness, next_step)
         force, endpoint = st.work.force, st.work.endpoint
@@ -4329,7 +4359,7 @@ function step!(st::OpenHallHybrid{D,T}, species::AbstractVector, dt::Real) where
             copyto!(force.B[c], field.B[c])
         end
         field.pressure === nothing || copyto!(force.pe, field.pressure)
-        _open_hall_complete_fields!(st, force)
+        _open_hall_complete_fields!(st, force; ion_force = true)
         _open_hall_fields(st, force)
         transport = _open_hall_transport!(st, h, plan)
         _open_hall_candidate_storage(st, transport.particles)
@@ -4355,7 +4385,8 @@ function step!(st::OpenHallHybrid{D,T}, species::AbstractVector, dt::Real) where
             flux = sum(field.thermal.outward_enthalpy)
             (flux, flux)
         end
-        outward_heat = _open_hall_external_heat_outward(field.bath, field.thermostat)
+        outward_heat = _open_hall_external_heat_outward(field.bath, field.thermostat) +
+                       _open_hall_joule(inertia_witness)
         residual = ntuple(
             i ->
                 energy_change[i] - transport.event_energy +

@@ -1,6 +1,7 @@
-# Axial current inertia uses the existing SBP derivative in Faraday and in
+# Axial induction uses the existing SBP derivative in Faraday and in
 # the interior electric equation. The two tangential ideal traces are data.
 const _OPEN_HALL_INERTIA_POLICY = :axial_sbp_ideal_electric_trace_current_inertia_v1
+const _OPEN_HALL_OHMIC_POLICY = :axial_interior_ohmic_ideal_trace_isothermal_sink_v1
 const _OpenHallInertiaWork = @NamedTuple{
     outward::NTuple{2,_OpenHallQ},
     equation_residual::_OpenHallQ,
@@ -12,8 +13,27 @@ const _OpenHallInertiaWitness{D,T} = @NamedTuple{
     work::_OpenHallInertiaWork,
 }
 
+# A resistive step adds heat to the prescribed temperature reservoir.
+# Keep the earlier inertia-only payload and its exact NamedTuple keys intact.
+const _OpenHallOhmicWork = @NamedTuple{
+    outward::NTuple{2,_OpenHallQ},
+    equation_residual::_OpenHallQ,
+    joule::_OpenHallQ,
+}
+const _OpenHallOhmicWitness{D,T} = @NamedTuple{
+    opening_magnetic::NTuple{3,Array{T,D}},
+    opening_density::Array{T,D},
+    opening_velocity::NTuple{3,Array{T,D}},
+    work::_OpenHallOhmicWork,
+    cumulative_joule::_OpenHallQ,
+}
+const _OpenHallAxialRecord{D,T} =
+    Union{Nothing,_OpenHallInertiaWitness{D,T},_OpenHallOhmicWitness{D,T}}
+
 struct _OpenHallCurrentInertia{D,T,M}
     coefficient::T
+    resistivity::T
+    diffusion_bound::_OpenHallQ
     ideal_model::M
     pivots::Vector{_OpenHallQ}
     lower::Vector{_OpenHallQ}
@@ -23,7 +43,7 @@ struct _OpenHallCurrentInertia{D,T,M}
     ideal_tangent::NTuple{2,Array{T,D}}
     current::NTuple{3,Array{T,D}}
     rate_current::NTuple{3,Array{T,D}}
-    witness::Base.RefValue{Union{Nothing,_OpenHallInertiaWitness{D,T}}}
+    witness::Base.RefValue{_OpenHallAxialRecord{D,T}}
 end
 
 function _open_hall_inertia_coefficient(model, ::Type{T}) where {T}
@@ -33,12 +53,30 @@ function _open_hall_inertia_coefficient(model, ::Type{T}) where {T}
     return _require_finite_positive_real("open Hall de2", model.de2, T)
 end
 
+function _open_hall_resistivity(model, ::Type{T}) where {T}
+    _particle_stored_zero(model.η) && return zero(T)
+    model.closure isa IsothermalElectrons{T} ||
+        throw(ArgumentError("open Hall Ohmic induction requires grid-precision isothermal electrons"))
+    return _require_finite_positive_real("open Hall resistivity", model.η, T)
+end
+
+# For the homogeneous tangential trace, the interior block of DᵀHD/H
+# has absolute row sums at most 1/dx². Each adjacent centred row contributes
+# at most 1/2, and a one-sided face also contributes 1/2 after eliminating
+# its fixed trace. Use a conservative bound, including the three-node grid.
+# Applying (I + de2 K)⁻¹ to K maps λ to λ/(1 + de2 λ), monotonically.
+function _open_hall_diffusion_bound(dx, de2, eta)
+    Q = _exact_rational
+    return Q(eta) / (Q(dx)^2 + Q(de2))
+end
+
 function _open_hall_make_inertia(op::MixedShockOperators{D,T}, model, speeds) where {D,T}
     coefficient = _open_hall_inertia_coefficient(model, T)
-    iszero(coefficient) && return nothing
+    resistivity = _open_hall_resistivity(model, T)
+    iszero(coefficient) && iszero(resistivity) && return nothing
     all(isone, Base.tail(op.n)) && all(iszero, speeds) ||
         throw(
-            ArgumentError("open Hall current inertia needs singleton transverse axes and zero magnetic SAT"),
+            ArgumentError("open Hall axial induction needs singleton transverse axes and zero magnetic SAT"),
         )
     Q = _exact_rational
     count = op.n[1]
@@ -76,9 +114,10 @@ function _open_hall_make_inertia(op::MixedShockOperators{D,T}, model, speeds) wh
 
     A() = zeros(T, op.n)
     ideal = HybridModel(model.closure; nfloor = model.nfloor)
-    witness = Ref{Union{Nothing,_OpenHallInertiaWitness{D,T}}}(nothing)
+    witness = Ref{_OpenHallAxialRecord{D,T}}(nothing)
+    bound = _open_hall_diffusion_bound(op.dx[1], coefficient, resistivity)
     return _OpenHallCurrentInertia(
-        coefficient, ideal, pivots, lower, left_trace, right_trace, rhs,
+        coefficient, resistivity, bound, ideal, pivots, lower, left_trace, right_trace, rhs,
         (A(), A()), (A(), A(), A()), (A(), A(), A()), witness,
     )
 end
@@ -106,34 +145,56 @@ end
 _open_hall_inertia_witness(st) =
     _open_hall_inertia(st) === nothing ? nothing : _open_hall_inertia(st).witness[]
 _open_hall_inertia_witness_arrays(::Nothing) = ()
-_open_hall_inertia_witness_arrays(witness::_OpenHallInertiaWitness) =
+_open_hall_inertia_witness_arrays(witness::Union{_OpenHallInertiaWitness,_OpenHallOhmicWitness}) =
     (witness.opening_magnetic..., witness.opening_density, witness.opening_velocity...)
 
-function _open_hall_inertia_filter!(electric, inertia::_OpenHallCurrentInertia, op)
+_open_hall_joule(::Nothing) = zero(_OpenHallQ)
+_open_hall_joule(witness) = get(witness.work, :joule, zero(_OpenHallQ))
+_open_hall_total_joule(::Nothing) = zero(_OpenHallQ)
+_open_hall_total_joule(witness) = get(witness, :cumulative_joule, zero(_OpenHallQ))
+
+function _open_hall_inertia_filter!(electric, inertia::_OpenHallCurrentInertia, op, current, force = nothing)
     Q = _exact_rational
     count = op.n[1]
     rhs = inertia.rhs
+    eta = Q(inertia.resistivity)
+    inertial = !iszero(inertia.coefficient)
     for c = 2:3
         values = electric[c]
         copyto!(inertia.ideal_tangent[c-1], values)
-        left, right = Q(values[1]), Q(values[count])
+        # Faces are fixed to their ideal values. Only the free electric rows
+        # have a resistive source. No normal current exists on the axial grid.
         for i = 2:(count-1)
-            rhs[i] = Q(op.sbp.H[i]) * Q(values[i]) +
-                     inertia.left_trace[i] * left + inertia.right_trace[i] * right
+            ideal = Q(values[i])
+            rhs[i] = iszero(eta) ? ideal : ideal + eta * Q(current[c][i])
         end
-        for i = 2:(count-3)
-            rhs[i+2] -= inertia.lower[i] * rhs[i]
-        end
-        for i = 2:(count-1)
-            rhs[i] /= inertia.pivots[i]
-        end
-        for i = (count-3):-1:2
-            rhs[i] -= inertia.lower[i] * rhs[i+2]
+        if inertial
+            left, right = Q(values[1]), Q(values[count])
+            for i = 2:(count-1)
+                rhs[i] = Q(op.sbp.H[i]) * rhs[i] +
+                         inertia.left_trace[i] * left + inertia.right_trace[i] * right
+            end
+            for i = 2:(count-3)
+                rhs[i+2] -= inertia.lower[i] * rhs[i]
+            end
+            for i = 2:(count-1)
+                rhs[i] /= inertia.pivots[i]
+            end
+            for i = (count-3):-1:2
+                rhs[i] -= inertia.lower[i] * rhs[i+2]
+            end
         end
         for i = 2:(count-1)
             value = _from_exact(eltype(values), rhs[i])
-            isfinite(value) || throw(ArgumentError("open Hall inertial electric field exceeds grid range"))
+            isfinite(value) || throw(ArgumentError("open Hall axial electric field exceeds grid range"))
             values[i] = value
+            if force !== nothing
+                # Subtract friction before rounding, so a large ηJ cannot
+                # erase a small ion force by cancellation in storage precision.
+                kick = _from_exact(eltype(values), rhs[i] - eta * Q(current[c][i]))
+                isfinite(kick) || throw(ArgumentError("open Hall axial ion force exceeds grid range"))
+                force[c][i] = kick
+            end
         end
     end
     return nothing
@@ -146,7 +207,7 @@ end
 
 function _open_hall_current_energy(st, B)
     inertia = _open_hall_inertia(st)
-    inertia === nothing && return zero(_OpenHallQ)
+    (inertia === nothing || iszero(inertia.coefficient)) && return zero(_OpenHallQ)
     _mixed_curl!(inertia.current, B, st.op)
     return _exact_rational(inertia.coefficient) * _open_hall_magnetic(inertia.current, st.op)
 end
@@ -162,9 +223,9 @@ function _open_hall_inertia_response!(st, inertia, electric, rate)
     op = st.op
     _mixed_curl!(rate, electric, op)
     _faraday_negate!(rate)
-    _mixed_curl!(inertia.rate_current, rate, op)
     Q = _exact_rational
-    de2 = Q(inertia.coefficient)
+    de2, eta = Q(inertia.coefficient), Q(inertia.resistivity)
+    iszero(de2) || _mixed_curl!(inertia.rate_current, rate, op)
     c = st.controls.projection
     residual = zero(_OpenHallQ)
     for d = 2:3
@@ -172,9 +233,10 @@ function _open_hall_inertia_response!(st, inertia, electric, rate)
         for i = 2:(op.n[1]-1)
             field = Q(electric[d][i])
             ideal = Q(inertia.ideal_tangent[d-1][i])
-            response = de2 * Q(inertia.rate_current[d][i])
-            defect = max(defect, abs(field - ideal - response))
-            scale = max(scale, abs(field), abs(ideal), abs(response))
+            response = iszero(de2) ? zero(de2) : de2 * Q(inertia.rate_current[d][i])
+            resistive = iszero(eta) ? zero(eta) : eta * Q(st.work.hall.J[d][i])
+            defect = max(defect, abs(field - ideal - resistive - response))
+            scale = max(scale, abs(field), abs(ideal), abs(resistive), abs(response))
         end
         allowance = c.atol + c.rtol * scale
         defect <= allowance ||
@@ -185,16 +247,24 @@ function _open_hall_inertia_response!(st, inertia, electric, rate)
     return residual
 end
 
-_open_hall_complete_inertia!(st, electric, ::Nothing) = nothing
-function _open_hall_complete_inertia!(st, electric, inertia::_OpenHallCurrentInertia)
-    _open_hall_inertia_filter!(electric, inertia, st.op)
+_open_hall_complete_inertia!(st, electric, ::Nothing, ion_force) = nothing
+function _open_hall_complete_inertia!(st, electric, inertia::_OpenHallCurrentInertia, ion_force)
+    hall = st.work.hall
+    force = ion_force && !iszero(inertia.resistivity) ? hall.rate : nothing
+    _open_hall_inertia_filter!(electric, inertia, st.op, hall.J, force)
     try
         _open_hall_inertia_response!(st, inertia, electric, inertia.current)
     catch err
         err isa _OpenHallRetry || rethrow()
         throw(
-            ArgumentError("completed open Hall inertial electric field failed its represented interior equation"),
+            ArgumentError("completed open Hall axial electric field failed its represented interior equation"),
         )
+    end
+    if force !== nothing
+        interior = 2:(st.op.n[1]-1)
+        for d = 2:3
+            copyto!(electric[d], 2, force[d], 2, length(interior))
+        end
     end
     return nothing
 end
@@ -203,38 +273,48 @@ function _open_hall_inertial_raw_rate!(st, inertia, B, n, ui)
     w, op = st.work, st.op
     hall = w.hall
     all(iszero, B[1]) ||
-        throw(_OpenHallRetry(:inertial_longitudinal_field, "axial current inertia requires stored Bx=0"))
+        throw(_OpenHallRetry(:inertial_longitudinal_field, "axial induction requires stored Bx=0"))
     risk = _mixed_hall_electric!(B, n, ui, inertia.ideal_model, op, hall; out = w.combined)
-    risk && throw(ArgumentError("open Hall inertial induction requires a materializable ideal source"))
-    ideal_current = _open_hall_power(hall.J, hall.E, op)
-    _open_hall_inertia_filter!(hall.E, inertia, op)
+    risk && throw(ArgumentError("open Hall axial induction requires a materializable ideal source"))
+    current_work = _open_hall_power(hall.J, hall.E, op)
+    _open_hall_inertia_filter!(hall.E, inertia, op, hall.J)
     residual = _open_hall_inertia_response!(st, inertia, hall.E, w.combined)
     Q = _exact_rational
     de2 = Q(inertia.coefficient)
     budget = _mixed_magnetic_budget(B, hall.E, hall.J, w.combined, op)
-    current_power = de2 * _open_hall_power(hall.J, inertia.rate_current, op)
+    current_power = iszero(de2) ? zero(de2) : de2 * _open_hall_power(hall.J, inertia.rate_current, op)
     area = prod(Q, Base.tail(op.dx))
     outward = ntuple(Val(2)) do side
+        iszero(de2) && return zero(de2)
         i = side == 1 ? 1 : op.n[1]
         # The ideal electric trace is imposed at both faces. The remaining
         # current-energy rate on those fixed rows is a boundary reaction.
         -de2 * area * Q(op.sbp.H[i]) *
         sum(d -> Q(hall.J[d][i]) * Q(inertia.rate_current[d][i]), 2:3)
     end
+    work = (outward = outward, equation_residual = residual)
+    if !iszero(inertia.resistivity)
+        joule = Q(inertia.resistivity) * area * Q(op.dx[1]) * sum(
+            Q(hall.J[d][i])^2 for d = 2:3 for i = 2:(op.n[1]-1)
+        )
+        work = merge(work, (; joule))
+        current_work += joule
+    end
     power = budget.magnetic_power + current_power
     poynting = budget.outward_poynting + sum(outward)
     return (
         magnetic_power = power,
-        current_work = ideal_current,
+        current_work = current_work,
         outward_poynting = poynting,
-        identity_residual = power + ideal_current + poynting,
-        inertia = (outward = outward, equation_residual = residual),
+        identity_residual = power + current_work + poynting,
+        inertia = work,
     )
 end
 
-function _open_hall_inertia_zero_work()
+function _open_hall_inertia_zero_work(st)
     z = zero(_OpenHallQ)
-    return (outward = (z, z), equation_residual = z)
+    work = (outward = (z, z), equation_residual = z)
+    return iszero(_open_hall_inertia(st).resistivity) ? work : merge(work, (joule = z,))
 end
 
 _open_hall_inertia_add(::Nothing, ::Nothing) = nothing
@@ -243,15 +323,24 @@ _open_hall_inertia_add(a::_OpenHallInertiaWork, b::_OpenHallInertiaWork) = (
     equation_residual = max(a.equation_residual, b.equation_residual),
 )
 
+_open_hall_inertia_add(a::_OpenHallOhmicWork, b::_OpenHallOhmicWork) = (
+    outward = map(+, a.outward, b.outward),
+    equation_residual = max(a.equation_residual, b.equation_residual),
+    joule = a.joule + b.joule,
+)
+
 function _open_hall_inertia_quadrature(powers, coefficients)
     stages = map(power -> power.inertia, powers)
     first(stages) === nothing && return nothing
-    return (
+    work = (
         outward = ntuple(
             side -> sum(i -> coefficients[i] * stages[i].outward[side], 1:4), Val(2),
         ),
         equation_residual = maximum(stage -> stage.equation_residual, stages),
     )
+    haskey(first(stages), :joule) || return work
+    joule = sum(i -> coefficients[i] * stages[i].joule, 1:4)
+    return merge(work, (; joule))
 end
 
 function _open_hall_validate_inertia_witness(st::OpenHallHybrid{D,T}, witness, step) where {D,T}
@@ -260,8 +349,17 @@ function _open_hall_validate_inertia_witness(st::OpenHallHybrid{D,T}, witness, s
             throw(ArgumentError("open Hall requires an accepted inertial step for an inertia witness"))
         return nothing
     end
-    witness isa _OpenHallInertiaWitness{D,T} ||
-        throw(ArgumentError("advanced open Hall current inertia requires its latest opening witness"))
+    if iszero(_open_hall_inertia(st).resistivity)
+        witness isa _OpenHallInertiaWitness{D,T} ||
+            throw(ArgumentError("advanced open Hall current inertia requires its latest opening witness"))
+    else
+        witness isa _OpenHallOhmicWitness{D,T} ||
+            throw(ArgumentError("advanced open Hall resistivity requires its latest opening witness"))
+        _open_hall_finite_scalars((witness.work.joule, witness.cumulative_joule))
+        0 <= witness.work.joule <= witness.cumulative_joule &&
+            (step > 1 || witness.cumulative_joule == witness.work.joule) ||
+            throw(ArgumentError("open Hall Ohmic history has inconsistent reservoir heat"))
+    end
     arrays = _open_hall_inertia_witness_arrays(witness)
     for a in arrays
         _mixed_array(a, st.op, "open Hall opening inertia data"; finite = true)
@@ -284,7 +382,9 @@ function _open_hall_replay_inertia(st, witness, closing, h, report)
         copyto!(w.base[c], witness.opening_magnetic[c])
     end
     delta, half = _open_hall_pair_duration(h, report.level)
-    ledger, inertia = _OpenHallFieldLedger(), _open_hall_inertia_zero_work()
+    _exact_rational(delta) * _open_hall_inertia(st).diffusion_bound <= 2 ||
+        throw(ArgumentError("open Hall stored segment violates the axial resistive bound"))
+    ledger, inertia = _OpenHallFieldLedger(), _open_hall_inertia_zero_work(st)
     error = tolerance = zero(_OpenHallQ)
     n, ui = witness.opening_density, witness.opening_velocity
     metrics = (

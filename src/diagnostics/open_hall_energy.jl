@@ -157,6 +157,8 @@ end
 Detached exact particle/source/work scalars and energy intervals. The isothermal
 electron enthalpy uses an endpoint trapezoid estimate. Evolving electrons report
 the accepted stage quadrature by face and exact represented internal energy.
+Axial Ohmic induction reports the integrated Joule sink separately from
+ideal current work and electromagnetic and inertia fluxes.
 An active thermal face reports Robin or prescribed heat. Joint entropy
 accounts for the Robin faces. Multidimensional donor conduction reports
 oriented link endpoints and accumulates heat on the corresponding grid nodes.
@@ -202,7 +204,7 @@ function open_hall_diagnostics(st::OpenHallHybrid{D,T}, species = st.owners) whe
             scope = :qualified_perpendicular_numerical_reservoir,
         )
         inertia = _open_hall_inertia(st)
-        if inertia !== nothing
+        if inertia !== nothing && !iszero(inertia.coefficient)
             witness = _open_hall_inertia_witness(st)
             current_energy = _open_hall_current_energy(st, st.fields.B)
             work = if witness === nothing
@@ -224,6 +226,30 @@ function open_hall_diagnostics(st::OpenHallHybrid{D,T}, species = st.owners) whe
                 last = work,
             )
             result = merge(result, (; electron_inertia, scope = :axial_current_inertia_numerical_reservoir))
+        end
+        if inertia !== nothing && !iszero(inertia.resistivity)
+            witness = _open_hall_inertia_witness(st)
+            total = _open_hall_total_joule(witness)
+            last = if witness === nothing
+                nothing
+            else
+                work = witness.work
+                (
+                    joule_heat_outward = work.joule,
+                    magnetic_joule_work = -work.joule,
+                    ideal_current_work = st.last_report.field.current_work - work.joule,
+                    equation_residual = work.equation_residual,
+                )
+            end
+            ohmic = (
+                policy = _OPEN_HALL_OHMIC_POLICY,
+                resistivity = inertia.resistivity,
+                diffusion_rate_bound = inertia.diffusion_bound,
+                last = last,
+                cumulative_joule_heat_outward = total,
+                cumulative_ideal_current_work = st.cumulative.field.current_work - total,
+            )
+            result = merge(result, (; ohmic, scope = :axial_isothermal_ohmic_reservoir))
         end
         st.thermal === nothing && return result
         pressure = (

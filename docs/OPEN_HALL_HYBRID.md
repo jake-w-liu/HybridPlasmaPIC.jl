@@ -2,7 +2,7 @@
 
 `OpenHallHybrid` is a serial CPU hybrid PIC model in D2 or D3 with Float32 or
 Float64 state. It carries mobile positive ions with CIC, TSC or PCS shapes and
-massless electrons. Each x face can absorb or reflect ions, and the
+fluid electrons. Each x face can absorb or reflect ions, and the
 transverse axes are periodic. Fields use the mixed SBP/Fourier operators of
 [`MixedShockOperators`](MIXED_HALL_OPERATORS.md) with the restrictive
 perpendicular face space `Bx = Jx = 0`. Bx is stored as zero. The differentiated
@@ -12,7 +12,8 @@ is separate from the reduced `PerpShock`.
 
 Electrons are isothermal by default. The [axial current-inertia policy](#axial-electron-current-inertia)
 adds the leading constant-coefficient inertia term on singleton transverse
-grids. With `EvolvingElectrons`, the model
+grids. [Ohmic induction](#axial-ohmic-induction) can use the same grid
+with or without current inertia. With `EvolvingElectrons`, the model
 advances a scalar pressure with optional interior conduction and Robin or
 prescribed heat at each face; see
 [evolving electron pressure](OPEN_HALL_EVOLVING_PRESSURE.md). The MPI pencil
@@ -33,8 +34,8 @@ model = OpenHallHybrid(op, physics, species, sources;
 
 - `op`: a `MixedShockOperators(n, L)` of the grid precision `T`.
 - `physics`: `HybridModel` with `IsothermalElectrons` or `EvolvingElectrons`
-  (γ > 1), original `η = ηH = 0` and a positive `nfloor`. The default
-  `de2 = 0` is massless. Positive `de2` uses the axial isothermal policy.
+  (γ > 1), `ηH = 0` and a positive `nfloor`. Positive `η` or `de2`
+  requires the axial isothermal policy. Both default to zero.
 - `species`: 1 to 65536 ordinary `Vector`-backed `ParticleSet`s of precision `T`.
   Charges, masses and population order stay fixed.
 - `sources[s] = (left, right)`: a pair of `OpenHallReservoir{T}` records. Each
@@ -117,6 +118,7 @@ Magnetic targets still seed the default field.
 The ion face laws and particle reservoirs retain their own settings.
 
 This policy uses a constant reference electron inertial length squared.
+The equations below use `η = 0`.
 With the longitudinal closure and the Hall force in the ideal Ohm field
 `E₀`, it keeps the term `de2 ∂t J` on the interior tangential rows.
 Let `D` be the same one-sided/centered SBP derivative used by curl and
@@ -168,6 +170,46 @@ isothermal payload schema. It covers axial reference current inertia.
 A density-dependent inertia coefficient, the convective electron momentum
 terms, transverse magnetic structure, and magnetic SAT forcing require
 additional boundary and work equations.
+
+## Axial Ohmic induction
+
+Set `HybridModel(IsothermalElectrons(Te); η=eta, de2=de2)` with positive
+resistivity, optional nonnegative inertia and the axial grid and face
+conditions above. The transport coefficient acts only at interior nodes.
+The time-varying tangential face values come from the ideal Ohm law.
+
+```text
+(I - de2 D²) Eₜ = E₀,ₜ + η Jₜ      interior
+Eₜ = E₀,ₜ                          both x faces
+Eₓ = E₀,ₓ                          all nodes
+```
+
+Faraday advances with the full electric field. The ion kick removes the
+direct interior `η J` term before rounding the force. This cancels the
+opposite collision force on the ions and retains the inertial response.
+The completed public electric field keeps the resistive contribution.
+
+For the purely diffusive linear part with fixed electric traces, the
+largest eigenvalue of the interior negative second derivative is bounded
+by `1/Δx²` from the SBP absolute row sums. Current inertia maps its
+eigenvalues to `λ/(1 + de2 λ)`. The controller requires each coarse
+segment of length `δ` to satisfy `δ η/(Δx² + de2) ≤ 2`, inside the RK4
+negative-real stability interval. The coupled field error check still
+compares the coarse proposal against two half segments.
+
+The isothermal reservoir receives `η |Jₜ|²` integrated over the interior
+SBP volumes and the accepted RK stages. The field ledger's `current_work`
+includes this loss and the ideal current work. The total plasma energy
+residual includes the outward heat once. Rounding and time integration
+defects remain visible in the field ledger.
+
+`open_hall_diagnostics(model).ohmic` reports the rate bound and cumulative
+heat and ideal current work. After an advance, `.last` separates positive
+outward heat, negative magnetic work, ideal current work and the largest
+electric equation residual. Checkpoint restore replays the last accepted
+segments and checks the cumulative heat for nonnegativity and consistency
+with the last increment. It does not reconstruct earlier segments.
+The layout adds 32768, independently of the inertia and ion wall offsets.
 
 ## Stationary ion walls
 
@@ -323,7 +365,8 @@ The payload schema depends on the shape and thermal policy
 | Multidimensional donor pressure with finite-capacity Robin faces and positive-stencil tensor diffusion | 1557 | 1558 |
 
 PCS adds 2048 to the corresponding CIC schema, preserving all wall and thermal
-policy offsets. The axial current-inertia policy adds 8192. Cubic deposition, gather and restart await qualification.
+policy offsets. Axial current inertia adds 8192 and Ohmic induction adds
+32768. Cubic deposition, gather and restart await qualification.
 
 When policies combine, a finite-capacity bath takes precedence, followed by
 flux-limited conduction, relaxing Robin, affine heat, aligned conduction,

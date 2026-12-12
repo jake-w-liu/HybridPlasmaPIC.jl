@@ -39,7 +39,8 @@ function _open_hall_checkpoint_schema(st)
     shape_schema = st.shape isa TSC ? schema + (schema >= 15 ? 1 : 7) : schema
     # The existing wall, bath and donor policies occupy the low eleven bits.
     st.shape isa PCS && (shape_schema += 2048)
-    _open_hall_inertia(st) === nothing || (shape_schema += 8192)
+    _particle_stored_zero(st.model.de2) || (shape_schema += 8192)
+    _particle_stored_zero(st.model.η) || (shape_schema += 32768)
     st.ion_boundary === nothing || (shape_schema += 128)
     st.ion_boundary isa _OpenHallPartialIonBoundary && (shape_schema += 4096)
     st.ion_boundary isa _OpenHallSheathIonBoundary && (shape_schema += 16384)
@@ -162,7 +163,7 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
     outward_heat = _open_hall_external_heat_outward(
         _open_hall_bath_last(bath_history),
         _open_hall_thermostat_last(thermostat_history),
-    )
+    ) + _open_hall_joule(inertia_witness)
     _open_hall_phase_values(
         st,
         s.initialized,
@@ -412,6 +413,7 @@ capacity Robin face selects schemas 21/22. CIC is first in each pair.
 PCS adds 2048 to the matching CIC layout and binds its folded stencil.
 Axial current inertia adds 8192 to its isothermal layout and binds the
 electric trace policy and latest accepted field-step witness.
+Axial Ohmic induction adds 32768 and binds the interior heat and reservoir total.
 An active ion sheath adds 16384 to the corresponding specular-face layout
 and binds the potential, material law and exact collection/turning work.
 Save initialized, completed boundaries. `archive_run` uses the checksummed

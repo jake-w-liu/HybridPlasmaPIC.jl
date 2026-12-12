@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Serial axial Open Hall accepts Ohmic induction with optional current inertia.
+  The stage solver holds ideal tangential face values, separates direct
+  friction from the ion kick and reports heat exported to the isothermal bath.
+
 - Slab gyrokinetics can track electromagnetic free energy against a
   Maxwellian in physical phase-space cells, separate both perpendicular
   collision half-steps from mover work and replay the budget on restart.
