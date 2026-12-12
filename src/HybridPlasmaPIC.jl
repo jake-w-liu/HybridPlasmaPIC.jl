@@ -207,6 +207,7 @@ include("models/adaptive_slab_gyrokinetic.jl")
 include("models/toroidal_guiding_centre.jl")
 include("models/sheared_periodic_hybrid_pic.jl")
 include("models/cuda_hybrid.jl")
+include("models/cuda_camcl.jl")
 include("models/cuda_axial_open_hall.jl")
 include("models/cuda_electrostatic.jl")
 include("models/cuda_toroidal_solid_electrostatic.jl")
@@ -425,6 +426,10 @@ export HybridStepper,
     RelativisticYeeSolveReport,
     implicit_yee_em_diagnostics,
     CUDAHybridStepper,
+    CUDACAMCLStepper,
+    cuda_camcl_stepper,
+    cuda_camcl_host_snapshot,
+    cuda_camcl_host_diagnostics,
     cuda_hybrid_stepper,
     cuda_hybrid_host_snapshot,
     cuda_hybrid_host_diagnostics,

@@ -7,8 +7,8 @@ quadratic polytropic pressure in the quasineutral Ohm closure. The ideal solver
 also supports [live field-aligned electron heat transport](CUDA_HYBRID_THERMAL_TRANSPORT.md)
 and [gyrotropic CGL electron pressure](CUDA_HYBRID_CGL.md). Both transverse
 magnetic polarizations, Hall evolution, Ohmic resistivity and hyperresistivity
-are supported. The state is a
-`CUDAHybridStepper`, available after
+are supported. [CUDA CAM-CL](CUDA_CAMCL.md) provides a separate cyclic leapfrog integrator.
+The RK4 state is a `CUDAHybridStepper`, available after
 `import CUDA`; the CPU `HybridStepper` is unchanged.
 
 Status: isothermal host admission and extension loading run in CI. Execution on NVIDIA

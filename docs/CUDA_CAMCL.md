@@ -1,0 +1,25 @@
+# Resident CUDA CAM-CL hybrid
+
+`cuda_camcl_stepper` advances a periodic ideal D1/3V hybrid on one NVIDIA device using Float64, CIC or TSC, and isothermal or quadratic polytropic electrons. It uses the same device ion population format and Boris and Fourier operators as the [resident CUDA hybrid solver](CUDA_HYBRID.md).
+
+```julia
+# Reuse the CUDA hybrid guide's N, L, model, species and device magnetic seed B.
+st = cuda_camcl_stepper((N,), (L,), model, species; dt=1e-4, NB=4, B=B)
+init_camcl!(st)
+step_camcl!(st)
+step_camcl!(st, 5e-5; NB=2)
+s = cuda_camcl_host_snapshot(st)
+d = cuda_camcl_host_diagnostics(st)
+```
+
+The particle mover advances the carried half-time velocities with a Boris kick and deposits charge and charge-weighted current at the half-drift positions with those fresh velocities. The magnetic subcycles use these frozen current-advance moments. Afterward the carried electric field is refreshed from the closing positions and a half-kick velocity predictor. Accepted position, magnetic field and electric field are at integer time. The stored velocity lags by half the latest accepted particle duration.
+
+The magnetic pair uses an opening half-kick on its lag copy, alternating full kicks on lead and lag, and a closing half-kick on lag. Both copies persist at the resulting integer boundary. Their average is the magnetic field for the particle mover and diagnostics. The next step uses this average to re-bootstrap only after initialization, a change in the actual substep duration, a direct magnetic edit, or copy drift above ten percent of the lead amplitude. A positive step can change both duration and subcycle count, with at least two subcycles. A change that leaves the substep duration equal can retain the pair. Zero duration retains the current phase and receipt.
+
+The solver checks the strict frozen magnetic bound `sub_dt*(kmax*max|ui_x| + kmax²*|Bx|*max(1/n)) < 2`, using the largest odd spectral symbol. The bound covers constant frozen coefficients and limits the represented Hall and advection scales when they vary in space. Choose intervals that also resolve the coupled ion dynamics. Density-floor activation, nonfinite or unsupported native arithmetic, and an inadmissible magnetic substep reject the private proposals before publication.
+
+`cuda_camcl_host_diagnostics` includes the separated velocity phase, standard energy and momentum budgets, the latest copy drift and amplitude, and exact sums of frozen CAM charge and components of the ion current. For an explicit field edit, refetch `st.fields.B` after each accepted step and edit its live device vectors while the solver is idle. Keep the axial component spatially constant. As in serial CAM-CL, an edit changes the next step's magnetic input and re-sync decision while the existing electric field stays carried until the next endpoint refresh. Use `init_camcl!` after a new load when both fields and the clock should be reinitialized.
+
+`save_checkpoint` and `archive_run` store the two magnetic copies, their published average, the public magnetic field, and the latest opening copies and frozen CAM moments. Restore checks the carried endpoint Ohm state using the last published magnetic average, then replays the complete latest cyclic step from its saved opening pair. This preserves a pending user magnetic edit and validates its reference independently. Checkpoints use the CUDA CAM-CL family with schemas 1 and 2 for CIC and TSC. Restore requires matching fixed model, grid, shape and default interval configuration. Atomic particle deposition remains outside the exact field replay.
+
+Support covers ideal massless electrons, a fixed periodic D1 geometry and one device. Nonideal transport, gyrotropic or evolving pressure, relativistic ions, and multi-device CAM-CL are outside this configuration.

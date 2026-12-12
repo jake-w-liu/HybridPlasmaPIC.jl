@@ -12,6 +12,9 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Add resident CUDA CAM-CL with midpoint ion current, variable intervals,
+  persistent cyclic magnetic copies and replay of the latest magnetic step.
+
 - Couple gyrotropic electron pressure to resident CUDA hybrid evolution.
   All three stress-divergence components enter Ohm’s law. New checkpoints
   retain the latest magnetic stages' inputs and both pressure invariants.
