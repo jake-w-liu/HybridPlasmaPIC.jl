@@ -225,24 +225,63 @@ function _anisotropic_pressure_force!(f, n, B, c::EvolvingCGLElectrons, g)
     return nothing
 end
 
-function _gyrotropic_pressure_rate!(out, pressure, w, f, g, aligned, compression, parallel, volume)
+function _gyrotropic_pressure_rate!(
+    out, pressure, ue, divue, f, g, aligned, compression, parallel, volume,
+)
     Q, T, D = _exact_rational, eltype(pressure), ndims(pressure)
     flux = ntuple(d -> f.lapJ[d], Val(D))
     for d = 1:D, I in eachindex(pressure)
-        flux[d][I] = _from_exact(T, Q(pressure[I]) * Q(w.ue[d][I]))
+        flux[d][I] = _from_exact(T, Q(pressure[I]) * Q(ue[d][I]))
     end
     foreach(a -> _validate_pressure_finite(a, "gyrotropic advective pressure flux"), flux)
-    divergence!(w.divue, flux, g)
-    _validate_pressure_finite(w.divue, "gyrotropic pressure flux divergence")
+    divergence!(divue, flux, g)
+    _validate_pressure_finite(divue, "gyrotropic pressure flux divergence")
     total = zero(_GyrotropicQ)
     for I in eachindex(pressure)
         strain = parallel ? 2 * aligned[I] : compression[I] - aligned[I]
-        out[I] = _from_exact(T, -Q(w.divue[I]) - Q(pressure[I]) * strain)
+        out[I] = _from_exact(T, -Q(divue[I]) - Q(pressure[I]) * strain)
         isfinite(out[I]) ||
             throw(ArgumentError("represented gyrotropic pressure rate must be finite"))
-        total += Q(out[I])
+        volume === nothing || (total += Q(out[I]))
     end
-    return volume * total
+    return volume === nothing ? nothing : volume * total
+end
+
+function _gyrotropic_electron_velocity!(ue, ui, J, ninv)
+    Q, T = _exact_rational, eltype(ninv)
+    for c = 1:3, I in eachindex(ninv)
+        ue[c][I] = _from_exact(T, Q(ui[c][I]) - Q(J[c][I]) * Q(ninv[I]))
+    end
+    foreach(a -> _validate_pressure_finite(a, "gyrotropic electron velocity"), ue)
+    return nothing
+end
+
+function _gyrotropic_strain!(
+    compression, aligned, inverse_B2, gradient, ue, B, perp, parallel, g, ledger::Val{L},
+) where {L}
+    Q, T, D = _exact_rational, eltype(perp), ndims(perp)
+    z = zero(_GyrotropicQ)
+    fill!(compression, z)
+    fill!(aligned, z)
+    represented = z
+    for c = 1:3
+        gradient!(gradient, ue[c], g)
+        foreach(a -> _validate_pressure_finite(a, "gyrotropic electron strain"), gradient)
+        for I in eachindex(perp)
+            invB2 = inverse_B2[I]
+            pc, pp = L ? (Q(perp[I]), Q(parallel[I])) : (z, z)
+            for d = 1:D
+                projector = Q(B[c][I]) * Q(B[d][I]) * invB2
+                derivative = Q(gradient[d][I])
+                c == d && (compression[I] += derivative)
+                aligned[I] += projector * derivative
+                if L
+                    represented -= Q(_gyrotropic_stress(pc, pp, projector, c == d, T)) * derivative
+                end
+            end
+        end
+    end
+    return represented
 end
 
 function _gyrotropic_stage!(
@@ -266,38 +305,24 @@ function _gyrotropic_stage!(
     foreach(a -> _validate_pressure_finite(a, "gyrotropic magnetic rate"), outB)
 
     Q = _exact_rational
-    for c = 1:3, I in eachindex(perp)
-        w.ue[c][I] = _from_exact(T, Q(st.fui[c][I]) - Q(f.J[c][I]) * Q(f.ninv[I]))
-    end
-    foreach(a -> _validate_pressure_finite(a, "gyrotropic electron velocity"), w.ue)
-    z, volume = zero(_GyrotropicQ), prod(Q, g.dx)
+    _gyrotropic_electron_velocity!(w.ue, st.fui, f.J, f.ninv)
+    volume = prod(Q, g.dx)
     compression, aligned = work.compression, work.aligned
-    fill!(compression, z)
-    fill!(aligned, z)
-    represented = force = z
-    for c = 1:3
-        gradient!(f.gradp, w.ue[c], g)
-        foreach(a -> _validate_pressure_finite(a, "gyrotropic electron strain"), f.gradp)
-        for I in eachindex(perp)
-            invB2 = inverse_B2[I]
-            pc, pp = Q(perp[I]), Q(parallel[I])
-            force += Q(w.ue[c][I]) * Q(f.pforce[c][I])
-            for d = 1:D
-                projector = Q(B[c][I]) * Q(B[d][I]) * invB2
-                derivative = Q(f.gradp[d][I])
-                c == d && (compression[I] += derivative)
-                aligned[I] += projector * derivative
-                represented -= Q(_gyrotropic_stress(pc, pp, projector, c == d, T)) * derivative
-            end
-        end
-    end
+    represented = _gyrotropic_strain!(
+        compression, aligned, inverse_B2, f.gradp, w.ue, B, perp, parallel, g, Val(true),
+    )
+    force = sum(Q(w.ue[c][I]) * Q(f.pforce[c][I]) for c = 1:3, I in eachindex(perp))
     strain =
         -volume * sum(
             Q(perp[I]) * compression[I] + (Q(parallel[I]) - Q(perp[I])) * aligned[I] for
             I in eachindex(perp)
         )
-    a = _gyrotropic_pressure_rate!(rperp, perp, w, f, g, aligned, compression, false, volume)
-    b = _gyrotropic_pressure_rate!(rparallel, parallel, w, f, g, aligned, compression, true, volume)
+    a = _gyrotropic_pressure_rate!(
+        rperp, perp, w.ue, w.divue, f, g, aligned, compression, false, volume,
+    )
+    b = _gyrotropic_pressure_rate!(
+        rparallel, parallel, w.ue, w.divue, f, g, aligned, compression, true, volume,
+    )
     return (
         strain = strain,
         represented = volume * represented,

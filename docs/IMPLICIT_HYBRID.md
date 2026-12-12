@@ -1,7 +1,7 @@
 # Synchronous coupled implicit hybrid
 
-`ImplicitHybridStepper` advances every ion velocity, the magnetic field and,
-when active, an independent electron pressure in one bounded nonlinear solve
+`ImplicitHybridStepper` advances every ion velocity, the magnetic field and
+any independent electron pressures in one bounded nonlinear solve
 (Newton with restarted GMRES). All state lives at integer time levels.
 
 ```julia
@@ -36,11 +36,14 @@ d = implicit_hybrid_diagnostics(st, species)
   - `FluxLimitedConductingElectrons`, `FieldAlignedFluxLimitedConductingElectrons`
     and `FieldAlignedSpitzerConductingElectrons` apply a harmonic flux cap.
     See [heat conduction](#electron-heat-conduction).
+  - `EvolvingCGLElectrons(minimum_B)` advances perpendicular and parallel
+    pressure with a heat-flux-free gyrotropic stress. See [evolving gyrotropic
+    electrons](#evolving-gyrotropic-electrons).
 - `η > 0` requires a transport or conducting closure. All closures require
   `ηH = de2 = 0`.
 - The density floor `nfloor` must stay positive at grid precision.
 
-Evolving pressure closures support [prescribed electron heating](#prescribed-electron-heating).
+Evolving scalar pressure closures support [prescribed electron heating](#prescribed-electron-heating).
 This stepper runs on the serial CPU with mobile collisionless ions.
 
 The normalization is the hybrid ion/Alfvén convention:
@@ -416,6 +419,50 @@ the exact pressure receipt gives the full K/B/Ue split. The
 [Stanier–Chacón–Chen](https://arxiv.org/abs/1803.07158) energy theorem is not
 transferred to this spectral/CIC method.
 
+## Evolving gyrotropic electrons
+
+Before `init!`, seed both arrays returned by
+`gyrotropic_electron_pressures(st)` with strictly positive pressure and seed
+`st.fields.B` with the divergence-free guide and perturbation. The same
+pressure arrays remain exposed at each accepted integer time. This closure
+uses ideal massless electrons with `η = ηH = de2 = 0`. It supports
+`:identity`, `:hall` and the orbit `:boris_chain` preconditioner.
+
+The nonlinear unknown contains both endpoint pressures. The trial midpoint
+uses the actual orbit-averaged density and velocities, with
+`u_e = ui - J/n`. For `b = B/|B|` and `A = bb:∇u_e`, the two
+represented pressure rates use
+
+```text
+P_e   = p_perp I + (p_parallel - p_perp) bb
+E     = -u_e × B - div(P_e)/n
+F_perp     = -div(p_perp u_e) - p_perp (div(u_e) - A)
+F_parallel = -div(p_parallel u_e) - 2 p_parallel A
+```
+
+Both pressure rows enforce `p1 - p0 - h F = 0` at the same midpoint used
+by Faraday and Boris. They share one fixed normalization
+`max(1, maxabs(p_perp0), maxabs(p_parallel0))`. Fresh endpoint acceptance
+checks the exact residual of each pressure row. The solver checks strict
+pressure positivity and the `minimum_B` bound at the physical midpoint
+and endpoint. A failed interval leaves the previous accepted fields,
+particles and report in place.
+
+`last_solve.gyrotropic_pressure` records both exact pressure residuals and
+the opening and closing trace energies `∫(p_perp + p_parallel/2) dV`.
+Its signed pressure work uses all three components of the midpoint
+`div(P_e)` in Ohm's law. Under periodic summation by parts the continuum
+trace production equals `∫u_e · div(P_e) dV`. The report records the
+represented rate integral and this force pairing separately, so their
+discrete mismatch remains visible in the six-term energy defect and signed
+total change. `recommended_dt` includes a gyrotropic pressure scale based on
+the larger accepted pressure. Heat flux, dissipative transport and external
+heat have no gyrotropic pressure partition in this model.
+
+Numerical qualification remains open. It includes an unchanged homogeneous
+state, parallel and perpendicular compression, oblique stress work, loss of
+pressure or guide-field admissibility, and bitwise raw and archive restart.
+
 ## Checkpoint and archive
 
 `save_checkpoint`, `load_checkpoint!`, `archive_run(path, st, species;
@@ -450,6 +497,12 @@ tags; evolving schemas also bind the original gamma type and exact value.
 Unknown keys or mismatched policy are rejected. The family has no RNG; the
 archive seed is provenance only.
 
+Evolving CGL uses schema 211. It binds the field threshold, both pressure
+arrays, complete represented stress-divergence fields, and, after a step,
+the exact endpoint trace energy from the report. Raw and archive restore
+rebuild the incoming density, Ohm field and stress divergence in detached
+workspace for comparison before publishing the stored state.
+
 Prescribed heat adds 42 to the otherwise applicable schema and appends the
 `heat_phase` record. A nonuniform profile adds another 42 and stores the
 detached `heat_power_profile`. A finite energy limit adds 84. Restore binds
@@ -461,9 +514,8 @@ carry into the next interval.
 Only initialized states can be saved. Particles and every public field array
 are stored verbatim. Restore requires the same species count, order and q/m
 (particle counts may change), validates the incoming state, and publishes it
-without redeposition, Ohm recomputation or a solve. Preconditioner
-coefficients and solver scratch are not stored; they are rebuilt on the next
-step.
+without running a nonlinear solve. Preconditioner coefficients and solver
+scratch are rebuilt on the next step.
 
 ## Tests
 

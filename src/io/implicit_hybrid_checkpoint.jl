@@ -50,6 +50,7 @@ end
 
 function _implicit_hybrid_base_checkpoint_schema(st::ImplicitHybridStepper)
     closure = st.model.closure
+    closure isa EvolvingCGLElectrons && return 211
     if closure isa Union{FieldAlignedConductingElectrons,_FluxLimitedTransportClosure}
         offset = closure isa _FluxLimitedTransportClosure ? 8 : 0
         if st.work.chain !== nothing
@@ -108,7 +109,7 @@ function _checkpoint_state(st::ImplicitHybridStepper, species::AbstractVector)
     # The evolving receipt is a known exact numeric record, validated by its
     # report owner. It is not opaque configuration or retained storage metadata.
     metadata =
-        st.model.closure isa _ImplicitHybridPressureClosure ? configuration :
+        st.model.closure isa _ImplicitHybridIndependentPressure ? configuration :
         (configuration, st.last_report)
     _validate_checkpoint_configuration(state, st, metadata)
     # Capture itself is detached so the shared writer's validation observes the
@@ -159,6 +160,7 @@ function _validate_checkpoint_state(s, st::ImplicitHybridStepper{D,T}) where {D,
     )
     _validate_flux_pressure(s.fields.pe, st.model.closure)
     _validate_field_aligned_direction(st.model.closure, s.fields.B, T)
+    _implicit_hybrid_validate_gyrotropic(st, s.fields)
     if st.external_heat !== nothing && s.step > 0
         thermal = electron_internal_energy(s.fields.n, st.model.closure, st.g; pe = s.fields.pe)
         isequal(s.last_report.solver.electron_free_energy_after, thermal) ||
@@ -220,9 +222,36 @@ function _validate_checkpoint_state(s, st::ImplicitHybridStepper{D,T}) where {D,
         end
     end
     metadata =
-        st.model.closure isa _ImplicitHybridPressureClosure ? s.configuration :
+        st.model.closure isa _ImplicitHybridIndependentPressure ? s.configuration :
         (s.configuration, s.last_report)
     _validate_checkpoint_configuration(s, st, metadata)
+    if st.model.closure isa EvolvingCGLElectrons
+        _implicit_hybrid_validate_gyrotropic_checkpoint(s, st, populations)
+    end
+    return nothing
+end
+
+function _implicit_hybrid_validate_gyrotropic_checkpoint(
+    s, st::ImplicitHybridStepper{D,T}, populations,
+) where {D,T}
+    f, saved = st.work.endpoint, s.fields
+    if s.step > 0
+        reported = s.last_report::_ImplicitHybridGyrotropicReport{T}
+        _gyrotropic_energy(saved.pe, saved.cgl_dp, st.g) == reported.gyrotropic_pressure.electron_after ||
+            throw(ArgumentError("implicit hybrid gyrotropic checkpoint endpoint thermal energy differs"))
+    end
+    foreach(copyto!, f.B, saved.B)
+    copyto!(f.pe, saved.pe)
+    copyto!(f.cgl_dp, saved.cgl_dp)
+    try
+        _implicit_hybrid_moments!(st, f, populations)
+        _implicit_hybrid_ohm!(st, f)
+    catch err
+        err isa _ImplicitHybridTrialError || rethrow()
+        throw(ArgumentError("implicit hybrid gyrotropic checkpoint endpoint cannot reproduce its fields"))
+    end
+    isequal(_hybrid_field_state(f), saved) ||
+        throw(ArgumentError("implicit hybrid gyrotropic checkpoint derived endpoint fields differ"))
     return nothing
 end
 
@@ -240,7 +269,7 @@ function _restore_checkpoint_state!(
     incoming =
         _ElectrostaticHostParticle{D,T}[_checkpoint_species(p, Val(D), T) for p in saved.species]
     prepared, counts = _implicit_hybrid_replacements(incoming)
-    fields = HybridFields{D,T}(st.g.n)
+    fields = HybridFields{D,T}(st.g.n; anisotropic = st.model.closure isa EvolvingCGLElectrons)
     _restore_checkpoint_fields!(_hybrid_field_state(fields), saved.fields)
     fields.floor_count[] = saved.floor_count
     # Reserve all stage leaves, gather/nonlinear vectors and concrete GMRES
@@ -271,6 +300,7 @@ conducting electrons. The Boris-chain modes use schema 25, or schema 26
 with the Fourier blocks. All subcycled policies bind the subcycle count.
 Prescribed electron heat adds a separate source phase at schema offset +42.
 Spatial profiles add a further 42 and a finite energy limit adds 84.
+Schema 211 binds evolving CGL and its two stored pressures on the complete field state.
 Only initialized completed boundaries can be saved.
 """
 function save_checkpoint(path::AbstractString, st::ImplicitHybridStepper, species::AbstractVector)
@@ -287,8 +317,9 @@ end
 
 Validate matching fixed configuration and complete incoming state, detach and
 prepare every replacement and solver buffer, then publish fields/particles and
-history verbatim. Stale destination physical values and phase are allowed. No
-half-time migration, initialization, redeposition or implicit solve is performed.
+history verbatim. Stale destination physical values and phase are allowed.
+Evolving CGL reproduces derived fields in detached scratch before publication.
+Restore performs no implicit solve.
 """
 function load_checkpoint!(st::ImplicitHybridStepper, species::AbstractVector, path::AbstractString)
     _acquire_implicit_hybrid!(st)

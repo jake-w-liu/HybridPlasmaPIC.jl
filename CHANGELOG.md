@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Solve evolving gyrotropic electron pressures jointly with the periodic
+  implicit hybrid field and ion orbits. Schema 211 checks both pressures,
+  endpoint fields and the trace-energy receipt on restart.
+
 - Periodic electrostatics accepts `shape` for scalar and collection runs,
   including Coulomb and ionization compositions. Force gathering, charge
   deposition and newborn priming use the same stencil. CIC retains the
