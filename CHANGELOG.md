@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Solve the longitudinal periodic midpoint Vlasov–Ampère equations on CUDA.
+  The D1 solver pairs orbit-averaged TSC deposition with its face gather and
+  replays the latest coupled interval on restart.
+
 - Compose endpoint self and interspecies Coulomb collisions with serial and
   MPI material Yee PIC. Global cells retain their draw streams across
   migration, and diagnostics separate collision energy from wall work.

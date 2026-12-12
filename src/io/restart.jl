@@ -242,6 +242,7 @@ function _archive_run(
         CUDAHybridStepper,
         CUDAAxialOpenHall,
         CUDAElectrostaticStepper,
+        CUDAImplicitElectrostaticStepper,
         CUDAYeeEMStepper,
         CUDASlabGyrokineticPIC,
         MetalElectrostaticStepper,
