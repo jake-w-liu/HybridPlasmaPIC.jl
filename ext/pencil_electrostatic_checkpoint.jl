@@ -3,14 +3,19 @@ const _PENCIL_ES_GENERATION = "_pencil_electrostatic_"
 const _PENCIL_ES_CHECKPOINT_PHASE = (:initialized, :primed, :last_dt, :time, :step)
 
 function _pencil_es_checkpoint_config(model::DistributedElectrostaticPIC, nranks; allow_tsc = false)
-    tsc = model.shape isa HybridPlasmaPIC.TSC
+    schema, integrator, charge = if model.shape isa HybridPlasmaPIC.PCS
+        (3, :shared_pcs_leapfrog_v1, :exact_original_pcs_route_round_once_v1)
+    elseif model.shape isa HybridPlasmaPIC.TSC
+        (2, :shared_tsc_leapfrog_v1, :exact_original_tsc_route_round_once_v1)
+    else
+        (1, :shared_cic_leapfrog_v1, :exact_original_cic_route_round_once_v1)
+    end
     return merge(
         (
-            schema = tsc ? 2 : 1,
+            schema = schema,
             model = :distributed_electrostatic_pic,
-            integrator_policy = tsc ? :shared_tsc_leapfrog_v1 : :shared_cic_leapfrog_v1,
-            charge_policy = tsc ? :exact_original_tsc_route_round_once_v1 :
-                            :exact_original_cic_route_round_once_v1,
+            integrator_policy = integrator,
+            charge_policy = charge,
             derivative_policy = :represented_odd_nyquist_zero_poisson_v1,
             layout_policy = :matching_physical_pencil_cic_anchor_v1,
         ),

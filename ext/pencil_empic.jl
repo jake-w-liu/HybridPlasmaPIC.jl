@@ -365,7 +365,7 @@ end
                       mobile=nothing)
 
 Collectively allocate periodic 3D CPU Float32/64 electromagnetic PIC on actual
-physical pencils. Ordered Vector-backed populations use CIC or TSC with one common
+physical pencils. Ordered Vector-backed populations use CIC, TSC or PCS with one common
 particle/field step. `mobile` (default all `true`) is one Bool per species and must
 agree on every rank. A fixed row (`false`) needs stored zero velocity at every
 admission, never primes, kicks or drifts, keeps its owner rank and contributes
@@ -972,7 +972,7 @@ end
 Collectively advance mobile populations and staggered Maxwell fields by one
 nonnegative converted dt; fixed populations stay at rest and add charge only.
 Nonzero dt must advance the finite clock and be strictly sub-CFL. Existing
-original-factor prime/Boris/midpoint drift and scalar Maxwell owners are shared. Exact routed CIC moments precede one represented-mode current
+original-factor prime/Boris/midpoint drift and scalar Maxwell owners are shared. Exact routed moments precede one represented-mode current
 constraint; periodic ownership migration precedes final atomic publication.
 Recoverable failure preserves all public particles/fields/phase/count bindings;
 private work may change. True stored-zero dt validates and leaves work unchanged.

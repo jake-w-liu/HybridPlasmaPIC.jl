@@ -95,6 +95,19 @@ function _pencil_hybrid_checkpoint_config(model::DistributedHybrid, nranks, coll
         offset = _pencil_tensor_heat(anisotropic) ? 22 : 11
         identity = merge(identity, (schema = identity.schema + offset, base_schema = schema))
     end
+    pcs = model.shape isa HybridPlasmaPIC.PCS
+    if pcs
+        # The four existing 11-schema blocks cover the native closure,
+        # diagonal, tensor and field-aligned transport families.
+        identity = merge(
+            identity,
+            (
+                schema = identity.schema + 44,
+                base_schema = schema,
+                moment_policy = :exact_original_charge_weighted_pcs_route_round_once_v1,
+            ),
+        )
+    end
     config = merge(identity, _pencil_hybrid_bound_config(model), (nranks = nranks,))
     collision === nothing && return config
     synchronized = _pencil_chy_synchronized(collision)
@@ -115,7 +128,7 @@ function _pencil_hybrid_checkpoint_config(model::DistributedHybrid, nranks, coll
     # identity that the collision keys replace.
     fixed = collision.step_policy === :fixed
     sha = collision.stream_policy === _PENCIL_GLOBAL_COLLISION_POLICY
-    !synchronized && fixed && sha && config.model === :distributed_isothermal_hybrid &&
+    !pcs && !synchronized && fixed && sha && config.model === :distributed_isothermal_hybrid &&
         return collisional
     # 2/3 and 4/5 are the carried SHA and Philox pairs. The two-sided
     # schemas 6–9 additionally bind both stage keys and global exact work.
@@ -362,6 +375,7 @@ to the retained source clock and midpoint replay. A piecewise-linear power
 schedule uses schema 11.
 Directional conduction binds a normalized diagonal Fourier multiplier;
 its schema adds 11 to the corresponding scalar pressure/source layout.
+PCS adds 44 to the native CIC schema, including any conduction offset.
 Matching cached physics/qm, layout, counts and finite density>=nfloor are required.
 Predictor ui/E and stored half-time velocities persist verbatim.
 

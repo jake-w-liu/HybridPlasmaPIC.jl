@@ -1,7 +1,7 @@
 # Synchronous open Hall hybrid
 
 `OpenHallHybrid` is a serial CPU hybrid PIC model in D2 or D3 with Float32 or
-Float64 state. It carries mobile positive ions with CIC or TSC shapes and
+Float64 state. It carries mobile positive ions with CIC, TSC or PCS shapes and
 massless electrons. Each x face can absorb or reflect ions, and the
 transverse axes are periodic. Fields use the mixed SBP/Fourier operators of
 [`MixedShockOperators`](MIXED_HALL_OPERATORS.md) with the restrictive
@@ -42,10 +42,10 @@ model = OpenHallHybrid(op, physics, species, sources;
   face coefficients. The default B seed is the exact convex interpolation
   between the targets with Bx = 0. A supplied `B` is copied and must pass the
   direct constraints at `init!`; it is never silently projected.
-- `shape`: `CIC()` (default) or `TSC()`; any other shape is rejected. Moments
+- `shape`: `CIC()` (default), `TSC()` or `PCS()`. Moments
   and the Boris gather use the same tensor-product stencil. Normal weights that
-  fall beyond the first or last node fold onto that endpoint (a TSC marker at
-  normal coordinate zero gives 7/8 and 1/8 to the first two nodes). The shape is
+  fall beyond the first or last node fold onto that endpoint. At the lower wall,
+  TSC gives 7/8 and 1/8 to the first two nodes, PCS gives 5/6 and 1/6. The shape is
   fixed for the model's lifetime and is bound in restart.
 - `namespaces`: distinct 16-bit species namespaces, default `0, 1, ...`.
   Particle IDs must be nonzero and unique within the 48-bit index; prepare them
@@ -186,6 +186,9 @@ The payload schema depends on the shape and thermal policy
 | Planar adiabatic donor pressure | 66 | 73 |
 | Planar donor pressure with scalar diffusion | 67 | 74 |
 | Planar donor pressure with finite-capacity Robin faces | 85 | 86 |
+
+PCS adds 2048 to the corresponding CIC schema, preserving all wall and thermal
+policy offsets. Cubic deposition, gather and restart await qualification.
 
 When policies combine, a finite-capacity bath takes precedence, followed by
 flux-limited conduction, relaxing Robin, affine heat, aligned conduction,

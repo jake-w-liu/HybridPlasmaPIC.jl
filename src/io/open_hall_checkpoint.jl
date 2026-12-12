@@ -37,6 +37,8 @@ function _open_hall_checkpoint_schema(st)
     schema = _open_hall_base_checkpoint_schema(st)
     # TSC uses the corresponding thermal layouts under distinct policy IDs.
     shape_schema = st.shape isa TSC ? schema + (schema >= 15 ? 1 : 7) : schema
+    # The existing wall, bath and donor policies occupy the low eleven bits.
+    st.shape isa PCS && (shape_schema += 2048)
     st.ion_boundary === nothing || (shape_schema += 128)
     _open_hall_donor_saturation(_open_hall_conduction(st)) === nothing || (shape_schema += 256)
     if _open_hall_multidim_donor(st) !== nothing
@@ -382,6 +384,7 @@ fixed folded TSC deposit and gather policies. Affine prescribed heat flux
 uses schemas 15/16. A relaxing Robin temperature uses schemas 17/18.
 Flux-limited field-aligned conduction uses schemas 19/20 unless a finite
 capacity Robin face selects schemas 21/22. CIC is first in each pair.
+PCS adds 2048 to the matching CIC layout and binds its folded stencil.
 Save initialized, completed boundaries. `archive_run` uses the checksummed
 run container.
 """

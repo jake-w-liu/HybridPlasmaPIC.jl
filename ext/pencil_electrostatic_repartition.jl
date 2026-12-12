@@ -21,7 +21,7 @@ end
 """
     repartition_espic!(destination, source)
 
-Collectively copy initialized native periodic CIC or TSC electrostatic PIC
+Collectively copy initialized native periodic CIC, TSC or PCS electrostatic PIC
 onto a compatible destination pencil layout. The two communicators must be
 identical or congruent. Precision, geometry, particle shape, species factors
 and the physical and grid charge policies must match.

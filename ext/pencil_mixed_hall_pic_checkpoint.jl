@@ -147,6 +147,18 @@ function _mixed_pic_checkpoint_config(sim::_DistributedMixedHallPIC)
             ),
         )
     end
+    if sim.shape isa HybridPlasmaPIC.PCS
+        # Apply after compressing profiled reservoir layouts. All legacy
+        # policies, including the controller, fit below this offset.
+        base = merge(
+            base,
+            (
+                schema = base.schema + 2048,
+                shape = :pcs,
+                shape_policy = :canonical_mixed_folded_x_tensor_pcs_v1,
+            ),
+        )
+    end
     controller = sim.controller
     controller === nothing && return base
     # The controller adds 48 in both the unsaturated and saturated ranges.

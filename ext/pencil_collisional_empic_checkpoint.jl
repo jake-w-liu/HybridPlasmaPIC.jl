@@ -95,7 +95,7 @@ end
 Collectively publish one checksummed generation containing complete E/B/J/rho endpoints,
 ordered rank-owned particles and the completed clock and half phase. The
 generation also records the stock rank RNG or the global collision seed and
-epoch. The nested physical record binds the chosen CIC or TSC shape.
+epoch. The nested physical record binds the chosen CIC, TSC or PCS shape.
 Variable stepping additionally retains the exact elapsed source time and
 actual last interval. Use an initialized boundary and matching configuration.
 Shared filesystem/exclusive access and trusted Serialization are required. Earlier

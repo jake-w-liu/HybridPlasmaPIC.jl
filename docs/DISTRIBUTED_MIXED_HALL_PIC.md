@@ -34,8 +34,8 @@ state = mixed_hall_pic_state(sim)
 ```
 
 The constructor copies and routes the seeds, projects the initial field, and
-computes the ion moments and Ohm fields. `shape` is `CIC()` (default) or
-`TSC()` on every rank.
+computes the ion moments and Ohm fields. `shape` is `CIC()` (default),
+`TSC()` or `PCS()` on every rank.
 
 Keywords:
 
@@ -59,8 +59,8 @@ Each simulation owns its operator scratch exclusively.
 
 ### Particle layer
 
-Particles belong to the rank that owns their lower-cell node, for either
-shape. Both shapes fold stencil weights onto the two physical x endpoints and
+Particles belong to the rank that owns their lower-cell node.
+All three shapes fold stencil weights onto the two physical x endpoints and
 wrap transversely; a folded entry adds to its endpoint even when another
 stencil entry has the same index. Migration wraps transverse coordinates.
 The boundary drift completes before migration. The retained x coordinates
@@ -334,6 +334,7 @@ numbers:
 | +192 (193–384) | finite-capacity Robin bath with exact heat history |
 | +512 | volumetric temperature relaxation with global profile and exact cumulative work |
 | +1024 | active specular ion wall with a bound face policy and exact latest wall receipt |
+| +2048 | PCS version of the corresponding CIC layout |
 
 The destination's controls select its exact schema. Restore checks the face
 carries and birth counts against the exact integrated flux, global ID

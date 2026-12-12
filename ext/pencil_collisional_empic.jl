@@ -211,7 +211,7 @@ end
 Collective 3D actual-pencil nonrelativistic EMPIC/Coulomb composition.
 Use `step_policy=:variable` to accept positive resolved intervals up to
 the strictly sub-CFL `dt` bound. The default requires a fixed interval.
-The inner field model may use CIC or TSC. Positive-weight particles still
+The inner field model may use CIC, TSC or PCS. Positive-weight particles still
 collide in their canonical periodic floor cell on the migrated owner. Uses
 all-mobile ordinary Vector species, zero background, physical neutrality and
 explicit grid DC projection. Required positive resolved epsilon0 and

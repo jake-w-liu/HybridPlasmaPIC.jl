@@ -286,7 +286,7 @@ Collective 3D actual-pencil ES/Coulomb composition. Use `step_policy=:variable`
 to accept positive resolved intervals up to `dt`. Each accepted interval is
 the duration of both the field map and its endpoint Coulomb source.
 The default requires a fixed interval. The inner
-field model may use CIC or TSC. Positive-weight particles still collide in
+field model may use CIC, TSC or PCS. Positive-weight particles still collide in
 their canonical periodic floor cell on the migrated owner. Uses all-mobile
 ordinary Vector species, zero background, physical neutrality and explicit
 grid DC projection. Required positive resolved epsilon0 and weight_to_number

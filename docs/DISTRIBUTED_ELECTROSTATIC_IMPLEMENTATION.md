@@ -2,7 +2,7 @@
 
 `distributed_electrostatic_pic` runs 3D periodic CPU Float32/Float64
 electrostatic PIC on PencilFFTs physical pencils. Each rank owns its slab of
-density and E plus the particles whose lower cell it owns. CIC or TSC coupling,
+density and E plus the particles whose lower cell it owns. CIC, TSC or PCS coupling,
 particle migration, the leapfrog step and diagnostics are all collective; no
 rank holds a global field or population. This page also documents the
 standalone Poisson solve, the distributed FFT primitives it is built on, and
@@ -67,7 +67,7 @@ report = distributed_poisson_field!(E, rho, grid; neutrality = :require)
 ```julia
 model = distributed_electrostatic_pic(grid, species; grid_dc = :project,
             background_charge = 0, neutrality = :require,
-            charge_rtol = 64eps(T), shape = CIC())   # or shape = TSC()
+            charge_rtol = 64eps(T), shape = CIC())   # or TSC(), PCS()
 ```
 
 - `species` is an ordinary `Vector` of Vector-backed 3D `ParticleSet`s. Every
@@ -96,14 +96,19 @@ model = distributed_electrostatic_pic(grid, species; grid_dc = :project,
 
 ## Ownership, migration and deposition
 
-A particle belongs to the rank that owns its wrapped lower-cell node, for both
-shapes. The 8 CIC or 27 TSC stencil terms use the periodic stencil; repeated
+A particle belongs to the rank that owns its wrapped lower-cell node.
+The periodic stencil has 8 CIC, 27 TSC or 64 PCS terms. Repeated
 nodes on short axes keep every weight term. Remote gathers and charge
 contributions go to the owning rank, across periodic seams if needed.
 Migration may cross any number of domains in one step and preserves every
 position, velocity, weight, ID and tag. `ParticleSet` objects stay the same, but
 their component arrays may be replaced, so do not hold references to them. IDs
 are never renumbered.
+
+`PCS()` uses a cubic B-spline on each axis. For fractional cell position
+`f` and `r = 1 - f`, offsets −1 through 2 from the lower node carry
+`(r^3, 4 - 6f^2 + 3f^3, 4 - 6r^2 + 3r^3, f^3) / 6`.
+Deposit and gather use the same weights, including across rank boundaries.
 
 Charge contributions keep their original q, weight and stencil factors, are
 summed exactly on the owning rank, and each cell density (including the uniform
@@ -175,7 +180,7 @@ Both are collective. Save requires an initialized model; do not call
 
 - Manifest `pencil_electrostatic_manifest.ser`, generation directories
   `_pencil_electrostatic_*`, one SHA-256-checked rank file per rank. Schema 1 is
-  CIC, schema 2 is TSC.
+  CIC, schema 2 is TSC and schema 3 is PCS.
 - Must match exactly: precision, shape, global n/L/dx, background charge,
   neutrality policy and tolerance, `grid_dc=:project`, ordered species q/m. The
   default mode also requires the same rank count, owned ranges and memory
@@ -208,9 +213,9 @@ no fields or particles move over MPI. Save to a new directory on the new layout.
 Actual-rank tests are in `test/test_distributed_models_core.jl` (CIC lifecycle,
 periodic-corner migration, checkpoint corruption/retry and restart onto more
 ranks) and `test/test_distributed_fft*.jl`; CI runs them through
-`tools/ci_distributed_fft.jl` (see [CI](CI.md)). TSC (schema 2) has no
-actual-rank test yet. Subcycling, GPU and measured scaling are not supported.
+`tools/ci_distributed_fft.jl` (see [CI](CI.md)). TSC and PCS await
+actual-rank qualification. Subcycling, GPU and measured scaling are not supported.
 The [collisional composition](DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md) adds
-Coulomb collisions on top of this model with either shape; the
+Coulomb collisions on top of this model with all three shapes; the
 [distributed EM model](DISTRIBUTED_EMPIC_IMPLEMENTATION.md) shares its
 ownership and transport.

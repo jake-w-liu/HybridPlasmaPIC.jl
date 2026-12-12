@@ -2,7 +2,7 @@
 
 `distributed_empic` runs coupled 3D periodic CPU Float32/Float64
 electromagnetic PIC on PencilFFTs physical pencils. It advances
-nonrelativistic or relativistic species with CIC or TSC coupling and one
+nonrelativistic or relativistic species with CIC, TSC or PCS coupling and one
 common particle/field step; any species may be a fixed charge-only row. It
 reuses the serial Boris, midpoint-drift, current-projection and spectral
 Maxwell expressions, and shares particle ownership and transport with the
@@ -24,7 +24,7 @@ model = distributed_empic(grid, species; grid_dc = :project, c = 5,
   species order and q/m, and local populations may be empty or of any length.
 - Particles need finite x/v, nonnegative finite weights, finite signed q and
   positive finite m. `grid_dc = :project` must be given explicitly.
-- `shape = TSC()` selects triangular-shaped clouds; the default is `CIC()`.
+- Choose `CIC()` (default), `TSC()` or the cubic spline `PCS()` for `shape`.
 - `relativistic = true` selects the relativistic Boris mover on `u = gamma*v`,
   storing physical `v`. The same `c` is used for Maxwell and particles, and every
   population must stay in the supported subluminal range.
@@ -86,8 +86,8 @@ before drift.
 
 ## Ownership, deposition and spectral limits
 
-- A particle belongs to the rank owning its wrapped lower-cell node (both
-  shapes). The 8 CIC or 27 TSC terms keep repeated nodes on short axes. Remote
+- A particle belongs to the rank owning its wrapped lower-cell node.
+  The 8 CIC, 27 TSC or 64 PCS terms keep repeated nodes on short axes. Remote
   gathers and moment contributions go to the owning rank. Migration may cross
   any number of domains and preserves x/v/weight/ID/tag/q/m. Component arrays
   may be replaced, so do not hold references to them. IDs are never renumbered.
@@ -97,7 +97,7 @@ before drift.
 - Charge and current keep original q, weight, velocity and stencil factors, sum
   exactly on the owning rank and round once. The result can differ bitwise from
   the serial deposit.
-- The odd-Nyquist-zeroed wavevector is used for both shapes. Current keeps its
+- The odd-Nyquist-zeroed wavevector is used for every shape. Current keeps its
   raw DC and zeros every other fully derivative-null DC/Nyquist combination.
   Seed null E is kept, so Gauss's law holds only on resolved modes.
 - `neutrality = :require` checks physical particle plus background charge
@@ -176,9 +176,11 @@ state without another `init_empic!`.
 | 2 | relativistic CIC |
 | 3 | TSC, either mover |
 | 4 | any of 1–3 with at least one fixed row; records `base_schema` and the `mobile` tuple |
+| 5 | PCS, either mover |
+| 6 | PCS with fixed rows, base schema 5 and the `mobile` tuple |
 
 - Manifest `pencil_empic_manifest.ser`, generations `_pencil_empic_*`, one
-  SHA-256-checked rank file per rank. All-mobile models keep writing schemas 1–3.
+  SHA-256-checked rank file per rank. All-mobile models write schemas 1–3 or 5.
 - Must match exactly: precision, global n/L/dx, `c`, mover, shape, mobility,
   background charge, neutrality policy and tolerance, `grid_dc = :project`,
   ordered species q/m. The default mode also requires the same rank count, owned

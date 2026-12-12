@@ -2,7 +2,7 @@
 
 `distributed_collisional_hybrid` adds cell-local ion–ion
 [Coulomb scattering](LOCAL_COULOMB.md) to the native periodic 3D pencil
-hybrid. The inner `DistributedHybrid` may use CIC or TSC and any configuration
+hybrid. The inner `DistributedHybrid` may use CIC, TSC or PCS and any configuration
 the [native hybrid](DISTRIBUTED_HYBRID_IMPLEMENTATION.md) admits: isothermal,
 evolving adiabatic, transport, scalar, tensor or field-aligned conducting and gyrotropic
 electrons, constant resistivity, and every

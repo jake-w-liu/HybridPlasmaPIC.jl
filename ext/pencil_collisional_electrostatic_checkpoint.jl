@@ -152,7 +152,7 @@ end
 Collectively publish one checksummed generation containing complete E/rho,
 ordered rank-owned particles and the completed clock and velocity phase.
 The generation records the stock rank RNG or the global collision seed and
-epoch. The nested physical record binds the chosen CIC or TSC shape.
+epoch. The nested physical record binds the chosen CIC, TSC or PCS shape.
 The variable policy binds the exact elapsed source time. The symmetric
 split binds the latest outer interval, both collision stage keys and the
 exact accepted work. Use an initialized boundary and matching configuration.

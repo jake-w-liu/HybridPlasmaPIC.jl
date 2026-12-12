@@ -26,7 +26,7 @@ load_mpi_checkpoint!(st, dir; repartition = false, rng_redistribution = nothing)
 ```
 
 `inner` is a `distributed_electrostatic_pic` that has not stepped yet; build
-it with `shape=CIC()` (default) or `shape=TSC()`. Pass exactly one of `rng`
+it with `shape=CIC()` (default), `shape=TSC()` or `shape=PCS()`. Pass exactly one of `rng`
 (a stock `Xoshiro` or `MersenneTwister` per rank) or `collision_seed` (one
 shared integer in the UInt64 range, see the
 [global-cell stream](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md)). `coulomb_log`
@@ -73,7 +73,7 @@ and the field map equals the bare ES map.
 ## Synchronous Coulomb–Verlet–Coulomb
 
 Set `split_policy=:coulomb_verlet_coulomb` with a shared `collision_seed`.
-This split supports both fixed and variable intervals, with CIC or TSC
+This split supports both fixed and variable intervals, with CIC, TSC or PCS
 field shapes. Particles, velocities and fields publish at the full-time
 boundary.
 
@@ -93,7 +93,7 @@ Zero Coulomb logarithms leave the synchronous velocity-Verlet map.
 ## Collision cells
 
 A particle collides in its canonical periodic floor cell, computed from the
-global grid. Both CIC and TSC migrate particles by the same lower-cell anchor,
+global grid. CIC, TSC and PCS migrate particles by the same lower-cell anchor,
 so every positive-weight particle must sit on the rank that owns its collision
 cell. Each positive step checks this before the field step and again after
 migration; a failure rejects the step on all ranks before scattering. Bins
@@ -162,7 +162,7 @@ checks each signed work channel against the aggregate budget and verifies
 the closing budget against the stored fields and particles. The prior
 trajectory is outside this receipt check.
 
-The nested ES record uses schema 1 for CIC and 2 for TSC. Collisional EMPIC
+The nested ES record uses schema 1 for CIC, 2 for TSC and 3 for PCS. Collisional EMPIC
 uses the carried policy's payload numbering.
 
 A default restore needs the same rank count and ownership, precision, q/m,

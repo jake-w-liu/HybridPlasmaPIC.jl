@@ -5,11 +5,21 @@
 # roundoff). Grid nodes sit at (i−1)·dx, i=1..n, periodic; the FourierGrid
 # supplies n and dx (no FFT needed here, just the mesh geometry).
 
-"Tensor-product particle shapes. Touched nodes per axis: NGP 1, CIC 2, TSC 3."
+"Tensor-product particle shapes. Touched nodes per axis: NGP 1, CIC 2, TSC 3, PCS 4."
 abstract type ShapeFunction end
 struct NGP <: ShapeFunction end
 struct CIC <: ShapeFunction end
 struct TSC <: ShapeFunction end
+
+"""
+    PCS()
+
+Piecewise cubic spline particle shape with four nodes per axis. The
+tensor-product stencil is centered at the particle, from one node before
+the lower cell anchor to two nodes after it. Short periodic axes retain
+each wrapped contribution. Open Hall folds the normal stencil at the walls.
+"""
+struct PCS <: ShapeFunction end
 
 """
     YeeTriangularCloud(half_width)
@@ -124,6 +134,7 @@ end
 @inline width(::NGP) = 1
 @inline width(::CIC) = 2
 @inline width(::TSC) = 3
+@inline width(::PCS) = 4
 
 @inline _periodic_cell_position(x, L, dx) = mod(x, L) / dx
 
@@ -217,6 +228,16 @@ end
 @inline function _stencil1d(::TSC, s::T) where {T}
     c = round(Int, s)
     return (c - 1, _tsc_weights(s, c))
+end
+
+# Direct cubic B-spline tails avoid cancellation near the knots.
+@inline _pcs_inner(x::T) where {T} = (T(4) - x^2 * (T(6) - T(3) * x)) / T(6)
+
+@inline function _stencil1d(::PCS, s::T) where {T}
+    anchor = floor(Int, s)
+    f = s - anchor
+    r = one(T) - f
+    return (anchor - 1, (r^3 / T(6), _pcs_inner(f), _pcs_inner(r), f^3 / T(6)))
 end
 
 # Bounded CIC uses the closed physical interval [0,L]. Its exact coordinate is

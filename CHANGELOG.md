@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- `PCS()` provides four-node cubic B-spline deposition and gather on
+  periodic ES, EM and hybrid pencils and on serial and distributed mixed
+  Hall grids. Shape-specific checkpoint identities preserve earlier layouts.
+
 - Apply the same unequal-weight collision rule to Metal electrostatic
   self and cross scattering with a distinct Philox domain and replay of
   the stored Float32 updates.

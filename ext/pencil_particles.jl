@@ -1,18 +1,24 @@
-# Physical-pencil particle ownership and CIC data transport. No global field copy.
+# Physical-pencil particle ownership and tensor-stencil transport. No global field copy.
 const _PencilParticle{T} = HybridPlasmaPIC._ElectrostaticHostParticle{3,T}
 const _PencilNode = NTuple{3,Int}
 const _PencilCharge = Rational{BigInt}
-const _PencilPICShape = Union{HybridPlasmaPIC.CIC,HybridPlasmaPIC.TSC}
+const _PencilPICShape = Union{HybridPlasmaPIC.CIC,HybridPlasmaPIC.TSC,HybridPlasmaPIC.PCS}
 
 _pencil_shape_tag(::HybridPlasmaPIC.CIC) = :cic
 _pencil_shape_tag(::HybridPlasmaPIC.TSC) = :tsc
+_pencil_shape_tag(::HybridPlasmaPIC.PCS) = :pcs
 _pencil_shape_configuration(::HybridPlasmaPIC.CIC) = (;)
 _pencil_shape_configuration(::HybridPlasmaPIC.TSC) =
     (shape = :tsc, shape_policy = :canonical_periodic_tensor_tsc_v1)
 
+_pencil_shape_configuration(::HybridPlasmaPIC.PCS) =
+    (shape = :pcs, shape_policy = :canonical_periodic_tensor_pcs_v1)
+
+# The legacy allow_tsc flag admits wider routed stencils. CIC-only
+# compositions must still reject both higher-order shapes.
 function _pencil_require_particle_shape(shape, allow_tsc)
     shape isa _PencilPICShape ||
-        throw(ArgumentError("distributed PIC shape must be CIC() or TSC()"))
+        throw(ArgumentError("distributed PIC shape must be CIC(), TSC() or PCS()"))
     (allow_tsc || shape isa HybridPlasmaPIC.CIC) ||
         throw(ArgumentError("this distributed PIC composition requires CIC()"))
     return nothing

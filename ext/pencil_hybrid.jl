@@ -353,7 +353,7 @@ end
                        electron_conductivity_tensor=nothing)
 
 Collectively allocate periodic 3D CPU Float32/64 positive-ion hybrid fields on
-physical pencils. Use the same `CIC()` (default) or `TSC()` shape on every rank.
+physical pencils. Use the same `CIC()` (default), `TSC()` or `PCS()` shape on every rank.
 The shape governs every particle gather and moment deposit. Ownership remains
 the wrapped lower-cell anchor for either shape. Electron temperature and
 adiabatic index use grid precision. Transport and conducting closures support constant Ohmic

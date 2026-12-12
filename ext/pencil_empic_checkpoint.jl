@@ -9,10 +9,27 @@ function _pencil_empic_checkpoint_config(
     allow_tsc = false,
 )
     relativistic = model.relativistic
-    tsc = model.shape isa HybridPlasmaPIC.TSC
-    base_schema = tsc ? 3 : (relativistic ? 2 : 1)
-    # Schema 4 adds charge-only fixed rows to any schema 1-3 family. The per-row
-    # flags arrive through the bound configuration; all-mobile records are unchanged.
+    pcs = model.shape isa HybridPlasmaPIC.PCS
+    base_schema, current, charge = if pcs
+        (
+            5,
+            :midpoint_pcs_continuity_dc_raw_other_null_zero_v1,
+            :exact_original_pcs_route_round_once_v1,
+        )
+    elseif model.shape isa HybridPlasmaPIC.TSC
+        (
+            3,
+            :midpoint_tsc_continuity_dc_raw_other_null_zero_v1,
+            :exact_original_tsc_route_round_once_v1,
+        )
+    else
+        (
+            relativistic ? 2 : 1,
+            :midpoint_cic_continuity_dc_raw_other_null_zero_v1,
+            :exact_original_cic_route_round_once_v1,
+        )
+    end
+    # Fixed rows bind their mobile base and the complete mobility mask.
     fixed = !all(model.mobile)
     fixed_rows = if fixed
         (base_schema = base_schema, fixed_population_policy = :stored_zero_velocity_charge_only_v1)
@@ -21,15 +38,13 @@ function _pencil_empic_checkpoint_config(
     end
     return merge(
         (
-            schema = fixed ? 4 : base_schema,
+            schema = fixed ? (pcs ? 6 : 4) : base_schema,
             model = :distributed_empic,
             integrator_policy = relativistic ?
                                 :canonical_relativistic_boris_carried_b_single_rate_v1 :
                                 :canonical_boris_carried_b_single_rate_v1,
-            current_policy = tsc ? :midpoint_tsc_continuity_dc_raw_other_null_zero_v1 :
-                             :midpoint_cic_continuity_dc_raw_other_null_zero_v1,
-            charge_policy = tsc ? :exact_original_tsc_route_round_once_v1 :
-                            :exact_original_cic_route_round_once_v1,
+            current_policy = current,
+            charge_policy = charge,
             derivative_policy = :represented_odd_nyquist_zero_v1,
             layout_policy = :matching_physical_pencil_cic_anchor_v1,
             field_phase = :integer_e_x_initial_full_then_carried_b_v_v1,

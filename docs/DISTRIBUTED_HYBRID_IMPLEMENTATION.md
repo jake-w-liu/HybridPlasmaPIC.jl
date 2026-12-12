@@ -26,7 +26,7 @@ MPI tests: `test/test_distributed_models_core.jl` (isothermal lifecycle and
 same-layout restart), `test/test_distributed_hybrid_repartition.jl`
 (changed-layout restore) and `test/test_distributed_collisional_hybrid.jl`
 (evolving and resistive transport closures under collisions). The other
-closures, TSC, CGL and the antenna have no MPI runtime test yet.
+closures, TSC, PCS, CGL and the antenna have no MPI runtime test yet.
 
 ## Construction and state
 
@@ -50,8 +50,8 @@ rejected.
 Every rank passes the same nonempty ordered `Vector` of species with the same
 q/m, even if a rank holds no particles of a species. Populations are mobile,
 nonrelativistic, Vector-backed, with positive finite q/m, finite x/v and
-nonnegative finite weights. `shape` is `CIC()` (linear) or `TSC()`
-(quadratic) on every rank and governs both the force/magnetic gathers and the
+nonnegative finite weights. `shape` is `CIC()` (linear), `TSC()`
+(quadratic) or `PCS()` (cubic) on every rank and governs both the force/magnetic gathers and the
 moment deposits. Any deposited density below `nfloor` rejects the step.
 
 `model.fields` holds `B, E, n, ui, pe, J, gradp, ninv` as owned real pencils.
@@ -253,7 +253,7 @@ outside the Fourier transforms.
 The manifest binds both conductivities and the operator convention. Runtime
 qualification needs an independent oblique uniform-field decay check,
 nonuniform-field dissipation, even-grid Nyquist and zero-field admission,
-and restart and live repartition with CIC, TSC and the optional Ohmic term.
+and restart and live repartition with CIC, TSC, PCS and the optional Ohmic term.
 
 ## Constant Ohmic transport
 

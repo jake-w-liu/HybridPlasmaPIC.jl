@@ -35,7 +35,7 @@ end
 @inline _deposition_value_lost(val) = !isfinite(val)
 
 # Periodic cell index for a stencil point. `raw = base + o - 1` lies in
-# [-1, n+1] for NGP/CIC/TSC stencils on positions s ∈ [0, n], so one conditional
+# [-1, n+2] for NGP/CIC/TSC/PCS stencils on positions s ∈ [0, n], so one conditional
 # correction suffices on ordinary grids; mod remains the fallback for tiny grids
 # where a single add/subtract can still leave the index out of range.
 @inline function _wrapped_cell(raw::Int, n::Int)

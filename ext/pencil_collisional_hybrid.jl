@@ -216,7 +216,7 @@ end
         coulomb_log, epsilon0, weight_to_number, u_floor=1e-3, step_policy=:fixed,
         split=:field_then_coulomb, collision_stream=:sha256_cell_channel_counter_v1)
 
-Collective periodic 3D CIC or TSC pencil hybrid with ion–ion Coulomb scattering.
+Collective periodic 3D CIC, TSC or PCS pencil hybrid with ion–ion Coulomb scattering.
 Use `step_policy=:variable` for resolved positive intervals up to `dt`.
 The default uses the same positive interval on each step. The inner model may
 use any closure, resistivity, conductivity and antenna that `distributed_hybrid`

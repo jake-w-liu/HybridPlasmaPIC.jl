@@ -189,7 +189,7 @@ positive finite m and nonnegative finite weights. Initialize with `init_espic!`.
 `grid_dc=:project` is required explicitly: physical neutrality is checked against
 original particle/background charge, whereas represented deposited-grid charge
 is separately projected by the canonical Poisson zero-mode policy and reported.
-CIC or TSC charge contributions retain original factors through exact rank
+CIC, TSC or PCS charge contributions retain original factors through exact rank
 routing and one density rounding. Gather and leapfrog reuse their canonical
 owners. Component arrays may be
 replaced on migration while ParticleSet owners remain stable. No global field or

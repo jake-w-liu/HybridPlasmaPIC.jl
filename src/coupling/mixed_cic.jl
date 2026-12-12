@@ -13,8 +13,9 @@ function _mixed_cic_cell_position(x, extent, dx, d)
     isfinite(x) && (d == 1 ? 0 <= x <= extent : 0 <= x < extent) ||
         throw(ArgumentError("mixed CIC positions are outside their physical domain"))
     s = d == 1 ? x / dx : _periodic_cell_position(x, extent, dx)
-    # Base's Float32/64 comparisons with Int preserve the integer bounds.
-    isfinite(s) && typemin(Int) <= s <= typemax(Int) - 2 ||
+    # Allow the cubic base plus all four one-based stencil offsets before
+    # clamping. Float32/64 comparisons with Int preserve the integer bounds.
+    isfinite(s) && 0 <= s <= typemax(Int) - 3 ||
         throw(ArgumentError("mixed CIC cell position is not safely Int-convertible"))
     return s
 end

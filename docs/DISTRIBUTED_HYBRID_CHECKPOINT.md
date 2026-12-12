@@ -33,7 +33,7 @@ identify the configuration:
 | 10 | `:distributed_collisional_hybrid` | [collisional wrapper](DISTRIBUTED_COLLISIONAL_HYBRID.md#restart) around any of the above |
 | 11 | `:distributed_scheduled_reservoir_antenna_hybrid` | reservoir with piecewise-linear power |
 
-- Antenna, TSC, reservoir, diagonal-conduction and collisional records also
+- Antenna, TSC, PCS, reservoir, diagonal-conduction and collisional records also
   store the underlying closure schema (1–4 or 7) as `base_schema`.
 - Diagonal conduction (`electron_conductivity_axes`) adds 11 to the schema it
   would otherwise have (14–17, 19, 20, 22) and binds the three conductivity
@@ -43,8 +43,10 @@ identify the configuration:
 - Stage-dependent `FieldAlignedConductingElectrons` adds 33, binds both
   conductivities and the paired odd/Nyquist policy, and reconstructs derived
   scratch on the destination layout.
+- PCS adds 44 to the matching CIC schema after the conduction offset. The
+  collisional wrapper records that identity as `composed_schema`.
 - Schema 10 binds the collision seed, interval, epoch and accepted count. Fixed
-  compositions other than isothermal without an antenna also record
+  SHA compositions except CIC/TSC isothermal without an antenna also record
   `collision_schema = 2`, `composed_model`, `composed_schema` and
   `composed_integrator_policy`. Variable intervals use `collision_schema = 3`
   with the native identity, the interval cap, and the latest opening clock.
@@ -118,5 +120,5 @@ cross MPI. Save to a new directory on the new layout.
 `test/test_distributed_hybrid_repartition.jl` saves isothermal CIC state on
 half the ranks, checks rejection with rollback, bitwise restore and continued
 stepping. `test/test_distributed_collisional_hybrid.jl` covers same-layout
-restart of the collisional wrapper. Other closures, TSC and antenna schemas have
+restart of the collisional wrapper. Other closures, TSC, PCS and antenna schemas have
 no actual-rank restart test yet.

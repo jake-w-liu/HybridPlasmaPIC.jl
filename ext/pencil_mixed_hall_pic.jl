@@ -213,7 +213,7 @@ end
                                field_rtol=nothing, field_atol=nothing,
                                pressure_rtol=nothing, pressure_atol=nothing, ...)
 
-Initialize a rank-owned D2/D3 Hall PIC state. Use the same `CIC()` or `TSC()`
+Initialize a rank-owned D2/D3 Hall PIC state. Use the same `CIC()`, `TSC()` or `PCS()`
 shape on each rank. It folds at physical x endpoints and wraps transversely.
 Ion seeds are detached and routed to their lower-cell owners. The initial
 magnetic field is projected, and ion moments and Ohm fields are set from

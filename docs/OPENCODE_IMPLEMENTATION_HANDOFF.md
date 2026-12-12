@@ -150,7 +150,7 @@ CAP-002 · depends on: [P05](#p05), [P06](#p06), [P10](#p10), [P14](#p14), [P31]
 
 CAP-003 · depends on: [P01](#p01) · owners: `src/parallel/pencil_decomposition.jl`, `ext/pencil_fourier.jl`, `ext/pencil_particles.jl`
 
-- **Now:** Periodic physical-pencil spectral operators include half-cell shifts, staggered derivatives and explicit or automatically fitting process grids. A scoped active communicator leaves excess parent ranks with zero ownership and releases all of its MPI handles. [Distributed Fourier operators](DISTRIBUTED_FOURIER_OPERATORS.md)
+- **Now:** Periodic physical-pencil spectral operators include half-cell shifts, staggered derivatives and explicit or automatically fitting process grids. A scoped active communicator leaves excess parent ranks with zero ownership and releases all of its MPI handles. Mixed Hall uses nonperiodic SBP operators in the normal direction. Periodic and mixed particle routes include four-node cubic splines with repeated or folded terms. [Distributed Fourier operators](DISTRIBUTED_FOURIER_OPERATORS.md)
 - **Deliver:** Qualify owned, permuted and thin pencils, plus ranks with zero ownership in scoped runs; add nonperiodic, wider-shape and staggered support without a global gather in the hot path.
 - **Close when:** Independent operator and moment oracles at real rank counts; null, DC and Nyquist checks; collective invalid-input rejection; bounded owned-plus-halo memory; full communicator and plan cleanup.
 
@@ -168,7 +168,7 @@ CAP-003 · depends on: [P08](#p08) · owners: `ext/pencil_electrostatic.jl`, `ex
 
 CAP-003 · depends on: [P09](#p09), [P35](#p35) · owners: `ext/pencil_hybrid.jl`, `ext/pencil_particles.jl`, `ext/pencil_electrostatic.jl`, `ext/pencil_empic.jl`, `ext/pencil_collisional_pic.jl`
 
-- **Now:** Pencil hybrid evolves scalar pressure, tensor and field-aligned conduction, Ohmic induction and ideal CGL with CIC or TSC. Seeded two-sided Coulomb scattering supports fixed or variable steps. Pencil ES and EMPIC route CIC or TSC forces; EMPIC supports relativistic motion and fixed charge-only populations. [Pencil hybrid](DISTRIBUTED_HYBRID_IMPLEMENTATION.md) · [Pencil ES](DISTRIBUTED_ELECTROSTATIC_IMPLEMENTATION.md) · [Pencil EMPIC](DISTRIBUTED_EMPIC_IMPLEMENTATION.md)
+- **Now:** Pencil hybrid evolves scalar pressure, tensor and field-aligned conduction, Ohmic induction and ideal CGL with CIC, TSC or PCS. Seeded two-sided Coulomb scattering supports fixed or variable steps. Pencil ES and EMPIC route CIC, TSC or PCS forces; EMPIC supports relativistic motion and fixed charge-only populations. [Pencil hybrid](DISTRIBUTED_HYBRID_IMPLEMENTATION.md) · [Pencil ES](DISTRIBUTED_ELECTROSTATIC_IMPLEMENTATION.md) · [Pencil EMPIC](DISTRIBUTED_EMPIC_IMPLEMENTATION.md)
 - **Deliver:** Extend tensor closures, shapes, schedules, sources and mixed or open families from accepted serial physics.
 - **Close when:** Charge, current and energy, real migration, rollback and full restart for each matrix row; unimplemented ownership cases rejected before collective work.
 
