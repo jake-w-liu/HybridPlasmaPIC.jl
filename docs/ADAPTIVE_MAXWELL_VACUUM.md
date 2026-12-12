@@ -281,3 +281,39 @@ This path runs in one shared-memory CPU process. Independent mixed-level
 serial/partitioned comparisons, work and restart checks, thread scaling
 and memory measurements remain open. MPI and device ownership, and
 partitioned live-particle and Hall evolution, remain separate work.
+
+## Restart between finest intervals
+
+CPU `AdaptiveMaxwellMultirate` can retain a partially completed macro.
+For a hierarchy with at least two finest intervals per macro, use
+
+```julia
+advance_maxwell_subcycles!(model, 1)
+save_checkpoint("pending.chk", model)
+load_checkpoint!(restored, "pending.chk")
+phase = adaptive_maxwell_diagnostics(restored).pending
+advance_maxwell_subcycles!(restored, phase.remaining)
+```
+
+A sourced model accepts an `AdaptiveYeeCurrent` as the third argument on the
+first call only. The pending phase stores the current transition, first
+half-current work, displacement, magnetic flux and number of completed
+finest intervals. Each level applies its opening half kick before the first
+drift in its interval and its closing half kick after the last drift.
+Adjacent halves share the same magnetic input, so exact addition recovers
+the full kick in an uninterrupted split.
+
+Diagnostics keep the synchronized opening fields and time until the last
+interval commits. While pending, `pending.completed` and `pending.remaining`
+give the cursor. A failed call preserves the last accepted cursor.
+`discard_maxwell_subcycles!(model)` drops the private stages and retains
+the opening state. Finish or discard the pending macro before reinitializing,
+repartitioning, regridding or using ordinary whole-macro stepping.
+
+Pending raw and archive schemas add 16 to the synchronized schema, including
+partitioned and remeshed runs. Restore checks the completed history on a
+detached hierarchy and replays the exact prefix before publication.
+A synchronized save retains its original format. CPU split-run agreement
+and rejection of altered pending records await runtime qualification.
+The [CUDA multirate solver](CUDA_ADAPTIVE_MAXWELL.md) saves at synchronized
+boundaries only.

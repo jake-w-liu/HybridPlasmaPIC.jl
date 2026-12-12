@@ -137,6 +137,7 @@ mesh work.
 function regrid!(st::AdaptiveMaxwellMultirate{T}, mesh::CartesianAMRHierarchy{3,T}) where {T}
     _amr_maxwell_acquire(st)
     try
+        _amr_require_synchronized(st)
         field, source = st._field, st._source
         topology = field.topology
         mesh.nbase == topology.nbase &&

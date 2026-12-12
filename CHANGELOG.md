@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Save and resume adaptive Maxwell splits between finest intervals, including
+  a prescribed current, mesh history and CPU partition. Restore rebuilds the
+  accepted prefix before exposing the pending fields.
+
 - Use nonuniform Yee cell and dual metrics in the coupled implicit PEC
   solver, including cloud coupling, field work, Gauss constraints and restart.
   CPU orbit tiles use independent exact current reductions.

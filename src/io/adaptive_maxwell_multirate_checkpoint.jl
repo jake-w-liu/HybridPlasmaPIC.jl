@@ -46,6 +46,12 @@ function _amr_maxwell_physical_snapshot(st)
 end
 
 function _amr_maxwell_checkpoint_snapshot(st)
+    base = _amr_maxwell_synchronized_snapshot(st)
+    st._pending === nothing && return base
+    return merge(base, (schema_version = base.schema_version + 16, pending = deepcopy(st._pending)))
+end
+
+function _amr_maxwell_synchronized_snapshot(st)
     physical = _amr_maxwell_physical_snapshot(st)
     plan = st._partition
     plan === nothing && return physical
@@ -105,6 +111,10 @@ function _amr_maxwell_checkpoint_transition(field, source, step; retimed = false
 end
 
 function _validate_checkpoint_state(incoming, st::AdaptiveMaxwellMultirate)
+    if incoming isa NamedTuple && haskey(incoming, :pending)
+        _amr_pending_replay(st, incoming)
+        return nothing
+    end
     saved, partition = _amr_maxwell_partition_payload(incoming)
     if saved.schema_version in (3, 4)
         _amr_maxwell_prepare_hierarchy_checkpoint(saved, st; partition)
@@ -169,7 +179,68 @@ function _amr_maxwell_validate_physical_checkpoint(saved, st::AdaptiveMaxwellMul
     return nothing
 end
 
+function _amr_pending_replay(st, incoming)
+    _validate_checkpoint_container(incoming, (:schema_version, :pending))
+    p = incoming.pending
+    p isa _AMRMaxwellPending && incoming.schema_version isa Int &&
+        incoming.schema_version in (17, 18, 19, 20, 25, 26, 27, 28) ||
+        throw(ArgumentError("adaptive Maxwell pending phase or checkpoint schema differs"))
+    names = filter(!=(:pending), keys(incoming))
+    saved = NamedTuple{names}(map(k -> getproperty(incoming, k), names))
+    base = merge(saved, (schema_version = saved.schema_version - 16,))
+
+    # Replay on a detached hierarchy. The destination may have a different
+    # active topology and partition from the saved post-remesh segment.
+    trial = deepcopy(st)
+    trial._pending = nothing
+    _amr_maxwell_restore_synchronized!(trial, base)
+    0 < p.completed < trial._substeps ||
+        throw(ArgumentError("adaptive Maxwell pending cursor is outside the current macro"))
+    _yee_check_independent_arrays((p.opening_e, p.opening_b, p.displacement, p.flux))
+    transition = p.transition
+    current = if trial._source === nothing
+        transition === nothing || throw(ArgumentError("vacuum checkpoint contains a pending current"))
+        nothing
+    else
+        _validate_checkpoint_container(transition, (:opening, :charge, :impulse))
+        keys(transition) == (:opening, :charge, :impulse) &&
+            transition.opening isa Vector{_CompositeQ} && transition.charge isa Vector{_CompositeQ} &&
+            (transition.impulse === nothing || transition.impulse isa Vector{_CompositeQ}) ||
+            throw(ArgumentError("adaptive Maxwell pending current layout differs"))
+        transition.impulse === nothing ? nothing : AdaptiveYeeCurrent(
+            trial._field.topology, transition.opening, transition.charge, transition.impulse,
+        )
+    end
+    _amr_maxwell_partial!(trial, p.completed, current)
+    expected = trial._pending::_AMRMaxwellPending
+    all(name -> isequal(getfield(expected, name), getfield(p, name)), fieldnames(_AMRMaxwellPending)) ||
+        throw(ArgumentError("adaptive Maxwell unfinished stage differs from exact prefix replay"))
+    return trial
+end
+
 function _amr_maxwell_restore_locked!(st, incoming)
+    if incoming isa NamedTuple && haskey(incoming, :pending)
+        trial = _amr_pending_replay(st, incoming)
+        st._field, st._levels = trial._field, trial._levels
+        st._fast_dt, st._substeps = trial._fast_dt, trial._substeps
+        st.initial_energy, st.splitting_work, st.rounding_work =
+            trial.initial_energy, trial.splitting_work, trial.rounding_work
+        st._latest, st._hierarchy_changes = trial._latest, trial._hierarchy_changes
+        st._partition, st._pending = trial._partition, trial._pending
+        if st._source !== nothing
+            target = st._source
+            source = trial._source::_AdaptiveMaxwellMultirateSource
+            target.charge, target.impulse = source.charge, source.impulse
+            target.last_work, target.total_work = source.last_work, source.total_work
+        end
+    else
+        _amr_maxwell_restore_synchronized!(st, incoming)
+        st._pending = nothing
+    end
+    return st
+end
+
+function _amr_maxwell_restore_synchronized!(st, incoming)
     field = st._field
     _amv_storage(field)
     saved, record = _amr_maxwell_partition_payload(incoming)
