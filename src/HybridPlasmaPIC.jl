@@ -201,6 +201,7 @@ include("coupling/mixed_cic.jl")
 include("boundaries/open_hall_reservoir.jl")
 include("models/gyrokinetics.jl")
 include("models/slab_gyrokinetic_pic.jl")
+include("models/toroidal_guiding_centre.jl")
 include("models/sheared_periodic_hybrid_pic.jl")
 include("models/cuda_hybrid.jl")
 include("models/cuda_axial_open_hall.jl")
@@ -258,6 +259,7 @@ include("io/static_composite_electrostatic_checkpoint.jl")
 include("io/dynamic_composite_electrostatic_checkpoint.jl")
 include("io/adaptive_composite_electrostatic_checkpoint.jl")
 include("io/slab_gyrokinetic_checkpoint.jl")
+include("io/toroidal_guiding_centre_checkpoint.jl")
 include("io/sheared_hybrid_checkpoint.jl")
 include("io/toroidal_annulus_hybrid_checkpoint.jl")
 include("io/toroidal_solid_electrostatic_checkpoint.jl")
@@ -650,6 +652,8 @@ export OpenHallHybrid, OpenHallReservoir, OpenHallStepReport, OpenHallController
 export open_hall_pressure_transport
 export ReservoirDrawBudgetError, open_hall_diagnostics
 export GyrocentreSet, SlabGyrokineticPIC, SlabGyrokineticFieldReport, slab_gyrokinetic_diagnostics
+export ToroidalGuidingCentre, toroidal_guiding_centre_field, toroidal_guiding_centre_snapshot,
+    toroidal_guiding_centre_diagnostics
 export GuidingCentre,
     exb_drift, gradb_drift, curvature_drift, drift_velocity, push_guiding_centre!, gyroaverage
 export CAMCLStepper, init_camcl!, step_camcl!

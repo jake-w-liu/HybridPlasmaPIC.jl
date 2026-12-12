@@ -1,0 +1,209 @@
+const _TGC_CHECKPOINT_KEYS = (
+    :integrator, :schema, :phase, :configuration, :populations, :momentum, :initial_energy,
+    :histories, :events, :report, :opening, :elapsed, :time, :last_dt, :step,
+)
+
+function _tgc_checkpoint_snapshot(st)
+    return deepcopy((
+        integrator = :toroidal_guiding_centre,
+        schema = 1,
+        phase = :synchronous_canonical_toroidal_v1,
+        configuration = st.configuration,
+        populations = st.populations,
+        momentum = st.momentum,
+        initial_energy = st.initial_energy,
+        histories = st.histories,
+        events = st.events,
+        report = st.report,
+        opening = st.opening,
+        elapsed = st.elapsed,
+        time = st.time,
+        last_dt = st.last_dt,
+        step = st.step,
+    ))
+end
+
+function _tgc_validate_history(histories, populations, elapsed, step)
+    histories isa Vector{Vector{_TGCBounces}} && length(histories) == length(populations) ||
+        throw(ArgumentError("tokamak checkpoint bounce history has an invalid layout"))
+    # Each degree-six turning polynomial provides at most six roots
+    # in its accepted right-closed interval.
+    max_turns = 6 * BigInt(step)
+    for (rows, ps) in zip(histories, populations)
+        length(rows) == length(ps.weight) ||
+            throw(ArgumentError("tokamak checkpoint bounce history differs from the particle inventory"))
+        for h in rows
+            intervals = (h.positive, h.negative)
+            0 <= h.count <= max_turns && count(!isnothing, intervals) == min(2, h.count) &&
+                (h.period === nothing) == (h.count < 3) ||
+                throw(ArgumentError("tokamak checkpoint bounce counts differ from the recorded brackets"))
+            for bracket in (intervals..., h.period)
+                bracket === nothing && continue
+                all(isfinite, bracket) && 0 <= bracket[1] <= bracket[2] <= elapsed ||
+                    throw(ArgumentError("tokamak checkpoint bounce bracket exceeds its clock"))
+            end
+            if all(!isnothing, intervals)
+                p, n = intervals
+                p[2] <= n[1] || n[2] <= p[1] ||
+                    throw(ArgumentError("tokamak checkpoint opposite bounce brackets overlap"))
+            end
+        end
+    end
+    return nothing
+end
+
+function _tgc_validate_seed_values(cfg, populations::Vector{GyrocentreSet{T}}, momentum, energies) where {T}
+    Q = _exact_rational
+    for (k, ps) in enumerate(populations), i in eachindex(ps.weight)
+        q, m = Q(ps.q), Q(ps.m)
+        x, z = Q(ps.X[1][i]), Q(ps.X[2][i])
+        field = _tgc_geometry(cfg, T, x, z)
+        v = Q(ps.vpar[i])
+        momentum[k][i] == q * field.ψ + m * v * field.R * field.I / field.norm &&
+            energies[k][i] == m * v^2 / 2 + Q(ps.mu[i]) * field.B ||
+            throw(ArgumentError("tokamak initial checkpoint canonical momentum or energy differs"))
+    end
+    return nothing
+end
+
+function _tgc_opening_particles(cfg, populations::Vector{GyrocentreSet{T}}, momentum, opening) where {T}
+    Q = _exact_rational
+    opened = GyrocentreSet{T}[]
+    for (k, ps) in enumerate(populations)
+        x = opening.coordinates[k]
+        n = length(ps.weight)
+        all(d -> length(x[d]) == n && all(isfinite, x[d]), 1:3) &&
+            all(t -> 0 <= t < 1, x[3]) ||
+            throw(ArgumentError("tokamak checkpoint opening coordinates differ from its chart"))
+        velocity = T[
+            _tgc_endpoint(cfg, T, ntuple(d -> x[d][i], 3), momentum[k][i],
+                          Q(ps.q), Q(ps.m), Q(ps.mu[i])).v for i in 1:n
+        ]
+        push!(opened, GyrocentreSet{T}(x, velocity, ps.mu, ps.weight, ps.id, ps.tag, ps.q, ps.m))
+    end
+    return opened
+end
+
+function _tgc_checkpoint_replay(s, st::ToroidalGuidingCentre{T}) where {T}
+    _validate_checkpoint_container(s, _TGC_CHECKPOINT_KEYS)
+    keys(s) == _TGC_CHECKPOINT_KEYS && s.integrator === :toroidal_guiding_centre &&
+        s.schema === 1 && s.phase === :synchronous_canonical_toroidal_v1 ||
+        throw(ArgumentError("tokamak guiding-centre checkpoint family or phase differs"))
+    cfg = st.configuration
+    typeof(s.configuration) === typeof(cfg) && isequal(s.configuration, cfg) ||
+        throw(ArgumentError("tokamak checkpoint equilibrium or orbit policy differs"))
+    _validate_checkpoint_clock_state(s, T)
+    s.elapsed isa _TGCQ && isfinite(s.elapsed) && s.elapsed >= 0 &&
+        s.last_dt isa T && isfinite(s.last_dt) && s.last_dt >= 0 &&
+        isequal(s.time, _tah_round(T, s.elapsed, "tokamak checkpoint clock")) ||
+        throw(ArgumentError("tokamak checkpoint exact elapsed time differs from the stored clock"))
+
+    populations = s.populations
+    populations isa Vector{GyrocentreSet{T}} && length(populations) == length(st.populations) ||
+        throw(ArgumentError("tokamak checkpoint populations differ from the target inventory"))
+    _tgc_check_particles(populations)
+    n = length(populations)
+    s.momentum isa Vector{Vector{_TGCQ}} && s.initial_energy isa Vector{Vector{_TGCQ}} &&
+        length(s.momentum) == length(s.initial_energy) == n &&
+        s.events isa Vector{_TGCEvent} && s.report isa _TGCReport ||
+        throw(ArgumentError("tokamak checkpoint invariant or event history has an invalid layout"))
+    arrays = Any[s.momentum, s.initial_energy, s.momentum..., s.initial_energy..., s.histories, s.events]
+    for (k, (ps, target)) in enumerate(zip(populations, st.populations))
+        isequal((ps.q, ps.m, ps.mu, ps.weight, ps.id, ps.tag),
+                (target.q, target.m, target.mu, target.weight, target.id, target.tag)) ||
+            throw(ArgumentError("tokamak checkpoint fixed population inventory differs"))
+        length(s.momentum[k]) == length(s.initial_energy[k]) == length(ps.weight) &&
+            all(isfinite, s.momentum[k]) && all(e -> isfinite(e) && e >= 0, s.initial_energy[k]) ||
+            throw(ArgumentError("tokamak checkpoint carried momentum or reference energy has an invalid layout"))
+        q = _exact_rational(ps.q)
+        for p in s.momentum[k]
+            _tgc_guard_momentum(cfg, p, q)
+        end
+        append!(arrays, _sg_arrays(ps))
+    end
+    _tgc_validate_history(s.histories, populations, s.elapsed, s.step)
+    append!(arrays, s.histories)
+    report = _tgc_report(cfg, populations, s.momentum, s.initial_energy)
+    isequal(report, s.report) ||
+        throw(ArgumentError("tokamak checkpoint endpoint invariants differ from their receipt"))
+    if iszero(s.step)
+        iszero(s.elapsed) && isequal(s.last_dt, zero(T)) && s.opening === nothing &&
+            isempty(s.events) && all(rows -> all(h -> h.count == 0, rows), s.histories) ||
+            throw(ArgumentError("tokamak initial checkpoint contains a completed orbit history"))
+        _yee_check_independent_arrays(arrays)
+        _tgc_validate_seed_values(cfg, populations, s.momentum, s.initial_energy)
+        return nothing
+    end
+
+    opening = s.opening
+    opening isa _TGCOpening{T} && length(opening.coordinates) == n && s.last_dt > 0 &&
+        0 <= opening.elapsed < s.elapsed && opening.elapsed + _exact_rational(s.last_dt) == s.elapsed &&
+        _tah_round(T, opening.elapsed, "tokamak checkpoint opening clock") < s.time &&
+        (s.step == 1 ? iszero(opening.elapsed) : opening.elapsed > 0) ||
+        throw(ArgumentError("tokamak checkpoint opening interval differs from the accepted clock"))
+    _tgc_validate_history(opening.histories, populations, opening.elapsed, s.step - 1)
+    append!(arrays, (opening.coordinates, opening.histories, opening.histories...,
+                     (a for coords in opening.coordinates for a in coords)...))
+    _yee_check_independent_arrays(arrays)
+    source = _tgc_opening_particles(cfg, populations, s.momentum, opening)
+    _tgc_report(cfg, source, s.momentum, s.initial_energy)
+    if s.step == 1
+        all(rows -> all(h -> h.count == 0, rows), opening.histories) ||
+            throw(ArgumentError("tokamak first accepted orbit begins with prior bounce events"))
+        _tgc_validate_seed_values(cfg, source, s.momentum, s.initial_energy)
+    end
+    replay, histories, events, replay_report = _tgc_advance(
+        cfg, source, s.momentum, s.initial_energy, opening.histories, opening.elapsed, _exact_rational(s.last_dt),
+    )
+    all(k -> isequal(replay[k].X, populations[k].X) && isequal(replay[k].vpar, populations[k].vpar),
+        eachindex(populations)) &&
+        isequal(histories, s.histories) && isequal(events, s.events) && isequal(replay_report, s.report) ||
+        throw(ArgumentError("tokamak checkpoint orbit endpoints, bounce brackets or invariant work differ from replay"))
+    return nothing
+end
+
+function _validate_checkpoint_state(s, st::ToroidalGuidingCentre)
+    return _tgc_operation(st) do
+        _tgc_checkpoint_replay(s, st)
+    end
+end
+
+function _tgc_restore!(st, s)
+    return _tgc_operation(st) do
+        _tgc_checkpoint_replay(s, st)
+        saved = deepcopy(s)
+        st.populations, st.momentum, st.initial_energy = saved.populations, saved.momentum, saved.initial_energy
+        st.histories, st.events, st.report, st.opening = saved.histories, saved.events, saved.report, saved.opening
+        st.elapsed, st.time, st.last_dt, st.step = saved.elapsed, saved.time, saved.last_dt, saved.step
+        st
+    end
+end
+
+function save_checkpoint(path::AbstractString, st::ToroidalGuidingCentre)
+    return _tgc_operation(st) do
+        state = _tgc_checkpoint_snapshot(st)
+        _tgc_checkpoint_replay(state, st)
+        _atomic_serialize(path, state)
+    end
+end
+
+load_checkpoint!(st::ToroidalGuidingCentre, path::AbstractString) = _tgc_restore!(st, deserialize(path))
+
+function archive_run(
+    path::AbstractString, st::ToroidalGuidingCentre;
+    rng_seed::Integer = 0,
+    normalization::AbstractString = "nonrelativistic guiding-centre; coherent electromagnetic units",
+    filter_desc::AbstractString = "",
+    boundary_desc::AbstractString = "axisymmetric circular equilibrium; reject circular wall",
+    diagnostic_desc::AbstractString = "",
+    rank_layout::AbstractString = "",
+)
+    return _tgc_operation(st) do
+        state = _tgc_checkpoint_snapshot(st)
+        _tgc_checkpoint_replay(state, st)
+        meta = capture_metadata(; rng_seed, normalization, filter_desc, boundary_desc, diagnostic_desc, rank_layout)
+        save_run(path, state, meta)
+    end
+end
+
+load_archive!(st::ToroidalGuidingCentre, path::AbstractString) = _tgc_restore!(st, load_run(path).state)

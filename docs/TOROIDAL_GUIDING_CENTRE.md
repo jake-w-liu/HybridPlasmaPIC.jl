@@ -1,0 +1,122 @@
+# Guiding centres in a circular tokamak equilibrium
+
+`ToroidalGuidingCentre` advances nonrelativistic gyrocentres in a
+prescribed, static axisymmetric field. It admits both signs of particle
+charge and carries the physical magnetic moment supplied by
+`GyrocentreSet`. Choose a magnetized regime where the Larmor radius is
+small compared with the equilibrium scales. Particles supply no charge
+or current to an evolving field. Collisions, electric fields, general
+flux-surface shapes and nonaxisymmetric perturbations are outside this
+model.
+
+```julia
+using HybridPlasmaPIC
+
+ions = GyrocentreSet{Float64}(1; q=1, m=1)
+ions.X[1][1] = 0.4
+ions.vpar[1] = 0.07
+ions.mu[1] = 0.01
+
+model = ToroidalGuidingCentre(ions; R0=3.0, a=1.0,
+    toroidal_field=3.0, poloidal_strength=0.25)
+step!(model, 0.01)
+state = toroidal_guiding_centre_snapshot(model)
+report = toroidal_guiding_centre_diagnostics(model)
+save_checkpoint("tokamak-orbit.bin", model)
+```
+
+The three position arrays store `(x,z,turn)=(R-R0,Z-Z0,φ/(2π))`, with
+`turn` in `[0,1)`. `Z0` locates the magnetic axis in physical
+cylindrical coordinates. The simulation owns its initial populations and
+the snapshot returns detached copies. The radius, charge, mass,
+velocities, magnetic moment and fields use coherent units.
+
+## Equilibrium and motion
+
+`toroidal_field` sets the signed toroidal field at the axis, while
+`poloidal_strength` is the signed coefficient `κ` in
+
+```text
+ψ = κ (x²+z²)/2
+I = R0 Bφ(axis)
+B = (-κ z, I, κ x)/R
+```
+
+The field is written in orthonormal `(R,φ,Z)` components. The magnitude
+varies with major radius along each circular flux surface. That variation
+produces the parallel mirror force and can trap particles. The field
+accessor returns the analytic gradient of the magnitude and the
+cylindrical curl of the unit direction `b`. The curl includes the
+rotation of the cylindrical basis.
+
+The orbit advances the first-order guiding-centre characteristics
+
+```text
+B* = B + (m v∥/q) curl b
+dX/dt = [v∥ B* + (μ/q) b × grad |B|] / (b · B*)
+m dv∥/dt = -μ B* · grad |B| / (b · B*)
+```
+
+The `b × grad |B|` term is the grad-B drift. The perpendicular part
+of `curl b` is `b × (b · grad)b` and produces curvature drift through
+`v∥ B*`. The second row is recovered by carrying axisymmetric
+canonical momentum and evaluating the parallel velocity at every
+stage using
+
+```text
+Pφ = q ψ + m R bφ v∥
+v∥ = (Pφ-q ψ)/(m R bφ).
+```
+
+The position equations use RK4. The third rate is the physical
+toroidal velocity divided by `2π R`. Velocities are reconstructed from
+carried `Pφ` at the accepted endpoint. The diagnostic measures the
+residual when recomputing canonical momentum from those stored
+velocities, as well as weighted energy `m v∥²/2 + μ |B|` and the maximum
+marker energy change from initialization. `energy_rtol`, when supplied,
+rejects a candidate outside the configured relative marker energy budget.
+Choose the timestep by orbit and invariant refinement, particularly near
+passing and trapped boundaries. Time at each step is displayed in the
+state precision and exact elapsed time is retained separately.
+
+The wall is the strict disk `x²+z²<a²` with `R0>a`. The solver checks
+all RK4 stages and confines the convex hull of the accepted cubic
+interpolant to the disk. Each marker also needs an analytic
+whole-domain lower bound on `b·B*`. For this field, the relative
+correction to `|B|` is
+
+```text
+-κ (Pφ/q − ψ) (1 + R0/R) / [I² + κ²(x²+z²)].
+```
+
+The model requires its absolute bound over the disk to be below one
+half. This conservatively keeps the guiding-centre denominator positive
+throughout the supported domain.
+
+## Turns and restart
+
+A turn is a crossing of `Pφ-q ψ=0` on the accepted numerical
+trajectory. The solver uses a cubic meridian path from the RK4 endpoints
+and their velocities, with exact Bernstein subdivision to bracket the
+crossings. A simple crossing exactly at the closing endpoint counts
+once, and an initial turning point is excluded from the first interval.
+The bracket describes the numerical trajectory. Orbit refinement is
+needed to infer the physical turning time. An unresolved multiple
+crossing or a zero-moment marker reversal rejects the candidate.
+
+Diagnostics contain the last step's marker turn brackets and outgoing
+parallel signs, plus the cumulative counts and the latest period
+interval between two turns of the same sign. A marker with no observed
+turns has no measured bounce period. A large enough run to observe the
+orbit is needed to distinguish trapped and passing trajectories.
+
+Raw checkpoints and checksummed archives contain the equilibrium,
+particle inventory, exact elapsed clock, canonical momentum, initial
+energies, and bounce histories. Restore requires the same fixed
+population data and equilibrium. It reconstructs the saved latest
+opening, repeats the RK4 and turn calculations, and checks the accepted
+positions, velocities, invariant receipts and bracketed events. Rejected
+steps and failed restores leave the published particle state and clock
+intact. Runtime qualification remains due for trapped and passing
+orbits, energy and bounce convergence, late rejection and split-run
+checkpoint or archive continuation.

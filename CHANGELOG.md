@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Advance guiding centres in a prescribed circular tokamak field with
+  canonical momentum, bracketed mirror turns, energy diagnostics and
+  replay of the last RK4 step on restart.
+
 - Drive solid-torus Hall induction with prescribed toroidal rotation and
   electron pressure. Reuse sparse edge loads and reconcile the signed work
   of each drive at every stage and in schema 2 replay.
