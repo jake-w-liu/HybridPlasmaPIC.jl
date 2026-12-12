@@ -26,7 +26,7 @@ Thermal keywords of the constructor:
 |---|---|
 | `pe` | Initial pressure array. Fill `model.fields.pe` before `init!` to set it directly |
 | `electron_inflow_pressure` | `(left, right)` inlet pressures |
-| `electron_pressure_transport` | `nothing` for the positive-pressure RK4 policy, or `:planar_donor` for nonnegative pressure |
+| `electron_pressure_transport` | `nothing` for positive-pressure RK4, `:planar_donor` for singleton transverse axes, or `:multidimensional_donor` for nonnegative pressure on a resolved mixed grid |
 | `electron_conductivity` | Interior conduction as a scalar, D-tuple or named tuple. Planar donor pressure accepts scalar Fourier conduction with an optional hot-donor cap |
 | `electron_thermal_bath` | `(left, right)` face heat policy ([Boundary heat](#boundary-heat)) |
 | `electron_temperature_relaxation` | Volumetric thermostat `(rate=ν, temperature=Θref)` |
@@ -134,11 +134,6 @@ uses the SSP work with the inlet correction and the signed pressure
 storage rounding. The full energy residual also includes the coupling
 split and numerical defects.
 
-The multi-axis donor graph uses centered transverse face differences.
-A coupled cold-front policy on grids with resolved transverse axes still
-needs a matched pressure force for that graph and a coupled stage work
-law.
-
 ### Insulated scalar diffusion on the planar grid
 
 Set `electron_conductivity=κ` to a positive constant. The existing SBP
@@ -243,6 +238,36 @@ an electron node at zero temperature. The planar receipt measures energy
 without a reciprocal-temperature entropy calculation. Pressure rounding
 belongs to the common signed `rk_defect`; the bath energy remains exact.
 
+## Coupled multidimensional warm/cold pressure
+
+Set `electron_pressure_transport=:multidimensional_donor` with
+`EvolvingElectrons` to advance an adiabatic cold front across resolved
+periodic transverse axes. The model uses the planar policy on a singleton
+transverse grid. At each SSPRK(4,3) stage it samples the projected magnetic
+field and the stage pressure together. Donor face flows use
+`u_e = u_i - J*ninv` from that stage, with the opening ion moments held
+throughout the field macro step. The outgoing, expansion and inlet rules
+are the same as in the standalone donor. Each stage must pass its own
+nonnegative row bound. Both pressure and magnetic coarse/fine gates apply
+before accepting the two half segments.
+
+On an oriented edge from `i` to `j`, the ideal Ohm pressure gradient
+adds `A*(p[j]-p[i])/(2V)` to the corresponding axis at both nodes, with
+each node's own volume `V`. Its electron work equals the donor graph's
+compression pairing. A two-cell periodic axis has two physical, oppositely
+oriented edges. Their centered gradient cancels, and their donor
+transfers remain separate. A singleton axis has zero gradient and no
+internal transverse transfer.
+
+`electron_pressure.donor_pressure_work` reports the latest ideal electron,
+magnetic current and ion pressure-gradient work, which sum to zero. The
+record also gives the separate inlet-pressure work and the signed
+difference between the ideal and materialized gradient pairing. That
+difference enters the thermal `spatial_defect`. The stored Ohm field drives
+the projected magnetic stages and the final ion mover. Their usual
+rounding, projection and time-splitting receipts still apply. The ideal ion
+channel uses the frozen grid velocity in the field stages.
+
 ## Thermal ledger and restart
 
 `electron_pressure.history` holds `last` and `cumulative` exact ledgers with
@@ -262,7 +287,10 @@ signed final pressure storage difference in `rk_defect`.
 
 Checkpoints and archives store the thermal configuration, pressure and its
 histories. Restore checks pressure admission and the thermal balances
-before publishing. The planar donor payload also stores the opening
+before publishing. The multidimensional donor payload includes the opening
+magnetic field, pressure, density and ion velocity. Restore replays the
+accepted coarse/fine segments and checks both endpoints, both error gates,
+and the magnetic and thermal work. The planar donor payload stores the opening
 pressure and frozen longitudinal velocity of the latest accepted step.
 With active scalar diffusion or finite face heat it also stores the
 opening density. Restore reconstructs each bath's opening energy from the
@@ -276,6 +304,7 @@ The first matching schema in the table applies.
 | Planar donor pressure with finite-capacity faces, including optional scalar diffusion | 85 | 86 |
 | Planar donor pressure with scalar diffusion | 67 | 74 |
 | Planar adiabatic donor pressure | 66 | 73 |
+| Multidimensional adiabatic donor pressure | 514 | 521 |
 | Finite-capacity Robin face | 21 | 22 |
 | Saturated field-aligned conduction | 19 | 20 |
 | Relaxing Robin face | 17 | 18 |
@@ -533,5 +562,6 @@ need ion-force, checkpoint replay and controller rollback checks. Planar
 finite-bath qualification should compare an isolated bath and cold gas node,
 simultaneous two-face exchange, the joint loss bounds and bath replay.
 The capped policy needs separate warm-to-cold, equal-temperature and
-cap-dominated comparisons. Coupled cold fronts with resolved transverse
-axes, cold state-dependent conduction and sheath laws remain open.
+cap-dominated comparisons. The multidimensional donor needs resolved-axis
+work pairing, two-cell periodic, warm/cold transport, restart and rollback
+qualification. Cold state-dependent conduction and sheath laws remain open.

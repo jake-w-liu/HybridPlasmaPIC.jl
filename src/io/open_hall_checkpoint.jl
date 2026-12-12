@@ -39,6 +39,7 @@ function _open_hall_checkpoint_schema(st)
     shape_schema = st.shape isa TSC ? schema + (schema >= 15 ? 1 : 7) : schema
     st.ion_boundary === nothing || (shape_schema += 128)
     _open_hall_planar_saturation(_open_hall_conduction(st)) === nothing || (shape_schema += 256)
+    _open_hall_multidim_donor(st) === nothing || return shape_schema + 512
     _open_hall_planar_donor(st) === nothing || return shape_schema + 64
     return _open_hall_thermostat(st) === nothing ? shape_schema : shape_schema + 32
 end
@@ -50,7 +51,19 @@ function _open_hall_checkpoint_fields(st)
              (_OPEN_HALL_CHECKPOINT_FIELDS..., :thermal_history, :conduction_history)
     _open_hall_electron_bath(st) === nothing || (fields = (fields..., :bath_history))
     _open_hall_thermostat(st) === nothing || (fields = (fields..., :thermostat_history))
-    return _open_hall_planar_donor(st) === nothing ? fields : (fields..., :planar_pressure_witness)
+    witness = _open_hall_checkpoint_donor_key(st)
+    return witness === nothing ? fields : (fields..., witness)
+end
+
+function _open_hall_checkpoint_donor_key(st)
+    _open_hall_multidim_donor(st) === nothing || return :multidim_pressure_witness
+    _open_hall_planar_donor(st) === nothing || return :planar_pressure_witness
+    return nothing
+end
+
+function _open_hall_saved_donor_witness(st, s)
+    key = _open_hall_checkpoint_donor_key(st)
+    return key === nothing ? nothing : getproperty(s, key)
 end
 
 function _open_hall_checkpoint_keys(s, required)
@@ -87,7 +100,7 @@ function _open_hall_checkpoint_rng_metadata(st, s)
         conduction = get(s, :conduction_history, nothing)
         bath = get(s, :bath_history, nothing)
         thermostat = get(s, :thermostat_history, nothing)
-        planar_witness = get(s, :planar_pressure_witness, nothing)
+        planar_witness = _open_hall_saved_donor_witness(st, s)
         for value in (
             s.species,
             s.fields,
@@ -130,8 +143,8 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
     thermostat = _open_hall_thermostat(st)
     thermostat_history = get(s, :thermostat_history, nothing)
     _open_hall_validate_thermostat_history(thermostat, thermostat_history, s.step)
-    planar_witness = get(s, :planar_pressure_witness, nothing)
-    _open_hall_validate_planar_witness(st, planar_witness, s.step)
+    planar_witness = _open_hall_saved_donor_witness(st, s)
+    _open_hall_validate_donor_witness(st, planar_witness, s.step)
     outward_heat = _open_hall_external_heat_outward(
         _open_hall_bath_last(bath_history),
         _open_hall_thermostat_last(thermostat_history),
@@ -243,10 +256,16 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
             bath_history,
             thermostat_history,
         )
-        _open_hall_replay_planar_pressure(
-            st, planar_witness, fields.pe, s.last_dt, s.last_report, s.thermal_history,
-            conduction_history, bath_history,
-        )
+        if _open_hall_multidim_donor(st) === nothing
+            _open_hall_replay_planar_pressure(
+                st, planar_witness, fields.pe, s.last_dt, s.last_report, s.thermal_history,
+                conduction_history, bath_history,
+            )
+        else
+            _open_hall_replay_multidim_pressure(
+                st, planar_witness, fields, s.last_dt, s.last_report, s.thermal_history,
+            )
+        end
         _open_hall_complete_fields!(st, fields)
         for name in (:E, :J, :gradp, :ninv)
             isequal(getproperty(fields, name), getproperty(s.fields, name)) || throw(
@@ -301,8 +320,9 @@ function _checkpoint_state(st::OpenHallHybrid, species::AbstractVector)
     if thermostat !== nothing
         state = merge(state, (thermostat_history = thermostat.history[],))
     end
-    if _open_hall_planar_donor(st) !== nothing
-        state = merge(state, (planar_pressure_witness = _open_hall_planar_witness(st),))
+    witness = _open_hall_checkpoint_donor_key(st)
+    if witness !== nothing
+        state = merge(state, NamedTuple{(witness,)}((_open_hall_donor_witness(st),)))
     end
     # Live metadata links were checked by the boundary owner before detachment.
     # One whole-graph copy preserves actual physical/source/stream values.
@@ -337,7 +357,7 @@ function _restore_checkpoint_state!(st::OpenHallHybrid, species::AbstractVector,
         _open_hall_conduction(st) === nothing ? nothing : saved.conduction_history,
         get(saved, :bath_history, nothing),
         get(saved, :thermostat_history, nothing),
-        get(saved, :planar_pressure_witness, nothing),
+        _open_hall_saved_donor_witness(st, saved),
     )
 end
 

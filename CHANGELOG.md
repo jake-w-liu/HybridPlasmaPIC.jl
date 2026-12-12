@@ -12,6 +12,9 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Couple multidimensional cold-front pressure to serial Open Hall induction
+  with a shared face gradient, pressure-work accounting and accepted-stage replay.
+
 #### Hybrid models
 
 - Periodic implicit hybrid: Newton-base Hall advection, constant Ohmic

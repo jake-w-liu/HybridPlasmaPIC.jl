@@ -221,6 +221,11 @@ function open_hall_diagnostics(st::OpenHallHybrid{D,T}, species = st.owners) whe
             )
             pressure = merge(pressure, (thermostat = volume_source,))
         end
+        if _open_hall_multidim_donor(st) !== nothing
+            witness = _open_hall_donor_witness(st)
+            work = witness === nothing ? nothing : deepcopy(witness.pressure_work)
+            pressure = merge(pressure, (donor_pressure_work = work,))
+        end
         work = _open_hall_conduction(st)
         work === nothing && return merge(result, (electron_pressure = pressure,))
         receipt = deepcopy(work.history[])

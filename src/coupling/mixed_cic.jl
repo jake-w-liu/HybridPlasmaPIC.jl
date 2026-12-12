@@ -68,7 +68,11 @@ function _open_hall_complete_fields!(st::OpenHallHybrid, f::HybridFields)
     # source certificate. The RHS separately retains its canonical risk reject.
     pressure = st.thermal === nothing ? nothing : f.pe
     planar_pressure = _open_hall_planar_donor(st) !== nothing
-    _mixed_hall_electric!(f.B, f.n, f.ui, st.model, st.op, w; pressure, planar_pressure)
+    donor = _open_hall_multidim_donor(st)
+    donor_gradient = donor === nothing ? nothing : _open_hall_donor_gradient(donor.graph, pressure)
+    _mixed_hall_electric!(
+        f.B, f.n, f.ui, st.model, st.op, w; pressure, planar_pressure, donor_gradient,
+    )
     copyto!(f.pe, w.pe)
     copyto!(f.ninv, w.ninv)
     for (out, input) in ((f.E, w.E), (f.J, w.J), (f.gradp, w.gradp), (f.lapJ, w.lapJ))

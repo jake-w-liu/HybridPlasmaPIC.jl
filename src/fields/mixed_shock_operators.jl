@@ -346,7 +346,10 @@ function _mixed_hall_electric!(
     out = (),
     pressure = nothing,
     planar_pressure::Bool = false,
+    donor_gradient = nothing,
 ) where {D,T}
+    donor_gradient === nothing || (!planar_pressure && pressure !== nothing) ||
+        throw(ArgumentError("mixed donor gradient requires explicit nonplanar pressure"))
     planar_pressure &&
         (pressure === nothing || !all(isone, Base.tail(op.n))) &&
         throw(
@@ -378,9 +381,9 @@ function _mixed_hall_electric!(
     if pressure === nothing
         electron_pressure!(work.pe, n, physics.closure)
     else
-        if planar_pressure
+        if planar_pressure || donor_gradient !== nothing
             all(>=(zero(T)), pressure) ||
-                throw(ArgumentError("planar mixed Hall pressure must be nonnegative"))
+                throw(ArgumentError("mixed Hall donor pressure must be nonnegative"))
         else
             all(>(zero(T)), pressure) ||
                 throw(ArgumentError("mixed Hall stored pressure must be strictly positive"))
@@ -388,8 +391,18 @@ function _mixed_hall_electric!(
         copyto!(work.pe, pressure)
     end
     _mixed_finite(work.pe, "mixed Hall pressure")
-    for d = 1:D
-        _mixed_derivative!(work.gradp[d], work.pe, op, d)
+    if donor_gradient === nothing
+        for d = 1:D
+            _mixed_derivative!(work.gradp[d], work.pe, op, d)
+        end
+    else
+        donor_gradient isa NTuple{D,Array{Rational{BigInt},D}} &&
+            all(a -> size(a) == op.n, donor_gradient) ||
+            throw(ArgumentError("mixed Hall donor pressure gradient shape differs"))
+        for d = 1:D, i in eachindex(work.pe)
+            work.gradp[d][i] = _from_exact(T, donor_gradient[d][i])
+        end
+        foreach(a -> _mixed_finite(a, "mixed Hall donor pressure gradient"), work.gradp)
     end
     _ohm_ninv!(work.ninv, n, floor, work.floor_count)
     iszero(work.floor_count[]) || throw(ArgumentError("mixed Hall density clipping is unsupported"))
@@ -433,8 +446,11 @@ function mixed_hall_rhs!(
     work::MixedHallWorkspace{D,T};
     pressure = nothing,
     planar_pressure::Bool = false,
+    donor_gradient = nothing,
 ) where {D,T}
-    risk = _mixed_hall_electric!(B, n, ui, physics, op, work; out, pressure, planar_pressure)
+    risk = _mixed_hall_electric!(
+        B, n, ui, physics, op, work; out, pressure, planar_pressure, donor_gradient,
+    )
     risk && throw(
         ArgumentError(
             "mixed Hall original-product Faraday range recovery is unsupported; a finite local Ohm field does not settle its differentiated source",

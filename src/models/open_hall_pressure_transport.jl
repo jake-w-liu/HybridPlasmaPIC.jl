@@ -1,17 +1,13 @@
-function _open_hall_pressure_transport_geometry(op::MixedShockOperators{D}, velocity) where {D}
+function _open_hall_pressure_graph(op::MixedShockOperators{D}) where {D}
     Q = _exact_rational
-    z = zero(_OpenHallQ)
     dx = map(Q, op.dx)
     normal_area = prod(Base.tail(dx))
     xvolume = map(weight -> normal_area * Q(weight), op.sbp.H)
     indices = CartesianIndices(op.n)
     volume = map(I -> xvolume[I[1]], indices)
     sites = LinearIndices(op.n)
-    net_flow = fill(z, op.n)
-    outgoing = fill(z, op.n)
-    interior = Tuple{Int,Int,_OpenHallQ}[]
-    boundary = Tuple{Int,Int,_OpenHallQ}[]
-
+    faces = Tuple{Int,Int,Int,_OpenHallQ}[]
+    boundary_faces = Tuple{Int,Int,_OpenHallQ}[]
     for d = 1:D, I in indices
         i = I[d]
         if d == 1 ? i == op.n[d] : op.n[d] == 1
@@ -20,28 +16,63 @@ function _open_hall_pressure_transport_geometry(op::MixedShockOperators{D}, velo
         j = i == op.n[d] ? 1 : i + 1
         J = CartesianIndex(Base.setindex(Tuple(I), j, d))
         area = d == 1 ? normal_area : volume[I] / dx[d]
-        flow = area * (Q(velocity[d][I]) + Q(velocity[d][J])) / 2
-        iszero(flow) && continue
-        push!(interior, (sites[I], sites[J], flow))
-        net_flow[I] += flow
-        net_flow[J] -= flow
-        if flow > 0
-            outgoing[I] += flow
-        else
-            outgoing[J] -= flow
-        end
+        # Both periodic faces are physical on a two-cell transverse axis.
+        push!(faces, (sites[I], sites[J], d, area))
     end
     for I in indices
         side = I[1] == 1 ? 1 : I[1] == op.n[1] ? 2 : 0
         iszero(side) && continue
-        normal = side == 1 ? -1 : 1
-        flow = normal * normal_area * Q(velocity[1][I])
-        iszero(flow) && continue
-        push!(boundary, (sites[I], side, flow))
-        net_flow[I] += flow
-        outgoing[I] += max(flow, z)
+        push!(boundary_faces, (sites[I], side, (side == 1 ? -1 : 1) * normal_area))
     end
-    return (; volume, net_flow, outgoing, interior, boundary)
+    return (; volume, faces, boundary_faces)
+end
+
+function _open_hall_pressure_transport_geometry(graph, velocity_at)
+    z = zero(_OpenHallQ)
+    net_flow = fill(z, size(graph.volume))
+    outgoing = fill(z, size(graph.volume))
+    interior = Tuple{Int,Int,_OpenHallQ}[]
+    boundary = Tuple{Int,Int,_OpenHallQ}[]
+    for (i, j, d, area) in graph.faces
+        flow = area * (velocity_at(d, i) + velocity_at(d, j)) / 2
+        iszero(flow) && continue
+        push!(interior, (i, j, flow))
+        net_flow[i] += flow
+        net_flow[j] -= flow
+        if flow > 0
+            outgoing[i] += flow
+        else
+            outgoing[j] -= flow
+        end
+    end
+    for (i, side, signed_area) in graph.boundary_faces
+        flow = signed_area * velocity_at(1, i)
+        iszero(flow) && continue
+        push!(boundary, (i, side, flow))
+        net_flow[i] += flow
+        outgoing[i] += max(flow, z)
+    end
+    return (volume = graph.volume, net_flow, outgoing, interior, boundary)
+end
+
+function _open_hall_pressure_transport_geometry(op::MixedShockOperators, velocity)
+    graph = _open_hall_pressure_graph(op)
+    return _open_hall_pressure_transport_geometry(graph, (d, i) -> _exact_rational(velocity[d][i]))
+end
+
+function _open_hall_donor_gradient(graph, pressure::Array{T,D}) where {T,D}
+    z = zero(_OpenHallQ)
+    gradient = ntuple(_ -> fill(z, size(pressure)), Val(D))
+    p = map(_exact_rational, pressure)
+    for (i, j, d, area) in graph.faces
+        weighted = area * (p[j] - p[i]) / 2
+        gradient[d][i] += weighted
+        gradient[d][j] += weighted
+    end
+    for d = 1:D, i in eachindex(pressure)
+        gradient[d][i] /= graph.volume[i]
+    end
+    return gradient
 end
 
 _open_hall_planar_diffuse!(candidate, energy, ::Nothing, saturation, ::Type{T}) where {T} =
@@ -350,3 +381,5 @@ function _open_hall_pressure_transport_step(
     bath_ledger === nothing && return output
     return merge(output, (bath = bath_ledger, bath_energy = d.bath_energy))
 end
+
+include("open_hall_multidim_donor.jl")
