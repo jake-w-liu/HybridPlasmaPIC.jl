@@ -1326,20 +1326,24 @@ function _empic_collection_schedule_arrays(schedule::_EMPICCoupledSchedule)
     return arrays
 end
 _empic_collection_schedule_axes(::_EMPICCoupledSchedule, array, count) = nothing
+function _ec_validate_radiation(es, coefficients)
+    es isa EMPIC && es.relativistic ||
+        throw(ArgumentError("coupled radiation requires relativistic EMPIC"))
+    mobile = es.collection.mobile
+    length(coefficients) == length(mobile) ||
+        throw(DimensionMismatch("coupled radiation requires one coefficient per population"))
+    for (active, k) in zip(mobile, coefficients)
+        isfinite(k) && _stored_nonnegative(k) ||
+            throw(ArgumentError("coupled radiation coefficients must be finite and nonnegative"))
+        active || iszero(k) ||
+            throw(ArgumentError("fixed populations require a zero radiation coefficient"))
+    end
+    return nothing
+end
 function _empic_collection_validate_schedule(es, schedule::_EMPICCoupledSchedule{T}) where {T}
     _ec_mode(T)
     radiation = schedule.radiation
-    if radiation !== nothing
-        es isa EMPIC &&
-            es.relativistic &&
-            all(es.collection.mobile) &&
-            length(radiation) == length(es.collection.mobile) &&
-            all(k -> isfinite(k) && _stored_nonnegative(k), radiation) || throw(
-            ArgumentError(
-                "coupled radiation requires a matching all-mobile relativistic collection",
-            ),
-        )
-    end
+    radiation === nothing || _ec_validate_radiation(es, radiation)
     if schedule.endpoint_coulomb
         es isa EMPIC && !es.relativistic && radiation === nothing || throw(
             ArgumentError("endpoint Coulomb requires nonrelativistic EMPIC without radiation"),
@@ -1413,6 +1417,7 @@ function _ec_bind_radiation!(es, coefficients)
     try
         schedule.radiation === nothing && !schedule.endpoint_coulomb && es.step[] == 0 ||
             throw(ArgumentError("full-time radiation must bind before advancing the controller"))
+        _ec_validate_radiation(es, coefficients)
         if es.collection.initialized[]
             _ec_shadow_matches(es, schedule)
         end

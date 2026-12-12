@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- The full-time EMPIC radiation controller accepts fixed charge populations
+  with zero drag. Schedule validation enforces that constraint at binding
+  and on subsequent checks.
+
 - `IonizingElectrostaticPIC` accepts finite Maxwellian neutral baths per
   cell. Each sampled target debits mass, momentum and energy from its own
   cell. Checkpoints retain birth provenance and replay the latest draws.

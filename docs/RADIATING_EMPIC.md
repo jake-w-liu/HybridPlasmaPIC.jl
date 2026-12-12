@@ -106,6 +106,12 @@ init!(state, species)
 step!(state, species, dt)
 ```
 
+For a fixed second population, set `mobile=[true, false]`,
+`species_dt=[dt, zero(dt)]`, leave adaptation off for the fixed row and use
+`radiation_coefficients=(K_e, zero(K_e))`. The charge participates in both
+stage projections. Neither force evaluation includes a fixed row in the
+radiation work.
+
 Let `r = 1 − |v|²/c²`. The reduced momentum derivative per unit mass is
 `−K χ² v/r`; for `p = v/sqrt(r)` this is the velocity derivative
 `−K χ² sqrt(r) v`. Both force evaluations (origin and projected Euler state)
