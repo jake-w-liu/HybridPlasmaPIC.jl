@@ -915,7 +915,10 @@ function HybridPlasmaPIC.step!(model::DistributedHybrid, species, dt; NB = 1)
     return _pencil_hybrid_step!(model, species, dt, NB, nothing)
 end
 
-_pencil_hybrid_endpoint_particles!(::Nothing, staged, h, step, context) = staged
+_pencil_hybrid_opening_particles!(::Nothing, staged, h, step, context) = nothing
+_pencil_hybrid_endpoint_particles!(::Nothing, staged, h, step, context) = (staged, nothing)
+_pencil_hybrid_source_work(::Nothing, opening, closing, step, context) = nothing
+_pencil_hybrid_publish_work!(::Nothing, receipts) = nothing
 _pencil_hybrid_publishable_particles(::Nothing, model, staged, context) =
     _pencil_migrate(staged, model.g, model._layout, context)
 
@@ -967,6 +970,7 @@ function _pencil_hybrid_step!(model::DistributedHybrid{T}, species, dt, NB, sour
         return model
     end
     staged = _pencil_hybrid_stages!(model, species, context)
+    opening_work = _pencil_hybrid_opening_particles!(source, staged, h, clock[2], context)
     f = model._candidate
     electric, magnetic = _pencil_gather_fields(
         (_pencil_hybrid_force(f), f.B),
@@ -1012,15 +1016,25 @@ function _pencil_hybrid_step!(model::DistributedHybrid{T}, species, dt, NB, sour
         pressure_work = _pencil_pressure_add_work(pressure_work, rate_work)
     end
     antenna = _pencil_step_antenna!(model, h, clock, context)
-    endpoint = _pencil_hybrid_endpoint_particles!(source, staged, h, clock[2], context)
-    _pencil_hybrid_moments!(model, endpoint, context)
-    _pencil_hybrid_ohm_prep!(model, context)
-    _pencil_hybrid_ohm!(model, model._candidate.B, context)
-    _pencil_hybrid_predictor!(model, endpoint, h, context)
+    endpoint, closing_work = _pencil_hybrid_endpoint_particles!(source, staged, h, clock[2], context)
+    _pencil_hybrid_integer_fields!(model, endpoint, h, context)
     prepared = _pencil_hybrid_publishable_particles(source, model, endpoint, context)
     binding = _pencil_hybrid_final(model, species, prepared, context, h, clock)
     thermal = _pencil_step_pressure_history(model, pressure_work, clock[2], context)
-    return _pencil_hybrid_commit!(model, species, prepared, binding, h, clock, thermal, antenna)
+    receipts = _pencil_hybrid_source_work(source, opening_work, closing_work, clock[2], context)
+    _pencil_hybrid_commit!(model, species, prepared, binding, h, clock, thermal, antenna)
+    _pencil_hybrid_publish_work!(source, receipts)
+    return model
+end
+
+# At initialization the velocities are physical. At every later integer
+# boundary the fields include the carried phase's forward half-kick predictor.
+function _pencil_hybrid_integer_fields!(model, particles, interval, context)
+    _pencil_hybrid_moments!(model, particles, context)
+    _pencil_hybrid_ohm_prep!(model, context)
+    _pencil_hybrid_ohm!(model, model._candidate.B, context)
+    iszero(interval) || _pencil_hybrid_predictor!(model, particles, interval, context)
+    return nothing
 end
 
 # Local log maps stay local. Only exact rational enclosure endpoints cross ranks.

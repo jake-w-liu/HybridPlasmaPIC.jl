@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Add synchronized opening and closing Coulomb halves to the native
+  pencil hybrid. Preserve signed synchronous and carried work and separate
+  stream domains across variable steps, repartition and restart.
+
 - Deposit reflected Whitney paths in multirate adaptive Yee EMPIC.
   Bind specular or passive restitution events and their per-face impulse
   and work to each fine interval in the latest macro step.

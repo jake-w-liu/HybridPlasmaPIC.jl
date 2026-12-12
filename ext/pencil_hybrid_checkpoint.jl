@@ -97,12 +97,15 @@ function _pencil_hybrid_checkpoint_config(model::DistributedHybrid, nranks, coll
     end
     config = merge(identity, _pencil_hybrid_bound_config(model), (nranks = nranks,))
     collision === nothing && return config
+    synchronized = _pencil_chy_synchronized(collision)
     collisional = merge(
         config,
         (
             schema = 10,
             model = :distributed_collisional_hybrid,
-            integrator_policy = :after_field_subcycles_coulomb_before_carried_ohm_v1,
+            integrator_policy = synchronized ?
+                                :synchronized_coulomb_halves_around_native_hybrid_v1 :
+                                :after_field_subcycles_coulomb_before_carried_ohm_v1,
             base_schema = schema,
             collision = _pencil_chy_config(collision),
         ),
@@ -112,8 +115,11 @@ function _pencil_hybrid_checkpoint_config(model::DistributedHybrid, nranks, coll
     # identity that the collision keys replace.
     fixed = collision.step_policy === :fixed
     sha = collision.stream_policy === _PENCIL_GLOBAL_COLLISION_POLICY
-    fixed && sha && config.model === :distributed_isothermal_hybrid && return collisional
-    collision_schema = (sha ? 2 : 4) + Int(!fixed)
+    !synchronized && fixed && sha && config.model === :distributed_isothermal_hybrid &&
+        return collisional
+    # 2/3 and 4/5 are the carried SHA and Philox pairs. The two-sided
+    # schemas 6–9 additionally bind both stage keys and global exact work.
+    collision_schema = (sha ? 2 : 4) + Int(!fixed) + (synchronized ? 4 : 0)
     return merge(
         collisional,
         (

@@ -1,6 +1,11 @@
 # Periodic hybrid with a portable global-cell Coulomb stream.
-# The stream domain reserves solver 1 for ES and 2 for EMPIC.
+# Domains 1–4 belong to carried ES, EM, carried hybrid and two-sided ES.
+# Distinct domains keep the full accepted-step range for both Philox halves.
 const _PENCIL_HYBRID_COLLISION_FAMILY = UInt64(3)
+const _PENCIL_CHY_STAGES = (opening = UInt64(5), closing = UInt64(6))
+const _PencilCHYReceipts = NTuple{3,HybridPlasmaPIC._CollisionalHybridWork}
+_pencil_chy_zero_work() = ntuple(_ -> HybridPlasmaPIC._zero_collisional_hybrid_work(), Val(3))
+_pencil_chy_synchronized(st) = st.split === :coulomb_field_coulomb
 
 mutable struct DistributedCollisionalHybrid{T,I,G,S,W,L}
     const inner::I
@@ -9,6 +14,7 @@ mutable struct DistributedCollisionalHybrid{T,I,G,S,W,L}
     const identities::Vector{Tuple{T,T}}
     const dt::T
     const step_policy::Symbol
+    const split::Symbol
     const coulomb_log::L
     const log_binding::L
     const epsilon0::T
@@ -25,12 +31,12 @@ mutable struct DistributedCollisionalHybrid{T,I,G,S,W,L}
     source_count::Int
     source_time_before::T
     collision_epoch::UInt64
+    collision_work::_PencilCHYReceipts
 end
 
-# Ion–ion scattering changes only the carried ion velocities, after the field
-# and pressure subcycles and the antenna source. It reads no electron pressure,
-# current or antenna state, so every closure, resistivity, conductivity and
-# antenna that the native pencil hybrid admits composes unchanged.
+# Ion–ion scattering changes only ion velocities. The two-sided policy maps
+# the carried phase with the native force, including the separate ideal ion
+# force of transport and resistive closures.
 function _pencil_chy_physics(inner, ::Type{T}) where {T}
     _pencil_hybrid_physics(inner.physics, T)
     return nothing
@@ -113,6 +119,7 @@ function _pencil_chy_boundary(st)
     isequal(st.source_time, inner.time[]) && st.source_count == inner.step[] ||
         throw(ArgumentError("distributed collisional hybrid source phase differs from its clock"))
     _pencil_collision_validate_count(st, st.source_count)
+    HybridPlasmaPIC._validate_collisional_hybrid_work(st, st.collision_work, st.source_count)
     if st.step_policy === :variable
         _pencil_chy_interval_history(
             st,
@@ -173,6 +180,15 @@ function _pencil_chy_config(st)
         u_floor = st.u_floor,
         runtime = HybridPlasmaPIC._collisional_runtime(),
     )
+    if _pencil_chy_synchronized(st)
+        config = merge(
+            config,
+            (
+                policy = :global_cell_coulomb_field_coulomb_synchronized_v1,
+                collision_stage_keys = _PENCIL_CHY_STAGES,
+            ),
+        )
+    end
     st.step_policy === :fixed && return config
     return merge(config, (step_policy = :variable, clock_policy = :sequential_latest_opening_v1))
 end
@@ -198,17 +214,21 @@ end
 """
     distributed_collisional_hybrid(inner, species; dt, collision_seed,
         coulomb_log, epsilon0, weight_to_number, u_floor=1e-3, step_policy=:fixed,
-        collision_stream=:sha256_cell_channel_counter_v1)
+        split=:field_then_coulomb, collision_stream=:sha256_cell_channel_counter_v1)
 
 Collective periodic 3D CIC or TSC pencil hybrid with ion–ion Coulomb scattering.
 Use `step_policy=:variable` for resolved positive intervals up to `dt`.
 The default uses the same positive interval on each step. The inner model may
 use any closure, resistivity, conductivity and antenna that `distributed_hybrid`
 admits. Construct before
-advancing the native pencil hybrid. Scattering uses each completed drift's
+advancing the native pencil hybrid. By default scattering uses each completed drift's
 integer positions and carried half-step velocities, after the magnetic and
 pressure subcycles and the antenna source. Endpoint moments, Ohm fields and
-the carried ion force are rebuilt after scattering. The global-cell stream is
+the carried ion force are rebuilt after scattering.
+Use `split=:coulomb_field_coulomb` to scatter for half the requested duration
+at each integer boundary with a frozen Boris phase map. Work in both the
+synchronous and carried phases is reported by `hybrid_diagnostics`.
+The global-cell stream is
 keyed by seed, epoch, accepted source count, cell and species channel.
 Set `collision_stream=:philox4x32_10_cell_channel_counter_v1` to use the
 device-portable generator on the host. It admits up to `typemax(UInt32)`
@@ -228,12 +248,13 @@ function HybridPlasmaPIC.distributed_collisional_hybrid(
     weight_to_number,
     u_floor = 1e-3,
     step_policy = :fixed,
+    split = :field_then_coulomb,
     collision_stream = _PENCIL_GLOBAL_COLLISION_POLICY,
 ) where {T}
     context = "Distributed collisional hybrid construction"
     comm = inner.g.fft.comm
     _pencil_hybrid_agreement(inner, species, context; ready = false)
-    h, ep, ns, uf, logs, seed, _, policy, stream = _agree_configuration(comm, context) do
+    h, ep, ns, uf, logs, seed, _, policy, composition, stream = _agree_configuration(comm, context) do
         _pencil_chy_physics(inner, T)
         _pencil_hybrid_phase(inner)
         iszero(inner.step[]) || throw(
@@ -246,6 +267,8 @@ function HybridPlasmaPIC.distributed_collisional_hybrid(
         step_policy isa Symbol && step_policy in (:fixed, :variable) || throw(
             ArgumentError("distributed collisional hybrid step policy must be :fixed or :variable"),
         )
+        split isa Symbol && split in (:field_then_coulomb, :coulomb_field_coulomb) ||
+            throw(ArgumentError("distributed collisional hybrid requires a supported Coulomb split"))
         ep = HybridPlasmaPIC._require_finite_positive_real("epsilon0", epsilon0, T)
         ns = HybridPlasmaPIC._require_finite_positive_real("weight_to_number", weight_to_number, T)
         isequal(ep, ns) ||
@@ -258,7 +281,7 @@ function HybridPlasmaPIC.distributed_collisional_hybrid(
         _pencil_collision_configuration(inner, (species,), (coulomb_log,))
         logs = coulomb_log isa Real ? T(coulomb_log) : Matrix{T}(coulomb_log)
         runtime = HybridPlasmaPIC._collisional_runtime()
-        return h, ep, ns, uf, logs, seed, runtime, step_policy, stream
+        return h, ep, ns, uf, logs, seed, runtime, step_policy, split, stream
     end
     return HybridPlasmaPIC._mpi_collective_stage(comm, context, "composition allocation") do
         populations = copy(inner.owners)
@@ -269,6 +292,7 @@ function HybridPlasmaPIC.distributed_collisional_hybrid(
             copy(inner._species_scalars),
             h,
             policy,
+            composition,
             logs,
             copy(logs),
             ep,
@@ -285,6 +309,7 @@ function HybridPlasmaPIC.distributed_collisional_hybrid(
             0,
             zero(T),
             zero(UInt64),
+            _pencil_chy_zero_work(),
         )
         _pencil_chy_binding(st, species; counts = false)
         return st
@@ -306,7 +331,11 @@ function HybridPlasmaPIC.init!(st::DistributedCollisionalHybrid{T}, species) whe
     context = "Distributed collisional hybrid initialization"
     return _pencil_collision_operation(st, context) do
         _, next_epoch = _pencil_chy_agreement(st, species, context; ready = false)
+        work = HybridPlasmaPIC._mpi_collective_stage(st.g.fft.comm, context, "zero source work") do
+            _pencil_chy_zero_work()
+        end
         _pencil_hybrid_init!(st.inner, species, st)
+        st.collision_work = work
         st.source_time = zero(T)
         st.source_count = 0
         st.source_time_before = zero(T)
@@ -315,6 +344,8 @@ function HybridPlasmaPIC.init!(st::DistributedCollisionalHybrid{T}, species) whe
         return st
     end
 end
+
+include("pencil_collisional_hybrid_split.jl")
 
 function _pencil_hybrid_endpoint_particles!(
     st::DistributedCollisionalHybrid{T},
@@ -335,13 +366,20 @@ function _pencil_hybrid_endpoint_particles!(
             st.coulomb_log,
         )
         _pencil_chy_roles(st, prepared)
-        _pencil_collision_apply!(st, prepared, h, step, _PENCIL_HYBRID_COLLISION_FAMILY, true)
+        if !_pencil_chy_synchronized(st)
+            _pencil_collision_apply!(st, prepared, h, step, _PENCIL_HYBRID_COLLISION_FAMILY, true)
+        end
         for (ps, row) in zip(prepared, inner._vpred), a in row
             resize!(a, length(ps.weight))
         end
         nothing
     end
-    return prepared
+    _pencil_chy_synchronized(st) || return prepared, nothing
+    # The endpoint half needs a predictor from unscattered ions. The ordinary
+    # field-step tail then refreshes the same fields from the scattered ions.
+    _pencil_hybrid_integer_fields!(inner, prepared, h, context)
+    work, _ = _pencil_chy_half!(st, prepared, h / 2, h / 2, step, _PENCIL_CHY_STAGES.closing, context)
+    return prepared, work
 end
 
 _pencil_hybrid_publishable_particles(::DistributedCollisionalHybrid, model, prepared, context) =
@@ -381,6 +419,9 @@ function HybridPlasmaPIC.hybrid_diagnostics(st::DistributedCollisionalHybrid, sp
             HybridPlasmaPIC.hybrid_diagnostics(st.inner, species),
             _pencil_collision_diagnostics(st),
         )
+        if _pencil_chy_synchronized(st)
+            report = merge(report, (split_policy = st.split, collision_work = _pencil_chy_work_report(st)))
+        end
         st.step_policy === :fixed && return report
         return merge(
             report,
@@ -399,6 +440,9 @@ function _pencil_chy_checkpoint_phase(st::DistributedCollisionalHybrid)
         source_count = st.source_count,
         collision_epoch = st.collision_epoch,
     )
+    if _pencil_chy_synchronized(st)
+        phase = merge(phase, (collision_work = st.collision_work,))
+    end
     st.step_policy === :fixed && return phase
     return merge(phase, (source_time_before = st.source_time_before,))
 end
@@ -409,6 +453,7 @@ function _pencil_chy_validate_checkpoint_phase(
 ) where {T}
     source = record.collision_source
     fields = (:phase, :source_time, :source_count, :collision_epoch)
+    _pencil_chy_synchronized(st) && (fields = (fields..., :collision_work))
     st.step_policy === :variable && (fields = (fields..., :source_time_before))
     _pencil_hybrid_checkpoint_keys(source, fields)
     if st.step_policy === :variable
@@ -424,7 +469,13 @@ function _pencil_chy_validate_checkpoint_phase(
         time = record.time,
         step = record.step,
     )
-    return _pencil_collision_checkpoint_common(merge(phase, source), st, (;), T)
+    _pencil_collision_checkpoint_common(merge(phase, source), st, (;), T)
+    if _pencil_chy_synchronized(st)
+        source.collision_work isa _PencilCHYReceipts ||
+            throw(ArgumentError("distributed collisional hybrid requires exact split work"))
+        HybridPlasmaPIC._validate_collisional_hybrid_work(st, source.collision_work, source.source_count)
+    end
+    return nothing
 end
 
 function _pencil_collision_checkpoint_clock(st::DistributedCollisionalHybrid, record)
@@ -448,6 +499,7 @@ function _pencil_chy_publish_checkpoint_phase!(
         st.source_time_before = source.source_time_before::T
     end
     st.collision_epoch = source.collision_epoch::UInt64
+    _pencil_chy_synchronized(st) && (st.collision_work = source.collision_work::_PencilCHYReceipts)
     st.phase = source.phase::Symbol
     return nothing
 end

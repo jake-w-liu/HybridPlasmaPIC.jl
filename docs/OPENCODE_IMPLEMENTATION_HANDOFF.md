@@ -168,7 +168,7 @@ CAP-003 · depends on: [P08](#p08) · owners: `ext/pencil_electrostatic.jl`, `ex
 
 CAP-003 · depends on: [P09](#p09), [P35](#p35) · owners: `ext/pencil_hybrid.jl`, `ext/pencil_particles.jl`, `ext/pencil_electrostatic.jl`, `ext/pencil_empic.jl`, `ext/pencil_collisional_pic.jl`
 
-- **Now:** Pencil hybrid evolves scalar pressure, diagonal conduction, Ohmic induction and ideal CGL with CIC or TSC. Pencil ES and EMPIC route CIC or TSC forces; EMPIC supports relativistic motion and fixed charge-only populations. [Pencil hybrid](DISTRIBUTED_HYBRID_IMPLEMENTATION.md) · [Pencil ES](DISTRIBUTED_ELECTROSTATIC_IMPLEMENTATION.md) · [Pencil EMPIC](DISTRIBUTED_EMPIC_IMPLEMENTATION.md)
+- **Now:** Pencil hybrid evolves scalar pressure, tensor and field-aligned conduction, Ohmic induction and ideal CGL with CIC or TSC. Seeded two-sided Coulomb scattering supports fixed or variable steps. Pencil ES and EMPIC route CIC or TSC forces; EMPIC supports relativistic motion and fixed charge-only populations. [Pencil hybrid](DISTRIBUTED_HYBRID_IMPLEMENTATION.md) · [Pencil ES](DISTRIBUTED_ELECTROSTATIC_IMPLEMENTATION.md) · [Pencil EMPIC](DISTRIBUTED_EMPIC_IMPLEMENTATION.md)
 - **Deliver:** Extend tensor closures, shapes, schedules, sources and mixed or open families from accepted serial physics.
 - **Close when:** Charge, current and energy, real migration, rollback and full restart for each matrix row; unimplemented ownership cases rejected before collective work.
 
@@ -409,7 +409,7 @@ CAP-010 · depends on: [P35](#p35), [P29](#p29) · owners: `src/particles/collis
 
 CAP-010 · depends on: [P35](#p35), [P36](#p36), [P17](#p17) · owners: `src/integrators/collisional_empic.jl`, `src/integrators/collisional_hybrid.jl`, `src/integrators/extrapolated_leapfrog.jl`, `src/io/collisional_empic_checkpoint.jl`, `src/io/collisional_checkpoint.jl`
 
-- **Now:** Variable-interval Coulomb–Verlet–Coulomb stepping in serial and seeded native collisional ES, half collisions around the EMPIC field map with integer-endpoint or full-time control, and staggered and two-sided synchronized Coulomb splits in the serial hybrid. [Collisional ES](COLLISIONAL_ELECTROSTATIC.md) · [Collisional EMPIC](COLLISIONAL_EMPIC.md) · [Collisional hybrid](COLLISIONAL_HYBRID.md)
+- **Now:** Variable-interval Coulomb–Verlet–Coulomb stepping in serial and seeded native collisional ES, half collisions around the EMPIC field map with integer-endpoint or full-time control, and staggered and two-sided synchronized Coulomb splits in the serial and [native MPI hybrid](DISTRIBUTED_COLLISIONAL_HYBRID.md#two-sided-synchronized-split). [Collisional ES](COLLISIONAL_ELECTROSTATIC.md) · [Collisional EMPIC](COLLISIONAL_EMPIC.md) · [Collisional hybrid](COLLISIONAL_HYBRID.md)
 - **Deliver:** Stronger split and variable-step phases with accepted and rejected draws and full field, current and pressure refresh.
 - **Close when:** Weak and statistical order from noncommuting source-field refinement; rejected-step retry; uninterrupted and restarted histories agree. A symmetric name is not an order proof.
 

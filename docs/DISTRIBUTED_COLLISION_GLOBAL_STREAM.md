@@ -50,7 +50,7 @@ The version-1 stream hashes nine big-endian UInt64 words with SHA-256:
 | --- | --- |
 | 1 | Domain and version, `0x48504943434f4c31` |
 | 2 | User seed |
-| 3 | Solver family: 1 carried ES, 2 EM, 3 hybrid, 4 symmetric ES |
+| 3 | Solver family: 1 carried ES, 2 EM, 3 carried hybrid, 4 symmetric ES, 5 and 6 synchronized hybrid opening and closing |
 | 4 | Initialization epoch, starting at zero |
 | 5 | Accepted source step or symmetric ES half-step counter |
 | 6 | One-based column-major global collision cell |

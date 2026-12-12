@@ -529,7 +529,7 @@ end
 # active two-sided step, and always for the Lie split, they are exactly zero.
 # The first opening half acts on synchronous physical velocities, so its two
 # receipts agree, and the first cumulative value is the sum of both halves.
-function _validate_collisional_hybrid_work(st::CollisionalHybridStepper, receipts, count::Int)
+function _validate_collisional_hybrid_work(st, receipts, count::Int)
     for work in receipts
         work isa _CollisionalHybridWork && all(value -> denominator(value) > 0, work) ||
             throw(ArgumentError("collisional hybrid work must hold two finite exact values"))
@@ -741,6 +741,64 @@ end
 @inline _collisional_hybrid_velocity(ps, p) = (ps.v[1][p], ps.v[2][p], ps.v[3][p])
 @inline _collisional_hybrid_gathered(fields, p) = (fields[1][p], fields[2][p], fields[3][p])
 
+# The serial and pencil owners supply the same three-component gathers.
+# Only the serial owner packs all populations into one carried-velocity buffer.
+function _collisional_hybrid_map!(ps, electric, magnetic, lag)
+    n = nparticles(ps)
+    factor = _validated_boris_factor(ps)
+    for p = 1:n
+        E = _collisional_hybrid_gathered(electric, p)
+        B = _collisional_hybrid_gathered(magnetic, p)
+        v = _collisional_hybrid_velocity(ps, p)
+        next = _collisional_hybrid_phase_kick(v, E, B, factor, lag)
+        for c = 1:3
+            ps.v[c][p] = next[c]
+        end
+    end
+    return nothing
+end
+
+function _collisional_hybrid_unmap!(ps, work, offset, electric, magnetic, lag)
+    n = nparticles(ps)
+    mapped = !iszero(lag)
+    synchronous, carried = _zero_collisional_hybrid_work()
+    changed = false
+    factor = _validated_boris_factor(ps)
+    half_mass = _exact_rational(ps.m) / 2
+    for p = 1:n
+        old = (work[1][offset+p], work[2][offset+p], work[3][offset+p])
+        after = _collisional_hybrid_velocity(ps, p)
+        before, next = old, old
+        if mapped
+            E = _collisional_hybrid_gathered(electric, p)
+            B = _collisional_hybrid_gathered(magnetic, p)
+            # Recomputing the deterministic forward map avoids a second scratch.
+            before = _collisional_hybrid_phase_kick(old, E, B, factor, lag)
+            if !isequal(before, after)
+                next = _collisional_hybrid_phase_kick(after, E, B, factor, -lag)
+            end
+        elseif !isequal(before, after)
+            next = after
+        end
+        # Unchanged markers get their exact carried bits back.
+        for c = 1:3
+            ps.v[c][p] = next[c]
+        end
+        isequal(before, after) && continue
+        changed = true
+        _particle_stored_zero(ps.weight[p]) && continue
+        coefficient = half_mass * _exact_rational(ps.weight[p])
+        change = coefficient * _collisional_empic_speed2_change(before, after)
+        synchronous += change
+        if mapped
+            carried += coefficient * _collisional_empic_speed2_change(old, next)
+        else
+            carried += change
+        end
+    end
+    return (synchronous, carried), changed
+end
+
 # One Coulomb half of duration `duration` in the frame of the integer-time
 # velocities. A nonzero `lag` maps the carried velocities forward with a frozen
 # Boris map in the current particle force and B at the current positions,
@@ -768,16 +826,7 @@ function _collisional_hybrid_half!(
             ws = _hybrid_particle_workspace(inner, (offset+1):(offset+n))
             gather_vector!(ws.Ep, _particle_electric_field(inner), ps, inner.g, inner.shape)
             gather_vector!(ws.Bp, inner.fields.B, ps, inner.g, inner.shape)
-            factor = _validated_boris_factor(ps)
-            for p = 1:n
-                E = _collisional_hybrid_gathered(ws.Ep, p)
-                B = _collisional_hybrid_gathered(ws.Bp, p)
-                v = _collisional_hybrid_velocity(ps, p)
-                next = _collisional_hybrid_phase_kick(v, E, B, factor, lag)
-                for c = 1:3
-                    ps.v[c][p] = next[c]
-                end
-            end
+            _collisional_hybrid_map!(ps, ws.Ep, ws.Bp, lag)
         end
         offset += n
     end
@@ -804,39 +853,10 @@ function _collisional_hybrid_half!(
     for ps in species
         n = nparticles(ps)
         ws = _hybrid_particle_workspace(inner, (offset+1):(offset+n))
-        factor = _validated_boris_factor(ps)
-        half_mass = _exact_rational(ps.m) / 2
-        for p = 1:n
-            old = (work[1][offset+p], work[2][offset+p], work[3][offset+p])
-            after = _collisional_hybrid_velocity(ps, p)
-            before, next = old, old
-            if mapped
-                E = _collisional_hybrid_gathered(ws.Ep, p)
-                B = _collisional_hybrid_gathered(ws.Bp, p)
-                # Recomputing the deterministic forward map avoids a second scratch.
-                before = _collisional_hybrid_phase_kick(old, E, B, factor, lag)
-                if !isequal(before, after)
-                    next = _collisional_hybrid_phase_kick(after, E, B, factor, -lag)
-                end
-            elseif !isequal(before, after)
-                next = after
-            end
-            # Unchanged markers get their exact carried bits back.
-            for c = 1:3
-                ps.v[c][p] = next[c]
-            end
-            isequal(before, after) && continue
-            changed = true
-            _particle_stored_zero(ps.weight[p]) && continue
-            coefficient = half_mass * _exact_rational(ps.weight[p])
-            change = coefficient * _collisional_empic_speed2_change(before, after)
-            synchronous += change
-            if mapped
-                carried += coefficient * _collisional_empic_speed2_change(old, next)
-            else
-                carried += change
-            end
-        end
+        receipt, updated = _collisional_hybrid_unmap!(ps, work, offset, ws.Ep, ws.Bp, lag)
+        synchronous += receipt[1]
+        carried += receipt[2]
+        changed |= updated
         offset += n
     end
     return (synchronous, carried), changed

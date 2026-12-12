@@ -49,7 +49,9 @@ identify the configuration:
   `composed_integrator_policy`. Variable intervals use `collision_schema = 3`
   with the native identity, the interval cap, and the latest opening clock.
   Philox uses `collision_schema = 4` (fixed) or `5` (variable), with the same
-  phase layout and its own bound stream policy.
+  phase layout and its own bound stream policy. Synchronized two-sided
+  scattering adds four to each sub-schema (6–9) and stores both stream
+  domains and the latest and cumulative kinetic work in both frames.
 - Electrostatic, electromagnetic and serial hybrid checkpoints are rejected.
 
 ## Saved state

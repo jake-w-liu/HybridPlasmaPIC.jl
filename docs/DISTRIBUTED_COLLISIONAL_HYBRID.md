@@ -4,7 +4,7 @@
 [Coulomb scattering](LOCAL_COULOMB.md) to the native periodic 3D pencil
 hybrid. The inner `DistributedHybrid` may use CIC or TSC and any configuration
 the [native hybrid](DISTRIBUTED_HYBRID_IMPLEMENTATION.md) admits: isothermal,
-evolving adiabatic, transport, scalar or diagonal conducting and gyrotropic
+evolving adiabatic, transport, scalar, tensor or field-aligned conducting and gyrotropic
 electrons, constant resistivity, and every
 [antenna](DISTRIBUTED_HYBRID_ANTENNA.md) variant (prescribed, finite
 reservoir, constant power and scheduled power).
@@ -25,7 +25,7 @@ Requirements:
 - `collision_seed` is required (an integer in the UInt64 range); the hybrid
   has no stock-RNG option. Draws use the
   [global-cell stream](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md) with family
-  word 3.
+  word 3 for the default split. The synchronized halves use words 5 and 6.
 - Set `collision_stream=:philox4x32_10_cell_channel_counter_v1` for the
   host adapter of the Philox generator. Its address admits up to `2^32-1`
   global cells and accepted steps per epoch and 65535 species. The default
@@ -45,6 +45,8 @@ With all Coulomb logs zero, a step follows the bare native hybrid arithmetic
 and still advances the source clock.
 
 ## Coupling and phase
+
+The default is `split=:field_then_coulomb`.
 
 1. The native Boris kick and midpoint ion deposit run.
 2. After the resistive and conduction subcycle bounds are checked, `NB` RK4
@@ -75,6 +77,34 @@ Re-initializing an initialized wrapper increments the epoch. A failure in
 collision, migration, predictor or publication preparation leaves the
 published state and stream address unchanged for retry.
 
+## Two-sided synchronized split
+
+Set `split=:coulomb_field_coulomb` for fixed or variable intervals. The same
+native field and antenna advance sits between two Coulomb halves of length
+`h/2`. Both use the next accepted step index. The stream family distinguishes
+the opening (5) from the closing (6), even in the same cell.
+
+1. At the opening positions, map carried velocities forward by half the
+   previous interval with the frozen ion force and B. The first step already
+   has integer-time velocities. Scatter and map only changed velocities back.
+   Unchanged ions retain their original bits. If any rank changed a marker,
+   every rank rebuilds the opening moments and Ohm fields, including the
+   forward predictor when primed.
+2. Advance the native hybrid and migrate the endpoint population. The
+   opening collision can change ion orbits, fields and pressure in this step.
+3. Form the unscattered endpoint predictor and scatter in the integer-time
+   frame with the new half interval. Rebuild the endpoint moments, Ohm fields
+   and predictor from the scattered carried velocities.
+
+`hybrid_diagnostics(C, species).collision_work` and
+`HybridPlasmaPIC.collisional_hybrid_collision_work(C, species)` report the
+global exact kinetic energy changes in both velocity frames, for each half
+of the latest step and cumulatively. The work consists of signed changes
+in represented mass-weighted kinetic energy. These are accepted sums.
+Earlier particle operands are not retained. A rejected step leaves both
+stage addresses and the accepted work unchanged. Two halves alone do not
+establish second-order weak convergence.
+
 ## Restart
 
 Call `save_mpi_checkpoint(dir, C)` and
@@ -87,7 +117,7 @@ separate ion force, gyrotropic pressures and antenna history.
 
 `base_schema` records the inner closure: 1 isothermal, 2 evolving,
 3 conducting without a separate ion force, 4 transport or resistive
-conducting, 7 gyrotropic. The ideal isothermal model without an antenna
+conducting, 7 gyrotropic. For the default split, the ideal isothermal model without an antenna
 keeps the original fixed-step schema-10 record. Other fixed compositions add
 `collision_schema = 2` and the native identity as `composed_model`,
 `composed_schema` and `composed_integrator_policy`.
@@ -95,7 +125,9 @@ keeps the original fixed-step schema-10 record. Other fixed compositions add
 The variable policy uses `collision_schema = 3`, binds `dt` as the interval
 cap, and saves the latest opening time alongside the carried interval.
 Philox uses `collision_schema = 4` with fixed intervals and `5` with variable
-intervals. Restore binds the selected stream algorithm as well as its seed.
+intervals. For the two-sided split, SHA-256 uses 6 (fixed) or 7 (variable)
+and Philox uses 8 (fixed) or 9 (variable). They bind the synchronized policy,
+both family words and global work. Restore binds the stream and seed.
 Restore verifies the represented opening-to-closing advance and checks the
 opening against the antenna history when one is present. It then publishes
 the saved state directly.
@@ -118,4 +150,5 @@ restart continuation, and duplicate-ID rollback and retry.
 
 The variable policy still needs focused mixed-interval MPI execution, including
 zero-step and over-cap calls, pulse and reservoir composition, and continuation
-on matching and changed layouts.
+on matching and changed layouts. Two-sided runs also need independent
+phase, work, stream separation, rejection and weak-order checks.
