@@ -22,7 +22,10 @@ _mes_schema(::_MES.CIC) = 1
 _mes_schema(::_MES.TSC) = 2
 function _mes_schema(st::_ResidentMetalES)
     base = _mes_schema(st.shape)
-    _mes_coulomb_config(st.configuration) === nothing || return base + 4
+    coulomb = _mes_coulomb_config(st.configuration)
+    if coulomb !== nothing
+        return base + (_mes_coulomb_cross(coulomb) === nothing ? 4 : 6)
+    end
     _mes_bath_config(st.configuration) === nothing || return base + 2
     return base
 end
@@ -132,7 +135,7 @@ function _mes_host_state(s, st)
                     isempty(ps.weight) ||
                         (first(ps.weight) > 0.0f0 && all(==(first(ps.weight)), ps.weight)) ||
                         throw(ArgumentError("Metal electrostatic Coulomb checkpoint weights differ"))
-                    active_rows += n
+                    _mes_coulomb_self_active(coulomb_config, i) && (active_rows += n)
                 end
                 _mes_host_keys(pop, (:pre_vx, :previous_transverse))
                 pop.previous_transverse isa NTuple{2,Vector{Float32}} ||
@@ -151,6 +154,15 @@ function _mes_host_state(s, st)
         phase = source.phase
         phase.pair_events <= active_rows && phase.total_pair_events <= active_rows * s.step ||
             throw(ArgumentError("Metal electrostatic Coulomb checkpoint event count exceeds its population bound"))
+        cross = _mes_coulomb_cross(coulomb_config)
+        if cross !== nothing
+            a, b = map(i -> s.species[i].weight, cross.species)
+            cap = min(length(a), length(b))
+            (iszero(cap) || first(a) == first(b)) ||
+                throw(ArgumentError("Metal electrostatic checkpoint lacks a common cross Coulomb weight"))
+            phase.cross.pair_events <= cap && phase.cross.total_pair_events <= Int128(cap) * s.step ||
+                throw(ArgumentError("Metal electrostatic cross Coulomb checkpoint count exceeds its population bound"))
+        end
     end
     if iszero(s.step)
         isequal(s.fields, s.previous) && all(iszero, s.last_impulse) || throw(
@@ -341,7 +353,12 @@ function _MES.metal_electrostatic_host_diagnostics(
     if bath !== nothing
         return merge(result, (; velocity_bath = merge(bath.phase, transfer)))
     end
-    return merge(result, (; coulomb_source = merge(coulomb.phase, transfer)))
+    receipts = merge(coulomb.phase, transfer)
+    if haskey(coulomb.phase, :cross)
+        indices = s.configuration.coulomb.cross.species
+        receipts = merge(receipts, (; cross = merge((; species = indices), coulomb.phase.cross)))
+    end
+    return merge(result, (; coulomb_source = receipts))
 end
 
 _mes_upload(a::Vector{T}) where {T} = Metal.MtlArray{T,1,Metal.PrivateStorage}(a)
@@ -390,12 +407,18 @@ function _mes_replay_coulomb!(st, source, particles, step)
         pop === nothing ? ps.v : (pop.pre_vx, pop.previous_transverse...) for
         (pop, ps) in zip(source.populations, particles)
     ]
-    work, momentum, pair_events, triplets =
+    work, momentum, pair_events, triplets, changes =
         _mes_coulomb_kernels!(st, source, particles, counter_step, positions, opening, true)
     phase = source.phase
     isequal((work, momentum, pair_events, triplets),
             (phase.transfer.last_work, phase.transfer.last_momentum, phase.pair_events, phase.triplets)) ||
         throw(ArgumentError("Metal electrostatic Coulomb checkpoint transfer or pairing differs on replay"))
+    if changes !== nothing
+        cross = phase.cross
+        expected = map(k -> (k.last_work, k.last_momentum), cross.transfer)
+        isequal(expected, changes.transfer) && cross.pair_events == changes.pairs ||
+            throw(ArgumentError("Metal electrostatic cross Coulomb checkpoint transfer or pairing differs on replay"))
+    end
     return nothing
 end
 

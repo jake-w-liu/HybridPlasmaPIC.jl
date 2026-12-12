@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Match unequal-mass ion or electron populations with a common positive
+  marker weight for resident Metal electrostatic Coulomb scattering. Replay
+  the self and cross-species transfers separately.
+
 - Bound total outgoing tensor heat flux across axial and diagonal links
   with one free-streaming allowance for each hot donor.
 

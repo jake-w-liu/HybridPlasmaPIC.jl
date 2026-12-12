@@ -265,7 +265,8 @@ end
 Create a resident periodic D1/3V Float32 kinetic electrostatic solver.
 Nodal CIC or TSC charge supplies a work-efficient device Gauss prefix solve.
 The electric face gather and trajectory impulse use the matched top-hat or
-linear face basis, respectively. An optional same-species Coulomb source or
+linear face basis, respectively. An optional Coulomb source supports self
+scattering and one matched cross-species channel. The Coulomb source or a
 prescribed velocity bath acts after the final electric kick.
 See `docs/METAL_ELECTROSTATIC.md`.
 """
@@ -498,7 +499,8 @@ function _MES.init!(st::_ResidentMetalES, species::AbstractVector = st.species)
                 nothing
             else
                 epoch = st.coulomb.phase.transfer.epoch
-                _mes_zero_coulomb(st.initialized ? Base.checked_add(epoch, one(UInt64)) : epoch)
+                next_epoch = st.initialized ? Base.checked_add(epoch, one(UInt64)) : epoch
+                _mes_zero_coulomb(next_epoch, _mes_coulomb_cross(collision))
             end
             coulomb = _mes_new_coulomb(collision, counts, only(st.configuration.n), coulomb_phase)
             arrays = Any[_mes_owned(st)..., _mes_arrays(previous)..., previous_vx...]

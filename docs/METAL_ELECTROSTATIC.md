@@ -114,9 +114,41 @@ domain, including nonzero intermediate underflow.
 The `coulomb_source` diagnostic reports the most recent and cumulative pair
 event and triplet counts, a signed energy and momentum ledger, and exact
 `last_exact_work` and `last_exact_momentum` from the stored velocities. The
-particle work residual removes the exact collision-stage change. This owner
-supports self scattering. Cross-species scattering and simultaneous bath and
-Coulomb updates remain outside its scope.
+particle work residual removes the exact collision-stage change.
+
+### One matched cross-species channel
+
+Add `cross=(species=(1,2), gcoeff=0.005f0)` inside the `coulomb` setting to
+scatter two designated populations. Use two ascending species indices and
+nonzero charges. Both nonempty populations must share the same uniform
+positive macroweight. Physical masses and signed charges can differ. The
+separate cross coefficient supplies the prescribed cross-pair rate, including
+the physical normalization chosen for the run. Set the outer `gcoeff=0.0f0`
+to use cross scattering alone.
+
+Self scattering finishes first. The device reuses the original closing-cell
+ordering, independently shuffles each cross list, and matches corresponding
+slots up to the smaller occupancy in each cell. Each marker belongs to at
+most one cross pair. Unmatched markers keep their existing velocities, and
+an empty population gives no cross pairs. The effective relaxation depends
+on the matched fraction. The two lists use distinct Philox addresses.
+
+With `Δg` the change in relative velocity, the same angle law rotates it
+and applies the partnered mass fractions
+
+```text
+v_a' = v_a + m_b/(m_a + m_b) * Δg
+v_b' = v_b - m_a/(m_a + m_b) * Δg
+```
+
+The fractions are rounded once to normal positive Float32. The device
+scales by each fraction before materializing the kick. The ideal unequal-mass
+rotation preserves total momentum and kinetic energy. The signed transfers are
+computed from the represented endpoints and retained separately for each
+population in `coulomb_source.cross.transfer`. The `cross` record also includes
+the designated species and matched-pair counts. The outer transfer ledger
+covers the self stage. Exact `last_exact_work` and `last_exact_momentum`
+cover both stages together.
 
 ## Seam current and work
 
@@ -153,8 +185,9 @@ validates the ready state. `init!` and restore accept changed particle counts.
 A successful step swaps live arrays with scratch, so fetch particle and field
 arrays again after stepping. During stepping the bath transfers four reduced
 Float32 values per population. Coulomb transfers those plus two UInt32 counts
-per population. The device status flag also crosses to the host. Particle and
-field transfers happen on explicit snapshots, diagnostics and checkpoints.
+per population. One cross channel adds eight Float32 values and one UInt32
+count. The device status flag also crosses to the host. Particle and field
+transfers happen on explicit snapshots, diagnostics and checkpoints.
 
 ## Checkpoints
 
@@ -172,17 +205,21 @@ configurations use schemas 3 and 4. They additionally retain the counter
 epoch and signed ledger, previous transverse velocities, and the longitudinal
 velocity before the last bath. The configuration's bath seed drives Philox.
 Coulomb schemas 5 and 6 retain the separate source policy, seed, epoch,
-pre-scatter velocities and signed transfer and event histories. The archive
-seed records provenance.
+pre-scatter velocities and signed transfer and event histories. Schemas 7
+and 8 add the cross policy and its two signed histories. The archive seed
+records provenance.
 
 Restore re-solves Gauss from each stored charge and requires the stored field
 to match. A velocity source replays the last update and transfer on the device
 before publication. Coulomb replay also recomputes the pair and triplet counts.
-Matching runtime behavior is required for bitwise replay.
+Cross restore compares each cross population's last transfer and the matched
+count separately from the self-stage receipt. Matching runtime behavior is
+required for bitwise replay.
 
 ## Scope
 
 One device, fixed-step periodic D1, CIC or TSC, normal-range Float32,
 nonrelativistic electrostatics. Apple GPU runtime and resource qualification
-remain open, including the new UInt64 grouping, scattering and restart paths.
+remain open, including UInt64 grouping, self and unequal-mass cross
+scattering, and restart.
 [Package status](OPENCODE_PACKAGE_STATUS.md)
