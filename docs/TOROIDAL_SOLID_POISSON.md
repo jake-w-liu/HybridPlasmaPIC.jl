@@ -110,26 +110,61 @@ The solver rounds the closing meridian offset from the algebraic radius,
 projects the unchanged flight velocity into the closing radial direction and
 wraps the new toroidal turn into `[0,1)`. It checks each wall half-space over
 the whole flight using the sign of its affine bound and the relevant
-quadratic extrema. An outward crossing or a rounded endpoint outside the
-polygon rejects the whole step. Boundary tangencies whose flights stay
-inside are admissible. The grounded rejection policy transfers zero wall
-work and preserves the marker inventory.
+quadratic extrema. The default `particle_boundary=:reject` policy rejects
+the whole step after an outward crossing or an endpoint rounded outside the
+polygon. Boundary tangencies whose flights stay inside are admissible.
+
+### Stationary specular wall
+
+Use `particle_boundary=:specular` to reflect particles at the same grounded
+polygon. `max_wall_contacts` limits the number of reflections per marker in
+one step and defaults to 4096.
+
+For a facet `n_R*R + n_Z*Z <= B`, the orbit is intersected with the exact
+affine bound `b(t) = B − n_Z*Z(t)`. The solver tests the quadratic
+`b(t)^2 − n_R^2*R(t)^2` where `b(t)` has the sign of `n_R`. Horizontal
+facets use the linear intersection. The earliest outward root is ordered
+against every competing facet. The flight up to that contact is checked
+against every half-space. Reflection applies the stationary specular law
+`v' = v − 2*n*(n·v)/(n·n)` to the meridian velocity and preserves the exact
+carried `ell`. The reflected store must point inward at that facet. Corners,
+outward grazing without a strictly outward incident velocity, ambiguous
+endpoint storage and exhausted contact budgets reject the whole step.
+
+For an algebraic contact the continued flight starts from a rational point
+strictly inside the selected facet. The diagnostics retain the largest
+bracket width in time, the largest bound on meridian contact error, and the
+largest displacement bound for the truncated part of an incoming flight across
+all contacts in the step. The latter two bounds are at most
+`a*2^-precision(T)` per contact. `max_endpoint_snap` records the largest
+meridian displacement from materializing an endpoint that lands on the
+wall in the particle chart.
+
+The wall transfers zero ideal energy. The specular report records the
+contact count and signed kinetic rounding from the reflected velocity and
+restart point. Diagnostics also expose cumulative wall rounding and contact
+count. The regular free-flight rounding term includes final chart storage.
 
 Diagnostics distinguish ideal kick work, kick rounding, free-flight rounding
-and field energy change. Their signed sum is the exact change in the stored
-canonical kinetic and electrostatic energies. Charge summed over the full
-nodal support and carried axial angular momentum are invariants of accepted
-source-free steps. The P1 force can jump across element faces, so the work
-receipt remains part of the numerical result.
+and field energy change. Their signed sum together with wall rounding equals
+the exact change in stored canonical kinetic and electrostatic energy. Charge
+summed over the full nodal support and carried axial angular momentum are
+invariants of accepted source-free steps. The P1 force can jump across element
+faces, so the work receipt remains part of the numerical result.
 
 Raw checkpoints and archives bind the represented mesh, species and grounded
 policy. They retain the canonical phase, exact carried angular momenta,
 complete potential and charge, clock, work, and latest opening phase.
 The restore path validates the stored Poisson rows, charge and wall reaction
 and replays the latest kick, polygon flight and field solve before publishing.
+Specular schema 2 binds the wall policy and contact budget and replays the
+latest reflection count, signed rounding and materialization bounds. The
+default rejection policy continues to use schema 1.
 
 Independent qualification still needs mesh-refined axis and wall manufactured
 solutions, mixed-sign charge and wall-reaction checks, ballistic and
 electrostatic orbit references, and Float32/Float64 restart measurements.
-Reflecting and absorbing wall laws and the reciprocal Hall vector and
-pressure operators remain open.
+Specular qualification also needs inner-wall grazing, competing contacts,
+multiple reflections and endpoint snaps against independent orbit references.
+Absorbing wall laws and the reciprocal Hall vector and pressure operators
+remain open.

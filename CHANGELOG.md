@@ -164,8 +164,9 @@ records which capabilities have test and CI evidence, and the
 
 - The solid-axis toroidal electrostatic PIC mover couples grounded P1 fields
   to synchronous particle motion with carried exact axial angular momentum.
-  It rejects outward polygon flights and replays the latest step on raw or
-  archive restart. [Solid torus](docs/TOROIDAL_SOLID_POISSON.md)
+  Outward flights can reject the step or reflect at the polygon facets.
+  Specular reflections retain separate rounding and contact bounds with
+  latest-step replay (schema 2). [Solid torus](docs/TOROIDAL_SOLID_POISSON.md)
 
 - Relativistic spectral EMPIC radiation drag supports stationary charge-only
   species and a fixed uniform background in staggered and full-time stepping

@@ -1,4 +1,5 @@
 include("toroidal_solid_electrostatic_orbits.jl")
+include("toroidal_solid_specular.jl")
 
 struct _TSEMotion{T}
     x::NTuple{3,Vector{T}}
@@ -23,15 +24,28 @@ const _TSEStepReport = @NamedTuple{
     wall_work::_CompositeQ,
 }
 
+const _TSEWallReport = @NamedTuple{
+    contacts::Int,
+    rounding::_CompositeQ,
+    max_time_width::_CompositeQ,
+    max_meridian_error::_CompositeQ,
+    max_omitted_displacement::_CompositeQ,
+    max_endpoint_snap::_CompositeQ,
+}
+
+const _TSESpecularStepReport = @NamedTuple{base::_TSEStepReport, specular::_TSEWallReport}
+
 """
     ToroidalSolidElectrostaticPIC(mesh, species;
-        permittivity=1, rtol=sqrt(eps(T)), atol=0)
+        permittivity=1, rtol=sqrt(eps(T)), atol=0,
+        particle_boundary=:reject, max_wall_contacts=4096)
 
 Synchronous axisymmetric electrostatic PIC on a solid toroidal meridian.
 Particles use regular `(R-R0,Z-Z0,toroidal_turn)` chart positions and
 Cartesian velocity views. The mover carries exact specific axial angular
-momentum through grounded Poisson solves and free flight. A flight that
-exits the polygon rejects the entire step.
+momentum through grounded Poisson solves and free flight. Use
+`particle_boundary=:specular` for stationary meridian-facet reflections.
+The default policy rejects a flight that exits the polygon.
 """
 mutable struct ToroidalSolidElectrostaticPIC{T} <: AbstractModel
     const mesh::ToroidalSolidGrid{T}
@@ -41,6 +55,8 @@ mutable struct ToroidalSolidElectrostaticPIC{T} <: AbstractModel
     const epsilon::T
     const rtol::T
     const atol::T
+    const particle_boundary::Symbol
+    const max_wall_contacts::Int
     const _columns::Vector{Tuple}
     const _factors::Vector{NTuple{2,T}}
     const _weights::Vector{Vector{T}}
@@ -55,12 +71,45 @@ mutable struct ToroidalSolidElectrostaticPIC{T} <: AbstractModel
     opening_time::T
     initial_energy::_CompositeQ
     cumulative_work::NTuple{4,_CompositeQ}
-    last_report::Union{Nothing,_TSEStepReport}
+    cumulative_wall_rounding::_CompositeQ
+    wall_contacts::Int
+    last_report::Union{Nothing,_TSEStepReport,_TSESpecularStepReport}
     const _busy::Threads.Atomic{Bool}
 end
 
 _tse_zero_work() = ntuple(_ -> zero(_CompositeQ), Val(4))
-_tse_work(r) = (r.ideal_kick, r.kick_rounding, r.drift_rounding, r.field_change)
+_tse_base_report(r::_TSEStepReport) = r
+_tse_base_report(r::_TSESpecularStepReport) = r.base
+_tse_report_type(st) = st.particle_boundary === :specular ? _TSESpecularStepReport : _TSEStepReport
+_tse_wall_totals(::_TSEStepReport) = (zero(_CompositeQ), 0)
+_tse_wall_totals(r::_TSESpecularStepReport) = (r.specular.rounding, r.specular.contacts)
+function _tse_check_wall_history(st, step, report, rounding, contacts)
+    _sce_q_finite(rounding) && contacts isa Int && contacts >= 0 ||
+        throw(ArgumentError("solid toroidal wall ledger has invalid totals"))
+    if iszero(step)
+        report === nothing && iszero(contacts) && iszero(rounding) ||
+            throw(ArgumentError("unadvanced solid toroidal state has a wall history"))
+        return nothing
+    end
+    step > 0 && report isa _tse_report_type(st) ||
+        throw(ArgumentError("solid toroidal step and wall policy disagree"))
+    last_rounding, last_count = _tse_wall_totals(report)
+    0 <= last_count <= contacts && _sce_q_finite(last_rounding) &&
+        (last_count > 0 || iszero(last_rounding)) &&
+        (contacts > last_count || rounding == last_rounding) ||
+        throw(ArgumentError("solid toroidal wall ledger differs from the latest step"))
+    if !iszero(contacts)
+        limit = BigInt(st.max_wall_contacts) * sum(length, st._weights)
+        last_count <= limit && contacts - last_count <= (step - 1) * limit ||
+            throw(ArgumentError("solid toroidal wall history exceeds its contact budget"))
+    end
+    return nothing
+end
+
+function _tse_work(report)
+    r = _tse_base_report(report)
+    return r.ideal_kick, r.kick_rounding, r.drift_rounding, r.field_change
+end
 _tse_point(row, i) = ntuple(d -> row.x[d][i], Val(3))
 
 function _tse_geometry_record(mesh)
@@ -74,17 +123,22 @@ function _tse_geometry_record(mesh)
     )
 end
 
-function _tse_configuration(mesh, factors, weights, epsilon, rtol, atol)
-    return (;
+function _tse_configuration(mesh, factors, weights, epsilon, rtol, atol, boundary, max_wall_contacts)
+    configuration = (;
         geometry = _tse_geometry_record(mesh), factors, weights, epsilon, rtol, atol,
         field = :grounded_axisymmetric_p1_torus,
         orbits = :carried_axial_momentum_grounded_polygon_reject,
+    )
+    boundary === :reject && return configuration
+    return merge(
+        configuration, (; orbits = :carried_axial_momentum_grounded_polygon_specular, max_wall_contacts),
     )
 end
 
 function ToroidalSolidElectrostaticPIC(
     mesh::ToroidalSolidGrid{T}, species::AbstractVector;
     permittivity = 1, rtol = sqrt(eps(T)), atol = 0,
+    particle_boundary::Symbol = :reject, max_wall_contacts::Integer = 4096,
 ) where {T}
     _mixed_mode(T)
     Base.require_one_based_indexing(species)
@@ -105,14 +159,22 @@ function ToroidalSolidElectrostaticPIC(
     absolute = _tah_initial_scalar("solid toroidal absolute tolerance", atol, T)
     0 <= relative < 1 && absolute >= 0 && (relative > 0 || absolute > 0) ||
         throw(ArgumentError("solid toroidal PIC requires a positive Poisson residual tolerance"))
+    particle_boundary in (:reject, :specular) ||
+        throw(ArgumentError("solid toroidal particle boundary must be :reject or :specular"))
+    contacts = particle_boundary === :reject ? 0 :
+               _require_positive_intlike("solid toroidal wall contact budget", max_wall_contacts)
     owned = deepcopy(mesh)
-    configuration = deepcopy(_tse_configuration(owned, factors, weights, epsilon, relative, absolute))
+    configuration = deepcopy(_tse_configuration(
+        owned, factors, weights, epsilon, relative, absolute, particle_boundary, contacts,
+    ))
     n = first(gridsize(owned))
     return ToroidalSolidElectrostaticPIC(
         owned, owners, zeros(T, n), zeros(_CompositeQ, n), epsilon, relative, absolute,
+        particle_boundary, contacts,
         columns, factors, weights, _tse_polygon_walls(owned), configuration,
         [zeros(_CompositeQ, length(w)) for w in weights], nothing, nothing,
-        zero(T), 0, zero(T), zero(T), zero(_CompositeQ), _tse_zero_work(), nothing,
+        zero(T), 0, zero(T), zero(T), zero(_CompositeQ), _tse_zero_work(),
+        zero(_CompositeQ), 0, nothing,
         Threads.Atomic{Bool}(false),
     )
 end
@@ -134,7 +196,10 @@ function _tse_storage(st::ToroidalSolidElectrostaticPIC{T}, species) where {T}
             all(pair -> first(pair) === last(pair), zip(_tah_particle_arrays(p), st._columns[k])) ||
             throw(ArgumentError("solid toroidal fixed population storage, charge, mass or weights changed"))
     end
-    configuration = _tse_configuration(st.mesh, st._factors, st._weights, st.epsilon, st.rtol, st.atol)
+    configuration = _tse_configuration(
+        st.mesh, st._factors, st._weights, st.epsilon, st.rtol, st.atol,
+        st.particle_boundary, st.max_wall_contacts,
+    )
     isequal(configuration, st._configuration) && st._walls == _tse_polygon_walls(st.mesh) ||
         throw(ArgumentError("solid toroidal geometry or configuration changed"))
     length(st.potential) == length(st.charge) == first(gridsize(st.mesh)) ||
@@ -238,10 +303,28 @@ function _tse_advance(st, old, angular, duration)
     initial = _tse_kinetic(st, motion, angular)
     opening = _tse_kick!(st, motion, _tse_gradient(st.mesh, old.potential), h / 2)
     after_kick = _tse_kinetic(st, motion, angular)
+    reflects = st.particle_boundary === :specular
+    contacts = 0
+    time_width = meridian_error = omitted_displacement = endpoint_snap = wall_rounding = zero(_CompositeQ)
     for (k, row) in enumerate(motion), i in eachindex(row.radial)
-        point, radial = _tse_free_drift(
-            st.mesh, st._walls, _tse_point(row, i), row.radial[i], row.axial[i], angular[k][i], h,
-        )
+        if reflects
+            point, radial, axial, wall = _tse_specular_drift(
+                st.mesh, st._walls, _tse_point(row, i), row.radial[i], row.axial[i], angular[k][i], h,
+                st.max_wall_contacts,
+            )
+            contacts = Base.checked_add(contacts, wall.count)
+            mass = _exact_rational(st._factors[k][2]) * _exact_rational(st._weights[k][i])
+            wall_rounding += mass * wall.work
+            time_width = max(time_width, wall.time_width)
+            meridian_error = max(meridian_error, wall.position_bound)
+            omitted_displacement = max(omitted_displacement, wall.omitted)
+            endpoint_snap = max(endpoint_snap, wall.endpoint_snap)
+            row.axial[i] = axial
+        else
+            point, radial = _tse_free_drift(
+                st.mesh, st._walls, _tse_point(row, i), row.radial[i], row.axial[i], angular[k][i], h,
+            )
+        end
         for d = 1:3
             row.x[d][i] = point[d]
         end
@@ -255,11 +338,14 @@ function _tse_advance(st, old, angular, duration)
     final = _tse_kinetic(st, motion, angular)
     ideal = opening + closing
     kick_rounding = after_kick - initial + final - after_drift - ideal
-    return next, _TSEStepReport((
+    base = _TSEStepReport((
         (initial, old.field.energy), (final, next.field.energy),
-        ideal, kick_rounding, after_drift - after_kick, next.field.energy - old.field.energy,
+        ideal, kick_rounding, after_drift - after_kick - wall_rounding, next.field.energy - old.field.energy,
         zero(_CompositeQ),
     ))
+    reflects || return next, base
+    specular = _TSEWallReport((contacts, wall_rounding, time_width, meridian_error, omitted_displacement, endpoint_snap))
+    return next, (; base, specular)
 end
 
 function _tse_prepared_velocities(st, phase, angular)
@@ -280,13 +366,17 @@ function _tse_ready(st, species)
     end
     isequal(st.potential, phase.potential) && isequal(st.charge, phase.charge) ||
         throw(ArgumentError("solid toroidal public field views changed"))
+    _tse_check_wall_history(
+        st, st.step, st.last_report, st.cumulative_wall_rounding, st.wall_contacts,
+    )
     _tse_kinetic(st, phase.motion, st._ell) + phase.field.energy - st.initial_energy ==
-        sum(st.cumulative_work) || throw(ArgumentError("solid toroidal energy ledger changed"))
+        sum(st.cumulative_work) + st.cumulative_wall_rounding ||
+        throw(ArgumentError("solid toroidal energy ledger changed"))
     return phase
 end
 
 function _tse_publish!(
-    st, phase, angular, velocity, opening, time, count, h, opening_time, initial, work, report,
+    st, phase, angular, velocity, opening, time, count, h, opening_time, initial, work, wall_totals, report,
 )
     for (k, p) in enumerate(st.owners)
         foreach(copyto!, p.x, phase.motion[k].x)
@@ -300,6 +390,7 @@ function _tse_publish!(
     st.time, st.step, st.last_dt = time, count, h
     st.opening_time = opening_time
     st.initial_energy, st.cumulative_work, st.last_report = initial, work, report
+    st.cumulative_wall_rounding, st.wall_contacts = wall_totals
     return st
 end
 
@@ -313,7 +404,7 @@ function init!(st::ToroidalSolidElectrostaticPIC{T}, species::AbstractVector = s
         initial = _tse_kinetic(st, motion, angular) + phase.field.energy
         return _tse_publish!(
             st, phase, angular, velocity, nothing, zero(T), 0, zero(T), zero(T),
-            initial, _tse_zero_work(), nothing,
+            initial, _tse_zero_work(), (zero(_CompositeQ), 0), nothing,
         )
     finally
         st._busy[] = false
@@ -330,11 +421,14 @@ function step!(st::ToroidalSolidElectrostaticPIC{T}, species::AbstractVector, dt
         time, count = _validated_step_clock(st.time, st.step, h)
         next, report = _tse_advance(st, old, st._ell, h)
         work = map(+, st.cumulative_work, _tse_work(report))
-        sum(report.after) - st.initial_energy == sum(work) ||
+        rounding, contacts = _tse_wall_totals(report)
+        wall_totals = st.cumulative_wall_rounding + rounding, Base.checked_add(st.wall_contacts, contacts)
+        sum(_tse_base_report(report).after) - st.initial_energy == sum(work) + first(wall_totals) ||
             throw(ArgumentError("solid toroidal completed work ledger differs"))
         velocity = _tse_prepared_velocities(st, next, st._ell)
         return _tse_publish!(
-            st, next, st._ell, velocity, old, time, count, h, st.time, st.initial_energy, work, report,
+            st, next, st._ell, velocity, old, time, count, h, st.time, st.initial_energy,
+            work, wall_totals, report,
         )
     finally
         st._busy[] = false
@@ -354,7 +448,7 @@ function toroidal_solid_diagnostics(st::ToroidalSolidElectrostaticPIC, species::
             angular_momentum += Q(st._factors[k][2]) * Q(st._weights[k][i]) * st._ell[k][i]
         end
         kinetic = _tse_kinetic(st, phase.motion, st._ell)
-        return deepcopy((
+        result = (
             time = st.time, step = st.step, last_dt = st.last_dt, charge = sum(phase.charge),
             angular_momentum = angular_momentum, kinetic_energy = kinetic,
             electrostatic_energy = phase.field.energy,
@@ -363,9 +457,15 @@ function toroidal_solid_diagnostics(st::ToroidalSolidElectrostaticPIC, species::
             cumulative_work = NamedTuple{(:ideal_kick, :kick_rounding, :drift_rounding, :field_change)}(
                 st.cumulative_work,
             ),
-            cumulative_energy_change = sum(st.cumulative_work),
+            cumulative_energy_change = sum(st.cumulative_work) + st.cumulative_wall_rounding,
             field = phase.field, last_report = st.last_report,
-        ))
+        )
+        if st.particle_boundary === :specular
+            result = merge(result, (;
+                st.wall_contacts, st.cumulative_wall_rounding,
+            ))
+        end
+        return deepcopy(result)
     finally
         st._busy[] = false
     end

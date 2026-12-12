@@ -2,6 +2,11 @@ const _TSE_CHECKPOINT_KEYS = (
     :integrator, :schema, :phase, :configuration, :motion, :opening, :ell, :provenance,
     :time, :step, :last_dt, :opening_time, :initial_energy, :work, :report,
 )
+const _TSE_SPECULAR_CHECKPOINT_KEYS = (_TSE_CHECKPOINT_KEYS..., :wall_rounding, :wall_contacts)
+
+_tse_saved_wall_totals(saved) = (
+    get(saved, :wall_rounding, zero(_CompositeQ)), get(saved, :wall_contacts, 0),
+)
 
 function _tse_checkpoint_phase_storage(st::ToroidalSolidElectrostaticPIC{T}, phase) where {T}
     phase isa _TSEPhase{T} && length(phase.motion) == length(st.owners) ||
@@ -65,8 +70,10 @@ function _tse_checkpoint_graph(st, saved)
 end
 
 function _tse_checkpoint_admission(saved, st::ToroidalSolidElectrostaticPIC{T}) where {T}
-    saved isa NamedTuple && keys(saved) == _TSE_CHECKPOINT_KEYS &&
-        saved.integrator === :toroidal_solid_electrostatic && saved.schema === 1 &&
+    reflects = st.particle_boundary === :specular
+    expected_keys = reflects ? _TSE_SPECULAR_CHECKPOINT_KEYS : _TSE_CHECKPOINT_KEYS
+    saved isa NamedTuple && keys(saved) == expected_keys &&
+        saved.integrator === :toroidal_solid_electrostatic && saved.schema === (reflects ? 2 : 1) &&
         saved.phase === :synchronous_axial_momentum &&
         typeof(saved.configuration) === typeof(st._configuration) &&
         isequal(saved.configuration, st._configuration) ||
@@ -76,17 +83,19 @@ function _tse_checkpoint_admission(saved, st::ToroidalSolidElectrostaticPIC{T}) 
         _sce_q_finite(saved.initial_energy) && saved.initial_energy >= 0 &&
         saved.work isa NTuple{4,_CompositeQ} && all(_sce_q_finite, saved.work) ||
         throw(ArgumentError("solid toroidal checkpoint clock or energy ledger differs"))
+    wall_rounding, wall_contacts = _tse_saved_wall_totals(saved)
+    _tse_check_wall_history(st, saved.step, saved.report, wall_rounding, wall_contacts)
     if iszero(saved.step)
         isequal(saved.time, zero(T)) && isequal(saved.last_dt, zero(T)) &&
             isequal(saved.opening_time, zero(T)) &&
-            saved.report === nothing && saved.opening === nothing && all(iszero, saved.work) ||
+            saved.opening === nothing && all(iszero, saved.work) ||
             throw(ArgumentError("unadvanced solid toroidal checkpoint has completed-step state"))
     else
         0 < saved.last_dt <= saved.time &&
             0 <= saved.opening_time < saved.time &&
             isequal(saved.opening_time + saved.last_dt, saved.time) &&
             (saved.step == 1 ? isequal(saved.opening_time, zero(T)) : saved.opening_time > 0) &&
-            saved.report isa _TSEStepReport && saved.opening isa _TSEPhase{T} ||
+            saved.opening isa _TSEPhase{T} ||
             throw(ArgumentError("advanced solid toroidal checkpoint lacks its opening phase"))
     end
     count = length(st.owners)
@@ -131,17 +140,21 @@ end
 
 function _tse_checkpoint_data(saved, st)
     phase, angular = saved.motion, saved.ell
+    wall_totals = _tse_saved_wall_totals(saved)
     _tse_checkpoint_fields(st, phase)
     if saved.opening !== nothing
         _tse_checkpoint_fields(st, saved.opening)
         expected, report = _tse_advance(st, saved.opening, angular, saved.last_dt)
         _tse_same_phase(expected, phase) && isequal(report, saved.report) ||
             throw(ArgumentError("solid toroidal checkpoint latest flight or work differs from replay"))
-        (saved.step != 1 || (saved.work == _tse_work(report) && saved.initial_energy == sum(report.before))) ||
+        (saved.step != 1 || (saved.work == _tse_work(report) &&
+            saved.initial_energy == sum(_tse_base_report(report).before) &&
+            wall_totals == _tse_wall_totals(report))) ||
             throw(ArgumentError("solid toroidal checkpoint first-step work differs"))
     end
     _tse_kinetic(st, phase.motion, angular) + phase.field.energy - saved.initial_energy ==
-        sum(saved.work) || throw(ArgumentError("solid toroidal checkpoint cumulative work differs"))
+        sum(saved.work) + first(wall_totals) ||
+        throw(ArgumentError("solid toroidal checkpoint cumulative work differs"))
     return _tse_prepared_velocities(st, phase, angular)
 end
 
@@ -153,9 +166,10 @@ end
 
 function _tse_checkpoint_snapshot(st, species)
     current = _tse_ready(st, species)
-    return deepcopy((
+    reflects = st.particle_boundary === :specular
+    result = (
         integrator = :toroidal_solid_electrostatic,
-        schema = 1,
+        schema = reflects ? 2 : 1,
         phase = :synchronous_axial_momentum,
         configuration = st._configuration,
         motion = current,
@@ -169,7 +183,11 @@ function _tse_checkpoint_snapshot(st, species)
         initial_energy = st.initial_energy,
         work = st.cumulative_work,
         report = st.last_report,
-    ))
+    )
+    if reflects
+        result = merge(result, (wall_rounding = st.cumulative_wall_rounding, wall_contacts = st.wall_contacts))
+    end
+    return deepcopy(result)
 end
 
 function _tse_restore_checkpoint!(st, species, incoming)
@@ -183,7 +201,8 @@ function _tse_restore_checkpoint!(st, species, incoming)
     end
     return _tse_publish!(
         st, saved.motion, saved.ell, velocity, saved.opening, saved.time, saved.step,
-        saved.last_dt, saved.opening_time, saved.initial_energy, saved.work, saved.report,
+        saved.last_dt, saved.opening_time, saved.initial_energy, saved.work,
+        _tse_saved_wall_totals(saved), saved.report,
     )
 end
 
@@ -230,7 +249,9 @@ function archive_run(
     path::AbstractString, st::ToroidalSolidElectrostaticPIC, species::AbstractVector = st.owners;
     rng_seed::Integer = 0,
     normalization::AbstractString = "coherent electrostatic; regular toroidal chart, Cartesian velocity",
-    boundary_desc::AbstractString = "grounded toroidal polygon; reject outward particle flights",
+    boundary_desc::AbstractString = st.particle_boundary === :specular ?
+        "grounded toroidal polygon; stationary specular facets" :
+        "grounded toroidal polygon; reject outward particle flights",
     kwargs...,
 )
     _tse_acquire(st)
