@@ -12,6 +12,9 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Conduct heat across cold Open Hall fronts using axial and diagonal links
+  for mesh-scaled diagonally dominant field-aligned tensors.
+
 - Share a single annular Raycon trace across multiple ion receivers. Retain
   each population's pending energy and replay each endpoint kick on restore.
 

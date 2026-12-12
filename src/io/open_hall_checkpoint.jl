@@ -39,7 +39,10 @@ function _open_hall_checkpoint_schema(st)
     shape_schema = st.shape isa TSC ? schema + (schema >= 15 ? 1 : 7) : schema
     st.ion_boundary === nothing || (shape_schema += 128)
     _open_hall_donor_saturation(_open_hall_conduction(st)) === nothing || (shape_schema += 256)
-    _open_hall_multidim_donor(st) === nothing || return shape_schema + 512
+    if _open_hall_multidim_donor(st) !== nothing
+        tensor = _open_hall_conduction(st) isa _OpenHallMultidimTensorConduction
+        return shape_schema + (tensor ? 1536 : 512)
+    end
     _open_hall_planar_donor(st) === nothing || return shape_schema + 64
     return _open_hall_thermostat(st) === nothing ? shape_schema : shape_schema + 32
 end

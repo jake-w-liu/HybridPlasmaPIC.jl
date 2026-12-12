@@ -61,6 +61,9 @@ end
 function _open_hall_multidim_diffusion(st, graph, density)
     work = _open_hall_conduction(st)
     work === nothing && return nothing
+    if work isa _OpenHallMultidimTensorConduction
+        return _open_hall_multidim_tensor_geometry(st, work, graph, density)
+    end
     Q = _exact_rational
     coefficient = Q(work.coefficient)
     dx = map(Q, st.op.dx)
@@ -96,7 +99,8 @@ function _open_hall_multidim_diffuse!(candidate, energy, diffusion, duration, ::
     saturation = diffusion.saturation
     flux_caps = saturation === nothing ? nothing : zeros(_OpenHallQ, length(energy))
     for e in eachindex(diffusion.faces)
-        i, j, _, area = diffusion.faces[e]
+        face = diffusion.faces[e]
+        i, j = face[1], face[2]
         heat = duration * diffusion.conductance[e] * (temperature[i] - temperature[j])
         if !iszero(heat)
             if saturation !== nothing
@@ -107,7 +111,7 @@ function _open_hall_multidim_diffuse!(candidate, energy, diffusion, duration, ::
                     pressure = energy[hot] * saturation.pressure_per_energy[hot]
                     flux_caps[hot] = _open_hall_heat_cap(T, saturation, pressure, temperature[hot])
                 end
-                cap = duration * area * flux_caps[hot]
+                cap = duration * face[4] * flux_caps[hot]
                 heat *= cap / (cap + abs(heat))
             end
             candidate[i] -= heat
@@ -181,8 +185,9 @@ function _open_hall_multidim_ssp!(
         pressure = k == 1 ? pressure_in : thermal.stage
         gradient = _open_hall_donor_gradient(graph, pressure)
         power = _open_hall_rate!(st, rate, B, n, ui, pressure, nothing, nothing, nothing, gradient)
+        stage_diffusion = _open_hall_multidim_stage_diffusion(diffusion, pressure, B)
         euler = _open_hall_multidim_pressure_leg(
-            st, pressure, ui, gradient, graph, half, gamma, inflow, diffusion,
+            st, pressure, ui, gradient, graph, half, gamma, inflow, stage_diffusion,
         )
         if k == 3
             _open_hall_multidim_field_blend!(w.raw, input, B, rate, half)

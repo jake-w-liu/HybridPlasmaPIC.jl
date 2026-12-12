@@ -27,7 +27,7 @@ Thermal keywords of the constructor:
 | `pe` | Initial pressure array. Fill `model.fields.pe` before `init!` to set it directly |
 | `electron_inflow_pressure` | `(left, right)` inlet pressures |
 | `electron_pressure_transport` | `nothing` for positive-pressure RK4, `:planar_donor` for singleton transverse axes, or `:multidimensional_donor` for nonnegative pressure on a resolved mixed grid |
-| `electron_conductivity` | Interior conduction. Both donor policies accept constant scalar Fourier conductivity with an optional hot-donor cap. The centered policy additionally accepts a D-tuple or field-aligned configuration |
+| `electron_conductivity` | Interior conduction. Both donor policies accept scalar Fourier conductivity with an optional hot-donor cap. The multidimensional donor accepts an uncapped tensor in its positive stencil range. The centered policy also accepts fixed-axis tuples |
 | `electron_thermal_bath` | `(left, right)` face heat policy ([Boundary heat](#boundary-heat)) |
 | `electron_temperature_relaxation` | Volumetric thermostat `(rate=ν, temperature=Θref)` |
 | `pressure_rtol`, `pressure_atol` | Controller tolerances; defaults `sqrt(eps(T))` and `0` |
@@ -298,8 +298,43 @@ Equal temperatures exchange zero energy and require no root. The
 limiter only reduces the classical transfer, so the joint row bound
 still applies. Restart binds the represented cap parameters and checks
 the latest limited transfers face by face. Zero `κ` selects the adiabatic
-schema. Field-dependent conductivity and boundary or volumetric heat
-continue to use their dedicated policies.
+schema. Boundary and volumetric heat use their dedicated policies.
+
+### Field-aligned diffusion in the positive stencil range
+
+The multidimensional donor also accepts the uncapped
+`(parallel, perpendicular, reference_temperature, magnetic_scale)` form.
+Each leg evaluates the existing regularized, temperature-scaled
+conductivity tensor `K(T,B)` using its represented pressure and projected
+field. The tensor is zero at a cold node. A shared link averages the two
+endpoint weights, so the warm side can conduct into the cold node.
+
+On the resolved spatial axes, let `M[d,e] = K[d,e]/(Δx[d] Δx[e])`.
+The axial weight is `M[d,d] − Σₑ≠d |M[d,e]|`. Each pair of axes also carries
+a diagonal link in direction `e_d + sign(M[d,e]) e_e` with weight
+`|M[d,e]|`. These directions recover the diagonal and cross coefficients
+in the interior when the tensor is constant. A leg with a negative axial
+weight rejects through the controller. The range therefore depends on
+field direction, anisotropy and cell aspect ratio. Strong obliquely
+aligned tensors can fall outside it.
+
+Conductances multiply the averaged weights by the link's dual volume.
+An axial link uses face area times spacing. A diagonal crossing x uses
+the full interior cell volume. A diagonal in one x plane uses that
+plane's SBP dual volume, including its half weight at either axial end.
+Edges leaving x are omitted for insulation, and transverse edges wrap.
+Singleton axes contribute no links. Two-cell periodic axes keep their
+distinct wrapped paths even when paths have the same endpoint pair.
+
+Every accepted link subtracts and adds the same exact
+`δG(Tᵢ−Tⱼ)`. The sum of its conductances enters the same joint node bound
+as scalar diffusion. The directional heat history lists axial edges
+first, then diagonal edges by increasing axis pair, sign `(-1,+1)` and
+column-major node order. Raw and archive replay rebuild the stage tensors
+and latest accepted exchanges from the opening pressure, density and
+magnetic field. This form admits zero temperature without an entropy
+rate based on its reciprocal. Tensor saturation requires a separate
+positive flux law.
 
 ## Thermal ledger and restart
 
@@ -339,6 +374,7 @@ The first matching schema in the table applies.
 | Planar adiabatic donor pressure | 66 | 73 |
 | Multidimensional adiabatic donor pressure | 514 | 521 |
 | Multidimensional donor pressure with scalar diffusion | 515 | 522 |
+| Multidimensional donor pressure with positive-stencil tensor diffusion | 1539 | 1546 |
 | Finite-capacity Robin face | 21 | 22 |
 | Saturated field-aligned conduction | 19 | 20 |
 | Relaxing Robin face | 17 | 18 |
@@ -598,4 +634,6 @@ simultaneous two-face exchange, the joint loss bounds and bath replay.
 The capped policy needs separate warm-to-cold, equal-temperature and
 cap-dominated comparisons. The multidimensional donor needs resolved-axis
 work pairing, two-cell periodic, warm/cold transport, restart and rollback
-qualification. Cold state-dependent conduction and sheath laws remain open.
+qualification. The tensor path also needs diagonal-dominance, oblique-link,
+cold transfer, and oriented checkpoint comparisons. Tensor flux caps and
+sheath laws remain open.

@@ -280,7 +280,17 @@ struct _OpenHallMultidimConduction{T,S}
     history::Base.RefValue{Union{Nothing,_OpenHallPlanarHeatHistory}}
 end
 
-const _OpenHallDonorConduction = Union{_OpenHallPlanarConduction,_OpenHallMultidimConduction}
+struct _OpenHallMultidimTensorConduction{C,F}
+    coefficient::C
+    faces::F
+    history::Base.RefValue{Union{Nothing,_OpenHallPlanarHeatHistory}}
+end
+
+const _OpenHallDonorConduction = Union{
+    _OpenHallPlanarConduction,
+    _OpenHallMultidimConduction,
+    _OpenHallMultidimTensorConduction,
+}
 
 function _open_hall_conduction_add(a::_OpenHallPlanarHeatLedger, b::_OpenHallPlanarHeatLedger)
     return _OpenHallPlanarHeatLedger(map(+, a.forward, b.forward), map(+, a.backward, b.backward))
@@ -621,8 +631,16 @@ function _open_hall_make_conduction(
         all(iszero, value isa Tuple ? value : (value,))
     disabled && return nothing
     if donor_graph !== nothing
+        if value isa NamedTuple
+            haskey(value, :alpha) &&
+                throw(ArgumentError("open Hall multidimensional tensor donor heat has no flux cap"))
+            faces = _open_hall_multidim_tensor_faces(op, donor_graph)
+            return _OpenHallMultidimTensorConduction(
+                value, faces, Ref{Union{Nothing,_OpenHallPlanarHeatHistory}}(nothing),
+            )
+        end
         value isa T ||
-            throw(ArgumentError("open Hall multidimensional donor heat requires constant scalar conductivity"))
+            throw(ArgumentError("open Hall multidimensional donor heat requires scalar or tensor conductivity"))
         return _OpenHallMultidimConduction(
             value, saturation, length(donor_graph.faces),
             Ref{Union{Nothing,_OpenHallPlanarHeatHistory}}(nothing),
@@ -656,8 +674,11 @@ _open_hall_conductive_policy(work) =
     _open_hall_aligned_conduction(work) ? :insulated_spitzer_entropy_edges_v1 :
     _open_hall_directional_conduction(work) ? :insulated_diagonal_conductivity_edges_v1 :
     :insulated_orthogonal_edges_v1
-_open_hall_donor_saturation(::Union{Nothing,_OpenHallConduction}) = nothing
-_open_hall_donor_saturation(work::_OpenHallDonorConduction) = work.saturation
+_open_hall_donor_saturation(::Union{Nothing,_OpenHallConduction,_OpenHallMultidimTensorConduction}) = nothing
+_open_hall_donor_saturation(work::Union{_OpenHallPlanarConduction,_OpenHallMultidimConduction}) =
+    work.saturation
+_open_hall_conductive_policy(::_OpenHallMultidimTensorConduction) =
+    :insulated_mixed_graph_monotone_tensor_ssp43_v1
 _open_hall_conductive_policy(work::_OpenHallMultidimConduction) =
     work.saturation === nothing ? :insulated_mixed_graph_scalar_ssp43_v1 :
     :insulated_mixed_graph_scalar_hot_donor_cap_ssp43_v1
@@ -753,7 +774,8 @@ _open_hall_donor_graph_arrays(donor::_OpenHallMultidimDonor) =
     (donor.graph.volume, donor.graph.faces, donor.graph.boundary_faces)
 _open_hall_bath_history(::Nothing) = nothing
 _open_hall_bath_history(bath::_OpenHallElectronBath) = bath.history[]
-_open_hall_conduction_arrays(::Union{Nothing,_OpenHallDonorConduction}) = ()
+_open_hall_conduction_arrays(::Union{Nothing,_OpenHallPlanarConduction,_OpenHallMultidimConduction}) = ()
+_open_hall_conduction_arrays(work::_OpenHallMultidimTensorConduction) = (work.faces,)
 _open_hall_conduction_arrays(work::_OpenHallConduction) = (work.temperature, work.power)
 
 _open_hall_thermal_arrays(::Nothing) = ()
@@ -2119,6 +2141,8 @@ On a resolved transverse grid, `electron_pressure_transport=:multidimensional_do
 advances cold pressure and magnetic induction in the same projected SSP stages.
 A constant scalar conductivity exchanges heat conservatively through the graph faces.
 The same scalar hot-donor cap applies independently to each internal face.
+A field-aligned tensor can use positive axial and diagonal exchanges when its
+mesh-scaled tensor satisfies the donor stage bound.
 Finite-capacity Robin baths can join the same SSP stages to
 exchange exact heat with either planar end node. The accepted pressure
 enters the ion kick and completed Ohm field.
@@ -2575,6 +2599,7 @@ _open_hall_conduction_history(work) = work.history[]
 _open_hall_empty_conduction(::_OpenHallConduction, op) = _OpenHallConductionLedger()
 _open_hall_donor_heat_count(::_OpenHallPlanarConduction, op) = op.n[1] - 1
 _open_hall_donor_heat_count(work::_OpenHallMultidimConduction, op) = work.face_count
+_open_hall_donor_heat_count(work::_OpenHallMultidimTensorConduction, op) = length(work.faces)
 
 function _open_hall_empty_conduction(work::_OpenHallDonorConduction, op)
     count = _open_hall_donor_heat_count(work, op)
