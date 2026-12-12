@@ -321,7 +321,14 @@ function run_whistler(;
     band === nothing || band >= 0 || throw(ArgumentError("band must be non-negative"))
     # Mode indices include negative Fourier modes; keep their arithmetic signed
     # when the caller supplies an unsigned grid count.
-    n = Int(n)
+    modes = Int(n)
+    # Narrow before allocating the packet. Bounded BigInt and Int counts
+    # then share the same RNG, frequency and evolution specialization.
+    steps = dt isa Union{Float16,Float32,Float64} ? _whistler_fixed_count(nsteps) : nsteps
+    return _whistler_packet(method, modes, L, B0, n0, dt, steps, seed, band)
+end
+
+@noinline function _whistler_packet(method, n, L, B0, n0, dt, steps, seed, band)
     ω = _whistler_omega(n, L, B0, n0)
     rng = MersenneTwister(Int(seed))
     bhat = [complex(randn(rng), randn(rng)) for _ = 1:n]
@@ -339,9 +346,6 @@ function run_whistler(;
         method === :cn ? (m -> cn_multiplier(ω[m], dt)) :
         method === :euler ? (m -> euler_multiplier(ω[m], dt)) :
         throw(ArgumentError("method must be :cn or :euler"))
-    # A representable BigInt bound can use the same fixed-width iterator. Leave
-    # generic timesteps and other counters in their original evaluation order.
-    steps = dt isa Union{Float16,Float32,Float64} ? _whistler_fixed_count(nsteps) : nsteps
     if dt isa Union{Float16,Float32,Float64} && steps isa Union{Base.BitInteger,Bool} && steps > 0
         # Modes are independent and the hardware timestep is fixed. Retain
         # each mode's rounded multiplication sequence without a cache array.
@@ -355,7 +359,7 @@ function run_whistler(;
         # Generic arithmetic may observe precision or custom method state, and
         # remaining arbitrary-precision counters must not iterate once per mode.
         # Zero steps must not evaluate a multiplier at all.
-        @inbounds for _ = 1:nsteps, m = 1:n
+        @inbounds for _ = 1:steps, m = 1:n
             bhat[m] *= step!(m)
         end
     end

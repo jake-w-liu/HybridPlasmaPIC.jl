@@ -321,6 +321,9 @@ records which capabilities have test and CI evidence, and the
 
 ### Fixed
 
+- Normalize bounded positive BigInt whistler step counts before packet
+  initialization so they use the same evolution kernel as machine integers.
+
 - Accept named collisional electrostatic configurations during MPI agreement
   and preserve the fixed EMPIC endpoint error on attempted Coulomb updates.
   Tighten internal state types and guard optional checkpoint and stage data.
