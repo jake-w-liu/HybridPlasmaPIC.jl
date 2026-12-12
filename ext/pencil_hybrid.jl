@@ -83,11 +83,14 @@ function _pencil_hybrid_physics(physics, ::Type{T}) where {T}
         HybridPlasmaPIC.TransportElectrons{T},
         HybridPlasmaPIC.ConductingElectrons{T},
         HybridPlasmaPIC.FieldAlignedConductingElectrons{T},
+        HybridPlasmaPIC.FieldAlignedFluxLimitedConductingElectrons{T},
     }
         isfinite(closure.γ) && closure.γ > one(T) ||
             throw(ArgumentError("distributed hybrid evolving pressure requires finite gamma > 1"))
         if closure isa HybridPlasmaPIC.FieldAlignedConductingElectrons
             HybridPlasmaPIC._field_aligned_conductivities(closure, T)
+        elseif closure isa HybridPlasmaPIC.FieldAlignedFluxLimitedConductingElectrons
+            HybridPlasmaPIC._electron_conductivity(closure, T)
         elseif closure isa HybridPlasmaPIC.ConductingElectrons
             isfinite(closure.κ) && HybridPlasmaPIC._stored_nonnegative(closure.κ) || throw(
                 ArgumentError("distributed hybrid conductivity must be finite and nonnegative"),
@@ -363,8 +366,9 @@ ion force. The model requires ηH/de2 equal to zero. Set
 diagonal conducting closure on the actual Cartesian pencils. Alternatively
 give `electron_conductivity_tensor` a symmetric positive-semidefinite
 (3×3) conductivity in mesh coordinates. Both options use zero scalar κ.
-`FieldAlignedConductingElectrons` instead follows the current stage magnetic
-field on the local pencil.
+`FieldAlignedConductingElectrons` follows the current stage magnetic field
+on the local pencil. `FieldAlignedFluxLimitedConductingElectrons` also bounds
+the prepared odd and real Nyquist heat-flux channels with a harmonic cap.
 All populations are mobile and use original q/m. Seed `model.fields.B` and, for
 scalar evolving electrons, `model.fields.pe`. For ideal `EvolvingCGLElectrons`,
 seed both arrays returned by `gyrotropic_electron_pressures(model)` and meet the
@@ -725,7 +729,7 @@ function _pencil_hybrid_rk4!(model, h, context)
         stage_p,
         context,
     )
-    return HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "RK final field") do
+    receipt = HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "RK final field") do
         for c = 1:3
             base = parent(B[c])
             k1, k2, k3, k4 = map(k -> parent(k[c]), rates)
@@ -742,6 +746,8 @@ function _pencil_hybrid_rk4!(model, h, context)
         _pencil_hybrid_validate_pressure(model, f)
         _pencil_pressure_quadrature(h, (stage1, stage2, stage3, stage4))
     end
+    _pencil_validate_capped_endpoint(model, _pencil_hybrid_stored_pressure(model, f), context)
+    return receipt
 end
 
 function _pencil_hybrid_predictor!(model::DistributedHybrid{T}, species, h, context) where {T}

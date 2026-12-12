@@ -1,13 +1,20 @@
 # Rank-owned scalar pressure on the same pencils and RK stages as Hall induction.
 const _PencilPressureQ = Rational{BigInt}
 include("pencil_hybrid_aligned_heat.jl")
+include("pencil_hybrid_capped_heat.jl")
 
-const _PencilConductingElectrons =
-    Union{HybridPlasmaPIC.ConductingElectrons,HybridPlasmaPIC.FieldAlignedConductingElectrons}
+const _PencilConductingElectrons = Union{
+    HybridPlasmaPIC.ConductingElectrons,
+    HybridPlasmaPIC.FieldAlignedConductingElectrons,
+    HybridPlasmaPIC.FieldAlignedFluxLimitedConductingElectrons,
+}
 _pencil_scalar_conductivity(closure::HybridPlasmaPIC.ConductingElectrons) = closure.κ
 _pencil_scalar_conductivity(closure::HybridPlasmaPIC.FieldAlignedConductingElectrons) =
     closure.κ_parallel == closure.κ_perpendicular ? closure.κ_perpendicular :
     zero(closure.κ_parallel)
+_pencil_scalar_conductivity(closure::HybridPlasmaPIC.FieldAlignedFluxLimitedConductingElectrons) =
+    zero(closure.κ_parallel)
+
 const _PencilPressureLedger = @NamedTuple{
     internal_change::_PencilPressureQ,
     compression_work::_PencilPressureQ,
@@ -52,6 +59,26 @@ const _PencilTransportHistory = @NamedTuple{
     initial_energy::_PencilPressureQ,
     last::_PencilTransportLedger,
     cumulative::_PencilTransportLedger,
+}
+
+const _PencilCappedLedger = @NamedTuple{
+    internal_change::_PencilPressureQ,
+    compression_work::_PencilPressureQ,
+    rate_work::_PencilPressureQ,
+    spatial_defect::_PencilPressureQ,
+    rk_defect::_PencilPressureQ,
+    conduction_work::_PencilPressureQ,
+    conduction_projection_removed::_PencilPressureQ,
+    pressure_rate_rounding::_PencilPressureQ,
+    joule_heating::_PencilPressureQ,
+    magnetic_joule_work::_PencilPressureQ,
+    induction_defect::_PencilPressureQ,
+    conductive_entropy::_PencilPressureQ,
+}
+const _PencilCappedHistory = @NamedTuple{
+    initial_energy::_PencilPressureQ,
+    last::_PencilCappedLedger,
+    cumulative::_PencilCappedLedger,
 }
 
 struct _PencilSpectralHeat{C,A}
@@ -246,13 +273,18 @@ function _pencil_hybrid_pressure_workspace(
 )
     field() = HybridPlasmaPIC.distributed_field(g)
     conducting = closure isa _PencilConductingElectrons
-    H = if _pencil_hybrid_separates_force(closure, η)
+    capped = closure isa HybridPlasmaPIC.FieldAlignedFluxLimitedConductingElectrons
+    H = if capped
+        _PencilCappedHistory
+    elseif _pencil_hybrid_separates_force(closure, η)
         _PencilTransportHistory
     else
         conducting ? _PencilConductingHistory : _PencilPressureHistory
     end
     stage = field()
-    directional = if closure isa HybridPlasmaPIC.FieldAlignedConductingElectrons
+    directional = if capped
+        _pencil_capped_heat(g, closure)
+    elseif closure isa HybridPlasmaPIC.FieldAlignedConductingElectrons
         _pencil_aligned_heat(g, closure)
     else
         _pencil_spectral_heat(g, heat_coefficients)
@@ -291,10 +323,22 @@ _pencil_hybrid_closure_config(c::HybridPlasmaPIC.FieldAlignedConductingElectrons
     conduction_policy = :staged_field_aligned_odd_gradient_real_nyquist_global_mean_v1,
 )
 
+_pencil_hybrid_closure_config(c::HybridPlasmaPIC.FieldAlignedFluxLimitedConductingElectrons) = (
+    gamma = c.γ,
+    κ_parallel = c.κ_parallel,
+    κ_perpendicular = c.κ_perpendicular,
+    electron_mass = c.electron_mass,
+    alpha = c.α,
+    conduction_policy = _PENCIL_CAPPED_HEAT_POLICY,
+)
+
+_pencil_active_heat(::_PencilCappedHeat) = true
 _pencil_active_heat(heat::_PencilSpectralHeat) = heat.symbol !== nothing
 _pencil_active_heat(heat::_PencilAlignedHeat) = !iszero(heat.bound)
 _pencil_heat_metadata(::Nothing) = ()
 _pencil_heat_metadata(heat::_PencilSpectralHeat) = heat.symbol === nothing ? () : (heat.symbol,)
+_pencil_heat_metadata(heat::_PencilCappedHeat) =
+    (heat.odd..., heat.quotient, heat.flux..., heat.remaining, heat.source)
 _pencil_heat_metadata(heat::_PencilAlignedHeat) = (heat.odd..., heat.temperature_modes)
 
 _pencil_pressure_metadata(work) = ()
@@ -309,7 +353,12 @@ _pencil_tensor_heat(heat::_PencilSpectralHeat) = first(heat.conductivity) isa Tu
 function _pencil_pressure_configuration(work)
     directional = _pencil_anisotropic_policy(work)
     directional === nothing && return NamedTuple()
-    if directional isa _PencilAlignedHeat
+    if directional isa _PencilCappedHeat
+        return (
+            directional_gain = deepcopy(directional.bound),
+            thermal_wave_scale = deepcopy(directional.wave_scale),
+        )
+    elseif directional isa _PencilAlignedHeat
         return (directional_gain = deepcopy(directional.bound),)
     end
     if _pencil_tensor_heat(directional)
@@ -347,6 +396,14 @@ function _pencil_hybrid_pressure_magnetic(
     return HybridPlasmaPIC._field_aligned_direction!(map(parent, B))
 end
 
+function _pencil_hybrid_pressure_magnetic(
+    ::_PencilHybridPressure,
+    B,
+    closure::HybridPlasmaPIC.FieldAlignedFluxLimitedConductingElectrons,
+)
+    return HybridPlasmaPIC._validate_field_aligned_direction(closure, map(parent, B), eltype(B[1]))
+end
+
 function _pencil_hybrid_validate_pressure(model, fields)
     w = model._pressure
     _pencil_hybrid_pressure_state(w, _pencil_hybrid_pressure_fields(w, fields))
@@ -379,6 +436,10 @@ end
 function _pencil_prepare_conduction(model, p, B, context)
     scratch = model._pressure.conduction
     scratch === nothing && return nothing
+    directional = model._pressure.directional
+    if directional isa _PencilCappedHeat
+        return _pencil_prepare_capped_conduction(model, p, B, scratch, directional, context)
+    end
     f, g = model._candidate, model.g
     comm = g.fft.comm
     pressure, density = parent(p), parent(f.n)
@@ -419,7 +480,6 @@ function _pencil_prepare_conduction(model, p, B, context)
         end
         factor
     end
-    directional = model._pressure.directional
     if directional === nothing
         SpectralOperators.laplacian!(scratch, scratch, g)
     elseif directional isa _PencilAlignedHeat
@@ -540,15 +600,21 @@ function _pencil_hybrid_coupled_rhs!(w::_PencilHybridPressure, model, outB, B, o
         projected = heat === nothing ? zero(_PencilPressureQ) : heat.projected
         removed = heat === nothing ? zero(_PencilPressureQ) : heat.removed
         thermal = (work..., volume * projected, volume * removed, volume * rate_rounding / internal)
-        return history_type === _PencilTransportHistory ?
-               (thermal..., volume * joule_work, volume * induction_defect) : thermal
+        history_type === _PencilConductingHistory && return thermal
+        transport = (thermal..., volume * joule_work, volume * induction_defect)
+        history_type === _PencilCappedHistory || return transport
+        entropy =
+            heat === nothing ? zero(_PencilPressureQ) : get(heat, :entropy, zero(_PencilPressureQ))
+        return (transport..., volume * entropy)
     end
 end
 
 _pencil_pressure_local_work(::Nothing) = nothing
 function _pencil_pressure_local_work(w::_PencilHybridPressure)
     H = _pencil_pressure_history_type(w)
-    n = H === _PencilPressureHistory ? 2 : (H === _PencilConductingHistory ? 5 : 7)
+    n = H === _PencilPressureHistory ? 2 :
+        H === _PencilConductingHistory ? 5 :
+        H === _PencilCappedHistory ? 8 : 7
     return ntuple(_ -> zero(_PencilPressureQ), n)
 end
 _pencil_pressure_add_work(::Nothing, ::Nothing) = nothing
@@ -579,7 +645,7 @@ function _pencil_global_pressure_energy(model, stored, context)
 end
 
 function _pencil_pressure_ledger(change, work, rate, heat...)
-    transport = length(heat) == 5
+    transport = length(heat) >= 5
     joule = transport ? heat[4] : zero(_PencilPressureQ)
     ledger = (
         internal_change = change,
@@ -598,11 +664,12 @@ function _pencil_pressure_ledger(change, work, rate, heat...)
             pressure_rate_rounding = rounding,
         ),
     )
-    return transport ?
-           merge(
+    transport || return ledger
+    ledger = merge(
         ledger,
         (joule_heating = joule, magnetic_joule_work = -joule, induction_defect = heat[5]),
-    ) : ledger
+    )
+    return length(heat) == 6 ? merge(ledger, (conductive_entropy = heat[6],)) : ledger
 end
 
 function _pencil_check_pressure_history(
@@ -615,7 +682,8 @@ function _pencil_check_pressure_history(
 )
     history isa history_type && isfinite(history.initial_energy) && history.initial_energy >= 0 ||
         throw(ArgumentError("distributed evolving pressure requires its exact thermal history"))
-    transport = history_type === _PencilTransportHistory
+    capped = history_type === _PencilCappedHistory
+    transport = history_type === _PencilTransportHistory || capped
     for ledger in (history.last, history.cumulative)
         heating = ledger.compression_work
         if transport
@@ -635,6 +703,11 @@ function _pencil_check_pressure_history(
                 (active || resistive || iszero(ledger.pressure_rate_rounding)) ||
                 throw(ArgumentError("distributed hybrid conduction work identity differs"))
         end
+        if capped
+            ledger.conductive_entropy >= 0 &&
+                (active || iszero(ledger.conductive_entropy)) ||
+                throw(ArgumentError("distributed capped conductive entropy is invalid"))
+        end
         step == 0 &&
             !all(iszero, ledger) &&
             throw(ArgumentError("unadvanced distributed thermal history must be zero"))
@@ -645,6 +718,9 @@ function _pencil_check_pressure_history(
     transport &&
         history.cumulative.joule_heating < history.last.joule_heating &&
         throw(ArgumentError("distributed cumulative Joule heating is smaller than its last step"))
+    capped &&
+        history.cumulative.conductive_entropy < history.last.conductive_entropy &&
+        throw(ArgumentError("distributed cumulative conductive entropy is smaller than its last step"))
     expected = history.initial_energy + history.cumulative.internal_change
     expected >= 0 && (energy === nothing || energy == expected) ||
         throw(ArgumentError("distributed stored pressure differs from its thermal history"))
@@ -678,6 +754,7 @@ function _pencil_initial_pressure_history(model, context)
     w = model._pressure
     w === nothing && return nothing
     stored = _pencil_hybrid_stored_pressure(model, model._candidate)
+    _pencil_validate_capped_endpoint(model, stored, context)
     energy = _pencil_global_pressure_energy(model, stored, context)
     return HybridPlasmaPIC._mpi_collective_stage(
         model.g.fft.comm,
@@ -741,6 +818,7 @@ end
 function _pencil_validate_saved_pressure(model, stored, history, step, context)
     w = model._pressure
     w === nothing && return nothing
+    _pencil_validate_capped_endpoint(model, stored, context)
     global_energy = _pencil_global_pressure_energy(model, stored, context)
     return HybridPlasmaPIC._mpi_collective_stage(
         model.g.fft.comm,
@@ -757,7 +835,7 @@ function _pencil_conduction_decay(model, density)
     directional = model._pressure.directional
     gain = if directional === nothing
         Q(_pencil_scalar_conductivity(closure)) * HybridPlasmaPIC._conduction_laplacian_gain(model.g)
-    elseif directional isa _PencilAlignedHeat
+    elseif directional isa Union{_PencilAlignedHeat,_PencilCappedHeat}
         directional.bound
     else
         directional.gain

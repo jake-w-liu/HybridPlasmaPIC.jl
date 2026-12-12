@@ -89,7 +89,9 @@ function _pencil_hybrid_checkpoint_config(model::DistributedHybrid, nranks, coll
         identity = merge(identity, reservoir_configuration)
     end
     anisotropic = _pencil_anisotropic_policy(model._pressure)
-    if model.physics.closure isa HybridPlasmaPIC.FieldAlignedConductingElectrons
+    if model.physics.closure isa HybridPlasmaPIC.FieldAlignedFluxLimitedConductingElectrons
+        identity = merge(identity, (schema = identity.schema + 88, base_schema = schema))
+    elseif model.physics.closure isa HybridPlasmaPIC.FieldAlignedConductingElectrons
         identity = merge(identity, (schema = identity.schema + 33, base_schema = schema))
     elseif anisotropic !== nothing
         offset = _pencil_tensor_heat(anisotropic) ? 22 : 11
@@ -197,14 +199,19 @@ function _pencil_hybrid_checkpoint_common(
         _pencil_check_cgl_history(record.electron_thermal, record.step)
     elseif base_schema >= 2
         transport = base_schema == 4
+        capped = hasproperty(expected, :conduction_policy) &&
+                 expected.conduction_policy === _PENCIL_CAPPED_HEAT_POLICY
         history_type =
+            capped ? _PencilCappedHistory :
             transport ? _PencilTransportHistory :
             (base_schema == 3 ? _PencilConductingHistory : _PencilPressureHistory)
         _pencil_check_pressure_history(
             record.electron_thermal,
             record.step;
             history_type,
-            active = if hasproperty(expected, :directional_gain)
+            active = if capped
+                !iszero(expected.κ_parallel) || !iszero(expected.κ_perpendicular)
+            elseif hasproperty(expected, :directional_gain)
                 !iszero(expected.directional_gain)
             elseif hasproperty(expected, :κ_parallel)
                 expected.κ_parallel == expected.κ_perpendicular && !iszero(expected.κ_parallel)
@@ -373,6 +380,8 @@ field, exact midpoint receipt and the global energy guard's rounding decision.
 Positive constant reservoir power uses schema 9 and binds the exact supply
 to the retained source clock and midpoint replay. A piecewise-linear power
 schedule uses schema 11.
+Harmonic field-aligned conduction adds 88, binds the prepared-flux policy
+and persists the exact conductive entropy receipt with the thermal history.
 Directional conduction binds a normalized diagonal Fourier multiplier;
 its schema adds 11 to the corresponding scalar pressure/source layout.
 PCS adds 44 to the native CIC schema, including any conduction offset.

@@ -40,6 +40,8 @@ The closure comes from the `HybridModel`:
 | `EvolvingElectrons{T}(γ)` | stored, adiabatic | 0 |
 | `TransportElectrons{T}(γ)` | stored, adiabatic plus Joule heat | ≥ 0 |
 | `ConductingElectrons{T}(γ; κ)` | stored, plus isotropic conduction | ≥ 0 |
+| `FieldAlignedConductingElectrons{T}(γ; κ_parallel, κ_perpendicular)` | stored, plus field-aligned conduction | ≥ 0 |
+| `FieldAlignedFluxLimitedConductingElectrons{T}(γ; κ_parallel, κ_perpendicular, electron_mass, alpha)` | stored, plus harmonic flux-limited conduction | ≥ 0 |
 | `EvolvingCGLElectrons{T}(minimum_B)` | stored `p⊥` and `p∥` | 0 |
 
 All closures require `ηH = de2 = 0`. `Te` and `κ` are finite and nonnegative,
@@ -255,9 +257,53 @@ qualification needs an independent oblique uniform-field decay check,
 nonuniform-field dissipation, even-grid Nyquist and zero-field admission,
 and restart and live repartition with CIC, TSC, PCS and the optional Ohmic term.
 
+## Harmonic field-aligned heat cap
+
+Use `FieldAlignedFluxLimitedConductingElectrons{T}` with constant grid-precision
+conductivities, a positive electron mass and a positive `alpha`. The cap uses
+the exact quotient `Θ = pe/n` of the current RK stage pressure and the frozen
+subcycle density. The tensor `K` uses that stage's magnetic field. With equal
+conductivities it is isotropic and admits zero magnetic field. With both
+coefficients zero the pressure equation skips conduction and its domain checks.
+
+The native Fourier transforms use the odd and real Nyquist symbols above.
+One harmonic factor scales the full tensor flux `-(K DΘ)` and all three
+completion fluxes `-K_ii N_i Θ`. For the combined classical vector `q_cl`,
+the factor is `1/(1 + |q_cl|/q_sat)`, with
+`q_sat² = alpha² pe² Θ/electron_mass`. The same scale is applied to all six
+components. The prepared vector is certified against this cap after native
+FFT input scaling. An odd component with zero Fourier symbol still counts
+toward the cap if the tensor gives it a nonzero transverse flux.
+
+The native divergence is `-Σ_i D_i q_odd,i + Σ_i N_i q_nyquist,i`. Its exact
+global mean is removed before the pressure-rate rounding, so the conductive
+heat adds zero global electron internal energy. The code evaluates
+`Σ (heat/Θ)` from this projected heat and the original stored quotients.
+Each stage requires this global bracket to be nonnegative. The pressure
+must be positive everywhere or zero everywhere. Uniform temperature produces
+zero heat, and the wholly cold state uses no reciprocal temperature.
+Unequal conductivities require nonzero magnetic field at every node,
+including uniform-temperature stages.
+
+`electron_thermal.last.conductive_entropy` and
+`electron_thermal.cumulative.conductive_entropy` report the volume-weighted
+stage bracket integrated with the accepted RK weights. The bracket measures
+the conductive source. Actual entropy differences between pressure endpoints
+also depend on advection, compression, Joule heat and time discretization.
+The strict RK4 pure-conduction bound uses the largest constant conductivity
+and the represented Fourier gains before limiting.
+
+The FFT state, six channels and thermal scratch stay rank-owned. The native
+range treatment uses global temperature centering and exact global heat
+projection. The serial solver's line-centered banded FFT has a distinct
+rounding path. Matching and changed-layout continuation bind the conductivity,
+mass, cap factor, thermal symbol convention and exact accepted ledger.
+Runtime qualification requires resolved warm modes, Nyquist and field direction
+checks, cap-active entropy checks, and restart on actual MPI ranks.
+
 ## Constant Ohmic transport
 
-For `TransportElectrons` or `ConductingElectrons` with `η ≥ 0`:
+For `TransportElectrons` or a conducting closure admitted above with `η ≥ 0`:
 
 ```text
 J       = curl(B)
@@ -332,7 +378,7 @@ rules.
 
 ## Scope
 
-Not supported: CAMCL, field-aligned or flux-limited heat transport,
-hyperresistivity, electron inertia (`ηH`, `de2`), relativistic ions, NGP,
-shape or species schedules, nonperiodic boundaries and GPUs. Recovery of
-out-of-range differentiated Ohm sources is rejected, as described above.
+Remaining scope includes CAMCL, Spitzer or other temperature-dependent
+conductivity, hyperresistivity, electron inertia (`ηH`, `de2`), relativistic
+ions, NGP, shape or species schedules, nonperiodic boundaries and GPUs.
+Out-of-range differentiated Ohm sources reject the step.

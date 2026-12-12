@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Add harmonic field-aligned heat saturation on native periodic hybrid
+  pencils. The RK stages check all six prepared flux channels together,
+  remove the global heat mean and retain conductive entropy on restart.
+
 - Add a Maxwellian weight bath for uniform kinetic electrostatic slabs.
   The source conserves the quantized number of each species, recomputes
   signed gyroaveraged charge and potential, and replays the latest particle

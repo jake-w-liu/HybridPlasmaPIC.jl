@@ -43,6 +43,11 @@ identify the configuration:
 - Stage-dependent `FieldAlignedConductingElectrons` adds 33, binds both
   conductivities and the paired odd/Nyquist policy, and reconstructs derived
   scratch on the destination layout.
+- `FieldAlignedFluxLimitedConductingElectrons` adds 88 before any PCS offset.
+  It binds the constant conductivities, electron mass, cap factor, normalized
+  thermal symbol policy and exact conductive entropy history. Restore checks
+  the global pressure domain and ledger identities. The thermal scratch is
+  allocated on the destination layout.
 - PCS adds 44 to the matching CIC schema after the conduction offset. The
   collisional wrapper records that identity as `composed_schema`.
 - Schema 10 binds the collision seed, interval, epoch and accepted count. Fixed
