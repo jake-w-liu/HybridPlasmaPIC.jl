@@ -27,7 +27,7 @@ Thermal keywords of the constructor:
 | `pe` | Initial pressure array. Fill `model.fields.pe` before `init!` to set it directly |
 | `electron_inflow_pressure` | `(left, right)` inlet pressures |
 | `electron_pressure_transport` | `nothing` for positive-pressure RK4, `:planar_donor` for singleton transverse axes, or `:multidimensional_donor` for nonnegative pressure on a resolved mixed grid |
-| `electron_conductivity` | Interior conduction. The multidimensional donor accepts constant scalar Fourier conductivity. The planar donor also accepts a hot-donor cap. The centered policy additionally accepts a D-tuple or field-aligned configuration |
+| `electron_conductivity` | Interior conduction. Both donor policies accept constant scalar Fourier conductivity with an optional hot-donor cap. The centered policy additionally accepts a D-tuple or field-aligned configuration |
 | `electron_thermal_bath` | `(left, right)` face heat policy ([Boundary heat](#boundary-heat)) |
 | `electron_temperature_relaxation` | Volumetric thermostat `(rate=ν, temperature=Θref)` |
 | `pressure_rtol`, `pressure_atol` | Controller tolerances; defaults `sqrt(eps(T))` and `0` |
@@ -289,8 +289,17 @@ rounding. Their direction-resolved energy receipts are ordered by axis,
 then column-major node order, with the periodic wrap following the last
 node along an axis. Restore replays the latest per-face amounts with the
 saved opening density. Scalar zero selects the adiabatic schema.
-Field-dependent conductivity, flux caps, and face or volumetric heat
-sources use the policies described in their respective sections.
+
+Use `electron_conductivity=(scalar=κ, electron_mass=mₑ, alpha=α)` to cap
+each internal face independently. The same hot-donor law as on the planar
+grid uses that face's area and the stage pressure and temperature of
+the node losing heat. The cap applies to the normal flux on each face.
+Equal temperatures exchange zero energy and require no root. The
+limiter only reduces the classical transfer, so the joint row bound
+still applies. Restart binds the represented cap parameters and checks
+the latest limited transfers face by face. Zero `κ` selects the adiabatic
+schema. Field-dependent conductivity and boundary or volumetric heat
+continue to use their dedicated policies.
 
 ## Thermal ledger and restart
 
@@ -342,7 +351,7 @@ The first matching schema in the table applies.
 | Evolving pressure, no conduction or face heat | 2 | 9 |
 | Isothermal | 1 | 8 |
 
-Active planar hot-donor saturation adds 256 to the selected payload
+Active donor hot-donor saturation adds 256 to the selected payload
 schema and binds its represented mass and `α`. Restore recomputes the
 cap throughout the latest accepted pressure subdivision and checks both
 directions of heat transfer. On the planar grid with insulated faces,

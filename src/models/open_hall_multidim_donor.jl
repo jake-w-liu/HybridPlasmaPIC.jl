@@ -75,22 +75,44 @@ function _open_hall_multidim_diffusion(st, graph, density)
         return value
     end
     row_loss = map(*, total_conductance, inverse_capacity, graph.volume)
+    cap = _open_hall_donor_saturation(work)
+    saturation = if cap === nothing
+        nothing
+    else
+        (; _open_hall_heat_limit(cap)..., pressure_per_energy = map(v -> gamma / v, graph.volume))
+    end
     return (
         faces = graph.faces,
         conductance = conductance,
         inverse_capacity = inverse_capacity,
         row_loss = row_loss,
+        saturation = saturation,
     )
 end
 
-function _open_hall_multidim_diffuse!(candidate, energy, diffusion, duration)
+function _open_hall_multidim_diffuse!(candidate, energy, diffusion, duration, ::Type{T}) where {T}
     temperature = map(*, energy, diffusion.inverse_capacity)
     transfers = Vector{_OpenHallQ}(undef, length(diffusion.faces))
+    saturation = diffusion.saturation
+    flux_caps = saturation === nothing ? nothing : zeros(_OpenHallQ, length(energy))
     for e in eachindex(diffusion.faces)
-        i, j, _, _ = diffusion.faces[e]
+        i, j, _, area = diffusion.faces[e]
         heat = duration * diffusion.conductance[e] * (temperature[i] - temperature[j])
-        candidate[i] -= heat
-        candidate[j] += heat
+        if !iszero(heat)
+            if saturation !== nothing
+                hot = heat > 0 ? i : j
+                # A nonzero transfer has a hot donor. Reuse its positive
+                # flux cap for other faces drawing from it in this leg.
+                if iszero(flux_caps[hot])
+                    pressure = energy[hot] * saturation.pressure_per_energy[hot]
+                    flux_caps[hot] = _open_hall_heat_cap(T, saturation, pressure, temperature[hot])
+                end
+                cap = duration * area * flux_caps[hot]
+                heat *= cap / (cap + abs(heat))
+            end
+            candidate[i] -= heat
+            candidate[j] += heat
+        end
         transfers[e] = heat
     end
     return transfers

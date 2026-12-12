@@ -179,7 +179,7 @@ function _open_hall_pressure_transport_euler(
     transfers = if graph_diffusion === nothing
         _open_hall_planar_diffuse!(candidate, energy, conductance_step, saturation, T)
     else
-        _open_hall_multidim_diffuse!(candidate, energy, graph_diffusion, h)
+        _open_hall_multidim_diffuse!(candidate, energy, graph_diffusion, h, T)
     end
     bath_heat, closing_bath = _open_hall_planar_exchange_bath!(candidate, energy, bath_energy, bath_step)
     boundary_heat = bath_heat === nothing ? z : sum(bath_heat)

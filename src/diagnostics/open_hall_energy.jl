@@ -239,7 +239,7 @@ function open_hall_diagnostics(st::OpenHallHybrid{D,T}, species = st.owners) whe
                 last = _open_hall_planar_heat_summary(receipt.last),
                 cumulative = _open_hall_planar_heat_summary(receipt.cumulative),
             )
-            saturation = _open_hall_planar_saturation(work)
+            saturation = _open_hall_donor_saturation(work)
             saturation === nothing || (conduction = merge(conduction, (; saturation)))
             return merge(result, (electron_pressure = merge(pressure, (; conduction)),))
         end

@@ -12,6 +12,9 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Apply the hot-donor free-streaming limit to each internal face in the
+  multidimensional Open Hall pressure update.
+
 - Retrace annular Raycon heating from multiple live ion populations. Account
   for absorption outside the selected receiver and replay the opening profiles.
 

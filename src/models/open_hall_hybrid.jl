@@ -273,8 +273,9 @@ struct _OpenHallPlanarConduction{T,S}
     history::Base.RefValue{Union{Nothing,_OpenHallPlanarHeatHistory}}
 end
 
-struct _OpenHallMultidimConduction{T}
+struct _OpenHallMultidimConduction{T,S}
     coefficient::T
+    saturation::S
     face_count::Int
     history::Base.RefValue{Union{Nothing,_OpenHallPlanarHeatHistory}}
 end
@@ -593,12 +594,12 @@ function _open_hall_make_conduction(
 ) where {D,T}
     coefficient === nothing && return nothing
     saturation = nothing
-    value = if planar && coefficient isa NamedTuple && haskey(coefficient, :scalar)
+    value = if (planar || donor_graph !== nothing) && coefficient isa NamedTuple && haskey(coefficient, :scalar)
         names = (:scalar, :electron_mass, :alpha)
         length(coefficient) == length(names) && all(key -> haskey(coefficient, key), names) ||
-            throw(ArgumentError("open Hall capped planar conductivity needs scalar, electron_mass and alpha"))
+            throw(ArgumentError("open Hall capped donor conductivity needs scalar, electron_mass and alpha"))
         coefficient.electron_mass isa Real && coefficient.alpha isa Real ||
-            throw(ArgumentError("open Hall planar heat cap needs real electron_mass and alpha"))
+            throw(ArgumentError("open Hall donor heat cap needs real electron_mass and alpha"))
         mass = _flux_limited_positive("electron_mass", coefficient.electron_mass, T)
         alpha = _flux_limited_positive("alpha", coefficient.alpha, T)
         saturation = (electron_mass = mass, alpha = alpha)
@@ -623,7 +624,8 @@ function _open_hall_make_conduction(
         value isa T ||
             throw(ArgumentError("open Hall multidimensional donor heat requires constant scalar conductivity"))
         return _OpenHallMultidimConduction(
-            value, length(donor_graph.faces), Ref{Union{Nothing,_OpenHallPlanarHeatHistory}}(nothing),
+            value, saturation, length(donor_graph.faces),
+            Ref{Union{Nothing,_OpenHallPlanarHeatHistory}}(nothing),
         )
     end
     if planar
@@ -654,9 +656,11 @@ _open_hall_conductive_policy(work) =
     _open_hall_aligned_conduction(work) ? :insulated_spitzer_entropy_edges_v1 :
     _open_hall_directional_conduction(work) ? :insulated_diagonal_conductivity_edges_v1 :
     :insulated_orthogonal_edges_v1
-_open_hall_planar_saturation(::Union{Nothing,_OpenHallConduction,_OpenHallMultidimConduction}) = nothing
-_open_hall_planar_saturation(work::_OpenHallPlanarConduction) = work.saturation
-_open_hall_conductive_policy(::_OpenHallMultidimConduction) = :insulated_mixed_graph_scalar_ssp43_v1
+_open_hall_donor_saturation(::Union{Nothing,_OpenHallConduction}) = nothing
+_open_hall_donor_saturation(work::_OpenHallDonorConduction) = work.saturation
+_open_hall_conductive_policy(work::_OpenHallMultidimConduction) =
+    work.saturation === nothing ? :insulated_mixed_graph_scalar_ssp43_v1 :
+    :insulated_mixed_graph_scalar_hot_donor_cap_ssp43_v1
 _open_hall_conductive_policy(work::_OpenHallPlanarConduction) =
     work.saturation === nothing ? :insulated_planar_scalar_ssp43_v1 :
     :insulated_planar_scalar_hot_donor_cap_ssp43_v1
@@ -787,8 +791,11 @@ function _open_hall_thermal_config(thermal)
                 electron_conductivity = work.coefficient,
             ),
         )
-        saturation = _open_hall_planar_saturation(work)
-        saturation === nothing || (config = merge(config, (planar_heat_flux_limit = saturation,)))
+        saturation = _open_hall_donor_saturation(work)
+        if saturation !== nothing
+            key = work isa _OpenHallPlanarConduction ? :planar_heat_flux_limit : :mixed_heat_flux_limit
+            config = merge(config, NamedTuple{(key,)}((saturation,)))
+        end
     end
     thermostat = thermal.thermostat
     if thermostat !== nothing
@@ -2111,6 +2118,7 @@ to apply a hot-donor free-streaming cap to internal planar heat transfers.
 On a resolved transverse grid, `electron_pressure_transport=:multidimensional_donor`
 advances cold pressure and magnetic induction in the same projected SSP stages.
 A constant scalar conductivity exchanges heat conservatively through the graph faces.
+The same scalar hot-donor cap applies independently to each internal face.
 Finite-capacity Robin baths can join the same SSP stages to
 exchange exact heat with either planar end node. The accepted pressure
 enters the ion kick and completed Ohm field.
@@ -3619,7 +3627,7 @@ function _open_hall_planar_geometry(st, velocity, density)
             )
         end
     end
-    cap = _open_hall_planar_saturation(conduction)
+    cap = _open_hall_donor_saturation(conduction)
     saturation = if cap === nothing
         nothing
     else
