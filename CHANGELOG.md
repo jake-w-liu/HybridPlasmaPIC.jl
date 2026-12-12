@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Project quasineutral heat onto the stage magnetic field, optionally scale
+  conductivity with temperature and limit flux using the hot donor. Restore
+  replays the latest RK4 step with its original particles and fields.
+
 - Add resident Metal electrostatic self Coulomb scattering with cell-keyed
   pairs, odd triplets, signed transfer diagnostics and device replay.
 

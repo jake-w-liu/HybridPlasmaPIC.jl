@@ -249,29 +249,83 @@ end
 
 # A positive face flux carries heat from node i to its periodic successor.
 # The difference of those fluxes is power per node, before division by dx.
-function _qni_conductive_heat!(internal_rate, pressure, density, conductivity, dx)
+function _qni_heat_face(i, j, pressure, temperature, parameters, fields, limit, ::Type{T}) where {T}
+    left, right = temperature[i], temperature[j]
+    coefficient = if parameters isa NamedTuple
+        theta = parameters.reference === nothing ? nothing : (left + right) / 2
+        _yee_aligned_heat_coefficient(parameters, fields, i, theta, T)
+    else
+        parameters
+    end
+    classical = coefficient * (left - right)
+    if limit === nothing || iszero(classical)
+        return (; coefficient, flux = classical)
+    end
+    donor = classical > 0 ? i : j
+    # Square the full dimensional cap before taking a bounded root. Neither
+    # the hot pressure nor the thermal speed needs to fit a grid scalar.
+    squared = limit * pressure[donor]^2 * temperature[donor]
+    cap = _scaled_positive_rational_root(T, squared, RoundDown)
+    flux = classical * cap / (cap + abs(classical))
+    abs(flux) < cap || error("quasineutral heat transfer exceeded the hot-donor cap")
+    return (; coefficient, flux)
+end
+
+function _qni_conductive_heat!(
+    internal_rate, pressure, density, model, edge_magnetic, dx, heat_dt, detailed,
+)
+    Q = _exact_rational
+    T = typeof(model.electron_mass)
+    conductivity = model.electron_conductivity
     temperature = map(/, pressure, density)
     all(>(0), temperature) ||
         throw(ArgumentError("quasineutral conduction requires positive electron temperature"))
-    coefficient = conductivity / dx
+    # By and Bz are the actual stage edge fields, not nodal interpolants.
+    fields = (B = ((model.guide_field,), edge_magnetic...),)
+    parameters = if conductivity isa NamedTuple
+        _yee_aligned_heat_parameters(conductivity, fields, inv(dx))
+    else
+        Q(conductivity) / dx
+    end
+    alpha = model.electron_heat_flux_limit
+    limit = alpha === nothing ? nothing : Q(alpha)^2 / Q(model.electron_mass)
+    face(i, j) = _qni_heat_face(i, j, pressure, temperature, parameters, fields, limit, T)
     count = length(temperature)
-    closing = coefficient * (temperature[end] - temperature[1])
+    closing = face(count, 1)
     incoming = closing
+    row_scale = if parameters isa NamedTuple && heat_dt !== nothing
+        heat_dt * (Q(model.adiabatic_index) - 1)
+    else
+        nothing
+    end
+    faces = if detailed && _qni_variable_heat(model)
+        (face_conductivity = similar(internal_rate), face_heat_flux = similar(internal_rate))
+    else
+        nothing
+    end
     heat = similar(internal_rate)
     entropy = zero(_QuasineutralQ)
     for i in eachindex(temperature)
         right = _cold_next(i, count)
         a, b = temperature[i], temperature[right]
         difference = a - b
-        outgoing = i == count ? closing : coefficient * difference
-        heat[i] = incoming - outgoing
+        outgoing = i == count ? closing : face(i, right)
+        if row_scale !== nothing
+            row_scale * (incoming.coefficient + outgoing.coefficient) < dx * density[i] ||
+                throw(ArgumentError("quasineutral heat exceeds the diffusion bound at node $i"))
+        end
+        if faces !== nothing
+            faces.face_conductivity[i] = dx * outgoing.coefficient
+            faces.face_heat_flux[i] = outgoing.flux
+        end
+        heat[i] = incoming.flux - outgoing.flux
         internal_rate[i] += heat[i] / dx
-        iszero(difference) || (entropy += outgoing * difference / (a * b))
+        iszero(difference) || (entropy += outgoing.flux * difference / (a * b))
         incoming = outgoing
     end
     iszero(sum(heat)) && entropy >= 0 ||
         error("exact quasineutral heat flux violates energy or entropy balance")
-    return (; nodal_heat_rate = heat, entropy_rate = entropy)
+    return (; nodal_heat_rate = heat, entropy_rate = entropy, faces)
 end
 
 function _qni_stage(model, species, magnetic, internal; rates, balance = false, heat_dt = nothing)
@@ -319,9 +373,9 @@ function _qni_stage(model, species, magnetic, internal; rates, balance = false, 
     all(n -> n > 0 && n >= floor, density) || throw(
         ArgumentError("quasineutral inertia requires positive physical ion density at every node"),
     )
-    conductivity = _qni_conducting(model) ? Q(model.electron_conductivity) : nothing
-    if conductivity !== nothing && heat_dt !== nothing
-        2 * heat_dt * conductivity * (Q(model.adiabatic_index) - 1) < dx^2 * minimum(density) ||
+    conductivity = model.electron_conductivity
+    if conductivity isa Real && _qni_conducting(model) && heat_dt !== nothing
+        2 * heat_dt * Q(conductivity) * (Q(model.adiabatic_index) - 1) < dx^2 * minimum(density) ||
             throw(
                 ArgumentError(
                     "quasineutral conduction requires 2*dt*electron_conductivity*(γ-1) < dx^2*min(density) at each stage",
@@ -412,11 +466,13 @@ function _qni_stage(model, species, magnetic, internal; rates, balance = false, 
         end
         transport
     end
-    conduction = if conductivity === nothing
+    conduction = if !_qni_conducting(model)
         nothing
     else
         other_internal_rate = dx * sum(de)
-        heat = _qni_conductive_heat!(de, pressure, density, conductivity, dx)
+        heat = _qni_conductive_heat!(
+            de, pressure, density, model, edge_magnetic, dx, heat_dt, balance,
+        )
         merge(heat, (; other_internal_rate))
     end
     joule = friction === nothing ? zero(_QuasineutralQ) : dx * sum(friction.heating)

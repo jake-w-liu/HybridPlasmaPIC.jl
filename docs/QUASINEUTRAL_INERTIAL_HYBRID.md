@@ -164,16 +164,46 @@ across the periodic seam. The heat flux acts on the electric and particle equati
 through the pressure at subsequent stages. It composes with Joule heating
 in the same internal-energy equation.
 
-Each face produces exact conductive entropy at the rate
+For field-aligned conduction, pass a named tuple such as
+`electron_conductivity=(parallel=0.4, perpendicular=0.1, magnetic_scale=0.2)`.
+The parallel value bounds the perpendicular value, and the magnetic scale
+must be positive. At each stage the face uses the same regularized
+projection as the Yee electron fluid, with the guide field and both
+transverse magnetic edge values.
+
+```text
+κ[i] = κ⊥ + (κ∥ − κ⊥) (Bscale² + Bx²) / (Bscale² + Bx² + By[i]² + Bz[i]²)
+```
+
+At zero field this gives the parallel value. Equal coefficients reduce to
+the scalar policy unless the tuple includes a positive
+`reference_temperature`. With that option, multiply the projection by
+`min(1, (Tface / reference_temperature)^(5/2))` using the arithmetic mean of
+the two stage temperatures. The square root rounds down at grid precision
+after exact binary scaling. This temperature dependence also applies when
+the two coefficients are equal.
+
+For either scalar or aligned heat, `electron_heat_flux_limit=α` with
+positive α and active conductivity replaces the classical flux H by
+`H C / (C + abs(H))`, where `C = α p_hot sqrt(T_hot / electron_mass)`.
+The hotter node supplies both pressure and temperature. Zero flux needs
+no donor. The implementation takes a scaled downward root of the squared
+cap. The signed limited flux feeds both the energy and entropy equations.
+
+Without limiting, each face produces conductive entropy at the rate
 `H[i](1/Tₑ[i+1]−1/Tₑ[i])=κ(Tₑ[i]−Tₑ[i+1])²/(dx Tₑ[i] Tₑ[i+1])`.
-At each of the four stages the exact CIC density must satisfy
-`2*dt*κ*(γ−1) < dx²*minimum(n)`. This gives a positive center weight in
+With limiting, use the actual flux in the first expression.
+At each stage the exact CIC density must satisfy
+`dt*(κ[i−1]+κ[i])*(γ−1) < dx²*n[i]` using classical face coefficients.
+For constant κ this is `2*dt*κ*(γ−1) < dx²*minimum(n)`. This gives a positive center weight in
 the forward-Euler diffusion row with frozen density. The coupled RK4
 update also checks each intermediate and final stored internal energy
 for positivity. Resolve coupled modes with the timestep as usual.
 
 `quasineutral_inertial_diagnostics(model).conduction` reports the signed
 nodal heat rates and nonnegative entropy rate at the synchronized state.
+Aligned or limited models also report `face_conductivity` before limiting
+and the signed `face_heat_flux` after limiting, oriented toward the next node.
 `quasineutral_inertial_state(model).conduction` records the exact RK4
 integrated `last_nodal_heat` and `last_entropy_production` and the
 `cumulative_entropy_production`. Positive nodal heat denotes gain.
@@ -202,6 +232,13 @@ and internal energy. Restore replays that RK4 step to check the stored
 endpoint and latest work receipts. It also verifies that cumulative
 signed work closes against cumulative Joule heating.
 
+For aligned heat, schemas 7, 8 and 9 correspond to no drag, scalar drag
+and tensor drag. Limited scalar heat uses 10–12 in the same order and
+limited aligned heat uses 13–15. These policies keep one opening state
+per accepted step, shared with tensor drag when present. Restore
+recomputes the four thermal and magnetic stages, all ion coordinates
+and velocities, Joule work, nodal heat and entropy before publication.
+
 The destination selects the schema and must match the source
 configuration. Restore verifies the global zero sum of conductive
 transfer and reconciles the signed internal-energy work and rounding
@@ -216,7 +253,10 @@ conductive heat, an even ring with uniform stationary ions, zero field and
 alternating internal-energy perturbations gives a pure diffusion mode with
 decay rate `4κ(γ−1)/(n dx²)`. The centered pressure gradient vanishes for
 this mode. Compare to classical RK4 with the represented stage rounding,
-then exercise nonuniform density and simultaneous friction. For tensor
+then exercise nonuniform density and simultaneous friction. For aligned
+heat, check zero, oblique and transverse fields, both sides of the Spitzer
+threshold, hot-side reversal at the seam and rejection of altered opening
+data or receipts in every drag mode. For tensor
 drag, compare parallel and perpendicular drifts and an oblique field
 against the projector, including rank-one rates, zero-field admission
 and rollback, and raw and archive replay. The cyclic solve uses a linear

@@ -35,12 +35,14 @@ struct _QuasineutralInertialPhase{T}
     cumulative_joule_heating::_QuasineutralQ
     conduction::Union{Nothing,_QuasineutralConduction}
     tensor_drag::Union{Nothing,_QuasineutralDragHistory{T}}
+    heat_opening::Union{Nothing,_QuasineutralDragOpening{T}}
 end
 
 """
     QuasineutralInertialHybrid(grid, species; electron_mass, guide_field=0,
                               nfloor=0, adiabatic_index=nothing,
                               collision_rates=nothing, electron_conductivity=0,
+                              electron_heat_flux_limit=nothing,
                               magnetic=nothing, internal_energy=nothing)
 
 Periodic 1D3V hybrid PIC with full electron inertia in the quasineutral,
@@ -56,17 +58,21 @@ momentum-transfer rates for one ion population. The default is all zero.
 Anisotropic drag uses the stage magnetic direction where the population
 has nonzero relative flow. Active drag pairs the electron force with CIC ion
 recoil and deposits the dissipated energy into the `adiabatic_index` thermal
-reservoir. A positive `electron_conductivity`
-adds periodic Fourier heat to the same adiabatic reservoir.
+reservoir. For Fourier heat set `electron_conductivity` to a scalar or
+`(parallel=..., perpendicular=..., magnetic_scale=...)` with an optional
+`reference_temperature` for capped Spitzer scaling. The projection uses
+the stage magnetic field on the heat face. A positive
+`electron_heat_flux_limit=α` applies a harmonic hot-donor cap.
 """
-struct QuasineutralInertialHybrid{T}
+struct QuasineutralInertialHybrid{T,K}
     g::YeeGrid{1,T}
     electron_mass::T
     guide_field::T
     nfloor::T
     adiabatic_index::Union{Nothing,T}
     collision_rates::Tuple
-    electron_conductivity::T
+    electron_conductivity::K
+    electron_heat_flux_limit::Union{Nothing,T}
     _species_binding::Tuple
     _phase::Base.RefValue{Union{Nothing,_QuasineutralInertialPhase{T}}}
     _busy::Threads.Atomic{Bool}
@@ -80,7 +86,8 @@ function QuasineutralInertialHybrid(
     nfloor::Real = 0,
     adiabatic_index::Union{Nothing,Real} = nothing,
     collision_rates::Union{Nothing,Tuple,AbstractVector} = nothing,
-    electron_conductivity::Real = 0,
+    electron_conductivity::Union{Real,NamedTuple} = 0,
+    electron_heat_flux_limit::Union{Nothing,Real} = nothing,
     magnetic = nothing,
     internal_energy = nothing,
 ) where {T}
@@ -113,10 +120,18 @@ function QuasineutralInertialHybrid(
     gamma === nothing &&
         any(_qni_collision_active, rates) &&
         throw(ArgumentError("electron-ion friction requires adiabatic electrons for Joule heat"))
-    conductivity = _yee_electron_conductivity(electron_conductivity, T)
-    gamma === nothing &&
-        !iszero(conductivity) &&
+    conductivity = _qni_conductivity(electron_conductivity, T)
+    active = !_yee_conductivity_inactive(conductivity)
+    gamma === nothing && active &&
         throw(ArgumentError("quasineutral conduction requires adiabatic electrons"))
+    saturation = if electron_heat_flux_limit === nothing
+        nothing
+    else
+        active || throw(ArgumentError("quasineutral heat flux limiting needs active conductivity"))
+        isfinite(electron_heat_flux_limit) && _stored_positive(electron_heat_flux_limit) ||
+            throw(ArgumentError("electron_heat_flux_limit must be finite and positive"))
+        _require_finite_positive_real("electron_heat_flux_limit", electron_heat_flux_limit, T)
+    end
     model = QuasineutralInertialHybrid(
         g,
         mass,
@@ -124,12 +139,24 @@ function QuasineutralInertialHybrid(
         floor,
         gamma,
         rates,
-        iszero(conductivity) ? zero(T) : conductivity,
+        conductivity,
+        saturation,
         _yee_fluid_ion_binding(species),
         Ref{Union{Nothing,_QuasineutralInertialPhase{T}}}(nothing),
         Threads.Atomic{Bool}(false),
     )
     return init!(model, species; magnetic, internal_energy)
+end
+
+function _qni_conductivity(spec, ::Type{T}) where {T}
+    value = _yee_electron_conductivity(spec, T)
+    if value isa NamedTuple && value.parallel == value.perpendicular
+        spec.parallel == spec.perpendicular ||
+            throw(ArgumentError("quasineutral heat anisotropy must be representable"))
+        # Temperature dependence survives the isotropic limit.
+        value.reference_temperature === nothing && (value = value.parallel)
+    end
+    return _yee_conductivity_inactive(value) ? zero(T) : value
 end
 
 function _qni_collision_coefficient(rate, ::Type{T}) where {T}
@@ -172,7 +199,11 @@ _qni_frictional(model::QuasineutralInertialHybrid) =
     any(_qni_collision_active, model.collision_rates)
 _qni_tensor_drag(model::QuasineutralInertialHybrid) =
     any(r -> r isa NamedTuple, model.collision_rates)
-_qni_conducting(model::QuasineutralInertialHybrid) = !iszero(model.electron_conductivity)
+_qni_conducting(model::QuasineutralInertialHybrid) =
+    !_yee_conductivity_inactive(model.electron_conductivity)
+_qni_variable_heat(model) =
+    model.electron_conductivity isa NamedTuple || model.electron_heat_flux_limit !== nothing
+_qni_heat_witness(model) = _qni_variable_heat(model) && !_qni_tensor_drag(model)
 
 _qni_zero_energy() = _QuasineutralEnergy(ntuple(_ -> zero(_QuasineutralQ), Val(4)))
 
@@ -195,12 +226,16 @@ function _qni_drag_history(model::QuasineutralInertialHybrid{T}, previous, recei
         zero_receipt = _qni_zero_drag_receipt()
         return _QuasineutralDragHistory{T}(zero_receipt, zero_receipt, nothing)
     end
-    # Advances allocate all moving coordinates and field arrays. Keep only
-    # those preceding private arrays required to reproduce the latest step.
-    phase_space = map(ps -> (x = only(ps.x), v = ps.v), previous.particles)
-    opening = _QuasineutralDragOpening{T}(phase_space, previous.magnetic, previous.internal_energy)
+    opening = _qni_opening(previous)
     cumulative = _qni_add_drag_receipt(previous.tensor_drag.cumulative, receipt)
     return _QuasineutralDragHistory{T}(receipt, cumulative, opening)
+end
+
+# Drag and state-dependent heat share one latest private opening. Advances
+# allocate fresh moving leaves and retain the immutable marker inventory.
+function _qni_opening(previous::_QuasineutralInertialPhase{T}) where {T}
+    phase_space = map(ps -> (x = only(ps.x), v = ps.v), previous.particles)
+    return _QuasineutralDragOpening{T}(phase_space, previous.magnetic, previous.internal_energy)
 end
 
 function _qni_validate_physical(
@@ -316,6 +351,7 @@ function _qni_phase(
         cumulative_joule,
         conduction,
         _qni_drag_history(model, previous, drag_receipt),
+        _qni_heat_witness(model) && previous !== nothing ? _qni_opening(previous) : nothing,
     )
 end
 
@@ -535,6 +571,9 @@ function quasineutral_inertial_state(model::QuasineutralInertialHybrid)
                 result,
                 (electron_conductivity = model.electron_conductivity, conduction = s.conduction),
             )
+            if model.electron_heat_flux_limit !== nothing
+                result = merge(result, (electron_heat_flux_limit = model.electron_heat_flux_limit,))
+            end
         end
         return deepcopy(result)
     finally
@@ -578,6 +617,9 @@ function quasineutral_inertial_diagnostics(model::QuasineutralInertialHybrid{T})
         stage.conduction === nothing && return result
         heat = stage.conduction
         conduction = (nodal_heat_rate = heat.nodal_heat_rate, entropy_rate = heat.entropy_rate)
+        if heat.faces !== nothing
+            conduction = merge(conduction, heat.faces)
+        end
         return merge(result, (; conduction))
     finally
         _cold_release(model)
