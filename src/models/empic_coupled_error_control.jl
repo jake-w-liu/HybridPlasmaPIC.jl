@@ -2032,11 +2032,18 @@ function _empic_coupled_step!(
     species::AbstractVector,
     dt::Real;
     endpoint = nothing,
+    radiation_owner = nothing,
 )
     work = es.collection
     schedule = work.schedule
     _ec_acquire(schedule)
     try
+        if radiation_owner !== nothing
+            radiation_owner isa RadiatingEMPICStepper && radiation_owner.inner === es &&
+                radiation_owner.species === species && radiation_owner.busy[] &&
+                schedule.radiation === radiation_owner.coefficients ||
+                throw(ArgumentError("coupled radiation owner or coefficient binding differs"))
+        end
         schedule.endpoint_coulomb == (endpoint !== nothing) ||
             throw(ArgumentError("advance endpoint Coulomb through its collisional owner"))
         T = eltype(es.rho_n)
@@ -2334,7 +2341,11 @@ function _empic_coupled_step!(
             _mightalias_particle_storage(array, ps) &&
                 throw(ArgumentError("coupled candidate/report aliases public particles"))
         end
-        return _ec_publish!(es, work, phase, shadow; particles = true)
+        accepted = radiation_owner === nothing ? nothing :
+                   _radiating_coupled_trial(radiation_owner, phase, stage)
+        _ec_publish!(es, work, phase, shadow; particles = true)
+        radiation_owner === nothing || _radiating_publish!(radiation_owner, accepted)
+        return es
     finally
         _ec_release(schedule)
     end

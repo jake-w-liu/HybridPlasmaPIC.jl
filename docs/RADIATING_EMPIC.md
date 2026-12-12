@@ -161,6 +161,48 @@ The sink measures the drag map only. It provides no radiation spectrum, photon
 transport, electromagnetic recoil field, or conservation certificate for a
 whole field–particle step.
 
+## Passive receiver
+
+Set `radiation_receiver=(capacity=Umax, fraction=η, cooling_power=P)` at
+construction. All three quantities are finite and nonnegative, with
+`0 ≤ η ≤ 1`. The defaults are `η=1` and `P=0`. Omit the receiver to keep
+the original mechanical ledger. The receiver starts empty.
+
+The receiver accounts for the drag transfer at macro boundaries. It has
+a stationary mount and a thermal outlet with zero net momentum. It has
+no field or particle feedback. For a completed interval with mechanical
+loss `(E,p)` and opening storage `U`, the update is
+
+```text
+R = min(U, P Δt)
+A = min(η E, Umax − (U − R))
+U′ = U − R + A
+```
+
+The mount receives `(A/E)p` when `E>0` and zero otherwise. The remaining
+energy and momentum escape. The fixed and dividing leapfrog schedules use
+the exact sum of represented fast intervals for `Δt`. Persistent and
+full-time schedules use the represented macro duration. Cooling can
+continue during an interval with no drag. A zero-duration call changes
+nothing. Rejected stages never credit or cool the receiver.
+
+`radiation_ledger(state).receiver` includes the configuration,
+`stored_energy`, and `last` and `total` accounts for `absorbed`, `escaped`
+and `released`. Stored energy plus cumulative release and escape equals
+the cumulative drag loss. This is a partition of that loss, so include
+it only once in a combined energy balance.
+
+```julia
+sample = radiation_ledger(state) do snapshot
+    (; step = snapshot.source_clock[2], heat = snapshot.radiation.receiver.stored_energy)
+end
+```
+
+The observer runs on request, after the lock is released. It receives a
+detached snapshot of the completed step. Exceptions propagate. The solver
+does not invoke the observer during a trial, roll back an accepted step
+on observer failure or retry external writes.
+
 ## Failure and restart
 
 `save_checkpoint` and `archive_run` store the relativistic collection
@@ -176,9 +218,15 @@ clock and the ledger. Pass `rng_seed` to `archive_run` for provenance.
 | 5 | `:variable_post_persistent_kick_pre_drift` | `variable_dt`, persistent events |
 | 6 | `:full_time_projected_euler_heun_radiation` | full-time controller, fixed or variable |
 
-Restore checks:
+The optional receiver adds six to the schema number. It stores the
+configuration and the opening and closing cumulative absorption and
+release. Restore checks capacity, the available incident loss and the
+latest exact cooling and absorption update. Earlier transfers cannot
+be reconstructed individually from these totals.
 
-- the same configuration, including the fixed background charge, ordered
+Restore checks the following conditions.
+
+- The same configuration, including the fixed background charge, ordered
   population counts, `q/m`, mobility and fixed or variable constructor
   policy. The nested collection checkpoint carries mobility and background
   charge in all six radiation schemas;
@@ -194,7 +242,8 @@ Restore checks:
 The saved ledger is completed history; earlier source inputs cannot be rebuilt
 from the endpoint.
 
-Source: [`src/integrators/radiating_empic.jl`](../src/integrators/radiating_empic.jl),
+See [the stepper](../src/integrators/radiating_empic.jl),
+[the receiver](../src/integrators/empic_radiation_receiver.jl) and
 [`src/io/radiating_empic_checkpoint.jl`](../src/io/radiating_empic_checkpoint.jl).
 No test file exercises `RadiatingEMPICStepper` yet; status is tracked in the
 [support matrix](OPENCODE_SUPPORT_MATRIX.md). The frozen-rate factor's error

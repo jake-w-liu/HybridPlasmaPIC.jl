@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Collect a fraction of the reduced EMPIC drag loss in a finite passive
+  receiver. Track stored heat, released heat, escaped energy and the
+  impulse to its mount. Observers receive detached completed snapshots.
+
 - Use the summed local ion trajectory current in adaptive Hall pressure,
   resistive and thermal updates. Preserve the last accepted paths and
   dyadic cadence through a pending regrid.

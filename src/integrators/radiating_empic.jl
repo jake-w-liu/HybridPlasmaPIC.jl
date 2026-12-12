@@ -43,8 +43,11 @@ function _validate_empic_radiation_ledger(ledger, count, active; dyadic = true)
     return nothing
 end
 
+include("empic_radiation_receiver.jl")
+
 """
-    RadiatingEMPICStepper(inner::EMPIC, species; dt, radiation_coefficients, variable_dt=false)
+    RadiatingEMPICStepper(inner::EMPIC, species; dt, radiation_coefficients,
+                          variable_dt=false, radiation_receiver=nothing)
 
 Compose the reduced frozen-rate radiation drag with a relativistic periodic
 spectral EMPIC collection. Supply one nonnegative coefficient `K` per species.
@@ -65,7 +68,11 @@ staggered kicks or projected Euler–Heun on the full-time collection. Fixed
 populations contribute charge only and require zero stored velocity and a zero
 radiation coefficient. A fixed uniform background may supply part of the
 charge balance. The particle, field and source values publish together. The
-ledger is a mechanical drag sink. See `docs/RADIATING_EMPIC.md` for the model,
+ledger is a mechanical drag sink. To account for a passive calorimeter, set
+`radiation_receiver=(capacity=U, fraction=η, cooling_power=P)`. The collection
+fraction defaults to one and the cooling power to zero. Cooling draws from
+opening storage before each accepted macro deposit.
+See `docs/RADIATING_EMPIC.md` for the model,
 coefficient and accounting conventions.
 """
 mutable struct RadiatingEMPICStepper{D,T,S<:EMPIC{D,T},G,SH,K<:Tuple,I<:Tuple,M<:Tuple}
@@ -83,11 +90,13 @@ mutable struct RadiatingEMPICStepper{D,T,S<:EMPIC{D,T},G,SH,K<:Tuple,I<:Tuple,M<
     const n_sub::Int
     const variable_dt::Bool
     const coefficients::K
+    const receiver::Union{Nothing,_EMPICReceiver}
     const busy::Threads.Atomic{Bool}
     initialized::Bool
     source_clock::Tuple{T,Int}
     source_phase::Union{Nothing,_EMPICRadiationPhase{T}}
     ledger::_EMPICRadiationLedger
+    receiver_history::Union{Nothing,_EMPICReceiverHistory}
 
     function RadiatingEMPICStepper(
         inner::S,
@@ -104,6 +113,7 @@ mutable struct RadiatingEMPICStepper{D,T,S<:EMPIC{D,T},G,SH,K<:Tuple,I<:Tuple,M<
         n_sub::Int,
         variable_dt::Bool,
         coefficients::K,
+        receiver::Union{Nothing,_EMPICReceiver},
     ) where {D,T,S<:EMPIC{D,T},G,SH,K<:Tuple,I<:Tuple,M<:Tuple{Vararg{Bool}}}
         return new{D,T,S,G,SH,K,I,M}(
             inner,
@@ -120,11 +130,13 @@ mutable struct RadiatingEMPICStepper{D,T,S<:EMPIC{D,T},G,SH,K<:Tuple,I<:Tuple,M<
             n_sub,
             variable_dt,
             coefficients,
+            receiver,
             Threads.Atomic{Bool}(false),
             false,
             (zero(T), 0),
             variable_dt ? _empty_empic_radiation_phase(T) : nothing,
             _empty_empic_radiation_ledger(),
+            _empty_empic_receiver(receiver),
         )
     end
 end
@@ -173,6 +185,7 @@ function RadiatingEMPICStepper(
     dt::Real,
     radiation_coefficients::Union{Tuple,Vector},
     variable_dt::Bool = false,
+    radiation_receiver = nothing,
 ) where {D,T}
     work = _radiating_empic_model(inner)
     _espic_validate_collection_type(species, inner.g)
@@ -208,6 +221,7 @@ function RadiatingEMPICStepper(
         inner.n_sub,
         variable_dt,
         K,
+        _empic_receiver(radiation_receiver),
     )
     _validate_radiating_empic_binding(st, species)
     work.schedule isa _EMPICCoupledSchedule && _ec_bind_radiation!(inner, K)
@@ -308,7 +322,7 @@ function _validate_radiating_empic_boundary(st)
     isequal(st.source_clock, (inner.time[], inner.step[])) ||
         throw(ArgumentError("radiating EMPIC source and field clocks differ"))
     if work.schedule isa _EMPICCoupledSchedule
-        return _validate_radiating_coupled_source(
+        _validate_radiating_coupled_source(
             st,
             work.schedule.phase,
             st.source_phase,
@@ -316,17 +330,21 @@ function _validate_radiating_empic_boundary(st)
             inner.step[],
             inner.last_dt[],
         )
+    else
+        event = work.schedule isa _EMPICEventSchedule ? work.schedule.phase : nothing
+        _validate_radiating_empic_source_phase(
+            st,
+            st.source_phase,
+            inner.time[],
+            inner.step[],
+            inner.last_dt[],
+            inner.last_sub_dt[],
+            event,
+            st.ledger,
+        )
     end
-    event = work.schedule isa _EMPICEventSchedule ? work.schedule.phase : nothing
-    return _validate_radiating_empic_source_phase(
-        st,
-        st.source_phase,
-        inner.time[],
-        inner.step[],
-        inner.last_dt[],
-        inner.last_sub_dt[],
-        event,
-        st.ledger,
+    return _validate_empic_receiver(
+        st, st.receiver_history, st.ledger, inner.step[], inner.last_dt[], inner.last_sub_dt[],
     )
 end
 
@@ -436,6 +454,7 @@ function init!(st::RadiatingEMPICStepper{D,T}, species::AbstractVector) where {D
     try
         _validate_radiating_empic_binding(st, species)
         ledger = _empty_empic_radiation_ledger()
+        history = _empty_empic_receiver(st.receiver)
         phase = st.variable_dt ? _empty_empic_radiation_phase(T) : nothing
         schedule = _empic_collection(st.inner).schedule
         if schedule isa _EMPICCoupledSchedule
@@ -446,6 +465,7 @@ function init!(st::RadiatingEMPICStepper{D,T}, species::AbstractVector) where {D
         st.source_clock = (zero(T), 0)
         st.source_phase = phase
         st.ledger = ledger
+        st.receiver_history = history
         st.initialized = true
         return st
     finally
@@ -588,6 +608,26 @@ function _radiating_empic_candidate!(st, work, charges, h)
     return transfer[]
 end
 
+# Prepare all exact source values while the nonlinear candidate is private.
+# The controller publishes only after the receiver and source clock agree.
+function _radiating_coupled_trial(st, phase, stage)
+    source_phase = _radiating_coupled_source_phase(st, phase)
+    ledger = phase.radiation
+    time, count = stage.time[], stage.step[]
+    full, fast = stage.last_dt[], stage.last_sub_dt[]
+    _validate_radiating_coupled_source(st, phase, source_phase, ledger, count, full)
+    history = _empic_receiver_trial(st, ledger, full, fast)
+    return (; clock = (time, count), source_phase, ledger, history)
+end
+
+function _radiating_publish!(st, accepted)
+    st.source_clock = accepted.clock
+    st.source_phase = accepted.source_phase
+    st.ledger = accepted.ledger
+    st.receiver_history = accepted.history
+    return st
+end
+
 function step!(
     st::RadiatingEMPICStepper{D,T},
     species::AbstractVector,
@@ -612,11 +652,7 @@ function step!(
             throw(ArgumentError("radiating EMPIC requires its fixed timestep"))
         work = _empic_collection(inner)
         if work.schedule isa _EMPICCoupledSchedule
-            _empic_coupled_step!(inner, st.species, h)
-            iszero(h) && return st
-            st.source_clock = (inner.time[], inner.step[])
-            st.source_phase = _radiating_coupled_source_phase(st, work.schedule.phase)
-            st.ledger = work.schedule.phase.radiation
+            _empic_coupled_step!(inner, st.species, h; radiation_owner = st)
             return st
         end
         iszero(h) && return st
@@ -643,11 +679,10 @@ function step!(
             nothing
         end
         _validate_radiating_empic_source_phase(st, phase, time, count, h, fast, event, ledger)
+        history = _empic_receiver_trial(st, ledger, h, fast)
+        accepted = (; clock = (time, count), source_phase = phase, ledger, history)
         _empic_collection_publish!(inner, work; particles = true)
-        st.source_clock = (time, count)
-        st.source_phase = phase
-        st.ledger = ledger
-        return st
+        return _radiating_publish!(st, accepted)
     finally
         st.busy[] = false
     end
@@ -658,10 +693,32 @@ function radiation_ledger(st::RadiatingEMPICStepper)
     _acquire_radiating_empic!(st)
     try
         _validate_radiating_empic_boundary(st)
-        return deepcopy(st.ledger)
+        return _radiating_ledger_snapshot(st)
     finally
         st.busy[] = false
     end
+end
+
+"""
+    radiation_ledger(observer, state::RadiatingEMPICStepper)
+
+Call `observer` with a detached snapshot of the latest completed source clock,
+phase and radiation ledger. The state lock is released before observation.
+An exception propagates to the caller and does not retry or undo a step.
+"""
+function radiation_ledger(observer, st::RadiatingEMPICStepper)
+    _acquire_radiating_empic!(st)
+    snapshot = try
+        _validate_radiating_empic_boundary(st)
+        (
+            source_clock = st.source_clock,
+            source_phase = deepcopy(st.source_phase),
+            radiation = _radiating_ledger_snapshot(st),
+        )
+    finally
+        st.busy[] = false
+    end
+    return observer(snapshot)
 end
 
 function electromagnetic_diagnostics(st::RadiatingEMPICStepper, species::AbstractVector)
@@ -670,7 +727,7 @@ function electromagnetic_diagnostics(st::RadiatingEMPICStepper, species::Abstrac
         _validate_radiating_empic_binding(st, species)
         _validate_radiating_empic_boundary(st)
         diagnostic = electromagnetic_diagnostics(st.inner, st.species)
-        source = (radiation = deepcopy(st.ledger), source_clock = st.source_clock)
+        source = (radiation = _radiating_ledger_snapshot(st), source_clock = st.source_clock)
         st.variable_dt && (source = merge(source, (source_phase = deepcopy(st.source_phase),)))
         return merge(diagnostic, source)
     finally
