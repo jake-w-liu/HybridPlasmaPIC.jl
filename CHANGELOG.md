@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Run dyadic adaptive Maxwell field steps on CUDA with resident sparse
+  level operators, a checked electric solve, field work and host-assisted
+  conservative regridding.
+
 - Couple ion orbits on generated or imported solid toroidal meshes to
   cold-electron Hall induction. Track ion work, charge-rate residuals and
   toroidal flux through RK4 and restart.

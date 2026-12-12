@@ -208,6 +208,7 @@ include("models/cuda_hybrid.jl")
 include("models/cuda_axial_open_hall.jl")
 include("models/cuda_electrostatic.jl")
 include("models/cuda_yee_em.jl")
+include("models/cuda_adaptive_maxwell.jl")
 include("models/cuda_mpi_electrostatic.jl")
 include("models/metal_electrostatic.jl")
 include("models/metal_maxwell_vacuum.jl")
@@ -686,6 +687,7 @@ export set_electrode_corners!, set_electrostatic_boundary_profiles!, set_dielect
 export AdaptiveYeeTopology,
     adaptive_yee_gradient, adaptive_yee_curl, adaptive_yee_divergence, adaptive_yee_restrict
 export AdaptiveMaxwellVacuum, AdaptiveMaxwellMultirate, adaptive_maxwell_diagnostics
+export CUDAAdaptiveMaxwellStepper, cuda_adaptive_maxwell_multirate, cuda_adaptive_maxwell_snapshot
 export AdaptiveMaxwellSourced, AdaptiveYeeCurrent, adaptive_maxwell_leaf_energy_density
 export AdaptiveYeeCoupling,
     AdaptiveYeeTrajectory, adaptive_yee_deposit_current, adaptive_yee_gather_electric
