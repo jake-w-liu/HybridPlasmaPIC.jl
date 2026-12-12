@@ -104,7 +104,7 @@ function _aep_multirate_checkpoint_populations(records, model::AdaptiveYeeEMPIC{
         push!(particles, ps)
         append!(arrays, _aep_arrays(ps))
     end
-    _aep_validate_particles(model.coupling, particles)
+    _aep_validate_particles(model.coupling, particles; wall_trace = _aep_resident_wall_trace(model))
     return particles
 end
 

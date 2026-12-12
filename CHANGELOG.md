@@ -557,6 +557,9 @@ records which capabilities have test and CI evidence, and the
 
 ### Fixed
 
+- Admit particles on a reflecting PEC face in both phases of adaptive
+  multirate EMPIC restart. Periodic coordinates still use the half-open box.
+
 - Validate Open Hall tensor links separately from grid arrays. Accumulate
   scalar and tensor heat at the actual endpoints of each link, preserving
   diagonal and periodic directions in diagnostics.

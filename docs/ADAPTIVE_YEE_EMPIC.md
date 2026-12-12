@@ -534,6 +534,8 @@ interval, and checks final fields, particle records, charge, and individual
 work receipts before publication. The raw and archive routes use the same
 replay.
 
+For all reflecting schemas, both the opening and final populations may
+lie on a PEC face. Periodic coordinates must stay in the half-open box.
 Reflecting schema 21 also binds the face budget, boundary policy and exact
 restitution coefficients. Its replay compares the grouped contacts at each
 fine interval and the exact directional wall work and impulse before
