@@ -8,7 +8,7 @@ include("collisional_es_accounting.jl")
 
 CPU composition of periodic electrostatic PIC and cell-local
 nonrelativistic [`collide_coulomb!`](@ref), for Float32/64 in D=1:3. Uses the
-generic all-mobile CIC collection, ordinary Vector particle leaves, zero
+generic all-mobile collection with NGP, CIC, TSC or PCS coupling, Vector particle leaves, zero
 background charge and `neutrality=:require`. Both normalization keywords are
 required and must resolve to the same positive value: the Poisson source
 coefficient is `weight_to_number/epsilon0` in these stored particle units.
@@ -428,7 +428,7 @@ function _collisional_espic_forward_kick!(
 ) where {D,T}
     for ps in staged
         _resize_espic_particle_workspaces!(inner, nparticles(ps))
-        gather_vector!(inner.Ep, field, ps, inner.g, CIC())
+        gather_vector!(inner.Ep, field, ps, inner.g, inner.shape)
         _collisional_espic_forward_kick!(ps, inner.Ep, h)
     end
     return nothing

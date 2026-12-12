@@ -23,8 +23,11 @@ archive_run(archive_path, composed, species; rng_seed)
 - CPU, Float32/Float64, D = 1–3, all three velocity components.
 - Ordinary `Vector` particle leaves; finite signed charges, positive masses,
   nonnegative weights. All populations are mobile.
-- The inner collection uses CIC deposition, the periodic spectral Poisson
-  solve, zero background charge and `neutrality=:require`.
+- The inner collection uses NGP, CIC (default), TSC or PCS for all gathers
+  and deposits, including both Verlet kicks. The periodic spectral Poisson
+  solve requires zero background charge and `neutrality=:require` here.
+  Collision bins stay tied to the periodic floor cell. Restart requires
+  the same particle shape in the nested electrostatic record.
 - Nearest rounding and gradual underflow are required and never changed.
 - `rng` must be an explicit `Xoshiro` or `MersenneTwister`; it is deep-copied,
   so the caller's stream is not consumed. `coulomb_log` is a scalar or a

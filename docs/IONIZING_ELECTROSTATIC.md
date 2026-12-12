@@ -2,7 +2,12 @@
 
 `IonizingElectrostaticPIC` adds electron-impact ionization, and optionally
 elastic electron–neutral scattering and electron–ion recombination, to the
-serial periodic CIC electrostatic PIC (`ElectrostaticPIC`).
+serial periodic electrostatic collection (`ElectrostaticPIC`).
+
+Use `shape=NGP()`, `CIC()` (default), `TSC()` or `PCS()` for the charged
+species. The field update, newborn back-priming and latest-batch replay use
+the same shape. Selecting a wider shape leaves reaction cell membership
+unchanged. Restart requires a matching inner electrostatic shape.
 
 Construction contract:
 
@@ -472,7 +477,7 @@ st = IonizingElectrostaticPIC(g, species;
 
 `rate` is a rate coefficient (volume per particle per time). In the common
 weight mode every charged marker must have weight `weight`. After drift and
-optional elastic scattering, ions are binned by CIC cell and electrons are
+optional elastic scattering, ions are binned by periodic floor cell and electrons are
 visited in stored order. With `N_i` unpaired ions in an electron's cell:
 
 ```text

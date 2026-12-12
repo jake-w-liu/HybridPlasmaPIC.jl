@@ -107,7 +107,7 @@ function _validate_checkpoint_state(s, st::CollisionalElectrostaticPIC{D,T}) whe
     _validate_checkpoint_state(s.inner, st.inner)
     s.inner.integrator === :espic_collection &&
         s.inner.particle_layout === :collection &&
-        s.inner.schema_version === 1 &&
+        s.inner.schema_version === _espic_collection_schema(st.inner) &&
         s.inner.initialized === true &&
         _particle_stored_zero(s.inner.n0) &&
         s.inner.neutrality === :require &&

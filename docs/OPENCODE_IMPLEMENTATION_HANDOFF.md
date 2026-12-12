@@ -337,7 +337,7 @@ CAP-007 · depends on: [P25](#p25), [P26](#p26), [P27](#p27), [P02](#p02) · own
 
 CAP-008 · depends on: [P01](#p01) · owners: `src/models/empic_collection.jl`, `src/models/full_pic.jl`, `src/io/empic_collection_checkpoint.jl`
 
-- **Now:** Ordinary, dividing and persistent species collections. [EMPIC species](EMPIC_SPECIES_IMPLEMENTATION.md)
+- **Now:** Ordinary, dividing and persistent EMPIC collections. [Periodic electrostatics](ELECTROSTATIC_SPECIES_IMPLEMENTATION.md) also supports NGP, CIC, TSC and PCS in scalar, collection, collisional and ionizing models. [EMPIC species](EMPIC_SPECIES_IMPLEMENTATION.md)
 - **Deliver:** Accept fixed, mobile and tracer rows, original q/m, all half and full phases, pending deadlines, and current, work and controller histories.
 - **Close when:** Independent corrected currents and subinterval continuity; species permutations; variable macro calls; late whole-macro undo; stale, aliased and corrupt continuation.
 

@@ -12,6 +12,11 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Periodic electrostatics accepts `shape` for scalar and collection runs,
+  including Coulomb and ionization compositions. Force gathering, charge
+  deposition and newborn priming use the same stencil. CIC retains the
+  original checkpoint layouts. Other shapes bind the stencil in schema 2.
+
 - `AdaptiveYeeHybridPIC` supports local dyadic ion steps for ideal Hall
   evolution with path-derived density. The solver shortens steps on entry
   into finer cells and records the accepted paths and durations for replay.

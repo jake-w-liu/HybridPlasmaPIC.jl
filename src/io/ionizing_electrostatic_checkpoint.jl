@@ -753,6 +753,7 @@ function _validate_ionizing_es_checkpoint(
         end
         _validate_ionizing_es_birth_phase(
             st.inner.g,
+            st.inner.shape,
             s.inner.E,
             s.inner.last_dt,
             newborns,
@@ -962,6 +963,7 @@ end
 
 function _validate_ionizing_es_birth_phase(
     g::FourierGrid{D,T},
+    shape,
     E,
     dt,
     newborns,
@@ -978,7 +980,7 @@ function _validate_ionizing_es_birth_phase(
             end
         end
         expected = ParticleSet{D,T}(ps.x, velocity, ps.weight, ps.id, ps.tag, ps.q, ps.m)
-        _prime_ionizing_es_births!(sampled, E, g, expected, dt)
+        _prime_ionizing_es_births!(sampled, E, g, expected, dt, shape)
         isequal(expected.v, ps.v) ||
             throw(ArgumentError("ionizing ES newborn velocity differs from the carried half step"))
     end

@@ -2,17 +2,22 @@
 
 `ElectrostaticPIC` accepts an ordered collection of particle populations, each
 with its own signed charge, positive mass and weights, sharing one periodic
-spectral Poisson field. It runs on CPU in Float32/Float64, in 1–3D, with CIC
-coupling. Related guides: [local Coulomb collisions](COLLISIONAL_ELECTROSTATIC.md),
+spectral Poisson field. It runs on CPU in Float32/Float64, in 1–3D, with matched
+deposition and gather. Related guides: [local Coulomb collisions](COLLISIONAL_ELECTROSTATIC.md),
 the [distributed pencil solver](DISTRIBUTED_ELECTROSTATIC_IMPLEMENTATION.md) and
 [its collisions](DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md), and
 [EM species](EMPIC_SPECIES_IMPLEMENTATION.md).
 
 ## API
 
+Choose `NGP()`, `CIC()` (default), `TSC()` or `PCS()` for `shape`. They touch
+one, two, three or four nodes per axis. Repeated terms wrap to the same
+node on short axes. The scalar `Electrostatic1D` and integer-count
+`ElectrostaticPIC` constructors accept the same keyword.
+
 ```julia
 es = ElectrostaticPIC(g, species; background_charge=0,
-                      neutrality=:require, charge_rtol=64eps(T))
+                      neutrality=:require, charge_rtol=64eps(T), shape=CIC())
 init_espic!(es, species)
 step_espic!(es, species, dt)
 poisson_E!(es)                         # refresh the field, keep the phase
@@ -27,7 +32,7 @@ d = electrostatic_diagnostics(es, species)
   `neutralizing_charge` in the diagnostics. Neither policy changes weights.
 - `es.ne` stores the electron-equivalent density `-sum(q_s n_s)`, so
   `n0 - ne` is the Poisson source. The spectral zero mode is set to zero, which
-  removes the small grid residual left by CIC rounding.
+  removes the small grid residual left by deposition rounding.
 - The integer-count electron constructor keeps its uniform neutralizing
   background and scalar behaviour.
 
@@ -62,8 +67,10 @@ total energy. Energies use the stored half-time velocities and full-time `E`;
 `velocity_time_offset` is `-last_dt/2` after stepping.
 
 `save_checkpoint` and `archive_run` write `integrator = :espic_collection`,
-`schema_version = 1`; the scalar `:espic` format remains readable, and the two
-cannot be cross-loaded. Restore validates and detaches the whole payload
+with `schema_version = 1` for CIC. Scalar CIC payloads retain the unversioned
+`:espic` or `:espic1d` layout. The other shapes use schema 2 and store the
+selected shape. Restore requires a matching solver, layout and shape.
+It validates and detaches the whole payload
 (including payloads that reference the destination's own arrays), then writes
 saved fields verbatim without a new Poisson solve.
 

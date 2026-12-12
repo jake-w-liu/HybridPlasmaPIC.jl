@@ -2,15 +2,24 @@
 # retain the normalized electron/background API; dimension-parametric collection
 # states support arbitrary kinetic charges and masses with a common leapfrog phase.
 
+const _PeriodicESShape = Union{NGP,CIC,TSC,PCS}
+
+function _espic_require_shape(shape)
+    shape isa _PeriodicESShape ||
+        throw(ArgumentError("periodic electrostatic PIC requires NGP, CIC, TSC or PCS"))
+    return nothing
+end
+
 """
-    Electrostatic1D(g, Nparticles; n0=1.0)
+    Electrostatic1D(g, Nparticles; n0=1.0, shape=CIC())
 
 State for a 1D electrostatic PIC on periodic grid `g`: electric field, electron
 number density, a per-particle gather buffer, and the immobile-ion background
 density `n0` (charge `ρ = n0 − n_e`).
 """
-struct Electrostatic1D{T,G}
+struct Electrostatic1D{T,G,S<:_PeriodicESShape}
     g::G
+    shape::S
     n0::T
     E::Vector{T}
     ne::Vector{T}
@@ -19,12 +28,16 @@ struct Electrostatic1D{T,G}
     last_dt::Base.RefValue{T}          # preceding drift interval sets the velocity half level
 end
 
-function Electrostatic1D(g::FourierGrid{1,T}, Nparticles::Integer; n0 = 1.0) where {T}
+function Electrostatic1D(
+    g::FourierGrid{1,T}, Nparticles::Integer; n0 = 1.0, shape = CIC(),
+) where {T}
+    _espic_require_shape(shape)
     n = g.n[1]
     Np = _particle_length(Nparticles)
     n0T = _require_finite_nonnegative_real("n0", n0, T)
-    Electrostatic1D{T,typeof(g)}(
+    Electrostatic1D{T,typeof(g),typeof(shape)}(
         g,
+        shape,
         n0T,
         zeros(T, n),
         zeros(T, n),
@@ -50,15 +63,16 @@ struct _ElectrostaticCollectionWork{D,T,P<:ParticleSet{D,T}}
 end
 
 """
-    ElectrostaticPIC(g, Nparticles; n0=1.0)
+    ElectrostaticPIC(g, Nparticles; n0=1.0, shape=CIC())
 
 Dimension-parametric electrostatic PIC on a periodic `FourierGrid{D}`. The state
 stores a 3-component electric field tuple over the `D`-dimensional mesh, electron
 number density, per-particle gather buffers, and an immobile ion background
 density `n0` (charge `ρ = n0 - n_e`). Components `D+1:3` of `E` are zero.
 """
-struct ElectrostaticPIC{D,T,G,W<:Union{Nothing,_ElectrostaticCollectionWork{D,T}}}
+struct ElectrostaticPIC{D,T,G,W<:Union{Nothing,_ElectrostaticCollectionWork{D,T}},S<:_PeriodicESShape}
     g::G
+    shape::S
     n0::T
     E::NTuple{3,Array{T,D}}
     ne::Array{T,D}
@@ -68,12 +82,16 @@ struct ElectrostaticPIC{D,T,G,W<:Union{Nothing,_ElectrostaticCollectionWork{D,T}
     collection::W
 end
 
-function ElectrostaticPIC(g::FourierGrid{D,T}, Nparticles::Integer; n0 = 1.0) where {D,T}
+function ElectrostaticPIC(
+    g::FourierGrid{D,T}, Nparticles::Integer; n0 = 1.0, shape = CIC(),
+) where {D,T}
+    _espic_require_shape(shape)
     1 <= D <= 3 || throw(ArgumentError("ElectrostaticPIC supports D = 1, 2, or 3"))
     Np = _particle_length(Nparticles)
     n0T = _require_finite_nonnegative_real("n0", n0, T)
-    return ElectrostaticPIC{D,T,typeof(g),Nothing}(
+    return ElectrostaticPIC{D,T,typeof(g),Nothing,typeof(shape)}(
         g,
+        shape,
         n0T,
         ntuple(_ -> zeros(T, g.n), 3),
         zeros(T, g.n),
@@ -376,7 +394,7 @@ end
 function init_espic!(es::Electrostatic1D{T}, e::ParticleSet{1,T}) where {T}
     _require_espic_electrons(e)
     _resize_espic_particle_workspaces!(es, nparticles(e))
-    density!(es.ne, e, es.g, CIC())
+    density!(es.ne, e, es.g, es.shape)
     poisson_E!(es)
     es.primed[] = false                 # re-arm the one-time priming for the next step
     es.last_dt[] = zero(T)
@@ -387,7 +405,7 @@ function init_espic!(es::ElectrostaticPIC{D,T}, e::ParticleSet{D,T}) where {D,T}
     _espic_require_scalar(es)
     _require_espic_electrons(e)
     _resize_espic_particle_workspaces!(es, nparticles(e))
-    density!(es.ne, e, es.g, CIC())
+    density!(es.ne, e, es.g, es.shape)
     poisson_E!(es)
     es.primed[] = false                 # re-arm the one-time priming for the next step
     es.last_dt[] = zero(T)
@@ -412,10 +430,10 @@ function step_espic!(es::Electrostatic1D{T}, e::ParticleSet{1,T}, dt::Real) wher
     iszero(dtT) && return es            # dt=0 no-op: do not consume the one-time priming
     _resize_espic_particle_workspaces!(es, nparticles(e))
     g = es.g
-    gather_scalar!(es.Ep, es.E, e, g, CIC())
+    gather_scalar!(es.Ep, es.E, e, g, es.shape)
     _espic_push!(e, (es.Ep,), g, dtT, es.primed[], es.last_dt[])
     es.primed[] = true
-    density!(es.ne, e, g, CIC())
+    density!(es.ne, e, g, es.shape)
     poisson_E!(es)
     es.last_dt[] = dtT
     return es
@@ -429,10 +447,10 @@ function step_espic!(es::ElectrostaticPIC{D,T}, e::ParticleSet{D,T}, dt::Real) w
     iszero(dtT) && return es            # dt=0 no-op: do not consume the one-time priming
     _resize_espic_particle_workspaces!(es, nparticles(e))
     g = es.g
-    gather_vector!(es.Ep, es.E, e, g, CIC())
+    gather_vector!(es.Ep, es.E, e, g, es.shape)
     _espic_push!(e, es.Ep, g, dtT, es.primed[], es.last_dt[])
     es.primed[] = true
-    density!(es.ne, e, g, CIC())
+    density!(es.ne, e, g, es.shape)
     poisson_E!(es)
     es.last_dt[] = dtT
     return es
@@ -551,13 +569,15 @@ _espic_require_scalar(es::ElectrostaticPIC) =
 
 """
     ElectrostaticPIC(g, species::AbstractVector; background_charge=0,
-                     neutrality=:require, charge_rtol=64eps(T))
+                     neutrality=:require, charge_rtol=64eps(T), shape=CIC())
 
 Periodic CPU electrostatic PIC for ordered `ParticleSet{D,T}` populations, with
 finite arbitrary charges, positive masses and independent writable strided storage.
 The CPU mover retains original charge and mass when their derived quotient
 overflows or underflows; deposited charge, fields and particle outputs must
 still satisfy their documented range checks.
+Use the same periodic `NGP()`, `CIC()`, `TSC()` or `PCS()` shape for charge
+and force on every population. The default is `CIC()`.
 `T` is Float32 or Float64. All populations share one electric field and one
 leapfrog time level; call `init_espic!(es, species)` before stepping.
 
@@ -594,7 +614,9 @@ function ElectrostaticPIC(
     background_charge = zero(T),
     neutrality::Symbol = :require,
     charge_rtol = 64eps(T),
+    shape = CIC(),
 ) where {D,T}
+    _espic_require_shape(shape)
     1 <= D <= 3 || throw(ArgumentError("ElectrostaticPIC supports D = 1, 2, or 3"))
     T in (Float32, Float64) ||
         throw(ArgumentError("electrostatic collections require Float32 or Float64"))
@@ -614,8 +636,9 @@ function ElectrostaticPIC(
         zeros(T, g.n),
         Ref(false),
     )
-    es = ElectrostaticPIC{D,T,typeof(g),typeof(work)}(
+    es = ElectrostaticPIC{D,T,typeof(g),typeof(work),typeof(shape)}(
         g,
+        shape,
         background,
         ntuple(_ -> zeros(T, g.n), 3),
         zeros(T, g.n),
@@ -766,7 +789,7 @@ end
 
 function _espic_collection_fields!(es, species)
     work = _espic_collection(es)
-    _charge_density_sum!(work.ne, work.density, species, es.g, CIC(); sign = -one(eltype(es.ne)))
+    _charge_density_sum!(work.ne, work.density, species, es.g, es.shape; sign = -one(eltype(es.ne)))
     all(isfinite, work.ne) ||
         throw(ArgumentError("electrostatic deposited charge exceeds numeric range"))
     _espic_poisson_E!(work.E, work.ne, es.n0, es.g)
@@ -811,7 +834,7 @@ function _espic_collection_advance_candidate!(es, species, work, dtT)
     _espic_prepare_stages!(es, species)
     for ps in work.staged
         _resize_espic_particle_workspaces!(es, nparticles(ps))
-        gather_vector!(es.Ep, es.E, ps, es.g, CIC())
+        gather_vector!(es.Ep, es.E, ps, es.g, es.shape)
         _espic_push!(ps, es.Ep, es.g, dtT, es.primed[], es.last_dt[])
     end
     _espic_collection_fields!(es, work.staged)

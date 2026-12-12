@@ -268,7 +268,9 @@ function _ionizing_es_elastic_state_valid(elastic::_IonizingESRecoilNeutral, las
 end
 
 """
-    IonizingElectrostaticPIC(g, species; neutral_inventory, cross_section, E_iz, rng,
+    IonizingElectrostaticPIC(g, species; neutral_inventory=nothing, cross_section, E_iz, rng,
+                             shape=CIC(), neutral_cell_baths=nothing,
+                             neutral_cell_bath_transport=nothing,
                              neutral_velocity=(0,0,0), neutral_streams=nothing,
                              neutral_cells=nothing,
                              neutral_cell_supply=nothing, neutral_cell_exhaust=nothing,
@@ -279,7 +281,8 @@ end
                              neutral_feed=nothing, neutral_exhaust=nothing)
 
 Periodic nonrelativistic electrostatic PIC with electron-impact ionization and a
-finite neutral reservoir. Supply `neutral_streams` as a tuple
+finite neutral reservoir. The periodic `shape` also governs newborn priming.
+Supply `neutral_streams` as a tuple
 of `(fraction=..., velocity=(...))` entries to resolve finite velocity dispersion
 with independently depleting streams. Fractions are normalized to the total
 inventory. Without streams, use the single cold bulk velocity.
@@ -623,6 +626,7 @@ function IonizingElectrostaticPIC(
     g::FourierGrid{D,T},
     species::AbstractVector;
     neutral_inventory::Union{Nothing,Real} = nothing,
+    shape = CIC(),
     cross_section,
     E_iz::Real,
     rng::Random.Xoshiro,
@@ -663,7 +667,7 @@ function IonizingElectrostaticPIC(
     end
     _ionizing_es_population_types(species, g)
     populations = Vector{_ElectrostaticHostParticle{D,T}}(species)
-    inner = ElectrostaticPIC(g, populations)
+    inner = ElectrostaticPIC(g, populations; shape)
     factors = _ionizing_es_factors(populations)
     cell_bath = _ionizing_es_cell_maxwell_setup(g, neutral_cell_baths, factors, neutral_cell_bath_transport)
     neutral = !cell_resolved ?
@@ -997,8 +1001,8 @@ function _ionizing_es_birth_tail(ps::ParticleSet{D,T}, n) where {D,T}
     )
 end
 
-function _prime_ionizing_es_births!(Ep, E, g, newborn::ParticleSet, h)
-    gather_vector!(Ep, E, newborn, g, CIC())
+function _prime_ionizing_es_births!(Ep, E, g, newborn::ParticleSet, h, shape)
+    gather_vector!(Ep, E, newborn, g, shape)
     factor = _validated_boris_factor(newborn)
     half = h / 2
     _espic_prime!(newborn, Ep, half, factor, half * _boris_native_factor(factor), Val(true))
@@ -1499,7 +1503,7 @@ function _ionizing_es_react!(
         (energy = _kinetic_energy_rational(newborns), momentum = _momentum_rational(newborns))
     _resize_espic_particle_workspaces!(es, nb)
     for newborn in newborns
-        _prime_ionizing_es_births!(es.Ep, work.E, es.g, newborn, h)
+        _prime_ionizing_es_births!(es.Ep, work.E, es.g, newborn, h, es.shape)
     end
     phase = _ionizing_es_birth_phase(newborns, phase_reference)
     return (

@@ -861,6 +861,27 @@ _espic_checkpoint_integrator(::Electrostatic1D) = :espic1d
 _espic_checkpoint_integrator(st::ElectrostaticPIC) =
     st.collection === nothing ? :espic : :espic_collection
 
+# CIC retains the original unversioned scalar and schema-1 collection records.
+# Every other shape is part of the solver identity, including in wrappers.
+_espic_collection_schema(st) = st.shape isa CIC ? 1 : 2
+_espic_shape_fields(::CIC) = (;)
+_espic_shape_fields(shape::_PeriodicESShape) = (schema_version = 2, shape = shape)
+
+function _validate_espic_checkpoint_shape(s, st)
+    if st.shape isa CIC
+        !haskey(s, :shape) ||
+            throw(ArgumentError("legacy electrostatic checkpoints have implicit CIC coupling"))
+        if st isa Electrostatic1D || st.collection === nothing
+            !haskey(s, :schema_version) ||
+                throw(ArgumentError("legacy scalar electrostatic checkpoints are unversioned"))
+        end
+    else
+        get(s, :schema_version, nothing) === 2 && get(s, :shape, nothing) === st.shape ||
+            throw(ArgumentError("electrostatic checkpoint shape differs from its destination"))
+    end
+    return nothing
+end
+
 function _validate_checkpoint_state(s, st::_ElectrostaticCheckpointStepper)
     if s isa NamedTuple && haskey(s, :particle_layout)
         st isa ElectrostaticPIC && st.collection !== nothing || throw(
@@ -874,6 +895,7 @@ function _validate_checkpoint_state(s, st::_ElectrostaticCheckpointStepper)
         st.collection !== nothing &&
         throw(ArgumentError("collection ElectrostaticPIC requires a collection checkpoint"))
     _validate_checkpoint_container(s, _ESPIC_CHECKPOINT_REQUIRED_FIELDS)
+    _validate_espic_checkpoint_shape(s, st)
     _validate_checkpoint_grid(s, st.g)
     expected = _espic_checkpoint_integrator(st)
     s.integrator === expected ||
@@ -1077,6 +1099,7 @@ function _checkpoint_state(st::_ElectrostaticCheckpointStepper, ps::ParticleSet{
         ne = st.ne,
         primed = st.primed[],
         last_dt = st.last_dt[],
+        _espic_shape_fields(st.shape)...,
     )
 end
 
@@ -1473,7 +1496,7 @@ the positive-ion validation used by collection stepping.
 including its full advanced RNG, source ledger, fixed configuration and all
 public hybrid fields. Its versioned payload requires the same Julia runtime and
 platform; the RNG seed alone does not describe a stochastic continuation.
-[`CollisionalEMPICStepper`](@ref) uses schemas 1–7 for generic EMPIC
+[`CollisionalEMPICStepper`](@ref) uses schemas 1–10 for generic EMPIC
 collections. The payload preserves the collision split, timestep, RNG and
 completed source ledger. The ready snapshot retains the velocities at their
 carried phase and the actual current from the last field advance. Persistent
@@ -1489,9 +1512,9 @@ opt-in source work, exact clock replay and the latest opening witness. Collision
 For [`Electrostatic1D`](@ref) and [`ElectrostaticPIC`](@ref), save the electron
 particles, electric field, number density, background density, and priming/timestep
 state. Collection `ElectrostaticPIC` checkpoints also store ordered arbitrary
-species, neutrality policy and charge tolerance. Scalar payloads retain their
-original schema; collection schema 1 is distinct. ES collections use CIC and one
-shared velocity half level. Background density, policy and tolerance must match
+species, neutrality policy and charge tolerance. CIC preserves the unversioned
+scalar and schema-1 collection layouts. NGP, TSC and PCS use schema 2 with
+the shape bound to the destination. ES populations share one velocity half level. Background density, policy and tolerance must match
 the destination; saved physical species values replace the destination values.
 [`EMPIC1D`](@ref) and [`EMPIC`](@ref) preserve their physics configuration,
 electric/magnetic fields, current and charge snapshots, and full/fast timestep
@@ -1778,10 +1801,11 @@ const _ESPIC_COLLECTION_CHECKPOINT_FIELDS = (
 
 function _validate_espic_collection_checkpoint(s, st::ElectrostaticPIC{D,T}) where {D,T}
     _validate_checkpoint_container(s, _ESPIC_COLLECTION_CHECKPOINT_FIELDS)
+    _validate_espic_checkpoint_shape(s, st)
     _validate_checkpoint_grid(s, st.g)
     s.integrator === :espic_collection &&
         s.particle_layout === :collection &&
-        s.schema_version === 1 ||
+        s.schema_version === _espic_collection_schema(st) ||
         throw(ArgumentError("unsupported electrostatic collection checkpoint schema"))
     work = _espic_collection(st)
     s.n0 isa T && isequal(s.n0, st.n0) ||
@@ -1822,7 +1846,7 @@ function _checkpoint_state(
     if work.initialized[]
         _espic_require_bound_species(work, species)
     end
-    return (
+    record = (
         integrator = :espic_collection,
         D = D,
         T = T,
@@ -1840,6 +1864,7 @@ function _checkpoint_state(
         last_dt = st.last_dt[],
         initialized = work.initialized[],
     )
+    return merge(record, _espic_shape_fields(st.shape))
 end
 
 function _restore_checkpoint_state!(
