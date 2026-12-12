@@ -40,6 +40,7 @@ function _open_hall_checkpoint_schema(st)
     # The existing wall, bath and donor policies occupy the low eleven bits.
     st.shape isa PCS && (shape_schema += 2048)
     st.ion_boundary === nothing || (shape_schema += 128)
+    st.ion_boundary isa _OpenHallPartialIonBoundary && (shape_schema += 4096)
     _open_hall_donor_saturation(_open_hall_conduction(st)) === nothing || (shape_schema += 256)
     if _open_hall_multidim_donor(st) !== nothing
         tensor = _open_hall_conduction(st) isa _OpenHallMultidimTensorConduction

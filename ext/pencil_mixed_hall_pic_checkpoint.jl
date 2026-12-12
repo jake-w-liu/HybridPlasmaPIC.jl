@@ -136,14 +136,15 @@ function _mixed_pic_checkpoint_config(sim::_DistributedMixedHallPIC)
         ))
     end
     if sim.ion_boundary !== nothing
-        policy = _mixed_pencil_ion_boundary(sim.ion_boundary)
+        policy = sim.ion_boundary
+        partial = policy isa HybridPlasmaPIC._OpenHallPartialIonBoundary
         base = merge(
             base,
             (
-                schema = base.schema + 1024,
+                schema = base.schema + (partial ? 5120 : 1024),
                 phase_policy = :projected_integer_fields_fixed_ion_face_boris_then_drift,
                 ion_boundary = policy,
-                ion_wall_policy = :stationary_axial_specular_exact_drift_v1,
+                ion_wall_policy = HybridPlasmaPIC._open_hall_ion_wall_policy(policy),
             ),
         )
     end
@@ -185,6 +186,35 @@ _mixed_pic_checkpoint_wire(x::Union{Tuple,NamedTuple,Vector}) = map(_mixed_pic_c
 function _mixed_pic_checkpoint_wire(x::_MixedPICCheckpointLedger)
     S = typeof(x)
     return NamedTuple{fieldnames(S)}(ntuple(i -> getfield(x, i), fieldcount(S)))
+end
+
+# The nested exchange contains BigInts. Compare numeric fields across
+# ranks, then reconstruct the typed wall rows before verifying the balance.
+function _mixed_pic_checkpoint_wire(row::HybridPlasmaPIC._OpenHallPartialIonWall)
+    return (
+        reflection = row.reflection,
+        absorbed = _mixed_pic_checkpoint_wire(row.absorbed),
+        incident_mass = row.incident_mass,
+        absolute_mass_rounding = row.absolute_mass_rounding,
+        depletions = row.depletions,
+    )
+end
+
+function _mixed_pic_partial_wall(record)
+    S = HybridPlasmaPIC._OpenHallPartialIonWall
+    _mixed_pic_checkpoint_keys(record, fieldnames(S))
+    Q = Rational{BigInt}
+    record.reflection isa HybridPlasmaPIC._OpenHallIonWall &&
+        record.incident_mass isa Q && record.absolute_mass_rounding isa Q &&
+        record.depletions isa BigInt ||
+        throw(ArgumentError("mixed Hall partial wall ledger types differ from the schema"))
+    return S(
+        record.reflection,
+        _mixed_pic_checkpoint_exchange(record.absorbed),
+        record.incident_mass,
+        record.absolute_mass_rounding,
+        record.depletions,
+    )
 end
 
 function _mixed_pic_checkpoint_ledger(::Type{S}, record) where {S<:_MixedPICCheckpointLedger}
@@ -569,9 +599,15 @@ function _mixed_pic_checkpoint_phase(record, sim, species)
         _mixed_pic_checkpoint_births(data, config, reservoir_phase, field.dt, time, step, species)
     added = births === nothing ? empty : foldl(add, births; init = empty)
     supply = add(before, added)
-    accounted = add(after, lost)
     wall = get(data, :ion_wall, nothing)
-    _mixed_pencil_validate_ion_wall(walls, wall, exits, sim.op.L[1], supply.count)
+    if walls isa HybridPlasmaPIC._OpenHallPartialIonBoundary
+        wall isa Vector && length(wall) == length(exits) ||
+            throw(ArgumentError("mixed Hall needs one partial wall row per species and face"))
+        wall = HybridPlasmaPIC._OpenHallPartialIonWall[_mixed_pic_partial_wall(row) for row in wall]
+    end
+    _mixed_pencil_validate_ion_wall(walls, wall, exits, sim.op.L[1], supply.count, species)
+    loss = _mixed_pencil_wall_loss(lost, wall)
+    accounted = add(after, loss)
     HybridPlasmaPIC._open_hall_exchange_equal(after, totals) &&
         accounted.count == supply.count &&
         accounted.mass == supply.mass &&
@@ -579,10 +615,11 @@ function _mixed_pic_checkpoint_phase(record, sim, species)
         accounted.kinetic == supply.kinetic + data.kick_energy &&
         accounted.momentum == _mixed_pencil_ion_momentum(supply.momentum, data.kick_momentum, wall) &&
         after.kinetic - before.kinetic == data.ion_energy_change &&
-        lost.kinetic == data.ion_energy_lost &&
+        loss.kinetic == data.ion_energy_lost &&
         data.kick_energy - data.kick_work == data.kick_defect ||
         throw(ArgumentError("mixed Hall checkpoint ion inventory and work do not close"))
     report = merge(data, (field = field, exits = exits, ion_before = before, ion_after = after))
+    walls === nothing || (report = merge(report, (ion_wall = wall,)))
     if births !== nothing
         supply.count <= config.max_particles ||
             throw(ArgumentError("saved pre-exit ion count exceeds its limit"))

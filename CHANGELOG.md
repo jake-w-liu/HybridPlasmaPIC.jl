@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Split incident Open Hall marker weight between absorption and specular
+  reflection on each contact. Serial and native MPI runs record the removed
+  inventory, reflected impulse, weight rounding and depletions.
+
 - Allow fixed charge rows in native collisional EMPIC with all incident
   Coulomb channels disabled. Preserve their species ordinals and bind
   mobility through both collision splits and repartition.

@@ -1,9 +1,10 @@
 # The serial and native-pencil paths use one exact ion boundary owner.
 const _mixed_pencil_ion_boundary = HybridPlasmaPIC._open_hall_ion_boundary
-const _mixed_pencil_ion_path = HybridPlasmaPIC._open_hall_ion_path
+const _mixed_pencil_ion_face_is_absorbing = HybridPlasmaPIC._open_hall_ion_face_is_absorbing
+const _mixed_pencil_apply_ion_boundary! = HybridPlasmaPIC._open_hall_apply_ion_boundary!
 const _mixed_pencil_empty_ion_wall = HybridPlasmaPIC._open_hall_empty_ion_wall
 const _mixed_pencil_ion_wall_add = HybridPlasmaPIC._open_hall_ion_wall_add
-const _mixed_pencil_note_ion_wall! = HybridPlasmaPIC._open_hall_note_ion_wall!
 const _mixed_pencil_normal_wall_impulse = HybridPlasmaPIC._open_hall_normal_wall_impulse
 const _mixed_pencil_ion_momentum = HybridPlasmaPIC._open_hall_ion_momentum
 const _mixed_pencil_validate_ion_wall = HybridPlasmaPIC._open_hall_validate_ion_wall
+const _mixed_pencil_wall_loss = HybridPlasmaPIC._open_hall_wall_loss

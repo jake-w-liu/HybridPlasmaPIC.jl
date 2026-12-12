@@ -1,7 +1,6 @@
 # Synchronous mixed-SBP/Fourier Hall family. Its numerical reservoir map is
 # deliberately separate from periodic leapfrog and reduced PerpShock methods.
 const _OpenHallQ = Rational{BigInt}
-include("../boundaries/open_hall_ion_wall.jl")
 
 "One fixed inward Maxwellian numerical reservoir at one open x face."
 struct OpenHallReservoir{T<:Union{Float32,Float64}}
@@ -79,6 +78,8 @@ function _open_hall_exchange_add(a::_OpenHallExchange, b::_OpenHallExchange, sig
         a.kinetic + sign * b.kinetic,
     )
 end
+
+include("../boundaries/open_hall_ion_wall.jl")
 
 struct _OpenHallFieldLedger
     delta_magnetic::_OpenHallQ
@@ -964,8 +965,8 @@ mutable struct OpenHallHybrid{D,T,O,M,R,C,W,K,H,S<:Union{CIC,TSC,PCS}} <: Abstra
     last_report::Union{Nothing,OpenHallStepReport{T}}
     const work::W
     const thermal::H
-    const ion_boundary::Union{Nothing,NTuple{2,Symbol}}
-    ion_wall_history::Union{Nothing,_OpenHallIonWallHistory}
+    const ion_boundary::Union{Nothing,NTuple{2,Symbol},_OpenHallPartialIonBoundary{T}}
+    ion_wall_history::Union{Nothing,_OpenHallIonWallHistory,_OpenHallPartialIonWallHistory}
     busy::Bool
 
     function OpenHallHybrid(
@@ -1004,8 +1005,8 @@ mutable struct OpenHallHybrid{D,T,O,M,R,C,W,K,H,S<:Union{CIC,TSC,PCS}} <: Abstra
             Union{Nothing,OpenHallStepReport{T}},
             W,
             H,
-            Union{Nothing,NTuple{2,Symbol}},
-            Union{Nothing,_OpenHallIonWallHistory},
+            Union{Nothing,NTuple{2,Symbol},_OpenHallPartialIonBoundary{T}},
+            Union{Nothing,_OpenHallIonWallHistory,_OpenHallPartialIonWallHistory},
             Bool,
         },
     ) where {D,T,O,M,R,C,W,K,H,S<:Union{CIC,TSC,PCS}}
@@ -1235,7 +1236,7 @@ function _open_hall_configuration(
         config = merge(
             config,
             (
-                drift = :stationary_axial_specular_exact_drift_v1,
+                drift = _open_hall_ion_wall_policy(ion_boundary),
                 event_equality = :ion_face_law_at_endpoint,
                 ion_boundary = ion_boundary,
             ),
@@ -1814,8 +1815,8 @@ function _open_hall_validate_wall_history(st, source, step, report, current, las
     walls = st.ion_boundary
     walls === nothing && return nothing
     history = source.ion_wall
-    history isa _OpenHallIonWallHistory ||
-        throw(ArgumentError("open Hall specular ions require a typed wall history"))
+    history isa _open_hall_ion_wall_history_type(walls) ||
+        throw(ArgumentError("open Hall reflecting ions require the configured wall history"))
     _mixed_noalias(_open_hall_ion_wall_arrays(history), "open Hall ion wall history")
     _open_hall_finite_scalars(history.opening_momentum)
 
@@ -1824,22 +1825,27 @@ function _open_hall_validate_wall_history(st, source, step, report, current, las
     last_supply <= maximum_particles ||
         throw(ArgumentError("open Hall last wall supply exceeds its fixed particle limit"))
     extent = st.op.L[1]
-    _open_hall_validate_ion_wall(walls, history.last, source.last_exits, extent, last_supply)
+    scalars = st._species_scalars
+    _open_hall_validate_ion_wall(walls, history.last, source.last_exits, extent, last_supply, scalars)
     _open_hall_validate_ion_wall(
-        walls, history.cumulative, source.exits, extent, BigInt(step) * maximum_particles,
+        walls, history.cumulative, source.exits, extent, BigInt(step) * maximum_particles, scalars,
     )
     previous = map((total, last) -> _open_hall_ion_wall_add(total, last, -1),
                    history.cumulative, history.last)
+    previous_exits = walls isa _OpenHallPartialIonBoundary ?
+                     map((total, last) -> _open_hall_exchange_add(total, last, -1), source.exits, source.last_exits) :
+                     source.exits
     _open_hall_validate_ion_wall(
-        walls, previous, source.exits, extent, BigInt(max(step - 1, 0)) * maximum_particles,
+        walls, previous, previous_exits, extent, BigInt(max(step - 1, 0)) * maximum_particles, scalars,
     )
 
     if iszero(step)
         history.opening_momentum == current.momentum ||
             throw(ArgumentError("unstepped open Hall wall history differs from the seed momentum"))
     else
+        last_loss = _open_hall_wall_loss(last_exits, history.last)
         supplied = map((p, b, e) -> p + b - e,
-                       history.opening_momentum, last_births.momentum, last_exits.momentum)
+                       history.opening_momentum, last_births.momentum, last_loss.momentum)
         expected = _open_hall_ion_momentum(supplied, report.kick_momentum, history.last)
         current.momentum == expected ||
             throw(ArgumentError("open Hall latest ion momentum does not close with its wall impulse"))
@@ -1973,23 +1979,29 @@ function _open_hall_source_values(
         last_births.count == 0 && last_exits.count == 0 ||
             throw(ArgumentError("unstepped open Hall cannot carry last-step events"))
     else
-        report isa OpenHallStepReport{T} &&
-            report.births == last_births.count &&
+        report isa OpenHallStepReport{T} ||
+            throw(ArgumentError("open Hall advanced source history requires its completed step report"))
+    end
+    current = _open_hall_particle_totals(species)
+    cumulative = source.cumulative
+    wall = _open_hall_validate_wall_history(st, source, step, report, current, last_births, last_exits)
+    if step > 0
+        last_wall = st.ion_boundary === nothing ? nothing : source.ion_wall.last
+        last_loss = _open_hall_wall_loss(last_exits, last_wall)
+        report.births == last_births.count &&
             report.exits == last_exits.count &&
-            report.event_energy == last_births.kinetic - last_exits.kinetic || throw(
+            report.event_energy == last_births.kinetic - last_loss.kinetic || throw(
             ArgumentError("open Hall last per-face events differ from the completed scalar report"),
         )
     end
-    current = _open_hall_particle_totals(species)
-    expected = _open_hall_exchange_add(_open_hall_exchange_add(initial, births), exits, -1)
-    cumulative = source.cumulative
-    wall = _open_hall_validate_wall_history(st, source, step, report, current, last_births, last_exits)
+    loss = _open_hall_wall_loss(exits, wall)
+    expected = _open_hall_exchange_add(_open_hall_exchange_add(initial, births), loss, -1)
     current.count == expected.count &&
         current.mass == expected.mass &&
         current.charge == expected.charge &&
         current.momentum == _open_hall_ion_momentum(expected.momentum, cumulative.kick_momentum, wall) &&
         current.kinetic == expected.kinetic + cumulative.kick_energy &&
-        cumulative.event_energy == births.kinetic - exits.kinetic ||
+        cumulative.event_energy == births.kinetic - loss.kinetic ||
         throw(ArgumentError("open Hall retained-record/source/kick ledger identities differ"))
     _open_hall_field_ledger_valid(cumulative.field)
     cumulative.electron_enthalpy[1] <= cumulative.electron_enthalpy[2] &&
@@ -2135,15 +2147,16 @@ end
 """
     OpenHallHybrid(op, physics, species, sources; rng, max_levels, max_births,
         max_particles, max_draws, targets, sat_speeds, shape=CIC(), B=nothing, pe=nothing,
-        ion_boundary=(:absorbing, :absorbing),
+        ion_boundary=(:absorbing, :absorbing), max_ion_wall_contacts=4096,
         electron_inflow_pressure=nothing, electron_conductivity=nothing,
         electron_thermal_bath=nothing, electron_temperature_relaxation=nothing, ...)
 
 CPU D2/3 positive-ion synchronous Hall numerical reservoir model. The default
 CIC, TSC and PCS fold the normal stencil on the endpoint nodes.
-`ion_boundary` independently selects `:absorbing` or `:specular` for each
-x face. A stationary specular ion wall requires zero represented injection
-on its face. Magnetic and electron thermal conditions remain independent.
+`ion_boundary` independently selects `:absorbing`, `:specular` or a partial
+absorption fraction for each x face. A reflecting face requires zero
+represented injection. The contact limit bounds repeated partial trajectories.
+Magnetic and electron thermal conditions have independent settings.
 Isothermal electrons are the default closure. With `EvolvingElectrons`, seed
 positive stored pressure and supply both electron inlet pressures for the
 default RK pressure policy. With `electron_pressure_transport=:planar_donor`,
@@ -2210,6 +2223,7 @@ function OpenHallHybrid(
     sat_speeds = (zero(T), zero(T)),
     shape::ShapeFunction = CIC(),
     ion_boundary = (:absorbing, :absorbing),
+    max_ion_wall_contacts = _OPEN_HALL_DEFAULT_PARTIAL_CONTACT_LIMIT,
     B = nothing,
     pe = nothing,
     electron_inflow_pressure = nothing,
@@ -2279,13 +2293,13 @@ function OpenHallHybrid(
         throw(ArgumentError("open Hall initial population exceeds max_particles"))
     records = NTuple{2,OpenHallReservoir{T}}[pair for pair in sources]
     fluxes = NTuple{2,T}[map(_open_hall_source, pair) for pair in records]
-    walls = _open_hall_ion_boundary(ion_boundary)
+    walls = _open_hall_ion_boundary(ion_boundary, T, max_ion_wall_contacts)
     if walls !== nothing
         area = prod(_exact_rational, Base.tail(op.L))
         for (record, flux) in zip(records, fluxes), side in 1:2
-            walls[side] === :absorbing ||
+            _open_hall_ion_face_is_absorbing(walls, side) ||
                 iszero(_open_hall_birth_rate(record[side], flux[side], area)) ||
-                throw(ArgumentError("open Hall specular ion face requires zero injector rate"))
+                throw(ArgumentError("open Hall reflecting ion face requires zero injector rate"))
         end
     end
     rng isa Union{Random.Xoshiro,Random.MersenneTwister} ||
@@ -4081,7 +4095,7 @@ function init!(st::OpenHallHybrid{D,T}, species = st.owners) where {D,T}
         )
         if st.ion_boundary !== nothing
             total = foldl(_open_hall_exchange_add, initial; init = _OpenHallExchange())
-            wall = _OpenHallIonWallHistory(
+            wall = _open_hall_ion_wall_history_type(st.ion_boundary)(
                 _open_hall_empty_ion_wall(st.ion_boundary, 2ns),
                 _open_hall_empty_ion_wall(st.ion_boundary, 2ns),
                 total.momentum,
@@ -4307,7 +4321,7 @@ function step!(st::OpenHallHybrid{D,T}, species::AbstractVector, dt::Real) where
             cumulative = cumulative,
         )
         if st.ion_boundary !== nothing
-            wall = _OpenHallIonWallHistory(
+            wall = _open_hall_ion_wall_history_type(st.ion_boundary)(
                 transport.ion_wall,
                 _open_hall_ion_wall_add(st.ion_wall_history.cumulative, transport.ion_wall),
                 transport.old_totals.momentum,

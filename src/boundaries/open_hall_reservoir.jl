@@ -48,7 +48,10 @@ end
 function _open_hall_event(ps, weight, velocity)
     Q = _exact_rational
     mass, charge = Q(ps.m) * Q(weight), Q(ps.q) * Q(weight)
-    v = map(Q, velocity)
+    return _open_hall_event_exact(mass, charge, map(Q, velocity))
+end
+
+function _open_hall_event_exact(mass, charge, v)
     return _OpenHallExchange(
         BigInt(1),
         mass,
@@ -201,11 +204,9 @@ function _open_hall_transport!(st::OpenHallHybrid{D,T}, h, plan) where {D,T}
         for p = 1:n
             velocity = ntuple(c -> candidate.v[c][p], 3)
             position = ntuple(d -> candidate.x[d][p], D)
-            result = _open_hall_ion_path(position, velocity, duration, st.op.L, walls)
-            if ion_wall !== nothing && haskey(result, :contacts)
-                momentum = m * Q(candidate.weight[p]) * Q(velocity[1])
-                _open_hall_note_ion_wall!(ion_wall, s, momentum, result)
-            end
+            result = _open_hall_apply_ion_boundary!(
+                ion_wall, s, ps, position, velocity, candidate.weight[p], duration, st.op.L, walls,
+            )
             if result.face == 0
                 retained += 1
                 _open_hall_put_particle!(
@@ -213,7 +214,7 @@ function _open_hall_transport!(st::OpenHallHybrid{D,T}, h, plan) where {D,T}
                     retained,
                     result.position,
                     result.velocity,
-                    candidate.weight[p],
+                    result.weight,
                     candidate.id[p],
                     candidate.tag[p],
                 )
@@ -221,7 +222,7 @@ function _open_hall_transport!(st::OpenHallHybrid{D,T}, h, plan) where {D,T}
                 i = 2(s - 1) + result.face
                 exited[i] = _open_hall_exchange_add(
                     exited[i],
-                    _open_hall_event(ps, candidate.weight[p], result.velocity),
+                    _open_hall_event(ps, result.weight, result.velocity),
                 )
             end
         end
@@ -237,8 +238,9 @@ function _open_hall_transport!(st::OpenHallHybrid{D,T}, h, plan) where {D,T}
                 event = _open_hall_event(ps, source.weight, velocity)
                 born[i] = _open_hall_exchange_add(born[i], event)
                 age = duration * Q(age_draw)
-                result = _open_hall_ion_path(position, velocity, age, st.op.L, walls)
-                _open_hall_note_ion_wall!(ion_wall, s, event.momentum[1], result)
+                result = _open_hall_apply_ion_boundary!(
+                    ion_wall, s, ps, position, velocity, source.weight, age, st.op.L, walls,
+                )
                 if result.face == 0
                     retained += 1
                     _open_hall_put_particle!(
@@ -246,14 +248,14 @@ function _open_hall_transport!(st::OpenHallHybrid{D,T}, h, plan) where {D,T}
                         retained,
                         result.position,
                         result.velocity,
-                        source.weight,
+                        result.weight,
                         id,
                         source.tag,
                     )
                 else
                     out = 2(s - 1) + result.face
-                    escape = result.velocity === velocity ? event :
-                             _open_hall_event(ps, source.weight, result.velocity)
+                    escape = result.velocity === velocity && result.weight === source.weight ? event :
+                             _open_hall_event(ps, result.weight, result.velocity)
                     exited[out] = _open_hall_exchange_add(exited[out], escape)
                 end
             end
@@ -270,8 +272,11 @@ function _open_hall_transport!(st::OpenHallHybrid{D,T}, h, plan) where {D,T}
     before, after = _open_hall_particle_totals(st.owners), _open_hall_particle_totals(prepared)
     births = foldl(_open_hall_exchange_add, born; init = _OpenHallExchange())
     exits = foldl(_open_hall_exchange_add, exited; init = _OpenHallExchange())
-    _open_hall_validate_ion_wall(walls, ion_wall, exited, st.op.L[1], before.count + births.count)
-    expected = _open_hall_exchange_add(_open_hall_exchange_add(before, births), exits, -1)
+    _open_hall_validate_ion_wall(
+        walls, ion_wall, exited, st.op.L[1], before.count + births.count, st._species_scalars,
+    )
+    loss = _open_hall_wall_loss(exits, ion_wall)
+    expected = _open_hall_exchange_add(_open_hall_exchange_add(before, births), loss, -1)
     after.count == expected.count &&
         after.mass == expected.mass &&
         after.charge == expected.charge &&
@@ -287,7 +292,7 @@ function _open_hall_transport!(st::OpenHallHybrid{D,T}, h, plan) where {D,T}
         kick_work = kick_work,
         kick_momentum = kick_momentum,
         ion_wall = ion_wall,
-        event_energy = births.kinetic - exits.kinetic,
+        event_energy = births.kinetic - loss.kinetic,
         draws = draws.used,
         births = Int(births.count),
         exits = Int(exits.count),

@@ -164,8 +164,8 @@ function _mixed_pencil_reservoir_configuration(
         if ion_boundary !== nothing
             for (slot, flux) in enumerate(rates)
                 side = isodd(slot) ? 1 : 2
-                ion_boundary[side] === :absorbing || iszero(flux) ||
-                    throw(ArgumentError("mixed Hall specular ion face requires zero injector rate"))
+                _mixed_pencil_ion_face_is_absorbing(ion_boundary, side) || iszero(flux) ||
+                    throw(ArgumentError("mixed Hall reflecting ion face requires zero injector rate"))
             end
         end
         profiles = _mixed_pencil_flux_profiles(source_flux_profiles, ns)
@@ -428,8 +428,9 @@ function _mixed_pencil_reservoir_births(
                 else
                     _mixed_pencil_flux_birth_age(profile, window, sampled.age_draw, duration)
                 end
-                path = _mixed_pencil_ion_path(sampled.position, velocity, age, op.L, walls)
-                _mixed_pencil_note_ion_wall!(ion_wall, s, receipt.momentum[1], path)
+                path = _mixed_pencil_apply_ion_boundary!(
+                    ion_wall, s, ps, sampled.position, velocity, source.weight, age, op.L, walls,
+                )
                 if path.face == 0
                     n += 1
                     HybridPlasmaPIC._open_hall_put_particle!(
@@ -437,14 +438,14 @@ function _mixed_pencil_reservoir_births(
                         n,
                         path.position,
                         path.velocity,
-                        source.weight,
+                        path.weight,
                         id,
                         source.tag,
                     )
                 else
                     out = 2(s - 1) + path.face
-                    escape = path.velocity === velocity ? receipt :
-                             event(ps, source.weight, path.velocity)
+                    escape = path.velocity === velocity && path.weight === source.weight ? receipt :
+                             event(ps, path.weight, path.velocity)
                     exited[out] = add(exited[out], escape)
                 end
             end
@@ -490,11 +491,14 @@ function _mixed_pencil_reservoir_inject(config, plan, retained, h, op, walls)
     validate = HybridPlasmaPIC._open_hall_exchange_valid
     foreach(validate, receipt.born)
     foreach(validate, receipt.exited)
-    _mixed_pencil_validate_ion_wall(walls, receipt.ion_wall, receipt.exited, op.L[1], plan.total)
+    scalars = walls isa HybridPlasmaPIC._OpenHallPartialIonBoundary ?
+              map(ps -> (ps.q, ps.m), particles) : nothing
+    _mixed_pencil_validate_ion_wall(walls, receipt.ion_wall, receipt.exited, op.L[1], plan.total, scalars)
     for s in eachindex(config.namespaces)
         born = add_event(receipt.born[2s-1], receipt.born[2s])
         exited = add_event(receipt.exited[2s-1], receipt.exited[2s])
-        inventory = add_event(born, exited, -1)
+        loss = _mixed_pencil_wall_loss(exited, receipt.ion_wall, (2s-1, 2s))
+        inventory = add_event(born, loss, -1)
         momentum = inventory.momentum
         normal_wall_impulse = _mixed_pencil_normal_wall_impulse(receipt.ion_wall, s)
         momentum = Base.setindex(momentum, momentum[1] - normal_wall_impulse, 1)

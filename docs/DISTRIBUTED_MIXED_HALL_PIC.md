@@ -2,8 +2,9 @@
 
 `distributed_mixed_hall_pic` advances a D2 or D3 hybrid PIC state on CPU MPI
 pencils. Each rank stores complete SBP x lines for one transverse tile and the
-ions in that tile. Each x face can absorb outgoing ions or reflect them
-specularly. Absorbing faces can inject Maxwellian ion fluxes. Transverse
+ions in that tile. Each x face can absorb outgoing ions, reflect them
+specularly or absorb a fraction of their weight. Fully absorbing faces
+can inject Maxwellian ion fluxes. Transverse
 motion is periodic and may cross any number of pencil boundaries. The field advance and boundary laws are those of the
 [fixed-moment operators](DISTRIBUTED_MIXED_HALL_OPERATORS.md); the serial
 counterpart is [open Hall PIC](OPEN_HALL_HYBRID.md).
@@ -46,8 +47,9 @@ Keywords:
   [fixed-moment API](DISTRIBUTED_MIXED_HALL_OPERATORS.md#coupled-scalar-electron-pressure).
 - `electron_temperature_relaxation` sets a volumetric thermostat for
   evolving electrons.
-- `ion_boundary` selects `:absorbing` or `:specular` separately on the low
-  and high x faces. Both default to `:absorbing`.
+- `ion_boundary` selects `:absorbing`, `:specular` or an absorption
+  fraction separately on the low and high x faces. Both default to
+  `:absorbing`. `max_ion_wall_contacts` bounds fractional trajectories.
 - `sources`, `reservoir_seed`, `namespaces`, `max_births`, `max_particles`,
   `max_draws`, `source_flux_profiles`: ion injection (below).
 - `max_levels`, `field_rtol`, `field_atol`, `pressure_rtol`,
@@ -97,6 +99,16 @@ The velocity flip has zero rounding and the stationary wall does zero work.
 Absorbing exits carry their actual outgoing velocity and energy in
 `report.exits`. The global balance adds birth and kick momentum and
 subtracts wall impulse before comparing with retained plus exiting momentum.
+
+Fractional faces use the same deterministic represented weight split and
+contact order as [serial Open Hall](OPEN_HALL_HYBRID.md#stationary-ion-walls).
+The rank tracing a trajectory records each contact before migration. The
+global exact sum closes mass, charge, all three momentum components and
+kinetic energy. `report.ion_energy_lost` includes partial removal and
+whole exits, while `report.exits` counts whole records. Fractional and
+specular faces require zero represented injection, also with a flux
+profile. A contact-limit rejection leaves the prior distributed state
+and source phase intact.
 
 ### Affine electron heat flux
 
@@ -335,15 +347,17 @@ numbers:
 | +512 | volumetric temperature relaxation with global profile and exact cumulative work |
 | +1024 | active specular ion wall with a bound face policy and exact latest wall receipt |
 | +2048 | PCS version of the corresponding CIC layout |
+| +4096 in addition to +1024 | partial ion absorption with bound fractions and contact limit |
 
 The destination's controls select its exact schema. Restore checks the face
 carries and birth counts against the exact integrated flux, global ID
 uniqueness, the controller level and gates, the affine heat quadrature,
 and the opening and closing finite bath energies derived from face work.
 With a thermostat it also checks the profile, its interval bound,
-and the latest and cumulative signed work. For specular ions the parser
+and the latest and cumulative signed work. For reflecting ions the parser
 checks the declared face law, contact and rounding bounds, and exact
-momentum closure with the signed wall impulse. A repartitioned destination
+inventory and work closure including the signed wall impulse and partial
+absorption. A repartitioned destination
 retains this global receipt and uses its new logical ranges for any
 thermostat profile. Restore reads B and evolved pressure, rebuilds
 the moments, Ohm E, J and isothermal pressure, then checks the ion inventory,

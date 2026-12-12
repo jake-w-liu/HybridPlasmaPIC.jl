@@ -36,8 +36,9 @@ model = OpenHallHybrid(op, physics, species, sources;
 - `sources[s] = (left, right)`: a pair of `OpenHallReservoir{T}` records. Each
   binds density, inward normal drift and spread, two tangential drifts and
   spreads, a positive macro weight and a `UInt32` tag.
-- `ion_boundary` selects `:absorbing` or `:specular` independently for
-  the two ion faces. Use zero represented source flux on specular faces.
+- `ion_boundary` selects `:absorbing`, `:specular` or an absorption
+  fraction independently for the two ion faces. Reflecting faces require
+  zero represented source flux.
 - `targets`: two constant tangential B targets; `sat_speeds`: nonnegative SAT
   face coefficients. The default B seed is the exact convex interpolation
   between the targets with Bx = 0. A supplied `B` is copied and must pass the
@@ -98,7 +99,7 @@ Moments divide the exact shape-weighted charge and momentum by
 `H[ix] * prod(dx_transverse)`. Every node needs finite n, momentum and ui and
 `n >= nfloor`; there is no clipping.
 
-## Stationary specular ion walls
+## Stationary ion walls
 
 Set `ion_boundary=(:specular, :absorbing)` for a reflecting left wall and an
 absorbing right outlet. Specular reflection reverses only the normal ion
@@ -122,6 +123,26 @@ also include the number of contacts and signed and absolute normal
 position rounding, attributed to the final reflecting face of each
 retained reflected particle. Outlet events stay in the separate exit
 ledger and the stationary wall does zero kinetic work.
+
+Set `ion_boundary=(0.25, :absorbing)` to absorb one quarter of the
+incoming marker weight at each left contact. Numeric zero and one select
+the specular and fully absorbing laws. A partial contact rounds the
+surviving weight once to grid precision, reflects its normal velocity
+and retains the same marker ID and tag. The represented difference in
+weight carries the incident charge, kinetic energy, and signed normal
+and tangential momentum into the wall. Reflection transfers only normal
+impulse. If the positive remainder rounds to zero, the full incident
+record leaves as an exit. Contact order applies to both old and newborn
+particles. The partial law uses no random draws.
+
+`max_ion_wall_contacts` bounds the reflections and depletions on each
+trajectory when a fractional face is active. Exceeding it rejects the
+interval before particles, fields, clock or RNG state are published.
+The partial wall rows expose `reflection`, `absorbed`, `incident_mass`,
+`absolute_mass_rounding` and `depletions`. The absorbed receipt counts
+nonzero weight losses on surviving records. The separate exit count
+counts whole records, including depletions. The signed external energy
+term subtracts both classes of kinetic loss from birth energy.
 
 ## Field controller, work and limits
 
@@ -192,8 +213,10 @@ policy offsets. Cubic deposition, gather and restart await qualification.
 
 When policies combine, a finite-capacity bath takes precedence, followed by
 flux-limited conduction, relaxing Robin, affine heat, aligned conduction,
-directional conduction, and a constant bath. A specular ion face adds
+directional conduction, and a constant bath. A reflecting ion face adds
 128 to the selected payload schema and binds the pair of ion face laws.
+A partial face adds a further 4096 and binds the represented fractions,
+contact limit and exact absorption and reflection receipts.
 An active planar hot-donor heat cap adds 256 and binds its represented
 electron mass and saturation coefficient.
 
