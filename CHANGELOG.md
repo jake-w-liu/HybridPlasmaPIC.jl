@@ -192,7 +192,9 @@ records which capabilities have test and CI evidence, and the
   optional per-cell residence sink uses an exact accepted schedule clock and
   separately reports removed mass, momentum and lab energy (41–44). A
   scheduled per-cell feed makes fresh stock available before ionization and
-  records the added moments independently (45–48).
+  records the added moments independently (45–48). For a common drift,
+  `neutral_cell_transport=:ballistic_periodic` remaps the stock by exact
+  periodic cell overlap before local sources (49–52).
   [Ionization](docs/IONIZING_ELECTROSTATIC.md)
 
 #### Distributed and GPU solvers

@@ -11,7 +11,13 @@ const _IonizingESCellReservoirPhase{T} = @NamedTuple{
     total::Vector{_IonizingESQ},
 }
 
+mutable struct _IonizingESCellTransport{T}
+    const velocity::NTuple{3,T}
+    opening::Vector{_IonizingESQ}
+end
+
 mutable struct _IonizingESCellReservoir{T}
+    const transport::Union{Nothing,_IonizingESCellTransport{T}}
     const supply::Union{Nothing,Vector{_IonizingESCellRate{T}}}
     const exhaust::Union{Nothing,Vector{_IonizingESCellRate{T}}}
     phase::_IonizingESCellReservoirPhase{T}
@@ -27,10 +33,25 @@ function _ionizing_es_cell_rates(g::FourierGrid{D,T}, spec, count, owner) where 
     return all(isnothing, rates) ? nothing : rates
 end
 
-function _ionizing_es_cell_reservoir(g::FourierGrid{D,T}, rows, supply_spec, exhaust_spec) where {D,T}
+function _ionizing_es_cell_transport(g::FourierGrid{D,T}, rows, spec) where {D,T}
+    spec === nothing && return nothing
+    spec === :ballistic_periodic ||
+        throw(ArgumentError("neutral_cell_transport must be :ballistic_periodic or nothing"))
+    velocity = first(rows).velocity
+    all(row -> isequal(row.velocity, velocity), rows) ||
+        throw(ArgumentError("periodic neutral transport requires a common cell velocity"))
+    all(d -> iszero(velocity[d]), 1:D) && return nothing
+    opening = [_exact_rational(row.inventory) for row in rows]
+    return _IonizingESCellTransport{T}(velocity, opening)
+end
+
+function _ionizing_es_cell_reservoir(
+    g::FourierGrid{D,T}, rows, supply_spec, exhaust_spec, transport_spec,
+) where {D,T}
+    transport = _ionizing_es_cell_transport(g, rows, transport_spec)
     supply = _ionizing_es_cell_rates(g, supply_spec, length(rows), "neutral_cell_supply")
     exhaust = _ionizing_es_cell_rates(g, exhaust_spec, length(rows), "neutral_cell_exhaust")
-    supply === nothing && exhaust === nothing && return nothing
+    transport === nothing && supply === nothing && exhaust === nothing && return nothing
     z = zero(_IonizingESQ)
     phase = (
         opening_time = zero(T),
@@ -40,7 +61,7 @@ function _ionizing_es_cell_reservoir(g::FourierGrid{D,T}, rows, supply_spec, exh
         last = fill(z, length(rows)),
         total = fill(z, length(rows)),
     )
-    return _IonizingESCellReservoir{T}(supply, exhaust, phase)
+    return _IonizingESCellReservoir{T}(transport, supply, exhaust, phase)
 end
 
 _ionizing_es_cell_rate_record(::Nothing) = nothing
@@ -52,9 +73,15 @@ _ionizing_es_cell_exhaust_record(rates) = (
     policy = :post_reaction_integrated_frequency_drain_v1,
 )
 
+_ionizing_es_cell_supply_record(::Nothing) = nothing
 _ionizing_es_cell_supply_record(rates) = (
     rates = map(_ionizing_es_cell_rate_record, rates),
     policy = :integrated_supply_before_post_drift_ionization_v1,
+)
+
+_ionizing_es_cell_transport_record(transport) = (
+    velocity = transport.velocity,
+    policy = :periodic_piecewise_constant_overlap_before_cell_supply_v1,
 )
 
 _ionizing_es_cell_rate(::Nothing, j) = nothing
@@ -68,15 +95,78 @@ function _ionizing_es_cell_available(phase, last_reaction, j)
     return phase.opening[j] - last_reaction[j] - phase.last[j]
 end
 
-function _ionizing_es_cell_opening(reservoir, last_reaction, elapsed)
-    phase = reservoir.phase
-    return map(eachindex(phase.opening)) do j
-        available = _ionizing_es_cell_available(phase, last_reaction, j)
-        available >= 0 || throw(ArgumentError("accepted cold cell stock must be nonnegative"))
-        rate = _ionizing_es_cell_rate(reservoir.supply, j)
-        rate === nothing && return available
-        return available + _ionizing_es_cell_integral(rate, phase.elapsed, elapsed)
+function _ionizing_es_cell_displacement(g::FourierGrid{D}, velocity, dt) where {D}
+    duration = _exact_rational(dt)
+    return ntuple(Val(D)) do d
+        return duration * _exact_rational(velocity[d]) * g.n[d] / _exact_rational(g.L[d])
     end
+end
+
+function _ionizing_es_translate_cells(weights, shape::NTuple{D,Int}, displacement) where {D}
+    source = weights
+    buffer = nothing
+    stride = 1
+    for d = 1:D
+        count = shape[d]
+        block_size = stride * count
+        if count > 1
+            offset = floor(BigInt, displacement[d])
+            shift = Int(mod(offset, count))
+            fraction = displacement[d] - offset
+            if !iszero(shift) || !iszero(fraction)
+                destination = buffer === nothing ? similar(weights) : buffer
+                complement = 1 - fraction
+                for block = 0:block_size:(length(weights)-block_size), i = 0:(count-1)
+                    target = block + i * stride
+                    upstream = mod(i - shift, count)
+                    near = block + upstream * stride
+                    if iszero(fraction)
+                        copyto!(destination, target + 1, source, near + 1, stride)
+                    else
+                        far = block + mod(upstream - 1, count) * stride
+                        for k = 1:stride
+                            destination[target+k] =
+                                complement * source[near+k] + fraction * source[far+k]
+                        end
+                    end
+                end
+                # Preserve the accepted pre-translation weights for checkpoint replay.
+                source, buffer = destination, source === weights ? nothing : source
+            end
+        end
+        stride = block_size
+    end
+    return source === weights ? copy(weights) : source
+end
+
+function _ionizing_es_supply_cells!(weights, supply, opening, elapsed)
+    supply === nothing && return weights
+    for j in eachindex(weights, supply)
+        rate = supply[j]
+        if rate !== nothing
+            weights[j] += _ionizing_es_cell_integral(rate, opening, elapsed)
+        end
+    end
+    return weights
+end
+
+function _ionizing_es_cell_opening(reservoir, last_reaction, elapsed, g, dt)
+    phase = reservoir.phase
+    available = map(eachindex(phase.opening)) do j
+        return _ionizing_es_cell_available(phase, last_reaction, j)
+    end
+    all(>=(0), available) || throw(ArgumentError("accepted cold cell stock must be nonnegative"))
+    transport = reservoir.transport
+    if transport === nothing
+        opening = available
+        transport_opening = nothing
+    else
+        displacement = _ionizing_es_cell_displacement(g, transport.velocity, dt)
+        opening = _ionizing_es_translate_cells(available, g.n, displacement)
+        transport_opening = available
+    end
+    _ionizing_es_supply_cells!(opening, reservoir.supply, phase.elapsed, elapsed)
+    return (; opening, transport_opening)
 end
 
 _ionizing_es_cell_weight(::Nothing, j) = zero(_IonizingESQ)
@@ -126,6 +216,8 @@ function _ionizing_es_validate_cell_reservoir(
     reservoir::_IonizingESCellReservoir{T},
     stock,
     history,
+    g,
+    transport_opening,
     time,
     step,
     dt,
@@ -154,29 +246,64 @@ function _ionizing_es_validate_cell_reservoir(
     end
     length(phase.opening) == length(phase.last) == length(phase.total) == length(stock) ||
         throw(ArgumentError("cold cell reservoir witness differs from the configured grid"))
+    all(array -> all(isfinite, array), arrays) ||
+        throw(ArgumentError("cold cell reservoir inventories must be finite"))
+    transport = reservoir.transport
+    transported, transport_supply_bound = if transport === nothing
+        nothing, nothing
+    else
+        transport_opening isa Vector{_IonizingESQ} && length(transport_opening) == length(stock) &&
+            all(w -> isfinite(w) && w >= 0, transport_opening) &&
+            all(array -> !_particle_arrays_mightalias(array, transport_opening), arrays) ||
+            throw(ArgumentError("invalid pre-translation cold cell transport witness"))
+        supply_bound = sum(eachindex(transport_opening)) do j
+            rate = _ionizing_es_cell_rate(reservoir.supply, j)
+            return _exact_rational(stock[j].inventory) +
+                   _ionizing_es_cell_integral(rate, zero(_IonizingESQ), phase.opening_elapsed)
+        end
+        old_reaction = sum(history.used) - sum(history.last_used)
+        old_exhaust = sum(phase.total) - sum(phase.last)
+        sum(transport_opening) == supply_bound - old_reaction - old_exhaust ||
+            throw(ArgumentError("pre-translation stock disagrees with its net source budget"))
+        if step <= 1
+            all(j -> transport_opening[j] == _exact_rational(stock[j].inventory),
+                eachindex(transport_opening)) ||
+                throw(ArgumentError("initial pre-translation stock differs from its seeds"))
+        end
+        displacement = _ionizing_es_cell_displacement(g, transport.velocity, dt)
+        _ionizing_es_translate_cells(transport_opening, g.n, displacement), supply_bound
+    end
     for j in eachindex(phase.opening)
-        all(array -> isfinite(array[j]), arrays) ||
-            throw(ArgumentError("cold cell reservoir inventories must be finite"))
         previous = phase.total[j] - phase.last[j]
         opening_reaction = history.used[j] - history.last_used[j]
         initial = _exact_rational(stock[j].inventory)
         supply_rate = _ionizing_es_cell_rate(reservoir.supply, j)
         exhaust_rate = _ionizing_es_cell_rate(reservoir.exhaust, j)
-        prior_supply = _ionizing_es_cell_integral(supply_rate, zero(_IonizingESQ), phase.opening_elapsed)
-        latest_supply = _ionizing_es_cell_integral(supply_rate, phase.opening_elapsed, phase.elapsed)
-        before_supply = initial + prior_supply - opening_reaction - previous
+        latest_supply = _ionizing_es_cell_integral(
+            supply_rate, phase.opening_elapsed, phase.elapsed,
+        )
+        before_supply, supply_bound = if transported === nothing
+            prior_supply = _ionizing_es_cell_integral(
+                supply_rate, zero(_IonizingESQ), phase.opening_elapsed,
+            )
+            bound = initial + prior_supply
+            bound - opening_reaction - previous, bound
+        else
+            transported[j], transport_supply_bound
+        end
         after_reaction = phase.opening[j] - history.last_used[j]
         before_supply >= 0 && phase.opening[j] == before_supply + latest_supply &&
             0 <= phase.last[j] <= after_reaction && previous >= 0 &&
             (step > 1 || (iszero(previous) && iszero(opening_reaction))) &&
             (iszero(previous) || (
                 exhaust_rate !== nothing &&
-                previous <= (initial + prior_supply) * _ionizing_es_maxwell_exposure(
+                previous <= supply_bound * _ionizing_es_maxwell_exposure(
                     exhaust_rate, zero(_IonizingESQ), phase.opening_elapsed,
                 )
             )) &&
-            phase.last[j] ==
-                _ionizing_es_cell_drain(exhaust_rate, phase.opening_elapsed, phase.elapsed, after_reaction) ||
+            phase.last[j] == _ionizing_es_cell_drain(
+                exhaust_rate, phase.opening_elapsed, phase.elapsed, after_reaction,
+            ) ||
             throw(ArgumentError("cold cell reservoir witness differs from its reaction and stock balance"))
     end
     return phase.opening
@@ -208,5 +335,24 @@ function _ionizing_es_cell_supply_diagnostics(st, reservoir)
         elapsed = phase.elapsed,
         last = receipt(phase.opening_elapsed),
         total = receipt(zero(_IonizingESQ)),
+    )
+end
+
+function _ionizing_es_cell_transport_diagnostics(st, reservoir)
+    transport = reservoir.transport
+    phase = reservoir.phase
+    after = map(eachindex(phase.opening)) do j
+        rate = _ionizing_es_cell_rate(reservoir.supply, j)
+        supplied = _ionizing_es_cell_integral(rate, phase.opening_elapsed, phase.elapsed)
+        return phase.opening[j] - supplied
+    end
+    displacement = _ionizing_es_cell_displacement(st.inner.g, transport.velocity, st.inner.last_dt[])
+    return (
+        velocity = transport.velocity,
+        cell_displacement = displacement,
+        before_weight = copy(transport.opening),
+        after_weight = after,
+        before = _ionizing_es_stream_bulk(st, transport.opening),
+        after = _ionizing_es_stream_bulk(st, after),
     )
 end

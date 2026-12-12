@@ -89,6 +89,10 @@ Base.getindex(stock::_IonizingESCellStock, j::Int) = stock.rows[j]
 _ionizing_es_cell_has_supply(stock) = false
 _ionizing_es_cell_has_supply(stock::_IonizingESCellStock) =
     stock.reservoir !== nothing && stock.reservoir.supply !== nothing
+_ionizing_es_cell_redistribution(stock) = false
+_ionizing_es_cell_redistribution(stock::_IonizingESCellStock) =
+    stock.reservoir !== nothing &&
+    (stock.reservoir.supply !== nothing || stock.reservoir.transport !== nothing)
 
 const _IonizingESElasticExchange =
     @NamedTuple{bath_energy::_IonizingESQ, bath_momentum::NTuple{3,_IonizingESQ}}
@@ -258,6 +262,7 @@ end
                              neutral_velocity=(0,0,0), neutral_streams=nothing,
                              neutral_cells=nothing,
                              neutral_cell_supply=nothing, neutral_cell_exhaust=nothing,
+                             neutral_cell_transport=nothing,
                              elastic_neutral=nothing, recombination=nothing,
                              reuse_products=false, residence_budget=nothing,
                              impact_recoil=nothing, neutral_thermal_energy=nothing,
@@ -277,6 +282,8 @@ the integrated frequency over the exact accumulated accepted step durations.
 Optional `neutral_cell_supply` takes the same entry shapes, with rates in
 neutral weight per cell per unit time. The integrated supply enters at the
 cell's prescribed velocity before post-drift ionization and exhaust.
+Set `neutral_cell_transport=:ballistic_periodic` to translate the accepted
+cell stock before supply. All cells must share the same prescribed velocity.
 With `reuse_products=true` and zero external inventory, the available
 ballistic products of unequal-weight recombination supply a spatially mixed
 target distribution. Use `reuse_products=:cell_local` to sample those
@@ -542,8 +549,12 @@ function _ionizing_es_cell_values(g, values, count, owner)
     return values isa AbstractArray ? (values[I] for I in CartesianIndices(values)) : values
 end
 
-function _ionizing_es_cell_stock(g::FourierGrid{D,T}, cells, supply_spec, exhaust_spec) where {D,T}
+function _ionizing_es_cell_stock(
+    g::FourierGrid{D,T}, cells, supply_spec, exhaust_spec, transport_spec,
+) where {D,T}
     if cells === nothing
+        transport_spec === nothing ||
+            throw(ArgumentError("neutral_cell_transport requires neutral_cells"))
         supply_spec === nothing || throw(ArgumentError("neutral_cell_supply requires neutral_cells"))
         exhaust_spec === nothing || throw(ArgumentError("neutral_cell_exhaust requires neutral_cells"))
         return nothing
@@ -561,7 +572,7 @@ function _ionizing_es_cell_stock(g::FourierGrid{D,T}, cells, supply_spec, exhaus
         velocity = _ionizing_es_neutral_velocity(T, row.velocity)
         push!(rows, (inventory = inventory, velocity = velocity))
     end
-    reservoir = _ionizing_es_cell_reservoir(g, rows, supply_spec, exhaust_spec)
+    reservoir = _ionizing_es_cell_reservoir(g, rows, supply_spec, exhaust_spec, transport_spec)
     return _IonizingESCellStock(rows, reservoir, nothing, _IonizationCellWitness{T}[])
 end
 
@@ -605,6 +616,7 @@ function IonizingElectrostaticPIC(
     neutral_cells = nothing,
     neutral_cell_supply = nothing,
     neutral_cell_exhaust = nothing,
+    neutral_cell_transport = nothing,
     elastic_neutral = nothing,
     recombination = nothing,
     reuse_products::Union{Bool,Symbol} = false,
@@ -615,7 +627,9 @@ function IonizingElectrostaticPIC(
     neutral_exhaust = nothing,
 ) where {D,T}
     _validate_collisional_espic_mode()
-    cell_stock = _ionizing_es_cell_stock(g, neutral_cells, neutral_cell_supply, neutral_cell_exhaust)
+    cell_stock = _ionizing_es_cell_stock(
+        g, neutral_cells, neutral_cell_supply, neutral_cell_exhaust, neutral_cell_transport,
+    )
     if cell_stock === nothing
         neutral_inventory !== nothing || throw(UndefKeywordError(:neutral_inventory))
     else
@@ -844,6 +858,7 @@ function _ionizing_es_boundary(st::IonizingElectrostaticPIC)
     end
     history = st.stream_history
     if history !== nothing
+        redistributes = _ionizing_es_cell_redistribution(cell_stock)
         length(history.targets) == st.total.events &&
             length(history.used) == length(history.last_used) == length(st.neutral_streams) &&
             sum(history.used) == st.total.neutral &&
@@ -851,7 +866,7 @@ function _ionizing_es_boundary(st::IonizingElectrostaticPIC)
             all(
                 j ->
                     0 <= history.last_used[j] <= history.used[j] &&
-                    (local_supply || history.used[j] <= _ionizing_es_stream_initial(st, j)),
+                    (redistributes || history.used[j] <= _ionizing_es_stream_initial(st, j)),
                 eachindex(history.used),
             ) ||
             throw(ArgumentError("ionizing ES neutral stream history disagrees with its inventory"))
@@ -1539,8 +1554,13 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
         active = active && !isempty(work.staged[1].id)
         thermal_bath = st.thermal_bath
         elapsed = reservoir === nothing ? nothing : reservoir.phase.elapsed + _exact_rational(h)
-        cell_opening = if reservoir !== nothing
-            _ionizing_es_cell_opening(reservoir, history.last_used, elapsed)
+        cell_input = if reservoir === nothing
+            nothing
+        else
+            _ionizing_es_cell_opening(reservoir, history.last_used, elapsed, es.g, h)
+        end
+        cell_opening = if cell_input !== nothing
+            cell_input.opening
         elseif cell_stock isa _IonizingESCellStock && active
             _ionizing_es_cell_inventory(st, history.used)
         else
@@ -1591,7 +1611,8 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
             else
                 _ionizing_es_cell_reservoir_candidate(reservoir, st.time, elapsed, cell_opening, debit)
             end
-            (; witnesses, rng_before = cell_before, reservoir_phase)
+            transport_opening = cell_input === nothing ? nothing : cell_input.transport_opening
+            (; witnesses, rng_before = cell_before, reservoir_phase, transport_opening)
         else
             nothing
         end
@@ -1732,6 +1753,9 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
             cell_stock.batch_rng_before = cell_update.rng_before
             if reservoir !== nothing
                 reservoir.phase = cell_update.reservoir_phase
+                if reservoir.transport !== nothing
+                    reservoir.transport.opening = cell_update.transport_opening
+                end
             end
         end
         product_update === nothing || _ionizing_es_publish_product_update!(product_update)
@@ -1875,6 +1899,10 @@ function electrostatic_diagnostics(st::IonizingElectrostaticPIC, species::Abstra
             end
             reservoir = cell_owner.reservoir
             if reservoir !== nothing
+                if reservoir.transport !== nothing
+                    transport = _ionizing_es_cell_transport_diagnostics(st, reservoir)
+                    cell_stock = merge(cell_stock, (; transport))
+                end
                 if reservoir.supply !== nothing
                     supply = _ionizing_es_cell_supply_diagnostics(st, reservoir)
                     cell_stock = merge(cell_stock, (; supply))

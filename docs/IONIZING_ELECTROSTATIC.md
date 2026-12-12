@@ -40,7 +40,7 @@ Supply `cross_section`, `E_iz`, `rng` and either `neutral_inventory` or
 `neutral_cells`. Optional keywords include
 `neutral_velocity`, `neutral_streams`, `neutral_thermal_energy`, `neutral_feed`,
 `neutral_exhaust`, `neutral_cell_supply`, `neutral_cell_exhaust`,
-`impact_recoil`, `elastic_neutral`, `recombination`, `reuse_products`,
+`neutral_cell_transport`, `impact_recoil`, `elastic_neutral`, `recombination`, `reuse_products`,
 and `residence_budget`.
 
 | Option | Cannot be combined with |
@@ -134,9 +134,9 @@ the cell on its high-index side for that axis. The opening cell weight
 divided by the exact volume `prod(L[d]/n[d])` sets the batch density. Constant and tabulated cross sections use the
 same strict relative-energy threshold and target-frame cooling as other cold
 targets. Each selected primary produces a pair at its position with the cell
-donor's cold velocity, before back-priming. The stock remains fixed in space
-between sources. Its specified velocity determines reaction kinematics,
-debit momentum and energy, and signed work against the prescribed target.
+donor's cold velocity, before back-priming. The stock stays in its cell by
+default. Its specified velocity determines reaction kinematics, debit momentum
+and energy, and signed work against the prescribed target.
 
 Every cell retains its own exact debit balance. Any cell overdraw rejects
 the entire step with the previous particles, fields, clocks, stock and RNG
@@ -184,6 +184,30 @@ and closing elapsed times and the latest and cumulative removed weights by
 cell. Each receipt includes the associated lab-frame mass, momentum and
 kinetic energy summed over the fixed cell velocities. The reaction receipts
 report ionization debits separately.
+
+Set `neutral_cell_transport = :ballistic_periodic` to translate the prior
+accepted cell stock. Every cell, including an initially empty cell, must
+share the same represented three-component velocity. Supply and exhaust
+use this common velocity. A velocity of zero on every modeled spatial axis
+reduces to the previous stationary policy and its checkpoint schema.
+
+The remap treats the weight in each cell as a uniform density. On each
+modeled axis the displacement in cell units is `v[d] * dt * n[d] / L[d]`
+using the represented velocity, duration and periodic length as exact
+operands. Whole-cell shifts permute the stock. A fractional shift distributes
+it to the two neighboring cells in proportion to their overlap. The axis
+sweeps form the product of those overlaps in D2 and D3. The remap conserves
+total weight, mass, momentum and kinetic energy. Repeated fractional
+translations average the density back into cells and produce numerical
+diffusion.
+
+The source translates the prior accepted stock over the interval before
+adding the integrated local supply at the closing positions. Ionization
+follows supply, then exhaust acts on the remaining stock. The next interval
+is the first to transport newly supplied weight. The
+`neutral_cell_stock.transport` receipt reports the signed displacement in
+cell units and the before and after transport weights and lab-frame
+moments, independently of the supply, ionization and exhaust receipts.
 
 ### Evolving Maxwellian ionization reservoir
 
@@ -526,6 +550,7 @@ streams.
 | 35–40 | `:maxwellian_bath_post_reaction_residence_exhaust_v1` | corresponding Maxwellian schemas 19–24 with exhaust |
 | 41–44 | `:cold_cell_stock_post_reaction_residence_exhaust_v1` | corresponding cell-stock schemas 25–28 with exhaust |
 | 45–48 | `:cold_cell_stock_supplied_before_post_drift_ionization_v1` | corresponding cell-stock schemas 25–28 with supply and optional exhaust |
+| 49–52 | `:cold_cell_stock_periodic_overlap_before_sources_v1` | corresponding cell-stock schemas 25–28 with periodic transport and optional supply and exhaust |
 
 Elastic (4, 5) and recombination (9–14) records wrap the applicable
 ionization record. Schemas 15–24 and 35–40 store the RNG state at the opening of the
@@ -551,14 +576,17 @@ The record retains the latest drain interval and aggregate withdrawals from
 earlier intervals. The supplied schemas also bind the cell rates and
 recompute the latest and cumulative additions from the exact source clock.
 They reconstruct the stock after the latest addition and use it to replay
-the reaction followed by any drain.
+the reaction followed by any drain. Transport saves the stock before the
+latest translation, checks its total against the earlier source receipts
+and replays the exact overlaps before rebuilding the reaction batch.
+Earlier spatial remaps enter the restart through that saved inventory.
 
 ## Scope
 
 Open source work includes recoil returned to the evolving bath, composition
 of the Maxwellian bath with streams, finite-mass recoil or recombination,
 and continuous Maxwellian targets for the other source types. Prescribed
-cell stock still needs spatial neutral transport and thermal closure.
+cell stock still needs multispeed neutral transport and thermal closure.
 Calibrated differential secondary spectra, electromagnetic current,
 multirate integration, accelerators and MPI remain open.
 
