@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Couple gyrotropic electron pressure to resident CUDA hybrid evolution.
+  All three stress-divergence components enter Ohm’s law. New checkpoints
+  retain the latest magnetic stages' inputs and both pressure invariants.
+
 - Partition solid-torus electrostatic particles into MPI toroidal sectors.
   Preserve original slots and angular momentum during exchange, assemble
   the shared P1 field and write rank-portable serial checkpoints.

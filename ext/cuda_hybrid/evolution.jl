@@ -11,7 +11,7 @@ end
 function _CH.cuda_hybrid_stepper(n::Tuple, L::Tuple, model, species; kwargs...)
     throw(
         ArgumentError(
-            "CUDA hybrid requires a Float64 isothermal, quadratic polytropic, or field-aligned conducting HybridModel and ordinary D1 DeviceMemory particles",
+            "CUDA hybrid requires a Float64 isothermal, quadratic polytropic, field-aligned conducting, or gyrotropic CGL HybridModel and ordinary D1 DeviceMemory particles",
         ),
     )
 end
@@ -108,6 +108,7 @@ function _CH.cuda_hybrid_stepper(
                 motion,
                 _ch_work(count, dissipative_grid.hyper),
                 thermal ? _cht_storage(count) : nothing,
+                _chg_active(model.closure) ? _chg_storage(count) : nothing,
                 _ch_fourier(count),
                 CUDA.CuArray{Int64,1,CUDA.DeviceMemory}(undef, 3),
                 ctx,
@@ -261,6 +262,9 @@ function _ch_constitutive!(st, E, J, B, u, gradp, ninv)
 end
 
 function _ch_prepare_fields!(st, f)
+    if st.cgl !== nothing
+        return _chg_prepare_fields!(st, f, st.cgl.candidate)
+    end
     _ch_pressure_prepare!(st, f.pe, f.gradp, f.ninv, f.n)
     _ch_constitutive!(st, f.E, f.J, f.B, f.ui, f.gradp, f.ninv)
     st.thermal === nothing || _cht_check_direction!(st, f.B)
@@ -269,7 +273,11 @@ end
 
 function _ch_rhs!(st, out, B)
     w = st.work
-    _ch_constitutive!(st, w.E, w.J, B, w.frozen_ui, w.gradp, w.ninv)
+    if st.cgl === nothing
+        _ch_constitutive!(st, w.E, w.J, B, w.frozen_ui, w.gradp, w.ninv)
+    else
+        _chg_stage!(st, st.cgl.stage, w.pe, w.gradp[1], w.E, w.J, B, w.frozen_n, w.frozen_ui, w.ninv)
+    end
     _ch_curl!(st, out, w.E)
     _ch_launch!(st, "Faraday sign", _ch_negate!, st.g.n[1], out)
     return nothing
@@ -320,7 +328,7 @@ end
 
 function _ch_commit!(
     st, particles, fields, counts, binding, recycled, time, count, last, primed, dissipation,
-    thermal_history = nothing,
+    thermal_history = nothing, cgl_update = nothing,
 )
     # Every argument/typed replacement is prepared, all device work synchronized,
     # and caller context/stream restored before this first public store.
@@ -346,6 +354,15 @@ function _ch_commit!(
         t = st.thermal::_CHThermal
         t.accepted, t.candidate = phase, t.accepted
         t.opening_time = opening_time
+    end
+    if cgl_update !== nothing
+        cgl = st.cgl::_CHCGL
+        state, opening, opening_time = cgl_update
+        cgl.accepted, cgl.candidate = state, cgl.accepted
+        if opening !== nothing
+            cgl.previous, cgl.pending = opening, cgl.previous
+        end
+        cgl.opening_time = opening_time
     end
     st.primed = primed
     st.initialized = true
@@ -387,9 +404,13 @@ function _CH.init!(st::_ResidentCUDAHybrid, species::AbstractVector = st.species
             replacements = _ch_replacements(species, motion)
             recycled = _ch_recycled_motion(species, motion)
             CUDA.synchronize(st.stream)
-            (replacements, st.candidate, counts, binding, recycled)
+            cgl = st.cgl === nothing ? nothing : (st.cgl.candidate, nothing, 0.0)
+            (
+                replacements, st.candidate, counts, binding, recycled,
+                0.0, 0, 0.0, false, nothing, nothing, cgl,
+            )
         end
-        return _ch_commit!(st, prepared..., 0.0, 0, 0.0, false, nothing)
+        return _ch_commit!(st, prepared...)
     finally
         _ch_release(st)
     end
@@ -454,8 +475,10 @@ function _CH.step!(st::_ResidentCUDAHybrid, species::AbstractVector = st.species
                 [m.v for m in st.motion],
                 species,
             )
-            dissipation = thermal_history = nothing
-            if st.thermal === nothing
+            dissipation = thermal_history = cgl_update = nothing
+            if st.cgl !== nothing
+                cgl_update = _chg_advance!(st, st.candidate.B, h)
+            elseif st.thermal === nothing
                 _ch_pressure_prepare!(st, w.pe, w.gradp, w.ninv, w.frozen_n)
                 dissipation = _ch_frozen_dissipation(st, st.candidate.B, h)
                 _ch_advance_B!(st, st.candidate.B, h)
@@ -507,7 +530,7 @@ function _CH.step!(st::_ResidentCUDAHybrid, species::AbstractVector = st.species
             CUDA.synchronize(st.stream)
             (
                 replacements, st.candidate, copy(st.counts), binding, recycled,
-                time, count, h, true, dissipation, thermal_history,
+                time, count, h, true, dissipation, thermal_history, cgl_update,
             )
         end
         prepared === nothing && return st

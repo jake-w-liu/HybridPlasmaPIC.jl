@@ -33,6 +33,12 @@ function _ch_validate_closure(closure::_CH.FieldAlignedConductingElectrons{Float
     return nothing
 end
 
+function _ch_validate_closure(closure::_CH.CGLElectrons{Float64})
+    all(x -> _ch_supported(x) && x >= 0, (closure.Cperp, closure.Cpar)) ||
+        throw(ArgumentError("CUDA hybrid requires normal or zero nonnegative CGL invariant coefficients"))
+    return nothing
+end
+
 _ch_dissipative(model::_CHModel) = !_ch_zero(model.η) || !_ch_zero(model.ηH)
 
 function _ch_model(model::_CHModel)
@@ -42,6 +48,8 @@ function _ch_model(model::_CHModel)
         throw(ArgumentError("CUDA hybrid η and ηH must be zero or nonnegative normal Float64"))
     _cht_live(model.closure) && _ch_dissipative(model) &&
         throw(ArgumentError("CUDA hybrid field-aligned conduction requires ideal Ohm coefficients"))
+    _chg_active(model.closure) && _ch_dissipative(model) &&
+        throw(ArgumentError("CUDA hybrid CGL requires ideal Ohm coefficients"))
     _ch_zero(model.de2) || throw(ArgumentError("CUDA hybrid requires de2 = 0"))
     return nothing
 end
@@ -236,6 +244,7 @@ function _ch_owned(st::_ResidentCUDAHybrid)
         _ch_field_arrays(st.candidate)...,
         _ch_work_arrays(st.work)...,
         _cht_arrays(st.thermal)...,
+        _chg_arrays(st.cgl)...,
         st.fourier.input,
         st.fourier.accumulator,
         _ch_grid_arrays(st.g)...,
@@ -267,6 +276,8 @@ function _ch_storage(st::_ResidentCUDAHybrid, species; counts = true, binding = 
     _ch_fixed_step(st.dt, st.NB)
     (st.thermal !== nothing) == _cht_live(st.model.closure) ||
         throw(ArgumentError("CUDA hybrid live pressure storage differs from its closure"))
+    (st.cgl !== nothing) == _chg_active(st.model.closure) ||
+        throw(ArgumentError("CUDA hybrid CGL storage differs from its closure"))
     hyper = !_ch_zero(st.model.ηH)
     ((st.g.full !== nothing) == hyper) && ((st.work.lapJ !== nothing) == hyper) ||
         throw(ArgumentError("CUDA hybrid Laplacian storage disagrees with its fixed coefficients"))
@@ -298,7 +309,7 @@ function _ch_storage(st::_ResidentCUDAHybrid, species; counts = true, binding = 
     for f in (st.fields, st.candidate), a in _ch_field_arrays(f)
         _ch_leaf(a, n, st.context, st.device)
     end
-    for a in (_ch_work_arrays(st.work)..., _cht_arrays(st.thermal)...)
+    for a in (_ch_work_arrays(st.work)..., _cht_arrays(st.thermal)..., _chg_arrays(st.cgl)...)
         _ch_leaf(a, n, st.context, st.device)
     end
     for (s, w) in enumerate(st.motion), a in _ch_motion_arrays(w)

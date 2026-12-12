@@ -377,7 +377,7 @@ function _ch_ohm!(status, E, u, B, J, gp, ninv, eta, etaH, lap, count)
                 j[2],
                 etaH,
                 lap_y,
-                nothing,
+                length(gp) == 3 ? gp[2][i] : nothing,
                 _CUDARNOps(),
             )
             r3 = _CH._ohm_scalar_native(
@@ -392,7 +392,7 @@ function _ch_ohm!(status, E, u, B, J, gp, ninv, eta, etaH, lap, count)
                 j[3],
                 etaH,
                 lap_z,
-                nothing,
+                length(gp) == 3 ? gp[3][i] : nothing,
                 _CUDARNOps(),
             )
             for (c, r) in enumerate((r1, r2, r3))

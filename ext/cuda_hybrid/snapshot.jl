@@ -82,6 +82,8 @@ function _ch_snapshot_locked(st, species)
             saved = merge(saved, (last_dissipation = st.last_dissipation,))
         elseif st.thermal !== nothing
             saved = merge(saved, (latest_thermal = _cht_host_history(st),))
+        elseif st.cgl !== nothing
+            saved = merge(saved, (gyrotropic = _chg_host_checkpoint(st),))
         end
         _ch_host_state(saved, st)
         saved
@@ -129,7 +131,10 @@ function _CH.cuda_hybrid_host_diagnostics(
     _CH.divergence!(divergence, s.fields.B, g)
     pressure = get(s.configuration, :pressure, nothing)
     thermal = get(s.configuration, :thermal, nothing)
-    closure = if thermal !== nothing
+    cgl = get(s.configuration, :cgl, nothing)
+    closure = if cgl !== nothing
+        _CH.CGLElectrons{Float64}(cgl.perpendicular, cgl.parallel)
+    elseif thermal !== nothing
         _CH.FieldAlignedConductingElectrons(
             thermal.gamma; κ_parallel = thermal.parallel, κ_perpendicular = thermal.perpendicular,
         )
@@ -168,6 +173,7 @@ function _CH.cuda_hybrid_host_diagnostics(
             ),
         )
     end
+    cgl === nothing || return merge(result, _chg_host_diagnostics(s))
     thermal === nothing || return merge(result, _cht_host_energy(s))
     pressure === nothing && return result
     represented = _CH._exact_rational(g.dx[1]) * _CH._exact_float_sum(s.fields.pe)

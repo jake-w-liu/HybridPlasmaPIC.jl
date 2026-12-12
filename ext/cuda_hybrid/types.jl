@@ -10,6 +10,7 @@ const _CHModel = Union{
     _CH.HybridModel{_CH.IsothermalElectrons{Float64}},
     _CH.HybridModel{_CH.PolytropicElectrons{Float64}},
     _CH.HybridModel{_CH.FieldAlignedConductingElectrons{Float64}},
+    _CH.HybridModel{_CH.CGLElectrons{Float64}},
 }
 const _CH_POLICY = 1
 # Current payloads record the serial variable-dt leapfrog map: the kick after a
@@ -142,6 +143,40 @@ _cht_arrays(t::_CHThermal) =
 _cht_live(closure) = closure isa _CH.FieldAlignedConductingElectrons{Float64}
 const _CH_THERMAL_POLICY = :ideal_d1_rk4_centered_face_tensor_v1
 
+struct _CHCGLFields
+    magnitude::_CHF
+    parallel::_CHF
+    stress::NTuple{3,_CHF}
+    divergence::NTuple{3,_CHF}
+end
+
+struct _CHCGLOpening
+    B::NTuple{3,_CHF}
+    density::_CHF
+    velocity::NTuple{3,_CHF}
+end
+
+mutable struct _CHCGL
+    accepted::_CHCGLFields
+    candidate::_CHCGLFields
+    const stage::_CHCGLFields
+    previous::_CHCGLOpening
+    pending::_CHCGLOpening
+    opening_time::Float64
+end
+
+_chg_field_arrays(f) = (f.magnitude, f.parallel, f.stress..., f.divergence...)
+_chg_opening_arrays(f) = (f.B..., f.density, f.velocity...)
+_chg_arrays(::Nothing) = ()
+_chg_arrays(g::_CHCGL) = (
+    _chg_field_arrays(g.accepted)..., _chg_field_arrays(g.candidate)..., _chg_field_arrays(g.stage)...,
+    _chg_opening_arrays(g.previous)..., _chg_opening_arrays(g.pending)...,
+)
+
+_chg_active(closure) = closure isa _CH.CGLElectrons{Float64}
+const _CH_CGL_POLICY = :ideal_d1_cgl_odd_spectral_tensor_v1
+const _CH_CGL_MINIMUM_B = 1e-12
+
 mutable struct _ResidentCUDAHybrid{G,F,C} <: _CH.CUDAHybridStepper
     g::G
     model::_CHModel
@@ -159,6 +194,7 @@ mutable struct _ResidentCUDAHybrid{G,F,C} <: _CH.CUDAHybridStepper
     motion::Vector{_CUDAHybridMotion}
     work::_CUDAHybridWork
     const thermal::Union{Nothing,_CHThermal}
+    const cgl::Union{Nothing,_CHCGL}
     fourier::F
     status::_CHStatus
     context::CUDA.CuContext
@@ -180,6 +216,7 @@ _ch_schema(::_CH.TSC) = 4
 _ch_schema(shape, ::_CH.IsothermalElectrons{Float64}) = _ch_schema(shape)
 _ch_schema(shape, ::_CH.PolytropicElectrons{Float64}) = _ch_schema(shape) + 2
 _ch_schema(shape, ::_CH.FieldAlignedConductingElectrons{Float64}) = _ch_schema(shape) + 8
+_ch_schema(shape, ::_CH.CGLElectrons{Float64}) = _ch_schema(shape) + 10
 _ch_schema(shape, model::_CHModel) =
     _ch_schema(shape, model.closure) + (_ch_dissipative(model) ? 4 : 0)
 _ch_legacy_schema(::_CH.CIC) = 1
@@ -201,6 +238,15 @@ _ch_closure_configuration(closure::_CH.FieldAlignedConductingElectrons{Float64})
         gamma = closure.γ,
         parallel = closure.κ_parallel,
         perpendicular = closure.κ_perpendicular,
+    ),
+)
+
+_ch_closure_configuration(closure::_CH.CGLElectrons{Float64}) = (
+    cgl = (
+        policy = _CH_CGL_POLICY,
+        perpendicular = closure.Cperp,
+        parallel = closure.Cpar,
+        minimum_B = _CH_CGL_MINIMUM_B,
     ),
 )
 

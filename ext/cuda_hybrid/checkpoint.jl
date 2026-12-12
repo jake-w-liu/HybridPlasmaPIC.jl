@@ -25,6 +25,7 @@ const _CH_SNAPSHOT_KEYS = (
 const _CH_LEGACY_SNAPSHOT_KEYS = Tuple(key for key in _CH_SNAPSHOT_KEYS if key !== :interval_policy)
 const _CH_DISSIPATIVE_SNAPSHOT_KEYS = (_CH_SNAPSHOT_KEYS..., :last_dissipation)
 const _CH_THERMAL_SNAPSHOT_KEYS = (_CH_SNAPSHOT_KEYS..., :latest_thermal)
+const _CH_CGL_SNAPSHOT_KEYS = (_CH_SNAPSHOT_KEYS..., :gyrotropic)
 const _CH_PARTICLE_KEYS = (:x, :v, :weight, :id, :tag, :q, :m)
 const _CH_FIELD_KEYS = (:n, :ui, :B, :E, :J, :pe, :gradp, :ninv)
 const _CH_RUNTIME_KEYS =
@@ -65,7 +66,10 @@ function _ch_host_state(s, st)
     dissipative = _ch_dissipative(st.model)
     legacy = s isa NamedTuple && keys(s) == _CH_LEGACY_SNAPSHOT_KEYS
     thermal = _cht_live(st.model.closure)
-    expected = if thermal
+    cgl = _chg_active(st.model.closure)
+    expected = if cgl
+        _CH_CGL_SNAPSHOT_KEYS
+    elseif thermal
         _CH_THERMAL_SNAPSHOT_KEYS
     elseif dissipative
         _CH_DISSIPATIVE_SNAPSHOT_KEYS
@@ -175,6 +179,7 @@ function _ch_host_state(s, st)
     end
     append!(arrays, physical)
     thermal && _cht_admit_history(s, st, arrays)
+    cgl && _chg_admit_checkpoint(s, st, arrays)
     append!(arrays, (s.metadata.midx..., s.metadata.kfull..., s.metadata.ik..., s.metadata.kvec...))
     destination_metadata =
         (st.g.metadata.midx..., st.g.metadata.kfull..., st.g.metadata.ik..., st.g.metadata.kvec...)
@@ -259,6 +264,7 @@ function _CH._restore_checkpoint_state!(st::_ResidentCUDAHybrid, species::Abstra
             )
         end
         thermal_history = st.thermal === nothing ? nothing : _cht_replay!(st, saved, fields)
+        cgl_update = st.cgl === nothing ? nothing : _chg_replay!(st, saved, fields)
         binding = [_ch_binding(ps) for ps in particles]
         CUDA.synchronize(st.stream)
         (
@@ -273,6 +279,7 @@ function _CH._restore_checkpoint_state!(st::_ResidentCUDAHybrid, species::Abstra
             saved.primed,
             get(saved, :last_dissipation, nothing),
             thermal_history,
+            cgl_update,
         )
     end
     return _ch_commit!(st, prepared...)
@@ -292,7 +299,7 @@ function _CH.save_checkpoint(
     end
 end
 
-"Restore all saved CUDA physical fields, particles and phase without reconstructing them."
+"Restore the CUDA phase after the constitutive and replay checks required by its policy."
 function _CH.load_checkpoint!(st::_ResidentCUDAHybrid, path::AbstractString)
     return _CH.load_checkpoint!(st, st.species, path)
 end
