@@ -1,4 +1,4 @@
-# Exact binary32 squares share the quantum 2^-298. A 48-bit square shifted
+# Exact binary32 products share the quantum 2^-298. A 48-bit product shifted
 # to its 8-bit bin can occupy at most seven adjacent bins.
 const _MVM_LAYER_BIN_BITS = 8
 const _MVM_LAYER_BIN_MASK = 0x000000ff
@@ -120,9 +120,9 @@ function _mvm_check_layer_factors(st)
     return nothing
 end
 
-function _mvm_layer_empty(energy)
+function _mvm_layer_empty(energy, driven = false)
     z = zero(_MVMLayerQ)
-    return (
+    phase = (
         initial_energy = energy,
         opening_energy = energy,
         current_energy = energy,
@@ -133,16 +133,20 @@ function _mvm_layer_empty(energy)
         last_materialization_bounds = (z, z),
         total_materialization_bounds = (z, z),
     )
+    return driven ? merge(phase, (last_source_work = z, total_source_work = z)) : phase
 end
 
-function _mvm_validate_layer_phase(phase, step, current; opening = nothing)
-    phase isa _MVMLayerPhase ||
+function _mvm_validate_layer_phase(phase, step, current; opening = nothing, driven = false)
+    (driven ? phase isa _MVMDrivenLayerPhase : phase isa _MVMLayerPhase) ||
         throw(ArgumentError("$_MVM_CONTEXT conductive field ledger is missing"))
     p = phase
+    last_work = get(p, :last_source_work, zero(_MVMLayerQ))
+    total_work = get(p, :total_source_work, zero(_MVMLayerQ))
     all(isfinite, (
         p.initial_energy, p.opening_energy, p.current_energy, p.last_losses...,
         p.total_loss, p.last_vacuum_defect, p.total_vacuum_defect,
         p.last_materialization_bounds..., p.total_materialization_bounds...,
+        last_work, total_work,
     )) &&
         0 <= p.initial_energy && 0 <= p.opening_energy && 0 <= current == p.current_energy &&
         (opening === nothing || opening == p.opening_energy) ||
@@ -150,14 +154,14 @@ function _mvm_validate_layer_phase(phase, step, current; opening = nothing)
     last = sum(p.last_losses)
     all(>=(0), p.last_losses) && last <= p.total_loss &&
         all(i -> 0 <= p.last_materialization_bounds[i] <= p.total_materialization_bounds[i], 1:2) &&
-        current + last - p.opening_energy == p.last_vacuum_defect &&
-        current + p.total_loss - p.initial_energy == p.total_vacuum_defect ||
+        current + last + last_work - p.opening_energy == p.last_vacuum_defect &&
+        current + p.total_loss + total_work - p.initial_energy == p.total_vacuum_defect ||
         throw(ArgumentError("$_MVM_CONTEXT signed conductive field ledger does not close"))
     if iszero(step)
-        isequal(p, _mvm_layer_empty(current)) ||
+        isequal(p, _mvm_layer_empty(current, driven)) ||
             throw(ArgumentError("$_MVM_CONTEXT unadvanced conductive ledger must be empty"))
     elseif step == 1
-        p.initial_energy == p.opening_energy && p.total_loss == last &&
+        p.initial_energy == p.opening_energy && p.total_loss == last && total_work == last_work &&
             p.total_vacuum_defect == p.last_vacuum_defect &&
             p.total_materialization_bounds == p.last_materialization_bounds ||
             throw(ArgumentError("$_MVM_CONTEXT first conductive step ledger differs"))
@@ -165,19 +169,19 @@ function _mvm_validate_layer_phase(phase, step, current; opening = nothing)
     return nothing
 end
 
-@inline function _mvm_layer_square_bins!(flag, bins, base, bound, x)
-    bits = _mes_bits(x)
-    iszero(bits) && return nothing
-    code = ((bits >> 23) % Int) - 1
-    index, shift = divrem(2code, _MVM_LAYER_BIN_BITS)
-    mantissa = UInt64((bits & 0x007fffff) | 0x00800000)
-    square = mantissa * mantissa
+@inline function _mvm_layer_product_bins!(flag, bins, base, bound, xbits, ybits)
+    (iszero(xbits) || iszero(ybits)) && return nothing
+    code = ((xbits >> 23) % Int) + ((ybits >> 23) % Int) - 2
+    index, shift = divrem(code, _MVM_LAYER_BIN_BITS)
+    x = UInt64((xbits & 0x007fffff) | 0x00800000)
+    y = UInt64((ybits & 0x007fffff) | 0x00800000)
+    product = x * y
     if index < 0 || index + _MVM_LAYER_SQUARE_DIGITS > _MVM_LAYER_BIN_COUNT ||
-       square > (typemax(UInt64) >> shift)
+       product > (typemax(UInt64) >> shift)
         _mes_mark!(flag)
         return nothing
     end
-    aligned = square << shift
+    aligned = product << shift
     for k = 1:_MVM_LAYER_SQUARE_DIGITS
         digit = (aligned % UInt32) & _MVM_LAYER_BIN_MASK
         if !iszero(digit)
@@ -188,6 +192,11 @@ end
     end
     iszero(aligned) || _mes_mark!(flag)
     return nothing
+end
+
+@inline function _mvm_layer_square_bins!(flag, bins, base, bound, x)
+    bits = _mes_bits(x)
+    return _mvm_layer_product_bins!(flag, bins, base, bound, bits, bits)
 end
 
 function _mvm_layer_tally!(flag, nodes, bins, stages, bound)
@@ -218,16 +227,16 @@ function _mvm_layer_tally!(flag, nodes, bins, stages, bound)
     return nothing
 end
 
-function _mvm_layer_decode_square(receipt, slot, bound)
-    square = BigInt(0)
+function _mvm_layer_decode_sum(receipt, slot, bound)
+    total = BigInt(0)
     base = (slot - 1) * _MVM_LAYER_BIN_COUNT
     for i = (base+_MVM_LAYER_BIN_COUNT):-1:(base+1)
         digit = receipt[i]
         digit <= bound ||
             throw(ArgumentError("$_MVM_CONTEXT conductive energy receipt exceeds its bin bound"))
-        square = (square << _MVM_LAYER_BIN_BITS) + digit
+        total = (total << _MVM_LAYER_BIN_BITS) + digit
     end
-    return square // (BigInt(1) << _MVM_LAYER_SQUARE_QUANTUM)
+    return total // (BigInt(1) << _MVM_LAYER_SQUARE_QUANTUM)
 end
 
 function _mvm_layer_energies(st, fields)
@@ -243,8 +252,8 @@ function _mvm_layer_energies(st, fields)
     magnetic_metric = metric * Q(cfg.c)^2
     return ntuple(length(fields)) do i
         (
-            metric * _mvm_layer_decode_square(layer.receipt, 2i - 1, bound),
-            magnetic_metric * _mvm_layer_decode_square(layer.receipt, 2i, bound),
+            metric * _mvm_layer_decode_sum(layer.receipt, 2i - 1, bound),
+            magnetic_metric * _mvm_layer_decode_sum(layer.receipt, 2i, bound),
         )
     end
 end
@@ -285,12 +294,12 @@ function _mvm_layer_half!(st, out, source)
     return nothing
 end
 
-function _mvm_layer_transition!(st, opening, final)
+function _mvm_layer_transition!(st, opening, final, impulse = nothing)
     layer = st.layer
     before, middle = layer.predamped, layer.middle
     _mes_launch!(st, _mvm_pec_trace!, 1, opening.E, _mvm_nodes(st.configuration))
     _mvm_layer_half!(st, before, opening)
-    _mvm_field_step!(st, before, middle)
+    _mvm_field_step!(st, before, middle, impulse)
     _mvm_layer_half!(st, final, middle)
     energies = _mvm_layer_energies(st, (opening, before, middle, final))
     h0, h1, h2, h3 = map(sum, energies)
@@ -301,13 +310,16 @@ function _mvm_layer_transition!(st, opening, final)
     # square times factor error or relative rounding error of the product.
     damped_input = map(+, energies[1], energies[3])
     bound(errors) = 2 * sum(i -> errors[i] * damped_input[i], 1:2)
-    return (
+    measured = (
         opening_energy = h0,
         current_energy = h3,
         last_losses = losses,
         last_vacuum_defect = h2 - h1,
         last_materialization_bounds = (bound(layer.coefficient_error), bound(layer.multiplication_error)),
     )
+    st.current === nothing && return measured
+    work = impulse === nothing ? zero(_MVMLayerQ) : _mvm_current_work!(st.current, st, impulse, before.E, middle.E)
+    return merge(measured, (last_vacuum_defect = measured.last_vacuum_defect + work, last_source_work = work))
 end
 
 _mvm_initialize_layer!(::Nothing, st) = nothing
@@ -315,21 +327,22 @@ function _mvm_initialize_layer!(layer::_MetalVacuumConductiveLayer, st)
     energy = sum(only(_mvm_layer_energies(st, (st.fields,))))
     foreach(copyto!, _mvm_arrays(layer.opening), _mvm_arrays(st.fields))
     _mes_ready!(st, "conductive opening fields"; owner = _MVM_CONTEXT)
-    layer.phase = _mvm_layer_empty(energy)
+    layer.phase = _mvm_layer_empty(energy, st.current !== nothing)
     return nothing
 end
 
-function _mvm_candidate_step!(::Nothing, st, step)
+function _mvm_candidate_step!(::Nothing, st, step, ::Nothing)
     _mvm_field_step!(st, st.fields, st.candidate)
     _mes_ready!(st, "Yee stages"; owner = _MVM_CONTEXT)
     return nothing
 end
 
-function _mvm_candidate_step!(layer::_MetalVacuumConductiveLayer, st, step)
-    measured = _mvm_layer_transition!(st, st.fields, st.candidate)
+function _mvm_candidate_step!(layer::_MetalVacuumConductiveLayer, st, step, impulse)
+    measured = _mvm_layer_transition!(st, st.fields, st.candidate, impulse)
     opening = measured.opening_energy
     previous = layer.phase
-    _mvm_validate_layer_phase(previous, st.step, opening)
+    driven = st.current !== nothing
+    _mvm_validate_layer_phase(previous, st.step, opening; driven)
     next = merge(
         previous,
         measured,
@@ -340,7 +353,10 @@ function _mvm_candidate_step!(layer::_MetalVacuumConductiveLayer, st, step)
                 map(+, previous.total_materialization_bounds, measured.last_materialization_bounds),
         ),
     )
-    _mvm_validate_layer_phase(next, step, measured.current_energy; opening)
+    if driven
+        next = merge(next, (total_source_work = previous.total_source_work + measured.last_source_work,))
+    end
+    _mvm_validate_layer_phase(next, step, measured.current_energy; opening, driven)
     return next
 end
 
@@ -349,7 +365,7 @@ function _mvm_publish_fields!(::Nothing, st, ::Nothing)
     return nothing
 end
 
-function _mvm_publish_fields!(layer::_MetalVacuumConductiveLayer, st, phase::_MVMLayerPhase)
+function _mvm_publish_fields!(layer::_MetalVacuumConductiveLayer, st, phase::Union{_MVMLayerPhase,_MVMDrivenLayerPhase})
     st.fields, st.candidate, layer.opening = st.candidate, layer.opening, st.fields
     layer.phase = phase
     return nothing

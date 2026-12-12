@@ -4,8 +4,9 @@
 on a one-dimensional periodic or stationary PEC Float32 Yee grid on an Apple
 GPU (Metal extension). The electric pair `(Ey, Ez)` lives at the integer nodes and the
 magnetic pair `(By, Bz)` at the half-cell faces to their right. Units use
-`ε₀ = 1` and `μ₀ = 1/c²`. There are no longitudinal fields, currents or
-particles; [Metal Yee EM PIC](METAL_YEE_ELECTROMAGNETIC.md) adds them.
+`ε₀ = 1` and `μ₀ = 1/c²`. The field-only model supports an optional prescribed
+transverse current in conductive PEC runs. [Metal Yee EM PIC](METAL_YEE_ELECTROMAGNETIC.md)
+adds longitudinal fields and particle coupling.
 
 ```julia
 using HybridPlasmaPIC
@@ -20,7 +21,8 @@ diagnostics = metal_maxwell_vacuum_host_diagnostics(st)
 save_checkpoint("metal-vacuum.jls", st)
 ```
 
-Signature: `metal_maxwell_vacuum(g::YeeGrid{1,Float32}; dt, c=1, E=nothing, B=nothing, conductive_layer=nothing)`.
+The constructor also accepts `c`, `E`, `B`, `conductive_layer` and
+`prescribed_current` keywords.
 Seed pairs may be CPU vectors or private Float32 Metal vectors on the bound
 device; the constructor copies them and zero-fills omitted pairs. Advance with
 `step!(st)` or `step_maxwell!(st, dt)`; `dt` must equal the construction step.
@@ -79,10 +81,10 @@ rejects the whole candidate, including the conductive ledger.
 The `conductive_layer` diagnostics record the two nonnegative
 `last_losses`, the signed `last_vacuum_defect` from the intervening Yee step,
 and their cumulative values. These use the physical quadratic
-`dx*(Σ E² + c² Σ B²)/2`, with the zero PEC node traces. The exact accounting
-identity is `current_energy + total_loss - initial_energy = total_vacuum_defect`.
-The physical PEC wall flux and the source work are zero. The vacuum
-modified energy remains a separate diagnostic.
+`dx*(Σ E² + c² Σ B²)/2`, with the zero PEC node traces. In a source-free run
+`current_energy + total_loss - initial_energy = total_vacuum_defect` exactly.
+The physical PEC wall flux is zero. The vacuum modified energy remains a
+separate diagnostic.
 
 Each represented Float32 square is reduced in exact base-`2^8` digits on
 the device. At most `2*(n+1)` digits contribute to a lane, within the checked
@@ -92,6 +94,41 @@ diagnostics include the maximum coefficient errors on the nodes and faces
 and separate energy bounds for coefficient rounding and multiplication
 rounding at the two damping stages. The bounds use their actual input
 energies and the native normal-or-zero product policy.
+
+### Prescribed transverse current
+
+```julia
+st = metal_maxwell_vacuum(grid; dt = 0.004f0, prescribed_current = true,
+    conductive_layer = (cells = ((8, 12),), peak_rate = ((20.0f0, 30.0f0),)))
+iy = Metal.MtlArray{Float32,1,Metal.PrivateStorage}(iy_host)
+iz = Metal.MtlArray{Float32,1,Metal.PrivateStorage}(iz_host)
+step!(st; current_impulse = (iy, iz))
+```
+
+The grid must be stationary PEC with an active layer. Both components have
+`n+1` nodes, finite normal-or-zero Float32 values, and zero at both walls.
+Use time-integrated currents `I = ∫J dt` in the model's normalization.
+Omitting the impulse gives zero drive for that step. The state stages a copy
+on its bound device. The caller's vectors must be separate from the state's
+device storage and remain unchanged until the operation finishes.
+
+The electric drift subtracts `I` at interior nodes before the closing
+magnetic half-kick. The net PEC wall flux and charge source are zero. The
+signed work delivered to the prescribed current is
+`W_J = dx/2*Σ I⋅(E_before + E_after)`, with both electric time levels taken
+inside the damping halves. The step reports `last_source_work`, and the
+cumulative balance is
+
+```text
+current_energy + total_loss + total_source_work - initial_energy = total_vacuum_defect
+```
+
+Positive `W_J` is work delivered to the current. Negative `W_J` supplies
+energy to the fields. The vacuum defect includes the signed residual of the
+represented update after accounting for current work. Exact product sums
+use 280 fixed UInt32 counters, with separate signs and electric time levels
+to fit the existing per-lane bound. Ordinary stepping copies only those
+counters, the layer receipt and status to the host.
 
 ## Diagnostics and restart
 
@@ -113,13 +150,16 @@ rounding in the stages can change it.
 `save_checkpoint`/`load_checkpoint!` and `archive_run(path, st; rng_seed)`/
 `load_archive!` store the fields and clock as integrator
 `:metal_maxwell_vacuum_d1`, schema 1 for periodic, schema 2 for undamped PEC,
-or schema 3 for PEC with a conductive layer. The seed is provenance only.
+schema 3 for PEC with a conductive layer, or schema 4 for a driven layer.
+The seed is provenance only.
 A restore needs the same grid, boundary and layer settings, `c` and `dt`.
-Schema 3 saves the latest opening fields and the signed ledger. Restore
-replays the damping and Yee stages on the device and checks the last signed
-receipt and closing field bits before publishing. All schemas replay the
-clock.
+Schemas 3 and 4 save the latest opening fields and the signed ledger.
+Schema 4 also saves the latest accepted impulse. Restore replays the damping,
+Yee and prescribed current stages on the device and checks the last signed
+receipt and closing field bits before publishing. All schemas replay the clock.
 
 Metal runtime qualification remains due. For the conductive layer it needs
 graded pulse attenuation, positive and signed energy accounting, late
-native-range rejection, and raw and archive continuation.
+native-range rejection, and raw and archive continuation. The prescribed
+source also needs independent checks of both work signs, endpoint rejection,
+and exact replay with active damping.

@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Drive the resident Metal PEC conductive layer with transverse current
+  impulses. Track signed source work independently of damping and replay
+  the latest impulse and field state.
+
 - Match unequal-mass ion or electron populations with a common positive
   marker weight for resident Metal electrostatic Coulomb scattering. Replay
   the self and cross-species transfers separately.
