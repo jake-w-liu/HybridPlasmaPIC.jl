@@ -60,6 +60,7 @@ const _AEP_MIXED_WALL_CHECKPOINT_FIELDS = (
     :wall_runtime,
     :wall_ledger,
 )
+const _AEP_MIXED_SLIP_MOVER_POLICY = :synchronized_boris_whitney_rt0_mixed_slip_v27
 const _AEP_SHEATH_MOVER_POLICY = :synchronized_boris_whitney_rt0_sheath_wall_v23
 const _AEP_MIXED_WALL_MOVER_POLICY = :synchronized_boris_whitney_rt0_stationary_mixed_wall_v18
 
@@ -121,6 +122,7 @@ function _aep_checkpoint_mover(model; legacy_open = false)
     return inflow !== nothing ? _AEP_THERMAL_INFLOW_CONTACT_MOVER_POLICY :
            _aep_open(model) ? _AEP_OPEN_CONTACT_MOVER_POLICY :
            _aep_capture(model) ? _AEP_CAPTURE_MOVER_POLICY :
+           _aep_mixed_slip(model) ? _AEP_MIXED_SLIP_MOVER_POLICY :
            _aep_drifting_wall(model) ? _AEP_DRIFTING_WALL_MOVER_POLICY :
            _aep_has_sheath(model) ? _AEP_SHEATH_MOVER_POLICY :
            _aep_mixed(model) ? _AEP_MIXED_WALL_MOVER_POLICY :
@@ -261,6 +263,7 @@ function _aep_checkpoint_payload(model)
         field.magnetic,
     )
     version =
+        _aep_mixed_slip(model) ? 27 :
         _aep_has_sheath(model) ? 23 :
         mixed ? 18 :
         _aep_finite_thermal(inflow) ? 26 :
@@ -331,6 +334,9 @@ function _aep_checkpoint_payload(model)
                     ),
                 ),
             )
+            if drifting_wall
+                state = merge(state, (wall_velocity = deepcopy(model.wall_velocity),))
+            end
         elseif thermal
             state = merge(
                 state,
@@ -560,6 +566,7 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
         !finite &&
         saved.schema_version === (inflow === nothing ? 9 : 10)
     version =
+        _aep_mixed_slip(model) ? 27 :
         _aep_has_sheath(model) ? 23 :
         mixed ? 18 :
         finite ? 26 :
@@ -574,6 +581,7 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
         absorbing ? 7 :
         thermal ? 6 : legacy_group ? 5 : restitution ? 4 : dynamic ? 3 : specular ? 2 : 1
     required = if mixed
+        drifting_wall ? (_AEP_MIXED_WALL_CHECKPOINT_FIELDS..., :wall_velocity) :
         _AEP_MIXED_WALL_CHECKPOINT_FIELDS
     elseif inflow !== nothing
         _AEP_THERMAL_INFLOW_CHECKPOINT_FIELDS

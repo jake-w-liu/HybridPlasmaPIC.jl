@@ -239,15 +239,16 @@ Reflecting diagnostics add `last_wall_intervals` with the contact history
 and exact wall receipt for each fine interval. `wall_impulse` is the signed
 normal impulse delivered to the wall. `wall_work_by_face` is the signed
 change in particle kinetic energy due to the material, zero for specular
-reflection and nonpositive for passive restitution. Both use lower/upper
+reflection and nonpositive for stationary passive restitution. Both use lower/upper
 pairs in axis order. Restitution's terminal velocity rounding is reported
 separately. The after-wall defects remove both contributions.
 
 Thermal and mixed contacts also report the full vector impulse for each
 face and its signed heat and mechanical energy exchange. A thermal wall's
 prescribed tangential velocity can do mechanical work. In a mixed contact
-each face owns its normal exchange, and diffuse faces share the tangential
-exchange. The draw address uses the wall seed, global fine step, population,
+each face owns its normal exchange. Diffuse faces share the free tangent
+exchange when present. Otherwise rough faces share it according to their
+slip coefficients. The draw address uses the wall seed, global fine step, population,
 particle row and ID, and that particle's contact ordinal within the fine
 interval. A rejected macro leaves the fine clock and accepted contact
 history unchanged.
@@ -365,11 +366,12 @@ with its assigned impulse, reported in `wall_mechanical_energy_by_face`
 and `wall_mechanical_energy`; the heat fields hold the remainder, so
 `wall_work == -(wall_heat + wall_mechanical_energy)`.
 
-## Independent stationary PEC face laws
+## Independent PEC face laws
 
 `particle_boundary=:mixed` takes `wall_laws` as lower/upper entries per
 axis. Periodic faces use `nothing`. A PEC face takes `:specular`,
-`(law=:restitution, coefficient=e)` with `0 ≤ e ≤ 1`,
+`(law=:restitution, coefficient=e)` with `0 ≤ e ≤ 1`, optionally with a
+`tangential` coefficient,
 `(law=:thermal, temperature=(Tx, Ty, Tz))` or
 `(law=:sheath, wall_potential=V, temperature=(Tx, Ty, Tz))`.
 Set `wall_seed` for thermal and sheath faces.
@@ -398,10 +400,32 @@ sheath exchanges normal impulse only. A resting or departing particle has
 no new sheath impact on that axis. Each thermal or transmitting face draws
 its own inward normal. Free components draw from a Gaussian at the mean
 temperature of these diffuse faces, which divide the tangential work and
-impulse equally. With no diffuse face the free components stay unchanged. Each face uses one contact from the step budget. Impulse and
-heat accounting follow the thermal policy, with `wall_work = -wall_heat`
-and `wall_velocity_roundoff_work` for the final storage rounding. Grouped
-steps report `subcycle_mixed_wall`.
+impulse equally. Each face uses one contact from the step budget.
+Grouped steps report `subcycle_mixed_wall`.
+
+### Tangential restitution and drift
+
+`(law=:restitution, coefficient=e, tangential=r)` sets `0 ≤ r ≤ 1`.
+Omitting `tangential` or using one preserves the smooth law. The optional
+`wall_velocity` uses the thermal face order above. Nonzero tangential
+motion is allowed on rough, diffuse or sheath faces. A reflected sheath
+exchanges only normal impulse. A transmitting sheath joins the diffuse
+faces, whose mean drift shifts the free Gaussian components.
+
+With no diffuse return, a single rough face maps a free component to
+`v′ = u + r(v − u)` for material speed `u`. When several rough faces
+arrive together, let `N` be their number and
+`a_d = (1 − r_d)/(N (1 + r_d))`. Solve the common midpoint relation
+`v′ = ((1 − Σa_d)v + 2Σa_d u_d)/(1 + Σa_d)`. Each face receives impulse
+`2 M a_d (v_mid − u_d)` and heat `2 M a_d (v_mid − u_d)²`, with
+`v_mid = (v + v′)/2` and marker mass `M`. A smooth face leaves free
+tangents alone. Every touched PEC normal remains constrained.
+
+The diagnostic checks the summed impulse of each component. Mechanical
+energy is the dot product of each velocity with its face impulse, and
+`wall_work = -(wall_heat + wall_mechanical_energy)` for moving material.
+The reflected path uses exact velocities up to the terminal store.
+`wall_velocity_roundoff_work` measures that last rounding.
 
 ## Absorbing PEC particle contacts
 
@@ -559,7 +583,7 @@ and background. Restore checks the base, domain, boundary mask, speed,
 precision, background and constitutive profiles, recomputes nodal charge,
 and replays the latest step's wall and source records before publishing.
 Restores that replay random samples (thermal walls, mixed walls with a
-thermal face, thermal inflow) require the same configuration, seed, Julia
+thermal or sheath face, thermal inflow) require the same configuration, seed, Julia
 runtime and platform.
 
 The schema is chosen from the configuration; the first matching row wins.
@@ -567,6 +591,8 @@ The schema is chosen from the configuration; the first matching row wins.
 | Schema | Used when |
 |---|---|
 | 25 | Multirate stepping after one or more mesh changes |
+| 28 | Multirate mixed faces with tangential restitution or material motion |
+| 27 | Synchronized mixed faces with tangential restitution or material motion |
 | 24 | `multirate_dt` with at least one sheath face |
 | 23 | Synchronized `:mixed` with at least one sheath face |
 | 22 | `multirate_dt` with `:thermal` or `:mixed` without sheaths |
@@ -623,7 +649,9 @@ compares each fine interval's grouped events and exact impulse, heat,
 mechanical work and rounding receipts.
 
 Schema 24 adds the signed sheath potential and replays the turn or diffuse
-return of each incident marker. Schema 25 wraps the configured multirate
+return of each incident marker. Schemas 27 and 28 also bind tangential
+restitution and any material motion, including their effect on subsequent
+contacts. Schema 25 wraps the configured multirate
 state after a mesh change. Restore into the original mesh and material
 configuration. The reader checks the complete cadence history, replays
 the last physical macro preceding the latest consecutive transfers when

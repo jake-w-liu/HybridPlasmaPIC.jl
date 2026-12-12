@@ -47,12 +47,17 @@ struct _AdaptiveYeeMixedWallEvent
 end
 
 const _AdaptiveYeeRestitutionFace = @NamedTuple{law::Symbol, coefficient::_CompositeQ}
+const _AdaptiveYeeRoughFace = @NamedTuple{
+    law::Symbol, coefficient::_CompositeQ, tangential::_CompositeQ,
+}
 const _AdaptiveYeeThermalFace = @NamedTuple{law::Symbol, temperature::_AdaptiveYeePoint}
 const _AdaptiveYeeSheathFace = @NamedTuple{
     law::Symbol, temperature::_AdaptiveYeePoint, wall_potential::_CompositeQ,
 }
-const _AdaptiveYeeMixedWallFace =
-    Union{Nothing,Symbol,_AdaptiveYeeRestitutionFace,_AdaptiveYeeThermalFace,_AdaptiveYeeSheathFace}
+const _AdaptiveYeeMixedWallFace = Union{
+    Nothing,Symbol,_AdaptiveYeeRestitutionFace,_AdaptiveYeeRoughFace,
+    _AdaptiveYeeThermalFace,_AdaptiveYeeSheathFace,
+}
 const _AdaptiveYeeMixedWalls = NTuple{3,NTuple{2,_AdaptiveYeeMixedWallFace}}
 
 struct _AdaptiveYeeCaptureEvent{T<:Union{Float32,Float64}}
@@ -311,7 +316,9 @@ and samples a flux-weighted outgoing distribution. Set three temperature
 components for each PEC face in lower/upper axis order and pass a wall seed.
 Optional tangential wall velocities use the same face order and keep the
 PEC planes fixed.
-The mixed policy selects each stationary face law with `wall_laws`.
+The mixed policy selects each face law with `wall_laws`. A restitution
+face can include `tangential` in [0,1] for passive slip in the wall frame.
+Rough and diffuse faces can prescribe tangential `wall_velocity`.
 Use `(law=:sheath, temperature=(Tx, Ty, Tz), wall_potential=V)` to reflect
 normal energies at or below `qV` and diffusely re-emit transmitted particles.
 Periodic entries use `nothing`. At a grouped contact only the diffuse
@@ -426,6 +433,7 @@ mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
             coupling.topology.periodic_axes,
             T,
         )
+        mixed_walls === nothing || _aep_check_mixed_drift(mixed_walls, velocities)
         coefficients = _aep_wall_coefficients(
             normal_restitution,
             particle_boundary,
@@ -619,8 +627,8 @@ end
 
 function _aep_wall_velocities(velocities, policy, periodic, ::Type{T}) where {T}
     velocities === nothing && return nothing
-    policy === :thermal ||
-        throw(ArgumentError("wall_velocity requires the thermal particle boundary"))
+    policy in (:thermal, :mixed) ||
+        throw(ArgumentError("wall_velocity requires a thermal or mixed particle boundary"))
     velocities isa NTuple{3,NTuple{2,NTuple{3,_AycScalar}}} ||
         throw(ArgumentError("wall_velocity requires three components per lower/upper axis face"))
     profile = ntuple(3) do d

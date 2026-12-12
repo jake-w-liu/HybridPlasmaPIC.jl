@@ -1,5 +1,6 @@
 const _AEP_MULTIRATE_POLICY = :yee_whitney_particle_dyadic_maxwell_interval_currents_v1
 const _AEP_MULTIRATE_REFLECTING_POLICY = :yee_whitney_particle_dyadic_maxwell_reflecting_intervals_v1
+const _AEP_MULTIRATE_SLIP_POLICY = :yee_whitney_particle_dyadic_maxwell_mixed_slip_intervals_v1
 const _AEP_MULTIRATE_SHEATH_POLICY = :yee_whitney_particle_dyadic_maxwell_sheath_intervals_v1
 const _AEP_MULTIRATE_DIFFUSE_POLICY = :yee_whitney_particle_dyadic_maxwell_diffuse_intervals_v1
 const _AEP_MULTIRATE_FIELDS = (
@@ -22,6 +23,7 @@ const _AEP_MULTIRATE_OPENING_FIELDS = (
 )
 
 function _aep_multirate_checkpoint_policy(model)
+    _aep_mixed_slip(model) && return (28, _AEP_MULTIRATE_SLIP_POLICY)
     _aep_has_sheath(model) && return (24, _AEP_MULTIRATE_SHEATH_POLICY)
     _aep_multirate_diffuse_wall(model) && return (22, _AEP_MULTIRATE_DIFFUSE_POLICY)
     _aep_wall_trace(model) && return (21, _AEP_MULTIRATE_REFLECTING_POLICY)

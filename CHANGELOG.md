@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Resolve rough and drifting material on adaptive Yee mixed PEC faces.
+  Account for heat and mechanical work separately at repeated and simultaneous
+  contacts. Synchronized and multirate layouts use schemas 27 and 28.
+
 - Report accepted-stage entropy production for planar and multidimensional
   Open Hall donor heat. Resolve transfers to zero temperature as an exact
   singular limit and reconcile gross heat against the stored step.
