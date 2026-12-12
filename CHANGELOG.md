@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Serial `EMPIC` and `EMPIC1D` collections admit `PCS()` under synchronous,
+  dividing, persistent and full-time schedules. The cubic controller domain
+  records integer knot crossings and binds the shape during replay.
+
 - The full-time EMPIC radiation controller accepts fixed charge populations
   with zero drag. Schedule validation enforces that constraint at binding
   and on subsequent checks.

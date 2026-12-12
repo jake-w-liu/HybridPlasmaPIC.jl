@@ -1,13 +1,14 @@
 # Schema 4 preserves the original full-time controller. Schema 5 binds the
 # extended spectral range and its transform work. Corresponding schemas
-# 6 and 7 add population-specific particle tolerances.
+# 6 and 7 add population-specific particle tolerances. PCS uses schemas
+# 8–11 for those same four choices with the cubic stencil domain.
 # The shared serializer/archive owners remain the only byte-format owners.
 const _EMPIC_COUPLED_CHECKPOINT_FIELDS =
     (:coupled_control, :coupled_proposal, :coupled_phase, :spectral_signature)
 function _reject_empic_coupled_checkpoint_fields(s)
     _validate_checkpoint_container(s, (:schema_version,))
     (
-        (s.schema_version isa Int && s.schema_version in (4, 5, 6, 7)) ||
+        (s.schema_version isa Int && s.schema_version in 4:11) ||
         any(k -> haskey(s, k), _EMPIC_COUPLED_CHECKPOINT_FIELDS) ||
         (haskey(s, :phase_policy) && s.phase_policy === :full_time_coupled)
     ) && throw(
@@ -22,10 +23,10 @@ function _normalize_empic_coupled_checkpoint(s)
         s,
         (:schema_version, :schedule_policy, :phase_policy, _EMPIC_COUPLED_CHECKPOINT_FIELDS...),
     )
-    s.schema_version isa Int && s.schema_version in (4, 5, 6, 7) &&
+    s.schema_version isa Int && s.schema_version in 4:11 &&
         s.schedule_policy === 3 &&
         s.phase_policy === :full_time_coupled ||
-        throw(ArgumentError("coupled full-time checkpoints require schemas 4–7 and policy 3"))
+        throw(ArgumentError("coupled full-time checkpoints require schemas 4–11 and policy 3"))
     return s
 end
 function _ec_checkpoint_schedule(st)
@@ -41,7 +42,7 @@ function _ec_checkpoint_phase_wire(phase, coefficients, endpoint_coulomb)
     end
     return endpoint_coulomb ? merge(wire, (endpoint_coulomb = phase.coulomb,)) : wire
 end
-function _ec_checkpoint_phase(wire, ::Type{T}, coefficients, endpoint_coulomb) where {T}
+function _ec_checkpoint_phase(wire, ::Type{T}, coefficients, endpoint_coulomb, domain) where {T}
     expected = if coefficients !== nothing
         (_EC_PHASE_KEYS..., :radiation_coefficients, :radiation)
     elseif endpoint_coulomb
@@ -79,7 +80,7 @@ function _ec_checkpoint_phase(wire, ::Type{T}, coefficients, endpoint_coulomb) w
         wire.next_h isa T &&
         (wire.report === nothing || wire.report isa NamedTuple) ||
         throw(ArgumentError("coupled saved phase requires exact canonical scalar/vector types"))
-    _ec_identical(wire.admission_control, _ec_control(wire.admission_control, T)) ||
+    _ec_identical(wire.admission_control, _ec_control(wire.admission_control, T, domain)) ||
         throw(ArgumentError("coupled saved historical admission control is not canonical"))
     _ec_costs_check(wire.costs)
     _ec_closed(wire)
@@ -167,7 +168,8 @@ function _ec_prepare_checkpoint(s, st, g::FourierGrid{D,T}; destination = nothin
     destination === nothing || _empic_event_checkpoint_live_links(s, st, destination)
     _ec_closed((s.species, s.fields, s.coupled_control, s.coupled_proposal, s.coupled_phase))
     _empic_event_checkpoint_proposal_layout(s.coupled_proposal, T)
-    control = _ec_control(s.coupled_control, T)
+    domain = _ec_shape_domain(st.shape)
+    control = _ec_control(s.coupled_control, T, domain)
     _ec_check_population_tolerances(control, length(s.mobile))
     _ec_identical(control, s.coupled_control) ||
         throw(ArgumentError("coupled saved future control is not canonical"))
@@ -177,7 +179,9 @@ function _ec_prepare_checkpoint(s, st, g::FourierGrid{D,T}; destination = nothin
         throw(ArgumentError("coupled saved nominal proposal is not canonical"))
     s.n_sub isa Int && 1 <= s.n_sub <= proposal.budget ||
         throw(ArgumentError("coupled saved base/event budget differs"))
-    phase = _ec_checkpoint_phase(s.coupled_phase, T, schedule.radiation, schedule.endpoint_coulomb)
+    phase = _ec_checkpoint_phase(
+        s.coupled_phase, T, schedule.radiation, schedule.endpoint_coulomb, domain,
+    )
     s.schema_version === _ec_checkpoint_version(control) &&
         _ec_same_control_policy(control, phase.admission_control) &&
         _ec_same_control_policy(control, schedule.control) ||

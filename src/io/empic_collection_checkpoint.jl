@@ -458,7 +458,7 @@ function _validate_empic_collection_checkpoint_envelope(
         s.mobile == work.mobile ||
         throw(ArgumentError("checkpoint per-population mobility does not match destination"))
     s.relativistic isa Bool || throw(ArgumentError("checkpoint relativistic flag must be Bool"))
-    typeof(s.shape) === typeof(st.shape) && s.shape isa Union{NGP,CIC,TSC} ||
+    typeof(s.shape) === typeof(st.shape) && s.shape isa Union{NGP,CIC,TSC,PCS} ||
         throw(ArgumentError("checkpoint shape does not match destination"))
     s.c isa T || throw(ArgumentError("checkpoint c precision does not match destination"))
     _require_finite_positive_real("checkpoint c", s.c, T)

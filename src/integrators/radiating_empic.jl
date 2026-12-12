@@ -142,8 +142,8 @@ function _radiating_empic_model(inner::EMPIC{D,T}) where {D,T}
         throw(ArgumentError("radiating EMPIC requires a supported relativistic collection"))
     work.neutrality === :require ||
         throw(ArgumentError("radiating EMPIC requires neutrality=:require"))
-    inner.shape isa Union{NGP,CIC,TSC} ||
-        throw(ArgumentError("radiating EMPIC requires NGP, CIC or TSC"))
+    inner.shape isa Union{NGP,CIC,TSC,PCS} ||
+        throw(ArgumentError("radiating EMPIC requires NGP, CIC, TSC or PCS"))
     _require_finite_positive_real("radiating EMPIC c", inner.c, T)
     return work
 end

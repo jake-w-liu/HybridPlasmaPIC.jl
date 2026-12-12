@@ -218,7 +218,8 @@ _ec_population_tolerances(control) =
     any(value -> value isa Tuple, (control.atol.x, control.atol.v, control.rtol.x, control.rtol.v))
 
 _ec_checkpoint_version(control) =
-    4 + Int(_ec_extended_range(control)) + 2 * Int(_ec_population_tolerances(control))
+    4 + Int(_ec_extended_range(control)) + 2 * Int(_ec_population_tolerances(control)) +
+    4 * Int(control.domain === :pcs_continuous_v1)
 
 _ec_same_control_policy(a, b) = _ec_checkpoint_version(a) == _ec_checkpoint_version(b)
 _empic_extended_range(meter::_EMPICCoupledMeter) = _ec_extended_range(meter.control)
@@ -247,6 +248,10 @@ function _ec_tolerance(value, ::Type{T}, relative::Bool) where {T}
     return result
 end
 
+_ec_shape_domain(::Union{CIC,TSC}) = :cic_tsc_continuous_v1
+_ec_shape_domain(::PCS) = :pcs_continuous_v1
+_ec_continuous_domain(domain) = domain in (:cic_tsc_continuous_v1, :pcs_continuous_v1)
+
 function _ec_tolerance_roles(record, ::Type{T}, domain, relative) where {T}
     roles = (:x, :v, :E, :B, :clock)
     record isa NamedTuple && keys(record) == roles ||
@@ -254,7 +259,7 @@ function _ec_tolerance_roles(record, ::Type{T}, domain, relative) where {T}
     tolerances = map(roles) do role
         value = getproperty(record, role)
         if value isa Tuple
-            domain === :cic_tsc_continuous_v1 && role in (:x, :v) && !isempty(value) ||
+            _ec_continuous_domain(domain) && role in (:x, :v) && !isempty(value) ||
                 throw(ArgumentError("coupled tolerance tuples require continuous x/v roles and at least one species"))
             return map(v -> _ec_tolerance(v, T, relative), value)
         end
@@ -280,7 +285,7 @@ function _ec_control(proposal, ::Type{T}, domain::Symbol = :cic_tsc_continuous_v
         throw(ArgumentError("coupled error_control requires the closed projected-pair proposal"))
     extended =
         keys(proposal) == (_EC_CONTROL_KEYS..., :extended_spectral_range) &&
-        domain === :cic_tsc_continuous_v1 &&
+        _ec_continuous_domain(domain) &&
         proposal.extended_spectral_range === true
     (keys(proposal) == _EC_CONTROL_KEYS || extended) ||
         throw(ArgumentError("coupled error_control requires a supported projected-pair proposal"))
@@ -355,6 +360,7 @@ function _empic_coupled_schedule(
     budget,
     ::Type{T},
     control,
+    shape,
 ) where {T}
     cap === nothing && throw(
         ArgumentError("coupled error control requires species_dt and event_budget at construction"),
@@ -363,7 +369,7 @@ function _empic_coupled_schedule(
     proposal = _empic_event_proposal(mobile, cap, adaptive, minimum, limits, budget, T)
     ns <= proposal.budget ||
         throw(ArgumentError("base field partition exceeds coupled event budget"))
-    closed = _ec_control(control, T)
+    closed = _ec_control(control, T, _ec_shape_domain(shape))
     _ec_check_population_tolerances(closed, length(mobile))
     phase = _ec_zero_phase(T, length(mobile), closed)
     return _EMPICCoupledSchedule{T}(
@@ -656,7 +662,9 @@ function _ec_cut_receipt(x, y, L, dx, shape)
         0 < theta < 1 && push!(parameters, theta)
     end
     sort!(unique!(parameters))
-    offset = shape isa CIC ? zero(_EMPICCoupledQ) : BigInt(1) // BigInt(2)
+    # CIC and PCS change their lower anchor at integer cell coordinates.
+    # TSC and the planar nearest-node chart change at half integers.
+    offset = shape isa Union{CIC,PCS} ? zero(_EMPICCoupledQ) : BigInt(1) // BigInt(2)
     pieces = NamedTuple[]
     for j = 1:length(parameters)-1
         a, b = parameters[j], parameters[j+1]
@@ -1349,8 +1357,9 @@ function _empic_collection_validate_schedule(es, schedule::_EMPICCoupledSchedule
             ArgumentError("endpoint Coulomb requires nonrelativistic EMPIC without radiation"),
         )
     end
-    es.shape isa Union{CIC,TSC} || throw(ArgumentError("coupled error control admits CIC/TSC only"))
-    _ec_identical(schedule.control, _ec_control(schedule.control, T)) ||
+    es.shape isa Union{CIC,TSC,PCS} ||
+        throw(ArgumentError("coupled error control admits CIC, TSC or PCS"))
+    _ec_identical(schedule.control, _ec_control(schedule.control, T, _ec_shape_domain(es.shape))) ||
         throw(ArgumentError("coupled control representation changed"))
     _ec_check_population_tolerances(schedule.control, length(es.collection.mobile))
     p = schedule.proposal
@@ -1528,7 +1537,8 @@ function _ec_phase_scalar_check(es, phase, population_count::Int, initialized, c
     else
         coulomb === nothing || throw(ArgumentError("unexpected coupled endpoint Coulomb history"))
     end
-    _ec_identical(phase.admission_control, _ec_control(phase.admission_control, T)) &&
+    admission = _ec_control(phase.admission_control, T, _ec_shape_domain(es.shape))
+    _ec_identical(phase.admission_control, admission) &&
         _ec_same_control_policy(phase.admission_control, es.collection.schedule.control) ||
         throw(ArgumentError("coupled historical admission control differs"))
     count = length(es.collection.mobile)
@@ -1825,7 +1835,8 @@ function _empic_coupled_set!(es, n_sub, stride, cap, adaptive, minimum, limits, 
         )
         n_sub <= proposed.budget ||
             throw(ArgumentError("coupled base field partition exceeds event budget"))
-        closed = control === nothing ? schedule.control : _ec_control(control, T)
+        closed = control === nothing ? schedule.control :
+                 _ec_control(control, T, _ec_shape_domain(es.shape))
         _ec_same_control_policy(closed, schedule.control) ||
             throw(ArgumentError("coupled spectral range and population tolerance policies must match construction"))
         _ec_check_population_tolerances(closed, length(es.collection.mobile))
@@ -2332,7 +2343,7 @@ function _ec_closed(value, arrays = IdDict{Any,Bool}(); depth = 0)
     # Schema4 has a fixed nonrecursive packet hierarchy;32 exceeds its actual
     # stage/particle/cut nesting while bounding malformed input traversal.
     depth <= 32 || throw(ArgumentError("coupled receipt exceeds its closed schema nesting bound"))
-    if value === nothing || value isa Union{Bool,Symbol,String,Int,UInt64,UInt32,BigInt,CIC,TSC}
+    if value === nothing || value isa Union{Bool,Symbol,String,Int,UInt64,UInt32,BigInt,CIC,TSC,PCS}
         return nothing
     elseif value isa _EMPICCoupledQ
         _ec_q(value) || throw(ArgumentError("coupled exact numeric receipt is invalid"))
@@ -2426,7 +2437,7 @@ function _ec_report_check(
     keys(r) == report_keys || throw(ArgumentError("coupled report has noncanonical fields"))
     _ec_closed(r)
     r.kind === (es isa EMPIC ? :vector : :planar) &&
-        _ec_identical(r.control, _ec_control(r.control, T)) &&
+        _ec_identical(r.control, _ec_control(r.control, T, _ec_shape_domain(es.shape))) &&
         _ec_identical(r.control, phase.admission_control) &&
         _ec_identical(r.configuration, _empic_event_configuration(es)) ||
         throw(ArgumentError("coupled historical report policy/source differs"))

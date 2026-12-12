@@ -99,7 +99,8 @@ function _empic_collection_schedule(
     limits,
     budget,
     ::Type{T},
-    error_control = nothing,
+    error_control,
+    shape,
 ) where {T}
     error_control === nothing || return _empic_coupled_schedule(
         mobile,
@@ -112,6 +113,7 @@ function _empic_collection_schedule(
         budget,
         T,
         error_control,
+        shape,
     )
     if cap === nothing
         all(isnothing, (adaptive, minimum, limits, budget)) ||
@@ -146,7 +148,7 @@ integer kick schedules: mobile rows divide `n_sub`, fixed rows are zero. All
 mobile populations still drift and deposit current at every fast substep. Use
 [`set_empic_schedule!`](@ref) to change an opted-in future schedule. Fixed
 populations require zero stored velocity, deposit charge only and remain unchanged.
-NGP, CIC and TSC are supported. `relativistic=true` retains the existing prime/kick
+NGP, CIC, TSC and PCS are supported. `relativistic=true` retains the existing prime/kick
 and supported stored-output domain. Explicit `species_dt` with `event_budget`
 opts into persistent nondividing kick deadlines and is mutually exclusive with
 `species_stride`. All mobile rows still drift and supply current on every actual
@@ -155,8 +157,8 @@ enable a sampled-state resolution heuristic; it is not coupled error control.
 
 Explicit `error_control` with a persistent calendar selects the closed full-time
 projected Euler/Heun controller described in `docs/EMPIC_COUPLED_ERROR_CONTROL.md`.
-That policy supports CIC/TSC knot crossings, evaluates all mobile forces at both
-trial stages and uses schema4/policy3. NGP rejects at this opt-in boundary. Its
+That policy supports CIC/TSC/PCS knot crossings, evaluates all mobile forces at both
+trial stages and uses schemas 4–11 under policy 3. NGP rejects at this opt-in boundary. Its
 measured embedded defect supplies no universal true-error or stability theorem.
 
 `background_charge` is a fixed uniform charge density. `:require` uses the same
@@ -204,13 +206,13 @@ function EMPIC(
     1 <= D <= 3 || throw(ArgumentError("EMPIC supports D = 1, 2, or 3"))
     T in (Float32, Float64) ||
         throw(ArgumentError("electromagnetic collections require Float32 or Float64"))
-    shape isa Union{NGP,CIC,TSC} ||
-        throw(ArgumentError("electromagnetic collections require NGP, CIC or TSC"))
+    shape isa Union{NGP,CIC,TSC,PCS} ||
+        throw(ArgumentError("electromagnetic collections require NGP, CIC, TSC or PCS"))
     error_control === nothing ||
-        shape isa Union{CIC,TSC} ||
+        shape isa Union{CIC,TSC,PCS} ||
         throw(
             ArgumentError(
-                "collection error_control requires CIC or TSC. Use PlanarNGPEMPICStepper for periodic nonrelativistic planar NGP.",
+                "collection error_control requires CIC, TSC or PCS. Use PlanarNGPEMPICStepper for periodic nonrelativistic planar NGP.",
             ),
         )
     neutrality in (:require, :neutralize) ||
@@ -239,6 +241,7 @@ function EMPIC(
         event_budget,
         T,
         error_control,
+        shape,
     )
     work = _EMPICCollectionWork{D,T,P,typeof(stage),typeof(schedule)}(
         neutrality,
@@ -902,13 +905,13 @@ population drifts and contributes current on every actual field segment; its int
 `species_stride` divides `n_sub` and selects kicks at fast indices `0,r,2r,...`.
 Default mobile strides are 1 and fixed strides are 0. The species kick interval
 is `H=dt/(n_sub÷r)`, with its own previous-half history. Use
-[`set_empic1d_schedule!`](@ref) between completed external operations. NGP, CIC
-and TSC are supported.
+[`set_empic1d_schedule!`](@ref) between completed external operations. NGP, CIC,
+TSC and PCS are supported.
 Alternatively, `species_dt` plus `event_budget` opts into the persistent
 nondividing schedule described by [`EMPIC`](@ref), including its fixed-source
 policy, optional sampled-state adaptation and schema3/policy2 restart.
-Adding the closed `error_control` proposal selects full-time CIC/TSC projected
-Euler/Heun evolution, complete signed work and schema4/policy3 restart, as
+Adding the closed `error_control` proposal selects full-time CIC/TSC/PCS projected
+Euler/Heun evolution, complete signed work and policy 3 restart (schemas 4–11), as
 specified in `docs/EMPIC_COUPLED_ERROR_CONTROL.md`. This constructor selection
 keeps the planar `Ex/Ey/Bz` polarization and explicitly rejects NGP.
 
@@ -941,13 +944,13 @@ function EMPIC1D(
 ) where {T}
     T in (Float32, Float64) ||
         throw(ArgumentError("electromagnetic collections require Float32 or Float64"))
-    shape isa Union{NGP,CIC,TSC} ||
-        throw(ArgumentError("electromagnetic collections require NGP, CIC or TSC"))
+    shape isa Union{NGP,CIC,TSC,PCS} ||
+        throw(ArgumentError("electromagnetic collections require NGP, CIC, TSC or PCS"))
     error_control === nothing ||
-        shape isa Union{CIC,TSC} ||
+        shape isa Union{CIC,TSC,PCS} ||
         throw(
             ArgumentError(
-                "collection error_control requires CIC or TSC. Use PlanarNGPEMPICStepper for periodic nonrelativistic planar NGP.",
+                "collection error_control requires CIC, TSC or PCS. Use PlanarNGPEMPICStepper for periodic nonrelativistic planar NGP.",
             ),
         )
     neutrality in (:require, :neutralize) ||
@@ -980,6 +983,7 @@ function EMPIC1D(
         event_budget,
         T,
         error_control,
+        shape,
     )
     work = _EMPICCollectionWork{1,T,P,typeof(stage),typeof(schedule)}(
         neutrality,

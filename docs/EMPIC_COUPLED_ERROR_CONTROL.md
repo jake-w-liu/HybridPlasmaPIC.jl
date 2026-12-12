@@ -17,7 +17,7 @@ Sources: `src/models/empic_coupled_error_control.jl`,
 ## Select the policy
 
 Pass `species_dt`, `event_budget` and `error_control` together to the `EMPIC`
-or `EMPIC1D` constructor. The policy supports CIC and TSC only. NGP is
+or `EMPIC1D` constructor. The policy supports CIC, TSC and PCS. NGP is
 rejected with a pointer to `PlanarNGPEMPICStepper`. `species_stride` cannot be
 combined with this policy. No setter or restart converts an existing half-step
 phase into this one.
@@ -38,7 +38,9 @@ proposal = (
 )
 ```
 
-The values above are illustrative; choose them for your units and problem.
+For `shape=PCS()`, set `domain=:pcs_continuous_v1`. CIC and TSC use the
+domain shown above. The domain must match at construction, schedule changes
+and restart. Choose tolerances for your units and problem.
 Each `atol` must be finite and positive after conversion to `T`; each `rtol`
 must be in `[0,1)`. For different particle scales, any `atol.x`, `atol.v`,
 `rtol.x` or `rtol.v` can be an immutable tuple ordered like the constructor's
@@ -130,7 +132,8 @@ Population-specific particle scales enter the same maximum and are reused
 when measuring effectivity against the detached reference. There is no
 Richardson divisor or assumed order.
 
-CIC integer cuts, TSC half-integer cuts and periodic seams are allowed. All
+CIC and PCS use integer cell cuts. TSC uses half-integer cuts. All three
+admit seam crossings. All
 stages use the actual rounded stencil; there is no smoothing. Ideal and
 represented branch travel must each stay below `L/4`, and the branch
 separation below `L/2`, so the torus distance is unambiguous.
@@ -183,7 +186,8 @@ scratch must not be used concurrently.
 
 Raw `save_checkpoint` and checksummed `archive_run` store schema 4 for
 scalar tolerances or schema 5 with extended spectral range. Schemas 6 and 7
-are the corresponding population-tolerance modes. All four use
+are the corresponding population-tolerance modes. PCS adds four to each
+schema (8–11) and replays the cubic stencil receipt. All variants use
 `schedule_policy=3` and `phase_policy=:full_time_coupled` and store full-time
 primaries, source state, spectral-operator signature, clocks, calendar,
 future and historical controller state, the bounded report and the ledger.
@@ -222,7 +226,7 @@ is
 ref* = (4 ref(m) - ref(m-1)) / 3
 ```
 
-which assumes second-order substep convergence; CIC/TSC cuts can break that.
+which assumes second-order substep convergence; knot crossings can break that.
 `contraction[l-1] = change(l-1).max / change(l).max` for `l = 2..m` should be
 near 4 when the assumption holds. Effectivity is
 `max(norms.x, norms.v, norms.E, norms.B) / metric(branch, ref*).max` for each

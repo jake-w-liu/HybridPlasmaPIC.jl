@@ -381,7 +381,7 @@ function _empic_charge_density!(
     ions::Union{Nothing,ParticleSet{D,T}},
 ) where {D,T}
     state = _empic_raw_charge_density!(rho, ne, es, e, ions)
-    if state.eligible && es.shape isa Union{NGP,CIC,TSC} && all(isfinite, rho)
+    if state.eligible && es.shape isa Union{NGP,CIC,TSC,PCS} && all(isfinite, rho)
         _empic_reconcile_charge!(rho, es, e, ions)
     end
     return rho

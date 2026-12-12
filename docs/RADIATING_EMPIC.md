@@ -12,7 +12,7 @@ Requirements, checked at construction:
   `neutrality=:require`; a fixed uniform background can supply part of the
   charge balance;
 - ordinary `Vector` particle storage;
-- NGP, CIC or TSC shapes (the full-time controller needs CIC or TSC);
+- NGP, CIC, TSC or PCS shapes (the full-time controller excludes NGP),
 - an inner state that has not been stepped yet.
 
 ```julia
@@ -95,7 +95,7 @@ Schedule control:
 ## Full-time projected Euler–Heun
 
 Build the inner `EMPIC` with a persistent nominal calendar and a closed
-`error_control` configuration (CIC or TSC only):
+`error_control` configuration (CIC, TSC or PCS):
 
 ```julia
 inner = EMPIC(grid, species; background_charge=0, neutrality=:require,

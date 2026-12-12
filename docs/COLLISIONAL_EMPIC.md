@@ -23,7 +23,7 @@ load_archive!(destination, destination_species, archive_path)
 - CPU, Float32/Float64, D = 1–3, three velocity components, ordinary `Vector`
   particle leaves, finite signed charges, positive masses, nonnegative weights.
 - The inner `EMPIC` must be nonrelativistic with `neutrality=:require` and an
-  NGP, CIC or TSC shape.
+  NGP, CIC, TSC or PCS shape.
 - Nearest rounding and gradual underflow are required.
 - `rng` is an explicit `Xoshiro` or `MersenneTwister` (deep-copied);
   `:full_time_endpoint` requires `Xoshiro`.
@@ -59,7 +59,7 @@ keeps its unit reference transverse extent.
 |---|---|---|---|
 | `:carried_fast_half` (default) | synchronous; any fixed `n_sub` | must equal `dt` | allowed |
 | `:integer_endpoint` | synchronous, dividing-stride or persistent-event; any fixed `n_sub` | any resolved positive `h ≤ dt` | allowed |
-| `:full_time_endpoint` | coupled `error_control` schedule, CIC/TSC, no radiation | macro duration | allowed |
+| `:full_time_endpoint` | coupled `error_control` schedule, CIC/TSC/PCS, no radiation | macro duration | allowed |
 
 All policies leave positions, charges, masses, weights and provenance
 unchanged. The stored current remains the actual drift source of the preceding

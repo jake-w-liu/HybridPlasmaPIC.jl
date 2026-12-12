@@ -32,8 +32,9 @@ charge_conservation_residual(state, dt_sub)
 
 Source: `src/models/empic_collection.jl`. Requirements and behaviour:
 
-- CPU `Float32`/`Float64` grids, shapes `NGP`, `CIC` or `TSC`. `error_control`
-  rejects `NGP`.
+- CPU `Float32`/`Float64` grids, shapes `NGP`, `CIC`, `TSC` or `PCS`.
+  `error_control` rejects `NGP`. Cubic `PCS()` uses four nodes per axis and
+  retains repeated terms on short axes.
 - Mobile populations kick and drift; fixed populations (`mobile[s] == false`)
   need stored-zero velocity, deposit charge only and never change.
 - The original `q` and `m` of each population reach the canonical Boris,

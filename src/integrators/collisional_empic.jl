@@ -48,7 +48,7 @@ retain the underlying EMPIC phase and consistent-source responsibilities. A
 zero dt validates the completed state and consumes no priming or RNG draws;
 all-zero Coulomb logarithms skip collision and all RNG copying.
 Set `collision_velocity_policy=:full_time_endpoint` for nonrelativistic
-CIC/TSC EMPIC with the projected Euler–Heun controller and `Random.Xoshiro`.
+CIC/TSC/PCS EMPIC with the projected Euler–Heun controller and `Random.Xoshiro`.
 The one-sided source acts after the accepted field macro, without a new
 field interval. The two-sided split uses the exact represented half of the
 requested macro duration at both boundaries. Adaptive field trials reuse the
@@ -180,8 +180,8 @@ function _validate_collisional_empic_model(inner::EMPIC{D,T}, policy) where {D,T
     elseif policy === :full_time_endpoint
         work.schedule isa _EMPICCoupledSchedule &&
             work.schedule.radiation === nothing &&
-            inner.shape isa Union{CIC,TSC} || throw(
-            ArgumentError("full-time endpoint collisions require smooth CIC/TSC coupled EMPIC"),
+            inner.shape isa Union{CIC,TSC,PCS} || throw(
+            ArgumentError("full-time endpoint collisions require smooth CIC/TSC/PCS coupled EMPIC"),
         )
     else
         throw(ArgumentError("unknown collisional EMPIC velocity policy: $policy"))
@@ -191,8 +191,8 @@ function _validate_collisional_empic_model(inner::EMPIC{D,T}, policy) where {D,T
     inner.n_sub >= 1 || throw(ArgumentError("collisional EMPIC n_sub must be positive"))
     work.neutrality === :require ||
         throw(ArgumentError("CollisionalEMPICStepper requires neutrality = :require"))
-    inner.shape isa Union{NGP,CIC,TSC} ||
-        throw(ArgumentError("CollisionalEMPICStepper requires NGP, CIC or TSC"))
+    inner.shape isa Union{NGP,CIC,TSC,PCS} ||
+        throw(ArgumentError("CollisionalEMPICStepper requires NGP, CIC, TSC or PCS"))
     _require_finite_positive_real("c", inner.c, T)
     return work
 end

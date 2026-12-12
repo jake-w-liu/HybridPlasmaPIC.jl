@@ -1,5 +1,5 @@
 # Detached temporal true-error/effectivity observation for one accepted
-# full-time coupled CIC/TSC interval. The reference repeats the same projected
+# full-time coupled CIC/TSC/PCS interval. The reference repeats the same projected
 # Euler/Heun pair on dyadic substeps of the accepted interval, so it resolves
 # only the temporal error of the same spatially discrete operator.
 
@@ -239,7 +239,7 @@ end
                             interval=nothing, refinements=3)
 
 Observe the temporal true error and estimator effectivity of one accepted
-interval of the last full-time coupled CIC/TSC operation (`error_control`
+interval of the last full-time coupled CIC/TSC/PCS operation (`error_control`
 collections only). `interval` indexes `last_error_control_report.intervals`
 (default: the last accepted interval); `refinements = m` in `2:16`.
 
