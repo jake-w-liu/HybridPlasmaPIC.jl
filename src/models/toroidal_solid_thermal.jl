@@ -13,6 +13,15 @@ const _TSEThermalContact{T} = @NamedTuple{
     sample::NTuple{3,T},
 }
 
+const _TSEThermoCollectorContact{T} = @NamedTuple{
+    address::_TSEThermalContact{T},
+    id::UInt64,
+    tag::UInt32,
+    meridian::NTuple{2,_CompositeQ},
+    incoming_ell::_CompositeQ,
+    outgoing_ell::_CompositeQ,
+}
+
 function _tse_thermal_wall(::Type{T}, boundary, input, seed, facets) where {T}
     if boundary !== :thermal
         input === nothing && seed === nothing ||
@@ -57,7 +66,7 @@ function _tse_thermal_sample(::Type{T}, wall, step, population, slot, face, ordi
 end
 
 function _tse_thermal_departure(
-    ::Type{T}, normal, incoming, material, leg, ell, R, face, ordinal, elapsed, time_width,
+    ::Type{T}, normal, incoming, material, leg, ell, R, anchor, face, ordinal, elapsed, time_width,
 ) where {T}
     Q = _exact_rational
     outward = _tsm_dot(normal, incoming)
@@ -92,6 +101,20 @@ function _tse_thermal_departure(
     contact = _TSEThermalContact{T}((
         material.population, material.slot, face, ordinal, elapsed, time_width, sampled,
     ))
-    push!(material.events, contact)
+    _tse_record_thermal_contact!(material.events, material, contact, anchor, ell, next_ell)
     return (; outgoing, impulse, angular_impulse = ell - next_ell, heat, next_ell, actual)
+end
+
+function _tse_record_thermal_contact!(
+    events::Vector{_TSEThermalContact{T}}, material, contact, anchor, ell, next_ell,
+) where {T}
+    push!(events, contact)
+    return nothing
+end
+
+function _tse_record_thermal_contact!(
+    events::Vector{_TSEThermoCollectorContact{T}}, material, contact, anchor, ell, next_ell,
+) where {T}
+    push!(events, _TSEThermoCollectorContact{T}((contact, material.id, material.tag, anchor, ell, next_ell)))
+    return nothing
 end

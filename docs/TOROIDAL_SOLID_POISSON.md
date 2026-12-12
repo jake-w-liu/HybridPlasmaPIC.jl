@@ -268,7 +268,9 @@ collection = toroidal_solid_diagnostics(collector).absorption
 ```
 
 Omit `absorbing_facets` to collect on every facet. A Boolean mask follows
-canonical poloidal facet order. Each `false` facet reflects specularly.
+canonical poloidal facet order. Each `false` facet reflects specularly by
+default or re-emits diffusely when `wall_temperature` and `wall_seed`
+are supplied.
 The mover orders the first outward contact against all competing facets
 before choosing the response. A reflection traces the remaining time
 with the same exact carried angular momentum. A collector terminates the
@@ -320,6 +322,50 @@ for the facet's meridian endpoints, with `τ=T(2π)`. The area and density
 views are rounded at grid precision and the squared area is exact.
 Diagnostics reject overflow or a nonzero area or density rounding to zero.
 
+### Mixed collection and thermal re-emission
+
+```julia
+mixed = ToroidalSolidElectrostaticPIC(
+    mesh, [ions]; particle_boundary=:absorbing, absorbing_facets=collectors,
+    wall_temperature=0.01, wall_seed=2026,
+)
+init!(mixed)
+step!(mixed, 1e-4)
+wall = toroidal_solid_diagnostics(mixed)
+```
+
+The mask assigns collection to `true` facets and diffuse re-emission
+to `false` facets. The temperature can be uniform or supplied in full
+facet order. The sampler uses the temperature only on the re-emitting
+facets. An all-collecting mask makes no thermal draws, and an
+all-re-emitting mask keeps the full marker inventory. Both responses
+share earliest-contact ordering and the per-marker budget. A thermal
+release may be followed by another release or by collection in the same
+step. If collected, the marker transfers the angular momentum carried
+after all of its previous releases.
+
+The committed step number and original population and slot address
+each thermal draw along with facet, contact ordinal and component
+lane. Removing another marker leaves these addresses intact.
+`wall.thermal_wall.contacts` includes the sampled address, stable
+ID and tag, meridian anchor and exact incoming and outgoing `ell`.
+`wall.last_report.absorbed` records the terminal collector contacts.
+The accepted update checks per-marker angular continuity through the
+ordered thermal events into the surviving phase or final capture, and
+checks the summed thermal torque by facet. Failed steps retain the
+previous draw addresses.
+
+The check for weak integrated current uses the net live and collected
+endpoint charges. At a thermal contact the whole marker continues from
+the contact anchor with its original charge, so the two incident basis
+contributions cancel there. The mixed wall's signed work is minus the
+sum of collected kinetic energy and ideal thermal heat. Thermal heat
+can have either sign. Thermal representational rounding and
+`last_report.collection_rounding` give the total wall rounding.
+The thermal and collection receipts retain separate impulse and energy
+channels. The top-level `wall.axial_angular_impulse` sums the two
+channels and closes the carried live axial momentum.
+
 ### Restart
 
 Raw checkpoints and archives bind the represented mesh, species and grounded
@@ -348,7 +394,12 @@ deposits. Restore independently rebuilds both live P1 deposits and replays
 the opening-to-closing transition, including the lost slots and weak
 charge balance. Supply a destination constructed with the original fixed
 population counts, weights and storage types. Restore may resize its
-live arrays to the saved count. Schemas 1–5 keep their existing layouts.
+live arrays to the saved count.
+Mixed thermal collection uses schema 7. It additionally binds the
+prescribed temperatures, seed and sampler runtime, the latest diffuse
+contact witnesses and the cumulative thermal facet receipts. Restore
+replays both responses in order from the opening phase using the
+saved accepted step number. Schemas 1–6 keep their existing layouts.
 
 Independent qualification still needs mesh-refined axis and wall manufactured
 solutions, mixed-sign charge and wall-reaction checks, ballistic and
@@ -367,5 +418,7 @@ draw replay, and raw/archive continuation in Float32 and Float64.
 Collection still needs independent ballistic impact and flux comparisons,
 mixed-sign and zero-weight inventories, empty populations, mixed-facet
 and rejected-corner trajectories, and Float32/Float64 raw and archive
-continuation. Secondary emission and collecting/thermal mixed boundaries
-remain open.
+continuation. Mixed thermal qualification also needs independent
+re-emission-to-capture orbits, signed thermal exchange and restart
+comparisons after slot compaction. Secondary emission and evolving
+surface temperature remain open.

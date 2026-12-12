@@ -87,7 +87,8 @@ function _tse_absorption_tally(st, removed)
 end
 
 function _tse_advance_absorbing(
-    st::ToroidalSolidElectrostaticPIC{T}, old, angular, slots, provenance, duration,
+    st::ToroidalSolidElectrostaticPIC{T}, old, angular, slots, provenance, duration;
+    thermal_step::Int = 0,
 ) where {T}
     Q = _exact_rational
     h = Q(duration)
@@ -99,18 +100,35 @@ function _tse_advance_absorbing(
     opening = _tse_kick!(st, motion, _tse_gradient(st.mesh, old.potential), half, slots)
     after_kick = _tse_kinetic(st, motion, angular, slots)
     events = _TSEAbsorbedMarker{T}[]
+    thermal = st._thermal_wall
+    thermal === nothing || thermal_step > 0 ||
+        throw(ArgumentError("solid toroidal thermal collection requires its accepted step address"))
+    thermal_events = thermal === nothing ? nothing : _TSEThermoCollectorContact{T}[]
+    transfers = _tse_empty_restitution(st)
     transport = zeros(_CompositeQ, length(old.charge))
     contacts = 0
-    rounding = time_width = meridian_error = omitted = endpoint_snap = zero(_CompositeQ)
+    collection_rounding = rounding = time_width = meridian_error = omitted = endpoint_snap = zero(_CompositeQ)
     absorbers = st._absorbing_facets::Tuple{Vararg{Bool}}
     for (population, row) in enumerate(motion)
         kept = 0
         q, mass = map(Q, st._factors[population])
+        seed = provenance[population]
         for i in eachindex(row.radial)
             slot = slots[population][i]
+            material = if thermal === nothing
+                nothing
+            else
+                (;
+                    thermal, step = thermal_step, population, slot, particle_mass = mass,
+                    mass = Q(st._weights[population][slot]) * mass,
+                    transfers = transfers::Vector{_TSETangentialFacet},
+                    events = thermal_events::Vector{_TSEThermoCollectorContact{T}},
+                    id = seed.id[slot], tag = seed.tag[slot],
+                )
+            end
             point, radial, axial, wall = _tse_specular_drift(
                 st.mesh, st._walls, _tse_point(row, i), row.radial[i], row.axial[i],
-                angular[population][i], h, st.max_wall_contacts; absorbers,
+                angular[population][i], h, st.max_wall_contacts, material; absorbers,
             )
             if !iszero(wall.count)
                 contacts = Base.checked_add(contacts, wall.count)
@@ -130,9 +148,10 @@ function _tse_advance_absorbing(
                 next_angular[population][kept] = wall.ell
                 live_slots[population][kept] = slot
             else
-                seed = provenance[population]
                 push!(events, _TSEAbsorbedMarker{T}((population, slot, seed.id[slot], seed.tag[slot], values(hit)...)))
-                _tsm_deposit_marker!(transport, st.mesh, hit.meridian, q * Q(st._weights[population][slot]))
+                weight = Q(st._weights[population][slot])
+                _tsm_deposit_marker!(transport, st.mesh, hit.meridian, q * weight)
+                thermal === nothing || (collection_rounding += mass * weight * wall.collection_rounding)
             end
         end
         for array in (row.x..., row.radial, row.axial, next_angular[population], live_slots[population])
@@ -157,14 +176,18 @@ function _tse_advance_absorbing(
     final = _tse_kinetic(st, motion, next_angular, live_slots)
     ideal = opening + closing
     kick_rounding = after_kick - initial + final - after_drift - ideal
-    wall_work = -_tse_absorption_energy(facets)
+    wall_work = -_tse_absorption_energy(facets) - _tse_wall_heat(transfers)
     drift_rounding = after_drift - after_kick - rounding - wall_work
     base = _TSEStepReport((
         (initial, old.field.energy), (final, next.field.energy), ideal, kick_rounding,
         drift_rounding, next.field.energy - old.field.energy, wall_work,
     ))
     walls = _TSEWallReport((contacts, rounding, time_width, meridian_error, omitted, endpoint_snap))
-    report = _TSEAbsorptionStepReport{T}((base, walls, h, events, facets, surface, transport))
+    report = thermal === nothing ?
+        _TSEAbsorptionStepReport{T}((base, walls, h, events, facets, surface, transport)) :
+        _TSEThermoCollectorStepReport{T}((
+            base, walls, h, events, facets, surface, transport, transfers, thermal_events, collection_rounding,
+        ))
     return next, next_angular, live_slots, report
 end
 
@@ -172,8 +195,8 @@ _tse_absorption_slots(::Nothing) = nothing
 _tse_absorption_slots(state::_TSEAbsorptionState) = state.slots
 
 _tse_total_wall_energy(rounding, transfers, ::Nothing) = _tse_wall_energy(rounding, transfers)
-_tse_total_wall_energy(rounding, _, state::_TSEAbsorptionState) =
-    rounding - _tse_absorption_energy(state.facets)
+_tse_total_wall_energy(rounding, transfers, state::_TSEAbsorptionState) =
+    _tse_wall_energy(rounding, transfers) - _tse_absorption_energy(state.facets)
 
 function _tse_init_absorption(st, angular)
     return _TSEAbsorptionState(
@@ -261,13 +284,24 @@ function _tse_check_absorption_transition(st, phase, opening, angular, state, re
         length(report.absorbed) <= report.specular.contacts ||
         throw(ArgumentError("solid toroidal latest absorption receipt lacks its contact phase"))
 
-    event = 1
+    mixed = report isa _TSEThermoCollectorStepReport
+    thermal_counts = mixed ? zeros(Int, length(st._walls)) : nothing
+    thermal_torque = mixed ? zeros(_CompositeQ, length(st._walls)) : nothing
+    event = sample = 1
     for (population, old_slots) in enumerate(opening_slots)
         next = 1
         for (i, slot) in enumerate(old_slots)
+            ell = opening_ell[population][i]
+            ordinal, elapsed = 0, zero(_CompositeQ)
+            if mixed
+                ell, sample, ordinal, elapsed = _tse_mixed_thermal_lineage!(
+                    thermal_counts, thermal_torque, st, report, state.seed_provenance[population],
+                    population, slot, ell, sample,
+                )
+            end
             if next <= length(slots[population]) && slots[population][next] == slot
-                angular[population][next] == opening_ell[population][i] ||
-                    throw(ArgumentError("solid toroidal absorption changed a surviving marker's angular momentum"))
+                angular[population][next] == ell ||
+                    throw(ArgumentError("solid toroidal survivor angular momentum differs from its contact history"))
                 next += 1
                 continue
             end
@@ -281,9 +315,11 @@ function _tse_check_absorption_transition(st, phase, opening, angular, state, re
                 1 <= hit.facet <= length(st._walls) && st._absorbing_facets[hit.facet] &&
                 1 <= hit.ordinal <= min(st.max_wall_contacts, report.specular.contacts) &&
                 all(_sce_q_finite, (hit.elapsed, hit.time_width, hit.meridian..., hit.velocity..., hit.ell)) &&
-                hit.time_width >= 0 && 0 <= hit.elapsed <= hit.elapsed + hit.time_width <= report.duration &&
+                0 <= hit.time_width <= report.specular.max_time_width &&
+                0 <= hit.elapsed <= hit.elapsed + hit.time_width <= report.duration &&
                 isfinite(hit.turn) && 0 <= hit.turn < 1 &&
-                hit.ell == opening_ell[population][i] ||
+                hit.ell == ell &&
+                (!mixed || (hit.ordinal == ordinal + 1 && (iszero(ordinal) || hit.elapsed > elapsed))) ||
                 throw(ArgumentError("solid toroidal deleted marker contact or identity differs"))
             _tse_certify_anchor(st.mesh, st._walls, hit.facet, hit.meridian)
             nr, nz, _ = st._walls[hit.facet]
@@ -297,13 +333,21 @@ function _tse_check_absorption_transition(st, phase, opening, angular, state, re
     end
     event == length(report.absorbed) + 1 ||
         throw(ArgumentError("solid toroidal absorption has unassigned collector contacts"))
+    if mixed
+        sample == length(report.thermal_contacts) + 1 &&
+            all(i -> thermal_counts[i] == report.restitution[i].contacts &&
+                     thermal_torque[i] == report.restitution[i].angular_impulse, eachindex(thermal_counts)) ||
+            throw(ArgumentError("solid toroidal thermal contact lineage differs from its facet receipts"))
+    end
 
     expected_facets, expected_surface = _tse_absorption_tally(st, report.absorbed)
+    transfers = get(report, :restitution, nothing)
     report.facets == expected_facets && report.surface_charge == expected_surface &&
-        report.base.wall_work == -_tse_absorption_energy(expected_facets) ||
+        report.base.wall_work == -_tse_absorption_energy(expected_facets) - _tse_wall_heat(transfers) ||
         throw(ArgumentError("solid toroidal latest absorption tally or signed work differs"))
     _tse_angular_momentum(st, opening_ell, opening_slots) ==
-        _tse_angular_momentum(st, angular, slots) + _tse_absorption_torque(expected_facets) ||
+        _tse_angular_momentum(st, angular, slots) + _tse_absorption_torque(expected_facets) +
+        _tse_wall_angular_impulse(transfers) ||
         throw(ArgumentError("solid toroidal absorption changed the live-plus-wall axial momentum"))
     prior = map((a, b) -> _tse_add_absorption_facet(a, b, -1), state.facets, expected_facets)
     for (face, row) in enumerate(prior)
@@ -323,7 +367,7 @@ function _tse_check_absorption_transition(st, phase, opening, angular, state, re
     return nothing
 end
 
-function _tse_check_absorption(st, phase, opening, angular, state, report, count, last_dt, contacts)
+function _tse_check_absorption(st, phase, opening, angular, state, report, count, last_dt, contacts, transfers)
     state isa _TSEAbsorptionState ||
         throw(ArgumentError("solid toroidal checkpoint lacks its absorbing wall state"))
     _tse_validate_absorption_slots(st, state.slots)
@@ -339,11 +383,14 @@ function _tse_check_absorption(st, phase, opening, angular, state, report, count
     end
     _tse_absorption_surface(state.facets) == state.surface_charge ||
         throw(ArgumentError("solid toroidal nodal wall charge differs from the collected facet load"))
-    sum(row -> BigInt(row.count), state.facets) <= contacts ||
-        throw(ArgumentError("solid toroidal collected count exceeds all recorded wall contacts"))
+    captured = sum(row -> BigInt(row.count), state.facets)
+    counts_match = transfers === nothing ? captured <= contacts :
+                   captured + _tse_thermal_count(transfers) == contacts
+    counts_match || throw(ArgumentError("solid toroidal collected count differs from its wall contact history"))
     _tse_check_absorption_inventory(st, state.slots, state.facets)
     _sce_q_finite(state.initial_angular_momentum) &&
-        _tse_angular_momentum(st, angular, state.slots) + _tse_absorption_torque(state.facets) ==
+        _tse_angular_momentum(st, angular, state.slots) + _tse_absorption_torque(state.facets) +
+        _tse_wall_angular_impulse(transfers) ==
         state.initial_angular_momentum ||
         throw(ArgumentError("solid toroidal cumulative collector torque does not close axial momentum"))
     if iszero(count)
@@ -384,7 +431,7 @@ end
 function _tse_step_absorbing!(st, old, h, time, count)
     previous = st._absorption::_TSEAbsorptionState
     next, angular, slots, report = _tse_advance_absorbing(
-        st, old, st._ell, previous.slots, previous.seed_provenance, h,
+        st, old, st._ell, previous.slots, previous.seed_provenance, h; thermal_step = count,
     )
     work = map(+, st.cumulative_work, _tse_work(report))
     rounding, contacts = _tse_wall_totals(report)
@@ -394,14 +441,16 @@ function _tse_step_absorbing!(st, old, h, time, count)
         slots, previous.slots, st._ell, previous.seed_provenance, facets,
         previous.surface_charge + report.surface_charge, previous.initial_angular_momentum,
     )
-    _tse_check_wall_history(st, count, report, wall_totals..., nothing)
-    _tse_check_absorption(st, next, old, angular, state, report, count, h, last(wall_totals))
-    sum(report.base.after) - st.initial_energy == sum(work) + _tse_total_wall_energy(first(wall_totals), nothing, state) ||
+    transfers = _tse_cumulative_restitution(st, report)
+    _tse_check_wall_history(st, count, report, wall_totals..., transfers)
+    _tse_check_absorption(st, next, old, angular, state, report, count, h, last(wall_totals), transfers)
+    sum(report.base.after) - st.initial_energy ==
+        sum(work) + _tse_total_wall_energy(first(wall_totals), transfers, state) ||
         throw(ArgumentError("solid toroidal completed collector work ledger differs"))
     velocity = _tse_prepared_velocities(st, next, angular)
     return _tse_publish!(
         st, next, angular, velocity, old, time, count, h, st.time, st.initial_energy,
-        work, wall_totals, report, nothing, nothing, state,
+        work, wall_totals, report, transfers, nothing, state,
     )
 end
 

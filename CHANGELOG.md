@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Allow diffuse reflection and grounded collection on separate solid torus
+  facets within one trajectory. Replay the ordered thermal releases and
+  terminal charge transfer in schema 7.
+
 - Collect particles on grounded solid toroidal facets, retaining live marker
   provenance, P1 surface loads, kinetic and angular receipts and latest-step
   replay in schema 6.

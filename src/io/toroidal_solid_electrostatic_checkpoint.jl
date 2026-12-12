@@ -6,9 +6,11 @@ const _TSE_SPECULAR_CHECKPOINT_KEYS = (_TSE_CHECKPOINT_KEYS..., :wall_rounding, 
 const _TSE_RESTITUTION_CHECKPOINT_KEYS = (_TSE_SPECULAR_CHECKPOINT_KEYS..., :restitution)
 const _TSE_TANGENTIAL_CHECKPOINT_KEYS = (_TSE_RESTITUTION_CHECKPOINT_KEYS..., :angular_history)
 const _TSE_ABSORPTION_CHECKPOINT_KEYS = (_TSE_SPECULAR_CHECKPOINT_KEYS..., :absorption)
+const _TSE_THERMO_COLLECTOR_CHECKPOINT_KEYS = (_TSE_RESTITUTION_CHECKPOINT_KEYS..., :absorption)
 
 function _tse_checkpoint_policy(st)
     _tse_reflects(st) || return (1, _TSE_CHECKPOINT_KEYS)
+    _tse_mixed_thermal(st) && return (7, _TSE_THERMO_COLLECTOR_CHECKPOINT_KEYS)
     st._absorbing_facets === nothing || return (6, _TSE_ABSORPTION_CHECKPOINT_KEYS)
     st._thermal_wall === nothing || return (5, _TSE_TANGENTIAL_CHECKPOINT_KEYS)
     _tse_has_tangential(st) && return (4, _TSE_TANGENTIAL_CHECKPOINT_KEYS)
@@ -84,6 +86,9 @@ function _tse_checkpoint_graph(st, saved)
         if saved.report !== nothing
             report = saved.report
             push!(arrays, report.absorbed, report.facets, report.surface_charge, report.weak_charge_transport)
+            if report isa _TSEThermoCollectorStepReport
+                push!(arrays, report.thermal_contacts)
+            end
         end
     end
     _tah_independent(arrays)
@@ -179,7 +184,7 @@ function _tse_checkpoint_admission(saved, st::ToroidalSolidElectrostaticPIC{T}) 
     if absorption !== nothing
         _tse_check_absorption(
             st, saved.motion, saved.opening, saved.ell, absorption, saved.report,
-            saved.step, saved.last_dt, wall_contacts,
+            saved.step, saved.last_dt, wall_contacts, get(saved, :restitution, nothing),
         )
         _tse_check_absorption_provenance(absorption, saved.provenance)
     end
@@ -228,7 +233,7 @@ function _tse_checkpoint_data(saved, st)
             _tse_checkpoint_fields(st, saved.opening, absorption.opening_slots)
             expected, expected_ell, expected_slots, report = _tse_advance_absorbing(
                 st, saved.opening, absorption.opening_ell, absorption.opening_slots,
-                absorption.seed_provenance, saved.last_dt,
+                absorption.seed_provenance, saved.last_dt; thermal_step = saved.step,
             )
             expected_slots == slots ||
                 throw(ArgumentError("solid toroidal checkpoint live slots differ from replay"))
@@ -349,6 +354,8 @@ load_checkpoint!(st::ToroidalSolidElectrostaticPIC, path::AbstractString) =
     load_checkpoint!(st, st.owners, path)
 
 function _tse_archive_boundary(st)
+    _tse_mixed_thermal(st) &&
+        return "grounded toroidal polygon with collecting and diffuse thermal facets"
     st._absorbing_facets === nothing ||
         return "grounded toroidal polygon with stationary collecting and specular facets"
     st._thermal_wall === nothing || return "grounded toroidal polygon; stationary diffuse thermal emission"

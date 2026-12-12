@@ -358,6 +358,7 @@ function _tse_specular_drift(
             )
             return point, vr, vz, (;
                 count, work, time_width, position_bound, omitted, endpoint_snap, ell, absorbed,
+                collection_rounding = capture.rounding,
             )
         end
         if restitution === nothing
@@ -374,7 +375,7 @@ function _tse_specular_drift(
             R = Q(mesh.R0) + anchor.point[1]
             exchange = if haskey(restitution, :thermal)
                 _tse_thermal_departure(
-                    T, (nr, nz), incident, restitution, leg, ell, R, face, count,
+                    T, (nr, nz), incident, restitution, leg, ell, R, anchor.point, face, count,
                     opening_duration - h + anchor.time, anchor.time_width,
                 )
             elseif restitution.tangential === nothing
