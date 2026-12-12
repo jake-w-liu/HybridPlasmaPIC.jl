@@ -135,6 +135,40 @@ time and both live work terms. Restore checks the represented drift reaches
 its plate at that time and that the live work terms sum to the macro receipt.
 The elapsed time is relative to the last step.
 
+### Relativistic capture
+
+Set `relativistic=true` with `:terminal_capture` or `:drift_capture`.
+The first relativistic Boris half-kick produces a stored subluminal physical
+velocity. The crossing time `(x_wall−x₀)/v_x` is then an exact quotient.
+Terminal capture requires contact at the end of the external interval. Drift
+capture also admits an earlier contact and advances the survivors through
+the remainder. A step with multiple exiting particles or a survivor that
+rounds onto a plate is rejected. Each live path supplies longitudinal and
+transverse cloud current, and the plate transfer uses a separate longitudinal
+death row.
+
+The wall gains `w*m*γ*v` and `w*m*c²*(γ−1)+Wdeath`. The solver checks
+passivity against the exact Lorentz radical and exact represented death
+work. It also requires the represented received energy to be nonnegative.
+Kinetic energy and each momentum component are rounded once per captured
+particle to grid precision, then accumulated as exact rationals in the
+wall ledger. The live physical energy diagnostic rounds the full algebraic
+change in particle kinetic plus field energy. That represented change,
+the wall receipts and the layer loss close the reported total defect.
+
+With an active transverse layer, the opening kick uses the first-damped
+field and the closing kick uses the sourced field before the final damping.
+The layer work includes the separate death work. Raw and archive schemas
+29 and 30 bind terminal and drift capture respectively. Active layers use
+31 and 32. All four replay the latest step from detached opening fields,
+particles and plate inventory and check the closing current, fields,
+particles and every receipt. These policies use a single-event,
+source-free particle map.
+
+Numerical qualification remains open for exact endpoint and early contacts,
+near-light-speed impulse, the negative-death-work passivity threshold and
+raw/archive continuation with nonzero layer loss.
+
 ### Tied and successive arrivals
 
 Set an explicit per-step budget above one to admit tied and successive

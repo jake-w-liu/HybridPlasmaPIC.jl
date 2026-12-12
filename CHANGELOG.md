@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Bounded Yee electromagnetics can capture one relativistic marker at the
+  endpoint or during drift, with or without transverse damping. Schemas
+  29–32 replay the opening state, live path, plate transfer and layer work.
+
 - Allow `ElectronIonCellDrag` to deliver a fraction of lost drift energy to
   the participating ion population. Warm populations expand about their
   new mean. Cold populations receive opposite streams along the relative

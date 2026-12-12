@@ -84,6 +84,15 @@ the first damped field. Both the exact and represented drift endpoints
 must stay strictly between the plates. A rejected step leaves the
 opening state and the accepted loss and work history intact.
 
+## Relativistic particle capture
+
+`relativistic=true` also admits single-particle terminal or drift capture.
+The exact crossing time comes from the first-damped, first-kicked
+trajectory. The plate removes the full charge cloud, receives the physical
+relativistic momentum, and accepts only passive energy transfer including
+the longitudinal death work. That work has its own bracket and contributes
+to the layer ledger's source work. See [relativistic capture](YEE_TERMINAL_CAPTURE.md#relativistic-capture).
+
 ## Exact field ledger
 
 For every affected stored sample, the receiving face gets the exact decrease
@@ -132,8 +141,12 @@ closing fields and particles, source work and energy histories.
 Terminal capture uses schema 4, single drift capture uses
 schema 5, and grouped drift capture uses schema 6. Prescribed opening inflow uses
 schema 7, and scheduled inflow with prescribed launch velocities uses schema 18.
-Each can run with or without the layer. Classical stationary reflecting
-walls with an active layer use schema 17. Relativistic lossless, passive
+Each can run with or without the layer.
+Relativistic terminal and single drift capture use schemas 29 and 30
+without a layer and 31 and 32 with a layer. Restore replays each latest
+particle, field and plate transfer from its complete opening witness.
+Classical stationary reflecting walls with an active layer use schema 17.
+Relativistic lossless, passive
 and thermal reflection with an active layer use schemas 25, 26 and 27.
 Their unlayered counterparts use 20, 21 and 22. Reflecting restore replays
 the latest drift and both kicks from its undamped opening snapshot,

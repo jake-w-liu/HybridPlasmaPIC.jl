@@ -107,6 +107,13 @@ function _ye_checkpoint_boundary_policies(st)
         event = st.relativistic ? :strict_subluminal_interior_drift : :strict_event_free
         return (:isolated_left_derived_right, :original_source_path_exact_rounded, event)
     end
+    if st._capture_opening !== nothing
+        return st._drift_contact === nothing ?
+               (:isolated_dynamic_free_plates, :live_path_then_stationary_death,
+                :relativistic_terminal_passive_capture) :
+               (:isolated_dynamic_free_plates, :segmented_live_path_and_stationary_death,
+                :relativistic_single_drift_capture)
+    end
     if st._drift_contact === nothing
         return (
             :isolated_dynamic_free_plates,
@@ -129,6 +136,8 @@ function _ye_checkpoint_boundary_policies(st)
 end
 
 _ye_checkpoint_integrator_policy(st) =
+    st._capture_opening !== nothing && st._drift_contact !== nothing ?
+    :synchronized_relativistic_boris_segmented_drift_yee :
     st.relativistic ? :synchronized_relativistic_boris_kdk_yee :
     st._drift_contact === nothing ? :synchronized_boris_kdk_yee :
     :synchronized_boris_segmented_drift_yee
@@ -298,6 +307,10 @@ end
 
 function _ye_checkpoint_schema(st)
     if st.relativistic
+        if st._capture_opening !== nothing
+            schema = st._drift_contact === nothing ? 29 : 30
+            return st._layer === nothing ? schema : schema + 2
+        end
         if st._specular === nothing
             return st._layer === nothing ? 19 : 28
         end
@@ -449,6 +462,83 @@ function _ye_validate_capture_checkpoint(s, st, populations, layer, fields)
     if st._drift_contact !== nothing && !clustered
         _ye_validate_drift_contact(st, s.drift_contact, history, s.last_dt)
     end
+    return nothing
+end
+
+_ye_capture_receipt_values(::Nothing) = nothing
+_ye_capture_receipt_values(value) = ntuple(i -> getfield(value, i), fieldcount(typeof(value)))
+
+function _ye_capture_ledger_values(history::_YeeEMCaptureLedger)
+    return map(fieldnames(typeof(history))) do name
+        value = getfield(history, name)
+        return name === :last_event ? _ye_capture_receipt_values(value) : value
+    end
+end
+
+function _ye_validate_relativistic_capture_checkpoint(
+    s, st::YeeElectromagneticPIC{T}, populations, fields, layer,
+) where {T}
+    key = :relativistic_capture_opening
+    haskey(s, key) == (st._capture_opening !== nothing) ||
+        throw(ArgumentError("checkpoint opening capture witness differs from its particle policy"))
+    st._capture_opening === nothing && return nothing
+    opening = getproperty(s, key)
+    if s.step == 0
+        opening === nothing ||
+            throw(ArgumentError("unadvanced relativistic Yee capture has an opening witness"))
+        return nothing
+    end
+    opening isa _YeeEMRelativisticCaptureOpening{T} &&
+        length(opening.species) == length(populations) &&
+        all(i -> isassigned(opening.species, i), eachindex(opening.species)) &&
+        all(isfinite, (opening.work, opening.physical)) ||
+        throw(ArgumentError("advanced relativistic Yee capture requires a typed opening witness"))
+    previous_step = s.step - 1
+    previous_time = _fixed_step_replayed_time(s.last_dt, previous_step)
+    time, _ = _validated_step_clock(previous_time, previous_step, s.last_dt)
+    isequal(previous_time, opening.time) && isequal(time, s.time) && time > previous_time ||
+        throw(ArgumentError("checkpoint relativistic capture opening clock differs"))
+    (previous_step > 0 || isequal((opening.work, opening.physical), (zero(T), zero(T)))) ||
+        throw(ArgumentError("initial relativistic Yee capture has an advanced opening history"))
+    before = opening.fields
+    _ye_validate_fields(st, before)
+    _yl_validate_populations(st, opening.species)
+    for (old, new) in zip(opening.species, populations)
+        isequal((old.q, old.m), (new.q, new.m)) ||
+            throw(ArgumentError("checkpoint relativistic capture changed species factors"))
+    end
+
+    arrays = Any[before.E..., before.B...]
+    for ps in opening.species
+        append!(arrays, _yl_particle_arrays(ps))
+    end
+    _yee_check_independent_arrays((arrays..., fields.E..., fields.B..., s.last_impulse...))
+    for a in arrays
+        any(ps -> _mightalias_particle_storage(a, ps), populations) &&
+            throw(ArgumentError("checkpoint opening capture storage aliases closing particles"))
+    end
+    previous_dt = iszero(previous_step) ? zero(T) : s.last_dt
+    _ye_validate_relativistic_capture_source(
+        st, before, opening.species, opening.capture, opening.layer, opening.time,
+        previous_step, previous_dt, opening.work, opening.physical,
+    )
+    candidate = _ye_relativistic_capture_candidate(
+        st, opening.species, before, opening.capture, opening.layer, s.last_dt, s.time, s.step,
+    )
+    isequal(candidate.fields.E, fields.E) && isequal(candidate.fields.B, fields.B) &&
+        isequal(candidate.impulse, s.last_impulse) && candidate.right == s.right_plate_charge ||
+        throw(ArgumentError("checkpoint relativistic capture fields, current or plate charge differ on replay"))
+    for (expected, closing) in zip(candidate.stage.candidates, populations)
+        all(isequal(a, b) for (a, b) in zip(_yl_particle_arrays(expected), _yl_particle_arrays(closing))) ||
+            throw(ArgumentError("checkpoint relativistic capture closing particles differ on replay"))
+    end
+    isequal(_ye_capture_ledger_values(candidate.history), _ye_capture_ledger_values(s.capture_history)) &&
+        isequal(_ye_capture_receipt_values(candidate.contact),
+                _ye_capture_receipt_values(get(s, :drift_contact, nothing))) &&
+        isequal(_ye_capture_receipt_values(candidate.layer), _ye_capture_receipt_values(layer)) &&
+        isequal((candidate.work, candidate.defect, candidate.physical),
+                (s.last_work, s.last_modified_energy_defect, s.last_physical_energy_change)) ||
+        throw(ArgumentError("checkpoint relativistic capture receipts differ on replay"))
     return nothing
 end
 
@@ -658,6 +748,7 @@ function _validate_checkpoint_state(s, st::YeeElectromagneticPIC{T}) where {T}
     _ye_validate_fields(st, fields)
     layer = _ye_validate_layer_checkpoint(s, st, fields)
     _ye_validate_capture_checkpoint(s, st, populations, layer, fields)
+    _ye_validate_relativistic_capture_checkpoint(s, st, populations, fields, layer)
     haskey(s, :free_drift_opening) == _ye_replay_free_drift(st) ||
         throw(ArgumentError("checkpoint event-free opening differs from its layer policy"))
     _ye_validate_specular_checkpoint(s, st, populations, fields, layer, st._specular)
@@ -781,6 +872,9 @@ function _ye_checkpoint_state(st::YeeElectromagneticPIC{T}, species, layout) whe
     if _ye_replay_free_drift(st)
         config = merge(config, (free_drift_opening = deepcopy(layer.free_opening[]),))
     end
+    if st._capture_opening !== nothing
+        config = merge(config, (relativistic_capture_opening = deepcopy(st._capture_opening[]),))
+    end
     if st._specular !== nothing
         config = merge(config, (specular_history = deepcopy(st._specular.history[]),))
         restitution = _ye_restitution_coefficients(st)
@@ -822,6 +916,7 @@ function _ye_restore_checkpoint!(st::YeeElectromagneticPIC, species, s, layout)
         layer.free_opening[] = free_opening
     end
     st._capture === nothing || (st._capture[] = saved.capture_history)
+    st._capture_opening === nothing || (st._capture_opening[] = saved.relativistic_capture_opening)
     st._drift_contact === nothing || (st._drift_contact[] = saved.drift_contact)
     st._inflow === nothing || (st._inflow[] = saved.inflow_history)
     wall === nothing || (wall.history[] = specular)
@@ -848,6 +943,11 @@ end
 
 function _ye_archive_boundary(st::YeeElectromagneticPIC)
     if st.relativistic
+        if st._capture_opening !== nothing
+            policy = st._drift_contact === nothing ? "PEC with relativistic terminal capture" :
+                     "PEC with relativistic single-event drift capture"
+            return st._layer === nothing ? policy : policy * " with transverse conductive layer"
+        end
         if st._specular === nothing
             policy = "closed PEC with event-free relativistic particles"
             return st._layer === nothing ? policy : policy * " with transverse conductive layer"

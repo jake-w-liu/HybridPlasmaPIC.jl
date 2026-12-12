@@ -662,6 +662,8 @@ face loss, source work and the signed physical field-balance defect for
 the last step and cumulatively. The terminal capture tier also reports
 dynamic free plates, the terminal particle record, vector wall impulse,
 separate transport and death work, and the signed combined energy defect.
+Relativistic capture accumulates the exact represented sums of its rounded
+physical kinetic energy and momentum per captured marker.
 The single drift capture tier adds the exact elapsed event time and two
 live work brackets. The grouped tier records the ordered exact event times,
 incoming rows, group field transfer receipts and a live work bracket for
@@ -779,7 +781,7 @@ function yee_electromagnetic_diagnostics(st::YeeElectromagneticPIC{T}, particles
     elseif event === nothing
         nothing
     else
-        physics = _ye_capture_physics(event)
+        physics = _ye_capture_physics(st, event)
         (
             event = event,
             charge = physics.charge,
