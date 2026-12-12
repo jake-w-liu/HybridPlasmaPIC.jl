@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Add diffuse thermal re-emission to grounded solid toroidal PIC.
+  A uniform or facet-specific temperature controls the inward flux and
+  tangential draws. Schema 5 replays contacts, signed heat and axial torque.
+
 - Couple multidimensional Open Hall donor pressure and induction to
   finite Robin reservoirs. Account for heat in both directions across each
   face, enforce joint stage loss bounds and replay accepted bath energies.

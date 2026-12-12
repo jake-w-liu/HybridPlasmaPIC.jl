@@ -7,7 +7,8 @@ const _TSE_RESTITUTION_CHECKPOINT_KEYS = (_TSE_SPECULAR_CHECKPOINT_KEYS..., :res
 const _TSE_TANGENTIAL_CHECKPOINT_KEYS = (_TSE_RESTITUTION_CHECKPOINT_KEYS..., :angular_history)
 
 function _tse_checkpoint_policy(st)
-    st.particle_boundary === :specular || return (1, _TSE_CHECKPOINT_KEYS)
+    _tse_reflects(st) || return (1, _TSE_CHECKPOINT_KEYS)
+    st._thermal_wall === nothing || return (5, _TSE_TANGENTIAL_CHECKPOINT_KEYS)
     _tse_has_tangential(st) && return (4, _TSE_TANGENTIAL_CHECKPOINT_KEYS)
     return _tse_has_restitution(st) ? (3, _TSE_RESTITUTION_CHECKPOINT_KEYS) :
            (2, _TSE_SPECULAR_CHECKPOINT_KEYS)
@@ -56,7 +57,10 @@ function _tse_checkpoint_graph(st, saved)
         push!(arrays, saved.restitution)
         saved.report === nothing || push!(arrays, saved.report.restitution)
     end
-    if _tse_has_tangential(st)
+    if saved.report isa _TSEThermalStepReport
+        push!(arrays, saved.report.contacts)
+    end
+    if _tse_has_angular_wall(st)
         opening = saved.angular_history.opening_ell
         if opening !== nothing
             push!(arrays, opening)
@@ -106,6 +110,10 @@ function _tse_checkpoint_admission(saved, st::ToroidalSolidElectrostaticPIC{T}) 
     _tse_check_wall_history(
         st, saved.step, saved.report, wall_rounding, wall_contacts, get(saved, :restitution, nothing),
     )
+    if saved.report isa _TSEThermalStepReport
+        saved.report.duration == _exact_rational(saved.last_dt) ||
+            throw(ArgumentError("solid toroidal thermal checkpoint differs from its completed timestep"))
+    end
     if iszero(saved.step)
         isequal(saved.time, zero(T)) && isequal(saved.last_dt, zero(T)) &&
             isequal(saved.opening_time, zero(T)) &&
@@ -173,7 +181,8 @@ function _tse_checkpoint_data(saved, st)
         _tse_checkpoint_fields(st, saved.opening)
         opening_ell = angular_history === nothing ? angular :
                       angular_history.opening_ell::Vector{Vector{_CompositeQ}}
-        expected, expected_ell, report = _tse_advance(st, saved.opening, opening_ell, saved.last_dt)
+        expected, expected_ell, report =
+            _tse_advance(st, saved.opening, opening_ell, saved.last_dt; thermal_step = saved.step)
         _tse_same_phase(expected, phase) && isequal(expected_ell, angular) &&
             isequal(report, saved.report) ||
             throw(ArgumentError("solid toroidal checkpoint latest flight or work differs from replay"))
@@ -215,13 +224,13 @@ function _tse_checkpoint_snapshot(st, species)
         work = st.cumulative_work,
         report = st.last_report,
     )
-    if st.particle_boundary === :specular
+    if _tse_reflects(st)
         result = merge(result, (wall_rounding = st.cumulative_wall_rounding, wall_contacts = st.wall_contacts))
     end
     if _tse_has_restitution(st)
         result = merge(result, (restitution = st._restitution,))
     end
-    if _tse_has_tangential(st)
+    if _tse_has_angular_wall(st)
         result = merge(result, (angular_history = st._tangential_history,))
     end
     return deepcopy(result)
@@ -284,6 +293,7 @@ load_checkpoint!(st::ToroidalSolidElectrostaticPIC, path::AbstractString) =
     load_checkpoint!(st, st.owners, path)
 
 function _tse_archive_boundary(st)
+    st._thermal_wall === nothing || return "grounded toroidal polygon; stationary diffuse thermal emission"
     _tse_has_tangential(st) && return "grounded toroidal polygon; stationary tangential restitution"
     _tse_has_restitution(st) && return "grounded toroidal polygon; stationary passive restitution"
     return st.particle_boundary === :specular ?

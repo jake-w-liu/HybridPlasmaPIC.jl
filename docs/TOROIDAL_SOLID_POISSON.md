@@ -217,6 +217,42 @@ between ideal and represented heat remains in wall rounding. The
 diagnostics retain both the latest and cumulative facet receipts and
 close stored axial angular momentum against cumulative wall torque.
 
+### Diffuse thermal re-emission
+
+Set `particle_boundary=:thermal`, a positive wall energy
+`wall_temperature=k_B*T_wall` and an integer `wall_seed`. The
+temperature can be uniform or a tuple or vector in canonical poloidal
+facet order. Each contact re-emits the entire marker. Its charge,
+weight, ID and tag follow that marker through the remainder of the step.
+
+For physical species mass `m`, the inward speed `s` has density
+`(m/θ)*s*exp(-m*s²/(2θ))` on `s>0`, where `θ=wall_temperature`.
+The independent poloidal and toroidal tangents are centered normal
+draws with variance `θ/m`. In the meridian the outgoing sample
+combines the inward normal with the rotated tangent before rounding in
+the radial and axial basis. The stored velocity must point strictly
+inward. The model carries the exact `ell=R_anchor*vφ` from the sample
+through each remaining flight.
+
+The draws use a fixed seed and the accepted step number, population,
+marker slot, facet, contact ordinal and component lane. Repeated
+impacts use their own addresses. The order of the fixed marker slots
+is part of the phase. A failed interval advances neither the clock nor
+the next draw address. The contact receipt gives its sampled velocity
+in the form `(inward_speed, poloidal_velocity, toroidal_velocity)`,
+its elapsed lower bracket and time width. The existing unique-contact,
+corner and inward-release rules apply at each impact.
+
+`toroidal_solid_diagnostics(model).thermal_wall` gives latest and
+cumulative receipts. The wall gains the signed local radial, axial and
+toroidal impulse and the signed axial angular impulse
+`M*(ell_in−ell_out)`. Heat is signed incoming minus outgoing energy.
+Each facet reports separate ideal normal, poloidal and toroidal heat
+and the represented full kinetic change at its release anchor.
+The difference stays in wall rounding. The thermal bath can supply
+energy to the plasma, and the exact stored energy and axial angular
+momentum balances include that exchange.
+
 ### Restart
 
 Raw checkpoints and archives bind the represented mesh, species and grounded
@@ -234,6 +270,11 @@ Tangential restitution uses schema 4. It stores the opening and closing
 carried angular momenta separately and binds all three coefficients.
 Replay checks both the endpoint angular momenta and the ordered contact
 receipts before accepting the restored step.
+Thermal re-emission uses schema 5. It binds the represented temperatures,
+seed and sampler runtime. Restore replays the accepted step from the
+opening field, particles and carried angular momenta, including all draw
+addresses, sampled velocities and facet work. Schemas 1–4 retain their
+existing layouts.
 The default rejection policy continues to use schema 1.
 
 Independent qualification still needs mesh-refined axis and wall manufactured
@@ -246,3 +287,7 @@ stored energy rejection and restart comparisons. Tangential qualification
 includes poloidal-only invariance, both signs of toroidal impulse, competing
 facets and exact restart after repeated contacts. Absorbing wall laws and
 the reciprocal Hall vector and pressure operators remain open.
+
+Thermal qualification remains open for incident-angle independence of
+the outgoing flux density, signed heating and cooling, repeated-contact
+draw replay, and raw/archive continuation in Float32 and Float64.

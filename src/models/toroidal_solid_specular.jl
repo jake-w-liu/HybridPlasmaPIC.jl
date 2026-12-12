@@ -329,6 +329,7 @@ function _tse_specular_drift(
     mesh::ToroidalSolidGrid{T}, walls, point, vr, vz, ell, h, budget, restitution = nothing,
 ) where {T}
     Q = _exact_rational
+    opening_duration = h
     count = 0
     work = time_width = position_bound = omitted = endpoint_snap = zero(_CompositeQ)
     while true
@@ -355,7 +356,12 @@ function _tse_specular_drift(
             incident = _tse_restitution_incident(T, wall, leg, root)
             anchor = _tse_specular_anchor(mesh, walls, leg, root, face)
             R = Q(mesh.R0) + anchor.point[1]
-            exchange = if restitution.tangential === nothing
+            exchange = if haskey(restitution, :thermal)
+                _tse_thermal_departure(
+                    T, (nr, nz), incident, restitution, leg, ell, R, face, count,
+                    opening_duration - h + anchor.time, anchor.time_width,
+                )
+            elseif restitution.tangential === nothing
                 _tse_restitution_departure(T, (nr, nz), incident, restitution.coefficient, leg, ell, R)
             else
                 _tse_tangential_departure(
@@ -376,7 +382,8 @@ function _tse_specular_drift(
         omitted = max(omitted, anchor.omitted)
         h -= anchor.time
         if iszero(h)
-            passive = if restitution !== nothing && restitution.tangential !== nothing
+            passive = if restitution !== nothing && !haskey(restitution, :thermal) &&
+                         restitution.tangential !== nothing
                 (
                     ell_squared = ell^2,
                     available_speed_squared = leg.u^2 + leg.w^2 + leg.vphi^2 -
