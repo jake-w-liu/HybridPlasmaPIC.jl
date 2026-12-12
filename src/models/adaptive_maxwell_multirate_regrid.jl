@@ -23,15 +23,20 @@ function _amr_maxwell_origin(field, mesh = _ayt_topology_mesh(field.topology))
     )
 end
 
-function _amr_maxwell_mesh_field(origin, origin_mesh, mesh, topology = AdaptiveYeeTopology(mesh))
+function _amr_maxwell_mesh_medium(origin, origin_mesh, mesh)
     coefficients = origin.constitutive
-    coefficients === nothing && return AdaptiveMaxwellVacuum(topology; c = origin.c)
+    coefficients === nothing && return (permittivity = nothing, permeability = nothing)
     matches = [_camr_query(origin_mesh, mesh.lower[i], mesh.upper[i]) for i in eachindex(mesh.addresses)]
     any(isempty, matches) &&
         throw(ArgumentError("adaptive Maxwell multirate regrid leaf has no original material region"))
     permittivity = _ams_transfer_profile(coefficients.permittivity, matches)
     permeability = _ams_transfer_profile(coefficients.permeability, matches)
-    return AdaptiveMaxwellVacuum(topology; c = origin.c, permittivity, permeability)
+    return (; permittivity, permeability)
+end
+
+function _amr_maxwell_mesh_field(origin, origin_mesh, mesh, topology = AdaptiveYeeTopology(mesh))
+    medium = _amr_maxwell_mesh_medium(origin, origin_mesh, mesh)
+    return AdaptiveMaxwellVacuum(topology; c = origin.c, medium...)
 end
 
 function _amr_maxwell_canonical_transfer(canonical, active)

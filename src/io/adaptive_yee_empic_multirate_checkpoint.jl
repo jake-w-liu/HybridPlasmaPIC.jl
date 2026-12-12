@@ -52,8 +52,7 @@ function _aep_multirate_wire_configuration(model)
     return merge(cfg, (; wall))
 end
 
-function _aep_multirate_checkpoint(model)
-    _aep_multirate_boundary(model)
+function _aep_multirate_local_snapshot(model)
     sourced, mode = model._sourced, model._multirate
     reflecting = _aep_wall_trace(model)
     version, policy = _aep_multirate_checkpoint_policy(model)
@@ -142,7 +141,9 @@ function _aep_multirate_same_wall_interval(saved, replay)
            all(i -> _aep_same_wall_event(a[i], b[i]), eachindex(a))
 end
 
-function _aep_validate_multirate_checkpoint(saved, model::AdaptiveYeeEMPIC{T}) where {T}
+function _aep_validate_multirate_local(
+    saved, model::AdaptiveYeeEMPIC{T}, base, mesh_work, arrays,
+) where {T}
     mode, field = model._multirate, model._sourced._field
     reflecting = _aep_wall_trace(model)
     version, policy = _aep_multirate_checkpoint_policy(model)
@@ -159,6 +160,8 @@ function _aep_validate_multirate_checkpoint(saved, model::AdaptiveYeeEMPIC{T}) w
     endpoint = saved.field
     _validate_checkpoint_state(endpoint, field)
     count = _aep_multirate_macros(mode, endpoint.step, endpoint.last_dt, saved.latest)
+    # Bound the last stream address before any wall replay on this segment.
+    Base.checked_add(base.finest_step, endpoint.step)
     _ams_work(endpoint.step, saved.last_current_work)
     _aep_kinetic_phase(endpoint.step, saved.last_kinetic_change)
     saved.initial_energy isa _CompositeQ && isfinite(saved.initial_energy) &&
@@ -167,17 +170,17 @@ function _aep_validate_multirate_checkpoint(saved, model::AdaptiveYeeEMPIC{T}) w
         saved.charge isa Vector{_CompositeQ} ||
         throw(ArgumentError("adaptive EMPIC multirate checkpoint ledger or charge layout differs"))
     charge = _ams_charge(field.topology, saved.charge)
-    arrays = Any[endpoint.electric, endpoint.magnetic, saved.charge]
+    append!(arrays, (endpoint.electric, endpoint.magnetic, saved.charge))
     particles = _aep_multirate_checkpoint_populations(saved.particles, model, arrays)
     isequal(charge, _aep_charge(model, particles)) ||
         throw(ArgumentError("adaptive EMPIC multirate checkpoint particle charge differs"))
     e, b = _amv_fields(field, endpoint.electric, endpoint.magnetic)
     energy = _amr_maxwell_energy(field, e, b)
     ledger = saved.ledger
-    energy == saved.initial_energy + ledger.splitting + ledger.rounding - ledger.current ||
+    energy == saved.initial_energy + ledger.splitting + ledger.rounding - ledger.current + mesh_work ||
         throw(ArgumentError("adaptive EMPIC multirate checkpoint cumulative field work differs"))
     if iszero(count)
-        all(iszero, ledger) ||
+        (!iszero(base.step) || all(iszero, ledger)) ||
             throw(ArgumentError("unadvanced adaptive EMPIC multirate checkpoint has work history"))
         _yee_check_independent_arrays(arrays)
         return (; particles, opening = nothing)
@@ -205,12 +208,12 @@ function _aep_validate_multirate_checkpoint(saved, model::AdaptiveYeeEMPIC{T}) w
     charge0 = _aep_charge(model, opening)
     energy0 = _amr_maxwell_energy(field, e0, b0)
     prior = latest.ledger
-    energy0 == saved.initial_energy + prior.splitting + prior.rounding - prior.current &&
-        (count != 1 || all(iszero, prior)) ||
+    energy0 == saved.initial_energy + prior.splitting + prior.rounding - prior.current + mesh_work &&
+        (!iszero(base.step) || count != 1 || all(iszero, prior)) ||
         throw(ArgumentError("adaptive EMPIC multirate checkpoint opening field work differs"))
     replay = _aep_multirate_candidate(
         model, opening, _aep_copy(opening, T), _aep_copy(opening, T), similar(model._wall_events, 0),
-        e0, b0, charge0, endpoint.step - mode.substeps, energy0,
+        e0, b0, charge0, Base.checked_add(base.finest_step, endpoint.step - mode.substeps), energy0,
     )
     isequal((endpoint.electric, endpoint.magnetic), (replay.electric, replay.magnetic)) &&
         isequal(charge, replay.charge) &&
@@ -237,11 +240,10 @@ function _aep_validate_multirate_checkpoint(saved, model::AdaptiveYeeEMPIC{T}) w
     return (; particles, opening)
 end
 
-function _aep_restore_multirate!(model::AdaptiveYeeEMPIC{T}, saved) where {T}
+function _aep_install_multirate_local!(model::AdaptiveYeeEMPIC{T}, saved, validated) where {T}
     mode, sourced = model._multirate, model._sourced
     field = sourced._field
     _ams_storage(sourced)
-    validated = _aep_validate_multirate_checkpoint(saved, model)
     particles = _aep_copy(validated.particles, T)
     candidate = _aep_copy(particles, T)
     latest = if validated.opening === nothing
@@ -273,5 +275,158 @@ function _aep_restore_multirate!(model::AdaptiveYeeEMPIC{T}, saved) where {T}
     mode.initial_energy = saved.initial_energy
     mode.splitting_work, mode.rounding_work, mode.current_work = saved.ledger
     mode.latest = latest
+    return model
+end
+
+const _AEP_MULTIRATE_REGRID_POLICY = :dyadic_whitney_empic_hierarchy_and_particle_replay_v1
+const _AEP_MULTIRATE_REGRID_FIELDS = (
+    :integrator, :schema_version, :policy, :origin, :retiming, :first_transfer,
+    :opening, :mesh_work, :clock, :state,
+)
+
+function _aep_multirate_checkpoint(model)
+    phase = _aep_multirate_boundary(model)
+    state = _aep_multirate_local_snapshot(model)
+    history = model._multirate.remesh
+    history === nothing && return state
+    return (
+        integrator = :adaptive_yee_empic,
+        schema_version = 25,
+        policy = _AEP_MULTIRATE_REGRID_POLICY,
+        origin = deepcopy(history.origin),
+        retiming = deepcopy(history.entries),
+        first_transfer = history.first_transfer,
+        opening = deepcopy(history.opening),
+        mesh_work = deepcopy(model._mesh_work),
+        clock = phase.clock,
+        state = state,
+    )
+end
+
+function _aep_multirate_replay_owner(model, origin, origin_mesh, refinements)
+    mesh = CartesianAMRHierarchy(
+        origin.nbase, origin.lengths, refinements; periodic = origin.periodic_axes,
+    )
+    coupling = AdaptiveYeeCoupling(mesh)
+    medium = _amr_maxwell_mesh_medium(origin, origin_mesh, mesh)
+    sourced = AdaptiveMaxwellSourced(coupling.topology; c = origin.c, medium...)
+    policy = model._multirate
+    mode = _aep_multirate_configuration(sourced, model.particle_boundary, policy.dt, policy.limit)
+    return AdaptiveYeeEMPIC(model, coupling, sourced, mode)
+end
+
+function _aep_multirate_replay_transfers(saved, model::AdaptiveYeeEMPIC{T}, origin, mesh, arrays) where {T}
+    entries, start = saved.retiming, saved.first_transfer
+    at_start = entries[start].clock
+    base = start == 1 ? (time = zero(T), step = 0, finest_step = 0) : entries[start-1].clock
+    start == 1 || at_start.step > base.step ||
+        throw(ArgumentError("adaptive EMPIC replay must include every consecutive transfer"))
+    refinements = start == 1 ? origin.refinements : entries[start-1].refinements
+    stage = _aep_multirate_replay_owner(model, origin, mesh, refinements)
+    work = sum(i -> entries[i].work.stored - entries[i].work.before, 1:(start-1);
+               init = zero(_CompositeQ))
+    initial = _aep_validate_multirate_local(saved.opening, stage, base, work, arrays)
+    _aep_install_multirate_local!(stage, saved.opening, initial)
+    mode, field = stage._multirate, stage._sourced._field
+    count = _aep_multirate_macros(mode, field.step, field.last_dt, mode.latest)
+    isequal(at_start, _amr_maxwell_segment_clock(base, mode.fast_dt, mode.substeps, count)) ||
+        throw(ArgumentError("adaptive EMPIC pre-transfer particle clock differs"))
+    for i = start:length(entries)
+        entry = entries[i]
+        isequal(entry.clock, at_start) ||
+            throw(ArgumentError("adaptive EMPIC transfer chain crosses a physical step"))
+        target = CartesianAMRHierarchy(
+            origin.nbase, origin.lengths, entry.refinements; periodic = origin.periodic_axes,
+        )
+        old = stage._sourced._field
+        fields = _amv_fields(old, old.electric, old.magnetic)
+        candidate = _aep_multirate_transfer(stage, target, fields, entry.clock)
+        isequal(candidate.entry.work, entry.work) ||
+            throw(ArgumentError("adaptive EMPIC mesh work differs from particle and field transfer"))
+        work += entry.work.stored - entry.work.before
+        _aep_multirate_publish_transfer!(stage, candidate, i, work)
+    end
+    return stage
+end
+
+function _aep_validate_multirate_checkpoint(saved, model::AdaptiveYeeEMPIC{T}) where {T}
+    mode = model._multirate
+    zero_clock = (time = zero(T), step = 0, finest_step = 0)
+    arrays = Any[]
+    if !(saved isa NamedTuple && haskey(saved, :retiming))
+        validated = _aep_validate_multirate_local(saved, model, zero_clock, zero(_CompositeQ), arrays)
+        return (; owner = model, state = saved, validated)
+    end
+
+    _validate_checkpoint_container(saved, _AEP_MULTIRATE_REGRID_FIELDS)
+    keys(saved) == _AEP_MULTIRATE_REGRID_FIELDS &&
+        saved.integrator === :adaptive_yee_empic && saved.schema_version === 25 &&
+        saved.policy === _AEP_MULTIRATE_REGRID_POLICY &&
+        saved.clock isa _AdaptiveMaxwellMacroClock{T} &&
+        saved.mesh_work isa _CompositeQ && isfinite(saved.mesh_work) &&
+        saved.retiming isa Vector{_AdaptiveMaxwellRetiming{T}} &&
+        all(i -> isassigned(saved.retiming, i), eachindex(saved.retiming)) &&
+        saved.first_transfer isa Int && 1 <= saved.first_transfer <= length(saved.retiming) ||
+        throw(ArgumentError("adaptive EMPIC multirate hierarchy checkpoint layout differs"))
+    origin = mode.remesh === nothing ?
+             _amr_maxwell_origin(model._sourced._field, model.coupling.mesh) : mode.remesh.origin
+    typeof(saved.origin) === typeof(origin) && isequal(saved.origin, origin) ||
+        throw(ArgumentError("adaptive EMPIC multirate origin mesh or material differs"))
+    mesh = CartesianAMRHierarchy(
+        origin.nbase, origin.lengths, origin.refinements; periodic = origin.periodic_axes,
+    )
+    timeline = _amr_maxwell_checkpoint_timeline(origin, mesh, saved.retiming, mode.dt, mode.limit)
+    timeline.work == saved.mesh_work ||
+        throw(ArgumentError("adaptive EMPIC multirate cumulative mesh work differs"))
+    stage = _aep_multirate_replay_transfers(saved, model, origin, mesh, arrays)
+    state = saved.state
+    validated = _aep_validate_multirate_local(state, stage, timeline.clock, timeline.work, arrays)
+    active, endpoint = stage._multirate, state.field
+    count = _aep_multirate_macros(active, endpoint.step, endpoint.last_dt, state.latest)
+    clock = _amr_maxwell_segment_clock(timeline.clock, active.fast_dt, active.substeps, count)
+    first_entry = first(saved.retiming)
+    isequal(saved.clock, clock) && state.initial_energy == saved.opening.initial_energy &&
+        (!iszero(first_entry.clock.step) || first_entry.work.before == state.initial_energy) ||
+        throw(ArgumentError("adaptive EMPIC multirate global time or initial energy differs"))
+    # Regridding cannot introduce, delete or reorder particles. If the
+    # transferred phase is still present, compare its complete state too.
+    before = saved.opening.particles
+    length(state.particles) == length(before) ||
+        throw(ArgumentError("adaptive EMPIC multirate population count changed at transfer"))
+    for (a, b) in zip(state.particles, before)
+        isequal((a.q, a.m, a.weight, a.id, a.tag), (b.q, b.m, b.weight, b.id, b.tag)) ||
+            throw(ArgumentError("adaptive EMPIC multirate particle inventory changed at transfer"))
+    end
+    if count <= 1
+        local_phase = iszero(count) ? endpoint : state.latest
+        records = iszero(count) ? state.particles : state.latest.particles
+        ledger = iszero(count) ? state.ledger : state.latest.ledger
+        field = stage._sourced._field
+        isequal(local_phase.electric, field.electric) && isequal(local_phase.magnetic, field.magnetic) &&
+            isequal(records, before) && isequal(ledger, saved.opening.ledger) ||
+            throw(ArgumentError("adaptive EMPIC post-transfer fields, particles or work differ"))
+    end
+    active.remesh = _AdaptiveYeeMultirateRemesh(
+        deepcopy(origin), deepcopy(saved.retiming), saved.first_transfer, deepcopy(saved.opening),
+    )
+    return (; owner = stage, state, validated)
+end
+
+function _aep_restore_multirate!(model::AdaptiveYeeEMPIC, saved)
+    _ams_storage(model._sourced)
+    incoming = _aep_validate_multirate_checkpoint(saved, model)
+    stage = _aep_install_multirate_local!(incoming.owner, incoming.state, incoming.validated)
+    if stage === model
+        model._multirate.remesh = nothing
+        model._regrid_count, model._mesh_work, model._last_regrid = 0, zero(_CompositeQ), nothing
+        return model
+    end
+    model.coupling, model._sourced, model._background = stage.coupling, stage._sourced, stage._background
+    model._multirate = stage._multirate
+    model._particles, model._candidate, model._subcycle_stage = stage._particles, stage._candidate, nothing
+    model._wall_events, model._candidate_wall_events = stage._wall_events, stage._candidate_wall_events
+    model.last_kinetic_change = stage.last_kinetic_change
+    model._regrid_count, model._mesh_work, model._last_regrid =
+        stage._regrid_count, stage._mesh_work, stage._last_regrid
     return model
 end

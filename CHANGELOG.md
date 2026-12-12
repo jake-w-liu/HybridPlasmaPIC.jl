@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Regrid multirate adaptive EMPIC at synchronized macro boundaries. Recompute
+  the fine cadence and particle charge, preserve global wall draw addresses
+  and replay the latest transfer chain with its mesh energy (schema 25).
+
 - Allow diffuse reflection and grounded collection on separate solid torus
   facets within one trajectory. Replay the ordered thermal releases and
   terminal charge transfer in schema 7.

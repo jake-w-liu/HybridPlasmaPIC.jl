@@ -8,7 +8,7 @@ function _aep_multirate_configuration(sourced, boundary, dt::Real, cap)
     limit = _require_positive_intlike("adaptive EMPIC max_multirate_substeps", cap)
     levels, duration, fast, count = _amr_maxwell_schedule(sourced._field, dt, limit)
     z = zero(_CompositeQ)
-    return _AdaptiveYeeMultirate(levels, duration, fast, count, z, z, z, z, nothing)
+    return _AdaptiveYeeMultirate(levels, duration, fast, count, limit, nothing, z, z, z, z, nothing)
 end
 
 _aep_multirate_initial_energy(::Nothing, field, e, b) = nothing
@@ -24,6 +24,7 @@ function _aep_multirate_reset!(mode::_AdaptiveYeeMultirate, initial)
     z = zero(_CompositeQ)
     mode.initial_energy, mode.splitting_work, mode.rounding_work, mode.current_work = initial, z, z, z
     mode.latest = nothing
+    mode.remesh = nothing
     return nothing
 end
 
@@ -53,9 +54,15 @@ function _aep_multirate_boundary(model)
         throw(ArgumentError("adaptive EMPIC multirate particles and nodal charge differ"))
     e, b = _amv_fields(field, field.electric, field.magnetic)
     energy = _amr_maxwell_energy(field, e, b)
-    energy == mode.initial_energy + mode.splitting_work + mode.rounding_work - mode.current_work ||
+    energy == mode.initial_energy + mode.splitting_work + mode.rounding_work - mode.current_work +
+              model._mesh_work ||
         throw(ArgumentError("adaptive EMPIC multirate opening field energy changed; call init!"))
-    return (; count, charge, e, b, energy)
+    clock = if mode.remesh === nothing
+        (time = field.time, step = count, finest_step = field.step)
+    else
+        _amr_maxwell_segment_clock(_aep_multirate_base(mode), mode.fast_dt, mode.substeps, count)
+    end
+    return (; count, clock, charge, e, b, energy)
 end
 
 function _aep_multirate_interval!(
@@ -280,6 +287,9 @@ function _aep_multirate_step!(model::AdaptiveYeeEMPIC{T}, dt, count, emissions) 
     iszero(duration) && return model
     isequal(duration, mode.dt) ||
         throw(ArgumentError("adaptive EMPIC multirate requires its fixed macro duration"))
+    # Check the cumulative clock before issuing any fine-step RNG addresses.
+    mode.remesh === nothing ||
+        _amr_maxwell_segment_clock(opening.clock, mode.fast_dt, mode.substeps, 1)
     step = Base.checked_add(field.step, mode.substeps)
     time = _fixed_step_replayed_time(mode.fast_dt, mode.substeps, field.time)
     owned, first = model._particles, model._candidate
@@ -287,7 +297,7 @@ function _aep_multirate_step!(model::AdaptiveYeeEMPIC{T}, dt, count, emissions) 
     alternate === nothing && (alternate = _aep_copy(owned, T))
     result = _aep_multirate_candidate(
         model, owned, first, alternate, model._candidate_wall_events,
-        opening.e, opening.b, opening.charge, field.step, opening.energy,
+        opening.e, opening.b, opening.charge, opening.clock.finest_step, opening.energy,
     )
     work = result.work
     ledger = _aep_multirate_ledger(mode)
@@ -329,10 +339,10 @@ function _aep_multirate_diagnostics(model)
     defect = model.last_kinetic_change - last_current
     last_split = latest === nothing ? zero(_CompositeQ) : latest.work.splitting
     diagnostic = (
-        time = field.time,
-        step = phase.count,
-        last_dt = iszero(phase.count) ? zero(mode.dt) : mode.dt,
-        finest_step = field.step,
+        time = phase.clock.time,
+        step = phase.clock.step,
+        last_dt = iszero(phase.clock.step) ? zero(mode.dt) : mode.dt,
+        finest_step = phase.clock.finest_step,
         finest_dt = mode.fast_dt,
         level_intervals = _aep_multirate_layout(mode),
         electric = copy(field.electric),
@@ -356,6 +366,17 @@ function _aep_multirate_diagnostics(model)
         last_intervals = latest === nothing ? nothing : copy(latest.intervals),
     )
     diagnostic = merge(diagnostic, gauss)
+    if mode.remesh !== nothing
+        diagnostic = merge(
+            diagnostic,
+            (
+                regrid_count = length(mode.remesh.entries),
+                mesh_work = model._mesh_work,
+                last_regrid = deepcopy(last(mode.remesh.entries)),
+                steps_since_regrid = phase.count,
+            ),
+        )
+    end
     if _aep_wall_trace(model)
         intervals = latest === nothing ? nothing : latest.wall_intervals
         wall = _aep_multirate_diffuse_wall(model) ?
@@ -373,4 +394,67 @@ function _aep_multirate_diagnostics(model)
     end
     constitutive = _amv_constitutive(field)
     return constitutive === nothing ? diagnostic : merge(diagnostic, (; constitutive))
+end
+
+function _aep_multirate_base(mode)
+    remesh = mode.remesh
+    remesh === nothing && return (time = zero(mode.dt), step = 0, finest_step = 0)
+    return last(remesh.entries).clock
+end
+
+function _aep_multirate_transfer(model, mesh, fields, clock)
+    mode = model._multirate
+    staged = _aep_transfer_state(
+        model.coupling, model._sourced, fields, model._particles, nothing,
+        model.background_density, _aep_resident_wall_trace(model), mesh; retime = clock,
+    )
+    next = _aep_multirate_configuration(staged.sourced, model.particle_boundary, mode.dt, mode.limit)
+    _amr_maxwell_segment_clock(clock, next.fast_dt, next.substeps, 1)
+    next.initial_energy = mode.initial_energy
+    next.splitting_work, next.rounding_work, next.current_work =
+        mode.splitting_work, mode.rounding_work, mode.current_work
+    report = staged.report
+    work = (
+        before = report.field_before,
+        transferred = report.field_transferred,
+        corrected = report.field_corrected,
+        stored = report.field_after,
+    )
+    entry = _AdaptiveMaxwellRetiming(mesh.refinements, clock, next.fast_dt, next.substeps, work)
+    return (; staged, next, entry)
+end
+
+function _aep_multirate_publish_transfer!(model, candidate, count, work)
+    staged = candidate.staged
+    model.coupling, model._sourced, model._background =
+        staged.coupling, staged.sourced, staged.background
+    model._multirate = candidate.next
+    model._regrid_count, model._mesh_work, model._last_regrid = count, work, staged.report
+    # The local field clock restarts on this hierarchy. The last physical
+    # interval belongs to the old mesh and is retained in the replay opening.
+    model.last_kinetic_change = zero(_CompositeQ)
+    empty!(model._wall_events)
+    empty!(model._candidate_wall_events)
+    model._subcycle_stage = nothing
+    return model
+end
+
+function _aep_multirate_regrid!(model, mesh, fields)
+    mode, field = model._multirate, model._sourced._field
+    _camr_validate(mesh)
+    count = _aep_multirate_macros(mode, field.step, field.last_dt, mode.latest)
+    clock = _amr_maxwell_segment_clock(_aep_multirate_base(mode), mode.fast_dt, mode.substeps, count)
+    candidate = _aep_multirate_transfer(model, mesh, fields, clock)
+    entry = candidate.entry
+    previous = mode.remesh
+    origin = previous === nothing ? _amr_maxwell_origin(field, model.coupling.mesh) : previous.origin
+    entries = previous === nothing ? [entry] : [previous.entries; entry]
+    if previous === nothing || count > 0
+        start, opening = length(entries), _aep_multirate_local_snapshot(model)
+    else
+        start, opening = previous.first_transfer, previous.opening
+    end
+    candidate.next.remesh = _AdaptiveYeeMultirateRemesh(origin, entries, start, opening)
+    work = model._mesh_work + entry.work.stored - entry.work.before
+    return _aep_multirate_publish_transfer!(model, candidate, length(entries), work)
 end

@@ -263,11 +263,22 @@ struct _AdaptiveYeeMultirateOpening{T<:Union{Float32,Float64}}
     }
 end
 
+# Keep the last physical macro before a sequence of transfers once, even
+# when adapt! changes the mesh repeatedly without advancing time.
+struct _AdaptiveYeeMultirateRemesh{T}
+    origin::NamedTuple
+    entries::Vector{_AdaptiveMaxwellRetiming{T}}
+    first_transfer::Int
+    opening::NamedTuple
+end
+
 mutable struct _AdaptiveYeeMultirate{T<:Union{Float32,Float64}}
     const levels::Vector{_AdaptiveMaxwellLevel}
     const dt::T
     const fast_dt::T
     const substeps::Int
+    const limit::Int
+    remesh::Union{Nothing,_AdaptiveYeeMultirateRemesh{T}}
     initial_energy::_CompositeQ
     splitting_work::_CompositeQ
     rounding_work::_CompositeQ
@@ -318,7 +329,7 @@ count uses the source area and launches as one cohort at each inner opening.
 The contact budget counts faces per step.
 The field and particles commit at one synchronized phase that admits `regrid!`.
 Set `multirate_dt` to use fine-interval particle trajectories and a dyadic
-leaf-level Maxwell split on a fixed hierarchy with zero conductivity and
+leaf-level Maxwell split with zero conductivity and synchronized regridding for
 `:reject`, `:specular`, `:restitution`, `:thermal` or `:mixed` particle boundaries.
 """
 mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
@@ -349,7 +360,7 @@ mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
     _last_subcycle::Union{Nothing,_AdaptiveYeeSubcycleReport{T}}
     _ohmic_remesh::Union{Nothing,_AdaptiveYeeOhmicRemesh}
     _subcycle_stage::Union{Nothing,Vector{_ElectrostaticHostParticle{3,T}}}
-    const _multirate::Union{Nothing,_AdaptiveYeeMultirate{T}}
+    _multirate::Union{Nothing,_AdaptiveYeeMultirate{T}}
     const _busy::Threads.Atomic{Bool}
 
     function AdaptiveYeeEMPIC(
@@ -473,6 +484,26 @@ mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
             Threads.Atomic{Bool}(false),
         )
         return init!(model, species; electric, magnetic)
+    end
+
+    # A detached replay owner must use the saved mesh and the destination's
+    # wall law. It receives the saved field phase directly, without invoking
+    # an unrelated Poisson initialization on empty or nonneutral populations.
+    function AdaptiveYeeEMPIC(
+        template::AdaptiveYeeEMPIC{T}, coupling::AdaptiveYeeCoupling{T},
+        sourced::AdaptiveMaxwellSourced{T}, mode::_AdaptiveYeeMultirate{T},
+    ) where {T}
+        z = zero(_CompositeQ)
+        particles = _ElectrostaticHostParticle{3,T}[]
+        return new{T}(
+            coupling, sourced, template.background_density,
+            _aep_background(coupling, template.background_density),
+            template.particle_boundary, template.max_wall_contacts, template.normal_restitution,
+            template.wall_temperature, template.wall_seed, template.wall_velocity, template.wall_laws,
+            nothing, nothing, particles, similar(particles), similar(template._wall_events, 0),
+            similar(template._wall_events, 0), nothing, nothing, nothing, z, 0, z,
+            nothing, nothing, nothing, nothing, mode, Threads.Atomic{Bool}(false),
+        )
     end
 end
 
@@ -2751,13 +2782,12 @@ oriented fields by geometric integration and correct bulk electric Gauss with
 an exact gradient through the new permittivity-weighted Hodge. Conducting
 charge transfers separately from fresh particle deposition. New leaves must
 preserve the material profiles, and the stored positive step must fit the
-new field bound.
+new field bound. In multirate mode the macro duration remains fixed. The new
+hierarchy selects its own admissible fine cadence and keeps the global clock.
 """
 function regrid!(model::AdaptiveYeeEMPIC{T}, mesh::CartesianAMRHierarchy{3,T}) where {T}
     _aep_acquire(model)
     try
-        model._multirate === nothing ||
-            throw(ArgumentError("adaptive EMPIC multirate requires a fixed hierarchy"))
         return _aep_regrid_locked!(model, mesh, _aep_regrid_inputs(model))
     finally
         _aep_release(model)
@@ -2765,6 +2795,10 @@ function regrid!(model::AdaptiveYeeEMPIC{T}, mesh::CartesianAMRHierarchy{3,T}) w
 end
 
 function _aep_regrid_inputs(model)
+    if model._multirate !== nothing
+        phase = _aep_multirate_boundary(model)
+        return phase.e, phase.b
+    end
     sourced = model._sourced
     field = sourced._field
     _ams_storage(sourced)
@@ -2807,7 +2841,8 @@ function _aep_transfer_state(
     capture,
     background_density,
     wall_trace,
-    mesh,
+    mesh;
+    retime = nothing,
 ) where {T}
     old_mesh = old_coupling.mesh
     field = old_sourced._field
@@ -2815,7 +2850,12 @@ function _aep_transfer_state(
     next = AdaptiveYeeCoupling(mesh)
     next_sourced = _ams_regrid_model(old_sourced, old_mesh, mesh, next.topology)
     next_field = next_sourced._field
-    _amv_phase(next_field, field.time, field.step, field.last_dt, field.last_roundoff_work)
+    if retime === nothing
+        _amv_phase(next_field, field.time, field.step, field.last_dt, field.last_roundoff_work)
+    else
+        next_sourced._material === nothing ||
+            throw(ArgumentError("adaptive EMPIC multirate transfer requires zero conductivity"))
+    end
     background = _aep_background(next, background_density)
     capture = _aep_regrid_capture(capture, next, next_field)
     charge = _aep_charge(next, background, particles, wall_trace, capture)
@@ -2830,7 +2870,9 @@ function _aep_transfer_state(
         throw(ArgumentError("adaptive EMPIC regrid changed the physical charge inventory"))
 
     old_curl = adaptive_yee_curl(field.topology, old_e)
-    h = _exact_rational(field.last_dt)
+    # Dyadic kicks account physical energy. Only the single-rate stencil
+    # carries a timestep-dependent correction to its field invariant.
+    h = retime === nothing ? _exact_rational(field.last_dt) : zero(_CompositeQ)
     old_modified = _amv_energies(field, old_e, old_b, old_curl, h).modified
     e, b, transferred_curl = _ayc_transfer_fields(old_coupling, next, old_e, old_b, old_curl)
     adaptive_yee_curl(next.topology, e) == transferred_curl ||
@@ -2845,6 +2887,12 @@ function _aep_transfer_state(
     corrected = e + _ams_gauss_electric(next_field, total_charge - represented)
     adaptive_yee_curl(next.topology, corrected) == transferred_curl ||
         throw(ArgumentError("adaptive Yee Gauss correction changed the transferred curl"))
+    if retime !== nothing
+        actual = _amv_electric_charge(next_field, _ayh_apply(next_field._hodge.electric, corrected))
+        free = next_field._hodge.free_vertices
+        all(i -> !free[i] || actual[i] == total_charge[i], eachindex(free)) ||
+            throw(ArgumentError("adaptive EMPIC multirate transfer violates bulk Gauss"))
+    end
     _amv_pec(next_field._hodge, corrected, b)
     electric, magnetic = _amv_materialize(T, corrected), _amv_materialize(T, b)
     stored_e, stored_b = _amv_fields(next_field, electric, magnetic)
@@ -2855,8 +2903,8 @@ function _aep_transfer_state(
         transferred.modified - transferred.electric +
         _amv_square_sum(next_field._hodge.electric, corrected) / 2
     report = _AdaptiveYeeRegridReport(
-        field.time,
-        field.step,
+        retime === nothing ? field.time : retime.time,
+        retime === nothing ? field.step : retime.step,
         old_mesh.refinements,
         next.mesh.refinements,
         old_modified,
@@ -2864,16 +2912,16 @@ function _aep_transfer_state(
         corrected_energy,
         _amv_energies(next_field, stored_e, stored_b, stored_curl, h).modified,
     )
-    _amv_publish!(
-        next_field,
-        electric,
-        magnetic,
-        field.time,
-        field.step,
-        field.last_dt,
-        field.last_roundoff_work,
-    )
-    _ams_publish_charge!(next_sourced, charge, old_sourced.last_current_work)
+    if retime === nothing
+        _amv_publish!(
+            next_field, electric, magnetic, field.time, field.step,
+            field.last_dt, field.last_roundoff_work,
+        )
+        _ams_publish_charge!(next_sourced, charge, old_sourced.last_current_work)
+    else
+        _amv_publish!(next_field, electric, magnetic, zero(T), 0, zero(T), zero(_CompositeQ))
+        _ams_publish_charge!(next_sourced, charge, zero(_CompositeQ))
+    end
     return (; coupling = next, sourced = next_sourced, background, capture, report)
 end
 
@@ -2905,6 +2953,7 @@ function _aep_regrid_locked!(
         _camr_validate(mesh)
         return model
     end
+    model._multirate === nothing || return _aep_multirate_regrid!(model, mesh, fields)
     count = Base.checked_add(model._regrid_count, 1)
     staged = _aep_transfer_state(
         old_coupling,
@@ -3069,8 +3118,6 @@ function adapt!(
 
     _aep_acquire(model)
     try
-        model._multirate === nothing ||
-            throw(ArgumentError("adaptive EMPIC multirate requires a fixed hierarchy"))
         fields = _aep_regrid_inputs(model)
         mesh = model.coupling.mesh
         refinements =

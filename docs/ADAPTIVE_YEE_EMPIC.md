@@ -114,8 +114,10 @@ field satisfies bulk Gauss without changing that curl. With conductivity,
 the material charge transfers separately and stays in its original bulk
 or PEC stratum.
 
-The clock, the fixed step and the last step's work and wall records
-survive. The fixed step must still fit the new field bound. Failure leaves
+For single-rate stepping, the clock, the fixed step and the last step's
+work and wall records survive. The fixed step must still fit the new field
+bound. Multirate stepping keeps the macro interval and checks every new
+level's cadence. Failure leaves
 the original mesh and fields intact. Diagnostics report `regrid_count`,
 cumulative signed `mesh_work`, and `last_regrid`, which gives the field
 energy before the change, after transfer, after Gauss correction and after
@@ -224,7 +226,7 @@ kinetic change may differ from current work. `particle_work_defect`,
 `last_splitting_work` and `last_roundoff_work` sum to
 `last_total_energy_defect` for the physical field and particle energies.
 
-This mode admits fixed hierarchies and zero conductivity. Periodic flight
+This mode requires zero conductivity. Periodic flight
 and the `:reject`, `:specular`, `:restitution`, `:thermal` and `:mixed` particle
 boundaries use the same finest clock. The actual reflected legs deposit
 the interval's Whitney current. A contact at the final endpoint
@@ -250,9 +252,35 @@ particle row and ID, and that particle's contact ordinal within the fine
 interval. A rejected macro leaves the fine clock and accepted contact
 history unchanged.
 
-Regridding, capture and emissions, and extra global substeps use the
-single-rate field method. Convergence, interface transmission and
-whole-step cost still require numerical qualification.
+### Changing the multirate hierarchy
+
+Call `regrid!` or `adapt!` at a completed macro boundary. The new mesh
+keeps the same macro duration. Its level span determines the new fine
+interval. The full schedule must satisfy the configured substep cap,
+representability and all level stability bounds. A rejected proposal
+leaves the old cadence and history in place.
+
+Transfer preserves particle positions, weights, velocities and IDs. It
+redeposits the background and live charges, integrates the fields and
+corrects bulk Gauss before storage. The mesh work is the change in physical
+field energy, including the transfer, Gauss correction and storage rounding.
+The cumulative balance is
+
+```text
+field_energy = initial_field_energy + total_splitting_work
+             + total_roundoff_work - total_current_work + mesh_work
+```
+
+The displayed time, macro count and finest-step counter span all meshes.
+Wall draws keep using the cumulative finest-step counter even when the
+fine cadence changes. After a transfer, `steps_since_regrid` starts at
+zero. Latest-interval work and wall diagnostics start empty on the new
+mesh. `last_regrid` reports the transfer clock, new cadence and four
+field energies. Checkpoints keep the preceding physical step for replay.
+
+Capture, emission and extra global substeps use the single-rate method.
+Interface transmission, energy convergence and whole-step cost still
+require qualification.
 
 ## Specular PEC particle contacts
 
@@ -499,6 +527,7 @@ The schema is chosen from the configuration; the first matching row wins.
 
 | Schema | Used when |
 |---|---|
+| 25 | Multirate stepping after one or more mesh changes |
 | 24 | `multirate_dt` with at least one sheath face |
 | 23 | Synchronized `:mixed` with at least one sheath face |
 | 22 | `multirate_dt` with `:thermal` or `:mixed` without sheaths |
@@ -547,16 +576,25 @@ uses random draws. Replay regenerates every outgoing wall sample and
 compares each fine interval's grouped events and exact impulse, heat,
 mechanical work and rounding receipts.
 
-Schemas 3 and above record the mesh ledger, so a destination with
-different refinements can rebuild the saved hierarchy on the same base and
-domain.
+Schema 24 adds the signed sheath potential and replays the turn or diffuse
+return of each incident marker. Schema 25 wraps the configured multirate
+state after a mesh change. Restore into the original mesh and material
+configuration. The reader checks the complete cadence history, replays
+the last physical macro preceding the latest consecutive transfers when
+present, repeats those transfers, and replays the latest macro on the
+active mesh when present. It checks the global clock, unchanged particle
+inventory and cumulative field and mesh work before publication. It
+retains earlier transfer receipts without storing every old field array.
+
+Single-rate mesh records allow a destination with different refinements
+to rebuild the saved hierarchy on the same base and domain.
 
 ## Scope and limits
 
 - CPU, Float32/Float64, classical (nonrelativistic) particles.
 - Fixed in time: material profiles, PEC geometry (no moving walls), wall
   laws and emission laws.
-- One global time step for all leaves.
+- One shared particle clock. Multirate magnetic kicks use level intervals.
 - No accelerator or distributed backend.
 - No test file exercises `AdaptiveYeeEMPIC`; see F22 in
   [the support matrix](OPENCODE_SUPPORT_MATRIX.md).
