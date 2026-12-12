@@ -12,6 +12,15 @@ struct _TSEPhase{T}
     potential::Vector{T}
     charge::Vector{_CompositeQ}
     field::NamedTuple
+
+    function _TSEPhase(
+        motion::Vector{_TSEMotion{T}},
+        potential::Vector{T},
+        charge::Vector{_CompositeQ},
+        field::NamedTuple,
+    ) where {T}
+        return new{T}(motion, potential, charge, field)
+    end
 end
 
 const _TSEStepReport = @NamedTuple{

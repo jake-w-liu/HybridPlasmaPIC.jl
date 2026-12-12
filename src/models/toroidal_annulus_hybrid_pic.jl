@@ -390,18 +390,19 @@ function _tah_owned_arrays(st)
         st._weights,
         st._components,
     ]
-    if st.rf_heating !== nothing
-        if _tah_rf_feedback(st)
+    electrons = st.rf_heating
+    if electrons !== nothing
+        if electrons isa _AnnulusRFFeedback
             reference_projection = st._configuration.rf_heating.projection
-            push!(arrays, st.rf_heating.projection, reference_projection)
-            append!(arrays, st.rf_heating.projection)
+            push!(arrays, electrons.projection, reference_projection)
+            append!(arrays, electrons.projection)
             append!(arrays, reference_projection)
             push!(arrays, st.rf_feedback.samples)
             st.rf_feedback.density === nothing || push!(arrays, st.rf_feedback.density)
         else
-            push!(arrays, st.rf_heating.density, st._configuration.rf_heating.density)
+            push!(arrays, electrons.density, st._configuration.rf_heating.density)
         end
-        envelope = st.rf_heating.envelope
+        envelope = electrons.envelope
         if envelope !== nothing
             reference = st._configuration.rf_heating.envelope
             push!(

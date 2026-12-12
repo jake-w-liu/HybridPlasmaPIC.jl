@@ -817,7 +817,8 @@ function _ace_replay_series_regrid(st, current, phase, series, latest_before)
         corners,
         material;
         check_solve = st.electrode_program !== nothing ||
-                      _ace_material_series(series) || iszero(regrid.transition_count),
+                      _ace_material_series(series) ||
+                      iszero(regrid.transition_count),
     )
     latest = series.latest
     if direct_predecessor
@@ -875,7 +876,13 @@ function _ace_replay_neumann_series(st, current, phase, history)
     source = _ace_source(st, mesh, before.species, flux)
     phi = _ace_replay_series_field(st, latest, mesh, operator, source)
     if st.electrode_program !== nothing
-        _ace_material_check_original_solve(st, before.operator, before.phi, before.solve_report, source)
+        _ace_material_check_original_solve(
+            st,
+            before.operator,
+            before.phi,
+            before.solve_report,
+            source,
+        )
         _ace_material_check_original_solve(st, operator, phi, latest.after_solve_report, source)
     end
     isequal(latest.report, _ace_boundary_work(before, operator, phi, source; composed)) ||
@@ -971,7 +978,8 @@ function _ace_checkpoint_data(saved, st::AdaptiveCompositeElectrostaticPIC)
     )
     if st.electrode_program !== nothing
         mode in (:static, :static_regrid, :boundary_series) &&
-            saved.step isa Int && saved.step >= 0 ||
+            saved.step isa Int &&
+            saved.step >= 0 ||
             throw(ArgumentError("adaptive composite electrode program checkpoint phase differs"))
     end
     corners = _ace_program_corners(st, saved.step)

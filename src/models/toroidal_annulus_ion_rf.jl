@@ -54,6 +54,17 @@ struct _TAHIonRFFeedbackPhase{T}
     power::_TAHRFPartition
     opening::_TAHRFPartition
     total::_TAHRFPartition
+
+    function _TAHIonRFFeedbackPhase(
+        receiver::_TAHIonRFPhase{T},
+        moments::Vector{NTuple{3,_CompositeQ}},
+        node_power::Union{Nothing,Matrix{_CompositeQ}},
+        power::_TAHRFPartition,
+        opening::_TAHRFPartition,
+        total::_TAHRFPartition,
+    ) where {T}
+        return new{T}(receiver, moments, node_power, power, opening, total)
+    end
 end
 
 const _TAHIonRFPhaseState{T} = Union{_TAHIonRFPhase{T},_TAHIonRFFeedbackPhase{T}}

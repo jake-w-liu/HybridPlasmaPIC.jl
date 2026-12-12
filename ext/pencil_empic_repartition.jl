@@ -1,8 +1,9 @@
 function _pencil_empic_transfer_arrays(model)
     fields = model._candidate
     for group in (fields.E, fields.B, fields.J)
-        group isa Tuple && length(group) == 3 ||
-            throw(ArgumentError("electromagnetic repartition requires three components per vector field"))
+        group isa Tuple && length(group) == 3 || throw(
+            ArgumentError("electromagnetic repartition requires three components per vector field"),
+        )
     end
     owned = model._layout.by_rank[model._layout.rank]
     parent_fields = _pencil_repartition_field_backings(_pencil_empic_arrays(model), model.g, owned)
@@ -19,7 +20,8 @@ function _pencil_empic_transfer_arrays(model)
 end
 
 function _pencil_empic_transfer_storage(destination, source)
-    arrays = append!(_pencil_empic_transfer_arrays(source), _pencil_empic_transfer_arrays(destination))
+    arrays =
+        append!(_pencil_empic_transfer_arrays(source), _pencil_empic_transfer_arrays(destination))
     references = (
         _pencil_repartition_grid_arrays(source.g)...,
         _pencil_repartition_grid_arrays(destination.g)...,
@@ -68,10 +70,7 @@ against canonical deposition. The destination keeps its owner and field
 objects and receives the source's staggered phase and clock after
 collective validation.
 """
-function HybridPlasmaPIC.repartition_empic!(
-    destination::DistributedEMPIC,
-    source::DistributedEMPIC,
-)
+function HybridPlasmaPIC.repartition_empic!(destination::DistributedEMPIC, source::DistributedEMPIC)
     context = "Distributed electromagnetic repartition"
     saved = _pencil_empic_prepare_live_repartition(destination, source, context)
     return _pencil_empic_restore_prepared!(destination, saved)
@@ -88,7 +87,9 @@ function _pencil_empic_prepare_live_repartition(destination, source, context)
     )
     _agree_configuration(comm, context) do
         MPI.Comm_compare(comm, destination.g.fft.comm) in (MPI.IDENT, MPI.CONGRUENT) || throw(
-            ArgumentError("electromagnetic repartition requires identical or congruent communicators"),
+            ArgumentError(
+                "electromagnetic repartition requires identical or congruent communicators",
+            ),
         )
         _pencil_empic_storage(destination)
         _pencil_empic_species(
@@ -99,7 +100,8 @@ function _pencil_empic_prepare_live_repartition(destination, source, context)
             factors = false,
             counts = false,
         )
-        target = _pencil_empic_bound_config(destination; allow_relativistic = true, allow_tsc = true)
+        target =
+            _pencil_empic_bound_config(destination; allow_relativistic = true, allow_tsc = true)
         isequal(target, merge(configuration, (owned_ranges = target.owned_ranges,))) || throw(
             ArgumentError("electromagnetic repartition requires matching physical configuration"),
         )

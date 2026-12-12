@@ -1009,8 +1009,9 @@ function _yee_electron_heat_map(
     exact_zero = zero(_YeeColdElectronQ)
     function face(i, left, right)
         coefficient = if parameters isa NamedTuple
-            theta = parameters.reference === nothing ? nothing :
-                    γ_minus_one * (left.specific_internal + right.specific_internal) / 2
+            theta =
+                parameters.reference === nothing ? nothing :
+                γ_minus_one * (left.specific_internal + right.specific_internal) / 2
             _yee_aligned_heat_coefficient(parameters, fields, i, theta, T)
         else
             parameters
@@ -1523,7 +1524,8 @@ function _yee_fluid_heat_diagnostics(model, work)
         _yee_field_aligned_heat(work) ? zeros(_YeeColdElectronQ, length(face_energy)) : nothing
     scale =
         face_conductivity === nothing || iszero(duration) ? zero(_YeeColdElectronQ) :
-        _exact_rational(only(model.g.dx)) / (duration * (_exact_rational(model.adiabatic_index) - 1))
+        _exact_rational(only(model.g.dx)) /
+        (duration * (_exact_rational(model.adiabatic_index) - 1))
     peak = _yee_fluid_validate_heat(
         model,
         work,

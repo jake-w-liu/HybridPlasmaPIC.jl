@@ -15,7 +15,13 @@ struct _OpenHallThermostat{R,T}
     history::Base.RefValue{Union{Nothing,_OpenHallThermostatHistory}}
 end
 
-function _open_hall_thermostat_profile(::Type{T}, shape::NTuple{D,Int}, value, name, positive) where {D,T}
+function _open_hall_thermostat_profile(
+    ::Type{T},
+    shape::NTuple{D,Int},
+    value,
+    name,
+    positive,
+) where {D,T}
     if value isa Real
         isfinite(value) && (positive ? value > 0 : value >= 0) ||
             throw(ArgumentError("open Hall $name is outside its allowed range"))
@@ -24,16 +30,15 @@ function _open_hall_thermostat_profile(::Type{T}, shape::NTuple{D,Int}, value, n
         else
             _require_finite_nonnegative_real(name, value, T)
         end
-        iszero(stored) && !iszero(value) &&
+        iszero(stored) &&
+            !iszero(value) &&
             throw(ArgumentError("open Hall $name disappears at grid precision"))
         return iszero(stored) ? zero(T) : stored
     end
     value isa Array{T,D} ||
         throw(ArgumentError("open Hall $name requires ordinary $D-D Array{$T} storage"))
-    size(value) == shape ||
-        throw(DimensionMismatch("open Hall $name must have shape $shape"))
-    all(isfinite, value) &&
-        all(positive ? >(zero(T)) : >=(zero(T)), value) ||
+    size(value) == shape || throw(DimensionMismatch("open Hall $name must have shape $shape"))
+    all(isfinite, value) && all(positive ? >(zero(T)) : >=(zero(T)), value) ||
         throw(ArgumentError("open Hall $name is outside its allowed range"))
     return copy(value)
 end
@@ -43,7 +48,8 @@ function _open_hall_thermostat_parameters(::Type{T}, shape, spec) where {T}
     spec isa NamedTuple && length(spec) == 2 && haskey(spec, :rate) && haskey(spec, :temperature) ||
         throw(ArgumentError("open Hall electron temperature relaxation needs rate and temperature"))
     rate = _open_hall_thermostat_profile(T, shape, spec.rate, "thermostat rate", false)
-    temperature = _open_hall_thermostat_profile(T, shape, spec.temperature, "thermostat temperature", true)
+    temperature =
+        _open_hall_thermostat_profile(T, shape, spec.temperature, "thermostat temperature", true)
     (rate isa Real ? iszero(rate) : all(iszero, rate)) && return nothing
     return (; rate, temperature)
 end
@@ -89,8 +95,10 @@ _open_hall_thermostat_defect(row::_OpenHallThermostatLedger) =
 
 _OpenHallThermostatLedger() = _OpenHallThermostatLedger(ntuple(_ -> zero(_OpenHallQ), 3)...)
 
-_open_hall_thermostat_add(::Nothing, ::Nothing) = nothing
-function _open_hall_thermostat_add(a::_OpenHallThermostatLedger, b::_OpenHallThermostatLedger)
+function _open_hall_thermostat_add(a, b)
+    a === nothing && b === nothing && return nothing
+    a isa _OpenHallThermostatLedger && b isa _OpenHallThermostatLedger ||
+        throw(ArgumentError("open Hall thermostat activity changed between stages"))
     return _OpenHallThermostatLedger(
         a.heating + b.heating,
         a.cooling + b.cooling,
@@ -100,7 +108,8 @@ end
 
 function _open_hall_thermostat_integral(powers, coefficients)
     first(powers) === nothing && return nothing
-    integral(name) = sum(coefficients[i] * getfield(powers[i], name) for i in eachindex(coefficients))
+    integral(name) =
+        sum(coefficients[i] * getfield(powers[i], name) for i in eachindex(coefficients))
     return _OpenHallThermostatLedger(integral(:heating), integral(:cooling), integral(:represented))
 end
 
@@ -120,7 +129,8 @@ function _open_hall_validate_thermostat_history(source, history, step)
         (!iszero(ledger.heating) || ledger.represented <= 0) &&
             (!iszero(ledger.cooling) || ledger.represented >= 0) ||
             throw(ArgumentError("open Hall thermostat represented work reverses its source sign"))
-        step == 0 && !all(iszero, values) &&
+        step == 0 &&
+            !all(iszero, values) &&
             throw(ArgumentError("open Hall initial thermostat heat must be zero"))
     end
     last, total = history.last, history.cumulative

@@ -37,6 +37,8 @@ end
 
 struct _AYHYMExternalHeatSchedule
     sources::Vector{_AYHYMExternalHeating}
+
+    _AYHYMExternalHeatSchedule(sources::Vector{_AYHYMExternalHeating}) = new(sources)
 end
 
 const _AYHYMExternalHeat = Union{_AYHYMExternalHeating,_AYHYMExternalHeatSchedule}
@@ -514,17 +516,17 @@ function _ayhym_external_heating(mesh, dt, profile::AbstractArray{<:Real,3}, env
 end
 
 function _ayhym_heat_source_schedule(mesh, dt, ::Type{T}, entries) where {T}
-    entries isa Union{Tuple,AbstractVector} && !isempty(entries) || throw(
-        ArgumentError("adaptive Yee heat sources require a nonempty tuple or vector"),
-    )
+    entries isa Union{Tuple,AbstractVector} && !isempty(entries) ||
+        throw(ArgumentError("adaptive Yee heat sources require a nonempty tuple or vector"))
     sources = _AYHYMExternalHeating[]
     for entry in entries
         entry isa NamedTuple &&
             haskey(entry, :power_density) &&
-            (length(entry) == 1 || (length(entry) == 2 && haskey(entry, :envelope))) ||
-            throw(
-                ArgumentError("adaptive Yee heating source expects power_density and optional envelope"),
-            )
+            (length(entry) == 1 || (length(entry) == 2 && haskey(entry, :envelope))) || throw(
+            ArgumentError(
+                "adaptive Yee heating source expects power_density and optional envelope",
+            ),
+        )
         power = entry.power_density
         power isa Union{_AycScalar,AbstractArray{<:Real,3}} || throw(
             ArgumentError("adaptive Yee source power_density needs a scalar or 3D base-cell array"),
@@ -592,8 +594,9 @@ function _ayhym_add_external_heat!(energy, schedule::_AYHYMExternalHeatSchedule,
     interval = _exact_rational(dt)
     opening = (step - 1) * interval
     for source in schedule.sources
-        mean_gain = source.envelope === nothing ? one(_CompositeQ) :
-                    _antenna_scale(source.envelope, opening, interval) / interval
+        mean_gain =
+            source.envelope === nothing ? one(_CompositeQ) :
+            _antenna_scale(source.envelope, opening, interval) / interval
         _ayhym_add_heat_supply!(energy, source.per_step, mean_gain)
     end
     return nothing
@@ -618,16 +621,18 @@ end
 
 function _ayhym_heat_source_record(source::_AYHYMExternalHeating)
     envelope = source.envelope
-    profile = envelope === nothing ? nothing :
-              (times = Tuple(envelope.times), gains = Tuple(envelope.gains))
+    profile =
+        envelope === nothing ? nothing :
+        (times = Tuple(envelope.times), gains = Tuple(envelope.gains))
     return (power_density = source.power_density, envelope = profile)
 end
 
 function _ayhym_external_heat_state(source::_AYHYMExternalHeating, dt, step::Int)
     next_gain, last_gain, cumulative_gain =
         _ayhym_heat_supply_gains(source.envelope, _exact_rational(dt), step)
-    supply = source.envelope === nothing ? source.per_step :
-             map(energy -> energy * next_gain, source.per_step)
+    supply =
+        source.envelope === nothing ? source.per_step :
+        map(energy -> energy * next_gain, source.per_step)
     return (
         power_density = source.power_density,
         next_leaf_supply = supply,
@@ -1490,8 +1495,9 @@ function _ayhym_adiabatic_heating(solved, coupling::AdaptiveYeeCoupling{T}, sour
         ledger isa Vector{_CompositeQ} &&
             length(ledger) == length(leaf_external) &&
             all(x -> isfinite(x) && x >= z, ledger) &&
-            sum(ledger) == ohmic.joule_work ||
-            throw(ArgumentError("adaptive Yee adiabatic heater lacks its accepted leaf Joule work"))
+            sum(ledger) == ohmic.joule_work || throw(
+            ArgumentError("adaptive Yee adiabatic heater lacks its accepted leaf Joule work"),
+        )
         ledger
     end
     leaf_heat = joule === nothing ? leaf_external : map(+, joule, leaf_external)
@@ -1649,9 +1655,9 @@ function AdaptiveYeeHybridPIC(
             heat_envelope,
         )
     else
-        electron_heat_power_density === nothing &&
-            electron_heat_envelope === nothing ||
-            throw(ArgumentError("adaptive Yee heat sources and single-source keywords are exclusive"))
+        electron_heat_power_density === nothing && electron_heat_envelope === nothing || throw(
+            ArgumentError("adaptive Yee heat sources and single-source keywords are exclusive"),
+        )
         _ayhym_heat_source_schedule(coupling.mesh, stored_dt, T, electron_heat_sources)
     end
     diffusion !== nothing &&
@@ -1760,8 +1766,7 @@ function _ayhym_solve(
     heating = false,
     pressure = nothing,
 )
-    leaf_joule_work =
-        (heating || pressure isa AbstractVector) && operator._resistivity !== nothing
+    leaf_joule_work = (heating || pressure isa AbstractVector) && operator._resistivity !== nothing
     return _ayhy_step(
         operator,
         coupling,
@@ -1898,7 +1903,8 @@ function _ayhym_origin_electron_flow(mesh::CartesianAMRHierarchy{3,T}, origin, w
     origin.phase.receipt === nothing && return nothing
     config = origin.configuration
     coupling = AdaptiveYeeCoupling(_camr_rebuild(mesh, config.refinements))
-    operator = AdaptiveYeeHallInduction{T}(coupling; resistivity = get(config, :resistivity, nothing))
+    operator =
+        AdaptiveYeeHallInduction{T}(coupling; resistivity = get(config, :resistivity, nothing))
     density = AdaptiveYeePathIonDensity(config.background_charge_density)
     return _ayhym_step_electron_flow(operator, coupling, density, origin.phase, work_field)
 end
@@ -1985,10 +1991,8 @@ function adaptive_yee_hybrid_state(
                 end
                 old_conduction = get(remesh.origin.phase, :electron_adiabatic_conduction, nothing)
                 if old_conduction !== nothing
-                    pending = (;
-                        pending...,
-                        last_physical_electron_adiabatic_conduction = old_conduction,
-                    )
+                    pending =
+                        (; pending..., last_physical_electron_adiabatic_conduction = old_conduction)
                 end
             end
         end

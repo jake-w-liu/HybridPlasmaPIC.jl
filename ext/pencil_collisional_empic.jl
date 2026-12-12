@@ -275,7 +275,8 @@ function HybridPlasmaPIC.distributed_collisional_empic(
         uf = HybridPlasmaPIC._require_finite_positive_real("u_floor", u_floor, T)
         HybridPlasmaPIC._validate_coulomb_logs(coulomb_log, length(species), T)
         seed = _pencil_collision_resolve_seed(rng, collision_seed)
-        stream = _pencil_collision_stream_policy(collision_stream, seed, inner.g, length(species))
+        stream =
+            _pencil_collision_stream_policy(collision_stream, seed, inner.g, length(species))
         _pencil_collision_configuration(inner, (species, coulomb_log), (rng,))
         _pencil_collision_configuration(inner, (species, rng), (coulomb_log,))
         logs = coulomb_log isa Real ? T(coulomb_log) : Matrix{T}(coulomb_log)

@@ -2,13 +2,12 @@
 const _PencilPressureQ = Rational{BigInt}
 include("pencil_hybrid_aligned_heat.jl")
 
-const _PencilConductingElectrons = Union{
-    HybridPlasmaPIC.ConductingElectrons,
-    HybridPlasmaPIC.FieldAlignedConductingElectrons,
-}
+const _PencilConductingElectrons =
+    Union{HybridPlasmaPIC.ConductingElectrons,HybridPlasmaPIC.FieldAlignedConductingElectrons}
 _pencil_scalar_conductivity(closure::HybridPlasmaPIC.ConductingElectrons) = closure.κ
 _pencil_scalar_conductivity(closure::HybridPlasmaPIC.FieldAlignedConductingElectrons) =
-    closure.κ_parallel == closure.κ_perpendicular ? closure.κ_perpendicular : zero(closure.κ_parallel)
+    closure.κ_parallel == closure.κ_perpendicular ? closure.κ_perpendicular :
+    zero(closure.κ_parallel)
 const _PencilPressureLedger = @NamedTuple{
     internal_change::_PencilPressureQ,
     compression_work::_PencilPressureQ,
@@ -128,7 +127,8 @@ function _pencil_tensor_conductivity(input, closure, ::Type{T}) where {T}
                 value,
                 T,
             )
-            iszero(coefficient) && !iszero(value) &&
+            iszero(coefficient) &&
+                !iszero(value) &&
                 throw(ArgumentError("distributed tensor conductivity underflows at grid precision"))
             iszero(coefficient) ? zero(T) : coefficient
         end
@@ -139,8 +139,9 @@ function _pencil_tensor_conductivity(input, closure, ::Type{T}) where {T}
     _, d, e = K[2]
     f = K[3][3]
     determinant = a * (d * f - e^2) - b * (b * f - c * e) + c * (b * e - c * d)
-    min(a, d, f, a * d - b^2, a * f - c^2, d * f - e^2, determinant) >= 0 ||
-        throw(ArgumentError("represented distributed conductivity tensor must be positive semidefinite"))
+    min(a, d, f, a * d - b^2, a * f - c^2, d * f - e^2, determinant) >= 0 || throw(
+        ArgumentError("represented distributed conductivity tensor must be positive semidefinite"),
+    )
     return stored
 end
 
@@ -150,7 +151,12 @@ function _pencil_heat_coefficients(axes, tensor, closure, ::Type{T}) where {T}
     return _pencil_tensor_conductivity(tensor, closure, T)
 end
 
-function _pencil_build_spectral_heat(rate, g::DistributedFourierGrid{T}, coefficients, gain) where {T}
+function _pencil_build_spectral_heat(
+    rate,
+    g::DistributedFourierGrid{T},
+    coefficients,
+    gain,
+) where {T}
     iszero(gain) && return _PencilSpectralHeat(coefficients, gain, nothing)
     multiplier = similar(g.spectral, T)
     owned = PencilArrays.global_view(multiplier)
@@ -750,8 +756,7 @@ function _pencil_conduction_decay(model, density)
     closure = model.physics.closure
     directional = model._pressure.directional
     gain = if directional === nothing
-        Q(_pencil_scalar_conductivity(closure)) *
-        HybridPlasmaPIC._conduction_laplacian_gain(model.g)
+        Q(_pencil_scalar_conductivity(closure)) * HybridPlasmaPIC._conduction_laplacian_gain(model.g)
     elseif directional isa _PencilAlignedHeat
         directional.bound
     else

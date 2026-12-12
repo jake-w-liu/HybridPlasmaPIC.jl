@@ -133,6 +133,15 @@ struct _SlabGyroMirror{T}
     wavenumber::Rational{BigInt}
     harmonic::_SlabMirrorHarmonic
     rings::Vector{Vector{_SlabGyroMirrorRing{T}}}
+
+    function _SlabGyroMirror(
+        amplitude::T,
+        wavenumber::Rational{BigInt},
+        harmonic::_SlabMirrorHarmonic,
+        rings::Vector{Vector{_SlabGyroMirrorRing{T}}},
+    ) where {T}
+        return new{T}(amplitude, wavenumber, harmonic, rings)
+    end
 end
 
 _SlabGyroMirror(amplitude, wavenumber, rings) =
@@ -166,6 +175,16 @@ struct _SlabGyroVectorMirror{T}
     wavenumber::Rational{BigInt}
     harmonics::NTuple{2,_SlabMirrorHarmonic}
     rings::Vector{Vector{_SlabGyroVectorMirrorRing{T}}}
+
+    function _SlabGyroVectorMirror(
+        amplitude::T,
+        y_amplitude::T,
+        wavenumber::Rational{BigInt},
+        harmonics::NTuple{2,_SlabMirrorHarmonic},
+        rings::Vector{Vector{_SlabGyroVectorMirrorRing{T}}},
+    ) where {T}
+        return new{T}(amplitude, y_amplitude, wavenumber, harmonics, rings)
+    end
 end
 
 function _SlabGyroVectorMirror(amplitude, y_amplitude, wavenumber, rings)

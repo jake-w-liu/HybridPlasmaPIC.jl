@@ -81,18 +81,19 @@ function HybridPlasmaPIC.pencil_rebalance_plan(
         layout = _pencil_particle_layout(g)
         current = _pencil_rebalance_current_grid(layout, g.n)
         candidates = _pencil_rebalance_candidates(ranks, g.n)
-        current in candidates ||
-            throw(ArgumentError("current process grid is absent from the admissible candidates"))
+        current in candidates || throw(
+            ArgumentError("current process grid is absent from the admissible candidates"),
+        )
         return current, candidates, g.n, g.L
     end
-    local_loads, local_total = HybridPlasmaPIC._mpi_collective_stage(
-        comm,
-        context,
-        "owned marker counts",
-    ) do
-        owned = PencilArrays.range_local(PencilArrays.pencil(g.physical), PencilArrays.LogicalOrder())
-        _pencil_rebalance_local_loads(g, species, owned, candidates, ranks)
-    end
+    local_loads, local_total =
+        HybridPlasmaPIC._mpi_collective_stage(comm, context, "owned marker counts") do
+            owned = PencilArrays.range_local(
+                PencilArrays.pencil(g.physical),
+                PencilArrays.LogicalOrder(),
+            )
+            _pencil_rebalance_local_loads(g, species, owned, candidates, ranks)
+        end
     peak_local = MPI.Allreduce(local_total, max, comm)
     if Int128(peak_local) * ranks > typemax(Int64)
         total = _pencil_exact_sum(comm, context, "marker count", "marker total", BigInt(0), +) do

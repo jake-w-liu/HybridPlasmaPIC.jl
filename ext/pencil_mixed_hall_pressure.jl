@@ -36,12 +36,8 @@ function _mixed_pencil_inflow_pressure(value, ::Type{T}) where {T}
 end
 
 function _mixed_pencil_bath_faces(heat, bath, ::Type{T}) where {T}
-    general = HybridPlasmaPIC._open_hall_bath_faces(
-        bath,
-        T;
-        allow_affine = true,
-        allow_finite = true,
-    )
+    general =
+        HybridPlasmaPIC._open_hall_bath_faces(bath, T; allow_affine = true, allow_finite = true)
     heat === nothing && return general
     heat isa Tuple{Real,Real} ||
         throw(ArgumentError("mixed Hall outward electron heat flux needs a (low, high) real pair"))
@@ -211,9 +207,8 @@ function _mixed_pencil_thermostat(op, configuration)
     )
 end
 
-_mixed_pencil_thermostat_digest(configuration) = Tuple(
-    HybridPlasmaPIC.SHA.sha256(HybridPlasmaPIC._serialize_mpi_payload(configuration)),
-)
+_mixed_pencil_thermostat_digest(configuration) =
+    Tuple(HybridPlasmaPIC.SHA.sha256(HybridPlasmaPIC._serialize_mpi_payload(configuration)))
 _mixed_pencil_thermostat_key(::Nothing, op) = nothing
 function _mixed_pencil_thermostat_key(thermostat, op)
     owned = PencilArrays.range_local(PencilArrays.pencil(op.physical), PencilArrays.LogicalOrder())
@@ -286,7 +281,15 @@ end
 
 # Return the first owned node whose explicit conduction or Robin exchange
 # bound fails for duration `h`, or `nothing` when every owned node is admitted.
-function _mixed_pencil_conduction_violation(work, bath_faces, density, gamma, h, op, thermostat = nothing)
+function _mixed_pencil_conduction_violation(
+    work,
+    bath_faces,
+    density,
+    gamma,
+    h,
+    op,
+    thermostat = nothing,
+)
     robin = _mixed_pencil_robin(bath_faces)
     work === nothing && !robin && thermostat === nothing && return nothing
     exact = HybridPlasmaPIC._exact_rational
@@ -308,14 +311,23 @@ function _mixed_pencil_conduction_violation(work, bath_faces, density, gamma, h,
         region = I[1] == 1 ? 1 : I[1] == op.n[1] ? 3 : 2
         value, threshold = exact(density[I]), thresholds[region]
         if thermostat !== nothing
-            threshold += duration * value * HybridPlasmaPIC._open_hall_thermostat_rate(thermostat, I)
+            threshold +=
+                duration * value * HybridPlasmaPIC._open_hall_thermostat_rate(thermostat, I)
         end
         (strict ? value > threshold : value >= threshold) || return I
     end
     return _mixed_pencil_finite_bath_violation(bath_faces, h, op)
 end
 
-function _mixed_pencil_conduction_gate(work, bath_faces, density, gamma, h, op, thermostat = nothing)
+function _mixed_pencil_conduction_gate(
+    work,
+    bath_faces,
+    density,
+    gamma,
+    h,
+    op,
+    thermostat = nothing,
+)
     violation =
         _mixed_pencil_conduction_violation(work, bath_faces, density, gamma, h, op, thermostat)
     violation === nothing && return nothing
@@ -507,8 +519,9 @@ function _mixed_pencil_aligned_edges!(work::_MixedPencilConduction{D}, pressure,
         tensor =
             HybridPlasmaPIC._open_hall_aligned_tensor(T, temperature[I], field, I, coefficients)
         half_volume = area_half * weights[I[1]]
-        cap = limit === nothing ? nothing :
-              HybridPlasmaPIC._open_hall_heat_cap(T, limit, pressure[I], temperature[I])
+        cap =
+            limit === nothing ? nothing :
+            HybridPlasmaPIC._open_hall_heat_cap(T, limit, pressure[I], temperature[I])
         for edges in samples
             fluxes = HybridPlasmaPIC._open_hall_aligned_fluxes(edges, tensor, half_volume)
             if cap !== nothing
@@ -691,12 +704,8 @@ function _mixed_pencil_thermal_rate!(
         area = prod(exact, Base.tail(op.dx))
         enthalpy = area * gamma / gamma_minus_one
         weights = map(exact, op.sbp.H)
-        bath_faces = HybridPlasmaPIC._open_hall_bath_stage_faces(
-            bath,
-            area,
-            source_time,
-            bath_energy,
-        )
+        bath_faces =
+            HybridPlasmaPIC._open_hall_bath_stage_faces(bath, area, source_time, bath_energy)
         divergence = parent(work.divergence)
         rate_out = parent(out)
         owned_power, owned_work = z, z
@@ -799,12 +808,17 @@ function _mixed_pencil_thermal_rate!(
             end
             if thermostat !== nothing
                 source_rate = HybridPlasmaPIC._open_hall_thermostat_source(
-                    thermostat, I, density[I], pressure[I],
+                    thermostat,
+                    I,
+                    density[I],
+                    pressure[I],
                 )
                 if !iszero(source_rate)
                     combined = HybridPlasmaPIC._from_exact(T, rate + source_rate)
                     isfinite(combined) || throw(
-                        ArgumentError("mixed Hall thermostat pressure rate exceeds grid range at owned index $I"),
+                        ArgumentError(
+                            "mixed Hall thermostat pressure rate exceeds grid range at owned index $I",
+                        ),
                     )
                     scale = volume / gamma_minus_one
                     ideal = scale * source_rate
@@ -873,10 +887,9 @@ function _mixed_pencil_thermal_rate!(
             represented_entropy,
         )
     end
-    thermostat_ledger = thermostat === nothing ? nothing :
-                        HybridPlasmaPIC._OpenHallThermostatLedger(
-                            totals[end-2], totals[end-1], totals[end],
-                        )
+    thermostat_ledger =
+        thermostat === nothing ? nothing :
+        HybridPlasmaPIC._OpenHallThermostatLedger(totals[end-2], totals[end-1], totals[end])
     return (;
         power,
         pressure_work,
@@ -1047,7 +1060,9 @@ function _mixed_pencil_thermal_receipt(
             coefficients,
         )
         spatial_defect =
-            power - work + sum(faces) + HybridPlasmaPIC._open_hall_external_heat_outward(bath, thermostat)
+            power - work +
+            sum(faces) +
+            HybridPlasmaPIC._open_hall_external_heat_outward(bath, thermostat)
         delta = final - initial
         ledger = HybridPlasmaPIC._OpenHallThermalLedger(
             delta,

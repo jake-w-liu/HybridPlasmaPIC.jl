@@ -14,8 +14,9 @@ function _pencil_repartition_schedule(owned, peers)
     for i in eachindex(boxes)
         cells = prod(d -> BigInt(length(d)), boxes[i])
         counts[i] = HybridPlasmaPIC._check_mpi_count(cells, "pencil field transfer count")
-        offsets[i] = iszero(counts[i]) ? Cint(0) :
-                     HybridPlasmaPIC._check_mpi_count(total, "pencil field transfer displacement")
+        offsets[i] =
+            iszero(counts[i]) ? Cint(0) :
+            HybridPlasmaPIC._check_mpi_count(total, "pencil field transfer displacement")
         total = Base.checked_add(total, Int(counts[i]))
     end
     total == prod(d -> BigInt(length(d)), owned) ||
@@ -68,8 +69,11 @@ function _pencil_repartition_check_aliases(arrays, references)
                 throw(ArgumentError("pencil repartition model arrays must be independent"))
         end
         for reference in references
-            _pencil_repartition_alias(array, reference) &&
-                throw(ArgumentError("pencil repartition arrays must be detached from grid metadata and workspace"))
+            _pencil_repartition_alias(array, reference) && throw(
+                ArgumentError(
+                    "pencil repartition arrays must be detached from grid metadata and workspace",
+                ),
+            )
         end
     end
     return nothing
@@ -114,9 +118,7 @@ function _pencil_repartition_particle_counts(source, prepared, context)
     ) do
         length(prepared) == length(initial) ||
             throw(ArgumentError("pencil repartition changed the species layout"))
-        BigInt[
-            length(prepared[s].weight) - length(initial[s].weight) for s in eachindex(initial)
-        ]
+        BigInt[length(prepared[s].weight) - length(initial[s].weight) for s in eachindex(initial)]
     end
     all(iszero, change) ||
         throw(ArgumentError("pencil repartition changed the global species counts"))
@@ -188,7 +190,9 @@ function _pencil_repartition_pic_fields!(targets, sources, destination, source, 
     ) do target, I, value, component
         if component == density_component
             isequal(target[I], value) || throw(
-                ArgumentError("stored pencil density differs from current particle deposition at $I"),
+                ArgumentError(
+                    "stored pencil density differs from current particle deposition at $I",
+                ),
             )
         else
             target[I] = value

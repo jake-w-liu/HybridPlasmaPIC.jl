@@ -72,7 +72,12 @@ function _ionizing_es_maxwell_checkpoint_fields(st, bath::_IonizingESMaxwellBath
             fields...,
             neutral_feed = deepcopy(_ionizing_es_maxwell_feed_record(bath.feed)),
             bath_previous_time = bath.previous_time,
-            bath_last_feed = _ionizing_es_maxwell_inflow(st, bath.feed, bath.previous_time, st.time),
+            bath_last_feed = _ionizing_es_maxwell_inflow(
+                st,
+                bath.feed,
+                bath.previous_time,
+                st.time,
+            ),
         )
     end
     bath.exhaust === nothing && return fields
@@ -124,7 +129,13 @@ function _ionizing_es_replay_maxwell_batch(
     _validate_collisional_rng(before)
     replay = deepcopy(before)
     batch = _ionizing_es_maxwell_batch(
-        st, bath, st.cross_section, remaining, older_debit, s.time, older_exhaust,
+        st,
+        bath,
+        st.cross_section,
+        remaining,
+        older_debit,
+        s.time,
+        older_exhaust,
     )
     me, dt = st.factors[1][2], s.inner.last_dt
     rows = Int[]
@@ -209,7 +220,11 @@ function _ionizing_es_replay_maxwell_bath(
         config = _ionizing_es_maxwell_exhaust_record(bath.exhaust)
         typeof(s.neutral_exhaust) === typeof(config) && isequal(s.neutral_exhaust, config) ||
             throw(ArgumentError("ionizing ES checkpoint neutral exhaust configuration differs"))
-        prior = _ionizing_es_maxwell_validate_exhaust(s.bath_last_exhaust, s.bath_total_exhaust, s.step)
+        prior = _ionizing_es_maxwell_validate_exhaust(
+            s.bath_last_exhaust,
+            s.bath_total_exhaust,
+            s.step,
+        )
         s.bath_last_exhaust, s.bath_total_exhaust, prior
     end
     targets = s.birth_target_velocities
@@ -250,8 +265,9 @@ function _ionizing_es_replay_maxwell_bath(
     if bath.exhaust !== nothing
         stock = _ionizing_es_maxwell_state(st, bath, total, s.time, older_exhaust)
         expected = _ionizing_es_maxwell_removed(bath.exhaust, previous_time, s.time, stock)
-        expected == last_exhaust ||
-            throw(ArgumentError("ionizing ES checkpoint latest neutral exhaust differs from replay"))
+        expected == last_exhaust || throw(
+            ArgumentError("ionizing ES checkpoint latest neutral exhaust differs from replay"),
+        )
     end
     state = _ionizing_es_maxwell_state(st, bath, total, s.time, total_exhaust)
     if bath.feed !== nothing || bath.exhaust !== nothing

@@ -489,8 +489,8 @@ end
 
 function _radiation_decay_round(integer, scale, bits, emin, mode, raw_mode)
     if ndigits(integer; base = 2) + scale < Int128(emin) - 1
-        return mode === RoundUp || mode === RoundFromZero ?
-               nextfloat(zero(BigFloat)) : zero(BigFloat)
+        return mode === RoundUp || mode === RoundFromZero ? nextfloat(zero(BigFloat)) :
+               zero(BigFloat)
     end
     result = BigFloat(0; precision = bits)
     ccall(
@@ -519,14 +519,13 @@ function _radiation_decay(exponent::BigFloat)
     binade = Int128(ndigits(magnitude; base = 2) - 1) + power
     if binade < -Int128(bits) - 2
         # 1 - a < exp(-a) < 1. Here a is below half of the gap under one.
-        return mode === RoundDown || mode === RoundToZero ?
-               prevfloat(one(BigFloat)) : one(BigFloat)
+        return mode === RoundDown || mode === RoundToZero ? prevfloat(one(BigFloat)) : one(BigFloat)
     end
     cutoff = BigInt(max(Int128(0), 2 - Int128(emin)))
     if _compare_scaled(magnitude, Int128(power), cutoff, Int128(0)) >= 0
         # exp(-a) < 2^(-a) and 2^(emin-2) is half the smallest normal.
-        return mode === RoundUp || mode === RoundFromZero ?
-               nextfloat(zero(BigFloat)) : zero(BigFloat)
+        return mode === RoundUp || mode === RoundFromZero ? nextfloat(zero(BigFloat)) :
+               zero(BigFloat)
     end
 
     squarings = Int(max(0, binade + 2))

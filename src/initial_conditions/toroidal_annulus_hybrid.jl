@@ -133,8 +133,7 @@ const _TAH_FAST_EXPONENT_LIMIT = 2048
 
 # A quarter of the fast-path exponent always yields a normal Float64 factor.
 # Keep the complete factor outside floating-point range until it is used.
-_tah_load_exponential(exponent) =
-    _exact_rational(exp(_from_exact(Float64, exponent / 4)))^4
+_tah_load_exponential(exponent) = _exact_rational(exp(_from_exact(Float64, exponent / 4)))^4
 
 function _tah_rotating_density(::Type{T}, reference, R0, R, scale) where {T}
     exponent = scale * (R - R0) * (R + R0)
@@ -365,11 +364,8 @@ function _tah_equilibrium_psi(equilibrium, R, Z, what = "node")
     return (1 - y) * lower + y * upper
 end
 
-_tah_equilibrium_height(mesh::ToroidalAnnulusGrid{T}, radius, sine, what) where {T} = _tah_round(
-    T,
-    _tah_height(mesh, radius, sine),
-    "annular equilibrium $what Z",
-)
+_tah_equilibrium_height(mesh::ToroidalAnnulusGrid{T}, radius, sine, what) where {T} =
+    _tah_round(T, _tah_height(mesh, radius, sine), "annular equilibrium $what Z")
 
 function _tah_equilibrium_node_samples(mesh::ToroidalAnnulusGrid{T}, equilibrium) where {T}
     Q = _exact_rational
@@ -495,7 +491,7 @@ _tah_canonical_materialize(::Type{T}, value, ::Nothing, context) where {T} =
 _tah_canonical_materialize(::Type{T}, value, factor::_CompositeQ, context) where {T} =
     _tah_round(T, value * factor, context; preserve_nonzero = true)
 
-function _tah_round_scaled_load(::Type{T}, value, scale) where {T}
+function _tah_round_scaled_load(::Type{T}, value::_CompositeQ, scale::Integer) where {T}
     binade = scale + ndigits(numerator(value); base = 2) - ndigits(denominator(value); base = 2)
     # The true binade is this estimate or one below it. A representable
     # endpoint therefore has a scale bounded by the existing integer sizes.
@@ -578,9 +574,10 @@ function load_toroidal_annulus_canonical!(
     Te >= 0 || throw(ArgumentError("annular electron_temperature must be nonnegative"))
     Q = _exact_rational
     omega = Q(_tah_initial_scalar("annular angular_velocity", angular_velocity, T))
-    potential = electrostatic_potential isa Real ?
-                _tah_equilibrium_number(electrostatic_potential, "annular electrostatic potential") :
-                _tah_equilibrium_profile(electrostatic_potential, "electrostatic potential")
+    potential =
+        electrostatic_potential isa Real ?
+        _tah_equilibrium_number(electrostatic_potential, "annular electrostatic potential") :
+        _tah_equilibrium_profile(electrostatic_potential, "electrostatic potential")
     profile = if ion_density isa Real
         Q(_tah_initial_scalar("annular ion_density", ion_density, T; positive = true))
     else
@@ -601,8 +598,11 @@ function load_toroidal_annulus_canonical!(
             potential = potential,
             radius_squared = Q(first(mesh.R))^2,
             psi = psi,
-            reference_potential =
-                _tah_equilibrium_value(potential, psi, "electrostatic potential flux"),
+            reference_potential = _tah_equilibrium_value(
+                potential,
+                psi,
+                "electrostatic potential flux",
+            ),
             centrifugal = Q(p.m) * omega^2 / (2 * Q(Ti)),
             charge_over_temperature = Q(p.q) / Q(Ti),
         )
@@ -657,8 +657,9 @@ function load_toroidal_annulus_canonical!(
         sine, cosine = _exact_unit_circle(geo.trig[3], geo.trig[4])
         position = _tah_cartesian_point(mesh, geo)
         weight_unit = volume / 216
-        factor = flow === nothing ? nothing :
-                 _tah_canonical_factor(flow, position[1]^2 + position[2]^2, flux, "marker")
+        factor =
+            flow === nothing ? nothing :
+            _tah_canonical_factor(flow, position[1]^2 + position[2]^2, flux, "marker")
         drift = (-omega * position[2], omega * position[1])
         plane = ntuple(9) do index
             a, b = Tuple(velocity_plane[index])

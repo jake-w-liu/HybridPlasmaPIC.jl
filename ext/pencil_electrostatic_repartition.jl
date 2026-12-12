@@ -44,10 +44,13 @@ end
 
 function _pencil_es_prepare_live_repartition(destination, source, context)
     comm = source.g.fft.comm
-    (configuration, _), phase = _pencil_es_agreement(source, source.owners, context; allow_tsc = true)
+    (configuration, _), phase =
+        _pencil_es_agreement(source, source.owners, context; allow_tsc = true)
     _agree_configuration(comm, context) do
         MPI.Comm_compare(comm, destination.g.fft.comm) in (MPI.IDENT, MPI.CONGRUENT) || throw(
-            ArgumentError("electrostatic repartition requires identical or congruent communicators"),
+            ArgumentError(
+                "electrostatic repartition requires identical or congruent communicators",
+            ),
         )
         _pencil_es_storage(destination)
         _pencil_es_species(

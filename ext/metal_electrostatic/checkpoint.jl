@@ -21,7 +21,8 @@ const _MES_PARTICLE_KEYS = (:x, :v, :weight, :id, :tag, :q, :m)
 _mes_schema(::_MES.CIC) = 1
 _mes_schema(::_MES.TSC) = 2
 _mes_schema(st::_ResidentMetalES) =
-    _mes_bath_config(st.configuration) === nothing ? _mes_schema(st.shape) : _mes_schema(st.shape) + 2
+    _mes_bath_config(st.configuration) === nothing ? _mes_schema(st.shape) :
+    _mes_schema(st.shape) + 2
 
 function _mes_host_keys(s, expected)
     s isa NamedTuple && keys(s) == expected ||
@@ -107,17 +108,20 @@ function _mes_host_state(s, st)
         append!(arrays, (physical..., ps.id, ps.tag))
         if bath !== nothing
             pop = bath.populations[i]
-            (pop !== nothing) == _mes_bath_active(bath_config, i) ||
-                throw(ArgumentError("Metal electrostatic bath checkpoint active population differs"))
+            (pop !== nothing) == _mes_bath_active(bath_config, i) || throw(
+                ArgumentError("Metal electrostatic bath checkpoint active population differs"),
+            )
             if pop !== nothing
                 _mes_host_keys(pop, (:pre_vx, :previous_transverse))
-                pop.previous_transverse isa NTuple{2,Vector{Float32}} ||
-                    throw(ArgumentError("Metal electrostatic bath previous velocity layout differs"))
+                pop.previous_transverse isa NTuple{2,Vector{Float32}} || throw(
+                    ArgumentError("Metal electrostatic bath previous velocity layout differs"),
+                )
                 extra = (pop.pre_vx, pop.previous_transverse...)
                 _mes_host_physical(extra, n)
                 if iszero(s.step)
-                    isequal(extra, ps.v) ||
-                        throw(ArgumentError("unstepped Metal bath velocities differ from loaded state"))
+                    isequal(extra, ps.v) || throw(
+                        ArgumentError("unstepped Metal bath velocities differ from loaded state"),
+                    )
                 end
                 append!(arrays, extra)
             end
@@ -153,7 +157,10 @@ _mes_snapshot_particle(ps) = (
 function _mes_snapshot_bath(bath)
     populations = map(bath.populations) do pop
         pop === nothing && return nothing
-        return (pre_vx = Array(pop.pre_vx), previous_transverse = map(Array, pop.previous_transverse))
+        return (
+            pre_vx = Array(pop.pre_vx),
+            previous_transverse = map(Array, pop.previous_transverse),
+        )
     end
     return (phase = bath.phase, populations = populations)
 end
@@ -328,7 +335,8 @@ end
 function _mes_replay_bath!(st, bath, particles, step)
     (bath === nothing || iszero(step)) && return nothing
     counter_step = _MES._counter_cell_word("Metal electrostatic bath step", step, 1)
-    pre_vx = [pop === nothing ? ps.v[1] : pop.pre_vx for (pop, ps) in zip(bath.populations, particles)]
+    pre_vx =
+        [pop === nothing ? ps.v[1] : pop.pre_vx for (pop, ps) in zip(bath.populations, particles)]
     work, momentum = _mes_bath_kernels!(st, bath, particles, counter_step, pre_vx, true)
     isequal(work, bath.phase.last_work) && isequal(momentum, bath.phase.last_momentum) ||
         throw(ArgumentError("Metal electrostatic bath checkpoint transfer differs on replay"))

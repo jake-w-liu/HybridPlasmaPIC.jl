@@ -3174,6 +3174,8 @@ function _open_hall_pressure_rate!(
                         bath_ideal_entropy += inward * affinity
                         bath_represented_entropy += transfer * affinity
                         if _open_hall_finite_bath(bath.faces[side])
+                            haskey(face, :reciprocal) ||
+                                throw(ArgumentError("finite bath lacks a stage temperature"))
                             # The gas receives the rounded work. The bath
                             # loses the ideal power used by its evolution.
                             bath_represented_entropy += (transfer - inward) * face.reciprocal
@@ -3599,6 +3601,10 @@ function _open_hall_validate_planar_witness(st::OpenHallHybrid{D,T}, witness, st
     return nothing
 end
 
+function _open_hall_same_thermal_work(a::_OpenHallThermalLedger, b::_OpenHallThermalLedger)
+    return all(name -> getfield(a, name) == getfield(b, name), fieldnames(_OpenHallThermalLedger))
+end
+
 function _open_hall_replay_planar_pressure(
     st, witness, closing, h, report, history, conduction_history, bath_history,
 )
@@ -3661,10 +3667,7 @@ function _open_hall_replay_planar_pressure(
     end
     isequal(accepted, closing) &&
         (error, tolerance) == (history.error, history.tolerance) &&
-        all(
-            name -> getfield(ledger, name) == getfield(history.last, name),
-            fieldnames(_OpenHallThermalLedger),
-        ) ||
+        _open_hall_same_thermal_work(ledger, history.last) ||
         throw(ArgumentError("open Hall checkpoint pressure or work differs from its donor replay"))
     if conduction !== nothing
         expected = conduction_history.last
@@ -4173,6 +4176,8 @@ function step!(st::OpenHallHybrid{D,T}, species::AbstractVector, dt::Real) where
         else
             previous = thermostat.history[]
             receipt = field.thermostat
+            previous isa _OpenHallThermostatHistory && receipt isa _OpenHallThermostatLedger ||
+                throw(ArgumentError("open Hall thermostat requires prior and staged receipts"))
             _OpenHallThermostatHistory(
                 receipt,
                 _open_hall_thermostat_add(previous.cumulative, receipt),

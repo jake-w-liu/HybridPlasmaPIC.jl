@@ -605,9 +605,8 @@ end
 function _yee_electron_conductivity(spec::NamedTuple, ::Type{T}) where {T}
     required = (:parallel, :perpendicular, :magnetic_scale)
     all(name -> haskey(spec, name), required) &&
-        length(spec) == length(required) + haskey(spec, :reference_temperature) || throw(
-        ArgumentError("field-aligned heat needs parallel, perpendicular and magnetic_scale"),
-    )
+        length(spec) == length(required) + haskey(spec, :reference_temperature) ||
+        throw(ArgumentError("field-aligned heat needs parallel, perpendicular and magnetic_scale"))
     spec.parallel isa Real && spec.perpendicular isa Real ||
         throw(ArgumentError("field-aligned conductivities must be real"))
     parallel = _yee_electron_conductivity(spec.parallel, T)
@@ -680,8 +679,9 @@ end
 _yee_tensor_face_coefficient(coefficient::Rational, fields, i, left, right, T) = coefficient
 
 function _yee_tensor_face_coefficient(parameters::NamedTuple, fields, i, left, right, T)
-    theta = parameters.reference === nothing ? nothing :
-            (_yee_tensor_trace(left) + _yee_tensor_trace(right)) / 6
+    theta =
+        parameters.reference === nothing ? nothing :
+        (_yee_tensor_trace(left) + _yee_tensor_trace(right)) / 6
     return _yee_aligned_heat_coefficient(parameters, fields, i, theta, T)
 end
 

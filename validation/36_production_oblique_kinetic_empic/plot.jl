@@ -26,8 +26,8 @@ function plot_36_production_oblique_kinetic_empic(artifact_dir::AbstractString)
         ("omega", "Signed oblique electromagnetic frequency", "omega/omega_pe"),
         ("gamma", "Oblique electromagnetic damping rate", "gamma/omega_pe"),
     )
-        measured = [_num(row[metric * "_over_omega_pe"]) for row in fits]
-        expected = [_num(row[metric * "_reference"]) for row in fits]
+        measured = [_num(row[metric*"_over_omega_pe"]) for row in fits]
+        expected = [_num(row[metric*"_reference"]) for row in fits]
         fig = PlotlySupply.plot_scatter(
             indices,
             [measured, expected];

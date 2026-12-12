@@ -217,7 +217,11 @@ const _TAH_ENDPOINT_DEFECT_KEYS = (
 )
 
 function _tah_endpoint_receipt(
-    saved, refreshed, fields, st, bath_energy = _tah_bath_energy(st.pressure_bath),
+    saved,
+    refreshed,
+    fields,
+    st,
+    bath_energy = _tah_bath_energy(st.pressure_bath),
 )
     _tah_report_valid(saved)
     _tah_report_valid(refreshed)

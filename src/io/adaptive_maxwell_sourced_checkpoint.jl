@@ -106,7 +106,7 @@ function _ams_validate_material_checkpoint(saved, model::AdaptiveMaxwellSourced{
         prescribed_charge
     else
         _ayt_values(impulse, length(field.topology.edges))
-        prescribed_charge + _amv_nodal_divergence(field.topology, impulse)
+        map(+, prescribed_charge, _amv_nodal_divergence(field.topology, impulse))
     end
     candidate, after = _ams_material_candidate(
         field,
@@ -122,8 +122,8 @@ function _ams_validate_material_checkpoint(saved, model::AdaptiveMaxwellSourced{
         field,
         e,
         candidate.electric_exact,
-        prescribed_before + before,
-        prescribed_charge + material_charge,
+        map(+, prescribed_before, before),
+        map(+, prescribed_charge, material_charge),
     )
     isequal(candidate.electric, phase.electric) &&
         isequal(candidate.magnetic, phase.magnetic) &&

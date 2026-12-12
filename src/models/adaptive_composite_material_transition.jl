@@ -222,6 +222,8 @@ function _ace_material_series_phase(series, history, flux, corners, active_mater
         throw(ArgumentError("adaptive composite material series has different active profiles"))
     for (witness, corner_field) in ((history, :electrode_corners), (series.regrid, :corners))
         witness === nothing && continue
+        haskey(witness, :transition_count) && haskey(witness, :material) ||
+            throw(ArgumentError("adaptive composite material history lacks its epoch or profile"))
         count = witness.transition_count
         count isa Int &&
             0 <= count <= series.count &&

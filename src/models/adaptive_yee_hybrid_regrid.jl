@@ -73,7 +73,10 @@ function _ayhym_transfer_entropy(context, after)
     ledger = phase.electron_adiabatic
     accepted = _ayhym_accepted_entropy(phase)
     specific = map(/, accepted, ledger.number_after)
-    background = _ayhy_prepare_density(context.operator, context.density).values
+    policy = context.density
+    policy isa AdaptiveYeePathIonDensity ||
+        throw(ArgumentError("adaptive Yee entropy transfer requires path ion density"))
+    background = _ayhy_prepare_density(context.operator, policy).values
     z = zero(_CompositeQ)
     # Decompose S=N*a using the same positive nodal basis as the fixed
     # background and the point-marker deposits that constitute N.
@@ -101,9 +104,7 @@ function _ayhym_transfer_entropy(context, after)
         _ayc_nodal_charge!(tracer, after, point, carried)
         marker_total += carried
     end
-    sum(leaf_tracer; init = z) + marker_total ==
-    sum(accepted; init = z) ==
-    sum(tracer; init = z) ||
+    sum(leaf_tracer; init = z) + marker_total == sum(accepted; init = z) == sum(tracer; init = z) ||
         throw(ArgumentError("adaptive Yee remesh did not preserve the electron tracer"))
     all(>(z), tracer) ||
         throw(ArgumentError("adaptive Yee remesh left a nonpositive nodal electron tracer"))
@@ -268,7 +269,10 @@ function _ayhym_pressure_remesh(old, new)
         throw(ArgumentError("adaptive Yee pressure remesh deposited physical heater work"))
     conduction = new.electron_adiabatic_conduction
     conduction === nothing ||
-        (all(iszero, conduction.nodal_heat) && conduction.energy_before == conduction.energy_after) ||
+        (
+            all(iszero, conduction.nodal_heat) &&
+            conduction.energy_before == conduction.energy_after
+        ) ||
         throw(ArgumentError("adaptive Yee pressure remesh advanced conductive heat"))
     energy_before, energy_after = _ayhym_pressure_energy(old), _ayhym_pressure_energy(new)
     return (; energy_before, energy_after, mesh_work = energy_after - energy_before)
@@ -286,8 +290,9 @@ function _ayhym_pressure_mesh_work(pressure::_AYHYMPressureMeshWork, previous, o
         )
         work += accumulated
     end
-    ledger = haskey(origin.phase, :electron_adiabatic) ?
-             origin.phase.electron_adiabatic : origin.phase.electron_pressure
+    ledger =
+        haskey(origin.phase, :electron_adiabatic) ? origin.phase.electron_adiabatic :
+        origin.phase.electron_pressure
     heat = get(origin.phase, :electron_adiabatic_heat, nothing)
     conduction = get(origin.phase, :electron_adiabatic_conduction, nothing)
     origin_energy = if conduction !== nothing

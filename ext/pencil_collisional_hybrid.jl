@@ -150,8 +150,7 @@ function _pencil_chy_interval_history(
             throw(ArgumentError("unstepped collisional hybrid must have zero opening time"))
         return nothing
     end
-    0 < interval <= st.dt &&
-        (count == 1 ? isequal(opening, zero(T)) : opening > zero(T)) ||
+    0 < interval <= st.dt && (count == 1 ? isequal(opening, zero(T)) : opening > zero(T)) ||
         throw(ArgumentError("distributed collisional hybrid interval or opening is invalid"))
     # The antenna and bare field step use the same sequential represented clock.
     closing, _ = HybridPlasmaPIC._validated_step_clock(opening, count - 1, interval)
@@ -244,8 +243,9 @@ function HybridPlasmaPIC.distributed_collisional_hybrid(
             context,
             HybridPlasmaPIC._require_finite_positive_real("dt", dt, T),
         )
-        step_policy isa Symbol && step_policy in (:fixed, :variable) ||
-            throw(ArgumentError("distributed collisional hybrid step policy must be :fixed or :variable"))
+        step_policy isa Symbol && step_policy in (:fixed, :variable) || throw(
+            ArgumentError("distributed collisional hybrid step policy must be :fixed or :variable"),
+        )
         ep = HybridPlasmaPIC._require_finite_positive_real("epsilon0", epsilon0, T)
         ns = HybridPlasmaPIC._require_finite_positive_real("weight_to_number", weight_to_number, T)
         isequal(ep, ns) ||
@@ -253,7 +253,8 @@ function HybridPlasmaPIC.distributed_collisional_hybrid(
         uf = HybridPlasmaPIC._require_finite_positive_real("u_floor", u_floor, T)
         HybridPlasmaPIC._validate_coulomb_logs(coulomb_log, length(species), T)
         seed = _pencil_collision_resolve_seed(nothing, collision_seed)
-        stream = _pencil_collision_stream_policy(collision_stream, seed, inner.g, length(species))
+        stream =
+            _pencil_collision_stream_policy(collision_stream, seed, inner.g, length(species))
         _pencil_collision_configuration(inner, (species,), (coulomb_log,))
         logs = coulomb_log isa Real ? T(coulomb_log) : Matrix{T}(coulomb_log)
         runtime = HybridPlasmaPIC._collisional_runtime()
@@ -411,7 +412,10 @@ function _pencil_chy_validate_checkpoint_phase(
     st.step_policy === :variable && (fields = (fields..., :source_time_before))
     _pencil_hybrid_checkpoint_keys(source, fields)
     if st.step_policy === :variable
-        _pencil_chy_antenna_opening(source.source_time_before, get(record, :antenna_source, nothing))
+        _pencil_chy_antenna_opening(
+            source.source_time_before,
+            get(record, :antenna_source, nothing),
+        )
     end
     phase = (
         initialized = record.initialized,

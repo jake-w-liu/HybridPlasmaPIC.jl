@@ -1,9 +1,7 @@
 # Continuum nonrelativistic Vlasov-Maxwell reference for stationary
 # bi-Maxwellian electrons. No simulator or fitted measurements enter here.
-const _PWEIBEL_THEORY = (
-    k = 1.0, c = 1.0, plasma_frequency = 1.0,
-    longitudinal_sigma = 1 / 8, transverse_sigma = 1 / 4,
-)
+const _PWEIBEL_THEORY =
+    (k = 1.0, c = 1.0, plasma_frequency = 1.0, longitudinal_sigma = 1 / 8, transverse_sigma = 1 / 4)
 const _PWEIBEL_RULES = ((12.0, 3072), (16.0, 8192))
 
 # For omega = i*gamma, zeta = i*gamma/(sqrt(2)*k*sigma_x), and
@@ -49,8 +47,9 @@ function _pweibel_positive_root(parameters, rule)
     gamma = (low + high) / 2
     cutoff = first(rule)
     beta = gamma / (parameters.k * parameters.longitudinal_sigma)
-    tail = parameters.plasma_frequency^2 * ratio * beta *
-           exp(-cutoff^2 / 2 - beta * cutoff) / (cutoff + beta)
+    tail =
+        parameters.plasma_frequency^2 * ratio * beta * exp(-cutoff^2 / 2 - beta * cutoff) /
+        (cutoff + beta)
     return (; gamma, residual = abs(response(gamma)), tail)
 end
 
@@ -68,7 +67,13 @@ function _pweibel_reference()
     _pweibel_positive_root(isotropic, last(_PWEIBEL_RULES)) === nothing ||
         error("isotropic reference admits a growing Weibel root")
     gamma, k, c = high.gamma, parameters.k, parameters.c
-    return (; parameters, low, high, quadrature_difference, omega = im * gamma,
+    return (;
+        parameters,
+        low,
+        high,
+        quadrature_difference,
+        omega = im * gamma,
         electric_over_magnetic = im * gamma / k,
-        current_over_magnetic = -im * (k * c^2 + gamma^2 / k))
+        current_over_magnetic = -im * (k * c^2 + gamma^2 / k),
+    )
 end

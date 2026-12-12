@@ -19,6 +19,26 @@ struct _AnnulusRFFeedback{T}
     exposure_limit::Union{Nothing,_CompositeQ}
     ray::NamedTuple
     projection::Vector{Vector{Pair{CartesianIndex{2},_CompositeQ}}}
+
+    function _AnnulusRFFeedback{T}(
+        geometry::NamedTuple,
+        electron_species::Int,
+        electron_power::_CompositeQ,
+        envelope::Union{Nothing,_AntennaLinearEnvelope{_CompositeQ}},
+        exposure_limit::Union{Nothing,_CompositeQ},
+        ray::NamedTuple,
+        projection::Vector{Vector{Pair{CartesianIndex{2},_CompositeQ}}},
+    ) where {T}
+        return new{T}(
+            geometry,
+            electron_species,
+            electron_power,
+            envelope,
+            exposure_limit,
+            ray,
+            projection,
+        )
+    end
 end
 
 const _AnnulusRFSource{T} = Union{_AnnulusRFHeat{T},_AnnulusRFFeedback{T}}
@@ -32,6 +52,16 @@ struct _TAHRFFeedbackPhase
     power::_TAHRFPartition
     opening::_TAHRFPartition
     total::_TAHRFPartition
+
+    function _TAHRFFeedbackPhase(
+        samples::Vector{NTuple{2,Float64}},
+        density::Union{Nothing,Matrix{_CompositeQ}},
+        power::_TAHRFPartition,
+        opening::_TAHRFPartition,
+        total::_TAHRFPartition,
+    )
+        return new(samples, density, power, opening, total)
+    end
 end
 
 struct _TAHRFFeedbackLoad

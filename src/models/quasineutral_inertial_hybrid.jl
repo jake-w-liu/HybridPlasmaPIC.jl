@@ -151,8 +151,9 @@ function _qni_collision_rates(rates, count, ::Type{T}) where {T}
     return Tuple(
         map(collect(rates)) do rate
             rate isa NamedTuple || return _qni_collision_coefficient(rate, T)
-            length(rate) == 2 && haskey(rate, :parallel) && haskey(rate, :perpendicular) ||
-                throw(ArgumentError("quasineutral tensor rates require parallel and perpendicular"))
+            length(rate) == 2 && haskey(rate, :parallel) && haskey(rate, :perpendicular) || throw(
+                ArgumentError("quasineutral tensor rates require parallel and perpendicular"),
+            )
             parallel = _qni_collision_coefficient(rate.parallel, T)
             perpendicular = _qni_collision_coefficient(rate.perpendicular, T)
             if parallel == perpendicular
@@ -167,8 +168,10 @@ end
 
 _qni_collision_active(rate::Real) = !iszero(rate)
 _qni_collision_active(::NamedTuple) = true
-_qni_frictional(model::QuasineutralInertialHybrid) = any(_qni_collision_active, model.collision_rates)
-_qni_tensor_drag(model::QuasineutralInertialHybrid) = any(r -> r isa NamedTuple, model.collision_rates)
+_qni_frictional(model::QuasineutralInertialHybrid) =
+    any(_qni_collision_active, model.collision_rates)
+_qni_tensor_drag(model::QuasineutralInertialHybrid) =
+    any(r -> r isa NamedTuple, model.collision_rates)
 _qni_conducting(model::QuasineutralInertialHybrid) = !iszero(model.electron_conductivity)
 
 _qni_zero_energy() = _QuasineutralEnergy(ntuple(_ -> zero(_QuasineutralQ), Val(4)))
@@ -195,9 +198,7 @@ function _qni_drag_history(model::QuasineutralInertialHybrid{T}, previous, recei
     # Advances allocate all moving coordinates and field arrays. Keep only
     # those preceding private arrays required to reproduce the latest step.
     phase_space = map(ps -> (x = only(ps.x), v = ps.v), previous.particles)
-    opening = _QuasineutralDragOpening{T}(
-        phase_space, previous.magnetic, previous.internal_energy,
-    )
+    opening = _QuasineutralDragOpening{T}(phase_space, previous.magnetic, previous.internal_energy)
     cumulative = _qni_add_drag_receipt(previous.tensor_drag.cumulative, receipt)
     return _QuasineutralDragHistory{T}(receipt, cumulative, opening)
 end
@@ -430,16 +431,15 @@ function _qni_drag_quadrature(stages, weights, interval)
     work = map(stage -> stage.friction_work, stages)
     electron_work = integrate(map(rate -> rate.electron_work, work))
     ion_work = integrate(map(rate -> rate.ion_work, work))
-    ion_impulse = ntuple(
-        c -> integrate(map(stage -> stage.drag_ion_force[c], stages)), Val(3),
-    )
+    ion_impulse = ntuple(c -> integrate(map(stage -> stage.drag_ion_force[c], stages)), Val(3))
     return _QuasineutralDragReceipt((electron_work, ion_work, ion_impulse))
 end
 
 function _qni_step_candidate(model, old, h; opening_stage = nothing)
     stage(species, magnetic, internal) =
         _qni_stage(model, species, magnetic, internal; rates = true, heat_dt = h)
-    a = opening_stage === nothing ? stage(old.particles, old.magnetic, old.internal_energy) :
+    a =
+        opening_stage === nothing ? stage(old.particles, old.magnetic, old.internal_energy) :
         opening_stage
     b = stage(_qni_advance(model, old, h / 2, (a,), (1,))...)
     c = stage(_qni_advance(model, old, h / 2, (b,), (1,))...)
@@ -447,8 +447,7 @@ function _qni_step_candidate(model, old, h; opening_stage = nothing)
     stages, weights, interval = (a, b, c, d), (1, 2, 2, 1), h / 6
     updated = _qni_advance(model, old, interval, stages, weights)
     joule = interval * (a.joule + 2 * b.joule + 2 * c.joule + d.joule)
-    heat = _qni_conducting(model) ? _qni_conductive_quadrature(stages, weights, interval) :
-           nothing
+    heat = _qni_conducting(model) ? _qni_conductive_quadrature(stages, weights, interval) : nothing
     drag_receipt = if _qni_tensor_drag(model)
         receipt = _qni_drag_quadrature(stages, weights, interval)
         iszero(receipt.electron_work + receipt.ion_work + joule) ||
@@ -480,8 +479,14 @@ function step!(model::QuasineutralInertialHybrid{T}, dt::Real) where {T}
         h = _exact_rational(tau)
         trial = _qni_step_candidate(model, old, h)
         model._phase[] = _qni_phase(
-            model, trial.updated..., clock, tau, old;
-            joule = trial.joule, heat = trial.heat, drag_receipt = trial.drag_receipt,
+            model,
+            trial.updated...,
+            clock,
+            tau,
+            old;
+            joule = trial.joule,
+            heat = trial.heat,
+            drag_receipt = trial.drag_receipt,
         )
         return model
     finally
@@ -528,10 +533,7 @@ function quasineutral_inertial_state(model::QuasineutralInertialHybrid)
         if s.conduction !== nothing
             result = merge(
                 result,
-                (
-                    electron_conductivity = model.electron_conductivity,
-                    conduction = s.conduction,
-                ),
+                (electron_conductivity = model.electron_conductivity, conduction = s.conduction),
             )
         end
         return deepcopy(result)
@@ -569,7 +571,7 @@ function quasineutral_inertial_diagnostics(model::QuasineutralInertialHybrid{T})
             last_total_change = sum(state.last_energy_change),
             cumulative_total_change = sum(state.energy) - sum(state.initial_energy),
         )
-        if _qni_tensor_drag(model)
+        if stage.drag_ion_force !== nothing
             drag = (ion_force = stage.drag_ion_force, nodal_drag = stage.friction.drag)
             result = merge(result, (tensor_drag = drag,))
         end

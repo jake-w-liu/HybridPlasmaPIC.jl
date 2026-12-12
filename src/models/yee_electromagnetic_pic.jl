@@ -236,6 +236,17 @@ struct _YeeEMRelativisticSpecularReceipt{T}
     velocities::Vector{NTuple{3,Vector{T}}}
     contacts::Vector{_YeeEMRelativisticSpecularContact}
     wall_momentum::NTuple{2,T}
+
+    function _YeeEMRelativisticSpecularReceipt{T}(
+        time::T,
+        fields::YeeFields{1,T},
+        positions::Vector{Vector{T}},
+        velocities::Vector{NTuple{3,Vector{T}}},
+        contacts::Vector{_YeeEMRelativisticSpecularContact},
+        wall_momentum::NTuple{2,T},
+    ) where {T}
+        return new{T}(time, fields, positions, velocities, contacts, wall_momentum)
+    end
 end
 
 const _YeeEMRelativisticRestitutionContact = @NamedTuple{
@@ -267,6 +278,17 @@ struct _YeeEMRelativisticRestitutionReceipt{T}
     velocities::Vector{NTuple{3,Vector{T}}}
     contacts::Vector{_YeeEMRelativisticRestitutionContact}
     balance::_YeeEMRelativisticRestitutionBalance{T}
+
+    function _YeeEMRelativisticRestitutionReceipt{T}(
+        time::T,
+        fields::YeeFields{1,T},
+        positions::Vector{Vector{T}},
+        velocities::Vector{NTuple{3,Vector{T}}},
+        contacts::Vector{_YeeEMRelativisticRestitutionContact},
+        balance::_YeeEMRelativisticRestitutionBalance{T},
+    ) where {T}
+        return new{T}(time, fields, positions, velocities, contacts, balance)
+    end
 end
 
 const _YeeEMRelativisticThermalContact = @NamedTuple{
@@ -291,6 +313,17 @@ struct _YeeEMRelativisticThermalReceipt{T}
     velocities::Vector{NTuple{3,Vector{T}}}
     contacts::Vector{_YeeEMRelativisticThermalContact}
     balance::_YeeEMRelativisticRestitutionBalance{T}
+
+    function _YeeEMRelativisticThermalReceipt{T}(
+        time::T,
+        fields::YeeFields{1,T},
+        positions::Vector{Vector{T}},
+        velocities::Vector{NTuple{3,Vector{T}}},
+        contacts::Vector{_YeeEMRelativisticThermalContact},
+        balance::_YeeEMRelativisticRestitutionBalance{T},
+    ) where {T}
+        return new{T}(time, fields, positions, velocities, contacts, balance)
+    end
 end
 
 const _YeeEMRestitutionContact = @NamedTuple{
@@ -2901,7 +2934,7 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real; inflow = nothi
     specular_receipt = if wall !== nothing && specular_contacts !== nothing
         # Keep the unpublished undamped opening; restore replays the first
         # layer half-step. Without a layer this is the same array as `before`.
-        _ye_specular_snapshot(wall, st.time[], st.fields, species, specular_contacts)
+        _ye_specular_snapshot(wall, st.time[], st.fields, species, specular_contacts, st.c)
     else
         nothing
     end

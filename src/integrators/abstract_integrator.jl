@@ -14,7 +14,8 @@ function _validated_step_clock(time::T, step::Int, dt, substeps::Int = 1) where 
     next_time = time
     for _ = 1:substeps
         candidate = next_time + dt
-        advances_time && !(candidate > next_time) &&
+        advances_time &&
+            !(candidate > next_time) &&
             throw(ArgumentError("positive simulation interval does not advance the clock"))
         next_time = candidate
     end

@@ -13,23 +13,45 @@ using SHA, TOML
 const _PWEIBEL_ID = "38_production_thermal_weibel"
 const _PWEIBEL_SOURCE = "Kuldinow and Hara, J. Plasma Phys. (2025), Eq. (2.2), unmagnetized kinetic Vlasov–Maxwell"
 const _PWEIBEL_GATES = (
-    growth_relative = 0.18, absolute_frequency = 0.02, minimum_efolds = 1.5,
-    phase_rms = 0.10, logamp_rms = 0.12, gamma_stderr = 0.01,
-    half_window_difference = 0.02, cadence_difference = 0.005, paired_growth_relative = 0.12,
-    electric_polarization = 0.24, current_polarization = 0.22,
-    orthogonal_polarization = 0.02, longitudinal_field = 0.02,
-    normalized_gauss = 1e-8, harmonic = 0.08, minimum_signal_over_seed = 0.5,
-    seed_relative_error = 1e-12, charge_error = 1e-12, energy_drift = 1e-2,
+    growth_relative = 0.18,
+    absolute_frequency = 0.02,
+    minimum_efolds = 1.5,
+    phase_rms = 0.10,
+    logamp_rms = 0.12,
+    gamma_stderr = 0.01,
+    half_window_difference = 0.02,
+    cadence_difference = 0.005,
+    paired_growth_relative = 0.12,
+    electric_polarization = 0.24,
+    current_polarization = 0.22,
+    orthogonal_polarization = 0.02,
+    longitudinal_field = 0.02,
+    normalized_gauss = 1e-8,
+    harmonic = 0.08,
+    minimum_signal_over_seed = 0.5,
+    seed_relative_error = 1e-12,
+    charge_error = 1e-12,
+    energy_drift = 1e-2,
     isotropic_peak_over_seed = 4.0,
 )
 
 function _pweibel_metric!(metrics, name, measured, expected, err, limit, path; kind = "absolute")
-    push!(metrics, _result(;
-        id = _PWEIBEL_ID, category = "production_dispersion",
-        reference_kind = "independent_kinetic_dielectric",
-        reference = _PWEIBEL_SOURCE, metric = name,
-        measured, expected, error_kind = kind, error = err, tolerance = limit, artifact = path,
-    ))
+    push!(
+        metrics,
+        _result(;
+            id = _PWEIBEL_ID,
+            category = "production_dispersion",
+            reference_kind = "independent_kinetic_dielectric",
+            reference = _PWEIBEL_SOURCE,
+            metric = name,
+            measured,
+            expected,
+            error_kind = kind,
+            error = err,
+            tolerance = limit,
+            artifact = path,
+        ),
+    )
     return nothing
 end
 
@@ -40,10 +62,22 @@ function _pweibel_observe!(metrics, profile, history, reference, path)
         _pweibel_metric!(metrics, "$(label)_$(name)", got, want, err, limit, path; kind)
     seed = profile.magnetic_seed
     opening = abs(first(history.snapshots).B[3])
-    metric("opening_magnetic_amplitude", opening, seed, abs(opening - seed) / seed,
-        g.seed_relative_error; kind = "relative")
+    metric(
+        "opening_magnetic_amplitude",
+        opening,
+        seed,
+        abs(opening - seed) / seed,
+        g.seed_relative_error;
+        kind = "relative",
+    )
     metric("charge_accounting", history.charge_error, 0, history.charge_error, g.charge_error)
-    metric("represented_total_energy_drift", history.energy_drift, 0, history.energy_drift, g.energy_drift)
+    metric(
+        "represented_total_energy_drift",
+        history.energy_drift,
+        0,
+        history.energy_drift,
+        g.energy_drift,
+    )
     if profile.isotropic
         peak = maximum(s -> abs(s.B[3]), history.snapshots) / seed
         metric("peak_over_seed", peak, 0, peak, g.isotropic_peak_over_seed; kind = "upper_limit")
@@ -53,14 +87,32 @@ function _pweibel_observe!(metrics, profile, history, reference, path)
     f, coarse = fit.dense_fit, fit.coarse_fit
     gamma = imag(reference.omega)
     heldout = _pweibel_heldout(fit, reference)
-    metric("growth", f.gamma, gamma, abs(f.gamma - gamma) / gamma,
-        g.growth_relative; kind = "relative")
+    metric(
+        "growth",
+        f.gamma,
+        gamma,
+        abs(f.gamma - gamma) / gamma,
+        g.growth_relative;
+        kind = "relative",
+    )
     efolds = f.gamma * f.duration
-    metric("growth_efolds", efolds, g.minimum_efolds, max(0.0, g.minimum_efolds - efolds),
-        0; kind = "minimum")
+    metric(
+        "growth_efolds",
+        efolds,
+        g.minimum_efolds,
+        max(0.0, g.minimum_efolds - efolds),
+        0;
+        kind = "minimum",
+    )
     signal = minimum(s -> abs(s.B[3]), fit.fine) / seed
-    metric("signal_over_seed", signal, g.minimum_signal_over_seed,
-        max(0.0, g.minimum_signal_over_seed - signal), 0; kind = "minimum")
+    metric(
+        "signal_over_seed",
+        signal,
+        g.minimum_signal_over_seed,
+        max(0.0, g.minimum_signal_over_seed - signal),
+        0;
+        kind = "minimum",
+    )
     metric("signed_frequency", f.omega, 0, abs(f.omega), g.absolute_frequency)
     for (name, measured, limit) in (
         ("phase_rms", f.phase_rms, g.phase_rms),
@@ -74,19 +126,42 @@ function _pweibel_observe!(metrics, profile, history, reference, path)
     for (name, value) in pairs(heldout)
         metric(string(name), value, 0, value, getproperty(g, name))
     end
-    return (; label, profile.cells, profile.dt, profile.longitudinal_nodes, profile.magnetic_seed,
-        gamma = f.gamma, gamma_reference = gamma, f.omega, f.gamma_stderr,
-        f.gamma_window_difference, coarse_gamma = coarse.gamma, f.logamp_rms, f.phase_rms,
-        efolds, min_amplitude_over_seed = signal, heldout..., history.wave_cfl,
-        history.charge_error, history.energy_drift, history.particles,
-        longitudinal_variance = history.moments[1], transverse_variance = history.moments[2])
+    return (;
+        label,
+        profile.cells,
+        profile.dt,
+        profile.longitudinal_nodes,
+        profile.magnetic_seed,
+        gamma = f.gamma,
+        gamma_reference = gamma,
+        f.omega,
+        f.gamma_stderr,
+        f.gamma_window_difference,
+        coarse_gamma = coarse.gamma,
+        f.logamp_rms,
+        f.phase_rms,
+        efolds,
+        min_amplitude_over_seed = signal,
+        heldout...,
+        history.wave_cfl,
+        history.charge_error,
+        history.energy_drift,
+        history.particles,
+        longitudinal_variance = history.moments[1],
+        transverse_variance = history.moments[2],
+    )
 end
 
 function _pweibel_source_hashes()
     root = dirname(dirname(pathof(HybridPlasmaPIC)))
     validation = dirname(@__DIR__)
-    paths = [joinpath(root, "Project.toml"),
-        (joinpath(validation, file) for file in ("Project.toml", "common.jl", "attempts.jl", "mode_history.jl"))...]
+    paths = [
+        joinpath(root, "Project.toml"),
+        (
+            joinpath(validation, file) for
+            file in ("Project.toml", "common.jl", "attempts.jl", "mode_history.jl")
+        )...,
+    ]
     for (dir, _, files) in walkdir(joinpath(root, "src")), file in files
         endswith(file, ".jl") && push!(paths, joinpath(dir, file))
     end
@@ -115,13 +190,13 @@ function _pweibel_provenance(profiles)
         "fit_window" => collect(_PWEIBEL_WINDOW),
         "cadences" => [_PWEIBEL_CADENCE, _PWEIBEL_COARSE_CADENCE],
         "profiles" => [
-            Dict(string(k) => (v isa Symbol ? string(v) : v) for (k, v) in pairs(profile))
-            for profile in profiles
+            Dict(string(k) => (v isa Symbol ? string(v) : v) for (k, v) in pairs(profile)) for
+            profile in profiles
         ],
         "theory" => Dict(string(k) => v for (k, v) in pairs(_PWEIBEL_THEORY)),
         "quadrature" => [
-            Dict("cutoff" => cutoff, "simpson_intervals" => intervals)
-            for (cutoff, intervals) in _PWEIBEL_RULES
+            Dict("cutoff" => cutoff, "simpson_intervals" => intervals) for
+            (cutoff, intervals) in _PWEIBEL_RULES
         ],
         "gates" => Dict(string(k) => v for (k, v) in pairs(_PWEIBEL_GATES)),
         "reference" => _PWEIBEL_SOURCE,
@@ -154,9 +229,14 @@ function case_38_production_thermal_weibel(artifact_dir::AbstractString)
     _pweibel_progress(attempt, provenance, metrics, fits)
     try
         reference = _pweibel_reference()
-        _write_csv(joinpath(attempt, "reference.csv"), ("rule", "gamma", "residual", "tail_bound"),
-            ((name, pole.gamma, pole.residual, pole.tail)
-                for (name, pole) in ((:coarse, reference.low), (:fine, reference.high))))
+        _write_csv(
+            joinpath(attempt, "reference.csv"),
+            ("rule", "gamma", "residual", "tail_bound"),
+            (
+                (name, pole.gamma, pole.residual, pole.tail) for
+                (name, pole) in ((:coarse, reference.low), (:fine, reference.high))
+            ),
+        )
         provenance["quadrature_difference"] = reference.quadrature_difference
         for profile in profiles
             label = string(profile.name)
@@ -182,9 +262,16 @@ function case_38_production_thermal_weibel(artifact_dir::AbstractString)
             label == "baseline" && continue
             change = abs(get(paired, label, NaN) - get(paired, "baseline", NaN))
             artifact = relpath(joinpath(attempt, "fits.csv"), root)
-            _pweibel_metric!(metrics, "$(label)_paired_growth_change", change, 0,
-                change / imag(reference.omega), _PWEIBEL_GATES.paired_growth_relative,
-                artifact; kind = "relative")
+            _pweibel_metric!(
+                metrics,
+                "$(label)_paired_growth_change",
+                change,
+                0,
+                change / imag(reference.omega),
+                _PWEIBEL_GATES.paired_growth_relative,
+                artifact;
+                kind = "relative",
+            )
         end
         _pweibel_source_hashes() == provenance["source_sha256"] ||
             error("Weibel validation source changed during the attempt")
@@ -209,7 +296,11 @@ VALIDATION_CASE = ValidationCase(
 )
 
 if abspath(PROGRAM_FILE) == abspath(@__FILE__)
-    exit(_run_single_case_main(
-        VALIDATION_CASE, ARGS; default_artifact_dir = joinpath(@__DIR__, "artifacts"),
-    ))
+    exit(
+        _run_single_case_main(
+            VALIDATION_CASE,
+            ARGS;
+            default_artifact_dir = joinpath(@__DIR__, "artifacts"),
+        ),
+    )
 end

@@ -14,10 +14,21 @@ end
 function _tah_pressure_bath(setting, ::Type{T}) where {T}
     keys = (:number_density, :heat_capacity, :initial_temperature)
     length(setting) == length(keys) &&
-        all(k -> haskey(setting, k) && getproperty(setting, k) isa Real, keys) ||
-        throw(ArgumentError("annular pressure bath requires number_density, heat_capacity and initial_temperature"))
-    density = _require_finite_positive_real("annular pressure bath number density", setting.number_density, T)
-    capacity = _require_finite_positive_real("annular pressure bath heat capacity", setting.heat_capacity, T)
+        all(k -> haskey(setting, k) && getproperty(setting, k) isa Real, keys) || throw(
+        ArgumentError(
+            "annular pressure bath requires number_density, heat_capacity and initial_temperature",
+        ),
+    )
+    density = _require_finite_positive_real(
+        "annular pressure bath number density",
+        setting.number_density,
+        T,
+    )
+    capacity = _require_finite_positive_real(
+        "annular pressure bath heat capacity",
+        setting.heat_capacity,
+        T,
+    )
     temperature = _tah_reservoir_pressure(setting.initial_temperature, T)
     return _TAHPressureBath(density, capacity, temperature)
 end
@@ -44,9 +55,12 @@ function _tah_initial_pressure_bath(reservoirs)
     return _TAHPressureBathPhase(energy, energy)
 end
 
-_tah_pressure_bath_close(::Nothing, ::Nothing) = nothing
-_tah_pressure_bath_close(opening::_TAHPressureBathEnergy, energy::_TAHPressureBathEnergy) =
-    _TAHPressureBathPhase(opening, energy)
+function _tah_pressure_bath_close(opening, energy)
+    opening === nothing && energy === nothing && return nothing
+    opening isa _TAHPressureBathEnergy && energy isa _TAHPressureBathEnergy ||
+        throw(ArgumentError("annular pressure bath requires both opening and closing energies"))
+    return _TAHPressureBathPhase(opening, energy)
+end
 
 _tah_pressure_target(reservoir, energy) = reservoir
 _tah_pressure_target(reservoir::_TAHPressureBath, energy) =
@@ -63,10 +77,14 @@ _tah_pressure_targets(st, energy::_TAHPressureBathEnergy) =
 function _tah_validate_bath_energy(st, energy)
     for (reservoir, value) in zip(st.pressure_reservoir, energy)
         if reservoir isa _TAHPressureBath
-            _sce_q_finite(value) && value >= 0 ||
-                throw(ArgumentError("annular finite pressure bath has negative or nonfinite trial energy"))
+            _sce_q_finite(value) && value >= 0 || throw(
+                ArgumentError(
+                    "annular finite pressure bath has negative or nonfinite trial energy",
+                ),
+            )
         else
-            iszero(value) || throw(ArgumentError("fixed annular pressure reservoir carries bath energy"))
+            iszero(value) ||
+                throw(ArgumentError("fixed annular pressure reservoir carries bath energy"))
         end
     end
     return energy
@@ -94,6 +112,8 @@ function _tah_bath_rk_energy(st, opening::_TAHPressureBathEnergy, h, stages)
 end
 
 function _tah_replay_bath_rk(st, opening, h, stages)
+    stages isa NTuple{4,ToroidalAnnulusStageReport} ||
+        throw(ArgumentError("annular pressure bath replay requires four stage reports"))
     _tah_bath_stage_energy(st, opening, stages[1], h, 2)
     _tah_bath_stage_energy(st, opening, stages[2], h, 2)
     _tah_bath_stage_energy(st, opening, stages[3], h, 1)
@@ -111,8 +131,11 @@ function _tah_pressure_bath_validate(st, phase, count, h, report)
     _tah_validate_bath_energy(st, phase.energy)
     if count <= 1
         initial = map(_tah_initial_face_energy, st.pressure_reservoir)
-        phase.opening == initial ||
-            throw(ArgumentError("annular pressure bath initial energy differs from its capacity and temperature"))
+        phase.opening == initial || throw(
+            ArgumentError(
+                "annular pressure bath initial energy differs from its capacity and temperature",
+            ),
+        )
     end
     closing = if count == 0
         phase.opening
@@ -123,7 +146,8 @@ function _tah_pressure_bath_validate(st, phase, count, h, report)
         middle = _tah_replay_bath_rk(st, phase.opening, half, report.stages[1])
         _tah_replay_bath_rk(st, middle, half, report.stages[2])
     end
-    phase.energy == closing ||
-        throw(ArgumentError("annular pressure bath energy differs from recorded thermal contact work"))
+    phase.energy == closing || throw(
+        ArgumentError("annular pressure bath energy differs from recorded thermal contact work"),
+    )
     return nothing
 end

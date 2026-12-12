@@ -170,10 +170,11 @@ function _qni_drag_vector(rate::NamedTuple, relative, Bx, magnetic, i)
     B = (Bx, magnetic[1][i], magnetic[2][i])
     strength = sum(abs2, B)
     strength > 0 || throw(
-        ArgumentError("quasineutral anisotropic drag needs a magnetic direction at every drifting node"),
+        ArgumentError(
+            "quasineutral anisotropic drag needs a magnetic direction at every drifting node",
+        ),
     )
-    projection = (rate.parallel - rate.perpendicular) *
-                 sum(c -> B[c] * relative[c], 1:3) / strength
+    projection = (rate.parallel - rate.perpendicular) * sum(c -> B[c] * relative[c], 1:3) / strength
     return ntuple(c -> rate.perpendicular * relative[c] + projection * B[c], Val(3))
 end
 
@@ -320,12 +321,12 @@ function _qni_stage(model, species, magnetic, internal; rates, balance = false, 
     )
     conductivity = _qni_conducting(model) ? Q(model.electron_conductivity) : nothing
     if conductivity !== nothing && heat_dt !== nothing
-        2 * heat_dt * conductivity * (Q(model.adiabatic_index) - 1) <
-            dx^2 * minimum(density) || throw(
-            ArgumentError(
-                "quasineutral conduction requires 2*dt*electron_conductivity*(γ-1) < dx^2*min(density) at each stage",
-            ),
-        )
+        2 * heat_dt * conductivity * (Q(model.adiabatic_index) - 1) < dx^2 * minimum(density) ||
+            throw(
+                ArgumentError(
+                    "quasineutral conduction requires 2*dt*electron_conductivity*(γ-1) < dx^2*min(density) at each stage",
+                ),
+            )
     end
     Jy = [-(edge_magnetic[2][i] - edge_magnetic[2][_cold_previous(i, count)]) / dx for i = 1:count]
     Jz = [(edge_magnetic[1][i] - edge_magnetic[1][_cold_previous(i, count)]) / dx for i = 1:count]
@@ -361,9 +362,9 @@ function _qni_stage(model, species, magnetic, internal; rates, balance = false, 
     end
     # Friction enters the electron momentum row directly and through the
     # differentiated ion current. Neither term depends on E.
-    friction = frictional ?
-               _qni_friction(model.collision_rates, moments, electron, mass, Bx, centered) :
-               nothing
+    friction =
+        frictional ? _qni_friction(model.collision_rates, moments, electron, mass, Bx, centered) :
+        nothing
     if friction !== nothing
         for c = 1:3, i = 1:count
             loads[c][i] += friction.force[c][i] - mass * friction.current_rate[c][i]
@@ -496,7 +497,8 @@ function _qni_friction_work(species, fields; momentum)
                 marker_mass = ion_mass * Q(ps.weight[p])
                 ion_work += marker_mass * product
                 if momentum
-                    ion_force = ntuple(c -> ion_force[c] + marker_mass * ion.drag[c][p], Val(3))
+                    impulse_rate = map(component -> marker_mass * component[p], ion.drag)
+                    ion_force = map(+, ion_force, impulse_rate)
                 end
             end
         end
@@ -509,9 +511,9 @@ function _qni_friction_work(species, fields; momentum)
     iszero(electron_work + ion_work + work.joule) ||
         error("exact quasineutral friction work and Joule heating are unbalanced")
     if momentum
-        all(c -> ion_force[c] == -dx * sum(friction.force[c]), 1:3) ||
+        friction === nothing && error("tensor drag requires a friction stage")
+        ion_force == map(component -> -dx * sum(component), friction.force) ||
             error("exact quasineutral tensor drag and marker recoil do not balance momentum")
-        return (friction_work = work, drag_ion_force = ion_force)
     end
-    return (friction_work = work,)
+    return (friction_work = work, drag_ion_force = momentum ? ion_force : nothing)
 end

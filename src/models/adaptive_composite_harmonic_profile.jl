@@ -17,7 +17,9 @@ function _ace_harmonic_configuration(
     times isa Union{Tuple,AbstractVector} &&
         fields isa Union{Tuple,AbstractVector} &&
         length(times) == length(fields) >= 2 || throw(
-        ArgumentError("adaptive composite harmonic profile needs equal lists of at least two knots"),
+        ArgumentError(
+            "adaptive composite harmonic profile needs equal lists of at least two knots",
+        ),
     )
     all(t -> t isa Real && t >= 0, times) ||
         throw(ArgumentError("adaptive composite harmonic profile times must be nonnegative"))

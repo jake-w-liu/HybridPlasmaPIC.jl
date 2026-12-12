@@ -79,9 +79,8 @@ function _pencil_hybrid_transfer_storage(destination, source)
     inputs = _pencil_hybrid_transfer_refs(source)
     outputs = _pencil_hybrid_transfer_refs(destination)
     for input in inputs, output in outputs
-        input !== output || throw(
-            ArgumentError("hybrid phase and history references must be independent"),
-        )
+        input !== output ||
+            throw(ArgumentError("hybrid phase and history references must be independent"))
     end
     return nothing
 end

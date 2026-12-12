@@ -81,6 +81,15 @@ mutable struct _IonizingESCellStock{T}
     const reservoir::Union{Nothing,_IonizingESCellReservoir{T}}
     batch_rng_before::Union{Nothing,Random.Xoshiro}
     witnesses::Vector{_IonizationCellWitness{T}}
+
+    function _IonizingESCellStock(
+        rows::Vector{_IonizingESCellRow{T}},
+        reservoir::Union{Nothing,_IonizingESCellReservoir{T}},
+        batch_rng_before::Union{Nothing,Random.Xoshiro},
+        witnesses::Vector{_IonizationCellWitness{T}},
+    ) where {T}
+        return new{T}(rows, reservoir, batch_rng_before, witnesses)
+    end
 end
 
 Base.length(stock::_IonizingESCellStock) = length(stock.rows)

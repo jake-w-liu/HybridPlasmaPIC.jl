@@ -347,8 +347,13 @@ function _mixed_hall_electric!(
     pressure = nothing,
     planar_pressure::Bool = false,
 ) where {D,T}
-    planar_pressure && (pressure === nothing || !all(isone, Base.tail(op.n))) &&
-        throw(ArgumentError("planar mixed Hall pressure requires explicit pressure and singleton transverse axes"))
+    planar_pressure &&
+        (pressure === nothing || !all(isone, Base.tail(op.n))) &&
+        throw(
+            ArgumentError(
+                "planar mixed Hall pressure requires explicit pressure and singleton transverse axes",
+            ),
+        )
     if pressure === nothing
         physics.closure isa IsothermalElectrons{T} || throw(
             ArgumentError("mixed Hall requires isothermal electrons or explicit evolving pressure"),
@@ -390,8 +395,11 @@ function _mixed_hall_electric!(
     iszero(work.floor_count[]) || throw(ArgumentError("mixed Hall density clipping is unsupported"))
     _mixed_finite(work.ninv, "mixed Hall reciprocal density")
     _mixed_curl!(work.J, B, op)
-    planar_pressure && !all(iszero, work.J[1]) &&
-        throw(ArgumentError("planar mixed Hall pressure requires exactly zero longitudinal current"))
+    planar_pressure &&
+        !all(iszero, work.J[1]) &&
+        throw(
+            ArgumentError("planar mixed Hall pressure requires exactly zero longitudinal current"),
+        )
     for a in work.lapJ
         fill!(a, zero(T))
     end

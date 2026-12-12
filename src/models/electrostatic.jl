@@ -277,8 +277,7 @@ end
 @inline function _em_background_subtraction_residual(background, value, charge)
     # FastTwoSum's error term, with the larger operand first and the sum
     # already stored. The caller has admitted nearest rounding and finite sums.
-    return abs(background) >= abs(value) ?
-           -value - (charge - background) :
+    return abs(background) >= abs(value) ? -value - (charge - background) :
            background - (charge + value)
 end
 
@@ -291,8 +290,11 @@ function _em_poisson_background_input!(work, density, background::T, bounds) whe
         charge = background - value
         work[I] = charge
         sensitive |= _em_density_difference_sensitive(value, background, charge, bounds)
-        rounded |= check_translation && !sensitive && !rounded &&
-                   !iszero(_em_background_subtraction_residual(background, value, charge))
+        rounded |=
+            check_translation &&
+            !sensitive &&
+            !rounded &&
+            !iszero(_em_background_subtraction_residual(background, value, charge))
     end
     # A uniform background contributes only to DC. If its subtraction
     # rounded, replace it with a reference whose subtraction is exact.
@@ -342,8 +344,9 @@ function _espic_poisson_E!(E, ne, n0::T, g::FourierGrid{D,T}) where {D,T}
         values = _spectral_poisson_mode(k, cb[I])
         for d = 1:D
             buffers[d][I] = values[d]
-            inverse_sensitive |= _em_transform_sensitive(values[d], bounds) ||
-                                 (!iszero(k[d]) && _em_longitudinal_zero_lost(cb[I], values[d]))
+            inverse_sensitive |=
+                _em_transform_sensitive(values[d], bounds) ||
+                (!iszero(k[d]) && _em_longitudinal_zero_lost(cb[I], values[d]))
         end
     end
     !forward_sensitive && inverse_sensitive && _espic_range_poisson!(E, ne, g) && return E

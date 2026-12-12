@@ -456,7 +456,8 @@ function _esirkepov_Jx!(es::EMPIC1D{T}, g, n, cb, tb, Jx0::T, dt::T, meter = not
         difference = following - opening
         cb[i] = Complex{T}(difference)
         forward_sensitive |=
-            recover_range && _em_density_difference_sensitive(opening, following, difference, bounds)
+            recover_range &&
+            _em_density_difference_sensitive(opening, following, difference, bounds)
     end
     if forward_sensitive
         recovered = _empic1d_range_current(es.rho_n, es.rho_np1, g, Jx0, dt, meter)
@@ -3394,8 +3395,8 @@ function _em_range_inverse!(modes, g::FourierGrid{D,T}, meter, null = nothing) w
         return map(value -> _from_exact(T, real(value) / normalizer), spatial)
     end
     return map(indices) do I
-        mean = null[_em_null_index(I, size(null))]
-        _from_exact(T, mean + real(spatial[I]) / normalizer)
+        offset = null[_em_null_index(I, size(null))]
+        _from_exact(T, offset + real(spatial[I]) / normalizer)
     end
 end
 

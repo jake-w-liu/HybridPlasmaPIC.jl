@@ -47,18 +47,25 @@ function HybridPlasmaPIC.repartition_maxwell!(
     context = "Distributed Maxwell repartition"
     n, L, dx, speed, time, step, _ = _distributed_maxwell_state_agreement(source, context)
     source_boxes, target_boxes = _agree_configuration(comm, context) do
-        MPI.Comm_compare(comm, destination.g.fft.comm) in (MPI.IDENT, MPI.CONGRUENT) ||
-            throw(ArgumentError("Maxwell repartition requires identical or congruent communicators"))
+        MPI.Comm_compare(comm, destination.g.fft.comm) in (MPI.IDENT, MPI.CONGRUENT) || throw(
+            ArgumentError("Maxwell repartition requires identical or congruent communicators"),
+        )
         geometry = (destination.g.n, destination.g.L, destination.g.dx, destination.c)
-        typeof(destination.c) === T && isequal(geometry, (n, L, dx, speed)) ||
-            throw(ArgumentError("Maxwell repartition requires matching grid, precision and speed"))
+        typeof(destination.c) === T && isequal(geometry, (n, L, dx, speed)) || throw(
+            ArgumentError("Maxwell repartition requires matching grid, precision and speed"),
+        )
         origin = _pencil_particle_layout(source.g)
         target = _pencil_particle_layout(destination.g)
         return origin.by_rank, target.by_rank
     end
     rank = Int(MPI.Comm_rank(comm)) + 1
     HybridPlasmaPIC._mpi_collective_stage(comm, context, "transfer preflight") do
-        _pencil_maxwell_transfer_storage(destination, source, target_boxes[rank], source_boxes[rank])
+        _pencil_maxwell_transfer_storage(
+            destination,
+            source,
+            target_boxes[rank],
+            source_boxes[rank],
+        )
     end
     _pencil_repartition_field_transfer!(
         (destination._candidate.E..., destination._candidate.B...),

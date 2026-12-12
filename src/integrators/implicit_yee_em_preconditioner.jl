@@ -54,18 +54,15 @@ end
 
 @inline _pyee_maxwell_transverse_axes(p) = (mod1(p + 1, 3), mod1(p + 2, 3))
 
-@inline _pyee_maxwell_cross(a, b) = (
-    a[2] * b[3] - a[3] * b[2],
-    a[3] * b[1] - a[1] * b[3],
-    a[1] * b[2] - a[2] * b[1],
-)
+@inline _pyee_maxwell_cross(a, b) =
+    (a[2] * b[3] - a[3] * b[2], a[3] * b[1] - a[1] * b[3], a[1] * b[2] - a[2] * b[1])
 
 function _pyee_maxwell_mode(::Type{T}, q, p, ratio) where {T}
     rounded(z) = Complex{T}(_from_exact(T, real(z)), _from_exact(T, imag(z)))
     if p == 0
         z = zero(Complex{T})
-        column = (z, z, z)
-        return _PyeeMaxwellMode(p, one(T), (z, z), (column, column), (column, column))
+        columns = ((z, z, z), (z, z, z))
+        return _PyeeMaxwellMode(p, one(T), (z, z), columns, columns)
     end
     # The successive-axis prefix constraint removes divergence through the
     # first nonzero axis p. Its projection P_e annihilates the backward
@@ -122,8 +119,10 @@ function _pyee_maxwell_inverse(st::ImplicitYeeEMPICStepper{T,S,K,M,D}, work) whe
         work.modes[partner] = _pyee_conjugate_maxwell_mode(mode)
         for coefficient in (
             mode.projection...,
-            mode.from_magnetic[1]..., mode.from_magnetic[2]...,
-            mode.from_electric[1]..., mode.from_electric[2]...,
+            mode.from_magnetic[1]...,
+            mode.from_magnetic[2]...,
+            mode.from_electric[1]...,
+            mode.from_electric[2]...,
         )
             isfinite(coefficient) || throw(_pyee_failure(st, :vacuum_maxwell_symbol))
             gain = max(gain, abs(real(coefficient)), abs(imag(coefficient)))
@@ -161,8 +160,7 @@ function _pyee_maxwell_mix!(work::_PyeeMaxwellWork{D,T}) where {D,T}
         eb, be = mode.from_magnetic, mode.from_electric
         for c = (D == 1 ? 2 : 1):3
             electric = c == p ? E[c] + p1 * E[d1] + p2 * E[d2] : mode.diagonal * E[c]
-            magnetic =
-                c == p ? B[c] + conj(p1) * B[d1] + conj(p2) * B[d2] : mode.diagonal * B[c]
+            magnetic = c == p ? B[c] + conj(p1) * B[d1] + conj(p2) * B[d2] : mode.diagonal * B[c]
             hats[c][i] = electric + eb[1][c] * B[d1] + eb[2][c] * B[d2]
             hats[c+3][i] = magnetic + be[1][c] * E[d1] + be[2][c] * E[d2]
         end

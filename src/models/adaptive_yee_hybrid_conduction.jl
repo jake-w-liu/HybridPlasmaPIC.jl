@@ -2,6 +2,14 @@ struct _AYHYMAdiabaticConduction
     coefficient::_CompositeQ
     links::Vector{_AYHYMHeatLink}
     incident::Vector{_CompositeQ}
+
+    function _AYHYMAdiabaticConduction(
+        coefficient::_CompositeQ,
+        links::Vector{_AYHYMHeatLink},
+        incident::Vector{_CompositeQ},
+    )
+        return new(coefficient, links, incident)
+    end
 end
 
 const _AYHYMAdiabaticConductionReceipt = @NamedTuple{
@@ -79,11 +87,13 @@ function _ayhym_conduct_adiabatic(solved, heater, work::_AYHYMAdiabaticConductio
     all(i -> work.incident[i] < number[i], eachindex(number)) ||
         throw(ArgumentError("adaptive Yee adiabatic conduction exceeds its nodal capacity bound"))
     internal = map((s, v) -> s^2 / (2 * v), tracer, volume)
-    sum(internal) == opening ||
-        throw(ArgumentError("adaptive Yee conduction opening energy differs from its stored tracer"))
+    sum(internal) == opening || throw(
+        ArgumentError("adaptive Yee conduction opening energy differs from its stored tracer"),
+    )
     temperature = map(/, internal, number)
-    all(>(z), temperature) ||
-        throw(ArgumentError("adaptive Yee adiabatic conduction requires positive nodal temperature"))
+    all(>(z), temperature) || throw(
+        ArgumentError("adaptive Yee adiabatic conduction requires positive nodal temperature"),
+    )
     entropy = z
     for link in work.links
         (; left, right, exchange) = link
@@ -106,8 +116,9 @@ function _ayhym_conduct_adiabatic(solved, heater, work::_AYHYMAdiabaticConductio
         ideal > z ||
             throw(ArgumentError("adaptive Yee adiabatic conduction left a nonpositive energy"))
         storage = _sqrt_from_exact(T, 2 * volume[i] * ideal)
-        isfinite(storage) ||
-            throw(ArgumentError("adaptive Yee conductive electron tracer exceeds finite grid range"))
+        isfinite(storage) || throw(
+            ArgumentError("adaptive Yee conductive electron tracer exceeds finite grid range"),
+        )
         # An unresolved transfer retains the exact opening tracer. Otherwise
         # storage cannot reverse the sign of the energy transfer.
         if _stored_positive(storage)

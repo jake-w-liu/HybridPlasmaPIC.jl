@@ -578,11 +578,22 @@ function _ayhym_validate_adiabatic_storage(phase, topology)
     ledger = phase.electron_adiabatic
     ledger isa _AdaptiveYeeAdiabaticReceipt ||
         throw(ArgumentError("adaptive Yee checkpoint has invalid adiabatic receipt types"))
-    nodal = (ledger.nodal_volume, ledger.number_before, ledger.number_after,
-             ledger.entropy_before, ledger.entropy_after)
+    nodal = (
+        ledger.nodal_volume,
+        ledger.number_before,
+        ledger.number_after,
+        ledger.entropy_before,
+        ledger.entropy_after,
+    )
     edge = (ledger.electric, ledger.entropy_impulse, ledger.electron_number_impulse)
-    work = (ledger.energy_before, ledger.energy_after, ledger.energy_change,
-            ledger.ion_work, ledger.magnetic_work, ledger.coupled_energy_change)
+    work = (
+        ledger.energy_before,
+        ledger.energy_after,
+        ledger.energy_change,
+        ledger.ion_work,
+        ledger.magnetic_work,
+        ledger.coupled_energy_change,
+    )
     all(a -> length(a) == length(topology.vertices) && all(x -> isfinite(x) && x > 0, a), nodal) &&
         all(a -> length(a) == length(topology.edges) && all(isfinite, a), edge) &&
         length(ledger.magnetic_rate) == length(topology.faces) &&
@@ -630,8 +641,9 @@ function _ayhym_validate_adiabatic_heat_storage(phase, topology, resistive, joul
     deposited = sum(heat.leaf_heat)
     gain = sum(eachindex(heat.entropy_after)) do i
         old, new = adiabatic.entropy_after[i], heat.entropy_after[i]
-        new >= old && (!iszero(heat.nodal_heat[i]) || new == old) ||
-            throw(ArgumentError("adaptive Yee checkpoint heater changed an inadmissible tracer row"))
+        new >= old && (!iszero(heat.nodal_heat[i]) || new == old) || throw(
+            ArgumentError("adaptive Yee checkpoint heater changed an inadmissible tracer row"),
+        )
         (new^2 - old^2) / (2 * adiabatic.nodal_volume[i])
     end
     deposited == sum(heat.nodal_heat) &&
@@ -651,18 +663,27 @@ function _ayhym_validate_conduction_storage(phase, topology)
     adiabatic = phase.electron_adiabatic
     tracer = heat === nothing ? adiabatic.entropy_after : heat.entropy_after
     opening = heat === nothing ? adiabatic.energy_after : heat.energy_after
-    length(conduction.nodal_heat) == length(conduction.entropy_after) == length(topology.vertices) &&
+    length(conduction.nodal_heat) ==
+    length(conduction.entropy_after) ==
+    length(topology.vertices) &&
         all(isfinite, conduction.nodal_heat) &&
         all(x -> isfinite(x) && x > 0, conduction.entropy_after) &&
-        all(isfinite, (conduction.energy_before, conduction.energy_after,
-                       conduction.entropy_production, conduction.storage_rounding)) ||
-        throw(ArgumentError("adaptive Yee checkpoint has inadmissible conduction storage"))
+        all(
+            isfinite,
+            (
+                conduction.energy_before,
+                conduction.energy_after,
+                conduction.entropy_production,
+                conduction.storage_rounding,
+            ),
+        ) || throw(ArgumentError("adaptive Yee checkpoint has inadmissible conduction storage"))
     total = sum(eachindex(tracer)) do i
         accepted = conduction.entropy_after[i]
         change = conduction.nodal_heat[i]
-        valid_sign = iszero(change) ? accepted == tracer[i] :
-                     (accepted - tracer[i]) * change >= 0
-        valid_sign || throw(ArgumentError("adaptive Yee checkpoint conduction reversed a transfer"))
+        valid_sign =
+            iszero(change) ? accepted == tracer[i] : (accepted - tracer[i]) * change >= 0
+        valid_sign ||
+            throw(ArgumentError("adaptive Yee checkpoint conduction reversed a transfer"))
         accepted^2 / (2 * adiabatic.nodal_volume[i])
     end
     iszero(sum(conduction.nodal_heat)) &&

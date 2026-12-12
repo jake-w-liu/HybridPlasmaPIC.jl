@@ -80,6 +80,19 @@ struct _CompatibleYeeTensorWork{D}
     edges::NTuple{D,Vector{_PyeeStencilEntry}}
     knots::Vector{_PyeeRational}
     streams::Vector{_PyeeKnotStream}
+
+    function _CompatibleYeeTensorWork(
+        spacing::NTuple{D,_PyeeRational},
+        periods::NTuple{D,_PyeeRational},
+        cloud::NTuple{D,NTuple{2,_PyeeRational}},
+        volume::_PyeeRational,
+        nodes::NTuple{D,Vector{_PyeeStencilEntry}},
+        edges::NTuple{D,Vector{_PyeeStencilEntry}},
+        knots::Vector{_PyeeRational},
+        streams::Vector{_PyeeKnotStream},
+    ) where {D}
+        return new{D}(spacing, periods, cloud, volume, nodes, edges, knots, streams)
+    end
 end
 
 _pyee_tensor_arrays(::Nothing) = ()
@@ -221,9 +234,8 @@ function _pyee_stepper_geometry(g::YeeGrid{D,T}, shape) where {D,T}
         throw(ArgumentError("compatible Yee requires one triangular cloud or one per tensor axis"))
     a, periods = _pyee_map_widths(_exact_rational, g, shape), _pyee_period(g)
     for d = 1:D
-        0 < a[d] <= periods[d] || throw(
-            ArgumentError("compatible Yee requires 0 < half-width <= n*dx on axis $d"),
-        )
+        0 < a[d] <= periods[d] ||
+            throw(ArgumentError("compatible Yee requires 0 < half-width <= n*dx on axis $d"))
     end
     return nothing
 end
@@ -244,7 +256,16 @@ function _pyee_cell_lift(
     return (wrapped = wrapped, lifted = lifted, winding = winding, defect = lifted - ideal)
 end
 function _pyee_configuration(
-    g, shape, c, scalars, controls, constraints, mode, limit, background, maxwell::Bool = false,
+    g,
+    shape,
+    c,
+    scalars,
+    controls,
+    constraints,
+    mode,
+    limit,
+    background,
+    maxwell::Bool = false,
 )
     width = shape isa YeeTriangularCloud ? shape.half_width : map(cloud -> cloud.half_width, shape)
     configuration = (
@@ -333,7 +354,14 @@ _pyee_dimension(g, particles) = Base.checked_add(
     Base.checked_mul(3, particles),
     Base.checked_mul(3 + length(_pyee_magnetic_components(g)), foldl(Base.checked_mul, g.n)),
 )
-function _pyee_work(g::YeeGrid{D,T}, shape, species, controls, mode, maxwell::Bool = false) where {D,T}
+function _pyee_work(
+    g::YeeGrid{D,T},
+    shape,
+    species,
+    controls,
+    mode,
+    maxwell::Bool = false,
+) where {D,T}
     total = foldl((n, ps) -> Base.checked_add(n, nparticles(ps)), species; init = 0)
     dimension = _pyee_dimension(g, total)
     qvec(k) = zeros(Rational{BigInt}, k)
@@ -431,7 +459,10 @@ function _pyee_reserve!(st::ImplicitYeeEMPICStepper{T}, species) where {T}
     end
     if length(w.solver.x) != dimension
         w.solver = _implicit_hybrid_solver(
-            T, dimension, st.controls.memory; right_preconditioned = w.maxwell !== nothing,
+            T,
+            dimension,
+            st.controls.memory;
+            right_preconditioned = w.maxwell !== nothing,
         )
     end
     return nothing

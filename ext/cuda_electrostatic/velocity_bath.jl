@@ -61,7 +61,8 @@ end
 function _ces_bath_configuration(settings, dt, species)
     settings === nothing && return nothing
     required = (:frequency, :temperature, :seed)
-    settings isa NamedTuple && length(settings) == length(required) &&
+    settings isa NamedTuple &&
+        length(settings) == length(required) &&
         all(name -> haskey(settings, name), required) ||
         throw(ArgumentError("velocity_bath requires frequency, temperature and seed"))
     count = length(species)
@@ -100,8 +101,7 @@ function _ces_bath_phase(st, phase, step)
         return nothing
     end
     _CH._counter_cell_word("CUDA electrostatic bath step", step, 0)
-    phase isa _CESBathPhase ||
-        throw(ArgumentError("invalid CUDA electrostatic bath phase storage"))
+    phase isa _CESBathPhase || throw(ArgumentError("invalid CUDA electrostatic bath phase storage"))
     (; previous_work, last_work, total_work) = phase
     all(isfinite, (previous_work, last_work, total_work)) &&
         isequal(previous_work + last_work, total_work) ||
@@ -186,9 +186,12 @@ end
     damped = CUDA.mul_rn(attenuation, old)
     kick = CUDA.mul_rn(noise, sample)
     value = CUDA.add_rn(damped, kick)
-    valid = _ch_supported(damped) && _ch_supported(kick) && _ch_supported(value) &&
-            !_CH._deposition_product_lost(attenuation, old, damped) &&
-            !_CH._deposition_product_lost(noise, sample, kick)
+    valid =
+        _ch_supported(damped) &&
+        _ch_supported(kick) &&
+        _ch_supported(value) &&
+        !_CH._deposition_product_lost(attenuation, old, damped) &&
+        !_CH._deposition_product_lost(noise, sample, kick)
     return value, valid
 end
 
@@ -320,8 +323,15 @@ function _ces_apply_bath!(st, species, counter_step::UInt32)
     previous_work, previous_momentum = st.bath.total_work, st.bath.total_momentum
     total_work = previous_work + last_work
     total_momentum = map(+, previous_momentum, last_momentum)
-    phase = (; epoch = st.bath.epoch, previous_work, last_work, total_work,
-             previous_momentum, last_momentum, total_momentum)
+    phase = (;
+        epoch = st.bath.epoch,
+        previous_work,
+        last_work,
+        total_work,
+        previous_momentum,
+        last_momentum,
+        total_momentum,
+    )
     _ces_bath_phase(st, phase, Int(counter_step))
     return phase
 end

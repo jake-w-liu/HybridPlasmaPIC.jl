@@ -243,9 +243,10 @@ function CollisionalEMPICStepper(
     _validate_collisional_empic_mode()
     work = _validate_collisional_empic_model(inner, collision_velocity_policy)
     (
-        split === :field_then_coulomb ||
-        (split === :coulomb_field_coulomb &&
-         collision_velocity_policy in (:integer_endpoint, :full_time_endpoint))
+        split === :field_then_coulomb || (
+            split === :coulomb_field_coulomb &&
+            collision_velocity_policy in (:integer_endpoint, :full_time_endpoint)
+        )
     ) || throw(ArgumentError("two-sided Coulomb splitting requires integer or full-time endpoints"))
     _validate_collisional_empic_population_storage(species, inner.g)
     _empic_collection_validate_species(inner, species)
@@ -566,8 +567,9 @@ end
 
 function _collisional_empic_half_duration(duration)
     half = duration / 2
-    _stored_positive(half) && 2 * _exact_rational(half) == _exact_rational(duration) ||
-        throw(ArgumentError("two-sided full-time Coulomb requires an exact represented half interval"))
+    _stored_positive(half) && 2 * _exact_rational(half) == _exact_rational(duration) || throw(
+        ArgumentError("two-sided full-time Coulomb requires an exact represented half interval"),
+    )
     return half
 end
 
@@ -733,7 +735,7 @@ function _collisional_empic_require_fixed_rows(st::CollisionalEMPICStepper, work
         owner = st.species[i]
         for d = 1:3, p in eachindex(ps.weight)
             isequal(ps.v[d][p], owner.v[d][p]) ||
-                throw(ArgumentError("Coulomb scattering changed a fixed EMPIC population"))
+                throw(ArgumentError("Coulomb endpoint changed a fixed EMPIC population"))
         end
     end
     return nothing
@@ -975,8 +977,9 @@ function electromagnetic_diagnostics(st::CollisionalEMPICStepper, species::Abstr
             )
             st.split === :field_then_coulomb && return result
             phase = st.inner.collection.schedule.phase
-            opening = phase.report === nothing ?
-                      _ec_zero_coulomb() : phase.report.opening_coulomb.transfer
+            opening =
+                phase.report === nothing ? _ec_zero_coulomb() :
+                phase.report.opening_coulomb.transfer
             full = phase.coulomb === nothing ? _ec_zero_coulomb() : phase.coulomb.last
             closing = (
                 energy = full.energy - opening.energy,

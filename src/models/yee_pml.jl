@@ -239,7 +239,8 @@ end
 
 function _yp_validate_config(model::YeePML{D}; cache::Bool = true) where {D}
     _yp_mode()
-    model.prescribed_current && D != 1 &&
+    model.prescribed_current &&
+        D != 1 &&
         throw(ArgumentError("prescribed Yee PML currents support one spatial dimension"))
     inner = model.inner
     _require_finite_positive_real("c", inner.c, typeof(model.dt))
@@ -379,13 +380,16 @@ function _yp_validate_budget(s, energy, time, step, dt::T, ::Type{T}, current) w
     end
     s.initial_energy >= 0 || throw(ArgumentError("PML initial field norm must be nonnegative"))
     if step == 0
-        _particle_stored_zero(time) && iszero(last_work) && iszero(total_work) &&
+        _particle_stored_zero(time) &&
+            iszero(last_work) &&
+            iszero(total_work) &&
             all(name -> iszero(getproperty(s, name)), _YEE_PML_LEDGER_FIELDS[2:end]) ||
             throw(ArgumentError("unadvanced PML clock and exchange/defect ledgers must be zero"))
     else
         time > zero(T) && dt <= time || throw(ArgumentError("advanced PML time must be positive"))
         if step == 1
-            s.last_exchange == s.total_exchange && s.last_field_defect == s.total_field_defect &&
+            s.last_exchange == s.total_exchange &&
+                s.last_field_defect == s.total_field_defect &&
                 last_work == total_work ||
                 throw(ArgumentError("first-step PML ledgers must match cumulative values"))
         end
@@ -397,8 +401,7 @@ end
 
 function _yp_validate_transverse_impulse(impulse, g::YeeGrid)
     _yee_validate_impulse(impulse, g)
-    all(iszero, impulse[1]) ||
-        throw(ArgumentError("prescribed Yee PML current must be transverse"))
+    all(iszero, impulse[1]) || throw(ArgumentError("prescribed Yee PML current must be transverse"))
     return nothing
 end
 
@@ -406,7 +409,8 @@ _yp_has_transverse_impulse(impulse) = !all(iszero, impulse[2]) || !all(iszero, i
 
 function _yp_validate_current(model::YeePML{D,T}, current, closing, step) where {D,T}
     if !model.prescribed_current
-        current === nothing || throw(ArgumentError("source-free PML carries prescribed current work"))
+        current === nothing ||
+            throw(ArgumentError("source-free PML carries prescribed current work"))
         return nothing
     end
     current isa _YeePMLCurrent{T} ||
@@ -434,7 +438,13 @@ function _yp_boundary(model::YeePML{D,T}) where {D,T}
     _yp_memory_values(model._memory, model.inner.g, model._axis_rate, model.inner.step[])
     energy = _yee_layer_energy(model.inner.fields, model.inner)
     _yp_validate_budget(
-        model, energy, model.inner.time[], model.inner.step[], model.dt, T, model.current,
+        model,
+        energy,
+        model.inner.time[],
+        model.inner.step[],
+        model.dt,
+        T,
+        model.current,
     )
     _yp_validate_current(model, model.current, model.inner.fields.E, model.inner.step[])
     return energy
@@ -611,7 +621,8 @@ end
 step_maxwell!(model::YeePML, dt::Real) = _yp_step!(model, dt, nothing)
 
 function step_maxwell!(model::YeePML, dt::Real, impulse)
-    model.prescribed_current || throw(ArgumentError("this Yee PML is configured for source-free evolution"))
+    model.prescribed_current ||
+        throw(ArgumentError("this Yee PML is configured for source-free evolution"))
     impulse === nothing && throw(ArgumentError("impulse must be a tuple of three current arrays"))
     return _yp_step!(model, dt, impulse)
 end
@@ -630,9 +641,14 @@ function _yp_step!(model::YeePML{D,T}, dt::Real, impulse) where {D,T}
         if impulse !== nothing
             _yp_validate_transverse_impulse(impulse, inner.g)
             _yee_check_independent_arrays((
-                inner.fields.E..., inner.fields.B..., inner._candidate.E..., inner._candidate.B...,
-                _yp_arrays(model._memory)..., _yp_arrays(model._candidate_memory)...,
-                _yp_current_arrays(model.current)..., impulse...,
+                inner.fields.E...,
+                inner.fields.B...,
+                inner._candidate.E...,
+                inner._candidate.B...,
+                _yp_arrays(model._memory)...,
+                _yp_arrays(model._candidate_memory)...,
+                _yp_current_arrays(model.current)...,
+                impulse...,
             ))
             _yp_has_transverse_impulse(impulse) || (impulse = nothing)
         end
@@ -690,12 +706,14 @@ function _yp_step!(model::YeePML{D,T}, dt::Real, impulse) where {D,T}
             end
             _yp_memory_values(staged, inner.g, model._axis_rate, next_step)
             energy = _yee_layer_energy(candidate, inner)
-            work = impulse === nothing ? zero(_YeeLayerQ) :
-                   _yee_source_work_rational(old.E, candidate.E, impulse, only(inner.g.dx))
+            work =
+                impulse === nothing ? zero(_YeeLayerQ) :
+                _yee_source_work_rational(old.E, candidate.E, impulse, only(inner.g.dx))
             current = model.current
             if current !== nothing
-                witness = impulse === nothing ? nothing :
-                          _YeePMLCurrentWitness(map(copy, old.E), map(copy, impulse))
+                witness =
+                    impulse === nothing ? nothing :
+                    _YeePMLCurrentWitness(map(copy, old.E), map(copy, impulse))
                 current = _YeePMLCurrent{T}(work, current.total_work + work, witness)
             end
             defect = energy - initial + exchange + work
@@ -779,11 +797,13 @@ function pml_diagnostics(model::YeePML)
             total_exchange = model.total_exchange,
             last_field_defect = model.last_field_defect,
             total_field_defect = model.total_field_defect,
-            bookkeeping_residual = energy + model.total_exchange + total_work - model.initial_energy -
-                                   model.total_field_defect,
+            bookkeeping_residual = energy + model.total_exchange + total_work -
+                                   model.initial_energy - model.total_field_defect,
         )
-        return model.current === nothing ? result : merge(
-            result, (last_source_work = model.current.last_work, total_source_work = total_work),
+        return model.current === nothing ? result :
+               merge(
+            result,
+            (last_source_work = model.current.last_work, total_source_work = total_work),
         )
     finally
         model.busy[] = false

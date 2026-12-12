@@ -285,6 +285,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Fixed
 
+- Accept named collisional electrostatic configurations during MPI agreement
+  and preserve the fixed EMPIC endpoint error on attempted Coulomb updates.
+  Tighten internal state types and guard optional checkpoint and stage data.
+
 - Step preflight rejects positive intervals that round to an unchanged clock,
   including individual electromagnetic substeps.
 - Periodic electrostatic Poisson removes uniform background offsets when

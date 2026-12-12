@@ -86,8 +86,9 @@ function _ayhy_pressure_form(coupling, background, entropy::AbstractVector)
         throw(ArgumentError("adaptive Yee adiabatic pressure requires path ion density"))
     topology = coupling.topology
     opening = collect(_ayt_values(entropy, length(topology.vertices)))
-    all(>(0), opening) ||
-        throw(ArgumentError("adaptive Yee adiabatic pressure requires positive nodal entropy tracer"))
+    all(>(0), opening) || throw(
+        ArgumentError("adaptive Yee adiabatic pressure requires positive nodal entropy tracer"),
+    )
     volumes, charge = _ayhy_electron_nodal_geometry(coupling, background)
     return _AdaptiveYeeEntropyPressure(volumes, charge, opening)
 end
@@ -162,8 +163,10 @@ function _ayhy_pressure_exchange(pressure::_AdaptiveYeeBarotropicPressure, topol
 end
 
 function _ayhy_electron_numbers(current, fixed)
-    before = current.charge_before + fixed
-    after = current.charge_after + fixed
+    axes(current.charge_before) == axes(current.charge_after) == axes(fixed) ||
+        throw(DimensionMismatch("adaptive Yee nodal charge and background grids differ"))
+    before = map(+, current.charge_before, fixed)
+    after = map(+, current.charge_after, fixed)
     all(>(0), before) && all(>(0), after) ||
         throw(ArgumentError("adaptive Yee electron flow needs positive nodal endpoint number"))
     return before, after
@@ -181,7 +184,8 @@ _ayhy_pressure_exchange(pressure, topology, current, current_load, h) =
     _ayhy_pressure_exchange(pressure, topology, current)
 
 _ayhy_pressure_magnetic_work(::Nothing) = zero(_CompositeQ)
-_ayhy_pressure_magnetic_work(exchange::_AdaptiveYeePressureExchange) = zero(_CompositeQ)
+_ayhy_pressure_magnetic_work(::Union{_AdaptiveYeePressureExchange,_AdaptiveYeePressureReceipt}) =
+    zero(_CompositeQ)
 _ayhy_pressure_magnetic_work(exchange) = exchange.magnetic_work
 
 function _ayhy_pressure_exchange(
@@ -217,10 +221,11 @@ function _ayhy_pressure_exchange(
             outgoing[right] -= transfer
         end
     end
-    all(i -> outgoing[i] < entropy_before[i] && entropy_after[i] > 0, eachindex(outgoing)) ||
-        throw(
-            ArgumentError("adaptive Yee adiabatic pressure exceeds its positive tracer transport bound"),
-        )
+    all(i -> outgoing[i] < entropy_before[i] && entropy_after[i] > 0, eachindex(outgoing)) || throw(
+        ArgumentError(
+            "adaptive Yee adiabatic pressure exceeds its positive tracer transport bound",
+        ),
+    )
     _ams_continuity(topology, entropy_before, entropy_after, entropy_impulse)
 
     volumes = pressure.volumes

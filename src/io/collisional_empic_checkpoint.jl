@@ -40,8 +40,8 @@ function _collisional_empic_schema(st)
 end
 function _collisional_empic_position_policy(st)
     if _collisional_empic_fulltime(st)
-        return st.split === :coulomb_field_coulomb ?
-               :coupled_macro_opening_and_endpoint : :coupled_macro_endpoint
+        return st.split === :coulomb_field_coulomb ? :coupled_macro_opening_and_endpoint :
+               :coupled_macro_endpoint
     end
     return _collisional_empic_persistent(st) ? :persistent_event_endpoint : :new_integer
 end
@@ -140,7 +140,8 @@ function _validate_collisional_empic_fulltime_replay(
         throw(ArgumentError("full-time Coulomb opening receipt differs from its split"))
     opening = symmetric ? report.opening_coulomb : nothing
     if symmetric
-        opening isa NamedTuple && keys(opening) == (:before, :transfer) &&
+        opening isa NamedTuple &&
+            keys(opening) == (:before, :transfer) &&
             opening.transfer isa _EMPICEndpointCoulombTransfer ||
             throw(ArgumentError("invalid full-time Coulomb opening witness"))
     end

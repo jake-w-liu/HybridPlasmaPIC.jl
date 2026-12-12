@@ -98,8 +98,7 @@ function _ayhy_trial(
         ampere,
     )
     hall = _ayhi_complete_induction(operator, ideal, ampere, ohmic)
-    pressure_exchange =
-        _ayhy_pressure_exchange(pressure, topology, current, ampere.current_load, h)
+    pressure_exchange = _ayhy_pressure_exchange(pressure, topology, current, ampere.current_load, h)
     target =
         pressure_exchange === nothing ? hall.electric : hall.electric + pressure_exchange.electric
     pressure_rate =
@@ -398,7 +397,9 @@ function adaptive_yee_hybrid_step(
     coefficient = _ayhy_pressure_coefficient(electron_pressure)
     electron_entropy === nothing ||
         coefficient === nothing ||
-        throw(ArgumentError("adaptive Yee adiabatic and barotropic pressure are mutually exclusive"))
+        throw(
+            ArgumentError("adaptive Yee adiabatic and barotropic pressure are mutually exclusive"),
+        )
     pressure = electron_entropy === nothing ? coefficient : electron_entropy
     adiabatic_joule = electron_entropy !== nothing && operator._resistivity !== nothing
     solved = _ayhy_step(

@@ -386,12 +386,30 @@ function _kempic_run(dir::AbstractString; artifact_root = dir)
                 err isa ArgumentError || rethrow()
                 message = sprint(showerror, err)
                 receipt["fit_failures"][label] = message
-                _kempic_metric!(metrics, label, "fit_available", 0, 1, 1, 0, artifact; note = message)
+                _kempic_metric!(
+                    metrics,
+                    label,
+                    "fit_available",
+                    0,
+                    1,
+                    1,
+                    0,
+                    artifact;
+                    note = message,
+                )
                 nothing
             end
             if fit !== nothing
-                row =
-                    _kempic_measure!(metrics, label, profile, history, fit, reference.k, pole, artifact)
+                row = _kempic_measure!(
+                    metrics,
+                    label,
+                    profile,
+                    history,
+                    fit,
+                    reference.k,
+                    pole,
+                    artifact,
+                )
                 data[(profile.mode, profile.direction, profile.refinement, profile.seed)] = row
             end
             push!(receipt["completed_profiles"], label)

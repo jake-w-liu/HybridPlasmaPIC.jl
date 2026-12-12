@@ -11,6 +11,14 @@ struct _OpenHallIonWallHistory
     last::Vector{_OpenHallIonWall}
     cumulative::Vector{_OpenHallIonWall}
     opening_momentum::NTuple{3,_OpenHallQ}
+
+    function _OpenHallIonWallHistory(
+        last::Vector{_OpenHallIonWall},
+        cumulative::Vector{_OpenHallIonWall},
+        opening_momentum::NTuple{3,_OpenHallQ},
+    )
+        return new(last, cumulative, opening_momentum)
+    end
 end
 
 _open_hall_ion_wall_arrays(::Nothing) = ()

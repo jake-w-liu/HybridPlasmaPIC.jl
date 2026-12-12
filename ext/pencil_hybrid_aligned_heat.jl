@@ -21,7 +21,8 @@ function _pencil_aligned_heat(g::DistributedFourierGrid{T}, closure) where {T}
     conductivity_scale = max(Q(parallel), Q(perpendicular))
     function multiplier(k)
         value = HybridPlasmaPIC._from_exact(T, Q(k) / wave_scale)
-        iszero(k) || !iszero(value) ||
+        iszero(k) ||
+            !iszero(value) ||
             throw(ArgumentError("distributed field-aligned heat lost a normalized wavenumber"))
         return value
     end
@@ -30,10 +31,7 @@ function _pencil_aligned_heat(g::DistributedFourierGrid{T}, closure) where {T}
         iseven(g.n[d]) ? multiplier(abs(g.kfull[d][g.n[d]÷2+1])) : zero(T)
     end
     gain = conductivity_scale * wave_scale^2
-    bound = gain * sum(
-        d -> max(Q(maximum(abs ∘ imag, odd[d]))^2, Q(nyquist[d])^2),
-        1:3,
-    )
+    bound = gain * sum(d -> max(Q(maximum(abs ∘ imag, odd[d]))^2, Q(nyquist[d])^2), 1:3)
     flux = ntuple(_ -> HybridPlasmaPIC.distributed_field(g), Val(3))
     channel = HybridPlasmaPIC.distributed_field(g)
     temperature_modes = similar(g.spectral)
@@ -63,9 +61,10 @@ function _pencil_aligned_odd_modes!(dst, src, axis, symbol, g, context; accumula
             coefficient, sample = symbol[I[axis]], src[I]
             value = coefficient * sample
             if !iszero(coefficient)
-                ((!iszero(real(sample)) && iszero(imag(value))) ||
-                 (!iszero(imag(sample)) && iszero(real(value)))) &&
-                    throw(ArgumentError("distributed field-aligned heat lost an odd mode"))
+                (
+                    (!iszero(real(sample)) && iszero(imag(value))) ||
+                    (!iszero(imag(sample)) && iszero(real(value)))
+                ) && throw(ArgumentError("distributed field-aligned heat lost an odd mode"))
             end
             result = accumulate ? dst[I] + value : value
             isfinite(result) ||
@@ -135,15 +134,7 @@ function _pencil_aligned_nyquist!(out, heat, B, d, temperature_scale, g, context
     factor = heat.nyquist[d]
     iszero(factor) && return nothing
     k = g.n[d] ÷ 2 + 1
-    _pencil_aligned_nyquist_modes!(
-        g.spectral,
-        heat.temperature_modes,
-        d,
-        k,
-        factor,
-        g,
-        context,
-    )
+    _pencil_aligned_nyquist_modes!(g.spectral, heat.temperature_modes, d, k, factor, g, context)
     _inverse_field!(heat.channel, g.spectral, g, temperature_scale, context)
     magnitude = HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "Nyquist heat flux") do
         Q = HybridPlasmaPIC._exact_rational
@@ -177,10 +168,17 @@ function _pencil_aligned_nyquist!(out, heat, B, d, temperature_scale, g, context
     end
 end
 
-function _pencil_aligned_heat!(temperature, heat, B, g::DistributedFourierGrid{T}, context) where {T}
-    magnitude = HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "heat temperature scale") do
-        _finite_magnitude(temperature)
-    end
+function _pencil_aligned_heat!(
+    temperature,
+    heat,
+    B,
+    g::DistributedFourierGrid{T},
+    context,
+) where {T}
+    magnitude =
+        HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "heat temperature scale") do
+            _finite_magnitude(temperature)
+        end
     scale = _agreed_scale(g, magnitude, one(T))
     _forward_field!(heat.temperature_modes, temperature, g, scale, context)
     input, output = map(PencilArrays.global_view, (heat.temperature_modes, g.spectral))

@@ -995,12 +995,25 @@ function _tah_material_advance!(st, species, h, time, count)
     pressure_bath = _tah_pressure_bath_close(bath_opening, bath_end)
     ion_rf_phase = _tah_ion_rf_step!(st, w.endpoint, time, h)
     endpoint = _tah_rhs!(
-        w.endpoint_rate, st, w.endpoint, h, _tah_rf_instant_gain(st, time, rf_elapsed), bath_end,
+        w.endpoint_rate,
+        st,
+        w.endpoint,
+        h,
+        _tah_rf_instant_gain(st, time, rf_elapsed),
+        bath_end,
     )
     _tah_material_positions(st, history, w.endpoint.species)
     after = _tah_reservoirs(st, w.endpoint.species, w.endpoint.beta, w.endpoint.pe)
     report = _tah_material_report(
-        time, count, h, before, after, (first, second), endpoint, events, wall,
+        time,
+        count,
+        h,
+        before,
+        after,
+        (first, second),
+        endpoint,
+        events,
+        wall,
         _tah_ion_rf_last_stored(ion_rf_phase),
     )
     outward = st.outward_work + report.outward_work

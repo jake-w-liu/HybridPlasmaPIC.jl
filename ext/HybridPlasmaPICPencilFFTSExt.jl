@@ -132,7 +132,10 @@ end
     reference = MPI.Comm_rank(comm) == 0 ? encoded : Vector{UInt8}(undef, count)
     MPI.Bcast!(reference, 0, comm)
     HybridPlasmaPIC._mpi_collective_stage(comm, context, "configuration agreement") do
-        agreed = HybridPlasmaPIC._deserialize_mpi_payload(Tuple, reference)
+        # Collision policies use named records, while FFT plans and phase
+        # agreements use positional tuples. Check the wire shape on every rank.
+        record = configuration isa NamedTuple ? NamedTuple : Tuple
+        agreed = HybridPlasmaPIC._deserialize_mpi_payload(record, reference)
         isequal(configuration, agreed) ||
             throw(ArgumentError("$(lowercase(context)) configuration differs between MPI ranks"))
     end

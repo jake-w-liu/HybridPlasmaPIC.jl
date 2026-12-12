@@ -574,8 +574,8 @@ function _MES.step!(
             bath = _mes_advance_bath(st, species, step, st.bath)
             bath === nothing && _mes_ready!(st, "drift, deposition, Gauss scan or final kick")
             binding = _MESBinding[
-                (w.x, _mes_finish_velocity(ps, w, st.bath, i)..., ps.weight, ps.id, ps.tag) for
-                (i, (ps, w)) in enumerate(zip(species, st.motion))
+                (w.x, _mes_finish_velocity(ps, w, st.bath, i)..., ps.weight, ps.id, ps.tag)
+                for (i, (ps, w)) in enumerate(zip(species, st.motion))
             ]
             previous_vx = [ps.v[1] for ps in species]
             motion =

@@ -61,9 +61,12 @@ function HybridPlasmaPIC.distributed_mixed_hall_step_workspace(
                 ArgumentError("mixed Hall electron conduction requires electron inflow pressures"),
             )
         thermostat = HybridPlasmaPIC._open_hall_thermostat_parameters(
-            T, op.n, electron_temperature_relaxation,
+            T,
+            op.n,
+            electron_temperature_relaxation,
         )
-        faces !== nothing || thermostat === nothing ||
+        faces !== nothing ||
+            thermostat === nothing ||
             throw(ArgumentError("mixed Hall thermostat requires electron inflow pressures"))
         faces, bath, conductivity, thermostat
     end
@@ -98,14 +101,16 @@ function _mixed_pencil_admit_bath_energy(faces, energy)
     return ntuple(Val(2)) do side
         value = energy[side]
         if !HybridPlasmaPIC._open_hall_finite_bath(faces[side])
-            value === nothing ||
-                throw(ArgumentError("mixed Hall nonfinite-capacity faces need a nothing energy slot"))
+            value === nothing || throw(
+                ArgumentError("mixed Hall nonfinite-capacity faces need a nothing energy slot"),
+            )
             return nothing
         end
         value isa Union{Integer,Rational,Float16,Float32,Float64,BigFloat} &&
             isfinite(value) &&
-            value > 0 ||
-            throw(ArgumentError("mixed Hall finite bath opening energy must be positive and finite"))
+            value > 0 || throw(
+            ArgumentError("mixed Hall finite bath opening energy must be positive and finite"),
+        )
         HybridPlasmaPIC._exact_rational(value)
     end
 end
@@ -501,10 +506,10 @@ function _mixed_pencil_advance!(
         source_time,
         bath_energy,
     )
-    duration = opening === nothing && energy === nothing ? nothing :
-               HybridPlasmaPIC._exact_rational(h)
-    middle_time, final_time = opening === nothing ? (nothing, nothing) :
-                              (opening + duration / 2, opening + duration)
+    duration =
+        opening === nothing && energy === nothing ? nothing : HybridPlasmaPIC._exact_rational(h)
+    middle_time, final_time =
+        opening === nothing ? (nothing, nothing) : (opening + duration / 2, opening + duration)
     rate_options = merge(field_options, state_options)
     volume = prod(HybridPlasmaPIC._exact_rational, op.dx)
     k = work.rates
@@ -541,12 +546,13 @@ function _mixed_pencil_advance!(
         stage_time = j == 3 ? final_time : middle_time
         # Stage powers have already been reduced globally. The local
         # energy test therefore returns the same result on every rank.
-        stage_bath = energy === nothing ? nothing :
-                     HybridPlasmaPIC._open_hall_advance_bath(
-                         energy,
-                         previous_power.thermal.bath_ledger,
-                         duration / divisor,
-                     )
+        stage_bath =
+            energy === nothing ? nothing :
+            HybridPlasmaPIC._open_hall_advance_bath(
+                energy,
+                previous_power.thermal.bath_ledger,
+                duration / divisor,
+            )
         power = _mixed_pencil_advance_rate!(
             k[j+1],
             kp[j+1],
@@ -947,9 +953,11 @@ function _mixed_pencil_controlled_advance!(
                     bath_scale = bath_scales[side]
                     bath_scale === nothing && continue
                     bath_error = bath_scale * abs(coarse_bath[side] - fine_bath[side])
-                    limit = Q(controller.pressure_atol) +
-                            Q(controller.pressure_rtol) * bath_scale *
-                            max(bath_opening[side], fine_bath[side])
+                    limit =
+                        Q(controller.pressure_atol) +
+                        Q(controller.pressure_rtol) *
+                        bath_scale *
+                        max(bath_opening[side], fine_bath[side])
                     if bath_error >= pressure_error
                         pressure_error, pressure_tolerance = bath_error, limit
                     end
@@ -989,8 +997,9 @@ function _mixed_pencil_controlled_advance!(
         ) do
             count = Base.checked_mul(2, Int(1) << level)
             _mixed_pencil_validate_composed(receipt, thermal, h, op, source_time, count)
-            _mixed_pencil_bath_endpoint(bath_initial, receipt, thermal) == bath_opening ||
-                throw(ArgumentError("mixed Hall finite bath endpoints differ from accepted face work"))
+            _mixed_pencil_bath_endpoint(bath_initial, receipt, thermal) == bath_opening || throw(
+                ArgumentError("mixed Hall finite bath endpoints differ from accepted face work"),
+            )
             merge(
                 receipt,
                 (

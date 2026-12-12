@@ -112,7 +112,10 @@ function _validate_checkpoint_state(s, model::YeePML{D,T}) where {D,T}
     fields = YeeFields{D,T}(s.inner.fields.E, s.inner.fields.B)
     _yp_validate_current(model, current, fields.E, s.inner.step)
     _yee_check_independent_arrays((
-        fields.E..., fields.B..., _yp_arrays(memory)..., _yp_current_arrays(current)...,
+        fields.E...,
+        fields.B...,
+        _yp_arrays(memory)...,
+        _yp_current_arrays(current)...,
     ))
     energy = _yee_layer_energy(fields, model.inner)
     _yp_validate_budget(s, energy, s.inner.time, s.inner.step, s.dt, T, current)

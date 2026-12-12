@@ -375,6 +375,8 @@ function _ye_record_reflection!(
     ideal,
     outgoing,
 )
+    outgoing === nothing &&
+        throw(ArgumentError("single-contact restitution needs a stored outgoing velocity"))
     # Ideal energy goes to the stationary wall. Rounding is the signed
     # correction to ion kinetic energy, so their difference is the stored
     # kinetic loss in this instantaneous event.
@@ -714,12 +716,12 @@ function _ye_relativistic_contact_balance(
             # The six rows are wall momentum, ideal heat, signed velocity
             # rounding work and represented energy transfer. Each endpoint
             # multiplies its own exact Lorentz radical.
-            coefficients = (
+            weights = (
                 (p0..., rest_energy, z, rest_energy),
                 (z, z, z, -rest_energy, -rest_energy, z),
                 (p1..., z, rest_energy, -rest_energy),
             )
-            for (radicand, terms) in zip(contact.gamma_squared, coefficients)
+            for (radicand, terms) in zip(contact.gamma_squared, weights)
                 grouped[radicand] = map(+, get(grouped, radicand, empty), terms)
             end
         end
@@ -735,8 +737,8 @@ function _ye_relativistic_contact_balance(
                 rational = map((a, b) -> a + b * root, rational, terms)
             end
         end
-        return ntuple(Val(6)) do d
-            _finish_relativistic_energy(T, rational[d], radicands, [x[d] for x in coefficients])
+        return map(rational, ntuple(identity, Val(6))) do offset, d
+            _finish_relativistic_energy(T, offset, radicands, [x[d] for x in coefficients])
         end
     end
     all(plate -> all(isfinite, plate), plates) ||
@@ -763,7 +765,7 @@ function _ye_specular_snapshot(
         _YeeEMMultiReflectionTrace,
         _YeeEMMixedReflectionTrace,
     },
-    c = nothing,
+    c::T,
 ) where {C,R,T}
     opening = YeeFields{1,T}(map(copy, fields.E), map(copy, fields.B))
     positions = Vector{T}[collect(ps.x[1]) for ps in species]

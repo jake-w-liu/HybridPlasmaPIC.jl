@@ -48,7 +48,10 @@ function _mes_validate_bath_phase(cfg, phase, step)
     _MES._counter_cell_word("Metal electrostatic bath step", step, 0)
     phase isa _MESBathPhase &&
         all(isfinite, (phase.previous_work, phase.last_work, phase.total_work)) &&
-        all(isfinite, (phase.previous_momentum..., phase.last_momentum..., phase.total_momentum...)) &&
+        all(
+            isfinite,
+            (phase.previous_momentum..., phase.last_momentum..., phase.total_momentum...),
+        ) &&
         isequal(phase.previous_work + phase.last_work, phase.total_work) &&
         isequal(map(+, phase.previous_momentum, phase.last_momentum), phase.total_momentum) ||
         throw(ArgumentError("Metal electrostatic bath energy or momentum history differs"))
@@ -81,7 +84,8 @@ function _mes_bath_coefficients(frequency, temperature, mass, h)
         throw(ArgumentError("Metal electrostatic bath attenuation must stay positive"))
     thermal_speed = sqrt(Float64(temperature) / Float64(mass))
     noise = _mes_scalar(sqrt(-expm1(-2 * interval)) * thermal_speed, "bath noise scale")
-    _mes_zero(temperature) || noise > 0.0f0 ||
+    _mes_zero(temperature) ||
+        noise > 0.0f0 ||
         throw(ArgumentError("Metal electrostatic bath noise scale must stay positive"))
     return (; attenuation, noise)
 end
@@ -89,7 +93,8 @@ end
 function _mes_bath_configuration(settings, h, species)
     settings === nothing && return nothing
     required = (:frequency, :temperature, :seed)
-    settings isa NamedTuple && length(settings) == length(required) &&
+    settings isa NamedTuple &&
+        length(settings) == length(required) &&
         all(name -> haskey(settings, name), required) ||
         throw(ArgumentError("velocity_bath requires frequency, temperature and seed"))
     count = length(species)
@@ -179,8 +184,7 @@ end
 
 # The 23 high bits plus a half unit are exact Float32 midpoint uniforms.
 # Their range excludes both zero and one, including at the two endpoint words.
-@inline _mes_bath_uniform(word::UInt32) =
-    (Float32(word >> 9) + 0.5f0) * (1.0f0 / 8388608.0f0)
+@inline _mes_bath_uniform(word::UInt32) = (Float32(word >> 9) + 0.5f0) * (1.0f0 / 8388608.0f0)
 
 @inline function _mes_bath_normal3(key, channel, row, step)
     words = _MES._philox4x32_10((zero(UInt32), channel, row, step), key)
@@ -274,8 +278,9 @@ function _mes_bath_kick!(
                 end
                 return nothing
             end
-            sample = _mes_zero(noise) ? (0.0f0, 0.0f0, 0.0f0) :
-                     _mes_bath_normal3(key, channel, p % UInt32, step)
+            sample =
+                _mes_zero(noise) ? (0.0f0, 0.0f0, 0.0f0) :
+                _mes_bath_normal3(key, channel, p % UInt32, step)
             v1, ok1 = _mes_bath_velocity(before[1], sample[1], attenuation, noise)
             v2, ok2 = _mes_bath_velocity(before[2], sample[2], attenuation, noise)
             v3, ok3 = _mes_bath_velocity(before[3], sample[3], attenuation, noise)
@@ -370,7 +375,7 @@ function _mes_bath_kernels!(st, bath, species, counter_step, pre_vx, replay::Boo
     totals = ntuple(Val(4)) do k
         total = 0.0
         for i in eachindex(species)
-            total += Float64(receipt[4 * (i - 1) + k])
+            total += Float64(receipt[4*(i-1)+k])
         end
         return total
     end
@@ -386,7 +391,8 @@ function _mes_advance_bath(st, species, step, bath::_MetalESBath)
     phase = _mes_bath_phase(old.epoch, old.total_work, old.total_momentum, work, momentum)
     _mes_validate_bath_phase(_mes_bath_config(st.configuration), phase, step)
     populations = Union{Nothing,_MetalESBathPopulation}[
-        pop === nothing ? nothing : _MetalESBathPopulation(
+        pop === nothing ? nothing :
+        _MetalESBathPopulation(
             (ps.v[2], ps.v[3]),
             vx,
             (pop.pre_vx, pop.previous_transverse...),
