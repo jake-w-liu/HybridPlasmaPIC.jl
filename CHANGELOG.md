@@ -12,6 +12,9 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Add resident paired births to Metal electrostatic PIC with exact cancellation
+  for identical paths, separate kinetic supply and device replay (21–22).
+
 - Resolve prescribed sheath barriers independently on adaptive 3D Yee faces.
   Retain reflected normals through simultaneous thermal contacts and replay
   the charge-dependent heat and impulse split (schemas 23–24).

@@ -22,6 +22,7 @@ end
 
 include("velocity_bath.jl")
 include("coulomb.jl")
+include("pair_supply.jl")
 
 mutable struct _ResidentMetalES{C,D,S<:_MESShape} <: _MES.MetalElectrostaticStepper
     const configuration::C
@@ -37,6 +38,8 @@ mutable struct _ResidentMetalES{C,D,S<:_MESShape} <: _MES.MetalElectrostaticStep
     motion::Vector{_MetalESMotion}
     bath::Union{Nothing,_MetalESBath}
     coulomb::Union{Nothing,_MetalESCoulomb}
+    pair_supply::Union{Nothing,_MESPairPhase}
+    pair_prefix::Union{Nothing,NTuple{2,_MESPairPrefix}}
     last_impulse::_MESF
     candidate_impulse::_MESF
     const work::_MESF
@@ -139,6 +142,11 @@ function _mes_owned(st)
         append!(arrays, _mes_arrays(motion))
     end
     _mes_bath_arrays!(arrays, st.bath)
+    if st.pair_prefix !== nothing
+        for leaves in st.pair_prefix
+            append!(arrays, leaves)
+        end
+    end
     return _mes_coulomb_arrays!(arrays, st.coulomb)
 end
 
@@ -181,6 +189,14 @@ function _mes_storage(st, species; bound = true)
     end
     _mes_bath_storage(st, st.counts, bound)
     _mes_coulomb_storage(st, st.counts, bound)
+    pair_ready = _mes_pair_config(st.configuration) !== nothing && st.initialized
+    pair_ready == (st.pair_supply !== nothing) == (st.pair_prefix !== nothing) ||
+        throw(ArgumentError("Metal electrostatic paired source storage differs from its phase"))
+    if pair_ready
+        for (count, leaves) in zip(st.pair_supply.initial_counts, st.pair_prefix)
+            foreach(a -> _mes_storage_leaf(a, count, st.device), leaves)
+        end
+    end
     n = only(st.configuration.n)
     for a in (
         _mes_arrays(st.fields)...,
@@ -260,7 +276,7 @@ end
 
 """
     metal_electrostatic_stepper(n, L, species; dt, background_charge=0, shape=CIC(),
-        velocity_bath=nothing, coulomb=nothing)
+        velocity_bath=nothing, coulomb=nothing, pair_supply=nothing)
 
 Create a resident periodic D1/3V Float32 kinetic electrostatic solver.
 Nodal CIC or TSC charge supplies a work-efficient device Gauss prefix solve.
@@ -270,6 +286,8 @@ scattering and one cross-species channel. Set `pairing=:reuse` in the cross
 channel to scatter all rows in each occupied pair of cell lists. Set `weight_policy=:stochastic`
 inside `coulomb` for unequal positive weights. The Coulomb source or a
 prescribed velocity bath acts after the final electric kick.
+`pair_supply=(rate=..., capacity=..., weight=...)` configures finite growth of
+colocated opposite-charge rows at the same integer boundary.
 See `docs/METAL_ELECTROSTATIC.md`.
 """
 function _MES.metal_electrostatic_stepper(
@@ -281,6 +299,7 @@ function _MES.metal_electrostatic_stepper(
     shape = _MES.CIC(),
     velocity_bath = nothing,
     coulomb = nothing,
+    pair_supply = nothing,
 )
     length(n) == length(L) == 1 && n[1] isa Integer && L[1] isa Float32 ||
         throw(ArgumentError("Metal electrostatic needs one integer count and Float32 length"))
@@ -334,10 +353,14 @@ function _MES.metal_electrostatic_stepper(
     )
     velocity_bath !== nothing && coulomb !== nothing &&
         throw(ArgumentError("Metal electrostatic accepts one completed-velocity source"))
+    pair_supply === nothing || (velocity_bath === nothing && coulomb === nothing) ||
+        throw(ArgumentError("Metal electrostatic pair supply requires its own source phase"))
     bath = _mes_bath_configuration(velocity_bath, h, owners)
     collision = _mes_coulomb_configuration(coulomb, h, owners)
+    supply = _mes_pair_configuration(pair_supply, owners, counts)
     bath === nothing || (configuration = merge(configuration, (; velocity_bath = bath)))
     collision === nothing || (configuration = merge(configuration, (; coulomb = collision)))
+    supply === nothing || (configuration = merge(configuration, (pair_supply = supply,)))
     st = _ResidentMetalES(
         configuration,
         dev,
@@ -352,6 +375,8 @@ function _MES.metal_electrostatic_stepper(
         map(_mes_motion, counts),
         _mes_new_bath(bath, counts),
         _mes_new_coulomb(collision, counts, count),
+        nothing,
+        nothing,
         _mes_float(count),
         _mes_float(count),
         _mes_float(padded),
@@ -405,8 +430,13 @@ function _mes_boundary!(st, species)
         coulomb === nothing ? nothing : coulomb.phase,
         st.step,
     )
+    _mes_pair_phase(
+        _mes_pair_config(st.configuration), st.pair_supply, st.time, st.step,
+        st.configuration.dt, st.counts,
+    )
     fill!(st.flag, UInt32(0))
     _mes_validate_particles(st, species)
+    st.pair_supply === nothing || _mes_pair_inventory(st, species)
     _mes_coulomb_admit_weights!(st, coulomb, species)
     _mes_launch!(st, _mes_validate_fields!, only(st.configuration.n), _mes_arrays(st.fields))
     return nothing
@@ -432,10 +462,21 @@ end
 function _mes_solve!(st, field, positions, species)
     n, dx = only(st.configuration.n), only(st.configuration.dx)
     charge = _mes_shape_kernels(st.shape).charge
+    source = st.pair_supply
+    paired = source !== nothing && source.born > 0
+    paired && (positions = Tuple(positions))
     fill!(field.rho, st.configuration.background_charge)
-    for (x, ps) in zip(positions, species)
+    for (s, (x, ps)) in enumerate(zip(positions, species))
         _mes_zero(ps.q) && continue
-        _mes_launch!(st, charge, length(x), field.rho, x, ps.weight, ps.q, dx, n)
+        if paired
+            other = 3 - s
+            _mes_launch!(
+                st, _mes_pair_charge!, length(x), field.rho, x, ps.weight, positions[other],
+                source.initial_counts[s], source.initial_counts[other], ps.q, dx, n, st.shape,
+            )
+        else
+            _mes_launch!(st, charge, length(x), field.rho, x, ps.weight, ps.q, dx, n)
+        end
     end
     _mes_launch!(st, _mes_validate_fields!, n, (field.rho,))
     return _mes_field_from_charge!(st, field.Ex, field.rho)
@@ -473,6 +514,7 @@ function _mes_commit!(st, prepared)
     st.fields, st.previous, st.candidate = prepared.fields, prepared.previous, prepared.candidate
     st.previous_vx, st.motion = prepared.previous_vx, prepared.motion
     st.bath, st.coulomb = prepared.bath, prepared.coulomb
+    st.pair_supply, st.pair_prefix = prepared.pair_supply, prepared.pair_prefix
     st.last_impulse, st.candidate_impulse = prepared.last_impulse, st.last_impulse
     st.counts, st.binding = prepared.counts, prepared.binding
     st.time, st.step, st.last_dt = prepared.time, prepared.step, prepared.last_dt
@@ -484,6 +526,8 @@ function _MES.init!(st::_ResidentMetalES, species::AbstractVector = st.species)
     _mes_acquire(st)
     try
         _mes_storage(st, species; bound = false)
+        st.pair_supply === nothing ||
+            throw(ArgumentError("Metal electrostatic pair supply already has an accepted phase"))
         prepared = _mes_batch() do
             counts = Int[length(ps.weight) for ps in species]
             motion, previous_vx = map(_mes_motion, counts), map(_mes_float, counts)
@@ -514,6 +558,13 @@ function _MES.init!(st::_ResidentMetalES, species::AbstractVector = st.species)
             fill!(st.flag, UInt32(0))
             _mes_validate_particles(st, species)
             _mes_coulomb_admit_weights!(st, coulomb, species)
+            pair_supply, pair_prefix = _mes_pair_seed(st, species, counts)
+            if pair_prefix !== nothing
+                for leaves in pair_prefix
+                    append!(arrays, leaves)
+                end
+                _mes_independent(arrays)
+            end
             fields = st.candidate
             _mes_solve!(st, fields, (only(ps.x) for ps in species), species)
             _mes_ready!(st, "initialization")
@@ -535,6 +586,8 @@ function _MES.init!(st::_ResidentMetalES, species::AbstractVector = st.species)
                 motion,
                 bath,
                 coulomb,
+                pair_supply,
+                pair_prefix,
                 last_impulse,
                 counts,
                 binding,
@@ -567,6 +620,9 @@ function _MES.step!(
             end
             time, step = _MES._validated_step_clock(st.time, st.step, h)
             time > st.time || throw(ArgumentError("Metal electrostatic time must advance"))
+            pair_supply = _mes_pair_proposal(st, time)
+            old_source = st.pair_supply
+            paired = old_source !== nothing && old_source.born > 0
             cfg = st.configuration
             L, dx, n = only(cfg.L), only(cfg.dx), only(cfg.n)
             kernels = _mes_shape_kernels(st.shape)
@@ -577,7 +633,7 @@ function _MES.step!(
                 _mes_launch!(
                     st,
                     kernels.drift,
-                    length(ps.weight),
+                    paired ? old_source.initial_counts[i] : length(ps.weight),
                     w.x,
                     w.vx,
                     I,
@@ -593,6 +649,7 @@ function _MES.step!(
                     n,
                 )
             end
+            paired && _mes_pair_paths!(st, species, I, h)
             _mes_launch!(st, _mes_validate_fields!, n, (I,))
             _mes_solve!(st, st.candidate, (w.x for w in st.motion), species)
             for (i, w) in enumerate(st.motion)
@@ -612,13 +669,17 @@ function _MES.step!(
             coulomb = _mes_advance_coulomb(st, species, step, st.coulomb)
             source = st.bath === nothing ? st.coulomb : st.bath
             source === nothing && _mes_ready!(st, "drift, deposition, Gauss scan or final kick")
-            binding = _MESBinding[
-                (w.x, _mes_finish_velocity(ps, w, source, i)..., ps.weight, ps.id, ps.tag)
-                for (i, (ps, w)) in enumerate(zip(species, st.motion))
-            ]
-            previous_vx = [ps.v[1] for ps in species]
-            motion =
-                [_MetalESMotion(only(ps.x), vx) for (ps, vx) in zip(species, st.previous_vx)]
+            binding, previous_vx, motion, counts = if pair_supply === nothing || iszero(pair_supply.last_born)
+                leaves = _MESBinding[
+                    (w.x, _mes_finish_velocity(ps, w, source, i)..., ps.weight, ps.id, ps.tag)
+                    for (i, (ps, w)) in enumerate(zip(species, st.motion))
+                ]
+                previous = [ps.v[1] for ps in species]
+                recycled = [_MetalESMotion(only(ps.x), vx) for (ps, vx) in zip(species, st.previous_vx)]
+                leaves, previous, recycled, st.counts
+            else
+                _mes_grow_pairs!(st, species, pair_supply)
+            end
             (;
                 fields = st.candidate,
                 previous = st.fields,
@@ -627,8 +688,10 @@ function _MES.step!(
                 motion,
                 bath,
                 coulomb,
+                pair_supply,
+                pair_prefix = st.pair_prefix,
                 last_impulse = I,
-                counts = st.counts,
+                counts,
                 binding,
                 time,
                 step,

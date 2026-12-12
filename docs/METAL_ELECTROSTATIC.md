@@ -1,6 +1,6 @@
 # Resident periodic Metal electrostatic PIC
 
-`metal_electrostatic_stepper(n, L, species; dt, background_charge=0, shape=CIC(), velocity_bath=nothing, coulomb=nothing)`
+`metal_electrostatic_stepper(n, L, species; dt, background_charge=0, shape=CIC(), velocity_bath=nothing, coulomb=nothing, pair_supply=nothing)`
 advances periodic electrostatic particles on one Apple GPU: Float32, one spatial
 coordinate, three velocity components, nodal CIC or TSC charge, a matched
 electric face gather and synchronized velocity Verlet. `species` is a nonempty
@@ -54,6 +54,59 @@ deposition can vary in summation order.
 in the old field, drifts and wraps positions, deposits charge, solves the new
 field and completes the half-kick. The electric mover keeps transverse velocities unchanged.
 Positions, velocities and fields are synchronized at step boundaries.
+
+## Finite charge-neutral pair supply
+
+Select two resident populations in negative and positive order, with equal
+opposite charge and any positive masses. Loaded particle IDs must be positive
+and unique across both populations. The initial populations can be empty.
+
+```julia
+device_particle(p) = ParticleSet{1,Float32}(map(private, p.x), map(private, p.v),
+    private(p.weight), private(p.id), private(p.tag), p.q, p.m)
+negative = device_particle(ParticleSet{1,Float32}(0; q=-1, m=1))
+positive = device_particle(ParticleSet{1,Float32}(0; q=1, m=25))
+st = metal_electrostatic_stepper((64,), (8.0f0,), [negative, positive];
+    dt=0.01f0, shape=TSC(),
+    pair_supply=(rate=128.0f0, capacity=400, weight=0.01f0, seed=7,
+                 velocity=(0.1f0, 0.0f0, 0.0f0), birth_limit=8, tag=1))
+init!(st)
+step!(st)
+source = metal_electrostatic_host_diagnostics(st).pair_supply
+```
+
+The rate is a total pair count per unit time. At the accepted boundary
+with represented time `t`, the cumulative count is
+`min(capacity, floor(rate*t))` using exact arithmetic on the represented
+Float32 rate and clock. `birth_limit` caps a closing batch and defaults to
+the reservoir capacity. The prescribed seed, velocity and tag default to
+zero. Consecutive IDs start above the highest loaded ID. Initialization
+validates original IDs using a resident UInt64 sort when there are two or
+more, then reads two UInt32 limbs for the namespace high-water mark. The
+number and ID capacity checks precede publication.
+
+Philox generates the common position of each pair on the device from its
+first ID. The uniform uses the highest 24 bits of the first output word and
+Float32 scale. The final birth kernel runs after the elapsed interval's last
+electric half-kick and writes the prescribed full-time velocity. The ordinary
+next half-kick starts from that velocity. The pair adds zero represented
+charge to the carried electric field and no trajectory impulse to the elapsed
+interval. Later deposits cancel still-coincident source pairs before atomic
+scatter. Identical represented paths also cancel before impulse deposition.
+Separated partners use the same native position, charge and impulse laws as
+the originally loaded particles.
+
+The diagnostics report latest and total pairs, reservoir remainder, number
+per species, and exact prescribed energy and momentum transfers. The reported
+kinetic and total energy changes include the latest birth. The particle work
+residual retains the elapsed-interval balance after accounting for the supply.
+Newborns have a previous-vx witness equal to their birth velocity for that
+purpose.
+
+Birth batches create replacement device arrays by resident blits and kernels.
+Refetch all live particle leaves after a step with growth. A source instance
+has one initialized reservoir. Start a new state to open another reservoir.
+The OU bath and Coulomb scattering are separate source policies.
 
 ## Prescribed velocity bath
 
@@ -220,7 +273,8 @@ All particle leaves must be offset-zero private Metal vectors on the bound task
 device, with independent storage. Physical values and intermediate results must
 be normal Float32 or zero; a device status flag reports range, coordinate and
 source failures, and a failed step publishes nothing. `step!(st; dt=0)` only
-validates the ready state. `init!` and restore accept changed particle counts.
+validates the ready state. Restore accepts changed particle counts. The
+fixed-inventory configurations also allow explicit reinitialization.
 
 A successful step swaps live arrays with scratch, so fetch particle and field
 arrays again after stepping. During stepping the bath transfers four reduced
@@ -250,15 +304,18 @@ and 8 add the cross policy and its two signed histories. Stochastic-weight
 configurations use schemas 9 and 10 for self scattering or 11 and 12 with
 cross scattering. They bind the weight policy and replay its decisions
 from the stored weights and source clock. Reuse uses schemas 15 and 16
-with equal weights or 19 and 20 with stochastic weights. The archive seed records
-provenance.
+with equal weights or 19 and 20 with stochastic weights. Pair supply uses
+schemas 21 and 22, binding the fixed reservoir, original ID high-water mark
+and latest birth phase. The archive seed records provenance.
 
 Restore re-solves Gauss from each stored charge and requires the stored field
 to match. A velocity source replays the last update and transfer on the device
 before publication. Coulomb replay also recomputes the pair and triplet counts.
 Cross restore compares each cross population's last transfer and the event
-count separately from the self-stage receipt. Matching runtime behavior is
-required for bitwise replay.
+count separately from the self-stage receipt. Pair restore verifies the
+complete issued ID sequence, both Gauss witnesses and the latest device
+birth rows, including their previous-vx entries. Matching runtime behavior
+is required for bitwise replay.
 
 ## Scope
 
@@ -266,4 +323,7 @@ One device, fixed-step periodic D1, CIC or TSC, normal-range Float32,
 nonrelativistic electrostatics. Apple GPU runtime and resource qualification
 remain open, including UInt64 grouping, self and unequal-mass cross
 scattering, long reuse chains, stochastic weight acceptance, and restart.
+Pair supply also needs device qualification for half-kick phase and work,
+coincident path cancellation, capacity and ID rollover rejection, rollback
+and changed-count raw/archive continuation.
 [Package status](OPENCODE_PACKAGE_STATUS.md)

@@ -346,6 +346,18 @@ end
     return nothing
 end
 
+@inline function _mes_drift_row(vx, Ex, old, coefficient, dt, L, dx, n, shape)
+    half, kicked = _mes_kick(vx, Ex, old, coefficient, dx, n, shape)
+    displacement, multiplied = _mes_mul(dt, half)
+    endpoint, resolved = _mes_add(old, displacement)
+    if !(kicked && multiplied && resolved && abs(displacement) < dx / 2.0f0)
+        return old, half, displacement, 0, false
+    end
+    wrapped, winding, periodic = _mes_wrap(endpoint, L)
+    valid = periodic && _mes_supported(wrapped) && 0 <= wrapped < L
+    return wrapped, half, displacement, winding, valid
+end
+
 function _mes_drift!(
     flag,
     count,
@@ -368,15 +380,9 @@ function _mes_drift!(
     if p <= count && !_mes_failed(flag)
         @inbounds begin
             old = x[p]
-            half, kicked = _mes_kick(vx[p], Ex, old, coefficient, dx, n, shape)
-            displacement, multiplied = _mes_mul(dt, half)
-            endpoint, resolved = _mes_add(old, displacement)
-            if !(kicked && multiplied && resolved && abs(displacement) < dx / 2.0f0)
-                _mes_mark!(flag)
-                return nothing
-            end
-            wrapped, winding, periodic = _mes_wrap(endpoint, L)
-            if !(periodic && _mes_supported(wrapped) && 0 <= wrapped < L)
+            wrapped, half, displacement, winding, resolved =
+                _mes_drift_row(vx[p], Ex, old, coefficient, dt, L, dx, n, shape)
+            if !resolved
                 _mes_mark!(flag)
                 return nothing
             end

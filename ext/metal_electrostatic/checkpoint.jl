@@ -22,6 +22,7 @@ _mes_schema(::_MES.CIC) = 1
 _mes_schema(::_MES.TSC) = 2
 function _mes_schema(st::_ResidentMetalES)
     base = _mes_schema(st.shape)
+    _mes_pair_config(st.configuration) === nothing || return base + 20
     coulomb = _mes_coulomb_config(st.configuration)
     if coulomb !== nothing
         cross = _mes_coulomb_cross(coulomb)
@@ -54,7 +55,33 @@ function _mes_host_physical(arrays, n; owner = "Metal electrostatic checkpoint")
     return nothing
 end
 
+function _mes_pair_host_inventory(st, saved, policy, phase)
+    counts = map(ps -> length(ps.weight), saved.species)
+    dt = st.configuration.dt
+    _mes_pair_phase(policy, phase, saved.time, saved.step, dt, counts)
+    ids = Set{UInt64}()
+    for (s, ps) in enumerate(saved.species)
+        before = phase.initial_counts[s]
+        for i = 1:before
+            id = ps.id[i]
+            0 < id <= phase.initial_max_id && !(id in ids) ||
+                throw(ArgumentError("Metal electrostatic checkpoint original pair IDs are invalid"))
+            push!(ids, id)
+        end
+        for slot = 1:phase.born
+            i = before + slot
+            ps.id[i] == _mes_pair_id(phase.initial_max_id, slot, s) &&
+                isequal(ps.weight[i], policy.weight) && ps.tag[i] == policy.tag ||
+                throw(ArgumentError("Metal electrostatic checkpoint pair ID, weight or tag differs"))
+        end
+    end
+    maximum(ids; init = zero(UInt64)) == phase.initial_max_id ||
+        throw(ArgumentError("Metal electrostatic checkpoint pair namespace has the wrong high-water mark"))
+    return nothing
+end
+
 function _mes_host_state(s, st)
+    pair_config = _mes_pair_config(st.configuration)
     bath_config = _mes_bath_config(st.configuration)
     coulomb_config = _mes_coulomb_config(st.configuration)
     stochastic = coulomb_config !== nothing && _mes_coulomb_stochastic(coulomb_config)
@@ -62,6 +89,8 @@ function _mes_host_state(s, st)
         (_MES_PAYLOAD_KEYS..., :coulomb_source)
     elseif bath_config !== nothing
         (_MES_PAYLOAD_KEYS..., :velocity_bath)
+    elseif pair_config !== nothing
+        (_MES_PAYLOAD_KEYS..., :pair_supply)
     else
         _MES_PAYLOAD_KEYS
     end
@@ -179,6 +208,7 @@ function _mes_host_state(s, st)
             ),
         )
     end
+    pair_config === nothing || _mes_pair_host_inventory(st, s, pair_config, s.pair_supply)
     for i in eachindex(arrays), j = 1:(i-1)
         _MES._particle_arrays_mightalias(arrays[i], arrays[j]) &&
             throw(ArgumentError("Metal electrostatic checkpoint arrays must be independent"))
@@ -240,6 +270,7 @@ function _mes_snapshot_locked(st, species)
         )
         st.bath === nothing || (s = merge(s, (; velocity_bath = _mes_snapshot_source(st.bath))))
         st.coulomb === nothing || (s = merge(s, (; coulomb_source = _mes_snapshot_source(st.coulomb))))
+        st.pair_supply === nothing || (s = merge(s, (pair_supply = st.pair_supply,)))
         _mes_host_state(s, st)
         s
     end
@@ -355,6 +386,22 @@ function _MES.metal_electrostatic_host_diagnostics(
         last_particle_work_residual = delta_kinetic - raw_work,
         last_total_energy_change = delta_electric + delta_kinetic,
     )
+    if haskey(s, :pair_supply)
+        phase, policy = s.pair_supply, s.configuration.pair_supply
+        last_transfer = _mes_pair_transfer(policy, s.species, phase.last_born)
+        total_transfer = _mes_pair_transfer(policy, s.species, phase.born)
+        return merge(
+            result,
+            (
+                last_kinetic_change = delta_kinetic + last_transfer.kinetic_energy,
+                last_total_energy_change = delta_electric + delta_kinetic + last_transfer.kinetic_energy,
+                pair_supply = merge(
+                    phase,
+                    (; remaining = policy.capacity - phase.born, last_transfer, total_transfer),
+                ),
+            ),
+        )
+    end
     source === nothing && return result
     transfer = (last_exact_work = source_work, last_exact_momentum = source_momentum)
     result = merge(result, (; last_particle_work_residual = delta_kinetic - raw_work - source_work))
@@ -454,6 +501,9 @@ function _mes_restore!(st, species, saved)
         previous_vx = map(_mes_upload, saved.previous_vx)
         bath = _mes_upload_bath(st, counts, get(saved, :velocity_bath, nothing))
         coulomb = _mes_upload_coulomb(st, counts, get(saved, :coulomb_source, nothing))
+        pair_supply = get(saved, :pair_supply, nothing)
+        pair_prefix = pair_supply === nothing ? nothing :
+                      _mes_pair_prefix(particles, pair_supply.initial_counts)
         fields, previous = _mes_upload_fields(saved.fields), _mes_upload_fields(saved.previous)
         last_impulse = _mes_upload(saved.last_impulse)
         arrays = Any[
@@ -468,6 +518,11 @@ function _mes_restore!(st, species, saved)
             append!(arrays, _mes_arrays(w))
         end
         _mes_bath_arrays!(arrays, bath)
+        if pair_prefix !== nothing
+            for leaves in pair_prefix
+                append!(arrays, leaves)
+            end
+        end
         _mes_independent(_mes_coulomb_arrays!(arrays, coulomb))
         fill!(st.flag, UInt32(0))
         _mes_validate_particles(st, particles)
@@ -489,10 +544,14 @@ function _mes_restore!(st, species, saved)
             _mes_field_from_charge!(st, replay, phase.rho)
             _mes_launch!(st, _mes_check_field_phase!, n, phase.Ex, replay)
         end
+        binding = [_mes_binding(ps) for ps in particles]
+        if pair_supply !== nothing
+            opening = Tuple(count - pair_supply.last_born for count in counts)
+            _mes_pair_apply!(st, binding, previous_vx, pair_supply, opening, Val(true))
+        end
         _mes_ready!(st, "restored state")
         _mes_replay_bath!(st, bath, particles, saved.step)
         _mes_replay_coulomb!(st, coulomb, particles, saved.step)
-        binding = [_mes_binding(ps) for ps in particles]
         (;
             fields,
             previous,
@@ -501,6 +560,8 @@ function _mes_restore!(st, species, saved)
             motion,
             bath,
             coulomb,
+            pair_supply,
+            pair_prefix,
             last_impulse,
             counts,
             binding,
