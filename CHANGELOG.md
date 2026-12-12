@@ -21,7 +21,9 @@ records which capabilities have test and CI evidence, and the
   (schemas 19–24). An optional frozen-field Boris-chain right preconditioner
   can run with the Fourier blocks (schemas 25/26). Field-aligned conduction
   uses the trial magnetic midpoint in the coupled pressure residual with
-  dedicated checkpoint schemas 27–34. [Implicit hybrid](docs/IMPLICIT_HYBRID.md)
+  dedicated checkpoint schemas 27–34. The flux-limited closures evaluate
+  saturation and optional Spitzer conductivity at every trial midpoint
+  (schemas 35–42). [Implicit hybrid](docs/IMPLICIT_HYBRID.md)
 - Serial collisional hybrid: opt-in two-sided synchronized Coulomb split
   `split=:coulomb_field_coulomb` with exact work receipts (checkpoint
   schema 6). [Collisional hybrid](docs/COLLISIONAL_HYBRID.md)

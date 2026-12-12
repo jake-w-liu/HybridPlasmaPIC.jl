@@ -230,7 +230,7 @@ CAP-005 · depends on: [P01](#p01) · owners: `src/integrators/implicit_pic_nonl
 
 CAP-005 · depends on: [P16](#p16) · owners: `src/integrators/implicit_hybrid.jl`, `src/electrons/energy_equation.jl`, `src/io/implicit_hybrid_checkpoint.jl`
 
-- **Now:** Joint isothermal and evolving-pressure solve with optional Ohmic induction, isotropic or field-aligned midpoint diffusion and power-of-two orbit-averaged ion subcycles (`subcycles=N`). Frozen-field Boris-chain preconditioning can run alone or with the Fourier field blocks. [Implicit hybrid](IMPLICIT_HYBRID.md)
+- **Now:** Joint isothermal and evolving-pressure solve with optional Ohmic induction, isotropic or field-aligned midpoint diffusion, optional harmonic limiting with constant or Spitzer transport, and power-of-two orbit-averaged ion subcycles (`subcycles=N`). Frozen-field Boris-chain preconditioning can run alone or with the Fourier field blocks. [Implicit hybrid](IMPLICIT_HYBRID.md)
 - **Deliver:** Qualify the particle and Fourier preconditioner blocks and midpoint heat, then extend coupled physics and backend ownership.
 - **Close when:** Independent nonlinear equations, residuals, positivity and zero-pressure limits; order, dispersion and tolerance sweeps; late rollback; fresh, stale and legacy continuation; time-to-error cost.
 
@@ -436,7 +436,7 @@ CAP-010/011 · depends on: [P03](#p03), [P10](#p10), [P14](#p14), [P36](#p36), [
 
 CAP-011 · depends on: [P01](#p01), [P35](#p35) · owners: `src/electrons/closures.jl`, `src/electrons/energy_equation.jl`, `src/electrons/flux_limited_conduction.jl`, `src/electrons/field_aligned_conduction.jl`, `src/electrons/face_flux_limited_conduction.jl`
 
-- **Now:** Flux-limited scalar and field-aligned spectral sources, face sources with hot-donor caps for mixed cold and warm cells in periodic hybrid and serial planar Open Hall, fixed anisotropic and stage-dependent field-aligned Fourier conduction on native hybrid pencils, and bounded Spitzer, tensor and field-aligned transport in adaptive Yee. [Spectral source](FLUX_LIMITED_ELECTRON_CONDUCTION.md) · [Face source](FACE_FLUX_LIMITED_ELECTRON_CONDUCTION.md)
+- **Now:** Flux-limited scalar and field-aligned spectral sources in explicit and implicit hybrid, face sources with hot-donor caps for mixed cold and warm cells in periodic hybrid and serial planar Open Hall, fixed anisotropic and stage-dependent field-aligned Fourier conduction on native hybrid pencils, and bounded Spitzer, tensor and field-aligned transport in adaptive Yee. [Spectral source](FLUX_LIMITED_ELECTRON_CONDUCTION.md) · [Face source](FACE_FLUX_LIMITED_ELECTRON_CONDUCTION.md)
 - **Deliver:** Qualify saturation, Nyquist and classical channels, divergence-form mobility, the flux cap and entropy; extend to active cold fronts, boundaries and backends.
 - **Close when:** Independent cap, source, work and entropy defects; constant, zero and classical limits; varying field and coefficients; positivity, late undo and full IO. Mixed-zero fronts need a positive conservative model, not clipping.
 

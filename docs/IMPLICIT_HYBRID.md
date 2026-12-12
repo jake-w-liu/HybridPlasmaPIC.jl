@@ -33,7 +33,9 @@ d = implicit_hybrid_diagnostics(st, species)
     heat conduction.
   - `FieldAlignedConductingElectrons(γ; κ_parallel, κ_perpendicular)`:
     Ohmic transport with anisotropic conduction at the coupled midpoint.
-    [Heat conduction](#electron-heat-conduction)
+  - `FluxLimitedConductingElectrons`, `FieldAlignedFluxLimitedConductingElectrons`
+    and `FieldAlignedSpitzerConductingElectrons` apply a harmonic flux cap.
+    See [heat conduction](#electron-heat-conduction).
 - `η > 0` requires a transport or conducting closure. All closures require
   `ηH = de2 = 0`.
 - The density floor `nfloor` must stay positive at grid precision.
@@ -203,6 +205,16 @@ the midpoint and both endpoints. Equal coefficients reduce to the isotropic
 map. Both zero coefficients skip conduction entirely. The exact mean-zero
 transport source enters the same combined pressure balance.
 
+The [limited closures](FLUX_LIMITED_ELECTRON_CONDUCTION.md) recompute the
+classical flux and the cap `α*pbar*sqrt(Θ/electron_mass)` at each trial
+midpoint. The Spitzer law multiplies the reference conductivity by
+`(Θ/reference_temperature)^(5/2)`. The complete odd and Nyquist flux shares
+one cap per node. Unequal reference coefficients require a magnetic direction
+even if they round to the same grid value. With active limiting the pressure
+must be strictly positive everywhere or zero everywhere at each accepted
+state and trial midpoint. Probes with mixed cold and warm nodes are inadmissible.
+The solver reuses independent arrays for the exact quotient and pressure rate.
+
 ## Bounded Newton and GMRES policy
 
 | Keyword | Default | Meaning |
@@ -255,7 +267,10 @@ With conduction, the pressure inverse is
 retains pure Nyquist conduction while the magnetic block and advection
 use the odd symbols. For field-aligned transport, the preconditioner uses
 `max(κ_parallel, κ_perpendicular)` as the isotropic spectral envelope while
-the physical residual retains the midpoint tensor. The mean mode and particle directions pass through
+the physical residual retains the midpoint tensor. Limited heat uses the
+classical envelope before saturation. For Spitzer transport the solver scales
+it using the maximum exact temperature at the accepted Newton base.
+The mean mode and particle directions pass through
 unchanged. Acceptance still uses the unpreconditioned physical residual.
 Neither preconditioner models particle orbit response or inhomogeneous
 coefficients.
@@ -310,6 +325,8 @@ Ohmic            η * K^2
 conduction       RN_T(gamma_grid-1)*κ*sum_d max(k_full[d]^2)/nmin
 ```
 
+For Spitzer heat, the advice scales the largest reference conductivity by
+`(max(p)/(nmin*reference_temperature))^(5/2)` in log space.
 `N = subcycles`. The wave model recovers the parallel Hall branch for a
 uniform cold plasma and the acoustic speed for unmagnetized ions. The result
 is capped by `max_dt` and the clock range, and is zero if it cannot resolve a
@@ -357,19 +374,21 @@ rng_seed)` and `load_archive!` use integrator `:implicit_hybrid_midpoint`:
 | Transport (Ohmic) | 7 | 8 | 9 |
 | Isotropic conducting | 19 | 20 | 21 |
 | Field-aligned conducting | 27 | 28 | 29 |
+| Spectral flux-limited | 35 | 36 | 37 |
 
 `subcycles > 1` adds 9 for the original closures (schemas 10–18) and
-3 for isotropic conducting electrons (22–24) or field-aligned conduction
-(30–32). Restart requires the recorded
+3 for isotropic conduction (22–24), field-aligned conduction (30–32)
+or limited heat (38–40). Restart requires the recorded
 `subcycles = N` and
 `quadrature_policy = :orbit_averaged_power_two_substep_midpoint_v1`.
 The chain modes use schema 25 for `:boris_chain` and 26 for
 `:hall_advection_chain` for the original closures. Field-aligned chain
-modes use 33 and 34. The solver
+modes use 33 and 34. Limited heat uses 41 and 42. The solver
 configuration binds the particle policy. Rotation coefficients are rebuilt
 from the new step's accepted Newton base on continuation.
-The conducting schemas also bind the original conductivity, its grid
-value and the represented conduction policy. The payload keys are
+Conducting schemas bind the coefficients and conduction policy. Limited
+heat stores the complete typed closure including the electron mass, cap
+parameter and any temperature reference. The payload keys are
 `integrator`, `schema`, `configuration`, `phase`, `initialized`, `species`,
 `fields`, `floor_count`, `time`, `step`, `last_dt` and `last_report`. The
 configuration binds the grid, model, charge/mass, all controls and policy
@@ -410,3 +429,5 @@ dispersion, the Hall preconditioners' inverse and convergence benefit,
 Ohmic and conducting paths, conducting restart and resource budgets. For
 field-aligned conduction, the first checks are isotropic reduction,
 oblique and Nyquist decay, zero-direction rejection and raw/archive replay.
+Limited heat also needs a midpoint cap and Spitzer reference, cold-state
+admission, preconditioner and continuation checks for schemas 35–42.

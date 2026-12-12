@@ -413,8 +413,14 @@ end
     closure = nothing,
     B = nothing,
     conduction_work = nothing,
+    exact_work::Union{Nothing,Array{Rational{BigInt},D}} = nothing,
 ) where {D,T}
-    exact = zeros(Rational{BigInt}, size(out))
+    exact = if exact_work === nothing
+        zeros(Rational{BigInt}, size(out))
+    else
+        _require_conduction_quotient(exact_work, g)
+        fill!(exact_work, zero(Rational{BigInt}))
+    end
     gamma = _exact_rational(γ)
     for d = 1:D
         data = SpectralOperators.deriv_scaled_data!(g, pe, d)

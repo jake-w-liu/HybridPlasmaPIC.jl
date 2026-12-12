@@ -15,7 +15,12 @@ The unlimited isotropic `ConductingElectrons` closure (policy 2) is described in
 next to warm cells need the face-based closures in
 [FACE_FLUX_LIMITED_ELECTRON_CONDUCTION.md](FACE_FLUX_LIMITED_ELECTRON_CONDUCTION.md).
 
-## Common scope
+The table and explicit restart rules below refer to `HybridStepper`. All
+four closures also support [implicit midpoint](IMPLICIT_HYBRID.md#electron-heat-conduction)
+on periodic CPU grids with CIC and `ηH = de2 = 0`. That solver evaluates the
+source at each trial midpoint and has separate checkpoint schemas 27–42.
+
+## Explicit solver scope
 
 All four closures run on the serial periodic CPU `HybridStepper` and use its
 joint magnetic-field and pressure RK4 stages:
@@ -208,5 +213,5 @@ Tests: `test/test_field_aligned_conduction.jl` (policy 3) and
 `test/test_flux_limited_conduction.jl` (policies 4 and 5). No file in `test/`
 exercises `FieldAlignedSpitzerConductingElectrons` yet.
 
-Not supported: spatially varying coefficient fields, physical boundaries,
-implicit time stepping, MPI and GPU execution.
+These limited spectral closures do not support spatially varying reference
+coefficients, physical boundaries, MPI or GPU execution.

@@ -121,10 +121,16 @@ function _implicit_hybrid_advection_inverse(
     guide = map(B -> hall_factor * sum(Q, B), midpoint.B)
     ohmic = half * Q(T(st.model.η))
     closure = st.model.closure
-    conduction = if w.conduction_quotient === nothing
+    quotient = w.conduction_quotient
+    conduction = if quotient === nothing
         zero(Rational{BigInt})
     else
-        hall_factor * cells * Q(_pressure_heat_gamma(T(closure.γ))) * Q(w.conductivity)
+        conductivity = if closure isa _FluxLimitedTransportClosure
+            _flux_conductivity_upper(closure, maximum(quotient), T)
+        else
+            Q(w.conductivity)
+        end
+        hall_factor * cells * Q(_pressure_heat_gamma(T(closure.γ))) * conductivity
     end
     all(iszero, flow) && all(iszero, guide) && iszero(ohmic) && iszero(conduction) && return I
     axes_k = _implicit_hybrid_preconditioner_axes(st)
