@@ -474,7 +474,8 @@ function _tah_geometry(mesh::ToroidalAnnulusGrid{T}) where {T}
         0 < mesh.r_inner < mesh.r_outer &&
         isfinite(mesh.R0) &&
         isfinite(mesh.r_outer) &&
-        isfinite(mesh.elongation) && mesh.elongation > 0 &&
+        isfinite(mesh.elongation) &&
+        mesh.elongation > 0 &&
         isfinite(mesh.Z0) &&
         isfinite(mesh.vertical_shift) &&
         isfinite(mesh.radial_shift) &&

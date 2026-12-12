@@ -15,8 +15,9 @@ function _cyv_host_fields(fields, cfg)
     arrays = (fields.E..., fields.B...)
     _ch_host_supported(arrays)
     if _cyv_pec(cfg)
-        all(a -> _ch_zero(first(a)) && _ch_zero(last(a)), fields.E) ||
-            throw(ArgumentError("$_CYV_CONTEXT PEC checkpoint requires stored zero tangential endpoints"))
+        all(a -> _ch_zero(first(a)) && _ch_zero(last(a)), fields.E) || throw(
+            ArgumentError("$_CYV_CONTEXT PEC checkpoint requires stored zero tangential endpoints"),
+        )
     end
     return arrays
 end
@@ -249,7 +250,14 @@ function _CH.archive_run(
     kwargs...,
 )
     return _cyv_operation(st) do
-        _CH._archive_run(path, st, _cyv_snapshot_locked(st); normalization, boundary_desc, kwargs...)
+        _CH._archive_run(
+            path,
+            st,
+            _cyv_snapshot_locked(st);
+            normalization,
+            boundary_desc,
+            kwargs...,
+        )
     end
 end
 

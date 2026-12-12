@@ -126,7 +126,8 @@ function CollisionalElectrostaticPIC(
     else
         throw(ArgumentError("unsupported collisional ES split policy"))
     end
-    source_accounting && split !== :coulomb_verlet_coulomb &&
+    source_accounting &&
+        split !== :coulomb_verlet_coulomb &&
         throw(ArgumentError("collisional ES source accounting requires the synchronous split"))
     epsilon = _require_finite_positive_real("epsilon0", epsilon0, T)
     number_scale = _require_finite_positive_real("weight_to_number", weight_to_number, T)

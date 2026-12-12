@@ -17,10 +17,12 @@ end
 
 function _mixed_pencil_validate_thermostat_history(thermal, field, cumulative, step)
     active = _mixed_pencil_has_thermostat(thermal)
-    active == (cumulative !== nothing) ||
-        throw(ArgumentError("mixed Hall accepted thermostat history differs from its pressure policy"))
+    active == (cumulative !== nothing) || throw(
+        ArgumentError("mixed Hall accepted thermostat history differs from its pressure policy"),
+    )
     active || return nothing
-    last = field === nothing ? HybridPlasmaPIC._OpenHallThermostatLedger() : field.thermal.thermostat
+    last =
+        field === nothing ? HybridPlasmaPIC._OpenHallThermostatLedger() : field.thermal.thermostat
     history = HybridPlasmaPIC._OpenHallThermostatHistory(last, cumulative)
     return HybridPlasmaPIC._open_hall_validate_thermostat_history(thermal.thermostat, history, step)
 end
@@ -389,7 +391,7 @@ function HybridPlasmaPIC.distributed_mixed_hall_pic(
             nothing,
             heat_phase,
             _mixed_pencil_has_thermostat(work.thermal) ?
-                HybridPlasmaPIC._OpenHallThermostatLedger() : nothing,
+            HybridPlasmaPIC._OpenHallThermostatLedger() : nothing,
         )
         _DistributedMixedHallPIC(
             op,
@@ -687,13 +689,22 @@ function HybridPlasmaPIC.step!(sim::_DistributedMixedHallPIC, dt::Real)
     next = HybridPlasmaPIC._mpi_collective_stage(op.comm, _MIXED_PENCIL_PIC, "step publication") do
         heat_phase =
             _mixed_pencil_next_heat(old.heat_phase, field, reservoir_phase, work.thermal, op)
-        thermostat_cumulative = old.thermostat_cumulative === nothing ? nothing :
-                                HybridPlasmaPIC._open_hall_thermostat_add(
-                                    old.thermostat_cumulative, field.thermal.thermostat,
-                                )
+        thermostat_cumulative =
+            old.thermostat_cumulative === nothing ? nothing :
+            HybridPlasmaPIC._open_hall_thermostat_add(
+                old.thermostat_cumulative,
+                field.thermal.thermostat,
+            )
         _mixed_pencil_validate_thermostat_history(work.thermal, field, thermostat_cumulative, step)
         _MixedPencilPICState(
-            time, step, fields, moved, totals, reservoir_phase, report, heat_phase,
+            time,
+            step,
+            fields,
+            moved,
+            totals,
+            reservoir_phase,
+            report,
+            heat_phase,
             thermostat_cumulative,
         )
     end

@@ -64,8 +64,12 @@ function _sg_em_coupled_state!(st, stage)
     storage_error = abs(kinetic - exact_kinetic)
     solve_error = em.cell_volume * residual_squared / (2 * em.minimum_eigenvalue)
     return (;
-        kinetic, magnetic = receipt.magnetic_energy, momentum,
-        residual_l1, storage_error, solve_error,
+        kinetic,
+        magnetic = receipt.magnetic_energy,
+        momentum,
+        residual_l1,
+        storage_error,
+        solve_error,
     )
 end
 
@@ -286,8 +290,13 @@ function _sg_em_coupled_ring_pairs!(st, stage, work, probability)
         end
     end
     return _SlabCoupledRingParallelPairReport(
-        (0, accepted), current.kinetic - opening.kinetic, current.magnetic - opening.magnetic,
-        current.momentum - opening.momentum, bound, sampled, rejected,
+        (0, accepted),
+        current.kinetic - opening.kinetic,
+        current.magnetic - opening.magnetic,
+        current.momentum - opening.momentum,
+        bound,
+        sampled,
+        rejected,
     )
 end
 

@@ -9,18 +9,34 @@ function _tah_rf_ray_record(prob::Raycon.RayconProblem)
     all(x -> isfinite(x) && x > 0, (equilibrium..., constants...)) ||
         throw(ArgumentError("annular RF equilibrium and constants must be positive and finite"))
     reference = Raycon.SolovevEquilibrium(;
-        b0 = eq.b0, r0 = eq.r0, q0 = eq.q0, iaspr = eq.iaspr, elong = eq.elong,
+        b0 = eq.b0,
+        r0 = eq.r0,
+        q0 = eq.q0,
+        iaspr = eq.iaspr,
+        elong = eq.elong,
     )
     reference.psin == eq.psin ||
         throw(ArgumentError("annular RF equilibrium flux normalization differs"))
     prob.omega == 2π * prob.freq ||
         throw(ArgumentError("annular RF stored angular frequency differs from its frequency"))
     species = (
-        amass = Tuple(prob.amass), acharge = Tuple(prob.acharge),
-        n0 = Tuple(prob.n0), na = Tuple(prob.na), nb = Tuple(prob.nb),
-        t0 = Tuple(prob.t0), ta = Tuple(prob.ta), tb = Tuple(prob.tb),
+        amass = Tuple(prob.amass),
+        acharge = Tuple(prob.acharge),
+        n0 = Tuple(prob.n0),
+        na = Tuple(prob.na),
+        nb = Tuple(prob.nb),
+        t0 = Tuple(prob.t0),
+        ta = Tuple(prob.ta),
+        tb = Tuple(prob.tb),
     )
-    return (; equilibrium, constants, species, freq = prob.freq, kphi = prob.kphi, model = prob.model)
+    return (;
+        equilibrium,
+        constants,
+        species,
+        freq = prob.freq,
+        kphi = prob.kphi,
+        model = prob.model,
+    )
 end
 
 function _tah_rf_ray_problem(record)
@@ -36,14 +52,24 @@ function _tah_rf_ray_problem(record)
 end
 
 function _tah_feedback_launch(;
-    s::Real, theta::Real, kr::Real, kz::Real, m::Real = 0.0,
-    sigma_span::Real = 5e-2, max_conversions::Integer = 3,
-    rtol::Real = 1e-6, atol::Real = 1e-7, W0 = nothing, lnE20::Real = 0.0,
+    s::Real,
+    theta::Real,
+    kr::Real,
+    kz::Real,
+    m::Real = 0.0,
+    sigma_span::Real = 5e-2,
+    max_conversions::Integer = 3,
+    rtol::Real = 1e-6,
+    atol::Real = 1e-7,
+    W0 = nothing,
+    lnE20::Real = 0.0,
     phase0::Real = 0.0,
 )
     values = map(Float64, (s, theta, kr, kz, m, sigma_span, rtol, atol, lnE20, phase0))
     s, theta, kr, kz, m, sigma_span, rtol, atol, lnE20, phase0 = values
-    all(isfinite, values) && 0 < s <= 1 && min(sigma_span, rtol, atol) > 0 &&
+    all(isfinite, values) &&
+        0 < s <= 1 &&
+        min(sigma_span, rtol, atol) > 0 &&
         0 <= max_conversions <= typemax(Int) ||
         throw(ArgumentError("invalid annular RF feedback launch"))
     focusing = if W0 === nothing
@@ -56,8 +82,20 @@ function _tah_feedback_launch(;
             throw(ArgumentError("annular RF focus must be finite and symmetric"))
         Tuple(vec(matrix))
     end
-    return (; s, theta, kr, kz, m, sigma_span, max_conversions = Int(max_conversions),
-        rtol, atol, W0 = focusing, lnE20, phase0)
+    return (;
+        s,
+        theta,
+        kr,
+        kz,
+        m,
+        sigma_span,
+        max_conversions = Int(max_conversions),
+        rtol,
+        atol,
+        W0 = focusing,
+        lnE20,
+        phase0,
+    )
 end
 
 # On a Solovev surface R dR dZ = R ρ/(ds/dρ) ds dθ. The toroidal angle
@@ -77,7 +115,7 @@ function _tah_rf_surface_projection(mesh, eq, label, points, di)
         phase = _tah_material_phase(mesh, point)
         a, b, _ = _tah_material_cic(mesh, phase.logical)
         weight = Q(measure)
-        for poloidal in 1:2, radial in 1:2
+        for poloidal = 1:2, radial = 1:2
             weights[a.nodes[radial], b.nodes[poloidal]] +=
                 weight * a.weights[radial] * b.weights[poloidal]
         end
@@ -186,10 +224,18 @@ function _tah_rf_sample_feedback(heat, n, pe)
         energy = sum(pair -> pair.second * pressure[pair.first], surface)
         number > 0 && energy > 0 ||
             throw(ArgumentError("annular RF feedback needs positive electron density and pressure"))
-        density_si = _tah_round(Float64, number * Q(heat.ray.units[1]) / nt,
-            "annular RF sampled density"; preserve_nonzero = true)
-        temperature_kev = _tah_round(Float64, energy * Q(heat.ray.temperature) / number,
-            "annular RF sampled temperature"; preserve_nonzero = true)
+        density_si = _tah_round(
+            Float64,
+            number * Q(heat.ray.units[1]) / nt,
+            "annular RF sampled density";
+            preserve_nonzero = true,
+        )
+        temperature_kev = _tah_round(
+            Float64,
+            energy * Q(heat.ray.temperature) / number,
+            "annular RF sampled temperature";
+            preserve_nonzero = true,
+        )
         (density_si, temperature_kev)
     end
 end

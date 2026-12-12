@@ -164,8 +164,7 @@ function _ces_coulomb_weights!(status, weights, count)
     if p <= count
         @inbounds value = weights[p]
         @inbounds reference = weights[1]
-        value == reference && _ch_supported(value) && value > 0 ||
-            _ch_flag!(status, 6, p, 0)
+        value == reference && _ch_supported(value) && value > 0 || _ch_flag!(status, 6, p, 0)
     end
     return nothing
 end
@@ -259,11 +258,8 @@ end
     return (Float64(word >> 12) + 0.5) * 0x1p-52
 end
 
-@inline _ces_coulomb_cross(a, b) = (
-    a[2] * b[3] - a[3] * b[2],
-    a[3] * b[1] - a[1] * b[3],
-    a[1] * b[2] - a[2] * b[1],
-)
+@inline _ces_coulomb_cross(a, b) =
+    (a[2] * b[3] - a[3] * b[2], a[3] * b[1] - a[1] * b[3], a[1] * b[2] - a[2] * b[1])
 @inline _ces_coulomb_norm(a) = hypot(hypot(a[1], a[2]), a[3])
 
 @inline function _ces_coulomb_angle(amount, speed, fraction, key, channel, cell, step, event)
@@ -284,10 +280,7 @@ end
         return c - 1.0, sqrt((1.0 - c) * (1.0 + c)), azimuth, true
     end
     draw = sqrt(-2.0 * log(u)) * cospi(2v)
-    tangent = ldexp(
-        sqrt(isodd(exponent) ? 2mantissa : mantissa) * draw,
-        fld(exponent, Int32(2)),
-    )
+    tangent = ldexp(sqrt(isodd(exponent) ? 2mantissa : mantissa) * draw, fld(exponent, Int32(2)))
     _ch_zero(draw) && return 0.0, 0.0, azimuth, true
     if !_ch_supported(tangent) || _ch_zero(tangent)
         return 0.0, 0.0, azimuth, false
@@ -335,7 +328,17 @@ end
 end
 
 @inline function _ces_coulomb_pair!(
-    out, i, j, amount, floor_speed, half, key, channel, cell, step, event,
+    out,
+    i,
+    j,
+    amount,
+    floor_speed,
+    half,
+    key,
+    channel,
+    cell,
+    step,
+    event,
 )
     @inbounds begin
         a = ntuple(d -> out[d][i], Val(3))
@@ -355,7 +358,18 @@ end
     return true
 end
 
-function _ces_coulomb_scatter!(status, out, keys, offsets, amount, floor_speed, key, channel, step, rows)
+function _ces_coulomb_scatter!(
+    status,
+    out,
+    keys,
+    offsets,
+    amount,
+    floor_speed,
+    key,
+    channel,
+    step,
+    rows,
+)
     p = _ch_index()
     if p <= rows
         @inbounds cell = _ces_coulomb_cell(keys[p])
@@ -370,7 +384,17 @@ function _ces_coulomb_scatter!(status, out, keys, offsets, amount, floor_speed, 
                 @inbounds a, b, c = map(_ces_coulomb_row, (keys[p], keys[p+1], keys[p+2]))
                 for (event, (i, j)) in enumerate(((a, b), (b, c), (c, a)))
                     valid = _ces_coulomb_pair!(
-                        out, i, j, amount, floor_speed, true, key, channel, device_cell, step, event,
+                        out,
+                        i,
+                        j,
+                        amount,
+                        floor_speed,
+                        true,
+                        key,
+                        channel,
+                        device_cell,
+                        step,
+                        event,
                     )
                     valid || break
                 end
@@ -382,7 +406,17 @@ function _ces_coulomb_scatter!(status, out, keys, offsets, amount, floor_speed, 
                 @inbounds i, j = _ces_coulomb_row(keys[p]), _ces_coulomb_row(keys[p+1])
                 event = prefix + remainder ÷ 2 + 1
                 valid = _ces_coulomb_pair!(
-                    out, i, j, amount, floor_speed, false, key, channel, device_cell, step, event,
+                    out,
+                    i,
+                    j,
+                    amount,
+                    floor_speed,
+                    false,
+                    key,
+                    channel,
+                    device_cell,
+                    step,
+                    event,
                 )
             end
         end

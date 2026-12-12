@@ -175,9 +175,15 @@ function _pencil_collision_cell_counter!(counter::_PencilCollisionCounter, globa
     return counter
 end
 
-function _pencil_collision_cell_counter!(counter::HybridPlasmaPIC._CounterCellRNG, global_cell, a, b)
+function _pencil_collision_cell_counter!(
+    counter::HybridPlasmaPIC._CounterCellRNG,
+    global_cell,
+    a,
+    b,
+)
     stream = counter.stream
-    counter.stream = HybridPlasmaPIC._counter_cell_stream(stream.key, stream.step, global_cell, a, b)
+    counter.stream =
+        HybridPlasmaPIC._counter_cell_stream(stream.key, stream.step, global_cell, a, b)
     counter.cursor = HybridPlasmaPIC._counter_cursor()
     return counter
 end
@@ -220,8 +226,7 @@ function _pencil_collision_resolve_seed(rng, seed)
     return UInt64(seed)
 end
 
-_pencil_collision_stream_config(rng, seed, policy) =
-    seed === nothing ? typeof(rng) : (policy, seed)
+_pencil_collision_stream_config(rng, seed, policy) = seed === nothing ? typeof(rng) : (policy, seed)
 
 function _pencil_collision_next_epoch(st)
     st.collision_seed === nothing && return zero(UInt64)

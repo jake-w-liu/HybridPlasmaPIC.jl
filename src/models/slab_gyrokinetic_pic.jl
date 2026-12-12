@@ -825,7 +825,8 @@ function SlabGyrokineticPIC(
     pair_collision_weighting in (:equal, :weighted) ||
         throw(ArgumentError("gyrocentre pair collision weighting must be :equal or :weighted"))
     weighted_pair = pair_collision_weighting === :weighted
-    pair_collision_law in (:default, :fixed_ring_parallel, :coupled_ring_parallel, :mirror_thermal) || throw(
+    pair_collision_law in
+    (:default, :fixed_ring_parallel, :coupled_ring_parallel, :mirror_thermal) || throw(
         ArgumentError(
             "gyrocentre pair law must be :default, :fixed_ring_parallel, :coupled_ring_parallel or :mirror_thermal",
         ),
@@ -918,8 +919,9 @@ function SlabGyrokineticPIC(
         ),
     )
     flr = if polarization === :maxwellian_flr
-        mirror === nothing && permeability === nothing ||
-            throw(ArgumentError("Maxwellian FLR polarization requires a uniform electrostatic slab"))
+        mirror === nothing && permeability === nothing || throw(
+            ArgumentError("Maxwellian FLR polarization requires a uniform electrostatic slab"),
+        )
         _sg_maxwellian_flr(g, owners, B, polarization_temperatures)
     else
         polarization_temperatures === nothing || throw(
@@ -1023,8 +1025,9 @@ function _sg_mirror_harmonic(mode, phase_turns)
     mode isa Integer && !(mode isa Bool) && 1 <= mode <= typemax(Int) ||
         throw(ArgumentError("mirror mode must be a positive integer within Int range"))
     phase_turns isa Union{Integer,Rational,Float16,Float32,Float64,BigFloat} &&
-        isfinite(phase_turns) ||
-        throw(ArgumentError("mirror phase turns must be finite integer, rational or floating values"))
+        isfinite(phase_turns) || throw(
+        ArgumentError("mirror phase turns must be finite integer, rational or floating values"),
+    )
     return (mode = Int(mode), phase_turns = mod(_exact_rational(phase_turns), 1))
 end
 
@@ -1789,7 +1792,9 @@ end
 
 function _sg_maxwellian_flr(g::FourierGrid{3,T}, owners, B, input) where {T}
     input isa Union{Tuple,AbstractVector} && length(input) == length(owners) || throw(
-        ArgumentError("Maxwellian FLR polarization requires one reference temperature per population"),
+        ArgumentError(
+            "Maxwellian FLR polarization requires one reference temperature per population",
+        ),
     )
     temperatures = map(Tuple(input)) do value
         value isa Real && !(value isa Bool) ||
@@ -1826,8 +1831,8 @@ function _sg_maxwellian_flr(g::FourierGrid{3,T}, owners, B, input) where {T}
         end
         kperp_squared = kx_squared[ix] + ky_squared[jy]
         symbol[i, j] = sum(
-            amplitude * _sg_maxwellian_complement(kperp_squared * radius_squared)
-            for (amplitude, radius_squared) in species
+            amplitude * _sg_maxwellian_complement(kperp_squared * radius_squared) for
+            (amplitude, radius_squared) in species
         )
     end
     return _SlabMaxwellianFLR{T}(temperatures, symbol)
@@ -2712,8 +2717,8 @@ function slab_gyrokinetic_diagnostics(st::SlabGyrokineticPIC{T}, populations = s
                 ),
             )
         elseif em !== nothing &&
-           pair !== nothing &&
-           (em.zero_larmor || pair.report[] isa _SlabWeightedParallelPairReport)
+               pair !== nothing &&
+               (em.zero_larmor || pair.report[] isa _SlabWeightedParallelPairReport)
             energy = em.energy[]::_SlabEMEnergy
             collision_rounding = pair.report[].kinetic_rounding
             source =

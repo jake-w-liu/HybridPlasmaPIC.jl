@@ -575,9 +575,8 @@ function _sg_em_pair_checkpoint_arrays(st::SlabGyrokineticPIC{T}, pair, s) where
                         all(isfinite, saved.canonical[k]),
                 eachindex(st._counts),
             ) &&
-            saved.rng isa Random.Xoshiro || throw(
-            ArgumentError("parallel ring pair checkpoint lacks its canonical source rows"),
-        )
+            saved.rng isa Random.Xoshiro ||
+            throw(ArgumentError("parallel ring pair checkpoint lacks its canonical source rows"))
         _validate_collisional_rng_pair(saved.rng, opening.rng, "fixed-ring pair restart")
         _validate_collisional_rng_pair(saved.rng, pair.rng, "fixed-ring pair restart")
         _validate_collisional_rng_pair(saved.rng, pair.trial_rng, "fixed-ring pair restart")
@@ -651,7 +650,8 @@ function _sg_em_parallel_pair_replay!(
         all(
             k -> isequal(getfield(pair.trial_rng, k), getfield(s.pair_rng, k)),
             fieldnames(Random.Xoshiro),
-        ) || throw(ArgumentError("parallel ring pair canonical endpoints or RNG differ from replay"))
+        ) ||
+        throw(ArgumentError("parallel ring pair canonical endpoints or RNG differ from replay"))
     return nothing
 end
 

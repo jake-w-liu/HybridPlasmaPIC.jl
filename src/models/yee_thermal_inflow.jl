@@ -329,9 +329,7 @@ function _ye_validate_inflow_source(
             all(
                 name -> isequal(getfield(saved, name), getfield(row, name)),
                 fieldnames(typeof(row)),
-            ) || throw(
-                ArgumentError("inflow opening sample differs from deterministic replay"),
-            )
+            ) || throw(ArgumentError("inflow opening sample differs from deterministic replay"))
         end
     end
     return nothing

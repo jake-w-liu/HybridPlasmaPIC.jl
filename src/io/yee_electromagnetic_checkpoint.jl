@@ -105,11 +105,7 @@ function _ye_checkpoint_boundary_policies(st)
     end
     if st._capture === nothing
         event = st.relativistic ? :strict_subluminal_interior_drift : :strict_event_free
-        return (
-            :isolated_left_derived_right,
-            :original_source_path_exact_rounded,
-            event,
-        )
+        return (:isolated_left_derived_right, :original_source_path_exact_rounded, event)
     end
     if st._drift_contact === nothing
         return (

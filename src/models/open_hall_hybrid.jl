@@ -403,8 +403,7 @@ _open_hall_has_relaxing_bath(::Nothing) = false
 _open_hall_has_relaxing_bath(bath::_OpenHallElectronBath) =
     any(_open_hall_relaxing_bath, bath.faces)
 _open_hall_has_finite_bath(::Nothing) = false
-_open_hall_has_finite_bath(bath::_OpenHallElectronBath) =
-    any(_open_hall_finite_bath, bath.faces)
+_open_hall_has_finite_bath(bath::_OpenHallElectronBath) = any(_open_hall_finite_bath, bath.faces)
 _open_hall_has_timed_heat(::Nothing) = false
 _open_hall_has_timed_heat(bath::_OpenHallElectronBath) = any(_open_hall_timed_heat, bath.faces)
 _open_hall_has_robin_heat(::Nothing) = false
@@ -498,7 +497,8 @@ function _open_hall_bath_face(
         return (outward_flux = stored,)
     end
     finite = spec isa NamedTuple && haskey(spec, :heat_capacity)
-    finite && !allow_finite &&
+    finite &&
+        !allow_finite &&
         throw(ArgumentError("finite heat capacity requires the serial OpenHallHybrid"))
     spec isa NamedTuple &&
         length(spec) == 2 + finite &&
@@ -512,8 +512,9 @@ function _open_hall_bath_face(
     κ isa Real && isfinite(κ) && κ >= 0 ||
         throw(ArgumentError("open Hall bath requires finite nonnegative conductance"))
     coefficient = _require_finite_nonnegative_real("open Hall bath conductance", κ, T)
-    temperature = finite ? _open_hall_bath_parameter(T, "initial temperature", θ) :
-                  _open_hall_bath_temperature(T, θ)
+    temperature =
+        finite ? _open_hall_bath_parameter(T, "initial temperature", θ) :
+        _open_hall_bath_temperature(T, θ)
     capacity = finite ? _open_hall_bath_parameter(T, "heat capacity", spec.heat_capacity) : nothing
     iszero(κ) && return nothing
     coefficient > 0 ||
@@ -1242,7 +1243,8 @@ function _open_hall_configuration(
     return merge(
         config,
         (
-            report_policy = thermal.thermostat !== nothing ? :exact_open_enthalpy_volumetric_heat_v1 :
+            report_policy = thermal.thermostat !== nothing ?
+                            :exact_open_enthalpy_volumetric_heat_v1 :
                             thermal.bath === nothing ? :exact_open_enthalpy_signed_work_v1 :
                             _open_hall_has_prescribed_heat(thermal.bath) ?
                             :exact_open_enthalpy_boundary_heat_v1 :
@@ -2531,7 +2533,9 @@ function _open_hall_validate_thermal_history(
                 _open_hall_thermostat_cumulative(thermostat_history),
             )
         cumulative.energy_residual == (residual, residual) || throw(
-            ArgumentError("open Hall cumulative energy residual disagrees with its thermal channels"),
+            ArgumentError(
+                "open Hall cumulative energy residual disagrees with its thermal channels",
+            ),
         )
     end
     if step == 0
@@ -2560,9 +2564,7 @@ function _open_hall_validate_thermal_history(
                 report.event_energy +
                 history.last.delta_energy
             report.energy_change == (change, change) || throw(
-                ArgumentError(
-                    "open Hall thermal report energy differs from its physical channels",
-                ),
+                ArgumentError("open Hall thermal report energy differs from its physical channels"),
             )
         end
         if step == 1
@@ -2893,8 +2895,10 @@ end
 
 function _open_hall_heat_rowsum(st::OpenHallHybrid{D}, work, bath) where {D}
     thermostat = _open_hall_thermostat(st)
-    work === nothing && thermostat === nothing &&
-        !_open_hall_has_robin_heat(bath) && return zero(_OpenHallQ)
+    work === nothing &&
+        thermostat === nothing &&
+        !_open_hall_has_robin_heat(bath) &&
+        return zero(_OpenHallQ)
     op, density = st.op, st.fields.n
     Q = _exact_rational
     normal, transverse = _open_hall_heat_loss_coefficients(op, work)
@@ -3347,10 +3351,10 @@ function _open_hall_pressure_rate!(
         bath = bath_receipt,
         thermostat = thermostat === nothing ? nothing :
                      _OpenHallThermostatLedger(
-                         thermostat_heat,
-                         thermostat_cool,
-                         thermostat_represented,
-                     ),
+            thermostat_heat,
+            thermostat_cool,
+            thermostat_represented,
+        ),
     )
 end
 
@@ -3520,24 +3524,27 @@ function _open_hall_rk4!(
     before = _open_hall_magnetic(w.raw, op)
     _open_hall_project_field!(st, w.stage, w.raw)
     stage_energy += _open_hall_magnetic(w.stage, op) - before
-    bath_second = bath_opening === nothing ? nothing :
-                  _open_hall_advance_bath(bath_opening, p1.thermal.bath, half_duration)
+    bath_second =
+        bath_opening === nothing ? nothing :
+        _open_hall_advance_bath(bath_opening, p1.thermal.bath, half_duration)
     p2 = _open_hall_rate!(st, k[2], w.stage, n, ui, stage_pressure, rates[2], midpoint, bath_second)
     _open_hall_affine!(w.raw, input, h, 2, (k[2],), (1,))
     _open_hall_pressure_affine!(pstage, pressure_in, h, 2, (rates[2],), (1,))
     before = _open_hall_magnetic(w.raw, op)
     _open_hall_project_field!(st, w.stage, w.raw)
     stage_energy += _open_hall_magnetic(w.stage, op) - before
-    bath_third = bath_opening === nothing ? nothing :
-                 _open_hall_advance_bath(bath_opening, p2.thermal.bath, half_duration)
+    bath_third =
+        bath_opening === nothing ? nothing :
+        _open_hall_advance_bath(bath_opening, p2.thermal.bath, half_duration)
     p3 = _open_hall_rate!(st, k[3], w.stage, n, ui, stage_pressure, rates[3], midpoint, bath_third)
     _open_hall_affine!(w.raw, input, h, 1, (k[3],), (1,))
     _open_hall_pressure_affine!(pstage, pressure_in, h, 1, (rates[3],), (1,))
     before = _open_hall_magnetic(w.raw, op)
     _open_hall_project_field!(st, w.stage, w.raw)
     stage_energy += _open_hall_magnetic(w.stage, op) - before
-    bath_fourth = bath_opening === nothing ? nothing :
-                  _open_hall_advance_bath(bath_opening, p3.thermal.bath, duration)
+    bath_fourth =
+        bath_opening === nothing ? nothing :
+        _open_hall_advance_bath(bath_opening, p3.thermal.bath, duration)
     p4 = _open_hall_rate!(st, k[4], w.stage, n, ui, stage_pressure, rates[4], finish, bath_fourth)
     _open_hall_affine!(w.raw, input, h, 6, k, (1, 2, 2, 1))
     if planar
@@ -3579,8 +3586,9 @@ function _open_hall_rk4!(
         pressure_in === nothing ? nothing :
         _open_hall_bath_integral(map(p -> p.bath, thermal_powers), coefficients)
     bath_energy = _open_hall_advance_bath(bath_opening, bath, 1)
-    thermostat = pressure_in === nothing ? nothing :
-                 _open_hall_thermostat_integral(map(p -> p.thermostat, thermal_powers), coefficients)
+    thermostat =
+        pressure_in === nothing ? nothing :
+        _open_hall_thermostat_integral(map(p -> p.thermostat, thermal_powers), coefficients)
     heat = _open_hall_thermal_integral(
         st,
         pressure_in,
@@ -3763,8 +3771,9 @@ function _open_hall_replay_planar_pressure(
         end
         difference, limit =
             _open_hall_pressure_gate(st.thermal, accepted, coarse.pressure, fine.pressure)
-        difference <= limit ||
-            throw(ArgumentError("open Hall checkpoint donor replay failed pressure discrepancy gate"))
+        difference <= limit || throw(
+            ArgumentError("open Hall checkpoint donor replay failed pressure discrepancy gate"),
+        )
         if difference >= error
             error, tolerance = difference, limit
         end
@@ -4087,8 +4096,9 @@ function init!(st::OpenHallHybrid{D,T}, species = st.owners) where {D,T}
         _open_hall_validate_bath_history(bath, bath_history, 0)
         thermostat = _open_hall_thermostat(st)
         empty_thermostat = _OpenHallThermostatLedger()
-        thermostat_history = thermostat === nothing ? nothing :
-                             _OpenHallThermostatHistory(empty_thermostat, empty_thermostat)
+        thermostat_history =
+            thermostat === nothing ? nothing :
+            _OpenHallThermostatHistory(empty_thermostat, empty_thermostat)
         _open_hall_validate_thermostat_history(thermostat, thermostat_history, 0)
         history = nothing
         if st.thermal !== nothing

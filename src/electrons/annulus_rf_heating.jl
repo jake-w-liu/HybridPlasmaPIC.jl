@@ -142,7 +142,8 @@ function _tah_rf_config(heat::_AnnulusRFFeedback)
     envelope === nothing ||
         (config = merge(config, (envelope = (times = envelope.times, gains = envelope.gains),)))
     limit = heat.exposure_limit
-    return limit === nothing ? config : merge(config, (launch_energy = limit * heat.electron_power,))
+    return limit === nothing ? config :
+           merge(config, (launch_energy = limit * heat.electron_power,))
 end
 
 function _tah_rf_integrated_power(mesh, density)
@@ -273,7 +274,8 @@ function _tah_rf_feedback_validate(st, phase, time, count, h, elapsed, opening)
     launched_energy = heat.electron_power * _tah_rf_delivered_exposure(heat, time, elapsed)
     all(q -> _sce_q_finite(q) && q >= 0, (phase.power..., phase.opening..., phase.total...)) &&
         exposure >= 0 &&
-        phase.total == map((before, power) -> before + exposure * power, phase.opening, phase.power) &&
+        phase.total ==
+        map((before, power) -> before + exposure * power, phase.opening, phase.power) &&
         sum(phase.total) == launched_energy &&
         (count > 1 || all(iszero, phase.opening)) ||
         throw(ArgumentError("annular RF feedback energy partition differs from its launch"))
@@ -287,7 +289,8 @@ function _tah_rf_feedback_validate(st, phase, time, count, h, elapsed, opening)
         sum(phase.power) == heat.electron_power ||
         throw(ArgumentError("annular RF feedback samples or gain-one power differ"))
     density = phase.density
-    density !== nothing && size(density) == (st.mesh.n[1], st.mesh.n[2]) &&
+    density !== nothing &&
+        size(density) == (st.mesh.n[1], st.mesh.n[2]) &&
         all(q -> _sce_q_finite(q) && q >= 0, density) &&
         _tah_rf_integrated_power(st.mesh, density) == phase.power[1] ||
         throw(ArgumentError("annular RF feedback profile lost absorbed power"))
@@ -295,13 +298,16 @@ function _tah_rf_feedback_validate(st, phase, time, count, h, elapsed, opening)
 end
 
 function _tah_rf_step_control(st, time, h, elapsed, opening)
-    _tah_rf_feedback(st) ||
-        return (_tah_rf_step_gain(st, time, h, elapsed), nothing)
+    _tah_rf_feedback(st) || return (_tah_rf_step_gain(st, time, h, elapsed), nothing)
     previous = st.rf_feedback.total
     exposure = _tah_rf_interval_exposure(st.rf_heating, time, h, elapsed, opening)
     if iszero(exposure)
         inactive = _TAHRFFeedbackPhase(
-            NTuple{2,Float64}[], nothing, _tah_rf_zero_partition(), previous, previous,
+            NTuple{2,Float64}[],
+            nothing,
+            _tah_rf_zero_partition(),
+            previous,
+            previous,
         )
         return nothing, inactive
     end

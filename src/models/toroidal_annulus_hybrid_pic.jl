@@ -255,8 +255,9 @@ function _tah_configuration(st)
     end
     if _tah_shifted(m)
         radial = _tah_radially_shifted(m)
-        geometry = radial ? :radially_shifted_annulus_normalized_turns_sigma_minus_one :
-                   :vertically_shifted_annulus_normalized_turns_sigma_minus_one
+        geometry =
+            radial ? :radially_shifted_annulus_normalized_turns_sigma_minus_one :
+            :vertically_shifted_annulus_normalized_turns_sigma_minus_one
         metric = if radial
             :radial_shell_displacement_full_gram_v1
         elseif iszero(m.vertical_shift)
@@ -269,8 +270,8 @@ function _tah_configuration(st)
             (
                 geometry = geometry,
                 metric = metric,
-                boundary = _tah_orthogonal(m) ?
-                           config.boundary : :normal_e_projection_incoming_pressure_sat_v1,
+                boundary = _tah_orthogonal(m) ? config.boundary :
+                           :normal_e_projection_incoming_pressure_sat_v1,
                 elongation = m.elongation,
                 Z0 = m.Z0,
                 vertical_shift = m.vertical_shift,
@@ -573,8 +574,9 @@ end
 function _tah_reservoir_face(value, dims, ::Type{T}) where {T}
     value isa Real && return _tah_reservoir_pressure(value, T)
     value isa NamedTuple && return _tah_pressure_bath(value, T)
-    value isa AbstractMatrix ||
-        throw(ArgumentError("annular pressure reservoir requires a scalar, face matrix or finite bath"))
+    value isa AbstractMatrix || throw(
+        ArgumentError("annular pressure reservoir requires a scalar, face matrix or finite bath"),
+    )
     size(value) == dims || throw(
         DimensionMismatch("annular pressure reservoir matrix must match the transverse nodes"),
     )
@@ -798,7 +800,11 @@ function _tah_copy!(destination, species, beta, pe)
 end
 
 function _tah_rhs!(
-    rate, st::ToroidalAnnulusHybridPIC{T}, stage, h::T, rf_gain,
+    rate,
+    st::ToroidalAnnulusHybridPIC{T},
+    stage,
+    h::T,
+    rf_gain,
     bath_energy = _tah_bath_energy(st.pressure_bath),
 ) where {T}
     data = _tah_prepare_fields!(st, stage, rate, h, rf_gain, bath_energy)
@@ -963,7 +969,16 @@ function _tah_integral(stages, h, value)
     ) / 6
 end
 
-function _tah_step_report(time, count, h, before, after, stages, endpoint, ion_work = zero(_CompositeQ))
+function _tah_step_report(
+    time,
+    count,
+    h,
+    before,
+    after,
+    stages,
+    endpoint,
+    ion_work = zero(_CompositeQ),
+)
     outward = _tah_integral(stages, h, r -> sum(r.poynting) + sum(r.enthalpy))
     controller =
         _tah_integral(stages, h, r -> sum(r.electric_controller) + sum(r.thermal_controller))
@@ -987,7 +1002,11 @@ function _tah_step_report(time, count, h, before, after, stages, endpoint, ion_w
 end
 
 function _tah_step_valid(
-    report::ToroidalAnnulusStepReport, time, count, h, ion_work = zero(_CompositeQ),
+    report::ToroidalAnnulusStepReport,
+    time,
+    count,
+    h,
+    ion_work = zero(_CompositeQ),
 )
     isequal(report.time, time) &&
         report.step == count &&
@@ -1013,8 +1032,8 @@ function _tah_step_valid(
         name -> getfield(report, name) == getfield(expected, name),
         (:outward_work, :controller_work, :stage_defect, :rk_defect),
     ) &&
-        sum(report.after) - sum(report.before) + report.outward_work - report.controller_work - ion_work ==
-        report.stage_defect + report.rk_defect ||
+        sum(report.after) - sum(report.before) + report.outward_work - report.controller_work -
+        ion_work == report.stage_defect + report.rk_defect ||
         throw(ArgumentError("annular complete step energy ledger is inconsistent"))
     return nothing
 end
@@ -1062,7 +1081,7 @@ function _tah_phase(
         throw(ArgumentError("annular synchronous phase/accounting is invalid"))
     _tah_ion_rf_validate(st, ion_rf_phase, time, count, h)
     energy - initial + outward - controller - _tah_material_energy(material_history) -
-        _tah_ion_rf_stored(ion_rf_phase) == defect + rk ||
+    _tah_ion_rf_stored(ion_rf_phase) == defect + rk ||
         throw(ArgumentError("annular synchronous energy ledger is inconsistent"))
     _tah_rf_phase(st, time, count, h, rf_elapsed, rf_opening)
     _tah_rf_feedback_validate(st, rf_feedback, time, count, h, rf_elapsed, rf_opening)
@@ -1322,11 +1341,23 @@ function step!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector, dt::Rea
         _tah_wrap!(w.endpoint)
         ion_rf_phase = _tah_ion_rf_step!(st, w.endpoint, time, h)
         endpoint = _tah_rhs!(
-            w.endpoint_rate, st, w.endpoint, h, _tah_rf_instant_gain(st, time, rf_elapsed), bath_end,
+            w.endpoint_rate,
+            st,
+            w.endpoint,
+            h,
+            _tah_rf_instant_gain(st, time, rf_elapsed),
+            bath_end,
         )
         after = _tah_reservoirs(st, w.endpoint.species, w.endpoint.beta, w.endpoint.pe)
         report = _tah_step_report(
-            time, count, h, before, after, stages, endpoint, _tah_ion_rf_last_stored(ion_rf_phase),
+            time,
+            count,
+            h,
+            before,
+            after,
+            stages,
+            endpoint,
+            _tah_ion_rf_last_stored(ion_rf_phase),
         )
         outward, controller =
             st.outward_work + report.outward_work, st.controller_work + report.controller_work

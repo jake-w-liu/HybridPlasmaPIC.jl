@@ -325,7 +325,11 @@ function _tah_validate_checkpoint_locked(saved, st::ToroidalAnnulusHybridPIC{T})
     )
     _tah_refresh(saved.fields, st.work.fields, st.refresh_rtol)
     _tah_endpoint_receipt(
-        saved.last_endpoint, refreshed, saved.fields, st, _tah_bath_energy(pressure_bath),
+        saved.last_endpoint,
+        refreshed,
+        saved.fields,
+        st,
+        _tah_bath_energy(pressure_bath),
     )
     return stage
 end

@@ -40,7 +40,8 @@ end
 function _cyv_layer_host_factors(cfg)
     layer = _cyv_layer_config(cfg)
     grid = _CH.YeeGrid(cfg.n, cfg.L; boundaries = (:pec,))
-    rates = only(_CH._yee_layer_axis_cache(grid, cfg.dt, layer.cells, layer.peak_rate, layer.profile))
+    rates =
+        only(_CH._yee_layer_axis_cache(grid, cfg.dt, layer.cells, layer.peak_rate, layer.profile))
     Q = _CH._exact_rational
     pairs = map(rates) do table
         represented = Vector{Float64}(undef, length(table))
@@ -249,8 +250,12 @@ function _cyv_layer_energies(st, fields)
     bound = _cyv_bin_headroom(nodes)
     fill!(layer.bins, Int64(0))
     _ch_launch!(
-        st, "conductive layer energy receipt", _cyv_layer_tally!, nodes,
-        layer.bins, map(_cyv_arrays, fields),
+        st,
+        "conductive layer energy receipt",
+        _cyv_layer_tally!,
+        nodes,
+        layer.bins,
+        map(_cyv_arrays, fields),
     )
     copyto!(layer.receipt, layer.bins)
     Q = _CH._exact_rational
@@ -294,8 +299,13 @@ end
 
 function _cyv_layer_half!(st, out, source)
     _ch_launch!(
-        st, "conductive Cayley half step", _cyv_layer_damping!, _cyv_nodes(st.configuration),
-        _cyv_arrays(out), _cyv_arrays(source), st.layer.factors,
+        st,
+        "conductive Cayley half step",
+        _cyv_layer_damping!,
+        _cyv_nodes(st.configuration),
+        _cyv_arrays(out),
+        _cyv_arrays(source),
+        st.layer.factors,
     )
     return nothing
 end

@@ -218,8 +218,9 @@ function LinearAlgebra.mul!(
         input = reshape(view(src, component(4)), g.n)
         magnitude = maximum(abs, input)
         isfinite(magnitude) || throw(_implicit_hybrid_failure(st, :hall_preconditioner_input))
-        unchanged = N.pressure_includes_conduction ?
-                    all(==(first(input)), input) : _implicit_hybrid_hall_odd_null(input, g.n)
+        unchanged =
+            N.pressure_includes_conduction ? all(==(first(input)), input) :
+            _implicit_hybrid_hall_odd_null(input, g.n)
         if !unchanged
             scale = _implicit_hybrid_preconditioner_scale(st, (input,), magnitude, T(2))
             hat = work.spectra[1]
@@ -341,7 +342,7 @@ function LinearAlgebra.mul!(
             row = base + 3 * (k - 1) * n + p
             previous = row - 3n
             x, y, z = out[previous], out[previous+n], out[previous+2n]
-            R = inverse.rotations[chain_base + (k - 2) * n + p]
+            R = inverse.rotations[chain_base+(k-2)*n+p]
             out[row] = _implicit_hybrid_chain_row(st, out[row], R[1], R[2], R[3], x, y, z)
             out[row+n] = _implicit_hybrid_chain_row(st, out[row+n], R[4], R[5], R[6], x, y, z)
             out[row+2n] = _implicit_hybrid_chain_row(st, out[row+2n], R[7], R[8], R[9], x, y, z)

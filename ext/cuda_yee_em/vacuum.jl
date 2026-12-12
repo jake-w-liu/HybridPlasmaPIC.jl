@@ -176,8 +176,7 @@ function _cyv_pec_values!(status, E, B, nodes)
         wall = i == 1 || i == nodes
         @inbounds for c = 1:2
             value = E[c][i]
-            _ch_supported(value) && (!wall || _ch_zero(value)) ||
-                _ch_flag!(status, 2, i, c)
+            _ch_supported(value) && (!wall || _ch_zero(value)) || _ch_flag!(status, 2, i, c)
             if i < nodes
                 _ch_supported(B[c][i]) || _ch_flag!(status, 2, i, c + 2)
             end
@@ -189,8 +188,12 @@ end
 function _cyv_field_values(st, fields)
     if _cyv_pec(st.configuration)
         return _ch_launch!(
-            st, "PEC Yee vacuum fields", _cyv_pec_values!,
-            _cyv_nodes(st.configuration), fields.E, fields.B,
+            st,
+            "PEC Yee vacuum fields",
+            _cyv_pec_values!,
+            _cyv_nodes(st.configuration),
+            fields.E,
+            fields.B,
         )
     end
     return _ch_launch!(

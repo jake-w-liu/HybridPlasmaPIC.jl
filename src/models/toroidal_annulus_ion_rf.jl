@@ -187,7 +187,13 @@ function _tah_ion_rf_empty_receiver(mesh::ToroidalAnnulusGrid{T}) where {T}
     pending = zeros(_CompositeQ, mesh.n)
     work = _tah_ion_rf_zero_work()
     return _TAHIonRFPhase{T}(
-        zero(_CompositeQ), zero(T), copy(pending), pending, nothing, work, work,
+        zero(_CompositeQ),
+        zero(T),
+        copy(pending),
+        pending,
+        nothing,
+        work,
+        work,
     )
 end
 
@@ -378,7 +384,9 @@ function _tah_ion_rf_apply!(population, mesh, node_power, pending, exposure)
         length(slots) >= 2 || continue
         site = _tah_ion_rf_deposit!(population, slots, available[i], mass, before)
         work = _TAHIonRFWork(
-            work.ideal + site.ideal, work.stored + site.stored, map(+, work.momentum, site.momentum),
+            work.ideal + site.ideal,
+            work.stored + site.stored,
+            map(+, work.momentum, site.momentum),
         )
         iszero(site.ideal) || (available[i] = zero(_CompositeQ))
     end
@@ -475,8 +483,10 @@ function _tah_ion_rf_validate_receiver(st, phase, population, opening_mapped, ma
             throw(ArgumentError("invalid annular ion RF pending grid"))
     end
     for work in (phase.opening_work, phase.last_work)
-        _sce_q_finite(work.ideal) && work.ideal >= 0 &&
-            _sce_q_finite(work.stored) && work.stored >= 0 &&
+        _sce_q_finite(work.ideal) &&
+            work.ideal >= 0 &&
+            _sce_q_finite(work.stored) &&
+            work.stored >= 0 &&
             all(_sce_q_finite, work.momentum) &&
             iszero(work.ideal) == iszero(work.stored) &&
             (!iszero(work.ideal) || all(iszero, work.momentum)) ||

@@ -686,7 +686,11 @@ function IonizingElectrostaticPIC(
         ) ||
         throw(ArgumentError("a Maxwellian ionization bath requires its own reaction source"))
     thermal_bath = _ionizing_es_maxwell_setup(
-        T, neutral_thermal_energy, neutral, neutral_feed, neutral_exhaust,
+        T,
+        neutral_thermal_energy,
+        neutral,
+        neutral_feed,
+        neutral_exhaust,
     )
     impact = _ionizing_es_impact_setup(T, impact_recoil, drift, factors)
     _validate_collisional_rng(rng)
@@ -920,10 +924,14 @@ function _ionizing_es_boundary(st::IonizingElectrostaticPIC)
             )
         end
         if bath.exhaust !== nothing
-            previous =
-                _ionizing_es_maxwell_validate_exhaust(bath.last_exhaust, bath.total_exhaust, st.step)
+            previous = _ionizing_es_maxwell_validate_exhaust(
+                bath.last_exhaust,
+                bath.total_exhaust,
+                st.step,
+            )
             stock = _ionizing_es_maxwell_state(st, bath, bath.total_debit, st.time, previous)
-            expected = _ionizing_es_maxwell_removed(bath.exhaust, bath.previous_time, st.time, stock)
+            expected =
+                _ionizing_es_maxwell_removed(bath.exhaust, bath.previous_time, st.time, stock)
             expected == bath.last_exhaust ||
                 throw(ArgumentError("Maxwellian exhaust differs from its accepted bath interval"))
         end
@@ -1679,12 +1687,15 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
                 bath_recent isa _IonizingESMaxwellDebit &&
                 (maxwell_before !== nothing) == active ||
                 throw(ArgumentError("Maxwellian ionization candidate differs from its births"))
-            bath_total = iszero(last.events) ? thermal_bath.total_debit :
-                         _ionizing_es_maxwell_combine(+, thermal_bath.total_debit, bath_recent)
+            bath_total =
+                iszero(last.events) ? thermal_bath.total_debit :
+                _ionizing_es_maxwell_combine(+, thermal_bath.total_debit, bath_recent)
             last_exhaust, total_exhaust = if thermal_bath.exhaust !== nothing
                 stock = _ionizing_es_maxwell_state(st, thermal_bath, bath_total, time)
-                removed = _ionizing_es_maxwell_removed(thermal_bath.exhaust, st.time, time, stock)
-                cumulative = _ionizing_es_maxwell_combine(+, thermal_bath.total_exhaust, removed)
+                removed =
+                    _ionizing_es_maxwell_removed(thermal_bath.exhaust, st.time, time, stock)
+                cumulative =
+                    _ionizing_es_maxwell_combine(+, thermal_bath.total_exhaust, removed)
                 _ionizing_es_maxwell_validate_exhaust(removed, cumulative, step)
                 state = _ionizing_es_maxwell_state(st, thermal_bath, bath_total, time, cumulative)
                 iszero(state.mass) || _ionizing_es_maxwell_parameters(T, state)

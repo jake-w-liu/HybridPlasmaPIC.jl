@@ -88,7 +88,11 @@ function toroidal_annulus_diagnostics(
         if _tah_shifted(mesh)
             geometry = merge(
                 geometry,
-                (; elongation = mesh.elongation, Z0 = mesh.Z0, vertical_shift = mesh.vertical_shift),
+                (;
+                    elongation = mesh.elongation,
+                    Z0 = mesh.Z0,
+                    vertical_shift = mesh.vertical_shift,
+                ),
             )
         end
         if _tah_radially_shifted(mesh)
@@ -133,7 +137,8 @@ function toroidal_annulus_diagnostics(
             cumulative_stage_defect = deepcopy(st.stage_defect),
             cumulative_rk_defect = deepcopy(st.rk_defect),
             accounting_defect = energy - st.initial_energy + st.outward_work - st.controller_work - _tah_material_energy(material) -
-                                _tah_ion_rf_stored(st.ion_rf_phase) - st.stage_defect - st.rk_defect,
+                                _tah_ion_rf_stored(st.ion_rf_phase) - st.stage_defect -
+                                st.rk_defect,
             physical_volume = volume,
             represented_nominal_volume = nominal,
             quadrature_volume_defect = volume - nominal,
@@ -157,7 +162,9 @@ function toroidal_annulus_diagnostics(
                     2,
                 ),
             ),
-            pressure_reservoir = deepcopy(map(_tah_pressure_reservoir_config, st.pressure_reservoir)),
+            pressure_reservoir = deepcopy(
+                map(_tah_pressure_reservoir_config, st.pressure_reservoir),
+            ),
             normal_flux_data = deepcopy(st._normal_flux),
             last_report = deepcopy(st.last_report),
             last_endpoint = deepcopy(st.last_endpoint),
@@ -263,9 +270,10 @@ function _tah_pressure_bath_diagnostics(st, plasma_energy, material)
     combined_energy = plasma_energy + sum(phase.energy)
     combined_initial = st.initial_energy + sum(initial)
     external_controller = st.controller_work - sum(cumulative)
-    defect = combined_energy - combined_initial + st.outward_work - external_controller -
-             _tah_material_energy(material) - _tah_ion_rf_stored(st.ion_rf_phase) -
-             st.stage_defect - st.rk_defect
+    defect =
+        combined_energy - combined_initial + st.outward_work - external_controller -
+        _tah_material_energy(material) - _tah_ion_rf_stored(st.ion_rf_phase) - st.stage_defect -
+        st.rk_defect
     return (
         initial_energy = initial,
         remaining_energy = phase.energy,

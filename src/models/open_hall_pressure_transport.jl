@@ -223,8 +223,9 @@ function open_hall_pressure_transport(
     _mixed_array(pressure, op, "open Hall donor pressure"; finite = true)
     all(>=(zero(T)), pressure) ||
         throw(ArgumentError("open Hall donor pressure must be nonnegative"))
-    electron_velocity isa NTuple{3,Array{T,D}} ||
-        throw(ArgumentError("open Hall donor transport requires three grid-precision velocity arrays"))
+    electron_velocity isa NTuple{3,Array{T,D}} || throw(
+        ArgumentError("open Hall donor transport requires three grid-precision velocity arrays"),
+    )
     for component in electron_velocity
         _mixed_array(component, op, "open Hall donor electron velocity"; finite = true)
     end
@@ -238,15 +239,18 @@ function open_hall_pressure_transport(
     Q = _exact_rational
     gamma_minus_one = Q(gamma) - 1
     inflow = map(electron_inflow_pressure) do value
-        isfinite(value) && value >= 0 ||
-            throw(ArgumentError("open Hall donor inlet pressures must be finite and nonnegative"))
+        isfinite(value) && value >= 0 || throw(
+            ArgumentError("open Hall donor inlet pressures must be finite and nonnegative"),
+        )
         stored = _require_finite_nonnegative_real("electron inlet pressure", value, T)
-        iszero(stored) && !iszero(value) &&
+        iszero(stored) &&
+            !iszero(value) &&
             throw(ArgumentError("open Hall donor inlet pressure disappears at grid precision"))
         Q(stored) / gamma_minus_one
     end
     h = _validated_nonnegative_dt(T, dt; name = "open Hall donor pressure transport")
-    iszero(h) && !iszero(dt) &&
+    iszero(h) &&
+        !iszero(dt) &&
         throw(ArgumentError("open Hall donor transport duration disappears at grid precision"))
     if iszero(h)
         initial = _open_hall_electron_internal(op, gamma, pressure)

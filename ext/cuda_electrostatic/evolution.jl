@@ -65,8 +65,9 @@ function _ces_allocate_motion(configuration, counts)
     collision = _ces_coulomb(configuration)
     return map(eachindex(counts)) do s
         n = counts[s]
-        bath = _ces_bath_active(settings, s) ?
-               _CUDAESBathMotion((_ch_float(n), _ch_float(n)), _CESBathBuffer(undef, n)) : nothing
+        bath =
+            _ces_bath_active(settings, s) ?
+            _CUDAESBathMotion((_ch_float(n), _ch_float(n)), _CESBathBuffer(undef, n)) : nothing
         coulomb = _ces_coulomb_motion(collision, s, n, only(configuration.n))
         _CUDAESMotion(_ch_float(n), _ch_float(n), bath, coulomb)
     end
@@ -88,8 +89,9 @@ function _ces_motion_publication(ps, staged)
     end
     transverse = staged.bath === nothing ? (ps.v[2], ps.v[3]) : staged.bath.transverse
     binding = (staged.x, staged.vx, transverse..., ps.weight, ps.id, ps.tag)
-    bath = staged.bath === nothing ?
-           nothing : _CUDAESBathMotion((ps.v[2], ps.v[3]), staged.bath.transfer)
+    bath =
+        staged.bath === nothing ? nothing :
+        _CUDAESBathMotion((ps.v[2], ps.v[3]), staged.bath.transfer)
     return binding, _CUDAESMotion(ps.x[1], ps.v[1], bath, nothing)
 end
 
@@ -206,8 +208,11 @@ function _CH.cuda_electrostatic_stepper(
         throw(ArgumentError("CUDA electrostatic requires nearest rounding and gradual underflow"))
     owners = _ch_populations(species)
     kicks = [_ces_kick_factor(ps.q, ps.m, h) for ps in owners]
-    velocity_bath === nothing || coulomb === nothing ||
-        throw(ArgumentError("select either a CUDA electrostatic velocity bath or Coulomb scattering"))
+    velocity_bath === nothing ||
+        coulomb === nothing ||
+        throw(
+            ArgumentError("select either a CUDA electrostatic velocity bath or Coulomb scattering"),
+        )
     bath = _ces_bath_configuration(velocity_bath, h, owners)
     collision = _ces_coulomb_configuration(coulomb, h, owners)
     counts = Int[length(ps.weight) for ps in owners]
@@ -326,8 +331,9 @@ function _ces_storage(st, species; bound = true)
         _ces_bath_active(settings, s) == (st.motion[s].bath !== nothing) ||
             throw(ArgumentError("CUDA electrostatic bath workspace differs from its configuration"))
         work = st.motion[s].coulomb
-        _ces_coulomb_active(collision, s) == (work !== nothing) ||
-            throw(ArgumentError("CUDA electrostatic Coulomb workspace differs from its configuration"))
+        _ces_coulomb_active(collision, s) == (work !== nothing) || throw(
+            ArgumentError("CUDA electrostatic Coulomb workspace differs from its configuration"),
+        )
         for a in _ces_motion_rows(st.motion[s])
             _ch_leaf(a, bound ? np : length(a), st.context, st.device)
         end
@@ -525,8 +531,9 @@ function _CH.step!(
             _ch_zero(h) && return nothing
             time, step = _CH._validated_step_clock(st.time, st.step, h)
             time > st.time || throw(ArgumentError("CUDA electrostatic time must advance"))
-            bath_step = st.bath === nothing ? nothing :
-                        _CH._counter_cell_word("CUDA electrostatic bath step", step, 1)
+            bath_step =
+                st.bath === nothing ? nothing :
+                _CH._counter_cell_word("CUDA electrostatic bath step", step, 1)
             coulomb_step =
                 st.coulomb === nothing ? nothing :
                 _CH._counter_cell_word("CUDA electrostatic Coulomb step", step, 1)
@@ -576,7 +583,17 @@ function _CH.step!(
             end
             counts = st.counts
             CUDA.synchronize(st.stream)
-            (; fields = st.candidate, motion, counts, binding, time, step, last_dt = h, bath, coulomb)
+            (;
+                fields = st.candidate,
+                motion,
+                counts,
+                binding,
+                time,
+                step,
+                last_dt = h,
+                bath,
+                coulomb,
+            )
         end
         prepared === nothing && return st
         return _ces_commit!(st, prepared)

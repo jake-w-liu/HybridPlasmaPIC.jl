@@ -9,11 +9,8 @@ const _IonizingESMaxwellDebit =
 
 const _IonizingESMaxwellWitness{T} = @NamedTuple{primary_id::UInt64, incoming::NTuple{3,T}}
 
-const _IonizingESMaxwellFeed{T,R} = @NamedTuple{
-    rate::R,
-    velocity::NTuple{3,T},
-    thermal_energy_per_neutral::_IonizingESQ,
-}
+const _IonizingESMaxwellFeed{T,R} =
+    @NamedTuple{rate::R, velocity::NTuple{3,T}, thermal_energy_per_neutral::_IonizingESQ}
 const _IonizingESConstantFeed{T} = _IonizingESMaxwellFeed{T,_IonizingESQ}
 const _IonizingESProfiledFeed{T} = _IonizingESMaxwellFeed{T,_AntennaLinearEnvelope{T}}
 
@@ -84,8 +81,7 @@ _ionizing_es_maxwell_combine(op, a, b) = (
 )
 
 function _ionizing_es_maxwell_input(::Type{T}, name, value) where {T}
-    value isa Real ||
-        throw(ArgumentError("$name must be a finite nonnegative real"))
+    value isa Real || throw(ArgumentError("$name must be a finite nonnegative real"))
     represented = _require_finite_nonnegative_real(name, value, T)
     value >= 0 && (iszero(value) || represented > 0) ||
         throw(ArgumentError("positive $name must survive grid conversion"))
@@ -104,8 +100,9 @@ function _ionizing_es_maxwell_feed_rate(::Type{T}, profile::NamedTuple) where {T
     rates = profile.rates
     rates isa Union{Tuple,AbstractVector} &&
         all(rate -> rate isa Real && rate >= 0, rates) &&
-        any(>(0), rates) ||
-        throw(ArgumentError("neutral_feed rate schedule needs nonnegative rates and a positive knot"))
+        any(>(0), rates) || throw(
+        ArgumentError("neutral_feed rate schedule needs nonnegative rates and a positive knot"),
+    )
     return _linear_envelope((times = profile.times, gains = rates), T, "neutral_feed rate schedule")
 end
 
@@ -168,7 +165,9 @@ function _ionizing_es_maxwell_setup(::Type{T}, value, neutral, feed_config, exha
     thermal = _ionizing_es_maxwell_input(T, "neutral_thermal_energy", value)
     feed = _ionizing_es_maxwell_feed(T, feed_config)
     if iszero(neutral) && (feed === nothing || !iszero(thermal))
-        throw(ArgumentError("an empty Maxwellian bath requires neutral_feed and zero thermal energy"))
+        throw(
+            ArgumentError("an empty Maxwellian bath requires neutral_feed and zero thermal energy"),
+        )
     end
     z = _ionizing_es_maxwell_zero_debit()
     q = zero(_IonizingESQ)
@@ -276,13 +275,13 @@ end
 function _ionizing_es_maxwell_validate_exhaust(last, total, step)
     recent = _ionizing_es_maxwell_validate_removed(last)
     cumulative = _ionizing_es_maxwell_validate_removed(total)
-    previous = _ionizing_es_maxwell_validate_removed(
-        _ionizing_es_maxwell_combine(-, cumulative, recent),
-    )
+    previous =
+        _ionizing_es_maxwell_validate_removed(_ionizing_es_maxwell_combine(-, cumulative, recent))
     if step <= 1
         previous == _ionizing_es_maxwell_zero_debit() ||
             throw(ArgumentError("initial Maxwellian exhaust history has a prior removal"))
-        step != 0 || recent == previous ||
+        step != 0 ||
+            recent == previous ||
             throw(ArgumentError("unadvanced Maxwellian bath cannot have exhaust work"))
     end
     return previous
@@ -354,7 +353,8 @@ end
 
 function _ionizing_es_maxwell_validate_bath_clock(previous::T, time::T, step::Int, h::T) where {T}
     if step == 0
-        iszero(previous) || throw(ArgumentError("initial Maxwellian bath has a preceding source time"))
+        iszero(previous) ||
+            throw(ArgumentError("initial Maxwellian bath has a preceding source time"))
     else
         next, _ = _validated_step_clock(previous, step - 1, h)
         previous < time && iszero(previous) == (step == 1) && isequal(next, time) ||

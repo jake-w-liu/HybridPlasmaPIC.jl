@@ -278,9 +278,10 @@ _ec_species_tolerance(value::Tuple, species) = value[species]
 function _ec_control(proposal, ::Type{T}, domain::Symbol = :cic_tsc_continuous_v1) where {T}
     proposal isa NamedTuple ||
         throw(ArgumentError("coupled error_control requires the closed projected-pair proposal"))
-    extended = keys(proposal) == (_EC_CONTROL_KEYS..., :extended_spectral_range) &&
-               domain === :cic_tsc_continuous_v1 &&
-               proposal.extended_spectral_range === true
+    extended =
+        keys(proposal) == (_EC_CONTROL_KEYS..., :extended_spectral_range) &&
+        domain === :cic_tsc_continuous_v1 &&
+        proposal.extended_spectral_range === true
     (keys(proposal) == _EC_CONTROL_KEYS || extended) ||
         throw(ArgumentError("coupled error_control requires a supported projected-pair proposal"))
     proposal.pair === :projected_euler_heun_v1 &&
@@ -2496,7 +2497,8 @@ function _ec_report_check(
     _ec_independent(_ec_role_arrays(r))
     if haskey(r, :opening_coulomb)
         opening = r.opening_coulomb
-        opening isa NamedTuple && keys(opening) == (:before, :transfer) &&
+        opening isa NamedTuple &&
+            keys(opening) == (:before, :transfer) &&
             opening.transfer isa _EMPICEndpointCoulombTransfer ||
             throw(ArgumentError("coupled opening Coulomb receipt has invalid storage"))
         if opening.before === nothing

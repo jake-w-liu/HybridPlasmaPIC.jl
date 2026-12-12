@@ -556,15 +556,15 @@ function _ye_relativistic_thermal_configuration(::Type{T}, wall_laws, seed) wher
         throw(ArgumentError("relativistic mixed walls require one law per plate"))
     laws = map(wall_laws) do law
         law === :specular && return :specular
-        law isa NamedTuple && length(law) == 2 && get(law, :law, nothing) === :thermal &&
-            haskey(law, :temperature) && law.temperature isa Real || throw(
-                ArgumentError("relativistic mixed plates require :specular or scalar thermal energy"),
-            )
-        temperature = _require_finite_positive_real(
-            "relativistic plate temperature",
-            law.temperature,
-            T,
+        law isa NamedTuple &&
+            length(law) == 2 &&
+            get(law, :law, nothing) === :thermal &&
+            haskey(law, :temperature) &&
+            law.temperature isa Real || throw(
+            ArgumentError("relativistic mixed plates require :specular or scalar thermal energy"),
         )
+        temperature =
+            _require_finite_positive_real("relativistic plate temperature", law.temperature, T)
         return (law = :thermal, temperature = temperature)
     end
     any(_ye_diffuse_plate, laws) ||
@@ -615,10 +615,10 @@ function _ye_reflecting_configuration(
     if relativistic
         # The downward-rounded Maxwell CFL and |vx| < c constrain the
         # complete drift length to less than one cell and hence less than L.
-        limit == 1 ||
-            throw(ArgumentError("relativistic bounded Yee requires max_wall_contacts=1"))
-        receipt = coefficients === nothing ? _YeeEMRelativisticSpecularReceipt{T} :
-                  _YeeEMRelativisticRestitutionReceipt{T}
+        limit == 1 || throw(ArgumentError("relativistic bounded Yee requires max_wall_contacts=1"))
+        receipt =
+            coefficients === nothing ? _YeeEMRelativisticSpecularReceipt{T} :
+            _YeeEMRelativisticRestitutionReceipt{T}
         return _YeeEMReflectingWall(coefficients, receipt, limit)
     end
     if limit > 1
@@ -2515,13 +2515,12 @@ function _ye_relativistic_free_drift!(
         # Constant physical vx makes strict interior endpoints sufficient to
         # exclude contact. The represented segment is the one deposited below.
         exact = Q(x) + duration * Q(v[1])
-        0 < exact < limit ||
-            throw(ArgumentError("relativistic bounded Yee drift reaches a plate"))
+        0 < exact < limit || throw(ArgumentError("relativistic bounded Yee drift reaches a plate"))
         stored = _from_exact(T, exact)
         0 < Q(stored) < limit ||
             throw(ArgumentError("relativistic bounded Yee drift endpoint rounds onto a plate"))
         candidate.x[1][p] = stored
-        for d in 1:3
+        for d = 1:3
             candidate.v[d][p] = v[d]
         end
     end

@@ -108,9 +108,10 @@ function _ye_relativistic_thermal_departure(
     tangential_fraction2 = (1 - normal_fraction2) / (sin2 + cos2)
     fractions = (normal_fraction2, tangential_fraction2 * cos2, tangential_fraction2 * sin2)
     signs = (face == 2, signbit(cosine), signbit(sine))
-    materialize(mode) = ntuple(Val(3)) do d
-        _sqrt_from_exact(T, speed2 * fractions[d], Int128(0), mode, signs[d])
-    end
+    materialize(mode) =
+        ntuple(Val(3)) do d
+            _sqrt_from_exact(T, speed2 * fractions[d], Int128(0), mode, signs[d])
+        end
     outgoing = materialize(RoundNearest)
     if sum(v -> Q(v)^2, outgoing) >= c2
         outgoing = materialize(RoundToZero)
@@ -135,16 +136,22 @@ function _ye_record_relativistic_thermal!(
     outgoing == hit.departure && max(before2, after2) < c2 && ideal_gamma2 >= 1 ||
         throw(ArgumentError("relativistic thermal contact must be subluminal"))
     gamma_squared = (c2 / (c2 - before2), ideal_gamma2, c2 / (c2 - after2))
-    push!(contacts, merge(marker, (;
-        side = hit.face == 1 ? :left : :right,
-        law = law,
-        elapsed = hit.elapsed,
-        incoming = hit.incoming,
-        outgoing,
-        gamma_squared,
-        weighted_mass = mass,
-        position_rounding,
-    )))
+    push!(
+        contacts,
+        merge(
+            marker,
+            (;
+                side = hit.face == 1 ? :left : :right,
+                law = law,
+                elapsed = hit.elapsed,
+                incoming = hit.incoming,
+                outgoing,
+                gamma_squared,
+                weighted_mass = mass,
+                position_rounding,
+            ),
+        ),
+    )
     return nothing
 end
 
@@ -283,16 +290,16 @@ function _ye_relativistic_restitution_departure(
     incoming = (normal, map(Q, tangent)...)
     c2 = Q(c)^2
     speed2 = sum(abs2, incoming)
-    speed2 < c2 ||
-        throw(ArgumentError("relativistic wall contact must have |v| < c"))
+    speed2 < c2 || throw(ArgumentError("relativistic wall contact must have |v| < c"))
     # Projection in proper velocity is a common scale on the Cartesian
     # coordinates after contracting the signed normal. This ratio is γ0²/γi².
     projected = (-coefficient * normal, incoming[2], incoming[3])
     scale2 = c2 / (c2 - (1 - coefficient^2) * normal^2)
     signs = (normal > 0, signbit(tangent[1]), signbit(tangent[2]))
-    materialize(mode) = ntuple(Val(3)) do d
-        _sqrt_from_exact(T, projected[d]^2 * scale2, Int128(0), mode, signs[d])
-    end
+    materialize(mode) =
+        ntuple(Val(3)) do d
+            _sqrt_from_exact(T, projected[d]^2 * scale2, Int128(0), mode, signs[d])
+        end
     outgoing = materialize(RoundNearest)
     if sum(v -> Q(v)^2, outgoing) > speed2
         # Independent component rounding may exceed the incoming speed when
@@ -780,10 +787,24 @@ function _ye_specular_snapshot(
         _YeeEMSpecularReceipt{T}(time, opening, positions, velocities, contacts)
     elseif contacts isa Vector{_YeeEMRelativisticSpecularContact}
         momentum = _ye_relativistic_wall_momentum(T, contacts)
-        _YeeEMRelativisticSpecularReceipt{T}(time, opening, positions, velocities, contacts, momentum)
+        _YeeEMRelativisticSpecularReceipt{T}(
+            time,
+            opening,
+            positions,
+            velocities,
+            contacts,
+            momentum,
+        )
     elseif contacts isa Vector{_YeeEMRelativisticRestitutionContact}
         balance = _ye_relativistic_contact_balance(c, contacts)
-        _YeeEMRelativisticRestitutionReceipt{T}(time, opening, positions, velocities, contacts, balance)
+        _YeeEMRelativisticRestitutionReceipt{T}(
+            time,
+            opening,
+            positions,
+            velocities,
+            contacts,
+            balance,
+        )
     elseif contacts isa Vector{_YeeEMRelativisticThermalContact}
         balance = _ye_relativistic_contact_balance(c, contacts)
         _YeeEMRelativisticThermalReceipt{T}(time, opening, positions, velocities, contacts, balance)

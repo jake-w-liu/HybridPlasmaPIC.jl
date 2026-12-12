@@ -197,8 +197,15 @@ function raycon_annulus_heating(
 ) where {T}
     if feedback !== nothing
         return _tah_raycon_feedback(
-            mesh, units, prob, feedback, (; launch...);
-            electron_species, electron_power, power_envelope, launch_energy,
+            mesh,
+            units,
+            prob,
+            feedback,
+            (; launch...);
+            electron_species,
+            electron_power,
+            power_envelope,
+            launch_energy,
         )
     end
     # Validate the prescribed power and reservoir before starting a trace.

@@ -38,7 +38,8 @@ function _pencil_collision_transfer_storage(destination, source, inner_arrays)
         )
     end
     for from in _pencil_live_rng_roles(source), to in _pencil_live_rng_roles(destination)
-        from === nothing || from !== to ||
+        from === nothing ||
+            from !== to ||
             throw(ArgumentError("live collisional repartition RNGs must be independent"))
     end
     inputs, outputs = storage(source), storage(destination)
@@ -59,16 +60,19 @@ function _pencil_collision_live_repartition(f, destination, source, agree, inner
     return _pencil_collision_operation(source, context) do
         comm = source.g.fft.comm
         HybridPlasmaPIC._mpi_collective_stage(comm, context, "communicator and stream policy") do
-            MPI.Comm_compare(comm, destination.g.fft.comm) in (MPI.IDENT, MPI.CONGRUENT) ||
-                throw(
-                    ArgumentError(
-                        "collisional repartition requires identical or congruent communicators",
-                    ),
-                )
+            MPI.Comm_compare(comm, destination.g.fft.comm) in (MPI.IDENT, MPI.CONGRUENT) || throw(
+                ArgumentError(
+                    "collisional repartition requires identical or congruent communicators",
+                ),
+            )
             source.g === source.inner.g && destination.g === destination.inner.g ||
                 throw(ArgumentError("collisional repartition requires each wrapper's owned grid"))
             (source.collision_seed === nothing) == (destination.collision_seed === nothing) ||
-                throw(ArgumentError("collisional repartition requires matching rank or global streams"))
+                throw(
+                    ArgumentError(
+                        "collisional repartition requires matching rank or global streams",
+                    ),
+                )
         end
         return _pencil_collision_operation(destination, context) do
             agree(source, source.species, context)
@@ -104,22 +108,21 @@ function _pencil_live_rank_rng(destination, source, exact, phase, tag, comm, con
     digest, gathered = HybridPlasmaPIC._mpi_collective_stage(comm, context, "rank RNG digest") do
         encoded = HybridPlasmaPIC._serialize_mpi_payload(source.rng)
         local_digest = HybridPlasmaPIC.SHA.sha256(encoded)
-        receive = Vector{UInt8}(undef, Base.checked_mul(length(local_digest), Int(MPI.Comm_size(comm))))
+        receive = Vector{UInt8}(
+            undef,
+            Base.checked_mul(length(local_digest), Int(MPI.Comm_size(comm))),
+        )
         local_digest, receive
     end
     MPI.Allgather!(digest, gathered, comm)
     return HybridPlasmaPIC._mpi_collective_stage(comm, context, "destination rank RNG") do
         # Use a separate deterministic generation name for an in-memory source.
         # Its layout and completed phase replace the checkpoint generation ID.
-        identity = (
-            source.inner._layout.by_rank,
-            destination.inner._layout.by_rank,
-            phase,
-        )
+        identity = (source.inner._layout.by_rank, destination.inner._layout.by_rank, phase)
         encoded = HybridPlasmaPIC._serialize_mpi_payload(identity)
         generation = "live_" * bytes2hex(HybridPlasmaPIC.SHA.sha256(encoded))
         rank_sha256 = ntuple(Int(MPI.Comm_size(comm))) do r
-            bytes2hex(view(gathered, (32 * (r - 1) + 1):(32r)))
+            bytes2hex(view(gathered, (32*(r-1)+1):(32r)))
         end
         return _pencil_collision_redistributed_rng(destination, (; generation, rank_sha256), tag)
     end
@@ -149,8 +152,9 @@ function _pencil_live_collisional_pic!(destination, source, family, context, rng
             record = merge(origin, (inner_config = remapped,), prepared_phase)
             T = eltype(destination.g.L)
             _pencil_collision_checkpoint_common(record, destination, target, T)
-            exact_elapsed = destination.step_policy === :variable ?
-                            prepared_phase.source_elapsed : zero(Rational{BigInt})
+            exact_elapsed =
+                destination.step_policy === :variable ? prepared_phase.source_elapsed :
+                zero(Rational{BigInt})
             return prepared_phase, exact_elapsed, exact, policy
         end
         inner = family.prepare(destination.inner, source.inner, context)
@@ -256,7 +260,7 @@ function HybridPlasmaPIC.repartition_hybrid!(
                 ArgumentError("collisional hybrid repartition requires matching configuration"),
             )
             source.stream_policy in
-                (_PENCIL_GLOBAL_COLLISION_POLICY, _PENCIL_PHILOX_COLLISION_POLICY) ||
+            (_PENCIL_GLOBAL_COLLISION_POLICY, _PENCIL_PHILOX_COLLISION_POLICY) ||
                 throw(ArgumentError("invalid distributed collisional hybrid stream policy"))
             return (_pencil_chy_checkpoint_phase(source),)
         end

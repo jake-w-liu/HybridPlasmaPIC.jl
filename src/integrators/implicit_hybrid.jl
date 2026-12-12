@@ -293,7 +293,9 @@ function _implicit_hybrid_model(model::HybridModel, ::Type{T}) where {T}
     iszero(model.ηH) &&
         iszero(model.de2) &&
         (model.closure isa _ImplicitHybridTransportClosure || iszero(model.η)) || throw(
-        ArgumentError("implicit hybrid requires etaH = de2 = 0 and a transport closure for eta > 0"),
+        ArgumentError(
+            "implicit hybrid requires etaH = de2 = 0 and a transport closure for eta > 0",
+        ),
     )
     return _require_finite_positive_real("implicit hybrid nfloor", model.nfloor, T)
 end
@@ -415,9 +417,9 @@ function _implicit_hybrid_midpoint_configuration(st::ImplicitHybridStepper{D,T})
         )
     end
     if st.work.chain !== nothing
-        solver = st.work.advection === nothing ?
-                 :newton_forward_jv_gmres_boris_chain_right_armijo_v1 :
-                 :newton_forward_jv_gmres_hall_advection_boris_chain_right_armijo_v1
+        solver =
+            st.work.advection === nothing ? :newton_forward_jv_gmres_boris_chain_right_armijo_v1 :
+            :newton_forward_jv_gmres_hall_advection_boris_chain_right_armijo_v1
         configuration = merge(
             configuration,
             (
@@ -914,7 +916,8 @@ function _implicit_hybrid_storage(st::ImplicitHybridStepper{D,T}) where {D,T}
     _implicit_hybrid_dimension(g, slots, st.model.closure isa _ImplicitHybridPressureClosure) &&
         all(a -> length(a) == slots, (w.Ep..., w.Bp...)) ||
         throw(DimensionMismatch("implicit hybrid particle work dimensions differ"))
-    w.chain === nothing || (st.subcycles > 1 && length(w.chain) == slots - old_count) ||
+    w.chain === nothing ||
+        (st.subcycles > 1 && length(w.chain) == slots - old_count) ||
         throw(DimensionMismatch("implicit hybrid Boris-chain work dimensions differ"))
     # Writers, cached bindings and particle containers are separate roles even
     # when empty. Read-only Fourier metadata may share only with other metadata.
