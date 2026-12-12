@@ -297,10 +297,16 @@ function _open_hall_conduction_add(a::_OpenHallPlanarHeatLedger, b::_OpenHallPla
     return _OpenHallPlanarHeatLedger(map(+, a.forward, b.forward), map(+, a.backward, b.backward))
 end
 
-_open_hall_conduction_history(last::_OpenHallConductionLedger, cumulative) =
-    _OpenHallConductionHistory(last, cumulative)
-_open_hall_conduction_history(last::_OpenHallPlanarHeatLedger, cumulative) =
-    _OpenHallPlanarHeatHistory(last, cumulative)
+function _open_hall_conduction_history(last::_OpenHallConductionLedger, cumulative)
+    cumulative isa _OpenHallConductionLedger ||
+        throw(ArgumentError("open Hall conduction receipts must share one history policy"))
+    return _OpenHallConductionHistory(last, cumulative)
+end
+function _open_hall_conduction_history(last::_OpenHallPlanarHeatLedger, cumulative)
+    cumulative isa _OpenHallPlanarHeatLedger ||
+        throw(ArgumentError("open Hall conduction receipts must share one history policy"))
+    return _OpenHallPlanarHeatHistory(last, cumulative)
+end
 
 _open_hall_planar_heat_arrays(history) = ()
 _open_hall_planar_heat_arrays(history::_OpenHallPlanarHeatHistory) =
@@ -372,10 +378,16 @@ _open_hall_planar_bath(::_OpenHallElectronBath{F,_OpenHallPlanarBathHistory}) wh
 _open_hall_empty_bath(::_OpenHallElectronBath) = _OpenHallBathLedger()
 _open_hall_empty_bath(::_OpenHallElectronBath{F,_OpenHallPlanarBathHistory}) where {F} =
     _OpenHallPlanarBathLedger()
-_open_hall_bath_history(last::_OpenHallBathLedger, cumulative) =
-    _OpenHallBathHistory(last, cumulative)
-_open_hall_bath_history(last::_OpenHallPlanarBathLedger, cumulative) =
-    _OpenHallPlanarBathHistory(last, cumulative)
+function _open_hall_bath_history(last::_OpenHallBathLedger, cumulative)
+    cumulative isa _OpenHallBathLedger ||
+        throw(ArgumentError("open Hall bath receipts must share one history policy"))
+    return _OpenHallBathHistory(last, cumulative)
+end
+function _open_hall_bath_history(last::_OpenHallPlanarBathLedger, cumulative)
+    cumulative isa _OpenHallPlanarBathLedger ||
+        throw(ArgumentError("open Hall bath receipts must share one history policy"))
+    return _OpenHallPlanarBathHistory(last, cumulative)
+end
 
 _open_hall_bath_outward(::Nothing) = zero(_OpenHallQ)
 _open_hall_bath_outward(ledger::Union{_OpenHallBathLedger,_OpenHallPlanarBathLedger}) =
@@ -2953,6 +2965,8 @@ function _open_hall_heat_rowsum(st::OpenHallHybrid{D}, work, bath) where {D}
 end
 
 function _open_hall_heat_loss_coefficients(op::MixedShockOperators{D}, work) where {D}
+    work isa Union{Nothing,_OpenHallConduction} ||
+        throw(ArgumentError("donor heat has a separate positivity bound from centered RK heat"))
     Q = _exact_rational
     if _open_hall_aligned_conduction(work)
         return _open_hall_aligned_heat_loss_coefficients(op, work.coefficient.parallel)
@@ -3591,6 +3605,7 @@ function _open_hall_rk4!(
     )
     _open_hall_field_ledger_valid(ledger)
     if planar
+        donor === nothing && throw(ArgumentError("open Hall planar step lacks a pressure result"))
         return (
             field = ledger, thermal = donor.ledger, conduction = get(donor, :conduction, nothing),
             bath = get(donor, :bath, nothing),

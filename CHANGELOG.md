@@ -477,6 +477,9 @@ records which capabilities have test and CI evidence, and the
 
 ### Fixed
 
+- Require matching Open Hall heat and bath history types. Check the centered
+  conductivity and planar pressure result before reading stage data.
+
 - Normalize bounded positive BigInt whistler step counts before packet
   initialization so they use the same evolution kernel as machine integers.
 
