@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- `IonizingElectrostaticPIC` accepts finite Maxwellian neutral baths per
+  cell. Each sampled target debits mass, momentum and energy from its own
+  cell. Checkpoints retain birth provenance and replay the latest draws.
+
 - Multirate Maxwell regrids now transport prescribed nodal charge and keep
   the signed current work. Restart replays the last pre-transfer macro step
   and consecutive transfers at that boundary.

@@ -36,8 +36,8 @@ step!(st, species, 0.01)
 d = electrostatic_diagnostics(st, species)
 ```
 
-Supply `cross_section`, `E_iz`, `rng` and either `neutral_inventory` or
-`neutral_cells`. Optional keywords include
+Supply `cross_section`, `E_iz`, `rng` and one of `neutral_inventory`,
+`neutral_cells`, or `neutral_cell_baths`. Optional keywords include
 `neutral_velocity`, `neutral_streams`, `neutral_thermal_energy`, `neutral_feed`,
 `neutral_exhaust`, `neutral_cell_supply`, `neutral_cell_exhaust`,
 `neutral_cell_transport`, `impact_recoil`, `elastic_neutral`, `recombination`, `reuse_products`,
@@ -46,6 +46,7 @@ and `residence_budget`.
 | Option | Cannot be combined with |
 |---|---|
 | `neutral_cells` | homogeneous stock, streams, nonzero global drift, Maxwellian feed or exhaust, thermal or impact recoil sources, elastic scattering, recombination, product reuse |
+| `neutral_cell_baths` | other neutral stocks, nonzero global drift, feed, exhaust, transport, impact recoil, elastic scattering, recombination, product reuse |
 | `neutral_streams` | a nonzero `neutral_velocity`; `neutral_thermal_energy` |
 | `neutral_thermal_energy` | `neutral_streams`, `impact_recoil`, `recombination`, product reuse |
 | `impact_recoil` | `elastic_neutral`, `recombination`, product reuse |
@@ -244,6 +245,40 @@ equals a single stream at `U0`. Because each primary samples its own target,
 the per-step probability is `E[1 - exp(-λ dt)]`, not `1 - exp(-E[λ] dt)`
 (first order in the optical depth). Primary recoil goes to the target frame
 and is reported as bath work; it is not added to the bath.
+
+### Independent cell Maxwellians
+
+Set `neutral_cell_baths` to a tuple or vector in Cartesian linear cell order,
+or to an array shaped like `g.n`. Each D1–3 cell needs a row
+`(inventory=..., velocity=(u1,u2,u3), thermal_energy=...)`. Inventory is
+neutral weight and thermal energy is the total internal kinetic energy of
+that cell. Both can be zero. Each neutral carries the sum of the charged
+product masses.
+
+After the field step, each primary samples its own periodic cell with the
+same represented Cartesian selector as `neutral_cells`. The opening cell
+density is its remaining weight divided by the exact represented cell volume.
+An occupied cell uses the bulk velocity and thermal speed
+`sqrt(2*thermal_energy/(3*mass))` derived from its current moments. A cold
+cell uses its drift directly, and an empty cell consumes no random draws.
+Both the constant and tabulated area use the sampled relative speed.
+Every primary in a batch sees the same opening state of its cell.
+
+Each accepted target gives its represented velocity to the newborn pair.
+The corresponding exact mass, lab momentum and lab kinetic energy leave
+that cell. Selective withdrawals change the next batch's drift and thermal
+speed. A step rejects any overdraw, negative remaining internal energy,
+unbalanced empty cell, or stock whose sampling parameters cannot be
+represented. At zero thermal energy the drift must be exact at grid
+precision. The reservoir follows the local moment model within each fixed
+cell. Intercell neutral motion and other reaction branches remain separate
+policies.
+
+`electrostatic_diagnostics(...).neutral_cell_baths` gives the cell shape and
+volume, remaining moments and represented sampling parameters by cell, and
+latest and cumulative withdrawals in lab coordinates. Primary loss in the
+sampled target frame and signed target-frame work use the same convention
+as the homogeneous Maxwellian bath.
 
 ### Replenish the Maxwellian bath
 
@@ -551,6 +586,7 @@ streams.
 | 41–44 | `:cold_cell_stock_post_reaction_residence_exhaust_v1` | corresponding cell-stock schemas 25–28 with exhaust |
 | 45–48 | `:cold_cell_stock_supplied_before_post_drift_ionization_v1` | corresponding cell-stock schemas 25–28 with supply and optional exhaust |
 | 49–52 | `:cold_cell_stock_periodic_overlap_before_sources_v1` | corresponding cell-stock schemas 25–28 with periodic transport and optional supply and exhaust |
+| 53–56 | `:cell_maxwellian_bath_post_drift_backprime_v1` | independent cell Maxwellians, D1 scalar/table then D2/D3 scalar/table |
 
 Elastic (4, 5) and recombination (9–14) records wrap the applicable
 ionization record. Schemas 15–24 and 35–40 store the RNG state at the opening of the
@@ -580,6 +616,12 @@ the reaction followed by any drain. Transport saves the stock before the
 latest translation, checks its total against the earlier source receipts
 and replays the exact overlaps before rebuilding the reaction batch.
 Earlier spatial remaps enter the restart through that saved inventory.
+Independent Maxwellian cells instead retain the sampled cell and target
+velocity for each birth. Restore retallies each cell's latest and cumulative
+withdrawals from the retained birth weights and checks the remaining moments
+before and after the latest reaction against the saved closing inventory.
+When the latest step had an active batch, restore replays the cell choices,
+target draws, selection, cooling and final Xoshiro state, even with zero births.
 
 ## Scope
 

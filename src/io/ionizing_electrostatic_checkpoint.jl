@@ -46,6 +46,7 @@ const _TRANSPORTED_CELL_STOCK_IONIZING_ES_CHECKPOINT_KEYS = (
 )
 include("ionizing_es_impact_recoil_checkpoint.jl")
 include("ionizing_es_maxwellian_target_checkpoint.jl")
+include("ionizing_es_cell_maxwellian_checkpoint.jl")
 const _ELASTIC_IONIZING_ES_CHECKPOINT_KEYS = (
     :integrator,
     :schema_version,
@@ -143,7 +144,9 @@ function _ionizing_es_checkpoint_policy(st)
         return (15, :finite_mass_jacobi_impact_post_drift, _IMPACT_IONIZING_ES_CHECKPOINT_KEYS)
     end
     tabulated = st.cross_section isa _IonizingESTabulatedSection
-    if st.thermal_bath !== nothing
+    if st.thermal_bath isa _IonizingESCellMaxwellBath
+        return _ionizing_es_cell_maxwell_checkpoint_policy(st, tabulated)
+    elseif st.thermal_bath isa _IonizingESMaxwellBath
         return _ionizing_es_maxwell_checkpoint_policy(st.thermal_bath, tabulated)
     end
     if st.neutral_streams isa _IonizingESCellStock
@@ -282,11 +285,13 @@ function _checkpoint_state(st::IonizingElectrostaticPIC, species::AbstractVector
                 bath_work = deepcopy(history.bath_work),
             ),
         )
-    elseif impact !== nothing || st.thermal_bath !== nothing || _ionizing_es_moving(st)
+    elseif impact !== nothing || st.thermal_bath isa _IonizingESMaxwellBath || _ionizing_es_moving(st)
         state = merge(state, (neutral_velocity = st.neutral_velocity,))
     end
     thermal_bath = st.thermal_bath
-    if thermal_bath !== nothing
+    if thermal_bath isa _IonizingESCellMaxwellBath
+        state = merge(state, _ionizing_es_cell_maxwell_checkpoint_fields(thermal_bath))
+    elseif thermal_bath isa _IonizingESMaxwellBath
         state = merge(state, _ionizing_es_maxwell_checkpoint_fields(st, thermal_bath))
     end
     if impact !== nothing
@@ -579,7 +584,7 @@ function _validate_ionizing_es_checkpoint(
         typeof(s.neutral_streams) === typeof(st.neutral_streams) &&
             isequal(s.neutral_streams, st.neutral_streams) ||
             throw(ArgumentError("ionizing ES checkpoint neutral velocity quadrature differs"))
-    elseif impact !== nothing || st.thermal_bath !== nothing || _ionizing_es_moving(st)
+    elseif impact !== nothing || st.thermal_bath isa _IonizingESMaxwellBath || _ionizing_es_moving(st)
         s.neutral_velocity isa NTuple{3,T} && isequal(s.neutral_velocity, st.neutral_velocity) ||
             throw(ArgumentError("ionizing ES checkpoint neutral velocity differs"))
     end
@@ -597,7 +602,16 @@ function _validate_ionizing_es_checkpoint(
         owned = merge(owned, (recombination = st.recombination,))
     end
     thermal_bath = st.thermal_bath
-    if thermal_bath !== nothing
+    if thermal_bath isa _IonizingESCellMaxwellBath
+        typeof(s.neutral_cell_baths) === typeof(thermal_bath.rows) &&
+            isequal(s.neutral_cell_baths, thermal_bath.rows) ||
+            throw(ArgumentError("ionizing ES checkpoint cell Maxwellian configuration differs"))
+        owned = merge(owned, (thermal_bath = thermal_bath,))
+        streams = (
+            streams..., s.neutral_cell_baths, s.cell_bath_remaining, s.birth_cell_targets,
+            s.bath_witnesses, s.bath_batch_rng_before,
+        )
+    elseif thermal_bath isa _IonizingESMaxwellBath
         owned = merge(owned, (thermal_bath = thermal_bath,))
         streams = (streams..., s.birth_target_velocities, s.bath_witnesses, s.bath_batch_rng_before)
     end
@@ -629,8 +643,11 @@ function _validate_ionizing_es_checkpoint(
     _validate_ionizing_es_exchange(s.last, st)
     _validate_ionizing_es_exchange(s.total, st)
     product_stock = st.product_stock
-    saved_exhaust = thermal_bath === nothing || thermal_bath.exhaust === nothing ? nothing :
-                    _ionizing_es_maxwell_validate_removed(s.bath_total_exhaust)
+    saved_exhaust = if thermal_bath isa _IonizingESMaxwellBath && thermal_bath.exhaust !== nothing
+        _ionizing_es_maxwell_validate_removed(s.bath_total_exhaust)
+    else
+        nothing
+    end
     s.last.events <= s.total.events &&
         s.last.neutral <= s.total.neutral &&
         (product_stock !== nothing || _ionizing_es_cell_has_supply(cell_stock) ||
@@ -670,9 +687,13 @@ function _validate_ionizing_es_checkpoint(
     last_e = length(e.weight)-s.last.events+1:length(e.weight)
     last_i = length(i.weight)-s.last.events+1:length(i.weight)
     first_birth = s.total.events - s.last.events
-    maxwell =
-        thermal_bath === nothing ? nothing :
+    maxwell = if thermal_bath isa _IonizingESCellMaxwellBath
+        _ionizing_es_replay_cell_maxwell_bath(s, st, thermal_bath, e, last_e)
+    elseif thermal_bath isa _IonizingESMaxwellBath
         _ionizing_es_replay_maxwell_bath(s, st, thermal_bath, e, last_e)
+    else
+        nothing
+    end
     last_stock, total_stock = if feedback !== nothing
         (feedback.last_stock, feedback.total_stock)
     elseif maxwell !== nothing
@@ -720,6 +741,8 @@ function _validate_ionizing_es_checkpoint(
             (pop, k) -> pop == 1 ? replay.outcomes[k].secondary : replay.outcomes[k].ion
         elseif feedback !== nothing
             (_, k) -> feedback.velocities[k]
+        elseif maxwell isa _IonizingESCellMaxwellReplay
+            (_, k) -> maxwell.targets[first_birth+k].velocity
         elseif maxwell !== nothing
             (_, k) -> maxwell.targets[first_birth+k]
         elseif history === nothing
@@ -978,16 +1001,22 @@ function _restore_checkpoint_state!(
         _ionizing_es_weight_inventory(saved.inner.species) : nothing
     product_stock = st.product_stock
     thermal_bath = st.thermal_bath
-    maxwell_phase = if thermal_bath === nothing
-        nothing
-    else
+    maxwell_phase = if thermal_bath isa _IonizingESCellMaxwellBath
+        history isa _IonizingESCellMaxwellReplay{T} ||
+            throw(ArgumentError("invalid detached cell Maxwellian ionization checkpoint phase"))
+        history::_IonizingESCellMaxwellReplay
+    elseif thermal_bath isa _IonizingESMaxwellBath
         history isa _IonizingESMaxwellReplay{T} ||
             throw(ArgumentError("invalid detached Maxwellian ionization bath checkpoint phase"))
         # The parametric check above does not narrow a static-parameter type.
         history::_IonizingESMaxwellReplay
+    else
+        nothing
     end
     stream_phase, product_phase = if product_stock === nothing
-        history isa Union{Nothing,_IonizingESStreamHistory,_IonizingESMaxwellReplay{T}} ||
+        history isa Union{
+            Nothing,_IonizingESStreamHistory,_IonizingESMaxwellReplay{T},_IonizingESCellMaxwellReplay{T},
+        } ||
             throw(ArgumentError("invalid detached ionization stream checkpoint phase"))
         (history isa _IonizingESStreamHistory ? history : nothing), nothing
     else
@@ -1057,7 +1086,10 @@ function _restore_checkpoint_state!(
         impact.last, impact.total = impact_phase.last, impact_phase.total
         impact.batch_rng_before = impact_phase.batch_rng_before
     end
-    if thermal_bath !== nothing && maxwell_phase !== nothing
+    if thermal_bath isa _IonizingESCellMaxwellBath && maxwell_phase isa _IonizingESCellMaxwellReplay
+        _ionizing_es_restore_cell_maxwell!(thermal_bath, maxwell_phase)
+    end
+    if thermal_bath isa _IonizingESMaxwellBath && maxwell_phase isa _IonizingESMaxwellReplay
         thermal_bath.targets = maxwell_phase.targets
         thermal_bath.last_debit = maxwell_phase.last_debit
         thermal_bath.total_debit = maxwell_phase.total_debit

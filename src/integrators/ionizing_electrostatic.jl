@@ -2,6 +2,7 @@ const _IonizingESQ = Rational{BigInt}
 include("ionizing_es_impact_recoil.jl")
 include("ionizing_es_maxwellian_target.jl")
 include("ionizing_es_cell_reservoir.jl")
+include("ionizing_es_cell_maxwellian.jl")
 
 const _IonizingESProductUse{T} = @NamedTuple{product::Int, before::NTuple{3,T}, after::NTuple{3,T}}
 const _IonizingESLocalProductUse{D,T} =
@@ -344,6 +345,10 @@ source opening. Births take the sampled velocity, and the exact mass, momentum
 and lab energy of those targets leave the bath. A batch that would leave
 negative thermal energy rejects the whole step. The bath cannot be combined
 with `neutral_streams`, `impact_recoil`, `recombination` or product reuse.
+Use `neutral_cell_baths` in place of the homogeneous reservoir to supply
+independent `(inventory, velocity, thermal_energy)` rows for D1–3 periodic
+cells. Each primary samples from its post-drift cell and its target leaves
+the same cell. There is no transport or external supply between these baths.
 A positive `neutral_exhaust` frequency or a piecewise-linear `(times, rates)`
 schedule removes a homogeneous fraction of the Maxwellian stock after the
 reaction. The exact backward-Euler residence fraction uses the integrated
@@ -370,7 +375,7 @@ mutable struct IonizingElectrostaticPIC{
     X,
     F<:Union{Nothing,_IonizingESProductStock{T}},
     I<:Union{Nothing,_IonizingESImpactRecoil{T}},
-    B<:Union{Nothing,_IonizingESMaxwellBath{T}},
+    B<:Union{Nothing,_IonizingESMaxwellBath{T},_IonizingESCellMaxwellBath{T}},
 }
     const inner::S
     const species::Vector{_ElectrostaticHostParticle{D,T}}
@@ -427,7 +432,7 @@ mutable struct IonizingElectrostaticPIC{
         X,
         F<:Union{Nothing,_IonizingESProductStock{T}},
         I<:Union{Nothing,_IonizingESImpactRecoil{T}},
-        B<:Union{Nothing,_IonizingESMaxwellBath{T}},
+        B<:Union{Nothing,_IonizingESMaxwellBath{T},_IonizingESCellMaxwellBath{T}},
     }
         empty = _zero_ionizing_es_exchange()
         return new{D,T,S,P,R,E,C,X,F,I,B}(
@@ -626,6 +631,7 @@ function IonizingElectrostaticPIC(
     neutral_cell_supply = nothing,
     neutral_cell_exhaust = nothing,
     neutral_cell_transport = nothing,
+    neutral_cell_baths = nothing,
     elastic_neutral = nothing,
     recombination = nothing,
     reuse_products::Union{Bool,Symbol} = false,
@@ -639,7 +645,10 @@ function IonizingElectrostaticPIC(
     cell_stock = _ionizing_es_cell_stock(
         g, neutral_cells, neutral_cell_supply, neutral_cell_exhaust, neutral_cell_transport,
     )
-    if cell_stock === nothing
+    (cell_stock === nothing || neutral_cell_baths === nothing) ||
+        throw(ArgumentError("choose neutral_cells or neutral_cell_baths"))
+    cell_resolved = cell_stock !== nothing || neutral_cell_baths !== nothing
+    if !cell_resolved
         neutral_inventory !== nothing || throw(UndefKeywordError(:neutral_inventory))
     else
         neutral_inventory === nothing &&
@@ -648,17 +657,18 @@ function IonizingElectrostaticPIC(
             reuse_products === false && residence_budget === nothing &&
             impact_recoil === nothing && neutral_thermal_energy === nothing &&
             neutral_feed === nothing && neutral_exhaust === nothing ||
-            throw(ArgumentError("neutral_cells requires its own prescribed cold target source"))
+            throw(ArgumentError("a cell-resolved neutral reservoir requires its own reaction source"))
     end
     _ionizing_es_population_types(species, g)
     populations = Vector{_ElectrostaticHostParticle{D,T}}(species)
     inner = ElectrostaticPIC(g, populations)
     factors = _ionizing_es_factors(populations)
-    neutral = cell_stock === nothing ?
+    cell_bath = _ionizing_es_cell_maxwell_setup(g, neutral_cell_baths, factors)
+    neutral = !cell_resolved ?
               _require_finite_nonnegative_real("neutral_inventory", neutral_inventory, T) : zero(T)
     σ = _ionizing_es_cross_section(T, cross_section)
     binding = _require_finite_nonnegative_real("E_iz", E_iz, T)
-    (cell_stock !== nothing || iszero(neutral_inventory) || !iszero(neutral)) &&
+    (cell_resolved || iszero(neutral_inventory) || !iszero(neutral)) &&
         (!(cross_section isa Real) || iszero(cross_section) || !iszero(σ)) &&
         (iszero(E_iz) || !iszero(binding)) ||
         throw(ArgumentError("positive ionization inputs must survive conversion"))
@@ -685,13 +695,13 @@ function IonizingElectrostaticPIC(
             residence_budget === nothing
         ) ||
         throw(ArgumentError("a Maxwellian ionization bath requires its own reaction source"))
-    thermal_bath = _ionizing_es_maxwell_setup(
+    thermal_bath = cell_bath === nothing ? _ionizing_es_maxwell_setup(
         T,
         neutral_thermal_energy,
         neutral,
         neutral_feed,
         neutral_exhaust,
-    )
+    ) : cell_bath
     impact = _ionizing_es_impact_setup(T, impact_recoil, drift, factors)
     _validate_collisional_rng(rng)
     elastic = _ionizing_es_elastic_setup(T, elastic_neutral, rng, g.L)
@@ -712,8 +722,13 @@ function IonizingElectrostaticPIC(
             throw(ArgumentError("elastic electron–neutral mass fractions must remain represented"))
     end
     firstid = _ionizing_es_first_id(populations[1].id, populations[2].id)
-    initial_neutral = cell_stock === nothing ? _exact_rational(neutral) :
-                      sum(row -> _exact_rational(row.inventory), cell_stock.rows)
+    initial_neutral = if cell_bath !== nothing
+        sum(row -> row.inventory, cell_bath.rows)
+    elseif cell_stock !== nothing
+        sum(row -> _exact_rational(row.inventory), cell_stock.rows)
+    else
+        _exact_rational(neutral)
+    end
     st = IonizingElectrostaticPIC(
         inner,
         populations,
@@ -733,7 +748,7 @@ function IonizingElectrostaticPIC(
         counts,
         firstid,
     )
-    if thermal_bath !== nothing && !iszero(neutral)
+    if thermal_bath isa _IonizingESMaxwellBath && !iszero(neutral)
         state = _ionizing_es_maxwell_state(st, thermal_bath, thermal_bath.total_debit, zero(T))
         _ionizing_es_maxwell_parameters(T, state)
     end
@@ -907,7 +922,9 @@ function _ionizing_es_boundary(st::IonizingElectrostaticPIC)
         _ionizing_es_check_impact(impact.total, st.total.binding, st.total.events)
     end
     bath = st.thermal_bath
-    if bath !== nothing
+    if bath isa _IonizingESCellMaxwellBath
+        _ionizing_es_cell_maxwell_boundary(st, bath)
+    elseif bath isa _IonizingESMaxwellBath
         unit_mass = _ionizing_es_maxwell_unit_mass(st)
         length(bath.targets) == st.total.events &&
             length(bath.witnesses) == st.last.events &&
@@ -1394,7 +1411,7 @@ function _ionizing_es_react!(
     end
     history = st.stream_history
     products = batch isa _IonizationProductBatch
-    sampled = batch isa _IonizationMaxwellBatch
+    sampled = batch isa _IonizationSampledTargetBatch
     cooling =
         _IonizingESCooling(z, (z, z, z), history !== nothing || products || sampled ? z : nothing)
     receipt = if products
@@ -1429,9 +1446,15 @@ function _ionizing_es_react!(
         throw(ArgumentError("ionization batch exceeds the remaining neutral inventory"))
     debit, stock = if batch isa _IonizationProductBatch
         _ionizing_es_product_debits(st, batch, newborn_e, receipt::_IonizingESProductCooling)
+    elseif batch isa _IonizationCellMaxwellBatch
+        bath = st.thermal_bath
+        bath isa _IonizingESCellMaxwellBath ||
+            throw(ArgumentError("a sampled cell ionization batch requires its cell Maxwellian bath"))
+        recent = _ionizing_es_cell_maxwell_candidate(bath, batch, newborn_e.weight)
+        recent, recent.total
     elseif batch isa _IonizationMaxwellBatch
         bath = st.thermal_bath
-        bath === nothing &&
+        bath isa _IonizingESMaxwellBath ||
             throw(ArgumentError("a sampled ionization batch requires its Maxwellian bath"))
         unit_mass = _ionizing_es_maxwell_unit_mass(st)
         recent = _ionizing_es_maxwell_debit(unit_mass, batch.samples, newborn_e.weight)
@@ -1590,7 +1613,11 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
             zero(T), nothing
         elseif cell_stock isa _IonizingESCellStock
             zero(T), _ionizing_es_cell_batch(st, cell_stock, work.staged[1].x, cell_opening)
-        elseif thermal_bath !== nothing
+        elseif thermal_bath isa _IonizingESCellMaxwellBath
+            zero(T), _ionizing_es_cell_maxwell_batch(
+                st, thermal_bath, thermal_bath.remaining, work.staged[1].x,
+            )
+        elseif thermal_bath isa _IonizingESMaxwellBath
             zero(T),
             _ionizing_es_maxwell_batch(
                 st,
@@ -1608,7 +1635,7 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
         impact = st.impact_recoil
         impact_work = _ionizing_es_impact_candidate(impact)
         # The detached opening state lets restart replay the latest batch.
-        maxwell_before = batch isa _IonizationMaxwellBatch ? deepcopy(st.rng) : nothing
+        maxwell_before = batch isa _IonizationSampledTargetBatch ? deepcopy(st.rng) : nothing
         cell_before = batch isa _IonizationCellBatch ? deepcopy(st.rng) : nothing
         last, next, debit, bath_work = if active
             copy!(st.candidate_rng, st.rng)
@@ -1669,9 +1696,15 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
                 total.events,
             )
         end
-        bath_update = if thermal_bath === nothing
-            nothing
+        cell_bath_update = if thermal_bath isa _IonizingESCellMaxwellBath
+            _ionizing_es_cell_maxwell_phase(
+                thermal_bath, batch, debit, work.staged[1].id, maxwell_before,
+                bath_work, active, last.events, total.events,
+            )
         else
+            nothing
+        end
+        bath_update = if thermal_bath isa _IonizingESMaxwellBath
             samples, witnesses = if batch isa _IonizationMaxwellBatch
                 ids = work.staged[1].id
                 rows = _IonizingESMaxwellWitness{T}[
@@ -1721,6 +1754,8 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
                 bath_work = thermal_bath.bath_work + bath_work,
                 batch_rng_before = maxwell_before,
             )
+        else
+            nothing
         end
         inventory_changed =
             last.events > 0 ||
@@ -1784,7 +1819,10 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
             impact.last, impact.total = impact_work.exchange, impact_total
             impact.batch_rng_before = impact_work.batch_rng_before
         end
-        if thermal_bath !== nothing && bath_update !== nothing
+        if thermal_bath isa _IonizingESCellMaxwellBath && cell_bath_update !== nothing
+            _ionizing_es_cell_maxwell_publish!(thermal_bath, cell_bath_update)
+        end
+        if thermal_bath isa _IonizingESMaxwellBath && bath_update !== nothing
             if thermal_bath.feed !== nothing || thermal_bath.exhaust !== nothing
                 thermal_bath.previous_time = st.time
             end
@@ -1951,7 +1989,10 @@ function electrostatic_diagnostics(st::IonizingElectrostaticPIC, species::Abstra
             )
         end
         thermal_bath = st.thermal_bath
-        if thermal_bath !== nothing
+        if thermal_bath isa _IonizingESCellMaxwellBath
+            bath = deepcopy(_ionizing_es_cell_maxwell_diagnostics(st, thermal_bath))
+            return merge(diagnostic, (neutral_cell_baths = bath,))
+        elseif thermal_bath isa _IonizingESMaxwellBath
             bath = deepcopy(_ionizing_es_maxwell_diagnostics(st, thermal_bath))
             return merge(diagnostic, (neutral_bath = bath,))
         end

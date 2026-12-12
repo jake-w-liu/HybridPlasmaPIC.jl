@@ -1281,6 +1281,18 @@ end
 _ionization_hazard_probability(::Type{T}, dt, hazard) where {T} =
     -expm1(-_from_exact(T, _exact_rational(dt) * hazard))
 
+@inline function _ionization_target_cell(
+    position, dimensions::NTuple{D,Int}, inverse_cell_length, p,
+) where {D}
+    node = ntuple(Val(D)) do d
+        coordinate = _exact_rational(position[d][p]) * inverse_cell_length[d]
+        0 <= coordinate < dimensions[d] ||
+            throw(ArgumentError("cell-stock primaries must be in the represented periodic box"))
+        return floor(Int, coordinate) + 1
+    end
+    return LinearIndices(dimensions)[node...]
+end
+
 function _ionization_select_target!(
     batch::_IonizationCellBatch{T,D},
     velocity,
@@ -1291,13 +1303,7 @@ function _ionization_select_target!(
     rng,
     p,
 ) where {T,D}
-    node = ntuple(Val(D)) do d
-        coordinate = _exact_rational(batch.position[d][p]) * batch.inverse_cell_length[d]
-        0 <= coordinate < batch.dimensions[d] ||
-            throw(ArgumentError("cell-stock primaries must be in the represented periodic box"))
-        return floor(Int, coordinate) + 1
-    end
-    j = LinearIndices(batch.dimensions)[node...]
+    j = _ionization_target_cell(batch.position, batch.dimensions, batch.inverse_cell_length, p)
     iszero(batch.rates[j]) && return false
     hazard = _ionization_velocity_hazard(batch, map(_exact_rational, velocity), j)
     iszero(hazard) && return false
