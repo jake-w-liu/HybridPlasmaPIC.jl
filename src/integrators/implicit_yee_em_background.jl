@@ -32,7 +32,7 @@ _pyee_background_word(::Type{Float32}) = UInt32
 _pyee_background_word(::Type{Float64}) = UInt64
 
 function _pyee_background(g::YeeGrid{D,T}, density::Array{T,D}) where {D,T}
-    size(density) == g.n ||
+    size(density) == _pyee_charge_shape(g) ||
         throw(ArgumentError("compatible Yee nodal background must match the grid size"))
     # Encode the same samples used for the exact integral. The string owns
     # their original IEEE bits in little-endian order.
@@ -40,10 +40,11 @@ function _pyee_background(g::YeeGrid{D,T}, density::Array{T,D}) where {D,T}
     U, Q = _pyee_background_word(T), _exact_rational
     density_sum = zero(Rational{BigInt})
     active = false
-    for value in density
+    for i in eachindex(density)
+        value = density[i]
         isfinite(value) || throw(ArgumentError("compatible Yee nodal background must be finite"))
         if !_particle_stored_zero(value)
-            density_sum += Q(value)
+            density_sum += Q(value) * _pyee_background_fraction(g, i)
             active = true
         end
         write(packed, Base.htol(reinterpret(U, value)))
@@ -77,10 +78,11 @@ _pyee_background_configuration(background::_PyeeNodalBackground) = (
 )
 
 _pyee_add_background!(out, ::Nothing, g) = nothing
+_pyee_background_fraction(g, i) = _pyee_pec(g) && (i == 1 || i == g.n[1] + 1) ? 1 // 2 : 1
 
 function _pyee_add_background!(out, background::_PyeeUniformBackground, g)
     for i in eachindex(out)
-        out[i] += background.node_charge
+        out[i] += background.node_charge * _pyee_background_fraction(g, i)
     end
     return nothing
 end
@@ -100,14 +102,18 @@ function _pyee_add_background!(out, background::_PyeeNodalBackground, g)
     volume = prod(Q, g.dx)
     for i in eachindex(out)
         density = _pyee_nodal_background_value(background, i)
-        _particle_stored_zero(density) || (out[i] += volume * Q(density))
+        _particle_stored_zero(density) ||
+            (out[i] += volume * Q(density) * _pyee_background_fraction(g, i))
     end
     return nothing
 end
 
 function _pyee_charge!(out, species, st::ImplicitYeeEMPICStepper)
     tensor = st.work.tensor
-    if tensor === nothing
+    if _pyee_pec(st.g)
+        fill!(out, zero(_PyeeRational))
+        _yee_charge_kernel!(out, species, nothing, nothing, st.g, Val(true), Val(:charge), st.shape)
+    elseif tensor === nothing
         _pyee_charge!(out, species, st.g, st.shape)
     else
         _pyee_tensor_charge!(out, species, st.g, tensor)

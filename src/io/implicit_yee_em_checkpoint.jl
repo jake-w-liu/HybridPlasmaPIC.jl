@@ -22,6 +22,10 @@ function _pyee_checkpoint_keys(s, required)
     return nothing
 end
 function _pyee_checkpoint_schema(st)
+    if _pyee_pec(st.g)
+        base = _pyee_is_relativistic(st) ? 2 : 1
+        return st._background === nothing ? base : base + 2
+    end
     geometry = if st.g isa YeeGrid{3}
         5
     elseif st.g isa YeeGrid{2}
@@ -36,15 +40,18 @@ function _pyee_checkpoint_schema(st)
     st.work.maxwell === nothing || (schema += 32)
     return st.orbit_schedule === nothing ? schema : schema + 128
 end
+_pyee_checkpoint_family(g) = _pyee_pec(g) ? :implicit_pec_yee_cloud_midpoint : :implicit_periodic_yee_cloud_midpoint
+_pyee_checkpoint_has_interval(st) = _pyee_pec(st.g) || st.orbit_schedule !== nothing
+
 function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T,S,K,M,D}) where {T,S,K,M,D}
     _pyee_binding(st, st.owners; values = false, counts = false, sources = false)
-    fields_required = st.orbit_schedule === nothing ? _COMPATIBLE_YEE_CHECKPOINT_FIELDS :
-                      (_COMPATIBLE_YEE_CHECKPOINT_FIELDS..., :orbit_phase)
+    fields_required = _pyee_checkpoint_has_interval(st) ?
+        (_COMPATIBLE_YEE_CHECKPOINT_FIELDS..., :orbit_phase) : _COMPATIBLE_YEE_CHECKPOINT_FIELDS
     _pyee_checkpoint_keys(s, fields_required)
     relativistic = _pyee_is_relativistic(st)
     schema = _pyee_checkpoint_schema(st)
-    legacy = schema === 2 && s.schema === 1
-    s.integrator === :implicit_periodic_yee_cloud_midpoint &&
+    legacy = !_pyee_pec(st.g) && schema === 2 && s.schema === 1
+    s.integrator === _pyee_checkpoint_family(st.g) &&
         (s.schema === schema || legacy) &&
         s.phase === :synchronous_integer &&
         s.initialized === true ||
@@ -78,12 +85,12 @@ function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T,S,K,M,D}) where 
     all(a -> a isa Array{T,D} && all(isfinite, a), (s.fields.E..., s.fields.B...)) || throw(
         ArgumentError("compatible Yee checkpoint fields must be finite ordinary matching arrays"),
     )
-    s.current isa NTuple{3,Array{T,D}} &&
-        all(a -> size(a) == st.g.n && all(isfinite, a), s.current) || throw(
+    s.current isa NTuple{3,Array{T,D}} || throw(
         ArgumentError("compatible Yee checkpoint current must be finite ordinary matching arrays"),
     )
+    _pyee_current_values(s.current, st.g)
     for charge in (s.charge_n, s.charge_np1)
-        charge isa Array{Rational{BigInt},D} && size(charge) == st.g.n ||
+        charge isa Array{Rational{BigInt},D} && size(charge) == _pyee_charge_shape(st.g) ||
             throw(ArgumentError("compatible Yee checkpoint charge must be matching exact-Q arrays"))
         _pyee_finite(charge)
     end
@@ -116,7 +123,7 @@ function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T,S,K,M,D}) where 
     _validate_checkpoint_configuration(s, st, s.configuration)
     fields = YeeFields{D,T}(s.fields.E, s.fields.B)
     _pyee_field_values(fields, st.g)
-    if orbit === nothing
+    if orbit === nothing || orbit isa _PyeePECInterval
         _pyee_charge!(st.work.charge1, populations, st)
     else
         _pyee_orbit_charge!(st.work.charge1, populations, orbit.positions, st)
@@ -165,7 +172,11 @@ function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T,S,K,M,D}) where 
             ),
         )
     end
-    orbit === nothing || _pyee_replay_orbits!(st, orbit, populations, s)
+    if orbit isa _PyeePECInterval
+        _pyee_replay_pec!(st, orbit, populations, s)
+    elseif orbit !== nothing
+        _pyee_replay_orbits!(st, orbit, populations, s)
+    end
     return populations, fields
 end
 function _validate_checkpoint_state(s, st::ImplicitYeeEMPICStepper)
@@ -178,7 +189,7 @@ function _checkpoint_state(st::ImplicitYeeEMPICStepper, species::AbstractVector)
     _pyee_stage!(st, species, zero(st.c))
     _pyee_ready!(st)
     state = (
-        integrator = :implicit_periodic_yee_cloud_midpoint,
+        integrator = _pyee_checkpoint_family(st.g),
         schema = _pyee_checkpoint_schema(st),
         configuration = _pyee_configuration(st),
         phase = :synchronous_integer,
@@ -193,7 +204,7 @@ function _checkpoint_state(st::ImplicitYeeEMPICStepper, species::AbstractVector)
         last_dt = st.last_dt[],
         last_report = st.last_report,
     )
-    st.orbit_schedule === nothing || (state = merge(state, (orbit_phase = st.orbit_phase,)))
+    _pyee_checkpoint_has_interval(st) && (state = merge(state, (orbit_phase = st.orbit_phase,)))
     _validate_checkpoint_configuration(state, st, state.configuration)
     saved = deepcopy(state)
     _validate_checkpoint_state(saved, st)
@@ -227,7 +238,7 @@ end
 """
     save_checkpoint(path, st::ImplicitYeeEMPICStepper, species)
 
-Atomically save the distinct compatible periodic Yee family, all physical fields,
+Atomically save the compatible periodic or PEC Yee family and all physical fields,
 interval current, exact source snapshots, original-width/fixed policy and complete
 synchronous clock/report. Raw checkpoints have no separate checksum.
 """
@@ -265,7 +276,7 @@ function archive_run(
         _release_pyee!(st)
     end
 end
-"Verify run-container checksum and perform the same prepared restore without projection, priming or solve."
+"Verify the run-container checksum and apply the prepared physical and interval replay."
 function load_archive!(st::ImplicitYeeEMPICStepper, species::AbstractVector, path::AbstractString)
     _acquire_pyee!(st)
     try

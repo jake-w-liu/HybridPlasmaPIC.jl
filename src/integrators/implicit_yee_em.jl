@@ -1,4 +1,4 @@
-# Full-time periodic Yee/cloud midpoint system. The bounded nonlinear algorithm
+# Full-time Yee/cloud midpoint system. The bounded nonlinear algorithm
 # is shared; this file owns this family's physics, storage and publication.
 struct _CompatibleYeeTrialError <: Exception
     reason::Symbol
@@ -106,6 +106,16 @@ struct _PyeeTensorOrbitWork{D}
 end
 
 const _PyeeOrbitPhaseState{D,T} = Union{_PyeeOrbitPhase{T},_PyeeTensorOrbitPhase{D,T}}
+
+struct _PyeePECInterval{T}
+    opening_time::T
+    opening::Vector{T}
+    velocity::NTuple{3,Vector{T}}
+    fields::YeeFields{1,T}
+    solution::Vector{T}
+end
+
+const _PyeeIntervalPhase{D,T} = Union{_PyeeOrbitPhaseState{D,T},_PyeePECInterval{T}}
 
 struct _PyeeKnotStream
     time::_PyeeRational
@@ -234,11 +244,12 @@ mutable struct ImplicitYeeEMPICStepper{T,S,K,M,D,B}
     const step::Base.RefValue{Int}
     const last_dt::Base.RefValue{T}
     last_report::Union{Nothing,CompatibleYeeSolveReport{T},RelativisticYeeSolveReport{T}}
-    orbit_phase::Union{Nothing,_PyeeOrbitPhaseState{D,T}}
+    orbit_phase::Union{Nothing,_PyeeIntervalPhase{D,T}}
     const busy::Threads.Atomic{Bool}
 end
 include("implicit_yee_em_background.jl")
 include("implicit_yee_em_orbits.jl")
+include("implicit_yee_em_pec.jl")
 
 _pyee_fields(f::YeeFields) = (f.E..., f.B...)
 _pyee_is_relativistic(model::ImplicitYeeEMPICStepper) = _pyee_is_relativistic(model._kinematics)
@@ -275,7 +286,12 @@ end
 # policy: the cloud support then spans at most two periods.
 function _pyee_stepper_geometry(g::YeeGrid{D,T}, shape) where {D,T}
     _implicit_em_mode(T)
-    all(g.periodic) || throw(ArgumentError("compatible implicit Yee requires an all-periodic grid"))
+    if _pyee_pec(g)
+        shape isa YeeTriangularCloud && _exact_rational(g.L[1]) == first(_pyee_period(g)) ||
+            throw(ArgumentError("compatible implicit PEC requires one cloud and exactly tiled plates"))
+        return nothing
+    end
+    all(g.periodic) || throw(ArgumentError("compatible implicit Yee requires periodic axes or a 1D PEC cavity"))
     (shape isa YeeTriangularCloud || (D > 1 && shape isa NTuple{D,YeeTriangularCloud})) ||
         throw(ArgumentError("compatible Yee requires one triangular cloud or one per tensor axis"))
     a, periods = _pyee_map_widths(_exact_rational, g, shape), _pyee_period(g)
@@ -351,7 +367,14 @@ function _pyee_configuration(
         end
         configuration = merge(configuration, (; geometry, path, max_orbit_segments = limit))
     end
-    if _pyee_extended(g, shape)
+    if _pyee_pec(g)
+        configuration = merge(configuration, (
+            geometry = :closed_pec_clamped_charge_dual_cells_v1,
+            path = :event_free_bounded_straight_cloud_midpoint_v1,
+            boundary_current = :closed_extensive_incidence_v1,
+            field_constraint = :zero_tangential_e_normal_b_interior_gauss_v1,
+        ))
+    elseif _pyee_extended(g, shape)
         geometry = if g isa YeeGrid{1}
             :periodic_folded_cloud_cell_tiling_v1
         elseif g isa YeeGrid{2}
@@ -408,9 +431,15 @@ _pyee_configuration(st::ImplicitYeeEMPICStepper) = _pyee_configuration(
 )
 _pyee_magnetic_components(::YeeGrid{1}) = 2:3
 _pyee_magnetic_components(::YeeGrid) = 1:3
+_pyee_component_length(g, electric, c) = foldl(Base.checked_mul, _yee_shape(g, electric, c))
+_pyee_electric_length(g) =
+    foldl(Base.checked_add, (_pyee_component_length(g, true, c) for c in 1:3))
 _pyee_dimension(g, particles) = Base.checked_add(
     Base.checked_mul(3, particles),
-    Base.checked_mul(3 + length(_pyee_magnetic_components(g)), foldl(Base.checked_mul, g.n)),
+    Base.checked_add(
+        _pyee_electric_length(g),
+        foldl(Base.checked_add, (_pyee_component_length(g, false, c) for c in _pyee_magnetic_components(g))),
+    ),
 )
 function _pyee_work(
     g::YeeGrid{D,T},
@@ -425,8 +454,8 @@ function _pyee_work(
     slots = _pyee_orbit_slots(species, orbit_schedule, total)
     dimension = _pyee_dimension(g, slots)
     qvec(k) = zeros(Rational{BigInt}, k)
-    qgrid() = zeros(Rational{BigInt}, g.n)
-    qfield() = ntuple(_ -> qgrid(), 3)
+    qgrid() = zeros(Rational{BigInt}, _pyee_charge_shape(g))
+    qfield(electric) = ntuple(c -> zeros(Rational{BigInt}, _yee_shape(g, electric, c)), 3)
     qparticle() = ntuple(_ -> qvec(slots), 3)
     vector() = zeros(T, dimension)
     relativity =
@@ -438,20 +467,20 @@ function _pyee_work(
     return _CompatibleYeeWork(
         YeeFields(g),
         YeeFields(g),
-        ntuple(_ -> zeros(T, g.n), 3),
+        ntuple(c -> zeros(T, _yee_shape(g, true, c)), 3),
         qgrid(),
         qgrid(),
         _ElectrostaticHostParticle{D,T}[],
         _ElectrostaticHostParticle{D,T}[],
-        qfield(),
-        qfield(),
-        qfield(),
+        qfield(true),
+        qfield(false),
+        qfield(true),
         qparticle(),
         qparticle(),
         qparticle(),
         qparticle(),
-        qfield(),
-        qfield(),
+        qfield(true),
+        qfield(false),
         ntuple(_ -> qvec(slots), D),
         ntuple(_ -> qvec(slots), D),
         qgrid(),
@@ -598,23 +627,16 @@ function _pyee_storage(st::ImplicitYeeEMPICStepper)
         _yee_check_shape(f.E, st.g, true)
         _yee_check_shape(f.B, st.g, false)
     end
-    all(
-        a -> size(a) == n,
-        (
-            st.J...,
-            st.charge_n,
-            st.charge_np1,
-            w.current...,
-            w.charge0,
-            w.charge1,
-            w.mean_E...,
-            w.mean_B...,
-            w.exact_current...,
-            w.exact_electric_residual...,
-            w.exact_magnetic_residual...,
-            w.kinematic_bound,
-        ),
-    ) || throw(DimensionMismatch("compatible Yee grid work differs"))
+    all(a -> size(a) == _pyee_charge_shape(st.g),
+        (st.charge_n, st.charge_np1, w.charge0, w.charge1, w.kinematic_bound)) ||
+        throw(DimensionMismatch("compatible Yee charge work differs"))
+    for c in 1:3
+        all(a -> size(a) == _yee_shape(st.g, true, c),
+            (st.J[c], w.current[c], w.mean_E[c], w.exact_current[c], w.exact_electric_residual[c])) &&
+            all(a -> size(a) == _yee_shape(st.g, false, c),
+                (w.mean_B[c], w.exact_magnetic_residual[c])) ||
+            throw(DimensionMismatch("compatible Yee field work differs"))
+    end
     for stages in (w.old_species, w.endpoint_species)
         length(stages) == ns ||
             throw(DimensionMismatch("compatible Yee private species count differs"))
@@ -679,6 +701,7 @@ function _pyee_storage(st::ImplicitYeeEMPICStepper)
 end
 function _pyee_particles(st, species)
     total = _pyee_background_total(st._background)
+    pec = _pyee_pec(st.g)
     periods = _pyee_period(st.g)
     for ps in species
         _check_particle_storage_axes(ps)
@@ -688,15 +711,16 @@ function _pyee_particles(st, species)
         for p in eachindex(ps.weight)
             for d in eachindex(st.g.n)
                 x = ps.x[d][p]
-                isfinite(x) && 0 <= _exact_rational(x) < periods[d] ||
-                    throw(ArgumentError("compatible Yee positions must be finite in [0,n*dx)"))
+                isfinite(x) && 0 <= x &&
+                    (st.g.periodic[d] ? _exact_rational(x) < periods[d] : x <= st.g.L[d]) ||
+                    throw(ArgumentError("compatible Yee position lies outside its finite coordinate chart"))
             end
             isfinite(ps.weight[p]) && _exact_rational(ps.weight[p]) >= 0 ||
                 throw(ArgumentError("compatible Yee weights must be finite nonnegative"))
-            total += _exact_rational(ps.q) * _exact_rational(ps.weight[p])
+            pec || (total += _exact_rational(ps.q) * _exact_rational(ps.weight[p]))
         end
     end
-    iszero(total) ||
+    (pec || iszero(total)) ||
         throw(ArgumentError("compatible periodic Yee requires exact physical neutrality"))
     return nothing
 end
@@ -739,10 +763,11 @@ function _pyee_binding(
 end
 function _pyee_field_values(fields, g)
     _yee_validate_fields(fields, g)
+    _pyee_pec(g) && _yee_validate_pec(fields, g)
     if g isa YeeGrid{1}
         first_value = _exact_rational(first(fields.B[1]))
         all(v -> _exact_rational(v) == first_value, fields.B[1]) ||
-            throw(ArgumentError("periodic one-dimensional Bx must be exactly constant"))
+            throw(ArgumentError("one-dimensional Bx must be exactly constant"))
     end
     return nothing
 end
@@ -772,9 +797,12 @@ function _pyee_boundary(st)
     _pyee_phase(st, true, st.time[], st.step[], st.last_dt[], st.last_report)
     _pyee_field_values(st.fields, st.g)
     orbit = st.orbit_phase
-    orbit === nothing || _pyee_validate_orbit_positions(st, st.owners, orbit.positions)
-    all(a -> all(isfinite, a), st.J) ||
-        throw(ArgumentError("compatible Yee current must be finite"))
+    if _pyee_pec(st.g)
+        _pyee_validate_pec_phase(st, orbit, st.owners, st.time[], st.step[], st.last_dt[])
+    elseif orbit !== nothing
+        _pyee_validate_orbit_positions(st, st.owners, orbit.positions)
+    end
+    _pyee_current_values(st.J, st.g)
     foreach(_pyee_finite, (st.charge_n, st.charge_np1))
     if st.step[] == 0
         all(a -> all(_particle_stored_zero, a), st.J) && isequal(st.charge_n, st.charge_np1) ||
@@ -822,7 +850,7 @@ _implicit_pic_trial(::ImplicitYeeEMPICStepper, reason) = _CompatibleYeeTrialErro
 _implicit_pic_trial_error(::ImplicitYeeEMPICStepper, err) = err isa _CompatibleYeeTrialError
 _implicit_pic_scale(st::ImplicitYeeEMPICStepper, i, nv) =
     i <= nv ? st.work.velocity_scale :
-    i <= nv + 3length(st.charge_n) ? st.work.electric_scale : st.work.magnetic_scale
+    i <= nv + sum(length, st.fields.E) ? st.work.electric_scale : st.work.magnetic_scale
 Base.eltype(::_ImplicitHybridJacobian{<:ImplicitYeeEMPICStepper{T}}) where {T} = T
 # Enclose sqrt(1 + |u|²/c²) on a local dyadic lattice. Integer square
 # root decides both sides directly, independent of global MPFR precision.
@@ -897,6 +925,7 @@ function _pyee_single_orbit_endpoints!(st::ImplicitYeeEMPICStepper{T}, z) where 
     w, Q, g = st.work, _exact_rational, st.g
     tau, light2 = w.tau, Q(st.c)^2
     relativistic = _pyee_is_relativistic(st)
+    pec = _pyee_pec(g)
     # Exactly tiled axes keep the canonical lift, so their replay is unchanged.
     tensor = w.tensor
     periods = tensor === nothing ? _pyee_period(g) : tensor.periods
@@ -918,9 +947,13 @@ function _pyee_single_orbit_endpoints!(st::ImplicitYeeEMPICStepper{T}, z) where 
             for d in eachindex(g.n)
                 x = Q(old.x[d][p])
                 ideal = _coordinate_eval(Val(true), x, w.average_velocity[d][index], tau)
-                represented =
-                    tiled[d] ? _periodic_represented_lift(ideal, g.L[d]) :
+                represented = if pec
+                    _pyee_pec_endpoint(ideal, g.L[d])
+                elseif tiled[d]
+                    _periodic_represented_lift(ideal, g.L[d])
+                else
                     _pyee_cell_lift(ideal, periods[d], T)
+                end
                 endpoint.x[d][p] = represented.wrapped
                 w.lift[d][index] = represented.lifted
                 w.path_error[d][index] = represented.lifted - ideal
@@ -999,12 +1032,16 @@ function _pyee_residual!(out::Vector{T}, st::ImplicitYeeEMPICStepper{T}, z::Vect
     _pyee_condition_magnetic!(w, g, failure)
     for c = 1:3, index in eachindex(w.endpoint.E[c])
         w.mean_E[c][index] = (Q(w.old_fields.E[c][index]) + Q(w.endpoint.E[c][index])) / 2
+    end
+    for c = 1:3, index in eachindex(w.endpoint.B[c])
         w.mean_B[c][index] = (Q(w.old_fields.B[c][index]) + Q(w.endpoint.B[c][index])) / 2
     end
     if orbit isa _PyeeOrbitWork
         _pyee_couple_orbits!(st)
     elseif orbit isa _PyeeTensorOrbitWork
         _pyee_couple_tensor_orbits!(st, orbit)
+    elseif _pyee_pec(g)
+        _pyee_couple_pec!(w, g, st.shape)
     elseif g isa YeeGrid{1}
         _pyee_couple!(w, w.old_species, g, st.shape, st.max_orbit_segments)
     else
@@ -1138,7 +1175,14 @@ function _pyee_gauss_ex!(
 end
 function _pyee_condition_electric!(st, g::YeeGrid{1}, charge, failure)
     mean = sum(_exact_rational, st.work.endpoint.E[1]) / g.n[1]
-    return _pyee_gauss_ex!(st, charge, mean, failure)
+    _pyee_gauss_ex!(st, charge, mean, failure)
+    if _pyee_pec(g)
+        for c in 2:3
+            component = st.work.endpoint.E[c]
+            component[1] = component[end] = zero(eltype(component))
+        end
+    end
+    return nothing
 end
 function _pyee_condition_electric!(st, g::YeeGrid, charge, failure)
     w = st.work
@@ -1170,7 +1214,7 @@ function _pyee_commit!(
     count::Int,
     h::T,
     report::Union{Nothing,CompatibleYeeSolveReport{T},RelativisticYeeSolveReport{T}},
-    orbit_phase::Union{Nothing,_PyeeOrbitPhaseState{D,T}},
+    orbit_phase::Union{Nothing,_PyeeIntervalPhase{D,T}},
 ) where {T,S,K,M,D}
     for s in eachindex(st.owners)
         _publish_particle_replacement!(st.owners[s], prepared[s])
@@ -1194,10 +1238,12 @@ end
 """
     ImplicitYeeEMPICStepper(g::YeeGrid, species; shape, c=1,
                             kinematics=:nonrelativistic, background_charge=0,
-                            preconditioner=:identity, subcycles=1, kwargs...)
+                            preconditioner=:identity, subcycles=1,
+                            particle_boundary=:periodic, kwargs...)
 
-Synchronous periodic CPU cloud midpoint PIC in one, two or three spatial
-dimensions with three velocity components. Paired orbit current and electric
+Synchronous CPU cloud midpoint PIC with three velocity components. The
+stepper supports periodic Yee grids in one, two or three spatial dimensions
+and an exactly tiled one-dimensional homogeneous PEC cavity. Paired orbit current and electric
 gather share exact coefficients. The periodic system uses the exact cell
 period `P = n*dx` on every axis, which may differ from the rounded stored `L`.
 Requires positions in `[0,P)`, cloud half-width `0 < a <= P` on every axis
@@ -1218,6 +1264,11 @@ prefix-conditioned Yee field block.
 `subcycles` can be a power of two or a tuple of power-of-two counts in
 population order. Chained trajectories use exact wrapped coordinates and one
 shared macro field solve with either velocity or proper momentum.
+Set `particle_boundary=:reject` for a PEC cavity. Each straight particle interval stays in
+`[0,L]` and keeps its original population. The fields admit zero tangential E
+at the plates and zero Bx. The interior Gauss rows condition the longitudinal
+field while the plate fluxes define the induced surface charges. PEC uses
+the identity preconditioner and a single particle interval.
 See docs/IMPLICIT_YEE_EM.md for the represented equations and acceptance scope.
 """
 function ImplicitYeeEMPICStepper(
@@ -1239,11 +1290,21 @@ function ImplicitYeeEMPICStepper(
     constraint_atol = zero(T),
     max_orbit_segments = nothing,
     subcycles = 1,
+    particle_boundary::Symbol = :periodic,
 ) where {D,T}
     _pyee_stepper_geometry(g, shape)
+    if _pyee_pec(g)
+        particle_boundary === :reject ||
+            throw(ArgumentError("compatible implicit PEC requires particle_boundary=:reject"))
+    else
+        particle_boundary === :periodic ||
+            throw(ArgumentError("periodic compatible Yee requires particle_boundary=:periodic"))
+    end
     preconditioner in (:identity, :vacuum_maxwell) ||
         throw(ArgumentError("compatible Yee preconditioner must be :identity or :vacuum_maxwell"))
     maxwell = preconditioner === :vacuum_maxwell
+    !_pyee_pec(g) || !maxwell ||
+        throw(ArgumentError("compatible implicit PEC requires the identity preconditioner"))
     background = _pyee_background(g, background_charge)
     limit = if D == 1
         max_orbit_segments === nothing ||
@@ -1283,6 +1344,8 @@ function ImplicitYeeEMPICStepper(
     constraints = _implicit_em_constraint_controls(T, constraint_rtol, constraint_atol)
     owners = _ElectrostaticHostParticle{D,T}[ps for ps in species]
     schedule = _pyee_orbit_schedule(subcycles, length(owners))
+    schedule === nothing || !_pyee_pec(g) ||
+        throw(ArgumentError("compatible implicit PEC uses one event-free orbit per particle"))
     scalars = Tuple{T,T}[(ps.q, ps.m) for ps in owners]
     bindings = _implicit_em_bindings(owners)
     config = _pyee_configuration(
@@ -1303,9 +1366,9 @@ function ImplicitYeeEMPICStepper(
         shape,
         speed,
         YeeFields(g),
-        ntuple(_ -> zeros(T, g.n), 3),
-        zeros(Rational{BigInt}, g.n),
-        zeros(Rational{BigInt}, g.n),
+        ntuple(c -> zeros(T, _yee_shape(g, true, c)), 3),
+        zeros(Rational{BigInt}, _pyee_charge_shape(g)),
+        zeros(Rational{BigInt}, _pyee_charge_shape(g)),
         owners,
         scalars,
         Int[nparticles(ps) for ps in owners],

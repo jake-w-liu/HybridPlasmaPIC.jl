@@ -1,7 +1,8 @@
-# Compatible periodic Yee implicit electromagnetic PIC
+# Compatible implicit Yee electromagnetic PIC
 
-`ImplicitYeeEMPICStepper` is a synchronous, serial CPU midpoint PIC on a
-periodic Yee grid in 1D3V, 2D3V or 3D3V. The orbit-averaged current and the
+`ImplicitYeeEMPICStepper` is a synchronous, serial CPU midpoint PIC for
+periodic Yee grids in 1D3V, 2D3V and 3D3V and a homogeneous 1D3V PEC cavity.
+The orbit-averaged current and the
 electric gather use the same exact rational cloud coefficients, so the
 particle work and the grid-current work pair term by term. Kinematics are
 nonrelativistic by default; an optional relativistic mode stores proper
@@ -28,8 +29,10 @@ Keywords: `shape` (required), `c = 1`,
 `max_orbit_segments` (2D/3D only, default 4096), `constraint_rtol = 256eps(T)`,
 `constraint_atol = 0`, `preconditioner = :identity | :vacuum_maxwell`, and
 the shared solver controls listed [below](#actual-coupled-equations).
+Set `particle_boundary=:reject` for a 1D PEC cavity. Periodic grids use
+`particle_boundary=:periodic`.
 
-Requirements, all geometries:
+Periodic requirements:
 
 - An all-periodic grid, Float32/64 with nearest rounding and gradual underflow.
 - Ordinary Vector-backed, ordered mobile populations; finite signed `q`,
@@ -79,6 +82,62 @@ All `x`, `v`, `E`, `B` are synchronized at integer time. `dt = 0` is a
 validated no-op; positive `dt` must advance the stored clock. Variable later
 steps need no recentering, but no variable-step accuracy is implied. The
 stored current is interval data with a nominal half-step offset.
+
+## One-dimensional PEC cavity
+
+```julia
+g = YeeGrid((32,), (1.0,); boundaries = (:pec,))
+state = ImplicitYeeEMPICStepper(g, species;
+    shape = YeeTriangularCloud(physical_half_width), c = light_speed,
+    particle_boundary = :reject)
+init!(state, species)
+step!(state, species, dt)
+plates = implicit_yee_em_diagnostics(state, species).surface_charge
+```
+
+The stored length and spacing satisfy `Q(L) = n*Q(dx)` exactly, with
+`Q` denoting the stored value as a rational. A particle centre can start
+or end at a plate. The exact straight midpoint trajectory must stay in
+the closed interval `[0,L]` throughout each trial. A proposed crossing
+fails the orbit domain check before any state is published. The cavity
+admits a single event-free interval per marker, either nonrelativistic
+velocity or relativistic proper velocity, and uses the identity
+preconditioner.
+
+The cavity has `n` longitudinal electric edges, `n+1` charge nodes
+and `n+1` entries per transverse electric component. Initial
+tangential electric field vanishes at the plates. The normal magnetic
+field vanishes everywhere as required by homogeneous PEC and
+one-dimensional magnetic divergence. The transverse magnetic
+components each have `n` face entries. Current and field storage
+use those staggered lengths.
+
+Endpoint charge uses the closed triangular cloud. Cloud tails that
+extend beyond a plate go to its adjacent end node. Transverse
+electric gather and current use the interior nodal hat integrals.
+Longitudinal electric and transverse magnetic gathers use the
+closed edge path integrals. For each longitudinal edge coefficient
+`g_e`, the electric gather uses `dx*g_e` and the current uses
+`q*w*Vx*g_e`. The closed extensive incidence of the normal current is
+`[Jx[1], diff(Jx)..., -Jx[end]]`. Continuity uses all `n+1`
+nodes and retains explicit bounds for endpoint-coordinate rounding
+and current rounding. The PEC Stokes pairing cancels the two midpoint
+curl work terms exactly, with zero Poynting flux on the plates.
+
+Initialization uses the seeded mean of `Ex`. The exact interior
+Gauss prefix is rebuilt in every nonlinear residual using the trial
+mean. The solved normal Ampère equation determines how that mean
+evolves. The two derived conductor charges are
+`(Ex[1]−charge[1], −Ex[end]−charge[end])`. Net deposited charge is
+allowed because the conductor charges close the Gauss balance.
+`surface_charge_change` reports the change over the completed
+interval, and `conductor_charge_balance` gives the signed sum of both
+plate charges and all deposited charge. At an exact solution with
+an exactly represented orbit, each plate charge stays fixed
+through an event-free step. The report retains residual and rounding
+work at finite precision. A uniform or nodal `background_charge`
+has half-cell weights at the two end nodes and full cell weights
+elsewhere, and carries no current.
 
 ## Actual coupled equations
 
@@ -359,7 +418,18 @@ Relativistic restore also checks the kinetic interval and requires the
 matching kinematics. The archive seed records provenance. Raw checkpoints
 are written atomically and archives carry the run container checksum.
 
-This stepper runs periodic collisionless particles on a serial CPU.
+PEC uses the integrator `:implicit_pec_yee_cloud_midpoint`. Schemas
+1 and 2 bind nonrelativistic and relativistic motion respectively,
+and a nonzero background adds 2. An advanced checkpoint stores the
+latest opening positions, velocities and fields with the accepted
+nonlinear unknowns. Raw and archive restore reconstruct the opening
+deposit, recompute the initial and accepted residuals, and check the
+published particle path, currents, field, charge and signed work
+before publication. This evaluates the recorded solution and its
+physical constraints directly.
+
+The periodic and cavity models run collisionless particles on a serial
+CPU.
 
 ## Tests
 
@@ -384,3 +454,8 @@ archive replay with nonzero grid-current work. Relativistic subcycles also
 need independent proper-momentum work bounds and checks near the light-speed
 limit. Tensor subcycles need diagonal paths through simultaneous knots,
 anisotropic cloud widths and segment-budget rejection in 2D and 3D.
+PEC qualification needs independent cavity modes, nonneutral Gauss
+and plate closure, grazing-centre paths, charged relativistic orbits
+and raw/archive replay after nonzero current. PEC contact laws,
+particle subcycles, nonuniform spacing and mixed-dimensional
+cavities remain open.

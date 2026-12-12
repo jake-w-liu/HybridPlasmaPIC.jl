@@ -59,7 +59,8 @@ _pyee_orbit_arrays(phase::_PyeeTensorOrbitPhase) = (phase.positions..., _pyee_or
 function _pyee_orbit_storage(st::ImplicitYeeEMPICStepper{T,S,K,M,D}, particles, slots) where {T,S,K,M,D}
     work, schedule = st.work.orbits, st.orbit_schedule
     if work === nothing
-        schedule === nothing && st.orbit_phase === nothing ||
+        phase = st.orbit_phase
+        schedule === nothing && (phase === nothing || (_pyee_pec(st.g) && phase isa _PyeePECInterval{T})) ||
             throw(ArgumentError("single-orbit compatible Yee carries subcycle state"))
         return nothing
     end
@@ -336,7 +337,9 @@ _pyee_make_orbit_phase(positions::NTuple{D,Vector{_PyeeRational}}, interval, ::T
 function _pyee_capture_orbit_phase(st::ImplicitYeeEMPICStepper{T,S,K,M,D}; initial = false) where {T,S,K,M,D}
     w = st.work
     orbit = w.orbits
-    orbit === nothing && return nothing
+    if orbit === nothing
+        return _pyee_pec(st.g) ? _pyee_capture_pec_phase(st, initial) : nothing
+    end
     positions = _pyee_copy_orbit_coordinates(initial ? orbit.opening : orbit.endpoint)
     _pyee_validate_orbit_positions(st, w.endpoint_species, positions)
     initial && return _pyee_make_orbit_phase(positions, nothing, T)
@@ -356,6 +359,7 @@ function _pyee_capture_orbit_phase(st::ImplicitYeeEMPICStepper{T,S,K,M,D}; initi
 end
 
 function _pyee_validate_orbit_phase(st::ImplicitYeeEMPICStepper{T,S,K,M,D}, phase, species, time, step, h) where {T,S,K,M,D}
+    _pyee_pec(st.g) && return _pyee_validate_pec_phase(st, phase, species, time, step, h)
     if st.orbit_schedule === nothing
         phase === nothing || throw(ArgumentError("compatible Yee single-orbit checkpoint carries subcycle history"))
         return nothing
@@ -400,7 +404,6 @@ end
 function _pyee_replay_orbits!(st::ImplicitYeeEMPICStepper{T,S,K,M,D}, phase::_PyeeOrbitPhaseState{D,T}, species, saved) where {T,S,K,M,D}
     iszero(saved.step) && return nothing
     interval = something(phase.interval)
-    report = _pyee_common_report(saved.last_report)::CompatibleYeeSolveReport{T}
     _pyee_reserve!(st, species)
     w = st.work
     orbit = something(w.orbits)
@@ -418,13 +421,22 @@ function _pyee_replay_orbits!(st::ImplicitYeeEMPICStepper{T,S,K,M,D}, phase::_Py
             ps.v[c][p] = interval.velocity[c][index]
         end
     end
+    _pyee_replay_accepted_trial!(st, interval, species, saved)
+    isequal(orbit.endpoint, phase.positions) ||
+        throw(ArgumentError("compatible Yee accepted subcycle coordinates differ on replay"))
+    return nothing
+end
+
+function _pyee_replay_accepted_trial!(st::ImplicitYeeEMPICStepper{T}, interval, species, saved) where {T}
+    report = _pyee_common_report(saved.last_report)
+    w = st.work
     _pyee_stage_values!(st, saved.last_dt)
     isequal(w.charge0, saved.charge_n) && w.charge_scale == report.charge_scale ||
-        throw(ArgumentError("compatible Yee subcycle opening charge or charge scale differs on replay"))
+        throw(ArgumentError("compatible Yee opening charge or charge scale differs on replay"))
     _pyee_constraints(st, w.old_fields, saved.current, w.charge0, w.charge0, zero(T); continuity = false)
     initial = _pyee_residual!(w.residual, st, w.z)
     isequal(maximum(initial), report.initial_residual) ||
-        throw(ArgumentError("compatible Yee subcycle initial residual differs on replay"))
+        throw(ArgumentError("compatible Yee initial residual differs on replay"))
     copyto!(w.z, interval.solution)
     metrics = _pyee_residual!(w.residual, st, w.z)
     _implicit_pic_set_metrics!(st, metrics)
@@ -433,10 +445,10 @@ function _pyee_replay_orbits!(st::ImplicitYeeEMPICStepper{T,S,K,M,D}, phase::_Py
     w.residual_evaluations, w.backtracks = report.residual_evaluations, report.backtracks
     replayed = _pyee_report(st, saved.time, saved.step)
     _pyee_same_orbit_report(replayed, saved.last_report) &&
-        isequal(orbit.endpoint, phase.positions) && isequal(w.charge1, saved.charge_np1) &&
+        isequal(w.charge1, saved.charge_np1) &&
         isequal(w.current, saved.current) &&
         isequal((E = w.endpoint.E, B = w.endpoint.B), saved.fields) &&
         all(pair -> isequal(pair[1].x, pair[2].x) && isequal(pair[1].v, pair[2].v), zip(w.endpoint_species, species)) ||
-        throw(ArgumentError("compatible Yee accepted subcycle paths, fields or work differ on replay"))
+        throw(ArgumentError("compatible Yee accepted paths, fields or work differ on replay"))
     return nothing
 end

@@ -105,10 +105,12 @@ function _pyee_constraints(
 )
     _pyee_field_values(fields, st.g)
     foreach(_pyee_finite, (charge0, charge1))
+    _pyee_current_values(current, st.g)
+    if _pyee_pec(st.g)
+        return _pyee_pec_constraints(st, fields, current, charge0, charge1, h, continuity, scale)
+    end
     iszero(sum(charge0)) && iszero(sum(charge1)) ||
         throw(ArgumentError("compatible Yee source snapshots must be exactly neutral"))
-    all(a -> all(isfinite, a), current) ||
-        throw(ArgumentError("compatible Yee current must be finite"))
     Q, g = _exact_rational, st.g
     volume = prod(Q, g.dx)
     C = G = zero(Rational{BigInt})
@@ -254,7 +256,7 @@ end
 
 function _pyee_report(st::ImplicitYeeEMPICStepper{T}, time::T, step::Int) where {T}
     w, Q = st.work, _exact_rational
-    if !(st.g isa YeeGrid{1}) || w.orbits !== nothing
+    if !(st.g isa YeeGrid{1}) || w.orbits !== nothing || _pyee_pec(st.g)
         # Check the represented endpoints as well as the Newton coordinates.
         physical_e = maximum(a -> maximum(abs, a), w.exact_electric_residual) / Q(w.electric_scale)
         physical_b = maximum(a -> maximum(abs, a), w.exact_magnetic_residual) / Q(w.magnetic_scale)
@@ -289,41 +291,20 @@ function _pyee_report(st::ImplicitYeeEMPICStepper{T}, time::T, step::Int) where 
             Q(st.c)^2 * _implicit_em_dot_exact(w.mean_B, w.exact_magnetic_residual)
         )
     curl_work = zero(Rational{BigInt})
-    for c = 1:3, i in CartesianIndices(w.mean_E[c])
-        curl_work +=
-            w.tau *
-            volume *
-            Q(st.c)^2 *
-            (
-                w.mean_E[c][i] * _yee_curl_exact(w.mean_B, i, c, st.g, false) -
-                w.mean_B[c][i] * _yee_curl_exact(w.mean_E, i, c, st.g, true)
-            )
+    for c in 1:3
+        for i in CartesianIndices(w.mean_E[c])
+            curl_work += w.mean_E[c][i] * _yee_curl_exact(w.mean_B, i, c, st.g, false)
+        end
+        for i in CartesianIndices(w.mean_B[c])
+            curl_work -= w.mean_B[c][i] * _yee_curl_exact(w.mean_E, i, c, st.g, true)
+        end
     end
-    current_bound = zero(Rational{BigInt})
-    face_areas = map(h -> volume / Q(h), st.g.dx)
-    for i in CartesianIndices(w.charge1)
-        bound = zero(Rational{BigInt})
-        for d in eachindex(st.g.n)
-            positive, negative = _yee_difference_indices(i, d, st.g, false)
-            bound +=
-                w.tau *
-                face_areas[d] *
-                (
-                    abs(Q(w.current[d][positive]) - w.exact_current[d][positive]) +
-                    abs(Q(w.current[d][negative]) - w.exact_current[d][negative])
-                )
-        end
-        defect =
-            w.charge1[i] - w.charge0[i] +
-            w.tau * volume * _pyee_divergence(w.current, i, st.g, false)
-        if w.orbits !== nothing
-            exact_defect = w.charge1[i] - w.charge0[i] +
-                           w.tau * volume * _pyee_divergence(w.exact_current, i, st.g, false)
-            iszero(exact_defect) || error("compatible Yee subcycles violate exact macro continuity")
-        end
-        abs(defect) <= w.kinematic_bound[i] + bound ||
-            error("compatible Yee exact continuity bound identity failed")
-        current_bound = max(current_bound, bound)
+    curl_work *= w.tau * volume * Q(st.c)^2
+    current_bound = if _pyee_pec(st.g)
+        _pyee_pec_current_bound(w)
+    else
+        face_areas = map(h -> volume / Q(h), st.g.dx)
+        _pyee_periodic_current_bound(st, w, volume, face_areas)
     end
     p0, p1 = _momentum_rational(w.old_species), _momentum_rational(w.endpoint_species)
     report = CompatibleYeeSolveReport(
@@ -367,6 +348,36 @@ function _pyee_report(st::ImplicitYeeEMPICStepper{T}, time::T, step::Int) where 
     end
     _pyee_validate_report(st, report, time, step, w.h)
     return report
+end
+
+function _pyee_periodic_current_bound(st, w, volume, face_areas)
+    Q = _exact_rational
+    current_bound = zero(_PyeeRational)
+    for i in CartesianIndices(w.charge1)
+        bound = zero(Rational{BigInt})
+        for d in eachindex(st.g.n)
+            positive, negative = _yee_difference_indices(i, d, st.g, false)
+            bound +=
+                w.tau *
+                face_areas[d] *
+                (
+                    abs(Q(w.current[d][positive]) - w.exact_current[d][positive]) +
+                    abs(Q(w.current[d][negative]) - w.exact_current[d][negative])
+                )
+        end
+        defect =
+            w.charge1[i] - w.charge0[i] +
+            w.tau * volume * _pyee_divergence(w.current, i, st.g, false)
+        if w.orbits !== nothing
+            exact_defect = w.charge1[i] - w.charge0[i] +
+                           w.tau * volume * _pyee_divergence(w.exact_current, i, st.g, false)
+            iszero(exact_defect) || error("compatible Yee subcycles violate exact macro continuity")
+        end
+        abs(defect) <= w.kinematic_bound[i] + bound ||
+            error("compatible Yee exact continuity bound identity failed")
+        current_bound = max(current_bound, bound)
+    end
+    return current_bound
 end
 
 """
@@ -415,6 +426,8 @@ function implicit_yee_em_diagnostics(st::ImplicitYeeEMPICStepper{T}, species = s
         end
         if !(st.g isa YeeGrid{1})
             result = merge(result, (magnetic_gauss = _pyee_magnetic_gauss(st.fields, st.g),))
+        elseif _pyee_pec(st.g)
+            result = merge(result, _pyee_pec_diagnostics(st))
         end
         schedule = st.orbit_schedule
         schedule === nothing || (result = merge(result, (orbit_subcycles = schedule,)))

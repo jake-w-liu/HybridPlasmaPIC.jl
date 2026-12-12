@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Compatible implicit Yee PIC supports a one-dimensional PEC cavity with
+  straight event-free orbits, optional fixed background charge, induced
+  plate charge and replay of the accepted nonlinear interval.
+
 - Adaptive 3D Yee thermal sources can limit emitted markers independently
   by face or patch. Depleted sources stop drawing and grouped restart
   checks the resulting charge and remaining stock.
