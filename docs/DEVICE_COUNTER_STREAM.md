@@ -83,7 +83,7 @@ statistics, checkpoint continuation and device execution remain to qualify.
 ## Marker weight decisions
 
 Resident stochastic Coulomb scattering reserves a separate family with
-the device domain in its high word (`CESW` on CUDA) and the ordered
+the device domain in its high word (`CESW` on CUDA and `MESW` on Metal) and the ordered
 species channel in its low word. The four counter words are the block,
 one-based pair event within the cell, cell and accepted step. Rejections
 cannot consume another event's angle or shuffle.

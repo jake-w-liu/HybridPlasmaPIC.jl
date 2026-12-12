@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Apply the same unequal-weight collision rule to Metal electrostatic
+  self and cross scattering with a distinct Philox domain and replay of
+  the stored Float32 updates.
+
 - Transfer source-free multirate Maxwell fields between compatible
   adaptive hierarchies. Preserve the global clock across changes in fine
   cadence and replay the latest mesh transfer and active-mesh step.

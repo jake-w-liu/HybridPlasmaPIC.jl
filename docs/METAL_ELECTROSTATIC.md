@@ -87,9 +87,10 @@ Set `coulomb=(gcoeff=0.01f0, u_floor=0.02f0, seed=3)` to scatter velocities
 after the final electric kick. `gcoeff` is the prescribed variance coefficient,
 with units of speed cubed per time in the model's units. It can be a scalar
 or a tuple in population order. A zero coefficient disables scattering for
-that population. Each active, nonempty population requires a uniform positive
-Float32 macroweight. Different populations may have different weights or
-masses. Choose the bath or Coulomb scattering when constructing the stepper.
+that population. The default `weight_policy=:equal` requires a uniform
+positive Float32 macroweight within each active, nonempty population.
+Different populations may have different weights or masses for self scattering.
+Choose the bath or Coulomb scattering when constructing the stepper.
 
 The device groups each active population by the closing physical position.
 It divides the represented coordinate by the represented cell width and
@@ -120,11 +121,11 @@ particle work residual removes the exact collision-stage change.
 
 Add `cross=(species=(1,2), gcoeff=0.005f0)` inside the `coulomb` setting to
 scatter two designated populations. Use two ascending species indices and
-nonzero charges. Both nonempty populations must share the same uniform
-positive macroweight. Physical masses and signed charges can differ. The
-separate cross coefficient supplies the prescribed cross-pair rate, including
-the physical normalization chosen for the run. Set the outer `gcoeff=0.0f0`
-to use cross scattering alone.
+nonzero charges. With `weight_policy=:equal`, both nonempty populations must
+share the same uniform positive macroweight. Physical masses and signed charges
+can differ. The separate cross coefficient supplies the prescribed cross-pair
+rate, including the physical normalization chosen for the run. Set the outer
+`gcoeff=0.0f0` to use cross scattering alone.
 
 Self scattering finishes first. The device reuses the original closing-cell
 ordering, independently shuffles each cross list, and matches corresponding
@@ -149,6 +150,26 @@ population in `coulomb_source.cross.transfer`. The `cross` record also includes
 the designated species and matched-pair counts. The outer transfer ledger
 covers the self stage. Exact `last_exact_work` and `last_exact_momentum`
 cover both stages together.
+
+### Unequal macroweights
+
+Add `weight_policy=:stochastic` to the outer `coulomb` setting to allow any
+positive normal Float32 macroweights among active rows. Self events, including
+the three events of a triplet, and cross events use their existing relative
+velocity rotations. In an unequal pair the lighter marker always takes its
+velocity update and the heavier marker takes its update with probability
+`w_light/w_heavy`. Equal-weight pairs update both markers. The random
+decision samples the ratio of the stored weights using a distinct Philox
+stream keyed by epoch, step, channel, cell and event. The scattering
+coefficients retain their prescribed values.
+
+Both markers receive the same expected weighted exchange factor
+`min(w_a, w_b)`. Consequently, the ideal pair conserves weighted kinetic
+energy and momentum in expectation. A single unequal-weight event can
+change both. The signed transfers measure the velocities that were stored,
+including any unchanged heavier rows. Counts refer to scheduled pairs and
+triplets. A rejected heavier update leaves the row available for any
+subsequent event in its triplet.
 
 ## Seam current and work
 
@@ -206,8 +227,11 @@ epoch and signed ledger, previous transverse velocities, and the longitudinal
 velocity before the last bath. The configuration's bath seed drives Philox.
 Coulomb schemas 5 and 6 retain the separate source policy, seed, epoch,
 pre-scatter velocities and signed transfer and event histories. Schemas 7
-and 8 add the cross policy and its two signed histories. The archive seed
-records provenance.
+and 8 add the cross policy and its two signed histories. Stochastic-weight
+configurations use schemas 9 and 10 for self scattering or 11 and 12 with
+cross scattering. They bind the weight policy and replay its decisions
+from the stored weights and source clock. The archive seed records
+provenance.
 
 Restore re-solves Gauss from each stored charge and requires the stored field
 to match. A velocity source replays the last update and transfer on the device
@@ -221,5 +245,5 @@ required for bitwise replay.
 One device, fixed-step periodic D1, CIC or TSC, normal-range Float32,
 nonrelativistic electrostatics. Apple GPU runtime and resource qualification
 remain open, including UInt64 grouping, self and unequal-mass cross
-scattering, and restart.
+scattering, stochastic weight acceptance, and restart.
 [Package status](OPENCODE_PACKAGE_STATUS.md)

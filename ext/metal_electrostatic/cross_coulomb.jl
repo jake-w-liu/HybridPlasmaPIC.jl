@@ -106,24 +106,31 @@ end
     return copysign(magnitude, change), valid
 end
 
-@inline function _mes_cross_coulomb_velocities(a, b, fractions, speed, change)
+@inline function _mes_cross_coulomb_velocity(v, factor, power, change, accepted)
+    accepted || return v, true
+    kick, valid = _mes_cross_coulomb_kick(factor, power, change)
+    _mes_zero(kick) && return v, valid
+    next, added = _mes_add(v, kick)
+    return next, valid && added
+end
+
+@inline function _mes_cross_coulomb_velocities(a, b, fractions, speed, change, use_a, use_b)
     fa, ea = _mes_bath_fraction(fractions[1])
     fb, eb = _mes_bath_fraction(fractions[2])
     fs, es = _mes_bath_fraction(speed)
     factor_a, factor_b = fs * fb, fs * fa
     # Materialize each increment only after applying its partner's mass fraction.
     rows = ntuple(Val(3)) do d
-        ka, oka = _mes_cross_coulomb_kick(factor_a, es + eb, change[d])
-        kb, okb = _mes_cross_coulomb_kick(factor_b, es + ea, change[d])
-        na, okna = _mes_zero(ka) ? (a[d], true) : _mes_add(a[d], ka)
-        nb, oknb = _mes_zero(kb) ? (b[d], true) : _mes_add(b[d], -kb)
-        return na, nb, oka && okb && okna && oknb
+        na, oka = _mes_cross_coulomb_velocity(a[d], factor_a, es + eb, change[d], use_a)
+        nb, okb = _mes_cross_coulomb_velocity(b[d], factor_b, es + ea, -change[d], use_b)
+        return na, nb, oka && okb
     end
     return map(first, rows), map(row -> row[2], rows), all(last, rows)
 end
 
 function _mes_cross_coulomb_scatter!(
-    flag, count, left, right, scan_left, counts, index, fractions, amount, floor_speed, key, channel, step,
+    flag, count, left, right, scan_left, counts, index, fractions, amount, floor_speed, key,
+    weight_key, channel, step,
 )
     p = _mes_index()
     if p <= count && !_mes_failed(flag)
@@ -140,15 +147,21 @@ function _mes_cross_coulomb_scatter!(
             i, j = _mes_coulomb_row(ka[first_a+slot]), _mes_coulomb_row(kb[first_b+slot])
             a = ntuple(d -> va[d][i], Val(3))
             b = ntuple(d -> vb[d][j], Val(3))
+            device_cell, event = UInt32(cell), slot + 1
             speed, change, valid = _mes_coulomb_rotation(
-                a, b, amount, floor_speed, false, key, channel, UInt32(cell), step, slot + 1,
+                a, b, amount, floor_speed, false, key, channel, device_cell, step, event,
             )
             if !valid
                 _mes_mark!(flag)
                 return nothing
             end
             _mes_zero(speed) && return nothing
-            na, nb, valid = _mes_cross_coulomb_velocities(a, b, fractions, speed, change)
+            use_a, use_b, valid = _mes_coulomb_accepts(weight_key, wa, wb, i, j, device_cell, step, event)
+            if !valid
+                _mes_mark!(flag)
+                return nothing
+            end
+            na, nb, valid = _mes_cross_coulomb_velocities(a, b, fractions, speed, change, use_a, use_b)
             if !valid
                 _mes_mark!(flag)
                 return nothing
@@ -197,7 +210,8 @@ function _mes_cross_coulomb_kernels!(st, source, species, cfg, cross, counter_st
     n = length(species)
     _mes_launch!(
         st, _mes_cross_coulomb_scatter!, min(na, nb), left, right, na <= nb, source.counts, 2n + 1,
-        cross.fractions, cross.gcdt, cfg.u_floor, scatter, channel, counter_step,
+        cross.fractions, cross.gcdt, cfg.u_floor, scatter, _mes_coulomb_weight_key(cfg, epoch, channel),
+        channel, counter_step,
     )
     _mes_coulomb_reduce!(st, na, source.receipt, 4n, left[4])
     _mes_coulomb_reduce!(st, nb, source.receipt, 4n + 4, right[4])

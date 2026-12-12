@@ -24,7 +24,9 @@ function _mes_schema(st::_ResidentMetalES)
     base = _mes_schema(st.shape)
     coulomb = _mes_coulomb_config(st.configuration)
     if coulomb !== nothing
-        return base + (_mes_coulomb_cross(coulomb) === nothing ? 4 : 6)
+        cross_offset = _mes_coulomb_cross(coulomb) === nothing ? 4 : 6
+        weight_offset = _mes_coulomb_stochastic(coulomb) ? 4 : 0
+        return base + cross_offset + weight_offset
     end
     _mes_bath_config(st.configuration) === nothing || return base + 2
     return base
@@ -54,6 +56,7 @@ end
 function _mes_host_state(s, st)
     bath_config = _mes_bath_config(st.configuration)
     coulomb_config = _mes_coulomb_config(st.configuration)
+    stochastic = coulomb_config !== nothing && _mes_coulomb_stochastic(coulomb_config)
     payload = if coulomb_config !== nothing
         (_MES_PAYLOAD_KEYS..., :coulomb_source)
     elseif bath_config !== nothing
@@ -132,9 +135,13 @@ function _mes_host_state(s, st)
                 throw(ArgumentError("Metal electrostatic checkpoint active source population differs"))
             if pop !== nothing
                 if coulomb_config !== nothing
-                    isempty(ps.weight) ||
-                        (first(ps.weight) > 0.0f0 && all(==(first(ps.weight)), ps.weight)) ||
-                        throw(ArgumentError("Metal electrostatic Coulomb checkpoint weights differ"))
+                    if !isempty(ps.weight)
+                        reference = first(ps.weight)
+                        valid_weights = stochastic ? all(>(0.0f0), ps.weight) :
+                                        reference > 0.0f0 && all(==(reference), ps.weight)
+                        valid_weights ||
+                            throw(ArgumentError("Metal electrostatic Coulomb checkpoint weights differ"))
+                    end
                     _mes_coulomb_self_active(coulomb_config, i) && (active_rows += n)
                 end
                 _mes_host_keys(pop, (:pre_vx, :previous_transverse))
@@ -158,7 +165,7 @@ function _mes_host_state(s, st)
         if cross !== nothing
             a, b = map(i -> s.species[i].weight, cross.species)
             cap = min(length(a), length(b))
-            (iszero(cap) || first(a) == first(b)) ||
+            (stochastic || iszero(cap) || first(a) == first(b)) ||
                 throw(ArgumentError("Metal electrostatic checkpoint lacks a common cross Coulomb weight"))
             phase.cross.pair_events <= cap && phase.cross.total_pair_events <= Int128(cap) * s.step ||
                 throw(ArgumentError("Metal electrostatic cross Coulomb checkpoint count exceeds its population bound"))

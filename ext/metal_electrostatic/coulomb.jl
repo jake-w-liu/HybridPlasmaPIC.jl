@@ -1,5 +1,6 @@
 const _MES_COULOMB_SHUFFLE = 0x4d45534553435331
 const _MES_COULOMB_ANGLE = 0x4d45534553434131
+const _MES_COULOMB_WEIGHT = 0x4d45535700000000
 const _MESCoulombPhase = @NamedTuple{
     transfer::_MESBathPhase,
     pair_events::Int,
@@ -40,6 +41,7 @@ end
 
 _mes_coulomb_config(cfg) = get(cfg, :coulomb, nothing)
 _mes_coulomb_cross(cfg) = get(cfg, :cross, nothing)
+_mes_coulomb_stochastic(cfg) = get(cfg, :weight_policy, :equal) === :stochastic
 _mes_coulomb_self_active(cfg, i) = !_mes_zero(cfg.gcdt[i])
 _mes_coulomb_cross_active(::Nothing, i) = false
 _mes_coulomb_cross_active(cross, i) = i in cross.species
@@ -93,8 +95,13 @@ function _mes_coulomb_configuration(settings, dt, species)
     settings === nothing && return nothing
     required = (:gcoeff, :u_floor, :seed)
     settings isa NamedTuple && all(k -> haskey(settings, k), required) &&
-        all(k -> k in (required..., :cross), keys(settings)) ||
-        throw(ArgumentError("Metal electrostatic Coulomb requires gcoeff, u_floor and seed and accepts cross"))
+        all(k -> k in (required..., :cross, :weight_policy), keys(settings)) ||
+        throw(ArgumentError(
+            "Metal electrostatic Coulomb requires gcoeff, u_floor and seed and accepts cross and weight_policy",
+        ))
+    weight_policy = get(settings, :weight_policy, :equal)
+    (weight_policy === :equal || weight_policy === :stochastic) ||
+        throw(ArgumentError("Metal electrostatic Coulomb weight_policy must be :equal or :stochastic"))
     n = length(species)
     n <= _MES._COUNTER_CELL_MAX_SPECIES ||
         throw(ArgumentError("Metal electrostatic Coulomb supports up to 65535 species"))
@@ -117,8 +124,13 @@ function _mes_coulomb_configuration(settings, dt, species)
     cross = _mes_coulomb_cross_configuration(get(settings, :cross, nothing), dt, species)
     (cross === nothing && all(_mes_zero, gcdt)) || _mes_coulomb_sort_backend() !== nothing ||
         throw(ArgumentError("Metal electrostatic Coulomb requires resident MPSGraph UInt64 sorting"))
+    policy = if weight_policy === :stochastic
+        :stochastic_weight_cell_takizuka_abe_seeded_triplets_v1
+    else
+        :equal_weight_cell_takizuka_abe_seeded_triplets_float32_v1
+    end
     cfg = (
-        policy = :equal_weight_cell_takizuka_abe_seeded_triplets_float32_v1,
+        policy = policy,
         cell_policy = :represented_closing_coordinate_dx_v1,
         arithmetic_policy = :scaled_variance_uint32_shuffle_native_float32_v1,
         coefficients = coefficients,
@@ -126,6 +138,9 @@ function _mes_coulomb_configuration(settings, dt, species)
         u_floor = u_floor,
         seed = seed,
     )
+    if weight_policy === :stochastic
+        cfg = merge(cfg, (; weight_policy))
+    end
     return cross === nothing ? cfg : merge(cfg, (; cross))
 end
 
@@ -235,22 +250,28 @@ function _mes_coulomb_storage(st, counts, bound)
     return nothing
 end
 
-function _mes_coulomb_weights!(flag, count, weights)
+function _mes_coulomb_weights!(flag, count, weights, require_equal)
     p = _mes_index()
     if p <= count && !_mes_failed(flag)
-        @inbounds value, reference = weights[p], weights[1]
-        value == reference && _mes_supported(value) && value > 0.0f0 || _mes_mark!(flag)
+        @inbounds begin
+            value = weights[p]
+            _mes_supported(value) && value > 0.0f0 &&
+                (!require_equal || value == weights[1]) || _mes_mark!(flag)
+        end
     end
     return nothing
 end
 
 function _mes_coulomb_admit_weights!(st, source, species)
     source === nothing && return nothing
+    cfg = _mes_coulomb_config(st.configuration)
+    require_equal = !_mes_coulomb_stochastic(cfg)
     for (pop, ps) in zip(source.populations, species)
-        pop === nothing || _mes_launch!(st, _mes_coulomb_weights!, length(ps.weight), ps.weight)
+        pop === nothing ||
+            _mes_launch!(st, _mes_coulomb_weights!, length(ps.weight), ps.weight, require_equal)
     end
-    cross = _mes_coulomb_cross(_mes_coulomb_config(st.configuration))
-    cross === nothing || _mes_coulomb_admit_cross_weights!(st, species, cross)
+    cross = _mes_coulomb_cross(cfg)
+    require_equal && cross !== nothing && _mes_coulomb_admit_cross_weights!(st, species, cross)
     return nothing
 end
 
@@ -450,8 +471,17 @@ end
     return speed, map(first, changes), all(last, changes)
 end
 
+_mes_coulomb_weight_key(cfg, epoch, channel) = _mes_coulomb_stochastic(cfg) ?
+    _MES._counter_weight_key(cfg.seed, _MES_COULOMB_WEIGHT, epoch, channel) : nothing
+
+@inline _mes_coulomb_accepts(::Nothing, wa, wb, i, j, cell, step, event) = (true, true, true)
+
+@inline function _mes_coulomb_accepts(key, wa, wb, i, j, cell, step, event)
+    @inbounds return _MES._counter_weight_accepts(wa[i], wb[j], key, cell, step, UInt32(event))
+end
+
 @inline function _mes_coulomb_pair!(
-    out, i, j, amount, floor_speed, half, key, channel, cell, step, event,
+    out, weights, i, j, amount, floor_speed, half, key, weight_key, channel, cell, step, event,
 )
     @inbounds begin
         a = ntuple(d -> out[d][i], Val(3))
@@ -462,6 +492,8 @@ end
     )
     valid || return false
     _mes_zero(speed) && return true
+    use_a, use_b, valid = _mes_coulomb_accepts(weight_key, weights, weights, i, j, cell, step, event)
+    valid || return false
     half_speed, valid = _mes_mul(speed, 0.5f0)
     valid || return false
     kicks = map(d -> _mes_mul(half_speed, d), change)
@@ -469,8 +501,8 @@ end
     updates = map(a, b, kicks) do vp, vq, kick
         delta = first(kick)
         _mes_zero(delta) && return vp, vq, true
-        nextp, okp = _mes_add(vp, delta)
-        nextq, okq = _mes_add(vq, -delta)
+        nextp, okp = use_a ? _mes_add(vp, delta) : (vp, true)
+        nextq, okq = use_b ? _mes_add(vq, -delta) : (vq, true)
         return nextp, nextq, okp && okq
     end
     all(last, updates) || return false
@@ -480,7 +512,9 @@ end
     return true
 end
 
-function _mes_coulomb_scatter!(flag, count, out, keys, offsets, amount, floor_speed, key, channel, step)
+function _mes_coulomb_scatter!(
+    flag, count, out, weights, keys, offsets, amount, floor_speed, key, weight_key, channel, step,
+)
     p = _mes_index()
     if p <= count && !_mes_failed(flag)
         @inbounds cell = _mes_coulomb_cell(keys[p])
@@ -495,7 +529,8 @@ function _mes_coulomb_scatter!(flag, count, out, keys, offsets, amount, floor_sp
                 @inbounds a, b, c = map(_mes_coulomb_row, (keys[p], keys[p+1], keys[p+2]))
                 for (event, (i, j)) in enumerate(((a, b), (b, c), (c, a)))
                     valid = _mes_coulomb_pair!(
-                        out, i, j, amount, floor_speed, true, key, channel, device_cell, step, event,
+                        out, weights, i, j, amount, floor_speed, true, key, weight_key,
+                        channel, device_cell, step, event,
                     )
                     valid || break
                 end
@@ -507,7 +542,8 @@ function _mes_coulomb_scatter!(flag, count, out, keys, offsets, amount, floor_sp
                 @inbounds i, j = _mes_coulomb_row(keys[p]), _mes_coulomb_row(keys[p+1])
                 event = prefix + remainder ÷ 2 + 1
                 valid = _mes_coulomb_pair!(
-                    out, i, j, amount, floor_speed, false, key, channel, device_cell, step, event,
+                    out, weights, i, j, amount, floor_speed, false, key, weight_key,
+                    channel, device_cell, step, event,
                 )
             end
         end
@@ -607,8 +643,9 @@ function _mes_coulomb_kernels!(st, source, species, counter_step, positions, ope
                 2 * (i - 1), shuffle_key, channel, counter_step,
             )
             _mes_launch!(
-                st, _mes_coulomb_scatter!, rows, pop.candidate, pop.sorted, pop.offsets,
-                cfg.gcdt[i], cfg.u_floor, angle_key, channel, counter_step,
+                st, _mes_coulomb_scatter!, rows, pop.candidate, ps.weight, pop.sorted, pop.offsets,
+                cfg.gcdt[i], cfg.u_floor, angle_key, _mes_coulomb_weight_key(cfg, epoch, channel),
+                channel, counter_step,
             )
             _mes_launch!(
                 st, _mes_coulomb_transfer!, rows, pop.transfer, before, pop.candidate, ps.weight, ps.m,
