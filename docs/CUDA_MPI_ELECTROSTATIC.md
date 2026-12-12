@@ -10,7 +10,7 @@ A uniform fixed background charge is optional. The normalized
 permittivity is one.
 
 Supply the same `(N,), (L,)`, constant timestep, background, particle
-shape, migration and bath policies, and ordered species charge/mass pairs on all ranks. Each rank
+shape, migration and source policies, and ordered species charge/mass pairs on all ranks. Each rank
 supplies its own initial ordinary host populations. Every population may
 be empty on any rank. Rank `r` is zero-based. Construction starts with the
 uniform layout, in which rank `r` owns cells
@@ -195,6 +195,54 @@ bath and its ID witness. The migration path still stages its usual packets.
 If a bath proposal fails on any rank, the accepted particles, fields,
 clock, ID witness, and ledger remain at the previous step.
 
+## Distributed finite pair supply
+
+Supply two ordered mobile populations with equal opposite charge, negative
+first. The masses may differ. Original markers need positive IDs unique
+across both species and all ranks. Empty owned populations are supported.
+
+```julia
+st = cuda_mpi_electrostatic_stepper((N,), (L,), local_species;
+    comm=MPI.COMM_WORLD, dt=1e-3, shape=TSC(), migration=:arbitrary,
+    pair_supply=(rate=2000, capacity=400, weight=0.01, seed=7,
+                 velocity=(0.1, 0.0, 0.0), birth_limit=8, tag=1))
+init!(st)
+step!(st)
+source = cuda_mpi_electrostatic_diagnostics(st).pair_supply
+```
+
+The rate is a total pair count per unit time over the domain. At each
+positive accepted boundary the total is
+`min(capacity, floor(rate*t))` from the exact represented rate and clock.
+The optional `birth_limit` defaults to the reservoir capacity. The seed,
+velocity and tag default to zero. Every rank rejects a batch above the
+per-step birth limit or any owner's resident row capacity.
+
+Each new pair uses consecutive IDs above the original global maximum.
+Generator ranks enumerate disjoint birth ordinals, evaluate the Philox
+position on their devices, and classify each position using the same slab
+ownership as migration. Only birth ordinals and owner control values use the
+host route. Each owner device replays the draw and creates both rows after the
+closing half kick, with the prescribed synchronized velocity. An ordinal's ID
+and birth coordinate depend on the original global maximum, seed and ordinal,
+so remapping the slabs or changing the rank count preserves them.
+
+The new rows have identical represented charge stencils and opposite charge,
+so their insertion changes neither the accepted charge nor electric field.
+Before later charge assembly, each rank indexes its local source IDs.
+Still-coincident source pairs cancel before the signed atomic scatter.
+Separated partners use the ordinary scatter and particle migration. The
+native next opening half-kick acts on the newborn velocity in its correct
+integer-time phase. Both particle migration policies and both shapes use
+this birth and cancellation policy.
+
+The global source diagnostic reports latest and total count, remaining
+capacity, and exact prescribed number, kinetic energy and momentum transfer.
+The latest birth phase and ID witnesses publish together with both particle
+populations, fields and clock. Each source instance has one initialized
+reservoir. A new state starts a new reservoir. This source and the OU bath
+are distinct configurations.
+
 ## Diagnostics and restart
 
 `cuda_mpi_electrostatic_host_snapshot(st)` explicitly copies only the
@@ -216,8 +264,11 @@ rank's inclusive upper cell, and every shard records its owned bounds in
 that layout. For schemas 1 to 4, restore reconstructs the uniform layout
 from the saved cell and rank counts and validates each shard against it.
 The matching bath-enabled schemas 9 through 12 add the bath settings and
-its accepted epoch and global ledger. Restore requires the same bath policy.
-The shape and migration policy still have to match. With the same rank count,
+its accepted epoch and global ledger. The pair-enabled schemas 13 through 16
+bind the source settings, global original ID namespace and latest birth
+phase. They validate global ID uniqueness and counts at restore and verify
+the latest births on their current owning devices. Matching source settings
+are required. The shape and migration policy still have to match. With the same rank count,
 the target adopts the saved layout, so a rebalanced run restarts on its
 balanced slabs. The arbitrary migration schemas preserve both global winding
 diagnostics.
@@ -230,7 +281,7 @@ for checkpoint writers and trusted Julia serialization input.
 
 On a different number of ranks, construct the target with the same
 grid, fixed timestep, background, species factors, shape, migration and
-bath policies. Both saved and target layouts must admit the shape's minimum
+source policies. Both saved and target layouts must admit the shape's minimum
 slab width. With `repartition=true` the target keeps its current
 layout, also on the same rank count.
 Each target rank can supply empty seed populations of the saved species.
@@ -240,8 +291,8 @@ the saved field values by contiguous geometric overlap. Each reader
 routes particle records to the new owners, which verify their device
 ownership before publication. Fields and particle values retain their
 stored bits, with particle order determined by reader round and source.
-The synchronized clock, global winding diagnostic and bath phase carry over. The
-new layout starts with zero historical per-rank migration counts.
+The synchronized clock, global winding diagnostic and accepted source phase
+carry over. The new layout starts with zero historical per-rank migration counts.
 Later trajectories can round differently as scatter order and the
 distributed Gauss reduction change. Save the repartitioned state to a
 different directory to keep the old layout's checkpoint available.
@@ -271,7 +322,7 @@ overlap, preserving their bits. Particle records move to their new owners
 through checked host buffers. Local stayers precede arrivals in
 source-rank order. A global per-species inventory check and device
 ownership validation precede publication. The clock and winding receipt
-carry over along with the bath phase, and the per-rank migration receipt
+carry over along with the source phase, and the per-rank migration receipt
 restarts at zero.
 Diagnostics report the current `layout`. Later trajectories can round
 differently as scatter order and the distributed Gauss reduction change.
@@ -296,7 +347,10 @@ rebalancing under unequal occupancy, late rejection and resources at
 matched error. Hosted acceptance of the rebalance path is pending.
 The bath additionally needs multi-device qualification of full-width IDs,
 duplicate-ID rejection, signed transfer, rollback, and ID-keyed draws
-across live rebalancing and changed-rank restart.
+across live rebalancing and changed-rank restart. Pair supply additionally
+needs multi-device qualification for empty local batches, uniform placement,
+coincident cancellation after migration, independently measured physical
+transfers, collective rollback, and matching and changed-layout replay.
 Automatic rebalancing during stepping, GPU-aware direct transport,
 higher-dimensional domains and electromagnetic dynamics remain separate
 capabilities.

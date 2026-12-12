@@ -4,6 +4,7 @@ const _DCP_LIMIT = min(_CH_INDEX_LIMIT, Int(typemax(Cint)) ÷ _DCP_WORDS)
 const _DCP_CONTEXT = "MPI/CUDA slab electrostatic"
 
 include("velocity_bath.jl")
+include("pair_supply.jl")
 
 struct _DCPSlab
     lower::Int
@@ -54,6 +55,8 @@ mutable struct _ResidentCUDAMPIES{C} <: _CH.CUDAMPIElectrostaticStepper
     winding::Union{Nothing,NTuple{2,Float64}}
     bath::Union{Nothing,_CESBathPhase}
     bath_rows::Union{Nothing,Vector{_DCPBathRows}}
+    pair_supply::Union{Nothing,_DCPPairPhase}
+    pair_rows::Union{Nothing,Vector{_DCPBathRows}}
     closed::Bool
     const busy::Threads.Atomic{Bool}
 end
@@ -194,7 +197,9 @@ function _dcp_particles(n, q, m)
     )
 end
 
-function _dcp_seed_config(n, L, species, dt, background, ranks, migration, shape, velocity_bath)
+function _dcp_seed_config(
+    n, L, species, dt, background, ranks, migration, shape, velocity_bath, pair_supply = nothing,
+)
     Sys.WORD_SIZE == 64 || throw(ArgumentError("MPI/CUDA slab requires a 64-bit host"))
     length(n) == length(L) == 1 && n[1] isa Integer && L[1] isa Float64 ||
         throw(ArgumentError("MPI/CUDA slab needs one integer grid count and Float64 length"))
@@ -254,6 +259,12 @@ function _dcp_seed_config(n, L, species, dt, background, ranks, migration, shape
     if bath !== nothing
         config = merge(config, (velocity_bath = bath,))
     end
+    supply = _dcp_pair_configuration(pair_supply, species)
+    if supply !== nothing
+        velocity_bath === nothing ||
+            throw(ArgumentError("MPI/CUDA pair supply requires its own source phase"))
+        config = merge(config, (pair_supply = supply,))
+    end
     migration === :neighbor && return config
     return merge(
         config,
@@ -268,7 +279,7 @@ end
 """
     cuda_mpi_electrostatic_stepper(n, L, species; dt, comm=MPI.COMM_WORLD,
                                   background_charge=0, migration=:neighbor,
-                                  shape=CIC(), velocity_bath=nothing)
+                                  shape=CIC(), velocity_bath=nothing, pair_supply=nothing)
 
 Collectively construct a rank-owned periodic D1/3V Float64 electrostatic
 solver. Give one already-owned ordinary host seed collection per rank.
@@ -278,6 +289,8 @@ with at least two cells on every rank.
 `migration=:arbitrary` enables bounded periodic winding and direct rank routing.
 `velocity_bath=(frequency, temperature, seed)` applies a resident OU kick
 after each closing field kick and requires globally unique positive particle IDs.
+`pair_supply=(rate=..., capacity=..., weight=...)` configures finite, resident growth of
+matched opposite-charge pairs at accepted Verlet boundaries.
 See `docs/CUDA_MPI_ELECTROSTATIC.md`.
 """
 function _CH.cuda_mpi_electrostatic_stepper(
@@ -290,6 +303,7 @@ function _CH.cuda_mpi_electrostatic_stepper(
     migration = :neighbor,
     shape = _CH.CIC(),
     velocity_bath = nothing,
+    pair_supply = nothing,
 )
     _CH.ensure_mpi_initialized!()
     private_comm = _DCPMPI.Comm_dup(comm)
@@ -298,6 +312,7 @@ function _CH.cuda_mpi_electrostatic_stepper(
         cfg = _dcp_stage(private_comm, "initial configuration") do
             _dcp_seed_config(
                 n, L, species, dt, background_charge, size, migration, shape, velocity_bath,
+                pair_supply,
             )
         end
         _dcp_agree(private_comm, "configuration", cfg)
@@ -311,6 +326,7 @@ function _CH.cuda_mpi_electrostatic_stepper(
             _dcp_bath_require_ids(private_comm, ids)
             ids
         end
+        supply = _dcp_pair_seed(private_comm, _ces_pair_supply(cfg), species)
         dev, uuid = _dcp_devices(private_comm, rank)
         return _dcp_stage(private_comm, "initial resident allocation") do
             CUDA.device!(dev) do
@@ -364,6 +380,8 @@ function _CH.cuda_mpi_electrostatic_stepper(
                         _dcp_empty_winding(cfg),
                         bath === nothing ? nothing : _ces_zero_bath(zero(UInt64)),
                         bath === nothing ? nothing : _dcp_bath_bind(owners, nothing, bath),
+                        supply,
+                        supply === nothing ? nothing : _dcp_bath_bind(owners, nothing, nothing),
                         false,
                         Threads.Atomic{Bool}(false),
                     )
@@ -412,6 +430,11 @@ function _dcp_storage(st)
     (bath === nothing) == (st.bath === nothing) == (bath_rows === nothing) &&
         (bath_rows === nothing || length(bath_rows) == length(st.species)) ||
         throw(ArgumentError("MPI/CUDA velocity bath workspace inventory changed"))
+    pair_rows = st.pair_rows
+    supply = _ces_pair_supply(cfg)
+    (supply === nothing) == (st.pair_supply === nothing) == (pair_rows === nothing) &&
+        (pair_rows === nothing || length(pair_rows) == length(st.species) == 2) ||
+        throw(ArgumentError("MPI/CUDA pair supply identity workspace differs"))
     for (i, ps) in enumerate(st.species)
         leaves = _ch_binding(ps)
         q, m = st.configuration.species[i]
@@ -436,8 +459,17 @@ function _dcp_storage(st)
             foreach(a -> _dcp_leaf(a, np, st), work)
             append!(arrays, work)
         end
+        if pair_rows !== nothing
+            rows = pair_rows[i]
+            rows.transfer === nothing ||
+                throw(ArgumentError("MPI/CUDA pair supply has an incompatible identity workspace"))
+            work = _dcp_bath_arrays(rows)
+            foreach(a -> _dcp_leaf(a, np, st), work)
+            append!(arrays, work)
+        end
     end
     _ch_independent(arrays)
+    pair_rows === nothing || _dcp_pair_seal(st, pair_rows, st.species, st.pair_supply)
     if bath_rows !== nothing
         for (ps, rows) in zip(st.species, bath_rows)
             _ch_launch!(
@@ -488,6 +520,7 @@ function _dcp_ready(st; marker_counts = nothing)
     _dcp_storage(st)
     _ces_phase(st.initialized, st.time, st.step, st.last_dt, st.configuration.dt)
     _ces_bath_phase(st, st.bath, st.step)
+    _dcp_pair_phase(_ces_pair_supply(st.configuration), st.pair_supply, st.time, st.step, st.configuration.dt)
     marker_counts === nothing || _dcp_leaf(marker_counts, _dcp_count(st.slab), st)
     _dcp_validate_particles(st, st.species; marker_counts)
     _ch_launch!(st, "slab fields", _ch_vector_values!, _dcp_count(st.slab), _ces_arrays(st.fields))
@@ -613,31 +646,37 @@ function _dcp_exchange_faces(st, field, ::_CH.TSC)
     end
 end
 
-function _dcp_solve!(st, dest, species)
+function _dcp_solve!(st, dest, species, workspace = st.motion)
     cfg = st.configuration
     n, L, dx, slab = only(cfg.n), only(cfg.L), only(cfg.dx), st.slab
     local_n = _dcp_count(slab)
     shape = _dcp_shape(cfg)
     outgoing = _dcp_gpu(st, "rank-local charge deposition") do
         fill!(st.charge_halo, 0.0)
-        for ps in species
+        source = st.pair_supply
+        paired = source !== nothing && source.born > 0
+        keys = if paired
+            ntuple(s -> _dcp_pair_local_keys(st, species[s], workspace[s], source, s), 2)
+        else
+            nothing
+        end
+        for (s, ps) in enumerate(species)
             _ch_zero(ps.q) && continue
-            _ch_launch!(
-                st,
-                "slab charge",
-                _dcp_charge!,
-                length(ps.weight),
-                st.charge_halo,
-                only(ps.x),
-                ps.weight,
-                ps.q,
-                L,
-                dx,
-                n,
-                slab.lower,
-                slab.upper,
-                shape,
-            )
+            if keys === nothing
+                _ch_launch!(
+                    st, "slab charge", _dcp_charge!, length(ps.weight),
+                    st.charge_halo, only(ps.x), ps.weight, ps.q, L, dx, n,
+                    slab.lower, slab.upper, shape,
+                )
+            else
+                other = 3 - s
+                _ch_launch!(
+                    st, "slab matched source charge", _dcp_pair_charge!, length(ps.weight),
+                    st.charge_halo, only(ps.x), ps.weight, ps.id, only(species[other].x),
+                    keys[other], source.initial_max_id, source.born, s, ps.q, L, dx, n,
+                    slab.lower, slab.upper, shape,
+                )
+            end
         end
         _ch_launch!(
             st,
@@ -885,6 +924,8 @@ function _dcp_commit!(
     winding,
     bath,
     bath_rows,
+    pair_supply,
+    pair_rows,
 )
     # No MPI/device calls, conversions or allocations follow this first store.
     for s in eachindex(st.species)
@@ -899,6 +940,7 @@ function _dcp_commit!(
     st.transfer = transfer
     st.winding = winding
     st.bath, st.bath_rows = bath, bath_rows
+    st.pair_supply, st.pair_rows = pair_supply, pair_rows
     st.initialized = true
     return st
 end
@@ -907,6 +949,8 @@ function _CH.init!(st::_ResidentCUDAMPIES)
     return _dcp_operation(st, :initialize) do
         bath = _dcp_gpu(st, "initial ready particles") do
             _dcp_storage(st)
+            (st.pair_supply === nothing || !st.initialized) ||
+                throw(ArgumentError("MPI/CUDA pair supply already has an accepted phase"))
             _dcp_validate_particles(st, st.species)
             _ces_bath_phase(st, st.bath, st.step)
             _ces_bath_reinitialize(st)
@@ -929,19 +973,19 @@ function _CH.step!(st::_ResidentCUDAMPIES; dt::Real = st.configuration.dt)
         h, clocks = _dcp_stage(st, "fixed phase and timestep") do
             resolved = _ch_duration(dt, st.configuration.dt)
             _ces_phase(st.initialized, st.time, st.step, st.last_dt, st.configuration.dt)
-            resolved, (st.time, st.step, st.last_dt, st.bath)
+            resolved, (st.time, st.step, st.last_dt, st.bath, st.pair_supply)
         end
         _dcp_agree(st.comm, "fixed phase and timestep", (h, clocks))
         _dcp_gpu(st, "accepted resident boundary") do
             _dcp_ready(st)
         end
         _ch_zero(h) && return st
-        time, step, bath_step = _dcp_stage(st, "next clock") do
-            time, step = _CH._validated_step_clock(st.time, st.step, h)
-            time > st.time || throw(ArgumentError("MPI/CUDA slab clock must advance"))
+        time, step, bath_step, pair_supply = _dcp_stage(st, "next clock") do
+            new_time, new_step = _CH._validated_step_clock(st.time, st.step, h)
+            new_time > st.time || throw(ArgumentError("MPI/CUDA slab clock must advance"))
             counter = st.bath === nothing ? nothing :
-                      _CH._counter_cell_word("velocity bath step", step, 1)
-            time, step, counter
+                      _CH._counter_cell_word("velocity bath step", new_step, 1)
+            new_time, new_step, counter, _dcp_pair_proposal(st, new_time)
         end
         arbitrary = _dcp_is_arbitrary(st.configuration)
         shape = _dcp_shape(st.configuration)
@@ -957,9 +1001,9 @@ function _CH.step!(st::_ResidentCUDAMPIES; dt::Real = st.configuration.dt)
         all(iszero, transfer_balance) ||
             throw(ArgumentError("MPI/CUDA slab global migration inventory is inconsistent"))
         winding = arbitrary ? _dcp_winding_report(st, packed) : nothing
-        _dcp_solve!(st, st.candidate, settled.particles)
+        _dcp_solve!(st, st.candidate, settled.particles, settled.workspace)
         closing = _dcp_exchange_faces(st, st.candidate.Ex, shape)
-        binding, recycled = _dcp_gpu(st, "final kicks and publication preparation") do
+        _dcp_gpu(st, "final kicks") do
             cfg, slab = st.configuration, st.slab
             for (s, ps) in enumerate(settled.particles)
                 _ch_launch!(
@@ -988,22 +1032,33 @@ function _CH.step!(st::_ResidentCUDAMPIES; dt::Real = st.configuration.dt)
                 _dcp_count(slab),
                 _ces_arrays(st.candidate),
             )
-            binding = [_ch_binding(ps) for ps in settled.particles]
-            recycled = _CHParticle[
-                _CH.ParticleSet{1,Float64}(ps.x, ps.v, ps.weight, ps.id, ps.tag, ps.q, ps.m) for ps in st.species
-            ]
-            binding, recycled
+            nothing
         end
         bath, bath_rows = _dcp_bath_candidate(st, settled.particles, bath_step)
+        particles, workspace = _dcp_grow_pair_supply(st, settled, pair_supply)
+        binding, recycled, pair_rows = _dcp_gpu(st, "publication preparation") do
+            next_binding = [_ch_binding(ps) for ps in particles]
+            next_recycled = _CHParticle[
+                _CH.ParticleSet{1,Float64}(ps.x, ps.v, ps.weight, ps.id, ps.tag, ps.q, ps.m) for ps in st.species
+            ]
+            rows = if pair_supply === nothing
+                nothing
+            else
+                ids = _dcp_bath_bind(particles, st.pair_rows, nothing)
+                _dcp_pair_seal(st, ids, particles, pair_supply)
+                ids
+            end
+            next_binding, next_recycled, rows
+        end
         _dcp_commit!(
             st,
-            settled.particles,
+            particles,
             st.candidate,
             st.fields,
             _dcp_geometry(st),
             binding,
             recycled,
-            settled.workspace,
+            workspace,
             time,
             step,
             h,
@@ -1011,6 +1066,8 @@ function _CH.step!(st::_ResidentCUDAMPIES; dt::Real = st.configuration.dt)
             winding,
             bath,
             bath_rows,
+            pair_supply,
+            pair_rows,
         )
     end
 end

@@ -59,20 +59,22 @@ end
     return true
 end
 
+@inline function _dcp_charge_marker!(status, rho, position, weight, p, q, L, dx, n, lower, upper, shape)
+    cell, fraction, valid = _dcp_cell(position, L, dx, n)
+    _, density, charged = _cye_charge_density(q, weight, dx)
+    if !(valid && lower <= cell <= upper && charged)
+        _ch_flag!(status, 5, p, 1)
+        return nothing
+    end
+    _dcp_charge_row!(shape, rho, cell - lower + 1, fraction, density, position, L, dx, n) ||
+        _ch_flag!(status, 5, p, 1)
+    return nothing
+end
+
 function _dcp_charge!(status, rho, x, weight, q, L, dx, n, lower, upper, shape, count)
     p = _ch_index()
     if p <= count
-        @inbounds begin
-            position = x[p]
-            cell, fraction, valid = _dcp_cell(position, L, dx, n)
-            _, density, charged = _cye_charge_density(q, weight[p], dx)
-        end
-        if !(valid && lower <= cell <= upper && charged)
-            _ch_flag!(status, 5, p, 1)
-            return nothing
-        end
-        _dcp_charge_row!(shape, rho, cell - lower + 1, fraction, density, position, L, dx, n) ||
-            _ch_flag!(status, 5, p, 1)
+        @inbounds _dcp_charge_marker!(status, rho, x[p], weight[p], p, q, L, dx, n, lower, upper, shape)
     end
     return nothing
 end

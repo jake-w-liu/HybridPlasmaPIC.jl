@@ -25,16 +25,16 @@ end
 # Global identity is admitted when IDs are already on host, at construction
 # and after checkpoint assembly. Every ID, even a zero-weight marker's, is
 # sent to one deterministic validator; no observer needs all particles.
-function _dcp_bath_require_ids(comm, ids)
+function _dcp_bath_require_ids(comm, ids; source = "velocity bath")
     ranks = Int(_DCPMPI.Comm_size(comm))
-    counts, offsets, send = _dcp_stage(comm, "velocity bath global ID buckets") do
+    counts, offsets, send = _dcp_stage(comm, "$source global ID buckets") do
         buckets = [UInt64[] for _ = 1:ranks]
         for population in ids, id in population
-            iszero(id) && throw(ArgumentError("MPI/CUDA velocity bath requires positive particle IDs"))
+            iszero(id) && throw(ArgumentError("MPI/CUDA $source requires positive particle IDs"))
             owner = Int(mod(_CH._mix64(id), UInt64(ranks))) + 1
             push!(buckets[owner], id)
         end
-        sizes = [_CH._check_mpi_count(length(b), "velocity bath ID bucket size") for b in buckets]
+        sizes = [_CH._check_mpi_count(length(b), "$source ID bucket size") for b in buckets]
         offsets, total = _CH._mpi_byte_displacements(sizes)
         joined = Vector{UInt64}(undef, total)
         for (bucket, offset) in zip(buckets, offsets)
@@ -43,7 +43,7 @@ function _dcp_bath_require_ids(comm, ids)
         sizes, offsets, joined
     end
     received = _DCPMPI.Alltoall(_DCPMPI.UBuffer(counts, 1), comm)
-    recv_offsets, receive = _dcp_stage(comm, "velocity bath ID validation receive allocation") do
+    recv_offsets, receive = _dcp_stage(comm, "$source ID validation receive allocation") do
         displacements, total = _CH._mpi_byte_displacements(received)
         displacements, Vector{UInt64}(undef, total)
     end
@@ -52,10 +52,10 @@ function _dcp_bath_require_ids(comm, ids)
         _DCPMPI.VBuffer(receive, received, recv_offsets),
         comm,
     )
-    return _dcp_stage(comm, "velocity bath ID uniqueness") do
+    return _dcp_stage(comm, "$source ID uniqueness") do
         sort!(receive)
         all(p -> receive[p-1] != receive[p], 2:length(receive)) ||
-            throw(ArgumentError("MPI/CUDA velocity bath requires globally unique particle IDs"))
+            throw(ArgumentError("MPI/CUDA $source requires globally unique particle IDs"))
         nothing
     end
 end

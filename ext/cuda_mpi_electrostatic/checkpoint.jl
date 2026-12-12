@@ -17,15 +17,18 @@ const _DCP_STATE_KEYS = (
 const _DCP_MANIFEST_KEYS = (:integrator, :schema, :configuration, :phase, :generation, :sha256)
 const _DCP_LAYOUT_SCHEMA_OFFSET = 4
 const _DCP_BATH_SCHEMA_OFFSET = 4
+const _DCP_PAIR_SCHEMA_OFFSET = 8
 
 function _dcp_phase(st)
     phase = (; initialized = st.initialized, time = st.time, step = st.step, last_dt = st.last_dt)
-    return st.bath === nothing ? phase : merge(phase, (bath = st.bath,))
+    st.bath === nothing || return merge(phase, (bath = st.bath,))
+    return st.pair_supply === nothing ? phase : merge(phase, (pair_supply = st.pair_supply,))
 end
 _dcp_owned(st) = (st.slab.lower, st.slab.upper)
 _dcp_uniform_schema(cfg) = (_dcp_shape(cfg) isa _CH.TSC ? 2 : 0) + (_dcp_is_arbitrary(cfg) ? 2 : 1)
 _dcp_layout_schema(cfg) = _dcp_uniform_schema(cfg) + _DCP_LAYOUT_SCHEMA_OFFSET +
-                          (_ces_bath(cfg) === nothing ? 0 : _DCP_BATH_SCHEMA_OFFSET)
+                          (_ces_bath(cfg) === nothing ? 0 : _DCP_BATH_SCHEMA_OFFSET) +
+                          (_ces_pair_supply(cfg) === nothing ? 0 : _DCP_PAIR_SCHEMA_OFFSET)
 
 function _dcp_snapshot_locked(st)
     _dcp_agree(st.comm, "snapshot phase", _dcp_phase(st))
@@ -75,22 +78,32 @@ _dcp_digest(path) = open(SHA.sha256, path, "r")
 
 function _dcp_checkpoint_phase(p, st)
     keys = (:initialized, :time, :step, :last_dt)
-    _ch_keys(p, _ces_bath(st.configuration) === nothing ? keys : (keys..., :bath))
+    cfg = st.configuration
+    policy = _ces_pair_supply(cfg)
+    if policy !== nothing
+        keys = (keys..., :pair_supply)
+    elseif _ces_bath(cfg) !== nothing
+        keys = (keys..., :bath)
+    end
+    _ch_keys(p, keys)
     _ces_phase(p.initialized, p.time, p.step, p.last_dt, st.configuration.dt)
     _ces_bath_phase(st, get(p, :bath, nothing), p.step)
-    isequal(p.time, _CH._fixed_step_replayed_time(st.configuration.dt, p.step)) ||
+    isequal(p.time, _CH._fixed_step_replayed_time(cfg.dt, p.step)) ||
         throw(ArgumentError("MPI/CUDA slab saved clock does not match its fixed-step replay"))
+    pair = get(p, :pair_supply, nothing)
+    _dcp_pair_phase(policy, pair, p.time, p.step, cfg.dt)
     return nothing
 end
 
 # Schemas 1–4 imply uniform ownership. Schemas 5–8 store the layout, and
 # schemas 9–12 bind the layout and the accepted bath epoch and ledger.
+# Schemas 13–16 bind the separate finite pair supply and its ID namespace.
 function _dcp_manifest(m, st; repartition = false)
     explicit = m isa NamedTuple && haskey(m, :layout)
     _ch_keys(m, explicit ? (_DCP_MANIFEST_KEYS..., :layout) : _DCP_MANIFEST_KEYS)
     cfg = st.configuration
     m.integrator === :cuda_mpi_slab_es_manifest &&
-        (explicit || _ces_bath(cfg) === nothing) &&
+        (explicit || (_ces_bath(cfg) === nothing && _ces_pair_supply(cfg) === nothing)) &&
         m.schema === (explicit ? _dcp_layout_schema(cfg) : _dcp_uniform_schema(cfg)) &&
         typeof(m.configuration) === typeof(cfg) ||
         throw(ArgumentError("MPI/CUDA slab checkpoint schema or configuration type differs"))
@@ -171,6 +184,8 @@ function _dcp_shard(s, cfg, rank, owned, phase, schema)
             throw(ArgumentError("MPI/CUDA slab saved positions or weights are invalid"))
         append!(arrays, (physical..., p.id, p.tag))
     end
+    pair = get(phase, :pair_supply, nothing)
+    pair === nothing || _dcp_pair_host_counts(s.species, _ces_pair_supply(cfg), pair)
     for i in eachindex(arrays), j = 1:(i-1)
         _CH._particle_arrays_mightalias(arrays[i], arrays[j]) &&
             throw(ArgumentError("MPI/CUDA slab snapshot physical arrays must be independent"))
@@ -235,6 +250,8 @@ end
 # slab-sized candidate, halo, scratch and device owner table before commit.
 function _dcp_restore!(st, state, phase, layout = st.layout; admitted_ids = false)
     bath = get(phase, :bath, nothing)
+    pair = get(phase, :pair_supply, nothing)
+    pair === nothing || _dcp_pair_checkpoint_global(st, state.species, pair; admitted_ids)
     if bath !== nothing && !admitted_ids
         _dcp_bath_require_ids(st.comm, (ps.id for ps in state.species))
     end
@@ -255,6 +272,12 @@ function _dcp_restore!(st, state, phase, layout = st.layout; admitted_ids = fals
         particles = _ch_restore_particles(state.species)
         _dcp_validate_particles(st, particles, slab)
         bath_rows = bath === nothing ? nothing : _dcp_bath_bind(particles, st.bath_rows, _ces_bath(cfg))
+        pair_rows = if pair === nothing
+            nothing
+        else
+            _dcp_pair_replay(st, particles, pair)
+            _dcp_bath_bind(particles, st.pair_rows, nothing)
+        end
         _ch_launch!(st, "restored slab fields", _ch_vector_values!, count, _ces_arrays(fields))
         binding = [_ch_binding(ps) for ps in particles]
         arbitrary = _dcp_is_arbitrary(cfg)
@@ -276,9 +299,9 @@ function _dcp_restore!(st, state, phase, layout = st.layout; admitted_ids = fals
             )
             (replacement, _ces_fields(count))
         end
-        (fields, candidate, geometry, particles, binding, motion, recycled, bath_rows)
+        (fields, candidate, geometry, particles, binding, motion, recycled, bath_rows, pair_rows)
     end
-    fields, candidate, geometry, particles, binding, motion, recycled, bath_rows = prepared
+    fields, candidate, geometry, particles, binding, motion, recycled, bath_rows, pair_rows = prepared
     return _dcp_commit!(
         st,
         particles,
@@ -295,6 +318,8 @@ function _dcp_restore!(st, state, phase, layout = st.layout; admitted_ids = fals
         get(state, :winding, nothing),
         bath,
         bath_rows,
+        pair,
+        pair_rows,
     )
 end
 
@@ -423,6 +448,21 @@ function _CH.cuda_mpi_electrostatic_diagnostics(st::_ResidentCUDAMPIES)
         )
         if st.bath !== nothing
             result = merge(result, (velocity_bath = st.bath,))
+        end
+        if st.pair_supply !== nothing
+            pair = st.pair_supply
+            policy = _ces_pair_supply(st.configuration)
+            result = merge(
+                result,
+                (pair_supply = merge(
+                    pair,
+                    (
+                        remaining = policy.capacity - pair.born,
+                        last_transfer = _ces_pair_transfer(policy, s.species, pair.last_born),
+                        total_transfer = _ces_pair_transfer(policy, s.species, pair.born),
+                    ),
+                ),),
+            )
         end
         _dcp_is_arbitrary(st.configuration) || return result
         return merge(
