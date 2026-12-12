@@ -33,11 +33,14 @@ function _pyee_checkpoint_schema(st)
     _pyee_extended(st.g, st.shape) && (schema += 8)
     # A tuple of per-axis half-widths uses a distinct tensor configuration.
     st.shape isa Tuple && (schema += 16)
-    return st.work.maxwell === nothing ? schema : schema + 32
+    st.work.maxwell === nothing || (schema += 32)
+    return st.orbit_schedule === nothing ? schema : schema + 128
 end
 function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T,S,K,M,D}) where {T,S,K,M,D}
     _pyee_binding(st, st.owners; values = false, counts = false, sources = false)
-    _pyee_checkpoint_keys(s, _COMPATIBLE_YEE_CHECKPOINT_FIELDS)
+    fields_required = st.orbit_schedule === nothing ? _COMPATIBLE_YEE_CHECKPOINT_FIELDS :
+                      (_COMPATIBLE_YEE_CHECKPOINT_FIELDS..., :orbit_phase)
+    _pyee_checkpoint_keys(s, fields_required)
     relativistic = _pyee_is_relativistic(st)
     schema = _pyee_checkpoint_schema(st)
     legacy = schema === 2 && s.schema === 1
@@ -68,6 +71,8 @@ function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T,S,K,M,D}) where 
         push!(populations, ps)
     end
     _pyee_particles(st, populations)
+    orbit = get(s, :orbit_phase, nothing)
+    _pyee_validate_orbit_phase(st, orbit, populations, s.time, s.step, s.last_dt)
     _pyee_checkpoint_keys(s.fields, (:E, :B))
     _validate_checkpoint_fields(s.fields, (E = st.fields.E, B = st.fields.B))
     all(a -> a isa Array{T,D} && all(isfinite, a), (s.fields.E..., s.fields.B...)) || throw(
@@ -90,6 +95,7 @@ function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T,S,K,M,D}) where 
         s.charge_n,
         s.charge_np1,
         _implicit_hybrid_particle_arrays(populations)...,
+        _pyee_orbit_arrays(orbit)...,
     )
     owned = _pyee_owned_arrays(st)
     for i in eachindex(incoming)
@@ -110,7 +116,11 @@ function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T,S,K,M,D}) where 
     _validate_checkpoint_configuration(s, st, s.configuration)
     fields = YeeFields{D,T}(s.fields.E, s.fields.B)
     _pyee_field_values(fields, st.g)
-    _pyee_charge!(st.work.charge1, populations, st)
+    if orbit === nothing
+        _pyee_charge!(st.work.charge1, populations, st)
+    else
+        _pyee_orbit_charge!(st.work.charge1, populations, orbit.positions, st)
+    end
     isequal(st.work.charge1, s.charge_np1) ||
         throw(ArgumentError("compatible Yee incoming endpoint charge differs from its sources"))
     if s.step == 0
@@ -155,6 +165,7 @@ function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T,S,K,M,D}) where 
             ),
         )
     end
+    orbit === nothing || _pyee_replay_orbits!(st, orbit, populations, s)
     return populations, fields
 end
 function _validate_checkpoint_state(s, st::ImplicitYeeEMPICStepper)
@@ -182,6 +193,7 @@ function _checkpoint_state(st::ImplicitYeeEMPICStepper, species::AbstractVector)
         last_dt = st.last_dt[],
         last_report = st.last_report,
     )
+    st.orbit_schedule === nothing || (state = merge(state, (orbit_phase = st.orbit_phase,)))
     _validate_checkpoint_configuration(state, st, state.configuration)
     saved = deepcopy(state)
     _validate_checkpoint_state(saved, st)
@@ -208,6 +220,7 @@ function _restore_checkpoint_state!(st::ImplicitYeeEMPICStepper, species::Abstra
         saved.step,
         saved.last_dt,
         saved.last_report,
+        get(saved, :orbit_phase, nothing),
     )
 end
 

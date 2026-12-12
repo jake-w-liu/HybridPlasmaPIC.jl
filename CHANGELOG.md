@@ -12,6 +12,11 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- `ImplicitYeeEMPICStepper` accepts unequal dyadic orbit counts per
+  population in 1D, including proper-momentum motion. The coupled solve
+  carries exact positions, accumulates work on each leg and replays the
+  latest accepted orbit chain at restart.
+
 - `PCS()` provides four-node cubic B-spline deposition and gather on
   periodic ES, EM and hybrid pencils and on serial and distributed mixed
   Hall grids. Shape-specific checkpoint identities preserve earlier layouts.

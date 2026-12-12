@@ -87,9 +87,8 @@ wrapped positions, periodized charge, and orbit-averaged current and gather
 from the same particle and field unknowns. In 1D the path keeps its signed
 winding: each complete period contributes an exact uniform term, and the
 remaining sub-period segment uses the cloud primitives normalized by the full
-signed displacement. A zero path uses the stationary basis. Curved-orbit
-integration and particle subcycling are not implemented; choose `dt` to
-resolve the particle and field motion.
+signed displacement. A zero path uses the stationary basis. In 1D either
+kinematic policy can divide an orbit into a chain of straight legs.
 
 The longitudinal electric basis is the path average of `dx*g_e`; transverse
 components use the nodal cloud average. The same coefficients deposit current
@@ -120,6 +119,40 @@ backtracking solver uses `nonlinear_rtol = sqrt(eps(T))`,
 scales stay fixed per solve, and the exact solver-row norms are also gated so
 a residual that rounds to zero cannot pass. Exhaustion rejects the step
 without a smaller-step retry.
+
+### 1D particle orbit subcycling
+
+```julia
+state = ImplicitYeeEMPICStepper(g, populations;
+    shape = YeeTriangularCloud(half_width), subcycles = (4, 2))
+```
+
+Pass one power-of-two count for every population or a tuple in population
+order. All counts equal to one use the single-orbit policy. With a count
+`N_s`, population `s` has `N_s` consecutive velocity unknowns in the same
+nonlinear solve. Each leg uses `τ_s = Q(dt)/N_s` and the mean of its two
+velocity endpoints. All legs gather from the common conditioned macro
+midpoint fields. `dt/N_s` must resolve both half intervals. The additional
+unknowns and coupling evaluations scale with the scheduled particle count.
+
+The model carries an exact wrapped position between legs and between accepted
+steps. At the macro endpoint the public particle position is its rounded
+periodic view. Charge, orbit gather and current use the exact coordinates.
+Restart and ready admission verify the rounded view against that carried
+position. Each charged moving leg checks the signed balance between its
+nodal charge difference and its time-integrated current at all touched nodes.
+The macro current uses the exact duration-weighted sum of the leg currents,
+then rounds once to the field precision. Its unrounded nodal balance is also
+checked directly. The reported continuity defect accounts for the stored
+current rounding.
+
+Electric work is summed over all legs with their own duration and shares the
+same gather factors as the macro current. The physical kinetic changes
+telescope over the velocity chain. One fresh residual checks the accepted leg and field
+unknowns, and the represented endpoint field residual and signed work are
+checked before publication. A rejection leaves the exact positions, public
+particles, fields, current and prior interval receipt unchanged. Tensor
+grids use the single-orbit schedule.
 
 ### Vacuum Maxwell right preconditioning
 
@@ -239,7 +272,7 @@ large-step stability or time accuracy.
 ```julia
 state = ImplicitYeeEMPICStepper(g, species;
     shape = YeeTriangularCloud(physical_half_width),
-    c = light_speed, kinematics = :relativistic)
+    c = light_speed, kinematics = :relativistic, subcycles = 4)
 ```
 
 Each `ParticleSet.v` slot holds proper velocity `u = p/m`. Initialize with
@@ -260,6 +293,16 @@ speed stays below `c`. The report wraps the common solve in
 `last_report.solve` and adds `kinetic_change_error_bound`, the sum over
 particles of `|m*w*(|u₁|²-|u₀|²)|*(Rhi-Rlo)`. Diagnostics add exact
 `kinetic_bounds` and `total_bounds`.
+
+In 1D subcycling, each leg solves for its closing proper velocity and uses
+the two proper-velocity vertices to form the directed gradient. The solver
+checks `dot(V,V) < c²` in exact arithmetic before using that gradient for the
+leg's displacement, current, gathers and force. The physical kinetic-energy
+bounds still use the macro endpoints. The represented kinetic change uses
+`m*w*(|u₁|²-|u₀|²)*Rlo` for each leg, and the reported error bound sums the
+absolute enclosure widths over all legs. Restore reconstructs the gamma
+bounds from the saved proper velocities and checks the complete relativistic
+receipt along with the exact orbit, current and closing fields.
 
 ## Publication and persistence
 
@@ -294,20 +337,26 @@ the solver policy in configuration. Reconstructed plans and symbols
 belong to the destination workspace, and each positive step builds its
 own normalized coefficients.
 
+An active orbit schedule adds 128 and binds the count for each ordered
+population. It stores the exact closing coordinates. For an advanced state,
+it also stores the latest opening coordinates, velocities, fields and solved
+unknowns. Restore rebuilds the initial and final residuals from that interval,
+checks the subcycle paths, charge snapshots, current, fields and signed work,
+and publishes only after the replay agrees. This replay evaluates the recorded
+solution with the current solver operators.
+
 The payload stores all six fields, the three interval currents, the exact old
 and new charges, ordered particles, the original width types and values, fixed
 geometry/physics/solver policies, clock, history and report. Background
 schemas store the uniform density as exact numerator/denominator strings or
 the nodal profile as little-endian IEEE bytes; the destination must match
-exactly. Restore redeposits charge in scratch (with the background) and runs
-the continuity and Gauss checks, then publishes the recorded fields verbatim
-without a solve. Relativistic restore also checks the kinetic interval and
-requires the matching kinematics. There is no RNG; the archive seed is
-provenance. Raw checkpoints are written atomically; archives carry the run
-container checksum.
+exactly. Restore redeposits charge in scratch with the background and checks
+continuity and Gauss before publishing the recorded fields verbatim.
+Relativistic restore also checks the kinetic interval and requires the
+matching kinematics. The archive seed records provenance. Raw checkpoints
+are written atomically and archives carry the run container checksum.
 
-Not supported: bounded walls, collisions, schedules, distributed or device
-execution.
+This stepper runs periodic collisionless particles on a serial CPU.
 
 ## Tests
 
@@ -325,3 +374,9 @@ execution.
 No regression exercises relativistic kinematics or 3D, and 2D appears only in
 the cell-tiling persistence case. Order, dispersion, nonuniform transverse
 transport and resource use are unmeasured.
+
+Subcycle qualification needs independent variable-step trajectories, mixed
+population counts, signed seam and full-period crossings, and raw and
+archive replay with nonzero grid-current work. Relativistic subcycles also
+need independent proper-momentum work bounds and checks near the light-speed
+limit.

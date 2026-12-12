@@ -74,6 +74,8 @@ function _pyee_validate_report(st::ImplicitYeeEMPICStepper{T}, r, time, step, h)
         r.defects[4] == r.field_residual_work + r.curl_adjoint_work &&
         r.energy_change == r.delta_kinetic + r.delta_field == sum(r.defects) ||
         throw(ArgumentError("compatible Yee complete signed work identities differ"))
+    st.orbit_schedule === nothing || (iszero(r.kinematic_bound) && iszero(r.path_error)) ||
+        throw(ArgumentError("compatible Yee subcycle report carries coordinate-rounding error in the exact path"))
     return nothing
 end
 
@@ -153,16 +155,26 @@ function _pyee_relativistic_kinetic_bounds(
     light2 = Q(st.c)^2
     z = zero(Rational{BigInt})
     bounds = (z, z)
-    index = 0
-    for ps in species, p in eachindex(ps.weight)
-        index += 1
-        mass = Q(ps.m) * Q(ps.weight[p])
-        iszero(mass) && continue
-        u2 = sum(abs2, _pyee_proper_velocity(ps, p))
-        gamma = cached === nothing ? _pyee_gamma_bounds(u2, light2, T) : cached[index]
-        bounds = _pyee_accumulate_kinetic(bounds, gamma, mass * u2, T)
+    offset = 0
+    schedule = st.orbit_schedule
+    for (s, ps) in enumerate(species)
+        for p in eachindex(ps.weight)
+            mass = Q(ps.m) * Q(ps.weight[p])
+            iszero(mass) && continue
+            u2 = sum(abs2, _pyee_proper_velocity(ps, p))
+            gamma = cached === nothing ? _pyee_gamma_bounds(u2, light2, T) : cached[offset+p]
+            bounds = _pyee_accumulate_kinetic(bounds, gamma, mass * u2, T)
+        end
+        count = schedule === nothing ? 1 : schedule[s]
+        offset += count * nparticles(ps)
     end
     return bounds
+end
+
+function _pyee_relativistic_delta_bounds(difference, gamma0, gamma1, ::Type{T}) where {T}
+    lo = _pyee_reciprocal_gamma(gamma0[2] + gamma1[2], T, RoundDown)
+    hi = _pyee_reciprocal_gamma(gamma0[1] + gamma1[1], T, RoundUp)
+    return difference * lo, abs(difference) * (hi - lo)
 end
 
 function _pyee_relativistic_kinetic_change(w, ::Type{T}) where {T}
@@ -182,38 +194,50 @@ function _pyee_relativistic_kinetic_change(w, ::Type{T}) where {T}
         g0, g1 = gamma0[index], gamma1[index]
         before = _pyee_accumulate_kinetic(before, g0, kinetic_input0, T)
         after = _pyee_accumulate_kinetic(after, g1, kinetic_input1, T)
-        lo = _pyee_reciprocal_gamma(g0[2] + g1[2], T, RoundDown)
-        hi = _pyee_reciprocal_gamma(g0[1] + g1[1], T, RoundUp)
-        difference = kinetic_input1 - kinetic_input0
-        delta += difference * lo
-        error_bound += abs(difference) * (hi - lo)
+        change, uncertainty = _pyee_relativistic_delta_bounds(kinetic_input1 - kinetic_input0, g0, g1, T)
+        delta += change
+        error_bound += uncertainty
     end
     return (; delta, before, after, error_bound)
 end
 
-function _pyee_report(st::ImplicitYeeEMPICStepper{T}, time::T, step::Int) where {T}
+function _pyee_orbit_relativistic_kinetic_change(st::ImplicitYeeEMPICStepper{T}) where {T}
     w, Q = st.work, _exact_rational
-    if !(st.g isa YeeGrid{1})
-        # Check the represented endpoints as well as the Newton coordinates.
-        physical_e = maximum(a -> maximum(abs, a), w.exact_electric_residual) / Q(w.electric_scale)
-        physical_b = maximum(a -> maximum(abs, a), w.exact_magnetic_residual) / Q(w.magnetic_scale)
-        v, e, b = w.exact_residuals
-        w.exact_residuals = (v, max(e, physical_e), max(b, physical_b))
-        w.electric_residual = _from_exact(T, w.exact_residuals[2])
-        w.magnetic_residual = _from_exact(T, w.exact_residuals[3])
+    relativity = w.relativity::_CompatibleYeeRelativisticWork
+    counts = st.orbit_schedule::Tuple{Vararg{Int}}
+    z = zero(_PyeeRational)
+    delta = error_bound = z
+    before = after = (z, z)
+    offset = 0
+    for (s, old) in enumerate(w.old_species)
+        n, count = nparticles(old), counts[s]
+        for p = 1:n
+            mass = Q(old.m) * Q(old.weight[p])
+            iszero(mass) && continue
+            previous = mass * sum(abs2, _pyee_proper_velocity(old, p))
+            before = _pyee_accumulate_kinetic(before, relativity.before[offset+p], previous, T)
+            for k = 1:count
+                start = offset + (k - 1) * n
+                slot = start + p
+                block = 3start
+                next = mass * sum(c -> abs2(Q(w.z[block+(c-1)*n+p])), 1:3)
+                change, uncertainty = _pyee_relativistic_delta_bounds(
+                    next - previous, relativity.before[slot], relativity.after[slot], T,
+                )
+                delta += change
+                error_bound += uncertainty
+                previous = next
+            end
+            last_slot = offset + (count - 1) * n + p
+            after = _pyee_accumulate_kinetic(after, relativity.after[last_slot], previous, T)
+        end
+        offset += count * n
     end
-    all(x -> x <= Q(w.tolerance), w.exact_residuals) ||
-        throw(_CompatibleYeeTrialError(:exact_final_residual))
-    continuity, gauss = _pyee_constraints(st, w.endpoint, w.current, w.charge0, w.charge1, w.h)
-    relativity = _pyee_is_relativistic(st) ? _pyee_relativistic_kinetic_change(w, T) : nothing
-    DK = if relativity === nothing
-        _kinetic_energy_rational(w.endpoint_species) - _kinetic_energy_rational(w.old_species)
-    else
-        relativity.delta
-    end
-    DU =
-        _field_energy_rational(w.endpoint.E, w.endpoint.B, Q(st.c)^2, st.g.dx) -
-        _field_energy_rational(w.old_fields.E, w.old_fields.B, Q(st.c)^2, st.g.dx)
+    return (; delta, before, after, error_bound)
+end
+
+function _pyee_single_orbit_work(w)
+    Q = _exact_rational
     Wp = particle_residual = zero(Rational{BigInt})
     offset = 0
     for old in w.old_species
@@ -225,6 +249,37 @@ function _pyee_report(st::ImplicitYeeEMPICStepper{T}, time::T, step::Int) where 
         end
         offset += nparticles(old)
     end
+    return Wp, particle_residual
+end
+
+function _pyee_report(st::ImplicitYeeEMPICStepper{T}, time::T, step::Int) where {T}
+    w, Q = st.work, _exact_rational
+    if !(st.g isa YeeGrid{1}) || w.orbits !== nothing
+        # Check the represented endpoints as well as the Newton coordinates.
+        physical_e = maximum(a -> maximum(abs, a), w.exact_electric_residual) / Q(w.electric_scale)
+        physical_b = maximum(a -> maximum(abs, a), w.exact_magnetic_residual) / Q(w.magnetic_scale)
+        v, e, b = w.exact_residuals
+        w.exact_residuals = (v, max(e, physical_e), max(b, physical_b))
+        w.electric_residual = _from_exact(T, w.exact_residuals[2])
+        w.magnetic_residual = _from_exact(T, w.exact_residuals[3])
+    end
+    all(x -> x <= Q(w.tolerance), w.exact_residuals) ||
+        throw(_CompatibleYeeTrialError(:exact_final_residual))
+    continuity, gauss = _pyee_constraints(st, w.endpoint, w.current, w.charge0, w.charge1, w.h)
+    relativity = if _pyee_is_relativistic(st)
+        w.orbits === nothing ? _pyee_relativistic_kinetic_change(w, T) : _pyee_orbit_relativistic_kinetic_change(st)
+    else
+        nothing
+    end
+    DK = if relativity === nothing
+        _kinetic_energy_rational(w.endpoint_species) - _kinetic_energy_rational(w.old_species)
+    else
+        relativity.delta
+    end
+    DU =
+        _field_energy_rational(w.endpoint.E, w.endpoint.B, Q(st.c)^2, st.g.dx) -
+        _field_energy_rational(w.old_fields.E, w.old_fields.B, Q(st.c)^2, st.g.dx)
+    Wp, particle_residual = w.orbits === nothing ? _pyee_single_orbit_work(w) : _pyee_orbit_work(st)
     volume = prod(Q, st.g.dx)
     Wstar = w.tau * volume * _implicit_em_dot_exact(w.mean_E, w.exact_current)
     W = w.tau * volume * _implicit_em_dot_exact(w.mean_E, w.current)
@@ -261,6 +316,11 @@ function _pyee_report(st::ImplicitYeeEMPICStepper{T}, time::T, step::Int) where 
         defect =
             w.charge1[i] - w.charge0[i] +
             w.tau * volume * _pyee_divergence(w.current, i, st.g, false)
+        if w.orbits !== nothing
+            exact_defect = w.charge1[i] - w.charge0[i] +
+                           w.tau * volume * _pyee_divergence(w.exact_current, i, st.g, false)
+            iszero(exact_defect) || error("compatible Yee subcycles violate exact macro continuity")
+        end
         abs(defect) <= w.kinematic_bound[i] + bound ||
             error("compatible Yee exact continuity bound identity failed")
         current_bound = max(current_bound, bound)
@@ -356,6 +416,8 @@ function implicit_yee_em_diagnostics(st::ImplicitYeeEMPICStepper{T}, species = s
         if !(st.g isa YeeGrid{1})
             result = merge(result, (magnetic_gauss = _pyee_magnetic_gauss(st.fields, st.g),))
         end
+        schedule = st.orbit_schedule
+        schedule === nothing || (result = merge(result, (orbit_subcycles = schedule,)))
         bounds === nothing && return result
         return merge(
             result,

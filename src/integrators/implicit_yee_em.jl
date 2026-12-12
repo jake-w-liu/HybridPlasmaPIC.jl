@@ -65,6 +65,26 @@ _pyee_gamma_arrays(work::_CompatibleYeeRelativisticWork) = (work.before, work.af
 const _PyeeRational = Rational{BigInt}
 const _PyeeStencilEntry = Tuple{Int,_PyeeRational}
 
+struct _PyeeOrbitInterval{T}
+    opening_time::T
+    opening::Vector{_PyeeRational}
+    velocity::NTuple{3,Vector{T}}
+    fields::YeeFields{1,T}
+    solution::Vector{T}
+end
+
+struct _PyeeOrbitPhase{T}
+    positions::Vector{_PyeeRational}
+    interval::Union{Nothing,_PyeeOrbitInterval{T}}
+end
+
+struct _PyeeOrbitWork
+    opening::Vector{_PyeeRational}
+    endpoint::Vector{_PyeeRational}
+    origins::Vector{_PyeeRational}
+    balance::Dict{Int,_PyeeRational}
+end
+
 struct _PyeeKnotStream
     time::_PyeeRational
     interval::_PyeeRational
@@ -165,6 +185,7 @@ mutable struct _CompatibleYeeWork{T,D}
     const relativity::Union{Nothing,_CompatibleYeeRelativisticWork}
     const tensor::Union{Nothing,_CompatibleYeeTensorWork{D}}
     const maxwell::Union{Nothing,_PyeeMaxwellWork{D,T}}
+    const orbits::Union{Nothing,_PyeeOrbitWork}
 end
 mutable struct ImplicitYeeEMPICStepper{T,S,K,M,D,B}
     const g::YeeGrid{D,T}
@@ -184,15 +205,18 @@ mutable struct ImplicitYeeEMPICStepper{T,S,K,M,D,B}
     const _kinematics::M
     const _background::B
     const max_orbit_segments::Int
+    const orbit_schedule::Union{Nothing,Tuple{Vararg{Int}}}
     const work::_CompatibleYeeWork{T,D}
     const initialized::Base.RefValue{Bool}
     const time::Base.RefValue{T}
     const step::Base.RefValue{Int}
     const last_dt::Base.RefValue{T}
     last_report::Union{Nothing,CompatibleYeeSolveReport{T},RelativisticYeeSolveReport{T}}
+    orbit_phase::Union{Nothing,_PyeeOrbitPhase{T}}
     const busy::Threads.Atomic{Bool}
 end
 include("implicit_yee_em_background.jl")
+include("implicit_yee_em_orbits.jl")
 
 _pyee_fields(f::YeeFields) = (f.E..., f.B...)
 _pyee_is_relativistic(model::ImplicitYeeEMPICStepper) = _pyee_is_relativistic(model._kinematics)
@@ -266,6 +290,7 @@ function _pyee_configuration(
     limit,
     background,
     maxwell::Bool = false,
+    orbit_schedule = nothing,
 )
     width = shape isa YeeTriangularCloud ? shape.half_width : map(cloud -> cloud.half_width, shape)
     configuration = (
@@ -326,12 +351,19 @@ function _pyee_configuration(
             ),
         )
     end
+    if orbit_schedule !== nothing
+        configuration = merge(configuration, (
+            orbit_subcycles = orbit_schedule, path = :chained_exact_wrapped_periodic_lifts_v1,
+            current = :duration_weighted_subcycle_orbit_adjoint_v1,
+        ))
+    end
     _pyee_is_relativistic(mode) || return configuration
     return merge(
         configuration,
         (
             kinematics = :synchronous_proper_velocity,
-            velocity_gradient = :endpoint_gamma_sum_directed_reciprocal_v1,
+            velocity_gradient = orbit_schedule === nothing ? :endpoint_gamma_sum_directed_reciprocal_v1 :
+                                :chained_endpoint_gamma_sum_directed_reciprocal_v1,
             force = :original_Q_relativistic_discrete_gradient_v1,
         ),
     )
@@ -347,6 +379,7 @@ _pyee_configuration(st::ImplicitYeeEMPICStepper) = _pyee_configuration(
     st.max_orbit_segments,
     st._background,
     st.work.maxwell !== nothing,
+    st.orbit_schedule,
 )
 _pyee_magnetic_components(::YeeGrid{1}) = 2:3
 _pyee_magnetic_components(::YeeGrid) = 1:3
@@ -361,19 +394,21 @@ function _pyee_work(
     controls,
     mode,
     maxwell::Bool = false,
+    orbit_schedule = nothing,
 ) where {D,T}
     total = foldl((n, ps) -> Base.checked_add(n, nparticles(ps)), species; init = 0)
-    dimension = _pyee_dimension(g, total)
+    slots = _pyee_orbit_slots(species, orbit_schedule, total)
+    dimension = _pyee_dimension(g, slots)
     qvec(k) = zeros(Rational{BigInt}, k)
     qgrid() = zeros(Rational{BigInt}, g.n)
     qfield() = ntuple(_ -> qgrid(), 3)
-    qparticle() = ntuple(_ -> qvec(total), 3)
+    qparticle() = ntuple(_ -> qvec(slots), 3)
     vector() = zeros(T, dimension)
     relativity =
         _pyee_is_relativistic(mode) ?
         _CompatibleYeeRelativisticWork(
-            Vector{NTuple{2,Rational{BigInt}}}(undef, total),
-            Vector{NTuple{2,Rational{BigInt}}}(undef, total),
+            Vector{NTuple{2,Rational{BigInt}}}(undef, slots),
+            Vector{NTuple{2,Rational{BigInt}}}(undef, slots),
         ) : nothing
     return _CompatibleYeeWork(
         YeeFields(g),
@@ -392,8 +427,8 @@ function _pyee_work(
         qparticle(),
         qfield(),
         qfield(),
-        ntuple(_ -> qvec(total), D),
-        ntuple(_ -> qvec(total), D),
+        ntuple(_ -> qvec(slots), D),
+        ntuple(_ -> qvec(slots), D),
         qgrid(),
         qvec(length(species)),
         vector(),
@@ -425,6 +460,7 @@ function _pyee_work(
         relativity,
         D == 1 ? nothing : _pyee_tensor_work(g, shape),
         maxwell ? _pyee_maxwell_work(g) : nothing,
+        orbit_schedule === nothing ? nothing : _PyeeOrbitWork(qvec(total), qvec(total), qvec(slots), Dict{Int,_PyeeRational}()),
     )
 end
 function _pyee_reserve!(st::ImplicitYeeEMPICStepper{T}, species) where {T}
@@ -432,6 +468,7 @@ function _pyee_reserve!(st::ImplicitYeeEMPICStepper{T}, species) where {T}
     _pic_prepare_species_stages!(w.old_species, species)
     _pic_prepare_species_stages!(w.endpoint_species, species)
     total = foldl((n, ps) -> Base.checked_add(n, nparticles(ps)), species; init = 0)
+    slots = _pyee_orbit_slots(species, st.orbit_schedule, total)
     for a in (
         w.average_velocity...,
         w.Ep...,
@@ -441,9 +478,15 @@ function _pyee_reserve!(st::ImplicitYeeEMPICStepper{T}, species) where {T}
         w.path_error...,
         _pyee_gamma_arrays(w.relativity)...,
     )
-        resize!(a, total)
+        resize!(a, slots)
     end
-    dimension = _pyee_dimension(st.g, total)
+    orbit = w.orbits
+    if orbit !== nothing
+        resize!(orbit.opening, total)
+        resize!(orbit.endpoint, total)
+        resize!(orbit.origins, slots)
+    end
+    dimension = _pyee_dimension(st.g, slots)
     for a in (
         w.z,
         w.residual,
@@ -505,6 +548,8 @@ function _pyee_owned_arrays(st::ImplicitYeeEMPICStepper)
         _pyee_gamma_arrays(w.relativity)...,
         _pyee_tensor_arrays(w.tensor)...,
         _pyee_maxwell_arrays(w.maxwell)...,
+        _pyee_orbit_arrays(w.orbits)...,
+        _pyee_orbit_arrays(st.orbit_phase)...,
         (w.maxwell === nothing ? () : (w.solver.p,))...,
         w.z,
         w.residual,
@@ -555,13 +600,15 @@ function _pyee_storage(st::ImplicitYeeEMPICStepper)
         )
     end
     total = foldl((n, ps) -> Base.checked_add(n, nparticles(ps)), w.old_species; init = 0)
-    dimension = _pyee_dimension(st.g, total)
+    slots = _pyee_orbit_slots(w.old_species, st.orbit_schedule, total)
+    dimension = _pyee_dimension(st.g, slots)
+    _pyee_orbit_storage(st, total, slots)
     _pyee_is_relativistic(st) == (w.relativity !== nothing) ||
         throw(ArgumentError("compatible Yee kinematic workspace differs from its policy"))
     (length(n) > 1) == (w.tensor !== nothing) ||
         throw(ArgumentError("compatible Yee tensor workspace differs from its grid"))
     all(
-        a -> length(a) == total,
+        a -> length(a) == slots,
         (
             w.average_velocity...,
             w.Ep...,
@@ -699,6 +746,8 @@ function _pyee_boundary(st)
     st.initialized[] || throw(ArgumentError("initialize compatible Yee before ready use"))
     _pyee_phase(st, true, st.time[], st.step[], st.last_dt[], st.last_report)
     _pyee_field_values(st.fields, st.g)
+    orbit = st.orbit_phase
+    orbit === nothing || _pyee_validate_orbit_positions(st, st.owners, orbit.positions)
     all(a -> all(isfinite, a), st.J) ||
         throw(ArgumentError("compatible Yee current must be finite"))
     foreach(_pyee_finite, (st.charge_n, st.charge_np1))
@@ -786,15 +835,25 @@ end
 
 _pyee_proper_velocity(ps, p) = ntuple(c -> _exact_rational(ps.v[c][p]), 3)
 
-function _pyee_stage_gammas!(w, light2, ::Type{T}) where {T}
+function _pyee_stage_gammas!(w, light2, ::Type{T}, schedule = nothing) where {T}
     relativity = w.relativity::_CompatibleYeeRelativisticWork
-    index = 0
-    for ps in w.old_species, p in eachindex(ps.weight)
-        index += 1
-        u = _pyee_proper_velocity(ps, p)
-        relativity.before[index] = _pyee_gamma_bounds(sum(abs2, u), light2, T)
+    # Each population caches its opening gamma in the first leg's slots.
+    offset = 0
+    for (s, ps) in enumerate(w.old_species)
+        for p in eachindex(ps.weight)
+            u = _pyee_proper_velocity(ps, p)
+            relativity.before[offset+p] = _pyee_gamma_bounds(sum(abs2, u), light2, T)
+        end
+        count = schedule === nothing ? 1 : schedule[s]
+        offset += count * nparticles(ps)
     end
     return nothing
+end
+
+function _pyee_relativistic_gradient(gamma0, gamma1, u0, u1, ::Type{T}) where {T}
+    reciprocal = _pyee_reciprocal_gamma(gamma0[2] + gamma1[2], T, RoundDown)
+    reciprocal > 0 || throw(_CompatibleYeeTrialError(:relativistic_gradient))
+    return map((a, b) -> reciprocal * (a + b), u0, u1)
 end
 
 function _pyee_relativistic_velocity!(w, old, endpoint, p, index, light2, ::Type{T}) where {T}
@@ -802,20 +861,16 @@ function _pyee_relativistic_velocity!(w, old, endpoint, p, index, light2, ::Type
     relativity = w.relativity::_CompatibleYeeRelativisticWork
     gamma1 = _pyee_gamma_bounds(sum(abs2, u1), light2, T)
     relativity.after[index] = gamma1
-    reciprocal = _pyee_reciprocal_gamma(relativity.before[index][2] + gamma1[2], T, RoundDown)
+    velocity = _pyee_relativistic_gradient(relativity.before[index], gamma1, u0, u1, T)
     for c = 1:3
-        w.average_velocity[c][index] = reciprocal * (u0[c] + u1[c])
+        w.average_velocity[c][index] = velocity[c]
     end
     return nothing
 end
 
-function _pyee_residual!(out::Vector{T}, st::ImplicitYeeEMPICStepper{T}, z::Vector{T}) where {T}
+function _pyee_single_orbit_endpoints!(st::ImplicitYeeEMPICStepper{T}, z) where {T}
     w, Q, g = st.work, _exact_rational, st.g
-    w.residual_evaluations = Base.checked_add(w.residual_evaluations, 1)
-    w.velocity_residual = w.electric_residual = w.magnetic_residual = T(Inf)
-    all(isfinite, z) || throw(_CompatibleYeeTrialError(:iterate_range))
     tau, light2 = w.tau, Q(st.c)^2
-    v_scale, e_scale, b_scale = Q(w.velocity_scale), Q(w.electric_scale), Q(w.magnetic_scale)
     relativistic = _pyee_is_relativistic(st)
     # Exactly tiled axes keep the canonical lift, so their replay is unchanged.
     tensor = w.tensor
@@ -848,37 +903,12 @@ function _pyee_residual!(out::Vector{T}, st::ImplicitYeeEMPICStepper{T}, z::Vect
         end
         offset += nparticles(old)
     end
-    magnetic_components = _pyee_magnetic_components(g)
-    for c = 1:3, index in eachindex(w.endpoint.E[c])
-        i += 1
-        w.endpoint.E[c][index] = z[i]
-    end
-    if g isa YeeGrid{1}
-        copyto!(w.endpoint.B[1], w.old_fields.B[1])
-        fill!(w.exact_magnetic_residual[1], zero(Rational{BigInt}))
-    end
-    for c in magnetic_components, index in eachindex(w.endpoint.B[c])
-        i += 1
-        w.endpoint.B[c][index] = z[i]
-    end
-    _pyee_charge!(w.charge1, w.endpoint_species, st)
-    failure = _CompatibleYeeTrialError(:field_range)
-    _pyee_condition_electric!(st, g, w.charge1, failure)
-    _pyee_condition_magnetic!(w, g, failure)
-    for c = 1:3, index in eachindex(w.endpoint.E[c])
-        w.mean_E[c][index] = (Q(w.old_fields.E[c][index]) + Q(w.endpoint.E[c][index])) / 2
-        w.mean_B[c][index] = (Q(w.old_fields.B[c][index]) + Q(w.endpoint.B[c][index])) / 2
-    end
-    if g isa YeeGrid{1}
-        _pyee_couple!(w, w.old_species, g, st.shape, st.max_orbit_segments)
-    else
-        _pyee_couple_tensor!(w, w.old_species, g, st.max_orbit_segments)
-    end
-    for c = 1:3, index in eachindex(w.current[c])
-        value = _from_exact(T, w.exact_current[c][index])
-        isfinite(value) || throw(_CompatibleYeeTrialError(:current_range))
-        w.current[c][index] = value
-    end
+    return i
+end
+
+function _pyee_single_orbit_force!(out::Vector{T}, st, z, v_scale) where {T}
+    w, Q = st.work, _exact_rational
+    tau = w.tau
     i, offset = 0, 0
     exact_v = zero(Rational{BigInt})
     for (s, old) in enumerate(w.old_species)
@@ -909,6 +939,58 @@ function _pyee_residual!(out::Vector{T}, st::ImplicitYeeEMPICStepper{T}, z::Vect
         i += 3n
         offset += n
     end
+    return exact_v
+end
+
+function _pyee_residual!(out::Vector{T}, st::ImplicitYeeEMPICStepper{T}, z::Vector{T}) where {T}
+    w, Q, g = st.work, _exact_rational, st.g
+    w.residual_evaluations = Base.checked_add(w.residual_evaluations, 1)
+    w.velocity_residual = w.electric_residual = w.magnetic_residual = T(Inf)
+    all(isfinite, z) || throw(_CompatibleYeeTrialError(:iterate_range))
+    tau, light2 = w.tau, Q(st.c)^2
+    v_scale, e_scale, b_scale = Q(w.velocity_scale), Q(w.electric_scale), Q(w.magnetic_scale)
+    i = w.orbits === nothing ? _pyee_single_orbit_endpoints!(st, z) : _pyee_orbit_endpoints!(st, z)
+    magnetic_components = _pyee_magnetic_components(g)
+    for c = 1:3, index in eachindex(w.endpoint.E[c])
+        i += 1
+        w.endpoint.E[c][index] = z[i]
+    end
+    if g isa YeeGrid{1}
+        copyto!(w.endpoint.B[1], w.old_fields.B[1])
+        fill!(w.exact_magnetic_residual[1], zero(Rational{BigInt}))
+    end
+    for c in magnetic_components, index in eachindex(w.endpoint.B[c])
+        i += 1
+        w.endpoint.B[c][index] = z[i]
+    end
+    orbit = w.orbits
+    if orbit === nothing
+        _pyee_charge!(w.charge1, w.endpoint_species, st)
+    else
+        _pyee_orbit_charge!(w.charge1, w.endpoint_species, orbit.endpoint, st)
+    end
+    failure = _CompatibleYeeTrialError(:field_range)
+    _pyee_condition_electric!(st, g, w.charge1, failure)
+    _pyee_condition_magnetic!(w, g, failure)
+    for c = 1:3, index in eachindex(w.endpoint.E[c])
+        w.mean_E[c][index] = (Q(w.old_fields.E[c][index]) + Q(w.endpoint.E[c][index])) / 2
+        w.mean_B[c][index] = (Q(w.old_fields.B[c][index]) + Q(w.endpoint.B[c][index])) / 2
+    end
+    if orbit !== nothing
+        _pyee_couple_orbits!(st)
+    elseif g isa YeeGrid{1}
+        _pyee_couple!(w, w.old_species, g, st.shape, st.max_orbit_segments)
+    else
+        _pyee_couple_tensor!(w, w.old_species, g, st.max_orbit_segments)
+    end
+    for c = 1:3, index in eachindex(w.current[c])
+        value = _from_exact(T, w.exact_current[c][index])
+        isfinite(value) || throw(_CompatibleYeeTrialError(:current_range))
+        w.current[c][index] = value
+    end
+    exact_v = w.orbits === nothing ? _pyee_single_orbit_force!(out, st, z, v_scale) :
+              _pyee_orbit_force!(out, st, z, v_scale)
+    i = 3length(w.Ep[1])
     exact_e = exact_b = zero(Rational{BigInt})
     for c = 1:3, index in CartesianIndices(w.endpoint.E[c])
         i += 1
@@ -954,14 +1036,21 @@ function _pyee_charge_scale(st, fields, species, charge)
     end
     return max(one(Rational{BigInt}), magnitude, maximum(abs, charge), incidence)
 end
-function _pyee_stage!(st::ImplicitYeeEMPICStepper{T}, species, h::T) where {T}
+function _pyee_stage!(st::ImplicitYeeEMPICStepper{T}, species, h::T; initial = false) where {T}
     _pyee_reserve!(st, species)
-    w, Q = st.work, _exact_rational
+    w = st.work
     foreach(copyto!, _pyee_fields(w.old_fields), _pyee_fields(st.fields))
     foreach(copyto!, _pyee_fields(w.endpoint), _pyee_fields(st.fields))
+    _pyee_stage_orbit!(st, species, initial)
+    return _pyee_stage_values!(st, h)
+end
+
+function _pyee_stage_values!(st::ImplicitYeeEMPICStepper{T}, h::T) where {T}
+    w, Q = st.work, _exact_rational
+    species = w.old_species
     w.h, w.tau = h, Q(h)
     if _pyee_is_relativistic(st)
-        _pyee_stage_gammas!(w, Q(st.c)^2, T)
+        _pyee_stage_gammas!(w, Q(st.c)^2, T, st.orbit_schedule)
     end
     for s in eachindex(species)
         w.factors[s] = _boris_exact_factor(_validated_boris_factor(species[s]))
@@ -970,21 +1059,31 @@ function _pyee_stage!(st::ImplicitYeeEMPICStepper{T}, species, h::T) where {T}
         one(T),
         maximum((maximum(abs, a; init = zero(T)) for ps in species for a in ps.v); init = zero(T)),
     )
-    w.electric_scale = max(one(T), maximum(a -> maximum(abs, a), st.fields.E))
-    w.magnetic_scale = max(one(T), maximum(a -> maximum(abs, a), st.fields.B))
+    w.electric_scale = max(one(T), maximum(a -> maximum(abs, a), w.old_fields.E))
+    w.magnetic_scale = max(one(T), maximum(a -> maximum(abs, a), w.old_fields.B))
     w.initial_residual = w.tolerance = zero(T)
     w.velocity_residual = w.electric_residual = w.magnetic_residual = T(Inf)
     w.exact_residuals = ntuple(_ -> zero(Rational{BigInt}), 3)
     w.newton_iterations = w.linear_iterations = w.residual_evaluations = w.backtracks = 0
-    _pyee_charge!(w.charge0, w.old_species, st)
-    w.charge_scale = _pyee_charge_scale(st, st.fields, species, w.charge0)
-    i = 0
-    for ps in species, c = 1:3, value in ps.v[c]
-        i += 1
-        w.z[i] = value
+    orbit = w.orbits
+    if orbit === nothing
+        _pyee_charge!(w.charge0, species, st)
+    else
+        _pyee_orbit_charge!(w.charge0, species, orbit.opening, st)
     end
-    magnetic = map(c -> st.fields.B[c], _pyee_magnetic_components(st.g))
-    for component in (st.fields.E..., magnetic...), value in component
+    w.charge_scale = _pyee_charge_scale(st, w.old_fields, species, w.charge0)
+    i = 0
+    schedule = st.orbit_schedule
+    for (s, ps) in enumerate(species)
+        iszero(nparticles(ps)) && continue
+        count = schedule === nothing ? 1 : schedule[s]
+        for _ = 1:count, c = 1:3, value in ps.v[c]
+            i += 1
+            w.z[i] = value
+        end
+    end
+    magnetic = map(c -> w.old_fields.B[c], _pyee_magnetic_components(st.g))
+    for component in (w.old_fields.E..., magnetic...), value in component
         i += 1
         w.z[i] = value
     end
@@ -1044,6 +1143,7 @@ function _pyee_commit!(
     count::Int,
     h::T,
     report::Union{Nothing,CompatibleYeeSolveReport{T},RelativisticYeeSolveReport{T}},
+    orbit_phase::Union{Nothing,_PyeeOrbitPhase{T}},
 ) where {T,S,K,M,D}
     for s in eachindex(st.owners)
         _publish_particle_replacement!(st.owners[s], prepared[s])
@@ -1056,6 +1156,7 @@ function _pyee_commit!(
     copyto!(st._population_counts, counts)
     bindings === st.source_bindings || copyto!(st.source_bindings, bindings)
     st.last_report = report
+    st.orbit_phase = orbit_phase
     st.time[] = time
     st.step[] = count
     st.last_dt[] = h
@@ -1066,7 +1167,7 @@ end
 """
     ImplicitYeeEMPICStepper(g::YeeGrid, species; shape, c=1,
                             kinematics=:nonrelativistic, background_charge=0,
-                            preconditioner=:identity, kwargs...)
+                            preconditioner=:identity, subcycles=1, kwargs...)
 
 Synchronous periodic CPU cloud midpoint PIC in one, two or three spatial
 dimensions with three velocity components. Paired orbit current and electric
@@ -1087,6 +1188,9 @@ proper velocity `u=p/m`. The path, full Lorentz force and current share the
 relativistic discrete work gradient.
 Use `preconditioner=:vacuum_maxwell` for a right preconditioner on the
 prefix-conditioned Yee field block.
+In 1D, `subcycles` can be a power of two or a tuple of power-of-two counts
+in population order. Chained trajectories use exact wrapped coordinates and
+one shared macro field solve with either velocity or proper momentum.
 See docs/IMPLICIT_YEE_EM.md for the represented equations and acceptance scope.
 """
 function ImplicitYeeEMPICStepper(
@@ -1107,6 +1211,7 @@ function ImplicitYeeEMPICStepper(
     constraint_rtol = 256eps(T),
     constraint_atol = zero(T),
     max_orbit_segments = nothing,
+    subcycles = 1,
 ) where {D,T}
     _pyee_stepper_geometry(g, shape)
     preconditioner in (:identity, :vacuum_maxwell) ||
@@ -1150,6 +1255,7 @@ function ImplicitYeeEMPICStepper(
     )
     constraints = _implicit_em_constraint_controls(T, constraint_rtol, constraint_atol)
     owners = _ElectrostaticHostParticle{D,T}[ps for ps in species]
+    schedule = _pyee_orbit_schedule(subcycles, g, length(owners))
     scalars = Tuple{T,T}[(ps.q, ps.m) for ps in owners]
     bindings = _implicit_em_bindings(owners)
     config = _pyee_configuration(
@@ -1163,6 +1269,7 @@ function ImplicitYeeEMPICStepper(
         limit,
         background,
         maxwell,
+        schedule,
     )
     st = ImplicitYeeEMPICStepper(
         g,
@@ -1182,12 +1289,14 @@ function ImplicitYeeEMPICStepper(
         mode,
         background,
         limit,
-        _pyee_work(g, shape, owners, controls, mode, maxwell),
+        schedule,
+        _pyee_work(g, shape, owners, controls, mode, maxwell, schedule),
         Ref(false),
         Ref(zero(T)),
         Ref(0),
         Ref(zero(T)),
         nothing,
+        _pyee_orbit_initial_phase(schedule, T),
         Threads.Atomic{Bool}(false),
     )
     _pyee_reserve!(st, owners)
@@ -1199,7 +1308,7 @@ function init!(st::ImplicitYeeEMPICStepper{T}, species::AbstractVector) where {T
     try
         _pyee_binding(st, species; counts = false, sources = false)
         _pyee_field_values(st.fields, st.g)
-        _pyee_stage!(st, species, zero(T))
+        _pyee_stage!(st, species, zero(T); initial = true)
         w = st.work
         _pyee_condition_electric!(
             st,
@@ -1233,6 +1342,7 @@ function init!(st::ImplicitYeeEMPICStepper{T}, species::AbstractVector) where {T
             0,
             zero(T),
             nothing,
+            _pyee_capture_orbit_phase(st; initial = true),
         )
     finally
         _release_pyee!(st)
@@ -1247,6 +1357,7 @@ function step!(st::ImplicitYeeEMPICStepper{T}, species::AbstractVector, dt::Real
         iszero(h) &&
             !iszero(dt) &&
             throw(ArgumentError("compatible Yee nonzero dt must survive conversion"))
+        iszero(h) || _pyee_check_orbit_duration(st, h)
         _pyee_stage!(st, species, h)
         _pyee_ready!(st)
         iszero(h) && return st
@@ -1273,6 +1384,7 @@ function step!(st::ImplicitYeeEMPICStepper{T}, species::AbstractVector, dt::Real
             count,
             h,
             report,
+            _pyee_capture_orbit_phase(st),
         )
     finally
         _release_pyee!(st)
