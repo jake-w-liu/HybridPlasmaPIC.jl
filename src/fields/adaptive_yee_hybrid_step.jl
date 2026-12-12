@@ -2,6 +2,7 @@ const _AdaptiveYeeHybridIon{T} =
     NamedTuple{(:position, :velocity, :charge, :mass),Tuple{NTuple{3,T},NTuple{3,T},T,T}}
 
 include("adaptive_yee_hybrid_pressure.jl")
+include("adaptive_yee_hybrid_local_ions.jl")
 
 function _ayhy_require_complex(operator, coupling)
     a, b = operator.topology, coupling.topology
@@ -53,12 +54,20 @@ function _ayhy_move_and_deposit(
     topology = coupling.topology
     e = _ayt_values(electric, length(topology.edges))
     b = _ayt_values(magnetic, length(topology.faces))
+    if controls.local_schedule !== nothing && !iszero(controls.h)
+        return _ayhy_move_local_ions(coupling, e, b, ions, density, controls)
+    end
     orbits = map(ions) do ion
         start = map(_exact_rational, ion.position)
         return _ayc_ion_orbit_prepared(coupling, e, b, ion, start, controls)
     end
     paths = AdaptiveYeeTrajectory[orbit.trajectory for orbit in orbits]
-    return orbits, _ayhy_deposit_density(coupling, paths, density)
+    deposited = _ayhy_deposit_density(coupling, paths, density)
+    if controls.local_schedule !== nothing
+        steps = (counts = fill(1, length(ions)), durations = fill(controls.stored_dt, length(ions)))
+        deposited = (; deposited..., ion_substeps = steps)
+    end
+    return orbits, deposited
 end
 
 function _ayhy_trial(
@@ -122,6 +131,7 @@ function _ayhy_trial(
         edge_residual,
         face_residual,
         deposited.density_result,
+        ion_substeps = get(deposited, :ion_substeps, nothing),
     )
 end
 
@@ -178,7 +188,9 @@ end
 function _ayhy_work(operator, before::Vector{_CompositeQ}, accepted, h::_CompositeQ)
     topology, magnetic_mass = operator.topology, operator._hodge.magnetic
     magnetic_energy_before = _amv_square_sum(magnetic_mass, before) / 2
-    ion = _ayhy_ion_work(accepted.orbits)
+    steps = accepted.ion_substeps
+    ion = steps === nothing ? _ayhy_ion_work(accepted.orbits) :
+          _ayhy_local_ion_work(accepted.orbits, steps)
     applied_ion_work = _ayh_dot(accepted.current.impulse, accepted.ion_electric)
     face_residual_work = edge_residual_work = ideal_ion_work = zero(_CompositeQ)
     magnetic_energy_after = magnetic_energy_before
@@ -260,7 +272,9 @@ function _ayhy_result(
     adaptive_yee_divergence(topology, accepted.magnetic) ==
     adaptive_yee_divergence(topology, before) ||
         throw(ArgumentError("adaptive Yee hybrid step changed magnetic divergence"))
-    final_ions = _ayhy_accepted_ions(topology, ions, accepted.orbits)
+    steps = accepted.ion_substeps
+    final_ions = steps === nothing ? _ayhy_accepted_ions(topology, ions, accepted.orbits) :
+                 _ayhy_accepted_local_ions(topology, ions, accepted.orbits, steps)
     current = accepted.current
     _ams_continuity(topology, current.charge_before, current.charge_after, current.impulse)
     work, joule_work = _ayhy_work(operator, before, accepted, h)
@@ -276,6 +290,7 @@ function _ayhy_result(
         work...,
     )
     result = (; electric, accepted.magnetic, ions = final_ions, accepted.orbits, current, receipt)
+    steps === nothing || (result = (; result..., ion_substeps = steps))
     density = accepted.density_result
     density === nothing || (result = (; result..., density...))
     pressure = accepted.pressure
@@ -447,6 +462,7 @@ function _ayhy_step(
     max_iterations::Integer,
     max_orbit_iterations::Integer,
     leaf_joule_work::Bool = false,
+    ion_substeps::Union{Nothing,Integer} = nothing,
 ) where {T}
     _amv_mode(T)
     _ayhy_require_complex(operator, coupling)
@@ -468,8 +484,22 @@ function _ayhy_step(
         map(_exact_rational, tolerance_inputs)
     tolerances = (; edge_tolerance, face_tolerance, position_tolerance, velocity_tolerance)
     h = _exact_rational(stored_dt)
-    orbit_controls =
-        (; stored_dt, h, position_tolerance, velocity_tolerance, limit = Int(max_orbit_iterations))
+    if ion_substeps !== nothing
+        ion_charge_density isa AdaptiveYeePathIonDensity &&
+            operator._resistivity === nothing && pressure_input === nothing ||
+            throw(ArgumentError("adaptive Yee local ions require ideal Hall and path ion density"))
+    end
+    local_schedule = _ayhy_local_ion_schedule(coupling, stored_dt, ion_substeps)
+    orbit_limit = Int(max_orbit_iterations)
+    local_intervals = if local_schedule === nothing || iszero(h)
+        nothing
+    else
+        _ayhy_local_ion_intervals(T, local_schedule, h, position_tolerance, velocity_tolerance, orbit_limit)
+    end
+    orbit_controls = (;
+        stored_dt, h, position_tolerance, velocity_tolerance, limit = orbit_limit,
+        local_schedule, local_intervals,
+    )
 
     before = collect(_ayhi_magnetic_values(operator, magnetic))
     density = _ayhy_prepare_density(operator, ion_charge_density)
@@ -503,6 +533,7 @@ function _ayhy_step(
             edge_residual = nothing,
             face_residual = nothing,
             deposited.density_result,
+            ion_substeps = get(deposited, :ion_substeps, nothing),
         )
         return _ayhy_result(
             operator,

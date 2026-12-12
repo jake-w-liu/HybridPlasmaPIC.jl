@@ -25,7 +25,9 @@ function _ayhym_checkpoint_format(
     electron_pressure = nothing;
     adiabatic::Bool = false,
     conduction::Union{Nothing,_AYHYMAdiabaticConduction} = nothing,
+    ion_substeps = nothing,
 )
+    ion_substeps === nothing || return (59, :periodic_path_density_local_ion_intervals_v1)
     if adiabatic
         conduction === nothing || return (57, :periodic_adiabatic_tracer_conduction_v1)
         operator._resistivity === nothing || return (55, :periodic_adiabatic_tracer_joule_heat_v1)
@@ -121,7 +123,9 @@ function _ayhym_regrid_format(
     pressure = nothing;
     adiabatic::Bool = false,
     conduction::Union{Nothing,_AYHYMAdiabaticConduction} = nothing,
+    ion_substeps = nothing,
 )
+    ion_substeps === nothing || return (60, :periodic_local_ion_intervals_completed_remesh_v1)
     if adiabatic
         conduction === nothing ||
             return (58, :periodic_adiabatic_tracer_conduction_completed_remesh_v1)
@@ -197,6 +201,11 @@ function _ayhym_configuration(
         (; geometry..., background_charge_density = density.background, controls)
     else
         (; geometry..., ion_charge_density = density, controls)
+    end
+    ion_substeps = get(controls, :ion_substeps, nothing)
+    if ion_substeps !== nothing
+        schedule = _ayhy_local_ion_schedule(coupling, dt, ion_substeps)
+        configuration = (; configuration..., ion_subcycle_schedule = schedule)
     end
     resistivity = operator._resistivity
     resistivity === nothing || (configuration = (; configuration..., resistivity))
@@ -313,6 +322,7 @@ function _ayhym_fixed_checkpoint(context, dt, controls)
         _ayhy_pressure_setting(context.pressure);
         adiabatic = _ayhym_adiabatic(context),
         conduction = context.adiabatic_conduction,
+        ion_substeps = get(controls, :ion_substeps, nothing),
     )
     return (
         integrator = :adaptive_yee_hybrid_pic,
@@ -337,6 +347,7 @@ function _ayhym_checkpoint_snapshot(model)
         context.pressure;
         adiabatic = _ayhym_adiabatic(context),
         conduction = context.adiabatic_conduction,
+        ion_substeps = get(model._controls, :ion_substeps, nothing),
     )
     snapshot = (
         integrator = :adaptive_yee_hybrid_pic,
@@ -424,6 +435,43 @@ function _ayhym_checkpoint_heat(
     return nothing
 end
 
+function _ayhym_checkpoint_ion_substeps(phase, coupling, dt::T, cap) where {T}
+    steps = phase.ion_substeps
+    schedule = _ayhy_local_ion_schedule(coupling, dt, cap)
+    steps isa _AYHYLocalIonSteps{T} &&
+        length(steps.counts) == length(phase.ions) &&
+        length(steps.durations) == length(phase.paths) &&
+        all(n -> 1 <= n <= schedule.ticks, steps.counts) &&
+        sum(Int128, steps.counts; init = Int128(0)) == length(phase.paths) ||
+        throw(ArgumentError("adaptive Yee checkpoint local ion segment inventory differs"))
+    if phase.receipt === nothing
+        all(isone, steps.counts) && all(iszero, steps.durations) ||
+            throw(ArgumentError("adaptive Yee checkpoint stationary local ion steps have physical intervals"))
+        return nothing
+    end
+    factor = schedule.ticks / _exact_rational(dt)
+    index = 0
+    for count in steps.counts
+        cursor = 0
+        for _ = 1:count
+            index += 1
+            duration = steps.durations[index]
+            isfinite(duration) && duration > 0 ||
+                throw(ArgumentError("adaptive Yee checkpoint local ion duration is invalid"))
+            width = factor * _exact_rational(duration)
+            isinteger(width) && 1 <= width <= schedule.ticks ||
+                throw(ArgumentError("adaptive Yee checkpoint local ion interval is off its dyadic clock"))
+            ticks = Int(width)
+            ispow2(ticks) && iszero(rem(cursor, ticks)) && cursor <= schedule.ticks - ticks ||
+                throw(ArgumentError("adaptive Yee checkpoint local ion interval is misaligned"))
+            cursor += ticks
+        end
+        cursor == schedule.ticks ||
+            throw(ArgumentError("adaptive Yee checkpoint local ion intervals do not cover the macro step"))
+    end
+    return nothing
+end
+
 function _ayhym_checkpoint_validate_storage(
     phase,
     operator::AdaptiveYeeHallInduction{T},
@@ -437,8 +485,10 @@ function _ayhym_checkpoint_validate_storage(
     electron_pressure = nothing,
     adiabatic::Bool = false,
     conduction::Union{Nothing,_AYHYMAdiabaticConduction} = nothing,
+    ion_substeps = nothing,
 ) where {T}
     fields = _AYHYM_COMMON_PHASE_FIELDS
+    ion_substeps === nothing || (fields = (fields..., :ion_substeps))
     if density isa AdaptiveYeePathIonDensity
         fields = (fields..., :ion_charge_density, :live_leaf_charge)
     end
@@ -551,11 +601,19 @@ function _ayhym_checkpoint_validate_storage(
         )
     end
     _ayhy_ions(coupling, phase.ions, T)
-    finite_paths = all(phase.paths) do path
+    finite_paths = all(eachindex(phase.paths)) do i
+        isassigned(phase.paths, i) || return false
+        path = phase.paths[i]
         all(isfinite, path.start) && all(isfinite, path.finish) && isfinite(path.charge)
     end
-    length(phase.paths) == length(phase.ions) && finite_paths ||
+    finite_paths ||
         throw(ArgumentError("adaptive Yee hybrid checkpoint paths differ from its ion phase"))
+    if ion_substeps === nothing
+        length(phase.paths) == length(phase.ions) ||
+            throw(ArgumentError("adaptive Yee hybrid checkpoint path count differs from the ion inventory"))
+    else
+        _ayhym_checkpoint_ion_substeps(phase, coupling, dt, ion_substeps)
+    end
     current = phase.current
     _ams_continuity(topology, current.charge_before, current.charge_after, current.impulse)
     if remesh
@@ -717,6 +775,7 @@ function _ayhym_fixed_checkpoint_candidate(
 ) where {T}
     _validate_checkpoint_container(saved, _AYHYM_CHECKPOINT_FIELDS)
     electron_pressure = _ayhy_pressure_setting(pressure)
+    ion_substeps = get(controls, :ion_substeps, nothing)
     schema_version, policy = _ayhym_checkpoint_format(
         operator,
         density,
@@ -726,6 +785,7 @@ function _ayhym_fixed_checkpoint_candidate(
         electron_pressure;
         adiabatic,
         conduction,
+        ion_substeps,
     )
     keys(saved) == _AYHYM_CHECKPOINT_FIELDS &&
         saved.integrator === :adaptive_yee_hybrid_pic &&
@@ -760,6 +820,7 @@ function _ayhym_fixed_checkpoint_candidate(
         electron_pressure,
         adiabatic,
         conduction,
+        ion_substeps,
     )
     isequal(phase.time, _fixed_step_replayed_time(dt, phase.step)) ||
         throw(ArgumentError("adaptive Yee hybrid checkpoint clock differs from fixed-step replay"))
@@ -855,6 +916,7 @@ function _ayhym_regrid_origin(origin, target::_AdaptiveYeeHybridContext{T}, dt, 
         coefficient;
         adiabatic,
         conduction = target.adiabatic_conduction,
+        ion_substeps = get(controls, :ion_substeps, nothing),
     )
     keys(origin) == _AYHYM_CHECKPOINT_FIELDS &&
         origin.integrator === :adaptive_yee_hybrid_pic &&
@@ -917,6 +979,7 @@ function _ayhym_regrid_checkpoint_candidate(
 ) where {T}
     electron_pressure = _ayhy_pressure_setting(target.pressure)
     adiabatic = _ayhym_adiabatic(target)
+    ion_substeps = get(controls, :ion_substeps, nothing)
     active_pressure = electron_pressure !== nothing || adiabatic
     fields =
         active_pressure ? (_AYHYM_REGRID_CHECKPOINT_FIELDS..., :pressure_mesh_work) :
@@ -931,6 +994,7 @@ function _ayhym_regrid_checkpoint_candidate(
         target.pressure;
         adiabatic,
         conduction = target.adiabatic_conduction,
+        ion_substeps,
     )
     keys(saved) == fields &&
         saved.integrator === :adaptive_yee_hybrid_pic &&
@@ -958,6 +1022,7 @@ function _ayhym_regrid_checkpoint_candidate(
         electron_pressure,
         adiabatic,
         conduction = target.adiabatic_conduction,
+        ion_substeps,
     )
     report_fields =
         active_pressure ? (_AYHYM_REGRID_REPORT_FIELDS..., :electron_pressure) :
@@ -1031,6 +1096,7 @@ function _ayhym_checkpoint_candidate(saved, model::AdaptiveYeeHybridPIC{T}) wher
         context.pressure;
         adiabatic = _ayhym_adiabatic(context),
         conduction = context.adiabatic_conduction,
+        ion_substeps = get(model._controls, :ion_substeps, nothing),
     )
     if saved.schema_version === regrid_schema
         return _ayhym_regrid_checkpoint_candidate(saved, context, model.dt, model._controls)

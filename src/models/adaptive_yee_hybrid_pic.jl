@@ -7,6 +7,11 @@ const _AYHYMControls = @NamedTuple{
     max_orbit_iterations::Int,
 }
 
+const _AYHYMLocalControls = NamedTuple{
+    (fieldnames(_AYHYMControls)..., :ion_substeps),
+    Tuple{fieldtypes(_AYHYMControls)...,Int},
+}
+
 const _AYHYMPath =
     @NamedTuple{start::_AdaptiveYeePoint, finish::_AdaptiveYeePoint, charge::_CompositeQ}
 
@@ -290,6 +295,7 @@ struct _AdaptiveYeeHybridPhase{T}
     electron_adiabatic::Union{Nothing,_AdaptiveYeeAdiabaticReceipt}
     electron_adiabatic_heat::Union{Nothing,_AYHYMAdiabaticHeater}
     electron_adiabatic_conduction::Union{Nothing,_AYHYMAdiabaticConductionReceipt}
+    ion_substeps::Union{Nothing,_AYHYLocalIonSteps{T}}
 
     function _AdaptiveYeeHybridPhase{T}(
         time::T,
@@ -309,6 +315,7 @@ struct _AdaptiveYeeHybridPhase{T}
         electron_adiabatic::Union{Nothing,_AdaptiveYeeAdiabaticReceipt},
         electron_adiabatic_heat::Union{Nothing,_AYHYMAdiabaticHeater},
         electron_adiabatic_conduction::Union{Nothing,_AYHYMAdiabaticConductionReceipt},
+        ion_substeps::Union{Nothing,_AYHYLocalIonSteps{T}},
     ) where {T}
         return new{T}(
             time,
@@ -328,6 +335,7 @@ struct _AdaptiveYeeHybridPhase{T}
             electron_adiabatic,
             electron_adiabatic_heat,
             electron_adiabatic_conduction,
+            ion_substeps,
         )
     end
 end
@@ -384,7 +392,7 @@ end
                          electron_heat_flux_cap=nothing, electron_heat_power_density=nothing,
                          electron_heat_envelope=nothing, electron_heat_sources=nothing,
                          electron_pressure=nothing, electron_entropy=nothing,
-                         electron_diffusion_substeps=nothing)
+                         electron_diffusion_substeps=nothing, ion_substeps=nothing)
 
 Own a synchronized adaptive Yee Hall and mobile-ion phase on a fully
 periodic domain. Supply a fixed charge density or an
@@ -405,6 +413,10 @@ Use `electron_heat_sources` for a collection of independent sources with
 `power_density` and an optional `envelope` on each entry. Source deposits
 add where their base-cell profiles overlap. Supply either this collection
 or the single-source keywords.
+For ideal periodic Hall with `AdaptiveYeePathIonDensity` and no electron heat
+or pressure, `ion_substeps` caps the finest dyadic tick count per macro step.
+Each ion follows its opening level and retries on a finer crossing.
+
 `electron_diffusivity` adds conservative thermal diffusion after Joule
 deposition. Supply a nonnegative scalar or one coefficient per Cartesian
 axis, either uniformly or per leaf. Use a named tuple with positive
@@ -441,7 +453,7 @@ storage rounding separately. With this closure, scalar
 after heating.
 """
 struct AdaptiveYeeHybridPIC{T<:Union{Float32,Float64},N}
-    _controls::_AYHYMControls
+    _controls::Union{_AYHYMControls,_AYHYMLocalControls}
     dt::T
     _state::Base.RefValue{_AdaptiveYeeHybridContext{T,N}}
     _busy::Threads.Atomic{Bool}
@@ -1595,6 +1607,7 @@ function _ayhym_phase(
         get(solved, :electron_adiabatic, nothing),
         electron_adiabatic_heat,
         electron_adiabatic_conduction,
+        get(solved, :ion_substeps, nothing),
     )
 end
 
@@ -1620,6 +1633,7 @@ function AdaptiveYeeHybridPIC(
     electron_pressure = nothing,
     electron_entropy::Union{Nothing,AbstractVector} = nothing,
     electron_diffusion_substeps = nothing,
+    ion_substeps::Union{Nothing,Integer} = nothing,
 ) where {T}
     _amv_mode(T)
     all(mesh.periodic_axes) ||
@@ -1684,6 +1698,16 @@ function AdaptiveYeeHybridPIC(
     end
     pressure = _ayhym_build_pressure(operator, coupling, density, coefficient)
     pressure_input = electron_entropy === nothing ? pressure : electron_entropy
+    ion_cap = if ion_substeps === nothing
+        nothing
+    else
+        heat === nothing && pressure_input === nothing &&
+            density isa AdaptiveYeePathIonDensity && operator._resistivity === nothing ||
+            throw(ArgumentError("adaptive Yee local ions require ideal Hall path density without electron heat or pressure"))
+        cap = _require_positive_intlike("adaptive Yee ion_substeps", ion_substeps)
+        _ayhy_local_ion_schedule(coupling, stored_dt, cap)
+        cap
+    end
     initial = _ayhy_step(
         operator,
         coupling,
@@ -1699,6 +1723,7 @@ function AdaptiveYeeHybridPIC(
         max_iterations,
         max_orbit_iterations,
         leaf_joule_work = electron_entropy !== nothing && operator._resistivity !== nothing,
+        ion_substeps = ion_cap,
     )
     controls = (;
         edge_atol = _exact_rational(edge_atol),
@@ -1708,6 +1733,7 @@ function AdaptiveYeeHybridPIC(
         max_iterations = Int(max_iterations),
         max_orbit_iterations = Int(max_orbit_iterations),
     )
+    ion_cap === nothing || (controls = (; controls..., ion_substeps = ion_cap))
     adiabatic_heat = _ayhym_adiabatic_heating(initial, coupling, external_heat, nothing)
     conductive = _ayhym_conduct_adiabatic(initial, adiabatic_heat, conduction, false)
     phase = _ayhym_phase(
@@ -1872,6 +1898,7 @@ end
 
 function _ayhym_phase_data(s)
     state = (; s.time, s.step, s.magnetic, s.electric, s.ions, s.paths, s.current, s.receipt)
+    s.ion_substeps === nothing || (state = (; state..., s.ion_substeps))
     density = s.density
     density === nothing || (state = (; state..., density...))
     s.ohmic === nothing || (state = (; state..., s.ohmic))

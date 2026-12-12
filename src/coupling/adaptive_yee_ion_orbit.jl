@@ -1,10 +1,11 @@
-function _ayc_ion_trial(coupling, electric, magnetic, start, before, proposed, charge, factor, h)
+function _ayc_ion_trial(coupling, electric, magnetic, start, before, proposed, charge, factor, h,
+                       path_level = nothing)
     after = map(_exact_rational, proposed)
     midpoint_velocity = map((u, v) -> (u + v) / 2, before, after)
     drift = map(v -> h * v, midpoint_velocity)
     lifted = map(_periodic_represented_lift, map(+, start, drift), coupling.topology.L)
     trajectory = AdaptiveYeeTrajectory(start, map(entry -> entry.lifted, lifted), charge)
-    fields = _ayc_orbit_fields(coupling, electric, magnetic, trajectory)
+    fields = _ayc_orbit_fields(coupling, electric, magnetic, trajectory, path_level)
 
     # Pair the original midpoint force with the actual stored endpoints.
     force = map(+, fields.electric, _ayc_cross(midpoint_velocity, fields.magnetic))
@@ -160,6 +161,7 @@ function _ayc_ion_orbit_prepared(
     ion,
     start::_AdaptiveYeePoint,
     controls,
+    path_level = nothing,
 ) where {T}
     position, velocity = ion.position, ion.velocity
     before = map(_exact_rational, velocity)
@@ -196,7 +198,7 @@ function _ayc_ion_orbit_prepared(
     for iteration = 1:limit
         trial = _ayc_ion_trial(coupling, e, b, start, before, proposed, q, factor, h)
         if _ayc_ion_within_tolerances(trial, position_tolerance, velocity_tolerance)
-            accepted = _ayc_ion_trial(coupling, e, b, start, before, proposed, q, factor, h)
+            accepted = _ayc_ion_trial(coupling, e, b, start, before, proposed, q, factor, h, path_level)
             _ayc_ion_within_tolerances(accepted, position_tolerance, velocity_tolerance) ||
                 throw(ErrorException("adaptive Yee ion orbit failed fresh residual checks"))
             return _ayc_ion_orbit_result(

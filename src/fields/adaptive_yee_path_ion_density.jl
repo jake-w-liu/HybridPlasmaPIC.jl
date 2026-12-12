@@ -47,11 +47,16 @@ function _ayhy_deposit_density(coupling, paths, inverse_density::Vector{_Composi
 end
 
 function _ayhy_deposit_density(coupling, paths, background::_AdaptiveYeePathBackground)
-    volumes = coupling.topology.cell_volumes
     zero_charge = zero(_CompositeQ)
-    live_leaf_charge = fill(zero_charge, length(volumes))
+    live_leaf_charge = fill(zero_charge, length(coupling.topology.cell_volumes))
     current = _ayc_deposit_current(coupling, paths, nothing, live_leaf_charge)
     total = sum(path -> path.charge, paths; init = zero_charge)
+    return _ayhy_path_density_result(coupling, background, current, live_leaf_charge, total)
+end
+
+function _ayhy_path_density_result(coupling, background, current, live_leaf_charge, total)
+    volumes = coupling.topology.cell_volumes
+    zero_charge = zero(_CompositeQ)
     sum(live_leaf_charge; init = zero_charge) ==
     sum(current.charge_before; init = zero_charge) ==
     sum(current.charge_after; init = zero_charge) ==

@@ -329,7 +329,7 @@ end
 
 _ayc_path_fraction(seam, piece) = (last(seam) - first(seam)) * (last(piece) - first(piece))
 
-function _ayc_orbit_fields(coupling, electric, magnetic, path::AdaptiveYeeTrajectory)
+function _ayc_orbit_fields(coupling, electric, magnetic, path::AdaptiveYeeTrajectory, path_level = nothing)
     a, b = path.start, path.finish
     if a == b
         tet, weights = _ayc_point_tetrahedron(coupling, a)
@@ -348,7 +348,8 @@ function _ayc_orbit_fields(coupling, electric, magnetic, path::AdaptiveYeeTrajec
     electric_average = Ref(zeros3)
     magnetic_average = Ref(zeros3)
     line_integral = Ref(zero(_CompositeQ))
-    _ayc_each_lifted_segment(coupling, a, b, lengths, periodic) do tet, left, right, seam, piece, _
+    _ayc_each_lifted_segment(coupling, a, b, lengths, periodic) do tet, left, right, seam, piece, cell
+        path_level === nothing || (path_level[] = max(path_level[], first(coupling.mesh.addresses[cell])))
         fraction = _ayc_path_fraction(seam, piece)
         midpoint_weights = map((x, y) -> (x + y) / 2, left, right)
         if electric !== nothing
@@ -515,9 +516,11 @@ function _ayc_lifted_segment_current!(impulse, coupling, a, b, q, lengths, perio
     return nothing
 end
 
-function _ayc_lifted_residence_current!(impulse, leaf_charge, coupling, a, b, q, lengths, periodic)
+function _ayc_lifted_residence_current!(
+    impulse, leaf_charge, coupling, a, b, q, lengths, periodic, residence_charge = q,
+)
     if a == b
-        leaf_charge[_camr_locate(coupling.mesh, a)] += q
+        leaf_charge[_camr_locate(coupling.mesh, a)] += residence_charge
         return nothing
     end
     covered = Ref(zero(_CompositeQ))
@@ -528,7 +531,7 @@ function _ayc_lifted_residence_current!(impulse, leaf_charge, coupling, a, b, q,
         covered[] += fraction
         if !iszero(q)
             _ayc_deposit_piece!(impulse, tet, x, y, q)
-            leaf_charge[cell] += q * fraction
+            leaf_charge[cell] += residence_charge * fraction
         end
     end
     covered[] == 1 ||

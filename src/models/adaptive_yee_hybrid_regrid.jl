@@ -136,6 +136,7 @@ function _ayhym_prepare_regrid(
     before.mesh.refinements != mesh.refinements ||
         throw(ArgumentError("adaptive Yee hybrid transfer requires a different mesh"))
     after = AdaptiveYeeCoupling(mesh)
+    _ayhy_local_ion_schedule(after, dt, get(controls, :ion_substeps, nothing))
     diffusion = _ayhym_rebuild_heat_diffusion(after.mesh, dt, context.diffusion)
     external_heat = _ayhym_rebuild_heat_power(after.mesh, dt, context.external_heat)
     conduction = _ayhym_rebuild_adiabatic_conduction(after, dt, context.adiabatic_conduction)

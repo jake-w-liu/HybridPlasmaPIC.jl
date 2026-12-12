@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- `AdaptiveYeeHybridPIC` supports local dyadic ion steps for ideal Hall
+  evolution with path-derived density. The solver shortens steps on entry
+  into finer cells and records the accepted paths and durations for replay.
+
 - `neutral_cell_bath_transport=:ballistic_moments` streams neutral mass,
   momentum and lab energy through periodic cell overlaps before ionization.
   Diagnostics separate redistribution from local reaction withdrawals.
