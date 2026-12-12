@@ -139,6 +139,26 @@ struct _TSEAbsorptionState
     facets::Vector{_TSEAbsorptionFacet}
     surface_charge::Vector{_CompositeQ}
     initial_angular_momentum::_CompositeQ
+
+    function _TSEAbsorptionState(
+        slots::Vector{Vector{Int}},
+        opening_slots::Union{Nothing,Vector{Vector{Int}}},
+        opening_ell::Union{Nothing,Vector{Vector{_CompositeQ}}},
+        seed_provenance::Vector{_TSEProvenance},
+        facets::Vector{_TSEAbsorptionFacet},
+        surface_charge::Vector{_CompositeQ},
+        initial_angular_momentum::_CompositeQ,
+    )
+        return new(
+            slots,
+            opening_slots,
+            opening_ell,
+            seed_provenance,
+            facets,
+            surface_charge,
+            initial_angular_momentum,
+        )
+    end
 end
 
 const _TSEReflectionReport = Union{
@@ -179,7 +199,7 @@ An optional Boolean vector or tuple `absorbing_facets` selects collectors
 in canonical poloidal order. The other facets reflect specularly by default
 or re-emit diffusely if `wall_temperature` and `wall_seed` are supplied.
 """
-mutable struct ToroidalSolidElectrostaticPIC{T} <: AbstractModel
+mutable struct ToroidalSolidElectrostaticPIC{T<:Union{Float32,Float64}} <: AbstractModel
     const mesh::ToroidalSolidGrid{T}
     const owners::Vector{_ElectrostaticHostParticle{3,T}}
     const potential::Vector{T}
@@ -223,6 +243,62 @@ mutable struct ToroidalSolidElectrostaticPIC{T} <: AbstractModel
         _TSEThermoCollectorStepReport{T},
     }
     const _busy::Threads.Atomic{Bool}
+
+    function ToroidalSolidElectrostaticPIC{T}(
+        owned::ToroidalSolidGrid{T},
+        owners::Vector{_ElectrostaticHostParticle{3,T}},
+        epsilon::T,
+        relative::T,
+        absolute::T,
+        particle_boundary::Symbol,
+        contacts::Int,
+        restitution::T,
+        tangential::NTuple{2,T},
+        thermal::Union{Nothing,_TSEThermalWall{T}},
+        absorbers::Union{Nothing,Tuple{Vararg{Bool}}},
+        columns::Vector{Tuple},
+        factors::Vector{NTuple{2,T}},
+        weights::Vector{Vector{T}},
+        configuration::NamedTuple,
+    ) where {T<:Union{Float32,Float64}}
+        n = first(gridsize(owned))
+        return new{T}(
+            owned,
+            owners,
+            fill(zero(T), n),
+            zeros(_CompositeQ, n),
+            epsilon,
+            relative,
+            absolute,
+            particle_boundary,
+            contacts,
+            restitution,
+            tangential,
+            thermal,
+            absorbers,
+            columns,
+            factors,
+            weights,
+            _tse_polygon_walls(owned),
+            configuration,
+            [zeros(_CompositeQ, length(w)) for w in weights],
+            nothing,
+            nothing,
+            zero(T),
+            0,
+            zero(T),
+            zero(T),
+            zero(_CompositeQ),
+            _tse_zero_work(),
+            zero(_CompositeQ),
+            0,
+            nothing,
+            nothing,
+            nothing,
+            nothing,
+            Threads.Atomic{Bool}(false),
+        )
+    end
 end
 
 _tse_zero_work() = ntuple(_ -> zero(_CompositeQ), Val(4))
@@ -772,12 +848,9 @@ function ToroidalSolidElectrostaticPIC(
             absorbers,
         ),
     )
-    n = first(gridsize(owned))
     return ToroidalSolidElectrostaticPIC{T}(
         owned,
         owners,
-        zeros(T, n),
-        zeros(_CompositeQ, n),
         epsilon,
         relative,
         absolute,
@@ -790,24 +863,7 @@ function ToroidalSolidElectrostaticPIC(
         columns,
         factors,
         weights,
-        _tse_polygon_walls(owned),
         configuration,
-        [zeros(_CompositeQ, length(w)) for w in weights],
-        nothing,
-        nothing,
-        zero(T),
-        0,
-        zero(T),
-        zero(T),
-        zero(_CompositeQ),
-        _tse_zero_work(),
-        zero(_CompositeQ),
-        0,
-        nothing,
-        nothing,
-        nothing,
-        nothing,
-        Threads.Atomic{Bool}(false),
     )
 end
 
@@ -881,7 +937,7 @@ end
 
 function _tse_refresh(st::ToroidalSolidElectrostaticPIC{T}, motion, slots = nothing) where {T}
     charge = _tse_charge(st, motion, slots)
-    potential = zeros(T, length(charge))
+    potential = fill(zero(T), length(charge))
     field = toroidal_solid_poisson!(
         potential,
         st.mesh,

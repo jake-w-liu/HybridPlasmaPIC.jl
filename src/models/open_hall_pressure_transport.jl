@@ -156,9 +156,9 @@ function _open_hall_donor_exchange_bath!(
         candidate[i] += heat
         (; heat, energy = updated)
     end
-    heat = map(face -> face === nothing ? zero(_OpenHallQ) : face.heat, stage)
+    transfers = map(face -> face === nothing ? zero(_OpenHallQ) : face.heat, stage)
     closing = map(face -> face === nothing ? nothing : face.energy, stage)
-    return heat, closing
+    return transfers, closing
 end
 
 _open_hall_donor_bath_inward(::Nothing) = zero(_OpenHallQ)

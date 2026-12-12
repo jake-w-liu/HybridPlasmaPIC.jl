@@ -1946,7 +1946,7 @@ function _open_hall_validate_wall_history(
 )
     walls = st.ion_boundary
     walls === nothing && return nothing
-    history = source.ion_wall
+    history = get(source, :ion_wall, nothing)
     history isa _open_hall_ion_wall_history_type(walls) ||
         throw(ArgumentError("open Hall reflecting ions require the configured wall history"))
     _mixed_noalias(_open_hall_ion_wall_arrays(history), "open Hall ion wall history")
@@ -2011,7 +2011,7 @@ function _open_hall_validate_wall_history(
             ArgumentError("open Hall latest ion momentum does not close with its wall impulse"),
         )
     end
-    return history.cumulative
+    return history
 end
 
 function _open_hall_source_values(
@@ -2146,10 +2146,11 @@ function _open_hall_source_values(
     end
     current = _open_hall_particle_totals(species)
     cumulative = source.cumulative
-    wall =
+    history =
         _open_hall_validate_wall_history(st, source, step, report, current, last_births, last_exits)
+    wall = history === nothing ? nothing : history.cumulative
     if step > 0
-        last_wall = st.ion_boundary === nothing ? nothing : source.ion_wall.last
+        last_wall = history === nothing ? nothing : history.last
         last_loss = _open_hall_wall_loss(last_exits, last_wall)
         report.births == last_births.count &&
             report.exits == last_exits.count &&
@@ -2930,6 +2931,7 @@ end
 # the initial finite inventory and the respective cumulative heat receipt.
 function _open_hall_donor_bath_opening(bath, history)
     closing = _open_hall_finite_bath_energies(bath, history.cumulative)
+    closing === nothing && throw(ArgumentError("open Hall donor bath lacks a finite reservoir"))
     opening = ntuple(Val(2)) do side
         energy = closing[side]
         energy === nothing && return nothing
@@ -3440,6 +3442,9 @@ function _open_hall_pressure_rate!(
     bath_energy,
 ) where {D,T}
     op, w, thermal = st.op, st.work.hall, st.thermal
+    conduction = thermal.conduction
+    conduction isa Union{Nothing,_OpenHallConduction} ||
+        throw(ArgumentError("open Hall donor conduction requires the donor pressure step"))
     Q = _exact_rational
     gamma = Q(st.model.closure.γ)
     gamma_minus_one = gamma - 1
@@ -3452,7 +3457,6 @@ function _open_hall_pressure_rate!(
     end
     _mixed_divergence!(thermal.divergence, thermal.flux, op)
     faces = (zero(_OpenHallQ), zero(_OpenHallQ))
-    conduction = thermal.conduction
     ideal_entropy = if conduction === nothing
         zero(_OpenHallQ)
     elseif _open_hall_aligned_conduction(conduction)
@@ -3899,8 +3903,8 @@ function _open_hall_planar_geometry(st, velocity, density)
     diffusion = if conduction === nothing
         nothing
     else
-        conductance = Q(conduction.coefficient) * area / Q(st.op.dx[1])
-        map(c -> conductance * c, inverse_capacity)
+        interior_conductance = Q(conduction.coefficient) * area / Q(st.op.dx[1])
+        map(c -> interior_conductance * c, inverse_capacity)
     end
     bath = _open_hall_electron_bath(st)
     bath_faces = if bath === nothing
@@ -4629,9 +4633,13 @@ function step!(st::OpenHallHybrid{D,T}, species::AbstractVector, dt::Real) where
             cumulative = cumulative,
         )
         if st.ion_boundary !== nothing
-            wall = _open_hall_ion_wall_history_type(st.ion_boundary)(
-                transport.ion_wall,
-                _open_hall_ion_wall_add(st.ion_wall_history.cumulative, transport.ion_wall),
+            previous = st.ion_wall_history
+            receipt = transport.ion_wall
+            previous !== nothing && typeof(receipt) === typeof(previous.cumulative) ||
+                throw(ArgumentError("open Hall ion wall history and receipt must match"))
+            wall = typeof(previous)(
+                receipt,
+                _open_hall_ion_wall_add(previous.cumulative, receipt),
                 transport.old_totals.momentum,
             )
             source = merge(source, (ion_wall = wall,))

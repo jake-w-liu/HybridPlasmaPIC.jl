@@ -263,15 +263,7 @@ function _amrp_product!(output, owned, form, input, groups, rows, slots = nothin
             end
         end
         for leaf in leaves
-            _ayh_add_leaf!(
-                partial,
-                form,
-                input,
-                leaf,
-                form.scales,
-                partial.average,
-                partial.correction,
-            )
+            _ayh_add_leaf!(partial, form, input, leaf, partial.average, partial.correction)
         end
     end
     _amrp_each_group(rows) do _, owned_rows

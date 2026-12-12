@@ -110,6 +110,36 @@ mutable struct AdaptiveMaxwellMultirate{T<:Union{Float32,Float64}}
     _partition::Union{Nothing,_AdaptiveMaxwellPartition{T}}
     _pending::Union{Nothing,_AMRMaxwellPending}
     const _busy::Threads.Atomic{Bool}
+
+    function AdaptiveMaxwellMultirate(
+        field::AdaptiveMaxwellVacuum{T},
+        levels::Vector{_AdaptiveMaxwellLevel},
+        dt::T,
+        fast_dt::T,
+        substeps::Int,
+        limit::Int,
+        source::Union{Nothing,_AdaptiveMaxwellMultirateSource},
+        partition::Union{Nothing,_AdaptiveMaxwellPartition{T}},
+    ) where {T}
+        z = zero(_CompositeQ)
+        return new{T}(
+            field,
+            levels,
+            dt,
+            fast_dt,
+            substeps,
+            limit,
+            source,
+            z,
+            z,
+            z,
+            nothing,
+            nothing,
+            partition,
+            nothing,
+            Threads.Atomic{Bool}(false),
+        )
+    end
 end
 
 function _amr_maxwell_acquire(st)
@@ -203,23 +233,7 @@ function AdaptiveMaxwellMultirate(
     else
         _amrp_partition(field, partitions, leaf_costs)
     end
-    return AdaptiveMaxwellMultirate(
-        field,
-        levels,
-        h,
-        fast,
-        substeps,
-        limit,
-        source,
-        z,
-        z,
-        z,
-        nothing,
-        nothing,
-        partition,
-        nothing,
-        Threads.Atomic{Bool}(false),
-    )
+    return AdaptiveMaxwellMultirate(field, levels, h, fast, substeps, limit, source, partition)
 end
 
 function _amr_maxwell_kick!(field, displacement, b, band, scratch, h, partition = nothing)
@@ -231,7 +245,7 @@ function _amr_maxwell_kick!(field, displacement, b, band, scratch, h, partition 
         dual[f] = z
     end
     for leaf in band.leaves
-        _ayh_add_leaf!(dual, magnetic, b, leaf, magnetic.scales, average, correction)
+        _ayh_add_leaf!(dual, magnetic, b, leaf, average, correction)
     end
     coefficient = h * field._speed_squared
     for f in band.faces

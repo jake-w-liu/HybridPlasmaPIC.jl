@@ -300,9 +300,9 @@ function _ayh_add_leaf!(
     hodge::_AdaptiveYeeFormHodge,
     input,
     leaf,
-    scales,
     average,
     correction,
+    scales = hodge.scales,
 )
     block = hodge.blocks[leaf]
     scale = scales === nothing ? nothing : scales[leaf]
@@ -341,7 +341,7 @@ function _ayh_apply(hodge::_AdaptiveYeeFormHodge, input, scales = hodge.scales)
     average = fill(zero(_CompositeQ), 3)
     correction = similar(average)
     for leaf in eachindex(hodge.blocks)
-        _ayh_add_leaf!(output, hodge, input, leaf, scales, average, correction)
+        _ayh_add_leaf!(output, hodge, input, leaf, average, correction, scales)
     end
     return output
 end
@@ -543,15 +543,7 @@ function _ayh_fan_form(
     return _AdaptiveYeeFanForm(geometry, blocks, diagonal, comparison, scales)
 end
 
-function _ayh_add_leaf!(
-    output,
-    hodge::_AdaptiveYeeFanForm,
-    input,
-    leaf,
-    scales,
-    average,
-    correction,
-)
+function _ayh_add_leaf!(output, hodge::_AdaptiveYeeFanForm, input, leaf, average, correction)
     block = hodge.blocks[leaf]
     for (j, source) in enumerate(block.entities)
         value = input[source]
@@ -566,7 +558,7 @@ end
 function _ayh_apply(hodge::_AdaptiveYeeFanForm, input)
     output = fill(zero(_CompositeQ), length(hodge.diagonal))
     for leaf in eachindex(hodge.blocks)
-        _ayh_add_leaf!(output, hodge, input, leaf, nothing, nothing, nothing)
+        _ayh_add_leaf!(output, hodge, input, leaf, nothing, nothing)
     end
     return output
 end

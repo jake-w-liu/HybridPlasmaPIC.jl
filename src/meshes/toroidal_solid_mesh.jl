@@ -17,6 +17,16 @@ struct _TSMImported
     wall_plane::Vector{Int}
     order::Vector{Int}
     tree::Vector{_TSMSearchNode}
+
+    function _TSMImported(
+        input_vertex::Vector{Int},
+        axis_elements::Vector{Int},
+        wall_plane::Vector{Int},
+        order::Vector{Int},
+        tree::Vector{_TSMSearchNode},
+    )
+        return new(input_vertex, axis_elements, wall_plane, order, tree)
+    end
 end
 
 """
@@ -32,7 +42,7 @@ Supply physical `(R,Z)` vertices and 1-based triangle triples to import a
 conforming meridian with a convex wall. The supplied axis `(R0,Z0)` must be
 a strict-interior vertex. See `toroidal_solid_topology` for canonical indices.
 """
-struct ToroidalSolidGrid{T}
+struct ToroidalSolidGrid{T<:Union{Float32,Float64}}
     R0::T
     a::T
     Z0::T
@@ -44,6 +54,34 @@ struct ToroidalSolidGrid{T}
     _volume::Vector{_CompositeQ}
     _operator_scale::_CompositeQ
     _imported::Union{Nothing,_TSMImported}
+
+    function ToroidalSolidGrid{T}(
+        major::T,
+        minor::T,
+        height::T,
+        nr::Int,
+        nt::Int,
+        free::Int,
+        meridian::Vector{_SolidMeridianPoint},
+        elements::Vector{_ToroidalSolidElement},
+        volume::Vector{_CompositeQ},
+        scale::_CompositeQ,
+        imported::Union{Nothing,_TSMImported},
+    ) where {T<:Union{Float32,Float64}}
+        return new{T}(
+            major,
+            minor,
+            height,
+            nr,
+            nt,
+            free,
+            meridian,
+            elements,
+            volume,
+            scale,
+            imported,
+        )
+    end
 end
 
 @inline _tsm_cross(a, b) = a[1] * b[2] - a[2] * b[1]

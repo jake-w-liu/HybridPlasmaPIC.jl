@@ -14,6 +14,17 @@ struct _CartesianAMRGhostCell{D}
     periodic_shift::NTuple{D,Int}
     exterior::NTuple{D,Int}
     sources::Vector{Pair{Int,_CompositeQ}}
+
+    function _CartesianAMRGhostCell(
+        index::NTuple{D,Int},
+        lower::NTuple{D,_CompositeQ},
+        upper::NTuple{D,_CompositeQ},
+        periodic_shift::NTuple{D,Int},
+        exterior::NTuple{D,Int},
+        sources::Vector{Pair{Int,_CompositeQ}},
+    ) where {D}
+        return new{D}(index, lower, upper, periodic_shift, exterior, sources)
+    end
 end
 
 struct _CartesianAMRFace{D}

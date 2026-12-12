@@ -43,6 +43,14 @@ struct _OpenHallPartialIonWallHistory
     last::Vector{_OpenHallPartialIonWall}
     cumulative::Vector{_OpenHallPartialIonWall}
     opening_momentum::NTuple{3,_OpenHallQ}
+
+    function _OpenHallPartialIonWallHistory(
+        last::Vector{_OpenHallPartialIonWall},
+        cumulative::Vector{_OpenHallPartialIonWall},
+        opening_momentum::NTuple{3,_OpenHallQ},
+    )
+        return new(last, cumulative, opening_momentum)
+    end
 end
 
 _open_hall_ion_wall_history_type(::NTuple{2,Symbol}) = _OpenHallIonWallHistory
@@ -375,8 +383,10 @@ function _open_hall_ion_momentum(momentum, kick, wall)
     return Base.setindex(total, total[1] - _open_hall_normal_wall_impulse(wall), 1)
 end
 
-_open_hall_validate_ion_wall(::Nothing, ::Nothing, exits, extent, supply_count, scalars = nothing) =
-    nothing
+function _open_hall_validate_ion_wall(::Nothing, ledger, exits, extent, supply, scalars = nothing)
+    ledger === nothing || throw(ArgumentError("open Hall wall receipt requires an ion boundary"))
+    return nothing
+end
 function _open_hall_validate_ion_wall(
     walls::NTuple{2,Symbol},
     ledger,

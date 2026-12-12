@@ -22,6 +22,14 @@ struct _OpenHallSheathWallHistory
     last::Vector{_OpenHallSheathWall}
     cumulative::Vector{_OpenHallSheathWall}
     opening_momentum::NTuple{3,_OpenHallQ}
+
+    function _OpenHallSheathWallHistory(
+        last::Vector{_OpenHallSheathWall},
+        cumulative::Vector{_OpenHallSheathWall},
+        opening_momentum::NTuple{3,_OpenHallQ},
+    )
+        return new(last, cumulative, opening_momentum)
+    end
 end
 
 _open_hall_ion_wall_history_type(::_OpenHallSheathIonBoundary) = _OpenHallSheathWallHistory
