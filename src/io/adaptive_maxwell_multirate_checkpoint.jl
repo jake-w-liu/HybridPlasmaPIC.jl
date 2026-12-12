@@ -23,7 +23,7 @@ _amr_maxwell_source_snapshot(source) = (
     total_work = source.total_work,
 )
 
-function _amr_maxwell_checkpoint_snapshot(st)
+function _amr_maxwell_physical_snapshot(st)
     _amr_maxwell_clock(st)
     source = st._source
     snapshot = (
@@ -43,6 +43,39 @@ function _amr_maxwell_checkpoint_snapshot(st)
     history === nothing || return _amr_maxwell_hierarchy_snapshot(snapshot, history, source)
     source === nothing && return snapshot
     return merge(snapshot, (source = _amr_maxwell_source_snapshot(source),))
+end
+
+function _amr_maxwell_checkpoint_snapshot(st)
+    physical = _amr_maxwell_physical_snapshot(st)
+    plan = st._partition
+    plan === nothing && return physical
+    grouping = (; plan.requested, leaf_costs = deepcopy(plan.leaf_costs), leaves = map(copy, plan.leaves))
+    return merge(physical, (schema_version = physical.schema_version + 8, partition = grouping))
+end
+
+function _amr_maxwell_partition_payload(saved)
+    _validate_checkpoint_container(saved, (:schema_version,))
+    haskey(saved, :partition) || return saved, nothing
+    saved.schema_version isa Int && 9 <= saved.schema_version <= 12 && saved.partition !== nothing ||
+        throw(ArgumentError("adaptive Maxwell partitioned checkpoint schema differs"))
+    names = filter(!=(:partition), keys(saved))
+    physical = NamedTuple{names}(map(k -> getproperty(saved, k), names))
+    return merge(physical, (schema_version = saved.schema_version - 8,)), saved.partition
+end
+
+_amrp_checkpoint_partition(::Nothing, field) = nothing
+function _amrp_checkpoint_partition(record, field)
+    names = (:requested, :leaf_costs, :leaves)
+    _validate_checkpoint_container(record, names)
+    keys(record) == names && record.requested isa Int && record.requested > 0 &&
+        record.leaves isa Vector{Vector{Int}} &&
+        (record.leaf_costs === nothing || record.leaf_costs isa Vector{_CompositeQ}) ||
+        throw(ArgumentError("adaptive Maxwell checkpoint work partition layout differs"))
+    _yee_check_independent_arrays(record.leaves)
+    plan = _amrp_partition(field, record.requested, record.leaf_costs)
+    isequal(plan.leaves, record.leaves) ||
+        throw(ArgumentError("adaptive Maxwell checkpoint leaf ownership differs from the configured grouping"))
+    return plan
 end
 
 function _amr_maxwell_checkpoint_transition(field, source, step; retimed = false)
@@ -71,12 +104,17 @@ function _amr_maxwell_checkpoint_transition(field, source, step; retimed = false
     return (; opening, charge, impulse)
 end
 
-function _validate_checkpoint_state(saved, st::AdaptiveMaxwellMultirate{T}) where {T}
-    _validate_checkpoint_container(saved, (:schema_version,))
+function _validate_checkpoint_state(incoming, st::AdaptiveMaxwellMultirate)
+    saved, partition = _amr_maxwell_partition_payload(incoming)
     if saved.schema_version in (3, 4)
-        _amr_maxwell_prepare_hierarchy_checkpoint(saved, st)
+        _amr_maxwell_prepare_hierarchy_checkpoint(saved, st; partition)
         return nothing
     end
+    _amr_maxwell_validate_physical_checkpoint(saved, st, _amrp_checkpoint_partition(partition, st._field))
+    return nothing
+end
+
+function _amr_maxwell_validate_physical_checkpoint(saved, st::AdaptiveMaxwellMultirate{T}, partition) where {T}
     sourced = st._source !== nothing
     keys_expected = sourced ? _AMR_MAXWELL_SOURCED_FIELDS : _AMR_MAXWELL_CHECKPOINT_FIELDS
     policy = sourced ? :dyadic_leaf_magnetic_hodge_symmetric_current_split_v1 :
@@ -99,7 +137,8 @@ function _validate_checkpoint_state(saved, st::AdaptiveMaxwellMultirate{T}) wher
                  nothing
     source_work = sourced ? saved.source.total_work : zero(_CompositeQ)
     e, b = _amv_fields(field, endpoint.electric, endpoint.magnetic)
-    energy = _amr_maxwell_energy(field, e, b)
+    energy = partition === nothing ? _amr_maxwell_energy(field, e, b) :
+             _amrp_admit_field(field, partition, e, b)
     energy == saved.initial_energy + saved.splitting_work + saved.rounding_work - source_work ||
         throw(ArgumentError("adaptive Maxwell multirate checkpoint cumulative work differs"))
     latest = saved.latest
@@ -114,7 +153,7 @@ function _validate_checkpoint_state(saved, st::AdaptiveMaxwellMultirate{T}) wher
     arrays = (endpoint.electric, endpoint.magnetic, latest.electric, latest.magnetic)
     _yee_check_independent_arrays(arrays)
     e0, b0 = _amv_fields(field, latest.electric, latest.magnetic)
-    replay = _amr_maxwell_candidate(st, e0, b0, transition)
+    replay = _amr_maxwell_candidate(field, st._levels, st.dt, e0, b0, transition; partition)
     isequal(endpoint.electric, replay.electric) && isequal(endpoint.magnetic, replay.magnetic) &&
         isequal(latest.work, replay.work) &&
         isequal(endpoint.last_roundoff_work, replay.work.rounding) &&
@@ -130,12 +169,13 @@ function _validate_checkpoint_state(saved, st::AdaptiveMaxwellMultirate{T}) wher
     return nothing
 end
 
-function _amr_maxwell_restore_locked!(st, saved)
+function _amr_maxwell_restore_locked!(st, incoming)
     field = st._field
     _amv_storage(field)
-    _validate_checkpoint_container(saved, (:schema_version,))
-    saved.schema_version in (3, 4) && return _amr_maxwell_restore_hierarchy!(st, saved)
-    _validate_checkpoint_state(saved, st)
+    saved, record = _amr_maxwell_partition_payload(incoming)
+    saved.schema_version in (3, 4) && return _amr_maxwell_restore_hierarchy!(st, saved; partition = record)
+    partition = _amrp_checkpoint_partition(record, field)
+    _amr_maxwell_validate_physical_checkpoint(saved, st, partition)
     state = deepcopy(saved)
     endpoint = state.field
     _amv_publish!(
@@ -146,6 +186,7 @@ function _amr_maxwell_restore_locked!(st, saved)
         state.initial_energy, state.splitting_work, state.rounding_work
     st._latest = state.latest
     st._hierarchy_changes = nothing
+    st._partition = partition
     source = st._source
     if source !== nothing
         saved_source = state.source

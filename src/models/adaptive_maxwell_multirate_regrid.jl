@@ -176,10 +176,18 @@ function regrid!(st::AdaptiveMaxwellMultirate{T}, mesh::CartesianAMRHierarchy{3,
             previous_work + candidate.work.stored - candidate.work.before,
             source_opening,
         )
+        partition = _amrp_regrid(st._partition, candidate.field, old_mesh, mesh)
+        if partition !== nothing
+            destination = candidate.field
+            e, b = _amv_fields(destination, destination.electric, destination.magnetic)
+            _amrp_admit_field(destination, partition, e, b) == candidate.work.stored ||
+                throw(ArgumentError("adaptive Maxwell partition differs from the transferred field energy"))
+        end
         st._field, st._levels, st._fast_dt, st._substeps =
             candidate.field, candidate.levels, candidate.fast_dt, candidate.substeps
         st._latest = nothing
         st._hierarchy_changes = changes
+        st._partition = partition
         if source !== nothing
             source.charge, source.impulse, source.last_work =
                 candidate.charge, nothing, zero(_CompositeQ)

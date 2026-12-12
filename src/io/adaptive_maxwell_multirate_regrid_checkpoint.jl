@@ -193,7 +193,7 @@ function _amr_maxwell_replay_sourced_regrids(saved, st::AdaptiveMaxwellMultirate
     return candidate
 end
 
-function _amr_maxwell_prepare_hierarchy_checkpoint(saved, st::AdaptiveMaxwellMultirate{T}) where {T}
+function _amr_maxwell_prepare_hierarchy_checkpoint(saved, st::AdaptiveMaxwellMultirate{T}; partition = nothing) where {T}
     sourced = st._source !== nothing
     fields = sourced ? _AMR_MAXWELL_SOURCED_REGRID_FIELDS : _AMR_MAXWELL_REGRID_FIELDS
     policy = sourced ? _AMR_MAXWELL_SOURCED_REGRID_POLICY : _AMR_MAXWELL_REGRID_POLICY
@@ -263,6 +263,7 @@ function _amr_maxwell_prepare_hierarchy_checkpoint(saved, st::AdaptiveMaxwellMul
         throw(ArgumentError("adaptive Maxwell checkpoint target schedule or transfer work differs"))
 
     field = candidate.field
+    plan = _amrp_checkpoint_partition(partition, field)
     _validate_checkpoint_state(endpoint, field)
     count, remainder = divrem(endpoint.step, candidate.substeps)
     iszero(remainder) &&
@@ -279,7 +280,8 @@ function _amr_maxwell_prepare_hierarchy_checkpoint(saved, st::AdaptiveMaxwellMul
                  nothing
     source_work = sourced ? saved.source.total_work : zero(_CompositeQ)
     e, b = _amv_fields(field, endpoint.electric, endpoint.magnetic)
-    _amr_maxwell_energy(field, e, b) ==
+    energy = plan === nothing ? _amr_maxwell_energy(field, e, b) : _amrp_admit_field(field, plan, e, b)
+    energy ==
         saved.initial_energy + saved.splitting_work + saved.rounding_work + saved.mesh_work - source_work ||
         throw(ArgumentError("adaptive Maxwell checkpoint cumulative physical energy differs"))
 
@@ -306,7 +308,7 @@ function _amr_maxwell_prepare_hierarchy_checkpoint(saved, st::AdaptiveMaxwellMul
             end
         end
         e0, b0 = _amv_fields(field, latest.electric, latest.magnetic)
-        replay = _amr_maxwell_candidate(field, candidate.levels, st.dt, e0, b0, transition)
+        replay = _amr_maxwell_candidate(field, candidate.levels, st.dt, e0, b0, transition; partition = plan)
         isequal((endpoint.electric, endpoint.magnetic), (replay.electric, replay.magnetic)) &&
             isequal(latest.work, replay.work) && isequal(endpoint.last_roundoff_work, replay.work.rounding) &&
             (!sourced || isequal(saved.source.last_work, replay.source_work)) ||
@@ -323,7 +325,7 @@ function _amr_maxwell_prepare_hierarchy_checkpoint(saved, st::AdaptiveMaxwellMul
             ) || throw(ArgumentError("adaptive Maxwell checkpoint first retimed macro work differs"))
         end
     end
-    return candidate
+    return merge(candidate, (partition = plan,))
 end
 
 _amr_maxwell_source_from_checkpoint(saved) = _AdaptiveMaxwellMultirateSource(
@@ -331,8 +333,8 @@ _amr_maxwell_source_from_checkpoint(saved) = _AdaptiveMaxwellMultirateSource(
     saved.last_work, saved.total_work,
 )
 
-function _amr_maxwell_restore_hierarchy!(st, saved)
-    candidate = _amr_maxwell_prepare_hierarchy_checkpoint(saved, st)
+function _amr_maxwell_restore_hierarchy!(st, saved; partition = nothing)
+    candidate = _amr_maxwell_prepare_hierarchy_checkpoint(saved, st; partition)
     endpoint = saved.field
     source, source_opening = if st._source === nothing
         nothing, nothing
@@ -360,6 +362,7 @@ function _amr_maxwell_restore_hierarchy!(st, saved)
         candidate.field, candidate.levels, candidate.fast_dt, candidate.substeps
     st.initial_energy, st.splitting_work, st.rounding_work = initial, splitting, rounding
     st._latest, st._hierarchy_changes = latest, history
+    st._partition = candidate.partition
     if source !== nothing
         reservoir = st._source
         reservoir.charge, reservoir.impulse = source.charge, source.impulse

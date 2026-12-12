@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Partition multirate Maxwell field and prescribed-current work across
+  shared-memory owners. Allow synchronized rebalancing and transfer leaf
+  costs on regrid. Schemas 9–12 restore the layout and replay the active step.
+
 - Separate finite-ring parallel collision work from mover and field energy
   in the full-f gyrokinetic budget. Schema 29 replays the latest RK4 orbit
   and the fixed or coupled endpoint exchange.

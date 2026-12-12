@@ -227,3 +227,57 @@ boundary, and the latest macro on the active hierarchy when present. Its
 checks bind the transported charge and current work as well as the fields.
 Raw checkpoints and archives use the same replay. Wave transmission,
 changing-level stability, and cost over long runs require qualification.
+
+### Shared-memory adaptive ownership
+
+```julia
+model = AdaptiveMaxwellMultirate(topology; dt=macro_dt, sourced=true, partitions=4)
+init!(model, charge; magnetic)
+step_maxwell!(model, current)
+repartition_maxwell!(model, 6; leaf_costs=local_cost)
+owners = adaptive_maxwell_diagnostics(model).partition
+```
+
+The optional layout splits the canonical spatial leaf order into work
+groups. The default weight is the size of the electric and magnetic
+Hodge stencils, including the local matrix size for a fan Hodge.
+`leaf_costs` supplies additional finite nonnegative weights in canonical
+leaf order. The planner balances cumulative work estimates at group
+boundaries. On meshes smaller than the requested count it uses one
+group per leaf. Julia schedules groups across its existing CPU threads.
+
+Each leaf has one Hodge work owner. A group accumulates its leaf
+contributions in its own exact support buffer, including coarse–fine
+overlap. One group owns each resulting electric edge, magnetic face
+and charge node. The owner gathers partial contributions and is the
+sole writer of that row during the stage. The magnetic kick at each
+level visits that level's magnetic support and the incident electric
+edges. The electric constitutive operator, Faraday step, external
+current kick and nodal incidence use the same row ownership. The
+constitutive solve for non-lumped media retains whole-domain Krylov
+reductions. Inter-group reads use shared cochain storage, with stage
+barriers before those values are changed. Diagnostics report the
+number of owned leaves and cochains and the read halo sizes by group.
+
+`repartition_maxwell!` changes the work layout at a completed macro
+boundary. It checks the original Hodge and Gauss rows alongside the
+represented field energy before publishing the new layout. The canonical electric,
+magnetic and source cochains keep their exact values and the physical
+clock continues. On a compatible `regrid!`, Whitney/RT transfer and
+bulk Gauss correction move the fields and prescribed charge to the
+new mesh. The destination rebuilds its Hodge work weights. User costs
+transfer proportionally to physical leaf overlap and preserve their
+exact original sum.
+
+Partitioned raw checkpoints and archives use schemas 9–12, corresponding
+to schemas 1–4 plus the requested count, explicit costs and active
+leaf grouping. Restore reconstructs ownership and halos from the
+admitted mesh, checks the grouping and replays the latest active macro
+through the rebuilt plan. Retimed checkpoints use the same physical
+field, charge and work transfer replay. An unpartitioned checkpoint
+restores the serial work path.
+
+This path runs in one shared-memory CPU process. Independent mixed-level
+serial/partitioned comparisons, work and restart checks, thread scaling
+and memory measurements remain open. MPI and device ownership, and
+partitioned live-particle and Hall evolution, remain separate work.
