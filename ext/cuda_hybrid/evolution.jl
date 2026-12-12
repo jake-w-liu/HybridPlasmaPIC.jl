@@ -11,7 +11,7 @@ end
 function _CH.cuda_hybrid_stepper(n::Tuple, L::Tuple, model, species; kwargs...)
     throw(
         ArgumentError(
-            "CUDA hybrid requires a Float64 isothermal or quadratic polytropic HybridModel and ordinary D1 DeviceMemory particles",
+            "CUDA hybrid requires a Float64 isothermal, quadratic polytropic, or field-aligned conducting HybridModel and ordinary D1 DeviceMemory particles",
         ),
     )
 end
@@ -25,6 +25,7 @@ function _CH.cuda_hybrid_stepper(
     NB::Integer = 1,
     shape = _CH.CIC(),
     B = nothing,
+    pe = nothing,
 )
     Sys.WORD_SIZE == 64 || throw(ArgumentError("CUDA hybrid requires a 64-bit Julia host"))
     length(n) == length(L) == 1 && n[1] isa Integer && L[1] isa Float64 ||
@@ -33,6 +34,9 @@ function _CH.cuda_hybrid_stepper(
         throw(ArgumentError("CUDA hybrid grid exceeds its D1 index domain"))
     _ch_positive("L", L[1])
     _ch_model(model)
+    thermal = _cht_live(model.closure)
+    pe === nothing || thermal ||
+        throw(ArgumentError("CUDA hybrid pressure seeds require live field-aligned electrons"))
     shape isa Union{_CH.CIC,_CH.TSC} || throw(ArgumentError("CUDA hybrid requires CIC or TSC"))
     h, nb = _ch_fixed_step(dt, NB)
     _CH._boris_accuracy_mode() ||
@@ -103,6 +107,7 @@ function _CH.cuda_hybrid_stepper(
                 candidate,
                 motion,
                 _ch_work(count, dissipative_grid.hyper),
+                thermal ? _cht_storage(count) : nothing,
                 _ch_fourier(count),
                 CUDA.CuArray{Int64,1,CUDA.DeviceMemory}(undef, 3),
                 ctx,
@@ -125,6 +130,13 @@ function _CH.cuda_hybrid_stepper(
                 foreach(a -> _ch_leaf(a, count, ctx, dev), B)
                 _ch_independent(Any[_ch_owned(state)..., B...])
                 foreach(copyto!, fields.B, B)
+            end
+            if pe !== nothing
+                pe isa _CHF || throw(ArgumentError("CUDA hybrid pressure seed requires an ordinary device vector"))
+                _ch_leaf(pe, count, ctx, dev)
+                _ch_independent(Any[_ch_owned(state)..., something(B, ())..., pe])
+                _ch_launch!(state, "seed electron pressure", _cht_pressure_values!, count, pe)
+                copyto!(fields.pe, pe)
             end
             _ch_launch!(state, "seed B", _ch_vector_values!, count, fields.B)
             minimum(fields.B[1]) == maximum(fields.B[1]) ||
@@ -204,6 +216,9 @@ function _ch_moments!(st, n, u, positions, velocities, species)
 end
 
 function _ch_pressure_prepare!(st, pe, gradp, ninv, n)
+    if st.thermal !== nothing
+        return _cht_pressure_prepare!(st, pe, gradp, ninv, n)
+    end
     _ch_launch!(
         st,
         "pressure/reciprocal",
@@ -248,6 +263,7 @@ end
 function _ch_prepare_fields!(st, f)
     _ch_pressure_prepare!(st, f.pe, f.gradp, f.ninv, f.n)
     _ch_constitutive!(st, f.E, f.J, f.B, f.ui, f.gradp, f.ninv)
+    st.thermal === nothing || _cht_check_direction!(st, f.B)
     return nothing
 end
 
@@ -304,6 +320,7 @@ end
 
 function _ch_commit!(
     st, particles, fields, counts, binding, recycled, time, count, last, primed, dissipation,
+    thermal_history = nothing,
 )
     # Every argument/typed replacement is prepared, all device work synchronized,
     # and caller context/stream restored before this first public store.
@@ -324,6 +341,12 @@ function _ch_commit!(
     st.step = count
     st.last_dt = last
     st.last_dissipation = dissipation
+    if thermal_history !== nothing
+        phase, opening_time = thermal_history
+        t = st.thermal::_CHThermal
+        t.accepted, t.candidate = phase, t.accepted
+        t.opening_time = opening_time
+    end
     st.primed = primed
     st.initialized = true
     return st
@@ -348,6 +371,7 @@ function _CH.init!(st::_ResidentCUDAHybrid, species::AbstractVector = st.species
                 foreach(copyto!, w.v, ps.v)
             end
             foreach(copyto!, st.candidate.B, st.fields.B)
+            st.thermal === nothing || copyto!(st.candidate.pe, st.fields.pe)
             _ch_moments!(
                 st,
                 st.candidate.n,
@@ -430,9 +454,14 @@ function _CH.step!(st::_ResidentCUDAHybrid, species::AbstractVector = st.species
                 [m.v for m in st.motion],
                 species,
             )
-            _ch_pressure_prepare!(st, w.pe, w.gradp, w.ninv, w.frozen_n)
-            dissipation = _ch_frozen_dissipation(st, st.candidate.B, h)
-            _ch_advance_B!(st, st.candidate.B, h)
+            dissipation = thermal_history = nothing
+            if st.thermal === nothing
+                _ch_pressure_prepare!(st, w.pe, w.gradp, w.ninv, w.frozen_n)
+                dissipation = _ch_frozen_dissipation(st, st.candidate.B, h)
+                _ch_advance_B!(st, st.candidate.B, h)
+            else
+                thermal_history = _cht_advance!(st, st.candidate, h)
+            end
             positions = [m.x for m in st.motion]
             _ch_moments!(
                 st,
@@ -478,7 +507,7 @@ function _CH.step!(st::_ResidentCUDAHybrid, species::AbstractVector = st.species
             CUDA.synchronize(st.stream)
             (
                 replacements, st.candidate, copy(st.counts), binding, recycled,
-                time, count, h, true, dissipation,
+                time, count, h, true, dissipation, thermal_history,
             )
         end
         prepared === nothing && return st

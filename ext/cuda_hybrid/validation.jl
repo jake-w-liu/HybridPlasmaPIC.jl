@@ -26,6 +26,13 @@ function _ch_validate_closure(closure::_CH.PolytropicElectrons{Float64})
     return nothing
 end
 
+function _ch_validate_closure(closure::_CH.FieldAlignedConductingElectrons{Float64})
+    _ch_supported(closure.γ) && closure.γ > 1 &&
+        all(x -> _ch_supported(x) && x >= 0, (closure.κ_parallel, closure.κ_perpendicular)) ||
+        throw(ArgumentError("CUDA hybrid conduction requires represented γ>1 and normal or zero conductivities"))
+    return nothing
+end
+
 _ch_dissipative(model::_CHModel) = !_ch_zero(model.η) || !_ch_zero(model.ηH)
 
 function _ch_model(model::_CHModel)
@@ -33,6 +40,8 @@ function _ch_model(model::_CHModel)
     _ch_positive("nfloor", model.nfloor)
     all(x -> _ch_supported(x) && x >= 0, (model.η, model.ηH)) ||
         throw(ArgumentError("CUDA hybrid η and ηH must be zero or nonnegative normal Float64"))
+    _cht_live(model.closure) && _ch_dissipative(model) &&
+        throw(ArgumentError("CUDA hybrid field-aligned conduction requires ideal Ohm coefficients"))
     _ch_zero(model.de2) || throw(ArgumentError("CUDA hybrid requires de2 = 0"))
     return nothing
 end
@@ -226,6 +235,7 @@ function _ch_owned(st::_ResidentCUDAHybrid)
         _ch_field_arrays(st.fields)...,
         _ch_field_arrays(st.candidate)...,
         _ch_work_arrays(st.work)...,
+        _cht_arrays(st.thermal)...,
         st.fourier.input,
         st.fourier.accumulator,
         _ch_grid_arrays(st.g)...,
@@ -255,6 +265,8 @@ function _ch_storage(st::_ResidentCUDAHybrid, species; counts = true, binding = 
         a in (st.scalars, st.factors, st.counts, st.binding, st.motion)
     ) || throw(ArgumentError("CUDA hybrid population workspace/binding layout changed"))
     _ch_fixed_step(st.dt, st.NB)
+    (st.thermal !== nothing) == _cht_live(st.model.closure) ||
+        throw(ArgumentError("CUDA hybrid live pressure storage differs from its closure"))
     hyper = !_ch_zero(st.model.ηH)
     ((st.g.full !== nothing) == hyper) && ((st.work.lapJ !== nothing) == hyper) ||
         throw(ArgumentError("CUDA hybrid Laplacian storage disagrees with its fixed coefficients"))
@@ -286,7 +298,7 @@ function _ch_storage(st::_ResidentCUDAHybrid, species; counts = true, binding = 
     for f in (st.fields, st.candidate), a in _ch_field_arrays(f)
         _ch_leaf(a, n, st.context, st.device)
     end
-    for a in _ch_work_arrays(st.work)
+    for a in (_ch_work_arrays(st.work)..., _cht_arrays(st.thermal)...)
         _ch_leaf(a, n, st.context, st.device)
     end
     for (s, w) in enumerate(st.motion), a in _ch_motion_arrays(w)

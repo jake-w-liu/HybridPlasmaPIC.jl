@@ -9,6 +9,7 @@ const _CHParticle = _CH.ParticleSet{1,Float64,_CHF,_CHF,_CHF,_CHI,_CHT}
 const _CHModel = Union{
     _CH.HybridModel{_CH.IsothermalElectrons{Float64}},
     _CH.HybridModel{_CH.PolytropicElectrons{Float64}},
+    _CH.HybridModel{_CH.FieldAlignedConductingElectrons{Float64}},
 }
 const _CH_POLICY = 1
 # Current payloads record the serial variable-dt leapfrog map: the kick after a
@@ -99,6 +100,48 @@ _ch_work_arrays(w::_CUDAHybridWork) = (
     something(w.lapJ, ())...,
 )
 
+# Kept out of isothermal and barotropic allocation paths.
+struct _CHThermalPhase
+    opening_B::NTuple{3,_CHF}
+    opening_pressure::_CHF
+    frozen_density::_CHF
+    frozen_velocity::NTuple{3,_CHF}
+    adiabatic::_CHF
+    conduction::_CHF
+end
+
+_cht_phase_arrays(f) =
+    (f.opening_B..., f.opening_pressure, f.frozen_density, f.frozen_velocity..., f.adiabatic, f.conduction)
+
+struct _CHThermalWork
+    trial::_CHF
+    temperature::_CHF
+    conductivity::_CHF
+    face_exchange::_CHF
+    divu::_CHF
+    total::NTuple{4,_CHF}
+    adiabatic::NTuple{4,_CHF}
+    conduction::NTuple{4,_CHF}
+end
+
+_cht_work_arrays(w) =
+    (w.trial, w.temperature, w.conductivity, w.face_exchange, w.divu,
+     w.total..., w.adiabatic..., w.conduction...)
+
+mutable struct _CHThermal
+    accepted::_CHThermalPhase
+    candidate::_CHThermalPhase
+    const work::_CHThermalWork
+    opening_time::Float64
+end
+
+_cht_arrays(::Nothing) = ()
+_cht_arrays(t::_CHThermal) =
+    (_cht_phase_arrays(t.accepted)..., _cht_phase_arrays(t.candidate)..., _cht_work_arrays(t.work)...)
+
+_cht_live(closure) = closure isa _CH.FieldAlignedConductingElectrons{Float64}
+const _CH_THERMAL_POLICY = :ideal_d1_rk4_centered_face_tensor_v1
+
 mutable struct _ResidentCUDAHybrid{G,F,C} <: _CH.CUDAHybridStepper
     g::G
     model::_CHModel
@@ -115,6 +158,7 @@ mutable struct _ResidentCUDAHybrid{G,F,C} <: _CH.CUDAHybridStepper
     candidate::_CUDAHybridFields
     motion::Vector{_CUDAHybridMotion}
     work::_CUDAHybridWork
+    const thermal::Union{Nothing,_CHThermal}
     fourier::F
     status::_CHStatus
     context::CUDA.CuContext
@@ -135,6 +179,7 @@ _ch_schema(::_CH.CIC) = 3
 _ch_schema(::_CH.TSC) = 4
 _ch_schema(shape, ::_CH.IsothermalElectrons{Float64}) = _ch_schema(shape)
 _ch_schema(shape, ::_CH.PolytropicElectrons{Float64}) = _ch_schema(shape) + 2
+_ch_schema(shape, ::_CH.FieldAlignedConductingElectrons{Float64}) = _ch_schema(shape) + 8
 _ch_schema(shape, model::_CHModel) =
     _ch_schema(shape, model.closure) + (_ch_dissipative(model) ? 4 : 0)
 _ch_legacy_schema(::_CH.CIC) = 1
@@ -147,6 +192,15 @@ _ch_closure_configuration(closure::_CH.PolytropicElectrons{Float64}) = (
         pe0 = closure.pe0,
         n0 = closure.n0,
         gamma = closure.γ,
+    ),
+)
+
+_ch_closure_configuration(closure::_CH.FieldAlignedConductingElectrons{Float64}) = (
+    thermal = (
+        policy = _CH_THERMAL_POLICY,
+        gamma = closure.γ,
+        parallel = closure.κ_parallel,
+        perpendicular = closure.κ_perpendicular,
     ),
 )
 

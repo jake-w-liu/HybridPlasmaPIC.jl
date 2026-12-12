@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Couple field-aligned electron conduction and live pressure to resident
+  CUDA hybrid RK4 stages. Record signed adiabatic and conductive work and
+  replay the thermal history from the saved midpoint moments.
+
 - Evolve kinetic gyrocentre rings on a periodic adaptive Q1 hierarchy with
   density-based refinement, coarsening, transfer work and replay of the
   latest remesh and RK4 step.

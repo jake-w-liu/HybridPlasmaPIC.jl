@@ -24,6 +24,7 @@ const _CH_SNAPSHOT_KEYS = (
 )
 const _CH_LEGACY_SNAPSHOT_KEYS = Tuple(key for key in _CH_SNAPSHOT_KEYS if key !== :interval_policy)
 const _CH_DISSIPATIVE_SNAPSHOT_KEYS = (_CH_SNAPSHOT_KEYS..., :last_dissipation)
+const _CH_THERMAL_SNAPSHOT_KEYS = (_CH_SNAPSHOT_KEYS..., :latest_thermal)
 const _CH_PARTICLE_KEYS = (:x, :v, :weight, :id, :tag, :q, :m)
 const _CH_FIELD_KEYS = (:n, :ui, :B, :E, :J, :pe, :gradp, :ninv)
 const _CH_RUNTIME_KEYS =
@@ -63,7 +64,10 @@ end
 function _ch_host_state(s, st)
     dissipative = _ch_dissipative(st.model)
     legacy = s isa NamedTuple && keys(s) == _CH_LEGACY_SNAPSHOT_KEYS
-    expected = if dissipative
+    thermal = _cht_live(st.model.closure)
+    expected = if thermal
+        _CH_THERMAL_SNAPSHOT_KEYS
+    elseif dissipative
         _CH_DISSIPATIVE_SNAPSHOT_KEYS
     else
         legacy ? _CH_LEGACY_SNAPSHOT_KEYS : _CH_SNAPSHOT_KEYS
@@ -170,6 +174,7 @@ function _ch_host_state(s, st)
             throw(ArgumentError("CUDA hybrid checkpoint axial field differs from its frozen rates"))
     end
     append!(arrays, physical)
+    thermal && _cht_admit_history(s, st, arrays)
     append!(arrays, (s.metadata.midx..., s.metadata.kfull..., s.metadata.ik..., s.metadata.kvec...))
     destination_metadata =
         (st.g.metadata.midx..., st.g.metadata.kfull..., st.g.metadata.ik..., st.g.metadata.kvec...)
@@ -253,6 +258,7 @@ function _CH._restore_checkpoint_state!(st::_ResidentCUDAHybrid, species::Abstra
                 work.E, work.J, fields.E, fields.J,
             )
         end
+        thermal_history = st.thermal === nothing ? nothing : _cht_replay!(st, saved, fields)
         binding = [_ch_binding(ps) for ps in particles]
         CUDA.synchronize(st.stream)
         (
@@ -266,6 +272,7 @@ function _CH._restore_checkpoint_state!(st::_ResidentCUDAHybrid, species::Abstra
             saved.last_dt,
             saved.primed,
             get(saved, :last_dissipation, nothing),
+            thermal_history,
         )
     end
     return _ch_commit!(st, prepared...)

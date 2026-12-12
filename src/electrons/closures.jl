@@ -179,8 +179,9 @@ the coupled explicit RK map have no unconditional positivity or stability
 guarantee. Only the complete pressure source is rounded and range-checked.
 Policy-3 checkpoints retain the operator convention and carried ion force.
 Ion-ion collisional composition leaves pressure fixed during scattering.
-Electron-ion exchange, CGL pressure and resident device evolution are outside
-this closure's contract.
+Resident CUDA D1/3V hybrid admits ideal Ohm coefficients and uses a paired
+centered face heat operator with its own checkpoint policy. Electron-ion
+exchange and CGL pressure are outside this closure's contract.
 """
 struct FieldAlignedConductingElectrons{T<:AbstractFloat} <: ElectronClosure
     γ::T

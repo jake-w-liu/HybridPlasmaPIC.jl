@@ -3,7 +3,8 @@
 `cuda_hybrid_stepper` builds a periodic, single-NVIDIA-device, D1/3V Float64
 hybrid solver whose particles and fields stay resident on the GPU. Ions keep
 all three velocity components. Massless electrons use an isothermal or
-quadratic polytropic pressure in the quasineutral Ohm closure. Both transverse
+quadratic polytropic pressure in the quasineutral Ohm closure. The ideal solver
+also supports [live field-aligned electron heat transport](CUDA_HYBRID_THERMAL_TRANSPORT.md). Both transverse
 magnetic polarizations, Hall evolution, Ohmic resistivity and hyperresistivity
 are supported. The state is a
 `CUDAHybridStepper`, available after
