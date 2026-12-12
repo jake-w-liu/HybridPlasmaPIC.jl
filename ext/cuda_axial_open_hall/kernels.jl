@@ -132,6 +132,17 @@ function _aoh_current!(status, J, B, dx, count)
     return nothing
 end
 
+@inline function _aoh_advective_sat(status, by, bz, velocity, normal, target, volume, i)
+    sigma = max(0.0, -normal * velocity)
+    iszero(sigma) && return 0.0, 0.0
+    py = _aoh_product(status, sigma, CUDA.sub_rn(by, target[1]), i, 3)
+    pz = _aoh_product(status, sigma, CUDA.sub_rn(bz, target[2]), i, 3)
+    sy, sz = -CUDA.div_rn(py, volume), -CUDA.div_rn(pz, volume)
+    _ch_supported(sy) && _ch_supported(sz) && (iszero(py) || !iszero(sy)) &&
+        (iszero(pz) || !iszero(sz)) || _ch_flag!(status, 9, i, 3)
+    return sy, sz
+end
+
 function _aoh_rate_work!(status, rate, values, E, B, J, u, targets, dx, n)
     i = _ch_index()
     if i <= n
@@ -150,16 +161,7 @@ function _aoh_rate_work!(status, rate, values, E, B, J, u, targets, dx, n)
             if i == 1 || i == n
                 side = i == 1 ? 1 : 2
                 normal = i == 1 ? -1.0 : 1.0
-                sigma = max(0.0, -normal * u[1][i])
-                sy = sz = 0.0
-                if !iszero(sigma)
-                    input_y = _aoh_product(status, sigma, CUDA.sub_rn(by, targets[side][1]), i, 3)
-                    input_z = _aoh_product(status, sigma, CUDA.sub_rn(bz, targets[side][2]), i, 3)
-                    sy, sz = -CUDA.div_rn(input_y, volume), -CUDA.div_rn(input_z, volume)
-                    _ch_supported(sy) && _ch_supported(sz) &&
-                        (iszero(input_y) || !iszero(sy)) && (iszero(input_z) || !iszero(sz)) ||
-                        _ch_flag!(status, 9, i, 3)
-                end
+                sy, sz = _aoh_advective_sat(status, by, bz, u[1][i], normal, targets[side], volume, i)
                 stored_y, stored_z = CUDA.add_rn(ry, sy), CUDA.add_rn(rz, sz)
                 sat = CUDA.add_rn(_aoh_product(status, by, sy, i, 3), _aoh_product(status, bz, sz, i, 3))
                 combined = CUDA.add_rn(

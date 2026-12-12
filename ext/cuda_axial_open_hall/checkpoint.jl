@@ -8,7 +8,8 @@ function _aoh_checkpoint_layout(config)
     injects = _aoh_reservoirs(config) !== nothing
     absorbs = _aoh_has_outflow(config)
     keys = injects ? _AOH_RESERVOIR_SNAPSHOT_KEYS : _AOH_SNAPSHOT_KEYS
-    return (1 + Int(injects) + 2 * Int(absorbs), absorbs ? (keys..., :outflow) : keys)
+    guide_offset = _aoh_guide(config) === nothing ? 0 : 4
+    return (1 + Int(injects) + 2 * Int(absorbs) + guide_offset, absorbs ? (keys..., :outflow) : keys)
 end
 
 function _aoh_host_fields(f)
@@ -92,18 +93,30 @@ function _aoh_validate_host_fields(f, config)
     end
     _ch_host_supported(arrays)
     all(>=(config.nfloor), f.n) && all(>=(0.0), f.pe) && all(>(0.0), f.ninv) &&
-        all(iszero, f.B[1]) && all(iszero, f.J[1]) ||
+        all(==(_aoh_guide_bx(config)), f.B[1]) && all(iszero, f.J[1]) ||
         throw(ArgumentError("CUDA axial Open Hall checkpoint field domain differs"))
     return arrays
 end
 
-function _aoh_validate_work(report)
-    report isa _AOHReport || throw(ArgumentError("CUDA axial Open Hall work layout differs"))
+function _aoh_validate_work(report, config)
+    guide = _aoh_guide(config)
+    expected = guide === nothing ? _AOHBaseReport : _AOHGuideReport
+    report isa expected || throw(ArgumentError("CUDA axial Open Hall work layout differs"))
     f, ions = report.field, report.ions
-    _CH._open_hall_finite_scalars(values(f))
+    _CH._open_hall_finite_scalars(ntuple(i -> getfield(f, i), fieldcount(_AOHFieldWork)))
     _CH._open_hall_finite_scalars(values(ions))
-    f.sbp_defect == f.raw_power + f.current_work + sum(f.poynting) &&
-        f.magnetic_change == f.raw_power + f.sat_work + f.assembly_work + f.time_defect &&
+    hall_boundary = if guide === nothing
+        zero(_AOHQ)
+    else
+        h = f.hall
+        _CH._open_hall_finite_scalars(values(h))
+        h.sbp_defect == h.raw_power + h.boundary_work + h.current_work + sum(h.poynting) &&
+            all(i -> !all(iszero, guide.traces[i]) || iszero(h.poynting[i]), 1:2) ||
+            throw(ArgumentError("CUDA axial guide Hall checkpoint work identities differ"))
+        h.boundary_work
+    end
+    f.sbp_defect == f.raw_power + hall_boundary + f.current_work + sum(f.poynting) &&
+        f.magnetic_change == f.raw_power + hall_boundary + f.sat_work + f.assembly_work + f.time_defect &&
         ions.wall_impulse[1] <= 0 <= ions.wall_impulse[2] ||
         throw(ArgumentError("CUDA axial Open Hall checkpoint work identities differ"))
     return nothing
@@ -198,11 +211,11 @@ function _aoh_validate_host_state(s, st)
             throw(ArgumentError("CUDA axial reservoir checkpoint inventory or work differs from its ordinal clock"))
         s.step == 0 || _aoh_birth_plan(st.config, s.step)
     end
-    _aoh_validate_work(s.cumulative)
+    _aoh_validate_work(s.cumulative, st.config)
     arrays = AbstractArray[_aoh_validate_host_fields(s.fields, st.config)...]
     if s.step == 0
         s.opening === nothing && s.opening_ions === nothing && s.last === nothing &&
-            s.cumulative == _aoh_zero_report() ||
+            s.cumulative == _aoh_zero_report(st.config) ||
             throw(ArgumentError("unstepped CUDA axial Open Hall checkpoint carries work"))
     else
         append!(arrays, _aoh_validate_host_fields(s.opening, st.config))
@@ -229,7 +242,7 @@ function _aoh_validate_host_state(s, st)
                 append!(arrays, (orbit.weight, orbit.id, orbit.tag))
             end
         end
-        _aoh_validate_work(s.last)
+        _aoh_validate_work(s.last, st.config)
         if s.step == 1
             s.cumulative == s.last ||
                 throw(ArgumentError("CUDA axial Open Hall first receipt differs from cumulative work"))
@@ -438,7 +451,9 @@ function _CH.archive_run(
     path::AbstractString,
     st::_ResidentCUDAAxialOpenHall,
     species::AbstractVector = st.species;
-    boundary_desc::AbstractString = _aoh_archive_boundary(st.config),
+    boundary_desc::AbstractString = _aoh_guide(st.config) === nothing ?
+                                    _aoh_archive_boundary(st.config) :
+                                    _aoh_archive_boundary(st.config) * " and prescribed Hall electric traces",
     kwargs...,
 )
     _aoh_acquire(st)

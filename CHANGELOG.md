@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Evolve guide-field Hall dispersion on CUDA axial Open Hall grids with
+  prescribed tangential electric traces, an SBP timestep bound and separate
+  face, current and magnetic work diagnostics.
+
 - Advance Cartesian D2/3 material Yee PIC with repeated and simultaneous
   contacts, mixed collection and thermal or sheath return, finite scheduled
   emitters and optional relativistic motion. Check wall-inclusive continuity

@@ -15,7 +15,20 @@ const _AOHIonWork = @NamedTuple{
     electric_work::_AOHQ,
     wall_impulse::NTuple{2,_AOHQ},
 }
-const _AOHReport = @NamedTuple{field::_AOHFieldWork, ions::_AOHIonWork}
+const _AOHGuideHallWork = @NamedTuple{
+    raw_power::_AOHQ,
+    boundary_work::_AOHQ,
+    current_work::_AOHQ,
+    poynting::NTuple{2,_AOHQ},
+    sbp_defect::_AOHQ,
+}
+const _AOHGuideFieldWork = NamedTuple{
+    (fieldnames(_AOHFieldWork)..., :hall),
+    Tuple{fieldtypes(_AOHFieldWork)...,_AOHGuideHallWork},
+}
+const _AOHBaseReport = @NamedTuple{field::_AOHFieldWork, ions::_AOHIonWork}
+const _AOHGuideReport = @NamedTuple{field::_AOHGuideFieldWork, ions::_AOHIonWork}
+const _AOHReport = Union{_AOHBaseReport,_AOHGuideReport}
 
 const _AOHInt = CUDA.CuArray{Int32,1,CUDA.DeviceMemory}
 const _AOHMetadata = @NamedTuple{weight::_CHF, id::_CHI, tag::_CHT}
@@ -78,6 +91,8 @@ _aoh_motion(n) =
                ntuple(_ -> _ch_float(n), 4), ntuple(_ -> _ch_float(n), 4))
 _aoh_motion_arrays(w::_AOHMotion) = (w.x, w.v..., w.Ep..., w.Bp..., w.scales..., w.work...)
 
+const _AOHGuideWork = @NamedTuple{alpha::_CHF, hall::NTuple{2,_CHF}, receipt::NTuple{5,_CHF}}
+
 struct _AOHWork
     raw::NTuple{4,_CHF}
     trial::_AOHVector
@@ -85,14 +100,24 @@ struct _AOHWork
     J::_AOHVector
     rates::NTuple{4,_AOHVector}
     receipt::NTuple{6,_CHF}
+    guide::Union{Nothing,_AOHGuideWork}
 end
 
-_aoh_work(n) = _AOHWork(
-    ntuple(_ -> _ch_float(n), 4), _ch_vector3(n), _ch_vector3(n), _ch_vector3(n),
-    ntuple(_ -> _ch_vector3(n), 4), ntuple(_ -> _ch_float(n), 6),
-)
-_aoh_work_arrays(w::_AOHWork) =
-    (w.raw..., w.trial..., w.E..., w.J..., Iterators.flatten(w.rates)..., w.receipt...)
+function _aoh_work(n, policy)
+    guide = policy === nothing ? nothing :
+            (alpha = _ch_float(n), hall = ntuple(_ -> _ch_float(n), 2),
+             receipt = ntuple(_ -> _ch_float(n), 5))
+    return _AOHWork(
+        ntuple(_ -> _ch_float(n), 4), _ch_vector3(n), _ch_vector3(n), _ch_vector3(n),
+        ntuple(_ -> _ch_vector3(n), 4), ntuple(_ -> _ch_float(n), 6), guide,
+    )
+end
+
+function _aoh_work_arrays(w::_AOHWork)
+    base = (w.raw..., w.trial..., w.E..., w.J..., Iterators.flatten(w.rates)..., w.receipt...)
+    g = w.guide
+    return g === nothing ? base : (base..., g.alpha, g.hall..., g.receipt...)
+end
 
 mutable struct _ResidentCUDAAxialOpenHall{C} <: _CH.CUDAAxialOpenHall
     const config::C
@@ -118,18 +143,22 @@ mutable struct _ResidentCUDAAxialOpenHall{C} <: _CH.CUDAAxialOpenHall
     flux::Union{Nothing,_AOHFluxState}
 end
 
-function _aoh_zero_report()
+function _aoh_zero_report(config)
     z = zero(_AOHQ)
-    return (
-        field = _AOHFieldWork((z, z, z, (z, z), z, z, z, z)),
-        ions = _AOHIonWork((z, z, (z, z))),
-    )
+    base = _AOHFieldWork((z, z, z, (z, z), z, z, z, z))
+    field = _aoh_guide(config) === nothing ? base :
+            merge(base, (hall = _AOHGuideHallWork((z, z, z, (z, z), z)),))
+    return (field = field, ions = _AOHIonWork((z, z, (z, z))))
 end
 
 _aoh_add_value(a, b) = a + b
 _aoh_add_value(a::Tuple, b::Tuple) = map(+, a, b)
-_aoh_add(a::S, b::S) where {S<:Union{_AOHFieldWork,_AOHIonWork,_AOHExchange}} =
-    S(map(_aoh_add_value, values(a), values(b)))
+_aoh_add_value(a::_AOHGuideHallWork, b::_AOHGuideHallWork) = _aoh_add(a, b)
+function _aoh_add(a::S, b::S) where {
+    S<:Union{_AOHFieldWork,_AOHGuideFieldWork,_AOHGuideHallWork,_AOHIonWork,_AOHExchange},
+}
+    return S(map(_aoh_add_value, values(a), values(b)))
+end
 
 _aoh_acquire(st) = Threads.atomic_cas!(st.busy, false, true) == false ||
     throw(ArgumentError("CUDA axial Open Hall already has an active operation"))
@@ -164,6 +193,8 @@ function _aoh_admit(st, species; ready = true)
     axes(species, 1) == Base.OneTo(count_species) &&
         all(a -> length(a) == count_species, (st.species, st.motion, st.binding, st.factors, st.opening_ions)) ||
         throw(ArgumentError("CUDA axial Open Hall requires its ordered populations and private workspaces"))
+    (st.work.guide === nothing) == (_aoh_guide(st.config) === nothing) ||
+        throw(ArgumentError("CUDA axial guide field workspaces differ from the configured policy"))
     _ch_leaf(st.status, 3, st.context, st.device)
     _ch_independent(_aoh_owned(st))
     flux = st.flux

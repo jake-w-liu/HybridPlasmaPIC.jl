@@ -1,9 +1,9 @@
 # CUDA axial open Hall PIC
 
-`cuda_axial_open_hall` integrates the perpendicular, isothermal limit of
-open Hall PIC on a single NVIDIA device. The magnetic field has two
-tangential components on a finite axial interval. Each axial face applies a
-prescribed magnetic inflow target. Ion faces independently support
+`cuda_axial_open_hall` integrates isothermal open Hall PIC on a single
+NVIDIA device. Two tangential magnetic components evolve on a finite
+axial interval with an optional constant longitudinal guide field.
+Each axial face applies a prescribed magnetic inflow target. Ion faces independently support
 specular reflection and absorption. An optional finite cold emitter
 supplies new ions at either face. The solver stores all grid and
 particle arrays in CUDA device memory. Each advance returns only
@@ -63,9 +63,9 @@ velocity `ui`. The isothermal pressure is `pe = Te*n`.
 
 With normalized permeability, `J = (0, -D(Bz), D(By))`. The longitudinal ion
 force uses the full axial Ohm component, including `(J×B)x/n` and
-`-D(pe)/n`. With zero axial magnetic field, the Hall term is longitudinal.
-The tangential electric field is `(ui_x*Bz, -ui_x*By)`, so a magnetic
-substep integrates `(D(Ez), -D(Ey))`. Each face adds the simultaneous
+`-D(pe)/n`. With the default zero axial magnetic field, the Hall term is
+longitudinal and the tangential electric field is `(ui_x*Bz, -ui_x*By)`.
+A magnetic substep integrates `(D(Ez), -D(Ey))`. Each face adds the simultaneous
 approximation term `-max(0, -normal*ui_x)*(B_t-target)/H_face` evaluated at
 the current RK4 stage. Its sign uses the deposited opening axial velocity.
 The explicit guard `4*substep*max(abs(ui_x)) < dx` restricts the
@@ -81,6 +81,57 @@ velocity and preserves tangential velocity and ideal wall kinetic energy.
 The drift requires axial travel shorter than `L/2` and admits at most one
 contact. The solver redeposits the retained and emitted ions and completes
 the endpoint Ohm field before publishing fields, particles, clock and work.
+
+## Longitudinal guide field
+
+Use `guide_field` to fix a signed, spatially constant `Bx` and evolve
+transverse Hall induction. Optionally provide
+`hall_electric_faces=((Ey_left,Ez_left),(Ey_right,Ez_right))` to
+prescribe the Hall part of the tangential electric trace at each face.
+A zero trace is the default. This condition can reflect dispersive waves.
+The existing `targets` still sets inflowing advective magnetic data.
+
+```julia
+bump = [0.01 * cospi(j / (N - 1)) for j in 0:(N - 1)]
+Bguide = (device(bump), device(zeros(N)))
+st = cuda_axial_open_hall(N, L, model, [device_ions(host)];
+    dt=1e-4, subcycles=2, B=Bguide, guide_field=0.2)
+init!(st)
+step!(st)
+hall_work = cuda_axial_open_hall_host_diagnostics(st).last.field.hall
+```
+
+Write `b=(By,Bz)` and let `R(y,z)=(-z,y)`. The perpendicular current is
+`R*D*b`, and the transverse Hall electric field is `E_H=α*D*b`, where
+`α=Bx/n` uses the represented opening reciprocal density throughout
+each macro step. For diagonal SBP norm `H` and boundary sign matrix
+`S=diag(-1,0,…,0,1)`, induction differentiates `E_H` as
+`D*E_H + H⁻¹*S*(g-E_H)` with the prescribed face trace `g`.
+Equivalently this is `-D†*E_H + H⁻¹*S*g` using the `H` adjoint
+`D†=H⁻¹*Dᵀ*H`. The Hall generator is therefore skew-adjoint in the
+`H` inner product at homogeneous trace. Its outward face power is
+`normal*(g_y*Bz - g_z*By)`. The bulk Hall current work vanishes in
+exact arithmetic.
+
+The guide field also contributes `Bx*D(ui_t)` through the ideal
+electric field. The ion mover gathers full bulk Ohm and magnetic
+fields, including `Bx`, from the completed field state. The prescribed
+Hall trace enters the induction boundary flux. It does not replace
+the bulk Ohm field sampled by particles at the boundary nodes.
+
+Use enough magnetic subcycles to keep
+`h_fast*(4*max(abs(ui_x))/dx + 4*max(abs(α))/dx²) < 1`.
+The derivative and its adjoint each have `H` norm at most `2/dx`,
+giving the Hall term in the bound. The advective derivative and
+inflow penalty each contribute at most `2*max(abs(ui_x))/dx`.
+The homogeneous pure Hall RK4 step is contractive in exact arithmetic.
+For mixed frozen advection, under this guard its homogeneous RK4 operator
+has norm at most `1 + (8/3)*h_fast*4*max(abs(ui_x))/dx`. This follows by
+telescoping each power in the RK4 polynomial about the Hall-only
+operator. Variable compression and imposed forcing can increase
+magnetic energy. The bound covers one field substep with frozen
+moments. Grid and time convergence of the coupled ion advance need
+independent checks.
 
 ## Finite cold ion emitters
 
@@ -172,7 +223,13 @@ and kicked velocity, and the left and right wall impulse. The impulse
 uses momentum transferred to the wall, with negative values at the left
 face and positive values at the right. Rational host receipts preserve
 the already rounded device reductions and their bookkeeping arithmetic.
-The split advance carries no exact total-energy balance.
+The split advance carries no exact total-energy balance. Guided runs
+include a `field.hall` receipt for strong Hall induction power, the weak
+boundary correction, bulk Hall current work, two imposed outward Hall
+fluxes, and their SBP residual. The total field ledger includes the Hall
+boundary correction before closing the SBP and time residuals. Its
+`sat_work` remains the advective inflow contribution. Magnetic change
+uses tangential energy because the longitudinal field is constant.
 
 Raw checkpoints and archives require a matching fixed policy,
 configuration, and ordered destination populations. Restore validates the
@@ -187,11 +244,13 @@ particle contributions within bounds for floating-point summation order
 and the density and velocity divisions. Replay requires compatible CUDA
 arithmetic and reductions.
 
-All-specular runs use schema 1 without emitters and schema 2 with
-emitters. Absorbing runs use schema 3 without emitters and schema 4
-with emitters. Reconstruct a destination with the same boundary laws
-and original population counts, emitter stocks and limits. With
-absorption, checkpoints retain the latest full opening rows, including
+With zero guide field, all-specular runs use schema 1 without emitters
+and schema 2 with emitters. Absorbing runs use schema 3 without emitters
+and schema 4 with emitters. The corresponding guided schemas are 5–8.
+They bind the guide strength and Hall electric traces and replay the
+latest Hall and total field receipts. Reconstruct a destination with
+the same boundary laws, original population counts, emitter stocks and
+limits. With absorption, checkpoints retain the latest full opening rows, including
 metadata for markers since lost. Restore checks source-ordinal eligibility
 and stable ordering in both banks, repeats the latest exit classification,
 compaction and birth generation, and compares the resulting particles
@@ -203,8 +262,9 @@ ledger and the exact count and represented balance checks. Earlier live
 occupancy and old exit trajectories are not reconstructed.
 
 This scope covers one nonperiodic spatial axis with unit transverse area,
-zero axial magnetic field, stationary absorbing or specular ion faces,
-optional finite cold inflow, and an isothermal algebraic electron closure.
-Thermal sources, sheath or partial material laws, axial guide-field
-whistlers, evolving pressure, electron inertia, resistivity and multiple
-devices remain outside this solver.
+a constant axial magnetic field, stationary absorbing or specular ion
+faces, optional finite cold inflow, and an isothermal algebraic electron
+closure. Thermal sources, sheath or partial material laws, evolving
+pressure, electron inertia, resistivity and multiple devices remain
+outside this solver. Guided-wave qualification still needs independent
+dispersion, boundary flux and coupled-ion reference calculations.

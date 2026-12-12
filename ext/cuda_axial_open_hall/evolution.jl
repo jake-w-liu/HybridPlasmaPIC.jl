@@ -2,7 +2,8 @@ function _CH.cuda_axial_open_hall(
     n::Integer, L::Float64, model::_CH.HybridModel, species;
     dt::Real, subcycles::Integer = 1, targets = ((0.0, 0.0), (0.0, 0.0)), B = nothing,
     sources = nothing, max_births = nothing, max_particles = nothing,
-    ion_boundary = (:specular, :specular),
+    ion_boundary = (:specular, :specular), guide_field = 0.0,
+    hall_electric_faces = ((0.0, 0.0), (0.0, 0.0)),
 )
     Sys.WORD_SIZE == 64 || throw(ArgumentError("CUDA axial Open Hall requires a 64-bit Julia host"))
     3 <= n <= _CH_INDEX_LIMIT || throw(ArgumentError("CUDA axial Open Hall needs at least three axial nodes"))
@@ -49,23 +50,25 @@ function _CH.cuda_axial_open_hall(
     reservoirs = _aoh_reservoir_config(sources, counts, L, h, max_births, max_particles)
     injected = reservoirs === nothing ? base_config : merge(base_config, (; reservoirs))
     ion_outflow = _aoh_outflow_policy(ion_boundary, counts)
-    config = ion_outflow === nothing ? injected : merge(injected, (; ion_outflow))
+    particles = ion_outflow === nothing ? injected : merge(injected, (; ion_outflow))
+    guide = _aoh_guide_policy(guide_field, hall_electric_faces)
+    config = guide === nothing ? particles : merge(particles, (; guide))
     CUDA.context()
     CUDA.stream()
     return CUDA.context!(context) do
         stream = CUDA.CuStream()
         _ch_scope(context, stream) do
             live, candidate, opening = _ch_fields(count), _ch_fields(count), _ch_fields(count)
-            for a in live.B
-                fill!(a, 0.0)
-            end
+            fill!(live.B[1], _aoh_guide_bx(config))
+            fill!(live.B[2], 0.0)
+            fill!(live.B[3], 0.0)
             st = _ResidentCUDAAxialOpenHall(
-                config, owners, factors, _aoh_work(count),
+                config, owners, factors, _aoh_work(count, guide),
                 CUDA.CuArray{Int64,1,CUDA.DeviceMemory}(undef, 3), context, device, stream,
                 Threads.Atomic{Bool}(false), live, candidate, opening,
                 [_aoh_orbit(k) for k in counts],
                 [_aoh_motion(k) for k in counts], map(_ch_binding, owners),
-                false, 0.0, 0, nothing, _aoh_zero_report(), _aoh_new_flux(config),
+                false, 0.0, 0, nothing, _aoh_zero_report(config), _aoh_new_flux(config),
             )
             _aoh_admit(st, owners; ready = false)
             if B !== nothing
@@ -99,10 +102,22 @@ function _aoh_complete_fields!(st, out, moments)
     (; n, dx, Te) = st.config
     _ch_launch!(st, "axial electron pressure", _aoh_pressure!, n, out.pe, out.ninv, moments.n, Te)
     _ch_launch!(st, "axial current and pressure derivative", _aoh_curl_pressure!, n, out.J, out.gradp, out.B, out.pe, dx)
-    _ch_launch!(
-        st, "axial completed Ohm field", _ch_ohm!, n,
-        out.E, moments.ui, out.B, out.J, out.gradp, out.ninv, 0.0, 0.0, nothing,
-    )
+    guide = _aoh_guide(st.config)
+    if guide === nothing
+        _ch_launch!(
+            st, "axial completed Ohm field", _ch_ohm!, n,
+            out.E, moments.ui, out.B, out.J, out.gradp, out.ninv, 0.0, 0.0, nothing,
+        )
+    else
+        g = st.work.guide::_AOHGuideWork
+        _ch_launch!(
+            st, "axial guide Hall coefficient", _aoh_guide_alpha!, n, g.alpha, out.ninv, guide.Bx,
+        )
+        _ch_launch!(
+            st, "axial guided Ohm field", _aoh_guide_completed_electric!, n,
+            out.E, out.B, out.J, moments.ui, out.gradp, out.ninv, g.alpha,
+        )
+    end
     return nothing
 end
 
@@ -111,8 +126,8 @@ function _aoh_field_values(st, f)
         st, "resident axial fields", _ch_field_values!, st.config.n,
         _ch_field_arrays(f), f.n, f.pe, f.ninv, st.config.nfloor, true,
     )
-    all(iszero, f.B[1]) && all(iszero, f.J[1]) ||
-        throw(ArgumentError("CUDA axial Open Hall requires zero axial B and J"))
+    all(==(_aoh_guide_bx(st.config)), f.B[1]) && all(iszero, f.J[1]) ||
+        throw(ArgumentError("CUDA axial Open Hall requires fixed guide B and zero axial current"))
     return nothing
 end
 
@@ -132,29 +147,87 @@ end
 function _aoh_rate!(st, rate, B, opening)
     w, c = st.work, st.config
     _ch_launch!(st, "stage axial current", _aoh_current!, c.n, w.J, B, c.dx)
+    guide = _aoh_guide(c)
+    if guide === nothing
+        _ch_launch!(
+            st, "stage axial Ohm field", _ch_ohm!, c.n,
+            w.E, opening.ui, B, w.J, opening.gradp, opening.ninv, 0.0, 0.0, nothing,
+        )
+        _ch_launch!(
+            st, "axial Faraday/SAT and face work", _aoh_rate_work!, c.n,
+            rate, w.receipt, w.E, B, w.J, opening.ui, c.targets, c.dx,
+        )
+        return map(_aoh_reduced, w.receipt)
+    end
+    g = w.guide::_AOHGuideWork
+    ideal = (w.E[2], w.E[3])
+    receipts = (w.receipt..., g.receipt...)
     _ch_launch!(
-        st, "stage axial Ohm field", _ch_ohm!, c.n,
-        w.E, opening.ui, B, w.J, opening.gradp, opening.ninv, 0.0, 0.0, nothing,
+        st, "stage axial guide electric fields", _aoh_guide_stage_electric!, c.n,
+        ideal, g.hall, B, w.J, opening.ui, g.alpha,
     )
     _ch_launch!(
-        st, "axial Faraday/SAT and face work", _aoh_rate_work!, c.n,
-        rate, w.receipt, w.E, B, w.J, opening.ui, c.targets, c.dx,
+        st, "axial weak Hall and advective face work", _aoh_guide_rate_work!, c.n,
+        rate, receipts, ideal, g.hall, B, w.J, opening.ui, c.targets, guide.traces, c.dx,
     )
-    return map(_aoh_reduced, w.receipt)
+    return map(_aoh_reduced, receipts)
+end
+
+function _aoh_field_interval!(st, opening)
+    c = st.config
+    guide = _aoh_guide(c)
+    Q = _CH._exact_rational
+    speed = maximum(abs, opening.ui[1])
+    isfinite(speed) || throw(ArgumentError("CUDA axial Open Hall frozen ion velocity is nonfinite"))
+    if guide === nothing
+        4 * Q(c.fast) * Q(speed) < Q(c.dx) ||
+            throw(ArgumentError("CUDA axial Open Hall fast interval exceeds its frozen-velocity SBP bound"))
+    else
+        g = st.work.guide::_AOHGuideWork
+        _ch_launch!(
+            st, "frozen axial guide Hall coefficient", _aoh_guide_alpha!, c.n, g.alpha, opening.ninv, guide.Bx,
+        )
+        alpha = maximum(abs, g.alpha)
+        dx = Q(c.dx)
+        # The H norms of D and D† are at most 2/dx. The inflow
+        # penalty adds at most another 2 max|u_x|/dx to advection.
+        bound = 4 * (Q(speed) / dx + Q(alpha) / dx^2)
+        Q(c.fast) * bound < 1 ||
+            throw(ArgumentError("CUDA axial Open Hall fast interval exceeds its frozen advective and Hall SBP bound"))
+    end
+    return nothing
+end
+
+function _aoh_finish_field_work(change, channels, ::Nothing)
+    raw, current, sat, assembly, left, right = channels
+    return _AOHFieldWork((
+        change, raw, current, (left, right), sat, assembly,
+        raw + current + left + right, change - raw - sat - assembly,
+    ))
+end
+
+function _aoh_finish_field_work(change, channels, ::NamedTuple)
+    raw, current, sat, assembly, left, right, hraw, boundary, hcurrent, hleft, hright = channels
+    hall = _AOHGuideHallWork((
+        hraw, boundary, hcurrent, (hleft, hright), hraw + boundary + hcurrent + hleft + hright,
+    ))
+    return _AOHGuideFieldWork((
+        change, raw, current, (left, right), sat, assembly,
+        raw + boundary + current + left + right, change - raw - boundary - sat - assembly, hall,
+    ))
 end
 
 function _aoh_advance_field!(st, B, opening)
     c, w = st.config, st.work
+    guide = _aoh_guide(c)
     Q = _CH._exact_rational
-    speed = maximum(abs, opening.ui[1])
-    isfinite(speed) && 4 * Q(c.fast) * Q(speed) < Q(c.dx) ||
-        throw(ArgumentError("CUDA axial Open Hall fast interval exceeds its frozen-velocity SBP bound"))
+    _aoh_field_interval!(st, opening)
     foreach(copyto!, B, opening.B)
     before = _aoh_magnetic_energy(st, B)
     half = _CH._RK4Affine(c.fast, 2)
     full = _CH._RK4Affine(c.fast, 1)
     final = _CH._RK4Affine(c.fast, 6)
-    channels = ntuple(_ -> zero(_AOHQ), 6)
+    channels = ntuple(_ -> zero(_AOHQ), guide === nothing ? 6 : 11)
     k1, k2, k3, k4 = w.rates
     for _ = 1:c.subcycles
         a = _aoh_rate!(st, k1, B, opening)
@@ -169,12 +242,8 @@ function _aoh_advance_field!(st, B, opening)
             (total, p, q, r, s) -> total + Q(c.fast) * (p + 2q + 2r + s) / 6, channels, a, b, d, e,
         )
     end
-    raw, current, sat, assembly, left, right = channels
     change = _aoh_magnetic_energy(st, B) - before
-    return _AOHFieldWork((
-        change, raw, current, (left, right), sat, assembly,
-        raw + current + left + right, change - raw - sat - assembly,
-    ))
+    return _aoh_finish_field_work(change, channels, guide)
 end
 
 function _aoh_advance_ions!(

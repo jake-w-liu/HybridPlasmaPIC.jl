@@ -1,7 +1,7 @@
 """
     CUDAAxialOpenHall <: AbstractIntegrator
 
-Backend-free dispatch boundary for resident axial, perpendicular open Hall PIC.
+Backend-free dispatch boundary for resident axial Open Hall PIC.
 Load CUDA and use `cuda_axial_open_hall` to construct the solver.
 """
 abstract type CUDAAxialOpenHall <: AbstractIntegrator end
@@ -11,7 +11,9 @@ abstract type CUDAAxialOpenHall <: AbstractIntegrator end
 
 Construct a resident axial Open Hall PIC solver on one CUDA device. Select
 `:specular` or `:absorbing` independently at each axial ion face. Pass finite
-cold reservoirs through the optional `sources` keyword.
+cold reservoirs through the optional `sources` keyword. A constant nonzero
+`guide_field` enables transverse Hall induction with fixed left and right
+`hall_electric_faces` traces, zero by default.
 """
 cuda_axial_open_hall(args...; kwargs...) = _extension_missing(:cuda, :cuda_axial_open_hall)
 cuda_axial_open_hall_host_snapshot(args...; kwargs...) =
