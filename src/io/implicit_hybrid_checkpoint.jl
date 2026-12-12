@@ -42,7 +42,9 @@ end
 # 27–29 at a single midpoint, 30–32 for subcycles and 33/34 for the two chains.
 # Spectral flux-limited conduction follows the same layout at offset +8.
 function _implicit_hybrid_checkpoint_schema(st::ImplicitHybridStepper)
-    schema = _implicit_hybrid_base_checkpoint_schema(st)
+    # Reserve the full CIC family (including CGL 211) for each spline degree.
+    offset = st.shape isa CIC ? 0 : st.shape isa TSC ? 256 : 512
+    schema = offset + _implicit_hybrid_base_checkpoint_schema(st)
     source = st.external_heat
     source === nothing && return schema
     return schema + 42 + 42 * _implicit_hybrid_profiled_heat(source) + 84 * (source.energy_limit !== nothing)
@@ -301,6 +303,7 @@ with the Fourier blocks. All subcycled policies bind the subcycle count.
 Prescribed electron heat adds a separate source phase at schema offset +42.
 Spatial profiles add a further 42 and a finite energy limit adds 84.
 Schema 211 binds evolving CGL and its two stored pressures on the complete field state.
+TSC adds 256 and PCS adds 512 to the corresponding CIC schema.
 Only initialized completed boundaries can be saved.
 """
 function save_checkpoint(path::AbstractString, st::ImplicitHybridStepper, species::AbstractVector)

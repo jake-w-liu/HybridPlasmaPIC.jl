@@ -19,7 +19,10 @@ d = implicit_hybrid_diagnostics(st, species)
 
 ## Supported model
 
-- Periodic Fourier/CIC in 1D3V, 2D3V or 3D3V on a `FourierGrid`.
+- Periodic `FourierGrid` in 1D3V, 2D3V or 3D3V. Pass `CIC()`, `TSC()` or
+  `PCS()` as the third constructor argument. The same spline deposits density
+  and momentum and gathers electric and magnetic fields at every lifted
+  orbit midpoint. It also deposits the initial and final moments.
 - Serial CPU, Float32 or Float64, nearest rounding with gradual underflow.
 - An ordinary `Vector` of Vector-backed populations. Every population is
   mobile, with finite positive charge and mass and finite nonnegative weights.
@@ -124,8 +127,8 @@ to the single-midpoint method, so results match bitwise.
 
 Particle work sums over substeps,
 `Wp = sum_(k,markers) tau*q*w*((Q(v^(k-1))+Q(v^k))/2)·Q(Egather_k)`, while
-`Wi` uses the orbit-averaged `Mbar`; CIC deposit/gather duality leaves only
-rounding in `Wp-Wi`.
+`Wi` uses the orbit-averaged `Mbar`. The matched spline weights make these
+expressions equal in exact arithmetic. `Wp-Wi` measures the rounding defect.
 
 Cost: each residual is about `N` times the particle work, Krylov vectors grow
 by `N` in the particle block, and GMRES may need about `N` extra iterations to
@@ -417,7 +420,7 @@ If either endpoint free energy is infinite, the report records
 represented diagnostics, not an exact electron-work theorem; for evolving runs
 the exact pressure receipt gives the full K/B/Ue split. The
 [Stanier–Chacón–Chen](https://arxiv.org/abs/1803.07158) energy theorem is not
-transferred to this spectral/CIC method.
+transferred to this spectral method.
 
 ## Evolving gyrotropic electrons
 
@@ -510,6 +513,11 @@ the represented power, schedule and capacity, compares every saved grid
 profile entry to the configured source, and re-integrates the latest dose
 against the accepted report. The exact source clock and remaining capacity
 carry into the next interval.
+
+The schema numbers above apply to CIC. TSC adds 256 and PCS adds 512 to the
+corresponding schema. Restore checks the spline both in that number and in
+`configuration.shape`. Wider splines still need independent work, convergence
+and restart checks, including repeated nodes on short periodic axes.
 
 Only initialized states can be saved. Particles and every public field array
 are stored verbatim. Restore requires the same species count, order and q/m

@@ -287,10 +287,10 @@ mutable struct _ImplicitHybridWorkspace{D,T}
     backtracks::Int
 end
 
-mutable struct ImplicitHybridStepper{D,T,G,M}
+mutable struct ImplicitHybridStepper{D,T,G,M,S<:Union{CIC,TSC,PCS}}
     const g::G
     const model::M
-    const shape::CIC
+    const shape::S
     const fields::HybridFields{D,T}
     const owners::Vector{_ElectrostaticHostParticle{D,T}}
     const _species_scalars::Vector{Tuple{T,T}}
@@ -422,7 +422,7 @@ function _implicit_hybrid_midpoint_configuration(st::ImplicitHybridStepper{D,T})
         dx = st.g.dx,
         model = st.model,
         nfloor = nf,
-        shape = :cic,
+        shape = st.shape isa CIC ? :cic : st.shape isa TSC ? :tsc : :pcs,
         mobility = :all_mobile,
         species_scalars = Tuple(st._species_scalars),
         residual_policy = :boris_map_faraday_v1,
@@ -1245,14 +1245,15 @@ function _implicit_hybrid_reserve!(st::ImplicitHybridStepper{D,T}, species) wher
 end
 
 """
-    ImplicitHybridStepper(g, model, CIC(), species; nonlinear_rtol=sqrt(eps(T)),
+    ImplicitHybridStepper(g, model, shape, species; nonlinear_rtol=sqrt(eps(T)),
         nonlinear_atol=64eps(T), max_newton=20, max_linear=200, memory=20,
         max_backtrack=12, max_jv_shrink=8, preconditioner=:identity, subcycles=1,
         electron_heat_power_density=nothing, electron_heat_envelope=nothing,
         electron_heat_energy_limit=nothing)
 
 Allocate a synchronous periodic CPU Float32/64 massless hybrid with
-isothermal or independently evolving scalar or gyrotropic electron pressures. Use
+isothermal or independently evolving scalar or gyrotropic electron pressures.
+Use `CIC()`, `TSC()` or `PCS()` for matched orbit deposition and gathering. Use
 `TransportElectrons` for constant Ohmic induction and paired electron heating,
 or `ConductingElectrons` to include isotropic heat transport at the midpoint.
 `FieldAlignedConductingElectrons` uses the actual midpoint magnetic field for
@@ -1280,7 +1281,7 @@ See `docs/IMPLICIT_HYBRID.md` for the represented residual and work limitations.
 function ImplicitHybridStepper(
     g::FourierGrid{D,T},
     model::HybridModel,
-    shape::CIC,
+    shape::Union{CIC,TSC,PCS},
     species;
     nonlinear_rtol = sqrt(eps(T)),
     nonlinear_atol = 64eps(T),

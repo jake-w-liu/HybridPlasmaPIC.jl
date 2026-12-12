@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Extend periodic implicit hybrid coupling to TSC and PCS at every midpoint
+  and endpoint, including orbit subcycles and evolving gyrotropic pressure.
+  Shape-specific restart ranges leave existing CIC schemas unchanged.
+
 - Add `PairedEMPICStepper` for finite uniform pair supply in periodic D1–3.
   The source uses common full-time birth velocities, signed nodal deposition,
   shared or per-species IDs and endpoint velocity priming. Checkpoints and
