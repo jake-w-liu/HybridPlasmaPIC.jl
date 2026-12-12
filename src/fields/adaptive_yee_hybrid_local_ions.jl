@@ -103,18 +103,17 @@ function _ayhy_local_ion_deposit(coupling, ions, segments, steps, background, h)
         charge = _exact_rational(ion.charge)
         total += charge
         first, last = offset + 1, offset + count
-        if iszero(charge)
-            offset = last
-            continue
+        charged = !iszero(charge)
+        if charged
+            _ayc_nodal_charge!(before, coupling, map(_exact_rational, ion.position), charge)
+            _ayc_nodal_charge!(after, coupling, map(_exact_rational, segments[last].position), charge)
         end
-        _ayc_nodal_charge!(before, coupling, map(_exact_rational, ion.position), charge)
-        _ayc_nodal_charge!(after, coupling, map(_exact_rational, segments[last].position), charge)
         elapsed = z
         for i = first:last
             path = segments[i].trajectory
             duration = _exact_rational(steps.durations[i])
             elapsed += duration
-            _ayc_lifted_residence_current!(
+            charged && _ayc_lifted_residence_current!(
                 impulse, live, coupling, path.start, path.finish, charge, lengths, periodic,
                 charge * duration / h,
             )
@@ -123,6 +122,8 @@ function _ayhy_local_ion_deposit(coupling, ions, segments, steps, background, h)
             throw(ArgumentError("adaptive Yee local ion residence does not cover the macro interval"))
         offset = last
     end
+    offset == length(segments) == length(steps.durations) ||
+        throw(DimensionMismatch("adaptive Yee local ion paths and durations differ"))
     current = AdaptiveYeeCurrent(topology, before, after, impulse)
     return _ayhy_path_density_result(coupling, background, current, live, total)
 end

@@ -378,6 +378,9 @@ A resistive operator uses the full electric field in Faraday and the
 electron-ion friction correction in the ion kick. Its result adds the
 resistive electric cochain and Joule work in `ohmic`.
 Set `leaf_joule_work=true` to retain the exact Joule work in each canonical leaf.
+With path ion density, `ion_substeps` caps the local dyadic intervals for
+ion trajectories. Each accepted pressure and Ohmic row uses their summed
+current over the same macro midpoint.
 An optional positive `electron_pressure` coefficient selects the conservative
 barotropic law `p=electron_pressure*n²/2` with path ion density and ideal Hall.
 Pass a positive extensive nodal `electron_entropy` vector for the γ=2
@@ -403,6 +406,7 @@ function adaptive_yee_hybrid_step(
     electron_flow::Bool = false,
     electron_work_field::Union{Nothing,AbstractVector} = nothing,
     leaf_joule_work::Bool = false,
+    ion_substeps::Union{Nothing,Integer} = nothing,
     kwargs...,
 ) where {T}
     flow_requested = electron_flow || electron_work_field !== nothing
@@ -426,6 +430,7 @@ function adaptive_yee_hybrid_step(
         dt,
         pressure;
         leaf_joule_work = leaf_joule_work || adiabatic_joule,
+        ion_substeps,
         kwargs...,
     )
     if adiabatic_joule
@@ -484,11 +489,8 @@ function _ayhy_step(
         map(_exact_rational, tolerance_inputs)
     tolerances = (; edge_tolerance, face_tolerance, position_tolerance, velocity_tolerance)
     h = _exact_rational(stored_dt)
-    if ion_substeps !== nothing
-        ion_charge_density isa AdaptiveYeePathIonDensity &&
-            operator._resistivity === nothing && pressure_input === nothing ||
-            throw(ArgumentError("adaptive Yee local ions require ideal Hall and path ion density"))
-    end
+    ion_substeps !== nothing && !(ion_charge_density isa AdaptiveYeePathIonDensity) &&
+        throw(ArgumentError("adaptive Yee local ions require path ion density"))
     local_schedule = _ayhy_local_ion_schedule(coupling, stored_dt, ion_substeps)
     orbit_limit = Int(max_orbit_iterations)
     local_intervals = if local_schedule === nothing || iszero(h)

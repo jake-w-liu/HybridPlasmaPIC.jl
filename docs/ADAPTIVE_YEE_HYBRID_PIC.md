@@ -152,9 +152,10 @@ Set `ion_substeps` to a positive cap on the number of finest dyadic intervals,
 for example `ion_substeps=16`. The model derives the finest cadence from the
 occupied refinement-level span. The macro interval must divide exactly in mesh
 precision, and the cadence must fit the cap after each accepted regrid. This
-mode uses fully periodic ideal Hall with `AdaptiveYeePathIonDensity`.
-Its field solve uses one coupled macro midpoint with no electron heat or
-pressure closure.
+mode uses fully periodic Hall with `AdaptiveYeePathIonDensity`.
+It composes with the admitted resistive, barotropic and adiabatic models
+and their supported thermal sources and diffusion. The fields still use
+one coupled midpoint per macro interval.
 
 At each local opening, an ion chooses an aligned dyadic interval from its
 own leaf. The mover walks the represented trajectory and retries a shorter
@@ -169,14 +170,25 @@ charge deposit uses only the first and last positions of each ion. Leaf
 occupation weights each piece by its duration divided by the macro duration,
 then by its exact residence fractions. The per-ion work telescopes through
 the intermediate kinetic endpoints and pairs with the same edge impulse
-used by the Hall equation.
+used by the Hall equation. Barotropic work pairs with this summed ion
+impulse. The adiabatic tracer uses the summed ion impulse minus the
+macro Ampère impulse, and both field and ion work enter its energy
+balance. With resistivity the ion mover uses the friction-corrected
+electric cochain while Faraday uses the full cochain. Joule heat enters
+the accepted reservoir once per macro interval. The existing source
+quadrature and diffusion stages retain their own clocks.
 
 The model snapshot groups consecutive entries in `paths` by
 `ion_substeps.counts` and gives each path's time interval in
 `ion_substeps.durations`. Initial and pending-remesh states carry one
-stationary zero-duration path per ion. Fixed schema 59 and remesh schema 60
-bind the cap and hierarchy cadence. Raw and archive restore replay the
-latest paths, intervals, current, density and work before publication.
+stationary zero-duration path per ion. A pending remesh also exposes
+`last_physical_ion_paths` and `last_physical_ion_substeps` on the original
+mesh if a physical step preceded it. Fixed schema 59 and remesh schema 60
+bind the ideal mode. Other compositions add 128 to their existing
+material or thermal schema. For example, barotropic local ions use
+165/166 and resistive adiabatic local ions without temperature
+conduction use 183/184. Raw and archive restore replay the latest paths,
+intervals, current, density, work and thermal update before publication.
 
 ## Electron number flux and work
 
@@ -628,7 +640,7 @@ configuration (`_ayhym_checkpoint_format` and `_ayhym_regrid_format`):
 
 | Configuration | Prescribed density | Path density | Pending regrid |
 |---|---|---|---|
-| Local ion intervals | — | 59 | 60 |
+| Ideal Hall with local ion intervals | — | 59 | 60 |
 | Adiabatic tracer with temperature conduction | — | 57 | 58 |
 | Resistive adiabatic tracer, with optional external heat | — | 55 | 56 |
 | Adiabatic tracer with external heat | — | 53 | 54 |
@@ -651,6 +663,10 @@ configuration (`_ayhym_checkpoint_format` and `_ayhym_regrid_format`):
 | Resistive, no reservoir | 4 | 5 | 6 |
 | Ideal Hall | 1 | 2 | 3 |
 
+For any other admitted path-density row, add 128 to the listed
+path-density and pending-regrid schemas when local ion intervals are
+enabled.
+
 ## Tests and open validation
 
 `test/test_adaptive_yee_heat_subcycling.jl` checks the substep policy
@@ -668,7 +684,9 @@ rounding check plus raw and archive continuation across a scheduled pulse and
 remesh. The resistive composition also needs independent magnetic-loss,
 ion-force and nodal Joule comparisons. The conductive closure needs
 independent pair, entropy and nodal-capacity oracles, plus refinement and
-checkpoint comparisons. The local ion mode needs interface accuracy and
-convergence, conservative residence, pending-remesh replay and whole-step
-cost checks. Tensor or limited adiabatic conduction, per-leaf field stepping,
-and device backends remain open.
+checkpoint comparisons. The local ion mode needs interface accuracy,
+convergence and whole-step cost checks. The composed modes also need
+independent residence and pressure-work balances, single-count Joule
+heating and bitwise replay across a remesh with an active heat schedule.
+Tensor or limited adiabatic conduction, per-leaf field stepping, and
+device backends remain open.

@@ -3,6 +3,9 @@ const _AYHYM_COMMON_PHASE_FIELDS =
     (:time, :step, :magnetic, :electric, :ions, :paths, :current, :receipt)
 const _AYHYM_CHECKPOINT_POLICY = :periodic_prescribed_density_latest_transition_v1
 const _AYHYM_PATH_CHECKPOINT_POLICY = :periodic_path_density_latest_transition_v1
+# Shift the existing material/thermal schema without changing either branch's
+# legacy layout. Schemas 59 and 60 remain the original ideal local-ion cases.
+const _AYHYM_LOCAL_ION_MATERIAL_SCHEMA_OFFSET = 128
 const _AYHYM_REGRID_CHECKPOINT_FIELDS =
     (_AYHYM_CHECKPOINT_FIELDS..., :origin, :meshes, :mesh_work, :last_regrid)
 const _AYHYM_REGRID_REPORT_FIELDS = (
@@ -27,7 +30,18 @@ function _ayhym_checkpoint_format(
     conduction::Union{Nothing,_AYHYMAdiabaticConduction} = nothing,
     ion_substeps = nothing,
 )
-    ion_substeps === nothing || return (59, :periodic_path_density_local_ion_intervals_v1)
+    if ion_substeps !== nothing
+        schema, policy = _ayhym_checkpoint_format(
+            operator, density, heating, diffusion, external_heat, electron_pressure;
+            adiabatic, conduction,
+        )
+        policy === _AYHYM_PATH_CHECKPOINT_POLICY &&
+            return (59, :periodic_path_density_local_ion_intervals_v1)
+        return (
+            schema + _AYHYM_LOCAL_ION_MATERIAL_SCHEMA_OFFSET,
+            :periodic_path_density_local_ion_material_intervals_v1,
+        )
+    end
     if adiabatic
         conduction === nothing || return (57, :periodic_adiabatic_tracer_conduction_v1)
         operator._resistivity === nothing || return (55, :periodic_adiabatic_tracer_joule_heat_v1)
@@ -125,7 +139,17 @@ function _ayhym_regrid_format(
     conduction::Union{Nothing,_AYHYMAdiabaticConduction} = nothing,
     ion_substeps = nothing,
 )
-    ion_substeps === nothing || return (60, :periodic_local_ion_intervals_completed_remesh_v1)
+    if ion_substeps !== nothing
+        schema, policy = _ayhym_regrid_format(
+            operator, heating, diffusion, external_heat, pressure; adiabatic, conduction,
+        )
+        policy === _AYHYM_REGRID_CHECKPOINT_POLICY &&
+            return (60, :periodic_local_ion_intervals_completed_remesh_v1)
+        return (
+            schema + _AYHYM_LOCAL_ION_MATERIAL_SCHEMA_OFFSET,
+            :periodic_local_ion_material_intervals_completed_remesh_v1,
+        )
+    end
     if adiabatic
         conduction === nothing ||
             return (58, :periodic_adiabatic_tracer_conduction_completed_remesh_v1)

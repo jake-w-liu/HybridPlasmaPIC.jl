@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Use the summed local ion trajectory current in adaptive Hall pressure,
+  resistive and thermal updates. Preserve the last accepted paths and
+  dyadic cadence through a pending regrid.
+
 - Pair cubic nodal charge with quadratic face currents in resident CUDA and
   Metal periodic Yee EM. Schema 3 binds PCS. Both Metal magnetic half
   steps now supply the periodic node count required by the field kernel.

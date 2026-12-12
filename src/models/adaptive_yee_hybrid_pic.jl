@@ -413,9 +413,11 @@ Use `electron_heat_sources` for a collection of independent sources with
 `power_density` and an optional `envelope` on each entry. Source deposits
 add where their base-cell profiles overlap. Supply either this collection
 or the single-source keywords.
-For ideal periodic Hall with `AdaptiveYeePathIonDensity` and no electron heat
-or pressure, `ion_substeps` caps the finest dyadic tick count per macro step.
-Each ion follows its opening level and retries on a finer crossing.
+For periodic Hall with `AdaptiveYeePathIonDensity`, `ion_substeps` caps the
+finest dyadic tick count per macro step. Each ion follows its opening level
+and retries on a finer crossing. Pressure and resistivity use the summed
+orbit current at the same field midpoint. Thermal sources or diffusion act
+on the accepted coupled interval.
 
 `electron_diffusivity` adds conservative thermal diffusion after Joule
 deposition. Supply a nonnegative scalar or one coefficient per Cartesian
@@ -1701,9 +1703,8 @@ function AdaptiveYeeHybridPIC(
     ion_cap = if ion_substeps === nothing
         nothing
     else
-        heat === nothing && pressure_input === nothing &&
-            density isa AdaptiveYeePathIonDensity && operator._resistivity === nothing ||
-            throw(ArgumentError("adaptive Yee local ions require ideal Hall path density without electron heat or pressure"))
+        density isa AdaptiveYeePathIonDensity ||
+            throw(ArgumentError("adaptive Yee local ions require path ion density"))
         cap = _require_positive_intlike("adaptive Yee ion_substeps", ion_substeps)
         _ayhy_local_ion_schedule(coupling, stored_dt, cap)
         cap
@@ -1994,6 +1995,14 @@ function adaptive_yee_hybrid_state(
                 electron_work_field,
             )
             pending = (; pending..., last_physical_electron_flow = flow)
+        end
+        local_ions = get(remesh.origin.phase, :ion_substeps, nothing)
+        if local_ions !== nothing && remesh.origin.phase.receipt !== nothing
+            pending = (;
+                pending...,
+                last_physical_ion_substeps = local_ions,
+                last_physical_ion_paths = remesh.origin.phase.paths,
+            )
         end
         ohmic = get(remesh.origin.phase, :ohmic, nothing)
         ohmic === nothing || (pending = (; pending..., last_physical_ohmic = ohmic))
