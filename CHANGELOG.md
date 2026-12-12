@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Advance grounded solid-torus particles on CUDA with fixed element ownership
+  rules, ordered charge assembly, a bounded P1 residual and cylindrical orbit
+  replay on generated or imported convex meshes.
+
 - Advance periodic kinetic slab gyrocentres on CUDA with physical ring TSC,
   neutral full-k polarization, synchronized field and energy diagnostics and
   latest RK4 step replay.

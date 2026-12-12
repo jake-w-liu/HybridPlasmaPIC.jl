@@ -208,6 +208,7 @@ include("models/sheared_periodic_hybrid_pic.jl")
 include("models/cuda_hybrid.jl")
 include("models/cuda_axial_open_hall.jl")
 include("models/cuda_electrostatic.jl")
+include("models/cuda_toroidal_solid_electrostatic.jl")
 include("models/cuda_yee_em.jl")
 include("models/cuda_adaptive_maxwell.jl")
 include("models/cuda_slab_gyrokinetic.jl")
@@ -430,6 +431,10 @@ export HybridStepper,
     cuda_electrostatic_stepper,
     cuda_electrostatic_host_snapshot,
     cuda_electrostatic_host_diagnostics,
+    CUDAToroidalSolidElectrostatic,
+    cuda_toroidal_solid_electrostatic_stepper,
+    cuda_toroidal_solid_electrostatic_host_snapshot,
+    cuda_toroidal_solid_electrostatic_host_diagnostics,
     CUDAYeeEMStepper,
     cuda_yee_em_stepper,
     cuda_yee_pec_em_stepper,
