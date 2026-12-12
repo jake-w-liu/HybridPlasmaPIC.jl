@@ -29,19 +29,40 @@ struct _OpenHallTensorDiffusionGeometry{G}
     data::G
 end
 
+function _open_hall_multidim_tensor_cap(work, spacing, volume, gamma, ::Type{T}) where {T}
+    limit = _open_hall_heat_limit(work.coefficient)
+    limit === nothing && return nothing
+    diagonal_lengths = map(eachindex(spacing)) do d
+        map(eachindex(spacing)) do e
+            d < e ? _scaled_positive_rational_root(T, spacing[d]^2 + spacing[e]^2, RoundUp) :
+            zero(_OpenHallQ)
+        end
+    end
+    inverse_area = map(work.faces) do face
+        _, _, d, e, _, measure = face
+        link_length = iszero(e) ? spacing[d] : diagonal_lengths[d][e]
+        return link_length / measure
+    end
+    return (; limit, inverse_area, pressure_per_energy = map(v -> gamma / v, volume))
+end
+
 function _open_hall_multidim_tensor_geometry(st, work, graph, density)
     Q = _exact_rational
     gamma = Q(st.model.closure.γ) - 1
     inverse_density = map(n -> inv(Q(n)), density)
     inverse_capacity = map((v, inv_n) -> gamma * inv_n / v, graph.volume, inverse_density)
+    spacing = map(Q, st.op.dx)
     data = (
         coefficients = _open_hall_aligned_coefficients(work.coefficient),
-        inverse_spacing = map(d -> inv(Q(d)), st.op.dx),
+        inverse_spacing = map(inv, spacing),
         resolved = map(>(1), st.op.n),
         inverse_density = inverse_density,
         inverse_capacity = inverse_capacity,
         volume = graph.volume,
         faces = work.faces,
+        tensor_cap = _open_hall_multidim_tensor_cap(
+            work, spacing, graph.volume, gamma, eltype(density),
+        ),
     )
     return _OpenHallTensorDiffusionGeometry(data)
 end
@@ -49,8 +70,8 @@ end
 function _open_hall_tensor_node(::Type{T}, pressure, B, i, data, ::Val{D}) where {T,D}
     z = zero(_OpenHallQ)
     if iszero(pressure)
-        axial = ntuple(_ -> z, Val(D))
-        return (; axial, cross = ntuple(_ -> axial, Val(D)))
+        cold = ntuple(_ -> z, Val(D))
+        return (axial = cold, cross = ntuple(_ -> cold, Val(D)))
     end
     temperature = _exact_rational(pressure) * data.inverse_density[i]
     tensor = _open_hall_aligned_tensor(T, temperature, B, i, data.coefficients)
@@ -104,5 +125,55 @@ function _open_hall_multidim_stage_diffusion(
         inverse_capacity = data.inverse_capacity,
         row_loss = map(*, total_conductance, data.inverse_capacity, data.volume),
         saturation = nothing,
+        tensor_cap = data.tensor_cap,
     )
+end
+
+function _open_hall_multidim_capped_tensor_diffuse!(
+    candidate, energy, temperature, diffusion, duration, ::Type{T},
+) where {T}
+    z = zero(_OpenHallQ)
+    cap = diffusion.tensor_cap
+    outgoing = fill(z, length(energy))
+    transfers = Vector{_OpenHallQ}(undef, length(diffusion.faces))
+    for e in eachindex(diffusion.faces)
+        face = diffusion.faces[e]
+        i, j = face[1], face[2]
+        heat = duration * diffusion.conductance[e] * (temperature[i] - temperature[j])
+        if !iszero(heat)
+            donor = heat > 0 ? i : j
+            outgoing[donor] += abs(heat) * cap.inverse_area[e]
+        end
+        transfers[e] = heat
+    end
+    remaining = fill(z, length(energy))
+    for i in eachindex(outgoing)
+        iszero(outgoing[i]) && continue
+        # Each contributing link has a strictly warmer donor. A cold node
+        # cannot have a positive outgoing budget or require a square root.
+        pressure = energy[i] * cap.pressure_per_energy[i]
+        theta = temperature[i]
+        pressure > 0 && theta > 0 ||
+            throw(ArgumentError("open Hall tensor heat requires a positive emitting donor"))
+        allowance = duration * _open_hall_heat_cap(T, cap.limit, pressure, theta)
+        remaining[i] = allowance
+        outgoing[i] = allowance / (allowance + outgoing[i])
+    end
+    # The outgoing workspace now contains the common donor factors.
+    for e in eachindex(transfers)
+        classical = transfers[e]
+        iszero(classical) && continue
+        face = diffusion.faces[e]
+        i, j = face[1], face[2]
+        donor = classical > 0 ? i : j
+        limited = classical * outgoing[donor]
+        remaining[donor] -= abs(limited) * cap.inverse_area[e]
+        remaining[donor] >= 0 && sign(limited) == sign(classical) &&
+            abs(limited) <= abs(classical) ||
+            throw(ArgumentError("open Hall limited tensor heat exceeds a signed donor budget"))
+        candidate[i] -= limited
+        candidate[j] += limited
+        transfers[e] = limited
+    end
+    return transfers
 end

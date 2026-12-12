@@ -632,8 +632,6 @@ function _open_hall_make_conduction(
     disabled && return nothing
     if donor_graph !== nothing
         if value isa NamedTuple
-            haskey(value, :alpha) &&
-                throw(ArgumentError("open Hall multidimensional tensor donor heat has no flux cap"))
             faces = _open_hall_multidim_tensor_faces(op, donor_graph)
             return _OpenHallMultidimTensorConduction(
                 value, faces, Ref{Union{Nothing,_OpenHallPlanarHeatHistory}}(nothing),
@@ -674,11 +672,19 @@ _open_hall_conductive_policy(work) =
     _open_hall_aligned_conduction(work) ? :insulated_spitzer_entropy_edges_v1 :
     _open_hall_directional_conduction(work) ? :insulated_diagonal_conductivity_edges_v1 :
     :insulated_orthogonal_edges_v1
-_open_hall_donor_saturation(::Union{Nothing,_OpenHallConduction,_OpenHallMultidimTensorConduction}) = nothing
+_open_hall_donor_saturation(::Union{Nothing,_OpenHallConduction}) = nothing
 _open_hall_donor_saturation(work::Union{_OpenHallPlanarConduction,_OpenHallMultidimConduction}) =
     work.saturation
-_open_hall_conductive_policy(::_OpenHallMultidimTensorConduction) =
-    :insulated_mixed_graph_monotone_tensor_ssp43_v1
+
+function _open_hall_donor_saturation(work::_OpenHallMultidimTensorConduction)
+    cfg = work.coefficient
+    haskey(cfg, :alpha) || return nothing
+    return (electron_mass = cfg.electron_mass, alpha = cfg.alpha)
+end
+
+_open_hall_conductive_policy(work::_OpenHallMultidimTensorConduction) =
+    _open_hall_donor_saturation(work) === nothing ? :insulated_mixed_graph_monotone_tensor_ssp43_v1 :
+    :insulated_mixed_graph_monotone_tensor_hot_donor_cap_ssp43_v1
 _open_hall_conductive_policy(work::_OpenHallMultidimConduction) =
     work.saturation === nothing ? :insulated_mixed_graph_scalar_ssp43_v1 :
     :insulated_mixed_graph_scalar_hot_donor_cap_ssp43_v1
@@ -815,7 +821,13 @@ function _open_hall_thermal_config(thermal)
         )
         saturation = _open_hall_donor_saturation(work)
         if saturation !== nothing
-            key = work isa _OpenHallPlanarConduction ? :planar_heat_flux_limit : :mixed_heat_flux_limit
+            key = if work isa _OpenHallPlanarConduction
+                :planar_heat_flux_limit
+            elseif work isa _OpenHallMultidimTensorConduction
+                :mixed_tensor_heat_flux_limit
+            else
+                :mixed_heat_flux_limit
+            end
             config = merge(config, NamedTuple{(key,)}((saturation,)))
         end
     end
@@ -2142,7 +2154,8 @@ advances cold pressure and magnetic induction in the same projected SSP stages.
 A constant scalar conductivity exchanges heat conservatively through the graph faces.
 The same scalar hot-donor cap applies independently to each internal face.
 A field-aligned tensor can use positive axial and diagonal exchanges when its
-mesh-scaled tensor satisfies the donor stage bound.
+mesh-scaled tensor satisfies the donor stage bound. Its optional cap limits
+the total outgoing flux magnitude per hot node across all of its links.
 Finite-capacity Robin baths can join the same SSP stages to
 exchange exact heat with either planar end node. The accepted pressure
 enters the ion kick and completed Ohm field.

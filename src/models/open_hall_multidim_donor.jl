@@ -90,11 +90,17 @@ function _open_hall_multidim_diffusion(st, graph, density)
         inverse_capacity = inverse_capacity,
         row_loss = row_loss,
         saturation = saturation,
+        tensor_cap = nothing,
     )
 end
 
 function _open_hall_multidim_diffuse!(candidate, energy, diffusion, duration, ::Type{T}) where {T}
     temperature = map(*, energy, diffusion.inverse_capacity)
+    if diffusion.tensor_cap !== nothing
+        return _open_hall_multidim_capped_tensor_diffuse!(
+            candidate, energy, temperature, diffusion, duration, T,
+        )
+    end
     transfers = Vector{_OpenHallQ}(undef, length(diffusion.faces))
     saturation = diffusion.saturation
     flux_caps = saturation === nothing ? nothing : zeros(_OpenHallQ, length(energy))

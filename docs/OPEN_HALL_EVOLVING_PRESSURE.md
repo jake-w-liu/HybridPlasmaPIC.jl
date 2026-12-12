@@ -27,7 +27,7 @@ Thermal keywords of the constructor:
 | `pe` | Initial pressure array. Fill `model.fields.pe` before `init!` to set it directly |
 | `electron_inflow_pressure` | `(left, right)` inlet pressures |
 | `electron_pressure_transport` | `nothing` for positive-pressure RK4, `:planar_donor` for singleton transverse axes, or `:multidimensional_donor` for nonnegative pressure on a resolved mixed grid |
-| `electron_conductivity` | Interior conduction. Both donor policies accept scalar Fourier conductivity with an optional hot-donor cap. The multidimensional donor accepts an uncapped tensor in its positive stencil range. The centered policy also accepts fixed-axis tuples |
+| `electron_conductivity` | Interior conduction. Both donor policies accept scalar Fourier conductivity with an optional hot-donor cap. The multidimensional donor accepts a field-aligned tensor and an optional shared donor cap in its positive stencil range. The centered policy also accepts fixed-axis tuples |
 | `electron_thermal_bath` | `(left, right)` face heat policy ([Boundary heat](#boundary-heat)) |
 | `electron_temperature_relaxation` | Volumetric thermostat `(rate=ν, temperature=Θref)` |
 | `pressure_rtol`, `pressure_atol` | Controller tolerances; defaults `sqrt(eps(T))` and `0` |
@@ -302,7 +302,7 @@ schema. Boundary and volumetric heat use their dedicated policies.
 
 ### Field-aligned diffusion in the positive stencil range
 
-The multidimensional donor also accepts the uncapped
+The multidimensional donor also accepts the
 `(parallel, perpendicular, reference_temperature, magnetic_scale)` form.
 Each leg evaluates the existing regularized, temperature-scaled
 conductivity tensor `K(T,B)` using its represented pressure and projected
@@ -333,8 +333,33 @@ first, then diagonal edges by increasing axis pair, sign `(-1,+1)` and
 column-major node order. Raw and archive replay rebuild the stage tensors
 and latest accepted exchanges from the opening pressure, density and
 magnetic field. This form admits zero temperature without an entropy
-rate based on its reciprocal. Tensor saturation requires a separate
-positive flux law.
+rate based on its reciprocal.
+
+### Shared hot-donor cap for the tensor
+
+Add finite positive `electron_mass` and `alpha` to the tensor configuration
+to cap the combined outgoing link flux from each node. A link uses an
+effective area `A=V/ℓ`, where `V` is the same link volume used in its
+conductance. The length `ℓ` is the axial spacing or the Euclidean length
+of a diagonal. Use the physical link length across the periodic seam.
+The implementation uses the exact axial length and an upward-rounded
+diagonal length so the represented inverse area safely bounds `1/A`.
+
+For a leg of duration `δ`, sum `S=Σ_out |Q_cl|/A` at the donor, using
+the represented inverse areas. Here `Q_cl` is the signed classical energy
+through a link. All outgoing links share the factor `C/(C+S)`, where
+`C=δ α p sqrt(T/mₑ)` uses the donor's stage pressure and temperature
+and the existing downward-rounded root. The sum of limited outgoing
+flux magnitudes is less than the free-streaming cap whenever it is
+nonzero. It also bounds the magnitude of their vector sum without
+relying on cancellation. Incoming heat keeps its donor's own factor.
+
+Zero transfers require no square root. A nonzero transfer selects a
+strictly warmer donor, so a cold node can receive heat and contributes
+no outgoing budget. Each limited energy keeps the classical sign,
+reduces its magnitude, and is debited and credited exactly. The joint
+classical row bound still applies. Restart binds the cap parameters and
+rechecks each stage's signed budget and directional heat receipts.
 
 ## Thermal ledger and restart
 
@@ -375,6 +400,7 @@ The first matching schema in the table applies.
 | Multidimensional adiabatic donor pressure | 514 | 521 |
 | Multidimensional donor pressure with scalar diffusion | 515 | 522 |
 | Multidimensional donor pressure with positive-stencil tensor diffusion | 1539 | 1546 |
+| Multidimensional donor pressure with capped positive-stencil tensor diffusion | 1795 | 1802 |
 | Finite-capacity Robin face | 21 | 22 |
 | Saturated field-aligned conduction | 19 | 20 |
 | Relaxing Robin face | 17 | 18 |
@@ -387,8 +413,8 @@ The first matching schema in the table applies.
 | Evolving pressure, no conduction or face heat | 2 | 9 |
 | Isothermal | 1 | 8 |
 
-Active donor hot-donor saturation adds 256 to the selected payload
-schema and binds its represented mass and `α`. Restore recomputes the
+An active donor heat cap adds 256 to the selected payload schema and binds
+its represented mass and `α`. Restore recomputes the
 cap throughout the latest accepted pressure subdivision and checks both
 directions of heat transfer. On the planar grid with insulated faces,
 zero conductivity selects the applicable adiabatic donor schema.
@@ -635,5 +661,6 @@ The capped policy needs separate warm-to-cold, equal-temperature and
 cap-dominated comparisons. The multidimensional donor needs resolved-axis
 work pairing, two-cell periodic, warm/cold transport, restart and rollback
 qualification. The tensor path also needs diagonal-dominance, oblique-link,
-cold transfer, and oriented checkpoint comparisons. Tensor flux caps and
-sheath laws remain open.
+cold transfer, and oriented checkpoint comparisons. The shared tensor
+cap also needs diagonal-area and simultaneous-outflow comparisons.
+Sheath laws remain open.

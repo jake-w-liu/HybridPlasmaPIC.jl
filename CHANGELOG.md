@@ -12,6 +12,9 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Bound total outgoing tensor heat flux across axial and diagonal links
+  with one free-streaming allowance for each hot donor.
+
 - Conduct heat across cold Open Hall fronts using axial and diagonal links
   for mesh-scaled diagonally dominant field-aligned tensors.
 
