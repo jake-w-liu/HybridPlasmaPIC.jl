@@ -190,6 +190,7 @@ include("fields/cartesian_composite_poisson.jl")
 include("models/adaptive_composite_electrostatic.jl")
 include("meshes/cartesian_composite_adaptation.jl")
 include("models/yee_electromagnetic_pic.jl")
+include("models/material_yee_pic.jl")
 include("models/yee_impact_longitudinal_pic.jl")
 include("models/yee_absorbing_longitudinal_pic.jl")
 include("models/hall_mhd.jl")
@@ -277,6 +278,7 @@ include("io/adaptive_maxwell_sourced_checkpoint.jl")
 include("io/adaptive_yee_hybrid_checkpoint.jl")
 include("io/adaptive_yee_hybrid_archive.jl")
 include("io/adaptive_yee_empic_checkpoint.jl")
+include("io/material_yee_checkpoint.jl")
 include("io/yee_conductive_layer_checkpoint.jl")
 include("io/yee_pml_checkpoint.jl")
 include("io/empic_collection_checkpoint.jl")
@@ -689,6 +691,7 @@ export AdaptiveYeeHallInduction, adaptive_yee_hall_induction, adaptive_yee_hall_
 export AdaptiveYeePathIonDensity, adaptive_yee_hybrid_step
 export AdaptiveYeeHybridPIC, adaptive_yee_hybrid_state
 export AdaptiveYeeEMPIC, adaptive_yee_particles
+export MaterialYeePIC, material_yee_snapshot, material_yee_diagnostics
 export YeeColdElectronFluid, yee_cold_electron_diagnostics, yee_fluid_ions
 export yee_electron_pressure_tensor
 export QuasineutralInertialHybrid, quasineutral_inertial_state, quasineutral_inertial_diagnostics

@@ -222,6 +222,7 @@ function _archive_run(
         AdaptiveMaxwellSourced,
         AdaptiveYeeHybridPIC,
         AdaptiveYeeEMPIC,
+        MaterialYeePIC,
         YeeColdElectronFluid,
         QuasineutralInertialHybrid,
         YeeConductiveLayer,

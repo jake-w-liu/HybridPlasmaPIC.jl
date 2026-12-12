@@ -160,10 +160,16 @@ function _aep_mixed_wall_velocity(
     point,
     incoming,
 ) where {T}
-    walls = model.wall_laws::_AdaptiveYeeMixedWalls
     topology = model.coupling.topology
     touching =
         _aep_touching_pec_faces(point, map(_exact_rational, topology.L), topology.periodic_axes)
+    return _yee_mixed_departure(T, model, ps, p, step, population, ordinal, sides, touching, incoming)
+end
+
+function _yee_mixed_departure(
+    ::Type{T}, model, ps, p, step, population, ordinal, sides, touching, incoming, slot = p,
+) where {T}
+    walls = model.wall_laws::_AdaptiveYeeMixedWalls
     faces = ntuple(d -> _aep_mixed_face(walls, d, sides[d]), 3)
     barriers = _aep_mixed_barriers(faces, ps, incoming)
     diffuse = count(!isnothing, barriers)
@@ -174,7 +180,7 @@ function _aep_mixed_wall_velocity(
             return _aep_mixed_passive_velocity(faces[d], sides[d], incoming[d])
         end
     else
-        rng = _aep_wall_rng(model, ps, p, step, population, ordinal)
+        rng = _aep_wall_rng(model, ps, p, step, population, ordinal, slot)
         mass = _exact_rational(ps.m)
         ntuple(Val(3)) do d
             face = faces[d]

@@ -1765,10 +1765,10 @@ function _aep_validate_capture_events(model, events, particles, step, dt, later,
     return nothing
 end
 
-function _aep_wall_rng(model, ps, p, step, population, ordinal)
+function _aep_wall_rng(model, ps, p, step, population, ordinal, slot = p)
     # Namespace these keys separately from rank, collision and reservoir draws.
     seed = _combine_seed(model.wall_seed::UInt64, 0x6165705f74686572)
-    for key in (UInt64(step), UInt64(population), UInt64(p), ps.id[p], UInt64(ordinal))
+    for key in (UInt64(step), UInt64(population), UInt64(slot), ps.id[p], UInt64(ordinal))
         seed = _combine_seed(seed, key)
     end
     return Random.Xoshiro(seed)

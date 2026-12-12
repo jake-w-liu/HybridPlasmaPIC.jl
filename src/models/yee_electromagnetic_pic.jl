@@ -2530,8 +2530,12 @@ end
 function _ye_relativistic_kick(st, fields, x, v::NTuple{3,T}, factor, half) where {T}
     iszero(factor) && return v
     E, B = _ye_gather(fields, x, st.g, st.shape)
+    return _ye_relativistic_kick_fields(v, E, B, factor, half, st.c)
+end
+
+function _ye_relativistic_kick_fields(v::NTuple{3,T}, E, B, factor, half, c) where {T}
     all(iszero, E) && all(iszero, B) && return v
-    gap = _exact_lorentz_gap(v..., st.c)
+    gap = _exact_lorentz_gap(v..., c)
     wide = _kinematics_bigfloat() do
         gamma = inv(sqrt(BigFloat(gap)))
         momentum = map(value -> gamma * BigFloat(value), v)
@@ -2541,12 +2545,12 @@ function _ye_relativistic_kick(st, fields, x, v::NTuple{3,T}, factor, half) wher
             field...,
             BigFloat(factor),
             BigFloat(half),
-            BigFloat(st.c)^2,
+            BigFloat(c)^2,
         )
         return out
     end
     out = map(value -> _kinematics_round(T, value), wide)
-    all(isfinite, out) && _subluminal_velocity_exact(out, st.c) ||
+    all(isfinite, out) && _subluminal_velocity_exact(out, c) ||
         throw(ArgumentError("relativistic bounded Yee kick must round to finite |v| < c"))
     return out
 end

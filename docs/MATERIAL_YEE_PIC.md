@@ -1,0 +1,118 @@
+# Material Yee PIC in two and three dimensions
+
+`MaterialYeePIC` couples a Cartesian conducting box to mobile particles,
+fixed nodal charge, finite face injection and collecting or returning walls.
+The grid and each particle population use the same Float32 or Float64
+precision. Velocities have three physical components in either dimension,
+including with `relativistic=true`. The model owns copies of its inputs.
+
+```julia
+using HybridPlasmaPIC
+
+g = YeeGrid((16, 16), (1.0, 1.0))
+ions = ParticleSet{2,Float64}(1)
+ions.x[1][1], ions.x[2][1] = 0.96, 0.3
+ions.v[1][1] = 0.45
+ions.weight[1] = 0.01
+birth = (step=2, population=1, axis=1, side=-1, position=(0.0, 0.5),
+         velocity=(0.2, 0.0, 0.1), weight=0.01, id=UInt64(2), tag=UInt32(1))
+walls = ((:specular, :capture),
+         ((law=:restitution, coefficient=0.75), :specular))
+model = MaterialYeePIC(g, ions; dt=0.01, wall_laws=walls, births=[birth])
+step!(model; substeps=12)
+budget = material_yee_diagnostics(model)
+state = material_yee_snapshot(model)
+save_checkpoint("box.chk", model)
+```
+
+## Geometry and field update
+
+Each axis must be PEC and exactly tiled by the represented spacing.
+Use a positive fixed interval below `maxwell_cfl(model)` and light speed
+`c` (default one). Units have ε₀ = 1 and μ₀ = 1/c². The 2D problem uses
+unit depth. The optional `fixed_charge` stores extensive signed charges at
+all nodes, including wall nodes. Omit `fields` for zero magnetic field and
+a longitudinal Gauss seed. This seed integrates each interior x line and
+sets its mean field to zero. It need not be curl free. Supplied `YeeFields`
+must obey the bulk Gauss, magnetic divergence and homogeneous PEC conditions.
+
+A fine step applies scheduled births, an opening Boris half kick, drift,
+the magnetic–electric–magnetic Yee step and a closing Boris half kick on
+survivors. Each piece uses tensor Whitney interpolation. The cell at an
+internal knot is the one on its positive side. The drift splits at every
+intersected cell plane and physical contact. Tied crossings advance together.
+The final represented position enters the last piece before deposition.
+An unresolved interior point rounding onto a wall rejects the proposal.
+
+For each current edge the deposit is the signed charge times the displacement
+along the edge times the average of the transverse linear weights. Simpson
+integration is exact for these products along each affine piece. The 2D
+out-of-plane component uses the actual piece duration times the third
+velocity. The snapshot reports this extensive impulse before projection.
+Every fine step checks the exact nodal identity
+
+```text
+Δ(live + fixed + transferred surface charge) + div(extensive impulse) = 0
+```
+
+The discrete divergence divides edge differences by the corresponding
+spacing. At walls the exterior edge is absent. Ampère divides the impulse
+by cell volume and constrains tangential E. The reported induced charge is
+the remaining signed PEC flux after subtracting nodal and transferred
+charge. It represents the conductor response separately from collection.
+The diagnostic gives field and particle energy changes, midpoint current
+work, material gain, both work defects and field constraint residuals.
+This explicit coupling does not impose an exact energy invariant.
+
+## Material and source data
+
+`wall_laws` has one lower/upper pair per axis and defaults to specular.
+
+- `:specular` reverses incident normals. `:capture` removes the marker.
+- `(law=:restitution, coefficient=r)` scales the reflected normal by
+  `0 ≤ r ≤ 1`. Nonrelativistic motion also admits `tangential=s` in that
+  range. Simultaneous rough contacts share the midpoint slip law used by
+  [adaptive Yee](ADAPTIVE_YEE_EMPIC.md).
+- `(law=:thermal, temperature=(Tx,Ty,Tz))` requires positive temperatures
+  in energy units and a model `wall_seed`. The draw key includes the fine
+  step, species, stable ID and contact ordinal. In relativistic mode the
+  three temperatures must agree. The first incident thermal axis supplies
+  a flux-weighted Maxwell–Jüttner draw conditioned on all touching normals
+  being inward. Passive relativistic restitution contracts the proper
+  normals before one conversion back to velocity.
+- Nonrelativistic `(law=:sheath, temperature=(Tx,Ty,Tz), wall_potential=V)`
+  and `(law=:sheath_capture, wall_potential=V)` admit diffuse return or
+  capture only for `m v_n²/2 > q V`. Otherwise the normal reflects.
+
+Collection takes precedence over return. A tied collection has one
+transfer and splits its extensive totals equally among collecting faces.
+A simultaneous return records a joint wall reaction split equally among
+participating faces as a reporting convention. The event includes its
+point, fine step, elapsed time, incident and outgoing velocities and signed
+wall receipts. Positive wall energy denotes a gain by the material.
+Relativistic energy and momentum use a scaled Float64 Lorentz factor.
+The budgets `max_segments` and `max_contacts` apply per marker per fine
+step. Exhaustion rejects the entire call, including all earlier substeps.
+
+Each birth row in the example consumes one item in a finite stock. Order
+rows by nondecreasing fine step, starting at 1. Positions lie strictly
+inside the emitting face, with inward velocity. Use Int step, population
+and axis, signed side ±1, grid-precision positions, velocities and positive
+weights, UInt64 IDs unique per population including retired rows, and
+UInt32 tags. Birth charge, momentum and kinetic energy leave the wall.
+An emitted marker participates in the entire step and may be captured
+again. Stable compaction preserves survivor order.
+
+## Restart and qualification
+
+`save_checkpoint` / `load_checkpoint!` and `archive_run` / `load_archive!`
+use schema 1. Construct the target with matching original inventory, grid,
+fixed source, schedules, material data and budgets. The reader validates
+the clock, issued prefix, surviving rows, nodal and wall charge, then replays
+the latest grouped call including every fine contact before publication.
+Only synchronized states can be saved. Thermal replay needs compatible RNG
+and transcendental arithmetic.
+
+Source review covers the paths above. Independent continuity, grouped
+corner events, cold and relativistic limits, work and refinement, late
+failure, split-run and performance measurements remain due.

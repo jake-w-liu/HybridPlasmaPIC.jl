@@ -12,6 +12,11 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Advance Cartesian D2/3 material Yee PIC with repeated and simultaneous
+  contacts, mixed collection and thermal or sheath return, finite scheduled
+  emitters and optional relativistic motion. Check wall-inclusive continuity
+  at each fine step and replay the latest grouped call on restart.
+
 - Ionize finite cold neutrals in resident Metal electrostatics using
   optical lifetimes, paired growth, recoil diagnostics and checkpoint replay.
 
