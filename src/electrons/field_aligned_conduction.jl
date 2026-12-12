@@ -9,7 +9,11 @@ end
 
 function _FieldAlignedConductionWorkspace{D}(norm2, gradient) where {D}
     return _FieldAlignedConductionWorkspace{D}(
-        norm2, gradient, similar(norm2), similar(norm2), similar(norm2),
+        norm2,
+        gradient,
+        similar(norm2),
+        similar(norm2),
+        similar(norm2),
     )
 end
 
@@ -174,8 +178,8 @@ function _field_aligned_conduction!(
     for d = 1:D
         if anisotropic
             for I in eachindex(flux)
-                flux[I] = perpendicular * w.gradient[d][I] +
-                          _exact_rational(B[d][I]) * w.projection[I]
+                flux[I] =
+                    perpendicular * w.gradient[d][I] + _exact_rational(B[d][I]) * w.projection[I]
             end
             _field_aligned_channel!(channel, flux, d, false, g)
             for I in eachindex(exact, channel)
@@ -186,7 +190,8 @@ function _field_aligned_conduction!(
             _field_aligned_channel!(channel, quotient, d, true, g)
             for I in eachindex(flux, channel)
                 diagonal =
-                    anisotropic ? _field_aligned_diagonal(B, w.norm2, I, d, perpendicular, difference) :
+                    anisotropic ?
+                    _field_aligned_diagonal(B, w.norm2, I, d, perpendicular, difference) :
                     perpendicular
                 budget && (dissipation += diagonal * channel[I]^2)
                 anisotropic && (flux[I] = diagonal * channel[I])

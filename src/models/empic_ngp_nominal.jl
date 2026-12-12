@@ -138,7 +138,8 @@ function _empic1d_ngp_nominal_prepare(
         calendar === nothing && iszero(source) ? _empic1d_ngp_nominal_seed(length(mobile)) :
         calendar
     _empic1d_ngp_nominal_validate(T, seed, nominal, mobile, source, minimum; pending)
-    return (last = copy(seed.last), next = copy(seed.next)), _EMPIC1DNGPNominalDecision{T}[]
+    checked = seed::_EMPIC1DNGPNominalCalendar
+    return (last = copy(checked.last), next = copy(checked.next)), _EMPIC1DNGPNominalDecision{T}[]
 end
 
 function _empic1d_ngp_nominal_pending(::Type{T}, pending, decisions) where {T}
