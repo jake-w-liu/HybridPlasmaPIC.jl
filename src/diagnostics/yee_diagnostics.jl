@@ -783,7 +783,10 @@ function yee_electromagnetic_diagnostics(st::YeeElectromagneticPIC{T}, particles
                 return _exact_rational(law.drift[1]) * impulse[2] +
                        _exact_rational(law.drift[2]) * impulse[3]
             end
-            wall = merge(wall, (wall_work = work, wall_frame_heat = map(-, wall.wall_energy_transfer, work)))
+            wall = merge(
+                wall,
+                (wall_work = work, wall_frame_heat = map(-, wall.wall_energy_transfer, work)),
+            )
         end
         if wall !== nothing && _ye_sheath_mixed(st)
             laws = _ye_mixed_reflection(st).laws

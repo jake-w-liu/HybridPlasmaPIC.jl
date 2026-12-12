@@ -13,6 +13,15 @@ _ye_reflected_normal(normal, coefficients::NTuple{2,_YeeLayerQ}, face) =
 @inline _ye_mixed_plate_lane(seed::UInt64, lane::Int) =
     Random.Xoshiro(_combine_seed(seed, UInt64(lane)))
 
+# Derive the immutable seed before the tangential draw closure is built.
+@inline function _ye_mixed_plate_seed(wall_seed::UInt64, keys)
+    seed = _combine_seed(wall_seed, 0x7965655f77616c6c)
+    for key in keys
+        seed = _combine_seed(seed, UInt64(key))
+    end
+    return seed
+end
+
 # A zero-thickness, prescribed electrostatic sheath. The represented edge
 # velocity and the bare particle mass decide access, even for a zero-weight
 # tracer. A turning point at the material (zero crossing flux) reflects.
@@ -67,11 +76,8 @@ function _ye_mixed_plate_departure(
     end
     wall_seed = mixed.seed
     wall_seed isa UInt64 || throw(ArgumentError("diffuse electromagnetic plate is missing a seed"))
-    seed = _combine_seed(wall_seed, 0x7965655f77616c6c)
     keys = (step, marker.population, marker.slot, marker.id, ordinal, face)
-    for key in keys
-        seed = _combine_seed(seed, UInt64(key))
-    end
+    seed = _ye_mixed_plate_seed(wall_seed, keys)
     temperature = map(Q, law.temperature)
     u = _ye_thermal_open_uniform(_ye_mixed_plate_lane(seed, 1))
     speed = _ye_sheath_normal(T, u, temperature[1], mass, barrier)
@@ -79,7 +85,11 @@ function _ye_mixed_plate_departure(
     outgoing = ntuple(Val(2)) do d
         lane = d + 1
         centered = _ye_thermal_tangent(
-            T, _ye_mixed_plate_lane(seed, lane), temperature[lane], mass, "thermal wall",
+            T,
+            _ye_mixed_plate_lane(seed, lane),
+            temperature[lane],
+            mass,
+            "thermal wall",
         )
         return _ye_thermal_drifted_tangent(T, centered, drift[d], "thermal wall")
     end

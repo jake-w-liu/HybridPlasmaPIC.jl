@@ -532,12 +532,14 @@ function _ye_mixed_plate_law(law, ::Type{T}) where {T}
             (law = :thermal, temperature = temperature)
         end
         haskey(law, :drift) || return stored
-        law.drift isa NTuple{2,Real} && all(isfinite, law.drift) ||
-            throw(ArgumentError("electromagnetic thermal plate drift requires finite y and z velocities"))
+        law.drift isa NTuple{2,Real} && all(isfinite, law.drift) || throw(
+            ArgumentError("electromagnetic thermal plate drift requires finite y and z velocities"),
+        )
         drift = map(law.drift) do value
             speed = _require_finite_real("electromagnetic thermal plate drift", value, T)
-            iszero(value) == iszero(speed) ||
-                throw(ArgumentError("electromagnetic thermal plate drift must survive grid conversion"))
+            iszero(value) == iszero(speed) || throw(
+                ArgumentError("electromagnetic thermal plate drift must survive grid conversion"),
+            )
             return speed
         end
         return all(iszero, drift) ? stored : merge(stored, (; drift))
