@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Construct rotating electrostatic equilibria on generated or imported solid
+  tori. Damped Newton iterations use a matrix-free P1 Jacobian and measure
+  the final residual against the actual multispecies particle load.
+
 - Solve the longitudinal periodic midpoint Vlasov–Ampère equations on CUDA.
   The D1 solver pairs orbit-averaged TSC deposition with its face gather and
   replays the latest coupled interval on restart.

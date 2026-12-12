@@ -24,6 +24,44 @@ zero on the magnetic axis for every toroidal turn. `to_cartesian` converts
 this chart to a physical point. Chart points from the exact rational
 topology can be passed directly to the scalar gather.
 
+## Rotating thermal equilibrium
+
+The following initial condition solves for a grounded potential and
+loads two kinetic populations on either mesh type.
+
+```julia
+laws = [(q=1, m=1, temperature=0.3, reference_density=1, angular_velocity=0.1),
+        (q=-1, m=0.1, temperature=0.2, reference_density=1, angular_velocity=0)]
+seed = toroidal_solid_rotating_equilibrium(mesh, laws; toroidal_samples=2)
+model = ToroidalSolidElectrostaticPIC(mesh, seed.species; particle_boundary=:specular)
+init!(model)
+```
+
+The target distribution depends on energy and axial angular momentum
+through `exp(-(H-ΩLz)/T)`. Its mean velocity is ΩR in the toroidal direction.
+Each population has its own charge, mass, temperature in energy units,
+rotation and reference number density at R₀ and zero potential. The
+density multiplier is `exp((mΩ²(R²-R₀²)/2-qφ)/T)`. The meridian rule uses
+one physical volume centroid per triangle. Each toroidal sample at that
+point carries 27 Cartesian markers from the three-node Gauss–Hermite
+rule along each local cylindrical direction.
+
+A damped Newton iteration solves for the free P1 potential. Its
+matrix-free conjugate-gradient correction includes each population's
+charge response. Every accepted correction reduces the squared norm
+of the free residual with **rounded** marker weights. The final check
+redeposits the returned particles. Inspect `seed.field.residual`,
+`seed.field.tolerance`, `seed.iterations` and `seed.potential`.
+Use `atol` to control near-neutral cancellation, and specify the same
+permittivity and field tolerances on the PIC owner. Initialization there
+solves again from the particles.
+
+The initializer rejects unresolved thermal offsets, nonpositive stored
+weights, exponents outside ±2048 and stalled or unconverged solves.
+The equilibrium assumes stationary elastic walls. The quadrature, finite
+mesh and time step introduce errors in a dynamic run. Moment convergence
+and long-time force balance await qualification.
+
 ## Import a meridian mesh
 
 Pass physical `(R,Z)` vertex pairs and one-based triangle triples. The

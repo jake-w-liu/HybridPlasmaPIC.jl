@@ -229,6 +229,7 @@ include("meshes/toroidal_solid_mesh.jl")
 include("meshes/toroidal_solid_import.jl")
 include("coupling/toroidal_solid_particles.jl")
 include("fields/toroidal_solid_poisson.jl")
+include("initial_conditions/toroidal_solid_rotating.jl")
 include("models/toroidal_solid_electrostatic.jl")
 include("models/toroidal_solid_hall.jl")
 include("models/toroidal_solid_hybrid_pic.jl")
@@ -512,7 +513,8 @@ export toroidal_annulus_contact, toroidal_annulus_specular_contact, toroidal_ann
 export ToroidalAnnulusMaterialPhase,
     toroidal_annulus_material_phase, toroidal_annulus_material_stencil
 export ToroidalSolidGrid, toroidal_solid_topology, toroidal_solid_poisson!,
-    toroidal_solid_charge, toroidal_solid_gather, load_toroidal_solid_cold!
+    toroidal_solid_charge, toroidal_solid_gather, load_toroidal_solid_cold!,
+    toroidal_solid_rotating_equilibrium
 export ToroidalSolidElectrostaticPIC, toroidal_solid_diagnostics
 export ToroidalSolidHall, toroidal_solid_hall_fields
 export ToroidalSolidHybridPIC, toroidal_solid_hybrid_snapshot
