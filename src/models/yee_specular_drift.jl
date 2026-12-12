@@ -751,6 +751,13 @@ function _ye_relativistic_contact_balance(
     )
 end
 
+function _ye_drift_opening(time::T, fields, species) where {T}
+    opening = YeeFields{1,T}(map(copy, fields.E), map(copy, fields.B))
+    positions = Vector{T}[collect(ps.x[1]) for ps in species]
+    velocities = NTuple{3,Vector{T}}[map(collect, ps.v) for ps in species]
+    return (; time, fields = opening, positions, velocities)
+end
+
 function _ye_specular_snapshot(
     ::_YeeEMReflectingWall{C,R},
     time::T,
@@ -767,9 +774,8 @@ function _ye_specular_snapshot(
     },
     c::T,
 ) where {C,R,T}
-    opening = YeeFields{1,T}(map(copy, fields.E), map(copy, fields.B))
-    positions = Vector{T}[collect(ps.x[1]) for ps in species]
-    velocities = NTuple{3,Vector{T}}[map(collect, ps.v) for ps in species]
+    state = _ye_drift_opening(time, fields, species)
+    opening, positions, velocities = state.fields, state.positions, state.velocities
     receipt = if contacts isa Vector{_YeeEMSpecularContact}
         _YeeEMSpecularReceipt{T}(time, opening, positions, velocities, contacts)
     elseif contacts isa Vector{_YeeEMRelativisticSpecularContact}

@@ -12,6 +12,9 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Allow strict event-free relativistic Yee trajectories inside a transverse
+  conductive layer. Schema 28 retains the undamped opening for step replay.
+
 - Compose relativistic Yee specular, proper-normal restitution and thermal
   contacts with transverse damping. Replay both damping halves, trajectory
   current, wall transfer and source work on restore.

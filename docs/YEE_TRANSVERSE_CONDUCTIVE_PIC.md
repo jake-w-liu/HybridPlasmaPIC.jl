@@ -78,8 +78,11 @@ the stationary wall frame. The seeded thermal law samples the stationary
 Maxwell–Jüttner outgoing flux. The wall diagnostic keeps signed momentum,
 ideal heat, and signed velocity-rounding work where the law admits energy
 exchange. Its represented transfer is distinct from the nonnegative
-energy removed by the two layer halves. Event-free relativistic drift uses
-the unlayered policy.
+energy removed by the two layer halves. For event-free relativistic drift use
+`relativistic=true, particle_boundary=:reject`. The opening kick uses
+the first damped field. Both the exact and represented drift endpoints
+must stay strictly between the plates. A rejected step leaves the
+opening state and the accepted loss and work history intact.
 
 ## Exact field ledger
 
@@ -119,9 +122,14 @@ capture can use one alternate field buffer for successive live segments.
 The rate factors are shared by both half-steps and reused for the same timestep.
 
 The model's checkpoint tag stays `:yee_electromagnetic_pic`. Active layers
-in the event-free model require schema 3, which records the profile, destination
+in the classical event-free model require schema 3, which records the profile, destination
 precision rates and exact ledgers. Event-free states with both faces disabled
-use schema 2. Terminal capture uses schema 4, single drift capture uses
+use schema 2. Relativistic event-free states use schema 19 without a
+layer and 28 with an active layer. Schema 28 replays the latest drift
+from the undamped opening fields, positions and velocities. Restore
+checks the three currents, two field damping halves, both Boris kicks,
+closing fields and particles, source work and energy histories.
+Terminal capture uses schema 4, single drift capture uses
 schema 5, and grouped drift capture uses schema 6. Prescribed opening inflow uses
 schema 7, and scheduled inflow with prescribed launch velocities uses schema 18.
 Each can run with or without the layer. Classical stationary reflecting

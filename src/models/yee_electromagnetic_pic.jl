@@ -10,6 +10,13 @@ end
 
 const _YeeEMDamping = NTuple{2,Vector{_YeeLayerQ}}
 
+const _YeeEMDriftOpening{T} = @NamedTuple{
+    time::T,
+    fields::YeeFields{1,T},
+    positions::Vector{Vector{T}},
+    velocities::Vector{NTuple{3,Vector{T}}},
+}
+
 struct _YeeEMLayer{T}
     cells::NTuple{1,NTuple{2,Int}}
     peak_rate::NTuple{1,NTuple{2,T}}
@@ -17,6 +24,7 @@ struct _YeeEMLayer{T}
     before::YeeFields{1,T}
     damping::Base.RefValue{Union{Nothing,Tuple{T,_YeeEMDamping}}}
     ledger::Base.RefValue{_YeeEMLayerLedger}
+    free_opening::Base.RefValue{Union{Nothing,_YeeEMDriftOpening{T}}}
 end
 
 function _ye_empty_layer_ledger(energy)
@@ -41,6 +49,7 @@ function _ye_make_layer(g::YeeGrid{1,T}, options) where {T}
         YeeFields(g),
         Ref{Union{Nothing,Tuple{T,_YeeEMDamping}}}(nothing),
         Ref(_ye_empty_layer_ledger(zero(_YeeLayerQ))),
+        Ref{Union{Nothing,_YeeEMDriftOpening{T}}}(nothing),
     )
 end
 
@@ -654,7 +663,7 @@ and diagnostic is completed before public publication.
 
 `relativistic=true` admits event-free PEC and stationary specular or passive
 restitution walls with synchronized subluminal physical velocities.
-Relativistic reflecting walls also accept the transverse conductive layer.
+Relativistic event-free drift and reflecting walls accept the transverse conductive layer.
 Relativistic mixed walls use specular reflection
 or a flux-weighted Maxwell–Jüttner law with one scalar thermal energy per
 diffuse plate. Both kicks use relativistic Boris. At a passive
@@ -801,8 +810,6 @@ function YeeElectromagneticPIC(
     !relativistic || particle_boundary in (:reject, :specular, :mixed) ||
         throw(ArgumentError("relativistic bounded Yee requires :reject, :specular or :mixed"))
     layer = _ye_make_layer(g, conductive_layer)
-    relativistic && particle_boundary === :reject && layer !== nothing &&
-        throw(ArgumentError("relativistic conductive-layer Yee requires reflecting particle walls"))
     capture_limit = _require_positive_intlike("max_drift_captures", max_drift_captures)
     (particle_boundary in (:drift_capture, :open) || capture_limit == 1) ||
         throw(ArgumentError("a capture limit above one requires :drift_capture or :open"))
@@ -1024,6 +1031,7 @@ function init!(st::YeeElectromagneticPIC{T}, particles) where {T}
         zero(T), zero(T), zero(T)
     if layer !== nothing && ledger !== nothing
         layer.ledger[] = ledger
+        layer.free_opening[] = nothing
     end
     if capture_store !== nothing && capture !== nothing
         capture_store[] = capture
@@ -2485,8 +2493,13 @@ function _ye_relativistic_kick(st, fields, x, v::NTuple{3,T}, factor, half) wher
     return out
 end
 
+_ye_replay_free_drift(st) = st.relativistic && st._specular === nothing && st._layer !== nothing
+
 function _ye_relativistic_free_drift!(
+    impulse,
+    workspace,
     st::YeeElectromagneticPIC{T},
+    before,
     species,
     candidates,
     factors,
@@ -2498,7 +2511,7 @@ function _ye_relativistic_free_drift!(
     limit, half = Q(g.L[1]), duration / 2
     for (ps, candidate, factor) in zip(species, candidates, factors), p in eachindex(ps.weight)
         x = ps.x[1][p]
-        v = _ye_first_live_kick(st, st.fields, ps, p, factor, half)
+        v = _ye_first_live_kick(st, before, ps, p, factor, half)
         # Constant physical vx makes strict interior endpoints sufficient to
         # exclude contact. The represented segment is the one deposited below.
         exact = Q(x) + duration * Q(v[1])
@@ -2514,15 +2527,15 @@ function _ye_relativistic_free_drift!(
     end
     start, finish = map(ps -> ps.x[1], species), map(ps -> ps.x[1], candidates)
     yee_longitudinal_impulse!(
-        st._impulse[1],
+        impulse[1],
         species,
         start,
         finish,
         g,
-        st._charge_workspace;
+        workspace;
         shape = st.shape,
     )
-    _yee_transverse_impulse!(st._impulse, species, candidates, g, st.shape, tau, start, finish)
+    _yee_transverse_impulse!(impulse, species, candidates, g, st.shape, tau, start, finish)
     return nothing
 end
 
@@ -2566,7 +2579,17 @@ function _ye_step_relativistic!(st::YeeElectromagneticPIC{T}, species, tau, time
     duration = _exact_rational(tau)
     factors = [_boris_exact_factor(_validated_boris_factor(ps)) for ps in species]
     contacts = if wall === nothing
-        _ye_relativistic_free_drift!(st, species, candidates, factors, tau, duration)
+        _ye_relativistic_free_drift!(
+            st._impulse,
+            st._charge_workspace,
+            st,
+            before,
+            species,
+            candidates,
+            factors,
+            tau,
+            duration,
+        )
     else
         _ye_specular_drift!(
             st._impulse,
@@ -2602,6 +2625,8 @@ function _ye_step_relativistic!(st::YeeElectromagneticPIC{T}, species, tau, time
     receipt =
         wall === nothing ? nothing :
         _ye_specular_snapshot(wall, st.time[], st.fields, species, contacts, st.c)
+    free_opening = _ye_replay_free_drift(st) ?
+                   _ye_drift_opening(st.time[], st.fields, species) : nothing
 
     for (ps, candidate) in zip(species, candidates)
         copyto!(ps.x[1], candidate.x[1])
@@ -2615,6 +2640,7 @@ function _ye_step_relativistic!(st::YeeElectromagneticPIC{T}, species, tau, time
         work, defect, physical
     if layer !== nothing && next_layer !== nothing
         layer.ledger[] = next_layer
+        layer.free_opening[] = free_opening
     end
     wall === nothing || (wall.history[] = receipt)
     return st
