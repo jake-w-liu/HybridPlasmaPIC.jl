@@ -23,16 +23,19 @@ function _dcp_pair_phase(cfg, phase, time, step, dt)
         all(n -> 0 <= n <= typemax(Int64) - cfg.capacity, phase.initial_counts) ||
         throw(ArgumentError("MPI/CUDA pair supply phase or global count differs"))
     _ces_pair_check_namespace(phase.initial_max_id, cfg.capacity)
-    phase.born == _ces_pair_due(cfg, time) ||
+    photo = haskey(cfg, :optical_policy)
+    0 <= phase.born <= cfg.capacity && 0 <= phase.last_born <= min(phase.born, cfg.birth_limit) ||
+        throw(ArgumentError("MPI/CUDA pair supply exceeds the admitted source inventory"))
+    photo || phase.born == _ces_pair_due(cfg, time) ||
         throw(ArgumentError("MPI/CUDA pair supply differs from the accepted rate clock"))
     opened = phase.last_opening
     if iszero(step)
-        isequal(opened, 0.0) && iszero(phase.last_born) ||
+        isequal(opened, 0.0) && iszero(phase.born) && iszero(phase.last_born) ||
             throw(ArgumentError("MPI/CUDA initial pair phase contains births"))
     else
         isequal(opened, _CH._fixed_step_replayed_time(dt, step - 1)) &&
             opened < time && isequal(opened + dt, time) &&
-            phase.last_born == phase.born - _ces_pair_due(cfg, opened) <= cfg.birth_limit ||
+            (photo || phase.last_born == phase.born - _ces_pair_due(cfg, opened)) ||
             throw(ArgumentError("MPI/CUDA latest pair batch differs from its accepted interval"))
     end
     return nothing
@@ -91,12 +94,16 @@ function _dcp_pair_sealed!(
     return nothing
 end
 
+_dcp_pair_slot_limit(cfg, phase) =
+    _ces_photo_config(cfg) === nothing ? phase.born : _ces_photo_config(cfg).capacity
+
 function _dcp_pair_seal(st, rows, species, phase)
-    policy = _ces_pair_supply(st.configuration)
+    cfg = st.configuration
+    policy = _ces_growth_config(cfg)
     for (i, (ps, witness)) in enumerate(zip(species, rows))
         _ch_launch!(
             st, "accepted pair supply IDs", _dcp_pair_sealed!, length(ps.id),
-            ps.id, witness.accepted_id, ps.weight, ps.tag, phase.initial_max_id, phase.born,
+            ps.id, witness.accepted_id, ps.weight, ps.tag, phase.initial_max_id, _dcp_pair_slot_limit(cfg, phase),
             policy.weight, policy.tag, i,
         )
     end
@@ -130,9 +137,10 @@ function _dcp_pair_local_keys(st, ps, workspace, source, species)
     count = length(ps.id)
     iszero(count) && return _CHI(undef, 0)
     mask, scan = workspace.masks[1], workspace.scan[1]
+    limit = _dcp_pair_slot_limit(st.configuration, source)
     _ch_launch!(
         st, "local source charge keys", _dcp_pair_marks!, count,
-        mask, ps.id, source.initial_max_id, source.born, species,
+        mask, ps.id, source.initial_max_id, limit, species,
     )
     accumulate!(+, scan, mask)
     slots = Int(_dcp_scalar(scan, count, st))
@@ -140,7 +148,7 @@ function _dcp_pair_local_keys(st, ps, workspace, source, species)
     keys = _CHI(undef, slots)
     _ch_launch!(
         st, "packed source charge keys", _dcp_pair_keys!, count,
-        keys, ps.id, mask, scan, source.initial_max_id, source.born, species,
+        keys, ps.id, mask, scan, source.initial_max_id, limit, species,
     )
     sort!(keys)
     return keys
@@ -186,23 +194,27 @@ end
 _dcp_pair_key(seed) = (seed % UInt32, (seed >> 32) % UInt32)
 
 function _dcp_pair_targets!(
-    status, targets, uppers, origin, first, rank, ranks, key, L, dx, n, shape, count,
+    status, targets, slots, uppers, origin, first, rank, ranks, records, key, L, dx, n, shape,
+    mode, count,
 )
     p = _ch_index()
     if p <= count
-        slot = first + rank + (p - 1) * ranks
-        position, represented = _ces_pair_position(_ces_pair_id(origin, slot, 1), key, L)
+        slot = _dcp_source_slots(mode, p, first, rank, ranks, records)
+        position, represented = _dcp_source_position(mode, origin, slot, key, L)
         cell, _, valid = _dcp_cell(position, L, dx, n)
         if !(represented && valid && _dcp_shape_position(shape, position, L, dx, n))
             _ch_flag!(status, 4, p, 0)
             return nothing
         end
-        @inbounds targets[p] = Int32(_dcp_layout_rank(uppers, cell))
+        @inbounds begin
+            targets[p] = Int32(_dcp_layout_rank(uppers, cell))
+            mode isa Val{true} && (slots[p] = slot)
+        end
     end
     return nothing
 end
 
-function _dcp_pair_ordinal_send(st, targets, first)
+function _dcp_pair_ordinal_send(st, targets, slots, first)
     counts = zeros(Cint, st.size)
     for rank in targets
         0 <= rank < st.size || throw(ArgumentError("MPI/CUDA pair route has an invalid owner"))
@@ -213,29 +225,35 @@ function _dcp_pair_ordinal_send(st, targets, first)
     cursors = Int.(offsets) .+ 1
     for (p, rank) in enumerate(targets)
         i = Int(rank) + 1
-        words[cursors[i]] = first + st.rank + (p - 1) * st.size
+        words[cursors[i]] = slots === nothing ? first + st.rank + (p - 1) * st.size : slots[p]
         cursors[i] += 1
     end
     return counts, offsets, words
 end
 
-function _dcp_pair_ordinals(st, phase, settled)
+function _dcp_pair_ordinals(st, phase, settled, optical_prefixes)
     cfg = st.configuration
-    policy = _ces_pair_supply(cfg)
+    policy = _ces_growth_config(cfg)
+    photo = optical_prefixes !== nothing
     count = phase.last_born
-    first = phase.born - count + 1
-    length_here = count <= st.rank ? 0 : (count - st.rank - 1) ÷ st.size + 1
-    targets = _dcp_gpu(st, "resident birth owner classification") do
+    first = photo ? optical_prefixes[1] + 1 : phase.born - count + 1
+    length_here = photo ? optical_prefixes[2] - optical_prefixes[1] :
+                  _dcp_photo_local_count(count, st.rank, st.size)
+    mode = Val(photo)
+    targets, slots = _dcp_gpu(st, "resident birth owner classification") do
         device_targets = _DCPMask(undef, length_here)
+        device_slots = photo ? _CHStatus(undef, length_here) : nothing
+        records = photo ? st.photo_stock.lifetimes : nothing
         _ch_launch!(
             st, "pair owner classification", _dcp_pair_targets!, length_here,
-            device_targets, st.owners, phase.initial_max_id, first, st.rank, st.size,
-            _dcp_pair_key(policy.seed), only(cfg.L), only(cfg.dx), only(cfg.n), _dcp_shape(cfg),
+            device_targets, device_slots, st.owners, phase.initial_max_id, first, st.rank,
+            st.size, records, _dcp_pair_key(policy.seed), only(cfg.L), only(cfg.dx), only(cfg.n),
+            _dcp_shape(cfg), mode,
         )
-        Array(device_targets)
+        Array(device_targets), photo ? Array(device_slots) : nothing
     end
     counts, offsets, send = _dcp_stage(st, "pair ordinal send preparation") do
-        _dcp_pair_ordinal_send(st, targets, first)
+        _dcp_pair_ordinal_send(st, targets, slots, first)
     end
     received = _DCPMPI.Alltoall(_DCPMPI.UBuffer(counts, 1), st.comm)
     recv_offsets, receive = _dcp_stage(st, "pair ordinal arrival capacity") do
@@ -252,7 +270,8 @@ function _dcp_pair_ordinals(st, phase, settled)
     _DCPMPI.Allreduce(length(receive), +, st.comm) == count ||
         throw(ArgumentError("MPI/CUDA pair ordinal routing lost a birth"))
     return _dcp_stage(st, "owned pair ordinal interval") do
-        all(i -> first <= i <= phase.born, receive) && allunique(receive) ||
+        lo, hi = photo ? (1, policy.capacity) : (first, phase.born)
+        all(i -> lo <= i <= hi, receive) && allunique(receive) ||
             throw(ArgumentError("MPI/CUDA pair ordinal arrival is duplicated or out of range"))
         receive
     end
@@ -260,30 +279,34 @@ end
 
 function _dcp_pair_births!(
     status, left, right, openings, ordinals, origin, key, weight, velocity, tag,
-    lower, upper, L, dx, n, shape, count,
+    lower, upper, L, dx, n, shape, mode, count,
 )
     p = _ch_index()
     if p <= count
-        @inbounds id = _ces_pair_id(origin, ordinals[p], 1)
-        position, represented = _ces_pair_position(id, key, L)
+        @inbounds slot = ordinals[p]
+        id = _ces_pair_id(origin, slot, 1)
+        position, represented = _dcp_source_position(mode, origin, slot, key, L)
+        left_v, right_v, sampled = _dcp_source_velocities(mode, slot, key, velocity)
         cell, _, valid = _dcp_cell(position, L, dx, n)
-        if !(represented && valid && lower <= cell <= upper &&
+        if !(represented && sampled && valid && lower <= cell <= upper &&
              _dcp_shape_position(shape, position, L, dx, n))
             _ch_flag!(status, 4, p, 1)
             return nothing
         end
-        _ces_pair_birth_row!(left, openings[1] + p, position, velocity, weight, id, tag, Val(false))
-        _ces_pair_birth_row!(right, openings[2] + p, position, velocity, weight, id + one(UInt64), tag, Val(false))
+        _ces_pair_birth_row!(left, openings[1] + p, position, left_v, weight, id, tag, Val(false))
+        _ces_pair_birth_row!(right, openings[2] + p, position, right_v, weight, id + one(UInt64), tag, Val(false))
     end
     return nothing
 end
 
-function _dcp_grow_pair_supply(st, settled, phase)
+function _dcp_grow_pair_supply(st, settled, phase, optical_prefixes)
     phase === nothing && return settled.particles, settled.workspace
     iszero(phase.last_born) && return settled.particles, settled.workspace
-    ordinals = _dcp_pair_ordinals(st, phase, settled)
+    ordinals = _dcp_pair_ordinals(st, phase, settled, optical_prefixes)
     cfg, slab = st.configuration, st.slab
-    policy = _ces_pair_supply(cfg)
+    policy = _ces_growth_config(cfg)
+    photo = optical_prefixes !== nothing
+    velocity = photo ? policy.speeds : policy.velocity
     return _dcp_gpu(st, "pair births and grown resident replacements") do
         isempty(ordinals) && return settled.particles, settled.workspace
         added = length(ordinals)
@@ -302,8 +325,8 @@ function _dcp_grow_pair_supply(st, settled, phase)
             st, "resident paired endpoint injection", _dcp_pair_births!, added,
             _ch_binding(particles[1]), _ch_binding(particles[2]), counts,
             _ch_device_vector(ordinals), phase.initial_max_id, _dcp_pair_key(policy.seed),
-            policy.weight, policy.velocity, policy.tag, slab.lower, slab.upper,
-            only(cfg.L), only(cfg.dx), only(cfg.n), _dcp_shape(cfg),
+            policy.weight, velocity, policy.tag, slab.lower, slab.upper,
+            only(cfg.L), only(cfg.dx), only(cfg.n), _dcp_shape(cfg), Val(photo),
         )
         workspace = [_dcp_motion(length(ps.weight), _dcp_is_arbitrary(cfg)) for ps in particles]
         _dcp_validate_particles(st, particles)
@@ -315,9 +338,10 @@ function _dcp_pair_host_counts(species, policy, phase)
     originals = zeros(Int64, 2)
     born = zeros(Int64, 2)
     highest = zero(UInt64)
+    limit = haskey(policy, :optical_policy) ? policy.capacity : phase.born
     for (s, ps) in enumerate(species)
         for (i, id) in enumerate(ps.id)
-            slot = _dcp_pair_slot(id, phase.initial_max_id, phase.born, s)
+            slot = _dcp_pair_slot(id, phase.initial_max_id, limit, s)
             !iszero(id) && slot >= 0 ||
                 throw(ArgumentError("MPI/CUDA saved particle is outside the pair ID namespace"))
             if iszero(slot)
@@ -334,7 +358,7 @@ function _dcp_pair_host_counts(species, policy, phase)
 end
 
 function _dcp_pair_checkpoint_global(st, species, phase; admitted_ids)
-    policy = _ces_pair_supply(st.configuration)
+    policy = _ces_growth_config(st.configuration)
     counts, highest = _dcp_stage(st, "checkpoint pair inventory") do
         _dcp_pair_host_counts(species, policy, phase)
     end

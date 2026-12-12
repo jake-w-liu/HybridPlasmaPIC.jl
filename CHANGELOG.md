@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- MPI/CUDA slabs now distribute the cold photoionization reservoir by neutral
+  ordinal, bound births collectively and check optical depths and issued IDs
+  when restarting across different rank counts.
+
 - CUDA electrostatic PIC can ionize a finite stationary neutral stock. The
   device orders optical lifetimes, creates charge-neutral pairs with recoil
   at accepted Verlet endpoints and checks the latest batch on restart.

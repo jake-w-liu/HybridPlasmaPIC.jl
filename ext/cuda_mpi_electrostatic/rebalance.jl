@@ -186,7 +186,7 @@ function _CH.cuda_mpi_electrostatic_rebalance!(st::_ResidentCUDAMPIES)
         end
         loads.adopt || return receipt(false, histogram_bytes, histogram_sent, BigInt(0))
 
-        saved = _dcp_snapshot_locked(st)
+        saved = _dcp_snapshot_locked(st; include_stock = false)
         cell_bytes = _DCP_CELL_HOST_BYTES * BigInt(length(saved.fields.rho))
         download = histogram_bytes + _dcp_host_particle_bytes(saved.species) + cell_bytes
         fields, species = _dcp_stage(st, "rebalance candidate allocation") do

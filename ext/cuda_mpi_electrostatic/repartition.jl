@@ -168,7 +168,7 @@ end
 function _dcp_restore_remapped!(st, base, manifest, saved_layout)
     cfg = manifest.configuration
     quotient, remainder = divrem(cfg.ranks, st.size)
-    fields, species, original_counts =
+    fields, species, original_counts, optical_stock =
         _dcp_stage(st, "changed-layout checkpoint candidate allocation") do
             _CH._boris_accuracy_mode() || throw(
                 ArgumentError(
@@ -178,7 +178,8 @@ function _dcp_restore_remapped!(st, base, manifest, saved_layout)
             n = _dcp_count(st.slab)
             fields = (rho = Vector{Float64}(undef, n), Ex = Vector{Float64}(undef, n))
             species = [_dcp_restart_population(q, m) for (q, m) in cfg.species]
-            return fields, species, zeros(Int64, length(species))
+            stock = st.photo_stock === nothing ? nothing : _CESPhotoRecord[]
+            return fields, species, zeros(Int64, length(species)), stock
         end
     winding = nothing
     field_count = 0
@@ -214,6 +215,7 @@ function _dcp_restore_remapped!(st, base, manifest, saved_layout)
             st.layout,
         )
         _dcp_restart_particles!(st, species, saved, st.layout)
+        optical_stock === nothing || _dcp_photo_remap!(st, optical_stock, saved)
     end
     balance = _dcp_stage(st, "changed-layout checkpoint inventory") do
         field_count == length(fields.rho) ||
@@ -223,6 +225,11 @@ function _dcp_restore_remapped!(st, base, manifest, saved_layout)
     all(iszero, _DCPMPI.Allreduce(balance, +, st.comm)) || throw(
         ArgumentError("MPI/CUDA slab checkpoint particle inventory changed during repartition"),
     )
-    state = (; fields, species, transfer = (0, 0), winding)
+    state = _dcp_stage(st, "changed-layout checkpoint optical order") do
+        state = (; fields, species, transfer = (0, 0), winding)
+        optical_stock === nothing && return state
+        sort!(optical_stock; lt = _ces_photo_order)
+        return merge(state, (; optical_stock))
+    end
     return _dcp_restore!(st, state, manifest.phase)
 end

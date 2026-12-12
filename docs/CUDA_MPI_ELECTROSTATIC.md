@@ -243,6 +243,59 @@ populations, fields and clock. Each source instance has one initialized
 reservoir. A new state starts a new reservoir. This source and the OU bath
 are distinct configurations.
 
+## Photon-driven neutral reactions
+
+Use `photoionization` in place of `pair_supply` or `velocity_bath` for a finite
+stock of stationary, spatially uniform neutral markers. The two ordered
+charged populations must have equal and opposite charge, negative first.
+The policy works with both particle shapes and both migration choices.
+
+```julia
+st = cuda_mpi_electrostatic_stepper(
+    (128,), (1.0,), local_species; dt=0.001, migration=:arbitrary,
+    photoionization=(hazard=2.0, capacity=400, weight=0.01,
+                     photon_energy=2.5, binding_energy=1.0,
+                     seed=7, birth_limit=64, tag=3),
+)
+init!(st)
+step!(st)
+reaction = cuda_mpi_electrostatic_diagnostics(st).photoionization
+```
+
+`hazard` is the rate per neutral, and `capacity` and `birth_limit` are global
+marker counts. `birth_limit` defaults to `capacity`. `seed` and `tag` default
+to zero. Photon and binding energies are per neutral, with one photon
+absorbed per ionization. Photon energy must reach the binding threshold.
+The excess is assigned to the two recoil velocities by the reduced-mass
+law and a symmetric six-axis quadrature. At threshold the recoil is zero.
+The model neglects photon momentum, transport, shadowing and neutral
+motion. See the [single-GPU reaction guide](CUDA_ELECTROSTATIC.md#finite-neutral-photoionization)
+for the represented lifetime and energy conventions.
+
+Each neutral gets one Philox-keyed position, optical lifetime and recoil.
+Its ordinal owns two reserved product IDs above the original global
+maximum. Rank `r` owns lifetime records for ordinals `r+1+k*ranks`,
+independent of the particles' physical slab layout. Each device sorts its
+own represented lifetimes and searches the two expired prefixes at the
+opening and closing clocks. The collective sum must close the past
+inventory and meet the global birth limit before particle motion. A rank
+with no stock or births still participates. Each reaction batch exchanges
+only the newly expired ordinals and owner controls, then an owner appends
+both particles with synchronized velocities after its closing electric
+kick. Their opposite colocated charge adds neither net charge nor a path
+over the elapsed interval. The age and source phase advance only after
+every rank admits its replacement.
+
+During ordinary steps, no neutral lifetime table transfers to the host.
+The optical shard stores 16 bytes per owned neutral plus two count words.
+Photoionization diagnostics report latest and cumulative neutral removal,
+photon absorption, binding and charged kinetic energy, and the exact
+represented recoil energy and momentum rounding. The diagnostic uses a
+device reduction of signed directions when rounding can leave momentum.
+Stable ordinal IDs and draws carry across slab changes and rank counts
+with compatible native optical replay. Field and later particle rounding
+still depends on the layout and reduction order.
+
 ## Diagnostics and restart
 
 `cuda_mpi_electrostatic_host_snapshot(st)` explicitly copies only the
@@ -271,7 +324,13 @@ the latest births on their current owning devices. Matching source settings
 are required. The shape and migration policy still have to match. With the same rank count,
 the target adopts the saved layout, so a rebalanced run restarts on its
 balanced slabs. The arbitrary migration schemas preserve both global winding
-diagnostics.
+diagnostics. Schemas 17 through 20 add the photoionization phase and each
+rank's optical records. Restore checks the represented depths bit for bit
+against the newly constructed stock, verifies opening and closing inventory,
+checks every issued ordinal against its authoritative optical shard, and
+replays both products of the latest batch on their physical owner devices.
+An incompatible native optical implementation rejects the restart before
+publication.
 `cuda_mpi_electrostatic_host_snapshot` uses the shard schema.
 Electric and charge halos are derived from the owned state at use.
 Each rank verifies its shard and prepares changed-count replacements.
@@ -292,7 +351,10 @@ routes particle records to the new owners, which verify their device
 ownership before publication. Fields and particle values retain their
 stored bits, with particle order determined by reader round and source.
 The synchronized clock, global winding diagnostic and accepted source phase
-carry over. The new layout starts with zero historical per-rank migration counts.
+carry over. A photoionization checkpoint also routes its optical records
+to the target's cyclic neutral owners. Live slab rebalance keeps the same
+neutral owners and does not move their optical records. The new layout starts
+with zero historical per-rank migration counts.
 Later trajectories can round differently as scatter order and the
 distributed Gauss reduction change. Save the repartitioned state to a
 different directory to keep the old layout's checkpoint available.
