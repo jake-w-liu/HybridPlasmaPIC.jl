@@ -210,6 +210,7 @@ include("models/cuda_axial_open_hall.jl")
 include("models/cuda_electrostatic.jl")
 include("models/cuda_yee_em.jl")
 include("models/cuda_adaptive_maxwell.jl")
+include("models/cuda_slab_gyrokinetic.jl")
 include("models/cuda_mpi_electrostatic.jl")
 include("models/metal_electrostatic.jl")
 include("models/metal_maxwell_vacuum.jl")
@@ -664,6 +665,7 @@ export OpenHallHybrid, OpenHallReservoir, OpenHallStepReport, OpenHallController
 export open_hall_pressure_transport
 export ReservoirDrawBudgetError, open_hall_diagnostics
 export GyrocentreSet, SlabGyrokineticPIC, SlabGyrokineticFieldReport, slab_gyrokinetic_diagnostics
+export CUDASlabGyrokineticPIC, cuda_slab_gyrokinetic_pic, cuda_slab_gyrokinetic_snapshot
 export ToroidalGuidingCentre, toroidal_guiding_centre_field, toroidal_guiding_centre_snapshot,
     toroidal_guiding_centre_diagnostics
 export GuidingCentre,

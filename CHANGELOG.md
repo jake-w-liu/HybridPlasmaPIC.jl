@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Advance periodic kinetic slab gyrocentres on CUDA with physical ring TSC,
+  neutral full-k polarization, synchronized field and energy diagnostics and
+  latest RK4 step replay.
+
 - Save and resume adaptive Maxwell splits between finest intervals, including
   a prescribed current, mesh history and CPU partition. Restore rebuilds the
   accepted prefix before exposing the pending fields.
