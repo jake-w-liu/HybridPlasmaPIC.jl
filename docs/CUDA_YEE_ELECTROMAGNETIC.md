@@ -1,7 +1,8 @@
 # Resident periodic CUDA Yee electromagnetic PIC
 
-`cuda_yee_em_stepper` couples nonrelativistic kinetic particles to
-self-consistent Maxwell fields on a single NVIDIA device. It supports
+`cuda_yee_em_stepper` couples kinetic particles to self-consistent Maxwell
+fields on a single NVIDIA device. The default mover is nonrelativistic.
+Set `relativistic=true` for the relativistic Boris mover. It supports
 periodic D1/3V Float64, signed mobile species, a fixed uniform background
 charge, and nodal CIC, TSC or PCS with constant, linear or quadratic
 face weights, respectively. Electric and magnetic fields
@@ -147,13 +148,55 @@ of physical displacement along each accepted drift. A represented path
 can cross at most one checked cell interface for CIC or PCS or one checked
 nearest-node chart interface for TSC. Represented TSC and PCS paths must
 follow the drift direction. These conditions limit the supported native
-integrator and do not guarantee nonlinear stability
-or resolve relativistic motion. Unsupported range or Boris native
-certification rejects the transaction. The implementation keeps
+integrator. Unsupported range or native Boris certification rejects
+the transaction. The implementation keeps
 particle and field arrays resident throughout initialization and
 evolution. Synchronized scalar controls and reductions are used.
 Full host transfers occur in explicitly requested diagnostics,
 snapshots and persistence.
+
+## Relativistic particles
+
+```julia
+st = cuda_yee_em_stepper((N,), (L,), electrons;
+    c=1.0, dt=1e-3, background_charge=1.0, relativistic=true)
+```
+
+All populations share the configured light speed `c`. Public velocities
+are physical velocities at the synchronized field time. The device
+checks three-component subluminality on loaded, half-kicked and accepted
+velocities. The represented squared speed ratio must stay at or below
+`1-16eps(Float64)`, which gives a margin for the rounding of the three
+divisions, squares and additions. Faster admitted particles use a
+conditioned Lorentz gap from the original power-of-two scaled velocity
+components and their square residuals. Unresolved motion rejects the
+whole candidate.
+
+For each Boris half kick, the kernel converts physical velocity to
+normalized proper velocity `u=γv/c`. It adds the first electric increment,
+uses `t=(q*δt/(2m))*B/γ₋` for the proper-velocity magnetic rotation,
+and adds the final electric increment before converting back to physical
+velocity. Here `δt` is the duration of that half kick and
+`γ₋=sqrt(1+|u₋|²)`. The electric increment in these units is
+`q*δt*E/(2m*c)`. The coefficients are rounded from the original stored
+charge, mass, interval and light speed. Normal or zero native
+intermediates are required for the force and rotation products.
+The loaded field gather and drift shape are the same as for the default
+mover. Drift and the longitudinal and transverse trajectory currents
+use the resulting half-kicked physical velocity. Zero-charge markers are
+ballistic, with the same physical speed and drift admission.
+
+CIC, TSC and PCS support fixed synchronized subcycles with this mover.
+Relativistic checkpoints use schemas 7–9 for one step and 10–12 for
+subcycles. They also store the preceding accepted positions. Restore
+replays the latest particle kicks and wrapped trajectories against the
+recorded opening, intermediate and closing fields and compares their
+final positions and velocities bitwise. Maxwell replay uses the stored
+current impulses. The restore does not require bitwise reassembly of
+atomic charge or current deposits. Diagnostics use physical relativistic
+kinetic energy and momentum from the stored velocities and compute the
+signed kinetic change before final rounding. The field and source-work
+diagnostics keep their stated staggered definitions.
 
 ## Fixed synchronized subcycles
 
@@ -175,8 +218,8 @@ each fine stage. The additional memory scales with grid cells times
 subcycles for the double-buffered latest field and impulse history, plus
 one private alternate position and velocity per particle.
 
-Raw and archive schemas 4, 5 and 6 bind subcycles for CIC, TSC and PCS,
-with matching macro and fine intervals required. The latest field and
+For the default mover, raw and archive schemas 4, 5 and 6 bind
+subcycles for CIC, TSC and PCS. Macro and fine intervals must match on restore. The latest field and
 impulse history replays each fine Maxwell advance before restore. The
 particle state restores at the synchronized macro endpoint with no pending
 fine steps. Hardware qualification includes fine-step equivalence,
@@ -193,7 +236,10 @@ the change of projected Gauss residual is the negative continuity
 residual plus the divergence of the Ampère rounding error and any
 change in represented mean charge.
 
-Field and particle energies use the stored operands. Signed work
+Field and particle energies use the stored operands. The default mover
+reports its exact rational kinetic account. Relativistic kinetic values
+enter the work account as the exact rationals of their rounded physical
+moments. Signed work
 leaving the field through the actual current is
 
 ```text
@@ -205,8 +251,8 @@ total physical energy change are reported independently. The method
 uses explicit splitting and finite arithmetic and does not enforce
 discrete physical energy conservation.
 
-Single-step raw checkpoints and checksummed archives use schemas 1, 2
-and 3 for CIC, TSC and PCS. A restore must target the shape bound in the immutable
+With the default mover, single-step raw checkpoints and checksummed
+archives use schemas 1, 2 and 3 for CIC, TSC and PCS. A restore must target the shape bound in the immutable
 configuration. TSC and PCS diagnostics report `shape = :nodal_tsc_face_linear`
 and `shape = :nodal_pcs_face_quadratic`, respectively. Records store signed
 population configuration and provenance, current fields and particles,
@@ -223,11 +269,12 @@ buffers can serve as new scratch. Write access to those arrays during
 state operations is outside the exclusive-use contract.
 
 Kernel lowering, numerical propagation, restart, late-rejection and
-resource acceptance require real NVIDIA execution. This source is scoped
-to one device, fixed-step periodic D1, nonrelativistic particles, and the
-stated shape and resolved drift domain. Boundaries, collisions,
-relativistic species, higher dimensions and wider native-range repair
-are separate capabilities. For charged particles between conducting plates,
+resource acceptance require real NVIDIA execution. This implementation
+covers one device, fixed-step periodic D1 and the stated shape and
+resolved drift domain. Relativistic qualification should cover electric
+acceleration, magnetic gyration, the speed margin, fine-stage rollback
+and raw/archive continuation. Higher dimensions, collisions and
+nonperiodic relativistic particle walls remain outside this model. For charged particles between conducting plates,
 see [CUDA Yee PEC particles](CUDA_YEE_PEC_PARTICLES.md).
 
 ## Field-only Maxwell vacuum

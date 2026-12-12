@@ -317,19 +317,23 @@ end
     return endpoint, 0
 end
 
+@inline function _cye_drift_endpoint(x, vx, h, L, dx)
+    distance, resolved = _cye_product(h, vx)
+    endpoint = CUDA.add_rn(x, distance)
+    resolved && abs(distance) < dx / 2 && _ch_supported(endpoint) ||
+        return (endpoint, 0, distance, 4)
+    wrapped, winding = _cye_wrap(endpoint, L)
+    failure = _ch_supported(wrapped) && 0 <= wrapped < L ? 0 : 5
+    return wrapped, winding, distance, failure
+end
+
 function _cye_drift_current!(status, xnew, I, x, v, weight, q, h, L, dx, n, shape, count)
     p = _ch_index()
     if p <= count
         @inbounds begin
-            distance, resolved = _cye_product(h, v[1][p])
-            endpoint = CUDA.add_rn(x[p], distance)
-            if !(resolved && abs(distance) < dx / 2 && _ch_supported(endpoint))
-                _ch_flag!(status, 4, p, 4)
-                return nothing
-            end
-            wrapped, winding = _cye_wrap(endpoint, L)
-            if !(_ch_supported(wrapped) && 0 <= wrapped < L)
-                _ch_flag!(status, 4, p, 5)
+            wrapped, winding, distance, failure = _cye_drift_endpoint(x[p], v[1][p], h, L, dx)
+            if !iszero(failure)
+                _ch_flag!(status, 4, p, failure)
                 return nothing
             end
             xnew[p] = wrapped

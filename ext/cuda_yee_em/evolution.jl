@@ -1,4 +1,5 @@
 include("../resident_yee_subcycles.jl")
+include("relativistic_kernels.jl")
 
 struct _CUDAYeeEMFields
     E::NTuple{3,_CHF}
@@ -22,6 +23,11 @@ struct _CUDAYeeEMGrid
     gain::Float64
 end
 
+struct _CUDAYeeOpeningPosition
+    accepted::Vector{_CHF}
+    candidate::Vector{_CHF}
+end
+
 mutable struct _ResidentCUDAYeeEM{F,C,S,K} <: _CH.CUDAYeeEMStepper
     const g::_CUDAYeeEMGrid
     const dt::Float64
@@ -40,6 +46,7 @@ mutable struct _ResidentCUDAYeeEM{F,C,S,K} <: _CH.CUDAYeeEMStepper
     last_impulse::NTuple{3,_CHF}
     candidate_impulse::NTuple{3,_CHF}
     cycles::K
+    opening_position::Union{Nothing,_CUDAYeeOpeningPosition}
     const fourier::F
     const status::_CHStatus
     const context::CUDA.CuContext
@@ -142,19 +149,48 @@ function _cye_configuration(g, h, c, background, mean, factors, magnetic, electr
     )
 end
 
+_cye_rel_policy(cfg) = get(cfg, :relativistic_mover, nothing)
+
+function _cye_rel_configuration(factors, fine, c)
+    Q = _CH._exact_rational
+    kicks = map(factors) do f
+        factor = Q(f.q) * Q(fine) / (4 * Q(f.m))
+        electric = _CH._from_exact(Float64, factor / Q(c))
+        magnetic = _CH._from_exact(Float64, factor)
+        all(x -> _ch_supported(x) && (_ch_zero(f.q) || !_ch_zero(x)), (electric, magnetic)) ||
+            throw(ArgumentError("CUDA Yee relativistic Boris coefficients exceed the native range"))
+        (; electric, magnetic)
+    end
+    power = Int32(exponent(c))
+    return (
+        policy = :normalized_proper_velocity_boris,
+        beta2_max = _CYE_MAX_BETA2,
+        light = ldexp(c, -power),
+        power = power,
+        kicks = Tuple(kicks),
+    )
+end
+
+function _cye_opening_position(cfg, counts)
+    _cye_rel_policy(cfg) === nothing && return nothing
+    return _CUDAYeeOpeningPosition(map(_ch_float, counts), map(_ch_float, counts))
+end
+
 function _CH.cuda_yee_em_stepper(n::Tuple, L::Tuple, species; kwargs...)
     throw(ArgumentError("CUDA Yee EM requires Float64 D1 DeviceMemory particles"))
 end
 
 """
     cuda_yee_em_stepper(n, L, species; dt, c=1, background_charge=0,
-                        mean_electric_x=0, E=nothing, B=nothing, shape=CIC(), subcycles=1)
+                        mean_electric_x=0, E=nothing, B=nothing, shape=CIC(),
+                        subcycles=1, relativistic=false)
 
 Create a resident periodic D1/3V Float64 electromagnetic Yee PIC state.
 Select nodal CIC, TSC or PCS with degree-lowered face
 weights. Each shape uses matched trajectory currents and synchronized
-nonrelativistic Boris and Yee stages. For `subcycles>1`, each published
-step spans `dt` and runs that many coupled fine intervals. See
+Boris and Yee stages. Set `relativistic=true` for the proper-velocity
+Boris mover. For `subcycles>1`, each published step spans `dt` and runs
+that many coupled fine intervals. See
 `docs/CUDA_YEE_ELECTROMAGNETIC.md` for the numerical and phase contract.
 """
 function _CH.cuda_yee_em_stepper(
@@ -169,6 +205,7 @@ function _CH.cuda_yee_em_stepper(
     B = nothing,
     shape = _CH.CIC(),
     subcycles = 1,
+    relativistic::Bool = false,
 )
     shape isa Union{_CH.CIC,_CH.TSC,_CH.PCS} ||
         throw(ArgumentError("CUDA Yee EM requires CIC(), TSC() or PCS() particle shape"))
@@ -196,6 +233,7 @@ function _CH.cuda_yee_em_stepper(
         throw(ArgumentError("CUDA Yee EM requires nearest rounding and gradual underflow"))
     owners = _ch_populations(species)
     factors = [_cye_factor(ps.q, ps.m) for ps in owners]
+    rel = relativistic ? _cye_rel_configuration(factors, fine, speed) : nothing
     counts = Int[length(ps.weight) for ps in owners]
     CUDA.functional() && CUDA.cuFFT.functional() ||
         throw(ArgumentError("CUDA Yee EM requires a functional CUDA device and cuFFT"))
@@ -219,6 +257,7 @@ function _CH.cuda_yee_em_stepper(
             end
             cfg = _cye_configuration(g, h, speed, background, mean, factors, magnetic, electric, shape)
             subcycles == 1 || (cfg = merge(cfg, (subcycles = subcycles, fine_dt = fine)))
+            rel === nothing || (cfg = merge(cfg, (relativistic_mover = rel,)))
             cycles = _yee_cycle_banks(count, subcycles, counts, _cye_fields, _ch_vector3, _cye_position_velocity)
             st = _ResidentCUDAYeeEM(
                 g,
@@ -238,6 +277,7 @@ function _CH.cuda_yee_em_stepper(
                 _ch_vector3(count),
                 _ch_vector3(count),
                 cycles,
+                _cye_opening_position(cfg, counts),
                 _ch_fourier(count),
                 CUDA.CuArray{Int64,1,CUDA.DeviceMemory}(undef, 3),
                 ctx,
@@ -250,7 +290,7 @@ function _CH.cuda_yee_em_stepper(
                 Threads.Atomic{Bool}(false),
             )
             _cye_storage(st, owners)
-            _ces_particle_values(st, owners)
+            _cye_particle_values(st, owners)
             for (seed, dest) in ((E, fields.E), (B, fields.B))
                 seed === nothing && continue
                 seed isa NTuple{3,_CHF} ||
@@ -289,6 +329,11 @@ function _cye_owned(st)
             append!(arrays, (x, v...))
         end
     end
+    opened = st.opening_position
+    if opened !== nothing
+        append!(arrays, opened.accepted)
+        append!(arrays, opened.candidate)
+    end
     for (ps, motion, previous) in zip(st.species, st.motion, st.previous_velocity)
         append!(arrays, _ch_particle_leaves(ps))
         append!(arrays, _cye_arrays(motion))
@@ -324,6 +369,17 @@ function _cye_storage(st, species; bound = true)
         foreach(a -> _ch_leaf(a, np, st.context, st.device), leaves)
         for a in (_cye_arrays(st.motion[i])..., st.previous_velocity[i]...)
             _ch_leaf(a, bound ? np : length(a), st.context, st.device)
+        end
+    end
+    opened = st.opening_position
+    (_cye_rel_policy(st.configuration) === nothing) == (opened === nothing) ||
+        throw(ArgumentError("CUDA Yee EM relativistic opening-position policy differs"))
+    if opened !== nothing
+        length(opened.accepted) == length(opened.candidate) == length(species) ||
+            throw(ArgumentError("CUDA Yee EM relativistic opening-position layout differs"))
+        for (i, (accepted, candidate)) in enumerate(zip(opened.accepted, opened.candidate))
+            _ch_leaf(accepted, bound ? st.counts[i] : length(accepted), st.context, st.device)
+            _ch_leaf(candidate, bound ? st.counts[i] : length(candidate), st.context, st.device)
         end
     end
     n = only(st.g.n)
@@ -376,10 +432,21 @@ function _cye_field_values(st, f)
     return nothing
 end
 
+function _cye_particle_values(st, species)
+    _cye_rel_policy(st.configuration) === nothing && return _ces_particle_values(st, species)
+    for ps in species
+        _ch_launch!(
+            st, "Yee EM relativistic particle values", _cye_rel_particle_values!,
+            length(ps.weight), only(ps.x), ps.v, ps.weight, only(st.g.L), st.c,
+        )
+    end
+    return nothing
+end
+
 function _cye_boundary(st, species)
     _cye_storage(st, species)
     _ces_phase(st.initialized, st.time, st.step, st.last_dt, st.dt)
-    _ces_particle_values(st, species)
+    _cye_particle_values(st, species)
     _cye_field_values(st, st.fields)
     return nothing
 end
@@ -429,7 +496,8 @@ function _cye_bootstrap!(st, f)
     return nothing
 end
 
-function _cye_kick!(st, motion, input, x, fields, factor, h)
+function _cye_kick!(st, motion, input, x, fields, population, h)
+    factor = st.factors[population]
     if _ch_zero(factor.q)
         foreach(copyto!, motion.v, input)
         return nothing
@@ -451,6 +519,15 @@ function _cye_kick!(st, motion, input, x, fields, factor, h)
         only(st.g.n),
         st.shape,
     )
+    rel = _cye_rel_policy(st.configuration)
+    if rel !== nothing
+        (; electric, magnetic) = rel.kicks[population]
+        _ch_launch!(
+            st, "Yee EM relativistic proper-velocity Boris half kick", _cye_rel_boris!, count,
+            motion.v, input, motion.Ep, motion.Bp, electric, magnetic, st.c, rel.light, rel.power,
+        )
+        return nothing
+    end
     half = h / 2
     hk = factor.qm * half / 2
     scales = _ch_scales(st, motion, input, hk, Val(:boris))
@@ -506,7 +583,7 @@ function _cye_substep!(st, species, input, motion, old, next, impulse, h)
     L, dx, n = only(st.g.L), only(st.g.dx), only(st.g.n)
     foreach(a -> fill!(a, 0.0), impulse)
     for (i, (ps, (x, v), w)) in enumerate(zip(species, input, motion))
-        _cye_kick!(st, w, v, x, old, st.factors[i], h)
+        _cye_kick!(st, w, v, x, old, i, h)
         _ch_launch!(
             st, "Yee EM drift and trajectory impulse", _cye_drift_current!, length(x),
             w.x, impulse, x, w.v, ps.weight, ps.q, h, L, dx, n, st.shape,
@@ -516,7 +593,7 @@ function _cye_substep!(st, species, input, motion, old, next, impulse, h)
     _ch_launch!(st, "Yee EM represented impulse", _ch_vector_values!, n, impulse)
     _cye_field_step!(st, n, old, next, impulse)
     for (i, w) in enumerate(motion)
-        _ch_zero(st.factors[i].q) || _cye_kick!(st, w, w.v, w.x, next, st.factors[i], h)
+        _ch_zero(st.factors[i].q) || _cye_kick!(st, w, w.v, w.x, next, i, h)
     end
     _cye_field_values(st, next)
     return nothing
@@ -576,7 +653,7 @@ function _cye_commit!(st, prepared)
     st.fields, st.previous, st.candidate = prepared.fields, prepared.previous, prepared.candidate
     st.previous_velocity, st.motion = prepared.previous_velocity, prepared.motion
     st.last_impulse, st.candidate_impulse = prepared.last_impulse, st.last_impulse
-    st.cycles = prepared.cycles
+    st.cycles, st.opening_position = prepared.cycles, prepared.opening_position
     st.counts, st.binding = prepared.counts, prepared.binding
     st.time, st.step, st.last_dt = prepared.time, prepared.step, prepared.last_dt
     st.initialized = true
@@ -588,12 +665,13 @@ function _CH.init!(st::_ResidentCUDAYeeEM, species::AbstractVector = st.species)
     try
         prepared = _ces_scope(st) do
             _cye_storage(st, species; bound = false)
-            _ces_particle_values(st, species)
+            _cye_particle_values(st, species)
             counts = Int[length(ps.weight) for ps in species]
             n = only(st.g.n)
             previous = _cye_fields(n)
             previous_velocity = map(_ch_vector3, counts)
             motion = map(_cye_motion, counts)
+            opening_position = _cye_opening_position(st.configuration, counts)
             cycles = st.cycles === nothing ? nothing :
                      merge(st.cycles, (alternate = map(_cye_position_velocity, counts),))
             arrays = Any[_cye_owned(st)..., _cye_arrays(previous)...]
@@ -606,7 +684,16 @@ function _CH.init!(st::_ResidentCUDAYeeEM, species::AbstractVector = st.species)
                     append!(arrays, (x, v...))
                 end
             end
+            if opening_position !== nothing
+                append!(arrays, opening_position.accepted)
+                append!(arrays, opening_position.candidate)
+            end
             _ch_independent(arrays)
+            if opening_position !== nothing
+                for (x, ps) in zip(opening_position.accepted, species)
+                    copyto!(x, only(ps.x))
+                end
+            end
             for (v, ps) in zip(previous_velocity, species)
                 foreach(copyto!, v, ps.v)
             end
@@ -631,6 +718,7 @@ function _CH.init!(st::_ResidentCUDAYeeEM, species::AbstractVector = st.species)
                 motion,
                 last_impulse,
                 cycles,
+                opening_position,
                 counts,
                 binding,
                 time = 0.0,
@@ -668,6 +756,15 @@ function _CH.step!(st::_ResidentCUDAYeeEM, species::AbstractVector = st.species;
                 _CUDAYeeEMMotion(ps.x[1], old, w.Ep, w.Bp, w.scales) for
                 (ps, old, w) in zip(species, st.previous_velocity, st.motion)
             ]
+            opened = st.opening_position
+            opening_position = if opened === nothing
+                nothing
+            else
+                for (x, ps) in zip(opened.candidate, species)
+                    copyto!(x, only(ps.x))
+                end
+                _CUDAYeeOpeningPosition(opened.candidate, opened.accepted)
+            end
             CUDA.synchronize(st.stream)
             (;
                 fields = st.candidate,
@@ -677,6 +774,7 @@ function _CH.step!(st::_ResidentCUDAYeeEM, species::AbstractVector = st.species;
                 motion,
                 last_impulse = impulse,
                 cycles,
+                opening_position,
                 counts = st.counts,
                 binding,
                 time,

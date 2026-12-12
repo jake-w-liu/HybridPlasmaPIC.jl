@@ -12,6 +12,9 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Advance periodic CUDA Yee particles with relativistic Boris half kicks,
+  subluminal velocity checks, signed kinetic work and endpoint replay.
+
 - Add resident CUDA CAM-CL with midpoint ion current, variable intervals,
   persistent cyclic magnetic copies and replay of the latest magnetic step.
 
