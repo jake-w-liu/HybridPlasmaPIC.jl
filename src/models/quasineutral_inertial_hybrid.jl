@@ -39,7 +39,7 @@ struct _QuasineutralInertialPhase{T}
 end
 
 """
-    QuasineutralInertialHybrid(grid, species; electron_mass, guide_field=0,
+    QuasineutralInertialHybrid(grid, species; electron_mass, shape=CIC(), guide_field=0,
                               nfloor=0, adiabatic_index=nothing,
                               collision_rates=nothing, electron_conductivity=0,
                               electron_heat_flux_limit=nothing,
@@ -47,7 +47,8 @@ end
 
 Periodic 1D3V hybrid PIC with full electron inertia in the quasineutral,
 no-displacement-current model. The grid is a periodic CPU Float32/Float64
-`YeeGrid{1}`. The model owns CIC ion populations, two transverse magnetic
+`YeeGrid{1}`. Choose `CIC()`, `TSC()` or `PCS()` for ion coupling. The model owns
+ion populations, two transverse magnetic
 edge arrays and optional nodal adiabatic internal energy. The electric field
 is an algebraic, three-component nodal solve with reciprocal ion response.
 The constructor initializes the synchronized state.
@@ -56,7 +57,7 @@ Each `collision_rates` entry is a nonnegative scalar or a
 `(parallel=..., perpendicular=...)` pair of nonnegative electron-ion
 momentum-transfer rates for one ion population. The default is all zero.
 Anisotropic drag uses the stage magnetic direction where the population
-has nonzero relative flow. Active drag pairs the electron force with CIC ion
+has nonzero relative flow. Active drag pairs the electron force with matching ion
 recoil and deposits the dissipated energy into the `adiabatic_index` thermal
 reservoir. For Fourier heat set `electron_conductivity` to a scalar or
 `(parallel=..., perpendicular=..., magnetic_scale=...)` with an optional
@@ -64,8 +65,9 @@ reservoir. For Fourier heat set `electron_conductivity` to a scalar or
 the stage magnetic field on the heat face. A positive
 `electron_heat_flux_limit=α` applies a harmonic hot-donor cap.
 """
-struct QuasineutralInertialHybrid{T,K}
+struct QuasineutralInertialHybrid{T,K,S<:Union{CIC,TSC,PCS}}
     g::YeeGrid{1,T}
+    shape::S
     electron_mass::T
     guide_field::T
     nfloor::T
@@ -82,6 +84,7 @@ function QuasineutralInertialHybrid(
     g::YeeGrid{1,T},
     species::AbstractVector;
     electron_mass::Real,
+    shape::Union{CIC,TSC,PCS} = CIC(),
     guide_field::Real = 0,
     nfloor::Real = 0,
     adiabatic_index::Union{Nothing,Real} = nothing,
@@ -134,6 +137,7 @@ function QuasineutralInertialHybrid(
     end
     model = QuasineutralInertialHybrid(
         g,
+        shape,
         mass,
         Bx,
         floor,

@@ -17,28 +17,117 @@ const _QuasineutralConduction = @NamedTuple{
 @inline _qni_cross(a, b) =
     (a[2] * b[3] - a[3] * b[2], a[3] * b[1] - a[1] * b[3], a[1] * b[2] - a[2] * b[1])
 
-function _qni_cic(x, vx, dx, count)
-    coordinate = x / dx
-    cell = fld(numerator(coordinate), denominator(coordinate))
-    fraction = coordinate - cell
-    left = Int(cell) + 1
-    # At a knot the instantaneous derivative follows the actual flight.
-    if iszero(fraction) && vx < 0
-        left = _cold_previous(left, count)
-        fraction = one(_QuasineutralQ)
+# The oriented edge stencil is one spline degree below the node stencil.
+# Its negative divergence is the derivative with respect to x/dx. Retain
+# repeated periodic indices, including both ends of a wrapped short ring.
+@inline function _qni_stencil(shape::CIC, s, vx)
+    base, weights = _stencil1d(shape, s)
+    if iszero(last(weights)) && vx < 0
+        base -= 1
+        weights = (zero(s), one(s))
     end
-    return left, _cold_next(left, count), 1 - fraction, fraction
+    return base, weights, (one(s),)
 end
 
-@inline function _qni_marker_sample(ps, p, magnetic, Bx, dx, count)
+@inline function _qni_stencil(shape::TSC, s, vx)
+    base, weights = _stencil1d(shape, s)
+    return base, weights, _cic_weights(s - 1 // 2, base)
+end
+
+@inline function _qni_stencil(shape::PCS, s, vx)
+    base, weights = _stencil1d(shape, s)
+    return base, weights, _tsc_weights(s - 1 // 2, base + 1)
+end
+
+@inline function _qni_gather(values, indices, weights)
+    result = weights[1] * values[indices[1]]
+    for k = 2:length(weights)
+        result += weights[k] * values[indices[k]]
+    end
+    return result
+end
+
+@inline function _qni_marker_sample(ps, p, magnetic, Bx, dx, count, shape)
     Q = _exact_rational
     velocity = ntuple(c -> Q(ps.v[c][p]), Val(3))
-    i, j, a, b = _qni_cic(Q(ps.x[1][p]), velocity[1], dx, count)
-    B = (Bx, a * magnetic[1][i] + b * magnetic[1][j], a * magnetic[2][i] + b * magnetic[2][j])
-    return i, j, a, b, velocity, _qni_cross(velocity, B)
+    base, weights, faces = _qni_stencil(shape, Q(ps.x[1][p]) / dx, velocity[1])
+    indices = ntuple(k -> mod1(base + k, count), Val(width(shape)))
+    By, Bz = map(a -> _qni_gather(a, indices, weights), magnetic)
+    return indices, weights, faces, velocity, _qni_cross(velocity, (Bx, By, Bz))
 end
 
-function _qni_cyclic_solve(diagonal, edge, loads)
+# Each forward band holds one oriented copy of each marker product.
+# A link returning to its origin contributes twice on the diagonal.
+@inline function _qni_response(diagonal, bands, values, i)
+    count = length(diagonal)
+    result = diagonal[i] * values[i]
+    for d in eachindex(bands)
+        j = mod1(i - d, count)
+        result += bands[d][j] * values[j] + bands[d][i] * values[mod1(i + d, count)]
+    end
+    return result
+end
+
+@inline function _qni_column_rows(i, n, b)
+    last_local = min(n, i + b)
+    return Iterators.flatten(((i+1):last_local, max(last_local + 1, n - b + 1):n))
+end
+
+@inline _qni_band_slot(i, j, n, b) = j - i <= b ? j - i : b + n - j + 1
+
+# Ordered LDLᵀ elimination of a periodic band matrix. The only fill outside
+# the next b rows belongs to the final b wrap rows. Store both sets once,
+# even for n <= 2b, and reuse the same factors for both transverse loads.
+function _qni_cyclic_solve(diagonal, bands::NTuple{B,Vector{_QuasineutralQ}}, loads) where {B}
+    B == 1 && return _qni_tridiagonal_solve(diagonal, only(bands), loads)
+    n = length(diagonal)
+    pivots = copy(diagonal)
+    links = zeros(_QuasineutralQ, 2B, n)
+    for i = 1:n, d = 1:B
+        j = mod1(i + d, n)
+        if i == j
+            pivots[i] += 2 * bands[d][i]
+        else
+            lo, hi = minmax(i, j)
+            links[_qni_band_slot(lo, hi, n, B), lo] += bands[d][i]
+        end
+    end
+    solutions = map(copy, loads)
+    for i = 1:n
+        pivot = pivots[i]
+        pivot > 0 || throw(ArgumentError("quasineutral field pivot is not positive"))
+        rows = _qni_column_rows(i, n, B)
+        for j in rows
+            slot = _qni_band_slot(i, j, n, B)
+            entry = links[slot, i]
+            iszero(entry) && continue
+            factor = entry / pivot
+            pivots[j] -= factor * entry
+            for k in rows
+                k > j || continue
+                links[_qni_band_slot(j, k, n, B), j] -=
+                    factor * links[_qni_band_slot(i, k, n, B), i]
+            end
+            links[slot, i] = factor
+            for rhs in solutions
+                rhs[j] -= factor * rhs[i]
+            end
+        end
+        for rhs in solutions
+            rhs[i] /= pivot
+        end
+    end
+    for i = n:-1:1, j in _qni_column_rows(i, n, B)
+        factor = links[_qni_band_slot(i, j, n, B), i]
+        iszero(factor) && continue
+        for rhs in solutions
+            rhs[i] -= factor * rhs[j]
+        end
+    end
+    return solutions
+end
+
+function _qni_tridiagonal_solve(diagonal, edge, loads)
     count = length(diagonal)
     if count == 2
         cross = edge[1] + edge[2]
@@ -107,7 +196,8 @@ function _qni_ion_moments!(
     species,
     magnetic,
     Bx,
-    dx;
+    dx,
+    shape;
     partial = nothing,
 )
     Q = _exact_rational
@@ -121,36 +211,44 @@ function _qni_ion_moments!(
         for p in eachindex(ps.weight)
             weight = Q(ps.weight[p])
             iszero(weight) && continue
-            i, j, a, b, v, magnetic_acceleration =
-                _qni_marker_sample(ps, p, magnetic, Bx, dx, count)
+            indices, weights, faces, v, magnetic_acceleration =
+                _qni_marker_sample(ps, p, magnetic, Bx, dx, count, shape)
             charge = q * weight * inv_dx
             force = charge * ratio
-            density[i] += charge * a
-            density[j] += charge * b
-            crossing = charge * v[1]
-            flow[i] += crossing
-            diagonal[i] += force * a^2
-            diagonal[j] += force * b^2
-            edge[i] += force * a * b
-            if own !== nothing
-                own.density[i] += charge * a
-                own.density[j] += charge * b
-                own.diagonal[i] += force * a^2
-                own.diagonal[j] += force * b^2
-                own.edge[i] += force * a * b
-            end
-            crossing_rate = crossing * inv_dx
-            for c = 1:3
-                current[c][i] += charge * a * v[c]
-                current[c][j] += charge * b * v[c]
+            for k in eachindex(weights)
+                i, a = indices[k], weights[k]
+                node_charge = charge * a
+                node_force = force * a
+                self = node_force * a
+                density[i] += node_charge
+                diagonal[i] += self
                 if own !== nothing
-                    own.current[c][i] += charge * a * v[c]
-                    own.current[c][j] += charge * b * v[c]
+                    own.density[i] += node_charge
+                    own.diagonal[i] += self
                 end
-                rotation = force * magnetic_acceleration[c]
-                crossing_momentum = crossing_rate * v[c]
-                current_rate[c][i] += a * rotation - crossing_momentum
-                current_rate[c][j] += b * rotation + crossing_momentum
+                for l = (k+1):length(weights)
+                    link = node_force * weights[l]
+                    edge[l-k][i] += link
+                    own === nothing || (own.edge[l-k][i] += link)
+                end
+                for c = 1:3
+                    contribution = node_charge * v[c]
+                    current[c][i] += contribution
+                    own === nothing || (own.current[c][i] += contribution)
+                    current_rate[c][i] += node_force * magnetic_acceleration[c]
+                end
+            end
+            axial = charge * v[1]
+            for k in eachindex(faces)
+                i, j = indices[k], indices[k+1]
+                crossing = axial * faces[k]
+                flow[i] += crossing
+                crossing_rate = crossing * inv_dx
+                for c = 1:3
+                    momentum = crossing_rate * v[c]
+                    current_rate[c][i] -= momentum
+                    current_rate[c][j] += momentum
+                end
             end
         end
     end
@@ -204,22 +302,15 @@ function _qni_friction(rates, moments, electron, mass, Bx, magnetic)
                 force[c][i] -= density * value[c]
             end
         end
-        for i = 1:count
-            left, right = _cold_previous(i, count), _cold_next(i, count)
-            for c = 1:3
-                component = nodal_drag[c]
-                current_rate[c][i] +=
-                    own.diagonal[i] * component[i] +
-                    own.edge[left] * component[left] +
-                    own.edge[i] * component[right]
-            end
+        for i = 1:count, c = 1:3
+            current_rate[c][i] += _qni_response(own.diagonal, own.edge, nodal_drag[c], i)
         end
         nodal_drag
     end
     return (; force, current_rate, heating, drag)
 end
 
-function _qni_ion_rates(species, E, magnetic, Bx, dx, friction)
+function _qni_ion_rates(species, E, magnetic, Bx, dx, friction, shape)
     Q = _exact_rational
     count = length(E[1])
     return map(eachindex(species)) do s
@@ -232,13 +323,14 @@ function _qni_ion_rates(species, E, magnetic, Bx, dx, friction)
         # so its marker sum is the exact adjoint of the nodal electron force.
         drag = nodal_drag === nothing ? nothing : ntuple(_ -> similar(position), Val(3))
         for p in eachindex(ps.weight)
-            i, j, a, b, v, rotation = _qni_marker_sample(ps, p, magnetic, Bx, dx, count)
+            indices, weights, _, v, rotation =
+                _qni_marker_sample(ps, p, magnetic, Bx, dx, count, shape)
             position[p] = v[1]
             for c = 1:3
-                acceleration[c][p] = ratio * (a * E[c][i] + b * E[c][j] + rotation[c])
+                acceleration[c][p] = ratio * (_qni_gather(E[c], indices, weights) + rotation[c])
                 if drag !== nothing
                     nodal = nodal_drag[c]
-                    drag[c][p] = ratio * (a * nodal[i] + b * nodal[j])
+                    drag[c][p] = ratio * _qni_gather(nodal, indices, weights)
                     acceleration[c][p] += drag[c][p]
                 end
             end
@@ -334,7 +426,8 @@ function _qni_stage(model, species, magnetic, internal; rates, balance = false, 
     count = only(model.g.n)
     dx = Q(only(model.g.L)) / count
     blank() = zeros(_QuasineutralQ, count)
-    density, flow, polar_diagonal, polar_edge = blank(), blank(), blank(), blank()
+    bands() = ntuple(_ -> blank(), Val(width(model.shape) - 1))
+    density, flow, polar_diagonal, polar_edge = blank(), blank(), blank(), bands()
     current = ntuple(_ -> blank(), Val(3))
     current_rate = ntuple(_ -> blank(), Val(3))
     frictional = _qni_frictional(model)
@@ -345,7 +438,7 @@ function _qni_stage(model, species, magnetic, internal; rates, balance = false, 
                 density = blank(),
                 current = ntuple(_ -> blank(), Val(3)),
                 diagonal = blank(),
-                edge = blank(),
+                edge = bands(),
             )
         end
     else
@@ -366,7 +459,8 @@ function _qni_stage(model, species, magnetic, internal; rates, balance = false, 
         species,
         centered,
         Bx,
-        dx;
+        dx,
+        model.shape;
         partial = moments,
     )
     floor = Q(model.nfloor)
@@ -390,7 +484,7 @@ function _qni_stage(model, species, magnetic, internal; rates, balance = false, 
         map((I, J, n) -> (I - J) / n, current[3], Jz, density),
     )
 
-    # The electron mass flux is the instantaneous derivative of the same CIC
+    # The electron mass flux is the instantaneous derivative of the same spline
     # charge. Its centered momentum flux closes the kinetic-energy pairing.
     momentum_flux = map(electron) do u
         [flow[i] * (u[i] + u[_cold_next(i, count)]) / 2 for i = 1:count]
@@ -426,19 +520,18 @@ function _qni_stage(model, species, magnetic, internal; rates, balance = false, 
     end
 
     core = map((n, response) -> n + mass * response, density, polar_diagonal)
-    edge = map(a -> mass * a, polar_edge)
+    edge = map(band -> map(a -> mass * a, band), polar_edge)
     poisson = mass / dx^2
     transverse_diag = map(x -> x + 2 * poisson, core)
-    transverse_edge = map(x -> x - poisson, edge)
+    transverse_edge = (map(x -> x - poisson, first(edge)), Base.tail(edge)...)
     Ex = only(_qni_cyclic_solve(core, edge, (loads[1],)))
     Ey, Ez = _qni_cyclic_solve(transverse_diag, transverse_edge, (loads[2], loads[3]))
     E = (Ex, Ey, Ez)
     for (c, component) in enumerate(E)
-        diag, band = c == 1 ? (core, edge) : (transverse_diag, transverse_edge)
+        diag, bands = c == 1 ? (core, edge) : (transverse_diag, transverse_edge)
         for i = 1:count
-            left, right = _cold_previous(i, count), _cold_next(i, count)
-            diag[i] * component[i] + band[left] * component[left] + band[i] * component[right] ==
-            loads[c][i] || error("exact quasineutral electric solve did not close its original row")
+            _qni_response(diag, bands, component, i) == loads[c][i] ||
+                error("exact quasineutral electric solve did not close its original row")
         end
     end
     fields = (; density, electric = E, electron_velocity = electron, dx)
@@ -476,7 +569,7 @@ function _qni_stage(model, species, magnetic, internal; rates, balance = false, 
         merge(heat, (; other_internal_rate))
     end
     joule = friction === nothing ? zero(_QuasineutralQ) : dx * sum(friction.heating)
-    ion = _qni_ion_rates(species, E, centered, Bx, dx, friction)
+    ion = _qni_ion_rates(species, E, centered, Bx, dx, friction, model.shape)
     stage_rates = merge(fields, (; ion, magnetic = dB, internal = de, friction, joule, conduction))
     tensor_drag = _qni_tensor_drag(model)
     if balance || tensor_drag
@@ -513,13 +606,13 @@ function _qni_energy_rate(species, magnetic, flow, current_rate, diagonal, edge,
     friction = fields.friction
     electron_rate = magnetic_rate = zero(_QuasineutralQ)
     for i in eachindex(flow)
-        left, right = _cold_previous(i, count), _cold_next(i, count)
+        left = _cold_previous(i, count)
         density_rate = (flow[left] - flow[i]) / dx
         curl_rate =
             (zero(_QuasineutralQ), (dB[2][left] - dB[2][i]) / dx, (dB[1][i] - dB[1][left]) / dx)
         u = map(a -> a[i], fields.electron_velocity)
         momentum_rate = ntuple(Val(3)) do c
-            response = diagonal[i] * E[c][i] + edge[left] * E[c][left] + edge[i] * E[c][right]
+            response = _qni_response(diagonal, edge, E[c], i)
             total = current_rate[c][i] + response - curl_rate[c]
             friction === nothing ? total : total + friction.current_rate[c][i]
         end

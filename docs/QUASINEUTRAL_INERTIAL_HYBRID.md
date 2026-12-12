@@ -31,7 +31,8 @@ state = quasineutral_inertial_state(model)
 budget = quasineutral_inertial_diagnostics(model)
 ```
 
-The constructor initializes a synchronized trajectory. Optionally supply
+The constructor initializes a synchronized trajectory. Choose `shape=CIC()`
+(the default), `TSC()` or `PCS()` for all populations. Optionally supply
 `magnetic=(By,Bz)` with one transverse value per periodic edge. With
 `adiabatic_index=nothing` the electrons are pressureless. Otherwise supply
 positive nodal internal energy and use `pₑ=(γ−1)Uₑ`. All electric components,
@@ -42,15 +43,15 @@ and masses. `quasineutral_inertial_state` returns detached snapshots.
 
 ## Electric field and motion
 
-Let `n` be the CIC ion charge density, `I` the ion charge current and
+Let `n` be the deposited ion charge density, `I` the ion charge current and
 `J=curl(B)` the discrete nodal magnetic current. The electron velocity
 satisfies `n uₑ=I−J`. At each stage the current derivative from the ion
 trajectory is `K+A E`. The terms in `K` come from the directional derivative
-of the actual CIC stencil and from the magnetic force gathered at the
+of the selected stencil and from the magnetic force gathered at the
 particle. At an exact knot the derivative follows the direction of flight.
 The electric response operator `A` is built from the same gather and
 scatter used in the ion mover. For each marker it adds
-`(w q²/(m dx)) s sᵀ`, where `s` is its two-node shape row.
+`(w q²/(m dx)) s sᵀ`, where `s` is its nodal shape row.
 
 The code solves the original periodic rows
 
@@ -62,7 +63,7 @@ The code solves the original periodic rows
 `Rₑ` and `F_I` are the collisional friction terms described below. Both
 are zero when every collision rate is zero.
 
-Here `F` is the instantaneous flux of the CIC charge across each edge,
+Here `F` is the instantaneous flux of ion charge across each edge,
 `ūₑ` is the arithmetic mean of the two adjoining nodal velocities, `D₋`
 is the oriented edge divergence, and `D₀` is the centered nodal difference
 in the longitudinal component. The longitudinal equation retains `A` and
@@ -72,7 +73,15 @@ weights give a positive definite matrix. The cyclic band solve factors the
 two transverse right-hand sides together and checks all original rows in
 rational arithmetic.
 
-The same `F` differentiates CIC density and transports electron momentum
+The edge weights are one spline degree lower than the node weights.
+CIC places the full flux on the crossed edge. TSC uses a linear pair
+and PCS uses a quadratic triple centered on the staggered grid. Their
+negative divergence differentiates the nodal weights. On short rings
+all aliases contribute, including both symmetric entries when the ends
+of a response link coincide. TSC and PCS use a periodic LDLᵀ solve
+with two or three forward bands and the corresponding wrap rows.
+
+The same `F` differentiates the density and transports electron momentum
 and specific internal energy. The centered velocity in the momentum flux
 cancels electron advective kinetic work against the change in density.
 The pressure gradient and internal-energy compression use the same
@@ -100,7 +109,7 @@ perpendicular rates select the same policy as a scalar. Active friction
 requires `adiabatic_index` because it heats the electron internal energy.
 
 Each population `s` deposits its charge density `ρₛ`, charge current
-`Iₛ` and electric response `Aₛ` using the same CIC samples as the totals.
+`Iₛ` and electric response `Aₛ` using the same marker samples as the totals.
 The nodal relative velocity is `Δₛ=uₑ−Iₛ/ρₛ` where `ρₛ>0`. For anisotropic
 rates, `B` contains the guide field and the two transverse edge fields
 averaged to the node at the current RK stage. The mass-scaled drag vector is
@@ -119,7 +128,7 @@ The same nodal vector determines all four channels.
 
 ```text
 Rₑ = −Σₛ ρₛ Gₛ               electron force density
-aₚ = (qₛ/mₛ) Sₚ·Gₛ           marker recoil from its CIC shape row Sₚ
+aₚ = (qₛ/mₛ) Sₚ·Gₛ           marker recoil from its nodal shape row Sₚ
 F_I = Σₛ Aₛ Gₛ               differentiated ion current from the recoil
 Q = Σₛ ρₛ Δₛ⋅Gₛ ≥ 0         electron Joule heating per unit volume
 ```
@@ -132,7 +141,7 @@ scalar rates, `Rₑ=mₑνJ` with `J=I−n uₑ`, corresponding to
 `η=mₑν/n`. Drag resolves each population's mean flow while leaving its
 thermal spread outside the dissipation law.
 
-The marker recoil is the exact CIC adjoint of the nodal force. Its total
+The marker recoil is the exact deposition adjoint of the nodal force. Its total
 ion force is `−dx ΣRₑ`. The independent ion recoil work, electron work
 and Joule heating sum to exactly zero. Diagnostics report these work
 rates in `friction`. With anisotropic drag, `tensor_drag` also exposes
@@ -153,7 +162,7 @@ Exact rational histories can grow in denominator over long runs.
 Set `electron_conductivity=κ` with a finite, positive, representable
 coefficient to evolve Fourier heat on the periodic mesh. The default is
 zero. The policy requires adiabatic electrons. Initialization, stepping and
-restore require positive electron internal energy and CIC density, so
+restore require positive electron internal energy and ion density, so
 `Tₑ=pₑ/n=(γ−1)Uₑ/n` is strictly positive in the conducting domain.
 
 At each RK4 stage, the face between nodes `i` and `i+1` transfers heat
@@ -193,7 +202,7 @@ cap. The signed limited flux feeds both the energy and entropy equations.
 Without limiting, each face produces conductive entropy at the rate
 `H[i](1/Tₑ[i+1]−1/Tₑ[i])=κ(Tₑ[i]−Tₑ[i+1])²/(dx Tₑ[i] Tₑ[i+1])`.
 With limiting, use the actual flux in the first expression.
-At each stage the exact CIC density must satisfy
+At each stage the exact deposited density must satisfy
 `dt*(κ[i−1]+κ[i])*(γ−1) < dx²*n[i]` using classical face coefficients.
 For constant κ this is `2*dt*κ*(γ−1) < dx²*minimum(n)`. This gives a positive center weight in
 the forward-Euler diffusion row with frozen density. The coupled RK4
@@ -220,6 +229,8 @@ weights, IDs and tags, the two magnetic arrays, optional internal energy,
 clock and energy receipts. Restore verifies the configuration, reconstructs
 density and electric and electron-velocity fields from the saved primitives,
 and checks the endpoint energy before swapping the complete state.
+The following numbers apply to CIC. TSC adds 15 and PCS adds 30.
+Both store the shape in the configuration and use a distinct policy.
 With zero conductivity, collision-free models keep schema 1 and models with
 positive collision rates keep schema 2. Schema 2 adds the collision rates
 and the exact Joule receipts. Conducting models use schema 3 without
@@ -248,7 +259,9 @@ first step.
 
 Runtime qualification needs independent warm and cold dispersion,
 multispecies force and drifting-ion friction comparisons, the massless
-limit, seam refinement, late rollback and fresh-process restart. For
+limit, seam refinement, late rollback and fresh-process restart. Compare
+each spline against a dense response on two- to six-node rings, including
+knots, coincident wrapped nodes and oppositely drifting populations. For
 conductive heat, an even ring with uniform stationary ions, zero field and
 alternating internal-energy perturbations gives a pure diffusion mode with
 decay rate `4κ(γ−1)/(n dx²)`. The centered pressure gradient vanishes for
@@ -262,5 +275,5 @@ against the projector, including rank-one rates, zero-field admission
 and rollback, and raw and archive replay. The cyclic solve uses a linear
 number of exact arithmetic operations. Rational
 operand sizes and complete-step costs need measurement. Higher-dimensional
-and nonperiodic geometries, broader shape and closure combinations, and
+and nonperiodic geometries, additional closures, and
 rank and device implementations remain open.

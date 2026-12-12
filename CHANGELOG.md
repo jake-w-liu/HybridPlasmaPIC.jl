@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Use quadratic and cubic ion splines in the periodic inertial hybrid.
+  Their edge flux differentiates the nodal deposit. The electric solve,
+  drag recoil, energy balance and restart use the same shape.
+
 - Solve evolving gyrotropic electron pressures jointly with the periodic
   implicit hybrid field and ion orbits. Schema 211 checks both pressures,
   endpoint fields and the trace-energy receipt on restart.

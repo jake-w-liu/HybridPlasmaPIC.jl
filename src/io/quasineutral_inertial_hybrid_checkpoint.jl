@@ -25,7 +25,7 @@ const _QNI_TENSOR_DRAG_CHECKPOINT_FIELDS = (_QNI_FRICTION_CHECKPOINT_FIELDS..., 
 const _QNI_TENSOR_DRAG_POLICY = :periodic_cic_differentiated_current_tensor_drag_rk4_v1
 const _QNI_TENSOR_DRAG_HEAT_POLICY = :periodic_cic_differentiated_current_tensor_drag_fourier_rk4_v1
 
-function _qni_checkpoint_schema(model)
+function _qni_cic_checkpoint_schema(model)
     if _qni_variable_heat(model)
         # Three variants per law, in order of no friction, scalar friction
         # and tensor drag. Reuse the drag opening when one is already stored.
@@ -64,6 +64,13 @@ function _qni_checkpoint_schema(model)
            (_QNI_CHECKPOINT_FIELDS, 1, _QNI_POLICY)
 end
 
+function _qni_checkpoint_schema(model)
+    fields, schema, policy = _qni_cic_checkpoint_schema(model)
+    model.shape isa CIC && return fields, schema, policy
+    model.shape isa TSC && return fields, schema + 15, :periodic_tsc_differentiated_current_rk4_v1
+    return fields, schema + 30, :periodic_pcs_differentiated_current_rk4_v1
+end
+
 _qni_legacy_checkpoint_config(model) = (
     T = typeof(model.electron_mass),
     cells = model.g.n,
@@ -77,6 +84,7 @@ _qni_legacy_checkpoint_config(model) = (
 
 function _qni_checkpoint_config(model)
     config = _qni_legacy_checkpoint_config(model)
+    model.shape isa CIC || (config = merge(config, (shape = model.shape,)))
     if _qni_frictional(model)
         config = merge(config, (collision_rates = model.collision_rates,))
     end
