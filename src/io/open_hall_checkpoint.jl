@@ -264,6 +264,7 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
         else
             _open_hall_replay_multidim_pressure(
                 st, planar_witness, fields, s.last_dt, s.last_report, s.thermal_history,
+                conduction_history,
             )
         end
         _open_hall_complete_fields!(st, fields)

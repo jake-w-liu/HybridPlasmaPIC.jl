@@ -229,7 +229,7 @@ function open_hall_diagnostics(st::OpenHallHybrid{D,T}, species = st.owners) whe
         work = _open_hall_conduction(st)
         work === nothing && return merge(result, (electron_pressure = pressure,))
         receipt = deepcopy(work.history[])
-        if work isa _OpenHallPlanarConduction
+        if work isa _OpenHallDonorConduction
             z = zero(_OpenHallQ)
             conduction = (
                 policy = _open_hall_conductive_policy(work),
@@ -239,8 +239,8 @@ function open_hall_diagnostics(st::OpenHallHybrid{D,T}, species = st.owners) whe
                 last = _open_hall_planar_heat_summary(receipt.last),
                 cumulative = _open_hall_planar_heat_summary(receipt.cumulative),
             )
-            work.saturation === nothing ||
-                (conduction = merge(conduction, (saturation = work.saturation,)))
+            saturation = _open_hall_planar_saturation(work)
+            saturation === nothing || (conduction = merge(conduction, (; saturation)))
             return merge(result, (electron_pressure = merge(pressure, (; conduction)),))
         end
         conduction = (

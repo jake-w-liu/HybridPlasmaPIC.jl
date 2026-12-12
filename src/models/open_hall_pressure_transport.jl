@@ -142,7 +142,7 @@ end
 
 function _open_hall_pressure_transport_euler(
     energy, geometry, gamma_minus_one, inflow, h, conductance_step, bath_energy, bath_step,
-    saturation, ::Type{T},
+    saturation, ::Type{T}, graph_diffusion = nothing,
 ) where {T}
     z = zero(_OpenHallQ)
     energy_density = map(/, energy, geometry.volume)
@@ -176,7 +176,11 @@ function _open_hall_pressure_transport_euler(
             side,
         )
     end
-    transfers = _open_hall_planar_diffuse!(candidate, energy, conductance_step, saturation, T)
+    transfers = if graph_diffusion === nothing
+        _open_hall_planar_diffuse!(candidate, energy, conductance_step, saturation, T)
+    else
+        _open_hall_multidim_diffuse!(candidate, energy, graph_diffusion, h)
+    end
     bath_heat, closing_bath = _open_hall_planar_exchange_bath!(candidate, energy, bath_energy, bath_step)
     boundary_heat = bath_heat === nothing ? z : sum(bath_heat)
     all(>=(z), candidate) ||

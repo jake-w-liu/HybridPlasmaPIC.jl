@@ -12,6 +12,9 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Exchange heat across multidimensional Open Hall donor faces with a joint
+  positivity bound and replayable directional heat receipts.
+
 - Couple multidimensional cold-front pressure to serial Open Hall induction
   with a shared face gradient, pressure-work accounting and accepted-stage replay.
 

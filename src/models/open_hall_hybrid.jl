@@ -273,6 +273,14 @@ struct _OpenHallPlanarConduction{T,S}
     history::Base.RefValue{Union{Nothing,_OpenHallPlanarHeatHistory}}
 end
 
+struct _OpenHallMultidimConduction{T}
+    coefficient::T
+    face_count::Int
+    history::Base.RefValue{Union{Nothing,_OpenHallPlanarHeatHistory}}
+end
+
+const _OpenHallDonorConduction = Union{_OpenHallPlanarConduction,_OpenHallMultidimConduction}
+
 function _open_hall_conduction_add(a::_OpenHallPlanarHeatLedger, b::_OpenHallPlanarHeatLedger)
     return _OpenHallPlanarHeatLedger(map(+, a.forward, b.forward), map(+, a.backward, b.backward))
 end
@@ -581,7 +589,7 @@ function _open_hall_aligned_conductivity(
 end
 
 function _open_hall_make_conduction(
-    op::MixedShockOperators{D,T}, coefficient; planar = false,
+    op::MixedShockOperators{D,T}, coefficient; planar = false, donor_graph = nothing,
 ) where {D,T}
     coefficient === nothing && return nothing
     saturation = nothing
@@ -611,6 +619,13 @@ function _open_hall_make_conduction(
         value isa NamedTuple ? iszero(value.parallel) :
         all(iszero, value isa Tuple ? value : (value,))
     disabled && return nothing
+    if donor_graph !== nothing
+        value isa T ||
+            throw(ArgumentError("open Hall multidimensional donor heat requires constant scalar conductivity"))
+        return _OpenHallMultidimConduction(
+            value, length(donor_graph.faces), Ref{Union{Nothing,_OpenHallPlanarHeatHistory}}(nothing),
+        )
+    end
     if planar
         value isa T ||
             throw(ArgumentError("open Hall planar donor heat requires a constant scalar conductivity"))
@@ -626,11 +641,11 @@ function _open_hall_make_conduction(
     )
 end
 
-_open_hall_directional_conduction(::Union{Nothing,_OpenHallPlanarConduction}) = false
+_open_hall_directional_conduction(::Union{Nothing,_OpenHallDonorConduction}) = false
 _open_hall_directional_conduction(work::_OpenHallConduction) = work.coefficient isa Tuple
-_open_hall_aligned_conduction(::Union{Nothing,_OpenHallPlanarConduction}) = false
+_open_hall_aligned_conduction(::Union{Nothing,_OpenHallDonorConduction}) = false
 _open_hall_aligned_conduction(work::_OpenHallConduction) = work.coefficient isa NamedTuple
-_open_hall_limited_conduction(::Union{Nothing,_OpenHallPlanarConduction}) = false
+_open_hall_limited_conduction(::Union{Nothing,_OpenHallDonorConduction}) = false
 _open_hall_limited_conduction(work::_OpenHallConduction) =
     _open_hall_aligned_conduction(work) && haskey(work.coefficient, :alpha)
 
@@ -639,8 +654,9 @@ _open_hall_conductive_policy(work) =
     _open_hall_aligned_conduction(work) ? :insulated_spitzer_entropy_edges_v1 :
     _open_hall_directional_conduction(work) ? :insulated_diagonal_conductivity_edges_v1 :
     :insulated_orthogonal_edges_v1
-_open_hall_planar_saturation(::Union{Nothing,_OpenHallConduction}) = nothing
+_open_hall_planar_saturation(::Union{Nothing,_OpenHallConduction,_OpenHallMultidimConduction}) = nothing
 _open_hall_planar_saturation(work::_OpenHallPlanarConduction) = work.saturation
+_open_hall_conductive_policy(::_OpenHallMultidimConduction) = :insulated_mixed_graph_scalar_ssp43_v1
 _open_hall_conductive_policy(work::_OpenHallPlanarConduction) =
     work.saturation === nothing ? :insulated_planar_scalar_ssp43_v1 :
     :insulated_planar_scalar_hot_donor_cap_ssp43_v1
@@ -733,7 +749,7 @@ _open_hall_donor_graph_arrays(donor::_OpenHallMultidimDonor) =
     (donor.graph.volume, donor.graph.faces, donor.graph.boundary_faces)
 _open_hall_bath_history(::Nothing) = nothing
 _open_hall_bath_history(bath::_OpenHallElectronBath) = bath.history[]
-_open_hall_conduction_arrays(::Union{Nothing,_OpenHallPlanarConduction}) = ()
+_open_hall_conduction_arrays(::Union{Nothing,_OpenHallDonorConduction}) = ()
 _open_hall_conduction_arrays(work::_OpenHallConduction) = (work.temperature, work.power)
 
 _open_hall_thermal_arrays(::Nothing) = ()
@@ -834,15 +850,15 @@ function _open_hall_make_thermal(
     (iszero(rtol) || relative > 0) && (iszero(atol) || absolute > 0) ||
         throw(ArgumentError("pressure controller tolerance disappears at grid precision"))
     A() = zeros(T, op.n)
-    conduction = _open_hall_make_conduction(op, conductivity; planar)
+    graph = multidim ? _open_hall_pressure_graph(op) : nothing
+    conduction = _open_hall_make_conduction(op, conductivity; planar, donor_graph = graph)
     bath = _open_hall_make_bath(bath_spec, T; planar)
     thermostat = _open_hall_make_thermostat(op, thermostat_spec)
     planar && thermostat !== nothing &&
         throw(ArgumentError("open Hall planar donor pressure does not support a thermostat"))
     donor = if multidim
-        conduction === nothing && bath === nothing && thermostat === nothing ||
-            throw(ArgumentError("open Hall multidimensional donor pressure requires adiabatic electrons"))
-        graph = _open_hall_pressure_graph(op)
+        bath === nothing && thermostat === nothing ||
+            throw(ArgumentError("open Hall multidimensional donor pressure requires insulated faces without a thermostat"))
         witness = Ref{Union{Nothing,_OpenHallMultidimDonorWitness{D,T}}}(nothing)
         _OpenHallMultidimDonor{D,T,typeof(graph)}(graph, witness)
     elseif !planar
@@ -2093,7 +2109,8 @@ joins those stages as insulated Fourier diffusion using the same frozen
 density. Set `electron_conductivity=(scalar=κ, electron_mass=mₑ, alpha=α)`
 to apply a hot-donor free-streaming cap to internal planar heat transfers.
 On a resolved transverse grid, `electron_pressure_transport=:multidimensional_donor`
-advances adiabatic cold pressure and magnetic induction in the same projected SSP stages.
+advances cold pressure and magnetic induction in the same projected SSP stages.
+A constant scalar conductivity exchanges heat conservatively through the graph faces.
 Finite-capacity Robin baths can join the same SSP stages to
 exchange exact heat with either planar end node. The accepted pressure
 enters the ion kick and completed Ohm field.
@@ -2548,24 +2565,30 @@ _open_hall_conduction_history(::Nothing) = nothing
 _open_hall_conduction_history(work) = work.history[]
 
 _open_hall_empty_conduction(::_OpenHallConduction, op) = _OpenHallConductionLedger()
-_open_hall_empty_conduction(::_OpenHallPlanarConduction, op) =
-    _OpenHallPlanarHeatLedger(zeros(_OpenHallQ, op.n[1] - 1), zeros(_OpenHallQ, op.n[1] - 1))
+_open_hall_donor_heat_count(::_OpenHallPlanarConduction, op) = op.n[1] - 1
+_open_hall_donor_heat_count(work::_OpenHallMultidimConduction, op) = work.face_count
+
+function _open_hall_empty_conduction(work::_OpenHallDonorConduction, op)
+    count = _open_hall_donor_heat_count(work, op)
+    return _OpenHallPlanarHeatLedger(zeros(_OpenHallQ, count), zeros(_OpenHallQ, count))
+end
 
 _open_hall_validate_conduction_history(::_OpenHallConduction, history, step, op) =
     _open_hall_validate_conduction_history(history, step)
 
 function _open_hall_validate_conduction_history(
-    ::_OpenHallPlanarConduction, history, step, op,
+    work::_OpenHallDonorConduction, history, step, op,
 )
     history isa _OpenHallPlanarHeatHistory ||
-        throw(ArgumentError("open Hall planar conduction requires its oriented heat history"))
+        throw(ArgumentError("open Hall donor conduction requires its oriented heat history"))
     arrays = _open_hall_planar_heat_arrays(history)
-    _mixed_noalias(arrays, "open Hall planar heat history")
+    _mixed_noalias(arrays, "open Hall donor heat history")
+    count = _open_hall_donor_heat_count(work, op)
     for channel in arrays
-        length(channel) == op.n[1] - 1 && all(x -> isfinite(x) && x >= 0, channel) ||
-            throw(ArgumentError("open Hall planar heat receipt has invalid face energy"))
+        length(channel) == count && all(x -> isfinite(x) && x >= 0, channel) ||
+            throw(ArgumentError("open Hall donor heat receipt has invalid face energy"))
         step == 0 && !all(iszero, channel) &&
-            throw(ArgumentError("unadvanced open Hall planar heat receipts must be zero"))
+            throw(ArgumentError("unadvanced open Hall donor heat receipts must be zero"))
     end
     last, total = history.last, history.cumulative
     for (a, b) in ((last.forward, total.forward), (last.backward, total.backward))
@@ -3750,10 +3773,15 @@ function _open_hall_field_flow!(st, h)
     multidim = _open_hall_multidim_donor(st)
     advance! = multidim === nothing ? _open_hall_rk4! : _open_hall_multidim_ssp!
     planar = _open_hall_planar_donor(st)
-    donor_geometry = planar === nothing ? nothing :
-                     _open_hall_planar_geometry(st, st.fields.ui, st.fields.n)
+    donor_geometry = if multidim !== nothing
+        _open_hall_multidim_diffusion(st, multidim.graph, st.fields.n)
+    elseif planar !== nothing
+        _open_hall_planar_geometry(st, st.fields.ui, st.fields.n)
+    else
+        nothing
+    end
     conduction = _open_hall_conduction(st)
-    centered_conduction = planar === nothing ? conduction : nothing
+    centered_conduction = planar === nothing && multidim === nothing ? conduction : nothing
     bath = _open_hall_electron_bath(st)
     centered_bath = planar === nothing ? bath : nothing
     source_clock = _open_hall_has_timed_heat(centered_bath) ? st.source_elapsed : nothing

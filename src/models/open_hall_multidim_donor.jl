@@ -58,22 +58,65 @@ function _open_hall_donor_leg_work(st, ui, gradient, graph, euler, half)
     return work
 end
 
-function _open_hall_multidim_pressure_leg(st, pressure, ui, gradient, graph, half, gamma, inflow)
+function _open_hall_multidim_diffusion(st, graph, density)
+    work = _open_hall_conduction(st)
+    work === nothing && return nothing
+    Q = _exact_rational
+    coefficient = Q(work.coefficient)
+    dx = map(Q, st.op.dx)
+    gamma = Q(st.model.closure.γ) - 1
+    inverse_capacity = map((v, n) -> gamma / (v * Q(n)), graph.volume, density)
+    total_conductance = zeros(_OpenHallQ, size(graph.volume))
+    conductance = map(graph.faces) do face
+        i, j, d, area = face
+        value = coefficient * area / dx[d]
+        total_conductance[i] += value
+        total_conductance[j] += value
+        return value
+    end
+    row_loss = map(*, total_conductance, inverse_capacity, graph.volume)
+    return (
+        faces = graph.faces,
+        conductance = conductance,
+        inverse_capacity = inverse_capacity,
+        row_loss = row_loss,
+    )
+end
+
+function _open_hall_multidim_diffuse!(candidate, energy, diffusion, duration)
+    temperature = map(*, energy, diffusion.inverse_capacity)
+    transfers = Vector{_OpenHallQ}(undef, length(diffusion.faces))
+    for e in eachindex(diffusion.faces)
+        i, j, _, _ = diffusion.faces[e]
+        heat = duration * diffusion.conductance[e] * (temperature[i] - temperature[j])
+        candidate[i] -= heat
+        candidate[j] += heat
+        transfers[e] = heat
+    end
+    return transfers
+end
+
+function _open_hall_multidim_pressure_leg(st, pressure, ui, gradient, graph, half, gamma, inflow, diffusion)
     Q = _exact_rational
     hall = st.work.hall
     velocity(d, i) = _open_hall_electron_velocity(ui, hall, d, i)
     geometry = _open_hall_pressure_transport_geometry(graph, velocity)
     z = zero(_OpenHallQ)
     for i in eachindex(graph.volume)
-        drain = half * (geometry.outgoing[i] + gamma * max(geometry.net_flow[i], z))
+        heat_loss = diffusion === nothing ? z : diffusion.row_loss[i]
+        drain = half * (geometry.outgoing[i] + gamma * max(geometry.net_flow[i], z) + heat_loss)
         drain <= graph.volume[i] || throw(_OpenHallRetry(:donor_transport_bound, i))
     end
     energy = map((p, volume) -> Q(p) * volume / gamma, pressure, graph.volume)
     euler = _open_hall_pressure_transport_euler(
         energy, geometry, gamma, inflow, half, nothing, nothing, nothing, nothing, eltype(pressure),
+        diffusion,
     )
     work = _open_hall_donor_leg_work(st, ui, gradient, graph, euler, half)
-    return (; energy = euler.energy, work, enthalpy = euler.outward_enthalpy)
+    return (
+        energy = euler.energy, work = work,
+        enthalpy = euler.outward_enthalpy, transfers = euler.transfers,
+    )
 end
 
 function _open_hall_multidim_pressure_store!(out, euler, input, volume, gamma, blend)
@@ -101,7 +144,7 @@ function _open_hall_multidim_field_blend!(out, initial, stage, rate, half)
 end
 
 function _open_hall_multidim_ssp!(
-    st, out, input, h, n, ui, pressure_out, pressure_in, source_start, bath_opening, donor_geometry,
+    st, out, input, h, n, ui, pressure_out, pressure_in, source_start, bath_opening, diffusion,
 )
     w, op, thermal = st.work, st.op, st.thermal
     graph = _open_hall_multidim_donor(st).graph
@@ -116,7 +159,9 @@ function _open_hall_multidim_ssp!(
         pressure = k == 1 ? pressure_in : thermal.stage
         gradient = _open_hall_donor_gradient(graph, pressure)
         power = _open_hall_rate!(st, rate, B, n, ui, pressure, nothing, nothing, nothing, gradient)
-        euler = _open_hall_multidim_pressure_leg(st, pressure, ui, gradient, graph, half, gamma, inflow)
+        euler = _open_hall_multidim_pressure_leg(
+            st, pressure, ui, gradient, graph, half, gamma, inflow, diffusion,
+        )
         if k == 3
             _open_hall_multidim_field_blend!(w.raw, input, B, rate, half)
         else
@@ -128,7 +173,10 @@ function _open_hall_multidim_ssp!(
         projection = _open_hall_magnetic(destination, op) - raw
         p_out = k == 4 ? pressure_out : thermal.stage
         _open_hall_multidim_pressure_store!(p_out, euler, pressure_in, graph.volume, gamma, k == 3)
-        return (; power, work = euler.work, enthalpy = euler.enthalpy, raw, projection)
+        return (
+            power = power, work = euler.work, enthalpy = euler.enthalpy,
+            transfers = euler.transfers, projection = projection,
+        )
     end
     a, b, c, d = leg(1), leg(2), leg(3), leg(4)
     integral(name) = half * (
@@ -163,11 +211,19 @@ function _open_hall_multidim_ssp!(
         change - ideal_work + sum(enthalpy),
     )
     _open_hall_thermal_ledger_valid(thermal_ledger)
+    conduction = if diffusion === nothing
+        nothing
+    else
+        forward, backward = _open_hall_planar_directional_heat(
+            a.transfers, b.transfers, c.transfers, d.transfers,
+        )
+        _OpenHallPlanarHeatLedger(forward, backward)
+    end
     return (
         field = field,
         thermal = thermal_ledger,
         pressure_work = pressure_work,
-        conduction = nothing,
+        conduction = conduction,
         bath = nothing,
         bath_energy = nothing,
         thermostat = nothing,
@@ -199,11 +255,17 @@ function _open_hall_validate_donor_witness(st::OpenHallHybrid{D,T}, witness, ste
     return nothing
 end
 
-function _open_hall_replay_multidim_pressure(st, witness, closing, h, report, history)
+function _open_hall_replay_multidim_pressure(
+    st, witness, closing, h, report, history, conduction_history,
+)
     witness === nothing && return nothing
     w, thermal = st.work, st.thermal
     input = witness.opening_pressure
     density, velocity = witness.opening_density, witness.opening_velocity
+    graph = _open_hall_multidim_donor(st).graph
+    diffusion = _open_hall_multidim_diffusion(st, graph, density)
+    conduction = _open_hall_conduction(st)
+    heat_receipt = conduction === nothing ? nothing : _open_hall_empty_conduction(conduction, st.op)
     _open_hall_direct_state(st, witness.opening_magnetic)
     opening_energy = _open_hall_electron_internal(st, input)
     stored_energy = history.initial_energy + history.cumulative.delta_energy - history.last.delta_energy
@@ -227,15 +289,15 @@ function _open_hall_replay_multidim_pressure(st, witness, closing, h, report, hi
         for _ in 1:report.segments
             _open_hall_multidim_ssp!(
                 st, w.coarse, w.base, delta, density, velocity,
-                thermal.coarse, thermal.base, nothing, nothing, nothing,
+                thermal.coarse, thermal.base, nothing, nothing, diffusion,
             )
             first = _open_hall_multidim_ssp!(
                 st, w.half, w.base, half, density, velocity,
-                thermal.half, thermal.base, nothing, nothing, nothing,
+                thermal.half, thermal.base, nothing, nothing, diffusion,
             )
             fine = _open_hall_multidim_ssp!(
                 st, w.fine, w.half, half, density, velocity,
-                thermal.fine, thermal.half, nothing, nothing, nothing,
+                thermal.fine, thermal.half, nothing, nothing, diffusion,
             )
             difference, limit = _open_hall_field_gate(st, w.base, w.coarse, w.fine)
             discrepancy, pressure_limit =
@@ -247,6 +309,9 @@ function _open_hall_replay_multidim_pressure(st, witness, closing, h, report, hi
                 ((pressure_error, pressure_tolerance) = (discrepancy, pressure_limit))
             field = _open_hall_field_add(field, _open_hall_field_add(first.field, fine.field))
             heat = _open_hall_thermal_add(heat, _open_hall_thermal_add(first.thermal, fine.thermal))
+            heat_receipt = _open_hall_conduction_add(
+                heat_receipt, _open_hall_conduction_add(first.conduction, fine.conduction),
+            )
             work = _open_hall_donor_work_add(work, _open_hall_donor_work_add(first.pressure_work, fine.pressure_work))
             for d = 1:3
                 copyto!(w.base[d], w.fine[d])
@@ -266,5 +331,10 @@ function _open_hall_replay_multidim_pressure(st, witness, closing, h, report, hi
         (pressure_error, pressure_tolerance) == (history.error, history.tolerance) &&
         same(field, report.field) && same(heat, history.last) && work == witness.pressure_work ||
         throw(ArgumentError("open Hall donor field, pressure or work differs from accepted replay"))
+    if heat_receipt !== nothing
+        expected = conduction_history.last
+        heat_receipt.forward == expected.forward && heat_receipt.backward == expected.backward ||
+            throw(ArgumentError("open Hall donor face heat differs from its accepted replay"))
+    end
     return nothing
 end

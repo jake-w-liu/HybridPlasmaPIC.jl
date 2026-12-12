@@ -27,7 +27,7 @@ Thermal keywords of the constructor:
 | `pe` | Initial pressure array. Fill `model.fields.pe` before `init!` to set it directly |
 | `electron_inflow_pressure` | `(left, right)` inlet pressures |
 | `electron_pressure_transport` | `nothing` for positive-pressure RK4, `:planar_donor` for singleton transverse axes, or `:multidimensional_donor` for nonnegative pressure on a resolved mixed grid |
-| `electron_conductivity` | Interior conduction as a scalar, D-tuple or named tuple. Planar donor pressure accepts scalar Fourier conduction with an optional hot-donor cap |
+| `electron_conductivity` | Interior conduction. The multidimensional donor accepts constant scalar Fourier conductivity. The planar donor also accepts a hot-donor cap. The centered policy additionally accepts a D-tuple or field-aligned configuration |
 | `electron_thermal_bath` | `(left, right)` face heat policy ([Boundary heat](#boundary-heat)) |
 | `electron_temperature_relaxation` | Volumetric thermostat `(rate=ν, temperature=Θref)` |
 | `pressure_rtol`, `pressure_atol` | Controller tolerances; defaults `sqrt(eps(T))` and `0` |
@@ -241,8 +241,8 @@ belongs to the common signed `rk_defect`; the bath energy remains exact.
 ## Coupled multidimensional warm/cold pressure
 
 Set `electron_pressure_transport=:multidimensional_donor` with
-`EvolvingElectrons` to advance an adiabatic cold front across resolved
-periodic transverse axes. The model uses the planar policy on a singleton
+`EvolvingElectrons` to advance a cold front across resolved periodic
+transverse axes. The model uses the planar policy on a singleton
 transverse grid. At each SSPRK(4,3) stage it samples the projected magnetic
 field and the stage pressure together. Donor face flows use
 `u_e = u_i - J*ninv` from that stage, with the opening ion moments held
@@ -267,6 +267,30 @@ difference enters the thermal `spatial_defect`. The stored Ohm field drives
 the projected magnetic stages and the final ion mover. Their usual
 rounding, projection and time-splitting receipts still apply. The ideal ion
 channel uses the frozen grid velocity in the field stages.
+
+### Insulated scalar diffusion on the mixed grid
+
+A positive scalar `electron_conductivity=κ` uses the same physical edges
+as donor transport. A face of area `A` and spacing `Δx` has conductance
+`G=κA/Δx`. Each Euler leg subtracts `δG(Tᵢ−Tⱼ)` from node `i` and adds
+it to node `j`, using `Tᵢ=(γ−1)Uᵢ/(Vᵢnᵢ)` at that leg. The reciprocal
+capacity uses positive density and volume, so zero temperature is admitted.
+There is no conductive boundary flux.
+
+The combined stage bound is
+
+```text
+δ [Oᵢ + (γ−1) max(Dᵢ,0) + (γ−1) ΣⱼGᵢⱼ/nᵢ] ≤ Vᵢ
+```
+
+Both periodic faces on a two-cell axis contribute to the row and the signed
+transfers. The diffusion exchanges sum to zero before pressure storage
+rounding. Their direction-resolved energy receipts are ordered by axis,
+then column-major node order, with the periodic wrap following the last
+node along an axis. Restore replays the latest per-face amounts with the
+saved opening density. Scalar zero selects the adiabatic schema.
+Field-dependent conductivity, flux caps, and face or volumetric heat
+sources use the policies described in their respective sections.
 
 ## Thermal ledger and restart
 
@@ -305,6 +329,7 @@ The first matching schema in the table applies.
 | Planar donor pressure with scalar diffusion | 67 | 74 |
 | Planar adiabatic donor pressure | 66 | 73 |
 | Multidimensional adiabatic donor pressure | 514 | 521 |
+| Multidimensional donor pressure with scalar diffusion | 515 | 522 |
 | Finite-capacity Robin face | 21 | 22 |
 | Saturated field-aligned conduction | 19 | 20 |
 | Relaxing Robin face | 17 | 18 |
@@ -321,7 +346,7 @@ Active planar hot-donor saturation adds 256 to the selected payload
 schema and binds its represented mass and `α`. Restore recomputes the
 cap throughout the latest accepted pressure subdivision and checks both
 directions of heat transfer. On the planar grid with insulated faces,
-zero conductivity selects the adiabatic donor schema.
+zero conductivity selects the applicable adiabatic donor schema.
 An active volumetric thermostat adds 32 to the selected centered
 evolving-pressure schema and saves its signed work history. The general restart contract is in [Open Hall hybrid](OPEN_HALL_HYBRID.md).
 
