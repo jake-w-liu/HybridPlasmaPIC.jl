@@ -512,14 +512,25 @@ function _ye_mixed_plate_law(law, ::Type{T}) where {T}
             return isone(coefficient) ? :specular : (law = :restitution, coefficient = coefficient)
         end
         return (law = :restitution, coefficient = coefficient, tangential = tangential)
-    elseif kind === :thermal &&
-           (length(law) == 2 || (length(law) == 3 && haskey(law, :drift))) &&
-           haskey(law, :temperature) &&
-           law.temperature isa NTuple{3,Real}
+    elseif (kind === :thermal || kind === :sheath) &&
+           haskey(law, :temperature) && law.temperature isa NTuple{3,Real}
+        required = kind === :sheath ? 3 : 2
+        length(law) == required + Int(haskey(law, :drift)) ||
+            throw(ArgumentError("unexpected thermal plate parameters"))
         temperature = map(law.temperature) do value
             _require_finite_positive_real("electromagnetic plate temperature", value, T)
         end
-        stored = (law = :thermal, temperature = temperature)
+        stored = if kind === :sheath
+            voltage = get(law, :wall_potential, nothing)
+            voltage isa Real && !(voltage isa Bool) && isfinite(voltage) ||
+                throw(ArgumentError("a sheath plate needs a finite wall_potential relative to the plasma"))
+            value = _require_finite_real("electromagnetic sheath potential", voltage, T)
+            _particle_stored_zero(value) == _particle_stored_zero(voltage) ||
+                throw(ArgumentError("electromagnetic sheath potential must survive grid conversion"))
+            (law = :sheath, temperature = temperature, wall_potential = value)
+        else
+            (law = :thermal, temperature = temperature)
+        end
         haskey(law, :drift) || return stored
         law.drift isa NTuple{2,Real} && all(isfinite, law.drift) ||
             throw(ArgumentError("electromagnetic thermal plate drift requires finite y and z velocities"))
@@ -534,7 +545,13 @@ function _ye_mixed_plate_law(law, ::Type{T}) where {T}
     throw(ArgumentError("mixed electromagnetic plate has an invalid stationary law"))
 end
 
-_ye_diffuse_plate(law) = law isa NamedTuple && law.law === :thermal
+_ye_sheath_plate(law) = law isa NamedTuple && law.law === :sheath
+_ye_diffuse_plate(law) = law isa NamedTuple && law.law in (:thermal, :sheath)
+function _ye_sheath_mixed(st)
+    mixed = _ye_mixed_reflection(st)
+    return mixed !== nothing && any(_ye_sheath_plate, mixed.laws)
+end
+
 _ye_rough_plate(law) = law isa NamedTuple && haskey(law, :tangential)
 _ye_drifting_thermal_plate(law) = _ye_diffuse_plate(law) && haskey(law, :drift)
 function _ye_drifting_thermal_mixed(st)
@@ -698,7 +715,11 @@ normal speed and materializes it once before the final kick.
 With `particle_boundary=:mixed`, provide a left/right `wall_laws` pair.
 Each stationary plate accepts `:specular`, `(law=:restitution, coefficient=...)`,
 `(law=:restitution, coefficient=..., tangential=...)` or
-`(law=:thermal, temperature=(Tx,Ty,Tz))`. Diffuse plates require a
+`(law=:thermal, temperature=(Tx,Ty,Tz))`. Nonrelativistic
+`(law=:sheath, temperature=(Tx,Ty,Tz), wall_potential=V)` adds a prescribed
+thin sheath. V is the material potential minus the plasma-edge potential.
+Markers with normal energy at most qV reflect elastically. The others
+re-emit diffusely with one escaping marker per incident marker. Diffuse plates require a
 keyed `wall_seed`. A nonrelativistic thermal particle reservoir may also
 prescribe `drift=(Uy,Uz)`, the mean emitted tangential velocity. The
 electric constraints remain those of the stationary PEC planes. A rough restitution plate with `tangential` in `[0, 1]`

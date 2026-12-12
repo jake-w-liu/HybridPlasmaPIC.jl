@@ -12,6 +12,11 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Implement a prescribed thin sheath at either bounded nonrelativistic
+  Yee plate. Resolve turning and escaping thermal flux by particle charge,
+  preserve the remaining drift and report signed material and sheath work.
+  Checkpoint schemas 33 and 34 bind the plate potentials and replay events.
+
 - Add diffuse thermal re-emission to grounded solid toroidal PIC.
   A uniform or facet-specific temperature controls the inward flux and
   tangential draws. Schema 5 replays contacts, signed heat and axial torque.

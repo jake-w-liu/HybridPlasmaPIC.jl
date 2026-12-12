@@ -644,6 +644,44 @@ function yee_modified_energy(st::YeeElectromagneticPIC{T}, dt::Real) where {T}
     return _from_exact(T, _yee_modified_energy_rational(st, tau))
 end
 
+function _ye_sheath_exchange(law, side, contacts, species)
+    _ye_sheath_plate(law) || return nothing
+    Q = _exact_rational
+    voltage = Q(law.wall_potential)
+    turned = transmitted = 0
+    charge = number = incoming = emitted = zero(_YeeLayerQ)
+    for event in contacts
+        marker = event.contact
+        marker.side === side || continue
+        ps = species[marker.population]
+        mass, q = Q(ps.m), Q(ps.q)
+        barrier = q * voltage
+        if !_ye_sheath_transmits(mass, event.incoming[1], barrier)
+            turned += 1
+            continue
+        end
+        transmitted += 1
+        weight = Q(ps.weight[marker.slot])
+        number += weight
+        charge += weight * q
+        # These energies are evaluated on the material side, including both
+        # tangents. The same potential energy is removed from each edge value.
+        incoming += weight * (mass * sum(abs2, event.incoming) / 2 - barrier)
+        emitted += weight * (mass * sum(abs2, event.ideal_outgoing) / 2 - barrier)
+    end
+    return (;
+        wall_potential = law.wall_potential,
+        turned,
+        transmitted,
+        number_each_way = number,
+        charge_each_way = charge,
+        incoming_kinetic = incoming,
+        emitted_kinetic = emitted,
+        sheath_work_in = -charge * voltage,
+        sheath_work_out = charge * voltage,
+    )
+end
+
 """
     yee_electromagnetic_diagnostics(state, particles)
 
@@ -679,6 +717,9 @@ heat, signed velocity-rounding work and represented energy transfer. Each
 plate total rounds once from the exact Lorentz factors of its contacts.
 Passive normal restitution also reports ideal heat gained by each wall,
 signed velocity-rounding work on the ions, and represented wall energy transfer.
+For prescribed sheath plates, `specular_wall.sheath` reports the most recent
+step's turned and transmitted counts, material kinetic energies, charge
+crossing in each direction and opposite signed sheath work.
 """
 function yee_electromagnetic_diagnostics(st::YeeElectromagneticPIC{T}, particles) where {T}
     species = _yl_species(particles)
@@ -743,6 +784,21 @@ function yee_electromagnetic_diagnostics(st::YeeElectromagneticPIC{T}, particles
                        _exact_rational(law.drift[2]) * impulse[3]
             end
             wall = merge(wall, (wall_work = work, wall_frame_heat = map(-, wall.wall_energy_transfer, work)))
+        end
+        if wall !== nothing && _ye_sheath_mixed(st)
+            laws = _ye_mixed_reflection(st).laws
+            encounters = (receipt::_YeeEMMixedReflectionReceipt{T}).contacts
+            heat = wall.wall_heat
+            sheath = ntuple(Val(2)) do face
+                side = face == 1 ? :left : :right
+                flux = _ye_sheath_exchange(laws[face], side, encounters, species)
+                if flux !== nothing
+                    flux.incoming_kinetic - flux.emitted_kinetic == heat[face] ||
+                        throw(ArgumentError("electromagnetic sheath transfer differs from wall heat"))
+                end
+                return flux
+            end
+            wall = merge(wall, (; sheath))
         end
         return merge(result, (specular_wall = wall,))
     end

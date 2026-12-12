@@ -13,6 +13,25 @@ _ye_reflected_normal(normal, coefficients::NTuple{2,_YeeLayerQ}, face) =
 @inline _ye_mixed_plate_lane(seed::UInt64, lane::Int) =
     Random.Xoshiro(_combine_seed(seed, UInt64(lane)))
 
+# A zero-thickness, prescribed electrostatic sheath. The represented edge
+# velocity and the bare particle mass decide access, even for a zero-weight
+# tracer. A turning point at the material (zero crossing flux) reflects.
+_ye_sheath_transmits(mass, normal, barrier) = mass * normal^2 > 2 * barrier
+
+function _ye_sheath_normal(::Type{T}, u, temperature, mass, barrier) where {T}
+    # For an attractive wall the normal energy at emission must exceed
+    # -qV. The outward thermal flux is exponential in that energy, so the
+    # conditional excess is exponential too. For qV>0 the sheath adds qV
+    # during escape. Round only the final edge speed.
+    barrier > 0 || return _ye_thermal_normal(T, u, temperature, mass, "thermal wall")
+    speed2 = (_exact_rational(-2 * log(u)) * temperature + 2 * barrier) / mass
+    speed = _sqrt_from_exact(T, speed2)
+    isfinite(speed) && _stored_positive(speed) &&
+        _ye_sheath_transmits(mass, _exact_rational(speed), barrier) ||
+        throw(ArgumentError("thermal release above the sheath barrier is unrepresentable"))
+    return speed
+end
+
 function _ye_mixed_plate_departure(
     ::Type{T},
     mixed,
@@ -23,6 +42,7 @@ function _ye_mixed_plate_departure(
     normal,
     tangent,
     mass,
+    charge,
 ) where {T}
     Q = _exact_rational
     law = mixed.laws[face]
@@ -41,6 +61,10 @@ function _ye_mixed_plate_departure(
             throw(ArgumentError("tangential electromagnetic restitution must remain passive"))
         return departure, outgoing
     end
+    barrier = _ye_sheath_plate(law) ? Q(charge) * Q(law.wall_potential) : zero(mass)
+    if barrier > 0 && !_ye_sheath_transmits(mass, normal, barrier)
+        return -normal, tangent
+    end
     wall_seed = mixed.seed
     wall_seed isa UInt64 || throw(ArgumentError("diffuse electromagnetic plate is missing a seed"))
     seed = _combine_seed(wall_seed, 0x7965655f77616c6c)
@@ -49,13 +73,8 @@ function _ye_mixed_plate_departure(
         seed = _combine_seed(seed, UInt64(key))
     end
     temperature = map(Q, law.temperature)
-    speed = _ye_thermal_normal(
-        T,
-        _ye_thermal_open_uniform(_ye_mixed_plate_lane(seed, 1)),
-        temperature[1],
-        mass,
-        "thermal wall",
-    )
+    u = _ye_thermal_open_uniform(_ye_mixed_plate_lane(seed, 1))
+    speed = _ye_sheath_normal(T, u, temperature[1], mass, barrier)
     drift = get(law, :drift, (zero(T), zero(T)))
     outgoing = ntuple(Val(2)) do d
         lane = d + 1
@@ -640,6 +659,7 @@ function _ye_specular_drift!(
                         normal,
                         tangent,
                         Q(ps.m),
+                        ps.q,
                     )
                 end
                 previous = _YeeEMPlateContact(

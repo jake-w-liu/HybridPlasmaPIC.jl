@@ -216,8 +216,8 @@ requires the same capture budget on restore. Schemas 4 and 5 retain the
 single-arrival payload and behavior.
 
 These policies resolve the represented linear drift. Continuous-force
-contact certification, sheaths, re-emission, moving or external-circuit
-walls remain open. Numerical, restart and resource qualification remains
+contact certification, sheath coupling to capture, and moving or
+external-circuit walls remain open. Numerical, restart and resource qualification remains
 pending.
 
 ## Prescribed opening inflow on the PEC faces
@@ -703,7 +703,8 @@ choose each plate independently. The supported entries are `:specular`,
 `(law=:restitution, coefficient=e)` with `0 < e ≤ 1`,
 `(law=:restitution, coefficient=e, tangential=eₜ)` with `0 ≤ eₜ ≤ 1`, and
 `(law=:thermal, temperature=(Tx, Ty, Tz))` with finite, positive
-temperatures at grid precision. A thermal plate may also specify the finite
+temperatures at grid precision. The [sheath law](#prescribed-thin-sheath)
+adds a prescribed wall potential. A thermal plate may also specify the finite
 mean tangential emission velocity `drift=(Uy,Uz)`. Any diffuse plate
 requires `wall_seed`.
 For two passive plates omit the seed. Use this configuration with closed
@@ -757,6 +758,51 @@ qualification includes diffuse heating and cooling, a diffuse-to-passive
 flight with changing transverse current, signed ties and rejected
 contact budgets, seed replay, and tampered-contact rejection.
 
+### Prescribed thin sheath
+
+```julia
+st = YeeElectromagneticPIC(g; shape=YeeTriangularCloud(a),
+    particle_boundary=:mixed, max_wall_contacts=4, wall_seed=71,
+    wall_laws=((law=:sheath, wall_potential=-0.2, temperature=(0.1, 0.1, 0.1)),
+               :specular))
+```
+
+This nonrelativistic boundary takes `V = φ_material − φ_edge`. The layer
+has zero thickness and flight time. It changes the particle law at the
+PEC plane and leaves Maxwell's boundary data unchanged. It prescribes a
+voltage and one escaping marker for every marker reaching the material.
+It does not solve for a floating voltage or a secondary yield.
+
+Let `b = q V` and `K = m v_n² / 2` for the incident drift. The comparison
+uses the represented factors exactly, independent of marker weight. A
+particle with `K ≤ b` turns elastically, including the zero-flux tie.
+Otherwise the normal kinetic energy at the material is `K − b`. For a
+thermal flux the emitted normal energy has an exponential distribution
+with mean `Tx`. Escape requires that energy to exceed `max(0, −b)`.
+Conditioning the exponential on this threshold gives the edge energy
+
+```text
+K_return = −Tx log(U) + max(0, b),   0 < U < 1.
+```
+
+The edge speed rounds once and must retain positive material-side
+energy. Unrepresentable releases reject the step. Tangents use the same
+keyed Gaussian samples and optional drift as the ordinary thermal plate.
+Zero voltage gives its thermal law. Each remaining leg uses the new
+velocity for transverse current. The entering and returning charge cancel
+at the plane, and the longitudinal path still telescopes.
+
+In `yee_electromagnetic_diagnostics(st, particles).specular_wall.sheath`,
+each active face reports the latest turned and transmitted counts, weight
+and signed charge each way, material kinetic energies and opposite sheath
+work on entry and return. Their kinetic difference equals the plate heat
+before the last velocity store. The impulse includes the sheath and
+material together. Other faces have a `nothing` entry. Schema 33 binds
+this law, voltage, thermal settings and the existing mixed-wall replay.
+Schema 34 also replays the transverse conductive layer. Qualification
+must exercise both signs of charge, threshold ties, repeated contacts,
+conditional flux moments and restart after a rejected release.
+
 ### Tangential restitution on a passive plate
 
 A rough plate `(law=:restitution, coefficient=e, tangential=eₜ)` keeps
@@ -807,7 +853,8 @@ term uses the stored physical velocities and their Lorentz factors.
 disabled selects the unlayered map and schema.
 
 Raw and archive schema 17 covers the classical stationary reflecting laws
-with an active layer. Relativistic active layers use schemas 25–27 for the
+with an active layer. Drifting thermal and sheath plates use 24 and 34
+respectively. Relativistic active layers use schemas 25–27 for the
 lossless, passive and thermal laws. The event policy names the wall law. The opening snapshot holds the
 undamped opening field. Restore replays the first damping half-step, the
 contacts and current, the sourced field, both kicks and the second half-step.
