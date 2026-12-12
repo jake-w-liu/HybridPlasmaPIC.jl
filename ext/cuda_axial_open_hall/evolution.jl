@@ -1,6 +1,8 @@
-function _CH.cuda_axial_open_hall(n::Integer, L::Float64, model::_CH.HybridModel, species;
-                                  dt::Real, subcycles::Integer = 1,
-                                  targets = ((0.0, 0.0), (0.0, 0.0)), B = nothing)
+function _CH.cuda_axial_open_hall(
+    n::Integer, L::Float64, model::_CH.HybridModel, species;
+    dt::Real, subcycles::Integer = 1, targets = ((0.0, 0.0), (0.0, 0.0)), B = nothing,
+    sources = nothing, max_births = nothing, max_particles = nothing,
+)
     Sys.WORD_SIZE == 64 || throw(ArgumentError("CUDA axial Open Hall requires a 64-bit Julia host"))
     3 <= n <= _CH_INDEX_LIMIT || throw(ArgumentError("CUDA axial Open Hall needs at least three axial nodes"))
     count = Int(n)
@@ -38,11 +40,13 @@ function _CH.cuda_axial_open_hall(n::Integer, L::Float64, model::_CH.HybridModel
         _ch_leaf(a, k, context, device)
     end
     _ch_independent(Any[a for ps in owners for a in _ch_particle_leaves(ps)])
-    config = (
+    base_config = (
         n = count, L = L, dx = dx, dt = h, subcycles = steps, fast = fast, targets = targets,
         nfloor = model.nfloor, Te = model.closure.Te, counts = counts, scalars = scalars,
         boundary = :axial_upwind_sat_specular_ions_v1, field = :perpendicular_sbp_cic_rk4_v1,
     )
+    reservoirs = _aoh_reservoir_config(sources, counts, L, h, max_births, max_particles)
+    config = reservoirs === nothing ? base_config : merge(base_config, (; reservoirs))
     CUDA.context()
     CUDA.stream()
     return CUDA.context!(context) do
@@ -56,7 +60,7 @@ function _CH.cuda_axial_open_hall(n::Integer, L::Float64, model::_CH.HybridModel
                 config, owners, factors, _aoh_work(count),
                 CUDA.CuArray{Int64,1,CUDA.DeviceMemory}(undef, 3), context, device, stream,
                 Threads.Atomic{Bool}(false), live, candidate, opening,
-                [_AOHOrbit(_ch_float(k), _ch_vector3(k)) for k in counts],
+                [_aoh_orbit(k) for k in counts],
                 [_aoh_motion(k) for k in counts], map(_ch_binding, owners),
                 false, 0.0, 0, nothing, _aoh_zero_report(),
             )
@@ -170,14 +174,14 @@ function _aoh_advance_field!(st, B, opening)
     ))
 end
 
-function _aoh_advance_ions!(st, species, E, B, opening = nothing)
+function _aoh_advance_ions!(st, species, E, B, opening = nothing, workspace = st.motion)
     c = st.config
     totals = ntuple(_ -> zero(_AOHQ), 4)
     for (s, ps) in enumerate(species)
-        motion = st.motion[s]
-        count = length(ps.weight)
-        iszero(count) && continue
+        motion = workspace[s]
         x, v = opening === nothing ? (ps.x[1], ps.v) : (opening[s].x, opening[s].v)
+        count = length(x)
+        iszero(count) && continue
         _ch_launch!(st, "folded electric gather", _aoh_gather!, count, motion.Ep, E, x, c.L, c.dx, c.n)
         _ch_launch!(st, "folded magnetic gather", _aoh_gather!, count, motion.Bp, B, x, c.L, c.dx, c.n)
         factor = st.factors[s]
@@ -215,6 +219,15 @@ function _CH.init!(st::_ResidentCUDAAxialOpenHall, species::AbstractVector = st.
     end
 end
 
+function _aoh_next_motion(st, endpoint)
+    return map(endpoint, st.motion, st.opening_ions) do ps, work, previous
+        count = length(ps.weight)
+        count == length(work.x) || return _aoh_motion(count)
+        orbit = count == length(previous.x) ? previous : _aoh_orbit(count)
+        return _AOHMotion(orbit.x, orbit.v, work.Ep, work.Bp, work.scales, work.work)
+    end
+end
+
 function _CH.step!(st::_ResidentCUDAAxialOpenHall, species::AbstractVector = st.species; dt::Real = st.config.dt)
     _aoh_acquire(st)
     try
@@ -226,27 +239,27 @@ function _CH.step!(st::_ResidentCUDAAxialOpenHall, species::AbstractVector = st.
             _aoh_field_values(st, st.fields)
             iszero(h) && return nothing
             time, step = _CH._validated_step_clock(st.time, st.step, h)
+            plan = _aoh_birth_plan(st.config, step)
             out = st.candidate
             field = _aoh_advance_field!(st, out.B, st.fields)
             _aoh_complete_fields!(st, out, st.fields)
             ions = _aoh_advance_ions!(st, species, out.E, out.B)
-            _aoh_moments!(st, out, map(w -> w.x, st.motion), map(w -> w.v, st.motion), species)
+            endpoint = _aoh_candidate_populations(st, species, st.motion, plan)
+            _aoh_moments!(st, out, map(ps -> ps.x[1], endpoint), map(ps -> ps.v, endpoint), endpoint)
             _aoh_complete_fields!(st, out, out)
             _aoh_field_values(st, out)
             opening_ions = [_AOHOrbit(ps.x[1], ps.v) for ps in species]
-            recycled = [
-                _AOHMotion(old.x, old.v, w.Ep, w.Bp, w.scales, w.work) for
-                (old, w) in zip(st.opening_ions, st.motion)
-            ]
-            bindings = [(w.x, w.v..., ps.weight, ps.id, ps.tag) for (ps, w) in zip(species, st.motion)]
+            recycled = _aoh_next_motion(st, endpoint)
+            bindings = map(_ch_binding, endpoint)
             report = (field = field, ions = ions)
             cumulative = (field = _aoh_add(st.cumulative.field, field), ions = _aoh_add(st.cumulative.ions, ions))
             CUDA.synchronize(st.stream)
-            return (; time, step, opening_ions, recycled, bindings, report, cumulative)
+            return (; time, step, endpoint, opening_ions, recycled, bindings, report, cumulative)
         end
         prepared === nothing && return st
-        for (ps, w) in zip(st.species, st.motion)
-            ps.x, ps.v = (w.x,), w.v
+        for (ps, row) in zip(st.species, prepared.endpoint)
+            ps.x, ps.v = row.x, row.v
+            ps.weight, ps.id, ps.tag = row.weight, row.id, row.tag
         end
         st.opening, st.fields, st.candidate = st.fields, st.candidate, st.opening
         st.opening_ions = prepared.opening_ions

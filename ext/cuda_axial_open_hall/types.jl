@@ -24,6 +24,8 @@ struct _AOHOrbit
     v::_AOHVector
 end
 
+_aoh_orbit(n) = _AOHOrbit(_ch_float(n), _ch_vector3(n))
+
 struct _AOHMotion
     x::_CHF
     v::_AOHVector
@@ -118,6 +120,9 @@ function _aoh_admit(st, species; ready = true)
         throw(ArgumentError("CUDA axial Open Hall requires its ordered populations and private workspaces"))
     _ch_leaf(st.status, 3, st.context, st.device)
     _ch_independent(_aoh_owned(st))
+    live_counts = _aoh_population_counts(st.config, st.step)
+    opening_counts = _aoh_population_counts(st.config, max(0, st.step - 1))
+    reservoirs = _aoh_reservoirs(st.config)
     for s in eachindex(species)
         ps = species[s]
         ps === st.species[s] && isequal((ps.q, ps.m), st.config.scalars[s]) ||
@@ -128,12 +133,18 @@ function _aoh_admit(st, species; ready = true)
         leaves = _ch_binding(ps)
         all(i -> leaves[i] === st.binding[s][i], eachindex(leaves)) ||
             throw(ArgumentError("CUDA axial Open Hall particle leaves changed"))
-        count = st.config.counts[s]
+        count = live_counts[s]
         orbit = st.opening_ions[s]
-        for a in (leaves..., orbit.x, orbit.v..., _aoh_motion_arrays(st.motion[s])...)
+        for a in (leaves..., _aoh_motion_arrays(st.motion[s])...)
             _ch_leaf(a, count, st.context, st.device)
         end
+        for a in (orbit.x, orbit.v...)
+            _ch_leaf(a, opening_counts[s], st.context, st.device)
+        end
         _ch_launch!(st, "axial particles", _aoh_particle_values!, count, ps.x[1], ps.v, ps.weight, st.config.L)
+        if reservoirs !== nothing
+            _ch_launch!(st, "axial reservoir seed IDs", _aoh_seed_id!, st.config.counts[s], ps.id, UInt64(s - 1))
+        end
     end
     for fields in (st.fields, st.candidate, st.opening), a in _ch_field_arrays(fields)
         _ch_leaf(a, st.config.n, st.context, st.device)

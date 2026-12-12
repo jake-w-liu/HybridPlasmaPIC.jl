@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Inject finite monoenergetic ion cohorts on CUDA at either axial Hall
+  boundary. Track source work and available stock, and replay the latest
+  resident population growth in schema 2.
+
 - Partition multirate Maxwell field and prescribed-current work across
   shared-memory owners. Allow synchronized rebalancing and transfer leaf
   costs on regrid. Schemas 9–12 restore the layout and replay the active step.

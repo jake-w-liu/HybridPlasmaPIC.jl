@@ -3,9 +3,10 @@
 `cuda_axial_open_hall` integrates the perpendicular, isothermal limit of
 open Hall PIC on a single NVIDIA device. The magnetic field has two
 tangential components on a finite axial interval. Each axial face applies a
-prescribed magnetic inflow target and specularly reflects ions. The solver
-stores all grid and particle arrays in CUDA device memory. Each advance
-returns only scalar status, time, and budget data to the host.
+prescribed magnetic inflow target and specularly reflects incident ions.
+An optional finite cold emitter supplies new ions at either face. The
+solver stores all grid and particle arrays in CUDA device memory. Each
+advance returns only scalar status, time, and budget data to the host.
 
 ## Set up and advance
 
@@ -21,10 +22,11 @@ fill!(host.weight, L / np)
 fill!(host.v[1], 0.05)
 
 device(a::Vector{T}) where {T} = CUDA.CuArray{T,1,CUDA.DeviceMemory}(a)
-ions = ParticleSet{1,Float64}(
+device_ions(host) = ParticleSet{1,Float64}(
     map(device, host.x), map(device, host.v),
     device(host.weight), device(host.id), device(host.tag), host.q, host.m,
 )
+ions = device_ions(host)
 B = (device(fill(0.1, N)), device(zeros(N)))
 model = HybridModel(IsothermalElectrons(0.1); nfloor=1e-8)
 st = cuda_axial_open_hall(N, L, model, [ions];
@@ -42,11 +44,12 @@ load_archive!(st, "axial-hall.archive")
 Use finite, nonnegative marker weights, positive species charge and mass,
 and a positive charge density at every node. The configured density floor
 is an admission threshold. The solver also rejects inputs or intermediate
-values outside its supported CUDA Float64 range. Each population keeps its
-count, order, and species factors throughout continuation. The clock uses
-a fixed macro interval. Magnetic substeps must exactly tile the represented
-interval. A zero-duration call checks the current binding and leaves the
-accepted phase and budgets unchanged.
+values outside its supported CUDA Float64 range. Each population keeps
+its owner, order, and species factors throughout continuation. Its count
+can grow through the optional emitter. The clock uses a fixed macro
+interval. Magnetic substeps must exactly tile the represented interval.
+A zero-duration call checks the current binding and leaves the accepted
+phase and budgets unchanged.
 
 ## Discrete field and particle advance
 
@@ -78,6 +81,60 @@ and handles at most one reflection. The solver redeposits the moved ions
 and completes the endpoint Ohm field before publishing the fields,
 particles, clock and work together.
 
+## Finite cold ion emitters
+
+Provide one `(left,right)` source pair per population. A face takes
+`nothing` or a positive integer marker `stock` with a Float64
+`OpenHallReservoir`. Use zero normal and tangential spreads and a strictly
+positive inward drift. Fixed tangential drift is allowed. For the single
+population configured above, create a fresh solver with its initial ions.
+
+```julia
+inlet = OpenHallReservoir(1.0, 0.10, 0.0; weight=1e-5, tag=UInt32(9))
+st = cuda_axial_open_hall(N, L, model, [device_ions(host)];
+    dt=1e-4, subcycles=2, B, sources=[((source=inlet, stock=100), nothing)],
+    max_births=8, max_particles=np+100)
+init!(st)
+step!(st)
+injection = cuda_axial_open_hall_host_diagnostics(st).injection
+```
+
+The source number flux per unit transverse area is
+`density*inward_speed`. The emission rate in markers per unit time is
+that flux divided by `weight`. At accepted step `k`, the total delivered
+through each face is `min(stock, floor(rate*k*dt))` using the exact
+represented coefficients. Ordinal `j` is emitted at `j/rate`. An ordinal
+at the closing time belongs to the interval that just finished and
+starts at the face with its inward velocity. The stock never replenishes.
+`max_births` bounds the sum of new rows in one step and `max_particles`
+bounds total live rows. Both are optional and default to allowing the
+complete configured inventory. An exceeded budget rejects the step.
+
+New markers enter after the opening population's Boris kick and drift.
+CUDA computes their residual ballistic positions from a rounded closing
+distance and ordinal spacing, assigns their velocities, weights, IDs and
+tags, then deposits their contributions with the moved ions for the
+endpoint Ohm field. Full-interval source flight must be shorter than
+`L/2`. These are prescribed particle and energy sources located at
+specular walls. Their newborns first participate in the field kick on
+the next macro interval.
+
+For resident emitters, seed population `s` uses the canonical
+`global_particle_id(p; species=s-1)` for its original row `p`. For
+multiple populations, call `assign_global_particle_ids!(host; species=s-1)`
+before uploading each one. Within each namespace the initial IDs precede
+the reserved left and right stock ranges. Emission records append in
+accepted step order, left then right, with increasing face ordinals.
+Use the population owner to retrieve the current arrays after each
+advance. A growing step replaces the device leaves for that owner.
+
+The `injection` snapshot lists the latest and cumulative per-species,
+per-face ledgers and each face's remaining marker stock. Each ledger
+gives marker count and exact represented emitted mass, charge, momentum
+and kinetic energy. The source receipts are separate from the Boris and
+wall impulse channels. Use `cuda_axial_open_hall_host_diagnostics(st)`
+to read scalar work, counts and budgets without copying the device arrays.
+
 ## Work and continuation
 
 The host snapshot is explicit. It supplies the latest and cumulative
@@ -103,10 +160,21 @@ resulting positions, velocities and wall receipts, and retains the saved
 atomic deposition results. Both endpoint moment sets must match folded
 particle contributions within bounds for floating-point summation order
 and the density and velocity divisions. Replay requires compatible CUDA
-arithmetic and reductions. Earlier steps are not replayed.
+arithmetic and reductions.
+
+Source-free runs use fixed-count schema 1. Source runs use schema 2, with
+the emitter laws, finite stock, limits and original counts bound in the
+configuration. Reconstruct a matching destination with the original
+population counts. Restore checks the exact order and provenance of all
+stored emissions, runs the latest birth kernel on CUDA, and compares
+the latest appended rows along with the old-ion replay. The opening
+moment check uses the old-ion prefix and the closing check uses all
+retained particles. Earlier particle trajectories are carried forward
+from the saved state.
 
 This scope covers one nonperiodic spatial axis with unit transverse area,
-zero axial magnetic field, reflecting ion faces and an isothermal algebraic
-electron closure. Ion injection and absorption, axial guide-field
-whistlers, evolving pressure, electron inertia, resistivity and multiple
-devices remain outside this solver.
+zero axial magnetic field, specular ion walls, optional finite cold ion
+inflow, and an isothermal algebraic electron closure. Ion absorption and
+outflow, thermal reservoir distributions, axial guide-field whistlers,
+evolving pressure, electron inertia, resistivity and multiple devices
+remain outside this solver.
