@@ -83,10 +83,37 @@ function _tse_contact_on_facet(root, leg, wall)
     return iszero(_tah_specular_sign(root, _tah_contact_trim!(_CompositeQ[squared...])))
 end
 
-function _tse_first_specular(::Type{T}, walls, leg, h) where {T}
+@inline _tse_wall_plane(::Nothing, face) = face
+@inline _tse_wall_plane(imported::_TSMImported, face) = imported.wall_plane[face]
+
+function _tse_imported_contact_face(mesh, imported, representative, root, leg, wall)
+    horizontal = iszero(first(wall))
+    axis = _exact_rational(mesh.R0)
+    for face in eachindex(imported.wall_plane)
+        imported.wall_plane[face] == representative || continue
+        a, b = _tse_wall_edge(mesh, face)
+        if horizontal
+            lo, hi = minmax((axis + a[1])^2, (axis + b[1])^2)
+            D0, D1, D2 = leg.D
+            below = _tah_contact_trim!(_CompositeQ[D0 - lo, D1, D2])
+            above = _tah_contact_trim!(_CompositeQ[D0 - hi, D1, D2])
+        else
+            lo, hi = minmax(a[2], b[2])
+            below = _tah_contact_trim!(_CompositeQ[leg.z - lo, leg.w])
+            above = _tah_contact_trim!(_CompositeQ[leg.z - hi, leg.w])
+        end
+        _tah_specular_sign(root, below) > 0 &&
+            _tah_specular_sign(root, above) < 0 && return face
+    end
+    throw(ArgumentError("solid toroidal contact reaches an imported facet junction"))
+end
+
+function _tse_first_specular(::Type{T}, mesh, walls, leg, h) where {T}
     first_contact, face = nothing, 0
     tied = false
+    imported = mesh._imported
     for (i, wall) in enumerate(walls)
+        _tse_wall_plane(imported, i) == i || continue
         candidate = _tse_facet_contact(T, leg, wall, h)
         candidate === nothing && continue
         order = first_contact === nothing ? -1 : _tse_compare_contacts!(candidate, first_contact)
@@ -99,8 +126,12 @@ function _tse_first_specular(::Type{T}, walls, leg, h) where {T}
     first_contact === nothing && return nothing
     tied && throw(ArgumentError("solid toroidal specular flight reaches a polygon corner"))
     for (i, wall) in enumerate(walls)
-        i != face && _tse_contact_on_facet(first_contact, leg, wall) &&
+        i != face && _tse_wall_plane(imported, i) == i &&
+            _tse_contact_on_facet(first_contact, leg, wall) &&
             throw(ArgumentError("solid toroidal specular flight reaches a polygon corner"))
+    end
+    if imported !== nothing
+        face = _tse_imported_contact_face(mesh, imported, face, first_contact, leg, walls[face])
     end
     return first_contact, face
 end
@@ -225,14 +256,25 @@ function _tse_wall_edge(mesh, face)
     return mesh._meridian[mesh.free+face], mesh._meridian[mesh.free+next]
 end
 
+function _tse_imported_segment_contains(mesh, face, nr, point)
+    mesh._imported === nothing && return true
+    d = iszero(nr) ? 1 : 2
+    a, b = _tse_wall_edge(mesh, face)
+    lo, hi = minmax(a[d], b[d])
+    return lo < point[d] < hi
+end
+
 function _tse_certify_anchor(mesh, walls, face, anchor)
     Q = _exact_rational
     major, z = Q(mesh.R0) + anchor[1], anchor[2]
     nr, nz, bound = walls[face]
+    plane = _tse_wall_plane(mesh._imported, face)
     strict_others = all(eachindex(walls)) do i
-        i == face || walls[i][1] * major + walls[i][2] * z < walls[i][3]
+        _tse_wall_plane(mesh._imported, i) == plane ||
+            walls[i][1] * major + walls[i][2] * z < walls[i][3]
     end
-    major > 0 && nr * major + nz * z == bound && strict_others ||
+    major > 0 && nr * major + nz * z == bound && strict_others &&
+        _tse_imported_segment_contains(mesh, face, nr, anchor) ||
         throw(ArgumentError("solid toroidal specular anchor lies outside its selected facet"))
     return nothing
 end
@@ -297,9 +339,11 @@ function _tse_store_wall_point(mesh::ToroidalSolidGrid{T}, walls, point, face, v
         throw(ArgumentError("solid toroidal specular endpoint has no inward release"))
     xr, zr = map(value -> _tah_round(T, value, "solid toroidal specular endpoint"), point)
     best, best_error = nothing, nothing
+    plane = _tse_wall_plane(mesh._imported, face)
     for x in (xr, prevfloat(xr), nextfloat(xr)), z in (zr, prevfloat(zr), nextfloat(zr))
         isfinite(x) && isfinite(z) || continue
         xq, zq = Q(x), Q(z)
+        _tse_imported_segment_contains(mesh, face, nr, (xq, zq)) || continue
         major = axis + xq
         if passive !== nothing
             major > 0 && passive.ell_squared <= passive.available_speed_squared * major^2 ||
@@ -308,7 +352,7 @@ function _tse_store_wall_point(mesh::ToroidalSolidGrid{T}, walls, point, face, v
         admitted = all(eachindex(walls)) do j
             radial, axial, bound = walls[j]
             value = radial * major + axial * zq
-            j == face ? value <= bound : value < bound
+            _tse_wall_plane(mesh._imported, j) == plane ? value <= bound : value < bound
         end
         admitted || continue
         error = (xq - point[1])^2 + (zq - point[2])^2
@@ -335,7 +379,7 @@ function _tse_specular_drift(
     work = time_width = position_bound = omitted = endpoint_snap = zero(_CompositeQ)
     while true
         leg = _tse_specular_leg(mesh, point, vr, vz, ell)
-        contact = _tse_first_specular(T, walls, leg, h)
+        contact = _tse_first_specular(T, mesh, walls, leg, h)
         if contact === nothing
             ending, radial = _tse_free_drift(mesh, walls, point, vr, vz, ell, h)
             return ending, radial, vz, (; count, work, time_width, position_bound, omitted, endpoint_snap, ell)

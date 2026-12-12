@@ -501,10 +501,16 @@ function _tse_geometry_record(mesh)
         (nodes = e.nodes, gradient = e.gradient, volume = e.volume, lump = e.lump)
         for e in mesh._elements
     ]
-    return (;
+    geometry = (;
         mesh.R0, mesh.a, mesh.Z0, mesh.radial_rings, mesh.poloidal_cells, mesh.free,
         meridian = mesh._meridian, elements, volume = mesh._volume, scale = mesh._operator_scale,
     )
+    imported = mesh._imported
+    imported === nothing && return geometry
+    return merge(geometry, (;
+        policy = :imported_convex_meridian_p1_v1,
+        imported.input_vertex, imported.axis_elements, imported.wall_plane, imported.order, imported.tree,
+    ))
 end
 
 function _tse_configuration(

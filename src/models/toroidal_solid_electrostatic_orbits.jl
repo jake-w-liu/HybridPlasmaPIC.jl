@@ -97,7 +97,7 @@ function _tse_gradient(mesh, potential)
     end
     # At the axis each incident P1 element has a finite one-sided gradient.
     # Recover their common linear part with represented physical-volume weights.
-    fan = 1:mesh.poloidal_cells
+    fan = _tsm_axis_elements(mesh)
     volume = sum(i -> mesh._elements[i].volume, fan)
     axis = ntuple(d -> sum(i -> mesh._elements[i].volume * gradients[i][d], fan) / volume, Val(2))
     return (; gradients, axis)

@@ -7,13 +7,31 @@ struct _ToroidalSolidElement
     lump::NTuple{3,_CompositeQ}
 end
 
+const _TSMBox = NTuple{4,_CompositeQ}
+const _TSMSearchNode = @NamedTuple{
+    bounds::_TSMBox, children::NTuple{2,Int}, elements::UnitRange{Int},
+}
+
+struct _TSMImported
+    input_vertex::Vector{Int}
+    axis_elements::Vector{Int}
+    wall_plane::Vector{Int}
+    order::Vector{Int}
+    tree::Vector{_TSMSearchNode}
+end
+
 """
     ToroidalSolidGrid((radial_rings, poloidal_cells); R0, a, Z0=0, T=Float64)
+    ToroidalSolidGrid(vertices, triangles; R0, Z0=0, T=Float64)
 
 Axisymmetric solid torus with a polygonal meridian wall and one independent
 scalar vertex on the magnetic axis. The chart stores `(R-R0, Z-Z0)`; its
 triangles fill the whole meridian, starting with a fan at the origin.
 The outer ring is the equipotential boundary of the scalar Poisson problem.
+
+Supply physical `(R,Z)` vertices and 1-based triangle triples to import a
+conforming meridian with a convex wall. The supplied axis `(R0,Z0)` must be
+a strict-interior vertex. See `toroidal_solid_topology` for canonical indices.
 """
 struct ToroidalSolidGrid{T}
     R0::T
@@ -26,6 +44,7 @@ struct ToroidalSolidGrid{T}
     _elements::Vector{_ToroidalSolidElement}
     _volume::Vector{_CompositeQ}
     _operator_scale::_CompositeQ
+    _imported::Union{Nothing,_TSMImported}
 end
 
 @inline _tsm_cross(a, b) = a[1] * b[2] - a[2] * b[1]
@@ -92,6 +111,13 @@ function ToroidalSolidGrid(
         push!(elements, _tsm_element(meridian, (inner, outer, outer_next), axis, tau))
         push!(elements, _tsm_element(meridian, (inner, outer_next, inner_next), axis, tau))
     end
+    return _tsm_finish_grid(major, minor, height, nr, nt, meridian, elements, nothing)
+end
+
+function _tsm_finish_grid(
+    major::T, minor::T, height::T, nr, nt, meridian, elements, imported,
+) where {T}
+    total = length(meridian)
     volume, scale = zeros(_CompositeQ, total), zeros(_CompositeQ, total)
     for element in elements, i = 1:3
         node = element.nodes[i]
@@ -104,7 +130,8 @@ function ToroidalSolidGrid(
     end
     free = total - nt
     return ToroidalSolidGrid{T}(
-        major, minor, height, nr, nt, free, meridian, elements, volume, maximum(view(scale, 1:free)),
+        major, minor, height, nr, nt, free, meridian, elements, volume,
+        maximum(view(scale, 1:free)), imported,
     )
 end
 
@@ -115,15 +142,30 @@ gridsize(mesh::ToroidalSolidGrid) = (length(mesh._meridian),)
 
 Detached chart vertices, oriented triangles, free and wall indices, and exact
 represented vertex-lumped physical volumes. Vertex 1 is the magnetic axis.
+For an imported mesh, `input_vertex[i]` maps canonical vertex `i` to the
+supplied vertex list.
 """
 function toroidal_solid_topology(mesh::ToroidalSolidGrid)
-    return deepcopy((
+    topology = (
         meridian = mesh._meridian,
         triangles = [element.nodes for element in mesh._elements],
         free = 1:mesh.free,
         wall = (mesh.free+1):length(mesh._meridian),
         volume = mesh._volume,
-    ))
+    )
+    imported = mesh._imported
+    if imported !== nothing
+        topology = merge(topology, (
+            geometry = :imported_convex_meridian_p1_v1,
+            input_vertex = imported.input_vertex,
+        ))
+    end
+    return deepcopy(topology)
+end
+
+function _tsm_axis_elements(mesh)
+    imported = mesh._imported
+    return imported === nothing ? (1:mesh.poloidal_cells) : imported.axis_elements
 end
 
 _tsm_upper(p) = p[2] > 0 || (iszero(p[2]) && p[1] >= 0)
@@ -155,8 +197,10 @@ end
 function _tsm_locate_index(mesh, p)
     if all(iszero, p)
         z = zero(_CompositeQ)
-        return 1, (one(_CompositeQ), z, z)
+        return first(_tsm_axis_elements(mesh)), (one(_CompositeQ), z, z)
     end
+    imported = mesh._imported
+    imported === nothing || return _tsm_locate_imported(mesh, imported, p)
     nt = mesh.poloidal_cells
     j = _tsm_sector(mesh, p)
     a = mesh._meridian[mesh.free + j]

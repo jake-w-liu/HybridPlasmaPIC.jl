@@ -1,9 +1,9 @@
 # Solid-axis toroidal electrostatics
 
 `ToroidalSolidGrid` fills an axisymmetric torus with a triangular meridian
-mesh. The first vertex represents the entire magnetic axis. A fan of
-triangles connects it to the first ring and the outer ring is one
-equipotential wall. The represented meridian boundary is polygonal.
+mesh. The first canonical vertex represents the entire magnetic axis.
+A generated grid connects it to the first ring with a triangle fan.
+A generated or imported meridian has a polygonal equipotential wall.
 
 ```julia
 using HybridPlasmaPIC
@@ -23,6 +23,59 @@ velocities store Cartesian components. The first two chart coordinates are
 zero on the magnetic axis for every toroidal turn. `to_cartesian` converts
 this chart to a physical point. Chart points from the exact rational
 topology can be passed directly to the scalar gather.
+
+## Import a meridian mesh
+
+Pass physical `(R,Z)` vertex pairs and one-based triangle triples. The
+mesh represents a convex polygonal disk at strictly positive major radius,
+with `(R0,Z0)` as a supplied interior vertex.
+
+```julia
+vertices = [
+    (2.0, -1.0), (4.0, -1.0), (4.0, 0.0), (4.0, 1.0),
+    (2.0, 1.0), (3.0, 0.0), (2.6, 0.25),
+]
+triangles = [
+    (6, 1, 2), (6, 2, 3), (6, 3, 4), (6, 4, 5),
+    (6, 5, 7), (5, 1, 7), (1, 6, 7),
+]
+mesh = ToroidalSolidGrid(vertices, triangles; R0=3.0)
+topology = toroidal_solid_topology(mesh)
+input_density = ones(length(vertices))
+charge = input_density[topology.input_vertex] .* topology.volume
+potential = zeros(length(vertices))
+toroidal_solid_poisson!(potential, mesh, charge)
+
+ions = ParticleSet{3,Float64}(length(topology.triangles) + 1; q=1, m=1)
+load_toroidal_solid_cold!(ions, mesh; number_density=1)
+simulation = ToroidalSolidElectrostaticPIC(mesh, [ions]; particle_boundary=:specular)
+init!(simulation)
+```
+
+Coordinates are stored at the requested `Float32` or `Float64` precision
+before the exact geometry checks. Each clockwise triangle is reoriented.
+An interior edge needs two opposing incidences and the exposed edges must
+follow the entire counterclockwise convex hull. The constructor checks
+the resulting disk and uses detached geometry. It rejects duplicate or
+unused represented vertices, degenerate triangles and nonconforming
+connectivity. The convex requirement matches the whole-flight intersection
+of wall halfspaces used by the PIC mover.
+
+The topology lists the axis first, then the remaining free vertices in
+input order, then all boundary vertices counterclockwise starting at the
+lexicographically smallest `(R,Z)`. `input_vertex` maps a canonical vertex
+back to its input index. Supply nodal Poisson sources in canonical order.
+Facet `k` joins wall vertex `k` to the next one cyclically. Use that facet
+order for temperature data and collector masks. The order of the input
+triangle list breaks exact element-edge ties in the particle gradient.
+The scalar gather and charge scatter agree on either side of a common
+edge.
+
+Collinear wall vertices may subdivide a supporting line into distinct
+material facets. The mover solves the supporting line once and selects
+the exact finite segment containing the contact. A contact exactly at
+a facet junction rejects the step. The field mesh retains each boundary
+vertex for charge reaction and collector surface deposition.
 
 ## Physical volume, loading and charge
 
@@ -399,7 +452,16 @@ Mixed thermal collection uses schema 7. It additionally binds the
 prescribed temperatures, seed and sampler runtime, the latest diffuse
 contact witnesses and the cumulative thermal facet receipts. Restore
 replays both responses in order from the opening phase using the
-saved accepted step number. Schemas 1–6 keep their existing layouts.
+saved accepted step number. For imported meshes the corresponding
+schemas are 8–14. The checkpoint binds the exact represented vertices,
+canonical numbering, triangle order and facet partition. Construct the
+destination with matching imported geometry, populations and wall
+configuration before restore. The latest-step replay uses the same
+element ownership and material-facet selection.
+
+Imported meshes still need independent Poisson convergence and trajectory
+checks, including contacts inside collinear facets, exact facet-junction
+rejection, and archive continuation on unstructured triangulations.
 
 Independent qualification still needs mesh-refined axis and wall manufactured
 solutions, mixed-sign charge and wall-reaction checks, ballistic and

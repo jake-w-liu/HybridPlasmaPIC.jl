@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Solid-torus P1 Poisson and electrostatic PIC accept imported conforming
+  convex meridians with a supplied axis vertex. The mesh keeps input indices,
+  distinct collinear material facets and restart geometry.
+
 - Compatible implicit Yee PIC supports a one-dimensional PEC cavity with
   straight event-free orbits, optional fixed background charge, induced
   plate charge and replay of the accepted nonlinear interval.

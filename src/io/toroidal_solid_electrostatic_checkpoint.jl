@@ -8,7 +8,7 @@ const _TSE_TANGENTIAL_CHECKPOINT_KEYS = (_TSE_RESTITUTION_CHECKPOINT_KEYS..., :a
 const _TSE_ABSORPTION_CHECKPOINT_KEYS = (_TSE_SPECULAR_CHECKPOINT_KEYS..., :absorption)
 const _TSE_THERMO_COLLECTOR_CHECKPOINT_KEYS = (_TSE_RESTITUTION_CHECKPOINT_KEYS..., :absorption)
 
-function _tse_checkpoint_policy(st)
+function _tse_wall_checkpoint_policy(st)
     _tse_reflects(st) || return (1, _TSE_CHECKPOINT_KEYS)
     _tse_mixed_thermal(st) && return (7, _TSE_THERMO_COLLECTOR_CHECKPOINT_KEYS)
     st._absorbing_facets === nothing || return (6, _TSE_ABSORPTION_CHECKPOINT_KEYS)
@@ -16,6 +16,13 @@ function _tse_checkpoint_policy(st)
     _tse_has_tangential(st) && return (4, _TSE_TANGENTIAL_CHECKPOINT_KEYS)
     return _tse_has_restitution(st) ? (3, _TSE_RESTITUTION_CHECKPOINT_KEYS) :
            (2, _TSE_SPECULAR_CHECKPOINT_KEYS)
+end
+
+function _tse_checkpoint_policy(st)
+    schema, keys = _tse_wall_checkpoint_policy(st)
+    # Imported ordering and point ownership are part of the accepted phase.
+    offset = st.mesh._imported === nothing ? 0 : 7
+    return schema + offset, keys
 end
 
 _tse_saved_wall_totals(saved) = (
