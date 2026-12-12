@@ -42,20 +42,24 @@ struct _MYReceipt{D,T}
     work::_MYWork
 end
 
+include("material_yee_collisions.jl")
+
 """
     MaterialYeePIC(grid, species; dt, c=1, fields=nothing, fixed_charge=nothing,
         wall_laws=nothing, wall_seed=nothing, births=(), relativistic=false,
-        max_segments=4096, max_contacts=4096)
+        max_segments=4096, max_contacts=4096, collisions=nothing)
 
 Synchronized D2/3 Cartesian PIC with three physical velocity components and
 conducting walls. Per-face material laws act on exact ballistic contacts.
 Finite, ordered birth rows enter at the opening of their numbered fine step.
+Optional `collisions=(coulomb_log=..., u_floor=..., seed=...)` scatters
+surviving nonrelativistic populations at each synchronized fine endpoint.
 Each call to `step!(model; substeps=1)` publishes all fine steps atomically.
 """
 mutable struct MaterialYeePIC{D,T,C} <: AbstractIntegrator
     const configuration::C
     frame::_MYFrame{D,T}
-    receipt::Union{Nothing,_MYReceipt{D,T}}
+    receipt::Union{Nothing,_MYReceipt{D,T},_MYCollisionReceipt{D,T}}
     const busy::Threads.Atomic{Bool}
 end
 
@@ -169,7 +173,7 @@ function MaterialYeePIC(
     g::YeeGrid{D,T}, species::AbstractVector;
     dt::Real, c::Real = 1, fields = nothing, fixed_charge = nothing, wall_laws = nothing,
     wall_seed = nothing, births = (), relativistic::Bool = false,
-    max_segments::Integer = 4096, max_contacts::Integer = 4096,
+    max_segments::Integer = 4096, max_contacts::Integer = 4096, collisions = nothing,
 ) where {D,T}
     _mixed_mode(T)
     Q = _exact_rational
@@ -193,9 +197,10 @@ function MaterialYeePIC(
     end
     dx = map(Q, g.dx)
     initial = [(q = p.q, m = p.m, id = copy(p.id), tag = copy(p.tag), weight = copy(p.weight)) for p in ps]
-    cfg = (; g, dx, lengths = map(Q, g.L), volume = prod(dx), c = speed, dt = h, cfl,
+    base = (; g, dx, lengths = map(Q, g.L), volume = prod(dx), c = speed, dt = h, cfl,
            fixed, initial, births = stock, relativistic, max_segments = Int(max_segments),
            max_contacts = Int(max_contacts), walls..., policy = :pec_whitney_boris_contacts_v1)
+    cfg = _my_collision_config(base, collisions)
     charge = _my_charge(cfg, ps)
     surface = _my_charge_grid(g)
     fields === nothing || fields isa YeeFields{D,T} ||
@@ -297,15 +302,16 @@ function _my_update_fields(cfg, before, current, charge, surface)
     return fields, _my_current_work(current, before.fields, fields)
 end
 
-function _my_work(cfg, opening, frame, work, events)
+function _my_work(cfg, opening, frame, work, events, transfers)
     field = _my_field_energy(cfg, frame.fields) - _my_field_energy(cfg, opening.fields)
     kinetic = _my_kinetic(cfg, frame.species) - _my_kinetic(cfg, opening.species)
-    return _my_work_balance(field, kinetic, work, events)
+    return _my_work_balance(field, kinetic, work, events, transfers)
 end
 
-function _my_work_balance(field, kinetic, work, events)
+function _my_work_balance(field, kinetic, work, events, transfers)
     gain = sum(event -> event.energy, events; init = zero(_CompositeQ))
-    return _MYWork((field, kinetic, work, gain, field + work, kinetic - work + gain))
+    scattering = transfers === nothing ? zero(gain) : sum(t -> t.energy, transfers)
+    return _MYWork((field, kinetic, work, gain, field + work, kinetic - work + gain - scattering))
 end
 
 _my_current(fields) = map(a -> fill(zero(_CompositeQ), size(a)), fields.E)
@@ -317,6 +323,7 @@ function _my_advance(cfg, opening::_MYFrame{D,T}, steps) where {D,T}
     integrated = _my_current(opening.fields)
     current = steps == 1 ? integrated : _my_current(opening.fields)
     before = opening
+    workspace = _my_collision_workspace(cfg, opening.species)
     for _ in 1:steps
         time, step = _validated_step_clock(before.time, before.step, cfg.dt)
         ps = deepcopy(before.species)
@@ -327,6 +334,7 @@ function _my_advance(cfg, opening::_MYFrame{D,T}, steps) where {D,T}
         charge = _my_charge(cfg, ps)
         fields, exchange = _my_update_fields(cfg, before, current, charge, surface)
         _my_finish!(cfg, ps, fields)
+        _my_collide!(cfg, ps, step, workspace)
         work += exchange
         totals = _my_totals(before.totals, @view events[first:end])
         before = _MYFrame(fields, ps, charge, surface, totals, issued, time, step)
@@ -337,8 +345,9 @@ function _my_advance(cfg, opening::_MYFrame{D,T}, steps) where {D,T}
             end
         end
     end
-    ledger = _my_work(cfg, opening, before, work, events)
-    return before, _MYReceipt(opening, steps, cfg.dt, events, integrated, ledger)
+    transfers = _my_transfers(workspace)
+    ledger = _my_work(cfg, opening, before, work, events, transfers)
+    return before, _my_receipt(opening, steps, cfg.dt, events, integrated, ledger, transfers)
 end
 
 function step!(model::MaterialYeePIC; substeps::Integer = 1)
@@ -377,6 +386,7 @@ function material_yee_diagnostics(model::MaterialYeePIC{D}) where {D}
             magnetic_error = _my_magnetic_error(cfg, f.fields),
             field_energy = _my_field_energy(cfg, f.fields), kinetic_energy = _my_kinetic(cfg, f.species),
             work = r === nothing ? nothing : deepcopy(r.work),
+            collisions = deepcopy(_my_transfers(r)),
             events = r === nothing ? _MYEvent{D}[] : deepcopy(r.events),
         )
     end

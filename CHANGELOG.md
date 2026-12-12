@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Compose endpoint self and interspecies Coulomb collisions with serial and
+  MPI material Yee PIC. Global cells retain their draw streams across
+  migration, and diagnostics separate collision energy from wall work.
+
 - Advance grounded solid-torus particles on CUDA with fixed element ownership
   rules, ordered charge assembly, a bounded P1 residual and cylindrical orbit
   replay on generated or imported convex meshes.

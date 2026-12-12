@@ -8,7 +8,7 @@ mutable struct DistributedMaterialYeePIC{D,T,C} <: AbstractIntegrator
     const configuration::C
     const order::Vector{Dict{UInt64,Int}}
     frame::_MYFrame{D,T}
-    receipt::Union{Nothing,_MYReceipt{D,T}}
+    receipt::Union{Nothing,_MYReceipt{D,T},_MYCollisionReceipt{D,T}}
     const busy::Threads.Atomic{Bool}
 end
 
@@ -106,7 +106,8 @@ function _mym_split(cfg, f, rank, ranks)
     return _mym_frame(f, species)
 end
 
-_mym_receipt(r, opening) = _MYReceipt(opening, r.steps, r.dt, r.events, r.current, r.work)
+_mym_receipt(r, opening) =
+    _my_receipt(opening, r.steps, r.dt, r.events, r.current, r.work, _my_transfers(r))
 
 function _mym_partition(cfg, saved, rank, ranks)
     current = _mym_split(cfg, saved.frame, rank, ranks)
@@ -196,7 +197,7 @@ function _mym_add!(dest, entries)
     return nothing
 end
 
-function _mym_interval(st::DistributedMaterialYeePIC{D}, before) where {D}
+function _mym_interval(st::DistributedMaterialYeePIC{D}, before, workspace) where {D}
     cfg, comm = st.configuration, st.comm
     proposal = _mym_stage(comm, "opening wall and trajectory update") do
         time, step = _validated_step_clock(before.time, before.step, cfg.dt)
@@ -237,6 +238,7 @@ function _mym_interval(st::DistributedMaterialYeePIC{D}, before) where {D}
             throw(ArgumentError("$_MYMPI emission ownership differs from the schedule"))
         fields, work = _my_update_fields(cfg, before, current, charge, surface)
         _my_finish!(cfg, migrated, fields)
+        _my_collide!(cfg, migrated, proposal.step, workspace)
         totals = _my_totals(before.totals, events)
         frame = _MYFrame(fields, migrated, charge, surface, totals, proposal.issued,
                          proposal.time, proposal.step)
@@ -247,14 +249,15 @@ end
 function step!(st::DistributedMaterialYeePIC{D}; substeps::Integer = 1) where {D}
     return _mym_lock(st, (:step, substeps)) do
         opening, cfg = st.frame, st.configuration
-        steps, current, events = _mym_stage(st.comm, "macro preflight") do
+        steps, current, events, workspace = _mym_stage(st.comm, "macro preflight") do
             1 <= substeps <= typemax(Int) - opening.step ||
                 throw(ArgumentError("$_MYMPI requires a positive representable substep count"))
-            Int(substeps), _my_current(opening.fields), _MYEvent{D}[]
+            (Int(substeps), _my_current(opening.fields), _MYEvent{D}[],
+             _my_collision_workspace(cfg, opening.species))
         end
         before, work = opening, zero(_CompositeQ)
         for _ in 1:steps
-            result = _mym_interval(st, before)
+            result = _mym_interval(st, before, workspace)
             prior = work
             work = _mym_stage(st.comm, "macro accumulation") do
                 append!(events, result.events)
@@ -267,12 +270,21 @@ function step!(st::DistributedMaterialYeePIC{D}; substeps::Integer = 1) where {D
         end
         closing, integrated = before, work
         contributions = _mym_all(st.comm) do
-            (; kinetic = _my_kinetic(cfg, closing.species) - _my_kinetic(cfg, opening.species))
+            (; kinetic = _my_kinetic(cfg, closing.species) - _my_kinetic(cfg, opening.species),
+               transfers = _my_transfers(workspace))
         end
         receipt = _mym_stage(st.comm, "signed work") do
             field = _my_field_energy(cfg, closing.fields) - _my_field_energy(cfg, opening.fields)
-            ledger = _my_work_balance(field, sum(p -> p.kinetic, contributions), integrated, events)
-            _MYReceipt(opening, steps, cfg.dt, events, current, ledger)
+            transfers = if workspace === nothing
+                nothing
+            else
+                map(eachindex(cfg.initial)) do s
+                    reduce(_my_add_transfer, (p.transfers[s] for p in contributions))
+                end
+            end
+            kinetic = sum(p -> p.kinetic, contributions)
+            ledger = _my_work_balance(field, kinetic, integrated, events, transfers)
+            _my_receipt(opening, steps, cfg.dt, events, current, ledger, transfers)
         end
         st.frame, st.receipt = before, receipt
         st

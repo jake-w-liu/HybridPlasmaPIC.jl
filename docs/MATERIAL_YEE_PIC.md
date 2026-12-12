@@ -103,13 +103,39 @@ UInt32 tags. Birth charge, momentum and kinetic energy leave the wall.
 An emitted marker participates in the entire step and may be captured
 again. Stable compaction preserves survivor order.
 
+## Endpoint Coulomb scattering
+
+Pass `collisions=(coulomb_log=10.0, u_floor=0.001, seed=77)` to the
+constructor to enable nonrelativistic self and interspecies scattering.
+Use a nonnegative scalar logarithm or a symmetric matrix indexed by
+population, a positive speed floor and an unsigned 64-bit seed value.
+Zero entries disable individual channels. The calculation uses ε₀ = 1,
+particle count equal to stored weight and unit depth in D2.
+
+The split is first order. After each closing kick, positive-weight
+survivors, including surviving births, enter their endpoint cells. The
+upper wall maps to the final cell. Self collisions exclude self density
+and use half-strength triplets for odd counts. Cross collisions correct
+for repeated use of the smaller population. The operator updates velocities
+only. Fixed nodal charge and absorbed particles do not participate.
+Resolve the collision rate separately from the Maxwell CFL limit.
+
+The starting order in each cell is by marker ID. Philox draws depend on
+the seed, fine step, global cell and population pair. Grouping substeps
+does not reset the streams. MPI owners scatter after endpoint migration,
+so each channel sees a complete cell. The latest grouped diagnostic
+`collisions` gives each population's net momentum and kinetic energy
+changes in the scattering stages. The particle work defect subtracts
+this signed energy separately from the mechanical exchange with walls.
+For unequal weights the stochastic update conserves in expectation.
+
 ## Restart and qualification
 
 `save_checkpoint` / `load_checkpoint!` and `archive_run` / `load_archive!`
-use schema 1. Construct the target with matching original inventory, grid,
+use schema 1 without collisions or 2 with collisions. Construct the target with matching original inventory, grid,
 fixed source, schedules, material data and budgets. The reader validates
 the clock, issued prefix, surviving rows, nodal and wall charge, then replays
-the latest grouped call including every fine contact before publication.
+the latest grouped call including every fine contact and scattering stage before publication.
 Only synchronized states can be saved. Thermal replay needs compatible RNG
 and transcendental arithmetic.
 

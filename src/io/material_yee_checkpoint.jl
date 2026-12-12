@@ -1,7 +1,7 @@
 function _my_payload(model)
     return deepcopy((
         integrator = :material_yee_pic,
-        schema = 1,
+        schema = _my_schema(model.configuration),
         configuration = model.configuration,
         phase = :synchronized_physical_velocity,
         frame = model.frame,
@@ -100,7 +100,7 @@ function _validate_checkpoint_state(s, model::MaterialYeePIC{D,T}) where {D,T}
     keys_expected = (:integrator, :schema, :configuration, :phase, :frame, :receipt)
     _validate_checkpoint_container(s, keys_expected)
     cfg = model.configuration
-    keys(s) == keys_expected && s.integrator === :material_yee_pic && s.schema === 1 &&
+    keys(s) == keys_expected && s.integrator === :material_yee_pic && s.schema === _my_schema(cfg) &&
         s.phase === :synchronized_physical_velocity && s.frame isa _MYFrame{D,T} &&
         typeof(s.configuration) === typeof(cfg) && isequal(s.configuration, cfg) ||
         throw(ArgumentError("material Yee checkpoint family, phase or configuration differs"))
@@ -110,15 +110,16 @@ function _validate_checkpoint_state(s, model::MaterialYeePIC{D,T}) where {D,T}
         r === nothing || throw(ArgumentError("unstepped material Yee frame has a receipt"))
         return nothing
     end
-    r isa _MYReceipt{D,T} && 0 < r.steps <= s.frame.step && isequal(r.dt, cfg.dt) &&
+    expected = haskey(cfg, :collisions) ? _MYCollisionReceipt{D,T} : _MYReceipt{D,T}
+    r isa expected && 0 < r.steps <= s.frame.step && isequal(r.dt, cfg.dt) &&
         r.opening.step == s.frame.step - r.steps ||
         throw(ArgumentError("material Yee opening interval differs"))
     _my_check_frame(cfg, r.opening)
     frame, replay = _my_advance(cfg, r.opening, r.steps)
     _my_match_frame(s.frame, frame)
     isequal(r.events, replay.events) && isequal(r.current, replay.current) &&
-        isequal(r.work, replay.work) ||
-        throw(ArgumentError("material Yee contacts, current or energy differ from replay"))
+        isequal(r.work, replay.work) && isequal(_my_transfers(r), _my_transfers(replay)) ||
+        throw(ArgumentError("material Yee contacts, current, collisions or energy differ from replay"))
     return nothing
 end
 
