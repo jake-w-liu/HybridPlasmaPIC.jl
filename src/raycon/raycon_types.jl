@@ -53,6 +53,10 @@ end
 
 const _RayFluxProfile = _RayElectronProfile
 
+struct _RayQuasineutralIonProfiles
+    corrections::Vector{_RayFluxProfile}
+end
+
 """
     RayconProblem(; eq, amass, acharge, n0, na, nb, t0, ta, tb, freq, kphi,
                     model=:cld2x2, cnst=RayconConstants())
@@ -82,7 +86,7 @@ struct RayconProblem
     kphi::Float64
     model::Symbol
     electron_profile::Union{Nothing,_RayElectronProfile}
-    ion_profile::Union{Nothing,_RayFluxProfile}
+    ion_profile::Union{Nothing,_RayFluxProfile,_RayQuasineutralIonProfiles}
 end
 
 RayconProblem(cnst, eq, amass, acharge, n0, na, nb, t0, ta, tb, freq, omega, kphi, model) =

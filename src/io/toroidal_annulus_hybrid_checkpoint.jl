@@ -43,6 +43,8 @@ const _TAH_ION_RF_SCHEMA_OFFSET = 2688
 const _TAH_TRIANGULAR_SCHEMA_OFFSET = 5376
 # Live ion Raycon profiles add a replay witness above all prescribed schemas.
 const _TAH_ION_RF_FEEDBACK_SCHEMA_OFFSET = 10752
+# Multispecies surface moments and the other-species absorption ledger have a separate witness.
+const _TAH_MULTI_ION_RF_FEEDBACK_SCHEMA_OFFSET = 21504
 const _TAH_PARTICLE_KEYS = (:x, :v, :weight, :id, :tag, :q, :m)
 
 function _tah_checkpoint_schema(st)
@@ -62,6 +64,7 @@ function _tah_checkpoint_schema(st)
     st.ion_rf_heating === nothing || (base += _TAH_ION_RF_SCHEMA_OFFSET)
     _tah_triangular(st.mesh) && (base += _TAH_TRIANGULAR_SCHEMA_OFFSET)
     st.ion_rf_heating isa _TAHIonRFFeedback && (base += _TAH_ION_RF_FEEDBACK_SCHEMA_OFFSET)
+    _tah_ion_rf_multi(st.ion_rf_heating) && (base += _TAH_MULTI_ION_RF_FEEDBACK_SCHEMA_OFFSET)
     _tah_profiled_pressure(st) && (base += 28)
     mixed = _tah_mixed_walls(st)
     mixed === nothing || return base + (_tah_mixed_rotating(mixed) ? 24 : 20)
@@ -123,7 +126,7 @@ function _tah_checkpoint_arrays(saved, populations)
     if haskey(saved, :ion_rf_phase)
         history = saved.ion_rf_phase
         heat = saved.configuration.ion_rf_heating
-        if history isa _TAHIonRFFeedbackPhase
+        if history isa _TAHIonRFLivePhase
             push!(arrays, heat.projection)
             append!(arrays, heat.projection)
         else

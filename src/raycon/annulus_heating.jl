@@ -89,6 +89,11 @@ function raycon_annulus_heating(
 end
 
 function _tah_ray_absorption(mesh, prob, normalized_trace, species)
+    power, total, mapped, _ = _tah_ray_absorption_ledger(mesh, prob, normalized_trace, species, false)
+    return power, total, mapped
+end
+
+function _tah_ray_absorption_ledger(mesh, prob, normalized_trace, species, all_species)
     hasproperty(normalized_trace, :rays) && hasproperty(normalized_trace, :amplitude) ||
         throw(ArgumentError("RF heating requires normalized Raycon rays with amplitude transport"))
     rays = get(normalized_trace, :rays, nothing)
@@ -101,7 +106,7 @@ function _tah_ray_absorption(mesh, prob, normalized_trace, species)
     Base.require_one_based_indexing(rays, amplitude)
     Q = _exact_rational
     power = zeros(_CompositeQ, mesh.n[1], mesh.n[2])
-    total = mapped = zero(_CompositeQ)
+    total = mapped = other = zero(_CompositeQ)
     for (ray, transport) in zip(rays, amplitude)
         all(key -> hasproperty(transport, key), (:sigma, :y, :dep, :status)) &&
             hasproperty(ray, :status) &&
@@ -120,6 +125,9 @@ function _tah_ray_absorption(mesh, prob, normalized_trace, species)
             all(isfinite, dep) &&
             iszero(dep[species, 1]) ||
             throw(ArgumentError("invalid Raycon trajectory or selected deposition history"))
+        if all_species
+            other += _tah_ray_other_absorption(sigma, y, dep, species)
+        end
         for k = 2:length(sigma)
             change = Q(dep[species, k]) - Q(dep[species, k-1])
             sigma[k] >= sigma[k-1] && change >= 0 && (sigma[k] > sigma[k-1] || iszero(change)) ||
@@ -134,7 +142,24 @@ function _tah_ray_absorption(mesh, prob, normalized_trace, species)
         end
     end
     sum(power) == mapped || throw(ArgumentError("Raycon annular CIC weights lost power"))
-    return power, total, mapped
+    return power, total, mapped, other
+end
+
+function _tah_ray_other_absorption(sigma, y, dep, selected)
+    Q = _exact_rational
+    other = zero(_CompositeQ)
+    for species in axes(dep, 1)
+        species == selected && continue
+        iszero(dep[species, 1]) || throw(ArgumentError("Raycon absorption history must start at zero"))
+        for k = 2:length(sigma)
+            before, after = dep[species, k-1], dep[species, k]
+            after >= before && (after == before ||
+                (sigma[k] > sigma[k-1] && min(y[1, k-1], y[1, k]) > 0)) ||
+                throw(ArgumentError("Raycon heating requires an admitted absorption history for every species"))
+        end
+        other += Q(dep[species, end])
+    end
+    return other
 end
 
 function _tah_ray_power_density!(power, mesh, scale)

@@ -492,26 +492,73 @@ function plasma_profiles(prob::RayconProblem, sflx::Real)
         n[k] = prob.n0[k] * p^prob.nb[k]
         T[k] = prob.t0[k] * pt^prob.nb[k]
     end
-    for profile in (prob.electron_profile, prob.ion_profile)
-        profile === nothing && continue
-        first(profile.s) < s < last(profile.s) || continue
-        k = profile.species
-        i = searchsortedlast(profile.s, s)
-        h = profile.s[i+1] - profile.s[i]
-        t = (s - profile.s[i]) / h
-        # Quintic interpolation leaves both correction derivatives zero at
-        # the knots and joins the prescribed exterior with C² regularity.
-        weight = t^3 * (10 + t * (-15 + 6t))
-        nd = profile.log_density_gain[i+1] - profile.log_density_gain[i]
-        td = profile.log_temperature_gain[i+1] - profile.log_temperature_gain[i]
-        density_log_gain = profile.log_density_gain[i] + weight * nd
-        temperature_log_gain = profile.log_temperature_gain[i] + weight * td
-        dLNnds[k] += (30 * (t * (1 - t))^2 / h) * nd
-        dLNnds2[k] += ((60 * t * (1 - t) * (1 - 2t) / h) / h) * nd
-        n[k] = exp(log(prob.n0[k]) + prob.nb[k] * log(1 - s^2 * prob.na[k]) + density_log_gain)
-        T[k] = exp(log(prob.t0[k]) + prob.nb[k] * log(1 - s^2 * prob.ta[k]) + temperature_log_gain)
-        all(isfinite, (n[k], T[k], dLNnds[k], dLNnds2[k])) && n[k] > 0 && T[k] > 0 ||
-            throw(ArgumentError("Raycon coupled species profile is outside its represented range"))
+    profiles = (; n, T, dLNnds, dLNnds2)
+    ions = prob.ion_profile
+    if ions isa _RayQuasineutralIonProfiles
+        electron = prob.electron_profile
+        electron === nothing &&
+            throw(ArgumentError("Raycon multi-ion feedback requires an electron profile"))
+        _ray_apply_flux_profile!(profiles, prob, s, electron; density = false)
+        _ray_quasineutral_density!(profiles, prob, s, electron.species, ions)
+    else
+        _ray_apply_flux_profile!(profiles, prob, s, prob.electron_profile)
+        _ray_apply_flux_profile!(profiles, prob, s, ions)
     end
-    return (; n, T, dLNnds, dLNnds2)
+    return profiles
+end
+
+function _ray_apply_flux_profile!(profiles, prob, s, profile; density = true)
+    profile === nothing && return nothing
+    first(profile.s) < s < last(profile.s) || return nothing
+    k = profile.species
+    i = searchsortedlast(profile.s, s)
+    h = profile.s[i+1] - profile.s[i]
+    t = (s - profile.s[i]) / h
+    # Both correction derivatives vanish at the knots and exterior joins.
+    weight = t^3 * (10 + t * (-15 + 6t))
+    if density
+        nd = profile.log_density_gain[i+1] - profile.log_density_gain[i]
+        density_log_gain = profile.log_density_gain[i] + weight * nd
+        profiles.dLNnds[k] += (30 * (t * (1 - t))^2 / h) * nd
+        profiles.dLNnds2[k] += ((60 * t * (1 - t) * (1 - 2t) / h) / h) * nd
+        profiles.n[k] = exp(log(prob.n0[k]) + prob.nb[k] * log(1 - s^2 * prob.na[k]) + density_log_gain)
+    end
+    td = profile.log_temperature_gain[i+1] - profile.log_temperature_gain[i]
+    temperature_log_gain = profile.log_temperature_gain[i] + weight * td
+    profiles.T[k] = exp(log(prob.t0[k]) + prob.nb[k] * log(1 - s^2 * prob.ta[k]) + temperature_log_gain)
+    all(isfinite, (profiles.n[k], profiles.T[k], profiles.dLNnds[k], profiles.dLNnds2[k])) &&
+        profiles.n[k] > 0 && profiles.T[k] > 0 ||
+        throw(ArgumentError("Raycon coupled species profile is outside its represented range"))
+    return nothing
+end
+
+function _ray_quasineutral_density!(profiles, prob, s, electron, ions)
+    n, d1, d2 = profiles.n, profiles.dLNnds, profiles.dLNnds2
+    number = 0.0
+    for profile in ions.corrections
+        _ray_apply_flux_profile!(profiles, prob, s, profile)
+        k = profile.species
+        contribution = prob.acharge[k] * n[k]
+        isfinite(contribution) && contribution > 0 ||
+            throw(ArgumentError("Raycon ion charge density is outside its represented range"))
+        number += contribution
+    end
+    isfinite(number) && number > 0 || throw(ArgumentError("Raycon electron density is unrepresentable"))
+    slope = 0.0
+    for profile in ions.corrections
+        k = profile.species
+        fraction = (prob.acharge[k] * n[k]) / number
+        slope += fraction * d1[k]
+    end
+    curvature = 0.0
+    for profile in ions.corrections
+        k = profile.species
+        fraction = (prob.acharge[k] * n[k]) / number
+        difference = d1[k] - slope
+        curvature += muladd(fraction, d2[k], (fraction * difference) * difference)
+    end
+    isfinite(slope) && isfinite(curvature) ||
+        throw(ArgumentError("Raycon quasineutral density derivatives are unrepresentable"))
+    n[electron], d1[electron], d2[electron] = number, slope, curvature
+    return nothing
 end

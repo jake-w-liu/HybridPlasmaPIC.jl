@@ -16,9 +16,11 @@ to fractions of that launch. The overload without a trace calls Raycon
 with amplitude transport enabled. Supply
 `feedback=(flux_surfaces=..., blend_span=..., poloidal_samples=...)`
 to retrace from the accepted ion and electron temperatures and the
-quasineutral density. This requires one singly charged ion population
-and a singly charged electron species in the Raycon problem. The optional envelope
-and finite launch capacity apply only to this channel.
+quasineutral density. The default feedback has one singly charged ion and
+one singly charged electron. Add `ion_populations=(ray_species=>population, ...)`
+to the feedback options to include every accepted ion population in the
+trace. `ion_species` and `population` select one receiver in either mode.
+The optional envelope and finite launch capacity apply to the managed launch.
 """
 function raycon_annulus_ion_heating(
     mesh::ToroidalAnnulusGrid{T},
@@ -47,15 +49,21 @@ function raycon_annulus_ion_heating(
 end
 
 function _tah_raycon_ion_power(mesh, prob, trace, species, launch, scale)
-    power, absorbed, mapped = _tah_ray_absorption(mesh, prob, trace, species)
-    absorbed * scale <= 1 ||
-        throw(ArgumentError("calibrated Raycon ion absorption exceeds the managed launch"))
+    power, partition, _ = _tah_raycon_ion_power_ledger(mesh, prob, trace, species, launch, scale, false)
+    return power, partition
+end
+
+function _tah_raycon_ion_power_ledger(mesh, prob, trace, species, launch, scale, all_species)
+    power, absorbed, mapped, other = _tah_ray_absorption_ledger(mesh, prob, trace, species, all_species)
+    (absorbed + other) * scale <= 1 ||
+        throw(ArgumentError("calibrated Raycon absorption exceeds the managed launch"))
     conversion = launch * scale
     sector_conversion = conversion / mesh.n[3]
     for i in eachindex(power)
         power[i] *= sector_conversion
     end
-    return power, (mapped * conversion, (absorbed - mapped) * conversion, launch - absorbed * conversion)
+    partition = (mapped * conversion, (absorbed - mapped) * conversion, launch - absorbed * conversion)
+    return power, partition, other * conversion
 end
 
 function _tah_raycon_ion_inputs(

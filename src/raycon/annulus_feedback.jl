@@ -194,13 +194,13 @@ function _tah_rf_sample_feedback(heat, n, pe)
     end
 end
 
-function _tah_rf_profile_correction(ray, prob, species, samples)
+function _tah_rf_profile_correction(ray, prob, species, samples; baseline = nothing)
     dn = Float64[0]
     dt = Float64[0]
-    for (label, (density, temperature)) in zip(ray.labels, samples)
-        baseline = Raycon.plasma_profiles(prob, label)
-        push!(dn, log(density) - log(baseline.n[species]))
-        push!(dt, log(temperature) - log(baseline.T[species]))
+    for (i, (label, (density, temperature))) in enumerate(zip(ray.labels, samples))
+        reference = baseline === nothing ? Raycon.plasma_profiles(prob, label) : baseline[i]
+        push!(dn, log(density) - log(reference.n[species]))
+        push!(dt, log(temperature) - log(reference.T[species]))
     end
     push!(dn, 0.0)
     push!(dt, 0.0)

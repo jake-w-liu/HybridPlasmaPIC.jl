@@ -418,8 +418,8 @@ CAP-010 · depends on: [P35](#p35), [P36](#p36), [P17](#p17) · owners: `src/int
 
 CAP-010 · depends on: [P36](#p36), [P35](#p35) · owners: `src/fields/antenna.jl`, `src/raycon/`, `src/particles/radiation_reaction.jl`, `src/integrators/radiating_empic.jl`, `src/io/radiating_empic_checkpoint.jl`
 
-- **Now:** Serial and pencil hybrid antennas with finite reciprocal energy reservoirs; reduced radiation drag in EMPIC; Raycon annulus heating with scheduled power, optional finite launch energy and calibrated opening electron-profile feedback; calibrated direct ion heating with endpoint kicks and pending energy, including optional retracing from accepted quasineutral ion and electron profiles; independent heater schedules in adaptive Yee. [Antenna](ANTENNA_HYBRID.md) · [Pencil antenna](DISTRIBUTED_HYBRID_ANTENNA.md) · [Radiation](RADIATING_EMPIC.md) · [Raycon heating](RAYCON_ANNULUS_HEATING.md)
-- **Deliver:** Multiple ion species in live ray feedback, additional receiving reservoirs, coupling time, current, force and external work; callback commit behavior.
+- **Now:** Serial and pencil hybrid antennas with finite reciprocal energy reservoirs; reduced radiation drag in EMPIC; Raycon annulus heating with scheduled power, optional finite launch energy and calibrated opening electron-profile feedback; calibrated direct ion heating with endpoint kicks and pending energy, including optional retracing from accepted quasineutral profiles of one or more ions and electrons; independent heater schedules in adaptive Yee. [Antenna](ANTENNA_HYBRID.md) · [Pencil antenna](DISTRIBUTED_HYBRID_ANTENNA.md) · [Radiation](RADIATING_EMPIC.md) · [Raycon heating](RAYCON_ANNULUS_HEATING.md)
+- **Deliver:** Multiple receiving reservoirs in a single launch, coupling time, current, force and external work; callback commit behavior.
 - **Close when:** Analytic power, impulse and charge transfer; zero-source reduction; combined energy and full source and RNG restart; rejected callbacks leave no partial external effect.
 
 <a id="p39"></a>

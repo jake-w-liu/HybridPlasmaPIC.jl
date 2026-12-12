@@ -662,6 +662,7 @@ The schema number is the sum of a base and offsets:
 | [Prescribed Raycon ion receiver](RAYCON_ANNULUS_HEATING.md#prescribed-ion-heating) | +2688 |
 | Nonzero triangularity | +5376 |
 | [Raycon ion opening-state feedback](RAYCON_ANNULUS_HEATING.md#ion-heating-with-opening-state-feedback) | +10752 |
+| [Raycon multiple live ion species](RAYCON_ANNULUS_HEATING.md#multiple-live-ion-species) | +21504 |
 
 Shaped raw checkpoints and archives bind the represented offsets, elongation,
 triangularity and mapped metric. Zero triangularity uses the corresponding

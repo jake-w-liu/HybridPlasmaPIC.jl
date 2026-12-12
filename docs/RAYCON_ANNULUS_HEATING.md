@@ -339,10 +339,68 @@ prescribed-ion schema. Independent qualification remains open for shifted
 and triangular surface sampling, controlled ion damping, zero-dose and
 depletion, and composed material restart.
 
+### Multiple live ion species
+
+```julia
+ion_rf = raycon_annulus_ion_heating(mesh, units, problem;
+    ion_species=3, population=2, ion_power=launch_power,
+    deposition_scale=calibrated_scale, launch_energy=capacity,
+    feedback=(flux_surfaces=covered_surfaces, blend_span=(s_lo, s_hi),
+              poloidal_samples=64, ion_populations=(2=>1, 3=>2)),
+    s, theta, kr, kz)
+```
+
+`ion_populations` maps every positive Raycon species to exactly one annular
+population. Every annular population must occur once. The example binds
+Raycon channels 2 and 3 to the first and second populations and selects
+channel 3 as the receiver. Raycon also needs one electron channel of charge
+`−e`. Each ion's charge must be exactly represented in the shared charge
+unit, and its normalized mass must match the bound annular population. The
+prescribed density profiles have common `na` and `nb`, and the electron
+`n0` equals the charge-weighted sum of ion `n0` rounded to Float64.
+
+The opening-state sampler deposits each population separately and removes
+its own local bulk velocity before measuring pressure. Every sampled surface
+must have positive number and pressure for every ion and positive electron
+pressure. Raycon blends the sampled ion density and temperature profiles in
+log space. At any traced flux label it obtains electron density from
+`n_e = Σ Z_i*n_i`, where `Z_i` is the charge number. The first logarithmic
+derivative is the weighted sum of the ion log-density derivatives. The second
+includes their weighted variance. Both use the local weights `Z_i*n_i/n_e`.
+Electron temperature comes from the accepted electron pressure divided by
+the exact sampled charge number, using the same keV conversion as the
+single-ion mode.
+
+Use one calibration for the full trace. Every species' absorption must start
+at zero and remain finite and nondecreasing. Total calibrated absorption
+across all species must fit the managed launch. The launcher closes the
+following ledger exactly for the represented dose.
+
+```text
+debit = receiver_absorption_in_mesh + receiver_absorption_outside_mesh
+      + other_species_absorption + unallocated_launch
+```
+
+Only the chosen receiver's in-mesh share enters the pending grid and kinetic
+work. Other species affect the trace and their measured absorption appears
+in `last_other_species_absorption` and `cumulative_other_species_absorption`.
+The `last_unallocated_launch` and `cumulative_unallocated_launch` fields
+record the remaining ledger balance. For this mode the legacy
+`unabsorbed_residual` field contains the sum of those two shares. Heating
+more than one receiver from the same launch remains a separate capability.
+
+Raw and archive restore validate the species bijection, replay the latest
+full trace from the exact opening surface moments, verify the calibrated
+partition and replay the selected receiver's endpoint kick before publishing.
+This mode adds 21504 to the single-ion feedback schema. Independent
+qualification remains open for unequal-charge mixtures, profile curvature
+and damping across blends, and finite-budget restart with a material wall.
+
 Source: [`src/raycon/annulus_heating.jl`](../src/raycon/annulus_heating.jl),
 [`src/raycon/annulus_feedback.jl`](../src/raycon/annulus_feedback.jl),
 [`src/raycon/annulus_ion_heating.jl`](../src/raycon/annulus_ion_heating.jl),
 [`src/raycon/annulus_ion_feedback.jl`](../src/raycon/annulus_ion_feedback.jl),
+[`src/raycon/annulus_multi_ion_feedback.jl`](../src/raycon/annulus_multi_ion_feedback.jl),
 [`src/models/toroidal_annulus_ion_rf.jl`](../src/models/toroidal_annulus_ion_rf.jl),
 [`src/electrons/annulus_rf_heating.jl`](../src/electrons/annulus_rf_heating.jl).
 Tests: [`test/test_raycon_annulus_power_envelope.jl`](../test/test_raycon_annulus_power_envelope.jl).

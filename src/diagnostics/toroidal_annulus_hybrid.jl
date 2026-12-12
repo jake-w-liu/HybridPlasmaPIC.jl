@@ -291,7 +291,7 @@ function _tah_ion_rf_diagnostics(st)
         outside_absorption = shares[2],
         unabsorbed_residual = shares[3],
     )
-    node_power, recent, cumulative = if history isa _TAHIonRFFeedbackPhase
+    node_power, recent, cumulative = if history isa _TAHIonRFLivePhase
         (history.node_power, map(-, history.total, history.opening), history.total)
     else
         unabsorbed = heat.launch_power - heat.annulus_power - heat.outside_power
@@ -324,7 +324,20 @@ function _tah_ion_rf_diagnostics(st)
             remaining_energy = (limit - exposure) * heat.launch_power,
         ),
     )
-    history isa _TAHIonRFFeedbackPhase || return result
+    history isa _TAHIonRFLivePhase || return result
+    if history isa _TAHMultiIonRFFeedbackPhase
+        last_other = history.total_other - history.opening_other
+        return merge(result, (
+            electron_ray_species = heat.ray.electron_species,
+            ion_populations = heat.ray.ion_populations,
+            flux_surfaces = heat.ray.labels,
+            opening_density_and_temperatures = _tah_ion_rf_si_samples(heat, history.moments),
+            last_other_species_absorption = last_other,
+            cumulative_other_species_absorption = history.total_other,
+            last_unallocated_launch = recent[3] - last_other,
+            cumulative_unallocated_launch = cumulative[3] - history.total_other,
+        ))
+    end
     samples = map(_tah_ion_rf_si_samples(heat, history.moments)) do (n, ti, te)
         (number_density_m3 = n, ion_temperature_kev = ti, electron_temperature_kev = te)
     end

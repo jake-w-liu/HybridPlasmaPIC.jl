@@ -12,6 +12,9 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Retrace annular Raycon heating from multiple live ion populations. Account
+  for absorption outside the selected receiver and replay the opening profiles.
+
 - Exchange heat across multidimensional Open Hall donor faces with a joint
   positivity bound and replayable directional heat receipts.
 

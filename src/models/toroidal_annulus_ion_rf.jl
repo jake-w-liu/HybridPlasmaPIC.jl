@@ -67,20 +67,36 @@ struct _TAHIonRFFeedbackPhase{T}
     end
 end
 
-const _TAHIonRFPhaseState{T} = Union{_TAHIonRFPhase{T},_TAHIonRFFeedbackPhase{T}}
+struct _TAHMultiIonRFFeedbackPhase{T}
+    receiver::_TAHIonRFPhase{T}
+    moments::Matrix{_CompositeQ}
+    node_power::Union{Nothing,Matrix{_CompositeQ}}
+    power::_TAHRFPartition
+    opening::_TAHRFPartition
+    total::_TAHRFPartition
+    other_power::_CompositeQ
+    opening_other::_CompositeQ
+    total_other::_CompositeQ
+end
+
+const _TAHIonRFLivePhase = Union{_TAHIonRFFeedbackPhase,_TAHMultiIonRFFeedbackPhase}
+const _TAHIonRFPhaseState{T} = Union{_TAHIonRFPhase{T},_TAHIonRFFeedbackPhase{T},_TAHMultiIonRFFeedbackPhase{T}}
+
+_tah_ion_rf_multi(heat) = heat isa _TAHIonRFFeedback && haskey(heat.ray, :ion_populations)
 
 _tah_ion_rf_receiver(phase::_TAHIonRFPhase) = phase
-_tah_ion_rf_receiver(phase::_TAHIonRFFeedbackPhase) = phase.receiver
+_tah_ion_rf_receiver(phase::_TAHIonRFLivePhase) = phase.receiver
 _tah_ion_rf_phase_type(::Nothing, ::Type) = Nothing
 _tah_ion_rf_phase_type(::_TAHIonRFHeating, ::Type{T}) where {T} = _TAHIonRFPhase{T}
-_tah_ion_rf_phase_type(::_TAHIonRFFeedback, ::Type{T}) where {T} = _TAHIonRFFeedbackPhase{T}
+_tah_ion_rf_phase_type(heat::_TAHIonRFFeedback, ::Type{T}) where {T} =
+    _tah_ion_rf_multi(heat) ? _TAHMultiIonRFFeedbackPhase{T} : _TAHIonRFFeedbackPhase{T}
 _tah_ion_rf_zero_partition() = ntuple(_ -> zero(_CompositeQ), Val(3))
 
 function _tah_ion_rf_phase_arrays!(arrays, history)
     phase = _tah_ion_rf_receiver(history)
     push!(arrays, phase.opening_pending, phase.pending)
     phase.before === nothing || append!(arrays, phase.before)
-    if history isa _TAHIonRFFeedbackPhase
+    if history isa _TAHIonRFLivePhase
         push!(arrays, history.moments)
         history.node_power === nothing || push!(arrays, history.node_power)
     end
@@ -99,10 +115,10 @@ end
 
 _tah_ion_rf_last_stored(::Nothing) = zero(_CompositeQ)
 _tah_ion_rf_last_stored(phase::_TAHIonRFPhase) = phase.last_work.stored
-_tah_ion_rf_last_stored(phase::_TAHIonRFFeedbackPhase) = _tah_ion_rf_last_stored(phase.receiver)
+_tah_ion_rf_last_stored(phase::_TAHIonRFLivePhase) = _tah_ion_rf_last_stored(phase.receiver)
 _tah_ion_rf_stored(::Nothing) = zero(_CompositeQ)
 _tah_ion_rf_stored(phase::_TAHIonRFPhase) = phase.opening_work.stored + phase.last_work.stored
-_tah_ion_rf_stored(phase::_TAHIonRFFeedbackPhase) = _tah_ion_rf_stored(phase.receiver)
+_tah_ion_rf_stored(phase::_TAHIonRFLivePhase) = _tah_ion_rf_stored(phase.receiver)
 
 _tah_ion_rf_initial(mesh, ::Nothing) = nothing
 _tah_ion_rf_initial(mesh, ::_TAHIonRFHeating) = _tah_ion_rf_empty_receiver(mesh)
@@ -115,9 +131,16 @@ function _tah_ion_rf_empty_receiver(mesh::ToroidalAnnulusGrid{T}) where {T}
     )
 end
 
-function _tah_ion_rf_initial(mesh, ::_TAHIonRFFeedback)
-    z = _tah_ion_rf_zero_partition()
-    return _TAHIonRFFeedbackPhase(_tah_ion_rf_empty_receiver(mesh), NTuple{3,_CompositeQ}[], nothing, z, z, z)
+function _tah_ion_rf_initial(mesh, heat::_TAHIonRFFeedback)
+    shares = _tah_ion_rf_zero_partition()
+    receiver = _tah_ion_rf_empty_receiver(mesh)
+    if _tah_ion_rf_multi(heat)
+        z = zero(_CompositeQ)
+        return _TAHMultiIonRFFeedbackPhase(
+            receiver, _tah_multi_ion_rf_moment_storage(heat, 0), nothing, shares, shares, shares, z, z, z,
+        )
+    end
+    return _TAHIonRFFeedbackPhase(receiver, NTuple{3,_CompositeQ}[], nothing, shares, shares, shares)
 end
 
 function _tah_ion_rf_config(heat::_TAHIonRFHeating)
@@ -133,8 +156,10 @@ end
 
 function _tah_ion_rf_config(heat::_TAHIonRFFeedback)
     envelope = heat.envelope
+    policy = _tah_ion_rf_multi(heat) ? :raycon_quasineutral_multi_ion_feedback_v1 :
+             :raycon_quasineutral_ion_thermal_feedback_v1
     return (;
-        policy = :raycon_quasineutral_ion_thermal_feedback_v1,
+        policy,
         heat.geometry, heat.population, heat.ray_species, heat.charge, heat.mass,
         heat.launch_power, heat.calibration,
         envelope = envelope === nothing ? nothing : (times = envelope.times, gains = envelope.gains),
@@ -302,13 +327,29 @@ function _tah_ion_rf_step!(st, stage, time, h)
     exposure = _tah_rf_interval_exposure(heat, time, h, elapsed, st.time)
     exposure >= 0 || throw(ArgumentError("annular ion RF exposure cannot decrease"))
     if heat isa _TAHIonRFFeedback
-        moments = iszero(exposure) ? NTuple{3,_CompositeQ}[] : _tah_ion_rf_sample_opening(st, heat)
-        node_power, power = _tah_ion_rf_trace_feedback(st.mesh, heat, moments)
-        receiver = _tah_ion_rf_receive!(st, stage, old, elapsed, exposure, node_power)
-        ledger = map((previous, share) -> previous + exposure * share, history.total, power)
-        return _TAHIonRFFeedbackPhase(receiver, moments, node_power, power, history.total, ledger)
+        return _tah_ion_rf_step_feedback!(st, stage, heat, history, old, elapsed, exposure)
     end
     return _tah_ion_rf_receive!(st, stage, old, elapsed, exposure, heat.node_power)
+end
+
+function _tah_ion_rf_step_feedback!(st, stage, heat, history::_TAHIonRFFeedbackPhase, old, elapsed, exposure)
+    moments = iszero(exposure) ? NTuple{3,_CompositeQ}[] : _tah_ion_rf_sample_opening(st, heat)
+    node_power, power = _tah_ion_rf_trace_feedback(st.mesh, heat, moments)
+    receiver = _tah_ion_rf_receive!(st, stage, old, elapsed, exposure, node_power)
+    ledger = map((previous, share) -> previous + exposure * share, history.total, power)
+    return _TAHIonRFFeedbackPhase(receiver, moments, node_power, power, history.total, ledger)
+end
+
+function _tah_ion_rf_step_feedback!(st, stage, heat, history::_TAHMultiIonRFFeedbackPhase, old, elapsed, exposure)
+    moments = iszero(exposure) ? _tah_multi_ion_rf_moment_storage(heat, 0) :
+              _tah_multi_ion_rf_sample_opening(st, heat)
+    node_power, power, other = _tah_ion_rf_trace_feedback(st.mesh, heat, moments)
+    receiver = _tah_ion_rf_receive!(st, stage, old, elapsed, exposure, node_power)
+    ledger = map((previous, share) -> previous + exposure * share, history.total, power)
+    return _TAHMultiIonRFFeedbackPhase(
+        receiver, moments, node_power, power, history.total, ledger, other, history.total_other,
+        history.total_other + exposure * other,
+    )
 end
 
 function _tah_ion_rf_receive!(st, stage, old, elapsed, exposure, node_power)
@@ -392,6 +433,15 @@ function _tah_ion_rf_mapped(mesh, heat::_TAHIonRFFeedback, history, exposure, in
             _tah_ion_rf_power_map_valid(mesh, history.node_power, power[1]) ||
             throw(ArgumentError("annular ion feedback map differs from its calibrated ray power"))
     end
+    if history isa _TAHMultiIonRFFeedbackPhase
+        other, opening_other, total_other = history.other_power, history.opening_other, history.total_other
+        all(_sce_q_finite, (other, opening_other, total_other)) &&
+            0 <= other <= power[3] && 0 <= opening_other <= opening[3] && 0 <= total_other <= total[3] &&
+            total_other - opening_other == increment * other ||
+            throw(ArgumentError("multi-ion Raycon absorption differs from its full launch ledger"))
+        !iszero(increment) || size(history.moments) == (1 + 2length(heat.ray.ion_populations), 0) ||
+            throw(ArgumentError("unexposed multi-ion Raycon feedback has different moment storage"))
+    end
     return first(opening), first(total)
 end
 
@@ -404,9 +454,22 @@ function _tah_ion_rf_replay_power(mesh, heat::_TAHIonRFFeedback, history)
     return node_power
 end
 
+function _tah_ion_rf_replay_power(mesh, heat::_TAHIonRFFeedback, history::_TAHMultiIonRFFeedbackPhase)
+    node_power, power, other = _tah_ion_rf_trace_feedback(mesh, heat, history.moments)
+    node_power == history.node_power && power == history.power && other == history.other_power ||
+        throw(ArgumentError("multi-ion Raycon absorption or mapped power differs from trace replay"))
+    return node_power
+end
+
 function _tah_ion_rf_replay(st, history, time, h, species)
     heat = st.ion_rf_heating
     heat === nothing && return nothing
+    if _tah_ion_rf_multi(heat)
+        ray = heat.ray
+        _tah_multi_ion_rf_bind_populations(
+            typeof(time), heat, PlasmaUnits(ray.units...), _tah_rf_ray_problem(ray.problem), species,
+        )
+    end
     phase = _tah_ion_rf_receiver(history)
     population = species[heat.population]
     replica = only(_tah_clone_species([population], eltype(st.beta[1])))
