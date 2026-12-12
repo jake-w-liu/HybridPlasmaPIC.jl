@@ -142,6 +142,8 @@ function _mwh_source_hashes()
     paths = [joinpath(root, "Project.toml")]
     append!(paths, [joinpath(validation, x) for x in ("Project.toml", "common.jl", "attempts.jl", "mode_history.jl")])
     push!(paths, joinpath(validation, "37_production_electrostatic_kinetic_damping", "reference.jl"))
+    push!(paths, joinpath(validation, "reference_provenance.jl"))
+    push!(paths, joinpath(validation, "reference_sources.toml"))
     for (dir, _, files) in walkdir(joinpath(root, "src")), file in files
         endswith(file, ".jl") && push!(paths, joinpath(dir, file))
     end
@@ -213,11 +215,15 @@ function _mwh_write_reference(attempt, references)
     )
 end
 
-function case_39_production_mobile_whistler(artifact_dir::AbstractString)
+function case_39_production_mobile_whistler(
+    artifact_dir::AbstractString;
+    crosscheck! = nothing,
+)
     root = abspath(artifact_dir)
     attempt = _new_validation_attempt(root)
     profiles = _mwh_profiles()
     provenance = _mwh_provenance(profiles)
+    provenance["external_comparison"] = !isnothing(crosscheck!)
     metrics, fits = ValidationResult[], NamedTuple[]
     _mwh_write_progress(attempt, provenance, metrics, fits)
     try
@@ -246,6 +252,9 @@ function case_39_production_mobile_whistler(artifact_dir::AbstractString)
         end
         ensemble = _mwh_campaign_comparisons!(metrics, fits, relpath(joinpath(attempt, "fits.csv"), root))
         _write_csv(joinpath(attempt, "ensembles.csv"), keys(first(ensemble)), ensemble)
+        if !isnothing(crosscheck!)
+            crosscheck!(root, attempt, provenance, metrics, fits, references)
+        end
         _mwh_source_hashes() == provenance["source_sha256"] ||
             error("whistler validation source changed during the attempt")
         delete!(provenance, "active_profile")

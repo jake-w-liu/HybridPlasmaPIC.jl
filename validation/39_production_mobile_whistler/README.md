@@ -79,6 +79,33 @@ OLS standard errors.
 
 The attempt keeps the streamed raw histories, reference paths, fits,
 seed ensembles, gate results, source and environment hashes, and any
-failed profile or fit. The implementation has source-level review.
-Executing the frozen gates and comparison against a matched external
-kinetic solver or time series remain open.
+failed profile or fit. Execution of the fixed gates remains open.
+
+## Matched NHDS comparison
+
+```sh
+julia --startup-file=no --project=validation validation/39_production_mobile_whistler/nhds.jl \
+  --artifact-dir /path/to/nhds-attempts
+```
+
+The [comparison](nhds.jl) runs the production matrix, fits its histories,
+then invokes the verified [case 27 build](../reference_provenance.jl).
+It requires Git, make and a Fortran compiler. It writes new decks for each
+mass ratio `M`. The NHDS input uses `k dᵢ = 2√M`, `v_A/c = 1/√M`,
+`m_e/m_i = 1/M` and both parallel betas equal to `1/128`. Multiplying
+the complex output by `Ωᵢ = 1/M` gives simulation units. The cold root
+initializes the search. The measured histories never enter that search.
+
+The [pinned warm susceptibility](https://github.com/danielver02/NHDS/blob/43e1b8bad58af757d77a5840dbe9949b9dcd281e/src/suscep.f90#L120-L145)
+divides by terms proportional to `k_perp²`. At fixed wavenumber the scan
+uses 0.1°, 0.05° and 0.025°. It checks the signed pole, the determinant,
+`Ey/Ex ≈ −i` and the longitudinal fraction at each tilt. Two successive
+angle pairs remove the leading quadratic tilt correction. Their complex
+difference must stay within `1e-6`. The finer parallel estimate must
+agree with the continuum root within `1e-5`. Every available production
+fit must meet the same relative frequency and damping limits as in case
+39. Missing fits still fail the campaign.
+
+Each attempt keeps the build receipt, decks, angle lists, NHDS log, raw
+wave rows, parallel estimates and comparison metrics. These limits await
+execution. The angle difference estimates sensitivity to extrapolation.

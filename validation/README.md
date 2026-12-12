@@ -118,6 +118,7 @@ reference build is reported as a failed metric, not skipped. A cached build
 is reused only when its recorded source, tools, inputs and outputs still
 match; changed or corrupt attempts are kept for inspection.
 
-Case 27 compares eigenvalues only; case 34 measures production solver
-histories. To compare solver cost at matched physical error, use the
+Case 27 compares eigenvalues. Case 34 measures production solver histories.
+The [case 39 NHDS campaign](39_production_mobile_whistler/README.md#matched-nhds-comparison)
+compares production whistler fits with an independent kinetic angular scan. To compare solver cost at matched physical error, use the
 [error-matched campaign scorer](ERROR_MATCHED_CAMPAIGN.md).

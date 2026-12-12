@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Compare all case 39 production whistler fits against a pinned NHDS
+  angular scan at each mass ratio. Archive the inputs, build receipt,
+  raw complex poles and extrapolation differences. Execution is pending.
+
 - Add harmonic field-aligned heat saturation on native periodic hybrid
   pencils. The RK stages check all six prepared flux channels together,
   remove the global heat mean and retain conductive entropy on restart.
