@@ -290,6 +290,7 @@ include("io/adaptive_yee_hybrid_archive.jl")
 include("io/adaptive_yee_empic_checkpoint.jl")
 include("io/material_yee_checkpoint.jl")
 include("parallel/mpi_material_yee.jl")
+include("parallel/mpi_toroidal_solid_electrostatic.jl")
 include("io/yee_conductive_layer_checkpoint.jl")
 include("io/yee_pml_checkpoint.jl")
 include("io/empic_collection_checkpoint.jl")
@@ -720,6 +721,8 @@ export AdaptiveYeeHybridPIC, adaptive_yee_hybrid_state
 export AdaptiveYeeEMPIC, adaptive_yee_particles
 export MaterialYeePIC, material_yee_snapshot, material_yee_diagnostics
 export DistributedMaterialYeePIC, distributed_material_yee_pic
+export DistributedToroidalSolidElectrostaticPIC, distributed_toroidal_solid_electrostatic_pic
+export toroidal_solid_local_snapshot
 export YeeColdElectronFluid, yee_cold_electron_diagnostics, yee_fluid_ions
 export yee_electron_pressure_tensor
 export QuasineutralInertialHybrid, quasineutral_inertial_state, quasineutral_inertial_diagnostics

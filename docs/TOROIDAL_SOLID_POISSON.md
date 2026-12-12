@@ -4,6 +4,9 @@
 mesh. The first canonical vertex represents the entire magnetic axis.
 A generated grid connects it to the first ring with a triangle fan.
 A generated or imported meridian has a polygonal equipotential wall.
+[Distributed CPU electrostatics](DISTRIBUTED_TOROIDAL_SOLID_ELECTROSTATIC.md)
+uses MPI sectors and a shared field. [CUDA electrostatics](CUDA_TOROIDAL_SOLID_ELECTROSTATIC.md)
+supports fixed meshes and strictly contained orbits.
 
 ```julia
 using HybridPlasmaPIC

@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Partition solid-torus electrostatic particles into MPI toroidal sectors.
+  Preserve original slots and angular momentum during exchange, assemble
+  the shared P1 field and write rank-portable serial checkpoints.
+
 - Couple field-aligned electron conduction and live pressure to resident
   CUDA hybrid RK4 stages. Record signed adiabatic and conductive work and
   replay the thermal history from the saved midpoint moments.
