@@ -153,6 +153,7 @@ struct _AdaptiveYeeThermalInflow{T}
     seed::UInt64
     max_births::Int
     sources::Tuple{Vararg{_AdaptiveYeeThermalChannel{T}}}
+    capacities::Union{Nothing,Tuple{Vararg{Union{Nothing,Int}}}}
 end
 
 struct _AdaptiveYeeOpeningBatch{T<:Union{Float32,Float64}}
@@ -326,6 +327,8 @@ profile `flux=(times=..., values=...)` that is zero outside its knots.
 Set `patch=((a_lo,a_hi),(b_lo,b_hi))` on a source to restrict it to a
 rectangle in ascending Cartesian tangential-axis order. The exact supplied
 count uses the source area and launches as one cohort at each inner opening.
+A source may set a nonnegative `capacity` in markers. Once a finite source
+is configured, scheduled sources alone own the emission inventory.
 The contact budget counts faces per step.
 The field and particles commit at one synchronized phase that admits `regrid!`.
 Set `multirate_dt` to use fine-interval particle trajectories and a dyadic
@@ -2500,8 +2503,10 @@ drift supplies the exact Whitney current for each synchronized field step.
 For multiple global substeps, the represented full duration must split exactly
 into equal positive inner steps that agree with the fixed field step. Every
 inner step recomputes its particle path and current and the group publishes once.
-For `:open`, prescribed emissions join the first inner flight. Configured
-thermal inflow accrues and launches at each inner opening.
+For `:open`, prescribed emissions join the first inner flight when all
+configured thermal sources are unlimited. Thermal inflow accrues and
+launches at each inner opening, with any finite stock applied before
+the combined birth budget.
 """
 function step!(
     model::AdaptiveYeeEMPIC{T},

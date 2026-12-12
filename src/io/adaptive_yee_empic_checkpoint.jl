@@ -49,6 +49,8 @@ const _AEP_PROFILED_TEMPERATURE_MOVER_POLICY =
     :synchronized_boris_whitney_rt0_profiled_temperature_inflow_contact_v16
 const _AEP_PROFILED_DRIFT_MOVER_POLICY =
     :synchronized_boris_whitney_rt0_profiled_drift_inflow_contact_v17
+const _AEP_FINITE_THERMAL_INFLOW_MOVER_POLICY =
+    :synchronized_boris_whitney_rt0_finite_thermal_stock_v26
 const _AEP_MIXED_WALL_CHECKPOINT_FIELDS = (
     _AEP_REGRID_CHECKPOINT_FIELDS...,
     :subcycle_policy,
@@ -82,7 +84,10 @@ function _aep_inflow_checkpoint_configuration(inflow)
     else
         inflow.sources
     end
-    policy = if drift_profiled
+    finite = _aep_finite_thermal(inflow)
+    policy = if finite
+        :finite_face_marker_stock_keyed_inner_openings_v1
+    elseif drift_profiled
         :piecewise_linear_drift_keyed_inner_openings_v1
     elseif temperature_profiled
         :piecewise_linear_temperature_keyed_inner_openings_v1
@@ -93,13 +98,14 @@ function _aep_inflow_checkpoint_configuration(inflow)
     else
         :exact_face_weight_flux_keyed_inner_openings_v1
     end
-    return (
+    config = (
         seed = inflow.seed,
         max_births = inflow.max_births,
         sources = deepcopy(sources),
         policy = policy,
         runtime = _collisional_runtime(),
     )
+    return finite ? merge(config, (capacities = inflow.capacities,)) : config
 end
 
 function _aep_checkpoint_mover(model; legacy_open = false)
@@ -107,6 +113,7 @@ function _aep_checkpoint_mover(model; legacy_open = false)
     if legacy_open
         return inflow === nothing ? _AEP_OPEN_MOVER_POLICY : _AEP_THERMAL_INFLOW_MOVER_POLICY
     end
+    _aep_finite_thermal(inflow) && return _AEP_FINITE_THERMAL_INFLOW_MOVER_POLICY
     _aep_drift_profiled_thermal(inflow) && return _AEP_PROFILED_DRIFT_MOVER_POLICY
     _aep_temperature_profiled_thermal(inflow) && return _AEP_PROFILED_TEMPERATURE_MOVER_POLICY
     _aep_patched_thermal(inflow) && return _AEP_PATCHED_THERMAL_INFLOW_MOVER_POLICY
@@ -256,6 +263,7 @@ function _aep_checkpoint_payload(model)
     version =
         _aep_has_sheath(model) ? 23 :
         mixed ? 18 :
+        _aep_finite_thermal(inflow) ? 26 :
         _aep_drift_profiled_thermal(inflow) ? 17 :
         _aep_temperature_profiled_thermal(inflow) ? 16 :
         _aep_patched_thermal(inflow) ? 15 :
@@ -541,6 +549,7 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
     patched = _aep_patched_thermal(inflow)
     temperature_profiled = _aep_temperature_profiled_thermal(inflow)
     drift_profiled = _aep_drift_profiled_thermal(inflow)
+    finite = _aep_finite_thermal(inflow)
     legacy_open =
         open &&
         model.collector_faces === nothing &&
@@ -548,10 +557,12 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
         !patched &&
         !temperature_profiled &&
         !drift_profiled &&
+        !finite &&
         saved.schema_version === (inflow === nothing ? 9 : 10)
     version =
         _aep_has_sheath(model) ? 23 :
         mixed ? 18 :
+        finite ? 26 :
         drift_profiled ? 17 :
         temperature_profiled ? 16 :
         patched ? 15 :

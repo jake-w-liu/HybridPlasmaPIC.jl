@@ -489,6 +489,7 @@ step!(model, dt)
 | `temperature` | Positive thermal-energy triple, or a profile `(times=(0, 1), values=((1, 2, 2), (2, 3, 4)))`. |
 | `drift` | Optional tangential mean velocity pair (default zero), or a profile of pairs. |
 | `patch` | Optional `((a_lo,a_hi),(b_lo,b_hi))` over the two tangent axes in increasing order; default is the full face. |
+| `capacity` | Optional nonnegative integer stock of markers for this source. Omit it or use `nothing` for an unlimited source. |
 | `tag` | Optional, default 0. |
 
 Profiles need at least two strictly increasing nonnegative times. The
@@ -511,6 +512,44 @@ closing-kick rules as prescribed ones and share the contact budget. A
 failure in a late inner interval rolls back the whole call, including IDs
 and carry. The `thermal_inflow` diagnostic reports per-source counts,
 carry and the latest opening records.
+
+### Finite thermal stock
+
+Give each emitting face or patch its own finite supply with `capacity`.
+This example uses a mesh with conducting x and y axes.
+
+```julia
+thermal = (
+    seed = 42,
+    max_births = 64,
+    sources = (
+        (population=1, axis=1, side=:lower, flux=1//8, weight=0.01,
+         temperature=(0.02, 0.02, 0.01), capacity=500),
+        (population=2, axis=2, side=:upper, flux=1//4, weight=0.01,
+         temperature=(0.01, 0.02, 0.02), capacity=250),
+    ),
+)
+model = AdaptiveYeeEMPIC(coupling, [ions, electrons];
+                         particle_boundary=:open, thermal_inflow=thermal)
+```
+
+Each source caps its cumulative whole-marker demand from the area
+integral at its stock. The last cohort can use less than the demanded
+amount. Fractional carry and draws stop when the stock empties. A
+zero-capacity source never launches. Several sources can launch in the
+same interval, sharing the combined birth and contact budgets. Samples
+start inside their own face or patch. A newborn that reaches multiple
+collecting faces at an edge or corner deposits its flight current and
+shares the material arrival receipt as in the unlimited model.
+
+When any source sets a capacity, scheduled sources own all births.
+They can include an unlimited source on a separate schedule. Collected
+particles do not refill these stocks, and stock counts bound particle
+supply independently of the thermal energy prescribed at launch. The
+`thermal_inflow.stock` diagnostic reports used and remaining marker
+counts and weights by source, plus the last inner interval's births.
+The existing emission ledger reports momentum, charge and energy
+transferred at the faces.
 
 ## Checkpoints and restart
 
@@ -536,6 +575,7 @@ The schema is chosen from the configuration; the first matching row wins.
 | 19 | `collector_faces` is set (wraps the state below) |
 | 13 | Nonzero `conductivity` (wraps the state below) |
 | 18 | `:mixed` without sheaths |
+| 26 | Thermal inflow with at least one finite `capacity` |
 | 17 | Thermal inflow with a profiled `drift` |
 | 16 | Thermal inflow with a profiled `temperature` |
 | 15 | Thermal inflow with a `patch` |
@@ -555,6 +595,12 @@ Restore also accepts schema 9 for plain open boundaries and schema 10 for
 scalar, full-face thermal inflow. Those schemas use the earlier mover and
 require emission history without a terminal first-flight capture. Current
 writers use schemas 11 and 12 for those configurations.
+
+Schema 26 binds each source's capacity, exact remaining inventory and
+per-face charge transfer. It replays the latest deterministic cohorts
+including empty or depleted intervals. Regridding leaves the physical
+source areas and stock counts intact. The existing collector selection
+and Ohmic wrappers can contain this state.
 
 Schema 20 binds the configured fixed hierarchy, material coefficients and
 dyadic clock. It stores the latest macro opening fields and particles.

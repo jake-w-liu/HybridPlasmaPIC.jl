@@ -83,6 +83,8 @@ function _aep_prepare_emission(
         throw(ArgumentError("emissions must be an ordered tuple or one-based vector"))
     request isa AbstractVector && Base.require_one_based_indexing(request)
     prescribed = length(request)
+    iszero(prescribed) || !_aep_finite_thermal(model._thermal_inflow) ||
+        throw(ArgumentError("adaptive EMPIC finite thermal stock cannot be bypassed by prescribed emission"))
     prescribed <= model.max_wall_contacts ||
         throw(ArgumentError("adaptive EMPIC emissions exceed the contact budget"))
 

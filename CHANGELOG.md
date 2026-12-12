@@ -12,6 +12,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Adaptive 3D Yee thermal sources can limit emitted markers independently
+  by face or patch. Depleted sources stop drawing and grouped restart
+  checks the resulting charge and remaining stock.
+
 - CUDA and Metal periodic Yee EM accept synchronized particle and field
   subcycles. They publish once per macro interval and retain the latest
   fine impulses and field endpoints for work and Maxwell replay.

@@ -13,11 +13,12 @@ function _aep_thermal_inflow_configuration(::Type{T}, input, boundary, topology)
     input.sources isa Union{Tuple,AbstractVector} && !isempty(input.sources) ||
         throw(ArgumentError("thermal inflow requires an ordered nonempty list of sources"))
     input.sources isa AbstractVector && Base.require_one_based_indexing(input.sources)
-    sources = map(Tuple(input.sources)) do source
+    entries = Tuple(input.sources)
+    sources = map(entries) do source
         required = (:population, :axis, :side, :flux, :weight, :temperature)
         source isa NamedTuple &&
             all(k -> haskey(source, k), required) &&
-            all(k -> k in (required..., :drift, :tag, :patch), keys(source)) || throw(
+            all(k -> k in (required..., :drift, :tag, :patch, :capacity), keys(source)) || throw(
             ArgumentError(
                 "thermal inflow source requires population, axis, side, flux, weight and temperature",
             ),
@@ -55,7 +56,16 @@ function _aep_thermal_inflow_configuration(::Type{T}, input, boundary, topology)
         )
         return patch === nothing ? row : merge(row, (; patch))
     end
-    return _AdaptiveYeeThermalInflow{T}(seed, max_births, sources)
+    capacities = map(entries) do entry
+        value = get(entry, :capacity, nothing)
+        value === nothing && return nothing
+        value isa Integer && !(value isa Bool) && 0 <= value <= typemax(Int) ||
+            throw(ArgumentError("thermal inflow capacity must be a nonnegative Int marker count"))
+        return Int(value)
+    end
+    return _AdaptiveYeeThermalInflow{T}(
+        seed, max_births, sources, all(isnothing, capacities) ? nothing : capacities,
+    )
 end
 
 function _aep_thermal_temperature(::Type{T}, value) where {T}
@@ -78,6 +88,9 @@ _aep_thermal_drift(::Type{T}, profile::NamedTuple) where {T} =
 _aep_temperature_profiled_thermal(::Nothing) = false
 _aep_temperature_profiled_thermal(inflow) =
     any(source -> source.temperature isa _YeeThermalOpeningProfile, inflow.sources)
+_aep_finite_thermal(::Nothing) = false
+_aep_finite_thermal(inflow::_AdaptiveYeeThermalInflow) = inflow.capacities !== nothing
+
 _aep_drift_profiled_thermal(::Nothing) = false
 _aep_drift_profiled_thermal(inflow) =
     any(source -> source.drift isa _YeeThermalOpeningProfile, inflow.sources)
@@ -129,7 +142,9 @@ end
 
 function _aep_thermal_schedule(inflow, topology, step, h)
     lengths = map(_exact_rational, topology.L)
-    return map(inflow.sources) do source
+    capacities = inflow.capacities
+    return ntuple(length(inflow.sources)) do i
+        source = inflow.sources[i]
         weight = _exact_rational(source.weight)
         patch = get(source, :patch, nothing)
         area = if patch === nothing
@@ -138,7 +153,32 @@ function _aep_thermal_schedule(inflow, topology, step, h)
         else
             patch.area
         end
-        _ye_thermal_channel_schedule(source.flux, weight, step, h, area)
+        phase = _ye_thermal_channel_schedule(source.flux, weight, step, h, area)
+        return capacities === nothing ? phase : _aep_thermal_stock_limit(phase, capacities[i])
+    end
+end
+
+_aep_thermal_stock_limit(phase, ::Nothing) = phase
+function _aep_thermal_stock_limit(phase, capacity::Int)
+    phase.count < capacity && return phase
+    count = BigInt(capacity)
+    return (count = count, previous = min(phase.previous, count), carry = zero(_CompositeQ))
+end
+
+function _aep_thermal_stock_receipt(inflow, schedule)
+    return map(inflow.sources, schedule, inflow.capacities) do source, phase, capacity
+        weight = _exact_rational(source.weight)
+        remaining = capacity === nothing ? nothing : BigInt(capacity) - phase.count
+        return (
+            population = source.population,
+            face = (source.axis, source.side === 1 ? :lower : :upper),
+            capacity = capacity,
+            used = phase.count,
+            last_births = phase.count - phase.previous,
+            remaining = remaining,
+            emitted_weight = weight * phase.count,
+            remaining_weight = remaining === nothing ? nothing : weight * remaining,
+        )
     end
 end
 
@@ -273,6 +313,7 @@ function _aep_inflow_schedule_receipt(model, step, dt; opening_phase = false)
     if opening_phase && (
         temperature_profiled ||
         drift_profiled ||
+        _aep_finite_thermal(inflow) ||
         _ye_profiled_thermal(inflow) ||
         _aep_patched_thermal(inflow)
     )
@@ -291,7 +332,10 @@ function _aep_inflow_schedule_receipt(model, step, dt; opening_phase = false)
         end
         if drift_profiled
             drifts = map(source -> _ye_thermal_at_opening(source.drift, opening), inflow.sources)
-            return (; receipt..., drifts)
+            receipt = (; receipt..., drifts)
+        end
+        if _aep_finite_thermal(inflow)
+            receipt = merge(receipt, (stock = _aep_thermal_stock_receipt(inflow, schedule),))
         end
         return receipt
     end
@@ -335,24 +379,43 @@ function _aep_validate_thermal_openings(
 
     h = _exact_rational(dt)
     schedule = _aep_thermal_schedule(inflow, model.coupling.topology, step, h)
+    finite = _aep_finite_thermal(inflow)
     scheduled_counts = zeros(BigInt, length(species))
     scheduled_charge = zeros(_CompositeQ, length(species))
+    face_counts = finite ? zeros(BigInt, 2, 3) : nothing
+    face_charge = finite ? zeros(_CompositeQ, 2, 3) : nothing
     for (source, phase) in zip(inflow.sources, schedule)
         s = source.population
+        charge = phase.count * _exact_rational(source.weight) * _exact_rational(species[s].q)
         scheduled_counts[s] += phase.count
-        scheduled_charge[s] +=
-            phase.count * _exact_rational(source.weight) * _exact_rational(species[s].q)
+        scheduled_charge[s] += charge
+        if finite
+            face_counts[source.side, source.axis] += phase.count
+            face_charge[source.side, source.axis] += charge
+        end
     end
     for (s, ps) in enumerate(species)
         excess_count = BigInt(state.counts[s]) - scheduled_counts[s]
         excess_charge = state.charge[s] - scheduled_charge[s]
-        expected_sign = iszero(excess_count) ? zero(ps.q) : sign(ps.q)
-        excess_count >= 0 && sign(excess_charge) == expected_sign || throw(
-            ArgumentError("adaptive EMPIC emission inventory omits its scheduled thermal inflow"),
-        )
+        if finite
+            iszero(excess_count) && iszero(excess_charge) ||
+                throw(ArgumentError("adaptive EMPIC emission differs from its finite thermal stock"))
+        else
+            expected_sign = iszero(excess_count) ? zero(ps.q) : sign(ps.q)
+            excess_count >= 0 && sign(excess_charge) == expected_sign ||
+                throw(ArgumentError("adaptive EMPIC emission inventory omits its scheduled thermal inflow"))
+        end
+    end
+    if finite
+        for (amount, count, charge) in zip(state.faces, face_counts, face_charge)
+            amount.charge == charge &&
+                (!iszero(count) || (all(iszero, amount.momentum) && iszero(amount.energy))) ||
+                throw(ArgumentError("adaptive EMPIC finite source face transfer differs from its stock"))
+        end
     end
     for (i, batch) in enumerate(trace.batches)
-        0 <= batch.prescribed <= length(batch.rows) && (i == 1 || batch.prescribed == 0) || throw(
+        0 <= batch.prescribed <= length(batch.rows) &&
+            ((i == 1 && !finite) || batch.prescribed == 0) || throw(
             ArgumentError("adaptive EMPIC prescribed openings are outside their first inner phase"),
         )
         opening_step = first_step + (i - 1)
@@ -382,8 +445,9 @@ end
 function _aep_thermal_inflow_diagnostics(model, trace, step, dt)
     inflow = model._thermal_inflow
     inflow === nothing && return nothing
-    return (
-        schedule = _aep_inflow_schedule_receipt(model, step, dt),
+    schedule = _aep_thermal_schedule(inflow, model.coupling.topology, step, _exact_rational(dt))
+    report = (
+        schedule = map(phase -> (; phase.count, phase.carry), schedule),
         first_step = trace === nothing ? 0 : trace.first_step,
         openings = trace === nothing ? () :
                    Tuple(
@@ -391,4 +455,6 @@ function _aep_thermal_inflow_diagnostics(model, trace, step, dt)
             batch in trace.batches
         ),
     )
+    _aep_finite_thermal(inflow) || return report
+    return merge(report, (stock = _aep_thermal_stock_receipt(inflow, schedule),))
 end
