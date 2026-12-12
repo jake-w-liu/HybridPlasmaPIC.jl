@@ -218,7 +218,9 @@ _ec_population_tolerances(control) =
     any(value -> value isa Tuple, (control.atol.x, control.atol.v, control.rtol.x, control.rtol.v))
 
 _ec_checkpoint_version(control) =
-    4 + Int(_ec_extended_range(control)) + 2 * Int(_ec_population_tolerances(control)) +
+    4 +
+    Int(_ec_extended_range(control)) +
+    2 * Int(_ec_population_tolerances(control)) +
     4 * Int(control.domain === :pcs_continuous_v1)
 
 _ec_same_control_policy(a, b) = _ec_checkpoint_version(a) == _ec_checkpoint_version(b)
@@ -243,7 +245,8 @@ function _ec_tolerance(value, ::Type{T}, relative::Bool) where {T}
         _stored_nonnegative(result) && result < one(T) ||
             throw(ArgumentError("coupled relative tolerances must be in [0,1)"))
     else
-        _stored_positive(result) || throw(ArgumentError("coupled absolute tolerances must be positive"))
+        _stored_positive(result) ||
+            throw(ArgumentError("coupled absolute tolerances must be positive"))
     end
     return result
 end
@@ -259,8 +262,11 @@ function _ec_tolerance_roles(record, ::Type{T}, domain, relative) where {T}
     tolerances = map(roles) do role
         value = getproperty(record, role)
         if value isa Tuple
-            _ec_continuous_domain(domain) && role in (:x, :v) && !isempty(value) ||
-                throw(ArgumentError("coupled tolerance tuples require continuous x/v roles and at least one species"))
+            _ec_continuous_domain(domain) && role in (:x, :v) && !isempty(value) || throw(
+                ArgumentError(
+                    "coupled tolerance tuples require continuous x/v roles and at least one species",
+                ),
+            )
             return map(v -> _ec_tolerance(v, T, relative), value)
         end
         return _ec_tolerance(value, T, relative)
@@ -271,7 +277,11 @@ end
 function _ec_check_population_tolerances(control, count)
     for record in (control.atol, control.rtol), value in (record.x, record.v)
         if value isa Tuple && length(value) != count
-            throw(DimensionMismatch("coupled particle tolerance tuples require one entry per ordered population"))
+            throw(
+                DimensionMismatch(
+                    "coupled particle tolerance tuples require one entry per ordered population",
+                ),
+            )
         end
     end
     return nothing
@@ -833,7 +843,8 @@ function _ec_component_norm(difference, start, low, high, absolute, relative)
     atol, rtol = _exact_rational(absolute), _exact_rational(relative)
     for i in eachindex(difference)
         scale =
-            atol + rtol * max(
+            atol +
+            rtol * max(
                 abs(_exact_rational(start[i])),
                 abs(_exact_rational(low[i])),
                 abs(_exact_rational(high[i])),
@@ -1343,7 +1354,8 @@ function _ec_validate_radiation(es, coefficients)
     for (active, k) in zip(mobile, coefficients)
         isfinite(k) && _stored_nonnegative(k) ||
             throw(ArgumentError("coupled radiation coefficients must be finite and nonnegative"))
-        active || iszero(k) ||
+        active ||
+            iszero(k) ||
             throw(ArgumentError("fixed populations require a zero radiation coefficient"))
     end
     return nothing
@@ -1835,10 +1847,14 @@ function _empic_coupled_set!(es, n_sub, stride, cap, adaptive, minimum, limits, 
         )
         n_sub <= proposed.budget ||
             throw(ArgumentError("coupled base field partition exceeds event budget"))
-        closed = control === nothing ? schedule.control :
-                 _ec_control(control, T, _ec_shape_domain(es.shape))
-        _ec_same_control_policy(closed, schedule.control) ||
-            throw(ArgumentError("coupled spectral range and population tolerance policies must match construction"))
+        closed =
+            control === nothing ? schedule.control :
+            _ec_control(control, T, _ec_shape_domain(es.shape))
+        _ec_same_control_policy(closed, schedule.control) || throw(
+            ArgumentError(
+                "coupled spectral range and population tolerance policies must match construction",
+            ),
+        )
         _ec_check_population_tolerances(closed, length(es.collection.mobile))
         _empic_collection_validate_schedule(es, schedule)
         es.collection.initialized[] &&
@@ -2039,8 +2055,10 @@ function _empic_coupled_step!(
     _ec_acquire(schedule)
     try
         if radiation_owner !== nothing
-            radiation_owner isa RadiatingEMPICStepper && radiation_owner.inner === es &&
-                radiation_owner.species === species && radiation_owner.busy[] &&
+            radiation_owner isa RadiatingEMPICStepper &&
+                radiation_owner.inner === es &&
+                radiation_owner.species === species &&
+                radiation_owner.busy[] &&
                 schedule.radiation === radiation_owner.coefficients ||
                 throw(ArgumentError("coupled radiation owner or coefficient binding differs"))
         end
@@ -2341,8 +2359,9 @@ function _empic_coupled_step!(
             _mightalias_particle_storage(array, ps) &&
                 throw(ArgumentError("coupled candidate/report aliases public particles"))
         end
-        accepted = radiation_owner === nothing ? nothing :
-                   _radiating_coupled_trial(radiation_owner, phase, stage)
+        accepted =
+            radiation_owner === nothing ? nothing :
+            _radiating_coupled_trial(radiation_owner, phase, stage)
         _ec_publish!(es, work, phase, shadow; particles = true)
         radiation_owner === nothing || _radiating_publish!(radiation_owner, accepted)
         return es

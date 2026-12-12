@@ -29,7 +29,10 @@ struct Electrostatic1D{T,G,S<:_PeriodicESShape}
 end
 
 function Electrostatic1D(
-    g::FourierGrid{1,T}, Nparticles::Integer; n0 = 1.0, shape = CIC(),
+    g::FourierGrid{1,T},
+    Nparticles::Integer;
+    n0 = 1.0,
+    shape = CIC(),
 ) where {T}
     _espic_require_shape(shape)
     n = g.n[1]
@@ -70,7 +73,13 @@ stores a 3-component electric field tuple over the `D`-dimensional mesh, electro
 number density, per-particle gather buffers, and an immobile ion background
 density `n0` (charge `ρ = n0 - n_e`). Components `D+1:3` of `E` are zero.
 """
-struct ElectrostaticPIC{D,T,G,W<:Union{Nothing,_ElectrostaticCollectionWork{D,T}},S<:_PeriodicESShape}
+struct ElectrostaticPIC{
+    D,
+    T,
+    G,
+    W<:Union{Nothing,_ElectrostaticCollectionWork{D,T}},
+    S<:_PeriodicESShape,
+}
     g::G
     shape::S
     n0::T
@@ -83,7 +92,10 @@ struct ElectrostaticPIC{D,T,G,W<:Union{Nothing,_ElectrostaticCollectionWork{D,T}
 end
 
 function ElectrostaticPIC(
-    g::FourierGrid{D,T}, Nparticles::Integer; n0 = 1.0, shape = CIC(),
+    g::FourierGrid{D,T},
+    Nparticles::Integer;
+    n0 = 1.0,
+    shape = CIC(),
 ) where {D,T}
     _espic_require_shape(shape)
     1 <= D <= 3 || throw(ArgumentError("ElectrostaticPIC supports D = 1, 2, or 3"))

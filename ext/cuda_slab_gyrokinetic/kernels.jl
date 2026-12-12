@@ -1,11 +1,7 @@
 @inline _cgk_index(i, j, k, n) = i + n[1] * ((j - 1) + n[2] * (k - 1))
 
 @inline function _cgk_ring_point(x, radius, cosphase, sinphase)
-    return (
-        CUDA.fma_rn(radius, cosphase, x[1]),
-        CUDA.fma_rn(radius, sinphase, x[2]),
-        x[3],
-    )
+    return (CUDA.fma_rn(radius, cosphase, x[1]), CUDA.fma_rn(radius, sinphase, x[2]), x[3])
 end
 
 @inline function _cgk_chart(x, L, dx, n)
@@ -43,9 +39,14 @@ function _cgk_deposit!(status, bins, phase, X, vpar, mu, weight, radius, q, grid
             x = (X[1][p], X[2][p], X[3][p])
             v, moment, w, r = vpar[p], mu[p], weight[p], radius[p]
         end
-        valid = all(_ch_supported, (x..., v, moment, w, r)) &&
-                moment >= 0 && w >= 0 && r >= 0 &&
-                0 <= x[1] < grid.L[1] && 0 <= x[2] < grid.L[2] && 0 <= x[3] < grid.L[3]
+        valid =
+            all(_ch_supported, (x..., v, moment, w, r)) &&
+            moment >= 0 &&
+            w >= 0 &&
+            r >= 0 &&
+            0 <= x[1] < grid.L[1] &&
+            0 <= x[2] < grid.L[2] &&
+            0 <= x[3] < grid.L[3]
         if !valid
             _ch_flag!(status, 1, p, 1)
             return nothing
@@ -95,7 +96,8 @@ end
         _cgk_gradient_component(phi, indices, weights, delta, grid, Val(1)),
         _cgk_gradient_component(phi, indices, weights, delta, grid, Val(2)),
         _cgk_gradient_component(phi, indices, weights, delta, grid, Val(3)),
-    ), valid
+    ),
+    valid
 end
 
 @inline function _cgk_divide(x, divisor)
@@ -173,7 +175,9 @@ function _cgk_mode_solve!(status, out, source, lambda, count)
             else
                 re = CUDA.div_rn(real(value), lambda[i])
                 im = CUDA.div_rn(imag(value), lambda[i])
-                isfinite(re) && isfinite(im) && (iszero(real(value)) || !iszero(re)) &&
+                isfinite(re) &&
+                    isfinite(im) &&
+                    (iszero(real(value)) || !iszero(re)) &&
                     (iszero(imag(value)) || !iszero(im)) || _ch_flag!(status, 4, i, 2)
                 out[i] = ComplexF64(re, im)
             end
@@ -185,8 +189,19 @@ end
 @inline _cgk_coefficient(x, scale, invN) = CUDA.mul_rn(CUDA.mul_rn(x, invN), scale)
 
 function _cgk_field_metrics!(
-    status, measures, energies, dc, source, phi, lambda, energy_scale, rho_scale, phi_scale, invN,
-    ::Val{WithEnergy}, count,
+    status,
+    measures,
+    energies,
+    dc,
+    source,
+    phi,
+    lambda,
+    energy_scale,
+    rho_scale,
+    phi_scale,
+    invN,
+    ::Val{WithEnergy},
+    count,
 ) where {WithEnergy}
     i = _ch_index()
     if i <= count
@@ -219,9 +234,10 @@ function _cgk_field_metrics!(
             end
             all(isfinite, (sr, si, pr, pi, measures[1][i], measures[2][i])) ||
                 _ch_flag!(status, 4, i, 4)
-            (iszero(real(s)) || !iszero(sr)) && (iszero(imag(s)) || !iszero(si)) &&
-                (iszero(real(u)) || !iszero(pr)) && (iszero(imag(u)) || !iszero(pi)) ||
-                _ch_flag!(status, 4, i, 6)
+            (iszero(real(s)) || !iszero(sr)) &&
+                (iszero(imag(s)) || !iszero(si)) &&
+                (iszero(real(u)) || !iszero(pr)) &&
+                (iszero(imag(u)) || !iszero(pi)) || _ch_flag!(status, 4, i, 6)
         end
     end
     return nothing

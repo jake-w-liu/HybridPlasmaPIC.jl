@@ -137,19 +137,30 @@ function _cyv_validate_layer_phase(phase, step, current; opening = nothing, driv
     p = phase
     last_work = get(p, :last_source_work, zero(_CYVLayerQ))
     total_work = get(p, :total_source_work, zero(_CYVLayerQ))
-    all(isfinite, (
-        p.initial_energy, p.opening_energy, p.current_energy, p.last_losses...,
-        p.total_loss, p.last_vacuum_defect, p.total_vacuum_defect,
-        p.last_materialization_bounds..., p.total_materialization_bounds...,
-        last_work, total_work,
-    )) &&
+    all(
+            isfinite,
+            (
+                p.initial_energy,
+                p.opening_energy,
+                p.current_energy,
+                p.last_losses...,
+                p.total_loss,
+                p.last_vacuum_defect,
+                p.total_vacuum_defect,
+                p.last_materialization_bounds...,
+                p.total_materialization_bounds...,
+                last_work,
+                total_work,
+            ),
+        ) &&
         0 <= p.initial_energy &&
         0 <= p.opening_energy &&
         0 <= current == p.current_energy &&
         (opening === nothing || opening == p.opening_energy) ||
         throw(ArgumentError("$_CYV_CONTEXT conductive field energy phase differs"))
     last = sum(p.last_losses)
-    all(>=(0), p.last_losses) && last <= p.total_loss &&
+    all(>=(0), p.last_losses) &&
+        last <= p.total_loss &&
         all(i -> 0 <= p.last_materialization_bounds[i] <= p.total_materialization_bounds[i], 1:2) &&
         current + last + last_work - p.opening_energy == p.last_vacuum_defect &&
         current + p.total_loss + total_work - p.initial_energy == p.total_vacuum_defect ||
@@ -158,7 +169,8 @@ function _cyv_validate_layer_phase(phase, step, current; opening = nothing, driv
         isequal(p, _cyv_layer_empty(current, driven)) ||
             throw(ArgumentError("$_CYV_CONTEXT unadvanced conductive ledger must be empty"))
     elseif step == 1
-        p.initial_energy == p.opening_energy && p.total_loss == last &&
+        p.initial_energy == p.opening_energy &&
+            p.total_loss == last &&
             p.total_vacuum_defect == p.last_vacuum_defect &&
             total_work == last_work &&
             p.total_materialization_bounds == p.last_materialization_bounds ||
@@ -334,8 +346,12 @@ function _cyv_layer_transition!(st, opening, final, impulse = nothing)
         last_materialization_bounds = materialization,
     )
     st.current === nothing && return measured
-    work = impulse === nothing ? zero(_CYVLayerQ) : _cyv_current_work!(st, impulse, before.E, middle.E)
-    return merge(measured, (last_vacuum_defect = measured.last_vacuum_defect + work, last_source_work = work))
+    work =
+        impulse === nothing ? zero(_CYVLayerQ) : _cyv_current_work!(st, impulse, before.E, middle.E)
+    return merge(
+        measured,
+        (last_vacuum_defect = measured.last_vacuum_defect + work, last_source_work = work),
+    )
 end
 
 _cyv_initialize_layer!(::Nothing, st) = nothing
@@ -370,12 +386,18 @@ function _cyv_candidate_step!(layer::_CUDAVacuumConductiveLayer, st, impulse)
         (
             total_loss = previous.total_loss + sum(measured.last_losses),
             total_vacuum_defect = previous.total_vacuum_defect + measured.last_vacuum_defect,
-            total_materialization_bounds =
-                map(+, previous.total_materialization_bounds, measured.last_materialization_bounds),
+            total_materialization_bounds = map(
+                +,
+                previous.total_materialization_bounds,
+                measured.last_materialization_bounds,
+            ),
         ),
     )
     if driven
-        next = merge(next, (total_source_work = previous.total_source_work + measured.last_source_work,))
+        next = merge(
+            next,
+            (total_source_work = previous.total_source_work + measured.last_source_work,),
+        )
     end
     _cyv_validate_layer_phase(next, st.step + 1, measured.current_energy; opening, driven)
     return next
@@ -387,7 +409,9 @@ function _cyv_publish_fields!(::Nothing, st, ::Nothing)
 end
 
 function _cyv_publish_fields!(
-    layer::_CUDAVacuumConductiveLayer, st, phase::Union{_CYVLayerPhase,_CYVDrivenLayerPhase},
+    layer::_CUDAVacuumConductiveLayer,
+    st,
+    phase::Union{_CYVLayerPhase,_CYVDrivenLayerPhase},
 )
     st.fields, st.candidate, layer.opening = st.candidate, layer.opening, st.fields
     layer.phase = phase

@@ -66,8 +66,8 @@ function _mwh_nhds_root(file, k, gyro)
         row = parse.(Float64, split(line))
         length(row) == 12 && all(isfinite, row) || error("invalid NHDS wave row in $file")
         # NHDS uses its own rounded pi constant for the two wavevector components.
-        row[1] ≈ k && row[2] == theta && row[3] ≈ k * sind(theta) &&
-            row[4] ≈ k * cosd(theta) || error("NHDS wavevector mismatch in $file")
+        row[1] ≈ k && row[2] == theta && row[3] ≈ k * sind(theta) && row[4] ≈ k * cosd(theta) ||
+            error("NHDS wavevector mismatch in $file")
         pole = complex(row[5], row[6]) * gyro
         _mwh_inside(pole) && imag(pole) < 0 || error("wrong NHDS whistler branch in $file")
         # Cyclically permuting the guide from +x to +z maps F₊ to Fx+i*Fy.

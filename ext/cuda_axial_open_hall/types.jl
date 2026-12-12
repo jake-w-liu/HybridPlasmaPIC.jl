@@ -10,11 +10,8 @@ const _AOHFieldWork = @NamedTuple{
     sbp_defect::_AOHQ,
     time_defect::_AOHQ,
 }
-const _AOHIonWork = @NamedTuple{
-    kinetic_change::_AOHQ,
-    electric_work::_AOHQ,
-    wall_impulse::NTuple{2,_AOHQ},
-}
+const _AOHIonWork =
+    @NamedTuple{kinetic_change::_AOHQ, electric_work::_AOHQ, wall_impulse::NTuple{2,_AOHQ}}
 const _AOHGuideHallWork = @NamedTuple{
     raw_power::_AOHQ,
     boundary_work::_AOHQ,
@@ -33,18 +30,21 @@ const _AOHReport = Union{_AOHBaseReport,_AOHGuideReport}
 const _AOHInt = CUDA.CuArray{Int32,1,CUDA.DeviceMemory}
 const _AOHMetadata = @NamedTuple{weight::_CHF, id::_CHI, tag::_CHT}
 const _AOHExchange = @NamedTuple{
-    count::Int, weight::_AOHQ, mass::_AOHQ, charge::_AOHQ,
-    momentum::NTuple{3,_AOHQ}, kinetic::_AOHQ,
+    count::Int,
+    weight::_AOHQ,
+    mass::_AOHQ,
+    charge::_AOHQ,
+    momentum::NTuple{3,_AOHQ},
+    kinetic::_AOHQ,
 }
 const _AOHExits = Vector{NTuple{2,_AOHExchange}}
-const _AOHFluxHistory = @NamedTuple{
-    exits::_AOHExits, kicked::NTuple{3,_AOHQ}, balance::_AOHExchange,
-}
-const _AOHFluxLatest = @NamedTuple{
-    before::Vector{_AOHExchange}, after::Vector{_AOHExchange}, loss::_AOHFluxHistory,
-}
+const _AOHFluxHistory =
+    @NamedTuple{exits::_AOHExits, kicked::NTuple{3,_AOHQ}, balance::_AOHExchange}
+const _AOHFluxLatest =
+    @NamedTuple{before::Vector{_AOHExchange}, after::Vector{_AOHExchange}, loss::_AOHFluxHistory}
 const _AOHFluxLedger = @NamedTuple{
-    initial::Vector{_AOHExchange}, latest::Union{Nothing,_AOHFluxLatest},
+    initial::Vector{_AOHExchange},
+    latest::Union{Nothing,_AOHFluxLatest},
     cumulative::_AOHFluxHistory,
 }
 
@@ -57,8 +57,11 @@ struct _AOHFluxWork
 end
 
 _aoh_flux_work(n) = _AOHFluxWork(
-    _AOHInt(undef, n), _AOHInt(undef, n), _AOHInt(undef, n),
-    ntuple(_ -> _ch_float(n), 5), _ch_vector3(n),
+    _AOHInt(undef, n),
+    _AOHInt(undef, n),
+    _AOHInt(undef, n),
+    ntuple(_ -> _ch_float(n), 5),
+    _ch_vector3(n),
 )
 _aoh_flux_arrays(w) = (w.side, w.mask, w.prefix, w.moments..., w.kick...)
 
@@ -86,9 +89,14 @@ struct _AOHMotion
     work::NTuple{4,_CHF}
 end
 
-_aoh_motion(n) =
-    _AOHMotion(_ch_float(n), _ch_vector3(n), _ch_vector3(n), _ch_vector3(n),
-               ntuple(_ -> _ch_float(n), 4), ntuple(_ -> _ch_float(n), 4))
+_aoh_motion(n) = _AOHMotion(
+    _ch_float(n),
+    _ch_vector3(n),
+    _ch_vector3(n),
+    _ch_vector3(n),
+    ntuple(_ -> _ch_float(n), 4),
+    ntuple(_ -> _ch_float(n), 4),
+)
 _aoh_motion_arrays(w::_AOHMotion) = (w.x, w.v..., w.Ep..., w.Bp..., w.scales..., w.work...)
 
 const _AOHGuideWork = @NamedTuple{alpha::_CHF, hall::NTuple{2,_CHF}, receipt::NTuple{5,_CHF}}
@@ -104,12 +112,21 @@ struct _AOHWork
 end
 
 function _aoh_work(n, policy)
-    guide = policy === nothing ? nothing :
-            (alpha = _ch_float(n), hall = ntuple(_ -> _ch_float(n), 2),
-             receipt = ntuple(_ -> _ch_float(n), 5))
+    guide =
+        policy === nothing ? nothing :
+        (
+            alpha = _ch_float(n),
+            hall = ntuple(_ -> _ch_float(n), 2),
+            receipt = ntuple(_ -> _ch_float(n), 5),
+        )
     return _AOHWork(
-        ntuple(_ -> _ch_float(n), 4), _ch_vector3(n), _ch_vector3(n), _ch_vector3(n),
-        ntuple(_ -> _ch_vector3(n), 4), ntuple(_ -> _ch_float(n), 6), guide,
+        ntuple(_ -> _ch_float(n), 4),
+        _ch_vector3(n),
+        _ch_vector3(n),
+        _ch_vector3(n),
+        ntuple(_ -> _ch_vector3(n), 4),
+        ntuple(_ -> _ch_float(n), 6),
+        guide,
     )
 end
 
@@ -146,29 +163,35 @@ end
 function _aoh_zero_report(config)
     z = zero(_AOHQ)
     base = _AOHFieldWork((z, z, z, (z, z), z, z, z, z))
-    field = _aoh_guide(config) === nothing ? base :
-            merge(base, (hall = _AOHGuideHallWork((z, z, z, (z, z), z)),))
+    field =
+        _aoh_guide(config) === nothing ? base :
+        merge(base, (hall = _AOHGuideHallWork((z, z, z, (z, z), z)),))
     return (field = field, ions = _AOHIonWork((z, z, (z, z))))
 end
 
 _aoh_add_value(a, b) = a + b
 _aoh_add_value(a::Tuple, b::Tuple) = map(+, a, b)
 _aoh_add_value(a::_AOHGuideHallWork, b::_AOHGuideHallWork) = _aoh_add(a, b)
-function _aoh_add(a::S, b::S) where {
-    S<:Union{_AOHFieldWork,_AOHGuideFieldWork,_AOHGuideHallWork,_AOHIonWork,_AOHExchange},
-}
+function _aoh_add(
+    a::S,
+    b::S,
+) where {S<:Union{_AOHFieldWork,_AOHGuideFieldWork,_AOHGuideHallWork,_AOHIonWork,_AOHExchange}}
     return S(map(_aoh_add_value, values(a), values(b)))
 end
 
-_aoh_acquire(st) = Threads.atomic_cas!(st.busy, false, true) == false ||
+_aoh_acquire(st) =
+    Threads.atomic_cas!(st.busy, false, true) == false ||
     throw(ArgumentError("CUDA axial Open Hall already has an active operation"))
 _aoh_release(st) = (Threads.atomic_xchg!(st.busy, false); nothing)
 _aoh_scope(f, st) = _ch_scope(f, st.context, st.stream)
 
 function _aoh_owned(st)
     arrays = Any[
-        _ch_field_arrays(st.fields)..., _ch_field_arrays(st.candidate)...,
-        _ch_field_arrays(st.opening)..., _aoh_work_arrays(st.work)..., st.status,
+        _ch_field_arrays(st.fields)...,
+        _ch_field_arrays(st.candidate)...,
+        _ch_field_arrays(st.opening)...,
+        _aoh_work_arrays(st.work)...,
+        st.status,
     ]
     for (ps, motion, orbit) in zip(st.species, st.motion, st.opening_ions)
         append!(arrays, (orbit.x, orbit.v...))
@@ -188,11 +211,18 @@ end
 function _aoh_admit(st, species; ready = true)
     _CH._boris_accuracy_mode() ||
         throw(ArgumentError("CUDA axial Open Hall requires nearest rounding and gradual underflow"))
-    ready && !st.initialized && throw(ArgumentError("initialize CUDA axial Open Hall before stepping"))
+    ready &&
+        !st.initialized &&
+        throw(ArgumentError("initialize CUDA axial Open Hall before stepping"))
     count_species = length(st.config.counts)
-    axes(species, 1) == Base.OneTo(count_species) &&
-        all(a -> length(a) == count_species, (st.species, st.motion, st.binding, st.factors, st.opening_ions)) ||
-        throw(ArgumentError("CUDA axial Open Hall requires its ordered populations and private workspaces"))
+    axes(species, 1) == Base.OneTo(count_species) && all(
+        a -> length(a) == count_species,
+        (st.species, st.motion, st.binding, st.factors, st.opening_ions),
+    ) || throw(
+        ArgumentError(
+            "CUDA axial Open Hall requires its ordered populations and private workspaces",
+        ),
+    )
     (st.work.guide === nothing) == (_aoh_guide(st.config) === nothing) ||
         throw(ArgumentError("CUDA axial guide field workspaces differ from the configured policy"))
     _ch_leaf(st.status, 3, st.context, st.device)
@@ -208,8 +238,9 @@ function _aoh_admit(st, species; ready = true)
     reservoirs = _aoh_reservoirs(st.config)
     for s in eachindex(species)
         ps = species[s]
-        ps === st.species[s] && isequal((ps.q, ps.m), st.config.scalars[s]) ||
-            throw(ArgumentError("CUDA axial Open Hall particle owners and original factors are fixed"))
+        ps === st.species[s] && isequal((ps.q, ps.m), st.config.scalars[s]) || throw(
+            ArgumentError("CUDA axial Open Hall particle owners and original factors are fixed"),
+        )
         factor = st.factors[s]
         isequal((factor.q, factor.m, factor.qm), (ps.q, ps.m, ps.q / ps.m)) ||
             throw(ArgumentError("CUDA axial Open Hall particle mover factors changed"))
@@ -224,7 +255,16 @@ function _aoh_admit(st, species; ready = true)
         for a in (orbit.x, orbit.v...)
             _ch_leaf(a, opening_counts[s], st.context, st.device)
         end
-        _ch_launch!(st, "axial particles", _aoh_particle_values!, count, ps.x[1], ps.v, ps.weight, st.config.L)
+        _ch_launch!(
+            st,
+            "axial particles",
+            _aoh_particle_values!,
+            count,
+            ps.x[1],
+            ps.v,
+            ps.weight,
+            st.config.L,
+        )
         if flux !== nothing
             for a in _aoh_flux_arrays(flux.work[s])
                 _ch_leaf(a, count, st.context, st.device)
@@ -234,7 +274,14 @@ function _aoh_admit(st, species; ready = true)
             end
         end
         if (reservoirs !== nothing && flux === nothing) || (flux !== nothing && st.step == 0)
-            _ch_launch!(st, "axial open ion seed IDs", _aoh_seed_id!, st.config.counts[s], ps.id, UInt64(s - 1))
+            _ch_launch!(
+                st,
+                "axial open ion seed IDs",
+                _aoh_seed_id!,
+                st.config.counts[s],
+                ps.id,
+                UInt64(s - 1),
+            )
         end
     end
     for fields in (st.fields, st.candidate, st.opening), a in _ch_field_arrays(fields)

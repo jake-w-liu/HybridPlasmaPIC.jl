@@ -41,14 +41,16 @@ function _pyee_checkpoint_schema(st)
     st.work.maxwell === nothing || (schema += 32)
     return st.orbit_schedule === nothing ? schema : schema + 128
 end
-_pyee_checkpoint_family(g) = _pyee_pec(g) ? :implicit_pec_yee_cloud_midpoint : :implicit_periodic_yee_cloud_midpoint
+_pyee_checkpoint_family(g) =
+    _pyee_pec(g) ? :implicit_pec_yee_cloud_midpoint : :implicit_periodic_yee_cloud_midpoint
 _pyee_checkpoint_family(::NonuniformYeeGrid) = :implicit_nonuniform_pec_yee_cloud_midpoint
 _pyee_checkpoint_has_interval(st) = _pyee_pec(st.g) || st.orbit_schedule !== nothing
 
 function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T,S,K,M,D}) where {T,S,K,M,D}
     _pyee_binding(st, st.owners; values = false, counts = false, sources = false)
-    fields_required = _pyee_checkpoint_has_interval(st) ?
-        (_COMPATIBLE_YEE_CHECKPOINT_FIELDS..., :orbit_phase) : _COMPATIBLE_YEE_CHECKPOINT_FIELDS
+    fields_required =
+        _pyee_checkpoint_has_interval(st) ? (_COMPATIBLE_YEE_CHECKPOINT_FIELDS..., :orbit_phase) :
+        _COMPATIBLE_YEE_CHECKPOINT_FIELDS
     _pyee_checkpoint_keys(s, fields_required)
     relativistic = _pyee_is_relativistic(st)
     schema = _pyee_checkpoint_schema(st)
@@ -156,8 +158,13 @@ function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T,S,K,M,D}) where 
         if orbit isa _PyeePECReflectionInterval
             wall = orbit.wall
             _pyee_specular_momentum_matches(
-                report.momentum_change, wall.wall_impulse, wall.lorentz_impulse, wall.residual_impulse,
-            ) || throw(ArgumentError("compatible PEC saved wall momentum differs from its solve report"))
+                report.momentum_change,
+                wall.wall_impulse,
+                wall.lorentz_impulse,
+                wall.residual_impulse,
+            ) || throw(
+                ArgumentError("compatible PEC saved wall momentum differs from its solve report"),
+            )
         end
         if relativistic
             kinetic = _pyee_relativistic_kinetic_bounds(st, populations)

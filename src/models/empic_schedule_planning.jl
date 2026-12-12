@@ -28,8 +28,9 @@ end
 
 function _empic_planning_binding(g, species, mobile)
     _espic_validate_collection_type(species, g)
-    mobile isa AbstractVector{Bool} && axes(mobile, 1) == Base.OneTo(length(species)) ||
-        throw(ArgumentError("EMPIC schedule planning needs one Boolean mobility flag per population"))
+    mobile isa AbstractVector{Bool} && axes(mobile, 1) == Base.OneTo(length(species)) || throw(
+        ArgumentError("EMPIC schedule planning needs one Boolean mobility flag per population"),
+    )
     return (
         n = g.n,
         lengths = g.L,
@@ -40,7 +41,9 @@ end
 
 function _empic_planning_history(es, work)
     work.schedule isa _EMPICSpeciesSchedule || throw(
-        ArgumentError("EMPIC schedule planning requires a dividing collection; opt in with species_stride"),
+        ArgumentError(
+            "EMPIC schedule planning requires a dividing collection; opt in with species_stride",
+        ),
     )
     _empic_collection_validate_schedule(es, work.schedule)
     _empic_collection_validate_phase(es)
@@ -55,7 +58,10 @@ end
 
 function _empic_planning_opening(::Type{T}, count) where {T}
     return (
-        time = zero(T), step = 0, full = zero(T), fast = zero(T),
+        time = zero(T),
+        step = 0,
+        full = zero(T),
+        fast = zero(T),
         species = ntuple(_ -> zero(T), count),
     )
 end
@@ -68,25 +74,28 @@ function _empic_planning_ceilings(binding, field, species)
     species isa AbstractVector && Base.require_one_based_indexing(species)
     row_caps = Tuple(_empic_planning_exact("species_dt_max", h) for h in species)
     for (active, cap) in zip(binding.mobile, row_caps)
-        active == (cap > 0) ||
-            throw(ArgumentError("species_dt_max must be positive on mobile rows and zero on fixed rows"))
+        active == (cap > 0) || throw(
+            ArgumentError("species_dt_max must be positive on mobile rows and zero on fixed rows"),
+        )
     end
     return (field = field_cap, species = row_caps)
 end
 
 function _empic_planning_weights(weights)
     required = (:field, :charge, :transport, :kick)
-    weights isa NamedTuple && length(weights) == length(required) &&
+    weights isa NamedTuple &&
+        length(weights) == length(required) &&
         all(name -> haskey(weights, name), required) ||
         throw(ArgumentError("EMPIC cost_weights needs field, charge, transport and kick entries"))
-    result = NamedTuple{required}(map(name -> _empic_planning_exact("cost weight $name", weights[name]), required))
+    result = NamedTuple{required}(
+        map(name -> _empic_planning_exact("cost weight $name", weights[name]), required),
+    )
     any(>(0), result) || throw(ArgumentError("at least one EMPIC cost weight must be positive"))
     return result
 end
 
 function _empic_planning_candidates(candidates, search_budget)
-    candidates isa Union{Tuple,AbstractVector} &&
-        0 < length(candidates) <= search_budget ||
+    candidates isa Union{Tuple,AbstractVector} && 0 < length(candidates) <= search_budget ||
         throw(ArgumentError("n_sub_candidates must be nonempty and fit search_budget"))
     candidates isa AbstractVector && Base.require_one_based_indexing(candidates)
     return sort!(unique!(Int[_empic_planning_count("n_sub candidate", n) for n in candidates]))
@@ -108,8 +117,8 @@ end
 
 function _empic_planning_field_interval(dt::T, n_sub, cap, history) where {T}
     fast = dt / n_sub
-    isfinite(fast) && 2 * floatmin(T) <= fast <= dt &&
-        _exact_rational(fast) <= cap || return nothing
+    isfinite(fast) && 2 * floatmin(T) <= fast <= dt && _exact_rational(fast) <= cap ||
+        return nothing
     previous = iszero(history.step) ? fast : history.fast
     first = previous / 2 + fast / 2
     exact_first = (_exact_rational(previous) + _exact_rational(fast)) / 2
@@ -117,11 +126,21 @@ function _empic_planning_field_interval(dt::T, n_sub, cap, history) where {T}
     return (; fast, first, exact_first)
 end
 
-function _empic_planning_species_interval(dt::T, fast, n_sub, kicks, cap, previous, priming) where {T}
+function _empic_planning_species_interval(
+    dt::T,
+    fast,
+    n_sub,
+    kicks,
+    cap,
+    previous,
+    priming,
+) where {T}
     interval = dt / kicks
     spacing = (n_sub ÷ kicks) * _exact_rational(fast)
-    isfinite(interval) && fast <= interval <= dt && _exact_rational(interval) <= cap && spacing <= cap ||
-        return nothing
+    isfinite(interval) &&
+        fast <= interval <= dt &&
+        _exact_rational(interval) <= cap &&
+        spacing <= cap || return nothing
     opening = priming ? interval : previous
     first = opening / 2 + interval / 2
     isfinite(first) && _exact_rational(first) <= cap || return nothing
@@ -132,7 +151,8 @@ function _empic_planning_row(dt, fast, n_sub, divisors, cap, previous, priming)
     lo, hi = 1, length(divisors) + 1
     while lo < hi
         mid = lo + (hi - lo) ÷ 2
-        trial = _empic_planning_species_interval(dt, fast, n_sub, divisors[mid], cap, previous, priming)
+        trial =
+            _empic_planning_species_interval(dt, fast, n_sub, divisors[mid], cap, previous, priming)
         if trial === nothing
             lo = mid + 1
         else
@@ -153,9 +173,18 @@ function _empic_planning_rows(dt::T, n_sub, fast, divisors, binding, ceilings, h
     priming = iszero(history.step)
     for i in eachindex(kicks)
         binding.mobile[i] || continue
-        row = _empic_planning_row(dt, fast, n_sub, divisors, ceilings.species[i], history.species[i], priming)
+        row = _empic_planning_row(
+            dt,
+            fast,
+            n_sub,
+            divisors,
+            ceilings.species[i],
+            history.species[i],
+            priming,
+        )
         row === nothing && return nothing
-        kicks[i], intervals[i], first[i], spacing[i] = row.kicks, row.interval, row.first, row.spacing
+        kicks[i], intervals[i], first[i], spacing[i] =
+            row.kicks, row.interval, row.first, row.spacing
     end
     strides = map(k -> iszero(k) ? 0 : n_sub ÷ k, kicks)
     return (
@@ -170,7 +199,8 @@ end
 function _empic_planning_work(n_sub, kicks, binding, priming)
     populations = binding.populations
     all_markers = sum(big, populations; init = big(0))
-    moving_markers = sum((big(n) for (n, active) in zip(populations, binding.mobile) if active); init = big(0))
+    moving_markers =
+        sum((big(n) for (n, active) in zip(populations, binding.mobile) if active); init = big(0))
     population_kicks = sum(big, kicks; init = big(0))
     marker_kicks = sum((big(n) * k for (n, k) in zip(populations, kicks)); init = big(0))
     return (
@@ -215,7 +245,10 @@ function _empic_planning_duration(dt, field, n_sub, history)
 end
 
 function _plan_empic_schedule(
-    ::Type{T}, binding, history, dt;
+    ::Type{T},
+    binding,
+    history,
+    dt;
     species_dt_max,
     field_dt_max = dt,
     n_sub_candidates = 1:64,
@@ -224,8 +257,9 @@ function _plan_empic_schedule(
     cost_budget = nothing,
     search_budget = 100_000,
 ) where {T<:Union{Float32,Float64}}
-    _boris_accuracy_mode() ||
-        throw(ArgumentError("EMPIC schedule planning requires nearest rounding and gradual underflow"))
+    _boris_accuracy_mode() || throw(
+        ArgumentError("EMPIC schedule planning requires nearest rounding and gradual underflow"),
+    )
     represented = _require_resolved_dt(
         "EMPIC planned macro duration",
         _validated_nonnegative_dt(T, dt; name = "EMPIC planned macro duration"),
@@ -238,7 +272,8 @@ function _plan_empic_schedule(
     weights = _empic_planning_weights(cost_weights)
     limit = _empic_planning_count("search_budget", search_budget)
     candidates = _empic_planning_candidates(n_sub_candidates, limit)
-    event_cap = event_budget === nothing ? nothing : _empic_planning_count("event_budget", event_budget)
+    event_cap =
+        event_budget === nothing ? nothing : _empic_planning_count("event_budget", event_budget)
     cost_cap = cost_budget === nothing ? nothing : _empic_planning_exact("cost_budget", cost_budget)
     minimum_kicks = map(Int, binding.mobile)
     priming = iszero(history.step)
@@ -260,7 +295,13 @@ function _plan_empic_schedule(
         fastest_ok = all(eachindex(binding.mobile)) do i
             !binding.mobile[i] ||
                 _empic_planning_species_interval(
-                    represented, field.fast, n_sub, n_sub, ceilings.species[i], history.species[i], priming,
+                    represented,
+                    field.fast,
+                    n_sub,
+                    n_sub,
+                    ceilings.species[i],
+                    history.species[i],
+                    priming,
                 ) !== nothing
         end
         fastest_ok || continue
@@ -270,7 +311,15 @@ function _plan_empic_schedule(
             ((1,), 0)
         end
         divisor_checks += probes
-        rows = _empic_planning_rows(represented, n_sub, field.fast, divisors, binding, ceilings, history)
+        rows = _empic_planning_rows(
+            represented,
+            n_sub,
+            field.fast,
+            divisors,
+            binding,
+            ceilings,
+            history,
+        )
         rows === nothing && continue
         work = _empic_planning_work(n_sub, rows.kicks, binding, priming)
         events = _empic_planning_events(work)
@@ -283,7 +332,9 @@ function _plan_empic_schedule(
         best = (; n_sub, field, rows, work, events, cost, clock)
     end
     best === nothing && throw(
-        ArgumentError("no feasible dividing EMPIC schedule meets the durations, carried phase and budgets"),
+        ArgumentError(
+            "no feasible dividing EMPIC schedule meets the durations, carried phase and budgets",
+        ),
     )
     receipt = (
         field_dt = best.field.fast,
@@ -300,7 +351,11 @@ function _plan_empic_schedule(
         ceilings = ceilings,
         cost_weights = weights,
         budgets = (events = event_cap, cost = cost_cap, search = limit),
-        search = (candidates = length(candidates), examined = examined, divisor_checks = divisor_checks),
+        search = (
+            candidates = length(candidates),
+            examined = examined,
+            divisor_checks = divisor_checks,
+        ),
     )
     return EMPICSchedulePlan(represented, best.n_sub, best.rows.strides, receipt, binding, history)
 end
@@ -322,8 +377,11 @@ of scheduled work. A completed search or an infeasibility error leaves the
 solver phase untouched.
 """
 function plan_empic_schedule(
-    g::FourierGrid{D,T}, species::AbstractVector, dt::Real;
-    mobile::AbstractVector{Bool} = trues(length(species)), kwargs...,
+    g::FourierGrid{D,T},
+    species::AbstractVector,
+    dt::Real;
+    mobile::AbstractVector{Bool} = trues(length(species)),
+    kwargs...,
 ) where {D,T<:Union{Float32,Float64}}
     binding = _empic_planning_binding(g, species, mobile)
     history = _empic_planning_opening(T, length(mobile))
@@ -340,27 +398,28 @@ end
 
 function plan_empic_schedule(es::Union{EMPIC,EMPIC1D}, dt::Real; kwargs...)
     work = _empic_collection(es)
-    work.initialized[] ||
-        throw(ArgumentError("pass the species roster to plan before initializing the EMPIC collection"))
+    work.initialized[] || throw(
+        ArgumentError("pass the species roster to plan before initializing the EMPIC collection"),
+    )
     return plan_empic_schedule(es, work.owners, dt; kwargs...)
 end
 
 function _empic_validate_planned_choice(plan::EMPICSchedulePlan{T}, binding, history) where {T}
     isequal(binding, plan._binding) && isequal(history, plan._history) ||
         throw(ArgumentError("EMPIC schedule plan roster or completed boundary changed; replan"))
-    _boris_accuracy_mode() && isfinite(plan.dt) && plan.dt >= 2 * floatmin(T) &&
+    _boris_accuracy_mode() &&
+        isfinite(plan.dt) &&
+        plan.dt >= 2 * floatmin(T) &&
         history.step < typemax(Int) ||
         throw(ArgumentError("EMPIC schedule plan duration or arithmetic mode differs"))
     strides = _empic_species_stride_values(binding.mobile, plan.n_sub, collect(plan.species_stride))
     receipt = plan.receipt
     ceilings = _empic_planning_ceilings(binding, receipt.ceilings.field, receipt.ceilings.species)
     field = _empic_planning_field_interval(plan.dt, plan.n_sub, ceilings.field, history)
-    field !== nothing &&
-        isequal(
-            (field.fast, field.first, field.exact_first),
-            (receipt.field_dt, receipt.first_field_interval, receipt.exact_first_field_interval),
-        ) ||
-        throw(ArgumentError("EMPIC schedule plan field cadence differs"))
+    field !== nothing && isequal(
+        (field.fast, field.first, field.exact_first),
+        (receipt.field_dt, receipt.first_field_interval, receipt.exact_first_field_interval),
+    ) || throw(ArgumentError("EMPIC schedule plan field cadence differs"))
     priming = iszero(history.step)
     kicks = ntuple(length(strides)) do i
         iszero(strides[i]) ? 0 : plan.n_sub ÷ strides[i]
@@ -368,8 +427,13 @@ function _empic_validate_planned_choice(plan::EMPICSchedulePlan{T}, binding, his
     for i in eachindex(strides)
         if binding.mobile[i]
             row = _empic_planning_species_interval(
-                plan.dt, field.fast, plan.n_sub, kicks[i], ceilings.species[i],
-                history.species[i], priming,
+                plan.dt,
+                field.fast,
+                plan.n_sub,
+                kicks[i],
+                ceilings.species[i],
+                history.species[i],
+                priming,
             )
             row === nothing &&
                 throw(ArgumentError("EMPIC schedule plan species $i exceeds its duration ceiling"))
@@ -377,14 +441,23 @@ function _empic_validate_planned_choice(plan::EMPICSchedulePlan{T}, binding, his
         else
             actual = (zero(T), zero(T), zero(_EMPICEventQ))
         end
-        isequal(actual, (receipt.species_dt[i], receipt.first_species_kick_dt[i], receipt.represented_kick_spacing[i])) ||
-            throw(ArgumentError("EMPIC schedule plan species $i cadence differs"))
+        isequal(
+            actual,
+            (
+                receipt.species_dt[i],
+                receipt.first_species_kick_dt[i],
+                receipt.represented_kick_spacing[i],
+            ),
+        ) || throw(ArgumentError("EMPIC schedule plan species $i cadence differs"))
     end
     work = _empic_planning_work(plan.n_sub, kicks, binding, priming)
     weights = _empic_planning_weights(receipt.cost_weights)
     events, cost = _empic_planning_events(work), _empic_planning_cost(work, weights)
     clock = _empic_planning_duration(plan.dt, field, plan.n_sub, history)
-    isequal((work, kicks, events, cost, clock), (receipt.work, receipt.kicks_by_species, receipt.events, receipt.cost, receipt.clock)) &&
+    isequal(
+            (work, kicks, events, cost, clock),
+            (receipt.work, receipt.kicks_by_species, receipt.events, receipt.cost, receipt.clock),
+        ) &&
         clock !== nothing &&
         (receipt.budgets.events === nothing || events <= receipt.budgets.events) &&
         (receipt.budgets.cost === nothing || cost <= receipt.budgets.cost) ||
@@ -407,7 +480,14 @@ function _apply_empic_schedule_plan!(es, plan::EMPICSchedulePlan{T}, species) wh
     return _set_empic_collection_schedule!(es, plan.n_sub, strides)
 end
 
-function _empic_construct_from_schedule(constructor, g::FourierGrid{D,T}, species, plan, mobile, kwargs) where {D,T}
+function _empic_construct_from_schedule(
+    constructor,
+    g::FourierGrid{D,T},
+    species,
+    plan,
+    mobile,
+    kwargs,
+) where {D,T}
     plan isa EMPICSchedulePlan{T} || throw(ArgumentError("EMPIC schedule plan precision differs"))
     all(name -> !haskey(kwargs, name), (:n_sub, :species_stride, :species_dt, :error_control)) ||
         throw(ArgumentError("use the EMPIC schedule plan as the constructor's schedule proposal"))
@@ -417,13 +497,21 @@ function _empic_construct_from_schedule(constructor, g::FourierGrid{D,T}, specie
     return constructor(g, species; mobile, n_sub = plan.n_sub, species_stride = strides, kwargs...)
 end
 
-EMPIC(g::FourierGrid, species::AbstractVector, plan::EMPICSchedulePlan;
-      mobile = Bool[plan._binding.mobile...], kwargs...) =
-    _empic_construct_from_schedule(EMPIC, g, species, plan, mobile, kwargs)
+EMPIC(
+    g::FourierGrid,
+    species::AbstractVector,
+    plan::EMPICSchedulePlan;
+    mobile = Bool[plan._binding.mobile...],
+    kwargs...,
+) = _empic_construct_from_schedule(EMPIC, g, species, plan, mobile, kwargs)
 
-EMPIC1D(g::FourierGrid{1}, species::AbstractVector, plan::EMPICSchedulePlan;
-        mobile = Bool[plan._binding.mobile...], kwargs...) =
-    _empic_construct_from_schedule(EMPIC1D, g, species, plan, mobile, kwargs)
+EMPIC1D(
+    g::FourierGrid{1},
+    species::AbstractVector,
+    plan::EMPICSchedulePlan;
+    mobile = Bool[plan._binding.mobile...],
+    kwargs...,
+) = _empic_construct_from_schedule(EMPIC1D, g, species, plan, mobile, kwargs)
 
 set_empic_schedule!(es::EMPIC, plan::EMPICSchedulePlan; species = nothing) =
     _apply_empic_schedule_plan!(es, plan, species)

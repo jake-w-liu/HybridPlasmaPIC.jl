@@ -1,6 +1,19 @@
 const _TSE_CHECKPOINT_KEYS = (
-    :integrator, :schema, :phase, :configuration, :motion, :opening, :ell, :provenance,
-    :time, :step, :last_dt, :opening_time, :initial_energy, :work, :report,
+    :integrator,
+    :schema,
+    :phase,
+    :configuration,
+    :motion,
+    :opening,
+    :ell,
+    :provenance,
+    :time,
+    :step,
+    :last_dt,
+    :opening_time,
+    :initial_energy,
+    :work,
+    :report,
 )
 const _TSE_SPECULAR_CHECKPOINT_KEYS = (_TSE_CHECKPOINT_KEYS..., :wall_rounding, :wall_contacts)
 const _TSE_RESTITUTION_CHECKPOINT_KEYS = (_TSE_SPECULAR_CHECKPOINT_KEYS..., :restitution)
@@ -25,16 +38,20 @@ function _tse_checkpoint_policy(st)
     return schema + offset, keys
 end
 
-_tse_saved_wall_totals(saved) = (
-    get(saved, :wall_rounding, zero(_CompositeQ)), get(saved, :wall_contacts, 0),
-)
+_tse_saved_wall_totals(saved) =
+    (get(saved, :wall_rounding, zero(_CompositeQ)), get(saved, :wall_contacts, 0))
 
-function _tse_checkpoint_phase_storage(st::ToroidalSolidElectrostaticPIC{T}, phase, slots = nothing) where {T}
+function _tse_checkpoint_phase_storage(
+    st::ToroidalSolidElectrostaticPIC{T},
+    phase,
+    slots = nothing,
+) where {T}
     phase isa _TSEPhase{T} && length(phase.motion) == length(st.owners) ||
         throw(ArgumentError("solid toroidal checkpoint canonical phase differs"))
     n = length(st.potential)
     length(phase.potential) == length(phase.charge) == n &&
-        all(isfinite, phase.potential) && all(_sce_q_finite, phase.charge) &&
+        all(isfinite, phase.potential) &&
+        all(_sce_q_finite, phase.charge) &&
         haskey(phase.field, :wall_reaction) &&
         phase.field.wall_reaction isa Vector{_CompositeQ} &&
         length(phase.field.wall_reaction) == n - st.mesh.free ||
@@ -92,7 +109,13 @@ function _tse_checkpoint_graph(st, saved)
         end
         if saved.report !== nothing
             report = saved.report
-            push!(arrays, report.absorbed, report.facets, report.surface_charge, report.weak_charge_transport)
+            push!(
+                arrays,
+                report.absorbed,
+                report.facets,
+                report.surface_charge,
+                report.weak_charge_transport,
+            )
             if report isa _TSEThermoCollectorStepReport
                 push!(arrays, report.thermal_contacts)
             end
@@ -114,41 +137,61 @@ function _tse_checkpoint_graph(st, saved)
         (ismutable(value) || value isa AbstractArray) || return nothing
         haskey(objects, value) &&
             throw(ArgumentError("solid toroidal checkpoint retains live storage"))
-        value isa AbstractArray && any(a -> _particle_arrays_mightalias(value, a), live) &&
+        value isa AbstractArray &&
+            any(a -> _particle_arrays_mightalias(value, a), live) &&
             throw(ArgumentError("solid toroidal checkpoint overlaps live arrays"))
         return nothing
     end
     _visit_checkpoint_objects(
-        reject_overlap, saved; backing = reject_overlap, record = (v, _, _) -> reject_overlap(v),
+        reject_overlap,
+        saved;
+        backing = reject_overlap,
+        record = (v, _, _) -> reject_overlap(v),
     )
     return nothing
 end
 
 function _tse_checkpoint_admission(saved, st::ToroidalSolidElectrostaticPIC{T}) where {T}
     schema, expected_keys = _tse_checkpoint_policy(st)
-    saved isa NamedTuple && keys(saved) == expected_keys &&
-        saved.integrator === :toroidal_solid_electrostatic && saved.schema === schema &&
+    saved isa NamedTuple &&
+        keys(saved) == expected_keys &&
+        saved.integrator === :toroidal_solid_electrostatic &&
+        saved.schema === schema &&
         saved.phase === :synchronous_axial_momentum &&
         typeof(saved.configuration) === typeof(st._configuration) &&
         isequal(saved.configuration, st._configuration) ||
         throw(ArgumentError("unsupported solid toroidal checkpoint family or fixed configuration"))
-    saved.time isa T && saved.last_dt isa T && saved.opening_time isa T && saved.step isa Int &&
-        all(isfinite, (saved.time, saved.last_dt, saved.opening_time)) && saved.step >= 0 &&
-        _sce_q_finite(saved.initial_energy) && saved.initial_energy >= 0 &&
-        saved.work isa NTuple{4,_CompositeQ} && all(_sce_q_finite, saved.work) ||
+    saved.time isa T &&
+        saved.last_dt isa T &&
+        saved.opening_time isa T &&
+        saved.step isa Int &&
+        all(isfinite, (saved.time, saved.last_dt, saved.opening_time)) &&
+        saved.step >= 0 &&
+        _sce_q_finite(saved.initial_energy) &&
+        saved.initial_energy >= 0 &&
+        saved.work isa NTuple{4,_CompositeQ} &&
+        all(_sce_q_finite, saved.work) ||
         throw(ArgumentError("solid toroidal checkpoint clock or energy ledger differs"))
     wall_rounding, wall_contacts = _tse_saved_wall_totals(saved)
     _tse_check_wall_history(
-        st, saved.step, saved.report, wall_rounding, wall_contacts, get(saved, :restitution, nothing),
+        st,
+        saved.step,
+        saved.report,
+        wall_rounding,
+        wall_contacts,
+        get(saved, :restitution, nothing),
     )
     if saved.report isa _TSEThermalStepReport
-        saved.report.duration == _exact_rational(saved.last_dt) ||
-            throw(ArgumentError("solid toroidal thermal checkpoint differs from its completed timestep"))
+        saved.report.duration == _exact_rational(saved.last_dt) || throw(
+            ArgumentError("solid toroidal thermal checkpoint differs from its completed timestep"),
+        )
     end
     if iszero(saved.step)
-        isequal(saved.time, zero(T)) && isequal(saved.last_dt, zero(T)) &&
+        isequal(saved.time, zero(T)) &&
+            isequal(saved.last_dt, zero(T)) &&
             isequal(saved.opening_time, zero(T)) &&
-            saved.opening === nothing && all(iszero, saved.work) ||
+            saved.opening === nothing &&
+            all(iszero, saved.work) ||
             throw(ArgumentError("unadvanced solid toroidal checkpoint has completed-step state"))
     else
         0 < saved.last_dt <= saved.time &&
@@ -171,27 +214,47 @@ function _tse_checkpoint_admission(saved, st::ToroidalSolidElectrostaticPIC{T}) 
         end
     end
     slots = _tse_absorption_slots(absorption)
-    saved.ell isa Vector{Vector{_CompositeQ}} && length(saved.ell) == count &&
-        saved.provenance isa Vector && length(saved.provenance) == count ||
-        throw(ArgumentError("solid toroidal checkpoint angular momentum or population layout differs"))
+    saved.ell isa Vector{Vector{_CompositeQ}} &&
+        length(saved.ell) == count &&
+        saved.provenance isa Vector &&
+        length(saved.provenance) == count || throw(
+        ArgumentError("solid toroidal checkpoint angular momentum or population layout differs"),
+    )
     for (k, record) in enumerate(saved.provenance)
         n = length(slots === nothing ? st._weights[k] : slots[k])
-        record isa NamedTuple && keys(record) == (:id, :tag) &&
-            record.id isa Vector{UInt64} && record.tag isa Vector{UInt32} &&
+        record isa NamedTuple &&
+            keys(record) == (:id, :tag) &&
+            record.id isa Vector{UInt64} &&
+            record.tag isa Vector{UInt32} &&
             length(record.id) == length(record.tag) == length(saved.ell[k]) == n &&
-            all(_sce_q_finite, saved.ell[k]) ||
-            throw(ArgumentError("solid toroidal checkpoint angular momentum or marker provenance differs"))
+            all(_sce_q_finite, saved.ell[k]) || throw(
+            ArgumentError(
+                "solid toroidal checkpoint angular momentum or marker provenance differs",
+            ),
+        )
     end
     _tse_check_angular_history(
-        st, saved.step, saved.ell, get(saved, :angular_history, nothing), saved.report,
+        st,
+        saved.step,
+        saved.ell,
+        get(saved, :angular_history, nothing),
+        saved.report,
         get(saved, :restitution, nothing),
     )
     _tse_checkpoint_phase_storage(st, saved.motion, slots)
     saved.opening === nothing || _tse_checkpoint_phase_storage(st, saved.opening, opening_slots)
     if absorption !== nothing
         _tse_check_absorption(
-            st, saved.motion, saved.opening, saved.ell, absorption, saved.report,
-            saved.step, saved.last_dt, wall_contacts, get(saved, :restitution, nothing),
+            st,
+            saved.motion,
+            saved.opening,
+            saved.ell,
+            absorption,
+            saved.report,
+            saved.step,
+            saved.last_dt,
+            wall_contacts,
+            get(saved, :restitution, nothing),
         )
         _tse_check_absorption_provenance(absorption, saved.provenance)
     end
@@ -206,7 +269,12 @@ function _tse_checkpoint_fields(st, phase, slots = nothing)
         throw(ArgumentError("solid toroidal checkpoint charge differs from barycentric deposition"))
     tolerance = Q(st.atol) + Q(st.rtol) * maximum(abs, view(charge, 1:st.mesh.free))
     receipt = _tsm_poisson_receipt(
-        st.mesh, phase.potential, charge, Q(st.epsilon), zero(eltype(st.potential)), tolerance,
+        st.mesh,
+        phase.potential,
+        charge,
+        Q(st.epsilon),
+        zero(eltype(st.potential)),
+        tolerance,
     )
     isequal(receipt, phase.field) ||
         throw(ArgumentError("solid toroidal checkpoint Poisson receipt differs"))
@@ -214,8 +282,10 @@ function _tse_checkpoint_fields(st, phase, slots = nothing)
 end
 
 function _tse_same_phase(a, b)
-    isequal(a.potential, b.potential) && isequal(a.charge, b.charge) &&
-        isequal(a.field, b.field) && length(a.motion) == length(b.motion) || return false
+    isequal(a.potential, b.potential) &&
+        isequal(a.charge, b.charge) &&
+        isequal(a.field, b.field) &&
+        length(a.motion) == length(b.motion) || return false
     return all(zip(a.motion, b.motion)) do (u, v)
         isequal(u.x, v.x) && isequal(u.radial, v.radial) && isequal(u.axial, v.axial)
     end
@@ -232,30 +302,46 @@ function _tse_checkpoint_data(saved, st)
     if saved.opening !== nothing
         if absorption === nothing
             _tse_checkpoint_fields(st, saved.opening)
-            opening_ell = angular_history === nothing ? angular :
-                          angular_history.opening_ell::Vector{Vector{_CompositeQ}}
-            expected, expected_ell, report =
-                _tse_advance(st, saved.opening, opening_ell, saved.last_dt; thermal_step = saved.step)
+            opening_ell =
+                angular_history === nothing ? angular :
+                angular_history.opening_ell::Vector{Vector{_CompositeQ}}
+            expected, expected_ell, report = _tse_advance(
+                st,
+                saved.opening,
+                opening_ell,
+                saved.last_dt;
+                thermal_step = saved.step,
+            )
         else
             _tse_checkpoint_fields(st, saved.opening, absorption.opening_slots)
             expected, expected_ell, expected_slots, report = _tse_advance_absorbing(
-                st, saved.opening, absorption.opening_ell, absorption.opening_slots,
-                absorption.seed_provenance, saved.last_dt; thermal_step = saved.step,
+                st,
+                saved.opening,
+                absorption.opening_ell,
+                absorption.opening_slots,
+                absorption.seed_provenance,
+                saved.last_dt;
+                thermal_step = saved.step,
             )
             expected_slots == slots ||
                 throw(ArgumentError("solid toroidal checkpoint live slots differ from replay"))
         end
-        _tse_same_phase(expected, phase) && isequal(expected_ell, angular) &&
-            isequal(report, saved.report) ||
-            throw(ArgumentError("solid toroidal checkpoint latest flight or work differs from replay"))
-        (saved.step != 1 || (saved.work == _tse_work(report) &&
-            saved.initial_energy == sum(_tse_base_report(report).before) &&
-            wall_totals == _tse_wall_totals(report) &&
-            (restitution === nothing || restitution == report.restitution))) ||
-            throw(ArgumentError("solid toroidal checkpoint first-step work differs"))
+        _tse_same_phase(expected, phase) &&
+            isequal(expected_ell, angular) &&
+            isequal(report, saved.report) || throw(
+            ArgumentError("solid toroidal checkpoint latest flight or work differs from replay"),
+        )
+        (
+            saved.step != 1 || (
+                saved.work == _tse_work(report) &&
+                saved.initial_energy == sum(_tse_base_report(report).before) &&
+                wall_totals == _tse_wall_totals(report) &&
+                (restitution === nothing || restitution == report.restitution)
+            )
+        ) || throw(ArgumentError("solid toroidal checkpoint first-step work differs"))
     end
     _tse_kinetic(st, phase.motion, angular, slots) + phase.field.energy - saved.initial_energy ==
-        sum(saved.work) + _tse_total_wall_energy(first(wall_totals), restitution, absorption) ||
+    sum(saved.work) + _tse_total_wall_energy(first(wall_totals), restitution, absorption) ||
         throw(ArgumentError("solid toroidal checkpoint cumulative work differs"))
     return _tse_prepared_velocities(st, phase, angular)
 end
@@ -287,7 +373,10 @@ function _tse_checkpoint_snapshot(st, species)
         report = st.last_report,
     )
     if _tse_reflects(st)
-        result = merge(result, (wall_rounding = st.cumulative_wall_rounding, wall_contacts = st.wall_contacts))
+        result = merge(
+            result,
+            (wall_rounding = st.cumulative_wall_rounding, wall_contacts = st.wall_contacts),
+        )
     end
     if _tse_has_restitution(st)
         result = merge(result, (restitution = st._restitution,))
@@ -314,10 +403,22 @@ function _tse_restore_checkpoint!(st, species, incoming)
         end
     end
     return _tse_publish!(
-        st, saved.motion, saved.ell, velocity, saved.opening, saved.time, saved.step,
-        saved.last_dt, saved.opening_time, saved.initial_energy, saved.work,
-        _tse_saved_wall_totals(saved), saved.report, get(saved, :restitution, nothing),
-        get(saved, :angular_history, nothing), absorption,
+        st,
+        saved.motion,
+        saved.ell,
+        velocity,
+        saved.opening,
+        saved.time,
+        saved.step,
+        saved.last_dt,
+        saved.opening_time,
+        saved.initial_energy,
+        saved.work,
+        _tse_saved_wall_totals(saved),
+        saved.report,
+        get(saved, :restitution, nothing),
+        get(saved, :angular_history, nothing),
+        absorption,
     )
 end
 
@@ -332,7 +433,11 @@ function _checkpoint_state(st::ToroidalSolidElectrostaticPIC, species::AbstractV
     end
 end
 
-function _restore_checkpoint_state!(st::ToroidalSolidElectrostaticPIC, species::AbstractVector, incoming)
+function _restore_checkpoint_state!(
+    st::ToroidalSolidElectrostaticPIC,
+    species::AbstractVector,
+    incoming,
+)
     _tse_acquire(st)
     try
         return _tse_restore_checkpoint!(st, species, incoming)
@@ -344,7 +449,9 @@ _restore_checkpoint_state!(st::ToroidalSolidElectrostaticPIC, incoming) =
     _restore_checkpoint_state!(st, st.owners, incoming)
 
 function save_checkpoint(
-    path::AbstractString, st::ToroidalSolidElectrostaticPIC, species::AbstractVector = st.owners,
+    path::AbstractString,
+    st::ToroidalSolidElectrostaticPIC,
+    species::AbstractVector = st.owners,
 )
     _tse_acquire(st)
     try
@@ -354,7 +461,11 @@ function save_checkpoint(
     end
 end
 
-function load_checkpoint!(st::ToroidalSolidElectrostaticPIC, species::AbstractVector, path::AbstractString)
+function load_checkpoint!(
+    st::ToroidalSolidElectrostaticPIC,
+    species::AbstractVector,
+    path::AbstractString,
+)
     return _restore_checkpoint_state!(st, species, deserialize(path))
 end
 load_checkpoint!(st::ToroidalSolidElectrostaticPIC, path::AbstractString) =
@@ -365,7 +476,8 @@ function _tse_archive_boundary(st)
         return "grounded toroidal polygon with collecting and diffuse thermal facets"
     st._absorbing_facets === nothing ||
         return "grounded toroidal polygon with stationary collecting and specular facets"
-    st._thermal_wall === nothing || return "grounded toroidal polygon; stationary diffuse thermal emission"
+    st._thermal_wall === nothing ||
+        return "grounded toroidal polygon; stationary diffuse thermal emission"
     _tse_has_tangential(st) && return "grounded toroidal polygon; stationary tangential restitution"
     _tse_has_restitution(st) && return "grounded toroidal polygon; stationary passive restitution"
     return st.particle_boundary === :specular ?
@@ -374,7 +486,9 @@ function _tse_archive_boundary(st)
 end
 
 function archive_run(
-    path::AbstractString, st::ToroidalSolidElectrostaticPIC, species::AbstractVector = st.owners;
+    path::AbstractString,
+    st::ToroidalSolidElectrostaticPIC,
+    species::AbstractVector = st.owners;
     rng_seed::Integer = 0,
     normalization::AbstractString = "coherent electrostatic; regular toroidal chart, Cartesian velocity",
     boundary_desc::AbstractString = _tse_archive_boundary(st),
@@ -383,14 +497,24 @@ function archive_run(
     _tse_acquire(st)
     try
         return _archive_run(
-            path, st, _tse_checkpoint_snapshot(st, species); rng_seed, normalization, boundary_desc, kwargs...,
+            path,
+            st,
+            _tse_checkpoint_snapshot(st, species);
+            rng_seed,
+            normalization,
+            boundary_desc,
+            kwargs...,
         )
     finally
         st._busy[] = false
     end
 end
 
-function load_archive!(st::ToroidalSolidElectrostaticPIC, species::AbstractVector, path::AbstractString)
+function load_archive!(
+    st::ToroidalSolidElectrostaticPIC,
+    species::AbstractVector,
+    path::AbstractString,
+)
     return _restore_checkpoint_state!(st, species, load_run(path).state)
 end
 load_archive!(st::ToroidalSolidElectrostaticPIC, path::AbstractString) =

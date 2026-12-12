@@ -200,7 +200,16 @@ function _dcp_particles(n, q, m)
 end
 
 function _dcp_seed_config(
-    n, L, species, dt, background, ranks, migration, shape, velocity_bath, pair_supply = nothing,
+    n,
+    L,
+    species,
+    dt,
+    background,
+    ranks,
+    migration,
+    shape,
+    velocity_bath,
+    pair_supply = nothing,
     photoionization = nothing,
 )
     Sys.WORD_SIZE == 64 || throw(ArgumentError("MPI/CUDA slab requires a 64-bit host"))
@@ -318,8 +327,17 @@ function _CH.cuda_mpi_electrostatic_stepper(
         rank, size = Int(_DCPMPI.Comm_rank(private_comm)), Int(_DCPMPI.Comm_size(private_comm))
         cfg = _dcp_stage(private_comm, "initial configuration") do
             _dcp_seed_config(
-                n, L, species, dt, background_charge, size, migration, shape, velocity_bath,
-                pair_supply, photoionization,
+                n,
+                L,
+                species,
+                dt,
+                background_charge,
+                size,
+                migration,
+                shape,
+                velocity_bath,
+                pair_supply,
+                photoionization,
             )
         end
         _dcp_agree(private_comm, "configuration", cfg)
@@ -451,7 +469,10 @@ function _dcp_storage(st)
         throw(ArgumentError("MPI/CUDA neutral optical workspace differs"))
     if stock !== nothing
         _ch_vector_binding(
-            stock.lifetimes, _dcp_photo_local_count(photo.capacity, st.rank, st.size), st.context, st.device,
+            stock.lifetimes,
+            _dcp_photo_local_count(photo.capacity, st.rank, st.size),
+            st.context,
+            st.device,
         )
         _dcp_leaf(stock.counts, 2, st)
         append!(arrays, (stock.lifetimes, stock.counts))
@@ -541,7 +562,13 @@ function _dcp_ready(st; marker_counts = nothing)
     _dcp_storage(st)
     _ces_phase(st.initialized, st.time, st.step, st.last_dt, st.configuration.dt)
     _ces_bath_phase(st, st.bath, st.step)
-    _dcp_pair_phase(_ces_growth_config(st.configuration), st.pair_supply, st.time, st.step, st.configuration.dt)
+    _dcp_pair_phase(
+        _ces_growth_config(st.configuration),
+        st.pair_supply,
+        st.time,
+        st.step,
+        st.configuration.dt,
+    )
     marker_counts === nothing || _dcp_leaf(marker_counts, _dcp_count(st.slab), st)
     _dcp_validate_particles(st, st.species; marker_counts)
     _ch_launch!(st, "slab fields", _ch_vector_values!, _dcp_count(st.slab), _ces_arrays(st.fields))
@@ -685,17 +712,44 @@ function _dcp_solve!(st, dest, species, workspace = st.motion)
             _ch_zero(ps.q) && continue
             if keys === nothing
                 _ch_launch!(
-                    st, "slab charge", _dcp_charge!, length(ps.weight),
-                    st.charge_halo, only(ps.x), ps.weight, ps.q, L, dx, n,
-                    slab.lower, slab.upper, shape,
+                    st,
+                    "slab charge",
+                    _dcp_charge!,
+                    length(ps.weight),
+                    st.charge_halo,
+                    only(ps.x),
+                    ps.weight,
+                    ps.q,
+                    L,
+                    dx,
+                    n,
+                    slab.lower,
+                    slab.upper,
+                    shape,
                 )
             else
                 other = 3 - s
                 _ch_launch!(
-                    st, "slab matched source charge", _dcp_pair_charge!, length(ps.weight),
-                    st.charge_halo, only(ps.x), ps.weight, ps.id, only(species[other].x),
-                    keys[other], source.initial_max_id, _dcp_pair_slot_limit(cfg, source), s, ps.q, L, dx, n,
-                    slab.lower, slab.upper, shape,
+                    st,
+                    "slab matched source charge",
+                    _dcp_pair_charge!,
+                    length(ps.weight),
+                    st.charge_halo,
+                    only(ps.x),
+                    ps.weight,
+                    ps.id,
+                    only(species[other].x),
+                    keys[other],
+                    source.initial_max_id,
+                    _dcp_pair_slot_limit(cfg, source),
+                    s,
+                    ps.q,
+                    L,
+                    dx,
+                    n,
+                    slab.lower,
+                    slab.upper,
+                    shape,
                 )
             end
         end
@@ -1004,8 +1058,9 @@ function _CH.step!(st::_ResidentCUDAMPIES; dt::Real = st.configuration.dt)
         time, step, bath_step, pair_supply = _dcp_stage(st, "next clock") do
             new_time, new_step = _CH._validated_step_clock(st.time, st.step, h)
             new_time > st.time || throw(ArgumentError("MPI/CUDA slab clock must advance"))
-            counter = st.bath === nothing ? nothing :
-                      _CH._counter_cell_word("velocity bath step", new_step, 1)
+            counter =
+                st.bath === nothing ? nothing :
+                _CH._counter_cell_word("velocity bath step", new_step, 1)
             source = st.photo_stock === nothing ? _dcp_pair_proposal(st, new_time) : nothing
             new_time, new_step, counter, source
         end

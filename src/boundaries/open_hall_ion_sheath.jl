@@ -50,7 +50,11 @@ end
 function _open_hall_empty_ion_wall(walls::_OpenHallSheathIonBoundary, n)
     z = zero(_OpenHallQ)
     partial = _OpenHallPartialIonWall(
-        _open_hall_empty_ion_wall_row(), _OpenHallExchange(), z, z, BigInt(0),
+        _open_hall_empty_ion_wall_row(),
+        _OpenHallExchange(),
+        z,
+        z,
+        BigInt(0),
     )
     return fill(_OpenHallSheathWall(partial, BigInt(0), z, z, z, z, z, z), n)
 end
@@ -75,7 +79,14 @@ _open_hall_wall_loss(exits, wall::Vector{_OpenHallSheathWall}, rows = eachindex(
     _open_hall_absorbed_loss(exits, wall, rows)
 
 function _open_hall_ion_sheath_event(
-    partial, blocked, weight, charge, normal_energy, mass, loss, potential,
+    partial,
+    blocked,
+    weight,
+    charge,
+    normal_energy,
+    mass,
+    loss,
+    potential,
 )
     z = zero(_OpenHallQ)
     incident_normal = iszero(loss.mass) ? z : loss.mass * normal_energy / mass
@@ -97,12 +108,20 @@ function _open_hall_ion_sheath_event(
 end
 
 function _open_hall_apply_ion_boundary!(
-    ledger::Vector{_OpenHallSheathWall}, species, ps, position, velocity, weight::T, age, lengths,
+    ledger::Vector{_OpenHallSheathWall},
+    species,
+    ps,
+    position,
+    velocity,
+    weight::T,
+    age,
+    lengths,
     walls::_OpenHallSheathIonBoundary{T},
 ) where {T}
     flight = _open_hall_axial_flight(position, velocity, age, lengths)
     if iszero(flight.normal) || flight.travel < flight.distance
-        path = _open_hall_ion_path(position, velocity, age, lengths, (:absorbing, :absorbing), flight)
+        path =
+            _open_hall_ion_path(position, velocity, age, lengths, (:absorbing, :absorbing), flight)
         return (face = path.face, position = path.position, velocity = velocity, weight = weight)
     end
     Q = _exact_rational
@@ -131,12 +150,22 @@ function _open_hall_apply_ion_boundary!(
             remaining, absorbed, incident_mass, rounding_mass =
                 _open_hall_fractional_ion_split(weight, fraction, mass, charge, incident)
             if iszero(remaining)
-                collected = _open_hall_event_exact(mass * incoming_weight, charge * incoming_weight, incident)
-                partial = _OpenHallPartialIonWall(
-                    _open_hall_empty_ion_wall_row(), empty, z, z, BigInt(1),
+                collected = _open_hall_event_exact(
+                    mass * incoming_weight,
+                    charge * incoming_weight,
+                    incident,
                 )
+                partial =
+                    _OpenHallPartialIonWall(_open_hall_empty_ion_wall_row(), empty, z, z, BigInt(1))
                 event = _open_hall_ion_sheath_event(
-                    partial, false, incoming_weight, charge, normal_energy, mass, collected, potential[face],
+                    partial,
+                    false,
+                    incoming_weight,
+                    charge,
+                    normal_energy,
+                    mass,
+                    collected,
+                    potential[face],
                 )
                 ledger[slot] = _open_hall_ion_wall_add(ledger[slot], event)
                 normal_velocity = face == 1 ? -abs(velocity[1]) : abs(velocity[1])
@@ -148,9 +177,17 @@ function _open_hall_apply_ion_boundary!(
         rounding = path.face == 0 && impact == contacts ? get(path, :normal_rounding, z) : z
         impulse = 2 * mass * Q(weight) * normal
         reflection = _OpenHallIonWall((BigInt(1), impulse, rounding, abs(rounding)))
-        partial = _OpenHallPartialIonWall(reflection, absorbed, incident_mass, rounding_mass, BigInt(0))
+        partial =
+            _OpenHallPartialIonWall(reflection, absorbed, incident_mass, rounding_mass, BigInt(0))
         event = _open_hall_ion_sheath_event(
-            partial, blocked[face], incoming_weight, charge, normal_energy, mass, absorbed, potential[face],
+            partial,
+            blocked[face],
+            incoming_weight,
+            charge,
+            normal_energy,
+            mass,
+            absorbed,
+            potential[face],
         )
         ledger[slot] = _open_hall_ion_wall_add(ledger[slot], event)
         face = 3 - face
@@ -162,10 +199,18 @@ function _open_hall_apply_ion_boundary!(
         slot = 2(species - 1) + side
         incident = (Q(path.velocity[1]), tangent...)
         incoming_weight = Q(weight)
-        collected = _open_hall_event_exact(mass * incoming_weight, charge * incoming_weight, incident)
+        collected =
+            _open_hall_event_exact(mass * incoming_weight, charge * incoming_weight, incident)
         partial = _OpenHallPartialIonWall(_open_hall_empty_ion_wall_row(), empty, z, z, BigInt(0))
         event = _open_hall_ion_sheath_event(
-            partial, false, incoming_weight, charge, normal_energy, mass, collected, potential[side],
+            partial,
+            false,
+            incoming_weight,
+            charge,
+            normal_energy,
+            mass,
+            collected,
+            potential[side],
         )
         ledger[slot] = _open_hall_ion_wall_add(ledger[slot], event)
     end
@@ -173,19 +218,28 @@ function _open_hall_apply_ion_boundary!(
 end
 
 function _open_hall_validate_ion_wall(
-    walls::_OpenHallSheathIonBoundary{T}, ledger, exits, extent::T, supply_count, scalars,
+    walls::_OpenHallSheathIonBoundary{T},
+    ledger,
+    exits,
+    extent::T,
+    supply_count,
+    scalars,
 ) where {T}
     ledger isa Vector{_OpenHallSheathWall} && length(ledger) == length(exits) == 2length(scalars) ||
         throw(ArgumentError("open Hall needs one exact sheath receipt per species and face"))
     empty = _OpenHallExchange()
     geometry = ntuple(
-        side -> _open_hall_ion_face_is_absorbing(walls, side) ? :absorbing : :specular, Val(2),
+        side -> _open_hall_ion_face_is_absorbing(walls, side) ? :absorbing : :specular,
+        Val(2),
     )
-    reflective_exits = [
-        iszero(walls.fraction[isodd(i) ? 1 : 2]) ? exits[i] : empty for i in eachindex(exits)
-    ]
+    reflective_exits =
+        [iszero(walls.fraction[isodd(i) ? 1 : 2]) ? exits[i] : empty for i in eachindex(exits)]
     _open_hall_validate_ion_wall(
-        geometry, map(row -> row.wall.reflection, ledger), reflective_exits, extent, supply_count,
+        geometry,
+        map(row -> row.wall.reflection, ledger),
+        reflective_exits,
+        extent,
+        supply_count,
     )
     Q = _exact_rational
     budget = BigInt(supply_count) * walls.max_contacts
@@ -198,38 +252,65 @@ function _open_hall_validate_ion_wall(
         contacts = row.wall.reflection.contacts
         blocked = row.blocked_contacts
         _open_hall_finite_scalars((
-            row.blocked_charge, row.blocked_normal_energy, row.collected_normal_energy,
-            row.material_normal_energy, row.material_energy, row.sheath_work,
+            row.blocked_charge,
+            row.blocked_normal_energy,
+            row.collected_normal_energy,
+            row.material_normal_energy,
+            row.material_energy,
+            row.sheath_work,
         ))
         0 <= blocked <= contacts &&
-            (iszero(blocked) ? all(iszero, (row.blocked_charge, row.blocked_normal_energy)) :
-             q * potential > 0 && 0 <= row.blocked_normal_energy <= potential * row.blocked_charge) &&
+            (
+                iszero(blocked) ? all(iszero, (row.blocked_charge, row.blocked_normal_energy)) :
+                q * potential > 0 &&
+                0 <= row.blocked_normal_energy <= potential * row.blocked_charge
+            ) &&
             (!isone(fraction) || blocked == contacts) ||
             throw(ArgumentError("open Hall sheath turn receipt violates its normal energy barrier"))
         _open_hall_validate_fractional_ion_row(
-            row.wall, exits[i], fraction, q, m, side, contacts - blocked, budget, T,
+            row.wall,
+            exits[i],
+            fraction,
+            q,
+            m,
+            side,
+            contacts - blocked,
+            budget,
+            T,
         )
         collected = _open_hall_exchange_add(exits[i], row.wall.absorbed)
         # Native pencils admit signed charges without reservoir injection.
         # Validate the inventory magnitude, then use the signed q/m identity.
-        _open_hall_exchange_valid(_OpenHallExchange(
-            collected.count, collected.mass, abs(collected.charge), collected.momentum, collected.kinetic,
-        ))
+        _open_hall_exchange_valid(
+            _OpenHallExchange(
+                collected.count,
+                collected.mass,
+                abs(collected.charge),
+                collected.momentum,
+                collected.kinetic,
+            ),
+        )
         collected.mass * q == collected.charge * m &&
-            (iszero(collected.mass) ||
-             (side == 1 ? collected.momentum[1] < 0 : collected.momentum[1] > 0)) &&
+            (
+                iszero(collected.mass) ||
+                (side == 1 ? collected.momentum[1] < 0 : collected.momentum[1] > 0)
+            ) &&
             row.sheath_work == -potential * collected.charge &&
             row.material_normal_energy == row.collected_normal_energy + row.sheath_work &&
             row.material_energy == collected.kinetic + row.sheath_work &&
             0 <= row.collected_normal_energy <= collected.kinetic &&
-            (iszero(collected.mass) ? iszero(row.material_normal_energy) :
-             row.collected_normal_energy > 0 && row.material_normal_energy > 0) &&
+            (
+                iszero(collected.mass) ? iszero(row.material_normal_energy) :
+                row.collected_normal_energy > 0 && row.material_normal_energy > 0
+            ) &&
             collected.momentum[1]^2 <= 2 * collected.mass * row.collected_normal_energy &&
             sum(abs2, Base.tail(collected.momentum)) <=
-                2 * collected.mass * (collected.kinetic - row.collected_normal_energy) ||
-            throw(ArgumentError("open Hall sheath material energy and reversible work do not close"))
+            2 * collected.mass * (collected.kinetic - row.collected_normal_energy) || throw(
+            ArgumentError("open Hall sheath material energy and reversible work do not close"),
+        )
         total_contacts += contacts + exits[i].count
     end
-    total_contacts <= budget || throw(ArgumentError("open Hall sheath receipts exceed bounded contacts"))
+    total_contacts <= budget ||
+        throw(ArgumentError("open Hall sheath receipts exceed bounded contacts"))
     return nothing
 end

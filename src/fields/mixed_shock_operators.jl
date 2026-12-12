@@ -348,7 +348,8 @@ function _mixed_hall_electric!(
     planar_pressure::Bool = false,
     donor_gradient = nothing,
 ) where {D,T}
-    donor_gradient === nothing || (!planar_pressure && pressure !== nothing) ||
+    donor_gradient === nothing ||
+        (!planar_pressure && pressure !== nothing) ||
         throw(ArgumentError("mixed donor gradient requires explicit nonplanar pressure"))
     planar_pressure &&
         (pressure === nothing || !all(isone, Base.tail(op.n))) &&
@@ -449,7 +450,16 @@ function mixed_hall_rhs!(
     donor_gradient = nothing,
 ) where {D,T}
     risk = _mixed_hall_electric!(
-        B, n, ui, physics, op, work; out, pressure, planar_pressure, donor_gradient,
+        B,
+        n,
+        ui,
+        physics,
+        op,
+        work;
+        out,
+        pressure,
+        planar_pressure,
+        donor_gradient,
     )
     risk && throw(
         ArgumentError(

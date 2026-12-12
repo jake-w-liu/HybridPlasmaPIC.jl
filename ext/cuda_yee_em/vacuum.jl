@@ -63,7 +63,13 @@ _cyv_nodes(cfg) = only(cfg.n) + Int(_cyv_pec(cfg))
 _cyv_fields(n, nodes = n) = _CUDAYeeVacuumFields(_cyv_pair(nodes), _cyv_pair(n))
 
 function _cyv_configuration(
-    n, L, dt, c, boundaries = (:periodic,), conductive_layer = nothing, prescribed_current = false,
+    n,
+    L,
+    dt,
+    c,
+    boundaries = (:periodic,),
+    conductive_layer = nothing,
+    prescribed_current = false,
 )
     Sys.WORD_SIZE == 64 || throw(ArgumentError("$_CYV_CONTEXT requires a 64-bit host"))
     length(n) == length(L) == 1 && n[1] isa Integer && L[1] isa Float64 ||
@@ -98,8 +104,11 @@ function _cyv_configuration(
     layer = _cyv_layer_configuration(grid, h, conductive_layer)
     layer === nothing || (cfg = merge(cfg, (; conductive_layer = layer)))
     if prescribed_current
-        layer === nothing &&
-            throw(ArgumentError("$_CYV_CONTEXT prescribed transverse current requires an active PEC layer"))
+        layer === nothing && throw(
+            ArgumentError(
+                "$_CYV_CONTEXT prescribed transverse current requires an active PEC layer",
+            ),
+        )
         _cyv_bin_headroom(_cyv_nodes(cfg), 4)
         cfg = merge(cfg, (prescribed_current = :resident_transverse_nodal_impulse_v1,))
     end
@@ -233,15 +242,37 @@ function _cyv_field_step!(st, fields = st.fields, trial = st.candidate, impulse 
     # Launch over n cells with n+1 electric nodes. The shared forward
     # derivative therefore reads i+1 for every valid cell, including the last.
     _ch_launch!(
-        st, "PEC magnetic half step", _cye_magnetic!, n,
-        trial.B, fields.B, fields.E, alpha, nodes,
+        st,
+        "PEC magnetic half step",
+        _cye_magnetic!,
+        n,
+        trial.B,
+        fields.B,
+        fields.E,
+        alpha,
+        nodes,
     )
     _ch_launch!(
-        st, "PEC electric step", _cyv_pec_electric!, nodes, trial.E, fields.E, trial.B, beta, impulse,
+        st,
+        "PEC electric step",
+        _cyv_pec_electric!,
+        nodes,
+        trial.E,
+        fields.E,
+        trial.B,
+        beta,
+        impulse,
     )
     _ch_launch!(
-        st, "PEC magnetic final half step", _cye_magnetic!, n,
-        trial.B, trial.B, trial.E, alpha, nodes,
+        st,
+        "PEC magnetic final half step",
+        _cye_magnetic!,
+        n,
+        trial.B,
+        trial.B,
+        trial.E,
+        alpha,
+        nodes,
     )
     return nothing
 end

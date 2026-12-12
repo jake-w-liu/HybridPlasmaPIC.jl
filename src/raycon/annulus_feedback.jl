@@ -127,37 +127,55 @@ end
 
 function _tah_rf_surface_inputs(feedback)
     surfaces, span, points = feedback.flux_surfaces, feedback.blend_span, feedback.poloidal_samples
-    (surfaces isa Tuple || surfaces isa AbstractVector) && !isempty(surfaces) &&
+    (surfaces isa Tuple || surfaces isa AbstractVector) &&
+        !isempty(surfaces) &&
         all(x -> x isa Real, surfaces) &&
-        span isa NTuple{2,Real} && points isa Integer && 4 <= points <= typemax(Int) ||
+        span isa NTuple{2,Real} &&
+        points isa Integer &&
+        4 <= points <= typemax(Int) ||
         throw(ArgumentError("invalid annular RF feedback surface sampling"))
     labels = Tuple(Float64(s) for s in surfaces)
     span = map(Float64, span)
-    all(isfinite, labels) && 0 < span[1] < first(labels) <= last(labels) < span[2] <= 1 &&
-        all(i -> labels[i] < labels[i+1], 1:(length(labels)-1)) ||
-        throw(ArgumentError("annular RF feedback surface labels must increase inside their blend span"))
+    all(isfinite, labels) &&
+        0 < span[1] < first(labels) <= last(labels) < span[2] <= 1 &&
+        all(i -> labels[i] < labels[i+1], 1:(length(labels)-1)) || throw(
+        ArgumentError("annular RF feedback surface labels must increase inside their blend span"),
+    )
     return labels, span, Int(points)
 end
 
 function _tah_raycon_feedback(
-    mesh::ToroidalAnnulusGrid{T}, units, prob, feedback, launch;
-    electron_species, electron_power, power_envelope, launch_energy,
+    mesh::ToroidalAnnulusGrid{T},
+    units,
+    prob,
+    feedback,
+    launch;
+    electron_species,
+    electron_power,
+    power_envelope,
+    launch_energy,
 ) where {T}
     _tah_geometry(mesh)
     options = (:flux_surfaces, :blend_span, :poloidal_samples, :deposition_scale)
-    feedback isa NamedTuple && length(feedback) == length(options) &&
+    feedback isa NamedTuple &&
+        length(feedback) == length(options) &&
         all(key -> haskey(feedback, key), options) ||
         throw(ArgumentError("annular RF feedback requires $(join(options, ", "))"))
     1 <= electron_species <= length(prob.acharge) &&
-        prob.acharge[electron_species] == -1.0 && count(<(0), prob.acharge) == 1 &&
+        prob.acharge[electron_species] == -1.0 &&
+        count(<(0), prob.acharge) == 1 &&
         all(!iszero, prob.acharge) ||
         throw(ArgumentError("annular RF feedback requires one singly charged negative species"))
-    stored_power = _tah_initial_scalar("Raycon feedback launch power", electron_power, T; positive = true)
+    stored_power =
+        _tah_initial_scalar("Raycon feedback launch power", electron_power, T; positive = true)
     power = _exact_rational(stored_power)
     envelope = _tah_rf_envelope(power_envelope, T)
     capacity = _tah_rf_launch_energy(launch_energy, T)
     stored_calibration = _tah_initial_scalar(
-        "Raycon feedback deposition scale", feedback.deposition_scale, Float64; positive = true,
+        "Raycon feedback deposition scale",
+        feedback.deposition_scale,
+        Float64;
+        positive = true,
     )
     calibration = _exact_rational(stored_calibration)
     labels, span, points = _tah_rf_surface_inputs(feedback)
@@ -171,41 +189,68 @@ function _tah_raycon_feedback(
     baseline = _tah_rf_ray_problem(problem)
     for s in (span[1], labels..., span[2])
         local_profile = Raycon.plasma_profiles(baseline, s)
-        all(x -> isfinite(x) && x > 0,
-            (local_profile.n[electron_species], local_profile.T[electron_species])) ||
-            throw(ArgumentError("annular RF feedback needs positive baseline density and temperature"))
+        all(
+            x -> isfinite(x) && x > 0,
+            (local_profile.n[electron_species], local_profile.T[electron_species]),
+        ) || throw(
+            ArgumentError("annular RF feedback needs positive baseline density and temperature"),
+        )
     end
     launch_record = _tah_feedback_launch(; launch...)
     projection = map(s -> _tah_rf_surface_projection(mesh, prob.eq, s, points, di), collect(labels))
-    ray = (; problem, units = units_record, di, temperature, labels, span,
-        poloidal_samples = points, calibration, launch = launch_record)
+    ray = (;
+        problem,
+        units = units_record,
+        di,
+        temperature,
+        labels,
+        span,
+        poloidal_samples = points,
+        calibration,
+        launch = launch_record,
+    )
     heat = _AnnulusRFFeedback{T}(
-        _tah_rf_geometry(mesh), Int(electron_species), power, envelope,
-        capacity === nothing ? nothing : capacity / power, ray, projection,
+        _tah_rf_geometry(mesh),
+        Int(electron_species),
+        power,
+        envelope,
+        capacity === nothing ? nothing : capacity / power,
+        ray,
+        projection,
     )
     return _tah_rf_bind_feedback(mesh, heat)
 end
 
 function _tah_rf_bind_feedback(mesh, heat::_AnnulusRFFeedback)
     isequal(heat.geometry, _tah_rf_geometry(mesh)) &&
-        _sce_q_finite(heat.electron_power) && heat.electron_power > 0 &&
-        _sce_q_finite(heat.ray.calibration) && heat.ray.calibration > 0 &&
+        _sce_q_finite(heat.electron_power) &&
+        heat.electron_power > 0 &&
+        _sce_q_finite(heat.ray.calibration) &&
+        heat.ray.calibration > 0 &&
         1 <= heat.electron_species <= length(heat.ray.problem.species.acharge) &&
         heat.ray.problem.species.acharge[heat.electron_species] == -1.0 &&
-        length(heat.projection) == length(heat.ray.labels) > 0 ||
-        throw(ArgumentError("annular RF feedback requires its original geometry and source context"))
+        length(heat.projection) == length(heat.ray.labels) > 0 || throw(
+        ArgumentError("annular RF feedback requires its original geometry and source context"),
+    )
     _tah_rf_check_projection(mesh, heat.projection)
     _tah_rf_bind_envelope(heat.envelope)
     limit = heat.exposure_limit
-    limit === nothing || (_sce_q_finite(limit) && limit >= 0) ||
+    limit === nothing ||
+        (_sce_q_finite(limit) && limit >= 0) ||
         throw(ArgumentError("invalid annular RF feedback launch reservoir"))
     return deepcopy(heat)
 end
 
 function _tah_rf_check_projection(mesh, projection)
     for surface in projection
-        !isempty(surface) && all(pair -> checkbounds(Bool, mesh.R, pair.first) &&
-            _sce_q_finite(pair.second) && pair.second > 0, surface) &&
+        !isempty(surface) &&
+            all(
+                pair ->
+                    checkbounds(Bool, mesh.R, pair.first) &&
+                        _sce_q_finite(pair.second) &&
+                        pair.second > 0,
+                surface,
+            ) &&
             sum(last, surface) == 1 ||
             throw(ArgumentError("invalid annular RF feedback surface projection"))
     end
@@ -214,9 +259,8 @@ end
 
 function _tah_rf_sample_feedback(heat, n, pe)
     Q = _exact_rational
-    toroidal_sum(field) = [
-        _exact_float_sum(view(field, i, j, :)) for i in axes(field, 1), j in axes(field, 2)
-    ]
+    toroidal_sum(field) =
+        [_exact_float_sum(view(field, i, j, :)) for i in axes(field, 1), j in axes(field, 2)]
     density, pressure = toroidal_sum(n), toroidal_sum(pe)
     nt = size(n, 3)
     return map(heat.projection) do surface
@@ -258,7 +302,12 @@ _tah_rf_launch_inputs(launch) =
     merge(launch, (W0 = launch.W0 === nothing ? nothing : reshape(collect(launch.W0), 2, 2),))
 
 function _tah_rf_run_trace(ray, prob)
-    return Raycon.trace_rays(PlasmaUnits(ray.units...), prob; _tah_rf_launch_inputs(ray.launch)..., amplitude = true)
+    return Raycon.trace_rays(
+        PlasmaUnits(ray.units...),
+        prob;
+        _tah_rf_launch_inputs(ray.launch)...,
+        amplitude = true,
+    )
 end
 
 function _tah_rf_trace_feedback(mesh, heat, samples)

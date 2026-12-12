@@ -90,10 +90,15 @@ function HybridPlasmaPIC.with_active_distributed_fourier_grid(
             _build_distributed_fourier_grid(nn, lengths, workers, dims; topology)
         end
         placement = HybridPlasmaPIC._mpi_collective_stage(
-            comm, _ACTIVE_FOURIER_CONTEXT, "local ownership description",
+            comm,
+            _ACTIVE_FOURIER_CONTEXT,
+            "local ownership description",
         ) do
             owned = if active
-                PencilArrays.range_local(PencilArrays.pencil(grid.physical), PencilArrays.LogicalOrder())
+                PencilArrays.range_local(
+                    PencilArrays.pencil(grid.physical),
+                    PencilArrays.LogicalOrder(),
+                )
             else
                 (1:0, 1:0, 1:0)
             end
@@ -106,8 +111,9 @@ function HybridPlasmaPIC.with_active_distributed_fourier_grid(
                 active_comm = active ? workers : nothing,
                 owned = owned,
             )
-            applicable(f, grid, local_placement) ||
-                throw(ArgumentError("active Fourier callback must accept the grid and rank placement"))
+            applicable(f, grid, local_placement) || throw(
+                ArgumentError("active Fourier callback must accept the grid and rank placement"),
+            )
             local_placement
         end
         return _active_fourier_boundary(comm, "callback") do

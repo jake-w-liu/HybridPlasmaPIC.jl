@@ -1,27 +1,52 @@
-function _tah_multi_ion_feedback_species(::Type{T}, prob, units, selected, receiver, input) where {T}
+function _tah_multi_ion_feedback_species(
+    ::Type{T},
+    prob,
+    units,
+    selected,
+    receiver,
+    input,
+) where {T}
     charges = prob.acharge
     electron = findfirst(==(-1.0), charges)
     ions = findall(>(0), charges)
-    electron !== nothing && length(ions) >= 2 && length(ions) + 1 == length(charges) &&
-        isequal(units.e, prob.cnst.e) ||
-        throw(ArgumentError("multi-ion Raycon feedback requires positive ion species, one electron and a common charge unit"))
-    input isa Tuple && length(input) == length(ions) ||
-        throw(ArgumentError("multi-ion Raycon feedback requires one species-to-population pair for each ion"))
+    electron !== nothing &&
+        length(ions) >= 2 &&
+        length(ions) + 1 == length(charges) &&
+        isequal(units.e, prob.cnst.e) || throw(
+        ArgumentError(
+            "multi-ion Raycon feedback requires positive ion species, one electron and a common charge unit",
+        ),
+    )
+    input isa Tuple && length(input) == length(ions) || throw(
+        ArgumentError(
+            "multi-ion Raycon feedback requires one species-to-population pair for each ion",
+        ),
+    )
     mapping = _tah_ray_population_pairs(input)
-    first.(mapping) == Tuple(ions) && sort!([last(pair) for pair in mapping]) == collect(eachindex(ions)) &&
-        (selected => receiver) in mapping ||
-        throw(ArgumentError("multi-ion Raycon feedback requires a bijection containing the selected receiver"))
+    first.(mapping) == Tuple(ions) &&
+        sort!([last(pair) for pair in mapping]) == collect(eachindex(ions)) &&
+        (selected => receiver) in mapping || throw(
+        ArgumentError(
+            "multi-ion Raycon feedback requires a bijection containing the selected receiver",
+        ),
+    )
     Q = _exact_rational
     represented = all(ions) do k
         charge, _ = _tah_raycon_ion_species(T, units, prob, k)
-        Q(charge) == Q(charges[k]) && isequal(prob.na[k], prob.na[electron]) &&
+        Q(charge) == Q(charges[k]) &&
+            isequal(prob.na[k], prob.na[electron]) &&
             isequal(prob.nb[k], prob.nb[electron])
     end
-    represented ||
-        throw(ArgumentError("multi-ion Raycon feedback requires represented charges and a common prescribed density shape"))
+    represented || throw(
+        ArgumentError(
+            "multi-ion Raycon feedback requires represented charges and a common prescribed density shape",
+        ),
+    )
     neutrality = sum(k -> Q(charges[k]) * Q(prob.n0[k]), ions)
-    isequal(_tah_round(Float64, neutrality, "multi-ion Raycon prescribed charge density"), prob.n0[electron]) ||
-        throw(ArgumentError("multi-ion Raycon feedback baseline violates quasineutrality"))
+    isequal(
+        _tah_round(Float64, neutrality, "multi-ion Raycon prescribed charge density"),
+        prob.n0[electron],
+    ) || throw(ArgumentError("multi-ion Raycon feedback baseline violates quasineutrality"))
     return electron, mapping
 end
 
@@ -32,25 +57,45 @@ function _tah_ray_population_pairs(input::Tuple)
             x isa Integer && !(x isa Bool) && 1 <= x <= typemax(Int)
         end
     end
-    valid_pairs || throw(ArgumentError("Raycon species and population indices must be positive integers"))
+    valid_pairs ||
+        throw(ArgumentError("Raycon species and population indices must be positive integers"))
     return Tuple(sort!([Int(pair.first) => Int(pair.second) for pair in input]; by = first))
 end
 
 function _tah_multi_ion_rf_bind_populations(::Type{T}, heat, units, problem, species) where {T}
-    return _tah_multi_ion_rf_bind_populations(T, heat.ray, heat.ray_species, heat.population, units, problem, species)
+    return _tah_multi_ion_rf_bind_populations(
+        T,
+        heat.ray,
+        heat.ray_species,
+        heat.population,
+        units,
+        problem,
+        species,
+    )
 end
 
-function _tah_multi_ion_rf_bind_populations(::Type{T}, ray, selected, receiver, units, problem, species) where {T}
-    electron, mapping = _tah_multi_ion_feedback_species(
-        T, problem, units, selected, receiver, ray.ion_populations,
-    )
-    length(species) == length(mapping) && electron == ray.electron_species &&
+function _tah_multi_ion_rf_bind_populations(
+    ::Type{T},
+    ray,
+    selected,
+    receiver,
+    units,
+    problem,
+    species,
+) where {T}
+    electron, mapping =
+        _tah_multi_ion_feedback_species(T, problem, units, selected, receiver, ray.ion_populations)
+    length(species) == length(mapping) &&
+        electron == ray.electron_species &&
         isequal(mapping, ray.ion_populations) ||
         throw(ArgumentError("multi-ion Raycon feedback population order or electron differs"))
     for (k, population) in mapping
         p = species[population]
-        isequal(_tah_raycon_ion_species(T, units, problem, k), (p.q, p.m)) ||
-            throw(ArgumentError("multi-ion Raycon feedback population $population differs from ray species $k"))
+        isequal(_tah_raycon_ion_species(T, units, problem, k), (p.q, p.m)) || throw(
+            ArgumentError(
+                "multi-ion Raycon feedback population $population differs from ray species $k",
+            ),
+        )
     end
     return nothing
 end
@@ -107,8 +152,11 @@ end
 function _tah_ion_rf_check_samples(heat, moments::Matrix{_CompositeQ})
     size(moments) == (1 + 2length(heat.ray.ion_populations), length(heat.ray.labels)) &&
         all(i -> isassigned(moments, i), eachindex(moments)) &&
-        all(q -> _sce_q_finite(q) && q > 0, moments) ||
-        throw(ArgumentError("multi-ion Raycon samples require positive number and thermal pressure for every species"))
+        all(q -> _sce_q_finite(q) && q > 0, moments) || throw(
+        ArgumentError(
+            "multi-ion Raycon samples require positive number and thermal pressure for every species",
+        ),
+    )
     return nothing
 end
 
@@ -119,27 +167,39 @@ function _tah_ion_rf_si_samples(heat, moments::Matrix{_CompositeQ})
     number_scale, temperature_scale = Q(ray.units[1]), ray.temperature
     charges = ray.problem.species.acharge
     return map(axes(moments, 2)) do surface
-        charge_number = sum(i -> Q(charges[first(mapping[i])]) * moments[2i, surface], eachindex(mapping))
+        charge_number =
+            sum(i -> Q(charges[first(mapping[i])]) * moments[2i, surface], eachindex(mapping))
         electrons = (
             number_density_m3 = _tah_round(
-                Float64, charge_number * number_scale, "multi-ion Raycon electron density"; preserve_nonzero = true,
+                Float64,
+                charge_number * number_scale,
+                "multi-ion Raycon electron density";
+                preserve_nonzero = true,
             ),
             temperature_kev = _tah_round(
-                Float64, moments[1, surface] / charge_number * temperature_scale,
-                "multi-ion Raycon electron temperature"; preserve_nonzero = true,
+                Float64,
+                moments[1, surface] / charge_number * temperature_scale,
+                "multi-ion Raycon electron temperature";
+                preserve_nonzero = true,
             ),
         )
         ions = map(eachindex(mapping)) do i
             ray_species, population = mapping[i]
             number = moments[2i, surface]
             return (;
-                ray_species, population,
+                ray_species,
+                population,
                 number_density_m3 = _tah_round(
-                    Float64, number * number_scale, "multi-ion Raycon ion density"; preserve_nonzero = true,
+                    Float64,
+                    number * number_scale,
+                    "multi-ion Raycon ion density";
+                    preserve_nonzero = true,
                 ),
                 temperature_kev = _tah_round(
-                    Float64, moments[2i+1, surface] / number * temperature_scale,
-                    "multi-ion Raycon ion temperature"; preserve_nonzero = true,
+                    Float64,
+                    moments[2i+1, surface] / number * temperature_scale,
+                    "multi-ion Raycon ion temperature";
+                    preserve_nonzero = true,
                 ),
             )
         end
@@ -151,7 +211,13 @@ function _tah_ion_rf_trace_feedback(mesh, heat, moments::Matrix{_CompositeQ})
     isempty(moments) && return nothing, _tah_ion_rf_zero_partition(), zero(_CompositeQ)
     problem, trace = _tah_multi_ion_rf_trace(heat, moments)
     return _tah_raycon_ion_power_ledger(
-        mesh, problem, trace, heat.ray_species, heat.launch_power, heat.calibration, true,
+        mesh,
+        problem,
+        trace,
+        heat.ray_species,
+        heat.launch_power,
+        heat.calibration,
+        true,
     )
 end
 
@@ -162,8 +228,11 @@ function _tah_multi_ion_rf_trace(heat, moments)
     baseline = [Raycon.plasma_profiles(base, label) for label in ray.labels]
     samples = _tah_ion_rf_si_samples(heat, moments)
     electron = _tah_rf_profile_correction(
-        ray, base, ray.electron_species,
-        [(row.electrons.number_density_m3, row.electrons.temperature_kev) for row in samples]; baseline,
+        ray,
+        base,
+        ray.electron_species,
+        [(row.electrons.number_density_m3, row.electrons.temperature_kev) for row in samples];
+        baseline,
     )
     ions = Raycon._RayFluxProfile[]
     for (i, (species, _)) in enumerate(ray.ion_populations)

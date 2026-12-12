@@ -74,8 +74,13 @@ function _pyee_validate_report(st::ImplicitYeeEMPICStepper{T}, r, time, step, h)
         r.defects[4] == r.field_residual_work + r.curl_adjoint_work &&
         r.energy_change == r.delta_kinetic + r.delta_field == sum(r.defects) ||
         throw(ArgumentError("compatible Yee complete signed work identities differ"))
-    st.orbit_schedule === nothing || (iszero(r.kinematic_bound) && iszero(r.path_error)) ||
-        throw(ArgumentError("compatible Yee subcycle report carries coordinate-rounding error in the exact path"))
+    st.orbit_schedule === nothing ||
+        (iszero(r.kinematic_bound) && iszero(r.path_error)) ||
+        throw(
+            ArgumentError(
+                "compatible Yee subcycle report carries coordinate-rounding error in the exact path",
+            ),
+        )
     return nothing
 end
 
@@ -196,7 +201,8 @@ function _pyee_relativistic_kinetic_change(w, ::Type{T}) where {T}
         g0, g1 = gamma0[index], gamma1[index]
         before = _pyee_accumulate_kinetic(before, g0, kinetic_input0, T)
         after = _pyee_accumulate_kinetic(after, g1, kinetic_input1, T)
-        change, uncertainty = _pyee_relativistic_delta_bounds(kinetic_input1 - kinetic_input0, g0, g1, T)
+        change, uncertainty =
+            _pyee_relativistic_delta_bounds(kinetic_input1 - kinetic_input0, g0, g1, T)
         delta += change
         error_bound += uncertainty
     end
@@ -224,7 +230,10 @@ function _pyee_orbit_relativistic_kinetic_change(st::ImplicitYeeEMPICStepper{T})
                 block = 3start
                 next = mass * sum(c -> abs2(Q(w.z[block+(c-1)*n+p])), 1:3)
                 change, uncertainty = _pyee_relativistic_delta_bounds(
-                    next - previous, relativity.before[slot], relativity.after[slot], T,
+                    next - previous,
+                    relativity.before[slot],
+                    relativity.after[slot],
+                    T,
                 )
                 delta += change
                 error_bound += uncertainty
@@ -273,8 +282,10 @@ _pyee_field_energy(g::YeeGrid, fields, light2) =
     _field_energy_rational(fields.E, fields.B, light2, g.dx)
 
 function _pyee_field_energy(g::NonuniformYeeGrid, fields, light2)
-    return (_pyee_metric_pair(g, fields.E, fields.E, true) +
-            light2 * _pyee_metric_pair(g, fields.B, fields.B, false)) / 2
+    return (
+        _pyee_metric_pair(g, fields.E, fields.E, true) +
+        light2 * _pyee_metric_pair(g, fields.B, fields.B, false)
+    ) / 2
 end
 
 _pyee_field_measure(::YeeGrid, electric, c, i) = 1
@@ -285,14 +296,18 @@ _pyee_field_measure(g::NonuniformYeeGrid, electric, c, i) =
 
 function _pyee_curl_work(g, w, light2)
     power = zero(_PyeeRational)
-    for c in 1:3
+    for c = 1:3
         for i in CartesianIndices(w.mean_E[c])
-            power += _pyee_field_measure(g, true, c, i) *
-                     w.mean_E[c][i] * _yee_curl_exact(w.mean_B, i, c, g, false)
+            power +=
+                _pyee_field_measure(g, true, c, i) *
+                w.mean_E[c][i] *
+                _yee_curl_exact(w.mean_B, i, c, g, false)
         end
         for i in CartesianIndices(w.mean_B[c])
-            power -= _pyee_field_measure(g, false, c, i) *
-                     w.mean_B[c][i] * _yee_curl_exact(w.mean_E, i, c, g, true)
+            power -=
+                _pyee_field_measure(g, false, c, i) *
+                w.mean_B[c][i] *
+                _yee_curl_exact(w.mean_E, i, c, g, true)
         end
     end
     return power * w.tau * _pyee_global_measure(g) * light2
@@ -313,7 +328,8 @@ function _pyee_report(st::ImplicitYeeEMPICStepper{T}, time::T, step::Int) where 
         throw(_CompatibleYeeTrialError(:exact_final_residual))
     continuity, gauss = _pyee_constraints(st, w.endpoint, w.current, w.charge0, w.charge1, w.h)
     relativity = if _pyee_is_relativistic(st)
-        w.orbits === nothing ? _pyee_relativistic_kinetic_change(w, T) : _pyee_orbit_relativistic_kinetic_change(st)
+        w.orbits === nothing ? _pyee_relativistic_kinetic_change(w, T) :
+        _pyee_orbit_relativistic_kinetic_change(st)
     else
         nothing
     end
@@ -327,8 +343,9 @@ function _pyee_report(st::ImplicitYeeEMPICStepper{T}, time::T, step::Int) where 
     Wp, particle_residual = w.orbits === nothing ? _pyee_single_orbit_work(w) : _pyee_orbit_work(st)
     Wstar = w.tau * _pyee_metric_pair(g, w.mean_E, w.exact_current, true)
     W = w.tau * _pyee_metric_pair(g, w.mean_E, w.current, true)
-    field_residual = _pyee_metric_pair(g, w.mean_E, w.exact_electric_residual, true) +
-                     light2 * _pyee_metric_pair(g, w.mean_B, w.exact_magnetic_residual, false)
+    field_residual =
+        _pyee_metric_pair(g, w.mean_E, w.exact_electric_residual, true) +
+        light2 * _pyee_metric_pair(g, w.mean_B, w.exact_magnetic_residual, false)
     curl_work = _pyee_curl_work(g, w, light2)
     current_bound = if _pyee_pec(st.g)
         _pyee_pec_current_bound(w)
@@ -402,8 +419,9 @@ function _pyee_periodic_current_bound(st, w, volume, face_areas)
             w.charge1[i] - w.charge0[i] +
             w.tau * volume * _pyee_divergence(w.current, i, st.g, false)
         if w.orbits !== nothing
-            exact_defect = w.charge1[i] - w.charge0[i] +
-                           w.tau * volume * _pyee_divergence(w.exact_current, i, st.g, false)
+            exact_defect =
+                w.charge1[i] - w.charge0[i] +
+                w.tau * volume * _pyee_divergence(w.exact_current, i, st.g, false)
             iszero(exact_defect) || error("compatible Yee subcycles violate exact macro continuity")
         end
         abs(defect) <= w.kinematic_bound[i] + bound ||

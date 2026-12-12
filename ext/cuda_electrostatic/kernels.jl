@@ -34,7 +34,18 @@ function _ces_deposit!(status, raw, x, weight, L, dx, n, shape, count)
 end
 
 function _ces_deposit_pair_inventory!(
-    status, raw, x, other, weight, opening, other_opening, L, dx, n, shape, count,
+    status,
+    raw,
+    x,
+    other,
+    weight,
+    opening,
+    other_opening,
+    L,
+    dx,
+    n,
+    shape,
+    count,
 )
     p = _ch_index()
     if p <= count

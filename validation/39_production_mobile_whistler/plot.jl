@@ -23,7 +23,8 @@ function plot_39_production_mobile_whistler(artifact_dir::AbstractString)
     for (field, label) in (("omega", "Signed frequency"), ("gamma", "Damping rate"))
         plotted = [[_num(row[key]) for row in fits] for key in (field, field * "_reference")]
         figure = PlotlySupply.plot_scatter(
-            indices, plotted;
+            indices,
+            plotted;
             title = "Mobile-ion kinetic whistler",
             xlabel = "Profile index",
             ylabel = label * " / electron plasma frequency",
@@ -41,5 +42,11 @@ end
 VALIDATION_PLOT = plot_39_production_mobile_whistler
 
 if abspath(PROGRAM_FILE) == abspath(@__FILE__)
-    exit(_run_single_plot_main(VALIDATION_PLOT, ARGS; default_artifact_dir = joinpath(@__DIR__, "artifacts")))
+    exit(
+        _run_single_plot_main(
+            VALIDATION_PLOT,
+            ARGS;
+            default_artifact_dir = joinpath(@__DIR__, "artifacts"),
+        ),
+    )
 end

@@ -35,7 +35,8 @@ function _ye_sheath_normal(::Type{T}, u, temperature, mass, barrier) where {T}
     barrier > 0 || return _ye_thermal_normal(T, u, temperature, mass, "thermal wall")
     speed2 = (_exact_rational(-2 * log(u)) * temperature + 2 * barrier) / mass
     speed = _sqrt_from_exact(T, speed2)
-    isfinite(speed) && _stored_positive(speed) &&
+    isfinite(speed) &&
+        _stored_positive(speed) &&
         _ye_sheath_transmits(mass, _exact_rational(speed), barrier) ||
         throw(ArgumentError("thermal release above the sheath barrier is unrepresentable"))
     return speed

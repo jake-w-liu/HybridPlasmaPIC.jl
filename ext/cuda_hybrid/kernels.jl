@@ -498,8 +498,7 @@ function _ch_same_ohm_fields!(status, actual_E, actual_J, saved_E, saved_J, coun
     i = _ch_index()
     if i <= count
         @inbounds for c = 1:3
-            if !isequal(actual_E[c][i], saved_E[c][i]) ||
-                !isequal(actual_J[c][i], saved_J[c][i])
+            if !isequal(actual_E[c][i], saved_E[c][i]) || !isequal(actual_J[c][i], saved_J[c][i])
                 _ch_flag!(status, 6, i, c)
             end
         end

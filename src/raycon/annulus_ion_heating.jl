@@ -36,25 +36,43 @@ function raycon_annulus_ion_heating(
 ) where {T}
     _tah_geometry(mesh)
     launch, capacity, scale, envelope, charge, mass = _tah_raycon_ion_inputs(
-        T, units, prob, ion_species, population, ion_power, deposition_scale,
-        power_envelope, launch_energy,
+        T,
+        units,
+        prob,
+        ion_species,
+        population,
+        ion_power,
+        deposition_scale,
+        power_envelope,
+        launch_energy,
     )
     power, (mapped, outside, _) =
         _tah_raycon_ion_power(mesh, prob, normalized_trace, Int(ion_species), launch, scale)
     return _TAHIonRFHeating{T}(
-        _tah_rf_geometry(mesh), Int(population), Int(ion_species), charge, mass, power,
-        launch, mapped, outside, scale, envelope,
+        _tah_rf_geometry(mesh),
+        Int(population),
+        Int(ion_species),
+        charge,
+        mass,
+        power,
+        launch,
+        mapped,
+        outside,
+        scale,
+        envelope,
         capacity === nothing ? nothing : capacity / launch,
     )
 end
 
 function _tah_raycon_ion_power(mesh, prob, trace, species, launch, scale)
-    power, partition, _ = _tah_raycon_ion_power_ledger(mesh, prob, trace, species, launch, scale, false)
+    power, partition, _ =
+        _tah_raycon_ion_power_ledger(mesh, prob, trace, species, launch, scale, false)
     return power, partition
 end
 
 function _tah_raycon_ion_power_ledger(mesh, prob, trace, species, launch, scale, all_species)
-    power, absorbed, mapped, other = _tah_ray_absorption_ledger(mesh, prob, trace, species, all_species)
+    power, absorbed, mapped, other =
+        _tah_ray_absorption_ledger(mesh, prob, trace, species, all_species)
     (absorbed + other) * scale <= 1 ||
         throw(ArgumentError("calibrated Raycon absorption exceeds the managed launch"))
     conversion = launch * scale
@@ -62,12 +80,21 @@ function _tah_raycon_ion_power_ledger(mesh, prob, trace, species, launch, scale,
     for i in eachindex(power)
         power[i] *= sector_conversion
     end
-    partition = (mapped * conversion, (absorbed - mapped) * conversion, launch - absorbed * conversion)
+    partition =
+        (mapped * conversion, (absorbed - mapped) * conversion, launch - absorbed * conversion)
     return power, partition, other * conversion
 end
 
 function _tah_raycon_ion_inputs(
-    ::Type{T}, units, prob, ion_species, population, ion_power, deposition_scale, envelope, energy,
+    ::Type{T},
+    units,
+    prob,
+    ion_species,
+    population,
+    ion_power,
+    deposition_scale,
+    envelope,
+    energy,
 ) where {T}
     1 <= ion_species <= min(length(prob.acharge), length(prob.amass)) &&
         1 <= population <= typemax(Int) ||
@@ -75,24 +102,38 @@ function _tah_raycon_ion_inputs(
     charge, mass = _tah_raycon_ion_species(T, units, prob, Int(ion_species))
     Q = _exact_rational
     launch = Q(_tah_initial_scalar("Raycon ion_power", ion_power, T; positive = true))
-    scale = Q(_tah_initial_scalar("Raycon deposition_scale", deposition_scale, Float64; positive = true))
-    return launch, _tah_rf_launch_energy(energy, T), scale, _tah_rf_envelope(envelope, T), charge, mass
+    scale = Q(
+        _tah_initial_scalar("Raycon deposition_scale", deposition_scale, Float64; positive = true),
+    )
+    return launch,
+    _tah_rf_launch_energy(energy, T),
+    scale,
+    _tah_rf_envelope(envelope, T),
+    charge,
+    mass
 end
 
 function _tah_raycon_ion_species(::Type{T}, units, prob, k) where {T}
     charge_number, mass_number = prob.acharge[k], prob.amass[k]
     isfinite(charge_number) && charge_number > 0 && isfinite(mass_number) && mass_number > 0 ||
-        throw(ArgumentError("Raycon ion heating requires a positive finite species charge and mass"))
-    isfinite(prob.cnst.e) && prob.cnst.e > 0 && isfinite(prob.cnst.mp) && prob.cnst.mp > 0 ||
-        throw(ArgumentError("Raycon ion heating requires positive finite charge and mass references"))
+        throw(
+            ArgumentError("Raycon ion heating requires a positive finite species charge and mass"),
+        )
+    isfinite(prob.cnst.e) && prob.cnst.e > 0 && isfinite(prob.cnst.mp) && prob.cnst.mp > 0 || throw(
+        ArgumentError("Raycon ion heating requires positive finite charge and mass references"),
+    )
     Q = _exact_rational
     charge = _tah_round(
-        T, Q(charge_number) * Q(prob.cnst.e) / Q(units.e),
-        "normalized Raycon ion charge"; preserve_nonzero = true,
+        T,
+        Q(charge_number) * Q(prob.cnst.e) / Q(units.e),
+        "normalized Raycon ion charge";
+        preserve_nonzero = true,
     )
     mass = _tah_round(
-        T, Q(mass_number) * Q(prob.cnst.mp) / Q(units.mi),
-        "normalized Raycon ion mass"; preserve_nonzero = true,
+        T,
+        Q(mass_number) * Q(prob.cnst.mp) / Q(units.mi),
+        "normalized Raycon ion mass";
+        preserve_nonzero = true,
     )
     return charge, mass
 end
@@ -112,18 +153,40 @@ function raycon_annulus_ion_heating(
 ) where {T}
     _tah_geometry(mesh)
     source = _tah_raycon_ion_inputs(
-        T, units, prob, ion_species, population, ion_power, deposition_scale,
-        power_envelope, launch_energy,
+        T,
+        units,
+        prob,
+        ion_species,
+        population,
+        ion_power,
+        deposition_scale,
+        power_envelope,
+        launch_energy,
     )
     if feedback !== nothing
         return _tah_raycon_ion_feedback(
-            mesh, units, prob, Int(ion_species), Int(population), feedback, (; launch...), source,
+            mesh,
+            units,
+            prob,
+            Int(ion_species),
+            Int(population),
+            feedback,
+            (; launch...),
+            source,
         )
     end
     traced = Raycon.trace_rays(units, prob; launch..., amplitude = true)
     return raycon_annulus_ion_heating(
-        mesh, units, prob, traced;
-        ion_species, population, ion_power, deposition_scale, power_envelope, launch_energy,
+        mesh,
+        units,
+        prob,
+        traced;
+        ion_species,
+        population,
+        ion_power,
+        deposition_scale,
+        power_envelope,
+        launch_energy,
     )
 end
 

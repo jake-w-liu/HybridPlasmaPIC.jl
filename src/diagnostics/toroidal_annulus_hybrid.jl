@@ -329,7 +329,8 @@ function _tah_ion_rf_diagnostics(st)
         cumulative_partition = partition(exposure, cumulative),
         last_work = _tah_ion_rf_work_record(last),
         cumulative_work = _tah_ion_rf_work_record(total),
-        launch_reservoir = limit === nothing ? nothing : (
+        launch_reservoir = limit === nothing ? nothing :
+                           (
             initial_energy = limit * heat.launch_power,
             remaining_energy = (limit - exposure) * heat.launch_power,
         ),
@@ -337,16 +338,19 @@ function _tah_ion_rf_diagnostics(st)
     history isa _TAHIonRFLivePhase || return result
     if history isa _TAHMultiIonRFFeedbackPhase
         last_other = history.total_other - history.opening_other
-        return merge(result, (
-            electron_ray_species = heat.ray.electron_species,
-            ion_populations = heat.ray.ion_populations,
-            flux_surfaces = heat.ray.labels,
-            opening_density_and_temperatures = _tah_ion_rf_si_samples(heat, history.moments),
-            last_other_species_absorption = last_other,
-            cumulative_other_species_absorption = history.total_other,
-            last_unallocated_launch = recent[3] - last_other,
-            cumulative_unallocated_launch = cumulative[3] - history.total_other,
-        ))
+        return merge(
+            result,
+            (
+                electron_ray_species = heat.ray.electron_species,
+                ion_populations = heat.ray.ion_populations,
+                flux_surfaces = heat.ray.labels,
+                opening_density_and_temperatures = _tah_ion_rf_si_samples(heat, history.moments),
+                last_other_species_absorption = last_other,
+                cumulative_other_species_absorption = history.total_other,
+                last_unallocated_launch = recent[3] - last_other,
+                cumulative_unallocated_launch = cumulative[3] - history.total_other,
+            ),
+        )
     end
     samples = map(_tah_ion_rf_si_samples(heat, history.moments)) do (n, ti, te)
         (number_density_m3 = n, ion_temperature_kev = ti, electron_temperature_kev = te)
@@ -364,7 +368,13 @@ end
 function _tah_joint_ion_rf_diagnostics(st, heat, history::_TAHJointIonRFPhase)
     clock_phase = first(history.receivers)
     exposure = _tah_rf_delivered_exposure(heat, st.time, clock_phase.elapsed)
-    increment = _tah_rf_interval_exposure(heat, st.time, st.last_dt, clock_phase.elapsed, clock_phase.opening)
+    increment = _tah_rf_interval_exposure(
+        heat,
+        st.time,
+        st.last_dt,
+        clock_phase.elapsed,
+        clock_phase.opening,
+    )
     total, opening = history.total, history.opening
     maps = history.node_power
     receivers = map(eachindex(heat.receivers)) do i
@@ -372,9 +382,11 @@ function _tah_joint_ion_rf_diagnostics(st, heat, history::_TAHJointIonRFPhase)
         mapped, outside = total.receivers[i]
         recent_mapped, recent_outside = map(-, total.receivers[i], opening.receivers[i])
         return (;
-            binding.ray_species, binding.population,
+            binding.ray_species,
+            binding.population,
             gain_one_node_power = maps === nothing ? nothing : maps[i],
-            pending_energy = receiver_phase.pending, total_pending = sum(receiver_phase.pending),
+            pending_energy = receiver_phase.pending,
+            total_pending = sum(receiver_phase.pending),
             last_absorption = (mapped = recent_mapped, outside = recent_outside),
             cumulative_absorption = (; mapped, outside),
             last_work = _tah_ion_rf_work_record(receiver_phase.last_work),
@@ -383,17 +395,23 @@ function _tah_joint_ion_rf_diagnostics(st, heat, history::_TAHJointIonRFPhase)
     end
     limit = heat.exposure_limit
     return (;
-        receivers, gain_one_launch_power = heat.launch_power, deposition_scale = heat.calibration,
-        electron_ray_species = heat.ray.electron_species, ion_populations = heat.ray.ion_populations,
+        receivers,
+        gain_one_launch_power = heat.launch_power,
+        deposition_scale = heat.calibration,
+        electron_ray_species = heat.ray.electron_species,
+        ion_populations = heat.ray.ion_populations,
         flux_surfaces = heat.ray.labels,
         opening_density_and_temperatures = _tah_ion_rf_si_samples(heat, history.moments),
-        last_exposure = increment, cumulative_exposure = exposure,
-        last_debit = increment * heat.launch_power, cumulative_debit = exposure * heat.launch_power,
+        last_exposure = increment,
+        cumulative_exposure = exposure,
+        last_debit = increment * heat.launch_power,
+        cumulative_debit = exposure * heat.launch_power,
         last_other_species_absorption = total.other - opening.other,
         cumulative_other_species_absorption = total.other,
         last_unallocated_launch = total.unallocated - opening.unallocated,
         cumulative_unallocated_launch = total.unallocated,
-        launch_reservoir = limit === nothing ? nothing : (
+        launch_reservoir = limit === nothing ? nothing :
+                           (
             initial_energy = limit * heat.launch_power,
             remaining_energy = (limit - exposure) * heat.launch_power,
         ),

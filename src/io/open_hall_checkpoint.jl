@@ -59,8 +59,9 @@ function _open_hall_checkpoint_fields(st)
         return _open_hall_inertia(st) === nothing ? _OPEN_HALL_CHECKPOINT_FIELDS :
                (_OPEN_HALL_CHECKPOINT_FIELDS..., :inertia_witness)
     end
-    fields = schema == 2 ? (_OPEN_HALL_CHECKPOINT_FIELDS..., :thermal_history) :
-             (_OPEN_HALL_CHECKPOINT_FIELDS..., :thermal_history, :conduction_history)
+    fields =
+        schema == 2 ? (_OPEN_HALL_CHECKPOINT_FIELDS..., :thermal_history) :
+        (_OPEN_HALL_CHECKPOINT_FIELDS..., :thermal_history, :conduction_history)
     _open_hall_electron_bath(st) === nothing || (fields = (fields..., :bath_history))
     _open_hall_thermostat(st) === nothing || (fields = (fields..., :thermostat_history))
     witness = _open_hall_checkpoint_donor_key(st)
@@ -160,10 +161,11 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
     _open_hall_validate_donor_witness(st, planar_witness, s.step)
     inertia_witness = get(s, :inertia_witness, nothing)
     _open_hall_validate_inertia_witness(st, inertia_witness, s.step)
-    outward_heat = _open_hall_external_heat_outward(
-        _open_hall_bath_last(bath_history),
-        _open_hall_thermostat_last(thermostat_history),
-    ) + _open_hall_joule(inertia_witness)
+    outward_heat =
+        _open_hall_external_heat_outward(
+            _open_hall_bath_last(bath_history),
+            _open_hall_thermostat_last(thermostat_history),
+        ) + _open_hall_joule(inertia_witness)
     _open_hall_phase_values(
         st,
         s.initialized,
@@ -274,13 +276,25 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
         )
         if _open_hall_multidim_donor(st) === nothing
             _open_hall_replay_planar_pressure(
-                st, planar_witness, fields.pe, s.last_dt, s.last_report, s.thermal_history,
-                conduction_history, bath_history,
+                st,
+                planar_witness,
+                fields.pe,
+                s.last_dt,
+                s.last_report,
+                s.thermal_history,
+                conduction_history,
+                bath_history,
             )
         else
             _open_hall_replay_multidim_pressure(
-                st, planar_witness, fields, s.last_dt, s.last_report, s.thermal_history,
-                conduction_history, bath_history,
+                st,
+                planar_witness,
+                fields,
+                s.last_dt,
+                s.last_report,
+                s.thermal_history,
+                conduction_history,
+                bath_history,
             )
         end
     end
@@ -289,7 +303,11 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
         _open_hall_replay_inertia(st, inertia_witness, fields, s.last_dt, s.last_report)
         if s.step > 0
             _open_hall_energy_interval(st, fields, populations) == s.last_report.energy_after ||
-                throw(ArgumentError("open Hall inertial checkpoint endpoint energy differs from its report"))
+                throw(
+                    ArgumentError(
+                        "open Hall inertial checkpoint endpoint energy differs from its report",
+                    ),
+                )
         end
     end
     if st.thermal !== nothing || inertial

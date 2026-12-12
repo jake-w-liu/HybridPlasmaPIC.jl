@@ -19,9 +19,24 @@ function _my_event!(events, cfg, step, t, population, ps, i, kind, point, sides,
     charge = kind === :birth ? -amount : kind === :capture ? amount : zero(amount)
     p0, e0 = _my_kinetics(cfg, ps, weight, v0)
     p1, e1 = _my_kinetics(cfg, ps, weight, v1)
-    push!(events, (; step, elapsed = t, population, id = ps.id[i], tag = ps.tag[i],
-                   kind, point, sides, incoming = v0, outgoing = v1, charge,
-                   momentum = map(-, p0, p1), energy = e0 - e1))
+    push!(
+        events,
+        (;
+            step,
+            elapsed = t,
+            population,
+            id = ps.id[i],
+            tag = ps.tag[i],
+            kind,
+            point,
+            sides,
+            incoming = v0,
+            outgoing = v1,
+            charge,
+            momentum = map(-, p0, p1),
+            energy = e0 - e1,
+        ),
+    )
     return nothing
 end
 
@@ -60,7 +75,15 @@ function _my_rel_return(cfg, ps, i, step, pop, ordinal, sides, touching, incomin
         mixed = (laws = (law, law), seed = _combine_seed(key, UInt64(axis)))
         marker = (population = pop, slot = 0, id = ps.id[i])
         v, _ = _ye_relativistic_thermal_departure(
-            T, mixed, marker, step, f, incoming[axis], (), cfg.c, Q(ps.m),
+            T,
+            mixed,
+            marker,
+            step,
+            f,
+            incoming[axis],
+            (),
+            cfg.c,
+            Q(ps.m),
         )
         return ntuple(Val(3)) do d
             u = v[mod1(d - axis + 1, 3)]
@@ -75,9 +98,10 @@ function _my_rel_return(cfg, ps, i, step, pop, ordinal, sides, touching, incomin
     end
     speed2 = sum(abs2, incoming)
     scale2 = Q(cfg.c)^2 / (Q(cfg.c)^2 - speed2 + sum(abs2, contracted))
-    stored(mode) = map(contracted) do v
-        _sqrt_from_exact(T, v^2 * scale2, Int128(0), mode, v < 0)
-    end
+    stored(mode) =
+        map(contracted) do v
+            _sqrt_from_exact(T, v^2 * scale2, Int128(0), mode, v < 0)
+        end
     out = stored(RoundNearest)
     if sum(u -> Q(u)^2, out) > speed2
         out = stored(RoundToZero)
@@ -92,9 +116,7 @@ function _my_return(cfg, ps, i, step, pop, ordinal, sides, touching, incoming)
         _my_rel_return(cfg, ps, i, step, pop, ordinal, extended, touching, incoming)
     else
         # Unique IDs supply the stable draw key across compaction and migration.
-        exact = _yee_mixed_departure(
-            T, cfg, ps, i, step, pop, ordinal, extended, touching, incoming, 0,
-        )
+        exact = _yee_mixed_departure(T, cfg, ps, i, step, pop, ordinal, extended, touching, incoming, 0)
         map(u -> _from_exact(T, u), exact)
     end
     all(d -> touching[d] * v[d] <= 0, 1:3) ||
@@ -116,9 +138,8 @@ function _my_flight!(cfg, step, pop, ps, i, fields, current, surface, events)
     while elapsed < Q(cfg.dt)
         incoming = map(Q, v)
         extended = ntuple(d -> d <= D ? point[d] : z, 3)
-        duration, tied = _aep_next_contact(
-            extended, incoming, lengths, cfg.periodic, Q(cfg.dt) - elapsed,
-        )
+        duration, tied =
+            _aep_next_contact(extended, incoming, lengths, cfg.periodic, Q(cfg.dt) - elapsed)
         sides = ntuple(d -> tied[d], D)
         endpoint = ntuple(d -> point[d] + duration * incoming[d], D)
         hit = any(!iszero, sides)
@@ -128,7 +149,8 @@ function _my_flight!(cfg, step, pop, ps, i, fields, current, surface, events)
             endpoint = ntuple(D) do d
                 a = endpoint[d]
                 x = Q(_from_exact(T, a))
-                0 < a < lengths[d] && !(0 < x < lengths[d]) &&
+                0 < a < lengths[d] &&
+                    !(0 < x < lengths[d]) &&
                     throw(ArgumentError("material Yee endpoint rounds onto a plate"))
                 x
             end
@@ -142,19 +164,44 @@ function _my_flight!(cfg, step, pop, ps, i, fields, current, surface, events)
         receivers = _my_collectors(cfg, ps, incoming, sides)
         if any(!iszero, receivers)
             _my_deposit!(surface, cfg, point, charge)
-            _my_event!(events, cfg, step, elapsed, pop, ps, i, :capture, point, receivers,
-                       incoming, (z, z, z))
+            _my_event!(
+                events,
+                cfg,
+                step,
+                elapsed,
+                pop,
+                ps,
+                i,
+                :capture,
+                point,
+                receivers,
+                incoming,
+                (z, z, z),
+            )
             return false
         end
         padded = ntuple(d -> d <= D ? point[d] : z, 3)
         touching = _aep_touching_pec_faces(padded, lengths, cfg.periodic)
         v = _my_return(cfg, ps, i, step, pop, contacts, sides, touching, incoming)
-        _my_event!(events, cfg, step, elapsed, pop, ps, i, :return, point, sides, incoming, map(Q, v))
+        _my_event!(
+            events,
+            cfg,
+            step,
+            elapsed,
+            pop,
+            ps,
+            i,
+            :return,
+            point,
+            sides,
+            incoming,
+            map(Q, v),
+        )
     end
     for d in eachindex(point)
         ps.x[d][i] = _from_exact(T, point[d])
     end
-    for c in 1:3
+    for c = 1:3
         ps.v[c][i] = v[c]
     end
     return true
@@ -178,8 +225,20 @@ function _my_inject!(cfg, species, events, surface, step, issued, owner = nothin
         point = map(Q, b.position)
         sides = ntuple(d -> d == b.axis ? b.side : Int8(0), length(point))
         _my_deposit!(surface, cfg, point, -Q(ps.q) * Q(b.weight))
-        _my_event!(events, cfg, step, z, b.population, ps, length(ps.weight), :birth,
-                   point, sides, (z, z, z), map(Q, b.velocity))
+        _my_event!(
+            events,
+            cfg,
+            step,
+            z,
+            b.population,
+            ps,
+            length(ps.weight),
+            :birth,
+            point,
+            sides,
+            (z, z, z),
+            map(Q, b.velocity),
+        )
     end
     return issued
 end

@@ -72,11 +72,19 @@ function _open_hall_complete_fields!(st::OpenHallHybrid, f::HybridFields; ion_fo
     donor = _open_hall_multidim_donor(st)
     donor_gradient = donor === nothing ? nothing : _open_hall_donor_gradient(donor.graph, pressure)
     risk = _mixed_hall_electric!(
-        f.B, f.n, f.ui, _open_hall_ideal_model(st), st.op, w;
-        pressure, planar_pressure, donor_gradient,
+        f.B,
+        f.n,
+        f.ui,
+        _open_hall_ideal_model(st),
+        st.op,
+        w;
+        pressure,
+        planar_pressure,
+        donor_gradient,
     )
     inertia = _open_hall_inertia(st)
-    inertia !== nothing && risk &&
+    inertia !== nothing &&
+        risk &&
         throw(ArgumentError("open Hall axial completion needs a materializable ideal source"))
     _open_hall_complete_inertia!(st, w.E, inertia, ion_force)
     copyto!(f.pe, w.pe)

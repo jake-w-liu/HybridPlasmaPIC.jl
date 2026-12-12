@@ -23,9 +23,27 @@
     w0, okw0 = mul(half, l2)
     w1, okw1 = add(half, mix)
     w2, okw2 = mul(half, r2)
-    valid = okl && okl2 && okr2 && okmix && okbias && okl3 && okr3 &&
-            okls && okrs && oklc && okrc && okli && okri &&
-            oks0 && oks1 && oks2 && oks3 && okw0 && okw1 && okw2
+    valid =
+        okl &&
+        okl2 &&
+        okr2 &&
+        okmix &&
+        okbias &&
+        okl3 &&
+        okr3 &&
+        okls &&
+        okrs &&
+        oklc &&
+        okrc &&
+        okli &&
+        okri &&
+        oks0 &&
+        oks1 &&
+        oks2 &&
+        oks3 &&
+        okw0 &&
+        okw1 &&
+        okw2
     return (s0, s1, s2, s3), (w0, w1, w2), valid
 end
 

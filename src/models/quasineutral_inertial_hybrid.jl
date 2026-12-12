@@ -125,7 +125,8 @@ function QuasineutralInertialHybrid(
         throw(ArgumentError("electron-ion friction requires adiabatic electrons for Joule heat"))
     conductivity = _qni_conductivity(electron_conductivity, T)
     active = !_yee_conductivity_inactive(conductivity)
-    gamma === nothing && active &&
+    gamma === nothing &&
+        active &&
         throw(ArgumentError("quasineutral conduction requires adiabatic electrons"))
     saturation = if electron_heat_flux_limit === nothing
         nothing

@@ -914,8 +914,9 @@ function _ams_leaf_energy_density(model)
     volumes = field.topology.cell_volumes
     density = Vector{_CompositeQ}(undef, length(volumes))
     for leaf in eachindex(volumes)
-        energy = _ayh_leaf_square(hodge.electric, e, leaf) +
-                 field._speed_squared * _ayh_leaf_square(hodge.magnetic, b, leaf)
+        energy =
+            _ayh_leaf_square(hodge.electric, e, leaf) +
+            field._speed_squared * _ayh_leaf_square(hodge.magnetic, b, leaf)
         energy >= 0 || throw(ArgumentError("adaptive Maxwell leaf energy must be nonnegative"))
         density[leaf] = energy / (2 * volumes[leaf])
     end
@@ -960,12 +961,21 @@ function adapt!(
 ) where {T}
     _ams_acquire(model)
     try
-        high = _require_finite_nonnegative_real("adaptive Maxwell refine threshold", refine_threshold, T)
-        low = _require_finite_nonnegative_real("adaptive Maxwell coarsen threshold", coarsen_threshold, T)
+        high = _require_finite_nonnegative_real(
+            "adaptive Maxwell refine threshold",
+            refine_threshold,
+            T,
+        )
+        low = _require_finite_nonnegative_real(
+            "adaptive Maxwell coarsen threshold",
+            coarsen_threshold,
+            T,
+        )
         iszero(refine_threshold) == iszero(high) && iszero(coarsen_threshold) == iszero(low) ||
             throw(ArgumentError("adaptive Maxwell nonzero thresholds must survive grid conversion"))
-        (low < high || iszero(high) && iszero(low)) ||
-            throw(ArgumentError("adaptive Maxwell coarsen threshold must be below the refine threshold"))
+        (low < high || iszero(high) && iszero(low)) || throw(
+            ArgumentError("adaptive Maxwell coarsen threshold must be below the refine threshold"),
+        )
         field = model._field
         _amv_phase(field, field.time, field.step, field.last_dt, field.last_roundoff_work)
         topology = field.topology
@@ -981,8 +991,9 @@ function adapt!(
         cap = if max_leaves === nothing
             nothing
         else
-            base_count <= max_leaves <= typemax(Int) ||
-                throw(ArgumentError("adaptive Maxwell leaf limit must cover the base mesh and fit Int"))
+            base_count <= max_leaves <= typemax(Int) || throw(
+                ArgumentError("adaptive Maxwell leaf limit must cover the base mesh and fit Int"),
+            )
             # In 3D one split replaces a leaf with its eight children.
             div(Int(max_leaves) - base_count, 7)
         end
@@ -1003,8 +1014,8 @@ function adapt!(
             same_material && delete!(refined, address)
         end
         tags = [
-            address for (address, value) in zip(mesh.addresses, density)
-            if first(address) < limit && value > high_exact
+            address for (address, value) in zip(mesh.addresses, density) if
+            first(address) < limit && value > high_exact
         ]
         _aca_buffer_tags!(refined, mesh, tags, denominators, margin; cap)
         _aca_balance!(refined, mesh, denominators, limit; cap)

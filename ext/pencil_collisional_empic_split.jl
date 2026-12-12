@@ -25,8 +25,7 @@ _pencil_cem_finite_budget(budget) =
 
 function _pencil_cem_validate_work(st, work, count, last_dt)
     _pencil_cem_records_work(st) || return nothing
-    work isa _PencilCEMEndpointWork ||
-        throw(ArgumentError("collisional EMPIC work layout differs"))
+    work isa _PencilCEMEndpointWork || throw(ArgumentError("collisional EMPIC work layout differs"))
     if iszero(count)
         isequal(work, _pencil_cem_zero_endpoint_work()) ||
             throw(ArgumentError("initial collisional EMPIC endpoint work must be zero"))
@@ -37,20 +36,23 @@ function _pencil_cem_validate_work(st, work, count, last_dt)
         HybridPlasmaPIC._collisional_empic_half_duration(last_dt)
     else
         z = _pencil_cem_zero_budget()
-        work.opening == _pencil_cem_zero_half_work() &&
-            all(receipt -> receipt.synchronous == z, (work.closing, work.previous, work.cumulative)) ||
-            throw(ArgumentError("field-then-Coulomb work requires only a carried closing impulse"))
+        work.opening == _pencil_cem_zero_half_work() && all(
+            receipt -> receipt.synchronous == z,
+            (work.closing, work.previous, work.cumulative),
+        ) || throw(ArgumentError("field-then-Coulomb work requires only a carried closing impulse"))
     end
     before = work.closing_before
     before !== nothing && _pencil_cem_finite_budget(before) && before.energy >= 0 ||
         throw(ArgumentError("invalid carried kinetic budget before the closing EMPIC collision"))
     for receipt in (work.opening, work.closing, work.previous, work.cumulative)
-        _pencil_cem_finite_budget(receipt.synchronous) && _pencil_cem_finite_budget(receipt.carried) ||
+        _pencil_cem_finite_budget(receipt.synchronous) &&
+            _pencil_cem_finite_budget(receipt.carried) ||
             throw(ArgumentError("invalid exact collisional EMPIC endpoint work"))
     end
     closing = _pencil_cem_budget_add(before, work.closing.carried)
     closing.energy >= 0 &&
-        work.cumulative == _pencil_cem_half_add(_pencil_cem_half_add(work.previous, work.opening), work.closing) ||
+        work.cumulative ==
+        _pencil_cem_half_add(_pencil_cem_half_add(work.previous, work.opening), work.closing) ||
         throw(ArgumentError("collisional EMPIC work ledger differs"))
     if count == 1
         work.previous == _pencil_cem_zero_half_work() &&
@@ -63,7 +65,11 @@ end
 function _pencil_cem_collision_storage(st::DistributedCollisionalEMPIC{T}, species) where {T}
     HybridPlasmaPIC._validate_local_coulomb_species(species, Val(3), T)
     HybridPlasmaPIC._validate_coulomb_workspace(
-        st.workspace, species, T, _pencil_collision_cells(st.inner), st.coulomb_log,
+        st.workspace,
+        species,
+        T,
+        _pencil_collision_cells(st.inner),
+        st.coulomb_log,
     )
     _pencil_cem_roles(st, species === st.inner._staged ? () : species)
     return nothing
@@ -86,7 +92,8 @@ end
 function _pencil_cem_velocity_budget(weighted_mass, before, after)
     Q = HybridPlasmaPIC._exact_rational
     return (
-        energy = weighted_mass * HybridPlasmaPIC._collisional_empic_speed2_change(before, after) / 2,
+        energy = weighted_mass * HybridPlasmaPIC._collisional_empic_speed2_change(before, after) /
+                 2,
         momentum = map((a, b) -> weighted_mass * (Q(b) - Q(a)), before, after),
     )
 end
@@ -131,13 +138,21 @@ function _pencil_cem_finish_half!(particles, participants, gathers, lag, carried
             if isequal(before, after)
                 _pencil_cem_store_velocity!(ps, p, old)
             else
-                next = fields === nothing ? after : _pencil_cem_endpoint_kick(after, fields, p, factor, -lag)
+                next =
+                    fields === nothing ? after :
+                    _pencil_cem_endpoint_kick(after, fields, p, factor, -lag)
                 _pencil_cem_store_velocity!(ps, p, next)
                 iszero(ps.weight[p]) && continue
                 weighted_mass = mass * Q(ps.weight[p])
-                synced_work = _pencil_cem_budget_add(synced_work, _pencil_cem_velocity_budget(weighted_mass, before, after))
+                synced_work = _pencil_cem_budget_add(
+                    synced_work,
+                    _pencil_cem_velocity_budget(weighted_mass, before, after),
+                )
                 if fields !== nothing
-                    stored_work = _pencil_cem_budget_add(stored_work, _pencil_cem_velocity_budget(weighted_mass, old, next))
+                    stored_work = _pencil_cem_budget_add(
+                        stored_work,
+                        _pencil_cem_velocity_budget(weighted_mass, old, next),
+                    )
                 end
             end
         end
@@ -146,14 +161,26 @@ function _pencil_cem_finish_half!(particles, participants, gathers, lag, carried
 end
 
 function _pencil_cem_half!(
-    st::DistributedCollisionalEMPIC{T}, particles, duration, fast_interval, step, family, context,
+    st::DistributedCollisionalEMPIC{T},
+    particles,
+    duration,
+    fast_interval,
+    step,
+    family,
+    context,
 ) where {T}
     comm, inner = st.g.fft.comm, st.inner
     lag = fast_interval / 2
-    participants = HybridPlasmaPIC._mpi_collective_stage(comm, context, "integer-time collision inventory") do
-        counts = HybridPlasmaPIC._collisional_empic_endpoint_counts(particles, st.coulomb_log, inner.mobile, T)
-        findall(!iszero, counts)
-    end
+    participants =
+        HybridPlasmaPIC._mpi_collective_stage(comm, context, "integer-time collision inventory") do
+            counts = HybridPlasmaPIC._collisional_empic_endpoint_counts(
+                particles,
+                st.coulomb_log,
+                inner.mobile,
+                T,
+            )
+            findall(!iszero, counts)
+        end
     gathers = if iszero(lag)
         nothing
     else
@@ -172,7 +199,11 @@ function _pencil_cem_half!(
             Val(false),
         )
     end
-    return HybridPlasmaPIC._mpi_collective_stage(comm, context, "synchronized electromagnetic Coulomb half") do
+    return HybridPlasmaPIC._mpi_collective_stage(
+        comm,
+        context,
+        "synchronized electromagnetic Coulomb half",
+    ) do
         carried, synchronous = _pencil_cem_prepare_half!(particles, participants, gathers, lag)
         _pencil_collision_apply!(st, particles, duration, step, family, true)
         # The opening half feeds the drift current before the usual endpoint
@@ -187,17 +218,28 @@ end
 
 function _pencil_cem_reduce_work(st, opening, closing, closing_before, h, step, context)
     comm = st.g.fft.comm
-    baseline = (_pencil_cem_zero_half_work(), _pencil_cem_zero_half_work(), _pencil_cem_zero_budget())
+    baseline =
+        (_pencil_cem_zero_half_work(), _pencil_cem_zero_half_work(), _pencil_cem_zero_budget())
     add(a, b) = (
-        _pencil_cem_half_add(a[1], b[1]), _pencil_cem_half_add(a[2], b[2]),
+        _pencil_cem_half_add(a[1], b[1]),
+        _pencil_cem_half_add(a[2], b[2]),
         _pencil_cem_budget_add(a[3], b[3]),
     )
     initial, endpoint, before = _pencil_exact_sum(
-        comm, context, "local EMPIC collision work", "global EMPIC collision work", baseline, add,
+        comm,
+        context,
+        "local EMPIC collision work",
+        "global EMPIC collision work",
+        baseline,
+        add,
     ) do
         opening, closing, closing_before
     end
-    return HybridPlasmaPIC._mpi_collective_stage(comm, context, "accepted EMPIC collision ledger") do
+    return HybridPlasmaPIC._mpi_collective_stage(
+        comm,
+        context,
+        "accepted EMPIC collision ledger",
+    ) do
         previous = st.endpoint_work.cumulative
         cumulative = _pencil_cem_half_add(_pencil_cem_half_add(previous, initial), endpoint)
         work = _PencilCEMEndpointWork((initial, endpoint, previous, cumulative, before))

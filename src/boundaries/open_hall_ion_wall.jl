@@ -59,24 +59,38 @@ _open_hall_ion_face_is_absorbing(walls::_OpenHallPartialIonBoundary, side) =
     _open_hall_ion_face_is_absorbing(walls.geometry, side)
 
 function _open_hall_ion_boundary(policy)
-    policy isa NTuple{2,Symbol} && all(p -> p in (:absorbing, :specular), policy) ||
-        throw(ArgumentError("open Hall ion_boundary requires a left/right pair of :absorbing or :specular"))
+    policy isa NTuple{2,Symbol} && all(p -> p in (:absorbing, :specular), policy) || throw(
+        ArgumentError(
+            "open Hall ion_boundary requires a left/right pair of :absorbing or :specular",
+        ),
+    )
     return policy == (:absorbing, :absorbing) ? nothing : policy
 end
 
-function _open_hall_ion_boundary(policy, ::Type{T}, max_contacts; sheath_potential = nothing) where {T}
+function _open_hall_ion_boundary(
+    policy,
+    ::Type{T},
+    max_contacts;
+    sheath_potential = nothing,
+) where {T}
     policy isa Tuple && length(policy) == 2 ||
         throw(ArgumentError("open Hall ion_boundary requires one left and one right face law"))
     fractions = map(policy) do entry
         entry === :absorbing && return one(T)
         entry === :specular && return zero(T)
-        entry isa Real && isfinite(entry) && 0 <= entry <= 1 ||
-            throw(ArgumentError("open Hall ion faces require :absorbing, :specular or a fraction in [0, 1]"))
+        entry isa Real && isfinite(entry) && 0 <= entry <= 1 || throw(
+            ArgumentError(
+                "open Hall ion faces require :absorbing, :specular or a fraction in [0, 1]",
+            ),
+        )
         value = _require_finite_real("open Hall absorption fraction", entry, T)
         iszero(entry) && return zero(T)
         isone(entry) && return one(T)
-        0 < value < 1 ||
-            throw(ArgumentError("partial ion absorption fraction must remain inside (0, 1) at grid precision"))
+        0 < value < 1 || throw(
+            ArgumentError(
+                "partial ion absorption fraction must remain inside (0, 1) at grid precision",
+            ),
+        )
         return value
     end
     potential = _open_hall_ion_sheath_potential(sheath_potential, T)
@@ -86,7 +100,9 @@ function _open_hall_ion_boundary(policy, ::Type{T}, max_contacts; sheath_potenti
         return _OpenHallSheathIonBoundary(fractions, potential, bound)
     end
     if all(value -> iszero(value) || isone(value), fractions)
-        return _open_hall_ion_boundary(map(value -> isone(value) ? :absorbing : :specular, fractions))
+        return _open_hall_ion_boundary(
+            map(value -> isone(value) ? :absorbing : :specular, fractions),
+        )
     end
     bound = _open_hall_limit("max_ion_wall_contacts", max_contacts)
     bound > 0 || throw(ArgumentError("partial ion absorption requires a positive contact limit"))
@@ -118,9 +134,7 @@ function _open_hall_ion_path(position, velocity, age, lengths, walls::NTuple{2,S
     (; x, normal, L, first_face, distance, travel) = flight
     if iszero(normal) || travel < distance
         normal_end = first_face == 1 ? x - travel : x + travel
-        endpoint = _open_hall_ballistic_coordinates(
-            position, velocity, age, lengths, normal_end,
-        )
+        endpoint = _open_hall_ballistic_coordinates(position, velocity, age, lengths, normal_end)
         return (face = 0, position = endpoint, velocity = velocity)
     elseif walls[first_face] === :absorbing
         return (face = first_face, position = nothing, velocity = velocity)
@@ -130,9 +144,12 @@ function _open_hall_ion_path(position, velocity, age, lengths, walls::NTuple{2,S
     remaining = travel - distance
     if walls[other] === :absorbing && remaining >= L
         return (
-            face = other, position = nothing, velocity = Base.setindex(velocity, -velocity[1], 1),
+            face = other,
+            position = nothing,
+            velocity = Base.setindex(velocity, -velocity[1], 1),
             contacts = ntuple(i -> BigInt(i == first_face), Val(2)),
-            last_face = first_face, normal_rounding = zero(L),
+            last_face = first_face,
+            normal_rounding = zero(L),
         )
     end
 
@@ -148,12 +165,14 @@ function _open_hall_ion_path(position, velocity, age, lengths, walls::NTuple{2,S
     contacts = first_face == 1 ? (first_count, other_count) : (other_count, first_count)
     outgoing = iseven(crossings) ? Base.setindex(velocity, -velocity[1], 1) : velocity
     normal_end = last_face == 1 ? remainder : L - remainder
-    endpoint = _open_hall_ballistic_coordinates(
-        position, velocity, age, lengths, normal_end,
-    )
+    endpoint = _open_hall_ballistic_coordinates(position, velocity, age, lengths, normal_end)
     return (
-        face = 0, position = endpoint, velocity = outgoing, contacts = contacts,
-        last_face = last_face, normal_rounding = Q(endpoint[1]) - normal_end,
+        face = 0,
+        position = endpoint,
+        velocity = outgoing,
+        contacts = contacts,
+        last_face = last_face,
+        normal_rounding = Q(endpoint[1]) - normal_end,
     )
 end
 
@@ -168,7 +187,13 @@ end
 function _open_hall_empty_ion_wall(walls::_OpenHallPartialIonBoundary, n)
     z = zero(_OpenHallQ)
     return fill(
-        _OpenHallPartialIonWall(_open_hall_empty_ion_wall_row(), _OpenHallExchange(), z, z, BigInt(0)),
+        _OpenHallPartialIonWall(
+            _open_hall_empty_ion_wall_row(),
+            _OpenHallExchange(),
+            z,
+            z,
+            BigInt(0),
+        ),
         n,
     )
 end
@@ -191,8 +216,10 @@ function _open_hall_ion_wall_add(a::_OpenHallPartialIonWall, b::_OpenHallPartial
         a.depletions + sign * b.depletions,
     )
 end
-_open_hall_ion_wall_add(a::Vector{R}, b::Vector{R}) where {R<:Union{_OpenHallIonWall,_OpenHallPartialIonWall}} =
-    map(_open_hall_ion_wall_add, a, b)
+_open_hall_ion_wall_add(
+    a::Vector{R},
+    b::Vector{R},
+) where {R<:Union{_OpenHallIonWall,_OpenHallPartialIonWall}} = map(_open_hall_ion_wall_add, a, b)
 
 _open_hall_note_ion_wall!(::Nothing, species, momentum, path) = nothing
 function _open_hall_note_ion_wall!(ledger, species, momentum, path)
@@ -209,7 +236,17 @@ function _open_hall_note_ion_wall!(ledger, species, momentum, path)
     return nothing
 end
 
-function _open_hall_apply_ion_boundary!(ledger, s, ps, position, velocity, weight, age, lengths, walls)
+function _open_hall_apply_ion_boundary!(
+    ledger,
+    s,
+    ps,
+    position,
+    velocity,
+    weight,
+    age,
+    lengths,
+    walls,
+)
     path = _open_hall_ion_path(position, velocity, age, lengths, walls)
     if ledger !== nothing && haskey(path, :contacts)
         Q = _exact_rational
@@ -230,18 +267,31 @@ function _open_hall_fractional_ion_split(weight::T, fraction, m, q, incident) wh
     end
     represented_remaining = Q(remaining)
     removed = represented_weight - represented_remaining
-    absorbed = iszero(removed) ? _OpenHallExchange() :
-               _open_hall_event_exact(m * removed, q * removed, incident)
+    absorbed =
+        iszero(removed) ? _OpenHallExchange() :
+        _open_hall_event_exact(m * removed, q * removed, incident)
     return (remaining, absorbed, m * represented_weight, m * abs(represented_remaining - ideal))
 end
 
 function _open_hall_apply_ion_boundary!(
-    ledger::Vector{_OpenHallPartialIonWall}, s, ps, position, velocity, weight::T, age, lengths,
+    ledger::Vector{_OpenHallPartialIonWall},
+    s,
+    ps,
+    position,
+    velocity,
+    weight::T,
+    age,
+    lengths,
     walls::_OpenHallPartialIonBoundary{T},
 ) where {T}
     path = _open_hall_ion_path(position, velocity, age, lengths, walls.geometry)
     if !haskey(path, :contacts)
-        return (face = path.face, position = path.position, velocity = path.velocity, weight = weight)
+        return (
+            face = path.face,
+            position = path.position,
+            velocity = path.velocity,
+            weight = weight,
+        )
     end
     contacts = sum(path.contacts)
     allowed = Int(min(contacts, walls.max_contacts))
@@ -263,7 +313,11 @@ function _open_hall_apply_ion_boundary!(
                 _open_hall_fractional_ion_split(weight, fraction, m, q, incident)
             if iszero(remaining)
                 event = _OpenHallPartialIonWall(
-                    _open_hall_empty_ion_wall_row(), no_absorption, z, z, BigInt(1),
+                    _open_hall_empty_ion_wall_row(),
+                    no_absorption,
+                    z,
+                    z,
+                    BigInt(1),
                 )
                 ledger[slot] = _open_hall_ion_wall_add(ledger[slot], event)
                 return (face = face, position = nothing, velocity = incoming, weight = weight)
@@ -273,7 +327,8 @@ function _open_hall_apply_ion_boundary!(
         rounding = path.face == 0 && impact == contacts ? path.normal_rounding : z
         impulse = (face == 1 ? -2 : 2) * m * Q(weight) * speed
         reflection = _OpenHallIonWall((BigInt(1), impulse, rounding, abs(rounding)))
-        event = _OpenHallPartialIonWall(reflection, absorbed, incident_mass, mass_rounding, BigInt(0))
+        event =
+            _OpenHallPartialIonWall(reflection, absorbed, incident_mass, mass_rounding, BigInt(0))
         ledger[slot] = _open_hall_ion_wall_add(ledger[slot], event)
         incoming = Base.setindex(incoming, -incoming[1], 1)
         face = 3 - face
@@ -287,10 +342,17 @@ _open_hall_wall_loss(exits, wall) = exits
 _open_hall_wall_absorbed(row::_OpenHallPartialIonWall) = row.absorbed
 function _open_hall_absorbed_loss(exits, wall, rows)
     absorbed = foldl(
-        _open_hall_exchange_add, (_open_hall_wall_absorbed(wall[i]) for i in rows);
+        _open_hall_exchange_add,
+        (_open_hall_wall_absorbed(wall[i]) for i in rows);
         init = _OpenHallExchange(),
     )
-    weight_loss = _OpenHallExchange(BigInt(0), absorbed.mass, absorbed.charge, absorbed.momentum, absorbed.kinetic)
+    weight_loss = _OpenHallExchange(
+        BigInt(0),
+        absorbed.mass,
+        absorbed.charge,
+        absorbed.momentum,
+        absorbed.kinetic,
+    )
     return _open_hall_exchange_add(exits, weight_loss)
 end
 _open_hall_wall_loss(exits, wall::Vector{_OpenHallPartialIonWall}, rows = eachindex(wall)) =
@@ -304,7 +366,8 @@ _open_hall_normal_wall_impulse(ledger) =
     sum(_open_hall_wall_row_impulse, ledger; init = zero(Rational{BigInt}))
 _open_hall_normal_wall_impulse(::Nothing, species) = zero(Rational{BigInt})
 _open_hall_normal_wall_impulse(ledger, species) =
-    _open_hall_wall_row_impulse(ledger[2*species-1]) + _open_hall_wall_row_impulse(ledger[2*species])
+    _open_hall_wall_row_impulse(ledger[2*species-1]) +
+    _open_hall_wall_row_impulse(ledger[2*species])
 
 _open_hall_ion_momentum(momentum, kick, ::Nothing) = map(+, momentum, kick)
 function _open_hall_ion_momentum(momentum, kick, wall)
@@ -315,7 +378,12 @@ end
 _open_hall_validate_ion_wall(::Nothing, ::Nothing, exits, extent, supply_count, scalars = nothing) =
     nothing
 function _open_hall_validate_ion_wall(
-    walls::NTuple{2,Symbol}, ledger, exits, extent, supply_count, scalars = nothing,
+    walls::NTuple{2,Symbol},
+    ledger,
+    exits,
+    extent,
+    supply_count,
+    scalars = nothing,
 )
     ledger isa Vector{_OpenHallIonWall} && length(ledger) == length(exits) ||
         throw(ArgumentError("open Hall needs one exact wall receipt per species and x face"))
@@ -332,7 +400,8 @@ function _open_hall_validate_ion_wall(
         rounding = row.normal_position_rounding
         magnitude = row.absolute_normal_position_rounding
         _open_hall_finite_scalars((impulse, rounding, magnitude))
-        row.contacts >= 0 && (side == 1 ? impulse <= 0 : impulse >= 0) &&
+        row.contacts >= 0 &&
+            (side == 1 ? impulse <= 0 : impulse >= 0) &&
             abs(rounding) <= magnitude <= row.contacts * max_rounding ||
             throw(ArgumentError("open Hall wall contact receipt has invalid impulse or rounding"))
         if walls[side] === :absorbing || iszero(row.contacts)
@@ -343,7 +412,8 @@ function _open_hall_validate_ion_wall(
             iszero(exits[i].count) ||
                 throw(ArgumentError("open Hall specular wall cannot carry an ion exit"))
         end
-        iszero(supply_count) && !iszero(row.contacts) &&
+        iszero(supply_count) &&
+            !iszero(row.contacts) &&
             throw(ArgumentError("open Hall wall contacts require at least one supplied ion"))
         contact_balance += side == 1 ? -row.contacts : row.contacts
     end
@@ -355,31 +425,51 @@ function _open_hall_validate_ion_wall(
 end
 
 function _open_hall_validate_fractional_ion_row(
-    row, exit, fraction, q, m, side, contacts, budget, ::Type{T},
+    row,
+    exit,
+    fraction,
+    q,
+    m,
+    side,
+    contacts,
+    budget,
+    ::Type{T},
 ) where {T}
     Q = _exact_rational
     absorbed = row.absorbed
-    _open_hall_exchange_valid(_OpenHallExchange(
-        absorbed.count, absorbed.mass, abs(absorbed.charge), absorbed.momentum, absorbed.kinetic,
-    ))
+    _open_hall_exchange_valid(
+        _OpenHallExchange(
+            absorbed.count,
+            absorbed.mass,
+            abs(absorbed.charge),
+            absorbed.momentum,
+            absorbed.kinetic,
+        ),
+    )
     _open_hall_finite_scalars((row.incident_mass, row.absolute_mass_rounding))
     if 0 < fraction < 1
         half_subnormal = Q(nextfloat(zero(T))) / 2
         round_bound =
-            Q(eps(T)) * (1 - fraction) * row.incident_mass / 2 +
-            half_subnormal * m * contacts
+            Q(eps(T)) * (1 - fraction) * row.incident_mass / 2 + half_subnormal * m * contacts
         depletion_bound = half_subnormal * m * row.depletions / (1 - fraction)
         absorbed.mass <= row.incident_mass &&
             iszero(absorbed.count) == iszero(absorbed.mass) &&
             (!iszero(contacts) || iszero(row.incident_mass)) &&
             absorbed.charge * m == absorbed.mass * q &&
-            (iszero(absorbed.mass) || (side == 1 ? absorbed.momentum[1] < 0 : absorbed.momentum[1] > 0)) &&
+            (
+                iszero(absorbed.mass) ||
+                (side == 1 ? absorbed.momentum[1] < 0 : absorbed.momentum[1] > 0)
+            ) &&
             absorbed.count <= contacts &&
-            abs(absorbed.mass - fraction * row.incident_mass) <= row.absolute_mass_rounding <= round_bound &&
+            abs(absorbed.mass - fraction * row.incident_mass) <=
+            row.absolute_mass_rounding <=
+            round_bound &&
             row.depletions == exit.count &&
             exit.mass <= depletion_bound &&
-            (iszero(row.depletions) ||
-             (exit.mass > 0 && (side == 1 ? exit.momentum[1] < 0 : exit.momentum[1] > 0))) &&
+            (
+                iszero(row.depletions) ||
+                (exit.mass > 0 && (side == 1 ? exit.momentum[1] < 0 : exit.momentum[1] > 0))
+            ) &&
             contacts + row.depletions <= budget ||
             throw(ArgumentError("open Hall partial-absorption receipt violates its face law"))
     else
@@ -391,18 +481,28 @@ function _open_hall_validate_fractional_ion_row(
 end
 
 function _open_hall_validate_ion_wall(
-    walls::_OpenHallPartialIonBoundary{T}, ledger, exits, extent::T, supply_count, scalars,
+    walls::_OpenHallPartialIonBoundary{T},
+    ledger,
+    exits,
+    extent::T,
+    supply_count,
+    scalars,
 ) where {T}
-    ledger isa Vector{_OpenHallPartialIonWall} && length(ledger) == length(exits) == 2length(scalars) ||
-        throw(ArgumentError("open Hall needs one exact partial-absorption receipt per species and face"))
+    ledger isa Vector{_OpenHallPartialIonWall} &&
+        length(ledger) == length(exits) == 2length(scalars) || throw(
+        ArgumentError("open Hall needs one exact partial-absorption receipt per species and face"),
+    )
     zero_exit = _OpenHallExchange()
     # The shared specular checks certify reflected counts, impulse and position.
     # Whole-record depletions on partial faces are certified separately below.
-    reflective_exits = [
-        0 < walls.fraction[isodd(i) ? 1 : 2] < 1 ? zero_exit : exits[i] for i in eachindex(exits)
-    ]
+    reflective_exits =
+        [0 < walls.fraction[isodd(i) ? 1 : 2] < 1 ? zero_exit : exits[i] for i in eachindex(exits)]
     _open_hall_validate_ion_wall(
-        walls.geometry, map(row -> row.reflection, ledger), reflective_exits, extent, supply_count,
+        walls.geometry,
+        map(row -> row.reflection, ledger),
+        reflective_exits,
+        extent,
+        supply_count,
     )
     Q = _exact_rational
     budget = BigInt(supply_count) * walls.max_contacts
@@ -412,7 +512,15 @@ function _open_hall_validate_ion_wall(
         fraction = Q(walls.fraction[side])
         q, m = map(Q, scalars[cld(i, 2)])
         _open_hall_validate_fractional_ion_row(
-            row, exits[i], fraction, q, m, side, row.reflection.contacts, budget, T,
+            row,
+            exits[i],
+            fraction,
+            q,
+            m,
+            side,
+            row.reflection.contacts,
+            budget,
+            T,
         )
     end
     sum(row -> row.reflection.contacts + row.depletions, ledger; init = BigInt(0)) <= budget ||

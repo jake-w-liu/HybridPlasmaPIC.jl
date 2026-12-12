@@ -35,7 +35,8 @@ function _CH.cuda_hybrid_stepper(
     _ch_positive("L", L[1])
     _ch_model(model)
     thermal = _cht_live(model.closure)
-    pe === nothing || thermal ||
+    pe === nothing ||
+        thermal ||
         throw(ArgumentError("CUDA hybrid pressure seeds require live field-aligned electrons"))
     shape isa Union{_CH.CIC,_CH.TSC} || throw(ArgumentError("CUDA hybrid requires CIC or TSC"))
     h, nb = _ch_fixed_step(dt, NB)
@@ -72,8 +73,9 @@ function _CH.cuda_hybrid_stepper(
         _ch_scope(ctx, stream) do
             count = Int(n[1])
             ik = CUDA.CuArray{ComplexF64,1,CUDA.DeviceMemory}(metadata.ik[1])
-            full = dissipative_grid.hyper ?
-                   CUDA.CuArray{Float64,1,CUDA.DeviceMemory}(metadata.kfull[1]) : nothing
+            full =
+                dissipative_grid.hyper ?
+                CUDA.CuArray{Float64,1,CUDA.DeviceMemory}(metadata.kfull[1]) : nothing
             g = _CUDAHybridGrid(
                 (count,),
                 L,
@@ -133,7 +135,9 @@ function _CH.cuda_hybrid_stepper(
                 foreach(copyto!, fields.B, B)
             end
             if pe !== nothing
-                pe isa _CHF || throw(ArgumentError("CUDA hybrid pressure seed requires an ordinary device vector"))
+                pe isa _CHF || throw(
+                    ArgumentError("CUDA hybrid pressure seed requires an ordinary device vector"),
+                )
                 _ch_leaf(pe, count, ctx, dev)
                 _ch_independent(Any[_ch_owned(state)..., something(B, ())..., pe])
                 _ch_launch!(state, "seed electron pressure", _cht_pressure_values!, count, pe)
@@ -276,7 +280,18 @@ function _ch_rhs!(st, out, B)
     if st.cgl === nothing
         _ch_constitutive!(st, w.E, w.J, B, w.frozen_ui, w.gradp, w.ninv)
     else
-        _chg_stage!(st, st.cgl.stage, w.pe, w.gradp[1], w.E, w.J, B, w.frozen_n, w.frozen_ui, w.ninv)
+        _chg_stage!(
+            st,
+            st.cgl.stage,
+            w.pe,
+            w.gradp[1],
+            w.E,
+            w.J,
+            B,
+            w.frozen_n,
+            w.frozen_ui,
+            w.ninv,
+        )
     end
     _ch_curl!(st, out, w.E)
     _ch_launch!(st, "Faraday sign", _ch_negate!, st.g.n[1], out)
@@ -327,8 +342,19 @@ function _ch_replacements(species, motion)
 end
 
 function _ch_commit!(
-    st, particles, fields, counts, binding, recycled, time, count, last, primed, dissipation,
-    thermal_history = nothing, cgl_update = nothing,
+    st,
+    particles,
+    fields,
+    counts,
+    binding,
+    recycled,
+    time,
+    count,
+    last,
+    primed,
+    dissipation,
+    thermal_history = nothing,
+    cgl_update = nothing,
 )
     # Every argument/typed replacement is prepared, all device work synchronized,
     # and caller context/stream restored before this first public store.
@@ -406,8 +432,18 @@ function _CH.init!(st::_ResidentCUDAHybrid, species::AbstractVector = st.species
             CUDA.synchronize(st.stream)
             cgl = st.cgl === nothing ? nothing : (st.cgl.candidate, nothing, 0.0)
             (
-                replacements, st.candidate, counts, binding, recycled,
-                0.0, 0, 0.0, false, nothing, nothing, cgl,
+                replacements,
+                st.candidate,
+                counts,
+                binding,
+                recycled,
+                0.0,
+                0,
+                0.0,
+                false,
+                nothing,
+                nothing,
+                cgl,
             )
         end
         return _ch_commit!(st, prepared...)
@@ -529,8 +565,18 @@ function _CH.step!(st::_ResidentCUDAHybrid, species::AbstractVector = st.species
             recycled = _ch_recycled_motion(species, st.motion)
             CUDA.synchronize(st.stream)
             (
-                replacements, st.candidate, copy(st.counts), binding, recycled,
-                time, count, h, true, dissipation, thermal_history, cgl_update,
+                replacements,
+                st.candidate,
+                copy(st.counts),
+                binding,
+                recycled,
+                time,
+                count,
+                h,
+                true,
+                dissipation,
+                thermal_history,
+                cgl_update,
             )
         end
         prepared === nothing && return st

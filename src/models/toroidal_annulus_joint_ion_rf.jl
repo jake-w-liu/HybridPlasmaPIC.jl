@@ -10,18 +10,28 @@ function _tah_ion_rf_initial(mesh::ToroidalAnnulusGrid{T}, heat::_TAHJointIonRFH
         receivers[i] = _tah_ion_rf_empty_receiver(mesh)
     end
     return _TAHJointIonRFPhase(
-        receivers, _tah_multi_ion_rf_moment_storage(heat, 0), nothing,
-        _tah_joint_ion_rf_zero_partition(count), _tah_joint_ion_rf_zero_partition(count),
+        receivers,
+        _tah_multi_ion_rf_moment_storage(heat, 0),
+        nothing,
+        _tah_joint_ion_rf_zero_partition(count),
+        _tah_joint_ion_rf_zero_partition(count),
         _tah_joint_ion_rf_zero_partition(count),
     )
 end
 
-_tah_ion_rf_last_stored(history::_TAHJointIonRFPhase) = sum(_tah_ion_rf_last_stored, history.receivers)
+_tah_ion_rf_last_stored(history::_TAHJointIonRFPhase) =
+    sum(_tah_ion_rf_last_stored, history.receivers)
 _tah_ion_rf_stored(history::_TAHJointIonRFPhase) = sum(_tah_ion_rf_stored, history.receivers)
 
 function _tah_ion_rf_phase_arrays!(arrays, history::_TAHJointIonRFPhase)
-    push!(arrays, history.receivers, history.moments, history.power.receivers,
-        history.opening.receivers, history.total.receivers)
+    push!(
+        arrays,
+        history.receivers,
+        history.moments,
+        history.power.receivers,
+        history.opening.receivers,
+        history.total.receivers,
+    )
     all(i -> isassigned(history.receivers, i), eachindex(history.receivers)) ||
         throw(ArgumentError("joint Raycon receiver storage has unassigned entries"))
     for phase in history.receivers
@@ -41,19 +51,31 @@ function _tah_ion_rf_config(heat::_TAHJointIonRFHeating)
     envelope = heat.envelope
     return (;
         policy = :raycon_joint_ion_thermal_feedback_v1,
-        heat.geometry, heat.receivers, heat.launch_power, heat.calibration,
-        envelope = envelope === nothing ? nothing : (times = envelope.times, gains = envelope.gains),
-        heat.exposure_limit, heat.ray, heat.projection,
+        heat.geometry,
+        heat.receivers,
+        heat.launch_power,
+        heat.calibration,
+        envelope = envelope === nothing ? nothing :
+                   (times = envelope.times, gains = envelope.gains),
+        heat.exposure_limit,
+        heat.ray,
+        heat.projection,
     )
 end
 
-function _tah_joint_ion_rf_update(opening::_TAHJointIonRFPartition, power::_TAHJointIonRFPartition, exposure)
+function _tah_joint_ion_rf_update(
+    opening::_TAHJointIonRFPartition,
+    power::_TAHJointIonRFPartition,
+    exposure,
+)
     receivers = Vector{_TAHReceiverRFShares}(undef, length(power.receivers))
     for i in eachindex(receivers)
         receivers[i] = map((m, p) -> m + exposure * p, opening.receivers[i], power.receivers[i])
     end
     return _TAHJointIonRFPartition(
-        receivers, opening.other + exposure * power.other, opening.unallocated + exposure * power.unallocated,
+        receivers,
+        opening.other + exposure * power.other,
+        opening.unallocated + exposure * power.unallocated,
     )
 end
 
@@ -61,14 +83,21 @@ function _tah_joint_ion_rf_step!(st, stage, time, h, heat, old::_TAHJointIonRFPh
     elapsed = first(old.receivers).elapsed + _exact_rational(h)
     exposure = _tah_rf_interval_exposure(heat, time, h, elapsed, st.time)
     exposure >= 0 || throw(ArgumentError("joint Raycon exposure cannot decrease"))
-    moments = iszero(exposure) ? _tah_multi_ion_rf_moment_storage(heat, 0) :
-              _tah_multi_ion_rf_sample_opening(st, heat)
+    moments =
+        iszero(exposure) ? _tah_multi_ion_rf_moment_storage(heat, 0) :
+        _tah_multi_ion_rf_sample_opening(st, heat)
     maps, power = _tah_joint_ion_rf_trace(st.mesh, heat, moments)
     receivers = Vector{_TAHIonRFPhase{T}}(undef, length(heat.receivers))
     for (i, binding) in enumerate(heat.receivers)
         node_power = maps === nothing ? nothing : maps[i]
         receivers[i] = _tah_ion_rf_receive!(
-            st.mesh, stage.species[binding.population], old.receivers[i], elapsed, st.time, exposure, node_power,
+            st.mesh,
+            stage.species[binding.population],
+            old.receivers[i],
+            elapsed,
+            st.time,
+            exposure,
+            node_power,
         )
     end
     total = _tah_joint_ion_rf_update(old.total, power, exposure)
@@ -77,7 +106,8 @@ end
 
 function _tah_joint_ion_rf_validate_partition(partition, count, launch)
     shares = partition.receivers
-    length(shares) == count && all(i -> isassigned(shares, i), eachindex(shares)) &&
+    length(shares) == count &&
+        all(i -> isassigned(shares, i), eachindex(shares)) &&
         all(pair -> all(q -> _sce_q_finite(q) && q >= 0, pair), shares) &&
         all(q -> _sce_q_finite(q) && q >= 0, (partition.other, partition.unallocated)) &&
         sum(sum, shares) + partition.other + partition.unallocated == launch ||
@@ -96,7 +126,11 @@ function _tah_joint_ion_rf_validate(st, heat, history::_TAHJointIonRFPhase, time
     increment = _tah_rf_interval_exposure(heat, time, h, elapsed, opening_time)
     increment >= 0 || throw(ArgumentError("joint Raycon exposure cannot decrease"))
     power, opening, total = history.power, history.opening, history.total
-    _tah_joint_ion_rf_validate_partition(power, n, iszero(increment) ? zero(_CompositeQ) : heat.launch_power)
+    _tah_joint_ion_rf_validate_partition(
+        power,
+        n,
+        iszero(increment) ? zero(_CompositeQ) : heat.launch_power,
+    )
     _tah_joint_ion_rf_validate_partition(opening, n, (exposure - increment) * heat.launch_power)
     _tah_joint_ion_rf_validate_partition(total, n, exposure * heat.launch_power)
     total.other == opening.other + increment * power.other &&
@@ -127,18 +161,30 @@ end
 function _tah_joint_ion_rf_replay(st, heat, history::_TAHJointIonRFPhase, time, h, species)
     ray = heat.ray
     _tah_joint_ion_rf_bind_populations(
-        typeof(time), heat, PlasmaUnits(ray.units...), _tah_rf_ray_problem(ray.problem), species,
+        typeof(time),
+        heat,
+        PlasmaUnits(ray.units...),
+        _tah_rf_ray_problem(ray.problem),
+        species,
     )
     maps, power = _tah_joint_ion_rf_trace(st.mesh, heat, history.moments)
     expected = history.power
-    maps == history.node_power && power.receivers == expected.receivers &&
-        power.other == expected.other && power.unallocated == expected.unallocated ||
+    maps == history.node_power &&
+        power.receivers == expected.receivers &&
+        power.other == expected.other &&
+        power.unallocated == expected.unallocated ||
         throw(ArgumentError("joint Raycon maps or full launch partition differ from trace replay"))
     first_phase = first(history.receivers)
     exposure = _tah_rf_interval_exposure(heat, time, h, first_phase.elapsed, first_phase.opening)
     for (i, binding) in enumerate(heat.receivers)
         node_power = maps === nothing ? nothing : maps[i]
-        _tah_ion_rf_replay_receiver(st.mesh, species[binding.population], history.receivers[i], exposure, node_power)
+        _tah_ion_rf_replay_receiver(
+            st.mesh,
+            species[binding.population],
+            history.receivers[i],
+            exposure,
+            node_power,
+        )
     end
     return nothing
 end

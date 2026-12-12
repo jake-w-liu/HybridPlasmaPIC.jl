@@ -28,8 +28,10 @@ _mhy_variable_schema(shape, cfg) = _mhy_variable_schema(shape) + (haskey(cfg, :p
 function _mhy_saved_configuration(schema, saved, cfg, shape)
     expected = if schema === _mhy_schema(shape, cfg)
         cfg
-    elseif !haskey(cfg, :pressure) && schema === _mhy_ideal_schema(shape) &&
-           iszero(cfg.eta) && iszero(cfg.etaH)
+    elseif !haskey(cfg, :pressure) &&
+           schema === _mhy_ideal_schema(shape) &&
+           iszero(cfg.eta) &&
+           iszero(cfg.etaH)
         # The fixed-step ideal writer stored neither coefficient.
         Base.structdiff(cfg, NamedTuple{(:eta, :etaH)})
     else
@@ -229,7 +231,8 @@ function _MES.metal_hybrid_host_diagnostics(
     if pressure !== nothing
         represented = _MES._exact_rational(only(cfg.dx)) * _MES._exact_float_sum(f.pe)
         diagnostics = merge(
-            diagnostics, (represented_electron_internal = _MES._from_exact(Float32, represented),),
+            diagnostics,
+            (represented_electron_internal = _MES._from_exact(Float32, represented),),
         )
     end
     hasproperty(s, :last_dt) || return diagnostics

@@ -134,8 +134,10 @@ end
 function _mvm_pec_trace!(flag, count, E, nodes)
     if _mes_index() <= count
         @inbounds begin
-            _mes_zero(E[1][1]) && _mes_zero(E[2][1]) &&
-            _mes_zero(E[1][nodes]) && _mes_zero(E[2][nodes]) || _mes_mark!(flag)
+            _mes_zero(E[1][1]) &&
+                _mes_zero(E[2][1]) &&
+                _mes_zero(E[1][nodes]) &&
+                _mes_zero(E[2][nodes]) || _mes_mark!(flag)
         end
     end
     return nothing
@@ -174,22 +176,29 @@ function _mvm_configuration(g, dt, c, conductive_layer = nothing, prescribed_cur
         beta = beta,
         stencil = :periodic_transverse_yee_kdk,
     )
-    conductive_layer === nothing || pec ||
+    conductive_layer === nothing ||
+        pec ||
         throw(ArgumentError("$_MVM_CONTEXT conductive layer requires stationary PEC"))
     pec && (cfg = merge(cfg, (stencil = :pec_transverse_yee_kdk, boundary = :pec)))
     layer = _mvm_layer_configuration(g, h, conductive_layer)
     layer === nothing || (cfg = merge(cfg, (conductive_layer = layer,)))
     if prescribed_current
-        layer !== nothing ||
-            throw(ArgumentError("$_MVM_CONTEXT prescribed transverse current requires an active PEC layer"))
+        layer !== nothing || throw(
+            ArgumentError(
+                "$_MVM_CONTEXT prescribed transverse current requires an active PEC layer",
+            ),
+        )
         cfg = merge(cfg, (prescribed_current = :resident_transverse_nodal_impulse_v1,))
     end
     return cfg
 end
 
 _mvm_owned(st) = (
-    _mvm_arrays(st.fields)..., _mvm_arrays(st.candidate)..., st.flag,
-    _mvm_layer_arrays(st.layer)..., _mvm_current_arrays(st.current)...,
+    _mvm_arrays(st.fields)...,
+    _mvm_arrays(st.candidate)...,
+    st.flag,
+    _mvm_layer_arrays(st.layer)...,
+    _mvm_current_arrays(st.current)...,
 )
 
 function _mvm_seed(seed, n, dev, label; owner = _MVM_CONTEXT)

@@ -207,7 +207,13 @@ function _sg_em_arrays(em::_SlabGyroEM)
     ]
     if em.free !== nothing
         free = em.free
-        push!(arrays, free.parallel_cuts, free.moment_cuts, free.parallel_probability, free.moment_probability)
+        push!(
+            arrays,
+            free.parallel_cuts,
+            free.moment_cuts,
+            free.parallel_probability,
+            free.moment_probability,
+        )
         history = free.history[]
         if history !== nothing && history.opening !== nothing
             opening = history.opening
@@ -260,7 +266,8 @@ function _sg_em_boundary(em)
             "gyrokinetic electromagnetic boundary requires finite fields and canonical phase",
         ),
     )
-    em.free === nothing || em.free.history[] !== nothing ||
+    em.free === nothing ||
+        em.free.history[] !== nothing ||
         throw(ArgumentError("gyrokinetic electromagnetic free-energy boundary lacks its history"))
     return nothing
 end

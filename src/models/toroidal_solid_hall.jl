@@ -34,11 +34,8 @@ struct _TSHMassOperator{T}
     action::Vector{_CompositeQ}
 end
 
-const _TSHWork = @NamedTuple{
-    ohmic_heat::_CompositeQ,
-    solve_defect::_CompositeQ,
-    time_defect::_CompositeQ,
-}
+const _TSHWork =
+    @NamedTuple{ohmic_heat::_CompositeQ, solve_defect::_CompositeQ, time_defect::_CompositeQ}
 
 const _TSHDrivenWork = @NamedTuple{
     ohmic_heat::_CompositeQ,
@@ -109,9 +106,7 @@ end
 
 _tsh_edge(a, b) = minmax(a, b)
 _tsh_dots(a, b) = sum(map(*, a, b))
-_tsh_cross(a, b) = (a[2] * b[3] - a[3] * b[2],
-                   a[3] * b[1] - a[1] * b[3],
-                   a[1] * b[2] - a[2] * b[1])
+_tsh_cross(a, b) = (a[2] * b[3] - a[3] * b[2], a[3] * b[1] - a[1] * b[3], a[1] * b[2] - a[2] * b[1])
 _tsh_zero_work(::Nothing) = _TSHWork(ntuple(_ -> zero(_CompositeQ), 3))
 _tsh_zero_work(::_TSHDrive) = _TSHDrivenWork(ntuple(_ -> zero(_CompositeQ), 5))
 _tsh_add_work(a::W, b::W) where {W<:Union{_TSHWork,_TSHDrivenWork}} = W(map(+, Tuple(a), Tuple(b)))
@@ -129,15 +124,16 @@ function _tsh_edges(mesh)
         count, orientation = get(incidence, edge, (0, 0))
         incidence[edge] = (count + 1, orientation + (a < b ? 1 : -1))
     end
-    wall = Set(_tsh_edge(mesh.free + j, mesh.free + mod1(j + 1, mesh.poloidal_cells))
-               for j in 1:mesh.poloidal_cells)
+    wall = Set(
+        _tsh_edge(mesh.free + j, mesh.free + mod1(j + 1, mesh.poloidal_cells)) for
+        j = 1:mesh.poloidal_cells
+    )
     length(wall) == mesh.poloidal_cells && all(e -> haskey(incidence, e), wall) ||
         throw(ArgumentError("solid Hall boundary edge inventory differs from the wall"))
     free = NTuple{2,Int}[]
     for (edge, (count, orientation)) in incidence
         if edge in wall
-            count == 1 ||
-                throw(ArgumentError("solid Hall wall edge must have one triangle"))
+            count == 1 || throw(ArgumentError("solid Hall wall edge must have one triangle"))
         else
             count == 2 && iszero(orientation) ||
                 throw(ArgumentError("solid Hall interior edge requires opposing triangle traces"))
@@ -152,8 +148,12 @@ function _tsh_electric_basis(gradient, orientation, coordinates, inv_r)
     toroidal = map(l -> (z, l * inv_r, z), coordinates)
     meridian = ntuple(3) do i
         j = mod1(i + 1, 3)
-        value = ntuple(d -> orientation[i] *
-            (coordinates[i] * gradient[j][d] - coordinates[j] * gradient[i][d]), 2)
+        value = ntuple(
+            d ->
+                orientation[i] *
+                (coordinates[i] * gradient[j][d] - coordinates[j] * gradient[i][d]),
+            2,
+        )
         return (value[1], z, value[2])
     end
     return (toroidal..., meridian...)
@@ -180,7 +180,8 @@ function _tsh_element(mesh, e, edge_slots, tau)
         coordinates = ntuple(i -> _CompositeQ(i == q ? 2 // 3 : 1 // 6), 3)
         chart = ntuple(d -> sum(i -> coordinates[i] * corners[i][d], 1:3), 2)
         radius = major + chart[1]
-        radius > 0 || throw(ArgumentError("solid Hall quadrature reaches a nonpositive major radius"))
+        radius > 0 ||
+            throw(ArgumentError("solid Hall quadrature reaches a nonpositive major radius"))
         inv_r = inv(radius)
         electric = _tsh_electric_basis(e.gradient, orientation, coordinates, inv_r)
         poloidal = _tsh_poloidal_basis(e.gradient, inv_r)
@@ -277,7 +278,15 @@ function _tsh_mass_solve(st, rhs, atol, name)
         target = _tah_round(T, goal, "solid Hall scaled solve tolerance")
         Q(target) > goal && (target = prevfloat(target))
         solver = st.solver
-        Krylov.cg!(solver, A, source; atol = target, rtol = zero(T), itmax = cfg.maxiter, history = false)
+        Krylov.cg!(
+            solver,
+            A,
+            source;
+            atol = target,
+            rtol = zero(T),
+            itmax = cfg.maxiter,
+            history = false,
+        )
         !solver.stats.indefinite && !solver.stats.inconsistent ||
             throw(ArgumentError("solid Hall $name solve failed: $(solver.stats.status)"))
         solution = Krylov.solution(solver)
@@ -313,7 +322,7 @@ function _tsh_ampere(st, hodge)
         iszero(edge) && continue
         # Positive B_phi flux uses the opposite oriented normal to the
         # (R,Z) triangle. This is the negative adjoint of its Faraday rate.
-        rhs[edge] -= sign * hodge[free + k]
+        rhs[edge] -= sign * hodge[free+k]
     end
     return rhs
 end
@@ -325,13 +334,16 @@ function _tsh_faraday(st, electric)
         rate[i] = -electric[i]
     end
     for (k, cell) in enumerate(st.op.elements)
-        rate[free + k] = sum(i -> cell.orientation[i] * _tsh_value(electric, cell.edges[i]), 1:3)
+        rate[free+k] = sum(i -> cell.orientation[i] * _tsh_value(electric, cell.edges[i]), 1:3)
     end
     return rate
 end
 
 function _tsh_evaluate(basis, coefficients, slots)
-    return ntuple(d -> sum(i -> basis[i][d] * _tsh_value(coefficients, slots[i]), eachindex(basis)), Val(3))
+    return ntuple(
+        d -> sum(i -> basis[i][d] * _tsh_value(coefficients, slots[i]), eachindex(basis)),
+        Val(3),
+    )
 end
 
 function _tsh_sample_b(cell, p, magnetic, flux)
@@ -352,7 +364,7 @@ function _tsh_hall_load(st, magnetic, current, inverse_charge_density)
         slots = (cell.nodes..., cell.edges...)
         for p in cell.points
             j = _tsh_evaluate(p.electric, current, slots)
-            b = _tsh_sample_b(cell, p, magnetic, magnetic[free + k])
+            b = _tsh_sample_b(cell, p, magnetic, magnetic[free+k])
             hall = _tsh_cross(j, b)
             scale = p.volume * inverse_charge_density(k, p)
             for (local_slot, index) in enumerate(slots)
@@ -373,7 +385,7 @@ function _tsh_current_divergence(st, load)
     # Testing the edge load against the gradient of a zero-wall P1
     # vertex function gives the signed discrete current divergence.
     for (k, (a, b)) in enumerate(st.op.edges)
-        value = load[free + k]
+        value = load[free+k]
         a <= free && (out[a] += value)
         b <= free && (out[b] -= value)
     end
@@ -418,7 +430,7 @@ function _tsh_drives(mesh, op, cfg, angular_velocity, electron_pressure)
                 iszero(edge) && continue
                 row = edge - mesh.free
                 test = p.electric[3+j]
-                for i in 1:3
+                for i = 1:3
                     node = element.nodes[i]
                     gradient = element.gradient[i]
                     pairing = -p.volume * (test[1] * gradient[1] + test[3] * gradient[2])
@@ -434,10 +446,14 @@ function _tsh_drives(mesh, op, cfg, angular_velocity, electron_pressure)
     rows = map(rotation) do row
         [(i, row[i]) for i in sort!(collect(keys(row))) if !iszero(row[i])]
     end
-    driven = merge(cfg, (
-        angular_velocity = omega, electron_pressure = pressure,
-        drive = :prescribed_toroidal_rotation_and_pressure_v1,
-    ))
+    driven = merge(
+        cfg,
+        (
+            angular_velocity = omega,
+            electron_pressure = pressure,
+            drive = :prescribed_toroidal_rotation_and_pressure_v1,
+        ),
+    )
     return driven, _TSHDrive(rows, load)
 end
 
@@ -463,8 +479,11 @@ function _tsh_stage(st::ToroidalSolidHall{T}, b) where {T}
     cfg = st.configuration
     hodge = _tsh_magnetic_hodge(st, b)
     ampere = _tsh_ampere(st, hodge)
-    iszero(_tsh_weak_current_divergence(st, ampere)) ||
-        throw(ArgumentError("solid Hall curl-adjoint current is outside the compatible gradient nullspace"))
+    iszero(_tsh_weak_current_divergence(st, ampere)) || throw(
+        ArgumentError(
+            "solid Hall curl-adjoint current is outside the compatible gradient nullspace",
+        ),
+    )
     current = _tsh_mass_solve(st, ampere, cfg.ampere_atol, "Ampère")
     divergence = _tsh_weak_current_divergence(st, current.action)
     hall = _tsh_hall_load(st, b, current.exact)
@@ -480,13 +499,24 @@ function _tsh_stage(st::ToroidalSolidHall{T}, b) where {T}
     energy = _tsh_pairing(b, hodge) / 2
     power = _tsh_pairing(hodge, rate)
     heat = resistivity * _tsh_pairing(current.exact, current.action)
-    solve_defect = _tsh_pairing(current.defect, electric.exact) -
-                   _tsh_pairing(current.exact, electric.defect)
+    solve_defect =
+        _tsh_pairing(current.defect, electric.exact) - _tsh_pairing(current.exact, electric.defect)
     energy >= 0 && heat >= 0 && power + heat == rotation + pressure + solve_defect ||
         throw(ArgumentError("solid Hall discrete Ampère/Ohm work does not close"))
     return _TSHState(
-        b, current.values, electric.values, energy, current.residual, electric.residual,
-        divergence, rate, power, heat, solve_defect, rotation, pressure,
+        b,
+        current.values,
+        electric.values,
+        energy,
+        current.residual,
+        electric.residual,
+        divergence,
+        rate,
+        power,
+        heat,
+        solve_defect,
+        rotation,
+        pressure,
     )
 end
 
@@ -536,16 +566,31 @@ function ToroidalSolidHall(
     ampere_absolute = Q(_tah_initial_scalar("solid Hall Ampère absolute tolerance", ampere_atol, T))
     ohm_absolute = Q(_tah_initial_scalar("solid Hall Ohm absolute tolerance", ohm_atol, T))
     eta = Q(_tah_initial_scalar("solid Hall resistivity", resistivity, T))
-    0 <= relative < 1 && min(ampere_absolute, ohm_absolute) >= 0 &&
-        (relative > 0 || min(ampere_absolute, ohm_absolute) > 0) && eta >= 0 ||
-        throw(ArgumentError("solid Hall requires nonnegative resistivity and two positive residual tolerances"))
-    limit = iszero(maxiter) ? Base.checked_mul(2, n) :
-            _require_positive_intlike("solid Hall mass-solve iteration limit", maxiter)
+    0 <= relative < 1 &&
+        min(ampere_absolute, ohm_absolute) >= 0 &&
+        (relative > 0 || min(ampere_absolute, ohm_absolute) > 0) &&
+        eta >= 0 || throw(
+        ArgumentError(
+            "solid Hall requires nonnegative resistivity and two positive residual tolerances",
+        ),
+    )
+    limit =
+        iszero(maxiter) ? Base.checked_mul(2, n) :
+        _require_positive_intlike("solid Hall mass-solve iteration limit", maxiter)
     cfg = (
         geometry = deepcopy(_tse_geometry_record(owned)),
         electron_density = densities,
-        elementary_charge = Q(_tah_initial_scalar("solid Hall elementary charge", elementary_charge, T; positive = true)),
-        permeability = Q(_tah_initial_scalar("solid Hall permeability", permeability, T; positive = true)),
+        elementary_charge = Q(
+            _tah_initial_scalar(
+                "solid Hall elementary charge",
+                elementary_charge,
+                T;
+                positive = true,
+            ),
+        ),
+        permeability = Q(
+            _tah_initial_scalar("solid Hall permeability", permeability, T; positive = true),
+        ),
         resistivity = eta,
         rtol = relative,
         ampere_atol = ampere_absolute,
@@ -555,15 +600,48 @@ function ToroidalSolidHall(
         operator = :axisymmetric_p1_flux_whitney_meridian_hall_rk4_v1,
     )
     configuration, drive = _tsh_drives(owned, op, cfg, angular_velocity, electron_pressure)
-    mass = _TSHMassOperator{T}(op.electric_mass, op.mass_scale, zeros(_CompositeQ, n), zeros(_CompositeQ, n))
+    mass = _TSHMassOperator{T}(
+        op.electric_mass,
+        op.mass_scale,
+        zeros(_CompositeQ, n),
+        zeros(_CompositeQ, n),
+    )
     solver = Krylov.CgWorkspace(n, n, Vector{T})
     z, work = zero(_CompositeQ), _tsh_zero_work(drive)
     state = _TSHState(
-        b, zeros(T, n), zeros(T, n), z, z, z, z, zeros(_CompositeQ, length(b)), z, z, z, z, z,
+        b,
+        zeros(T, n),
+        zeros(T, n),
+        z,
+        z,
+        z,
+        z,
+        zeros(_CompositeQ, length(b)),
+        z,
+        z,
+        z,
+        z,
+        z,
     )
     st = ToroidalSolidHall(
-        owned, configuration, op, drive, mass, solver, state, zero(T), 0, zero(T), zero(T),
-        nothing, z, sum(flux), work, work, work, Threads.Atomic{Bool}(false),
+        owned,
+        configuration,
+        op,
+        drive,
+        mass,
+        solver,
+        state,
+        zero(T),
+        0,
+        zero(T),
+        zero(T),
+        nothing,
+        z,
+        sum(flux),
+        work,
+        work,
+        work,
+        Threads.Atomic{Bool}(false),
     )
     return init!(st)
 end
@@ -601,9 +679,15 @@ function _tsh_rk4(st, before, h)
     c = _tsh_stage(st, map((x, k) -> x + h * k / 2, old, b.rate))
     d = _tsh_stage(st, map((x, k) -> x + h * k, old, c.rate))
     advance(k1, k2, k3, k4) = h * (k1 + 2k2 + 2k3 + k4) / 6
-    magnetic = map((x, a, b, c, d) -> x + advance(a, b, c, d), old, opening.rate, b.rate, c.rate, d.rate)
+    magnetic =
+        map((x, a, b, c, d) -> x + advance(a, b, c, d), old, opening.rate, b.rate, c.rate, d.rate)
     state = _tsh_stage(st, magnetic)
-    weighted(key) = advance(getproperty(opening, key), getproperty(b, key), getproperty(c, key), getproperty(d, key))
+    weighted(key) = advance(
+        getproperty(opening, key),
+        getproperty(b, key),
+        getproperty(c, key),
+        getproperty(d, key),
+    )
     change = state.energy - before.energy
     terms = (weighted(:heat), weighted(:solve_defect), change - weighted(:power))
     work = if st.drive === nothing
@@ -611,7 +695,8 @@ function _tsh_rk4(st, before, h)
     else
         _TSHDrivenWork((terms..., weighted(:rotation_power), weighted(:pressure_power)))
     end
-    _tsh_flux(st, old) == _tsh_flux(st, state.magnetic) && work.ohmic_heat >= 0 &&
+    _tsh_flux(st, old) == _tsh_flux(st, state.magnetic) &&
+        work.ohmic_heat >= 0 &&
         _tsh_balanced(change, work) ||
         throw(ArgumentError("solid Hall step does not close its toroidal flux or energy ledger"))
     return state, work
@@ -650,7 +735,9 @@ function toroidal_solid_hall_fields(st::ToroidalSolidHall)
     return _tsh_operation(st) do
         _tsh_boundary(st)
         state, free = st.state, st.mesh.free
-        b, j, e = state.magnetic, map(_exact_rational, state.current), map(_exact_rational, state.electric)
+        b, j, e = state.magnetic,
+        map(_exact_rational, state.current),
+        map(_exact_rational, state.electric)
         psi = vcat(b[1:free], zeros(_CompositeQ, st.mesh.poloidal_cells))
         tau = _exact_rational(eltype(state.electric)(2pi))
         samples = map(eachindex(st.op.elements)) do k
@@ -660,7 +747,7 @@ function toroidal_solid_hall_fields(st::ToroidalSolidHall)
                 (
                     chart = p.chart,
                     volume = p.volume,
-                    B = _tsh_sample_b(cell, p, b, b[free + k]),
+                    B = _tsh_sample_b(cell, p, b, b[free+k]),
                     J = _tsh_evaluate(p.electric, j, slots),
                     E = _tsh_evaluate(p.electric, e, slots),
                 )

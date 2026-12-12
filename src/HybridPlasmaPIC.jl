@@ -520,8 +520,12 @@ export toroidal_annulus_vacuum_flux, toroidal_annulus_diagnostics, read_toroidal
 export toroidal_annulus_contact, toroidal_annulus_specular_contact, toroidal_annulus_specular_drift
 export ToroidalAnnulusMaterialPhase,
     toroidal_annulus_material_phase, toroidal_annulus_material_stencil
-export ToroidalSolidGrid, toroidal_solid_topology, toroidal_solid_poisson!,
-    toroidal_solid_charge, toroidal_solid_gather, load_toroidal_solid_cold!,
+export ToroidalSolidGrid,
+    toroidal_solid_topology,
+    toroidal_solid_poisson!,
+    toroidal_solid_charge,
+    toroidal_solid_gather,
+    load_toroidal_solid_cold!,
     toroidal_solid_rotating_equilibrium
 export ToroidalSolidElectrostaticPIC, toroidal_solid_diagnostics
 export ToroidalSolidHall, toroidal_solid_hall_fields
@@ -687,7 +691,9 @@ export ReservoirDrawBudgetError, open_hall_diagnostics
 export GyrocentreSet, SlabGyrokineticPIC, SlabGyrokineticFieldReport, slab_gyrokinetic_diagnostics
 export CUDASlabGyrokineticPIC, cuda_slab_gyrokinetic_pic, cuda_slab_gyrokinetic_snapshot
 export AdaptiveSlabGyrokineticPIC
-export ToroidalGuidingCentre, toroidal_guiding_centre_field, toroidal_guiding_centre_snapshot,
+export ToroidalGuidingCentre,
+    toroidal_guiding_centre_field,
+    toroidal_guiding_centre_snapshot,
     toroidal_guiding_centre_diagnostics
 export GuidingCentre,
     exb_drift, gradb_drift, curvature_drift, drift_velocity, push_guiding_centre!, gyroaverage

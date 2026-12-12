@@ -16,8 +16,8 @@ function _yee_cycle_banks(n, subcycles, counts, fields, impulse, position_veloci
     # Each substep retains at most seven field and three impulse arrays per
     # bank. Bound their simultaneous represented array length arithmetic.
     Base.checked_mul(Base.checked_mul(n, subcycles), 2 * 10 * sizeof(Float64))
-    bank() = (fields = [fields(n) for _ = 1:subcycles-1],
-              impulses = [impulse(n) for _ = 1:subcycles])
+    bank() =
+        (fields = [fields(n) for _ = 1:subcycles-1], impulses = [impulse(n) for _ = 1:subcycles])
     return (accepted = bank(), candidate = bank(), alternate = map(position_velocity, counts))
 end
 
@@ -39,16 +39,24 @@ function _yee_restore_cycles(cycles, s, counts, upload, upload_vector, new_alter
     if !iszero(s.step)
         F, I = eltype(accepted.fields), eltype(accepted.impulses)
         history = s.subcycle_history
-        accepted = (fields = F[upload(f) for f in history.fields],
-                    impulses = I[map(upload_vector, j) for j in history.impulses])
+        accepted = (
+            fields = F[upload(f) for f in history.fields],
+            impulses = I[map(upload_vector, j) for j in history.impulses],
+        )
     end
-    return (accepted = accepted, candidate = cycles.candidate, alternate = map(new_alternate, counts))
+    return (
+        accepted = accepted,
+        candidate = cycles.candidate,
+        alternate = map(new_alternate, counts),
+    )
 end
 
 function _yee_validate_fine!(arrays, saved, hostfields, hostimpulses, supported, owner)
     history = saved.subcycle_history
-    history isa NamedTuple && keys(history) == (:fields, :impulses) &&
-        history.fields isa Vector && history.impulses isa Vector ||
+    history isa NamedTuple &&
+        keys(history) == (:fields, :impulses) &&
+        history.fields isa Vector &&
+        history.impulses isa Vector ||
         throw(ArgumentError("$owner checkpoint fine history has an invalid layout"))
     stages = iszero(saved.step) ? 0 : saved.configuration.subcycles
     length(history.fields) == max(0, stages - 1) && length(history.impulses) == stages ||

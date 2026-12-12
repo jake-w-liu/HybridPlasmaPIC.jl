@@ -1,12 +1,24 @@
 _cht_phase(n) = _CHThermalPhase(
-    _ch_vector3(n), _ch_float(n), _ch_float(n), _ch_vector3(n), _ch_float(n), _ch_float(n),
+    _ch_vector3(n),
+    _ch_float(n),
+    _ch_float(n),
+    _ch_vector3(n),
+    _ch_float(n),
+    _ch_float(n),
 )
 
 _cht_storage(n) = _CHThermal(
-    _cht_phase(n), _cht_phase(n),
+    _cht_phase(n),
+    _cht_phase(n),
     _CHThermalWork(
-        _ch_float(n), _ch_float(n), _ch_float(n), _ch_float(n), _ch_float(n),
-        ntuple(_ -> _ch_float(n), 4), ntuple(_ -> _ch_float(n), 4), ntuple(_ -> _ch_float(n), 4),
+        _ch_float(n),
+        _ch_float(n),
+        _ch_float(n),
+        _ch_float(n),
+        _ch_float(n),
+        ntuple(_ -> _ch_float(n), 4),
+        ntuple(_ -> _ch_float(n), 4),
+        ntuple(_ -> _ch_float(n), 4),
     ),
     0.0,
 )
@@ -43,8 +55,14 @@ end
 
 function _cht_pressure_prepare!(st, pressure, gradp, ninv, density)
     _ch_launch!(
-        st, "live pressure and density", _cht_density_inverse!, st.g.n[1],
-        ninv, density, pressure, st.model.nfloor,
+        st,
+        "live pressure and density",
+        _cht_density_inverse!,
+        st.g.n[1],
+        ninv,
+        density,
+        pressure,
+        st.model.nfloor,
     )
     _ch_gradient!(st, gradp[1], pressure)
     return nothing
@@ -64,9 +82,17 @@ end
     a, oka = _cht_product(parallel, f)
     c, okc = _cht_product(perpendicular, g)
     k = CUDA.add_rn(a, c)
-    valid = (iszero(b[1]) || !iszero(f)) && (iszero(b[2]) || !iszero(y)) &&
-            (iszero(b[3]) || !iszero(z)) && okx && oky && okz &&
-            (iszero(transverse) || !iszero(g)) && oka && okc && _cht_add_ok(a, c, k)
+    valid =
+        (iszero(b[1]) || !iszero(f)) &&
+        (iszero(b[2]) || !iszero(y)) &&
+        (iszero(b[3]) || !iszero(z)) &&
+        okx &&
+        oky &&
+        okz &&
+        (iszero(transverse) || !iszero(g)) &&
+        oka &&
+        okc &&
+        _cht_add_ok(a, c, k)
     # The contraction is a convex average. Bound only its floating-point
     # materialization to the closed range of the supplied coefficients.
     return clamp(k, min(parallel, perpendicular), max(parallel, perpendicular)), valid
@@ -87,8 +113,14 @@ function _cht_check_direction!(st, B)
     closure = st.model.closure
     closure.κ_parallel == closure.κ_perpendicular && return nothing
     _ch_launch!(
-        st, "anisotropic field direction", _cht_direction!, st.g.n[1],
-        st.thermal.work.conductivity, B, closure.κ_parallel, closure.κ_perpendicular,
+        st,
+        "anisotropic field direction",
+        _cht_direction!,
+        st.g.n[1],
+        st.thermal.work.conductivity,
+        B,
+        closure.κ_parallel,
+        closure.κ_perpendicular,
     )
     return nothing
 end
@@ -125,7 +157,18 @@ function _cht_faces!(status, exchange, conductivity, temperature, factor, count)
 end
 
 function _cht_rates!(
-    status, total, adiabatic, conduction, pressure, dp, ux, divu, face_exchange, gamma, active, count,
+    status,
+    total,
+    adiabatic,
+    conduction,
+    pressure,
+    dp,
+    ux,
+    divu,
+    face_exchange,
+    gamma,
+    active,
+    count,
 )
     i = _ch_index()
     if i <= count
@@ -138,9 +181,12 @@ function _cht_rates!(
             right, left = active ? (face_exchange[i], face_exchange[j]) : (0.0, 0.0)
             c = CUDA.sub_rn(right, left)
             value = CUDA.add_rn(a, c)
-            oka && okb && okc && _cht_add_ok(advect, compress, a) &&
-                _cht_add_ok(right, -left, c) && _cht_add_ok(a, c, value) ||
-                _ch_flag!(status, 10, i, 7)
+            oka &&
+                okb &&
+                okc &&
+                _cht_add_ok(advect, compress, a) &&
+                _cht_add_ok(right, -left, c) &&
+                _cht_add_ok(a, c, value) || _ch_flag!(status, 10, i, 7)
             adiabatic[i], conduction[i], total[i] = a, c, value
         end
     end
@@ -161,7 +207,13 @@ end
 
 @inline function _cht_rk_finish(op, initial, rates, i)
     @inbounds return _CH._rk4_affine_native(
-        op, initial, rates[1][i], rates[2][i], rates[3][i], rates[4][i], _CUDARNOps(),
+        op,
+        initial,
+        rates[1][i],
+        rates[2][i],
+        rates[3][i],
+        rates[4][i],
+        _CUDARNOps(),
     )
 end
 
@@ -172,9 +224,13 @@ function _cht_finish!(status, pressure, adiabatic, conduction, rp, ra, rc, op, c
             p = _cht_rk_finish(op, pressure[i], rp, i)
             a = _cht_rk_finish(op, adiabatic[i], ra, i)
             c = _cht_rk_finish(op, conduction[i], rc, i)
-            p.resolved && a.resolved && c.resolved && p.value >= 0 &&
-                _ch_supported(p.value) && _ch_supported(a.value) && _ch_supported(c.value) ||
-                _ch_flag!(status, 10, i, 9)
+            p.resolved &&
+                a.resolved &&
+                c.resolved &&
+                p.value >= 0 &&
+                _ch_supported(p.value) &&
+                _ch_supported(a.value) &&
+                _ch_supported(c.value) || _ch_flag!(status, 10, i, 9)
             pressure[i], adiabatic[i], conduction[i] = p.value, a.value, c.value
         end
     end
@@ -207,19 +263,42 @@ function _cht_rhs!(st, B, p, dB, phase, stage, factor)
     closure = st.model.closure
     if active
         _ch_launch!(
-            st, "anisotropic conductivity", _cht_direction!, count,
-            thermal.conductivity, B, closure.κ_parallel, closure.κ_perpendicular,
+            st,
+            "anisotropic conductivity",
+            _cht_direction!,
+            count,
+            thermal.conductivity,
+            B,
+            closure.κ_parallel,
+            closure.κ_perpendicular,
         )
         _ch_launch!(st, "thermal quotient", _cht_temperature!, count, thermal.temperature, p, n)
         _ch_launch!(
-            st, "paired thermal face exchange", _cht_faces!, count,
-            thermal.face_exchange, thermal.conductivity, thermal.temperature, factor,
+            st,
+            "paired thermal face exchange",
+            _cht_faces!,
+            count,
+            thermal.face_exchange,
+            thermal.conductivity,
+            thermal.temperature,
+            factor,
         )
     end
     _ch_launch!(
-        st, "electron pressure rates", _cht_rates!, count,
-        thermal.total[stage], thermal.adiabatic[stage], thermal.conduction[stage],
-        p, w.gradp[1], u[1], thermal.divu, thermal.face_exchange, closure.γ, active,
+        st,
+        "electron pressure rates",
+        _cht_rates!,
+        count,
+        thermal.total[stage],
+        thermal.adiabatic[stage],
+        thermal.conduction[stage],
+        p,
+        w.gradp[1],
+        u[1],
+        thermal.divu,
+        thermal.face_exchange,
+        closure.γ,
+        active,
     )
     return nothing
 end
@@ -233,8 +312,14 @@ function _cht_evolve!(st, B, pressure, phase, h)
     fill!(phase.adiabatic, 0.0)
     fill!(phase.conduction, 0.0)
     _ch_launch!(
-        st, "thermal frozen density and opening pressure", _cht_density_inverse!, count,
-        w.ninv, phase.frozen_density, pressure, st.model.nfloor,
+        st,
+        "thermal frozen density and opening pressure",
+        _cht_density_inverse!,
+        count,
+        w.ninv,
+        phase.frozen_density,
+        pressure,
+        st.model.nfloor,
     )
     _ch_gradient!(st, thermal.divu, phase.frozen_velocity[1])
     for _ = 1:st.NB
@@ -245,20 +330,40 @@ function _cht_evolve!(st, B, pressure, phase, h)
             if stage < 4
                 op = stage == 3 ? whole : half
                 _ch_launch!(
-                    st, "thermal RK4 magnetic stage", _ch_affine!, count,
-                    w.trial, B, (w.rates[stage],), op,
+                    st,
+                    "thermal RK4 magnetic stage",
+                    _ch_affine!,
+                    count,
+                    w.trial,
+                    B,
+                    (w.rates[stage],),
+                    op,
                 )
                 _ch_launch!(
-                    st, "thermal RK4 pressure stage", _cht_trial_pressure!, count,
-                    thermal.trial, pressure, thermal.total[stage], op,
+                    st,
+                    "thermal RK4 pressure stage",
+                    _cht_trial_pressure!,
+                    count,
+                    thermal.trial,
+                    pressure,
+                    thermal.total[stage],
+                    op,
                 )
             end
         end
         _ch_launch!(st, "thermal RK4 magnetic finish", _ch_affine!, count, B, B, w.rates, finish)
         _ch_launch!(
-            st, "thermal RK4 pressure/work finish", _cht_finish!, count,
-            pressure, phase.adiabatic, phase.conduction,
-            thermal.total, thermal.adiabatic, thermal.conduction, finish,
+            st,
+            "thermal RK4 pressure/work finish",
+            _cht_finish!,
+            count,
+            pressure,
+            phase.adiabatic,
+            phase.conduction,
+            thermal.total,
+            thermal.adiabatic,
+            thermal.conduction,
+            finish,
         )
     end
     return nothing

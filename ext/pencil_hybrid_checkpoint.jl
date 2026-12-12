@@ -130,7 +130,11 @@ function _pencil_hybrid_checkpoint_config(model::DistributedHybrid, nranks, coll
     # identity that the collision keys replace.
     fixed = collision.step_policy === :fixed
     sha = collision.stream_policy === _PENCIL_GLOBAL_COLLISION_POLICY
-    !pcs && !synchronized && fixed && sha && config.model === :distributed_isothermal_hybrid &&
+    !pcs &&
+        !synchronized &&
+        fixed &&
+        sha &&
+        config.model === :distributed_isothermal_hybrid &&
         return collisional
     # 2/3 and 4/5 are the carried SHA and Philox pairs. The two-sided
     # schemas 6–9 additionally bind both stage keys and global exact work.
@@ -199,8 +203,9 @@ function _pencil_hybrid_checkpoint_common(
         _pencil_check_cgl_history(record.electron_thermal, record.step)
     elseif base_schema >= 2
         transport = base_schema == 4
-        capped = hasproperty(expected, :conduction_policy) &&
-                 expected.conduction_policy === _PENCIL_CAPPED_HEAT_POLICY
+        capped =
+            hasproperty(expected, :conduction_policy) &&
+            expected.conduction_policy === _PENCIL_CAPPED_HEAT_POLICY
         history_type =
             capped ? _PencilCappedHistory :
             transport ? _PencilTransportHistory :

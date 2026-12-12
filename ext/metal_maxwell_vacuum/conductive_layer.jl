@@ -20,11 +20,14 @@ end
 
 function _mvm_layer_configuration(grid, dt, options)
     options === nothing && return nothing
-    options isa NamedTuple && haskey(options, :cells) && haskey(options, :peak_rate) &&
+    options isa NamedTuple &&
+        haskey(options, :cells) &&
+        haskey(options, :peak_rate) &&
         all(name -> name in (:cells, :peak_rate, :profile), keys(options)) ||
         throw(ArgumentError("$_MVM_CONTEXT conductive_layer requires cells and peak_rate"))
     profile = get(options, :profile, :quadratic)
-    _, cells, peak_rate = _MES._yee_layer_config(grid, dt, options.cells, options.peak_rate, profile)
+    _, cells, peak_rate =
+        _MES._yee_layer_config(grid, dt, options.cells, options.peak_rate, profile)
     all(iszero, only(cells)) && return nothing
     _mvm_layer_bin_headroom(only(grid.n) + 1)
     return (
@@ -51,12 +54,20 @@ function _mvm_layer_host_factors(cfg)
         # layer width in the sampled vector. The rest are exact identities.
         for interval in (1:low, (count-high+1):count), i in interval
             r = _MES._yee_layer_axis_value(
-                grid, layer.cells, layer.peak_rate, layer.profile, hquarter, 1, nodal, i,
+                grid,
+                layer.cells,
+                layer.peak_rate,
+                layer.profile,
+                hquarter,
+                1,
+                nodal,
+                i,
             )
             ideal = (1 - r) / (1 + r)
             f = _MES._from_exact(Float32, ideal)
-            _mes_supported(f) && 0.0f0 < f <= 1.0f0 ||
-                throw(ArgumentError("$_MVM_CONTEXT conductive coefficient exceeds native range"))
+            _mes_supported(f) && 0.0f0 < f <= 1.0f0 || throw(
+                ArgumentError("$_MVM_CONTEXT conductive coefficient exceeds native range"),
+            )
             represented[i] = f
             error = max(error, abs(Q(f) - ideal))
             rounded_product |= !isone(f)
@@ -115,7 +126,8 @@ function _mvm_check_layer_factors(st)
     layer = st.layer
     factors, error, rounding = _mvm_layer_host_factors(st.configuration)
     isequal(map(Array, layer.factors), factors) &&
-        isequal(layer.coefficient_error, error) && isequal(layer.multiplication_error, rounding) ||
+        isequal(layer.coefficient_error, error) &&
+        isequal(layer.multiplication_error, rounding) ||
         throw(ArgumentError("$_MVM_CONTEXT conductive coefficients differ from the bound profile"))
     return nothing
 end
@@ -142,17 +154,30 @@ function _mvm_validate_layer_phase(phase, step, current; opening = nothing, driv
     p = phase
     last_work = get(p, :last_source_work, zero(_MVMLayerQ))
     total_work = get(p, :total_source_work, zero(_MVMLayerQ))
-    all(isfinite, (
-        p.initial_energy, p.opening_energy, p.current_energy, p.last_losses...,
-        p.total_loss, p.last_vacuum_defect, p.total_vacuum_defect,
-        p.last_materialization_bounds..., p.total_materialization_bounds...,
-        last_work, total_work,
-    )) &&
-        0 <= p.initial_energy && 0 <= p.opening_energy && 0 <= current == p.current_energy &&
+    all(
+            isfinite,
+            (
+                p.initial_energy,
+                p.opening_energy,
+                p.current_energy,
+                p.last_losses...,
+                p.total_loss,
+                p.last_vacuum_defect,
+                p.total_vacuum_defect,
+                p.last_materialization_bounds...,
+                p.total_materialization_bounds...,
+                last_work,
+                total_work,
+            ),
+        ) &&
+        0 <= p.initial_energy &&
+        0 <= p.opening_energy &&
+        0 <= current == p.current_energy &&
         (opening === nothing || opening == p.opening_energy) ||
         throw(ArgumentError("$_MVM_CONTEXT conductive field energy phase differs"))
     last = sum(p.last_losses)
-    all(>=(0), p.last_losses) && last <= p.total_loss &&
+    all(>=(0), p.last_losses) &&
+        last <= p.total_loss &&
         all(i -> 0 <= p.last_materialization_bounds[i] <= p.total_materialization_bounds[i], 1:2) &&
         current + last + last_work - p.opening_energy == p.last_vacuum_defect &&
         current + p.total_loss + total_work - p.initial_energy == p.total_vacuum_defect ||
@@ -161,7 +186,9 @@ function _mvm_validate_layer_phase(phase, step, current; opening = nothing, driv
         isequal(p, _mvm_layer_empty(current, driven)) ||
             throw(ArgumentError("$_MVM_CONTEXT unadvanced conductive ledger must be empty"))
     elseif step == 1
-        p.initial_energy == p.opening_energy && p.total_loss == last && total_work == last_work &&
+        p.initial_energy == p.opening_energy &&
+            p.total_loss == last &&
+            total_work == last_work &&
             p.total_vacuum_defect == p.last_vacuum_defect &&
             p.total_materialization_bounds == p.last_materialization_bounds ||
             throw(ArgumentError("$_MVM_CONTEXT first conductive step ledger differs"))
@@ -176,7 +203,8 @@ end
     x = UInt64((xbits & 0x007fffff) | 0x00800000)
     y = UInt64((ybits & 0x007fffff) | 0x00800000)
     product = x * y
-    if index < 0 || index + _MVM_LAYER_SQUARE_DIGITS > _MVM_LAYER_BIN_COUNT ||
+    if index < 0 ||
+       index + _MVM_LAYER_SQUARE_DIGITS > _MVM_LAYER_BIN_COUNT ||
        product > (typemax(UInt64) >> shift)
         _mes_mark!(flag)
         return nothing
@@ -277,8 +305,11 @@ function _mvm_layer_damping!(flag, nodes, out, source, factors)
                 else
                     _mes_mul(factor, old)
                 end
-                supported && _mes_supported(old) && _mes_supported(factor) &&
-                    0.0f0 < factor <= 1.0f0 && abs(value) <= abs(old) || _mes_mark!(flag)
+                supported &&
+                    _mes_supported(old) &&
+                    _mes_supported(factor) &&
+                    0.0f0 < factor <= 1.0f0 &&
+                    abs(value) <= abs(old) || _mes_mark!(flag)
                 out[c][i] = value
             end
         end
@@ -288,8 +319,12 @@ end
 
 function _mvm_layer_half!(st, out, source)
     _mes_launch!(
-        st, _mvm_layer_damping!, _mvm_nodes(st.configuration),
-        _mvm_arrays(out), _mvm_arrays(source), st.layer.factors,
+        st,
+        _mvm_layer_damping!,
+        _mvm_nodes(st.configuration),
+        _mvm_arrays(out),
+        _mvm_arrays(source),
+        st.layer.factors,
     )
     return nothing
 end
@@ -315,11 +350,19 @@ function _mvm_layer_transition!(st, opening, final, impulse = nothing)
         current_energy = h3,
         last_losses = losses,
         last_vacuum_defect = h2 - h1,
-        last_materialization_bounds = (bound(layer.coefficient_error), bound(layer.multiplication_error)),
+        last_materialization_bounds = (
+            bound(layer.coefficient_error),
+            bound(layer.multiplication_error),
+        ),
     )
     st.current === nothing && return measured
-    work = impulse === nothing ? zero(_MVMLayerQ) : _mvm_current_work!(st.current, st, impulse, before.E, middle.E)
-    return merge(measured, (last_vacuum_defect = measured.last_vacuum_defect + work, last_source_work = work))
+    work =
+        impulse === nothing ? zero(_MVMLayerQ) :
+        _mvm_current_work!(st.current, st, impulse, before.E, middle.E)
+    return merge(
+        measured,
+        (last_vacuum_defect = measured.last_vacuum_defect + work, last_source_work = work),
+    )
 end
 
 _mvm_initialize_layer!(::Nothing, st) = nothing
@@ -349,12 +392,18 @@ function _mvm_candidate_step!(layer::_MetalVacuumConductiveLayer, st, step, impu
         (
             total_loss = previous.total_loss + sum(measured.last_losses),
             total_vacuum_defect = previous.total_vacuum_defect + measured.last_vacuum_defect,
-            total_materialization_bounds =
-                map(+, previous.total_materialization_bounds, measured.last_materialization_bounds),
+            total_materialization_bounds = map(
+                +,
+                previous.total_materialization_bounds,
+                measured.last_materialization_bounds,
+            ),
         ),
     )
     if driven
-        next = merge(next, (total_source_work = previous.total_source_work + measured.last_source_work,))
+        next = merge(
+            next,
+            (total_source_work = previous.total_source_work + measured.last_source_work,),
+        )
     end
     _mvm_validate_layer_phase(next, step, measured.current_energy; opening, driven)
     return next
@@ -365,7 +414,11 @@ function _mvm_publish_fields!(::Nothing, st, ::Nothing)
     return nothing
 end
 
-function _mvm_publish_fields!(layer::_MetalVacuumConductiveLayer, st, phase::Union{_MVMLayerPhase,_MVMDrivenLayerPhase})
+function _mvm_publish_fields!(
+    layer::_MetalVacuumConductiveLayer,
+    st,
+    phase::Union{_MVMLayerPhase,_MVMDrivenLayerPhase},
+)
     st.fields, st.candidate, layer.opening = st.candidate, layer.opening, st.fields
     layer.phase = phase
     return nothing

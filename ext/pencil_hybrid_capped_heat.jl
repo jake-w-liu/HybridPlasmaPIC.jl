@@ -40,13 +40,25 @@ function _pencil_capped_heat(g::DistributedFourierGrid{T}, closure) where {T}
     bound = Q(κ) * wave_scale^2 * gain
     owned() = similar(parent(g.staging), _PencilPressureQ)
     return _PencilCappedHeat(
-        wave_scale, bound, odd, nyquist, channels,
-        owned(), ntuple(_ -> owned(), Val(6)), owned(), owned(),
+        wave_scale,
+        bound,
+        odd,
+        nyquist,
+        channels,
+        owned(),
+        ntuple(_ -> owned(), Val(6)),
+        owned(),
+        owned(),
     )
 end
 
 function _pencil_capped_channel!(
-    scratch, modes, heat, c, g::DistributedFourierGrid{T}, context,
+    scratch,
+    modes,
+    heat,
+    c,
+    g::DistributedFourierGrid{T},
+    context,
 ) where {T}
     if c <= 3
         dst, src = map(PencilArrays.global_view, (g.spectral, modes))
@@ -54,7 +66,13 @@ function _pencil_capped_channel!(
     else
         d = c - 3
         _pencil_aligned_nyquist_modes!(
-            g.spectral, modes, d, g.n[d] ÷ 2 + 1, heat.nyquist[d], g, context,
+            g.spectral,
+            modes,
+            d,
+            g.n[d] ÷ 2 + 1,
+            heat.nyquist[d],
+            g,
+            context,
         )
     end
     return _inverse_field!(scratch, g.spectral, g, one(T), context)
@@ -77,18 +95,23 @@ function _pencil_capped_temperature!(heat, scratch, pressure, density, B, closur
         local_low, local_high
     end
     lo, hi = _pencil_exact_sum(
-        comm, context, "capped temperature extrema", "capped temperature domain", identity,
+        comm,
+        context,
+        "capped temperature extrema",
+        "capped temperature domain",
+        identity,
         (a, b) -> (min(a[1], b[1]), max(a[2], b[2])),
     ) do
         extrema
     end
     lo == hi && return nothing
     return HybridPlasmaPIC._mpi_collective_stage(
-        comm, context, "normalized capped heat temperature",
+        comm,
+        context,
+        "normalized capped heat temperature",
     ) do
-        lo > 0 || throw(
-            ArgumentError("active capped conduction requires all warm or all cold pressure"),
-        )
+        lo > 0 ||
+            throw(ArgumentError("active capped conduction requires all warm or all cold pressure"))
         scale = _pencil_heat_dyadic_scale(hi - lo)
         center = (hi + lo) / 2
         values = parent(scratch)
@@ -149,7 +172,10 @@ function _pencil_harmonic_flux!(channels, remaining, quotient, pressure, B, clos
                 end
                 nyquist = ntuple(Val(3)) do d
                     coefficient = HybridPlasmaPIC._field_aligned_diagonal(
-                        direction[d], norm2, perpendicular, difference,
+                        direction[d],
+                        norm2,
+                        perpendicular,
+                        difference,
                     )
                     coefficient * gradients[d+3]
                 end
@@ -160,9 +186,7 @@ function _pencil_harmonic_flux!(channels, remaining, quotient, pressure, B, clos
             factor = if iszero(classical2)
                 zeroQ
             else
-                HybridPlasmaPIC._flux_mobility(
-                    T, oneQ, oneQ, classical2, cap2, false, unit_roundoff,
-                )
+                HybridPlasmaPIC._flux_mobility(T, oneQ, oneQ, classical2, cap2, false, unit_roundoff)
             end
             remaining[I] = cap2
             for c in eachindex(channels)
@@ -175,7 +199,17 @@ function _pencil_harmonic_flux!(channels, remaining, quotient, pressure, B, clos
     end
 end
 
-function _pencil_capped_flux_channel!(out, remaining, scratch, flux, flux_scale, heat, c, g, context)
+function _pencil_capped_flux_channel!(
+    out,
+    remaining,
+    scratch,
+    flux,
+    flux_scale,
+    heat,
+    c,
+    g,
+    context,
+)
     values = parent(scratch)
     T = eltype(values)
     Q = HybridPlasmaPIC._exact_rational
@@ -196,9 +230,8 @@ function _pencil_capped_flux_channel!(out, remaining, scratch, flux, flux_scale,
         SpectralOperators._copy_fft_input!(prepared, values, safety_scale)
         for I in eachindex(prepared, remaining)
             left = remaining[I] - (Q(real(prepared[I])) * input_scale)^2
-            left >= 0 || throw(
-                ArgumentError("prepared distributed heat flux exceeds its vector cap"),
-            )
+            left >= 0 ||
+                throw(ArgumentError("prepared distributed heat flux exceeds its vector cap"))
             remaining[I] = left
         end
     end
@@ -224,12 +257,15 @@ function _pencil_prepare_capped_conduction(model, p, B, scratch, heat::_PencilCa
     quotient, channels, remaining, source = heat.quotient, heat.flux, heat.remaining, heat.source
     zeroQ = zero(_PencilPressureQ)
     _pencil_capped_gradient!(channels, scratch, heat, temperature_scale, magnitude, g, context)
-    local_largest = _pencil_harmonic_flux!(
-        channels, remaining, quotient, pressure, B, closure, g, context,
-    )
+    local_largest =
+        _pencil_harmonic_flux!(channels, remaining, quotient, pressure, B, closure, g, context)
     largest = _pencil_exact_sum(
-        comm, context, "capped flux scales", "capped flux maxima",
-        ntuple(_ -> zeroQ, Val(6)), (a, b) -> map(max, a, b),
+        comm,
+        context,
+        "capped flux scales",
+        "capped flux maxima",
+        ntuple(_ -> zeroQ, Val(6)),
+        (a, b) -> map(max, a, b),
     ) do
         local_largest
     end
@@ -242,7 +278,15 @@ function _pencil_prepare_capped_conduction(model, p, B, scratch, heat::_PencilCa
         if heat.channels[c]
             flux_scale = _pencil_heat_dyadic_scale(largest[c])
             _pencil_capped_flux_channel!(
-                source, remaining, scratch, channels[c], flux_scale, heat, c, g, context,
+                source,
+                remaining,
+                scratch,
+                channels[c],
+                flux_scale,
+                heat,
+                c,
+                g,
+                context,
             )
         else
             HybridPlasmaPIC._mpi_collective_stage(comm, context, "zero-symbol capped flux") do
@@ -258,21 +302,27 @@ function _pencil_prepare_capped_conduction(model, p, B, scratch, heat::_PencilCa
     local_sum = HybridPlasmaPIC._mpi_collective_stage(comm, context, "capped heat sum") do
         sum(source; init = zeroQ)
     end
-    global_sum = _pencil_exact_scalar_sum(
-        comm, context, "capped heat mean", "capped heat reduction",
-    ) do
-        local_sum
-    end
+    global_sum =
+        _pencil_exact_scalar_sum(comm, context, "capped heat mean", "capped heat reduction") do
+            local_sum
+        end
     mean = global_sum / g.count
     entropy = HybridPlasmaPIC._mpi_collective_stage(comm, context, "capped heat entropy") do
         sum(I -> (source[I] - mean) / quotient[I], eachindex(quotient); init = zeroQ)
     end
     total_entropy = _pencil_exact_scalar_sum(
-        comm, context, "capped entropy preparation", "capped entropy reduction",
+        comm,
+        context,
+        "capped entropy preparation",
+        "capped entropy reduction",
     ) do
         entropy
     end
-    return HybridPlasmaPIC._mpi_collective_stage(comm, context, "capped thermal source admission") do
+    return HybridPlasmaPIC._mpi_collective_stage(
+        comm,
+        context,
+        "capped thermal source admission",
+    ) do
         total_entropy >= 0 ||
             throw(ArgumentError("projected distributed heat source decreases entropy"))
         (
@@ -293,8 +343,9 @@ function _pencil_validate_capped_endpoint(model, stored, context)
     local_domain = HybridPlasmaPIC._mpi_collective_stage(comm, context, "capped endpoint") do
         domain = UInt8(0)
         for pressure in stored
-            isfinite(pressure) && pressure >= 0 ||
-                throw(ArgumentError("distributed capped pressure must be finite and nonnegative"))
+            isfinite(pressure) && pressure >= 0 || throw(
+                ArgumentError("distributed capped pressure must be finite and nonnegative"),
+            )
             domain |= iszero(pressure) ? 0x01 : 0x02
         end
         domain

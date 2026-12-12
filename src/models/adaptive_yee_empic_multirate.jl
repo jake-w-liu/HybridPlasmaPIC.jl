@@ -3,8 +3,10 @@ _aep_multirate_configuration(sourced, boundary, ::Nothing, cap) = nothing
 function _aep_multirate_configuration(sourced, boundary, dt::Real, cap)
     boundary in (:reject, :specular, :restitution, :thermal, :mixed) &&
         sourced._material === nothing || throw(
-            ArgumentError("adaptive EMPIC multirate needs :reject or closed reflecting boundaries and zero conductivity"),
-        )
+        ArgumentError(
+            "adaptive EMPIC multirate needs :reject or closed reflecting boundaries and zero conductivity",
+        ),
+    )
     limit = _require_positive_intlike("adaptive EMPIC max_multirate_substeps", cap)
     levels, duration, fast, count = _amr_maxwell_schedule(sourced._field, dt, limit)
     z = zero(_CompositeQ)
@@ -22,7 +24,8 @@ _aep_multirate_reset!(::Nothing, initial) = nothing
 
 function _aep_multirate_reset!(mode::_AdaptiveYeeMultirate, initial)
     z = zero(_CompositeQ)
-    mode.initial_energy, mode.splitting_work, mode.rounding_work, mode.current_work = initial, z, z, z
+    mode.initial_energy, mode.splitting_work, mode.rounding_work, mode.current_work =
+        initial, z, z, z
     mode.latest = nothing
     mode.remesh = nothing
     return nothing
@@ -35,8 +38,8 @@ _aep_multirate_layout(mode) = Tuple((band.level, band.subdivisions) for band in 
 
 function _aep_multirate_macros(mode, step, last_dt, latest)
     count, remainder = divrem(step, mode.substeps)
-    completed = iszero(count) ? latest === nothing :
-                latest !== nothing && isequal(last_dt, mode.fast_dt)
+    completed =
+        iszero(count) ? latest === nothing : latest !== nothing && isequal(last_dt, mode.fast_dt)
     iszero(remainder) && completed ||
         throw(ArgumentError("adaptive EMPIC clock is outside a completed multirate macro boundary"))
     return count
@@ -54,8 +57,9 @@ function _aep_multirate_boundary(model)
         throw(ArgumentError("adaptive EMPIC multirate particles and nodal charge differ"))
     e, b = _amv_fields(field, field.electric, field.magnetic)
     energy = _amr_maxwell_energy(field, e, b)
-    energy == mode.initial_energy + mode.splitting_work + mode.rounding_work - mode.current_work +
-              model._mesh_work ||
+    energy ==
+    mode.initial_energy + mode.splitting_work + mode.rounding_work - mode.current_work +
+    model._mesh_work ||
         throw(ArgumentError("adaptive EMPIC multirate opening field energy changed; call init!"))
     clock = if mode.remesh === nothing
         (time = field.time, step = count, finest_step = field.step)
@@ -66,7 +70,16 @@ function _aep_multirate_boundary(model)
 end
 
 function _aep_multirate_interval!(
-    field, mode, displacement, flux, scratch, e, impulse, k, h, durations,
+    field,
+    mode,
+    displacement,
+    flux,
+    scratch,
+    e,
+    impulse,
+    k,
+    h,
+    durations,
 )
     half = all(iszero, impulse) ? nothing : map(q -> q / 2, impulse)
     work = zero(_CompositeQ)
@@ -99,7 +112,11 @@ function _aep_multirate_interval!(
 end
 
 function _aep_multirate_wall_interval(
-    model::AdaptiveYeeEMPIC{T}, events, particles, step, dt,
+    model::AdaptiveYeeEMPIC{T},
+    events,
+    particles,
+    step,
+    dt,
 ) where {T}
     _aep_validate_wall_events(model, events, particles, step, dt)
     if _aep_multirate_diffuse_wall(model)
@@ -114,8 +131,9 @@ _aep_multirate_diffuse_wall(model) = _aep_thermal(model) || _aep_mixed(model)
 
 function _aep_multirate_diffuse_wall_work(model, events, particles)
     mixed = _aep_mixed(model)
-    ledger = mixed ? _aep_mixed_wall_ledger(model, (events,), particles) :
-             _aep_thermal_ledger(model, events, particles)
+    ledger =
+        mixed ? _aep_mixed_wall_ledger(model, (events,), particles) :
+        _aep_thermal_ledger(model, events, particles)
     z = zero(_CompositeQ)
     zero_faces = ntuple(_ -> (z, z), 3)
     heat = ledger.wall_heat_by_face
@@ -195,7 +213,16 @@ function _aep_multirate_diffuse_wall_totals(intervals)
 end
 
 function _aep_multirate_candidate(
-    model::AdaptiveYeeEMPIC{T}, owned, first, alternate, events, e, b, charge, opening_step, energy,
+    model::AdaptiveYeeEMPIC{T},
+    owned,
+    first,
+    alternate,
+    events,
+    e,
+    b,
+    charge,
+    opening_step,
+    energy,
 ) where {T}
     sourced, mode = model._sourced, model._multirate
     field = sourced._field
@@ -220,12 +247,32 @@ function _aep_multirate_candidate(
     final_energy = stored_energy = z
     for k = 1:mode.substeps
         current, _, _ = _aep_begin_particles!(
-            model, particles, destination, events, e, flux, mode.fast_dt, h, factors,
-            opening_step + k, nothing, (), nothing,
+            model,
+            particles,
+            destination,
+            events,
+            e,
+            flux,
+            mode.fast_dt,
+            h,
+            factors,
+            opening_step + k,
+            nothing,
+            (),
+            nothing,
         )
         after, impulse = _ams_transition(sourced, charge, current)
         next_e, work = _aep_multirate_interval!(
-            field, mode, displacement, flux, scratch, e, impulse, k, h, durations,
+            field,
+            mode,
+            displacement,
+            flux,
+            scratch,
+            e,
+            impulse,
+            k,
+            h,
+            durations,
         )
         _ams_verify_gauss(field, e, next_e, charge, after)
         adaptive_yee_divergence(field.topology, flux) == divergence ||
@@ -240,12 +287,23 @@ function _aep_multirate_candidate(
             (next_e, flux)
         end
         delta = _aep_finish_particles!(
-            model, particles, destination, gather_e, gather_b, h / 2, factors, nothing,
+            model,
+            particles,
+            destination,
+            gather_e,
+            gather_b,
+            h / 2,
+            factors,
+            nothing,
         )
         intervals[k] = (; current_work = work, kinetic_change = delta)
         if wall_intervals !== nothing
             wall_intervals[k] = _aep_multirate_wall_interval(
-                model, events, destination, opening_step + k, mode.fast_dt,
+                model,
+                events,
+                destination,
+                opening_step + k,
+                mode.fast_dt,
             )
         end
         current_work += work
@@ -261,7 +319,10 @@ function _aep_multirate_candidate(
             throw(ArgumentError("adaptive EMPIC multirate macro wall contact count exceeds Int"))
     end
     field_work = _AdaptiveMaxwellMultirateWork((
-        energy, final_energy, stored_energy, final_energy - energy + current_work,
+        energy,
+        final_energy,
+        stored_energy,
+        final_energy - energy + current_work,
         stored_energy - final_energy,
     ))
     return (;
@@ -280,8 +341,9 @@ end
 
 function _aep_multirate_step!(model::AdaptiveYeeEMPIC{T}, dt, count, emissions) where {T}
     mode, field = model._multirate, model._sourced._field
-    count == 1 && emissions === nothing ||
-        throw(ArgumentError("adaptive EMPIC multirate owns its inner intervals and rejects emissions"))
+    count == 1 && emissions === nothing || throw(
+        ArgumentError("adaptive EMPIC multirate owns its inner intervals and rejects emissions"),
+    )
     duration = _amv_duration(field, dt)
     opening = _aep_multirate_boundary(model)
     iszero(duration) && return model
@@ -296,23 +358,35 @@ function _aep_multirate_step!(model::AdaptiveYeeEMPIC{T}, dt, count, emissions) 
     alternate = model._subcycle_stage
     alternate === nothing && (alternate = _aep_copy(owned, T))
     result = _aep_multirate_candidate(
-        model, owned, first, alternate, model._candidate_wall_events,
-        opening.e, opening.b, opening.charge, opening.clock.finest_step, opening.energy,
+        model,
+        owned,
+        first,
+        alternate,
+        model._candidate_wall_events,
+        opening.e,
+        opening.b,
+        opening.charge,
+        opening.clock.finest_step,
+        opening.energy,
     )
     work = result.work
     ledger = _aep_multirate_ledger(mode)
     totals = (
-        ledger.splitting + work.splitting, ledger.rounding + work.rounding,
+        ledger.splitting + work.splitting,
+        ledger.rounding + work.rounding,
         ledger.current + result.current_work,
     )
     latest = _AdaptiveYeeMultirateOpening(
-        copy(field.electric), copy(field.magnetic), owned, result.intervals, work, ledger,
+        copy(field.electric),
+        copy(field.magnetic),
+        owned,
+        result.intervals,
+        work,
+        ledger,
         result.wall_intervals,
     )
     previous = mode.latest === nothing ? nothing : mode.latest.particles
-    _amv_publish!(
-        field, result.electric, result.magnetic, time, step, mode.fast_dt, work.rounding,
-    )
+    _amv_publish!(field, result.electric, result.magnetic, time, step, mode.fast_dt, work.rounding)
     _ams_publish_charge!(model._sourced, result.charge, result.current_work)
     model._particles, model._candidate, model._subcycle_stage =
         result.particles, result.spare, previous
@@ -379,8 +453,9 @@ function _aep_multirate_diagnostics(model)
     end
     if _aep_wall_trace(model)
         intervals = latest === nothing ? nothing : latest.wall_intervals
-        wall = _aep_multirate_diffuse_wall(model) ?
-               _aep_multirate_diffuse_wall_totals(intervals) : _aep_multirate_wall_totals(intervals)
+        wall =
+            _aep_multirate_diffuse_wall(model) ? _aep_multirate_diffuse_wall_totals(intervals) :
+            _aep_multirate_wall_totals(intervals)
         corrected = defect - wall.wall_work - wall.wall_velocity_roundoff_work
         diagnostic = merge(
             diagnostic,
@@ -388,7 +463,9 @@ function _aep_multirate_diagnostics(model)
             (
                 last_wall_intervals = deepcopy(intervals),
                 particle_work_defect_after_wall = corrected,
-                last_total_energy_defect_after_wall = corrected + last_split + field.last_roundoff_work,
+                last_total_energy_defect_after_wall = corrected +
+                                                      last_split +
+                                                      field.last_roundoff_work,
             ),
         )
     end
@@ -405,10 +482,18 @@ end
 function _aep_multirate_transfer(model, mesh, fields, clock)
     mode = model._multirate
     staged = _aep_transfer_state(
-        model.coupling, model._sourced, fields, model._particles, nothing,
-        model.background_density, _aep_resident_wall_trace(model), mesh; retime = clock,
+        model.coupling,
+        model._sourced,
+        fields,
+        model._particles,
+        nothing,
+        model.background_density,
+        _aep_resident_wall_trace(model),
+        mesh;
+        retime = clock,
     )
-    next = _aep_multirate_configuration(staged.sourced, model.particle_boundary, mode.dt, mode.limit)
+    next =
+        _aep_multirate_configuration(staged.sourced, model.particle_boundary, mode.dt, mode.limit)
     _amr_maxwell_segment_clock(clock, next.fast_dt, next.substeps, 1)
     next.initial_energy = mode.initial_energy
     next.splitting_work, next.rounding_work, next.current_work =
@@ -443,11 +528,13 @@ function _aep_multirate_regrid!(model, mesh, fields)
     mode, field = model._multirate, model._sourced._field
     _camr_validate(mesh)
     count = _aep_multirate_macros(mode, field.step, field.last_dt, mode.latest)
-    clock = _amr_maxwell_segment_clock(_aep_multirate_base(mode), mode.fast_dt, mode.substeps, count)
+    clock =
+        _amr_maxwell_segment_clock(_aep_multirate_base(mode), mode.fast_dt, mode.substeps, count)
     candidate = _aep_multirate_transfer(model, mesh, fields, clock)
     entry = candidate.entry
     previous = mode.remesh
-    origin = previous === nothing ? _amr_maxwell_origin(field, model.coupling.mesh) : previous.origin
+    origin =
+        previous === nothing ? _amr_maxwell_origin(field, model.coupling.mesh) : previous.origin
     entries = previous === nothing ? [entry] : [previous.entries; entry]
     if previous === nothing || count > 0
         start, opening = length(entries), _aep_multirate_local_snapshot(model)

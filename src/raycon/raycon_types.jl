@@ -90,10 +90,44 @@ struct RayconProblem
 end
 
 RayconProblem(cnst, eq, amass, acharge, n0, na, nb, t0, ta, tb, freq, omega, kphi, model) =
-    RayconProblem(cnst, eq, amass, acharge, n0, na, nb, t0, ta, tb, freq, omega, kphi, model, nothing, nothing)
+    RayconProblem(
+        cnst,
+        eq,
+        amass,
+        acharge,
+        n0,
+        na,
+        nb,
+        t0,
+        ta,
+        tb,
+        freq,
+        omega,
+        kphi,
+        model,
+        nothing,
+        nothing,
+    )
 
 RayconProblem(cnst, eq, amass, acharge, n0, na, nb, t0, ta, tb, freq, omega, kphi, model, profile) =
-    RayconProblem(cnst, eq, amass, acharge, n0, na, nb, t0, ta, tb, freq, omega, kphi, model, profile, nothing)
+    RayconProblem(
+        cnst,
+        eq,
+        amass,
+        acharge,
+        n0,
+        na,
+        nb,
+        t0,
+        ta,
+        tb,
+        freq,
+        omega,
+        kphi,
+        model,
+        profile,
+        nothing,
+    )
 
 function _with_electron_profile(prob::RayconProblem, profile::_RayElectronProfile)
     return _with_flux_profiles(prob, profile, prob.ion_profile)
@@ -101,8 +135,22 @@ end
 
 function _with_flux_profiles(prob::RayconProblem, electron::_RayFluxProfile, ion)
     return RayconProblem(
-        prob.cnst, prob.eq, prob.amass, prob.acharge, prob.n0, prob.na, prob.nb, prob.t0,
-        prob.ta, prob.tb, prob.freq, prob.omega, prob.kphi, prob.model, electron, ion,
+        prob.cnst,
+        prob.eq,
+        prob.amass,
+        prob.acharge,
+        prob.n0,
+        prob.na,
+        prob.nb,
+        prob.t0,
+        prob.ta,
+        prob.tb,
+        prob.freq,
+        prob.omega,
+        prob.kphi,
+        prob.model,
+        electron,
+        ion,
     )
 end
 
@@ -160,8 +208,9 @@ function RayconProblem(;
     frequency = Float64(freq)
     omega = 2π * frequency
     toroidal = Float64(kphi)
-    isfinite(omega) && omega > 0 && isfinite(toroidal) ||
-        throw(ArgumentError("Raycon frequency and toroidal wavenumber must fit the Float64 rate domain"))
+    isfinite(omega) && omega > 0 && isfinite(toroidal) || throw(
+        ArgumentError("Raycon frequency and toroidal wavenumber must fit the Float64 rate domain"),
+    )
     return RayconProblem(cnst, eq, profiles..., frequency, omega, toroidal, model)
 end
 

@@ -31,23 +31,31 @@ function _cst_native_geometry(mesh, epsilon, max_free)
     length(mesh._meridian) == mesh.free + mesh.poloidal_cells ||
         throw(ArgumentError("CUDA solid torus mesh wall inventory differs"))
 
-    points = [map(x -> _cst_native(x, "CUDA solid torus chart vertex"), point) for point in mesh._meridian]
+    points = [
+        map(x -> _cst_native(x, "CUDA solid torus chart vertex"), point) for point in mesh._meridian
+    ]
     exact = [map(Q, p) for p in points]
     all(p -> Q(mesh.R0) + p[1] > 0, exact) && allunique(exact) ||
         throw(ArgumentError("CUDA solid torus vertex materialization degenerates its chart"))
     input = [cell.nodes for cell in mesh._elements]
     triangles, edges = _CH._tsm_import_triangles(exact, input)
-    triangles == input || throw(ArgumentError("CUDA solid torus vertex materialization changes triangle orientation"))
+    triangles == input ||
+        throw(ArgumentError("CUDA solid torus vertex materialization changes triangle orientation"))
     wall = _CH._tsm_import_wall(exact, triangles, edges)
     first_wall = findfirst(==(mesh.free + 1), wall)
-    length(wall) == mesh.poloidal_cells && first_wall !== nothing &&
+    length(wall) == mesh.poloidal_cells &&
+        first_wall !== nothing &&
         all(j -> wall[mod1(first_wall + j - 1, length(wall))] == mesh.free + j, 1:length(wall)) ||
         throw(ArgumentError("CUDA solid torus vertex materialization changes the convex wall"))
     tau = Q(Float64(2pi))
     elements = [_CH._tsm_element(exact, nodes, Q(mesh.R0), tau) for nodes in triangles]
     records = map(elements) do e
         native_gradient(g) = map(x -> _cst_native(x, "CUDA solid torus P1 gradient"), g)
-        _CSTTriangle(map(Int32, e.nodes), native_gradient(e.gradient[2]), native_gradient(e.gradient[3]))
+        _CSTTriangle(
+            map(Int32, e.nodes),
+            native_gradient(e.gradient[2]),
+            native_gradient(e.gradient[3]),
+        )
     end
 
     # Flatten the existing median-split search in preorder. Escape indices
@@ -108,11 +116,24 @@ function _cst_native_geometry(mesh, epsilon, max_free)
             gz[node] += e.volume * e.gradient[j][2] / volume
         end
     end
-    axis = [(Int32(i), _cst_native(gx[i], "CUDA solid torus axis gradient"),
-             _cst_native(gz[i], "CUDA solid torus axis gradient"))
-            for i = 2:nv if !iszero(gx[i]) || !iszero(gz[i])]
+    axis = [
+        (
+            Int32(i),
+            _cst_native(gx[i], "CUDA solid torus axis gradient"),
+            _cst_native(gz[i], "CUDA solid torus axis gradient"),
+        ) for i = 2:nv if !iszero(gx[i]) || !iszero(gz[i])
+    ]
     return (;
-        points, triangles, records, boxes, order = Int32.(search.order),
-        offsets, adjacency, axis, inverse, low, high,
+        points,
+        triangles,
+        records,
+        boxes,
+        order = Int32.(search.order),
+        offsets,
+        adjacency,
+        axis,
+        inverse,
+        low,
+        high,
     )
 end

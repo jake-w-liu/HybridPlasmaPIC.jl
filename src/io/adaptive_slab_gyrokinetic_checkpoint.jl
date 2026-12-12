@@ -1,7 +1,20 @@
 const _AGK_PAYLOAD = (
-    :integrator, :schema, :configuration, :origin, :refinements, :time, :step,
-    :species, :field, :kinetic, :initial_energy, :evolution_work, :mesh_work,
-    :latest, :previous, :remesh,
+    :integrator,
+    :schema,
+    :configuration,
+    :origin,
+    :refinements,
+    :time,
+    :step,
+    :species,
+    :field,
+    :kinetic,
+    :initial_energy,
+    :evolution_work,
+    :mesh_work,
+    :latest,
+    :previous,
+    :remesh,
 )
 const _AGK_SPECIES_STATE = (:X, :vpar, :q, :m, :mu, :weight, :id, :tag)
 
@@ -9,8 +22,14 @@ function _agk_checkpoint(st)
     _agk_ready(st, st.owners)
     species = [
         (;
-            X = map(copy, u.X), vpar = copy(u.vpar), q = p.charge, m = p.mass,
-            mu = copy(p.mu), weight = copy(p.weight), id = copy(p.id), tag = copy(p.tag),
+            X = map(copy, u.X),
+            vpar = copy(u.vpar),
+            q = p.charge,
+            m = p.mass,
+            mu = copy(p.mu),
+            weight = copy(p.weight),
+            id = copy(p.id),
+            tag = copy(p.tag),
         ) for (p, u) in zip(st.fixed, st.phase)
     ]
     return (;
@@ -28,7 +47,8 @@ function _agk_checkpoint(st)
         evolution_work = st.evolution_work,
         mesh_work = st.mesh_work,
         latest = deepcopy(st.latest),
-        previous = st.latest === nothing ? nothing : _agk_copy_phase(eltype(st.field.phi), st.previous),
+        previous = st.latest === nothing ? nothing :
+                   _agk_copy_phase(eltype(st.field.phi), st.previous),
         remesh = deepcopy(st.remesh),
     )
 end
@@ -44,12 +64,14 @@ function _agk_checkpoint_motion!(arrays, phase, cfg, ::Type{T}) where {T}
         throw(ArgumentError("adaptive gyrokinetic checkpoint population layout differs"))
     for (p, n) in zip(phase, cfg.counts)
         p isa Union{NamedTuple,_SlabGyroStage{T}} &&
-            p.X isa NTuple{3,Vector{T}} && p.vpar isa Vector{T} &&
+            p.X isa NTuple{3,Vector{T}} &&
+            p.vpar isa Vector{T} &&
             all(a -> length(a) == n && all(isfinite, a), (p.X..., p.vpar)) ||
             throw(ArgumentError("adaptive gyrokinetic checkpoint phase has invalid vectors"))
         for d = 1:3
-            all(x -> 0 <= x < cfg.L[d], p.X[d]) ||
-                throw(ArgumentError("adaptive gyrokinetic checkpoint position is outside its chart"))
+            all(x -> 0 <= x < cfg.L[d], p.X[d]) || throw(
+                ArgumentError("adaptive gyrokinetic checkpoint position is outside its chart"),
+            )
         end
         append!(arrays, (p.X..., p.vpar))
     end
@@ -59,19 +81,30 @@ end
 function _agk_validate_solved_state(saved, st::AdaptiveSlabGyrokineticPIC{T}) where {T}
     cfg = st.configuration
     _agk_checkpoint_keys(saved, _AGK_PAYLOAD)
-    saved.integrator === :adaptive_slab_gyrokinetic_pic && saved.schema === 1 &&
-        isequal(saved.configuration, cfg) && isequal(saved.origin, st.origin) &&
-        saved.refinements isa Tuple ||
-        throw(ArgumentError("adaptive gyrokinetic checkpoint family, geometry or fixed policy differs"))
-    saved.step isa Int && saved.step >= 0 && saved.time isa T &&
+    saved.integrator === :adaptive_slab_gyrokinetic_pic &&
+        saved.schema === 1 &&
+        isequal(saved.configuration, cfg) &&
+        isequal(saved.origin, st.origin) &&
+        saved.refinements isa Tuple || throw(
+        ArgumentError("adaptive gyrokinetic checkpoint family, geometry or fixed policy differs"),
+    )
+    saved.step isa Int &&
+        saved.step >= 0 &&
+        saved.time isa T &&
         isequal(saved.time, _fixed_step_replayed_time(cfg.dt, saved.step)) ||
         throw(ArgumentError("adaptive gyrokinetic checkpoint clock differs"))
     _agk_checkpoint_keys(saved.field, (:phi, :source, :report, :energy))
-    saved.field.phi isa Vector{T} && all(isfinite, saved.field.phi) &&
-        saved.field.source isa Vector{_AGKQ} && all(_sce_q_finite, saved.field.source) &&
-        saved.field.energy isa _AGKFieldEnergy && saved.kinetic isa _AGKKinetic &&
+    saved.field.phi isa Vector{T} &&
+        all(isfinite, saved.field.phi) &&
+        saved.field.source isa Vector{_AGKQ} &&
+        all(_sce_q_finite, saved.field.source) &&
+        saved.field.energy isa _AGKFieldEnergy &&
+        saved.kinetic isa _AGKKinetic &&
         all(_sce_q_finite, (saved.field.energy..., saved.kinetic...)) &&
-        all(x -> x isa _AGKQ && _sce_q_finite(x), (saved.initial_energy, saved.evolution_work, saved.mesh_work)) &&
+        all(
+            x -> x isa _AGKQ && _sce_q_finite(x),
+            (saved.initial_energy, saved.evolution_work, saved.mesh_work),
+        ) &&
         saved.initial_energy >= 0 &&
         saved.field.energy.field + _agk_kinetic_total(saved.kinetic) ==
         saved.initial_energy + saved.evolution_work + saved.mesh_work ||
@@ -81,18 +114,23 @@ function _agk_validate_solved_state(saved, st::AdaptiveSlabGyrokineticPIC{T}) wh
     for (incoming, p) in zip(saved.species, st.fixed)
         _agk_checkpoint_keys(incoming, _AGK_SPECIES_STATE)
         isequal((incoming.q, incoming.m), (p.charge, p.mass)) &&
-            incoming.mu isa Vector{T} && incoming.weight isa Vector{T} &&
-            incoming.id isa Vector{UInt64} && incoming.tag isa Vector{UInt32} &&
-            isequal((incoming.mu, incoming.weight, incoming.id, incoming.tag), (p.mu, p.weight, p.id, p.tag)) ||
-            throw(ArgumentError("adaptive gyrokinetic checkpoint fixed marker data differs"))
+            incoming.mu isa Vector{T} &&
+            incoming.weight isa Vector{T} &&
+            incoming.id isa Vector{UInt64} &&
+            incoming.tag isa Vector{UInt32} &&
+            isequal(
+                (incoming.mu, incoming.weight, incoming.id, incoming.tag),
+                (p.mu, p.weight, p.id, p.tag),
+            ) || throw(ArgumentError("adaptive gyrokinetic checkpoint fixed marker data differs"))
         append!(arrays, (incoming.mu, incoming.weight, incoming.id, incoming.tag))
     end
     if saved.latest === nothing
         saved.previous === nothing ||
             throw(ArgumentError("adaptive gyrokinetic checkpoint has an unbound opening phase"))
     else
-        saved.latest isa _AGKWork && saved.previous isa Vector{_SlabGyroStage{T}} ||
-            throw(ArgumentError("adaptive gyrokinetic checkpoint step witness has the wrong layout"))
+        saved.latest isa _AGKWork && saved.previous isa Vector{_SlabGyroStage{T}} || throw(
+            ArgumentError("adaptive gyrokinetic checkpoint step witness has the wrong layout"),
+        )
         _agk_checkpoint_motion!(arrays, saved.previous, cfg, T)
     end
     if saved.remesh !== nothing
@@ -104,7 +142,8 @@ function _agk_validate_solved_state(saved, st::AdaptiveSlabGyrokineticPIC{T}) wh
     return nothing
 end
 
-_validate_checkpoint_state(saved, st::AdaptiveSlabGyrokineticPIC) = _agk_validate_solved_state(saved, st)
+_validate_checkpoint_state(saved, st::AdaptiveSlabGyrokineticPIC) =
+    _agk_validate_solved_state(saved, st)
 
 function _agk_replay_mesh(cfg, refinements)
     mesh = CartesianAMRHierarchy(cfg.nbase, cfg.L, refinements; periodic = true)
@@ -128,8 +167,15 @@ function _agk_replay_selection(st, plan, field, saved, target)
     saved === nothing && return nothing
     cfg = st.configuration
     proposal, actual = _agk_adapt_proposal(
-        plan, field, cfg.inventory, cfg.volume, saved.refine_threshold, saved.coarsen_threshold,
-        saved.max_level, saved.buffer, saved.max_leaves,
+        plan,
+        field,
+        cfg.inventory,
+        cfg.volume,
+        saved.refine_threshold,
+        saved.coarsen_threshold,
+        saved.max_level,
+        saved.buffer,
+        saved.max_leaves,
     )
     isequal(actual, saved) && isequal(proposal.refinements, target.refinements) ||
         throw(ArgumentError("adaptive gyrokinetic checkpoint density selection did not replay"))
@@ -150,13 +196,14 @@ function _agk_replay_mesh_calendar(st, saved)
     old_mesh = mesh
     for entry in remesh.entries
         0 <= entry.step <= saved.step &&
-            isequal(entry.time, _fixed_step_replayed_time(cfg.dt, entry.step)) ||
-            throw(ArgumentError("adaptive gyrokinetic remesh clock is outside the accepted history"))
+            isequal(entry.time, _fixed_step_replayed_time(cfg.dt, entry.step)) || throw(
+            ArgumentError("adaptive gyrokinetic remesh clock is outside the accepted history"),
+        )
         if previous !== nothing
-            entry.step >= previous.step &&
-                (entry.step != previous.step ||
-                 entry.work.opening_field_energy == previous.work.closing_field_energy) ||
-                throw(ArgumentError("adaptive gyrokinetic adjacent remesh work or clocks differ"))
+            entry.step >= previous.step && (
+                entry.step != previous.step ||
+                entry.work.opening_field_energy == previous.work.closing_field_energy
+            ) || throw(ArgumentError("adaptive gyrokinetic adjacent remesh work or clocks differ"))
         end
         _agk_validate_transfer(entry)
         old_mesh, mesh = mesh, _agk_replay_mesh(cfg, entry.refinements)
@@ -166,10 +213,19 @@ function _agk_replay_mesh_calendar(st, saved)
         if selection !== nothing
             all(_sce_q_finite, (selection.refine_threshold, selection.coarsen_threshold)) &&
                 0 <= selection.coarsen_threshold < selection.refine_threshold &&
-                selection.max_level >= max(maximum(first, old_mesh.addresses), maximum(first, mesh.addresses)) &&
+                selection.max_level >=
+                max(maximum(first, old_mesh.addresses), maximum(first, mesh.addresses)) &&
                 selection.max_leaves >= length(mesh.addresses) &&
-                min(selection.buffer, selection.refine_tags, selection.coarsened, selection.balance_refined) >= 0 ||
-                throw(ArgumentError("adaptive gyrokinetic remesh selection violates its recorded controls"))
+                min(
+                    selection.buffer,
+                    selection.refine_tags,
+                    selection.coarsened,
+                    selection.balance_refined,
+                ) >= 0 || throw(
+                ArgumentError(
+                    "adaptive gyrokinetic remesh selection violates its recorded controls",
+                ),
+            )
         end
         previous = entry
         total += entry.work.mesh_work
@@ -193,19 +249,26 @@ function _agk_restore!(st::AdaptiveSlabGyrokineticPIC{T}, saved) where {T}
     current = _agk_copy_phase(T, saved.species)
     segment_energy = remesh_energy === nothing ? saved.initial_energy : remesh_energy
     if saved.step == segment_step
-        saved.latest === nothing ||
-            throw(ArgumentError("adaptive gyrokinetic checkpoint has a step report at a segment boundary"))
+        saved.latest === nothing || throw(
+            ArgumentError(
+                "adaptive gyrokinetic checkpoint has a step report at a segment boundary",
+            ),
+        )
         if saved.remesh !== nothing
-            _agk_same_phase(current, saved.remesh.opening) ||
-                throw(ArgumentError("adaptive gyrokinetic remesh must retain marker coordinates and velocities"))
+            _agk_same_phase(current, saved.remesh.opening) || throw(
+                ArgumentError(
+                    "adaptive gyrokinetic remesh must retain marker coordinates and velocities",
+                ),
+            )
         end
         field, _ = _agk_field(st, plan, current)
         kinetic = _agk_kinetic(st, current)
         _agk_energy(field, kinetic) == segment_energy ||
             throw(ArgumentError("adaptive gyrokinetic segment opening energy differs"))
         if iszero(saved.step)
-            iszero(saved.evolution_work) ||
-                throw(ArgumentError("adaptive gyrokinetic initial state cannot carry evolution work"))
+            iszero(saved.evolution_work) || throw(
+                ArgumentError("adaptive gyrokinetic initial state cannot carry evolution work"),
+            )
         end
         previous = _agk_copy_phase(T, current)
     else
@@ -213,22 +276,29 @@ function _agk_restore!(st::AdaptiveSlabGyrokineticPIC{T}, saved) where {T}
             throw(ArgumentError("adaptive gyrokinetic checkpoint lacks its latest accepted step"))
         previous = _agk_copy_phase(T, saved.previous)
         field, kinetic, work = _agk_propose!(st, plan, previous, st.candidate)
-        _agk_same_phase(st.candidate, current) && isequal(work, saved.latest) ||
-            throw(ArgumentError("adaptive gyrokinetic latest RK4 trajectory or work did not replay"))
+        _agk_same_phase(st.candidate, current) && isequal(work, saved.latest) || throw(
+            ArgumentError("adaptive gyrokinetic latest RK4 trajectory or work did not replay"),
+        )
         if saved.step == segment_step + 1
             work.opening_energy == segment_energy &&
                 (saved.remesh === nothing || _agk_same_phase(previous, saved.remesh.opening)) ||
-                throw(ArgumentError("adaptive gyrokinetic first macro does not start at the transferred phase"))
+                throw(
+                    ArgumentError(
+                        "adaptive gyrokinetic first macro does not start at the transferred phase",
+                    ),
+                )
         end
     end
-    isequal(_agk_field_record(field), saved.field) && isequal(kinetic, saved.kinetic) ||
-        throw(ArgumentError("adaptive gyrokinetic endpoint potential, charge or energy did not replay"))
+    isequal(_agk_field_record(field), saved.field) && isequal(kinetic, saved.kinetic) || throw(
+        ArgumentError("adaptive gyrokinetic endpoint potential, charge or energy did not replay"),
+    )
     remesh = deepcopy(saved.remesh)
     _sg_copy!(st.owners, current)
     st.plan, st.field, st.kinetic = plan, field, kinetic
     st.phase, st.previous = current, previous
     st.time, st.step, st.latest, st.remesh = saved.time, saved.step, saved.latest, remesh
-    st.initial_energy, st.evolution_work, st.mesh_work = saved.initial_energy, saved.evolution_work, saved.mesh_work
+    st.initial_energy, st.evolution_work, st.mesh_work =
+        saved.initial_energy, saved.evolution_work, saved.mesh_work
     return st
 end
 
@@ -246,8 +316,10 @@ function load_checkpoint!(st::AdaptiveSlabGyrokineticPIC, path::AbstractString)
 end
 
 function archive_run(
-    path::AbstractString, st::AdaptiveSlabGyrokineticPIC;
-    normalization::AbstractString = "coherent SI-form", kwargs...,
+    path::AbstractString,
+    st::AdaptiveSlabGyrokineticPIC;
+    normalization::AbstractString = "coherent SI-form",
+    kwargs...,
 )
     return _agk_operation(st) do
         return _archive_run(path, st, _agk_checkpoint(st); normalization, kwargs...)

@@ -12,17 +12,33 @@ function _amr_maxwell_range!(st, displacement, flux, first, last)
     z = zero(_CompositeQ)
     scratch = partition === nothing ? (fill(z, length(flux)), fill(z, 3), fill(z, 3)) : nothing
     fast = _exact_rational(st._fast_dt)
-    for k in first:last
+    for k = first:last
         for band in levels
             stride = st._substeps ÷ band.subdivisions
             iszero(rem(k - 1, stride)) || continue
-            _amr_maxwell_kick!(field, displacement, flux, band, scratch, fast * stride / 2, partition)
+            _amr_maxwell_kick!(
+                field,
+                displacement,
+                flux,
+                band,
+                scratch,
+                fast * stride / 2,
+                partition,
+            )
         end
         _amr_maxwell_drift!(field, displacement, flux, fast, partition)
         for band in Iterators.reverse(levels)
             stride = st._substeps ÷ band.subdivisions
             iszero(rem(k, stride)) || continue
-            _amr_maxwell_kick!(field, displacement, flux, band, scratch, fast * stride / 2, partition)
+            _amr_maxwell_kick!(
+                field,
+                displacement,
+                flux,
+                band,
+                scratch,
+                fast * stride / 2,
+                partition,
+            )
         end
     end
     return nothing
@@ -48,20 +64,23 @@ function _amr_maxwell_partial!(st, intervals, current)
         displacement, flux = copy(opening), copy(b)
         opening_work = zero(_CompositeQ)
         source_work = st._source === nothing ? zero(_CompositeQ) : st._source.total_work
-        _amr_maxwell_energy(field, e, b) == _amr_maxwell_energy_ledger(st) - source_work ||
-            throw(ArgumentError("adaptive Maxwell pending macro has an incompatible opening energy"))
+        _amr_maxwell_energy(field, e, b) == _amr_maxwell_energy_ledger(st) - source_work || throw(
+            ArgumentError("adaptive Maxwell pending macro has an incompatible opening energy"),
+        )
     else
         current === nothing ||
             throw(ArgumentError("a pending Maxwell macro already owns its current transition"))
         isequal(e, pending.opening_e) && isequal(b, pending.opening_b) ||
             throw(ArgumentError("synchronized Maxwell cochains changed during a pending macro"))
         transition = pending.transition
-        transition === nothing || isequal(st._source.charge, transition.opening) ||
+        transition === nothing ||
+            isequal(st._source.charge, transition.opening) ||
             throw(ArgumentError("prescribed charge changed during a pending Maxwell macro"))
         displacement, flux = copy(pending.displacement), copy(pending.flux)
         opening_work = pending.opening_work
     end
-    half = transition === nothing || transition.impulse === nothing ? nothing : transition.impulse / 2
+    half =
+        transition === nothing || transition.impulse === nothing ? nothing : transition.impulse / 2
     if pending === nothing && half !== nothing
         _, opening_work = _amr_maxwell_current_kick!(field, displacement, e, half, partition)
     end
@@ -71,7 +90,16 @@ function _amr_maxwell_partial!(st, intervals, current)
         return st
     end
     candidate = _amr_maxwell_finish(
-        field, e, b, opening, displacement, flux, transition, opening_work, half, partition,
+        field,
+        e,
+        b,
+        opening,
+        displacement,
+        flux,
+        transition,
+        opening_work,
+        half,
+        partition,
     )
     _amr_maxwell_commit!(st, candidate, transition, time, next)
     st._pending = nothing
@@ -87,7 +115,8 @@ the synchronized fields, charge and work remain at the opening phase. Raw
 and archived checkpoints also retain the exact pending cochains and cursor.
 """
 function advance_maxwell_subcycles!(
-    st::AdaptiveMaxwellMultirate, intervals::Integer = 1,
+    st::AdaptiveMaxwellMultirate,
+    intervals::Integer = 1,
     current::Union{Nothing,AdaptiveYeeCurrent} = nothing,
 )
     _amr_maxwell_acquire(st)

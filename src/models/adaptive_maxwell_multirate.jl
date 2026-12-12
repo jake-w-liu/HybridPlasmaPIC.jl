@@ -20,8 +20,7 @@ struct _AdaptiveMaxwellMultirateStep{T}
     work::_AdaptiveMaxwellMultirateWork
 end
 
-const _AdaptiveMaxwellMacroClock{T} =
-    NamedTuple{(:time, :step, :finest_step),Tuple{T,Int,Int}}
+const _AdaptiveMaxwellMacroClock{T} = NamedTuple{(:time, :step, :finest_step),Tuple{T,Int,Int}}
 
 const _AdaptiveMaxwellRemeshWork = @NamedTuple{
     before::_CompositeQ,
@@ -205,8 +204,21 @@ function AdaptiveMaxwellMultirate(
         _amrp_partition(field, partitions, leaf_costs)
     end
     return AdaptiveMaxwellMultirate(
-        field, levels, h, fast, substeps, limit, source, z, z, z, nothing, nothing,
-        partition, nothing, Threads.Atomic{Bool}(false),
+        field,
+        levels,
+        h,
+        fast,
+        substeps,
+        limit,
+        source,
+        z,
+        z,
+        z,
+        nothing,
+        nothing,
+        partition,
+        nothing,
+        Threads.Atomic{Bool}(false),
     )
 end
 
@@ -241,7 +253,17 @@ function _amr_maxwell_drift!(field, displacement, b, h, partition = nothing)
     return nothing
 end
 
-function _amr_maxwell_split!(field, levels, level, displacement, b, scratch, h, repeats, partition = nothing)
+function _amr_maxwell_split!(
+    field,
+    levels,
+    level,
+    displacement,
+    b,
+    scratch,
+    h,
+    repeats,
+    partition = nothing,
+)
     band = levels[level]
     half = h / 2
     _amr_maxwell_kick!(field, displacement, b, band, scratch, half, partition)
@@ -251,11 +273,27 @@ function _amr_maxwell_split!(field, levels, level, displacement, b, scratch, h, 
         else
             faster = levels[level+1].subdivisions ÷ band.subdivisions
             _amr_maxwell_split!(
-                field, levels, level + 1, displacement, b, scratch, h / faster, faster, partition,
+                field,
+                levels,
+                level + 1,
+                displacement,
+                b,
+                scratch,
+                h / faster,
+                faster,
+                partition,
             )
         end
         # Adjacent half kicks share the same magnetic cochain and combine exactly.
-        _amr_maxwell_kick!(field, displacement, b, band, scratch, interval == repeats ? half : h, partition)
+        _amr_maxwell_kick!(
+            field,
+            displacement,
+            b,
+            band,
+            scratch,
+            interval == repeats ? half : h,
+            partition,
+        )
     end
     return nothing
 end
@@ -268,7 +306,13 @@ function _amr_maxwell_energy(field, e, b)
     return electric + _amr_maxwell_magnetic_energy(field, b)
 end
 
-function _amr_maxwell_current_kick!(field, displacement, electric, half_impulse, partition = nothing)
+function _amr_maxwell_current_kick!(
+    field,
+    displacement,
+    electric,
+    half_impulse,
+    partition = nothing,
+)
     hodge = field._hodge
     before = _ayh_dot(electric, displacement) / 2
     if partition === nothing
@@ -287,8 +331,10 @@ function _amr_maxwell_current_kick!(field, displacement, electric, half_impulse,
     return closing, work
 end
 
-_amr_maxwell_inverse(hodge, values, ::Nothing) = _ayh_inverse(hodge.electric, hodge.free_edges, values)
-_amr_maxwell_inverse(hodge, values, partition::_AdaptiveMaxwellPartition) = _amrp_inverse(partition, hodge, values)
+_amr_maxwell_inverse(hodge, values, ::Nothing) =
+    _ayh_inverse(hodge.electric, hodge.free_edges, values)
+_amr_maxwell_inverse(hodge, values, partition::_AdaptiveMaxwellPartition) =
+    _amrp_inverse(partition, hodge, values)
 
 _amr_maxwell_displacement(field, electric, ::Nothing) = _ayh_apply(field._hodge.electric, electric)
 _amr_maxwell_displacement(field, electric, partition::_AdaptiveMaxwellPartition) =
@@ -308,7 +354,13 @@ _amr_maxwell_candidate(st::AdaptiveMaxwellMultirate, e, b, source = nothing) =
     _amr_maxwell_candidate(st._field, st._levels, st.dt, e, b, source; partition = st._partition)
 
 function _amr_maxwell_candidate(
-    field::AdaptiveMaxwellVacuum{T}, levels, dt, e, b, source = nothing; partition = nothing,
+    field::AdaptiveMaxwellVacuum{T},
+    levels,
+    dt,
+    e,
+    b,
+    source = nothing;
+    partition = nothing,
 ) where {T}
     opening_displacement = _amr_maxwell_displacement(field, e, partition)
     displacement, flux = copy(opening_displacement), copy(b)
@@ -322,19 +374,37 @@ function _amr_maxwell_candidate(
     end
     _amr_maxwell_split!(field, levels, 1, displacement, flux, scratch, duration, 1, partition)
     return _amr_maxwell_finish(
-        field, e, b, opening_displacement, displacement, flux, source, source_work, half_impulse, partition,
+        field,
+        e,
+        b,
+        opening_displacement,
+        displacement,
+        flux,
+        source,
+        source_work,
+        half_impulse,
+        partition,
     )
 end
 
 function _amr_maxwell_finish(
-    field::AdaptiveMaxwellVacuum{T}, e, b, opening_displacement, displacement, flux,
-    source, source_work, half_impulse, partition,
+    field::AdaptiveMaxwellVacuum{T},
+    e,
+    b,
+    opening_displacement,
+    displacement,
+    flux,
+    source,
+    source_work,
+    half_impulse,
+    partition,
 ) where {T}
     topology, hodge = field.topology, field._hodge
     z = zero(_CompositeQ)
     field_e = _amr_maxwell_inverse(hodge, displacement, partition)
     if half_impulse !== nothing
-        field_e, closing_work = _amr_maxwell_current_kick!(field, displacement, field_e, half_impulse, partition)
+        field_e, closing_work =
+            _amr_maxwell_current_kick!(field, displacement, field_e, half_impulse, partition)
         source_work += closing_work
     end
     _amv_pec(hodge, field_e, flux)
@@ -349,7 +419,8 @@ function _amr_maxwell_finish(
 
     electric, magnetic = _amv_materialize(T, field_e), _amv_materialize(T, flux)
     stored_e, stored_b = _amv_fields(field, electric, magnetic)
-    initial = _ayh_dot(e, opening_displacement) / 2 + _amr_maxwell_magnetic_energy(field, b, partition)
+    initial =
+        _ayh_dot(e, opening_displacement) / 2 + _amr_maxwell_magnetic_energy(field, b, partition)
     exact_electric = _ayh_dot(field_e, closing_displacement) / 2
     exact_final = exact_electric + _amr_maxwell_magnetic_energy(field, flux, partition)
     stored_final = if partition === nothing
@@ -359,7 +430,10 @@ function _amr_maxwell_finish(
         _ayh_dot(stored_e, stored_d) / 2 + _amr_maxwell_magnetic_energy(field, stored_b, partition)
     end
     work = _AdaptiveMaxwellMultirateWork((
-        initial, exact_final, stored_final, exact_final - initial + source_work,
+        initial,
+        exact_final,
+        stored_final,
+        exact_final - initial + source_work,
         stored_final - exact_final,
     ))
     return (; electric, magnetic, work, source_work)
@@ -368,12 +442,14 @@ end
 function _amr_maxwell_clock(st)
     field = st._field
     _amv_storage(field)
-    st._partition === nothing || st._partition.topology === field.topology ||
+    st._partition === nothing ||
+        st._partition.topology === field.topology ||
         throw(ArgumentError("adaptive Maxwell partition belongs to a different active topology"))
     _amv_phase(field, field.time, field.step, field.last_dt, field.last_roundoff_work)
     count, remainder = divrem(field.step, st._substeps)
-    completed = iszero(count) ? st._latest === nothing :
-                st._latest !== nothing && isequal(field.last_dt, st._fast_dt)
+    completed =
+        iszero(count) ? st._latest === nothing :
+        st._latest !== nothing && isequal(field.last_dt, st._fast_dt)
     iszero(remainder) && completed ||
         throw(ArgumentError("adaptive Maxwell clock is outside a completed macro boundary"))
     local_clock = (time = field.time, step = count, finest_step = field.step)
@@ -431,7 +507,8 @@ function init!(st::AdaptiveMaxwellMultirate, charge::AbstractVector; magnetic = 
         _amv_storage(field)
         st._source !== nothing || throw(ArgumentError("prescribed charge requires sourced=true"))
         q = _ams_charge(field.topology, charge)
-        b = magnetic === nothing ? zeros(_CompositeQ, length(field.topology.faces)) :
+        b =
+            magnetic === nothing ? zeros(_CompositeQ, length(field.topology.faces)) :
             _ayt_values(magnetic, length(field.topology.faces))
         e = _ams_gauss_electric(field, q)
         _amv_pec(field._hodge, e, b)
@@ -449,8 +526,9 @@ function _amr_maxwell_source_transition(st, current)
     end
     opening = _ams_charge(st._field.topology, source.charge)
     partition = st._partition
-    ending, impulse = partition === nothing ? _ams_transition(st, opening, current) :
-                      _amrp_source_transition(partition, st._field.topology, opening, current)
+    ending, impulse =
+        partition === nothing ? _ams_transition(st, opening, current) :
+        _amrp_source_transition(partition, st._field.topology, opening, current)
     if impulse !== nothing && all(iszero, impulse)
         impulse = nothing
     end
@@ -539,7 +617,11 @@ owners on the current shared-memory topology. Optional nonnegative
 `leaf_costs` augment the Hodge stencil-size estimate. Only publish
 the new plan after its field and work admission checks pass.
 """
-function repartition_maxwell!(st::AdaptiveMaxwellMultirate, partitions::Integer; leaf_costs = nothing)
+function repartition_maxwell!(
+    st::AdaptiveMaxwellMultirate,
+    partitions::Integer;
+    leaf_costs = nothing,
+)
     _amr_maxwell_acquire(st)
     try
         _amr_require_synchronized(st)
@@ -549,8 +631,11 @@ function repartition_maxwell!(st::AdaptiveMaxwellMultirate, partitions::Integer;
         opening_energy = _amr_maxwell_energy_ledger(st) - source_work
         e, b = _amv_fields(field, field.electric, field.magnetic)
         candidate = _amrp_partition(field, partitions, leaf_costs)
-        _amrp_admit_field(field, candidate, e, b) == opening_energy ||
-            throw(ArgumentError("adaptive Maxwell ownership transfer differs from the accepted field work"))
+        _amrp_admit_field(field, candidate, e, b) == opening_energy || throw(
+            ArgumentError(
+                "adaptive Maxwell ownership transfer differs from the accepted field work",
+            ),
+        )
         st._partition = candidate
         return st
     finally
@@ -611,12 +696,15 @@ function adaptive_maxwell_diagnostics(st::AdaptiveMaxwellMultirate)
         else
             source.last_work
         end
-        return merge(result, (
-            charge = copy(source.charge),
-            electric_gauss_defect = gauss.electric_gauss - source.charge[gauss.electric_nodes],
-            last_current_work = last_current,
-            total_current_work = source.total_work,
-        ))
+        return merge(
+            result,
+            (
+                charge = copy(source.charge),
+                electric_gauss_defect = gauss.electric_gauss - source.charge[gauss.electric_nodes],
+                last_current_work = last_current,
+                total_current_work = source.total_work,
+            ),
+        )
     finally
         _amr_maxwell_release(st)
     end

@@ -36,7 +36,11 @@ function _open_hall_interior_entropy!(entropy, energy, transfers, diffusion, div
         iszero(heat) && continue
         i, j = diffusion === nothing ? (e, e + 1) : (diffusion.faces[e][1], diffusion.faces[e][2])
         _open_hall_entropy_transfer!(
-            entropy.interior, energy[i] * inverse[i], energy[j] * inverse[j], heat, divisor,
+            entropy.interior,
+            energy[i] * inverse[i],
+            energy[j] * inverse[j],
+            heat,
+            divisor,
         )
     end
     return nothing
@@ -46,7 +50,11 @@ function _open_hall_bath_entropy!(entropy, side, i, reservoir, energy, heat, div
     iszero(heat) && return nothing
     capacity = _exact_rational(entropy.bath.faces[side].heat_capacity)
     return _open_hall_entropy_transfer!(
-        entropy.faces[side], reservoir / capacity, energy * entropy.inverse_capacity[i], heat, divisor,
+        entropy.faces[side],
+        reservoir / capacity,
+        energy * entropy.inverse_capacity[i],
+        heat,
+        divisor,
     )
 end
 
@@ -83,8 +91,15 @@ function _open_hall_donor_entropy(st)
         planar = _open_hall_multidim_donor(st) === nothing
         replay = planar ? _open_hall_replay_planar_pressure : _open_hall_replay_multidim_pressure
         replay(
-            st, witness, planar ? st.fields.pe : st.fields, st.last_dt[], st.last_report,
-            st.thermal.history[], conduction, reservoirs, entropy,
+            st,
+            witness,
+            planar ? st.fields.pe : st.fields,
+            st.last_dt[],
+            st.last_report,
+            st.thermal.history[],
+            conduction,
+            reservoirs,
+            entropy,
         )
         if conduction !== nothing
             heat = conduction.last
@@ -93,7 +108,7 @@ function _open_hall_donor_entropy(st)
         end
         if reservoirs !== nothing
             heat = reservoirs.last
-            for side in 1:2
+            for side = 1:2
                 faces[side].gross_heat == heat.inward[side] + heat.outward[side] ||
                     throw(ArgumentError("donor entropy replay differs from gross reservoir heat"))
             end

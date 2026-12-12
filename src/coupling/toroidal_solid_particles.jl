@@ -64,7 +64,9 @@ as charge scatter. The return value is the exact pairing of the represented
 finite nodal values and the point's weights.
 """
 function toroidal_solid_gather(
-    mesh::ToroidalSolidGrid, scalar::AbstractVector{<:Real}, point::NTuple{3,Real},
+    mesh::ToroidalSolidGrid,
+    scalar::AbstractVector{<:Real},
+    point::NTuple{3,Real},
 )
     Base.require_one_based_indexing(scalar)
     length(scalar) == length(mesh._meridian) ||
@@ -90,8 +92,11 @@ Cartesian velocities, chart positions and positive number weights must
 materialize before publication. IDs and tags are preserved.
 """
 function load_toroidal_solid_cold!(
-    population::ParticleSet{3,T}, mesh::ToroidalSolidGrid{T};
-    number_density, velocity = (0, 0, 0), toroidal_samples = 1,
+    population::ParticleSet{3,T},
+    mesh::ToroidalSolidGrid{T};
+    number_density,
+    velocity = (0, 0, 0),
+    toroidal_samples = 1,
 ) where {T}
     _mixed_mode(T)
     _tah_particle_storage(population, T)
@@ -106,8 +111,12 @@ function load_toroidal_solid_cold!(
     velocity isa Union{Tuple,AbstractVector} && length(velocity) == 3 ||
         throw(DimensionMismatch("solid toroidal loading velocity requires three components"))
     velocity isa AbstractVector && Base.require_one_based_indexing(velocity)
-    drift = ntuple(d -> _tah_initial_scalar("solid toroidal Cartesian velocity", velocity[d], T), Val(3))
-    density = _tah_initial_scalar("solid toroidal number density", number_density, T; positive = true)
+    drift = ntuple(
+        d -> _tah_initial_scalar("solid toroidal Cartesian velocity", velocity[d], T),
+        Val(3),
+    )
+    density =
+        _tah_initial_scalar("solid toroidal number density", number_density, T; positive = true)
 
     Q = _exact_rational
     factor = Q(density) / repeats
@@ -123,19 +132,21 @@ function load_toroidal_solid_cold!(
         remaining = element.volume - axis_share
         local_lump = (element.lump[1] - axis_share, element.lump[2], element.lump[3])
         node = ntuple(Val(2)) do d
-            coordinate = sum(j -> local_lump[j] * mesh._meridian[element.nodes[j]][d], 1:3) / remaining
+            coordinate =
+                sum(j -> local_lump[j] * mesh._meridian[element.nodes[j]][d], 1:3) / remaining
             _tah_round(T, coordinate, "solid toroidal meridian load point")
         end
-        all(>(0), _tsm_barycentric(mesh, element, map(Q, node))) ||
-            throw(ArgumentError("solid toroidal load point left its strict element interior after rounding"))
-        positions[i+1] = node
-        weights[i+1] = _tah_round(
-            T, factor * remaining, "solid toroidal weight"; preserve_nonzero = true,
+        all(>(0), _tsm_barycentric(mesh, element, map(Q, node))) || throw(
+            ArgumentError(
+                "solid toroidal load point left its strict element interior after rounding",
+            ),
         )
+        positions[i+1] = node
+        weights[i+1] =
+            _tah_round(T, factor * remaining, "solid toroidal weight"; preserve_nonzero = true)
     end
-    weights[1] = _tah_round(
-        T, factor * axis_volume, "solid toroidal axis weight"; preserve_nonzero = true,
-    )
+    weights[1] =
+        _tah_round(T, factor * axis_volume, "solid toroidal axis weight"; preserve_nonzero = true)
     turns = Vector{T}(undef, repeats)
     for k in eachindex(turns)
         midpoint = (2BigInt(k) - 1) // (2BigInt(repeats))

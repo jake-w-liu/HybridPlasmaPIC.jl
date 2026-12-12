@@ -180,7 +180,11 @@ end
 
 # Round a + b / sqrt(norm2) in one operation, including near cancellation.
 function _round_inverse_root_sum(
-    ::Type{T}, a::Rational{BigInt}, b::Rational{BigInt}, norm2::Rational{BigInt}, context,
+    ::Type{T},
+    a::Rational{BigInt},
+    b::Rational{BigInt},
+    norm2::Rational{BigInt},
+    context,
 ) where {T}
     norm2 > 0 || throw(ArgumentError("$context needs a positive squared denominator"))
     if iszero(b)
@@ -208,7 +212,10 @@ function _round_inverse_root_sum(
         side = cmp(remainder, 0)
         (iszero(side) || side == root_sign) && return root_sign
         return side * _compare_scaled(
-            remainder^2 * denominator(square), Int128(0), numerator(square), Int128(2 * shift),
+            remainder^2 * denominator(square),
+            Int128(0),
+            numerator(square),
+            Int128(2 * shift),
         )
     end
     return _round_finite_component(T, compare, direction < 0, context)

@@ -45,20 +45,25 @@ const _SG_WEIGHT_ROW_KEYS = (:rate, :temperature, :drift, :quantum, :phase_volum
 
 function _sg_weight_quanta(weight, unit::_SlabGyroWeightQ)
     units = _exact_rational(weight) / unit
-    denominator(units) == 1 && 0 <= numerator(units) <= typemax(Int64) ||
-        throw(ArgumentError("gyrokinetic marker weight must be a nonnegative multiple of its quantum"))
+    denominator(units) == 1 && 0 <= numerator(units) <= typemax(Int64) || throw(
+        ArgumentError("gyrokinetic marker weight must be a nonnegative multiple of its quantum"),
+    )
     return Int64(numerator(units))
 end
 
 function _sg_weight_row(::Type{T}, config, population) where {T}
     config isa NamedTuple &&
         length(config) == length(_SG_WEIGHT_ROW_KEYS) &&
-        all(k -> haskey(config, k), _SG_WEIGHT_ROW_KEYS) ||
-        throw(ArgumentError("gyrokinetic weight bath rows require rate, temperature, drift, quantum and phase_volumes"))
+        all(k -> haskey(config, k), _SG_WEIGHT_ROW_KEYS) || throw(
+        ArgumentError(
+            "gyrokinetic weight bath rows require rate, temperature, drift, quantum and phase_volumes",
+        ),
+    )
     all(k -> getproperty(config, k) isa Real, (:rate, :temperature, :drift, :quantum)) ||
         throw(ArgumentError("gyrokinetic weight bath scalar parameters must be real"))
     rate = _require_finite_positive_real("gyrokinetic weight bath rate", config.rate, T)
-    temperature = _require_finite_positive_real("gyrokinetic weight bath temperature", config.temperature, T)
+    temperature =
+        _require_finite_positive_real("gyrokinetic weight bath temperature", config.temperature, T)
     drift = _require_finite_real("gyrokinetic weight bath parallel drift", config.drift, T)
     quantum = _require_finite_positive_real("gyrokinetic weight bath quantum", config.quantum, T)
     first(frexp(quantum)) == T(0.5) ||
@@ -66,30 +71,35 @@ function _sg_weight_row(::Type{T}, config, population) where {T}
     indices = eachindex(population.weight)
     config.phase_volumes isa AbstractVector{<:Real} &&
         axes(config.phase_volumes) == axes(population.weight) &&
-        !isempty(indices) ||
-        throw(ArgumentError("gyrokinetic weight bath requires one positive phase volume per marker"))
+        !isempty(indices) || throw(
+        ArgumentError("gyrokinetic weight bath requires one positive phase volume per marker"),
+    )
     volume = T[
-        _require_finite_positive_real("gyrokinetic marker phase volume", a, T)
-        for a in config.phase_volumes
+        _require_finite_positive_real("gyrokinetic marker phase volume", a, T) for
+        a in config.phase_volumes
     ]
     ids = copy(population.id)
-    all(!iszero, ids) && allunique(ids) ||
-        throw(ArgumentError("gyrokinetic weight bath requires distinct positive marker IDs per row"))
+    all(!iszero, ids) && allunique(ids) || throw(
+        ArgumentError("gyrokinetic weight bath requires distinct positive marker IDs per row"),
+    )
     unit = _exact_rational(quantum)
     total = sum(w -> BigInt(_sg_weight_quanta(w, unit)), population.weight)
-    0 < total <= (Int64(1) << precision(T)) &&
-        isfinite(_from_exact(T, unit * total)) ||
-        throw(ArgumentError("gyrokinetic weight bath number exceeds its exact represented quantum budget"))
+    0 < total <= (Int64(1) << precision(T)) && isfinite(_from_exact(T, unit * total)) || throw(
+        ArgumentError(
+            "gyrokinetic weight bath number exceeds its exact represented quantum budget",
+        ),
+    )
     return _SlabGyroWeightRow(rate, temperature, drift, quantum, Int64(total), volume, ids)
 end
 
 function _sg_weight_bath_setup(::Type{T}, config, owners, g) where {T}
-    config isa Union{Tuple,AbstractVector} && length(config) == length(owners) ||
-        throw(ArgumentError("gyrokinetic weight bath requires one declaration per ordered population"))
+    config isa Union{Tuple,AbstractVector} && length(config) == length(owners) || throw(
+        ArgumentError("gyrokinetic weight bath requires one declaration per ordered population"),
+    )
     config isa AbstractVector && Base.require_one_based_indexing(config)
     rows = Union{Nothing,_SlabGyroWeightRow{T}}[
-        declaration === nothing ? nothing : _sg_weight_row(T, declaration, ps)
-        for (declaration, ps) in zip(config, owners)
+        declaration === nothing ? nothing : _sg_weight_row(T, declaration, ps) for
+        (declaration, ps) in zip(config, owners)
     ]
     any(!isnothing, rows) ||
         throw(ArgumentError("gyrokinetic weight bath requires at least one active population"))
@@ -118,10 +128,17 @@ function _sg_weight_storage!(arrays, bath)
 end
 
 function _sg_weight_bath_geometry(st, bath)
-    _sg_kinetic_electrons(st) && st.work.rho_exact !== nothing &&
-        st.mirror === nothing && st.polarization !== nothing &&
-        st.flr === nothing && st.electromagnetic === nothing && _sg_collision(st) === nothing ||
-        throw(ArgumentError("gyrokinetic weight bath requires uniform collisionless kinetic electrostatics"))
+    _sg_kinetic_electrons(st) &&
+        st.work.rho_exact !== nothing &&
+        st.mirror === nothing &&
+        st.polarization !== nothing &&
+        st.flr === nothing &&
+        st.electromagnetic === nothing &&
+        _sg_collision(st) === nothing || throw(
+        ArgumentError(
+            "gyrokinetic weight bath requires uniform collisionless kinetic electrostatics",
+        ),
+    )
     length(bath.rows) == length(bath.candidate) == length(bath.previous) == length(st._counts) &&
         size(bath.pending_phi) == size(bath.previous_phi) == st.g.n ||
         throw(DimensionMismatch("gyrokinetic weight bath work layout differs"))
@@ -169,7 +186,17 @@ function _sg_weight_scores!(scores, row, vpar, mu, mass, B)
     return total
 end
 
-function _sg_weight_relax_row!(out::Vector{T}, scores, row, previous, vpar, mu, mass, B, h) where {T}
+function _sg_weight_relax_row!(
+    out::Vector{T},
+    scores,
+    row,
+    previous,
+    vpar,
+    mu,
+    mass,
+    B,
+    h,
+) where {T}
     Q = _exact_rational
     fraction = Q(-expm1(-_from_exact(Float64, Q(row.rate) * Q(h))))
     # Every exact prefix shifts by at most fraction*N. An integer prefix
@@ -215,7 +242,8 @@ function _sg_weight_relax_row!(out::Vector{T}, scores, row, previous, vpar, mu, 
         perpendicular_energy = Kmu,
         field_energy = zero(_SlabGyroWeightQ),
         parallel_momentum = impulse,
-    ), changed
+    ),
+    changed
 end
 
 function _sg_weight_candidate!(st, stage, previous, h)
@@ -230,7 +258,15 @@ function _sg_weight_candidate!(st, stage, previous, h)
             copyto!(output, previous[i])
         else
             receipt, row_changed = _sg_weight_relax_row!(
-                output, bath.scores, row, previous[i], stage[i].vpar, st._mu[i], Q(st._qm[i][2]), B, h,
+                output,
+                bath.scores,
+                row,
+                previous[i],
+                stage[i].vpar,
+                st._mu[i],
+                Q(st._qm[i][2]),
+                B,
+                h,
             )
             changed |= row_changed
             xfer = _sg_add_weight_transfer(xfer, receipt)

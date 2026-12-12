@@ -12,7 +12,9 @@ _ces_coulomb_cross_configuration(::Nothing, dt, species) = nothing
 function _ces_coulomb_cross_configuration(settings, dt, species)
     pairing = _des_cross_pairing(settings, "CUDA electrostatic")
     pair = settings.species
-    pair isa Tuple && length(pair) == 2 && all(x -> x isa Integer && !(x isa Bool), pair) &&
+    pair isa Tuple &&
+        length(pair) == 2 &&
+        all(x -> x isa Integer && !(x isa Bool), pair) &&
         1 <= pair[1] < pair[2] <= length(species) ||
         throw(ArgumentError("CUDA electrostatic cross Coulomb needs two ascending species indices"))
     indices = map(Int, pair)
@@ -55,9 +57,10 @@ function _ces_validate_cross_coulomb(cross, epoch, step)
         0 <= cross.pair_events <= cross.total_pair_events ||
         throw(ArgumentError("CUDA electrostatic cross Coulomb ledger differs"))
     if iszero(cross.pair_events)
-        all(k -> isequal(k.last_work, 0.0) && isequal(k.last_momentum, (0.0, 0.0, 0.0)),
-            cross.transfer) ||
-            throw(ArgumentError("CUDA electrostatic cross Coulomb transfer needs pair events"))
+        all(
+            k -> isequal(k.last_work, 0.0) && isequal(k.last_momentum, (0.0, 0.0, 0.0)),
+            cross.transfer,
+        ) || throw(ArgumentError("CUDA electrostatic cross Coulomb transfer needs pair events"))
     end
     if iszero(cross.total_pair_events)
         all(k -> isequal(k, _ces_zero_bath(epoch)), cross.transfer) ||
@@ -67,10 +70,12 @@ function _ces_validate_cross_coulomb(cross, epoch, step)
         isequal(cross, _ces_zero_cross_coulomb(epoch)) ||
             throw(ArgumentError("CUDA electrostatic cross Coulomb initial phase must be zero"))
     elseif step == 1
-        cross.pair_events == cross.total_pair_events &&
-            all(k -> isequal(k.previous_work, 0.0) &&
-                isequal(k.previous_momentum, (0.0, 0.0, 0.0)), cross.transfer) ||
-            throw(ArgumentError("CUDA electrostatic cross Coulomb first opening ledger must be zero"))
+        cross.pair_events == cross.total_pair_events && all(
+            k -> isequal(k.previous_work, 0.0) && isequal(k.previous_momentum, (0.0, 0.0, 0.0)),
+            cross.transfer,
+        ) || throw(
+            ArgumentError("CUDA electrostatic cross Coulomb first opening ledger must be zero"),
+        )
     end
     return nothing
 end
@@ -131,8 +136,19 @@ end
 end
 
 function _ces_cross_scatter!(
-    status, left, right, scan_left, receipt, fractions, amount, floor_speed, key, weight_key,
-    channel, step, rows,
+    status,
+    left,
+    right,
+    scan_left,
+    receipt,
+    fractions,
+    amount,
+    floor_speed,
+    key,
+    weight_key,
+    channel,
+    step,
+    rows,
 )
     p = _ch_index()
     if p <= rows
@@ -149,7 +165,16 @@ function _ces_cross_scatter!(
             a = ntuple(d -> va[d][i], Val(3))
             b = ntuple(d -> vb[d][j], Val(3))
             speed, change, valid = _ces_coulomb_rotation(
-                a, b, amount, floor_speed, false, key, channel, cell % UInt32, step, slot + 1,
+                a,
+                b,
+                amount,
+                floor_speed,
+                false,
+                key,
+                channel,
+                cell % UInt32,
+                step,
+                slot + 1,
             )
             if !valid
                 _ch_flag!(status, 6, p, 3)
@@ -157,15 +182,19 @@ function _ces_cross_scatter!(
             end
             _ch_zero(speed) && return nothing
             keep_a, keep_b, valid = _CH._counter_weight_accepts(
-                wa[i], wb[j], weight_key, cell % UInt32, step, (slot + 1) % UInt32,
+                wa[i],
+                wb[j],
+                weight_key,
+                cell % UInt32,
+                step,
+                (slot + 1) % UInt32,
             )
             if !valid
                 _ch_flag!(status, 6, p, 3)
                 return nothing
             end
-            na, nb, valid = _ces_cross_pair_velocities(
-                a, b, fractions, speed, change, keep_a, keep_b,
-            )
+            na, nb, valid =
+                _ces_cross_pair_velocities(a, b, fractions, speed, change, keep_a, keep_b)
             if !valid
                 _ch_flag!(status, 6, p, 3)
                 return nothing
@@ -197,14 +226,26 @@ end
 end
 
 @inline function _ces_cross_reuse_event(
-    a, b, wa, wb, fractions, amount, floor_speed, key, weight_key, channel, cell, step, event,
+    a,
+    b,
+    wa,
+    wb,
+    fractions,
+    amount,
+    floor_speed,
+    key,
+    weight_key,
+    channel,
+    cell,
+    step,
+    event,
 )
-    speed, change, valid = _ces_coulomb_rotation(
-        a, b, amount, floor_speed, false, key, channel, cell, step, event,
-    )
+    speed, change, valid =
+        _ces_coulomb_rotation(a, b, amount, floor_speed, false, key, channel, cell, step, event)
     valid || return a, b, false
     _ch_zero(speed) && return a, b, true
-    keep_a, keep_b, admitted = _CH._counter_weight_accepts(wa, wb, weight_key, cell, step, event % UInt32)
+    keep_a, keep_b, admitted =
+        _CH._counter_weight_accepts(wa, wb, weight_key, cell, step, event % UInt32)
     admitted || return a, b, false
     return _ces_cross_pair_velocities(a, b, fractions, speed, change, keep_a, keep_b)
 end
@@ -222,8 +263,19 @@ end
 end
 
 function _ces_cross_reuse_scatter!(
-    status, left, right, scan_left, receipt, fractions, amount, floor_speed, key, weight_key,
-    channel, step, rows,
+    status,
+    left,
+    right,
+    scan_left,
+    receipt,
+    fractions,
+    amount,
+    floor_speed,
+    key,
+    weight_key,
+    channel,
+    step,
+    rows,
 )
     p = _ch_index()
     if p <= rows
@@ -259,8 +311,19 @@ function _ces_cross_reuse_scatter!(
                 wa, wb = small_left ? (small_weight, large_weight) : (large_weight, small_weight)
                 rate = _ces_cross_reuse_amount(base, max(wa, wb))
                 next_a, next_b, valid = _ces_cross_reuse_event(
-                    a, b, wa, wb, fractions, rate, floor_speed, key, weight_key, channel,
-                    device_cell, step, ordinal + 1,
+                    a,
+                    b,
+                    wa,
+                    wb,
+                    fractions,
+                    rate,
+                    floor_speed,
+                    key,
+                    weight_key,
+                    channel,
+                    device_cell,
+                    step,
+                    ordinal + 1,
                 )
                 if !valid
                     _ch_flag!(status, 6, p, 3)
@@ -286,8 +349,16 @@ function _ces_cross_coulomb_changes!(st, species, motion, cfg, cross, step, epoc
     zeros_delta = (0.0, 0.0, 0.0, 0.0)
     any(iszero, counts) && return (zeros_delta, zeros_delta), 0
     reuse = _des_cross_reuse(cross)
-    shuffle = _CH._counter_cell_key(cfg.seed, reuse ? _CES_CROSS_REUSE_SHUFFLE : _CES_CROSS_SHUFFLE, epoch)
-    scatter = _CH._counter_cell_key(cfg.seed, reuse ? _CES_CROSS_REUSE_SCATTER : _CES_CROSS_SCATTER, epoch)
+    shuffle = _CH._counter_cell_key(
+        cfg.seed,
+        reuse ? _CES_CROSS_REUSE_SHUFFLE : _CES_CROSS_SHUFFLE,
+        epoch,
+    )
+    scatter = _CH._counter_cell_key(
+        cfg.seed,
+        reuse ? _CES_CROSS_REUSE_SCATTER : _CES_CROSS_SCATTER,
+        epoch,
+    )
     channel = (UInt32(a) << 16) | UInt32(b)
     reverse_channel = (UInt32(b) << 16) | UInt32(a)
     weight_key = if reuse && _ces_stochastic_weights(cfg)
@@ -306,8 +377,15 @@ function _ces_cross_coulomb_changes!(st, species, motion, cfg, cross, step, epoc
             _ces_coulomb_order!(st, work, x, count)
         end
         _ch_launch!(
-            st, "cross Coulomb cell shuffle", _ces_cross_shuffle!, only(st.g.n),
-            work.keys, work.offsets, shuffle, shuffle_channel, step,
+            st,
+            "cross Coulomb cell shuffle",
+            _ces_cross_shuffle!,
+            only(st.g.n),
+            work.keys,
+            work.offsets,
+            shuffle,
+            shuffle_channel,
+            step,
         )
         fill!(work.transfer, zeros_delta)
     end
@@ -316,12 +394,25 @@ function _ces_cross_coulomb_changes!(st, species, motion, cfg, cross, step, epoc
     right = (wb.after, wb.keys, wb.offsets, wb.transfer, pb.weight, pb.m)
     fill!(wa.receipt, Int64(0))
     scan_left = counts[1] <= counts[2]
-    kernel, label = reuse ? (_ces_cross_reuse_scatter!, "cross Coulomb occupancy reuse") :
-                            (_ces_cross_scatter!, "cross Coulomb matched scattering")
+    kernel, label =
+        reuse ? (_ces_cross_reuse_scatter!, "cross Coulomb occupancy reuse") :
+        (_ces_cross_scatter!, "cross Coulomb matched scattering")
     _ch_launch!(
-        st, label, kernel, min(counts...),
-        left, right, scan_left, wa.receipt, cross.fractions, cross.gcdt, cfg.u_floor,
-        scatter, weight_key, channel, step,
+        st,
+        label,
+        kernel,
+        min(counts...),
+        left,
+        right,
+        scan_left,
+        wa.receipt,
+        cross.fractions,
+        cross.gcdt,
+        cfg.u_floor,
+        scatter,
+        weight_key,
+        channel,
+        step,
     )
     events = first(Array(wa.receipt))
     0 <= events <= _des_cross_cap(cross, counts...) ||

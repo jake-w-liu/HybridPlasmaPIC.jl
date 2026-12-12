@@ -94,7 +94,15 @@ function _electron_drift_pair(ue, ui, me, mi, transfer)
 end
 
 function _electron_drift_symmetric!(
-    means, masses, ue, me, active, full, half, heating, seed_directions = nothing,
+    means,
+    masses,
+    ue,
+    me,
+    active,
+    full,
+    half,
+    heating,
+    seed_directions = nothing,
 )
     count = length(active)
     for j in Iterators.flatten((eachindex(active), (count-1):-1:1))

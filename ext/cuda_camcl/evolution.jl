@@ -17,8 +17,13 @@ struct _CCBank
 end
 
 const _CCReceipt = @NamedTuple{
-    opening_time::Float64, bootstrap::Symbol, sub_dt::Float64, subcycles::Int,
-    drift::Float64, amplitude::Float64, live::Bool,
+    opening_time::Float64,
+    bootstrap::Symbol,
+    sub_dt::Float64,
+    subcycles::Int,
+    drift::Float64,
+    amplitude::Float64,
+    live::Bool,
 }
 
 mutable struct _ResidentCUDACAMCL{S<:_ResidentCUDAHybrid} <: _CH.CUDACAMCLStepper
@@ -50,7 +55,8 @@ _cc_arrays(b::_CCBank) = (_cc_arrays(b.pair)..., _cc_arrays(b.opening)...)
 
 function _cc_storage(st)
     c = st.core
-    owned = (_cc_arrays(st.accepted)..., _cc_arrays(st.candidate)..., st.drift_work, st.amplitude_work)
+    owned =
+        (_cc_arrays(st.accepted)..., _cc_arrays(st.candidate)..., st.drift_work, st.amplitude_work)
     foreach(a -> _ch_leaf(a, c.g.n[1], c.context, c.device), owned)
     _ch_independent(Any[_ch_owned(c)..., owned...])
     return nothing
@@ -67,7 +73,8 @@ function _cc_guard(f, st)
 end
 
 function _cc_count(NB::Integer)
-    2 <= NB <= typemax(Int) || throw(ArgumentError("resident CUDA CAM-CL requires at least two subcycles"))
+    2 <= NB <= typemax(Int) ||
+        throw(ArgumentError("resident CUDA CAM-CL requires at least two subcycles"))
     return Int(NB)
 end
 
@@ -87,20 +94,36 @@ advancing. Each ensuing `step_camcl!` may choose a positive interval and
 subcycle count, and the cyclic pair persists while its substep size permits.
 """
 function _CH.cuda_camcl_stepper(
-    n::Tuple, L::Tuple, model::_CH.HybridModel, species; dt::Real, NB::Integer = 2,
-    shape = _CH.CIC(), B = nothing,
+    n::Tuple,
+    L::Tuple,
+    model::_CH.HybridModel,
+    species;
+    dt::Real,
+    NB::Integer = 2,
+    shape = _CH.CIC(),
+    B = nothing,
 )
     model.closure isa Union{_CH.IsothermalElectrons{Float64},_CH.PolytropicElectrons{Float64}} &&
-        iszero(model.η) && iszero(model.ηH) && iszero(model.de2) ||
-        throw(ArgumentError("resident CUDA CAM-CL requires ideal Float64 isothermal or quadratic polytropic electrons"))
+        iszero(model.η) &&
+        iszero(model.ηH) &&
+        iszero(model.de2) || throw(
+        ArgumentError(
+            "resident CUDA CAM-CL requires ideal Float64 isothermal or quadratic polytropic electrons",
+        ),
+    )
     nb, h = _cc_count(NB), _ch_duration(dt)
     _cc_interval(h, nb)
     core = _CH.cuda_hybrid_stepper(n, L, model, species; dt = h, NB = nb, shape, B)
     return _ch_scope(core) do
         count = core.g.n[1]
         st = _ResidentCUDACAMCL(
-            core, Threads.Atomic{Bool}(false), _ch_float(count), _ch_float(count),
-            _cc_bank(count), _cc_bank(count), nothing,
+            core,
+            Threads.Atomic{Bool}(false),
+            _ch_float(count),
+            _ch_float(count),
+            _cc_bank(count),
+            _cc_bank(count),
+            nothing,
         )
         _cc_storage(st)
         st
@@ -130,16 +153,19 @@ function _CH.init_camcl!(st::_ResidentCUDACAMCL, species::AbstractVector = st.sp
     end
 end
 _CH.init_camcl!(st::_ResidentCUDACAMCL, ps::_CHParticle) = _CH.init_camcl!(st, _CHParticle[ps])
-_CH.init!(st::_ResidentCUDACAMCL, species::AbstractVector = st.species) = _CH.init_camcl!(st, species)
+_CH.init!(st::_ResidentCUDACAMCL, species::AbstractVector = st.species) =
+    _CH.init_camcl!(st, species)
 _CH.init!(st::_ResidentCUDACAMCL, ps::_CHParticle) = _CH.init_camcl!(st, ps)
 
 function _cc_match_magnetic!(status, changed, public_B, reference, count)
     i = _ch_index()
     if i <= count
-        @inbounds changed[i] = (
-            public_B[1][i] != reference[1][i] || public_B[2][i] != reference[2][i] ||
-            public_B[3][i] != reference[3][i]
-        ) ? 1.0 : 0.0
+        @inbounds changed[i] =
+            (
+                public_B[1][i] != reference[1][i] ||
+                public_B[2][i] != reference[2][i] ||
+                public_B[3][i] != reference[3][i]
+            ) ? 1.0 : 0.0
     end
     return nothing
 end
@@ -151,8 +177,13 @@ function _cc_bootstrap_reason(st, sub)
     previous.sub_dt == sub || return :substep_change
     c = st.core
     _ch_launch!(
-        c, "CAM-CL public magnetic comparison", _cc_match_magnetic!, c.g.n[1],
-        st.drift_work, c.fields.B, st.accepted.pair.output,
+        c,
+        "CAM-CL public magnetic comparison",
+        _cc_match_magnetic!,
+        c.g.n[1],
+        st.drift_work,
+        c.fields.B,
+        st.accepted.pair.output,
     )
     return iszero(maximum(st.drift_work)) ? :persistent : :magnetic_edit
 end
@@ -218,8 +249,15 @@ function _cc_evolve!(st, pair, opening, sub, nb)
         _ch_launch!(c, "CAM-CL lag kick", _ch_affine!, nx, pair.lag, pair.lag, (rhs,), op)
     end
     _ch_launch!(
-        c, "CAM-CL pair average and drift", _cc_output!, nx,
-        pair.output, st.drift_work, st.amplitude_work, pair.lead, pair.lag,
+        c,
+        "CAM-CL pair average and drift",
+        _cc_output!,
+        nx,
+        pair.output,
+        st.drift_work,
+        st.amplitude_work,
+        pair.lead,
+        pair.lag,
     )
     return maximum(st.drift_work), maximum(st.amplitude_work)
 end
@@ -238,8 +276,21 @@ function _cc_push_particles!(c, species, h)
         admitted && _CH._coordinate_batch_certified(xmax, h, vbound) ||
             throw(ArgumentError("resident CUDA CAM-CL Boris/drift requires unsupported arithmetic"))
         _ch_launch!(
-            c, "CAM-CL Boris drift", _ch_boris_drift!, length(ps.weight),
-            w.x[1], w.v, w.xmid[1], ps.x[1], w.v, w.Ep, w.Bp, factors.qm, kick, h, c.g.L[1],
+            c,
+            "CAM-CL Boris drift",
+            _ch_boris_drift!,
+            length(ps.weight),
+            w.x[1],
+            w.v,
+            w.xmid[1],
+            ps.x[1],
+            w.v,
+            w.Ep,
+            w.Bp,
+            factors.qm,
+            kick,
+            h,
+            c.g.L[1],
         )
     end
     return nothing
@@ -259,8 +310,14 @@ function _cc_endpoint!(c, species, h)
     _ch_fields_values(c, f)
     for (ps, w) in zip(species, c.motion)
         _ch_launch!(
-            c, "CAM-CL candidate particles", _ch_particle_values!,
-            length(ps.weight), w.x[1], w.v, ps.weight, c.g.L[1],
+            c,
+            "CAM-CL candidate particles",
+            _ch_particle_values!,
+            length(ps.weight),
+            w.x[1],
+            w.v,
+            ps.weight,
+            c.g.L[1],
         )
     end
     return nothing
@@ -275,8 +332,12 @@ function _cc_prepare_step!(st, species, h, sub, nb)
     foreach(copyto!, p.opening.lag, reason === :persistent ? previous.lag : c.fields.B)
     _cc_push_particles!(c, species, h)
     _ch_moments!(
-        c, p.opening.density, p.opening.velocity,
-        [w.xmid for w in c.motion], [w.v for w in c.motion], species,
+        c,
+        p.opening.density,
+        p.opening.velocity,
+        [w.xmid for w in c.motion],
+        [w.v for w in c.motion],
+        species,
     )
     drift, amplitude = _cc_evolve!(st, p.pair, p.opening, sub, nb)
     foreach(copyto!, c.candidate.B, p.pair.output)
@@ -286,16 +347,37 @@ function _cc_prepare_step!(st, species, h, sub, nb)
     replacement = _ch_replacements(species, c.motion)
     recycled = _ch_recycled_motion(species, c.motion)
     receipt = (
-        opening_time = c.time, bootstrap = reason, sub_dt = sub, subcycles = nb,
-        drift = drift, amplitude = amplitude, live = drift <= 0.1 * amplitude,
+        opening_time = c.time,
+        bootstrap = reason,
+        sub_dt = sub,
+        subcycles = nb,
+        drift = drift,
+        amplitude = amplitude,
+        live = drift <= 0.1 * amplitude,
     )
     CUDA.synchronize(c.stream)
-    return (; receipt, core = (replacement, c.candidate, copy(c.counts), binding, recycled,
-                               time, count, h, true, nothing))
+    return (;
+        receipt,
+        core = (
+            replacement,
+            c.candidate,
+            copy(c.counts),
+            binding,
+            recycled,
+            time,
+            count,
+            h,
+            true,
+            nothing,
+        ),
+    )
 end
 
 function _CH.step_camcl!(
-    st::_ResidentCUDACAMCL, species::AbstractVector, dt::Real; NB::Integer = st.core.NB,
+    st::_ResidentCUDACAMCL,
+    species::AbstractVector,
+    dt::Real;
+    NB::Integer = st.core.NB,
 )
     return _cc_guard(st) do
         c = st.core
@@ -323,6 +405,10 @@ _CH.step_camcl!(st::_ResidentCUDACAMCL, ps::_CHParticle, dt::Real; kwargs...) =
     _CH.step_camcl!(st, _CHParticle[ps], dt; kwargs...)
 _CH.step_camcl!(st::_ResidentCUDACAMCL, dt::Real = st.core.dt; kwargs...) =
     _CH.step_camcl!(st, st.species, dt; kwargs...)
-_CH.step!(st::_ResidentCUDACAMCL, species::AbstractVector = st.species; dt::Real = st.core.dt, kwargs...) =
-    _CH.step_camcl!(st, species, dt; kwargs...)
+_CH.step!(
+    st::_ResidentCUDACAMCL,
+    species::AbstractVector = st.species;
+    dt::Real = st.core.dt,
+    kwargs...,
+) = _CH.step_camcl!(st, species, dt; kwargs...)
 _CH.step!(st::_ResidentCUDACAMCL, dt::Real; kwargs...) = _CH.step_camcl!(st, dt; kwargs...)

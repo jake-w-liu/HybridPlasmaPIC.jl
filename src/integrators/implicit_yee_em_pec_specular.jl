@@ -3,8 +3,11 @@ _pyee_wall_budget(work::_PyeePECSpecularWork) = work.max_contacts
 
 _pyee_make_specular_work(::Nothing, count) = nothing
 _pyee_make_specular_work(budget::Int, count) = _PyeePECSpecularWork(
-    budget, Vector{_PyeePECReflectionPath}(undef, count), _PyeePECSpecularContact[],
-    zeros(_PyeeRational, 3), nothing,
+    budget,
+    Vector{_PyeePECReflectionPath}(undef, count),
+    _PyeePECSpecularContact[],
+    zeros(_PyeeRational, 3),
+    nothing,
 )
 
 _pyee_specular_arrays(::Nothing) = ()
@@ -17,8 +20,10 @@ function _pyee_specular_storage(st, count)
         phase isa _PyeePECReflectionInterval &&
             throw(ArgumentError("compatible Yee wall history requires its specular policy"))
     else
-        _pyee_pec(st.g) && st.orbit_schedule === nothing &&
-            work.max_contacts > 0 && length(work.paths) == count &&
+        _pyee_pec(st.g) &&
+            st.orbit_schedule === nothing &&
+            work.max_contacts > 0 &&
+            length(work.paths) == count &&
             length(work.lorentz_impulse) == 3 &&
             (phase === nothing || phase isa _PyeePECReflectionInterval) ||
             throw(ArgumentError("compatible PEC reflection storage differs from its wall policy"))
@@ -57,8 +62,9 @@ end
     if x == y
         return last(_yee_cloud_edge(x, lower, dx, width))
     end
-    return (first(_yee_cloud_edge(y, lower, dx, width)) -
-            first(_yee_cloud_edge(x, lower, dx, width))) / (y - x)
+    return (
+        first(_yee_cloud_edge(y, lower, dx, width)) - first(_yee_cloud_edge(x, lower, dx, width))
+    ) / (y - x)
 end
 
 function _pyee_specular_leg!(w, geometry, marker, x, y, fraction, parity, velocity, charge, qm)
@@ -88,12 +94,16 @@ function _pyee_specular_leg!(w, geometry, marker, x, y, fraction, parity, veloci
     # With homogeneous 1D PEC, the normal B component is exactly zero.
     electric = (parity * ex, ey, ez)
     magnetic = (z, parity * by, parity * bz)
-    for c in 1:3
+    for c = 1:3
         w.Ep[c][marker] += fraction * electric[c]
         w.Bp[c][marker] += fraction * magnetic[c]
     end
     _, kick = _euler_kick_parts(
-        velocity..., electric..., magnetic..., w.tau * fraction * qm, Val(:predict),
+        velocity...,
+        electric...,
+        magnetic...,
+        w.tau * fraction * qm,
+        Val(:predict),
     )
     return (kick[4], kick[5], kick[6])
 end
@@ -116,7 +126,10 @@ function _pyee_couple_specular!(w, g::YeeGrid{1}, shape)
     z = zero(_PyeeRational)
     empty!(specular.contacts)
     specular.ledger = nothing
-    foreach(a -> fill!(a, z), (w.exact_current..., w.Ep..., w.Bp..., w.kinematic_bound, specular.lorentz_impulse))
+    foreach(
+        a -> fill!(a, z),
+        (w.exact_current..., w.Ep..., w.Bp..., w.kinematic_bound, specular.lorentz_impulse),
+    )
     marker = 0
     for (population, ps) in enumerate(w.old_species)
         qm = w.factors[population]
@@ -130,34 +143,69 @@ function _pyee_couple_specular!(w, g::YeeGrid{1}, shape)
             x = Q(ps.x[1][p])
             previous = z
             parity = 1
-            for ordinal in 1:path.count
+            for ordinal = 1:path.count
                 fraction = (path.first_distance + (ordinal - 1) * geometry.length) / path.travel
                 side = _pyee_specular_side(path.first_side, ordinal)
                 plate = side == 1 ? z : geometry.length
                 kick = _pyee_specular_leg!(
-                    w, geometry, marker, x, plate, fraction - previous, parity, velocity, charge, qm,
+                    w,
+                    geometry,
+                    marker,
+                    x,
+                    plate,
+                    fraction - previous,
+                    parity,
+                    velocity,
+                    charge,
+                    qm,
                 )
                 _pyee_specular_lorentz!(specular, kick, parity, mass)
                 virtual = map(+, virtual, kick)
                 incoming = (parity * virtual[1], virtual[2], virtual[3])
                 impulse = 2mass * incoming[1]
-                push!(specular.contacts, _PyeePECSpecularContact((
-                    population, p, ps.id[p], ps.tag[p], ordinal, side, fraction, incoming, impulse,
-                )))
+                push!(
+                    specular.contacts,
+                    _PyeePECSpecularContact((
+                        population,
+                        p,
+                        ps.id[p],
+                        ps.tag[p],
+                        ordinal,
+                        side,
+                        fraction,
+                        incoming,
+                        impulse,
+                    )),
+                )
                 parity = -parity
                 x, previous = plate, fraction
             end
             stored = w.lift[1][marker]
             finish = iszero(path.count) ? stored : path.finish
             kick = _pyee_specular_leg!(
-                w, geometry, marker, x, finish, 1 - previous, parity, velocity, charge, qm,
+                w,
+                geometry,
+                marker,
+                x,
+                finish,
+                1 - previous,
+                parity,
+                velocity,
+                charge,
+                qm,
             )
             _pyee_specular_lorentz!(specular, kick, parity, mass)
             # The zero-contact reduction keeps the existing represented
             # straight gather. Reflected legs keep exact event timing, so
             # their rounding defect comes solely from the last deposit.
             first = iszero(path.count) ? x : path.finish
-            _pyee_specular_rounding!(w, geometry, first, stored, abs(charge * (stored - path.finish)))
+            _pyee_specular_rounding!(
+                w,
+                geometry,
+                first,
+                stored,
+                abs(charge * (stored - path.finish)),
+            )
         end
     end
     return nothing
@@ -171,7 +219,10 @@ function _pyee_specular_lorentz!(specular, kick, parity, mass)
 end
 
 function _pyee_specular_contact_totals(
-    st, contacts, species, incidence_error = ArgumentError("compatible PEC reflection lacks outward incidence"),
+    st,
+    contacts,
+    species,
+    incidence_error = ArgumentError("compatible PEC reflection lacks outward incidence"),
 )
     Q = _exact_rational
     count = (0, 0)
@@ -186,18 +237,22 @@ function _pyee_specular_contact_totals(
         1 <= event.population <= length(species) ||
             throw(ArgumentError("compatible PEC reflection population is outside its phase"))
         ps = species[event.population]
-        ordered = key == previous ? event.ordinal == ordinal + 1 &&
-                  previous_fraction < event.fraction && event.side != side :
-                  isless(previous, key) && event.ordinal == 1
+        ordered =
+            key == previous ?
+            event.ordinal == ordinal + 1 &&
+            previous_fraction < event.fraction &&
+            event.side != side : isless(previous, key) && event.ordinal == 1
         1 <= event.slot <= nparticles(ps) &&
-            ps.id[event.slot] == event.id && ps.tag[event.slot] == event.tag &&
-            1 <= event.side <= 2 && 1 <= event.ordinal <= st.work.specular.max_contacts &&
-            ordered && all(isfinite, (event.fraction, event.incoming..., event.impulse)) &&
+            ps.id[event.slot] == event.id &&
+            ps.tag[event.slot] == event.tag &&
+            1 <= event.side <= 2 &&
+            1 <= event.ordinal <= st.work.specular.max_contacts &&
+            ordered &&
+            all(isfinite, (event.fraction, event.incoming..., event.impulse)) &&
             0 <= event.fraction <= 1 &&
             event.impulse == 2 * Q(ps.m) * Q(ps.weight[event.slot]) * event.incoming[1] ||
             throw(ArgumentError("compatible PEC reflection contact or identity is inconsistent"))
-        _pyee_specular_outward(event.side) * event.incoming[1] > 0 ||
-            throw(incidence_error)
+        _pyee_specular_outward(event.side) * event.incoming[1] > 0 || throw(incidence_error)
         count = Base.setindex(count, Base.checked_add(count[event.side], 1), event.side)
         impulses = Base.setindex(impulses, impulses[event.side] + event.impulse, event.side)
         previous, previous_fraction, ordinal, side = key, event.fraction, event.ordinal, event.side
@@ -210,7 +265,10 @@ function _pyee_finish_specular!(st, momentum_change)
     work = w.specular
     work === nothing && return nothing
     counts, impulse = _pyee_specular_contact_totals(
-        st, work.contacts, w.old_species, _CompatibleYeeTrialError(:pec_incident_momentum),
+        st,
+        work.contacts,
+        w.old_species,
+        _CompatibleYeeTrialError(:pec_incident_momentum),
     )
     residual = ntuple(_ -> zero(_PyeeRational), 3)
     L = Q(st.g.L[1])
@@ -220,7 +278,8 @@ function _pyee_finish_specular!(st, momentum_change)
         path = work.paths[marker]
         x, v = Q(opening.x[1][p]), Q(opening.v[1][p])
         outward = (iszero(x) && v < 0) || (x == L && v > 0)
-        outward && (iszero(path.count) || !iszero(path.first_distance)) &&
+        outward &&
+            (iszero(path.count) || !iszero(path.first_distance)) &&
             throw(_CompatibleYeeTrialError(:pec_opening_contact))
         terminal = path.count > 0 && path.travel == path.first_distance + (path.count - 1) * L
         if terminal

@@ -2,8 +2,10 @@ const _CH_CGL_FIELD_KEYS = (:magnitude, :parallel, :stress, :divergence)
 const _CH_CGL_OPENING_KEYS = (:opening_time, :B, :density, :velocity)
 
 _chg_host_fields(g) = (
-    magnitude = Array(g.magnitude), parallel = Array(g.parallel),
-    stress = map(Array, g.stress), divergence = map(Array, g.divergence),
+    magnitude = Array(g.magnitude),
+    parallel = Array(g.parallel),
+    stress = map(Array, g.stress),
+    divergence = map(Array, g.divergence),
 )
 
 function _chg_host_checkpoint(st)
@@ -12,8 +14,12 @@ function _chg_host_checkpoint(st)
     latest = if st.step == 0
         nothing
     else
-        (opening_time = cgl.opening_time, B = map(Array, opening.B),
-         density = Array(opening.density), velocity = map(Array, opening.velocity))
+        (
+            opening_time = cgl.opening_time,
+            B = map(Array, opening.B),
+            density = Array(opening.density),
+            velocity = map(Array, opening.velocity),
+        )
     end
     return (fields = _chg_host_fields(cgl.accepted), latest = latest)
 end
@@ -32,13 +38,13 @@ function _chg_admit_checkpoint(s, st, arrays)
     append!(arrays, physical)
     opening = s.gyrotropic.latest
     if s.step == 0
-        opening === nothing || throw(ArgumentError("CUDA hybrid initial CGL phase has no opening history"))
+        opening === nothing ||
+            throw(ArgumentError("CUDA hybrid initial CGL phase has no opening history"))
         return nothing
     end
     _ch_keys(opening, _CH_CGL_OPENING_KEYS)
     t = opening.opening_time
-    t isa Float64 && isfinite(t) && 0 <= t < s.time &&
-        (s.step == 1 ? isequal(t, 0.0) : t > 0) ||
+    t isa Float64 && isfinite(t) && 0 <= t < s.time && (s.step == 1 ? isequal(t, 0.0) : t > 0) ||
         throw(ArgumentError("CUDA hybrid CGL opening clock is invalid"))
     _ch_fixed_step(s.last_dt, s.configuration.NB)
     time, count = _CH._validated_step_clock(t, s.step - 1, s.last_dt)
@@ -49,8 +55,9 @@ function _chg_admit_checkpoint(s, st, arrays)
     frozen = (opening.B..., opening.density, opening.velocity...)
     foreach(a -> _ch_host_vector(a, Float64, st.g.n[1]), frozen)
     _ch_host_supported(frozen)
-    all(>=(st.model.nfloor), opening.density) && isequal(opening.B[1], s.fields.B[1]) ||
-        throw(ArgumentError("CUDA hybrid CGL frozen density or opening Bx is outside the saved phase"))
+    all(>=(st.model.nfloor), opening.density) && isequal(opening.B[1], s.fields.B[1]) || throw(
+        ArgumentError("CUDA hybrid CGL frozen density or opening Bx is outside the saved phase"),
+    )
     append!(arrays, frozen)
     return nothing
 end
@@ -60,17 +67,28 @@ function _chg_replay!(st, s, fields)
     extras = _chg_fields(count)
     _chg_density_inverse!(st, w.ninv, fields.n)
     _chg_stage!(st, extras, w.pe, w.gradp[1], w.E, w.J, fields.B, fields.n, fields.ui, w.ninv)
-    isequal(Array(w.pe), s.fields.pe) && isequal(Array(w.gradp[1]), s.fields.gradp[1]) &&
-        isequal(Array(w.ninv), s.fields.ninv) && isequal(_chg_host_fields(extras), s.gyrotropic.fields) ||
-        throw(ArgumentError("CUDA hybrid CGL pressures, stress, divergence or reciprocal do not replay"))
+    isequal(Array(w.pe), s.fields.pe) &&
+        isequal(Array(w.gradp[1]), s.fields.gradp[1]) &&
+        isequal(Array(w.ninv), s.fields.ninv) &&
+        isequal(_chg_host_fields(extras), s.gyrotropic.fields) || throw(
+        ArgumentError("CUDA hybrid CGL pressures, stress, divergence or reciprocal do not replay"),
+    )
     _ch_launch!(
-        st, "CGL endpoint Ohm/current replay", _ch_same_ohm_fields!, count,
-        w.E, w.J, fields.E, fields.J,
+        st,
+        "CGL endpoint Ohm/current replay",
+        _ch_same_ohm_fields!,
+        count,
+        w.E,
+        w.J,
+        fields.E,
+        fields.J,
     )
     saved = s.gyrotropic.latest
     saved === nothing && return extras, nothing, 0.0
     history = _CHCGLOpening(
-        map(_ch_device_vector, saved.B), _ch_device_vector(saved.density), map(_ch_device_vector, saved.velocity),
+        map(_ch_device_vector, saved.B),
+        _ch_device_vector(saved.density),
+        map(_ch_device_vector, saved.velocity),
     )
     B = map(copy, history.B)
     copyto!(w.frozen_n, history.density)
@@ -93,13 +111,14 @@ function _chg_host_diagnostics(s)
         perpendicular_error = max(perpendicular_error, abs(Q(perp[i]) / (n * b) - perp_coeff))
         parallel_error = max(parallel_error, abs(Q(par[i]) * b^2 / n^3 - par_coeff))
     end
-    internal = Q(s.configuration.dx[1]) *
-               (_CH._exact_float_sum(perp) + _CH._exact_float_sum(par) / 2)
+    internal =
+        Q(s.configuration.dx[1]) * (_CH._exact_float_sum(perp) + _CH._exact_float_sum(par) / 2)
     return (
         represented_electron_internal = _CH._from_exact(Float64, internal),
         represented_electron_internal_exact = internal,
         cgl_invariants = (
-            perpendicular = cfg.perpendicular, parallel = cfg.parallel,
+            perpendicular = cfg.perpendicular,
+            parallel = cfg.parallel,
             perpendicular_max_defect_exact = perpendicular_error,
             parallel_max_defect_exact = parallel_error,
         ),

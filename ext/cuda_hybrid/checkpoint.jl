@@ -260,7 +260,10 @@ function _CH._restore_checkpoint_state!(st::_ResidentCUDAHybrid, species::Abstra
                 "checkpoint dissipative Ohm and current replay",
                 _ch_same_ohm_fields!,
                 st.g.n[1],
-                work.E, work.J, fields.E, fields.J,
+                work.E,
+                work.J,
+                fields.E,
+                fields.J,
             )
         end
         thermal_history = st.thermal === nothing ? nothing : _cht_replay!(st, saved, fields)

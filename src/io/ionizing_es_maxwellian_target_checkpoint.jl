@@ -136,7 +136,13 @@ function _ionizing_es_replay_maxwell_batch(
     return nothing
 end
 
-function _ionizing_es_replay_sampled_batch!(s, st::IonizingElectrostaticPIC{D,T}, e, last_e, batch) where {D,T}
+function _ionizing_es_replay_sampled_batch!(
+    s,
+    st::IonizingElectrostaticPIC{D,T},
+    e,
+    last_e,
+    batch,
+) where {D,T}
     before = s.bath_batch_rng_before
     witnesses = s.bath_witnesses
     before isa Random.Xoshiro &&

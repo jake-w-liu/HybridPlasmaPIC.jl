@@ -17,16 +17,20 @@ struct NonuniformYeeGrid{T<:Union{Float32,Float64}}
 
     function NonuniformYeeGrid(nodes::AbstractVector{T}) where {T<:Union{Float32,Float64}}
         Base.require_one_based_indexing(nodes)
-        length(nodes) >= 3 && all(isfinite, nodes) && iszero(first(nodes)) ||
-            throw(ArgumentError("nonuniform Yee requires at least three finite nodes starting at zero"))
+        length(nodes) >= 3 && all(isfinite, nodes) && iszero(first(nodes)) || throw(
+            ArgumentError("nonuniform Yee requires at least three finite nodes starting at zero"),
+        )
         stored = Vector{T}(undef, length(nodes))
         copyto!(stored, nodes)
         stored[1] = zero(T)
         x = map(_exact_rational, stored)
         width = diff(x)
         all(>(0), width) || throw(ArgumentError("nonuniform Yee nodes must strictly increase"))
-        dual = [i == 1 ? first(width) / 2 : i > length(width) ? last(width) / 2 :
-                (width[i-1] + width[i]) / 2 for i in eachindex(x)]
+        dual = [
+            i == 1 ? first(width) / 2 :
+            i > length(width) ? last(width) / 2 : (width[i-1] + width[i]) / 2 for
+            i in eachindex(x)
+        ]
         return new{T}((length(width),), (last(stored),), (false,), stored, x, width, dual)
     end
 end
@@ -45,15 +49,18 @@ function yee_coordinates(g::NonuniformYeeGrid{T}, field::Symbol, component::Inte
     electric = _yee_electric(field)
     1 <= component <= 3 || throw(ArgumentError("component must be 1, 2, or 3"))
     nodes = _yee_node(electric, Int(component), 1)
-    return (nodes ? copy(g._nodes) :
-            [_from_exact(T, g._x[i] + g._width[i] / 2) for i in eachindex(g._width)],)
+    return (
+        nodes ? copy(g._nodes) :
+        [_from_exact(T, g._x[i] + g._width[i] / 2) for i in eachindex(g._width)],
+    )
 end
 
 function _yee_check_shape(fields, g::NonuniformYeeGrid{T}, electric::Bool) where {T}
     length(fields) == 3 || throw(DimensionMismatch("a Yee vector has three components"))
     for c = 1:3
-        fields[c] isa StridedVector{T} ||
-            throw(ArgumentError("nonuniform Yee fields require CPU strided vectors at grid precision"))
+        fields[c] isa StridedVector{T} || throw(
+            ArgumentError("nonuniform Yee fields require CPU strided vectors at grid precision"),
+        )
         size(fields[c]) == _yee_shape(g, electric, c) ||
             throw(DimensionMismatch("nonuniform Yee component $c has the wrong shape"))
         Base.require_one_based_indexing(fields[c])

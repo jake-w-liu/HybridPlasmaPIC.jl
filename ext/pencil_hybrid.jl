@@ -1022,7 +1022,8 @@ function _pencil_hybrid_step!(model::DistributedHybrid{T}, species, dt, NB, sour
         pressure_work = _pencil_pressure_add_work(pressure_work, rate_work)
     end
     antenna = _pencil_step_antenna!(model, h, clock, context)
-    endpoint, closing_work = _pencil_hybrid_endpoint_particles!(source, staged, h, clock[2], context)
+    endpoint, closing_work =
+        _pencil_hybrid_endpoint_particles!(source, staged, h, clock[2], context)
     _pencil_hybrid_integer_fields!(model, endpoint, h, context)
     prepared = _pencil_hybrid_publishable_particles(source, model, endpoint, context)
     binding = _pencil_hybrid_final(model, species, prepared, context, h, clock)

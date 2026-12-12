@@ -23,8 +23,9 @@ function _cyv_host_fields(fields, cfg)
 end
 
 function _cyv_host_current(impulse, cfg)
-    impulse isa NTuple{2,Vector{Float64}} ||
-        throw(ArgumentError("$_CYV_CONTEXT checkpoint requires ordinary transverse current vectors"))
+    impulse isa NTuple{2,Vector{Float64}} || throw(
+        ArgumentError("$_CYV_CONTEXT checkpoint requires ordinary transverse current vectors"),
+    )
     foreach(a -> _ch_host_vector(a, Float64, _cyv_nodes(cfg)), impulse)
     _ch_host_supported(impulse)
     all(a -> _ch_zero(first(a)) && _ch_zero(last(a)), impulse) ||
@@ -60,8 +61,9 @@ function _CH._validate_checkpoint_state(s, st::_ResidentCUDAYeeVacuum)
         if driven
             impulse = _cyv_host_current(layer.impulse, cfg)
             if iszero(s.step)
-                all(a -> all(v -> isequal(v, 0.0), a), impulse) ||
-                    throw(ArgumentError("$_CYV_CONTEXT unadvanced state requires zero current impulse"))
+                all(a -> all(v -> isequal(v, 0.0), a), impulse) || throw(
+                    ArgumentError("$_CYV_CONTEXT unadvanced state requires zero current impulse"),
+                )
             elseif all(a -> all(_ch_zero, a), impulse)
                 iszero(layer.phase.last_source_work) ||
                     throw(ArgumentError("$_CYV_CONTEXT zero impulse requires zero source work"))
@@ -69,8 +71,9 @@ function _CH._validate_checkpoint_state(s, st::_ResidentCUDAYeeVacuum)
             arrays = (arrays..., impulse...)
         end
         if iszero(s.step)
-            isequal(s.fields, layer.opening) ||
-                throw(ArgumentError("$_CYV_CONTEXT unadvanced conductive fields differ from opening"))
+            isequal(s.fields, layer.opening) || throw(
+                ArgumentError("$_CYV_CONTEXT unadvanced conductive fields differ from opening"),
+            )
         end
     end
     for i in eachindex(arrays), j = 1:(i-1)
@@ -161,13 +164,16 @@ function _CH.cuda_yee_em_host_diagnostics(st::_ResidentCUDAYeeVacuum)
     report = pec ? merge(report, (outward_poynting_flux = (z, z),)) : report
     if haskey(s, :layer_state)
         phase = s.layer_state.phase
-        layer = merge(phase, (
-            last_loss = sum(phase.last_losses),
-            coefficient_error = st.layer.coefficient_error,
-            multiplication_relative_error_bound = st.layer.multiplication_error,
-            last_source_work = get(phase, :last_source_work, z),
-            total_source_work = get(phase, :total_source_work, z),
-        ))
+        layer = merge(
+            phase,
+            (
+                last_loss = sum(phase.last_losses),
+                coefficient_error = st.layer.coefficient_error,
+                multiplication_relative_error_bound = st.layer.multiplication_error,
+                last_source_work = get(phase, :last_source_work, z),
+                total_source_work = get(phase, :total_source_work, z),
+            ),
+        )
         report = merge(report, (conductive_layer = layer,))
     end
     return report
@@ -179,11 +185,7 @@ function _cyv_restore_layer_locked!(st, saved)
         _cyv_check_layer_factors(st)
         n, nodes = only(cfg.n), _cyv_nodes(cfg)
         current, opening = _cyv_fields(n, nodes), _cyv_fields(n, nodes)
-        _ch_independent((
-            _cyv_owned(st)...,
-            _cyv_arrays(current)...,
-            _cyv_arrays(opening)...,
-        ))
+        _ch_independent((_cyv_owned(st)..., _cyv_arrays(current)..., _cyv_arrays(opening)...))
         foreach(copyto!, _cyv_arrays(current), (saved.fields.E..., saved.fields.B...))
         receipt = saved.layer_state
         foreach(copyto!, _cyv_arrays(opening), (receipt.opening.E..., receipt.opening.B...))
@@ -200,11 +202,17 @@ function _cyv_restore_layer_locked!(st, saved)
         if !iszero(saved.step)
             measured = _cyv_layer_transition!(st, opening, st.candidate, impulse)
             _ch_launch!(
-                st, "conductive layer closing fields on replay", _cyv_layer_check_fields!, nodes,
-                _cyv_arrays(current), _cyv_arrays(st.candidate),
+                st,
+                "conductive layer closing fields on replay",
+                _cyv_layer_check_fields!,
+                nodes,
+                _cyv_arrays(current),
+                _cyv_arrays(st.candidate),
             )
-            all(name -> isequal(getproperty(measured, name), getproperty(receipt.phase, name)),
-                keys(measured)) ||
+            all(
+                name -> isequal(getproperty(measured, name), getproperty(receipt.phase, name)),
+                keys(measured),
+            ) ||
                 throw(ArgumentError("$_CYV_CONTEXT conductive layer receipt differs on replay"))
         end
         return current, opening, deepcopy(receipt.phase)
@@ -244,7 +252,8 @@ function _CH.archive_run(
     path::AbstractString,
     st::_ResidentCUDAYeeVacuum;
     normalization::AbstractString = "epsilon0=1, mu0=1/c^2",
-    boundary_desc::AbstractString = st.current !== nothing ? "stationary PEC with conductive layer and transverse current" :
+    boundary_desc::AbstractString = st.current !== nothing ?
+                                    "stationary PEC with conductive layer and transverse current" :
                                     st.layer !== nothing ? "stationary PEC with conductive layer" :
                                     _cyv_pec(st.configuration) ? "stationary PEC" : "periodic",
     kwargs...,

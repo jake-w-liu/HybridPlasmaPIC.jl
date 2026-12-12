@@ -8,13 +8,15 @@ function _pyee_stepper_geometry(g::NonuniformYeeGrid{T}, shape) where {T}
     shape isa YeeTriangularCloud ||
         throw(ArgumentError("nonuniform implicit PEC requires one triangular cloud"))
     n, Q = g.n[1], _exact_rational
-    length(g._nodes) == length(g._x) == length(g._dual) == n + 1 && length(g._width) == n &&
-        iszero(first(g._nodes)) && last(g._nodes) == g.L[1] ||
-        throw(ArgumentError("nonuniform Yee geometry layout differs"))
-    for i in 1:(n+1)
+    length(g._nodes) == length(g._x) == length(g._dual) == n + 1 &&
+        length(g._width) == n &&
+        iszero(first(g._nodes)) &&
+        last(g._nodes) == g.L[1] || throw(ArgumentError("nonuniform Yee geometry layout differs"))
+    for i = 1:(n+1)
         node = g._nodes[i]
-        isfinite(node) && Q(node) == g._x[i] ||
-            throw(ArgumentError("nonuniform Yee exact node differs from the represented coordinate"))
+        isfinite(node) && Q(node) == g._x[i] || throw(
+            ArgumentError("nonuniform Yee exact node differs from the represented coordinate"),
+        )
         left = i == 1 ? zero(_PyeeRational) : g._width[i-1]
         right = i > n ? zero(_PyeeRational) : g._width[i]
         if i <= n
@@ -57,7 +59,13 @@ _pyee_nonuniform_arrays(::YeeGrid, work) = ()
 _pyee_nonuniform_tile_arrays(tile) = (tile.charge, tile.current..., tile.rounding)
 
 function _pyee_nonuniform_arrays(g::NonuniformYeeGrid, work)
-    return (g._nodes, g._x, g._width, g._dual, Iterators.flatten(map(_pyee_nonuniform_tile_arrays, work))...)
+    return (
+        g._nodes,
+        g._x,
+        g._width,
+        g._dual,
+        Iterators.flatten(map(_pyee_nonuniform_tile_arrays, work))...,
+    )
 end
 
 function _pyee_nonuniform_storage(::YeeGrid, work)
@@ -145,8 +153,11 @@ end
     A0, g0 = _yee_cloud_edge(x, lower, width, a)
     x == y && return A0, g0
     A1 = first(_yee_cloud_edge(y, lower, width, a))
-    average = (_yee_cloud_integrated_edge(y, lower, width, a) -
-               _yee_cloud_integrated_edge(x, lower, width, a)) / (y - x)
+    average =
+        (
+            _yee_cloud_integrated_edge(y, lower, width, a) -
+            _yee_cloud_integrated_edge(x, lower, width, a)
+        ) / (y - x)
     return average, (A1 - A0) / (y - x)
 end
 
@@ -184,10 +195,28 @@ function _pyee_couple_nonuniform!(st, g)
                 bound = defect * coefficient
                 tile.rounding[i] += bound
                 tile.rounding[i+1] += bound
-                _pyee_nonuniform_tangential!(w, tile.current, g, marker, i, left - right, charge, velocity)
+                _pyee_nonuniform_tangential!(
+                    w,
+                    tile.current,
+                    g,
+                    marker,
+                    i,
+                    left - right,
+                    charge,
+                    velocity,
+                )
                 left = right
             end
-            _pyee_nonuniform_tangential!(w, tile.current, g, marker, last(edges) + 1, left, charge, velocity)
+            _pyee_nonuniform_tangential!(
+                w,
+                tile.current,
+                g,
+                marker,
+                last(edges) + 1,
+                left,
+                charge,
+                velocity,
+            )
             return nothing
         end
     end
@@ -210,10 +239,8 @@ end
 
 function _pyee_charge_scale(g::NonuniformYeeGrid, fields, species, charge)
     Q = _exact_rational
-    magnitude = sum(
-        (abs(Q(ps.q) * Q(w)) for ps in species for w in ps.weight);
-        init = zero(_PyeeRational),
-    )
+    magnitude =
+        sum((abs(Q(ps.q) * Q(w)) for ps in species for w in ps.weight); init = zero(_PyeeRational))
     incidence = maximum(i -> abs(_pyee_pec_incidence(fields.E[1], i)), 2:g.n[1])
     return max(one(_PyeeRational), magnitude, maximum(abs, charge), incidence)
 end
@@ -225,7 +252,8 @@ end
 
 _pyee_background(::NonuniformYeeGrid, ::Nothing) = nothing
 function _pyee_background(
-    g::NonuniformYeeGrid, density::Union{Integer,Rational,Float16,Float32,Float64,BigFloat},
+    g::NonuniformYeeGrid,
+    density::Union{Integer,Rational,Float16,Float32,Float64,BigFloat},
 )
     isfinite(density) || throw(ArgumentError("nonuniform Yee background density must be finite"))
     _particle_stored_zero(density) && return nothing

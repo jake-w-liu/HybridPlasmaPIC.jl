@@ -20,15 +20,20 @@ function _mes_photo_speeds(species, excess)
     max_speed_squared = Q(floatmax(Float32))^2
     speeds = map(masses) do mass
         squared = momentum_squared / mass^2
-        squared <= max_speed_squared ||
-            throw(ArgumentError("Metal electrostatic photoionization recoil speed exceeds Float32 range"))
+        squared <= max_speed_squared || throw(
+            ArgumentError("Metal electrostatic photoionization recoil speed exceeds Float32 range"),
+        )
         speed = _MES._sqrt_from_exact(Float32, squared, Int128(0), RoundDown, false)
-        _mes_supported(speed) && speed > 0.0f0 ||
-            throw(ArgumentError("Metal electrostatic photoionization recoil speed must stay positive normal Float32"))
+        _mes_supported(speed) && speed > 0.0f0 || throw(
+            ArgumentError(
+                "Metal electrostatic photoionization recoil speed must stay positive normal Float32",
+            ),
+        )
         return speed
     end
-    sum(i -> masses[i] * Q(speeds[i])^2 / 2, 1:2) <= excess ||
-        throw(ArgumentError("Metal electrostatic photoionization recoil exceeds photon excess energy"))
+    sum(i -> masses[i] * Q(speeds[i])^2 / 2, 1:2) <= excess || throw(
+        ArgumentError("Metal electrostatic photoionization recoil exceeds photon excess energy"),
+    )
     return speeds
 end
 
@@ -36,35 +41,65 @@ function _mes_photo_configuration(settings, species, counts)
     settings === nothing && return nothing
     settings isa NamedTuple &&
         all(k -> k in _MES_PHOTO_KEYS, keys(settings)) &&
-        all(k -> haskey(settings, k), (:hazard, :capacity, :weight, :photon_energy, :binding_energy)) ||
-        throw(ArgumentError("Metal photoionization requires hazard, capacity, weight, photon_energy and binding_energy"))
-    length(species) == 2 && species[1].q < 0.0f0 && species[2].q == -species[1].q ||
-        throw(ArgumentError("Metal photoionization requires equal opposite charges in negative/positive order"))
-    all(k -> getproperty(settings, k) isa Real, (:hazard, :weight, :photon_energy, :binding_energy)) ||
-        throw(ArgumentError("Metal photoionization scalar inputs must be real"))
+        all(
+            k -> haskey(settings, k),
+            (:hazard, :capacity, :weight, :photon_energy, :binding_energy),
+        ) || throw(
+        ArgumentError(
+            "Metal photoionization requires hazard, capacity, weight, photon_energy and binding_energy",
+        ),
+    )
+    length(species) == 2 && species[1].q < 0.0f0 && species[2].q == -species[1].q || throw(
+        ArgumentError(
+            "Metal photoionization requires equal opposite charges in negative/positive order",
+        ),
+    )
+    all(
+        k -> getproperty(settings, k) isa Real,
+        (:hazard, :weight, :photon_energy, :binding_energy),
+    ) || throw(ArgumentError("Metal photoionization scalar inputs must be real"))
     hazard = _mes_scalar(settings.hazard, "photoionization hazard")
     weight = _mes_scalar(settings.weight, "neutral marker weight")
     photon = _mes_scalar(settings.photon_energy, "photon energy")
     binding = _mes_scalar(settings.binding_energy, "binding energy")
-    settings.hazard >= 0 && hazard >= 0.0f0 && weight > 0.0f0 && binding > 0.0f0 &&
-        settings.photon_energy >= settings.binding_energy && photon >= binding ||
-        throw(ArgumentError("Metal photoionization requires nonnegative hazard, positive weight and a photon at or above the positive binding threshold"))
-    settings.photon_energy > settings.binding_energy && photon == binding &&
+    settings.hazard >= 0 &&
+        hazard >= 0.0f0 &&
+        weight > 0.0f0 &&
+        binding > 0.0f0 &&
+        settings.photon_energy >= settings.binding_energy &&
+        photon >= binding || throw(
+        ArgumentError(
+            "Metal photoionization requires nonnegative hazard, positive weight and a photon at or above the positive binding threshold",
+        ),
+    )
+    settings.photon_energy > settings.binding_energy &&
+        photon == binding &&
         throw(ArgumentError("Metal photoionization excess energy is lost in Float32"))
     capacity = _MES._paired_empic_integer(settings.capacity, "Metal neutral marker capacity", Int)
-    limit = _MES._paired_empic_integer(get(settings, :birth_limit, capacity), "Metal reaction birth limit", Int)
+    limit = _MES._paired_empic_integer(
+        get(settings, :birth_limit, capacity),
+        "Metal reaction birth limit",
+        Int,
+    )
     seed = _MES._paired_empic_integer(get(settings, :seed, 0), "Metal photon seed", UInt64)
     tag = _MES._paired_empic_integer(get(settings, :tag, 0), "Metal photoionization tag", UInt32)
     _mes_pair_capacity(capacity, Tuple(counts))
-    max(capacity, sum(counts)) <= 1 || _mes_coulomb_sort_backend() !== nothing ||
+    max(capacity, sum(counts)) <= 1 ||
+        _mes_coulomb_sort_backend() !== nothing ||
         throw(ArgumentError("Metal photoionization requires resident MPSGraph UInt64 sorting"))
     Q = _MES._exact_rational
     return (
-        hazard = hazard, capacity = capacity, weight = weight, seed = seed,
-        photon_energy = photon, binding_energy = binding,
+        hazard = hazard,
+        capacity = capacity,
+        weight = weight,
+        seed = seed,
+        photon_energy = photon,
+        binding_energy = binding,
         speeds = _mes_photo_speeds(species, Q(photon) - Q(binding)),
-        birth_limit = limit, tag = tag,
-        namespace = :shared_neutral_ordinal, clock = :represented_verlet_boundary,
+        birth_limit = limit,
+        tag = tag,
+        namespace = :shared_neutral_ordinal,
+        clock = :represented_verlet_boundary,
         optical_policy = :philox_open23_packed_log_exact_binary_depth,
         recoil_policy = :stationary_cold_neutral_six_axis_quadrature,
         deposition = :omit_coincident_charge_and_identical_path_impulse,
@@ -136,7 +171,8 @@ end
     shift = _mes_photo_exponent(d) - _mes_photo_exponent(a) - _mes_photo_exponent(b) + Int32(150)
     shift <= 0 && return true
     shift > 24 && return false
-    return _mes_photo_significand(a) * _mes_photo_significand(b) >= (_mes_photo_significand(d) << shift)
+    return _mes_photo_significand(a) * _mes_photo_significand(b) >=
+           (_mes_photo_significand(d) << shift)
 end
 
 @inline function _mes_photo_count(records, hazard, time)
@@ -162,15 +198,23 @@ function _mes_photo_counts!(flag, count, out, records, hazard, opening, closing)
 end
 
 function _mes_photo_counts(st, stock, cfg, opening, closing)
-    _mes_launch!(st, _mes_photo_counts!, 1, stock.counts, stock.lifetimes, cfg.hazard, opening, closing)
+    _mes_launch!(
+        st,
+        _mes_photo_counts!,
+        1,
+        stock.counts,
+        stock.lifetimes,
+        cfg.hazard,
+        opening,
+        closing,
+    )
     _mes_ready!(st, "photoionization expired neutral prefixes")
     a, b = Array(stock.counts)
     return Int(a), Int(b)
 end
 
 function _mes_photo_phase(cfg, phase, time, step, dt, counts)
-    phase isa _MESPairPhase ||
-        throw(ArgumentError("Metal photoionization phase layout differs"))
+    phase isa _MESPairPhase || throw(ArgumentError("Metal photoionization phase layout differs"))
     _mes_pair_capacity(cfg.capacity, phase.initial_counts)
     _mes_pair_namespace(phase.initial_max_id, cfg.capacity)
     0 <= phase.born <= cfg.capacity &&
@@ -183,7 +227,8 @@ function _mes_photo_phase(cfg, phase, time, step, dt, counts)
             throw(ArgumentError("Metal unstepped photoionization contains ionizations"))
     else
         isequal(opening, _MES._fixed_step_replayed_time(dt, step - 1)) &&
-            opening < time && isequal(opening + dt, time) ||
+            opening < time &&
+            isequal(opening + dt, time) ||
             throw(ArgumentError("Metal photoionization interval differs from the accepted clock"))
     end
     return nothing
@@ -223,8 +268,24 @@ end
 end
 
 function _mes_photo_births!(
-    flag, count, left, right, previous, opening, records, offset, origin,
-    key, weight, speeds, tag, L, dx, n, shape, mode,
+    flag,
+    count,
+    left,
+    right,
+    previous,
+    opening,
+    records,
+    offset,
+    origin,
+    key,
+    weight,
+    speeds,
+    tag,
+    L,
+    dx,
+    n,
+    shape,
+    mode,
 )
     p = _mes_index()
     if p <= count && !_mes_failed(flag)
@@ -238,7 +299,15 @@ function _mes_photo_births!(
         end
         ok1 = _mes_pair_birth_row!(left, previous[1], opening[1] + p, x, vn, weight, id, tag, mode)
         ok2 = _mes_pair_birth_row!(
-            right, previous[2], opening[2] + p, x, vp, weight, id + one(UInt64), tag, mode,
+            right,
+            previous[2],
+            opening[2] + p,
+            x,
+            vp,
+            weight,
+            id + one(UInt64),
+            tag,
+            mode,
         )
         ok1 && ok2 || _mes_mark!(flag)
     end
@@ -249,10 +318,25 @@ function _mes_photo_apply!(st, binding, previous, phase, opening, stock, mode)
     iszero(phase.last_born) && return nothing
     cfg, policy = st.configuration, _mes_photo_config(st.configuration)
     _mes_launch!(
-        st, _mes_photo_births!, phase.last_born,
-        binding[1], binding[2], Tuple(previous), opening, stock.lifetimes, phase.born - phase.last_born,
-        phase.initial_max_id, _mes_photo_key(policy), policy.weight, policy.speeds, policy.tag,
-        only(cfg.L), only(cfg.dx), only(cfg.n), st.shape, mode,
+        st,
+        _mes_photo_births!,
+        phase.last_born,
+        binding[1],
+        binding[2],
+        Tuple(previous),
+        opening,
+        stock.lifetimes,
+        phase.born - phase.last_born,
+        phase.initial_max_id,
+        _mes_photo_key(policy),
+        policy.weight,
+        policy.speeds,
+        policy.tag,
+        only(cfg.L),
+        only(cfg.dx),
+        only(cfg.n),
+        st.shape,
+        mode,
     )
     return nothing
 end

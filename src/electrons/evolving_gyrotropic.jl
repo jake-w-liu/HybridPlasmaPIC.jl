@@ -226,7 +226,16 @@ function _anisotropic_pressure_force!(f, n, B, c::EvolvingCGLElectrons, g)
 end
 
 function _gyrotropic_pressure_rate!(
-    out, pressure, ue, divue, f, g, aligned, compression, parallel, volume,
+    out,
+    pressure,
+    ue,
+    divue,
+    f,
+    g,
+    aligned,
+    compression,
+    parallel,
+    volume,
 )
     Q, T, D = _exact_rational, eltype(pressure), ndims(pressure)
     flux = ntuple(d -> f.lapJ[d], Val(D))
@@ -257,7 +266,16 @@ function _gyrotropic_electron_velocity!(ue, ui, J, ninv)
 end
 
 function _gyrotropic_strain!(
-    compression, aligned, inverse_B2, gradient, ue, B, perp, parallel, g, ledger::Val{L},
+    compression,
+    aligned,
+    inverse_B2,
+    gradient,
+    ue,
+    B,
+    perp,
+    parallel,
+    g,
+    ledger::Val{L},
 ) where {L}
     Q, T, D = _exact_rational, eltype(perp), ndims(perp)
     z = zero(_GyrotropicQ)
@@ -309,7 +327,16 @@ function _gyrotropic_stage!(
     volume = prod(Q, g.dx)
     compression, aligned = work.compression, work.aligned
     represented = _gyrotropic_strain!(
-        compression, aligned, inverse_B2, f.gradp, w.ue, B, perp, parallel, g, Val(true),
+        compression,
+        aligned,
+        inverse_B2,
+        f.gradp,
+        w.ue,
+        B,
+        perp,
+        parallel,
+        g,
+        Val(true),
     )
     force = sum(Q(w.ue[c][I]) * Q(f.pforce[c][I]) for c = 1:3, I in eachindex(perp))
     strain =
@@ -318,10 +345,28 @@ function _gyrotropic_stage!(
             I in eachindex(perp)
         )
     a = _gyrotropic_pressure_rate!(
-        rperp, perp, w.ue, w.divue, f, g, aligned, compression, false, volume,
+        rperp,
+        perp,
+        w.ue,
+        w.divue,
+        f,
+        g,
+        aligned,
+        compression,
+        false,
+        volume,
     )
     b = _gyrotropic_pressure_rate!(
-        rparallel, parallel, w.ue, w.divue, f, g, aligned, compression, true, volume,
+        rparallel,
+        parallel,
+        w.ue,
+        w.divue,
+        f,
+        g,
+        aligned,
+        compression,
+        true,
+        volume,
     )
     return (
         strain = strain,

@@ -5,11 +5,11 @@ function _aep_mixed_wall_face(face, periodic::Bool)
         return nothing
     end
     face === :specular && return :specular
-    face isa NamedTuple ||
-        throw(ArgumentError("adaptive EMPIC PEC faces require a wall law"))
+    face isa NamedTuple || throw(ArgumentError("adaptive EMPIC PEC faces require a wall law"))
     law = get(face, :law, nothing)
-    if law === :restitution && haskey(face, :coefficient) &&
-        (length(face) == 2 || (length(face) == 3 && haskey(face, :tangential)))
+    if law === :restitution &&
+       haskey(face, :coefficient) &&
+       (length(face) == 2 || (length(face) == 3 && haskey(face, :tangential)))
         value = face.coefficient
         value isa _AycScalar && isfinite(value) && 0 <= value <= 1 ||
             throw(ArgumentError("adaptive EMPIC restitution coefficient is outside [0, 1]"))
@@ -20,9 +20,10 @@ function _aep_mixed_wall_face(face, periodic::Bool)
         isone(tangent) && return (; law, coefficient)
         return (; law, coefficient, tangential = _exact_rational(tangent))
     end
-    if haskey(face, :temperature) &&
-        ((law === :thermal && length(face) == 2) ||
-         (law === :sheath && length(face) == 3 && haskey(face, :wall_potential)))
+    if haskey(face, :temperature) && (
+        (law === :thermal && length(face) == 2) ||
+        (law === :sheath && length(face) == 3 && haskey(face, :wall_potential))
+    )
         values = face.temperature
         values isa NTuple{3,_AycScalar} && all(x -> isfinite(x) && x > 0, values) ||
             throw(ArgumentError("adaptive EMPIC diffuse face needs three positive temperatures"))
@@ -74,10 +75,14 @@ _aep_has_sheath(model) =
 
 function _aep_check_mixed_drift(walls, velocities)
     velocities === nothing && return nothing
-    for d in 1:3, f in 1:2
+    for d = 1:3, f = 1:2
         all(iszero, velocities[d][f]) && continue
-        walls[d][f] isa Union{_AdaptiveYeeRoughFace,_AdaptiveYeeThermalFace,_AdaptiveYeeSheathFace} ||
-            throw(ArgumentError("mixed wall drift requires rough, thermal or sheath material on that face"))
+        walls[d][f] isa
+        Union{_AdaptiveYeeRoughFace,_AdaptiveYeeThermalFace,_AdaptiveYeeSheathFace} || throw(
+            ArgumentError(
+                "mixed wall drift requires rough, thermal or sheath material on that face",
+            ),
+        )
     end
     return nothing
 end
@@ -111,7 +116,7 @@ function _aep_slip_velocity(model, sides, weights, c, incoming)
     weights === nothing && return incoming
     total = sum(weights)
     drive = zero(_CompositeQ)
-    for d in 1:3
+    for d = 1:3
         iszero(weights[d]) && continue
         drive += weights[d] * _aep_mixed_drift(model, sides, d, c)
     end
@@ -134,8 +139,9 @@ end
 
 function _aep_mixed_passive_velocity(face, side, incoming::_CompositeQ)
     iszero(side) && return incoming
-    coefficient = face isa Union{_AdaptiveYeeRestitutionFace,_AdaptiveYeeRoughFace} ?
-                  face.coefficient : one(_CompositeQ)
+    coefficient =
+        face isa Union{_AdaptiveYeeRestitutionFace,_AdaptiveYeeRoughFace} ? face.coefficient :
+        one(_CompositeQ)
     return -coefficient * incoming
 end
 
@@ -163,11 +169,32 @@ function _aep_mixed_wall_velocity(
     topology = model.coupling.topology
     touching =
         _aep_touching_pec_faces(point, map(_exact_rational, topology.L), topology.periodic_axes)
-    return _yee_mixed_departure(T, model, ps, p, step, population, ordinal, sides, touching, incoming)
+    return _yee_mixed_departure(
+        T,
+        model,
+        ps,
+        p,
+        step,
+        population,
+        ordinal,
+        sides,
+        touching,
+        incoming,
+    )
 end
 
 function _yee_mixed_departure(
-    ::Type{T}, model, ps, p, step, population, ordinal, sides, touching, incoming, slot = p,
+    ::Type{T},
+    model,
+    ps,
+    p,
+    step,
+    population,
+    ordinal,
+    sides,
+    touching,
+    incoming,
+    slot = p,
 ) where {T}
     walls = model.wall_laws::_AdaptiveYeeMixedWalls
     faces = ntuple(d -> _aep_mixed_face(walls, d, sides[d]), 3)
@@ -200,13 +227,14 @@ function _yee_mixed_departure(
             centered = _exact_rational(_aep_draw_wall_tangent(T, rng, temperature, mass))
             model.wall_velocity === nothing && return centered
             drift = zero(_CompositeQ)
-            for j in 1:3
+            for j = 1:3
                 barriers[j] === nothing && continue
                 drift += _aep_mixed_drift(model, sides, j, d)
             end
             shifted = centered + drift / diffuse
-            isfinite(_from_exact(T, shifted)) ||
-                throw(ArgumentError("adaptive EMPIC mixed tangential velocity is unrepresentable"))
+            isfinite(_from_exact(T, shifted)) || throw(
+                ArgumentError("adaptive EMPIC mixed tangential velocity is unrepresentable"),
+            )
             return shifted
         end
     end
@@ -239,9 +267,9 @@ function _aep_mixed_wall_ledger(model::AdaptiveYeeEMPIC{T}, batches, particles) 
         contacts = Base.checked_add(contacts, count(!iszero, sides))
         weights = iszero(diffuse) ? _aep_slip_weights(faces) : nothing
         touching = _aep_touching_pec_faces(event.point, lengths, topology.periodic_axes)
-        for c in 1:3
+        for c = 1:3
             assigned = z
-            for d in 1:3
+            for d = 1:3
                 iszero(sides[d]) && continue
                 face = _aep_face_index(sides[d])
                 speed = _aep_mixed_drift(model, sides, d, c)
@@ -280,10 +308,13 @@ function _aep_mixed_wall_ledger(model::AdaptiveYeeEMPIC{T}, batches, particles) 
         wall_velocity_roundoff_work = roundoff,
     )
     mechanical === nothing && return ledger
-    return merge(ledger, (
-        wall_mechanical_energy = driven,
-        wall_mechanical_energy_by_face = ntuple(d -> (mechanical[1, d], mechanical[2, d]), 3),
-    ))
+    return merge(
+        ledger,
+        (
+            wall_mechanical_energy = driven,
+            wall_mechanical_energy_by_face = ntuple(d -> (mechanical[1, d], mechanical[2, d]), 3),
+        ),
+    )
 end
 
 function _aep_mixed_wall_receipts(model, events, particles)

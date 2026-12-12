@@ -1,4 +1,4 @@
-const _AYHYLocalIonSteps{T} = @NamedTuple{counts::Vector{Int},durations::Vector{T}}
+const _AYHYLocalIonSteps{T} = @NamedTuple{counts::Vector{Int}, durations::Vector{T}}
 const _AYHYLocalIonWork = @NamedTuple{
     kinetic_before::_CompositeQ,
     kinetic_after::_CompositeQ,
@@ -21,16 +21,23 @@ function _ayhy_local_ion_schedule(coupling, dt::T, cap::Integer) where {T}
     limit = _require_positive_intlike("adaptive Yee ion_substeps", cap)
     minimum_level, maximum_level = extrema(first, coupling.mesh.addresses)
     ticks = big(1) << (maximum_level - minimum_level)
-    ticks <= limit ||
-        throw(ArgumentError("adaptive Yee local ion schedule exceeds ion_substeps"))
+    ticks <= limit || throw(ArgumentError("adaptive Yee local ion schedule exceeds ion_substeps"))
     h = _exact_rational(dt)
     fast = _from_exact(T, h / ticks)
-    (iszero(h) || fast > zero(T)) && _exact_rational(fast) * ticks == h ||
-        throw(ArgumentError("adaptive Yee local ions require an exactly represented finest duration"))
+    (iszero(h) || fast > zero(T)) && _exact_rational(fast) * ticks == h || throw(
+        ArgumentError("adaptive Yee local ions require an exactly represented finest duration"),
+    )
     return (; ticks = Int(ticks), maximum_level)
 end
 
-function _ayhy_local_ion_intervals(::Type{T}, schedule, h, position_tolerance, velocity_tolerance, limit) where {T}
+function _ayhy_local_ion_intervals(
+    ::Type{T},
+    schedule,
+    h,
+    position_tolerance,
+    velocity_tolerance,
+    limit,
+) where {T}
     return map(0:trailing_zeros(schedule.ticks)) do power
         width = 1 << power
         fraction = big(width) // big(schedule.ticks)
@@ -54,11 +61,23 @@ function _ayhy_local_ion_segment(orbit)
         receipt.velocity_residual_work,
         receipt.drift_residual_work,
     )
-    return _AYHYLocalIonSegment(orbit.position, orbit.velocity, orbit.winding, orbit.trajectory, work)
+    return _AYHYLocalIonSegment(
+        orbit.position,
+        orbit.velocity,
+        orbit.winding,
+        orbit.trajectory,
+        work,
+    )
 end
 
 function _ayhy_advance_local_ion!(
-    segments, durations, coupling::AdaptiveYeeCoupling{T}, electric, magnetic, ion, controls,
+    segments,
+    durations,
+    coupling::AdaptiveYeeCoupling{T},
+    electric,
+    magnetic,
+    ion,
+    controls,
 ) where {T}
     schedule = controls.local_schedule
     current = ion
@@ -73,7 +92,15 @@ function _ayhy_advance_local_ion!(
         while true
             interval = controls.local_intervals[trailing_zeros(width)+1]
             path_level = Ref(starting_level)
-            orbit = _ayc_ion_orbit_prepared(coupling, electric, magnetic, current, start, interval, path_level)
+            orbit = _ayc_ion_orbit_prepared(
+                coupling,
+                electric,
+                magnetic,
+                current,
+                start,
+                interval,
+                path_level,
+            )
             allowed = 1 << (schedule.maximum_level - path_level[])
             if width <= allowed
                 push!(segments, _ayhy_local_ion_segment(orbit))
@@ -106,7 +133,12 @@ function _ayhy_local_ion_deposit(coupling, ions, segments, steps, background, h)
         charged = !iszero(charge)
         if charged
             _ayc_nodal_charge!(before, coupling, map(_exact_rational, ion.position), charge)
-            _ayc_nodal_charge!(after, coupling, map(_exact_rational, segments[last].position), charge)
+            _ayc_nodal_charge!(
+                after,
+                coupling,
+                map(_exact_rational, segments[last].position),
+                charge,
+            )
         end
         elapsed = z
         for i = first:last
@@ -114,12 +146,20 @@ function _ayhy_local_ion_deposit(coupling, ions, segments, steps, background, h)
             duration = _exact_rational(steps.durations[i])
             elapsed += duration
             charged && _ayc_lifted_residence_current!(
-                impulse, live, coupling, path.start, path.finish, charge, lengths, periodic,
+                impulse,
+                live,
+                coupling,
+                path.start,
+                path.finish,
+                charge,
+                lengths,
+                periodic,
                 charge * duration / h,
             )
         end
-        elapsed == h ||
-            throw(ArgumentError("adaptive Yee local ion residence does not cover the macro interval"))
+        elapsed == h || throw(
+            ArgumentError("adaptive Yee local ion residence does not cover the macro interval"),
+        )
         offset = last
     end
     offset == length(segments) == length(steps.durations) ||
@@ -129,14 +169,27 @@ function _ayhy_local_ion_deposit(coupling, ions, segments, steps, background, h)
 end
 
 function _ayhy_move_local_ions(
-    coupling::AdaptiveYeeCoupling{T}, electric, magnetic, ions, density, controls,
+    coupling::AdaptiveYeeCoupling{T},
+    electric,
+    magnetic,
+    ions,
+    density,
+    controls,
 ) where {T}
     segments = _AYHYLocalIonSegment{T}[]
     durations = T[]
     counts = Vector{Int}(undef, length(ions))
     for i in eachindex(ions)
         previous = length(segments)
-        _ayhy_advance_local_ion!(segments, durations, coupling, electric, magnetic, ions[i], controls)
+        _ayhy_advance_local_ion!(
+            segments,
+            durations,
+            coupling,
+            electric,
+            magnetic,
+            ions[i],
+            controls,
+        )
         counts[i] = length(segments) - previous
     end
     steps = (; counts, durations)
@@ -144,7 +197,12 @@ function _ayhy_move_local_ions(
     return segments, (; deposited..., ion_substeps = steps)
 end
 
-function _ayhy_accepted_local_ions(topology, before::Vector{_AdaptiveYeeHybridIon{T}}, segments, steps) where {T}
+function _ayhy_accepted_local_ions(
+    topology,
+    before::Vector{_AdaptiveYeeHybridIon{T}},
+    segments,
+    steps,
+) where {T}
     after = similar(before)
     lengths = map(_exact_rational, topology.L)
     index = 0
@@ -157,9 +215,13 @@ function _ayhy_accepted_local_ions(topology, before::Vector{_AdaptiveYeeHybridIo
                 _exact_rational(coordinate) + winding * period
             end
             path = segment.trajectory
-            path.start == map(_exact_rational, current.position) && path.finish == finish &&
-                path.charge == _exact_rational(current.charge) ||
-                throw(ArgumentError("adaptive Yee local ion segments do not join their represented endpoints"))
+            path.start == map(_exact_rational, current.position) &&
+                path.finish == finish &&
+                path.charge == _exact_rational(current.charge) || throw(
+                ArgumentError(
+                    "adaptive Yee local ion segments do not join their represented endpoints",
+                ),
+            )
             current = (; segment.position, segment.velocity, current.charge, current.mass)
         end
         after[i] = current

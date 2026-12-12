@@ -11,9 +11,12 @@ _mes_coulomb_cross_configuration(::Nothing, dt, species) = nothing
 function _mes_coulomb_cross_configuration(settings, dt, species)
     pairing = _des_cross_pairing(settings, "Metal electrostatic")
     pair = settings.species
-    pair isa Tuple && length(pair) == 2 && all(x -> x isa Integer && !(x isa Bool), pair) &&
-        1 <= pair[1] < pair[2] <= length(species) ||
-        throw(ArgumentError("Metal electrostatic cross Coulomb needs two ascending species indices"))
+    pair isa Tuple &&
+        length(pair) == 2 &&
+        all(x -> x isa Integer && !(x isa Bool), pair) &&
+        1 <= pair[1] < pair[2] <= length(species) || throw(
+        ArgumentError("Metal electrostatic cross Coulomb needs two ascending species indices"),
+    )
     indices = map(Int, pair)
     a, b = map(i -> species[i], indices)
     !(_mes_zero(a.q) || _mes_zero(b.q)) ||
@@ -24,8 +27,9 @@ function _mes_coulomb_cross_configuration(settings, dt, species)
     ma, mb = map(_MES._exact_rational, (a.m, b.m))
     total = ma + mb
     fractions = map(m -> _MES._from_exact(Float32, m / total), (ma, mb))
-    all(f -> _mes_supported(f) && 0.0f0 < f <= 1.0f0, fractions) ||
-        throw(ArgumentError("Metal electrostatic cross Coulomb mass fractions must stay positive normal"))
+    all(f -> _mes_supported(f) && 0.0f0 < f <= 1.0f0, fractions) || throw(
+        ArgumentError("Metal electrostatic cross Coulomb mass fractions must stay positive normal"),
+    )
     if pairing === :reuse
         return (
             policy = :cyclic_shuffled_occupancy_reuse_float32_v1,
@@ -53,9 +57,10 @@ function _mes_validate_cross_coulomb(phase, epoch, step)
         0 <= phase.pair_events <= phase.total_pair_events ||
         throw(ArgumentError("Metal electrostatic cross Coulomb ledger differs"))
     if iszero(phase.pair_events)
-        all(k -> isequal(k.last_work, 0.0) && isequal(k.last_momentum, (0.0, 0.0, 0.0)),
-            phase.transfer) ||
-            throw(ArgumentError("Metal electrostatic cross Coulomb transfer needs pair events"))
+        all(
+            k -> isequal(k.last_work, 0.0) && isequal(k.last_momentum, (0.0, 0.0, 0.0)),
+            phase.transfer,
+        ) || throw(ArgumentError("Metal electrostatic cross Coulomb transfer needs pair events"))
     end
     if iszero(phase.total_pair_events)
         isequal(phase, _mes_zero_cross_coulomb(epoch)) ||
@@ -65,10 +70,12 @@ function _mes_validate_cross_coulomb(phase, epoch, step)
         isequal(phase, _mes_zero_cross_coulomb(epoch)) ||
             throw(ArgumentError("Metal electrostatic cross Coulomb initial phase must be zero"))
     elseif step == 1
-        phase.pair_events == phase.total_pair_events &&
-            all(k -> isequal(k.previous_work, 0.0) &&
-                isequal(k.previous_momentum, (0.0, 0.0, 0.0)), phase.transfer) ||
-            throw(ArgumentError("Metal electrostatic cross Coulomb first opening ledger must be zero"))
+        phase.pair_events == phase.total_pair_events && all(
+            k -> isequal(k.previous_work, 0.0) && isequal(k.previous_momentum, (0.0, 0.0, 0.0)),
+            phase.transfer,
+        ) || throw(
+            ArgumentError("Metal electrostatic cross Coulomb first opening ledger must be zero"),
+        )
     end
     return nothing
 end
@@ -142,8 +149,20 @@ end
 end
 
 function _mes_cross_coulomb_scatter!(
-    flag, count, left, right, scan_left, counts, index, fractions, amount, floor_speed, key,
-    weight_key, channel, step,
+    flag,
+    count,
+    left,
+    right,
+    scan_left,
+    counts,
+    index,
+    fractions,
+    amount,
+    floor_speed,
+    key,
+    weight_key,
+    channel,
+    step,
 )
     p = _mes_index()
     if p <= count && !_mes_failed(flag)
@@ -162,19 +181,30 @@ function _mes_cross_coulomb_scatter!(
             b = ntuple(d -> vb[d][j], Val(3))
             device_cell, event = UInt32(cell), slot + 1
             speed, change, valid = _mes_coulomb_rotation(
-                a, b, amount, floor_speed, false, key, channel, device_cell, step, event,
+                a,
+                b,
+                amount,
+                floor_speed,
+                false,
+                key,
+                channel,
+                device_cell,
+                step,
+                event,
             )
             if !valid
                 _mes_mark!(flag)
                 return nothing
             end
             _mes_zero(speed) && return nothing
-            use_a, use_b, valid = _mes_coulomb_accepts(weight_key, wa, wb, i, j, device_cell, step, event)
+            use_a, use_b, valid =
+                _mes_coulomb_accepts(weight_key, wa, wb, i, j, device_cell, step, event)
             if !valid
                 _mes_mark!(flag)
                 return nothing
             end
-            na, nb, valid = _mes_cross_coulomb_velocities(a, b, fractions, speed, change, use_a, use_b)
+            na, nb, valid =
+                _mes_cross_coulomb_velocities(a, b, fractions, speed, change, use_a, use_b)
             if !valid
                 _mes_mark!(flag)
                 return nothing
@@ -208,14 +238,26 @@ end
 end
 
 @inline function _mes_cross_reuse_event(
-    a, b, wa, wb, fractions, amount, floor_speed, key, weight_key, channel, cell, step, event,
+    a,
+    b,
+    wa,
+    wb,
+    fractions,
+    amount,
+    floor_speed,
+    key,
+    weight_key,
+    channel,
+    cell,
+    step,
+    event,
 )
-    speed, change, valid = _mes_coulomb_rotation(
-        a, b, amount, floor_speed, false, key, channel, cell, step, event,
-    )
+    speed, change, valid =
+        _mes_coulomb_rotation(a, b, amount, floor_speed, false, key, channel, cell, step, event)
     valid || return a, b, false
     _mes_zero(speed) && return a, b, true
-    use_a, use_b, admitted = _MES._counter_weight_accepts(wa, wb, weight_key, cell, step, UInt32(event))
+    use_a, use_b, admitted =
+        _MES._counter_weight_accepts(wa, wb, weight_key, cell, step, UInt32(event))
     admitted || return a, b, false
     return _mes_cross_coulomb_velocities(a, b, fractions, speed, change, use_a, use_b)
 end
@@ -235,8 +277,20 @@ end
 end
 
 function _mes_cross_reuse_scatter!(
-    flag, count, left, right, scan_left, counts, index, fractions, amount, floor_speed, key,
-    weight_key, channel, step,
+    flag,
+    count,
+    left,
+    right,
+    scan_left,
+    counts,
+    index,
+    fractions,
+    amount,
+    floor_speed,
+    key,
+    weight_key,
+    channel,
+    step,
 )
     p = _mes_index()
     if p <= count && !_mes_failed(flag)
@@ -271,8 +325,19 @@ function _mes_cross_reuse_scatter!(
                 wa, wb = small_left ? (small_weight, large_weight) : (large_weight, small_weight)
                 rate = _mes_cross_reuse_amount(base, max(wa, wb))
                 next_a, next_b, valid = _mes_cross_reuse_event(
-                    a, b, wa, wb, fractions, rate, floor_speed, key, weight_key, channel,
-                    device_cell, step, ordinal + 1,
+                    a,
+                    b,
+                    wa,
+                    wb,
+                    fractions,
+                    rate,
+                    floor_speed,
+                    key,
+                    weight_key,
+                    channel,
+                    device_cell,
+                    step,
+                    ordinal + 1,
                 )
                 if !valid
                     _mes_mark!(flag)
@@ -284,7 +349,8 @@ function _mes_cross_reuse_scatter!(
                     return nothing
                 end
             end
-            _mes_cross_reuse_publish!(vs, ts, small, opening, held, ms, small_weight) || _mes_mark!(flag)
+            _mes_cross_reuse_publish!(vs, ts, small, opening, held, ms, small_weight) ||
+                _mes_mark!(flag)
         end
     end
     return nothing
@@ -304,14 +370,28 @@ function _mes_cross_coulomb_kernels!(st, source, species, cfg, cross, counter_st
     na, nb = length(left[2]), length(right[2])
     cells = only(st.configuration.n)
     reuse = _des_cross_reuse(cross)
-    shuffle = _MES._counter_cell_key(cfg.seed, reuse ? _MES_CROSS_REUSE_SHUFFLE : _MES_CROSS_SHUFFLE, epoch)
-    scatter = _MES._counter_cell_key(cfg.seed, reuse ? _MES_CROSS_REUSE_ANGLE : _MES_CROSS_ANGLE, epoch)
+    shuffle = _MES._counter_cell_key(
+        cfg.seed,
+        reuse ? _MES_CROSS_REUSE_SHUFFLE : _MES_CROSS_SHUFFLE,
+        epoch,
+    )
+    scatter =
+        _MES._counter_cell_key(cfg.seed, reuse ? _MES_CROSS_REUSE_ANGLE : _MES_CROSS_ANGLE, epoch)
     channel = (UInt32(a) << 16) | UInt32(b)
     reverse_channel = (UInt32(b) << 16) | UInt32(a)
     for (list, stream) in zip((left, right), (channel, reverse_channel))
         _, keys, offsets, transfer, _, _ = list
         if length(keys) > 1
-            _mes_launch!(st, _mes_cross_coulomb_shuffle!, cells, keys, offsets, shuffle, stream, counter_step)
+            _mes_launch!(
+                st,
+                _mes_cross_coulomb_shuffle!,
+                cells,
+                keys,
+                offsets,
+                shuffle,
+                stream,
+                counter_step,
+            )
         end
         foreach(a -> fill!(a, 0.0f0), transfer)
     end
@@ -323,9 +403,21 @@ function _mes_cross_coulomb_kernels!(st, source, species, cfg, cross, counter_st
     end
     kernel = reuse ? _mes_cross_reuse_scatter! : _mes_cross_coulomb_scatter!
     _mes_launch!(
-        st, kernel, min(na, nb), left, right, na <= nb, source.counts, 2n + 1,
-        cross.fractions, cross.gcdt, cfg.u_floor, scatter, weight_key,
-        channel, counter_step,
+        st,
+        kernel,
+        min(na, nb),
+        left,
+        right,
+        na <= nb,
+        source.counts,
+        2n + 1,
+        cross.fractions,
+        cross.gcdt,
+        cfg.u_floor,
+        scatter,
+        weight_key,
+        channel,
+        counter_step,
     )
     _mes_coulomb_reduce!(st, na, source.receipt, 4n, left[4])
     _mes_coulomb_reduce!(st, nb, source.receipt, 4n + 4, right[4])

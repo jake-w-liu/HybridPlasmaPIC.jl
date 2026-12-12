@@ -1,8 +1,15 @@
 _implicit_hybrid_gyrotropic_workspace(g, ::ElectronClosure) = nothing
-function _implicit_hybrid_gyrotropic_workspace(g::FourierGrid{D,T}, ::EvolvingCGLElectrons) where {D,T}
+function _implicit_hybrid_gyrotropic_workspace(
+    g::FourierGrid{D,T},
+    ::EvolvingCGLElectrons,
+) where {D,T}
     exact() = zeros(_GyrotropicQ, g.n)
     return _ImplicitHybridGyrotropicWorkspace(
-        zeros(T, g.n), exact(), exact(), exact(), (zero(_GyrotropicQ), zero(_GyrotropicQ)),
+        zeros(T, g.n),
+        exact(),
+        exact(),
+        exact(),
+        (zero(_GyrotropicQ), zero(_GyrotropicQ)),
     )
 end
 
@@ -60,12 +67,12 @@ function _implicit_hybrid_gyrotropic_ohm!(st::ImplicitHybridStepper{D,T}, f) whe
         else
             gradient!(f.gradp, perp, g)
         end
-        _ohm_Efield_aniso!(
-            f.E, f.ui, f.B, f.J, f.lapJ, f.pforce, f.ninv, zero(T), zero(T), g,
-        )
+        _ohm_Efield_aniso!(f.E, f.ui, f.B, f.J, f.lapJ, f.pforce, f.ninv, zero(T), zero(T), g)
     catch err
         err isa ArgumentError || rethrow()
-        throw(_ImplicitHybridTrialError(:gyrotropic_field, CapturedException(err, catch_backtrace())))
+        throw(
+            _ImplicitHybridTrialError(:gyrotropic_field, CapturedException(err, catch_backtrace())),
+        )
     end
     return nothing
 end
@@ -78,51 +85,115 @@ function _implicit_hybrid_gyrotropic_rates!(st, gyro::_ImplicitHybridGyrotropicW
     try
         _gyrotropic_electron_velocity!(ue, f.ui, f.J, f.ninv)
         _gyrotropic_strain!(
-            compression, aligned, gyro.inverse_B2, f.gradp, ue, f.B, perp, parallel, g, Val(false),
+            compression,
+            aligned,
+            gyro.inverse_B2,
+            f.gradp,
+            ue,
+            f.B,
+            perp,
+            parallel,
+            g,
+            Val(false),
         )
         _gyrotropic_pressure_rate!(
-            w.pressure_rate, perp, ue, divue, f, g, aligned, compression, false, nothing,
+            w.pressure_rate,
+            perp,
+            ue,
+            divue,
+            f,
+            g,
+            aligned,
+            compression,
+            false,
+            nothing,
         )
         _gyrotropic_pressure_rate!(
-            gyro.parallel_rate, parallel, ue, divue, f, g, aligned, compression, true, nothing,
+            gyro.parallel_rate,
+            parallel,
+            ue,
+            divue,
+            f,
+            g,
+            aligned,
+            compression,
+            true,
+            nothing,
         )
     catch err
         err isa ArgumentError || rethrow()
-        throw(_ImplicitHybridTrialError(:gyrotropic_pressure_rate, CapturedException(err, catch_backtrace())))
+        throw(
+            _ImplicitHybridTrialError(
+                :gyrotropic_pressure_rate,
+                CapturedException(err, catch_backtrace()),
+            ),
+        )
     end
     return nothing
 end
 
 function _implicit_hybrid_gyrotropic_report(
-    st::ImplicitHybridStepper{D,T}, pressure_work, before, after,
+    st::ImplicitHybridStepper{D,T},
+    pressure_work,
+    before,
+    after,
 ) where {D,T}
     w, g, Q = st.work, st.g, _exact_rational
     gyro = w.gyrotropic::_ImplicitHybridGyrotropicWorkspace{D,T}
-    rate_work = Q(w.h) * prod(Q, g.dx) *
-                sum(Q(w.pressure_rate[I]) + Q(gyro.parallel_rate[I]) / 2 for I in eachindex(w.pressure_rate))
+    rate_work =
+        Q(w.h) *
+        prod(Q, g.dx) *
+        sum(
+            Q(w.pressure_rate[I]) + Q(gyro.parallel_rate[I]) / 2 for I in eachindex(w.pressure_rate)
+        )
     z = zero(_GyrotropicQ)
     terms = _implicit_hybrid_pressure_work(st, after - before, rate_work, pressure_work, z, z)
     return _ImplicitHybridGyrotropicPressureReport(
-        w.pressure_residual, gyro.exact_residuals..., w.pressure_scale, before, after, terms...,
+        w.pressure_residual,
+        gyro.exact_residuals...,
+        w.pressure_scale,
+        before,
+        after,
+        terms...,
     )
 end
 
 function _implicit_hybrid_validate_report(
-    r::_ImplicitHybridGyrotropicReport{T}, ::Type{T}, time, step, h,
+    r::_ImplicitHybridGyrotropicReport{T},
+    ::Type{T},
+    time,
+    step,
+    h,
 ) where {T}
     solver, p, Q = r.solver, r.gyrotropic_pressure, _exact_rational
     _implicit_hybrid_validate_report(solver, T, time, step, h)
     exact = (p.exact_perpendicular_residual, p.exact_parallel_residual)
-    all(value -> denominator(value) > 0, (
-        exact..., p.electron_before, p.electron_after, p.delta_kinetic, p.delta_magnetic,
-        p.delta_electron, p.particle_work, p.ion_current_work, p.current_work, p.pressure_work,
-        p.pressure_rate_work, p.pressure_residual_energy, p.defects..., p.energy_change,
-    )) || throw(ArgumentError("implicit hybrid gyrotropic pressure work must be finite"))
-    isfinite(p.scale) && p.scale >= one(T) &&
+    all(
+        value -> denominator(value) > 0,
+        (
+            exact...,
+            p.electron_before,
+            p.electron_after,
+            p.delta_kinetic,
+            p.delta_magnetic,
+            p.delta_electron,
+            p.particle_work,
+            p.ion_current_work,
+            p.current_work,
+            p.pressure_work,
+            p.pressure_rate_work,
+            p.pressure_residual_energy,
+            p.defects...,
+            p.energy_change,
+        ),
+    ) || throw(ArgumentError("implicit hybrid gyrotropic pressure work must be finite"))
+    isfinite(p.scale) &&
+        p.scale >= one(T) &&
         all(value -> 0 <= value <= Q(solver.tolerance), exact) &&
         isequal(p.residual, _from_exact(T, maximum(exact))) ||
         throw(ArgumentError("implicit hybrid gyrotropic pressure residual policy differs"))
-    p.electron_before > 0 && p.electron_after > 0 &&
+    p.electron_before > 0 &&
+        p.electron_after > 0 &&
         isequal(solver.electron_free_energy_before, _from_exact(T, p.electron_before)) &&
         isequal(solver.electron_free_energy_after, _from_exact(T, p.electron_after)) &&
         isequal(solver.pressure_work, _from_exact(T, p.pressure_work)) ||
@@ -141,8 +212,9 @@ function _implicit_hybrid_validate_report(
         p.energy_change == sum(p.defects) ||
         throw(ArgumentError("implicit hybrid gyrotropic pressure work identities differ"))
     if solver.free_energy_defect !== nothing
-        defect = Q(solver.electron_free_energy_after) - Q(solver.electron_free_energy_before) +
-                 p.pressure_work
+        defect =
+            Q(solver.electron_free_energy_after) - Q(solver.electron_free_energy_before) +
+            p.pressure_work
         isequal(solver.free_energy_defect, _from_exact(T, defect)) ||
             throw(ArgumentError("implicit hybrid gyrotropic solver energy defect differs"))
     end

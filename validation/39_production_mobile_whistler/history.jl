@@ -16,9 +16,8 @@ function _mwh_profiles()
             dt = refinement === :time ? 1 / 128 : 1 / 64,
             velocity_nodes = refinement === :velocity ? 96 : 48,
             amplitude = refinement === :amplitude ? 2.0^-11 : 2.0^-10,
-        ) for mass in _MWH_MASSES for
-        refinement in (:baseline, :grid, :time, :velocity, :amplitude) for
-        seed in (refinement === :baseline ? _MWH_SEEDS : (first(_MWH_SEEDS),))
+        ) for mass in _MWH_MASSES for refinement in (:baseline, :grid, :time, :velocity, :amplitude)
+        for seed in (refinement === :baseline ? _MWH_SEEDS : (first(_MWH_SEEDS),))
     ]
 end
 
@@ -45,9 +44,7 @@ function _mwh_initialize(profile, reference)
     dx = only(grid.dx)
     rule = _mwh_velocity_rule(profile)
     count = Base.checked_mul(profile.cells, Base.checked_mul(length(rule.nodes), 4))
-    particles = [
-        ParticleSet{1,Float64}(count; q = s.q, m = s.m) for s in reference.plasma
-    ]
+    particles = [ParticleSet{1,Float64}(count; q = s.q, m = s.m) for s in reference.plasma]
     for (population, (ps, s, loading)) in
         enumerate(zip(particles, reference.plasma, reference.drift_over_b))
         ring = sqrt(2) * s.sigma
@@ -70,8 +67,15 @@ function _mwh_initialize(profile, reference)
     end
     particles[1].weight == particles[2].weight ||
         error("whistler quiet load failed exact paired neutrality")
-    state = EMPIC(grid, particles; background_charge = 0.0, neutrality = :require,
-                  c = _MWH_C, shape = CIC(), n_sub = 1)
+    state = EMPIC(
+        grid,
+        particles;
+        background_charge = 0.0,
+        neutrality = :require,
+        c = _MWH_C,
+        shape = CIC(),
+        n_sub = 1,
+    )
     for i in eachindex(state.B[1])
         b = profile.amplitude * cis(_MWH_K * (i - 1) * dx)
         e = reference.e_over_b * b
@@ -97,7 +101,9 @@ function _mwh_snapshot(setup, dt, advanced)
     for (ps, inventory) in zip(setup.particles, setup.inventory)
         count = length(inventory.weight)
         (ps.q, ps.m) == (inventory.q, inventory.m) &&
-            ps.weight == inventory.weight && ps.id == inventory.id && ps.tag == inventory.tag &&
+            ps.weight == inventory.weight &&
+            ps.id == inventory.id &&
+            ps.tag == inventory.tag &&
             all(a -> length(a) == count && all(isfinite, a), (ps.x..., ps.v...)) &&
             all(x -> 0 <= x < length_box, only(ps.x)) ||
             error("whistler marker identity, weight, finite phase or periodic ownership changed")
@@ -105,7 +111,8 @@ function _mwh_snapshot(setup, dt, advanced)
             max_speed = max(max_speed, hypot(ps.v[1][i], ps.v[2][i], ps.v[3][i]))
         end
     end
-    max_speed < _MWH_C || error("whistler velocity exceeds the prescribed nonrelativistic case range")
+    max_speed < _MWH_C ||
+        error("whistler velocity exceeds the prescribed nonrelativistic case range")
     # A single real component gets 2/N. Forming helicity from those
     # component coefficients divides by two to recover the circular amplitude.
     sample(a, mode = _MWH_MODE) = 2 / only(state.g.n) * mode_amplitude(a, state.g, (mode,))
@@ -113,8 +120,11 @@ function _mwh_snapshot(setup, dt, advanced)
     B_half = map(sample, state.B)
     J_half = map(sample, state.J)
     offset = advanced ? -dt / 2 : 0.0
-    B = (B_half[1], B_half[2] - im * _MWH_K * offset * E[3],
-         B_half[3] + im * _MWH_K * offset * E[2])
+    B = (
+        B_half[1],
+        B_half[2] - im * _MWH_K * offset * E[3],
+        B_half[3] + im * _MWH_K * offset * E[2],
+    )
     rho = sample(advanced ? state.rho_np1 : state.rho_n)
     second = map(a -> sample(a, 2 * _MWH_MODE), state.B)
     values = (E..., B..., B_half..., J_half..., rho, second...)
@@ -128,28 +138,53 @@ function _mwh_history(path, profile, reference)
     steps = round(Int, _MWH_DURATION / profile.dt)
     stride = round(Int, _MWH_DENSE / profile.dt)
     cfl = profile.dt * _MWH_C * pi / only(state.g.dx)
-    stride > 0 && iszero(rem(steps, stride)) && stride * profile.dt == _MWH_DENSE &&
-        steps * profile.dt == _MWH_DURATION && 2 * _MWH_MODE < profile.cells / 2 && cfl < 1 ||
-        error("whistler case violates frozen sampling or Maxwell CFL")
+    stride > 0 &&
+        iszero(rem(steps, stride)) &&
+        stride * profile.dt == _MWH_DENSE &&
+        steps * profile.dt == _MWH_DURATION &&
+        2 * _MWH_MODE < profile.cells / 2 &&
+        cfl < 1 || error("whistler case violates frozen sampling or Maxwell CFL")
     initial = electromagnetic_diagnostics(state, particles)
     samples = NamedTuple[]
     open(path, "w") do io
         channels = (
-            "Ex", "Ey", "Ez", "Bx", "By", "Bz", "Bx_half", "By_half", "Bz_half",
-            "Jx_half", "Jy_half", "Jz_half", "rho", "Bx_second_half", "By_second_half", "Bz_second_half",
+            "Ex",
+            "Ey",
+            "Ez",
+            "Bx",
+            "By",
+            "Bz",
+            "Bx_half",
+            "By_half",
+            "Bz_half",
+            "Jx_half",
+            "Jy_half",
+            "Jz_half",
+            "rho",
+            "Bx_second_half",
+            "By_second_half",
+            "Bz_second_half",
         )
         columns = (channel * suffix for channel in channels for suffix in ("_real", "_imag"))
         println(io, join(("time", "half_offset", "maximum_speed", columns...), ","))
         for step = 0:steps
             step > 0 && step_empic!(state, particles, profile.dt)
             expected_dt = iszero(step) ? 0.0 : profile.dt
-            state.time[] == step * profile.dt && state.step[] == step &&
+            state.time[] == step * profile.dt &&
+                state.step[] == step &&
                 state.last_dt[] == state.last_sub_dt[] == expected_dt ||
                 error("accepted whistler time levels changed")
             iszero(rem(step, stride)) || continue
             sample = _mwh_snapshot(setup, profile.dt, step > 0)
             push!(samples, sample)
-            values = (sample.E..., sample.B..., sample.B_half..., sample.J_half..., sample.rho, sample.second...)
+            values = (
+                sample.E...,
+                sample.B...,
+                sample.B_half...,
+                sample.J_half...,
+                sample.rho,
+                sample.second...,
+            )
             parts = (x for value in values for x in (real(value), imag(value)))
             println(io, join((sample.time, sample.offset, sample.max_speed, parts...), ","))
             flush(io)
@@ -159,7 +194,8 @@ function _mwh_history(path, profile, reference)
     initial.particle_charge == final.particle_charge == 0 &&
         initial.background_charge == final.background_charge == 0 &&
         initial.neutralizing_charge == final.neutralizing_charge == 0 &&
-        initial.magnetic_time_offset == 0 && final.magnetic_time_offset == -profile.dt / 2 &&
+        initial.magnetic_time_offset == 0 &&
+        final.magnetic_time_offset == -profile.dt / 2 &&
         initial.velocity_time_offsets == [0.0, 0.0] &&
         final.velocity_time_offsets == [-profile.dt / 2, -profile.dt / 2] ||
         error("whistler charge or synchronized particle phase contract changed")
@@ -168,14 +204,22 @@ function _mwh_history(path, profile, reference)
     # field with large energy cannot conceal an unacceptable drift.
     energy_error = Float64(abs(final.total - initial.total) / initial.kinetic)
     recurrence_scale = 2pi / (_MWH_K * setup.largest_electron_gap)
-    return (; samples, cfl, charge_error, energy_error, recurrence_scale,
-             particles = sum(p -> length(p.weight), particles))
+    return (;
+        samples,
+        cfl,
+        charge_error,
+        energy_error,
+        recurrence_scale,
+        particles = sum(p -> length(p.weight), particles),
+    )
 end
 
 function _mwh_fit(history)
     samples = filter(s -> _MWH_WINDOW[1] <= s.time <= _MWH_WINDOW[2], history.samples)
-    length(samples) >= 15 && first(samples).time == _MWH_WINDOW[1] &&
-        last(samples).time == _MWH_WINDOW[2] && isodd(length(samples)) &&
+    length(samples) >= 15 &&
+        first(samples).time == _MWH_WINDOW[1] &&
+        last(samples).time == _MWH_WINDOW[2] &&
+        isodd(length(samples)) &&
         all(i -> samples[i+1].time - samples[i].time == _MWH_DENSE, 1:(length(samples)-1)) ||
         error("whistler history does not cover the frozen fit window and cadence")
     magnetic = map(s -> _mwh_plus(s.B), samples)

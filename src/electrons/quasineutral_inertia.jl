@@ -364,7 +364,14 @@ function _qni_heat_face(i, j, pressure, temperature, parameters, fields, limit, 
 end
 
 function _qni_conductive_heat!(
-    internal_rate, pressure, density, model, edge_magnetic, dx, heat_dt, detailed,
+    internal_rate,
+    pressure,
+    density,
+    model,
+    edge_magnetic,
+    dx,
+    heat_dt,
+    detailed,
 )
     Q = _exact_rational
     T = typeof(model.electron_mass)
@@ -564,7 +571,14 @@ function _qni_stage(model, species, magnetic, internal; rates, balance = false, 
     else
         other_internal_rate = dx * sum(de)
         heat = _qni_conductive_heat!(
-            de, pressure, density, model, edge_magnetic, dx, heat_dt, balance,
+            de,
+            pressure,
+            density,
+            model,
+            edge_magnetic,
+            dx,
+            heat_dt,
+            balance,
         )
         merge(heat, (; other_internal_rate))
     end

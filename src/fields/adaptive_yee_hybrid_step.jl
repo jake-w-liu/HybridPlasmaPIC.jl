@@ -189,8 +189,9 @@ function _ayhy_work(operator, before::Vector{_CompositeQ}, accepted, h::_Composi
     topology, magnetic_mass = operator.topology, operator._hodge.magnetic
     magnetic_energy_before = _amv_square_sum(magnetic_mass, before) / 2
     steps = accepted.ion_substeps
-    ion = steps === nothing ? _ayhy_ion_work(accepted.orbits) :
-          _ayhy_local_ion_work(accepted.orbits, steps)
+    ion =
+        steps === nothing ? _ayhy_ion_work(accepted.orbits) :
+        _ayhy_local_ion_work(accepted.orbits, steps)
     applied_ion_work = _ayh_dot(accepted.current.impulse, accepted.ion_electric)
     face_residual_work = edge_residual_work = ideal_ion_work = zero(_CompositeQ)
     magnetic_energy_after = magnetic_energy_before
@@ -273,8 +274,9 @@ function _ayhy_result(
     adaptive_yee_divergence(topology, before) ||
         throw(ArgumentError("adaptive Yee hybrid step changed magnetic divergence"))
     steps = accepted.ion_substeps
-    final_ions = steps === nothing ? _ayhy_accepted_ions(topology, ions, accepted.orbits) :
-                 _ayhy_accepted_local_ions(topology, ions, accepted.orbits, steps)
+    final_ions =
+        steps === nothing ? _ayhy_accepted_ions(topology, ions, accepted.orbits) :
+        _ayhy_accepted_local_ions(topology, ions, accepted.orbits, steps)
     current = accepted.current
     _ams_continuity(topology, current.charge_before, current.charge_after, current.impulse)
     work, joule_work = _ayhy_work(operator, before, accepted, h)
@@ -489,18 +491,31 @@ function _ayhy_step(
         map(_exact_rational, tolerance_inputs)
     tolerances = (; edge_tolerance, face_tolerance, position_tolerance, velocity_tolerance)
     h = _exact_rational(stored_dt)
-    ion_substeps !== nothing && !(ion_charge_density isa AdaptiveYeePathIonDensity) &&
+    ion_substeps !== nothing &&
+        !(ion_charge_density isa AdaptiveYeePathIonDensity) &&
         throw(ArgumentError("adaptive Yee local ions require path ion density"))
     local_schedule = _ayhy_local_ion_schedule(coupling, stored_dt, ion_substeps)
     orbit_limit = Int(max_orbit_iterations)
     local_intervals = if local_schedule === nothing || iszero(h)
         nothing
     else
-        _ayhy_local_ion_intervals(T, local_schedule, h, position_tolerance, velocity_tolerance, orbit_limit)
+        _ayhy_local_ion_intervals(
+            T,
+            local_schedule,
+            h,
+            position_tolerance,
+            velocity_tolerance,
+            orbit_limit,
+        )
     end
     orbit_controls = (;
-        stored_dt, h, position_tolerance, velocity_tolerance, limit = orbit_limit,
-        local_schedule, local_intervals,
+        stored_dt,
+        h,
+        position_tolerance,
+        velocity_tolerance,
+        limit = orbit_limit,
+        local_schedule,
+        local_intervals,
     )
 
     before = collect(_ayhi_magnetic_values(operator, magnetic))

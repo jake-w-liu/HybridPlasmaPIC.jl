@@ -5,8 +5,7 @@ _pyee_charge_shape(g::YeeGrid{1}) = (g.n[1] + Int(_pyee_pec(g)),)
 
 function _pyee_current_values(current, g)
     _yee_check_shape(current, g, true)
-    all(_yee_all_finite, current) ||
-        throw(ArgumentError("compatible Yee current must be finite"))
+    all(_yee_all_finite, current) || throw(ArgumentError("compatible Yee current must be finite"))
     _pyee_pec(g) && _yee_validate_electric_pec(current, g)
     return nothing
 end
@@ -25,8 +24,10 @@ function _pyee_pec_incidence(edge, node)
     return Q(edge[node]) - Q(edge[node-1])
 end
 
-_pyee_pec_surfaces(fields, charge) =
-    (_exact_rational(first(fields.E[1])) - first(charge), -_exact_rational(last(fields.E[1])) - last(charge))
+_pyee_pec_surfaces(fields, charge) = (
+    _exact_rational(first(fields.E[1])) - first(charge),
+    -_exact_rational(last(fields.E[1])) - last(charge),
+)
 
 # Use the original closed-cloud charge, including the clamped nodal end tails.
 # The longitudinal derivative belongs to the real edges and both endpoint
@@ -51,8 +52,7 @@ function _pyee_couple_pec!(w, g::YeeGrid{1}, shape)
                 coefficient = if x == y
                     last(_yee_cloud_edge(x, lower, h, a))
                 else
-                    (first(_yee_cloud_edge(y, lower, h, a)) -
-                     first(_yee_cloud_edge(x, lower, h, a))) / (y - x)
+                    (first(_yee_cloud_edge(y, lower, h, a)) - first(_yee_cloud_edge(x, lower, h, a))) / (y - x)
                 end
                 i = edge + 1
                 w.exact_current[1][i] += charge * Vx * coefficient
@@ -78,8 +78,10 @@ function _pyee_couple_pec!(w, g::YeeGrid{1}, shape)
     return nothing
 end
 
-_pyee_orbit_arrays(i::_PyeePECInterval) = (i.opening, i.velocity..., _pyee_fields(i.fields)..., i.solution)
-_pyee_orbit_arrays(i::_PyeePECReflectionInterval) = (_pyee_orbit_arrays(i.opening)..., i.wall.contacts)
+_pyee_orbit_arrays(i::_PyeePECInterval) =
+    (i.opening, i.velocity..., _pyee_fields(i.fields)..., i.solution)
+_pyee_orbit_arrays(i::_PyeePECReflectionInterval) =
+    (_pyee_orbit_arrays(i.opening)..., i.wall.contacts)
 _pyee_pec_opening_interval(interval::_PyeePECInterval) = interval
 _pyee_pec_opening_interval(interval::_PyeePECReflectionInterval) = interval.opening
 
@@ -93,7 +95,7 @@ function _pyee_capture_pec_phase(st::ImplicitYeeEMPICStepper{T}, initial) where 
     for ps in w.old_species, p in eachindex(ps.weight)
         i += 1
         opening[i] = ps.x[1][p]
-        for c in 1:3
+        for c = 1:3
             velocity[c][i] = ps.v[c][p]
         end
     end
@@ -103,9 +105,17 @@ function _pyee_capture_pec_phase(st::ImplicitYeeEMPICStepper{T}, initial) where 
     return _PyeePECReflectionInterval(interval, deepcopy(w.specular.ledger::_PyeePECSpecularLedger))
 end
 
-function _pyee_validate_pec_phase(st::ImplicitYeeEMPICStepper{T}, interval, species, time, step, h) where {T}
+function _pyee_validate_pec_phase(
+    st::ImplicitYeeEMPICStepper{T},
+    interval,
+    species,
+    time,
+    step,
+    h,
+) where {T}
     if iszero(step)
-        interval === nothing || throw(ArgumentError("unadvanced compatible PEC has an interval witness"))
+        interval === nothing ||
+            throw(ArgumentError("unadvanced compatible PEC has an interval witness"))
         return nothing
     end
     if st.work.specular === nothing
@@ -116,21 +126,27 @@ function _pyee_validate_pec_phase(st::ImplicitYeeEMPICStepper{T}, interval, spec
             throw(ArgumentError("compatible specular PEC requires its contact interval witness"))
         wall = interval.wall
         counts, impulse = _pyee_specular_contact_totals(st, wall.contacts, species)
-        counts == wall.counts && impulse == wall.wall_impulse &&
-            all(isfinite, (wall.lorentz_impulse..., wall.residual_impulse...)) ||
-            throw(ArgumentError("compatible PEC reflected wall receipt differs from its contact list"))
+        counts == wall.counts &&
+            impulse == wall.wall_impulse &&
+            all(isfinite, (wall.lorentz_impulse..., wall.residual_impulse...)) || throw(
+            ArgumentError("compatible PEC reflected wall receipt differs from its contact list"),
+        )
     end
     interval = _pyee_pec_opening_interval(interval)
-    interval isa _PyeePECInterval{T} && isfinite(interval.opening_time) &&
-        0 <= interval.opening_time < time && isequal(interval.opening_time + h, time) &&
+    interval isa _PyeePECInterval{T} &&
+        isfinite(interval.opening_time) &&
+        0 <= interval.opening_time < time &&
+        isequal(interval.opening_time + h, time) &&
         (step == 1 ? iszero(interval.opening_time) : interval.opening_time > 0) ||
         throw(ArgumentError("compatible PEC opening clock differs from its completed interval"))
     count = foldl((n, ps) -> Base.checked_add(n, nparticles(ps)), species; init = 0)
     length(interval.opening) == count &&
         all(x -> 0 <= x <= st.g.L[1], interval.opening) &&
         all(a -> length(a) == count && all(isfinite, a), interval.velocity) &&
-        length(interval.solution) == _pyee_dimension(st.g, count) && all(isfinite, interval.solution) ||
-        throw(ArgumentError("compatible PEC opening particles or nonlinear solution differ in layout"))
+        length(interval.solution) == _pyee_dimension(st.g, count) &&
+        all(isfinite, interval.solution) || throw(
+        ArgumentError("compatible PEC opening particles or nonlinear solution differ in layout"),
+    )
     _pyee_field_values(interval.fields, st.g)
     return nothing
 end
@@ -143,7 +159,7 @@ function _pyee_replay_pec!(st, interval::_PyeePECInterval, species, saved)
     for ps in w.old_species, p in eachindex(ps.weight)
         i += 1
         ps.x[1][p] = interval.opening[i]
-        for c in 1:3
+        for c = 1:3
             ps.v[c][p] = interval.velocity[c][i]
         end
     end
@@ -202,8 +218,9 @@ function _pyee_pec_diagnostics(st)
     source = st.charge_np1
     surfaces = _pyee_pec_surfaces(st.fields, source)
     interval = st.orbit_phase
-    before = interval === nothing ? surfaces :
-             _pyee_pec_surfaces(_pyee_pec_opening_interval(interval).fields, st.charge_n)
+    before =
+        interval === nothing ? surfaces :
+        _pyee_pec_surfaces(_pyee_pec_opening_interval(interval).fields, st.charge_n)
     result = (
         field_boundary = :homogeneous_pec,
         surface_charge = surfaces,

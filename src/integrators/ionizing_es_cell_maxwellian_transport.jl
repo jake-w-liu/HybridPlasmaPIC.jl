@@ -7,13 +7,21 @@ function _ionizing_es_cell_maxwell_transport(initial, policy)
     policy === nothing && return nothing
     policy === :ballistic_moments ||
         throw(ArgumentError("neutral_cell_bath_transport must be :ballistic_moments"))
-    return _IonizingESCellMaxwellTransport(copy(initial), fill(_ionizing_es_maxwell_zero_debit(), length(initial)))
+    return _IonizingESCellMaxwellTransport(
+        copy(initial),
+        fill(_ionizing_es_maxwell_zero_debit(), length(initial)),
+    )
 end
 
 # Periodic projection of one uniform cell parcel with displacement measured
 # on the exact n/L cell lattice used by the ionization donor selector.
 function _ionizing_es_deposit_cell_maxwell_packet!(
-    stock, index, shape::NTuple{D,Int}, interval_scale, velocity, packet,
+    stock,
+    index,
+    shape::NTuple{D,Int},
+    interval_scale,
+    velocity,
+    packet,
 ) where {D}
     iszero(packet.mass) && return nothing
     shift = ntuple(Val(D)) do d
@@ -52,7 +60,12 @@ function _ionizing_es_stream_cell_maxwell!(stock, row, index, shape, interval_sc
     drift = map(Q, row.drift)
     if iszero(row.thermal)
         return _ionizing_es_deposit_cell_maxwell_packet!(
-            stock, index, shape, interval_scale, drift, moments,
+            stock,
+            index,
+            shape,
+            interval_scale,
+            drift,
+            moments,
         )
     end
     internal = moments.energy - sum(abs2, moments.momentum) / (2m)
@@ -62,7 +75,12 @@ function _ionizing_es_stream_cell_maxwell!(stock, row, index, shape, interval_sc
     end
     if iszero(thermal)
         return _ionizing_es_deposit_cell_maxwell_packet!(
-            stock, index, shape, interval_scale, drift, moments,
+            stock,
+            index,
+            shape,
+            interval_scale,
+            drift,
+            moments,
         )
     end
 
@@ -72,8 +90,9 @@ function _ionizing_es_stream_cell_maxwell!(stock, row, index, shape, interval_sc
     offset = 2 * thermal
     fraction = one(_IonizingESQ) / 8
     resolved = length(moving_axes) * fraction * m * offset^2
-    0 <= resolved <= internal ||
-        throw(ArgumentError("cell Maxwellian transport variance exceeds its neutral internal energy"))
+    0 <= resolved <= internal || throw(
+        ArgumentError("cell Maxwellian transport variance exceeds its neutral internal energy"),
+    )
     base = merge(moments, (energy = moments.energy - resolved,))
     center = _ionizing_es_scale_cell_maxwell_packet(1 - 2 * length(moving_axes) * fraction, base)
     _ionizing_es_deposit_cell_maxwell_packet!(stock, index, shape, interval_scale, drift, center)
@@ -88,7 +107,12 @@ function _ionizing_es_stream_cell_maxwell!(stock, row, index, shape, interval_sc
             momentum = Base.setindex(side.momentum, side.momentum[d] + side.mass * shift, d),
         )
         _ionizing_es_deposit_cell_maxwell_packet!(
-            stock, index, shape, interval_scale, velocity, packet,
+            stock,
+            index,
+            shape,
+            interval_scale,
+            velocity,
+            packet,
         )
     end
     return nothing
@@ -96,7 +120,7 @@ end
 
 function _ionizing_es_translate_cell_maxwell(g::FourierGrid{D,T}, opening, dt) where {D,T}
     shape = g.n
-    moving_axes = [d for d in 1:D if shape[d] > 1]
+    moving_axes = [d for d = 1:D if shape[d] > 1]
     (iszero(dt) || isempty(moving_axes)) && return copy(opening)
     duration = _exact_rational(dt)
     interval_scale = map((cells, period) -> duration * cells / _exact_rational(period), shape, g.L)
@@ -104,7 +128,8 @@ function _ionizing_es_translate_cell_maxwell(g::FourierGrid{D,T}, opening, dt) w
     for (row, index) in zip(opening, CartesianIndices(shape))
         _ionizing_es_stream_cell_maxwell!(stock, row, index, shape, interval_scale, moving_axes)
     end
-    _ionizing_es_cell_maxwell_total(stock) == _ionizing_es_cell_maxwell_total(row.moments for row in opening) ||
+    _ionizing_es_cell_maxwell_total(stock) ==
+    _ionizing_es_cell_maxwell_total(row.moments for row in opening) ||
         throw(ArgumentError("periodic cell Maxwellian transport must preserve the total moments"))
     return [_ionizing_es_cell_maxwell_state(T, row) for row in stock]
 end
@@ -116,7 +141,8 @@ function _ionizing_es_cell_maxwell_transport_diagnostics(st, bath, transport)
         _ionizing_es_maxwell_combine(+, row.moments, get(bath.last_debit, j, zero_debit)) for
         (j, row) in enumerate(bath.remaining)
     ]
-    thermal(row) = _ionizing_es_maxwell_realizable(row.mass, row.momentum, row.energy).thermal_energy
+    thermal(row) =
+        _ionizing_es_maxwell_realizable(row.mass, row.momentum, row.energy).thermal_energy
     changes = map((new, old) -> _ionizing_es_maxwell_combine(-, new, old), after, before)
     return (
         policy = :ballistic_moments,

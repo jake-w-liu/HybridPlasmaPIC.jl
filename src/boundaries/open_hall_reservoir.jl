@@ -81,7 +81,11 @@ function _open_hall_ballistic(position, velocity, age, lengths::NTuple{D,T}) whe
 end
 
 function _open_hall_ballistic_coordinates(
-    position, velocity, age, lengths::NTuple{D,T}, normal_end,
+    position,
+    velocity,
+    age,
+    lengths::NTuple{D,T},
+    normal_end,
 ) where {D,T}
     Q = _exact_rational
     return ntuple(Val(D)) do d
@@ -92,9 +96,8 @@ function _open_hall_ballistic_coordinates(
             mod(displacement, Q(lengths[d]))
         end
         stored = _from_exact(T, value)
-        isfinite(stored) || throw(
-            ArgumentError("open Hall retained ballistic coordinate exceeds its finite range"),
-        )
+        isfinite(stored) ||
+            throw(ArgumentError("open Hall retained ballistic coordinate exceeds its finite range"))
         d > 1 && stored == lengths[d] && (stored = zero(T))
         (d == 1 ? 0 <= stored <= lengths[d] : 0 <= stored < lengths[d]) ||
             throw(ArgumentError("open Hall retained coordinate crosses its physical domain"))
@@ -192,7 +195,8 @@ function _open_hall_transport!(st::OpenHallHybrid{D,T}, h, plan) where {D,T}
             weight = Q(ps.weight[p])
             mass, charge = m * weight, q * weight
             kick_energy += mass * sum(Q(velocity[c])^2 - Q(old[c])^2 for c = 1:3) / 2
-            kick_work += duration * charge * sum((Q(old[c]) + Q(velocity[c])) * Q(E[c]) for c = 1:3) / 2
+            kick_work +=
+                duration * charge * sum((Q(old[c]) + Q(velocity[c])) * Q(E[c]) for c = 1:3) / 2
             kick_momentum = (
                 kick_momentum[1] + mass * (Q(velocity[1]) - Q(old[1])),
                 kick_momentum[2] + mass * (Q(velocity[2]) - Q(old[2])),
@@ -205,7 +209,15 @@ function _open_hall_transport!(st::OpenHallHybrid{D,T}, h, plan) where {D,T}
             velocity = ntuple(c -> candidate.v[c][p], 3)
             position = ntuple(d -> candidate.x[d][p], D)
             result = _open_hall_apply_ion_boundary!(
-                ion_wall, s, ps, position, velocity, candidate.weight[p], duration, st.op.L, walls,
+                ion_wall,
+                s,
+                ps,
+                position,
+                velocity,
+                candidate.weight[p],
+                duration,
+                st.op.L,
+                walls,
             )
             if result.face == 0
                 retained += 1
@@ -239,7 +251,15 @@ function _open_hall_transport!(st::OpenHallHybrid{D,T}, h, plan) where {D,T}
                 born[i] = _open_hall_exchange_add(born[i], event)
                 age = duration * Q(age_draw)
                 result = _open_hall_apply_ion_boundary!(
-                    ion_wall, s, ps, position, velocity, source.weight, age, st.op.L, walls,
+                    ion_wall,
+                    s,
+                    ps,
+                    position,
+                    velocity,
+                    source.weight,
+                    age,
+                    st.op.L,
+                    walls,
                 )
                 if result.face == 0
                     retained += 1
@@ -254,8 +274,9 @@ function _open_hall_transport!(st::OpenHallHybrid{D,T}, h, plan) where {D,T}
                     )
                 else
                     out = 2(s - 1) + result.face
-                    escape = result.velocity === velocity && result.weight === source.weight ? event :
-                             _open_hall_event(ps, result.weight, result.velocity)
+                    escape =
+                        result.velocity === velocity && result.weight === source.weight ? event :
+                        _open_hall_event(ps, result.weight, result.velocity)
                     exited[out] = _open_hall_exchange_add(exited[out], escape)
                 end
             end
@@ -273,7 +294,12 @@ function _open_hall_transport!(st::OpenHallHybrid{D,T}, h, plan) where {D,T}
     births = foldl(_open_hall_exchange_add, born; init = _OpenHallExchange())
     exits = foldl(_open_hall_exchange_add, exited; init = _OpenHallExchange())
     _open_hall_validate_ion_wall(
-        walls, ion_wall, exited, st.op.L[1], before.count + births.count, st._species_scalars,
+        walls,
+        ion_wall,
+        exited,
+        st.op.L[1],
+        before.count + births.count,
+        st._species_scalars,
     )
     loss = _open_hall_wall_loss(exits, ion_wall)
     expected = _open_hall_exchange_add(_open_hall_exchange_add(before, births), loss, -1)

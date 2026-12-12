@@ -1,8 +1,9 @@
 function _pyee_orbit_schedule(input, populations)
     input === nothing && return nothing
     counts = if input isa Tuple
-        length(input) == populations ||
-            throw(ArgumentError("compatible Yee orbit schedule must match the ordered populations"))
+        length(input) == populations || throw(
+            ArgumentError("compatible Yee orbit schedule must match the ordered populations"),
+        )
         map(_implicit_hybrid_subcycles, input)
     else
         n = _implicit_hybrid_subcycles(input)
@@ -34,7 +35,9 @@ _pyee_orbit_axes(rows::Tuple) = rows
 
 function _pyee_make_orbit_work(::YeeGrid{1}, particles, slots)
     return _PyeeOrbitWork(
-        zeros(_PyeeRational, particles), zeros(_PyeeRational, particles), zeros(_PyeeRational, slots),
+        zeros(_PyeeRational, particles),
+        zeros(_PyeeRational, particles),
+        zeros(_PyeeRational, slots),
         Dict{Int,_PyeeRational}(),
     )
 end
@@ -50,29 +53,48 @@ end
 
 _pyee_orbit_arrays(::Nothing) = ()
 _pyee_orbit_arrays(w::_PyeeOrbitWork) = (w.opening, w.endpoint, w.origins)
-_pyee_orbit_arrays(i::_PyeeOrbitInterval) = (i.opening, i.velocity..., _pyee_fields(i.fields)..., i.solution)
-_pyee_orbit_arrays(phase::_PyeeOrbitPhase) = (phase.positions, _pyee_orbit_arrays(phase.interval)...)
+_pyee_orbit_arrays(i::_PyeeOrbitInterval) =
+    (i.opening, i.velocity..., _pyee_fields(i.fields)..., i.solution)
+_pyee_orbit_arrays(phase::_PyeeOrbitPhase) =
+    (phase.positions, _pyee_orbit_arrays(phase.interval)...)
 _pyee_orbit_arrays(w::_PyeeTensorOrbitWork) = (w.opening..., w.endpoint..., w.origins...)
-_pyee_orbit_arrays(i::_PyeeTensorOrbitInterval) = (i.opening..., i.velocity..., _pyee_fields(i.fields)..., i.solution)
-_pyee_orbit_arrays(phase::_PyeeTensorOrbitPhase) = (phase.positions..., _pyee_orbit_arrays(phase.interval)...)
+_pyee_orbit_arrays(i::_PyeeTensorOrbitInterval) =
+    (i.opening..., i.velocity..., _pyee_fields(i.fields)..., i.solution)
+_pyee_orbit_arrays(phase::_PyeeTensorOrbitPhase) =
+    (phase.positions..., _pyee_orbit_arrays(phase.interval)...)
 
-function _pyee_orbit_storage(st::ImplicitYeeEMPICStepper{T,S,K,M,D}, particles, slots) where {T,S,K,M,D}
+function _pyee_orbit_storage(
+    st::ImplicitYeeEMPICStepper{T,S,K,M,D},
+    particles,
+    slots,
+) where {T,S,K,M,D}
     work, schedule = st.work.orbits, st.orbit_schedule
     if work === nothing
         phase = st.orbit_phase
-        schedule === nothing && (phase === nothing || (_pyee_pec(st.g) && phase isa _PyeePECPhase{T})) ||
+        schedule === nothing &&
+            (phase === nothing || (_pyee_pec(st.g) && phase isa _PyeePECPhase{T})) ||
             throw(ArgumentError("single-orbit compatible Yee carries subcycle state"))
         return nothing
     end
     if D == 1
-        work isa _PyeeOrbitWork && st.orbit_phase isa _PyeeOrbitPhase{T} ||
-            throw(ArgumentError("compatible Yee orbit workspace or phase differs from the one-dimensional geometry"))
+        work isa _PyeeOrbitWork && st.orbit_phase isa _PyeeOrbitPhase{T} || throw(
+            ArgumentError(
+                "compatible Yee orbit workspace or phase differs from the one-dimensional geometry",
+            ),
+        )
     else
-        work isa _PyeeTensorOrbitWork{D} && st.orbit_phase isa _PyeeTensorOrbitPhase{D,T} ||
-            throw(ArgumentError("compatible Yee orbit workspace or phase differs from the tensor geometry"))
+        work isa _PyeeTensorOrbitWork{D} && st.orbit_phase isa _PyeeTensorOrbitPhase{D,T} || throw(
+            ArgumentError(
+                "compatible Yee orbit workspace or phase differs from the tensor geometry",
+            ),
+        )
     end
-    schedule !== nothing && length(schedule) == length(st.owners) &&
-        all(a -> length(a) == particles, (_pyee_orbit_axes(work.opening)..., _pyee_orbit_axes(work.endpoint)...)) &&
+    schedule !== nothing &&
+        length(schedule) == length(st.owners) &&
+        all(
+            a -> length(a) == particles,
+            (_pyee_orbit_axes(work.opening)..., _pyee_orbit_axes(work.endpoint)...),
+        ) &&
         all(a -> length(a) == slots, _pyee_orbit_axes(work.origins)) ||
         throw(DimensionMismatch("compatible Yee orbit subcycle storage differs from its schedule"))
     return nothing
@@ -83,23 +105,34 @@ function _pyee_orbit_initial_phase(schedule, ::YeeGrid{1,T}) where {T}
 end
 
 function _pyee_orbit_initial_phase(schedule, ::YeeGrid{D,T}) where {D,T}
-    return schedule === nothing ? nothing : _PyeeTensorOrbitPhase{D,T}(ntuple(_ -> _PyeeRational[], Val(D)), nothing)
+    return schedule === nothing ? nothing :
+           _PyeeTensorOrbitPhase{D,T}(ntuple(_ -> _PyeeRational[], Val(D)), nothing)
 end
 
-function _pyee_validate_orbit_positions(st::ImplicitYeeEMPICStepper{T,S,K,M,D}, species, positions) where {T,S,K,M,D}
+function _pyee_validate_orbit_positions(
+    st::ImplicitYeeEMPICStepper{T,S,K,M,D},
+    species,
+    positions,
+) where {T,S,K,M,D}
     periods = _pyee_period(st.g)
     axes = _pyee_orbit_axes(positions)
     particles = foldl((n, ps) -> Base.checked_add(n, nparticles(ps)), species; init = 0)
-    length(axes) == D && all(a -> length(a) == particles && all(i -> isassigned(a, i), eachindex(a)), axes) ||
-        throw(ArgumentError("compatible Yee exact subcycle positions differ from the population layout"))
+    length(axes) == D &&
+        all(a -> length(a) == particles && all(i -> isassigned(a, i), eachindex(a)), axes) || throw(
+        ArgumentError("compatible Yee exact subcycle positions differ from the population layout"),
+    )
     i = 0
     for ps in species, p in eachindex(ps.weight)
         i += 1
         for d = 1:D
             x, period = axes[d][i], periods[d]
-            denominator(x) > 0 && 0 <= x < period &&
-                isequal(ps.x[d][p], _pyee_cell_lift(x, period, T).wrapped) ||
-                throw(ArgumentError("compatible Yee public position differs from its exact subcycle coordinate"))
+            denominator(x) > 0 &&
+                0 <= x < period &&
+                isequal(ps.x[d][p], _pyee_cell_lift(x, period, T).wrapped) || throw(
+                ArgumentError(
+                    "compatible Yee public position differs from its exact subcycle coordinate",
+                ),
+            )
         end
     end
     return nothing
@@ -123,7 +156,11 @@ function _pyee_orbit_charge!(out, species, positions::Vector{_PyeeRational}, st)
     return out
 end
 
-function _pyee_stage_orbit!(st::ImplicitYeeEMPICStepper{T,S,K,M,D}, species, initial) where {T,S,K,M,D}
+function _pyee_stage_orbit!(
+    st::ImplicitYeeEMPICStepper{T,S,K,M,D},
+    species,
+    initial,
+) where {T,S,K,M,D}
     w = st.work
     orbit = w.orbits
     orbit === nothing && return nothing
@@ -176,7 +213,8 @@ function _pyee_orbit_endpoints!(st::ImplicitYeeEMPICStepper{T,S,K,M,D}, z) where
                     gamma1 = _pyee_gamma_bounds(sum(abs2, after), light2, T)
                     relativity.before[slot], relativity.after[slot] = gamma0, gamma1
                     gradient = _pyee_relativistic_gradient(gamma0, gamma1, before, after, T)
-                    sum(abs2, gradient) < light2 || throw(_CompatibleYeeTrialError(:subluminal_orbit))
+                    sum(abs2, gradient) < light2 ||
+                        throw(_CompatibleYeeTrialError(:subluminal_orbit))
                     gradient
                 end
                 for c = 1:3
@@ -212,7 +250,10 @@ function _pyee_couple_orbits!(st)
     counts = st.orbit_schedule::Tuple{Vararg{Int}}
     dx, a = Q(only(g.dx)), Q(st.shape.half_width)
     ncell = only(g.n)
-    foreach(field -> fill!(field, zero(_PyeeRational)), (w.exact_current..., w.Ep..., w.Bp..., w.kinematic_bound))
+    foreach(
+        field -> fill!(field, zero(_PyeeRational)),
+        (w.exact_current..., w.Ep..., w.Bp..., w.kinematic_bound),
+    )
     particle_base = slot_base = 0
     for (s, old) in enumerate(w.old_species)
         n, count = nparticles(old), counts[s]
@@ -247,10 +288,12 @@ function _pyee_couple_orbits!(st)
                         _pyee_orbit_balance!(balance, mod1(i + 1, ncell), -flux)
                     end
                 end
-                all(iszero, values(balance)) || error("compatible Yee particle subinterval violates exact cloud continuity")
+                all(iszero, values(balance)) ||
+                    error("compatible Yee particle subinterval violates exact cloud continuity")
                 _pyee_each_basis(x, y, g, a, Val(true)) do i, coefficient
                     for c = 2:3
-                        w.exact_current[c][i] += macro_charge * w.average_velocity[c][slot] * coefficient / dx
+                        w.exact_current[c][i] +=
+                            macro_charge * w.average_velocity[c][slot] * coefficient / dx
                         w.Ep[c][slot] += w.mean_E[c][i] * coefficient
                     end
                     w.Bp[1][slot] += w.mean_B[1][i] * coefficient
@@ -279,7 +322,8 @@ function _pyee_orbit_force!(out::Vector{T}, st, z, v_scale) where {T}
                 velocity = ntuple(c -> w.average_velocity[c][slot], 3)
                 electric = ntuple(c -> w.Ep[c][slot], 3)
                 magnetic = ntuple(c -> w.Bp[c][slot], 3)
-                _, parts = _euler_kick_parts(velocity..., electric..., magnetic..., factor, Val(:predict))
+                _, parts =
+                    _euler_kick_parts(velocity..., electric..., magnetic..., factor, Val(:predict))
                 for c = 1:3
                     row = block + (c - 1) * n + p
                     previous = k == 1 ? Q(old.v[c][p]) : Q(z[row-3n])
@@ -331,10 +375,16 @@ _pyee_make_orbit_interval(time, opening::Tuple, velocity, fields, solution) =
 
 _pyee_make_orbit_phase(positions::Vector{_PyeeRational}, interval, ::Type{T}) where {T} =
     _PyeeOrbitPhase{T}(positions, interval)
-_pyee_make_orbit_phase(positions::NTuple{D,Vector{_PyeeRational}}, interval, ::Type{T}) where {D,T} =
-    _PyeeTensorOrbitPhase{D,T}(positions, interval)
+_pyee_make_orbit_phase(
+    positions::NTuple{D,Vector{_PyeeRational}},
+    interval,
+    ::Type{T},
+) where {D,T} = _PyeeTensorOrbitPhase{D,T}(positions, interval)
 
-function _pyee_capture_orbit_phase(st::ImplicitYeeEMPICStepper{T,S,K,M,D}; initial = false) where {T,S,K,M,D}
+function _pyee_capture_orbit_phase(
+    st::ImplicitYeeEMPICStepper{T,S,K,M,D};
+    initial = false,
+) where {T,S,K,M,D}
     w = st.work
     orbit = w.orbits
     if orbit === nothing
@@ -358,50 +408,81 @@ function _pyee_capture_orbit_phase(st::ImplicitYeeEMPICStepper{T,S,K,M,D}; initi
     return _pyee_make_orbit_phase(positions, interval, T)
 end
 
-function _pyee_validate_orbit_phase(st::ImplicitYeeEMPICStepper{T,S,K,M,D}, phase, species, time, step, h) where {T,S,K,M,D}
+function _pyee_validate_orbit_phase(
+    st::ImplicitYeeEMPICStepper{T,S,K,M,D},
+    phase,
+    species,
+    time,
+    step,
+    h,
+) where {T,S,K,M,D}
     _pyee_pec(st.g) && return _pyee_validate_pec_phase(st, phase, species, time, step, h)
     if st.orbit_schedule === nothing
-        phase === nothing || throw(ArgumentError("compatible Yee single-orbit checkpoint carries subcycle history"))
+        phase === nothing ||
+            throw(ArgumentError("compatible Yee single-orbit checkpoint carries subcycle history"))
         return nothing
     end
     phase_type = D == 1 ? _PyeeOrbitPhase{T} : _PyeeTensorOrbitPhase{D,T}
-    phase isa phase_type || throw(ArgumentError("compatible Yee exact subcycle phase differs from its geometry"))
+    phase isa phase_type ||
+        throw(ArgumentError("compatible Yee exact subcycle phase differs from its geometry"))
     _pyee_validate_orbit_positions(st, species, phase.positions)
     interval = phase.interval
     if iszero(step)
-        interval === nothing || throw(ArgumentError("unadvanced compatible Yee subcycles have interval history"))
+        interval === nothing ||
+            throw(ArgumentError("unadvanced compatible Yee subcycles have interval history"))
         return nothing
     end
     _pyee_check_orbit_duration(st, h)
-    interval !== nothing && isfinite(interval.opening_time) &&
-        0 <= interval.opening_time < time && isequal(interval.opening_time + h, time) &&
+    interval !== nothing &&
+        isfinite(interval.opening_time) &&
+        0 <= interval.opening_time < time &&
+        isequal(interval.opening_time + h, time) &&
         (step == 1 ? isequal(interval.opening_time, zero(T)) : interval.opening_time > 0) ||
         throw(ArgumentError("compatible Yee subcycle opening clock differs from its interval"))
     count = length(first(_pyee_orbit_axes(phase.positions)))
     slots = _pyee_orbit_slots(species, st.orbit_schedule, count)
     opening, periods = _pyee_orbit_axes(interval.opening), _pyee_period(st.g)
     for (axis, period) in zip(opening, periods)
-        length(axis) == count && all(i -> isassigned(axis, i), eachindex(axis)) &&
-            all(x -> denominator(x) > 0 && 0 <= x < period, axis) ||
-            throw(ArgumentError("compatible Yee subcycle opening position differs from its periodic grid"))
+        length(axis) == count &&
+            all(i -> isassigned(axis, i), eachindex(axis)) &&
+            all(x -> denominator(x) > 0 && 0 <= x < period, axis) || throw(
+            ArgumentError(
+                "compatible Yee subcycle opening position differs from its periodic grid",
+            ),
+        )
     end
-    length(interval.solution) == _pyee_dimension(st.g, slots) && all(isfinite, interval.solution) &&
-        all(a -> length(a) == count && all(isfinite, a), interval.velocity) ||
-        throw(ArgumentError("compatible Yee subcycle opening velocities or solution differ in layout"))
+    length(interval.solution) == _pyee_dimension(st.g, slots) &&
+        all(isfinite, interval.solution) &&
+        all(a -> length(a) == count && all(isfinite, a), interval.velocity) || throw(
+        ArgumentError("compatible Yee subcycle opening velocities or solution differ in layout"),
+    )
     _pyee_field_values(interval.fields, st.g)
     return nothing
 end
 
-function _pyee_same_orbit_report(a::CompatibleYeeSolveReport{T}, b::CompatibleYeeSolveReport{T}) where {T}
+function _pyee_same_orbit_report(
+    a::CompatibleYeeSolveReport{T},
+    b::CompatibleYeeSolveReport{T},
+) where {T}
     return all(field -> isequal(getfield(a, field), getfield(b, field)), fieldnames(typeof(a)))
 end
 
-function _pyee_same_orbit_report(a::RelativisticYeeSolveReport{T}, b::RelativisticYeeSolveReport{T}) where {T}
-    return _pyee_same_orbit_report(a.solve, b.solve) && a.kinetic_before == b.kinetic_before &&
-           a.kinetic_after == b.kinetic_after && a.kinetic_change_error_bound == b.kinetic_change_error_bound
+function _pyee_same_orbit_report(
+    a::RelativisticYeeSolveReport{T},
+    b::RelativisticYeeSolveReport{T},
+) where {T}
+    return _pyee_same_orbit_report(a.solve, b.solve) &&
+           a.kinetic_before == b.kinetic_before &&
+           a.kinetic_after == b.kinetic_after &&
+           a.kinetic_change_error_bound == b.kinetic_change_error_bound
 end
 
-function _pyee_replay_orbits!(st::ImplicitYeeEMPICStepper{T,S,K,M,D}, phase::_PyeeOrbitPhaseState{D,T}, species, saved) where {T,S,K,M,D}
+function _pyee_replay_orbits!(
+    st::ImplicitYeeEMPICStepper{T,S,K,M,D},
+    phase::_PyeeOrbitPhaseState{D,T},
+    species,
+    saved,
+) where {T,S,K,M,D}
     iszero(saved.step) && return nothing
     interval = something(phase.interval)
     _pyee_reserve!(st, species)
@@ -427,13 +508,26 @@ function _pyee_replay_orbits!(st::ImplicitYeeEMPICStepper{T,S,K,M,D}, phase::_Py
     return nothing
 end
 
-function _pyee_replay_accepted_trial!(st::ImplicitYeeEMPICStepper{T}, interval, species, saved) where {T}
+function _pyee_replay_accepted_trial!(
+    st::ImplicitYeeEMPICStepper{T},
+    interval,
+    species,
+    saved,
+) where {T}
     report = _pyee_common_report(saved.last_report)
     w = st.work
     _pyee_stage_values!(st, saved.last_dt)
     isequal(w.charge0, saved.charge_n) && w.charge_scale == report.charge_scale ||
         throw(ArgumentError("compatible Yee opening charge or charge scale differs on replay"))
-    _pyee_constraints(st, w.old_fields, saved.current, w.charge0, w.charge0, zero(T); continuity = false)
+    _pyee_constraints(
+        st,
+        w.old_fields,
+        saved.current,
+        w.charge0,
+        w.charge0,
+        zero(T);
+        continuity = false,
+    )
     initial = _pyee_residual!(w.residual, st, w.z)
     isequal(maximum(initial), report.initial_residual) ||
         throw(ArgumentError("compatible Yee initial residual differs on replay"))
@@ -448,7 +542,9 @@ function _pyee_replay_accepted_trial!(st::ImplicitYeeEMPICStepper{T}, interval, 
         isequal(w.charge1, saved.charge_np1) &&
         isequal(w.current, saved.current) &&
         isequal((E = w.endpoint.E, B = w.endpoint.B), saved.fields) &&
-        all(pair -> isequal(pair[1].x, pair[2].x) && isequal(pair[1].v, pair[2].v), zip(w.endpoint_species, species)) ||
-        throw(ArgumentError("compatible Yee accepted paths, fields or work differ on replay"))
+        all(
+            pair -> isequal(pair[1].x, pair[2].x) && isequal(pair[1].v, pair[2].v),
+            zip(w.endpoint_species, species),
+        ) || throw(ArgumentError("compatible Yee accepted paths, fields or work differ on replay"))
     return nothing
 end

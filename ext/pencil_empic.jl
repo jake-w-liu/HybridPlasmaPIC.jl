@@ -302,14 +302,19 @@ function _pencil_empic_phase_values(
     primed &&
         !(fast < cfl) &&
         throw(
-            ArgumentError("distributed electromagnetic fast timestep history must be strictly sub-CFL"),
+            ArgumentError(
+                "distributed electromagnetic fast timestep history must be strictly sub-CFL",
+            ),
         )
     if n_sub > 1
         HybridPlasmaPIC._validate_empic_clock_phase(time, step, last_dt, fast)
         if primed
             minimum_time = HybridPlasmaPIC._fixed_step_replayed_time(fast, n_sub)
-            (step == 1 ? isequal(time, minimum_time) : time >= minimum_time) ||
-                throw(ArgumentError("distributed electromagnetic clock differs from its common substep history"))
+            (step == 1 ? isequal(time, minimum_time) : time >= minimum_time) || throw(
+                ArgumentError(
+                    "distributed electromagnetic clock differs from its common substep history",
+                ),
+            )
         end
     end
     return nothing
@@ -876,7 +881,11 @@ function _pencil_empic_advance_candidate!(
     for child = 1:model.n_sub
         if child > 1
             current = staged
-            HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "next fast interval") do
+            HybridPlasmaPIC._mpi_collective_stage(
+                model.g.fft.comm,
+                context,
+                "next fast interval",
+            ) do
                 # Periodic migration detaches and reorders rows without moving
                 # their stored positions, so the last closing charge is current.
                 copyto!(parent(fields.rho_n), parent(fields.rho_np1))
@@ -891,7 +900,12 @@ function _pencil_empic_advance_candidate!(
 end
 
 function _pencil_empic_substep_candidate!(
-    model::DistributedEMPIC{T}, staged, h, previous, prime, context,
+    model::DistributedEMPIC{T},
+    staged,
+    h,
+    previous,
+    prime,
+    context,
 ) where {T}
     fields, relativistic = model._candidate, model.relativistic
     electric =
@@ -1043,7 +1057,8 @@ function HybridPlasmaPIC.step_empic!(model::DistributedEMPIC{T}, species, dt) wh
             h, model.time[], model.step[]
         else
             fast = HybridPlasmaPIC._require_resolved_dt(
-                "distributed EMPIC fast timestep", _pencil_empic_fast_dt(h, model.n_sub),
+                "distributed EMPIC fast timestep",
+                _pencil_empic_fast_dt(h, model.n_sub),
             )
             zero(T) < fast < model._cfl || throw(
                 ArgumentError(
@@ -1051,7 +1066,10 @@ function HybridPlasmaPIC.step_empic!(model::DistributedEMPIC{T}, species, dt) wh
                 ),
             )
             time, step = HybridPlasmaPIC._validated_step_clock(
-                model.time[], model.step[], fast, model.n_sub,
+                model.time[],
+                model.step[],
+                fast,
+                model.n_sub,
             )
             time > model.time[] ||
                 throw(ArgumentError("distributed electromagnetic time must advance"))

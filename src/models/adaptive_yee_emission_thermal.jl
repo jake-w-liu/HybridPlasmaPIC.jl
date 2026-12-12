@@ -18,11 +18,12 @@ function _aep_thermal_inflow_configuration(::Type{T}, input, boundary, topology)
         required = (:population, :axis, :side, :flux, :weight, :temperature)
         source isa NamedTuple &&
             all(k -> haskey(source, k), required) &&
-            all(k -> k in (required..., :drift, :tag, :patch, :capacity), keys(source)) || throw(
-            ArgumentError(
-                "thermal inflow source requires population, axis, side, flux, weight and temperature",
-            ),
-        )
+            all(k -> k in (required..., :drift, :tag, :patch, :capacity), keys(source)) ||
+            throw(
+                ArgumentError(
+                    "thermal inflow source requires population, axis, side, flux, weight and temperature",
+                ),
+            )
         source.population isa Integer && 1 <= source.population <= typemax(Int) ||
             throw(ArgumentError("thermal inflow population must be a positive Int index"))
         source.axis isa Integer && 1 <= source.axis <= 3 ||
@@ -59,12 +60,16 @@ function _aep_thermal_inflow_configuration(::Type{T}, input, boundary, topology)
     capacities = map(entries) do entry
         value = get(entry, :capacity, nothing)
         value === nothing && return nothing
-        value isa Integer && !(value isa Bool) && 0 <= value <= typemax(Int) ||
-            throw(ArgumentError("thermal inflow capacity must be a nonnegative Int marker count"))
+        value isa Integer && !(value isa Bool) && 0 <= value <= typemax(Int) || throw(
+            ArgumentError("thermal inflow capacity must be a nonnegative Int marker count"),
+        )
         return Int(value)
     end
     return _AdaptiveYeeThermalInflow{T}(
-        seed, max_births, sources, all(isnothing, capacities) ? nothing : capacities,
+        seed,
+        max_births,
+        sources,
+        all(isnothing, capacities) ? nothing : capacities,
     )
 end
 
@@ -398,19 +403,27 @@ function _aep_validate_thermal_openings(
         excess_count = BigInt(state.counts[s]) - scheduled_counts[s]
         excess_charge = state.charge[s] - scheduled_charge[s]
         if finite
-            iszero(excess_count) && iszero(excess_charge) ||
-                throw(ArgumentError("adaptive EMPIC emission differs from its finite thermal stock"))
+            iszero(excess_count) && iszero(excess_charge) || throw(
+                ArgumentError("adaptive EMPIC emission differs from its finite thermal stock"),
+            )
         else
             expected_sign = iszero(excess_count) ? zero(ps.q) : sign(ps.q)
-            excess_count >= 0 && sign(excess_charge) == expected_sign ||
-                throw(ArgumentError("adaptive EMPIC emission inventory omits its scheduled thermal inflow"))
+            excess_count >= 0 && sign(excess_charge) == expected_sign || throw(
+                ArgumentError(
+                    "adaptive EMPIC emission inventory omits its scheduled thermal inflow",
+                ),
+            )
         end
     end
     if finite
         for (amount, count, charge) in zip(state.faces, face_counts, face_charge)
             amount.charge == charge &&
                 (!iszero(count) || (all(iszero, amount.momentum) && iszero(amount.energy))) ||
-                throw(ArgumentError("adaptive EMPIC finite source face transfer differs from its stock"))
+                throw(
+                    ArgumentError(
+                        "adaptive EMPIC finite source face transfer differs from its stock",
+                    ),
+                )
         end
     end
     for (i, batch) in enumerate(trace.batches)

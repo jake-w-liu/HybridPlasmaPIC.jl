@@ -27,15 +27,21 @@ function _ch_validate_closure(closure::_CH.PolytropicElectrons{Float64})
 end
 
 function _ch_validate_closure(closure::_CH.FieldAlignedConductingElectrons{Float64})
-    _ch_supported(closure.γ) && closure.γ > 1 &&
+    _ch_supported(closure.γ) &&
+        closure.γ > 1 &&
         all(x -> _ch_supported(x) && x >= 0, (closure.κ_parallel, closure.κ_perpendicular)) ||
-        throw(ArgumentError("CUDA hybrid conduction requires represented γ>1 and normal or zero conductivities"))
+        throw(
+            ArgumentError(
+                "CUDA hybrid conduction requires represented γ>1 and normal or zero conductivities",
+            ),
+        )
     return nothing
 end
 
 function _ch_validate_closure(closure::_CH.CGLElectrons{Float64})
-    all(x -> _ch_supported(x) && x >= 0, (closure.Cperp, closure.Cpar)) ||
-        throw(ArgumentError("CUDA hybrid requires normal or zero nonnegative CGL invariant coefficients"))
+    all(x -> _ch_supported(x) && x >= 0, (closure.Cperp, closure.Cpar)) || throw(
+        ArgumentError("CUDA hybrid requires normal or zero nonnegative CGL invariant coefficients"),
+    )
     return nothing
 end
 
@@ -46,9 +52,11 @@ function _ch_model(model::_CHModel)
     _ch_positive("nfloor", model.nfloor)
     all(x -> _ch_supported(x) && x >= 0, (model.η, model.ηH)) ||
         throw(ArgumentError("CUDA hybrid η and ηH must be zero or nonnegative normal Float64"))
-    _cht_live(model.closure) && _ch_dissipative(model) &&
+    _cht_live(model.closure) &&
+        _ch_dissipative(model) &&
         throw(ArgumentError("CUDA hybrid field-aligned conduction requires ideal Ohm coefficients"))
-    _chg_active(model.closure) && _ch_dissipative(model) &&
+    _chg_active(model.closure) &&
+        _ch_dissipative(model) &&
         throw(ArgumentError("CUDA hybrid CGL requires ideal Ohm coefficients"))
     _ch_zero(model.de2) || throw(ArgumentError("CUDA hybrid requires de2 = 0"))
     return nothing
@@ -67,8 +75,10 @@ function _ch_dissipation_grid(metadata, model)
     laplace_gain = if hyper
         all(_ch_supported, metadata.kfull[1]) ||
             throw(ArgumentError("CUDA hybrid Laplacian wavenumbers must be zero or normal"))
-        _ch_positive("largest squared full wavenumber",
-                     _CH.SpectralOperators._laplacian_gain(metadata.kfull))
+        _ch_positive(
+            "largest squared full wavenumber",
+            _CH.SpectralOperators._laplacian_gain(metadata.kfull),
+        )
     else
         0.0
     end
@@ -85,9 +95,12 @@ function _ch_dissipation_interval(decay, h, NB)
 end
 
 function _ch_mixed_interval(g, h, NB, rates::_CHDissipationRates)
-    _ch_supported(rates.axial_speed) && rates.axial_speed >= 0 &&
-        _ch_supported(rates.axial_field) && rates.axial_field >= 0 &&
-        _ch_supported(rates.inverse_density) && rates.inverse_density > 0 ||
+    _ch_supported(rates.axial_speed) &&
+        rates.axial_speed >= 0 &&
+        _ch_supported(rates.axial_field) &&
+        rates.axial_field >= 0 &&
+        _ch_supported(rates.inverse_density) &&
+        rates.inverse_density > 0 ||
         throw(ArgumentError("CUDA hybrid frozen magnetic stability scales are invalid"))
     Q = _CH._exact_rational
     a = _ch_dissipation_interval(g.decay, h, NB)
@@ -108,8 +121,9 @@ end
 
 function _ch_dissipation_history(st, step, last, rates)
     if !_ch_dissipative(st.model) || iszero(step)
-        rates === nothing ||
-            throw(ArgumentError("CUDA hybrid checkpoint or state has an unexpected diffusion receipt"))
+        rates === nothing || throw(
+            ArgumentError("CUDA hybrid checkpoint or state has an unexpected diffusion receipt"),
+        )
     else
         rates isa _CHDissipationRates ||
             throw(ArgumentError("CUDA hybrid advanced dissipative phase requires frozen rates"))
@@ -281,8 +295,9 @@ function _ch_storage(st::_ResidentCUDAHybrid, species; counts = true, binding = 
     hyper = !_ch_zero(st.model.ηH)
     ((st.g.full !== nothing) == hyper) && ((st.work.lapJ !== nothing) == hyper) ||
         throw(ArgumentError("CUDA hybrid Laplacian storage disagrees with its fixed coefficients"))
-    st.g.decay == _ch_diffusion_decay(st.g.gain, st.model) ||
-        throw(ArgumentError("CUDA hybrid cached diffusion bound differs from the fixed configuration"))
+    st.g.decay == _ch_diffusion_decay(st.g.gain, st.model) || throw(
+        ArgumentError("CUDA hybrid cached diffusion bound differs from the fixed configuration"),
+    )
     _CH._boris_accuracy_mode() ||
         throw(ArgumentError("CUDA hybrid requires host nearest rounding and gradual underflow"))
     for (s, ps) in enumerate(species)

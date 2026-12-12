@@ -77,12 +77,17 @@ function _mes_pair_host_inventory(st, saved, policy, phase, lifetimes = nothing)
             i = before + rank
             slot = lifetimes === nothing ? rank : _mes_photo_slot(lifetimes[rank])
             ps.id[i] == _mes_pair_id(phase.initial_max_id, slot, s) &&
-                isequal(ps.weight[i], policy.weight) && ps.tag[i] == policy.tag ||
-                throw(ArgumentError("Metal electrostatic checkpoint pair ID, weight or tag differs"))
+                isequal(ps.weight[i], policy.weight) &&
+                ps.tag[i] == policy.tag || throw(
+                ArgumentError("Metal electrostatic checkpoint pair ID, weight or tag differs"),
+            )
         end
     end
-    maximum(ids; init = zero(UInt64)) == phase.initial_max_id ||
-        throw(ArgumentError("Metal electrostatic checkpoint pair namespace has the wrong high-water mark"))
+    maximum(ids; init = zero(UInt64)) == phase.initial_max_id || throw(
+        ArgumentError(
+            "Metal electrostatic checkpoint pair namespace has the wrong high-water mark",
+        ),
+    )
     return nothing
 end
 
@@ -110,9 +115,13 @@ function _mes_photo_host_source(s, st, policy)
     for record in lifetimes
         slot = Int(_mes_photo_slot(record))
         depth = _mes_photo_depth(record)
-        record > previous && 1 <= slot <= policy.capacity && !seen[slot] &&
-            _mes_supported(depth) && depth > 0.0f0 ||
-            throw(ArgumentError("Metal photoionization checkpoint optical table is outside its domain"))
+        record > previous &&
+            1 <= slot <= policy.capacity &&
+            !seen[slot] &&
+            _mes_supported(depth) &&
+            depth > 0.0f0 || throw(
+            ArgumentError("Metal photoionization checkpoint optical table is outside its domain"),
+        )
         seen[slot] = true
         previous = record
     end
@@ -122,8 +131,9 @@ function _mes_photo_host_source(s, st, policy)
     closes = Q(policy.hazard) * Q(s.time)
     before = _mes_photo_host_count(lifetimes, opens)
     after = _mes_photo_host_count(lifetimes, closes)
-    after == stock.phase.born && after - before == stock.phase.last_born ||
-        throw(ArgumentError("Metal photoionization checkpoint optical prefix differs from its clock"))
+    after == stock.phase.born && after - before == stock.phase.last_born || throw(
+        ArgumentError("Metal photoionization checkpoint optical prefix differs from its clock"),
+    )
     return lifetimes
 end
 
@@ -209,29 +219,35 @@ function _mes_host_state(s, st)
         append!(arrays, (physical..., ps.id, ps.tag))
         if source !== nothing
             pop = source.populations[i]
-            active = coulomb_config === nothing ? _mes_bath_active(bath_config, i) :
-                     _mes_coulomb_active(coulomb_config, i)
-            (pop !== nothing) == active ||
-                throw(ArgumentError("Metal electrostatic checkpoint active source population differs"))
+            active =
+                coulomb_config === nothing ? _mes_bath_active(bath_config, i) :
+                _mes_coulomb_active(coulomb_config, i)
+            (pop !== nothing) == active || throw(
+                ArgumentError("Metal electrostatic checkpoint active source population differs"),
+            )
             if pop !== nothing
                 if coulomb_config !== nothing
                     if !isempty(ps.weight)
                         reference = first(ps.weight)
-                        valid_weights = stochastic ? all(>(0.0f0), ps.weight) :
-                                        reference > 0.0f0 && all(==(reference), ps.weight)
-                        valid_weights ||
-                            throw(ArgumentError("Metal electrostatic Coulomb checkpoint weights differ"))
+                        valid_weights =
+                            stochastic ? all(>(0.0f0), ps.weight) :
+                            reference > 0.0f0 && all(==(reference), ps.weight)
+                        valid_weights || throw(
+                            ArgumentError("Metal electrostatic Coulomb checkpoint weights differ"),
+                        )
                     end
                     _mes_coulomb_self_active(coulomb_config, i) && (active_rows += n)
                 end
                 _mes_host_keys(pop, (:pre_vx, :previous_transverse))
-                pop.previous_transverse isa NTuple{2,Vector{Float32}} ||
-                    throw(ArgumentError("Metal electrostatic checkpoint source velocity layout differs"))
+                pop.previous_transverse isa NTuple{2,Vector{Float32}} || throw(
+                    ArgumentError("Metal electrostatic checkpoint source velocity layout differs"),
+                )
                 extra = (pop.pre_vx, pop.previous_transverse...)
                 _mes_host_physical(extra, n)
                 if iszero(s.step)
-                    isequal(extra, ps.v) ||
-                        throw(ArgumentError("unstepped Metal source velocities differ from loaded state"))
+                    isequal(extra, ps.v) || throw(
+                        ArgumentError("unstepped Metal source velocities differ from loaded state"),
+                    )
                 end
                 append!(arrays, extra)
             end
@@ -240,15 +256,24 @@ function _mes_host_state(s, st)
     if coulomb_config !== nothing
         phase = source.phase
         phase.pair_events <= active_rows && phase.total_pair_events <= active_rows * s.step ||
-            throw(ArgumentError("Metal electrostatic Coulomb checkpoint event count exceeds its population bound"))
+            throw(
+                ArgumentError(
+                    "Metal electrostatic Coulomb checkpoint event count exceeds its population bound",
+                ),
+            )
         cross = _mes_coulomb_cross(coulomb_config)
         if cross !== nothing
             a, b = map(i -> s.species[i].weight, cross.species)
             cap = _des_cross_cap(cross, length(a), length(b))
-            (stochastic || iszero(cap) || first(a) == first(b)) ||
-                throw(ArgumentError("Metal electrostatic checkpoint lacks a common cross Coulomb weight"))
-            phase.cross.pair_events <= cap && phase.cross.total_pair_events <= Int128(cap) * s.step ||
-                throw(ArgumentError("Metal electrostatic cross Coulomb checkpoint count exceeds its population bound"))
+            (stochastic || iszero(cap) || first(a) == first(b)) || throw(
+                ArgumentError("Metal electrostatic checkpoint lacks a common cross Coulomb weight"),
+            )
+            phase.cross.pair_events <= cap &&
+                phase.cross.total_pair_events <= Int128(cap) * s.step || throw(
+                ArgumentError(
+                    "Metal electrostatic cross Coulomb checkpoint count exceeds its population bound",
+                ),
+            )
         end
     end
     if iszero(s.step)
@@ -323,13 +348,17 @@ function _mes_snapshot_locked(st, species)
             ),
         )
         st.bath === nothing || (s = merge(s, (; velocity_bath = _mes_snapshot_source(st.bath))))
-        st.coulomb === nothing || (s = merge(s, (; coulomb_source = _mes_snapshot_source(st.coulomb))))
+        st.coulomb === nothing ||
+            (s = merge(s, (; coulomb_source = _mes_snapshot_source(st.coulomb))))
         if st.photo_stock !== nothing
             phase = st.pair_supply
             policy = _mes_photo_config(st.configuration)
             old, born = _mes_photo_counts(st, st.photo_stock, policy, phase.last_opening, st.time)
-            born == phase.born && born - old == phase.last_born ||
-                throw(ArgumentError("Metal electrostatic live photoionization clock differs from its optical table"))
+            born == phase.born && born - old == phase.last_born || throw(
+                ArgumentError(
+                    "Metal electrostatic live photoionization clock differs from its optical table",
+                ),
+            )
             photo = (phase = phase, lifetimes = Array(st.photo_stock.lifetimes))
             s = merge(s, (photo_source = photo,))
         elseif st.pair_supply !== nothing
@@ -453,15 +482,21 @@ function _MES.metal_electrostatic_host_diagnostics(
     if haskey(s, :photo_source)
         source, policy = s.photo_source, s.configuration.photoionization
         phase = source.phase
-        rows = (phase.born - phase.last_born + 1):phase.born
+        rows = (phase.born-phase.last_born+1):phase.born
         last_transfer = _mes_photo_transfer(policy, s.species, source.lifetimes, rows)
         total_transfer = _mes_photo_transfer(policy, s.species, source.lifetimes, 1:phase.born)
         kinetic_birth = last_transfer.kinetic_energy
-        return merge(result, (
-            last_kinetic_change = delta_kinetic + kinetic_birth,
-            last_total_energy_change = delta_electric + delta_kinetic + kinetic_birth,
-            photoionization = merge(phase, (; remaining = policy.capacity - phase.born, last_transfer, total_transfer)),
-        ))
+        return merge(
+            result,
+            (
+                last_kinetic_change = delta_kinetic + kinetic_birth,
+                last_total_energy_change = delta_electric + delta_kinetic + kinetic_birth,
+                photoionization = merge(
+                    phase,
+                    (; remaining = policy.capacity - phase.born, last_transfer, total_transfer),
+                ),
+            ),
+        )
     end
     if haskey(s, :pair_supply)
         phase, policy = s.pair_supply, s.configuration.pair_supply
@@ -471,7 +506,9 @@ function _MES.metal_electrostatic_host_diagnostics(
             result,
             (
                 last_kinetic_change = delta_kinetic + last_transfer.kinetic_energy,
-                last_total_energy_change = delta_electric + delta_kinetic + last_transfer.kinetic_energy,
+                last_total_energy_change = delta_electric +
+                                           delta_kinetic +
+                                           last_transfer.kinetic_energy,
                 pair_supply = merge(
                     phase,
                     (; remaining = policy.capacity - phase.born, last_transfer, total_transfer),
@@ -523,7 +560,10 @@ end
 function _mes_upload_coulomb(st, counts, saved)
     saved === nothing && return nothing
     source = _mes_new_coulomb(
-        _mes_coulomb_config(st.configuration), counts, only(st.configuration.n), saved.phase,
+        _mes_coulomb_config(st.configuration),
+        counts,
+        only(st.configuration.n),
+        saved.phase,
     )
     for (pop, history) in zip(source.populations, saved.populations)
         pop === nothing && continue
@@ -544,14 +584,22 @@ function _mes_replay_coulomb!(st, source, particles, step)
     work, momentum, pair_events, triplets, changes =
         _mes_coulomb_kernels!(st, source, particles, counter_step, positions, opening, true)
     phase = source.phase
-    isequal((work, momentum, pair_events, triplets),
-            (phase.transfer.last_work, phase.transfer.last_momentum, phase.pair_events, phase.triplets)) ||
-        throw(ArgumentError("Metal electrostatic Coulomb checkpoint transfer or pairing differs on replay"))
+    isequal(
+        (work, momentum, pair_events, triplets),
+        (phase.transfer.last_work, phase.transfer.last_momentum, phase.pair_events, phase.triplets),
+    ) || throw(
+        ArgumentError(
+            "Metal electrostatic Coulomb checkpoint transfer or pairing differs on replay",
+        ),
+    )
     if changes !== nothing
         cross = phase.cross
         expected = map(k -> (k.last_work, k.last_momentum), cross.transfer)
-        isequal(expected, changes.transfer) && cross.pair_events == changes.pairs ||
-            throw(ArgumentError("Metal electrostatic cross Coulomb checkpoint transfer or pairing differs on replay"))
+        isequal(expected, changes.transfer) && cross.pair_events == changes.pairs || throw(
+            ArgumentError(
+                "Metal electrostatic cross Coulomb checkpoint transfer or pairing differs on replay",
+            ),
+        )
     end
     return nothing
 end
@@ -580,8 +628,9 @@ function _mes_restore!(st, species, saved)
         coulomb = _mes_upload_coulomb(st, counts, get(saved, :coulomb_source, nothing))
         photo = get(saved, :photo_source, nothing)
         pair_supply = photo === nothing ? get(saved, :pair_supply, nothing) : photo.phase
-        pair_prefix = pair_supply === nothing ? nothing :
-                      _mes_pair_prefix(particles, pair_supply.initial_counts)
+        pair_prefix =
+            pair_supply === nothing ? nothing :
+            _mes_pair_prefix(particles, pair_supply.initial_counts)
         fields, previous = _mes_upload_fields(saved.fields), _mes_upload_fields(saved.previous)
         last_impulse = _mes_upload(saved.last_impulse)
         arrays = Any[
@@ -633,7 +682,15 @@ function _mes_restore!(st, species, saved)
         binding = [_mes_binding(ps) for ps in particles]
         if pair_supply !== nothing
             opening = Tuple(count - pair_supply.last_born for count in counts)
-            _mes_apply_growth!(st, binding, previous_vx, pair_supply, opening, photo_stock, Val(true))
+            _mes_apply_growth!(
+                st,
+                binding,
+                previous_vx,
+                pair_supply,
+                opening,
+                photo_stock,
+                Val(true),
+            )
         end
         _mes_ready!(st, "restored state")
         _mes_replay_bath!(st, bath, particles, saved.step)

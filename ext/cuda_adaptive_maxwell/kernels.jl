@@ -58,8 +58,7 @@ function _cam_validate_field!(status, values, free, count)
     if i <= count
         @inbounds begin
             v = values[i]
-            _ch_supported(v) && (free[i] != 0 || _ch_zero(v)) ||
-                _ch_flag!(status, 2, i, 5)
+            _ch_supported(v) && (free[i] != 0 || _ch_zero(v)) || _ch_flag!(status, 2, i, 5)
         end
     end
     return nothing

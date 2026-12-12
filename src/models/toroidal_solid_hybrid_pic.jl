@@ -134,7 +134,12 @@ function _tsl_moments(st, magnetic, motion, canonical)
             R > 0 || throw(ArgumentError("solid hybrid marker reaches nonpositive major radius"))
             ψ = _tsl_flux_value(mesh, magnetic, element.nodes, shape)
             v = (Q(row.radial[i]), (canonical[k][i] - q * ψ) / (m * R), Q(row.axial[i]))
-            _tah_round(eltype(st.mass), v[2], "solid hybrid toroidal velocity"; preserve_nonzero = true)
+            _tah_round(
+                eltype(st.mass),
+                v[2],
+                "solid hybrid toroidal velocity";
+                preserve_nonzero = true,
+            )
             basis = _tsh_electric_basis(element.gradient, cell.orientation, shape, inv(R))
             geometry[i] = _TSLMarker(index, R, v, basis)
             weight = Q(p.weight[i])
@@ -154,7 +159,8 @@ function _tsl_moments(st, magnetic, motion, canonical)
         end
         push!(markers, geometry)
     end
-    sum(charge) == total_charge && iszero(sum(rate)) &&
+    sum(charge) == total_charge &&
+        iszero(sum(rate)) &&
         map(-, _tsh_current_divergence(st, load)) == view(rate, 1:mesh.free) ||
         throw(ArgumentError("solid hybrid barycentric and Whitney charge rates differ"))
     return (; charge, rate, load, markers, kinetic)
@@ -175,7 +181,7 @@ function _tsl_rates(st, magnetic, electric, markers, ::Type{T}) where {T}
             inv_r = inv(p.radius)
             poloidal = _tsh_poloidal_basis(element.gradient, inv_r)
             br, _, bz = _tsh_evaluate(poloidal, magnetic, cell.nodes)
-            B = (br, magnetic[st.mesh.free + p.element] * cell.toroidal_normalization * inv_r, bz)
+            B = (br, magnetic[st.mesh.free+p.element] * cell.toroidal_normalization * inv_r, bz)
             E = _tsh_evaluate(p.electric_basis, electric, (cell.nodes..., cell.edges...))
             v = p.velocity
             gathered_work += charge * Q(ion.weight[i]) * _tsh_dots(E, v)
@@ -183,11 +189,19 @@ function _tsl_rates(st, magnetic, electric, markers, ::Type{T}) where {T}
             # The cylindrical basis rotates. R*v_phi is recovered from
             # conserved P_phi rather than advanced as a separate velocity.
             derivatives = (
-                v[1], v[3], v[2] * inv_r / st.configuration.turn,
-                factor * lorentz[1] + v[2]^2 * inv_r, factor * lorentz[3],
+                v[1],
+                v[3],
+                v[2] * inv_r / st.configuration.turn,
+                factor * lorentz[1] + v[2]^2 * inv_r,
+                factor * lorentz[3],
             )
             for d = 1:5
-                result[d][i] = _tah_round(T, derivatives[d], "solid hybrid characteristic rate"; preserve_nonzero = true)
+                result[d][i] = _tah_round(
+                    T,
+                    derivatives[d],
+                    "solid hybrid characteristic rate";
+                    preserve_nonzero = true,
+                )
             end
         end
         push!(rates, result)
@@ -211,8 +225,11 @@ function _tsl_stage(st, magnetic, motion, canonical)
     density = map((q, v) -> cfg.background_charge_density + q / v, moments.charge, st.mesh._volume)
     function inverse_charge_density(k, p)
         local_charge = sum(i -> p.barycentric[i] * density[st.mesh._elements[k].nodes[i]], 1:3)
-        local_charge > 0 ||
-            throw(ArgumentError("solid hybrid requires positive charge density at every Hall quadrature point"))
+        local_charge > 0 || throw(
+            ArgumentError(
+                "solid hybrid requires positive charge density at every Hall quadrature point",
+            ),
+        )
         return inv(local_charge)
     end
     hall = _tsh_hall_load(st, magnetic, relative.exact, inverse_charge_density)
@@ -231,16 +248,31 @@ function _tsl_stage(st, magnetic, motion, canonical)
     magnetic_energy >= 0 && magnetic_power + ion_power == solve_power ||
         throw(ArgumentError("solid hybrid particle and magnetic stage work do not close"))
     represented_rate = _tsh_current_divergence(st, relative.action)
-    rate_defect = maximum(i -> abs(represented_rate[i] - moments.rate[i]), eachindex(represented_rate))
+    rate_defect =
+        maximum(i -> abs(represented_rate[i] - moments.rate[i]), eachindex(represented_rate))
     return _TSLPhase(
-        motion, magnetic, moments.charge, relative.values, e.values, rates, induction,
-        moments.rate, magnetic_energy, moments.kinetic, relative.residual, e.residual,
-        rate_defect, magnetic_power, ion_power, solve_power,
+        motion,
+        magnetic,
+        moments.charge,
+        relative.values,
+        e.values,
+        rates,
+        induction,
+        moments.rate,
+        magnetic_energy,
+        moments.kinetic,
+        relative.residual,
+        e.residual,
+        rate_defect,
+        magnetic_power,
+        ion_power,
+        solve_power,
     )
 end
 
 function ToroidalSolidHybridPIC(
-    mesh::ToroidalSolidGrid{T}, ions::AbstractVector;
+    mesh::ToroidalSolidGrid{T},
+    ions::AbstractVector;
     poloidal_flux = nothing,
     toroidal_flux = nothing,
     permeability = 1,
@@ -256,9 +288,16 @@ function ToroidalSolidHybridPIC(
     arrays = Any[]
     for p in ions
         _tah_particle_storage(p, T)
-        isfinite(p.q) && p.q > 0 && isfinite(p.m) && p.m > 0 &&
-            all(w -> isfinite(w) && w >= 0, p.weight) && all(a -> all(isfinite, a), (p.x..., p.v...)) ||
-            throw(ArgumentError("solid hybrid requires finite positive ion factors and nonnegative marker weights"))
+        isfinite(p.q) &&
+            p.q > 0 &&
+            isfinite(p.m) &&
+            p.m > 0 &&
+            all(w -> isfinite(w) && w >= 0, p.weight) &&
+            all(a -> all(isfinite, a), (p.x..., p.v...)) || throw(
+            ArgumentError(
+                "solid hybrid requires finite positive ion factors and nonnegative marker weights",
+            ),
+        )
         append!(arrays, _tah_particle_arrays(p))
     end
     _tah_independent(arrays)
@@ -271,20 +310,33 @@ function ToroidalSolidHybridPIC(
     flux = _tsh_seed(T, toroidal_flux, length(op.elements), "toroidal flux")
     b = vcat(psi[1:owned.free], flux)
     relative = Q(_tah_initial_scalar("solid hybrid relative tolerance", rtol, T))
-    charge_absolute = Q(_tah_initial_scalar("solid hybrid relative-current absolute tolerance", ampere_atol, T))
+    charge_absolute =
+        Q(_tah_initial_scalar("solid hybrid relative-current absolute tolerance", ampere_atol, T))
     ohm_absolute = Q(_tah_initial_scalar("solid hybrid Ohm absolute tolerance", ohm_atol, T))
-    background = Q(_tah_initial_scalar("solid hybrid immobile charge density", background_charge_density, T))
-    0 <= relative < 1 && min(charge_absolute, ohm_absolute) >= 0 &&
-        (relative > 0 || min(charge_absolute, ohm_absolute) > 0) && background >= 0 ||
-        throw(ArgumentError("solid hybrid requires nonnegative background and positive mass-solve tolerances"))
-    limit = iszero(maxiter) ? Base.checked_mul(2, n) :
-            _require_positive_intlike("solid hybrid mass-solve iterations", maxiter)
-    populations = _TSLIons{T}[_TSLIons(copy(p.weight), copy(p.id), copy(p.tag), p.q, p.m) for p in ions]
+    background =
+        Q(_tah_initial_scalar("solid hybrid immobile charge density", background_charge_density, T))
+    0 <= relative < 1 &&
+        min(charge_absolute, ohm_absolute) >= 0 &&
+        (relative > 0 || min(charge_absolute, ohm_absolute) > 0) &&
+        background >= 0 || throw(
+        ArgumentError(
+            "solid hybrid requires nonnegative background and positive mass-solve tolerances",
+        ),
+    )
+    limit =
+        iszero(maxiter) ? Base.checked_mul(2, n) :
+        _require_positive_intlike("solid hybrid mass-solve iterations", maxiter)
+    populations =
+        _TSLIons{T}[_TSLIons(copy(p.weight), copy(p.id), copy(p.tag), p.q, p.m) for p in ions]
     cfg = (
         geometry = deepcopy(_tse_geometry_record(owned)),
-        populations = [deepcopy((weight = p.weight, id = p.id, tag = p.tag, q = p.q, m = p.m))
-                       for p in populations],
-        permeability = Q(_tah_initial_scalar("solid hybrid permeability", permeability, T; positive = true)),
+        populations = [
+            deepcopy((weight = p.weight, id = p.id, tag = p.tag, q = p.q, m = p.m)) for
+            p in populations
+        ],
+        permeability = Q(
+            _tah_initial_scalar("solid hybrid permeability", permeability, T; positive = true),
+        ),
         background_charge_density = background,
         turn = Q(T(2pi)),
         rtol = relative,
@@ -294,16 +346,38 @@ function ToroidalSolidHybridPIC(
         boundary = :stationary_pec_contained_ion_paths_v1,
         operator = :axisymmetric_whitney_cold_electron_live_ion_rk4_v1,
     )
-    mass = _TSHMassOperator{T}(op.electric_mass, op.mass_scale, zeros(_CompositeQ, n), zeros(_CompositeQ, n))
+    mass = _TSHMassOperator{T}(
+        op.electric_mass,
+        op.mass_scale,
+        zeros(_CompositeQ, n),
+        zeros(_CompositeQ, n),
+    )
     solver = Krylov.CgWorkspace(n, n, Vector{T})
     motion, canonical = _tsl_initial_motion(owned, ions, b)
     context = (; mesh = owned, op, configuration = cfg, mass, solver, ions = populations)
     state = _tsl_stage(context, b, motion, canonical)
     work = _tsl_zero_work()
     return ToroidalSolidHybridPIC(
-        owned, cfg, populations, op, mass, solver, state, canonical,
-        zero(T), 0, zero(T), zero(T), nothing, _tsl_energy(state), sum(flux),
-        work, work, work, zero(_CompositeQ), Threads.Atomic{Bool}(false),
+        owned,
+        cfg,
+        populations,
+        op,
+        mass,
+        solver,
+        state,
+        canonical,
+        zero(T),
+        0,
+        zero(T),
+        zero(T),
+        nothing,
+        _tsl_energy(state),
+        sum(flux),
+        work,
+        work,
+        work,
+        zero(_CompositeQ),
+        Threads.Atomic{Bool}(false),
     )
 end
 
@@ -332,7 +406,8 @@ function _tsl_motion_affine(old::Vector{_TSEMotion{T}}, increments, combine) whe
             row_values = similar(values[d])
             for (i, value) in enumerate(values[d])
                 numerical = Q(value) + combine(map(stage -> Q(stage[k][d][i]), increments)...)
-                row_values[i] = d == 3 ? _periodic_represented_lift(numerical, one(T)).wrapped :
+                row_values[i] =
+                    d == 3 ? _periodic_represented_lift(numerical, one(T)).wrapped :
                     _tah_round(T, numerical, "solid hybrid RK4 particle coordinate or velocity")
             end
             row_values
@@ -345,10 +420,14 @@ end
 function _tsl_certify_paths(st, old, next, h)
     Q = _exact_rational
     for (start, finish) in zip(old.motion, next.motion), i in eachindex(start.radial)
-        a = (Q(start.x[1][i]) + h * Q(start.radial[i]) / 3,
-             Q(start.x[2][i]) + h * Q(start.axial[i]) / 3)
-        b = (Q(finish.x[1][i]) - h * Q(finish.radial[i]) / 3,
-             Q(finish.x[2][i]) - h * Q(finish.axial[i]) / 3)
+        a = (
+            Q(start.x[1][i]) + h * Q(start.radial[i]) / 3,
+            Q(start.x[2][i]) + h * Q(start.axial[i]) / 3,
+        )
+        b = (
+            Q(finish.x[1][i]) - h * Q(finish.radial[i]) / 3,
+            Q(finish.x[2][i]) - h * Q(finish.axial[i]) / 3,
+        )
         _tsm_locate_index(st.mesh, a)
         _tsm_locate_index(st.mesh, b)
     end
@@ -366,27 +445,51 @@ function _tsl_rk4(st, opening, canonical, h)
     half_b = stage(half_a, 2)
     full = stage(half_b, 1)
     integrate(a, b, c, d) = h * (a + 2b + 2c + d) / 6
-    blend(key) = integrate(getproperty(opening, key), getproperty(half_a, key),
-                           getproperty(half_b, key), getproperty(full, key))
-    magnetic = map(
-        (x, a, b, c, d) -> x + integrate(a, b, c, d), B,
-        opening.induction, half_a.induction, half_b.induction, full.induction,
+    blend(key) = integrate(
+        getproperty(opening, key),
+        getproperty(half_a, key),
+        getproperty(half_b, key),
+        getproperty(full, key),
     )
-    final_motion = _tsl_motion_affine(motion, (opening.rates, half_a.rates, half_b.rates, full.rates), integrate)
+    magnetic = map(
+        (x, a, b, c, d) -> x + integrate(a, b, c, d),
+        B,
+        opening.induction,
+        half_a.induction,
+        half_b.induction,
+        full.induction,
+    )
+    final_motion = _tsl_motion_affine(
+        motion,
+        (opening.rates, half_a.rates, half_b.rates, full.rates),
+        integrate,
+    )
     state = _tsl_stage(st, magnetic, final_motion, canonical)
     _tsl_certify_paths(st, opening, state, h)
     magnetic_power = blend(:magnetic_power)
     ion_work = blend(:ion_power)
     work = _TSLWork((
-        ion_work, blend(:solve_power_defect),
+        ion_work,
+        blend(:solve_power_defect),
         state.magnetic_energy - opening.magnetic_energy - magnetic_power,
         state.kinetic_energy - opening.kinetic_energy - ion_work,
     ))
-    integrated_charge = map(integrate, opening.charge_rate, half_a.charge_rate, half_b.charge_rate, full.charge_rate)
-    continuity = maximum(i -> abs(state.charge[i] - opening.charge[i] - integrated_charge[i]), eachindex(state.charge))
-    _tsh_flux(st, B) == _tsh_flux(st, magnetic) && sum(state.charge) == sum(opening.charge) &&
-        _tsl_energy(state) - _tsl_energy(opening) == _tsl_work_defect(work) ||
-        throw(ArgumentError("solid hybrid candidate violates the physical inventory or energy ledger"))
+    integrated_charge = map(
+        integrate,
+        opening.charge_rate,
+        half_a.charge_rate,
+        half_b.charge_rate,
+        full.charge_rate,
+    )
+    continuity = maximum(
+        i -> abs(state.charge[i] - opening.charge[i] - integrated_charge[i]),
+        eachindex(state.charge),
+    )
+    _tsh_flux(st, B) == _tsh_flux(st, magnetic) &&
+        sum(state.charge) == sum(opening.charge) &&
+        _tsl_energy(state) - _tsl_energy(opening) == _tsl_work_defect(work) || throw(
+        ArgumentError("solid hybrid candidate violates the physical inventory or energy ledger"),
+    )
     return state, work, continuity
 end
 
@@ -406,7 +509,8 @@ function init!(st::ToroidalSolidHybridPIC{T}) where {T}
         st.time, st.step, st.last_dt, st.opening_time = zero(T), 0, zero(T), zero(T)
         st.opening = nothing
         st.initial_energy, st.initial_toroidal_flux = _tsl_energy(state), flux
-        st.prior_work, st.last_work, st.total_work, st.last_continuity = work, work, work, zero(_CompositeQ)
+        st.prior_work, st.last_work, st.total_work, st.last_continuity =
+            work, work, work, zero(_CompositeQ)
         st
     end
 end
@@ -428,7 +532,8 @@ function step!(st::ToroidalSolidHybridPIC{T}, dt::Real) where {T}
         opening = _TSLOpening(old.motion, old.magnetic)
         st.opening, st.opening_time = opening, st.time
         st.state, st.time, st.step, st.last_dt = state, time, step, h
-        st.prior_work, st.last_work, st.total_work, st.last_continuity = prior, last, total, continuity
+        st.prior_work, st.last_work, st.total_work, st.last_continuity =
+            prior, last, total, continuity
         st
     end
 end
@@ -448,8 +553,18 @@ function _tsl_cartesian(st::ToroidalSolidHybridPIC{T}) where {T}
                 velocity[d][i] = v[d]
             end
         end
-        push!(populations, ParticleSet{3,T}(map(copy, row.x), velocity, copy(p.weight),
-                                            copy(p.id), copy(p.tag), p.q, p.m))
+        push!(
+            populations,
+            ParticleSet{3,T}(
+                map(copy, row.x),
+                velocity,
+                copy(p.weight),
+                copy(p.id),
+                copy(p.tag),
+                p.q,
+                p.m,
+            ),
+        )
     end
     return populations
 end
@@ -477,13 +592,20 @@ function toroidal_solid_diagnostics(st::ToroidalSolidHybridPIC)
         _tsl_boundary(st)
         s = st.state
         return (
-            time = st.time, step = st.step, last_dt = st.last_dt,
+            time = st.time,
+            step = st.step,
+            last_dt = st.last_dt,
             magnetic_energy = s.magnetic_energy,
             ion_kinetic_energy = s.kinetic_energy,
             total_ion_charge = sum(s.charge),
             canonical_toroidal_momentum = sum(
-                (sum(i -> _exact_rational(p.weight[i]) * canonical[i], eachindex(p.weight);
-                     init = zero(_CompositeQ)) for (p, canonical) in zip(st.ions, st.canonical));
+                (
+                    sum(
+                        i -> _exact_rational(p.weight[i]) * canonical[i],
+                        eachindex(p.weight);
+                        init = zero(_CompositeQ),
+                    ) for (p, canonical) in zip(st.ions, st.canonical)
+                );
                 init = zero(_CompositeQ),
             ),
             toroidal_flux = st.initial_toroidal_flux,
@@ -491,7 +613,8 @@ function toroidal_solid_diagnostics(st::ToroidalSolidHybridPIC)
             ohm_residual = s.ohm_residual,
             weak_charge_rate_residual = s.charge_rate_residual,
             last_charge_continuity_defect = st.last_continuity,
-            last_work = st.last_work, cumulative_work = st.total_work,
+            last_work = st.last_work,
+            cumulative_work = st.total_work,
         )
     end
 end

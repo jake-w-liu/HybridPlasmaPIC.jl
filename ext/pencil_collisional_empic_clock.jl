@@ -2,15 +2,17 @@
 # substeps together. The public clock still follows native fast additions.
 function _pencil_cem_fast_interval(inner::DistributedEMPIC{T}, h::T; exact = true) where {T}
     fast = HybridPlasmaPIC._require_resolved_dt(
-        "distributed collisional EMPIC dt/n_sub", _pencil_empic_fast_dt(h, inner.n_sub),
+        "distributed collisional EMPIC dt/n_sub",
+        _pencil_empic_fast_dt(h, inner.n_sub),
     )
     zero(T) < fast < inner._cfl || throw(
         ArgumentError("the collisional EMPIC fast timestep must be positive and strictly sub-CFL"),
     )
     if exact && inner.n_sub > 1
         Q = HybridPlasmaPIC._exact_rational
-        inner.n_sub * Q(fast) == Q(h) ||
-            throw(ArgumentError("collisional EMPIC macro interval must tile exactly with its fast steps"))
+        inner.n_sub * Q(fast) == Q(h) || throw(
+            ArgumentError("collisional EMPIC macro interval must tile exactly with its fast steps"),
+        )
     end
     return fast
 end
@@ -30,8 +32,9 @@ function _pencil_cem_step_clock(st::DistributedCollisionalEMPIC{T}, dt, context)
     Base.checked_mul(step, inner.n_sub)
     _pencil_collision_validate_count(st, step)
     time = HybridPlasmaPIC._fixed_step_replayed_time(fast, inner.n_sub, st.source_time)
-    elapsed = st.step_policy === :variable ?
-              st.source_elapsed + HybridPlasmaPIC._exact_rational(h) : st.source_elapsed
+    elapsed =
+        st.step_policy === :variable ? st.source_elapsed + HybridPlasmaPIC._exact_rational(h) :
+        st.source_elapsed
     return h, fast, time, step, elapsed
 end
 
@@ -39,13 +42,20 @@ end
 # the native rounded clock to replay the last macro. Earlier steps are bounded
 # by the duration cap and the sum of maximum half-ulp rounding errors.
 function _pencil_cem_validate_fast_elapsed(
-    st::DistributedCollisionalEMPIC{T}, elapsed, opening, time::T, count, interval,
+    st::DistributedCollisionalEMPIC{T},
+    elapsed,
+    opening,
+    time::T,
+    count,
+    interval,
 ) where {T}
     Q = HybridPlasmaPIC._exact_rational
     elapsed isa Rational{BigInt} &&
         0 < denominator(elapsed) <= denominator(Q(nextfloat(zero(T)))) &&
         ispow2(denominator(elapsed)) &&
-        opening isa T && isfinite(opening) && opening >= zero(T) ||
+        opening isa T &&
+        isfinite(opening) &&
+        opening >= zero(T) ||
         throw(ArgumentError("invalid subcycled collisional EMPIC clock witness"))
     if iszero(count)
         iszero(elapsed) && iszero(opening) ||
@@ -58,8 +68,9 @@ function _pencil_cem_validate_fast_elapsed(
     earlier_steps = Base.checked_mul(count, st.inner.n_sub) - st.inner.n_sub
     before = elapsed - Q(interval)
     minimum_fast = Q(2 * floatmin(T))
-    earlier_steps * minimum_fast <= before <= (count - 1) * Q(st.dt) ||
-        throw(ArgumentError("subcycled collisional EMPIC elapsed time differs from its step history"))
+    earlier_steps * minimum_fast <= before <= (count - 1) * Q(st.dt) || throw(
+        ArgumentError("subcycled collisional EMPIC elapsed time differs from its step history"),
+    )
     (count == 1 ? iszero(opening) : opening > zero(T)) && opening < time ||
         throw(ArgumentError("invalid subcycled collisional EMPIC opening clock"))
     replayed = HybridPlasmaPIC._fixed_step_replayed_time(fast, st.inner.n_sub, opening)
@@ -97,8 +108,11 @@ function _pencil_cem_validate_fixed_clock(st, time, count, last_dt)
         steps = Base.checked_mul(count, st.inner.n_sub)
         fast = _pencil_cem_fast_interval(st.inner, st.dt)
         replayed = HybridPlasmaPIC._fixed_step_replayed_time(fast, steps)
-        isequal(replayed, time) ||
-            throw(ArgumentError("distributed collisional EMPIC clock differs from its fixed fast intervals"))
+        isequal(replayed, time) || throw(
+            ArgumentError(
+                "distributed collisional EMPIC clock differs from its fixed fast intervals",
+            ),
+        )
     end
     return nothing
 end

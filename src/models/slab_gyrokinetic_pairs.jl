@@ -85,9 +85,7 @@ const _SlabRingChannelLedger = @NamedTuple{
     mechanical_parallel_impulse::_SlabPitchQ,
     energy_work_bound::_SlabPitchQ,
 }
-const _SlabRingCrossReceipt = @NamedTuple{
-    populations::NTuple{2,Int}, work::_SlabRingChannelLedger,
-}
+const _SlabRingCrossReceipt = @NamedTuple{populations::NTuple{2,Int}, work::_SlabRingChannelLedger}
 
 struct _SlabCoupledRingChannelReport
     total::_SlabRingChannelLedger
@@ -219,7 +217,9 @@ _sg_zero_collision_report(pair::_SlabPairRelaxation{T,_SlabCoupledRingChannelRep
     _sg_ring_zero_channel_report(pair.channels)
 
 function _sg_pair_population_indices(
-    selection::Tuple{Integer,Integer}, owners; require_weights = true,
+    selection::Tuple{Integer,Integer},
+    owners;
+    require_weights = true,
 )
     a, b = selection
     !(a isa Bool || b isa Bool) && 1 <= a <= length(owners) && 1 <= b <= length(owners) && a != b ||
@@ -253,15 +253,20 @@ function _sg_ring_channels(::Type{T}, declarations, owners) where {T}
     channels = _SlabRingChannel{T}[]
     selected = Set{Int}()
     for channel in declarations
-        channel isa NamedTuple && length(channel) == 2 &&
-            haskey(channel, :populations) && haskey(channel, :rate) &&
-            channel.populations isa Tuple{Integer,Integer} && channel.rate isa Real ||
+        channel isa NamedTuple &&
+            length(channel) == 2 &&
+            haskey(channel, :populations) &&
+            haskey(channel, :rate) &&
+            channel.populations isa Tuple{Integer,Integer} &&
+            channel.rate isa Real ||
             throw(ArgumentError("each gyrocentre pair channel requires populations=(i,j) and rate"))
         rate = _require_finite_nonnegative_real("gyrocentre pair channel rate", channel.rate, T)
         (iszero(channel.rate) || _stored_positive(rate)) ||
             throw(ArgumentError("positive gyrocentre pair channel rate underflowed"))
         pair = _sg_pair_population_indices(
-            channel.populations, owners; require_weights = !iszero(rate),
+            channel.populations,
+            owners;
+            require_weights = !iszero(rate),
         )
         iszero(rate) && continue
         populations = minmax(pair...)

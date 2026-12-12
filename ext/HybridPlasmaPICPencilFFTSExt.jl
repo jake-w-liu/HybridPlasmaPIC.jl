@@ -38,7 +38,8 @@ function _fft_fitting_process_grids(nranks, limits)
 end
 
 function _checked_fft_process_grid(requested)
-    requested isa Tuple && length(requested) == 2 &&
+    requested isa Tuple &&
+        length(requested) == 2 &&
         all(x -> x isa Integer && !(x isa Bool), requested) ||
         throw(ArgumentError("distributed FFT process_grid must be two positive integers"))
     return ntuple(2) do d

@@ -20,7 +20,7 @@ function _my_inventory(cfg, frame)
             throw(ArgumentError("material Yee species factors differ"))
         id, weight, tag = copy(initial.id), copy(initial.weight), copy(initial.tag)
         initial_charge += Q(ps.q) * sum(Q, weight; init = zero(_CompositeQ))
-        for j in 1:issued
+        for j = 1:issued
             b = cfg.births[j]
             b.population == s || continue
             push!(id, b.id)
@@ -60,8 +60,9 @@ function _my_check_frame(cfg, f::_MYFrame{D,T}) where {D,T}
         isequal(f.charge, _my_charge(cfg, f.species)) ||
         throw(ArgumentError("material Yee deposited nodal charge differs"))
     for I in CartesianIndices(f.surface)
-        isfinite(f.surface[I]) && (_my_wall(cfg.g, I) || iszero(f.surface[I])) ||
-            throw(ArgumentError("material Yee surface charge must be finite and supported on PEC nodes"))
+        isfinite(f.surface[I]) && (_my_wall(cfg.g, I) || iszero(f.surface[I])) || throw(
+            ArgumentError("material Yee surface charge must be finite and supported on PEC nodes"),
+        )
     end
     total = zero(_CompositeQ)
     for pair in f.totals, balance in pair
@@ -85,13 +86,15 @@ function _my_check_frame(cfg, f::_MYFrame{D,T}) where {D,T}
 end
 
 function _my_match_frame(a, b)
-    isequal((a.fields.E, a.fields.B, a.charge, a.surface, a.totals, a.issued, a.time, a.step),
-            (b.fields.E, b.fields.B, b.charge, b.surface, b.totals, b.issued, b.time, b.step)) ||
-        throw(ArgumentError("material Yee field or surface state differs from replay"))
+    isequal(
+        (a.fields.E, a.fields.B, a.charge, a.surface, a.totals, a.issued, a.time, a.step),
+        (b.fields.E, b.fields.B, b.charge, b.surface, b.totals, b.issued, b.time, b.step),
+    ) || throw(ArgumentError("material Yee field or surface state differs from replay"))
     for (ps, expected) in zip(a.species, b.species)
-        isequal((ps.x, ps.v, ps.weight, ps.id, ps.tag),
-                (expected.x, expected.v, expected.weight, expected.id, expected.tag)) ||
-            throw(ArgumentError("material Yee marker motion or inventory differs from replay"))
+        isequal(
+            (ps.x, ps.v, ps.weight, ps.id, ps.tag),
+            (expected.x, expected.v, expected.weight, expected.id, expected.tag),
+        ) || throw(ArgumentError("material Yee marker motion or inventory differs from replay"))
     end
     return nothing
 end
@@ -100,9 +103,13 @@ function _validate_checkpoint_state(s, model::MaterialYeePIC{D,T}) where {D,T}
     keys_expected = (:integrator, :schema, :configuration, :phase, :frame, :receipt)
     _validate_checkpoint_container(s, keys_expected)
     cfg = model.configuration
-    keys(s) == keys_expected && s.integrator === :material_yee_pic && s.schema === _my_schema(cfg) &&
-        s.phase === :synchronized_physical_velocity && s.frame isa _MYFrame{D,T} &&
-        typeof(s.configuration) === typeof(cfg) && isequal(s.configuration, cfg) ||
+    keys(s) == keys_expected &&
+        s.integrator === :material_yee_pic &&
+        s.schema === _my_schema(cfg) &&
+        s.phase === :synchronized_physical_velocity &&
+        s.frame isa _MYFrame{D,T} &&
+        typeof(s.configuration) === typeof(cfg) &&
+        isequal(s.configuration, cfg) ||
         throw(ArgumentError("material Yee checkpoint family, phase or configuration differs"))
     _my_check_frame(cfg, s.frame)
     r = s.receipt
@@ -111,15 +118,20 @@ function _validate_checkpoint_state(s, model::MaterialYeePIC{D,T}) where {D,T}
         return nothing
     end
     expected = haskey(cfg, :collisions) ? _MYCollisionReceipt{D,T} : _MYReceipt{D,T}
-    r isa expected && 0 < r.steps <= s.frame.step && isequal(r.dt, cfg.dt) &&
+    r isa expected &&
+        0 < r.steps <= s.frame.step &&
+        isequal(r.dt, cfg.dt) &&
         r.opening.step == s.frame.step - r.steps ||
         throw(ArgumentError("material Yee opening interval differs"))
     _my_check_frame(cfg, r.opening)
     frame, replay = _my_advance(cfg, r.opening, r.steps)
     _my_match_frame(s.frame, frame)
-    isequal(r.events, replay.events) && isequal(r.current, replay.current) &&
-        isequal(r.work, replay.work) && isequal(_my_transfers(r), _my_transfers(replay)) ||
-        throw(ArgumentError("material Yee contacts, current, collisions or energy differ from replay"))
+    isequal(r.events, replay.events) &&
+        isequal(r.current, replay.current) &&
+        isequal(r.work, replay.work) &&
+        isequal(_my_transfers(r), _my_transfers(replay)) || throw(
+        ArgumentError("material Yee contacts, current, collisions or energy differ from replay"),
+    )
     return nothing
 end
 
@@ -130,12 +142,23 @@ function save_checkpoint(path::AbstractString, model::MaterialYeePIC)
 end
 
 function archive_run(
-    path::AbstractString, model::MaterialYeePIC; rng_seed::Integer = 0,
+    path::AbstractString,
+    model::MaterialYeePIC;
+    rng_seed::Integer = 0,
     boundary_desc::AbstractString = "Cartesian PEC material walls",
-    normalization::AbstractString = "epsilon0=1, mu0=1/c^2", kwargs...,
+    normalization::AbstractString = "epsilon0=1, mu0=1/c^2",
+    kwargs...,
 )
     return _my_operation(model) do
-        _archive_run(path, model, _my_payload(model); rng_seed, boundary_desc, normalization, kwargs...)
+        _archive_run(
+            path,
+            model,
+            _my_payload(model);
+            rng_seed,
+            boundary_desc,
+            normalization,
+            kwargs...,
+        )
     end
 end
 

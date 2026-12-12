@@ -19,7 +19,7 @@ struct _TSEMHistory{T}
     report::Union{Nothing,_TSEStepReport,_TSESpecularStepReport}
 end
 
-const _TSEMProvenance = @NamedTuple{id::Vector{UInt64},tag::Vector{UInt32}}
+const _TSEMProvenance = @NamedTuple{id::Vector{UInt64}, tag::Vector{UInt32}}
 _tsem_provenance(records) = _TSEMProvenance[deepcopy(r) for r in records]
 
 """
@@ -53,7 +53,8 @@ function _tsem_lock(f, st::DistributedToroidalSolidElectrostaticPIC{T}, operatio
         _tsem_stage(st.comm, "phase preflight") do
             acquired || throw(ArgumentError("$_TSEM_LABEL already has an active operation"))
             _mixed_mode(T)
-            isequal(st._factors, st.configuration.factors) && isequal(st._weights, st.configuration.weights) &&
+            isequal(st._factors, st.configuration.factors) &&
+                isequal(st._weights, st.configuration.weights) &&
                 isequal(_tse_geometry_record(st.mesh), st.configuration.geometry) &&
                 isequal(st._walls, _tse_polygon_walls(st.mesh)) ||
                 throw(ArgumentError("$_TSEM_LABEL geometry or configuration changed"))
@@ -71,7 +72,8 @@ function _tsem_owner(turn, ranks)
     return floor(Int, ranks * _exact_rational(turn))
 end
 
-_tsem_motion_rows(row, keep) = _TSEMotion(map(x -> x[keep], row.x), row.radial[keep], row.axial[keep])
+_tsem_motion_rows(row, keep) =
+    _TSEMotion(map(x -> x[keep], row.x), row.radial[keep], row.axial[keep])
 
 function _tsem_partition_phase(phase::_TSEPhase{T}, angular, rank, ranks, time, step) where {T}
     slots = [findall(turn -> _tsem_owner(turn, ranks) == rank, row.x[3]) for row in phase.motion]
@@ -82,12 +84,24 @@ end
 
 function _tsem_partition(saved, rank, ranks)
     current = _tsem_partition_phase(saved.motion, saved.ell, rank, ranks, saved.time, saved.step)
-    opening = saved.opening === nothing ? nothing : _tsem_partition_phase(
-        saved.opening, saved.ell, rank, ranks, saved.opening_time, saved.step - 1,
-    )
+    opening =
+        saved.opening === nothing ? nothing :
+        _tsem_partition_phase(
+            saved.opening,
+            saved.ell,
+            rank,
+            ranks,
+            saved.opening_time,
+            saved.step - 1,
+        )
     return _TSEMHistory(
-        current, opening, saved.last_dt, saved.initial_energy, saved.work,
-        _tse_saved_wall_totals(saved)..., saved.report,
+        current,
+        opening,
+        saved.last_dt,
+        saved.initial_energy,
+        saved.work,
+        _tse_saved_wall_totals(saved)...,
+        saved.report,
     )
 end
 
@@ -101,8 +115,10 @@ on all ranks must match. The distributed model supports rejecting or
 elastic stationary specular wall trajectories with fixed marker counts.
 """
 function distributed_toroidal_solid_electrostatic_pic(
-    model::ToroidalSolidElectrostaticPIC; comm::MPI.Comm = MPI.COMM_WORLD,
-    checkpoint::Union{Nothing,AbstractString} = nothing, archive::Bool = false,
+    model::ToroidalSolidElectrostaticPIC;
+    comm::MPI.Comm = MPI.COMM_WORLD,
+    checkpoint::Union{Nothing,AbstractString} = nothing,
+    archive::Bool = false,
 )
     ensure_mpi_initialized!()
     rank, ranks = Int(MPI.Comm_rank(comm)), Int(MPI.Comm_size(comm))
@@ -110,14 +126,16 @@ function distributed_toroidal_solid_electrostatic_pic(
         model.particle_boundary in (:reject, :specular) && !_tse_has_restitution(model) ||
             throw(ArgumentError("$_TSEM_LABEL admits rejecting or elastic specular walls"))
         _tse_storage(model, model.owners)
-        checkpoint === nothing && archive &&
+        checkpoint === nothing &&
+            archive &&
             throw(ArgumentError("$_TSEM_LABEL archive bootstrap requires a checkpoint path"))
         (; path = checkpoint === nothing ? nothing : String(checkpoint), archive)
     end
     _mym_agree(comm, arguments)
     saved = _mym_reference(comm) do
         arguments.path === nothing && return _checkpoint_state(model)
-        payload = arguments.archive ? load_run(arguments.path).state : deserialize(arguments.path)
+        payload =
+            arguments.archive ? load_run(arguments.path).state : deserialize(arguments.path)
         _validate_checkpoint_state(payload, model)
         payload
     end
@@ -128,9 +146,19 @@ function distributed_toroidal_solid_electrostatic_pic(
         mesh = deepcopy(model.mesh)
         history = _tsem_partition(saved, rank, ranks)
         DistributedToroidalSolidElectrostaticPIC(
-            comm, rank, ranks, mesh, copy(cfg.factors), deepcopy(cfg.weights),
-            _tse_polygon_walls(mesh), cfg, _tsem_provenance(saved.provenance),
-            model.particle_boundary, model.max_wall_contacts, Threads.Atomic{Bool}(false), history,
+            comm,
+            rank,
+            ranks,
+            mesh,
+            copy(cfg.factors),
+            deepcopy(cfg.weights),
+            _tse_polygon_walls(mesh),
+            cfg,
+            _tsem_provenance(saved.provenance),
+            model.particle_boundary,
+            model.max_wall_contacts,
+            Threads.Atomic{Bool}(false),
+            history,
         )
     end
 end
@@ -182,10 +210,10 @@ end
 
 function _tsem_migrate(st, motion, angular, slots)
     outgoing = _tsem_stage(st.comm, "route canonical particle endpoints") do
-        routes = [[Int[] for _ in 1:st.ranks] for _ in motion]
+        routes = [[Int[] for _ = 1:st.ranks] for _ in motion]
         for (p, row) in enumerate(motion), i in eachindex(row.radial)
             destination = _tsem_owner(row.x[3][i], st.ranks)
-            push!(routes[p][destination + 1], i)
+            push!(routes[p][destination+1], i)
         end
         map(1:st.ranks) do r
             pick = [rows[r] for rows in routes]
@@ -195,7 +223,8 @@ function _tsem_migrate(st, motion, angular, slots)
     end
     incoming = _mpi_alltoallv_bytes(outgoing, st.comm)
     return _tsem_stage(st.comm, "assemble canonical particle endpoints") do
-        packets = [_deserialize_mpi_payload(NamedTuple, bytes) for bytes in incoming if !isempty(bytes)]
+        packets =
+            [_deserialize_mpi_payload(NamedTuple, bytes) for bytes in incoming if !isempty(bytes)]
         _tsem_merge(st, packets; owned = true)
     end
 end
@@ -209,7 +238,15 @@ function _tsem_drift!(st, motion, angular, slots, h)
         point, vr, vz, ell = _tse_point(row, i), row.radial[i], row.axial[i], angular[k][i]
         if st.particle_boundary === :specular
             point, vr, vz, wall = _tse_specular_drift(
-                st.mesh, st._walls, point, vr, vz, ell, h, st.max_wall_contacts, nothing,
+                st.mesh,
+                st._walls,
+                point,
+                vr,
+                vz,
+                ell,
+                h,
+                st.max_wall_contacts,
+                nothing,
             )
             contacts = Base.checked_add(contacts, wall.count)
             rounding += Q(st._factors[k][2]) * Q(st._weights[k][slots[k][i]]) * wall.work
@@ -245,11 +282,13 @@ end
 
 function _tsem_wall_reduce(packets)
     wall = first(packets).wall
-    for i in 2:length(packets)
+    for i = 2:length(packets)
         row = packets[i].wall
         wall = _TSEWallReport((
-            Base.checked_add(wall.contacts, row.contacts), wall.rounding + row.rounding,
-            max(wall.max_time_width, row.max_time_width), max(wall.max_meridian_error, row.max_meridian_error),
+            Base.checked_add(wall.contacts, row.contacts),
+            wall.rounding + row.rounding,
+            max(wall.max_time_width, row.max_time_width),
+            max(wall.max_meridian_error, row.max_meridian_error),
             max(wall.max_omitted_displacement, row.max_omitted_displacement),
             max(wall.max_endpoint_snap, row.max_endpoint_snap),
         ))
@@ -262,7 +301,7 @@ end
 function _tsem_collect_opening(f, st)
     sent = _tsem_stage(st.comm, "encode owned charge and work") do
         bytes = _serialize_mpi_payload(f())
-        packets = [UInt8[] for _ in 1:st.ranks]
+        packets = [UInt8[] for _ = 1:st.ranks]
         packets[1] = bytes
         packets
     end
@@ -279,19 +318,30 @@ function _tsem_field(st::DistributedToroidalSolidElectrostaticPIC{T}, phase, inc
             _mym_add!(charge, packet.charge)
             counts .= Base.checked_add.(counts, packet.counts)
         end
-        counts == length.(st._weights) && sum(charge) == sum(phase.charge) &&
-            sum(p -> p.opening_angular, packets) == sum(p -> p.closing_angular, packets) ||
-            throw(ArgumentError("$_TSEM_LABEL particle, charge or angular momentum inventory changed"))
+        counts == length.(st._weights) &&
+            sum(charge) == sum(phase.charge) &&
+            sum(p -> p.opening_angular, packets) == sum(p -> p.closing_angular, packets) || throw(
+            ArgumentError("$_TSEM_LABEL particle, charge or angular momentum inventory changed"),
+        )
         potential = zeros(T, length(charge))
         field = toroidal_solid_poisson!(
-            potential, st.mesh, charge; permittivity = cfg.epsilon, rtol = cfg.rtol, atol = cfg.atol,
+            potential,
+            st.mesh,
+            charge;
+            permittivity = cfg.epsilon,
+            rtol = cfg.rtol,
+            atol = cfg.atol,
         )
-        (; charge, potential, field,
-           initial = sum(p -> p.initial, packets),
-           first_kick = sum(p -> p.first_kick, packets),
-           after_kick = sum(p -> p.after_kick, packets),
-           after_drift = sum(p -> p.after_drift, packets),
-           wall = _tsem_wall_reduce(packets))
+        (;
+            charge,
+            potential,
+            field,
+            initial = sum(p -> p.initial, packets),
+            first_kick = sum(p -> p.first_kick, packets),
+            after_kick = sum(p -> p.after_kick, packets),
+            after_drift = sum(p -> p.after_drift, packets),
+            wall = _tsem_wall_reduce(packets),
+        )
     end
 end
 
@@ -303,7 +353,13 @@ function _tsem_interval(st, prior, h)
         time, step = _validated_step_clock(before.time, before.step, h)
         motion = deepcopy(before.phase.motion)
         initial = _tse_kinetic(st, motion, before.angular, before.slots)
-        first_kick = _tse_kick!(st, motion, _tse_gradient(st.mesh, before.phase.potential), half, before.slots)
+        first_kick = _tse_kick!(
+            st,
+            motion,
+            _tse_gradient(st.mesh, before.phase.potential),
+            half,
+            before.slots,
+        )
         after_kick = _tse_kinetic(st, motion, before.angular, before.slots)
         wall = _tsem_drift!(st, motion, before.angular, before.slots, duration)
         (; time, step, motion, initial, first_kick, after_kick, wall)
@@ -315,16 +371,30 @@ function _tsem_interval(st, prior, h)
         counts = length.(migrated.slots)
         opening_angular = _tse_angular_momentum(st, before.angular, before.slots)
         closing_angular = _tse_angular_momentum(st, migrated.angular, migrated.slots)
-        (; charge = _mym_sparse(charge), counts, after_drift, opening_angular, closing_angular,
-           opening.initial, opening.first_kick, opening.after_kick, opening.wall)
+        (;
+            charge = _mym_sparse(charge),
+            counts,
+            after_drift,
+            opening_angular,
+            closing_angular,
+            opening.initial,
+            opening.first_kick,
+            opening.after_kick,
+            opening.wall,
+        )
     end
     electric = _tsem_field(st, before.phase, incoming)
     charge = electric.charge
     finishing = _mym_all(comm) do
         (; motion, angular, slots) = migrated
-        second_kick = _tse_kick!(st, motion, _tse_gradient(st.mesh, electric.potential), half, slots)
+        second_kick =
+            _tse_kick!(st, motion, _tse_gradient(st.mesh, electric.potential), half, slots)
         final = _tse_kinetic(st, motion, angular, slots)
-        _tse_prepared_velocities(st, _TSEPhase(motion, electric.potential, charge, electric.field), angular)
+        _tse_prepared_velocities(
+            st,
+            _TSEPhase(motion, electric.potential, charge, electric.field),
+            angular,
+        )
         (; final, second_kick)
     end
     return _tsem_stage(comm, "completed energy and integer phase") do
@@ -335,8 +405,13 @@ function _tsem_interval(st, prior, h)
         drift_rounding = after_drift - after_kick - wall.rounding
         field_change = electric.field.energy - before.phase.field.energy
         base = _TSEStepReport((
-            (initial, before.phase.field.energy), (final, electric.field.energy),
-            ideal, kick_rounding, drift_rounding, field_change, zero(_CompositeQ),
+            (initial, before.phase.field.energy),
+            (final, electric.field.energy),
+            ideal,
+            kick_rounding,
+            drift_rounding,
+            field_change,
+            zero(_CompositeQ),
         ))
         report = st.particle_boundary === :specular ? (base = base, specular = wall) : base
         work = map(+, prior.work, _tse_work(report))
@@ -382,11 +457,29 @@ function toroidal_solid_local_snapshot(st::DistributedToroidalSolidElectrostatic
                 row = f.phase.motion[k]
                 id, tag = st.provenance[k]
                 v = ntuple(d -> map(point -> point[d], velocities[k]), 3)
-                (; x = map(copy, row.x), v, weight = st._weights[k][slots], q, m,
-                   id = id[slots], tag = tag[slots], slots = copy(slots), ell = copy(f.angular[k]))
+                (;
+                    x = map(copy, row.x),
+                    v,
+                    weight = st._weights[k][slots],
+                    q,
+                    m,
+                    id = id[slots],
+                    tag = tag[slots],
+                    slots = copy(slots),
+                    ell = copy(f.angular[k]),
+                )
             end
-            (; st.rank, st.ranks, ownership = :toroidal_turn_sector, f.time, f.step, species,
-               potential = copy(f.phase.potential), charge = copy(f.phase.charge), field = deepcopy(f.phase.field))
+            (;
+                st.rank,
+                st.ranks,
+                ownership = :toroidal_turn_sector,
+                f.time,
+                f.step,
+                species,
+                potential = copy(f.phase.potential),
+                charge = copy(f.phase.charge),
+                field = deepcopy(f.phase.field),
+            )
         end
     end
 end
@@ -403,9 +496,12 @@ function toroidal_solid_diagnostics(st::DistributedToroidalSolidElectrostaticPIC
         end
         _tsem_stage(st.comm, "global diagnostics") do
             q = sum(row -> row.owned_charge, contributions)
-            q == sum(f.phase.charge) || throw(ArgumentError("$_TSEM_LABEL diagnostic charge differs"))
+            q == sum(f.phase.charge) ||
+                throw(ArgumentError("$_TSEM_LABEL diagnostic charge differs"))
             result = (
-                time = f.time, step = f.step, last_dt = h.last_dt,
+                time = f.time,
+                step = f.step,
+                last_dt = h.last_dt,
                 ownership = :toroidal_turn_sector,
                 counts_by_rank = map(row -> row.counts, contributions),
                 charge_by_rank = map(row -> row.owned_charge, contributions),
@@ -414,12 +510,21 @@ function toroidal_solid_diagnostics(st::DistributedToroidalSolidElectrostaticPIC
                 angular_momentum = sum(row -> row.angular, contributions),
                 electrostatic_energy = f.phase.field.energy,
                 initial_energy = h.initial_energy,
-                cumulative_work = NamedTuple{(:ideal_kick, :kick_rounding, :drift_rounding, :field_change)}(h.work),
+                cumulative_work = NamedTuple{(
+                    :ideal_kick,
+                    :kick_rounding,
+                    :drift_rounding,
+                    :field_change,
+                )}(
+                    h.work,
+                ),
                 cumulative_energy_change = sum(h.work) + h.wall_rounding,
-                field = f.phase.field, last_report = h.report,
+                field = f.phase.field,
+                last_report = h.report,
             )
             if st.particle_boundary === :specular
-                result = merge(result, (; h.wall_contacts, cumulative_wall_rounding = h.wall_rounding))
+                result =
+                    merge(result, (; h.wall_contacts, cumulative_wall_rounding = h.wall_rounding))
             end
             deepcopy(result)
         end
@@ -433,7 +538,7 @@ function _tsem_global_checkpoint(st)
     sent = _tsem_stage(st.comm, "encode checkpoint endpoints") do
         previous = h.opening === nothing ? nothing : _tsem_checkpoint_rows(h.opening)
         current = _tsem_checkpoint_rows(h.current)
-        packets = [UInt8[] for _ in 1:st.ranks]
+        packets = [UInt8[] for _ = 1:st.ranks]
         packets[1] = _serialize_mpi_payload((; previous, current))
         packets
     end
@@ -462,10 +567,17 @@ function _tsem_global_checkpoint(st)
             schema = schema,
             phase = :synchronous_axial_momentum,
             configuration = st.configuration,
-            motion = motion, opening = opening, ell = closed.angular, provenance = st.provenance,
-            time = current.time, step = current.step, last_dt = h.last_dt,
+            motion = motion,
+            opening = opening,
+            ell = closed.angular,
+            provenance = st.provenance,
+            time = current.time,
+            step = current.step,
+            last_dt = h.last_dt,
             opening_time = h.opening === nothing ? zero(current.time) : h.opening.time,
-            initial_energy = h.initial_energy, work = h.work, report = h.report,
+            initial_energy = h.initial_energy,
+            work = h.work,
+            report = h.report,
         )
         state = specular ? merge(payload, (; h.wall_rounding, h.wall_contacts)) : payload
         return (; serial, state)
@@ -481,8 +593,13 @@ function _tsem_serial_validator(st::DistributedToroidalSolidElectrostaticPIC{T})
         p
     end
     return ToroidalSolidElectrostaticPIC(
-        st.mesh, species; permittivity = cfg.epsilon, rtol = cfg.rtol, atol = cfg.atol,
-        particle_boundary = st.particle_boundary, max_wall_contacts = st.max_wall_contacts,
+        st.mesh,
+        species;
+        permittivity = cfg.epsilon,
+        rtol = cfg.rtol,
+        atol = cfg.atol,
+        particle_boundary = st.particle_boundary,
+        max_wall_contacts = st.max_wall_contacts,
     )
 end
 
@@ -497,13 +614,14 @@ function save_checkpoint(path::AbstractString, st::DistributedToroidalSolidElect
 end
 
 function archive_run(
-    path::AbstractString, st::DistributedToroidalSolidElectrostaticPIC;
+    path::AbstractString,
+    st::DistributedToroidalSolidElectrostaticPIC;
     rng_seed::Integer = 0,
     normalization::AbstractString = "coherent electrostatic; regular toroidal chart, Cartesian velocity",
     rank_layout::AbstractString = "toroidal turn sectors, $(st.ranks) ranks",
     boundary_desc::AbstractString = st.particle_boundary === :specular ?
-        "grounded toroidal polygon; stationary specular facets" :
-        "grounded toroidal polygon; reject outward particle flights",
+                                    "grounded toroidal polygon; stationary specular facets" :
+                                    "grounded toroidal polygon; reject outward particle flights",
     kwargs...,
 )
     args = (; rng_seed, normalization, rank_layout, boundary_desc, kwargs...)

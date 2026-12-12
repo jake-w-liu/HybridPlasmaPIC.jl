@@ -8,9 +8,8 @@ struct _ToroidalSolidElement
 end
 
 const _TSMBox = NTuple{4,_CompositeQ}
-const _TSMSearchNode = @NamedTuple{
-    bounds::_TSMBox, children::NTuple{2,Int}, elements::UnitRange{Int},
-}
+const _TSMSearchNode =
+    @NamedTuple{bounds::_TSMBox, children::NTuple{2,Int}, elements::UnitRange{Int}}
 
 struct _TSMImported
     input_vertex::Vector{Int}
@@ -68,13 +67,13 @@ function _tsm_element(meridian, nodes, axis, tau)
     return _ToroidalSolidElement(nodes, gradient, volume, lump)
 end
 
-function ToroidalSolidGrid(
-    counts::NTuple{2,Integer}; R0, a, Z0 = 0, T::Type = Float64,
-)
-    T in (Float32, Float64) || throw(ArgumentError("solid toroidal grid requires Float32 or Float64"))
+function ToroidalSolidGrid(counts::NTuple{2,Integer}; R0, a, Z0 = 0, T::Type = Float64)
+    T in (Float32, Float64) ||
+        throw(ArgumentError("solid toroidal grid requires Float32 or Float64"))
     _mixed_mode(T)
     !(counts[1] isa Bool || counts[2] isa Bool) &&
-        1 <= counts[1] <= typemax(Int) && 3 <= counts[2] <= typemax(Int) ||
+        1 <= counts[1] <= typemax(Int) &&
+        3 <= counts[2] <= typemax(Int) ||
         throw(ArgumentError("solid toroidal grid needs at least one radial ring and three sectors"))
     nr, nt = map(Int, counts)
     ring_nodes = Base.checked_mul(nr, nt)
@@ -115,7 +114,14 @@ function ToroidalSolidGrid(
 end
 
 function _tsm_finish_grid(
-    major::T, minor::T, height::T, nr, nt, meridian, elements, imported,
+    major::T,
+    minor::T,
+    height::T,
+    nr,
+    nt,
+    meridian,
+    elements,
+    imported,
 ) where {T}
     total = length(meridian)
     volume, scale = zeros(_CompositeQ, total), zeros(_CompositeQ, total)
@@ -130,8 +136,17 @@ function _tsm_finish_grid(
     end
     free = total - nt
     return ToroidalSolidGrid{T}(
-        major, minor, height, nr, nt, free, meridian, elements, volume,
-        maximum(view(scale, 1:free)), imported,
+        major,
+        minor,
+        height,
+        nr,
+        nt,
+        free,
+        meridian,
+        elements,
+        volume,
+        maximum(view(scale, 1:free)),
+        imported,
     )
 end
 
@@ -155,10 +170,10 @@ function toroidal_solid_topology(mesh::ToroidalSolidGrid)
     )
     imported = mesh._imported
     if imported !== nothing
-        topology = merge(topology, (
-            geometry = :imported_convex_meridian_p1_v1,
-            input_vertex = imported.input_vertex,
-        ))
+        topology = merge(
+            topology,
+            (geometry = :imported_convex_meridian_p1_v1, input_vertex = imported.input_vertex),
+        )
     end
     return deepcopy(topology)
 end
@@ -175,7 +190,7 @@ function _tsm_sector(mesh, p)
     lo, hi = 1, mesh.poloidal_cells + 1
     while hi - lo > 1
         mid = lo + ((hi - lo) >>> 1)
-        direction = mesh._meridian[mesh.free + mid]
+        direction = mesh._meridian[mesh.free+mid]
         direction_upper = _tsm_upper(direction)
         before = direction_upper == upper ? _tsm_cross(direction, p) >= 0 : direction_upper
         if before
@@ -203,8 +218,8 @@ function _tsm_locate_index(mesh, p)
     imported === nothing || return _tsm_locate_imported(mesh, imported, p)
     nt = mesh.poloidal_cells
     j = _tsm_sector(mesh, p)
-    a = mesh._meridian[mesh.free + j]
-    b = mesh._meridian[mesh.free + mod1(j + 1, nt)]
+    a = mesh._meridian[mesh.free+j]
+    b = mesh._meridian[mesh.free+mod1(j + 1, nt)]
     denominator = _tsm_cross(a, b)
     left, right = _tsm_cross(p, b) / denominator, _tsm_cross(a, p) / denominator
     radius = left + right

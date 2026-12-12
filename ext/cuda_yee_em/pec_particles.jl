@@ -56,8 +56,8 @@ mutable struct _ResidentCUDAYeePEC{C,L} <: _CH.CUDAYeeEMStepper
     ledger::_CYPLedger
 end
 
-_cyp_impulse(n) = (_ch_float(n), _ch_float(n+1), _ch_float(n+1))
-_cyp_fields(n) = _CYPECFields(_cyp_impulse(n), _cyv_pair(n), _ch_float(n+1))
+_cyp_impulse(n) = (_ch_float(n), _ch_float(n + 1), _ch_float(n + 1))
+_cyp_fields(n) = _CYPECFields(_cyp_impulse(n), _cyv_pair(n), _ch_float(n + 1))
 _cyp_arrays(f::_CYPECFields) = (f.E..., f.B..., f.Q)
 _cyp_transverse(f::_CYPECFields) = _CUDAYeeVacuumFields(Base.tail(f.E), f.B)
 
@@ -92,8 +92,9 @@ function _cyp_storage(st, species)
     for i = 1:k
         ps = species[i]
         q, m, _ = cfg.factors[i]
-        ps === st.species[i] && isequal((ps.q, ps.m), (q, m)) ||
-            throw(ArgumentError("$_CYP_CONTEXT population object, order or original factors changed"))
+        ps === st.species[i] && isequal((ps.q, ps.m), (q, m)) || throw(
+            ArgumentError("$_CYP_CONTEXT population object, order or original factors changed"),
+        )
         leaves = _ch_binding(ps)
         all(j -> leaves[j] === st.binding[i][j], eachindex(leaves)) ||
             throw(ArgumentError("$_CYP_CONTEXT particle storage changed"))
@@ -110,19 +111,19 @@ function _cyp_storage(st, species)
             add(a, n)
         end
         for a in (Base.tail(f.E)..., f.Q)
-            add(a, n+1)
+            add(a, n + 1)
         end
     end
     for I in (st.impulse, st.next_impulse), i = 1:3
-        add(I[i], i == 1 ? n : n+1)
+        add(I[i], i == 1 ? n : n + 1)
     end
     for (a, count) in (
         (st.bins, layout.stride * _CYP_BINS),
-        (st.opening_Q, n+1),
+        (st.opening_Q, n + 1),
         (st.scan_rhs, n),
         (st.scan, n),
-        (st.residuals[1], n+1),
-        (st.residuals[2], n+1),
+        (st.residuals[1], n + 1),
+        (st.residuals[2], n + 1),
         (st.tally, _CYP_TALLY),
         (st.plates, 2),
         (st.status, 3),
@@ -138,7 +139,8 @@ function _cyp_operation(f, st, species)
         throw(ArgumentError("$_CYP_CONTEXT state already has an active operation"))
     try
         _cyp_storage(st, species)
-        st.step >= 0 && isequal(st.time, _CH._fixed_step_replayed_time(st.configuration.dt, st.step)) ||
+        st.step >= 0 &&
+            isequal(st.time, _CH._fixed_step_replayed_time(st.configuration.dt, st.step)) ||
             throw(ArgumentError("$_CYP_CONTEXT clock differs from its fixed-step phase"))
         return _cyv_scope(f, st.context, st.stream)
     finally
@@ -150,14 +152,20 @@ function _cyp_field_values(st, f)
     _cyv_field_values(st, _cyp_transverse(f))
     n = st.layout.n
     _ch_launch!(st, "PEC PIC longitudinal field", _ch_vector_values!, n, (f.E[1],))
-    _ch_launch!(st, "PEC PIC nodal charge", _ch_vector_values!, n+1, (f.Q,))
+    _ch_launch!(st, "PEC PIC nodal charge", _ch_vector_values!, n + 1, (f.Q,))
     return nothing
 end
 
 function _cyp_extract!(st, out, offset)
     return _ch_launch!(
-        st, "PEC PIC represented sum", _cyp_bins_to_vector!, length(out),
-        out, st.bins, st.layout.stride, offset,
+        st,
+        "PEC PIC represented sum",
+        _cyp_bins_to_vector!,
+        length(out),
+        out,
+        st.bins,
+        st.layout.stride,
+        offset,
     )
 end
 
@@ -172,15 +180,33 @@ end
 function _cyp_measure(st, opening, final, impulse, step; seed = false)
     cfg, layout = st.configuration, st.layout
     _ch_launch!(
-        st, "PEC PIC field and current work", _cyp_energy!, layout.n+1,
-        st.bins, layout, final.E, final.B, opening.E, opening.B, impulse,
-        only(cfg.dx), cfg.electric_energy, cfg.magnetic_energy,
+        st,
+        "PEC PIC field and current work",
+        _cyp_energy!,
+        layout.n + 1,
+        st.bins,
+        layout,
+        final.E,
+        final.B,
+        opening.E,
+        opening.B,
+        impulse,
+        only(cfg.dx),
+        cfg.electric_energy,
+        cfg.magnetic_energy,
     )
     _cyp_extract!(st, st.tally, layout.tally)
     absQ, oldK, K, leftP, rightP, leftN, rightN, H0, H, W = Array(st.tally)
     _ch_launch!(
-        st, "PEC PIC charge continuity and Gauss law", _cyp_residuals!, layout.n+1,
-        st.residuals..., final.E[1], final.Q, opening.Q, impulse[1],
+        st,
+        "PEC PIC charge continuity and Gauss law",
+        _cyp_residuals!,
+        layout.n + 1,
+        st.residuals...,
+        final.E[1],
+        final.Q,
+        opening.Q,
+        impulse[1],
     )
     gauss, continuity = map(maximum, st.residuals)
     ex = maximum(abs, final.E[1])
@@ -190,9 +216,11 @@ function _cyp_measure(st, opening, final, impulse, step; seed = false)
     Q = _CH._exact_rational
     tol = Q(eps(Float64)) * 64
     depth = 8 * (1 + ndigits(layout.n, base = 2)) + BigInt(step)
-    Q(continuity) <= tol * Q(absQ) &&
-        Q(gauss) <= tol * depth * Q(max(absQ, ex)) ||
-        throw(ArgumentError("$_CYP_CONTEXT charge continuity or interior Gauss residual exceeds its envelope"))
+    Q(continuity) <= tol * Q(absQ) && Q(gauss) <= tol * depth * Q(max(absQ, ex)) || throw(
+        ArgumentError(
+            "$_CYP_CONTEXT charge continuity or interior Gauss residual exceeds its envelope",
+        ),
+    )
     _ch_launch!(st, "PEC PIC induced plate charge", _cyp_plates!, 2, st.plates, final.E[1], final.Q)
     σL, σR = Array(st.plates)
     fdefect = (H - H0) + W
@@ -224,8 +252,19 @@ function _cyp_seed!(st, species, f, impulse)
     foreach(a -> fill!(a, 0.0), impulse)
     for (ps, (q, m, _)) in zip(species, cfg.factors)
         _ch_launch!(
-            st, "PEC PIC opening particles", _cyp_seed_particles!, length(ps.weight),
-            st.bins, layout, only(ps.x), ps.v, ps.weight, q, m, L, dx,
+            st,
+            "PEC PIC opening particles",
+            _cyp_seed_particles!,
+            length(ps.weight),
+            st.bins,
+            layout,
+            only(ps.x),
+            ps.v,
+            ps.weight,
+            q,
+            m,
+            L,
+            dx,
         )
     end
     _cyp_extract!(st, f.Q, layout.newQ)
@@ -241,8 +280,25 @@ function _cyp_propose!(st, species, old, next, impulse, motions, step)
     _cyp_field_values(st, old)
     for (ps, (x, v), (q, m, qm)) in zip(species, motions, cfg.factors)
         _ch_launch!(
-            st, "PEC PIC Boris drift and plate contact", _cyp_drift!, length(ps.weight),
-            st.bins, layout, x, v, only(ps.x), ps.v, ps.weight, q, m, qm, old.E, old.B, h, L, dx,
+            st,
+            "PEC PIC Boris drift and plate contact",
+            _cyp_drift!,
+            length(ps.weight),
+            st.bins,
+            layout,
+            x,
+            v,
+            only(ps.x),
+            ps.v,
+            ps.weight,
+            q,
+            m,
+            qm,
+            old.E,
+            old.B,
+            h,
+            L,
+            dx,
         )
     end
     _cyp_extract!(st, st.opening_Q, layout.oldQ)
@@ -251,12 +307,34 @@ function _cyp_propose!(st, species, old, next, impulse, motions, step)
     for (a, offset) in zip(impulse, (layout.Ix, layout.Iy, layout.Iz))
         _cyp_extract!(st, a, offset)
     end
-    _ch_launch!(st, "PEC PIC longitudinal Ampère", _cyp_axial_field!, n, next.E[1], old.E[1], impulse[1])
+    _ch_launch!(
+        st,
+        "PEC PIC longitudinal Ampère",
+        _cyp_axial_field!,
+        n,
+        next.E[1],
+        old.E[1],
+        impulse[1],
+    )
     _cyv_field_step!(st, _cyp_transverse(old), _cyp_transverse(next), Base.tail(impulse))
     for (ps, (x, v), (_, m, qm)) in zip(species, motions, cfg.factors)
         _ch_launch!(
-            st, "PEC PIC closing Boris kick", _cyp_finish!, length(ps.weight),
-            st.bins, layout, x, v, ps.weight, m, qm, next.E, next.B, h/2, L, dx,
+            st,
+            "PEC PIC closing Boris kick",
+            _cyp_finish!,
+            length(ps.weight),
+            st.bins,
+            layout,
+            x,
+            v,
+            ps.weight,
+            m,
+            qm,
+            next.E,
+            next.B,
+            h / 2,
+            L,
+            dx,
         )
     end
     return _cyp_measure(st, old, next, impulse, step)
@@ -276,12 +354,32 @@ function _cyp_new_state(cfg, layout, owners, ctx, dev, stream)
     prior = map(_cye_position_velocity, collect(cfg.counts))
     ledger = _CYPLedger((ntuple(_ -> 0.0, 9)..., (0.0, 0.0), (0, 0), 0.0, 0.0, 0.0))
     return _ResidentCUDAYeePEC(
-        cfg, layout, owners, map(_ch_binding, owners), f, old, next,
-        motion, prior, _cyp_impulse(n), _cyp_impulse(n),
+        cfg,
+        layout,
+        owners,
+        map(_ch_binding, owners),
+        f,
+        old,
+        next,
+        motion,
+        prior,
+        _cyp_impulse(n),
+        _cyp_impulse(n),
         _CHStatus(undef, layout.stride * _CYP_BINS),
-        _ch_float(n+1), _ch_float(n), _ch_float(n),
-        _cyv_pair(n+1), _ch_float(_CYP_TALLY), _ch_float(2), _CHStatus(undef, 3),
-        ctx, dev, stream, Threads.Atomic{Bool}(false), 0.0, 0, ledger,
+        _ch_float(n + 1),
+        _ch_float(n),
+        _ch_float(n),
+        _cyv_pair(n + 1),
+        _ch_float(_CYP_TALLY),
+        _ch_float(2),
+        _CHStatus(undef, 3),
+        ctx,
+        dev,
+        stream,
+        Threads.Atomic{Bool}(false),
+        0.0,
+        0,
+        ledger,
     )
 end
 
@@ -296,8 +394,14 @@ from particle charge and the left electric trace. The model uses CIC and
 admits a represented normal flight shorter than one cell per fixed step.
 """
 function _CH.cuda_yee_pec_em_stepper(
-    n::Tuple, L::Tuple, species::AbstractVector;
-    dt::Real, c::Real = 1, left_electric::Real = 0, E = nothing, B = nothing,
+    n::Tuple,
+    L::Tuple,
+    species::AbstractVector;
+    dt::Real,
+    c::Real = 1,
+    left_electric::Real = 0,
+    E = nothing,
+    B = nothing,
 )
     cfg = _cyv_configuration(n, L, dt, c, (:pec,))
     n = only(cfg.n)
@@ -316,16 +420,19 @@ function _CH.cuda_yee_pec_em_stepper(
     sum(BigInt, count) <= _CH_INDEX_LIMIT ||
         throw(ArgumentError("$_CYP_CONTEXT total population count exceeds the accumulator range"))
     mag = _CH._from_exact(Float64, Q(cfg.c)^2 * Q(dx) / 2)
-    cfg = merge(cfg, (
-        stencil = :pec_cic_specular_yee_kdk,
-        source = :represented_split_path_dyadic_v1,
-        wall = :stationary_elastic_one_contact,
-        left_electric = _cye_signed(left_electric, "left electric trace"),
-        electric_energy = _ch_positive("PEC PIC electric energy coefficient", dx / 2),
-        magnetic_energy = _ch_positive("PEC PIC magnetic energy coefficient", mag),
-        factors = Tuple((f.q, f.m, f.qm) for f in factors),
-        counts = count,
-    ))
+    cfg = merge(
+        cfg,
+        (
+            stencil = :pec_cic_specular_yee_kdk,
+            source = :represented_split_path_dyadic_v1,
+            wall = :stationary_elastic_one_contact,
+            left_electric = _cye_signed(left_electric, "left electric trace"),
+            electric_energy = _ch_positive("PEC PIC electric energy coefficient", dx / 2),
+            magnetic_energy = _ch_positive("PEC PIC magnetic energy coefficient", mag),
+            factors = Tuple((f.q, f.m, f.qm) for f in factors),
+            counts = count,
+        ),
+    )
     CUDA.functional() || throw(ArgumentError("$_CYP_CONTEXT requires a functional CUDA device"))
     ctx, dev = CUDA.context(only(first(owners).x)), CUDA.device(only(first(owners).x))
     CUDA.context()
@@ -352,7 +459,11 @@ end
 _CH.cuda_yee_pec_em_stepper(n::Tuple, L::Tuple, ps::_CHParticle; kwargs...) =
     _CH.cuda_yee_pec_em_stepper(n, L, _CHParticle[ps]; kwargs...)
 
-function _CH.step!(st::_ResidentCUDAYeePEC, species::AbstractVector = st.species; dt::Real = st.configuration.dt)
+function _CH.step!(
+    st::_ResidentCUDAYeePEC,
+    species::AbstractVector = st.species;
+    dt::Real = st.configuration.dt,
+)
     return _cyp_operation(st, species) do
         h = _ch_duration(dt, st.configuration.dt)
         if iszero(h)
@@ -361,7 +472,8 @@ function _CH.step!(st::_ResidentCUDAYeePEC, species::AbstractVector = st.species
         end
         time, step = _CH._validated_step_clock(st.time, st.step, h)
         time > st.time || throw(ArgumentError("$_CYP_CONTEXT time must advance"))
-        ledger = _cyp_propose!(st, species, st.fields, st.candidate, st.next_impulse, st.motion, step)
+        ledger =
+            _cyp_propose!(st, species, st.fields, st.candidate, st.next_impulse, st.motion, step)
         previous = _CYPMotion[(only(ps.x), ps.v) for ps in species]
         binding = _CYPParticleBinding[
             (x, v..., ps.weight, ps.id, ps.tag) for (ps, (x, v)) in zip(species, st.motion)

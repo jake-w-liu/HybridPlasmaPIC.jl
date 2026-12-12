@@ -341,11 +341,13 @@ end
 function _pyee_stepper_geometry(g::YeeGrid{D,T}, shape) where {D,T}
     _implicit_em_mode(T)
     if _pyee_pec(g)
-        shape isa YeeTriangularCloud && _exact_rational(g.L[1]) == first(_pyee_period(g)) ||
-            throw(ArgumentError("compatible implicit PEC requires one cloud and exactly tiled plates"))
+        shape isa YeeTriangularCloud && _exact_rational(g.L[1]) == first(_pyee_period(g)) || throw(
+            ArgumentError("compatible implicit PEC requires one cloud and exactly tiled plates"),
+        )
         return nothing
     end
-    all(g.periodic) || throw(ArgumentError("compatible implicit Yee requires periodic axes or a 1D PEC cavity"))
+    all(g.periodic) ||
+        throw(ArgumentError("compatible implicit Yee requires periodic axes or a 1D PEC cavity"))
     (shape isa YeeTriangularCloud || (D > 1 && shape isa NTuple{D,YeeTriangularCloud})) ||
         throw(ArgumentError("compatible Yee requires one triangular cloud or one per tensor axis"))
     a, periods = _pyee_map_widths(_exact_rational, g, shape), _pyee_period(g)
@@ -424,18 +426,24 @@ function _pyee_configuration(
         configuration = merge(configuration, (; geometry, path, max_orbit_segments = limit))
     end
     if _pyee_pec(g)
-        configuration = merge(configuration, (
-            geometry = :closed_pec_clamped_charge_dual_cells_v1,
-            path = :event_free_bounded_straight_cloud_midpoint_v1,
-            boundary_current = :closed_extensive_incidence_v1,
-            field_constraint = :zero_tangential_e_normal_b_interior_gauss_v1,
-        ))
+        configuration = merge(
+            configuration,
+            (
+                geometry = :closed_pec_clamped_charge_dual_cells_v1,
+                path = :event_free_bounded_straight_cloud_midpoint_v1,
+                boundary_current = :closed_extensive_incidence_v1,
+                field_constraint = :zero_tangential_e_normal_b_interior_gauss_v1,
+            ),
+        )
         if max_wall_contacts !== nothing
-            configuration = merge(configuration, (
-                path = :pec_unfolded_specular_midpoint_v1,
-                wall = :lossless_specular_two_plate_v1,
-                max_wall_contacts = max_wall_contacts,
-            ))
+            configuration = merge(
+                configuration,
+                (
+                    path = :pec_unfolded_specular_midpoint_v1,
+                    wall = :lossless_specular_two_plate_v1,
+                    max_wall_contacts = max_wall_contacts,
+                ),
+            )
         end
     elseif _pyee_extended(g, shape)
         geometry = if g isa YeeGrid{1}
@@ -463,20 +471,25 @@ function _pyee_configuration(
         )
     end
     if orbit_schedule !== nothing
-        path = g isa YeeGrid{1} ? :chained_exact_wrapped_periodic_lifts_v1 :
-               :chained_exact_wrapped_tensor_union_knots_v1
-        configuration = merge(configuration, (
-            orbit_subcycles = orbit_schedule,
-            path = path,
-            current = :duration_weighted_subcycle_orbit_adjoint_v1,
-        ))
+        path =
+            g isa YeeGrid{1} ? :chained_exact_wrapped_periodic_lifts_v1 :
+            :chained_exact_wrapped_tensor_union_knots_v1
+        configuration = merge(
+            configuration,
+            (
+                orbit_subcycles = orbit_schedule,
+                path = path,
+                current = :duration_weighted_subcycle_orbit_adjoint_v1,
+            ),
+        )
     end
     _pyee_is_relativistic(mode) || return configuration
     return merge(
         configuration,
         (
             kinematics = :synchronous_proper_velocity,
-            velocity_gradient = orbit_schedule === nothing ? :endpoint_gamma_sum_directed_reciprocal_v1 :
+            velocity_gradient = orbit_schedule === nothing ?
+                                :endpoint_gamma_sum_directed_reciprocal_v1 :
                                 :chained_endpoint_gamma_sum_directed_reciprocal_v1,
             force = :original_Q_relativistic_discrete_gradient_v1,
         ),
@@ -501,18 +514,29 @@ _pyee_magnetic_components(::YeeGrid{1}) = 2:3
 _pyee_magnetic_components(::NonuniformYeeGrid) = 2:3
 _pyee_magnetic_components(::YeeGrid) = 1:3
 _pyee_component_length(g, electric, c) = foldl(Base.checked_mul, _yee_shape(g, electric, c))
-_pyee_electric_length(g) =
-    foldl(Base.checked_add, (_pyee_component_length(g, true, c) for c in 1:3))
+_pyee_electric_length(g) = foldl(Base.checked_add, (_pyee_component_length(g, true, c) for c = 1:3))
 _pyee_dimension(g, particles) = Base.checked_add(
     Base.checked_mul(3, particles),
     Base.checked_add(
         _pyee_electric_length(g),
-        foldl(Base.checked_add, (_pyee_component_length(g, false, c) for c in _pyee_magnetic_components(g))),
+        foldl(
+            Base.checked_add,
+            (_pyee_component_length(g, false, c) for c in _pyee_magnetic_components(g)),
+        ),
     ),
 )
 function _pyee_work(
-    g, ::Val{D}, ::Type{T}, shape, species, controls, mode,
-    maxwell::Bool, orbit_schedule, max_wall_contacts, orbit_tiles,
+    g,
+    ::Val{D},
+    ::Type{T},
+    shape,
+    species,
+    controls,
+    mode,
+    maxwell::Bool,
+    orbit_schedule,
+    max_wall_contacts,
+    orbit_tiles,
 ) where {D,T}
     total = foldl((n, ps) -> Base.checked_add(n, nparticles(ps)), species; init = 0)
     slots = _pyee_orbit_slots(species, orbit_schedule, total)
@@ -696,15 +720,18 @@ function _pyee_storage(st::ImplicitYeeEMPICStepper)
         _yee_check_shape(f.E, st.g, true)
         _yee_check_shape(f.B, st.g, false)
     end
-    all(a -> size(a) == _pyee_charge_shape(st.g),
-        (st.charge_n, st.charge_np1, w.charge0, w.charge1, w.kinematic_bound)) ||
-        throw(DimensionMismatch("compatible Yee charge work differs"))
-    for c in 1:3
-        all(a -> size(a) == _yee_shape(st.g, true, c),
-            (st.J[c], w.current[c], w.mean_E[c], w.exact_current[c], w.exact_electric_residual[c])) &&
-            all(a -> size(a) == _yee_shape(st.g, false, c),
-                (w.mean_B[c], w.exact_magnetic_residual[c])) ||
-            throw(DimensionMismatch("compatible Yee field work differs"))
+    all(
+        a -> size(a) == _pyee_charge_shape(st.g),
+        (st.charge_n, st.charge_np1, w.charge0, w.charge1, w.kinematic_bound),
+    ) || throw(DimensionMismatch("compatible Yee charge work differs"))
+    for c = 1:3
+        all(
+            a -> size(a) == _yee_shape(st.g, true, c),
+            (st.J[c], w.current[c], w.mean_E[c], w.exact_current[c], w.exact_electric_residual[c]),
+        ) && all(
+            a -> size(a) == _yee_shape(st.g, false, c),
+            (w.mean_B[c], w.exact_magnetic_residual[c]),
+        ) || throw(DimensionMismatch("compatible Yee field work differs"))
     end
     for stages in (w.old_species, w.endpoint_species)
         length(stages) == ns ||
@@ -782,9 +809,13 @@ function _pyee_particles(st, species)
         for p in eachindex(ps.weight)
             for d in eachindex(st.g.n)
                 x = ps.x[d][p]
-                isfinite(x) && 0 <= x &&
-                    (st.g.periodic[d] ? _exact_rational(x) < periods[d] : x <= st.g.L[d]) ||
-                    throw(ArgumentError("compatible Yee position lies outside its finite coordinate chart"))
+                isfinite(x) &&
+                    0 <= x &&
+                    (st.g.periodic[d] ? _exact_rational(x) < periods[d] : x <= st.g.L[d]) || throw(
+                    ArgumentError(
+                        "compatible Yee position lies outside its finite coordinate chart",
+                    ),
+                )
             end
             isfinite(ps.weight[p]) && _exact_rational(ps.weight[p]) >= 0 ||
                 throw(ArgumentError("compatible Yee weights must be finite nonnegative"))
@@ -883,8 +914,15 @@ function _pyee_boundary(st)
         if orbit isa _PyeePECReflectionInterval
             wall = orbit.wall
             _pyee_specular_momentum_matches(
-                report.momentum_change, wall.wall_impulse, wall.lorentz_impulse, wall.residual_impulse,
-            ) || throw(ArgumentError("compatible PEC accepted wall momentum differs from its solve report"))
+                report.momentum_change,
+                wall.wall_impulse,
+                wall.lorentz_impulse,
+                wall.residual_impulse,
+            ) || throw(
+                ArgumentError(
+                    "compatible PEC accepted wall momentum differs from its solve report",
+                ),
+            )
         end
         actual = _pyee_constraints(
             st,
@@ -1026,7 +1064,10 @@ function _pyee_single_orbit_endpoints!(st::ImplicitYeeEMPICStepper{T}, z) where 
                 x = Q(old.x[d][p])
                 represented = if specular !== nothing
                     path = _pyee_specular_path(
-                        x, tau * w.average_velocity[d][index], Q(g.L[d]), specular.max_contacts,
+                        x,
+                        tau * w.average_velocity[d][index],
+                        Q(g.L[d]),
+                        specular.max_contacts,
                     )
                     specular.paths[index] = path
                     endpoint.v[1][p] *= _pyee_specular_parity(path)
@@ -1144,8 +1185,9 @@ function _pyee_residual!(out::Vector{T}, st::ImplicitYeeEMPICStepper{T}, z::Vect
         isfinite(value) || throw(_CompatibleYeeTrialError(:current_range))
         w.current[c][index] = value
     end
-    exact_v = w.orbits === nothing ? _pyee_single_orbit_force!(out, st, z, v_scale) :
-              _pyee_orbit_force!(out, st, z, v_scale)
+    exact_v =
+        w.orbits === nothing ? _pyee_single_orbit_force!(out, st, z, v_scale) :
+        _pyee_orbit_force!(out, st, z, v_scale)
     i = 3length(w.Ep[1])
     exact_e = exact_b = zero(Rational{BigInt})
     for c = 1:3, index in CartesianIndices(w.endpoint.E[c])
@@ -1278,7 +1320,7 @@ function _pyee_condition_1d_electric!(st, g, charge, failure)
     mean = _pyee_ex_mean(g, st.work.endpoint.E[1])
     _pyee_gauss_ex!(st, charge, mean, failure)
     if _pyee_pec(g)
-        for c in 2:3
+        for c = 2:3
             component = st.work.endpoint.E[c]
             component[1] = component[end] = zero(eltype(component))
         end
@@ -1381,13 +1423,19 @@ function ImplicitYeeEMPICStepper(g::YeeGrid{D,T}, species; kwargs...) where {D,T
 end
 
 function ImplicitYeeEMPICStepper(
-    g::NonuniformYeeGrid{T}, species; particle_boundary::Symbol = :reject, kwargs...,
+    g::NonuniformYeeGrid{T},
+    species;
+    particle_boundary::Symbol = :reject,
+    kwargs...,
 ) where {T}
     return _pyee_construct(deepcopy(g), Val(1), T, species; particle_boundary, kwargs...)
 end
 
 function _pyee_construct(
-    g, ::Val{D}, ::Type{T}, species;
+    g,
+    ::Val{D},
+    ::Type{T},
+    species;
     shape,
     c = 1,
     kinematics::Symbol = :nonrelativistic,
@@ -1410,8 +1458,9 @@ function _pyee_construct(
 ) where {D,T}
     _pyee_stepper_geometry(g, shape)
     if g isa NonuniformYeeGrid
-        particle_boundary === :reject ||
-            throw(ArgumentError("nonuniform implicit PEC requires event-free particle trajectories"))
+        particle_boundary === :reject || throw(
+            ArgumentError("nonuniform implicit PEC requires event-free particle trajectories"),
+        )
         !(orbit_tiles isa Bool) && 1 <= orbit_tiles <= typemax(Int) ||
             throw(ArgumentError("nonuniform implicit PEC orbit_tiles must be a positive integer"))
         Base.checked_mul(Int(orbit_tiles), g.n[1])
@@ -1419,25 +1468,33 @@ function _pyee_construct(
         throw(ArgumentError("orbit_tiles applies to nonuniform implicit PEC"))
     end
     if _pyee_pec(g)
-        particle_boundary in (:reject, :specular) ||
-            throw(ArgumentError("compatible implicit PEC requires particle_boundary=:reject or :specular"))
+        particle_boundary in (:reject, :specular) || throw(
+            ArgumentError(
+                "compatible implicit PEC requires particle_boundary=:reject or :specular",
+            ),
+        )
     else
         particle_boundary === :periodic ||
             throw(ArgumentError("periodic compatible Yee requires particle_boundary=:periodic"))
     end
     wall_budget = if particle_boundary === :specular
-        max_wall_contacts isa Bool && throw(ArgumentError("compatible PEC contact budget must be an integer"))
+        max_wall_contacts isa Bool &&
+            throw(ArgumentError("compatible PEC contact budget must be an integer"))
         max_wall_contacts === nothing ? 32 :
-            _require_positive_intlike("compatible PEC wall contact budget", max_wall_contacts)
+        _require_positive_intlike("compatible PEC wall contact budget", max_wall_contacts)
     else
-        max_wall_contacts === nothing ||
-            throw(ArgumentError("compatible PEC wall contact budget requires particle_boundary=:specular"))
+        max_wall_contacts === nothing || throw(
+            ArgumentError(
+                "compatible PEC wall contact budget requires particle_boundary=:specular",
+            ),
+        )
         nothing
     end
     preconditioner in (:identity, :vacuum_maxwell) ||
         throw(ArgumentError("compatible Yee preconditioner must be :identity or :vacuum_maxwell"))
     maxwell = preconditioner === :vacuum_maxwell
-    !_pyee_pec(g) || !maxwell ||
+    !_pyee_pec(g) ||
+        !maxwell ||
         throw(ArgumentError("compatible implicit PEC requires the identity preconditioner"))
     background = _pyee_background(g, background_charge)
     limit = if D == 1
@@ -1478,7 +1535,8 @@ function _pyee_construct(
     constraints = _implicit_em_constraint_controls(T, constraint_rtol, constraint_atol)
     owners = _ElectrostaticHostParticle{D,T}[ps for ps in species]
     schedule = _pyee_orbit_schedule(subcycles, length(owners))
-    schedule === nothing || !_pyee_pec(g) ||
+    schedule === nothing ||
+        !_pyee_pec(g) ||
         throw(ArgumentError("compatible implicit PEC uses one event-free orbit per particle"))
     scalars = Tuple{T,T}[(ps.q, ps.m) for ps in owners]
     bindings = _implicit_em_bindings(owners)
@@ -1497,7 +1555,15 @@ function _pyee_construct(
         wall_budget,
         Int(orbit_tiles),
     )
-    st = ImplicitYeeEMPICStepper{T,typeof(shape),typeof(config),typeof(mode),D,typeof(background),typeof(g)}(
+    st = ImplicitYeeEMPICStepper{
+        T,
+        typeof(shape),
+        typeof(config),
+        typeof(mode),
+        D,
+        typeof(background),
+        typeof(g),
+    }(
         g,
         shape,
         speed,
@@ -1516,7 +1582,19 @@ function _pyee_construct(
         background,
         limit,
         schedule,
-        _pyee_work(g, Val(D), T, shape, owners, controls, mode, maxwell, schedule, wall_budget, Int(orbit_tiles)),
+        _pyee_work(
+            g,
+            Val(D),
+            T,
+            shape,
+            owners,
+            controls,
+            mode,
+            maxwell,
+            schedule,
+            wall_budget,
+            Int(orbit_tiles),
+        ),
         Ref(false),
         Ref(zero(T)),
         Ref(0),

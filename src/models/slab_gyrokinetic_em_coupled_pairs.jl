@@ -98,15 +98,15 @@ function _sg_em_coupled_target(::Type{T}, va, vb, masses, d, shift) where {T}
     # Round one component and solve exactly for the other. Permit one
     # neighboring float from independent rounding, with a fixed index-order
     # tie break. The reverse call must make the same discrete decision.
-    targets = (
-        (Q(a), (momentum - ma * Q(a)) / mb),
-        ((momentum - mb * Q(b)) / ma, Q(b)),
-    )
+    targets = ((Q(a), (momentum - ma * Q(a)) / mb), ((momentum - mb * Q(b)) / ma, Q(b)))
     best, best_error = nothing, nothing
     for (qa, qb) in targets
         ra, rb = _from_exact(T, qa), _from_exact(T, qb)
-        all(isfinite, (ra, rb)) && Q(ra) == qa && Q(rb) == qb &&
-            _sg_em_near_round(ra, a) && _sg_em_near_round(rb, b) || continue
+        all(isfinite, (ra, rb)) &&
+            Q(ra) == qa &&
+            Q(rb) == qb &&
+            _sg_em_near_round(ra, a) &&
+            _sg_em_near_round(rb, b) || continue
         error = ma * (qa - ta)^2 + mb * (qb - tb)^2
         if best_error === nothing || error < best_error
             best, best_error = (ra, rb), error
@@ -118,18 +118,17 @@ end
 function _sg_em_coupled_work_bound(opening, ending, direction, slope_a, slope_b, shift)
     c = direction.curvature
     function line(slope, residual, displacement)
-        solve = abs(displacement) * direction.residual_scale * residual +
-                displacement^2 * direction.curvature_error / 2
+        solve =
+            abs(displacement) * direction.residual_scale * residual +
+            displacement^2 * direction.curvature_error / 2
         return solve + abs(displacement * (slope + c * displacement / 2))
     end
     endpoint =
         opening.storage_error + ending.storage_error + opening.solve_error + ending.solve_error
     # A represented root may land beside its exact target. The quadratic
     # remainder accounts for that rounding; both time directions must pass.
-    return endpoint + min(
-        line(slope_a, opening.residual_l1, shift),
-        line(slope_b, ending.residual_l1, -shift),
-    )
+    return endpoint +
+           min(line(slope_a, opening.residual_l1, shift), line(slope_b, ending.residual_l1, -shift))
 end
 
 function _sg_em_coupled_proposal!(st, stage, opening, ka, a, kb, b)
@@ -140,7 +139,9 @@ function _sg_em_coupled_proposal!(st, stage, opening, ka, a, kb, b)
     va, vb = velocity_a[a], velocity_b[b]
     wa, wb = Q(pa.weight[a]), Q(pb.weight[b])
     # Swapping two equal markers at the same phase position only relabels them.
-    ka == kb && wa == wb && st._mu[ka][a] == st._mu[kb][b] &&
+    ka == kb &&
+        wa == wb &&
+        st._mu[ka][a] == st._mu[kb][b] &&
         all(x -> x[a] == x[b], stage[ka].X) &&
         return nothing
     ma, mb = Q(pa.m) * wa, Q(pb.m) * wb
@@ -165,15 +166,12 @@ function _sg_em_coupled_proposal!(st, stage, opening, ka, a, kb, b)
         ending = _sg_em_coupled_state!(st, stage)
         slope_b = _sg_em_coupled_slope(em, row_a, row_b, target..., reduced_mass, charges)
         abs(slope_b) > direction.residual_scale * ending.residual_l1 || return nothing
-        reverse = _sg_em_coupled_target(
-            T, target..., (ma, mb), d, -2slope_b / direction.curvature,
-        )
+        reverse = _sg_em_coupled_target(T, target..., (ma, mb), d, -2slope_b / direction.curvature)
         isequal(reverse, (va, vb)) || return nothing
         actual_shift = (qa - Q(va)) / d[1]
         slope_a * actual_shift < 0 < slope_b * actual_shift || return nothing
-        bound = _sg_em_coupled_work_bound(
-            opening, ending, direction, slope_a, slope_b, actual_shift,
-        )
+        bound =
+            _sg_em_coupled_work_bound(opening, ending, direction, slope_a, slope_b, actual_shift)
         work = (ending.kinetic - opening.kinetic) + (ending.magnetic - opening.magnetic)
         abs(work) <= bound || return nothing
         accepted = true
@@ -196,8 +194,13 @@ function _sg_em_coupled_intrapopulation_pairs(st, stage, work)
     for (k, population) in enumerate(st.owners)
         _sg_ring_listed(work.channels, k) && continue
         order = _sg_pair_cell!(
-            work.cells, work.order, stage[k].X, population.weight, st.g.n,
-            work.inverse_cell_length, st._mu[k],
+            work.cells,
+            work.order,
+            stage[k].X,
+            population.weight,
+            st.g.n,
+            work.inverse_cell_length,
+            st._mu[k],
         )
         lo = firstindex(order)
         while lo <= lastindex(order)
@@ -221,8 +224,13 @@ function _sg_em_coupled_cross_pairs(st, stage, work, populations)
     cells_a, cells_b = map(range -> view(work.cells, range), ranges)
     order_a, order_b = map(populations, ranges) do k, range
         _sg_pair_cell!(
-            view(work.cells, range), view(work.order, range), stage[k].X, st.owners[k].weight,
-            st.g.n, work.inverse_cell_length, st._mu[k],
+            view(work.cells, range),
+            view(work.order, range),
+            stage[k].X,
+            st.owners[k].weight,
+            st.g.n,
+            work.inverse_cell_length,
+            st._mu[k],
         )
     end
     rng = work.trial_rng
@@ -283,9 +291,8 @@ function _sg_em_coupled_ring_pairs!(st, stage, work, probability; initial)
     for pair in pairs
         rand(rng, typeof(probability)) < probability || continue
         sampled = Base.checked_add(sampled, 1)
-        current, work_bound = _sg_em_coupled_draw!(
-            st, stage, current, accepted_apar, _sg_em_coupled_indices(pair),
-        )
+        current, work_bound =
+            _sg_em_coupled_draw!(st, stage, current, accepted_apar, _sg_em_coupled_indices(pair))
         if work_bound === nothing
             rejected = Base.checked_add(rejected, 1)
         else
@@ -316,13 +323,20 @@ function _sg_ring_record_draw(ledger, opening, ending, bound)
             accepted = Base.checked_add(ledger.accepted, 1),
             kinetic_energy_change = ledger.kinetic_energy_change + ending.kinetic - opening.kinetic,
             field_energy_change = ledger.field_energy_change + ending.magnetic - opening.magnetic,
-            mechanical_parallel_impulse = ledger.mechanical_parallel_impulse + ending.momentum - opening.momentum,
+            mechanical_parallel_impulse = ledger.mechanical_parallel_impulse + ending.momentum -
+                                          opening.momentum,
             energy_work_bound = ledger.energy_work_bound + bound,
         ),
     )
 end
 
-function _sg_em_coupled_channel_pairs!(st, stage, work::_SlabPairRelaxation{T}, h; initial) where {T}
+function _sg_em_coupled_channel_pairs!(
+    st,
+    stage,
+    work::_SlabPairRelaxation{T},
+    h;
+    initial,
+) where {T}
     rng = work.trial_rng
     opening = _sg_em_coupled_state!(st, stage; initial)
     current = opening
@@ -361,7 +375,13 @@ function _sg_em_coupled_channel_pairs!(st, stage, work::_SlabPairRelaxation{T}, 
     return report
 end
 
-function _sg_em_coupled_ring_step!(st, stage, work::_SlabPairRelaxation{T}, h; initial = nothing) where {T}
+function _sg_em_coupled_ring_step!(
+    st,
+    stage,
+    work::_SlabPairRelaxation{T},
+    h;
+    initial = nothing,
+) where {T}
     if isempty(work.channels)
         return _sg_em_coupled_ring_pairs!(st, stage, work, _sg_collision_law(T, work, h); initial)
     end

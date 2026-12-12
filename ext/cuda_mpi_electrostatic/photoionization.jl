@@ -24,8 +24,16 @@ function _dcp_photo_stock(st, cfg)
     cfg === nothing && return nothing
     n = _dcp_photo_local_count(cfg.capacity, st.rank, st.size)
     records = _CESPhotoRecords(undef, n)
-    _ch_launch!(st, "neutral optical lifetimes", _dcp_photo_lifetimes!, n,
-                records, _ces_photo_key(cfg), st.rank, st.size)
+    _ch_launch!(
+        st,
+        "neutral optical lifetimes",
+        _dcp_photo_lifetimes!,
+        n,
+        records,
+        _ces_photo_key(cfg),
+        st.rank,
+        st.size,
+    )
     if n > 1
         sort!(records; lt = _ces_photo_order)
         _ch_launch!(st, "ordered neutral optical lifetimes", _ces_photo_sorted!, n, records)
@@ -48,8 +56,9 @@ function _dcp_photo_proposal(st, time)
     proposed = _dcp_stage(st, "global photoionization birth limit") do
         opening, born = global_counts
         added = born - opening
-        opening == phase.born && 0 <= added <= cfg.birth_limit && born <= cfg.capacity ||
-            throw(ArgumentError("MPI/CUDA reaction prefix or global birth count violates admission"))
+        opening == phase.born && 0 <= added <= cfg.birth_limit && born <= cfg.capacity || throw(
+            ArgumentError("MPI/CUDA reaction prefix or global birth count violates admission"),
+        )
         merge(phase, (born = Int(born), last_born = Int(added), last_opening = st.time))
     end
     return proposed, (Int(local_counts[1]), Int(local_counts[2]))
@@ -85,7 +94,9 @@ function _dcp_photo_check_shard(records, cfg, rank, ranks)
     seen = falses(n)
     for (i, record) in enumerate(records)
         depth, slot = record
-        _ch_supported(depth) && depth >= 0x1p-54 && 1 <= slot <= cfg.capacity &&
+        _ch_supported(depth) &&
+            depth >= 0x1p-54 &&
+            1 <= slot <= cfg.capacity &&
             mod(slot - 1, ranks) == rank &&
             (i == 1 || _ces_photo_order(records[i-1], record)) ||
             throw(ArgumentError("MPI/CUDA checkpoint has an invalid native optical record"))
@@ -100,7 +111,8 @@ function _dcp_photo_exchange(st, counts, offsets, send, limit, label)
     received = _DCPMPI.Alltoall(_DCPMPI.UBuffer(counts, 1), st.comm)
     recv_offsets, data = _dcp_stage(st, label) do
         displacements, total = _CH._mpi_byte_displacements(received)
-        total <= limit || throw(ArgumentError("MPI/CUDA $label exceeds the expected stock allocation"))
+        total <= limit ||
+            throw(ArgumentError("MPI/CUDA $label exceeds the expected stock allocation"))
         displacements, similar(send, total)
     end
     _DCPMPI.Alltoallv!(
@@ -132,7 +144,12 @@ function _dcp_photo_remap!(st, dest, saved)
     end
     remaining = length(st.photo_stock.lifetimes) - length(dest)
     data, received, _ = _dcp_photo_exchange(
-        st, send_counts, send_offsets, send, 2 * remaining, "neutral optical remap receive",
+        st,
+        send_counts,
+        send_offsets,
+        send,
+        2 * remaining,
+        "neutral optical remap receive",
     )
     return _dcp_stage(st, "neutral optical remap arrivals") do
         all(iseven, received) ||
@@ -160,7 +177,7 @@ function _dcp_photo_issued(st, species, phase, records, time)
         for (s, ps) in enumerate(species), id in ps.id
             slot = _dcp_pair_slot(id, phase.initial_max_id, policy.capacity, s)
             slot > 0 || continue
-            counts[mod(slot - 1, st.size) + 1] += 1
+            counts[mod(slot - 1, st.size)+1] += 1
         end
         offsets, n = _CH._mpi_byte_displacements(counts)
         cursors = Int.(offsets) .+ 1
@@ -177,21 +194,28 @@ function _dcp_photo_issued(st, species, phase, records, time)
         counts, offsets, data, rows
     end
     slots, received, recv_offsets = _dcp_photo_exchange(
-        st, counts, offsets, requests, 2 * length(records), "saved reaction ID arrivals",
+        st,
+        counts,
+        offsets,
+        requests,
+        2 * length(records),
+        "saved reaction ID arrivals",
     )
     replies = _dcp_stage(st, "issued neutral optical membership") do
         closed = _dcp_photo_cutoff(policy.hazard, time)
         opened = _dcp_photo_cutoff(policy.hazard, phase.last_opening)
         depths = Vector{Float64}(undef, length(records))
         for (depth, slot) in records
-            depths[Int((slot - 1) ÷ st.size) + 1] = depth
+            depths[Int((slot - 1) ÷ st.size)+1] = depth
         end
         map(slots) do slot
-            1 <= slot <= policy.capacity && mod(slot - 1, st.size) == st.rank ||
-                throw(ArgumentError("MPI/CUDA checkpoint reaction ID request has a wrong shard"))
-            depth = depths[Int((slot - 1) ÷ st.size) + 1]
-            depth <= closed ||
-                throw(ArgumentError("MPI/CUDA checkpoint contains a product from an unspent neutral"))
+            1 <= slot <= policy.capacity && mod(slot - 1, st.size) == st.rank || throw(
+                ArgumentError("MPI/CUDA checkpoint reaction ID request has a wrong shard"),
+            )
+            depth = depths[Int((slot - 1) ÷ st.size)+1]
+            depth <= closed || throw(
+                ArgumentError("MPI/CUDA checkpoint contains a product from an unspent neutral"),
+            )
             UInt8(depth > opened)
         end
     end
@@ -213,7 +237,18 @@ function _dcp_photo_issued(st, species, phase, records, time)
 end
 
 function _dcp_photo_birth_replay!(
-    status, leaves, latest, origin, capacity, species, key, L, weight, speeds, tag, count,
+    status,
+    leaves,
+    latest,
+    origin,
+    capacity,
+    species,
+    key,
+    L,
+    weight,
+    speeds,
+    tag,
+    count,
 )
     p = _ch_index()
     if p <= count
@@ -228,9 +263,10 @@ function _dcp_photo_birth_replay!(
         position, represented = _ces_pair_position(UInt64(slot), key, L)
         left, right, sampled = _ces_photo_recoil(UInt64(slot), key, speeds)
         v = species == 1 ? left : right
-        represented && sampled && _ces_pair_birth_row!(
-            leaves, p, position, v, weight, id, tag, Val(true),
-        ) || _ch_flag!(status, 4, p, 2)
+        represented &&
+            sampled &&
+            _ces_pair_birth_row!(leaves, p, position, v, weight, id, tag, Val(true)) ||
+            _ch_flag!(status, 4, p, 2)
     end
     return nothing
 end
@@ -261,13 +297,20 @@ function _dcp_photo_diagnostics(st, species)
     directions = zeros(Int64, 6)
     if !iszero(imbalance) && phase.born > 0
         local_counts, totals = _dcp_photo_prefixes(st, phase.last_opening, st.time)
-        totals[2] == phase.born && totals[1] == phase.born - phase.last_born ||
-            throw(ArgumentError("MPI/CUDA optical diagnostics differ from the accepted reaction phase"))
+        totals[2] == phase.born && totals[1] == phase.born - phase.last_born || throw(
+            ArgumentError("MPI/CUDA optical diagnostics differ from the accepted reaction phase"),
+        )
         local_directions = _dcp_gpu(st, "resident signed reaction directions") do
             receipt = _ch_device_vector(directions)
             _ch_launch!(
-                st, "reaction recoil diagnostic", _dcp_photo_directions!, Int(local_counts[2]),
-                receipt, st.photo_stock.lifetimes, Int(local_counts[1]), _ces_photo_key(cfg),
+                st,
+                "reaction recoil diagnostic",
+                _dcp_photo_directions!,
+                Int(local_counts[2]),
+                receipt,
+                st.photo_stock.lifetimes,
+                Int(local_counts[1]),
+                _ces_photo_key(cfg),
             )
             Array(receipt)
         end
@@ -288,9 +331,12 @@ function _dcp_photo_diagnostics(st, species)
             recoil_momentum_rounding = ntuple(i -> imbalance * directions[offset+i], 3),
         )
     end
-    return merge(phase, (
-        remaining = cfg.capacity - phase.born,
-        last_transfer = transfer(phase.last_born, 0),
-        total_transfer = transfer(phase.born, 3),
-    ))
+    return merge(
+        phase,
+        (
+            remaining = cfg.capacity - phase.born,
+            last_transfer = transfer(phase.last_born, 0),
+            total_transfer = transfer(phase.born, 3),
+        ),
+    )
 end

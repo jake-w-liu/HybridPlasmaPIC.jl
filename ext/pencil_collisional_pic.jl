@@ -826,7 +826,11 @@ function _pencil_collision_checkpoint_common(record, st, expected, ::Type{T}) wh
 end
 
 _pencil_collision_checkpoint_field_phase(st, record) = _pencil_pic_phase_values(
-    record.initialized, record.primed, record.last_dt, record.time, record.step,
+    record.initialized,
+    record.primed,
+    record.last_dt,
+    record.time,
+    record.step,
 )
 
 _pencil_collision_checkpoint_source_phase(st, record) =

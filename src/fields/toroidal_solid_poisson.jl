@@ -39,7 +39,12 @@ function LinearAlgebra.mul!(out::Vector{T}, A::_TSMPoissonOperator{T}, x::Vector
 end
 
 function _tsm_poisson_trial(
-    mesh::ToroidalSolidGrid{T}, charge, epsilon, wall, tolerance, maxiter,
+    mesh::ToroidalSolidGrid{T},
+    charge,
+    epsilon,
+    wall,
+    tolerance,
+    maxiter,
 ) where {T}
     Q = _exact_rational
     n = mesh.free
@@ -58,17 +63,15 @@ function _tsm_poisson_trial(
     Q(atol) > goal && (atol = prevfloat(atol))
     operator = _TSMPoissonOperator(mesh, zeros(_CompositeQ, n), zeros(_CompositeQ, n))
     solver = Krylov.CgWorkspace(n, n, Vector{T})
-    Krylov.cg!(
-        solver, operator, rhs;
-        rtol = zero(T), atol, itmax = maxiter, history = false,
-    )
+    Krylov.cg!(solver, operator, rhs; rtol = zero(T), atol, itmax = maxiter, history = false)
     !solver.stats.inconsistent && !solver.stats.indefinite ||
         throw(ArgumentError("solid toroidal Poisson solve failed: $(solver.stats.status)"))
     relative = Krylov.solution(solver)
     all(isfinite, relative) || throw(ArgumentError("solid toroidal Poisson candidate is nonfinite"))
     offset = Q(wall)
     for i = 1:n
-        trial[i] = _tah_round(T, offset + potential_scale * Q(relative[i]), "solid toroidal potential")
+        trial[i] =
+            _tah_round(T, offset + potential_scale * Q(relative[i]), "solid toroidal potential")
     end
     return trial
 end
@@ -85,8 +88,14 @@ energy pairing defects. Publish the potential only after validating the
 original free rows and boundary values at the destination precision.
 """
 function toroidal_solid_poisson!(
-    potential::Vector{T}, mesh::ToroidalSolidGrid{T}, integrated_charge::AbstractVector{<:Real};
-    permittivity = 1, wall_potential = 0, rtol = sqrt(eps(T)), atol = 0, maxiter::Integer = 0,
+    potential::Vector{T},
+    mesh::ToroidalSolidGrid{T},
+    integrated_charge::AbstractVector{<:Real};
+    permittivity = 1,
+    wall_potential = 0,
+    rtol = sqrt(eps(T)),
+    atol = 0,
+    maxiter::Integer = 0,
 ) where {T}
     _mixed_mode(T)
     Base.require_one_based_indexing(integrated_charge)
@@ -98,15 +107,16 @@ function toroidal_solid_poisson!(
         throw(ArgumentError("solid toroidal integrated charge must be finite"))
     Q = _exact_rational
     charge = _CompositeQ[Q(q) for q in integrated_charge]
-    epsilon = Q(_tah_initial_scalar("solid toroidal permittivity", permittivity, T; positive = true))
+    epsilon =
+        Q(_tah_initial_scalar("solid toroidal permittivity", permittivity, T; positive = true))
     wall = _tah_initial_scalar("solid toroidal wall potential", wall_potential, T)
     relative = Q(_tah_initial_scalar("solid toroidal relative tolerance", rtol, T))
     absolute = Q(_tah_initial_scalar("solid toroidal absolute tolerance", atol, T))
     0 <= relative < 1 && absolute >= 0 && (relative > 0 || absolute > 0) ||
         throw(ArgumentError("solid toroidal Poisson requires a positive residual tolerance"))
-    iterations = iszero(maxiter) ?
-                 Base.checked_mul(2, mesh.free) :
-                 _require_positive_intlike("solid toroidal iterations", maxiter)
+    iterations =
+        iszero(maxiter) ? Base.checked_mul(2, mesh.free) :
+        _require_positive_intlike("solid toroidal iterations", maxiter)
     tolerance = absolute + relative * maximum(abs, view(charge, 1:mesh.free))
     trial = _tsm_poisson_trial(mesh, charge, epsilon, wall, tolerance, iterations)
     result = _tsm_poisson_receipt(mesh, trial, charge, epsilon, wall, tolerance)

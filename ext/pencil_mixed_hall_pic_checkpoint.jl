@@ -130,10 +130,13 @@ function _mixed_pic_checkpoint_config(sim::_DistributedMixedHallPIC)
         )
     end
     if _mixed_pencil_has_thermostat(thermal)
-        base = merge(base, (
-            schema = base.schema + 512,
-            thermostat_policy = :volumetric_temperature_relaxation_sbp_rk4_v1,
-        ))
+        base = merge(
+            base,
+            (
+                schema = base.schema + 512,
+                thermostat_policy = :volumetric_temperature_relaxation_sbp_rk4_v1,
+            ),
+        )
     end
     if sim.ion_boundary !== nothing
         policy = sim.ion_boundary
@@ -211,7 +214,8 @@ function _mixed_pic_partial_wall(record)
     _mixed_pic_checkpoint_keys(record, fieldnames(S))
     Q = Rational{BigInt}
     record.reflection isa HybridPlasmaPIC._OpenHallIonWall &&
-        record.incident_mass isa Q && record.absolute_mass_rounding isa Q &&
+        record.incident_mass isa Q &&
+        record.absolute_mass_rounding isa Q &&
         record.depletions isa BigInt ||
         throw(ArgumentError("mixed Hall partial wall ledger types differ from the schema"))
     return S(
@@ -646,7 +650,8 @@ function _mixed_pic_checkpoint_phase(record, sim, species)
         accounted.mass == supply.mass &&
         accounted.charge == supply.charge &&
         accounted.kinetic == supply.kinetic + data.kick_energy &&
-        accounted.momentum == _mixed_pencil_ion_momentum(supply.momentum, data.kick_momentum, wall) &&
+        accounted.momentum ==
+        _mixed_pencil_ion_momentum(supply.momentum, data.kick_momentum, wall) &&
         after.kinetic - before.kinetic == data.ion_energy_change &&
         loss.kinetic == data.ion_energy_lost &&
         data.kick_energy - data.kick_work == data.kick_defect ||

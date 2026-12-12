@@ -11,8 +11,7 @@ end
 @inline _tse_quadratic_value(a, b, c, t) = a + t * (b + t * c)
 
 function _tse_nonnegative_quadratic(a, b, c, lo, hi)
-    _tse_quadratic_value(a, b, c, lo) >= 0 &&
-        _tse_quadratic_value(a, b, c, hi) >= 0 || return false
+    _tse_quadratic_value(a, b, c, lo) >= 0 && _tse_quadratic_value(a, b, c, hi) >= 0 || return false
     if c > 0 && b + 2c * lo < 0 < b + 2c * hi
         return 4a * c >= b^2
     end
@@ -46,13 +45,17 @@ end
 function _tse_round_radius(::Type{T}, major2, axis) where {T}
     # Round sqrt(D) - R0 before either large operand is rounded.
     compare(n, e) = _inverse_root_sum_sign(
-        -axis - _exact_binary_scale(_exact_rational(n), Int(e)), major2, major2,
+        -axis - _exact_binary_scale(_exact_rational(n), Int(e)),
+        major2,
+        major2,
     )
     sign = cmp(major2, axis^2)
     iszero(sign) && return zero(T)
     if sign < 0
         negative_compare(n, e) = _inverse_root_sum_sign(
-            axis - _exact_binary_scale(_exact_rational(n), Int(e)), -major2, major2,
+            axis - _exact_binary_scale(_exact_rational(n), Int(e)),
+            -major2,
+            major2,
         )
         return _round_finite_component(T, negative_compare, true, "solid toroidal drift radius")
     end

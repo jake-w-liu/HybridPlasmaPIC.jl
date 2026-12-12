@@ -27,7 +27,11 @@ struct _AGKPlan{T,M,O}
     lengths::_AGKPoint
 
     function _AGKPlan(
-        mesh::CartesianAMRHierarchy{3,T}, operator::O, perpendicular, perpendicular_index, lengths,
+        mesh::CartesianAMRHierarchy{3,T},
+        operator::O,
+        perpendicular,
+        perpendicular_index,
+        lengths,
     ) where {T,O}
         return new{T,typeof(mesh),O}(mesh, operator, perpendicular, perpendicular_index, lengths)
     end
@@ -60,7 +64,13 @@ function _agk_plan(mesh::CartesianAMRHierarchy{3}, configuration)
             length(perpendicular)
         end
     end
-    return _AGKPlan(mesh, operator, perpendicular, perpendicular_index, map(_exact_rational, mesh.L))
+    return _AGKPlan(
+        mesh,
+        operator,
+        perpendicular,
+        perpendicular_index,
+        map(_exact_rational, mesh.L),
+    )
 end
 
 function _agk_static(p::GyrocentreSet{T}, B) where {T}
@@ -69,10 +79,19 @@ function _agk_static(p::GyrocentreSet{T}, B) where {T}
     weighted_charge = [charge * Q(w) for w in p.weight]
     weighted_mass = [mass * Q(w) for w in p.weight]
     radii = [Q(_sg_radius(T, p.q, p.m, B, mu)) for mu in p.mu]
-    perpendicular = Q(B) * sum(i -> Q(p.mu[i]) * Q(p.weight[i]), eachindex(p.mu); init = zero(_AGKQ))
+    perpendicular =
+        Q(B) * sum(i -> Q(p.mu[i]) * Q(p.weight[i]), eachindex(p.mu); init = zero(_AGKQ))
     return _AGKSpecies(
-        p.q, p.m, copy(p.mu), copy(p.weight), copy(p.id), copy(p.tag),
-        weighted_charge, weighted_mass, radii, perpendicular,
+        p.q,
+        p.m,
+        copy(p.mu),
+        copy(p.weight),
+        copy(p.id),
+        copy(p.tag),
+        weighted_charge,
+        weighted_mass,
+        radii,
+        perpendicular,
     )
 end
 
@@ -110,7 +129,9 @@ function _agk_source(st, plan, phase; retain_samples = false)
     leaf_absolute_charge = similar(leaf_charge)
     fill!(leaf_absolute_charge, zero(_AGKQ))
     leaf_samples = zeros(Int, length(mesh.addresses))
-    sample_sets = retain_samples ? [Vector{Vector{_AGKSample}}(undef, length(p.mu)) for p in st.fixed] : nothing
+    sample_sets =
+        retain_samples ? [Vector{Vector{_AGKSample}}(undef, length(p.mu)) for p in st.fixed] :
+        nothing
     Q = _exact_rational
     for (s, (p, motion)) in enumerate(zip(st.fixed, phase))
         for i in eachindex(p.mu)
@@ -141,9 +162,14 @@ function _agk_source(st, plan, phase; retain_samples = false)
             source[master] += weight * q
         end
     end
-    iszero(sum(source)) && iszero(sum(raw)) && iszero(sum(leaf_charge)) &&
-        sum(leaf_absolute_charge) == st.configuration.inventory.absolute_charge ||
-        throw(ArgumentError("adaptive gyrokinetic ring deposition did not preserve the exact signed inventory"))
+    iszero(sum(source)) &&
+        iszero(sum(raw)) &&
+        iszero(sum(leaf_charge)) &&
+        sum(leaf_absolute_charge) == st.configuration.inventory.absolute_charge || throw(
+        ArgumentError(
+            "adaptive gyrokinetic ring deposition did not preserve the exact signed inventory",
+        ),
+    )
     return (; source, leaf_charge, leaf_absolute_charge, leaf_samples, sample_sets)
 end
 
@@ -181,8 +207,15 @@ function _agk_field(st, plan, phase; retain_samples = false)
     residual = value - deposited.source
     energy = _agk_energy_field(plan, raw, u, value, cfg.chi)
     field = _AGKField(
-        phi, raw, deposited.source, residual, deposited.leaf_charge, deposited.leaf_absolute_charge,
-        deposited.leaf_samples, report, energy,
+        phi,
+        raw,
+        deposited.source,
+        residual,
+        deposited.leaf_charge,
+        deposited.leaf_absolute_charge,
+        deposited.leaf_samples,
+        report,
+        energy,
     )
     return field, deposited.sample_sets
 end
@@ -224,9 +257,9 @@ function _agk_rhs!(rates, st, plan::_AGKPlan{T}, phase, raw, sample_sets) where 
             Ex, Ey, Ez = _agk_force(plan.mesh, raw, rings[i])
             exact = (Ey / B, -Ex / B, qm * Ez)
             rate = map(x -> _from_exact(T, x), exact)
-            all(isfinite, rate) &&
-                all(k -> iszero(exact[k]) || !iszero(rate[k]), 1:3) ||
-                throw(ArgumentError("adaptive gyrokinetic characteristic exceeds represented range"))
+            all(isfinite, rate) && all(k -> iszero(exact[k]) || !iszero(rate[k]), 1:3) || throw(
+                ArgumentError("adaptive gyrokinetic characteristic exceeds represented range"),
+            )
             v = motion.vpar[i]
             out.X[1][i], out.X[2][i], out.X[3][i] = rate[1], rate[2], v
             out.vpar[i] = rate[3]

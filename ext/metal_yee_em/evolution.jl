@@ -47,10 +47,18 @@ _mye_arrays(f::_MetalYeeEMFields) = (f.E..., f.B..., f.rho)
 
 _mye_shape_kernels(::_MES.CIC) =
     (locations = _mye_locations!, kick = _mye_kick!, drift = _mye_drift!, charge = _mes_charge!)
-_mye_shape_kernels(::_MES.TSC) =
-    (locations = _mye_tsc_locations!, kick = _mye_tsc_kick!, drift = _mye_tsc_drift!, charge = _mes_tsc_charge!)
-_mye_shape_kernels(::_MES.PCS) =
-    (locations = _mye_pcs_locations!, kick = _mye_pcs_kick!, drift = _mye_pcs_drift!, charge = _mye_pcs_charge!)
+_mye_shape_kernels(::_MES.TSC) = (
+    locations = _mye_tsc_locations!,
+    kick = _mye_tsc_kick!,
+    drift = _mye_tsc_drift!,
+    charge = _mes_tsc_charge!,
+)
+_mye_shape_kernels(::_MES.PCS) = (
+    locations = _mye_pcs_locations!,
+    kick = _mye_pcs_kick!,
+    drift = _mye_pcs_drift!,
+    charge = _mye_pcs_charge!,
+)
 
 _mye_shape_tag(shape::_MES.TSC) = _mes_shape_tag(shape)
 _mye_shape_tag(::_MES.PCS) = :nodal_pcs_face_quadratic
@@ -242,7 +250,8 @@ function _MES.metal_yee_em_stepper(
         Ey, Ez = _mvm_seed(E, n, dev, "E"; owner = _MYE_CONTEXT)
         magnetic = _mvm_seed(B, n, dev, "B"; owner = _MYE_CONTEXT)
         fields = _MetalYeeEMFields((_mes_float(n), Ey, Ez), magnetic, _mes_float(n))
-        cycles = _yee_cycle_banks(n, subcycles, counts, _mye_fields, _mye_vector, _mye_position_velocity)
+        cycles =
+            _yee_cycle_banks(n, subcycles, counts, _mye_fields, _mye_vector, _mye_position_velocity)
         st = _ResidentMetalYeeEM(
             cfg,
             shape,
@@ -400,9 +409,7 @@ function _mye_substep!(st, input, motion, old, next, impulse, h)
     drift = _mye_shape_kernels(st.shape).drift
     for (i, (ps, (x, v), w)) in enumerate(zip(st.species, input, motion))
         _mye_kick!(st, w.v, v, x, old, i)
-        _mes_launch!(
-            st, drift, length(x), w.x, impulse, x, w.v, ps.weight, ps.q, h, L, dx, n,
-        )
+        _mes_launch!(st, drift, length(x), w.x, impulse, x, w.v, ps.weight, ps.q, h, L, dx, n)
     end
     _mye_charge!(st, next.rho, (w.x for w in motion))
     _mye_field_step!(st, next, impulse, old)
@@ -445,7 +452,8 @@ function _mye_subcycle_proposal(st, input, impulse)
         input = ((w.x, w.v) for w in motion)
     end
     final, spare = isodd(cfg.subcycles) ? (odd, even) : (even, odd)
-    accepted = (accepted = bank, candidate = cycles.accepted, alternate = [(w.x, w.v) for w in spare])
+    accepted =
+        (accepted = bank, candidate = cycles.accepted, alternate = [(w.x, w.v) for w in spare])
     return final, accepted
 end
 

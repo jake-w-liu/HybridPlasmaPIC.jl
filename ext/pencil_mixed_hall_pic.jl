@@ -81,7 +81,8 @@ function _mixed_pencil_next_heat(
     return proposed
 end
 
-struct _DistributedMixedHallPIC{O,M,W,L,C,R,S,A<:_PencilPICShape,K,X} <: HybridPlasmaPIC.AbstractModel
+struct _DistributedMixedHallPIC{O,M,W,L,C,R,S,A<:_PencilPICShape,K,X} <:
+       HybridPlasmaPIC.AbstractModel
     op::O
     physics::M
     work::W
@@ -315,7 +316,10 @@ function HybridPlasmaPIC.distributed_mixed_hall_pic(
             pressure !== nothing,
         )
         walls = _mixed_pencil_ion_boundary(
-            ion_boundary, T, max_ion_wall_contacts; sheath_potential = ion_sheath_potential,
+            ion_boundary,
+            T,
+            max_ion_wall_contacts;
+            sheath_potential = ion_sheath_potential,
         )
         floor, controls, closure, _pencil_shape_tag(shape), controller, walls
     end
@@ -462,7 +466,15 @@ function _mixed_pencil_pic_drift(
             kick_momentum = map(+, kick_momentum, ntuple(c -> mass * (after[c] - before[c]), 3))
             position = ntuple(d -> ps.x[d][p], Val(D))
             path = _mixed_pencil_apply_ion_boundary!(
-                ion_wall, s, ps, position, velocity, ps.weight[p], duration, op.L, walls,
+                ion_wall,
+                s,
+                ps,
+                position,
+                velocity,
+                ps.weight[p],
+                duration,
+                op.L,
+                walls,
             )
             if path.face == 0
                 keep += 1
@@ -482,7 +494,11 @@ function _mixed_pencil_pic_drift(
                     event = HybridPlasmaPIC._open_hall_event_exact(mass, charge, exiting)
                 else
                     remaining = exact(path.weight)
-                    event = HybridPlasmaPIC._open_hall_event_exact(m * remaining, q * remaining, exiting)
+                    event = HybridPlasmaPIC._open_hall_event_exact(
+                        m * remaining,
+                        q * remaining,
+                        exiting,
+                    )
                 end
                 exited[side] = add(exited[side], event)
             end
@@ -542,23 +558,24 @@ function _mixed_pencil_pic_receipt(local_transport, moved, previous, field, inje
                 foldl(add_exchange, injection.born; init = empty),
             )
         end
-        wall = injection === nothing ? global_transport.ion_wall :
-               _mixed_pencil_ion_wall_add(global_transport.ion_wall, injection.ion_wall)
+        wall =
+            injection === nothing ? global_transport.ion_wall :
+            _mixed_pencil_ion_wall_add(global_transport.ion_wall, injection.ion_wall)
         exits = foldl(add_exchange, exited; init = empty)
         loss = _mixed_pencil_wall_loss(exits, wall)
         accounted = add_exchange(new, loss)
         supply = add_exchange(old, born)
-        scalars = _mixed_pencil_wall_needs_factors(walls) ?
-                  map(ps -> (ps.q, ps.m), moved) : nothing
+        scalars = _mixed_pencil_wall_needs_factors(walls) ? map(ps -> (ps.q, ps.m), moved) : nothing
         _mixed_pencil_validate_ion_wall(walls, wall, exited, op.L[1], supply.count, scalars)
         accounted.count == supply.count &&
             accounted.mass == supply.mass &&
             accounted.charge == supply.charge &&
             accounted.kinetic == supply.kinetic + global_transport.kick_energy &&
             accounted.momentum ==
-            _mixed_pencil_ion_momentum(supply.momentum, global_transport.kick_momentum, wall) || throw(
-            ArgumentError("mixed Hall PIC ion inventory, work or exit balance does not close"),
-        )
+            _mixed_pencil_ion_momentum(supply.momentum, global_transport.kick_momentum, wall) ||
+            throw(
+                ArgumentError("mixed Hall PIC ion inventory, work or exit balance does not close"),
+            )
         report = (
             field = field,
             exits = exited,
@@ -589,38 +606,48 @@ end
 function HybridPlasmaPIC.step!(sim::_DistributedMixedHallPIC, dt::Real)
     op, physics, work, old = sim.op, sim.physics, sim.work, sim.state[]
     T = typeof(old.time)
-    h, time, step, floor, shape, source_time, bath_energy, walls = _agree_configuration(
-        op.comm,
-        _MIXED_PENCIL_PIC,
-    ) do
-        isfinite(dt) && dt >= zero(dt) || throw(
-            ArgumentError("mixed Hall PIC timestep must be originally finite and nonnegative"),
-        )
-        h = HybridPlasmaPIC._validated_nonnegative_dt(T, dt; name = "mixed Hall PIC")
-        HybridPlasmaPIC._particle_stored_zero(dt) ||
-            !HybridPlasmaPIC._particle_stored_zero(h) ||
-            throw(ArgumentError("mixed Hall PIC nonzero timestep disappears in grid precision"))
-        floor = HybridPlasmaPIC._require_finite_positive_real("nfloor", physics.nfloor, T)
-        source_time = _mixed_pencil_heat_opening(old.heat_phase, old.reservoir_phase)
-        faces = work.thermal === nothing ? nothing : work.thermal.bath_faces
-        _mixed_pencil_heat_phase(work.thermal) == (old.heat_phase !== nothing) ||
-            throw(ArgumentError("mixed Hall accepted heat phase differs from its boundary laws"))
-        prior_field = old.report === nothing ? nothing : old.report.field
-        _mixed_pencil_validate_thermostat_history(
-            work.thermal, prior_field, old.thermostat_cumulative, old.step,
-        )
-        energy = old.heat_phase === nothing ? nothing :
-                 HybridPlasmaPIC._open_hall_finite_bath_energies(faces, old.heat_phase.cumulative)
-        _mixed_pencil_admit_bath_energy(faces, energy)
-        if iszero(h)
-            return h, old.time, old.step, floor, sim.shape, source_time, energy, sim.ion_boundary
+    h, time, step, floor, shape, source_time, bath_energy, walls =
+        _agree_configuration(op.comm, _MIXED_PENCIL_PIC) do
+            isfinite(dt) && dt >= zero(dt) || throw(
+                ArgumentError("mixed Hall PIC timestep must be originally finite and nonnegative"),
+            )
+            h = HybridPlasmaPIC._validated_nonnegative_dt(T, dt; name = "mixed Hall PIC")
+            HybridPlasmaPIC._particle_stored_zero(dt) ||
+                !HybridPlasmaPIC._particle_stored_zero(h) ||
+                throw(ArgumentError("mixed Hall PIC nonzero timestep disappears in grid precision"))
+            floor = HybridPlasmaPIC._require_finite_positive_real("nfloor", physics.nfloor, T)
+            source_time = _mixed_pencil_heat_opening(old.heat_phase, old.reservoir_phase)
+            faces = work.thermal === nothing ? nothing : work.thermal.bath_faces
+            _mixed_pencil_heat_phase(work.thermal) == (old.heat_phase !== nothing) || throw(
+                ArgumentError("mixed Hall accepted heat phase differs from its boundary laws"),
+            )
+            prior_field = old.report === nothing ? nothing : old.report.field
+            _mixed_pencil_validate_thermostat_history(
+                work.thermal,
+                prior_field,
+                old.thermostat_cumulative,
+                old.step,
+            )
+            energy =
+                old.heat_phase === nothing ? nothing :
+                HybridPlasmaPIC._open_hall_finite_bath_energies(faces, old.heat_phase.cumulative)
+            _mixed_pencil_admit_bath_energy(faces, energy)
+            if iszero(h)
+                return h,
+                old.time,
+                old.step,
+                floor,
+                sim.shape,
+                source_time,
+                energy,
+                sim.ion_boundary
+            end
+            HybridPlasmaPIC._require_resolved_dt("mixed Hall PIC", h)
+            time, step = HybridPlasmaPIC._validated_step_clock(old.time, old.step, h)
+            time > old.time ||
+                throw(ArgumentError("mixed Hall PIC clock must advance in grid precision"))
+            return h, time, step, floor, sim.shape, source_time, energy, sim.ion_boundary
         end
-        HybridPlasmaPIC._require_resolved_dt("mixed Hall PIC", h)
-        time, step = HybridPlasmaPIC._validated_step_clock(old.time, old.step, h)
-        time > old.time ||
-            throw(ArgumentError("mixed Hall PIC clock must advance in grid precision"))
-        return h, time, step, floor, sim.shape, source_time, energy, sim.ion_boundary
-    end
     iszero(h) && return sim
     reservoir = sim.reservoir
     plan =

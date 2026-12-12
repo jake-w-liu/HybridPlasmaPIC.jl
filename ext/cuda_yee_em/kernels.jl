@@ -91,7 +91,9 @@ end
     ez, okz = _cye_weighted_gather(E[3], nodes, nodal)
     by, okby = _cye_weighted_gather(B[2], faces, staggered)
     bz, okbz = _cye_weighted_gather(B[3], faces, staggered)
-    @inbounds return (ex, ey, ez), (B[1][nodes[2]], by, bz), resolved && okx && oky && okz && okby && okbz
+    @inbounds return (ex, ey, ez),
+    (B[1][nodes[2]], by, bz),
+    resolved && okx && oky && okz && okby && okbz
 end
 
 function _cye_pcs_locations!(status, x, L, dx, n, count)

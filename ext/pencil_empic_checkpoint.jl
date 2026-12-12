@@ -11,17 +11,9 @@ function _pencil_empic_checkpoint_config(
     relativistic = model.relativistic
     pcs = model.shape isa HybridPlasmaPIC.PCS
     base_schema, current, charge = if pcs
-        (
-            5,
-            :midpoint_pcs_continuity_dc_raw_other_null_zero_v1,
-            :exact_original_pcs_route_round_once_v1,
-        )
+        (5, :midpoint_pcs_continuity_dc_raw_other_null_zero_v1, :exact_original_pcs_route_round_once_v1)
     elseif model.shape isa HybridPlasmaPIC.TSC
-        (
-            3,
-            :midpoint_tsc_continuity_dc_raw_other_null_zero_v1,
-            :exact_original_tsc_route_round_once_v1,
-        )
+        (3, :midpoint_tsc_continuity_dc_raw_other_null_zero_v1, :exact_original_tsc_route_round_once_v1)
     else
         (
             relativistic ? 2 : 1,
@@ -45,8 +37,9 @@ function _pencil_empic_checkpoint_config(
         relativistic ? :canonical_relativistic_boris_carried_b_single_rate_v1 :
         :canonical_boris_carried_b_single_rate_v1
     end
-    field_phase = subcycled ? :integer_e_x_initial_full_then_carried_fast_b_v_v1 :
-                  :integer_e_x_initial_full_then_carried_b_v_v1
+    field_phase =
+        subcycled ? :integer_e_x_initial_full_then_carried_fast_b_v_v1 :
+        :integer_e_x_initial_full_then_carried_b_v_v1
     return merge(
         (
             schema = schema,

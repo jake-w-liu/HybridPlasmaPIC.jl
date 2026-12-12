@@ -83,7 +83,10 @@ _cam_arrays(f::_CAMFields) = (f.electric, f.magnetic)
 function _cam_workspace(plan)
     ne, nb = _cam_sizes(plan)
     return _CAMWorkVectors(
-        _ch_float(ne), _ch_float(ne), _ch_float(nb), ntuple(_ -> _ch_float(ne), 6)...,
+        _ch_float(ne),
+        _ch_float(ne),
+        _ch_float(nb),
+        ntuple(_ -> _ch_float(ne), 6)...,
         _cyv_pair(length(plan.field.topology.vertices)),
         _cyv_pair(length(plan.field.topology.addresses)),
     )
@@ -106,7 +109,7 @@ function _cam_check_storage(st, active)
     function matrix(a, n)
         length(a.col) == length(a.value) ||
             throw(ArgumentError("$_CAM_CONTEXT column and coefficient arrays differ"))
-        admit(a.ptr, n+1)
+        admit(a.ptr, n + 1)
         admit(a.col, length(a.value))
         admit(a.value, length(a.col))
         return nothing
@@ -116,8 +119,16 @@ function _cam_check_storage(st, active)
         admit(f.magnetic, nb)
     end
     for a in (
-        w.opening_d, w.d, w.masked, w.rhs, w.residual, w.image, w.preconditioned, w.direction,
-        plan.free_edges, plan.diagonal_inverse,
+        w.opening_d,
+        w.d,
+        w.masked,
+        w.rhs,
+        w.residual,
+        w.image,
+        w.preconditioned,
+        w.direction,
+        plan.free_edges,
+        plan.diagonal_inverse,
     )
         admit(a, ne)
     end
@@ -155,21 +166,39 @@ end
 
 function _cam_check_clock(st)
     clock, base, plan = st.clock, st.base_clock, st.active.plan
-    clock.step >= base.step &&
-        isequal(clock, _CH._amr_maxwell_segment_clock(base, plan.fast_dt, plan.substeps, clock.step - base.step)) ||
-        throw(ArgumentError("$_CAM_CONTEXT clock is outside the completed dyadic schedule"))
+    clock.step >= base.step && isequal(
+        clock,
+        _CH._amr_maxwell_segment_clock(base, plan.fast_dt, plan.substeps, clock.step - base.step),
+    ) || throw(ArgumentError("$_CAM_CONTEXT clock is outside the completed dyadic schedule"))
     return nothing
 end
 
 function _cam_fields_valid!(st, plan, fields)
-    _cam_launch!(st, _cam_validate_field!, length(fields.electric), fields.electric, plan.free_edges)
-    _cam_launch!(st, _cam_validate_field!, length(fields.magnetic), fields.magnetic, plan.free_faces)
+    _cam_launch!(
+        st,
+        _cam_validate_field!,
+        length(fields.electric),
+        fields.electric,
+        plan.free_edges,
+    )
+    _cam_launch!(
+        st,
+        _cam_validate_field!,
+        length(fields.magnetic),
+        fields.magnetic,
+        plan.free_faces,
+    )
     return nothing
 end
 
 function _cam_precondition!(st, plan, w)
     return _cam_launch!(
-        st, _cam_diagonal!, length(w.residual), w.preconditioned, w.residual, plan.diagonal_inverse,
+        st,
+        _cam_diagonal!,
+        length(w.residual),
+        w.preconditioned,
+        w.residual,
+        plan.diagonal_inverse,
     )
 end
 
@@ -207,7 +236,15 @@ function _cam_pcg!(st, plan, w, e, scale)
             isfinite(alpha) && alpha > 0 ||
                 throw(ArgumentError("$_CAM_CONTEXT invalid PCG step length"))
             _cam_launch!(
-                st, _cam_pcg_update!, n, e, w.residual, w.direction, w.image, plan.free_edges, alpha,
+                st,
+                _cam_pcg_update!,
+                n,
+                e,
+                w.residual,
+                w.direction,
+                w.image,
+                plan.free_edges,
+                alpha,
             )
             if maximum(abs, w.residual) <= st.solve_rtol
                 # Recompute the original rows. If recurrence drift triggered
@@ -245,19 +282,34 @@ function _cam_inverse!(st, plan, w, e)
         _cam_pcg!(st, plan, w, e, scale)
     end
     final_residual = _cam_scaled_residual!(st, plan, w, e, w.masked) / scale
-    final_residual <= st.solve_rtol ||
-        throw(ArgumentError("$_CAM_CONTEXT stored electric cochain failed the original constitutive rows"))
+    final_residual <= st.solve_rtol || throw(
+        ArgumentError(
+            "$_CAM_CONTEXT stored electric cochain failed the original constitutive rows",
+        ),
+    )
     return iterations, final_residual
 end
 
 function _cam_kick!(st, plan, w, b, action)
     band = plan.bands[action.band]
     _cam_launch!(
-        st, _cam_band_dual!, length(band.faces), w.dual, _cam_arrays(band.hodge)..., b, band.faces,
+        st,
+        _cam_band_dual!,
+        length(band.faces),
+        w.dual,
+        _cam_arrays(band.hodge)...,
+        b,
+        band.faces,
     )
     return _cam_launch!(
-        st, _cam_kick_kernel!, length(band.edges), w.d, _cam_arrays(band.adjoint)...,
-        w.dual, band.edges, action.factor,
+        st,
+        _cam_kick_kernel!,
+        length(band.edges),
+        w.d,
+        _cam_arrays(band.adjoint)...,
+        w.dual,
+        band.edges,
+        action.factor,
     )
 end
 
@@ -287,11 +339,21 @@ function _cam_constraints!(st, plan, w, opening, closing)
     _cam_matvec!(st, w.divergence[1], plan.divergence, opening.magnetic)
     _cam_matvec!(st, w.divergence[2], plan.divergence, closing.magnetic)
     _cam_launch!(
-        st, _cam_constraint_diff!, length(w.charge[1]), w.charge[1], w.charge[2], w.charge[1],
+        st,
+        _cam_constraint_diff!,
+        length(w.charge[1]),
+        w.charge[1],
+        w.charge[2],
+        w.charge[1],
         plan.free_vertices,
     )
     _cam_launch!(
-        st, _cam_constraint_diff!, length(w.divergence[1]), w.divergence[1], w.divergence[2], w.divergence[1],
+        st,
+        _cam_constraint_diff!,
+        length(w.divergence[1]),
+        w.divergence[1],
+        w.divergence[2],
+        w.divergence[1],
         nothing,
     )
     electric, magnetic = maximum(abs, w.charge[1]), maximum(abs, w.divergence[1])
@@ -300,8 +362,11 @@ function _cam_constraints!(st, plan, w, opening, closing)
     stages = 64 * eps(Float64) * length(plan.actions)
     Q = _CH._exact_rational
     Q(electric) <= Q(stages + st.solve_rtol) * plan.charge_width * Q(dscale) &&
-        Q(magnetic) <= Q(stages) * plan.divergence_width * Q(bscale) ||
-        throw(ArgumentError("$_CAM_CONTEXT represented Gauss change exceeds its macro admission envelope"))
+        Q(magnetic) <= Q(stages) * plan.divergence_width * Q(bscale) || throw(
+        ArgumentError(
+            "$_CAM_CONTEXT represented Gauss change exceeds its macro admission envelope",
+        ),
+    )
     return electric, magnetic
 end
 
@@ -319,8 +384,14 @@ function _cam_propose!(st, active, old, next)
             count, defect = _cam_inverse!(st, plan, w, next.electric)
             iterations, residual = Base.checked_add(iterations, count), max(residual, defect)
             _cam_launch!(
-                st, _cam_drift_kernel!, length(next.magnetic), next.magnetic, _cam_arrays(plan.curl)...,
-                next.electric, plan.free_faces, action.factor,
+                st,
+                _cam_drift_kernel!,
+                length(next.magnetic),
+                next.magnetic,
+                _cam_arrays(plan.curl)...,
+                next.electric,
+                plan.free_faces,
+                action.factor,
             )
         else
             _cam_kick!(st, plan, w, next.magnetic, action)
@@ -356,15 +427,23 @@ kicks with global finest-interval Faraday drifts.
 """
 function _CH.cuda_adaptive_maxwell_multirate(
     topology::_CH.AdaptiveYeeTopology{Float64};
-    dt::Real, c = 1, permittivity = nothing, permeability = nothing,
-    max_substeps = 1024, solve_rtol::Real = 1e-12, max_iterations = 256,
+    dt::Real,
+    c = 1,
+    permittivity = nothing,
+    permeability = nothing,
+    max_substeps = 1024,
+    solve_rtol::Real = 1e-12,
+    max_iterations = 256,
 )
     Sys.WORD_SIZE == 64 || throw(ArgumentError("$_CAM_CONTEXT requires a 64-bit host"))
     field = _CH.AdaptiveMaxwellVacuum(topology; c, permittivity, permeability)
     limit = _CH._require_positive_intlike("adaptive Maxwell max_substeps", max_substeps)
     iterations = _CH._require_positive_intlike("adaptive Maxwell max_iterations", max_iterations)
     h = _ch_positive("adaptive Maxwell macro duration", _ch_duration(dt))
-    tolerance = _ch_positive("adaptive Maxwell constitutive tolerance", _cye_signed(solve_rtol, "solve_rtol"))
+    tolerance = _ch_positive(
+        "adaptive Maxwell constitutive tolerance",
+        _cye_signed(solve_rtol, "solve_rtol"),
+    )
     tolerance < 1 || throw(ArgumentError("$_CAM_CONTEXT solve_rtol must be less than one"))
     CUDA.functional() || throw(ArgumentError("$_CAM_CONTEXT requires a functional CUDA device"))
     ctx, dev, stream = CUDA.context(), CUDA.device(), CUDA.CuStream()
@@ -375,9 +454,25 @@ function _CH.cuda_adaptive_maxwell_multirate(
         end
         clock, z = _cam_zero_clock(), zero(_CAMQ)
         st = _ResidentCUDAAdaptiveMaxwell(
-            _CH._amr_maxwell_origin(field), h, limit, tolerance, iterations, active,
-            ctx, dev, stream, _CHStatus(undef, 3), Threads.Atomic{Bool}(false),
-            clock, clock, z, z, z, 0.0, nothing, nothing,
+            _CH._amr_maxwell_origin(field),
+            h,
+            limit,
+            tolerance,
+            iterations,
+            active,
+            ctx,
+            dev,
+            stream,
+            _CHStatus(undef, 3),
+            Threads.Atomic{Bool}(false),
+            clock,
+            clock,
+            z,
+            z,
+            z,
+            0.0,
+            nothing,
+            nothing,
         )
         _cam_check_storage(st, active)
         CUDA.synchronize(st.stream)
@@ -388,13 +483,16 @@ end
 function _cam_seed_vector!(st, out, input)
     if input isa _CHF
         _ch_leaf(input, length(out), st.context, st.device)
-        _ch_alias(input, out) && throw(ArgumentError("$_CAM_CONTEXT seed aliases candidate workspace"))
+        _ch_alias(input, out) &&
+            throw(ArgumentError("$_CAM_CONTEXT seed aliases candidate workspace"))
         copyto!(out, input)
     elseif input isa Vector{Float64}
         _ch_host_vector(input, Float64, length(out))
         copyto!(out, input)
     else
-        throw(ArgumentError("$_CAM_CONTEXT seeds must be ordinary Float64 host or resident vectors"))
+        throw(
+            ArgumentError("$_CAM_CONTEXT seeds must be ordinary Float64 host or resident vectors"),
+        )
     end
     return nothing
 end
@@ -426,14 +524,18 @@ function _CH.step_maxwell!(st::_ResidentCUDAAdaptiveMaxwell, dt::Real = st.dt)
         h = _ch_duration(dt, st.dt)
         iszero(h) && return st
         active = st.active
-        next = _CH._amr_maxwell_segment_clock(st.clock, active.plan.fast_dt, active.plan.substeps, 1)
+        next =
+            _CH._amr_maxwell_segment_clock(st.clock, active.plan.fast_dt, active.plan.substeps, 1)
         work = _cam_propose!(st, active, active.fields, active.candidate)
-        isequal(work.opening_energy, st.energy) ||
-            throw(ArgumentError("$_CAM_CONTEXT opening field energy differs from the accepted ledger"))
+        isequal(work.opening_energy, st.energy) || throw(
+            ArgumentError("$_CAM_CONTEXT opening field energy differs from the accepted ledger"),
+        )
         Q = _CH._exact_rational
         evolution = st.evolution_work + Q(work.closing_energy) - Q(work.opening_energy)
-        active.fields, active.previous, active.candidate = active.candidate, active.fields, active.previous
-        st.clock, st.energy, st.latest, st.evolution_work = next, work.closing_energy, work, evolution
+        active.fields, active.previous, active.candidate =
+            active.candidate, active.fields, active.previous
+        st.clock, st.energy, st.latest, st.evolution_work =
+            next, work.closing_energy, work, evolution
         return st
     end
 end
@@ -446,7 +548,10 @@ _CH.cuda_adaptive_maxwell_multirate(topology::_CH.AdaptiveYeeTopology; kwargs...
 
 function _cam_origin_mesh(origin)
     return _CH.CartesianAMRHierarchy(
-        origin.nbase, origin.lengths, origin.refinements; periodic = origin.periodic_axes,
+        origin.nbase,
+        origin.lengths,
+        origin.refinements;
+        periodic = origin.periodic_axes,
     )
 end
 
@@ -465,13 +570,21 @@ function _cam_mesh_transition(st, source, old_mesh, mesh, opening)
     copyto!(source.electric, opening.electric)
     copyto!(source.magnetic, opening.magnetic)
     return _CH._amr_maxwell_regrid_candidate(
-        source, origin, _cam_origin_mesh(origin), old_mesh, mesh, st.dt, st.max_substeps,
+        source,
+        origin,
+        _cam_origin_mesh(origin),
+        old_mesh,
+        mesh,
+        st.dt,
+        st.max_substeps,
     )
 end
 
 function _cam_check_regrid_domain(origin, mesh)
-    mesh.nbase == origin.nbase && isequal(mesh.L, origin.lengths) &&
-        mesh.periodic_axes == origin.periodic_axes && !any(mesh.neumann_axes) ||
+    mesh.nbase == origin.nbase &&
+        isequal(mesh.L, origin.lengths) &&
+        mesh.periodic_axes == origin.periodic_axes &&
+        !any(mesh.neumann_axes) ||
         throw(ArgumentError("$_CAM_CONTEXT remesh must preserve the base domain and boundaries"))
     _CH._camr_validate(mesh)
     return nothing
@@ -494,11 +607,22 @@ function _CH.regrid!(st::_ResidentCUDAAdaptiveMaxwell, mesh::_CH.CartesianAMRHie
         _CH._amr_maxwell_segment_clock(st.clock, plan.fast_dt, plan.substeps, 1)
         destination = _cam_hierarchy(plan)
         _cam_check_storage(st, destination)
-        _cam_upload_fields!(st, destination.fields, transferred.field.electric, transferred.field.magnetic)
+        _cam_upload_fields!(
+            st,
+            destination.fields,
+            transferred.field.electric,
+            transferred.field.magnetic,
+        )
         foreach(copyto!, _cam_arrays(destination.previous), _cam_arrays(destination.fields))
         new_energy = _cam_field_energy(st, destination, destination.fields).energy
         entry = _CAMRetime(
-            mesh.refinements, st.clock, plan.fast_dt, plan.substeps, old_energy, new_energy, transferred.work,
+            mesh.refinements,
+            st.clock,
+            plan.fast_dt,
+            plan.substeps,
+            old_energy,
+            new_energy,
+            transferred.work,
         )
         entries = history === nothing ? [entry] : [history.entries; entry]
         remesh = _CAMRemesh(entries, opening.electric, opening.magnetic)
@@ -520,17 +644,21 @@ function _CH.adaptive_maxwell_diagnostics(st::_ResidentCUDAAdaptiveMaxwell; coch
         isequal(energy.energy, st.energy) ||
             throw(ArgumentError("$_CAM_CONTEXT diagnostic energy differs from the ledger"))
         intervals = map(plan.depth) do (level, substeps)
-            (; level, substeps, dt = st.dt/substeps)
+            (; level, substeps, dt = st.dt / substeps)
         end
-        report = merge(st.clock, energy, (;
-            level_intervals = intervals,
-            initial_energy = st.initial_energy,
-            evolution_work = st.evolution_work,
-            mesh_work = st.mesh_work,
-            regrid_count = history === nothing ? 0 : length(history.entries),
-            last_regrid = history === nothing ? nothing : deepcopy(last(history.entries)),
-            last_work = st.latest,
-        ))
+        report = merge(
+            st.clock,
+            energy,
+            (;
+                level_intervals = intervals,
+                initial_energy = st.initial_energy,
+                evolution_work = st.evolution_work,
+                mesh_work = st.mesh_work,
+                regrid_count = history === nothing ? 0 : length(history.entries),
+                last_regrid = history === nothing ? nothing : deepcopy(last(history.entries)),
+                last_work = st.latest,
+            ),
+        )
         cochains || return report
         _cam_matvec!(st, w.charge[1], plan.charge, w.opening_d)
         _cam_matvec!(st, w.divergence[1], plan.divergence, active.fields.magnetic)
@@ -539,17 +667,20 @@ function _CH.adaptive_maxwell_diagnostics(st::_ResidentCUDAAdaptiveMaxwell; coch
         free = plan.field._hodge.free_vertices
         fields = _cam_download(active.fields)
         Q = _CH._exact_rational
-        electric_periods, magnetic_periods = _CH._amv_periods(
-            plan.field, map(Q, Array(w.opening_d)), map(Q, fields.magnetic),
+        electric_periods, magnetic_periods =
+            _CH._amv_periods(plan.field, map(Q, Array(w.opening_d)), map(Q, fields.magnetic))
+        return merge(
+            report,
+            fields,
+            (;
+                electric_nodes = findall(free),
+                electric_gauss = q[free],
+                wall_nodes = findall(!, free),
+                wall_charge = q[.!free],
+                magnetic_gauss = divb,
+                electric_closed_pairings = electric_periods,
+                magnetic_seam_fluxes = magnetic_periods,
+            ),
         )
-        return merge(report, fields, (;
-            electric_nodes = findall(free),
-            electric_gauss = q[free],
-            wall_nodes = findall(!, free),
-            wall_charge = q[.!free],
-            magnetic_gauss = divb,
-            electric_closed_pairings = electric_periods,
-            magnetic_seam_fluxes = magnetic_periods,
-        ))
     end
 end

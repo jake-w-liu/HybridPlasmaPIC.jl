@@ -46,7 +46,11 @@ function _ionizing_es_cell_transport(g::FourierGrid{D,T}, rows, spec) where {D,T
 end
 
 function _ionizing_es_cell_reservoir(
-    g::FourierGrid{D,T}, rows, supply_spec, exhaust_spec, transport_spec,
+    g::FourierGrid{D,T},
+    rows,
+    supply_spec,
+    exhaust_spec,
+    transport_spec,
 ) where {D,T}
     transport = _ionizing_es_cell_transport(g, rows, transport_spec)
     supply = _ionizing_es_cell_rates(g, supply_spec, length(rows), "neutral_cell_supply")
@@ -187,19 +191,18 @@ function _ionizing_es_cell_reservoir_candidate(reservoir, time, elapsed, opening
     else
         withdrawn = map(eachindex(opening)) do j
             inventory = opening[j] - _ionizing_es_cell_weight(reaction, j)
-            inventory >= 0 || throw(ArgumentError("ionization exceeds cold cell inventory before drain"))
-            return _ionizing_es_cell_drain(reservoir.exhaust[j], earlier.elapsed, elapsed, inventory)
+            inventory >= 0 ||
+                throw(ArgumentError("ionization exceeds cold cell inventory before drain"))
+            return _ionizing_es_cell_drain(
+                reservoir.exhaust[j],
+                earlier.elapsed,
+                elapsed,
+                inventory,
+            )
         end
         withdrawn, map(+, earlier.total, withdrawn)
     end
-    return (;
-        opening_time = time,
-        opening_elapsed = earlier.elapsed,
-        elapsed,
-        opening,
-        last,
-        total,
-    )
+    return (; opening_time = time, opening_elapsed = earlier.elapsed, elapsed, opening, last, total)
 end
 
 # A sum of represented durations is dyadic. Each rounded public clock
@@ -207,7 +210,8 @@ end
 function _ionizing_es_cell_elapsed_matches(elapsed, time::T, step) where {T}
     qtime = _exact_rational(time)
     bound = step * (qtime - _exact_rational(prevfloat(time)))
-    return ispow2(denominator(elapsed)) && elapsed >= step * _exact_rational(2floatmin(T)) &&
+    return ispow2(denominator(elapsed)) &&
+           elapsed >= step * _exact_rational(2floatmin(T)) &&
            abs(elapsed - qtime) <= bound
 end
 
@@ -223,26 +227,36 @@ function _ionizing_es_validate_cell_reservoir(
     dt,
 ) where {T}
     phase isa _IonizingESCellReservoirPhase{T} &&
-        isfinite(phase.opening_elapsed) && isfinite(phase.elapsed) ||
+        isfinite(phase.opening_elapsed) &&
+        isfinite(phase.elapsed) ||
         throw(ArgumentError("invalid ionizing ES cold cell reservoir phase"))
     # These exact value ledgers are copied separately from serialized
     # configuration. Their BigInt values may share storage internally.
     arrays = (phase.opening, phase.last, phase.total)
-    for i in eachindex(arrays), j in 1:(i-1)
+    for i in eachindex(arrays), j = 1:(i-1)
         !_particle_arrays_mightalias(arrays[i], arrays[j]) ||
             throw(ArgumentError("cold cell reservoir requires independent inventory arrays"))
     end
     if iszero(step)
         isequal(phase.opening_time, zero(T)) &&
-            iszero(phase.opening_elapsed) && iszero(phase.elapsed) ||
+            iszero(phase.opening_elapsed) &&
+            iszero(phase.elapsed) ||
             throw(ArgumentError("initial cold cell reservoir clock must be zero"))
     else
         _validated_step_clock(phase.opening_time, step - 1, dt) == (time, step) &&
             phase.elapsed - phase.opening_elapsed == _exact_rational(dt) &&
-            (step != 1 || (isequal(phase.opening_time, zero(T)) && iszero(phase.opening_elapsed))) &&
-            _ionizing_es_cell_elapsed_matches(phase.opening_elapsed, phase.opening_time, step - 1) &&
-            _ionizing_es_cell_elapsed_matches(phase.elapsed, time, step) ||
-            throw(ArgumentError("cold cell reservoir clock differs from the last accepted interval"))
+            (
+                step != 1 ||
+                (isequal(phase.opening_time, zero(T)) && iszero(phase.opening_elapsed))
+            ) &&
+            _ionizing_es_cell_elapsed_matches(
+                phase.opening_elapsed,
+                phase.opening_time,
+                step - 1,
+            ) &&
+            _ionizing_es_cell_elapsed_matches(phase.elapsed, time, step) || throw(
+            ArgumentError("cold cell reservoir clock differs from the last accepted interval"),
+        )
     end
     length(phase.opening) == length(phase.last) == length(phase.total) == length(stock) ||
         throw(ArgumentError("cold cell reservoir witness differs from the configured grid"))
@@ -252,23 +266,28 @@ function _ionizing_es_validate_cell_reservoir(
     transported, transport_supply_bound = if transport === nothing
         nothing, nothing
     else
-        transport_opening isa Vector{_IonizingESQ} && length(transport_opening) == length(stock) &&
+        transport_opening isa Vector{_IonizingESQ} &&
+            length(transport_opening) == length(stock) &&
             all(w -> isfinite(w) && w >= 0, transport_opening) &&
             all(array -> !_particle_arrays_mightalias(array, transport_opening), arrays) ||
             throw(ArgumentError("invalid pre-translation cold cell transport witness"))
         supply_bound = sum(eachindex(transport_opening)) do j
             rate = _ionizing_es_cell_rate(reservoir.supply, j)
-            return _exact_rational(stock[j].inventory) +
-                   _ionizing_es_cell_integral(rate, zero(_IonizingESQ), phase.opening_elapsed)
+            return _exact_rational(stock[j].inventory) + _ionizing_es_cell_integral(
+                rate,
+                zero(_IonizingESQ),
+                phase.opening_elapsed,
+            )
         end
         old_reaction = sum(history.used) - sum(history.last_used)
         old_exhaust = sum(phase.total) - sum(phase.last)
         sum(transport_opening) == supply_bound - old_reaction - old_exhaust ||
             throw(ArgumentError("pre-translation stock disagrees with its net source budget"))
         if step <= 1
-            all(j -> transport_opening[j] == _exact_rational(stock[j].inventory),
-                eachindex(transport_opening)) ||
-                throw(ArgumentError("initial pre-translation stock differs from its seeds"))
+            all(
+                j -> transport_opening[j] == _exact_rational(stock[j].inventory),
+                eachindex(transport_opening),
+            ) || throw(ArgumentError("initial pre-translation stock differs from its seeds"))
         end
         displacement = _ionizing_es_cell_displacement(g, transport.velocity, dt)
         _ionizing_es_translate_cells(transport_opening, g.n, displacement), supply_bound
@@ -279,12 +298,13 @@ function _ionizing_es_validate_cell_reservoir(
         initial = _exact_rational(stock[j].inventory)
         supply_rate = _ionizing_es_cell_rate(reservoir.supply, j)
         exhaust_rate = _ionizing_es_cell_rate(reservoir.exhaust, j)
-        latest_supply = _ionizing_es_cell_integral(
-            supply_rate, phase.opening_elapsed, phase.elapsed,
-        )
+        latest_supply =
+            _ionizing_es_cell_integral(supply_rate, phase.opening_elapsed, phase.elapsed)
         before_supply, supply_bound = if transported === nothing
             prior_supply = _ionizing_es_cell_integral(
-                supply_rate, zero(_IonizingESQ), phase.opening_elapsed,
+                supply_rate,
+                zero(_IonizingESQ),
+                phase.opening_elapsed,
             )
             bound = initial + prior_supply
             bound - opening_reaction - previous, bound
@@ -292,28 +312,39 @@ function _ionizing_es_validate_cell_reservoir(
             transported[j], transport_supply_bound
         end
         after_reaction = phase.opening[j] - history.last_used[j]
-        before_supply >= 0 && phase.opening[j] == before_supply + latest_supply &&
-            0 <= phase.last[j] <= after_reaction && previous >= 0 &&
+        before_supply >= 0 &&
+            phase.opening[j] == before_supply + latest_supply &&
+            0 <= phase.last[j] <= after_reaction &&
+            previous >= 0 &&
             (step > 1 || (iszero(previous) && iszero(opening_reaction))) &&
-            (iszero(previous) || (
-                exhaust_rate !== nothing &&
-                previous <= supply_bound * _ionizing_es_maxwell_exposure(
-                    exhaust_rate, zero(_IonizingESQ), phase.opening_elapsed,
+            (
+                iszero(previous) || (
+                    exhaust_rate !== nothing &&
+                    previous <=
+                    supply_bound * _ionizing_es_maxwell_exposure(
+                        exhaust_rate,
+                        zero(_IonizingESQ),
+                        phase.opening_elapsed,
+                    )
                 )
-            )) &&
+            ) &&
             phase.last[j] == _ionizing_es_cell_drain(
-                exhaust_rate, phase.opening_elapsed, phase.elapsed, after_reaction,
-            ) ||
-            throw(ArgumentError("cold cell reservoir witness differs from its reaction and stock balance"))
+                exhaust_rate,
+                phase.opening_elapsed,
+                phase.elapsed,
+                after_reaction,
+            ) || throw(
+            ArgumentError(
+                "cold cell reservoir witness differs from its reaction and stock balance",
+            ),
+        )
     end
     return phase.opening
 end
 
 function _ionizing_es_cell_exhaust_diagnostics(st, phase)
-    receipt(weights) = (
-        removed_weight = copy(weights),
-        removed = _ionizing_es_stream_bulk(st, weights),
-    )
+    receipt(weights) =
+        (removed_weight = copy(weights), removed = _ionizing_es_stream_bulk(st, weights))
     return (
         opening_elapsed = phase.opening_elapsed,
         elapsed = phase.elapsed,
@@ -346,7 +377,8 @@ function _ionizing_es_cell_transport_diagnostics(st, reservoir)
         supplied = _ionizing_es_cell_integral(rate, phase.opening_elapsed, phase.elapsed)
         return phase.opening[j] - supplied
     end
-    displacement = _ionizing_es_cell_displacement(st.inner.g, transport.velocity, st.inner.last_dt[])
+    displacement =
+        _ionizing_es_cell_displacement(st.inner.g, transport.velocity, st.inner.last_dt[])
     return (
         velocity = transport.velocity,
         cell_displacement = displacement,

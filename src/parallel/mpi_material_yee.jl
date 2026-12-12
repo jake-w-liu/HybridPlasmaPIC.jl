@@ -90,8 +90,15 @@ end
 end
 
 function _mym_rows(ps::ParticleSet{D,T}, indices) where {D,T}
-    return ParticleSet{D,T}(map(a -> a[indices], ps.x), map(a -> a[indices], ps.v),
-                            ps.weight[indices], ps.id[indices], ps.tag[indices], ps.q, ps.m)
+    return ParticleSet{D,T}(
+        map(a -> a[indices], ps.x),
+        map(a -> a[indices], ps.v),
+        ps.weight[indices],
+        ps.id[indices],
+        ps.tag[indices],
+        ps.q,
+        ps.m,
+    )
 end
 
 function _mym_frame(f, species)
@@ -135,7 +142,14 @@ function distributed_material_yee_pic(model::MaterialYeePIC; comm::MPI.Comm = MP
         _validate_checkpoint_state(saved, model)
         frame, receipt = _mym_partition(cfg, saved, rank, ranks)
         DistributedMaterialYeePIC(
-            comm, rank, ranks, cfg, _mym_order(cfg), frame, receipt, Threads.Atomic{Bool}(false),
+            comm,
+            rank,
+            ranks,
+            cfg,
+            _mym_order(cfg),
+            frame,
+            receipt,
+            Threads.Atomic{Bool}(false),
         )
     end
 end
@@ -170,7 +184,7 @@ end
 
 function _mym_migrate(st, species)
     outgoing = _mym_stage(st.comm, "particle routing") do
-        routes = [[Int[] for _ in 1:st.ranks] for _ in species]
+        routes = [[Int[] for _ = 1:st.ranks] for _ in species]
         for (s, ps) in enumerate(species), i in eachindex(ps.weight)
             rank = _mym_owner(st.configuration, st.ranks, ps.x[1][i])
             push!(routes[s][rank+1], i)
@@ -183,12 +197,15 @@ function _mym_migrate(st, species)
     end
     incoming = _mpi_alltoallv_bytes(outgoing, st.comm)
     return _mym_stage(st.comm, "particle assembly") do
-        packets = [_deserialize_mpi_payload(typeof(species), chunk) for chunk in incoming if !isempty(chunk)]
+        packets = [
+            _deserialize_mpi_payload(typeof(species), chunk) for
+            chunk in incoming if !isempty(chunk)
+        ]
         _mym_merge(st, packets; owned = true)
     end
 end
 
-_mym_sparse(a) = Pair{Int,_CompositeQ}[i => a[i] for i in 1:length(a) if !iszero(a[i])]
+_mym_sparse(a) = Pair{Int,_CompositeQ}[i => a[i] for i = 1:length(a) if !iszero(a[i])]
 
 function _mym_add!(dest, entries)
     for (i, value) in entries
@@ -214,8 +231,12 @@ function _mym_interval(st::DistributedMaterialYeePIC{D}, before, workspace) wher
     packets = _mym_all(comm) do
         charge = _my_charge(cfg, migrated)
         charge .-= cfg.fixed
-        (; charge = _mym_sparse(charge), surface = _mym_sparse(proposal.surface),
-           current = map(_mym_sparse, proposal.current), events = proposal.events)
+        (;
+            charge = _mym_sparse(charge),
+            surface = _mym_sparse(proposal.surface),
+            current = map(_mym_sparse, proposal.current),
+            events = proposal.events,
+        )
     end
     return _mym_stage(comm, "replicated field and owned endpoint") do
         events = _MYEvent{D}[]
@@ -229,19 +250,33 @@ function _mym_interval(st::DistributedMaterialYeePIC{D}, before, workspace) wher
         end
         # Canonical order is schedule order for births, then stable live
         # species and particle order. Equal keys preserve contact chronology.
-        ordinals = Dict((cfg.births[i].population, cfg.births[i].id) => i
-                        for i in (before.issued+1):proposal.issued)
-        sort!(events; by = e -> e.kind === :birth ?
-              (0, ordinals[(e.population, e.id)]) : (e.population, st.order[e.population][e.id]),
-              alg = Base.Sort.MergeSort)
+        ordinals = Dict(
+            (cfg.births[i].population, cfg.births[i].id) => i for
+            i = (before.issued+1):proposal.issued
+        )
+        sort!(
+            events;
+            by = e ->
+                e.kind === :birth ? (0, ordinals[(e.population, e.id)]) :
+                (e.population, st.order[e.population][e.id]),
+            alg = Base.Sort.MergeSort,
+        )
         count(e -> e.kind === :birth, events) == proposal.issued - before.issued ||
             throw(ArgumentError("$_MYMPI emission ownership differs from the schedule"))
         fields, work = _my_update_fields(cfg, before, current, charge, surface)
         _my_finish!(cfg, migrated, fields)
         _my_collide!(cfg, migrated, proposal.step, workspace)
         totals = _my_totals(before.totals, events)
-        frame = _MYFrame(fields, migrated, charge, surface, totals, proposal.issued,
-                         proposal.time, proposal.step)
+        frame = _MYFrame(
+            fields,
+            migrated,
+            charge,
+            surface,
+            totals,
+            proposal.issued,
+            proposal.time,
+            proposal.step,
+        )
         (; frame, current, events, work)
     end
 end
@@ -252,16 +287,20 @@ function step!(st::DistributedMaterialYeePIC{D}; substeps::Integer = 1) where {D
         steps, current, events, workspace = _mym_stage(st.comm, "macro preflight") do
             1 <= substeps <= typemax(Int) - opening.step ||
                 throw(ArgumentError("$_MYMPI requires a positive representable substep count"))
-            (Int(substeps), _my_current(opening.fields), _MYEvent{D}[],
-             _my_collision_workspace(cfg, opening.species))
+            (
+                Int(substeps),
+                _my_current(opening.fields),
+                _MYEvent{D}[],
+                _my_collision_workspace(cfg, opening.species),
+            )
         end
         before, work = opening, zero(_CompositeQ)
-        for _ in 1:steps
+        for _ = 1:steps
             result = _mym_interval(st, before, workspace)
             prior = work
             work = _mym_stage(st.comm, "macro accumulation") do
                 append!(events, result.events)
-                for d in 1:3
+                for d = 1:3
                     current[d] .+= result.current[d]
                 end
                 prior + result.work
@@ -270,8 +309,10 @@ function step!(st::DistributedMaterialYeePIC{D}; substeps::Integer = 1) where {D
         end
         closing, integrated = before, work
         contributions = _mym_all(st.comm) do
-            (; kinetic = _my_kinetic(cfg, closing.species) - _my_kinetic(cfg, opening.species),
-               transfers = _my_transfers(workspace))
+            (;
+                kinetic = _my_kinetic(cfg, closing.species) - _my_kinetic(cfg, opening.species),
+                transfers = _my_transfers(workspace),
+            )
         end
         receipt = _mym_stage(st.comm, "signed work") do
             field = _my_field_energy(cfg, closing.fields) - _my_field_energy(cfg, opening.fields)
@@ -301,7 +342,7 @@ function _mym_global(st)
     messages = _mym_stage(st.comm, "checkpoint rows") do
         previous = st.receipt === nothing ? nothing : st.receipt.opening.species
         current = st.frame.species
-        packets = [UInt8[] for _ in 1:st.ranks]
+        packets = [UInt8[] for _ = 1:st.ranks]
         packets[1] = _serialize_mpi_payload((; previous, current))
         packets
     end
@@ -338,8 +379,13 @@ function material_yee_diagnostics(st::DistributedMaterialYeePIC)
             (; kinetic = report.kinetic_energy, counts = map(p -> length(p.weight), st.frame.species))
         end
         _mym_stage(st.comm, "global diagnostics") do
-            merge(report, (kinetic_energy = sum(p -> p.kinetic, contributions),
-                           counts_by_rank = map(p -> p.counts, contributions)))
+            merge(
+                report,
+                (
+                    kinetic_energy = sum(p -> p.kinetic, contributions),
+                    counts_by_rank = map(p -> p.counts, contributions),
+                ),
+            )
         end
     end
 end
@@ -355,8 +401,10 @@ function save_checkpoint(path::AbstractString, st::DistributedMaterialYeePIC)
 end
 
 function archive_run(
-    path::AbstractString, st::DistributedMaterialYeePIC;
-    rank_layout::AbstractString = "material Yee x slabs, $(st.ranks) ranks", kwargs...,
+    path::AbstractString,
+    st::DistributedMaterialYeePIC;
+    rank_layout::AbstractString = "material Yee x slabs, $(st.ranks) ranks",
+    kwargs...,
 )
     return _mym_lock(st, (:archive, String(path), rank_layout, (; kwargs...))) do
         global_model = _mym_global(st)

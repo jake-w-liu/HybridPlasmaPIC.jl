@@ -93,15 +93,20 @@ function _cgk_inventory(species)
         absolute_charge += abs(Q(p.q)) * number
         number
     end
-    mass > 0 && absolute_charge > 0 && iszero(charge) ||
-        throw(ArgumentError("$_CGK_CONTEXT requires exact neutrality and positive ion/electron inventory"))
+    mass > 0 && absolute_charge > 0 && iszero(charge) || throw(
+        ArgumentError(
+            "$_CGK_CONTEXT requires exact neutrality and positive ion/electron inventory",
+        ),
+    )
     return (; number = Tuple(numbers), mass, absolute_charge)
 end
 
 function _cgk_configuration(n, L, seeds, B0, epsilon, dt, ring_count, rtol, atol)
     Sys.WORD_SIZE == 64 || throw(ArgumentError("$_CGK_CONTEXT requires a 64-bit host"))
-    length(n) == length(L) == 3 && all(x -> x isa Integer && 3 <= x <= _CH_INDEX_LIMIT, n) &&
-        L isa NTuple{3,Float64} || throw(ArgumentError("$_CGK_CONTEXT requires three Float64 periodic axes of size ≥3"))
+    length(n) == length(L) == 3 &&
+        all(x -> x isa Integer && 3 <= x <= _CH_INDEX_LIMIT, n) &&
+        L isa NTuple{3,Float64} ||
+        throw(ArgumentError("$_CGK_CONTEXT requires three Float64 periodic axes of size ≥3"))
     count = prod(BigInt, n)
     count * _CYP_BINS <= _CH_INDEX_LIMIT ||
         throw(ArgumentError("$_CGK_CONTEXT grid exceeds the signed deposition workspace range"))
@@ -110,20 +115,29 @@ function _cgk_configuration(n, L, seeds, B0, epsilon, dt, ring_count, rtol, atol
     all(a -> _ch_supported(a) && a > 0, (L..., meta.dx...)) ||
         throw(ArgumentError("$_CGK_CONTEXT domain and cell widths must be positive normal Float64"))
     nring = _CH._require_positive_intlike("gyrokinetic ring count", ring_count)
-    3 <= nring <= _CH_INDEX_LIMIT ||
-        throw(ArgumentError("$_CGK_CONTEXT requires at least three ring points in the device index range"))
+    3 <= nring <= _CH_INDEX_LIMIT || throw(
+        ArgumentError(
+            "$_CGK_CONTEXT requires at least three ring points in the device index range",
+        ),
+    )
     population_counts = Tuple(length(p.weight) for p in seeds)
     all(k -> 0 <= k <= _CH_INDEX_LIMIT, population_counts) &&
-        nring * sum(BigInt, population_counts) < (big(1) << 37) ||
-        throw(ArgumentError("$_CGK_CONTEXT population and ring counts exceed the exact signed bin headroom"))
+        nring * sum(BigInt, population_counts) < (big(1) << 37) || throw(
+        ArgumentError(
+            "$_CGK_CONTEXT population and ring counts exceed the exact signed bin headroom",
+        ),
+    )
     B = _cgk_positive(B0, "gyrokinetic B0")
     eps0 = _cgk_positive(epsilon, "gyrokinetic permittivity")
     h = _ch_positive("gyrokinetic dt", _ch_duration(dt))
     _ch_positive("gyrokinetic RK4 closing weight", h / 6)
     rt = _cye_signed(rtol, "gyrokinetic field_rtol")
     at = _cye_signed(atol, "gyrokinetic field_atol")
-    0 <= rt < 1 && at >= 0 && (rt > 0 || at > 0) ||
-        throw(ArgumentError("$_CGK_CONTEXT requires nonnegative field tolerances, rtol < 1 and a positive allowance"))
+    0 <= rt < 1 && at >= 0 && (rt > 0 || at > 0) || throw(
+        ArgumentError(
+            "$_CGK_CONTEXT requires nonnegative field tolerances, rtol < 1 and a positive allowance",
+        ),
+    )
     factors = map(seeds) do p
         f = _cye_factor(p.q, p.m)
         !iszero(f.q) || throw(ArgumentError("$_CGK_CONTEXT species must be charged"))
@@ -135,13 +149,26 @@ function _cgk_configuration(n, L, seeds, B0, epsilon, dt, ring_count, rtol, atol
     cell_volume = volume / count
     chi = _cgk_coeff(inventory.mass / (volume * Q(B)^2), "gyrokinetic polarization")
     grid = (;
-        n, L, dx = meta.dx, size = Int(count),
+        n,
+        L,
+        dx = meta.dx,
+        size = Int(count),
         cell_volume = _cgk_coeff(cell_volume, "gyrokinetic cell volume"),
         ring_volume = _cgk_coeff(nring * cell_volume, "gyrokinetic ring volume"),
     )
     cfg = (;
-        grid, B, permittivity = eps0, chi, dt = h, nring, field_rtol = rt, field_atol = at,
-        factors = Tuple(factors), counts = population_counts, inventory, volume,
+        grid,
+        B,
+        permittivity = eps0,
+        chi,
+        dt = h,
+        nring,
+        field_rtol = rt,
+        field_atol = at,
+        factors = Tuple(factors),
+        counts = population_counts,
+        inventory,
+        volume,
         policy = :full_f_kinetic_uniform_guide_tsc_rk4_v1,
     )
     return cfg, meta.kfull, volume
@@ -172,8 +199,9 @@ function _cgk_fourier(cfg, wave, volume)
         gain, minimum_symbol = max(gain, inv(a)), min(minimum_symbol, a)
         for (k, value) in enumerate((polarization, vacuum))
             factor = _CH._sqrt_from_exact(Float64, volume * value / 2)
-            _ch_supported(factor) && (iszero(value) || factor > 0) ||
-                throw(ArgumentError("$_CGK_CONTEXT spectral energy factor is outside Float64 range"))
+            _ch_supported(factor) && (iszero(value) || factor > 0) || throw(
+                ArgumentError("$_CGK_CONTEXT spectral energy factor is outside Float64 range"),
+            )
             energy_scale[k][i] = factor
         end
     end
@@ -183,14 +211,22 @@ function _cgk_fourier(cfg, wave, volume)
     forward = CUDA.cuFFT.plan_fft!(source, (1, 2, 3))
     inverse = CUDA.cuFFT.plan_bfft!(potential, (1, 2, 3))
     return _CGKFourier(
-        source, potential, forward, inverse, _ch_device_vector(lambda), map(_ch_device_vector, energy_scale),
-        gain, minimum_symbol,
+        source,
+        potential,
+        forward,
+        inverse,
+        _ch_device_vector(lambda),
+        map(_ch_device_vector, energy_scale),
+        gain,
+        minimum_symbol,
     )
 end
 
 function _cgk_seeds(seeds)
-    seeds isa AbstractVector && axes(seeds, 1) == Base.OneTo(length(seeds)) &&
-        !isempty(seeds) && all(p -> p isa _CH.GyrocentreSet{Float64}, seeds) ||
+    seeds isa AbstractVector &&
+        axes(seeds, 1) == Base.OneTo(length(seeds)) &&
+        !isempty(seeds) &&
+        all(p -> p isa _CH.GyrocentreSet{Float64}, seeds) ||
         throw(ArgumentError("$_CGK_CONTEXT requires ordered Float64 GyrocentreSet seeds"))
     foreach(_CH._sg_population, seeds)
     return _CH.GyrocentreSet{Float64}[p for p in seeds]
@@ -207,8 +243,11 @@ function _cgk_device_population(p, B)
     radius = [_CH._sg_radius(Float64, p.q, p.m, B, mu) for mu in p.mu]
     _ch_host_supported((radius, p.mu, p.weight))
     return _CGKPopulation(
-        _ch_device_vector(p.mu), _ch_device_vector(p.weight), _ch_device_vector(p.id),
-        _ch_device_vector(p.tag), _ch_device_vector(radius),
+        _ch_device_vector(p.mu),
+        _ch_device_vector(p.weight),
+        _ch_device_vector(p.id),
+        _ch_device_vector(p.tag),
+        _ch_device_vector(radius),
     )
 end
 
@@ -216,10 +255,16 @@ function _cgk_work(cfg, wave, volume)
     count = cfg.grid.size
     k = collect(cfg.counts)
     return _CGKWork(
-        map(_cgk_phase, k), map(_cgk_phase, k), map(_cgk_phase, k),
-        _CHStatus(undef, _CYP_BINS * count), _CHStatus(undef, _CYP_BINS * 3), _ch_float(3),
-        _cgk_fourier(cfg, wave, volume), _ch_float(3),
-        _ch_vector3(count), _cyv_pair(count),
+        map(_cgk_phase, k),
+        map(_cgk_phase, k),
+        map(_cgk_phase, k),
+        _CHStatus(undef, _CYP_BINS * count),
+        _CHStatus(undef, _CYP_BINS * 3),
+        _ch_float(3),
+        _cgk_fourier(cfg, wave, volume),
+        _ch_float(3),
+        _ch_vector3(count),
+        _cyv_pair(count),
     )
 end
 
@@ -241,11 +286,19 @@ function _cgk_storage(st)
             add(a, k)
         end
     end
-    length(st.species) == length(cfg.counts) || throw(ArgumentError("$_CGK_CONTEXT inventory layout differs"))
+    length(st.species) == length(cfg.counts) ||
+        throw(ArgumentError("$_CGK_CONTEXT inventory layout differs"))
     for (p, k) in zip(st.species, cfg.counts), a in _cgk_population_arrays(p)
         add(a, k)
     end
-    for a in (st.fields..., st.next_fields..., w.measures..., w.energies..., w.fft.symbol, w.fft.energy_scale...)
+    for a in (
+        st.fields...,
+        st.next_fields...,
+        w.measures...,
+        w.energies...,
+        w.fft.symbol,
+        w.fft.energy_scale...,
+    )
         add(a, cells)
     end
     for a in (w.dc, w.moment_values, st.status)
@@ -261,8 +314,11 @@ function _cgk_storage(st)
         push!(arrays, a)
     end
     for plan in (w.fft.forward, w.fft.inverse)
-        plan.ctx == st.context && plan.input_size == n && plan.output_size == n &&
-            plan.region == (1, 2, 3) && plan.handle != C_NULL ||
+        plan.ctx == st.context &&
+            plan.input_size == n &&
+            plan.output_size == n &&
+            plan.region == (1, 2, 3) &&
+            plan.handle != C_NULL ||
             throw(ArgumentError("$_CGK_CONTEXT Fourier plan binding differs"))
     end
     _ch_independent(arrays)
@@ -289,13 +345,30 @@ function _cgk_deposit_charge!(st, rho, phase)
     fill!(bins, Int64(0))
     for (p, u, (q, _, _)) in zip(st.species, phase, cfg.factors)
         _ch_launch!(
-            st, "gyrokinetic ring charge", _cgk_deposit!, length(p.weight),
-            bins, st.quadrature, (u[1], u[2], u[3]), u[4], p.mu, p.weight, p.radius, q, grid,
+            st,
+            "gyrokinetic ring charge",
+            _cgk_deposit!,
+            length(p.weight),
+            bins,
+            st.quadrature,
+            (u[1], u[2], u[3]),
+            u[4],
+            p.mu,
+            p.weight,
+            p.radius,
+            q,
+            grid,
         )
     end
     return _ch_launch!(
-        st, "gyrokinetic stored nodal density", _cyp_bins_to_vector!, grid.size,
-        rho, bins, grid.size, 0,
+        st,
+        "gyrokinetic stored nodal density",
+        _cyp_bins_to_vector!,
+        grid.size,
+        rho,
+        bins,
+        grid.size,
+        0,
     )
 end
 
@@ -316,34 +389,76 @@ function _cgk_field!(st, fields, phase; measure_energy = true)
     cfg, w = st.configuration, st.work
     N, fft = cfg.grid.size, w.fft
     rho_scale = _cgk_fft_input!(st, fft.source, fields.rho, fft.gain)
-    _ch_launch!(st, "gyrokinetic mode inversion", _cgk_mode_solve!, N, fft.potential, fft.source, fft.symbol)
+    _ch_launch!(
+        st,
+        "gyrokinetic mode inversion",
+        _cgk_mode_solve!,
+        N,
+        fft.potential,
+        fft.source,
+        fft.symbol,
+    )
     LinearAlgebra.mul!(fft.potential, fft.inverse, fft.potential)
-    _ch_launch!(st, "gyrokinetic represented potential", _ch_fft_store!, N, fields.phi, fft.potential, inv(Float64(N)), rho_scale)
+    _ch_launch!(
+        st,
+        "gyrokinetic represented potential",
+        _ch_fft_store!,
+        N,
+        fields.phi,
+        fft.potential,
+        inv(Float64(N)),
+        rho_scale,
+    )
     phi_scale = _cgk_fft_input!(st, fft.potential, fields.phi, 1.0)
     _ch_launch!(
-        st, "gyrokinetic fresh field residual", _cgk_field_metrics!, N,
-        w.measures, w.energies, w.dc, fft.source, fft.potential, fft.symbol, fft.energy_scale,
-        rho_scale, phi_scale, inv(Float64(N)), Val(measure_energy),
+        st,
+        "gyrokinetic fresh field residual",
+        _cgk_field_metrics!,
+        N,
+        w.measures,
+        w.energies,
+        w.dc,
+        fft.source,
+        fft.potential,
+        fft.symbol,
+        fft.energy_scale,
+        rho_scale,
+        phi_scale,
+        inv(Float64(N)),
+        Val(measure_energy),
     )
     defect, source_norm, potential_norm = map(maximum, w.measures)
     dc_real, dc_imag, gauge = Array(w.dc)
     Q = _CH._exact_rational
     tolerance = Q(cfg.field_atol) + Q(cfg.field_rtol) * Q(source_norm)
     gauge_tolerance = Q(cfg.field_atol) / Q(fft.min_symbol) + Q(cfg.field_rtol) * Q(potential_norm)
-    Q(defect) <= tolerance && Q(gauge) <= gauge_tolerance ||
-        throw(ArgumentError("$_CGK_CONTEXT fresh modal field residual or represented gauge exceeds tolerance"))
+    Q(defect) <= tolerance && Q(gauge) <= gauge_tolerance || throw(
+        ArgumentError(
+            "$_CGK_CONTEXT fresh modal field residual or represented gauge exceeds tolerance",
+        ),
+    )
     absolute_density = cfg.inventory.absolute_charge / cfg.volume
     # The exact inventory is neutral. The represented TSC products,
     # one nodal conversion and FFT reduction contribute to this DC bound.
     dc_bound = Q(128 * eps(Float64)) * (ndigits(N, base = 2) + 1) * absolute_density
-    Q(abs(dc_real)) <= dc_bound && Q(abs(dc_imag)) <= dc_bound ||
-        throw(ArgumentError("$_CGK_CONTEXT deposited charge disagrees with the exact neutral inventory"))
+    Q(abs(dc_real)) <= dc_bound && Q(abs(dc_imag)) <= dc_bound || throw(
+        ArgumentError("$_CGK_CONTEXT deposited charge disagrees with the exact neutral inventory"),
+    )
     charge_defect = Q(dc_real) * cfg.volume
     fields_report = (
-        defect, _CH._from_exact(Float64, tolerance), source_norm, gauge, _CH._from_exact(Float64, gauge_tolerance),
-        dc_real, dc_imag, dc_real, _CH._from_exact(Float64, charge_defect), 0.0,
+        defect,
+        _CH._from_exact(Float64, tolerance),
+        source_norm,
+        gauge,
+        _CH._from_exact(Float64, gauge_tolerance),
+        dc_real,
+        dc_imag,
+        dc_real,
+        _CH._from_exact(Float64, charge_defect),
+        0.0,
     )
-    all(isfinite, fields_report) || throw(ArgumentError("$_CGK_CONTEXT field report exceeds Float64 range"))
+    all(isfinite, fields_report) ||
+        throw(ArgumentError("$_CGK_CONTEXT field report exceeds Float64 range"))
     report = _CGKReport(fields_report..., true)
     energy = measure_energy ? map(sum, w.energies) : (0.0, 0.0)
     isfinite(sum(energy)) && all(>=(0), energy) ||
@@ -356,13 +471,27 @@ function _cgk_moments(st, phase, field_energy)
     fill!(w.moment_bins, Int64(0))
     for (p, u, (_, m, _)) in zip(st.species, phase, cfg.factors)
         _ch_launch!(
-            st, "gyrokinetic kinetic moments", _cgk_particle_metrics!, length(p.weight),
-            w.moment_bins, u[4], p.mu, p.weight, m, cfg.B,
+            st,
+            "gyrokinetic kinetic moments",
+            _cgk_particle_metrics!,
+            length(p.weight),
+            w.moment_bins,
+            u[4],
+            p.mu,
+            p.weight,
+            m,
+            cfg.B,
         )
     end
     _ch_launch!(
-        st, "gyrokinetic stored kinetic moments", _cyp_bins_to_vector!, 3,
-        w.moment_values, w.moment_bins, 3, 0,
+        st,
+        "gyrokinetic stored kinetic moments",
+        _cyp_bins_to_vector!,
+        3,
+        w.moment_values,
+        w.moment_bins,
+        3,
+        0,
     )
     parallel, perpendicular, momentum = Array(w.moment_values)
     return _CGKMoments((parallel, perpendicular, momentum, field_energy...))
@@ -370,7 +499,10 @@ end
 
 function _cgk_energy(m)
     Q = _CH._exact_rational
-    return Q(m.parallel_energy) + Q(m.perpendicular_energy) + Q(m.polarization_energy) + Q(m.vacuum_energy)
+    return Q(m.parallel_energy) +
+           Q(m.perpendicular_energy) +
+           Q(m.polarization_energy) +
+           Q(m.vacuum_energy)
 end
 
 function _cgk_propose!(st, opening, result, fields; accepted_field = nothing)
@@ -379,24 +511,44 @@ function _cgk_propose!(st, opening, result, fields; accepted_field = nothing)
     initial = _cgk_moments(st, opening, initial_field_energy)
     if accepted_field !== nothing
         _cgk_compare_fields!(st, fields, accepted_field)
-        isequal(initial_report, st.report) && isequal(initial, st.moments) ||
-            throw(ArgumentError("$_CGK_CONTEXT opening field and moments differ from the accepted phase"))
+        isequal(initial_report, st.report) && isequal(initial, st.moments) || throw(
+            ArgumentError("$_CGK_CONTEXT opening field and moments differ from the accepted phase"),
+        )
     end
     for stage = 1:4
         phase = stage == 1 ? opening : w.trial
         stage == 1 || _cgk_field!(st, fields, phase; measure_energy = false)
         output = stage == 4 ? result : w.trial
         tau = stage <= 2 ? cfg.dt / 2 : stage == 3 ? cfg.dt : cfg.dt / 6
-        for (p, u, old, next, rate, total, (_, _, qm)) in zip(
-            st.species, phase, opening, output, w.rates, w.total, cfg.factors,
-        )
+        for (p, u, old, next, rate, total, (_, _, qm)) in
+            zip(st.species, phase, opening, output, w.rates, w.total, cfg.factors)
             _ch_launch!(
-                st, "gyrokinetic characteristics", _cgk_rates!, length(p.weight),
-                rate, (u[1], u[2], u[3]), u[4], p.radius, st.quadrature, fields.phi, cfg.grid, cfg.B, qm,
+                st,
+                "gyrokinetic characteristics",
+                _cgk_rates!,
+                length(p.weight),
+                rate,
+                (u[1], u[2], u[3]),
+                u[4],
+                p.radius,
+                st.quadrature,
+                fields.phi,
+                cfg.grid,
+                cfg.B,
+                qm,
             )
             _ch_launch!(
-                st, "gyrokinetic RK4 stage", _cgk_rk_stage!, length(p.weight),
-                next, total, old, rate, cfg.grid.L, tau, stage,
+                st,
+                "gyrokinetic RK4 stage",
+                _cgk_rk_stage!,
+                length(p.weight),
+                next,
+                total,
+                old,
+                rate,
+                cfg.grid.L,
+                tau,
+                stage,
             )
         end
     end
@@ -416,14 +568,33 @@ function _cgk_make_state(cfg, wave, volume, seeds, ctx, dev, stream)
     k2 = Q(maximum(abs, wave[1]))^2 + Q(maximum(abs, wave[2]))^2
     radius = maximum((maximum(p.radius) for p in species if !isempty(p.radius)); init = 0.0)
     coverage = _CH._sqrt_from_exact(Float64, k2 * Q(radius)^2)
-    isfinite(coverage) || throw(ArgumentError("$_CGK_CONTEXT perpendicular spectral coverage is nonfinite"))
+    isfinite(coverage) ||
+        throw(ArgumentError("$_CGK_CONTEXT perpendicular spectral coverage is nonfinite"))
     report = _CGKReport(ntuple(_ -> 0.0, 10)..., true)
     moments = _CGKMoments(ntuple(_ -> 0.0, 5))
     return _ResidentCUDASlabGyrokinetic(
-        cfg, species, _cgk_phases(cfg.nring), w, coverage, _CHStatus(undef, 3), ctx, dev, stream,
-        Threads.Atomic{Bool}(false), phase, prior, candidate,
-        _cgk_fields(cfg.grid.size), _cgk_fields(cfg.grid.size), 0.0, 0, report, moments,
-        zero(_CGKQ), zero(_CGKQ), zero(_CGKQ),
+        cfg,
+        species,
+        _cgk_phases(cfg.nring),
+        w,
+        coverage,
+        _CHStatus(undef, 3),
+        ctx,
+        dev,
+        stream,
+        Threads.Atomic{Bool}(false),
+        phase,
+        prior,
+        candidate,
+        _cgk_fields(cfg.grid.size),
+        _cgk_fields(cfg.grid.size),
+        0.0,
+        0,
+        report,
+        moments,
+        zero(_CGKQ),
+        zero(_CGKQ),
+        zero(_CGKQ),
     )
 end
 
@@ -438,11 +609,19 @@ sample finite physical Larmor rings in a uniform guide. Classical RK4 performs
 four self-consistent 3D field solves and a synchronized endpoint solve.
 """
 function _CH.cuda_slab_gyrokinetic_pic(
-    n::Tuple, L::Tuple, populations::AbstractVector;
-    B0::Real, permittivity::Real, dt::Real, nring = 16, field_rtol::Real = sqrt(eps(Float64)), field_atol::Real = 0,
+    n::Tuple,
+    L::Tuple,
+    populations::AbstractVector;
+    B0::Real,
+    permittivity::Real,
+    dt::Real,
+    nring = 16,
+    field_rtol::Real = sqrt(eps(Float64)),
+    field_atol::Real = 0,
 )
     seeds = _cgk_seeds(populations)
-    cfg, wave, volume = _cgk_configuration(n, L, seeds, B0, permittivity, dt, nring, field_rtol, field_atol)
+    cfg, wave, volume =
+        _cgk_configuration(n, L, seeds, B0, permittivity, dt, nring, field_rtol, field_atol)
     CUDA.functional() && CUDA.cuFFT.functional() ||
         throw(ArgumentError("$_CGK_CONTEXT requires a functional CUDA device and cuFFT"))
     ctx, dev, stream = CUDA.context(), CUDA.device(), CUDA.CuStream()
@@ -469,9 +648,8 @@ function _CH.step!(st::_ResidentCUDASlabGyrokinetic; dt::Real = st.configuration
         h = _ch_duration(dt, st.configuration.dt)
         iszero(h) && return st
         time, step = _CH._validated_step_clock(st.time, st.step, h)
-        report, moments, opening = _cgk_propose!(
-            st, st.phase, st.candidate, st.next_fields; accepted_field = st.fields,
-        )
+        report, moments, opening =
+            _cgk_propose!(st, st.phase, st.candidate, st.next_fields; accepted_field = st.fields)
         initial = _cgk_energy(opening)
         initial == st.initial_energy + st.evolution_work ||
             throw(ArgumentError("$_CGK_CONTEXT opening kinetic/field ledger differs"))

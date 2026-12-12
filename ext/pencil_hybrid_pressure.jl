@@ -612,9 +612,9 @@ end
 _pencil_pressure_local_work(::Nothing) = nothing
 function _pencil_pressure_local_work(w::_PencilHybridPressure)
     H = _pencil_pressure_history_type(w)
-    n = H === _PencilPressureHistory ? 2 :
-        H === _PencilConductingHistory ? 5 :
-        H === _PencilCappedHistory ? 8 : 7
+    n =
+        H === _PencilPressureHistory ? 2 :
+        H === _PencilConductingHistory ? 5 : H === _PencilCappedHistory ? 8 : 7
     return ntuple(_ -> zero(_PencilPressureQ), n)
 end
 _pencil_pressure_add_work(::Nothing, ::Nothing) = nothing
@@ -704,8 +704,7 @@ function _pencil_check_pressure_history(
                 throw(ArgumentError("distributed hybrid conduction work identity differs"))
         end
         if capped
-            ledger.conductive_entropy >= 0 &&
-                (active || iszero(ledger.conductive_entropy)) ||
+            ledger.conductive_entropy >= 0 && (active || iszero(ledger.conductive_entropy)) ||
                 throw(ArgumentError("distributed capped conductive entropy is invalid"))
         end
         step == 0 &&
@@ -720,7 +719,11 @@ function _pencil_check_pressure_history(
         throw(ArgumentError("distributed cumulative Joule heating is smaller than its last step"))
     capped &&
         history.cumulative.conductive_entropy < history.last.conductive_entropy &&
-        throw(ArgumentError("distributed cumulative conductive entropy is smaller than its last step"))
+        throw(
+            ArgumentError(
+                "distributed cumulative conductive entropy is smaller than its last step",
+            ),
+        )
     expected = history.initial_energy + history.cumulative.internal_change
     expected >= 0 && (energy === nothing || energy == expected) ||
         throw(ArgumentError("distributed stored pressure differs from its thermal history"))

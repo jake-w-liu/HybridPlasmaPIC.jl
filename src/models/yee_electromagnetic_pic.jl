@@ -513,7 +513,8 @@ function _ye_mixed_plate_law(law, ::Type{T}) where {T}
         end
         return (law = :restitution, coefficient = coefficient, tangential = tangential)
     elseif (kind === :thermal || kind === :sheath) &&
-           haskey(law, :temperature) && law.temperature isa NTuple{3,Real}
+           haskey(law, :temperature) &&
+           law.temperature isa NTuple{3,Real}
         required = kind === :sheath ? 3 : 2
         length(law) == required + Int(haskey(law, :drift)) ||
             throw(ArgumentError("unexpected thermal plate parameters"))
@@ -522,11 +523,15 @@ function _ye_mixed_plate_law(law, ::Type{T}) where {T}
         end
         stored = if kind === :sheath
             voltage = get(law, :wall_potential, nothing)
-            voltage isa Real && !(voltage isa Bool) && isfinite(voltage) ||
-                throw(ArgumentError("a sheath plate needs a finite wall_potential relative to the plasma"))
+            voltage isa Real && !(voltage isa Bool) && isfinite(voltage) || throw(
+                ArgumentError(
+                    "a sheath plate needs a finite wall_potential relative to the plasma",
+                ),
+            )
             value = _require_finite_real("electromagnetic sheath potential", voltage, T)
-            _particle_stored_zero(value) == _particle_stored_zero(voltage) ||
-                throw(ArgumentError("electromagnetic sheath potential must survive grid conversion"))
+            _particle_stored_zero(value) == _particle_stored_zero(voltage) || throw(
+                ArgumentError("electromagnetic sheath potential must survive grid conversion"),
+            )
             (law = :sheath, temperature = temperature, wall_potential = value)
         else
             (law = :thermal, temperature = temperature)
@@ -815,7 +820,10 @@ struct YeeElectromagneticPIC{T,S<:YeeTriangularCloud,B,P,L,C,F,I,R,W}
     _cfl::T
     _layer::L
     _capture::C
-    _capture_opening::Union{Nothing,Base.RefValue{Union{Nothing,_YeeEMRelativisticCaptureOpening{T}}}}
+    _capture_opening::Union{
+        Nothing,
+        Base.RefValue{Union{Nothing,_YeeEMRelativisticCaptureOpening{T}}},
+    }
     _drift_contact::F
     _inflow::I
     _inflow_source::R
@@ -844,17 +852,20 @@ function YeeElectromagneticPIC(
     g.periodic[1] && throw(ArgumentError("electromagnetic cloud PIC requires closed PEC"))
     particle_boundary in (:reject, :terminal_capture, :drift_capture, :open, :specular, :mixed) ||
         throw(ArgumentError("unsupported electromagnetic particle boundary policy"))
-    !relativistic || particle_boundary !== :open ||
+    !relativistic ||
+        particle_boundary !== :open ||
         throw(ArgumentError("relativistic bounded Yee requires a source-free particle policy"))
     layer = _ye_make_layer(g, conductive_layer)
     capture_limit = _require_positive_intlike("max_drift_captures", max_drift_captures)
-    !relativistic || capture_limit == 1 ||
+    !relativistic ||
+        capture_limit == 1 ||
         throw(ArgumentError("relativistic Yee drift capture requires max_drift_captures=1"))
     (particle_boundary in (:drift_capture, :open) || capture_limit == 1) ||
         throw(ArgumentError("a capture limit above one requires :drift_capture or :open"))
     (!capture_newborns || particle_boundary === :open) ||
         throw(ArgumentError("capture_newborns requires particle_boundary=:open"))
-    thermal_inflow !== nothing && scheduled_inflow !== nothing &&
+    thermal_inflow !== nothing &&
+        scheduled_inflow !== nothing &&
         throw(ArgumentError("select one of thermal_inflow and scheduled_inflow"))
     source = if scheduled_inflow === nothing
         _ye_thermal_configuration(T, thermal_inflow, particle_boundary)
@@ -879,8 +890,9 @@ function YeeElectromagneticPIC(
     capture =
         particle_boundary in (:reject, :specular, :mixed) ? nothing :
         Ref{Union{Nothing,_YeeEMCaptureLedger{T}}}(nothing)
-    capture_opening = relativistic && capture !== nothing ?
-                      Ref{Union{Nothing,_YeeEMRelativisticCaptureOpening{T}}}(nothing) : nothing
+    capture_opening =
+        relativistic && capture !== nothing ?
+        Ref{Union{Nothing,_YeeEMRelativisticCaptureOpening{T}}}(nothing) : nothing
     inflow =
         particle_boundary === :open ? Ref{Union{Nothing,_YeeEMOpeningLedger{T}}}(nothing) : nothing
     contact = if capture_limit > 1 || inflow !== nothing
@@ -1956,8 +1968,10 @@ function _ye_validate_capture_ledger(
     stored_physical_change = _from_exact(T, physical_change)
     # The relativistic physical diagnostic retains the signed zero of its
     # algebraic rounding. The rational wall balance has one exact zero.
-    (isequal(stored_physical_change, physical) ||
-     (st._capture_opening !== nothing && iszero(stored_physical_change) && iszero(physical))) ||
+    (
+        isequal(stored_physical_change, physical) ||
+        (st._capture_opening !== nothing && iszero(stored_physical_change) && iszero(physical))
+    ) ||
         throw(ArgumentError("electromagnetic capture work differs from completed energy histories"))
     if iszero(step)
         event === nothing && all(iszero, energy) ||
@@ -1970,8 +1984,13 @@ function _ye_validate_capture_ledger(
 end
 
 function _ye_death_row!(
-    st::YeeElectromagneticPIC{T}, charge, side, net = nothing;
-    fields = st._candidate, impulse = st._impulse, workspace = st._charge_workspace,
+    st::YeeElectromagneticPIC{T},
+    charge,
+    side,
+    net = nothing;
+    fields = st._candidate,
+    impulse = st._impulse,
+    workspace = st._charge_workspace,
 ) where {T}
     Q = _exact_rational
     g = st.g
@@ -2182,7 +2201,14 @@ function _ye_drift_field!(st, output, before, duration, impulse = st._impulse)
 end
 
 function _ye_drift_impulse!(
-    st, species, velocities, start, finish, elapsed, impulse = st._impulse, work = st._charge_workspace,
+    st,
+    species,
+    velocities,
+    start,
+    finish,
+    elapsed,
+    impulse = st._impulse,
+    work = st._charge_workspace,
 )
     g = st.g
     raw = _yee_charge_exact_sums(species, start, finish, g, Val(:impulse), st.shape)
@@ -2248,7 +2274,14 @@ function _ye_drift_capture!(
     first_work = _ye_drift_field!(st, initial_fields, before, elapsed, impulse)
     net = map(a -> map(Q, a), impulse)
     next, event, physics = _ye_stage_capture!(
-        st, species, stage, capture, net[1]; fields = initial_fields, impulse, workspace,
+        st,
+        species,
+        stage,
+        capture,
+        net[1];
+        fields = initial_fields,
+        impulse,
+        workspace,
     )
 
     deleteat!(middle[population], slot)
@@ -2259,7 +2292,16 @@ function _ye_drift_capture!(
     fields, second_work = initial_fields, zero(first_work)
     if has_remainder
         finish = [ps.x[1] for ps in next.candidates]
-        _ye_drift_impulse!(st, next.candidates, next.candidates, middle, finish, rest, impulse, workspace)
+        _ye_drift_impulse!(
+            st,
+            next.candidates,
+            next.candidates,
+            middle,
+            finish,
+            rest,
+            impulse,
+            workspace,
+        )
         fields = YeeFields(st.g)
         second_work = _ye_drift_field!(st, fields, initial_fields, rest, impulse)
         _ye_add_live_impulse!(net, impulse)
@@ -2328,7 +2370,11 @@ function _ye_add_live_impulse!(net, impulse)
     return nothing
 end
 
-function _ye_store_drift_impulse!(st::YeeElectromagneticPIC{T}, net, destination = st._impulse) where {T}
+function _ye_store_drift_impulse!(
+    st::YeeElectromagneticPIC{T},
+    net,
+    destination = st._impulse,
+) where {T}
     for c = 1:3, i in eachindex(net[c])
         impulse = _from_exact(T, net[c][i])
         isfinite(impulse) || throw(ArgumentError("electromagnetic drift impulse must round finite"))
@@ -2590,15 +2636,7 @@ function _ye_relativistic_free_drift!(
         end
     end
     start, finish = map(ps -> ps.x[1], species), map(ps -> ps.x[1], candidates)
-    yee_longitudinal_impulse!(
-        impulse[1],
-        species,
-        start,
-        finish,
-        g,
-        workspace;
-        shape = st.shape,
-    )
+    yee_longitudinal_impulse!(impulse[1], species, start, finish, g, workspace; shape = st.shape)
     _yee_transverse_impulse!(impulse, species, candidates, g, st.shape, tau, start, finish)
     return nothing
 end
@@ -2633,7 +2671,13 @@ function _ye_step_relativistic!(st::YeeElectromagneticPIC{T}, species, tau, time
     else
         previous = layer.ledger[]
         _ye_validate_layer_ledger(
-            st, previous, oldfield, st.time[], st.step[], st.last_dt[], st.last_work[],
+            st,
+            previous,
+            oldfield,
+            st.time[],
+            st.step[],
+            st.last_dt[],
+            st.last_work[],
         )
         damping = _ye_layer_damping(st, tau)
         first_loss = _ye_layer_damp!(layer.before, st.fields, st, damping)
@@ -2680,17 +2724,17 @@ function _ye_step_relativistic!(st::YeeElectromagneticPIC{T}, species, tau, time
         final_loss = _ye_layer_damp!(fields, fields, st, layer_step.damping)
         loss = map(+, layer_step.first_loss, final_loss)
         newfield = _yee_layer_energy(fields, st)
-        ledger = _ye_next_layer_ledger(layer_step.previous, loss, exact_work, oldfield, newfield)
+        ledger =
+            _ye_next_layer_ledger(layer_step.previous, loss, exact_work, oldfield, newfield)
         _ye_validate_layer_ledger(st, ledger, newfield, time, step, tau, transport)
         transport, newfield - oldfield, ledger
     end
-    defect, physical =
-        _ye_relativistic_energy_histories(st, species, candidates, field_delta, work)
+    defect, physical = _ye_relativistic_energy_histories(st, species, candidates, field_delta, work)
     receipt =
         wall === nothing ? nothing :
         _ye_specular_snapshot(wall, st.time[], st.fields, species, contacts, st.c)
-    free_opening = _ye_replay_free_drift(st) ?
-                   _ye_drift_opening(st.time[], st.fields, species) : nothing
+    free_opening =
+        _ye_replay_free_drift(st) ? _ye_drift_opening(st.time[], st.fields, species) : nothing
 
     for (ps, candidate) in zip(species, candidates)
         copyto!(ps.x[1], candidate.x[1])

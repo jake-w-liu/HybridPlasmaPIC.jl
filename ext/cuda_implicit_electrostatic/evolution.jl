@@ -54,59 +54,108 @@ function _cie_allocate(configuration, owners, ctx, dev, stream)
     return _ch_scope(ctx, stream) do
         work = map(counts) do count
             _CIEPopulationWork(
-                _cie_orbit(count), _ch_float(count), _ch_float(count),
-                _CIEPieces(undef, count), _ch_vector3(count), _CHI(undef, count),
+                _cie_orbit(count),
+                _ch_float(count),
+                _ch_float(count),
+                _CIEPieces(undef, count),
+                _ch_vector3(count),
+                _CHI(undef, count),
                 _CHStatus(undef, n + 1),
             )
         end
         _ResidentCUDAImplicitElectrostatic(
-            configuration, owners, counts, _ch_binding.(owners), work,
-            _cie_orbit.(counts), _cie_orbit.(counts),
-            _ces_fields(n), _ces_fields(n), _ces_fields(n),
-            _ch_float(n), _ch_float(n), _ch_float(n), _ch_float(n), _ch_float(n),
-            _ch_float(n), _ch_float(n), (_ch_float(n), _ch_float(n)),
-            _CHStatus(undef, 3), ctx, dev, stream, Threads.Atomic{Bool}(false),
-            false, 0.0, 0, nothing,
+            configuration,
+            owners,
+            counts,
+            _ch_binding.(owners),
+            work,
+            _cie_orbit.(counts),
+            _cie_orbit.(counts),
+            _ces_fields(n),
+            _ces_fields(n),
+            _ces_fields(n),
+            _ch_float(n),
+            _ch_float(n),
+            _ch_float(n),
+            _ch_float(n),
+            _ch_float(n),
+            _ch_float(n),
+            _ch_float(n),
+            (_ch_float(n), _ch_float(n)),
+            _CHStatus(undef, 3),
+            ctx,
+            dev,
+            stream,
+            Threads.Atomic{Bool}(false),
+            false,
+            0.0,
+            0,
+            nothing,
         )
     end
 end
 
 function _CH.cuda_implicit_electrostatic_stepper(
-    n::Integer, L::Float64, species::AbstractVector;
-    dt::Real, background_charge::Real = 0.0, mean_electric::Real = 0.0,
-    atol::Real = 1e-13, rtol::Real = 1e-11, max_iterations::Integer = 48,
+    n::Integer,
+    L::Float64,
+    species::AbstractVector;
+    dt::Real,
+    background_charge::Real = 0.0,
+    mean_electric::Real = 0.0,
+    atol::Real = 1e-13,
+    rtol::Real = 1e-11,
+    max_iterations::Integer = 48,
 )
     Sys.WORD_SIZE == 64 && 5 <= n <= _CH_INDEX_LIMIT ||
         throw(ArgumentError("CUDA implicit electrostatic grid exceeds its native index range"))
-    _CH._boris_accuracy_mode() ||
-        throw(ArgumentError("CUDA implicit electrostatic requires host nearest rounding and gradual underflow"))
+    _CH._boris_accuracy_mode() || throw(
+        ArgumentError(
+            "CUDA implicit electrostatic requires host nearest rounding and gradual underflow",
+        ),
+    )
     _ch_positive("periodic length", L)
     dx = _ch_positive("cell length", L / n)
     h = _ch_positive("fixed timestep", _ch_duration(dt))
     absolute = _ch_positive("absolute solver tolerance", Float64(atol))
     relative = _ch_positive("relative solver tolerance", Float64(rtol))
-    absolute < 1 && relative < 1 && 1 <= max_iterations <= typemax(Int) ||
-        throw(ArgumentError("CUDA implicit electrostatic requires tolerances below one and a positive Int iteration limit"))
+    absolute < 1 && relative < 1 && 1 <= max_iterations <= typemax(Int) || throw(
+        ArgumentError(
+            "CUDA implicit electrostatic requires tolerances below one and a positive Int iteration limit",
+        ),
+    )
     Q = _CH._exact_rational
-    Q(L) == n * Q(dx) ||
-        throw(ArgumentError("CUDA implicit electrostatic requires an exactly represented periodic grid tiling"))
+    Q(L) == n * Q(dx) || throw(
+        ArgumentError(
+            "CUDA implicit electrostatic requires an exactly represented periodic grid tiling",
+        ),
+    )
     CUDA.functional() ||
         throw(ArgumentError("CUDA implicit electrostatic requires a functional CUDA device"))
     owners = _ch_populations(species)
     original = Tuple((ps.q, ps.m) for ps in owners)
     kicks = map(original) do (q, m)
-        _ch_supported(q) && _ch_supported(m) && m > 0 ||
-            throw(ArgumentError("CUDA implicit electrostatic requires normal mass and normal or zero signed charge"))
+        _ch_supported(q) && _ch_supported(m) && m > 0 || throw(
+            ArgumentError(
+                "CUDA implicit electrostatic requires normal mass and normal or zero signed charge",
+            ),
+        )
         value = _CH._from_exact(Float64, Q(h) * Q(q) / Q(m))
-        _ch_supported(value) && (_ch_zero(q) || !_ch_zero(value)) ||
-            throw(ArgumentError("CUDA implicit electrostatic full kick exceeds its native range"))
+        _ch_supported(value) && (_ch_zero(q) || !_ch_zero(value)) || throw(
+            ArgumentError("CUDA implicit electrostatic full kick exceeds its native range"),
+        )
         value
     end
     configuration = (;
-        n = Int(n), L, dx, dt = h,
+        n = Int(n),
+        L,
+        dx,
+        dt = h,
         background = _ces_signed(background_charge, "background charge"),
         mean_electric = _ces_signed(mean_electric, "initial mean electric field"),
-        species = original, kicks, atol = absolute, rtol = relative,
+        species = original,
+        kicks,
+        atol = absolute,
+        rtol = relative,
         max_iterations = Int(max_iterations),
         orbit = :tsc_nodal_and_linear_face_orbit_midpoint,
         deposition = :ordered_opening_chart_and_population_row,
@@ -129,13 +178,17 @@ function _CH.cuda_implicit_electrostatic_stepper(
 end
 
 function _cie_bound(st, species)
-    _CH._boris_accuracy_mode() ||
-        throw(ArgumentError("CUDA implicit electrostatic requires host nearest rounding and gradual underflow"))
+    _CH._boris_accuracy_mode() || throw(
+        ArgumentError(
+            "CUDA implicit electrostatic requires host nearest rounding and gradual underflow",
+        ),
+    )
     axes(species, 1) == Base.OneTo(length(st.species)) ||
         throw(ArgumentError("CUDA implicit electrostatic requires its bound population order"))
     for (s, ps) in enumerate(species)
-        ps === st.species[s] && isequal((ps.q, ps.m), st.configuration.species[s]) ||
-            throw(ArgumentError("CUDA implicit electrostatic population or original factors changed"))
+        ps === st.species[s] && isequal((ps.q, ps.m), st.configuration.species[s]) || throw(
+            ArgumentError("CUDA implicit electrostatic population or original factors changed"),
+        )
         leaves = _ch_binding(ps)
         all(i -> leaves[i] === st.binding[s][i], eachindex(leaves)) ||
             throw(ArgumentError("CUDA implicit electrostatic bound particle storage changed"))
@@ -147,8 +200,14 @@ end
 function _cie_validate_particles(st, species)
     for ps in species
         _ch_launch!(
-            st, "implicit electrostatic particle values", _ch_particle_values!,
-            length(ps.weight), ps.x[1], ps.v, ps.weight, st.configuration.L,
+            st,
+            "implicit electrostatic particle values",
+            _ch_particle_values!,
+            length(ps.weight),
+            ps.x[1],
+            ps.v,
+            ps.weight,
+            st.configuration.L,
         )
     end
     return nothing
@@ -157,9 +216,26 @@ end
 function _cie_sort!(st, openings)
     (; n, L, dx) = st.configuration
     for (w, (x, _)) in zip(st.motion, openings)
-        _ch_launch!(st, "implicit electrostatic opening charts", _cie_keys!, length(x), w.keys, x, L, dx, n)
+        _ch_launch!(
+            st,
+            "implicit electrostatic opening charts",
+            _cie_keys!,
+            length(x),
+            w.keys,
+            x,
+            L,
+            dx,
+            n,
+        )
         isempty(w.keys) || sort!(w.keys)
-        _ch_launch!(st, "implicit electrostatic chart offsets", _cie_offsets!, n + 1, w.offsets, w.keys)
+        _ch_launch!(
+            st,
+            "implicit electrostatic chart offsets",
+            _cie_offsets!,
+            n + 1,
+            w.offsets,
+            w.keys,
+        )
     end
     return nothing
 end
@@ -169,8 +245,18 @@ function _cie_charge!(st, rho, species, orbits)
     fill!(rho, background)
     for (ps, w, (x, _)) in zip(species, st.motion, orbits)
         _ch_launch!(
-            st, "implicit electrostatic ordered charge", _cie_assemble_charge!, n,
-            rho, x, ps.weight, ps.q, w.keys, w.offsets, L, dx,
+            st,
+            "implicit electrostatic ordered charge",
+            _cie_assemble_charge!,
+            n,
+            rho,
+            x,
+            ps.weight,
+            ps.q,
+            w.keys,
+            w.offsets,
+            L,
+            dx,
         )
     end
     return nothing
@@ -193,33 +279,81 @@ function _cie_residuals!(st, species, openings, closings, E0, E1, I)
     vr, vs = 0.0, 1.0
     for (s, (ps, w, (x0, v0), (x1, v1))) in enumerate(zip(species, st.motion, openings, closings))
         _ch_launch!(
-            st, "implicit particle midpoint", _cie_particles!, length(x0),
-            x1, w.v_prediction, w.residual, w.pieces, w.work, x0, v0, v1, ps.weight,
-            st.midpoint, kicks[s], ps.q, ps.m, dt, L, dx, n,
+            st,
+            "implicit particle midpoint",
+            _cie_particles!,
+            length(x0),
+            x1,
+            w.v_prediction,
+            w.residual,
+            w.pieces,
+            w.work,
+            x0,
+            v0,
+            v1,
+            ps.weight,
+            st.midpoint,
+            kicks[s],
+            ps.q,
+            ps.m,
+            dt,
+            L,
+            dx,
+            n,
         )
         _ch_launch!(
-            st, "implicit electrostatic ordered current", _cie_assemble_impulse!, n,
-            I, w.pieces, w.keys, w.offsets,
+            st,
+            "implicit electrostatic ordered current",
+            _cie_assemble_impulse!,
+            n,
+            I,
+            w.pieces,
+            w.keys,
+            w.offsets,
         )
         vr = max(vr, _cie_max(w.residual))
         vs = max(vs, _cie_max(v0), _cie_max(v1))
     end
     _ch_launch!(
-        st, "implicit Ampere row", _cie_ampere!, n,
-        st.prediction, st.residual, st.field_work..., E0, E1, I, st.midpoint, dx,
+        st,
+        "implicit Ampere row",
+        _cie_ampere!,
+        n,
+        st.prediction,
+        st.residual,
+        st.field_work...,
+        E0,
+        E1,
+        I,
+        st.midpoint,
+        dx,
     )
     er = _cie_max(st.residual)
     es = max(1.0, _cie_max(E0), _cie_max(E1), _cie_max(I))
-    return (velocity = vr / vs, ampere = er / es,
-            admitted = vr <= _cie_tolerance(st.configuration, vs) &&
-                       er <= _cie_tolerance(st.configuration, es))
+    return (
+        velocity = vr / vs,
+        ampere = er / es,
+        admitted = vr <= _cie_tolerance(st.configuration, vs) &&
+                   er <= _cie_tolerance(st.configuration, es),
+    )
 end
 
 function _cie_constraints(st, opening, closing, impulse)
     (; n, dx, atol, rtol) = st.configuration
     _ch_launch!(
-        st, "implicit Gauss and charge continuity", _cie_constraints!, n, st.gauss, st.continuity,
-        opening.rho, closing.rho, closing.Ex, impulse, dx, atol, rtol,
+        st,
+        "implicit Gauss and charge continuity",
+        _cie_constraints!,
+        n,
+        st.gauss,
+        st.continuity,
+        opening.rho,
+        closing.rho,
+        closing.Ex,
+        impulse,
+        dx,
+        atol,
+        rtol,
     )
     return _cie_max(st.gauss), _cie_max(st.continuity)
 end
@@ -228,9 +362,13 @@ function _cie_neutral_mean(st, rho)
     (; n, dx) = st.configuration
     average = sum(rho) / n
     scale = max(1.0, dx * _cie_max(rho))
-    isfinite(scale) && isfinite(average) &&
-        abs(dx * average) <= _cie_tolerance(st.configuration, scale) ||
-        throw(ArgumentError("CUDA implicit electrostatic periodic charge exceeds the neutrality tolerance"))
+    isfinite(scale) &&
+        isfinite(average) &&
+        abs(dx * average) <= _cie_tolerance(st.configuration, scale) || throw(
+        ArgumentError(
+            "CUDA implicit electrostatic periodic charge exceeds the neutrality tolerance",
+        ),
+    )
     return average
 end
 
@@ -241,8 +379,14 @@ _cie_work(st) = (
 
 function _cie_report(st, iteration, residuals, opening, closing, impulse)
     gauss, continuity = _cie_constraints(st, opening, closing, impulse)
-    return (; iterations = iteration, velocity_residual = residuals.velocity,
-            ampere_residual = residuals.ampere, gauss, continuity, work = _cie_work(st))
+    return (;
+        iterations = iteration,
+        velocity_residual = residuals.velocity,
+        ampere_residual = residuals.ampere,
+        gauss,
+        continuity,
+        work = _cie_work(st),
+    )
 end
 
 function _cie_seed!(st, fields, species, openings)
@@ -292,12 +436,13 @@ function _cie_solve!(st, species, openings)
     fill!(st.candidate_impulse, 0.0)
     opening_charge = _CUDAESFields(st.candidate.rho, E0)
     _cie_constraints(st, opening_charge, st.fields, st.candidate_impulse)
-    for iteration in 1:st.configuration.max_iterations
+    for iteration = 1:st.configuration.max_iterations
         residuals = _cie_residuals!(st, species, openings, closings, E0, E1, st.candidate_impulse)
         if residuals.admitted
             _cie_charge!(st, st.candidate.rho, species, closings)
             _cie_neutral_mean(st, st.candidate.rho)
-            report = _cie_report(st, iteration, residuals, st.fields, st.candidate, st.candidate_impulse)
+            report =
+                _cie_report(st, iteration, residuals, st.fields, st.candidate, st.candidate_impulse)
             return report
         end
         copyto!(E1, st.prediction)
@@ -305,11 +450,14 @@ function _cie_solve!(st, species, openings)
             copyto!(v1, w.v_prediction)
         end
     end
-    throw(ArgumentError("CUDA implicit electrostatic midpoint failed its coupled residual tolerance"))
+    throw(
+        ArgumentError("CUDA implicit electrostatic midpoint failed its coupled residual tolerance"),
+    )
 end
 
 function _CH.step!(
-    st::_ResidentCUDAImplicitElectrostatic, species::AbstractVector = st.species;
+    st::_ResidentCUDAImplicitElectrostatic,
+    species::AbstractVector = st.species;
     dt::Real = st.configuration.dt,
 )
     _ces_acquire(st)
@@ -317,7 +465,8 @@ function _CH.step!(
         h = _ch_duration(dt, st.configuration.dt)
         next = _ces_scope(st) do
             _cie_bound(st, species)
-            st.initialized || throw(ArgumentError("initialize CUDA implicit electrostatic before stepping"))
+            st.initialized ||
+                throw(ArgumentError("initialize CUDA implicit electrostatic before stepping"))
             _cie_validate_particles(st, species)
             _ch_zero(h) && return nothing
             time, step = _CH._validated_step_clock(st.time, st.step, h)

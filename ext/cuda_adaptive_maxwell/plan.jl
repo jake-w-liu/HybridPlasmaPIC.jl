@@ -96,7 +96,9 @@ function _cam_leaf_entries(f, form, leaves)
     for leaf in leaves
         block = form.blocks[leaf]
         for (ia, a) in enumerate(block.entities)
-            columns = block isa _CH._AdaptiveYeeHodgeBlock && block.lumped ? (ia:ia) : eachindex(block.entities)
+            columns =
+                block isa _CH._AdaptiveYeeHodgeBlock && block.lumped ? (ia:ia) :
+                eachindex(block.entities)
             for ib in columns
                 x = _cam_hodge_entry(form, leaf, ia, ib)
                 iszero(x) || f(a, block.entities[ib], x)
@@ -136,8 +138,10 @@ function _cam_kick_rows(topology, magnetic, band, free, upper, factor)
     support = sort!([i for (i, row) in adjoint if any(!iszero, values(row))])
     error = maximum(i -> _cam_row_rounding(rows[i]) / (factor * upper[i]), band.faces)
     kick = _CAMKick(
-        _cam_csr([rows[i] for i in band.faces]), _ch_device_vector(UInt32.(band.faces)),
-        _cam_csr([adjoint[i] for i in support]), _ch_device_vector(UInt32.(support)),
+        _cam_csr([rows[i] for i in band.faces]),
+        _ch_device_vector(UInt32.(band.faces)),
+        _cam_csr([adjoint[i] for i in support]),
+        _ch_device_vector(UInt32.(support)),
     )
     return kick, error
 end
@@ -151,15 +155,15 @@ function _cam_oriented_rows(boundaries)
 end
 
 function _cam_timeline!(actions, levels, band, h, repeats, c2)
-    half_kick = _cam_coefficient(h*c2/2)
-    full_kick = repeats > 1 ? _cam_coefficient(h*c2) : half_kick
+    half_kick = _cam_coefficient(h * c2 / 2)
+    full_kick = repeats > 1 ? _cam_coefficient(h * c2) : half_kick
     push!(actions, _CAMAction(band, half_kick))
     for interval = 1:repeats
         if band == length(levels)
             push!(actions, _CAMAction(0, _cam_coefficient(h)))
         else
             faster = levels[band+1].subdivisions ÷ levels[band].subdivisions
-            _cam_timeline!(actions, levels, band+1, h/faster, faster, c2)
+            _cam_timeline!(actions, levels, band + 1, h / faster, faster, c2)
         end
         push!(actions, _CAMAction(band, interval == repeats ? half_kick : full_kick))
     end
@@ -176,7 +180,8 @@ function _cam_make_plan(field, dt, limit)
     lower, electric_factor = _CH._ayh_cfl_electric(hodge.electric)
     upper, magnetic_factor = _CH._ayh_cfl_magnetic(hodge.magnetic)
     e_error = maximum(i -> electric_factor * _cam_row_rounding(e[i]) / lower[i], eachindex(e))
-    e_error < 1 || throw(ArgumentError("$_CAM_CONTEXT coefficient rounding loses the positive Hodge bound"))
+    e_error < 1 ||
+        throw(ArgumentError("$_CAM_CONTEXT coefficient rounding loses the positive Hodge bound"))
     # The comparison diagonals bound the symmetric coefficient perturbations
     # by their absolute row sums. Include rounded kick factors in the existing
     # finest-CFL and per-band stability admission.
@@ -198,7 +203,8 @@ function _cam_make_plan(field, dt, limit)
         !free[i] || all(j -> j == i || !free[j] || iszero(e[i][j]), keys(e[i]))
     end
     diagonal_inverse = [
-        free[i] ? _ch_positive("adaptive Maxwell Jacobi inverse", inv(_cam_coefficient(e[i][i]))) : 0.0
+        free[i] ?
+        _ch_positive("adaptive Maxwell Jacobi inverse", inv(_cam_coefficient(e[i][i]))) : 0.0
         for i in eachindex(e)
     ]
     oriented_charge = [Pair{Int,Int}[] for _ in topology.vertices]
@@ -214,13 +220,24 @@ function _cam_make_plan(field, dt, limit)
     count(a -> a.band == 0, actions) == substeps ||
         throw(ArgumentError("$_CAM_CONTEXT device schedule differs from the host finest cadence"))
     return _CAMPlan(
-        field, _cam_csr(e), _cam_csr(m), _cam_csr(_cam_oriented_rows(getproperty.(topology.faces, :edges))),
-        _cam_csr(charge), _cam_csr(divergence),
-        bands, actions,
-        _ch_device_vector(diagonal_inverse), _ch_device_vector(UInt32.(free)),
-        _ch_device_vector(UInt32.(hodge.free_faces)), _ch_device_vector(UInt32.(hodge.free_vertices)),
-        diagonal, _cam_coefficient(field._speed_squared / 2),
-        fast, substeps, _CH._amr_maxwell_level_layout(levels),
-        maximum(length, charge), maximum(length, divergence),
+        field,
+        _cam_csr(e),
+        _cam_csr(m),
+        _cam_csr(_cam_oriented_rows(getproperty.(topology.faces, :edges))),
+        _cam_csr(charge),
+        _cam_csr(divergence),
+        bands,
+        actions,
+        _ch_device_vector(diagonal_inverse),
+        _ch_device_vector(UInt32.(free)),
+        _ch_device_vector(UInt32.(hodge.free_faces)),
+        _ch_device_vector(UInt32.(hodge.free_vertices)),
+        diagonal,
+        _cam_coefficient(field._speed_squared / 2),
+        fast,
+        substeps,
+        _CH._amr_maxwell_level_layout(levels),
+        maximum(length, charge),
+        maximum(length, divergence),
     )
 end

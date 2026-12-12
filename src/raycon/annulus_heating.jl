@@ -99,7 +99,8 @@ function raycon_annulus_heating(
 end
 
 function _tah_ray_absorption(mesh, prob, normalized_trace, species)
-    power, total, mapped, _ = _tah_ray_absorption_ledger(mesh, prob, normalized_trace, species, false)
+    power, total, mapped, _ =
+        _tah_ray_absorption_ledger(mesh, prob, normalized_trace, species, false)
     return power, total, mapped
 end
 
@@ -124,10 +125,15 @@ function _tah_ray_absorption_history(ray, transport, species_count)
         transport.status in (:end_of_span, :left_domain) ||
         throw(ArgumentError("RF heating requires a complete ray and amplitude result"))
     sigma, y, dep = transport.sigma, transport.y, transport.dep
-    sigma isa Vector{Float64} && y isa Matrix{Float64} && dep isa Matrix{Float64} &&
-        !isempty(sigma) && size(y) == (4, length(sigma)) &&
-        size(dep) == (species_count, length(sigma)) && all(isfinite, sigma) &&
-        all(isfinite, y) && all(isfinite, dep) ||
+    sigma isa Vector{Float64} &&
+        y isa Matrix{Float64} &&
+        dep isa Matrix{Float64} &&
+        !isempty(sigma) &&
+        size(y) == (4, length(sigma)) &&
+        size(dep) == (species_count, length(sigma)) &&
+        all(isfinite, sigma) &&
+        all(isfinite, y) &&
+        all(isfinite, dep) ||
         throw(ArgumentError("invalid Raycon trajectory or deposition history"))
     return sigma, y, dep
 end
@@ -138,7 +144,8 @@ function _tah_ray_absorption_ledger(mesh, prob, normalized_trace, species, all_s
     total = mapped = other = zero(_CompositeQ)
     for (ray, transport) in _tah_ray_absorption_paths(normalized_trace)
         sigma, y, dep = _tah_ray_absorption_history(ray, transport, length(prob.acharge))
-        iszero(dep[species, 1]) || throw(ArgumentError("invalid Raycon selected deposition history"))
+        iszero(dep[species, 1]) ||
+            throw(ArgumentError("invalid Raycon selected deposition history"))
         if all_species
             other += _tah_ray_other_absorption(sigma, y, dep, species)
         end
@@ -164,12 +171,17 @@ function _tah_ray_other_absorption(sigma, y, dep, selected)
     other = zero(_CompositeQ)
     for species in axes(dep, 1)
         species == selected && continue
-        iszero(dep[species, 1]) || throw(ArgumentError("Raycon absorption history must start at zero"))
+        iszero(dep[species, 1]) ||
+            throw(ArgumentError("Raycon absorption history must start at zero"))
         for k = 2:length(sigma)
             before, after = dep[species, k-1], dep[species, k]
-            after >= before && (after == before ||
-                (sigma[k] > sigma[k-1] && min(y[1, k-1], y[1, k]) > 0)) ||
-                throw(ArgumentError("Raycon heating requires an admitted absorption history for every species"))
+            after >= before &&
+                (after == before || (sigma[k] > sigma[k-1] && min(y[1, k-1], y[1, k]) > 0)) ||
+                throw(
+                    ArgumentError(
+                        "Raycon heating requires an admitted absorption history for every species",
+                    ),
+                )
         end
         other += Q(dep[species, end])
     end

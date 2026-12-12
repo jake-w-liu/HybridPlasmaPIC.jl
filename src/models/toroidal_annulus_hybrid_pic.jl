@@ -430,8 +430,12 @@ function _tah_owned_arrays(st)
         _tah_ion_rf_phase_arrays!(arrays, st.ion_rf_phase)
         if ions.envelope !== nothing
             push!(
-                arrays, ions.envelope.times, ions.envelope.gains, ions.envelope.prefix,
-                reference.envelope.times, reference.envelope.gains,
+                arrays,
+                ions.envelope.times,
+                ions.envelope.gains,
+                ions.envelope.prefix,
+                reference.envelope.times,
+                reference.envelope.gains,
             )
         end
     end

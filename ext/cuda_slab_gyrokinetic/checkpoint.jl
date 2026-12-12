@@ -1,6 +1,18 @@
 const _CGK_PAYLOAD = (
-    :integrator, :schema, :configuration, :time, :step, :species, :previous, :fields,
-    :report, :moments, :initial_energy, :evolution_work, :last_work, :runtime,
+    :integrator,
+    :schema,
+    :configuration,
+    :time,
+    :step,
+    :species,
+    :previous,
+    :fields,
+    :report,
+    :moments,
+    :initial_energy,
+    :evolution_work,
+    :last_work,
+    :runtime,
 )
 const _CGK_SPECIES = (:X, :vpar, :mu, :weight, :id, :tag, :q, :m)
 const _CGK_RUNTIME_KEYS = (:julia, :cuda, :cufft, :device_name, :device_capability)
@@ -27,8 +39,9 @@ function _cgk_host_phase!(arrays, X, vpar, n, L)
         throw(ArgumentError("$_CGK_CONTEXT checkpoint requires three host gyrocentre coordinates"))
     foreach(a -> _cgk_host_vector!(arrays, a, Float64, n), (X..., vpar))
     for d = 1:3
-        all(x -> 0 <= x < L[d], X[d]) ||
-            throw(ArgumentError("$_CGK_CONTEXT checkpoint gyrocentre is outside the periodic chart"))
+        all(x -> 0 <= x < L[d], X[d]) || throw(
+            ArgumentError("$_CGK_CONTEXT checkpoint gyrocentre is outside the periodic chart"),
+        )
     end
     return nothing
 end
@@ -36,16 +49,21 @@ end
 function _cgk_host_validate(saved, st)
     cfg = st.configuration
     _ch_keys(saved, _CGK_PAYLOAD)
-    saved.integrator === :resident_cuda_slab_gyrokinetic_pic && saved.schema === 1 &&
+    saved.integrator === :resident_cuda_slab_gyrokinetic_pic &&
+        saved.schema === 1 &&
         isequal(saved.configuration, cfg) ||
         throw(ArgumentError("$_CGK_CONTEXT checkpoint family, grid or fixed policy differs"))
-    saved.step isa Int && saved.step >= 0 && saved.time isa Float64 &&
-        isequal(saved.time, _CH._fixed_step_replayed_time(cfg.dt, saved.step)) ||
-        throw(ArgumentError("$_CGK_CONTEXT checkpoint clock differs from the completed macro state"))
+    saved.step isa Int &&
+        saved.step >= 0 &&
+        saved.time isa Float64 &&
+        isequal(saved.time, _CH._fixed_step_replayed_time(cfg.dt, saved.step)) || throw(
+        ArgumentError("$_CGK_CONTEXT checkpoint clock differs from the completed macro state"),
+    )
     _ch_keys(saved.runtime, _CGK_RUNTIME_KEYS)
     all(x -> x isa String && !isempty(x), values(saved.runtime)) ||
         throw(ArgumentError("$_CGK_CONTEXT runtime provenance must be strings"))
-    saved.report isa _CGKReport && saved.moments isa _CGKMoments &&
+    saved.report isa _CGKReport &&
+        saved.moments isa _CGKMoments &&
         all(isfinite, values(saved.moments)) &&
         all(x -> x isa _CGKQ, (saved.initial_energy, saved.evolution_work, saved.last_work)) &&
         saved.initial_energy >= 0 &&
@@ -55,15 +73,15 @@ function _cgk_host_validate(saved, st)
         iszero(saved.last_work) && iszero(saved.evolution_work) ||
             throw(ArgumentError("$_CGK_CONTEXT initial checkpoint cannot contain evolution work"))
     end
-    saved.species isa Vector && saved.previous isa Vector &&
+    saved.species isa Vector &&
+        saved.previous isa Vector &&
         length(saved.species) == length(saved.previous) == length(cfg.counts) ||
         throw(ArgumentError("$_CGK_CONTEXT checkpoint populations differ"))
     _ch_keys(saved.fields, (:rho, :phi))
     arrays = AbstractArray[]
     foreach(a -> _cgk_host_vector!(arrays, a, Float64, cfg.grid.size), saved.fields)
-    for (p, old, n, (q, m, _), num) in zip(
-        saved.species, saved.previous, cfg.counts, cfg.factors, cfg.inventory.number,
-    )
+    for (p, old, n, (q, m, _), num) in
+        zip(saved.species, saved.previous, cfg.counts, cfg.factors, cfg.inventory.number)
         _ch_keys(p, _CGK_SPECIES)
         _ch_keys(old, (:X, :vpar))
         p.q isa Float64 && p.m isa Float64 && isequal((p.q, p.m), (q, m)) ||
@@ -83,7 +101,8 @@ function _cgk_host_validate(saved, st)
     return nothing
 end
 
-_CH._validate_checkpoint_state(saved, st::_ResidentCUDASlabGyrokinetic) = _cgk_host_validate(saved, st)
+_CH._validate_checkpoint_state(saved, st::_ResidentCUDASlabGyrokinetic) =
+    _cgk_host_validate(saved, st)
 
 function _cgk_compare_vectors!(st, label, actual, expected)
     for (a, b) in zip(actual, expected)
@@ -95,7 +114,17 @@ end
 _cgk_compare_fields!(st, actual, expected) =
     _cgk_compare_vectors!(st, "gyrokinetic synchronized endpoint fields", actual, expected)
 
-function _cgk_replay!(st, current, previous, fields, step, report, moments, starting_energy, last_work)
+function _cgk_replay!(
+    st,
+    current,
+    previous,
+    fields,
+    step,
+    report,
+    moments,
+    starting_energy,
+    last_work,
+)
     if iszero(step)
         for (endpoint, opening) in zip(current, previous)
             _cgk_compare_vectors!(st, "gyrokinetic initial phase", endpoint, opening)
@@ -122,12 +151,28 @@ _cgk_host_motion(u) = (X = (Array(u[1]), Array(u[2]), Array(u[3])), vpar = Array
 
 function _cgk_snapshot(st)
     _cgk_replay!(
-        st, st.phase, st.previous, st.fields, st.step, st.report, st.moments, st.initial_energy, st.last_work,
+        st,
+        st.phase,
+        st.previous,
+        st.fields,
+        st.step,
+        st.report,
+        st.moments,
+        st.initial_energy,
+        st.last_work,
     )
     species = map(st.species, st.phase, collect(st.configuration.factors)) do p, u, (q, m, _)
-        return merge(_cgk_host_motion(u), (
-            mu = Array(p.mu), weight = Array(p.weight), id = Array(p.id), tag = Array(p.tag), q = q, m = m,
-        ))
+        return merge(
+            _cgk_host_motion(u),
+            (
+                mu = Array(p.mu),
+                weight = Array(p.weight),
+                id = Array(p.id),
+                tag = Array(p.tag),
+                q = q,
+                m = m,
+            ),
+        )
     end
     return (;
         integrator = :resident_cuda_slab_gyrokinetic_pic,
@@ -151,19 +196,31 @@ function _cgk_restore!(st, saved)
     _cgk_host_validate(saved, st)
     for (p, checkpoint) in zip(st.species, saved.species)
         admitted = (p.mu, p.weight, p.id, p.tag)
-        input = map(_ch_device_vector, (checkpoint.mu, checkpoint.weight, checkpoint.id, checkpoint.tag))
+        input = map(
+            _ch_device_vector,
+            (checkpoint.mu, checkpoint.weight, checkpoint.id, checkpoint.tag),
+        )
         _cgk_compare_vectors!(st, "gyrokinetic restored fixed marker metadata", admitted, input)
     end
     current = _CGKPhase[map(_ch_device_vector, (p.X..., p.vpar)) for p in saved.species]
     previous = _CGKPhase[map(_ch_device_vector, (p.X..., p.vpar)) for p in saved.previous]
     fields = (rho = _ch_device_vector(saved.fields.rho), phi = _ch_device_vector(saved.fields.phi))
     _cgk_replay!(
-        st, current, previous, fields, saved.step, saved.report, saved.moments, saved.initial_energy, saved.last_work,
+        st,
+        current,
+        previous,
+        fields,
+        saved.step,
+        saved.report,
+        saved.moments,
+        saved.initial_energy,
+        saved.last_work,
     )
     CUDA.synchronize(st.stream)
     st.phase, st.previous, st.fields = current, previous, fields
     st.time, st.step, st.report, st.moments = saved.time, saved.step, saved.report, saved.moments
-    st.initial_energy, st.evolution_work, st.last_work = saved.initial_energy, saved.evolution_work, saved.last_work
+    st.initial_energy, st.evolution_work, st.last_work =
+        saved.initial_energy, saved.evolution_work, saved.last_work
     return st
 end
 

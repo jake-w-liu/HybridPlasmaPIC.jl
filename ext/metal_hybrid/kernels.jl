@@ -223,7 +223,10 @@ end
     square = _MES._scalar_mul(ops, ratio, ratio)
     adjusted = fma(square, _MES._scalar_mul(ops, 2.0f0, relative), square)
     scaled = _MES._scalar_mul(ops, law.amplitude, adjusted)
-    return _mye_checked(ops, _mhy_scale_pressure(scaled, law.power_offset + Int32(2) * density_power))
+    return _mye_checked(
+        ops,
+        _mhy_scale_pressure(scaled, law.power_offset + Int32(2) * density_power),
+    )
 end
 
 function _mhy_pressure!(flag, count, pe, ninv, n, law, nfloor)

@@ -16,14 +16,18 @@ function _cyv_allocate_current(cfg)
 end
 
 _cyv_current_arrays(::Nothing) = ()
-_cyv_current_arrays(source::_CUDAVacuumCurrent) = (source.accepted..., source.candidate..., source.bins)
+_cyv_current_arrays(source::_CUDAVacuumCurrent) =
+    (source.accepted..., source.candidate..., source.bins)
 
 _cyv_current_storage(::Nothing, st) = nothing
 function _cyv_current_storage(source::_CUDAVacuumCurrent, st)
     cfg = st.configuration
     _cyv_current_config(cfg) === :resident_transverse_nodal_impulse_v1 && st.layer !== nothing ||
         throw(ArgumentError("$_CYV_CONTEXT prescribed current requires its active PEC layer"))
-    foreach(a -> _ch_leaf(a, _cyv_nodes(cfg), st.context, st.device), (source.accepted..., source.candidate...))
+    foreach(
+        a -> _ch_leaf(a, _cyv_nodes(cfg), st.context, st.device),
+        (source.accepted..., source.candidate...),
+    )
     _ch_leaf(source.bins, _CYV_CURRENT_RECEIPT_LENGTH, st.context, st.device)
     length(source.receipt) == _CYV_CURRENT_RECEIPT_LENGTH ||
         throw(DimensionMismatch("$_CYV_CONTEXT source work receipt dimensions differ"))
@@ -44,8 +48,11 @@ end
 
 function _cyv_validate_current(st, impulse)
     _ch_launch!(
-        st, "prescribed transverse current including PEC endpoints", _cyv_current_values!,
-        _cyv_nodes(st.configuration), impulse,
+        st,
+        "prescribed transverse current including PEC endpoints",
+        _cyv_current_values!,
+        _cyv_nodes(st.configuration),
+        impulse,
     )
     return nothing
 end
@@ -123,8 +130,14 @@ function _cyv_current_work!(st, impulse, before, after)
     bound = _cyv_bin_headroom(nodes, 4)
     fill!(source.bins, Int64(0))
     _ch_launch!(
-        st, "prescribed transverse current work", _cyv_current_work_tally!, nodes,
-        source.bins, impulse, before, after,
+        st,
+        "prescribed transverse current work",
+        _cyv_current_work_tally!,
+        nodes,
+        source.bins,
+        impulse,
+        before,
+        after,
     )
     copyto!(source.receipt, source.bins)
     positive = _cyv_decode_binary_sum(source.receipt, 1, bound)

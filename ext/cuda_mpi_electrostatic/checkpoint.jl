@@ -28,10 +28,12 @@ function _dcp_phase(st)
 end
 _dcp_owned(st) = (st.slab.lower, st.slab.upper)
 _dcp_uniform_schema(cfg) = (_dcp_shape(cfg) isa _CH.TSC ? 2 : 0) + (_dcp_is_arbitrary(cfg) ? 2 : 1)
-_dcp_layout_schema(cfg) = _dcp_uniform_schema(cfg) + _DCP_LAYOUT_SCHEMA_OFFSET +
-                          (_ces_bath(cfg) === nothing ? 0 : _DCP_BATH_SCHEMA_OFFSET) +
-                          (_ces_pair_supply(cfg) === nothing ? 0 : _DCP_PAIR_SCHEMA_OFFSET) +
-                          (_ces_photo_config(cfg) === nothing ? 0 : _DCP_PHOTO_SCHEMA_OFFSET)
+_dcp_layout_schema(cfg) =
+    _dcp_uniform_schema(cfg) +
+    _DCP_LAYOUT_SCHEMA_OFFSET +
+    (_ces_bath(cfg) === nothing ? 0 : _DCP_BATH_SCHEMA_OFFSET) +
+    (_ces_pair_supply(cfg) === nothing ? 0 : _DCP_PAIR_SCHEMA_OFFSET) +
+    (_ces_photo_config(cfg) === nothing ? 0 : _DCP_PHOTO_SCHEMA_OFFSET)
 
 _dcp_checkpoint_pair(phase) = get(phase, :photoionization, get(phase, :pair_supply, nothing))
 
@@ -286,8 +288,12 @@ function _dcp_restore!(st, state, phase, layout = st.layout; admitted_ids = fals
             _dcp_gpu(st, "saved optical shard replay") do
                 _dcp_photo_check_shard(records, photo, st.rank, st.size)
                 _ch_launch!(
-                    st, "native optical stock replay", _ces_photo_check_lifetimes!,
-                    length(records), st.photo_stock.lifetimes, _ch_device_vector(records),
+                    st,
+                    "native optical stock replay",
+                    _ces_photo_check_lifetimes!,
+                    length(records),
+                    st.photo_stock.lifetimes,
+                    _ch_device_vector(records),
                 )
             end
             _dcp_photo_issued(st, state.species, pair, records, phase.time)
@@ -314,7 +320,8 @@ function _dcp_restore!(st, state, phase, layout = st.layout; admitted_ids = fals
         )
         particles = _ch_restore_particles(state.species)
         _dcp_validate_particles(st, particles, slab)
-        bath_rows = bath === nothing ? nothing : _dcp_bath_bind(particles, st.bath_rows, _ces_bath(cfg))
+        bath_rows =
+            bath === nothing ? nothing : _dcp_bath_bind(particles, st.bath_rows, _ces_bath(cfg))
         pair_rows = if pair === nothing
             nothing
         else
@@ -323,10 +330,20 @@ function _dcp_restore!(st, state, phase, layout = st.layout; admitted_ids = fals
             elseif latest !== nothing
                 for (s, ps) in enumerate(particles)
                     _ch_launch!(
-                        st, "latest committed reaction product replay", _dcp_photo_birth_replay!,
-                        length(ps.id), _ch_binding(ps), _ch_device_vector(latest[s]),
-                        pair.initial_max_id, photo.capacity, s, _ces_photo_key(photo), only(cfg.L),
-                        photo.weight, photo.speeds, photo.tag,
+                        st,
+                        "latest committed reaction product replay",
+                        _dcp_photo_birth_replay!,
+                        length(ps.id),
+                        _ch_binding(ps),
+                        _ch_device_vector(latest[s]),
+                        pair.initial_max_id,
+                        photo.capacity,
+                        s,
+                        _ces_photo_key(photo),
+                        only(cfg.L),
+                        photo.weight,
+                        photo.speeds,
+                        photo.tag,
                     )
                 end
             end
@@ -355,7 +372,8 @@ function _dcp_restore!(st, state, phase, layout = st.layout; admitted_ids = fals
         end
         (fields, candidate, geometry, particles, binding, motion, recycled, bath_rows, pair_rows)
     end
-    fields, candidate, geometry, particles, binding, motion, recycled, bath_rows, pair_rows = prepared
+    fields, candidate, geometry, particles, binding, motion, recycled, bath_rows, pair_rows =
+        prepared
     return _dcp_commit!(
         st,
         particles,
@@ -510,14 +528,16 @@ function _CH.cuda_mpi_electrostatic_diagnostics(st::_ResidentCUDAMPIES)
             policy = _ces_pair_supply(st.configuration)
             result = merge(
                 result,
-                (pair_supply = merge(
-                    pair,
-                    (
-                        remaining = policy.capacity - pair.born,
-                        last_transfer = _ces_pair_transfer(policy, s.species, pair.last_born),
-                        total_transfer = _ces_pair_transfer(policy, s.species, pair.born),
+                (
+                    pair_supply = merge(
+                        pair,
+                        (
+                            remaining = policy.capacity - pair.born,
+                            last_transfer = _ces_pair_transfer(policy, s.species, pair.last_born),
+                            total_transfer = _ces_pair_transfer(policy, s.species, pair.born),
+                        ),
                     ),
-                ),),
+                ),
             )
         end
         _dcp_is_arbitrary(st.configuration) || return result

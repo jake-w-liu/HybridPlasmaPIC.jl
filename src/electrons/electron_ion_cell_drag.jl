@@ -308,7 +308,12 @@ function _electron_cell_heat_map(ps, moment, opening, closing, direction, heat)
     thermal >= 0 || throw(ArgumentError("cell drag found negative ion thermal energy"))
     if thermal > 0
         return _ElectronCellHeatMap(
-            opening, closing, direction, 0, zero(thermal), thermal / (thermal + heat),
+            opening,
+            closing,
+            direction,
+            0,
+            zero(thermal),
+            thermal / (thermal + heat),
         )
     end
     pivot = moment.heaviest
@@ -329,7 +334,11 @@ function _electron_cell_heated_velocity(::Type{T}, mapdata, p, c, old_value) whe
         (Int(p == mapdata.pivot) - mapdata.pivot_fraction) * mapdata.direction[c]
     end
     return _round_inverse_root_sum(
-        T, mapdata.closing[c], seed, mapdata.inverse_scale_squared, "cell ion velocity",
+        T,
+        mapdata.closing[c],
+        seed,
+        mapdata.inverse_scale_squared,
+        "cell ion velocity",
     )
 end
 
@@ -385,7 +394,12 @@ function _electron_cell_prepare(st::ElectronIonCellDrag{D,T}, species) where {D,
             ion_heat = iszero(fraction) ? z : fraction * local_heat[s]
             if heating_maps !== nothing && directions !== nothing && ion_heat > 0
                 heating_maps[s][cell] = _electron_cell_heat_map(
-                    species[s], moments[s][cell], old[s], means[s], directions[s], ion_heat,
+                    species[s],
+                    moments[s][cell],
+                    old[s],
+                    means[s],
+                    directions[s],
+                    ion_heat,
                 )
             elseif means[s] != old[s]
                 shifts[s][cell] = map(-, means[s], old[s])
@@ -445,7 +459,10 @@ function _electron_cell_prepare(st::ElectronIonCellDrag{D,T}, species) where {D,
     end
     electron_heat = (1 - fraction) * sum(heating; init = z)
     last = _ElectronCellDragLedger(
-        heating, momentum, kinetic_change + electron_heat, thermal_change - electron_heat,
+        heating,
+        momentum,
+        kinetic_change + electron_heat,
+        thermal_change - electron_heat,
     )
     return (; updates, velocities, last)
 end
@@ -491,11 +508,14 @@ function _electron_cell_report(st, ledger)
     )
     iszero(st.ion_heat_fraction) && return base
     fraction = _exact_rational(st.ion_heat_fraction)
-    return merge(base, (
-        ion_heating_by_species = map(x -> fraction * x, ledger.heating),
-        ion_heating = fraction * base.drift_heating,
-        electron_heating = (1 - fraction) * base.drift_heating,
-    ))
+    return merge(
+        base,
+        (
+            ion_heating_by_species = map(x -> fraction * x, ledger.heating),
+            ion_heating = fraction * base.drift_heating,
+            electron_heating = (1 - fraction) * base.drift_heating,
+        ),
+    )
 end
 
 """Return the completed source clock and exact last-step and cumulative drag budgets."""

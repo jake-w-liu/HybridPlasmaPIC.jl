@@ -62,17 +62,24 @@ function _ionizing_es_cell_maxwell_checkpoint_fields(bath::_IonizingESCellMaxwel
 end
 
 function _ionizing_es_replay_cell_maxwell_transport(
-    s, st::IonizingElectrostaticPIC{D,T}, bath, older, recent,
+    s,
+    st::IonizingElectrostaticPIC{D,T},
+    bath,
+    older,
+    recent,
 ) where {D,T}
     before = s.cell_bath_transport_opening
     s.cell_bath_transport === :ballistic_moments &&
-        before isa Vector{_IonizingESMaxwellDebit} && length(before) == length(bath.rows) &&
+        before isa Vector{_IonizingESMaxwellDebit} &&
+        length(before) == length(bath.rows) &&
         all(row -> all(q -> denominator(q) > 0, (row.mass, row.energy, row.momentum...)), before) ||
         throw(ArgumentError("invalid opening cell Maxwellian transport inventory or policy"))
     initial_total = _ionizing_es_cell_maxwell_total(bath.initial)
-    _ionizing_es_cell_maxwell_total(before) == _ionizing_es_maxwell_combine(-, initial_total, older.total) &&
-        (s.step > 1 || isequal(before, bath.initial)) ||
-        throw(ArgumentError("cell Maxwellian transport opening differs from the accepted inventory"))
+    _ionizing_es_cell_maxwell_total(before) ==
+    _ionizing_es_maxwell_combine(-, initial_total, older.total) &&
+        (s.step > 1 || isequal(before, bath.initial)) || throw(
+        ArgumentError("cell Maxwellian transport opening differs from the accepted inventory"),
+    )
     opening = [_ionizing_es_cell_maxwell_state(T, row) for row in before]
     translated = _ionizing_es_translate_cell_maxwell(st.inner.g, opening, s.inner.last_dt)
     z = _ionizing_es_maxwell_zero_debit()
@@ -85,26 +92,41 @@ function _ionizing_es_replay_cell_maxwell_transport(
 end
 
 function _ionizing_es_replay_cell_maxwell_bath(
-    s, st::IonizingElectrostaticPIC{D,T}, bath::_IonizingESCellMaxwellBath{T}, e, last_e,
+    s,
+    st::IonizingElectrostaticPIC{D,T},
+    bath::_IonizingESCellMaxwellBath{T},
+    e,
+    last_e,
 ) where {D,T}
     targets = s.birth_cell_targets
     targets isa Vector{_IonizingESCellMaxwellTarget{T}} && length(targets) == s.total.events ||
-        throw(ArgumentError("cell Maxwellian ionization target provenance differs from its birth count"))
+        throw(
+            ArgumentError(
+                "cell Maxwellian ionization target provenance differs from its birth count",
+            ),
+        )
     _ionizing_es_validate_sampled_bath_receipts(s, T)
     ncell = length(bath.rows)
     old_events = s.total.events - s.last.events
     start = s.initial_counts[1]
     older = _ionizing_es_cell_maxwell_debits(
-        bath.unit_mass, ncell, view(targets, 1:old_events), view(e.weight, start+1:start+old_events),
+        bath.unit_mass,
+        ncell,
+        view(targets, 1:old_events),
+        view(e.weight, start+1:start+old_events),
     )
     last_targets = view(targets, old_events+1:s.total.events)
     recent = _ionizing_es_cell_maxwell_debits(
-        bath.unit_mass, ncell, last_targets, view(e.weight, last_e),
+        bath.unit_mass,
+        ncell,
+        last_targets,
+        view(e.weight, last_e),
     )
     total = _ionizing_es_maxwell_combine(+, older.total, recent.total)
     recent.total.mass == bath.unit_mass * s.last.neutral &&
-        total.mass == bath.unit_mass * s.total.neutral ||
-        throw(ArgumentError("cell Maxwellian ionization debits differ from the saved neutral weights"))
+        total.mass == bath.unit_mass * s.total.neutral || throw(
+        ArgumentError("cell Maxwellian ionization debits differ from the saved neutral weights"),
+    )
     z = _ionizing_es_maxwell_zero_debit()
     opening, transport = if bath.transport === nothing
         states = [
@@ -134,16 +156,30 @@ function _ionizing_es_replay_cell_maxwell_bath(
             throw(ArgumentError("cell Maxwellian ionization donors differ from the batch replay"))
     else
         isempty(last_targets) && isempty(s.bath_witnesses) && s.bath_batch_rng_before === nothing ||
-            throw(ArgumentError("inactive cell Maxwellian ionization batch contains reaction operands"))
+            throw(
+                ArgumentError(
+                    "inactive cell Maxwellian ionization batch contains reaction operands",
+                ),
+            )
     end
     return _IonizingESCellMaxwellReplay{T}(
-        copy(targets), remaining, recent.by_cell, recent.total, total,
-        deepcopy(s.last_bath_work), deepcopy(s.bath_work), copy(s.bath_witnesses),
-        deepcopy(s.bath_batch_rng_before), transport,
+        copy(targets),
+        remaining,
+        recent.by_cell,
+        recent.total,
+        total,
+        deepcopy(s.last_bath_work),
+        deepcopy(s.bath_work),
+        copy(s.bath_witnesses),
+        deepcopy(s.bath_batch_rng_before),
+        transport,
     )
 end
 
-function _ionizing_es_restore_cell_maxwell!(bath::_IonizingESCellMaxwellBath{T}, phase::_IonizingESCellMaxwellReplay{T}) where {T}
+function _ionizing_es_restore_cell_maxwell!(
+    bath::_IonizingESCellMaxwellBath{T},
+    phase::_IonizingESCellMaxwellReplay{T},
+) where {T}
     bath.targets = phase.targets
     bath.remaining = phase.remaining
     bath.last_debit = phase.last_by_cell

@@ -127,7 +127,12 @@ function _validate_checkpoint_state(s, st::RadiatingEMPICStepper{D,T}) where {D,
         s.receiver isa _EMPICReceiver && isequal(s.receiver, st.receiver) ||
             throw(ArgumentError("radiating EMPIC receiver configuration differs"))
         _validate_empic_receiver(
-            st, s.receiver_history, s.ledger, inner.step, inner.last_dt, inner.last_sub_dt,
+            st,
+            s.receiver_history,
+            s.ledger,
+            inner.step,
+            inner.last_dt,
+            inner.last_sub_dt,
         )
     end
     length(inner.species) == length(st.identities) ||

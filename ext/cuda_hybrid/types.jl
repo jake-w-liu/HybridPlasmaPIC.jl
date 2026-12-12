@@ -19,7 +19,7 @@ const _CH_INTERVAL_POLICY = :variable_leapfrog_average_kick
 const _CH_QUADRATIC_PRESSURE_POLICY = :quadratic_scaled_ratio_residual_rne
 const _CH_DISSIPATION_POLICY = :full_even_current_laplacian_mixed_rk4
 const _CHDissipationRates =
-    @NamedTuple{axial_speed::Float64,axial_field::Float64,inverse_density::Float64}
+    @NamedTuple{axial_speed::Float64, axial_field::Float64, inverse_density::Float64}
 const _CH_INDEX_LIMIT = Int(typemax(Int32)) - 2
 
 struct _CUDAHybridFields
@@ -111,8 +111,14 @@ struct _CHThermalPhase
     conduction::_CHF
 end
 
-_cht_phase_arrays(f) =
-    (f.opening_B..., f.opening_pressure, f.frozen_density, f.frozen_velocity..., f.adiabatic, f.conduction)
+_cht_phase_arrays(f) = (
+    f.opening_B...,
+    f.opening_pressure,
+    f.frozen_density,
+    f.frozen_velocity...,
+    f.adiabatic,
+    f.conduction,
+)
 
 struct _CHThermalWork
     trial::_CHF
@@ -125,9 +131,16 @@ struct _CHThermalWork
     conduction::NTuple{4,_CHF}
 end
 
-_cht_work_arrays(w) =
-    (w.trial, w.temperature, w.conductivity, w.face_exchange, w.divu,
-     w.total..., w.adiabatic..., w.conduction...)
+_cht_work_arrays(w) = (
+    w.trial,
+    w.temperature,
+    w.conductivity,
+    w.face_exchange,
+    w.divu,
+    w.total...,
+    w.adiabatic...,
+    w.conduction...,
+)
 
 mutable struct _CHThermal
     accepted::_CHThermalPhase
@@ -137,8 +150,11 @@ mutable struct _CHThermal
 end
 
 _cht_arrays(::Nothing) = ()
-_cht_arrays(t::_CHThermal) =
-    (_cht_phase_arrays(t.accepted)..., _cht_phase_arrays(t.candidate)..., _cht_work_arrays(t.work)...)
+_cht_arrays(t::_CHThermal) = (
+    _cht_phase_arrays(t.accepted)...,
+    _cht_phase_arrays(t.candidate)...,
+    _cht_work_arrays(t.work)...,
+)
 
 _cht_live(closure) = closure isa _CH.FieldAlignedConductingElectrons{Float64}
 const _CH_THERMAL_POLICY = :ideal_d1_rk4_centered_face_tensor_v1
@@ -169,8 +185,11 @@ _chg_field_arrays(f) = (f.magnitude, f.parallel, f.stress..., f.divergence...)
 _chg_opening_arrays(f) = (f.B..., f.density, f.velocity...)
 _chg_arrays(::Nothing) = ()
 _chg_arrays(g::_CHCGL) = (
-    _chg_field_arrays(g.accepted)..., _chg_field_arrays(g.candidate)..., _chg_field_arrays(g.stage)...,
-    _chg_opening_arrays(g.previous)..., _chg_opening_arrays(g.pending)...,
+    _chg_field_arrays(g.accepted)...,
+    _chg_field_arrays(g.candidate)...,
+    _chg_field_arrays(g.stage)...,
+    _chg_opening_arrays(g.previous)...,
+    _chg_opening_arrays(g.pending)...,
 )
 
 _chg_active(closure) = closure isa _CH.CGLElectrons{Float64}
@@ -272,8 +291,8 @@ function _ch_configuration(g, model, h, NB, scalars, shape = _CH.CIC())
         arithmetic = :separate_rne_native_reject,
         boundary = :periodic_constant_Bx,
     )
-    return _ch_dissipative(model) ?
-           merge(baseline, (dissipation = _CH_DISSIPATION_POLICY,)) : baseline
+    return _ch_dissipative(model) ? merge(baseline, (dissipation = _CH_DISSIPATION_POLICY,)) :
+           baseline
 end
 
 _ch_particle_leaves(ps::_CHParticle) = (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)

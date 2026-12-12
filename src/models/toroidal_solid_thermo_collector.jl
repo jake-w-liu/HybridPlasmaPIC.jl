@@ -20,10 +20,12 @@ end
 function _tse_check_thermo_collector_heat(st, report, rounding, contacts, transfers)
     _tse_check_thermo_collector_facets(st, transfers)
     thermal_count = _tse_thermal_count(transfers)
-    thermal_count <= contacts || throw(ArgumentError("solid toroidal thermal count exceeds total contacts"))
+    thermal_count <= contacts ||
+        throw(ArgumentError("solid toroidal thermal count exceeds total contacts"))
     collection_rounding = rounding - _tse_thermal_rounding(transfers)
-    (thermal_count < contacts || iszero(collection_rounding)) ||
-        throw(ArgumentError("solid toroidal mixed wall reports collector rounding without collection"))
+    (thermal_count < contacts || iszero(collection_rounding)) || throw(
+        ArgumentError("solid toroidal mixed wall reports collector rounding without collection"),
+    )
     report === nothing && return nothing
 
     latest = report::_TSEThermoCollectorStepReport
@@ -37,8 +39,14 @@ function _tse_check_thermo_collector_heat(st, report, rounding, contacts, transf
         (captured_latest > 0 || iszero(latest.collection_rounding)) &&
         last_rounding == _tse_thermal_rounding(latest.restitution) + latest.collection_rounding ||
         throw(ArgumentError("solid toroidal latest thermal and collector exchanges do not close"))
-    (contacts - thermal_count > captured_latest || collection_rounding == latest.collection_rounding) ||
-        throw(ArgumentError("solid toroidal accumulated collector rounding differs from its sole collected step"))
+    (
+        contacts - thermal_count > captured_latest ||
+        collection_rounding == latest.collection_rounding
+    ) || throw(
+        ArgumentError(
+            "solid toroidal accumulated collector rounding differs from its sole collected step",
+        ),
+    )
 
     for (current, total, wall) in zip(latest.restitution, transfers, st._walls)
         current.contacts <= total.contacts ||
@@ -49,7 +57,15 @@ function _tse_check_thermo_collector_heat(st, report, rounding, contacts, transf
 end
 
 function _tse_mixed_thermal_lineage!(
-    counts, torque, st, report, seed, population, slot, ell, sample,
+    counts,
+    torque,
+    st,
+    report,
+    seed,
+    population,
+    slot,
+    ell,
+    sample,
 )
     ordinal, elapsed = 0, zero(_CompositeQ)
     marker = (population, slot)
@@ -58,23 +74,46 @@ function _tse_mixed_thermal_lineage!(
         event = events[sample]
         hit = event.address
         addressed = (hit.population, hit.slot)
-        isless(addressed, marker) &&
-            throw(ArgumentError("solid toroidal diffuse contact has no opening marker or is out of order"))
+        isless(addressed, marker) && throw(
+            ArgumentError(
+                "solid toroidal diffuse contact has no opening marker or is out of order",
+            ),
+        )
         addressed == marker || break
-        event.id == seed.id[slot] && event.tag == seed.tag[slot] &&
-            1 <= hit.facet <= length(st._walls) && !st._absorbing_facets[hit.facet] &&
-            hit.ordinal == ordinal + 1 && hit.ordinal <= st.max_wall_contacts &&
-            all(_sce_q_finite, (hit.elapsed, hit.time_width, event.meridian..., event.incoming_ell, event.outgoing_ell)) &&
+        event.id == seed.id[slot] &&
+            event.tag == seed.tag[slot] &&
+            1 <= hit.facet <= length(st._walls) &&
+            !st._absorbing_facets[hit.facet] &&
+            hit.ordinal == ordinal + 1 &&
+            hit.ordinal <= st.max_wall_contacts &&
+            all(
+                _sce_q_finite,
+                (
+                    hit.elapsed,
+                    hit.time_width,
+                    event.meridian...,
+                    event.incoming_ell,
+                    event.outgoing_ell,
+                ),
+            ) &&
             0 <= hit.time_width <= report.specular.max_time_width &&
             0 <= hit.elapsed <= hit.elapsed + hit.time_width <= report.duration &&
             (iszero(ordinal) || elapsed < hit.elapsed) &&
-            all(isfinite, hit.sample) && hit.sample[1] > 0 && event.incoming_ell == ell ||
-            throw(ArgumentError("solid toroidal diffuse contact has an invalid address, sample or incident phase"))
+            all(isfinite, hit.sample) &&
+            hit.sample[1] > 0 &&
+            event.incoming_ell == ell || throw(
+            ArgumentError(
+                "solid toroidal diffuse contact has an invalid address, sample or incident phase",
+            ),
+        )
         _tse_certify_anchor(st.mesh, st._walls, hit.facet, event.meridian)
         R = _exact_rational(st.mesh.R0) + event.meridian[1]
         next_ell = R * _exact_rational(hit.sample[3])
-        event.outgoing_ell == next_ell ||
-            throw(ArgumentError("solid toroidal diffuse release angular momentum differs from its sampled velocity"))
+        event.outgoing_ell == next_ell || throw(
+            ArgumentError(
+                "solid toroidal diffuse release angular momentum differs from its sampled velocity",
+            ),
+        )
         _, mass = _tse_absorbed_source(st, population, slot)
         torque[hit.facet] += mass * (ell - next_ell)
         counts[hit.facet] += 1

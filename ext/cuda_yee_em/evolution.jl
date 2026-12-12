@@ -211,7 +211,8 @@ function _CH.cuda_yee_em_stepper(
     relativistic::Bool = false,
     current_correction = :none,
 )
-    current_correction === :none || current_correction === :longitudinal ||
+    current_correction === :none ||
+        current_correction === :longitudinal ||
         throw(ArgumentError("CUDA Yee EM current_correction must be :none or :longitudinal"))
     shape isa Union{_CH.CIC,_CH.TSC,_CH.PCS} ||
         throw(ArgumentError("CUDA Yee EM requires CIC(), TSC() or PCS() particle shape"))
@@ -227,8 +228,11 @@ function _CH.cuda_yee_em_stepper(
     magnetic, electric = _cye_coefficients(fine, speed, dx)
     if subcycles > 1
         Q = _CH._exact_rational
-        2 * Q(magnetic) * Q(electric) < 1 ||
-            throw(ArgumentError("CUDA Yee EM represented fine coefficients exceed the strict Yee stability bound"))
+        2 * Q(magnetic) * Q(electric) < 1 || throw(
+            ArgumentError(
+                "CUDA Yee EM represented fine coefficients exceed the strict Yee stability bound",
+            ),
+        )
     end
     background = _cye_signed(background_charge, "background charge")
     mean = _cye_signed(mean_electric_x, "initial mean Ex")
@@ -261,16 +265,33 @@ function _CH.cuda_yee_em_stepper(
             for a in _cye_arrays(fields)
                 fill!(a, 0.0)
             end
-            cfg = _cye_configuration(g, h, speed, background, mean, factors, magnetic, electric, shape)
+            cfg = _cye_configuration(
+                g,
+                h,
+                speed,
+                background,
+                mean,
+                factors,
+                magnetic,
+                electric,
+                shape,
+            )
             subcycles == 1 || (cfg = merge(cfg, (subcycles = subcycles, fine_dt = fine)))
             rel === nothing || (cfg = merge(cfg, (relativistic_mover = rel,)))
             if current_correction === :longitudinal
-                cfg = merge(cfg, (
-                    current_correction = :longitudinal,
-                    correction_rtol = sqrt(eps(Float64)),
-                ))
+                cfg = merge(
+                    cfg,
+                    (current_correction = :longitudinal, correction_rtol = sqrt(eps(Float64))),
+                )
             end
-            cycles = _yee_cycle_banks(count, subcycles, counts, _cye_fields, _ch_vector3, _cye_position_velocity)
+            cycles = _yee_cycle_banks(
+                count,
+                subcycles,
+                counts,
+                _cye_fields,
+                _ch_vector3,
+                _cye_position_velocity,
+            )
             st = _ResidentCUDAYeeEM(
                 g,
                 h,
@@ -453,8 +474,15 @@ function _cye_particle_values(st, species)
     _cye_rel_policy(st.configuration) === nothing && return _ces_particle_values(st, species)
     for ps in species
         _ch_launch!(
-            st, "Yee EM relativistic particle values", _cye_rel_particle_values!,
-            length(ps.weight), only(ps.x), ps.v, ps.weight, only(st.g.L), st.c,
+            st,
+            "Yee EM relativistic particle values",
+            _cye_rel_particle_values!,
+            length(ps.weight),
+            only(ps.x),
+            ps.v,
+            ps.weight,
+            only(st.g.L),
+            st.c,
         )
     end
     return nothing
@@ -540,8 +568,19 @@ function _cye_kick!(st, motion, input, x, fields, population, h)
     if rel !== nothing
         (; electric, magnetic) = rel.kicks[population]
         _ch_launch!(
-            st, "Yee EM relativistic proper-velocity Boris half kick", _cye_rel_boris!, count,
-            motion.v, input, motion.Ep, motion.Bp, electric, magnetic, st.c, rel.light, rel.power,
+            st,
+            "Yee EM relativistic proper-velocity Boris half kick",
+            _cye_rel_boris!,
+            count,
+            motion.v,
+            input,
+            motion.Ep,
+            motion.Bp,
+            electric,
+            magnetic,
+            st.c,
+            rel.light,
+            rel.power,
         )
         return nothing
     end
@@ -602,8 +641,21 @@ function _cye_substep!(st, species, input, motion, old, next, impulse, h, stage)
     for (i, (ps, (x, v), w)) in enumerate(zip(species, input, motion))
         _cye_kick!(st, w, v, x, old, i, h)
         _ch_launch!(
-            st, "Yee EM drift and trajectory impulse", _cye_drift_current!, length(x),
-            w.x, impulse, x, w.v, ps.weight, ps.q, h, L, dx, n, st.shape,
+            st,
+            "Yee EM drift and trajectory impulse",
+            _cye_drift_current!,
+            length(x),
+            w.x,
+            impulse,
+            x,
+            w.v,
+            ps.weight,
+            ps.q,
+            h,
+            L,
+            dx,
+            n,
+            st.shape,
         )
     end
     _cye_deposit_charge!(st, next.rho, (w.x for w in motion), species)
@@ -637,9 +689,8 @@ function _cye_subcycle_proposal(st, species, input, impulse)
     cfg, cycles = st.configuration, st.cycles
     bank = cycles.candidate
     odd = st.motion
-    even = [
-        _CUDAYeeEMMotion(x, v, w.Ep, w.Bp, w.scales) for ((x, v), w) in zip(cycles.alternate, odd)
-    ]
+    even =
+        [_CUDAYeeEMMotion(x, v, w.Ep, w.Bp, w.scales) for ((x, v), w) in zip(cycles.alternate, odd)]
     preceding = st.fields
     for k = 1:cfg.subcycles
         motion = isodd(k) ? odd : even
@@ -650,15 +701,20 @@ function _cye_subcycle_proposal(st, species, input, impulse)
             foreach(copyto!, impulse, fine_impulse)
         else
             _ch_launch!(
-                st, "Yee EM macro current impulse", _cye_accumulate_impulse!, only(st.g.n),
-                impulse, fine_impulse,
+                st,
+                "Yee EM macro current impulse",
+                _cye_accumulate_impulse!,
+                only(st.g.n),
+                impulse,
+                fine_impulse,
             )
         end
         preceding = next
         input = ((w.x, w.v) for w in motion)
     end
     final, spare = isodd(cfg.subcycles) ? (odd, even) : (even, odd)
-    accepted = (accepted = bank, candidate = cycles.accepted, alternate = [(w.x, w.v) for w in spare])
+    accepted =
+        (accepted = bank, candidate = cycles.accepted, alternate = [(w.x, w.v) for w in spare])
     return final, accepted
 end
 
@@ -698,8 +754,9 @@ function _CH.init!(st::_ResidentCUDAYeeEM, species::AbstractVector = st.species)
             previous_velocity = map(_ch_vector3, counts)
             motion = map(_cye_motion, counts)
             opening_position = _cye_opening_position(st.configuration, counts)
-            cycles = st.cycles === nothing ? nothing :
-                     merge(st.cycles, (alternate = map(_cye_position_velocity, counts),))
+            cycles =
+                st.cycles === nothing ? nothing :
+                merge(st.cycles, (alternate = map(_cye_position_velocity, counts),))
             arrays = Any[_cye_owned(st)..., _cye_arrays(previous)...]
             for (v, w) in zip(previous_velocity, motion)
                 append!(arrays, v)

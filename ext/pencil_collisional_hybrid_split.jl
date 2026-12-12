@@ -40,12 +40,24 @@ function _pencil_chy_half!(st, particles, duration, lag, step, family, context)
     end
 end
 
-function _pencil_hybrid_opening_particles!(st::DistributedCollisionalHybrid, staged, h, step, context)
+function _pencil_hybrid_opening_particles!(
+    st::DistributedCollisionalHybrid,
+    staged,
+    h,
+    step,
+    context,
+)
     _pencil_chy_synchronized(st) || return nothing
     inner = st.inner
     previous = inner.last_dt[]
     work, changed = _pencil_chy_half!(
-        st, staged, h / 2, previous / 2, step, _PENCIL_CHY_STAGES.opening, context,
+        st,
+        staged,
+        h / 2,
+        previous / 2,
+        step,
+        _PENCIL_CHY_STAGES.opening,
+        context,
     )
     # All ranks must enter the moment, FFT and predictor collectives together,
     # including owners with no changed ions or no markers at all.
@@ -57,7 +69,13 @@ end
 
 # Combine the two small receipts in one reduction. No public source history
 # changes before pressure, antenna, migration and publication checks succeed.
-function _pencil_hybrid_source_work(st::DistributedCollisionalHybrid, opening, closing, step, context)
+function _pencil_hybrid_source_work(
+    st::DistributedCollisionalHybrid,
+    opening,
+    closing,
+    step,
+    context,
+)
     _pencil_chy_synchronized(st) || return nothing
     comm = st.g.fft.comm
     zero_work = HybridPlasmaPIC._zero_collisional_hybrid_work()
@@ -98,13 +116,17 @@ function _pencil_chy_work_report(st)
     ))
 end
 
-function HybridPlasmaPIC.collisional_hybrid_collision_work(st::DistributedCollisionalHybrid, species)
+function HybridPlasmaPIC.collisional_hybrid_collision_work(
+    st::DistributedCollisionalHybrid,
+    species,
+)
     context = "Distributed collisional hybrid work"
     return _pencil_collision_operation(st, context) do
         _pencil_chy_agreement(st, species, context)
         HybridPlasmaPIC._mpi_collective_stage(st.g.fft.comm, context, "split work report") do
-            _pencil_chy_synchronized(st) ||
-                throw(ArgumentError("collisional hybrid work requires split=:coulomb_field_coulomb"))
+            _pencil_chy_synchronized(st) || throw(
+                ArgumentError("collisional hybrid work requires split=:coulomb_field_coulomb"),
+            )
             _pencil_chy_work_report(st)
         end
     end

@@ -56,7 +56,12 @@ function _pyee_tensor_stencil!(nodes, edges, x, h, n, period, cloud)
     return nothing
 end
 
-function _pyee_each_tensor_node(f, tensor::_CompatibleYeeTensorWork{D}, g::YeeGrid{D}, position) where {D}
+function _pyee_each_tensor_node(
+    f,
+    tensor::_CompatibleYeeTensorWork{D},
+    g::YeeGrid{D},
+    position,
+) where {D}
     h, periods, cloud, nodes = tensor.spacing, tensor.periods, tensor.cloud, tensor.nodes
     for d = 1:D
         _pyee_tensor_stencil!(nodes[d], nothing, position[d], h[d], g.n[d], periods[d], cloud[d])
@@ -88,7 +93,10 @@ function _pyee_tensor_charge!(
 end
 
 function _pyee_orbit_charge!(
-    out::Array{_PyeeRational,D}, species, positions::NTuple{D,Vector{_PyeeRational}}, st,
+    out::Array{_PyeeRational,D},
+    species,
+    positions::NTuple{D,Vector{_PyeeRational}},
+    st,
 ) where {D}
     Q = _exact_rational
     tensor = st.work.tensor::_CompatibleYeeTensorWork{D}
@@ -190,7 +198,15 @@ end
 
 @inline _pyee_tensor_continuity!(w, g, ::Nothing, c, i, coefficient, contribution) = nothing
 
-@inline function _pyee_tensor_continuity!(w, g::YeeGrid{D}, path_bound::NTuple{D,_PyeeRational}, c, i, coefficient, contribution) where {D}
+@inline function _pyee_tensor_continuity!(
+    w,
+    g::YeeGrid{D},
+    path_bound::NTuple{D,_PyeeRational},
+    c,
+    i,
+    coefficient,
+    contribution,
+) where {D}
     c <= D && !iszero(path_bound[c]) || return nothing
     # The three-moving-axis rule has signed weights.
     bound = path_bound[c] * abs(coefficient)
@@ -202,7 +218,15 @@ end
     return nothing
 end
 
-@inline function _pyee_tensor_continuity!(w, g, leg::_PyeeTensorLegBalance{D}, c, i, coefficient, contribution) where {D}
+@inline function _pyee_tensor_continuity!(
+    w,
+    g,
+    leg::_PyeeTensorLegBalance{D},
+    c,
+    i,
+    coefficient,
+    contribution,
+) where {D}
     c <= D && !iszero(contribution) || return nothing
     transfer = leg.face_scale[c] * contribution
     indices = _yee_difference_indices(i, c, g, true)
@@ -214,13 +238,29 @@ end
 end
 
 function _pyee_couple_tensor_segment!(
-    w, g::YeeGrid{D}, tensor::_CompatibleYeeTensorWork{D}, limit, row, x, travel, flux, continuity,
+    w,
+    g::YeeGrid{D},
+    tensor::_CompatibleYeeTensorWork{D},
+    limit,
+    row,
+    x,
+    travel,
+    flux,
+    continuity,
 ) where {D}
     h, periods, cloud = tensor.spacing, tensor.periods, tensor.cloud
     nodes, edges = tensor.nodes, tensor.edges
     _pyee_tensor_samples(tensor, x, travel, limit) do position, weight
         for d = 1:D
-            _pyee_tensor_stencil!(nodes[d], edges[d], position[d], h[d], g.n[d], periods[d], cloud[d])
+            _pyee_tensor_stencil!(
+                nodes[d],
+                edges[d],
+                position[d],
+                h[d],
+                g.n[d],
+                periods[d],
+                cloud[d],
+            )
         end
         for c = 1:3
             electric = ntuple(d -> _yee_node(true, c, d) ? nodes[d] : edges[d], Val(D))
@@ -283,7 +323,10 @@ function _pyee_couple_tensor_orbits!(st, orbit::_PyeeTensorOrbitWork{D}) where {
     # A leg contributes its current averaged over the macro interval. The
     # macro duration and face area recover its integrated incidence.
     leg = _PyeeTensorLegBalance(orbit.balance, map(h -> w.tau * volume / h, tensor.spacing))
-    foreach(a -> fill!(a, zero(_PyeeRational)), (w.exact_current..., w.Ep..., w.Bp..., w.kinematic_bound))
+    foreach(
+        a -> fill!(a, zero(_PyeeRational)),
+        (w.exact_current..., w.Ep..., w.Bp..., w.kinematic_bound),
+    )
     particle_base = slot_base = 0
     for (s, old) in enumerate(w.old_species)
         n, count = nparticles(old), counts[s]
@@ -311,9 +354,22 @@ function _pyee_couple_tensor_orbits!(st, orbit::_PyeeTensorOrbitWork{D}) where {
                         _pyee_orbit_balance!(leg.rows, i, charge * coefficient)
                     end
                 end
-                _pyee_couple_tensor_segment!(w, g, tensor, limit, row, x, travel, flux, moving_charge ? leg : nothing)
-                !moving_charge || all(iszero, values(leg.rows)) ||
-                    error("compatible Yee tensor particle subinterval violates exact cloud continuity")
+                _pyee_couple_tensor_segment!(
+                    w,
+                    g,
+                    tensor,
+                    limit,
+                    row,
+                    x,
+                    travel,
+                    flux,
+                    moving_charge ? leg : nothing,
+                )
+                !moving_charge ||
+                    all(iszero, values(leg.rows)) ||
+                    error(
+                        "compatible Yee tensor particle subinterval violates exact cloud continuity",
+                    )
             end
             slot_base += n
         end

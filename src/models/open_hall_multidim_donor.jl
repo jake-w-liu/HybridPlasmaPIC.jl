@@ -27,9 +27,14 @@ end
 
 function _open_hall_donor_work_valid(work)
     work isa _OpenHallDonorWork &&
-        all(name -> isfinite(getfield(work, name)), (:electron, :magnetic, :ion, :gradient_rounding)) &&
-        all(isfinite, work.inlet) && iszero(work.electron + work.magnetic + work.ion) ||
-        throw(ArgumentError("open Hall donor electron, magnetic and ion gradient work must balance"))
+        all(
+            name -> isfinite(getfield(work, name)),
+            (:electron, :magnetic, :ion, :gradient_rounding),
+        ) &&
+        all(isfinite, work.inlet) &&
+        iszero(work.electron + work.magnetic + work.ion) || throw(
+        ArgumentError("open Hall donor electron, magnetic and ion gradient work must balance"),
+    )
     return nothing
 end
 
@@ -152,7 +157,7 @@ end
 
 function _open_hall_multidim_bath_step(bath, duration)
     bath === nothing && return nothing
-    for side in 1:2
+    for side = 1:2
         face = bath.faces[side]
         face === nothing && continue
         drain = duration * face.reservoir_loss
@@ -162,7 +167,12 @@ function _open_hall_multidim_bath_step(bath, duration)
 end
 
 function _open_hall_donor_exchange_bath!(
-    candidate, energy, bath_energy, step::_OpenHallMultidimBathStep, entropy, divisor,
+    candidate,
+    energy,
+    bath_energy,
+    step::_OpenHallMultidimBathStep,
+    entropy,
+    divisor,
 )
     z = zero(_OpenHallQ)
     exchanges = ntuple(Val(2)) do side
@@ -185,7 +195,8 @@ function _open_hall_donor_exchange_bath!(
         return (inward = inward, outward = outward, energy = closing)
     end
     receipt = _OpenHallPlanarBathLedger(
-        map(face -> face.inward, exchanges), map(face -> face.outward, exchanges),
+        map(face -> face.inward, exchanges),
+        map(face -> face.outward, exchanges),
     )
     return receipt, map(face -> face.energy, exchanges)
 end
@@ -206,7 +217,12 @@ function _open_hall_multidim_diffuse!(candidate, energy, diffusion, duration, ::
     temperature = map(*, energy, diffusion.inverse_capacity)
     if diffusion.tensor_cap !== nothing
         return _open_hall_multidim_capped_tensor_diffuse!(
-            candidate, energy, temperature, diffusion, duration, T,
+            candidate,
+            energy,
+            temperature,
+            diffusion,
+            duration,
+            T,
         )
     end
     transfers = Vector{_OpenHallQ}(undef, length(diffusion.faces))
@@ -237,8 +253,19 @@ function _open_hall_multidim_diffuse!(candidate, energy, diffusion, duration, ::
 end
 
 function _open_hall_multidim_pressure_leg(
-    st, pressure, ui, gradient, graph, half, gamma, inflow, diffusion, bath_energy, bath_step,
-    entropy, divisor,
+    st,
+    pressure,
+    ui,
+    gradient,
+    graph,
+    half,
+    gamma,
+    inflow,
+    diffusion,
+    bath_energy,
+    bath_step,
+    entropy,
+    divisor,
 )
     Q = _exact_rational
     hall = st.work.hall
@@ -248,21 +275,35 @@ function _open_hall_multidim_pressure_leg(
     for i in eachindex(graph.volume)
         heat_loss = diffusion === nothing ? z : diffusion.row_loss[i]
         bath_loss = bath_step === nothing ? z : bath_step.geometry.row_loss[i]
-        drain = half * (
-            geometry.outgoing[i] + gamma * max(geometry.net_flow[i], z) + heat_loss + bath_loss
-        )
+        drain =
+            half *
+            (geometry.outgoing[i] + gamma * max(geometry.net_flow[i], z) + heat_loss + bath_loss)
         drain <= graph.volume[i] || throw(_OpenHallRetry(:donor_transport_bound, i))
     end
     energy = map((p, volume) -> Q(p) * volume / gamma, pressure, graph.volume)
     euler = _open_hall_pressure_transport_euler(
-        energy, geometry, gamma, inflow, half, nothing, bath_energy, bath_step, nothing,
-        eltype(pressure), diffusion, entropy, divisor,
+        energy,
+        geometry,
+        gamma,
+        inflow,
+        half,
+        nothing,
+        bath_energy,
+        bath_step,
+        nothing,
+        eltype(pressure),
+        diffusion,
+        entropy,
+        divisor,
     )
     work = _open_hall_donor_leg_work(st, ui, gradient, graph, euler, half)
     return (
-        energy = euler.energy, work = work,
-        enthalpy = euler.outward_enthalpy, transfers = euler.transfers,
-        bath = euler.bath_heat, bath_energy = euler.bath_energy,
+        energy = euler.energy,
+        work = work,
+        enthalpy = euler.outward_enthalpy,
+        transfers = euler.transfers,
+        bath = euler.bath_heat,
+        bath_energy = euler.bath_energy,
     )
 end
 
@@ -283,7 +324,8 @@ function _open_hall_multidim_field_blend!(out, initial, stage, rate, half)
     Q = _exact_rational
     T = eltype(out[1])
     for d = 1:3, i in eachindex(out[d])
-        represented = _from_exact(T, (2 * Q(initial[d][i]) + Q(stage[d][i]) + half * Q(rate[d][i])) / 3)
+        represented =
+            _from_exact(T, (2 * Q(initial[d][i]) + Q(stage[d][i]) + half * Q(rate[d][i])) / 3)
         isfinite(represented) || throw(_OpenHallRetry(:affine_range, (component = d, index = i)))
         out[d][i] = represented
     end
@@ -291,7 +333,17 @@ function _open_hall_multidim_field_blend!(out, initial, stage, rate, half)
 end
 
 function _open_hall_multidim_ssp!(
-    st, out, input, h, n, ui, pressure_out, pressure_in, source_start, bath_opening, donor_geometry,
+    st,
+    out,
+    input,
+    h,
+    n,
+    ui,
+    pressure_out,
+    pressure_in,
+    source_start,
+    bath_opening,
+    donor_geometry,
     entropy = nothing,
 )
     w, op, thermal = st.work, st.op, st.thermal
@@ -311,8 +363,19 @@ function _open_hall_multidim_ssp!(
         power = _open_hall_rate!(st, rate, B, n, ui, pressure, nothing, nothing, nothing, gradient)
         stage_diffusion = _open_hall_multidim_stage_diffusion(diffusion, pressure, B)
         euler = _open_hall_multidim_pressure_leg(
-            st, pressure, ui, gradient, graph, half, gamma, inflow, stage_diffusion,
-            bath_energy, bath_step, entropy, k == 4 ? 1 : 3,
+            st,
+            pressure,
+            ui,
+            gradient,
+            graph,
+            half,
+            gamma,
+            inflow,
+            stage_diffusion,
+            bath_energy,
+            bath_step,
+            entropy,
+            k == 4 ? 1 : 3,
         )
         if k == 3
             _open_hall_multidim_field_blend!(w.raw, input, B, rate, half)
@@ -326,19 +389,24 @@ function _open_hall_multidim_ssp!(
         p_out = k == 4 ? pressure_out : thermal.stage
         _open_hall_multidim_pressure_store!(p_out, euler, pressure_in, graph.volume, gamma, k == 3)
         return (
-            power = power, work = euler.work, enthalpy = euler.enthalpy,
-            transfers = euler.transfers, projection = projection,
-            bath = euler.bath, bath_energy = euler.bath_energy,
+            power = power,
+            work = euler.work,
+            enthalpy = euler.enthalpy,
+            transfers = euler.transfers,
+            projection = projection,
+            bath = euler.bath,
+            bath_energy = euler.bath_energy,
         )
     end
     a = leg(1, bath_opening)
     b = leg(2, a.bath_energy)
     c = leg(3, b.bath_energy)
     d = leg(4, _open_hall_donor_bath_blend(bath_opening, c.bath_energy))
-    integral(name) = half * (
-        (getfield(a.power, name) + getfield(b.power, name) + getfield(c.power, name)) / 3 +
-        getfield(d.power, name)
-    )
+    integral(name) =
+        half * (
+            (getfield(a.power, name) + getfield(b.power, name) + getfield(c.power, name)) / 3 +
+            getfield(d.power, name)
+        )
     magnetic_change = _open_hall_magnetic(out, op) - _open_hall_magnetic(input, op)
     field = _OpenHallFieldLedger(
         magnetic_change,
@@ -356,10 +424,13 @@ function _open_hall_multidim_ssp!(
     _open_hall_field_ledger_valid(field)
     pressure_work = _open_hall_donor_work_integral(a.work, b.work, c.work, d.work)
     _open_hall_donor_work_valid(pressure_work)
-    enthalpy = map((j, k, l, m) -> (j + k + l) / 3 + m, a.enthalpy, b.enthalpy, c.enthalpy, d.enthalpy)
+    enthalpy =
+        map((j, k, l, m) -> (j + k + l) / 3 + m, a.enthalpy, b.enthalpy, c.enthalpy, d.enthalpy)
     ideal_work = pressure_work.electron + sum(pressure_work.inlet)
     bath = _open_hall_multidim_bath_integral(bath_opening, a, b, c, d)
-    change = _open_hall_electron_internal(st, pressure_out) - _open_hall_electron_internal(st, pressure_in)
+    change =
+        _open_hall_electron_internal(st, pressure_out) -
+        _open_hall_electron_internal(st, pressure_in)
     thermal_ledger = _OpenHallThermalLedger(
         change,
         ideal_work - pressure_work.gradient_rounding,
@@ -372,7 +443,10 @@ function _open_hall_multidim_ssp!(
         nothing
     else
         forward, backward = _open_hall_planar_directional_heat(
-            a.transfers, b.transfers, c.transfers, d.transfers,
+            a.transfers,
+            b.transfers,
+            c.transfers,
+            d.transfers,
         )
         _OpenHallPlanarHeatLedger(forward, backward)
     end
@@ -413,7 +487,15 @@ function _open_hall_validate_donor_witness(st::OpenHallHybrid{D,T}, witness, ste
 end
 
 function _open_hall_replay_multidim_pressure(
-    st, witness, closing, h, report, history, conduction_history, bath_history, entropy = nothing,
+    st,
+    witness,
+    closing,
+    h,
+    report,
+    history,
+    conduction_history,
+    bath_history,
+    entropy = nothing,
 )
     witness === nothing && return nothing
     w, thermal = st.work, st.thermal
@@ -430,7 +512,8 @@ function _open_hall_replay_multidim_pressure(
     bath_receipt = bath === nothing ? nothing : _open_hall_empty_bath(bath)
     _open_hall_direct_state(st, witness.opening_magnetic)
     opening_energy = _open_hall_electron_internal(st, input)
-    stored_energy = history.initial_energy + history.cumulative.delta_energy - history.last.delta_energy
+    stored_energy =
+        history.initial_energy + history.cumulative.delta_energy - history.last.delta_energy
     opening_energy == stored_energy ||
         throw(ArgumentError("open Hall opening donor energy differs from its thermal history"))
     for d = 1:3
@@ -438,28 +521,62 @@ function _open_hall_replay_multidim_pressure(
     end
     copyto!(thermal.base, input)
     delta, half = _open_hall_pair_duration(h, report.level)
-    field, heat, work = _OpenHallFieldLedger(), _OpenHallThermalLedger(), _open_hall_donor_work_zero()
+    field, heat, work =
+        _OpenHallFieldLedger(), _OpenHallThermalLedger(), _open_hall_donor_work_zero()
     error = tolerance = pressure_error = pressure_tolerance = zero(_OpenHallQ)
     metrics = (
-        w.rhs_evaluations, w.field_projections, w.rate_projections,
-        w.worst_constraint, w.worst_equation, w.worst_work,
+        w.rhs_evaluations,
+        w.field_projections,
+        w.rate_projections,
+        w.worst_constraint,
+        w.worst_equation,
+        w.worst_work,
     )
     # Scratch counters are diagnostic for a prospective step. Replay does not
     # advance them or reinterpret work from rejected controller levels.
     w.rhs_evaluations = w.field_projections = w.rate_projections = 0
     try
-        for _ in 1:report.segments
+        for _ = 1:report.segments
             coarse = _open_hall_multidim_ssp!(
-                st, w.coarse, w.base, delta, density, velocity,
-                thermal.coarse, thermal.base, nothing, bath_energy, geometry,
+                st,
+                w.coarse,
+                w.base,
+                delta,
+                density,
+                velocity,
+                thermal.coarse,
+                thermal.base,
+                nothing,
+                bath_energy,
+                geometry,
             )
             first = _open_hall_multidim_ssp!(
-                st, w.half, w.base, half, density, velocity,
-                thermal.half, thermal.base, nothing, bath_energy, geometry, entropy,
+                st,
+                w.half,
+                w.base,
+                half,
+                density,
+                velocity,
+                thermal.half,
+                thermal.base,
+                nothing,
+                bath_energy,
+                geometry,
+                entropy,
             )
             fine = _open_hall_multidim_ssp!(
-                st, w.fine, w.half, half, density, velocity,
-                thermal.fine, thermal.half, nothing, first.bath_energy, geometry, entropy,
+                st,
+                w.fine,
+                w.half,
+                half,
+                density,
+                velocity,
+                thermal.fine,
+                thermal.half,
+                nothing,
+                first.bath_energy,
+                geometry,
+                entropy,
             )
             difference, limit = _open_hall_field_gate(st, w.base, w.coarse, w.fine)
             discrepancy, pressure_limit =
@@ -472,18 +589,26 @@ function _open_hall_replay_multidim_pressure(
             field = _open_hall_field_add(field, _open_hall_field_add(first.field, fine.field))
             heat = _open_hall_thermal_add(heat, _open_hall_thermal_add(first.thermal, fine.thermal))
             heat_receipt = _open_hall_conduction_add(
-                heat_receipt, _open_hall_conduction_add(first.conduction, fine.conduction),
+                heat_receipt,
+                _open_hall_conduction_add(first.conduction, fine.conduction),
             )
             bath_error = _open_hall_bath_discrepancy(
-                thermal, bath_scales, bath_energy, coarse.bath_energy, fine.bath_energy,
+                thermal,
+                bath_scales,
+                bath_energy,
+                coarse.bath_energy,
+                fine.bath_energy,
             )
-            bath_error === nothing ||
-                throw(ArgumentError("open Hall donor replay failed its accepted bath discrepancy gate"))
-            bath_receipt = _open_hall_bath_add(
-                bath_receipt, _open_hall_bath_add(first.bath, fine.bath),
+            bath_error === nothing || throw(
+                ArgumentError("open Hall donor replay failed its accepted bath discrepancy gate"),
             )
+            bath_receipt =
+                _open_hall_bath_add(bath_receipt, _open_hall_bath_add(first.bath, fine.bath))
             bath_energy = fine.bath_energy
-            work = _open_hall_donor_work_add(work, _open_hall_donor_work_add(first.pressure_work, fine.pressure_work))
+            work = _open_hall_donor_work_add(
+                work,
+                _open_hall_donor_work_add(first.pressure_work, fine.pressure_work),
+            )
             for d = 1:3
                 copyto!(w.base[d], w.fine[d])
             end
@@ -493,14 +618,21 @@ function _open_hall_replay_multidim_pressure(
         err isa _OpenHallRetry || rethrow()
         throw(ArgumentError("open Hall donor replay rejected a saved stage"))
     finally
-        w.rhs_evaluations, w.field_projections, w.rate_projections,
-        w.worst_constraint, w.worst_equation, w.worst_work = metrics
+        w.rhs_evaluations,
+        w.field_projections,
+        w.rate_projections,
+        w.worst_constraint,
+        w.worst_equation,
+        w.worst_work = metrics
     end
     same(a, b) = all(name -> getfield(a, name) == getfield(b, name), fieldnames(typeof(a)))
-    isequal(w.base, closing.B) && isequal(thermal.base, closing.pe) &&
+    isequal(w.base, closing.B) &&
+        isequal(thermal.base, closing.pe) &&
         (error, tolerance) == (report.error, report.tolerance) &&
         (pressure_error, pressure_tolerance) == (history.error, history.tolerance) &&
-        same(field, report.field) && same(heat, history.last) && work == witness.pressure_work ||
+        same(field, report.field) &&
+        same(heat, history.last) &&
+        work == witness.pressure_work ||
         throw(ArgumentError("open Hall donor field, pressure or work differs from accepted replay"))
     if heat_receipt !== nothing
         expected = conduction_history.last
@@ -509,9 +641,11 @@ function _open_hall_replay_multidim_pressure(
     end
     if bath_receipt !== nothing
         expected = bath_history.last
-        bath_receipt.inward == expected.inward && bath_receipt.outward == expected.outward &&
-            bath_energy == bath_phase.closing ||
-            throw(ArgumentError("open Hall donor bath energy or heat differs from its accepted replay"))
+        bath_receipt.inward == expected.inward &&
+            bath_receipt.outward == expected.outward &&
+            bath_energy == bath_phase.closing || throw(
+            ArgumentError("open Hall donor bath energy or heat differs from its accepted replay"),
+        )
     end
     return nothing
 end

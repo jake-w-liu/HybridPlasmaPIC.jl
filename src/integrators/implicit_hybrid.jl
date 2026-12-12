@@ -61,7 +61,12 @@ const _ImplicitHybridTransportReport{T} = NamedTuple{
 }
 const _ImplicitHybridHeatedReport{T} = NamedTuple{
     (:solver, :pressure, :joule_work, :external_heat_work),
-    Tuple{ImplicitHybridSolveReport{T},_ImplicitHybridPressureReport{T},Rational{BigInt},Rational{BigInt}},
+    Tuple{
+        ImplicitHybridSolveReport{T},
+        _ImplicitHybridPressureReport{T},
+        Rational{BigInt},
+        Rational{BigInt},
+    },
 }
 struct _ImplicitHybridGyrotropicPressureReport{T}
     residual::T
@@ -101,7 +106,8 @@ const _ImplicitHybridTransportClosure = Union{
     _FluxLimitedTransportClosure,
 }
 const _ImplicitHybridPressureClosure = Union{EvolvingElectrons,_ImplicitHybridTransportClosure}
-const _ImplicitHybridIndependentPressure = Union{_ImplicitHybridPressureClosure,EvolvingCGLElectrons}
+const _ImplicitHybridIndependentPressure =
+    Union{_ImplicitHybridPressureClosure,EvolvingCGLElectrons}
 
 _implicit_hybrid_pressure_rows(::ElectronClosure) = 0
 _implicit_hybrid_pressure_rows(::_ImplicitHybridPressureClosure) = 1
@@ -403,12 +409,17 @@ end
 function _implicit_hybrid_configuration(st::ImplicitHybridStepper)
     configuration = _implicit_hybrid_midpoint_configuration(st)
     if st.subcycles != 1
-        configuration = merge(configuration, (
-            quadrature_policy = :orbit_averaged_power_two_substep_midpoint_v1, subcycles = st.subcycles,
-        ))
+        configuration = merge(
+            configuration,
+            (
+                quadrature_policy = :orbit_averaged_power_two_substep_midpoint_v1,
+                subcycles = st.subcycles,
+            ),
+        )
     end
     heat = st.external_heat
-    return heat === nothing ? configuration : merge(configuration, (external_heat = _implicit_hybrid_heat_configuration(heat),))
+    return heat === nothing ? configuration :
+           merge(configuration, (external_heat = _implicit_hybrid_heat_configuration(heat),))
 end
 
 function _implicit_hybrid_midpoint_configuration(st::ImplicitHybridStepper{D,T}) where {D,T}
@@ -646,12 +657,18 @@ function _implicit_hybrid_validate_report(r, ::Type{T}, time, step, h) where {T}
 end
 
 _implicit_hybrid_joule_work(::_ImplicitHybridEvolvingReport) = zero(Rational{BigInt})
-_implicit_hybrid_joule_work(report::Union{_ImplicitHybridTransportReport,_ImplicitHybridHeatedReport}) = report.joule_work
+_implicit_hybrid_joule_work(
+    report::Union{_ImplicitHybridTransportReport,_ImplicitHybridHeatedReport},
+) = report.joule_work
 _implicit_hybrid_heat_work(report) = zero(Rational{BigInt})
 _implicit_hybrid_heat_work(report::_ImplicitHybridHeatedReport) = report.external_heat_work
 
 function _implicit_hybrid_validate_report(
-    r::Union{_ImplicitHybridEvolvingReport{T},_ImplicitHybridTransportReport{T},_ImplicitHybridHeatedReport{T}},
+    r::Union{
+        _ImplicitHybridEvolvingReport{T},
+        _ImplicitHybridTransportReport{T},
+        _ImplicitHybridHeatedReport{T},
+    },
     ::Type{T},
     time,
     step,
@@ -702,8 +719,9 @@ function _implicit_hybrid_validate_report(
         isequal(r.solver.pressure_work, _from_exact(T, p.pressure_work)) ||
         throw(ArgumentError("implicit hybrid complete pressure work identities differ"))
     if r isa _ImplicitHybridHeatedReport && r.solver.free_energy_defect !== nothing
-        expected = Q(r.solver.electron_free_energy_after) - Q(r.solver.electron_free_energy_before) +
-                   p.pressure_work - joule_work - heat_work
+        expected =
+            Q(r.solver.electron_free_energy_after) - Q(r.solver.electron_free_energy_before) +
+            p.pressure_work - joule_work - heat_work
         isequal(r.solver.free_energy_defect, _from_exact(T, expected)) ||
             throw(ArgumentError("implicit hybrid externally heated electron work differs"))
     end
@@ -861,8 +879,9 @@ function _implicit_hybrid_storage(st::ImplicitHybridStepper{D,T}) where {D,T}
         throw(DimensionMismatch("implicit hybrid binding storage differs from its ordered species"))
     for f in (st.fields, w.old, w.midpoint, w.endpoint)
         for (name, value) in pairs(_hybrid_field_state(f))
-            expected = name in (:pforce, :cgl_dp) && !(st.model.closure isa EvolvingCGLElectrons) ?
-                       ntuple(_ -> 0, D) : g.n
+            expected =
+                name in (:pforce, :cgl_dp) && !(st.model.closure isa EvolvingCGLElectrons) ?
+                ntuple(_ -> 0, D) : g.n
             for a in (value isa Tuple ? value : (value,))
                 size(a) == expected || throw(
                     DimensionMismatch("implicit hybrid $name storage differs from its grid role"),
@@ -964,8 +983,7 @@ function _implicit_hybrid_storage(st::ImplicitHybridStepper{D,T}) where {D,T}
     size(w.pressure_rate) == (iszero(pressure_rows) ? ntuple(_ -> 0, D) : g.n) ||
         throw(DimensionMismatch("implicit hybrid pressure-rate storage differs"))
     _implicit_hybrid_gyrotropic_storage(st)
-    n ==
-    _implicit_hybrid_dimension(g, slots, pressure_rows) &&
+    n == _implicit_hybrid_dimension(g, slots, pressure_rows) &&
         all(a -> length(a) == slots, (w.Ep..., w.Bp...)) ||
         throw(DimensionMismatch("implicit hybrid particle work dimensions differ"))
     w.chain === nothing ||
@@ -1002,8 +1020,11 @@ function _implicit_hybrid_storage(st::ImplicitHybridStepper{D,T}) where {D,T}
                 throw(ArgumentError("implicit hybrid writers must not alias Fourier metadata"))
         end
         for a in heat_arrays
-            _particle_arrays_mightalias(arrays[i], a) &&
-                throw(ArgumentError("implicit hybrid writers must not alias electron heat schedule storage"))
+            _particle_arrays_mightalias(arrays[i], a) && throw(
+                ArgumentError(
+                    "implicit hybrid writers must not alias electron heat schedule storage",
+                ),
+            )
         end
     end
     return nothing
@@ -1063,7 +1084,14 @@ function _implicit_hybrid_boundary(st::ImplicitHybridStepper{D,T}) where {D,T}
         st.last_report,
     )
     _implicit_hybrid_report_policy(st, st.last_report)
-    _implicit_hybrid_validate_heat_phase(st, st.heat_phase, st.time[], st.step[], st.last_dt[], st.last_report)
+    _implicit_hybrid_validate_heat_phase(
+        st,
+        st.heat_phase,
+        st.time[],
+        st.step[],
+        st.last_dt[],
+        st.last_report,
+    )
     nf = _implicit_hybrid_model(st.model, T)
     all(a -> all(isfinite, a), _implicit_hybrid_field_arrays(st.fields)) &&
         all(n -> n >= nf, st.fields.n) &&
@@ -1297,18 +1325,24 @@ function ImplicitHybridStepper(
     electron_heat_energy_limit = nothing,
 ) where {D,T}
     _implicit_hybrid_mode(T)
-    preconditioner isa Symbol &&
-        preconditioner in (:identity, :hall, :hall_advection, :boris_chain, :hall_advection_chain) ||
+    preconditioner isa Symbol && preconditioner in
+    (:identity, :hall, :hall_advection, :boris_chain, :hall_advection_chain) ||
         throw(ArgumentError("unsupported implicit hybrid right preconditioner"))
     N = _implicit_hybrid_subcycles(subcycles)
-    N > 1 || !(preconditioner in (:boris_chain, :hall_advection_chain)) ||
+    N > 1 ||
+        !(preconditioner in (:boris_chain, :hall_advection_chain)) ||
         throw(ArgumentError("implicit hybrid Boris-chain preconditioning requires subcycles > 1"))
     _implicit_hybrid_model(model, T)
     anisotropic = model.closure isa EvolvingCGLElectrons
-    anisotropic && preconditioner in (:hall_advection, :hall_advection_chain) &&
+    anisotropic &&
+        preconditioner in (:hall_advection, :hall_advection_chain) &&
         throw(ArgumentError("evolving CGL requires identity, Hall or Boris-chain preconditioning"))
     heat = _implicit_hybrid_heat_source(
-        g, model.closure, electron_heat_power_density, electron_heat_envelope, electron_heat_energy_limit,
+        g,
+        model.closure,
+        electron_heat_power_density,
+        electron_heat_envelope,
+        electron_heat_energy_limit,
     )
     species isa Vector{<:ParticleSet{D,T}} &&
         all(ps -> ps isa _ElectrostaticHostParticle{D,T}, species) || throw(
@@ -1700,10 +1734,22 @@ function _implicit_hybrid_residual!(
     w.magnetic_residual = bmax
     if gyro !== nothing
         i, perpendicular_exact = _implicit_hybrid_cgl_pressure_residual!(
-            out, z, i, w.old.pe, w.pressure_rate, Qh, Qpscale,
+            out,
+            z,
+            i,
+            w.old.pe,
+            w.pressure_rate,
+            Qh,
+            Qpscale,
         )
         _, parallel_exact = _implicit_hybrid_cgl_pressure_residual!(
-            out, z, i, w.old.cgl_dp, gyro.parallel_rate, Qh, Qpscale,
+            out,
+            z,
+            i,
+            w.old.cgl_dp,
+            gyro.parallel_rate,
+            Qh,
+            Qpscale,
         )
         gyro.exact_residuals = perpendicular_exact, parallel_exact
         exactmax = max(perpendicular_exact, parallel_exact)
@@ -1720,7 +1766,9 @@ function _implicit_hybrid_residual!(
         for I in eachindex(w.old.pe)
             i += 1
             change = Q(z[i]) - Q(w.old.pe[I]) - Qh * Q(w.pressure_rate[I])
-            exact = (heated ? change - _implicit_hybrid_pressure_increment(increment, I) : change) / Qpscale
+            exact =
+                (heated ? change - _implicit_hybrid_pressure_increment(increment, I) : change) /
+                Qpscale
             value = _from_exact(T, exact)
             isfinite(value) || throw(_ImplicitHybridTrialError(:residual_range))
             out[i] = value
@@ -2064,7 +2112,10 @@ function _implicit_hybrid_pressure_work(
 end
 
 function _implicit_hybrid_pressure_report(
-    st::ImplicitHybridStepper{D,T}, pressure_work, joule_work, heat_work,
+    st::ImplicitHybridStepper{D,T},
+    pressure_work,
+    joule_work,
+    heat_work,
 ) where {D,T}
     w, g, Q = st.work, st.g, _exact_rational
     gamma = T(st.model.closure.γ)
@@ -2073,10 +2124,19 @@ function _implicit_hybrid_pressure_report(
         _stored_pressure_energy_rational(w.old.pe, gamma, g.dx)
     rate_work = Q(w.h) * prod(Q, g.dx) * sum(Q, w.pressure_rate) / (Q(gamma) - 1)
     terms = _implicit_hybrid_pressure_work(
-        st, delta_electron, rate_work, pressure_work, joule_work, heat_work,
+        st,
+        delta_electron,
+        rate_work,
+        pressure_work,
+        joule_work,
+        heat_work,
     )
     return _ImplicitHybridPressureReport(
-        w.pressure_residual, w.exact_pressure_residual, w.pressure_scale, gamma, terms...,
+        w.pressure_residual,
+        w.exact_pressure_residual,
+        w.pressure_scale,
+        gamma,
+        terms...,
     )
 end
 
@@ -2090,12 +2150,14 @@ function _implicit_hybrid_report(st::ImplicitHybridStepper{D,T}, time::T, step::
     else
         nothing, nothing
     end
-    before = gyro ? _from_exact(T, exact_before) :
-             pressure ? electron_internal_energy(w.old.n, closure, g; pe = w.old.pe) :
-             electron_internal_energy(w.old.n, closure, g)
-    after = gyro ? _from_exact(T, exact_after) :
-            pressure ? electron_internal_energy(w.endpoint.n, closure, g; pe = w.endpoint.pe) :
-            electron_internal_energy(w.endpoint.n, closure, g)
+    before =
+        gyro ? _from_exact(T, exact_before) :
+        pressure ? electron_internal_energy(w.old.n, closure, g; pe = w.old.pe) :
+        electron_internal_energy(w.old.n, closure, g)
+    after =
+        gyro ? _from_exact(T, exact_after) :
+        pressure ? electron_internal_energy(w.endpoint.n, closure, g; pe = w.endpoint.pe) :
+        electron_internal_energy(w.endpoint.n, closure, g)
     !isnan(before) && !isnan(after) || throw(_ImplicitHybridTrialError(:free_energy_nan))
     if !gyro
         electron_velocity!(
@@ -2119,8 +2181,7 @@ function _implicit_hybrid_report(st::ImplicitHybridStepper{D,T}, time::T, step::
     force = gyro ? w.midpoint.pforce : w.midpoint.gradp
     for I in eachindex(w.old.n)
         for d in eachindex(force)
-            pressure_work_exact -=
-                Q(w.h) * volume * Q(w.electron_velocity[d][I]) * Q(force[d][I])
+            pressure_work_exact -= Q(w.h) * volume * Q(w.electron_velocity[d][I]) * Q(force[d][I])
         end
         value = Q(w.endpoint.n[I]) - Q(w.old.n[I]) + Q(w.h) * Q(w.divergence[I])
         continuity_exact = max(continuity_exact, abs(value))
@@ -2134,7 +2195,8 @@ function _implicit_hybrid_report(st::ImplicitHybridStepper{D,T}, time::T, step::
         Q(w.h) * volume * Q(T(st.model.η)) * _field_square_sum_exact(w.midpoint.J)
     heat_work = w.external_heat_work
     defect =
-        finite_energy ? _from_exact(T, Q(after) - Q(before) + pressure_work_exact - joule_work - heat_work) :
+        finite_energy ?
+        _from_exact(T, Q(after) - Q(before) + pressure_work_exact - joule_work - heat_work) :
         nothing
     report = ImplicitHybridSolveReport{T}(
         step,
@@ -2161,13 +2223,21 @@ function _implicit_hybrid_report(st::ImplicitHybridStepper{D,T}, time::T, step::
         report = (
             solver = report,
             gyrotropic_pressure = _implicit_hybrid_gyrotropic_report(
-                st, pressure_work_exact, exact_before, exact_after,
+                st,
+                pressure_work_exact,
+                exact_before,
+                exact_after,
             ),
         )
     elseif pressure
         report = (
             solver = report,
-            pressure = _implicit_hybrid_pressure_report(st, pressure_work_exact, joule_work, heat_work),
+            pressure = _implicit_hybrid_pressure_report(
+                st,
+                pressure_work_exact,
+                joule_work,
+                heat_work,
+            ),
         )
         if st.external_heat !== nothing
             report = merge(report, (; joule_work, external_heat_work = heat_work))
@@ -2409,7 +2479,8 @@ function _implicit_hybrid_resolution_log_rate(st::ImplicitHybridStepper{D,T}) wh
             log_κ += 2.5 * (log_theta - log_reference)
         end
         log(Float64(_pressure_heat_gamma(T(closure.γ)))) +
-        log_κ + 2 * _implicit_hybrid_log_norm(full_k) - log_n
+        log_κ +
+        2 * _implicit_hybrid_log_norm(full_k) - log_n
     end
     # Particle travel and gyration are resolved per substep of duration h/N.
     log_N = log(Float64(st.subcycles))
@@ -2485,7 +2556,14 @@ function implicit_hybrid_diagnostics(st::ImplicitHybridStepper, species = st.own
             energy = if st.model.closure isa EvolvingCGLElectrons
                 _implicit_hybrid_gyrotropic_energy(st, species)
             elseif st.model.closure isa _ImplicitHybridPressureClosure
-                energy_budget(species, st.fields.B, st.fields.n, st.model.closure, st.g; pe = st.fields.pe)
+                energy_budget(
+                    species,
+                    st.fields.B,
+                    st.fields.n,
+                    st.model.closure,
+                    st.g;
+                    pe = st.fields.pe,
+                )
             else
                 energy_budget(species, st.fields.B, st.fields.n, st.model.closure, st.g)
             end,
@@ -2493,7 +2571,8 @@ function implicit_hybrid_diagnostics(st::ImplicitHybridStepper, species = st.own
             last_solve = st.last_report,
         )
         source = st.external_heat
-        return source === nothing ? result : merge(result, (external_heat = _implicit_hybrid_heat_diagnostics(st, source),))
+        return source === nothing ? result :
+               merge(result, (external_heat = _implicit_hybrid_heat_diagnostics(st, source),))
     finally
         st.busy = false
     end

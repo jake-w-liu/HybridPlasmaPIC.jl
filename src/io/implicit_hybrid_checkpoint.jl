@@ -47,7 +47,10 @@ function _implicit_hybrid_checkpoint_schema(st::ImplicitHybridStepper)
     schema = offset + _implicit_hybrid_base_checkpoint_schema(st)
     source = st.external_heat
     source === nothing && return schema
-    return schema + 42 + 42 * _implicit_hybrid_profiled_heat(source) + 84 * (source.energy_limit !== nothing)
+    return schema +
+           42 +
+           42 * _implicit_hybrid_profiled_heat(source) +
+           84 * (source.energy_limit !== nothing)
 end
 
 function _implicit_hybrid_base_checkpoint_schema(st::ImplicitHybridStepper)
@@ -122,8 +125,9 @@ end
 function _validate_checkpoint_state(s, st::ImplicitHybridStepper{D,T}) where {D,T}
     _implicit_hybrid_binding(st, st.owners; values = false, counts = false)
     source = st.external_heat
-    expected = source === nothing ? _IMPLICIT_HYBRID_CHECKPOINT_FIELDS :
-               (_IMPLICIT_HYBRID_CHECKPOINT_FIELDS..., :heat_phase)
+    expected =
+        source === nothing ? _IMPLICIT_HYBRID_CHECKPOINT_FIELDS :
+        (_IMPLICIT_HYBRID_CHECKPOINT_FIELDS..., :heat_phase)
     _implicit_hybrid_profiled_heat(source) && (expected = (expected..., :heat_power_profile))
     _implicit_hybrid_checkpoint_keys(s, expected)
     s.integrator === :implicit_hybrid_midpoint &&
@@ -141,7 +145,14 @@ function _validate_checkpoint_state(s, st::ImplicitHybridStepper{D,T}) where {D,
     s.time isa T && s.step isa Int && s.last_dt isa T ||
         throw(ArgumentError("implicit hybrid checkpoint clock/history types differ"))
     _implicit_hybrid_checkpoint_report(s.last_report, st, s.time, s.step, s.last_dt)
-    _implicit_hybrid_validate_heat_phase(st, get(s, :heat_phase, nothing), s.time, s.step, s.last_dt, s.last_report)
+    _implicit_hybrid_validate_heat_phase(
+        st,
+        get(s, :heat_phase, nothing),
+        s.time,
+        s.step,
+        s.last_dt,
+        s.last_report,
+    )
     s.floor_count isa Int && s.floor_count == 0 ||
         throw(ArgumentError("implicit hybrid checkpoint requires an inactive density floor"))
     references = _hybrid_field_state(st.fields)
@@ -165,8 +176,9 @@ function _validate_checkpoint_state(s, st::ImplicitHybridStepper{D,T}) where {D,
     _implicit_hybrid_validate_gyrotropic(st, s.fields)
     if st.external_heat !== nothing && s.step > 0
         thermal = electron_internal_energy(s.fields.n, st.model.closure, st.g; pe = s.fields.pe)
-        isequal(s.last_report.solver.electron_free_energy_after, thermal) ||
-            throw(ArgumentError("implicit hybrid heated checkpoint endpoint thermal energy differs"))
+        isequal(s.last_report.solver.electron_free_energy_after, thermal) || throw(
+            ArgumentError("implicit hybrid heated checkpoint endpoint thermal energy differs"),
+        )
     end
     s.species isa Vector && length(s.species) == length(st.owners) ||
         throw(ArgumentError("implicit hybrid checkpoint requires its ordered population count"))
@@ -185,11 +197,19 @@ function _validate_checkpoint_state(s, st::ImplicitHybridStepper{D,T}) where {D,
     _validate_hybrid_species(populations)
     profile = get(s, :heat_power_profile, nothing)
     if source !== nothing && source.profile_reference !== nothing
-        profile isa Array{T,D} && isequal(profile, source.profile_reference) ||
-            throw(ArgumentError("implicit hybrid checkpoint electron heat profile differs from the fixed source"))
+        profile isa Array{T,D} && isequal(profile, source.profile_reference) || throw(
+            ArgumentError(
+                "implicit hybrid checkpoint electron heat profile differs from the fixed source",
+            ),
+        )
     end
     profile_arrays = profile === nothing ? () : (profile,)
-    arrays = (s.species, field_arrays..., _implicit_hybrid_particle_arrays(populations)..., profile_arrays...)
+    arrays = (
+        s.species,
+        field_arrays...,
+        _implicit_hybrid_particle_arrays(populations)...,
+        profile_arrays...,
+    )
     live = (
         _implicit_hybrid_field_arrays(st.fields)...,
         st.owners,
@@ -234,13 +254,17 @@ function _validate_checkpoint_state(s, st::ImplicitHybridStepper{D,T}) where {D,
 end
 
 function _implicit_hybrid_validate_gyrotropic_checkpoint(
-    s, st::ImplicitHybridStepper{D,T}, populations,
+    s,
+    st::ImplicitHybridStepper{D,T},
+    populations,
 ) where {D,T}
     f, saved = st.work.endpoint, s.fields
     if s.step > 0
         reported = s.last_report::_ImplicitHybridGyrotropicReport{T}
-        _gyrotropic_energy(saved.pe, saved.cgl_dp, st.g) == reported.gyrotropic_pressure.electron_after ||
-            throw(ArgumentError("implicit hybrid gyrotropic checkpoint endpoint thermal energy differs"))
+        _gyrotropic_energy(saved.pe, saved.cgl_dp, st.g) ==
+        reported.gyrotropic_pressure.electron_after || throw(
+            ArgumentError("implicit hybrid gyrotropic checkpoint endpoint thermal energy differs"),
+        )
     end
     foreach(copyto!, f.B, saved.B)
     copyto!(f.pe, saved.pe)
@@ -250,7 +274,11 @@ function _implicit_hybrid_validate_gyrotropic_checkpoint(
         _implicit_hybrid_ohm!(st, f)
     catch err
         err isa _ImplicitHybridTrialError || rethrow()
-        throw(ArgumentError("implicit hybrid gyrotropic checkpoint endpoint cannot reproduce its fields"))
+        throw(
+            ArgumentError(
+                "implicit hybrid gyrotropic checkpoint endpoint cannot reproduce its fields",
+            ),
+        )
     end
     isequal(_hybrid_field_state(f), saved) ||
         throw(ArgumentError("implicit hybrid gyrotropic checkpoint derived endpoint fields differ"))

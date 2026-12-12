@@ -60,25 +60,39 @@ function _sg_free_normal_integral(x, root_two, complement)
     result = BigFloat(0; precision = bits)
     nearest = Base.MPFR.MPFRRoundNearest
     ccall(
-        (:mpfr_div, Base.MPFR.libmpfr), Cint,
+        (:mpfr_div, Base.MPFR.libmpfr),
+        Cint,
         (Ref{BigFloat}, Ref{BigFloat}, Ref{BigFloat}, Base.MPFR.MPFRRoundingMode),
-        argument, input, root_two, nearest,
+        argument,
+        input,
+        root_two,
+        nearest,
     )
     if complement
         ccall(
-            (:mpfr_erfc, Base.MPFR.libmpfr), Cint,
-            (Ref{BigFloat}, Ref{BigFloat}, Base.MPFR.MPFRRoundingMode), result, argument, nearest,
+            (:mpfr_erfc, Base.MPFR.libmpfr),
+            Cint,
+            (Ref{BigFloat}, Ref{BigFloat}, Base.MPFR.MPFRRoundingMode),
+            result,
+            argument,
+            nearest,
         )
         displayed = ccall(
-            (:mpfr_get_d, Base.MPFR.libmpfr), Cdouble,
-            (Ref{BigFloat}, Base.MPFR.MPFRRoundingMode), result, nearest,
+            (:mpfr_get_d, Base.MPFR.libmpfr),
+            Cdouble,
+            (Ref{BigFloat}, Base.MPFR.MPFRRoundingMode),
+            result,
+            nearest,
         )
-        displayed > 0 ||
-            throw(ArgumentError("gyrokinetic Gaussian reference tail is out of range"))
+        displayed > 0 || throw(ArgumentError("gyrokinetic Gaussian reference tail is out of range"))
     else
         ccall(
-            (:mpfr_erf, Base.MPFR.libmpfr), Cint,
-            (Ref{BigFloat}, Ref{BigFloat}, Base.MPFR.MPFRRoundingMode), result, argument, nearest,
+            (:mpfr_erf, Base.MPFR.libmpfr),
+            Cint,
+            (Ref{BigFloat}, Ref{BigFloat}, Base.MPFR.MPFRRoundingMode),
+            result,
+            argument,
+            nearest,
         )
     end
     return _exact_rational(result) / 2
@@ -94,7 +108,7 @@ function _sg_free_gaussian_bin(lo, hi, root_two)
     end
     isinf(hi) && return _sg_free_normal_integral(lo, root_two, true)
     hi <= 1 && return _sg_free_normal_integral(hi, root_two, false) -
-                      _sg_free_normal_integral(lo, root_two, false)
+           _sg_free_normal_integral(lo, root_two, false)
     return _sg_free_normal_integral(lo, root_two, true) -
            _sg_free_normal_integral(hi, root_two, true)
 end
@@ -105,22 +119,24 @@ function _sg_free_probabilities(edges, moments)
     two = BigFloat(2; precision = 160)
     root_two = BigFloat(0; precision = precision(two))
     ccall(
-        (:mpfr_sqrt, Base.MPFR.libmpfr), Cint,
+        (:mpfr_sqrt, Base.MPFR.libmpfr),
+        Cint,
         (Ref{BigFloat}, Ref{BigFloat}, Base.MPFR.MPFRRoundingMode),
-        root_two, two, Base.MPFR.MPFRRoundNearest,
+        root_two,
+        two,
+        Base.MPFR.MPFRRoundNearest,
     )
     parallel_bins = (-Inf, edges..., Inf)
     moment_bins = (0.0, moments..., Inf)
     parallel = _SlabFreeQ[
-        _sg_free_gaussian_bin(parallel_bins[i], parallel_bins[i+1], root_two)
-        for i in 1:(length(parallel_bins) - 1)
+        _sg_free_gaussian_bin(parallel_bins[i], parallel_bins[i+1], root_two) for
+        i = 1:(length(parallel_bins)-1)
     ]
     perpendicular = _SlabFreeQ[
-        _exact_rational(exp(-moment_bins[i]) * -expm1(moment_bins[i] - moment_bins[i+1]))
-        for i in 1:(length(moment_bins) - 1)
+        _exact_rational(exp(-moment_bins[i]) * -expm1(moment_bins[i] - moment_bins[i+1])) for
+        i = 1:(length(moment_bins)-1)
     ]
-    all(p -> p > 0 && _from_exact(Float64, p) > 0, parallel) &&
-        all(>(0), perpendicular) ||
+    all(p -> p > 0 && _from_exact(Float64, p) > 0, parallel) && all(>(0), perpendicular) ||
         throw(ArgumentError("gyrokinetic Maxwellian reference has an unresolved bin mass"))
     # Normalize the represented marginals exactly before forming joint bins.
     return parallel ./ sum(parallel), perpendicular ./ sum(perpendicular)
@@ -131,31 +147,50 @@ function _sg_free_setup(::Type{T}, config, owners) where {T}
     config isa NamedTuple &&
         all(k -> haskey(config, k), (:temperatures, :parallel_edges, :moment_edges)) &&
         all(k -> k in (:temperatures, :drifts, :parallel_edges, :moment_edges), keys(config)) ||
-        throw(ArgumentError("gyrokinetic free energy requires temperatures, parallel_edges and moment_edges"))
+        throw(
+            ArgumentError(
+                "gyrokinetic free energy requires temperatures, parallel_edges and moment_edges",
+            ),
+        )
     temperatures = _sg_free_sequence(config.temperatures, "temperatures")
     drifts = _sg_free_sequence(get(config, :drifts, ntuple(_ -> zero(T), length(owners))), "drifts")
-    length(temperatures) == length(drifts) == length(owners) ||
-        throw(DimensionMismatch("gyrokinetic free energy requires one temperature and drift per population"))
-    energy = Tuple(_require_finite_positive_real("gyrokinetic reference temperature", v, T) for v in temperatures)
-    drift = Tuple(_require_finite_real("gyrokinetic reference parallel drift", v, T) for v in drifts)
+    length(temperatures) == length(drifts) == length(owners) || throw(
+        DimensionMismatch(
+            "gyrokinetic free energy requires one temperature and drift per population",
+        ),
+    )
+    energy = Tuple(
+        _require_finite_positive_real("gyrokinetic reference temperature", v, T) for
+        v in temperatures
+    )
+    drift =
+        Tuple(_require_finite_real("gyrokinetic reference parallel drift", v, T) for v in drifts)
     parallel_edges = Tuple(
-        _require_finite_real("gyrokinetic normalized parallel cut", x, Float64)
-        for x in _sg_free_sequence(config.parallel_edges, "parallel cuts")
+        _require_finite_real("gyrokinetic normalized parallel cut", x, Float64) for
+        x in _sg_free_sequence(config.parallel_edges, "parallel cuts")
     )
     moment_edges = Tuple(
-        _require_finite_positive_real("gyrokinetic normalized moment cut", x, Float64)
-        for x in _sg_free_sequence(config.moment_edges, "moment cuts")
+        _require_finite_positive_real("gyrokinetic normalized moment cut", x, Float64) for
+        x in _sg_free_sequence(config.moment_edges, "moment cuts")
     )
     for edges in (parallel_edges, moment_edges)
-        all(i -> edges[i] < edges[i+1], 1:(length(edges) - 1)) ||
-            throw(ArgumentError("gyrokinetic free energy reference cuts must be strictly increasing"))
+        all(i -> edges[i] < edges[i+1], 1:(length(edges)-1)) || throw(
+            ArgumentError("gyrokinetic free energy reference cuts must be strictly increasing"),
+        )
     end
     parallel_probability, moment_probability = _sg_free_probabilities(parallel_edges, moment_edges)
     parallel_cuts = _SlabFreeQ[_sg_free_signed_square(_exact_rational(x)) for x in parallel_edges]
     moment_cuts = _SlabFreeQ[_exact_rational(x) for x in moment_edges]
     return _SlabFreeEnergy(
-        energy, drift, parallel_edges, moment_edges, parallel_cuts, moment_cuts,
-        parallel_probability, moment_probability, Dict{NTuple{5,Int},_SlabFreeQ}(),
+        energy,
+        drift,
+        parallel_edges,
+        moment_edges,
+        parallel_cuts,
+        moment_cuts,
+        parallel_probability,
+        moment_probability,
+        Dict{NTuple{5,Int},_SlabFreeQ}(),
         Ref{Union{Nothing,_SlabFreeHistory{T}}}(nothing),
     )
 end
@@ -165,7 +200,10 @@ _sg_free_signed_square(x) = x * abs(x)
 function _sg_free_configuration(free)
     return (;
         policy = :gyrocentre_cell_maxwellian_relative_entropy_v1,
-        free.temperatures, free.drifts, free.parallel_edges, free.moment_edges,
+        free.temperatures,
+        free.drifts,
+        free.parallel_edges,
+        free.moment_edges,
         parallel_probability = deepcopy(Tuple(free.parallel_probability)),
         moment_probability = deepcopy(Tuple(free.moment_probability)),
     )
@@ -180,7 +218,7 @@ function _sg_free_relative_mass(a, b)
     if abs(t) <= 1 // 8
         y = -_from_exact(Float64, t)
         term = 0.0
-        for k in 23:-1:0
+        for k = 23:-1:0
             term = inv(Float64((k + 1) * (k + 2))) + y * term
         end
         return b * t^2 * Q(term)
@@ -189,7 +227,8 @@ function _sg_free_relative_mass(a, b)
     power = ndigits(numerator(ratio); base = 2) - ndigits(denominator(ratio); base = 2)
     mantissa = _from_exact(Float64, _exact_binary_scale(ratio, -power))
     result = a * Q(log(mantissa) + power * log(2.0)) + b - a
-    result >= 0 || throw(ArgumentError("gyrokinetic relative entropy lost its positive mass contribution"))
+    result >= 0 ||
+        throw(ArgumentError("gyrokinetic relative entropy lost its positive mass contribution"))
     return result
 end
 
@@ -214,7 +253,10 @@ function _sg_free_phase(st, rows, velocity, moments, electrostatic, magnetic)
             v, mu = Q(velocity[k][i]), Q(moments[k][i])
             Kpar += weight * mass * v^2 / 2
             Kmu += weight * mu * guide
-            parallel = searchsortedlast(free.parallel_cuts, _sg_free_signed_square(v - drift) * mass / temperature)
+            parallel = searchsortedlast(
+                free.parallel_cuts,
+                _sg_free_signed_square(v - drift) * mass / temperature,
+            )
             perpendicular = searchsortedlast(free.moment_cuts, mu * guide / temperature)
             cell = ntuple(Val(3)) do d
                 floor(Int, mod(Q(row.X[d][i]), lengths[d]) / em.dx[d]) + 1
@@ -225,8 +267,10 @@ function _sg_free_phase(st, rows, velocity, moments, electrostatic, magnetic)
         end
         missing_reference = number
         for (key, weight) in histogram
-            reference = (number / spatial_cells) *
-                        free.parallel_probability[key[4]] * free.moment_probability[key[5]]
+            reference =
+                (number / spatial_cells) *
+                free.parallel_probability[key[4]] *
+                free.moment_probability[key[5]]
             relative[k] += _sg_free_relative_mass(weight, reference)
             missing_reference -= reference
         end
@@ -239,20 +283,29 @@ end
 
 _sg_free_fields(phase::_SlabFreePhase) = phase.polarization + phase.electric + phase.magnetic
 _sg_free_total(phase::_SlabFreePhase) = phase.particle_free_energy + _sg_free_fields(phase)
-_sg_free_hamiltonian(phase::_SlabFreePhase) = phase.parallel + phase.perpendicular + _sg_free_fields(phase)
+_sg_free_hamiltonian(phase::_SlabFreePhase) =
+    phase.parallel + phase.perpendicular + _sg_free_fields(phase)
 
 function _sg_free_opening(st)
     em = st.electromagnetic
     return _SlabFreeOpening(
-        map(p -> map(copy, p.X), st.owners), map(copy, em.canonical), map(copy, st._mu),
-        copy(st.phi), copy(em.apar),
+        map(p -> map(copy, p.X), st.owners),
+        map(copy, em.canonical),
+        map(copy, st._mu),
+        copy(st.phi),
+        copy(em.apar),
     )
 end
 
 function _sg_free_initial(st, stage, receipt, energy)
     em = st.electromagnetic
     phase = _sg_free_phase(
-        st, stage, em.mechanical, st._mu, _sg_field_energy(st, one(st.B0)), receipt.magnetic_energy,
+        st,
+        stage,
+        em.mechanical,
+        st._mu,
+        _sg_field_energy(st, one(st.B0)),
+        receipt.magnetic_energy,
     )
     _sg_free_hamiltonian(phase) == energy.initial ||
         throw(ArgumentError("gyrokinetic initialized free-energy and Hamiltonian phases differ"))
@@ -274,16 +327,24 @@ function _sg_free_check_parallel(budget, receipt)
     before == opened ||
         throw(ArgumentError("gyrokinetic parallel pair history contains an opening exchange"))
     (closing.perpendicular, closing.polarization, closing.electric) ==
-        (after.perpendicular, after.polarization, after.electric) ||
-        throw(ArgumentError("gyrokinetic parallel exchange changed fixed moments or electrostatic energy"))
-    kinetic, magnetic = if receipt isa Union{_SlabCoupledRingParallelPairReport,_SlabCoupledRingChannelReport}
-        work = _sg_ring_work_report(receipt)
-        work.kinetic_energy_change, work.field_energy_change
-    else
-        receipt.kinetic_rounding, receipt.field_energy_change
-    end
+    (after.perpendicular, after.polarization, after.electric) || throw(
+        ArgumentError(
+            "gyrokinetic parallel exchange changed fixed moments or electrostatic energy",
+        ),
+    )
+    kinetic, magnetic =
+        if receipt isa Union{_SlabCoupledRingParallelPairReport,_SlabCoupledRingChannelReport}
+            work = _sg_ring_work_report(receipt)
+            work.kinetic_energy_change, work.field_energy_change
+        else
+            receipt.kinetic_rounding, receipt.field_energy_change
+        end
     kinetic == after.parallel - closing.parallel && magnetic == after.magnetic - closing.magnetic ||
-        throw(ArgumentError("gyrokinetic parallel and magnetic energy changes differ from the pair receipt"))
+        throw(
+            ArgumentError(
+                "gyrokinetic parallel and magnetic energy changes differ from the pair receipt",
+            ),
+        )
     return nothing
 end
 
@@ -297,13 +358,17 @@ function _sg_free_check_collisions(budget, receipt, half_work; parallel = false)
     parallel && return _sg_free_check_parallel(budget, receipt)
     for (a, b) in ((before, opened), (closing, after))
         (a.parallel, a.polarization, a.electric, a.magnetic) ==
-            (b.parallel, b.polarization, b.electric, b.magnetic) ||
-            throw(ArgumentError("gyrokinetic zero-Larmor collision changed parallel or field energy"))
+        (b.parallel, b.polarization, b.electric, b.magnetic) || throw(
+            ArgumentError("gyrokinetic zero-Larmor collision changed parallel or field energy"),
+        )
     end
-    work = (opened.perpendicular - before.perpendicular, after.perpendicular - closing.perpendicular)
+    work =
+        (opened.perpendicular - before.perpendicular, after.perpendicular - closing.perpendicular)
     (half_work === nothing ? all(iszero, work) : work == half_work) &&
-        sum(work) == receipt.kinetic_rounding && iszero(receipt.field_energy_change) ||
-        throw(ArgumentError("gyrokinetic two half-step collision work differs from its source receipt"))
+        sum(work) == receipt.kinetic_rounding &&
+        iszero(receipt.field_energy_change) || throw(
+        ArgumentError("gyrokinetic two half-step collision work differs from its source receipt"),
+    )
     return nothing
 end
 
@@ -317,13 +382,16 @@ function _sg_free_diagnostics(free; parallel = false)
             relative_entropy = map(-, b.relative_entropy, a.relative_entropy),
         )
         parallel || return changes
-        return merge(changes, (
-            parallel_kinetic = b.parallel - a.parallel,
-            perpendicular_kinetic = b.perpendicular - a.perpendicular,
-            polarization = b.polarization - a.polarization,
-            electric = b.electric - a.electric,
-            magnetic = b.magnetic - a.magnetic,
-        ))
+        return merge(
+            changes,
+            (
+                parallel_kinetic = b.parallel - a.parallel,
+                perpendicular_kinetic = b.perpendicular - a.perpendicular,
+                polarization = b.polarization - a.polarization,
+                electric = b.electric - a.electric,
+                magnetic = b.magnetic - a.magnetic,
+            ),
+        )
     end
     return deepcopy((
         reference = _sg_free_configuration(free),
@@ -339,13 +407,23 @@ function _sg_free_diagnostics(free; parallel = false)
 end
 
 function _sg_free_complete(
-    st, opening::_SlabFreeOpening{T}, before, opened, preclose, endpoint, moments,
-    ampere, energy, collision, half_work;
+    st,
+    opening::_SlabFreeOpening{T},
+    before,
+    opened,
+    preclose,
+    endpoint,
+    moments,
+    ampere,
+    energy,
+    collision,
+    half_work;
     parallel_before = nothing,
 ) where {T}
     em = st.electromagnetic
     electrostatic = _sg_field_energy(st, one(st.B0))
-    after = _sg_free_phase(st, endpoint, em.mechanical, moments, electrostatic, ampere.magnetic_energy)
+    after =
+        _sg_free_phase(st, endpoint, em.mechanical, moments, electrostatic, ampere.magnetic_energy)
     closing = if parallel_before !== nothing
         parallel_before
     elseif preclose === nothing
@@ -356,6 +434,10 @@ function _sg_free_complete(
     budget = (before = before, after_opening = opened, before_closing = closing, after = after)
     _sg_free_check_collisions(budget, collision, half_work; parallel = parallel_before !== nothing)
     _sg_free_hamiltonian(before) == energy.before && _sg_free_hamiltonian(after) == energy.after ||
-        throw(ArgumentError("gyrokinetic free energy and Hamiltonian budgets use different endpoint phases"))
+        throw(
+            ArgumentError(
+                "gyrokinetic free energy and Hamiltonian budgets use different endpoint phases",
+            ),
+        )
     return _SlabFreeHistory{T}(em.free.history[].initial, budget, opening)
 end

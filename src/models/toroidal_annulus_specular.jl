@@ -71,11 +71,11 @@ function _tah_specular_normal(mesh, point, velocity, radius)
         triangular_normal = _tah_specular_polynomial_add(base, -2, terms.center2)
         # At the physical root base=2*C*R, so base*(R-C)=C*(2*R^2-base).
         radial = _tah_specular_polynomial_product(
-            center, _tah_specular_polynomial_add(map(x -> 2x, terms.major2), -1, base),
+            center,
+            _tah_specular_polynomial_add(map(x -> 2x, terms.major2), -1, base),
         )
-        vertical_factor = _tah_specular_polynomial_add(
-            base, -2Q(mesh.triangularity) / Q(radius), radial,
-        )
+        vertical_factor =
+            _tah_specular_polynomial_add(base, -2Q(mesh.triangularity) / Q(radius), radial)
         lateral = map(y -> y / Q(mesh.elongation), terms.lateral)
         return (
             _tah_specular_polynomial_product(triangular_normal, _CompositeQ[point[1], velocity[1]]),

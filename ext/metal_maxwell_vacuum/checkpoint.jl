@@ -27,8 +27,9 @@ function _mvm_validate_host_fields(f, cfg)
 end
 
 function _mvm_validate_host_current(impulse, cfg)
-    impulse isa NTuple{2,Vector{Float32}} ||
-        throw(ArgumentError("$_MVM_CONTEXT checkpoint requires ordinary transverse current vectors"))
+    impulse isa NTuple{2,Vector{Float32}} || throw(
+        ArgumentError("$_MVM_CONTEXT checkpoint requires ordinary transverse current vectors"),
+    )
     owner = "$_MVM_CONTEXT checkpoint current"
     _mes_host_physical(impulse, _mvm_nodes(cfg); owner)
     all(a -> _mes_zero(first(a)) && _mes_zero(last(a)), impulse) ||
@@ -40,7 +41,10 @@ function _MES._validate_checkpoint_state(s, st::_ResidentMetalVacuum)
     cfg = st.configuration
     layered = _mvm_layer_config(cfg) !== nothing
     driven = _mvm_current_config(cfg) !== nothing
-    _mvm_checkpoint_record(s, layered ? (_MVM_CHECKPOINT_KEYS..., :layer_state) : _MVM_CHECKPOINT_KEYS)
+    _mvm_checkpoint_record(
+        s,
+        layered ? (_MVM_CHECKPOINT_KEYS..., :layer_state) : _MVM_CHECKPOINT_KEYS,
+    )
     s.integrator === :metal_maxwell_vacuum_d1 &&
         s.schema === _mvm_checkpoint_schema(cfg) &&
         s.phase === :synchronized_integer ||
@@ -65,16 +69,18 @@ function _MES._validate_checkpoint_state(s, st::_ResidentMetalVacuum)
             impulse = _mvm_validate_host_current(layer.impulse, cfg)
             arrays = (arrays..., impulse...)
             if iszero(s.step)
-                all(a -> all(v -> isequal(v, 0.0f0), a), impulse) ||
-                    throw(ArgumentError("$_MVM_CONTEXT unadvanced state requires zero current impulse"))
+                all(a -> all(v -> isequal(v, 0.0f0), a), impulse) || throw(
+                    ArgumentError("$_MVM_CONTEXT unadvanced state requires zero current impulse"),
+                )
             elseif all(a -> all(_mes_zero, a), impulse)
                 iszero(layer.phase.last_source_work) ||
                     throw(ArgumentError("$_MVM_CONTEXT zero impulse requires zero source work"))
             end
         end
         if iszero(s.step)
-            isequal(s.fields, layer.opening) ||
-                throw(ArgumentError("$_MVM_CONTEXT unadvanced conductive fields differ from opening"))
+            isequal(s.fields, layer.opening) || throw(
+                ArgumentError("$_MVM_CONTEXT unadvanced conductive fields differ from opening"),
+            )
         end
     end
     for i in eachindex(arrays), j = 1:(i-1)
@@ -196,7 +202,10 @@ function _mvm_restore_layer_locked!(st, saved)
         _mvm_check_layer_factors(st)
         n, nodes = only(cfg.n), _mvm_nodes(cfg)
         current, opening = _mvm_fields(n, nodes), _mvm_fields(n, nodes)
-        _mes_independent((_mvm_owned(st)..., _mvm_arrays(current)..., _mvm_arrays(opening)...); owner = _MVM_CONTEXT)
+        _mes_independent(
+            (_mvm_owned(st)..., _mvm_arrays(current)..., _mvm_arrays(opening)...);
+            owner = _MVM_CONTEXT,
+        )
         foreach(copyto!, _mvm_arrays(current), (saved.fields.E..., saved.fields.B...))
         receipt = saved.layer_state
         foreach(copyto!, _mvm_arrays(opening), (receipt.opening.E..., receipt.opening.B...))
@@ -217,8 +226,10 @@ function _mvm_restore_layer_locked!(st, saved)
                 _mes_launch!(st, _mes_check_field_phase!, length(recorded), recorded, replayed)
             end
             _mes_ready!(st, "conductive closing fields on replay"; owner = _MVM_CONTEXT)
-            all(name -> isequal(getproperty(measured, name), getproperty(receipt.phase, name)),
-                keys(measured)) ||
+            all(
+                name -> isequal(getproperty(measured, name), getproperty(receipt.phase, name)),
+                keys(measured),
+            ) ||
                 throw(ArgumentError("$_MVM_CONTEXT conductive layer receipt differs on replay"))
         end
         return current, opening, deepcopy(receipt.phase)

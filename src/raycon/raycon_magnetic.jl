@@ -521,13 +521,16 @@ function _ray_apply_flux_profile!(profiles, prob, s, profile; density = true)
         density_log_gain = profile.log_density_gain[i] + weight * nd
         profiles.dLNnds[k] += (30 * (t * (1 - t))^2 / h) * nd
         profiles.dLNnds2[k] += ((60 * t * (1 - t) * (1 - 2t) / h) / h) * nd
-        profiles.n[k] = exp(log(prob.n0[k]) + prob.nb[k] * log(1 - s^2 * prob.na[k]) + density_log_gain)
+        profiles.n[k] =
+            exp(log(prob.n0[k]) + prob.nb[k] * log(1 - s^2 * prob.na[k]) + density_log_gain)
     end
     td = profile.log_temperature_gain[i+1] - profile.log_temperature_gain[i]
     temperature_log_gain = profile.log_temperature_gain[i] + weight * td
-    profiles.T[k] = exp(log(prob.t0[k]) + prob.nb[k] * log(1 - s^2 * prob.ta[k]) + temperature_log_gain)
+    profiles.T[k] =
+        exp(log(prob.t0[k]) + prob.nb[k] * log(1 - s^2 * prob.ta[k]) + temperature_log_gain)
     all(isfinite, (profiles.n[k], profiles.T[k], profiles.dLNnds[k], profiles.dLNnds2[k])) &&
-        profiles.n[k] > 0 && profiles.T[k] > 0 ||
+        profiles.n[k] > 0 &&
+        profiles.T[k] > 0 ||
         throw(ArgumentError("Raycon coupled species profile is outside its represented range"))
     return nothing
 end
@@ -543,7 +546,8 @@ function _ray_quasineutral_density!(profiles, prob, s, electron, ions)
             throw(ArgumentError("Raycon ion charge density is outside its represented range"))
         number += contribution
     end
-    isfinite(number) && number > 0 || throw(ArgumentError("Raycon electron density is unrepresentable"))
+    isfinite(number) && number > 0 ||
+        throw(ArgumentError("Raycon electron density is unrepresentable"))
     slope = 0.0
     for profile in ions.corrections
         k = profile.species

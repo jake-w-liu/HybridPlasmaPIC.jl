@@ -226,8 +226,9 @@ function _CH.cuda_electrostatic_stepper(
         throw(ArgumentError("CUDA electrostatic requires nearest rounding and gradual underflow"))
     owners = _ch_populations(species)
     if relativistic_c !== nothing
-        all(isnothing, (velocity_bath, coulomb, pair_supply, photoionization)) ||
-            throw(ArgumentError("CUDA relativistic electrostatic PIC requires the source-free policy"))
+        all(isnothing, (velocity_bath, coulomb, pair_supply, photoionization)) || throw(
+            ArgumentError("CUDA relativistic electrostatic PIC requires the source-free policy"),
+        )
         return _cesr_construct((Int(only(n)),), L, owners, h, background, shape, relativistic_c)
     end
     kicks = [_ces_kick_factor(ps.q, ps.m, h) for ps in owners]
@@ -352,8 +353,9 @@ function _ces_storage(st, species; bound = true)
     supply = _ces_growth_config(st.configuration)
     photo = _ces_photo_config(st.configuration)
     ready = supply !== nothing && st.initialized
-    ready == (st.pair_supply !== nothing) == (st.pair_prefix !== nothing) ||
-        throw(ArgumentError("CUDA electrostatic paired source phase differs from its configuration"))
+    ready == (st.pair_supply !== nothing) == (st.pair_prefix !== nothing) || throw(
+        ArgumentError("CUDA electrostatic paired source phase differs from its configuration"),
+    )
     ((photo !== nothing && st.initialized) == (st.photo_stock !== nothing)) ||
         throw(ArgumentError("CUDA electrostatic photoionization stock differs from its phase"))
     if st.photo_stock !== nothing
@@ -457,9 +459,23 @@ function _ces_boundary(st, species)
     _ces_bath_phase(st, st.bath, st.step)
     _ces_validate_coulomb(_ces_coulomb(st.configuration), st.coulomb, st.step)
     if st.photo_stock === nothing
-        _ces_pair_phase(_ces_pair_supply(st.configuration), st.pair_supply, st.time, st.step, st.dt, st.counts)
+        _ces_pair_phase(
+            _ces_pair_supply(st.configuration),
+            st.pair_supply,
+            st.time,
+            st.step,
+            st.dt,
+            st.counts,
+        )
     else
-        _ces_photo_phase(_ces_photo_config(st.configuration), st.pair_supply, st.time, st.step, st.dt, st.counts)
+        _ces_photo_phase(
+            _ces_photo_config(st.configuration),
+            st.pair_supply,
+            st.time,
+            st.step,
+            st.dt,
+            st.counts,
+        )
     end
     if st.pair_supply === nothing
         _ces_particle_values(st, species)
@@ -494,14 +510,34 @@ function _ces_solve!(st, field, positions, species)
         if paired
             other = 3 - s
             _ch_launch!(
-                st, "electrostatic pair inventory deposit", _ces_deposit_pair_inventory!,
-                length(x), st.raw, x, positions[other], ps.weight,
-                source.initial_counts[s], source.initial_counts[other], L, dx, n, st.shape,
+                st,
+                "electrostatic pair inventory deposit",
+                _ces_deposit_pair_inventory!,
+                length(x),
+                st.raw,
+                x,
+                positions[other],
+                ps.weight,
+                source.initial_counts[s],
+                source.initial_counts[other],
+                L,
+                dx,
+                n,
+                st.shape,
             )
         else
             _ch_launch!(
-                st, deposit_label, _ces_deposit!, length(x),
-                st.raw, x, ps.weight, L, dx, n, st.shape,
+                st,
+                deposit_label,
+                _ces_deposit!,
+                length(x),
+                st.raw,
+                x,
+                ps.weight,
+                L,
+                dx,
+                n,
+                st.shape,
             )
         end
         _ch_launch!(
@@ -559,8 +595,9 @@ function _CH.init!(st::_ResidentCUDAElectrostatic, species::AbstractVector = st.
     try
         prepared = _ces_scope(st) do
             _ces_storage(st, species; bound = false)
-            st.pair_supply === nothing ||
-                throw(ArgumentError("CUDA electrostatic neutral source already has an accepted phase"))
+            st.pair_supply === nothing || throw(
+                ArgumentError("CUDA electrostatic neutral source already has an accepted phase"),
+            )
             _ces_particle_values(st, species)
             bath = _ces_bath_reinitialize(st)
             coulomb = if st.coulomb === nothing
@@ -624,8 +661,9 @@ function _CH.step!(
             _ch_zero(h) && return nothing
             time, step = _CH._validated_step_clock(st.time, st.step, h)
             time > st.time || throw(ArgumentError("CUDA electrostatic time must advance"))
-            pair_supply = st.photo_stock === nothing ?
-                          _ces_pair_proposal(st, time) : _ces_photo_proposal(st, time)
+            pair_supply =
+                st.photo_stock === nothing ? _ces_pair_proposal(st, time) :
+                _ces_photo_proposal(st, time)
             bath_step =
                 st.bath === nothing ? nothing :
                 _CH._counter_cell_word("CUDA electrostatic bath step", step, 1)
@@ -672,15 +710,16 @@ function _CH.step!(
             end
             bath = _ces_apply_bath!(st, species, bath_step)
             coulomb = _ces_apply_coulomb!(st, species, coulomb_step)
-            binding, motion, counts = if pair_supply === nothing || iszero(pair_supply.last_born)
-                leaves, recycled = similar(st.binding), similar(st.motion)
-                for (s, ps) in enumerate(species)
-                    leaves[s], recycled[s] = _ces_motion_publication(ps, st.motion[s])
+            binding, motion, counts =
+                if pair_supply === nothing || iszero(pair_supply.last_born)
+                    leaves, recycled = similar(st.binding), similar(st.motion)
+                    for (s, ps) in enumerate(species)
+                        leaves[s], recycled[s] = _ces_motion_publication(ps, st.motion[s])
+                    end
+                    leaves, recycled, st.counts
+                else
+                    _ces_pair_grow!(st, species, pair_supply)
                 end
-                leaves, recycled, st.counts
-            else
-                _ces_pair_grow!(st, species, pair_supply)
-            end
             CUDA.synchronize(st.stream)
             (;
                 fields = st.candidate,

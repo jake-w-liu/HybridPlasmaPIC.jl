@@ -63,16 +63,16 @@ function _mwh_tail(species, omega, rule)
     beta = max(0.0, -imag(omega)) / a
     cutoff = rule.cutoff
     cutoff > beta || error("whistler response tail has no decaying bound")
-    return abs(omega) * _mwh_plasma2(species) *
-           exp(-cutoff^2 / 2 + beta * cutoff) / (a * (cutoff - beta))
+    return abs(omega) * _mwh_plasma2(species) * exp(-cutoff^2 / 2 + beta * cutoff) /
+           (a * (cutoff - beta))
 end
 
 function _mwh_cold(ion_mass)
     plasma = _mwh_plasma(ion_mass)
     # D(-s) strictly increases for 0<s<1: the derivative of its electron
     # pole is >=1 and the magnitude of the opposing ion derivative is <=1.
-    response(s) = s^2 - (_MWH_K * _MWH_C)^2 -
-                  s * sum(p -> _mwh_plasma2(p) / (s + _mwh_gyro(p)), plasma)
+    response(s) =
+        s^2 - (_MWH_K * _MWH_C)^2 - s * sum(p -> _mwh_plasma2(p) / (s + _mwh_gyro(p)), plasma)
     low, high = 0.0, prevfloat(_MWH_GUIDE)
     response(low) < 0 && response(high) > 0 || error("cold whistler root is not bracketed")
     for _ = 1:56
@@ -97,7 +97,11 @@ function _mwh_root(plasma, seed, rule)
             error("whistler dispersion derivative is unresolved")
         correction = data.value / data.derivative
         if abs(correction) <= 2e-12 * abs(omega)
-            return (; omega, residual = abs(data.value) / data.scale, derivative = abs(data.derivative))
+            return (;
+                omega,
+                residual = abs(data.value) / data.scale,
+                derivative = abs(data.derivative),
+            )
         end
         accepted = false
         for shrink = 0:10
@@ -125,7 +129,8 @@ function _mwh_reference(ion_mass, rules)
             sigma = _MWH_SIGMA * (1 + j / _MWH_THERMAL_STEPS) / 2
             plasma = _mwh_plasma(ion_mass, sigma)
             pole = _mwh_root(plasma, seed, rule)
-            abs(pole.omega - seed) <= 0.12 && imag(pole.omega) < 0 &&
+            abs(pole.omega - seed) <= 0.12 &&
+                imag(pole.omega) < 0 &&
                 pole.residual <= _MWH_REFERENCE_RESIDUAL ||
                 error("whistler reference fails branch or residual admission")
             tail = sum(s -> _mwh_tail(s, pole.omega, rule), plasma)
@@ -149,6 +154,15 @@ function _mwh_reference(ion_mass, rules)
         abs(sum(s.n * s.q * u for (s, u) in zip(plasma, drift_over_b)) - j_over_b)
     polarization_residual <= _MWH_REFERENCE_RESIDUAL ||
         error("whistler species current fails the Maxwell polarization identity")
-    return (; omega, cold, paths, differences, plasma, e_over_b, j_over_b, drift_over_b,
-             polarization_residual)
+    return (;
+        omega,
+        cold,
+        paths,
+        differences,
+        plasma,
+        e_over_b,
+        j_over_b,
+        drift_over_b,
+        polarization_residual,
+    )
 end

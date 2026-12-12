@@ -27,7 +27,7 @@ end
 @inline function _cyp_bin_value(bins, stride, slot)
     carry = Int64(0)
     @inbounds for k = 0:(_CYP_BINS-1)
-        carry = (carry + bins[slot + k * stride]) >> _CYP_DIGIT
+        carry = (carry + bins[slot+k*stride]) >> _CYP_DIGIT
     end
     sign = carry < 0 ? Int64(-1) : Int64(1)
     carry = Int64(0)
@@ -36,7 +36,7 @@ end
     index = -1
     sticky = tail = false
     @inbounds for k = 0:(_CYP_BINS-1)
-        raw = carry + sign * bins[slot + k * stride]
+        raw = carry + sign * bins[slot+k*stride]
         carry = raw >> _CYP_DIGIT
         digit = UInt64(raw & Int64(_CYP_MASK))
         if digit != 0
@@ -162,9 +162,15 @@ end
     last = CUDA.sub_rn(h, first)
     wall = left ? 0.0 : L
     y = left ? overrun : CUDA.sub_rn(L, overrun)
-    valid = _ch_supported(y) && _ch_supported(first) && _ch_supported(last) &&
-            _ch_supported(overrun) && 0 <= y <= L && first >= 0 && last >= 0 &&
-            (overrun == 0.0 ? travel == gap : last > 0.0 && y != wall)
+    valid =
+        _ch_supported(y) &&
+        _ch_supported(first) &&
+        _ch_supported(last) &&
+        _ch_supported(overrun) &&
+        0 <= y <= L &&
+        first >= 0 &&
+        last >= 0 &&
+        (overrun == 0.0 ? travel == gap : last > 0.0 && y != wall)
     return y, -vx, wall, first, last, left ? 1 : 2, valid
 end
 
@@ -236,8 +242,16 @@ function _cyp_seed_particles!(status, bins, layout, x, v, weight, q, m, L, dx, c
         charge, okq = _cye_product(q, w)
         mass, okm = _cye_product(m, w)
         k, okk = _cyp_kinetic(u, mass)
-        valid = chart && _ch_supported(at) && 0 <= at <= L &&
-                _ch_supported(w) && w >= 0 && all(_ch_supported, u) && okq && okm && okk
+        valid =
+            chart &&
+            _ch_supported(at) &&
+            0 <= at <= L &&
+            _ch_supported(w) &&
+            w >= 0 &&
+            all(_ch_supported, u) &&
+            okq &&
+            okm &&
+            okk
         if valid && _cyp_charge!(bins, layout, layout.newQ, cell, f, charge)
             _cyp_bin_add!(bins, layout.stride, layout.tally + 1, abs(charge))
             _cyp_bin_add!(bins, layout.stride, layout.tally + 3, k)
@@ -259,8 +273,17 @@ function _cyp_drift!(status, bins, layout, xout, vout, x, v, w, q, m, qm, E, B, 
         charge, okq = _cye_product(q, weight)
         mass, okm = _cye_product(m, weight)
         kinetic, okk = _cyp_kinetic(u, mass)
-        if !(chart && _ch_supported(at) && 0 <= at <= L &&
-             _ch_supported(weight) && weight >= 0 && all(_ch_supported, u) && okq && okm && okk)
+        if !(
+            chart &&
+            _ch_supported(at) &&
+            0 <= at <= L &&
+            _ch_supported(weight) &&
+            weight >= 0 &&
+            all(_ch_supported, u) &&
+            okq &&
+            okm &&
+            okk
+        )
             _ch_flag!(status, 1, p, 1)
             return nothing
         end
@@ -268,20 +291,33 @@ function _cyp_drift!(status, bins, layout, xout, vout, x, v, w, q, m, qm, E, B, 
         y, vx, hit, first, last, side, flight_ok = _cyp_flight(at, drift[1], h, L, dx)
         finish, j, fj, end_ok = _cyp_coordinate(y, L, dx, layout.n)
         contact, k, _, hit_ok = _cyp_coordinate(hit, L, dx, layout.n)
-        if !(kick_ok && flight_ok && end_ok && hit_ok &&
-             _cyp_charge!(bins, layout, layout.oldQ, i, fi, charge) &&
-             _cyp_charge!(bins, layout, layout.newQ, j, fj, charge) &&
-             _cyp_normal_leg!(bins, layout, start, finish, i, j, charge))
+        if !(
+            kick_ok &&
+            flight_ok &&
+            end_ok &&
+            hit_ok &&
+            _cyp_charge!(bins, layout, layout.oldQ, i, fi, charge) &&
+            _cyp_charge!(bins, layout, layout.newQ, j, fj, charge) &&
+            _cyp_normal_leg!(bins, layout, start, finish, i, j, charge)
+        )
             _ch_flag!(status, 3, p, 1)
             return nothing
         end
         vy, oky = _cye_product(charge, drift[2])
         vz, okz = _cye_product(charge, drift[3])
         jy, jz = CUDA.div_rn(vy, dx), CUDA.div_rn(vz, dx)
-        j_ok = oky && okz && _ch_supported(jy) && _ch_supported(jz) &&
-               (iszero(vy) || !iszero(jy)) && (iszero(vz) || !iszero(jz))
-        if !(j_ok && _cyp_transverse_leg!(bins, layout, start, contact, i, k, first, jy, jz) &&
-             _cyp_transverse_leg!(bins, layout, contact, finish, k, j, last, jy, jz))
+        j_ok =
+            oky &&
+            okz &&
+            _ch_supported(jy) &&
+            _ch_supported(jz) &&
+            (iszero(vy) || !iszero(jy)) &&
+            (iszero(vz) || !iszero(jz))
+        if !(
+            j_ok &&
+            _cyp_transverse_leg!(bins, layout, start, contact, i, k, first, jy, jz) &&
+            _cyp_transverse_leg!(bins, layout, contact, finish, k, j, last, jy, jz)
+        )
             _ch_flag!(status, 3, p, 2)
             return nothing
         end
@@ -358,9 +394,9 @@ function _cyp_residuals!(status, gauss, continuity, E, Q, oldQ, Ix, count)
     i = _ch_index()
     if i <= count
         @inbounds begin
-            left = i == 1 ? 0.0 : Ix[i - 1]
+            left = i == 1 ? 0.0 : Ix[i-1]
             right = i == count ? 0.0 : Ix[i]
-            g = i == 1 || i == count ? 0.0 : CUDA.sub_rn(CUDA.sub_rn(E[i], E[i - 1]), Q[i])
+            g = i == 1 || i == count ? 0.0 : CUDA.sub_rn(CUDA.sub_rn(E[i], E[i-1]), Q[i])
             c = CUDA.add_rn(CUDA.sub_rn(Q[i], oldQ[i]), CUDA.sub_rn(right, left))
             isfinite(g) && isfinite(c) || _ch_flag!(status, 2, i, 2)
             gauss[i], continuity[i] = abs(g), abs(c)

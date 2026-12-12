@@ -84,23 +84,30 @@ mutable struct AdaptiveSlabGyrokineticPIC{T,C} <: AbstractIntegrator
 end
 
 function _agk_mesh(mesh, nbase, lengths)
-    mesh.nbase == nbase && isequal(mesh.L, lengths) &&
-        all(mesh.periodic_axes) && !any(mesh.neumann_axes) ||
-        throw(ArgumentError("adaptive gyrokinetics requires the same fully periodic Cartesian domain"))
+    mesh.nbase == nbase &&
+        isequal(mesh.L, lengths) &&
+        all(mesh.periodic_axes) &&
+        !any(mesh.neumann_axes) || throw(
+        ArgumentError("adaptive gyrokinetics requires the same fully periodic Cartesian domain"),
+    )
     _camr_validate(mesh)
     return mesh
 end
 
 function _agk_populations(populations, ::Type{T}) where {T}
     Base.require_one_based_indexing(populations)
-    !isempty(populations) && all(p -> p isa GyrocentreSet{T}, populations) ||
-        throw(ArgumentError("adaptive gyrokinetics requires ordered gyrocentre populations of the mesh precision"))
+    !isempty(populations) && all(p -> p isa GyrocentreSet{T}, populations) || throw(
+        ArgumentError(
+            "adaptive gyrokinetics requires ordered gyrocentre populations of the mesh precision",
+        ),
+    )
     foreach(_sg_population, populations)
     return GyrocentreSet{T}[p for p in populations]
 end
 
 _agk_stage(::Type{T}, counts) where {T} = [_SlabGyroStage(T, n) for n in counts]
-_agk_same_phase(a, b) = length(a) == length(b) &&
+_agk_same_phase(a, b) =
+    length(a) == length(b) &&
     all(pair -> isequal(pair[1].X, pair[2].X) && isequal(pair[1].vpar, pair[2].vpar), zip(a, b))
 
 function _agk_copy_phase(::Type{T}, phase) where {T}
@@ -116,8 +123,9 @@ function _agk_independent(arrays)
 end
 
 function _agk_bind(st, populations)
-    _boris_accuracy_mode() ||
-        throw(ArgumentError("adaptive gyrokinetics requires nearest rounding and gradual underflow"))
+    _boris_accuracy_mode() || throw(
+        ArgumentError("adaptive gyrokinetics requires nearest rounding and gradual underflow"),
+    )
     axes(populations) == axes(st.owners) ||
         throw(ArgumentError("adaptive gyrokinetic population order or count differs"))
     for (i, p) in enumerate(populations)
@@ -127,8 +135,10 @@ function _agk_bind(st, populations)
         fixed = st.fixed[i]
         all(x -> x[1] === x[2], zip(_sg_arrays(p), st.bindings[i])) &&
             isequal((p.q, p.m), (fixed.charge, fixed.mass)) &&
-            isequal(p.mu, fixed.mu) && isequal(p.weight, fixed.weight) &&
-            isequal(p.id, fixed.id) && isequal(p.tag, fixed.tag) ||
+            isequal(p.mu, fixed.mu) &&
+            isequal(p.weight, fixed.weight) &&
+            isequal(p.id, fixed.id) &&
+            isequal(p.tag, fixed.tag) ||
             throw(ArgumentError("adaptive gyrokinetic fixed marker data or array binding changed"))
     end
     return nothing
@@ -179,8 +189,15 @@ function _agk_step_work(mesh, opening, closing, k0, k1, powers, dt, field_iterat
     return (;
         opening_energy = _agk_energy(opening, k0),
         closing_energy = _agk_energy(closing, k1),
-        delta_kinetic, delta_field, stage_parallel_work, midpoint_source_work,
-        kinetic_defect, trajectory_defect, field_residual_work, total_defect, field_iterations,
+        delta_kinetic,
+        delta_field,
+        stage_parallel_work,
+        midpoint_source_work,
+        kinetic_defect,
+        trajectory_defect,
+        field_residual_work,
+        total_defect,
+        field_iterations,
     )
 end
 
@@ -199,7 +216,11 @@ function _agk_propose!(st, plan, opening, result; accepted = nothing)
     k0 = _agk_kinetic(st, opening)
     if accepted !== nothing
         isequal(_agk_field_record(f0), _agk_field_record(accepted)) && isequal(k0, st.kinetic) ||
-            throw(ArgumentError("adaptive gyrokinetic opening receipt does not match the bound phase"))
+            throw(
+                ArgumentError(
+                    "adaptive gyrokinetic opening receipt does not match the bound phase",
+                ),
+            )
     end
     p1 = _agk_rhs!(rates[1], st, plan, opening, f0.raw, samples)
     half = _RK4Affine(dt, 2)
@@ -219,12 +240,19 @@ function _agk_propose!(st, plan, opening, result; accepted = nothing)
 end
 
 function AdaptiveSlabGyrokineticPIC(
-    input::CartesianAMRHierarchy{3,T}, populations::AbstractVector;
-    B0::Real, permittivity::Real, dt::Real, nring = 16, rtol::Real = sqrt(eps(T)),
-    atol::Real = zero(T), maxiter::Integer = 0,
+    input::CartesianAMRHierarchy{3,T},
+    populations::AbstractVector;
+    B0::Real,
+    permittivity::Real,
+    dt::Real,
+    nring = 16,
+    rtol::Real = sqrt(eps(T)),
+    atol::Real = zero(T),
+    maxiter::Integer = 0,
 ) where {T}
-    _boris_accuracy_mode() ||
-        throw(ArgumentError("adaptive gyrokinetics requires nearest rounding and gradual underflow"))
+    _boris_accuracy_mode() || throw(
+        ArgumentError("adaptive gyrokinetics requires nearest rounding and gradual underflow"),
+    )
     mesh = deepcopy(_agk_mesh(input, input.nbase, input.L))
     owners = _agk_populations(populations, T)
     _agk_independent([a for p in owners for a in _sg_arrays(p)])
@@ -233,27 +261,43 @@ function AdaptiveSlabGyrokineticPIC(
     h = _require_finite_positive_real("adaptive gyrokinetic dt", dt, T)
     rt = _require_finite_nonnegative_real("adaptive gyrokinetic rtol", rtol, T)
     at = _require_finite_nonnegative_real("adaptive gyrokinetic atol", atol, T)
-    0 <= rt < 1 && (rt > 0 || at > 0) ||
-        throw(ArgumentError("adaptive gyrokinetics requires rtol < 1 and a positive field tolerance"))
+    0 <= rt < 1 && (rt > 0 || at > 0) || throw(
+        ArgumentError("adaptive gyrokinetics requires rtol < 1 and a positive field tolerance"),
+    )
     0 <= maxiter <= typemax(Int) ||
         throw(ArgumentError("adaptive gyrokinetic maxiter must be a nonnegative Int-sized count"))
     n = _require_positive_intlike("adaptive gyrokinetic nring", nring)
-    n >= 3 && Float64(n) == n ||
-        throw(ArgumentError("adaptive gyrokinetic ring count needs at least three represented phases"))
+    n >= 3 && Float64(n) == n || throw(
+        ArgumentError("adaptive gyrokinetic ring count needs at least three represented phases"),
+    )
     fixed = [_agk_static(p, B) for p in owners]
     charge = sum(p -> sum(p.weighted_charge), fixed)
     absolute_charge = sum(p -> sum(abs, p.weighted_charge), fixed)
     mass = sum(p -> sum(p.weighted_mass), fixed)
-    iszero(charge) && mass > 0 && absolute_charge > 0 ||
-        throw(ArgumentError("adaptive gyrokinetics requires exactly neutral signed populations of positive total mass"))
+    iszero(charge) && mass > 0 && absolute_charge > 0 || throw(
+        ArgumentError(
+            "adaptive gyrokinetics requires exactly neutral signed populations of positive total mass",
+        ),
+    )
     Q = _exact_rational
     volume = prod(Q, mesh.L)
     inventory = (; charge, absolute_charge, mass)
     counts = Tuple(nparticles(p) for p in owners)
     cfg = (;
-        nbase = mesh.nbase, L = mesh.L, dt = h, B0 = B, nring = n, rtol = rt, atol = at,
-        maxiter = Int(maxiter), inventory, volume, counts, permittivity = Q(epsilon),
-        chi = mass / (volume * Q(B)^2), policy = :periodic_uniform_guide_q1_kinetic_rk4,
+        nbase = mesh.nbase,
+        L = mesh.L,
+        dt = h,
+        B0 = B,
+        nring = n,
+        rtol = rt,
+        atol = at,
+        maxiter = Int(maxiter),
+        inventory,
+        volume,
+        counts,
+        permittivity = Q(epsilon),
+        chi = mass / (volume * Q(B)^2),
+        policy = :periodic_uniform_guide_q1_kinetic_rk4,
     )
     plan = _agk_plan(mesh, cfg)
     quadrature = _agk_quadrature(T, n)
@@ -263,10 +307,28 @@ function AdaptiveSlabGyrokineticPIC(
     field, _ = _agk_field(seed_context, plan, phase)
     kinetic = _agk_kinetic(seed_context, phase)
     st = AdaptiveSlabGyrokineticPIC(
-        cfg, owners, fixed, Tuple[_sg_arrays(p) for p in owners], quadrature,
-        _agk_stage(T, counts), ntuple(_ -> _agk_stage(T, counts), 4), Threads.Atomic{Bool}(false),
-        mesh.refinements, plan, phase, _agk_copy_phase(T, phase), _agk_stage(T, counts),
-        field, kinetic, zero(T), 0, _agk_energy(field, kinetic), zero(_AGKQ), zero(_AGKQ), nothing, nothing,
+        cfg,
+        owners,
+        fixed,
+        Tuple[_sg_arrays(p) for p in owners],
+        quadrature,
+        _agk_stage(T, counts),
+        ntuple(_ -> _agk_stage(T, counts), 4),
+        Threads.Atomic{Bool}(false),
+        mesh.refinements,
+        plan,
+        phase,
+        _agk_copy_phase(T, phase),
+        _agk_stage(T, counts),
+        field,
+        kinetic,
+        zero(T),
+        0,
+        _agk_energy(field, kinetic),
+        zero(_AGKQ),
+        zero(_AGKQ),
+        nothing,
+        nothing,
     )
     _sg_copy!(st.owners, phase)
     return st
@@ -293,18 +355,23 @@ function init!(st::AdaptiveSlabGyrokineticPIC{T}, populations::AbstractVector = 
 end
 
 function step!(
-    st::AdaptiveSlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real = st.configuration.dt,
+    st::AdaptiveSlabGyrokineticPIC{T},
+    populations::AbstractVector,
+    dt::Real = st.configuration.dt,
 ) where {T}
     return _agk_operation(st) do
         _agk_ready(st, populations)
         h = _require_finite_nonnegative_real("adaptive gyrokinetic dt", dt, T)
         _stored_nonnegative(dt) && (_particle_stored_zero(dt) || !_particle_stored_zero(h)) ||
-            throw(ArgumentError("adaptive gyrokinetic dt must remain nonnegative and representable"))
+            throw(
+                ArgumentError("adaptive gyrokinetic dt must remain nonnegative and representable"),
+            )
         iszero(h) && return st
         isequal(h, st.configuration.dt) ||
             throw(ArgumentError("adaptive gyrokinetics requires its configured fixed interval"))
         time, step = _validated_step_clock(st.time, st.step, h)
-        field, kinetic, work = _agk_propose!(st, st.plan, st.phase, st.candidate; accepted = st.field)
+        field, kinetic, work =
+            _agk_propose!(st, st.plan, st.phase, st.candidate; accepted = st.field)
         evolution_work = st.evolution_work + work.total_defect
         _sg_copy!(st.owners, st.candidate)
         st.phase, st.previous, st.candidate = st.candidate, st.phase, st.previous
@@ -321,7 +388,8 @@ step!(st::AdaptiveSlabGyrokineticPIC; dt::Real = st.configuration.dt) = step!(st
 function composite_electric_field(st::AdaptiveSlabGyrokineticPIC{T}, x::NTuple{3,T}) where {T}
     return _agk_operation(st) do
         _agk_ready(st, st.owners)
-        all(isfinite, x) || throw(ArgumentError("adaptive gyrokinetic field query requires finite coordinates"))
+        all(isfinite, x) ||
+            throw(ArgumentError("adaptive gyrokinetic field query requires finite coordinates"))
         plan = st.plan
         point = map(mod, map(_exact_rational, x), plan.lengths)
         return _acq_field(plan.mesh, st.field.raw, _camr_locate(plan.mesh, point), point)
@@ -333,13 +401,25 @@ function slab_gyrokinetic_diagnostics(st::AdaptiveSlabGyrokineticPIC, population
         _agk_ready(st, populations)
         mesh, field, remesh = st.plan.mesh, st.field, st.remesh
         return (;
-            time = st.time, step = st.step, mesh = deepcopy(mesh), phi = copy(field.phi),
-            nodal_charge = copy(field.source), gauss_residual = copy(field.residual), solve_report = field.report,
-            leaf_charge = copy(field.leaf_charge), leaf_absolute_charge = copy(field.leaf_absolute_charge),
-            leaf_ring_samples = copy(field.leaf_samples), inventory = st.configuration.inventory,
-            kinetic = st.kinetic, field_energy = field.energy, energy = _agk_energy(field, st.kinetic),
-            initial_energy = st.initial_energy, evolution_work = st.evolution_work, mesh_work = st.mesh_work,
-            last_work = st.latest, regrid_count = remesh === nothing ? 0 : length(remesh.entries),
+            time = st.time,
+            step = st.step,
+            mesh = deepcopy(mesh),
+            phi = copy(field.phi),
+            nodal_charge = copy(field.source),
+            gauss_residual = copy(field.residual),
+            solve_report = field.report,
+            leaf_charge = copy(field.leaf_charge),
+            leaf_absolute_charge = copy(field.leaf_absolute_charge),
+            leaf_ring_samples = copy(field.leaf_samples),
+            inventory = st.configuration.inventory,
+            kinetic = st.kinetic,
+            field_energy = field.energy,
+            energy = _agk_energy(field, st.kinetic),
+            initial_energy = st.initial_energy,
+            evolution_work = st.evolution_work,
+            mesh_work = st.mesh_work,
+            last_work = st.latest,
+            regrid_count = remesh === nothing ? 0 : length(remesh.entries),
             last_regrid = remesh === nothing ? nothing : deepcopy(last(remesh.entries)),
         )
     end

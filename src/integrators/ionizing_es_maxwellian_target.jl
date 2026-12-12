@@ -460,8 +460,14 @@ function _ionization_select_target!(
     p,
 ) where {T}
     selected = _ionizing_es_sample_target(
-        batch.drift, batch.thermal, batch.threshold_speed_squared, batch.cross_section,
-        batch.rate, velocity, dt, rng,
+        batch.drift,
+        batch.thermal,
+        batch.threshold_speed_squared,
+        batch.cross_section,
+        batch.rate,
+        velocity,
+        dt,
+        rng,
     )
     selected === nothing && return false
     return _ionizing_es_record_sample!(batch, selected..., p, velocity)

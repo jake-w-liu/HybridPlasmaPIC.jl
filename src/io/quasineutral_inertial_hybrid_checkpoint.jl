@@ -345,16 +345,14 @@ function _qni_replay_step(
         isequal(magnetic, phase.magnetic) &&
         isequal(internal, phase.internal_energy) &&
         ion_phase_matches
-    physical && trial.joule == last_joule && trial.drag_receipt == expected_drag || throw(
-        ArgumentError("quasineutral endpoint or drag work differs from exact RK replay"),
-    )
+    physical && trial.joule == last_joule && trial.drag_receipt == expected_drag ||
+        throw(ArgumentError("quasineutral endpoint or drag work differs from exact RK replay"))
     if conduction !== nothing
         heat = trial.heat
         isequal(heat.nodal_heat, conduction.last_nodal_heat) &&
             heat.entropy == conduction.last_entropy_production &&
-            heat.other_internal_work == conduction.last_other_internal_work || throw(
-            ArgumentError("quasineutral conductivity work differs from RK replay"),
-        )
+            heat.other_internal_work == conduction.last_other_internal_work ||
+            throw(ArgumentError("quasineutral conductivity work differs from RK replay"))
     end
     return nothing
 end

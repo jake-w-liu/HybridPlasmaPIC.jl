@@ -30,8 +30,13 @@ function _cst_field_diagnostics(cfg, phase, elements)
     residual = action .- charge
     free_residual = maximum(abs, view(residual, 1:cfg.free))
     reaction = residual[(cfg.free+1):end]
-    return (; energy, charge = sum(charge), reaction, free_residual,
-            certified_residual = Q(maximum(phase.residual)))
+    return (;
+        energy,
+        charge = sum(charge),
+        reaction,
+        free_residual,
+        certified_residual = Q(maximum(phase.residual)),
+    )
 end
 
 """
@@ -46,7 +51,8 @@ function _CH.cuda_toroidal_solid_electrostatic_host_diagnostics(st::_ResidentCUD
     s = _CH.cuda_toroidal_solid_electrostatic_host_snapshot(st)
     cfg, Q = s.configuration, _CH._exact_rational
     chart = [map(Q, p) for p in cfg.points]
-    elements = [_CH._tsm_element(chart, nodes, Q(cfg.R0), Q(Float64(2pi))) for nodes in cfg.triangles]
+    elements =
+        [_CH._tsm_element(chart, nodes, Q(cfg.R0), Q(Float64(2pi))) for nodes in cfg.triangles]
     before, after = s.previous, s.state
     f0 = _cst_field_diagnostics(cfg, before, elements)
     f1 = _cst_field_diagnostics(cfg, after, elements)
@@ -55,7 +61,10 @@ function _CH.cuda_toroidal_solid_electrostatic_host_diagnostics(st::_ResidentCUD
     k2 = _cst_energy(cfg, s.populations, after.motion, [p.drifted for p in after.motion]).energy
     k3 = _cst_energy(cfg, s.populations, after.motion, [p.velocity for p in after.motion])
     return (;
-        s.time, s.step, s.last_dt, s.opening_time,
+        s.time,
+        s.step,
+        s.last_dt,
+        s.opening_time,
         kinetic_energy = k3.energy,
         field_energy = f1.energy,
         total_energy = k3.energy + f1.energy,

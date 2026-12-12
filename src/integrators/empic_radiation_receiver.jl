@@ -6,20 +6,17 @@ const _EMPICReceiver = @NamedTuple{
     capacity::_EMPICRadiationQ,
     cooling_power::_EMPICRadiationQ,
 }
-const _EMPICReceiverTotal = @NamedTuple{
-    absorbed::_EMPICRadiationTransfer,
-    released::_EMPICRadiationQ,
-}
-const _EMPICReceiverHistory = @NamedTuple{
-    before::_EMPICReceiverTotal,
-    after::_EMPICReceiverTotal,
-}
+const _EMPICReceiverTotal =
+    @NamedTuple{absorbed::_EMPICRadiationTransfer, released::_EMPICRadiationQ}
+const _EMPICReceiverHistory = @NamedTuple{before::_EMPICReceiverTotal, after::_EMPICReceiverTotal}
 
 _empic_receiver(::Nothing) = nothing
 function _empic_receiver(spec)
-    spec isa NamedTuple && haskey(spec, :capacity) &&
-        all(k -> k in (:fraction, :capacity, :cooling_power), keys(spec)) ||
-        throw(ArgumentError("radiation_receiver needs capacity and optional fraction and cooling_power"))
+    spec isa NamedTuple &&
+        haskey(spec, :capacity) &&
+        all(k -> k in (:fraction, :capacity, :cooling_power), keys(spec)) || throw(
+        ArgumentError("radiation_receiver needs capacity and optional fraction and cooling_power"),
+    )
     quantity = _antenna_reservoir_quantity
     capacity = quantity(spec.capacity, "radiation receiver capacity")
     fraction = quantity(get(spec, :fraction, 1), "radiation receiver fraction")
@@ -93,12 +90,16 @@ function _validate_empic_receiver(st, history, ledger, step, full, fast)
         (step > 1 || before == _empty_empic_receiver(config).before) ||
         throw(ArgumentError("radiation receiver opening inventory is inconsistent"))
     if step <= 2 || iszero(config.cooling_power)
-        iszero(before.released) && collected.energy == min(config.capacity, demand) ||
-            throw(ArgumentError("uncooled radiation receiver energy differs from the integrated loss"))
+        iszero(before.released) && collected.energy == min(config.capacity, demand) || throw(
+            ArgumentError("uncooled radiation receiver energy differs from the integrated loss"),
+        )
     end
     if collected.energy == demand
-        collected.momentum == map(p -> config.fraction * p, incident.momentum) ||
-            throw(ArgumentError("unsaturated radiation receiver momentum differs from the incident share"))
+        collected.momentum == map(p -> config.fraction * p, incident.momentum) || throw(
+            ArgumentError(
+                "unsaturated radiation receiver momentum differs from the incident share",
+            ),
+        )
     end
     elapsed = _empic_receiver_elapsed(st, full, fast)
     history.after == _empic_receiver_advance(config, before, ledger.last, elapsed) ||

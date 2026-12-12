@@ -16,8 +16,11 @@ function _ces_pair_configuration(settings, species, counts)
         all(k -> k in _CES_PAIR_KEYS, keys(settings)) &&
         all(k -> haskey(settings, k), (:rate, :capacity, :weight)) ||
         throw(ArgumentError("CUDA electrostatic pair supply requires rate, capacity and weight"))
-    length(species) == 2 && species[1].q < 0 && species[2].q == -species[1].q ||
-        throw(ArgumentError("CUDA electrostatic pair supply requires equal opposite charges in negative/positive order"))
+    length(species) == 2 && species[1].q < 0 && species[2].q == -species[1].q || throw(
+        ArgumentError(
+            "CUDA electrostatic pair supply requires equal opposite charges in negative/positive order",
+        ),
+    )
     settings.rate isa Real && settings.weight isa Real ||
         throw(ArgumentError("CUDA electrostatic pair rate and weight must be real"))
     rate = _ces_signed(settings.rate, "pair supply rate")
@@ -25,9 +28,12 @@ function _ces_pair_configuration(settings, species, counts)
     weight = _ch_positive("pair supply weight", _ces_signed(settings.weight, "pair supply weight"))
     capacity = _CH._paired_empic_integer(settings.capacity, "CUDA electrostatic pair capacity", Int)
     limit = _CH._paired_empic_integer(
-        get(settings, :birth_limit, capacity), "CUDA electrostatic pair birth limit", Int,
+        get(settings, :birth_limit, capacity),
+        "CUDA electrostatic pair birth limit",
+        Int,
     )
-    seed = _CH._paired_empic_integer(get(settings, :seed, 0), "CUDA electrostatic pair seed", UInt64)
+    seed =
+        _CH._paired_empic_integer(get(settings, :seed, 0), "CUDA electrostatic pair seed", UInt64)
     tag = _CH._paired_empic_integer(get(settings, :tag, 0), "CUDA electrostatic pair tag", UInt32)
     velocity = get(settings, :velocity, (0, 0, 0))
     velocity isa NTuple{3,Real} ||
@@ -35,8 +41,13 @@ function _ces_pair_configuration(settings, species, counts)
     drift = map(v -> _ces_signed(v, "pair supply velocity"), velocity)
     _ces_pair_capacity(capacity, Tuple(counts))
     return (;
-        rate, capacity, weight, seed,
-        velocity = drift, birth_limit = limit, tag = tag,
+        rate,
+        capacity,
+        weight,
+        seed,
+        velocity = drift,
+        birth_limit = limit,
+        tag = tag,
         namespace = :shared_contiguous,
         clock = :represented_verlet_boundary,
         deposition = :omit_exactly_coincident_source_pairs,
@@ -44,9 +55,12 @@ function _ces_pair_configuration(settings, species, counts)
 end
 
 function _ces_pair_capacity(capacity, counts::NTuple{2,Int})
-    all(n -> 0 <= n <= _CH_INDEX_LIMIT - capacity, counts) &&
-        sum(counts) <= _CH_INDEX_LIMIT ||
-        throw(ArgumentError("CUDA electrostatic pair prefix or final inventory exceeds the device index range"))
+    all(n -> 0 <= n <= _CH_INDEX_LIMIT - capacity, counts) && sum(counts) <= _CH_INDEX_LIMIT ||
+        throw(
+            ArgumentError(
+                "CUDA electrostatic pair prefix or final inventory exceeds the device index range",
+            ),
+        )
     return nothing
 end
 
@@ -85,9 +99,11 @@ function _ces_pair_phase(cfg, source, time, step, dt, counts)
         return nothing
     end
     isequal(opened, _CH._fixed_step_replayed_time(dt, step - 1)) &&
-        opened < time && isequal(opened + dt, time) &&
-        source.last_born == source.born - _ces_pair_due(cfg, opened) <= cfg.birth_limit ||
-        throw(ArgumentError("CUDA electrostatic last pair batch differs from its accepted boundary"))
+        opened < time &&
+        isequal(opened + dt, time) &&
+        source.last_born == source.born - _ces_pair_due(cfg, opened) <= cfg.birth_limit || throw(
+        ArgumentError("CUDA electrostatic last pair batch differs from its accepted boundary"),
+    )
     return nothing
 end
 
@@ -149,35 +165,66 @@ function _ces_pair_seed(st, species, counts)
 end
 
 function _ces_pair_inventory!(
-    status, x, v, weights, L, ids, tags, prefix, initial_max_id, weight, tag, species, before, schedule, count,
+    status,
+    x,
+    v,
+    weights,
+    L,
+    ids,
+    tags,
+    prefix,
+    initial_max_id,
+    weight,
+    tag,
+    species,
+    before,
+    schedule,
+    count,
 )
     _ch_particle_values!(status, x, v, weights, L, count)
     p = _ch_index()
     if p <= count
         @inbounds if p <= before
-            isequal(weights[p], prefix[1][p]) && ids[p] == prefix[2][p] && tags[p] == prefix[3][p] ||
-                _ch_flag!(status, 4, p, 0)
+            isequal(weights[p], prefix[1][p]) &&
+                ids[p] == prefix[2][p] &&
+                tags[p] == prefix[3][p] || _ch_flag!(status, 4, p, 0)
         else
             slot = schedule === nothing ? p - before : schedule[p-before][2]
-            isequal(weights[p], weight) && ids[p] == _ces_pair_id(initial_max_id, slot, species) &&
-                tags[p] == tag ||
-                _ch_flag!(status, 4, p, 1)
+            isequal(weights[p], weight) &&
+                ids[p] == _ces_pair_id(initial_max_id, slot, species) &&
+                tags[p] == tag || _ch_flag!(status, 4, p, 1)
         end
     end
     return nothing
 end
 
 function _ces_pair_inventory(
-    st, species, phase, prefix,
+    st,
+    species,
+    phase,
+    prefix,
     schedule = st.photo_stock === nothing ? nothing : st.photo_stock.lifetimes,
 )
     cfg = _ces_growth_config(st.configuration)
     for (s, ps) in enumerate(species)
         _ch_launch!(
-            st, "pair supply immutable inventory", _ces_pair_inventory!, length(ps.weight),
-            ps.x[1], ps.v, ps.weight, only(st.g.L), ps.id, ps.tag,
-            prefix[s], phase.initial_max_id, cfg.weight, cfg.tag,
-            s, phase.initial_counts[s], schedule,
+            st,
+            "pair supply immutable inventory",
+            _ces_pair_inventory!,
+            length(ps.weight),
+            ps.x[1],
+            ps.v,
+            ps.weight,
+            only(st.g.L),
+            ps.id,
+            ps.tag,
+            prefix[s],
+            phase.initial_max_id,
+            cfg.weight,
+            cfg.tag,
+            s,
+            phase.initial_counts[s],
+            schedule,
         )
     end
     return nothing
@@ -195,7 +242,10 @@ function _ces_pair_proposal(st, time)
 end
 
 @inline function _ces_pair_position(first_id, key, L)
-    words = _CH._philox4x32_10((first_id % UInt32, (first_id >> 32) % UInt32, 0x00000001, 0x50414952), key)
+    words = _CH._philox4x32_10(
+        (first_id % UInt32, (first_id >> 32) % UInt32, 0x00000001, 0x50414952),
+        key,
+    )
     unit = _CH._counter_unit((UInt64(words[1]) << 32) | UInt64(words[2]), Float64)
     raw = CUDA.mul_rn(unit, L)
     valid = _ch_supported(raw) && !_CH._deposition_product_lost(unit, L, raw)
@@ -213,15 +263,33 @@ end
 
 @inline function _ces_pair_birth_row!(leaves, i, x, v, weight, id, tag, ::Val{true})
     @inbounds return (
-        isequal(leaves[1][i], x) && isequal(leaves[2][i], v[1]) &&
-        isequal(leaves[3][i], v[2]) && isequal(leaves[4][i], v[3]) &&
-        isequal(leaves[5][i], weight) && leaves[6][i] == id && leaves[7][i] == tag
+        isequal(leaves[1][i], x) &&
+        isequal(leaves[2][i], v[1]) &&
+        isequal(leaves[3][i], v[2]) &&
+        isequal(leaves[4][i], v[3]) &&
+        isequal(leaves[5][i], weight) &&
+        leaves[6][i] == id &&
+        leaves[7][i] == tag
     )
 end
 
 function _ces_pair_births!(
-    status, negative, positive, openings, initial_max_id, first_pair, key, weight, velocity, tag,
-    L, dx, n, shape, ::Val{replay}, count,
+    status,
+    negative,
+    positive,
+    openings,
+    initial_max_id,
+    first_pair,
+    key,
+    weight,
+    velocity,
+    tag,
+    L,
+    dx,
+    n,
+    shape,
+    ::Val{replay},
+    count,
 ) where {replay}
     p = _ch_index()
     if p <= count
@@ -234,10 +302,24 @@ function _ces_pair_births!(
             return nothing
         end
         left = _ces_pair_birth_row!(
-            negative, openings[1] + p, position, velocity, weight, id, tag, Val(replay),
+            negative,
+            openings[1] + p,
+            position,
+            velocity,
+            weight,
+            id,
+            tag,
+            Val(replay),
         )
         right = _ces_pair_birth_row!(
-            positive, openings[2] + p, position, velocity, weight, id + one(UInt64), tag, Val(replay),
+            positive,
+            openings[2] + p,
+            position,
+            velocity,
+            weight,
+            id + one(UInt64),
+            tag,
+            Val(replay),
         )
         left && right || _ch_flag!(status, 4, p, 3)
     end
@@ -249,10 +331,24 @@ function _ces_pair_apply!(st, binding, phase, openings, mode::Val)
     cfg = _ces_pair_supply(st.configuration)
     key = (cfg.seed % UInt32, (cfg.seed >> 32) % UInt32)
     _ch_launch!(
-        st, "pair supply endpoint birth", _ces_pair_births!, phase.last_born,
-        binding[1], binding[2], openings, phase.initial_max_id, phase.born - phase.last_born + 1,
-        key, cfg.weight, cfg.velocity, cfg.tag,
-        only(st.g.L), only(st.g.dx), only(st.g.n), st.shape, mode,
+        st,
+        "pair supply endpoint birth",
+        _ces_pair_births!,
+        phase.last_born,
+        binding[1],
+        binding[2],
+        openings,
+        phase.initial_max_id,
+        phase.born - phase.last_born + 1,
+        key,
+        cfg.weight,
+        cfg.velocity,
+        cfg.tag,
+        only(st.g.L),
+        only(st.g.dx),
+        only(st.g.n),
+        st.shape,
+        mode,
     )
     return nothing
 end
@@ -291,6 +387,9 @@ function _ces_pair_transfer(cfg, species, count)
     weight = Q(cfg.weight) * count
     mass = weight * sum(ps -> Q(ps.m), species)
     v = map(Q, cfg.velocity)
-    return (weight_per_species = weight, kinetic_energy = mass * sum(abs2, v) / 2,
-            momentum = map(u -> mass * u, v))
+    return (
+        weight_per_species = weight,
+        kinetic_energy = mass * sum(abs2, v) / 2,
+        momentum = map(u -> mass * u, v),
+    )
 end

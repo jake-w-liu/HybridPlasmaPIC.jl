@@ -32,18 +32,27 @@ function _pencil_collision_extra_phase(st::DistributedCollisionalElectrostaticPI
     return (source_last_dt = st.source_last_dt, last_work = st.last_work)
 end
 
-function _pencil_collision_checkpoint_source_phase(st::DistributedCollisionalElectrostaticPIC, record)
+function _pencil_collision_checkpoint_source_phase(
+    st::DistributedCollisionalElectrostaticPIC,
+    record,
+)
     _pencil_ces_symmetric(st) || return _pencil_collision_checkpoint_matching_clock(st, record)
     iszero(record.step) ||
         throw(ArgumentError("symmetric collisional ES checkpoint needs an unadvanced field holder"))
     elapsed = _pencil_collision_checkpoint_elapsed(st, record)
     _pencil_ces_validate_symmetric_phase(
-        st, record.source_time, record.source_count, record.source_last_dt, elapsed, record.last_work,
+        st,
+        record.source_time,
+        record.source_count,
+        record.source_last_dt,
+        elapsed,
+        record.last_work,
     )
     if st.step_policy === :fixed
         replayed = HybridPlasmaPIC._fixed_step_replayed_time(st.dt, record.source_count)
-        isequal(replayed, record.source_time) ||
-            throw(ArgumentError("symmetric collisional ES checkpoint clock differs from its step count"))
+        isequal(replayed, record.source_time) || throw(
+            ArgumentError("symmetric collisional ES checkpoint clock differs from its step count"),
+        )
     end
     return nothing
 end
@@ -54,21 +63,35 @@ function _pencil_ces_require_endpoint(st, species, electric, accepted, context)
     baseline = (energy = z, momentum = (z, z, z))
     add(a, b) = HybridPlasmaPIC._ces_budget_op(+, a, b)
     actual = _pencil_exact_sum(
-        st.g.fft.comm, context, "local symmetric endpoint budget", "global symmetric endpoint budget",
-        baseline, add,
+        st.g.fft.comm,
+        context,
+        "local symmetric endpoint budget",
+        "global symmetric endpoint budget",
+        baseline,
+        add,
     ) do
         HybridPlasmaPIC._ces_budget(species, _pencil_ces_local_field_energy(st, electric))
     end
-    actual == accepted.after ||
-        throw(ArgumentError("symmetric collisional ES endpoint differs from its exact work receipt"))
+    actual == accepted.after || throw(
+        ArgumentError("symmetric collisional ES endpoint differs from its exact work receipt"),
+    )
     return nothing
 end
 
 function _pencil_collision_prepare_extra(
-    st::DistributedCollisionalElectrostaticPIC, phase, inner, context,
+    st::DistributedCollisionalElectrostaticPIC,
+    phase,
+    inner,
+    context,
 )
     _pencil_ces_symmetric(st) || return (;)
-    _pencil_ces_require_endpoint(st, inner.particles, inner.state.fields.E, phase.last_work, context)
+    _pencil_ces_require_endpoint(
+        st,
+        inner.particles,
+        inner.state.fields.E,
+        phase.last_work,
+        context,
+    )
     return (source_last_dt = phase.source_last_dt, last_work = deepcopy(phase.last_work))
 end
 
@@ -372,7 +395,10 @@ function HybridPlasmaPIC.load_mpi_checkpoint!(
         elapsed = _pencil_collision_checkpoint_elapsed(st, manifest)
         extra = _pencil_collision_prepare_extra(st, manifest, saved.inner, context)
         return _pencil_collision_publish_prepared!(
-            _pencil_es_restore_prepared!, st, merge(saved, extra), elapsed,
+            _pencil_es_restore_prepared!,
+            st,
+            merge(saved, extra),
+            elapsed,
         )
     end
 end

@@ -75,10 +75,15 @@ function _open_hall_donor_gradient(graph, pressure::Array{T,D}) where {T,D}
     return gradient
 end
 
-_open_hall_planar_diffuse!(candidate, energy, ::Nothing, saturation, ::Type{T}) where {T} =
-    nothing
+_open_hall_planar_diffuse!(candidate, energy, ::Nothing, saturation, ::Type{T}) where {T} = nothing
 
-function _open_hall_planar_diffuse!(candidate, energy, conductance_step, saturation, ::Type{T}) where {T}
+function _open_hall_planar_diffuse!(
+    candidate,
+    energy,
+    conductance_step,
+    saturation,
+    ::Type{T},
+) where {T}
     transfers = Vector{_OpenHallQ}(undef, length(energy) - 1)
     left = conductance_step[1] * energy[1]
     hot_node = 0
@@ -124,17 +129,30 @@ end
 _open_hall_donor_exchange_bath!(candidate, energy, ::Nothing, ::Nothing, entropy, divisor) =
     (nothing, nothing)
 
-function _open_hall_donor_exchange_bath!(candidate, energy, bath_energy, bath_step, entropy, divisor)
+function _open_hall_donor_exchange_bath!(
+    candidate,
+    energy,
+    bath_energy,
+    bath_step,
+    entropy,
+    divisor,
+)
     stage = ntuple(Val(2)) do side
         face = bath_step[side]
         face === nothing && return nothing
         i = face.node
         heat = face.reservoir_loss * bath_energy[side] - face.plasma_loss * energy[i]
-        entropy === nothing ||
-            _open_hall_bath_entropy!(entropy, side, i, bath_energy[side], energy[i], heat, divisor)
+        entropy === nothing || _open_hall_bath_entropy!(
+            entropy,
+            side,
+            i,
+            bath_energy[side],
+            energy[i],
+            heat,
+            divisor,
+        )
         updated = bath_energy[side] - heat
-        updated > 0 ||
-            throw(_OpenHallRetry(:bath_energy, (side = side, energy = updated)))
+        updated > 0 || throw(_OpenHallRetry(:bath_energy, (side = side, energy = updated)))
         candidate[i] += heat
         (; heat, energy = updated)
     end
@@ -153,8 +171,19 @@ function _open_hall_donor_bath_blend(opening::Tuple, endpoint::Tuple)
 end
 
 function _open_hall_pressure_transport_euler(
-    energy, geometry, gamma_minus_one, inflow, h, conductance_step, bath_energy, bath_step,
-    saturation, ::Type{T}, graph_diffusion, entropy, divisor,
+    energy,
+    geometry,
+    gamma_minus_one,
+    inflow,
+    h,
+    conductance_step,
+    bath_energy,
+    bath_step,
+    saturation,
+    ::Type{T},
+    graph_diffusion,
+    entropy,
+    divisor,
 ) where {T}
     z = zero(_OpenHallQ)
     energy_density = map(/, energy, geometry.volume)
@@ -182,11 +211,7 @@ function _open_hall_pressure_transport_euler(
         pressure_correction = amount * gamma_minus_one * (donor - energy_density[i])
         inlet_work = Base.setindex(inlet_work, inlet_work[side] + pressure_correction, side)
         enthalpy = (1 + gamma_minus_one) * transfer
-        outward_enthalpy = Base.setindex(
-            outward_enthalpy,
-            outward_enthalpy[side] + enthalpy,
-            side,
-        )
+        outward_enthalpy = Base.setindex(outward_enthalpy, outward_enthalpy[side] + enthalpy, side)
     end
     transfers = if graph_diffusion === nothing
         _open_hall_planar_diffuse!(candidate, energy, conductance_step, saturation, T)
@@ -196,9 +221,8 @@ function _open_hall_pressure_transport_euler(
     if entropy !== nothing && transfers !== nothing
         _open_hall_interior_entropy!(entropy, energy, transfers, graph_diffusion, divisor)
     end
-    bath_heat, closing_bath = _open_hall_donor_exchange_bath!(
-        candidate, energy, bath_energy, bath_step, entropy, divisor,
-    )
+    bath_heat, closing_bath =
+        _open_hall_donor_exchange_bath!(candidate, energy, bath_energy, bath_step, entropy, divisor)
     boundary_heat = _open_hall_donor_bath_inward(bath_heat)
     all(>=(z), candidate) ||
         throw(ArgumentError("open Hall donor pressure stage left the nonnegative energy domain"))
@@ -316,7 +340,11 @@ function _open_hall_pressure_transport_step(
             face === nothing && return nothing
             reservoir_loss = half * face.reservoir_loss
             reservoir_loss < 1 || throw(_OpenHallRetry(:donor_bath_bound, h))
-            (node = face.node, plasma_loss = half * face.plasma_loss, reservoir_loss = reservoir_loss)
+            (
+                node = face.node,
+                plasma_loss = half * face.plasma_loss,
+                reservoir_loss = reservoir_loss,
+            )
         end
     end
     conductance_step = diffusion === nothing ? nothing : map(rate -> half * rate, diffusion)
@@ -339,11 +367,22 @@ function _open_hall_pressure_transport_step(
     admitted || throw(_OpenHallRetry(:donor_transport_bound, h))
 
     opening = map((p, v) -> Q(p) * v / gamma_minus_one, pressure, geometry.volume)
-    saturation_step = saturation === nothing ? nothing :
-                      merge(saturation, (alpha = half * saturation.alpha,))
+    saturation_step =
+        saturation === nothing ? nothing : merge(saturation, (alpha = half * saturation.alpha,))
     stage(energy, bath, divisor) = _open_hall_pressure_transport_euler(
-        energy, geometry, gamma_minus_one, inflow, half, conductance_step, bath, bath_step,
-        saturation_step, T, nothing, entropy, divisor,
+        energy,
+        geometry,
+        gamma_minus_one,
+        inflow,
+        half,
+        conductance_step,
+        bath,
+        bath_step,
+        saturation_step,
+        T,
+        nothing,
+        entropy,
+        divisor,
     )
     a = stage(opening, bath_opening, 3)
     b = stage(a.energy, a.bath_energy, 3)
@@ -356,17 +395,28 @@ function _open_hall_pressure_transport_step(
     gradient = (a.gradient_work + b.gradient_work + c.gradient_work) / 3 + d.gradient_work
     inlet_work = map(
         (x, y, w, t) -> (x + y + w) / 3 + t,
-        a.inlet_work, b.inlet_work, c.inlet_work, d.inlet_work,
+        a.inlet_work,
+        b.inlet_work,
+        c.inlet_work,
+        d.inlet_work,
     )
     enthalpy = map(
         (x, y, w, t) -> (x + y + w) / 3 + t,
-        a.outward_enthalpy, b.outward_enthalpy, c.outward_enthalpy, d.outward_enthalpy,
+        a.outward_enthalpy,
+        b.outward_enthalpy,
+        c.outward_enthalpy,
+        d.outward_enthalpy,
     )
     work = gradient + sum(inlet_work)
     bath_ledger = if bath_opening === nothing
         nothing
     else
-        inward, outward = _open_hall_planar_directional_heat(a.bath_heat, b.bath_heat, c.bath_heat, d.bath_heat)
+        inward, outward = _open_hall_planar_directional_heat(
+            a.bath_heat,
+            b.bath_heat,
+            c.bath_heat,
+            d.bath_heat,
+        )
         ledger = _OpenHallPlanarBathLedger(inward, outward)
         _open_hall_advance_bath(bath_opening, ledger, 1) == d.bath_energy ||
             throw(ArgumentError("open Hall planar donor bath work does not close"))
@@ -381,7 +431,8 @@ function _open_hall_pressure_transport_step(
     end
     all(isfinite, result) || throw(_OpenHallRetry(:donor_pressure_range, h))
     final = _open_hall_electron_internal(op, gamma, result)
-    ledger = _OpenHallThermalLedger(final - initial, work, enthalpy, z, final - initial - ideal_change)
+    ledger =
+        _OpenHallThermalLedger(final - initial, work, enthalpy, z, final - initial - ideal_change)
     _open_hall_thermal_ledger_valid(ledger, bath_ledger)
     output = (
         pressure = result,

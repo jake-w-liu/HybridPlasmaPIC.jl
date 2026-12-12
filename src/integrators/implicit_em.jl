@@ -279,8 +279,10 @@ function _implicit_em_reserve!(st::ImplicitEMPICStepper{D,T}, species) where {D,
 end
 _implicit_em_fixed_arrays(::Nothing) = ()
 _implicit_em_fixed_arrays(position::Tuple) = position
-_implicit_em_binding_arrays(bindings) =
-    Tuple(a for b in bindings for a in (b.weight, b.id, b.tag, _implicit_em_fixed_arrays(b.fixed_position)...))
+_implicit_em_binding_arrays(bindings) = Tuple(
+    a for b in bindings for
+    a in (b.weight, b.id, b.tag, _implicit_em_fixed_arrays(b.fixed_position)...)
+)
 function _implicit_em_work_arrays(w::_ImplicitEMWorkspace)
     return (
         _implicit_em_field_arrays(w.old)...,
@@ -397,7 +399,8 @@ function _implicit_em_particles(st::ImplicitEMPICStepper{D,T}, species) where {D
         _validated_boris_factor(ps)
         _validate_particle_positions(ps)
         _require_finite_particle_velocities(ps, "implicit EM")
-        st.work.mobile[s] || all(a -> all(_particle_stored_zero, a), ps.v) ||
+        st.work.mobile[s] ||
+            all(a -> all(_particle_stored_zero, a), ps.v) ||
             throw(ArgumentError("implicit EM charge-only populations require zero velocities"))
         all(w -> isfinite(w) && _stored_nonnegative(w), ps.weight) ||
             throw(ArgumentError("implicit EM weights must be finite and nonnegative"))
@@ -437,7 +440,12 @@ function _implicit_em_binding(
     _implicit_em_constraint_controls(T, st.constraint_tolerances...)
     isequal(
         _implicit_em_configuration(
-            st.g, st.c, st._species_scalars, c, st.constraint_tolerances, st.work.mobile,
+            st.g,
+            st.c,
+            st._species_scalars,
+            c,
+            st.constraint_tolerances,
+            st.work.mobile,
         ),
         st._configuration,
     ) || throw(ArgumentError("implicit EM fixed configuration binding changed"))
@@ -582,7 +590,8 @@ function _implicit_em_residual!(
     w.velocity_residual = w.electric_residual = w.magnetic_residual = T(Inf)
     all(isfinite, z) || throw(_ImplicitEMTrialError(:iterate_range))
     i = 0
-    for (s, (old, mid, endpoint)) in enumerate(zip(w.old_species, w.midpoint_species, w.endpoint_species))
+    for (s, (old, mid, endpoint)) in
+        enumerate(zip(w.old_species, w.midpoint_species, w.endpoint_species))
         w.mobile[s] || continue
         for c = 1:3, p in eachindex(old.weight)
             i += 1
@@ -791,8 +800,9 @@ function ImplicitEMPICStepper(
             "implicit EM requires an ordinary typed Vector of Vector-backed matching populations",
         ),
     )
-    axes(mobile, 1) == Base.OneTo(length(species)) ||
-        throw(ArgumentError("implicit EM mobile must have one Boolean per species with one-based axes"))
+    axes(mobile, 1) == Base.OneTo(length(species)) || throw(
+        ArgumentError("implicit EM mobile must have one Boolean per species with one-based axes"),
+    )
     speed = _require_finite_positive_real("implicit EM c", c, T)
     controls = _implicit_pic_controls(
         T,

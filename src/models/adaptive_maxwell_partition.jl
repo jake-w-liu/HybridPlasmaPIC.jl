@@ -8,7 +8,8 @@ struct _AdaptiveMaxwellPartial
 end
 
 Base.getindex(partial::_AdaptiveMaxwellPartial, i::Int) = partial.values[partial.slots[i]]
-Base.setindex!(partial::_AdaptiveMaxwellPartial, value, i::Int) = (partial.values[partial.slots[i]] = value)
+Base.setindex!(partial::_AdaptiveMaxwellPartial, value, i::Int) =
+    (partial.values[partial.slots[i]] = value)
 
 struct _AdaptiveMaxwellOwnedForm
     rows::Vector{Vector{Int}}
@@ -87,7 +88,7 @@ function _amrp_groups(field, requested, costs)
     prefix = cumsum(load)
     groups = Vector{Vector{Int}}(undef, count)
     start = 1
-    for group in 1:(count - 1)
+    for group = 1:(count-1)
         goal = prefix[end] * group / count
         last_admitted = length(order) - (count - group)
         stop = clamp(searchsortedfirst(prefix, goal), start, last_admitted)
@@ -105,7 +106,7 @@ function _amrp_owned_form(form, leaves)
     n = length(form.diagonal)
     rows = [Int[] for _ in leaves]
     owners = zeros(Int, n)
-    contributors = [Tuple{Int,Int}[] for _ in 1:n]
+    contributors = [Tuple{Int,Int}[] for _ = 1:n]
     partials = _AdaptiveMaxwellPartial[]
     for (group, group_leaves) in enumerate(leaves)
         support = Set{Int}()
@@ -114,8 +115,15 @@ function _amrp_owned_form(form, leaves)
         end
         ids = sort!(collect(support))
         slots = Dict{Int,Int}(i => j for (j, i) in enumerate(ids))
-        push!(partials, _AdaptiveMaxwellPartial(slots, zeros(_CompositeQ, length(ids)),
-                                               zeros(_CompositeQ, 3), zeros(_CompositeQ, 3)))
+        push!(
+            partials,
+            _AdaptiveMaxwellPartial(
+                slots,
+                zeros(_CompositeQ, length(ids)),
+                zeros(_CompositeQ, 3),
+                zeros(_CompositeQ, 3),
+            ),
+        )
         for (j, i) in enumerate(ids)
             push!(contributors[i], (group, j))
             if iszero(owners[i])
@@ -129,7 +137,7 @@ function _amrp_owned_form(form, leaves)
 end
 
 function _amrp_incidence(topology, electric, magnetic, count)
-    vertices = [Int[] for _ in 1:count]
+    vertices = [Int[] for _ = 1:count]
     vertex_edges = [Pair{Int,Int}[] for _ in topology.vertices]
     edge_faces = [Pair{Int,Int}[] for _ in topology.edges]
     for (i, edge) in enumerate(topology.edges)
@@ -146,8 +154,8 @@ function _amrp_incidence(topology, electric, magnetic, count)
         push!(edge_faces[edge], i => sign)
     end
 
-    edge_halos, face_halos = [Int[] for _ in 1:count], [Int[] for _ in 1:count]
-    for group in 1:count
+    edge_halos, face_halos = [Int[] for _ = 1:count], [Int[] for _ = 1:count]
+    for group = 1:count
         edges = Set(keys(electric.partials[group].slots))
         faces = Set(keys(magnetic.partials[group].slots))
         for i in magnetic.rows[group], (edge, _) in topology.faces[i].edges
@@ -208,13 +216,23 @@ function _amrp_partition(field, partitions, leaf_costs = nothing)
     topology, hodge = field.topology, field._hodge
     costs = _amrp_leaf_costs(leaf_costs, length(topology.addresses))
     leaves = _amrp_groups(field, count, costs)
-    electric, magnetic = _amrp_owned_form(hodge.electric, leaves), _amrp_owned_form(hodge.magnetic, leaves)
+    electric, magnetic =
+        _amrp_owned_form(hodge.electric, leaves), _amrp_owned_form(hodge.magnetic, leaves)
     incidence = _amrp_incidence(topology, electric, magnetic, length(leaves))
     bands = _amrp_bands(field, leaves, electric, magnetic)
     return _AdaptiveMaxwellPartition(
-        topology, count, costs, leaves, electric, magnetic,
-        incidence.vertices, incidence.vertex_edges, bands, zeros(_CompositeQ, length(topology.faces)),
-        incidence.edge_halos, incidence.face_halos,
+        topology,
+        count,
+        costs,
+        leaves,
+        electric,
+        magnetic,
+        incidence.vertices,
+        incidence.vertex_edges,
+        bands,
+        zeros(_CompositeQ, length(topology.faces)),
+        incidence.edge_halos,
+        incidence.face_halos,
     )
 end
 
@@ -245,7 +263,15 @@ function _amrp_product!(output, owned, form, input, groups, rows, slots = nothin
             end
         end
         for leaf in leaves
-            _ayh_add_leaf!(partial, form, input, leaf, form.scales, partial.average, partial.correction)
+            _ayh_add_leaf!(
+                partial,
+                form,
+                input,
+                leaf,
+                form.scales,
+                partial.average,
+                partial.correction,
+            )
         end
     end
     _amrp_each_group(rows) do _, owned_rows
@@ -276,8 +302,13 @@ end
 function _amrp_kick!(partition, field, displacement, b, band, h)
     layout = partition.bands[band.level]
     dual = _amrp_product!(
-        partition.dual, partition.magnetic, field._hodge.magnetic, b,
-        layout.leaves, layout.faces, layout.slots,
+        partition.dual,
+        partition.magnetic,
+        field._hodge.magnetic,
+        b,
+        layout.leaves,
+        layout.faces,
+        layout.slots,
     )
     coefficient = h * field._speed_squared
     _amrp_each_group(layout.edge_rows) do _, rows
@@ -336,9 +367,11 @@ function _amrp_admit_field(field, partition, e, b)
     hodge = field._hodge
     d = _amrp_apply(partition, partition.electric, hodge.electric, e)
     m = _amrp_apply(partition, partition.magnetic, hodge.magnetic, b)
-    d == _ayh_apply(hodge.electric, e) && m == _ayh_apply(hodge.magnetic, b) &&
-        _amrp_charge(partition, d) == _amv_electric_charge(field, d) ||
-        throw(ArgumentError("adaptive Maxwell cochain owners disagree with the original field operators"))
+    d == _ayh_apply(hodge.electric, e) &&
+        m == _ayh_apply(hodge.magnetic, b) &&
+        _amrp_charge(partition, d) == _amv_electric_charge(field, d) || throw(
+        ArgumentError("adaptive Maxwell cochain owners disagree with the original field operators"),
+    )
     return (_ayh_dot(e, d) + field._speed_squared * _ayh_dot(b, m)) / 2
 end
 
@@ -346,14 +379,16 @@ function _amrp_diagnostics(plan)
     return (
         policy = :shared_memory_leaf_and_cochain_ownership_v1,
         requested = plan.requested,
-        groups = [(
-            leaves = length(plan.leaves[i]),
-            electric_rows = length(plan.electric.rows[i]),
-            magnetic_rows = length(plan.magnetic.rows[i]),
-            charge_rows = length(plan.vertices[i]),
-            electric_halo = length(plan.edge_halos[i]),
-            magnetic_halo = length(plan.face_halos[i]),
-        ) for i in eachindex(plan.leaves)],
+        groups = [
+            (
+                leaves = length(plan.leaves[i]),
+                electric_rows = length(plan.electric.rows[i]),
+                magnetic_rows = length(plan.magnetic.rows[i]),
+                charge_rows = length(plan.vertices[i]),
+                electric_halo = length(plan.edge_halos[i]),
+                magnetic_halo = length(plan.face_halos[i]),
+            ) for i in eachindex(plan.leaves)
+        ],
     )
 end
 
@@ -367,12 +402,15 @@ function _amrp_regrid(plan::_AdaptiveMaxwellPartition, field, before, after)
     for i in eachindex(transferred)
         lo, hi = after.lower[i], after.upper[i]
         for j in _camr_query(before, lo, hi)
-            overlap = prod(d -> min(hi[d], before.upper[j][d]) - max(lo[d], before.lower[j][d]), 1:3)
-            overlap > 0 || throw(ArgumentError("adaptive Maxwell partition transfer found empty leaf overlap"))
+            overlap =
+                prod(d -> min(hi[d], before.upper[j][d]) - max(lo[d], before.lower[j][d]), 1:3)
+            overlap > 0 ||
+                throw(ArgumentError("adaptive Maxwell partition transfer found empty leaf overlap"))
             transferred[i] += weights[j] * overlap / before.volumes[j]
         end
     end
-    sum(transferred) == sum(weights) ||
-        throw(ArgumentError("adaptive Maxwell partition transfer changed the total supplied leaf cost"))
+    sum(transferred) == sum(weights) || throw(
+        ArgumentError("adaptive Maxwell partition transfer changed the total supplied leaf cost"),
+    )
     return _amrp_partition(field, plan.requested, transferred)
 end

@@ -1,7 +1,18 @@
 const _CAM_FIELDS = (:electric, :magnetic)
 const _CAM_PAYLOAD = (
-    :integrator, :schema, :configuration, :clock, :fields, :previous, :energy,
-    :initial_energy, :evolution_work, :mesh_work, :latest, :remesh, :runtime,
+    :integrator,
+    :schema,
+    :configuration,
+    :clock,
+    :fields,
+    :previous,
+    :energy,
+    :initial_energy,
+    :evolution_work,
+    :mesh_work,
+    :latest,
+    :remesh,
+    :runtime,
 )
 
 _cam_configuration(st) = (;
@@ -22,7 +33,8 @@ _cam_runtime(st) = (
 function _cam_host_pair!(arrays, values, sizes = nothing)
     _ch_keys(values, _CAM_FIELDS)
     for (i, a) in enumerate(values)
-        a isa Vector{Float64} || throw(ArgumentError("$_CAM_CONTEXT expected ordinary host cochains"))
+        a isa Vector{Float64} ||
+            throw(ArgumentError("$_CAM_CONTEXT expected ordinary host cochains"))
         sizes === nothing || _ch_host_vector(a, Float64, sizes[i])
         _ch_host_supported((a,))
         push!(arrays, a)
@@ -32,16 +44,23 @@ end
 
 function _cam_host_validate(saved, st)
     _ch_keys(saved, _CAM_PAYLOAD)
-    saved.integrator === :resident_cuda_adaptive_multirate_maxwell && saved.schema === 1 &&
+    saved.integrator === :resident_cuda_adaptive_multirate_maxwell &&
+        saved.schema === 1 &&
         isequal(saved.configuration, _cam_configuration(st)) ||
         throw(ArgumentError("$_CAM_CONTEXT checkpoint schema or fixed policy differs"))
-    saved.clock isa _CAMClock && isfinite(saved.clock.time) && saved.clock.time >= 0 &&
-        saved.clock.step >= 0 && saved.clock.finest_step >= saved.clock.step ||
+    saved.clock isa _CAMClock &&
+        isfinite(saved.clock.time) &&
+        saved.clock.time >= 0 &&
+        saved.clock.step >= 0 &&
+        saved.clock.finest_step >= saved.clock.step ||
         throw(ArgumentError("$_CAM_CONTEXT checkpoint has an invalid macro clock"))
-    saved.energy isa Float64 && isfinite(saved.energy) && saved.energy >= 0 &&
+    saved.energy isa Float64 &&
+        isfinite(saved.energy) &&
+        saved.energy >= 0 &&
         all(x -> x isa _CAMQ, (saved.initial_energy, saved.evolution_work, saved.mesh_work)) &&
         saved.initial_energy >= 0 &&
-        _CH._exact_rational(saved.energy) == saved.initial_energy + saved.evolution_work + saved.mesh_work ||
+        _CH._exact_rational(saved.energy) ==
+        saved.initial_energy + saved.evolution_work + saved.mesh_work ||
         throw(ArgumentError("$_CAM_CONTEXT checkpoint energy ledger does not close"))
     saved.latest isa Union{Nothing,_CAMWork} ||
         throw(ArgumentError("$_CAM_CONTEXT checkpoint work record has the wrong type"))
@@ -59,11 +78,17 @@ function _cam_host_validate(saved, st)
             throw(ArgumentError("$_CAM_CONTEXT checkpoint remesh record is invalid"))
         for entry in history.entries
             e0, e1 = entry.represented_before, entry.represented_after
-            isfinite(e0) && e0 >= 0 && isfinite(e1) && e1 >= 0 &&
+            isfinite(e0) &&
+                e0 >= 0 &&
+                isfinite(e1) &&
+                e1 >= 0 &&
                 all(>=(zero(_CAMQ)), values(entry.transfer)) ||
                 throw(ArgumentError("$_CAM_CONTEXT remesh work record has an invalid energy"))
         end
-        _cam_host_pair!(arrays, (electric = history.opening_electric, magnetic = history.opening_magnetic))
+        _cam_host_pair!(
+            arrays,
+            (electric = history.opening_electric, magnetic = history.opening_magnetic),
+        )
     end
     for i in eachindex(arrays), j = 1:(i-1)
         _CH._particle_arrays_mightalias(arrays[i], arrays[j]) &&
@@ -72,7 +97,8 @@ function _cam_host_validate(saved, st)
     return nothing
 end
 
-_CH._validate_checkpoint_state(saved, st::_ResidentCUDAAdaptiveMaxwell) = _cam_host_validate(saved, st)
+_CH._validate_checkpoint_state(saved, st::_ResidentCUDAAdaptiveMaxwell) =
+    _cam_host_validate(saved, st)
 
 function _cam_compare_fields!(st, a, b, label)
     for (x, y) in zip(_cam_arrays(a), _cam_arrays(b))
@@ -85,7 +111,12 @@ function _cam_replay_macro!(st, active, clock, base, latest, energy)
     if clock.step == base.step
         latest === nothing ||
             throw(ArgumentError("$_CAM_CONTEXT inactive segment cannot have a latest macro"))
-        _cam_compare_fields!(st, active.fields, active.previous, "adaptive Maxwell segment boundary")
+        _cam_compare_fields!(
+            st,
+            active.fields,
+            active.previous,
+            "adaptive Maxwell segment boundary",
+        )
     else
         latest isa _CAMWork ||
             throw(ArgumentError("$_CAM_CONTEXT checkpoint lacks its latest macro work"))
@@ -135,21 +166,26 @@ function _cam_calendar(st, saved)
     segment_energy = inherited_energy
     if history !== nothing
         for (i, entry) in enumerate(history.entries)
-            entry.clock.step >= base.step &&
-                isequal(entry.clock, _CH._amr_maxwell_segment_clock(
-                    base, fast, substeps, entry.clock.step - base.step,
-                )) || throw(ArgumentError("$_CAM_CONTEXT remesh calendar cannot reproduce its clock"))
+            entry.clock.step >= base.step && isequal(
+                entry.clock,
+                _CH._amr_maxwell_segment_clock(base, fast, substeps, entry.clock.step - base.step),
+            ) || throw(ArgumentError("$_CAM_CONTEXT remesh calendar cannot reproduce its clock"))
             Q = _CH._exact_rational
             if entry.clock.step == base.step
                 Q(entry.represented_before) == inherited_energy ||
                     throw(ArgumentError("$_CAM_CONTEXT adjacent remesh energies do not agree"))
             end
             target = _CH.CartesianAMRHierarchy(
-                origin.nbase, origin.lengths, entry.refinements; periodic = origin.periodic_axes,
+                origin.nbase,
+                origin.lengths,
+                entry.refinements;
+                periodic = origin.periodic_axes,
             )
             _cam_check_regrid_domain(origin, target)
-            isequal(target.refinements, entry.refinements) && !isequal(target.addresses, mesh.addresses) ||
-                throw(ArgumentError("$_CAM_CONTEXT checkpoint has a noncanonical or unchanged remesh"))
+            isequal(target.refinements, entry.refinements) &&
+                !isequal(target.addresses, mesh.addresses) || throw(
+                ArgumentError("$_CAM_CONTEXT checkpoint has a noncanonical or unchanged remesh"),
+            )
             if i == length(history.entries)
                 opening = (electric = history.opening_electric, magnetic = history.opening_magnetic)
                 previous_plan = _cam_make_plan(field, st.dt, st.max_substeps)
@@ -157,16 +193,15 @@ function _cam_calendar(st, saved)
                 _cam_host_pair!(AbstractArray[], opening, _cam_sizes(previous_plan))
                 _cam_upload_fields!(st, previous.fields, opening.electric, opening.magnetic)
                 before = _cam_field_energy(st, previous, previous.fields).energy
-                isequal(before, entry.represented_before) ||
-                    throw(ArgumentError("$_CAM_CONTEXT remesh opening device energy did not replay"))
+                isequal(before, entry.represented_before) || throw(
+                    ArgumentError("$_CAM_CONTEXT remesh opening device energy did not replay"),
+                )
                 transition = _cam_mesh_transition(st, field, mesh, target, opening)
                 isequal(transition.work, entry.transfer) ||
                     throw(ArgumentError("$_CAM_CONTEXT canonical remesh work did not replay"))
                 next_field = transition.field
-                transferred_fields = (
-                    electric = copy(next_field.electric),
-                    magnetic = copy(next_field.magnetic),
-                )
+                transferred_fields =
+                    (electric = copy(next_field.electric), magnetic = copy(next_field.magnetic))
             else
                 next_field = _CH._amr_maxwell_mesh_field(origin, initial, target)
             end
@@ -181,10 +216,10 @@ function _cam_calendar(st, saved)
     end
     mesh_work == saved.mesh_work ||
         throw(ArgumentError("$_CAM_CONTEXT cumulative remesh work differs"))
-    saved.clock.step >= base.step &&
-        isequal(saved.clock, _CH._amr_maxwell_segment_clock(
-            base, fast, substeps, saved.clock.step - base.step,
-        )) || throw(ArgumentError("$_CAM_CONTEXT restored active clock differs"))
+    saved.clock.step >= base.step && isequal(
+        saved.clock,
+        _CH._amr_maxwell_segment_clock(base, fast, substeps, saved.clock.step - base.step),
+    ) || throw(ArgumentError("$_CAM_CONTEXT restored active clock differs"))
     return (; field, base, transferred_fields, segment_energy)
 end
 
@@ -205,9 +240,19 @@ function _cam_restore!(st, saved)
         _CH._exact_rational(energy) == calendar.segment_energy ||
             throw(ArgumentError("$_CAM_CONTEXT remesh target device energy did not replay"))
         if saved.clock.step == calendar.base.step
-            _cam_compare_fields!(st, active.fields, active.candidate, "adaptive Maxwell replayed remesh")
+            _cam_compare_fields!(
+                st,
+                active.fields,
+                active.candidate,
+                "adaptive Maxwell replayed remesh",
+            )
         elseif saved.clock.step == calendar.base.step + 1
-            _cam_compare_fields!(st, active.previous, active.candidate, "adaptive Maxwell first macro after remesh")
+            _cam_compare_fields!(
+                st,
+                active.previous,
+                active.candidate,
+                "adaptive Maxwell first macro after remesh",
+            )
         end
     end
     if saved.clock.step == calendar.base.step
@@ -224,7 +269,8 @@ function _cam_restore!(st, saved)
     _cam_replay_macro!(st, active, saved.clock, calendar.base, saved.latest, saved.energy)
     CUDA.synchronize(st.stream)
     st.active, st.base_clock, st.clock = active, calendar.base, saved.clock
-    st.initial_energy, st.evolution_work, st.mesh_work = saved.initial_energy, saved.evolution_work, saved.mesh_work
+    st.initial_energy, st.evolution_work, st.mesh_work =
+        saved.initial_energy, saved.evolution_work, saved.mesh_work
     st.energy, st.latest, st.remesh = saved.energy, saved.latest, saved.remesh
     return st
 end
@@ -245,8 +291,10 @@ function _CH.load_checkpoint!(st::_ResidentCUDAAdaptiveMaxwell, path::AbstractSt
 end
 
 function _CH.archive_run(
-    path::AbstractString, st::_ResidentCUDAAdaptiveMaxwell;
-    boundary_desc::AbstractString = "adaptive Yee periodic/PEC", kwargs...,
+    path::AbstractString,
+    st::_ResidentCUDAAdaptiveMaxwell;
+    boundary_desc::AbstractString = "adaptive Yee periodic/PEC",
+    kwargs...,
 )
     return _cam_operation(st) do
         _CH._archive_run(path, st, _cam_snapshot(st); boundary_desc, kwargs...)

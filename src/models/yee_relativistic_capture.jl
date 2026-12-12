@@ -21,30 +21,42 @@ function _ye_capture_physics(st, event::_YeeEMCaptureEvent{T}) where {T}
         coefficient = mass * value
         _sqrt_from_exact(T, coefficient^2 * gamma2, Int128(0), RoundNearest, coefficient < 0)
     end
-    all(isfinite, (kinetic, impulse...)) ||
-        throw(ArgumentError("relativistic Yee capture momentum and kinetic energy must round finite"))
+    all(isfinite, (kinetic, impulse...)) || throw(
+        ArgumentError("relativistic Yee capture momentum and kinetic energy must round finite"),
+    )
     return (charge = Q(event.q) * Q(event.weight), impulse = map(Q, impulse), kinetic = Q(kinetic))
 end
 
-function _ye_plan_relativistic_capture!(st::YeeElectromagneticPIC{T}, candidates, species, fields, factors, h) where {T}
+function _ye_plan_relativistic_capture!(
+    st::YeeElectromagneticPIC{T},
+    candidates,
+    species,
+    fields,
+    factors,
+    h,
+) where {T}
     Q = _exact_rational
     limit = Q(st.g.L[1])
     drift = st._drift_contact !== nothing
     capture, elapsed = nothing, h
-    for (s, (old, candidate, factor)) in enumerate(zip(species, candidates, factors)), i in eachindex(old.weight)
+    for (s, (old, candidate, factor)) in enumerate(zip(species, candidates, factors)),
+        i in eachindex(old.weight)
+
         x = old.x[1][i]
         velocity = _ye_first_live_kick(st, fields, old, i, factor, h / 2)
         endpoint = Q(x) + h * Q(velocity[1])
         if 0 < endpoint < limit
             candidate.x[1][i] = _ye_drift_endpoint(T, endpoint, limit)
         else
-            capture === nothing ||
-                throw(ArgumentError("relativistic Yee capture requires a single exit in the interval"))
+            capture === nothing || throw(
+                ArgumentError("relativistic Yee capture requires a single exit in the interval"),
+            )
             side = endpoint <= 0 ? 1 : 2
             wall = side == 1 ? zero(limit) : limit
             elapsed = (wall - Q(x)) / Q(velocity[1])
-            0 < elapsed <= h && (drift || elapsed == h) ||
-                throw(ArgumentError("relativistic Yee terminal capture requires exact endpoint contact"))
+            0 < elapsed <= h && (drift || elapsed == h) || throw(
+                ArgumentError("relativistic Yee terminal capture requires exact endpoint contact"),
+            )
             capture = s, i, side
             candidate.x[1][i] = side == 1 ? zero(T) : st.g.L[1]
         end
@@ -83,15 +95,22 @@ function _ye_relativistic_capture_candidate(
         first_loss = _ye_layer_damp!(before, opening_fields, st, damping)
     end
     factors = [_boris_exact_factor(_validated_boris_factor(ps)) for ps in species]
-    capture, elapsed = _ye_plan_relativistic_capture!(
-        st, stage.candidates, species, before, factors, h,
-    )
+    capture, elapsed =
+        _ye_plan_relativistic_capture!(st, stage.candidates, species, before, factors, h)
     drifting = st._drift_contact !== nothing
     next_stage, event, outgoing, contact = stage, nothing, nothing, nothing
     if drifting && capture !== nothing
         flight = _ye_drift_capture!(
-            st, species, stage, before, capture, elapsed, h;
-            initial_fields = fields, impulse, workspace,
+            st,
+            species,
+            stage,
+            before,
+            capture,
+            elapsed,
+            h;
+            initial_fields = fields,
+            impulse,
+            workspace,
         )
         next_stage, fields, event, outgoing, contact =
             flight.stage, flight.fields, flight.event, flight.physics, flight.contact
@@ -120,16 +139,32 @@ function _ye_relativistic_capture_candidate(
     work = _from_exact(T, exact_work)
     newfield = _yee_layer_energy(fields, st)
     delta = newfield - oldfield
-    defect, physical = _ye_relativistic_energy_histories(st, species, next_stage.candidates, delta, work)
+    defect, physical =
+        _ye_relativistic_energy_histories(st, species, next_stage.candidates, delta, work)
     loss = sum(losses)
     history = _ye_next_capture_ledger(
-        previous, event, outgoing, transport, oldfield, delta + exact_work + loss,
+        previous,
+        event,
+        outgoing,
+        transport,
+        oldfield,
+        delta + exact_work + loss,
         Q(physical) + received + loss,
     )
     right = _ye_capture_right(st, history, nothing)
     _ye_validate_capture_ledger(
-        st, history, next_stage.candidates, right, time, step, tau, work, physical, loss,
-        newfield; inflow = nothing,
+        st,
+        history,
+        next_stage.candidates,
+        right,
+        time,
+        step,
+        tau,
+        work,
+        physical,
+        loss,
+        newfield;
+        inflow = nothing,
     )
     drifting && _ye_validate_drift_contact(st, contact, history, tau)
     next_layer = if layer_history === nothing
@@ -139,12 +174,31 @@ function _ye_relativistic_capture_candidate(
         _ye_validate_layer_ledger(st, ledger, newfield, time, step, tau, work)
         ledger
     end
-    return (; stage = next_stage, fields, impulse, history, right, contact, layer = next_layer,
-            work, defect, physical)
+    return (;
+        stage = next_stage,
+        fields,
+        impulse,
+        history,
+        right,
+        contact,
+        layer = next_layer,
+        work,
+        defect,
+        physical,
+    )
 end
 
 function _ye_validate_relativistic_capture_source(
-    st, fields, species, capture, layer_history, time, step, dt, work, physical,
+    st,
+    fields,
+    species,
+    capture,
+    layer_history,
+    time,
+    step,
+    dt,
+    work,
+    physical,
 )
     field = _yee_layer_energy(fields, st)
     loss = zero(_YeeLayerQ)
@@ -158,34 +212,73 @@ function _ye_validate_relativistic_capture_source(
     end
     right = _ye_capture_right(st, capture, nothing)
     _ye_validate_capture_ledger(
-        st, capture, species, right, time, step, dt, work, physical, loss, field;
+        st,
+        capture,
+        species,
+        right,
+        time,
+        step,
+        dt,
+        work,
+        physical,
+        loss,
+        field;
         inflow = nothing,
     )
     return right
 end
 
-function _ye_step_relativistic_capture!(st::YeeElectromagneticPIC{T}, species, tau, time, step) where {T}
+function _ye_step_relativistic_capture!(
+    st::YeeElectromagneticPIC{T},
+    species,
+    tau,
+    time,
+    step,
+) where {T}
     previous = st._capture[]::_YeeEMCaptureLedger{T}
     layer = st._layer
     previous_layer = layer === nothing ? nothing : layer.ledger[]
     right = _ye_validate_relativistic_capture_source(
-        st, st.fields, species, previous, previous_layer, st.time[], st.step[], st.last_dt[],
-        st.last_work[], st.last_physical_energy_change[],
+        st,
+        st.fields,
+        species,
+        previous,
+        previous_layer,
+        st.time[],
+        st.step[],
+        st.last_dt[],
+        st.last_work[],
+        st.last_physical_energy_change[],
     )
     right == st.right_plate_charge[] ||
         throw(ArgumentError("relativistic Yee capture source has inconsistent stored plate charge"))
     st._drift_contact === nothing ||
         _ye_validate_drift_contact(st, st._drift_contact[], previous, st.last_dt[])
     candidate = _ye_relativistic_capture_candidate(
-        st, species, st.fields, previous, previous_layer, tau, time, step;
-        stage = st._stage[], fields = st._candidate, impulse = st._impulse,
-        workspace = st._charge_workspace, damped = layer === nothing ? nothing : layer.before,
+        st,
+        species,
+        st.fields,
+        previous,
+        previous_layer,
+        tau,
+        time,
+        step;
+        stage = st._stage[],
+        fields = st._candidate,
+        impulse = st._impulse,
+        workspace = st._charge_workspace,
+        damped = layer === nothing ? nothing : layer.before,
     )
     opening_species = _ElectrostaticHostParticle{1,T}[]
     _pic_prepare_species_stages!(opening_species, species)
     opening = _YeeEMRelativisticCaptureOpening(
-        st.time[], deepcopy(st.fields), opening_species, previous, previous_layer,
-        st.last_work[], st.last_physical_energy_change[],
+        st.time[],
+        deepcopy(st.fields),
+        opening_species,
+        previous,
+        previous_layer,
+        st.last_work[],
+        st.last_physical_energy_change[],
     )
     # The captured path can only shorten a population. All received
     # fields, particles, both receipts and the next clock are complete.

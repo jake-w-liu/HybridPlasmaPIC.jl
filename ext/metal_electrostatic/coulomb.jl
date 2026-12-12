@@ -8,11 +8,8 @@ const _MESCoulombPhase = @NamedTuple{
     total_pair_events::Int,
     total_triplets::Int,
 }
-const _MESCrossCoulombPhase = @NamedTuple{
-    pair_events::Int,
-    total_pair_events::Int,
-    transfer::NTuple{2,_MESBathPhase},
-}
+const _MESCrossCoulombPhase =
+    @NamedTuple{pair_events::Int, total_pair_events::Int, transfer::NTuple{2,_MESBathPhase}}
 const _MESCoulombWithCrossPhase = @NamedTuple{
     transfer::_MESBathPhase,
     pair_events::Int,
@@ -63,13 +60,16 @@ end
 
 function _mes_coulomb_sort!(out, keys, backend)
     if backend === :sort
-        Metal.MPSGraphs.supports(Metal.MPSGraphs.sort!, out, keys; dims = 1) ||
-            throw(ArgumentError("Metal electrostatic Coulomb cannot sort this resident UInt64 buffer"))
+        Metal.MPSGraphs.supports(Metal.MPSGraphs.sort!, out, keys; dims = 1) || throw(
+            ArgumentError("Metal electrostatic Coulomb cannot sort this resident UInt64 buffer"),
+        )
         Metal.MPSGraphs.sort!(out, keys; dims = 1)
     elseif backend === :graph_sort
         Metal.MPSGraphs.graph_sort!(out, keys; dim = 1)
     else
-        throw(ArgumentError("Metal electrostatic Coulomb requires resident MPSGraph UInt64 sorting"))
+        throw(
+            ArgumentError("Metal electrostatic Coulomb requires resident MPSGraph UInt64 sorting"),
+        )
     end
     return nothing
 end
@@ -94,14 +94,17 @@ include("cross_coulomb.jl")
 function _mes_coulomb_configuration(settings, dt, species)
     settings === nothing && return nothing
     required = (:gcoeff, :u_floor, :seed)
-    settings isa NamedTuple && all(k -> haskey(settings, k), required) &&
-        all(k -> k in (required..., :cross, :weight_policy), keys(settings)) ||
-        throw(ArgumentError(
+    settings isa NamedTuple &&
+        all(k -> haskey(settings, k), required) &&
+        all(k -> k in (required..., :cross, :weight_policy), keys(settings)) || throw(
+        ArgumentError(
             "Metal electrostatic Coulomb requires gcoeff, u_floor and seed and accepts cross and weight_policy",
-        ))
+        ),
+    )
     weight_policy = get(settings, :weight_policy, :equal)
-    (weight_policy === :equal || weight_policy === :stochastic) ||
-        throw(ArgumentError("Metal electrostatic Coulomb weight_policy must be :equal or :stochastic"))
+    (weight_policy === :equal || weight_policy === :stochastic) || throw(
+        ArgumentError("Metal electrostatic Coulomb weight_policy must be :equal or :stochastic"),
+    )
     n = length(species)
     n <= _MES._COUNTER_CELL_MAX_SPECIES ||
         throw(ArgumentError("Metal electrostatic Coulomb supports up to 65535 species"))
@@ -111,19 +114,24 @@ function _mes_coulomb_configuration(settings, dt, species)
     settings.u_floor isa Real ||
         throw(ArgumentError("Metal electrostatic Coulomb speed floor must be real"))
     u_floor = _mes_scalar(settings.u_floor, "Coulomb speed floor")
-    u_floor > 0.0f0 || throw(ArgumentError("Metal electrostatic Coulomb speed floor must be positive"))
+    u_floor > 0.0f0 ||
+        throw(ArgumentError("Metal electrostatic Coulomb speed floor must be positive"))
     coefficients = if settings.gcoeff isa Real
         gc = _mes_coulomb_coefficient(settings.gcoeff)
         ntuple(_ -> gc, n)
     else
-        settings.gcoeff isa Tuple && length(settings.gcoeff) == n ||
-            throw(ArgumentError("Metal electrostatic Coulomb needs one coefficient per population"))
+        settings.gcoeff isa Tuple && length(settings.gcoeff) == n || throw(
+            ArgumentError("Metal electrostatic Coulomb needs one coefficient per population"),
+        )
         map(_mes_coulomb_coefficient, settings.gcoeff)
     end
     gcdt = map(gc -> _mes_coulomb_amount(gc, dt), coefficients)
     cross = _mes_coulomb_cross_configuration(get(settings, :cross, nothing), dt, species)
-    (cross === nothing && all(_mes_zero, gcdt)) || _mes_coulomb_sort_backend() !== nothing ||
-        throw(ArgumentError("Metal electrostatic Coulomb requires resident MPSGraph UInt64 sorting"))
+    (cross === nothing && all(_mes_zero, gcdt)) ||
+        _mes_coulomb_sort_backend() !== nothing ||
+        throw(
+            ArgumentError("Metal electrostatic Coulomb requires resident MPSGraph UInt64 sorting"),
+        )
     policy = if weight_policy === :stochastic
         :stochastic_weight_cell_takizuka_abe_seeded_triplets_v1
     else
@@ -174,11 +182,14 @@ function _mes_validate_coulomb_phase(cfg, phase, step)
         throw(ArgumentError("Metal electrostatic Coulomb event history differs"))
     if iszero(step) || all(_mes_zero, cfg.gcdt)
         isequal(k, _mes_zero_bath(k.epoch)) &&
-            all(iszero, (pair_events, triplets, total_pair_events, total_triplets)) ||
-            throw(ArgumentError("Metal electrostatic Coulomb initial or inactive state must be empty"))
+            all(iszero, (pair_events, triplets, total_pair_events, total_triplets)) || throw(
+            ArgumentError("Metal electrostatic Coulomb initial or inactive state must be empty"),
+        )
     elseif step == 1
-        isequal(k.previous_work, 0.0) && isequal(k.previous_momentum, (0.0, 0.0, 0.0)) &&
-            pair_events == total_pair_events && triplets == total_triplets ||
+        isequal(k.previous_work, 0.0) &&
+            isequal(k.previous_momentum, (0.0, 0.0, 0.0)) &&
+            pair_events == total_pair_events &&
+            triplets == total_triplets ||
             throw(ArgumentError("Metal electrostatic Coulomb first opening ledger must be zero"))
     end
     cross === nothing || _mes_validate_cross_coulomb(phase.cross, k.epoch, step)
@@ -194,10 +205,14 @@ end
 
 _mes_new_coulomb(::Nothing, counts, cells, phase = nothing) = nothing
 function _mes_new_coulomb(
-    cfg, counts, cells, phase = _mes_zero_coulomb(zero(UInt64), _mes_coulomb_cross(cfg)),
+    cfg,
+    counts,
+    cells,
+    phase = _mes_zero_coulomb(zero(UInt64), _mes_coulomb_cross(cfg)),
 )
     populations = Union{Nothing,_MetalESCoulombPopulation}[
-        _mes_coulomb_active(cfg, i) ? _MetalESCoulombPopulation(
+        _mes_coulomb_active(cfg, i) ?
+        _MetalESCoulombPopulation(
             ntuple(_ -> _mes_float(n), 2),
             _mes_float(n),
             ntuple(_ -> _mes_float(n), 3),
@@ -209,7 +224,10 @@ function _mes_new_coulomb(
     ]
     receipt_size, counts_size = _mes_coulomb_receipt_sizes(cfg, length(counts))
     return _MetalESCoulomb(
-        phase, populations, _MESSharedF(undef, receipt_size), _MESFlag(undef, counts_size),
+        phase,
+        populations,
+        _MESSharedF(undef, receipt_size),
+        _MESFlag(undef, counts_size),
     )
 end
 
@@ -217,8 +235,14 @@ function _mes_coulomb_receipt_sizes(cfg, n)
     return _mes_coulomb_cross(cfg) === nothing ? (4n, 2n) : (4n + 8, 2n + 1)
 end
 
-_mes_coulomb_rows(pop::_MetalESCoulombPopulation) =
-    (pop.previous_transverse..., pop.pre_vx, pop.candidate..., pop.transfer..., pop.keys, pop.sorted)
+_mes_coulomb_rows(pop::_MetalESCoulombPopulation) = (
+    pop.previous_transverse...,
+    pop.pre_vx,
+    pop.candidate...,
+    pop.transfer...,
+    pop.keys,
+    pop.sorted,
+)
 _mes_coulomb_arrays!(arrays, ::Nothing) = arrays
 function _mes_coulomb_arrays!(arrays, coulomb::_MetalESCoulomb)
     push!(arrays, coulomb.receipt, coulomb.counts)
@@ -229,7 +253,8 @@ function _mes_coulomb_arrays!(arrays, coulomb::_MetalESCoulomb)
 end
 
 function _mes_coulomb_storage(st, counts, bound)
-    owner, source, cfg = "Metal electrostatic Coulomb", st.coulomb, _mes_coulomb_config(st.configuration)
+    owner, source, cfg =
+        "Metal electrostatic Coulomb", st.coulomb, _mes_coulomb_config(st.configuration)
     (source === nothing) == (cfg === nothing) ||
         throw(ArgumentError("$owner storage differs from its mode"))
     source === nothing && return nothing
@@ -243,8 +268,10 @@ function _mes_coulomb_storage(st, counts, bound)
         (pop !== nothing) == _mes_coulomb_active(cfg, i) ||
             throw(ArgumentError("$owner active population differs"))
         pop === nothing && continue
-        foreach(a -> _mes_storage_leaf(a, bound ? counts[i] : length(a), st.device; owner),
-                _mes_coulomb_rows(pop))
+        foreach(
+            a -> _mes_storage_leaf(a, bound ? counts[i] : length(a), st.device; owner),
+            _mes_coulomb_rows(pop),
+        )
         _mes_storage_leaf(pop.offsets, counts[i] > 1 ? cells + 1 : 0, st.device; owner)
     end
     return nothing
@@ -255,8 +282,8 @@ function _mes_coulomb_weights!(flag, count, weights, require_equal)
     if p <= count && !_mes_failed(flag)
         @inbounds begin
             value = weights[p]
-            _mes_supported(value) && value > 0.0f0 &&
-                (!require_equal || value == weights[1]) || _mes_mark!(flag)
+            _mes_supported(value) && value > 0.0f0 && (!require_equal || value == weights[1]) ||
+                _mes_mark!(flag)
         end
     end
     return nothing
@@ -307,8 +334,11 @@ function _mes_coulomb_sorted!(flag, count, sorted, keys, cells)
     if p <= count && !_mes_failed(flag)
         @inbounds key = sorted[p]
         row, cell = _mes_coulomb_row(key), _mes_coulomb_cell(key)
-        @inbounds valid = 1 <= row <= count && 1 <= cell <= cells &&
-                          keys[row] == key && (p == 1 || sorted[p-1] < key)
+        @inbounds valid =
+            1 <= row <= count &&
+            1 <= cell <= cells &&
+            keys[row] == key &&
+            (p == 1 || sorted[p-1] < key)
         valid || _mes_mark!(flag)
     end
     return nothing
@@ -442,7 +472,16 @@ end
 end
 
 @inline function _mes_coulomb_rotation(
-    a, b, amount, floor_speed, half, key, channel, cell, step, event,
+    a,
+    b,
+    amount,
+    floor_speed,
+    half,
+    key,
+    channel,
+    cell,
+    step,
+    event,
 )
     zero_vector = (0.0f0, 0.0f0, 0.0f0)
     differences = map((x, y) -> _mes_add(x, -y), a, b)
@@ -450,15 +489,15 @@ end
     direction, speed, valid = _mes_coulomb_direction(map(first, differences))
     valid || return 0.0f0, zero_vector, false
     _mes_zero(speed) && return 0.0f0, zero_vector, true
-    longitudinal, transverse, azimuth, valid = _mes_coulomb_angle(
-        amount, max(speed, floor_speed), half, key, channel, cell, step, event,
-    )
+    longitudinal, transverse, azimuth, valid =
+        _mes_coulomb_angle(amount, max(speed, floor_speed), half, key, channel, cell, step, event)
     valid || return 0.0f0, zero_vector, false
     _mes_zero(longitudinal) && _mes_zero(transverse) && return 0.0f0, zero_vector, true
     x, y, z = direction
     # The cross product with the least-aligned axis cannot vanish.
-    normal = abs(x) <= abs(y) && abs(x) <= abs(z) ? (0.0f0, z, -y) :
-             abs(y) <= abs(z) ? (-z, 0.0f0, x) : (y, -x, 0.0f0)
+    normal =
+        abs(x) <= abs(y) && abs(x) <= abs(z) ? (0.0f0, z, -y) :
+        abs(y) <= abs(z) ? (-z, 0.0f0, x) : (y, -x, 0.0f0)
     perpendicular, _, valid = _mes_coulomb_direction(normal)
     valid || return 0.0f0, zero_vector, false
     px, py, pz = perpendicular
@@ -474,7 +513,8 @@ end
     return speed, map(first, changes), all(last, changes)
 end
 
-_mes_coulomb_weight_key(cfg, epoch, channel) = _mes_coulomb_stochastic(cfg) ?
+_mes_coulomb_weight_key(cfg, epoch, channel) =
+    _mes_coulomb_stochastic(cfg) ?
     _MES._counter_weight_key(cfg.seed, _MES_COULOMB_WEIGHT, epoch, channel) : nothing
 
 @inline _mes_coulomb_accepts(::Nothing, wa, wb, i, j, cell, step, event) = (true, true, true)
@@ -484,18 +524,30 @@ _mes_coulomb_weight_key(cfg, epoch, channel) = _mes_coulomb_stochastic(cfg) ?
 end
 
 @inline function _mes_coulomb_pair!(
-    out, weights, i, j, amount, floor_speed, half, key, weight_key, channel, cell, step, event,
+    out,
+    weights,
+    i,
+    j,
+    amount,
+    floor_speed,
+    half,
+    key,
+    weight_key,
+    channel,
+    cell,
+    step,
+    event,
 )
     @inbounds begin
         a = ntuple(d -> out[d][i], Val(3))
         b = ntuple(d -> out[d][j], Val(3))
     end
-    speed, change, valid = _mes_coulomb_rotation(
-        a, b, amount, floor_speed, half, key, channel, cell, step, event,
-    )
+    speed, change, valid =
+        _mes_coulomb_rotation(a, b, amount, floor_speed, half, key, channel, cell, step, event)
     valid || return false
     _mes_zero(speed) && return true
-    use_a, use_b, valid = _mes_coulomb_accepts(weight_key, weights, weights, i, j, cell, step, event)
+    use_a, use_b, valid =
+        _mes_coulomb_accepts(weight_key, weights, weights, i, j, cell, step, event)
     valid || return false
     half_speed, valid = _mes_mul(speed, 0.5f0)
     valid || return false
@@ -516,7 +568,18 @@ end
 end
 
 function _mes_coulomb_scatter!(
-    flag, count, out, weights, keys, offsets, amount, floor_speed, key, weight_key, channel, step,
+    flag,
+    count,
+    out,
+    weights,
+    keys,
+    offsets,
+    amount,
+    floor_speed,
+    key,
+    weight_key,
+    channel,
+    step,
 )
     p = _mes_index()
     if p <= count && !_mes_failed(flag)
@@ -532,8 +595,19 @@ function _mes_coulomb_scatter!(
                 @inbounds a, b, c = map(_mes_coulomb_row, (keys[p], keys[p+1], keys[p+2]))
                 for (event, (i, j)) in enumerate(((a, b), (b, c), (c, a)))
                     valid = _mes_coulomb_pair!(
-                        out, weights, i, j, amount, floor_speed, true, key, weight_key,
-                        channel, device_cell, step, event,
+                        out,
+                        weights,
+                        i,
+                        j,
+                        amount,
+                        floor_speed,
+                        true,
+                        key,
+                        weight_key,
+                        channel,
+                        device_cell,
+                        step,
+                        event,
                     )
                     valid || break
                 end
@@ -545,8 +619,19 @@ function _mes_coulomb_scatter!(
                 @inbounds i, j = _mes_coulomb_row(keys[p]), _mes_coulomb_row(keys[p+1])
                 event = prefix + remainder ÷ 2 + 1
                 valid = _mes_coulomb_pair!(
-                    out, weights, i, j, amount, floor_speed, false, key, weight_key,
-                    channel, device_cell, step, event,
+                    out,
+                    weights,
+                    i,
+                    j,
+                    amount,
+                    floor_speed,
+                    false,
+                    key,
+                    weight_key,
+                    channel,
+                    device_cell,
+                    step,
+                    event,
                 )
             end
         end
@@ -642,16 +727,41 @@ function _mes_coulomb_kernels!(st, source, species, counter_step, positions, ope
             end
             channel = (UInt32(i) << 16) | UInt32(i)
             _mes_launch!(
-                st, _mes_coulomb_shuffle!, cells, pop.sorted, pop.offsets, source.counts,
-                2 * (i - 1), shuffle_key, channel, counter_step,
+                st,
+                _mes_coulomb_shuffle!,
+                cells,
+                pop.sorted,
+                pop.offsets,
+                source.counts,
+                2 * (i - 1),
+                shuffle_key,
+                channel,
+                counter_step,
             )
             _mes_launch!(
-                st, _mes_coulomb_scatter!, rows, pop.candidate, ps.weight, pop.sorted, pop.offsets,
-                cfg.gcdt[i], cfg.u_floor, angle_key, _mes_coulomb_weight_key(cfg, epoch, channel),
-                channel, counter_step,
+                st,
+                _mes_coulomb_scatter!,
+                rows,
+                pop.candidate,
+                ps.weight,
+                pop.sorted,
+                pop.offsets,
+                cfg.gcdt[i],
+                cfg.u_floor,
+                angle_key,
+                _mes_coulomb_weight_key(cfg, epoch, channel),
+                channel,
+                counter_step,
             )
             _mes_launch!(
-                st, _mes_coulomb_transfer!, rows, pop.transfer, before, pop.candidate, ps.weight, ps.m,
+                st,
+                _mes_coulomb_transfer!,
+                rows,
+                pop.transfer,
+                before,
+                pop.candidate,
+                ps.weight,
+                ps.m,
             )
             _mes_coulomb_reduce!(st, rows, source.receipt, 4 * (i - 1), pop.transfer)
         end
@@ -672,7 +782,7 @@ function _mes_coulomb_kernels!(st, source, species, counter_step, positions, ope
     totals = ntuple(Val(4)) do k
         total = 0.0
         for i in eachindex(species)
-            total += Float64(receipt[4 * (i - 1) + k])
+            total += Float64(receipt[4*(i-1)+k])
         end
         return total
     end
@@ -685,7 +795,8 @@ function _mes_coulomb_kernels!(st, source, species, counter_step, positions, ope
         pair_events = Base.checked_add(pair_events, pairs)
         triplets = Base.checked_add(triplets, odd)
     end
-    changes = cross === nothing ? nothing : _mes_cross_coulomb_receipt(cross, species, receipt, counts)
+    changes =
+        cross === nothing ? nothing : _mes_cross_coulomb_receipt(cross, species, receipt, counts)
     return first(totals), Base.tail(totals), pair_events, triplets, changes
 end
 
@@ -699,7 +810,13 @@ function _mes_advance_coulomb(st, species, step, source::_MetalESCoulomb)
     old = source.phase
     ledger = old.transfer
     phase = (
-        transfer = _mes_bath_phase(ledger.epoch, ledger.total_work, ledger.total_momentum, work, momentum),
+        transfer = _mes_bath_phase(
+            ledger.epoch,
+            ledger.total_work,
+            ledger.total_momentum,
+            work,
+            momentum,
+        ),
         pair_events = pair_events,
         triplets = triplets,
         total_pair_events = Base.checked_add(old.total_pair_events, pair_events),
@@ -710,7 +827,8 @@ function _mes_advance_coulomb(st, species, step, source::_MetalESCoulomb)
     end
     _mes_validate_coulomb_phase(_mes_coulomb_config(st.configuration), phase, step)
     populations = Union{Nothing,_MetalESCoulombPopulation}[
-        pop === nothing ? nothing : _MetalESCoulombPopulation(
+        pop === nothing ? nothing :
+        _MetalESCoulombPopulation(
             (before[2], before[3]),
             before[1],
             (pop.pre_vx, pop.previous_transverse...),

@@ -35,7 +35,8 @@ function _mye_host_impulse(impulse, n)
 end
 
 function _MES._validate_checkpoint_state(s, st::_ResidentMetalYeeEM)
-    keys = st.cycles === nothing ? _MYE_CHECKPOINT_KEYS : (_MYE_CHECKPOINT_KEYS..., :subcycle_history)
+    keys =
+        st.cycles === nothing ? _MYE_CHECKPOINT_KEYS : (_MYE_CHECKPOINT_KEYS..., :subcycle_history)
     _mvm_checkpoint_record(s, keys; owner = _MYE_CONTEXT)
     s.integrator === :metal_yee_em_d1 &&
         s.schema === _mye_schema(st) &&
@@ -59,7 +60,12 @@ function _MES._validate_checkpoint_state(s, st::_ResidentMetalYeeEM)
     ]
     if st.cycles !== nothing
         _yee_validate_fine!(
-            arrays, s, _mye_validate_host_fields, _mye_host_impulse, _mes_supported, _MYE_CONTEXT,
+            arrays,
+            s,
+            _mye_validate_host_fields,
+            _mye_host_impulse,
+            _mes_supported,
+            _MYE_CONTEXT,
         )
     end
     s.species isa Vector &&
@@ -193,8 +199,9 @@ function _MES.metal_yee_em_host_diagnostics(st::_ResidentMetalYeeEM)
     modified = _mvm_modified_energy(E2, B2, (f.E[2], f.E[3]), cfg)
     old_modified = _mvm_modified_energy(old_E2, old_B2, (previous.E[2], previous.E[3]), cfg)
     fine = st.cycles === nothing ? nothing : _yee_fine_report(s, Q, _MES._yee_source_work_rational)
-    work = fine === nothing ? _MES._yee_source_work_rational(previous.E, f.E, I, only(cfg.dx)) :
-           fine.last_fine_source_work
+    work =
+        fine === nothing ? _MES._yee_source_work_rational(previous.E, f.E, I, only(cfg.dx)) :
+        fine.last_fine_source_work
     result = (
         time = s.time,
         step = s.step,
@@ -248,7 +255,12 @@ function _mye_restore_locked!(st, s)
         counts = Int[length(p.weight) for p in particles]
         motion = map(_mye_motion, counts)
         cycles = _yee_restore_cycles(
-            st.cycles, s, counts, _mye_upload, _mes_upload, _mye_position_velocity,
+            st.cycles,
+            s,
+            counts,
+            _mye_upload,
+            _mes_upload,
+            _mye_position_velocity,
         )
         previous_velocity = _MYEVector[map(_mes_upload, v) for v in s.previous_velocity]
         fields, previous = _mye_upload(s.fields), _mye_upload(s.previous)

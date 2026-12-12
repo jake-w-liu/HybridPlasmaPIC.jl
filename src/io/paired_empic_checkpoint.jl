@@ -35,14 +35,17 @@ function _checkpoint_state(st::PairedEMPICStepper, species::AbstractVector)
 end
 
 function _paired_empic_report_values(report)
-    return (report.opening_time, report.born, report.carried_energy_change,
-            report.carried_momentum_change)
+    return (
+        report.opening_time,
+        report.born,
+        report.carried_energy_change,
+        report.carried_momentum_change,
+    )
 end
 
 function _paired_empic_checkpoint_clock(st, inner, born, report)
     opened = report.opening_time
-    isfinite(opened) && 0 <= opened <= inner.time &&
-        born == _paired_empic_due(st, inner.time) ||
+    isfinite(opened) && 0 <= opened <= inner.time && born == _paired_empic_due(st, inner.time) ||
         throw(ArgumentError("paired EMPIC checkpoint clock or accepted birth count differs"))
     if inner.step == 0
         iszero(opened) && iszero(inner.time) && iszero(born) ||
@@ -54,9 +57,10 @@ function _paired_empic_checkpoint_clock(st, inner, born, report)
     opened < inner.time &&
         (inner.step == 1 ? iszero(opened) : opened > 0) &&
         isequal(fast, inner.last_dt / inner.n_sub) &&
-        isequal(_validated_step_clock(opened, inner.step - 1, fast, inner.n_sub),
-                (inner.time, inner.step)) ||
-        throw(ArgumentError("paired EMPIC checkpoint latest fast-clock transition differs"))
+        isequal(
+            _validated_step_clock(opened, inner.step - 1, fast, inner.n_sub),
+            (inner.time, inner.step),
+        ) || throw(ArgumentError("paired EMPIC checkpoint latest fast-clock transition differs"))
     return _paired_empic_due(st, opened)
 end
 
@@ -81,13 +85,12 @@ function _paired_empic_replay(st, data, populations, opened)
     if !iszero(count)
         _paired_empic_fill_births!(st, opened, data.born)
     end
-    actual = _paired_empic_prime_births!(st, stage, inner.last_sub_dt,
-                                        reported.opening_time, count)
+    actual = _paired_empic_prime_births!(st, stage, inner.last_sub_dt, reported.opening_time, count)
     isequal(_paired_empic_report_values(actual), _paired_empic_report_values(reported)) ||
         throw(ArgumentError("paired EMPIC checkpoint birth transfer differs from replay"))
     if !iszero(count)
         for (ps, newborn) in zip(populations, st.new_rows)
-            tail = (nparticles(ps) - count + 1):nparticles(ps)
+            tail = (nparticles(ps)-count+1):nparticles(ps)
             for (saved, replay) in zip(_paired_empic_arrays(ps), _paired_empic_arrays(newborn))
                 all(i -> isequal(saved[tail[i]], replay[i]), eachindex(replay)) ||
                     throw(ArgumentError("paired EMPIC checkpoint newborn differs from replay"))
@@ -98,14 +101,17 @@ function _paired_empic_replay(st, data, populations, opened)
 end
 
 function _validate_checkpoint_state(s, st::PairedEMPICStepper{D,T}) where {D,T}
-    s isa NamedTuple && keys(s) === _PAIRED_EMPIC_CHECKPOINT_FIELDS &&
-        s.integrator === :paired_empic && s.schema === 1 &&
+    s isa NamedTuple &&
+        keys(s) === _PAIRED_EMPIC_CHECKPOINT_FIELDS &&
+        s.integrator === :paired_empic &&
+        s.schema === 1 &&
         s.phase === :integer_positions_previous_fast_half_velocities ||
         throw(ArgumentError("unsupported paired EMPIC checkpoint family/schema/phase"))
     config = _paired_empic_configuration(st)
     typeof(s.configuration) === typeof(config) && isequal(s.configuration, config) ||
         throw(ArgumentError("paired EMPIC checkpoint source configuration differs"))
-    s.born isa Int && 0 <= s.born <= st.pair_capacity &&
+    s.born isa Int &&
+        0 <= s.born <= st.pair_capacity &&
         s.last_birth isa _PairedEMPICBirthReport{T} ||
         throw(ArgumentError("paired EMPIC checkpoint birth receipt or count differs"))
     es = st.inner
@@ -145,7 +151,10 @@ function _paired_empic_checkpoint_scratch(st)
         _empic_electron_gathers(stage)...,
         _empic_ion_gathers(stage)...,
         st.work.charge,
-        g.cbuf, g.abuf, g.tbuf, g.sbuf,
+        g.cbuf,
+        g.abuf,
+        g.tbuf,
+        g.sbuf,
         _paired_empic_arrays(st.new_rows[1])...,
         _paired_empic_arrays(st.new_rows[2])...,
     )
@@ -164,7 +173,9 @@ function _restore_checkpoint_state!(st::PairedEMPICStepper, species::AbstractVec
 end
 
 function save_checkpoint(
-    path::AbstractString, st::PairedEMPICStepper, species::AbstractVector = st.species,
+    path::AbstractString,
+    st::PairedEMPICStepper,
+    species::AbstractVector = st.species,
 )
     _paired_empic_acquire!(st)
     try
@@ -186,7 +197,10 @@ load_checkpoint!(st::PairedEMPICStepper, path::AbstractString) =
     load_checkpoint!(st, st.species, path)
 
 function archive_run(
-    path::AbstractString, st::PairedEMPICStepper, species::AbstractVector = st.species; kwargs...,
+    path::AbstractString,
+    st::PairedEMPICStepper,
+    species::AbstractVector = st.species;
+    kwargs...,
 )
     _paired_empic_acquire!(st)
     try
@@ -204,5 +218,4 @@ function load_archive!(st::PairedEMPICStepper, species::AbstractVector, path::Ab
         st.busy[] = false
     end
 end
-load_archive!(st::PairedEMPICStepper, path::AbstractString) =
-    load_archive!(st, st.species, path)
+load_archive!(st::PairedEMPICStepper, path::AbstractString) = load_archive!(st, st.species, path)

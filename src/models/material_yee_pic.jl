@@ -2,10 +2,36 @@ include("../coupling/material_yee_current.jl")
 
 const _MYVector = NTuple{3,_CompositeQ}
 const _MYEvent{D} = NamedTuple{
-    (:step, :elapsed, :population, :id, :tag, :kind, :point, :sides, :incoming, :outgoing,
-     :charge, :momentum, :energy),
-    Tuple{Int,_CompositeQ,Int,UInt64,UInt32,Symbol,NTuple{D,_CompositeQ},NTuple{D,Int8},
-          _MYVector,_MYVector,_CompositeQ,_MYVector,_CompositeQ},
+    (
+        :step,
+        :elapsed,
+        :population,
+        :id,
+        :tag,
+        :kind,
+        :point,
+        :sides,
+        :incoming,
+        :outgoing,
+        :charge,
+        :momentum,
+        :energy,
+    ),
+    Tuple{
+        Int,
+        _CompositeQ,
+        Int,
+        UInt64,
+        UInt32,
+        Symbol,
+        NTuple{D,_CompositeQ},
+        NTuple{D,Int8},
+        _MYVector,
+        _MYVector,
+        _CompositeQ,
+        _MYVector,
+        _CompositeQ,
+    },
 }
 const _MYBirth{D,T} = NamedTuple{
     (:step, :population, :axis, :side, :position, :velocity, :weight, :id, :tag),
@@ -87,9 +113,15 @@ function _my_laws(g::YeeGrid{D}, laws, seed, relativistic) where {D}
         map(pair) do face
             face === :capture && return :capture
             if face isa NamedTuple && get(face, :law, nothing) === :sheath_capture
-                !relativistic && length(face) == 2 && haskey(face, :wall_potential) &&
-                    face.wall_potential isa _AycScalar && isfinite(face.wall_potential) ||
-                    throw(ArgumentError("sheath collection needs nonrelativistic motion and a finite potential"))
+                !relativistic &&
+                    length(face) == 2 &&
+                    haskey(face, :wall_potential) &&
+                    face.wall_potential isa _AycScalar &&
+                    isfinite(face.wall_potential) || throw(
+                    ArgumentError(
+                        "sheath collection needs nonrelativistic motion and a finite potential",
+                    ),
+                )
                 return _exact_rational(face.wall_potential)
             end
             nothing
@@ -101,11 +133,15 @@ function _my_laws(g::YeeGrid{D}, laws, seed, relativistic) where {D}
     end
     profile, key = _aep_mixed_wall_configuration(returning, seed, :mixed, periodic)
     if relativistic
-        for d in 1:D, face in profile[d]
+        for d = 1:D, face in profile[d]
             face === :specular && continue
             face isa _AdaptiveYeeRestitutionFace && continue
             face isa _AdaptiveYeeThermalFace && allequal(face.temperature) && continue
-            throw(ArgumentError("relativistic material walls require specular, capture, normal restitution or isotropic thermal data"))
+            throw(
+                ArgumentError(
+                    "relativistic material walls require specular, capture, normal restitution or isotropic thermal data",
+                ),
+            )
         end
     end
     return (; wall_laws = profile, collectors, wall_seed = key, wall_velocity = nothing, periodic)
@@ -118,14 +154,18 @@ function _my_velocity(v, c, relativistic)
 end
 
 function _my_population(g::YeeGrid{D,T}, species, c, relativistic) where {D,T}
-    species isa AbstractVector && !isempty(species) &&
+    species isa AbstractVector &&
+        !isempty(species) &&
         all(ps -> ps isa _ElectrostaticHostParticle{D,T}, species) ||
         throw(ArgumentError("material Yee needs ordered host populations matching the grid"))
     Base.require_one_based_indexing(species)
     arrays = Any[]
     for ps in species
         all(a -> length(a) == length(ps.weight), (ps.x..., ps.v..., ps.id, ps.tag)) &&
-            isfinite(ps.q) && isfinite(ps.m) && ps.m > 0 && allunique(ps.id) &&
+            isfinite(ps.q) &&
+            isfinite(ps.m) &&
+            ps.m > 0 &&
+            allunique(ps.id) &&
             all(w -> isfinite(w) && w >= 0, ps.weight) ||
             throw(ArgumentError("material Yee population layout, factors, weight or IDs differ"))
         append!(arrays, (ps.x..., ps.v..., ps.weight, ps.id, ps.tag))
@@ -145,40 +185,73 @@ function _my_births(g::YeeGrid{D,T}, species, rows, c, relativistic) where {D,T}
     result = _MYBirth{D,T}[]
     seen = [Set(ps.id) for ps in species]
     for b in rows
-        b isa NamedTuple && length(b) == 9 &&
+        b isa NamedTuple &&
+            length(b) == 9 &&
             all(k -> haskey(b, k), fieldnames(_MYBirth{D,T})) &&
-            b.step isa Int && b.step > 0 && (isempty(result) || last(result).step <= b.step) &&
-            b.population isa Int && 1 <= b.population <= length(species) &&
-            b.axis isa Int && 1 <= b.axis <= D && b.side isa Integer && b.side in (-1, 1) &&
-            b.position isa NTuple{D,T} && b.velocity isa NTuple{3,T} &&
-            b.weight isa T && isfinite(b.weight) && b.weight > 0 &&
-            b.id isa UInt64 && b.tag isa UInt32 ||
-            throw(ArgumentError("invalid material Yee birth row or step order"))
+            b.step isa Int &&
+            b.step > 0 &&
+            (isempty(result) || last(result).step <= b.step) &&
+            b.population isa Int &&
+            1 <= b.population <= length(species) &&
+            b.axis isa Int &&
+            1 <= b.axis <= D &&
+            b.side isa Integer &&
+            b.side in (-1, 1) &&
+            b.position isa NTuple{D,T} &&
+            b.velocity isa NTuple{3,T} &&
+            b.weight isa T &&
+            isfinite(b.weight) &&
+            b.weight > 0 &&
+            b.id isa UInt64 &&
+            b.tag isa UInt32 || throw(ArgumentError("invalid material Yee birth row or step order"))
         _my_velocity(b.velocity, c, relativistic)
         x = b.position
         wall = b.side < 0 ? zero(T) : g.L[b.axis]
-        x[b.axis] == wall && b.side * b.velocity[b.axis] < 0 &&
+        x[b.axis] == wall &&
+            b.side * b.velocity[b.axis] < 0 &&
             all(d -> d == b.axis || 0 < x[d] < g.L[d], 1:D) ||
             throw(ArgumentError("an emitted particle must point inward on a single face"))
         b.id in seen[b.population] &&
             throw(ArgumentError("material Yee birth ID already issued in this population"))
         push!(seen[b.population], b.id)
-        push!(result, _MYBirth{D,T}((b.step, b.population, b.axis, Int8(b.side), x,
-                                   b.velocity, b.weight, b.id, b.tag)))
+        push!(
+            result,
+            _MYBirth{D,T}((
+                b.step,
+                b.population,
+                b.axis,
+                Int8(b.side),
+                x,
+                b.velocity,
+                b.weight,
+                b.id,
+                b.tag,
+            )),
+        )
     end
     return result
 end
 
 function MaterialYeePIC(
-    g::YeeGrid{D,T}, species::AbstractVector;
-    dt::Real, c::Real = 1, fields = nothing, fixed_charge = nothing, wall_laws = nothing,
-    wall_seed = nothing, births = (), relativistic::Bool = false,
-    max_segments::Integer = 4096, max_contacts::Integer = 4096, collisions = nothing,
+    g::YeeGrid{D,T},
+    species::AbstractVector;
+    dt::Real,
+    c::Real = 1,
+    fields = nothing,
+    fixed_charge = nothing,
+    wall_laws = nothing,
+    wall_seed = nothing,
+    births = (),
+    relativistic::Bool = false,
+    max_segments::Integer = 4096,
+    max_contacts::Integer = 4096,
+    collisions = nothing,
 ) where {D,T}
     _mixed_mode(T)
     Q = _exact_rational
-    D in (2, 3) && !any(g.periodic) && all(d -> g.n[d] * Q(g.dx[d]) == Q(g.L[d]), 1:D) ||
-        throw(ArgumentError("material Yee requires an exactly tiled two- or three-dimensional PEC box"))
+    D in (2, 3) && !any(g.periodic) && all(d -> g.n[d] * Q(g.dx[d]) == Q(g.L[d]), 1:D) || throw(
+        ArgumentError("material Yee requires an exactly tiled two- or three-dimensional PEC box"),
+    )
     0 < max_segments <= typemax(Int) && 0 <= max_contacts <= typemax(Int) ||
         throw(ArgumentError("invalid material Yee path or contact budget"))
     speed = _require_finite_positive_real("material Yee light speed", c, T)
@@ -191,19 +264,38 @@ function MaterialYeePIC(
     walls = _my_laws(g, wall_laws, wall_seed, relativistic)
     fixed = _my_charge_grid(g)
     if fixed_charge !== nothing
-        fixed_charge isa Array{T,D} && size(fixed_charge) == size(fixed) && all(isfinite, fixed_charge) ||
+        fixed_charge isa Array{T,D} &&
+            size(fixed_charge) == size(fixed) &&
+            all(isfinite, fixed_charge) ||
             throw(ArgumentError("material Yee fixed charge must be a finite extensive nodal array"))
         map!(Q, fixed, fixed_charge)
     end
     dx = map(Q, g.dx)
-    initial = [(q = p.q, m = p.m, id = copy(p.id), tag = copy(p.tag), weight = copy(p.weight)) for p in ps]
-    base = (; g, dx, lengths = map(Q, g.L), volume = prod(dx), c = speed, dt = h, cfl,
-           fixed, initial, births = stock, relativistic, max_segments = Int(max_segments),
-           max_contacts = Int(max_contacts), walls..., policy = :pec_whitney_boris_contacts_v1)
+    initial = [
+        (q = p.q, m = p.m, id = copy(p.id), tag = copy(p.tag), weight = copy(p.weight)) for p in ps
+    ]
+    base = (;
+        g,
+        dx,
+        lengths = map(Q, g.L),
+        volume = prod(dx),
+        c = speed,
+        dt = h,
+        cfl,
+        fixed,
+        initial,
+        births = stock,
+        relativistic,
+        max_segments = Int(max_segments),
+        max_contacts = Int(max_contacts),
+        walls...,
+        policy = :pec_whitney_boris_contacts_v1,
+    )
     cfg = _my_collision_config(base, collisions)
     charge = _my_charge(cfg, ps)
     surface = _my_charge_grid(g)
-    fields === nothing || fields isa YeeFields{D,T} ||
+    fields === nothing ||
+        fields isa YeeFields{D,T} ||
         throw(ArgumentError("material Yee fields differ from the grid type"))
     seed = fields === nothing ? _my_seed!(g, cfg, YeeFields(g), charge) : deepcopy(fields)
     _yee_validate_fields(seed, g)
@@ -285,7 +377,7 @@ function _my_finish!(cfg, species, fields)
     for ps in species, i in eachindex(ps.weight)
         x = map(a -> _exact_rational(a[i]), ps.x)
         v = _my_kick(cfg, fields, x, map(a -> a[i], ps.v), ps, half)
-        for d in 1:3
+        for d = 1:3
             ps.v[d][i] = v[d]
         end
     end
@@ -324,7 +416,7 @@ function _my_advance(cfg, opening::_MYFrame{D,T}, steps) where {D,T}
     current = steps == 1 ? integrated : _my_current(opening.fields)
     before = opening
     workspace = _my_collision_workspace(cfg, opening.species)
-    for _ in 1:steps
+    for _ = 1:steps
         time, step = _validated_step_clock(before.time, before.step, cfg.dt)
         ps = deepcopy(before.species)
         surface = copy(before.surface)
@@ -339,7 +431,7 @@ function _my_advance(cfg, opening::_MYFrame{D,T}, steps) where {D,T}
         totals = _my_totals(before.totals, @view events[first:end])
         before = _MYFrame(fields, ps, charge, surface, totals, issued, time, step)
         if steps > 1
-            for c in 1:3
+            for c = 1:3
                 integrated[c] .+= current[c]
                 fill!(current[c], z)
             end
@@ -370,8 +462,15 @@ end
 function material_yee_snapshot(model::MaterialYeePIC)
     return _my_operation(model) do
         f, r = model.frame, model.receipt
-        deepcopy((time = f.time, step = f.step, fields = f.fields, species = f.species,
-                  charge = f.charge, surface = f.surface, current = r === nothing ? nothing : r.current))
+        deepcopy((
+            time = f.time,
+            step = f.step,
+            fields = f.fields,
+            species = f.species,
+            charge = f.charge,
+            surface = f.surface,
+            current = r === nothing ? nothing : r.current,
+        ))
     end
 end
 
@@ -381,10 +480,16 @@ function material_yee_diagnostics(model::MaterialYeePIC{D}) where {D}
         f, cfg, r = model.frame, model.configuration, model.receipt
         gauss = _my_gauss(cfg, f.fields, f.charge, f.surface)
         return (
-            time = f.time, step = f.step, issued = f.issued, pending = length(cfg.births) - f.issued,
-            material = deepcopy(f.totals), induced_charge = gauss.induced, gauss_error = gauss.residual,
+            time = f.time,
+            step = f.step,
+            issued = f.issued,
+            pending = length(cfg.births) - f.issued,
+            material = deepcopy(f.totals),
+            induced_charge = gauss.induced,
+            gauss_error = gauss.residual,
             magnetic_error = _my_magnetic_error(cfg, f.fields),
-            field_energy = _my_field_energy(cfg, f.fields), kinetic_energy = _my_kinetic(cfg, f.species),
+            field_energy = _my_field_energy(cfg, f.fields),
+            kinetic_energy = _my_kinetic(cfg, f.species),
             work = r === nothing ? nothing : deepcopy(r.work),
             collisions = deepcopy(_my_transfers(r)),
             events = r === nothing ? _MYEvent{D}[] : deepcopy(r.events),

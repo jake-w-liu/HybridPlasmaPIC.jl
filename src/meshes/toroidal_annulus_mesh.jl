@@ -501,7 +501,12 @@ function _tah_geometry(mesh::ToroidalAnnulusGrid{T}) where {T}
         isfinite(mesh.vertical_shift) &&
         isfinite(mesh.radial_shift) &&
         isfinite(mesh.triangularity) &&
-        _tah_nested_section(mesh.elongation, mesh.radial_shift, mesh.vertical_shift, mesh.triangularity) &&
+        _tah_nested_section(
+            mesh.elongation,
+            mesh.radial_shift,
+            mesh.vertical_shift,
+            mesh.triangularity,
+        ) &&
         _tah_radial_clearance(mesh.R0, mesh.radial_shift, mesh.r_outer) &&
         isequal(mesh.tau, T(2pi)) &&
         isequal(

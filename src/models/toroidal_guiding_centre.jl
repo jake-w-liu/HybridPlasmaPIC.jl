@@ -86,8 +86,9 @@ function _tgc_guard_momentum(cfg, momentum, charge)
     p = momentum / charge
     excursion = max(abs(p), abs(p - cfg.poloidal_strength * cfg.a^2 / 2))
     geometry = 1 + cfg.R0 / (cfg.R0 - cfg.a)
-    excursion * abs(cfg.poloidal_strength) * geometry < cfg.toroidal_current^2 / 2 ||
-        throw(ArgumentError("tokamak guiding-centre B* parallel lacks a positive whole-domain margin"))
+    excursion * abs(cfg.poloidal_strength) * geometry < cfg.toroidal_current^2 / 2 || throw(
+        ArgumentError("tokamak guiding-centre B* parallel lacks a positive whole-domain margin"),
+    )
     return nothing
 end
 
@@ -99,8 +100,7 @@ function _tgc_rate(cfg, ::Type{T}, x, z, momentum, q, m, mu) where {T}
     field = _tgc_geometry(cfg, T, _exact_rational(x), _exact_rational(z))
     curl, gradient = _tgc_curl_gradient(field, _exact_rational(x), _exact_rational(z))
     v = _tgc_parallel(field, momentum, q, m)
-    correction = -(momentum / q - field.ψ) * field.κ *
-                 (1 + cfg.R0 / field.R) / field.norm_squared
+    correction = -(momentum / q - field.ψ) * field.κ * (1 + cfg.R0 / field.R) / field.norm_squared
     parallel = field.B * (1 + correction)
     parallel > field.B / 2 ||
         throw(ArgumentError("tokamak guiding-centre encountered a singular B* parallel"))
@@ -108,13 +108,21 @@ function _tgc_rate(cfg, ::Type{T}, x, z, momentum, q, m, mu) where {T}
     drift = _sg_vector_cross(field.direction, gradient)
     spatial = map((b, c) -> (v * b + mu * c / q) / parallel, star, drift)
     rate = (spatial[1], spatial[3], spatial[2] / (cfg.turn * field.R))
-    return map(value -> _tah_round(T, value, "tokamak guiding-centre rate"; preserve_nonzero = true), rate)
+    return map(
+        value -> _tah_round(T, value, "tokamak guiding-centre rate"; preserve_nonzero = true),
+        rate,
+    )
 end
 
 function _tgc_endpoint(cfg, ::Type{T}, point, momentum, q, m, mu) where {T}
     x, z = _exact_rational(point[1]), _exact_rational(point[2])
     data = _tgc_geometry(cfg, T, x, z)
-    v = _tah_round(T, _tgc_parallel(data, momentum, q, m), "tokamak parallel speed"; preserve_nonzero = true)
+    v = _tah_round(
+        T,
+        _tgc_parallel(data, momentum, q, m),
+        "tokamak parallel speed";
+        preserve_nonzero = true,
+    )
     exact = _exact_rational(v)
     energy = m * exact^2 / 2 + mu * data.B
     residual = q * data.ψ + m * exact * data.R * data.I / data.norm - momentum
@@ -124,7 +132,8 @@ end
 function _tgc_flight(cfg, point::NTuple{3,T}, h, momentum, q, m, mu) where {T}
     Q = _exact_rational
     x, z, turn = point
-    kick(y, k, fraction) = _tah_round(T, Q(y) + h * Q(k) / fraction, "tokamak guiding-centre coordinate")
+    kick(y, k, fraction) =
+        _tah_round(T, Q(y) + h * Q(k) / fraction, "tokamak guiding-centre coordinate")
     rate(a, b) = _tgc_rate(cfg, T, a, b, momentum, q, m, mu)
     first = rate(x, z)
     second = rate(kick(x, first[1], 2), kick(z, first[2], 2))
@@ -214,7 +223,12 @@ end
 
 function ToroidalGuidingCentre(
     species::AbstractVector;
-    R0, a, Z0 = 0, toroidal_field, poloidal_strength, energy_rtol = nothing,
+    R0,
+    a,
+    Z0 = 0,
+    toroidal_field,
+    poloidal_strength,
+    energy_rtol = nothing,
 )
     Base.require_one_based_indexing(species)
     !isempty(species) && first(species) isa GyrocentreSet ||
@@ -230,14 +244,27 @@ function ToroidalGuidingCentre(
     vertical = Q(_tah_initial_scalar("tokamak axis height", Z0, T))
     toroidal = Q(_tah_initial_scalar("tokamak toroidal field", toroidal_field, T))
     poloidal = Q(_tah_initial_scalar("tokamak poloidal strength", poloidal_strength, T))
-    major > minor && !iszero(toroidal) && !iszero(poloidal) ||
-        throw(ArgumentError("tokamak requires positive major clearance and nonzero equilibrium fields"))
-    tolerance = energy_rtol === nothing ? nothing :
-                Q(_tah_initial_scalar("tokamak relative marker energy budget", energy_rtol, T; positive = true))
+    major > minor && !iszero(toroidal) && !iszero(poloidal) || throw(
+        ArgumentError("tokamak requires positive major clearance and nonzero equilibrium fields"),
+    )
+    tolerance =
+        energy_rtol === nothing ? nothing :
+        Q(
+            _tah_initial_scalar(
+                "tokamak relative marker energy budget",
+                energy_rtol,
+                T;
+                positive = true,
+            ),
+        )
     cfg = (
-        R0 = major, a = minor, Z0 = vertical,
-        toroidal_current = major * toroidal, poloidal_strength = poloidal,
-        turn = Q(T(2pi)), energy_rtol = tolerance,
+        R0 = major,
+        a = minor,
+        Z0 = vertical,
+        toroidal_current = major * toroidal,
+        poloidal_strength = poloidal,
+        turn = Q(T(2pi)),
+        energy_rtol = tolerance,
         policy = :circular_axisymmetric_canonical_poloidal_rk4_v1,
         orbit = :convex_cubic_turn_brackets_v1,
     )
@@ -245,12 +272,24 @@ function ToroidalGuidingCentre(
     momentum, references, report = _tgc_initialize(cfg, populations)
     histories = [fill(_tgc_empty_bounces(), length(ps.weight)) for ps in populations]
     return ToroidalGuidingCentre(
-        cfg, populations, momentum, references, histories, _TGCEvent[], report, nothing,
-        zero(_TGCQ), zero(T), zero(T), 0, Threads.Atomic{Bool}(false),
+        cfg,
+        populations,
+        momentum,
+        references,
+        histories,
+        _TGCEvent[],
+        report,
+        nothing,
+        zero(_TGCQ),
+        zero(T),
+        zero(T),
+        0,
+        Threads.Atomic{Bool}(false),
     )
 end
 
-ToroidalGuidingCentre(species::GyrocentreSet; kwargs...) = ToroidalGuidingCentre([species]; kwargs...)
+ToroidalGuidingCentre(species::GyrocentreSet; kwargs...) =
+    ToroidalGuidingCentre([species]; kwargs...)
 
 function _tgc_operation(f, st::ToroidalGuidingCentre{T}) where {T}
     Threads.atomic_cas!(st._busy, false, true) == false ||
@@ -277,7 +316,15 @@ function init!(st::ToroidalGuidingCentre{T}) where {T}
     end
 end
 
-function _tgc_advance(cfg, populations::Vector{GyrocentreSet{T}}, momentum, initial, histories, start, h) where {T}
+function _tgc_advance(
+    cfg,
+    populations::Vector{GyrocentreSet{T}},
+    momentum,
+    initial,
+    histories,
+    start,
+    h,
+) where {T}
     Q = _exact_rational
     state, next_histories, events = GyrocentreSet{T}[], Vector{_TGCBounces}[], _TGCEvent[]
     side = cfg.toroidal_current > 0 ? 1 : -1
@@ -288,17 +335,18 @@ function _tgc_advance(cfg, populations::Vector{GyrocentreSet{T}}, momentum, init
         count = length(ps.weight)
         X, V = ntuple(_ -> Vector{T}(undef, count), 3), Vector{T}(undef, count)
         updated = copy(histories[k])
-        for i in 1:count
+        for i = 1:count
             point = ntuple(d -> ps.X[d][i], 3)
             flight = _tgc_flight(cfg, point, h, momentum[k][i], q, m, Q(ps.mu[i]))
             endpoint = flight.endpoint
-            for d in 1:3
+            for d = 1:3
                 X[d][i] = flight.point[d]
             end
             V[i] = endpoint.v
             turns = _tgc_turns(flight.turns, start, stop, precision(T), side)
-            (!iszero(ps.mu[i]) || isempty(turns)) ||
-                throw(ArgumentError("tokamak zero-moment marker cannot reverse its parallel velocity"))
+            (!iszero(ps.mu[i]) || isempty(turns)) || throw(
+                ArgumentError("tokamak zero-moment marker cannot reverse its parallel velocity"),
+            )
             for turn in turns
                 updated[i] = _tgc_record_bounce(updated[i], turn)
                 push!(events, (population = k, marker = i, id = ps.id[i], turn = turn))
@@ -330,10 +378,17 @@ function step!(st::ToroidalGuidingCentre{T}, dt::Real) where {T}
         time > st.time || throw(ArgumentError("tokamak guiding-centre clock must advance"))
         step = Base.checked_add(st.step, 1)
         state, histories, events, report = _tgc_advance(
-            st.configuration, st.populations, st.momentum, st.initial_energy, st.histories, st.elapsed, Q(h),
+            st.configuration,
+            st.populations,
+            st.momentum,
+            st.initial_energy,
+            st.histories,
+            st.elapsed,
+            Q(h),
         )
         opening = _TGCOpening(map(ps -> ps.X, st.populations), st.histories, st.elapsed)
-        st.populations, st.histories, st.events, st.report, st.opening = state, histories, events, report, opening
+        st.populations, st.histories, st.events, st.report, st.opening =
+            state, histories, events, report, opening
         st.elapsed, st.time, st.last_dt, st.step = elapsed, time, h, step
         st
     end
@@ -342,20 +397,33 @@ end
 """Return detached gyrophase-averaged particle coordinates, velocities and invariants."""
 function toroidal_guiding_centre_snapshot(st::ToroidalGuidingCentre)
     return _tgc_operation(st) do
-        deepcopy((populations = st.populations, canonical_momentum = st.momentum, initial_energy = st.initial_energy))
+        deepcopy((
+            populations = st.populations,
+            canonical_momentum = st.momentum,
+            initial_energy = st.initial_energy,
+        ))
     end
 end
 
 """Return the accepted clock, energy and momentum defects, and bracketed mirror turns."""
 function toroidal_guiding_centre_diagnostics(st::ToroidalGuidingCentre)
     return _tgc_operation(st) do
-        deepcopy((time = st.time, step = st.step, elapsed = st.elapsed, energy = st.report,
-                  last_turns = st.events, bounce_history = st.histories))
+        deepcopy((
+            time = st.time,
+            step = st.step,
+            elapsed = st.elapsed,
+            energy = st.report,
+            last_turns = st.events,
+            bounce_history = st.histories,
+        ))
     end
 end
 
 """Evaluate the prescribed cylindrical magnetic field and its magnitude gradient."""
-function toroidal_guiding_centre_field(st::ToroidalGuidingCentre{T}, point::NTuple{3,Real}) where {T}
+function toroidal_guiding_centre_field(
+    st::ToroidalGuidingCentre{T},
+    point::NTuple{3,Real},
+) where {T}
     return _tgc_operation(st) do
         pos = map(x -> _tah_initial_scalar("tokamak field coordinate", x, T), point)
         0 <= pos[3] < 1 || throw(ArgumentError("tokamak field turn must be in [0,1)"))

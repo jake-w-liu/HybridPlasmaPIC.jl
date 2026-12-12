@@ -16,25 +16,37 @@ function _mes_pair_configuration(settings, species, counts)
         all(k -> k in _MES_PAIR_KEYS, keys(settings)) &&
         all(k -> haskey(settings, k), (:rate, :capacity, :weight)) ||
         throw(ArgumentError("Metal electrostatic pair supply requires rate, capacity and weight"))
-    length(species) == 2 && species[1].q < 0.0f0 && species[2].q == -species[1].q ||
-        throw(ArgumentError("Metal electrostatic pair supply requires equal opposite charges in negative/positive order"))
+    length(species) == 2 && species[1].q < 0.0f0 && species[2].q == -species[1].q || throw(
+        ArgumentError(
+            "Metal electrostatic pair supply requires equal opposite charges in negative/positive order",
+        ),
+    )
     settings.rate isa Real && settings.weight isa Real ||
         throw(ArgumentError("Metal electrostatic pair rate and weight must be real"))
     rate = _mes_scalar(settings.rate, "pair supply rate")
     weight = _mes_scalar(settings.weight, "pair supply weight")
-    settings.rate >= 0 && weight > 0.0f0 ||
-        throw(ArgumentError("Metal electrostatic pair rate must be nonnegative and weight positive"))
+    settings.rate >= 0 && weight > 0.0f0 || throw(
+        ArgumentError("Metal electrostatic pair rate must be nonnegative and weight positive"),
+    )
     capacity = _MES._paired_empic_integer(settings.capacity, "Metal pair capacity", Int)
     seed = _MES._paired_empic_integer(get(settings, :seed, 0), "Metal pair seed", UInt64)
     tag = _MES._paired_empic_integer(get(settings, :tag, 0), "Metal pair tag", UInt32)
-    limit = _MES._paired_empic_integer(get(settings, :birth_limit, capacity), "Metal pair birth limit", Int)
+    limit = _MES._paired_empic_integer(
+        get(settings, :birth_limit, capacity),
+        "Metal pair birth limit",
+        Int,
+    )
     velocity = get(settings, :velocity, (0, 0, 0))
     velocity isa NTuple{3,Real} ||
         throw(ArgumentError("Metal electrostatic pair supply requires three velocity components"))
     drift = map(v -> _mes_scalar(v, "pair supply velocity"), velocity)
     _mes_pair_capacity(capacity, Tuple(counts))
     return (;
-        rate, weight, capacity, seed, tag,
+        rate,
+        weight,
+        capacity,
+        seed,
+        tag,
         velocity = drift,
         birth_limit = limit,
         namespace = :shared_contiguous,
@@ -45,13 +57,13 @@ end
 
 function _mes_pair_capacity(capacity, counts::NTuple{2,Int})
     all(n -> 0 <= n <= _MES_PARTICLE_LIMIT - capacity, counts) &&
-        sum(counts) <= _MES_PARTICLE_LIMIT ||
-        throw(ArgumentError("Metal electrostatic pair prefix or grown inventory exceeds its index range"))
+        sum(counts) <= _MES_PARTICLE_LIMIT || throw(
+        ArgumentError("Metal electrostatic pair prefix or grown inventory exceeds its index range"),
+    )
     return nothing
 end
 
-@inline _mes_pair_id(origin, pair, species) =
-    origin + (UInt64(pair - 1) << 1) + UInt64(species)
+@inline _mes_pair_id(origin, pair, species) = origin + (UInt64(pair - 1) << 1) + UInt64(species)
 
 function _mes_pair_namespace(origin::UInt64, capacity)
     BigInt(origin) + 2 * BigInt(capacity) <= typemax(UInt64) ||
@@ -66,7 +78,8 @@ end
 
 function _mes_pair_phase(cfg, source, time, step, dt, counts)
     if cfg === nothing
-        source === nothing || throw(ArgumentError("Metal electrostatic received an unexpected pair phase"))
+        source === nothing ||
+            throw(ArgumentError("Metal electrostatic received an unexpected pair phase"))
         return nothing
     end
     source isa _MESPairPhase ||
@@ -82,7 +95,8 @@ function _mes_pair_phase(cfg, source, time, step, dt, counts)
             throw(ArgumentError("Metal electrostatic initial pair phase contains births"))
     else
         isequal(opened, _MES._fixed_step_replayed_time(dt, step - 1)) &&
-            opened < time && isequal(opened + dt, time) &&
+            opened < time &&
+            isequal(opened + dt, time) &&
             source.last_born == source.born - _mes_pair_due(cfg, opened) <= cfg.birth_limit ||
             throw(ArgumentError("Metal electrostatic latest pair batch differs from its interval"))
     end
@@ -150,25 +164,44 @@ function _mes_pair_seed(st, species, counts)
     end
     _mes_pair_namespace(origin, cfg.capacity)
     phase = (
-        initial_counts = prefix_counts, initial_max_id = origin, born = 0,
-        last_born = 0, last_opening = 0.0f0,
+        initial_counts = prefix_counts,
+        initial_max_id = origin,
+        born = 0,
+        last_born = 0,
+        last_opening = 0.0f0,
     )
     return phase, _mes_pair_prefix(species, prefix_counts)
 end
 
 function _mes_pair_inventory!(
-    flag, count, weights, ids, tags, prefix, origin, weight, tag, species, base, lifetimes,
+    flag,
+    count,
+    weights,
+    ids,
+    tags,
+    prefix,
+    origin,
+    weight,
+    tag,
+    species,
+    base,
+    lifetimes,
 )
     p = _mes_index()
     if p <= count && !_mes_failed(flag)
         @inbounds if p <= base
-            same = isequal(weights[p], prefix[1][p]) && ids[p] == prefix[2][p] && tags[p] == prefix[3][p]
+            same =
+                isequal(weights[p], prefix[1][p]) &&
+                ids[p] == prefix[2][p] &&
+                tags[p] == prefix[3][p]
             same || _mes_mark!(flag)
         else
             rank = p - base
             slot = lifetimes === nothing ? rank : _mes_photo_slot(lifetimes[rank])
-            same = isequal(weights[p], weight) && ids[p] == _mes_pair_id(origin, slot, species) &&
-                   tags[p] == tag
+            same =
+                isequal(weights[p], weight) &&
+                ids[p] == _mes_pair_id(origin, slot, species) &&
+                tags[p] == tag
             same || _mes_mark!(flag)
         end
     end
@@ -182,8 +215,19 @@ function _mes_pair_inventory(st, species)
     lifetimes = stock === nothing ? nothing : stock.lifetimes
     for (s, ps) in enumerate(species)
         _mes_launch!(
-            st, _mes_pair_inventory!, length(ps.id), ps.weight, ps.id, ps.tag, prefix[s],
-            source.initial_max_id, cfg.weight, cfg.tag, s, source.initial_counts[s], lifetimes,
+            st,
+            _mes_pair_inventory!,
+            length(ps.id),
+            ps.weight,
+            ps.id,
+            ps.tag,
+            prefix[s],
+            source.initial_max_id,
+            cfg.weight,
+            cfg.tag,
+            s,
+            source.initial_counts[s],
+            lifetimes,
         )
     end
     return nothing
@@ -222,9 +266,13 @@ end
 
 @inline function _mes_pair_birth_row!(leaves, previous, i, x, v, weight, id, tag, ::Val{true})
     @inbounds return (
-        isequal(leaves[1][i], x) && isequal(leaves[2][i], v[1]) &&
-        isequal(leaves[3][i], v[2]) && isequal(leaves[4][i], v[3]) &&
-        isequal(leaves[5][i], weight) && leaves[6][i] == id && leaves[7][i] == tag &&
+        isequal(leaves[1][i], x) &&
+        isequal(leaves[2][i], v[1]) &&
+        isequal(leaves[3][i], v[2]) &&
+        isequal(leaves[4][i], v[3]) &&
+        isequal(leaves[5][i], weight) &&
+        leaves[6][i] == id &&
+        leaves[7][i] == tag &&
         isequal(previous[i], v[1])
     )
 end
@@ -233,8 +281,23 @@ end
 @inline _mes_pair_located(::_MES.TSC, x, dx, n) = last(_mes_tsc_location(x, dx, n))
 
 function _mes_pair_births!(
-    flag, count, left, right, previous, opening, origin, first, key, weight, v, tag,
-    L, dx, n, shape, mode,
+    flag,
+    count,
+    left,
+    right,
+    previous,
+    opening,
+    origin,
+    first,
+    key,
+    weight,
+    v,
+    tag,
+    L,
+    dx,
+    n,
+    shape,
+    mode,
 )
     p = _mes_index()
     if p <= count && !_mes_failed(flag)
@@ -244,9 +307,18 @@ function _mes_pair_births!(
             _mes_mark!(flag)
             return nothing
         end
-        one_ok = _mes_pair_birth_row!(left, previous[1], opening[1] + p, x, v, weight, id, tag, mode)
+        one_ok =
+            _mes_pair_birth_row!(left, previous[1], opening[1] + p, x, v, weight, id, tag, mode)
         two_ok = _mes_pair_birth_row!(
-            right, previous[2], opening[2] + p, x, v, weight, id + one(UInt64), tag, mode,
+            right,
+            previous[2],
+            opening[2] + p,
+            x,
+            v,
+            weight,
+            id + one(UInt64),
+            tag,
+            mode,
         )
         one_ok && two_ok || _mes_mark!(flag)
     end
@@ -258,10 +330,24 @@ function _mes_pair_apply!(st, binding, previous, phase, opening, mode)
     cfg, policy = st.configuration, _mes_pair_config(st.configuration)
     key = (policy.seed % UInt32, (policy.seed >> 32) % UInt32)
     _mes_launch!(
-        st, _mes_pair_births!, phase.last_born,
-        binding[1], binding[2], Tuple(previous), opening, phase.initial_max_id,
-        phase.born - phase.last_born + 1, key, policy.weight, policy.velocity, policy.tag,
-        only(cfg.L), only(cfg.dx), only(cfg.n), st.shape, mode,
+        st,
+        _mes_pair_births!,
+        phase.last_born,
+        binding[1],
+        binding[2],
+        Tuple(previous),
+        opening,
+        phase.initial_max_id,
+        phase.born - phase.last_born + 1,
+        key,
+        policy.weight,
+        policy.velocity,
+        policy.tag,
+        only(cfg.L),
+        only(cfg.dx),
+        only(cfg.n),
+        st.shape,
+        mode,
     )
     return nothing
 end
@@ -298,7 +384,15 @@ function _mes_grow_pairs!(st, species, source)
         append!(arrays, _mes_arrays(work))
     end
     _mes_independent(arrays)
-    _mes_apply_growth!(st, binding, previous_vx, source, Tuple(st.counts), st.photo_stock, Val(false))
+    _mes_apply_growth!(
+        st,
+        binding,
+        previous_vx,
+        source,
+        Tuple(st.counts),
+        st.photo_stock,
+        Val(false),
+    )
     _mes_ready!(st, "paired closing birth")
     return binding, previous_vx, motion, counts
 end
@@ -308,12 +402,26 @@ function _mes_pair_transfer(cfg, species, count)
     weight = Q(cfg.weight) * count
     mass = weight * sum(ps -> Q(ps.m), species)
     v = map(Q, cfg.velocity)
-    return (weight_per_species = weight, kinetic_energy = mass * sum(abs2, v) / 2,
-            momentum = map(u -> mass * u, v))
+    return (
+        weight_per_species = weight,
+        kinetic_energy = mass * sum(abs2, v) / 2,
+        momentum = map(u -> mass * u, v),
+    )
 end
 
 function _mes_pair_charge!(
-    flag, count, rho, x, weight, other, prefix, other_prefix, q, dx, n, shape,
+    flag,
+    count,
+    rho,
+    x,
+    weight,
+    other,
+    prefix,
+    other_prefix,
+    q,
+    dx,
+    n,
+    shape,
 )
     p = _mes_index()
     if p <= count && !_mes_failed(flag)
@@ -328,8 +436,23 @@ function _mes_pair_charge!(
 end
 
 function _mes_pair_drift!(
-    flag, count, left, right, old_left, old_right, opening, impulse, Ex,
-    weight, negative_charge, kicks, dt, L, dx, n, shape,
+    flag,
+    count,
+    left,
+    right,
+    old_left,
+    old_right,
+    opening,
+    impulse,
+    Ex,
+    weight,
+    negative_charge,
+    kicks,
+    dt,
+    L,
+    dx,
+    n,
+    shape,
 )
     p = _mes_index()
     if p <= count && !_mes_failed(flag)
@@ -347,8 +470,10 @@ function _mes_pair_drift!(
             left[1][i], left[2][i] = xnew_left, half_left
             right[1][j], right[2][j] = xnew_right, half_right
         end
-        if xleft == xright && xnew_left == xnew_right &&
-           displacement_left == displacement_right && winding_left == winding_right
+        if xleft == xright &&
+           xnew_left == xnew_right &&
+           displacement_left == displacement_right &&
+           winding_left == winding_right
             return nothing
         end
         amplitude, valid = _mes_mul(negative_charge, weight)
@@ -357,12 +482,28 @@ function _mes_pair_drift!(
             return nothing
         end
         _mes_current_path!(
-            shape, flag, impulse, xleft, xnew_left, winding_left, displacement_left,
-            amplitude, dx, n,
+            shape,
+            flag,
+            impulse,
+            xleft,
+            xnew_left,
+            winding_left,
+            displacement_left,
+            amplitude,
+            dx,
+            n,
         )
         _mes_current_path!(
-            shape, flag, impulse, xright, xnew_right, winding_right, displacement_right,
-            -amplitude, dx, n,
+            shape,
+            flag,
+            impulse,
+            xright,
+            xnew_right,
+            winding_right,
+            displacement_right,
+            -amplitude,
+            dx,
+            n,
         )
     end
     return nothing
@@ -373,11 +514,24 @@ function _mes_pair_paths!(st, species, impulse, h)
     cfg = st.configuration
     policy = _mes_growth_config(cfg)
     _mes_launch!(
-        st, _mes_pair_drift!, source.born,
-        _mes_arrays(st.motion[1]), _mes_arrays(st.motion[2]),
-        (only(species[1].x), species[1].v[1]), (only(species[2].x), species[2].v[1]),
-        source.initial_counts, impulse, st.fields.Ex,
-        policy.weight, species[1].q, cfg.half_kick, h, only(cfg.L), only(cfg.dx), only(cfg.n), st.shape,
+        st,
+        _mes_pair_drift!,
+        source.born,
+        _mes_arrays(st.motion[1]),
+        _mes_arrays(st.motion[2]),
+        (only(species[1].x), species[1].v[1]),
+        (only(species[2].x), species[2].v[1]),
+        source.initial_counts,
+        impulse,
+        st.fields.Ex,
+        policy.weight,
+        species[1].q,
+        cfg.half_kick,
+        h,
+        only(cfg.L),
+        only(cfg.dx),
+        only(cfg.n),
+        st.shape,
     )
     return nothing
 end

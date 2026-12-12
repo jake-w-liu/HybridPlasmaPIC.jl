@@ -1,5 +1,12 @@
-const _CH_THERMAL_HISTORY_KEYS =
-    (:opening_time, :opening_B, :opening_pressure, :frozen_density, :frozen_velocity, :adiabatic, :conduction)
+const _CH_THERMAL_HISTORY_KEYS = (
+    :opening_time,
+    :opening_B,
+    :opening_pressure,
+    :frozen_density,
+    :frozen_velocity,
+    :adiabatic,
+    :conduction,
+)
 
 function _cht_host_history(st)
     st.step == 0 && return nothing
@@ -19,12 +26,15 @@ end
 function _cht_admit_history(s, st, arrays)
     history = s.latest_thermal
     if s.step == 0
-        history === nothing || throw(ArgumentError("CUDA hybrid initial phase has no thermal work history"))
+        history === nothing ||
+            throw(ArgumentError("CUDA hybrid initial phase has no thermal work history"))
         return nothing
     end
     _ch_keys(history, _CH_THERMAL_HISTORY_KEYS)
     opening = history.opening_time
-    opening isa Float64 && isfinite(opening) && 0 <= opening < s.time &&
+    opening isa Float64 &&
+        isfinite(opening) &&
+        0 <= opening < s.time &&
         (s.step == 1 ? isequal(opening, 0.0) : opening > 0) ||
         throw(ArgumentError("CUDA hybrid thermal opening clock is invalid"))
     _ch_fixed_step(s.last_dt, s.configuration.NB)
@@ -36,8 +46,12 @@ function _cht_admit_history(s, st, arrays)
             throw(ArgumentError("CUDA hybrid thermal history requires three ordinary host vectors"))
     end
     physical = (
-        history.opening_B..., history.opening_pressure, history.frozen_density,
-        history.frozen_velocity..., history.adiabatic, history.conduction,
+        history.opening_B...,
+        history.opening_pressure,
+        history.frozen_density,
+        history.frozen_velocity...,
+        history.adiabatic,
+        history.conduction,
     )
     foreach(a -> _ch_host_vector(a, Float64, st.g.n[1]), physical)
     _ch_host_supported(physical)
@@ -52,12 +66,21 @@ end
 function _cht_replay!(st, s, fields)
     count, w = st.g.n[1], st.work
     _cht_pressure_prepare!(st, fields.pe, w.gradp, w.ninv, fields.n)
-    isequal(Array(w.gradp[1]), s.fields.gradp[1]) && isequal(Array(w.ninv), s.fields.ninv) ||
-        throw(ArgumentError("CUDA hybrid thermal pressure gradient or density reciprocal does not replay"))
+    isequal(Array(w.gradp[1]), s.fields.gradp[1]) && isequal(Array(w.ninv), s.fields.ninv) || throw(
+        ArgumentError(
+            "CUDA hybrid thermal pressure gradient or density reciprocal does not replay",
+        ),
+    )
     _ch_constitutive!(st, w.E, w.J, fields.B, fields.ui, w.gradp, w.ninv)
     _ch_launch!(
-        st, "thermal endpoint Ohm/current replay", _ch_same_ohm_fields!, count,
-        w.E, w.J, fields.E, fields.J,
+        st,
+        "thermal endpoint Ohm/current replay",
+        _ch_same_ohm_fields!,
+        count,
+        w.E,
+        w.J,
+        fields.E,
+        fields.J,
     )
     _cht_check_direction!(st, fields.B)
     history = s.latest_thermal
@@ -70,12 +93,15 @@ function _cht_replay!(st, s, fields)
         _ch_float(count),
         _ch_float(count),
     )
-    B, pressure = map(_ch_device_vector, history.opening_B), _ch_device_vector(history.opening_pressure)
+    B, pressure =
+        map(_ch_device_vector, history.opening_B), _ch_device_vector(history.opening_pressure)
     _cht_evolve!(st, B, pressure, phase, s.last_dt)
-    isequal(map(Array, B), s.fields.B) && isequal(Array(pressure), s.fields.pe) &&
+    isequal(map(Array, B), s.fields.B) &&
+        isequal(Array(pressure), s.fields.pe) &&
         isequal(Array(phase.adiabatic), history.adiabatic) &&
-        isequal(Array(phase.conduction), history.conduction) ||
-        throw(ArgumentError("CUDA hybrid latest field, pressure or thermal work stages do not replay"))
+        isequal(Array(phase.conduction), history.conduction) || throw(
+        ArgumentError("CUDA hybrid latest field, pressure or thermal work stages do not replay"),
+    )
     return phase, history.opening_time
 end
 

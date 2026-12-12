@@ -123,8 +123,12 @@ function _cye_restore_projection!(st, saved, previous, fields, last_impulse, cyc
         impulse = cycles === nothing ? last_impulse : cycles.accepted.impulses[k]
         _cye_project!(st, replay, raw, opening.rho, closing.rho)
         _ch_launch!(
-            st, "Yee longitudinal projection replay", _cye_replay_fields!, n,
-            (replay,), (impulse[1],),
+            st,
+            "Yee longitudinal projection replay",
+            _cye_replay_fields!,
+            n,
+            (replay,),
+            (impulse[1],),
         )
         opening = closing
     end
@@ -138,7 +142,8 @@ function _cye_projection_report(s)
     before = after = peak = mean_error = work = zero(dx)
     for (k, raw) in enumerate(s.raw_longitudinal)
         closing = k == length(s.raw_longitudinal) ? s.fields : s.subcycle_history.fields[k]
-        impulse = hasproperty(s, :subcycle_history) ? s.subcycle_history.impulses[k] : s.last_impulse
+        impulse =
+            hasproperty(s, :subcycle_history) ? s.subcycle_history.impulses[k] : s.last_impulse
         corrected = impulse[1]
         total = zero(dx)
         for i = 1:n

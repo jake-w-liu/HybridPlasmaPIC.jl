@@ -27,10 +27,13 @@ _electron_cell_schema(st) = iszero(st.ion_heat_fraction) ? 1 : 2
 function _electron_cell_configuration(st)
     base = _electron_cell_base_configuration(st)
     iszero(st.ion_heat_fraction) && return base
-    return merge(base, (
-        ion_heat_fraction = st.ion_heat_fraction,
-        ion_heat_policy = :rescale_or_heaviest_counterstream_v1,
-    ))
+    return merge(
+        base,
+        (
+            ion_heat_fraction = st.ion_heat_fraction,
+            ion_heat_policy = :rescale_or_heaviest_counterstream_v1,
+        ),
+    )
 end
 
 function _electron_cell_snapshot_locked(st, species)

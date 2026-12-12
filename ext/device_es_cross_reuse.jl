@@ -4,7 +4,8 @@ _des_cross_reuse(cross) = get(cross, :pairing, :matched) === :reuse
 
 function _des_cross_pairing(settings, owner)
     required = (:species, :gcoeff)
-    settings isa NamedTuple && all(k -> haskey(settings, k), required) &&
+    settings isa NamedTuple &&
+        all(k -> haskey(settings, k), required) &&
         all(k -> k in (required..., :pairing), keys(settings)) ||
         throw(ArgumentError("$owner cross Coulomb requires species and gcoeff and accepts pairing"))
     pairing = get(settings, :pairing, :matched)

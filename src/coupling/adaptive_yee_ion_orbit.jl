@@ -1,5 +1,15 @@
-function _ayc_ion_trial(coupling, electric, magnetic, start, before, proposed, charge, factor, h,
-                       path_level = nothing)
+function _ayc_ion_trial(
+    coupling,
+    electric,
+    magnetic,
+    start,
+    before,
+    proposed,
+    charge,
+    factor,
+    h,
+    path_level = nothing,
+)
     after = map(_exact_rational, proposed)
     midpoint_velocity = map((u, v) -> (u + v) / 2, before, after)
     drift = map(v -> h * v, midpoint_velocity)
@@ -198,7 +208,8 @@ function _ayc_ion_orbit_prepared(
     for iteration = 1:limit
         trial = _ayc_ion_trial(coupling, e, b, start, before, proposed, q, factor, h)
         if _ayc_ion_within_tolerances(trial, position_tolerance, velocity_tolerance)
-            accepted = _ayc_ion_trial(coupling, e, b, start, before, proposed, q, factor, h, path_level)
+            accepted =
+                _ayc_ion_trial(coupling, e, b, start, before, proposed, q, factor, h, path_level)
             _ayc_ion_within_tolerances(accepted, position_tolerance, velocity_tolerance) ||
                 throw(ErrorException("adaptive Yee ion orbit failed fresh residual checks"))
             return _ayc_ion_orbit_result(

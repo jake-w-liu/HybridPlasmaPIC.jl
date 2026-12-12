@@ -295,7 +295,15 @@ function _amv_hodge(
     )
 end
 
-function _ayh_add_leaf!(output, hodge::_AdaptiveYeeFormHodge, input, leaf, scales, average, correction)
+function _ayh_add_leaf!(
+    output,
+    hodge::_AdaptiveYeeFormHodge,
+    input,
+    leaf,
+    scales,
+    average,
+    correction,
+)
     block = hodge.blocks[leaf]
     scale = scales === nothing ? nothing : scales[leaf]
     scale !== nothing && iszero(scale) && return nothing
@@ -535,7 +543,15 @@ function _ayh_fan_form(
     return _AdaptiveYeeFanForm(geometry, blocks, diagonal, comparison, scales)
 end
 
-function _ayh_add_leaf!(output, hodge::_AdaptiveYeeFanForm, input, leaf, scales, average, correction)
+function _ayh_add_leaf!(
+    output,
+    hodge::_AdaptiveYeeFanForm,
+    input,
+    leaf,
+    scales,
+    average,
+    correction,
+)
     block = hodge.blocks[leaf]
     for (j, source) in enumerate(block.entities)
         value = input[source]

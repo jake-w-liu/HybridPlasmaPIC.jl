@@ -63,8 +63,25 @@ end
 @inline _cie_midpoint(a, b) = CUDA.add_rn(CUDA.mul_rn(0.5, a), CUDA.mul_rn(0.5, b))
 
 function _cie_particles!(
-    status, x1, vpred, residual, impulse, work, x0, v0, v1, weight,
-    mid_E, kick, q, mass, h, L, dx, n, count,
+    status,
+    x1,
+    vpred,
+    residual,
+    impulse,
+    work,
+    x0,
+    v0,
+    v1,
+    weight,
+    mid_E,
+    kick,
+    q,
+    mass,
+    h,
+    L,
+    dx,
+    n,
+    count,
 )
     p = _ch_index()
     if p <= count
@@ -80,8 +97,13 @@ function _cie_particles!(
             c0, f0, valid0 = _cye_location(_CH.TSC(), x0[p], L, dx, n)
             c1, f1, valid1 = _cye_location(_CH.TSC(), wrapped, L, dx, n)
             crossed = (c1 + winding * n) - c0
-            if !(_ch_supported(wrapped) && 0 <= wrapped < L && valid0 && valid1 &&
-                 _cye_crossing(_CH.TSC(), crossed, f0, f1, distance))
+            if !(
+                _ch_supported(wrapped) &&
+                0 <= wrapped < L &&
+                valid0 &&
+                valid1 &&
+                _cye_crossing(_CH.TSC(), crossed, f0, f1, distance)
+            )
                 _ch_flag!(status, 4, p, 2)
                 return nothing
             end
@@ -95,8 +117,16 @@ function _cie_particles!(
             amplitude, _, charge_ok = _cye_charge_density(q, weight[p], dx)
             swept, swept_ok = _cye_product(amplitude, sweep)
             pieces = ntuple(i -> _cye_product(swept, coefficients[i]), Val(4))
-            if !(gathered && kicked && velocity_ok && dv_ok && r_ok && charge_ok &&
-                 swept_ok && all(last, pieces))
+            if !(
+                gathered &&
+                kicked &&
+                velocity_ok &&
+                dv_ok &&
+                r_ok &&
+                charge_ok &&
+                swept_ok &&
+                all(last, pieces)
+            )
                 _ch_flag!(status, 5, p, 1)
                 return nothing
             end
@@ -143,8 +173,8 @@ function _cie_assemble_impulse!(status, I, pieces, keys, offsets, n)
             value = I[i]
             for shift = -1:2
                 bin = _cie_cell(i - 1 + shift, n)
-                for row = offsets[bin]:(offsets[bin + 1] - 1)
-                    value, valid = _cye_sum(value, pieces[_cie_row(keys[row])][3 - shift])
+                for row = offsets[bin]:(offsets[bin+1]-1)
+                    value, valid = _cye_sum(value, pieces[_cie_row(keys[row])][3-shift])
                     if !valid
                         _ch_flag!(status, 5, i, 4)
                         return nothing
@@ -164,7 +194,7 @@ function _cie_assemble_charge!(status, rho, x, w, q, keys, offsets, L, dx, n)
             density = rho[i]
             for shift = -2:2
                 bin = _cie_cell(i - 1 + shift, n)
-                for row = offsets[bin]:(offsets[bin + 1] - 1)
+                for row = offsets[bin]:(offsets[bin+1]-1)
                     p = _cie_row(keys[row])
                     center, f, valid = _cye_location(_CH.TSC(), x[p], L, dx, n)
                     _, load, loaded = _cye_charge_density(q, w[p], dx)
@@ -190,7 +220,19 @@ function _cie_assemble_charge!(status, rho, x, w, q, keys, offsets, L, dx, n)
     return nothing
 end
 
-function _cie_ampere!(status, prediction, residual, grid_work, field_work, E0, E1, I, midpoint, dx, n)
+function _cie_ampere!(
+    status,
+    prediction,
+    residual,
+    grid_work,
+    field_work,
+    E0,
+    E1,
+    I,
+    midpoint,
+    dx,
+    n,
+)
     i = _ch_index()
     if i <= n
         @inbounds begin
@@ -213,9 +255,7 @@ function _cie_ampere!(status, prediction, residual, grid_work, field_work, E0, E
     return nothing
 end
 
-function _cie_constraints!(
-    status, gauss, continuity, rho0, rho1, E, I, dx, atol, rtol, n,
-)
+function _cie_constraints!(status, gauss, continuity, rho0, rho1, E, I, dx, atol, rtol, n)
     i = _ch_index()
     if i <= n
         j = _cye_previous(i, n)

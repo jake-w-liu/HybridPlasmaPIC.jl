@@ -150,7 +150,8 @@ function _radiating_empic_model(inner::EMPIC{D,T}) where {D,T}
     work = _empic_collection(inner)
     schedule = work.schedule
     inner.relativistic &&
-        schedule isa Union{Nothing,_EMPICSpeciesSchedule,_EMPICEventSchedule,_EMPICCoupledSchedule} ||
+        schedule isa
+        Union{Nothing,_EMPICSpeciesSchedule,_EMPICEventSchedule,_EMPICCoupledSchedule} ||
         throw(ArgumentError("radiating EMPIC requires a supported relativistic collection"))
     work.neutrality === :require ||
         throw(ArgumentError("radiating EMPIC requires neutrality=:require"))
@@ -344,7 +345,12 @@ function _validate_radiating_empic_boundary(st)
         )
     end
     return _validate_empic_receiver(
-        st, st.receiver_history, st.ledger, inner.step[], inner.last_dt[], inner.last_sub_dt[],
+        st,
+        st.receiver_history,
+        st.ledger,
+        inner.step[],
+        inner.last_dt[],
+        inner.last_sub_dt[],
     )
 end
 

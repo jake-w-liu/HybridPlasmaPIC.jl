@@ -1,6 +1,15 @@
 const _AOH_SNAPSHOT_KEYS = (
-    :integrator, :schema, :configuration, :time, :step, :fields, :species,
-    :opening, :opening_ions, :last, :cumulative,
+    :integrator,
+    :schema,
+    :configuration,
+    :time,
+    :step,
+    :fields,
+    :species,
+    :opening,
+    :opening_ions,
+    :last,
+    :cumulative,
 )
 const _AOH_RESERVOIR_SNAPSHOT_KEYS = (_AOH_SNAPSHOT_KEYS..., :injection)
 
@@ -9,13 +18,22 @@ function _aoh_checkpoint_layout(config)
     absorbs = _aoh_has_outflow(config)
     keys = injects ? _AOH_RESERVOIR_SNAPSHOT_KEYS : _AOH_SNAPSHOT_KEYS
     guide_offset = _aoh_guide(config) === nothing ? 0 : 4
-    return (1 + Int(injects) + 2 * Int(absorbs) + guide_offset, absorbs ? (keys..., :outflow) : keys)
+    return (
+        1 + Int(injects) + 2 * Int(absorbs) + guide_offset,
+        absorbs ? (keys..., :outflow) : keys,
+    )
 end
 
 function _aoh_host_fields(f)
     return (
-        n = Array(f.n), ui = map(Array, f.ui), B = map(Array, f.B), E = map(Array, f.E),
-        J = map(Array, f.J), pe = Array(f.pe), gradp = map(Array, f.gradp), ninv = Array(f.ninv),
+        n = Array(f.n),
+        ui = map(Array, f.ui),
+        B = map(Array, f.B),
+        E = map(Array, f.E),
+        J = map(Array, f.J),
+        pe = Array(f.pe),
+        gradp = map(Array, f.gradp),
+        ninv = Array(f.ninv),
     )
 end
 
@@ -34,22 +52,34 @@ function _aoh_snapshot_locked(st, species)
         reservoirs = _aoh_reservoirs(st.config)
         schema, _ = _aoh_checkpoint_layout(st.config)
         snapshot = (
-            integrator = :cuda_axial_open_hall, schema = schema,
+            integrator = :cuda_axial_open_hall,
+            schema = schema,
             configuration = reservoirs === nothing ? st.config : deepcopy(st.config),
-            time = st.time, step = st.step, fields = _aoh_host_fields(st.fields),
+            time = st.time,
+            step = st.step,
+            fields = _aoh_host_fields(st.fields),
             species = [
-                (x = map(Array, ps.x), v = map(Array, ps.v), weight = Array(ps.weight),
-                 id = Array(ps.id), tag = Array(ps.tag), q = ps.q, m = ps.m) for ps in species
+                (
+                    x = map(Array, ps.x),
+                    v = map(Array, ps.v),
+                    weight = Array(ps.weight),
+                    id = Array(ps.id),
+                    tag = Array(ps.tag),
+                    q = ps.q,
+                    m = ps.m,
+                ) for ps in species
             ],
             opening = st.step == 0 ? nothing : _aoh_host_fields(st.opening),
-            opening_ions = st.step == 0 ? nothing : [
-                _aoh_host_opening(st, i, ps) for (i, ps) in enumerate(species)
-            ],
-            last = deepcopy(st.last), cumulative = deepcopy(st.cumulative),
+            opening_ions = st.step == 0 ? nothing :
+                           [_aoh_host_opening(st, i, ps) for (i, ps) in enumerate(species)],
+            last = deepcopy(st.last),
+            cumulative = deepcopy(st.cumulative),
         )
-        injected = reservoirs === nothing ? snapshot :
-                   merge(snapshot, (injection = _aoh_reservoir_ledger(st.config, st.step),))
-        return st.flux === nothing ? injected : merge(injected, (outflow = deepcopy(st.flux.ledger),))
+        injected =
+            reservoirs === nothing ? snapshot :
+            merge(snapshot, (injection = _aoh_reservoir_ledger(st.config, st.step),))
+        return st.flux === nothing ? injected :
+               merge(injected, (outflow = deepcopy(st.flux.ledger),))
     end
 end
 
@@ -65,13 +95,19 @@ end
 function _CH.cuda_axial_open_hall_host_diagnostics(st::_ResidentCUDAAxialOpenHall)
     _aoh_acquire(st)
     try
-        st.initialized || throw(ArgumentError("initialize CUDA axial Open Hall before reading diagnostics"))
-        injection = _aoh_reservoirs(st.config) === nothing ? nothing :
-                    _aoh_reservoir_ledger(st.config, st.step)
+        st.initialized ||
+            throw(ArgumentError("initialize CUDA axial Open Hall before reading diagnostics"))
+        injection =
+            _aoh_reservoirs(st.config) === nothing ? nothing :
+            _aoh_reservoir_ledger(st.config, st.step)
         counts, _ = _aoh_owned_counts(st, st.flux)
         result = (
-            time = st.time, step = st.step, counts = Tuple(counts),
-            last = deepcopy(st.last), cumulative = deepcopy(st.cumulative), injection = injection,
+            time = st.time,
+            step = st.step,
+            counts = Tuple(counts),
+            last = deepcopy(st.last),
+            cumulative = deepcopy(st.cumulative),
+            injection = injection,
         )
         return st.flux === nothing ? result : merge(result, (outflow = deepcopy(st.flux.ledger),))
     finally
@@ -85,15 +121,19 @@ function _aoh_validate_host_fields(f, config)
         getproperty(f, name) isa NTuple{3,Vector{Float64}} ||
             throw(ArgumentError("CUDA axial Open Hall checkpoint vector roles need host triples"))
     end
-    f.gradp isa Tuple{Vector{Float64}} ||
-        throw(ArgumentError("CUDA axial Open Hall checkpoint pressure gradient needs one axial array"))
+    f.gradp isa Tuple{Vector{Float64}} || throw(
+        ArgumentError("CUDA axial Open Hall checkpoint pressure gradient needs one axial array"),
+    )
     arrays = (f.n, f.ui..., f.B..., f.E..., f.J..., f.pe, f.gradp..., f.ninv)
     for a in arrays
         _ch_host_vector(a, Float64, config.n)
     end
     _ch_host_supported(arrays)
-    all(>=(config.nfloor), f.n) && all(>=(0.0), f.pe) && all(>(0.0), f.ninv) &&
-        all(==(_aoh_guide_bx(config)), f.B[1]) && all(iszero, f.J[1]) ||
+    all(>=(config.nfloor), f.n) &&
+        all(>=(0.0), f.pe) &&
+        all(>(0.0), f.ninv) &&
+        all(==(_aoh_guide_bx(config)), f.B[1]) &&
+        all(iszero, f.J[1]) ||
         throw(ArgumentError("CUDA axial Open Hall checkpoint field domain differs"))
     return arrays
 end
@@ -116,7 +156,8 @@ function _aoh_validate_work(report, config)
         h.boundary_work
     end
     f.sbp_defect == f.raw_power + hall_boundary + f.current_work + sum(f.poynting) &&
-        f.magnetic_change == f.raw_power + hall_boundary + f.sat_work + f.assembly_work + f.time_defect &&
+        f.magnetic_change ==
+        f.raw_power + hall_boundary + f.sat_work + f.assembly_work + f.time_defect &&
         ions.wall_impulse[1] <= 0 <= ions.wall_impulse[2] ||
         throw(ArgumentError("CUDA axial Open Hall checkpoint work identities differ"))
     return nothing
@@ -145,7 +186,8 @@ function _aoh_check_deposition(f, rows, opening, c, ::Type{T} = Float64) where {
             fraction = r - base
             q = row.q * row.weight[p]
             local_values = (q, q * v[1][p], q * v[2][p], q * v[3][p])
-            all(_ch_supported, local_values) && q > 0 &&
+            all(_ch_supported, local_values) &&
+                q > 0 &&
                 all(d -> iszero(v[d][p]) || !iszero(local_values[d+1]), 1:3) ||
                 throw(ArgumentError("CUDA axial checkpoint moment product outside native range"))
             for (offset, shape) in enumerate((1.0 - fraction, fraction))
@@ -155,7 +197,9 @@ function _aoh_check_deposition(f, rows, opening, c, ::Type{T} = Float64) where {
                 for j = 1:4
                     rounded = local_values[j] * shape
                     _ch_supported(rounded) && (iszero(local_values[j]) || !iszero(rounded)) ||
-                        throw(ArgumentError("CUDA axial checkpoint CIC product outside native range"))
+                        throw(
+                            ArgumentError("CUDA axial checkpoint CIC product outside native range"),
+                        )
                     value = _aoh_term(T, rounded)
                     totals[j, i] += value
                     absolute[j, i] += abs(value)
@@ -194,10 +238,15 @@ function _aoh_validate_host_state(s, st)
     absorbs = _aoh_has_outflow(st.config)
     schema, keys = _aoh_checkpoint_layout(st.config)
     _ch_keys(s, keys)
-    s.integrator === :cuda_axial_open_hall && s.schema === schema &&
-        typeof(s.configuration) === typeof(st.config) && isequal(s.configuration, st.config) ||
-        throw(ArgumentError("CUDA axial Open Hall checkpoint family or fixed configuration differs"))
-    s.step isa Int && s.step >= 0 && s.time isa Float64 &&
+    s.integrator === :cuda_axial_open_hall &&
+        s.schema === schema &&
+        typeof(s.configuration) === typeof(st.config) &&
+        isequal(s.configuration, st.config) || throw(
+        ArgumentError("CUDA axial Open Hall checkpoint family or fixed configuration differs"),
+    )
+    s.step isa Int &&
+        s.step >= 0 &&
+        s.time isa Float64 &&
         isequal(s.time, _CH._fixed_step_replayed_time(st.config.dt, s.step)) ||
         throw(ArgumentError("CUDA axial Open Hall checkpoint clock does not replay"))
     live_counts, opening_counts = if absorbs
@@ -207,14 +256,19 @@ function _aoh_validate_host_state(s, st)
     end
     if reservoirs !== nothing
         expected = _aoh_reservoir_ledger(st.config, s.step)
-        typeof(s.injection) === typeof(expected) && isequal(s.injection, expected) ||
-            throw(ArgumentError("CUDA axial reservoir checkpoint inventory or work differs from its ordinal clock"))
+        typeof(s.injection) === typeof(expected) && isequal(s.injection, expected) || throw(
+            ArgumentError(
+                "CUDA axial reservoir checkpoint inventory or work differs from its ordinal clock",
+            ),
+        )
         s.step == 0 || _aoh_birth_plan(st.config, s.step)
     end
     _aoh_validate_work(s.cumulative, st.config)
     arrays = AbstractArray[_aoh_validate_host_fields(s.fields, st.config)...]
     if s.step == 0
-        s.opening === nothing && s.opening_ions === nothing && s.last === nothing &&
+        s.opening === nothing &&
+            s.opening_ions === nothing &&
+            s.last === nothing &&
             s.cumulative == _aoh_zero_report(st.config) ||
             throw(ArgumentError("unstepped CUDA axial Open Hall checkpoint carries work"))
     else
@@ -244,8 +298,9 @@ function _aoh_validate_host_state(s, st)
         end
         _aoh_validate_work(s.last, st.config)
         if s.step == 1
-            s.cumulative == s.last ||
-                throw(ArgumentError("CUDA axial Open Hall first receipt differs from cumulative work"))
+            s.cumulative == s.last || throw(
+                ArgumentError("CUDA axial Open Hall first receipt differs from cumulative work"),
+            )
         end
         cumulative, latest = s.cumulative.ions.wall_impulse, s.last.ions.wall_impulse
         cumulative[1] <= latest[1] <= 0 <= latest[2] <= cumulative[2] ||
@@ -281,11 +336,14 @@ function _aoh_validate_host_state(s, st)
     elseif reservoirs !== nothing
         _aoh_check_reservoir_provenance(st.config, s.species, s.step)
     end
-    _CH._boris_accuracy_mode() ||
-        throw(ArgumentError("CUDA axial moment replay requires nearest rounding and gradual underflow"))
+    _CH._boris_accuracy_mode() || throw(
+        ArgumentError("CUDA axial moment replay requires nearest rounding and gradual underflow"),
+    )
     _aoh_check_deposition(s.fields, s.species, nothing, st.config)
     if s.step > 0
-        rows, orbits = absorbs ? (_aoh_outflow_opening_rows(s, st.config), nothing) : (s.species, s.opening_ions)
+        rows, orbits =
+            absorbs ? (_aoh_outflow_opening_rows(s, st.config), nothing) :
+            (s.species, s.opening_ions)
         _aoh_check_deposition(s.opening, rows, orbits, st.config)
     end
     return nothing
@@ -295,8 +353,14 @@ _aoh_upload(a::Vector{T}) where {T} = CUDA.CuArray{T,1,CUDA.DeviceMemory}(a)
 
 function _aoh_upload_fields(f)
     return _CUDAHybridFields(
-        _aoh_upload(f.n), map(_aoh_upload, f.ui), map(_aoh_upload, f.B), map(_aoh_upload, f.E),
-        map(_aoh_upload, f.J), _aoh_upload(f.pe), map(_aoh_upload, f.gradp), _aoh_upload(f.ninv),
+        _aoh_upload(f.n),
+        map(_aoh_upload, f.ui),
+        map(_aoh_upload, f.B),
+        map(_aoh_upload, f.E),
+        map(_aoh_upload, f.J),
+        _aoh_upload(f.pe),
+        map(_aoh_upload, f.gradp),
+        _aoh_upload(f.ninv),
     )
 end
 
@@ -306,8 +370,12 @@ function _aoh_validate_completed!(st, saved)
     foreach(copyto!, scratch.B, saved.B)
     _aoh_complete_fields!(st, scratch, saved)
     _ch_launch!(
-        st, "checkpoint Ohm replay", _aoh_equal_fields!, st.config.n,
-        _aoh_completed_fields(scratch), _aoh_completed_fields(saved),
+        st,
+        "checkpoint Ohm replay",
+        _aoh_equal_fields!,
+        st.config.n,
+        _aoh_completed_fields(scratch),
+        _aoh_completed_fields(saved),
     )
     return nothing
 end
@@ -315,8 +383,13 @@ end
 function _aoh_upload_particles(rows)
     return _CHParticle[
         _CH.ParticleSet{1,Float64}(
-            map(_aoh_upload, row.x), map(_aoh_upload, row.v), _aoh_upload(row.weight),
-            _aoh_upload(row.id), _aoh_upload(row.tag), row.q, row.m,
+            map(_aoh_upload, row.x),
+            map(_aoh_upload, row.v),
+            _aoh_upload(row.weight),
+            _aoh_upload(row.id),
+            _aoh_upload(row.tag),
+            row.q,
+            row.m,
         ) for row in rows
     ]
 end
@@ -327,13 +400,25 @@ function _aoh_compare_particles!(st, replay, particles)
         length(expected.weight) == count ||
             throw(ArgumentError("CUDA axial checkpoint replay population count differs"))
         _ch_launch!(
-            st, "checkpoint axial ion replay", _aoh_equal_fields!, count,
-            (expected.x[1], expected.v...), (ps.x[1], ps.v...),
+            st,
+            "checkpoint axial ion replay",
+            _aoh_equal_fields!,
+            count,
+            (expected.x[1], expected.v...),
+            (ps.x[1], ps.v...),
         )
         if expected.id !== ps.id
             _ch_launch!(
-                st, "checkpoint axial ion metadata", _aoh_equal_birth_metadata!, count,
-                expected.weight, expected.id, expected.tag, ps.weight, ps.id, ps.tag,
+                st,
+                "checkpoint axial ion metadata",
+                _aoh_equal_birth_metadata!,
+                count,
+                expected.weight,
+                expected.id,
+                expected.tag,
+                ps.weight,
+                ps.id,
+                ps.tag,
             )
         end
     end
@@ -341,9 +426,8 @@ function _aoh_compare_particles!(st, replay, particles)
 end
 
 function _aoh_replay_ions!(st, saved, opening, particles, motion)
-    orbits = [
-        _AOHOrbit(_aoh_upload(orbit.x), map(_aoh_upload, orbit.v)) for orbit in saved.opening_ions
-    ]
+    orbits =
+        [_AOHOrbit(_aoh_upload(orbit.x), map(_aoh_upload, orbit.v)) for orbit in saved.opening_ions]
     workspace = map(motion, orbits) do out, orbit
         n = length(orbit.x)
         return length(out.x) == n ? out : _aoh_motion(n)
@@ -360,7 +444,11 @@ function _aoh_replay_ions!(st, saved, opening, particles, motion)
     return orbits
 end
 
-function _CH._restore_checkpoint_state!(st::_ResidentCUDAAxialOpenHall, species::AbstractVector, input)
+function _CH._restore_checkpoint_state!(
+    st::_ResidentCUDAAxialOpenHall,
+    species::AbstractVector,
+    input,
+)
     _aoh_validate_host_state(input, st)
     s = deepcopy(input)
     prepared = _aoh_scope(st) do
@@ -374,11 +462,16 @@ function _CH._restore_checkpoint_state!(st::_ResidentCUDAAxialOpenHall, species:
             _aoh_validate_completed!(st, opening)
             replay = _aoh_advance_field!(st, st.candidate.B, opening)
             _ch_launch!(
-                st, "checkpoint field endpoint replay", _aoh_equal_fields!, st.config.n,
-                st.candidate.B, fields.B,
+                st,
+                "checkpoint field endpoint replay",
+                _aoh_equal_fields!,
+                st.config.n,
+                st.candidate.B,
+                fields.B,
             )
-            isequal(replay, s.last.field) ||
-                throw(ArgumentError("CUDA axial Open Hall checkpoint stage work differs from replay"))
+            isequal(replay, s.last.field) || throw(
+                ArgumentError("CUDA axial Open Hall checkpoint stage work differs from replay"),
+            )
         end
         particles = _aoh_upload_particles(s.species)
         motion = map(st.motion, particles) do old, ps
@@ -416,7 +509,11 @@ _CH._validate_checkpoint_state(s, st::_ResidentCUDAAxialOpenHall) = _aoh_validat
 _CH._checkpoint_state(st::_ResidentCUDAAxialOpenHall, species::AbstractVector) =
     _aoh_snapshot_locked(st, species)
 
-function _CH.save_checkpoint(path::AbstractString, st::_ResidentCUDAAxialOpenHall, species::AbstractVector = st.species)
+function _CH.save_checkpoint(
+    path::AbstractString,
+    st::_ResidentCUDAAxialOpenHall,
+    species::AbstractVector = st.species,
+)
     _aoh_acquire(st)
     try
         return _CH._save_checkpoint(path, st, _aoh_snapshot_locked(st, species))
@@ -425,7 +522,11 @@ function _CH.save_checkpoint(path::AbstractString, st::_ResidentCUDAAxialOpenHal
     end
 end
 
-function _CH.load_checkpoint!(st::_ResidentCUDAAxialOpenHall, species::AbstractVector, path::AbstractString)
+function _CH.load_checkpoint!(
+    st::_ResidentCUDAAxialOpenHall,
+    species::AbstractVector,
+    path::AbstractString,
+)
     _aoh_acquire(st)
     try
         return _CH._restore_checkpoint_state!(st, species, Serialization.deserialize(path))
@@ -442,8 +543,7 @@ function _aoh_archive_boundary(config)
         sources = _aoh_reservoirs(config) === nothing ? "" : " and finite cold emitters"
         return "axial magnetic upwind SAT, left $(faces[1]) and right $(faces[2]) ions" * sources
     end
-    return _aoh_reservoirs(config) === nothing ?
-           "axial magnetic upwind SAT and specular ions" :
+    return _aoh_reservoirs(config) === nothing ? "axial magnetic upwind SAT and specular ions" :
            "axial magnetic upwind SAT, specular ions and finite cold emitters"
 end
 
@@ -453,18 +553,29 @@ function _CH.archive_run(
     species::AbstractVector = st.species;
     boundary_desc::AbstractString = _aoh_guide(st.config) === nothing ?
                                     _aoh_archive_boundary(st.config) :
-                                    _aoh_archive_boundary(st.config) * " and prescribed Hall electric traces",
+                                    _aoh_archive_boundary(st.config) *
+                                    " and prescribed Hall electric traces",
     kwargs...,
 )
     _aoh_acquire(st)
     try
-        return _CH._archive_run(path, st, _aoh_snapshot_locked(st, species); boundary_desc, kwargs...)
+        return _CH._archive_run(
+            path,
+            st,
+            _aoh_snapshot_locked(st, species);
+            boundary_desc,
+            kwargs...,
+        )
     finally
         _aoh_release(st)
     end
 end
 
-function _CH.load_archive!(st::_ResidentCUDAAxialOpenHall, species::AbstractVector, path::AbstractString)
+function _CH.load_archive!(
+    st::_ResidentCUDAAxialOpenHall,
+    species::AbstractVector,
+    path::AbstractString,
+)
     _aoh_acquire(st)
     try
         return _CH._restore_checkpoint_state!(st, species, _CH.load_run(path).state)

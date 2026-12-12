@@ -11,22 +11,44 @@ kinetic work. The calibration, power schedule and launch capacity apply
 once to the full trace.
 """
 function raycon_annulus_ion_heating(
-    mesh::ToroidalAnnulusGrid{T}, units::PlasmaUnits, prob::Raycon.RayconProblem, receivers::Tuple;
-    ion_power::Real, deposition_scale::Real, feedback, power_envelope = nothing,
-    launch_energy = nothing, launch...,
+    mesh::ToroidalAnnulusGrid{T},
+    units::PlasmaUnits,
+    prob::Raycon.RayconProblem,
+    receivers::Tuple;
+    ion_power::Real,
+    deposition_scale::Real,
+    feedback,
+    power_envelope = nothing,
+    launch_energy = nothing,
+    launch...,
 ) where {T}
     _tah_geometry(mesh)
-    feedback isa NamedTuple && haskey(feedback, :ion_populations) ||
-        throw(ArgumentError("joint Raycon heating requires the complete live ion population mapping"))
+    feedback isa NamedTuple && haskey(feedback, :ion_populations) || throw(
+        ArgumentError("joint Raycon heating requires the complete live ion population mapping"),
+    )
     pairs = _tah_ray_population_pairs(receivers)
-    length(pairs) >= 2 || throw(ArgumentError("joint Raycon heating requires at least two receivers"))
+    length(pairs) >= 2 ||
+        throw(ArgumentError("joint Raycon heating requires at least two receivers"))
     first_species, first_population = first(pairs)
     power, capacity, scale, envelope, _, _ = _tah_raycon_ion_inputs(
-        T, units, prob, first_species, first_population, ion_power, deposition_scale,
-        power_envelope, launch_energy,
+        T,
+        units,
+        prob,
+        first_species,
+        first_population,
+        ion_power,
+        deposition_scale,
+        power_envelope,
+        launch_energy,
     )
     ray, projection = _tah_ion_feedback_context(
-        mesh, units, prob, first_species, first_population, feedback, (; launch...),
+        mesh,
+        units,
+        prob,
+        first_species,
+        first_population,
+        feedback,
+        (; launch...),
     )
     _tah_joint_ion_rf_check_pairs(pairs, ray.ion_populations)
     bindings = Vector{_TAHIonRFBinding{T}}(undef, length(pairs))
@@ -35,16 +57,24 @@ function raycon_annulus_ion_heating(
         bindings[i] = _TAHIonRFBinding(species, population, charge, mass)
     end
     return _TAHJointIonRFHeating(
-        _tah_rf_geometry(mesh), bindings, power, scale, envelope,
-        capacity === nothing ? nothing : capacity / power, ray, projection,
+        _tah_rf_geometry(mesh),
+        bindings,
+        power,
+        scale,
+        envelope,
+        capacity === nothing ? nothing : capacity / power,
+        ray,
+        projection,
     )
 end
 
 function _tah_joint_ion_rf_check_pairs(pairs, mapping)
-    length(pairs) >= 2 && all(pair -> pair in mapping, pairs) &&
+    length(pairs) >= 2 &&
+        all(pair -> pair in mapping, pairs) &&
         all(i -> first(pairs[i-1]) < first(pairs[i]), 2:length(pairs)) &&
-        allunique(last.(pairs)) ||
-        throw(ArgumentError("joint Raycon receivers must target distinct bound species and populations"))
+        allunique(last.(pairs)) || throw(
+        ArgumentError("joint Raycon receivers must target distinct bound species and populations"),
+    )
     return nothing
 end
 
@@ -57,15 +87,31 @@ function _tah_ion_rf_bind_targets(heat::_TAHJointIonRFHeating, species)
     return nothing
 end
 
-function _tah_joint_ion_rf_bind_populations(::Type{T}, heat::_TAHJointIonRFHeating, units, problem, species) where {T}
+function _tah_joint_ion_rf_bind_populations(
+    ::Type{T},
+    heat::_TAHJointIonRFHeating,
+    units,
+    problem,
+    species,
+) where {T}
     _tah_ion_rf_bind_targets(heat, species)
     first_receiver = first(heat.receivers)
     return _tah_multi_ion_rf_bind_populations(
-        T, heat.ray, first_receiver.ray_species, first_receiver.population, units, problem, species,
+        T,
+        heat.ray,
+        first_receiver.ray_species,
+        first_receiver.population,
+        units,
+        problem,
+        species,
     )
 end
 
-function _tah_ion_rf_bind_power(mesh::ToroidalAnnulusGrid{T}, heat::_TAHJointIonRFHeating, species) where {T}
+function _tah_ion_rf_bind_power(
+    mesh::ToroidalAnnulusGrid{T},
+    heat::_TAHJointIonRFHeating,
+    species,
+) where {T}
     ray = heat.ray
     units = PlasmaUnits(ray.units...)
     problem = _tah_rf_ray_problem(ray.problem)
@@ -84,18 +130,22 @@ function _tah_joint_ion_ray_maps(mesh, prob, traced, heat)
     absorbed = zero(_CompositeQ)
     for (ray, transport) in _tah_ray_absorption_paths(traced)
         sigma, y, dep = _tah_ray_absorption_history(ray, transport, length(prob.acharge))
-        all(iszero, view(dep, :, 1)) || throw(ArgumentError("joint Raycon absorption must start at zero"))
+        all(iszero, view(dep, :, 1)) ||
+            throw(ArgumentError("joint Raycon absorption must start at zero"))
         for k = 2:length(sigma)
-            sigma[k] >= sigma[k-1] || throw(ArgumentError("joint Raycon absorption time must be ordered"))
+            sigma[k] >= sigma[k-1] ||
+                throw(ArgumentError("joint Raycon absorption time must be ordered"))
             gain = false
             for j in axes(dep, 1)
                 before, after = dep[j, k-1], dep[j, k]
-                after >= before || throw(ArgumentError("joint Raycon absorption must be nondecreasing"))
+                after >= before ||
+                    throw(ArgumentError("joint Raycon absorption must be nondecreasing"))
                 gain |= after > before
             end
             gain || continue
-            sigma[k] > sigma[k-1] && min(y[1, k-1], y[1, k]) > 0 ||
-                throw(ArgumentError("joint Raycon absorption has an inadmissible trajectory segment"))
+            sigma[k] > sigma[k-1] && min(y[1, k-1], y[1, k]) > 0 || throw(
+                ArgumentError("joint Raycon absorption has an inadmissible trajectory segment"),
+            )
             any(r -> dep[r.ray_species, k] > dep[r.ray_species, k-1], receivers) || continue
             R = (Q(y[1, k-1]) + Q(y[1, k])) / 2
             Z = (Q(y[2, k-1]) + Q(y[2, k])) / 2
@@ -115,21 +165,28 @@ function _tah_joint_ion_ray_maps(mesh, prob, traced, heat)
         end
     end
     other = absorbed - sum(total)
-    other >= 0 && absorbed * heat.calibration <= 1 ||
-        throw(ArgumentError("joint Raycon absorption exceeds the calibrated launch or counts a species twice"))
+    other >= 0 && absorbed * heat.calibration <= 1 || throw(
+        ArgumentError(
+            "joint Raycon absorption exceeds the calibrated launch or counts a species twice",
+        ),
+    )
     conversion = heat.launch_power * heat.calibration
     per_sector = conversion / mesh.n[3]
     shares = Vector{_TAHReceiverRFShares}(undef, length(receivers))
     for i in eachindex(receivers)
         node_power = powers[i]
-        0 <= mapped[i] <= total[i] && sum(node_power) == mapped[i] ||
-            throw(ArgumentError("joint Raycon receiver's mapped absorption differs from its CIC partition"))
+        0 <= mapped[i] <= total[i] && sum(node_power) == mapped[i] || throw(
+            ArgumentError(
+                "joint Raycon receiver's mapped absorption differs from its CIC partition",
+            ),
+        )
         for j in eachindex(node_power)
             node_power[j] *= per_sector
         end
         shares[i] = (mapped[i] * conversion, (total[i] - mapped[i]) * conversion)
     end
-    return powers, _TAHJointIonRFPartition(shares, other * conversion, heat.launch_power - absorbed * conversion)
+    return powers,
+    _TAHJointIonRFPartition(shares, other * conversion, heat.launch_power - absorbed * conversion)
 end
 
 function _tah_joint_ion_rf_trace(mesh, heat, moments)

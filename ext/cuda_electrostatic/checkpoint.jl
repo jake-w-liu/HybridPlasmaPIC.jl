@@ -58,7 +58,8 @@ function _ces_pair_host_inventory(st, saved, policy, phase, lifetimes = nothing)
             i = before + p
             slot = lifetimes === nothing ? p : lifetimes[p][2]
             ps.id[i] == _ces_pair_id(phase.initial_max_id, slot, s) &&
-                isequal(ps.weight[i], policy.weight) && ps.tag[i] == policy.tag ||
+                isequal(ps.weight[i], policy.weight) &&
+                ps.tag[i] == policy.tag ||
                 throw(ArgumentError("CUDA electrostatic incoming pair metadata differ"))
         end
     end
@@ -102,8 +103,12 @@ function _ces_pair_charge_replay(st, saved, phase)
             end
         end
     end
-    all(i -> abs(Q(saved.fields.rho[i]) - expected[i]) <= limit * magnitude[i], eachindex(expected)) ||
-        throw(ArgumentError("CUDA electrostatic saved pair charge exceeds its deposition roundoff bound"))
+    all(
+        i -> abs(Q(saved.fields.rho[i]) - expected[i]) <= limit * magnitude[i],
+        eachindex(expected),
+    ) || throw(
+        ArgumentError("CUDA electrostatic saved pair charge exceeds its deposition roundoff bound"),
+    )
     return nothing
 end
 
@@ -113,10 +118,16 @@ function _ces_photo_host_source(s, st, policy)
     _ch_host_vector(record.lifetimes, _CESPhotoRecord, policy.capacity)
     seen = falses(policy.capacity)
     for (index, (depth, slot)) in enumerate(record.lifetimes)
-        _ch_supported(depth) && depth >= 0x1p-54 && 1 <= slot <= policy.capacity &&
+        _ch_supported(depth) &&
+            depth >= 0x1p-54 &&
+            1 <= slot <= policy.capacity &&
             !seen[Int(slot)] &&
             (index == 1 || _ces_photo_order(record.lifetimes[index-1], record.lifetimes[index])) ||
-            throw(ArgumentError("CUDA electrostatic checkpoint optical lifetimes or neutral IDs differ"))
+            throw(
+                ArgumentError(
+                    "CUDA electrostatic checkpoint optical lifetimes or neutral IDs differ",
+                ),
+            )
         seen[Int(slot)] = true
     end
     _ces_pair_host_inventory(st, s, policy, record.phase, record.lifetimes)
@@ -205,15 +216,22 @@ function _ces_host_state(s, st)
             (before !== nothing) == _ces_coulomb_active(cfg, i) ||
                 throw(ArgumentError("CUDA electrostatic Coulomb checkpoint active rows differ"))
             if before !== nothing
-                before isa NTuple{3,Vector{Float64}} ||
-                    throw(ArgumentError("CUDA electrostatic Coulomb opening velocity layout differs"))
+                before isa NTuple{3,Vector{Float64}} || throw(
+                    ArgumentError("CUDA electrostatic Coulomb opening velocity layout differs"),
+                )
                 foreach(a -> _ch_host_vector(a, Float64, count), before)
                 _ch_host_supported(before)
-                all(>(0), ps.weight) &&
-                    (_ces_stochastic_weights(cfg) || isempty(ps.weight) ||
-                     all(==(first(ps.weight)), ps.weight)) ||
-                    throw(ArgumentError("CUDA electrostatic Coulomb weights violate the configured policy"))
-                iszero(s.step) && !isequal(before, ps.v) &&
+                all(>(0), ps.weight) && (
+                    _ces_stochastic_weights(cfg) ||
+                    isempty(ps.weight) ||
+                    all(==(first(ps.weight)), ps.weight)
+                ) || throw(
+                    ArgumentError(
+                        "CUDA electrostatic Coulomb weights violate the configured policy",
+                    ),
+                )
+                iszero(s.step) &&
+                    !isequal(before, ps.v) &&
                     throw(ArgumentError("unadvanced CUDA Coulomb opening velocities differ"))
                 append!(arrays, before)
                 _ces_coulomb_self_active(cfg, i) && (active_rows += count)
@@ -228,11 +246,13 @@ function _ces_host_state(s, st)
     if cross !== nothing
         a, b = map(i -> s.species[i].weight, cross.species)
         cap = _des_cross_cap(cross, length(a), length(b))
-        (_ces_stochastic_weights(cfg) || iszero(cap) || first(a) == first(b)) ||
-            throw(ArgumentError("CUDA electrostatic checkpoint lacks a common cross Coulomb weight"))
+        (_ces_stochastic_weights(cfg) || iszero(cap) || first(a) == first(b)) || throw(
+            ArgumentError("CUDA electrostatic checkpoint lacks a common cross Coulomb weight"),
+        )
         source.phase.cross.pair_events <= cap &&
-            source.phase.cross.total_pair_events <= Int128(cap) * s.step ||
-            throw(ArgumentError("CUDA electrostatic checkpoint cross Coulomb counts exceed its source"))
+            source.phase.cross.total_pair_events <= Int128(cap) * s.step || throw(
+            ArgumentError("CUDA electrostatic checkpoint cross Coulomb counts exceed its source"),
+        )
     end
     policy === nothing || _ces_pair_host_inventory(st, s, policy, s.pair_source)
     if photo !== nothing
@@ -271,8 +291,11 @@ function _ces_snapshot_locked(st, species)
             phase = st.pair_supply
             cfg = _ces_photo_config(st.configuration)
             old, born = _ces_photo_counts(st, st.photo_stock, cfg, phase.last_opening, st.time)
-            born == phase.born && born - old == phase.last_born ||
-                throw(ArgumentError("CUDA electrostatic live photoionization clock differs from its lifetimes"))
+            born == phase.born && born - old == phase.last_born || throw(
+                ArgumentError(
+                    "CUDA electrostatic live photoionization clock differs from its lifetimes",
+                ),
+            )
             source = (phase = phase, lifetimes = Array(st.photo_stock.lifetimes))
             saved = merge(saved, (photo_source = source,))
         elseif st.pair_supply !== nothing
@@ -384,31 +407,45 @@ function _CH.cuda_electrostatic_host_diagnostics(
     if haskey(s, :photo_source)
         source, policy = s.photo_source, s.configuration.photoionization
         phase = source.phase
-        last = (phase.born - phase.last_born + 1):phase.born
+        last = (phase.born-phase.last_born+1):phase.born
         return merge(
             report,
-            (photoionization = merge(
-                phase,
-                (
-                    remaining = policy.capacity - phase.born,
-                    last_transfer = _ces_photo_transfer(policy, s.species, source.lifetimes, last),
-                    total_transfer = _ces_photo_transfer(policy, s.species, source.lifetimes, 1:phase.born),
+            (
+                photoionization = merge(
+                    phase,
+                    (
+                        remaining = policy.capacity - phase.born,
+                        last_transfer = _ces_photo_transfer(
+                            policy,
+                            s.species,
+                            source.lifetimes,
+                            last,
+                        ),
+                        total_transfer = _ces_photo_transfer(
+                            policy,
+                            s.species,
+                            source.lifetimes,
+                            1:phase.born,
+                        ),
+                    ),
                 ),
-            ),),
+            ),
         )
     end
     if haskey(s, :pair_source)
         source, policy = s.pair_source, s.configuration.pair_supply
         return merge(
             report,
-            (pair_source = merge(
-                source,
-                (
-                    remaining = policy.capacity - source.born,
-                    last_transfer = _ces_pair_transfer(policy, s.species, source.last_born),
-                    total_transfer = _ces_pair_transfer(policy, s.species, source.born),
+            (
+                pair_source = merge(
+                    source,
+                    (
+                        remaining = policy.capacity - source.born,
+                        last_transfer = _ces_pair_transfer(policy, s.species, source.last_born),
+                        total_transfer = _ces_pair_transfer(policy, s.species, source.born),
+                    ),
                 ),
-            ),),
+            ),
         )
     end
     return haskey(s, :bath_source) ? merge(report, (bath_source = s.bath_source,)) : report
@@ -424,17 +461,21 @@ function _ces_restore_coulomb!(st, saved, restored, motion)
     phase = source.phase
     if !iszero(saved.step)
         step = _CH._counter_cell_word("CUDA electrostatic Coulomb replay", saved.step, 1)
-        changes = _ces_coulomb_changes!(
-            st, restored, motion, step, phase.transfer.epoch; replay = true,
-        )
+        changes =
+            _ces_coulomb_changes!(st, restored, motion, step, phase.transfer.epoch; replay = true)
         isequal(first(changes.delta), phase.transfer.last_work) &&
             isequal(Base.tail(changes.delta), phase.transfer.last_momentum) &&
-            changes.pairs == phase.pair_events && changes.triplets == phase.triplets ||
+            changes.pairs == phase.pair_events &&
+            changes.triplets == phase.triplets ||
             throw(ArgumentError("CUDA electrostatic Coulomb checkpoint receipt differs on replay"))
         if changes.cross_delta !== nothing
             recorded = map(k -> (k.last_work, k.last_momentum...), phase.cross.transfer)
-            isequal(changes.cross_delta, recorded) && changes.cross_pairs == phase.cross.pair_events ||
-                throw(ArgumentError("CUDA electrostatic checkpoint cross Coulomb receipt differs on replay"))
+            isequal(changes.cross_delta, recorded) &&
+                changes.cross_pairs == phase.cross.pair_events || throw(
+                ArgumentError(
+                    "CUDA electrostatic checkpoint cross Coulomb receipt differs on replay",
+                ),
+            )
         end
     end
     return phase
@@ -504,8 +545,12 @@ function _ces_restore!(st, species, s)
             end
             _ces_poisson!(st, st.candidate.Ex, fields.rho)
             _ch_launch!(
-                st, "pair supply checkpoint Poisson replay", _ces_pair_field_replay!,
-                only(st.g.n), st.candidate.Ex, fields.Ex,
+                st,
+                "pair supply checkpoint Poisson replay",
+                _ces_pair_field_replay!,
+                only(st.g.n),
+                st.candidate.Ex,
+                fields.Ex,
             )
         end
         CUDA.synchronize(st.stream)

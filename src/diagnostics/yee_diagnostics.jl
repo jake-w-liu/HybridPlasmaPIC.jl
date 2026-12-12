@@ -796,8 +796,9 @@ function yee_electromagnetic_diagnostics(st::YeeElectromagneticPIC{T}, particles
                 side = face == 1 ? :left : :right
                 flux = _ye_sheath_exchange(laws[face], side, encounters, species)
                 if flux !== nothing
-                    flux.incoming_kinetic - flux.emitted_kinetic == heat[face] ||
-                        throw(ArgumentError("electromagnetic sheath transfer differs from wall heat"))
+                    flux.incoming_kinetic - flux.emitted_kinetic == heat[face] || throw(
+                        ArgumentError("electromagnetic sheath transfer differs from wall heat"),
+                    )
                 end
                 return flux
             end

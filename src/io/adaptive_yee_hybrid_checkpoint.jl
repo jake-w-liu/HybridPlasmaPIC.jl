@@ -32,8 +32,14 @@ function _ayhym_checkpoint_format(
 )
     if ion_substeps !== nothing
         schema, policy = _ayhym_checkpoint_format(
-            operator, density, heating, diffusion, external_heat, electron_pressure;
-            adiabatic, conduction,
+            operator,
+            density,
+            heating,
+            diffusion,
+            external_heat,
+            electron_pressure;
+            adiabatic,
+            conduction,
         )
         policy === _AYHYM_PATH_CHECKPOINT_POLICY &&
             return (59, :periodic_path_density_local_ion_intervals_v1)
@@ -141,7 +147,13 @@ function _ayhym_regrid_format(
 )
     if ion_substeps !== nothing
         schema, policy = _ayhym_regrid_format(
-            operator, heating, diffusion, external_heat, pressure; adiabatic, conduction,
+            operator,
+            heating,
+            diffusion,
+            external_heat,
+            pressure;
+            adiabatic,
+            conduction,
         )
         policy === _AYHYM_REGRID_CHECKPOINT_POLICY &&
             return (60, :periodic_local_ion_intervals_completed_remesh_v1)
@@ -469,8 +481,11 @@ function _ayhym_checkpoint_ion_substeps(phase, coupling, dt::T, cap) where {T}
         sum(Int128, steps.counts; init = Int128(0)) == length(phase.paths) ||
         throw(ArgumentError("adaptive Yee checkpoint local ion segment inventory differs"))
     if phase.receipt === nothing
-        all(isone, steps.counts) && all(iszero, steps.durations) ||
-            throw(ArgumentError("adaptive Yee checkpoint stationary local ion steps have physical intervals"))
+        all(isone, steps.counts) && all(iszero, steps.durations) || throw(
+            ArgumentError(
+                "adaptive Yee checkpoint stationary local ion steps have physical intervals",
+            ),
+        )
         return nothing
     end
     factor = schedule.ticks / _exact_rational(dt)
@@ -483,15 +498,19 @@ function _ayhym_checkpoint_ion_substeps(phase, coupling, dt::T, cap) where {T}
             isfinite(duration) && duration > 0 ||
                 throw(ArgumentError("adaptive Yee checkpoint local ion duration is invalid"))
             width = factor * _exact_rational(duration)
-            isinteger(width) && 1 <= width <= schedule.ticks ||
-                throw(ArgumentError("adaptive Yee checkpoint local ion interval is off its dyadic clock"))
+            isinteger(width) && 1 <= width <= schedule.ticks || throw(
+                ArgumentError("adaptive Yee checkpoint local ion interval is off its dyadic clock"),
+            )
             ticks = Int(width)
             ispow2(ticks) && iszero(rem(cursor, ticks)) && cursor <= schedule.ticks - ticks ||
                 throw(ArgumentError("adaptive Yee checkpoint local ion interval is misaligned"))
             cursor += ticks
         end
-        cursor == schedule.ticks ||
-            throw(ArgumentError("adaptive Yee checkpoint local ion intervals do not cover the macro step"))
+        cursor == schedule.ticks || throw(
+            ArgumentError(
+                "adaptive Yee checkpoint local ion intervals do not cover the macro step",
+            ),
+        )
     end
     return nothing
 end
@@ -633,8 +652,11 @@ function _ayhym_checkpoint_validate_storage(
     finite_paths ||
         throw(ArgumentError("adaptive Yee hybrid checkpoint paths differ from its ion phase"))
     if ion_substeps === nothing
-        length(phase.paths) == length(phase.ions) ||
-            throw(ArgumentError("adaptive Yee hybrid checkpoint path count differs from the ion inventory"))
+        length(phase.paths) == length(phase.ions) || throw(
+            ArgumentError(
+                "adaptive Yee hybrid checkpoint path count differs from the ion inventory",
+            ),
+        )
     else
         _ayhym_checkpoint_ion_substeps(phase, coupling, dt, ion_substeps)
     end

@@ -47,16 +47,18 @@ struct _AdaptiveYeeMixedWallEvent
 end
 
 const _AdaptiveYeeRestitutionFace = @NamedTuple{law::Symbol, coefficient::_CompositeQ}
-const _AdaptiveYeeRoughFace = @NamedTuple{
-    law::Symbol, coefficient::_CompositeQ, tangential::_CompositeQ,
-}
+const _AdaptiveYeeRoughFace =
+    @NamedTuple{law::Symbol, coefficient::_CompositeQ, tangential::_CompositeQ}
 const _AdaptiveYeeThermalFace = @NamedTuple{law::Symbol, temperature::_AdaptiveYeePoint}
-const _AdaptiveYeeSheathFace = @NamedTuple{
-    law::Symbol, temperature::_AdaptiveYeePoint, wall_potential::_CompositeQ,
-}
+const _AdaptiveYeeSheathFace =
+    @NamedTuple{law::Symbol, temperature::_AdaptiveYeePoint, wall_potential::_CompositeQ}
 const _AdaptiveYeeMixedWallFace = Union{
-    Nothing,Symbol,_AdaptiveYeeRestitutionFace,_AdaptiveYeeRoughFace,
-    _AdaptiveYeeThermalFace,_AdaptiveYeeSheathFace,
+    Nothing,
+    Symbol,
+    _AdaptiveYeeRestitutionFace,
+    _AdaptiveYeeRoughFace,
+    _AdaptiveYeeThermalFace,
+    _AdaptiveYeeSheathFace,
 }
 const _AdaptiveYeeMixedWalls = NTuple{3,NTuple{2,_AdaptiveYeeMixedWallFace}}
 
@@ -215,16 +217,11 @@ struct _AdaptiveYeeOhmicRemesh
     _AdaptiveYeeOhmicRemesh(physical::NamedTuple, meshes::Vector{Tuple}) = new(physical, meshes)
 end
 
-const _AdaptiveYeeMultirateInterval = @NamedTuple{
-    current_work::_CompositeQ,
-    kinetic_change::_CompositeQ,
-}
+const _AdaptiveYeeMultirateInterval =
+    @NamedTuple{current_work::_CompositeQ, kinetic_change::_CompositeQ}
 
-const _AdaptiveYeeMultirateLedger = @NamedTuple{
-    splitting::_CompositeQ,
-    rounding::_CompositeQ,
-    current::_CompositeQ,
-}
+const _AdaptiveYeeMultirateLedger =
+    @NamedTuple{splitting::_CompositeQ, rounding::_CompositeQ, current::_CompositeQ}
 
 const _AdaptiveYeeWallFaceValues = NTuple{3,NTuple{2,_CompositeQ}}
 const _AdaptiveYeeReflectingWallWork = @NamedTuple{
@@ -459,9 +456,13 @@ mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
         else
             _AdaptiveYeeWallEvent{T}[]
         end
-        sourced = AdaptiveMaxwellSourced(coupling.topology; c, permittivity, permeability, conductivity)
+        sourced =
+            AdaptiveMaxwellSourced(coupling.topology; c, permittivity, permeability, conductivity)
         multirate = _aep_multirate_configuration(
-            sourced, particle_boundary, multirate_dt, max_multirate_substeps,
+            sourced,
+            particle_boundary,
+            multirate_dt,
+            max_multirate_substeps,
         )
         model = new{T}(
             coupling,
@@ -501,19 +502,43 @@ mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
     # wall law. It receives the saved field phase directly, without invoking
     # an unrelated Poisson initialization on empty or nonneutral populations.
     function AdaptiveYeeEMPIC(
-        template::AdaptiveYeeEMPIC{T}, coupling::AdaptiveYeeCoupling{T},
-        sourced::AdaptiveMaxwellSourced{T}, mode::_AdaptiveYeeMultirate{T},
+        template::AdaptiveYeeEMPIC{T},
+        coupling::AdaptiveYeeCoupling{T},
+        sourced::AdaptiveMaxwellSourced{T},
+        mode::_AdaptiveYeeMultirate{T},
     ) where {T}
         z = zero(_CompositeQ)
         particles = _ElectrostaticHostParticle{3,T}[]
         return new{T}(
-            coupling, sourced, template.background_density,
+            coupling,
+            sourced,
+            template.background_density,
             _aep_background(coupling, template.background_density),
-            template.particle_boundary, template.max_wall_contacts, template.normal_restitution,
-            template.wall_temperature, template.wall_seed, template.wall_velocity, template.wall_laws,
-            nothing, nothing, particles, similar(particles), similar(template._wall_events, 0),
-            similar(template._wall_events, 0), nothing, nothing, nothing, z, 0, z,
-            nothing, nothing, nothing, nothing, mode, Threads.Atomic{Bool}(false),
+            template.particle_boundary,
+            template.max_wall_contacts,
+            template.normal_restitution,
+            template.wall_temperature,
+            template.wall_seed,
+            template.wall_velocity,
+            template.wall_laws,
+            nothing,
+            nothing,
+            particles,
+            similar(particles),
+            similar(template._wall_events, 0),
+            similar(template._wall_events, 0),
+            nothing,
+            nothing,
+            nothing,
+            z,
+            0,
+            z,
+            nothing,
+            nothing,
+            nothing,
+            nothing,
+            mode,
+            Threads.Atomic{Bool}(false),
         )
     end
 end
@@ -1183,7 +1208,8 @@ function _aep_wall_receipts(model)
         wall_events = deepcopy(model._wall_events),
     )
     return _aep_restitution(model) ?
-           merge(report, (; wall_velocity_roundoff_work = wall.wall_velocity_roundoff_work)) : report
+           merge(report, (; wall_velocity_roundoff_work = wall.wall_velocity_roundoff_work)) :
+           report
 end
 
 function _aep_reflecting_wall_work(model, events, particles)
@@ -1782,7 +1808,12 @@ function _aep_draw_wall_tangent(::Type{T}, rng, temperature, mass) where {T}
 end
 
 function _aep_draw_wall_normal(
-    ::Type{T}, rng, temperature, mass, side, barrier = zero(_CompositeQ),
+    ::Type{T},
+    rng,
+    temperature,
+    mass,
+    side,
+    barrier = zero(_CompositeQ),
 ) where {T}
     v = _ye_sheath_normal(T, _ye_thermal_open_uniform(rng), temperature, mass, barrier)
     return side < 0 ? v : -v
@@ -2927,8 +2958,13 @@ function _aep_transfer_state(
     )
     if retime === nothing
         _amv_publish!(
-            next_field, electric, magnetic, field.time, field.step,
-            field.last_dt, field.last_roundoff_work,
+            next_field,
+            electric,
+            magnetic,
+            field.time,
+            field.step,
+            field.last_dt,
+            field.last_roundoff_work,
         )
         _ams_publish_charge!(next_sourced, charge, old_sourced.last_current_work)
     else

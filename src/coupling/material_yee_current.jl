@@ -1,10 +1,9 @@
 # Tensor Whitney 0, 1 and 2 forms on an all-PEC Yee grid. Coordinates
 # passed to these stencils are in cell units, with the upper wall included.
-_my_cell(g::YeeGrid{D}, x) where {D} =
-    ntuple(d -> min(floor(Int, x[d]) + 1, g.n[d]), D)
+_my_cell(g::YeeGrid{D}, x) where {D} = ntuple(d -> min(floor(Int, x[d]) + 1, g.n[d]), D)
 
 function _my_tensor_nodes(cell::NTuple{D,Int}, nodal) where {D}
-    return CartesianIndices(ntuple(d -> cell[d]:(cell[d] + Int(nodal[d])), D))
+    return CartesianIndices(ntuple(d -> cell[d]:(cell[d]+Int(nodal[d])), D))
 end
 
 @inline function _my_weight(x, cell, node, nodal)
@@ -45,14 +44,16 @@ function _my_piece!(current, cfg, start, finish, ztravel, charge)
     D = length(start)
     mid = map((a, b) -> (a + b) / 2, start, finish)
     cell = _my_cell(cfg.g, mid)
-    for c in 1:3
+    for c = 1:3
         travel = c <= D ? (finish[c] - start[c]) * cfg.dx[c] : ztravel
         iszero(travel) && continue
         scale = charge * travel / 6
         nodal = ntuple(d -> d != c, D)
         for I in _my_tensor_nodes(cell, nodal)
-            mean6 = _my_weight(start, cell, I, nodal) + 4 * _my_weight(mid, cell, I, nodal) +
-                    _my_weight(finish, cell, I, nodal)
+            mean6 =
+                _my_weight(start, cell, I, nodal) +
+                4 * _my_weight(mid, cell, I, nodal) +
+                _my_weight(finish, cell, I, nodal)
             current[c][I] += scale * mean6
         end
     end
@@ -124,7 +125,7 @@ function _my_ampere(g::YeeGrid{D,T}, cfg, current) where {D,T}
     return ntuple(Val(3)) do c
         out = zeros(T, size(current[c]))
         for I in CartesianIndices(out)
-            any(d -> d != c && (I[d] == 1 || I[d] == g.n[d]+1), 1:D) && continue
+            any(d -> d != c && (I[d] == 1 || I[d] == g.n[d] + 1), 1:D) && continue
             out[I] = _from_exact(T, current[c][I] / cfg.volume)
             isfinite(out[I]) || throw(ArgumentError("material Yee current overflows the grid"))
         end
@@ -138,7 +139,7 @@ function _my_seed!(g::YeeGrid{D,T}, cfg, fields, charge) where {D,T}
     line = Vector{_CompositeQ}(undef, g.n[1])
     for J in CartesianIndices(map(n -> 2:n, Base.tail(g.n)))
         line[1] = zero(_CompositeQ)
-        for i in 2:g.n[1]
+        for i = 2:g.n[1]
             line[i] = line[i-1] + cfg.dx[1] * charge[i, J] / cfg.volume
         end
         mean = sum(line) / length(line)
@@ -190,10 +191,10 @@ end
 
 function _my_current_work(current, before, after)
     result = zero(_CompositeQ)
-    for c in 1:3, i in eachindex(current[c])
+    for c = 1:3, i in eachindex(current[c])
         iszero(current[c][i]) && continue
-        result += current[c][i] *
-                  (_exact_rational(before.E[c][i]) + _exact_rational(after.E[c][i])) / 2
+        result +=
+            current[c][i] * (_exact_rational(before.E[c][i]) + _exact_rational(after.E[c][i])) / 2
     end
     return result
 end

@@ -16,20 +16,31 @@ function _my_collision_config(cfg, policy)
     policy === nothing && return cfg
     cfg.relativistic &&
         throw(ArgumentError("material Yee Coulomb scattering requires nonrelativistic velocities"))
-    policy isa NamedTuple && length(policy) == 3 &&
+    policy isa NamedTuple &&
+        length(policy) == 3 &&
         all(k -> haskey(policy, k), (:coulomb_log, :u_floor, :seed)) &&
-        policy.u_floor isa Real && policy.seed isa Integer && !(policy.seed isa Bool) ||
-        throw(ArgumentError("material Yee collisions require coulomb_log, u_floor and an integer seed"))
+        policy.u_floor isa Real &&
+        policy.seed isa Integer &&
+        !(policy.seed isa Bool) || throw(
+        ArgumentError("material Yee collisions require coulomb_log, u_floor and an integer seed"),
+    )
     n = length(cfg.initial)
-    n <= _COUNTER_CELL_MAX_SPECIES && prod(BigInt, cfg.g.n) <= min(typemax(UInt32), typemax(Int) - 1) ||
-        throw(ArgumentError("material Yee collision channels or cell indices exceed counter capacity"))
+    n <= _COUNTER_CELL_MAX_SPECIES &&
+        prod(BigInt, cfg.g.n) <= min(typemax(UInt32), typemax(Int) - 1) || throw(
+        ArgumentError("material Yee collision channels or cell indices exceed counter capacity"),
+    )
     T = typeof(cfg.dt)
     _validate_coulomb_logs(policy.coulomb_log, n, T)
     logarithm = policy.coulomb_log isa Real ? T(policy.coulomb_log) : Matrix{T}(policy.coulomb_log)
-    floor = _require_finite_positive_real("material Yee collision velocity floor", policy.u_floor, T)
+    floor =
+        _require_finite_positive_real("material Yee collision velocity floor", policy.u_floor, T)
     seed = _nonnegative_uint64("material Yee collision seed", policy.seed)
-    collisions = (coulomb_log = logarithm, u_floor = floor, seed = seed,
-                  split = :endpoint_global_cell_philox_v1)
+    collisions = (
+        coulomb_log = logarithm,
+        u_floor = floor,
+        seed = seed,
+        split = :endpoint_global_cell_philox_v1,
+    )
     return merge(cfg, (; collisions))
 end
 
@@ -42,7 +53,7 @@ function _coulomb_prepare_cell_order!(::_MYCellStreams, work, species)
     for (w, ps) in zip(work.populations, species)
         # Stable inventory order survives compaction, but IDs also give
         # permutation independence when constructing the initial load.
-        for cell in 1:work.ncells
+        for cell = 1:work.ncells
             first, stop = w.offset[cell], w.offset[cell+1] - 1
             first < stop || continue
             sort!(view(w.index, first:stop); by = i -> ps.id[i])
@@ -95,13 +106,24 @@ function _my_collide!(cfg, species, step, workspace)
     # already counts physical particles, with unit depth for a 2D box.
     unit = one(cfg.dt)
     _collide_coulomb_prepared!(
-        species, cfg.g.dx, cfg.dt, unit, unit, p.u_floor, p.coulomb_log, nothing,
-        workspace.work, cell_index, streams,
+        species,
+        cfg.g.dx,
+        cfg.dt,
+        unit,
+        unit,
+        p.u_floor,
+        p.coulomb_log,
+        nothing,
+        workspace.work,
+        cell_index,
+        streams,
     )
     for (s, ps) in enumerate(species)
         before, after = opening[s], _my_collision_moments(cfg, ps)
-        delta = (momentum = map(-, after.momentum, before.momentum),
-                 energy = after.energy - before.energy)
+        delta = (
+            momentum = map(-, after.momentum, before.momentum),
+            energy = after.energy - before.energy,
+        )
         workspace.changes[s] = _my_add_transfer(workspace.changes[s], delta)
     end
     return nothing

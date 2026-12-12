@@ -1120,7 +1120,7 @@ struct _IonizationStreamBatch{T,N,C}
     targets::Vector{Int}
 end
 
-const _IonizationCellWitness{T} = @NamedTuple{primary_id::UInt64,incoming::NTuple{3,T}}
+const _IonizationCellWitness{T} = @NamedTuple{primary_id::UInt64, incoming::NTuple{3,T}}
 
 struct _IonizationCellBatch{T,D,C}
     frames::Vector{NTuple{3,Rational{BigInt}}}
@@ -1282,7 +1282,10 @@ _ionization_hazard_probability(::Type{T}, dt, hazard) where {T} =
     -expm1(-_from_exact(T, _exact_rational(dt) * hazard))
 
 @inline function _ionization_target_cell(
-    position, dimensions::NTuple{D,Int}, inverse_cell_length, p,
+    position,
+    dimensions::NTuple{D,Int},
+    inverse_cell_length,
+    p,
 ) where {D}
     node = ntuple(Val(D)) do d
         coordinate = _exact_rational(position[d][p]) * inverse_cell_length[d]

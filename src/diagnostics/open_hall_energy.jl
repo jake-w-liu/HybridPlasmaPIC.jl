@@ -47,7 +47,8 @@ function _open_hall_energy_change_interval(st, old, endpoint, old_species, new_s
     lower, upper = _isothermal_log_bounds(terms, st.controls.log_bits)
     offset =
         _kinetic_energy_rational(new_species) - _kinetic_energy_rational(old_species) +
-        _open_hall_weighted_field_energy(st, endpoint.B) - _open_hall_weighted_field_energy(st, old.B)
+        _open_hall_weighted_field_energy(st, endpoint.B) -
+        _open_hall_weighted_field_energy(st, old.B)
     return lower + offset, upper + offset
 end
 
@@ -97,11 +98,13 @@ function _open_hall_heat_link_offset(face::Tuple{Int,Int,Int,_OpenHallQ}, ::Val{
 end
 
 function _open_hall_heat_link_offset(
-    face::Tuple{Int,Int,Int,Int,Int,_OpenHallQ}, ::Val{D},
+    face::Tuple{Int,Int,Int,Int,Int,_OpenHallQ},
+    ::Val{D},
 ) where {D}
     _, _, major, minor, direction, _ = face
     valid = iszero(minor) ? iszero(direction) : major < minor <= D && direction in (-1, 1)
-    1 <= major <= D && valid || throw(ArgumentError("open Hall tensor heat link has an invalid offset"))
+    1 <= major <= D && valid ||
+        throw(ArgumentError("open Hall tensor heat link has an invalid offset"))
     return ntuple(d -> d == major ? 1 : d == minor ? direction : 0, Val(D))
 end
 
@@ -173,12 +176,15 @@ Stored-norm and declared geometry are separate.
 Private transforms may change while direct B constraints are checked.
 """
 function open_hall_diagnostics(
-    st::OpenHallHybrid{D,T}, species = st.owners; donor_entropy::Bool = false,
+    st::OpenHallHybrid{D,T},
+    species = st.owners;
+    donor_entropy::Bool = false,
 ) where {D,T}
     _acquire_open_hall!(st)
     try
         _open_hall_boundary(st, species)
-        donor_entropy && _open_hall_pressure_policy(st) === nothing &&
+        donor_entropy &&
+            _open_hall_pressure_policy(st) === nothing &&
             throw(ArgumentError("donor_entropy requires planar or multidimensional donor pressure"))
         totals = _open_hall_particle_totals(species)
         energy = _open_hall_energy_interval(st, st.fields, species)
@@ -221,11 +227,13 @@ function open_hall_diagnostics(
                 nothing
             else
                 (
-                    current_energy_change =
-                        current_energy - _open_hall_current_energy(st, witness.opening_magnetic),
+                    current_energy_change = current_energy - _open_hall_current_energy(
+                        st,
+                        witness.opening_magnetic,
+                    ),
                     outward_boundary = witness.work.outward,
-                    electromagnetic_poynting =
-                        st.last_report.field.outward_poynting - sum(witness.work.outward),
+                    electromagnetic_poynting = st.last_report.field.outward_poynting -
+                                               sum(witness.work.outward),
                     equation_residual = witness.work.equation_residual,
                 )
             end
@@ -235,7 +243,10 @@ function open_hall_diagnostics(
                 current_energy = current_energy,
                 last = work,
             )
-            result = merge(result, (; electron_inertia, scope = :axial_current_inertia_numerical_reservoir))
+            result = merge(
+                result,
+                (; electron_inertia, scope = :axial_current_inertia_numerical_reservoir),
+            )
         end
         if inertia !== nothing && !iszero(inertia.resistivity)
             witness = _open_hall_inertia_witness(st)

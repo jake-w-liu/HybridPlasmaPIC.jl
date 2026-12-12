@@ -43,9 +43,12 @@ mutable struct PairedEMPICStepper{D,T,M,P,W} <: AbstractIntegrator
     const rows::NTuple{2,P}
     const new_rows::NTuple{2,P}
     const work::W
-    const initial::NTuple{2,NamedTuple{(:weight,:id,:tag),Tuple{Vector{T},Vector{UInt64},Vector{UInt32}}}}
+    const initial::NTuple{
+        2,
+        NamedTuple{(:weight, :id, :tag),Tuple{Vector{T},Vector{UInt64},Vector{UInt32}}},
+    }
     const qm::NTuple{2,NTuple{2,T}}
-    const fields_policy::NamedTuple{(:c,:shape,:n_sub,:background),Tuple{T,DataType,Int,T}}
+    const fields_policy::NamedTuple{(:c, :shape, :n_sub, :background),Tuple{T,DataType,Int,T}}
     const pair_rate::T
     const pair_capacity::Int
     const pair_weight::T
@@ -78,8 +81,9 @@ function _paired_empic_origins(rows, capacity, namespace)
         namespace === :per_species && empty!(ids)
         high = zero(UInt64)
         for id in ps.id
-            !iszero(id) && !(id in ids) ||
-                throw(ArgumentError("paired EMPIC requires positive unique IDs in each namespace"))
+            !iszero(id) && !(id in ids) || throw(
+                ArgumentError("paired EMPIC requires positive unique IDs in each namespace"),
+            )
             push!(ids, id)
             high = max(high, id)
         end
@@ -138,17 +142,38 @@ function PairedEMPICStepper(
     inner = EMPIC(g, owners; c, shape, n_sub = ns, background_charge, neutrality, charge_rtol)
     native = _empic_collection(inner)
     work = _PairedEMPICWork(
-        native.stage, native.staged, native.midpoints, native.mobile, native.neutrality, nothing,
+        native.stage,
+        native.staged,
+        native.midpoints,
+        native.mobile,
+        native.neutrality,
+        nothing,
         zeros(_PairedEMPICQ, g.n),
     )
     newborns = map(ps -> ParticleSet{D,T}(0; q = ps.q, m = ps.m), rows)
     return PairedEMPICStepper{D,T,typeof(inner),eltype(owners),typeof(work)}(
-        inner, owners, rows, newborns, work, map(_paired_empic_initial, rows),
+        inner,
+        owners,
+        rows,
+        newborns,
+        work,
+        map(_paired_empic_initial, rows),
         map(ps -> (ps.q, ps.m), rows),
         (c = inner.c, shape = typeof(inner.shape), n_sub = ns, background = inner.n0),
-        rate, capacity, weight, drift, rng_seed, quota, tag, id_namespace, origins,
-        Threads.Atomic{Bool}(false), false, (zero(T), 0, zero(T), zero(T)),
-        0, _paired_empic_zero_report(zero(T)),
+        rate,
+        capacity,
+        weight,
+        drift,
+        rng_seed,
+        quota,
+        tag,
+        id_namespace,
+        origins,
+        Threads.Atomic{Bool}(false),
+        false,
+        (zero(T), 0, zero(T), zero(T)),
+        0,
+        _paired_empic_zero_report(zero(T)),
     )
 end
 
@@ -177,8 +202,7 @@ function _paired_empic_inventory(st, species, born)
     for (row, ps) in enumerate(species)
         opening = st.initial[row]
         n = length(opening.id)
-        isequal((ps.q, ps.m), st.qm[row]) &&
-            nparticles(ps) == n + born ||
+        isequal((ps.q, ps.m), st.qm[row]) && nparticles(ps) == n + born ||
             throw(ArgumentError("paired EMPIC inventory or species factors differ"))
         for name in (:weight, :id, :tag)
             values = getproperty(ps, name)
@@ -186,7 +210,7 @@ function _paired_empic_inventory(st, species, born)
             all(i -> isequal(values[i], start[i]), eachindex(start)) ||
                 throw(ArgumentError("paired EMPIC initial marker metadata changed"))
         end
-        for p in 1:born
+        for p = 1:born
             i = n + p
             ps.id[i] == _paired_empic_id(st, p, row) &&
                 isequal(ps.weight[i], st.pair_weight) &&
@@ -204,8 +228,7 @@ function _paired_empic_storage(st, native)
         work.midpoints === native.midpoints &&
         work.mobile === native.mobile &&
         work.neutrality === native.neutrality &&
-        size(work.charge) == es.g.n ||
-        throw(ArgumentError("paired EMPIC staging layout differs"))
+        size(work.charge) == es.g.n || throw(ArgumentError("paired EMPIC staging layout differs"))
     !_particle_sets_mightalias(st.new_rows...) ||
         throw(ArgumentError("paired EMPIC newborn scratch populations must be independent"))
     for (i, ps) in enumerate(st.new_rows)
@@ -225,8 +248,11 @@ function _paired_empic_storage(st, native)
                 throw(ArgumentError("paired EMPIC newborn scratch aliases midpoint storage"))
         end
         for model in (es, native.stage)
-            for a in (_empic_transaction_fields(model)..., _empic_electron_gathers(model)...,
-                      _empic_ion_gathers(model)...)
+            for a in (
+                _empic_transaction_fields(model)...,
+                _empic_electron_gathers(model)...,
+                _empic_ion_gathers(model)...,
+            )
                 !_mightalias_particle_storage(a, ps) ||
                     throw(ArgumentError("paired EMPIC newborn scratch aliases field storage"))
             end
@@ -351,7 +377,7 @@ function _paired_empic_fill_births!(st, opening, born)
     for ps in st.new_rows
         foreach(a -> resize!(a, count), _paired_empic_arrays(ps))
     end
-    for p in 1:count
+    for p = 1:count
         pair = opening + p
         position = _paired_empic_position(st, _paired_empic_id(st, pair, 1))
         for (row, ps) in enumerate(st.new_rows)
@@ -369,7 +395,13 @@ function _paired_empic_fill_births!(st, opening, born)
     return count
 end
 
-function _paired_empic_prime_births!(st::PairedEMPICStepper{D,T}, stage, fast, time, count) where {D,T}
+function _paired_empic_prime_births!(
+    st::PairedEMPICStepper{D,T},
+    stage,
+    fast,
+    time,
+    count,
+) where {D,T}
     iszero(count) && return _paired_empic_zero_report(time)
     half = fast / 2
     _stored_positive(half) || throw(ArgumentError("paired EMPIC newborn half interval underflows"))
@@ -384,15 +416,22 @@ function _paired_empic_prime_births!(st::PairedEMPICStepper{D,T}, stage, fast, t
     for ps in st.new_rows
         _empic_collection_gather!(stage, ps)
         _prime_leapfrog!(
-            ps.v, stage.Ep, stage.Bp, _validated_boris_factor(ps), half, count, false, stage.c,
+            ps.v,
+            stage.Ep,
+            stage.Bp,
+            _validated_boris_factor(ps),
+            half,
+            count,
+            false,
+            stage.c,
         )
         _require_finite_particle_velocities(ps, "paired EMPIC newborn priming")
         weighted_mass = Q(ps.m) * Q(st.pair_weight)
         for p in eachindex(ps.weight)
             carried = ntuple(c -> Q(ps.v[c][p]), 3)
             energy += weighted_mass * (sum(abs2, carried) - speed_squared) / 2
-            momentum = map((total, a, b) -> total + weighted_mass * (a - b),
-                           momentum, carried, velocity)
+            momentum =
+                map((total, a, b) -> total + weighted_mass * (a - b), momentum, carried, velocity)
         end
     end
     return _PairedEMPICBirthReport(time, count, energy, momentum)
@@ -443,7 +482,14 @@ function step!(st::PairedEMPICStepper{D,T}, species::AbstractVector, dt::Real) w
         end
         native = _empic_collection(es)
         stage = _empic_collection_advance_candidate!(
-            es, st.species, work, charges, full, fast, time, step,
+            es,
+            st.species,
+            work,
+            charges,
+            full,
+            fast,
+            time,
+            step,
         )
         if !iszero(count)
             _paired_empic_fill_births!(st, st.born, born)
@@ -466,9 +512,11 @@ function _paired_empic_transfer(st, count)
     Q = _exact_rational
     mass = Q(st.pair_weight) * count * sum(qm -> Q(qm[2]), st.qm)
     velocity = map(Q, st.velocity)
-    return (weight_per_species = Q(st.pair_weight) * count,
-            kinetic_energy = mass * sum(abs2, velocity) / 2,
-            momentum = map(v -> mass * v, velocity))
+    return (
+        weight_per_species = Q(st.pair_weight) * count,
+        kinetic_energy = mass * sum(abs2, velocity) / 2,
+        momentum = map(v -> mass * v, velocity),
+    )
 end
 
 function electromagnetic_diagnostics(st::PairedEMPICStepper, species::AbstractVector = st.species)
@@ -479,13 +527,15 @@ function electromagnetic_diagnostics(st::PairedEMPICStepper, species::AbstractVe
         report = st.last_birth
         return merge(
             electromagnetic_diagnostics(st.inner, st.species),
-            (source = (
-                born = st.born,
-                remaining = st.pair_capacity - st.born,
-                transfer = _paired_empic_transfer(st, st.born),
-                last_transfer = _paired_empic_transfer(st, report.born),
-                last_birth = deepcopy(report),
-            ),),
+            (
+                source = (
+                    born = st.born,
+                    remaining = st.pair_capacity - st.born,
+                    transfer = _paired_empic_transfer(st, st.born),
+                    last_transfer = _paired_empic_transfer(st, report.born),
+                    last_birth = deepcopy(report),
+                ),
+            ),
         )
     finally
         st.busy[] = false

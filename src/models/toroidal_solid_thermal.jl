@@ -24,19 +24,25 @@ const _TSEThermoCollectorContact{T} = @NamedTuple{
 
 function _tse_thermal_wall(::Type{T}, boundary, input, seed, facets) where {T}
     if boundary !== :thermal
-        input === nothing && seed === nothing ||
-            throw(ArgumentError("solid toroidal wall temperature and seed require particle_boundary=:thermal"))
+        input === nothing && seed === nothing || throw(
+            ArgumentError(
+                "solid toroidal wall temperature and seed require particle_boundary=:thermal",
+            ),
+        )
         return nothing
     end
     seed isa Integer && !(seed isa Bool) ||
         throw(ArgumentError("solid toroidal thermal wall requires an integer wall_seed"))
-    thermal_energy(value) = _require_finite_positive_real("solid toroidal wall temperature", value, T)
+    thermal_energy(value) =
+        _require_finite_positive_real("solid toroidal wall temperature", value, T)
     temperature = if input isa Real
         thermal_energy(input)
     else
-        input isa Union{AbstractVector,Tuple} && length(input) == facets &&
-            all(value -> value isa Real, input) ||
-            throw(ArgumentError("solid toroidal thermal wall requires a temperature or one per facet"))
+        input isa Union{AbstractVector,Tuple} &&
+            length(input) == facets &&
+            all(value -> value isa Real, input) || throw(
+            ArgumentError("solid toroidal thermal wall requires a temperature or one per facet"),
+        )
         input isa AbstractVector && Base.require_one_based_indexing(input)
         Tuple(thermal_energy(value) for value in input)
     end
@@ -58,7 +64,11 @@ function _tse_thermal_sample(::Type{T}, wall, step, population, slot, face, ordi
     temperature = _exact_rational(_tse_thermal_temperature(wall, face))
     rng(lane) = _tse_thermal_rng(wall, step, population, slot, face, ordinal, lane)
     normal = _ye_thermal_normal(
-        T, _ye_thermal_open_uniform(rng(1)), temperature, mass, "solid toroidal thermal wall",
+        T,
+        _ye_thermal_open_uniform(rng(1)),
+        temperature,
+        mass,
+        "solid toroidal thermal wall",
     )
     poloidal = _ye_thermal_tangent(T, rng(2), temperature, mass, "solid toroidal thermal wall")
     toroidal = _ye_thermal_tangent(T, rng(3), temperature, mass, "solid toroidal thermal wall")
@@ -66,15 +76,32 @@ function _tse_thermal_sample(::Type{T}, wall, step, population, slot, face, ordi
 end
 
 function _tse_thermal_departure(
-    ::Type{T}, normal, incoming, material, leg, ell, R, anchor, face, ordinal, elapsed, time_width,
+    ::Type{T},
+    normal,
+    incoming,
+    material,
+    leg,
+    ell,
+    R,
+    anchor,
+    face,
+    ordinal,
+    elapsed,
+    time_width,
 ) where {T}
     Q = _exact_rational
     outward = _tsm_dot(normal, incoming)
     outward > 0 ||
         throw(ArgumentError("solid toroidal represented thermal incidence must point outward"))
     sampled = _tse_thermal_sample(
-        T, material.thermal, material.step, material.population, material.slot,
-        face, ordinal, material.particle_mass,
+        T,
+        material.thermal,
+        material.step,
+        material.population,
+        material.slot,
+        face,
+        ordinal,
+        material.particle_mass,
     )
     speed, poloidal, toroidal = map(Q, sampled)
     nr, nz = normal
@@ -99,22 +126,41 @@ function _tse_thermal_departure(
     impulse = (map(-, incoming, velocity)..., phi - toroidal)
     next_ell = R * toroidal
     contact = _TSEThermalContact{T}((
-        material.population, material.slot, face, ordinal, elapsed, time_width, sampled,
+        material.population,
+        material.slot,
+        face,
+        ordinal,
+        elapsed,
+        time_width,
+        sampled,
     ))
     _tse_record_thermal_contact!(material.events, material, contact, anchor, ell, next_ell)
     return (; outgoing, impulse, angular_impulse = ell - next_ell, heat, next_ell, actual)
 end
 
 function _tse_record_thermal_contact!(
-    events::Vector{_TSEThermalContact{T}}, material, contact, anchor, ell, next_ell,
+    events::Vector{_TSEThermalContact{T}},
+    material,
+    contact,
+    anchor,
+    ell,
+    next_ell,
 ) where {T}
     push!(events, contact)
     return nothing
 end
 
 function _tse_record_thermal_contact!(
-    events::Vector{_TSEThermoCollectorContact{T}}, material, contact, anchor, ell, next_ell,
+    events::Vector{_TSEThermoCollectorContact{T}},
+    material,
+    contact,
+    anchor,
+    ell,
+    next_ell,
 ) where {T}
-    push!(events, _TSEThermoCollectorContact{T}((contact, material.id, material.tag, anchor, ell, next_ell)))
+    push!(
+        events,
+        _TSEThermoCollectorContact{T}((contact, material.id, material.tag, anchor, ell, next_ell)),
+    )
     return nothing
 end

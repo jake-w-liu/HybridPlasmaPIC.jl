@@ -24,8 +24,7 @@ end
 end
 
 @inline function _cesr_gap(v, c)
-    all(_ch_supported, v) && max(abs(v[1]), abs(v[2]), abs(v[3])) < c ||
-        return (0.0, 0.0, false)
+    all(_ch_supported, v) && max(abs(v[1]), abs(v[2]), abs(v[3])) < c || return (0.0, 0.0, false)
     e = _cesr_exponent(c)
     light = ldexp(c, -e)
     scaled = map(x -> ldexp(x, -e), v)
@@ -108,7 +107,8 @@ end
     # R = sqrt(c² + |u|²) and the same transverse proper momentum.
     axial = max(abs(before), abs(after))
     scale = max(c, axial, abs(y), abs(z))
-    r0, r1 = _cesr_scaled_shell((before, y, z), c, scale), _cesr_scaled_shell((after, y, z), c, scale)
+    r0, r1 =
+        _cesr_scaled_shell((before, y, z), c, scale), _cesr_scaled_shell((after, y, z), c, scale)
     sum_axial = CUDA.add_rn(CUDA.div_rn(before, axial), CUDA.div_rn(after, axial))
     factor = CUDA.div_rn(sum_axial, CUDA.add_rn(r0, r1))
     difference = CUDA.sub_rn(after, before)
@@ -164,7 +164,22 @@ function _cesr_phase_values!(status, proper, physical, c, count)
     return nothing
 end
 
-function _cesr_drift!(status, next_x, next_u, x, u, weight, E, shape, cfg, kick, mass, c, bins, count)
+function _cesr_drift!(
+    status,
+    next_x,
+    next_u,
+    x,
+    u,
+    weight,
+    E,
+    shape,
+    cfg,
+    kick,
+    mass,
+    c,
+    bins,
+    count,
+)
     p = _ch_index()
     if p <= count
         L, dx, n, h = cfg
@@ -263,8 +278,11 @@ function _cesr_charge!(status, bins, x, weight, q, L, dx, n, shape, count)
         for k in eachindex(weights)
             coefficient = weights[k]
             value = CUDA.mul_rn(density, coefficient)
-            if !(_ch_supported(coefficient) && _ch_supported(value) &&
-                 !_CH._deposition_product_lost(density, coefficient, value))
+            if !(
+                _ch_supported(coefficient) &&
+                _ch_supported(value) &&
+                !_CH._deposition_product_lost(density, coefficient, value)
+            )
                 _ch_flag!(status, 5, p, 2)
                 return nothing
             end

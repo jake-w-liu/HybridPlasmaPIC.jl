@@ -18,8 +18,7 @@ function _tsm_import_triangles(points, input)
     seen = falses(length(points))
     sizehint!(triangles, length(input))
     for face in input
-        face isa NTuple{3,Integer} &&
-            all(i -> !(i isa Bool) && 1 <= i <= length(points), face) ||
+        face isa NTuple{3,Integer} && all(i -> !(i isa Bool) && 1 <= i <= length(points), face) ||
             throw(ArgumentError("solid toroidal triangles require three valid vertex indices"))
         nodes = map(Int, face)
         a, b, c = map(i -> points[i], nodes)
@@ -37,7 +36,11 @@ function _tsm_import_triangles(points, input)
             elseif old == -side
                 edges[edge] = 0
             else
-                throw(ArgumentError("solid toroidal import has an unpaired orientation or nonmanifold edge"))
+                throw(
+                    ArgumentError(
+                        "solid toroidal import has an unpaired orientation or nonmanifold edge",
+                    ),
+                )
             end
         end
         push!(triangles, nodes)
@@ -51,15 +54,17 @@ function _tsm_import_wall(points, triangles, edges)
     lower = _tsm_convex_chain(points, order)
     upper = _tsm_convex_chain(points, Iterators.reverse(order))
     wall = vcat(view(lower, 1:(length(lower)-1)), view(upper, 1:(length(upper)-1)))
-    length(wall) >= 3 && length(Set(wall)) == length(wall) &&
+    length(wall) >= 3 &&
+        length(Set(wall)) == length(wall) &&
         count(side -> !iszero(side), values(edges)) == length(wall) &&
         length(points) - length(edges) + length(triangles) == 1 ||
         throw(ArgumentError("solid toroidal import must tile one convex meridian disk"))
     for i in eachindex(wall)
         u, v = wall[i], wall[mod1(i + 1, length(wall))]
         side = u < v ? Int8(1) : Int8(-1)
-        get(edges, minmax(u, v), Int8(0)) == side ||
-            throw(ArgumentError("solid toroidal import boundary must follow its complete convex hull"))
+        get(edges, minmax(u, v), Int8(0)) == side || throw(
+            ArgumentError("solid toroidal import boundary must follow its complete convex hull"),
+        )
     end
     # Every positive triangle contributes one to the winding count in its
     # interior. Paired interior edges cancel, leaving the single oriented
@@ -71,18 +76,22 @@ end
 function _tsm_element_box(element, points)
     a, b, c = map(i -> points[i], element.nodes)
     return (
-        min(a[1], b[1], c[1]), max(a[1], b[1], c[1]),
-        min(a[2], b[2], c[2]), max(a[2], b[2], c[2]),
+        min(a[1], b[1], c[1]),
+        max(a[1], b[1], c[1]),
+        min(a[2], b[2], c[2]),
+        max(a[2], b[2], c[2]),
     )
 end
 
 function _tsm_build_tree!(tree, order, boxes, centers, indices)
     bounds = boxes[order[first(indices)]]
-    for pos in (first(indices)+1):last(indices)
+    for pos = (first(indices)+1):last(indices)
         box = boxes[order[pos]]
         bounds = (
-            min(bounds[1], box[1]), max(bounds[2], box[2]),
-            min(bounds[3], box[3]), max(bounds[4], box[4]),
+            min(bounds[1], box[1]),
+            max(bounds[2], box[2]),
+            min(bounds[3], box[3]),
+            max(bounds[4], box[4]),
         )
     end
     node = length(tree) + 1
@@ -121,9 +130,14 @@ function _tsm_import_search(input_vertex, elements, points, wall_count)
 end
 
 function ToroidalSolidGrid(
-    vertices::AbstractVector, input_triangles::AbstractVector; R0, Z0 = 0, T::Type = Float64,
+    vertices::AbstractVector,
+    input_triangles::AbstractVector;
+    R0,
+    Z0 = 0,
+    T::Type = Float64,
 )
-    T in (Float32, Float64) || throw(ArgumentError("solid toroidal grid requires Float32 or Float64"))
+    T in (Float32, Float64) ||
+        throw(ArgumentError("solid toroidal grid requires Float32 or Float64"))
     _mixed_mode(T)
     Base.require_one_based_indexing(vertices, input_triangles)
     length(vertices) >= 4 && !isempty(input_triangles) ||
@@ -159,8 +173,8 @@ function ToroidalSolidGrid(
         ids = map(i -> canonical[i], nodes)
         # The cold quadrature reserves an explicit marker at node 1.
         axis_index = findfirst(isone, ids)
-        ordered = axis_index === nothing ? ids :
-                  ntuple(j -> ids[mod1(axis_index + j - 1, 3)], Val(3))
+        ordered =
+            axis_index === nothing ? ids : ntuple(j -> ids[mod1(axis_index + j - 1, 3)], Val(3))
         _tsm_element(meridian, ordered, axis[1], tau)
     end
     imported = _tsm_import_search(input_vertex, elements, meridian, length(wall))
@@ -196,6 +210,7 @@ end
 
 function _tsm_locate_imported(mesh, imported, point)
     result = _tsm_query_tree(mesh, imported, 1, point)
-    result === nothing && throw(ArgumentError("particle is outside the imported solid toroidal polygon"))
+    result === nothing &&
+        throw(ArgumentError("particle is outside the imported solid toroidal polygon"))
     return result
 end

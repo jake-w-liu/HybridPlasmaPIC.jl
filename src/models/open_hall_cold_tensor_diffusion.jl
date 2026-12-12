@@ -74,7 +74,11 @@ function _open_hall_multidim_tensor_geometry(st, work, graph, density)
         volume = graph.volume,
         faces = work.faces,
         tensor_cap = _open_hall_multidim_tensor_cap(
-            work, spacing, graph.volume, gamma, eltype(density),
+            work,
+            spacing,
+            graph.volume,
+            gamma,
+            eltype(density),
         ),
     )
     return _OpenHallTensorDiffusionGeometry(data)
@@ -92,14 +96,13 @@ function _open_hall_tensor_node(::Type{T}, pressure, B, i, data, ::Val{D}) where
     strength = tensor.theta_scale * tensor.tensor_factor
     cross = ntuple(Val(D)) do d
         ntuple(Val(D)) do e
-            return d == e || !data.resolved[d] || !data.resolved[e] ? z :
-                   strength * beta[d] * beta[e]
+            return d == e || !data.resolved[d] || !data.resolved[e] ? z : strength * beta[d] * beta[e]
         end
     end
     axial = ntuple(Val(D)) do d
         data.resolved[d] || return z
-        diagonal = tensor.theta_scale * tensor.isotropic * data.inverse_spacing[d]^2 +
-                   strength * beta[d]^2
+        diagonal =
+            tensor.theta_scale * tensor.isotropic * data.inverse_spacing[d]^2 + strength * beta[d]^2
         value = diagonal - sum(abs, cross[d])
         value >= 0 || throw(_OpenHallRetry(:donor_tensor_row, (axis = d, index = i)))
         return value
@@ -110,7 +113,9 @@ end
 _open_hall_multidim_stage_diffusion(diffusion, pressure, B) = diffusion
 
 function _open_hall_multidim_stage_diffusion(
-    diffusion::_OpenHallTensorDiffusionGeometry, pressure::Array{T,D}, B,
+    diffusion::_OpenHallTensorDiffusionGeometry,
+    pressure::Array{T,D},
+    B,
 ) where {T,D}
     data = diffusion.data
     nodal = map(eachindex(pressure)) do i
@@ -143,7 +148,12 @@ function _open_hall_multidim_stage_diffusion(
 end
 
 function _open_hall_multidim_capped_tensor_diffuse!(
-    candidate, energy, temperature, diffusion, duration, ::Type{T},
+    candidate,
+    energy,
+    temperature,
+    diffusion,
+    duration,
+    ::Type{T},
 ) where {T}
     z = zero(_OpenHallQ)
     cap = diffusion.tensor_cap
@@ -181,7 +191,8 @@ function _open_hall_multidim_capped_tensor_diffuse!(
         donor = classical > 0 ? i : j
         limited = classical * outgoing[donor]
         remaining[donor] -= abs(limited) * cap.inverse_area[e]
-        remaining[donor] >= 0 && sign(limited) == sign(classical) &&
+        remaining[donor] >= 0 &&
+            sign(limited) == sign(classical) &&
             abs(limited) <= abs(classical) ||
             throw(ArgumentError("open Hall limited tensor heat exceeds a signed donor budget"))
         candidate[i] -= limited

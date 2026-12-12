@@ -329,7 +329,13 @@ end
 
 _ayc_path_fraction(seam, piece) = (last(seam) - first(seam)) * (last(piece) - first(piece))
 
-function _ayc_orbit_fields(coupling, electric, magnetic, path::AdaptiveYeeTrajectory, path_level = nothing)
+function _ayc_orbit_fields(
+    coupling,
+    electric,
+    magnetic,
+    path::AdaptiveYeeTrajectory,
+    path_level = nothing,
+)
     a, b = path.start, path.finish
     if a == b
         tet, weights = _ayc_point_tetrahedron(coupling, a)
@@ -348,8 +354,15 @@ function _ayc_orbit_fields(coupling, electric, magnetic, path::AdaptiveYeeTrajec
     electric_average = Ref(zeros3)
     magnetic_average = Ref(zeros3)
     line_integral = Ref(zero(_CompositeQ))
-    _ayc_each_lifted_segment(coupling, a, b, lengths, periodic) do tet, left, right, seam, piece, cell
-        path_level === nothing || (path_level[] = max(path_level[], first(coupling.mesh.addresses[cell])))
+    _ayc_each_lifted_segment(
+        coupling,
+        a,
+        b,
+        lengths,
+        periodic,
+    ) do tet, left, right, seam, piece, cell
+        path_level === nothing ||
+            (path_level[] = max(path_level[], first(coupling.mesh.addresses[cell])))
         fraction = _ayc_path_fraction(seam, piece)
         midpoint_weights = map((x, y) -> (x + y) / 2, left, right)
         if electric !== nothing
@@ -517,7 +530,15 @@ function _ayc_lifted_segment_current!(impulse, coupling, a, b, q, lengths, perio
 end
 
 function _ayc_lifted_residence_current!(
-    impulse, leaf_charge, coupling, a, b, q, lengths, periodic, residence_charge = q,
+    impulse,
+    leaf_charge,
+    coupling,
+    a,
+    b,
+    q,
+    lengths,
+    periodic,
+    residence_charge = q,
 )
     if a == b
         leaf_charge[_camr_locate(coupling.mesh, a)] += residence_charge

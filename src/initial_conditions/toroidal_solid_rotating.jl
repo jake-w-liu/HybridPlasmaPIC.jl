@@ -3,19 +3,35 @@
 # translation of the toroidal component of the Maxwellian.
 function _tsr_species(::Type{T}, row) where {T}
     names = (:q, :m, :temperature, :reference_density, :angular_velocity)
-    row isa NamedTuple && length(row) == length(names) && all(k -> haskey(row, k), names) ||
-        throw(ArgumentError("solid equilibrium requires q, m, temperature, reference_density and angular_velocity"))
+    row isa NamedTuple && length(row) == length(names) && all(k -> haskey(row, k), names) || throw(
+        ArgumentError(
+            "solid equilibrium requires q, m, temperature, reference_density and angular_velocity",
+        ),
+    )
     q = _tah_initial_scalar("solid equilibrium charge", row.q, T)
     m = _tah_initial_scalar("solid equilibrium mass", row.m, T; positive = true)
     temp = _tah_initial_scalar("solid equilibrium temperature", row.temperature, T; positive = true)
-    density = _tah_initial_scalar("solid equilibrium reference density", row.reference_density, T; positive = true)
+    density = _tah_initial_scalar(
+        "solid equilibrium reference density",
+        row.reference_density,
+        T;
+        positive = true,
+    )
     omega = _tah_initial_scalar("solid equilibrium angular velocity", row.angular_velocity, T)
     Q = _exact_rational
     speed = _sqrt_from_exact(T, 3 * Q(temp) / Q(m))
     isfinite(speed) && speed > 0 ||
         throw(ArgumentError("solid equilibrium thermal speed is outside the represented range"))
-    return (; q, m, temp, density = Q(density), omega = Q(omega), speed = Q(speed),
-            centrifugal = Q(m) * Q(omega)^2 / (2 * Q(temp)), response = Q(q) / Q(temp))
+    return (;
+        q,
+        m,
+        temp,
+        density = Q(density),
+        omega = Q(omega),
+        speed = Q(speed),
+        centrifugal = Q(m) * Q(omega)^2 / (2 * Q(temp)),
+        response = Q(q) / Q(temp),
+    )
 end
 
 function _tsr_points(mesh::ToroidalSolidGrid{T}) where {T}
@@ -72,7 +88,7 @@ function _tsr_evaluate(mesh::ToroidalSolidGrid{T}, sites, laws, turns, epsilon, 
         end
     end
     action = _tsm_stiffness!(zeros(_CompositeQ, mesh.free), mesh, values)
-    residual = [charge[i] - epsilon * action[i] for i in 1:mesh.free]
+    residual = [charge[i] - epsilon * action[i] for i = 1:mesh.free]
     return (; potential, charge, weights, reaction, residual, merit = sum(abs2, residual))
 end
 
@@ -123,20 +139,44 @@ function _tsr_direction(mesh::ToroidalSolidGrid{T}, sites, state, epsilon) where
     scale = epsilon * mesh._operator_scale + maximum(row)
     norm = maximum(abs, state.residual)
     rhs = [_tah_round(T, v / norm, "solid equilibrium scaled load") for v in state.residual]
-    A = _TSRJacobian(mesh, sites, state.reaction, epsilon, scale,
-                     zeros(_CompositeQ, length(mesh._meridian)), row)
+    A = _TSRJacobian(
+        mesh,
+        sites,
+        state.reaction,
+        epsilon,
+        scale,
+        zeros(_CompositeQ, length(mesh._meridian)),
+        row,
+    )
     solver = Krylov.CgWorkspace(n, n, Vector{T})
-    Krylov.cg!(solver, A, rhs; rtol = sqrt(eps(T)), atol = zero(T),
-               itmax = Base.checked_mul(2, n), history = false)
+    Krylov.cg!(
+        solver,
+        A,
+        rhs;
+        rtol = sqrt(eps(T)),
+        atol = zero(T),
+        itmax = Base.checked_mul(2, n),
+        history = false,
+    )
     solver.stats.solved && !solver.stats.indefinite && !solver.stats.inconsistent ||
         throw(ArgumentError("solid equilibrium Newton correction failed: $(solver.stats.status)"))
     return [_exact_rational(v) * norm / scale for v in Krylov.solution(solver)]
 end
 
-function _tsr_newton(mesh::ToroidalSolidGrid{T}, sites, laws, turns, epsilon, relative, absolute, limit) where {T}
+function _tsr_newton(
+    mesh::ToroidalSolidGrid{T},
+    sites,
+    laws,
+    turns,
+    epsilon,
+    relative,
+    absolute,
+    limit,
+) where {T}
     potential = zeros(T, length(mesh._meridian))
     state = _tsr_evaluate(mesh, sites, laws, turns, epsilon, potential)
-    state === nothing && throw(ArgumentError("solid equilibrium opening weights are outside the represented range"))
+    state === nothing &&
+        throw(ArgumentError("solid equilibrium opening weights are outside the represented range"))
     for iteration = 0:limit
         tolerance = absolute + relative * maximum(abs, view(state.charge, 1:mesh.free))
         maximum(abs, state.residual) <= tolerance && return state, iteration, tolerance
@@ -150,8 +190,9 @@ function _tsr_newton(mesh::ToroidalSolidGrid{T}, sites, laws, turns, epsilon, re
             for i = 1:mesh.free
                 trial[i] = _from_exact(T, origin[i] + damping * direction[i])
             end
-            trial == state.potential &&
-                throw(ArgumentError("solid equilibrium stalled at the represented potential precision"))
+            trial == state.potential && throw(
+                ArgumentError("solid equilibrium stalled at the represented potential precision"),
+            )
             if all(isfinite, trial)
                 candidate = _tsr_evaluate(mesh, sites, laws, turns, epsilon, trial)
                 if candidate !== nothing && candidate.merit < state.merit
@@ -187,13 +228,16 @@ function _tsr_load(mesh::ToroidalSolidGrid{T}, sites, laws, turns, weights) wher
                     _tah_round(T, u, "solid equilibrium Cartesian velocity"; preserve_nonzero = true)
                 end
                 # Keep disjoint rounding balls around adjacent Hermite nodes.
-                4 * sum(d -> (Q(stored[d]) - plane[d])^2, 1:2) < law.speed^2 ||
-                    throw(ArgumentError("solid equilibrium thermal offsets are unresolved in the rotating frame"))
+                4 * sum(d -> (Q(stored[d]) - plane[d])^2, 1:2) < law.speed^2 || throw(
+                    ArgumentError(
+                        "solid equilibrium thermal offsets are unresolved in the rotating frame",
+                    ),
+                )
                 for c = 1:3
                     row = offset + a + 3 * (b - 1) + 9 * (c - 1)
                     ps.x[1][row], ps.x[2][row] = site.point
                     ps.x[3][row] = turn
-                    ps.weight[row] = weights[j, s][1 + count(==(2), (a, b, c))]
+                    ps.weight[row] = weights[j, s][1+count(==(2), (a, b, c))]
                     ps.v[1][row], ps.v[2][row] = stored
                     ps.v[3][row] = (c - 2) * T(law.speed)
                 end
@@ -221,8 +265,13 @@ The residual is checked against the deposited, rounded marker inventory.
 Use stationary specular walls for the corresponding dynamic problem.
 """
 function toroidal_solid_rotating_equilibrium(
-    mesh::ToroidalSolidGrid{T}, laws;
-    toroidal_samples = 1, permittivity = 1, rtol = sqrt(eps(T)), atol = 0, maxiter = 32,
+    mesh::ToroidalSolidGrid{T},
+    laws;
+    toroidal_samples = 1,
+    permittivity = 1,
+    rtol = sqrt(eps(T)),
+    atol = 0,
+    maxiter = 32,
 ) where {T}
     _mixed_mode(T)
     laws isa Union{Tuple,AbstractVector} && !isempty(laws) ||
@@ -232,15 +281,15 @@ function toroidal_solid_rotating_equilibrium(
     _particle_length(big(27) * length(mesh._elements) * turns)
     limit = _require_positive_intlike("solid equilibrium Newton iterations", maxiter)
     Q = _exact_rational
-    epsilon = Q(_tah_initial_scalar("solid equilibrium permittivity", permittivity, T; positive = true))
+    epsilon =
+        Q(_tah_initial_scalar("solid equilibrium permittivity", permittivity, T; positive = true))
     relative = Q(_tah_initial_scalar("solid equilibrium rtol", rtol, T))
     absolute = Q(_tah_initial_scalar("solid equilibrium atol", atol, T))
     0 <= relative < 1 && absolute >= 0 && (relative > 0 || absolute > 0) ||
         throw(ArgumentError("solid equilibrium requires a positive residual tolerance"))
     sites = _tsr_points(mesh)
-    state, iterations, tolerance = _tsr_newton(
-        mesh, sites, inputs, turns, epsilon, relative, absolute, limit,
-    )
+    state, iterations, tolerance =
+        _tsr_newton(mesh, sites, inputs, turns, epsilon, relative, absolute, limit)
     species = _tsr_load(mesh, sites, inputs, turns, state.weights)
     charge = toroidal_solid_charge(mesh, species)
     charge == state.charge ||

@@ -18,10 +18,14 @@ end
 function _agk_remesh_work(before, opening, after, closing)
     projected = _agk_transfer_energy(before, opening, after)
     u0, u1 = opening.energy.field, closing.energy.field
-    projected >= 0 || throw(ArgumentError("interpolated adaptive gyrokinetic field energy is negative"))
+    projected >= 0 ||
+        throw(ArgumentError("interpolated adaptive gyrokinetic field energy is negative"))
     if issubset(before.mesh.refinements, Set(after.mesh.refinements))
-        projected == u0 ||
-            throw(ArgumentError("adaptive gyrokinetic refinement changed the nested Q1 interpolant energy"))
+        projected == u0 || throw(
+            ArgumentError(
+                "adaptive gyrokinetic refinement changed the nested Q1 interpolant energy",
+            ),
+        )
     end
     return (
         opening_field_energy = u0,
@@ -33,7 +37,11 @@ function _agk_remesh_work(before, opening, after, closing)
     )
 end
 
-function _agk_regrid!(st::AdaptiveSlabGyrokineticPIC{T}, mesh::CartesianAMRHierarchy{3,T}, selection) where {T}
+function _agk_regrid!(
+    st::AdaptiveSlabGyrokineticPIC{T},
+    mesh::CartesianAMRHierarchy{3,T},
+    selection,
+) where {T}
     cfg, old = st.configuration, st.plan
     _agk_mesh(mesh, cfg.nbase, cfg.L)
     isequal(mesh.addresses, old.mesh.addresses) && return st
@@ -67,7 +75,15 @@ function regrid!(st::AdaptiveSlabGyrokineticPIC{T}, mesh::CartesianAMRHierarchy{
 end
 
 function _agk_adapt_proposal(
-    plan, field, inventory, volume, refine_threshold, coarsen_threshold, max_level, buffer, max_leaves,
+    plan,
+    field,
+    inventory,
+    volume,
+    refine_threshold,
+    coarsen_threshold,
+    max_level,
+    buffer,
+    max_leaves,
 )
     mesh = plan.mesh
     0 <= coarsen_threshold < refine_threshold ||
@@ -79,9 +95,7 @@ function _agk_adapt_proposal(
         throw(ArgumentError("adaptive gyrokinetic leaf budget is below its base mesh"))
     cap = Int((max_leaves - basal) ÷ 7)
     mean_density = inventory.absolute_charge / volume
-    indicator = [
-        q / (v * mean_density) for (q, v) in zip(field.leaf_absolute_charge, mesh.volumes)
-    ]
+    indicator = [q / (v * mean_density) for (q, v) in zip(field.leaf_absolute_charge, mesh.volumes)]
     refined = Set{_AGKAddress}(mesh.refinements)
     coarsened = 0
     # Coarsen only a complete set of current leaf siblings. Their parent's
@@ -95,15 +109,21 @@ function _agk_adapt_proposal(
     end
     tags = [
         a for (i, a) in enumerate(mesh.addresses) if
-            a[1] < max_level && indicator[i] > refine_threshold
+        a[1] < max_level && indicator[i] > refine_threshold
     ]
     denominators = _aca_denominators(mesh.nbase, max_level)
     _aca_buffer_tags!(refined, mesh, tags, denominators, buffer; cap)
     balance_refined = _aca_balance!(refined, mesh, denominators, max_level; cap)
     proposal = _camr_rebuild(mesh, Tuple(sort!(collect(refined))))
     selection = (;
-        refine_threshold, coarsen_threshold, max_level, buffer, max_leaves,
-        refine_tags = length(tags), coarsened, balance_refined,
+        refine_threshold,
+        coarsen_threshold,
+        max_level,
+        buffer,
+        max_leaves,
+        refine_tags = length(tags),
+        coarsened,
+        balance_refined,
     )
     return proposal, selection
 end
@@ -119,19 +139,39 @@ close the periodic 2:1 balance with the shared Cartesian planner.
 """
 function adapt!(
     st::AdaptiveSlabGyrokineticPIC{T};
-    refine_threshold::Real, coarsen_threshold::Real, max_level::Integer,
-    buffer::Integer = 1, max_leaves::Integer = typemax(Int),
+    refine_threshold::Real,
+    coarsen_threshold::Real,
+    max_level::Integer,
+    buffer::Integer = 1,
+    max_leaves::Integer = typemax(Int),
 ) where {T}
     return _agk_operation(st) do
         _agk_ready(st, st.owners)
-        0 <= max_level <= typemax(Int) && 0 <= buffer <= typemax(Int) && 0 < max_leaves <= typemax(Int) ||
+        0 <= max_level <= typemax(Int) &&
+            0 <= buffer <= typemax(Int) &&
+            0 < max_leaves <= typemax(Int) ||
             throw(ArgumentError("adaptive gyrokinetic selection controls must fit Int"))
-        hi = _require_finite_positive_real("adaptive gyrokinetic refine threshold", refine_threshold, T)
-        lo = _require_finite_nonnegative_real("adaptive gyrokinetic coarsen threshold", coarsen_threshold, T)
+        hi = _require_finite_positive_real(
+            "adaptive gyrokinetic refine threshold",
+            refine_threshold,
+            T,
+        )
+        lo = _require_finite_nonnegative_real(
+            "adaptive gyrokinetic coarsen threshold",
+            coarsen_threshold,
+            T,
+        )
         cfg = st.configuration
         mesh, selection = _agk_adapt_proposal(
-            st.plan, st.field, cfg.inventory, cfg.volume, _exact_rational(hi), _exact_rational(lo),
-            Int(max_level), Int(buffer), Int(max_leaves),
+            st.plan,
+            st.field,
+            cfg.inventory,
+            cfg.volume,
+            _exact_rational(hi),
+            _exact_rational(lo),
+            Int(max_level),
+            Int(buffer),
+            Int(max_leaves),
         )
         return _agk_regrid!(st, mesh, selection)
     end

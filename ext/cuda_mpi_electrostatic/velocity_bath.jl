@@ -6,9 +6,9 @@ struct _DCPBathRows
     transfer::Union{Nothing,_CESBathBuffer}
 end
 
-_dcp_bath_arrays(w::_DCPBathRows) = w.transfer === nothing ?
-                                  (w.accepted_id, w.candidate_id) :
-                                  (w.accepted_id, w.candidate_id, w.transfer)
+_dcp_bath_arrays(w::_DCPBathRows) =
+    w.transfer === nothing ? (w.accepted_id, w.candidate_id) :
+    (w.accepted_id, w.candidate_id, w.transfer)
 
 function _dcp_bath_configuration(settings, dt, species)
     configured = _ces_bath_configuration(settings, dt, species)
@@ -110,9 +110,8 @@ function _dcp_bath_kick!(
             id = ids[p]
             # The counter words are (species<<16 | block, id_low, id_high, step).
             # The epoch is a bijective part of the key for fixed seed and family.
-            stream = _CH._CounterCellStream(
-                key, id % UInt32, UInt32(id >> 32), step, prefix, 0x0000ffff,
-            )
+            stream =
+                _CH._CounterCellStream(key, id % UInt32, UInt32(id >> 32), step, prefix, 0x0000ffff)
             cursor = _CH._counter_cursor()
             before = (v[1][p], v[2][p], v[3][p])
             v1, ok1, cursor = _ces_bath_axis(before[1], stream, cursor, attenuation, noise)
@@ -168,7 +167,8 @@ function _dcp_bath_candidate(st, particles, step::UInt32)
             )
             delta = map(+, delta, _ces_bath_sum!(st, transfer, receipt))
         end
-        all(isfinite, delta) || throw(ArgumentError("MPI/CUDA velocity bath local ledger overflow"))
+        all(isfinite, delta) ||
+            throw(ArgumentError("MPI/CUDA velocity bath local ledger overflow"))
         delta, prepared
     end
     gathered = _DCPMPI.Allgather(collect(local_delta), st.comm)
@@ -181,8 +181,15 @@ function _dcp_bath_candidate(st, particles, step::UInt32)
         previous_work, previous_momentum = old.total_work, old.total_momentum
         total_work = previous_work + last_work
         total_momentum = map(+, previous_momentum, last_momentum)
-        phase = (; epoch = old.epoch, previous_work, last_work, total_work,
-                 previous_momentum, last_momentum, total_momentum)
+        phase = (;
+            epoch = old.epoch,
+            previous_work,
+            last_work,
+            total_work,
+            previous_momentum,
+            last_momentum,
+            total_momentum,
+        )
         _ces_bath_phase(st, phase, Int(step))
         return phase
     end

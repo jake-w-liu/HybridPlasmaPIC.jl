@@ -3,10 +3,18 @@
 @inline _cst_isub(a, b) = (CUDA.sub_rm(a[1], b[2]), CUDA.sub_rp(a[2], b[1]))
 @inline function _cst_imul(a, b)
     return (
-        min(CUDA.mul_rm(a[1], b[1]), CUDA.mul_rm(a[1], b[2]),
-            CUDA.mul_rm(a[2], b[1]), CUDA.mul_rm(a[2], b[2])),
-        max(CUDA.mul_rp(a[1], b[1]), CUDA.mul_rp(a[1], b[2]),
-            CUDA.mul_rp(a[2], b[1]), CUDA.mul_rp(a[2], b[2])),
+        min(
+            CUDA.mul_rm(a[1], b[1]),
+            CUDA.mul_rm(a[1], b[2]),
+            CUDA.mul_rm(a[2], b[1]),
+            CUDA.mul_rm(a[2], b[2]),
+        ),
+        max(
+            CUDA.mul_rp(a[1], b[1]),
+            CUDA.mul_rp(a[1], b[2]),
+            CUDA.mul_rp(a[2], b[1]),
+            CUDA.mul_rp(a[2], b[2]),
+        ),
     )
 end
 @inline function _cst_idiv_positive(a, b)
@@ -38,7 +46,8 @@ end
 end
 
 @inline function _cst_triangle(point, points, triangle)
-    a, b, c = @inbounds (points[triangle.nodes[1]], points[triangle.nodes[2]], points[triangle.nodes[3]])
+    a, b, c =
+        @inbounds (points[triangle.nodes[1]], points[triangle.nodes[2]], points[triangle.nodes[3]])
     ia, da = _cst_determinants(b, c, point)
     ib, db = _cst_determinants(c, a, point)
     ic, dc = _cst_determinants(a, b, point)
@@ -52,10 +61,18 @@ end
     end
     sum_d = CUDA.add_rn(CUDA.add_rn(da, db), dc)
     w = (CUDA.div_rn(da, sum_d), CUDA.div_rn(db, sum_d), CUDA.div_rn(dc, sum_d))
-    if !(_ch_supported(sum_d) && sum_d > 0 &&
-         _ch_supported(w[1]) && _ch_supported(w[2]) && _ch_supported(w[3]) &&
-         min(w[1], w[2], w[3]) >= 0 && max(w[1], w[2], w[3]) <= 1 &&
-         (ia[2] == 0 || w[1] > 0) && (ib[2] == 0 || w[2] > 0) && (ic[2] == 0 || w[3] > 0))
+    if !(
+        _ch_supported(sum_d) &&
+        sum_d > 0 &&
+        _ch_supported(w[1]) &&
+        _ch_supported(w[2]) &&
+        _ch_supported(w[3]) &&
+        min(w[1], w[2], w[3]) >= 0 &&
+        max(w[1], w[2], w[3]) <= 1 &&
+        (ia[2] == 0 || w[1] > 0) &&
+        (ib[2] == 0 || w[2] > 0) &&
+        (ic[2] == 0 || w[3] > 0)
+    )
         return -1, zero_shape
     end
     return min(ia[1], ib[1], ic[1]) > 0 ? 2 : 1, w
@@ -98,7 +115,19 @@ function _cst_wall_point(points, free, x, z)
     return true
 end
 
-function _cst_locate_particles!(status, owners, shape, keys, positions, points, triangles, boxes, order, free, count)
+function _cst_locate_particles!(
+    status,
+    owners,
+    shape,
+    keys,
+    positions,
+    points,
+    triangles,
+    boxes,
+    order,
+    free,
+    count,
+)
     i = _ch_index()
     if i <= count
         @inbounds x, z, turn = positions[1][i], positions[2][i], positions[3][i]
@@ -149,8 +178,15 @@ function _cst_cell_load!(status, load, keys, shape, weight, q, count)
                 y, ok_y = _cye_product(marker, shape[2][i])
                 z, ok_z = _cye_product(marker, shape[3][i])
                 aa, bb, cc = CUDA.add_rn(a, x), CUDA.add_rn(b, y), CUDA.add_rn(c, z)
-                if !(ok && ok_x && ok_y && ok_z &&
-                     _cst_add_valid(a, x, aa) && _cst_add_valid(b, y, bb) && _cst_add_valid(c, z, cc))
+                if !(
+                    ok &&
+                    ok_x &&
+                    ok_y &&
+                    ok_z &&
+                    _cst_add_valid(a, x, aa) &&
+                    _cst_add_valid(b, y, bb) &&
+                    _cst_add_valid(c, z, cc)
+                )
                     _ch_flag!(status, 5, i, 1)
                     return nothing
                 end
@@ -168,7 +204,7 @@ function _cst_node_load!(status, charge, load, offsets, adjacency, count)
         accumulated = 0.0
         @inbounds for p = Int(offsets[i]):(Int(offsets[i+1])-1)
             edge = Int(adjacency[p]) - 1
-            local_charge = load[mod(edge, 3)+1][edge ÷ 3+1]
+            local_charge = load[mod(edge, 3)+1][edge÷3+1]
             next = CUDA.add_rn(accumulated, local_charge)
             _cst_add_valid(accumulated, local_charge, next) || _ch_flag!(status, 5, i, 2)
             accumulated = next
@@ -184,7 +220,7 @@ function _cst_poisson!(status, potential, charge, inverse, free, count)
         value = 0.0
         if i <= free
             @inbounds for j = 1:free
-                term, valid = _cye_product(inverse[i,j], charge[j])
+                term, valid = _cye_product(inverse[i, j], charge[j])
                 next = CUDA.add_rn(value, term)
                 valid && _cst_add_valid(value, term, next) || _ch_flag!(status, 8, i, 1)
                 value = next
@@ -209,7 +245,7 @@ function _cst_poisson_residual!(status, residual, potential, charge, low, high, 
         action = (0.0, 0.0)
         @inbounds for j = 1:count
             p = potential[j]
-            a, b = p >= 0 ? (low[i,j], high[i,j]) : (high[i,j], low[i,j])
+            a, b = p >= 0 ? (low[i, j], high[i, j]) : (high[i, j], low[i, j])
             action = _cst_iadd(action, (CUDA.mul_rm(a, p), CUDA.mul_rp(b, p)))
         end
         r = @inbounds _cst_isub(action, _cst_interval(charge[i]))
@@ -222,7 +258,8 @@ end
 
 @inline function _cst_gradient(potential, triangle)
     a, b, c = triangle.nodes
-    u, v = @inbounds (CUDA.sub_rn(potential[b], potential[a]), CUDA.sub_rn(potential[c], potential[a]))
+    u, v =
+        @inbounds (CUDA.sub_rn(potential[b], potential[a]), CUDA.sub_rn(potential[c], potential[a]))
     return ntuple(2) do d
         x, ok_x = _cye_product(u, triangle.g2[d])
         y, ok_y = _cye_product(v, triangle.g3[d])
@@ -239,7 +276,10 @@ function _cst_axis_gradient!(status, gradient, potential, axis, count)
             u, oku = _cye_product(relative, r)
             v, okv = _cye_product(relative, z)
             next_r, next_z = CUDA.add_rn(radial, u), CUDA.add_rn(axial, v)
-            _ch_supported(relative) && oku && okv && _cst_add_valid(radial, u, next_r) &&
+            _ch_supported(relative) &&
+                oku &&
+                okv &&
+                _cst_add_valid(radial, u, next_r) &&
                 _cst_add_valid(axial, v, next_z) || _ch_flag!(status, 8, 1, 3)
             radial, axial = next_r, next_z
         end
@@ -258,8 +298,13 @@ end
     u, valid_r = _cye_product(-hq, gradient[1][1])
     w, valid_z = _cye_product(-hq, gradient[2][1])
     radial, axial = CUDA.add_rn(v[1], u), CUDA.add_rn(v[2], w)
-    valid = valid_r && valid_z && gradient[1][2] && gradient[2][2] &&
-            _cst_add_valid(v[1], u, radial) && _cst_add_valid(v[2], w, axial)
+    valid =
+        valid_r &&
+        valid_z &&
+        gradient[1][2] &&
+        gradient[2][2] &&
+        _cst_add_valid(v[1], u, radial) &&
+        _cst_add_valid(v[2], w, axial)
     return radial, axial, valid
 end
 
@@ -295,7 +340,9 @@ end
                 _cst_imul(dr, _cst_isub(close_z, _cst_interval(a[2]))),
             )
             bound = _cst_imul(_cst_isquare(nr), radius2)
-            _cst_valid_interval(rhs) && rhs[1] > 0 && _cst_valid_interval(bound) &&
+            _cst_valid_interval(rhs) &&
+                rhs[1] > 0 &&
+                _cst_valid_interval(bound) &&
                 CUDA.mul_rm(rhs[1], rhs[1]) > bound[2] || return false
         end
     end
@@ -310,9 +357,18 @@ end
     dz, ok_z = _cye_product(h, vz)
     tangent, znew = CUDA.add_rn(x, dr), CUDA.add_rn(z, dz)
     X = CUDA.add_rn(axis, tangent)
-    valid = _ch_supported(R) && R > 0 && _ch_supported(X) && X > 0 &&
-            _ch_supported(azimuthal) && (_ch_zero(ell) || !_ch_zero(azimuthal)) &&
-            ok_r && ok_y && ok_z && _cst_add_valid(x, dr, tangent) && _cst_add_valid(z, dz, znew)
+    valid =
+        _ch_supported(R) &&
+        R > 0 &&
+        _ch_supported(X) &&
+        X > 0 &&
+        _ch_supported(azimuthal) &&
+        (_ch_zero(ell) || !_ch_zero(azimuthal)) &&
+        ok_r &&
+        ok_y &&
+        ok_z &&
+        _cst_add_valid(x, dr, tangent) &&
+        _cst_add_valid(z, dz, znew)
     valid || return (x, z, turn), vr, false
     iszero(dy) && return (tangent, znew, turn), vr, true
 
@@ -333,24 +389,52 @@ end
     raw_turn = CUDA.add_rn(turn, turn_delta)
     wrapped = CUDA.sub_rn(raw_turn, floor(raw_turn))
     isone(wrapped) && (wrapped = 0.0)
-    valid = ok_xx && ok_yy && ok_d && ok_u && ok_w &&
-            _ch_supported(major) && major > 0 && _ch_supported(radius_sum) &&
-            _cst_add_valid(d, yy, numerator) && _cst_add_valid(u, w, radial_numerator) &&
-            _ch_supported(xnew) && (iszero(numerator) || !iszero(xnew)) &&
-            _ch_supported(radial) && (iszero(radial_numerator) || !iszero(radial)) &&
-            _ch_supported(turn_delta) && !iszero(turn_delta) &&
-            _ch_supported(wrapped) && 0 <= wrapped < 1
+    valid =
+        ok_xx &&
+        ok_yy &&
+        ok_d &&
+        ok_u &&
+        ok_w &&
+        _ch_supported(major) &&
+        major > 0 &&
+        _ch_supported(radius_sum) &&
+        _cst_add_valid(d, yy, numerator) &&
+        _cst_add_valid(u, w, radial_numerator) &&
+        _ch_supported(xnew) &&
+        (iszero(numerator) || !iszero(xnew)) &&
+        _ch_supported(radial) &&
+        (iszero(radial_numerator) || !iszero(radial)) &&
+        _ch_supported(turn_delta) &&
+        !iszero(turn_delta) &&
+        _ch_supported(wrapped) &&
+        0 <= wrapped < 1
     return (xnew, znew, wrapped), radial, valid
 end
 
 function _cst_open_drift!(
-    status, next_positions, kicked, drifted, positions, velocities, ell, owner, potential,
-    axis_gradient, points, triangles, free, axis, h, half_kick, count,
+    status,
+    next_positions,
+    kicked,
+    drifted,
+    positions,
+    velocities,
+    ell,
+    owner,
+    potential,
+    axis_gradient,
+    points,
+    triangles,
+    free,
+    axis,
+    h,
+    half_kick,
+    count,
 )
     i = _ch_index()
     if i <= count
         @inbounds v = (velocities[1][i], velocities[2][i])
-        vr, vz, ok = _cst_kick(positions, potential, owner, triangles, axis_gradient, v, half_kick, i)
+        vr, vz, ok =
+            _cst_kick(positions, potential, owner, triangles, axis_gradient, v, half_kick, i)
         @inbounds x, z, turn = positions[1][i], positions[2][i], positions[3][i]
         @inbounds momentum = ell[i]
         if !(ok && _cst_flight_contained(points, free, axis, x, z, vr, vz, momentum, h))
@@ -371,7 +455,18 @@ function _cst_open_drift!(
     return nothing
 end
 
-function _cst_close!(status, velocity, drifted, positions, owner, potential, triangles, axis, hq, count)
+function _cst_close!(
+    status,
+    velocity,
+    drifted,
+    positions,
+    owner,
+    potential,
+    triangles,
+    axis,
+    hq,
+    count,
+)
     i = _ch_index()
     if i <= count
         @inbounds v = (drifted[1][i], drifted[2][i])

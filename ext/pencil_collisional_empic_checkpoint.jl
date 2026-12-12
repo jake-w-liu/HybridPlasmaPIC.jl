@@ -38,16 +38,17 @@ function _pencil_cem_checkpoint_config(st, nranks)
         (
             schema = config.schema + 64,
             clock_policy = _pencil_cem_witnesses_clock(st) ?
-                           :native_fast_clock_exact_source_elapsed_v1 :
-                           :native_fixed_fast_clock_v1,
+                           :native_fast_clock_exact_source_elapsed_v1 : :native_fixed_fast_clock_v1,
             macro_duration_policy = :exact_represented_common_fast_tiling_v1,
-            collision_velocity_policy = _pencil_cem_symmetric(st) ? :integer_endpoint : :carried_fast_half,
+            collision_velocity_policy = _pencil_cem_symmetric(st) ? :integer_endpoint :
+                                        :carried_fast_half,
         ),
     )
 end
 
 function _pencil_collision_extra_phase(st::DistributedCollisionalEMPIC)
-    phase = _pencil_cem_witnesses_clock(st) ? (source_previous_time = st.source_previous_time,) : (;)
+    phase =
+        _pencil_cem_witnesses_clock(st) ? (source_previous_time = st.source_previous_time,) : (;)
     _pencil_cem_records_work(st) || return phase
     return merge(phase, (endpoint_work = deepcopy(st.endpoint_work),))
 end
@@ -67,7 +68,10 @@ function _pencil_collision_checkpoint_source_phase(st::DistributedCollisionalEMP
     isequal(record.source_time, record.time) && record.source_count == record.step ||
         throw(ArgumentError("collisional EMPIC checkpoint source ledger differs"))
     _pencil_cem_validate_clock(
-        st, record.source_time, record.source_count, record.last_dt,
+        st,
+        record.source_time,
+        record.source_count,
+        record.last_dt,
         get(record, :source_elapsed, zero(Rational{BigInt})),
         get(record, :source_previous_time, zero(record.time)),
     )
@@ -88,16 +92,22 @@ function _pencil_cem_require_work_endpoint(st, species, work, context)
     ) do
         _pencil_cem_particle_budget(species)
     end
-    actual == _pencil_cem_budget_add(before, work.closing.carried) ||
-        throw(ArgumentError("collisional EMPIC work differs from the stored carried particle endpoint"))
+    actual == _pencil_cem_budget_add(before, work.closing.carried) || throw(
+        ArgumentError("collisional EMPIC work differs from the stored carried particle endpoint"),
+    )
     return nothing
 end
 
 function _pencil_collision_prepare_extra(st::DistributedCollisionalEMPIC, phase, inner, context)
-    extra = _pencil_cem_witnesses_clock(st) ? (source_previous_time = phase.source_previous_time,) : (;)
+    extra =
+        _pencil_cem_witnesses_clock(st) ? (source_previous_time = phase.source_previous_time,) : (;)
     _pencil_cem_records_work(st) || return extra
     _pencil_cem_require_work_endpoint(st, inner.particles, phase.endpoint_work, context)
-    return HybridPlasmaPIC._mpi_collective_stage(st.g.fft.comm, context, "detached EMPIC work ledger") do
+    return HybridPlasmaPIC._mpi_collective_stage(
+        st.g.fft.comm,
+        context,
+        "detached EMPIC work ledger",
+    ) do
         merge(extra, (endpoint_work = deepcopy(phase.endpoint_work),))
     end
 end

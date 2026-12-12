@@ -254,35 +254,43 @@ function HybridPlasmaPIC.distributed_collisional_hybrid(
     context = "Distributed collisional hybrid construction"
     comm = inner.g.fft.comm
     _pencil_hybrid_agreement(inner, species, context; ready = false)
-    h, ep, ns, uf, logs, seed, _, policy, composition, stream = _agree_configuration(comm, context) do
-        _pencil_chy_physics(inner, T)
-        _pencil_hybrid_phase(inner)
-        iszero(inner.step[]) || throw(
-            ArgumentError("construct collisional hybrid before advancing the inner model"),
-        )
-        h = HybridPlasmaPIC._require_resolved_dt(
-            context,
-            HybridPlasmaPIC._require_finite_positive_real("dt", dt, T),
-        )
-        step_policy isa Symbol && step_policy in (:fixed, :variable) || throw(
-            ArgumentError("distributed collisional hybrid step policy must be :fixed or :variable"),
-        )
-        split isa Symbol && split in (:field_then_coulomb, :coulomb_field_coulomb) ||
-            throw(ArgumentError("distributed collisional hybrid requires a supported Coulomb split"))
-        ep = HybridPlasmaPIC._require_finite_positive_real("epsilon0", epsilon0, T)
-        ns = HybridPlasmaPIC._require_finite_positive_real("weight_to_number", weight_to_number, T)
-        isequal(ep, ns) ||
-            throw(ArgumentError("epsilon0 and weight_to_number must resolve equally"))
-        uf = HybridPlasmaPIC._require_finite_positive_real("u_floor", u_floor, T)
-        HybridPlasmaPIC._validate_coulomb_logs(coulomb_log, length(species), T)
-        seed = _pencil_collision_resolve_seed(nothing, collision_seed)
-        stream =
-            _pencil_collision_stream_policy(collision_stream, seed, inner.g, length(species))
-        _pencil_collision_configuration(inner, (species,), (coulomb_log,))
-        logs = coulomb_log isa Real ? T(coulomb_log) : Matrix{T}(coulomb_log)
-        runtime = HybridPlasmaPIC._collisional_runtime()
-        return h, ep, ns, uf, logs, seed, runtime, step_policy, split, stream
-    end
+    h, ep, ns, uf, logs, seed, _, policy, composition, stream =
+        _agree_configuration(comm, context) do
+            _pencil_chy_physics(inner, T)
+            _pencil_hybrid_phase(inner)
+            iszero(inner.step[]) || throw(
+                ArgumentError("construct collisional hybrid before advancing the inner model"),
+            )
+            h = HybridPlasmaPIC._require_resolved_dt(
+                context,
+                HybridPlasmaPIC._require_finite_positive_real("dt", dt, T),
+            )
+            step_policy isa Symbol && step_policy in (:fixed, :variable) || throw(
+                ArgumentError(
+                    "distributed collisional hybrid step policy must be :fixed or :variable",
+                ),
+            )
+            split isa Symbol && split in (:field_then_coulomb, :coulomb_field_coulomb) || throw(
+                ArgumentError("distributed collisional hybrid requires a supported Coulomb split"),
+            )
+            ep = HybridPlasmaPIC._require_finite_positive_real("epsilon0", epsilon0, T)
+            ns = HybridPlasmaPIC._require_finite_positive_real(
+                "weight_to_number",
+                weight_to_number,
+                T,
+            )
+            isequal(ep, ns) ||
+                throw(ArgumentError("epsilon0 and weight_to_number must resolve equally"))
+            uf = HybridPlasmaPIC._require_finite_positive_real("u_floor", u_floor, T)
+            HybridPlasmaPIC._validate_coulomb_logs(coulomb_log, length(species), T)
+            seed = _pencil_collision_resolve_seed(nothing, collision_seed)
+            stream =
+                _pencil_collision_stream_policy(collision_stream, seed, inner.g, length(species))
+            _pencil_collision_configuration(inner, (species,), (coulomb_log,))
+            logs = coulomb_log isa Real ? T(coulomb_log) : Matrix{T}(coulomb_log)
+            runtime = HybridPlasmaPIC._collisional_runtime()
+            return h, ep, ns, uf, logs, seed, runtime, step_policy, split, stream
+        end
     return HybridPlasmaPIC._mpi_collective_stage(comm, context, "composition allocation") do
         populations = copy(inner.owners)
         st = DistributedCollisionalHybrid(
@@ -378,7 +386,8 @@ function _pencil_hybrid_endpoint_particles!(
     # The endpoint half needs a predictor from unscattered ions. The ordinary
     # field-step tail then refreshes the same fields from the scattered ions.
     _pencil_hybrid_integer_fields!(inner, prepared, h, context)
-    work, _ = _pencil_chy_half!(st, prepared, h / 2, h / 2, step, _PENCIL_CHY_STAGES.closing, context)
+    work, _ =
+        _pencil_chy_half!(st, prepared, h / 2, h / 2, step, _PENCIL_CHY_STAGES.closing, context)
     return prepared, work
 end
 
@@ -420,7 +429,10 @@ function HybridPlasmaPIC.hybrid_diagnostics(st::DistributedCollisionalHybrid, sp
             _pencil_collision_diagnostics(st),
         )
         if _pencil_chy_synchronized(st)
-            report = merge(report, (split_policy = st.split, collision_work = _pencil_chy_work_report(st)))
+            report = merge(
+                report,
+                (split_policy = st.split, collision_work = _pencil_chy_work_report(st)),
+            )
         end
         st.step_policy === :fixed && return report
         return merge(
@@ -473,7 +485,11 @@ function _pencil_chy_validate_checkpoint_phase(
     if _pencil_chy_synchronized(st)
         source.collision_work isa _PencilCHYReceipts ||
             throw(ArgumentError("distributed collisional hybrid requires exact split work"))
-        HybridPlasmaPIC._validate_collisional_hybrid_work(st, source.collision_work, source.source_count)
+        HybridPlasmaPIC._validate_collisional_hybrid_work(
+            st,
+            source.collision_work,
+            source.source_count,
+        )
     end
     return nothing
 end

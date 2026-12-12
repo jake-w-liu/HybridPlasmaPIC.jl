@@ -11,12 +11,29 @@ struct LayerCase
     profile::Symbol
 end
 
-function LayerCase(name, method; geometry = :normal, polarization = :te, resolution = 16,
-                   wavelength = 1.0, transverse_mode = 0, depth = 2.0, peak_rate = 4.0,
-                   profile = :quadratic)
+function LayerCase(
+    name,
+    method;
+    geometry = :normal,
+    polarization = :te,
+    resolution = 16,
+    wavelength = 1.0,
+    transverse_mode = 0,
+    depth = 2.0,
+    peak_rate = 4.0,
+    profile = :quadratic,
+)
     return LayerCase(
-        name, method, geometry, polarization, resolution, wavelength, transverse_mode,
-        depth, peak_rate, profile,
+        name,
+        method,
+        geometry,
+        polarization,
+        resolution,
+        wavelength,
+        transverse_mode,
+        depth,
+        peak_rate,
+        profile,
     )
 end
 
@@ -55,8 +72,7 @@ function packet_modes(case, dx, dt, transverse_period)
     bandwidth = corner ? 0.65 : 0.72
     modes = map(Iterators.product(offsets, transverse_offsets)) do (a, b)
         k = (kx + a * bandwidth, ky + b * bandwidth)
-        0 < k[1] < π / dx && abs(k[2]) < π / dx &&
-            (!corner || k[2] > 0) ||
+        0 < k[1] < π / dx && abs(k[2]) < π / dx && (!corner || k[2] > 0) ||
             throw(ArgumentError("packet spectrum reaches a grazing or aliased mode"))
         wave = discrete_wave(k..., dx, dt, case.polarization)
         return (; wave..., weight = exp(-(a^2 + b^2) / 2))
@@ -74,7 +90,8 @@ end
 function reference_cells(test_count, step_count, support_end, observation_end, dx)
     # Each of the three curl stages has half-cell spatial reach. Two cells per
     # complete step is a conservative signal bound in each coordinate.
-    outward_and_return = 2 * step_count + ceil(Int, support_end / dx) + ceil(Int, observation_end / dx)
+    outward_and_return =
+        2 * step_count + ceil(Int, support_end / dx) + ceil(Int, observation_end / dx)
     return max(test_count, cld(outward_and_return, 2) + 4)
 end
 
@@ -83,17 +100,20 @@ function case_plan(case)
         throw(ArgumentError("resolution must be a power of two of at least eight"))
     case.polarization in (:te, :tm) || throw(ArgumentError("unknown polarization"))
     case.geometry in (:normal, :slab, :corner) || throw(ArgumentError("unknown geometry"))
-    case.geometry !== :normal || iszero(case.transverse_mode) ||
+    case.geometry !== :normal ||
+        iszero(case.transverse_mode) ||
         throw(ArgumentError("normal incidence requires zero transverse mode"))
-    case.geometry !== :corner || iszero(case.transverse_mode) ||
+    case.geometry !== :corner ||
+        iszero(case.transverse_mode) ||
         throw(ArgumentError("the localized corner packet selects its own transverse spectrum"))
     case.method in (:conductive, :pml, :cpml) || throw(ArgumentError("unknown layer"))
     dx = inv(Float64(case.resolution))
     dt = dx / 2
     length_x = case.geometry === :corner ? 16.0 : 32.0
     length_y = case.geometry === :corner ? length_x : 4.0
-    boundaries = case.geometry === :normal ? (:pec,) :
-                 case.geometry === :slab ? (:pec, :periodic) : (:pec, :pec)
+    boundaries =
+        case.geometry === :normal ? (:pec,) :
+        case.geometry === :slab ? (:pec, :periodic) : (:pec, :pec)
     lengths = length(boundaries) == 1 ? (length_x,) : (length_x, length_y)
     n = map(length -> Int(length / dx), lengths)
     depth_in_cells = case.depth / dx
@@ -121,16 +141,20 @@ function case_plan(case)
     end
     vxlo > 0 || throw(ArgumentError("packet contains a nonpositive incident group velocity"))
     guard = 2π / carrier.omega + 2 * dt
-    incident = corner ? nothing : sample_window(
-        (plane - support_high) / vxhi - guard,
-        (plane - support_low) / vxlo + guard, dt,
-    )
+    incident =
+        corner ? nothing :
+        sample_window(
+            (plane - support_high) / vxhi - guard,
+            (plane - support_low) / vxlo + guard,
+            dt,
+        )
     reflection = sample_window(
         (2 * interface - support_high - observation_end) / vxhi - guard,
         (2 * length_x - support_low - (corner ? roi[1] : plane)) / vxlo + guard,
         dt,
     )
-    incident === nothing || incident.last < reflection.first ||
+    incident === nothing ||
+        incident.last < reflection.first ||
         throw(ArgumentError("incident and reflected window estimates overlap"))
     early = (first = 0, last = reflection.first - 1)
     late = (
@@ -145,8 +169,25 @@ function case_plan(case)
         return reference_cells(n[d], last_step, support_high, observation_end, dx)
     end
     return (;
-        dx, dt, n, reference_n, boundaries, depth, center, taper, carrier, modes,
-        plane, roi, interface, incident, reflection, early, late, last_step, sample_stride,
+        dx,
+        dt,
+        n,
+        reference_n,
+        boundaries,
+        depth,
+        center,
+        taper,
+        carrier,
+        modes,
+        plane,
+        roi,
+        interface,
+        incident,
+        reflection,
+        early,
+        late,
+        last_step,
+        sample_stride,
         source_group_bounds = (vxlo, vxhi),
     )
 end
@@ -160,9 +201,10 @@ end
 
 function seed_packet!(vacuum, case, plan)
     g = vacuum.g
-    for (family, arrays, field) in (
-        (:electric, vacuum.fields.E, :E), (:magnetic, vacuum.fields.B, :B),
-    ), component in 1:3
+    for (family, arrays, field) in
+        ((:electric, vacuum.fields.E, :E), (:magnetic, vacuum.fields.B, :B)),
+        component = 1:3
+
         array = arrays[component]
         all(mode -> iszero(getproperty(mode, field)[component]), plan.modes) && continue
         coordinates = yee_coordinates(g, family, component)

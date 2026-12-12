@@ -1,6 +1,7 @@
 _chg_fields(n) = _CHCGLFields(_ch_float(n), _ch_float(n), _ch_vector3(n), _ch_vector3(n))
 _chg_opening(n) = _CHCGLOpening(_ch_vector3(n), _ch_float(n), _ch_vector3(n))
-_chg_storage(n) = _CHCGL(_chg_fields(n), _chg_fields(n), _chg_fields(n), _chg_opening(n), _chg_opening(n), 0.0)
+_chg_storage(n) =
+    _CHCGL(_chg_fields(n), _chg_fields(n), _chg_fields(n), _chg_opening(n), _chg_opening(n), 0.0)
 
 @inline function _chg_perp(coefficient, n, ne, b, be)
     iszero(coefficient) && return 0.0
@@ -25,7 +26,19 @@ end
     return value, first && valid
 end
 
-function _chg_tensor!(status, pperp, ppar, magnitude, stress, density, B, Cperp, Cpar, minimum_B, count)
+function _chg_tensor!(
+    status,
+    pperp,
+    ppar,
+    magnitude,
+    stress,
+    density,
+    B,
+    Cperp,
+    Cpar,
+    minimum_B,
+    count,
+)
     i = _ch_index()
     if i <= count
         bx, by, bz, n = @inbounds B[1][i], B[2][i], B[3][i], density[i]
@@ -38,8 +51,12 @@ function _chg_tensor!(status, pperp, ppar, magnitude, stress, density, B, Cperp,
         bf, be = _ch_pressure_fraction(bm)
         pp = _chg_perp(Cperp, nf, ne, bf, be)
         pa = _chg_parallel(Cpar, nf, ne, bf, be)
-        if !(_ch_supported(pp) && _ch_supported(pa) &&
-             (iszero(Cperp) || pp > 0) && (iszero(Cpar) || pa > 0))
+        if !(
+            _ch_supported(pp) &&
+            _ch_supported(pa) &&
+            (iszero(Cperp) || pp > 0) &&
+            (iszero(Cpar) || pa > 0)
+        )
             _ch_flag!(status, 11, i, 2)
             return nothing
         end
@@ -50,9 +67,13 @@ function _chg_tensor!(status, pperp, ppar, magnitude, stress, density, B, Cperp,
         xz, okz = _chg_stress_component(delta, ux, uz)
         valid = _cht_add_ok(pa, -pp, delta) && okx && oky && okz
         if !iszero(delta) && !iszero(bx)
-            valid &= _ch_supported(ux) && !iszero(ux) &&
-                     _ch_supported(uy) && (iszero(by) || !iszero(uy)) &&
-                     _ch_supported(uz) && (iszero(bz) || !iszero(uz))
+            valid &=
+                _ch_supported(ux) &&
+                !iszero(ux) &&
+                _ch_supported(uy) &&
+                (iszero(by) || !iszero(uy)) &&
+                _ch_supported(uz) &&
+                (iszero(bz) || !iszero(uz))
         end
         valid || _ch_flag!(status, 11, i, 3)
         @inbounds begin
@@ -97,15 +118,32 @@ end
 function _chg_stage!(st, f, perpendicular, gradient, E, J, B, n, u, ninv)
     closure, count = st.model.closure, st.g.n[1]
     _ch_launch!(
-        st, "CGL principal pressures and axial stress", _chg_tensor!, count,
-        perpendicular, f.parallel, f.magnitude, f.stress, n, B,
-        closure.Cperp, closure.Cpar, _CH_CGL_MINIMUM_B,
+        st,
+        "CGL principal pressures and axial stress",
+        _chg_tensor!,
+        count,
+        perpendicular,
+        f.parallel,
+        f.magnitude,
+        f.stress,
+        n,
+        B,
+        closure.Cperp,
+        closure.Cpar,
+        _CH_CGL_MINIMUM_B,
     )
     _ch_gradient!(st, gradient, perpendicular)
-    for d in 1:3
+    for d = 1:3
         _ch_gradient!(st, f.divergence[d], f.stress[d])
     end
-    _ch_launch!(st, "CGL full tensor divergence", _chg_longitudinal!, count, f.divergence[1], gradient)
+    _ch_launch!(
+        st,
+        "CGL full tensor divergence",
+        _chg_longitudinal!,
+        count,
+        f.divergence[1],
+        gradient,
+    )
     _ch_constitutive!(st, E, J, B, u, f.divergence, ninv)
     return nothing
 end

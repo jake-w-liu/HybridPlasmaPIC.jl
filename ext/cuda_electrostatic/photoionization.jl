@@ -1,6 +1,7 @@
 const _CESPhotoRecord = Tuple{Float64,UInt64}
 const _CESPhotoRecords = CUDA.CuArray{_CESPhotoRecord,1,CUDA.DeviceMemory}
-const _CES_PHOTO_KEYS = (:hazard, :capacity, :weight, :photon_energy, :binding_energy, :seed, :birth_limit, :tag)
+const _CES_PHOTO_KEYS =
+    (:hazard, :capacity, :weight, :photon_energy, :binding_energy, :seed, :birth_limit, :tag)
 
 struct _CESPhotoStock
     lifetimes::_CESPhotoRecords
@@ -22,12 +23,15 @@ function _ces_photo_speeds(species, excess)
     speeds = map(masses) do m
         target = momentum / m
         speed = _CH._from_exact(Float64, target)
-        isfinite(speed) || throw(ArgumentError("CUDA electrostatic photoionization recoil exceeds native range"))
+        isfinite(speed) || throw(
+            ArgumentError("CUDA electrostatic photoionization recoil exceeds native range"),
+        )
         Q(speed) > target && (speed = prevfloat(speed))
         _ch_positive("photoionization recoil speed", speed)
     end
-    sum(i -> masses[i] * Q(speeds[i])^2 / 2, 1:2) <= excess ||
-        throw(ArgumentError("CUDA electrostatic photoionization recoil exceeds photon excess energy"))
+    sum(i -> masses[i] * Q(speeds[i])^2 / 2, 1:2) <= excess || throw(
+        ArgumentError("CUDA electrostatic photoionization recoil exceeds photon excess energy"),
+    )
     return speeds
 end
 
@@ -35,35 +39,64 @@ function _ces_photo_configuration(settings, species, counts)
     settings === nothing && return nothing
     settings isa NamedTuple &&
         all(k -> k in _CES_PHOTO_KEYS, keys(settings)) &&
-        all(k -> haskey(settings, k), (:hazard, :capacity, :weight, :photon_energy, :binding_energy)) ||
-        throw(ArgumentError("CUDA electrostatic photoionization needs hazard, capacity, weight, photon_energy and binding_energy"))
-    length(species) == 2 && species[1].q < 0 && species[2].q == -species[1].q ||
-        throw(ArgumentError("CUDA electrostatic photoionization needs equal opposite charges in negative/positive order"))
-    all(k -> getproperty(settings, k) isa Real, (:hazard, :weight, :photon_energy, :binding_energy)) ||
-        throw(ArgumentError("CUDA electrostatic photoionization scalar inputs must be real"))
+        all(
+            k -> haskey(settings, k),
+            (:hazard, :capacity, :weight, :photon_energy, :binding_energy),
+        ) || throw(
+        ArgumentError(
+            "CUDA electrostatic photoionization needs hazard, capacity, weight, photon_energy and binding_energy",
+        ),
+    )
+    length(species) == 2 && species[1].q < 0 && species[2].q == -species[1].q || throw(
+        ArgumentError(
+            "CUDA electrostatic photoionization needs equal opposite charges in negative/positive order",
+        ),
+    )
+    all(
+        k -> getproperty(settings, k) isa Real,
+        (:hazard, :weight, :photon_energy, :binding_energy),
+    ) || throw(ArgumentError("CUDA electrostatic photoionization scalar inputs must be real"))
     hazard = _ces_signed(settings.hazard, "photoionization hazard")
-    hazard >= 0 || throw(ArgumentError("CUDA electrostatic photoionization hazard must be nonnegative"))
-    weight = _ch_positive("neutral marker weight", _ces_signed(settings.weight, "neutral marker weight"))
+    hazard >= 0 ||
+        throw(ArgumentError("CUDA electrostatic photoionization hazard must be nonnegative"))
+    weight =
+        _ch_positive("neutral marker weight", _ces_signed(settings.weight, "neutral marker weight"))
     photon = _ch_positive("photon energy", _ces_signed(settings.photon_energy, "photon energy"))
     binding = _ch_positive("binding energy", _ces_signed(settings.binding_energy, "binding energy"))
-    settings.photon_energy >= settings.binding_energy && photon >= binding ||
-        throw(ArgumentError("CUDA electrostatic photoionization photon must reach the binding threshold"))
-    settings.photon_energy > settings.binding_energy && photon == binding &&
-        throw(ArgumentError("CUDA electrostatic photoionization excess is lost in Float64"))
-    capacity = _CH._paired_empic_integer(settings.capacity, "CUDA electrostatic neutral capacity", Int)
-    limit = _CH._paired_empic_integer(
-        get(settings, :birth_limit, capacity), "CUDA electrostatic reaction birth limit", Int,
+    settings.photon_energy >= settings.binding_energy && photon >= binding || throw(
+        ArgumentError("CUDA electrostatic photoionization photon must reach the binding threshold"),
     )
-    seed = _CH._paired_empic_integer(get(settings, :seed, 0), "CUDA electrostatic photon seed", UInt64)
-    tag = _CH._paired_empic_integer(get(settings, :tag, 0), "CUDA electrostatic photoionization tag", UInt32)
+    settings.photon_energy > settings.binding_energy &&
+        photon == binding &&
+        throw(ArgumentError("CUDA electrostatic photoionization excess is lost in Float64"))
+    capacity =
+        _CH._paired_empic_integer(settings.capacity, "CUDA electrostatic neutral capacity", Int)
+    limit = _CH._paired_empic_integer(
+        get(settings, :birth_limit, capacity),
+        "CUDA electrostatic reaction birth limit",
+        Int,
+    )
+    seed =
+        _CH._paired_empic_integer(get(settings, :seed, 0), "CUDA electrostatic photon seed", UInt64)
+    tag = _CH._paired_empic_integer(
+        get(settings, :tag, 0),
+        "CUDA electrostatic photoionization tag",
+        UInt32,
+    )
     _ces_pair_capacity(capacity, Tuple(counts))
     Q = _CH._exact_rational
     return (
-        hazard = hazard, capacity = capacity, weight = weight, seed = seed,
-        photon_energy = photon, binding_energy = binding,
+        hazard = hazard,
+        capacity = capacity,
+        weight = weight,
+        seed = seed,
+        photon_energy = photon,
+        binding_energy = binding,
         speeds = _ces_photo_speeds(species, Q(photon) - Q(binding)),
-        birth_limit = limit, tag = tag,
-        namespace = :shared_neutral_ordinal, clock = :represented_verlet_boundary,
+        birth_limit = limit,
+        tag = tag,
+        namespace = :shared_neutral_ordinal,
+        clock = :represented_verlet_boundary,
         optical_policy = :philox_open52_log_sorted_exact_depth,
         recoil_policy = :stationary_cold_neutral_six_axis_quadrature,
     )
@@ -104,11 +137,23 @@ function _ces_photo_new_stock(st, cfg)
     cfg === nothing && return nothing
     records = _CESPhotoRecords(undef, cfg.capacity)
     if cfg.capacity > 0
-        _ch_launch!(st, "photoionization optical lifetimes", _ces_photo_lifetimes!,
-                    cfg.capacity, records, _ces_photo_key(cfg))
+        _ch_launch!(
+            st,
+            "photoionization optical lifetimes",
+            _ces_photo_lifetimes!,
+            cfg.capacity,
+            records,
+            _ces_photo_key(cfg),
+        )
         if cfg.capacity > 1
             sort!(records; lt = _ces_photo_order)
-            _ch_launch!(st, "ordered photoionization lifetimes", _ces_photo_sorted!, cfg.capacity, records)
+            _ch_launch!(
+                st,
+                "ordered photoionization lifetimes",
+                _ces_photo_sorted!,
+                cfg.capacity,
+                records,
+            )
         end
     end
     return _CESPhotoStock(records, _CHStatus(undef, 2))
@@ -146,8 +191,15 @@ end
 
 function _ces_photo_counts(st, stock, cfg, opening, closing)
     _ch_launch!(
-        st, "photoionization expired neutral prefixes", _ces_photo_counts!, 1,
-        stock.counts, stock.lifetimes, cfg.hazard, opening, closing,
+        st,
+        "photoionization expired neutral prefixes",
+        _ces_photo_counts!,
+        1,
+        stock.counts,
+        stock.lifetimes,
+        cfg.hazard,
+        opening,
+        closing,
     )
     return Tuple(Array(stock.counts))
 end
@@ -162,12 +214,17 @@ function _ces_photo_phase(cfg, phase, time, step, dt, counts)
         all(s -> counts[s] == phase.initial_counts[s] + phase.born, 1:2) ||
         throw(ArgumentError("CUDA electrostatic photoionization inventory differs from its phase"))
     if iszero(step)
-        iszero(phase.born) && isequal(phase.last_opening, 0.0) ||
-            throw(ArgumentError("CUDA electrostatic initial neutral reservoir contains ionizations"))
+        iszero(phase.born) && isequal(phase.last_opening, 0.0) || throw(
+            ArgumentError("CUDA electrostatic initial neutral reservoir contains ionizations"),
+        )
     else
         isequal(phase.last_opening, _CH._fixed_step_replayed_time(dt, step - 1)) &&
-            phase.last_opening < time && isequal(phase.last_opening + dt, time) ||
-            throw(ArgumentError("CUDA electrostatic photoionization interval differs from the accepted clock"))
+            phase.last_opening < time &&
+            isequal(phase.last_opening + dt, time) || throw(
+            ArgumentError(
+                "CUDA electrostatic photoionization interval differs from the accepted clock",
+            ),
+        )
     end
     return nothing
 end
@@ -177,8 +234,11 @@ function _ces_photo_proposal(st, time)
     cfg = _ces_photo_config(st.configuration)
     opening, born = _ces_photo_counts(st, stock, cfg, st.time, time)
     added = born - opening
-    opening == phase.born && 0 <= added <= cfg.birth_limit ||
-        throw(ArgumentError("CUDA electrostatic photoionization prefix or closing batch violates admission"))
+    opening == phase.born && 0 <= added <= cfg.birth_limit || throw(
+        ArgumentError(
+            "CUDA electrostatic photoionization prefix or closing batch violates admission",
+        ),
+    )
     return merge(phase, (born = born, last_born = added, last_opening = st.time))
 end
 
@@ -204,8 +264,23 @@ end
 end
 
 function _ces_photo_births!(
-    status, negative, positive, opening, records, prior, origin, key, weight, speeds,
-    tag, L, dx, n, shape, mode, count,
+    status,
+    negative,
+    positive,
+    opening,
+    records,
+    prior,
+    origin,
+    key,
+    weight,
+    speeds,
+    tag,
+    L,
+    dx,
+    n,
+    shape,
+    mode,
+    count,
 )
     p = _ch_index()
     if p <= count
@@ -218,8 +293,18 @@ function _ces_photo_births!(
             _ch_flag!(status, 4, p, 2)
             return nothing
         end
-        left = _ces_pair_birth_row!(negative, opening[1] + p, position, left_v, weight, id, tag, mode)
-        right = _ces_pair_birth_row!(positive, opening[2] + p, position, right_v, weight, id + one(UInt64), tag, mode)
+        left =
+            _ces_pair_birth_row!(negative, opening[1] + p, position, left_v, weight, id, tag, mode)
+        right = _ces_pair_birth_row!(
+            positive,
+            opening[2] + p,
+            position,
+            right_v,
+            weight,
+            id + one(UInt64),
+            tag,
+            mode,
+        )
         left && right || _ch_flag!(status, 4, p, 3)
     end
     return nothing
@@ -229,10 +314,25 @@ function _ces_photo_apply!(st, binding, phase, opening, stock, mode)
     iszero(phase.last_born) && return nothing
     cfg = _ces_photo_config(st.configuration)
     _ch_launch!(
-        st, "photoionization endpoint recoil", _ces_photo_births!, phase.last_born,
-        binding[1], binding[2], opening, stock.lifetimes, phase.born - phase.last_born,
-        phase.initial_max_id, _ces_photo_key(cfg), cfg.weight, cfg.speeds, cfg.tag,
-        only(st.g.L), only(st.g.dx), only(st.g.n), st.shape, mode,
+        st,
+        "photoionization endpoint recoil",
+        _ces_photo_births!,
+        phase.last_born,
+        binding[1],
+        binding[2],
+        opening,
+        stock.lifetimes,
+        phase.born - phase.last_born,
+        phase.initial_max_id,
+        _ces_photo_key(cfg),
+        cfg.weight,
+        cfg.speeds,
+        cfg.tag,
+        only(st.g.L),
+        only(st.g.dx),
+        only(st.g.n),
+        st.shape,
+        mode,
     )
     return nothing
 end
@@ -249,12 +349,19 @@ function _ces_restore_photo_stock(st, snapshot, saved)
     cfg = _ces_photo_config(st.configuration)
     stock = _ces_photo_new_stock(st, cfg)
     _ch_launch!(
-        st, "photoionization optical lifetime replay", _ces_photo_check_lifetimes!,
-        cfg.capacity, stock.lifetimes, _ch_device_vector(snapshot.lifetimes),
+        st,
+        "photoionization optical lifetime replay",
+        _ces_photo_check_lifetimes!,
+        cfg.capacity,
+        stock.lifetimes,
+        _ch_device_vector(snapshot.lifetimes),
     )
     old, born = _ces_photo_counts(st, stock, cfg, snapshot.phase.last_opening, saved.time)
-    born == snapshot.phase.born && born - old == snapshot.phase.last_born ||
-        throw(ArgumentError("CUDA electrostatic photoionization checkpoint clock differs from lifetime replay"))
+    born == snapshot.phase.born && born - old == snapshot.phase.last_born || throw(
+        ArgumentError(
+            "CUDA electrostatic photoionization checkpoint clock differs from lifetime replay",
+        ),
+    )
     return stock
 end
 
@@ -271,7 +378,8 @@ function _ces_photo_transfer(cfg, species, lifetimes, slots)
     if !iszero(imbalance)
         for i in slots
             axis, sign = _ces_photo_direction(lifetimes[i][2], key)
-            axis > 0 || throw(ArgumentError("CUDA electrostatic photoionization recoil counter exhausted"))
+            axis > 0 ||
+                throw(ArgumentError("CUDA electrostatic photoionization recoil counter exhausted"))
             direction[axis] += sign
         end
     end

@@ -23,7 +23,8 @@ function _normalize_empic_coupled_checkpoint(s)
         s,
         (:schema_version, :schedule_policy, :phase_policy, _EMPIC_COUPLED_CHECKPOINT_FIELDS...),
     )
-    s.schema_version isa Int && s.schema_version in 4:11 &&
+    s.schema_version isa Int &&
+        s.schema_version in 4:11 &&
         s.schedule_policy === 3 &&
         s.phase_policy === :full_time_coupled ||
         throw(ArgumentError("coupled full-time checkpoints require schemas 4–11 and policy 3"))
@@ -180,7 +181,11 @@ function _ec_prepare_checkpoint(s, st, g::FourierGrid{D,T}; destination = nothin
     s.n_sub isa Int && 1 <= s.n_sub <= proposal.budget ||
         throw(ArgumentError("coupled saved base/event budget differs"))
     phase = _ec_checkpoint_phase(
-        s.coupled_phase, T, schedule.radiation, schedule.endpoint_coulomb, domain,
+        s.coupled_phase,
+        T,
+        schedule.radiation,
+        schedule.endpoint_coulomb,
+        domain,
     )
     s.schema_version === _ec_checkpoint_version(control) &&
         _ec_same_control_policy(control, phase.admission_control) &&

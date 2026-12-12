@@ -28,11 +28,8 @@ const _CELL_STOCK_IONIZING_ES_CHECKPOINT_KEYS = (
     :cell_batch_rng_before,
     :cell_witnesses,
 )
-const _EXHAUSTED_CELL_STOCK_IONIZING_ES_CHECKPOINT_KEYS = (
-    _CELL_STOCK_IONIZING_ES_CHECKPOINT_KEYS...,
-    :cell_exhaust_configuration,
-    :cell_exhaust_phase,
-)
+const _EXHAUSTED_CELL_STOCK_IONIZING_ES_CHECKPOINT_KEYS =
+    (_CELL_STOCK_IONIZING_ES_CHECKPOINT_KEYS..., :cell_exhaust_configuration, :cell_exhaust_phase)
 const _SUPPLIED_CELL_STOCK_IONIZING_ES_CHECKPOINT_KEYS = (
     _CELL_STOCK_IONIZING_ES_CHECKPOINT_KEYS...,
     :cell_supply_configuration,
@@ -247,18 +244,28 @@ function _checkpoint_state(st::IonizingElectrostaticPIC, species::AbstractVector
             transport = reservoir.transport
             transport_opening = transport === nothing ? nothing : transport.opening
             _ionizing_es_validate_cell_reservoir(
-                reservoir.phase, reservoir, cell_stock, history, st.inner.g, transport_opening,
-                st.time, st.step, st.inner.last_dt[],
+                reservoir.phase,
+                reservoir,
+                cell_stock,
+                history,
+                st.inner.g,
+                transport_opening,
+                st.time,
+                st.step,
+                st.inner.last_dt[],
             )
             exhaust = deepcopy(_ionizing_es_cell_exhaust_record(reservoir.exhaust))
             phase = deepcopy(reservoir.phase)
             if reservoir.supply === nothing && transport === nothing
-                state = merge(state, (cell_exhaust_configuration = exhaust, cell_exhaust_phase = phase))
+                state =
+                    merge(state, (cell_exhaust_configuration = exhaust, cell_exhaust_phase = phase))
             else
                 state = merge(
                     state,
                     (
-                        cell_supply_configuration = deepcopy(_ionizing_es_cell_supply_record(reservoir.supply)),
+                        cell_supply_configuration = deepcopy(
+                            _ionizing_es_cell_supply_record(reservoir.supply),
+                        ),
                         cell_exhaust_configuration = exhaust,
                         cell_reservoir_phase = phase,
                     ),
@@ -285,7 +292,9 @@ function _checkpoint_state(st::IonizingElectrostaticPIC, species::AbstractVector
                 bath_work = deepcopy(history.bath_work),
             ),
         )
-    elseif impact !== nothing || st.thermal_bath isa _IonizingESMaxwellBath || _ionizing_es_moving(st)
+    elseif impact !== nothing ||
+           st.thermal_bath isa _IonizingESMaxwellBath ||
+           _ionizing_es_moving(st)
         state = merge(state, (neutral_velocity = st.neutral_velocity,))
     end
     thermal_bath = st.thermal_bath
@@ -450,8 +459,8 @@ function _ionizing_es_checkpoint_stream_history(s, st, e, recombination)
 end
 
 _ionizing_es_cell_saved_phase(s, reservoir) =
-    reservoir.supply === nothing && reservoir.transport === nothing ?
-    s.cell_exhaust_phase : s.cell_reservoir_phase
+    reservoir.supply === nothing && reservoir.transport === nothing ? s.cell_exhaust_phase :
+    s.cell_reservoir_phase
 
 _ionizing_es_cell_saved_transport(s, reservoir) =
     reservoir.transport === nothing ? nothing : s.cell_transport_opening
@@ -560,7 +569,8 @@ function _validate_ionizing_es_checkpoint(
     impact = st.impact_recoil
     cell_stock = st.neutral_streams
     if cell_stock isa _IonizingESCellStock
-        typeof(s.cell_stock) === typeof(cell_stock.rows) && isequal(s.cell_stock, cell_stock.rows) ||
+        typeof(s.cell_stock) === typeof(cell_stock.rows) &&
+            isequal(s.cell_stock, cell_stock.rows) ||
             throw(ArgumentError("ionizing ES checkpoint prescribed cell stock differs"))
         reservoir = cell_stock.reservoir
         if reservoir !== nothing
@@ -577,15 +587,18 @@ function _validate_ionizing_es_checkpoint(
             if reservoir.transport !== nothing
                 expected_transport = _ionizing_es_cell_transport_record(reservoir.transport)
                 typeof(s.cell_transport_configuration) === typeof(expected_transport) &&
-                    isequal(s.cell_transport_configuration, expected_transport) ||
-                    throw(ArgumentError("ionizing ES checkpoint cell transport configuration differs"))
+                    isequal(s.cell_transport_configuration, expected_transport) || throw(
+                    ArgumentError("ionizing ES checkpoint cell transport configuration differs"),
+                )
             end
         end
     elseif streamed
         typeof(s.neutral_streams) === typeof(st.neutral_streams) &&
             isequal(s.neutral_streams, st.neutral_streams) ||
             throw(ArgumentError("ionizing ES checkpoint neutral velocity quadrature differs"))
-    elseif impact !== nothing || st.thermal_bath isa _IonizingESMaxwellBath || _ionizing_es_moving(st)
+    elseif impact !== nothing ||
+           st.thermal_bath isa _IonizingESMaxwellBath ||
+           _ionizing_es_moving(st)
         s.neutral_velocity isa NTuple{3,T} && isequal(s.neutral_velocity, st.neutral_velocity) ||
             throw(ArgumentError("ionizing ES checkpoint neutral velocity differs"))
     end
@@ -609,10 +622,15 @@ function _validate_ionizing_es_checkpoint(
             throw(ArgumentError("ionizing ES checkpoint cell Maxwellian configuration differs"))
         owned = merge(owned, (thermal_bath = thermal_bath,))
         streams = (
-            streams..., s.neutral_cell_baths, s.cell_bath_remaining, s.birth_cell_targets,
-            s.bath_witnesses, s.bath_batch_rng_before,
+            streams...,
+            s.neutral_cell_baths,
+            s.cell_bath_remaining,
+            s.birth_cell_targets,
+            s.bath_witnesses,
+            s.bath_batch_rng_before,
         )
-        thermal_bath.transport === nothing || (streams = (streams..., s.cell_bath_transport_opening))
+        thermal_bath.transport === nothing ||
+            (streams = (streams..., s.cell_bath_transport_opening))
     elseif thermal_bath isa _IonizingESMaxwellBath
         owned = merge(owned, (thermal_bath = thermal_bath,))
         streams = (streams..., s.birth_target_velocities, s.bath_witnesses, s.bath_batch_rng_before)
@@ -652,8 +670,11 @@ function _validate_ionizing_es_checkpoint(
     end
     s.last.events <= s.total.events &&
         s.last.neutral <= s.total.neutral &&
-        (product_stock !== nothing || _ionizing_es_cell_has_supply(cell_stock) ||
-         s.total.neutral <= _ionizing_es_neutral_supply(st, s.time, saved_exhaust)) &&
+        (
+            product_stock !== nothing ||
+            _ionizing_es_cell_has_supply(cell_stock) ||
+            s.total.neutral <= _ionizing_es_neutral_supply(st, s.time, saved_exhaust)
+        ) &&
         (impact !== nothing || s.last.kinetic_loss <= s.total.kinetic_loss) &&
         (s.step != 0 || iszero(s.total.events)) ||
         throw(ArgumentError("ionizing ES source exchanges disagree with its history"))
@@ -1019,9 +1040,11 @@ function _restore_checkpoint_state!(
     end
     stream_phase, product_phase = if product_stock === nothing
         history isa Union{
-            Nothing,_IonizingESStreamHistory,_IonizingESMaxwellReplay{T},_IonizingESCellMaxwellReplay{T},
-        } ||
-            throw(ArgumentError("invalid detached ionization stream checkpoint phase"))
+            Nothing,
+            _IonizingESStreamHistory,
+            _IonizingESMaxwellReplay{T},
+            _IonizingESCellMaxwellReplay{T},
+        } || throw(ArgumentError("invalid detached ionization stream checkpoint phase"))
         (history isa _IonizingESStreamHistory ? history : nothing), nothing
     else
         history isa _IonizingESProductReplay{T} &&
@@ -1051,8 +1074,9 @@ function _restore_checkpoint_state!(
     cell_stock = st.neutral_streams
     cell_phase = if cell_stock isa _IonizingESCellStock
         reservoir = cell_stock.reservoir
-        phase = reservoir === nothing ? nothing :
-                _ionizing_es_cell_saved_phase(saved, reservoir)::_IonizingESCellReservoirPhase{T}
+        phase =
+            reservoir === nothing ? nothing :
+            _ionizing_es_cell_saved_phase(saved, reservoir)::_IonizingESCellReservoirPhase{T}
         transport_opening = if reservoir === nothing || reservoir.transport === nothing
             nothing
         else

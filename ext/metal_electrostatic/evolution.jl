@@ -450,8 +450,12 @@ function _mes_boundary!(st, species)
     photo = _mes_photo_config(st.configuration)
     if photo === nothing
         _mes_pair_phase(
-            _mes_pair_config(st.configuration), st.pair_supply, st.time, st.step,
-            st.configuration.dt, st.counts,
+            _mes_pair_config(st.configuration),
+            st.pair_supply,
+            st.time,
+            st.step,
+            st.configuration.dt,
+            st.counts,
         )
     else
         _mes_photo_phase(photo, st.pair_supply, st.time, st.step, st.configuration.dt, st.counts)
@@ -493,8 +497,19 @@ function _mes_solve!(st, field, positions, species)
         if paired
             other = 3 - s
             _mes_launch!(
-                st, _mes_pair_charge!, length(x), field.rho, x, ps.weight, positions[other],
-                source.initial_counts[s], source.initial_counts[other], ps.q, dx, n, st.shape,
+                st,
+                _mes_pair_charge!,
+                length(x),
+                field.rho,
+                x,
+                ps.weight,
+                positions[other],
+                source.initial_counts[s],
+                source.initial_counts[other],
+                ps.q,
+                dx,
+                n,
+                st.shape,
             )
         else
             _mes_launch!(st, charge, length(x), field.rho, x, ps.weight, ps.q, dx, n)
@@ -571,7 +586,8 @@ function _MES.init!(st::_ResidentMetalES, species::AbstractVector = st.species)
                 next_epoch = st.initialized ? Base.checked_add(epoch, one(UInt64)) : epoch
                 _mes_zero_coulomb(next_epoch, _mes_coulomb_cross(collision))
             end
-            coulomb = _mes_new_coulomb(collision, counts, only(st.configuration.n), coulomb_phase)
+            coulomb =
+                _mes_new_coulomb(collision, counts, only(st.configuration.n), coulomb_phase)
             arrays = Any[_mes_owned(st)..., _mes_arrays(previous)..., previous_vx...]
             for w in motion
                 append!(arrays, _mes_arrays(w))
@@ -697,17 +713,19 @@ function _MES.step!(
             coulomb = _mes_advance_coulomb(st, species, step, st.coulomb)
             source = st.bath === nothing ? st.coulomb : st.bath
             source === nothing && _mes_ready!(st, "drift, deposition, Gauss scan or final kick")
-            binding, previous_vx, motion, counts = if pair_supply === nothing || iszero(pair_supply.last_born)
-                leaves = _MESBinding[
-                    (w.x, _mes_finish_velocity(ps, w, source, i)..., ps.weight, ps.id, ps.tag)
-                    for (i, (ps, w)) in enumerate(zip(species, st.motion))
-                ]
-                previous = [ps.v[1] for ps in species]
-                recycled = [_MetalESMotion(only(ps.x), vx) for (ps, vx) in zip(species, st.previous_vx)]
-                leaves, previous, recycled, st.counts
-            else
-                _mes_grow_pairs!(st, species, pair_supply)
-            end
+            binding, previous_vx, motion, counts =
+                if pair_supply === nothing || iszero(pair_supply.last_born)
+                    leaves = _MESBinding[
+                        (w.x, _mes_finish_velocity(ps, w, source, i)..., ps.weight, ps.id, ps.tag) for (i, (ps, w)) in enumerate(zip(species, st.motion))
+                    ]
+                    previous = [ps.v[1] for ps in species]
+                    recycled = [
+                        _MetalESMotion(only(ps.x), vx) for (ps, vx) in zip(species, st.previous_vx)
+                    ]
+                    leaves, previous, recycled, st.counts
+                else
+                    _mes_grow_pairs!(st, species, pair_supply)
+                end
             (;
                 fields = st.candidate,
                 previous = st.fields,

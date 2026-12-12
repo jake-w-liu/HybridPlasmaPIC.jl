@@ -406,7 +406,12 @@ mutable struct SlabGyrokineticPIC{T,G,C,P}
     const pitch::C
     const pair::P
     const electromagnetic::Union{Nothing,_SlabGyroEM{T}}
-    const mirror::Union{Nothing,_SlabGyroMirror{T},_SlabGyroVectorMirror{T},_SlabGyroSpatialMirror{T}}
+    const mirror::Union{
+        Nothing,
+        _SlabGyroMirror{T},
+        _SlabGyroVectorMirror{T},
+        _SlabGyroSpatialMirror{T},
+    }
     const polarization::Union{
         Nothing,
         _SlabGyroPolarization{T,_SlabPolarizationRow},
@@ -450,7 +455,12 @@ mutable struct SlabGyrokineticPIC{T,G,C,P}
         pitch::C,
         pair::P,
         electromagnetic::Union{Nothing,_SlabGyroEM{T}},
-        mirror::Union{Nothing,_SlabGyroMirror{T},_SlabGyroVectorMirror{T},_SlabGyroSpatialMirror{T}},
+        mirror::Union{
+            Nothing,
+            _SlabGyroMirror{T},
+            _SlabGyroVectorMirror{T},
+            _SlabGyroSpatialMirror{T},
+        },
         polarization::Union{
             Nothing,
             _SlabGyroPolarization{T,_SlabPolarizationRow},
@@ -886,7 +896,9 @@ function SlabGyrokineticPIC(
             hasproperty(mirror_x_shear, :mode) &&
             hasproperty(mirror_x_shear, :phase_turns) ||
             throw(ArgumentError("mirror_x_shear requires mode and phase_turns"))
-        kinetic && permeability === nothing && polarization === :local_perpendicular &&
+        kinetic &&
+            permeability === nothing &&
+            polarization === :local_perpendicular &&
             _stored_positive(y_amplitude) &&
             iszero(pitch_collision_rate) &&
             iszero(pair_collision_rate) &&
@@ -935,12 +947,18 @@ function SlabGyrokineticPIC(
     parallel_exchange = pair_collision_law === :fixed_ring_parallel || coupled_exchange
     channels = _sg_ring_channels(T, pair_collision_channels, owners)
     active_channels = !isempty(channels)
-    (!active_channels || (coupled_exchange && pair_collision_populations === nothing)) ||
-        throw(ArgumentError("active pair channels require the coupled ring law and a dedicated channel list"))
+    (!active_channels || (coupled_exchange && pair_collision_populations === nothing)) || throw(
+        ArgumentError(
+            "active pair channels require the coupled ring law and a dedicated channel list",
+        ),
+    )
     cross_exchange = coupled_exchange && pair_collision_populations !== nothing
     disabled_cross = cross_exchange && iszero(pair_collision_rate)
-    disabled_channels = coupled_exchange && iszero(pair_collision_rate) && !active_channels &&
-                        !isempty(pair_collision_channels)
+    disabled_channels =
+        coupled_exchange &&
+        iszero(pair_collision_rate) &&
+        !active_channels &&
+        !isempty(pair_collision_channels)
     thermal_pair = pair_collision_law === :mirror_thermal
     if thermal_pair
         !iszero(pair_collision_rate) && mirror !== nothing && permeability === nothing || throw(
@@ -957,14 +975,19 @@ function SlabGyrokineticPIC(
                 "parallel ring exchange requires finite-Larmor electromagnetics and a positive enabled rate",
             ),
         )
-        pair_collision_populations === nothing || cross_exchange ||
+        pair_collision_populations === nothing ||
+            cross_exchange ||
             throw(ArgumentError("fixed-ring parallel exchange requires same-population pairs"))
     end
     weighted_pair &&
-        iszero(pair_collision_rate) && !disabled_cross && !active_channels && !disabled_channels &&
+        iszero(pair_collision_rate) &&
+        !disabled_cross &&
+        !active_channels &&
+        !disabled_channels &&
         throw(ArgumentError("weighted gyrocentre pairs require a positive pair collision rate"))
     if pair_collision_populations !== nothing
-        iszero(pair_collision_rate) && !disabled_cross &&
+        iszero(pair_collision_rate) &&
+            !disabled_cross &&
             throw(ArgumentError("interspecies gyrocentre pairs require a positive collision rate"))
         (!weighted_pair || cross_exchange) || throw(
             ArgumentError("interspecies and weighted same-population laws cannot be combined"),
@@ -1031,19 +1054,26 @@ function SlabGyrokineticPIC(
     end
     electromagnetic_free_energy === nothing ||
         permeability !== nothing ||
-        throw(ArgumentError("gyrokinetic electromagnetic free energy requires an electromagnetic slab"))
+        throw(
+            ArgumentError(
+                "gyrokinetic electromagnetic free energy requires an electromagnetic slab",
+            ),
+        )
     free = _sg_free_setup(T, electromagnetic_free_energy, owners)
     electromagnetic = _sg_em_setup(g, owners, permeability, ampere_atol, rtol, zero_larmor, free)
     bath = if weight_bath === nothing
         nothing
     else
-        kinetic && mirror === nothing && electromagnetic === nothing &&
-            pitch === nothing && pair === nothing && polarization === :local_perpendicular ||
-            throw(
-                ArgumentError(
-                    "gyrokinetic weight bath requires a uniform collisionless kinetic slab with local perpendicular polarization",
-                ),
-            )
+        kinetic &&
+            mirror === nothing &&
+            electromagnetic === nothing &&
+            pitch === nothing &&
+            pair === nothing &&
+            polarization === :local_perpendicular || throw(
+            ArgumentError(
+                "gyrokinetic weight bath requires a uniform collisionless kinetic slab with local perpendicular polarization",
+            ),
+        )
         _sg_weight_bath_setup(T, weight_bath, owners, g)
     end
     tensor =
@@ -1291,11 +1321,7 @@ function _sg_mirror_at(mirror::_SlabGyroSpatialMirror, X, g, B0)
     first_change_z = u * uz / plane2
     dfirst_z = map((a, b) -> a - b * first_change_z, (zq, zq, -uz / plane), first)
     second = _sg_vector_cross(direction, first)
-    dsecond_z = map(
-        +,
-        _sg_vector_cross(db_z, first),
-        _sg_vector_cross(direction, dfirst_z),
-    )
+    dsecond_z = map(+, _sg_vector_cross(db_z, first), _sg_vector_cross(direction, dfirst_z))
     base = Q(B0)
     B = base * metric
     return _SlabGyroSpatialField(
@@ -1381,7 +1407,7 @@ function _sg_grid_polarization_rows(mirror::_SlabGyroSpatialMirror, g, χ, spaci
     for k = 1:nz
         u, v, _, _ = _sg_mirror_tilt(mirror, 2Q(k - 1) / nz)
         for i = 1:nx
-            rows[i + (k - 1) * nx] = _sg_vector_polarization_row(u, v * shear[i], χ, spacing)
+            rows[i+(k-1)*nx] = _sg_vector_polarization_row(u, v * shear[i], χ, spacing)
         end
     end
     return rows
@@ -1681,7 +1707,12 @@ _sg_deposited_ring(st, stage, k, p, radii) =
     st.mirror === nothing ? _sg_ring(st, stage, k, p, radii) : st.mirror.rings[k][p]
 
 function _sg_deposit_exact!(
-    st::SlabGyrokineticPIC{T}, stage, radii, moments, reuse_rings, marker_weights = nothing,
+    st::SlabGyrokineticPIC{T},
+    stage,
+    radii,
+    moments,
+    reuse_rings,
+    marker_weights = nothing,
 ) where {T}
     out, g, scratch = st.work.rho, st.g, st.work.rho_exact
     Q = _exact_rational
@@ -2407,8 +2438,10 @@ function _sg_publish!(
     if em !== nothing
         em_report isa _SlabEMReport && em_energy isa _SlabEMEnergy ||
             error("electromagnetic slab publication requires an admitted Ampère receipt")
-        (em.free === nothing ? em_free === nothing : em_free isa _SlabFreeHistory{eltype(st.phi)}) ||
-            error("electromagnetic slab publication differs from its free-energy policy")
+        (
+            em.free === nothing ? em_free === nothing :
+            em_free isa _SlabFreeHistory{eltype(st.phi)}
+        ) || error("electromagnetic slab publication differs from its free-energy policy")
     end
     if collision_candidate !== nothing
         collision, receipt = collision_candidate
@@ -2624,8 +2657,9 @@ function init!(st::SlabGyrokineticPIC{T}, populations::AbstractVector = st.owner
         em_report = em === nothing ? nothing : _sg_em_init!(em, st, st.work.endpoint)
         em_energy =
             em_report === nothing ? nothing : _sg_em_energy_history(st, em_report, true, st._mu)
-        em_free = em === nothing || em.free === nothing ? nothing :
-                  _sg_free_initial(st, st.work.endpoint, em_report, em_energy)
+        em_free =
+            em === nothing || em.free === nothing ? nothing :
+            _sg_free_initial(st, st.work.endpoint, em_report, em_energy)
         collision = _sg_collision(st)
         collision === nothing || (collision.report[] = _sg_zero_collision_report(collision))
         return _sg_publish!(
@@ -2681,11 +2715,23 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
         free_opening = free === nothing ? nothing : _sg_free_opening(st)
         free_electrostatic = free === nothing ? nothing : _sg_field_energy(st, one(T), st.phi)
         free_velocity = free === nothing ? nothing : map(p -> p.vpar, populations)
-        free_before = free === nothing ? nothing : _sg_free_phase(
-            st, populations, free_velocity, st._mu, free_electrostatic, em.report[].magnetic_energy,
-        )
-        free === nothing || free_before == free.history[].latest.after ||
-            throw(ArgumentError("gyrokinetic free-energy opening phase differs from its accepted endpoint"))
+        free_before =
+            free === nothing ? nothing :
+            _sg_free_phase(
+                st,
+                populations,
+                free_velocity,
+                st._mu,
+                free_electrostatic,
+                em.report[].magnetic_energy,
+            )
+        free === nothing ||
+            free_before == free.history[].latest.after ||
+            throw(
+                ArgumentError(
+                    "gyrokinetic free-energy opening phase differs from its accepted endpoint",
+                ),
+            )
         if em !== nothing
             for k in eachindex(w.old)
                 copyto!(w.old[k].vpar, em.canonical[k])
@@ -2709,7 +2755,14 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
         free_opened = if free === nothing || opening === nothing
             free_before
         else
-            _sg_free_phase(st, populations, free_velocity, moments, free_electrostatic, em.report[].magnetic_energy)
+            _sg_free_phase(
+                st,
+                populations,
+                free_velocity,
+                moments,
+                free_electrostatic,
+                em.report[].magnetic_energy,
+            )
         end
         first_scale = _sg_rhs!(w.rates[1], st, w.old, radii, moments)
         first_interval = if opening === nothing
@@ -2721,9 +2774,11 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
             (collision = opening.collision, law = opening.law, event = opening.first, work = work)
         end
         report, endpoint_scale = _sg_rk4_after_first!(st, h, radii, moments)
-        free_parallel = free !== nothing && parallel_pairs ?
-                        _sg_free_parallel_phase!(st, w.endpoint, moments) : nothing
-        free_preclose_moments = free === nothing || opening === nothing ? nothing : map(copy, moments)
+        free_parallel =
+            free !== nothing && parallel_pairs ? _sg_free_parallel_phase!(st, w.endpoint, moments) :
+            nothing
+        free_preclose_moments =
+            free === nothing || opening === nothing ? nothing : map(copy, moments)
         free_collision_work = nothing
         collision_receipt = if parallel_pairs
             active = pair
@@ -2739,10 +2794,16 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
                 _sg_em_coupled_ring_step!(st, w.endpoint, active, h; initial)
             else
                 probability = _sg_collision_law(T, active, h)
-                weighted_parallel && free_parallel === nothing &&
+                weighted_parallel &&
+                    free_parallel === nothing &&
                     _sg_em_parallel_pair_opening!(em_phase, st, w.endpoint)
                 _sg_parallel_ring_pairs!(
-                    em_phase, st.owners, st._mu, w.endpoint, active, probability,
+                    em_phase,
+                    st.owners,
+                    st._mu,
+                    w.endpoint,
+                    active,
+                    probability,
                 )
             end
             _validate_collisional_rng(active.trial_rng)
@@ -2752,7 +2813,8 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
         else
             active = first_interval.collision
             second = _sg_stage_collision!(st, w.endpoint, active, first_interval.law)
-            free === nothing || (free_collision_work = (first_interval.event.energy, second.energy))
+            free === nothing ||
+                (free_collision_work = (first_interval.event.energy, second.energy))
             # At fixed X the represented radius determines the deposit.
             # Reuse the admitted field whenever every ring remains unchanged.
             closing_work = if second.radius_changed
@@ -2785,8 +2847,17 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
             nothing
         else
             _sg_free_complete(
-                st, free_opening, free_before, free_opened, free_preclose_moments,
-                w.endpoint, moments, em_report, em_energy, collision_receipt, free_collision_work;
+                st,
+                free_opening,
+                free_before,
+                free_opened,
+                free_preclose_moments,
+                w.endpoint,
+                moments,
+                em_report,
+                em_energy,
+                collision_receipt,
+                free_collision_work;
                 parallel_before = free_parallel === nothing ? nothing : free_parallel.phase,
             )
         end
@@ -2978,10 +3049,16 @@ function slab_gyrokinetic_diagnostics(st::SlabGyrokineticPIC{T}, populations = s
             )
             if em.free !== nothing
                 current = _sg_free_phase(
-                    st, populations, em.mechanical, st._mu, (Upol, Uresponse), magnetic,
+                    st,
+                    populations,
+                    em.mechanical,
+                    st._mu,
+                    (Upol, Uresponse),
+                    magnetic,
                 )
-                current == em.free.history[].latest.after ||
-                    throw(ArgumentError("gyrokinetic free energy differs from the accepted endpoint"))
+                current == em.free.history[].latest.after || throw(
+                    ArgumentError("gyrokinetic free energy differs from the accepted endpoint"),
+                )
                 budget = _sg_free_diagnostics(em.free; parallel = _sg_parallel_em_pairs(st.pair))
                 diagnostics = merge(diagnostics, (free_energy = budget,))
             end

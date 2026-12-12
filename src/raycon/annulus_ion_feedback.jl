@@ -2,11 +2,17 @@ function _tah_check_ion_feedback_species(prob, reference, ion_species, populatio
     length(prob.acharge) == 2 && ion_species in (1, 2) && population == 1 ||
         throw(ArgumentError("annular ion feedback requires one ion and one electron channel"))
     electron = 3 - ion_species
-    prob.acharge[ion_species] == 1 && prob.acharge[electron] == -1 &&
-        isequal(reference.e, prob.cnst.e) ||
-        throw(ArgumentError("annular ion feedback requires opposite unit charges and a common charge reference"))
+    prob.acharge[ion_species] == 1 &&
+        prob.acharge[electron] == -1 &&
+        isequal(reference.e, prob.cnst.e) || throw(
+        ArgumentError(
+            "annular ion feedback requires opposite unit charges and a common charge reference",
+        ),
+    )
     all(values -> isequal(values[ion_species], values[electron]), (prob.n0, prob.na, prob.nb)) ||
-        throw(ArgumentError("annular ion feedback requires a common prescribed quasineutral density"))
+        throw(
+            ArgumentError("annular ion feedback requires a common prescribed quasineutral density"),
+        )
     return electron
 end
 
@@ -17,28 +23,54 @@ function _tah_ion_feedback_scales(units)
         throw(ArgumentError("annular ion feedback length scale is unrepresentable"))
     temperature = Q(units.B0)^2 / (1000Q(units.mu0) * Q(units.n0) * Q(units.e))
     _tah_round(
-        Float64, temperature, "annular ion feedback temperature scale"; preserve_nonzero = true,
+        Float64,
+        temperature,
+        "annular ion feedback temperature scale";
+        preserve_nonzero = true,
     )
     return di, temperature
 end
 
 function _tah_raycon_ion_feedback(
-    mesh::ToroidalAnnulusGrid{T}, units, prob, ion_species, population, feedback, launch, source,
+    mesh::ToroidalAnnulusGrid{T},
+    units,
+    prob,
+    ion_species,
+    population,
+    feedback,
+    launch,
+    source,
 ) where {T}
-    ray, projection = _tah_ion_feedback_context(mesh, units, prob, ion_species, population, feedback, launch)
+    ray, projection =
+        _tah_ion_feedback_context(mesh, units, prob, ion_species, population, feedback, launch)
     launch_power, capacity, calibration, envelope, charge, mass = source
     return _TAHIonRFFeedback{T}(
-        _tah_rf_geometry(mesh), population, ion_species, charge, mass, launch_power,
-        calibration, envelope, capacity === nothing ? nothing : capacity / launch_power,
-        ray, projection,
+        _tah_rf_geometry(mesh),
+        population,
+        ion_species,
+        charge,
+        mass,
+        launch_power,
+        calibration,
+        envelope,
+        capacity === nothing ? nothing : capacity / launch_power,
+        ray,
+        projection,
     )
 end
 
 function _tah_ion_feedback_context(
-    mesh::ToroidalAnnulusGrid{T}, units, prob, ion_species, population, feedback, launch,
+    mesh::ToroidalAnnulusGrid{T},
+    units,
+    prob,
+    ion_species,
+    population,
+    feedback,
+    launch,
 ) where {T}
     options = (:flux_surfaces, :blend_span, :poloidal_samples)
-    feedback isa NamedTuple || throw(ArgumentError("annular ion feedback options must be a named tuple"))
+    feedback isa NamedTuple ||
+        throw(ArgumentError("annular ion feedback options must be a named tuple"))
     multi = haskey(feedback, :ion_populations)
     multi && (options = (options..., :ion_populations))
     length(feedback) == length(options) && all(key -> haskey(feedback, key), options) ||
@@ -46,8 +78,9 @@ function _tah_ion_feedback_context(
     labels, span, points = _tah_rf_surface_inputs(feedback)
     references = (units.n0, units.B0, units.mi, units.e, units.mu0, units.c)
     record = map(Float64, references)
-    all(k -> isequal(record[k], references[k]), eachindex(record)) ||
-        throw(ArgumentError("annular ion feedback requires exactly representable Raycon reference units"))
+    all(k -> isequal(record[k], references[k]), eachindex(record)) || throw(
+        ArgumentError("annular ion feedback requires exactly representable Raycon reference units"),
+    )
     native = PlasmaUnits(record...)
     di, temperature = _tah_ion_feedback_scales(native)
     problem = _tah_rf_ray_record(prob)
@@ -55,7 +88,12 @@ function _tah_ion_feedback_context(
     mapping = nothing
     if multi
         electron, mapping = _tah_multi_ion_feedback_species(
-            T, baseline, native, ion_species, population, feedback.ion_populations,
+            T,
+            baseline,
+            native,
+            ion_species,
+            population,
+            feedback.ion_populations,
         )
     else
         electron = _tah_check_ion_feedback_species(baseline, native, ion_species, population)
@@ -63,29 +101,48 @@ function _tah_ion_feedback_context(
     for s in (span[1], labels..., span[2])
         profiles = Raycon.plasma_profiles(baseline, s)
         all(x -> isfinite(x) && x > 0, (profiles.n..., profiles.T...)) &&
-            all(isfinite, profiles.dLNnds) && all(isfinite, profiles.dLNnds2) ||
-            throw(ArgumentError("annular ion feedback needs positive baseline density and temperatures"))
+            all(isfinite, profiles.dLNnds) &&
+            all(isfinite, profiles.dLNnds2) || throw(
+            ArgumentError("annular ion feedback needs positive baseline density and temperatures"),
+        )
     end
     launch_record = _tah_feedback_launch(; launch...)
     projection = [_tah_rf_surface_projection(mesh, baseline.eq, s, points, di) for s in labels]
     ray = (;
-        problem, units = record, di, temperature, electron_species = electron, labels, span,
-        poloidal_samples = points, launch = launch_record,
+        problem,
+        units = record,
+        di,
+        temperature,
+        electron_species = electron,
+        labels,
+        span,
+        poloidal_samples = points,
+        launch = launch_record,
     )
     multi && (ray = merge(ray, (; ion_populations = mapping)))
     return ray, projection
 end
 
-function _tah_ion_rf_bind_power(mesh::ToroidalAnnulusGrid{T}, heat::_TAHIonRFFeedback, species) where {T}
+function _tah_ion_rf_bind_power(
+    mesh::ToroidalAnnulusGrid{T},
+    heat::_TAHIonRFFeedback,
+    species,
+) where {T}
     ray = heat.ray
     units = PlasmaUnits(ray.units...)
     problem = _tah_rf_ray_problem(ray.problem)
     if _tah_ion_rf_multi(heat)
         _tah_multi_ion_rf_bind_populations(T, heat, units, problem, species)
     else
-        electron = _tah_check_ion_feedback_species(problem, units, heat.ray_species, heat.population)
-        length(species) == 1 && isone(heat.charge) && electron == ray.electron_species &&
-            isequal(_tah_raycon_ion_species(T, units, problem, heat.ray_species), (heat.charge, heat.mass)) ||
+        electron =
+            _tah_check_ion_feedback_species(problem, units, heat.ray_species, heat.population)
+        length(species) == 1 &&
+            isone(heat.charge) &&
+            electron == ray.electron_species &&
+            isequal(
+                _tah_raycon_ion_species(T, units, problem, heat.ray_species),
+                (heat.charge, heat.mass),
+            ) ||
             throw(ArgumentError("annular ion feedback requires its sole matching ion population"))
     end
     return _tah_ion_rf_bind_context(mesh, heat, units, problem)
@@ -99,11 +156,14 @@ function _tah_ion_rf_bind_context(mesh, heat, units, problem)
         isequal(_tah_feedback_launch(; _tah_rf_launch_inputs(ray.launch)...), ray.launch) ||
         throw(ArgumentError("annular ion feedback normalization or launch context changed"))
     _tah_rf_surface_inputs((
-        flux_surfaces = ray.labels, blend_span = ray.span, poloidal_samples = ray.poloidal_samples,
+        flux_surfaces = ray.labels,
+        blend_span = ray.span,
+        poloidal_samples = ray.poloidal_samples,
     ))
     _tah_rf_check_projection(mesh, heat.projection)
     projection = [
-        _tah_rf_surface_projection(mesh, problem.eq, s, ray.poloidal_samples, ray.di) for s in ray.labels
+        _tah_rf_surface_projection(mesh, problem.eq, s, ray.poloidal_samples, ray.di) for
+        s in ray.labels
     ]
     projection == heat.projection ||
         throw(ArgumentError("annular ion feedback surface projections changed"))
@@ -112,8 +172,8 @@ end
 
 function _tah_ion_rf_thermal_pressure(moments, mass)
     number, jx, jy, jz, second = moments
-    pressure = iszero(number) ? zero(_CompositeQ) :
-               mass * (second - (jx^2 + jy^2 + jz^2) / number) / 3
+    pressure =
+        iszero(number) ? zero(_CompositeQ) : mass * (second - (jx^2 + jy^2 + jz^2) / number) / 3
     number >= 0 && pressure >= 0 ||
         throw(ArgumentError("annular ion feedback has a negative number or thermal moment"))
     return pressure
@@ -132,7 +192,13 @@ function _tah_ion_rf_deposit_thermal_moments!(moments, st, population)
     end
     if st.material === nothing
         _foreach_exact_particle_contribution(
-            accumulate, population, (population.weight,), st.mesh, CIC(), Val(:fold_x), marker_data,
+            accumulate,
+            population,
+            (population.weight,),
+            st.mesh,
+            CIC(),
+            Val(:fold_x),
+            marker_data,
         )
     else
         for p in eachindex(population.weight)
@@ -178,8 +244,9 @@ end
 function _tah_ion_rf_check_samples(heat, moments::Vector{NTuple{3,_CompositeQ}})
     length(moments) == length(heat.ray.labels) &&
         all(i -> isassigned(moments, i), eachindex(moments)) &&
-        all(sample -> all(q -> _sce_q_finite(q) && q > 0, sample), moments) ||
-        throw(ArgumentError("annular ion feedback samples require positive number and thermal pressures"))
+        all(sample -> all(q -> _sce_q_finite(q) && q > 0, sample), moments) || throw(
+        ArgumentError("annular ion feedback samples require positive number and thermal pressures"),
+    )
     return nothing
 end
 
@@ -188,14 +255,23 @@ function _tah_ion_rf_si_samples(heat, moments::Vector{NTuple{3,_CompositeQ}})
     number_scale, temperature_scale = Q(heat.ray.units[1]), heat.ray.temperature
     return map(moments) do (number, ion_pressure, electron_pressure)
         (
-            _tah_round(Float64, number * number_scale, "ion feedback density"; preserve_nonzero = true),
             _tah_round(
-                Float64, ion_pressure / number * temperature_scale,
-                "ion feedback ion temperature"; preserve_nonzero = true,
+                Float64,
+                number * number_scale,
+                "ion feedback density";
+                preserve_nonzero = true,
             ),
             _tah_round(
-                Float64, electron_pressure / number * temperature_scale,
-                "ion feedback electron temperature"; preserve_nonzero = true,
+                Float64,
+                ion_pressure / number * temperature_scale,
+                "ion feedback ion temperature";
+                preserve_nonzero = true,
+            ),
+            _tah_round(
+                Float64,
+                electron_pressure / number * temperature_scale,
+                "ion feedback electron temperature";
+                preserve_nonzero = true,
             ),
         )
     end
@@ -207,7 +283,12 @@ function _tah_ion_rf_trace_feedback(mesh, heat, moments::Vector{NTuple{3,_Compos
     ray, k = heat.ray, heat.ray_species
     base = _tah_rf_ray_problem(ray.problem)
     samples = _tah_ion_rf_si_samples(heat, moments)
-    electron = _tah_rf_profile_correction(ray, base, ray.electron_species, [(n, te) for (n, _, te) in samples])
+    electron = _tah_rf_profile_correction(
+        ray,
+        base,
+        ray.electron_species,
+        [(n, te) for (n, _, te) in samples],
+    )
     ion = _tah_rf_profile_correction(ray, base, k, [(n, ti) for (n, ti, _) in samples])
     problem = Raycon._with_flux_profiles(base, electron, ion)
     trace = _tah_rf_run_trace(ray, problem)

@@ -1,35 +1,66 @@
 const _CST_SCHEMA = 1
-const _CST_KEYS =
-    (:integrator, :schema, :configuration, :runtime, :time, :step, :last_dt, :opening_time,
-     :populations, :previous, :state)
+const _CST_KEYS = (
+    :integrator,
+    :schema,
+    :configuration,
+    :runtime,
+    :time,
+    :step,
+    :last_dt,
+    :opening_time,
+    :populations,
+    :previous,
+    :state,
+)
 
-_cst_host_population(p) =
-    (ell = Array(p.ell), weight = Array(p.weight), id = Array(p.id), tag = Array(p.tag), q = p.q, m = p.m)
+_cst_host_population(p) = (
+    ell = Array(p.ell),
+    weight = Array(p.weight),
+    id = Array(p.id),
+    tag = Array(p.tag),
+    q = p.q,
+    m = p.m,
+)
 
 function _cst_host_motion(p, witnesses)
     common = (x = map(Array, p.x), velocity = map(Array, p.velocity), owner = Array(p.owner))
-    return witnesses ? merge(common, (kicked = map(Array, p.kicked), drifted = map(Array, p.drifted))) : common
+    return witnesses ?
+           merge(common, (kicked = map(Array, p.kicked), drifted = map(Array, p.drifted))) : common
 end
 
-_cst_host_fields(p) =
-    (charge = Array(p.charge), potential = Array(p.potential),
-     axis_gradient = Array(p.axis_gradient), residual = Array(p.residual))
+_cst_host_fields(p) = (
+    charge = Array(p.charge),
+    potential = Array(p.potential),
+    axis_gradient = Array(p.axis_gradient),
+    residual = Array(p.residual),
+)
 
 function _cst_host_phase(p, witnesses)
-    return (; motion = [_cst_host_motion(row, witnesses) for row in p.motion], _cst_host_fields(p)...)
+    return (;
+        motion = [_cst_host_motion(row, witnesses) for row in p.motion],
+        _cst_host_fields(p)...,
+    )
 end
 
 function _cst_snapshot(st)
     _ces_phase(true, st.time, st.step, st.last_dt, st.configuration.dt)
     version = Base.pkgversion(CUDA)
-    version isa VersionNumber || throw(ArgumentError("CUDA solid torus runtime version is unavailable"))
+    version isa VersionNumber ||
+        throw(ArgumentError("CUDA solid torus runtime version is unavailable"))
     return (
         integrator = :cuda_toroidal_solid_electrostatic,
         schema = _CST_SCHEMA,
         configuration = deepcopy(st.configuration),
-        runtime = (julia = string(VERSION), cuda = string(version), device_name = CUDA.name(st.device),
-                   device_capability = string(CUDA.capability(st.device))),
-        time = st.time, step = st.step, last_dt = st.last_dt, opening_time = st.opening_time,
+        runtime = (
+            julia = string(VERSION),
+            cuda = string(version),
+            device_name = CUDA.name(st.device),
+            device_capability = string(CUDA.capability(st.device)),
+        ),
+        time = st.time,
+        step = st.step,
+        last_dt = st.last_dt,
+        opening_time = st.opening_time,
         populations = map(_cst_host_population, st.populations),
         previous = _cst_host_phase(st.previous, false),
         state = _cst_host_phase(st.state, true),
@@ -45,7 +76,10 @@ function _cst_admit_phase(p, cfg, arrays, witnesses)
     p.motion isa Vector && length(p.motion) == length(cfg.counts) ||
         throw(ArgumentError("CUDA solid torus checkpoint motion population inventory differs"))
     for (row, n) in zip(p.motion, cfg.counts)
-        _ch_keys(row, witnesses ? (:x, :velocity, :owner, :kicked, :drifted) : (:x, :velocity, :owner))
+        _ch_keys(
+            row,
+            witnesses ? (:x, :velocity, :owner, :kicked, :drifted) : (:x, :velocity, :owner),
+        )
         row.x isa NTuple{3,Vector{Float64}} && row.velocity isa NTuple{2,Vector{Float64}} ||
             throw(ArgumentError("CUDA solid torus checkpoint chart or velocity dimension differs"))
         physical = (row.x..., row.velocity...)
@@ -57,14 +91,20 @@ function _cst_admit_phase(p, cfg, arrays, witnesses)
         foreach(a -> _ch_host_vector(a, Float64, n), physical)
         _ch_host_supported(physical)
         _ch_host_vector(row.owner, Int64, n)
-        all(x -> 0 <= x < 1, row.x[3]) &&
-            all(i -> 1 <= i <= length(cfg.triangles), row.owner) ||
-            throw(ArgumentError("CUDA solid torus checkpoint owner or chart turn is outside its range"))
+        all(x -> 0 <= x < 1, row.x[3]) && all(i -> 1 <= i <= length(cfg.triangles), row.owner) ||
+            throw(
+                ArgumentError(
+                    "CUDA solid torus checkpoint owner or chart turn is outside its range",
+                ),
+            )
         append!(arrays, (physical..., row.owner))
     end
     fields = (p.charge, p.potential, p.axis_gradient, p.residual)
-    foreach((a, n) -> _ch_host_vector(a, Float64, n), fields,
-            (length(cfg.points), length(cfg.points), 2, cfg.free))
+    foreach(
+        (a, n) -> _ch_host_vector(a, Float64, n),
+        fields,
+        (length(cfg.points), length(cfg.points), 2, cfg.free),
+    )
     _ch_host_supported((p.charge, p.potential, p.axis_gradient))
     all(r -> isfinite(r) && r >= 0, p.residual) ||
         throw(ArgumentError("CUDA solid torus checkpoint residual bound is invalid"))
@@ -96,7 +136,8 @@ function _cst_admit(s, st)
             throw(ArgumentError("CUDA solid torus checkpoint charge or mass differs"))
         foreach(a -> _ch_host_vector(a, Float64, n), (p.ell, p.weight))
         _ch_host_supported((p.ell, p.weight))
-        all(>=(0), p.weight) || throw(ArgumentError("CUDA solid torus checkpoint weights are negative"))
+        all(>=(0), p.weight) ||
+            throw(ArgumentError("CUDA solid torus checkpoint weights are negative"))
         _ch_host_vector(p.id, UInt64, n)
         _ch_host_vector(p.tag, UInt32, n)
         append!(arrays, (p.ell, p.weight, p.id, p.tag))
@@ -115,28 +156,37 @@ function _cst_replay(st, s)
     cfg = st.configuration
     previous = _cst_phase(length(cfg.points), cfg.free, st.counts)
     state = _cst_phase(length(cfg.points), cfg.free, st.counts)
-    populations = _cst_upload_seeds!(previous, [
-        (; x = row.x, velocity = row.velocity, p...) for (row, p) in zip(s.previous.motion, s.populations)
-    ])
+    populations = _cst_upload_seeds!(
+        previous,
+        [
+            (; x = row.x, velocity = row.velocity, p...) for
+            (row, p) in zip(s.previous.motion, s.populations)
+        ],
+    )
     _cst_field!(st, previous, populations)
-    isequal(_cst_host_phase(previous, false), s.previous) ||
-        throw(ArgumentError("CUDA solid torus checkpoint opening owner or Poisson state does not replay"))
+    isequal(_cst_host_phase(previous, false), s.previous) || throw(
+        ArgumentError("CUDA solid torus checkpoint opening owner or Poisson state does not replay"),
+    )
     if s.step == 0
         _cst_copy_phase!(state, previous)
     else
         _cst_prepare_step!(st, previous, state, populations)
     end
     CUDA.synchronize(st.stream)
-    isequal(_cst_host_phase(state, true), s.state) ||
-        throw(ArgumentError("CUDA solid torus checkpoint closing fields, particle phase or work do not replay"))
+    isequal(_cst_host_phase(state, true), s.state) || throw(
+        ArgumentError(
+            "CUDA solid torus checkpoint closing fields, particle phase or work do not replay",
+        ),
+    )
     return (; populations, previous, state, s.time, s.step, s.last_dt, s.opening_time)
 end
 
 function _cst_restore!(st, s)
-    publish = function(p)
+    publish = function (p)
         st.state, st.previous, st.candidate = p.state, p.previous, st.state
         st.populations = p.populations
-        st.time, st.step, st.last_dt, st.opening_time = p.time, p.step, p.last_dt, p.opening_time
+        st.time, st.step, st.last_dt, st.opening_time =
+            p.time, p.step, p.last_dt, p.opening_time
         return st
     end
     return _cst_operation(() -> _cst_replay(st, deepcopy(s)), st; publish)
@@ -166,7 +216,8 @@ _CH.load_checkpoint!(st::_ResidentCUDASTES, path::AbstractString) =
     _cst_restore!(st, Serialization.deserialize(path))
 
 function _CH.archive_run(
-    path::AbstractString, st::_ResidentCUDASTES;
+    path::AbstractString,
+    st::_ResidentCUDASTES;
     rng_seed::Integer = 0,
     normalization::AbstractString = "coherent electrostatic units; major/minor chart and specific angular momentum",
     boundary_desc::AbstractString = "axisymmetric solid torus with grounded P1 wall and contained particle flights",
