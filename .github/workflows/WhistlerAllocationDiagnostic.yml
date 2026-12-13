@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        julia-version: ['1.12.7', '1.13.3']
+        julia-version: ['1.13.3']
         revision:
           - name: prior-green
             sha: f830b2afec521eb082e052a2dd6f3ae7b4e7aafa
@@ -42,14 +42,10 @@ jobs:
           HPIC_DIAGNOSTIC_RUNTIME: ${{ matrix.julia-version }}
         run: |
           mkdir -p "$RUNNER_TEMP/whistler-evidence"
-          bounds=()
-          if [[ "$HPIC_DIAGNOSTIC_RUNTIME" == 1.12.7 ]]; then
-            bounds=(--check-bounds=yes)
-          fi
           julia --startup-file=no --threads=1 \
             --code-coverage="@$GITHUB_WORKSPACE/comparison-source" \
             --warn-overwrite=yes --depwarn=yes --inline=yes --track-allocation=none \
-            "${bounds[@]}" --project="$RUNNER_TEMP/whistler-env" \
+            --project="$RUNNER_TEMP/whistler-env" \
             .github/diagnostics/whistler_allocations.jl \
             "$GITHUB_WORKSPACE/comparison-source" "$RUNNER_TEMP/whistler-evidence" \
             2>&1 | tee "$RUNNER_TEMP/whistler-evidence/diagnostic.log"

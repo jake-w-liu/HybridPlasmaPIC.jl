@@ -29,11 +29,16 @@ function _pyee_stepper_geometry(g::NonuniformYeeGrid{T}, shape) where {T}
     return nothing
 end
 
-function _pyee_nonuniform_configuration(g::NonuniformYeeGrid{T}, tiles) where {T}
-    U = _pyee_background_word(T)
+_pyee_tile_count(::Nothing) = 1
+_pyee_tile_count(tiles::Vector{_PyeeNonuniformTile}) = length(tiles)
+
+_pyee_node_word(x::Float32) = reinterpret(UInt32, x)
+_pyee_node_word(x::Float64) = reinterpret(UInt64, x)
+
+function _pyee_nonuniform_configuration(g::NonuniformYeeGrid, tiles)
     buffer = IOBuffer()
     for x in g._nodes
-        write(buffer, Base.htol(reinterpret(U, x)))
+        write(buffer, Base.htol(_pyee_node_word(x)))
     end
     return (
         geometry = :nonuniform_closed_pec_metric_v1,
@@ -59,6 +64,7 @@ _pyee_nonuniform_arrays(::YeeGrid, work) = ()
 _pyee_nonuniform_tile_arrays(tile) = (tile.charge, tile.current..., tile.rounding)
 
 function _pyee_nonuniform_arrays(g::NonuniformYeeGrid, work)
+    work === nothing && throw(ArgumentError("nonuniform Yee requires private orbit tiles"))
     return (
         g._nodes,
         g._x,

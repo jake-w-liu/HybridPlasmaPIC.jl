@@ -387,16 +387,15 @@ function _aep_validate_thermal_openings(
     finite = _aep_finite_thermal(inflow)
     scheduled_counts = zeros(BigInt, length(species))
     scheduled_charge = zeros(_CompositeQ, length(species))
-    face_counts = finite ? zeros(BigInt, 2, 3) : nothing
-    face_charge = finite ? zeros(_CompositeQ, 2, 3) : nothing
+    faces = finite ? (counts = zeros(BigInt, 2, 3), charge = zeros(_CompositeQ, 2, 3)) : nothing
     for (source, phase) in zip(inflow.sources, schedule)
         s = source.population
         charge = phase.count * _exact_rational(source.weight) * _exact_rational(species[s].q)
         scheduled_counts[s] += phase.count
         scheduled_charge[s] += charge
-        if finite
-            face_counts[source.side, source.axis] += phase.count
-            face_charge[source.side, source.axis] += charge
+        if faces !== nothing
+            faces.counts[source.side, source.axis] += phase.count
+            faces.charge[source.side, source.axis] += charge
         end
     end
     for (s, ps) in enumerate(species)
@@ -415,8 +414,8 @@ function _aep_validate_thermal_openings(
             )
         end
     end
-    if finite
-        for (amount, count, charge) in zip(state.faces, face_counts, face_charge)
+    if faces !== nothing
+        for (amount, count, charge) in zip(state.faces, faces.counts, faces.charge)
             amount.charge == charge &&
                 (!iszero(count) || (all(iszero, amount.momentum) && iszero(amount.energy))) ||
                 throw(

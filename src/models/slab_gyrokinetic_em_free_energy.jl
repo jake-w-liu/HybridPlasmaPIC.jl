@@ -53,7 +53,7 @@ end
 
 # Evaluate Gaussian interval probabilities in complementary tails. Near the
 # centre use erf differences directly, retaining narrow bins next to zero.
-function _sg_free_normal_integral(x, root_two, complement)
+function _sg_free_normal_integral(x, root_two::BigFloat, complement)
     bits = precision(root_two)
     input = BigFloat(abs(x); precision = bits)
     argument = BigFloat(0; precision = bits)
@@ -356,6 +356,8 @@ function _sg_free_check_collisions(budget, receipt, half_work; parallel = false)
         return nothing
     end
     parallel && return _sg_free_check_parallel(budget, receipt)
+    receipt isa Union{_SlabCoupledRingParallelPairReport,_SlabCoupledRingChannelReport} &&
+        throw(ArgumentError("ring collisions require the parallel energy budget"))
     for (a, b) in ((before, opened), (closing, after))
         (a.parallel, a.polarization, a.electric, a.magnetic) ==
         (b.parallel, b.polarization, b.electric, b.magnetic) || throw(

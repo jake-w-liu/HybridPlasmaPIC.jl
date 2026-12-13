@@ -29,9 +29,9 @@ struct _AGKPlan{T,M,O}
     function _AGKPlan(
         mesh::CartesianAMRHierarchy{3,T},
         operator::O,
-        perpendicular,
-        perpendicular_index,
-        lengths,
+        perpendicular::Vector{Matrix{_AGKQ}},
+        perpendicular_index::Vector{Int},
+        lengths::_AGKPoint,
     ) where {T,O}
         return new{T,typeof(mesh),O}(mesh, operator, perpendicular, perpendicular_index, lengths)
     end

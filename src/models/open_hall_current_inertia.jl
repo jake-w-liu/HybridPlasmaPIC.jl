@@ -353,6 +353,12 @@ function _open_hall_inertia_zero_work(st)
 end
 
 _open_hall_inertia_add(::Nothing, ::Nothing) = nothing
+function _open_hall_inertia_add(
+    ::Union{Nothing,_OpenHallInertiaWork,_OpenHallOhmicWork},
+    ::Union{Nothing,_OpenHallInertiaWork,_OpenHallOhmicWork},
+)
+    throw(ArgumentError("open Hall inertia stages must share the same work policy"))
+end
 _open_hall_inertia_add(a::_OpenHallInertiaWork, b::_OpenHallInertiaWork) = (
     outward = map(+, a.outward, b.outward),
     equation_residual = max(a.equation_residual, b.equation_residual),
@@ -366,13 +372,19 @@ _open_hall_inertia_add(a::_OpenHallOhmicWork, b::_OpenHallOhmicWork) = (
 
 function _open_hall_inertia_quadrature(powers, coefficients)
     stages = map(power -> power.inertia, powers)
+    all(stage -> typeof(stage) === typeof(first(stages)), stages) ||
+        throw(ArgumentError("open Hall inertia quadrature requires matching stage work"))
     first(stages) === nothing && return nothing
     work = (
         outward = ntuple(side -> sum(i -> coefficients[i] * stages[i].outward[side], 1:4), Val(2)),
         equation_residual = maximum(stage -> stage.equation_residual, stages),
     )
     haskey(first(stages), :joule) || return work
-    joule = sum(i -> coefficients[i] * stages[i].joule, 1:4)
+    joule = sum(1:4) do i
+        stage = stages[i]
+        stage isa _OpenHallOhmicWork || throw(ArgumentError("missing open Hall Ohmic stage work"))
+        coefficients[i] * stage.joule
+    end
     return merge(work, (; joule))
 end
 

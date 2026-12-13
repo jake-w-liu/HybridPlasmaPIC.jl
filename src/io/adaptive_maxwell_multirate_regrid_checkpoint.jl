@@ -233,6 +233,8 @@ function _amr_maxwell_replay_sourced_regrids(
         )
         field, mesh, charge = candidate.field, next, candidate.charge
     end
+    candidate === nothing &&
+        throw(ArgumentError("adaptive Maxwell sourced replay requires a transfer"))
     return candidate
 end
 

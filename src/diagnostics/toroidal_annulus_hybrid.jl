@@ -202,7 +202,7 @@ function toroidal_annulus_diagnostics(
         end
         heat = st.rf_heating
         heat === nothing && return result
-        if _tah_rf_feedback(st)
+        if heat isa _AnnulusRFFeedback
             return merge(result, (rf_heating = deepcopy(_tah_rf_feedback_diagnostics(st)),))
         end
         outside = heat.electron_power - heat.annulus_power
@@ -310,6 +310,8 @@ function _tah_ion_rf_diagnostics(st)
     node_power, recent, cumulative = if history isa _TAHIonRFLivePhase
         (history.node_power, map(-, history.total, history.opening), history.total)
     else
+        heat isa _TAHIonRFHeating ||
+            throw(ArgumentError("annular feedback requires live ion history"))
         unabsorbed = heat.launch_power - heat.annulus_power - heat.outside_power
         power = (heat.annulus_power, heat.outside_power, unabsorbed)
         (heat.node_power, map(q -> increment * q, power), map(q -> exposure * q, power))
@@ -336,6 +338,7 @@ function _tah_ion_rf_diagnostics(st)
         ),
     )
     history isa _TAHIonRFLivePhase || return result
+    heat isa _TAHIonRFFeedback || throw(ArgumentError("live history requires ion feedback"))
     if history isa _TAHMultiIonRFFeedbackPhase
         last_other = history.total_other - history.opening_other
         return merge(

@@ -62,7 +62,13 @@ function _tah_ray_population_pairs(input::Tuple)
     return Tuple(sort!([Int(pair.first) => Int(pair.second) for pair in input]; by = first))
 end
 
-function _tah_multi_ion_rf_bind_populations(::Type{T}, heat, units, problem, species) where {T}
+function _tah_multi_ion_rf_bind_populations(
+    ::Type{T},
+    heat::_TAHIonRFFeedback,
+    units,
+    problem,
+    species,
+) where {T}
     return _tah_multi_ion_rf_bind_populations(
         T,
         heat.ray,

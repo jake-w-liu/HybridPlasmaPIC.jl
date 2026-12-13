@@ -81,6 +81,56 @@ mutable struct AdaptiveSlabGyrokineticPIC{T,C} <: AbstractIntegrator
     mesh_work::_AGKQ
     latest::Union{Nothing,_AGKWork}
     remesh::Union{Nothing,_AGKRemesh{T}}
+
+    function AdaptiveSlabGyrokineticPIC(
+        configuration::C,
+        owners::Vector{GyrocentreSet{T}},
+        fixed::Vector{_AGKSpecies{T}},
+        bindings::Vector{Tuple},
+        quadrature::Vector{NTuple{2,_AGKQ}},
+        trial::Vector{_SlabGyroStage{T}},
+        rates::NTuple{4,Vector{_SlabGyroStage{T}}},
+        busy::Threads.Atomic{Bool},
+        origin::Tuple,
+        plan::_AGKPlan{T},
+        phase::Vector{_SlabGyroStage{T}},
+        previous::Vector{_SlabGyroStage{T}},
+        candidate::Vector{_SlabGyroStage{T}},
+        field::_AGKField{T},
+        kinetic::_AGKKinetic,
+        time::T,
+        step::Int,
+        initial_energy::_AGKQ,
+        evolution_work::_AGKQ,
+        mesh_work::_AGKQ,
+        latest::Union{Nothing,_AGKWork},
+        remesh::Union{Nothing,_AGKRemesh{T}},
+    ) where {T,C}
+        return new{T,C}(
+            configuration,
+            owners,
+            fixed,
+            bindings,
+            quadrature,
+            trial,
+            rates,
+            busy,
+            origin,
+            plan,
+            phase,
+            previous,
+            candidate,
+            field,
+            kinetic,
+            time,
+            step,
+            initial_energy,
+            evolution_work,
+            mesh_work,
+            latest,
+            remesh,
+        )
+    end
 end
 
 function _agk_mesh(mesh, nbase, lengths)

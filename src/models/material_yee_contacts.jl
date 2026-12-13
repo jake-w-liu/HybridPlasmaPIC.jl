@@ -137,25 +137,28 @@ function _my_flight!(cfg, step, pop, ps, i, fields, current, surface, events)
     contacts, budget = 0, cfg.max_segments
     while elapsed < Q(cfg.dt)
         incoming = map(Q, v)
-        extended = ntuple(d -> d <= D ? point[d] : z, 3)
+        start = point
+        extended = ntuple(d -> d <= D ? start[d] : z, 3)
         duration, tied =
             _aep_next_contact(extended, incoming, lengths, cfg.periodic, Q(cfg.dt) - elapsed)
         sides = ntuple(d -> tied[d], D)
-        endpoint = ntuple(d -> point[d] + duration * incoming[d], D)
+        contact = ntuple(d -> start[d] + duration * incoming[d], D)
         hit = any(!iszero, sides)
-        if !hit || duration == Q(cfg.dt) - elapsed
+        endpoint = if !hit || duration == Q(cfg.dt) - elapsed
             # Materialize once, only at the end of the entire flight. A
             # rounded interior position must never manufacture a new impact.
-            endpoint = ntuple(D) do d
-                a = endpoint[d]
+            ntuple(D) do d
+                a = contact[d]
                 x = Q(_from_exact(T, a))
                 0 < a < lengths[d] &&
                     !(0 < x < lengths[d]) &&
                     throw(ArgumentError("material Yee endpoint rounds onto a plate"))
                 x
             end
+        else
+            contact
         end
-        budget = _my_leg!(current, cfg, point, endpoint, duration, v, charge, budget)
+        budget = _my_leg!(current, cfg, start, endpoint, duration, v, charge, budget)
         elapsed += duration
         point = endpoint
         hit || break
@@ -180,7 +183,7 @@ function _my_flight!(cfg, step, pop, ps, i, fields, current, surface, events)
             )
             return false
         end
-        padded = ntuple(d -> d <= D ? point[d] : z, 3)
+        padded = ntuple(d -> d <= D ? endpoint[d] : z, 3)
         touching = _aep_touching_pec_faces(padded, lengths, cfg.periodic)
         v = _my_return(cfg, ps, i, step, pop, contacts, sides, touching, incoming)
         _my_event!(

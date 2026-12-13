@@ -191,8 +191,11 @@ function _tse_advance_absorbing(
                 )
                 weight = Q(st._weights[population][slot])
                 _tsm_deposit_marker!(transport, st.mesh, hit.meridian, q * weight)
-                thermal === nothing ||
-                    (collection_rounding += mass * weight * wall.collection_rounding)
+                if thermal !== nothing
+                    haskey(wall, :collection_rounding) ||
+                        throw(ArgumentError("mixed collector lacks collection rounding"))
+                    collection_rounding += mass * weight * wall.collection_rounding
+                end
             end
         end
         for array in
@@ -351,6 +354,8 @@ function _tse_check_absorption_transition(st, phase, opening, angular, state, re
     slots = state.slots
     opening_slots = state.opening_slots
     opening_ell = state.opening_ell
+    opening_slots !== nothing && opening_ell !== nothing ||
+        throw(ArgumentError("solid toroidal collector replay needs the opening population"))
     _tse_validate_absorption_slots(st, opening_slots)
     _tse_angular_storage(st, opening_ell, opening_slots)
     report isa _tse_report_type(st) &&
@@ -359,18 +364,19 @@ function _tse_check_absorption_transition(st, phase, opening, angular, state, re
         throw(ArgumentError("solid toroidal latest absorption receipt lacks its contact phase"))
 
     mixed = report isa _TSEThermoCollectorStepReport
-    thermal_counts = mixed ? zeros(Int, length(st._walls)) : nothing
-    thermal_torque = mixed ? zeros(_CompositeQ, length(st._walls)) : nothing
+    thermal = if mixed
+        (counts = zeros(Int, length(st._walls)), torque = zeros(_CompositeQ, length(st._walls)))
+    end
     event = sample = 1
     for (population, old_slots) in enumerate(opening_slots)
         next = 1
         for (i, slot) in enumerate(old_slots)
             ell = opening_ell[population][i]
             ordinal, elapsed = 0, zero(_CompositeQ)
-            if mixed
+            if thermal !== nothing
                 ell, sample, ordinal, elapsed = _tse_mixed_thermal_lineage!(
-                    thermal_counts,
-                    thermal_torque,
+                    thermal.counts,
+                    thermal.torque,
                     st,
                     report,
                     state.seed_provenance[population],
@@ -429,12 +435,12 @@ function _tse_check_absorption_transition(st, phase, opening, angular, state, re
     end
     event == length(report.absorbed) + 1 ||
         throw(ArgumentError("solid toroidal absorption has unassigned collector contacts"))
-    if mixed
+    if thermal !== nothing
         sample == length(report.thermal_contacts) + 1 && all(
             i ->
-                thermal_counts[i] == report.restitution[i].contacts &&
-                    thermal_torque[i] == report.restitution[i].angular_impulse,
-            eachindex(thermal_counts),
+                thermal.counts[i] == report.restitution[i].contacts &&
+                    thermal.torque[i] == report.restitution[i].angular_impulse,
+            eachindex(thermal.counts),
         ) || throw(
             ArgumentError("solid toroidal thermal contact lineage differs from its facet receipts"),
         )

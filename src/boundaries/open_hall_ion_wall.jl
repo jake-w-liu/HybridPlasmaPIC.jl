@@ -224,10 +224,17 @@ function _open_hall_ion_wall_add(a::_OpenHallPartialIonWall, b::_OpenHallPartial
         a.depletions + sign * b.depletions,
     )
 end
-_open_hall_ion_wall_add(
-    a::Vector{R},
-    b::Vector{R},
-) where {R<:Union{_OpenHallIonWall,_OpenHallPartialIonWall}} = map(_open_hall_ion_wall_add, a, b)
+function _open_hall_ion_wall_add(a::Vector{_OpenHallIonWall}, b::Vector{_OpenHallIonWall})
+    axes(a) == axes(b) || throw(DimensionMismatch("open Hall ion wall layouts differ"))
+    return map(_open_hall_ion_wall_add, a, b)
+end
+function _open_hall_ion_wall_add(
+    a::Vector{_OpenHallPartialIonWall},
+    b::Vector{_OpenHallPartialIonWall},
+)
+    axes(a) == axes(b) || throw(DimensionMismatch("open Hall partial ion wall layouts differ"))
+    return map(_open_hall_ion_wall_add, a, b)
+end
 
 _open_hall_note_ion_wall!(::Nothing, species, momentum, path) = nothing
 function _open_hall_note_ion_wall!(ledger, species, momentum, path)

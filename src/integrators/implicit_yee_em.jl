@@ -152,6 +152,13 @@ const _PyeePECSpecularLedger = @NamedTuple{
 struct _PyeePECReflectionInterval{T}
     opening::_PyeePECInterval{T}
     wall::_PyeePECSpecularLedger
+
+    function _PyeePECReflectionInterval(
+        opening::_PyeePECInterval{T},
+        wall::_PyeePECSpecularLedger,
+    ) where {T}
+        return new{T}(opening, wall)
+    end
 end
 
 const _PyeePECPhase{T} = Union{_PyeePECInterval{T},_PyeePECReflectionInterval{T}}
@@ -163,6 +170,16 @@ mutable struct _PyeePECSpecularWork
     const contacts::Vector{_PyeePECSpecularContact}
     const lorentz_impulse::Vector{_PyeeRational}
     ledger::Union{Nothing,_PyeePECSpecularLedger}
+
+    function _PyeePECSpecularWork(
+        max_contacts::Int,
+        paths::Vector{_PyeePECReflectionPath},
+        contacts::Vector{_PyeePECSpecularContact},
+        lorentz_impulse::Vector{_PyeeRational},
+        ledger::Union{Nothing,_PyeePECSpecularLedger},
+    )
+        return new(max_contacts, paths, contacts, lorentz_impulse, ledger)
+    end
 end
 
 struct _PyeeKnotStream
@@ -268,6 +285,89 @@ mutable struct _CompatibleYeeWork{T,D}
     const orbits::Union{Nothing,_PyeeOrbitWork,_PyeeTensorOrbitWork{D}}
     const specular::Union{Nothing,_PyeePECSpecularWork}
     const nonuniform::Union{Nothing,Vector{_PyeeNonuniformTile}}
+
+    function _CompatibleYeeWork(
+        g,
+        ::Val{D},
+        ::Type{T},
+        shape,
+        species,
+        controls,
+        mode,
+        maxwell::Bool,
+        orbit_schedule,
+        max_wall_contacts,
+        orbit_tiles,
+    ) where {D,T}
+        total = foldl((n, ps) -> Base.checked_add(n, nparticles(ps)), species; init = 0)
+        slots = _pyee_orbit_slots(species, orbit_schedule, total)
+        dimension = _pyee_dimension(g, slots)
+        qvec(k) = zeros(Rational{BigInt}, k)
+        qgrid() = zeros(Rational{BigInt}, _pyee_charge_shape(g))
+        qfield(electric) = ntuple(c -> zeros(Rational{BigInt}, _yee_shape(g, electric, c)), 3)
+        qparticle() = ntuple(_ -> qvec(slots), 3)
+        vector() = zeros(T, dimension)
+        relativity =
+            _pyee_is_relativistic(mode) ?
+            _CompatibleYeeRelativisticWork(
+                Vector{NTuple{2,Rational{BigInt}}}(undef, slots),
+                Vector{NTuple{2,Rational{BigInt}}}(undef, slots),
+            ) : nothing
+        return new{T,D}(
+            YeeFields(g),
+            YeeFields(g),
+            ntuple(c -> zeros(T, _yee_shape(g, true, c)), 3),
+            qgrid(),
+            qgrid(),
+            _ElectrostaticHostParticle{D,T}[],
+            _ElectrostaticHostParticle{D,T}[],
+            qfield(true),
+            qfield(false),
+            qfield(true),
+            qparticle(),
+            qparticle(),
+            qparticle(),
+            qparticle(),
+            qfield(true),
+            qfield(false),
+            ntuple(_ -> qvec(slots), D),
+            ntuple(_ -> qvec(slots), D),
+            qgrid(),
+            qvec(length(species)),
+            vector(),
+            vector(),
+            vector(),
+            vector(),
+            vector(),
+            vector(),
+            vector(),
+            vector(),
+            vector(),
+            _implicit_hybrid_solver(T, dimension, controls.memory; right_preconditioned = maxwell),
+            zero(T),
+            zero(Rational{BigInt}),
+            one(T),
+            one(T),
+            one(T),
+            one(Rational{BigInt}),
+            ntuple(_ -> zero(Rational{BigInt}), 3),
+            zero(T),
+            zero(T),
+            zero(T),
+            zero(T),
+            zero(T),
+            0,
+            0,
+            0,
+            0,
+            relativity,
+            D == 1 ? nothing : _pyee_tensor_work(g, shape),
+            maxwell ? _pyee_maxwell_work(g) : nothing,
+            orbit_schedule === nothing ? nothing : _pyee_make_orbit_work(g, total, slots),
+            _pyee_make_specular_work(max_wall_contacts, total),
+            _pyee_nonuniform_work(g, orbit_tiles),
+        )
+    end
 end
 mutable struct ImplicitYeeEMPICStepper{T,S,K,M,D,B,G}
     const g::G
@@ -508,7 +608,7 @@ _pyee_configuration(st::ImplicitYeeEMPICStepper) = _pyee_configuration(
     st.work.maxwell !== nothing,
     st.orbit_schedule,
     _pyee_wall_budget(st.work.specular),
-    st.work.nonuniform === nothing ? 1 : length(st.work.nonuniform),
+    _pyee_tile_count(st.work.nonuniform),
 )
 _pyee_magnetic_components(::YeeGrid{1}) = 2:3
 _pyee_magnetic_components(::NonuniformYeeGrid) = 2:3
@@ -525,88 +625,6 @@ _pyee_dimension(g, particles) = Base.checked_add(
         ),
     ),
 )
-function _pyee_work(
-    g,
-    ::Val{D},
-    ::Type{T},
-    shape,
-    species,
-    controls,
-    mode,
-    maxwell::Bool,
-    orbit_schedule,
-    max_wall_contacts,
-    orbit_tiles,
-) where {D,T}
-    total = foldl((n, ps) -> Base.checked_add(n, nparticles(ps)), species; init = 0)
-    slots = _pyee_orbit_slots(species, orbit_schedule, total)
-    dimension = _pyee_dimension(g, slots)
-    qvec(k) = zeros(Rational{BigInt}, k)
-    qgrid() = zeros(Rational{BigInt}, _pyee_charge_shape(g))
-    qfield(electric) = ntuple(c -> zeros(Rational{BigInt}, _yee_shape(g, electric, c)), 3)
-    qparticle() = ntuple(_ -> qvec(slots), 3)
-    vector() = zeros(T, dimension)
-    relativity =
-        _pyee_is_relativistic(mode) ?
-        _CompatibleYeeRelativisticWork(
-            Vector{NTuple{2,Rational{BigInt}}}(undef, slots),
-            Vector{NTuple{2,Rational{BigInt}}}(undef, slots),
-        ) : nothing
-    return _CompatibleYeeWork(
-        YeeFields(g),
-        YeeFields(g),
-        ntuple(c -> zeros(T, _yee_shape(g, true, c)), 3),
-        qgrid(),
-        qgrid(),
-        _ElectrostaticHostParticle{D,T}[],
-        _ElectrostaticHostParticle{D,T}[],
-        qfield(true),
-        qfield(false),
-        qfield(true),
-        qparticle(),
-        qparticle(),
-        qparticle(),
-        qparticle(),
-        qfield(true),
-        qfield(false),
-        ntuple(_ -> qvec(slots), D),
-        ntuple(_ -> qvec(slots), D),
-        qgrid(),
-        qvec(length(species)),
-        vector(),
-        vector(),
-        vector(),
-        vector(),
-        vector(),
-        vector(),
-        vector(),
-        vector(),
-        vector(),
-        _implicit_hybrid_solver(T, dimension, controls.memory; right_preconditioned = maxwell),
-        zero(T),
-        zero(Rational{BigInt}),
-        one(T),
-        one(T),
-        one(T),
-        one(Rational{BigInt}),
-        ntuple(_ -> zero(Rational{BigInt}), 3),
-        zero(T),
-        zero(T),
-        zero(T),
-        zero(T),
-        zero(T),
-        0,
-        0,
-        0,
-        0,
-        relativity,
-        D == 1 ? nothing : _pyee_tensor_work(g, shape),
-        maxwell ? _pyee_maxwell_work(g) : nothing,
-        orbit_schedule === nothing ? nothing : _pyee_make_orbit_work(g, total, slots),
-        _pyee_make_specular_work(max_wall_contacts, total),
-        _pyee_nonuniform_work(g, orbit_tiles),
-    )
-end
 function _pyee_reserve!(st::ImplicitYeeEMPICStepper{T}, species) where {T}
     w = st.work
     _pic_prepare_species_stages!(w.old_species, species)
@@ -902,6 +920,8 @@ function _pyee_boundary(st)
     if _pyee_pec(st.g)
         _pyee_validate_pec_phase(st, orbit, st.owners, st.time[], st.step[], st.last_dt[])
     elseif orbit !== nothing
+        orbit isa Union{_PyeeOrbitPhase,_PyeeTensorOrbitPhase} ||
+            throw(ArgumentError("periodic Yee requires a periodic orbit phase"))
         _pyee_validate_orbit_positions(st, st.owners, orbit.positions)
     end
     _pyee_current_values(st.J, st.g)
@@ -1169,14 +1189,18 @@ function _pyee_residual!(out::Vector{T}, st::ImplicitYeeEMPICStepper{T}, z::Vect
         _pyee_couple_orbits!(st)
     elseif orbit isa _PyeeTensorOrbitWork
         _pyee_couple_tensor_orbits!(st, orbit)
-    elseif w.specular !== nothing
-        _pyee_couple_specular!(w, g, st.shape)
     elseif g isa NonuniformYeeGrid
+        w.specular === nothing ||
+            throw(ArgumentError("nonuniform Yee does not support specular orbits"))
         _pyee_couple_nonuniform!(st, g)
-    elseif _pyee_pec(g)
-        _pyee_couple_pec!(w, g, st.shape)
     elseif g isa YeeGrid{1}
-        _pyee_couple!(w, w.old_species, g, st.shape, st.max_orbit_segments)
+        if w.specular !== nothing
+            _pyee_couple_specular!(w, g, st.shape)
+        elseif _pyee_pec(g)
+            _pyee_couple_pec!(w, g, st.shape)
+        else
+            _pyee_couple!(w, w.old_species, g, st.shape, st.max_orbit_segments)
+        end
     else
         _pyee_couple_tensor!(w, w.old_species, g, st.max_orbit_segments)
     end
@@ -1582,7 +1606,7 @@ function _pyee_construct(
         background,
         limit,
         schedule,
-        _pyee_work(
+        _CompatibleYeeWork(
             g,
             Val(D),
             T,

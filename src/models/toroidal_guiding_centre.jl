@@ -13,6 +13,14 @@ struct _TGCOpening{T}
     coordinates::Vector{NTuple{3,Vector{T}}}
     histories::Vector{Vector{_TGCBounces}}
     elapsed::_TGCQ
+
+    function _TGCOpening(
+        coordinates::Vector{NTuple{3,Vector{T}}},
+        histories::Vector{Vector{_TGCBounces}},
+        elapsed::_TGCQ,
+    ) where {T}
+        return new{T}(coordinates, histories, elapsed)
+    end
 end
 
 """
@@ -46,6 +54,38 @@ mutable struct ToroidalGuidingCentre{T,C} <: AbstractIntegrator
     last_dt::T
     step::Int
     const _busy::Threads.Atomic{Bool}
+
+    function ToroidalGuidingCentre(
+        configuration::C,
+        populations::Vector{GyrocentreSet{T}},
+        momentum::Vector{Vector{_TGCQ}},
+        initial_energy::Vector{Vector{_TGCQ}},
+        histories::Vector{Vector{_TGCBounces}},
+        events::Vector{_TGCEvent},
+        report::_TGCReport,
+        opening::Union{Nothing,_TGCOpening{T}},
+        elapsed::_TGCQ,
+        time::T,
+        last_dt::T,
+        step::Int,
+        _busy::Threads.Atomic{Bool},
+    ) where {T,C}
+        return new{T,C}(
+            configuration,
+            populations,
+            momentum,
+            initial_energy,
+            histories,
+            events,
+            report,
+            opening,
+            elapsed,
+            time,
+            last_dt,
+            step,
+            _busy,
+        )
+    end
 end
 
 function _tgc_inside(cfg, x, z)
@@ -321,7 +361,7 @@ function _tgc_advance(
     populations::Vector{GyrocentreSet{T}},
     momentum,
     initial,
-    histories,
+    histories::Vector{Vector{_TGCBounces}},
     start,
     h,
 ) where {T}

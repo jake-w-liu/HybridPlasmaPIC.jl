@@ -19,6 +19,8 @@ end
 
 function _tse_check_thermo_collector_heat(st, report, rounding, contacts, transfers)
     _tse_check_thermo_collector_facets(st, transfers)
+    transfers isa Vector{_TSETangentialFacet} ||
+        throw(ArgumentError("mixed collector lacks its thermal transfers"))
     thermal_count = _tse_thermal_count(transfers)
     thermal_count <= contacts ||
         throw(ArgumentError("solid toroidal thermal count exceeds total contacts"))
@@ -28,7 +30,9 @@ function _tse_check_thermo_collector_heat(st, report, rounding, contacts, transf
     )
     report === nothing && return nothing
 
-    latest = report::_TSEThermoCollectorStepReport
+    report isa _TSEThermoCollectorStepReport ||
+        throw(ArgumentError("solid toroidal mixed collector report differs from wall policy"))
+    latest = report
     _tse_check_thermo_collector_facets(st, latest.restitution)
     last_rounding, last_contacts = _tse_wall_totals(latest)
     thermal_latest = length(latest.thermal_contacts)

@@ -218,6 +218,8 @@ function _pyee_pec_diagnostics(st)
     source = st.charge_np1
     surfaces = _pyee_pec_surfaces(st.fields, source)
     interval = st.orbit_phase
+    interval === nothing || interval isa _PyeePECPhase ||
+        throw(ArgumentError("PEC diagnostics require a plate interval"))
     before =
         interval === nothing ? surfaces :
         _pyee_pec_surfaces(_pyee_pec_opening_interval(interval).fields, st.charge_n)
@@ -229,6 +231,8 @@ function _pyee_pec_diagnostics(st)
     )
     st.work.specular === nothing && return result
     z = zero(_PyeeRational)
+    interval === nothing || interval isa _PyeePECReflectionInterval ||
+        throw(ArgumentError("specular Yee diagnostics require a reflection interval"))
     wall = interval === nothing ? nothing : deepcopy(merge(interval.wall, (wall_work = (z, z),)))
     return merge(result, (specular_wall = wall,))
 end

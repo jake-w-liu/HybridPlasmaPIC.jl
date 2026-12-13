@@ -10,6 +10,18 @@ struct _MYCollisionReceipt{D,T}
     current::NTuple{3,Array{_CompositeQ,D}}
     work::_MYWork
     collisions::Vector{_MYCollisionTransfer}
+
+    function _MYCollisionReceipt(
+        opening::_MYFrame{D,T},
+        steps::Int,
+        dt::T,
+        events::Vector{_MYEvent{D}},
+        current::NTuple{3,Array{_CompositeQ,D}},
+        work::_MYWork,
+        collisions::Vector{_MYCollisionTransfer},
+    ) where {D,T}
+        return new{D,T}(opening, steps, dt, events, current, work, collisions)
+    end
 end
 
 function _my_collision_config(cfg, policy)
@@ -129,7 +141,8 @@ function _my_collide!(cfg, species, step, workspace)
     return nothing
 end
 
-_my_transfers(workspace) = workspace === nothing ? nothing : workspace.changes
+_my_transfers(::Nothing) = nothing
+_my_transfers(workspace::NamedTuple) = workspace.changes
 _my_transfers(r::_MYCollisionReceipt) = r.collisions
 _my_transfers(::_MYReceipt) = nothing
 _my_schema(cfg) = haskey(cfg, :collisions) ? 2 : 1

@@ -23,9 +23,9 @@ least one applicable G1–G10 gate from the handoff is missing.
 
 | Work across all 44 packages | Count | Share | Package IDs |
 | --- | ---: | ---: | --- |
-| Fully complete | 2 | 4.5% | P00, P01 |
+| Fully complete | 1 | 2.3% | P00 |
 | Scoped scientific checks passed, further qualification due | 3 | 6.8% | P02, P04, P29 |
-| Source or campaign tools in place, qualification next | 37 | 84.1% | P03, P05–P28, P30–P41 |
+| Source or campaign tools in place, qualification next | 38 | 86.4% | P01, P03, P05–P28, P30–P41 |
 | Further implementation needed | 0 | 0.0% | — |
 | Final audit and release | 2 | 4.5% | P42, P43 |
 
@@ -42,7 +42,7 @@ CI on the current revision or scientific acceptance.
 | ID | Package | State | Current scope | Still open | Guide |
 | --- | --- | --- | --- | --- | --- |
 | [P00](OPENCODE_IMPLEMENTATION_HANDOFF.md#p00) | Freeze and reconcile | complete | The November handoff artifacts, protected files and source tree hash were verified before work began. | — | [Handoff](OPENCODE_IMPLEMENTATION_HANDOFF.md) |
-| [P01](OPENCODE_IMPLEMENTATION_HANDOFF.md#p01) | CI and compiler regressions | complete | CI runs Julia 1.12 and latest stable, Aqua, concrete and whole-package JET (`test/test_jet.jl`: zero package-located reports, total capped at 86), formatting, MPI and CUDA host loads. | — | [CI](CI.md) |
+| [P01](OPENCODE_IMPLEMENTATION_HANDOFF.md#p01) | CI and compiler regressions | in progress | CI runs on Julia 1.13 or later in the 1.x series with Aqua, concrete and whole-package JET (`test/test_jet.jl`: zero package-located reports, total capped at 86), formatting, MPI and CUDA host loads. | Requalify all 28 jobs after [CI-014](DEEP_DEBUG_TRACKER.md#open-defects). | [CI](CI.md) |
 | [P02](OPENCODE_IMPLEMENTATION_HANDOFF.md#p02) | Serial collision resources | science accepted | `test_collisions.jl` and `test_collisional_physics.jl` cover BGK, Coulomb, MCC and ionization conservation, unequal weights, odd populations, extreme scales, determinism, rollback and aliasing. | Complete-call timing, allocation and peak memory (M013); extreme-occupancy production runs. | [Local Coulomb](LOCAL_COULOMB.md) |
 | [P03](OPENCODE_IMPLEMENTATION_HANDOFF.md#p03) | Rank/device collisions | source reviewed | Native-pencil ES and EM can use stable global-cell Coulomb streams with matching or changed-layout restart. Stock-RNG restore onto a changed layout requires `rng_redistribution = :sha256_destination_rank_reseed_v1`. The CIC, TSC or PCS pencil hybrid composes the seeded stream with every native closure, constant resistivity and antenna (native schema 10). Resident CUDA and Metal ES own same-species Coulomb pairs and triplets (5/6) and one matched cross-species channel with a common positive marker weight and unequal physical masses (7/8). Both backends support stochastic unequal positive marker weights in self and cross scattering (9–12). Optional occupancy reuse assigns disjoint chains to device threads with equal (15/16) or stochastic weights (19/20). | Rank and device statistics, additional cross channels, broader coupled solvers. | [Global stream](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md) |
 | [P04](OPENCODE_IMPLEMENTATION_HANDOFF.md#p04) | Bounded Yee families | science accepted | `test_bounded_maxwell.jl` checks dispersion, PEC/mixed cavity modes, second-order convergence, pulse reflection, divergence and Poynting energy. The longitudinal, EM, impact and absorbing Yee PIC tests check continuity, work, refinement, rollback and restart. | Resource acceptance (G9) of the exact-rational deposition; final audit. Broader scope sits in P05–P07. | [Bounded Maxwell](BOUNDED_MAXWELL_IMPLEMENTATION.md) |

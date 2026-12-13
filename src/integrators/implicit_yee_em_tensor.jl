@@ -106,7 +106,8 @@ function _pyee_orbit_charge!(
         marker += 1
         charge = Q(ps.q) * Q(ps.weight[p])
         iszero(charge) && continue
-        position = ntuple(d -> positions[d][marker], Val(D))
+        slot = marker
+        position = ntuple(d -> positions[d][slot], Val(D))
         _pyee_each_tensor_node(tensor, st.g, position) do i, coefficient
             out[i] += charge * coefficient
         end
@@ -302,9 +303,10 @@ function _pyee_couple_tensor!(
     h, volume = tensor.spacing, tensor.volume
     foreach(a -> fill!(a, zero(_PyeeRational)), (w.exact_current..., w.Ep..., w.Bp...))
     fill!(w.kinematic_bound, zero(_PyeeRational))
-    row = 0
+    cursor = 0
     for ps in species, p in eachindex(ps.weight)
-        row += 1
+        cursor += 1
+        row = cursor
         x = ntuple(d -> Q(ps.x[d][p]), Val(D))
         travel = ntuple(d -> w.lift[d][row] - x[d], Val(D))
         charge = Q(ps.q) * Q(ps.weight[p])
@@ -343,7 +345,8 @@ function _pyee_couple_tensor_orbits!(st, orbit::_PyeeTensorOrbitWork{D}) where {
                 if moving_charge
                     empty!(leg.rows)
                     endpoint = if k == count
-                        ntuple(d -> orbit.endpoint[d][particle_base+p], Val(D))
+                        marker = particle_base + p
+                        ntuple(d -> orbit.endpoint[d][marker], Val(D))
                     else
                         ntuple(d -> orbit.origins[d][row+n], Val(D))
                     end

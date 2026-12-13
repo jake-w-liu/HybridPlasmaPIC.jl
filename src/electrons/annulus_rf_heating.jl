@@ -301,7 +301,10 @@ end
 
 function _tah_rf_step_control(st, time, h, elapsed, opening)
     _tah_rf_feedback(st) || return (_tah_rf_step_gain(st, time, h, elapsed), nothing)
-    previous = st.rf_feedback.total
+    feedback = st.rf_feedback
+    feedback isa _TAHRFFeedbackPhase ||
+        throw(ArgumentError("annular RF feedback requires its accepted phase"))
+    previous = feedback.total
     exposure = _tah_rf_interval_exposure(st.rf_heating, time, h, elapsed, opening)
     if iszero(exposure)
         inactive = _TAHRFFeedbackPhase(

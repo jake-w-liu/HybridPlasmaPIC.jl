@@ -424,7 +424,15 @@ function _amr_maxwell_finish(
     _amv_pec(hodge, field_e, flux)
     closing_displacement = _amr_maxwell_displacement(field, field_e, partition)
     charge = _amr_maxwell_charge(field, closing_displacement - opening_displacement, partition)
-    expected = half_impulse === nothing ? nothing : source.charge - source.opening
+    expected = if half_impulse === nothing
+        nothing
+    else
+        source !== nothing &&
+            source.charge isa AbstractVector{_CompositeQ} &&
+            source.opening isa AbstractVector{_CompositeQ} ||
+            throw(ArgumentError("adaptive Maxwell current requires both nodal charges"))
+        source.charge - source.opening
+    end
     bulk_balanced = all(eachindex(charge)) do i
         !hodge.free_vertices[i] || charge[i] == (expected === nothing ? z : expected[i])
     end
@@ -491,7 +499,7 @@ function _amr_maxwell_initialize!(st::AdaptiveMaxwellMultirate{T}, e, b, charge)
     _amv_publish!(field, stored_e, stored_b, zero(T), 0, zero(T), z)
     st.initial_energy, st.splitting_work, st.rounding_work, st._latest = initial, z, z, nothing
     st._hierarchy_changes = nothing
-    if source !== nothing
+    if nodal !== nothing
         source.charge, source.impulse, source.last_work, source.total_work = nodal, nothing, z, z
     end
     return st

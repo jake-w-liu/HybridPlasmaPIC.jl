@@ -28,7 +28,10 @@ function _ace_checkpoint_boundary(st)
     st._neumann_transition === nothing || return :single
     return st._regrid_witness === nothing ? :static : :static_regrid
 end
-function _ace_checkpoint_kind(st, mode = _ace_checkpoint_boundary(st))
+function _ace_checkpoint_kind(
+    st::AdaptiveCompositeElectrostaticPIC,
+    mode = _ace_checkpoint_boundary(st),
+)
     st.electrode_program === nothing || return :programmed_electrode_adaptive_composite_es
     mode === :static_regrid && return :witnessed_regrid_adaptive_composite_es
     mode === :corner_profile_series && return :corner_profile_series_adaptive_composite_es

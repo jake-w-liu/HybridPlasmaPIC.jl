@@ -70,7 +70,12 @@ function _open_hall_complete_fields!(st::OpenHallHybrid, f::HybridFields; ion_fo
     pressure = st.thermal === nothing ? nothing : f.pe
     planar_pressure = _open_hall_planar_donor(st) !== nothing
     donor = _open_hall_multidim_donor(st)
-    donor_gradient = donor === nothing ? nothing : _open_hall_donor_gradient(donor.graph, pressure)
+    donor_gradient = if donor === nothing
+        nothing
+    else
+        pressure === nothing && throw(ArgumentError("open Hall donor transport requires pressure"))
+        _open_hall_donor_gradient(donor.graph, pressure)
+    end
     risk = _mixed_hall_electric!(
         f.B,
         f.n,

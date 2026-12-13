@@ -25,6 +25,16 @@ struct _TSHOperators
     electric_mass::_TSHRows
     poloidal_mass::_TSHRows
     mass_scale::_CompositeQ
+
+    function _TSHOperators(
+        elements::Vector{_TSHElement},
+        edges::Vector{NTuple{2,Int}},
+        electric_mass::_TSHRows,
+        poloidal_mass::_TSHRows,
+        mass_scale::_CompositeQ,
+    )
+        return new(elements, edges, electric_mass, poloidal_mass, mass_scale)
+    end
 end
 
 struct _TSHMassOperator{T}
@@ -267,7 +277,7 @@ function _tsh_mass_solve(st, rhs, atol, name)
     norm = maximum(abs, rhs)
     tolerance = atol + cfg.rtol * norm
     n = length(rhs)
-    values = zeros(T, n)
+    values = fill(zero(T), n)
     if norm > tolerance
         magnitude = norm / A.scale
         power = ndigits(numerator(magnitude); base = 2) - ndigits(denominator(magnitude); base = 2)
@@ -610,8 +620,8 @@ function ToroidalSolidHall(
     z, work = zero(_CompositeQ), _tsh_zero_work(drive)
     state = _TSHState(
         b,
-        zeros(T, n),
-        zeros(T, n),
+        fill(zero(T), n),
+        fill(zero(T), n),
         z,
         z,
         z,

@@ -381,6 +381,8 @@ function _tse_record_restitution!(wall, face, exchange)
             represented_heat = mass * exchange.actual,
         )
     else
+        haskey(exchange, :angular_impulse) ||
+            throw(ArgumentError("solid toroidal tangential exchange lacks angular impulse"))
         (
             contacts = 1,
             impulse = impulse,
@@ -452,6 +454,8 @@ function _tse_check_restitution_history(st, report, rounding, contacts, transfer
     end
     _tse_check_restitution_facets(st, transfers, rounding, contacts)
     report === nothing && return nothing
+    report isa _TSERestitutionStepReport && transfers isa Vector{_TSERestitutionFacet} ||
+        throw(ArgumentError("solid toroidal normal restitution history differs"))
     last_rounding, last_contacts = _tse_wall_totals(report)
     _tse_check_restitution_facets(st, report.restitution, last_rounding, last_contacts)
     report.base.wall_work == -_tse_wall_heat(report.restitution) ||
@@ -501,9 +505,13 @@ end
 
 function _tse_check_tangential_history(st, report, rounding, contacts, transfers)
     _tse_check_tangential_facets(st, transfers, rounding, contacts)
-    total_facets = transfers::Vector{_TSETangentialFacet}
+    transfers isa Vector{_TSETangentialFacet} ||
+        throw(ArgumentError("solid toroidal wall requires tangential facet receipts"))
+    total_facets = transfers
     report === nothing && return nothing
-    latest = report::_TSETangentialStepReport
+    report isa _TSETangentialStepReport ||
+        throw(ArgumentError("solid toroidal tangential report differs from wall policy"))
+    latest = report
     last_rounding, last_contacts = _tse_wall_totals(latest)
     _tse_check_tangential_facets(st, latest.restitution, last_rounding, last_contacts)
     latest.base.wall_work == -_tse_wall_heat(latest.restitution) ||
@@ -587,13 +595,17 @@ function _tse_check_thermal_history(
 ) where {T}
     _tse_check_thermal_facets(st, transfers, rounding, contacts)
     report === nothing && return nothing
-    latest = report::_TSEThermalStepReport{T}
+    report isa _TSEThermalStepReport{T} ||
+        throw(ArgumentError("solid toroidal thermal report differs from wall policy"))
+    latest = report
     last_rounding, last_contacts = _tse_wall_totals(latest)
     _tse_check_thermal_facets(st, latest.restitution, last_rounding, last_contacts)
     _tse_check_thermal_contacts(st, latest)
     latest.base.wall_work == -_tse_wall_heat(latest.restitution) ||
         throw(ArgumentError("solid toroidal thermal wall work differs from ideal heat"))
-    total_facets = transfers::Vector{_TSETangentialFacet}
+    transfers isa Vector{_TSETangentialFacet} ||
+        throw(ArgumentError("solid toroidal wall requires tangential facet receipts"))
+    total_facets = transfers
     for (current, total, wall) in zip(latest.restitution, total_facets, st._walls)
         current.contacts <= total.contacts ||
             throw(ArgumentError("solid toroidal latest thermal facet count exceeds its history"))
@@ -1036,7 +1048,9 @@ function _tse_check_angular_history(st, step, angular, history, report, transfer
     )
     _tse_angular_storage(st, angular)
     current = _tse_angular_momentum(st, angular)
-    total_facets = transfers::Vector{_TSETangentialFacet}
+    transfers isa Vector{_TSETangentialFacet} ||
+        throw(ArgumentError("solid toroidal wall requires tangential facet receipts"))
+    total_facets = transfers
     current + _tse_wall_angular_impulse(total_facets) == history.initial_angular_momentum ||
         throw(ArgumentError("solid toroidal cumulative wall torque does not close axial momentum"))
     opening = history.opening_ell
@@ -1047,7 +1061,8 @@ function _tse_check_angular_history(st, step, angular, history, report, transfer
         return nothing
     end
     _tse_angular_storage(st, opening)
-    opening = opening::Vector{Vector{_CompositeQ}}
+    opening isa Vector{Vector{_CompositeQ}} ||
+        throw(ArgumentError("solid toroidal angular history lacks opening momentum"))
     if st._thermal_wall === nothing
         if isone(st.tangential_restitution[2])
             isequal(angular, opening) ||
@@ -1060,7 +1075,9 @@ function _tse_check_angular_history(st, step, angular, history, report, transfer
             end
         end
     end
-    latest = report::Union{_TSETangentialStepReport,_TSEThermalStepReport}
+    report isa Union{_TSETangentialStepReport,_TSEThermalStepReport} ||
+        throw(ArgumentError("solid toroidal angular momentum report differs from wall policy"))
+    latest = report
     _tse_angular_momentum(st, opening) - current == _tse_wall_angular_impulse(latest.restitution) ||
         throw(ArgumentError("solid toroidal latest wall torque does not close axial momentum"))
     return nothing
@@ -1203,6 +1220,8 @@ function _tse_advance(
         endpoint_snap,
     ))
     if events !== nothing
+        transfers isa Vector{_TSETangentialFacet} ||
+            throw(ArgumentError("solid toroidal thermal contacts lack facet transfers"))
         report = _TSEThermalStepReport{T}((base, specular, transfers, h, events))
         return next, next_angular, report
     end
@@ -1245,6 +1264,8 @@ function _tse_ready(st, species)
     )
     absorption = st._absorption
     if st._absorbing_facets !== nothing
+        absorption === nothing &&
+            throw(ArgumentError("solid toroidal absorbing wall lacks its inventory"))
         _tse_check_absorption(
             st,
             phase,

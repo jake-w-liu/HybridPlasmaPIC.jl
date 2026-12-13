@@ -1,4 +1,9 @@
-function _amr_maxwell_segment_clock(base, fast_dt, substeps, count)
+function _amr_maxwell_segment_clock(
+    base::_AdaptiveMaxwellMacroClock{T},
+    fast_dt::T,
+    substeps,
+    count,
+) where {T<:Union{Float32,Float64}}
     intervals = Base.checked_mul(count, substeps)
     time = _fixed_step_replayed_time(fast_dt, intervals, base.time)
     step = Base.checked_add(base.step, count)

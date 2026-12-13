@@ -138,7 +138,8 @@ function _pyee_couple_specular!(w, g::YeeGrid{1}, shape)
             path = specular.paths[marker]
             mass = Q(ps.m) * Q(ps.weight[p])
             charge = Q(ps.q) * Q(ps.weight[p])
-            velocity = ntuple(c -> w.average_velocity[c][marker], 3)
+            slot = marker
+            velocity = ntuple(c -> w.average_velocity[c][slot], 3)
             virtual = iszero(path.count) ? (z, z, z) : _pyee_proper_velocity(ps, p)
             x = Q(ps.x[1][p])
             previous = z

@@ -2554,12 +2554,15 @@ function _sg_stage_collision!(
         Q(rand(work.trial_rng, T)) < law.probability || continue
         cosine = cospi(T(2) * rand(work.trial_rng, T))
         abs(cosine) <= 1 || throw(ArgumentError("pitch diffusion azimuth is not valid"))
-        field =
-            mirror === nothing ? nothing :
-            _sg_mirror_field(mirror, stage[k].X[3][p], st.g.L[3], st.B0)
+        field = if mirror === nothing
+            nothing
+        else
+            position = ntuple(d -> stage[k].X[d][p], 3)
+            _sg_mirror_at(mirror, position, st.g, st.B0)
+        end
         B = field === nothing ? reference_B : field.B
         next_v, next_mu = _sg_pitch_row(T, v, mu, ps.m, B, law.loss, cosine)
-        if field isa _SlabGyroVectorField
+        if field isa _SlabGyroFullVectorField
             factor = Q(ps.m) / Q(ps.q)
             _sg_parallel_Bstar(field, factor * Q(v))
             _sg_parallel_Bstar(field, factor * Q(next_v))

@@ -151,6 +151,8 @@ function _aep_multirate_diffuse_wall_work(model, events, particles)
 end
 
 function _aep_multirate_wall_totals(intervals)
+    intervals === nothing || eltype(intervals) <: _AdaptiveYeeMultirateWallInterval ||
+        throw(ArgumentError("adaptive EMPIC requires normal wall intervals"))
     z = zero(_CompositeQ)
     impulse = fill(z, 2, 3)
     work = fill(z, 2, 3)
@@ -177,6 +179,8 @@ function _aep_multirate_wall_totals(intervals)
 end
 
 function _aep_multirate_diffuse_wall_totals(intervals)
+    intervals === nothing || eltype(intervals) <: _AdaptiveYeeMultirateDiffuseInterval ||
+        throw(ArgumentError("adaptive EMPIC requires diffuse wall intervals"))
     z = zero(_CompositeQ)
     impulse = fill(z, 3, 2, 3)
     heat = fill(z, 2, 3)
@@ -494,6 +498,7 @@ function _aep_multirate_transfer(model, mesh, fields, clock)
     )
     next =
         _aep_multirate_configuration(staged.sourced, model.particle_boundary, mode.dt, mode.limit)
+    next === nothing && throw(ArgumentError("multirate regrid lost its macro interval"))
     _amr_maxwell_segment_clock(clock, next.fast_dt, next.substeps, 1)
     next.initial_energy = mode.initial_energy
     next.splitting_work, next.rounding_work, next.current_work =

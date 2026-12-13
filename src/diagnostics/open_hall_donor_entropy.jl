@@ -88,12 +88,7 @@ function _open_hall_donor_entropy(st)
         end
         entropy = (; interior, faces, inverse_capacity, bath)
         reservoirs = _open_hall_bath_history(bath)
-        planar = _open_hall_multidim_donor(st) === nothing
-        replay = planar ? _open_hall_replay_planar_pressure : _open_hall_replay_multidim_pressure
-        replay(
-            st,
-            witness,
-            planar ? st.fields.pe : st.fields,
+        history = (
             st.last_dt[],
             st.last_report,
             st.thermal.history[],
@@ -101,6 +96,11 @@ function _open_hall_donor_entropy(st)
             reservoirs,
             entropy,
         )
+        if _open_hall_multidim_donor(st) === nothing
+            _open_hall_replay_planar_pressure(st, witness, st.fields.pe, history...)
+        else
+            _open_hall_replay_multidim_pressure(st, witness, st.fields, history...)
+        end
         if conduction !== nothing
             heat = conduction.last
             interior.gross_heat == sum(heat.forward) + sum(heat.backward) ||

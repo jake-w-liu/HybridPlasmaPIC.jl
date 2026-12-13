@@ -231,8 +231,8 @@ reinterpreted as hidden momentum.
   and `test/test_relativistic_species_factors.jl` cover the velocity domain,
   output publication, rollback and relativistic factors.
 - The manual workflow **Relativistic normal accuracy observation**
-  (`.github/workflows/relativistic-normal-diagnostic.yml`, Julia `1.12` and
-  `1`) runs `.github/diagnostics/relativistic_normal_accuracy.jl`. It compares
+  (`.github/workflows/relativistic-normal-diagnostic.yml`, latest stable
+  Julia 1.x) runs `.github/diagnostics/relativistic_normal_accuracy.jl`. It compares
   kick and priming stages for a fixed input corpus (derived from
   `test/test_boris_accuracy.jl`) against independent 512- and 1024-bit Cayley
   references. A zero exit means the observation completed, not that every row

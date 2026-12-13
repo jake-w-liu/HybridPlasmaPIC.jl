@@ -369,7 +369,9 @@ function _aep_multirate_replay_owner(model, origin, origin_mesh, refinements)
     medium = _amr_maxwell_mesh_medium(origin, origin_mesh, mesh)
     sourced = AdaptiveMaxwellSourced(coupling.topology; c = origin.c, medium...)
     policy = model._multirate
+    policy === nothing && throw(ArgumentError("adaptive EMPIC replay requires a multirate policy"))
     mode = _aep_multirate_configuration(sourced, model.particle_boundary, policy.dt, policy.limit)
+    mode === nothing && throw(ArgumentError("adaptive EMPIC replay requires a macro duration"))
     return AdaptiveYeeEMPIC(model, coupling, sourced, mode)
 end
 

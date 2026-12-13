@@ -27,6 +27,34 @@ struct _TAHIonRFFeedback{T}
     exposure_limit::Union{Nothing,_CompositeQ}
     ray::NamedTuple
     projection::_TAHIonRFProjection
+
+    function _TAHIonRFFeedback{T}(
+        geometry::NamedTuple,
+        population::Int,
+        ray_species::Int,
+        charge::T,
+        mass::T,
+        launch_power::_CompositeQ,
+        calibration::_CompositeQ,
+        envelope::Union{Nothing,_AntennaLinearEnvelope{_CompositeQ}},
+        exposure_limit::Union{Nothing,_CompositeQ},
+        ray::NamedTuple,
+        projection::_TAHIonRFProjection,
+    ) where {T}
+        return new{T}(
+            geometry,
+            population,
+            ray_species,
+            charge,
+            mass,
+            launch_power,
+            calibration,
+            envelope,
+            exposure_limit,
+            ray,
+            projection,
+        )
+    end
 end
 
 struct _TAHIonRFBinding{T}
@@ -628,6 +656,7 @@ function _tah_ion_rf_mapped(mesh, heat::_TAHIonRFHeating, phase, exposure, incre
 end
 
 function _tah_ion_rf_mapped(mesh, heat::_TAHIonRFFeedback, history, exposure, increment)
+    history isa _TAHIonRFLivePhase || throw(ArgumentError("annular ion feedback history missing"))
     power, opening, total = history.power, history.opening, history.total
     all(q -> _sce_q_finite(q) && q >= 0, (power..., opening..., total...)) &&
         sum(opening) == (exposure - increment) * heat.launch_power &&

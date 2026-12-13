@@ -4,6 +4,12 @@ function _open_hall_donor_work_zero()
 end
 
 _open_hall_donor_work_add(::Nothing, ::Nothing) = nothing
+function _open_hall_donor_work_add(
+    ::Union{Nothing,_OpenHallDonorWork},
+    ::Union{Nothing,_OpenHallDonorWork},
+)
+    throw(ArgumentError("open Hall donor stages must agree on pressure work"))
+end
 function _open_hall_donor_work_add(a::_OpenHallDonorWork, b::_OpenHallDonorWork)
     return (
         electron = a.electron + b.electron,
@@ -27,10 +33,10 @@ end
 
 function _open_hall_donor_work_valid(work)
     work isa _OpenHallDonorWork &&
-        all(
-            name -> isfinite(getfield(work, name)),
-            (:electron, :magnetic, :ion, :gradient_rounding),
-        ) &&
+        isfinite(work.electron) &&
+        isfinite(work.magnetic) &&
+        isfinite(work.ion) &&
+        isfinite(work.gradient_rounding) &&
         all(isfinite, work.inlet) &&
         iszero(work.electron + work.magnetic + work.ion) || throw(
         ArgumentError("open Hall donor electron, magnetic and ion gradient work must balance"),
@@ -489,7 +495,7 @@ end
 function _open_hall_replay_multidim_pressure(
     st,
     witness,
-    closing,
+    closing::HybridFields,
     h,
     report,
     history,
@@ -636,6 +642,8 @@ function _open_hall_replay_multidim_pressure(
         throw(ArgumentError("open Hall donor field, pressure or work differs from accepted replay"))
     if heat_receipt !== nothing
         expected = conduction_history.last
+        heat_receipt isa _OpenHallPlanarHeatLedger && expected isa _OpenHallPlanarHeatLedger ||
+            throw(ArgumentError("open Hall donor replay needs directional heat receipts"))
         heat_receipt.forward == expected.forward && heat_receipt.backward == expected.backward ||
             throw(ArgumentError("open Hall donor face heat differs from its accepted replay"))
     end

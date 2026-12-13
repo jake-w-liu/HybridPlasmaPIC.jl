@@ -235,7 +235,10 @@ function _ye_step_relativistic_capture!(
     time,
     step,
 ) where {T}
-    previous = st._capture[]::_YeeEMCaptureLedger{T}
+    capture, opening_store = st._capture, st._capture_opening
+    capture !== nothing && opening_store !== nothing ||
+        throw(ArgumentError("relativistic Yee capture requires both history stores"))
+    previous = capture[]::_YeeEMCaptureLedger{T}
     layer = st._layer
     previous_layer = layer === nothing ? nothing : layer.ledger[]
     right = _ye_validate_relativistic_capture_source(
@@ -300,8 +303,8 @@ function _ye_step_relativistic_capture!(
     foreach(copyto!, st.fields.B, candidate.fields.B)
     foreach(copyto!, st.last_impulse, candidate.impulse)
     st.right_plate_charge[] = candidate.right
-    st._capture[] = candidate.history
-    st._capture_opening[] = opening
+    capture[] = candidate.history
+    opening_store[] = opening
     st._drift_contact === nothing || (st._drift_contact[] = candidate.contact)
     layer === nothing || (layer.ledger[] = candidate.layer)
     st.time[], st.step[], st.last_dt[] = time, step, tau

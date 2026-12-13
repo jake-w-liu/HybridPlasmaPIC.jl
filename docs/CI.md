@@ -9,16 +9,16 @@ provide focused checks, CUDA device coverage and diagnostics.
 
 | Job | Matrix | What it runs |
 |-----|--------|--------------|
-| `test` | Julia `1.12` and `1` (latest stable) × groups 1–16 | `Pkg.test()` with `HPIC_TEST_GROUP` set to the group |
-| `mpi-smoke` | Julia 1.12 × 2, 4, 8 ranks | [`tools/ci_mpi_smoke.jl`](../tools/ci_mpi_smoke.jl) `core`, then `pressure` |
-| `distributed-fft` | Julia 1.12 × 2, 4, 8 ranks | [`tools/ci_distributed_fft.jl`](../tools/ci_distributed_fft.jl) `prepare`, `core`, `metadata` |
-| `distributed-models` | Julia `1.12` and `1` × 2, 4, 8 ranks | the same launcher with `prepare`, `models`, and `models-extended` at 2 ranks |
-| `cuda-host` | Julia 1.12 with CUDA.jl 6.4.1; latest Julia with CUDA.jl 6.x | loads the CUDA extension without a GPU and runs `test/test_cuda_hybrid_host.jl` and `test/test_cuda_mpi_electrostatic_host.jl` |
-| `format` | Julia 1.12 | JuliaFormatter 1 on the whole repository; uploads `formatter.patch` on failure |
+| `test` | Latest stable Julia 1.x × groups 1–16 | `Pkg.test()` with `HPIC_TEST_GROUP` set to the group |
+| `mpi-smoke` | Latest stable Julia 1.x × 2, 4, 8 ranks | [`tools/ci_mpi_smoke.jl`](../tools/ci_mpi_smoke.jl) `core`, then `pressure` |
+| `distributed-fft` | Latest stable Julia 1.x × 2, 4, 8 ranks | [`tools/ci_distributed_fft.jl`](../tools/ci_distributed_fft.jl) `prepare`, `core`, `metadata` |
+| `distributed-models` | Latest stable Julia 1.x × 2, 4, 8 ranks | the same launcher with `prepare`, `models`, and `models-extended` at 2 ranks |
+| `cuda-host` | Julia 1.13 with CUDA.jl 6.4.1; latest Julia with CUDA.jl 6.x | loads the CUDA extension without a GPU and runs `test/test_cuda_hybrid_host.jl` and `test/test_cuda_mpi_electrostatic_host.jl` |
+| `format` | Latest stable Julia 1.x | JuliaFormatter 1 on the whole repository; uploads `formatter.patch` on failure |
 
-A full run has 47 jobs: 32 package jobs, 3 MPI smoke, 3 distributed FFT,
-6 physical-pencil model jobs, 2 CUDA host jobs and 1 format job. Every job
-uploads its log as an artifact, including after a failure.
+Julia 1.13 is the minimum supported version. The 28 jobs comprise 16 package
+groups, 3 MPI smoke runs, 3 distributed FFT runs, 3 physical-pencil model runs,
+2 CUDA host checks and 1 formatter check. Each test job retains its log.
 
 **Package groups.** [`test/runtests.jl`](../test/runtests.jl) defines the 16
 groups as contiguous file lists balanced by measured CI time. With
@@ -56,7 +56,7 @@ for the single-process package suite.
 `test/test_distributed_models_extended.jl` at 2 ranks only (limit 45 min).
 The extended file checks how each feature composes with MPI, which one real
 multi-rank layout shows; the 2/4/8 layout coverage is in the core file. Setup gets
-30 min on latest Julia or at 8 ranks, 20 min otherwise. Both files are
+30 min at each rank count. Both files are
 MPI-only and are not in any package group. The core file builds charged
 electrostatic, electromagnetic and isothermal hybrid models and vacuum Maxwell
 fields on real PencilArrays. It checks that an invalid step or a corrupted rank
@@ -92,14 +92,14 @@ read-only token returns HTTP 403 on post-job cache deletion.
 ## Manual workflows
 
 [Implementation essentials](../.github/workflows/implementation-essentials.yml)
-runs one named suite of existing test files on Julia 1.12 and latest stable,
+runs one named suite of existing test files on the latest stable Julia 1.x,
 with a 30-minute job limit. The suite map is in the workflow file. One outer
 testset collects failures so later files still run, while the job still fails.
 Some suites also run a benchmark or a historical-checkpoint check and upload
 its log. `electromagnetic-species` includes the long legacy EMPIC wave files
 and can reach the time limit; use `electromagnetic-continuity` for a focused
-continuity check. The `format-candidate` choice runs JuliaFormatter 1 on Julia
-1.12 and uploads the exact patch as `formatter-candidate-<sha>`; apply that
+continuity check. The `format-candidate` choice runs JuliaFormatter 1 on the latest
+stable Julia 1.x and uploads the exact patch as `formatter-candidate-<sha>`; apply that
 patch rather than formatting locally.
 
 [Resident CUDA device essentials](../.github/workflows/cuda-device-essentials.yml)

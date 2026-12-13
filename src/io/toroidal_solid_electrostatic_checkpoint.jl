@@ -103,6 +103,8 @@ function _tse_checkpoint_graph(st, saved)
             push!(arrays, record.id, record.tag)
         end
         if state.opening_slots !== nothing
+            state.opening_ell === nothing &&
+                throw(ArgumentError("solid toroidal opening slots lack angular momentum"))
             push!(arrays, state.opening_slots, state.opening_ell)
             append!(arrays, state.opening_slots)
             append!(arrays, state.opening_ell)

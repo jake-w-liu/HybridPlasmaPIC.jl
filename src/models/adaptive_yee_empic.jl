@@ -264,6 +264,22 @@ struct _AdaptiveYeeMultirateOpening{T<:Union{Float32,Float64}}
         Vector{_AdaptiveYeeMultirateWallInterval{T}},
         Vector{_AdaptiveYeeMultirateDiffuseInterval{T}},
     }
+
+    function _AdaptiveYeeMultirateOpening(
+        electric::Vector{T},
+        magnetic::Vector{T},
+        particles::Vector{_ElectrostaticHostParticle{3,T}},
+        intervals::Vector{_AdaptiveYeeMultirateInterval},
+        work::_AdaptiveMaxwellMultirateWork,
+        ledger::_AdaptiveYeeMultirateLedger,
+        wall_intervals::Union{
+            Nothing,
+            Vector{_AdaptiveYeeMultirateWallInterval{T}},
+            Vector{_AdaptiveYeeMultirateDiffuseInterval{T}},
+        },
+    ) where {T<:Union{Float32,Float64}}
+        return new{T}(electric, magnetic, particles, intervals, work, ledger, wall_intervals)
+    end
 end
 
 # Keep the last physical macro before a sequence of transfers once, even
@@ -287,6 +303,34 @@ mutable struct _AdaptiveYeeMultirate{T<:Union{Float32,Float64}}
     rounding_work::_CompositeQ
     current_work::_CompositeQ
     latest::Union{Nothing,_AdaptiveYeeMultirateOpening{T}}
+
+    function _AdaptiveYeeMultirate(
+        levels::Vector{_AdaptiveMaxwellLevel},
+        dt::T,
+        fast_dt::T,
+        substeps::Int,
+        limit::Int,
+        remesh::Union{Nothing,_AdaptiveYeeMultirateRemesh{T}},
+        initial_energy::_CompositeQ,
+        splitting_work::_CompositeQ,
+        rounding_work::_CompositeQ,
+        current_work::_CompositeQ,
+        latest::Union{Nothing,_AdaptiveYeeMultirateOpening{T}},
+    ) where {T<:Union{Float32,Float64}}
+        return new{T}(
+            levels,
+            dt,
+            fast_dt,
+            substeps,
+            limit,
+            remesh,
+            initial_energy,
+            splitting_work,
+            rounding_work,
+            current_work,
+            latest,
+        )
+    end
 end
 
 """

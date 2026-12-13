@@ -61,7 +61,7 @@ reset, stash or remove a checkout that holds unique changes.
    guides for scientific and restart checks. Record device, allocation and
    scaling results separately. Reopen a package if a required path is missing.
 4. Verify the full `HybridPlasmaPIC CI` run on the final published revision
-   with Julia 1.12 and latest stable. Let the automatic run register before
+   with the latest stable Julia 1.x release. Let the automatic run register before
    dispatching the same workflow for the same ref and SHA.
 5. Record the result in the [package status](OPENCODE_PACKAGE_STATUS.md). A
    package reaches `complete` when every applicable G1–G10 gate passes.

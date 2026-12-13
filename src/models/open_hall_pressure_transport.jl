@@ -116,6 +116,10 @@ function _open_hall_planar_diffuse!(
 end
 
 function _open_hall_planar_directional_heat(a, b, c, d)
+    a isa Union{Tuple,AbstractVector} && b isa typeof(a) && c isa typeof(a) && d isa typeof(a) ||
+        throw(ArgumentError("open Hall directional heat needs four matching stage receipts"))
+    length(a) == length(b) == length(c) == length(d) ||
+        throw(DimensionMismatch("open Hall heat stage layouts differ"))
     z = zero(_OpenHallQ)
     forward = map(a, b, c, d) do e, f, g, h
         (max(e, z) + max(f, z) + max(g, z)) / 3 + max(h, z)
@@ -137,6 +141,8 @@ function _open_hall_donor_exchange_bath!(
     entropy,
     divisor,
 )
+    bath_step isa NTuple{2,Any} && bath_energy isa NTuple{2,Any} ||
+        throw(ArgumentError("open Hall bath exchange needs paired energies and faces"))
     stage = ntuple(Val(2)) do side
         face = bath_step[side]
         face === nothing && return nothing

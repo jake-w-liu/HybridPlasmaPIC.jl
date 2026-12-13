@@ -120,7 +120,8 @@ function _tsl_moments(st, magnetic, motion, canonical)
     rate = similar(charge)
     fill!(rate, zero(_CompositeQ))
     load = zeros(_CompositeQ, length(op.electric_mass))
-    markers = Vector{_TSLMarker}[]
+    markers = Vector{Vector{_TSLMarker}}(undef, length(st.ions))
+    length(motion) == length(markers) || throw(DimensionMismatch("solid hybrid motion count"))
     kinetic, total_charge = zero(_CompositeQ), zero(_CompositeQ)
     major = Q(mesh.R0)
     for (k, (p, row)) in enumerate(zip(st.ions, motion))
@@ -157,7 +158,7 @@ function _tsl_moments(st, magnetic, motion, canonical)
                 load[dof] += particle_charge * _tsh_dots(basis[j], v)
             end
         end
-        push!(markers, geometry)
+        markers[k] = geometry
     end
     sum(charge) == total_charge &&
         iszero(sum(rate)) &&
@@ -437,9 +438,9 @@ end
 function _tsl_rk4(st, opening, canonical, h)
     B, motion = opening.magnetic, opening.motion
     function stage(source, fraction)
-        magnetic = map((x, k) -> x + h * k / fraction, B, source.induction)
+        field = map((x, k) -> x + h * k / fraction, B, source.induction)
         particles = _tsl_motion_affine(motion, (source.rates,), k -> h * k / fraction)
-        return _tsl_stage(st, magnetic, particles, canonical)
+        return _tsl_stage(st, field, particles, canonical)
     end
     half_a = stage(opening, 2)
     half_b = stage(half_a, 2)

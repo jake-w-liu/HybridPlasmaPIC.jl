@@ -9,7 +9,7 @@ grids, and MPI, CUDA and Metal versions of several solvers.
 
 ## Install
 
-Requires Julia 1.12 or later.
+Requires Julia 1.13 or a newer Julia 1.x release.
 
 ```julia
 using Pkg
@@ -56,7 +56,6 @@ The full version measures the wave frequency:
 
 ## Status
 
-Active development. CI tests every change on Julia 1.12 and the latest
-release, including MPI runs on 2, 4 and 8 ranks. Some models are still being
-completed or validated; the [package status](docs/OPENCODE_PACKAGE_STATUS.md)
-page lists what is finished and what remains.
+CI runs on the latest stable Julia 1.x release with MPI checks on 2, 4 and
+8 ranks. The [package status](docs/OPENCODE_PACKAGE_STATUS.md) lists
+implemented models and the validation work that remains.

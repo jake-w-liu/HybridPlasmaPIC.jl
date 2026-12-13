@@ -21,7 +21,7 @@ function _pyee_checkpoint_keys(s, required)
         throw(ArgumentError("compatible Yee checkpoint contains unsupported fields"))
     return nothing
 end
-function _pyee_checkpoint_schema(st)
+function _pyee_checkpoint_schema(st::ImplicitYeeEMPICStepper)
     if _pyee_pec(st.g)
         base = _pyee_is_relativistic(st) ? 2 : 1
         st.work.specular === nothing || (base += 4)

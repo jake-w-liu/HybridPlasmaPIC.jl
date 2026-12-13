@@ -114,6 +114,36 @@ struct _IonizationCellMaxwellBatch{T,D,C} <: _IonizationSampledTargetBatch{T}
     frames::Vector{NTuple{3,_IonizingESQ}}
     primaries::Vector{Int}
     incoming::Vector{NTuple{3,T}}
+
+    function _IonizationCellMaxwellBatch(
+        opening::Vector{_IonizingESCellMaxwellState{T}},
+        rate_per_mass::_IonizingESQ,
+        threshold_speed_squared::_IonizingESQ,
+        cross_section::C,
+        position::NTuple{D,Vector{T}},
+        dimensions::NTuple{D,Int},
+        inverse_cell_length::NTuple{D,_IonizingESQ},
+        cells::Vector{Int},
+        samples::Vector{NTuple{3,T}},
+        frames::Vector{NTuple{3,_IonizingESQ}},
+        primaries::Vector{Int},
+        incoming::Vector{NTuple{3,T}},
+    ) where {T,D,C}
+        return new{T,D,C}(
+            opening,
+            rate_per_mass,
+            threshold_speed_squared,
+            cross_section,
+            position,
+            dimensions,
+            inverse_cell_length,
+            cells,
+            samples,
+            frames,
+            primaries,
+            incoming,
+        )
+    end
 end
 
 function _ionizing_es_cell_maxwell_batch(
@@ -204,7 +234,7 @@ end
 
 function _ionizing_es_cell_maxwell_candidate(
     bath::_IonizingESCellMaxwellBath{T},
-    batch,
+    batch::_IonizationCellMaxwellBatch{T},
     weights,
 ) where {T}
     targets = _IonizingESCellMaxwellTarget{T}[
@@ -230,7 +260,11 @@ function _ionizing_es_cell_maxwell_phase(
     events,
     total_events,
 ) where {T}
-    witnesses = if batch isa _IonizationCellMaxwellBatch
+    if bath.transport !== nothing
+        opening.before isa Vector{_IonizingESMaxwellDebit} ||
+            throw(ArgumentError("cell Maxwellian transport lacks its opening moments"))
+    end
+    witnesses = if batch isa _IonizationCellMaxwellBatch{T}
         _IonizingESMaxwellWitness{T}[
             (primary_id = ids[p], incoming = incoming) for
             (p, incoming) in zip(batch.primaries, batch.incoming)
@@ -267,7 +301,7 @@ function _ionizing_es_cell_maxwell_publish!(bath::_IonizingESCellMaxwellBath, ph
     transport = bath.transport
     if transport !== nothing
         bath.remaining = phase.opening.stock
-        transport.before = phase.opening.before
+        transport.before = phase.opening.before::Vector{_IonizingESMaxwellDebit}
         if phase.cumulative !== nothing
             for (j, debit) in phase.cumulative
                 transport.total_debit[j] = debit

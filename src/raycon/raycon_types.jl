@@ -55,6 +55,10 @@ const _RayFluxProfile = _RayElectronProfile
 
 struct _RayQuasineutralIonProfiles
     corrections::Vector{_RayFluxProfile}
+
+    function _RayQuasineutralIonProfiles(corrections::Vector{_RayFluxProfile})
+        return new(corrections)
+    end
 end
 
 """

@@ -237,12 +237,6 @@ end
 _OpenHallConductionLedger() = _OpenHallConductionLedger(ntuple(_ -> zero(_OpenHallQ), 3)...)
 
 _open_hall_conduction_add(::Nothing, ::Nothing) = nothing
-function _open_hall_conduction_add(
-    ::Union{Nothing,_OpenHallConductionLedger},
-    ::Union{Nothing,_OpenHallConductionLedger},
-)
-    throw(ArgumentError("open Hall conduction stage receipts must share their active policy"))
-end
 function _open_hall_conduction_add(a::_OpenHallConductionLedger, b::_OpenHallConductionLedger)
     return _OpenHallConductionLedger(
         a.energy_defect + b.energy_defect,
@@ -291,6 +285,12 @@ end
 const _OpenHallDonorConduction =
     Union{_OpenHallPlanarConduction,_OpenHallMultidimConduction,_OpenHallMultidimTensorConduction}
 
+function _open_hall_conduction_add(
+    ::Union{Nothing,_OpenHallConductionLedger,_OpenHallPlanarHeatLedger},
+    ::Union{Nothing,_OpenHallConductionLedger,_OpenHallPlanarHeatLedger},
+)
+    throw(ArgumentError("open Hall conduction stage receipts must share their active policy"))
+end
 function _open_hall_conduction_add(a::_OpenHallPlanarHeatLedger, b::_OpenHallPlanarHeatLedger)
     return _OpenHallPlanarHeatLedger(map(+, a.forward, b.forward), map(+, a.backward, b.backward))
 end
@@ -328,12 +328,6 @@ function _OpenHallBathLedger()
 end
 
 _open_hall_bath_add(::Nothing, ::Nothing) = nothing
-function _open_hall_bath_add(
-    ::Union{Nothing,_OpenHallBathLedger},
-    ::Union{Nothing,_OpenHallBathLedger},
-)
-    throw(ArgumentError("open Hall bath stage receipts must share their active policy"))
-end
 function _open_hall_bath_add(a::_OpenHallBathLedger, b::_OpenHallBathLedger)
     return _OpenHallBathLedger(
         map(+, a.inward, b.inward),
@@ -366,6 +360,12 @@ struct _OpenHallPlanarBathHistory
     cumulative::_OpenHallPlanarBathLedger
 end
 
+function _open_hall_bath_add(
+    ::Union{Nothing,_OpenHallBathLedger,_OpenHallPlanarBathLedger},
+    ::Union{Nothing,_OpenHallBathLedger,_OpenHallPlanarBathLedger},
+)
+    throw(ArgumentError("open Hall bath stage receipts must share their active policy"))
+end
 function _open_hall_bath_add(a::_OpenHallPlanarBathLedger, b::_OpenHallPlanarBathLedger)
     return _OpenHallPlanarBathLedger(map(+, a.inward, b.inward), map(+, a.outward, b.outward))
 end
@@ -3098,6 +3098,8 @@ end
 function _open_hall_validate_prescribed_heat(st, bath, history, dt, elapsed, report)
     bath === nothing && return nothing
     _open_hall_has_prescribed_heat(bath) || return nothing
+    history isa _OpenHallBathHistory ||
+        throw(ArgumentError("prescribed heat requires a centered bath history"))
     Q = _exact_rational
     area = prod(Q, Base.tail(st.op.dx)) * prod(Base.tail(st.op.n))
     for (ledger, duration) in ((history.last, Q(dt)), (history.cumulative, elapsed))
@@ -4092,6 +4094,8 @@ function _open_hall_replay_planar_pressure(
         throw(ArgumentError("open Hall checkpoint pressure or work differs from its donor replay"))
     if conduction !== nothing
         expected = conduction_history.last
+        heat isa _OpenHallPlanarHeatLedger && expected isa _OpenHallPlanarHeatLedger ||
+            throw(ArgumentError("open Hall planar replay needs directional heat receipts"))
         heat.forward == expected.forward && heat.backward == expected.backward ||
             throw(ArgumentError("open Hall checkpoint face heat differs from its donor replay"))
     end

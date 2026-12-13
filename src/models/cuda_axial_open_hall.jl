@@ -6,6 +6,9 @@ Load CUDA and use `cuda_axial_open_hall` to construct the solver.
 """
 abstract type CUDAAxialOpenHall <: AbstractIntegrator end
 
+_validate_checkpoint_state(saved, st::CUDAAxialOpenHall) =
+    _extension_missing(:cuda, :_validate_checkpoint_state)
+
 """
     cuda_axial_open_hall(n, L, model, species; dt, ion_boundary=(:specular, :specular), kwargs...)
 

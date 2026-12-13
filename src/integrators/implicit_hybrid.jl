@@ -733,7 +733,7 @@ function _implicit_hybrid_report_policy(st::ImplicitHybridStepper{D,T}, r) where
     solver = if st.model.closure isa EvolvingCGLElectrons
         r isa _ImplicitHybridGyrotropicReport{T} ||
             throw(ArgumentError("implicit hybrid gyrotropic report/model policy differs"))
-        r.solver
+        (r::_ImplicitHybridGyrotropicReport{T}).solver
     elseif st.model.closure isa _ImplicitHybridPressureClosure
         # Narrow with literal types so the field access below is inferable.
         pressure_report = if st.external_heat !== nothing

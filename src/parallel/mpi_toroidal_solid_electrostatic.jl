@@ -42,6 +42,38 @@ mutable struct DistributedToroidalSolidElectrostaticPIC{T} <: AbstractIntegrator
     const max_wall_contacts::Int
     const busy::Threads.Atomic{Bool}
     history::_TSEMHistory{T}
+
+    function DistributedToroidalSolidElectrostaticPIC(
+        comm::MPI.Comm,
+        rank::Int,
+        ranks::Int,
+        mesh::ToroidalSolidGrid{T},
+        _factors::Vector{NTuple{2,T}},
+        _weights::Vector{Vector{T}},
+        _walls::Vector{NTuple{3,_CompositeQ}},
+        configuration::NamedTuple,
+        provenance::Vector{_TSEMProvenance},
+        particle_boundary::Symbol,
+        max_wall_contacts::Int,
+        busy::Threads.Atomic{Bool},
+        history::_TSEMHistory{T},
+    ) where {T}
+        return new{T}(
+            comm,
+            rank,
+            ranks,
+            mesh,
+            _factors,
+            _weights,
+            _walls,
+            configuration,
+            provenance,
+            particle_boundary,
+            max_wall_contacts,
+            busy,
+            history,
+        )
+    end
 end
 
 const _TSEM_LABEL = "distributed solid toroidal PIC"

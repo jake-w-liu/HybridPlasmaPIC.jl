@@ -165,7 +165,9 @@ function ToroidalSolidGrid(
 
     on_wall = falses(length(points))
     on_wall[wall] .= true
-    input_vertex = vcat(center, [i for i in eachindex(points) if i != center && !on_wall[i]], wall)
+    input_vertex = Int[center]
+    append!(input_vertex, (i for i in eachindex(points) if i != center && !on_wall[i]))
+    append!(input_vertex, wall)
     canonical = invperm(input_vertex)
     meridian = points[input_vertex]
     tau = Q(T(2pi))

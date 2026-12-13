@@ -16,12 +16,15 @@ const _AMR_MAXWELL_SOURCED_FIELDS = (_AMR_MAXWELL_CHECKPOINT_FIELDS..., :source)
 _amr_maxwell_layout(st) = _amr_maxwell_level_layout(st._levels)
 _amr_maxwell_level_layout(levels) = Tuple((band.level, band.subdivisions) for band in levels)
 
-_amr_maxwell_source_snapshot(source) = (
-    charge = copy(source.charge),
-    impulse = source.impulse === nothing ? nothing : copy(source.impulse),
-    last_work = source.last_work,
-    total_work = source.total_work,
-)
+function _amr_maxwell_source_snapshot(source)
+    impulse = source.impulse
+    return (
+        charge = copy(source.charge),
+        impulse = impulse === nothing ? nothing : copy(impulse),
+        last_work = source.last_work,
+        total_work = source.total_work,
+    )
+end
 
 function _amr_maxwell_physical_snapshot(st)
     _amr_maxwell_clock(st)

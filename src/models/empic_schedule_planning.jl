@@ -162,6 +162,7 @@ function _empic_planning_row(dt, fast, n_sub, divisors, cap, previous, priming)
     lo <= length(divisors) || return nothing
     kicks = divisors[lo]
     interval = _empic_planning_species_interval(dt, fast, n_sub, kicks, cap, previous, priming)
+    interval === nothing && return nothing
     return (; kicks, interval...)
 end
 
@@ -416,7 +417,8 @@ function _empic_validate_planned_choice(plan::EMPICSchedulePlan{T}, binding, his
     receipt = plan.receipt
     ceilings = _empic_planning_ceilings(binding, receipt.ceilings.field, receipt.ceilings.species)
     field = _empic_planning_field_interval(plan.dt, plan.n_sub, ceilings.field, history)
-    field !== nothing && isequal(
+    field === nothing && throw(ArgumentError("EMPIC schedule plan field interval is infeasible"))
+    isequal(
         (field.fast, field.first, field.exact_first),
         (receipt.field_dt, receipt.first_field_interval, receipt.exact_first_field_interval),
     ) || throw(ArgumentError("EMPIC schedule plan field cadence differs"))

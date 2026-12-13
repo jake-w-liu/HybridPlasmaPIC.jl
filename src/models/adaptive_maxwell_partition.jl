@@ -16,6 +16,15 @@ struct _AdaptiveMaxwellOwnedForm
     owners::Vector{Int}
     contributors::Vector{Vector{Tuple{Int,Int}}}
     partials::Vector{_AdaptiveMaxwellPartial}
+
+    function _AdaptiveMaxwellOwnedForm(
+        rows::Vector{Vector{Int}},
+        owners::Vector{Int},
+        contributors::Vector{Vector{Tuple{Int,Int}}},
+        partials::Vector{_AdaptiveMaxwellPartial},
+    )
+        return new(rows, owners, contributors, partials)
+    end
 end
 
 struct _AdaptiveMaxwellOwnedBand
@@ -23,6 +32,15 @@ struct _AdaptiveMaxwellOwnedBand
     faces::Vector{Vector{Int}}
     slots::Vector{Vector{Int}}
     edge_rows::Vector{Vector{Tuple{Int,Vector{Pair{Int,Int}}}}}
+
+    function _AdaptiveMaxwellOwnedBand(
+        leaves::Vector{Vector{Int}},
+        faces::Vector{Vector{Int}},
+        slots::Vector{Vector{Int}},
+        edge_rows::Vector{Vector{Tuple{Int,Vector{Pair{Int,Int}}}}},
+    )
+        return new(leaves, faces, slots, edge_rows)
+    end
 end
 
 struct _AdaptiveMaxwellPartition{T}
@@ -38,6 +56,36 @@ struct _AdaptiveMaxwellPartition{T}
     dual::Vector{_CompositeQ}
     edge_halos::Vector{Vector{Int}}
     face_halos::Vector{Vector{Int}}
+
+    function _AdaptiveMaxwellPartition(
+        topology::AdaptiveYeeTopology{T},
+        requested::Int,
+        leaf_costs::Union{Nothing,Vector{_CompositeQ}},
+        leaves::Vector{Vector{Int}},
+        electric::_AdaptiveMaxwellOwnedForm,
+        magnetic::_AdaptiveMaxwellOwnedForm,
+        vertices::Vector{Vector{Int}},
+        vertex_edges::Vector{Vector{Pair{Int,Int}}},
+        bands::Dict{Int,_AdaptiveMaxwellOwnedBand},
+        dual::Vector{_CompositeQ},
+        edge_halos::Vector{Vector{Int}},
+        face_halos::Vector{Vector{Int}},
+    ) where {T}
+        return new{T}(
+            topology,
+            requested,
+            leaf_costs,
+            leaves,
+            electric,
+            magnetic,
+            vertices,
+            vertex_edges,
+            bands,
+            dual,
+            edge_halos,
+            face_halos,
+        )
+    end
 end
 
 function _amrp_each_group(f, groups)
@@ -80,9 +128,8 @@ function _amrp_groups(field, requested, costs)
         electric = hodge.electric.blocks[i]
         magnetic = hodge.magnetic.blocks[i]
         support = big(length(electric.entities)) + length(magnetic.entities)
-        if electric isa _AdaptiveYeeFanBlock
-            support += length(electric.matrix) + length(magnetic.matrix)
-        end
+        electric isa _AdaptiveYeeFanBlock && (support += length(electric.matrix))
+        magnetic isa _AdaptiveYeeFanBlock && (support += length(magnetic.matrix))
         return support + (costs === nothing ? zero(_CompositeQ) : costs[i])
     end
     prefix = cumsum(load)

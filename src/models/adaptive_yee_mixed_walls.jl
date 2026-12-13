@@ -89,8 +89,10 @@ end
 
 function _aep_mixed_slip(model)
     _aep_mixed(model) || return false
+    walls = model.wall_laws
+    walls === nothing && throw(ArgumentError("mixed wall drift requires face laws"))
     return _aep_drifting_wall(model) ||
-           any(pair -> any(face -> face isa _AdaptiveYeeRoughFace, pair), model.wall_laws)
+           any(pair -> any(face -> face isa _AdaptiveYeeRoughFace, pair), walls)
 end
 
 function _aep_mixed_drift(model, sides, d, c)
@@ -213,6 +215,8 @@ function _yee_mixed_departure(
             face = faces[d]
             barrier = barriers[d]
             if barrier !== nothing
+                face isa Union{_AdaptiveYeeThermalFace,_AdaptiveYeeSheathFace} ||
+                    throw(ArgumentError("diffuse barrier requires a thermal or sheath face"))
                 normal = _aep_draw_wall_normal(T, rng, face.temperature[d], mass, sides[d], barrier)
                 return _exact_rational(normal)
             elseif !iszero(touching[d])

@@ -743,7 +743,7 @@ end
 
 # The serial and pencil owners supply the same three-component gathers.
 # Only the serial owner packs all populations into one carried-velocity buffer.
-function _collisional_hybrid_map!(ps, electric, magnetic, lag)
+function _collisional_hybrid_map!(ps::ParticleSet, electric, magnetic, lag)
     n = nparticles(ps)
     factor = _validated_boris_factor(ps)
     for p = 1:n
@@ -758,7 +758,7 @@ function _collisional_hybrid_map!(ps, electric, magnetic, lag)
     return nothing
 end
 
-function _collisional_hybrid_unmap!(ps, work, offset, electric, magnetic, lag)
+function _collisional_hybrid_unmap!(ps::ParticleSet, work, offset, electric, magnetic, lag)
     n = nparticles(ps)
     mapped = !iszero(lag)
     synchronous, carried = _zero_collisional_hybrid_work()

@@ -10,6 +10,19 @@ mutable struct DistributedMaterialYeePIC{D,T,C} <: AbstractIntegrator
     frame::_MYFrame{D,T}
     receipt::Union{Nothing,_MYReceipt{D,T},_MYCollisionReceipt{D,T}}
     const busy::Threads.Atomic{Bool}
+
+    function DistributedMaterialYeePIC(
+        comm::MPI.Comm,
+        rank::Int,
+        ranks::Int,
+        configuration::C,
+        order::Vector{Dict{UInt64,Int}},
+        frame::_MYFrame{D,T},
+        receipt::Union{Nothing,_MYReceipt{D,T},_MYCollisionReceipt{D,T}},
+        busy::Threads.Atomic{Bool},
+    ) where {D,T,C}
+        return new{D,T,C}(comm, rank, ranks, configuration, order, frame, receipt, busy)
+    end
 end
 
 const _MYMPI = "distributed material Yee"
