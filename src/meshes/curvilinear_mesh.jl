@@ -83,8 +83,6 @@ end
     return (R * cos_phi, R * sin_phi, r * sin_theta)
 end
 
-@inline _dperiodic(f, lo, hi, h) = (f[hi] - f[lo]) / (2h)
-
 function _require_toroidal_field(g::ToroidalGrid, name::Symbol, A::AbstractArray{<:Any,3})
     expected_size = gridsize(g)
     size(A) == expected_size || throw(DimensionMismatch("$name must be $expected_size"))
@@ -125,8 +123,8 @@ function metric_gradient(g::ToroidalGrid{T}, f::AbstractArray{T,3}) where {T}
                     dfr = (f[i+1, j, k] - f[i-1, j, k]) / (2 * g.dr)
                 end
                 gr[i, j, k] = dfr
-                gθ[i, j, k] = _dperiodic(@view(f[i, :, k]), jm, jp, g.dθ) / r
-                gφ[i, j, k] = _dperiodic(@view(f[i, j, :]), km, kp, g.dφ) / R
+                gθ[i, j, k] = (f[i, jp, k] - f[i, jm, k]) / (2 * g.dθ) / r
+                gφ[i, j, k] = (f[i, j, kp] - f[i, j, km]) / (2 * g.dφ) / R
             end
         end
     end

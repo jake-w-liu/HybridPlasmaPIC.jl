@@ -413,7 +413,8 @@ function _empic_validate_planned_choice(plan::EMPICSchedulePlan{T}, binding, his
         plan.dt >= 2 * floatmin(T) &&
         history.step < typemax(Int) ||
         throw(ArgumentError("EMPIC schedule plan duration or arithmetic mode differs"))
-    strides = _empic_species_stride_values(binding.mobile, plan.n_sub, collect(plan.species_stride))
+    strides = collect(Int, plan.species_stride)
+    _empic_validate_species_schedule(binding.mobile, plan.n_sub, strides)
     receipt = plan.receipt
     ceilings = _empic_planning_ceilings(binding, receipt.ceilings.field, receipt.ceilings.species)
     field = _empic_planning_field_interval(plan.dt, plan.n_sub, ceilings.field, history)

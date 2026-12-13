@@ -692,6 +692,8 @@ end
 _tah_ion_rf_replay_power(mesh, heat::_TAHIonRFHeating, phase) = heat.node_power
 
 function _tah_ion_rf_replay_power(mesh, heat::_TAHIonRFFeedback, history)
+    history isa _TAHIonRFFeedbackPhase ||
+        throw(ArgumentError("annular ion feedback replay needs its recorded moments"))
     node_power, power = _tah_ion_rf_trace_feedback(mesh, heat, history.moments)
     node_power == history.node_power && power == history.power || throw(
         ArgumentError("annular ion feedback launch or mapped power differs from trace replay"),
@@ -717,7 +719,7 @@ function _tah_ion_rf_replay(st, history, time, h, species)
     heat === nothing && return nothing
     heat isa _TAHJointIonRFHeating &&
         return _tah_joint_ion_rf_replay(st, heat, history, time, h, species)
-    if _tah_ion_rf_multi(heat)
+    if heat isa _TAHIonRFFeedback && _tah_ion_rf_multi(heat)
         ray = heat.ray
         _tah_multi_ion_rf_bind_populations(
             typeof(time),

@@ -20,6 +20,34 @@ mutable struct _IonizingESCellMaxwellBath{T}
     bath_work::_IonizingESQ
     witnesses::Vector{_IonizingESMaxwellWitness{T}}
     batch_rng_before::Union{Nothing,Random.Xoshiro}
+
+    function _IonizingESCellMaxwellBath{T}(
+        rows::Vector{_IonizingESCellMaxwellRow{T}},
+        initial::Vector{_IonizingESMaxwellDebit},
+        unit_mass::_IonizingESQ,
+        transport::Union{Nothing,_IonizingESCellMaxwellTransport},
+        remaining::Vector{_IonizingESCellMaxwellState{T}},
+        targets::Vector{_IonizingESCellMaxwellTarget{T}},
+        last_debit::Dict{Int,_IonizingESMaxwellDebit},
+        last_bath_work::_IonizingESQ,
+        bath_work::_IonizingESQ,
+        witnesses::Vector{_IonizingESMaxwellWitness{T}},
+        batch_rng_before::Union{Nothing,Random.Xoshiro},
+    ) where {T}
+        return new{T}(
+            rows,
+            initial,
+            unit_mass,
+            transport,
+            remaining,
+            targets,
+            last_debit,
+            last_bath_work,
+            bath_work,
+            witnesses,
+            batch_rng_before,
+        )
+    end
 end
 
 _ionizing_es_maxwell_exhaust_total(::_IonizingESCellMaxwellBath) = nothing
@@ -237,9 +265,9 @@ function _ionizing_es_cell_maxwell_candidate(
     batch::_IonizationCellMaxwellBatch{T},
     weights,
 ) where {T}
-    targets = _IonizingESCellMaxwellTarget{T}[
-        (cell = j, velocity = u) for (j, u) in zip(batch.cells, batch.samples)
-    ]
+    targets = map(eachindex(batch.cells, batch.samples)) do i
+        (cell = batch.cells[i], velocity = batch.samples[i])
+    end
     recent = _ionizing_es_cell_maxwell_debits(bath.unit_mass, length(bath.rows), targets, weights)
     updated = Dict{Int,_IonizingESCellMaxwellState{T}}(
         j => _ionizing_es_cell_maxwell_withdraw(T, batch.opening[j].moments, debit) for
@@ -265,10 +293,7 @@ function _ionizing_es_cell_maxwell_phase(
             throw(ArgumentError("cell Maxwellian transport lacks its opening moments"))
     end
     witnesses = if batch isa _IonizationCellMaxwellBatch{T}
-        _IonizingESMaxwellWitness{T}[
-            (primary_id = ids[p], incoming = incoming) for
-            (p, incoming) in zip(batch.primaries, batch.incoming)
-        ]
+        _ionizing_es_maxwell_witnesses(batch, ids)
     else
         _IonizingESMaxwellWitness{T}[]
     end

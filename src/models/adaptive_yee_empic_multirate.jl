@@ -9,8 +9,7 @@ function _aep_multirate_configuration(sourced, boundary, dt::Real, cap)
     )
     limit = _require_positive_intlike("adaptive EMPIC max_multirate_substeps", cap)
     levels, duration, fast, count = _amr_maxwell_schedule(sourced._field, dt, limit)
-    z = zero(_CompositeQ)
-    return _AdaptiveYeeMultirate(levels, duration, fast, count, limit, nothing, z, z, z, z, nothing)
+    return _AdaptiveYeeMultirate(levels, duration, fast, count, limit)
 end
 
 _aep_multirate_initial_energy(::Nothing, field, e, b) = nothing
@@ -151,7 +150,8 @@ function _aep_multirate_diffuse_wall_work(model, events, particles)
 end
 
 function _aep_multirate_wall_totals(intervals)
-    intervals === nothing || eltype(intervals) <: _AdaptiveYeeMultirateWallInterval ||
+    intervals === nothing ||
+        eltype(intervals) <: _AdaptiveYeeMultirateWallInterval ||
         throw(ArgumentError("adaptive EMPIC requires normal wall intervals"))
     z = zero(_CompositeQ)
     impulse = fill(z, 2, 3)
@@ -179,7 +179,8 @@ function _aep_multirate_wall_totals(intervals)
 end
 
 function _aep_multirate_diffuse_wall_totals(intervals)
-    intervals === nothing || eltype(intervals) <: _AdaptiveYeeMultirateDiffuseInterval ||
+    intervals === nothing ||
+        eltype(intervals) <: _AdaptiveYeeMultirateDiffuseInterval ||
         throw(ArgumentError("adaptive EMPIC requires diffuse wall intervals"))
     z = zero(_CompositeQ)
     impulse = fill(z, 3, 2, 3)

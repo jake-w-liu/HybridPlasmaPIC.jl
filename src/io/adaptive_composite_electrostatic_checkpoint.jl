@@ -58,7 +58,10 @@ function _ace_checkpoint_kind(
     any(st.mesh.periodic_axes) && return :mixed_adaptive_composite_es
     return :adaptive_composite_es
 end
-function _ace_checkpoint_version(st, mode = _ace_checkpoint_boundary(st))
+function _ace_checkpoint_version(
+    st::AdaptiveCompositeElectrostaticPIC,
+    mode = _ace_checkpoint_boundary(st),
+)
     st.electrode_program === nothing || return 22
     mode === :static_regrid && return 19
     mode === :corner_profile_series && return 18

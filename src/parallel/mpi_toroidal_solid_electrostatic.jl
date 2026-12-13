@@ -676,7 +676,7 @@ function _tsem_load!(st, path, archive)
         history, provenance = _tsem_stage(st.comm, "repartition portable endpoints") do
             _tsem_partition(saved, st.rank, st.ranks), _tsem_provenance(saved.provenance)
         end
-        st.history, st.provenance = history, provenance
+        st.history, st.provenance = history, provenance::Vector{_TSEMProvenance}
         st
     end
 end

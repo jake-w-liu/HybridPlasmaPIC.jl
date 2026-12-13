@@ -110,7 +110,9 @@ function _open_hall_multidim_diffusion(st, graph, density)
     saturation = if cap === nothing
         nothing
     else
-        (; _open_hall_heat_limit(cap)..., pressure_per_energy = map(v -> gamma / v, graph.volume))
+        limit = _open_hall_heat_limit(cap)
+        limit === nothing && throw(ArgumentError("open Hall donor heat limit lacks saturation"))
+        (; limit..., pressure_per_energy = map(v -> gamma / v, graph.volume))
     end
     return (
         faces = work.faces,

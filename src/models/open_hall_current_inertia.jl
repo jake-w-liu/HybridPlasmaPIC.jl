@@ -382,7 +382,8 @@ function _open_hall_inertia_quadrature(powers, coefficients)
     haskey(first(stages), :joule) || return work
     joule = sum(1:4) do i
         stage = stages[i]
-        stage isa _OpenHallOhmicWork || throw(ArgumentError("missing open Hall Ohmic stage work"))
+        stage isa _OpenHallOhmicWork ||
+            throw(ArgumentError("missing open Hall Ohmic stage work"))
         coefficients[i] * stage.joule
     end
     return merge(work, (; joule))

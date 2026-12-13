@@ -49,9 +49,9 @@ function _pyee_nonuniform_configuration(g::NonuniformYeeGrid, tiles)
 end
 
 _pyee_nonuniform_work(::YeeGrid, tiles) = nothing
-function _pyee_nonuniform_work(g::NonuniformYeeGrid, tiles)
+function _pyee_nonuniform_work(g::NonuniformYeeGrid, tiles::Int)
     n = g.n[1]
-    return [
+    return _PyeeNonuniformTile[
         _PyeeNonuniformTile(
             zeros(_PyeeRational, n + 1),
             ntuple(c -> zeros(_PyeeRational, _yee_shape(g, true, c)), 3),

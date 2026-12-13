@@ -434,6 +434,7 @@ _amr_maxwell_source_from_checkpoint(saved) = _AdaptiveMaxwellMultirateSource(
 
 function _amr_maxwell_restore_hierarchy!(st, saved; partition = nothing)
     candidate = _amr_maxwell_prepare_hierarchy_checkpoint(saved, st; partition)
+    levels = candidate.levels::Vector{_AdaptiveMaxwellLevel}
     endpoint = saved.field
     source, source_opening = if st._source === nothing
         nothing, nothing
@@ -471,7 +472,7 @@ function _amr_maxwell_restore_hierarchy!(st, saved; partition = nothing)
         deepcopy(endpoint.last_roundoff_work),
     )
     st._field, st._levels, st._fast_dt, st._substeps =
-        candidate.field, candidate.levels, candidate.fast_dt, candidate.substeps
+        candidate.field, levels, candidate.fast_dt, candidate.substeps
     st.initial_energy, st.splitting_work, st.rounding_work = initial, splitting, rounding
     st._latest, st._hierarchy_changes = latest, history
     st._partition = candidate.partition

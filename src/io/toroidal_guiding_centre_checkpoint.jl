@@ -247,10 +247,12 @@ function _tgc_restore!(st, s)
     return _tgc_operation(st) do
         _tgc_checkpoint_replay(s, st)
         saved = deepcopy(s)
+        histories = saved.histories::Vector{Vector{_TGCBounces}}
+        events = saved.events::Vector{_TGCEvent}
         st.populations, st.momentum, st.initial_energy =
             saved.populations, saved.momentum, saved.initial_energy
-        st.histories, st.events, st.report, st.opening =
-            saved.histories, saved.events, saved.report, saved.opening
+        st.histories, st.events = histories, events
+        st.report, st.opening = saved.report, saved.opening
         st.elapsed, st.time, st.last_dt, st.step =
             saved.elapsed, saved.time, saved.last_dt, saved.step
         st

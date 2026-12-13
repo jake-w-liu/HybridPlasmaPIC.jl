@@ -307,29 +307,13 @@ mutable struct _AdaptiveYeeMultirate{T<:Union{Float32,Float64}}
     function _AdaptiveYeeMultirate(
         levels::Vector{_AdaptiveMaxwellLevel},
         dt::T,
-        fast_dt::T,
+        fast_dt::Union{Float32,Float64},
         substeps::Int,
         limit::Int,
-        remesh::Union{Nothing,_AdaptiveYeeMultirateRemesh{T}},
-        initial_energy::_CompositeQ,
-        splitting_work::_CompositeQ,
-        rounding_work::_CompositeQ,
-        current_work::_CompositeQ,
-        latest::Union{Nothing,_AdaptiveYeeMultirateOpening{T}},
     ) where {T<:Union{Float32,Float64}}
-        return new{T}(
-            levels,
-            dt,
-            fast_dt,
-            substeps,
-            limit,
-            remesh,
-            initial_energy,
-            splitting_work,
-            rounding_work,
-            current_work,
-            latest,
-        )
+        fast_dt isa T || throw(ArgumentError("adaptive EMPIC clock precisions differ"))
+        z = zero(_CompositeQ)
+        return new{T}(levels, dt, fast_dt, substeps, limit, nothing, z, z, z, z, nothing)
     end
 end
 

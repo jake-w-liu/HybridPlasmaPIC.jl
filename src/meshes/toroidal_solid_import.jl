@@ -160,7 +160,8 @@ function ToroidalSolidGrid(
     triangles, edges = _tsm_import_triangles(points, input_triangles)
     wall = _tsm_import_wall(points, triangles, edges)
     center = findfirst(p -> all(iszero, p), points)
-    center !== nothing && !(center in wall) ||
+    center === nothing && throw(ArgumentError("solid toroidal axis must be a supplied vertex"))
+    !(center in wall) ||
         throw(ArgumentError("solid toroidal axis must be a supplied strict-interior vertex"))
 
     on_wall = falses(length(points))

@@ -217,17 +217,22 @@ function _yee_mixed_departure(
             if barrier !== nothing
                 face isa Union{_AdaptiveYeeThermalFace,_AdaptiveYeeSheathFace} ||
                     throw(ArgumentError("diffuse barrier requires a thermal or sheath face"))
-                normal = _aep_draw_wall_normal(T, rng, face.temperature[d], mass, sides[d], barrier)
+                normal =
+                    _aep_draw_wall_normal(T, rng, face.temperature[d], mass, sides[d], barrier)
                 return _exact_rational(normal)
             elseif !iszero(touching[d])
                 # Already inward and resting passive normals stay constrained.
                 return _aep_mixed_passive_velocity(face, sides[d], incoming[d])
             end
-            temperature =
-                sum(
-                    j -> barriers[j] === nothing ? zero(_CompositeQ) : faces[j].temperature[d],
-                    1:3,
-                ) / diffuse
+            total = zero(_CompositeQ)
+            for j = 1:3
+                barriers[j] === nothing && continue
+                emitter = faces[j]
+                emitter isa Union{_AdaptiveYeeThermalFace,_AdaptiveYeeSheathFace} ||
+                    throw(ArgumentError("diffuse wall lacks a tangential temperature"))
+                total += emitter.temperature[d]
+            end
+            temperature = total / diffuse
             centered = _exact_rational(_aep_draw_wall_tangent(T, rng, temperature, mass))
             model.wall_velocity === nothing && return centered
             drift = zero(_CompositeQ)

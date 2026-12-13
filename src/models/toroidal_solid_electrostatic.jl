@@ -173,6 +173,13 @@ const _TSEReflectionReport = Union{
 struct _TSETangentialHistory
     opening_ell::Union{Nothing,Vector{Vector{_CompositeQ}}}
     initial_angular_momentum::_CompositeQ
+
+    function _TSETangentialHistory(
+        opening_ell::Union{Nothing,Vector{Vector{_CompositeQ}}},
+        initial_angular_momentum::_CompositeQ,
+    )
+        return new(opening_ell, initial_angular_momentum)
+    end
 end
 
 """
@@ -537,7 +544,9 @@ function _tse_check_thermal_row(wall, row::_TSETangentialFacet)
 end
 
 function _tse_check_thermal_facets(st, transfers, rounding, contacts)
-    transfers isa Vector{_TSETangentialFacet} && length(transfers) == length(st._walls) ||
+    transfers isa Vector{_TSETangentialFacet} ||
+        throw(ArgumentError("solid toroidal thermal wall lacks its facet receipts"))
+    length(transfers) == length(st._walls) ||
         throw(ArgumentError("solid toroidal thermal receipts must match the facets"))
     foreach(_tse_check_thermal_row, st._walls, transfers)
     sum(row -> BigInt(row.contacts), transfers) == contacts &&
@@ -595,8 +604,10 @@ function _tse_check_thermal_history(
 ) where {T}
     _tse_check_thermal_facets(st, transfers, rounding, contacts)
     report === nothing && return nothing
-    report isa _TSEThermalStepReport{T} ||
+    report isa _TSEThermalStepReport ||
         throw(ArgumentError("solid toroidal thermal report differs from wall policy"))
+    report.contacts isa Vector{_TSEThermalContact{T}} ||
+        throw(ArgumentError("solid toroidal thermal contact precision differs"))
     latest = report
     last_rounding, last_contacts = _tse_wall_totals(latest)
     _tse_check_thermal_facets(st, latest.restitution, last_rounding, last_contacts)

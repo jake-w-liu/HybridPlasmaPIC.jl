@@ -42,6 +42,15 @@ struct _TSHMassOperator{T}
     scale::_CompositeQ
     input::Vector{_CompositeQ}
     action::Vector{_CompositeQ}
+
+    function _TSHMassOperator{T}(
+        rows::_TSHRows,
+        scale::_CompositeQ,
+        input::Vector{_CompositeQ},
+        action::Vector{_CompositeQ},
+    ) where {T}
+        return new{T}(rows, scale, input, action)
+    end
 end
 
 const _TSHWork =

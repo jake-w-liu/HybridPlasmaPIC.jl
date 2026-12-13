@@ -1,11 +1,18 @@
 function _amr_maxwell_segment_clock(
-    base::_AdaptiveMaxwellMacroClock{T},
-    fast_dt::T,
-    substeps,
-    count,
-) where {T<:Union{Float32,Float64}}
+    base::_AdaptiveMaxwellMacroClock,
+    fast_dt::Union{Float32,Float64},
+    substeps::Int,
+    count::Int,
+)
     intervals = Base.checked_mul(count, substeps)
-    time = _fixed_step_replayed_time(fast_dt, intervals, base.time)
+    start = base.time
+    time = if fast_dt isa Float32 && start isa Float32
+        _fixed_step_replayed_time(fast_dt, intervals, start)
+    elseif fast_dt isa Float64 && start isa Float64
+        _fixed_step_replayed_time(fast_dt, intervals, start)
+    else
+        throw(ArgumentError("multirate Maxwell clock precision differs from the timestep"))
+    end
     step = Base.checked_add(base.step, count)
     finest_step = Base.checked_add(base.finest_step, intervals)
     return (; time, step, finest_step)
@@ -234,6 +241,11 @@ function regrid!(st::AdaptiveMaxwellMultirate{T}, mesh::CartesianAMRHierarchy{3,
                 ),
             )
         end
+        next_charge = candidate.charge
+        if source !== nothing
+            next_charge isa Vector{_CompositeQ} ||
+                throw(ArgumentError("sourced Maxwell regrid lacks the transferred charge"))
+        end
         st._field, st._levels, st._fast_dt, st._substeps =
             candidate.field, candidate.levels, candidate.fast_dt, candidate.substeps
         st._latest = nothing
@@ -241,7 +253,7 @@ function regrid!(st::AdaptiveMaxwellMultirate{T}, mesh::CartesianAMRHierarchy{3,
         st._partition = partition
         if source !== nothing
             source.charge, source.impulse, source.last_work =
-                candidate.charge, nothing, zero(_CompositeQ)
+                next_charge::Vector{_CompositeQ}, nothing, zero(_CompositeQ)
         end
         return st
     finally

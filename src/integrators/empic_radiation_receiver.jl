@@ -71,6 +71,7 @@ function _validate_empic_receiver(st, history, ledger, step, full, fast)
         history === nothing || throw(ArgumentError("unexpected radiation receiver history"))
         return nothing
     end
+    config isa _EMPICReceiver || throw(ArgumentError("invalid radiation receiver configuration"))
     history isa _EMPICReceiverHistory ||
         throw(ArgumentError("radiation receiver needs exact opening and closing inventories"))
     if iszero(step)

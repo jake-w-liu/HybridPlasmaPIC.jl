@@ -18,6 +18,17 @@ const _IonizingESProfiledFeed{T} = _IonizingESMaxwellFeed{T,_AntennaLinearEnvelo
 # applies the area at the sampled relative energy, as in the stream batch.
 abstract type _IonizationSampledTargetBatch{T} end
 
+function _ionizing_es_maxwell_witnesses(
+    batch::_IonizationSampledTargetBatch{T},
+    ids::AbstractVector{UInt64},
+) where {T}
+    indices = eachindex(batch.primaries, batch.incoming)
+    isempty(indices) && return _IonizingESMaxwellWitness{T}[]
+    return map(indices) do i
+        (primary_id = ids[batch.primaries[i]], incoming = batch.incoming[i])
+    end
+end
+
 struct _IonizationMaxwellBatch{T,C} <: _IonizationSampledTargetBatch{T}
     drift::NTuple{3,T}
     thermal::T

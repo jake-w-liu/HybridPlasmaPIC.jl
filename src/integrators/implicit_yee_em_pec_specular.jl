@@ -261,7 +261,7 @@ function _pyee_specular_contact_totals(
     return count, impulses
 end
 
-function _pyee_finish_specular!(st, momentum_change)
+function _pyee_finish_specular!(st::ImplicitYeeEMPICStepper, momentum_change)
     w, Q = st.work, _exact_rational
     work = w.specular
     work === nothing && return nothing

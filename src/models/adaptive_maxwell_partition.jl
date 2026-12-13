@@ -220,7 +220,7 @@ function _amrp_incidence(topology, electric, magnetic, count)
     return (; vertices, vertex_edges, edge_halos, face_halos)
 end
 
-function _amrp_bands(field, groups, electric, magnetic)
+function _amrp_bands(field, groups::Vector{Vector{Int}}, electric, magnetic)
     topology = field.topology
     levels = Dict{Int,Vector{Vector{Int}}}()
     for (group, leaves) in enumerate(groups), leaf in leaves

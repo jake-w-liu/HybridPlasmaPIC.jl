@@ -234,9 +234,12 @@ function _tse_advance_absorbing(
         wall_work,
     ))
     walls = _TSEWallReport((contacts, rounding, time_width, meridian_error, omitted, endpoint_snap))
-    report =
-        thermal === nothing ?
-        _TSEAbsorptionStepReport{T}((base, walls, h, events, facets, surface, transport)) :
+    report = if thermal === nothing
+        _TSEAbsorptionStepReport{T}((base, walls, h, events, facets, surface, transport))
+    else
+        transfers isa Vector{_TSETangentialFacet} ||
+            throw(ArgumentError("thermal collector requires tangential facet receipts"))
+        thermal_events === nothing && throw(ArgumentError("missing thermal collector events"))
         _TSEThermoCollectorStepReport{T}((
             base,
             walls,
@@ -249,6 +252,7 @@ function _tse_advance_absorbing(
             thermal_events,
             collection_rounding,
         ))
+    end
     return next, next_angular, live_slots, report
 end
 
@@ -354,8 +358,10 @@ function _tse_check_absorption_transition(st, phase, opening, angular, state, re
     slots = state.slots
     opening_slots = state.opening_slots
     opening_ell = state.opening_ell
-    opening_slots !== nothing && opening_ell !== nothing ||
-        throw(ArgumentError("solid toroidal collector replay needs the opening population"))
+    opening_slots === nothing &&
+        throw(ArgumentError("solid toroidal collector replay needs the opening slots"))
+    opening_ell === nothing &&
+        throw(ArgumentError("solid toroidal collector replay needs the opening momenta"))
     _tse_validate_absorption_slots(st, opening_slots)
     _tse_angular_storage(st, opening_ell, opening_slots)
     report isa _tse_report_type(st) &&

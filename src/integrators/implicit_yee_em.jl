@@ -287,7 +287,7 @@ mutable struct _CompatibleYeeWork{T,D}
     const nonuniform::Union{Nothing,Vector{_PyeeNonuniformTile}}
 
     function _CompatibleYeeWork(
-        g,
+        g::Union{YeeGrid,NonuniformYeeGrid},
         ::Val{D},
         ::Type{T},
         shape,
@@ -297,7 +297,7 @@ mutable struct _CompatibleYeeWork{T,D}
         maxwell::Bool,
         orbit_schedule,
         max_wall_contacts,
-        orbit_tiles,
+        orbit_tiles::Int,
     ) where {D,T}
         total = foldl((n, ps) -> Base.checked_add(n, nparticles(ps)), species; init = 0)
         slots = _pyee_orbit_slots(species, orbit_schedule, total)

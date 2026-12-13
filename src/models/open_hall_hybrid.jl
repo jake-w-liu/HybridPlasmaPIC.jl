@@ -4094,8 +4094,10 @@ function _open_hall_replay_planar_pressure(
         throw(ArgumentError("open Hall checkpoint pressure or work differs from its donor replay"))
     if conduction !== nothing
         expected = conduction_history.last
-        heat isa _OpenHallPlanarHeatLedger && expected isa _OpenHallPlanarHeatLedger ||
+        heat isa _OpenHallPlanarHeatLedger ||
             throw(ArgumentError("open Hall planar replay needs directional heat receipts"))
+        expected isa _OpenHallPlanarHeatLedger ||
+            throw(ArgumentError("open Hall planar history lacks directional heat receipts"))
         heat.forward == expected.forward && heat.backward == expected.backward ||
             throw(ArgumentError("open Hall checkpoint face heat differs from its donor replay"))
     end

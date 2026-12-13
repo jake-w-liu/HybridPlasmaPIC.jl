@@ -1764,11 +1764,7 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
         bath_update = if thermal_bath isa _IonizingESMaxwellBath
             samples, witnesses = if batch isa _IonizationMaxwellBatch
                 ids = work.staged[1].id
-                rows = _IonizingESMaxwellWitness{T}[
-                    (primary_id = ids[p], incoming = v) for
-                    (p, v) in zip(batch.primaries, batch.incoming)
-                ]
-                batch.samples, rows
+                batch.samples, _ionizing_es_maxwell_witnesses(batch, ids)
             else
                 NTuple{3,T}[], _IonizingESMaxwellWitness{T}[]
             end
