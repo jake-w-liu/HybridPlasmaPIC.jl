@@ -1287,7 +1287,9 @@ function _aep_thermal_ledger(model, events, particles)
     impulse = fill(zero(_CompositeQ), 3, 2, 3)
     heat = fill(zero(_CompositeQ), 2, 3)
     velocities = model.wall_velocity
-    mechanical = velocities === nothing ? nothing : fill(zero(_CompositeQ), 2, 3)
+    drive = if velocities !== nothing
+        (velocity = velocities, work = fill(zero(_CompositeQ), 2, 3))
+    end
     contacts = 0
     for event in events
         ps = particles[event.population]
@@ -1310,9 +1312,9 @@ function _aep_thermal_ledger(model, events, particles)
                 part = reaction[c] / divisor
                 impulse[c, face, d] += part
                 heat[face, d] += energy[c] / divisor
-                if mechanical !== nothing
-                    driven = velocities[d][face][c] * part
-                    mechanical[face, d] += driven
+                if drive !== nothing
+                    driven = drive.velocity[d][face][c] * part
+                    drive.work[face, d] += driven
                     heat[face, d] -= driven
                 end
             end
@@ -1323,7 +1325,8 @@ function _aep_thermal_ledger(model, events, particles)
         wall_vector_impulse = ntuple(d -> ntuple(f -> ntuple(c -> impulse[c, f, d], 3), 2), 3),
         wall_heat_by_face = ntuple(d -> (heat[1, d], heat[2, d]), 3),
     )
-    mechanical === nothing && return ledger
+    drive === nothing && return ledger
+    mechanical = drive.work
     return merge(
         ledger,
         (wall_mechanical_energy_by_face = ntuple(d -> (mechanical[1, d], mechanical[2, d]), 3),),

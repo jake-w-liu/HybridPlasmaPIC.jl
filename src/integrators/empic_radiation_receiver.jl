@@ -128,6 +128,8 @@ end
 
 function _radiating_ledger_snapshot(st)
     st.receiver === nothing && return deepcopy(st.ledger)
-    receiver = _empic_receiver_receipt(st.receiver, st.receiver_history, st.ledger)
+    history = st.receiver_history
+    history === nothing && throw(ArgumentError("radiation receiver lacks its accepted inventory"))
+    receiver = _empic_receiver_receipt(st.receiver, history, st.ledger)
     return deepcopy((; st.ledger..., receiver))
 end

@@ -141,11 +141,17 @@ end
 _aep_multirate_diffuse_wall(model) = _aep_thermal(model) || _aep_mixed(model)
 
 function _aep_multirate_diffuse_wall_work(model, events, particles)
-    mixed = _aep_mixed(model)
-    ledger =
-        mixed ? _aep_mixed_wall_ledger(model, (events,), particles) :
-        _aep_thermal_ledger(model, events, particles)
     z = zero(_CompositeQ)
+    # Thermal events already store represented velocities. Mixed events
+    # retain exact velocities until the final contact of the drift.
+    ledger, roundoff = if events isa Vector{_AdaptiveYeeMixedWallEvent}
+        mixed = _aep_mixed_wall_ledger(model, (events,), particles)
+        mixed, mixed.wall_velocity_roundoff_work
+    else
+        events isa Vector{<:_AdaptiveYeeThermalEvent} ||
+            throw(ArgumentError("diffuse wall work requires thermal or mixed events"))
+        _aep_thermal_ledger(model, events, particles), z
+    end
     zero_faces = ntuple(_ -> (z, z), 3)
     heat = ledger.wall_heat_by_face
     mechanical = get(ledger, :wall_mechanical_energy_by_face, zero_faces)
@@ -157,7 +163,7 @@ function _aep_multirate_diffuse_wall_work(model, events, particles)
         wall_mechanical_energy_by_face = mechanical,
         wall_work = sum(sum, work),
         wall_work_by_face = work,
-        wall_velocity_roundoff_work = mixed ? ledger.wall_velocity_roundoff_work : z,
+        wall_velocity_roundoff_work = roundoff,
     )
 end
 
@@ -242,9 +248,10 @@ function _aep_multirate_candidate(
     energy,
 ) where {T}
     sourced, mode = model._sourced, model._multirate
+    mode === nothing && throw(ArgumentError("adaptive EMPIC step requires a multirate clock"))
     field = sourced._field
     h = _exact_rational(mode.fast_dt)
-    durations = [h * (mode.substeps ÷ band.subdivisions) / 2 for band in mode.levels]
+    durations = _CompositeQ[h * (mode.substeps ÷ band.subdivisions) / 2 for band in mode.levels]
     factors = [_boris_exact_factor(_validated_boris_factor(ps)) for ps in owned]
     z = zero(_CompositeQ)
     current_work = kinetic_change = z

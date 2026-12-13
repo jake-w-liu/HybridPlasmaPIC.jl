@@ -280,6 +280,7 @@ end
 
 function _aep_install_multirate_local!(model::AdaptiveYeeEMPIC{T}, saved, validated) where {T}
     mode, sourced = model._multirate, model._sourced
+    mode === nothing && throw(ArgumentError("adaptive EMPIC restore requires a multirate clock"))
     field = sourced._field
     _ams_storage(sourced)
     particles = _aep_copy(validated.particles, T)

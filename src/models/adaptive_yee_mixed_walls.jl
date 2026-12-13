@@ -264,6 +264,8 @@ function _aep_mixed_wall_ledger(model::AdaptiveYeeEMPIC{T}, batches, particles) 
     contacts = 0
     for events in batches, i in eachindex(events)
         event = events[i]
+        event isa _AdaptiveYeeMixedWallEvent ||
+            throw(ArgumentError("mixed wall work requires exact contact velocities"))
         s, p = event.population, event.particle
         ps = particles[s]
         mass = _exact_rational(ps.m) * _exact_rational(ps.weight[p])

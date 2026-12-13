@@ -3,7 +3,7 @@ _tse_thermal_contacts(report::_TSEThermalStepReport) = report.contacts
 _tse_thermal_contacts(report::_TSEThermoCollectorStepReport) = report.thermal_contacts
 
 _tse_thermal_count(transfers) = sum(row -> BigInt(row.contacts), transfers)
-_tse_thermal_rounding(transfers) =
+_tse_thermal_rounding(transfers::Vector{_TSETangentialFacet}) =
     _tse_wall_heat(transfers) - sum(row -> row.represented_heat, transfers)
 
 function _tse_check_thermo_collector_facets(st, transfers)
