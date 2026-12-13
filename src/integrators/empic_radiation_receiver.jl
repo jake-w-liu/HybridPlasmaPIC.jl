@@ -59,7 +59,9 @@ end
 function _empic_receiver_trial(st, ledger, full, fast)
     config = st.receiver
     config === nothing && return nothing
-    before = st.receiver_history.after
+    history = st.receiver_history
+    history === nothing && throw(ArgumentError("radiation receiver lacks its opening inventory"))
+    before = history.after
     elapsed = _empic_receiver_elapsed(st, full, fast)
     after = _empic_receiver_advance(config, before, ledger.last, elapsed)
     return (; before, after)

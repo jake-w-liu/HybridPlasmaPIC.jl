@@ -436,7 +436,8 @@ function _amr_maxwell_restore_hierarchy!(st, saved; partition = nothing)
     candidate = _amr_maxwell_prepare_hierarchy_checkpoint(saved, st; partition)
     levels = candidate.levels::Vector{_AdaptiveMaxwellLevel}
     endpoint = saved.field
-    source, source_opening = if st._source === nothing
+    reservoir = st._source
+    source, source_opening = if reservoir === nothing
         nothing, nothing
     else
         opening = saved.source_opening
@@ -476,8 +477,7 @@ function _amr_maxwell_restore_hierarchy!(st, saved; partition = nothing)
     st.initial_energy, st.splitting_work, st.rounding_work = initial, splitting, rounding
     st._latest, st._hierarchy_changes = latest, history
     st._partition = candidate.partition
-    if source !== nothing
-        reservoir = st._source
+    if reservoir !== nothing && source !== nothing
         reservoir.charge, reservoir.impulse = source.charge, source.impulse
         reservoir.last_work, reservoir.total_work = source.last_work, source.total_work
     end

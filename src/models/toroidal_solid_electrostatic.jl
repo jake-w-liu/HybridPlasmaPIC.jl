@@ -422,7 +422,9 @@ function _tse_restitution_impulse_valid(wall, impulse, ideal_heat, represented_h
 end
 
 function _tse_check_restitution_facets(st, transfers, rounding, contacts)
-    transfers isa Vector{_TSERestitutionFacet} && length(transfers) == st.mesh.poloidal_cells ||
+    transfers isa Vector{_TSERestitutionFacet} ||
+        throw(ArgumentError("solid toroidal restitution wall lacks its facet receipts"))
+    length(transfers) == st.mesh.poloidal_cells ||
         throw(ArgumentError("solid toroidal restitution receipts must match the facets"))
     for (row, wall) in zip(transfers, st._walls)
         scalars = (row.impulse..., row.ideal_heat, row.represented_heat)
@@ -501,7 +503,9 @@ function _tse_check_tangential_row(st, wall, row::_TSETangentialFacet)
 end
 
 function _tse_check_tangential_facets(st, transfers, rounding, contacts)
-    transfers isa Vector{_TSETangentialFacet} && length(transfers) == length(st._walls) ||
+    transfers isa Vector{_TSETangentialFacet} ||
+        throw(ArgumentError("solid toroidal tangential wall lacks its facet receipts"))
+    length(transfers) == length(st._walls) ||
         throw(ArgumentError("solid toroidal tangential receipts must match the facets"))
     foreach((wall, row) -> _tse_check_tangential_row(st, wall, row), st._walls, transfers)
     sum(row -> BigInt(row.contacts), transfers) == contacts &&
@@ -1311,7 +1315,7 @@ end
 function _tse_publish!(
     st,
     phase,
-    angular,
+    angular::Vector{Vector{_CompositeQ}},
     velocity,
     opening,
     time,
@@ -1487,6 +1491,8 @@ function toroidal_solid_diagnostics(
         if st._thermal_wall !== nothing
             total = st._restitution::Vector{_TSETangentialFacet}
             latest = st.last_report
+            latest isa Union{Nothing,_TSEThermalStepReport,_TSEThermoCollectorStepReport} ||
+                throw(ArgumentError("solid toroidal thermal diagnostic needs a thermal receipt"))
             initial_angular_momentum =
                 absorption === nothing ?
                 (st._tangential_history::_TSETangentialHistory).initial_angular_momentum :

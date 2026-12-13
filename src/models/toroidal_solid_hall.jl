@@ -67,6 +67,10 @@ const _TSHDrivenWork = @NamedTuple{
 struct _TSHDrive
     rotation::_TSHRows
     pressure::Vector{_CompositeQ}
+
+    function _TSHDrive(rotation::_TSHRows, pressure::Vector{_CompositeQ})
+        return new(rotation, pressure)
+    end
 end
 
 struct _TSHState{T}

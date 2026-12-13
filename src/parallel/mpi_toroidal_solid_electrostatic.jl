@@ -6,6 +6,16 @@ struct _TSEMFrame{T}
     slots::Vector{Vector{Int}}
     time::T
     step::Int
+
+    function _TSEMFrame(
+        phase::_TSEPhase{T},
+        angular::Vector{Vector{_CompositeQ}},
+        slots::Vector{Vector{Int}},
+        time::T,
+        step::Int,
+    ) where {T}
+        return new{T}(phase, angular, slots, time, step)
+    end
 end
 
 struct _TSEMHistory{T}

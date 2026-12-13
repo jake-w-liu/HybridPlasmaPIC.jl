@@ -110,20 +110,32 @@ function _aep_multirate_interval!(
     return electric, work
 end
 
-function _aep_multirate_wall_interval(
-    model::AdaptiveYeeEMPIC{T},
+function _aep_record_wall_interval!(
+    intervals::Vector{_AdaptiveYeeMultirateDiffuseInterval{T}},
+    k,
+    model,
     events,
     particles,
-    step,
-    dt,
 ) where {T}
-    _aep_validate_wall_events(model, events, particles, step, dt)
-    if _aep_multirate_diffuse_wall(model)
-        work = _aep_multirate_diffuse_wall_work(model, events, particles)
-        return _AdaptiveYeeMultirateDiffuseInterval{T}(copy(events), work)
-    end
+    events isa Union{Vector{_AdaptiveYeeThermalEvent{T}},Vector{_AdaptiveYeeMixedWallEvent}} ||
+        throw(ArgumentError("diffuse wall interval requires thermal or mixed events"))
+    work = _aep_multirate_diffuse_wall_work(model, events, particles)
+    intervals[k] = _AdaptiveYeeMultirateDiffuseInterval{T}(copy(events), work)
+    return nothing
+end
+
+function _aep_record_wall_interval!(
+    intervals::Vector{_AdaptiveYeeMultirateWallInterval{T}},
+    k,
+    model,
+    events,
+    particles,
+) where {T}
+    events isa Union{Vector{_AdaptiveYeeWallEvent{T}},Vector{_AdaptiveYeeRestitutionEvent}} ||
+        throw(ArgumentError("reflecting wall interval requires specular or restitution events"))
     work = _aep_reflecting_wall_work(model, events, particles)
-    return _AdaptiveYeeMultirateWallInterval{T}(copy(events), work)
+    intervals[k] = _AdaptiveYeeMultirateWallInterval{T}(copy(events), work)
+    return nothing
 end
 
 _aep_multirate_diffuse_wall(model) = _aep_thermal(model) || _aep_mixed(model)
@@ -303,13 +315,8 @@ function _aep_multirate_candidate(
         )
         intervals[k] = (; current_work = work, kinetic_change = delta)
         if wall_intervals !== nothing
-            wall_intervals[k] = _aep_multirate_wall_interval(
-                model,
-                events,
-                destination,
-                opening_step + k,
-                mode.fast_dt,
-            )
+            _aep_validate_wall_events(model, events, destination, opening_step + k, mode.fast_dt)
+            _aep_record_wall_interval!(wall_intervals, k, model, events, destination)
         end
         current_work += work
         kinetic_change += delta
@@ -515,11 +522,18 @@ function _aep_multirate_transfer(model, mesh, fields, clock)
     return (; staged, next, entry)
 end
 
-function _aep_multirate_publish_transfer!(model, candidate, count, work)
-    staged = candidate.staged
+function _aep_multirate_publish_transfer!(
+    model::AdaptiveYeeEMPIC{T},
+    candidate,
+    count,
+    work,
+) where {T}
+    staged, next = candidate.staged, candidate.next
+    next isa _AdaptiveYeeMultirate{T} ||
+        throw(ArgumentError("multirate EMPIC transfer changed clock precision"))
     model.coupling, model._sourced, model._background =
         staged.coupling, staged.sourced, staged.background
-    model._multirate = candidate.next
+    model._multirate = next
     model._regrid_count, model._mesh_work, model._last_regrid = count, work, staged.report
     # The local field clock restarts on this hierarchy. The last physical
     # interval belongs to the old mesh and is retained in the replay opening.

@@ -3000,8 +3000,9 @@ function _enforce_gauss!(es::EMPIC, meter = nothing)
 end
 
 function _em_projection_input!(work, input, bounds)
+    axes(input) == axes(work) || throw(DimensionMismatch("EMPIC projection grid axes differ"))
     sensitive = false
-    @inbounds for I in eachindex(work, input)
+    @inbounds for I in eachindex(work)
         value = input[I]
         work[I] = value
         sensitive |= _em_density_transform_lost_range(value, bounds)

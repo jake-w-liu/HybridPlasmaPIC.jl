@@ -565,7 +565,10 @@ function _acq_electrode_lift(mesh, stencils, stencil_index, voltage, vacuum_ener
     if dielectric
         # The voltage fixes only conductor masters. The same weighted solve
         # determines all remaining values, including the response to the drive.
-        master[mesh.free] .= zero(_CompositeQ)
+        z = zero(_CompositeQ)
+        for i in mesh.free
+            master[i] = z
+        end
     end
     raw = _acq_expand(mesh, master)
     valid_trace = if dielectric

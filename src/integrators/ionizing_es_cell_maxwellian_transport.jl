@@ -1,6 +1,13 @@
 mutable struct _IonizingESCellMaxwellTransport
     before::Vector{_IonizingESMaxwellDebit}
     total_debit::Vector{_IonizingESMaxwellDebit}
+
+    function _IonizingESCellMaxwellTransport(
+        before::Vector{_IonizingESMaxwellDebit},
+        total_debit::Vector{_IonizingESMaxwellDebit},
+    )
+        return new(before, total_debit)
+    end
 end
 
 function _ionizing_es_cell_maxwell_transport(initial, policy)

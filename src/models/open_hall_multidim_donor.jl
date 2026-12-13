@@ -644,8 +644,10 @@ function _open_hall_replay_multidim_pressure(
         throw(ArgumentError("open Hall donor field, pressure or work differs from accepted replay"))
     if heat_receipt !== nothing
         expected = conduction_history.last
-        heat_receipt isa _OpenHallPlanarHeatLedger && expected isa _OpenHallPlanarHeatLedger ||
+        heat_receipt isa _OpenHallPlanarHeatLedger ||
             throw(ArgumentError("open Hall donor replay needs directional heat receipts"))
+        expected isa _OpenHallPlanarHeatLedger ||
+            throw(ArgumentError("open Hall donor history lacks directional heat receipts"))
         heat_receipt.forward == expected.forward && heat_receipt.backward == expected.backward ||
             throw(ArgumentError("open Hall donor face heat differs from its accepted replay"))
     end

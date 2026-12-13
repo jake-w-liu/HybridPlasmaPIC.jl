@@ -70,7 +70,7 @@ function _amr_maxwell_partition_payload(saved)
         9 <= saved.schema_version <= 12 &&
         saved.partition !== nothing ||
         throw(ArgumentError("adaptive Maxwell partitioned checkpoint schema differs"))
-    names = filter(!=(:partition), keys(saved))
+    names = Tuple(k for k in keys(saved) if k !== :partition)
     physical = NamedTuple{names}(map(k -> getproperty(saved, k), names))
     return merge(physical, (schema_version = saved.schema_version - 8,)), saved.partition
 end
@@ -212,7 +212,7 @@ function _amr_pending_replay(st, incoming)
         incoming.schema_version isa Int &&
         incoming.schema_version in (17, 18, 19, 20, 25, 26, 27, 28) ||
         throw(ArgumentError("adaptive Maxwell pending phase or checkpoint schema differs"))
-    names = filter(!=(:pending), keys(incoming))
+    names = Tuple(k for k in keys(incoming) if k !== :pending)
     saved = NamedTuple{names}(map(k -> getproperty(incoming, k), names))
     base = merge(saved, (schema_version = saved.schema_version - 16,))
 

@@ -313,6 +313,15 @@ mutable struct _CompatibleYeeWork{T,D}
                 Vector{NTuple{2,Rational{BigInt}}}(undef, slots),
                 Vector{NTuple{2,Rational{BigInt}}}(undef, slots),
             ) : nothing
+        if g isa YeeGrid
+            tensor = D == 1 ? nothing : _pyee_tensor_work(g, shape)
+            inverse = maxwell ? _pyee_maxwell_work(g) : nothing
+            orbits = orbit_schedule === nothing ? nothing : _pyee_make_orbit_work(g, total, slots)
+        else
+            D == 1 && !maxwell && orbit_schedule === nothing && max_wall_contacts === nothing ||
+                throw(ArgumentError("nonuniform Yee requires a single event-free PEC orbit"))
+            tensor = inverse = orbits = nothing
+        end
         return new{T,D}(
             YeeFields(g),
             YeeFields(g),
@@ -361,9 +370,9 @@ mutable struct _CompatibleYeeWork{T,D}
             0,
             0,
             relativity,
-            D == 1 ? nothing : _pyee_tensor_work(g, shape),
-            maxwell ? _pyee_maxwell_work(g) : nothing,
-            orbit_schedule === nothing ? nothing : _pyee_make_orbit_work(g, total, slots),
+            tensor,
+            inverse,
+            orbits,
             _pyee_make_specular_work(max_wall_contacts, total),
             _pyee_nonuniform_work(g, orbit_tiles),
         )
