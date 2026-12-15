@@ -157,6 +157,9 @@ end
     @test stats == (exchanged = 2, filled = 2)
     @test b == [[-99.0, 10.0, 11.0, 12.0, 20.0], [12.0, 20.0, 21.0, 22.0, -99.0]]
     @test_throws ArgumentError exchange_field_halos!(b, nonperiodic; halo = big(typemax(Int)) + 1)
+    overflow = typemax(Int) ÷ 2
+    @test_throws DimensionMismatch exchange_field_halos!(b, nonperiodic; halo = overflow)
+    @test_throws DimensionMismatch exchange_ghost_moments!(b, nonperiodic; halo = overflow)
 end
 
 @testset "tuple field halo exchange and validation" begin

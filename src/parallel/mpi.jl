@@ -726,14 +726,19 @@ function _mpi_collective_validate(f, ctx)
         rethrow()
     end
     MPI.Allreduce(0, max, ctx.comm) == 0 ||
-        throw(ArgumentError("hybrid validation failed on another MPI rank"))
+        throw(ArgumentError("validation failed on another MPI rank"))
     return result
 end
 
-function _mpi_require_equal(values::Vector, ctx, label)
+function _mpi_values_agree(values::Vector, ctx)
     lower = MPI.Allreduce(values, min, ctx.comm)
     upper = MPI.Allreduce(values, max, ctx.comm)
-    lower == upper || throw(ArgumentError("MPI hybrid requires matching $label on all ranks"))
+    return lower == upper
+end
+
+function _mpi_require_equal(values::Vector, ctx, label)
+    _mpi_values_agree(values, ctx) ||
+        throw(ArgumentError("MPI requires matching $label on all ranks"))
     return nothing
 end
 
@@ -1217,25 +1222,6 @@ const _MPI_FIELD_HALO_TAG_UPPER = 0x4841
 const _MPI_FIELD_HALO_TAG_LOWER = 0x4842
 const _MPI_MOMENT_HALO_TAG_UPPER = 0x4843
 const _MPI_MOMENT_HALO_TAG_LOWER = 0x4844
-const _MPI_COUNT_TAG_OFFSET = 0x100
-
-function _validate_mpi_slab_array!(
-    A::AbstractArray{T,D},
-    ctx::MPICartesianCommunicator{D},
-    halo::Integer,
-) where {T,D}
-    ensure_mpi_initialized!()
-    MPI.Comm_size(ctx.comm) == nranks(ctx.layout) ||
-        throw(ArgumentError("MPI communicator size must equal nranks(ctx.layout)"))
-    MPI.Comm_size(ctx.comm) == ctx.mpi_size ||
-        throw(ArgumentError("ctx.mpi_size does not match MPI communicator size"))
-    h = _require_positive_intlike("halo", halo)
-    axis = _slab_axis(ctx.layout)
-    axis == 0 && return h, axis
-    size(A, axis) >= 3h ||
-        throw(DimensionMismatch("axis $axis size $(size(A, axis)) is too small for halo=$halo"))
-    return h, axis
-end
 
 function _mpi_neighbor_rank(
     ctx::MPICartesianCommunicator{D},
@@ -1259,72 +1245,110 @@ function _slab_face_ranges(A::AbstractArray, axis::Integer, halo::Integer)
     )
 end
 
-function _face_payload(A::AbstractArray{T}, face) where {T}
-    return collect(vec(view(A, face...)))
-end
-
-function _copy_face_payload!(A::AbstractArray, face, payload::AbstractVector)
-    dst = view(A, face...)
-    length(dst) == length(payload) || throw(
-        DimensionMismatch("received face has $(length(payload)) values; expected $(length(dst))"),
-    )
-    copyto!(vec(dst), payload)
-    return A
-end
-
-function _mpi_sendrecv_checked!(
-    sendbuf::AbstractVector{T},
-    dest::Integer,
-    recvbuf::AbstractVector{T},
-    source::Integer,
-    comm::MPI.Comm,
-    tag::Integer,
-    label::AbstractString,
-) where {T}
-    send_count = Cint[_check_mpi_count(length(sendbuf), "$label send count")]
-    recv_count = Cint[0]
-    MPI.Sendrecv!(
-        send_count,
-        Int(dest),
-        Int(tag + _MPI_COUNT_TAG_OFFSET),
-        recv_count,
-        Int(source),
-        Int(tag + _MPI_COUNT_TAG_OFFSET),
-        comm,
-    )
-    local_mismatch = source != MPI.PROC_NULL && Int(recv_count[1]) != length(recvbuf)
-    any_mismatch = MPI.Allreduce(local_mismatch ? 1 : 0, max, comm)
-    if any_mismatch != 0
-        local_mismatch || throw(
-            DimensionMismatch(
-                "$label count mismatch detected on another MPI rank; aborting payload exchange",
-            ),
-        )
-        throw(
-            DimensionMismatch(
-                "$label received $(Int(recv_count[1])) values; expected $(length(recvbuf))",
-            ),
-        )
+# A face count alone cannot distinguish different precisions, transverse
+# shapes of equal area, or field and moment operations with different tags.
+# Agree once for the entire tuple, before moving the first component.
+function _mpi_slab_layout(arrays, ctx, halo, field)
+    ensure_mpi_initialized!()
+    h, axis, short, header = _mpi_collective_validate(ctx) do
+        MPI.Comm_size(ctx.comm) == nranks(ctx.layout) == ctx.mpi_size ||
+            throw(ArgumentError("MPI communicator size differs from the slab layout"))
+        width = _require_positive_intlike("halo", halo)
+        dim = _slab_axis(ctx.layout)
+        dim == 0 && return (width, dim, false, UInt8[])
+        # Division avoids overflow even for typemax(Int) ghost cells.
+        too_short = any(A -> width > size(A, dim) ÷ 3, arrays)
+        shapes = map(arrays) do A
+            face = ntuple(d -> d == dim ? width : size(A, d), ndims(A))
+            (eltype(A), face)
+        end
+        encoded = _serialize_mpi_payload((ctx.layout, field, width, shapes))
+        _check_mpi_byte_count(length(encoded))
+        (width, dim, too_short, encoded)
     end
-    MPI.Sendrecv!(sendbuf, Int(dest), Int(tag), recvbuf, Int(source), Int(tag), comm)
-    return recvbuf
+    axis == 0 && return h, axis
+    MPI.Allreduce(Int(short), max, ctx.comm) == 0 ||
+        throw(DimensionMismatch("a slab is too small for halo=$h on axis $axis"))
+    _mpi_values_agree([length(header)], ctx) && _mpi_values_agree(header, ctx) ||
+        throw(DimensionMismatch("MPI slab operations, element types or face shapes differ"))
+    return h, axis
 end
 
-function _allreduce_exchange_stats(local_a::Integer, local_b::Integer, comm::MPI.Comm)
+function _mpi_slab_packet(A, axis, h, lower, upper, field, fill_value)
+    faces = _slab_face_ranges(A, axis, h)
+    lo = view(A, (field ? faces.lower_owned : faces.lower_ghost)...)
+    hi = view(A, (field ? faces.upper_owned : faces.upper_ghost)...)
+    _check_mpi_count(length(lo), "MPI slab face length")
+    # Sendrecv leaves a receive buffer untouched for MPI.PROC_NULL.
+    # Convert boundary values now, before any rank enters point-to-point I/O.
+    recv_lo = Array{eltype(A)}(undef, size(lo))
+    recv_hi = similar(recv_lo)
+    field && lower == MPI.PROC_NULL && (recv_lo .= fill_value)
+    field && upper == MPI.PROC_NULL && (recv_hi .= fill_value)
     return (;
-        exchanged = Int(MPI.Allreduce(Int(local_a), +, comm)),
-        filled = Int(MPI.Allreduce(Int(local_b), +, comm)),
+        faces,
+        send_lo = MPI.Buffer(Array(lo)),
+        send_hi = MPI.Buffer(Array(hi)),
+        recv_lo = MPI.Buffer(recv_lo),
+        recv_hi = MPI.Buffer(recv_hi),
     )
+end
+
+function _mpi_exchange_slabs!(arrays, ctx, halo, field, fill_value, clear_ghosts)
+    h, axis = _mpi_slab_layout(arrays, ctx, halo, field)
+    axis == 0 && return (0, 0)
+    lower, upper, packets = _mpi_collective_validate(ctx) do
+        lo = _mpi_neighbor_rank(ctx, axis, -1)
+        hi = _mpi_neighbor_rank(ctx, axis, 1)
+        prepared = map(arrays) do A
+            _mpi_slab_packet(A, axis, h, lo, hi, field, fill_value)
+        end
+        (lo, hi, prepared)
+    end
+    up = Int(field ? _MPI_FIELD_HALO_TAG_UPPER : _MPI_MOMENT_HALO_TAG_UPPER)
+    down = Int(field ? _MPI_FIELD_HALO_TAG_LOWER : _MPI_MOMENT_HALO_TAG_LOWER)
+    for p in packets
+        MPI.Sendrecv!(p.send_hi, upper, up, p.recv_lo, lower, up, ctx.comm)
+        MPI.Sendrecv!(p.send_lo, lower, down, p.recv_hi, upper, down, ctx.comm)
+    end
+
+    # The two interiors may overlap on narrow slabs. Accumulate in the
+    # original lower-then-upper order, after packing both outgoing faces.
+    count = _mpi_collective_validate(ctx) do
+        n = 0
+        for (A, p) in zip(arrays, packets)
+            f = p.faces
+            if field
+                copyto!(view(A, f.lower_ghost...), p.recv_lo.data)
+                copyto!(view(A, f.upper_ghost...), p.recv_hi.data)
+            else
+                lower == MPI.PROC_NULL || (view(A, f.lower_owned...) .+= p.recv_lo.data)
+                upper == MPI.PROC_NULL || (view(A, f.upper_owned...) .+= p.recv_hi.data)
+                if clear_ghosts
+                    fill!(view(A, f.lower_ghost...), zero(eltype(A)))
+                    fill!(view(A, f.upper_ghost...), zero(eltype(A)))
+                end
+            end
+            n += length(p.recv_lo.data)
+        end
+        n
+    end
+    # Every slab has identical faces, with two exterior faces globally
+    # only in the nonperiodic case. No statistics collective is needed.
+    exterior = ctx.layout.periodic[axis] ? 0 : 2count
+    return (2 * ctx.mpi_size * count - exterior, exterior)
 end
 
 """
     mpi_exchange_field_halos!(A, ctx; halo=1, fill_value=zero(eltype(A)))
 
-Exchange slab field halos for this rank's local array through real MPI
-point-to-point transport. The layout must have at most one decomposed axis.
-Lower and upper ghost cells receive neighboring owned boundary cells; exterior
-nonperiodic ghosts are filled with `fill_value`. Returns global counts
-`(; exchanged, filled)` reduced across `ctx.comm`.
+Exchange slab field halos for this rank's array or tuple of arrays through
+real MPI point-to-point transport. The layout must have at most one decomposed
+axis. Ranks must agree on operation, component count, precision, halo width
+and each face shape. Local interior lengths may differ along the slab axis.
+Lower and upper ghosts receive neighboring owned boundary cells. Exterior
+nonperiodic ghosts receive `fill_value`. Returns global counts
+`(; exchanged, filled)`.
 """
 function mpi_exchange_field_halos!(
     A::AbstractArray{T,D},
@@ -1332,53 +1356,7 @@ function mpi_exchange_field_halos!(
     halo::Integer = 1,
     fill_value = zero(T),
 ) where {T,D}
-    h, axis = _validate_mpi_slab_array!(A, ctx, halo)
-    axis == 0 && return (; exchanged = 0, filled = 0)
-
-    faces = _slab_face_ranges(A, axis, h)
-    lower = _mpi_neighbor_rank(ctx, axis, -1)
-    upper = _mpi_neighbor_rank(ctx, axis, 1)
-
-    local_exchanged = 0
-    local_filled = 0
-
-    lower_recv = Vector{T}(undef, length(view(A, faces.lower_ghost...)))
-    _mpi_sendrecv_checked!(
-        _face_payload(A, faces.upper_owned),
-        upper,
-        lower_recv,
-        lower,
-        ctx.comm,
-        _MPI_FIELD_HALO_TAG_UPPER,
-        "field lower halo",
-    )
-    if lower == MPI.PROC_NULL
-        view(A, faces.lower_ghost...) .= fill_value
-        local_filled += length(lower_recv)
-    else
-        _copy_face_payload!(A, faces.lower_ghost, lower_recv)
-        local_exchanged += length(lower_recv)
-    end
-
-    upper_recv = Vector{T}(undef, length(view(A, faces.upper_ghost...)))
-    _mpi_sendrecv_checked!(
-        _face_payload(A, faces.lower_owned),
-        lower,
-        upper_recv,
-        upper,
-        ctx.comm,
-        _MPI_FIELD_HALO_TAG_LOWER,
-        "field upper halo",
-    )
-    if upper == MPI.PROC_NULL
-        view(A, faces.upper_ghost...) .= fill_value
-        local_filled += length(upper_recv)
-    else
-        _copy_face_payload!(A, faces.upper_ghost, upper_recv)
-        local_exchanged += length(upper_recv)
-    end
-
-    return _allreduce_exchange_stats(local_exchanged, local_filled, ctx.comm)
+    return mpi_exchange_field_halos!((A,), ctx; halo, fill_value)
 end
 
 function mpi_exchange_field_halos!(
@@ -1387,13 +1365,7 @@ function mpi_exchange_field_halos!(
     halo::Integer = 1,
     fill_value = zero(T),
 ) where {N,T,D}
-    exchanged = 0
-    filled = 0
-    for A in fields
-        stats = mpi_exchange_field_halos!(A, ctx; halo, fill_value)
-        exchanged += stats.exchanged
-        filled += stats.filled
-    end
+    exchanged, filled = _mpi_exchange_slabs!(fields, ctx, halo, true, fill_value, false)
     return (; exchanged, filled)
 end
 
@@ -1401,10 +1373,11 @@ end
     mpi_exchange_ghost_moments!(A, ctx; halo=1, clear_ghosts=true)
 
 Accumulate this rank's slab ghost-zone moment contributions into neighboring
-rank interiors through real MPI point-to-point transport. Contributions crossing
-nonperiodic exterior boundaries are dropped. When `clear_ghosts` is true, local
-ghost zones are zeroed after their values have been copied into send buffers.
-Returns global counts `(; exchanged, dropped)` reduced across `ctx.comm`.
+rank interiors through real MPI point-to-point transport. The same array,
+tuple and face agreement rules apply as for [`mpi_exchange_field_halos!`](@ref).
+Contributions crossing nonperiodic exterior boundaries are dropped. When
+`clear_ghosts` is true, ghost zones are zeroed after the transfer.
+Returns global counts `(; exchanged, dropped)`.
 """
 function mpi_exchange_ghost_moments!(
     A::AbstractArray{T,D},
@@ -1412,59 +1385,7 @@ function mpi_exchange_ghost_moments!(
     halo::Integer = 1,
     clear_ghosts::Bool = true,
 ) where {T,D}
-    h, axis = _validate_mpi_slab_array!(A, ctx, halo)
-    axis == 0 && return (; exchanged = 0, dropped = 0)
-
-    faces = _slab_face_ranges(A, axis, h)
-    lower = _mpi_neighbor_rank(ctx, axis, -1)
-    upper = _mpi_neighbor_rank(ctx, axis, 1)
-
-    local_exchanged = 0
-    local_dropped = 0
-
-    lower_contrib = Vector{T}(undef, length(view(A, faces.lower_owned...)))
-    _mpi_sendrecv_checked!(
-        _face_payload(A, faces.upper_ghost),
-        upper,
-        lower_contrib,
-        lower,
-        ctx.comm,
-        _MPI_MOMENT_HALO_TAG_UPPER,
-        "moment lower interior",
-    )
-    if lower == MPI.PROC_NULL
-        local_dropped += length(view(A, faces.lower_ghost...))
-    else
-        view(A, faces.lower_owned...) .+=
-            reshape(lower_contrib, size(view(A, faces.lower_owned...)))
-        local_exchanged += length(lower_contrib)
-    end
-
-    upper_contrib = Vector{T}(undef, length(view(A, faces.upper_owned...)))
-    _mpi_sendrecv_checked!(
-        _face_payload(A, faces.lower_ghost),
-        lower,
-        upper_contrib,
-        upper,
-        ctx.comm,
-        _MPI_MOMENT_HALO_TAG_LOWER,
-        "moment upper interior",
-    )
-    if upper == MPI.PROC_NULL
-        local_dropped += length(view(A, faces.upper_ghost...))
-    else
-        view(A, faces.upper_owned...) .+=
-            reshape(upper_contrib, size(view(A, faces.upper_owned...)))
-        local_exchanged += length(upper_contrib)
-    end
-
-    if clear_ghosts
-        view(A, faces.lower_ghost...) .= zero(T)
-        view(A, faces.upper_ghost...) .= zero(T)
-    end
-
-    stats = _allreduce_exchange_stats(local_exchanged, local_dropped, ctx.comm)
-    return (; exchanged = stats.exchanged, dropped = stats.filled)
+    return mpi_exchange_ghost_moments!((A,), ctx; halo, clear_ghosts)
 end
 
 function mpi_exchange_ghost_moments!(
@@ -1473,13 +1394,7 @@ function mpi_exchange_ghost_moments!(
     halo::Integer = 1,
     clear_ghosts::Bool = true,
 ) where {N,T,D}
-    exchanged = 0
-    dropped = 0
-    for A in moments
-        stats = mpi_exchange_ghost_moments!(A, ctx; halo, clear_ghosts)
-        exchanged += stats.exchanged
-        dropped += stats.dropped
-    end
+    exchanged, dropped = _mpi_exchange_slabs!(moments, ctx, halo, false, nothing, clear_ghosts)
     return (; exchanged, dropped)
 end
 

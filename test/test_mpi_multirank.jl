@@ -268,6 +268,29 @@ if WORLD_SIZE in (2, 4, 8)
                 pair_ref(f) = [(f(r), f(r) .+ 1000.0) for r = 1:WORLD_SIZE]
                 _multirank_check_halo(fh..., pair_ref(_halo_field), sc; fill_value = -99.0)
                 _multirank_check_halo(gm..., pair_ref(_halo_moment), sc)
+
+                # Validate every component before the first transfer. These
+                # paths used to leave peers waiting on a missing message.
+                root = sc.mpi_rank == 0
+                first_field = _halo_field(sc.logical_rank)
+                before = copy(first_field)
+                short = zeros(root ? 2 : 5)
+                @test_throws DimensionMismatch mpi_exchange_field_halos!((first_field, short), sc)
+                @test first_field == before
+                fields = root ? (first_field,) : (first_field, short)
+                @test_throws DimensionMismatch mpi_exchange_ghost_moments!(fields, sc)
+                @test first_field == before
+                typed = root ? Float32.(first_field) : first_field
+                @test_throws DimensionMismatch mpi_exchange_field_halos!(typed, sc)
+                exchange! = root ? mpi_exchange_field_halos! : mpi_exchange_ghost_moments!
+                @test_throws DimensionMismatch exchange!(first_field, sc)
+                @test_throws DimensionMismatch mpi_exchange_ghost_moments!(
+                    first_field,
+                    sc;
+                    halo = root ? typemax(Int) ÷ 2 : 1,
+                )
+                @test first_field == before
+                _multirank_check_halo(gm..., pair_ref(_halo_moment), sc; clear_ghosts = false)
             end
             # Periodic 1-D slab: single vectors.
             _multirank_with_ctx(LogicalRankLayout((WORLD_SIZE,); periodic = (true,))) do sc
@@ -286,6 +309,10 @@ if WORLD_SIZE in (2, 4, 8)
                 @test_throws DimensionMismatch mpi_exchange_field_halos!(bad_field, sc; halo = 1)
                 bad_moment = fill(10.0 * sc.logical_rank, 5, ntrans)
                 @test_throws DimensionMismatch mpi_exchange_ghost_moments!(bad_moment, sc; halo = 1)
+                # Equal face element counts with incompatible physical shapes.
+                width = sc.mpi_rank == 0 ? 1 : 2
+                slab = zeros(6, 4 ÷ width)
+                @test_throws DimensionMismatch mpi_exchange_field_halos!(slab, sc; halo = width)
             end
         end
 

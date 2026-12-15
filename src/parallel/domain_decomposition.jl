@@ -140,7 +140,11 @@ function _slab_axis(layout::LogicalRankLayout{D}) where {D}
 end
 
 function _face_ranges(A::AbstractArray{T,D}, axis::Integer, r::UnitRange{Int}) where {T,D}
-    return ntuple(d -> d == axis ? r : axes(A, d), D)
+    # The callers describe a face by position in the slab. Use ordinary
+    # ranges so each face view has one-based axes independent of its parent.
+    lo = firstindex(A, axis)
+    face = (lo+(first(r)-1)):(lo+(last(r)-1))
+    return ntuple(d -> d == axis ? face : (firstindex(A, d):lastindex(A, d)), D)
 end
 
 function _validate_halo_arrays!(
@@ -158,7 +162,7 @@ function _validate_halo_arrays!(
     end
     axis = _slab_axis(layout)
     axis == 0 && return axis
-    sz[axis] >= 3halo ||
+    halo <= sz[axis] ÷ 3 ||
         throw(DimensionMismatch("axis $axis size $(sz[axis]) is too small for halo=$halo"))
     return axis
 end

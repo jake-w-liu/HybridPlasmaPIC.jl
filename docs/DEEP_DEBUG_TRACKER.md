@@ -37,7 +37,7 @@ own equations, centering and method-specific limits.
 | EMPIC correction and residual | Modal continuity, DC charge and null modes | Cancellation, extreme scales, FFT work and bounded scratch | PIC-005 oracle and resource results |
 | Hybrid energy | Round after composing all reservoirs | Finite totals, unchanged ordinary allocations and paired timing | [ENERGY-004 matrices](EVOLVING_ELECTRONS.md#energy-budget-measurements) |
 | Cell collisions | Seeded workspace and default calls agree | Imbalance, memory peak and full-call latency | [P02 timing and allocation passed](LOCAL_COULOMB.md#serial-resource-campaign), peak memory open |
-| Full-f slab | Ring transfer, modified electron response, phase and energy | Late solve failure, raw and archive continuation, separate sampling limits | [Nonlinear wave passed](SLAB_GYROKINETIC.md#nonlinear-slab-wave). Qualify the separate refinement and residual cases. |
+| Full-f slab | Ring transfer, modified electron response, phase and energy | Late solve failure, raw and archive continuation, separate sampling limits | [Nonlinear wave and four refinements passed](SLAB_GYROKINETIC.md#nonlinear-slab-wave). Transport flux and cost remain open. |
 | Remaining model families | [Model contracts](OPENCODE_SUPPORT_MATRIX.md) | [G1–G10](OPENCODE_IMPLEMENTATION_HANDOFF.md) | [Per-package open gates](OPENCODE_PACKAGE_STATUS.md#packages) |
 
 ## Completeness roadmap
@@ -63,8 +63,9 @@ baseline. See [the measured costs](EMPIC_SPECIES_IMPLEMENTATION.md#cancellation-
 reported one package finding. JET inferred that the polytropic metadata
 merge at `src/diagnostics/conservation.jl:97` could receive a scalar. The
 budget now binds the grid to the density type and dimension and requires
-the requested interval record at this boundary. Recheck the zero-report
-gate and the allocation comparison. No runtime scalar return was observed.
+the requested interval record at this boundary. [The focused rerun](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49443959388/job/152200172080)
+passed 185 checks at `c5541b0d`, including Aqua and JET with zero package
+reports and 77 total. No runtime scalar return was observed.
 
 The new ENERGY-004 candidate uses a short normal-range certificate.
 `test_quadratic_energy_integration.jl` compares its endpoints to rational
@@ -99,6 +100,17 @@ compares the lengths and bytes of grid and configuration records before any
 typed physics reduction. Moment deposition also reports rank-local failures
 before the reduction. Multirank cases now vary precision, cell counts, box
 lengths, shape and model and check checkpoint rejection before publication.
+
+### Slab exchange
+
+**VERIFIED by control flow.** At [`e0cdbd2a`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/e0cdbd2ae87c82e2bed4715a981c27bcc30af49a/src/parallel/mpi.jl#L1222-L1238)
+one short slab threw locally before its peers exchanged counts. The
+[count exchange](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/e0cdbd2ae87c82e2bed4715a981c27bcc30af49a/src/parallel/mpi.jl#L1275-L1311)
+also admitted equal counts with different datatypes or shapes. The new
+protocol checks the entire component tuple collectively and packs both
+faces before communication. Local and MPI sizing use `halo ≤ size ÷ 3`
+to avoid overflow in `3halo`. The multirank regressions cover incompatible
+messages, an invalid second component and subsequent valid exchange.
 
 ### Checkpoint migration follow-up
 
