@@ -95,8 +95,12 @@ persistence entry points reject pressure that overlaps other state or work
 arrays before mutation.
 
 Under replicated MPI, ranks must start with identical replicated fields,
-including pressure, and matching grid and model configuration. Pressure
-validation failures are agreed across ranks before further reductions or
+including pressure, and matching grid and model configuration. Scalar and
+collection calls agree on population form before exchanging species metadata.
+Every rank must agree on the interval, including a zero step, the subcycle
+count and whether particles migrate. A stalled clock on one rank rejects the
+step on all ranks before a push. Pressure validation failures are agreed
+across ranks before further reductions or
 migration, and each rank restores its local public state. MPI transport,
 process and migration failures are outside this guarantee.
 

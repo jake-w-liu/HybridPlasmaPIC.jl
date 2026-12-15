@@ -135,6 +135,18 @@ end
     end
 end
 
+@testset "A uniform Poisson background cannot erase the fundamental" begin
+    for T in (Float32, Float64), Model in (Electrostatic1D, ElectrostaticPIC)
+        g = FourierGrid((4,), (T(2π),))
+        state = Model(g, 0; n0 = ldexp(one(T), 80))
+        state.ne .= T[1, 2, 1, 0]
+        poisson_E!(state)
+        field = Model === Electrostatic1D ? state.E : state.E[1]
+        @test field ≈ T[1, 0, -1, 0] ./ g.kvec[1][2] rtol = 8eps(T)
+        @test state.ne == T[1, 2, 1, 0]
+    end
+end
+
 @testset "Electrostatic Poisson preserves nonzero extreme wave numbers" begin
     for T in (Float32, Float64), D = 1:3, axis = 1:D, large_domain in (false, true)
         scale =

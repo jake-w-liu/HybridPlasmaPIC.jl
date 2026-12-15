@@ -50,28 +50,24 @@ its order. This tracker does not.
 | ID | Area | Symptom | Owner | Status |
 | --- | --- | --- | --- | --- |
 | NUM-001 | BigFloat runtime | When several threads call BigFloat transcendental functions (`exp`, `log`, π) at once, the stock Julia 1.12 and 1.13 runtimes can return wrong values. The cause is the shared constant caches in MPFR 4.2.2. | [MPFR upstream report](../handoff/history/MPFR_UPSTREAM_REPORT.md) | Open upstream. The standalone C reproducer and the prepared report cover the shared cache. On `main`, `BigFloat` radiation attenuation uses an integer enclosure in `src/particles/radiation_reaction.jl`. [Group 3 at `e4b44dd0`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49434627153/job/152168260735) passed the five rounding modes and parallel comparisons against serial MPFR. The log records worker IDs 2 and 3. This covers the radiation workaround only. |
-| PIC-005 | EMPIC continuity | Density subtraction, FFT materialization and residual arithmetic lose finite results near the floating-point range limits, in both the continuity diagnostic and the current correction. | [EMPIC species](EMPIC_SPECIES_IMPLEMENTATION.md); `_empic_correct_current!` in `src/models/full_pic.jl` | Unmetered range recovery on non-Gaussian grids now uses [fixed-point transforms](../src/models/empic_integer_fft.jl) and exact density projection in the continuity diagnostic. Check the 5×5 cancellation and prime-axis regressions, measure complete-call costs, and qualify the remaining FFTW limit for coupled replay. |
+| PIC-005 | EMPIC continuity | Density subtraction, FFT materialization and residual arithmetic lose finite results near the floating-point range limits, in both the continuity diagnostic and the current correction. | [EMPIC species](EMPIC_SPECIES_IMPLEMENTATION.md); `_empic_correct_current!` in `src/models/full_pic.jl` | Unmetered range recovery on non-Gaussian grids now uses [fixed-point transforms](../src/models/empic_integer_fft.jl) and exact density projection in the continuity diagnostic. [Julia 1.13.5 on `0a8fb5b4`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49436600556/job/152175072733) passed 313 checks, including 123 transform and 78 current checks. Complete-call costs and the FFTW cancellation limit for coupled replay remain open. |
 | ENERGY-004 | Energy diagnostics | Finite reservoirs whose exact sum is finite gave a NaN, infinite or zero `energy_budget` total. | [Evolving electrons](EVOLVING_ELECTRONS.md); `energy_budget` in `src/diagnostics/conservation.jl` | Component repairs are on `main`: kinetic `850fe46`, field `5df5c38`, CGL `63f2420` and inertia `ffdb522`. The source certifies the complete total before it keeps the ordinary sum. Open: resource acceptance, meaning unchanged ordinary allocations and a paired median latency ratio of at most 1.5. |
 
-### Uniform background in periodic Poisson solves
+### Clock and Poisson qualification
 
-On a four-cell grid with density `[1, 2, 1, 0]` and background `2^80`,
-each old Float64 subtraction rounds to the same value. The periodic Poisson
-solve then sees only DC even though the density contains the fundamental
-mode. The implementation keeps the native subtraction when it is exact and
-otherwise chooses an exact shift before the transform. Qualification should
-exercise both public scalar Poisson entry points and compare the fundamental
-electric field with `[1, 0, -1, 0] / k₁`.
+- `test_espic.jl` compares both scalar periodic Poisson solvers on density
+  `[1, 2, 1, 0]` with background `2^80` against `[1, 0, -1, 0] / k₁`.
+- `test_step_clocks.jl` checks unchanged state at `time = 1` and
+  `dt = eps(1.0)/4`, and a second fast addition that stalls at a power of two.
+- **VERIFIED by control flow.** On [the original scalar path](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/0a8fb5b4b3c22b732199a200012ecaa520af8517/src/parallel/mpi.jl#L794-L812),
+  valid but different local timesteps passed the collective status check.
+  A [zero-step rank returned](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/0a8fb5b4b3c22b732199a200012ecaa520af8517/src/parallel/mpi.jl#L1056-L1069)
+  while positive-step peers proceeded to a reduction. The shared preflight
+  now compares values before returning. `test_mpi_multirank.jl` exercises
+  mismatched zero intervals, clocks, migration, population form and
+  subcycles, then continues the valid serial comparison at 2/4/8 ranks.
 
-### Represented clock follow-up
-
-The shared step preflight now rejects a positive interval that rounds to an
-unchanged clock, before a particle or field update. Each fast EMPIC interval
-must advance under the same sequential rounding used for restart. The scalar
-MPI reference step reports local preflight rejection to peers before the
-first deposition reduction. Runtime checks remain pending for
-`time = 1.0, dt = eps(1.0)/4`, a fast step that crosses a power of two before
-a subsequent interval stalls, and a one-rank preflight failure.
+Hosted qualification of these three groups is pending.
 
 ### Checkpoint migration follow-up
 

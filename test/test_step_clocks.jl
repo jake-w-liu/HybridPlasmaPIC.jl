@@ -64,6 +64,8 @@ end
         st.step[] = typemax(Int)
         clock_rejects_unchanged(advance, st, ps, T(0.01))
         st.step[] = 0
+        st.time[] = one(T)
+        clock_rejects_unchanged(advance, st, ps, eps(T) / 4)
         st.time[] = floatmax(T)
         clock_rejects_unchanged(advance, st, ps, floatmax(T))
         st.time[] = zero(T)
@@ -128,6 +130,12 @@ end
         @test isfinite(st.time[] + dt)
         clock_rejects_unchanged(advance, st, ps, dt)
 
+        # First half-step reaches 1. The second is exactly half an ulp at
+        # 1 and rounds back to 1, although adding the full step would advance.
+        st, ps, advance = clock_case(family, 1, T; n_sub = 2, populated = true)
+        st.time[] = prevfloat(one(T))
+        clock_rejects_unchanged(advance, st, ps, eps(T))
+
         # The public clock retains the established fast-step rounding.
         st, ps, advance = clock_case(family, 1, T; n_sub = 3)
         expected = zero(T)
@@ -145,7 +153,7 @@ end
     end
 end
 
-@testset "MPI clock rejects invalid advancement before collectives or mutation" begin
+@testset "MPI clock rejects invalid advancement before moment reduction or mutation" begin
     ensure_mpi_initialized!()
     ctx = create_cartesian_communicator(LogicalRankLayout((1,)); comm = MPI.COMM_SELF)
     status = GPUAwareMPIStatus(false, false, false, :test, "CPU clock test")

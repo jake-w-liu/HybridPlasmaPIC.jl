@@ -320,6 +320,39 @@ if WORLD_SIZE in (2, 4, 8)
             init!(serial_st, serial)
             mpi_init!(mpi_st, local_ps, ctx; gpu_status = _MULTIRANK_STATUS)
             @test _max_field_error(mpi_st.fields, serial_st.fields) < 2.0e-12
+            # A zero interval must not let one rank return while peers enter
+            # deposition. A one-rank stalled clock must also reject everywhere.
+            initial = deepcopy((local_ps.x, local_ps.v, mpi_st.fields))
+            mixed = ctx.mpi_rank == 0 ? local_ps : [local_ps]
+            @test_throws ArgumentError mpi_compute_moments!(
+                mpi_st.fields,
+                mixed,
+                g,
+                CIC(),
+                mpi_st.model.nfloor,
+                ctx;
+                gpu_status = _MULTIRANK_STATUS,
+            )
+            @test_throws ArgumentError mpi_init!(mpi_st, mixed, ctx; gpu_status = _MULTIRANK_STATUS)
+            for defect in (:zero, :clock, :migration, :cycles)
+                first_rank = ctx.mpi_rank == 0
+                t0 = first_rank && defect === :clock ? 1.0 : 0.0
+                mpi_st.time[] = t0
+                dt = first_rank && defect === :zero ? 0.0 : eps(1.0) / 4
+                @test_throws ArgumentError mpi_step!(
+                    mpi_st,
+                    local_ps,
+                    ctx,
+                    dt;
+                    NB = first_rank && defect === :cycles ? 1 : 2,
+                    migrate_particles = !(first_rank && defect === :migration),
+                    gpu_status = _MULTIRANK_STATUS,
+                )
+                @test mpi_st.time[] == t0 && mpi_st.step[] == 0
+                @test (local_ps.x, local_ps.v) == (initial[1], initial[2])
+                @test iszero(_max_field_error(mpi_st.fields, initial[3]))
+                mpi_st.time[] = 0.0
+            end
             for _ = 1:3
                 step!(serial_st, serial, 0.025; NB = 2)
                 mpi_step!(mpi_st, local_ps, ctx, 0.025; NB = 2, gpu_status = _MULTIRANK_STATUS)

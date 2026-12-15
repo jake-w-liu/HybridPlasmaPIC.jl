@@ -722,7 +722,7 @@ function _mpi_collective_validate(f, ctx)
     result = try
         f()
     catch err
-        (err isa ArgumentError || err isa DimensionMismatch) || rethrow()
+        (err isa InterruptException || err isa OutOfMemoryError || err isa StackOverflowError) && rethrow()
         MPI.Allreduce(1, max, ctx.comm)
         rethrow()
     end
@@ -735,7 +735,7 @@ function _mpi_require_equal(values::Vector, ctx, label)
     lower = MPI.Allreduce(values, min, ctx.comm)
     upper = MPI.Allreduce(values, max, ctx.comm)
     lower == upper ||
-        throw(ArgumentError("MPI hybrid collection requires matching $label on all ranks"))
+        throw(ArgumentError("MPI hybrid requires matching $label on all ranks"))
     return nothing
 end
 
@@ -766,67 +766,34 @@ function _mpi_reject_transport(st)
     return nothing
 end
 
-function _mpi_hybrid_init_count(st, ps::ParticleSet, ctx)
-    if _evolves_pressure(st.model.closure)
-        count = _mpi_collective_validate(ctx) do
-            _mpi_reject_transport(st)
-            _validate_pressure_step_state(st, ps)
-            _validate_hybrid_species(ps)
-        end
-        _mpi_require_same_species(ps, ctx)
-        return count
-    end
-    _require_finite_positive_real("nfloor", st.model.nfloor, eltype(st.fields.n))
-    return nparticles(ps)
-end
-
-function _mpi_hybrid_init_count(st, species::AbstractVector{<:ParticleSet}, ctx)
-    count = _mpi_collective_validate(ctx) do
+# A scalar population deposits number moments. Ordered collections deposit
+# charge moments and communicate variable-length species metadata. Agree on
+# the representation before entering either sequence of collectives.
+function _mpi_hybrid_init_count(st, ps::_HybridPopulations{D,T}, ctx) where {D,T}
+    pressure = _evolves_pressure(st.model.closure)
+    count, floor = _mpi_collective_validate(ctx) do
         _mpi_reject_transport(st)
-        _require_finite_positive_real("nfloor", st.model.nfloor, eltype(st.fields.n))
-        _evolves_pressure(st.model.closure) && _validate_pressure_step_state(st, species)
-        _validate_hybrid_species(species)
+        nf = _require_finite_positive_real("nfloor", st.model.nfloor, T)
+        if ps isa ParticleSet && !pressure
+            # Scalar initialization deposits moments without a Boris kick.
+            _validate_moment_particles(ps)
+            return (nparticles(ps), nf)
+        end
+        pressure && _validate_pressure_step_state(st, ps)
+        (_validate_hybrid_species(ps), nf)
     end
-    _mpi_require_same_species(species, ctx)
+    modes = [Int(ps isa ParticleSet), Int(pressure)]
+    _mpi_require_equal(modes, ctx, "population and pressure modes")
+    _mpi_require_equal(T[floor], ctx, "density floors")
+    _mpi_require_same_species(ps, ctx)
     return count
-end
-
-function _mpi_hybrid_step_inputs(
-    st::HybridStepper{D,T},
-    ps::ParticleSet,
-    ctx,
-    dt,
-    NB,
-    migrate,
-) where {D,T}
-    _evolves_pressure(st.model.closure) &&
-        return _mpi_hybrid_collective_step_inputs(st, ps, ctx, dt, NB, migrate)
-    return _mpi_collective_validate(ctx) do
-        dtT = _validated_step_dt(T, dt, NB; min_NB = 1, name = "mpi_step!")
-        iszero(dtT) && return (dtT, st.time[], st.step[], 0)
-        _validate_hybrid_clock_phase(st.time[], st.step[], st.last_dt[])
-        next_time, next_step = _validated_step_clock(st.time[], st.step[], dtT)
-        _require_finite_positive_real("nfloor", st.model.nfloor, T)
-        (dtT, next_time, next_step, _validate_hybrid_species(ps))
-    end
-end
-
-function _mpi_hybrid_step_inputs(
-    st::HybridStepper{D,T},
-    species::AbstractVector{<:ParticleSet},
-    ctx,
-    dt,
-    NB,
-    migrate,
-) where {D,T}
-    return _mpi_hybrid_collective_step_inputs(st, species, ctx, dt, NB, migrate)
 end
 
 function _mpi_require_migration_storage(ps::ParticleSet)
     for a in (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)
         a isa Vector || throw(
             ArgumentError(
-                "MPI collection migration requires Vector particle storage; disable migration to use views",
+                "MPI migration requires Vector particle storage; disable migration to use views",
             ),
         )
     end
@@ -838,7 +805,7 @@ function _mpi_require_migration_storage(species::AbstractVector{<:ParticleSet})
     return nothing
 end
 
-function _mpi_hybrid_collective_step_inputs(
+function _mpi_hybrid_step_inputs(
     st::HybridStepper{D,T},
     ps::_HybridPopulations{D,T},
     ctx,
@@ -853,33 +820,35 @@ function _mpi_hybrid_collective_step_inputs(
             _require_positive_intlike("NB", NB),
         )
     end
-    _mpi_require_equal([cycles, Int(migrate)], ctx, "subcycle and migration settings")
+    pressure = _evolves_pressure(st.model.closure)
+    modes = [cycles, Int(migrate), Int(ps isa ParticleSet), Int(pressure)]
+    _mpi_require_equal(modes, ctx, "subcycle, migration, population and pressure settings")
     _mpi_require_equal(T[dtT], ctx, "timesteps")
     iszero(dtT) && return (dtT, st.time[], st.step[], 0)
-    next_time, next_step, count = _mpi_collective_validate(ctx) do
+    next_time, next_step, count, floor = _mpi_collective_validate(ctx) do
         following_time, following_step = _validated_step_clock(st.time[], st.step[], dtT)
-        _require_finite_positive_real("nfloor", st.model.nfloor, T)
+        nf = _require_finite_positive_real("nfloor", st.model.nfloor, T)
         local_count = _validate_hybrid_species(ps)
-        _evolves_pressure(st.model.closure) && _validate_pressure_step_state(st, ps)
-        isfinite(st.last_dt[]) && st.last_dt[] >= zero(T) ||
-            throw(ArgumentError("previous hybrid timestep must be finite and nonnegative"))
+        pressure && _validate_pressure_step_state(st, ps)
+        if ps isa ParticleSet
+            pressure || _validate_moment_particles(ps)
+            _check_particle_storage_axes(ps)
+            _require_finite_particle_velocities(ps, "mpi_step!")
+            all(isfinite, ps.weight) || throw(ArgumentError("MPI particle weights must be finite"))
+        end
         _validate_hybrid_clock_phase(st.time[], st.step[], st.last_dt[])
         migrate && _mpi_require_migration_storage(ps)
-        (following_time, following_step, local_count)
+        (following_time, following_step, local_count, nf)
     end
     _mpi_require_same_species(ps, ctx)
     _mpi_require_equal([st.step[]], ctx, "step counts")
-    _mpi_require_equal(T[st.time[], st.last_dt[]], ctx, "time and previous timestep")
+    _mpi_require_equal(T[st.time[], st.last_dt[], floor], ctx, "clock history and density floor")
     return dtT, next_time, next_step, count
 end
 
-# Only the evolving closure adds numerical phase barriers. A rejected local
-# phase must reach the same status collective as its peers before any next
-# moment reduction or migration; the public transaction then restores every rank.
-function _mpi_hybrid_pressure_phase(f, st, ctx)
-    _evolves_pressure(st.model.closure) && return _mpi_collective_validate(f, ctx)
-    return f()
-end
+# A local rejection must reach peers before the next moment reduction or
+# migration. Only evolving pressure owns the public rollback transaction.
+_mpi_hybrid_pressure_phase(f, st, ctx) = _mpi_collective_validate(f, ctx)
 
 function _mpi_reduce_moments!(nout::Array{T}, uout, nf::T, ctx; gpu_status) where {T}
     copyto!(nout, mpi_allreduce_diagnostics(nout, ctx; op = :sum, gpu_status))
@@ -905,7 +874,9 @@ function _mpi_moments!(
         _validate_moment_storage((nout, uout...), ps, g, work)
         floor_value
     end
-    _mpi_require_equal(T[nf], ctx, "density floors")
+    # Both overloads agree on the same fixed-size header before sending
+    # collection metadata or reducing a single population's raw moments.
+    _mpi_require_equal(T[nf, 0], ctx, "density floors and population form")
     _deposit_density_momentum_moments!(nout, uout, ps, g, shape, work)
 
     return _mpi_reduce_moments!(nout, uout, nf, ctx; gpu_status)
@@ -933,8 +904,8 @@ function _mpi_moments!(
         end
         floor_value
     end
+    _mpi_require_equal(T[nf, 1], ctx, "density floors and population form")
     _mpi_require_same_species(species, ctx)
-    _mpi_require_equal(T[nf], ctx, "density floors")
     ntmp = similar(nout)
     mtmp = map(similar, uout)
     _zero_ion_moments!(nout, uout)
@@ -986,7 +957,8 @@ end
 
 MPI reference initialization matching [`init!`](@ref), but with moments summed
 over rank-local particle subsets. Accepts one population or an ordered positive
-ion collection; collection validation completes collectively before mutation.
+ion collection. Ranks agree on population form, species parameters, pressure
+mode and the density floor before mutation.
 For `EvolvingElectrons`, supplied pressure is preserved, and input/numerical
 validation is collective for either population form. A numerical rejection
 restores the public fields, particle positions/velocities, and clocks on every rank.
@@ -1030,10 +1002,11 @@ Advance a replicated-field MPI reference step. Particle push, Ohm's law, and
 Faraday use the same kernels as [`step!`](@ref); moment deposition is summed
 over all ranks with MPI. If `migrate_particles` is true, the rank-local particle
 set is migrated through [`mpi_migrate_particles!`](@ref) after the field update.
-For collections, migration runs separately in population order and requires
-Vector-backed particle components. Views support `migrate_particles=false`.
+Migration requires Vector-backed particle components and runs separately in
+population order for collections. Views support `migrate_particles=false`.
 All ranks must use the same ordered species, timestep/subcycle/migration settings
-and integrator phase. Step preflight failures are reported on every rank
+and integrator phase. Ranks agree on the timestep even when it is zero.
+Step preflight failures are reported on every rank
 before particles, fields or workspaces change. Zero dt remains a no-op.
 As for the scalar interface, callers supply matching grids, models and replicated
 fields on every rank, including evolving electron pressure. `EvolvingElectrons`
