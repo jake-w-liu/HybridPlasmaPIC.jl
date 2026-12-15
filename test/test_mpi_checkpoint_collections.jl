@@ -239,16 +239,21 @@ end
 
 mutable struct MPIFailingCheckpointClosure <: HybridPlasmaPIC.ElectronClosure
     fail::Bool
-    obstruction_directory::String
 end
-MPIFailingCheckpointClosure(fail::Bool) = MPIFailingCheckpointClosure(fail, "")
+
+# A local filesystem fault is not part of the shared physical model. Only
+# the file writer can obstruct a generation. The agreement IOBuffer runs
+# before the directory exists, and has its own serializer failure case.
+const MPI_RANK_WRITE_FAULT = Base.ScopedValues.ScopedValue{Union{Nothing,String}}(nothing)
+
 function Serialization.serialize(
     s::Serialization.AbstractSerializer,
     c::MPIFailingCheckpointClosure,
 )
-    if c.fail
-        if !isempty(c.obstruction_directory)
-            dir = c.obstruction_directory
+    c.fail && error("injected rank serializer failure")
+    dir = MPI_RANK_WRITE_FAULT[]
+    if s isa Serialization.Serializer{IOStream} && dir !== nothing
+        if !isempty(dir)
             active = deserialize(joinpath(dir, "mpi_checkpoint_manifest.ser")).generation
             pending = only(
                 filter(name -> startswith(name, "_hybrid_mpi_") && name != active, readdir(dir)),
@@ -275,20 +280,23 @@ end
         manifest = deserialize(path)
         saved_manifest = read(path)
         saved_rank = read(joinpath(dir, manifest.generation, manifest.rank_files[ctx.logical_rank]))
-        for failure in (:clock, :serializer, :cleanup, :directory, :phase)
+        for failure in (:clock, :serializer, :rank_write, :cleanup, :directory, :phase)
             local_dir = dir
+            fault = nothing
             failing = ctx.mpi_rank == world - 1
             if failing
                 failure === :clock && (st.time[] = NaN)
-                failure in (:serializer, :cleanup) && (closure.fail = true)
-                failure === :cleanup && (closure.obstruction_directory = dir)
+                failure === :serializer && (closure.fail = true)
+                failure === :rank_write && (fault = "")
+                failure === :cleanup && (fault = dir)
                 failure === :directory && (local_dir = joinpath(dir, "missing"))
                 failure === :phase && (st.time[] = 1.0)
             end
-            err = mpi_restart_error(() -> save_mpi_checkpoint(local_dir, st, ps, ctx))
+            err = Base.ScopedValues.with(MPI_RANK_WRITE_FAULT => fault) do
+                mpi_restart_error(() -> save_mpi_checkpoint(local_dir, st, ps, ctx))
+            end
             st.time[] = 0.0
             closure.fail = false
-            closure.obstruction_directory = ""
             if world == 1 && failure in (:directory, :phase)
                 @test err === nothing # A different valid directory/origin is valid on COMM_SELF.
                 failure === :directory && rm(local_dir; recursive = true)
@@ -302,7 +310,16 @@ end
                 @test read(
                     joinpath(dir, manifest.generation, manifest.rank_files[ctx.logical_rank]),
                 ) == saved_rank
-                if failure === :cleanup
+                if failure in (:serializer, :rank_write)
+                    expected = if failing
+                        "injected rank serializer failure"
+                    elseif failure === :serializer
+                        "validation failed on another MPI rank"
+                    else
+                        "rank write"
+                    end
+                    @test occursin(expected, sprint(showerror, err))
+                elseif failure === :cleanup
                     @test err isa CompositeException
                     @test length(err.exceptions) == 2
                     @test all(e -> e isa CapturedException, err.exceptions)

@@ -144,6 +144,15 @@ They use in-place host reductions to avoid four grid copies per deposition.
 
 ### Checkpoint migration follow-up
 
+**VERIFIED in [two-rank MPI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49447878515/job/152213661158).**
+The [fault injector](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/8d07a1aea98b3440235c7d96b6597987859f184a/test/test_mpi_checkpoint_collections.jl#L240-L260)
+looked for an unpublished directory while the agreement buffer was being
+serialized. [Generation setup follows agreement](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/8d07a1aea98b3440235c7d96b6597987859f184a/src/parallel/mpi.jl#L416-L457),
+so the search found no directory. The fixture now injects independent
+agreement and rank-file serializer failures. The cleanup fault runs only
+on the file stream. Both captured exceptions, the obstruction contents
+and the previous generation must still survive.
+
 Source comparison with published `454b7df2` shows that `c3994702` removed
 accepted legacy readers for EMPIC collections, adaptive open Yee EMPIC,
 implicit Yee EMPIC, CUDA hybrid, MPI/CUDA electrostatics and Metal hybrid.
