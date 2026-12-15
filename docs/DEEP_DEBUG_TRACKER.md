@@ -103,8 +103,9 @@ implicit Yee EMPIC, CUDA hybrid, MPI/CUDA electrostatics and Metal hybrid.
 exercises raw and archive restores for both serial EMPIC forms, adaptive
 open Yee schemas 9/10 and periodic implicit Yee schema 1.
 [All 578 checks passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49440629354/job/152188857454)
-with reconstructed fixtures. The MPI/CUDA host suite now reads legacy
-shards under changed slab cuts. Device entry points and live redistribution
+with reconstructed fixtures. The [MPI/CUDA host checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49442319611/job/152196382094)
+passed all 32 migration assertions for legacy manifests and shards,
+including changed slab cuts. Device entry points and live redistribution
 still need qualification.
 
 ## Closed defects

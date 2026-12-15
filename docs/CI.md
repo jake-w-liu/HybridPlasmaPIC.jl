@@ -119,6 +119,11 @@ on 64-bit Linux. Select `energy_matrix` to run one set of profiles after the
 controls. The 120-minute limit includes compilation, tests and controls.
 The suite artifact retains all measured pairs in `energy-resources.log`.
 
+`slab-gyrokinetic` runs the [nonlinear wave](SLAB_GYROKINETIC.md#nonlinear-slab-wave)
+after the slab and mirror regressions. The suite artifact includes the
+phase and field orders, energy drift, midpoint replay and late rejection
+in `slab-gyrokinetic-wave.log`.
+
 [Resident CUDA device essentials](../.github/workflows/cuda-device-essentials.yml)
 runs `test/test_cuda_hybrid_device.jl` on a self-hosted Linux x64 runner
 labelled `cuda`. The hosted `cuda-host` job only loads the extension and

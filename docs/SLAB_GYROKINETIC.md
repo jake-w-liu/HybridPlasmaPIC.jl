@@ -864,6 +864,58 @@ saved in the payload). `load_archive!` verifies the container, then applies the
 same restore. `load_checkpoint!` and `load_archive!` also accept the path alone
 and use the bound owners. `load_archive(path)` is a read-only reader.
 
+## Nonlinear slab wave
+
+Run the [collective wave campaign](../benchmark/slab_gyrokinetic_wave.jl) with
+`julia --startup-file=no --threads=1 --project=. benchmark/slab_gyrokinetic_wave.jl`.
+It measures time integration error against an exact mode of the spatially
+discrete equations. All four RK stages evolve both ion populations.
+
+The 4³ grid has spacings (2, 1, 1). Set `q = m = e = B0 = Te = 1`. Both
+populations start with one marker per node and mean density `D = 1/2`, so
+`chi = alpha = 1`. Write `X = (-1)^i`, `Y = (-1)^j` and `u = πk/2` for
+zero-based node indices. The first population has radius 1/4, unit weight
+and parallel displacement `A Y sin(u)`. The second has radius 1, weight
+`1 + X/8` and zero displacement. Both start at rest.
+
+At a displacement `s` of at most half a cell, TSC maps a checkerboard to
+`1/2 - 2s²` times its central value. Averaging the four axial ring points
+gives the first population a y factor `F = 7/16`. On the second ring the
+two unit y shifts reverse the sign, so its y factor vanishes. Its x factor
+is 1/4. Expanding the three z deposition weights gives the exact fields
+
+```
+Z = D X/32,   W = -D F A Y cos(u),   H = D A² cos(2u)
+rho_gc = 1 + Z + W + H
+phi    = Z/(π/2)² + W/(π² + 1) + H
+```
+
+The modified electron response excludes the zonal term `Z`. Symmetry cancels
+transverse forces. The second ring cancels the oblique force, and the
+parallel harmonic has zero derivative at its undisplaced nodes. The first
+ring supplies another factor `F` on gathering the oblique force. The
+quadratic harmonic contributes the cubic restoring force. Consequently
+
+```
+ω² = D F²/(π² + 1)
+A'' = -ω² A - 4D A³
+wave energy per volume = D (A'² + ω² A² + 2D A⁴)/4
+```
+
+Starting from `A₀ = 1/64`, the driver uses the energy integral with
+`A = A₀ cos(θ)` to find the first time at `A₀/2` and the corresponding
+velocity. It compares phase and potential at that time after 8, 16 and
+32 steps. Each halving must give order 3.5–4.5. The finest normalized
+phase error, potential error and maximum relative wave energy drift must
+each be below 10⁻⁷. The driver also checks both populations, nodal fields,
+electron response, momentum and energy components at every endpoint and
+compares raw and archive continuation with uninterrupted evolution.
+
+A separate parallel compression gives zero electron density on one plane
+at RK stage four. It must reject without publishing the trial state, then
+accept a shorter step. This campaign holds the mesh, marker sampling,
+velocity distribution and four-point ring fixed.
+
 ## Tests and open work
 
 Tests:
@@ -896,9 +948,8 @@ continuation with accepted and rejected draws. A separate interspecies
 reference should exercise unequal charges, masses and weights. The channel
 table needs a combined-field reference with accepted, rejected, and
 unsampled channels in the same sweep.
-Open physics work includes kinetic dispersion
-and finite-Larmor Alfvén references, RK
-truncation-order and refinement studies, independent-code comparison (e.g.
-GX), nonlinear polarization, toroidal
-geometry, and MPI/device execution. Status is tracked in
+Open physics work includes kinetic dispersion and finite-Larmor Alfvén
+references, separate mesh, marker, velocity and ring refinement,
+independent-code comparison (e.g. GX), nonlinear polarization, toroidal
+geometry and MPI/device execution for this model. Status is tracked in
 [OPENCODE_PACKAGE_STATUS.md](OPENCODE_PACKAGE_STATUS.md) (P21, P22).
