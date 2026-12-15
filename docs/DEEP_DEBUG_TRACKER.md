@@ -33,6 +33,7 @@ own equations, centering and method-specific limits.
 
 | Path | Numerical or state invariant | Robustness and cost | Evidence and open work |
 | --- | --- | --- | --- |
+| Open Hall pressure | Finite gas and wall capacities, warm entropy and cold singularity | Coupled ion kick, rejected refinement and checkpoint replay | [P33 finite baths](OPEN_HALL_EVOLVING_PRESSURE.md#finite-bath-reference) awaiting hosted results |
 | Implicit Yee | Discrete and continuous phases of a charged 2D/3D mode | Unequal widths, two subcycles, signed seam crossings and restart | [P18 mode campaign](IMPLICIT_YEE_EM.md#charged-transverse-mode) awaiting hosted results |
 | Radiation attenuation | Match serial MPFR for stored inputs | Fixed precision and rounding per parallel batch, separate destinations | [Group 3 passed on two workers](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49434627153/job/152168260735). The external runtime issue remains open. |
 | EMPIC correction and residual | Modal continuity, DC charge and null modes | Cancellation, extreme scales, FFT work and bounded scratch | PIC-005 oracle and resource results |

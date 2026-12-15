@@ -152,6 +152,9 @@ in `toroidal-bounce.log`.
 `open-hall-hybrid` runs the [manufactured induction sweep](OPEN_HALL_HYBRID.md#manufactured-hall-induction)
 after the open-boundary and limited-heat tests. The artifact includes the raw
 and projected errors, divergence and face power in `open-hall-induction.log`.
+The [finite-bath reference](OPEN_HALL_EVOLVING_PRESSURE.md#finite-bath-reference)
+records pressure, gross heat, entropy and ion response for planar and
+two-cell faces in `open-donor-reference.log`.
 
 `slab-gyrokinetic` runs the [nonlinear wave](SLAB_GYROKINETIC.md#nonlinear-slab-wave)
 after the slab and mirror regressions. The suite artifact includes the

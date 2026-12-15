@@ -299,6 +299,14 @@ jobs:
         run: |
           julia --startup-file=no --threads=1 --project=. benchmark/open_hall_induction.jl \
             2>&1 | tee open-hall-induction.log
+      - name: Compare finite baths, donor pressure and entropy with exact relaxation
+        if: ${{ inputs.suite == 'open-hall-hybrid' }}
+        shell: bash
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+        run: |
+          julia --startup-file=no --threads=1 --project=. benchmark/open_donor_reference.jl \
+            2>&1 | tee open-donor-reference.log
       - name: Resolve a nonlinear slab gyrokinetic wave and replay its midpoint
         if: ${{ inputs.suite == 'slab-gyrokinetic' }}
         shell: bash
@@ -430,6 +438,7 @@ jobs:
             implicit-yee-em-mode.log
             adaptive-dielectric-mode.log
             open-hall-induction.log
+            open-donor-reference.log
             annulus-geometry.log
             toroidal-bounce.log
             sheared-hall-wave.log

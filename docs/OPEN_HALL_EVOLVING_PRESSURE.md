@@ -725,6 +725,26 @@ no exterior entropy term. The total `energy_residual` of the model includes
 the ideal net outward face heat along with Poynting work and electron
 enthalpy. Only accepted fine stages enter the ledgers.
 
+## Finite-bath reference
+
+Run `julia --project=. benchmark/open_donor_reference.jl` for a single
+field interval at frozen unit density, zero flow and zero magnetic field.
+The three x nodes have unit spacing and γ = 2. Each end plane has gas
+capacity 1/2 and exchanges heat with a bath of unit capacity at conductance
+G = 1/2. The mean gas–bath temperature jump decays as `exp(−3Gt)`.
+On the two-cell periodic axis, the left gas nodes start at 0 and 2 around
+a common bath at 1. Their deviations decay as `exp(−2Gt)`, with equal and
+opposite gross heat. The right gas cools from 2 toward its bath at 1.
+Its joint entropy change is `log(Tgas/2)/2 + log(Tbath)`.
+
+The campaign requires orders 2.65–3.35 across 4, 8 and 16 accepted
+substeps for pressure, heat and warm entropy, with final absolute errors
+below `1e-7`. It checks the cold pole from the first Euler leg, energy
+closure, the ion kick and drift, rejected-step rollback and checkpoint
+replay for both planar and two-cell donors. The order applies to the
+frozen-moment field interval. The coupled ion and field map uses Lie
+splitting.
+
 ## Tests and scope
 
 `test/test_open_hall_limited_heat.jl` checks the saturated field-aligned
@@ -734,14 +754,10 @@ model as the stepped reference. `test/test_distributed_mixed_hall_controller.jl`
 runs the native-pencil controller with evolving pressure and an affine
 prescribed face flux. The other serial thermal forms (Robin and prescribed
 faces including the finite reservoir, scalar and fixed-axis conduction)
-still need runtime qualification. The standalone and coupled planar
-warm/cold paths need independent pressure and work comparisons. A
-stationary planar state with one cold node next to a warm node gives a
-direct scalar diffusion and pairwise heat oracle. The coupled cases also
-need ion-force, checkpoint replay and controller rollback checks. Finite-bath qualification should compare an isolated bath and cold gas node,
-simultaneous two-face exchange, the joint loss bounds and bath replay.
-On a resolved face, include simultaneous heating and cooling at different
-nodes and check both gross heat directions.
+still need runtime qualification. Beyond the [finite-bath reference](#finite-bath-reference),
+compare a stationary cold node next to a warm node under scalar diffusion.
+Exercise the joint donor and bath loss bounds with simultaneous advection
+and interior transport.
 The capped policy needs separate warm-to-cold, equal-temperature and
 cap-dominated comparisons. The multidimensional donor needs resolved-axis
 work pairing, two-cell periodic, warm/cold transport, restart and rollback
