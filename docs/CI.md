@@ -124,6 +124,10 @@ on 64-bit Linux. Select `energy_matrix` to run one set of profiles after the
 controls. The 120-minute limit includes compilation, tests and controls.
 The suite artifact retains all measured pairs in `energy-resources.log`.
 
+`adaptive-composite-es` checks a [charged dielectric interface](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#charged-dielectric-interface)
+and records the spatial and temporal errors, electrode work, material work
+and mesh work in `adaptive-dielectric-mode.log`.
+
 `implicit-hybrid-pressure` checks [thermal damping](IMPLICIT_HYBRID.md#coupled-thermal-damping)
 and saves projected mode gains, observed orders, solve counts and oblique
 Nyquist errors in `implicit-heat-mode.log`.

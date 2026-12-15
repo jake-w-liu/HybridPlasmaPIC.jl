@@ -491,6 +491,26 @@ Analytic cases that the exact Q1 discretization reproduces:
 - Charge-free box, tensor `[2 1; 1 3]`, x faces at `phi = x`, y-face outward
   displacement `(+1, -1)`: `E = (-1, 0)`, `D = (-2, -1)`.
 
+## Charged dielectric interface
+
+Run `julia --startup-file=no --threads=1 --project=. benchmark/adaptive_dielectric_mode.jl`.
+In a unit square the right half has twice the resolution of the left.
+The plates at x = 0 and 1 hold 0 and 1/4. A unit-charge marker has half-width
+1/4 along x and one period along y, so its periodic images sum to a uniform
+transverse density. For marker position X and cumulative triangular charge Q,
+`D(x) = D(0) + Q(x-X)`, with `D(0)` set by the plate voltage. Each Q1 test
+has constant x derivative along x within a leaf, so the exact mean field
+on that leaf gives the discrete solution.
+
+On 4, 8 and 16 base columns, the campaign checks the fields and energy,
+changes the left permittivity from 1 to 2 with the right held at 4, then
+coarsens the right half. It separates material work, plate work from
+`-ΔD(1)/4` and mesh work. A separate 4-column run crosses the interface
+in 4, 8 and 16 steps. Its reference integrates the charge in each strip
+against the strip field and advances that force with RK4. The gates require
+energy orders between 1.7 and 2.01 and orbit orders within 0.2 of two.
+This case covers a scalar interface aligned with the mesh in 2D.
+
 ## Tests and scope
 
 - `test/test_adaptive_composite_electrostatic.jl`: grounded boxes in 2D/3D,
@@ -500,8 +520,8 @@ Analytic cases that the exact Q1 discretization reproduces:
 - `test/test_harmonic_adaptive_composite_electrostatic.jl`: harmonic field,
   including a mixed periodic/Neumann box.
 
-Prescribed flux, electrodes and dielectrics have no dedicated tests in
-`test/`. The completed-state setters are tested only for rejection while a
-harmonic field is active. Continuous electrode and material profiles, particle wall events,
-EM coupling, subcycling and distributed or GPU execution are not implemented;
-see [the support matrix](OPENCODE_SUPPORT_MATRIX.md) for status.
+The interface campaign exercises fixed plate bias and a dielectric change.
+Prescribed flux and programmed voltages still need standalone qualification.
+Continuous electrode and material profiles, particle wall events, EM coupling,
+subcycling and distributed or GPU execution remain outside this solver's scope.
+See [the support matrix](OPENCODE_SUPPORT_MATRIX.md) for status.

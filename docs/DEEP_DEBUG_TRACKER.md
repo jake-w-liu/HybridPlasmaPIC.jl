@@ -41,6 +41,7 @@ own equations, centering and method-specific limits.
 | Implicit hybrid | Coupled thermal mode and oblique Nyquist heat | Pressure positivity, work, restart and order | [P17 thermal modes](IMPLICIT_HYBRID.md#coupled-thermal-damping) |
 | Periodic shear | Coupled cold Hall wave | Independent grid and time refinements, nonzero work | [P19 circular mode](SHEARED_PERIODIC_HYBRID.md#circular-hall-mode) |
 | Toroidal annulus | Cartesian frame, Jacobian and weighted work | Five shapes in each precision | [P19 radial refinement](TOROIDAL_ANNULUS_HYBRID.md#manufactured-annulus-geometry-and-face-work) |
+| Composite electrostatics | Triangular charge across a dielectric step | Field energy, plate, material and mesh work, temporal order | [P23 charged interface](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#charged-dielectric-interface) |
 | Open Hall | Manufactured D2 and D3 induction | Face work, divergence and projection | [P32 mesh sweep](OPEN_HALL_HYBRID.md#manufactured-hall-induction) |
 | Remaining model families | [Model contracts](OPENCODE_SUPPORT_MATRIX.md) | [G1–G10](OPENCODE_IMPLEMENTATION_HANDOFF.md) | [Per-package open gates](OPENCODE_PACKAGE_STATUS.md#packages) |
 
