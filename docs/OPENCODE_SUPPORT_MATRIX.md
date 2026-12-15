@@ -75,7 +75,7 @@ Focused tests for each family. Full CI groups and focused suites are registered 
 | F09–F11 | `test_espic.jl`, `test_electrostatic_species*.jl`, `test_empic*.jl`, `test_collisional_empic_fixed_sources.jl` |
 | F12–F14 | `test_implicit_hybrid*.jl`, `test_implicit_em.jl`, `test_implicit_yee_em.jl`, `test_implicit_yee_transverse.jl`, `test_implicit_yee_cell_tiling.jl` |
 | F15–F16 | `test_sheared_hybrid.jl`, `test_toroidal_annulus_hybrid.jl`, `test_toroidal_annulus_canonical_load.jl`, `test_raycon_annulus_power_envelope.jl`, `test_fusion.jl` |
-| F17–F18 | `test_slab_gyrokinetic.jl`, `test_slab_gyrokinetic_oracles.jl`, `test_slab_gyrokinetic_mirror_thermal_pairs.jl` |
+| F17–F18 | `test_slab_gyrokinetic.jl`, `test_slab_gyrokinetic_oracles.jl`, `test_slab_gyrokinetic_mirror_thermal_pairs.jl`, [nonlinear wave and independent refinements](SLAB_GYROKINETIC.md#nonlinear-slab-wave) |
 | F19–F21 | `test_static_composite_electrostatic.jl`, `test_dynamic_composite_electrostatic.jl`, `test_adaptive_composite_electrostatic.jl`, `test_periodic_adaptive_composite_electrostatic.jl`, `test_harmonic_adaptive_composite_electrostatic.jl` |
 | F22 | `test_adaptive_yee_heat_subcycling.jl`; `test_sourced_yee*.jl` and `test_yee_particle_charge.jl` cover neighboring field and coupling primitives |
 | F23 | `test_open_hall_hybrid.jl`, `test_open_hall_limited_heat.jl` |

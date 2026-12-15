@@ -30,8 +30,9 @@ function lattice()
     return rows
 end
 
-function setup(rows)
-    st = SlabGyrokineticPIC(FourierGrid(CELLS, BOX), rows; B0 = 1, Te = 1, nring = 4)
+function setup(rows; kwargs...)
+    g = FourierGrid(CELLS, BOX)
+    st = SlabGyrokineticPIC(g, rows; B0 = 1, Te = 1, nring = 4, kwargs...)
     init!(st, rows)
     return st
 end
@@ -212,6 +213,27 @@ function late_rejection()
     println((; rejection = :electron_density, rollback = true, retry = true))
 end
 
+# The uniform opening has exactly zero potential. At RK stage two the
+# alternating velocities have driven a dyadic oblique source. Dividing it by
+# 1 + ky^2 cannot yield a dyadic solution for stored ky = Float64(π).
+function residual_rejection()
+    rows = lattice()
+    for (p, I) in enumerate(NODES)
+        rows[1].vpar[p] = motion(I) / 32
+    end
+    st = setup(rows; field_atol = nextfloat(0.0), field_rtol = 0.0)
+    @assert all(iszero, st.phi)
+    before = snapshot(st, rows)
+    try
+        step!(st, rows, 1 / 8)
+        error("Inexact oblique solve passed a subnormal residual limit")
+    catch err
+        err isa ArgumentError && occursin("fresh modal field residual", err.msg) || rethrow()
+    end
+    @assert isequal(snapshot(st, rows), before)
+    println((; rejection = :modal_residual, rollback = true))
+end
+
 function main()
     endpoint = target()
     println((; julia = VERSION, cells = CELLS, box = BOX, omega2 = OMEGA2, endpoint))
@@ -231,6 +253,7 @@ function main()
         end
     end
     late_rejection()
+    residual_rejection()
 end
 
 main()

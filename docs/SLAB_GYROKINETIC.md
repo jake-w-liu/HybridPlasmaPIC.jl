@@ -916,6 +916,51 @@ at RK stage four. It must reject without publishing the trial state, then
 accept a shorter step. This campaign holds the mesh, marker sampling,
 velocity distribution and four-point ring fixed.
 
+The [Julia 1.13.5 run on `6ba7783d`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49444115299/job/152200702480)
+passed 788 assertions, raw and archive replay and the stage-four rejection
+and retry. The phase orders were 3.993 and 3.997, and the potential orders
+were 3.939 and 3.972. At 32 steps the maximum relative wave energy drift
+was 3.89 × 10⁻¹⁰. A further check starts at exact uniformity and imposes
+a subnormal absolute field tolerance with zero relative tolerance. The
+first displaced stage excites a mode whose inverse symbol cannot be
+represented exactly. The residual gate must reject it before publication.
+
+## Independent slab refinements
+
+The [refinement driver](../benchmark/slab_gyrokinetic_refinement.jl)
+initializes a unit-density full-f population modulated by `cos(ky)/8`,
+where `k = π/4`. It projects the charge and the potential multiplied by
+`1 + k²` separately. Both amplitudes are normalized by the input modulation.
+The comparisons isolate the initial field and each quadrature error.
+The nonlinear wave above measures time integration.
+
+| Variable | Levels | Reference | Expected order | Finest absolute error limit |
+| --- | --- | --- | ---: | ---: |
+| y cells | 8, 16, 32 | `J₀(1)` at fixed physical radius `1/k` | 2 | `(2π/32)²/8` |
+| Marker midpoints per y cell | 2, 4, 8 | Integrated TSC response `sinc(1/8)³` at zero radius | 4 | 10⁻⁶ |
+| Velocity midpoints | 2, 4, 8 | Mean TSC response over the velocity distribution | 2 | 1.3 × 10⁻⁵ |
+| Ring angles | 16, 32, 64 | Exact angular integral at radius `1/√2` cells | 4 | 2 × 10⁻⁸ |
+
+Each halving must give order within 0.5 of the stated value. TSC has
+second central moment 1/4 cell², giving the quadratic mesh term. Its
+Fourier transform is a cubed sinc. For uniform midpoint samples the
+opposite aliases cancel the leading inverse-cubic term, leaving order four.
+
+For the fixed eight-cell mesh let `c = cos(π/4)` and `s` be the y shift
+in cells. Up to one cell the TSC coefficient is
+
+```
+(3+c)/4 + (c-1)s² + (1-c)² max(|s|-1/2, 0)².
+```
+
+For velocity sampling, `vpar` is uniform on [−1, 1] and the radius in cells
+is `1/4 + vpar/8`. The last term vanishes and the angular mean of `s²` is
+half the squared radius. The midpoint bias in the parallel kinetic energy
+per volume is −1/(6N²). For the angular study, `s = sin(θ)/√2` and the
+mean of the squared excess above 1/2 is `(π-3)/(4π)`. The angular mesh
+meets every knot at odd multiples of π/4. The first derivative matches
+there, so the first nonzero trapezoidal error is fourth order.
+
 ## Tests and open work
 
 Tests:
@@ -949,7 +994,7 @@ reference should exercise unequal charges, masses and weights. The channel
 table needs a combined-field reference with accepted, rejected, and
 unsampled channels in the same sweep.
 Open physics work includes kinetic dispersion and finite-Larmor Alfvén
-references, separate mesh, marker, velocity and ring refinement,
+references, refinement of evolving transport observables,
 independent-code comparison (e.g. GX), nonlinear polarization, toroidal
 geometry and MPI/device execution for this model. Status is tracked in
 [OPENCODE_PACKAGE_STATUS.md](OPENCODE_PACKAGE_STATUS.md) (P21, P22).

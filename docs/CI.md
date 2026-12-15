@@ -122,7 +122,8 @@ The suite artifact retains all measured pairs in `energy-resources.log`.
 `slab-gyrokinetic` runs the [nonlinear wave](SLAB_GYROKINETIC.md#nonlinear-slab-wave)
 after the slab and mirror regressions. The suite artifact includes the
 phase and field orders, energy drift, midpoint replay and late rejection
-in `slab-gyrokinetic-wave.log`.
+in `slab-gyrokinetic-wave.log`. The separate spatial and quadrature
+measurements are in `slab-gyrokinetic-refinement.log`.
 
 [Resident CUDA device essentials](../.github/workflows/cuda-device-essentials.yml)
 runs `test/test_cuda_hybrid_device.jl` on a self-hosted Linux x64 runner
