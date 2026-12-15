@@ -127,6 +127,9 @@ end
             setprecision(BigFloat, bits) do
                 for mode in (RoundNearest, RoundUp, RoundDown)
                     setrounding(BigFloat, mode) do
+                        lo, hi = ldexp(BigFloat(1), -60), ldexp(BigFloat(1), 60)
+                        @test H._neutral_thermal_speed(lo, hi) == lo
+                        @test H._neutral_thermal_speed(hi, lo) == hi
                         @testset "bits=$bits mode=$mode case=$name" for (name, exact, expected) in
                                                                         cases
                             actual = H._sqrt_from_exact(BigFloat, exact)

@@ -14,6 +14,41 @@ for T in (Float16, Float32, Float64, BigFloat)
     @eval Random.randn(rng::MidpointRNG, ::Type{$T}) = normal(rng, $T)
 end
 
+mutable struct ThermalDraw <: AbstractRNG
+    draw::Int
+    uniform::Int
+end
+for T in (Float16, Float32, Float64)
+    @eval Random.rand(rng::ThermalDraw, ::Type{$T}) = uniform(rng, $T)
+    @eval Random.randn(rng::ThermalDraw, ::Type{$T}) = $T(rng.draw)
+end
+
+@testset "Neutral thermal speed across variance range limits" begin
+    for T in (Float16, Float32, Float64)
+        lo = floatmin(T)
+        hi = inv(lo)
+        # The exact variance is lo² or hi². In the last case the draw
+        # product overflows too, but the drift cancels one of four units.
+        cases = ((lo, hi, 1, zero(T), lo), (hi, lo, 1, zero(T), hi), (hi, lo, 4, -hi, T(3) * hi))
+        for (temp, mass, draw, drift, expected) in cases
+            e = ParticleSet{1,T}(1; q = -one(T))
+            i = ParticleSet{1,T}(0)
+            e.x[1][1] = T(0.5)
+            e.v[1][1] = one(T)
+            rng = ThermalDraw(draw, 0)
+            gas = (T_n = temp, m_n = mass, u_n = ntuple(_ -> drift, 3), rng = rng)
+            @test ionize_mcc!(e, i, one(T); nσ_iz = one(T), E_iz = zero(T), gas...) == 1
+            @test all(v -> last(v) == expected, (e.v..., i.v...))
+            @test rng.uniform == 1
+            # Matching the sampled neutral gives zero relative speed, so
+            # elastic scattering must consume no additional uniform draws.
+            collide_neutral_mcc!(i, one(T); nσ = one(T), gas...)
+            @test rng.uniform == 1
+            @test all(v -> only(v) == expected, i.v)
+        end
+    end
+end
+
 # This oracle reads stored significands, independently of production conversion.
 function exact(x::AbstractFloat)
     significand, power, sign = Base.decompose(x)

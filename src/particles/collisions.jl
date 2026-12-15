@@ -839,6 +839,31 @@ function _collision_velocity_work(ps::ParticleSet{D,T}, work, context::AbstractS
     return work
 end
 
+# Keep the exponent separate. At MPFR's range limits, expanding either
+# operand to an unscaled rational would require storage proportional to |exp|.
+function _neutral_speed_from_ratio(temperature::T, mass::T) where {T}
+    nt, et, _ = Base.decompose(temperature)
+    nm, em, _ = Base.decompose(mass)
+    ratio = BigInt(nt) // BigInt(nm)
+    return _sqrt_from_exact(T, ratio, Int128(et) - em, RoundNearest, false)
+end
+
+@inline function _neutral_thermal_speed(temperature::T, mass::T) where {T}
+    variance = temperature / mass
+    # Preserve ordinary seeded trajectories, including a cold reservoir.
+    (iszero(temperature) || floatmin(T) < variance < floatmax(T)) && return sqrt(variance)
+    speed = _neutral_speed_from_ratio(temperature, mass)
+    isfinite(speed) && speed > zero(T) ||
+        throw(ArgumentError("neutral thermal speed exceeds the representable positive range"))
+    return speed
+end
+
+@inline function _neutral_sample(drift, speed, draw)
+    v = drift + speed * draw
+    # A finite drift may bring an overflowing product back into range.
+    return isfinite(v) || !isfinite(draw) ? v : fma(speed, draw, drift)
+end
+
 """
     collide_neutral_mcc!(ps::ParticleSet{D,T}, dt; nσ, T_n, m_n=1.0,
                          u_n=(0.0,0.0,0.0), rng=Random.default_rng(),
@@ -858,8 +883,9 @@ but the neutral is a **reservoir** (freshly sampled and discarded each collision
 the charged population relaxes toward the neutral distribution: its temperature toward
 `T_n` and its drift toward `u_n` (full thermalization when `m_p = m_n`).
 
-`nσ ≥ 0`, `T_n ≥ 0`, `dt ≥ 0`, `m_n > 0`. Elastic only (inelastic excitation and
-ionization are the upgrade path). The update is transactional: invalid sampled or
+`nσ ≥ 0`, `T_n ≥ 0`, `dt ≥ 0`, `m_n > 0`. The elastic and ionizing operators
+retain a representable thermal speed even if the variance overflows or
+underflows. The update is transactional: invalid sampled or
 computed states throw without changing `ps`. By default this uses three temporary
 velocity vectors; repeated callers can pass a non-aliasing 3-tuple of particle-length
 vectors as `work` to reuse that storage. Returns `ps`.
@@ -886,9 +912,7 @@ function collide_neutral_mcc!(
     _require_finite_particle_velocities(ps, "collide_neutral_mcc!")
     (N == 0 || iszero(nσT) || iszero(dtT)) && return ps
     _require_collision_outputs(ps, "collide_neutral_mcc!")
-    vthn = sqrt(TnT / mnT)                          # neutral thermal speed √(T_n/m_n)
-    isfinite(vthn) ||
-        throw(ArgumentError("collide_neutral_mcc!: neutral thermal speed must be finite"))
+    vthn = _neutral_thermal_speed(TnT, mnT)
     return _neutral_mcc_apply!(nothing, ps, dtT, nσT, vthn, mnT, mp, (unx, uny, unz), rng, work)
 end
 
@@ -923,9 +947,9 @@ function _neutral_mcc_apply!(
     nvx, nvy, nvz = vnew
     twoπ = 2 * T(π)
     @inbounds for p = 1:nparticles(ps)
-        vnx = unx + vthn * randn(rng, T)            # sample a neutral partner
-        vny = uny + vthn * randn(rng, T)
-        vnz = unz + vthn * randn(rng, T)
+        vnx = _neutral_sample(unx, vthn, randn(rng, T))
+        vny = _neutral_sample(uny, vthn, randn(rng, T))
+        vnz = _neutral_sample(unz, vthn, randn(rng, T))
         (isfinite(vnx) && isfinite(vny) && isfinite(vnz)) ||
             throw(ArgumentError("collide_neutral_mcc!: sampled neutral velocity must be finite"))
         gx = vx[p] - vnx
@@ -1413,12 +1437,12 @@ _ionization_event_frame(batch::_IonizationVelocityBatch, k) = batch.frames[batch
 @inline function _ionization_birth_velocities(frame, k, drift::NTuple{3,T}, vth, rng) where {T}
     # The legacy owner consumes six normal draws, including at zero thermal speed.
     return (
-        drift[1] + vth * randn(rng, T),
-        drift[2] + vth * randn(rng, T),
-        drift[3] + vth * randn(rng, T),
-        drift[1] + vth * randn(rng, T),
-        drift[2] + vth * randn(rng, T),
-        drift[3] + vth * randn(rng, T),
+        _neutral_sample(drift[1], vth, randn(rng, T)),
+        _neutral_sample(drift[2], vth, randn(rng, T)),
+        _neutral_sample(drift[3], vth, randn(rng, T)),
+        _neutral_sample(drift[1], vth, randn(rng, T)),
+        _neutral_sample(drift[2], vth, randn(rng, T)),
+        _neutral_sample(drift[3], vth, randn(rng, T)),
     )
 end
 
@@ -1495,8 +1519,7 @@ function _ionize_mcc_batch!(
     _require_finite_particle_velocities(electrons, "ionize_mcc!")
     (Ne == 0 || !_ionization_has_targets(frame, nσT) || iszero(dtT)) && return 0
 
-    vthn = sqrt(TnT / mnT)
-    isfinite(vthn) || throw(ArgumentError("ionize_mcc!: neutral thermal speed must be finite"))
+    vthn = _neutral_thermal_speed(TnT, mnT)
     evx, evy, evz = electrons.v
     ex = electrons.x
     ew = electrons.weight
