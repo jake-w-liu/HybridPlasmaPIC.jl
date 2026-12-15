@@ -558,9 +558,23 @@ before publication.
   deposits against an independent image sum, a uniform background, planar
   persistence, and exact tilings keeping schema 2.
 
-No regression exercises relativistic kinematics or 3D, and 2D appears only in
-the cell-tiling persistence case. Order, dispersion, nonuniform transverse
-transport and resource use are unmeasured.
+### Charged transverse mode
+
+Run [the 2D and 3D campaign](../benchmark/implicit_yee_em_mode.jl) with
+`julia --startup-file=no --threads=1 --project=. benchmark/implicit_yee_em_mode.jl`.
+One electron per cell and a fixed unit background support a checkerboard
+`Ez = A (-1)^(i+j)` on unequal spacings. The magnetic gather cancels at the
+transverse nodes. The triangular electric gather and current scatter each
+have gain `S = (1−2ax/(3dx))(1−2ay/(3dy))`. Thus
+`ω² = c²[(2/dx)²+(2/dy)²] + S²` at unit plasma frequency.
+
+The campaign compares every field, velocity, coordinate, current and signed
+energy transfer to the midpoint phase increment `2 atan(ω dt/2)`. At fixed
+mesh and loading it requires order 1.9–2.1 against the continuous phase
+over 2, 4 and 8 steps. The 3D case adds two particle subcycles, the vacuum
+preconditioner, opposite seam crossings and fresh checkpoint continuation.
+Relativistic modes, general dispersion, transverse transport on nonuniform
+grids and resource costs remain open.
 
 Subcycle qualification needs independent variable-step trajectories, mixed
 population counts, signed seam and full-period crossings, and raw and

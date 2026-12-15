@@ -265,6 +265,14 @@ jobs:
         run: |
           julia --startup-file=no --threads=1 --project=. benchmark/implicit_heat_mode.jl \
             2>&1 | tee implicit-heat-mode.log
+      - name: Measure charged implicit Yee modes and checkpoint continuation
+        if: ${{ inputs.suite == 'implicit-yee-em' }}
+        shell: bash
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+        run: |
+          julia --startup-file=no --threads=1 --project=. benchmark/implicit_yee_em_mode.jl \
+            2>&1 | tee implicit-yee-em-mode.log
       - name: Resolve a circular Hall mode on the periodic shear map
         if: ${{ inputs.suite == 'sheared-hybrid' }}
         shell: bash
@@ -419,6 +427,7 @@ jobs:
             mpi-pressure.log
             mpi-migration-allocations.log
             implicit-heat-mode.log
+            implicit-yee-em-mode.log
             adaptive-dielectric-mode.log
             open-hall-induction.log
             annulus-geometry.log
