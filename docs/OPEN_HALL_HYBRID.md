@@ -399,6 +399,42 @@ publishing. It stores aggregate contacts and work. Restore publishes
 fields, particles, source state and clocks together. A rejected restore
 leaves public state unchanged.
 
+## Manufactured Hall induction
+
+[`benchmark/open_hall_induction.jl`](../benchmark/open_hall_induction.jl)
+compares the instantaneous Float64 rate from `mixed_hall_rhs!` and its
+`project_mixed_rate!` projection with an analytic solution at fixed ion
+moments and pressure. It uses 16, 32 and 64 axial intervals on [0, 1] and
+eight nodes on each periodic interval of length 2π. Run it with
+`julia --startup-file=no --threads=1 --project=. benchmark/open_hall_induction.jl`.
+
+Let k be 0 in D2 and 1 in D3. Write θ = y + kz, e = (0, 1, k),
+w = (0, −k, 1) and S = 1 + k². For f = sin²(πx), A = V = 1/4 and
+b = A f cos θ, the prescribed state and exact rate are
+
+```text
+d = 1/n = 1 + x/2,   u = (1 + x)/2
+B = e + b w,   ui = u x̂ + V e,   pe = 2 + f sin θ
+∂t B = S² d b x̂ + [−u′ + S ∂x(d ∂θ b)] e
+       + [−∂x(u b) − S V ∂θ b + d′ (S b ∂θ b + ∂θ pe)] w
+```
+
+Both nonlinear Hall and pressure terms survive the curl because d varies.
+The exact rate obeys both face constraints since f and f′ vanish there.
+The one-sided discrete derivative of f leaves nonzero w modes at the
+faces. Removing just these modes preserves divergence and magnetic power.
+The campaign checks this correction, every interior row, the normal rate,
+and raw and projected divergence. It requires second-order interior RMS
+convergence, first-order face convergence and order 3/2 in the SBP norm.
+
+After division by S times the transverse area, the net outward Poynting
+flux is u′. Magnetic power is −u′ + A(d′ − A u′/2) 3/16. In the SBP
+quadrature the factor 3/8 from integrating f² becomes
+1/4 + cos(2πΔx)/8 from integrating f times its two-neighbor average.
+The campaign checks the discrete magnetic power, current work and net
+flux and requires second-order convergence to the continuum power.
+It does not advance particles or measure SAT reflection.
+
 ## Tests
 
 `test/test_open_hall_hybrid.jl` covers the isothermal CIC model (including

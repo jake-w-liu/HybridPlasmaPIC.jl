@@ -122,6 +122,10 @@ on 64-bit Linux. Select `energy_matrix` to run one set of profiles after the
 controls. The 120-minute limit includes compilation, tests and controls.
 The suite artifact retains all measured pairs in `energy-resources.log`.
 
+`open-hall-hybrid` runs the [manufactured induction sweep](OPEN_HALL_HYBRID.md#manufactured-hall-induction)
+after the open-boundary and limited-heat tests. The artifact includes the raw
+and projected errors, divergence and face power in `open-hall-induction.log`.
+
 `slab-gyrokinetic` runs the [nonlinear wave](SLAB_GYROKINETIC.md#nonlinear-slab-wave)
 after the slab and mirror regressions. The suite artifact includes the
 phase and field orders, energy drift, midpoint replay and late rejection
