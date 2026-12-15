@@ -7,6 +7,15 @@ import CUDA
 import Random
 import Serialization
 
+@testset "GPU-aware MPI distinguishes CUDA storage from views" begin
+    direct = HybridPlasmaPIC._mpi_direct_device_array
+    cuda = GPUAwareMPIStatus(true, true, false, :test, "CUDA capability")
+    rocm = GPUAwareMPIStatus(true, false, true, :test, "ROCm capability")
+    @test direct(CUDA.CuArray{Float32,2}, cuda)
+    @test !direct(CUDA.CuArray{Float32,2}, rocm)
+    @test !direct(SubArray{Float32,2,<:CUDA.CuArray}, cuda)
+end
+
 # Independent oracle: recompute every prefix from scratch for each candidate cut.
 function oracle_layout(counts, P, w)
     n = length(counts)

@@ -569,31 +569,39 @@ function _mpi_reduction_op(op::Symbol)
     throw(ArgumentError("MPI diagnostic reduction op must be :sum, :min, or :max, got $op"))
 end
 
-function _gpu_array_backend(value)
-    type_name = string(typeof(value))
-    occursin("CUDA.CuArray", type_name) && return :cuda
-    occursin("AMDGPU.ROCArray", type_name) && return :rocm
-    occursin("Metal.MtlArray", type_name) && return :metal
-    return nothing
+function _mpi_direct_device_array(::Type{A}, status::GPUAwareMPIStatus) where {A}
+    # RBuffer describes one contiguous region. A view can have unit
+    # first stride but gaps between its columns. Require the concrete
+    # storage family supported by the loaded MPI transport extension.
+    if status.cuda
+        ext = Base.get_extension(MPI, :CUDAExt)
+        if ext !== nothing && isdefined(ext, :CUDA) && A <: ext.CUDA.CuArray
+            return true
+        end
+    end
+    if status.rocm
+        ext = Base.get_extension(MPI, :AMDGPUExt)
+        if ext !== nothing && isdefined(ext, :AMDGPU) && A <: ext.AMDGPU.ROCArray
+            return true
+        end
+    end
+    return false
 end
 
 """
     mpi_buffer_uses_host_staging(buffer; status=gpu_aware_mpi_status()) -> Bool
 
 Return whether `buffer` should be copied through host memory before passing it
-to MPI. Plain Julia `Array`s are direct host buffers. Known CUDA/ROCm arrays are
-direct only when MPI reports matching GPU-aware support. Metal and unknown
-`AbstractArray` implementations are staged conservatively.
+to MPI. Plain Julia `Array`s are direct host buffers. Dense CUDA/ROCm arrays
+are direct only with the matching MPI extension and GPU-aware support.
+Views, wrappers, Metal and unknown arrays use contiguous host storage.
 """
 function mpi_buffer_uses_host_staging(
     buffer::AbstractArray;
     status::GPUAwareMPIStatus = gpu_aware_mpi_status(),
 )
     buffer isa Array && return false
-    backend = _gpu_array_backend(buffer)
-    backend === :cuda && return !status.cuda
-    backend === :rocm && return !status.rocm
-    return true
+    return !_mpi_direct_device_array(typeof(buffer), status)
 end
 
 host_staging_buffer(buffer::Array) = buffer

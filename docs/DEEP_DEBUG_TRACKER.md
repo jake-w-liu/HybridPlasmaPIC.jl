@@ -195,6 +195,15 @@ Both paths now count in `Int`, including singleton and packed inputs.
 MPI uses logical AND and OR for Boolean extrema and checks the original
 input type across ranks before reducing.
 
+**VERIFIED by dispatch.** [The old staging decision](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/deef6c8974d62cec1f37ba2f38dff0f95e89d672/src/parallel/mpi.jl#L572-L596)
+searched the printed type, including parameters of wrappers. For a
+three-row parent, a view of rows one and two has strides (1,3).
+MPI.jl 0.20.29 (`src/buffers.jl:388–393`) checks only the first stride
+and sends a contiguous count. Direct device buffers now require the
+array type supported by the loaded MPI extension. Host regressions
+cover CUDA type selection and copying a strided view back without
+touching the excluded row. Direct GPU transport still needs hardware.
+
 ### Checkpoint migration follow-up
 
 **VERIFIED in [two-rank MPI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49447878515/job/152213661158).**

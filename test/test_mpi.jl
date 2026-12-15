@@ -182,6 +182,15 @@ end
     @test !mpi_buffer_uses_host_staging(host; status)
     @test host_staging_buffer(host) === host
 
+    capable = GPUAwareMPIStatus(true, true, true, :test, "transport flags only")
+    matrix = reshape(collect(1:12), 3, 4)
+    columns = view(matrix, 1:2, :)
+    staged = prepare_mpi_buffer(columns; status = capable, intent = :inplace)
+    @test staged.used_host_staging && staged.buffer == columns
+    staged.buffer .*= -1
+    finish_mpi_buffer!(staged)
+    @test matrix == [-1 -4 -7 -10; -2 -5 -8 -11; 3 6 9 12]
+
     wrapped = WrappedMPIArray(copy(host))
     @test mpi_buffer_uses_host_staging(wrapped; status)
 
