@@ -734,8 +734,7 @@ end
 function _mpi_require_equal(values::Vector, ctx, label)
     lower = MPI.Allreduce(values, min, ctx.comm)
     upper = MPI.Allreduce(values, max, ctx.comm)
-    lower == upper ||
-        throw(ArgumentError("MPI hybrid requires matching $label on all ranks"))
+    lower == upper || throw(ArgumentError("MPI hybrid requires matching $label on all ranks"))
     return nothing
 end
 
@@ -834,7 +833,8 @@ function _mpi_hybrid_step_inputs(
             pressure || _validate_moment_particles(ps)
             _check_particle_storage_axes(ps)
             _require_finite_particle_velocities(ps, "mpi_step!")
-            all(isfinite, ps.weight) || throw(ArgumentError("MPI particle weights must be finite"))
+            all(isfinite, ps.weight) ||
+                throw(ArgumentError("MPI particle weights must be finite"))
         end
         _validate_hybrid_clock_phase(st.time[], st.step[], st.last_dt[])
         migrate && _mpi_require_migration_storage(ps)
