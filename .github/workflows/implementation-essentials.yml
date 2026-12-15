@@ -87,7 +87,7 @@ jobs:
     name: ${{ inputs.suite }} / Julia ${{ matrix.julia-version }}
     if: ${{ inputs.suite != 'format-candidate' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: ${{ inputs.suite == 'collision-resources' && 60 || 30 }}
     strategy:
       fail-fast: false
       matrix:
@@ -122,6 +122,9 @@ jobs:
         env:
           IMPLEMENTATION_SUITE: ${{ inputs.suite }}
         run: |
+          if [[ "$IMPLEMENTATION_SUITE" == "collision-resources" ]]; then
+            export JULIA_NUM_THREADS=1
+          fi
           if [[ "$IMPLEMENTATION_SUITE" == "source-representation" ]]; then
             # Aqua checks the package's declared dependencies. Load the test
             # tooling from a separate environment and keep Project.toml intact.
@@ -159,7 +162,7 @@ jobs:
               "coupled-empic" => ("test_empic_coupled_error_control.jl", "test_empic_coupled_effectivity.jl", "test_empic_persistent_schedule.jl", "test_empic_species_schedule.jl", "test_empic_species.jl", "test_empic1d_species.jl"),
               "ionizing-electrostatic" => ("test_ionizing_electrostatic.jl", "test_collisions.jl", "test_collisional_physics.jl"),
               "ionization-resources" => ("test_ionizing_electrostatic.jl",),
-              "collision-resources" => ("test_collisions.jl", "test_collisional_physics.jl"),
+              "collision-resources" => ("test_collisions.jl", "test_collisional_physics.jl", "test_local_coulomb_resources.jl"),
               "collisional-transport" => ("test_collisional_hybrid.jl", "test_collisional_checkpoint.jl", "test_collisional_hybrid_two_sided.jl", "test_collisional_physics.jl"),
               "collisional-cgl" => ("test_collisional_cgl.jl", "test_cgl.jl", "test_collisional_hybrid.jl", "test_collisional_checkpoint.jl", "test_electron_ion_thermal_exchange.jl", "test_electron_ion_overlap.jl", "test_collisional_physics.jl"),
               "electron-ion-thermal" => ("test_electron_ion_thermal_exchange.jl", "test_electron_ion_drift_exchange.jl", "test_electron_ion_overlap.jl", "test_collisional_hybrid.jl", "test_collisional_checkpoint.jl", "test_collisional_physics.jl"),
@@ -193,6 +196,7 @@ jobs:
             end
             if ENV["IMPLEMENTATION_SUITE"] == "collision-resources"
               include(joinpath("benchmark", "collisions.jl"))
+              CollisionResourceObservation.campaign()
             end
             if ENV["IMPLEMENTATION_SUITE"] == "yee-electromagnetic-pic"
               include(joinpath("benchmark", "yee_coupled_steps.jl"))
@@ -204,6 +208,12 @@ jobs:
                 include(joinpath("test", file))
               end
             end' 2>&1 | tee implementation-essentials.log
+      - name: Measure isolated collision process peaks
+        if: ${{ inputs.suite == 'collision-resources' }}
+        shell: bash
+        run: |
+          julia --startup-file=no --threads=1 --project=. benchmark/collision_peak_memory.jl \
+            2>&1 | tee collision-peak-memory.log
       - name: Observe complete Yee step peak memory
         if: ${{ inputs.suite == 'yee-electromagnetic-pic' }}
         shell: bash
@@ -235,7 +245,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: essentials-${{ inputs.suite }}-${{ matrix.julia-version }}-${{ github.sha }}
-          path: implementation-essentials.log
+          path: |
+            implementation-essentials.log
+            collision-peak-memory.log
           if-no-files-found: warn
       - name: Check out ionization before the cooling receipt optimization
         if: ${{ inputs.suite == 'ionization-resources' }}

@@ -158,3 +158,45 @@ Source: `src/particles/coulomb_local.jl`, `src/particles/coulomb_scattering.jl`,
 | Finite draws, null rotations | `test/test_coulomb_finite_draw.jl`, `test/test_coulomb_null_rotation.jl` |
 | Population means | `test/test_coulomb_weight_mean.jl` |
 | Workspace allocation | `test/test_local_coulomb_resources.jl` |
+
+## Serial resource campaign
+
+Dispatch `collision-resources` in [Implementation essentials](../.github/workflows/implementation-essentials.yml).
+The [timing driver](../benchmark/collisions.jl) compares reuse against default
+allocation in Float32 and Float64. Each pair starts with identical particles
+and independent `Xoshiro(12)` generators. The complete public call includes
+validation, binning, pairing, scattering and velocity publication. Setup is
+outside the timer.
+
+| Local profile | Grid | Occupied cells | Markers per occupied cell by species |
+| --- | --- | ---: | --- |
+| Single | 1024 | 1,024 | 8 of equal weight |
+| Mixed | 32² | 1,024 | 8, 4, 1, 2 with the fourth species neutral |
+| Balanced | 16³ | 4,096 | 13, 5 |
+| Clustered | 16³ | 512 | 97, 31 |
+| Extreme | 16³ | 1 | 65,537, 3 |
+| Production size | 32³ | 32,768 | 25, 7 for 1,048,576 total markers |
+
+The mixed case alternates weights 1 and 2⁻³². Other multispecies cases use
+1 and 1/8. The homogeneous Coulomb, BGK and neutral MCC controls use 101,
+1,001 and 10,001 markers.
+
+After one warmup the driver alternates first position over five timed pairs
+and measures allocated bytes on the seventh call. It checks finite velocities,
+exact agreement, RNG state and the next draw. Logs give minimum ns per marker,
+raw times, medians, the median paired ratio and the ratio of medians
+(reuse divided by default). Preserve zero allocations for ordinary reusable
+calls and the existing test budgets. Investigate nonzero scratch bytes before
+accepting a workload.
+
+The [peak driver](../benchmark/collision_peak_memory.jl) starts a fresh Julia
+process for each profile, precision and storage policy. It uses the largest
+homogeneous size and every local case. It records process peak RSS in bytes
+after warmup and after the same six subsequent calls. Both include package
+load and compilation. A flat peak can hide transient allocations.
+
+These measurements establish a baseline for optimization. Require unchanged
+seeded results, no allocation or peak memory regression and both time ratios
+at most 1.5 against the same policy on the parent revision under controlled
+conditions. A hosted comparison of two storage policies alone cannot settle
+that revision comparison or qualify coupled production stepping.

@@ -95,7 +95,7 @@ read-only token returns HTTP 403 on post-job cache deletion.
 
 [Implementation essentials](../.github/workflows/implementation-essentials.yml)
 runs one named suite of existing test files on the latest stable Julia 1.x,
-with a 30-minute job limit. The suite map is in the workflow file. One outer
+with a default 30-minute job limit. The suite map is in the workflow file. One outer
 testset collects failures so later files still run, while the job still fails.
 Some suites also run a benchmark or a historical-checkpoint check and upload
 its log. `electromagnetic-species` includes the long legacy EMPIC wave files
@@ -103,6 +103,11 @@ and can reach the time limit; use `electromagnetic-continuity` for a focused
 continuity check. The `format-candidate` choice runs JuliaFormatter 1 on the latest
 stable Julia 1.x and uploads the exact patch as `formatter-candidate-<sha>`; apply that
 patch rather than formatting locally.
+
+`collision-resources` has 60 minutes for single-threaded paired collision calls,
+the collision regressions and fresh Julia processes for each memory profile.
+The [collision guide](LOCAL_COULOMB.md) defines the workloads. The suite
+artifact retains the measurements and tests alongside the peak-memory log.
 
 [Resident CUDA device essentials](../.github/workflows/cuda-device-essentials.yml)
 runs `test/test_cuda_hybrid_device.jl` on a self-hosted Linux x64 runner
