@@ -18,7 +18,10 @@ Construction contract:
   the neutral inventory.
 - Initial ids are positive and globally distinct across both populations.
   Each ionized pair takes two consecutive ids from one monotone namespace,
-  electron first.
+  electron first. The solver uses a shared `Ref{UInt64}` for the two
+  `ionize_mcc!` counters. Direct callers can pass the same reference as
+  `e_nextid` and `i_nextid` and retain it through deletions. Two separate
+  references reserve IDs independently within each population.
 - The solver owns the populations and their arrays for the whole run.
 
 ```julia

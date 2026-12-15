@@ -262,7 +262,7 @@ function _ionizing_es_removed_history(
     rec = st.recombination
     length_removed = length(removed)
     all(>=(0), counts) &&
-        next == _ionizing_es_pairs_after(first, births) &&
+        next == _ionization_pairs_after(first, births) &&
         length(e.id) - counts[1] == length(i.id) - counts[2] == births - length_removed &&
         birth_debit == _exact_rational(rec.weight) * births &&
         all(ps -> all(==(rec.weight), ps.weight), (e, i)) || throw(
@@ -462,7 +462,7 @@ end
 
 function _ionizing_es_validate_partial_inventory(st, rec::_IonizingESPartialRecombination)
     length(rec.births) == st.total.events &&
-        st.nextid == _ionizing_es_pairs_after(st.initial_nextid, st.total.events) &&
+        st.nextid == _ionization_pairs_after(st.initial_nextid, st.total.events) &&
         0 <= rec.last.events <= rec.total.events == length(rec.events) ||
         throw(ArgumentError("partial recombination receipts or birth namespace differ"))
     transport = rec.transport
@@ -507,7 +507,7 @@ function _ionizing_es_partial_history(
     map(length, seeds) == phase.initial_counts &&
         first_id == _ionizing_es_first_id(map(first, seeds[1]), map(first, seeds[2])) &&
         length(births) == phase.total.events &&
-        phase.nextid == _ionizing_es_pairs_after(first_id, phase.total.events) ||
+        phase.nextid == _ionization_pairs_after(first_id, phase.total.events) ||
         throw(ArgumentError("partial recombination seed and birth namespace differs"))
     Q = _exact_rational
     order = (UInt64[], UInt64[])

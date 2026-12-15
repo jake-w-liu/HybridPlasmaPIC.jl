@@ -861,16 +861,10 @@ function _ionizing_es_validate_binding(st::IonizingElectrostaticPIC, species; va
     return nothing
 end
 
-function _ionizing_es_pairs_after(first::UInt64, events::Int)
-    first > 0 && events >= 0 && UInt64(events) <= (typemax(UInt64) - first) ÷ 2 ||
-        throw(ArgumentError("ionizing ES global pair id space is exhausted"))
-    return first + 2UInt64(events)
-end
-
 function _ionizing_es_history(e, i, counts, first, next, events, neutral)
     ne, ni = counts
     (ne >= 0 && ni >= 0) || throw(ArgumentError("ionizing ES initial counts must be nonnegative"))
-    next == _ionizing_es_pairs_after(first, events) &&
+    next == _ionization_pairs_after(first, events) &&
         length(e.id) >= ne &&
         length(i.id) >= ni &&
         length(e.id) - ne == length(i.id) - ni == events ||
@@ -1449,8 +1443,7 @@ function _ionizing_es_react!(
         cooling
     end
     impact_work === nothing || (impact_work.batch_rng_before = deepcopy(st.candidate_rng))
-    # The primitive allocates ids per population. These temporary ranges remain
-    # private and are replaced with adjacent globally unique pairs before commit.
+    cursor = Ref(st.nextid)
     nb = _ionize_mcc_batch!(
         receipt,
         e,
@@ -1461,13 +1454,16 @@ function _ionizing_es_react!(
         zero(T),
         impact === nothing ? one(T) : impact.frame.neutral_mass,
         st.neutral_velocity,
-        Ref(st.nextid),
-        Ref(st.nextid),
+        cursor,
+        cursor,
         st.candidate_rng,
         frame,
         impact_work,
     )
     nb == 0 && return _zero_ionizing_es_exchange(), st.nextid, nothing, z
+    nextid = cursor[]
+    nextid == _ionization_pairs_after(st.nextid, nb) ||
+        throw(ArgumentError("ionizing ES next id must exceed all live ids"))
     newborn_e = _ionizing_es_birth_tail(e, ne)
     newborn_i = _ionizing_es_birth_tail(i, ni)
     consumed = _exact_float_sum(newborn_e.weight)
@@ -1510,11 +1506,6 @@ function _ionizing_es_react!(
             _ionizing_es_stream_debits(st, batch.targets, newborn_e.weight, history.used)
         end
         debited, _ionizing_es_stream_bulk(st, debited)
-    end
-    nextid = _ionizing_es_pairs_after(st.nextid, nb)
-    for k = 1:nb
-        id = st.nextid + 2UInt64(k - 1)
-        newborn_e.id[k], newborn_i.id[k] = id, id + one(UInt64)
     end
     # The prescribed-target policy starts newborns at their stock velocity.
     # For finite-mass scattering, measure priming from the actual born velocities.

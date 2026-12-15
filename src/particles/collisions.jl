@@ -1023,6 +1023,12 @@ end
     return _ionization_cooling(velocity, me, Eiz, lower, upper, hypot(velocity...), threshold)
 end
 
+function _ionization_pairs_after(first::UInt64, events::Int)
+    first > 0 && events >= 0 && UInt64(events) <= (typemax(UInt64) - first) ÷ 2 ||
+        throw(ArgumentError("ionization global pair id space is exhausted"))
+    return first + 2UInt64(events)
+end
+
 function _reserve_ionization_ids(
     ids::AbstractVector{UInt64},
     nextid::Union{Nothing,Base.RefValue{UInt64}},
@@ -1073,9 +1079,11 @@ differential-cross-section secondary spectrum is the upgrade). Returns the ioniz
 
 **Particle ids.** Persistent per-species counters `e_nextid` and `i_nextid`
 (`Ref{UInt64}`) reserve monotone IDs within each population, including across
-deletions when the caller persists the counters. Use disjoint namespaces when
-IDs must be unique across species. Omitted counters start after the largest
-live ID in each population and can reissue removed IDs.
+deletions when the caller persists the counters. Pass the same reference for
+both counters to allocate consecutive pairs above both live maxima, electron
+first. Existing IDs must already be distinct for global uniqueness. Omitted
+counters start after the largest live ID in each population and can reissue
+removed IDs.
 """
 function ionize_mcc!(
     electrons::ParticleSet{D,T},
@@ -1493,6 +1501,13 @@ function _ionize_mcc_batch!(
     # cooled primaries, duplicate ids, or a wrapped monotonic counter.
     first_e, next_e = _reserve_ionization_ids(electrons.id, e_nextid, nb, "electron")
     first_i, next_i = _reserve_ionization_ids(ions.id, i_nextid, nb, "ion")
+    shared_ids = e_nextid !== nothing && e_nextid === i_nextid
+    if shared_ids
+        first_e = max(first_e, first_i)
+        next_e = _ionization_pairs_after(first_e, nb)
+        first_i = first_e + one(UInt64)
+    end
+    stride = shared_ids ? UInt64(2) : one(UInt64)
     outcomes = _ionization_prepare_events(frame, impact_work, electrons, born, me, mi, Eiz, rng)
 
     # Build newborn secondary electrons + ions off-state (batched: one append each).
@@ -1525,8 +1540,9 @@ function _ionize_mcc_batch!(
         new_i.v[3][k] = iv3
         new_e.weight[k] = ew[p]                    # inherit the incident macro-particle weight
         new_i.weight[k] = ew[p]
-        new_e.id[k] = first_e + UInt64(k - 1)
-        new_i.id[k] = first_i + UInt64(k - 1)
+        offset = stride * UInt64(k - 1)
+        new_e.id[k] = first_e + offset
+        new_i.id[k] = first_i + offset
     end
     @inbounds for (k, p) in enumerate(born)
         velocity = (evx[p], evy[p], evz[p])
@@ -1541,6 +1557,8 @@ function _ionize_mcc_batch!(
     append_particles!(electrons, new_e)
     append_particles!(ions, new_i)
     e_nextid === nothing || (e_nextid[] = next_e)
-    i_nextid === nothing || (i_nextid[] = next_i)
+    if !shared_ids && i_nextid !== nothing
+        i_nextid[] = next_i
+    end
     return nb
 end

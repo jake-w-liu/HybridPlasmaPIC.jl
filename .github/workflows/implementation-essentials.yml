@@ -172,7 +172,7 @@ jobs:
               "persistent-species" => ("test_empic_persistent_schedule.jl", "test_empic_species_schedule.jl", "test_empic_species.jl", "test_empic1d_species.jl", "test_empic_relativistic_species.jl"),
               "coupled-empic" => ("test_empic_coupled_error_control.jl", "test_empic_coupled_effectivity.jl", "test_empic_persistent_schedule.jl", "test_empic_species_schedule.jl", "test_empic_species.jl", "test_empic1d_species.jl"),
               "planar-ngp" => ("test_empic_coupled_error_control.jl",),
-              "ionizing-electrostatic" => ("test_ionizing_electrostatic.jl", "test_collisions.jl", "test_collisional_physics.jl"),
+              "ionizing-electrostatic" => ("test_ionizing_electrostatic.jl", "test_collisions.jl", "test_collisional_physics.jl", "test_ionization_growth_alias.jl", "test_ionization_arithmetic.jl"),
               "ionization-resources" => ("test_ionizing_electrostatic.jl",),
               "collision-resources" => ("test_collisions.jl", "test_collisional_physics.jl", "test_local_coulomb_resources.jl"),
               "energy-resources" => ("test_quadratic_energy_integration.jl", "test_budgets.jl"),

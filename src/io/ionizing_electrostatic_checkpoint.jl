@@ -738,7 +738,7 @@ function _validate_ionizing_es_checkpoint(
         any(b -> _particle_arrays_mightalias(field, fields[b]), 1:(a-1)) &&
             throw(ArgumentError("ionizing ES saved fields must be independent"))
     end
-    first_id = _ionizing_es_pairs_after(s.initial_nextid, first_birth)
+    first_id = _ionization_pairs_after(s.initial_nextid, first_birth)
     for (k, (p, q)) in enumerate(zip(last_e, last_i))
         id = first_id + 2UInt64(k - 1)
         e.id[p] == id &&
@@ -957,7 +957,7 @@ function _validate_ionizing_es_removed_checkpoint(st, phase, e, i, saved)
             full = true,
         )
         first_last_id =
-            _ionizing_es_pairs_after(phase.initial_nextid, phase.total.events - phase.last.events)
+            _ionization_pairs_after(phase.initial_nextid, phase.total.events - phase.last.events)
         all(event -> all(<(first_last_id), event.ids), events) || throw(
             ArgumentError("recombination event removed an ID allocated in the final birth batch"),
         )

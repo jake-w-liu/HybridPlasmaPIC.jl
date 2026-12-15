@@ -1024,7 +1024,7 @@ end
     @test fields(shared) == shared_state
 end
 
-@testset "IZ-003 threaded id counter ⇒ globally-unique ids (self-heal + no reuse under removal)" begin
+@testset "IZ-003 per-species id counters" begin
     function incident(n)
         local el
         el = ParticleSet{2,Float64}(n; q = -1.0, m = 1.0)   # pre-existing ids 1..n
@@ -1061,6 +1061,37 @@ end
     @test length(unique(el0.id)) == nparticles(el0)        # no wrap/collision with live 1..10
     @test all(>(UInt64(10)), el0.id[11:end])               # newborns above the live max
     @test z[] > UInt64(10)                                  # counter self-healed, no wrap
+end
+
+@testset "IZ-003 shared id counter reserves adjacent pairs across removals" begin
+    el = ParticleSet{1,Float64}(2; q = -1.0, m = 1.0)
+    el.id .= UInt64[100, 2]
+    el.x[1] .= 0.25
+    el.v[1] .= 2.0
+    ions = ParticleSet{1,Float64}(0; q = 1.0, m = 100.0)
+    cursor = Ref(UInt64(1))
+    kw = (nσ_iz = 5.0, E_iz = 0.5, e_nextid = cursor, i_nextid = cursor, rng = ZeroBGKRNG())
+    @test ionize_mcc!(el, ions, 1.0; kw...) == 2
+    @test el.id == UInt64[100, 2, 101, 103]
+    @test ions.id == UInt64[102, 104]
+    @test cursor[] == 105
+
+    # Only the first primary survives. Neither live maximum records the last birth.
+    for (ps, n) in ((el, 1), (ions, 0))
+        for a in (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)
+            resize!(a, n)
+        end
+    end
+    @test ionize_mcc!(el, ions, 1.0; kw...) == 1
+    @test (el.id[end], ions.id[end], cursor[]) == (105, 106, 107)
+
+    # Each species could reserve one ID separately, but the pair cannot advance.
+    cursor[] = typemax(UInt64) - one(UInt64)
+    velocities = map(copy, el.v)
+    @test_throws ArgumentError ionize_mcc!(el, ions, 1.0; kw...)
+    @test cursor[] == typemax(UInt64) - one(UInt64)
+    @test el.v == velocities
+    @test el.id == UInt64[100, 105] && ions.id == UInt64[106]
 end
 
 @testset "IZ-004 ionization id exhaustion is exception-safe" begin
