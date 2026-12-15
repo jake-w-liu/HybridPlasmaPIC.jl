@@ -89,8 +89,10 @@ Use `MPI_Dims_create` to choose a Cartesian process grid for `nranks` ranks and
 function mpi_dims_create(nranks::Integer, D::Integer)
     nranks_i = _require_positive_intlike("nranks", nranks)
     D_i = _require_positive_intlike("D", D)
+    _check_mpi_count(nranks_i, "MPI rank count")
+    _check_mpi_count(D_i, "MPI dimension count")
     ensure_mpi_initialized!()
-    dims = MPI.Dims_create(nranks_i, fill(0, D_i))
+    dims = MPI.Dims_create(nranks_i, zeros(Cint, D_i))
     return Tuple(Int.(dims))
 end
 
@@ -114,7 +116,8 @@ end
     create_cartesian_communicator(layout; comm=MPI.COMM_WORLD, reorder=false)
 
 Create a real MPI Cartesian communicator whose dimensions and periodicity match
-`layout`. The communicator size must equal `nranks(layout)`.
+`layout`. The communicator size must equal `nranks(layout)`. All participants
+must agree on the shape, periodic axes and `reorder` flag.
 """
 function create_cartesian_communicator(
     layout::LogicalRankLayout{D};
@@ -123,12 +126,19 @@ function create_cartesian_communicator(
 ) where {D}
     ensure_mpi_initialized!()
     ncomm = MPI.Comm_size(comm)
+    if ncomm > 1
+        # Compare a fixed-width header first. Even the count of topology
+        # entries may differ. No rank can leave before its peers agree.
+        _mpi_require_equal(Int[D, reorder], comm, "Cartesian dimension count and reorder flag")
+        topology = Int[layout.ranks..., layout.periodic...]
+        _mpi_require_equal(topology, comm, "Cartesian dimensions and periodic axes")
+    end
     ncomm == nranks(layout) || throw(
         ArgumentError("MPI communicator size $ncomm must equal nranks(layout)=$(nranks(layout))"),
     )
 
-    dims = Int[layout.ranks...]
-    periodic = Bool[layout.periodic...]
+    dims = Cint[layout.ranks...]
+    periodic = Cint[layout.periodic...]
     cart = MPI.Cart_create(comm, dims; periodic, reorder)
     mpi_rank = MPI.Comm_rank(cart)
     coords0 = MPI.Cart_coords(cart, mpi_rank)
@@ -820,9 +830,12 @@ function _mpi_collective_validate(f, ctx)
     return result
 end
 
-function _mpi_values_agree(values::Vector, ctx)
-    lower = MPI.Allreduce(values, min, ctx.comm)
-    upper = MPI.Allreduce(values, max, ctx.comm)
+_mpi_values_agree(values::Vector, ctx::MPICartesianCommunicator) =
+    _mpi_values_agree(values, ctx.comm)
+
+function _mpi_values_agree(values::Vector, comm::MPI.Comm)
+    lower = MPI.Allreduce(values, min, comm)
+    upper = MPI.Allreduce(values, max, comm)
     return lower == upper
 end
 

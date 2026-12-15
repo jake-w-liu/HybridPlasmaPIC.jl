@@ -206,6 +206,21 @@ end
 end
 
 if WORLD_SIZE in (2, 4, 8)
+    @testset "Cartesian creation agrees before entering MPI size=$WORLD_SIZE" begin
+        root = WORLD_RANK == 0
+        for ranks in (
+            root ? (1,) : (WORLD_SIZE,),
+            root ? (1, WORLD_SIZE) : (WORLD_SIZE,),
+            root ? (1, WORLD_SIZE) : (WORLD_SIZE, 1),
+        )
+            @test_throws ArgumentError create_cartesian_communicator(LogicalRankLayout(ranks))
+        end
+        layout = LogicalRankLayout((WORLD_SIZE,); periodic = (root,))
+        @test_throws ArgumentError create_cartesian_communicator(layout)
+        shared = LogicalRankLayout((WORLD_SIZE,))
+        @test_throws ArgumentError create_cartesian_communicator(shared; reorder = root)
+    end
+
     _multirank_with_ctx(_multirank_layout(WORLD_SIZE)) do ctx
         D = length(ctx.coords)
 

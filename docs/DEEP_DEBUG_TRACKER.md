@@ -147,6 +147,16 @@ check both durations. The divisor search retains its best trial without
 recomputing it. The regression enumerates a weighted schedule and checks
 carried phases on both electromagnetic owners and in both precisions.
 
+### Cartesian communicator creation
+
+**VERIFIED by control flow.** With two ranks and layouts `(1,)` and
+`(2,)`, [the local size check](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/11f5972e932137fa8aeb8b4c29722d6efb4a5755/src/parallel/mpi.jl#L119-L139)
+threw on only the first rank while the other entered `MPI.Cart_create`.
+Creation now compares the dimension count and reorder flag before the
+shape and periods. Every layout constructor validates the rank product,
+and `mpi_dims_create` checks both MPI integer limits before allocation.
+Regression cases vary one argument at a time before creating a valid grid.
+
 ### Migration at rank faces
 
 **VERIFIED by arithmetic.** The [previous bounds and owner calculations](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/bb44e91d291a55e84364d73a6684629e634b0548/src/parallel/domain_decomposition.jl#L94-L129)

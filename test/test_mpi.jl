@@ -40,6 +40,9 @@ end
     huge = big(typemax(Int)) + 1
     @test_throws ArgumentError mpi_dims_create(huge, 1)
     @test_throws ArgumentError mpi_dims_create(1, huge)
+    beyond_mpi = Int64(typemax(Cint)) + 1
+    @test_throws ArgumentError mpi_dims_create(beyond_mpi, 1)
+    @test_throws ArgumentError mpi_dims_create(1, beyond_mpi)
 end
 
 @testset "MPI Cartesian communicator over logical layout" begin

@@ -55,6 +55,9 @@ end
     huge = big(typemax(Int)) + 1
     @test_throws ArgumentError LogicalRankLayout((huge,))
     @test_throws ArgumentError LogicalRankLayout((typemax(Int), 2))
+    @test_throws ArgumentError LogicalRankLayout((0,), (true,))
+    @test_throws ArgumentError LogicalRankLayout{2}((typemax(Int), 2), (false, true))
+    @test_throws ArgumentError LogicalRankLayout{0}((), ())
     @test_throws ArgumentError rank_coords(LogicalRankLayout((2,)), huge)
 end
 

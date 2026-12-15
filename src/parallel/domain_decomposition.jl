@@ -15,7 +15,17 @@ column-major order, matching Julia's `LinearIndices`.
 struct LogicalRankLayout{D}
     ranks::NTuple{D,Int}
     periodic::NTuple{D,Bool}
+
+    function LogicalRankLayout{D}(ranks, periodic) where {D}
+        D >= 1 || throw(ArgumentError("rank layout dimension must be >= 1"))
+        counts = convert(NTuple{D,Int}, ranks)
+        _checked_rank_product(counts)
+        return new{D}(counts, periodic)
+    end
 end
+
+LogicalRankLayout(ranks::NTuple{D,Int}, periodic::NTuple{D,Bool}) where {D} =
+    LogicalRankLayout{D}(ranks, periodic)
 
 function _checked_rank_product(ranks)
     total = 1
@@ -30,7 +40,6 @@ end
 function LogicalRankLayout(ranks::NTuple{D,<:Integer}; periodic = ntuple(_ -> true, D)) where {D}
     D >= 1 || throw(ArgumentError("rank layout dimension must be >= 1"))
     rr = ntuple(d -> _require_positive_intlike("ranks[$d]", ranks[d]), D)
-    _checked_rank_product(rr)
     length(periodic) == D || throw(ArgumentError("periodic length must equal rank dimension $D"))
     pp = ntuple(d -> Bool(periodic[d]), D)
     return LogicalRankLayout{D}(rr, pp)
