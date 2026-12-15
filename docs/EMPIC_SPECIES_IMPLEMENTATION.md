@@ -283,7 +283,7 @@ exact or scaled evaluation only when a range-sensitive stage is detected.
   only non-DC null modes. Pass the substep `dt_full/n_sub`.
 - **Current correction.** When the raw current, density change or spectrum
   reaches the FFT range guard, the general and planar solvers rebuild
-  `Δρ = ρ_after - ρ_before` exactly from the stored endpoints. A dyadic-band
+  `Δρ = ρ_after - ρ_before` exactly from the stored endpoints. A scaled
   forward transform feeds the complete modal current law
   `i k·Ĵ = -Δρ̂/dt`. General `EMPIC` preserves the exact DC sum of the
   raw current. `EMPIC1D` includes the represented mean current before final
@@ -293,7 +293,7 @@ exact or scaled evaluation only when a range-sensitive stage is detected.
   removes the common offset without increasing the largest absolute input
   component in that class.
 
-**Range-safe inverse.** For each current component, let `M` be the largest odd
+**Banded FFT inverse.** For each current component, let `M` be the largest odd
 part of the real and imaginary denominators. The inverse extends `M` to their
 least common multiple `C` while `C ≤ M*2^w`, with
 `w = max(1, precision(T) - ceil(log2(N)) - 2)` for `N` cells. It then
@@ -312,18 +312,31 @@ diagnostic, current correction), `test/test_empic1d.jl`,
 `test/test_empic_charge_combination.jl`, `test/test_empic_current_combination.jl`
 and `test/test_empic_charge_conservation.jl`.
 
-### Current-transform accuracy limit
+### Cancellation in the range fallback
 
-The dyadic bands still use FFTW and keep its within-band rounding. In an earlier
-audit on 5×5 grids, nearly longitudinal currents with large scale, near-underflow
-or permuted anisotropic wavevectors gave relative errors of about 0.6–1.6 against
-converged high-precision references, in both precisions. At least 84.6% of each
-measured error arose in the forward FFT/modal stage. Refining only the inverse,
-or projecting before the transform, therefore does not reach the
-`64eps(T)*norm(J_ref, Inf) + qmin/2` target. An isolated integer-enclosure
-prototype (not in the package) met that target but allocated up to about 500 MB
-per call on 16³ grids. A stronger guarantee needs a separately verified
-transform or error policy.
+On grids containing an axis other than 1, 2 or 4 cells, a native FFT can
+lose the small transverse part of a nearly longitudinal current before
+projection. A [5×5 audit](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/295e56d0369b99700be261683c5802124f6eb7b2/docs/CONTINUITY_DIAGNOSTIC_RANGE_PLAN.md)
+found relative errors of 0.59–1.58 across six such cases.
+
+For unmetered range recovery, [integer transforms](../src/models/empic_integer_fft.jl)
+carry the forward and inverse data on fixed-point lattices. The mode projector
+uses rational arithmetic between them. Roots use integer series for Machin's
+formula, sine and cosine. Each axis uses a radix-two transform, a direct sum
+for short non-power-of-two lines, or Bluestein convolution. Scratch storage
+grows linearly in the cell count at fixed precision. No plans persist across
+calls. The residual projects the density in physical space by subtracting
+the parity-class means and restoring DC, so a pure Nyquist increment gives
+an exact zero denominator before the unit fallback.
+
+The lattice spacing starts below the smallest subnormal and includes extra
+places for the grid size, wave-number and timestep gain and, in the residual,
+a small density denominator. This is a finite-precision method. Exact rounding
+at an arbitrary tie or overflow threshold is unproven. The ordinary FFTW
+path, grids with Gaussian-integer roots only and coupled work-meter replay
+keep their existing transforms. The [regressions](../test/test_empic_integer_fft.jl)
+exercise displaced impulses, including prime lengths, and the analytical
+5×5 projection against the original `64eps(T)*norm(J_ref, Inf) + qmin/2` target.
 
 ## Tests
 
@@ -344,8 +357,9 @@ transform or error policy.
   theorem for any schedule.
 - Spectral Nyquist null space and FFT conditioning apply to every continuity
   claim; see the range limits above.
-- Severe FFT cancellation on arbitrary grids and hosted verification of
-  the extended spectral range policy are open.
+- Coupled controllers retain the FFTW cancellation limit for replay.
+  Resource measurements for integer recovery and qualification of the
+  extended spectral range policy remain open.
 - These collections are periodic and CPU-resident. Nonperiodic boundaries and
   source growth under persistent schedules are not supported. Distributed
   EMPIC is covered in [DISTRIBUTED_EMPIC_IMPLEMENTATION.md](DISTRIBUTED_EMPIC_IMPLEMENTATION.md).

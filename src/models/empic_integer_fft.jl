@@ -1,0 +1,254 @@
+# Cold spectral recovery for finite EMPIC data. A banded native FFT prevents
+# overflow, but its phase error can still swamp a transverse remainder when
+# nearly longitudinal currents cancel. Keep both transforms on an integer
+# lattice through the projection. No MPFR constants or process-wide caches.
+const _EMInteger = Complex{BigInt}
+
+# Machin's identity with an alternating series for atan(1/d). The scale is
+# an integer power of two. Terms decrease geometrically to zero on this grid.
+function _em_atan_reciprocal(scale::BigInt, d::Int)
+    power = div(scale, d)
+    total = power
+    k = 3
+    while !iszero(power)
+        power = div(-power, d * d)
+        total += div(power, k)
+        k += 2
+    end
+    return total
+end
+
+@inline function _em_shift(z::_EMInteger, bits::Int)
+    return complex(real(z) >> bits, imag(z) >> bits)
+end
+
+# exp(-2πi/n). The real and imaginary Taylor series use the same recurrence.
+function _em_principal_root(n::Int, bits::Int)
+    unit = BigInt(1) << bits
+    pi_scaled = 16 * _em_atan_reciprocal(unit, 5) - 4 * _em_atan_reciprocal(unit, 239)
+    angle = div(2pi_scaled, n)
+    square = (angle * angle) >> bits
+    cosine, sine = unit, angle
+    even, odd = unit, angle
+    k = 2
+    while !iszero(even) || !iszero(odd)
+        even = -div(even * square, (k - 1) * k * unit)
+        odd = -div(odd * square, (k + 1) * k * unit)
+        cosine += even
+        sine += odd
+        k += 2
+    end
+    return complex(cosine, -sine)
+end
+
+# Form conjugate pairs together and set the Gaussian roots exactly. Carry
+# extra bits for the series length and up to n rounded complex products.
+function _em_integer_roots(n::Int, bits::Int)
+    unit = BigInt(1) << bits
+    roots = Vector{_EMInteger}(undef, n)
+    roots[1] = complex(unit)
+    iseven(n) && (roots[n÷2+1] = complex(-unit))
+    n <= 2 && return roots
+    extra = 16 + ndigits(n; base = 2) + ndigits(bits; base = 2)
+    step = _em_principal_root(n, bits + extra)
+    z = complex(unit << extra)
+    for j = 1:((n-1)÷2)
+        z = _em_shift(z * step, bits + extra)
+        root = 4j == n ? complex(BigInt(0), -unit) : _em_shift(z, extra)
+        roots[j+1] = root
+        roots[n-j+1] = conj(root)
+    end
+    return roots
+end
+
+# In-place, unnormalized radix-two transform. The inverse is conjugated
+# outside the butterflies so that both directions use identical root data.
+function _em_integer_fft!(x, roots, bits)
+    n = length(x)
+    j = 0
+    for i = 0:(n-2)
+        if i < j
+            x[i+1], x[j+1] = x[j+1], x[i+1]
+        end
+        bit = n >> 1
+        while !iszero(j & bit)
+            j ⊻= bit
+            bit >>= 1
+        end
+        j ⊻= bit
+    end
+    half = 1
+    while half < n
+        step = 2half
+        stride = n ÷ step
+        for offset = 0:(half-1), i = (1+offset):step:n
+            a, b = x[i], x[i+half]
+            t = iszero(offset) ? b : _em_shift(b * roots[1+stride*offset], bits)
+            x[i], x[i+half] = a + t, a - t
+        end
+        half = step
+    end
+    return x
+end
+
+# Bluestein converts a non-power-of-two line to a cyclic convolution. The
+# padding length prevents wraparound over the requested n coefficients.
+# Reuse the kernel spectrum and work line across the entire axis.
+function _em_integer_plan(n, bits)
+    if ispow2(n) || n < 8
+        roots = _em_integer_roots(n, bits)
+        return (; roots, chirp = _EMInteger[], kernel = _EMInteger[])
+    end
+    twice = Base.checked_mul(2, n)
+    m = nextpow(2, twice - 1)
+    roots = _em_integer_roots(m, bits)
+    phases = _em_integer_roots(twice, bits)
+    chirp = [phases[1+Int(mod(widemul(j, j), twice))] for j = 0:(n-1)]
+    kernel = fill(zero(_EMInteger), m)
+    kernel[1] = chirp[1]
+    for j = 1:(n-1)
+        kernel[j+1] = kernel[m-j+1] = conj(chirp[j+1])
+    end
+    _em_integer_fft!(kernel, roots, bits)
+    return (; roots, chirp, kernel)
+end
+
+function _em_integer_line!(line, plan, bits, n)
+    if isempty(plan.chirp)
+        ispow2(n) && return _em_integer_fft!(line, plan.roots, bits)
+        # Below eight points a direct sum takes fewer products than the
+        # two padded transforms and has just one rounding per coefficient.
+        for k = 0:(n-1)
+            total = zero(_EMInteger)
+            for j = 0:(n-1)
+                total += line[j+1] * plan.roots[1+mod(j * k, n)]
+            end
+            line[n+k+1] = _em_shift(total, bits)
+        end
+        return copyto!(line, 1, line, n + 1, n)
+    end
+    # Save DC and the even-grid Nyquist coefficient as signed integer sums.
+    dc = nyquist = zero(_EMInteger)
+    for i = 1:n
+        dc += line[i]
+        nyquist += isodd(i) ? line[i] : -line[i]
+        line[i] = _em_shift(line[i] * plan.chirp[i], bits)
+    end
+    fill!(view(line, (n+1):length(line)), zero(_EMInteger))
+    _em_integer_fft!(line, plan.roots, bits)
+    for i in eachindex(line)
+        line[i] = conj(_em_shift(line[i] * plan.kernel[i], bits))
+    end
+    _em_integer_fft!(line, plan.roots, bits)
+    shift = bits + trailing_zeros(length(line))
+    for i = 1:n
+        line[i] = _em_shift(conj(line[i]) * plan.chirp[i], shift)
+    end
+    line[1] = dc
+    iseven(n) && (line[n÷2+1] = nyquist)
+    return line
+end
+
+function _em_integer_axes!(data, bits)
+    stride = 1
+    for n in size(data)
+        n == 1 && continue
+        plan = _em_integer_plan(n, bits)
+        # Short direct lines retain both input and output in one allocation.
+        width = !ispow2(n) && n < 8 ? 2n : length(plan.roots)
+        line = similar(plan.roots, width)
+        block = stride * n
+        for start = 0:block:(length(data)-1), offset = 1:stride
+            base = start + offset
+            for j = 0:(n-1)
+                line[j+1] = data[base+j*stride]
+            end
+            _em_integer_line!(line, plan, bits, n)
+            for j = 0:(n-1)
+                data[base+j*stride] = line[j+1]
+            end
+        end
+        stride = block
+    end
+    return data
+end
+
+# The extra binary places cover axis sums and padded forward and inverse
+# convolutions. This is a finite work-precision policy, not an exact DFT.
+# 'gain' allows for subsequent amplification by dt*k or its reciprocal.
+function _em_wide_transform(values, ::Type{T}, gain::Int, inverse::Bool) where {T}
+    high = typemin(Int)
+    for value in values, component in (real(value), imag(value))
+        iszero(component) && continue
+        top = ndigits(numerator(component); base = 2) - ndigits(denominator(component); base = 2)
+        high = max(high, top + 1)
+    end
+    high == typemin(Int) && return copy(values)
+    guard = 24 + 4 * ndigits(length(values); base = 2)
+    places = precision(T) - 1 - exponent(floatmin(T)) + gain + guard
+    bits = max(2 * precision(T), high + places) + guard
+    # Scale every mode separately, including rational projection factors.
+    # This keeps the lattice independent of the product of odd denominators.
+    data = map(values) do value
+        a, b = reim(value)
+        x = div(numerator(a) << places, denominator(a), RoundNearest)
+        y = div(numerator(b) << places, denominator(b), RoundNearest)
+        complex(x, inverse ? -y : y)
+    end
+    _em_integer_axes!(data, bits)
+    divisor = BigInt(inverse ? length(values) : 1) << places
+    return map(data) do z
+        complex(real(z) // divisor, (inverse ? -imag(z) : imag(z)) // divisor)
+    end
+end
+
+# Existing coupled policies replay their recorded FFTW operations. Grids
+# with only Gaussian roots already use exact integer digits in the band FFT.
+_em_wide_grid(g, meter) = meter === nothing && any(n -> n > 4 || n == 3, g.n)
+
+function _em_transform_gain(g, dt, reciprocal)
+    iszero(dt) && return 0
+    gain = 0
+    for wave in g.kvec, k in wave
+        iszero(k) && continue
+        power = exponent(abs(k)) + exponent(abs(dt))
+        gain = max(gain, reciprocal ? -power : power + 2)
+    end
+    return gain
+end
+
+function _em_wide_continuity(g::FourierGrid{D,T}, delta, J, dt) where {D,T}
+    # All pure DC/Nyquist modes together are exactly the means by parity
+    # class. Keep true DC and exclude the other null modes in physical space.
+    # An exactly absent increment must retain the unit denominator even when
+    # a forward/inverse round trip would leave tiny spurious coefficients.
+    means = _em_null_means(delta, g)
+    dc = sum(means) / length(means)
+    periods = size(means)
+    density = map(CartesianIndices(delta)) do I
+        real(delta[I]) - means[_em_null_index(I, periods)] + dc
+    end
+    scale = maximum(abs, density)
+    divisor = iszero(scale) ? one(scale) : scale
+    iszero(dt) && return _from_exact(T, scale / divisor)
+
+    # Budget enough fractional places for division by a small density scale.
+    den_bits = ndigits(denominator(divisor); base = 2)
+    extra = max(0, den_bits - ndigits(numerator(divisor); base = 2) + 1)
+    gain = extra + _em_transform_gain(g, dt, false)
+    modes = fill(zero(eltype(delta)), size(delta))
+    exact_dt = _exact_rational(dt)
+    for d = 1:D
+        all(iszero, J[d]) && continue
+        field = map(value -> complex(_exact_rational(value)), J[d])
+        _em_center_null_modes!(field, periods)
+        spectrum = _em_wide_transform(field, T, gain, false)
+        for I in CartesianIndices(modes)
+            k = _exact_rational(g.kvec[d][I[d]])
+            modes[I] += im * exact_dt * k * spectrum[I]
+        end
+    end
+    increment = _em_wide_transform(modes, T, extra, true)
+    residual = maximum(i -> abs(density[i] + real(increment[i])), eachindex(density))
+    return _from_exact(T, residual / divisor)
+end

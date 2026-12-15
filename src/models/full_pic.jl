@@ -1226,6 +1226,9 @@ function _em_continuity_scaled(
     delta = map(rho_np1, rho_n) do following, preceding
         complex(_exact_rational(following) - _exact_rational(preceding), zero(Rational{BigInt}))
     end
+    if _em_wide_grid(g, meter)
+        return _em_wide_continuity(g, delta, J, dt)
+    end
     density_hat = _em_dyadic_transform(delta, g, false, meter)
     current_hat = [
         _em_dyadic_transform(map(value -> complex(_exact_rational(value)), field), g, false, meter) for field in Iterators.take(J, D)
@@ -3324,9 +3327,10 @@ end
 
 function _em_range_forward!(
     values::Array{Complex{Rational{BigInt}},D},
-    g::FourierGrid{D},
+    g::FourierGrid{D,T},
     meter,
-) where {D}
+    divisor = one(T),
+) where {D,T}
     # The caller owns the excluded coefficients. Centering keeps a large
     # background out of the FFT butterflies without changing the active
     # modes. The older metered route retains its original forward inputs.
@@ -3334,6 +3338,10 @@ function _em_range_forward!(
     for I in CartesianIndices(values)
         if values[I] != values[_em_null_index(I, periods)]
             _empic_extended_range(meter) && _em_center_null_modes!(values, periods)
+            if _em_wide_grid(g, meter)
+                gain = divisor === nothing ? 0 : _em_transform_gain(g, divisor, true)
+                return _em_wide_transform(values, T, gain, false)
+            end
             return _em_dyadic_transform(values, g, false, meter)
         end
     end
@@ -3358,6 +3366,14 @@ function _em_range_inverse!(modes, g::FourierGrid{D,T}, meter, null = nothing) w
         mean = real(modes[dc]) / count
         null === nothing && return fill(_from_exact(T, mean), size(modes))
         return map(I -> _from_exact(T, mean + null[_em_null_index(I, size(null))]), indices)
+    end
+    if _em_wide_grid(g, meter)
+        spatial = _em_wide_transform(modes, T, 0, true)
+        return map(indices) do I
+            value = real(spatial[I])
+            null === nothing || (value += null[_em_null_index(I, size(null))])
+            _from_exact(T, value)
+        end
     end
 
     common = _empic_current_inverse_factor(modes, _em_dyadic_band_width(T, count))
@@ -3442,7 +3458,7 @@ function _em_range_projected_fields(F, source, g::FourierGrid{D}, meter) where {
     end
     input = ntuple(d -> map(value -> complex(_exact_rational(value)), F[d]), Val(D))
     null_modes = map(a -> _em_null_means(a, g), input)
-    field = map(a -> _em_range_forward!(a, g, meter), input)
+    field = map(a -> _em_range_forward!(a, g, meter, nothing), input)
     zero_mode = ntuple(_ -> zero(eltype(field[1])), Val(D))
     unit = one(Rational{BigInt})
     @inbounds for I in CartesianIndices(field[1])
@@ -3473,7 +3489,7 @@ function _empic1d_range_current(rho_n, rho_np1, g::FourierGrid{1}, Jx0, dt, mete
     delta = map(rho_np1, rho_n) do following, opening
         complex(_exact_rational(following) - _exact_rational(opening))
     end
-    modes = _em_range_forward!(delta, g, meter)
+    modes = _em_range_forward!(delta, g, meter, dt)
     k = only(g.kvec)
     exact_dt = _exact_rational(dt)
     @inbounds for i in eachindex(modes)
@@ -3497,9 +3513,10 @@ function _empic_balanced_current(Jraw, rho_n, rho_np1, g::FourierGrid, dt, meter
     delta = map(rho_np1, rho_n) do following, opening
         complex(_exact_rational(following) - _exact_rational(opening))
     end
-    density = _em_range_forward!(delta, g, meter)
+    density = _em_range_forward!(delta, g, meter, dt)
     currents = map(Jraw) do raw
-        _em_range_forward!(map(value -> complex(_exact_rational(value)), raw), g, meter)
+        input = map(value -> complex(_exact_rational(value)), raw)
+        _em_range_forward!(input, g, meter, nothing)
     end
     divisor = _exact_rational(dt)
     dc = first(CartesianIndices(density))

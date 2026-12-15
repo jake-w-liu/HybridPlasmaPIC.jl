@@ -165,6 +165,7 @@ const HPIC_TEST_GROUPS = [
         "test_model_factor_admission.jl",
         "test_electrostatic_species_diversity.jl",
         "test_empic.jl",
+        "test_empic_integer_fft.jl",
         "test_empic_species.jl",
         "test_empic_species_schedule.jl",
         "test_empic_persistent_schedule.jl",

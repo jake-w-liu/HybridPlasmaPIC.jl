@@ -200,3 +200,13 @@ seeded results, no allocation or peak memory regression and both time ratios
 at most 1.5 against the same policy on the parent revision under controlled
 conditions. A hosted comparison of two storage policies alone cannot settle
 that revision comparison or qualify coupled production stepping.
+
+[Julia 1.13.5 on `143f2892`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49435303756/job/152170583414)
+passed 472 assertions. All 30 reusable calls allocated zero bytes in the
+warmed allocation sample. The 18 pairs of fresh processes included these
+1,048,576-marker observations.
+
+| Type | Median time, reuse / default | Peak RSS in bytes, reuse / default |
+| --- | --- | --- |
+| Float32 | 159.45 / 169.87 ms | 578,961,408 / 631,799,808 |
+| Float64 | 184.33 / 201.24 ms | 627,085,312 / 688,988,160 |
