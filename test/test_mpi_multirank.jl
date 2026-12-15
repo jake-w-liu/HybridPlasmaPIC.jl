@@ -262,6 +262,14 @@ if WORLD_SIZE in (2, 4, 8)
             @test counts[2] == [1, WORLD_SIZE - 1, WORLD_SIZE]
             @test mpi_allreduce_diagnostics(flags, ctx; op = :min) == (true, [false, false, true])
             @test mpi_allreduce_diagnostics(flags, ctx; op = :max) == (true, trues(3))
+            charge = root ? typemax(Int) // 1 : 1 // 1
+            @test_throws OverflowError mpi_allreduce_diagnostics((charge, 1.0), ctx)
+            exact = ctx.logical_rank // WORLD_SIZE
+            total = (WORLD_SIZE + 1) // 2
+            @test mpi_allreduce_diagnostics((exact, [exact, -exact]), ctx) ==
+                  (total, [total, -total])
+            @test mpi_allreduce_diagnostics(exact, ctx; op = :min) == 1 // WORLD_SIZE
+            @test isempty(mpi_allreduce_diagnostics(Rational{Int}[], ctx))
             for op in (:sum, :min, :max)
                 @test mpi_allreduce_diagnostics(
                     local_value(ctx.logical_rank),

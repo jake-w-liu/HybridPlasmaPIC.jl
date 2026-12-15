@@ -674,6 +674,23 @@ struct _MPIDiagnosticLeaf{B}
     operation::MPI.Op
 end
 
+const _MPINativeDiagnostic = Union{MPI.MPIInteger,MPI.MPIFloatingPoint,MPI.MPIComplex,Bool}
+
+# MPI.jl otherwise wraps a Julia function in a C callback. A checked
+# arithmetic exception (e.g. rational overflow) cannot be propagated
+# across that boundary. Stage non-native leaves for a rank-ordered fold.
+struct _MPIDiagnosticFold{A,B,F}
+    source::A
+    result::A
+    incoming::B
+    operation::F
+    scalar::Bool
+end
+
+function _mpi_host_diagnostic(source::Array, op, scalar)
+    return _MPIDiagnosticFold(source, similar(source), MPI.Buffer(similar(source)), op, scalar)
+end
+
 function _mpi_diagnostic_type(T, op)
     T <: Number && isbitstype(T) ||
         throw(ArgumentError("MPI diagnostic leaves require fixed-size numeric values"))
@@ -693,6 +710,9 @@ end
 
 function _mpi_diagnostic_plan(value::Number, op, status)
     T = _mpi_diagnostic_type(typeof(value), op)
+    if !(T <: _MPINativeDiagnostic)
+        return _mpi_host_diagnostic(fill(value, ()), op, true), (:scalar, typeof(value))
+    end
     buffer = MPI.RBuffer(Ref{T}(value), Ref{T}())
     return _mpi_diagnostic_leaf(buffer, op), (:scalar, typeof(value))
 end
@@ -700,6 +720,11 @@ end
 function _mpi_diagnostic_plan(value::AbstractArray, op, status)
     _check_mpi_count(length(value), "diagnostic array length")
     T = _mpi_diagnostic_type(eltype(value), op)
+    shape = map(ax -> (first(ax), length(ax)), axes(value))
+    header = (:array, eltype(value), shape)
+    if !(T <: _MPINativeDiagnostic)
+        return _mpi_host_diagnostic(host_staging_buffer(value), op, false), header
+    end
     source = prepare_mpi_buffer(value; status, intent = :send).buffer
     if T !== eltype(value)
         counts = similar(source, T)
@@ -707,8 +732,7 @@ function _mpi_diagnostic_plan(value::AbstractArray, op, status)
         source = counts
     end
     buffer = MPI.RBuffer(source, similar(source))
-    shape = map(ax -> (first(ax), length(ax)), axes(value))
-    return _mpi_diagnostic_leaf(buffer, op), (:array, eltype(value), shape)
+    return _mpi_diagnostic_leaf(buffer, op), header
 end
 
 function _mpi_diagnostic_plan(value::Union{NamedTuple,Tuple}, op, status)
@@ -720,13 +744,31 @@ function _mpi_diagnostic_plan(value, op, status)
     throw(ArgumentError("unsupported MPI diagnostic reduction leaf type $(typeof(value))"))
 end
 
-function _mpi_reduce_plan(plan::_MPIDiagnosticLeaf, comm)
-    result = MPI.Allreduce!(plan.buffer, plan.operation, comm)
+function _mpi_reduce_plan(plan::_MPIDiagnosticLeaf, ctx)
+    result = MPI.Allreduce!(plan.buffer, plan.operation, ctx.comm)
     return result isa Ref ? result[] : result
 end
 
-_mpi_reduce_plan(plan::Union{NamedTuple,Tuple}, comm) =
-    map(child -> _mpi_reduce_plan(child, comm), plan)
+function _mpi_reduce_plan(plan::_MPIDiagnosticFold, ctx)
+    # Keep scratch independent of rank count. Both arrays are dense host
+    # buffers of the same shape, prepared before the layout comparison.
+    incoming = plan.incoming.data
+    for root = 0:(ctx.mpi_size-1)
+        ctx.mpi_rank == root && copyto!(incoming, plan.source)
+        MPI.Bcast!(plan.incoming, root, ctx.comm)
+        if root == 0
+            copyto!(plan.result, incoming)
+        else
+            _mpi_collective_validate(ctx) do
+                plan.result .= plan.operation.(plan.result, incoming)
+            end
+        end
+    end
+    return plan.scalar ? plan.result[] : plan.result
+end
+
+_mpi_reduce_plan(plan::Union{NamedTuple,Tuple}, ctx) =
+    map(child -> _mpi_reduce_plan(child, ctx), plan)
 
 """
     mpi_allreduce_diagnostics(local_value, ctx; op=:sum, gpu_status=gpu_aware_mpi_status())
@@ -739,6 +781,8 @@ All ranks must use the same operation, ordered keys, tuple sizes, array axes
 and leaf element types. Leaf elements must be isbits numbers. Complex
 leaves admit sums only. Boolean sums return `Int` counts and extrema
 remain Boolean. Array leaves use host staging when GPU-aware MPI is unavailable.
+Non-native numeric types such as fixed-width rationals use a host fold
+in communicator rank order, with two work arrays per leaf.
 """
 function mpi_allreduce_diagnostics(
     local_value,
@@ -757,7 +801,7 @@ function mpi_allreduce_diagnostics(
         _mpi_require_equal([length(header)], ctx, "diagnostic layouts and operations")
         _mpi_require_equal(header, ctx, "diagnostic layouts and operations")
     end
-    return _mpi_reduce_plan(plan, ctx.comm)
+    return _mpi_reduce_plan(plan, ctx)
 end
 
 # Validation must finish on every rank before any enters a deposition or

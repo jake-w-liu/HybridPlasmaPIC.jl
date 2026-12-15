@@ -197,6 +197,18 @@ Both paths now count in `Int`, including singleton and packed inputs.
 MPI uses logical AND and OR for Boolean extrema and checks the original
 input type across ranks before reducing.
 
+[The Boolean regression run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49451864147/job/152227039548)
+passed 456 single-process assertions and 17 diagnostic checks per rank.
+
+**VERIFIED by dispatch.** MPI.jl 0.20.29 (`src/operators.jl:58–67,82–117`)
+uses native operators for machine integers through 64 bits, Float32/64
+and complex sums. The [earlier leaf](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/67d0aaa099df6f16592a029c83f68b1918b32c59/src/parallel/mpi.jl#L687-L709)
+also requested an MPI operator for fixed-width rationals. That selects
+a C callback on x86 Linux, where Julia's checked addition can throw
+(`base/rational.jl:356–362`). Non-native numbers now use a rank-ordered
+host fold. The overflow regression adds one to `typemax(Int)//1`,
+then reuses the communicator for exact sums, extrema and empty data.
+
 **VERIFIED by dispatch.** [The old staging decision](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/deef6c8974d62cec1f37ba2f38dff0f95e89d672/src/parallel/mpi.jl#L572-L596)
 searched the printed type, including parameters of wrappers. For a
 three-row parent, a view of rows one and two has strides (1,3).
