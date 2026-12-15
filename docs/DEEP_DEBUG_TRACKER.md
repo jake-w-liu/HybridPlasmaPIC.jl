@@ -173,6 +173,13 @@ of the rounded bounds. Both paths now use the same stored cuts. Tests
 exercise neighbors of the 29/100 face, extreme box lengths and both edge
 policies in each precision.
 
+**VERIFIED by data flow.** [Outbound packing](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/89657ff2f604ac49aa7a466cff69df1c862a4a21/src/particles/migration.jl#L7-L19)
+allocated a fresh set, then copied an indexed temporary into each array.
+Dense sends now retain those independent gathers directly. The destination
+list is created once per peer. MPI decodes each bounded receive slice
+in place. [The two-rank comparison](PARTICLE_STORAGE_CONTRACTS.md#migration)
+measures the complete call including classification and assembly.
+
 ### Slab exchange
 
 **VERIFIED by control flow.** At [`e0cdbd2a`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/e0cdbd2ae87c82e2bed4715a981c27bcc30af49a/src/parallel/mpi.jl#L1222-L1238)

@@ -1243,7 +1243,7 @@ function _mpi_byte_displacements(counts::AbstractVector{<:Integer})
     return displacements, total
 end
 
-function _mpi_alltoallv_bytes(send_chunks::AbstractVector{<:AbstractVector{UInt8}}, comm::MPI.Comm)
+function _mpi_exchange_bytes(send_chunks::AbstractVector{<:AbstractVector{UInt8}}, comm::MPI.Comm)
     ncomm = MPI.Comm_size(comm)
     send_counts, send_displacements, sendbuf =
         _mpi_collective_stage(comm, "MPI byte transport", "send preparation") do
@@ -1279,10 +1279,14 @@ function _mpi_alltoallv_bytes(send_chunks::AbstractVector{<:AbstractVector{UInt8
         MPI.VBuffer(recvbuf, recv_counts, recv_displacements),
         comm,
     )
+    return recvbuf, recv_counts, recv_displacements
+end
 
+function _mpi_alltoallv_bytes(send_chunks::AbstractVector{<:AbstractVector{UInt8}}, comm::MPI.Comm)
+    recvbuf, recv_counts, recv_displacements = _mpi_exchange_bytes(send_chunks, comm)
     return _mpi_collective_stage(comm, "MPI byte transport", "receive assembly") do
-        chunks = Vector{Vector{UInt8}}(undef, ncomm)
-        for i = 1:ncomm
+        chunks = Vector{Vector{UInt8}}(undef, length(recv_counts))
+        for i in eachindex(recv_counts)
             n = Int(recv_counts[i])
             offset = Int(recv_displacements[i])
             chunks[i] = n == 0 ? UInt8[] : recvbuf[(offset+1):(offset+n)]
@@ -1527,8 +1531,8 @@ function mpi_migrate_particles!(
             _wrap_for_layout!(kept, g, ctx.layout)
             outgoing = [UInt8[] for _ = 1:ctx.mpi_size]
             sent = 0
-            for dest in sort!(collect(keys(partition.by_dest)))
-                subset = _subset_particles(ps, partition.by_dest[dest])
+            for (dest, idx) in partition.by_dest
+                subset = _subset_particles(ps, idx)
                 _wrap_for_layout!(subset, g, ctx.layout)
                 mpi_dest = _mpi_rank_for_logical(ctx, dest)
                 outgoing[mpi_dest+1] = _serialize_mpi_payload(subset)
@@ -1537,15 +1541,19 @@ function mpi_migrate_particles!(
             (kept, outgoing, sent, partition.lost)
         end
 
-    chunks = _mpi_alltoallv_bytes(send_chunks, ctx.comm)
+    bytes, counts, offsets = _mpi_exchange_bytes(send_chunks, ctx.comm)
     received_local = _mpi_collective_stage(ctx.comm, "MPI particle migration", "assembly") do
         received = 0
-        for chunk in chunks
-            if !isempty(chunk)
-                incoming = _deserialize_mpi_payload(ParticleSet{D,T}, chunk)
-                append_particles!(prepared, incoming)
-                received += nparticles(incoming)
-            end
+        # Decode each source directly from its bounded part of the
+        # receive buffer. No copy of the complete incoming payload.
+        for i in eachindex(counts)
+            n = Int(counts[i])
+            iszero(n) && continue
+            offset = Int(offsets[i])
+            chunk = view(bytes, (offset+1):(offset+n))
+            incoming = _deserialize_mpi_payload(ParticleSet{D,T}, chunk)
+            append_particles!(prepared, incoming)
+            received += nparticles(incoming)
         end
         received
     end

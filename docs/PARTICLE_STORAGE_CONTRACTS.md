@@ -69,16 +69,12 @@ Tests: `test/test_ngp_boundaries.jl`, `test/test_ngp_metal_boundaries.jl`.
 
 ## Append and source growth
 
-`append_particles!(dest, src)` (`src/particles/migration.jl`):
-
-- requires `dest.q == src.q` and `dest.m == src.m`; an empty source returns
-  after these checks with no growth check;
-- otherwise validates the source axes and the destination growth (resizable
-  storage, one-based axes, independent component backing, admissible length)
-  before any change;
-- rejects distinct populations that share backing storage; self-append is
-  allowed;
-- appends in place, so ordinary `Vector` destinations keep their identities.
+`append_particles!(dest, src)` in `src/particles/migration.jl` requires
+matching charge and mass and consistent source axes. A valid empty
+source returns after these checks. For a nonempty source the destination
+needs independent, resizable, one-based components and enough capacity.
+Distinct populations cannot share backing storage. Self-append is allowed.
+The operation preserves the identities of ordinary destination vectors.
 
 Ionization births (`ionize_mcc!` in `src/particles/collisions.jl`) validate
 growth for both the electron and ion destinations and reject shared backing
@@ -95,6 +91,8 @@ identity, q/m and all non-position fields. Migration checks finite coordinates,
 storage and species factors, builds the kept, outbound and incoming
 replacements in private storage, and publishes only after the full replacement
 is accepted. Periodic wrapping never writes through a shared input array.
+An outbound dense vector is gathered once. A custom indexed result is
+copied before wrapping, since the result may share the input's storage.
 
 **Periodic seams.** A periodic axis owns the half-open interval `[lo, hi)`. A
 wrapped remainder that rounds up to `hi` folds to `lo`
@@ -113,6 +111,11 @@ MPI byte counts and displacements) before transport. All ranks accept their
 incoming data before any rank publishes, so a predictable local failure is
 rejected on every rank and the previous population stays usable. MPI
 communication loss is out of scope.
+Each source message is decoded from its own slice of the receive buffer.
+The [migration comparison](../benchmark/migration_allocations.jl) sends
+one eighth or all of 32,768 markers per rank in both precisions. It requires
+identical marker records and counts with lower bytes and allocations on
+both ranks.
 
 Tests: `test/test_migration_storage.jl`, `test/test_migration_storage_mpi.jl`,
 `test/test_periodic_migration.jl`, `test/test_periodic_migration_mpi.jl`.

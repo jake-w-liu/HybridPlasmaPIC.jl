@@ -109,6 +109,9 @@ EMPIC collections, adaptive open Yee and periodic implicit Yee.
 `mpi-reference` checks migration, host staging and checkpoint readers, then
 uses the same two-rank core and evolving-pressure launchers as the full
 matrix. Four- and eight-rank acceptance remains in the full workflow.
+The [two-rank migration comparison](../benchmark/migration_allocations.jl)
+checks the complete records and allocation costs against `89657ff2`.
+Its measurements are in `mpi-migration-allocations.log`.
 The `format-candidate` choice runs JuliaFormatter 1 on the latest
 stable Julia 1.x and uploads the exact patch as `formatter-candidate-<sha>`; apply that
 patch rather than formatting locally.

@@ -166,7 +166,7 @@ jobs:
               "shared-cuda-scalars" => ("test_shared_scalar_shapes.jl", "test_moment_normalization.jl", "test_boris_accuracy.jl", "test_rk4_original_duration.jl", "test_ohm_scalar_range.jl", "test_hybrid.jl"),
               "completed-clock" => ("test_step_clocks.jl", "test_io_clock.jl"),
               "checkpoint-migrations" => ("test_adaptive_yee_open_migration.jl", "test_implicit_yee_em.jl", "test_empic_species_schedule.jl", "test_empic1d_species.jl"),
-              "mpi-reference" => ("test_migration.jl", "test_diagnostic_reductions.jl", "test_mpi.jl", "test_mpi_checkpoint.jl", "test_mpi_checkpoint_collections.jl"),
+              "mpi-reference" => ("test_migration.jl", "test_migration_storage.jl", "test_particle_growth.jl", "test_diagnostic_reductions.jl", "test_mpi.jl", "test_mpi_checkpoint.jl", "test_mpi_checkpoint_collections.jl"),
               "open-hall-hybrid" => ("test_open_hall_hybrid.jl", "test_open_hall_limited_heat.jl"),
               "electromagnetic-species" => ("test_empic_species.jl", "test_empic1d_species.jl", "test_empic_relativistic_species.jl", "test_relativistic_energy_range.jl", "test_empic.jl", "test_empic1d.jl", "test_electrostatic_species_diversity.jl", "test_electrostatic_species.jl"),
               "persistent-species" => ("test_empic_persistent_schedule.jl", "test_empic_species_schedule.jl", "test_empic_species.jl", "test_empic1d_species.jl", "test_empic_relativistic_species.jl"),
@@ -231,6 +231,24 @@ jobs:
         run: |
           julia --project=. tools/ci_mpi_smoke.jl core 2>&1 | tee mpi-core.log
           julia --project=. tools/ci_mpi_smoke.jl pressure 2>&1 | tee mpi-pressure.log
+      - name: Check out particle migration before the gather changes
+        if: ${{ inputs.suite == 'mpi-reference' }}
+        uses: actions/checkout@v7
+        with:
+          ref: 89657ff2f604ac49aa7a466cff69df1c862a4a21
+          path: .hpic-before-gather
+          persist-credentials: false
+      - name: Compare complete two-rank migration allocations
+        if: ${{ inputs.suite == 'mpi-reference' }}
+        shell: bash
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+          JULIA_NUM_THREADS: '1'
+        run: |
+          julia --project=. -e '
+            import MPI
+            run(`$(MPI.mpiexec()) -n 2 $(Base.julia_cmd()) --project=. benchmark/migration_allocations.jl .hpic-before-gather`)
+          ' 2>&1 | tee mpi-migration-allocations.log
       - name: Measure dielectric interface fields, work and charged crossing errors
         if: ${{ inputs.suite == 'adaptive-composite-es' }}
         shell: bash
@@ -399,6 +417,7 @@ jobs:
             implementation-essentials.log
             mpi-core.log
             mpi-pressure.log
+            mpi-migration-allocations.log
             implicit-heat-mode.log
             adaptive-dielectric-mode.log
             open-hall-induction.log

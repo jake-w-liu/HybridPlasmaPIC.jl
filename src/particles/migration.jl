@@ -4,18 +4,26 @@
 # needs to ship the outbound subsets produced by the same destination rules; this
 # serial implementation is the deterministic reference used by tests.
 
-function _subset_particles(ps::ParticleSet{D,T}, idx::AbstractVector{<:Integer}) where {D,T}
-    out = ParticleSet{D,T}(length(idx); q = ps.q, m = ps.m)
-    for d = 1:D
-        out.x[d] .= ps.x[d][idx]
-    end
-    for c = 1:3
-        out.v[c] .= ps.v[c][idx]
-    end
-    out.weight .= ps.weight[idx]
-    out.id .= ps.id[idx]
-    out.tag .= ps.tag[idx]
+# Dense indexed storage already owns a fresh vector. Custom indexing can
+# instead return a view or the source itself, so detach that result.
+_migration_rows(values::Vector, idx::Vector{Int}) = values[idx]
+
+function _migration_rows(values::AbstractVector{T}, idx) where {T}
+    out = Vector{T}(undef, length(idx))
+    out .= values[idx]
     return out
+end
+
+function _subset_particles(ps::ParticleSet{D,T}, idx::AbstractVector{<:Integer}) where {D,T}
+    return ParticleSet{D,T}(
+        ntuple(d -> _migration_rows(ps.x[d], idx), D),
+        ntuple(c -> _migration_rows(ps.v[c], idx), 3),
+        _migration_rows(ps.weight, idx),
+        _migration_rows(ps.id, idx),
+        _migration_rows(ps.tag, idx),
+        ps.q,
+        ps.m,
+    )
 end
 
 # Construct the exact destination type before publishing any field. Indexing and
@@ -167,7 +175,7 @@ function _partition_particle_migration(
         elseif dest == rank
             push!(keep, p)
         else
-            push!(get!(by_dest, dest, Int[]), p)
+            push!(get!(Vector{Int}, by_dest, dest), p)
         end
     end
     return (; keep, by_dest, lost)
