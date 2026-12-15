@@ -319,7 +319,10 @@ end
 
 function _mpi_checkpoint_agreement(state, st::HybridStepper{D,T}, ctx) where {D,T}
     collection = haskey(state, :particle_layout)
-    _mpi_require_equal([Int(collection)], ctx, "checkpoint particle layouts")
+    # Loading replaces model and shape values. Agree on the saved parameters,
+    # not the values that happen to be in the destination before the load.
+    settings = (state.model, state.shape, collection, state.step, state.time, state.last_dt)
+    _mpi_require_grid_settings(st.g, settings, ctx, "checkpoint configuration and clock")
     parameters = T[]
     if collection
         for record in state.species
@@ -330,10 +333,6 @@ function _mpi_checkpoint_agreement(state, st::HybridStepper{D,T}, ctx) where {D,
     end
     _mpi_require_equal([length(parameters)], ctx, "checkpoint population counts")
     isempty(parameters) || _mpi_require_equal(parameters, ctx, "checkpoint ordered charge and mass")
-    _mpi_require_equal(collect(st.g.n), ctx, "checkpoint grid sizes")
-    _mpi_require_equal(collect(st.g.L), ctx, "checkpoint box lengths")
-    _mpi_require_equal([state.step], ctx, "checkpoint step counts")
-    _mpi_require_equal(T[state.time, state.last_dt], ctx, "checkpoint time and previous timestep")
     return nothing
 end
 
@@ -738,6 +737,21 @@ function _mpi_require_equal(values::Vector, ctx, label)
     return nothing
 end
 
+# Even the first reduction must have the same element type and count on
+# every rank. Compare the byte count as an Int before comparing the actual
+# bytes, including the precision of the box lengths. Only configuration
+# travels here, never FFT plans, work arrays or rank-local particle data.
+function _mpi_require_grid_settings(g, settings, ctx, label)
+    ctx.mpi_size == 1 && return nothing
+    bytes = _mpi_collective_validate(ctx) do
+        encoded = _serialize_mpi_payload((g.n, g.L, settings))
+        _check_mpi_byte_count(length(encoded))
+        encoded
+    end
+    _mpi_require_equal([length(bytes)], ctx, label)
+    return _mpi_require_equal(bytes, ctx, label)
+end
+
 function _mpi_require_same_species(species::AbstractVector{<:ParticleSet{D,T}}, ctx) where {D,T}
     _mpi_require_equal([length(species)], ctx, "population counts")
     parameters = T[]
@@ -770,20 +784,19 @@ end
 # the representation before entering either sequence of collectives.
 function _mpi_hybrid_init_count(st, ps::_HybridPopulations{D,T}, ctx) where {D,T}
     pressure = _evolves_pressure(st.model.closure)
-    count, floor = _mpi_collective_validate(ctx) do
+    count = _mpi_collective_validate(ctx) do
         _mpi_reject_transport(st)
-        nf = _require_finite_positive_real("nfloor", st.model.nfloor, T)
+        _require_finite_positive_real("nfloor", st.model.nfloor, T)
         if ps isa ParticleSet && !pressure
             # Scalar initialization deposits moments without a Boris kick.
             _validate_moment_particles(ps)
-            return (nparticles(ps), nf)
+            return nparticles(ps)
         end
         pressure && _validate_pressure_step_state(st, ps)
-        (_validate_hybrid_species(ps), nf)
+        _validate_hybrid_species(ps)
     end
-    modes = [Int(ps isa ParticleSet), Int(pressure)]
-    _mpi_require_equal(modes, ctx, "population and pressure modes")
-    _mpi_require_equal(T[floor], ctx, "density floors")
+    settings = (st.model, st.shape, ps isa ParticleSet)
+    _mpi_require_grid_settings(st.g, settings, ctx, "initial grid, model, shape and populations")
     _mpi_require_same_species(ps, ctx)
     return count
 end
@@ -820,9 +833,9 @@ function _mpi_hybrid_step_inputs(
         )
     end
     pressure = _evolves_pressure(st.model.closure)
-    modes = [cycles, Int(migrate), Int(ps isa ParticleSet), Int(pressure)]
-    _mpi_require_equal(modes, ctx, "subcycle, migration, population and pressure settings")
-    _mpi_require_equal(T[dtT], ctx, "timesteps")
+    interval = iszero(dtT) ? zero(T) : dtT
+    settings = (st.model, st.shape, ps isa ParticleSet, interval, cycles, migrate)
+    _mpi_require_grid_settings(st.g, settings, ctx, "grid, model, shape and step settings")
     iszero(dtT) && return (dtT, st.time[], st.step[], 0)
     next_time, next_step, count, floor = _mpi_collective_validate(ctx) do
         following_time, following_step = _validated_step_clock(st.time[], st.step[], dtT)
@@ -874,10 +887,10 @@ function _mpi_moments!(
         _validate_moment_storage((nout, uout...), ps, g, work)
         floor_value
     end
-    # Both overloads agree on the same fixed-size header before sending
-    # collection metadata or reducing a single population's raw moments.
-    _mpi_require_equal(T[nf, 0], ctx, "density floors and population form")
-    _deposit_density_momentum_moments!(nout, uout, ps, g, shape, work)
+    _mpi_require_grid_settings(g, (shape, nf, false), ctx, "moment configuration")
+    _mpi_collective_validate(ctx) do
+        _deposit_density_momentum_moments!(nout, uout, ps, g, shape, work)
+    end
 
     return _mpi_reduce_moments!(nout, uout, nf, ctx; gpu_status)
 end
@@ -904,17 +917,19 @@ function _mpi_moments!(
         end
         floor_value
     end
-    _mpi_require_equal(T[nf, 1], ctx, "density floors and population form")
+    _mpi_require_grid_settings(g, (shape, nf, true), ctx, "moment configuration")
     _mpi_require_same_species(species, ctx)
-    ntmp = similar(nout)
-    mtmp = map(similar, uout)
-    _zero_ion_moments!(nout, uout)
-    offset = 0
-    for ps in species
-        n = nparticles(ps)
-        scratch = work === nothing ? nothing : view(work, (offset+1):(offset+n))
-        _accumulate_charge_moments!(nout, uout, ps, g, shape, ntmp, mtmp, scratch)
-        offset += n
+    _mpi_collective_validate(ctx) do
+        ntmp = similar(nout)
+        mtmp = map(similar, uout)
+        _zero_ion_moments!(nout, uout)
+        offset = 0
+        for ps in species
+            n = nparticles(ps)
+            scratch = work === nothing ? nothing : view(work, (offset+1):(offset+n))
+            _accumulate_charge_moments!(nout, uout, ps, g, shape, ntmp, mtmp, scratch)
+            offset += n
+        end
     end
     return _mpi_reduce_moments!(nout, uout, nf, ctx; gpu_status)
 end
@@ -936,7 +951,8 @@ ranks before applying the density floor. Every rank supplies the same ordered
 charge/mass parameters, including empty local populations. Optional `work` holds
 one entry per local particle across the collection. Output and work buffers
 must not overlap each other or particle storage. Buffer validation completes
-collectively before any rank deposits moments.
+collectively before any rank deposits moments. Ranks must agree on the grid,
+precision, shape, density floor and population form.
 """
 function mpi_compute_moments!(
     f::HybridFields{D,T},
@@ -957,8 +973,8 @@ end
 
 MPI reference initialization matching [`init!`](@ref), but with moments summed
 over rank-local particle subsets. Accepts one population or an ordered positive
-ion collection. Ranks agree on population form, species parameters, pressure
-mode and the density floor before mutation.
+ion collection. Ranks agree on the grid, precision, model, shape, population
+form and species parameters before mutation.
 For `EvolvingElectrons`, supplied pressure is preserved, and input/numerical
 validation is collective for either population form. A numerical rejection
 restores the public fields, particle positions/velocities, and clocks on every rank.
@@ -1008,8 +1024,8 @@ All ranks must use the same ordered species, timestep/subcycle/migration setting
 and integrator phase. Ranks agree on the timestep even when it is zero.
 Step preflight failures are reported on every rank
 before particles, fields or workspaces change. Zero dt remains a no-op.
-As for the scalar interface, callers supply matching grids, models and replicated
-fields on every rank, including evolving electron pressure. `EvolvingElectrons`
+The preflight compares grids, precision, models and shapes. Callers supply
+matching replicated fields, including evolving electron pressure. `EvolvingElectrons`
 uses the serial joint field/pressure subcycles; its input and numerical validation
 is collective for either population form. A pressure/numerical rejection restores
 public fields, particle positions/velocities, and clocks before returning an error.
@@ -1183,16 +1199,10 @@ function _validate_mpi_particle_migration_inputs!(
         throw(ArgumentError("non-finite particle position detected on another MPI rank"))
     end
 
-    q::Float64 = Float64(ps.q)
-    m::Float64 = Float64(ps.m)
-    q_min::Float64 = MPI.Allreduce(q, min, ctx.comm)
-    q_max::Float64 = MPI.Allreduce(q, max, ctx.comm)
-    m_min::Float64 = MPI.Allreduce(m, min, ctx.comm)
-    m_max::Float64 = MPI.Allreduce(m, max, ctx.comm)
-    species_mismatch = q_min != q_max || m_min != m_max
-    species_mismatch && throw(
-        ArgumentError("MPI particle migration requires identical charge and mass on all ranks"),
-    )
+    # Grid and species agreement precedes this check. Reject even identical
+    # NaN payloads, which cannot identify a common species.
+    (isnan(ps.q) || isnan(ps.m)) &&
+        throw(ArgumentError("MPI particle migration requires non-NaN charge and mass"))
     return nothing
 end
 
@@ -1477,7 +1487,8 @@ end
     mpi_migrate_particles!(ps, g, ctx) -> (; moved, lost, sent, received)
 
 Migrate this rank's particles through destination-routed real MPI transport
-according to `ctx`'s Cartesian layout. Periodic coordinates are wrapped before
+according to `ctx`'s Cartesian layout. Grid size, lengths, precision, charge
+and mass must match across ranks. Periodic coordinates are wrapped before
 destination classification; particles outside a nonperiodic global boundary are
 removed. Each rank serializes only the particles needed by each destination and
 exchanges variable-size byte payloads with `MPI.Alltoallv!`, so inbound data is
@@ -1492,6 +1503,7 @@ function mpi_migrate_particles!(
     ensure_mpi_initialized!()
     MPI.Comm_size(ctx.comm) == nranks(ctx.layout) ||
         throw(ArgumentError("MPI communicator size must equal nranks(ctx.layout)"))
+    _mpi_require_grid_settings(g, (ps.q, ps.m), ctx, "migration grid, charge and mass")
     _validate_mpi_particle_migration_inputs!(ps, ctx)
 
     prepared, send_chunks, sent_local, lost_local =

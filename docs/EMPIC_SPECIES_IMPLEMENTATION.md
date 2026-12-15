@@ -352,9 +352,12 @@ On [Julia 1.13.5 at `72b341d6`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl
 all 48 ordinary samples matched and all 18 exceptional cases passed.
 The largest measured allocations were 636,198,208 bytes for the residual
 and 1,526,770,472 for correction, both for the Float64 density case on
-12³ cells. The next comparison skips empty transform lines, zero factors
-and modes with no sources. Each exceptional case must retain the exact
-stored outputs of `72b341d6` with fewer allocated bytes and objects.
+12³ cells. Skipping empty transform lines, zero factors and modes with no
+sources [preserved every stored output](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49442334545/job/152194662609)
+at `e61cb75a`. Compared with `72b341d6` in the same process, allocated bytes
+fell 6.3–78.9% for residuals and 5.2–83.2% for corrections. Allocation counts
+fell in all 18 cases. The largest correction still allocated 1,442,486,720
+bytes in total. This is cumulative allocation, distinct from peak memory.
 
 ## Tests
 

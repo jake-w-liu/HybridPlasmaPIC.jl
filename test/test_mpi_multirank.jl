@@ -334,6 +334,51 @@ if WORLD_SIZE in (2, 4, 8)
                 gpu_status = _MULTIRANK_STATUS,
             )
             @test_throws ArgumentError mpi_init!(mpi_st, mixed, ctx; gpu_status = _MULTIRANK_STATUS)
+            # Different precision or cell counts must never reach a typed
+            # collective. A different physical box or shape would otherwise
+            # silently combine incompatible moments of the same size.
+            root = ctx.mpi_rank == 0
+            for defect in (:precision, :counts, :lengths, :shape)
+                T = root && defect === :precision ? Float32 : Float64
+                n = root && defect === :counts ? g.n .+ 2 : g.n
+                L = root && defect === :lengths ? g.L .* 2 : T.(g.L)
+                grid = FourierGrid(n, L)
+                fields = HybridFields{D,T}(n)
+                fill!(fields.n, T(7))
+                empty_ps = ParticleSet{D,T}(0)
+                shape = root && defect === :shape ? TSC() : CIC()
+                @test_throws ArgumentError mpi_compute_moments!(
+                    fields,
+                    empty_ps,
+                    grid,
+                    shape,
+                    mpi_st.model.nfloor,
+                    ctx;
+                    gpu_status = _MULTIRANK_STATUS,
+                )
+                @test all(==(T(7)), fields.n)
+                if defect !== :shape
+                    @test_throws ArgumentError mpi_migrate_particles!(empty_ps, grid, ctx)
+                end
+            end
+            saved_model = mpi_st.model
+            if root
+                mpi_st.model = HybridModel(IsothermalElectrons(0.04); nfloor = saved_model.nfloor)
+            end
+            @test_throws ArgumentError mpi_init!(
+                mpi_st,
+                local_ps,
+                ctx;
+                gpu_status = _MULTIRANK_STATUS,
+            )
+            @test_throws ArgumentError mpi_step!(
+                mpi_st,
+                local_ps,
+                ctx,
+                0.025;
+                gpu_status = _MULTIRANK_STATUS,
+            )
+            mpi_st.model = saved_model
             for defect in (:zero, :clock, :migration, :cycles)
                 first_rank = ctx.mpi_rank == 0
                 t0 = first_rank && defect === :clock ? 1.0 : 0.0
@@ -372,6 +417,13 @@ if WORLD_SIZE in (2, 4, 8)
             dir = joinpath(tempdir(), "HybridPlasmaPIC_mpi_checkpoint_size$(WORLD_SIZE)")
             ctx.mpi_rank == 0 && rm(dir; recursive = true, force = true)
             MPI.Barrier(ctx.comm)
+            saved_model = mpi_st.model
+            if ctx.mpi_rank == 0
+                mpi_st.model = HybridModel(IsothermalElectrons(0.04); nfloor = saved_model.nfloor)
+            end
+            @test_throws ArgumentError save_mpi_checkpoint(dir, mpi_st, local_ps, ctx)
+            @test !ispath(dir)
+            mpi_st.model = saved_model
             @test isfile(save_mpi_checkpoint(dir, mpi_st, local_ps, ctx))
 
             restart_ps = ParticleSet{D,Float64}(1; q = local_ps.q, m = local_ps.m)
