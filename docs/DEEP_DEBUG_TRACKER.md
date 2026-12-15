@@ -102,6 +102,14 @@ typed physics reduction. Moment deposition also reports rank-local failures
 before the reduction. Multirank cases now vary precision, cell counts, box
 lengths, shape and model and check checkpoint rejection before publication.
 
+**VERIFIED in [MPI pressure rollback](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49447619449/job/152213029935).**
+The [zero-duration call](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/8d07a1aea98b3440235c7d96b6597987859f184a/test/test_evolving_pressure_mpi.jl#L228-L257)
+rejected a rank-local invalid resistivity after the full model was added
+to agreement. The zero-step record now compares the pressure mode without
+serializing unused physics. Positive steps still compare the entire model
+and shape. Both paths use the same collective sequence, so mixed zero and
+positive requests still reject.
+
 ### Migration at rank faces
 
 **VERIFIED by arithmetic.** The [previous bounds and owner calculations](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/bb44e91d291a55e84364d73a6684629e634b0548/src/parallel/domain_decomposition.jl#L94-L129)

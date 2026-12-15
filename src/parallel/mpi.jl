@@ -860,7 +860,10 @@ function _mpi_hybrid_step_inputs(
     end
     pressure = _evolves_pressure(st.model.closure)
     interval = iszero(dtT) ? zero(T) : dtT
-    settings = (st.model, st.shape, ps isa ParticleSet, interval, cycles, migrate)
+    # A zero step agrees on the control path but never evaluates the
+    # physical model. Keep the same collective sequence for mixed dt.
+    physics = iszero(dtT) ? pressure : (st.model, st.shape)
+    settings = (physics, ps isa ParticleSet, interval, cycles, migrate)
     _mpi_require_grid_settings(st.g, settings, ctx, "grid, model, shape and step settings")
     iszero(dtT) && return (dtT, st.time[], st.step[], 0)
     next_time, next_step, count, floor = _mpi_collective_validate(ctx) do
@@ -1051,7 +1054,8 @@ All ranks must use the same ordered species, timestep/subcycle/migration setting
 and integrator phase. Ranks agree on the timestep even when it is zero.
 Step preflight failures are reported on every rank
 before particles, fields or workspaces change. Zero dt remains a no-op.
-The preflight compares grids, precision, models and shapes. Callers supply
+The preflight compares grids, precision and pressure mode. Positive steps
+also require matching model parameters and particle shapes. Callers supply
 matching replicated fields, including evolving electron pressure. `EvolvingElectrons`
 uses the serial joint field/pressure subcycles; its input and numerical validation
 is collective for either population form. A pressure/numerical rejection restores
