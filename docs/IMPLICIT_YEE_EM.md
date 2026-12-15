@@ -576,6 +576,13 @@ preconditioner, opposite seam crossings and fresh checkpoint continuation.
 Relativistic modes, general dispersion, transverse transport on nonuniform
 grids and resource costs remain open.
 
+On [Julia 1.13.5 at `d05895b4`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49456527721/job/152242834684),
+both dimensions gave orders 1.946 and 1.986. Across all six integrations
+the largest component or position error against the discrete solution was
+`5.04e-13` and the largest work error was `3.65e-13`. The continuity and
+Gauss checks returned zero. The 3D run restored after seven steps and
+matched through step eight. The same job passed 153 regression checks.
+
 Subcycle qualification needs independent variable-step trajectories, mixed
 population counts, signed seam and full-period crossings, and raw and
 archive replay with nonzero grid-current work. Relativistic subcycles also

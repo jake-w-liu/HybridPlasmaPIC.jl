@@ -126,5 +126,17 @@ one eighth or all of 32,768 markers per rank in both precisions. It requires
 identical marker records and counts with lower bytes and allocations on
 both ranks.
 
+[The two-rank run on Julia 1.13.5](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49454978235/job/152237600391)
+passed every comparison with `89657ff2`. Rank zero reported the following
+warmed complete-call costs at `65c604df`. Both ranks checked record equality,
+the global move count and reductions in both costs.
+
+| Precision | Moved per rank | Bytes before | Bytes after | Allocations before | Allocations after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Float32 | 4,096 | 5,834,136 | 5,374,344 | 4,479 | 376 |
+| Float32 | 32,768 | 14,948,976 | 11,274,160 | 33,123 | 348 |
+| Float64 | 4,096 | 9,119,208 | 8,429,976 | 4,479 | 376 |
+| Float64 | 32,768 | 24,910,528 | 19,400,704 | 33,123 | 348 |
+
 Tests: `test/test_migration_storage.jl`, `test/test_migration_storage_mpi.jl`,
 `test/test_periodic_migration.jl`, `test/test_periodic_migration_mpi.jl`.

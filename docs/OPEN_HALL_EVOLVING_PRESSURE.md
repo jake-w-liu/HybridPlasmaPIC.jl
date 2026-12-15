@@ -745,6 +745,13 @@ replay for both planar and two-cell donors. The order applies to the
 frozen-moment field interval. The coupled ion and field map uses Lie
 splitting.
 
+[Julia 1.13.5 at `7b829601`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49456619874/job/152243145021)
+passed 137 regressions and both face layouts. Pressure and heat orders
+were 3.020–3.040 and warm entropy orders were 3.012–3.022. At 16 substeps
+the largest errors were `4.68e-8`, `2.34e-8` and `4.43e-8`, respectively.
+Both layouts reproduced the kick and drift exactly and passed the cold
+pole, energy, rollback and restore checks.
+
 ## Tests and scope
 
 `test/test_open_hall_limited_heat.jl` checks the saturated field-aligned

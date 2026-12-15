@@ -35,8 +35,8 @@ own equations, centering and method-specific limits.
 | --- | --- | --- | --- |
 | Yee absorbers | Extended vacuum subtraction, bare PEC return and exact layer budgets | Frequency, resolution, depth, angle and overlap | [P06 packet campaign](../benchmark/yee_layer_characterization/README.md) requires smaller returns and records late signals |
 | Neutral Maxwellian draws | Both elastic and ionizing calls use the stored temperature and mass | Variance underflow, overflow and drift cancellation | At `7b829601` the Float64 pair `2^-1022, 2^1022` lost the speed `2^-1022` and the reverse pair overflowed. The fallback now takes a scaled square root. IEEE and compact MPFR cases are in the ionization suite. |
-| Open Hall pressure | Finite gas and wall capacities, warm entropy and cold singularity | Coupled ion kick, rejected refinement and checkpoint replay | [P33 finite baths](OPEN_HALL_EVOLVING_PRESSURE.md#finite-bath-reference) awaiting hosted results |
-| Implicit Yee | Discrete and continuous phases of a charged 2D/3D mode | Unequal widths, two subcycles, signed seam crossings and restart | [P18 mode campaign](IMPLICIT_YEE_EM.md#charged-transverse-mode) awaiting hosted results |
+| Open Hall pressure | Finite gas and wall capacities, warm entropy and cold singularity | Coupled ion kick, rejected refinement and checkpoint replay | [P33 finite baths passed](OPEN_HALL_EVOLVING_PRESSURE.md#finite-bath-reference) in both layouts |
+| Implicit Yee | Discrete and continuous phases of a charged 2D/3D mode | Unequal widths, two subcycles, signed seam crossings and restart | [P18 mode campaign passed](IMPLICIT_YEE_EM.md#charged-transverse-mode) in both dimensions |
 | Radiation attenuation | Match serial MPFR for stored inputs | Fixed precision and rounding per parallel batch, separate destinations | [Group 3 passed on two workers](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49434627153/job/152168260735). The external runtime issue remains open. |
 | EMPIC correction and residual | Modal continuity, DC charge and null modes | Cancellation, extreme scales, FFT work and bounded scratch | PIC-005 oracle and resource results |
 | Hybrid energy | Round after composing all reservoirs | Finite totals, unchanged ordinary allocations and paired timing | [ENERGY-004 matrices](EVOLVING_ELECTRONS.md#energy-budget-measurements) |
@@ -51,6 +51,11 @@ own equations, centering and method-specific limits.
 | Composite electrostatics | Triangular charge across a dielectric step | Field energy, plate, material and mesh work, temporal order | [P23 charged interface](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#charged-dielectric-interface) |
 | Open Hall | Manufactured D2 and D3 induction | Face work, divergence and projection | [P32 mesh sweep](OPEN_HALL_HYBRID.md#manufactured-hall-induction) |
 | Remaining model families | [Model contracts](OPENCODE_SUPPORT_MATRIX.md) | [G1–G10](OPENCODE_IMPLEMENTATION_HANDOFF.md) | [Per-package open gates](OPENCODE_PACKAGE_STATUS.md#packages) |
+
+[The ionizing suite at `16062804`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49457012788/job/152244458227)
+passed 51,543 assertions on Julia 1.13.5 including 10 shared-counter,
+32 collision-storage and 45 thermal-range checks. The square-root suite
+runs compact MPFR exponent limits in a separate process.
 
 ## Completeness roadmap
 
@@ -166,6 +171,8 @@ Creation now compares the dimension count and reorder flag before the
 shape and periods. Every layout constructor validates the rank product,
 and `mpi_dims_create` checks both MPI integer limits before allocation.
 Regression cases vary one argument at a time before creating a valid grid.
+[Both ranks passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49454087667/job/152234592370)
+all five agreement and recovery checks at `3a1774d8`.
 
 ### Migration at rank faces
 
@@ -187,8 +194,8 @@ policies in each precision.
 allocated a fresh set, then copied an indexed temporary into each array.
 Dense sends now retain those independent gathers directly. The destination
 list is created once per peer. MPI decodes each bounded receive slice
-in place. [The two-rank comparison](PARTICLE_STORAGE_CONTRACTS.md#migration)
-measures the complete call including classification and assembly.
+in place. [All four two-rank comparisons passed](PARTICLE_STORAGE_CONTRACTS.md#migration)
+with fewer allocations for the complete call including classification and assembly.
 
 ### Slab exchange
 
