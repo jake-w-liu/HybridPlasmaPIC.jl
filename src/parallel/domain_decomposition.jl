@@ -85,6 +85,44 @@ function rank_index(layout::LogicalRankLayout{D}, coords::NTuple{D,<:Integer}) w
     return LinearIndices(layout.ranks)[wrapped...]
 end
 
+# Use the same monotone sequence of stored cuts for bounds and migration.
+# Widen Float32 before multiplying. If even the widest product could
+# overflow, form the bounded fraction first for *all* cuts on this axis.
+@inline function _rank_cut(L::T, k::Int, n::Int) where {T}
+    k == 0 && return zero(T)
+    k == n && return L
+    wide = Float64(L)
+    cut = isfinite(wide * n) ? (wide * k) / n : wide * (k / n)
+    return min(T(cut), L)
+end
+
+@inline function _rank_axis_owner(x, L, n)
+    lo, hi = 0, n
+    # Up to four ranks need at most two comparisons anyway. On longer
+    # axes try the arithmetic estimate first, but never trust a rounded
+    # product at a cut. The estimate can round to n, even at typemax(Int).
+    if n > 4
+        scaled = (Float64(x) / Float64(L)) * n
+        guess = scaled >= Float64(n) ? n - 1 : floor(Int, scaled)
+        if x < _rank_cut(L, guess, n)
+            hi = guess
+        elseif x >= _rank_cut(L, guess + 1, n)
+            lo = guess + 1
+        else
+            return guess + 1
+        end
+    end
+    while hi - lo > 1
+        mid = lo + (hi - lo) ÷ 2
+        if x < _rank_cut(L, mid, n)
+            hi = mid
+        else
+            lo = mid
+        end
+    end
+    return hi
+end
+
 """
     rank_bounds(g, layout, rank) -> (; lo, hi)
 
@@ -93,8 +131,8 @@ subdomain on each axis ends exactly at `g.L[d]`.
 """
 function rank_bounds(g::FourierGrid{D,T}, layout::LogicalRankLayout{D}, rank::Integer) where {D,T}
     coords = rank_coords(layout, rank)
-    lo = ntuple(d -> T((coords[d] - 1) * g.L[d] / layout.ranks[d]), D)
-    hi = ntuple(d -> T(coords[d] * g.L[d] / layout.ranks[d]), D)
+    lo = ntuple(d -> _rank_cut(g.L[d], coords[d] - 1, layout.ranks[d]), D)
+    hi = ntuple(d -> _rank_cut(g.L[d], coords[d], layout.ranks[d]), D)
     return (; lo, hi)
 end
 
@@ -116,14 +154,10 @@ function rank_of_position(
         Ld = g.L[d]
         if layout.periodic[d]
             xd = _periodic_coordinate(xd, zero(T), Ld, Ld)
-            c = floor(Int, xd * layout.ranks[d] / Ld) + 1
-            clamp(c, 1, layout.ranks[d])
         elseif xd < zero(T) || xd >= Ld
-            0
-        else
-            c = floor(Int, xd * layout.ranks[d] / Ld) + 1
-            clamp(c, 1, layout.ranks[d])
+            return 0
         end
+        _rank_axis_owner(xd, Ld, layout.ranks[d])
     end, D)
     any(==(0), coords) && return nothing
     return rank_index(layout, coords)

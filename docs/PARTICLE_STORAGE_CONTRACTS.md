@@ -103,6 +103,11 @@ wrapped remainder that rounds up to `hi` folds to `lo`
 half-ulp and subnormal inputs. Nonperiodic loss follows each boundary's own
 policy.
 
+**Rank boundaries.** Each rank owns its stored lower face and excludes its
+upper face. Migration uses the same cuts as `rank_bounds`. At a coordinate
+where several cuts coincide, the last such lower face owns the coordinate.
+The end of the last rank is the supplied box length, even at `floatmax`.
+
 **MPI.** Every rank runs the preflight (position reads, replacement types,
 MPI byte counts and displacements) before transport. All ranks accept their
 incoming data before any rank publishes, so a predictable local failure is

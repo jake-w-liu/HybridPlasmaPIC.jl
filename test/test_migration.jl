@@ -58,6 +58,26 @@ end
     @test_throws ArgumentError rank_coords(LogicalRankLayout((2,)), huge)
 end
 
+@testset "half-open rank ownership uses stored cuts" begin
+    # 0.29 * 100 rounds below 29 in Float64.
+    for T in (Float32, Float64), periodic in (true, false)
+        layout = LogicalRankLayout((100,); periodic = (periodic,))
+        g = FourierGrid((8,), (one(T),))
+        cut = T(0.29)
+        @test rank_bounds(g, layout, 30).lo == (cut,)
+        @test rank_of_position((prevfloat(cut),), g, layout) == 29
+        @test rank_of_position((cut,), g, layout) == 30
+        @test rank_of_position((nextfloat(cut),), g, layout) == 30
+
+        L = floatmax(T)
+        large = FourierGrid((8,), (L,))
+        pair = LogicalRankLayout((2,); periodic = (periodic,))
+        @test rank_bounds(large, pair, 2) == (lo = (L / 2,), hi = (L,))
+        @test rank_of_position((prevfloat(L),), large, pair) == 2
+        @test rank_of_position((L,), large, pair) === (periodic ? 1 : nothing)
+    end
+end
+
 @testset "multi-dimensional migration and transverse wrapping" begin
     g = FourierGrid((10, 12), (10.0, 12.0))
     layout = LogicalRankLayout((2, 2); periodic = (true, true))
