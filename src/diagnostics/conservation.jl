@@ -87,10 +87,12 @@ function _budget_electron_state(
     n::Array{T,D},
     B,
     closure::PolytropicElectrons{C},
-    g,
+    g::FourierGrid{D,T},
     pe,
 ) where {T<:Union{Float32,Float64},D,C<:Union{Float32,Float64}}
-    state = _electron_internal_energy_checked(n, closure, g, pe, Val(true))
+    # Val(true) requests the interval record on every path. A scalar from
+    # the value-only interface cannot carry the bounds required by the sum.
+    state = _electron_internal_energy_checked(n, closure, g, pe, Val(true))::NamedTuple
     # Only the power-law probe has a second, tighter lower bound. Keep a
     # single concrete result layout across the log, probe and exact paths.
     hasproperty(state, :minimum_density) && return state
