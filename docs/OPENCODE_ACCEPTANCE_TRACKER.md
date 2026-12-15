@@ -6,9 +6,10 @@ the milestone's line in that pinned roadmap. The complete original wording,
 with a SHA-256 per milestone, is frozen in
 [ROADMAP_CROSSWALK.json](../handoff/2026-11-09/ROADMAP_CROSSWALK.json).
 
-The checklist has **23 legacy checked, 0 complete and 56 open**. M007 reopened
-for the [compiler and formatting failures](DEEP_DEBUG_TRACKER.md#open-defects).
-Legacy checks account for 29.1% of the unweighted checklist.
+The checklist has **23 legacy checked, 1 complete and 55 open**. The 24
+checked or complete rows represent 30.4% of the unweighted checklist.
+[M007 passed on Julia 1.13.5](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49071554623),
+the latest stable release on the minimum supported minor at that revision.
 
 Related documents:
 
@@ -59,7 +60,7 @@ justification and cannot excuse a promised implementation that is missing.
 | [M004](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L141) | open | SHARED | Exact/manufactured solutions, independent oracles, held-out invariants and separate refinement studies. | [all](OPENCODE_IMPLEMENTATION_HANDOFF.md#packages) |
 | [M005](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L145) | open | SHARED | Invalid inputs, resource limits and I/O failure; define the commit point and rollback. | [all](OPENCODE_IMPLEMENTATION_HANDOFF.md#packages) |
 | [M006](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L150) | open | SHARED | Restart equivalence, corrupted/versioned input, cleanup and same-environment reproducibility. | [all](OPENCODE_IMPLEMENTATION_HANDOFF.md#packages) |
-| [M007](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L154) | open | SHARED | Minimum-supported and latest Julia in exact-source environments; focused tests, Aqua and JET. | [all](OPENCODE_IMPLEMENTATION_HANDOFF.md#packages) |
+| [M007](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L154) | complete | SHARED | Minimum-supported and latest Julia in exact-source environments; focused tests, Aqua and JET. | [all](OPENCODE_IMPLEMENTATION_HANDOFF.md#packages) |
 | [M008](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L157) | open | SHARED | Real devices and ranks for hardware claims; skips, emulation and `COMM_SELF` do not count. | [all](OPENCODE_IMPLEMENTATION_HANDOFF.md#packages) |
 | [M009](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L159) | open | SHARED | Fixed performance gates, then an independent whole-dataflow audit. | [all](OPENCODE_IMPLEMENTATION_HANDOFF.md#packages) |
 | [M010](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L162) | open | SHARED | Update examples, support table, diagnostics and restart schema; green exact-revision GitHub matrix. | [all](OPENCODE_IMPLEMENTATION_HANDOFF.md#packages) |

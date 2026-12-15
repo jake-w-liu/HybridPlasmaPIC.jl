@@ -7,13 +7,11 @@ scopes are in the [support matrix](OPENCODE_SUPPORT_MATRIX.md#model-family-rows)
 The frozen `handoff/2026-11-09/WORK_PACKAGES.json` is the original packet and
 is not rewritten here.
 
-States describe the source tree. The last fully qualified revision is
-`01fbf35e`. All 47 jobs passed, including the extended physical-pencil suite
-at two ranks. The follow-on implementations are published on `main` for the
-source-first phase and await runtime qualification. Package-specific physics,
-restart compatibility, hardware and resource gates still apply.
-[Main CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/workflows/HybridPlasmaPIC-CI.yml?query=branch%3Amain) ·
-[Exact-revision qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47356995656).
+The verified CI baseline is [`41c995d3`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49071554623).
+All 28 jobs passed on the Julia 1.13 line, including the two-rank extended
+physical-pencil suite. Check [main CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/workflows/HybridPlasmaPIC-CI.yml?query=branch%3Amain)
+for subsequent revisions. Physics, restart, hardware and resource acceptance
+are tracked separately below.
 
 Status values: `open`, `in progress`, `source reviewed`, `runtime accepted`,
 `science accepted`, `resource accepted`, `complete`, `blocked`. `open` means at
@@ -23,14 +21,13 @@ least one applicable G1–G10 gate from the handoff is missing.
 
 | Work across all 44 packages | Count | Share | Package IDs |
 | --- | ---: | ---: | --- |
-| Fully complete | 1 | 2.3% | P00 |
+| Fully complete | 2 | 4.5% | P00, P01 |
 | Scoped scientific checks passed, further qualification due | 3 | 6.8% | P02, P04, P29 |
-| Source or campaign tools in place, qualification next | 38 | 86.4% | P01, P03, P05–P28, P30–P41 |
+| Source or campaign tools in place, qualification next | 37 | 84.1% | P03, P05–P28, P30–P41 |
 | Further implementation needed | 0 | 0.0% | — |
 | Final audit and release | 2 | 4.5% | P42, P43 |
 
-The summary reflects evidence through the [compiler check at `5e09c77e`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49069529047/job/150941340643).
-It groups packages by the next work needed. The qualification row
+The summary groups packages by the next work needed. The qualification row
 includes source reviews and campaigns whose tools exist but whose measurements
 are still in progress. The nine packages P05, P07, P14, P18, P20, P22, P24,
 P31 and P34 have source implementations for the domains in their rows.
@@ -43,7 +40,7 @@ CI on the current revision or scientific acceptance.
 | ID | Package | State | Current scope | Still open | Guide |
 | --- | --- | --- | --- | --- | --- |
 | [P00](OPENCODE_IMPLEMENTATION_HANDOFF.md#p00) | Freeze and reconcile | complete | The November handoff artifacts, protected files and source tree hash were verified before work began. | — | [Handoff](OPENCODE_IMPLEMENTATION_HANDOFF.md) |
-| [P01](OPENCODE_IMPLEMENTATION_HANDOFF.md#p01) | CI and compiler regressions | in progress | CI runs on Julia 1.13 or later in the 1.x series with Aqua, concrete and whole-package JET (`test/test_jet.jl`: zero package-located reports, total capped at 86), formatting, MPI and CUDA host loads. | Requalify all 28 jobs after [CI-017](DEEP_DEBUG_TRACKER.md#open-defects). | [CI](CI.md) |
+| [P01](OPENCODE_IMPLEMENTATION_HANDOFF.md#p01) | CI and compiler regressions | complete | [All 28 jobs passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49071554623) at `41c995d3`. [Group 11](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49071554623/job/150947035480) passed Aqua and JET on Julia 1.13.5 with zero package reports and 77 total against the cap of 86. | — | [CI](CI.md) |
 | [P02](OPENCODE_IMPLEMENTATION_HANDOFF.md#p02) | Serial collision resources | science accepted | `test_collisions.jl` and `test_collisional_physics.jl` cover BGK, Coulomb, MCC and ionization conservation, unequal weights, odd populations, extreme scales, determinism, rollback and aliasing. | Complete-call timing, allocation and peak memory (M013); extreme-occupancy production runs. | [Local Coulomb](LOCAL_COULOMB.md) |
 | [P03](OPENCODE_IMPLEMENTATION_HANDOFF.md#p03) | Rank/device collisions | source reviewed | Native-pencil ES and EM can use stable global-cell Coulomb streams with matching or changed-layout restart. Stock-RNG restore onto a changed layout requires `rng_redistribution = :sha256_destination_rank_reseed_v1`. The CIC, TSC or PCS pencil hybrid composes the seeded stream with every native closure, constant resistivity and antenna (native schema 10). Resident CUDA and Metal ES own same-species Coulomb pairs and triplets (5/6) and one matched cross-species channel with a common positive marker weight and unequal physical masses (7/8). Both backends support stochastic unequal positive marker weights in self and cross scattering (9–12). Optional occupancy reuse assigns disjoint chains to device threads with equal (15/16) or stochastic weights (19/20). | Rank and device statistics, additional cross channels, broader coupled solvers. | [Global stream](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md) |
 | [P04](OPENCODE_IMPLEMENTATION_HANDOFF.md#p04) | Bounded Yee families | science accepted | `test_bounded_maxwell.jl` checks dispersion, PEC/mixed cavity modes, second-order convergence, pulse reflection, divergence and Poynting energy. The longitudinal, EM, impact and absorbing Yee PIC tests check continuity, work, refinement, rollback and restart. | Resource acceptance (G9) of the exact-rational deposition; final audit. Broader scope sits in P05–P07. | [Bounded Maxwell](BOUNDED_MAXWELL_IMPLEMENTATION.md) |
@@ -92,11 +89,11 @@ CI on the current revision or scientific acceptance.
 The 79 milestones (M001–M079) come from the original completeness plan. Their
 full text and per-row state are in the
 [acceptance tracker](OPENCODE_ACCEPTANCE_TRACKER.md). The 23 legacy checks
-remain recorded. The 56 open rows include M007 pending the CI repairs.
+and M007 give 24 checked or complete (30.4%) and 55 open.
 
 | Area | Milestones | Done | Open | Packages |
 | --- | --- | --- | ---: | --- |
-| Shared gates | M001–M010 | — | 10 | all |
+| Shared gates | M001–M010 | M007 | 9 | all |
 | CAP-001 local collisions | M011–M016 | M011, M012, M014, M015 | 2 | P02, P03, P35 |
 | CAP-002 nonperiodic EM PIC | M017–M021 | M017, M018 | 3 | P04–P07 |
 | CAP-003 distributed stepping | M022–M026 | M023 | 4 | P08–P11 |

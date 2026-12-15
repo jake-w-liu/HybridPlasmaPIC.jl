@@ -40,6 +40,10 @@ jobs:
         env:
           HPIC_TEST_GROUP: ${{ matrix.group }}
         run: |
+          # Exercise radiation attenuation on distinct Julia worker threads.
+          if [[ "$HPIC_TEST_GROUP" == 3 ]]; then
+            export JULIA_NUM_THREADS=2
+          fi
           julia --project=. -e '
             using Pkg
             Pkg.instantiate()

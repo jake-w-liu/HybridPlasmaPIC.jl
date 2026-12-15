@@ -638,7 +638,9 @@ are re-evaluated in a wider format or exponent-scaled double-double arithmetic; 
 invariant uncertainty is completed from the original operands with exact integers. Other
 element types such as `BigFloat` use the momentum update at ambient precision.
 For `BigFloat`, an integer enclosure rounds the decay factor without calling
-MPFR`s cached exponential. Their velocity writes are staged: if a rounded output is outside the
+the cached MPFR exponential. Concurrent calls need separate particle storage
+and unchanged ambient precision and rounding. This does not cover concurrent
+MPFR transcendental calls elsewhere. Velocity writes are staged. If a rounded output is outside the
 existing supported subluminal domain, `ArgumentError` is raised with the particle
 velocities unchanged. This uses three temporary velocity vectors. `K ≥ 0`, `dt ≥ 0`,
 `c > 0`; these parameters and `E, B` must remain finite in

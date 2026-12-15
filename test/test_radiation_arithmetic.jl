@@ -347,6 +347,37 @@ end
     end
 end
 
+@testset "BigFloat decay with directed rounding and parallel workers" begin
+    decay = HybridPlasmaPIC._radiation_decay
+    modes = (RoundNearest, RoundDown, RoundUp, RoundToZero, RoundFromZero)
+    for bits in (24, 53, 256)
+        setprecision(BigFloat, bits) do
+            half = BigFloat(1) / 2
+            tiny = ldexp(one(BigFloat), -bits - 4)
+            huge = ldexp(one(BigFloat), 80)
+            xs = (-tiny, -prevfloat(half), -half, -nextfloat(half), -BigFloat(17), -huge)
+            for mode in modes
+                setrounding(BigFloat, mode) do
+                    @test isequal(map(decay, xs), map(exp, xs))
+                end
+            end
+        end
+    end
+
+    # Finish every MPFR exp call before starting parallel work. Leave the
+    # ambient precision and rounding unchanged until all workers have joined.
+    xs = [ldexp(-BigFloat(i), i - 24) for i = 1:32]
+    expected = map(exp, xs)
+    workers = zeros(Int, 4 * Threads.nthreads())
+    results = [similar(xs) for _ in workers]
+    Threads.@threads for i in eachindex(workers)
+        workers[i] = Threads.threadid()
+        map!(decay, results[i], xs)
+    end
+    @info "BigFloat radiation workers" workers
+    @test all(==(expected), results)
+end
+
 @testset "Radiation frozen-rate substep converges to synchrotron evolution" begin
     c, B, K, duration, initial = 2.0, 0.7, 0.08, 2.0, 1.6
     expected = setprecision(BigFloat, 512) do

@@ -23,7 +23,9 @@ groups, 3 MPI smoke runs, 3 distributed FFT runs, 3 physical-pencil model runs,
 **Package groups.** [`test/runtests.jl`](../test/runtests.jl) defines the 16
 groups as contiguous file lists balanced by measured CI time. With
 `HPIC_TEST_GROUP` unset or `all`, every group runs in the original include
-order (`HPIC_TEST_ORDER`). Any value other than `all` or 1–16 is an error. Group 11
+order (`HPIC_TEST_ORDER`). Any value other than `all` or 1–16 is an error.
+Group 3 uses two Julia workers to compare parallel BigFloat radiation decay
+with a serial MPFR reference. The directed-rounding cases run serially. Group 11
 holds the Aqua (`test/test_quality.jl`) and JET (`test/test_jet.jl`) gates.
 Both analyzers are imported unconditionally from the test target, so a missing
 or broken analyzer fails the job; it does not skip. The JET report budget is
