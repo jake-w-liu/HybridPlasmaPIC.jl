@@ -1,7 +1,20 @@
 using Test
 using HybridPlasmaPIC
 
-# The sheared hybrid is generic in T<:Union{Float32,Float64}; Float64 is exercised.
+@testset "Periodic shear retains the residue of a large translation" begin
+    for T in (Float32, Float64)
+        # y/Ly = 1/4 gives sin(2πy/Ly) = 1. The first translation loses
+        # the fractional coordinate when rounded, the second overflows.
+        for (L, shift) in ((one(T), ldexp(one(T), precision(T))), (floatmax(T), floatmax(T)))
+            mesh = PeriodicShearGrid(FourierGrid((3, 3, 3), (L, T(8), T(3))); amplitude = shift)
+            point = (L / 4, T(2), zero(T))
+            @test to_cartesian(mesh, point) == point
+            @test to_logical(mesh, point) == point
+        end
+    end
+end
+
+# The coupled evolution below uses Float64.
 @testset "Coupled periodic shear essentials" begin
     H = HybridPlasmaPIC
     T = Float64

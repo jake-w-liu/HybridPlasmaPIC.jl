@@ -110,6 +110,15 @@ serializing unused physics. Positive steps still compare the entire model
 and shape. Both paths use the same collective sequence, so mixed zero and
 positive requests still reject.
 
+### Periodic shear coordinates
+
+**VERIFIED by arithmetic.** The [old map](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/2b581134c66b127c20f29bc63f330aa99ac8b615/src/meshes/periodic_shear_mesh.jl#L85-L101)
+rounded the sum before taking its remainder. At unit period, x = 1/4 and
+a shift of 2^53, the stored Float64 sum equals the shift. A shift of one
+period at `floatmax` can overflow. The map now reduces the exact stored
+operands at a wrap. Tests exercise the forward and inverse maps in both
+precisions.
+
 ### Persistent planar NGP
 
 **VERIFIED by constructor dispatch.** The [NGP constructor](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/b18a9648d2ce599e3d828697cea8f8dc7578be59/src/models/empic_ngp_persistent.jl#L131-L142)

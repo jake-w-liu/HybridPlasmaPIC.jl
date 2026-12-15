@@ -39,7 +39,10 @@ F = [1 s 0; 0 1 0; 0 0 1],   J = 1
 Float64 with odd sizes of at least three per axis; a nonzero amplitude must
 survive conversion. `to_cartesian(mesh, xi)` and `to_logical(mesh, x)` convert
 3-tuples and return periodic representatives. The slope `s` is cached along axis 2.
-Only this fixed map is supported, not an arbitrary mapping callback.
+For a translation that crosses a periodic face, the map reduces the sum
+of the stored coordinate and the product of amplitude and represented sine
+before rounding. This preserves the residue even when the shift spans many
+periods. The map is fixed and does not accept a mapping callback.
 
 ## Particles and units
 
@@ -139,4 +142,5 @@ restore; `load_archive(path)` is a read-only reader. `load_checkpoint!` and
 
 ## Tests
 
-`test/test_sheared_hybrid.jl` ("Coupled periodic shear essentials", Float64).
+`test/test_sheared_hybrid.jl` covers large translations in both precisions
+and the coupled periodic shear essentials in Float64.

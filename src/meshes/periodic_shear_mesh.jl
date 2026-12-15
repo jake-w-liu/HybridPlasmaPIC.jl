@@ -92,12 +92,18 @@ function _shear_map(mesh::PeriodicShearGrid{T}, coordinates, inverse::Bool) wher
         3,
     )
     sine, _ = sincospi(T(2) * (wrapped[2] / mesh.logical.L[2]))
-    first = _shear_linear(wrapped[1], inverse ? -mesh.amplitude : mesh.amplitude, T(sine))
-    return (
-        _periodic_coordinate(first, zero(T), mesh.logical.L[1], mesh.logical.L[1]),
-        wrapped[2],
-        wrapped[3],
-    )
+    shift = inverse ? -mesh.amplitude : mesh.amplitude
+    period = mesh.logical.L[1]
+    first = fma(shift, T(sine), wrapped[1])
+    if !(zero(T) <= first < period)
+        # Rounding a multi-period displacement before wrapping can erase
+        # the entire position, even when the unwrapped sum stays finite.
+        Q = _exact_rational
+        residue = mod(Q(wrapped[1]) + Q(shift) * Q(sine), Q(period))
+        first = _from_exact(T, residue)
+        first == period && (first = zero(T))
+    end
+    return (iszero(first) ? zero(T) : first, wrapped[2], wrapped[3])
 end
 
 "Map periodic logical coordinates to physical Cartesian coordinates."
