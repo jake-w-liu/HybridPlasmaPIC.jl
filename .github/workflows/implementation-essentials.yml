@@ -215,6 +215,19 @@ jobs:
                 include(joinpath("test", file))
               end
             end' 2>&1 | tee implementation-essentials.log
+      - name: Check out the parent of the EMPIC range change
+        if: ${{ inputs.suite == 'electromagnetic-continuity' }}
+        uses: actions/checkout@v7
+        with:
+          ref: c4421325f3828a4d173ac05ba9c2d1816483f0d7
+          path: .hpic-before-continuity
+          persist-credentials: false
+      - name: Compare EMPIC correction and continuity costs
+        if: ${{ inputs.suite == 'electromagnetic-continuity' }}
+        shell: bash
+        run: |
+          julia --startup-file=no --threads=1 --project=. benchmark/empic_continuity.jl \
+            "$PWD/.hpic-before-continuity" 2>&1 | tee empic-continuity.log
       - name: Check out the parent of the complete energy composition change
         if: ${{ inputs.suite == 'energy-resources' }}
         uses: actions/checkout@v7
@@ -287,6 +300,7 @@ jobs:
             collision-peak-memory.log
             collision-comparison.log
             energy-resources.log
+            empic-continuity.log
           if-no-files-found: warn
       - name: Check out ionization before the cooling receipt optimization
         if: ${{ inputs.suite == 'ionization-resources' }}

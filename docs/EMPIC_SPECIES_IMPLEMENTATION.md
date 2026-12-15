@@ -339,6 +339,15 @@ keep their existing transforms. The [regressions](../test/test_empic_integer_fft
 exercise displaced impulses, including prime lengths, and the analytical
 5×5 projection against the original `64eps(T)*norm(J_ref, Inf) + qmin/2` target.
 
+The `electromagnetic-continuity` workflow also runs the
+[complete-call campaign](../benchmark/empic_continuity.jl). Ordinary planar
+and D1–3 corrections and residuals must match the pre-repair revision in
+value, allocated bytes and allocation count on three warmed calls. The
+exceptional matrix uses exact quarter waves on 8³, 12³ and 16³ grids with
+both precisions. It checks the current projection and divergence against
+analytical amplitudes and records time and allocation per operation.
+`peak_rss` is the process high-water mark through that row.
+
 ## Tests
 
 - `test/test_empic_species.jl`: store admission, fixed rows, summed current,
