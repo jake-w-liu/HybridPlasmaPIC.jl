@@ -223,3 +223,22 @@ The candidate avoids a second scan of validated species when allocating
 workspace. Each cell computes the native scattering coefficient once per
 reuse count. A cyclic index traverses the shorter permutation in the original
 pair order. Exact variance decisions still use the original physical factors.
+
+[Julia 1.13.5 on `fb08c732`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49437589580/job/152178472796)
+passed 472 assertions and all 124 timing comparisons against `143f2892`.
+The 30 reusable profiles again allocated zero bytes. The ranges below
+include both time ratios and both precisions.
+
+| Comparison | Cases | Observed ratio range |
+| --- | ---: | ---: |
+| Identical work | 60 | 0.8825–1.0214 |
+| Doubled work | 4 | 1.9847–2.0117 |
+| Candidate | 60 | 0.9278–1.0067 |
+| Candidate, extreme occupancy | 4 | 0.9675–0.9863 |
+| Candidate, production size | 4 | 0.9384–0.9829 |
+
+Process peaks varied in both directions between hosted runs. In the
+million-marker case, scratch peaks rose by 241,664 and 921,600 bytes
+for Float32 and Float64, respectively. Default peaks fell by 12,869,632
+and 27,598,848 bytes. The same-run comparison establishes timing,
+allocation and seeded equivalence. Peak-memory acceptance remains open.

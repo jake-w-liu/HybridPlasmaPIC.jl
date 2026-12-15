@@ -32,11 +32,7 @@ end
         temperature = (0.01, 0.02, 0.02),
     )
     thermal = (seed = 42, sources = (source,))
-    launch = (
-        position = (0.0, 1.25, 1.375),
-        velocity = (0.25, 0.0, 0.0),
-        weight = 1 / 16,
-    )
+    launch = (position = (0.0, 1.25, 1.375), velocity = (0.25, 0.0, 0.0), weight = 1 / 16)
     emissions = ntuple(i -> merge(launch, (population = i,)), 2)
     meta = H.capture_metadata(; rng_seed = 0)
     for (version, mover, inflow) in (
