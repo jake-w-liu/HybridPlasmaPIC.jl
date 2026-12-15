@@ -32,11 +32,27 @@ const OLD = Before.HybridPlasmaPIC
 const PRIOR = FixedPoint.HybridPlasmaPIC
 const NEW = After.HybridPlasmaPIC
 
+# Keep every FFTW plan alive until the last sample. The Julia compilation
+# counters in @timed cover the entire process, including finalizers.
+const GRIDS = Any[]
+
 function observe(f::F, args::Vararg{Any,N}) where {F,N}
     t = @timed f(args...)
-    iszero(t.compile_time + t.recompile_time) || error("Compilation in a warmed measurement")
+    iszero(t.compile_time + t.recompile_time) ||
+        error("Compilation in $f: $(t.compile_time) s, recompile $(t.recompile_time) s")
     cost = (bytes = t.bytes, allocations = Base.gc_alloc_count(t.gcstats))
     return t.value, cost, t.time
+end
+
+function observe_exceptional(f::F, state, dt) where {F}
+    # Use the same two warmups for both revisions. Drain earlier garbage
+    # outside the measurement and never retry or discard a measured call.
+    for pass = 1:2
+        t = @timed f(state, dt)
+        println((; operation = string(f), pass, t.compile_time, t.recompile_time))
+        GC.gc()
+    end
+    return observe(f, state, dt)
 end
 
 function compare_ordinary(profile, before, after)
@@ -80,6 +96,7 @@ end
 
 function ordinary(T, D, planar)
     g = NEW.FourierGrid(ntuple(_ -> 12, D), ntuple(_ -> one(T), D))
+    push!(GRIDS, g)
     a = ordinary_state(OLD, g, planar, T)
     b = ordinary_state(NEW, g, planar, T)
     dt = T(1 / 8)
@@ -102,6 +119,7 @@ cosine(I) = (1, 0, -1, 0)[phase(I)]
 sine(I) = (0, 1, 0, -1)[phase(I)]
 function exceptional(T, side, kind)
     g = NEW.FourierGrid(ntuple(_ -> side, 3), ntuple(_ -> T(2π) * (side ÷ 4), 3))
+    push!(GRIDS, g)
     s = NEW.EMPIC(g, 0; n0 = zero(T))
     dt = one(T)
     k = Q(g.kvec[1][1+side÷4])
@@ -126,21 +144,17 @@ function exceptional(T, side, kind)
     foreach(copyto!, previous.Jraw, s.Jraw)
     old_residual = PRIOR.charge_conservation_residual
     old_correct = PRIOR._correct_current_continuity!
-    old_residual(previous, dt)
-    prior_value, prior_rcost, prior_rtime = observe(old_residual, previous, dt)
-    old_correct(previous, dt)
-    prior_output, prior_cost, prior_time = observe(old_correct, previous, dt)
+    prior_value, prior_rcost, prior_rtime = observe_exceptional(old_residual, previous, dt)
+    prior_output, prior_cost, prior_time = observe_exceptional(old_correct, previous, dt)
     residual = NEW.charge_conservation_residual
     correct = NEW._correct_current_continuity!
-    residual(s, dt)
-    observed, rcost, rtime = observe(residual, s, dt)
+    observed, rcost, rtime = observe_exceptional(residual, s, dt)
     s.J == original || error("Diagnostic changed the current")
     scale = 2 * Q(A)
     expected = (scale + k * (Q(u) - Q(v))) / (iszero(scale) ? 1 : scale)
     tolerance(norm) = 64 * Q(eps(T)) * norm + Q(nextfloat(zero(T))) / 2
     abs(Q(observed) - expected) <= tolerance(expected) || error("Incorrect divergence residual")
-    correct(s, dt)
-    output, cost, seconds = observe(correct, s, dt)
+    output, cost, seconds = observe_exceptional(correct, s, dt)
     println((; T, side, kind, prior_rcost, prior_rtime, prior_cost, prior_time))
     isequal(observed, prior_value) && isequal(output, prior_output) ||
         error("Fixed-point output changed")
