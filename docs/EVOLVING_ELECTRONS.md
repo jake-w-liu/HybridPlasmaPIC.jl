@@ -214,7 +214,20 @@ At [`d4ca0854`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49
 all 205 regression checks, 64 controls and 60 small profiles passed.
 Every measured candidate allocated zero bytes. Both time ratios across
 the small matrix ranged from 0.990 to 1.288, with the twelve stored-pressure
-profiles between 1.105 and 1.205. This result covers the small matrix only.
+profiles between 1.105 and 1.205.
+
+The [first large-field run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49446553833/job/152209109313)
+passed 131 of 132 profiles. One initial 128³ Float32 inertia call used
+25,178,136 bytes against 25,166,088 for the baseline. All 48 subsequent
+pairs in that profile used 25,166,088 bytes and nine allocations on each
+side. The results matched throughout.
+
+Julia 1.13.5 [charges usable bytes and profiles requested bytes](https://github.com/JuliaLang/julia/blob/v1.13.5/src/gc-stock.c#L3931-L3960).
+On Linux the [charged size](https://github.com/JuliaLang/julia/blob/v1.13.5/src/gc-common.c#L137-L149)
+includes allocator padding. To isolate that variable, the hosted
+`large-field` run sets `MALLOC_MMAP_THRESHOLD_=131072` before starting
+Julia for both trees. It retains every original test and also compares
+the sorted allocation sizes from `Profile.Allocs` for 128³ inertia calls.
 
 Range tests: `test/test_kinetic_energy_range.jl`,
 `test/test_hybrid_field_energy_range.jl`, `test/test_cgl_energy_range.jl`,

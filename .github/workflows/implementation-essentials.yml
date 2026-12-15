@@ -337,6 +337,12 @@ jobs:
           OPENBLAS_NUM_THREADS: '1'
           OMP_NUM_THREADS: '1'
         run: |
+          # Hold glibc's initial 128 KiB mmap threshold fixed across the
+          # paired large array allocations. Julia charges usable bytes.
+          if [[ "$ENERGY_MATRIX" == large-field ]]; then
+            export MALLOC_MMAP_THRESHOLD_=131072
+            getconf GNU_LIBC_VERSION
+          fi
           julia --startup-file=no --threads=1 --project=. benchmark/energy_budget.jl \
             "$PWD/.hpic-before-energy" "$ENERGY_MATRIX" 2>&1 | tee energy-resources.log
       - name: Measure isolated collision process peaks

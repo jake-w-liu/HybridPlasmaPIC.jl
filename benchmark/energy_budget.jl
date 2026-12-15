@@ -195,6 +195,15 @@ function allocation_check(old, new)
     return false
 end
 
+# The Julia allocation profiler records the requested buffer size. In
+# contrast, @timed includes allocator padding in the charged byte count.
+# Capture both independently, outside the paired timing measurements.
+function requested_sizes(s)
+    Profile.Allocs.clear()
+    Profile.Allocs.@profile sample_rate = 1.0 Base.donotdelete(call_budget(s))
+    return sort!([event.size for event in Profile.Allocs.fetch().allocs])
+end
+
 function compare(profile, old, new, phase)
     println((; phase, profile))
     flush(stdout)
@@ -235,6 +244,12 @@ function compare(profile, old, new, phase)
             ok &= paired >= inv(LIMIT) && ratio >= inv(LIMIT)
         end
     end
+    if profile.side == 128 && profile.de2 > 0
+        before_sizes = requested_sizes(old)
+        after_sizes = requested_sizes(new)
+        println((; profile, before_sizes, after_sizes))
+        ok &= before_sizes == after_sizes
+    end
     println((; phase, profile, count, other, baseline, current, paired, ratio, ok))
     flush(stdout)
     return ok
@@ -269,6 +284,7 @@ function main()
     fftw = Base.pkgversion(FFTW)
     spectral = Base.pkgversion(After.HybridPlasmaPIC.SpectralOperators)
     println((; julia = VERSION, fftw, spectral, head, baseline = BASELINE_SHA))
+    println((mmap_threshold = get(ENV, "MALLOC_MMAP_THRESHOLD_", "default"),))
     println((; mode, pairs = PAIRS, minimum_cpu = MIN_CPU_SECONDS, limit = LIMIT))
     if mode == "small"
         for (profile, old, new) in fixtures(mode, false)

@@ -74,8 +74,10 @@ reports and 77 total. No runtime scalar return was observed.
 
 The short ENERGY-004 certificate [passed the small matrix](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49443740535/job/152199437681)
 at `d4ca0854`, including rational bounds for both signs and precisions
-and zero-byte parity. Ordinary, mixed, large-field, large-particle and
-signed-field measurements remain separate gates.
+and zero-byte parity. [One large-field byte count differed](EVOLVING_ELECTRONS.md#energy-budget-measurements)
+despite 48 matching pairs. **Hypothesis (untested)** The allocator changed
+the usable size of the current buffers. Compare charged and requested
+sizes in the full `large-field` run at a fixed glibc mapping threshold.
 
 ### Clock and Poisson qualification
 
