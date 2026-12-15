@@ -67,7 +67,11 @@ its order. This tracker does not.
   mismatched zero intervals, clocks, migration, population form and
   subcycles, then continues the valid serial comparison at 2/4/8 ranks.
 
-Hosted qualification of these three groups is pending.
+On `1dc9babc`, [Poisson](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49438493506/job/152181617853),
+[clock](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49438493506/job/152181618151)
+and MPI smoke jobs at [2](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49438493506/job/152181617345),
+[4](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49438493506/job/152181618032)
+and [8 ranks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49438493506/job/152181617803) passed.
 
 ### Checkpoint migration follow-up
 
@@ -76,9 +80,11 @@ accepted legacy readers for EMPIC collections, adaptive open Yee EMPIC,
 implicit Yee EMPIC, CUDA hybrid, MPI/CUDA electrostatics and Metal hybrid.
 `f889ef28` restored these readers. The hosted `checkpoint-migrations` suite
 exercises raw and archive restores for both serial EMPIC forms, adaptive
-open Yee schemas 9/10 and periodic implicit Yee schema 1. These are
-reconstructed fixtures. Device entry points, a changed CUDA MPI layout
-and incompatible device envelopes still need qualification.
+open Yee schemas 9/10 and periodic implicit Yee schema 1.
+[All 578 checks passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49440629354/job/152188857454)
+with reconstructed fixtures. The MPI/CUDA host suite now reads legacy
+shards under changed slab cuts. Device entry points and live redistribution
+still need qualification.
 
 ## Closed defects
 

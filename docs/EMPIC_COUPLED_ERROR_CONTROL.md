@@ -257,6 +257,11 @@ tolerance. For CIC, TSC and PCS, it checks both branch errors, the reference
 contraction and the observed order of the final field and velocities at
 one common time. This uniform mode measures temporal accuracy only.
 
+[Julia 1.13.5 on `30336fc2`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49439761776/job/152185881011)
+passed 2,291 checks and all 18 oscillation cases. The last refinement
+gave observed order 1.971 for the field and 2.030 for velocity across
+the three stencils and both population tolerance assignments.
+
 ## D1 longitudinal charge-jump operator
 
 The planar NGP model treats a node-to-node crossing as a zero-duration

@@ -1,10 +1,11 @@
 # Run in a fresh process with CUDA loaded. No device, MPI rank or communicator
-# is used: only the pure host layout planner and ownership helpers run here.
+# is used. Exercise host layout, ownership and checkpoint decoding here.
 module CUDAMPIElectrostaticHostTests
 using Test
 using HybridPlasmaPIC
 import CUDA
 import Random
+import Serialization
 
 # Independent oracle: recompute every prefix from scratch for each candidate cut.
 function oracle_layout(counts, P, w)
@@ -33,6 +34,80 @@ function oracle_loads(counts, layout)
         load = sum(counts[lower:upper])
         lower = upper + 1
         load
+    end
+end
+
+@testset "CUDA slab legacy manifest and rank-shard migration on host" begin
+    ext = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICCUDAExt)
+    phase = (initialized = true, time = 0.25, step = 2, last_dt = 0.125)
+    for (schema, shape, migration) in (
+        (1, CIC(), :neighbor),
+        (2, CIC(), :arbitrary),
+        (3, TSC(), :neighbor),
+        (4, TSC(), :arbitrary),
+    )
+        ps = ParticleSet{1,Float64}(1; q = -1.0, m = 1.0)
+        ps.weight[1] = 1
+        seed = ((10,), (10.0,), [ps], phase.last_dt, 0.0, 2)
+        configuration = ext._dcp_seed_config(seed..., migration, shape, nothing)
+        # The two old shards each own five cells. Three destination slabs
+        # use different cuts, with the middle slab spanning both old shards.
+        config = merge(configuration, (ranks = 3,))
+        target = (configuration = config, size = 3, layout = [3, 7, 10])
+        mktempdir() do base
+            generation = "cuda-slab-es-legacy"
+            directory = mkdir(joinpath(base, generation))
+            sha256 = UInt8[]
+            for rank = 0:1
+                owned = (5rank + 1, 5rank + 5)
+                ps.x[1][1] = 5rank + 0.5
+                ps.id[1] = rank + 1
+                cells = Float64.(collect(owned[1]:owned[2]))
+                shard = (
+                    integrator = :cuda_mpi_slab_es_d1,
+                    schema = schema,
+                    configuration = configuration,
+                    rank = rank,
+                    owned = owned,
+                    phase = phase,
+                    fields = (rho = cells, Ex = -cells),
+                    species = [HybridPlasmaPIC._checkpoint_particle_state(ps)],
+                    transfer = (0, 0),
+                    device_uuid = "saved-device-$rank",
+                )
+                if migration === :arbitrary
+                    shard = merge(shard, (winding = (0.0, 0.0),))
+                end
+                path = joinpath(directory, "rank-$rank.jls")
+                Serialization.serialize(path, shard)
+                append!(sha256, ext._dcp_digest(path))
+            end
+            manifest = (
+                integrator = :cuda_mpi_slab_es_manifest,
+                schema = schema,
+                configuration = configuration,
+                phase = phase,
+                generation = generation,
+                sha256 = sha256,
+            )
+            @test_throws ArgumentError ext._dcp_manifest(manifest, target)
+            saved = ext._dcp_manifest(manifest, target; repartition = true)
+            @test saved == [5, 10]
+            mixed = merge(manifest, (layout = saved,))
+            @test_throws ArgumentError ext._dcp_manifest(mixed, target; repartition = true)
+            middle = zeros(4)
+            for rank = 0:1
+                owned = ext._dcp_layout_bounds(saved, rank)
+                shard = ext._dcp_read_shard(base, manifest, rank, owned)
+                @test only(shard.species).id == [rank + 1]
+                n, source, dest = ext._dcp_restart_overlap(owned, (4, 7))
+                copyto!(middle, dest + 1, shard.fields.rho, source + 1, n)
+            end
+            @test middle == [4, 5, 6, 7]
+            @test_throws ArgumentError ext._dcp_read_shard(base, manifest, 0, (1, 3))
+            sha256[1] ⊻= 0x01
+            @test_throws ArgumentError ext._dcp_read_shard(base, manifest, 0, (1, 5))
+        end
     end
 end
 
