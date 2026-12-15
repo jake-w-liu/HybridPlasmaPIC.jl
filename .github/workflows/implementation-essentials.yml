@@ -24,6 +24,7 @@ on:
           - antenna-hybrid
           - electromagnetic-continuity
           - bounded-fields
+          - yee-layers
           - longitudinal-pic
           - yee-electromagnetic-pic
           - rk4-affine
@@ -48,6 +49,20 @@ on:
           - format-candidate
           - source-representation
           - tps-studies
+      layer_case:
+        description: Packet series or case for yee-layers
+        type: choice
+        default: normal
+        options:
+          - normal
+          - oblique-conductive-te
+          - oblique-pml-te
+          - oblique-cpml-te
+          - oblique-cpml-tm
+          - oblique-cpml-low-angle
+          - corner-conductive
+          - corner-pml
+          - corner-cpml
       energy_matrix:
         description: Profile set for energy-resources
         type: choice
@@ -96,7 +111,7 @@ jobs:
     name: ${{ inputs.suite }} / Julia ${{ matrix.julia-version }}
     if: ${{ inputs.suite != 'format-candidate' }}
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ inputs.suite == 'energy-resources' && 120 || inputs.suite == 'collision-resources' && 60 || 30 }}
+    timeout-minutes: ${{ (inputs.suite == 'energy-resources' || inputs.suite == 'yee-layers') && 120 || inputs.suite == 'collision-resources' && 60 || 30 }}
     strategy:
       fail-fast: false
       matrix:
@@ -189,6 +204,7 @@ jobs:
               "longitudinal-pic" => ("test_yee_absorbing_longitudinal_pic.jl", "test_yee_impact_longitudinal_pic.jl", "test_yee_longitudinal_pic.jl", "test_yee_particle_charge.jl", "test_bounded_maxwell.jl", "test_sourced_yee.jl"),
               "rk4-affine" => ("test_rk4_original_duration.jl", "test_rk4_mixed_stability.jl", "test_transport_electrons.jl", "test_phase_helpers.jl"),
               "bounded-fields" => ("test_yee_particle_charge.jl", "test_bounded_maxwell.jl", "test_sourced_yee.jl", "test_sourced_yee_modes.jl", "test_sourced_yee_additional.jl", "test_yee_pml.jl", "test_yee_cpml.jl"),
+              "yee-layers" => ("test_yee_pml.jl", "test_yee_cpml.jl"),
             )
             if ENV["IMPLEMENTATION_SUITE"] == "tps-studies"
               suites["tps-studies"] = Tuple(include(joinpath("test", "tps_study_files.jl")))
@@ -221,6 +237,16 @@ jobs:
                 include(joinpath("test", file))
               end
             end' 2>&1 | tee implementation-essentials.log
+      - name: Compare Yee layer packets with extended vacuum and bare PEC
+        if: ${{ inputs.suite == 'yee-layers' }}
+        shell: bash
+        env:
+          HPIC_REVISION: ${{ github.sha }}
+          LAYER_CASE: ${{ inputs.layer_case }}
+          OPENBLAS_NUM_THREADS: '1'
+        run: |
+          julia --startup-file=no --threads=1 --project=. benchmark/yee_layer_characterization/run.jl \
+            "$LAYER_CASE" yee-packets 2>&1 | tee yee-packets.log
       - name: Exercise collective agreement and recovery on two ranks
         if: ${{ inputs.suite == 'mpi-reference' }}
         shell: bash
@@ -440,6 +466,8 @@ jobs:
           name: essentials-${{ inputs.suite }}-${{ matrix.julia-version }}-${{ github.sha }}
           path: |
             implementation-essentials.log
+            yee-packets.log
+            yee-packets/
             mpi-core.log
             mpi-pressure.log
             mpi-migration-allocations.log

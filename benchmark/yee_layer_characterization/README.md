@@ -99,8 +99,13 @@ memory and exchange histories for those controls.
 
 ## Qualification
 
-This is measurement tooling. No numerical runs or reflection bounds are
-reported here. Numerical qualification includes verifying time-window
+Each run requires finite summaries and closed field and material ledgers.
+The strip needs a resolved spectrum and less return plus late fluence
+than the bare PEC return. Reference leakage must be below the bare return.
+For a corner the largest scattered peak across the three windows must stay
+below the bare PEC return peak. These relative controls do not set an
+absolute reflection bound. The `yee-layers` suite saves the CSVs before
+checking the controls. Wider qualification includes verifying time-window
 coverage and the bare PEC returns, repeating with different tapers and
 reference padding, and examining late-time and overlap behavior as
 resolution varies. The campaign covers normal incidence, selected 2D

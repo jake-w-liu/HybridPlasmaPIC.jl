@@ -33,6 +33,7 @@ own equations, centering and method-specific limits.
 
 | Path | Numerical or state invariant | Robustness and cost | Evidence and open work |
 | --- | --- | --- | --- |
+| Yee absorbers | Extended vacuum subtraction, bare PEC return and exact layer budgets | Frequency, resolution, depth, angle and overlap | [P06 packet campaign](../benchmark/yee_layer_characterization/README.md) requires smaller returns and records late signals |
 | Neutral Maxwellian draws | Both elastic and ionizing calls use the stored temperature and mass | Variance underflow, overflow and drift cancellation | At `7b829601` the Float64 pair `2^-1022, 2^1022` lost the speed `2^-1022` and the reverse pair overflowed. The fallback now takes a scaled square root. IEEE and compact MPFR cases are in the ionization suite. |
 | Open Hall pressure | Finite gas and wall capacities, warm entropy and cold singularity | Coupled ion kick, rejected refinement and checkpoint replay | [P33 finite baths](OPEN_HALL_EVOLVING_PRESSURE.md#finite-bath-reference) awaiting hosted results |
 | Implicit Yee | Discrete and continuous phases of a charged 2D/3D mode | Unequal widths, two subcycles, signed seam crossings and restart | [P18 mode campaign](IMPLICIT_YEE_EM.md#charged-transverse-mode) awaiting hosted results |

@@ -360,6 +360,29 @@ function write_table(path, rows)
     end
 end
 
+function check_measurement(case, result)
+    stats = result.summary
+    println((; case = case.name, stats...))
+    all(isfinite, stats) || error("Non-finite summary for $(case.name)")
+    all(row -> row.exact_budget_closed, result.budgets) ||
+        error("Field and material ledger mismatch for $(case.name)")
+    if case.geometry === :corner
+        # All three measurements are peaks of the same interior norm.
+        max(stats.pre_return_peak, stats.return_peak, stats.late_peak) < stats.pec_return_peak ||
+            error("Two-face layer did not reduce the bare PEC peak for $(case.name)")
+    else
+        power = [row.response_power for row in result.spectral if row.resolved]
+        !isempty(power) && all(isfinite, power) ||
+            error("Unresolved or non-finite spectrum for $(case.name)")
+        println((; case = case.name, resolved = length(power), response_power = extrema(power)))
+        stats.reference_return_leakage < stats.pec_return_fluence_ratio ||
+            error("Reference leakage masks the bare PEC signal for $(case.name)")
+        stats.return_fluence_ratio + stats.late_fluence_ratio < stats.pec_return_fluence_ratio ||
+            error("Layer did not reduce the bare PEC return for $(case.name)")
+    end
+    return nothing
+end
+
 function run_case(case, output)
     path = joinpath(output, case.name)
     ispath(path) && throw(ArgumentError("measurement directory already exists: $path"))
@@ -423,6 +446,7 @@ function run_case(case, output)
     write_table(joinpath(path, "budget.csv"), result.budgets)
     write_table(joinpath(path, "summary.csv"), [result.summary])
     result.spectral === nothing || write_table(joinpath(path, "spectrum.csv"), result.spectral)
+    check_measurement(case, result)
     return nothing
 end
 
