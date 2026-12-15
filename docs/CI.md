@@ -134,6 +134,10 @@ The suite artifact retains all measured pairs in `energy-resources.log`.
 and records the spatial and temporal errors, electrode work, material work
 and mesh work in `adaptive-dielectric-mode.log`.
 
+`flux-limited-conduction` checks [joint tensor transport](FACE_FLUX_LIMITED_ELECTRON_CONDUCTION.md#joint-tensor-reference).
+The artifact includes spatial and entropy orders and cold-front receipts in
+`limited-heat-reference.log`.
+
 `implicit-hybrid-pressure` checks [thermal damping](IMPLICIT_HYBRID.md#coupled-thermal-damping)
 and saves projected mode gains, observed orders, solve counts and oblique
 Nyquist errors in `implicit-heat-mode.log`.

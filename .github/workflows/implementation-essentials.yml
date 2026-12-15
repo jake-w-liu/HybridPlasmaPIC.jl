@@ -283,6 +283,14 @@ jobs:
         run: |
           julia --startup-file=no --threads=1 --project=. benchmark/adaptive_dielectric_mode.jl \
             2>&1 | tee adaptive-dielectric-mode.log
+      - name: Check tensor conduction, entropy and the joint cold-front cap
+        if: ${{ inputs.suite == 'flux-limited-conduction' }}
+        shell: bash
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+        run: |
+          julia --startup-file=no --threads=1 --project=. benchmark/limited_heat_reference.jl \
+            2>&1 | tee limited-heat-reference.log
       - name: Measure implicit thermal damping and coupled midpoint work
         if: ${{ inputs.suite == 'implicit-hybrid-pressure' }}
         shell: bash
@@ -472,6 +480,7 @@ jobs:
             mpi-pressure.log
             mpi-migration-allocations.log
             implicit-heat-mode.log
+            limited-heat-reference.log
             implicit-yee-em-mode.log
             adaptive-dielectric-mode.log
             open-hall-induction.log

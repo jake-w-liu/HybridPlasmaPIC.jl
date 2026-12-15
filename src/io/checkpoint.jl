@@ -1693,10 +1693,10 @@ uses policy 5 with its full-tensor cap and direction tags. Admission includes
 the incoming three-component B. Derived flux and source arrays are recomputed.
 `FieldAlignedSpitzerConductingElectrons` uses policy 6, which also stores the
 temperature-law tag and reference-temperature parameter.
-`FaceFluxLimitedConductingElectrons` uses policy 7 in 1D or 8 on 2D/3D
-Cartesian grids and restores its accepted
+`FaceFluxLimitedConductingElectrons` uses policy 7 in 1D or policy 8 on
+2D/3D Cartesian grids.
 `JointFaceFluxLimitedConductingElectrons` uses policy 9 for the donor-vector cap.
-half-map energy, entropy and cold-front history.
+Both restore the accepted half-map energy, entropy and cold-front history.
 Collection destinations require the same number of ordered populations and
 matching dimension/precision. Each population keeps its existing storage while
 saved charge, mass, provenance and phase space replace its values. Every

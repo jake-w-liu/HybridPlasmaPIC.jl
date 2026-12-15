@@ -155,7 +155,24 @@ The isolated conduction bound for a full subcycle is
 and drives `recommended_dt` with `nfloor`. Policy 9 stores the operator,
 limiter and the constant or capped-Spitzer choice.
 
-## Tests and limits
+## Joint tensor reference
 
-No file in `test/` exercises either face closure yet. Not supported: collisional
-composition, MPI, GPU and non-periodic boundaries.
+Run [the reference campaign](../benchmark/limited_heat_reference.jl) with
+`julia --startup-file=no --threads=1 --project=. benchmark/limited_heat_reference.jl`.
+At unit density and γ = 2, set θ = x + y, p = 1 + cos(θ)/8 and
+B = (1, ±1, sin θ). The spatial reference differentiates
+`[(1,1) K (1,1)ᵀ] dp/dθ` analytically and integrates the corresponding
+entropy production over a period. The 16², 32² and 64² grids must give
+orders 1.75–2.25 and final relative errors below 1% for both the source
+and entropy rate. The two orientations use constant and capped Spitzer
+coefficients, respectively, with a large finite flux cap.
+
+A full hybrid step also evolves a 2×2 checkerboard with pressures 1 and 0.
+At B = (1,0,0), the two axes initially demand heat in the ratio 4 to 3.
+The vector demand is five times the cap, so the squared fraction after
+limiting must equal 25/36. A two-temperature calculation checks the
+pressure, storage energy and finite entropy alongside cold-cell warming,
+rollback at the strict step bound and checkpoint continuation.
+
+These Float64 cases cover periodic serial transport. Collisional composition,
+MPI, GPU and nonperiodic boundaries remain outside the face closures.
