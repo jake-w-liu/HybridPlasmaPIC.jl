@@ -3526,6 +3526,14 @@ function _empic_balanced_current(Jraw, rho_n, rho_np1, g::FourierGrid, dt, meter
         currents[c][dc] = complex(sum(_exact_rational, Jraw[c]; init = zero(Rational{BigInt})))
     end
     @inbounds for I in CartesianIndices(density)
+        # The exact projector is homogeneous in the four input coefficients.
+        # Include the transverse components even in D<3 because non-DC null
+        # modes must clear all three currents.
+        iszero(density[I]) &&
+            iszero(currents[1][I]) &&
+            iszero(currents[2][I]) &&
+            iszero(currents[3][I]) &&
+            continue
         k = _spectral_wavevector(g, I)
         _empic_current_mode!(currents, k, density, divisor, I, dc)
     end

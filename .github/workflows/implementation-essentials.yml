@@ -230,12 +230,19 @@ jobs:
           ref: c4421325f3828a4d173ac05ba9c2d1816483f0d7
           path: .hpic-before-continuity
           persist-credentials: false
+      - name: Check out the fixed-point EMPIC baseline
+        if: ${{ inputs.suite == 'electromagnetic-continuity' }}
+        uses: actions/checkout@v7
+        with:
+          ref: 72b341d6575c802039bc73939cdf6c176ce19bb8
+          path: .hpic-before-zero-modes
+          persist-credentials: false
       - name: Compare EMPIC correction and continuity costs
         if: ${{ inputs.suite == 'electromagnetic-continuity' }}
         shell: bash
         run: |
           julia --startup-file=no --threads=1 --project=. benchmark/empic_continuity.jl \
-            "$PWD/.hpic-before-continuity" 2>&1 | tee empic-continuity.log
+            "$PWD/.hpic-before-continuity" "$PWD/.hpic-before-zero-modes" 2>&1 | tee empic-continuity.log
       - name: Check out the parent of the complete energy composition change
         if: ${{ inputs.suite == 'energy-resources' }}
         uses: actions/checkout@v7

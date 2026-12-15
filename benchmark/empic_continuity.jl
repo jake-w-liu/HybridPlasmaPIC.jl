@@ -1,15 +1,19 @@
-# PIC-005. Run with julia --threads=1 --project=. benchmark/empic_continuity.jl BASELINE
+# PIC-005. julia --threads=1 --project=. benchmark/empic_continuity.jl BASELINE WIDE
 # Compare ordinary complete calls against the parent of the range repair.
 # Measure exceptional calls separately against analytical Fourier solutions.
 using FFTW
 
 const BASELINE_SHA = "c4421325f3828a4d173ac05ba9c2d1816483f0d7"
-const BASELINE = realpath(only(ARGS))
+const WIDE_SHA = "72b341d6575c802039bc73939cdf6c176ce19bb8"
+length(ARGS) == 2 || error("Expected the original and fixed-point baseline checkout paths")
+const BASELINE = realpath(ARGS[1])
+const WIDE = realpath(ARGS[2])
 const CURRENT = realpath(joinpath(@__DIR__, ".."))
 const Q = Rational{BigInt}
-BASELINE != CURRENT || error("Expected separate checkouts")
+allunique((BASELINE, WIDE, CURRENT)) || error("Expected separate checkouts")
 readchomp(`git -C $BASELINE rev-parse HEAD`) == BASELINE_SHA || error("Wrong EMPIC baseline")
-for root in (BASELINE, CURRENT)
+readchomp(`git -C $WIDE rev-parse HEAD`) == WIDE_SHA || error("Wrong fixed-point baseline")
+for root in (BASELINE, WIDE, CURRENT)
     isempty(readchomp(`git -C $root status --porcelain -- src`)) || error("Dirty source in $root")
 end
 Threads.nthreads() == 1 || error("Use one Julia thread")
@@ -18,10 +22,14 @@ FFTW.set_num_threads(1)
 module Before
 include(joinpath(Main.BASELINE, "src", "HybridPlasmaPIC.jl"))
 end
+module FixedPoint
+include(joinpath(Main.WIDE, "src", "HybridPlasmaPIC.jl"))
+end
 module After
 include(joinpath(Main.CURRENT, "src", "HybridPlasmaPIC.jl"))
 end
 const OLD = Before.HybridPlasmaPIC
+const PRIOR = FixedPoint.HybridPlasmaPIC
 const NEW = After.HybridPlasmaPIC
 
 function observe(f::F, args::Vararg{Any,N}) where {F,N}
@@ -111,6 +119,17 @@ function exceptional(T, side, kind)
     end
     source = (copy(s.rho_n), copy(s.rho_np1), map(copy, s.Jraw))
     original = map(copy, s.J)
+    previous = PRIOR.EMPIC(g, 0; n0 = zero(T))
+    copyto!(previous.rho_n, s.rho_n)
+    copyto!(previous.rho_np1, s.rho_np1)
+    foreach(copyto!, previous.J, s.J)
+    foreach(copyto!, previous.Jraw, s.Jraw)
+    old_residual = PRIOR.charge_conservation_residual
+    old_correct = PRIOR._correct_current_continuity!
+    old_residual(previous, dt)
+    prior_value, prior_rcost, prior_rtime = observe(old_residual, previous, dt)
+    old_correct(previous, dt)
+    prior_output, prior_cost, prior_time = observe(old_correct, previous, dt)
     residual = NEW.charge_conservation_residual
     correct = NEW._correct_current_continuity!
     residual(s, dt)
@@ -122,6 +141,13 @@ function exceptional(T, side, kind)
     abs(Q(observed) - expected) <= tolerance(expected) || error("Incorrect divergence residual")
     correct(s, dt)
     output, cost, seconds = observe(correct, s, dt)
+    println((; T, side, kind, prior_rcost, prior_rtime, prior_cost, prior_time))
+    isequal(observed, prior_value) && isequal(output, prior_output) ||
+        error("Fixed-point output changed")
+    for (before, after) in ((prior_rcost, rcost), (prior_cost, cost))
+        after.bytes < before.bytes && after.allocations < before.allocations ||
+            error("Expected fewer allocated bytes and objects: $before vs $after")
+    end
     source == (s.rho_n, s.rho_np1, s.Jraw) || error("Physical input changed")
     transverse = (Q(nextfloat(u)) - Q(u)) / 3
     longitudinal = scale / (3k)
@@ -134,7 +160,8 @@ function exceptional(T, side, kind)
     flush(stdout)
 end
 
-println((; julia = VERSION, head = readchomp(`git -C $CURRENT rev-parse HEAD`), BASELINE_SHA))
+head = readchomp(`git -C $CURRENT rev-parse HEAD`)
+println((; julia = VERSION, head, BASELINE_SHA, WIDE_SHA))
 for T in (Float32, Float64)
     ordinary(T, 1, true)
     for D = 1:3

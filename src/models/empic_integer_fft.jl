@@ -83,6 +83,10 @@ function _em_integer_fft!(x, roots, bits)
         stride = n ÷ step
         for offset = 0:(half-1), i = (1+offset):step:n
             a, b = x[i], x[i+half]
+            if iszero(b)
+                x[i+half] = a
+                continue
+            end
             t = iszero(offset) ? b : _em_shift(b * roots[1+stride*offset], bits)
             x[i], x[i+half] = a + t, a - t
         end
@@ -160,9 +164,13 @@ function _em_integer_axes!(data, bits)
         block = stride * n
         for start = 0:block:(length(data)-1), offset = 1:stride
             base = start + offset
+            active = false
             for j = 0:(n-1)
-                line[j+1] = data[base+j*stride]
+                value = data[base+j*stride]
+                line[j+1] = value
+                active |= !iszero(value)
             end
+            active || continue
             _em_integer_line!(line, plan, bits, n)
             for j = 0:(n-1)
                 data[base+j*stride] = line[j+1]
@@ -191,16 +199,23 @@ function _em_wide_transform(values, ::Type{T}, gain::Int, inverse::Bool, meter =
     bits = max(2 * precision(T), high + places) + guard
     # Scale every mode separately, including rational projection factors.
     # This keeps the lattice independent of the product of odd denominators.
+    # Structural zeros are frequent on symmetry planes. None of the
+    # butterflies mutates a BigInt operand, so zero limbs can be shared.
+    origin = zero(_EMInteger)
     data = map(values) do value
         a, b = reim(value)
-        x = div(numerator(a) << places, denominator(a), RoundNearest)
+        x = iszero(a) ? real(origin) : div(numerator(a) << places, denominator(a), RoundNearest)
+        iszero(b) && return complex(x, imag(origin))
         y = div(numerator(b) << places, denominator(b), RoundNearest)
-        complex(x, inverse ? -y : y)
+        return complex(x, inverse ? -y : y)
     end
     _em_integer_axes!(data, bits)
     divisor = BigInt(inverse ? length(values) : 1) << places
+    null = zero(Rational{BigInt})
     return map(data) do z
-        complex(real(z) // divisor, (inverse ? -imag(z) : imag(z)) // divisor)
+        x = iszero(real(z)) ? null : real(z) // divisor
+        y = iszero(imag(z)) ? null : (inverse ? -imag(z) : imag(z)) // divisor
+        return complex(x, y)
     end
 end
 
@@ -249,8 +264,9 @@ function _em_wide_continuity(g::FourierGrid{D,T}, delta, J, dt, meter) where {D,
         _em_center_null_modes!(field, periods)
         spectrum = _em_wide_transform(field, T, gain, false, meter)
         for I in CartesianIndices(modes)
-            k = _exact_rational(g.kvec[d][I[d]])
-            modes[I] += im * exact_dt * k * spectrum[I]
+            k = g.kvec[d][I[d]]
+            (iszero(k) || iszero(spectrum[I])) && continue
+            modes[I] += im * exact_dt * _exact_rational(k) * spectrum[I]
         end
     end
     increment = _em_wide_transform(modes, T, extra, true, meter)

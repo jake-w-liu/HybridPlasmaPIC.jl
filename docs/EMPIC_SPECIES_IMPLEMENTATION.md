@@ -348,6 +348,14 @@ both precisions. It checks the current projection and divergence against
 analytical amplitudes and records time and allocation per operation.
 `peak_rss` is the process high-water mark through that row.
 
+On [Julia 1.13.5 at `72b341d6`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49439618504/job/152185389390),
+all 48 ordinary samples matched and all 18 exceptional cases passed.
+The largest measured allocations were 636,198,208 bytes for the residual
+and 1,526,770,472 for correction, both for the Float64 density case on
+12³ cells. The next comparison skips empty transform lines, zero factors
+and modes with no sources. Each exceptional case must retain the exact
+stored outputs of `72b341d6` with fewer allocated bytes and objects.
+
 ## Tests
 
 - `test/test_empic_species.jl`: store admission, fixed rows, summed current,
