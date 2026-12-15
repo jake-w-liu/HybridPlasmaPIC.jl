@@ -394,7 +394,9 @@ fields, call `init!(state, species)` with physical velocities, then
 Initialization projects longitudinal Gauss, keeps imposed Fourier null
 fields and assigns upward-tie owners. Population counts, charge, mass,
 weights, IDs and tags are fixed after initialization; reinitialize to change
-them.
+them. The inner planar collection supplies storage without a separate
+leapfrog schedule. Its field and particle histories belong to the NGP
+controller. Use the outer stepper for stepping, diagnostics and persistence.
 
 Each positive step builds the whole macro privately and publishes positions,
 velocities, Ex/Ey/Bz, the last smooth Jx/Jy, charge, owners and clocks
@@ -478,14 +480,15 @@ schema 4, which replays the sampled decisions on restore.
 
 Tests: `test/test_empic_coupled_error_control.jl` and
 `test/test_empic_coupled_effectivity.jl` (with the replay fixture
-`test/empic_controller_replay_fixture.jl`), run in the `coupled-empic` group
-of `.github/workflows/implementation-essentials.yml`. No test in `test/`
-exercises the planar NGP API (`empic1d_charge_jump`, `empic1d_ngp_localize`,
-`empic1d_ngp_trial`, `empic1d_ngp_macro`, `PlanarNGPEMPICStepper`).
+`test/empic_controller_replay_fixture.jl`) run in the `coupled-empic` group
+of `.github/workflows/implementation-essentials.yml`. The controller suite
+checks planar NGP initialization, ties at the first and last cuts and
+zero-duration diagnostics. `test/test_empic_controller_replay.jl` checks
+fresh-process smooth continuation on one Float64 configuration.
 
-Not provided: an error guarantee or measured order; executed true-error and
-effectivity studies across support cuts; asynchronous per-species force
-updates; radiation or relativistic planar NGP; measured CPU-time and memory
-acceptance; and portability of native FFT replay across planning or backend
-environments. Qualification status is tracked in
+The [uniform oscillation study](#observe-temporal-true-error-and-effectivity)
+measures temporal order in its stated regime. Error bounds and effectivity
+across support cuts, asynchronous per-species force updates, radiation or
+relativistic planar NGP, resource acceptance and native FFT replay across
+planning or backend environments remain open. See
 [OPENCODE_PACKAGE_STATUS.md](OPENCODE_PACKAGE_STATUS.md).

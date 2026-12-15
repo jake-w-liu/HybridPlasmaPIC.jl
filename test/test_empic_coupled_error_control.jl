@@ -499,6 +499,22 @@ end
     end
 end
 
+@testset "Planar NGP owns full-time ties without leapfrog history" begin
+    g = FourierGrid((4,), (1.0,))
+    species = [ParticleSet{1,Float64}(2; q) for q in (-1, 1)]
+    for ps in species
+        ps.x[1] .= (1 / 8, 7 / 8)
+    end
+    proposal = merge(control(Float64), (domain = :ngp_planar_one_sided_v1,))
+    st = PlanarNGPEMPICStepper(g, species; error_control = proposal, mobile = [true, false])
+    @test init!(st) === st
+    @test step!(st, 0.0) === st
+    report = electromagnetic_diagnostics(st)
+    @test report.owners == [[2, 1], [2, 1]]
+    @test report.velocity_time_offsets == [0.0, 0.0]
+    @test !haskey(report, :species_stride) && !haskey(report, :last_species_dt)
+end
+
 @testset "Integer spectral policy binds transform work and restart" begin
     T = Float64
     base = control(T)

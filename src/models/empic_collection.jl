@@ -923,9 +923,16 @@ failures publish no particles, physical fields or clock. Scratch may change.
 Calls require independent states, species and grids for concurrency. The
 integer-count constructor and its separate electron/ion payload are unchanged.
 """
-function EMPIC1D(
+EMPIC1D(g::FourierGrid{1}, species::AbstractVector; kwargs...) =
+    _empic1d_collection(g, species, true; kwargs...)
+
+# The public leapfrog collection owns a default dividing schedule. The
+# one-sided NGP controller borrows the same planar storage, but its own
+# full-time calendar must be the only owner of the particle phase.
+function _empic1d_collection(
     g::FourierGrid{1,T},
-    species::AbstractVector;
+    species::AbstractVector,
+    default_strides::Bool;
     mobile::AbstractVector{Bool} = trues(length(species)),
     species_stride = nothing,
     species_dt = nothing,
@@ -970,7 +977,7 @@ function EMPIC1D(
         _new_empic1d_state(g, 0, background, cT, shape, relativistic, false, one(T), ns, nothing)
     P = eltype(species)
     rows =
-        species_dt === nothing && species_stride === nothing ?
+        default_strides && species_dt === nothing && species_stride === nothing ?
         [active ? 1 : 0 for active in mobile] : species_stride
     schedule = _empic_collection_schedule(
         mobile,

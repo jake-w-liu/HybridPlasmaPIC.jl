@@ -129,9 +129,10 @@ function PlanarNGPEMPICStepper(
     relative = _from_exact(T, _empic1d_ngp_tolerance("NGP impulse rtol", jump_rtol, T))
     relative < one(T) || throw(ArgumentError("NGP impulse rtol must be below one"))
     populations = Vector{_ElectrostaticHostParticle{1,T}}(species)
-    inner = EMPIC1D(
+    inner = _empic1d_collection(
         g,
-        populations;
+        populations,
+        false;
         mobile,
         background_charge,
         neutrality,

@@ -110,6 +110,16 @@ serializing unused physics. Positive steps still compare the entire model
 and shape. Both paths use the same collective sequence, so mixed zero and
 positive requests still reject.
 
+### Persistent planar NGP
+
+**VERIFIED by constructor dispatch.** The [NGP constructor](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/b18a9648d2ce599e3d828697cea8f8dc7578be59/src/models/empic_ngp_persistent.jl#L131-L142)
+used the [public collection's default strides](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/b18a9648d2ce599e3d828697cea8f8dc7578be59/src/models/empic_collection.jl#L972-L988).
+Its own [binding check](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/b18a9648d2ce599e3d828697cea8f8dc7578be59/src/models/empic_ngp_persistent.jl#L202-L217)
+requires an absent leapfrog schedule. Private planar construction now leaves
+the full-time controller in sole control. Ordinary EMPIC1D retains its
+default strides. Regression coverage includes fixed and mobile markers
+at ties, including the periodic seam.
+
 ### Dividing EMPIC schedule
 
 **VERIFIED by arithmetic.** The [species planner](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/c8afe1b111ee906b649f425a56d5cea9ade5dc1e/src/models/empic_schedule_planning.jl#L129-L148)
