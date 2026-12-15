@@ -159,6 +159,12 @@ Regression cases vary one argument at a time before creating a valid grid.
 
 ### Migration at rank faces
 
+**VERIFIED by control flow.** [The append fast path](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/86bc1d0020636adf915f5b6af3380954c685178d/src/particles/migration.jl#L62-L69)
+read only the weight count before accepting empty input. Clearing just
+the weights of a one-marker source left a populated ID and position but
+silently skipped the source. Append now checks every source axis first.
+Valid empty views still need no destination growth.
+
 **VERIFIED by arithmetic.** The [previous bounds and owner calculations](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/bb44e91d291a55e84364d73a6684629e634b0548/src/parallel/domain_decomposition.jl#L94-L129)
 multiplied a box length or particle position by the rank count before
 division. At two ranks and `L = floatmax(T)`, the last upper bound used

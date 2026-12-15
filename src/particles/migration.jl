@@ -62,8 +62,8 @@ errors are rejected before either population changes.
 function append_particles!(dest::ParticleSet{D,T}, src::ParticleSet{D,T}) where {D,T}
     dest.q == src.q || throw(ArgumentError("cannot append particles with different charge"))
     dest.m == src.m || throw(ArgumentError("cannot append particles with different mass"))
-    nparticles(src) == 0 && return dest
     count = _check_particle_storage_axes(src)
+    count == 0 && return dest
     _validate_particle_growth(dest, count, "append_particles!: destination")
     dest === src ||
         !_particle_sets_mightalias(dest, src, _particle_backing_mightalias) ||

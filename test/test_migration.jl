@@ -158,6 +158,10 @@ end
     dest = _ps1([0.1], [1]; q = 1.0, m = 1.0)
     @test_throws ArgumentError append_particles!(dest, _ps1([0.2], [2]; q = 2.0, m = 1.0))
     @test_throws ArgumentError append_particles!(dest, _ps1([0.3], [3]; q = 1.0, m = 2.0))
+    malformed = _ps1([0.2], [2]; q = dest.q, m = dest.m)
+    empty!(malformed.weight)
+    @test_throws ArgumentError append_particles!(dest, malformed)
+    @test dest.id == UInt64[1] && malformed.id == UInt64[2]
 end
 
 @testset "slab field halo exchange" begin
