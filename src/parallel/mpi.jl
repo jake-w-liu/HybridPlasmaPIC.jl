@@ -668,7 +668,8 @@ end
 
 function _mpi_diagnostic_leaf(buffer::MPI.RBuffer, op)
     T = eltype(buffer)
-    T <: Complex && op !== (+) &&
+    T <: Complex &&
+        op !== (+) &&
         throw(ArgumentError("MPI diagnostic min and max require ordered values"))
     return _MPIDiagnosticLeaf(buffer, MPI.Op(op, T))
 end
