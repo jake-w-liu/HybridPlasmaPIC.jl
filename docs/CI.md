@@ -122,6 +122,10 @@ on 64-bit Linux. Select `energy_matrix` to run one set of profiles after the
 controls. The 120-minute limit includes compilation, tests and controls.
 The suite artifact retains all measured pairs in `energy-resources.log`.
 
+`toroidal-annulus` runs the [geometry and face-work campaign](TOROIDAL_ANNULUS_HYBRID.md#manufactured-annulus-geometry-and-face-work)
+after the annulus and fusion regressions. The artifact includes the volume,
+flux and radial induction errors in `annulus-geometry.log`.
+
 `open-hall-hybrid` runs the [manufactured induction sweep](OPEN_HALL_HYBRID.md#manufactured-hall-induction)
 after the open-boundary and limited-heat tests. The artifact includes the raw
 and projected errors, divergence and face power in `open-hall-induction.log`.

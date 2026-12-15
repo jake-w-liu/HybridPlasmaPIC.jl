@@ -229,6 +229,14 @@ jobs:
         run: |
           julia --project=. tools/ci_mpi_smoke.jl core 2>&1 | tee mpi-core.log
           julia --project=. tools/ci_mpi_smoke.jl pressure 2>&1 | tee mpi-pressure.log
+      - name: Measure toroidal annulus geometry, face work and induction order
+        if: ${{ inputs.suite == 'toroidal-annulus' }}
+        shell: bash
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+        run: |
+          julia --startup-file=no --threads=1 --project=. benchmark/annulus_geometry.jl \
+            2>&1 | tee annulus-geometry.log
       - name: Compare raw and projected open Hall rates with manufactured induction
         if: ${{ inputs.suite == 'open-hall-hybrid' }}
         shell: bash
@@ -350,6 +358,7 @@ jobs:
             mpi-core.log
             mpi-pressure.log
             open-hall-induction.log
+            annulus-geometry.log
             collision-peak-memory.log
             collision-comparison.log
             energy-resources.log

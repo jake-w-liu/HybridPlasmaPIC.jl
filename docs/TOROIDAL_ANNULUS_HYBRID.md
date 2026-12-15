@@ -681,6 +681,39 @@ temperature, and recent and cumulative work to the plasma. Its combined
 accounting includes the bath energy and removes reciprocal bath work from
 the cumulative external controller work.
 
+## Manufactured annulus geometry and face work
+
+Run the [operator campaign](../benchmark/annulus_geometry.jl) with
+`julia --startup-file=no --threads=1 --project=. benchmark/annulus_geometry.jl`.
+It covers circular, elongated, displaced and both signs of triangular shaping
+in `Float32` and `Float64`. Complex-step differentiation of the Cartesian
+embedding supplies a reference frame, inverse transpose, signed determinant
+and radial area vector. A separate check compares the public maps at an
+interior point.
+
+Write `V(r) = 2π² κ r² (R0 + (a + δ/4)r)` for the enclosed volume and
+`Zc(r) = Z0 + b r` for its mean height. The radial trapezoid integrates
+`V′(r)` with signed excess `π² κ (a + δ/4) (r_outer − r_inner) Δr²`.
+The campaign checks this bias and integrates two independent nonzero face
+fluxes, reversing the sign on the inner boundary.
+
+| Cartesian data | Divergence of flux | Positive radial surface integral |
+| --- | --- | --- |
+| `p = 1+z`, `u = (x,y,z)` | `div(p u) = 3+4z` | `(3+4Zc)V` |
+| `E = (0,x(1+z),1)`, `B = (−y,x,1)` | `div(E×B) = z−1+xy` | `(Zc−1)V` |
+
+The weighted sum of `p div u + u·grad p` must equal the outward pressure
+flux. The weighted sum of `B·∂t B + E·curl B` must cancel the outward
+Poynting flux. The magnetic check also compares each volume term with
+the logical work budget and accounts for the reversed orientation.
+
+On 4, 8 and 16 radial cells with 13 by 5 periodic nodes, the Cartesian
+induction rate `−curl E = (x,0,−1−z)` must converge at order two at the
+radial midpoint and order one at the faces, each within 0.25. The campaign
+also checks a uniform Cartesian field for zero curl. These measurements
+precede electrical contact enforcement. The manufactured tangential electric
+field exercises power through both surfaces. Coupled steps clamp that trace.
+
 ## Tests and open scope
 
 [`test/test_toroidal_annulus_hybrid.jl`](../test/test_toroidal_annulus_hybrid.jl)
@@ -692,14 +725,15 @@ is rejected without changing public state.
 [`test/test_toroidal_annulus_canonical_load.jl`](../test/test_toroidal_annulus_canonical_load.jl)
 covers the canonical loader and the imported seed sampler. The contact queries,
 material wall policies, G-EQDSK reader and rotating loader need dedicated
-qualification. Shifted geometry needs metric, wall, imported-height and
-restart checks across both precisions. The finite pressure bath needs coupled
+qualification. Shifted geometry needs wall, imported-height and restart
+checks across both precisions. The finite pressure bath needs coupled
 relaxation, depletion rollback and raw/archive replay checks. Status is tracked in
 [package status](OPENCODE_PACKAGE_STATUS.md).
 
-Triangular geometry still needs independent metric and volume references,
-analytic contact and tangency cases, projection across both surfaces, and
-material/RF restart checks in both precisions.
+The [manufactured campaign](#manufactured-annulus-geometry-and-face-work)
+provides metric and volume references for shifted and triangular geometry.
+Analytic contact and tangency cases, projection across both surfaces and
+material/RF restart checks remain open in both precisions.
 
 Source files: [mesh and metric](../src/meshes/toroidal_annulus_mesh.jl),
 [loaders and magnetic seed](../src/initial_conditions/toroidal_annulus_hybrid.jl),
