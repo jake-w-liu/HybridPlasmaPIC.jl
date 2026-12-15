@@ -67,6 +67,15 @@ uses the same conversion. CIC and TSC keep their own weights and tie rules.
 
 Tests: `test/test_ngp_boundaries.jl`, `test/test_ngp_metal_boundaries.jl`.
 
+## Collision storage
+
+BGK, Coulomb, elastic neutral and ionization calls check particle axes before
+reading velocities or positions. Active velocity updates require independent
+writable components. Scratch views can use disjoint slices of one array.
+Repeated destinations and views that can overwrite their own indices are
+invalid. Ionization checks both species before drawing and validates their
+growth separately once it knows the birth count. See `test/test_collisions.jl`.
+
 ## Append and source growth
 
 `append_particles!(dest, src)` in `src/particles/migration.jl` requires

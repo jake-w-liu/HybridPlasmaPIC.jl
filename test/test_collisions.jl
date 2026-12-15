@@ -1209,6 +1209,48 @@ end
     @test rand(rng) == rand(untouched_rng)
 end
 
+@testset "Collision storage rejects stale axes and overlapping writes" begin
+    calls = (
+        (ps, rng) -> collide_bgk!(ps, 1.0, 1.0; rng),
+        (ps, rng) -> collide_coulomb!(ps, 1.0, 1.0; rng),
+        (ps, rng) -> collide_neutral_mcc!(ps, 1.0; nσ = 1.0, T_n = 0.0, rng),
+    )
+    for call in calls, fault in (:short, :velocity, :weight)
+        ps = ParticleSet{1,Float64}(2)
+        ps.x[1] .= 0.25
+        ps.v[1] .= (-1.0, 1.0)
+        if fault == :short
+            pop!(ps.v[3])
+        elseif fault == :velocity
+            ps.v = (ps.v[1], ps.v[1], ps.v[3])
+        else
+            ps.v = (ps.v[1], ps.v[2], ps.weight)
+        end
+        before = map(copy, ps.v)
+        rng = Xoshiro(11)
+        @test_throws ArgumentError call(ps, rng)
+        @test ps.v == before && ps.weight == ones(2)
+        @test rand(rng) == rand(Xoshiro(11))
+    end
+
+    e = ParticleSet{1,Float64}(2; q = -1.0)
+    e.x[1] .= 0.5
+    e.v[1] .= (1.0, 2.0)
+    i = ParticleSet{1,Float64}(0)
+    before = map(copy, e.v)
+    idx = view(zeros(Int, 2), [1, 1])
+    @test_throws ArgumentError collide_coulomb!(e, 1.0, 1.0; index_work = idx)
+    scratch = zeros(6)
+    work = ntuple(c -> view(scratch, (2c-1):2c), 3)
+    kw = (nσ = 1.0, T_n = 0.0, u_n = (1.0, 0.0, 0.0), work = work, rng = Fixed08RNG())
+    @test collide_neutral_mcc!(e, 1.0; kw...) === e
+    @test e.v == before
+    pop!(e.x[1])
+    rng = Xoshiro(12)
+    @test_throws ArgumentError ionize_mcc!(e, i, 1.0; nσ_iz = 1.0, E_iz = 0.0, rng)
+    @test e.v == before && isempty(i.id) && rand(rng) == rand(Xoshiro(12))
+end
+
 # ---- warmed allocation guards -------------------------------------------------
 
 function _coulomb_resource_fixture(::Type{T}, N) where {T}

@@ -189,25 +189,30 @@ function _require_particle_ordinary_stores(ps::ParticleSet, context::AbstractStr
     return nothing
 end
 
-function _particle_components_mightalias(ps::ParticleSet, alias_test = _particle_arrays_mightalias)
-    for (d, x) in enumerate(ps.x)
-        for k = 1:(d-1)
-            alias_test(x, ps.x[k]) && return true
-        end
-        for v in ps.v
+function _particle_velocities_mightalias(ps::ParticleSet, alias_test = _particle_arrays_mightalias)
+    for (c, v) in enumerate(ps.v)
+        for x in ps.x
             alias_test(x, v) && return true
         end
-        alias_test(x, ps.weight) && return true
-        alias_test(x, ps.id) && return true
-        alias_test(x, ps.tag) && return true
-    end
-    for (c, v) in enumerate(ps.v)
         for k = 1:(c-1)
             alias_test(v, ps.v[k]) && return true
         end
         alias_test(v, ps.weight) && return true
         alias_test(v, ps.id) && return true
         alias_test(v, ps.tag) && return true
+    end
+    return false
+end
+
+function _particle_components_mightalias(ps::ParticleSet, alias_test = _particle_arrays_mightalias)
+    _particle_velocities_mightalias(ps, alias_test) && return true
+    for (d, x) in enumerate(ps.x)
+        for k = 1:(d-1)
+            alias_test(x, ps.x[k]) && return true
+        end
+        alias_test(x, ps.weight) && return true
+        alias_test(x, ps.id) && return true
+        alias_test(x, ps.tag) && return true
     end
     alias_test(ps.weight, ps.id) && return true
     alias_test(ps.weight, ps.tag) && return true

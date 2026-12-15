@@ -46,11 +46,13 @@ function _validate_local_coulomb_species(species, ::Val{D}, ::Type{T}) where {D,
             ArgumentError("collide_coulomb!: species $a must match grid dimension and precision"),
         )
         _check_particle_storage_axes(ps)
+        _require_particle_ordinary_stores(ps, "collide_coulomb!")
         for array in ps.x
             _require_coulomb_cpu_array(array)
         end
         for array in ps.v
             _require_coulomb_cpu_array(array)
+            _require_collision_buffer(array, "collide_coulomb!")
         end
         _require_coulomb_cpu_array(ps.weight)
         _require_coulomb_cpu_array(ps.id)

@@ -143,8 +143,8 @@ function collide_bgk!(
 ) where {D,T}
     νT = _require_finite_nonnegative_real("collision frequency ν", ν, T)
     dtT = _validated_nonnegative_dt(T, dt; name = "collide_bgk!")
+    N = _check_particle_storage_axes(ps)
     _require_finite_particle_velocities(ps, "collide_bgk!")
-    N = nparticles(ps)
     vx, vy, vz = ps.v
     w = ps.weight
 
@@ -159,6 +159,7 @@ function collide_bgk!(
     end
     # Need at least two particles to have a fluctuation to relax/correct.
     (N < 2 || iszero(νT) || iszero(dtT) || iszero(wmax)) && return ps
+    _require_collision_outputs(ps, "collide_bgk!")
     _require_nonaliasing_collision_scratch(selection_work, "selection_work", work, "collide_bgk!")
 
     # --- whole-set weighted mean velocity u and scalar temperature T ----------
@@ -494,6 +495,7 @@ function _collision_permutation(rng, ps::ParticleSet, index_work, context::Abstr
     )
     _mightalias_particle_storage(index_work, ps) &&
         throw(ArgumentError("$context: index_work must not alias particle storage"))
+    _require_collision_buffer(index_work, context)
     @inbounds for p = 1:N
         index_work[p] = p
     end
@@ -628,8 +630,8 @@ function collide_coulomb!(
     gc = _require_finite_nonnegative_real("collision coefficient gcoeff", gcoeff, T)
     dtT = _require_finite_nonnegative_real("dt", dt, T)
     uf = _require_finite_positive_real("u_floor", u_floor, T)
+    N = _check_particle_storage_axes(ps)
     _require_finite_particle_velocities(ps, "collide_coulomb!")
-    N = nparticles(ps)
     w = ps.weight
     weight_scale = zero(T)
     @inbounds for p = 1:N
@@ -640,6 +642,7 @@ function collide_coulomb!(
         weight_scale = max(weight_scale, wp)
     end
     (N < 2 || iszero(gc) || iszero(dtT) || iszero(weight_scale)) && return ps
+    _require_collision_outputs(ps, "collide_coulomb!")
     _require_nonaliasing_collision_scratch(index_work, "index_work", work, "collide_coulomb!")
     gcdt = gc * dtT
 
@@ -746,6 +749,37 @@ function _require_finite_particle_velocities(ps::ParticleSet, context::AbstractS
     return nothing
 end
 
+function _require_collision_buffer(a::AbstractArray, context)
+    (a isa AbstractRange || _particle_requires_special_stores(a)) &&
+        throw(ArgumentError("$context: collision buffers must support ordinary writes"))
+    return nothing
+end
+
+function _require_collision_buffer(a::SubArray, context)
+    _require_collision_buffer(parent(a), context)
+    # A gather can repeat destinations or overwrite its own future indices.
+    for idx in parentindices(a)
+        idx isa AbstractArray || continue
+        if !allunique(idx) || Base.mightalias(idx, parent(a))
+            throw(ArgumentError("$context: collision buffer indices must be distinct and stable"))
+        end
+    end
+    return nothing
+end
+
+_require_collision_buffer(a::Union{Base.ReshapedArray,Base.ReinterpretArray}, context) =
+    _require_collision_buffer(parent(a), context)
+
+function _require_collision_outputs(ps, context)
+    _require_particle_ordinary_stores(ps, context)
+    for v in ps.v
+        _require_collision_buffer(v, context)
+    end
+    _particle_velocities_mightalias(ps) &&
+        throw(ArgumentError("$context: particle velocities must not overlap other components"))
+    return nothing
+end
+
 function _require_nonaliasing_collision_scratch(candidate, candidate_name, work, context)
     (candidate === nothing || work === nothing) && return nothing
     (work isa Tuple && length(work) == 3) || return nothing
@@ -770,6 +804,7 @@ function _collision_selection_work(ps::ParticleSet, selection_work, context::Abs
     )
     _mightalias_particle_storage(selection_work, ps) &&
         throw(ArgumentError("$context: selection_work must not alias particle storage"))
+    _require_collision_buffer(selection_work, context)
     fill!(selection_work, false)
     return selection_work
 end
@@ -790,6 +825,7 @@ function _collision_velocity_work(ps::ParticleSet{D,T}, work, context::AbstractS
         )
     end
     for c = 1:3
+        _require_collision_buffer(work[c], context)
         _mightalias_particle_storage(work[c], ps) &&
             throw(ArgumentError("$context: work must not alias particle storage"))
         for d = (c+1):3
@@ -846,8 +882,10 @@ function collide_neutral_mcc!(
     unx = _require_finite_real("u_n[1]", u_n[1], T)
     uny = _require_finite_real("u_n[2]", u_n[2], T)
     unz = _require_finite_real("u_n[3]", u_n[3], T)
+    N = _check_particle_storage_axes(ps)
     _require_finite_particle_velocities(ps, "collide_neutral_mcc!")
-    (nparticles(ps) == 0 || iszero(nσT) || iszero(dtT)) && return ps
+    (N == 0 || iszero(nσT) || iszero(dtT)) && return ps
+    _require_collision_outputs(ps, "collide_neutral_mcc!")
     vthn = sqrt(TnT / mnT)                          # neutral thermal speed √(T_n/m_n)
     isfinite(vthn) ||
         throw(ArgumentError("collide_neutral_mcc!: neutral thermal speed must be finite"))
@@ -1452,8 +1490,9 @@ function _ionize_mcc_batch!(
     unx = _require_finite_real("u_n[1]", u_n[1], T)
     uny = _require_finite_real("u_n[2]", u_n[2], T)
     unz = _require_finite_real("u_n[3]", u_n[3], T)
+    Ne = _check_particle_storage_axes(electrons)
+    _check_particle_storage_axes(ions)
     _require_finite_particle_velocities(electrons, "ionize_mcc!")
-    Ne = nparticles(electrons)
     (Ne == 0 || !_ionization_has_targets(frame, nσT) || iszero(dtT)) && return 0
 
     vthn = sqrt(TnT / mnT)
