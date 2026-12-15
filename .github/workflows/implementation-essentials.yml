@@ -215,6 +215,12 @@ jobs:
                 include(joinpath("test", file))
               end
             end' 2>&1 | tee implementation-essentials.log
+      - name: Compare coupled branches with an analytical plasma oscillation
+        if: ${{ inputs.suite == 'coupled-empic' }}
+        shell: bash
+        run: |
+          julia --startup-file=no --threads=1 --project=. benchmark/empic_effectivity.jl \
+            2>&1 | tee empic-effectivity.log
       - name: Check out the parent of the EMPIC range change
         if: ${{ inputs.suite == 'electromagnetic-continuity' }}
         uses: actions/checkout@v7
@@ -301,6 +307,7 @@ jobs:
             collision-comparison.log
             energy-resources.log
             empic-continuity.log
+            empic-effectivity.log
           if-no-files-found: warn
       - name: Check out ionization before the cooling receipt optimization
         if: ${{ inputs.suite == 'ionization-resources' }}

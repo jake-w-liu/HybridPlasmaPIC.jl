@@ -100,7 +100,9 @@ testset collects failures so later files still run, while the job still fails.
 Some suites also run a benchmark or a historical-checkpoint check and upload
 its log. `electromagnetic-species` includes the long legacy EMPIC wave files
 and can reach the time limit; use `electromagnetic-continuity` for a focused
-continuity check. The `format-candidate` choice runs JuliaFormatter 1 on the latest
+continuity check and the [complete-call comparison](../benchmark/empic_continuity.jl).
+`coupled-empic` also runs the [two-population effectivity campaign](../benchmark/empic_effectivity.jl).
+The `format-candidate` choice runs JuliaFormatter 1 on the latest
 stable Julia 1.x and uploads the exact patch as `formatter-candidate-<sha>`; apply that
 patch rather than formatting locally.
 

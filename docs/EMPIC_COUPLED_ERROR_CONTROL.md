@@ -135,8 +135,8 @@ velocity components and every represented E/B component. Velocity and field
 scales are `atol+rtol*max(abs(start),abs(low),abs(high))`; the position scale
 is `atol_x+rtol_x*L_d`, applied to the lifted high-minus-low displacement.
 Population-specific particle scales enter the same maximum and are reused
-when measuring effectivity against the detached reference. There is no
-Richardson divisor or assumed order.
+when measuring effectivity against the detached reference. The controller
+uses the raw embedded difference to decide whether to accept a trial.
 
 CIC and PCS use integer cell cuts. TSC uses half-integer cuts. All three
 admit seam crossings. All
@@ -247,6 +247,15 @@ shape, Fourier symbol, rounding), not the PDE error, and it is not an error
 guarantee. An endpoint Coulomb update is excluded. Reference trials count
 against the historical work caps (level `l` adds `2^l` trials). A rejected
 substep, ambiguous torus separation or exhausted cap throws `ArgumentError`.
+
+The [effectivity campaign](../benchmark/empic_effectivity.jl) compares
+these estimates with a planar plasma oscillation. A complete lattice of
+each species produces uniform transverse current. With unit masses and
+`vᵧ,s = qₛ u`, the system satisfies `u′ = Eᵧ` and `Eᵧ′ = −(3/4)u`.
+The campaign alternates which population has the tighter velocity
+tolerance. For CIC, TSC and PCS, it checks both branch errors, the reference
+contraction and the observed order of the final field and velocities at
+one common time. This uniform mode measures temporal accuracy only.
 
 ## D1 longitudinal charge-jump operator
 
