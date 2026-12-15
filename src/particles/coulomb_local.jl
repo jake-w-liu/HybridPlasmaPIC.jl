@@ -464,6 +464,11 @@ end
     return _coulomb_above_pi(numerator / denominator)
 end
 
+# All pairs in a cell with the same reuse count share the native coefficient.
+# Retain the separate rate for scaled variance and exact boundary decisions.
+@inline _coulomb_pair_coefficient(rate::_CoulombLocalPairRate) =
+    ldexp(_coulomb_local_scaled_coefficient(rate)...)
+
 @inline function _coulomb_local_pair!(
     wa::_CoulombCellWork{T},
     wb::_CoulombCellWork{T},
@@ -472,7 +477,7 @@ end
     i::Int,
     j::Int,
     rate::_CoulombLocalPairRate,
-    coefficient::Tuple{T,Int},
+    coefficient::T,
     uf::T,
     fa::T,
     fb::T,
@@ -489,13 +494,12 @@ end
         iszero(speed) && return nothing
         wi, wj = pa.weight[i], pb.weight[j]
         maximum_weight = max(wi, wj)
-        fraction, power = coefficient
         sample = _coulomb_sample_increment(
             gx,
             gy,
             gz,
             speed,
-            ldexp(fraction, power),
+            coefficient,
             maximum_weight,
             one(T),
             uf,
@@ -548,12 +552,12 @@ function _coulomb_self_cell!(
     n < 2 && return nothing
     _shuffle_coulomb_cell!(work.index, first, last, rng)
     rate = _CoulombLocalPairRate(channel, n - 1, 1, false)
-    coefficient = _coulomb_local_scaled_coefficient(rate)
+    coefficient = _coulomb_pair_coefficient(rate)
     start = first
     if isodd(n)
         i, j, k = work.index[first], work.index[first+1], work.index[first+2]
         triplet = _CoulombLocalPairRate(channel, n - 1, 1, true)
-        triplet_coefficient = _coulomb_local_scaled_coefficient(triplet)
+        triplet_coefficient = _coulomb_pair_coefficient(triplet)
         for (a, b) in ((i, j), (j, k), (k, i))
             _coulomb_local_pair!(
                 work,
@@ -612,11 +616,12 @@ function _coulomb_cross_cell!(
     larger, smaller = max(na, nb), min(na, nb)
     repeats, extra = divrem(larger, smaller)
     rate_lo = _CoulombLocalPairRate(channel, larger, repeats, false)
-    coeff_lo = _coulomb_local_scaled_coefficient(rate_lo)
+    coeff_lo = _coulomb_pair_coefficient(rate_lo)
     rate_hi = _CoulombLocalPairRate(channel, larger, repeats + 1, false)
-    coeff_hi = iszero(extra) ? coeff_lo : _coulomb_local_scaled_coefficient(rate_hi)
+    coeff_hi = iszero(extra) ? coeff_lo : _coulomb_pair_coefficient(rate_hi)
+    # Advance the shorter permutation cyclically, without dividing per pair.
+    small = 0
     @inbounds for k = 0:(larger-1)
-        small = mod(k, smaller)
         high = small < extra
         i = wa.index[firsta+(na >= nb ? k : small)]
         j = wb.index[firstb+(nb >= na ? k : small)]
@@ -634,6 +639,7 @@ function _coulomb_cross_cell!(
             fb,
             rng,
         )
+        small = small + 1 == smaller ? 0 : small + 1
     end
     return nothing
 end
@@ -703,7 +709,8 @@ function collide_coulomb!(
     workspace === nothing || _validate_coulomb_workspace(workspace, species, g, coulomb_log)
     (isempty(species) || iszero(dtT)) && return species
     _coulomb_active(species, coulomb_log, T) || return species
-    work = workspace === nothing ? CoulombCollisionWorkspace(species, g) : workspace
+    # The public constructor repeats the complete species scan performed above.
+    work = workspace === nothing ? _coulomb_workspace(species, T, prod(g.n)) : workspace
     strides = _particle_cell_strides(g)
     return _collide_coulomb_prepared!(
         species,

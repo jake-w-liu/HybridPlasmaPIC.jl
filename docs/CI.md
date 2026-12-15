@@ -105,7 +105,8 @@ stable Julia 1.x and uploads the exact patch as `formatter-candidate-<sha>`; app
 patch rather than formatting locally.
 
 `collision-resources` has 60 minutes for single-threaded paired collision calls,
-the collision regressions and fresh Julia processes for each memory profile.
+the collision regressions, fresh processes for each memory profile and a
+controlled comparison with the pre-optimization implementation.
 The [collision guide](LOCAL_COULOMB.md) defines the workloads. The suite
 artifact retains the measurements and tests alongside the peak-memory log.
 

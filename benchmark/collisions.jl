@@ -3,8 +3,14 @@
 #
 #   julia --project=. benchmark/collisions.jl
 
+# The revision comparator includes this fixture under each source module.
+if !isdefined(@__MODULE__, :HybridPlasmaPIC)
+    import HybridPlasmaPIC
+end
+
 module CollisionResourceObservation
-using HybridPlasmaPIC, Printf, Random, Statistics
+using ..HybridPlasmaPIC
+using Printf, Random, Statistics
 
 const HOMOGENEOUS = ("Coulomb", "BGK", "MCC")
 const LOCAL = (

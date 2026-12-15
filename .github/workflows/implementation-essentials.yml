@@ -238,6 +238,19 @@ jobs:
         run: |
           julia --startup-file=no --threads=1 --project=. benchmark/collision_peak_memory.jl \
             2>&1 | tee collision-peak-memory.log
+      - name: Check out the collision campaign baseline
+        if: ${{ inputs.suite == 'collision-resources' }}
+        uses: actions/checkout@v7
+        with:
+          ref: 143f28926f9b5af657e14da39eff2a1489f6a4c5
+          path: .hpic-before-collisions
+          persist-credentials: false
+      - name: Compare complete collision calls and seeded trajectories
+        if: ${{ inputs.suite == 'collision-resources' }}
+        shell: bash
+        run: |
+          julia --startup-file=no --threads=1 --project=. benchmark/collision_comparison.jl \
+            "$PWD/.hpic-before-collisions" 2>&1 | tee collision-comparison.log
       - name: Observe complete Yee step peak memory
         if: ${{ inputs.suite == 'yee-electromagnetic-pic' }}
         shell: bash
@@ -272,6 +285,7 @@ jobs:
           path: |
             implementation-essentials.log
             collision-peak-memory.log
+            collision-comparison.log
             energy-resources.log
           if-no-files-found: warn
       - name: Check out ionization before the cooling receipt optimization

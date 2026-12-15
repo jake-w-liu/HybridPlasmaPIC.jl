@@ -210,3 +210,16 @@ warmed allocation sample. The 18 pairs of fresh processes included these
 | --- | --- | --- |
 | Float32 | 159.45 / 169.87 ms | 578,961,408 / 631,799,808 |
 | Float64 | 184.33 / 201.24 ms | 627,085,312 / 688,988,160 |
+
+The [revision comparison](../benchmark/collision_comparison.jl) applies both
+policies to the baseline and candidate in one process. It resets velocities
+and RNGs outside each batch, then compares particle fields, RNG states,
+allocation counts and bytes. Each of 60 cases uses 30 alternating pairs
+after five warmed batches of at least 50 ms of thread CPU time. Both wall
+time ratios must lie in [2/3, 1.5] for identical work, exceed 1.5 for four
+doubled-work controls and stay at or below 1.5 for the candidate.
+
+The candidate avoids a second scan of validated species when allocating
+workspace. Each cell computes the native scattering coefficient once per
+reuse count. A cyclic index traverses the shorter permutation in the original
+pair order. Exact variance decisions still use the original physical factors.
