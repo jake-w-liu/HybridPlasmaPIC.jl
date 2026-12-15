@@ -136,19 +136,26 @@ function _empic_planning_species_interval(
     priming,
 ) where {T}
     interval = dt / kicks
+    isfinite(interval) && fast <= interval <= dt || return nothing
+    represented = _exact_rational(interval)
+    represented <= cap || return nothing
     spacing = (n_sub ÷ kicks) * _exact_rational(fast)
-    isfinite(interval) &&
-        fast <= interval <= dt &&
-        _exact_rational(interval) <= cap &&
-        spacing <= cap || return nothing
+    spacing <= cap || return nothing
     opening = priming ? interval : previous
     first = opening / 2 + interval / 2
-    isfinite(first) && _exact_rational(first) <= cap || return nothing
-    return (; interval, first, spacing)
+    # The rounded kick can land exactly on the ceiling while the two
+    # carried half levels span more than the caller allowed.
+    exact_first = priming ? represented : (_exact_rational(previous) + represented) / 2
+    exact_first <= cap || return nothing
+    if !priming
+        isfinite(first) && _exact_rational(first) <= cap || return nothing
+    end
+    return (; interval, first, exact_first, spacing)
 end
 
 function _empic_planning_row(dt, fast, n_sub, divisors, cap, previous, priming)
     lo, hi = 1, length(divisors) + 1
+    best = nothing
     while lo < hi
         mid = lo + (hi - lo) ÷ 2
         trial =
@@ -156,14 +163,11 @@ function _empic_planning_row(dt, fast, n_sub, divisors, cap, previous, priming)
         if trial === nothing
             lo = mid + 1
         else
+            best = (; kicks = divisors[mid], trial...)
             hi = mid
         end
     end
-    lo <= length(divisors) || return nothing
-    kicks = divisors[lo]
-    interval = _empic_planning_species_interval(dt, fast, n_sub, kicks, cap, previous, priming)
-    interval === nothing && return nothing
-    return (; kicks, interval...)
+    return best
 end
 
 function _empic_planning_rows(dt::T, n_sub, fast, divisors, binding, ceilings, history) where {T}
@@ -171,6 +175,7 @@ function _empic_planning_rows(dt::T, n_sub, fast, divisors, binding, ceilings, h
     kicks = zeros(Int, count)
     intervals, first = zeros(T, count), zeros(T, count)
     spacing = fill(zero(_EMPICEventQ), count)
+    exact_first = copy(spacing)
     priming = iszero(history.step)
     for i in eachindex(kicks)
         binding.mobile[i] || continue
@@ -186,6 +191,7 @@ function _empic_planning_rows(dt::T, n_sub, fast, divisors, binding, ceilings, h
         row === nothing && return nothing
         kicks[i], intervals[i], first[i], spacing[i] =
             row.kicks, row.interval, row.first, row.spacing
+        exact_first[i] = row.exact_first
     end
     strides = map(k -> iszero(k) ? 0 : n_sub ÷ k, kicks)
     return (
@@ -193,6 +199,7 @@ function _empic_planning_rows(dt::T, n_sub, fast, divisors, binding, ceilings, h
         strides = Tuple(strides),
         intervals = Tuple(intervals),
         first = Tuple(first),
+        exact_first = Tuple(exact_first),
         spacing = Tuple(spacing),
     )
 end
@@ -343,6 +350,7 @@ function _plan_empic_schedule(
         exact_first_field_interval = best.field.exact_first,
         species_dt = best.rows.intervals,
         first_species_kick_dt = best.rows.first,
+        exact_first_species_kick_dt = best.rows.exact_first,
         represented_kick_spacing = best.rows.spacing,
         kicks_by_species = best.rows.kicks,
         work = best.work,
@@ -440,15 +448,16 @@ function _empic_validate_planned_choice(plan::EMPICSchedulePlan{T}, binding, his
             )
             row === nothing &&
                 throw(ArgumentError("EMPIC schedule plan species $i exceeds its duration ceiling"))
-            actual = (row.interval, row.first, row.spacing)
+            actual = (row.interval, row.first, row.exact_first, row.spacing)
         else
-            actual = (zero(T), zero(T), zero(_EMPICEventQ))
+            actual = (zero(T), zero(T), zero(_EMPICEventQ), zero(_EMPICEventQ))
         end
         isequal(
             actual,
             (
                 receipt.species_dt[i],
                 receipt.first_species_kick_dt[i],
+                receipt.exact_first_species_kick_dt[i],
                 receipt.represented_kick_spacing[i],
             ),
         ) || throw(ArgumentError("EMPIC schedule plan species $i cadence differs"))

@@ -395,6 +395,69 @@ end
     @test errors[3] < errors[2] < errors[1]
 end
 
+@testset "Dividing planner cost and carried half-level ceilings" begin
+    for T in (Float32, Float64)
+        # Two mobile rows of 2 and 3 markers plus 2 stationary markers.
+        # Count all opening primes and both charge deposits explicitly.
+        state, species = schedule_fixture(T, 1; strides = [1, 1, 0])
+        dt = T(1 / 4)
+        caps = (T(3 / 32), T(5 / 32), zero(T))
+        choices = Tuple{Int,Int,Int,Int}[]
+        for n = 2:9, a = 1:n, b = 1:n
+            n % a == n % b == 0 || continue
+            dt / n <= T(1 / 16) && dt / a <= caps[1] && dt / b <= caps[2] || continue
+            cost = n + 1 + 2n * 7 + n * 5 + 32 * (2a + 3b + 5)
+            push!(choices, (cost, n, a, b))
+        end
+        plan = plan_empic_schedule(
+            state,
+            species,
+            dt;
+            field_dt_max = T(1 / 16),
+            species_dt_max = caps,
+            cost_weights = (field = 1, charge = 1, transport = 1, kick = 32),
+            n_sub_candidates = (9, 8, 7, 6, 5, 4, 4, 3, 2),
+        )
+        a, b, fixed = plan.receipt.kicks_by_species
+        @test (plan.receipt.cost, plan.n_sub, a, b) == minimum(choices)
+        @test (plan.species_stride, fixed, plan.receipt.events) == ((2, 3, 0), 0, 14)
+
+        for (solver, apply!) in ((EMPIC, set_empic_schedule!), (EMPIC1D, set_empic1d_schedule!))
+            g = FourierGrid((4,), (one(T),))
+            ps = [ParticleSet{1,T}(1)]
+            ps[1].x[1][1] = ps[1].weight[1] = zero(T)
+            h = T(1 / 32)
+            prior = nextfloat(h)
+            opening = plan_empic_schedule(
+                g,
+                ps,
+                prior;
+                species_dt_max = (prior,),
+                n_sub_candidates = (2,),
+            )
+            es = solver(g, ps, opening)
+            init_empic!(es, ps)
+            step_empic!(es, ps, prior)
+            @test es.time[] == opening.receipt.clock.next_time
+            # Rounding the exact half sum down to h cannot make it admissible.
+            @test prior / 2 + h / 2 == h
+            @test_throws ArgumentError plan_empic_schedule(
+                es,
+                h;
+                species_dt_max = (h,),
+                n_sub_candidates = (1,),
+            )
+            next = plan_empic_schedule(es, h; species_dt_max = (h,), n_sub_candidates = 1:2)
+            @test (next.n_sub, next.species_stride) == (2, (1,))
+            @test only(next.receipt.exact_first_species_kick_dt) == (Q(prior) + Q(h) / 2) / 2
+            @test apply!(es, next) === es
+            step_empic!(es, ps, h)
+            @test es.time[] == next.receipt.clock.next_time
+            rejects_unchanged(() -> apply!(es, next), es, ps)
+        end
+    end
+end
+
 @testset "Relativistic scheduled failure rollback" begin
     T = Float64
     species = [ParticleSet{1,T}(1; m) for m in (one(T), reinterpret(T, UInt64(1)))]

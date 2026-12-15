@@ -110,6 +110,16 @@ serializing unused physics. Positive steps still compare the entire model
 and shape. Both paths use the same collective sequence, so mixed zero and
 positive requests still reject.
 
+### Dividing EMPIC schedule
+
+**VERIFIED by arithmetic.** The [species planner](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/c8afe1b111ee906b649f425a56d5cea9ade5dc1e/src/models/empic_schedule_planning.jl#L129-L148)
+checked only the rounded opening kick. With `h = 1/32`, a previous interval
+of `nextfloat(h)` and a new interval of `h`, the exact half sum exceeds
+`h` by half an ulp but rounds down to `h`. Planning and application now
+check both durations. The divisor search retains its best trial without
+recomputing it. The regression enumerates a weighted schedule and checks
+carried phases on both electromagnetic owners and in both precisions.
+
 ### Migration at rank faces
 
 **VERIFIED by arithmetic.** The [previous bounds and owner calculations](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/bb44e91d291a55e84364d73a6684629e634b0548/src/parallel/domain_decomposition.jl#L94-L129)

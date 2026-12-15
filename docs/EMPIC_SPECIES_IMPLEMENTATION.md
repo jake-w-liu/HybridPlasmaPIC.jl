@@ -105,7 +105,10 @@ of `n_sub_candidates`. Give `species_dt_max` for every population and a zero
 entry for each fixed population. `field_dt_max` bounds the fast field
 interval. The planner checks the actual represented division, exact
 spacing between scheduled kicks, and the opening kick across the carried
-species or magnetic half levels. Equal costs favor fewer fast steps.
+species or magnetic half levels. Both the exact sum of the two stored
+half intervals and its rounded kick must fit the ceiling. The receipt
+reports them in `exact_first_species_kick_dt` and `first_species_kick_dt`.
+Equal costs favor fewer fast steps.
 
 ```julia
 mobile = [true, true, false]
