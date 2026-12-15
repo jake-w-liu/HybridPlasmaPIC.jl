@@ -516,14 +516,41 @@ carry into the next interval.
 
 The schema numbers above apply to CIC. TSC adds 256 and PCS adds 512 to the
 corresponding schema. Restore checks the spline both in that number and in
-`configuration.shape`. Wider splines still need independent work, convergence
-and restart checks, including repeated nodes on short periodic axes.
+`configuration.shape`. The heat mode below covers one restart for each
+spline. Repeated nodes on short periodic axes still need independent work,
+convergence and restart checks.
 
 Only initialized states can be saved. Particles and every public field array
 are stored verbatim. Restore requires the same species count, order and q/m
 (particle counts may change), validates the incoming state, and publishes it
 without running a nonlinear solve. Preconditioner coefficients and solver
 scratch are rebuilt on the next step.
+
+## Coupled thermal damping
+
+Run [the campaign](../benchmark/implicit_heat_mode.jl) with
+`julia --startup-file=no --threads=1 --project=. benchmark/implicit_heat_mode.jl`.
+On eight nodes in a box of length `2π`, set `n₀=p₀=q=m=κ=1`, `γ=2` and
+`B=(1,0,0)`. Write the first harmonics of density, marker velocity and
+pressure as `y cos(x)`, `u sin(x)` and `r cos(x)`. The linearized equations are
+
+```text
+y′ = -D u        u′ = A r        r′ = -2 A u - (r - y)
+λ³ + λ² + 2 A² λ + D A = 0
+```
+
+`A` is the spline's gather multiplier. A sinusoidal marker displacement of
+unit amplitude deposits a density cosine of amplitude `-D`. For spacing `d`,
+half-cell CIC gives `(A,D) = (cos(d/2), 2 sin(d/2)/d)`. Nodal TSC and PCS
+give `A=(3+cos(d))/4` and `A=(2+cos(d))/3` respectively, both with `D=sin(d)/d`.
+The campaign seeds the negative real root at amplitude `2^-13` and compares
+all three projected gains to midpoint amplification and `exp(λ)` at time one.
+It requires second-order decay errors within 0.15 in order on 4, 8 and 16
+steps. The eight-step run resumes from a raw checkpoint at half time.
+
+A separate finite-amplitude alternating pressure with `B=(1,1,0)` has zero
+ion force and decays at rate `(π/d)² (κ_parallel + κ_perpendicular)/2`. This
+checks the field-aligned Nyquist term independently of the linearization.
 
 ## Tests
 
@@ -546,11 +573,10 @@ scratch are rebuilt on the next step.
   a substep oracle, work duality, schemas 10/11 restart and admission.
 - `test/test_implicit_hybrid_phase.jl`: clock admission.
 
-Independent checks remain for nonuniform residuals, temporal order,
-dispersion, the Hall preconditioners' inverse and convergence benefit,
-Ohmic and conducting paths, conducting restart and resource budgets. For
-field-aligned conduction, the first checks are isotropic reduction,
-oblique and Nyquist decay, zero-direction rejection and raw/archive replay.
+Independent checks remain for general nonlinear residuals, dispersion,
+the Hall preconditioners' inverse and convergence benefit, Ohmic work and
+resource budgets. Field-aligned conduction still needs isotropic reduction,
+multidimensional oblique decay, zero-direction rejection and raw/archive replay.
 Limited heat also needs a midpoint cap and Spitzer reference, cold-state
 admission, preconditioner and continuation checks for schemas 35–42.
 Prescribed heat needs constant and knot-crossing dose checks, zero-power and

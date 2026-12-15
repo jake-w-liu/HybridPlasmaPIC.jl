@@ -38,6 +38,7 @@ own equations, centering and method-specific limits.
 | Hybrid energy | Round after composing all reservoirs | Finite totals, unchanged ordinary allocations and paired timing | [ENERGY-004 matrices](EVOLVING_ELECTRONS.md#energy-budget-measurements) |
 | Cell collisions | Seeded workspace and default calls agree | Imbalance, memory peak and full-call latency | [P02 timing and allocation passed](LOCAL_COULOMB.md#serial-resource-campaign), peak memory open |
 | Full-f slab | Ring transfer, modified electron response, phase and energy | Late solve failure, raw and archive continuation, separate sampling limits | [Nonlinear wave and four refinements passed](SLAB_GYROKINETIC.md#nonlinear-slab-wave). Transport flux and cost remain open. |
+| Implicit hybrid | Coupled thermal mode and oblique Nyquist heat | Pressure positivity, work, restart and order | [P17 thermal modes](IMPLICIT_HYBRID.md#coupled-thermal-damping) |
 | Periodic shear | Coupled cold Hall wave | Independent grid and time refinements, nonzero work | [P19 circular mode](SHEARED_PERIODIC_HYBRID.md#circular-hall-mode) |
 | Toroidal annulus | Cartesian frame, Jacobian and weighted work | Five shapes in each precision | [P19 radial refinement](TOROIDAL_ANNULUS_HYBRID.md#manufactured-annulus-geometry-and-face-work) |
 | Open Hall | Manufactured D2 and D3 induction | Face work, divergence and projection | [P32 mesh sweep](OPEN_HALL_HYBRID.md#manufactured-hall-induction) |
