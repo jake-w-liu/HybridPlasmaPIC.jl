@@ -347,6 +347,19 @@ end
         H._restore_checkpoint_state!(plain, plain_rows, saved)
         @test physical(plain, plain_rows) == physical(source, source_species)
         @test physical(scheduled, rows) == physical(plain, plain_rows)
+        mktempdir() do dir
+            raw, archive = joinpath(dir, "plain.chk"), joinpath(dir, "plain.run")
+            save_checkpoint(raw, source, source_species)
+            archive_run(archive, source, source_species; rng_seed = 0)
+            for (load!, path) in ((load_checkpoint!, raw), (load_archive!, archive))
+                set_empic_schedule!(scheduled; n_sub = 4, species_stride = [2, 4, 0])
+                load!(scheduled, rows, path)
+                @test physical(scheduled, rows) == physical(source, source_species)
+                @test scheduled.collection.schedule.stride == [1, 1, 0]
+                @test scheduled.collection.schedule.last_species_dt ==
+                      T[saved.last_sub_dt, saved.last_sub_dt, 0]
+            end
+        end
     end
 end
 

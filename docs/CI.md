@@ -102,6 +102,8 @@ its log. `electromagnetic-species` includes the long legacy EMPIC wave files
 and can reach the time limit; use `electromagnetic-continuity` for a focused
 continuity check and the [complete-call comparison](../benchmark/empic_continuity.jl).
 `coupled-empic` also runs the [two-population effectivity campaign](../benchmark/empic_effectivity.jl).
+`checkpoint-migrations` exercises serial raw and archive readers for
+EMPIC collections, adaptive open Yee and periodic implicit Yee.
 The `format-candidate` choice runs JuliaFormatter 1 on the latest
 stable Julia 1.x and uploads the exact patch as `formatter-candidate-<sha>`; apply that
 patch rather than formatting locally.

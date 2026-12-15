@@ -1,5 +1,6 @@
 using Test
 using HybridPlasmaPIC
+using Serialization: serialize
 
 function _implicit_yee_em_snapshot(state, species)
     saved = HybridPlasmaPIC._checkpoint_state(state, species)
@@ -99,6 +100,25 @@ end
             archive_run(archive, st, species; rng_seed = 0)
             step!(st, species, T(0.1))
             load_archive!(st, species, archive)
+            @test isequal(_implicit_yee_em_snapshot(st, species), saved)
+
+            # The original periodic solver admitted only sub-period paths.
+            # Schema and path must migrate together, with all other policies fixed.
+            modern = HybridPlasmaPIC._checkpoint_state(st, species)
+            @test modern.schema === 2
+            path = :straight_less_than_one_period_v1
+            configuration = merge(modern.configuration, (; path))
+            legacy = merge(modern, (; schema = 1, configuration))
+            meta = HybridPlasmaPIC.capture_metadata(; rng_seed = 0)
+            serialize(checkpoint, legacy)
+            HybridPlasmaPIC.save_run(archive, legacy, meta)
+            for (load!, file) in ((load_checkpoint!, checkpoint), (load_archive!, archive))
+                step!(st, species, T(0.1))
+                load!(st, species, file)
+                @test isequal(_implicit_yee_em_snapshot(st, species), saved)
+            end
+            HybridPlasmaPIC.save_run(archive, merge(modern, (schema = 1,)), meta)
+            @test_throws ArgumentError load_archive!(st, species, archive)
             @test isequal(_implicit_yee_em_snapshot(st, species), saved)
         end
     end

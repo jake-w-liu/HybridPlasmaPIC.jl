@@ -686,6 +686,16 @@ end
         @test target.n_sub == 3 && target.collection.schedule.stride == [1, 1, 0, 1]
         @test target.collection.schedule.last_species_dt ==
               T[modern.last_sub_dt, modern.last_sub_dt, 0, modern.last_sub_dt]
+        mktempdir() do dir
+            raw, archive = joinpath(dir, "planar.chk"), joinpath(dir, "planar.run")
+            serialize(raw, s1)
+            H.save_run(archive, s1, H.capture_metadata(; rng_seed = 0))
+            for (load!, path) in ((load_checkpoint!, raw), (load_archive!, archive))
+                other, rows = fixture(T; n_sub = 4)
+                load!(other, rows, path)
+                @test H._checkpoint_state(other, rows) == H._checkpoint_state(target, destination)
+            end
+        end
         set_empic1d_schedule!(source; n_sub = 4, species_stride = [1, 2, 0, 4])
         saved = deepcopy(H._checkpoint_state(source, species))
         # Valid current proposal differs from old completed H in this payload.

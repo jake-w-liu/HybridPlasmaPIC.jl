@@ -243,6 +243,7 @@ const HPIC_TEST_GROUPS = [
         "test_io_collections.jl",
         "test_io_particle_storage.jl",
         "test_io_clock.jl",
+        "test_adaptive_yee_open_migration.jl",
     ],
     [
         "test_io_configuration_ownership.jl",

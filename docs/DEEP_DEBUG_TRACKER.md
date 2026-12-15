@@ -74,10 +74,11 @@ Hosted qualification of these three groups is pending.
 Source comparison with published `454b7df2` shows that `c3994702` removed
 accepted legacy readers for EMPIC collections, adaptive open Yee EMPIC,
 implicit Yee EMPIC, CUDA hybrid, MPI/CUDA electrostatics and Metal hybrid.
-`f889ef28` restored these readers and is an ancestor of `main`. Qualification needs
-matching legacy fixtures at the raw and archive entry points where applicable,
-a changed-layout fixture for CUDA MPI, and rejection of incompatible or
-malformed envelopes. See the [support matrix](OPENCODE_SUPPORT_MATRIX.md).
+`f889ef28` restored these readers. The hosted `checkpoint-migrations` suite
+exercises raw and archive restores for both serial EMPIC forms, adaptive
+open Yee schemas 9/10 and periodic implicit Yee schema 1. These are
+reconstructed fixtures. Device entry points, a changed CUDA MPI layout
+and incompatible device envelopes still need qualification.
 
 ## Closed defects
 
