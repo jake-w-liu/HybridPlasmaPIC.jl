@@ -37,7 +37,8 @@ const MODES = Dict(
     "ordinary" => (1:3, (4, 8), DENSITIES, (0,), (1,), ORDINARY, 324),
     "mixed" => (1:3, (8,), DENSITIES, (0,), (1,), MIXED, 54),
     "large-field" => ((3,), (32, 80, 128), (:unit, :general), (0,), (1,), ALL_CASES, 132),
-    "large-particle" => ((1,), (8,), (:general,), (1_100_000, 2_100_000), (-1, 1), ALL_CASES, 88),
+    "large-particle" =>
+        ((1,), (8,), (:general,), (1_100_000, 2_100_000), (-1, 1), ALL_CASES, 88),
     "signed-field" => ((3,), (80, 128), (:unit,), (0,), (1,), SIGNED, 16),
 )
 

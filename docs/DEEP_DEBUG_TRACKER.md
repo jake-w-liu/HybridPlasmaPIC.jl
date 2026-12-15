@@ -31,9 +31,9 @@ own equations, centering and method-specific limits.
 
 ### Current audit coverage
 
-| Path | Numerical or state invariant | Robustness and cost | Evidence still needed |
+| Path | Numerical or state invariant | Robustness and cost | Evidence and open work |
 | --- | --- | --- | --- |
-| Radiation attenuation | Match serial MPFR for stored inputs | Fixed precision and rounding per parallel batch, separate destinations | Group 3 parallel results, upstream runtime status |
+| Radiation attenuation | Match serial MPFR for stored inputs | Fixed precision and rounding per parallel batch, separate destinations | [Group 3 passed on two workers](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49434627153/job/152168260735). The external runtime issue remains open. |
 | EMPIC correction and residual | Modal continuity, DC charge and null modes | Cancellation, extreme scales, FFT work and bounded scratch | PIC-005 oracle and resource results |
 | Hybrid energy | Round after composing all reservoirs | Finite totals, unchanged ordinary allocations and paired timing | [ENERGY-004 matrices](EVOLVING_ELECTRONS.md#energy-budget-measurements) |
 | Cell collisions | Seeded workspace and default calls agree | Imbalance, memory peak and full-call latency | P02 campaign |
@@ -49,7 +49,7 @@ its order. This tracker does not.
 
 | ID | Area | Symptom | Owner | Status |
 | --- | --- | --- | --- | --- |
-| NUM-001 | BigFloat runtime | When several threads call BigFloat transcendental functions (`exp`, `log`, π) at once, the stock Julia 1.12 and 1.13 runtimes can return wrong values. The cause is the shared constant caches in MPFR 4.2.2. | [MPFR upstream report](../handoff/history/MPFR_UPSTREAM_REPORT.md) | Open upstream. The standalone C reproducer and the prepared report cover the shared cache. On `main`, `BigFloat` radiation attenuation uses an integer enclosure in `src/particles/radiation_reaction.jl`. Group 3 now compares all five rounding modes and parallel evaluations against serial MPFR in `test_radiation_arithmetic.jl`. Confirm the observed worker IDs and results on GitHub. |
+| NUM-001 | BigFloat runtime | When several threads call BigFloat transcendental functions (`exp`, `log`, π) at once, the stock Julia 1.12 and 1.13 runtimes can return wrong values. The cause is the shared constant caches in MPFR 4.2.2. | [MPFR upstream report](../handoff/history/MPFR_UPSTREAM_REPORT.md) | Open upstream. The standalone C reproducer and the prepared report cover the shared cache. On `main`, `BigFloat` radiation attenuation uses an integer enclosure in `src/particles/radiation_reaction.jl`. [Group 3 at `e4b44dd0`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49434627153/job/152168260735) passed the five rounding modes and parallel comparisons against serial MPFR. The log records worker IDs 2 and 3. This covers the radiation workaround only. |
 | PIC-005 | EMPIC continuity | Density subtraction, FFT materialization and residual arithmetic lose finite results near the floating-point range limits, in both the continuity diagnostic and the current correction. | [EMPIC species](EMPIC_SPECIES_IMPLEMENTATION.md); `_empic_correct_current!` in `src/models/full_pic.jl` | The diagnostic range repair (`1214234`) and bounded general recovery (`a15774cf`) are on main. Planar recovery, guarded Poisson and Gauss transforms, and a bounded inverse for wide spectral denominators are on `main`. Coupled schemas 5 and 7 use the extended range guards, while 4 and 6 retain the ordinary spectral policy. Severe FFT cancellation on arbitrary grids and targeted runtime coverage remain open. |
 | ENERGY-004 | Energy diagnostics | Finite reservoirs whose exact sum is finite gave a NaN, infinite or zero `energy_budget` total. | [Evolving electrons](EVOLVING_ELECTRONS.md); `energy_budget` in `src/diagnostics/conservation.jl` | Component repairs are on `main`: kinetic `850fe46`, field `5df5c38`, CGL `63f2420` and inertia `ffdb522`. The source certifies the complete total before it keeps the ordinary sum. Open: resource acceptance, meaning unchanged ordinary allocations and a paired median latency ratio of at most 1.5. |
 
