@@ -117,6 +117,50 @@ population data and equilibrium. It reconstructs the saved latest
 opening, repeats the RK4 and turn calculations, and checks the accepted
 positions, velocities, invariant receipts and bracketed events. Rejected
 steps and failed restores leave the published particle state and clock
-intact. Runtime qualification remains due for trapped and passing
-orbits, energy and bounce convergence, late rejection and split-run
-checkpoint or archive continuation.
+intact.
+
+## Independent mirror and transit reference
+
+Run [the orbit campaign](../benchmark/toroidal_bounce.jl) with
+`julia --startup-file=no --threads=1 --project=. benchmark/toroidal_bounce.jl`.
+It follows a trapped positive charge and a passing negative charge for
+two poloidal periods each. Both launches start at the outer midplane
+with unit mass, `μ = 1/64`, `R0 = 3`, `I = 9`, `κ = 3` and `x = 1/2`.
+Their respective `(q,v∥)` are `(8,1/8)` and `(-8,1/4)`.
+
+The reference uses parallel speed `v` as the integration variable. Energy
+`H` and canonical momentum `Pφ` determine the orbit independently of the
+RK4 implementation.
+
+```text
+B = (H - v²/2)/μ
+u = x²+z² = 2(Pφ - I v/B)/(q κ)
+s = sqrt(I² + κ² u)
+R = s/B
+z² = u - (R - R0)²
+```
+
+Here `curl b · grad B = 0` and `B_vector · grad B = κ s z/R³`.
+On the upper arc, `v` decreases between consecutive midplane roots of
+`z² = 0`. Time and toroidal angle follow by quadrature.
+
+```text
+dt = -R² [1 - κ I v (R + R0)/(q s³)] dv/(μ κ z)
+I R dφ = s v dt - κ (x dz - z dx)
+```
+
+A cosine substitution regularizes the two endpoints. The 192-bit
+four-point Gauss–Legendre sums on 32 and 64 panels must agree to
+`1e-12 * max(1, abs(reference))` for period, turns and first mirror time.
+The lower arc contributes the same elapsed time and toroidal angle.
+
+The Float64 campaign uses 64, 128 and 256 steps per period. The combined
+endpoint error in scaled position, parallel velocity and unwrapped
+toroidal turns must converge at order 3.5–4.5. Maximum relative energy
+drift and normalized mirror timing error must each fall by more than
+64 between the first and last levels. All three final errors must be
+below `1e-6`. Each step checks canonical momentum and each event checks
+the outgoing sign and numerical bracket. The campaign also requires
+rollback and retry after a rejected energy budget, and exact continuation
+from both checkpoint formats at the first mirror step. These cases
+leave near-separatrix motion and long-time transport open.

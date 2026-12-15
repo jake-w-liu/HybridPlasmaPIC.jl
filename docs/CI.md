@@ -138,6 +138,9 @@ and nonzero work on the periodic map in `sheared-hall-wave.log`.
 `toroidal-annulus` runs the [geometry and face-work campaign](TOROIDAL_ANNULUS_HYBRID.md#manufactured-annulus-geometry-and-face-work)
 after the annulus and fusion regressions. The artifact includes the volume,
 flux and radial induction errors in `annulus-geometry.log`.
+An independent [guiding-centre campaign](TOROIDAL_GUIDING_CENTRE.md#independent-mirror-and-transit-reference)
+records transit and bounce periods, invariant errors and replay outcomes
+in `toroidal-bounce.log`.
 
 `open-hall-hybrid` runs the [manufactured induction sweep](OPEN_HALL_HYBRID.md#manufactured-hall-induction)
 after the open-boundary and limited-heat tests. The artifact includes the raw
