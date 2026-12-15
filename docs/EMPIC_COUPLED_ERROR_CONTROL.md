@@ -493,6 +493,12 @@ rejection, preservation of pending deadlines during retiming and raw
 restart. A third case checks a sampled nominal interval, rejection off
 the time lattice and archive replay. All three use Float32 and Float64.
 
+[All six cases passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49450345674/job/152221955937)
+alongside 1,036 regression checks. The largest component error against
+the reference impulse was 2.57 × 10⁻⁸ in Float32 and zero in Float64.
+The two populations retained the same exact next deadline after replay,
+17/4 in the retimed case and 3/4 in the sampled case.
+
 ## Tests and open limits
 
 Tests: `test/test_empic_coupled_error_control.jl` and

@@ -714,6 +714,11 @@ also checks a uniform Cartesian field for zero curl. These measurements
 precede electrical contact enforcement. The manufactured tangential electric
 field exercises power through both surfaces. Coupled steps clamp that trace.
 
+[The Julia 1.13.5 run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49449093843/job/152217770744)
+passed 2,273 regression checks and all 30 manufactured cases. Across the
+20 refinement pairs, the observed induction orders were 1.995–2.003 at
+the midpoint and 1.002–1.012 at the faces.
+
 ## Tests and open scope
 
 [`test/test_toroidal_annulus_hybrid.jl`](../test/test_toroidal_annulus_hybrid.jl)

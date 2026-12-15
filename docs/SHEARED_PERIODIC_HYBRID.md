@@ -172,6 +172,11 @@ A second initial condition rotates the ion velocity by a quarter cycle.
 Now the volume averages of Ji·E and J·E both equal k b α u. The campaign
 checks this nonzero work and both work defects in Float32 and Float64.
 
+[The hosted sweep](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49451078714/job/152224420470)
+measured temporal orders of 3.9998–4.0017 and axial orders of 1.888 and
+1.941. The two work defects were below 10⁻⁸ in Float32 and 4 × 10⁻¹⁷
+in Float64 for the rotated mode.
+
 ## Tests
 
 `test/test_sheared_hybrid.jl` covers large translations in both precisions

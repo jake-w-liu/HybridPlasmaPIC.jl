@@ -435,6 +435,12 @@ The campaign checks the discrete magnetic power, current work and net
 flux and requires second-order convergence to the continuum power.
 It does not advance particles or measure SAT reflection.
 
+[The hosted run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49448692592/job/152216425390)
+passed 137 regression checks and the six manufactured meshes. Across both
+dimensions and both stages, observed orders were 2.004–2.010 in the
+interior, 0.983–1.000 at the faces, 1.522–1.553 in the SBP norm and
+1.986–1.997 for magnetic power.
+
 ## Tests
 
 `test/test_open_hall_hybrid.jl` covers the isothermal CIC model (including

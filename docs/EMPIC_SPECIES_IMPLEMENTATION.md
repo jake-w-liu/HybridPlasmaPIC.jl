@@ -151,6 +151,10 @@ deadlines and the coupled error controller retain their own cost and
 acceptance rules. Checkpoints retain the selected strides and carry history
 in the existing dividing schema.
 
+[The hosted schedule checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49449741312/job/152219955026)
+passed 618 assertions, including 40 for weighted selection, carried
+half-level ceilings and stale plans across both owners and precisions.
+
 ## Persistent nondividing schedules
 
 `species_dt = H` (one finite positive cap per mobile row, zero for fixed rows)
