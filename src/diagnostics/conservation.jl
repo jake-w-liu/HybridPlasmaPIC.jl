@@ -121,11 +121,24 @@ end
 
 @inline function _budget_total_certified(total::T, states) where {T<:Union{Float32,Float64}}
     isfinite(total) || return false
-    lower = upper = 0.0
-    active = false
     # Iterate homogeneous Float64 intervals. Gamma and density metadata
     # remain on the original records for the exceptional refinement only.
-    for (lo, hi) in map(_budget_bounds, states)
+    bounds = map(_budget_bounds, states)
+    minimum, maximum = Float64(floatmin(T)), Float64(floatmax(T))
+    # Four nonnegative reservoirs below a quarter of the range cannot
+    # overflow. One normal lower bound then rules out underflow. Division
+    # by four is exact, so this proof needs no rounded interval additions.
+    if total > 0 && length(bounds) == 4
+        bounded, normal = true, false
+        for (lo, hi) in bounds
+            bounded &= (0.0 <= lo) & (lo <= hi) & (hi <= maximum / 4)
+            normal |= minimum <= lo
+        end
+        bounded && normal && return true
+    end
+    lower = upper = 0.0
+    active = false
+    for (lo, hi) in bounds
         iszero(lo) && iszero(hi) && continue
         isfinite(lo) && isfinite(hi) || return false
         # Exact zero intervals need no addition allowance; the first active
@@ -135,7 +148,6 @@ end
         active = true
     end
     active || return iszero(total)
-    minimum, maximum = Float64(floatmin(T)), Float64(floatmax(T))
     return total > 0 ? minimum <= lower <= upper <= maximum :
            total < 0 && -maximum <= lower <= upper <= -minimum
 end

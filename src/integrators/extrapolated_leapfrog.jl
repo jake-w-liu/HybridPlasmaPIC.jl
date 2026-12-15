@@ -1893,6 +1893,23 @@ end
 end
 
 @inline function _energy_positive_interval(value::T, count::Int128, p::Int) where {T}
+    # For k*u <= 1/8 the reduction allowance k*u/(1-2k*u) is at
+    # most 4k*u/3. Use 2k*u (exactly k*eps(T)) away from the range
+    # edges. With k >= 6 the spare 2k*u/3 covers the least subnormal
+    # (<= u*|value|/2 here) and rounding the radius and both endpoints
+    # in Float64. The same symmetric bound works for negative weights.
+    if T <: Union{Float32,Float64} &&
+       p == precision(T) &&
+       6 <= count <= (Int128(1) << (p - 3)) &&
+       4 * floatmin(T) <= abs(value) <= floatmax(T) / 2
+        center = Float64(value)
+        radius = (Float64(Int64(count)) * Float64(eps(T))) * abs(center)
+        return center - radius, center + radius
+    end
+    return _energy_positive_interval_wide(value, count, p)
+end
+
+function _energy_positive_interval_wide(value::T, count::Int128, p::Int) where {T}
     k = max(count, Int128(1))
     if ldexp(nextfloat(Float64(k)), -p) > 1 / 4 && isfinite(value)
         shift = cld(k, Int128(1) << (p - 2))

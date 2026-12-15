@@ -200,6 +200,16 @@ baseline. The budget now accumulates pairs of bounds separately from
 closure metadata. The small matrix checks allocations before timing and
 prints allocation stacks on a discrepancy.
 
+The [second hosted matrix](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49439400198/job/152184641031)
+measured zero allocated bytes for all 60 profiles. Nine stored-pressure
+profiles exceeded the latency limit, with paired ratios of 1.51–1.95.
+The ordinary path now uses a symmetric reduction bound when the operation
+count times unit roundoff is at most 1/8 and the value is far enough from
+the range limits. Four nonnegative intervals can certify the total without
+outward additions when each fits in a quarter of the range and at least
+one is normal throughout. Signed or inconclusive cases retain the full
+interval sum and exact fallback. The timing limits are unchanged.
+
 Range tests: `test/test_kinetic_energy_range.jl`,
 `test/test_hybrid_field_energy_range.jl`, `test/test_cgl_energy_range.jl`,
 `test/test_inertia_energy_range.jl`, `test/test_evolving_pressure_energy.jl`

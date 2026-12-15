@@ -1,6 +1,21 @@
 using HybridPlasmaPIC, Test
 isdefined(@__MODULE__, :KineticRangeOracle) || include("kinetic_range_oracle.jl")
 
+@testset "Normal energy intervals enclose the rational reduction allowance" begin
+    Q = Rational{BigInt}
+    for T in (Float32, Float64)
+        p = precision(T)
+        for k in (Int128(6), Int128(13), Int128(1) << (p - 3))
+            delta = Q(k) * Q(eps(T)) / 2
+            for x in (4 * floatmin(T), nextfloat(one(T)), floatmax(T) / 2), value in (x, -x)
+                radius = Q(x) * delta / (1 - 2delta) + Q(nextfloat(zero(T)))
+                lo, hi = HybridPlasmaPIC._energy_positive_interval(value, k, p)
+                @test Q(lo) <= Q(value) - radius <= Q(value) + radius <= Q(hi)
+            end
+        end
+    end
+end
+
 # KineticRangeOracle supplies independent rational rounding-cell checks.
 @testset "Complete particle, magnetic and stored-pressure energy in one budget" begin
     Q = Rational{BigInt}
