@@ -302,9 +302,9 @@ If the LCM would exceed the bound, each spectral component is truncated
 on a dyadic lattice with spacing one eighth of the smallest subnormal.
 The normalized inverse then adds less than `sqrt(2)/8` of the smallest
 subnormal of absolute truncation error per output, before FFT roundoff.
-The wider range paths apply to uncontrolled solvers and coupled states
-constructed with `extended_spectral_range=true`. Existing coupled schema 4
-replays its original transform route and work counts.
+The banded path remains available to coupled states constructed with
+`extended_spectral_range=true`. Existing schemas 4–11 replay their original
+transforms and work counts.
 
 Tests: `test/test_empic.jl` (Maxwell range, scaled bands, projection, continuity
 diagnostic, current correction), `test/test_empic1d.jl`,
@@ -319,7 +319,8 @@ lose the small transverse part of a nearly longitudinal current before
 projection. A [5×5 audit](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/295e56d0369b99700be261683c5802124f6eb7b2/docs/CONTINUITY_DIAGNOSTIC_RANGE_PLAN.md)
 found relative errors of 0.59–1.58 across six such cases.
 
-For unmetered range recovery, [integer transforms](../src/models/empic_integer_fft.jl)
+For unmetered range recovery and [coupled controllers](EMPIC_COUPLED_ERROR_CONTROL.md)
+with `extended_spectral_range=:integer_fft_v1`, [integer transforms](../src/models/empic_integer_fft.jl)
 carry the forward and inverse data on fixed-point lattices. The mode projector
 uses rational arithmetic between them. Roots use integer series for Machin's
 formula, sine and cosine. Each axis uses a radix-two transform, a direct sum
@@ -333,7 +334,7 @@ The lattice spacing starts below the smallest subnormal and includes extra
 places for the grid size, wave-number and timestep gain and, in the residual,
 a small density denominator. This is a finite-precision method. Exact rounding
 at an arbitrary tie or overflow threshold is unproven. The ordinary FFTW
-path, grids with Gaussian-integer roots only and coupled work-meter replay
+path, grids with Gaussian-integer roots only and coupled schemas 4–11
 keep their existing transforms. The [regressions](../test/test_empic_integer_fft.jl)
 exercise displaced impulses, including prime lengths, and the analytical
 5×5 projection against the original `64eps(T)*norm(J_ref, Inf) + qmin/2` target.

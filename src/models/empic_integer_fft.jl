@@ -176,7 +176,7 @@ end
 # The extra binary places cover axis sums and padded forward and inverse
 # convolutions. This is a finite work-precision policy, not an exact DFT.
 # 'gain' allows for subsequent amplification by dt*k or its reciprocal.
-function _em_wide_transform(values, ::Type{T}, gain::Int, inverse::Bool) where {T}
+function _em_wide_transform(values, ::Type{T}, gain::Int, inverse::Bool, meter = nothing) where {T}
     high = typemin(Int)
     for value in values, component in (real(value), imag(value))
         iszero(component) && continue
@@ -184,6 +184,8 @@ function _em_wide_transform(values, ::Type{T}, gain::Int, inverse::Bool) where {
         high = max(high, top + 1)
     end
     high == typemin(Int) && return copy(values)
+    # One logical transform of the entire grid, including any padded lines.
+    _empic_fft_charge!(meter, 1)
     guard = 24 + 4 * ndigits(length(values); base = 2)
     places = precision(T) - 1 - exponent(floatmin(T)) + gain + guard
     bits = max(2 * precision(T), high + places) + guard
@@ -204,7 +206,7 @@ end
 
 # Existing coupled policies replay their recorded FFTW operations. Grids
 # with only Gaussian roots already use exact integer digits in the band FFT.
-_em_wide_grid(g, meter) = meter === nothing && any(n -> n > 4 || n == 3, g.n)
+_em_wide_grid(g, meter) = _empic_integer_range(meter) && any(n -> n > 4 || n == 3, g.n)
 
 function _em_transform_gain(g, dt, reciprocal)
     iszero(dt) && return 0
@@ -217,7 +219,7 @@ function _em_transform_gain(g, dt, reciprocal)
     return gain
 end
 
-function _em_wide_continuity(g::FourierGrid{D,T}, delta, J, dt) where {D,T}
+function _em_wide_continuity(g::FourierGrid{D,T}, delta, J, dt, meter) where {D,T}
     # All pure DC/Nyquist modes together are exactly the means by parity
     # class. Keep true DC and exclude the other null modes in physical space.
     # An exactly absent increment must retain the unit denominator even when
@@ -230,7 +232,10 @@ function _em_wide_continuity(g::FourierGrid{D,T}, delta, J, dt) where {D,T}
     end
     scale = maximum(abs, density)
     divisor = iszero(scale) ? one(scale) : scale
-    iszero(dt) && return _from_exact(T, scale / divisor)
+    if iszero(dt)
+        _empic_continuity_observe!(meter, scale, scale)
+        return _from_exact(T, scale / divisor)
+    end
 
     # Budget enough fractional places for division by a small density scale.
     den_bits = ndigits(denominator(divisor); base = 2)
@@ -242,13 +247,14 @@ function _em_wide_continuity(g::FourierGrid{D,T}, delta, J, dt) where {D,T}
         all(iszero, J[d]) && continue
         field = map(value -> complex(_exact_rational(value)), J[d])
         _em_center_null_modes!(field, periods)
-        spectrum = _em_wide_transform(field, T, gain, false)
+        spectrum = _em_wide_transform(field, T, gain, false, meter)
         for I in CartesianIndices(modes)
             k = _exact_rational(g.kvec[d][I[d]])
             modes[I] += im * exact_dt * k * spectrum[I]
         end
     end
-    increment = _em_wide_transform(modes, T, extra, true)
+    increment = _em_wide_transform(modes, T, extra, true, meter)
     residual = maximum(i -> abs(density[i] + real(increment[i])), eachindex(density))
+    _empic_continuity_observe!(meter, residual, scale)
     return _from_exact(T, residual / divisor)
 end

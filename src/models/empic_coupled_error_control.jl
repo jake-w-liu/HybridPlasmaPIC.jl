@@ -213,18 +213,23 @@ function _ec_charge!(meter::_EMPICCoupledMeter, role::Symbol, count::Int)
     return nothing
 end
 _empic_fft_charge!(meter::_EMPICCoupledMeter, count::Int) = _ec_charge!(meter, :fft_calls, count)
-_ec_extended_range(control) = get(control, :extended_spectral_range, false) === true
+_ec_integer_range(control) = get(control, :extended_spectral_range, false) === :integer_fft_v1
+_ec_extended_range(control) =
+    get(control, :extended_spectral_range, false) === true || _ec_integer_range(control)
 _ec_population_tolerances(control) =
     any(value -> value isa Tuple, (control.atol.x, control.atol.v, control.rtol.x, control.rtol.v))
 
-_ec_checkpoint_version(control) =
-    4 +
-    Int(_ec_extended_range(control)) +
-    2 * Int(_ec_population_tolerances(control)) +
-    4 * Int(control.domain === :pcs_continuous_v1)
+function _ec_checkpoint_version(control)
+    cubic = control.domain === :pcs_continuous_v1
+    layout = Int(_ec_population_tolerances(control)) + 2 * Int(cubic)
+    # Schemas 4–11 replay the original FFTW operations and work receipts.
+    _ec_integer_range(control) && return 12 + layout
+    return 4 + Int(_ec_extended_range(control)) + 2 * layout
+end
 
 _ec_same_control_policy(a, b) = _ec_checkpoint_version(a) == _ec_checkpoint_version(b)
 _empic_extended_range(meter::_EMPICCoupledMeter) = _ec_extended_range(meter.control)
+_empic_integer_range(meter::_EMPICCoupledMeter) = _ec_integer_range(meter.control)
 function _empic_continuity_observe!(meter::_EMPICCoupledMeter, absolute, scale)
     meter.continuity =
         isfinite(absolute) && isfinite(scale) ?
@@ -296,7 +301,7 @@ function _ec_control(proposal, ::Type{T}, domain::Symbol = :cic_tsc_continuous_v
     extended =
         keys(proposal) == (_EC_CONTROL_KEYS..., :extended_spectral_range) &&
         _ec_continuous_domain(domain) &&
-        proposal.extended_spectral_range === true
+        _ec_extended_range(proposal)
     (keys(proposal) == _EC_CONTROL_KEYS || extended) ||
         throw(ArgumentError("coupled error_control requires a supported projected-pair proposal"))
     proposal.pair === :projected_euler_heun_v1 &&
@@ -331,7 +336,8 @@ function _ec_control(proposal, ::Type{T}, domain::Symbol = :cic_tsc_continuous_v
         ),
         limits,
     )
-    return extended ? merge(control, (extended_spectral_range = true,)) : control
+    extended || return control
+    return merge(control, (extended_spectral_range = proposal.extended_spectral_range,))
 end
 function _ec_zero_phase(
     ::Type{T},

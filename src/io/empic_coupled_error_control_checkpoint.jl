@@ -2,13 +2,14 @@
 # extended spectral range and its transform work. Corresponding schemas
 # 6 and 7 add population-specific particle tolerances. PCS uses schemas
 # 8–11 for those same four choices with the cubic stencil domain.
+# Schemas 12–15 use integer range recovery in each tolerance/stencil layout.
 # The shared serializer/archive owners remain the only byte-format owners.
 const _EMPIC_COUPLED_CHECKPOINT_FIELDS =
     (:coupled_control, :coupled_proposal, :coupled_phase, :spectral_signature)
 function _reject_empic_coupled_checkpoint_fields(s)
     _validate_checkpoint_container(s, (:schema_version,))
     (
-        (s.schema_version isa Int && s.schema_version in 4:11) ||
+        (s.schema_version isa Int && s.schema_version in 4:15) ||
         any(k -> haskey(s, k), _EMPIC_COUPLED_CHECKPOINT_FIELDS) ||
         (haskey(s, :phase_policy) && s.phase_policy === :full_time_coupled)
     ) && throw(
@@ -24,10 +25,10 @@ function _normalize_empic_coupled_checkpoint(s)
         (:schema_version, :schedule_policy, :phase_policy, _EMPIC_COUPLED_CHECKPOINT_FIELDS...),
     )
     s.schema_version isa Int &&
-        s.schema_version in 4:11 &&
+        s.schema_version in 4:15 &&
         s.schedule_policy === 3 &&
         s.phase_policy === :full_time_coupled ||
-        throw(ArgumentError("coupled full-time checkpoints require schemas 4–11 and policy 3"))
+        throw(ArgumentError("coupled full-time checkpoints require schemas 4–15 and policy 3"))
     return s
 end
 function _ec_checkpoint_schedule(st)

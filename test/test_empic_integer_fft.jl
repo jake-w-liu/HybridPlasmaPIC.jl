@@ -46,6 +46,17 @@ end
                     abs(Q(field[i]) - expected * Q(pattern[i])) <= tolerance
                 end
             end
+            # The coupled fallback charges two nonzero forward and two
+            # inverse transforms. Exhaustion must leave the output intact.
+            policy = (extended_spectral_range = :integer_fft_v1, max_fft_calls = 4)
+            meter = H._ec_meter(policy)
+            output = ntuple(_ -> zeros(T, g.n), 3)
+            args = (output, state.Jraw, state.rho_n, state.rho_np1, g, one(T))
+            limited = H._ec_meter(merge(policy, (max_fft_calls = 1,)))
+            @test_throws ArgumentError H._empic_correct_current!(args..., limited)
+            @test limited.fft_calls == 1 && all(iszero, output)
+            H._empic_correct_current!(args..., meter)
+            @test meter.fft_calls == 4 && output == state.J
 
             # Swap to a transverse current. Its divergence vanishes exactly,
             # and the absent density change requires the unit denominator.
@@ -53,6 +64,11 @@ end
             state.J[2] .= (-a * s) .* pattern
             fill!(state.J[3], zero(T))
             @test iszero(charge_conservation_residual(state, one(T)))
+            receipt = H._ec_meter(policy)
+            @test iszero(
+                H._em_continuity_scaled(g, state.rho_n, state.rho_np1, state.J, one(T), receipt),
+            )
+            @test iszero(receipt.continuity.scale) && receipt.fft_calls in (2, 3)
         end
     end
 end

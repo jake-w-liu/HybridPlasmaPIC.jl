@@ -1081,6 +1081,7 @@ end
 
 _empic_fft_charge!(::Nothing, count::Int) = nothing
 _empic_extended_range(::Nothing) = true
+_empic_integer_range(::Nothing) = true
 _empic_continuity_observe!(::Nothing, absolute, scale) = nothing
 
 function _em_exact_update_coefficients(c, dt)
@@ -1227,7 +1228,7 @@ function _em_continuity_scaled(
         complex(_exact_rational(following) - _exact_rational(preceding), zero(Rational{BigInt}))
     end
     if _em_wide_grid(g, meter)
-        return _em_wide_continuity(g, delta, J, dt)
+        return _em_wide_continuity(g, delta, J, dt, meter)
     end
     density_hat = _em_dyadic_transform(delta, g, false, meter)
     current_hat = [
@@ -3340,7 +3341,7 @@ function _em_range_forward!(
             _empic_extended_range(meter) && _em_center_null_modes!(values, periods)
             if _em_wide_grid(g, meter)
                 gain = divisor === nothing ? 0 : _em_transform_gain(g, divisor, true)
-                return _em_wide_transform(values, T, gain, false)
+                return _em_wide_transform(values, T, gain, false, meter)
             end
             return _em_dyadic_transform(values, g, false, meter)
         end
@@ -3368,7 +3369,7 @@ function _em_range_inverse!(modes, g::FourierGrid{D,T}, meter, null = nothing) w
         return map(I -> _from_exact(T, mean + null[_em_null_index(I, size(null))]), indices)
     end
     if _em_wide_grid(g, meter)
-        spatial = _em_wide_transform(modes, T, 0, true)
+        spatial = _em_wide_transform(modes, T, 0, true, meter)
         return map(indices) do I
             value = real(spatial[I])
             null === nothing || (value += null[_em_null_index(I, size(null))])

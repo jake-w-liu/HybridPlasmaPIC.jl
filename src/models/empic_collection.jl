@@ -158,7 +158,7 @@ enable a sampled-state resolution heuristic; it is not coupled error control.
 Explicit `error_control` with a persistent calendar selects the closed full-time
 projected Euler/Heun controller described in `docs/EMPIC_COUPLED_ERROR_CONTROL.md`.
 That policy supports CIC/TSC/PCS knot crossings, evaluates all mobile forces at both
-trial stages and uses schemas 4–11 under policy 3. NGP rejects at this opt-in boundary. Its
+trial stages and uses schemas 4–15 under policy 3. NGP rejects at this opt-in boundary. Its
 measured embedded defect supplies no universal true-error or stability theorem.
 
 `background_charge` is a fixed uniform charge density. `:require` uses the same
@@ -911,7 +911,7 @@ Alternatively, `species_dt` plus `event_budget` opts into the persistent
 nondividing schedule described by [`EMPIC`](@ref), including its fixed-source
 policy, optional sampled-state adaptation and schema3/policy2 restart.
 Adding the closed `error_control` proposal selects full-time CIC/TSC/PCS projected
-Euler/Heun evolution, complete signed work and policy 3 restart (schemas 4–11), as
+Euler/Heun evolution, complete signed work and policy 3 restart (schemas 4–15), as
 specified in `docs/EMPIC_COUPLED_ERROR_CONTROL.md`. This constructor selection
 keeps the planar `Ex/Ey/Bz` polarization and explicitly rejects NGP.
 

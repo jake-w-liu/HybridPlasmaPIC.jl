@@ -12,6 +12,7 @@ function fixture(
     ::Type{T},
     Model;
     D = 1,
+    n = D == 1 ? (4,) : (D == 2 ? (4, 4) : (4, 3, 3)),
     shape = CIC(),
     weighted = false,
     proposal = control(T),
@@ -22,7 +23,6 @@ function fixture(
     relativistic = false,
     initialize = true,
 ) where {T}
-    n = D == 1 ? (4,) : (D == 2 ? (4, 4) : (4, 3, 3))
     g = FourierGrid(n, ntuple(_ -> one(T), D))
     ps = population(T, D; weighted, count, knot, seam)
     if Model === EMPIC
@@ -496,6 +496,33 @@ end
         init_empic!(old, oldps)
         step_empic!(old, oldps, T(1 / 64))
         @test H._checkpoint_state(old, oldps).schema_version === 3
+    end
+end
+
+@testset "Integer spectral policy binds transform work and restart" begin
+    T = Float64
+    base = control(T)
+    proposal = merge(base, (extended_spectral_range = :integer_fft_v1,))
+    for (domain, first) in ((:cic_tsc_continuous_v1, 12), (:pcs_continuous_v1, 14))
+        scalar = merge(proposal, (; domain))
+        atol = merge(scalar.atol, (x = ntuple(_ -> scalar.atol.x, 4),))
+        rows = merge(scalar, (; atol))
+        @test H._ec_checkpoint_version(H._ec_control(scalar, T, domain)) == first
+        @test H._ec_checkpoint_version(H._ec_control(rows, T, domain)) == first + 1
+    end
+    for Model in (EMPIC, EMPIC1D)
+        es, ps = fixture(T, Model; n = (5,), proposal)
+        step_empic!(es, ps, T(1 / 1024))
+        saved = snapshot(es, ps)
+        @test saved.schema_version === 12 && saved.coupled_control == proposal
+        legacy = merge(base, (extended_spectral_range = true,))
+        @test_throws ArgumentError setfuture(es; error_control = legacy)
+        old, rows = fixture(T, Model; n = (5,), proposal = legacy)
+        @test snapshot(old, rows).schema_version === 5
+        @test_throws ArgumentError H._restore_checkpoint_state!(old, rows, saved)
+        other, fresh = fixture(T, Model; n = (5,), proposal)
+        H._restore_checkpoint_state!(other, fresh, saved)
+        @test snapshot(other, fresh) == saved
     end
 end
 

@@ -50,11 +50,17 @@ controller uses scalar tolerances.
 
 `0 < h_min <= h_max`, both resolved in `T`. Each budget is
 a positive integer that fits in `Int`. The policy requires nearest rounding
-and gradual underflow (no flushed subnormals). To use range-guarded
-current and constraint projections, append `extended_spectral_range=true`
-to the proposal. In this mode the controller charges each actual transform
-and keeps the input longitudinal null field during planar initialization.
-The FFT accuracy limit still applies. [Range arithmetic](EMPIC_SPECIES_IMPLEMENTATION.md#current-transform-accuracy-limit)
+and gradual underflow (no flushed subnormals). For range-guarded current
+and constraint projections, append `extended_spectral_range=:integer_fft_v1`
+to the proposal. This preserves the longitudinal null field during planar
+initialization and uses [fixed-point recovery](EMPIC_SPECIES_IMPLEMENTATION.md#cancellation-in-the-range-fallback)
+on grids with an axis outside 1, 2 or 4 cells. Each nontrivial forward or
+inverse grid transform costs one `fft_calls` unit, including a transform
+that uses padded convolutions internally. Skipped zero transforms cost
+nothing. The cap counts transforms, so it cannot bound elapsed time.
+The earlier `extended_spectral_range=true` option retains the banded FFTW
+path and its sensitivity to cancellation. Both options leave ordinary
+in-range FFTs unchanged.
 
 ```julia
 using HybridPlasmaPIC
@@ -187,7 +193,9 @@ scratch must not be used concurrently.
 Raw `save_checkpoint` and checksummed `archive_run` store schema 4 for
 scalar tolerances or schema 5 with extended spectral range. Schemas 6 and 7
 are the corresponding population-tolerance modes. PCS adds four to each
-schema (8–11) and replays the cubic stencil receipt. All variants use
+schema (8–11) and replays the cubic stencil receipt. Fixed-point recovery
+uses 12 and 13 for CIC/TSC with scalar and population tolerances respectively,
+or 14 and 15 for the corresponding PCS modes. All variants use
 `schedule_policy=3` and `phase_policy=:full_time_coupled` and store full-time
 primaries, source state, spectral-operator signature, clocks, calendar,
 future and historical controller state, the bounded report and the ledger.
