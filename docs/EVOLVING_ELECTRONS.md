@@ -193,6 +193,13 @@ bytes and allocation counts, no measured compilation and both candidate time
 ratios at most 1.5. These measurements do not qualify the accuracy or cost of
 exceptional cancellation cases.
 
+The [first hosted small matrix](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49435610950/job/152171650711)
+passed all 64 controls and 24 of 60 candidate profiles. Each of the 36
+polytropic and evolving-pressure cases allocated 304–448 bytes above the
+baseline. The budget now accumulates pairs of bounds separately from
+closure metadata. The small matrix checks allocations before timing and
+prints allocation stacks on a discrepancy.
+
 Range tests: `test/test_kinetic_energy_range.jl`,
 `test/test_hybrid_field_energy_range.jl`, `test/test_cgl_energy_range.jl`,
 `test/test_inertia_energy_range.jl`, `test/test_evolving_pressure_energy.jl`

@@ -77,11 +77,24 @@ end
 function _budget_electron_state(
     n::Array{T,D},
     B,
-    closure::Union{IsothermalElectrons{C},PolytropicElectrons{C}},
+    closure::IsothermalElectrons{C},
     g,
     pe,
 ) where {T<:Union{Float32,Float64},D,C<:Union{Float32,Float64}}
     return _electron_internal_energy_checked(n, closure, g, pe, Val(true))
+end
+function _budget_electron_state(
+    n::Array{T,D},
+    B,
+    closure::PolytropicElectrons{C},
+    g,
+    pe,
+) where {T<:Union{Float32,Float64},D,C<:Union{Float32,Float64}}
+    state = _electron_internal_energy_checked(n, closure, g, pe, Val(true))
+    # Only the power-law probe has a second, tighter lower bound. Keep a
+    # single concrete result layout across the log, probe and exact paths.
+    hasproperty(state, :minimum_density) && return state
+    return merge(state, (minimum_density = zero(T), active_count = 0))
 end
 function _budget_electron_state(
     n::Array{T,D},
@@ -104,18 +117,21 @@ function _budget_electron_state(
     return _cgl_energy_checked(n, B, closure, g.dx, Val(true))
 end
 
+@inline _budget_bounds(state) = (state.lower, state.upper)
+
 @inline function _budget_total_certified(total::T, states) where {T<:Union{Float32,Float64}}
     isfinite(total) || return false
     lower = upper = 0.0
     active = false
-    for state in states
-        state === nothing && continue
-        iszero(state.lower) && iszero(state.upper) && continue
-        isfinite(state.lower) && isfinite(state.upper) || return false
+    # Iterate homogeneous Float64 intervals. Gamma and density metadata
+    # remain on the original records for the exceptional refinement only.
+    for (lo, hi) in map(_budget_bounds, states)
+        iszero(lo) && iszero(hi) && continue
+        isfinite(lo) && isfinite(hi) || return false
         # Exact zero intervals need no addition allowance; the first active
         # interval is already outward and can initialize the complete sum.
-        lower = active ? prevfloat(lower + state.lower) : state.lower
-        upper = active ? nextfloat(upper + state.upper) : state.upper
+        lower = active ? prevfloat(lower + lo) : lo
+        upper = active ? nextfloat(upper + hi) : hi
         active = true
     end
     active || return iszero(total)
@@ -135,7 +151,7 @@ _budget_closure_eligible(::Union{EvolvingElectrons,_ScalarTransportClosure}) = t
 # Only an inconclusive coarse whole-budget certificate requests this work.
 _budget_refine_electron_state(state, closure, dx) = state
 function _budget_refine_electron_state(state, closure::PolytropicElectrons, dx)
-    hasproperty(state, :minimum_density) || return state
+    hasproperty(state, :minimum_density) && state.active_count > 0 || return state
     lower = _polytropic_energy_lower_bound(state.minimum_density, state.active_count, closure, dx)
     return signbit(state.value) ? merge(state, (; upper = min(state.upper, -lower))) :
            merge(state, (; lower = max(state.lower, lower)))

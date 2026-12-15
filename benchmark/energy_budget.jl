@@ -1,7 +1,7 @@
 # ENERGY-004. Instantiate the current project, then use a separate Git checkout
 # of the parent of the complete-budget repair. Run on 64-bit Linux.
 # julia --startup-file=no --threads=1 --project=. benchmark/energy_budget.jl BASELINE [MODE]
-using FFTW, Statistics
+using FFTW, Profile, Statistics
 
 const BASELINE_SHA = "af1cff8bd34cf3ca29ffbf2006bd0feb864c060c"
 1 <= length(ARGS) <= 2 || error("Expected a baseline checkout and an optional profile mode")
@@ -176,6 +176,25 @@ function compatible(a, b, expected)
     return same_value && same_cost && warmed
 end
 
+# Catch a new allocation before running the long paired timing controls.
+# Retain its exact source frames so a failed run can be diagnosed directly.
+function allocation_check(old, new)
+    measure(old, 1)
+    measure(new, 1)
+    a, b = measure(old, 1), measure(new, 1)
+    compatible(a, b, a.value) && return true
+    println((; before = a, after = b))
+    Profile.Allocs.clear()
+    Profile.Allocs.@profile sample_rate = 1.0 Base.donotdelete(call_budget(new))
+    for allocation in Iterators.take(Profile.Allocs.fetch().allocs, 12)
+        println(allocation)
+        for frame in allocation.stacktrace
+            occursin("/src/", String(frame.file)) && println("  ", frame)
+        end
+    end
+    return false
+end
+
 function compare(profile, old, new, phase)
     println((; phase, profile))
     flush(stdout)
@@ -251,6 +270,11 @@ function main()
     spectral = Base.pkgversion(After.HybridPlasmaPIC.SpectralOperators)
     println((; julia = VERSION, fftw, spectral, head, baseline = BASELINE_SHA))
     println((; mode, pairs = PAIRS, minimum_cpu = MIN_CPU_SECONDS, limit = LIMIT))
+    if mode == "small"
+        for (profile, old, new) in fixtures(mode, false)
+            allocation_check(old, new) || error("ENERGY-004 value or resource change: $profile")
+        end
+    end
     run_matrix("small", true)
     run_matrix(mode, false)
 end

@@ -7,7 +7,7 @@ scopes are in the [support matrix](OPENCODE_SUPPORT_MATRIX.md#model-family-rows)
 The frozen `handoff/2026-11-09/WORK_PACKAGES.json` is the original packet and
 is not rewritten here.
 
-The verified CI baseline is [`41c995d3`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49071554623).
+The verified CI baseline is [`e4b44dd0`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49434627153).
 All 28 jobs passed on the Julia 1.13 line, including the two-rank extended
 physical-pencil suite. Check [main CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/workflows/HybridPlasmaPIC-CI.yml?query=branch%3Amain)
 for subsequent revisions. Physics, restart, hardware and resource acceptance
