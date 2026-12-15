@@ -552,6 +552,12 @@ A separate finite-amplitude alternating pressure with `B=(1,1,0)` has zero
 ion force and decays at rate `(π/d)² (κ_parallel + κ_perpendicular)/2`. This
 checks the field-aligned Nyquist term independently of the linearization.
 
+[The Julia 1.13.5 run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49452427575/job/152228929735)
+measured orders 2.0003–2.0032 for the three gains across CIC, TSC and PCS.
+The maximum oblique Nyquist pressure error over eight steps was
+1.11 × 10⁻¹⁶. All 2,328 regression checks and the historical schema 1
+write and continuation checks passed.
+
 ## Tests
 
 - `test/test_implicit_hybrid.jl`: construction, a rational Picard oracle for

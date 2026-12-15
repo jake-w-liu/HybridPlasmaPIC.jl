@@ -216,6 +216,18 @@ Every measured candidate allocated zero bytes. Both time ratios across
 the small matrix ranged from 0.990 to 1.288, with the twelve stored-pressure
 profiles between 1.105 and 1.205.
 
+Each run at `469ed1ca` passed 205 regression checks and 64 controls.
+The last column spans both time ratios over all profiles. Nonzero
+allocation counts include the spectral current buffers for inertia.
+
+| Matrix | Profiles passed | Profiles with allocations | Time ratios |
+| --- | ---: | ---: | ---: |
+| [Ordinary](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49446544210/job/152209077309) | 324/324 | 144 | 0.976–1.282 |
+| [Mixed precision](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49446548974/job/152209093923) | 54/54 | 54 | 0.989–1.099 |
+| [Large fields](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49446553833/job/152209109313) | 131/132 | 48 | 0.976–1.255 |
+| [Large populations](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49446558926/job/152209128687) | 88/88 | 32 | 0.997–1.007 |
+| [Signed fields](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49446564050/job/152209140073) | 16/16 | 0 | 0.996–1.037 |
+
 The [first large-field run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49446553833/job/152209109313)
 passed 131 of 132 profiles. One initial 128³ Float32 inertia call used
 25,178,136 bytes against 25,166,088 for the baseline. All 48 subsequent

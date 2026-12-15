@@ -168,3 +168,14 @@ the outgoing sign and numerical bracket. The campaign also requires
 rollback and retry after a rejected energy budget, and exact continuation
 from both checkpoint formats at the first mirror step. These cases
 leave near-separatrix motion and long-time transport open.
+
+[The refined run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49453262336/job/152231789810)
+passed both orbits. The trapped period was 257.60333, with four mirrors
+over two periods and a maximum normalized timing error of 1.97 × 10⁻⁸
+at the finest level. The passing orbit completed a poloidal circuit in
+88.45128 with 1.00509 toroidal turns and no mirrors.
+
+| Orbit | Order at 512 steps | Order at 1024 steps | Final orbit error | Maximum relative energy drift at 1024 steps |
+| --- | ---: | ---: | ---: | ---: |
+| Trapped | 4.001 | 4.007 | 2.37 × 10⁻⁷ | 9.20 × 10⁻⁹ |
+| Passing | 3.903 | 3.954 | 4.15 × 10⁻⁸ | 6.99 × 10⁻¹⁰ |

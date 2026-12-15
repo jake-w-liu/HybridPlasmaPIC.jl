@@ -511,6 +511,11 @@ against the strip field and advances that force with RK4. The gates require
 energy orders between 1.7 and 2.01 and orbit orders within 0.2 of two.
 This case covers a scalar interface aligned with the mesh in 2D.
 
+[The hosted campaign](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49452559622/job/152229382238)
+measured energy orders of 1.765 and 1.947. The orbit orders were 2.001 and
+1.999. The plate work for the material change was 0.0944444 on every mesh.
+The same job passed 765 regression checks.
+
 ## Tests and scope
 
 - `test/test_adaptive_composite_electrostatic.jl`: grounded boxes in 2D/3D,
