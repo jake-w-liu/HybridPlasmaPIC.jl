@@ -22,6 +22,22 @@ end
     return complex(real(z) >> bits, imag(z) >> bits)
 end
 
+# One transform owns these two mutable integers. Only the full-width
+# intermediate products use them. Each floor shift produces a fresh BigInt,
+# so roots, saved inputs and earlier outputs may safely share limbs.
+@inline function _em_shift_product(a::_EMInteger, b::_EMInteger, bits, scratch)
+    mpz = Base.GMP.MPZ
+    x, y = scratch
+    mpz.mul!(x, real(a), real(b))
+    mpz.mul!(y, imag(a), imag(b))
+    mpz.sub!(x, y)
+    re = mpz.fdiv_q_2exp(x, bits)
+    mpz.mul!(x, real(a), imag(b))
+    mpz.mul!(y, imag(a), real(b))
+    mpz.add!(x, y)
+    return complex(re, mpz.fdiv_q_2exp(x, bits))
+end
+
 # exp(-2πi/n). The real and imaginary Taylor series use the same recurrence.
 function _em_principal_root(n::Int, bits::Int)
     unit = BigInt(1) << bits
@@ -63,7 +79,7 @@ end
 
 # In-place, unnormalized radix-two transform. The inverse is conjugated
 # outside the butterflies so that both directions use identical root data.
-function _em_integer_fft!(x, roots, bits)
+function _em_integer_fft!(x, roots, bits, scratch)
     n = length(x)
     j = 0
     for i = 0:(n-2)
@@ -87,7 +103,18 @@ function _em_integer_fft!(x, roots, bits)
                 x[i+half] = a
                 continue
             end
-            t = iszero(offset) ? b : _em_shift(b * roots[1+stride*offset], bits)
+            t = if iszero(offset)
+                b
+            elseif 2offset == half
+                # The quarter-turn root is exactly -i on this lattice.
+                complex(imag(b), -real(b))
+            else
+                _em_shift_product(b, roots[1+stride*offset], bits, scratch)
+            end
+            if iszero(a)
+                x[i], x[i+half] = t, -t
+                continue
+            end
             x[i], x[i+half] = a + t, a - t
         end
         half = step
@@ -98,7 +125,7 @@ end
 # Bluestein converts a non-power-of-two line to a cyclic convolution. The
 # padding length prevents wraparound over the requested n coefficients.
 # Reuse the kernel spectrum and work line across the entire axis.
-function _em_integer_plan(n, bits)
+function _em_integer_plan(n, bits, scratch)
     if ispow2(n) || n < 8
         roots = _em_integer_roots(n, bits)
         return (; roots, chirp = _EMInteger[], kernel = _EMInteger[])
@@ -113,13 +140,13 @@ function _em_integer_plan(n, bits)
     for j = 1:(n-1)
         kernel[j+1] = kernel[m-j+1] = conj(chirp[j+1])
     end
-    _em_integer_fft!(kernel, roots, bits)
+    _em_integer_fft!(kernel, roots, bits, scratch)
     return (; roots, chirp, kernel)
 end
 
-function _em_integer_line!(line, plan, bits, n)
+function _em_integer_line!(line, plan, bits, n, scratch)
     if isempty(plan.chirp)
-        ispow2(n) && return _em_integer_fft!(line, plan.roots, bits)
+        ispow2(n) && return _em_integer_fft!(line, plan.roots, bits, scratch)
         # Below eight points a direct sum takes fewer products than the
         # two padded transforms and has just one rounding per coefficient.
         for k = 0:(n-1)
@@ -136,17 +163,17 @@ function _em_integer_line!(line, plan, bits, n)
     for i = 1:n
         dc += line[i]
         nyquist += isodd(i) ? line[i] : -line[i]
-        line[i] = _em_shift(line[i] * plan.chirp[i], bits)
+        line[i] = _em_shift_product(line[i], plan.chirp[i], bits, scratch)
     end
     fill!(view(line, (n+1):length(line)), zero(_EMInteger))
-    _em_integer_fft!(line, plan.roots, bits)
+    _em_integer_fft!(line, plan.roots, bits, scratch)
     for i in eachindex(line)
-        line[i] = conj(_em_shift(line[i] * plan.kernel[i], bits))
+        line[i] = conj(_em_shift_product(line[i], plan.kernel[i], bits, scratch))
     end
-    _em_integer_fft!(line, plan.roots, bits)
+    _em_integer_fft!(line, plan.roots, bits, scratch)
     shift = bits + trailing_zeros(length(line))
     for i = 1:n
-        line[i] = _em_shift(conj(line[i]) * plan.chirp[i], shift)
+        line[i] = _em_shift_product(conj(line[i]), plan.chirp[i], shift, scratch)
     end
     line[1] = dc
     iseven(n) && (line[n÷2+1] = nyquist)
@@ -155,9 +182,10 @@ end
 
 function _em_integer_axes!(data, bits)
     stride = 1
+    scratch = (BigInt(), BigInt())
     for n in size(data)
         n == 1 && continue
-        plan = _em_integer_plan(n, bits)
+        plan = _em_integer_plan(n, bits, scratch)
         # Short direct lines retain both input and output in one allocation.
         width = !ispow2(n) && n < 8 ? 2n : length(plan.roots)
         line = similar(plan.roots, width)
@@ -171,7 +199,7 @@ function _em_integer_axes!(data, bits)
                 active |= !iszero(value)
             end
             active || continue
-            _em_integer_line!(line, plan, bits, n)
+            _em_integer_line!(line, plan, bits, n, scratch)
             for j = 0:(n-1)
                 data[base+j*stride] = line[j+1]
             end

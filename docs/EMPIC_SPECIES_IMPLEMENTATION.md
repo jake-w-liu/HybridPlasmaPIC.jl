@@ -359,6 +359,13 @@ fell 6.3–78.9% for residuals and 5.2–83.2% for corrections. Allocation count
 fell in all 18 cases. The largest correction still allocated 1,442,486,720
 bytes in total. This is cumulative allocation, distinct from peak memory.
 
+The next comparison targets that allocation traffic. Each transform owns
+two reusable GMP integers for the full-width products. Shifted results
+own their storage. Exact quarter turns use a component swap and sign
+change. The workflow runs the same complete-call checks against both
+`72b341d6` and `e61cb75a`, requiring identical stored results with fewer
+bytes and allocations on every exceptional case.
+
 ## Tests
 
 - `test/test_empic_species.jl`: store admission, fixed rows, summed current,

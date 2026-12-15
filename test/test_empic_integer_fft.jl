@@ -3,6 +3,19 @@ using HybridPlasmaPIC, Test
 const H = HybridPlasmaPIC
 const Q = Rational{BigInt}
 
+@testset "Signed lattice products own their shifted limbs" begin
+    scratch = (BigInt(), BigInt())
+    x = complex((BigInt(1) << 200) + 3, BigInt(-11))
+    y = complex(BigInt(-7), BigInt(15))
+    inputs = deepcopy((x, y))
+    products = [H._em_shift_product(a, b, 5, scratch) for a in (x, y), b in (x, y)]
+    @test (x, y) == inputs
+    for (i, a) in enumerate(inputs), (j, b) in enumerate(inputs)
+        z = a * b
+        @test products[i, j] == complex(fld(real(z), 32), fld(imag(z), 32))
+    end
+end
+
 @testset "Integer spectral recovery on mixed and prime axes" begin
     # A translated complex impulse fixes phase, sign, axis order and inverse
     # normalization independently of any FFT implementation.
