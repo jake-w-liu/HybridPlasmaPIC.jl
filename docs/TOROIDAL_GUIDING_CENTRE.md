@@ -154,7 +154,11 @@ four-point Gauss–Legendre sums on 32 and 64 panels must agree to
 `1e-12 * max(1, abs(reference))` for period, turns and first mirror time.
 The lower arc contributes the same elapsed time and toroidal angle.
 
-The Float64 campaign uses 64, 128 and 256 steps per period. The combined
+The [first sweep](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49452689605/job/152229832110)
+measured trapped-orbit errors of 0.00697, 0.000920 and 0.0000611 at
+64, 128 and 256 steps per period. The first order was 2.92, below 3.5,
+and even the last error exceeded the target. The refined Float64 campaign
+uses 256, 512 and 1024 steps per period with the same gates. The combined
 endpoint error in scaled position, parallel velocity and unwrapped
 toroidal turns must converge at order 3.5–4.5. Maximum relative energy
 drift and normalized mirror timing error must each fall by more than

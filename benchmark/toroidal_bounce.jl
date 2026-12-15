@@ -9,7 +9,9 @@ const KAPPA = 3.0
 const MU = 1 / 64
 const X0 = 1 / 2
 const TURN0 = 7 / 8
-const LEVELS = (64, 128, 256)
+# At 64–128 steps the trapped orbit had order 2.92 and at 256 steps
+# its combined error was still 6.11e-5. Refine the same two periods.
+const LEVELS = (256, 512, 1024)
 
 function launch(c; energy_rtol = nothing)
     p = GyrocentreSet{Float64}(1; q = c.q)
