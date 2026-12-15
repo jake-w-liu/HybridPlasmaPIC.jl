@@ -118,7 +118,9 @@ Its own [binding check](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/b1
 requires an absent leapfrog schedule. Private planar construction now leaves
 the full-time controller in sole control. Ordinary EMPIC1D retains its
 default strides. Regression coverage includes fixed and mobile markers
-at ties, including the periodic seam.
+at ties, including the periodic seam. The [jump and calendar campaign](EMPIC_COUPLED_ERROR_CONTROL.md#planar-jump-and-calendar-campaign)
+adds nonzero impulse work, simultaneous crossings and continuation after
+both retiming and sampled proposals.
 
 ### Dividing EMPIC schedule
 

@@ -476,6 +476,23 @@ gap below `h_min` rolls back the macro. Diagnostics add `nominal_sample`,
 `next_nominal_species_dt` and `last_nominal_species_dt`. The checkpoint uses
 schema 4, which replays the sampled decisions on restore.
 
+### Planar jump and calendar campaign
+
+Run `julia --startup-file=no --threads=1 --project=. benchmark/planar_ngp_calendar.jl`
+or select `planar-ngp` in Implementation essentials. On four unit cells,
+two mobile unit charges depart from the same node in opposite directions.
+A stationary charge of −2 cancels the initial density. The simultaneous
+jump has density change (−2, 1, 0, 1). Its resolved impulse is
+(0, 2/π, 0, −2/π) and the excluded Nyquist charge is −1. The work used
+is minus half the squared norm of the stored impulse.
+
+The second case pairs equal and opposite charges on each trajectory.
+Ballistic motion then gives exact crossing times and owners through a
+full period. The campaign checks a zero-time crossing, a late budget
+rejection, preservation of pending deadlines during retiming and raw
+restart. A third case checks a sampled nominal interval, rejection off
+the time lattice and archive replay. All three use Float32 and Float64.
+
 ## Tests and open limits
 
 Tests: `test/test_empic_coupled_error_control.jl` and

@@ -102,6 +102,8 @@ its log. `electromagnetic-species` includes the long legacy EMPIC wave files
 and can reach the time limit; use `electromagnetic-continuity` for a focused
 continuity check and the [complete-call comparison](../benchmark/empic_continuity.jl).
 `coupled-empic` also runs the [two-population effectivity campaign](../benchmark/empic_effectivity.jl).
+`planar-ngp` checks the controller and [signed jumps, calendars and replay](EMPIC_COUPLED_ERROR_CONTROL.md#planar-jump-and-calendar-campaign)
+in both precisions. The artifact includes `planar-ngp-calendar.log`.
 `checkpoint-migrations` exercises serial raw and archive readers for
 EMPIC collections, adaptive open Yee and periodic implicit Yee.
 `mpi-reference` checks migration, host staging and checkpoint readers, then
