@@ -54,10 +54,9 @@ its order. This tracker does not.
 | PIC-005 | EMPIC continuity | Density subtraction, FFT materialization and residual arithmetic lose finite results near the floating-point range limits, in both the continuity diagnostic and the current correction. | [EMPIC species](EMPIC_SPECIES_IMPLEMENTATION.md); `_empic_correct_current!` in `src/models/full_pic.jl` | Unmetered range recovery on non-Gaussian grids now uses [fixed-point transforms](../src/models/empic_integer_fft.jl) and exact density projection in the continuity diagnostic. [Julia 1.13.5 on `0a8fb5b4`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49436600556/job/152175072733) passed 313 checks, including 123 transform and 78 current checks. Coupled schemas 12–15 opt into the same recovery with transform caps and continuity receipts. [Metered current checks passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49438507942/job/152181629888). [48 ordinary samples and 18 extreme cases passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49439618504/job/152185389390). [Controller restart passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49439761776/job/152185881011). [The first allocation comparison](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49441228278/job/152190884054) stopped on compilation during baseline correction. [The warmed comparison](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49442334545/job/152194662609) preserved all 18 results and reduced bytes and allocation counts in both operations. Peak memory and wider mode families remain open. Earlier schemas preserve FFTW replay and its cancellation limit. |
 | ENERGY-004 | Energy diagnostics | Finite reservoirs whose exact sum is finite gave a NaN, infinite or zero `energy_budget` total. | [Evolving electrons](EVOLVING_ELECTRONS.md); `energy_budget` in `src/diagnostics/conservation.jl` | Component repairs are on `main`: kinetic `850fe46`, field `5df5c38`, CGL `63f2420` and inertia `ffdb522`. The source certifies the complete total before it keeps the ordinary sum. The [first hosted comparison](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49435610950/job/152171650711) measured new allocations in 36/60 profiles. [The second run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49439400198/job/152184641031) allocated zero bytes on all 60 profiles. Nine stored-pressure profiles exceeded the 1.5 latency limit. |
 
-PIC-005 now compares reusable integer multiplication scratch against both
-fixed-point baselines in `electromagnetic-continuity`. Check signed floor
-shifts and retained results, then compare all 18 allocation pairs per
-baseline. See [the measured costs](EMPIC_SPECIES_IMPLEMENTATION.md#cancellation-in-the-range-fallback).
+PIC-005 passed [both allocation comparisons](EMPIC_SPECIES_IMPLEMENTATION.md#cancellation-in-the-range-fallback)
+at `2ff996c7`. All 18 cases retained the stored outputs of each baseline.
+The largest measured correction allocated 488,412,536 bytes.
 
 [Group 11 at `e61cb75a`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49442319611/job/152196382171)
 reported one package finding. JET inferred that the polytropic metadata
@@ -67,10 +66,10 @@ the requested interval record at this boundary. [The focused rerun](https://gith
 passed 185 checks at `c5541b0d`, including Aqua and JET with zero package
 reports and 77 total. No runtime scalar return was observed.
 
-The new ENERGY-004 candidate uses a short normal-range certificate.
-`test_quadratic_energy_integration.jl` compares its endpoints to rational
-reduction bounds for both signs and precisions. Recheck both latency
-ratios and allocation parity before running the larger matrices.
+The short ENERGY-004 certificate [passed the small matrix](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49443740535/job/152199437681)
+at `d4ca0854`, including rational bounds for both signs and precisions
+and zero-byte parity. Ordinary, mixed, large-field, large-particle and
+signed-field measurements remain separate gates.
 
 ### Clock and Poisson qualification
 
@@ -111,6 +110,17 @@ protocol checks the entire component tuple collectively and packs both
 faces before communication. Local and MPI sizing use `halo ≤ size ÷ 3`
 to avoid overflow in `3halo`. The multirank regressions cover incompatible
 messages, an invalid second component and subsequent valid exchange.
+
+### Replicated diagnostic reductions
+
+**VERIFIED by control flow.** On [`469ed1ca`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/469ed1ca8b0fd637d3bf4c5f36a91e3cf1f7e876/src/parallel/mpi.jl#L663-L715)
+each rank traversed local names in its own order. For `(n=2,e=3)` and
+`(e=3,n=2)` the first sum paired 2 with 3, despite different keys.
+The new preflight stages the leaves and compares the complete ordered
+layout and operation before reducing. The multirank suite exercises
+key order, shape, precision, invalid leaves, conflicting operations
+and successful reuse. Hybrid moments already have a checked common grid.
+They use in-place host reductions to avoid four grid copies per deposition.
 
 ### Checkpoint migration follow-up
 

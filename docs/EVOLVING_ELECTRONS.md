@@ -210,6 +210,12 @@ outward additions when each fits in a quarter of the range and at least
 one is normal throughout. Signed or inconclusive cases retain the full
 interval sum and exact fallback. The timing limits are unchanged.
 
+At [`d4ca0854`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49443740535/job/152199437681)
+all 205 regression checks, 64 controls and 60 small profiles passed.
+Every measured candidate allocated zero bytes. Both time ratios across
+the small matrix ranged from 0.990 to 1.288, with the twelve stored-pressure
+profiles between 1.105 and 1.205. This result covers the small matrix only.
+
 Range tests: `test/test_kinetic_energy_range.jl`,
 `test/test_hybrid_field_energy_range.jl`, `test/test_cgl_energy_range.jl`,
 `test/test_inertia_energy_range.jl`, `test/test_evolving_pressure_energy.jl`

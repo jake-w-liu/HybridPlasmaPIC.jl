@@ -239,6 +239,21 @@ if WORLD_SIZE in (2, 4, 8)
             local_value(r) =
                 (rank = r, vector = Float64[r, r^2, (-1)^r], nested = (lo = r, hi = -r))
             expected_locals = [local_value(r) for r = 1:WORLD_SIZE]
+            # The old leaf-at-a-time reduction silently paired different
+            # named quantities, or stranded peers on a missing leaf.
+            root = ctx.mpi_rank == 0
+            for mismatched in (
+                root ? (n = 2, e = 3) : (e = 3, n = 2),
+                root ? (1, 2) : (1,),
+                root ? zeros(Float32, 2) : zeros(2),
+                root ? zeros(2, 3) : zeros(3, 2),
+                root ? (1, "invalid") : (1, 2),
+            )
+                @test_throws ArgumentError mpi_allreduce_diagnostics(mismatched, ctx)
+            end
+            @test_throws ArgumentError mpi_allreduce_diagnostics(1.0, ctx; op = root ? :min : :sum)
+            @test_throws ArgumentError mpi_allreduce_diagnostics(1.0im, ctx; op = :max)
+            @test mpi_allreduce_diagnostics((1.0im, ()), ctx) == (WORLD_SIZE * 1.0im, ())
             for op in (:sum, :min, :max)
                 @test mpi_allreduce_diagnostics(
                     local_value(ctx.logical_rank),

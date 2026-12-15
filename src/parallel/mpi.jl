@@ -659,40 +659,49 @@ function finish_mpi_buffer!(plan::MPIBufferPlan)
     return plan.original
 end
 
-function _mpi_allreduce_value(
-    value::NamedTuple{names},
-    op,
-    comm::MPI.Comm,
-    status::GPUAwareMPIStatus,
-) where {names}
-    reduced = ntuple(
-        i -> _mpi_allreduce_value(getfield(value, names[i]), op, comm, status),
-        Val(length(names)),
-    )
-    return NamedTuple{names}(reduced)
+# Build every send/receive buffer and reduction operator before any rank
+# starts a leaf reduction. Keep device staging local to this call.
+struct _MPIDiagnosticLeaf{B}
+    buffer::B
+    operation::MPI.Op
 end
 
-function _mpi_allreduce_value(value::Tuple, op, comm::MPI.Comm, status::GPUAwareMPIStatus)
-    return ntuple(i -> _mpi_allreduce_value(value[i], op, comm, status), length(value))
+function _mpi_diagnostic_leaf(buffer::MPI.RBuffer, op)
+    T = eltype(buffer)
+    T <: Complex && op !== (+) &&
+        throw(ArgumentError("MPI diagnostic min and max require ordered values"))
+    return _MPIDiagnosticLeaf(buffer, MPI.Op(op, T))
 end
 
-function _mpi_allreduce_array(value::AbstractArray, op, comm::MPI.Comm)
-    reduced = similar(value)
-    MPI.Allreduce!(MPI.RBuffer(value, reduced), op, comm)
-    return reduced
+function _mpi_diagnostic_plan(value::Number, op, status)
+    buffer = MPI.RBuffer(Ref(value), Ref{typeof(value)}())
+    return _mpi_diagnostic_leaf(buffer, op), (:scalar, typeof(value))
 end
 
-function _mpi_allreduce_value(value::AbstractArray, op, comm::MPI.Comm, status::GPUAwareMPIStatus)
-    plan = prepare_mpi_buffer(value; status, intent = :send)
-    return _mpi_allreduce_array(plan.buffer, op, comm)
+function _mpi_diagnostic_plan(value::AbstractArray, op, status)
+    _check_mpi_count(length(value), "diagnostic array length")
+    source = prepare_mpi_buffer(value; status, intent = :send).buffer
+    buffer = MPI.RBuffer(source, similar(source))
+    shape = map(ax -> (first(ax), length(ax)), axes(value))
+    return _mpi_diagnostic_leaf(buffer, op), (:array, eltype(value), shape)
 end
 
-_mpi_allreduce_value(value::Number, op, comm::MPI.Comm, status::GPUAwareMPIStatus) =
-    MPI.Allreduce(value, op, comm)
+function _mpi_diagnostic_plan(value::Union{NamedTuple,Tuple}, op, status)
+    children = map(child -> _mpi_diagnostic_plan(child, op, status), value)
+    return map(first, children), map(last, children)
+end
 
-function _mpi_allreduce_value(value, op, comm::MPI.Comm, status::GPUAwareMPIStatus)
+function _mpi_diagnostic_plan(value, op, status)
     throw(ArgumentError("unsupported MPI diagnostic reduction leaf type $(typeof(value))"))
 end
+
+function _mpi_reduce_plan(plan::_MPIDiagnosticLeaf, comm)
+    result = MPI.Allreduce!(plan.buffer, plan.operation, comm)
+    return result isa Ref ? result[] : result
+end
+
+_mpi_reduce_plan(plan::Union{NamedTuple,Tuple}, comm) =
+    map(child -> _mpi_reduce_plan(child, comm), plan)
 
 """
     mpi_allreduce_diagnostics(local_value, ctx; op=:sum, gpu_status=gpu_aware_mpi_status())
@@ -701,8 +710,9 @@ Allreduce a rank-local diagnostic value over `ctx.comm`. Supports the same leaf
 types as [`reduce_diagnostics`](@ref): numbers, arrays, tuples, and named
 tuples. This is real MPI transport; one-rank tests exercise it through
 `MPI.COMM_SELF`, and multi-rank tests exercise two, four, and eight local ranks.
-Array leaves are routed through the host-staging fallback when GPU-aware MPI is
-not available.
+All ranks must use the same operation, ordered keys, tuple sizes, array axes
+and leaf element types. Complex leaves admit sums only. Array leaves use
+host staging when GPU-aware MPI is unavailable.
 """
 function mpi_allreduce_diagnostics(
     local_value,
@@ -711,7 +721,17 @@ function mpi_allreduce_diagnostics(
     gpu_status::GPUAwareMPIStatus = gpu_aware_mpi_status(),
 )
     ensure_mpi_initialized!()
-    return _mpi_allreduce_value(local_value, _mpi_reduction_op(op), ctx.comm, gpu_status)
+    plan, header = _mpi_collective_validate(ctx) do
+        prepared, layout = _mpi_diagnostic_plan(local_value, _mpi_reduction_op(op), gpu_status)
+        encoded = ctx.mpi_size == 1 ? UInt8[] : _serialize_mpi_payload((op, layout))
+        _check_mpi_byte_count(length(encoded))
+        (prepared, encoded)
+    end
+    if ctx.mpi_size > 1
+        _mpi_require_equal([length(header)], ctx, "diagnostic layouts and operations")
+        _mpi_require_equal(header, ctx, "diagnostic layouts and operations")
+    end
+    return _mpi_reduce_plan(plan, ctx.comm)
 end
 
 # Validation must finish on every rank before any enters a deposition or
@@ -868,10 +888,13 @@ end
 # migration. Only evolving pressure owns the public rollback transaction.
 _mpi_hybrid_pressure_phase(f, st, ctx) = _mpi_collective_validate(f, ctx)
 
-function _mpi_reduce_moments!(nout::Array{T}, uout, nf::T, ctx; gpu_status) where {T}
-    copyto!(nout, mpi_allreduce_diagnostics(nout, ctx; op = :sum, gpu_status))
+function _mpi_reduce_moments!(nout::Array{T}, uout, nf::T, ctx) where {T}
+    # These four host arrays already have a common grid and precision.
+    # Their rank-local deposits are scratch until normalization. Reduce
+    # them directly instead of allocating and copying four grid payloads.
+    MPI.Allreduce!(nout, +, ctx.comm)
     for c = 1:3
-        copyto!(uout[c], mpi_allreduce_diagnostics(uout[c], ctx; op = :sum, gpu_status))
+        MPI.Allreduce!(uout[c], +, ctx.comm)
     end
     return _normalize_ion_moments!(nout, uout, nf)
 end
@@ -885,7 +908,6 @@ function _mpi_moments!(
     nfloor,
     ctx::MPICartesianCommunicator{D};
     work::Union{Nothing,Vector{T}} = nothing,
-    gpu_status::GPUAwareMPIStatus = gpu_aware_mpi_status(),
 ) where {D,T}
     nf = _mpi_collective_validate(ctx) do
         floor_value = _require_finite_positive_real("nfloor", nfloor, T)
@@ -897,7 +919,7 @@ function _mpi_moments!(
         _deposit_density_momentum_moments!(nout, uout, ps, g, shape, work)
     end
 
-    return _mpi_reduce_moments!(nout, uout, nf, ctx; gpu_status)
+    return _mpi_reduce_moments!(nout, uout, nf, ctx)
 end
 
 function _mpi_moments!(
@@ -909,7 +931,6 @@ function _mpi_moments!(
     nfloor,
     ctx::MPICartesianCommunicator{D};
     work::Union{Nothing,Vector{T}} = nothing,
-    gpu_status::GPUAwareMPIStatus = gpu_aware_mpi_status(),
 ) where {D,T}
     nf = _mpi_collective_validate(ctx) do
         floor_value = _require_finite_positive_real("nfloor", nfloor, T)
@@ -936,7 +957,7 @@ function _mpi_moments!(
             offset += n
         end
     end
-    return _mpi_reduce_moments!(nout, uout, nf, ctx; gpu_status)
+    return _mpi_reduce_moments!(nout, uout, nf, ctx)
 end
 
 """
@@ -969,7 +990,7 @@ function mpi_compute_moments!(
     work::Union{Nothing,Vector{T}} = nothing,
     gpu_status::GPUAwareMPIStatus = gpu_aware_mpi_status(),
 ) where {D,T}
-    _mpi_moments!(f.n, f.ui, ps, g, shape, nfloor, ctx; work, gpu_status)
+    _mpi_moments!(f.n, f.ui, ps, g, shape, nfloor, ctx; work)
     return f
 end
 
@@ -998,7 +1019,7 @@ function mpi_init!(
         _mpi_hybrid_pressure_phase(st, ctx) do
             _hybrid_integer_raw_moments!(st, ps)
         end
-        _mpi_reduce_moments!(st.fields.n, st.fields.ui, T(st.model.nfloor), ctx; gpu_status)
+        _mpi_reduce_moments!(st.fields.n, st.fields.ui, T(st.model.nfloor), ctx)
         _mpi_hybrid_pressure_phase(st, ctx) do
             ohms_law!(st.fields, st.model, st.g)
             _validate_pressure_electric!(st)
@@ -1061,18 +1082,18 @@ function mpi_step!(
         _mpi_hybrid_pressure_phase(st, ctx) do
             _push_hybrid_midpoint_raw_moments!(st, ps, dtT, kick_dt)
         end
-        _mpi_reduce_moments!(st.fn, st.fui, nf, ctx; gpu_status)
+        _mpi_reduce_moments!(st.fn, st.fui, nf, ctx)
         _mpi_hybrid_pressure_phase(st, ctx) do
             _advance_hybrid_fields!(st, dtT, NB)
             _hybrid_integer_raw_moments!(st, ps)
         end
-        _mpi_reduce_moments!(st.fields.n, st.fields.ui, nf, ctx; gpu_status)
+        _mpi_reduce_moments!(st.fields.n, st.fields.ui, nf, ctx)
         _mpi_hybrid_pressure_phase(st, ctx) do
             ohms_law!(st.fields, st.model, g)
             _validate_pressure_electric!(st)
             _hybrid_predictor_raw_moments!(st, ps, dtT)
         end
-        _mpi_reduce_moments!(st.fields.n, st.fields.ui, nf, ctx; gpu_status)
+        _mpi_reduce_moments!(st.fields.n, st.fields.ui, nf, ctx)
         _mpi_hybrid_pressure_phase(st, ctx) do
             ohms_law!(st.fields, st.model, g)
             _validate_pressure_electric!(st)

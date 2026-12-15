@@ -359,12 +359,18 @@ fell 6.3–78.9% for residuals and 5.2–83.2% for corrections. Allocation count
 fell in all 18 cases. The largest correction still allocated 1,442,486,720
 bytes in total. This is cumulative allocation, distinct from peak memory.
 
-The next comparison targets that allocation traffic. Each transform owns
-two reusable GMP integers for the full-width products. Shifted results
-own their storage. Exact quarter turns use a component swap and sign
-change. The workflow runs the same complete-call checks against both
-`72b341d6` and `e61cb75a`, requiring identical stored results with fewer
-bytes and allocations on every exceptional case.
+At [`2ff996c7`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49444648458/job/152202538492),
+each transform reuses two GMP integers for the full-width products. Shifted
+results own their storage. Exact quarter turns use a component swap and sign
+change. All 378 checks and both complete-call comparisons passed. Every
+exceptional result matched both fixed-point baselines with fewer bytes and
+allocations. The largest measured residual allocated 200,115,160 bytes and
+the largest correction allocated 488,412,536 bytes.
+
+| Baseline | Residual bytes saved | Correction bytes saved |
+| --- | ---: | ---: |
+| `72b341d6` | 37.8–79.2% | 38.4–83.5% |
+| `e61cb75a` | 1.1–66.5% | 1.3–66.3% |
 
 ## Tests
 
