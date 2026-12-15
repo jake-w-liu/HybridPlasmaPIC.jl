@@ -394,7 +394,13 @@ function _reduce_diagnostic_values(values::AbstractVector, op)
         return ntuple(i -> _reduce_diagnostic_values([value[i] for value in values], op), n)
     elseif first_value isa AbstractArray
         ax = axes(first_value)
-        out = copy(first_value)
+        # A count of true flags need not fit in the input storage, even
+        # when the local flags are packed into a BitArray.
+        out = if op === (+) && eltype(first_value) === Bool
+            copyto!(similar(first_value, Int), first_value)
+        else
+            copy(first_value)
+        end
         for value in Iterators.drop(values, 1)
             value isa AbstractArray ||
                 throw(ArgumentError("all diagnostic array leaves must be arrays"))
@@ -407,6 +413,7 @@ function _reduce_diagnostic_values(values::AbstractVector, op)
         for value in values
             value isa Number || throw(ArgumentError("all diagnostic scalar leaves must be numbers"))
         end
+        op === (+) && first_value isa Bool && return mapreduce(+, +, values)
         return reduce(op, values)
     else
         throw(ArgumentError("unsupported diagnostic reduction leaf type $(typeof(first_value))"))
@@ -418,7 +425,8 @@ end
 
 Reduce rank-local diagnostic values with deterministic local semantics. Supports
 numeric scalars, arrays with identical axes, tuples, and named tuples composed
-of those leaves. `op` may be `:sum`, `:min`, or `:max`.
+of those leaves. `op` may be `:sum`, `:min`, or `:max`. Sums of Boolean
+leaves produce `Int` counts, including for a single contributor.
 
 This is the serial reference for MPI diagnostic allreduces: an MPI backend can
 replace the outer collection with communicator-local values and preserve these

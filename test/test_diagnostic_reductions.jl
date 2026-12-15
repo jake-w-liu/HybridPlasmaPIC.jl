@@ -19,6 +19,12 @@ end
     @test min_diagnostics(arrays) == [0.5, -1.0, -2.0]
     @test max_diagnostics(arrays) == [2.0, 3.0, 4.0]
 
+    flags = BitVector([true, false])
+    @test sum_diagnostics([true]) === 1
+    @test sum_diagnostics([flags, trues(2)]) == [2, 1]
+    @test eltype(sum_diagnostics([falses(0)])) === Int
+    @test flags == [true, false]
+
     @test_throws ArgumentError sum_diagnostics(Any[])
     @test_throws ArgumentError reduce_diagnostics([1, 2]; op = :mean)
     @test_throws DimensionMismatch sum_diagnostics([[1.0, 2.0], [1.0 2.0]])

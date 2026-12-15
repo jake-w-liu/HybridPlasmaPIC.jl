@@ -248,12 +248,20 @@ if WORLD_SIZE in (2, 4, 8)
                 root ? zeros(Float32, 2) : zeros(2),
                 root ? zeros(2, 3) : zeros(3, 2),
                 root ? (1, "invalid") : (1, 2),
+                root ? true : 1,
+                root ? trues(1) : ones(Int, 1),
             )
                 @test_throws ArgumentError mpi_allreduce_diagnostics(mismatched, ctx)
             end
             @test_throws ArgumentError mpi_allreduce_diagnostics(1.0, ctx; op = root ? :min : :sum)
             @test_throws ArgumentError mpi_allreduce_diagnostics(1.0im, ctx; op = :max)
             @test mpi_allreduce_diagnostics((1.0im, ()), ctx) == (WORLD_SIZE * 1.0im, ())
+            flags = (true, BitVector([root, !root, true]))
+            counts = mpi_allreduce_diagnostics(flags, ctx)
+            @test counts[1] === WORLD_SIZE
+            @test counts[2] == [1, WORLD_SIZE - 1, WORLD_SIZE]
+            @test mpi_allreduce_diagnostics(flags, ctx; op = :min) == (true, [false, false, true])
+            @test mpi_allreduce_diagnostics(flags, ctx; op = :max) == (true, trues(3))
             for op in (:sum, :min, :max)
                 @test mpi_allreduce_diagnostics(
                     local_value(ctx.logical_rank),

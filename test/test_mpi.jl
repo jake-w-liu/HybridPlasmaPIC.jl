@@ -216,6 +216,10 @@ end
         end
         @test_throws ArgumentError mpi_allreduce_diagnostics("bad leaf", ctx; op = :sum)
         @test_throws ArgumentError mpi_allreduce_diagnostics(1.0, ctx; op = :prod)
+        @test_throws ArgumentError mpi_allreduce_diagnostics(["bad"], ctx)
+        @test_throws ArgumentError mpi_allreduce_diagnostics(big(1), ctx)
+        flags = mpi_allreduce_diagnostics((true, trues(2)), ctx)
+        @test flags[1] === 1 && flags[2] isa Vector{Int} && flags[2] == [1, 1]
 
         reduced = mpi_allreduce_diagnostics((field = WrappedMPIArray([2.0, 3.0]),), ctx; op = :sum)
         @test reduced.field isa Vector{Float64}

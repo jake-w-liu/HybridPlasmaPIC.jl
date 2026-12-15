@@ -666,22 +666,38 @@ struct _MPIDiagnosticLeaf{B}
     operation::MPI.Op
 end
 
-function _mpi_diagnostic_leaf(buffer::MPI.RBuffer, op)
-    T = eltype(buffer)
+function _mpi_diagnostic_type(T, op)
+    T <: Number && isbitstype(T) ||
+        throw(ArgumentError("MPI diagnostic leaves require fixed-size numeric values"))
     T <: Complex &&
         op !== (+) &&
         throw(ArgumentError("MPI diagnostic min and max require ordered values"))
-    return _MPIDiagnosticLeaf(buffer, MPI.Op(op, T))
+    # MPI writes each partial result back into the input element type.
+    # Two true flags already exceed Bool's range.
+    return T === Bool && op === (+) ? Int : T
+end
+
+function _mpi_diagnostic_leaf(buffer::MPI.RBuffer, op)
+    T = eltype(buffer)
+    operation = T === Bool ? (op === min ? MPI.LAND : MPI.LOR) : MPI.Op(op, T)
+    return _MPIDiagnosticLeaf(buffer, operation)
 end
 
 function _mpi_diagnostic_plan(value::Number, op, status)
-    buffer = MPI.RBuffer(Ref(value), Ref{typeof(value)}())
+    T = _mpi_diagnostic_type(typeof(value), op)
+    buffer = MPI.RBuffer(Ref{T}(value), Ref{T}())
     return _mpi_diagnostic_leaf(buffer, op), (:scalar, typeof(value))
 end
 
 function _mpi_diagnostic_plan(value::AbstractArray, op, status)
     _check_mpi_count(length(value), "diagnostic array length")
+    T = _mpi_diagnostic_type(eltype(value), op)
     source = prepare_mpi_buffer(value; status, intent = :send).buffer
+    if T !== eltype(value)
+        counts = similar(source, T)
+        counts .= source
+        source = counts
+    end
     buffer = MPI.RBuffer(source, similar(source))
     shape = map(ax -> (first(ax), length(ax)), axes(value))
     return _mpi_diagnostic_leaf(buffer, op), (:array, eltype(value), shape)
@@ -712,8 +728,9 @@ types as [`reduce_diagnostics`](@ref): numbers, arrays, tuples, and named
 tuples. This is real MPI transport; one-rank tests exercise it through
 `MPI.COMM_SELF`, and multi-rank tests exercise two, four, and eight local ranks.
 All ranks must use the same operation, ordered keys, tuple sizes, array axes
-and leaf element types. Complex leaves admit sums only. Array leaves use
-host staging when GPU-aware MPI is unavailable.
+and leaf element types. Leaf elements must be isbits numbers. Complex
+leaves admit sums only. Boolean sums return `Int` counts and extrema
+remain Boolean. Array leaves use host staging when GPU-aware MPI is unavailable.
 """
 function mpi_allreduce_diagnostics(
     local_value,

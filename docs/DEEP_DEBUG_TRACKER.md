@@ -183,6 +183,15 @@ key order, shape, precision, invalid leaves, conflicting operations
 and successful reuse. Hybrid moments already have a checked common grid.
 They use in-place host reductions to avoid four grid copies per deposition.
 
+**VERIFIED by type and storage rules.** In [the original plan](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/919f6ccca071a34376a0504753a98e22860041eb/src/parallel/mpi.jl#L669-L687)
+the send and receive elements both had the input type. Julia 1.13
+(`base/bool.jl:169,191`) makes `true + true` the integer 2 and rejects
+its conversion to Bool. Both the serial array assignment and MPI.jl's
+custom operator store (`src/operators.jl:89–99`) required that conversion.
+Both paths now count in `Int`, including singleton and packed inputs.
+MPI uses logical AND and OR for Boolean extrema and checks the original
+input type across ranks before reducing.
+
 ### Checkpoint migration follow-up
 
 **VERIFIED in [two-rank MPI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49447878515/job/152213661158).**
@@ -193,6 +202,10 @@ so the search found no directory. The fixture now injects independent
 agreement and rank-file serializer failures. The cleanup fault runs only
 on the file stream. Both captured exceptions, the obstruction contents
 and the previous generation must still survive.
+
+[The repaired two-rank run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49449315819/job/152218528396)
+passed 429 single-process checks. Each MPI rank passed 31 slab assertions,
+52 publication assertions and 100 pressure rejection and rollback assertions.
 
 Source comparison with published `454b7df2` shows that `c3994702` removed
 accepted legacy readers for EMPIC collections, adaptive open Yee EMPIC,
