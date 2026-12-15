@@ -152,43 +152,59 @@ function _em_integer_line!(line, plan, bits, n, scratch)
         for k = 0:(n-1)
             total = zero(_EMInteger)
             for j = 0:(n-1)
+                iszero(line[j+1]) && continue
                 total += line[j+1] * plan.roots[1+mod(j * k, n)]
             end
             line[n+k+1] = _em_shift(total, bits)
         end
         return copyto!(line, 1, line, n + 1, n)
     end
-    # Save DC and the even-grid Nyquist coefficient as signed integer sums.
-    dc = nyquist = zero(_EMInteger)
-    for i = 1:n
-        dc += line[i]
-        nyquist += isodd(i) ? line[i] : -line[i]
-        line[i] = _em_shift_product(line[i], plan.chirp[i], bits, scratch)
+    # Accumulate each sample once. The zero-based even and odd sums give
+    # DC and, for even n, Nyquist without a rounded convolution. The first
+    # chirp is exactly one, so the first input needs no product.
+    even, odd = line[1], zero(_EMInteger)
+    for i = 2:n
+        z = line[i]
+        iszero(z) && continue
+        if isodd(i)
+            even += z
+        else
+            odd += z
+        end
+        line[i] = _em_shift_product(z, plan.chirp[i], bits, scratch)
     end
     fill!(view(line, (n+1):length(line)), zero(_EMInteger))
     _em_integer_fft!(line, plan.roots, bits, scratch)
     for i in eachindex(line)
+        iszero(line[i]) && continue
         line[i] = conj(_em_shift_product(line[i], plan.kernel[i], bits, scratch))
     end
     _em_integer_fft!(line, plan.roots, bits, scratch)
     shift = bits + trailing_zeros(length(line))
-    for i = 1:n
+    nyquist = iseven(n) ? n ÷ 2 + 1 : 0
+    for i = 2:n
+        (i == nyquist || iszero(line[i])) && continue
         line[i] = _em_shift_product(conj(line[i]), plan.chirp[i], shift, scratch)
     end
-    line[1] = dc
-    iseven(n) && (line[n÷2+1] = nyquist)
+    line[1] = even + odd
+    iseven(n) && (line[nyquist] = even - odd)
     return line
 end
 
 function _em_integer_axes!(data, bits)
     stride = 1
     scratch = (BigInt(), BigInt())
+    previous = nothing
     for n in size(data)
         n == 1 && continue
-        plan = _em_integer_plan(n, bits, scratch)
-        # Short direct lines retain both input and output in one allocation.
-        width = !ispow2(n) && n < 8 ? 2n : length(plan.roots)
-        line = similar(plan.roots, width)
+        # Equal successive axes have the same precision and roots. Every
+        # active line overwrites its input and clears any convolution tail.
+        if previous === nothing || previous.n != n
+            plan = _em_integer_plan(n, bits, scratch)
+            width = !ispow2(n) && n < 8 ? 2n : length(plan.roots)
+            previous = (; n, plan, line = similar(plan.roots, width))
+        end
+        plan, line = previous.plan, previous.line
         block = stride * n
         for start = 0:block:(length(data)-1), offset = 1:stride
             base = start + offset

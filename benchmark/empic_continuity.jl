@@ -5,7 +5,9 @@ using FFTW
 
 const BASELINE_SHA = "c4421325f3828a4d173ac05ba9c2d1816483f0d7"
 const COMPARISON = get(ENV, "EMPIC_COMPARISON", "initial")
-const WIDE_SHA = if COMPARISON == "zero-modes"
+const WIDE_SHA = if COMPARISON == "plans"
+    "16062804ad9ee9723a54fe8c601a231b6b1a3550"
+elseif COMPARISON == "zero-modes"
     "e61cb75af0b2f9dd6c118a4abdf59a1b9d1d41f3"
 elseif COMPARISON == "initial"
     "72b341d6575c802039bc73939cdf6c176ce19bb8"

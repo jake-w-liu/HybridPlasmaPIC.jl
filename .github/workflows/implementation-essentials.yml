@@ -348,6 +348,13 @@ jobs:
           ref: e61cb75af0b2f9dd6c118a4abdf59a1b9d1d41f3
           path: .hpic-before-products
           persist-credentials: false
+      - name: Check out the EMPIC baseline before sharing equal-axis plans
+        if: ${{ inputs.suite == 'electromagnetic-continuity' }}
+        uses: actions/checkout@v7
+        with:
+          ref: 16062804ad9ee9723a54fe8c601a231b6b1a3550
+          path: .hpic-before-plans
+          persist-credentials: false
       - name: Compare EMPIC correction and continuity costs
         if: ${{ inputs.suite == 'electromagnetic-continuity' }}
         shell: bash
@@ -356,6 +363,8 @@ jobs:
             "$PWD/.hpic-before-continuity" "$PWD/.hpic-before-zero-modes" 2>&1 | tee empic-continuity.log
           EMPIC_COMPARISON=zero-modes julia --startup-file=no --threads=1 --project=. benchmark/empic_continuity.jl \
             "$PWD/.hpic-before-continuity" "$PWD/.hpic-before-products" 2>&1 | tee empic-products.log
+          EMPIC_COMPARISON=plans julia --startup-file=no --threads=1 --project=. benchmark/empic_continuity.jl \
+            "$PWD/.hpic-before-continuity" "$PWD/.hpic-before-plans" 2>&1 | tee empic-plans.log
       - name: Check out the parent of the complete energy composition change
         if: ${{ inputs.suite == 'energy-resources' }}
         uses: actions/checkout@v7
@@ -447,6 +456,7 @@ jobs:
             energy-resources.log
             empic-continuity.log
             empic-products.log
+            empic-plans.log
             empic-effectivity.log
             planar-ngp-calendar.log
             slab-gyrokinetic-wave.log

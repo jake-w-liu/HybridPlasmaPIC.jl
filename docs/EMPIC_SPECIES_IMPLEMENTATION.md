@@ -379,6 +379,12 @@ the largest correction allocated 488,412,536 bytes.
 | `72b341d6` | 37.8–79.2% | 38.4–83.5% |
 | `e61cb75a` | 1.1–66.5% | 1.3–66.3% |
 
+Successive nontrivial axes of equal length now share one plan and line
+within each transform. The Bluestein path forms DC and Nyquist from even
+and odd sample sums and omits their final chirp products. The additional
+`empic-plans.log` comparison requires unchanged stored outputs and lower
+byte and allocation counts than `16062804` on every exceptional case.
+
 ## Tests
 
 - `test/test_empic_species.jl`: store admission, fixed rows, summed current,

@@ -68,6 +68,10 @@ its order. This tracker does not.
 PIC-005 passed [both allocation comparisons](EMPIC_SPECIES_IMPLEMENTATION.md#cancellation-in-the-range-fallback)
 at `2ff996c7`. All 18 cases retained the stored outputs of each baseline.
 The largest measured correction allocated 488,412,536 bytes.
+At `16062804` the axis loop built the same roots three times per cubic
+transform and replaced two completed Bluestein coefficients with integer
+sums on every even line. The [plan comparison](EMPIC_SPECIES_IMPLEMENTATION.md#cancellation-in-the-range-fallback)
+checks reuse and direct parity sums against that revision.
 
 [Group 11 at `e61cb75a`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49442319611/job/152196382171)
 reported one package finding. JET inferred that the polytropic metadata

@@ -19,9 +19,9 @@ end
 @testset "Integer spectral recovery on mixed and prime axes" begin
     # A translated complex impulse fixes phase, sign, axis order and inverse
     # normalization independently of any FFT implementation.
-    for shape in ((5,), (3, 8), (4, 6, 2), (11,), (10, 3))
+    for shape in ((5,), (3, 8), (4, 6, 2), (11,), (10, 3), (9, 1, 9), (10, 10))
         values = zeros(Complex{Q}, shape)
-        point = CartesianIndex(map(n -> n - 1, shape))
+        point = CartesianIndex(map(n -> max(1, n - 1), shape))
         values[point] = complex(2, -3)
         modes = H._em_wide_transform(values, Float64, 0, false)
         for I in CartesianIndices(values)
