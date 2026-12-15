@@ -77,6 +77,14 @@ P43 covers compatibility, release and final documentation.
 
 ## Workspace consolidation
 
+On December 15, 79 clean detached worktrees were retired after matching
+their commits, patches or file contents to the history of the green
+`1dc9babc` revision. Their local recovery refs are under
+`refs/archive/hpic-cleanup/20261215/`. The remaining 238 archived worktrees
+included 213 with changes, 10 with ignored files and 15 clean copies with
+integration differences. Recovery refs pin commits only. Preserve the
+working files in those copies during reconciliation.
+
 Before moving or deleting anything, inventory the `PlasmaWorkspace` directory
 and every Git worktree. Pin each tip under `refs/archive/` before removing a
 clean worktree, and use Git-aware moves for idle checkouts that hold source,

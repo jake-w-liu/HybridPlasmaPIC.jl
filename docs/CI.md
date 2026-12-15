@@ -104,6 +104,9 @@ continuity check and the [complete-call comparison](../benchmark/empic_continuit
 `coupled-empic` also runs the [two-population effectivity campaign](../benchmark/empic_effectivity.jl).
 `checkpoint-migrations` exercises serial raw and archive readers for
 EMPIC collections, adaptive open Yee and periodic implicit Yee.
+`mpi-reference` checks migration, host staging and checkpoint readers, then
+uses the same two-rank core and evolving-pressure launchers as the full
+matrix. Four- and eight-rank acceptance remains in the full workflow.
 The `format-candidate` choice runs JuliaFormatter 1 on the latest
 stable Julia 1.x and uploads the exact patch as `formatter-candidate-<sha>`; apply that
 patch rather than formatting locally.
