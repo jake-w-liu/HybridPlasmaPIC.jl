@@ -171,6 +171,24 @@ changes a physical model, time centering or conservation law. The implicit
 hybrid's free-energy report has its own range policy
 (`:unresolved_free_energy_range`, see [implicit hybrid](IMPLICIT_HYBRID.md)).
 
+### Energy budget measurements
+
+The [energy campaign](../benchmark/energy_budget.jl) compares the public call
+with [the parent of the complete-sum fix](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/commit/af1cff8bd34cf3ca29ffbf2006bd0feb864c060c).
+Both trees share one dependency environment and run serially. Each of 60
+identical-call controls must fall between 2/3 and 1.5 for both the ratio of
+elapsed medians and the median paired ratio. Four doubled-work controls must
+exceed 1.5 on both measures. Each profile uses 48 alternating pairs after
+five warmed batches of at least 50 ms of calling-thread CPU time.
+
+Use `energy-resources` in [Implementation essentials](CI.md#manual-workflows).
+The small matrix covers 60 of the 324 ordinary profiles. The other matrices
+cover 54 mixed-precision, 132 large-field, 88 large-particle and 16 signed
+arithmetic profiles. For these compatibility cases, require identical values,
+bytes and allocation counts, no measured compilation and both candidate time
+ratios at most 1.5. These measurements do not qualify the accuracy or cost of
+exceptional cancellation cases.
+
 Range tests: `test/test_kinetic_energy_range.jl`,
 `test/test_hybrid_field_energy_range.jl`, `test/test_cgl_energy_range.jl`,
 `test/test_inertia_energy_range.jl`, `test/test_evolving_pressure_energy.jl`

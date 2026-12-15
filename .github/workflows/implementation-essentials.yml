@@ -14,6 +14,7 @@ on:
           - coupled-empic
           - collisional-transport
           - collision-resources
+          - energy-resources
           - ionizing-electrostatic
           - ionization-resources
           - collisional-cgl
@@ -44,6 +45,11 @@ on:
           - format-candidate
           - source-representation
           - tps-studies
+      energy_matrix:
+        description: Profile set for energy-resources
+        type: choice
+        default: small
+        options: [small, ordinary, mixed, large-field, large-particle, signed-field]
 
 permissions:
   contents: read
@@ -87,7 +93,7 @@ jobs:
     name: ${{ inputs.suite }} / Julia ${{ matrix.julia-version }}
     if: ${{ inputs.suite != 'format-candidate' }}
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ inputs.suite == 'collision-resources' && 60 || 30 }}
+    timeout-minutes: ${{ inputs.suite == 'energy-resources' && 120 || inputs.suite == 'collision-resources' && 60 || 30 }}
     strategy:
       fail-fast: false
       matrix:
@@ -163,6 +169,7 @@ jobs:
               "ionizing-electrostatic" => ("test_ionizing_electrostatic.jl", "test_collisions.jl", "test_collisional_physics.jl"),
               "ionization-resources" => ("test_ionizing_electrostatic.jl",),
               "collision-resources" => ("test_collisions.jl", "test_collisional_physics.jl", "test_local_coulomb_resources.jl"),
+              "energy-resources" => ("test_quadratic_energy_integration.jl", "test_budgets.jl"),
               "collisional-transport" => ("test_collisional_hybrid.jl", "test_collisional_checkpoint.jl", "test_collisional_hybrid_two_sided.jl", "test_collisional_physics.jl"),
               "collisional-cgl" => ("test_collisional_cgl.jl", "test_cgl.jl", "test_collisional_hybrid.jl", "test_collisional_checkpoint.jl", "test_electron_ion_thermal_exchange.jl", "test_electron_ion_overlap.jl", "test_collisional_physics.jl"),
               "electron-ion-thermal" => ("test_electron_ion_thermal_exchange.jl", "test_electron_ion_drift_exchange.jl", "test_electron_ion_overlap.jl", "test_collisional_hybrid.jl", "test_collisional_checkpoint.jl", "test_collisional_physics.jl"),
@@ -208,6 +215,23 @@ jobs:
                 include(joinpath("test", file))
               end
             end' 2>&1 | tee implementation-essentials.log
+      - name: Check out the parent of the complete energy composition change
+        if: ${{ inputs.suite == 'energy-resources' }}
+        uses: actions/checkout@v7
+        with:
+          ref: af1cff8bd34cf3ca29ffbf2006bd0feb864c060c
+          path: .hpic-before-energy
+          persist-credentials: false
+      - name: Compare complete energy budgets on the same runner
+        if: ${{ inputs.suite == 'energy-resources' }}
+        shell: bash
+        env:
+          ENERGY_MATRIX: ${{ inputs.energy_matrix }}
+          OPENBLAS_NUM_THREADS: '1'
+          OMP_NUM_THREADS: '1'
+        run: |
+          julia --startup-file=no --threads=1 --project=. benchmark/energy_budget.jl \
+            "$PWD/.hpic-before-energy" "$ENERGY_MATRIX" 2>&1 | tee energy-resources.log
       - name: Measure isolated collision process peaks
         if: ${{ inputs.suite == 'collision-resources' }}
         shell: bash
@@ -248,6 +272,7 @@ jobs:
           path: |
             implementation-essentials.log
             collision-peak-memory.log
+            energy-resources.log
           if-no-files-found: warn
       - name: Check out ionization before the cooling receipt optimization
         if: ${{ inputs.suite == 'ionization-resources' }}

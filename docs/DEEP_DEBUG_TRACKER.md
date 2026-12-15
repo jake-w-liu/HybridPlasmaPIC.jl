@@ -35,7 +35,7 @@ own equations, centering and method-specific limits.
 | --- | --- | --- | --- |
 | Radiation attenuation | Match serial MPFR for stored inputs | Fixed precision and rounding per parallel batch, separate destinations | Group 3 parallel results, upstream runtime status |
 | EMPIC correction and residual | Modal continuity, DC charge and null modes | Cancellation, extreme scales, FFT work and bounded scratch | PIC-005 oracle and resource results |
-| Hybrid energy | Round after composing all reservoirs | Finite totals, unchanged ordinary allocations and paired timing | ENERGY-004 comparison |
+| Hybrid energy | Round after composing all reservoirs | Finite totals, unchanged ordinary allocations and paired timing | [ENERGY-004 matrices](EVOLVING_ELECTRONS.md#energy-budget-measurements) |
 | Cell collisions | Seeded workspace and default calls agree | Imbalance, memory peak and full-call latency | P02 campaign |
 | Remaining model families | [Model contracts](OPENCODE_SUPPORT_MATRIX.md) | [G1–G10](OPENCODE_IMPLEMENTATION_HANDOFF.md) | [Per-package open gates](OPENCODE_PACKAGE_STATUS.md#packages) |
 

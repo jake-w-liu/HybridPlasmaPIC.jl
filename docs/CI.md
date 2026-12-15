@@ -109,6 +109,11 @@ the collision regressions and fresh Julia processes for each memory profile.
 The [collision guide](LOCAL_COULOMB.md) defines the workloads. The suite
 artifact retains the measurements and tests alongside the peak-memory log.
 
+`energy-resources` runs the [energy comparison](EVOLVING_ELECTRONS.md#energy-budget-measurements)
+on 64-bit Linux. Select `energy_matrix` to run one set of profiles after the
+controls. The 120-minute limit includes compilation, tests and controls.
+The suite artifact retains all measured pairs in `energy-resources.log`.
+
 [Resident CUDA device essentials](../.github/workflows/cuda-device-essentials.yml)
 runs `test/test_cuda_hybrid_device.jl` on a self-hosted Linux x64 runner
 labelled `cuda`. The hosted `cuda-host` job only loads the extension and
