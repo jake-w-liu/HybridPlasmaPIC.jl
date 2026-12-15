@@ -147,24 +147,113 @@ function _face_ranges(A::AbstractArray{T,D}, axis::Integer, r::UnitRange{Int}) w
     return ntuple(d -> d == axis ? face : (firstindex(A, d):lastindex(A, d)), D)
 end
 
-function _validate_halo_arrays!(
-    rank_arrays::AbstractVector{<:AbstractArray{T,D}},
-    layout::LogicalRankLayout{D},
-    halo::Integer,
-) where {T,D}
-    halo >= 1 || throw(ArgumentError("halo must be >= 1, got $halo"))
-    length(rank_arrays) == nranks(layout) ||
-        throw(ArgumentError("rank_arrays length must equal nranks(layout)"))
-    isempty(rank_arrays) && return nothing
-    sz = size(first(rank_arrays))
-    for (r, A) in pairs(rank_arrays)
-        size(A) == sz || throw(DimensionMismatch("rank $r has size $(size(A)); expected $sz"))
+function _slab_face_ranges(A::AbstractArray, axis::Integer, halo::Integer)
+    h = Int(halo)
+    nloc = size(A, axis)
+    return (;
+        lower_ghost = _face_ranges(A, axis, 1:h),
+        lower_owned = _face_ranges(A, axis, (h+1):(2h)),
+        upper_owned = _face_ranges(A, axis, (nloc-2h+1):(nloc-h)),
+        upper_ghost = _face_ranges(A, axis, (nloc-h+1):nloc),
+    )
+end
+
+_slab_components(A::AbstractArray) = (A,)
+_slab_components(arrays::Tuple) = arrays
+
+function _check_slab_aliases(arrays)
+    for i in eachindex(arrays), j = 1:(i-1)
+        Base.mightalias(arrays[i], arrays[j]) &&
+            throw(ArgumentError("slab components must have disjoint storage"))
     end
+end
+
+function _local_slab_layout(ranks, layout, h)
+    Base.require_one_based_indexing(ranks)
+    length(ranks) == nranks(layout) ||
+        throw(ArgumentError("number of slabs must equal nranks(layout)"))
     axis = _slab_axis(layout)
     axis == 0 && return axis
-    halo <= sz[axis] ÷ 3 ||
-        throw(DimensionMismatch("axis $axis size $(sz[axis]) is too small for halo=$halo"))
+    reference = _slab_components(first(ranks))
+    for (r, slab) in pairs(ranks)
+        arrays = _slab_components(slab)
+        _check_slab_aliases(arrays)
+        for (c, A) in pairs(arrays)
+            h <= size(A, axis) ÷ 3 ||
+                throw(DimensionMismatch("rank $r component $c is too short for halo=$h"))
+            for d = 1:ndims(A)
+                d == axis && continue
+                size(A, d) == size(reference[c], d) ||
+                    throw(DimensionMismatch("rank $r component $c has a different face shape"))
+            end
+            for s = 1:(r-1), B in _slab_components(ranks[s])
+                Base.mightalias(A, B) &&
+                    throw(ArgumentError("slabs on ranks $s and $r must have disjoint storage"))
+            end
+        end
+    end
     return axis
+end
+
+# Read only owned cells for field exchange and only ghosts for moment
+# exchange. These regions are disjoint even on the shortest legal slab.
+# Keep ghosts until all readers finish, and accumulate the lower neighbor
+# first, as in the MPI receive path when both owned faces overlap.
+function _local_slabs!(ranks, layout, halo, field, fill_value, clear_ghosts)
+    h = _require_positive_intlike("halo", halo)
+    axis = _local_slab_layout(ranks, layout, h)
+    axis == 0 && return (0, 0)
+    # Stage all exterior values before writing any component. A supplied
+    # array may need broadcasting or share storage with a boundary slab.
+    exterior = if field && !layout.periodic[axis]
+        map(_slab_components(first(ranks))) do A
+            shape = ntuple(d -> d == axis ? h : size(A, d), ndims(A))
+            buffer = Array{eltype(A)}(undef, shape)
+            buffer .= fill_value
+            buffer
+        end
+    end
+    exchanged = outside = 0
+    for (r, slab) in pairs(ranks)
+        coords = rank_coords(layout, r)
+        for side in (-1, 1)
+            neighbor = rank_index(
+                layout,
+                ntuple(d -> d == axis ? coords[d] + side : coords[d], length(coords)),
+            )
+            for (c, A) in pairs(_slab_components(slab))
+                faces = _slab_face_ranges(A, axis, h)
+                ghost = side < 0 ? faces.lower_ghost : faces.upper_ghost
+                if neighbor === nothing
+                    target = view(A, ghost...)
+                    field && copyto!(target, exterior[c])
+                    outside += length(target)
+                    continue
+                end
+                B = _slab_components(ranks[neighbor])[c]
+                source = _slab_face_ranges(B, axis, h)
+                if field
+                    owned = side < 0 ? source.upper_owned : source.lower_owned
+                    target = view(A, ghost...)
+                    copyto!(target, view(B, owned...))
+                else
+                    owned = side < 0 ? faces.lower_owned : faces.upper_owned
+                    ghost = side < 0 ? source.upper_ghost : source.lower_ghost
+                    target = view(A, owned...)
+                    target .+= view(B, ghost...)
+                end
+                exchanged += length(target)
+            end
+        end
+    end
+    if clear_ghosts
+        for slab in ranks, A in _slab_components(slab)
+            faces = _slab_face_ranges(A, axis, h)
+            fill!(view(A, faces.lower_ghost...), zero(eltype(A)))
+            fill!(view(A, faces.upper_ghost...), zero(eltype(A)))
+        end
+    end
+    return (exchanged, outside)
 end
 
 """
@@ -175,7 +264,9 @@ is a rank-local field array with `halo` ghost cells on both sides of the single
 decomposed axis. Lower ghost cells receive the lower neighbor's upper owned
 boundary cells; upper ghost cells receive the upper neighbor's lower owned
 boundary cells. Periodic rank layouts wrap through [`rank_index`](@ref).
-Nonperiodic exterior ghost cells are filled with `fill_value`.
+Nonperiodic exterior ghost cells are filled with `fill_value`. Slabs and tuple
+components must have disjoint writable storage. Only the lengths along the
+decomposed axis may differ between ranks.
 
 This is a deterministic local reference for MPI field-halo exchange. It does
 not implement message passing and deliberately rejects pencil decompositions.
@@ -188,49 +279,7 @@ function exchange_field_halos!(
     halo::Integer = 1,
     fill_value = zero(T),
 ) where {T,D}
-    h = _require_positive_intlike("halo", halo)
-    axis = _validate_halo_arrays!(rank_arrays, layout, h)
-    axis == 0 && return (; exchanged = 0, filled = 0)
-
-    transfers = Tuple{Int,NTuple{D,Any},Array{T,D}}[]
-    exchanged = 0
-    filled = 0
-
-    for r = 1:length(rank_arrays)
-        A = rank_arrays[r]
-        coords = rank_coords(layout, r)
-        nloc = size(A, axis)
-
-        lower_dst = _face_ranges(A, axis, 1:h)
-        upper_dst = _face_ranges(A, axis, (nloc-h+1):nloc)
-        lower_src_rank = rank_index(layout, ntuple(d -> d == axis ? coords[d] - 1 : coords[d], D))
-        upper_src_rank = rank_index(layout, ntuple(d -> d == axis ? coords[d] + 1 : coords[d], D))
-
-        if lower_src_rank === nothing
-            A[lower_dst...] .= fill_value
-            filled += length(view(A, lower_dst...))
-        else
-            B = rank_arrays[lower_src_rank]
-            src = _face_ranges(B, axis, (size(B, axis)-2h+1):(size(B, axis)-h))
-            push!(transfers, (r, lower_dst, copy(view(B, src...))))
-            exchanged += length(view(B, src...))
-        end
-
-        if upper_src_rank === nothing
-            A[upper_dst...] .= fill_value
-            filled += length(view(A, upper_dst...))
-        else
-            B = rank_arrays[upper_src_rank]
-            src = _face_ranges(B, axis, (h+1):(2h))
-            push!(transfers, (r, upper_dst, copy(view(B, src...))))
-            exchanged += length(view(B, src...))
-        end
-    end
-
-    for (dest, dst, payload) in transfers
-        rank_arrays[dest][dst...] .= payload
-    end
-
+    exchanged, filled = _local_slabs!(rank_arrays, layout, halo, true, fill_value, false)
     return (; exchanged, filled)
 end
 
@@ -240,14 +289,7 @@ function exchange_field_halos!(
     halo::Integer = 1,
     fill_value = zero(T),
 ) where {N,T,D}
-    exchanged = 0
-    filled = 0
-    for c = 1:N
-        arrays = [rank_fields[r][c] for r = 1:length(rank_fields)]
-        stats = exchange_field_halos!(arrays, layout; halo, fill_value)
-        exchanged += stats.exchanged
-        filled += stats.filled
-    end
+    exchanged, filled = _local_slabs!(rank_fields, layout, halo, true, fill_value, false)
     return (; exchanged, filled)
 end
 
@@ -260,6 +302,7 @@ sides of the single decomposed axis. Lower ghost cells are added to the lower
 neighbor's upper owned boundary cells; upper ghost cells are added to the upper
 neighbor's lower owned boundary cells. Periodic rank layouts wrap through
 [`rank_index`](@ref); nonperiodic exterior ghost contributions are dropped.
+The storage and shape requirements are those of [`exchange_field_halos!`](@ref).
 
 This is a deterministic local reference for MPI ghost-moment exchange. It does
 not implement message passing and deliberately rejects pencil decompositions.
@@ -272,55 +315,7 @@ function exchange_ghost_moments!(
     halo::Integer = 1,
     clear_ghosts::Bool = true,
 ) where {T,D}
-    h = _require_positive_intlike("halo", halo)
-    axis = _validate_halo_arrays!(rank_arrays, layout, h)
-    axis == 0 && return (; exchanged = 0, dropped = 0)
-
-    transfers = Tuple{Int,NTuple{D,Any},Array{T,D},NTuple{D,Any}}[]
-    dropped = 0
-    exchanged = 0
-
-    for r = 1:length(rank_arrays)
-        A = rank_arrays[r]
-        coords = rank_coords(layout, r)
-        nloc = size(A, axis)
-        lower_src = _face_ranges(A, axis, 1:h)
-        upper_src = _face_ranges(A, axis, (nloc-h+1):nloc)
-
-        lower_dest = rank_index(layout, ntuple(d -> d == axis ? coords[d] - 1 : coords[d], D))
-        upper_dest = rank_index(layout, ntuple(d -> d == axis ? coords[d] + 1 : coords[d], D))
-
-        if lower_dest === nothing
-            dropped += length(view(A, lower_src...))
-        else
-            B = rank_arrays[lower_dest]
-            target = _face_ranges(B, axis, (size(B, axis)-2h+1):(size(B, axis)-h))
-            push!(transfers, (lower_dest, target, copy(view(A, lower_src...)), lower_src))
-            exchanged += length(view(A, lower_src...))
-        end
-
-        if upper_dest === nothing
-            dropped += length(view(A, upper_src...))
-        else
-            B = rank_arrays[upper_dest]
-            target = _face_ranges(B, axis, (h+1):(2h))
-            push!(transfers, (upper_dest, target, copy(view(A, upper_src...)), upper_src))
-            exchanged += length(view(A, upper_src...))
-        end
-    end
-
-    for (dest, target, payload, _) in transfers
-        rank_arrays[dest][target...] .+= payload
-    end
-
-    if clear_ghosts
-        for A in rank_arrays
-            nloc = size(A, axis)
-            A[_face_ranges(A, axis, 1:h)...] .= zero(T)
-            A[_face_ranges(A, axis, (nloc-h+1):nloc)...] .= zero(T)
-        end
-    end
-
+    exchanged, dropped = _local_slabs!(rank_arrays, layout, halo, false, nothing, clear_ghosts)
     return (; exchanged, dropped)
 end
 
@@ -330,14 +325,7 @@ function exchange_ghost_moments!(
     halo::Integer = 1,
     clear_ghosts::Bool = true,
 ) where {N,T,D}
-    exchanged = 0
-    dropped = 0
-    for c = 1:N
-        arrays = [rank_moments[r][c] for r = 1:length(rank_moments)]
-        stats = exchange_ghost_moments!(arrays, layout; halo, clear_ghosts)
-        exchanged += stats.exchanged
-        dropped += stats.dropped
-    end
+    exchanged, dropped = _local_slabs!(rank_moments, layout, halo, false, nothing, clear_ghosts)
     return (; exchanged, dropped)
 end
 

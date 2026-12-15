@@ -1256,17 +1256,6 @@ function _mpi_neighbor_rank(
     return _mpi_rank_for_logical(ctx, logical)
 end
 
-function _slab_face_ranges(A::AbstractArray, axis::Integer, halo::Integer)
-    h = Int(halo)
-    nloc = size(A, axis)
-    return (;
-        lower_ghost = _face_ranges(A, axis, 1:h),
-        lower_owned = _face_ranges(A, axis, (h+1):(2h)),
-        upper_owned = _face_ranges(A, axis, (nloc-2h+1):(nloc-h)),
-        upper_ghost = _face_ranges(A, axis, (nloc-h+1):nloc),
-    )
-end
-
 # A face count alone cannot distinguish different precisions, transverse
 # shapes of equal area, or field and moment operations with different tags.
 # Agree once for the entire tuple, before moving the first component.
@@ -1278,6 +1267,7 @@ function _mpi_slab_layout(arrays, ctx, halo, field)
         width = _require_positive_intlike("halo", halo)
         dim = _slab_axis(ctx.layout)
         dim == 0 && return (width, dim, false, UInt8[])
+        _check_slab_aliases(arrays)
         # Division avoids overflow even for typemax(Int) ghost cells.
         too_short = any(A -> width > size(A, dim) ÷ 3, arrays)
         shapes = map(arrays) do A
@@ -1367,7 +1357,8 @@ end
 Exchange slab field halos for this rank's array or tuple of arrays through
 real MPI point-to-point transport. The layout must have at most one decomposed
 axis. Ranks must agree on operation, component count, precision, halo width
-and each face shape. Local interior lengths may differ along the slab axis.
+and each face shape. Components must have disjoint storage. Local interior
+lengths may differ along the slab axis.
 Lower and upper ghosts receive neighboring owned boundary cells. Exterior
 nonperiodic ghosts receive `fill_value`. Returns global counts
 `(; exchanged, filled)`.

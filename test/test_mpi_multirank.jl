@@ -289,6 +289,9 @@ if WORLD_SIZE in (2, 4, 8)
                 root = sc.mpi_rank == 0
                 first_field = _halo_field(sc.logical_rank)
                 before = copy(first_field)
+                paired = (first_field, root ? first_field : copy(first_field))
+                @test_throws ArgumentError mpi_exchange_ghost_moments!(paired, sc)
+                @test first_field == before
                 short = zeros(root ? 2 : 5)
                 @test_throws DimensionMismatch mpi_exchange_field_halos!((first_field, short), sc)
                 @test first_field == before
@@ -311,6 +314,9 @@ if WORLD_SIZE in (2, 4, 8)
             _multirank_with_ctx(LogicalRankLayout((WORLD_SIZE,); periodic = (true,))) do sc
                 _multirank_check_halo(fh..., [_halo_field(r) for r = 1:WORLD_SIZE], sc)
                 _multirank_check_halo(gm..., [_halo_moment(r) for r = 1:WORLD_SIZE], sc)
+                uneven = [collect((10r+1):(11r+2)) for r = 1:WORLD_SIZE]
+                _multirank_check_halo(fh..., uneven, sc)
+                _multirank_check_halo(gm..., uneven, sc)
             end
             # 2-D slab of matrices, then a transverse-count mismatch that must reject collectively.
             _multirank_with_ctx(LogicalRankLayout((WORLD_SIZE, 1); periodic = (false, true))) do sc

@@ -111,6 +111,15 @@ faces before communication. Local and MPI sizing use `halo ≤ size ÷ 3`
 to avoid overflow in `3halo`. The multirank regressions cover incompatible
 messages, an invalid second component and subsequent valid exchange.
 
+**VERIFIED by control flow.** The [local field](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/8d07a1aea98b3440235c7d96b6597987859f184a/src/parallel/domain_decomposition.jl#L237-L252)
+and [moment](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/8d07a1aea98b3440235c7d96b6597987859f184a/src/parallel/domain_decomposition.jl#L327-L342)
+loops committed one component before validating the next. The local reference
+now checks all face shapes and storage first. It reads disjoint faces directly,
+including unequal slab lengths, and adds the lower contribution first when
+both neighbors feed one owned cell. The MPI path also rejects aliased
+components collectively. Regression cases cover unchanged data on rejection
+and rank-dependent slab lengths.
+
 ### Replicated diagnostic reductions
 
 **VERIFIED by control flow.** On [`469ed1ca`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/469ed1ca8b0fd637d3bf4c5f36a91e3cf1f7e876/src/parallel/mpi.jl#L663-L715)

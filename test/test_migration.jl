@@ -180,6 +180,27 @@ end
     @test_throws DimensionMismatch exchange_field_halos!([zeros(2), zeros(4)], layout; halo = 1)
 end
 
+@testset "slab preflight and unequal interiors" begin
+    layout = LogicalRankLayout((2,))
+    for exchange! in (exchange_field_halos!, exchange_ghost_moments!)
+        broken = [([1, 2, 3], zeros(Int, 3)), ([4, 5, 6], zeros(Int, 2))]
+        original = deepcopy(broken)
+        @test_throws DimensionMismatch exchange!(broken, layout)
+        @test broken == original
+        shared = [1, 2, 3]
+        @test_throws ArgumentError exchange!([shared, shared], layout)
+        @test_throws ArgumentError exchange!([(shared, shared), ([4, 5, 6], [7, 8, 9])], layout)
+        @test shared == [1, 2, 3]
+    end
+    # The single owned cell on rank 1 receives both neighbor contributions.
+    values = [[1, 2, 3], [4, 5, 6, 7]]
+    fields = deepcopy(values)
+    @test exchange_field_halos!(fields, layout) == (exchanged = 4, filled = 0)
+    @test fields == [[6, 2, 5], [2, 5, 6, 2]]
+    @test exchange_ghost_moments!(values, layout) == (exchanged = 4, dropped = 0)
+    @test values == [[0, 13, 0], [0, 8, 7, 0]]
+end
+
 @testset "slab ghost moment exchange" begin
     layout = LogicalRankLayout((3,); periodic = (true,))
     a = [
