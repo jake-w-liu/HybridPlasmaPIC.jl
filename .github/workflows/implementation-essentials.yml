@@ -231,6 +231,12 @@ jobs:
         run: |
           julia --project=. tools/ci_mpi_smoke.jl core 2>&1 | tee mpi-core.log
           julia --project=. tools/ci_mpi_smoke.jl pressure 2>&1 | tee mpi-pressure.log
+      - name: Resolve a circular Hall mode on the periodic shear map
+        if: ${{ inputs.suite == 'sheared-hybrid' }}
+        shell: bash
+        run: |
+          julia --startup-file=no --threads=1 --project=. benchmark/sheared_hall_wave.jl \
+            2>&1 | tee sheared-hall-wave.log
       - name: Measure toroidal annulus geometry, face work and induction order
         if: ${{ inputs.suite == 'toroidal-annulus' }}
         shell: bash
@@ -367,6 +373,7 @@ jobs:
             mpi-pressure.log
             open-hall-induction.log
             annulus-geometry.log
+            sheared-hall-wave.log
             collision-peak-memory.log
             collision-comparison.log
             energy-resources.log

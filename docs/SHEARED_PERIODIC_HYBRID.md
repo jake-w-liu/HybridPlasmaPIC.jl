@@ -140,6 +140,38 @@ restore; `load_archive(path)` is a read-only reader. `load_checkpoint!` and
 `load_archive!` also accept the path alone and use the bound owners. The archive
 `rng_seed` is provenance only; this model is deterministic.
 
+## Circular Hall mode
+
+Run `julia --startup-file=no --threads=1 --project=. benchmark/sheared_hall_wave.jl`
+or select `sheared-hybrid` in Implementation essentials. The cold ions
+start at logical nodes with unit charge, mass and number density. Each z
+plane moves by a common Cartesian translation. The y shift is uniform on
+that plane and the logical x shift is uniform along every row. Thus each
+transverse TSC sum remains one. Along z, deposition and gathering each
+multiply the fundamental by α = (3 + cos(2π/Nz))/4.
+
+Take a unit axial guide field and let w = exp(i(kz + ωt)) with k = 2π/5.
+Write the transverse magnetic field as b w and the marker velocity as u w
+with b = 1/8. The current is −k b w. Faraday and the Lorentz equations give
+
+```text
+ω b = k² b + k α u
+ω u = k α b + (α² − 1) u
+```
+
+The campaign uses the positive eigenfrequency and integrates the velocity
+analytically to check Cartesian trajectories across periodic faces. On
+five axial nodes it requires fourth-order convergence of the magnetic
+field, velocity and orbit over 4, 8 and 16 RK4 steps. On 9, 13 and 17
+nodes it compares the magnetic field with the continuum frequency
+(α = 1) at fixed final time 1/4 and checks second-order convergence.
+All longitudinal Fourier terms vanish separately, so the run uses an
+absolute divergence tolerance of 1024 machine epsilons.
+
+A second initial condition rotates the ion velocity by a quarter cycle.
+Now the volume averages of Ji·E and J·E both equal k b α u. The campaign
+checks this nonzero work and both work defects in Float32 and Float64.
+
 ## Tests
 
 `test/test_sheared_hybrid.jl` covers large translations in both precisions

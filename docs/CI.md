@@ -124,6 +124,9 @@ on 64-bit Linux. Select `energy_matrix` to run one set of profiles after the
 controls. The 120-minute limit includes compilation, tests and controls.
 The suite artifact retains all measured pairs in `energy-resources.log`.
 
+`sheared-hybrid` measures [circular-mode errors](SHEARED_PERIODIC_HYBRID.md#circular-hall-mode)
+and nonzero work on the periodic map in `sheared-hall-wave.log`.
+
 `toroidal-annulus` runs the [geometry and face-work campaign](TOROIDAL_ANNULUS_HYBRID.md#manufactured-annulus-geometry-and-face-work)
 after the annulus and fusion regressions. The artifact includes the volume,
 flux and radial induction errors in `annulus-geometry.log`.
