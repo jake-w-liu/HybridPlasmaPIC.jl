@@ -252,6 +252,26 @@ for Float32 and Float64, respectively. Default peaks fell by 12,869,632
 and 27,598,848 bytes. The same-run comparison establishes timing,
 allocation and seeded equivalence. Peak-memory acceptance remains open.
 
+[Seven paired processes per case](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50441106188)
+then compared `c2c54cf0` with `143f2892`. All trajectories agreed and both
+doubled-workload controls were detected in each precision. The gate failed
+for these cases. Growth is the median increase over the loaded package.
+
+| Type | Failing cases | Growth, `143f2892` → `c2c54cf0` |
+| --- | --- | --- |
+| Float32 | Coulomb, both policies | 27.8–30.6 → 36.8–38.5 MB |
+| Float32 | BGK, default | 14.6 → 16.3 MB |
+| Float64 | Coulomb, both policies | 28.1–29.2 → 35.4–35.5 MB |
+| Float64 | BGK, both policies | 15.3–16.6 → 17.7–18.1 MB |
+| Float64 | MCC, both policies | 1.2 → 1.4 MB |
+| Float64 | Balanced local, default | 63.1 → 64.6 MB |
+
+The homogeneous cases reach their peak in the first call, and the next six
+calls add nothing. The driver now also records first-call compilation, repeats
+the calls on a second workload and lists the methods that only one revision
+compiles. Peak-memory acceptance stays open until those results explain or
+remove the increase.
+
 After collision storage validation changed, [the run at `11844a67`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49456338467/job/152242196653)
 passed 514 assertions, 64 timing controls and 60 candidate comparisons.
 Candidate time ratios spanned 0.940–1.022 against `143f2892`. In the

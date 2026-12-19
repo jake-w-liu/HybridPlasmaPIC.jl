@@ -268,6 +268,7 @@ const HPIC_TEST_GROUPS = [
         "test_collisional_empic_fixed_sources.jl",
         "test_open_hall_limited_heat.jl",
         "test_ionizing_maxwellian_bath.jl",
+        "test_ionizing_neutral_stock_growth.jl",
         "test_collisional_hybrid_two_sided.jl",
         "test_raycon_annulus_power_envelope.jl",
         "test_counter_rng.jl",

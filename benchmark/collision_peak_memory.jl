@@ -64,13 +64,26 @@ function child(precision, label, policy, copies)
     make = CollisionResourceObservation.workload
     trials = ntuple(_ -> make(T, label, policy == "scratch"), copies)
     setup = status_bytes("VmHWM:")
-    advance(trials, 1)
+    compile = (@timed advance(trials, 1)).compile_time
     GC.gc()
     warm = status_bytes("VmHWM:")
     # Match the timing campaign's five timed calls and final allocation call.
     advance(trials, CollisionResourceObservation.REPEATS + 1)
     peak = status_bytes("VmHWM:")
-    println("PEAK ", join((loaded, rusage, base, setup, warm, peak, fingerprint(trials)), ' '))
+    state = fingerprint(trials)
+    # The same calls on a second workload need no compilation, so this growth
+    # separates workload storage from first-call compilation. It is not gated.
+    GC.gc()
+    write("/proc/self/clear_refs", "5")
+    floor = status_bytes("VmHWM:")
+    again = ntuple(_ -> make(T, label, policy == "scratch"), copies)
+    advance(again, 1)
+    GC.gc()
+    advance(again, CollisionResourceObservation.REPEATS + 1)
+    compiled = status_bytes("VmHWM:") - floor
+    fingerprint(again) == state || error("Repeated workload reached another state")
+    record = (loaded, rusage, base, setup, warm, peak, state, compile, compiled)
+    println("PEAK ", join(record, ' '))
     return nothing
 end
 
@@ -86,7 +99,37 @@ function observe(root, precision, label, policy, copies = 1)
     0 < base <= setup <= warm <= peak || error("Inconsistent memory record: $fields")
     process, growth = max(loaded, peak), peak - base
     state = String(fields[8])
-    return (; loaded, rusage, base, setup, warm, peak, process, growth, state)
+    compile, compiled = parse(Float64, fields[9]), parse(Int, fields[10])
+    return (; loaded, rusage, base, setup, warm, peak, process, growth, state, compile, compiled)
+end
+
+# Methods compiled by one child, with their compile time in milliseconds.
+function compiled_methods(root, precision, label, policy)
+    return mktempdir() do dir
+        path = joinpath(dir, "compiled.jl")
+        options = `--startup-file=no --threads=1 --trace-compile=$path --trace-compile-timing`
+        child = `$(@__FILE__) --child $precision $label $policy 1`
+        read(`$(Base.julia_cmd()) $options --project=$root $child`)
+        rows = match.(r"^#=\s*([0-9.]+) ms =#\s*(.*)$", readlines(path))
+        any(isnothing, rows) && error("Unexpected compile trace format")
+        return Dict(String(row[2]) => parse(Float64, row[1]) for row in rows)
+    end
+end
+
+# Name the methods that only one revision compiles in a failing case.
+function explain(precision, label, policy, baseline)
+    before = compiled_methods(baseline, precision, label, policy)
+    after = compiled_methods(CURRENT, precision, label, policy)
+    for (revision, own, other) in (("baseline", before, after), ("candidate", after, before))
+        total, methods = sum(values(own); init = 0.0), length(own)
+        println((; compiled = revision, label, policy, methods, milliseconds = total))
+        only_here = sort!([k => v for (k, v) in own if !haskey(other, k)]; by = last, rev = true)
+        for (name, milliseconds) in Iterators.take(only_here, 30)
+            println("  ", milliseconds, " ms ", first(name, 260))
+        end
+    end
+    flush(stdout)
+    return nothing
 end
 
 # Does getrusage in a new process start from its parent's resident size?
@@ -123,6 +166,10 @@ function compare(precision, label, policy, baseline)
         ok &= !regression
         medians, ranges = (middle(a), middle(b)), (extrema(a), extrema(b))
         println((; precision, label, policy, metric, medians, ranges, regression))
+    end
+    for metric in (:compile, :compiled)
+        a, b = getproperty.(before, metric), getproperty.(after, metric)
+        println((; precision, label, policy, metric, medians = (middle(a), middle(b))))
     end
     flush(stdout)
     return (; before, after, ok)
@@ -162,7 +209,10 @@ function campaign(precision, baseline)
         states = String[]
         for policy in POLICIES
             result = compare(precision, label, policy, baseline)
-            result.ok || push!(failures, "$label $policy memory")
+            if !result.ok
+                push!(failures, "$label $policy memory")
+                explain(precision, label, policy, baseline)
+            end
             append!(states, getproperty.(result.before, :state), getproperty.(result.after, :state))
             label == CONTROL || continue
             doubled = [observe(baseline, precision, label, policy, 2).growth for _ = 1:ROUNDS]

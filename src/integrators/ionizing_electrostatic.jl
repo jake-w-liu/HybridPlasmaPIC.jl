@@ -971,9 +971,8 @@ function _ionizing_es_boundary(st::IonizingElectrostaticPIC)
                 st.step,
             )
             stock = _ionizing_es_maxwell_state(st, bath, bath.total_debit, st.time, previous)
-            expected =
-                _ionizing_es_maxwell_removed(bath.exhaust, bath.previous_time, st.time, stock)
-            expected == bath.last_exhaust ||
+            expected = _ionizing_es_maxwell_split(bath.exhaust, bath.previous_time, st.time, stock)
+            expected.removed == bath.last_exhaust ||
                 throw(ArgumentError("Maxwellian exhaust differs from its accepted bath interval"))
         end
         _ionizing_es_maxwell_state(st, bath, bath.total_debit, st.time)
@@ -1770,7 +1769,7 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
             last_exhaust, total_exhaust = if thermal_bath.exhaust !== nothing
                 stock = _ionizing_es_maxwell_state(st, thermal_bath, bath_total, time)
                 removed =
-                    _ionizing_es_maxwell_removed(thermal_bath.exhaust, st.time, time, stock)
+                    _ionizing_es_maxwell_split(thermal_bath.exhaust, st.time, time, stock).removed
                 cumulative =
                     _ionizing_es_maxwell_combine(+, thermal_bath.total_exhaust, removed)
                 _ionizing_es_maxwell_validate_exhaust(removed, cumulative, step)

@@ -39,7 +39,7 @@ function _ionizing_es_maxwell_checkpoint_policy(bath, tabulated)
     clocked = feed === nothing ? (fields..., :bath_previous_time) : fields
     return (
         version + 16,
-        :maxwellian_bath_post_reaction_residence_exhaust_v1,
+        :maxwellian_bath_post_reaction_residence_exhaust_v2,
         (clocked..., :neutral_exhaust, :bath_last_exhaust, :bath_total_exhaust),
     )
 end
@@ -283,8 +283,8 @@ function _ionizing_es_replay_maxwell_bath(
     previous_state = _ionizing_es_maxwell_state(st, bath, older, previous_time, older_exhaust)
     if bath.exhaust !== nothing
         stock = _ionizing_es_maxwell_state(st, bath, total, s.time, older_exhaust)
-        expected = _ionizing_es_maxwell_removed(bath.exhaust, previous_time, s.time, stock)
-        expected == last_exhaust || throw(
+        expected = _ionizing_es_maxwell_split(bath.exhaust, previous_time, s.time, stock)
+        expected.removed == last_exhaust || throw(
             ArgumentError("ionizing ES checkpoint latest neutral exhaust differs from replay"),
         )
     end

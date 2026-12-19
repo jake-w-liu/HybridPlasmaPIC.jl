@@ -1,7 +1,8 @@
 # Per-case peak-memory observation for the G9 Yee workloads. Each case runs in
-# a fresh Julia process so Sys.maxrss belongs to that case only. A zero-step
+# a fresh Julia process. On Linux, getrusage in a child starts from its parent's
+# resident size, so the peak there comes from /proc/self/status. A zero-step
 # child isolates package load/compilation/warmup; the run child adds repeated
-# complete steps. Sys.maxrss() supplies bytes on all supported platforms.
+# complete steps.
 # The delta is an allocator
 # high-water observation: stock BigInt/Rational loops also raise the process
 # peak while RSS later plateaus, so this is not a leak proof or an acceptance
@@ -43,6 +44,14 @@ function ordinary(::Type{T}, model, transverse) where {T}
     return st, ps, T(0.002)
 end
 
+function peak_bytes()
+    Sys.islinux() || return Int(Sys.maxrss())
+    line = only(filter(startswith("VmHWM:"), readlines("/proc/self/status")))
+    _, value, unit = split(line)
+    unit == "kB" || error("Unexpected unit in $line")
+    return 1024 * parse(Int, value)
+end
+
 function child(profile::AbstractString, steps::Int)
     T = Float64
     model, transverse = if profile == "longitudinal"
@@ -62,7 +71,7 @@ function child(profile::AbstractString, steps::Int)
         step!(st, ps, dt)
     end
     GC.gc()
-    peak = Sys.maxrss()
+    peak = peak_bytes()
     println("PEAK ", profile, " ", steps, " ", peak)
     return nothing
 end

@@ -32,7 +32,7 @@ function _ionizing_es_cell_maxwell_checkpoint_policy(st, tabulated)
     if st.thermal_bath.transport !== nothing
         return (
             base + Int(tabulated) + 4,
-            :ballistic_moment_cell_maxwellian_transport_before_reaction_v1,
+            :ballistic_moment_cell_maxwellian_transport_before_reaction_v2,
             _TRANSPORTED_CELL_MAXWELL_IONIZING_ES_CHECKPOINT_KEYS,
         )
     end

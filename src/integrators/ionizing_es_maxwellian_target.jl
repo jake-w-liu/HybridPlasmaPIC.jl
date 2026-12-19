@@ -255,7 +255,7 @@ _ionizing_es_maxwell_exhaust_rate(rate::_AntennaLinearEnvelope) =
 
 _ionizing_es_maxwell_exhaust_record(rate) = (
     rate = _ionizing_es_maxwell_exhaust_rate(rate),
-    policy = :post_reaction_backward_euler_residence_v1,
+    policy = :post_reaction_backward_euler_residence_v2,
 )
 
 _ionizing_es_maxwell_exposure(rate::_IonizingESQ, opening, closing) =
@@ -263,24 +263,83 @@ _ionizing_es_maxwell_exposure(rate::_IonizingESQ, opening, closing) =
 _ionizing_es_maxwell_exposure(rate::_AntennaLinearEnvelope, opening, closing) =
     _antenna_integral(rate, closing) - _antenna_integral(rate, opening)
 
-function _ionizing_es_maxwell_removed(policy, opening, closing, stock)
+# A transferred stock is rounded once and its donor keeps the exact difference,
+# so balances stay exact while their denominators stop multiplying every step.
+# The 128 bits put one rounding near 2^-127 of the transfer, more than 2^70
+# below Float64 resolution. A fixed count makes checkpoint replay reproduce the
+# same transfer from the saved value alone.
+const _IONIZING_ES_STOCK_BITS = 128
+
+# Round toward zero to a dyadic rational with at most
+# `_IONIZING_ES_STOCK_BITS` significant bits.
+function _ionizing_es_round_down(value::_IonizingESQ)
+    iszero(value) && return value
+    value < 0 && return -_ionizing_es_round_down(-value)
+    n, d = numerator(value), denominator(value)
+    power = _IONIZING_ES_STOCK_BITS - ndigits(n; base = 2) + ndigits(d; base = 2)
+    quotient = power >= 0 ? div(n << power, d) : div(n, d << -power)
+    # The bit lengths place the leading bit within one position.
+    if ndigits(quotient; base = 2) > _IONIZING_ES_STOCK_BITS
+        quotient >>= 1
+        power -= 1
+    end
+    return _exact_binary_scale(quotient, -power)
+end
+
+_ionizing_es_maxwell_in_cone(row) =
+    row.mass >= 0 &&
+    row.energy >= 0 &&
+    sum(abs2, row.momentum) <= 2 * row.mass * row.energy &&
+    (!iszero(row.mass) || iszero(row.energy))
+
+# Velocity of the frame in which exhaust rounds its transfer. A cold stock uses
+# its exact velocity. A warm stock uses the nearest Float64 velocity, which is
+# exact when every source shares one represented drift. Any finite frame keeps
+# the balances exact, so an unrepresentable component uses zero.
+function _ionizing_es_maxwell_frame(stock)
+    iszero(stock.thermal_energy) && return map(p -> p / stock.mass, stock.momentum)
+    return map(stock.momentum) do component
+        velocity = _from_exact(Float64, component / stock.mass)
+        return isfinite(velocity) ? _exact_rational(velocity) : zero(_IonizingESQ)
+    end
+end
+
+# Split the realizable `stock` into exhausted and remaining moments whose sum
+# is exact. Mass, momentum and energy are rounded in the stock's own frame,
+# because rounding the lab energy would lose a small internal energy. If either
+# part is still unphysical, this interval keeps the unrounded split.
+function _ionizing_es_maxwell_split(policy, opening, closing, stock)
     exposure = _ionizing_es_maxwell_exposure(policy, opening, closing)
     exposure >= 0 || throw(ArgumentError("neutral exhaust interval exposure must be nonnegative"))
+    moments = (mass = stock.mass, energy = stock.energy, momentum = stock.momentum)
+    if iszero(exposure) || iszero(stock.mass)
+        return (removed = _ionizing_es_maxwell_zero_debit(), remaining = moments)
+    end
     fraction = exposure / (1 + exposure)
-    return (
-        mass = fraction * stock.mass,
-        energy = fraction * stock.energy,
-        momentum = map(p -> fraction * p, stock.momentum),
+    frame = _ionizing_es_maxwell_frame(stock)
+    slip = map((p, u) -> p - stock.mass * u, stock.momentum, frame)
+    frame_energy =
+        stock.energy - sum(map(*, stock.momentum, frame)) + stock.mass * sum(abs2, frame) / 2
+    mass = _ionizing_es_round_down(fraction * stock.mass)
+    moved_slip = map(p -> _ionizing_es_round_down(fraction * p), slip)
+    moved_energy = _ionizing_es_round_down(fraction * frame_energy)
+    removed = (
+        mass = mass,
+        energy = moved_energy + sum(map(*, moved_slip, frame)) + mass * sum(abs2, frame) / 2,
+        momentum = map((p, u) -> p + mass * u, moved_slip, frame),
     )
+    remaining = _ionizing_es_maxwell_combine(-, moments, removed)
+    if !(_ionizing_es_maxwell_in_cone(removed) && _ionizing_es_maxwell_in_cone(remaining))
+        removed = _ionizing_es_scale_cell_maxwell_packet(fraction, moments)
+        remaining = _ionizing_es_maxwell_combine(-, moments, removed)
+    end
+    return (; removed, remaining)
 end
 
 function _ionizing_es_maxwell_validate_removed(row)
     row isa _IonizingESMaxwellDebit &&
         all(isfinite, (row.mass, row.energy, row.momentum...)) &&
-        row.mass >= 0 &&
-        row.energy >= 0 &&
-        sum(abs2, row.momentum) <= 2 * row.mass * row.energy &&
-        (!iszero(row.mass) || iszero(row.energy)) ||
+        _ionizing_es_maxwell_in_cone(row) ||
         throw(ArgumentError("Maxwellian neutral exhaust moments are outside their physical cone"))
     return row
 end

@@ -74,7 +74,7 @@ _ionizing_es_cell_rate_record(rate) = _ionizing_es_maxwell_exhaust_rate(rate)
 _ionizing_es_cell_exhaust_record(::Nothing) = nothing
 _ionizing_es_cell_exhaust_record(rates) = (
     rates = map(_ionizing_es_cell_rate_record, rates),
-    policy = :post_reaction_integrated_frequency_drain_v1,
+    policy = :post_reaction_integrated_frequency_drain_v2,
 )
 
 _ionizing_es_cell_supply_record(::Nothing) = nothing
@@ -85,7 +85,7 @@ _ionizing_es_cell_supply_record(rates) = (
 
 _ionizing_es_cell_transport_record(transport) = (
     velocity = transport.velocity,
-    policy = :periodic_piecewise_constant_overlap_before_cell_supply_v1,
+    policy = :periodic_piecewise_constant_overlap_before_cell_supply_v2,
 )
 
 _ionizing_es_cell_rate(::Nothing, j) = nothing
@@ -119,18 +119,20 @@ function _ionizing_es_translate_cells(weights, shape::NTuple{D,Int}, displacemen
             fraction = displacement[d] - offset
             if !iszero(shift) || !iszero(fraction)
                 destination = buffer === nothing ? similar(weights) : buffer
-                complement = 1 - fraction
+                # Each donor loses exactly the rounded weight its neighbor gains.
+                moved =
+                    iszero(fraction) ? nothing :
+                    map(weight -> _ionizing_es_round_down(fraction * weight), source)
                 for block = 0:block_size:(length(weights)-block_size), i = 0:(count-1)
                     target = block + i * stride
                     upstream = mod(i - shift, count)
                     near = block + upstream * stride
-                    if iszero(fraction)
+                    if moved === nothing
                         copyto!(destination, target + 1, source, near + 1, stride)
                     else
                         far = block + mod(upstream - 1, count) * stride
                         for k = 1:stride
-                            destination[target+k] =
-                                complement * source[near+k] + fraction * source[far+k]
+                            destination[target+k] = source[near+k] - moved[near+k] + moved[far+k]
                         end
                     end
                 end
@@ -181,7 +183,7 @@ function _ionizing_es_cell_drain(rate, opening, closing, inventory)
     iszero(inventory) && return zero(_IonizingESQ)
     exposure = _ionizing_es_maxwell_exposure(rate, opening, closing)
     iszero(exposure) && return zero(_IonizingESQ)
-    return inventory * (exposure / (1 + exposure))
+    return _ionizing_es_round_down(inventory * (exposure / (1 + exposure)))
 end
 
 function _ionizing_es_cell_reservoir_candidate(reservoir, time, elapsed, opening, reaction)

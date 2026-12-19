@@ -159,20 +159,26 @@ function _ionizing_es_checkpoint_policy(st)
             if reservoir.transport !== nothing
                 return (
                     version + 24,
-                    :cold_cell_stock_periodic_overlap_before_sources_v1,
+                    :cold_cell_stock_periodic_overlap_before_sources_v2,
                     _TRANSPORTED_CELL_STOCK_IONIZING_ES_CHECKPOINT_KEYS,
                 )
             end
             if reservoir.supply !== nothing
+                # Supply alone is exact and unrounded. Only its combination with
+                # exhaust follows the rounded drain.
+                supplied =
+                    reservoir.exhaust === nothing ?
+                    :cold_cell_stock_supplied_before_post_drift_ionization_v1 :
+                    :cold_cell_stock_supplied_before_post_drift_ionization_v2
                 return (
                     version + 20,
-                    :cold_cell_stock_supplied_before_post_drift_ionization_v1,
+                    supplied,
                     _SUPPLIED_CELL_STOCK_IONIZING_ES_CHECKPOINT_KEYS,
                 )
             end
             return (
                 version + 16,
-                :cold_cell_stock_post_reaction_residence_exhaust_v1,
+                :cold_cell_stock_post_reaction_residence_exhaust_v2,
                 _EXHAUSTED_CELL_STOCK_IONIZING_ES_CHECKPOINT_KEYS,
             )
         end
@@ -562,9 +568,14 @@ function _validate_ionizing_es_checkpoint(
     _validate_checkpoint_container(s, expected)
     keys(s) == expected &&
         s.integrator === :ionizing_espic &&
-        s.schema_version === version &&
-        s.source_policy === policy ||
+        s.schema_version === version ||
         throw(ArgumentError("unsupported ionizing ES checkpoint schema or birth phase"))
+    s.source_policy === policy || throw(
+        ArgumentError(
+            "unsupported ionizing ES checkpoint source policy $(repr(s.source_policy)); " *
+            "this source requires $(repr(policy))",
+        ),
+    )
     streamed = st.stream_history !== nothing
     impact = st.impact_recoil
     cell_stock = st.neutral_streams

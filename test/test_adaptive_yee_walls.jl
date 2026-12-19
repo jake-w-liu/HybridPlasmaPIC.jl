@@ -20,15 +20,26 @@ using .AdaptiveYeeOracle:
     state
 
 const NONE = ((0, 0, 0), (0, 0, 0))
+const OPEN = (nothing, nothing)
 
 model_with(species, periodic; refinements = (), options...) =
     AdaptiveYeeEMPIC(AdaptiveYeeCoupling(hierarchy(periodic, refinements)), species; options...)
 
+# First moment of the charge that Ohmic current has moved.
+function material_moment(model)
+    charge = get(adaptive_maxwell_diagnostics(model), :material_charge, nothing)
+    charge === nothing && return (zero(Q), zero(Q), zero(Q))
+    vertices = model.coupling.topology.vertices
+    return ntuple(d -> sum(charge .* getindex.(vertices, d)), 3)
+end
+
 # One closed step. Reflection moves no charge through a plate, so charge and
-# current follow from the end positions alone.
+# particle current follow from the end positions alone. Ohmic current carries
+# the change in the material's own first moment.
 function check_charged_step(model)
     before = adaptive_yee_particles(model)
     displaced, scale = displacement(model)
+    opening = material_moment(model)
     step!(model, DT)
     after = adaptive_yee_particles(model)
     total, first_moment, shift = zero(Q), (zero(Q), zero(Q), zero(Q)), zero(Q)
@@ -38,7 +49,9 @@ function check_charged_step(model)
         first_moment = map(+, first_moment, moment(b.q, b.weight[p], x))
         shift += Q(b.q) * Q(b.weight[p]) * (x[1] - position(a, p)[1])
     end
-    @test nodal_charge(model) == (total, first_moment)
+    closing = material_moment(model)
+    @test nodal_charge(model) == (total, map(+, first_moment, closing))
+    shift += closing[1] - opening[1]
     @test gauss_holds(model)
     updated, updated_scale = displacement(model)
     @test abs(updated - displaced + shift) <= 64 * eps() * (scale + updated_scale)
@@ -55,8 +68,7 @@ charged() = [
 
 @testset "Wall laws keep charge and current" begin
     temperature = (((1, 2, 1), (2, 1, 1)), NONE, NONE)
-    open = (nothing, nothing)
-    mixed = (((law = :thermal, temperature = (1, 2, 1)), :specular), open, open)
+    mixed = (((law = :thermal, temperature = (1, 2, 1)), :specular), OPEN, OPEN)
     laws = (
         (particle_boundary = :specular,),
         (particle_boundary = :restitution, normal_restitution = ((1 // 2, 1 // 3), (1, 1), (1, 1))),
@@ -183,6 +195,107 @@ end
     initial = state(tight)
     @test_throws ArgumentError step!(tight, DT)
     @test same(state(tight), initial)
+end
+
+@testset "Interfaces, diagonal media and conductors keep charge and current" begin
+    mesh = hierarchy(PLATES, REFINED)
+    layered(inner, outer) = [lower[1] < 1 ? inner : outer for lower in mesh.lower]
+    media = (
+        (permittivity = layered(2, 3 // 2), permeability = layered(1, 2)),
+        (permittivity = (2, 3 // 2, 1), permeability = (1, 3 // 2, 2)),
+        (permittivity = 3 // 2, conductivity = layered(0, 8)),
+    )
+    for medium in media
+        model = model_with(
+            charged(),
+            PLATES;
+            refinements = REFINED,
+            particle_boundary = :specular,
+            medium...,
+        )
+        foreach(_ -> check_charged_step(model), 1:2)
+        haskey(medium, :conductivity) || continue
+        result = adaptive_maxwell_diagnostics(model)
+        @test result.last_joule_work > 0 && !iszero(material_moment(model)[1])
+        @test iszero(sum(result.material_charge))
+    end
+end
+
+# A uniform field between the plates has no curl. With a = sigma*dt/(2*epsilon)
+# = 1/3 its midpoint is 3/4 and its end value 1/2 of the opening value.
+@testset "A uniform conductor relaxes a uniform field by the midpoint rule" begin
+    coupling = AdaptiveYeeCoupling(hierarchy(PLATES, REFINED))
+    edges = coupling.topology.edges
+    along(edge) = edge.axis == 1 ? Float64(edge.upper[1] - edge.lower[1]) : 0.0
+    resting = [markers(1, 0.0, 1.0, (1.5, 1.5, 1.5), (0.0, 0.0, 0.0))]
+    model = AdaptiveYeeEMPIC(
+        coupling,
+        resting;
+        particle_boundary = :specular,
+        permittivity = 3 // 2,
+        conductivity = 64,
+        electric = 4 .* along.(edges),
+    )
+    step!(model, DT)
+    result = adaptive_maxwell_diagnostics(model)
+    volume = 27
+    @test result.electric == 2 .* along.(edges) && all(iszero, result.magnetic)
+    @test result.last_joule_work == 3^2 * volume
+    @test result.electric_energy == (3 // 2) * 2^2 * volume / 2
+    @test material_moment(model) == (3 * volume, 0, 0)
+end
+
+# The charge is 2^-40, so its own field does not change a stored velocity,
+# while the wall potential sets a normal barrier of 2048. The fast markers have
+# normal energy 8192 and the slow ones 512.
+@testset "Sheath plates reflect slow markers and re-emit fast ones" begin
+    n, mass, charge = 1024, 4.0, 2.0^-40
+    temperature = (256, 1, 4)
+    populations() = [
+        markers(n, charge, mass, (2.875, 1.25, 1.5), (64.0, 0.5, 0.0)),
+        markers(n, charge, mass, (2.875, 1.25, 1.5), (16.0, 0.5, 0.0); first_id = n + 1),
+    ]
+    for barrier in (2048, -2048)
+        sheath = (law = :sheath, temperature, wall_potential = barrier * 2.0^40)
+        options = (
+            particle_boundary = :mixed,
+            wall_laws = ((:specular, sheath), OPEN, OPEN),
+            wall_seed = 17,
+        )
+        model = model_with(populations(), PLATES; options...)
+        check_charged_step(model)
+        species, result = adaptive_yee_particles(model), adaptive_maxwell_diagnostics(model)
+        @test result.wall_contact_count == 2n
+        emitted = barrier > 0 ? species[1:1] : species
+        for ps in emitted
+            # Both signs leave an exponential excess above the larger of zero
+            # and the barrier, with the wall temperature as its mean.
+            excess = mass / 2 .* abs2.(ps.v[1]) .- max(barrier, 0)
+            @test all(<(0), ps.v[1]) && all(>(0), excess)
+            @test near(excess, temperature[1], temperature[1])
+            for d = 2:3
+                variance = temperature[d] / mass
+                @test near(ps.v[d], 0, sqrt(variance))
+                @test near(abs2.(ps.v[d]), variance, sqrt(2) * variance)
+            end
+        end
+        if barrier > 0
+            slow = species[2]
+            @test all(==(-16), slow.v[1]) && all(==(0.5), slow.v[2]) && all(iszero, slow.v[3])
+        end
+        # Each marker has mass times weight 2 and opposing plate impulse.
+        lost = 2 * (n * (64 + 16) - sum(ps -> sum(Q, ps.v[1]), species))
+        @test result.wall_vector_impulse[1][2][1] ≈ lost
+        @test result.wall_heat_by_face[1][2] ≈ -result.last_kinetic_change
+
+        restarted = model_with(populations(), PLATES; options...)
+        mktempdir() do dir
+            path = joinpath(dir, "sheath.chk")
+            save_checkpoint(path, model)
+            load_checkpoint!(restarted, path)
+        end
+        @test same(state(restarted), state(model))
+    end
 end
 
 @testset "Thermal plates and corners re-emit the prescribed distribution" begin

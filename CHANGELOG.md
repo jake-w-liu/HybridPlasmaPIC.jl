@@ -725,6 +725,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Fixed
 
+- Bound the exact neutral stock in ionizing electrostatics. Residence exhaust
+  and periodic transport round each transfer to 128 bits and keep exact
+  totals. Checkpoints saved with these options under `_v1` policies are
+  rejected.
 - Check for absent scalar inventory and missing cell histories directly
   in ionizing electrostatics. Separate the triangular and circular annulus
   normal polynomials so only the applicable one enters the contact closure.

@@ -2058,8 +2058,12 @@ function _ye_stage_capture!(
         death.residual,
     )
     physics = _ye_capture_physics(st, event)
-    physics.kinetic + death.work >= 0 ||
-        throw(ArgumentError("capture would deliver negative represented wall energy"))
+    physics.kinetic + death.work >= 0 || throw(
+        ArgumentError(
+            "capture would deliver negative represented wall energy: kinetic " *
+            "$(Float64(physics.kinetic)), plate transfer $(Float64(death.work))",
+        ),
+    )
     # A separate candidate keeps the existing source binding intact on rejection.
     next = _yl_make_stage(species, stage.candidates, T)
     for a in _yl_particle_arrays(next.candidates[population])

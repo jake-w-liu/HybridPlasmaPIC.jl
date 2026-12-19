@@ -180,8 +180,9 @@ profile keeps the source and checkpoint schema selected by the supply policy.
 The drain follows the charged drift and the ionization reaction. For each
 cell, integrate the configured frequency over the accepted interval
 to obtain the dimensionless exposure `Λ`. The implicit first-order drain
-takes `W Λ/(1 + Λ)` from the remaining weight `W` after reaction, leaving
-`W / (1 + Λ)` in the cell. Both balances use exact arithmetic. A positive
+takes `W Λ/(1 + Λ)` from the remaining weight `W` after reaction, rounded
+down to 128 significant bits, and leaves the exact difference in the cell.
+See [Bounded exact stock](#bounded-exact-stock). A positive
 exposure drains the stock even when no primary reacts. A zero-duration call
 leaves the source phase intact. The drain changes only the donor stock for
 the next charged step.
@@ -204,7 +205,9 @@ The remap treats the weight in each cell as a uniform density. On each
 modeled axis the displacement in cell units is `v[d] * dt * n[d] / L[d]`
 using the represented velocity, duration and periodic length as exact
 operands. Whole-cell shifts permute the stock. A fractional shift distributes
-it to the two neighboring cells in proportion to their overlap. The axis
+it to the two neighboring cells in proportion to their overlap. Each weight
+that crosses a face is [rounded down once](#bounded-exact-stock), so the
+donor loses exactly what the receiver gains. The axis
 sweeps form the product of those overlaps in D2 and D3. The remap conserves
 total weight, mass, momentum and kinetic energy. Repeated fractional
 translations average the density back into cells and produce numerical
@@ -302,7 +305,9 @@ The packet moment sums recover the opening mass, momentum and lab kinetic
 energy exactly. Each packet's displacement uses the represented cell
 drift and exact binary offset. The periodic overlaps set its deposition
 weights. The destination sums the incoming moments and closes them as a new
-local Maxwellian before sampling reaction targets. The cubature uses up to
+local Maxwellian before sampling reaction targets. Each destination is then
+[rounded](#bounded-exact-stock) and one cell takes the exact remainder of
+all the others. The cubature uses up to
 seven packet velocities in D3 and finite-volume averaging at cell boundaries.
 Zero-duration and singleton-lattice translations have identity overlap.
 An unrepresentable destination sampling state rejects the step, including
@@ -358,7 +363,8 @@ source policy in effect.
 The charged drift, neutral feed and ionization batch retain their existing
 order. After the accepted reaction candidate, the exhaust stage removes
 the same fraction of the remaining weight, mass, lab kinetic energy and
-momentum. Its backward-Euler fraction is
+momentum, up to [one rounding near 2⁻¹²⁷](#bounded-exact-stock). Its
+backward-Euler fraction is
 
 ```text
 Λ = ∫_{t₀}^{t₁} ν(t) dt,     removed fraction = Λ/(1 + Λ)
@@ -367,8 +373,9 @@ momentum. Its backward-Euler fraction is
 The endpoints are represented solver times. The retained fraction
 `1/(1+Λ)` is positive for any finite exposure, and a removal from an
 empty bath is zero. Because the exhaust scales mass, momentum and energy
-by the same factor, the retained drift and internal energy per neutral
-are unchanged by this stage. Later reactions use the reduced weight.
+by the same factor, this stage changes the retained drift and internal
+energy per neutral only by that rounding. An exactly cold bath stays
+exactly cold. Later reactions use the reduced weight.
 This first-order split stage models a homogeneous loss of neutral
 inventory at the completed boundary.
 
@@ -376,6 +383,81 @@ inventory at the completed boundary.
 last and cumulative removed weight, mass, lab momentum and lab kinetic
 energy. `neutral_remaining` includes the loss. The exhaust receipts stay
 separate from sampled reaction debits and external feed.
+
+### Bounded exact stock
+
+Exhaust and periodic transport multiply the stock by a fraction such as
+`Λ/(1 + Λ)` every step. Stored unrounded, each product adds the fraction's
+bits to the exact stock, about 220 per step at `dt = 0.01`. These stages
+therefore round each transferred amount once and leave the exact difference
+with the donor. Totals stay exact, and the rounding depends only on the
+transferred value, so restart reproduces it.
+
+`⌊x⌋` rounds `x` toward zero to a dyadic rational with at most 128
+significant bits, so `0 ≤ |x| - |⌊x⌋| < 2⁻¹²⁷|x|`. A stock has mass `M`,
+momentum `P`, lab kinetic energy `K` and internal energy
+`Θ = K - |P|²/(2M)`. `f` is the exhausted or overlapping fraction.
+
+| Stage | Rounded amount |
+|---|---|
+| Cell exhaust | removed weight `⌊fW⌋`, `f = Λ/(1+Λ)` |
+| Cold cell transport, per axis | weight `⌊fW⌋` crossing each face |
+| Maxwellian exhaust, `f = Λ/(1+Λ)` | in the frame `u`: mass `⌊fM⌋`, momentum `⌊f(P - Mu)⌋`, energy `⌊f(K - P·u + M|u|²/2)⌋` |
+| Cell Maxwellian transport | every cell but one: mass `⌊M⌋`, velocity `w`, internal energy `⌊Θ⌋` |
+
+The exhaust frame `u` is the `Float64` velocity nearest `P/M`. Rounding in
+this frame rather than the lab frame keeps a small `Θ` in a fast bath. The
+cell velocity `w` is `P/M` to the nearest multiple of `h`, a power of two
+between `2⁻¹²⁸` and `2⁻¹²⁶` of the speed `c = √(2K/M)`. An exactly cold
+stock uses `P/M` itself in both stages, so every part stays exactly cold.
+
+After cell Maxwellian transport, the warmest cell (lowest index on a tie)
+takes the exact remainder of all the others. If every cell is cold, parcels
+with different drifts have not mixed, and the heaviest cell of each drift
+takes the remainder of that drift. Cold cells among warm ones stay cold.
+
+**Bound.** A value of magnitude at most `X` whose denominator divides
+`N·2ˢ` stores at most `log₂X + 2s + 2log₂N + 2` numerator and denominator
+bits. Grid values, birth weights and target velocities are dyadic.
+Scheduled rates add one fixed odd factor `N` from their knot intervals, and
+a cold stock can add the fixed denominator of its constant velocity. A
+rounded value `t` is a multiple of `2^(⌊log₂|t|⌋-127)`. Sums and differences
+keep the finest multiple among their terms, so
+
+```text
+s(weight, mass)   ≤ max(s_input, e(M))                   e(x) = 127 - ⌊log₂ x_min⌋
+s(momentum)       ≤ max(s_input, s(mass) + s_u, e(p))
+s(kinetic energy) ≤ max(s_input, s(mass) + 2 s_u + 1, e(p) + s_u, e(k))
+```
+
+Here `x_min` is the smallest nonzero magnitude rounded so far, `p` and `k`
+are the momentum and energy rounded in the exhaust frame (for cells, `k` is
+the internal energy and `p` is absent), and every velocity used is a
+multiple of `2^(-s_u)`. No term contains the step count. Cell Maxwellian
+transport replaces every rounded cell each step, and the remainder cell is
+the conserved total minus the others, so only the current cells matter
+there and `2^(-s_u)` is `h`.
+
+The bound does follow the decay of the stock. Exhaust without
+replenishment divides the stock by `1 + Λ` each step, so `s` grows by
+`log₂(1 + Λ)` and the stored value by about twice that. For `Λ = 10⁻³`
+this is 29 bits in 10,000 steps. Supply that holds the stock above a
+positive level stops this growth. A bath fed with a different temperature
+or drift is the exception. Its mass is steady, but what remains of the
+original internal energy or drift decays at the same rate. Decaying
+velocity components enter the energy squared, so this adds at most about
+`4 log₂(1 + Λ)` bits per step. The step rejects once a nonzero drift
+component or thermal speed is too small for the grid precision.
+
+**Unrounded fallback.** Rounding can leave one part of a nearly cold bath
+outside `K ≥ |P|²/(2M)`. The exhaust then uses the unrounded split for that
+interval. This requires `P/M` that is not a `Float64` velocity and
+`Θ < 2⁻²³² max(1, Λ) K`. Every such interval permanently adds the bits of its
+fraction to the cumulative removal, so a bath that stays in this range
+does grow without bound. Cell Maxwellian transport keeps every cell
+unrounded for an interval in which the remainder would make its cell
+unphysical or change it between cold and warm. The next rounded interval
+removes those bits because the conserved total does not contain them.
 
 ### Energy-dependent ionization cross section
 
@@ -616,12 +698,18 @@ streams.
 | 26 | `:tabulated_cold_cell_stock_post_drift` | prescribed cold D1 cell stock, table |
 | 27 | `:cold_cartesian_stock_post_drift` | prescribed cold D2/D3 cell stock |
 | 28 | `:tabulated_cold_cartesian_stock_post_drift` | prescribed cold D2/D3 cell stock, table |
-| 35–40 | `:maxwellian_bath_post_reaction_residence_exhaust_v1` | corresponding Maxwellian schemas 19–24 with exhaust |
-| 41–44 | `:cold_cell_stock_post_reaction_residence_exhaust_v1` | corresponding cell-stock schemas 25–28 with exhaust |
-| 45–48 | `:cold_cell_stock_supplied_before_post_drift_ionization_v1` | corresponding cell-stock schemas 25–28 with supply and optional exhaust |
-| 49–52 | `:cold_cell_stock_periodic_overlap_before_sources_v1` | corresponding cell-stock schemas 25–28 with periodic transport and optional supply and exhaust |
+| 35–40 | `:maxwellian_bath_post_reaction_residence_exhaust_v2` | corresponding Maxwellian schemas 19–24 with exhaust |
+| 41–44 | `:cold_cell_stock_post_reaction_residence_exhaust_v2` | corresponding cell-stock schemas 25–28 with exhaust |
+| 45–48 | `:cold_cell_stock_supplied_before_post_drift_ionization_v1` | corresponding cell-stock schemas 25–28 with supply only |
+| 45–48 | `:cold_cell_stock_supplied_before_post_drift_ionization_v2` | corresponding cell-stock schemas 25–28 with supply and exhaust |
+| 49–52 | `:cold_cell_stock_periodic_overlap_before_sources_v2` | corresponding cell-stock schemas 25–28 with periodic transport and optional supply and exhaust |
 | 53–56 | `:cell_maxwellian_bath_post_drift_backprime_v1` | independent cell Maxwellians, D1 scalar/table then D2/D3 scalar/table |
-| 57–60 | `:ballistic_moment_cell_maxwellian_transport_before_reaction_v1` | the same cell Maxwellians with periodic moment transport |
+| 57–60 | `:ballistic_moment_cell_maxwellian_transport_before_reaction_v2` | the same cell Maxwellians with periodic moment transport |
+
+The `_v2` policies use [rounded transfers](#bounded-exact-stock). A file
+saved with the matching `_v1` policy holds unrounded stock and is rejected
+before the destination changes. Supply without exhaust or transport never
+rounds and keeps its `_v1` policy.
 
 Elastic (4, 5) and recombination (9–14) records wrap the applicable
 ionization record. Schemas 15–24 and 35–40 store the RNG state at the opening of the
@@ -681,6 +769,9 @@ multirate integration, accelerators and MPI remain open.
   equality of a cold bath with one stream, the single-removal identity,
   sampled-rate and depletion statistics, warm-bath exhaustion rejection,
   raw/archive continuation, and the bath nested in the elastic schema.
+- `test/test_ionizing_neutral_stock_growth.jl`: stored bits, exact totals and
+  restart after 32 and 128 steps of each rounded stage, cold baths that stay
+  cold, the unrounded fallback and rejection of `_v1` files.
 - `test/test_ionization_arithmetic.jl`, `test/test_ionization_growth_alias.jl`:
   threshold and optical-depth arithmetic, and storage-aliasing guards.
 

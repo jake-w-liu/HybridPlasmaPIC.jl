@@ -125,6 +125,85 @@ function _ionizing_es_stream_cell_maxwell!(stock, row, index, shape, interval_sc
     return nothing
 end
 
+# Bulk velocity of a warm cell to the nearest point of a binary grid. The
+# spacing follows the rms lab speed, so a component that decays toward zero
+# does not refine the grid.
+function _ionizing_es_cell_maxwell_grid_velocity(stock)
+    speed_squared = 2 * stock.energy / stock.mass
+    binade =
+        ndigits(numerator(speed_squared); base = 2) - ndigits(denominator(speed_squared); base = 2)
+    power = _IONIZING_ES_STOCK_BITS - 1 - fld(binade, 2)
+    return map(stock.momentum) do component
+        scaled = _exact_binary_scale(component / stock.mass, power)
+        nearest = div(numerator(scaled), denominator(scaled), RoundNearest)
+        return _exact_binary_scale(nearest, -power)
+    end
+end
+
+# Rounded moments of a populated cell with exact internal energy `internal`.
+# The mass and internal energy round down, so the result is physical. An
+# exactly cold cell keeps its exact velocity and stays cold.
+function _ionizing_es_round_cell_maxwell(stock, internal)
+    mass = _ionizing_es_round_down(stock.mass)
+    velocity = if iszero(internal)
+        map(p -> p / stock.mass, stock.momentum)
+    else
+        _ionizing_es_cell_maxwell_grid_velocity(stock)
+    end
+    return (
+        mass = mass,
+        energy = mass * sum(abs2, velocity) / 2 + _ionizing_es_round_down(internal),
+        momentum = map(u -> mass * u, velocity),
+    )
+end
+
+# Cells that take the rounding remainder of every populated cell. The warmest
+# cell takes all of it. Without a warm cell, unequal drifts have not mixed and
+# the heaviest cell of each drift takes that drift's remainder, staying cold.
+function _ionizing_es_cell_maxwell_carriers(stock, internal)
+    warmest = argmax(internal)
+    internal[warmest] > 0 && return fill(warmest, length(stock))
+    heaviest = Dict{NTuple{3,_IonizingESQ},Int}()
+    carriers = collect(eachindex(stock))
+    populated = [j for j in eachindex(stock) if stock[j].mass > 0]
+    drifts = [map(p -> p / stock[j].mass, stock[j].momentum) for j in populated]
+    for (j, drift) in zip(populated, drifts)
+        k = get!(heaviest, drift, j)
+        stock[k].mass < stock[j].mass && (heaviest[drift] = j)
+    end
+    for (j, drift) in zip(populated, drifts)
+        carriers[j] = heaviest[drift]
+    end
+    return carriers
+end
+
+# Round the streamed moments cell by cell and give the exact remainder to the
+# carrier cells. The total is conserved and has the fixed denominators of the
+# inputs, so the carriers stay bounded along with the rounded cells. A carrier
+# that would become unphysical or change between cold and warm keeps this
+# interval's unrounded moments in every cell. The next accepted interval rounds
+# them again.
+function _ionizing_es_bound_cell_maxwell(stock)
+    internal = map(stock) do row
+        return _ionizing_es_maxwell_realizable(row.mass, row.momentum, row.energy).thermal_energy
+    end
+    carriers = _ionizing_es_cell_maxwell_carriers(stock, internal)
+    bounded = copy(stock)
+    for j in eachindex(stock)
+        k = carriers[j]
+        (j == k || iszero(stock[j].mass)) && continue
+        bounded[j] = _ionizing_es_round_cell_maxwell(stock[j], internal[j])
+        remainder = _ionizing_es_maxwell_combine(-, stock[j], bounded[j])
+        bounded[k] = _ionizing_es_maxwell_combine(+, bounded[k], remainder)
+    end
+    physical = all(unique(carriers)) do k
+        row = bounded[k]
+        warm = sum(abs2, row.momentum) < 2 * row.mass * row.energy
+        return _ionizing_es_maxwell_in_cone(row) && warm == (internal[k] > 0)
+    end
+    return physical ? bounded : stock
+end
+
 function _ionizing_es_translate_cell_maxwell(g::FourierGrid{D,T}, opening, dt) where {D,T}
     shape = g.n
     moving_axes = [d for d = 1:D if shape[d] > 1]
@@ -135,6 +214,7 @@ function _ionizing_es_translate_cell_maxwell(g::FourierGrid{D,T}, opening, dt) w
     for (row, index) in zip(opening, CartesianIndices(shape))
         _ionizing_es_stream_cell_maxwell!(stock, row, index, shape, interval_scale, moving_axes)
     end
+    stock = _ionizing_es_bound_cell_maxwell(stock)
     _ionizing_es_cell_maxwell_total(stock) ==
     _ionizing_es_cell_maxwell_total(row.moments for row in opening) ||
         throw(ArgumentError("periodic cell Maxwellian transport must preserve the total moments"))
