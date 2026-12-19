@@ -2100,7 +2100,7 @@ function _aep_begin_particles!(
         _pic_prepare_species_stages!(destination, source)
         [Int[] for _ in source]
     end
-    impulse = fill(zero(_CompositeQ), length(coupling.topology.edges))
+    impulse = _AycTotals(length(coupling.topology.edges))
     half = h / 2
     for (s, (old, next, factor)) in enumerate(zip(source, destination, factors))
         for p in eachindex(old.weight)
@@ -2250,7 +2250,8 @@ function _aep_begin_particles!(
         after_charge += capture.charge
         sort!(events; by = event -> (event.parameter, event.population, event.particle))
     end
-    current = AdaptiveYeeCurrent(coupling.topology, before_charge, after_charge, impulse)
+    current =
+        AdaptiveYeeCurrent(coupling.topology, before_charge, after_charge, _ayc_totals(impulse))
     return current, capture, removed
 end
 

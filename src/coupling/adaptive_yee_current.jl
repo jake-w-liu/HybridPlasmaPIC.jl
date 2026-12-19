@@ -454,13 +454,40 @@ function _ayc_each_segment(f, coupling, x, y)
     return nothing
 end
 
+# Each path brings its own denominators to an exact total, so a running sum grows
+# with every term and its cost grows quadratically. Adding partial sums of equal
+# term counts, as carries in a binary counter, keeps most operands short. Exact
+# addition makes the result independent of this order.
+struct _AycTotals
+    partial::Vector{Vector{_CompositeQ}}
+    terms::Vector{Int}
+
+    _AycTotals(count::Int) = new([_CompositeQ[] for _ = 1:count], zeros(Int, count))
+end
+
+function _ayc_add_term!(totals::_AycTotals, i::Int, value::_CompositeQ)
+    iszero(value) && return nothing
+    partial = totals.partial[i]
+    terms = totals.terms[i] += 1
+    for _ = 1:trailing_zeros(terms)
+        value = pop!(partial) + value
+    end
+    push!(partial, value)
+    return nothing
+end
+
+# The last partial sums have the fewest terms.
+_ayc_total(partial::Vector{_CompositeQ}) =
+    foldl(+, Iterators.reverse(partial); init = zero(_CompositeQ))
+_ayc_totals(totals::_AycTotals) = map(_ayc_total, totals.partial)
+
 _ayc_whitney_path_weight(a, b, i, j) = a[i] * b[j] - a[j] * b[i]
 
-function _ayc_deposit_piece!(out, tet, a, b, charge)
+function _ayc_deposit_piece!(out::_AycTotals, tet, a, b, charge)
     for ((i, j), row) in zip(_AYC_TETRA_EDGES, tet.edges)
         value = charge * _ayc_whitney_path_weight(a, b, i, j)
         for (edge, weight) in row
-            out[edge] += value * weight
+            _ayc_add_term!(out, edge, value * weight)
         end
     end
     return nothing
@@ -541,7 +568,7 @@ function _ayc_lifted_residence_current!(
     residence_charge = q,
 )
     if a == b
-        leaf_charge[_camr_locate(coupling.mesh, a)] += residence_charge
+        _ayc_add_term!(leaf_charge, _camr_locate(coupling.mesh, a), residence_charge)
         return nothing
     end
     covered = Ref(zero(_CompositeQ))
@@ -552,7 +579,7 @@ function _ayc_lifted_residence_current!(
         covered[] += fraction
         if !iszero(q)
             _ayc_deposit_piece!(impulse, tet, x, y, q)
-            leaf_charge[cell] += residence_charge * fraction
+            _ayc_add_term!(leaf_charge, cell, residence_charge * fraction)
         end
     end
     covered[] == 1 ||
@@ -585,7 +612,7 @@ function _ayc_deposit_current(coupling, paths, stationary_charge, leaf_charge)
         stationary_charge === nothing ? fill(zero(_CompositeQ), count) :
         collect(_ayt_values(stationary_charge, count))
     after = copy(before)
-    impulse = fill(zero(_CompositeQ), length(topology.edges))
+    impulse = _AycTotals(length(topology.edges))
     lengths, periodic = map(_exact_rational, topology.L), topology.periodic_axes
     for path in paths
         a, b, q = path.start, path.finish, path.charge
@@ -613,5 +640,5 @@ function _ayc_deposit_current(coupling, paths, stationary_charge, leaf_charge)
             )
         end
     end
-    return AdaptiveYeeCurrent(topology, before, after, impulse)
+    return AdaptiveYeeCurrent(topology, before, after, _ayc_totals(impulse))
 end

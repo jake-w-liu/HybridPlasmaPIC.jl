@@ -122,8 +122,8 @@ function _ayhy_local_ion_deposit(coupling, ions, segments, steps, background, h)
     z = zero(_CompositeQ)
     before = fill(z, length(topology.vertices))
     after = copy(before)
-    impulse = fill(z, length(topology.edges))
-    live = fill(z, length(topology.cell_volumes))
+    impulse = _AycTotals(length(topology.edges))
+    live = _AycTotals(length(topology.cell_volumes))
     lengths, periodic = map(_exact_rational, topology.L), topology.periodic_axes
     offset, total = 0, z
     for (ion, count) in zip(ions, steps.counts)
@@ -164,8 +164,8 @@ function _ayhy_local_ion_deposit(coupling, ions, segments, steps, background, h)
     end
     offset == length(segments) == length(steps.durations) ||
         throw(DimensionMismatch("adaptive Yee local ion paths and durations differ"))
-    current = AdaptiveYeeCurrent(topology, before, after, impulse)
-    return _ayhy_path_density_result(coupling, background, current, live, total)
+    current = AdaptiveYeeCurrent(topology, before, after, _ayc_totals(impulse))
+    return _ayhy_path_density_result(coupling, background, current, _ayc_totals(live), total)
 end
 
 function _ayhy_move_local_ions(
