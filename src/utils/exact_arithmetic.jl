@@ -703,6 +703,66 @@ function _exact_rational(total::_ExactProductSum)
     return _exact_rational(_DyadicSum(integer, 32 * (first_limb - 1) - _PRODUCT_SUM_ORIGIN))
 end
 
+# Exact dot product of two arrays, or of matching tuples of arrays.
+function _exact_array_dot(a, b)
+    total = zero(Rational{BigInt})
+    for i in eachindex(a, b)
+        total += _exact_rational(a[i]) * _exact_rational(b[i])
+    end
+    return total
+end
+function _exact_array_dot(a::AbstractArray{<:_IEEEFloat}, b::AbstractArray{<:_IEEEFloat})
+    total = _ExactProductSum()
+    for i in eachindex(a, b)
+        _add_product!(total, a[i], b[i])
+    end
+    return _exact_rational(total)
+end
+_exact_array_dot(a::Tuple, b::Tuple) = sum(map(_exact_array_dot, a, b))
+
+# Exact sums of weight*v^2 over all components and of weight*v for each one.
+# Markers of zero weight contribute nothing, whatever their velocity.
+function _weighted_speed_square_sum(weight, v)
+    total = zero(Rational{BigInt})
+    for p in eachindex(weight)
+        iszero(weight[p]) && continue
+        total += _exact_rational(weight[p]) * sum(c -> _exact_rational(c[p])^2, v)
+    end
+    return total
+end
+function _weighted_velocity_sum(weight, v)
+    return map(v) do component
+        total = zero(Rational{BigInt})
+        for p in eachindex(weight)
+            iszero(weight[p]) && continue
+            total += _exact_rational(weight[p]) * _exact_rational(component[p])
+        end
+        total
+    end
+end
+
+# Finite IEEE values use fixed storage. Others keep the rational sums above.
+_finite_markers(weight, v) = all(isfinite, weight) && all(c -> all(isfinite, c), v)
+function _weighted_speed_square_sum(
+    weight::AbstractVector{T},
+    v::NTuple{3,AbstractVector{T}},
+) where {T<:_IEEEFloat}
+    _finite_markers(weight, v) ||
+        return invoke(_weighted_speed_square_sum, Tuple{Any,Any}, weight, v)
+    total = _ExactTripleSum()
+    for component in v, p in eachindex(weight)
+        _add_product!(total, weight[p], component[p], component[p])
+    end
+    return _exact_rational(total)
+end
+function _weighted_velocity_sum(
+    weight::AbstractVector{T},
+    v::NTuple{3,AbstractVector{T}},
+) where {T<:_IEEEFloat}
+    _finite_markers(weight, v) || return invoke(_weighted_velocity_sum, Tuple{Any,Any}, weight, v)
+    return map(component -> _exact_array_dot(weight, component), v)
+end
+
 # Exact totals use bounded integer accumulation when the represented exponents
 # permit it; the wider path retains every finite stored operand.
 function _exact_float_sum(values::AbstractArray{T}) where {T<:Union{Float16,Float32,Float64}}

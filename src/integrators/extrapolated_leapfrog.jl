@@ -2118,12 +2118,7 @@ function _kinetic_energy_rational(species)
     for ps in species
         mass = _exact_rational(ps.m)
         iszero(mass) && continue
-        for p in eachindex(ps.weight)
-            weight = _exact_rational(ps.weight[p])
-            iszero(weight) && continue
-            speed2 = sum(_exact_rational(ps.v[c][p])^2 for c = 1:3)
-            total += mass * weight * speed2 / 2
-        end
+        total += mass * _weighted_speed_square_sum(ps.weight, ps.v) / 2
     end
     return total
 end

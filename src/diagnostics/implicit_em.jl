@@ -113,14 +113,6 @@ function _implicit_em_ready_constraints!(st::ImplicitEMPICStepper{D,T}) where {D
     foreach(copyto!, w.midpoint.B, w.old.B)
     return _implicit_em_constraint_values(st, w.midpoint, w.old.rho_n, zero(T); continuity = false)
 end
-function _implicit_em_dot_exact(a, b)
-    Q = _exact_rational
-    value = zero(Rational{BigInt})
-    for c = 1:3, I in eachindex(a[c])
-        value += Q(a[c][I]) * Q(b[c][I])
-    end
-    return value
-end
 function _implicit_em_report(st::ImplicitEMPICStepper{D,T}, time::T, step::Int) where {D,T}
     w, Q = st.work, _exact_rational
     constraints = _implicit_em_constraint_values(st, w.endpoint, w.old.rho_n, w.h)
@@ -132,16 +124,18 @@ function _implicit_em_report(st::ImplicitEMPICStepper{D,T}, time::T, step::Int) 
     offset = 0
     for (s, (old, endpoint)) in enumerate(zip(w.old_species, w.endpoint_species))
         w.mobile[s] || continue
+        work = _ExactTripleSum()
         for p in eachindex(old.weight), c = 1:3
-            Wp +=
-                Q(w.h) * Q(old.q) * Q(old.weight[p]) * (Q(old.v[c][p]) + Q(endpoint.v[c][p])) / 2 *
-                Q(w.Ep[c][offset+p])
+            force = w.Ep[c][offset+p]
+            _add_product!(work, old.weight[p], old.v[c][p], force)
+            _add_product!(work, old.weight[p], endpoint.v[c][p], force)
         end
+        Wp += Q(w.h) * Q(old.q) * _exact_rational(work) / 2
         offset += nparticles(old)
     end
     volume = prod(Q, st.g.dx)
-    Wraw = Q(w.h) * volume * _implicit_em_dot_exact(w.midpoint.E, w.endpoint.Jraw)
-    W = Q(w.h) * volume * _implicit_em_dot_exact(w.midpoint.E, w.endpoint.J)
+    Wraw = Q(w.h) * volume * _exact_array_dot(w.midpoint.E, w.endpoint.Jraw)
+    W = Q(w.h) * volume * _exact_array_dot(w.midpoint.E, w.endpoint.J)
     p0, p1 = _momentum_rational(w.old_species), _momentum_rational(w.endpoint_species)
     r = ImplicitEMSolveReport(
         step,

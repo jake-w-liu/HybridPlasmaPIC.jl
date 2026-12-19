@@ -683,13 +683,11 @@ function _momentum_rational(species)
     px = py = pz = zero(Rational{BigInt})
     for ps in species
         mass = _exact_rational(ps.m)
-        for p in eachindex(ps.weight)
-            factor = mass * _exact_rational(ps.weight[p])
-            iszero(factor) && continue
-            px += factor * _exact_rational(ps.v[1][p])
-            py += factor * _exact_rational(ps.v[2][p])
-            pz += factor * _exact_rational(ps.v[3][p])
-        end
+        iszero(mass) && continue
+        x, y, z = _weighted_velocity_sum(ps.weight, ps.v)
+        px += mass * x
+        py += mass * y
+        pz += mass * z
     end
     return px, py, pz
 end

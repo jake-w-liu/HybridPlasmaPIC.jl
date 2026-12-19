@@ -2066,25 +2066,22 @@ function _implicit_hybrid_pressure_work(
     base, slot = 0, 0
     for old in w.old_species
         n = length(old.weight)
+        work = _ExactTripleSum()
         for k = 1:N
             block = base + (k - 1) * 3n
             for p in eachindex(old.weight), c = 1:3
-                previous = k == 1 ? Q(old.v[c][p]) : Q(w.z[block-3n+(c-1)*n+p])
-                average = (previous + Q(w.z[block+(c-1)*n+p])) / 2
-                particle_work += tau * Q(old.q) * Q(old.weight[p]) * average * Q(w.Ep[c][slot+p])
+                previous = k == 1 ? old.v[c][p] : w.z[block-3n+(c-1)*n+p]
+                force = w.Ep[c][slot+p]
+                _add_product!(work, old.weight[p], previous, force)
+                _add_product!(work, old.weight[p], w.z[block+(c-1)*n+p], force)
             end
             slot += n
         end
+        particle_work += tau * Q(old.q) * _exact_rational(work) / 2
         base += 3N * n
     end
-    ion_work = current_work = zero(Rational{BigInt})
-    for I in eachindex(w.old.pe)
-        for c = 1:3
-            electric = Q(ion_electric[c][I])
-            ion_work += h * volume * Q(w.moment[c][I]) * electric
-            current_work += h * volume * Q(w.midpoint.J[c][I]) * electric
-        end
-    end
+    ion_work = h * volume * _exact_array_dot(w.moment, ion_electric)
+    current_work = h * volume * _exact_array_dot(w.midpoint.J, ion_electric)
     residual_energy = delta_electron - rate_work - heat_work
     # Faraday uses the complete field before Ohmic field publication rounding.
     current_work += joule_work

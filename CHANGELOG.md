@@ -773,6 +773,9 @@ records which capabilities have test and CI evidence, and the
 
 ### Changed
 
+- Sum exact kinetic energy, momentum and the implicit and sheared hybrid work
+  reports in fixed storage instead of one rational per marker. Results are unchanged.
+
 - Open Hall ion steps, serial and distributed, sum kick work and particle totals in
   fixed integer limbs, advance interior ions with one fused operation per coordinate
   and gather fields in double-double arithmetic. Exact rational arithmetic remains for

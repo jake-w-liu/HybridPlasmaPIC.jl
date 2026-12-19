@@ -606,16 +606,7 @@ function sheared_hybrid_diagnostics(st::ShearedPeriodicHybridPIC{T}, species = s
         total = _isothermal_exact_energy(st.fields.n, st.closure.Te, st.g.dx, kinetic + magnetic)
         number = [_exact_float_sum(p.weight) for p in st.owners]
         charge = [Q(p.q) * n for (p, n) in zip(st.owners, number)]
-        momentum = ntuple(
-            c -> sum(
-                (
-                    Q(p.m) * Q(p.weight[i]) * Q(p.v[c][i]) for p in st.owners for
-                    i in eachindex(p.weight)
-                );
-                init = zero(Rational{BigInt}),
-            ),
-            3,
-        )
+        momentum = _momentum_rational(st.owners)
         # Reprepare the same private field to observe work at this physical phase;
         # saved/public fields remain unchanged and are never replaced by this call.
         _sh_copy!(st.work.endpoint, species, st.beta)
@@ -626,27 +617,12 @@ function sheared_hybrid_diagnostics(st::ShearedPeriodicHybridPIC{T}, species = s
             ion_work += Q(p.q) * Q(p.weight[i]) * sum(c -> Q(p.v[c][i]) * Q(E[c]), 1:3)
         end
         f = st.work.fields
-        grid_work =
-            volume * sum(
-                (Q(f.Ji[c][I]) * Q(f.E[c][I]) for c = 1:3 for I in eachindex(f.n));
-                init = zero(Rational{BigInt}),
-            )
+        grid_work = volume * _exact_array_dot(f.Ji, f.E)
         for c = 1:3
             copyto!(st.work.rates[1].beta[c], st.work.curl[c])
         end
-        magnetic_power =
-            volume * sum(
-                (
-                    Q(st.work.Bcov[c][I]) * Q(st.work.rates[1].beta[c][I]) for c = 1:3 for
-                    I in eachindex(f.n)
-                );
-                init = zero(Rational{BigInt}),
-            )
-        current_work =
-            volume * sum(
-                (Q(f.J[c][I]) * Q(f.E[c][I]) for c = 1:3 for I in eachindex(f.n));
-                init = zero(Rational{BigInt}),
-            )
+        magnetic_power = volume * _exact_array_dot(st.work.Bcov, st.work.rates[1].beta)
+        current_work = volume * _exact_array_dot(f.J, f.E)
         beta_mean = ntuple(c -> _exact_float_sum(st.beta[c]) / length(st.beta[c]), 3)
         flux = ntuple(
             c ->

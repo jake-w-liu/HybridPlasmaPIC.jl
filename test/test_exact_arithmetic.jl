@@ -126,6 +126,33 @@ end
     end
 end
 
+@testset "Exact particle and field sums in $T" for T in (Float32, Float64, BigFloat)
+    H, Q = HybridPlasmaPIC, Rational{BigInt}
+    rng = Xoshiro(139)
+    for range in (-9:9, -70:70), count in (0, 1, 40)
+        draw() = T(ldexp(2rand(rng, Float32) - 1, rand(rng, range)))
+        sets = map((T(3) / 7, zero(T), -T(2))) do mass
+            ps = ParticleSet{2,T}(count; m = mass)
+            foreach(a -> map!(_ -> draw(), a, a), (ps.v..., ps.weight))
+            ps
+        end
+        # A marker without weight has no share, even when its velocity overflowed.
+        if count == 40
+            sets[1].weight[7] = 0
+            sets[1].v[2][7] = T(Inf)
+        end
+        marked = [(ps, p) for ps in sets for p = 1:count if !iszero(ps.weight[p])]
+        share(ps, p, c, power) = Q(ps.m) * Q(ps.weight[p]) * Q(ps.v[c][p])^power
+        momentum = ntuple(c -> sum(((ps, p),) -> share(ps, p, c, 1), marked; init = Q(0)), 3)
+        energy = sum(((ps, p),) -> sum(c -> share(ps, p, c, 2), 1:3) / 2, marked; init = Q(0))
+        @test H._momentum_rational(sets) == momentum
+        @test H._kinetic_energy_rational(sets) == energy
+        a, b = ntuple(_ -> ntuple(_ -> [draw() for _ = 1:count, _ = 1:2], 3), 2)
+        products = sum(c -> sum(Q.(a[c]) .* Q.(b[c]); init = Q(0)), 1:3)
+        @test H._exact_array_dot(a, b) == products
+    end
+end
+
 @testset "In-place sums of shifted integers" begin
     H, Q = HybridPlasmaPIC, Rational{BigInt}
     rng = Xoshiro(139)
