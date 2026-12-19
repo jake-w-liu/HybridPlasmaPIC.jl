@@ -500,31 +500,19 @@ destination with matching imported geometry, populations and wall
 configuration before restore. The latest-step replay uses the same
 element ownership and material-facet selection.
 
-Imported meshes still need independent Poisson convergence and trajectory
-checks, including contacts inside collinear facets, exact facet-junction
-rejection, and archive continuation on unstructured triangulations.
+[`test/test_toroidal_solid_models.jl`](../test/test_toroidal_solid_models.jl)
+[passed all 373 checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50448542058). It covers second-order
+Poisson convergence, renumbered meshes, repeated elastic and passive contacts
+against high-precision Cartesian flights, corner rejection, collected charge
+and angular momentum, flux-weighted thermal emission, energy order, the
+rotating load, and raw and archive restarts in Float64.
 
-Independent qualification still needs mesh-refined axis and wall manufactured
-solutions, mixed-sign charge and wall-reaction checks, ballistic and
-electrostatic orbit references, and Float32/Float64 restart measurements.
-Specular qualification also needs inner-wall grazing, competing contacts,
-multiple reflections and endpoint snaps against independent orbit references.
-Passive restitution also needs oblique and repeated-contact impulse, heat,
-stored energy rejection and restart comparisons. Tangential qualification
-includes poloidal-only invariance, both signs of toroidal impulse, competing
-facets and exact restart after repeated contacts. Live-ion coupling to
-[Hall induction](#axisymmetric-hall-induction) remains open.
-
-Thermal qualification remains open for incident-angle independence of
-the outgoing flux density, signed heating and cooling, repeated-contact
-draw replay, and raw/archive continuation in Float32 and Float64.
-Collection still needs independent ballistic impact and flux comparisons,
-mixed-sign and zero-weight inventories, empty populations, mixed-facet
-and rejected-corner trajectories, and Float32/Float64 raw and archive
-continuation. Mixed thermal qualification also needs independent
-re-emission-to-capture orbits, signed thermal exchange and restart
-comparisons after slot compaction. Secondary emission and evolving
-surface temperature remain open.
+Still due are contacts inside collinear facets, inner-wall grazing,
+poloidal-only restitution, signed wall heating and cooling, incident-angle
+independence of the thermal flux, mixed-sign and zero-weight collection,
+re-emission followed by capture, Float32 restarts and refinement on
+unstructured imported meshes. Secondary emission and evolving surface
+temperature remain open.
 
 ## Axisymmetric Hall induction
 
@@ -626,10 +614,11 @@ profiles and their signed work. Restore matches the mesh, closure,
 tolerances and boundary policy. It reconstructs
 the latest opening fields, replays all RK4 stages, and checks closing
 cochains, the clock, conserved flux and signed work before publication.
-Restore requires compatible represented mass solves. Runtime qualification
-remains due for manufactured Hall transport, the vacuum harmonic, Ohmic
-decay, differential rotation, pressure-driven curl, meridian mesh
-refinement, rollback and restart on imported meshes.
+Restore requires compatible represented mass solves. The
+[solid-torus tests](../test/test_toroidal_solid_models.jl) check the vacuum
+harmonic, Hall circulation, differential rotation, pressure-driven curl,
+energy order, rollback and restart. Ohmic decay, meridian refinement and
+restart on imported meshes remain due.
 
 ## Live-ion Hall hybrid PIC
 
@@ -709,6 +698,7 @@ Raw checkpoints and checksummed archives use
 boundary, mass-solve policy and particle inventory. It replays the
 latest coupled RK4 advance from the saved opening cochains and
 canonical particle phase, then checks closing particles, charge,
-fields and signed work before publishing. Runtime qualification
-remains due for moving charge, coupled Hall wave propagation,
-interface crossings, rollback and raw or archive continuation.
+fields and signed work before publishing. The
+[solid-torus tests](../test/test_toroidal_solid_models.jl) check one ion orbit,
+energy order, canonical momentum, rollback and restart. Coupled Hall wave
+propagation and interface crossings remain due.
