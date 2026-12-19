@@ -65,12 +65,30 @@ end
 
 const _AdaptiveYeeForm = Union{_AdaptiveYeeFormHodge,_AdaptiveYeeFanForm}
 
+# Lifting blocks of the free electric mass matrix, built by the first solve.
+# Two racing builds store equal values.
+mutable struct _AdaptiveYeeElectricBlocks
+    @atomic value::Union{Nothing,Vector{_ExactLinearBlock}}
+end
+
 struct _AdaptiveYeeHodge{F<:_AdaptiveYeeForm}
     electric::F
     magnetic::F
     free_edges::BitVector
     free_faces::BitVector
     free_vertices::BitVector
+    electric_blocks::_AdaptiveYeeElectricBlocks
+
+    function _AdaptiveYeeHodge(
+        electric::F,
+        magnetic::F,
+        free_edges::BitVector,
+        free_faces::BitVector,
+        free_vertices::BitVector,
+    ) where {F<:_AdaptiveYeeForm}
+        blocks = _AdaptiveYeeElectricBlocks(nothing)
+        return new{F}(electric, magnetic, free_edges, free_faces, free_vertices, blocks)
+    end
 end
 
 _ayh_direction(axis, amount) = ntuple(d -> d == axis ? amount : zero(_CompositeQ), 3)
@@ -563,53 +581,68 @@ function _ayh_apply(hodge::_AdaptiveYeeFanForm, input)
     return output
 end
 
-function _ayh_inverse(hodge::_AdaptiveYeeFanForm, free, rhs)
-    return _ayh_positive_solve(input -> _ayh_apply(hodge, input), hodge.diagonal, free, rhs)
+# Symmetric local mass matrix of one leaf over `block.entities`.
+_ayh_leaf_matrix(form::_AdaptiveYeeFanForm, leaf, scales) = form.blocks[leaf].matrix
+
+function _ayh_leaf_matrix(form::_AdaptiveYeeFormHodge, leaf, scales)
+    entities = form.blocks[leaf].entities
+    z = zero(_CompositeQ)
+    input = Dict{Int,_CompositeQ}(id => z for id in entities)
+    average, correction = fill(z, 3), fill(z, 3)
+    matrix = Matrix{_CompositeQ}(undef, length(entities), length(entities))
+    for (j, source) in enumerate(entities)
+        output = Dict{Int,_CompositeQ}(id => z for id in entities)
+        input[source] = one(_CompositeQ)
+        _ayh_add_leaf!(output, form, input, leaf, average, correction, scales)
+        input[source] = z
+        for (i, target) in enumerate(entities)
+            matrix[i, j] = output[target]
+        end
+    end
+    return matrix
 end
+
+# Sparse rows of the assembled mass matrix. Constrained rows stay empty.
+function _ayh_mass_rows(form::_AdaptiveYeeForm, free, scales = form.scales)
+    rows = [Dict{Int,_CompositeQ}() for _ in eachindex(free)]
+    for leaf in eachindex(form.blocks)
+        entities = form.blocks[leaf].entities
+        matrix = _ayh_leaf_matrix(form, leaf, scales)
+        for (j, source) in enumerate(entities), (i, target) in enumerate(entities)
+            free[source] && free[target] && !iszero(matrix[i, j]) || continue
+            row = rows[target]
+            row[source] = get(row, source, zero(_CompositeQ)) + matrix[i, j]
+        end
+    end
+    return rows
+end
+
+_ayh_is_lumped(form::_AdaptiveYeeFormHodge) = form.lumped
+_ayh_is_lumped(::_AdaptiveYeeFanForm) = false
 
 _ayh_dot(x, y) = sum(i -> x[i] * y[i], eachindex(x); init = zero(_CompositeQ))
 
-function _ayh_inverse(hodge::_AdaptiveYeeFormHodge, free, rhs, scales = hodge.scales)
-    diagonal =
-        scales === hodge.scales ? hodge.diagonal :
-        _ayh_reference_diagonal(hodge.blocks, length(hodge.diagonal), scales)
-    if hodge.lumped
-        return [free[i] ? rhs[i] / diagonal[i] : zero(_CompositeQ) for i in eachindex(rhs)]
-    end
-    return _ayh_positive_solve(input -> _ayh_apply(hodge, input, scales), diagonal, free, rhs)
+function _ayh_lumped_inverse(diagonal, free, rhs)
+    return [free[i] ? rhs[i] / diagonal[i] : zero(_CompositeQ) for i in eachindex(rhs)]
 end
 
-function _ayh_positive_solve(apply, diagonal, free, rhs)
-    # The restricted operator is SPD. Exact preconditioned CG terminates
-    # within the free dimension. All removed rows remain zero.
-    result = fill(zero(_CompositeQ), length(rhs))
-    residual = [free[i] ? rhs[i] : zero(_CompositeQ) for i in eachindex(rhs)]
-    all(iszero, residual) && return result
-    z = [free[i] ? residual[i] / diagonal[i] : zero(_CompositeQ) for i in eachindex(rhs)]
-    direction = copy(z)
-    rho = _ayh_dot(residual, z)
-    for _ = 1:count(free)
-        image = apply(direction)
-        for i in eachindex(image)
-            free[i] || (image[i] = zero(_CompositeQ))
-        end
-        contraction = _ayh_dot(direction, image)
-        contraction > 0 || throw(ArgumentError("adaptive Yee restricted operator is not positive"))
-        alpha = rho / contraction
-        for i in eachindex(result)
-            result[i] += alpha * direction[i]
-            residual[i] -= alpha * image[i]
-        end
-        all(iszero, residual) && return result
-        for i in eachindex(z)
-            free[i] && (z[i] = residual[i] / diagonal[i])
-        end
-        next_rho = _ayh_dot(residual, z)
-        beta = next_rho / rho
-        for i in eachindex(direction)
-            direction[i] = z[i] + beta * direction[i]
-        end
-        rho = next_rho
+# Exact electric solve on the free edges. Constrained entries are zero.
+function _ayh_inverse(hodge::_AdaptiveYeeHodge, rhs)
+    form = hodge.electric
+    _ayh_is_lumped(form) && return _ayh_lumped_inverse(form.diagonal, hodge.free_edges, rhs)
+    blocks = @atomic hodge.electric_blocks.value
+    if blocks === nothing
+        blocks = _exact_linear_blocks(_ayh_mass_rows(form, hodge.free_edges))
+        @atomic hodge.electric_blocks.value = blocks
     end
-    throw(ArgumentError("adaptive Yee solve did not reach the exact restricted equation"))
+    return _exact_linear_solve(blocks, rhs)
+end
+
+# The same solve with other leaf coefficients, such as a conductive midpoint.
+function _ayh_inverse(form::_AdaptiveYeeFormHodge, free, rhs, scales)
+    if form.lumped
+        diagonal = _ayh_reference_diagonal(form.blocks, length(form.diagonal), scales)
+        return _ayh_lumped_inverse(diagonal, free, rhs)
+    end
+    return _exact_linear_solve(_exact_linear_blocks(_ayh_mass_rows(form, free, scales)), rhs)
 end

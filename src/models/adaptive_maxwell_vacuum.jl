@@ -271,7 +271,7 @@ end
 
 function _amv_adjoint_curl(model, b)
     hodge = model._hodge
-    return _ayh_inverse(hodge.electric, hodge.free_edges, _amv_adjoint_curl_load(model, b))
+    return _ayh_inverse(hodge, _amv_adjoint_curl_load(model, b))
 end
 
 _amv_square_sum(hodge, x) = _ayh_dot(x, _ayh_apply(hodge, x))
@@ -374,7 +374,7 @@ function _amv_electric_stage(
         load[i] = scale * load[i] - external
     end
     if conductivity === nothing
-        next = e + _ayh_inverse(electric, free, load)
+        next = e + _ayh_inverse(hodge, load)
         work = impulse === nothing ? zero(_CompositeQ) : _ayh_dot(impulse, e + next) / 2
         return next, work, nothing, zero(_CompositeQ)
     end

@@ -63,7 +63,7 @@ const _AYHI_CUBATURE = (
 function _ayhi_edge_solve(operator::AdaptiveYeeHallInduction, load::Vector{_CompositeQ}, quantity)
     hodge = operator._hodge
     free = hodge.free_edges
-    values = _ayh_inverse(hodge.electric, free, load)
+    values = _ayh_inverse(hodge, load)
     represented = _ayh_apply(hodge.electric, values)
     for i in eachindex(load)
         valid = free[i] ? represented[i] == load[i] : iszero(values[i]) && iszero(load[i])

@@ -175,6 +175,7 @@ function _ace_test_value(
         AdaptiveCompositeESStepReport,
         AdaptiveCompositeESRegridReport,
         HybridPlasmaPIC._AdaptiveCompositeCrossing,
+        HybridPlasmaPIC._PeriodicCompositeTransport,
     },
 )
     return NamedTuple{fieldnames(typeof(x))}(

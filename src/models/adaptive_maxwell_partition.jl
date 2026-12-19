@@ -334,8 +334,8 @@ function _amrp_inverse(partition, hodge, rhs)
         end
         return value
     end
-    apply = input -> _amrp_apply(partition, partition.electric, form, input)
-    return _ayh_positive_solve(apply, form.diagonal, free, rhs)
+    # The lifting solve is exact, so its result has no partition dependence.
+    return _ayh_inverse(hodge, rhs)
 end
 
 function _amrp_kick!(partition, field, displacement, b, band, h)

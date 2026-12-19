@@ -101,7 +101,7 @@ function _aep_multirate_interval!(
             _amr_maxwell_kick!(field, displacement, flux, band, scratch, durations[i])
     end
     hodge = field._hodge
-    electric = _ayh_inverse(hodge.electric, hodge.free_edges, displacement)
+    electric = _ayh_inverse(hodge, displacement)
     if half !== nothing
         electric, closing_work = _amr_maxwell_current_kick!(field, displacement, electric, half)
         work += closing_work

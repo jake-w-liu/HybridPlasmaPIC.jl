@@ -43,8 +43,9 @@ With incidence maps `G`, `C` and `D_cell`, the evolution is
 Ḃ = -C E,    Ė = c² M_E⁻¹ Cᵀ M_B B
 ```
 
-The electric inverse uses the free-edge block, solved by exact rational
-conjugate gradients when that block is not diagonal. In exact arithmetic the
+The electric inverse uses the free-edge block. When that block is not diagonal,
+it is solved exactly by p-adic lifting from one sparse factor modulo a prime,
+and the original rational rows are checked. In exact arithmetic the
 update preserves `D_cell B` and bulk Gauss `-Gᵀ M_E E`. Diagnostics report PEC
 wall charge, magnetic flux through periodic cuts, and the electric pairing
 with each constant direction the boundary mask admits.

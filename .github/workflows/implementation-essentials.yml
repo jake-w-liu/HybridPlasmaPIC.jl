@@ -49,6 +49,7 @@ on:
           - adaptive-yee-heat-subcycling
           - adaptive-yee-open
           - material-maxwell
+          - exact-linear-solve
           - shared-cuda-scalars
           - completed-clock
           - checkpoint-migrations
@@ -256,6 +257,7 @@ jobs:
               "electron-conduction" => ("test_electron_conduction.jl", "test_evolving_pressure.jl", "test_transport_electrons.jl", "test_transport_electrons_io.jl", "test_transport_hyperresistivity.jl", "test_scalar_pressure_range.jl"),
               "field-aligned-conduction" => ("test_field_aligned_conduction.jl", "test_electron_conduction.jl", "test_transport_electrons_io.jl", "test_scalar_pressure_range.jl", "test_implicit_hybrid_pressure.jl"),
               "flux-limited-conduction" => ("test_flux_limited_conduction.jl", "test_field_aligned_conduction.jl", "test_electron_conduction.jl", "test_transport_electrons_io.jl", "test_scalar_pressure_range.jl", "test_implicit_hybrid_pressure.jl"),
+              "exact-linear-solve" => ("test_exact_linear_solve.jl",),
               "yee-capture" => ("test_exact_arithmetic.jl", "test_yee_relativistic_capture.jl", "test_yee_open_em_pic.jl"),
               "yee-electromagnetic-pic" => ("test_yee_open_em_pic.jl", "test_yee_relativistic_capture.jl", "test_yee_reflecting_layer_em_pic.jl", "test_yee_electromagnetic_pic.jl", "test_yee_longitudinal_pic.jl", "test_yee_particle_charge.jl", "test_bounded_maxwell.jl", "test_sourced_yee.jl"),
               "longitudinal-pic" => ("test_yee_absorbing_longitudinal_pic.jl", "test_yee_impact_longitudinal_pic.jl", "test_yee_longitudinal_pic.jl", "test_yee_particle_charge.jl", "test_bounded_maxwell.jl", "test_sourced_yee.jl"),
@@ -319,7 +321,6 @@ jobs:
           # A runner that is shut down keeps only its live log, so record memory there.
           while sleep 60; do echo "$(date -u +%T) $(grep MemAvailable /proc/meminfo)"; done &
           trap 'kill %1' EXIT
-          # Exact rows discard many big integers. Collect them well before the runner's 16 GB.
           julia --startup-file=no --threads=1 --heap-size-hint=6G --project=. \
             benchmark/yee_layer_characterization/run.jl \
             "$LAYER_CASE" yee-packets 2>&1 | tee yee-packets.log

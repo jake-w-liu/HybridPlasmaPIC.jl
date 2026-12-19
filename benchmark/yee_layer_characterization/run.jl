@@ -41,6 +41,36 @@ const CASES = [
     LayerCase("corner-cpml", :cpml; geometry = :corner, resolution = 8, depth = 1.5),
 ]
 
+# Resident memory from Linux, or missing on other systems.
+function resident_bytes()
+    path = "/proc/self/statm"
+    isfile(path) || return missing
+    pages = parse(Int, split(read(path, String))[2])
+    return pages * Int(ccall(:getpagesize, Cint, ()))
+end
+
+# The exact layer rows allocate many short-lived integers. Separate live data,
+# uncollected garbage and memory that the C allocator keeps after a collection.
+function report_memory(step, last_step)
+    iszero(rem(step, 50)) || step == last_step || return nothing
+    gib(value) = ismissing(value) ? value : round(value / 2^30; digits = 3)
+    before = (live = Base.gc_live_bytes(), resident = resident_bytes())
+    GC.gc()
+    after = (live = Base.gc_live_bytes(), resident = resident_bytes())
+    Sys.islinux() && ccall(:malloc_trim, Cint, (Csize_t,), 0)
+    println((;
+        step,
+        last_step,
+        live = gib(before.live),
+        resident = gib(before.resident),
+        collected_live = gib(after.live),
+        collected_resident = gib(after.resident),
+        trimmed_resident = gib(resident_bytes()),
+    ))
+    flush(stdout)
+    return nothing
+end
+
 function matched_vacuum(n, case, plan)
     grid = YeeGrid(n, map(count -> count * plan.dx, n); boundaries = plan.boundaries)
     return seed_packet!(MaxwellVacuum(grid; c = 1.0), case, plan)
@@ -240,6 +270,7 @@ function slab_measurements(case, plan)
             ),
         )
         haskey(stages, step) && push!(budgets, budget_row(active, :layer, stages[step]))
+        report_memory(step, plan.last_step)
     end
     incident = fluence(samples, :reference, plan.incident, dt)
     isfinite(incident) && incident > 0 ||
@@ -382,6 +413,7 @@ function corner_measurements(case, plan)
                 push!(budgets, budget_row(run, name, stages[step]))
             end
         end
+        report_memory(step, plan.last_step)
     end
     peak(field, window) =
         maximum(getproperty(row, field) for row in trace if window.first <= row.step <= window.last)

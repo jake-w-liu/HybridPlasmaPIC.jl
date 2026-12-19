@@ -260,7 +260,7 @@ end
 
 function _amr_maxwell_drift!(field, displacement, b, h, partition = nothing)
     partition === nothing || return _amrp_drift!(partition, field, displacement, b, h)
-    electric = _ayh_inverse(field._hodge.electric, field._hodge.free_edges, displacement)
+    electric = _ayh_inverse(field._hodge, displacement)
     for (i, face) in enumerate(field.topology.faces)
         b[i] -= h * _ayt_incidence_sum(face.edges, electric)
     end
@@ -345,8 +345,7 @@ function _amr_maxwell_current_kick!(
     return closing, work
 end
 
-_amr_maxwell_inverse(hodge, values, ::Nothing) =
-    _ayh_inverse(hodge.electric, hodge.free_edges, values)
+_amr_maxwell_inverse(hodge, values, ::Nothing) = _ayh_inverse(hodge, values)
 _amr_maxwell_inverse(hodge, values, partition::_AdaptiveMaxwellPartition) =
     _amrp_inverse(partition, hodge, values)
 

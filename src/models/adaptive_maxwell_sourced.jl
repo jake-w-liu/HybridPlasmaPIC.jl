@@ -290,25 +290,39 @@ function init!(
     end
 end
 
+# Sparse rows of the nodal operator Gᵀ M G on the free vertices. An edge on a
+# grounded wall joins two grounded vertices and so has no gradient.
+function _ams_gauss_rows(field, free)
+    topology, hodge = field.topology, field._hodge
+    rows = [Dict{Int,_CompositeQ}() for _ in eachindex(free)]
+    for (i, mass) in enumerate(_ayh_mass_rows(hodge.electric, hodge.free_edges))
+        ends = topology.edges[i].vertices
+        ends[1] == ends[2] && continue
+        for (j, weight) in mass
+            others = topology.edges[j].vertices
+            others[1] == others[2] && continue
+            for a = 1:2, b = 1:2
+                v, w = ends[a], others[b]
+                free[v] && free[w] || continue
+                value = a == b ? weight : -weight
+                rows[v][w] = get(rows[v], w, zero(_CompositeQ)) + value
+            end
+        end
+    end
+    all(i -> !free[i] || !isempty(rows[i]), eachindex(free)) ||
+        throw(ArgumentError("adaptive Yee Gauss solve has a free vertex without edge support"))
+    return rows
+end
+
 function _ams_gauss_electric(field, charge)
     topology, hodge = field.topology, field._hodge
     free = copy(hodge.free_vertices)
     all(topology.periodic_axes) && (free[1] = false)
-    diagonal = fill(zero(_CompositeQ), length(free))
-    for (i, edge) in enumerate(topology.edges)
-        tail, head = edge.vertices
-        tail == head && continue
-        weight = hodge.electric.diagonal[i]
-        diagonal[tail] += weight
-        diagonal[head] += weight
+    potential = if all(i -> !free[i] || iszero(charge[i]), eachindex(free))
+        fill(zero(_CompositeQ), length(free))
+    else
+        _exact_linear_solve(_exact_linear_blocks(_ams_gauss_rows(field, free)), charge)
     end
-    all(i -> !free[i] || diagonal[i] > 0, eachindex(free)) ||
-        throw(ArgumentError("adaptive Yee Gauss solve has a free vertex without edge support"))
-    function apply(potential)
-        gradient = adaptive_yee_gradient(topology, potential)
-        return -_amv_electric_charge(field, _ayh_apply(hodge.electric, gradient))
-    end
-    potential = _ayh_positive_solve(apply, diagonal, free, charge)
     electric = -adaptive_yee_gradient(topology, potential)
     represented = _amv_electric_charge(field, _ayh_apply(hodge.electric, electric))
     all(i -> !hodge.free_vertices[i] || represented[i] == charge[i], eachindex(charge)) ||
