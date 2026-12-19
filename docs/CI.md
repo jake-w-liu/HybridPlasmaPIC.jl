@@ -101,6 +101,8 @@ Some suites also run a benchmark or a historical-checkpoint check and upload
 its log. `electromagnetic-species` includes the long legacy EMPIC wave files
 and can reach the time limit; use `electromagnetic-continuity` for a focused
 continuity check and the [complete-call comparison](../benchmark/empic_continuity.jl).
+`electromagnetic-mixed-modes` checks the [two-wave reference](../benchmark/empic_mixed_modes.jl)
+and saves the eight isolated process measurements in `empic-mixed-modes.log`.
 `yee-layers` runs the [vacuum packet campaign](../benchmark/yee_layer_characterization/README.md).
 Select `layer_case=normal` for the eight normal cases. The three baseline
 models, four wavelength and depth variations, and fine mesh run in three

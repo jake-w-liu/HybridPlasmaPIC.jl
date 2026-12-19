@@ -385,6 +385,16 @@ and odd sample sums and omits their final chirp products. The additional
 `empic-plans.log` comparison requires unchanged stored outputs and lower
 byte and allocation counts than `16062804` on every exceptional case.
 
+The [mixed-mode campaign](../benchmark/empic_mixed_modes.jl) uses independent
+quarter waves in the xy and yz planes on an 8×12×16 grid. Their wave
+vectors have different lengths, and the second has a negative z component.
+Each case checks the divergence or the full three-component projection
+against the sum of the two analytical solutions at the stored wave numbers.
+It uses the same normwise bound as the cubic campaign. Each operation,
+amplitude and precision runs in a fresh process. The RSS measurements
+include Julia and compilation through warmup and through the measured call.
+Neither includes the subsequent rational comparison.
+
 ## Tests
 
 - `test/test_empic_species.jl`: store admission, fixed rows, summed current,

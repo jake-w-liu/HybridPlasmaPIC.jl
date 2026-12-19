@@ -23,6 +23,7 @@ on:
           - particle-accuracy
           - antenna-hybrid
           - electromagnetic-continuity
+          - electromagnetic-mixed-modes
           - bounded-fields
           - yee-layers
           - longitudinal-pic
@@ -202,6 +203,7 @@ jobs:
               "antenna-hybrid" => ("test_antenna_hybrid.jl", "test_forcing.jl"),
               "particle-accuracy" => ("test_boris_accuracy.jl", "test_relativistic_species_factors.jl", "test_relativistic_output_closure.jl"),
               "electromagnetic-continuity" => ("test_empic_integer_fft.jl", "test_empic_relativistic_species.jl"),
+              "electromagnetic-mixed-modes" => ("test_empic_integer_fft.jl",),
               "electron-conduction" => ("test_electron_conduction.jl", "test_evolving_pressure.jl", "test_transport_electrons.jl", "test_transport_electrons_io.jl", "test_transport_hyperresistivity.jl", "test_scalar_pressure_range.jl"),
               "field-aligned-conduction" => ("test_field_aligned_conduction.jl", "test_electron_conduction.jl", "test_transport_electrons_io.jl", "test_scalar_pressure_range.jl", "test_implicit_hybrid_pressure.jl"),
               "flux-limited-conduction" => ("test_flux_limited_conduction.jl", "test_field_aligned_conduction.jl", "test_electron_conduction.jl", "test_transport_electrons_io.jl", "test_scalar_pressure_range.jl", "test_implicit_hybrid_pressure.jl"),
@@ -404,6 +406,20 @@ jobs:
             "$PWD/.hpic-before-continuity" "$PWD/.hpic-before-products" 2>&1 | tee empic-products.log
           EMPIC_COMPARISON=plans julia --startup-file=no --threads=1 --project=. benchmark/empic_continuity.jl \
             "$PWD/.hpic-before-continuity" "$PWD/.hpic-before-plans" 2>&1 | tee empic-plans.log
+      - name: Measure mixed EMPIC modes in independent Julia processes
+        if: ${{ inputs.suite == 'electromagnetic-mixed-modes' }}
+        shell: bash
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+        run: |
+          for precision in Float32 Float64; do
+            for operation in residual correction; do
+              for amplitude in large tiny; do
+                julia --startup-file=no --threads=1 --project=. benchmark/empic_mixed_modes.jl \
+                  "$PWD" "$precision" "$operation" "$amplitude" 2>&1 | tee -a empic-mixed-modes.log
+              done
+            done
+          done
       - name: Check out the parent of the complete energy composition change
         if: ${{ inputs.suite == 'energy-resources' }}
         uses: actions/checkout@v7
@@ -506,6 +522,7 @@ jobs:
             empic-continuity.log
             empic-products.log
             empic-plans.log
+            empic-mixed-modes.log
             empic-effectivity.log
             planar-ngp-calendar.log
             slab-gyrokinetic-wave.log

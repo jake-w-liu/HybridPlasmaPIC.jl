@@ -84,6 +84,9 @@ At `16062804` the axis loop built the same roots three times per cubic
 transform and replaced two completed Bluestein coefficients with integer
 sums on every even line. The [plan comparison](EMPIC_SPECIES_IMPLEMENTATION.md#cancellation-in-the-range-fallback)
 checks reuse and direct parity sums against that revision.
+The [mixed-mode reference](../benchmark/empic_mixed_modes.jl) checks
+interference on unequal axes and separates process peaks by operation,
+amplitude and precision.
 
 [Group 11 at `e61cb75a`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49442319611/job/152196382171)
 reported one package finding. JET inferred that the polytropic metadata
