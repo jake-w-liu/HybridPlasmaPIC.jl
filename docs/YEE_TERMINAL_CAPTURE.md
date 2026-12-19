@@ -18,8 +18,9 @@ Every live center starts strictly inside the domain. A capture requires
 `x + dt*uₓ` to equal the left or right plate exactly, interpreting the
 stored position, resolved timestep and first Boris half-kick velocity
 as exact values. Earlier and tied contacts reject the candidate. An
-interior drift still needs a strictly interior stored endpoint, and each
-survivor retains the event-free clearance guard. The completed Boris kick
+interior drift needs a strictly interior exact and stored endpoint. The
+drift is linear, so this excludes a crossing, and the event-free clearance
+guard does not apply to capture or open boundaries. The completed Boris kick
 must have an incoming normal velocity. These rules define capture in the
 discrete split map. They provide no certificate for the first contact or
 passivity of a continuous electromagnetic trajectory.
@@ -201,8 +202,8 @@ plate against the shared electric midpoint. The sum enters the field and
 wall budgets, with a separate group defect for the actual represented
 field-energy change plus that raw work. Each passive wall receipt must be
 nonnegative independently. The dying charge contributes no later live
-current. The conservative exit guard still applies to particles that
-survive the entire step. Any budget, field, transport or passivity failure
+current. Particles that survive the entire step must end their exact and
+stored drift strictly inside. Any budget, field, transport or passivity failure
 rejects the entire external step.
 
 The `drift_capture.flight` diagnostic records each exact elapsed time,
@@ -447,14 +448,17 @@ source configuration, any profile evidence and the matched birth and
 capture receipts. Otherwise constant sources use schema 8 and sources
 with only a flux profile use schema 9.
 
-Sampling statistics, cold and hot admission limits, independently checked
-work, rollback, fresh-process continuation and resource usage still need
-runtime qualification. Profile acceptance also covers intervals crossing
+[`test_yee_open_em_pic.jl`](../test/test_yee_open_em_pic.jl) compares a full
+step with an independent exact-rational map. The step has prescribed births,
+tied and terminal arrivals and an active layer. A 24-step thermal run checks
+inventory, charge, energy and restart, and the sampler is compared with its
+flux-weighted law. Hosted results are pending. Cold and hot admission limits,
+fresh-process continuation and resource usage still need runtime
+qualification. Profile acceptance also covers intervals crossing
 multiple knots, exact knot ends, delayed and completely inactive sources,
 mixed source order, capacity rejection and replay after the finite pulse.
-First-drift capture also needs an independent current and wall-work check
-for crossing and exact terminal births, groups shared with incumbents,
-rejected capture budgets and restart with both captured and surviving births.
+The same file covers first-drift capture: crossing and exact terminal births,
+a rejected capture budget, and restart with captured and surviving births.
 
 ## Stationary specular particle walls
 

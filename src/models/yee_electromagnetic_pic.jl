@@ -1124,16 +1124,17 @@ function _ye_admit_rest(st::YeeElectromagneticPIC, species, dt)
     return nothing
 end
 
-function _ye_exclude_exit(st, species, dt, energy, captured = nothing)
+# Event-free policy only. Capture, open and reflecting policies resolve every
+# contact on the exact linear drift, where a strictly interior endpoint already
+# excludes a crossing. This tube would reject an inward marker born at a plate.
+function _ye_exclude_exit(st, species, dt, energy)
     Q = _exact_rational
     tau, delta, L = Q(dt), Q(st.g.dx[1]), Q(st.g.L[1])
     h = L / st.g.n[1]
     fieldbound = max(one(h), delta / h) * _ye_sqrt_upper(2 * energy / delta)
-    for (s, ps) in enumerate(species)
+    for ps in species
         acceleration = abs(Q(ps.q) / Q(ps.m)) * fieldbound
         for p in eachindex(ps.weight)
-            arrived = captured isa AbstractSet ? (s, p) in captured : (s, p) == captured
-            arrived && continue
             x = Q(ps.x[1][p])
             speed = sum(abs(Q(ps.v[c][p])) for c = 1:3)
             tau * speed + tau^2 * acceleration / 2 < min(x, L - x) || throw(
@@ -2926,8 +2927,6 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real; inflow = nothi
             _ye_plan_newborn_captures!(plan, st, species, opening_rows, duration)
         end
         sort!(plan)
-        captured = Set((s, p) for (_, s, p, _) in plan)
-        opening_rows === nothing && _ye_exclude_exit(st, species, tau, oldenergy, captured)
         result = _ye_cluster_drift!(
             st,
             species,
@@ -2943,20 +2942,12 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real; inflow = nothi
         if transfer !== nothing
             opening =
                 _ye_opening_amounts(transfer.particles, species, transfer.transfer.work_per_charge)
-            supplied_kinetic = sum(opening.amounts.kinetic)
-            enlarged_energy = oldenergy + supplied_kinetic + max(z, transfer.transfer.energy_change)
-            _ye_exclude_exit(st, species, tau, enlarged_energy, captured)
         end
     elseif drift_capture && capture !== nothing
         result = _ye_drift_capture!(st, species, stage, before, capture, elapsed, duration)
         next_stage, fields, event, outgoing, contact =
             result.stage, result.fields, result.event, result.physics, result.contact
-        _ye_exclude_exit(st, species, tau, oldenergy, (capture[1], capture[2]))
     else
-        if capture_enabled
-            captured = capture === nothing ? nothing : (capture[1], capture[2])
-            _ye_exclude_exit(st, species, tau, oldenergy, captured)
-        end
         if drift_capture
             for (ps, candidate) in zip(species, stage.candidates), p in eachindex(ps.weight)
                 candidate.x[1][p] =
