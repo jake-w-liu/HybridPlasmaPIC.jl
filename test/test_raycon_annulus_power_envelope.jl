@@ -283,4 +283,155 @@ end
     @test st.rf_opening === opening
     @test isequal(toroidal_annulus_diagnostics(st, species).rf_heating, rf)
 end
+
+# One deuterium and one electron species with equal densities in the C-Mod field.
+# The wave is resonant with the ions on the magnetic axis.
+function feedback_case()
+    prob = H.Raycon.RayconProblem(;
+        eq = H.Raycon.cmod_parameters().eq,
+        amass = [1 / 1836, 2.0],
+        acharge = [-1.0, 1.0],
+        n0 = [1e20, 1e20],
+        na = [0.9, 0.9],
+        nb = [1.0, 1.0],
+        t0 = [3.0, 3.0],
+        ta = [0.9, 0.9],
+        tb = [1.0, 1.0],
+        freq = 60e6,
+        kphi = -10.0,
+    )
+    # The reference density is the prescribed one on the sampled surface.
+    base = H.Raycon.plasma_profiles(prob, 0.4)
+    units = PlasmaUnits(base.n[1], 1.0, 2prob.cnst.mp, prob.cnst.e, 4e-7 * pi, prob.cnst.c)
+    di = inertial_length(units)
+    shape = (R0 = 0.67 / di, r_inner = 0.04 / di, r_outer = 0.14 / di, elongation = 1.6)
+    mesh = ToroidalAnnulusGrid((3, 3, 3); shape..., T = Float64)
+    surface = (flux_surfaces = (0.4,), blend_span = (0.1, 0.7), poloidal_samples = 64)
+    direction = (s = 0.4, theta = 0.001, kr = -31.5 * di, kz = 0.0)
+    launch = (; direction..., sigma_span = 8e-3, max_conversions = 0)
+    return (; prob, units, mesh, surface, launch, base)
+end
+
+@testset "Raycon feedback follows the sampled plasma profiles" begin
+    (; prob, units, mesh, surface, launch, base) = feedback_case()
+    feedback = (; surface..., deposition_scale = 1)
+    power = (electron_species = 1, electron_power = 1 / 4)
+    electrons = raycon_annulus_heating(mesh, units, prob; power..., feedback, launch...)
+    receiver = (ion_species = 2, population = 1, ion_power = 1 / 4, deposition_scale = 1)
+    ions = raycon_annulus_ion_heating(mesh, units, prob; receiver..., feedback = surface, launch...)
+
+    # Linear weights reproduce the radial label, so the surface weights must give its
+    # volume average over the Solovev surface. The value is from separate mpmath
+    # quadrature of the enclosed volume, and its 64-point sum agrees to 1e-14.
+    for source in (electrons, ions)
+        average = sum(w * (5I[1] - 1) for (I, w) in only(source.projection)) / 100
+        @test isapprox(Float64(average), 0.0890929191921823724; rtol = 1e-12)
+    end
+    outside = (; surface..., flux_surfaces = (0.11,))
+    @test_throws ArgumentError raycon_annulus_ion_heating(
+        mesh,
+        units,
+        prob;
+        receiver...,
+        feedback = outside,
+        launch...,
+    )
+
+    # Samples equal to the prescribed profiles leave no correction, so both traces
+    # must repeat the prescribed sources to the integrator's tolerance of 1e-6.
+    electron_trace(T) = H._tah_rf_trace_feedback(mesh, electrons, [(base.n[1], T)])
+    density, shares = electron_trace(base.T[1])
+    fixed = raycon_annulus_heating(mesh, units, prob; power..., launch...)
+    absorbed = shares[1] + shares[2]
+    @test sum(shares) == Q(1 // 4) && all(>(0), shares)
+    @test isapprox(shares[1] / absorbed, fixed.annulus_power / fixed.electron_power; rtol = 1e-6)
+    shape, reference = density ./ absorbed, fixed.density ./ fixed.electron_power
+    @test isapprox(Float64.(shape), Float64.(reference); rtol = 1e-6)
+    pressure(T) = Q(T) / ions.ray.temperature
+    ion_trace(T) =
+        H._tah_ion_rf_trace_feedback(mesh, ions, [(Q(1), pressure(T), pressure(base.T[1]))])
+    nodes, partition = ion_trace(base.T[2])
+    prescribed = raycon_annulus_ion_heating(mesh, units, prob; receiver..., launch...)
+    @test sum(partition) == Q(1 // 4) && all(>(0), partition)
+    @test isapprox(partition[1], prescribed.annulus_power; rtol = 1e-6)
+    @test isapprox(Float64.(nodes), Float64.(prescribed.node_power); rtol = 1e-6)
+
+    # Absorbed launch fractions from a Python port of the tube equations, at the
+    # prescribed temperature and with it doubled on the sampled surface.
+    fraction(parts) = Float64(4 * (parts[1] + parts[2]))
+    @test isapprox(fraction(shares), 0.644751; atol = 2e-3)
+    @test isapprox(fraction(last(electron_trace(2base.T[1]))), 0.903246; atol = 2e-3)
+    @test isapprox(fraction(partition), 0.317276; atol = 2e-3)
+    @test isapprox(fraction(last(ion_trace(2base.T[2]))), 0.331419; atol = 2e-3)
+end
+
+@testset "Raycon feedback keeps its launch budget through depletion and restart" begin
+    (; prob, units, mesh, surface, launch, base) = feedback_case()
+    h, rate, launched = 1 / 1024, Q(1 // 1024), Q(1 // 4)
+    # The launch holds energy for one and a half steps.
+    budget = (launch_energy = 3h / 8, deposition_scale = 1)
+    heated = raycon_annulus_heating(
+        mesh,
+        units,
+        prob;
+        electron_species = 1,
+        electron_power = 1 / 4,
+        budget.launch_energy,
+        feedback = (; surface..., budget.deposition_scale),
+        launch...,
+    )
+    receiver = (ion_species = 2, population = 1, ion_power = 1 / 4)
+    driven = raycon_annulus_ion_heating(
+        mesh,
+        units,
+        prob;
+        receiver...,
+        budget...,
+        feedback = surface,
+        launch...,
+    )
+    # Two opposed beams per cell give the ions the prescribed temperature.
+    pe = Float64(Q(base.T[1]) / driven.ray.temperature)
+    function plasma(source)
+        ions = ParticleSet{3,Float64}(144; q = 1, m = 1)
+        load_toroidal_annulus_cold!(ions, mesh; number_density = 1, particles_per_cell = (2, 2, 2))
+        foreach(v -> v .= sqrt(pe) .* (-1) .^ (1:144), ions.v)
+        beta0 = toroidal_annulus_vacuum_flux(mesh; strength = 1.0)
+        options = (; beta0, pe0 = fill(pe, mesh.n), pressure_reservoir = (pe, pe))
+        return ToroidalAnnulusHybridPIC(mesh, [ions]; options..., source...), [ions]
+    end
+    for source in ((rf_heating = heated,), (ion_rf_heating = driven,))
+        st, species = plasma(source)
+        init!(st, species)
+        report() = getproperty(toroidal_annulus_diagnostics(st, species), only(keys(source)))
+        samples(r) =
+            haskey(source, :rf_heating) ? r.opening_density_and_temperature :
+            map(Tuple, r.opening_density_and_temperatures)
+        debit(r) = haskey(source, :rf_heating) ? r.last_launch_energy : r.last_partition.launched
+        step!(st, species, h)
+        first_report = report()
+        @test debit(first_report) == rate * launched
+        # Uniform electron pressure makes density times temperature the same everywhere.
+        sample = only(samples(first_report))
+        @test isapprox(sample[1] * last(sample), base.n[1] * base.T[1]; rtol = 1e-14)
+
+        mktempdir() do dir
+            path = joinpath(dir, "feedback.chk")
+            save_checkpoint(path, st, species)
+            restored, particles = plasma(source)
+            init!(restored, particles)
+            load_checkpoint!(restored, particles, path)
+            step!(st, species, h)
+            step!(restored, particles, h)
+            @test same_state(restored, particles, st, species)
+            a = getproperty(toroidal_annulus_diagnostics(restored, particles), only(keys(source)))
+            @test isequal(samples(a), samples(report())) && debit(a) == debit(report())
+        end
+        @test debit(report()) == rate * launched / 2
+        @test iszero(report().launch_reservoir.remaining_energy)
+        # An empty launch traces nothing.
+        step!(st, species, h)
+        @test iszero(debit(report())) && isempty(samples(report()))
+    end
+end
 end
