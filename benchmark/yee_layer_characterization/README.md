@@ -19,6 +19,8 @@ uses a periodic transverse strip and varies polarization, angle and
 layer method. The `corner` group uses a localized diagonal packet on
 a 2D PEC grid. The `all` group runs every listed case. The extended
 reference makes the corner cases substantially larger than the strip.
+GitHub splits `normal` into `normal-base`, `normal-variants` and
+`normal-cpml-fine`. Each can also be selected by name from the command line.
 
 ## Launch and timing
 

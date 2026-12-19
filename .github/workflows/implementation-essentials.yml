@@ -116,7 +116,11 @@ jobs:
       fail-fast: false
       matrix:
         julia-version: ['1']
-        part: ${{ fromJSON(inputs.suite == 'energy-resources' && inputs.energy_matrix == 'large-field' && '["32","80","128"]' || '["all"]') }}
+        part: >-
+          ${{ fromJSON(
+            inputs.suite == 'energy-resources' && inputs.energy_matrix == 'large-field' && '["32","80","128"]' ||
+            inputs.suite == 'yee-layers' && inputs.layer_case == 'normal' && '["normal-base","normal-variants","normal-cpml-fine"]' ||
+            '["all"]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
@@ -243,7 +247,7 @@ jobs:
         shell: bash
         env:
           HPIC_REVISION: ${{ github.sha }}
-          LAYER_CASE: ${{ inputs.layer_case }}
+          LAYER_CASE: ${{ matrix.part == 'all' && inputs.layer_case || matrix.part }}
           OPENBLAS_NUM_THREADS: '1'
         run: |
           julia --startup-file=no --threads=1 --project=. benchmark/yee_layer_characterization/run.jl \

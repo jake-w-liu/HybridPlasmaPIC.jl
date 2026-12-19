@@ -102,8 +102,10 @@ its log. `electromagnetic-species` includes the long legacy EMPIC wave files
 and can reach the time limit; use `electromagnetic-continuity` for a focused
 continuity check and the [complete-call comparison](../benchmark/empic_continuity.jl).
 `yee-layers` runs the [vacuum packet campaign](../benchmark/yee_layer_characterization/README.md).
-Select `layer_case=normal` for the eight normal cases or one oblique or
-corner case for each longer run. The artifact retains CSVs and the run log.
+Select `layer_case=normal` for the eight normal cases. The three baseline
+models, four wavelength and depth variations, and fine mesh run in three
+separate jobs with independent CSVs and logs. Oblique and corner cases
+each run individually.
 `coupled-empic` also runs the [two-population effectivity campaign](../benchmark/empic_effectivity.jl).
 `planar-ngp` checks the controller and [signed jumps, calendars and replay](EMPIC_COUPLED_ERROR_CONTROL.md#planar-jump-and-calendar-campaign)
 in both precisions. The artifact includes `planar-ngp-calendar.log`.

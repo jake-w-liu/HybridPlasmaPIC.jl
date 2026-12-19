@@ -58,6 +58,11 @@ passed 51,543 assertions on Julia 1.13.5 including 10 shared-counter,
 32 collision-storage and 45 thermal-range checks. The square-root suite
 runs compact MPFR exponent limits in a separate process.
 
+[The first packet job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49457879084/job/152247360558)
+reported a runner shutdown and exit 143 during `normal-cpml-deep` after
+seven completed cases. Three separate jobs now retain the eight cases
+and allow a failed group to be rerun independently.
+
 ## Completeness roadmap
 
 The [support matrix](OPENCODE_SUPPORT_MATRIX.md) tracks the remaining

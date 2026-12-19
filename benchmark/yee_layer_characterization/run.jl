@@ -461,8 +461,16 @@ function main(args)
     requested, output = args
     selected = if requested == "all"
         CASES
-    elseif requested == "normal"
-        filter(case -> case.geometry === :normal, CASES)
+    elseif requested in ("normal", "normal-base", "normal-variants")
+        filter(CASES) do case
+            case.geometry === :normal || return false
+            requested == "normal" && return true
+            # The fine grid runs in its own job. Partition every other
+            # normal case by whether it varies the carrier or layer depth.
+            case.name == "normal-cpml-fine" && return false
+            base = case.wavelength == 1.0 && case.depth == 2.0
+            return base == (requested == "normal-base")
+        end
     elseif requested == "oblique"
         filter(case -> case.geometry === :slab, CASES)
     elseif requested == "corner"
