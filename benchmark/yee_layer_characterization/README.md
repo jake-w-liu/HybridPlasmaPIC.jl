@@ -164,6 +164,14 @@ The scalar layer uses its continuum limit, since it differs from PML by only
 about 0.5% at normal incidence. This tolerance was fixed from the normal
 cases before any oblique result.
 
+[All eleven normal cases](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50441417401)
+passed again at `87e30527`, now including the fine PML grid, the wider taper
+and the padded reference. The return fluence of the ten PML and CPML cases
+differed from the recurrence by at most 0.16%, in the short-wave case, and
+every control missed by at least 6.5%. Padding the reference by 512 cells
+changed no reported digit of the return. The wider taper changed the CPML
+return by 0.0003% and its prediction by 0.001%.
+
 ## Oblique results
 
 The [conductive TE strip](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50440705772)
@@ -184,6 +192,21 @@ Over the band 0.52 to 1.50, the recurrence predicts 5.453e-6, of which
 2.77e-7 reaches the probe after the record ends at 68.1. The remaining
 5.176e-6 is within 0.2% of the 5.183e-6 in the full record. A single-bin
 or near-cutoff comparison needs a longer run.
+
+## Corner results
+
+The [conductive corner](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50440724727)
+passed at `8fea564d`. Energies are divided by the initial reference energy.
+
+| Window | Peak scattered energy | Peak two-face remainder |
+| --- | ---: | ---: |
+| Before the return | 6.3e-18 | |
+| Return | 5.46e-7 | 0.521 |
+| Late | 6.2e-11 | 0.0130 |
+
+The bare PEC corner returns a peak of 0.552. The remainder is large because
+the single-face controls each keep one bare wall. It measures how much of the
+bare corner return needs both faces, not a defect of the overlap.
 
 ## Qualification
 
