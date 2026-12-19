@@ -336,6 +336,46 @@ end
     @test H._open_hall_kick_totals(sums, ps, Q(h)) == (energy, work, Tuple(momentum))
 end
 
+@testset "Open Hall pressure flux, rate and sums in $T" for T in (Float32, Float64)
+    H, Q = HybridPlasmaPIC, Rational{BigInt}
+    rng, gamma = Xoshiro(61), T(5 / 3)
+    H_weights, area = T[0.5, 1, 0.5], Q(3 // 7)
+    sums = H._OpenHallPressureSums()
+    work = power = zero(Q)
+    settled = 0
+    for k = 1:600
+        # Every third row spans the number range, and the next one nearly cancels.
+        spread = k % 3 == 0 ? exponent(floatmax(T)) ÷ 4 : 2
+        draw() = ldexp(randn(rng, T), rand(rng, (-spread):spread))
+        ions, currents, gradients = ntuple(_ -> ntuple(_ -> draw(), 3), 3)
+        reciprocal, pressure, divergence = abs(draw()), abs(draw()), draw()
+        k % 3 == 1 && (ions = map(J -> J * reciprocal, currents))
+        velocity = collect(Q.(ions) .- Q.(currents) .* Q(reciprocal))
+        flux = H._open_hall_pressure_flux(pressure, ions[1], currents[1], reciprocal)
+        @test flux === H._from_exact(T, Q(pressure) * velocity[1])
+        row_work = sum(velocity .* Q.(gradients))
+        exact = H._from_exact(T, -Q(gamma) * Q(divergence) + (Q(gamma) - 1) * row_work)
+        row = (ions, currents, reciprocal, gradients)
+        rate, certified = H._open_hall_certified_rate(gamma, divergence, row...)
+        certified && @test rate === exact
+        settled += certified
+        isfinite(exact) || continue
+        face = isodd(k)
+        H._open_hall_add_pressure!(sums, face, row..., exact)
+        volume = area * (face ? 1 // 2 : 1)
+        work += volume * row_work
+        power += volume * Q(exact) / (Q(gamma) - 1)
+    end
+    @test settled > 300
+    @test H._open_hall_pressure_totals(sums, area, Q(gamma) - 1, H_weights) == (work, power)
+    # A plasma at rest has a certain zero rate, and unresolved values are refused.
+    rest, one3 = ntuple(_ -> zero(T), 3), ntuple(_ -> one(T), 3)
+    certified_rate(args...) = H._open_hall_certified_rate(gamma, args...)
+    @test certified_rate(zero(T), rest, rest, one(T), one3) === (zero(T), true)
+    @test !last(certified_rate(T(NaN), one3, rest, one(T), one3))
+    @test !last(certified_rate(zero(T), one3, one3, one(T), one3))
+end
+
 @testset "Open Hall SAT perturbation control" begin
     T = Float64
     for D in (2, 3)

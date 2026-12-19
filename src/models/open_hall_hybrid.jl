@@ -2804,8 +2804,117 @@ end
     return Q(ion) - Q(current) * Q(reciprocal)
 end
 
-@inline _open_hall_pressure_flux(pressure::T, velocity) where {T} =
-    _from_exact(T, _exact_rational(pressure) * velocity)
+# The electron velocity ui - J/n as a double-double, with the size of its terms.
+@inline function _open_hall_velocity_pair(ion, current, reciprocal)
+    product, low = _eft_two_product(Float64(current), Float64(reciprocal))
+    velocity, rest = _eft_two_sum(Float64(ion), -product)
+    return velocity, rest - low, abs(Float64(ion)) + abs(product)
+end
+
+# The flux p*(ui - J/n), with whether it is certainly rounded once from the exact
+# value. Neglected roundings stay below 81 * 2^-106 times the size of the terms
+# while products are far from the ends of the range. `bound` is four times that.
+@inline function _open_hall_certified_flux(
+    pressure::T,
+    ion::T,
+    current::T,
+    reciprocal::T,
+) where {T<:Union{Float32,Float64}}
+    _boris_accuracy_mode() || return zero(T), false
+    velocity, rest, size = _open_hall_velocity_pair(ion, current, reciprocal)
+    factor = Float64(pressure)
+    magnitude = abs(factor) * size
+    iszero(magnitude) &&
+        return zero(T), iszero(pressure) || (iszero(ion) && iszero(current))
+    0x1p-400 <= magnitude <= 0x1p500 && abs(factor) <= 0x1p500 || return zero(T), false
+    head, low = _eft_two_product(factor, velocity)
+    value, tail = _eft_two_sum(head, fma(factor, rest, low))
+    bound = 4 * 81 * 0x1p-106 * magnitude
+    return _certain_rounding(T, value, value + (tail - bound), value + (tail + bound))
+end
+_open_hall_certified_flux(pressure::T, ion, current, reciprocal) where {T} = zero(T), false
+
+@inline function _open_hall_pressure_flux(pressure::T, ion, current, reciprocal) where {T}
+    value, certified = _open_hall_certified_flux(pressure, ion, current, reciprocal)
+    certified && return value
+    velocity = _open_hall_electron_velocity(ion, current, reciprocal)
+    return _from_exact(T, _exact_rational(pressure) * velocity)
+end
+
+# The advective rate -gamma*divergence + (gamma - 1)*sum(ue .* gradient), certified
+# like the flux with (D + 8)^2 in place of 81.
+@inline function _open_hall_certified_rate(
+    gamma::Union{Float32,Float64},
+    divergence::T,
+    ions::NTuple{D,T},
+    currents::NTuple{D,T},
+    reciprocal::T,
+    gradients::NTuple{D,T},
+) where {D,T<:Union{Float32,Float64}}
+    _boris_accuracy_mode() && 1 < gamma <= 0x1p100 || return zero(T), false
+    head = tail = size = largest = 0.0
+    resting = true
+    for d = 1:D
+        velocity, rest, terms = _open_hall_velocity_pair(ions[d], currents[d], reciprocal)
+        gradient = Float64(gradients[d])
+        product, low = _eft_two_product(velocity, gradient)
+        head, carry = _eft_two_sum(head, product)
+        tail += carry + fma(rest, gradient, low)
+        size += terms * abs(gradient)
+        largest = max(largest, abs(gradient))
+        resting &= iszero(gradient) || (iszero(ions[d]) && iszero(currents[d]))
+    end
+    factor, factor_rest = _eft_two_sum(Float64(gamma), -1.0)
+    work, work_low = _eft_two_product(factor, head)
+    work_rest = fma(factor, tail, fma(factor_rest, head, work_low))
+    flow, flow_rest = _eft_two_product(-Float64(gamma), Float64(divergence))
+    magnitude = abs(flow) + factor * size
+    iszero(magnitude) && return zero(T), resting && iszero(divergence)
+    0x1p-400 <= magnitude <= 0x1p500 && size <= 0x1p500 && largest <= 0x1p500 ||
+        return zero(T), false
+    total, low = _eft_two_sum(flow, work)
+    value, rest = _eft_two_sum(total, low + (flow_rest + work_rest))
+    bound = 4 * (D + 8)^2 * 0x1p-106 * magnitude
+    return _certain_rounding(T, value, value + (rest - bound), value + (rest + bound))
+end
+_open_hall_certified_rate(gamma, divergence::T, ions, currents, reciprocal, gradients) where {T} =
+    zero(T), false
+
+# Exact sums of ue .* grad(pe) and of the stored pressure rate, over both x faces
+# and over the interior. Cells in one region share their quadrature weight.
+struct _OpenHallPressureSums
+    work::NTuple{2,_ExactTripleSum}
+    rate::NTuple{2,_ExactProductSum}
+end
+_OpenHallPressureSums() = _OpenHallPressureSums(
+    (_ExactTripleSum(), _ExactTripleSum()),
+    (_ExactProductSum(), _ExactProductSum()),
+)
+
+@inline function _open_hall_add_pressure!(
+    sums,
+    face::Bool,
+    ions::NTuple{D,T},
+    currents::NTuple{D,T},
+    reciprocal::T,
+    gradients::NTuple{D,T},
+    rate::T,
+) where {D,T}
+    region = face ? 1 : 2
+    for d = 1:D
+        _add_product!(sums.work[region].products, ions[d], gradients[d])
+        _add_product!(sums.work[region], -currents[d], reciprocal, gradients[d])
+    end
+    _add_product!(sums.rate[region], rate, one(T))
+    return nothing
+end
+
+# Pressure work and electron internal power over the summed cells.
+function _open_hall_pressure_totals(sums, area, gamma_minus_one, H)
+    faces, interior = area * _exact_rational(H[1]), area * _exact_rational(H[2])
+    weighted(pair) = faces * _exact_rational(pair[1]) + interior * _exact_rational(pair[2])
+    return weighted(sums.work), weighted(sums.rate) / gamma_minus_one
+end
 
 @inline _open_hall_advective_pressure_rate(gamma, gamma_minus_one, divergence, work) =
     -gamma * _exact_rational(divergence) + gamma_minus_one * work
@@ -3454,7 +3563,7 @@ function _open_hall_pressure_rate!(
     area = prod(Q, Base.tail(op.dx))
     face_coefficient = area * gamma / gamma_minus_one
     for d = 1:D, I in CartesianIndices(pressure)
-        value = _open_hall_pressure_flux(pressure[I], _open_hall_electron_velocity(ui, w, d, I))
+        value = _open_hall_pressure_flux(pressure[I], ui[d][I], w.J[d][I], w.ninv[I])
         isfinite(value) || throw(_OpenHallRetry(:pressure_flux_range, (axis = d, index = I)))
         thermal.flux[d][I] = value
     end
@@ -3478,14 +3587,30 @@ function _open_hall_pressure_rate!(
     bath_ideal_entropy = bath_represented_entropy = zero(_OpenHallQ)
     thermostat_heat = thermostat_cool = thermostat_represented = zero(_OpenHallQ)
     thermostat = thermal.thermostat
-    pressure_work = power = conductive_power = represented_entropy = zero(_OpenHallQ)
+    conductive_power = represented_entropy = zero(_OpenHallQ)
+    sums = _OpenHallPressureSums()
     for I in CartesianIndices(pressure)
+        on_face = I[1] == 1 || I[1] == op.n[1]
+        ions, currents = ntuple(d -> ui[d][I], Val(D)), ntuple(d -> w.J[d][I], Val(D))
+        gradients = ntuple(d -> w.gradp[d][I], Val(D))
+        row = (ions, currents, w.ninv[I], gradients)
+        if !on_face &&
+           thermostat === nothing &&
+           (conduction === nothing || iszero(conduction.power[I]))
+            value, certified =
+                _open_hall_certified_rate(st.model.closure.γ, thermal.divergence[I], row...)
+            if certified
+                out[I] = value
+                _open_hall_add_pressure!(sums, false, row..., value)
+                continue
+            end
+        end
         weight = Q(op.sbp.H[I[1]])
         volume = area * weight
         work = sum(_open_hall_electron_velocity(ui, w, d, I) * Q(w.gradp[d][I]) for d = 1:D)
         rate =
             _open_hall_advective_pressure_rate(gamma, gamma_minus_one, thermal.divergence[I], work)
-        if I[1] == 1 || I[1] == op.n[1]
+        if on_face
             side, normal = I[1] == 1 ? (1, -1) : (2, 1)
             # Replace the normal stored p*u trace by the upwind reservoir trace.
             correction, flux = _open_hall_upwind_pressure(
@@ -3513,7 +3638,7 @@ function _open_hall_pressure_rate!(
             represented_entropy += _open_hall_heat_term(transfer / conduction.temperature[I])
             represented = combined
         end
-        if bath_faces !== nothing && (I[1] == 1 || I[1] == op.n[1])
+        if bath_faces !== nothing && on_face
             side = I[1] == 1 ? 1 : 2
             face = bath_faces[side]
             if face !== nothing
@@ -3562,9 +3687,9 @@ function _open_hall_pressure_rate!(
             end
         end
         out[I] = represented
-        pressure_work += volume * work
-        power += volume * Q(out[I]) / gamma_minus_one
+        _open_hall_add_pressure!(sums, on_face, row..., represented)
     end
+    pressure_work, power = _open_hall_pressure_totals(sums, area, gamma_minus_one, op.sbp.H)
     receipt =
         conduction === nothing ? nothing :
         _OpenHallConductionLedger(conductive_power, ideal_entropy, represented_entropy)

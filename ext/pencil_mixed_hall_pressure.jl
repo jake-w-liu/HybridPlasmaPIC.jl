@@ -646,8 +646,12 @@ function _mixed_pencil_thermal_rate!(
         "electron pressure flux",
     ) do
         for d = 1:D, I in CartesianIndices(pressure)
-            ue = electron(ions[d][I], current[d][I], reciprocal[I])
-            value = HybridPlasmaPIC._open_hall_pressure_flux(pressure[I], ue)
+            value = HybridPlasmaPIC._open_hall_pressure_flux(
+                pressure[I],
+                ions[d][I],
+                current[d][I],
+                reciprocal[I],
+            )
             isfinite(value) || throw(
                 HybridPlasmaPIC._OpenHallRetry(
                     :pressure_flux_range,
@@ -712,15 +716,36 @@ function _mixed_pencil_thermal_rate!(
             HybridPlasmaPIC._open_hall_bath_stage_faces(bath, area, source_time, bath_energy)
         divergence = parent(work.divergence)
         rate_out = parent(out)
-        owned_power, owned_work = z, z
+        sums = HybridPlasmaPIC._OpenHallPressureSums()
         faces = bath_inward = bath_outward = bath_represented = (z, z)
         bath_ideal_entropy = bath_represented_entropy = z
         thermostat_heat = thermostat_cool = thermostat_represented = z
         net_edge_power = represented_conduction = represented_entropy = z
         for I in CartesianIndices(pressure)
+            side = I[1] == 1 ? 1 : I[1] == op.n[1] ? 2 : 0
+            qinv = reciprocal[I]
+            row = (
+                ntuple(d -> ions[d][I], Val(D)),
+                ntuple(d -> current[d][I], Val(D)),
+                qinv,
+                ntuple(d -> gradp[d][I], Val(D)),
+            )
+            if side == 0 &&
+               thermostat === nothing &&
+               (conduction === nothing || iszero(conduction.power[I]))
+                value, certified = HybridPlasmaPIC._open_hall_certified_rate(
+                    physics.closure.γ,
+                    divergence[I],
+                    row...,
+                )
+                if certified
+                    rate_out[I] = value
+                    HybridPlasmaPIC._open_hall_add_pressure!(sums, false, row..., value)
+                    continue
+                end
+            end
             weight = weights[I[1]]
             volume = area * weight
-            qinv = reciprocal[I]
             ue = ntuple(d -> electron(ions[d][I], current[d][I], qinv), Val(D))
             work_row = sum(ue[d] * exact(gradp[d][I]) for d = 1:D)
             rate = HybridPlasmaPIC._open_hall_advective_pressure_rate(
@@ -729,7 +754,6 @@ function _mixed_pencil_thermal_rate!(
                 divergence[I],
                 work_row,
             )
-            side = I[1] == 1 ? 1 : I[1] == op.n[1] ? 2 : 0
             if side != 0
                 normal = side == 1 ? -1 : 1
                 correction, trace = HybridPlasmaPIC._open_hall_upwind_pressure(
@@ -838,9 +862,10 @@ function _mixed_pencil_thermal_rate!(
                 end
             end
             rate_out[I] = represented
-            owned_work += volume * work_row
-            owned_power += volume * exact(represented) / gamma_minus_one
+            HybridPlasmaPIC._open_hall_add_pressure!(sums, side != 0, row..., represented)
         end
+        owned_work, owned_power =
+            HybridPlasmaPIC._open_hall_pressure_totals(sums, area, gamma_minus_one, op.sbp.H)
         result = (owned_power, owned_work, faces...)
         if bath_faces !== nothing
             result = (

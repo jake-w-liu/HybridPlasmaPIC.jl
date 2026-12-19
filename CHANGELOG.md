@@ -773,13 +773,14 @@ records which capabilities have test and CI evidence, and the
 
 ### Changed
 
+- The open Hall pressure flux and rate, serial and distributed, use certified
+  double-double arithmetic away from the x faces. Stored values are unchanged.
 - Open Hall conduction and Robin heat receipts, serial and distributed, round each
   heat and entropy term to 128 bits before summing exactly. Their size no longer
   grows with the grid and the number of steps.
 - Quasineutral, adaptive Yee and capped pencil conduction round each entropy term
   before the exact sum too. Restart replays the quasineutral receipt exactly, so
   conducting quasineutral checkpoints from earlier commits are rejected.
-
 - The distributed mixed Hall controller tries a smaller step after a failed
   projection, nonpositive electron pressure or grid-range overflow, like the
   serial controller. It previously rejected the whole step.
