@@ -25,7 +25,8 @@ function _pyee_checkpoint_schema(st::ImplicitYeeEMPICStepper)
     if _pyee_pec(st.g)
         base = _pyee_is_relativistic(st) ? 2 : 1
         st.work.specular === nothing || (base += 4)
-        return st._background === nothing ? base : base + 2
+        st._background === nothing || (base += 2)
+        return st.orbit_schedule === nothing ? base : base + 128
     end
     geometry = if st.g isa YeeGrid{3}
         5
@@ -130,7 +131,7 @@ function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T,S,K,M,D}) where 
     if orbit === nothing || orbit isa _PyeePECPhase
         _pyee_charge!(st.work.charge1, populations, st)
     else
-        _pyee_orbit_charge!(st.work.charge1, populations, orbit.positions, st)
+        _pyee_orbit_charge!(st.work.charge1, populations, _pyee_orbit_state(orbit).positions, st)
     end
     isequal(st.work.charge1, s.charge_np1) ||
         throw(ArgumentError("compatible Yee incoming endpoint charge differs from its sources"))
@@ -155,8 +156,8 @@ function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T,S,K,M,D}) where 
     )
     if s.step > 0
         report = _pyee_common_report(s.last_report)
-        if orbit isa _PyeePECReflectionInterval
-            wall = orbit.wall
+        wall = _pyee_wall_ledger(orbit)
+        if wall !== nothing
             _pyee_specular_momentum_matches(
                 report.momentum_change,
                 wall.wall_impulse,

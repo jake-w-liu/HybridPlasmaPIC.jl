@@ -1,6 +1,8 @@
-# Uniform PEC cavities with reflecting plates, checked against direct cloud integrals.
+# Uniform PEC cavities with one or more legs per step, checked against direct cloud
+# integrals.
 module ImplicitYeePECTests
 using HybridPlasmaPIC, Test
+const H = HybridPlasmaPIC
 const N = 4                                 # unit cells, so the plates are at 0 and 4
 const HALF = 0.625
 const C = 3.0
@@ -93,7 +95,7 @@ function plasma(fast; counts = (3, 2))
         population(1.0, 2.0, [0.9, 2.4][i], ions[i], 0.25 .+ i ./ 32),
     ]
 end
-function cavity(species; options...)
+function cavity(species; normal = 0.1, options...)
     st = ImplicitYeeEMPICStepper(
         YeeGrid((N,), (Float64(N),); boundaries = (:pec,)),
         species;
@@ -104,13 +106,15 @@ function cavity(species; options...)
         nonlinear_rtol = 1e-13,
         options...,
     )
-    st.fields.E[1] .= 0.1
+    st.fields.E[1] .= normal
     st.fields.E[2][2:N] .= [0.2, -0.1, 0.15]
     st.fields.E[3][2:N] .= [-0.05, 0.1, 0.2]
     st.fields.B[2] .= [0.02, -0.04, 0.03, 0.01]
     st.fields.B[3] .= [0.05, 0.01, -0.03, 0.04]
     return init!(st, species)
 end
+orbits(st) = H._pyee_orbit_state(st.orbit_phase)
+receipt(st, species) = get(implicit_yee_em_diagnostics(st, species), :specular_wall, nothing)
 state(st, species) = deepcopy((
     st.fields.E,
     st.fields.B,
@@ -119,7 +123,8 @@ state(st, species) = deepcopy((
     st.time[],
     st.step[],
     [(ps.x, ps.v, ps.weight) for ps in species],
-    implicit_yee_em_diagnostics(st, species).specular_wall,
+    receipt(st, species),
+    st.orbit_schedule === nothing ? nothing : orbits(st).positions,
 ))
 
 function check_step(st, species, fields, opening, dt, relativistic)
@@ -127,59 +132,70 @@ function check_step(st, species, fields, opening, dt, relativistic)
     E0, B0 = fields
     E, B = map((a, b) -> (a .+ b) ./ 2, (E0, B0), (st.fields.E, st.fields.B))
     current = map(zero, E0)
-    solution = st.orbit_phase.opening.solution
+    schedule = something(st.orbit_schedule, map(_ -> 1, species))
+    single = st.orbit_schedule === nothing
+    solution = single ? orbits(st).opening.solution : orbits(st).interval.solution
     result = implicit_yee_em_diagnostics(st, species)
-    wall = result.specular_wall
+    wall = receipt(st, species)
     impulses, lorentz = [0.0, 0.0], zeros(3)
     contact = row = 0
-    for (s, (old, new)) in enumerate(zip(opening, species))
+    for (s, (old, new, count)) in enumerate(zip(opening, species, schedule))
         n = nparticles(old)
         for p = 1:n
-            u0 = velocity(old.v, p)
-            # The unknown is the velocity before any reflection of its normal part.
-            u1 = ntuple(c -> solution[row+(c-1)*n+p], 3)
-            V = (u0 .+ u1) ./ (gamma(u0, relativistic) + gamma(u1, relativistic))
-            mass, amount = old.m * old.weight[p], old.q * old.weight[p]
-            chart = u0
-            legs = reflected_legs(old.x[1][p], dt * V[1])
-            elapsed = 0.0
-            for (ordinal, leg) in enumerate(legs)
-                cells = [path_mean(x -> cell_share(i, x), leg.from, leg.to) for i = 1:N]
-                nodes = [path_mean(x -> node_share(i, x), leg.from, leg.to) for i = 1:(N+1)]
-                flip = (leg.parity, 1, 1)
-                electric = flip .* (sum(cells .* E[1]), sum(nodes .* E[2]), sum(nodes .* E[3]))
-                magnetic = leg.parity .* (0.0, sum(cells .* B[2]), sum(cells .* B[3]))
-                factor = leg.fraction * dt * old.q / old.m
-                kick = factor .* (electric .+ cross3(V, magnetic))
-                chart = chart .+ kick
-                lorentz .+= mass .* flip .* kick
-                current[1] .+= (amount * leg.fraction * leg.parity * V[1]) .* cells
-                for c = 2:3
-                    current[c][2:N] .+= (amount * leg.fraction * V[c]) .* nodes[2:N]
+            # The unknowns keep the normal direction that the marker had at the opening.
+            x, u, direction, ordinal = old.x[1][p], velocity(old.v, p), 1, 0
+            mass, amount = old.m * old.weight[p], old.q * old.weight[p] / count
+            for leg = 1:count
+                block = row + 3n * (leg - 1)
+                next = ntuple(c -> solution[block+(c-1)*n+p], 3)
+                V = (u .+ next) ./ (gamma(u, relativistic) + gamma(next, relativistic))
+                chart, elapsed = u, (leg - 1) / count
+                pieces = reflected_legs(x, direction * dt / count * V[1])
+                for (k, piece) in enumerate(pieces)
+                    cells = [path_mean(x -> cell_share(i, x), piece.from, piece.to) for i = 1:N]
+                    nodes = [path_mean(x -> node_share(i, x), piece.from, piece.to) for i = 1:(N+1)]
+                    parity = direction * piece.parity
+                    flip = (parity, 1, 1)
+                    electric = flip .* (sum(cells .* E[1]), sum(nodes .* E[2]), sum(nodes .* E[3]))
+                    magnetic = parity .* (0.0, sum(cells .* B[2]), sum(cells .* B[3]))
+                    factor = piece.fraction * dt / count * old.q / old.m
+                    kick = factor .* (electric .+ cross3(V, magnetic))
+                    chart = chart .+ kick
+                    lorentz .+= mass .* flip .* kick
+                    current[1] .+= (amount * piece.fraction * parity * V[1]) .* cells
+                    for c = 2:3
+                        current[c][2:N] .+= (amount * piece.fraction * V[c]) .* nodes[2:N]
+                    end
+                    elapsed += piece.fraction / count
+                    k == length(pieces) && continue
+                    ordinal += 1
+                    event = wall.contacts[contact+=1]
+                    side = piece.to < N / 2 ? 1 : 2
+                    incoming = flip .* chart
+                    @test (event.population, event.slot, event.ordinal) == (s, p, ordinal)
+                    @test event.side == side && close(event.fraction - elapsed)
+                    @test close(event.incoming .- incoming)
+                    @test close(event.impulse - 2 * mass * incoming[1])
+                    impulses[side] += 2 * mass * incoming[1]
                 end
-                elapsed += leg.fraction
-                ordinal == length(legs) && continue
-                event = wall.contacts[contact+=1]
-                side = leg.to < N / 2 ? 1 : 2
-                incoming = flip .* chart
-                @test (event.population, event.slot, event.ordinal) == (s, p, ordinal)
-                @test event.side == side && close(event.fraction - elapsed)
-                @test close(event.incoming .- incoming)
-                @test close(event.impulse - 2 * mass * incoming[1])
-                impulses[side] += 2 * mass * incoming[1]
+                @test close(next .- chart)
+                x, u = last(pieces).to, next
+                direction *= last(pieces).parity
             end
-            final = last(legs)
-            @test close(u1 .- chart)
-            @test close(new.x[1][p] - final.to)
-            @test velocity(new.v, p) == (final.parity, 1, 1) .* u1
+            @test close(new.x[1][p] - x)
+            @test velocity(new.v, p) == (direction, 1, 1) .* u
         end
-        row += 3n
+        row += 3n * count
     end
-    @test contact == length(wall.contacts) == sum(wall.counts)
-    @test close(wall.wall_impulse .- impulses) && close(wall.lorentz_impulse .- lorentz)
+    if wall === nothing
+        @test iszero(contact)
+    else
+        @test contact == length(wall.contacts) == sum(wall.counts)
+        @test close(wall.wall_impulse .- impulses) && close(wall.lorentz_impulse .- lorentz)
+        @test all(iszero, wall.wall_work)
+    end
     change = momentum(species) .- momentum(opening)
     @test close(change .+ [sum(impulses), 0.0, 0.0] .- lorentz)
-    @test all(iszero, wall.wall_work)
 
     inner = 2:N
     @test all(c -> close(st.J[c] .- current[c]), 1:3)
@@ -200,29 +216,42 @@ function check_step(st, species, fields, opening, dt, relativistic)
     @test close(result.conductor_charge_balance)
     after = energy(species, st.fields.E, st.fields.B, relativistic)
     @test close(after - energy(opening, E0, B0, relativistic))
-    return wall.counts
+    return wall === nothing ? (0, 0) : wall.counts
 end
 
-@testset "Reflecting cavity, $kinematics" for (kinematics, fast, contacts) in (
-    (:nonrelativistic, 36.0, ((2, 2), (1, 0))),
-    (:relativistic, 30.0, ((1, 1), (0, 0))),
+@testset "Cavity, $kinematics $particle_boundary, subcycles $subcycles" for (
+    kinematics,
+    particle_boundary,
+    fast,
+    subcycles,
+    steps,
+    contacts,
+) in (
+    (:nonrelativistic, :specular, 36.0, 1, (1 / 4, 1 / 8), ((2, 2), (1, 0))),
+    (:relativistic, :specular, 30.0, 1, (1 / 4, 1 / 8), ((1, 1), (0, 0))),
+    (:nonrelativistic, :specular, 36.0, (4, 2), (1 / 4, 1 / 8), ((2, 2), (1, 0))),
+    (:relativistic, :specular, 30.0, (4, 2), (1 / 4, 1 / 8), ((1, 1), (0, 0))),
+    (:relativistic, :reject, 1.0, (4, 2), (1 / 16, 1 / 16), ((0, 0), (0, 0))),
 )
     relativistic = kinematics === :relativistic
+    options = (; kinematics, particle_boundary, subcycles)
     species = plasma(fast)
-    st = cavity(species; kinematics)
+    st = cavity(species; options...)
     function checked_step(dt)
         fields, opening = deepcopy((st.fields.E, st.fields.B)), deepcopy(species)
         step!(st, species, dt)
         return check_step(st, species, fields, opening, dt, relativistic)
     end
-    @test checked_step(1 / 4) == contacts[1]
+    @test checked_step(steps[1]) == contacts[1]
 
     twins = map(1:2) do _
         others = plasma(fast; counts = (1, 2))
-        (cavity(others; kinematics), others)
+        (cavity(others; options...), others)
     end
     strays = plasma(fast)
-    wrong = cavity(strays; kinematics, max_wall_contacts = 8)
+    event_free = particle_boundary === :reject
+    change = event_free ? (; subcycles = (2, 4)) : (; max_wall_contacts = 8)
+    wrong = cavity(strays; options..., change...)
     untouched = state(wrong, strays)
     mktempdir() do directory
         raw, archive = joinpath(directory, "cavity.chk"), joinpath(directory, "cavity.run")
@@ -234,9 +263,15 @@ end
     end
     @test isequal(state(wrong, strays), untouched)
     @test all(twin -> isequal(state(twin...), state(st, species)), twins)
-    @test checked_step(1 / 8) == contacts[2]
-    foreach(twin -> step!(twin..., 1 / 8), twins)
+    @test checked_step(steps[2]) == contacts[2]
+    foreach(twin -> step!(twin..., steps[2]), twins)
     @test all(twin -> isequal(state(twin...), state(st, species)), twins)
+    if event_free
+        # The first electron would cross the left plate.
+        settled = state(st, species)
+        @test_throws ImplicitEMConvergenceError step!(st, species, 1 / 4)
+        @test isequal(state(st, species), settled)
+    end
 end
 
 @testset "Contact budget" begin
@@ -244,7 +279,7 @@ end
     species = plasma(36.0)
     st = cavity(species; max_wall_contacts = 3)
     step!(st, species, 1 / 4)
-    @test implicit_yee_em_diagnostics(st, species).specular_wall.counts == (2, 2)
+    @test receipt(st, species).counts == (2, 2)
     strays = plasma(36.0)
     short = cavity(strays; max_wall_contacts = 2)
     before = state(short, strays)
@@ -252,22 +287,42 @@ end
     @test isequal(state(short, strays), before)
 end
 
-@testset "Contacts at the ends of a step" begin
-    # Heavy markers keep their speed. One reaches a plate exactly at the closing time
+@testset "A later leg returns to the same plate" begin
+    # A strong normal field pulls a light marker back after its first reflection. The
+    # contact limit counts both legs.
+    marker() = [population(1.0, 1 / 64, [1 / 16], [(-1.0, 0.2, 0.3)], [2.0^-10])]
+    options = (; normal = -0.75, subcycles = 4)
+    species = marker()
+    st = cavity(species; options..., max_wall_contacts = 2)
+    fields, opening = deepcopy((st.fields.E, st.fields.B)), deepcopy(species)
+    step!(st, species, 1 / 4)
+    @test check_step(st, species, fields, opening, 1 / 4, false) == (2, 0)
+    @test [ceil(Int, 4 * event.fraction) for event in receipt(st, species).contacts] == [1, 3]
+    strays = marker()
+    short = cavity(strays; options..., max_wall_contacts = 1)
+    before = state(short, strays)
+    @test_throws ImplicitEMConvergenceError step!(short, strays, 1 / 4)
+    @test isequal(state(short, strays), before)
+end
+
+@testset "Contacts at the ends of a leg, $legs per step" for legs in (1, 2)
+    # Heavy markers keep their speed. One reaches a plate exactly as its first leg ends
     # and the other starts on a plate while moving outward.
     weights = [1 / 4, 1 / 2]
     markers = population(1.0, 2.0^60, [3.0, 0.0], [(4.0, 0.0, 0.0), (-2.0, 0.0, 0.0)], weights)
     species = [markers]
-    st = cavity(species)
-    step!(st, species, 1 / 4)
-    @test markers.x[1] == [4.0, 0.5] && markers.v[1] == [-4.0, 2.0]
-    wall = implicit_yee_em_diagnostics(st, species).specular_wall
+    st = cavity(species; subcycles = legs)
+    step!(st, species, legs / 4)
+    wall = receipt(st, species)
     @test wall.counts == (1, 1)
-    @test [(event.side, event.fraction) for event in wall.contacts] == [(2, 1), (1, 0)]
+    @test [(event.side, event.fraction) for event in wall.contacts] == [(2, 1 // legs), (1, 0)]
     @test all(wall.wall_impulse .≈ 2.0^61 .* (-2 * weights[2], 4 * weights[1]))
-    step!(st, species, 1 / 4)
+    if legs == 1
+        @test markers.x[1] == [4.0, 0.5] && markers.v[1] == [-4.0, 2.0]
+        step!(st, species, 1 / 4)
+        @test receipt(st, species).counts == (0, 0)
+    end
     @test markers.x[1] == [3.0, 1.0] && markers.v[1] == [-4.0, 2.0]
-    @test implicit_yee_em_diagnostics(st, species).specular_wall.counts == (0, 0)
 end
 
 @testset "Vacuum modes of a uniform cavity" begin

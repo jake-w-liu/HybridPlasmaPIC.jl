@@ -62,6 +62,23 @@ _pyee_orbit_arrays(i::_PyeeTensorOrbitInterval) =
     (i.opening..., i.velocity..., _pyee_fields(i.fields)..., i.solution)
 _pyee_orbit_arrays(phase::_PyeeTensorOrbitPhase) =
     (phase.positions..., _pyee_orbit_arrays(phase.interval)...)
+_pyee_orbit_arrays(phase::_PyeeReflectedOrbitPhase) = (
+    _pyee_orbit_arrays(phase.orbit)...,
+    _pyee_wall_arrays(phase.wall)...,
+)
+_pyee_wall_arrays(::Nothing) = ()
+_pyee_wall_arrays(wall) = (wall.contacts,)
+
+# Reflecting subcycles pair the exact orbit state with their wall receipt.
+_pyee_orbit_state(phase) = phase
+_pyee_orbit_state(phase::_PyeeReflectedOrbitPhase) = phase.orbit
+_pyee_wall_ledger(phase) = nothing
+_pyee_wall_ledger(phase::Union{_PyeePECReflectionInterval,_PyeeReflectedOrbitPhase}) = phase.wall
+
+# A cavity coordinate may rest on either plate. A periodic one wraps at the period.
+_pyee_orbit_inside(g, x, period) = 0 <= x && (_pyee_pec(g) ? x <= period : x < period)
+_pyee_orbit_view(g, x, period, ::Type{T}) where {T} =
+    _pyee_pec(g) ? _from_exact(T, x) : _pyee_cell_lift(x, period, T).wrapped
 
 function _pyee_orbit_storage(
     st::ImplicitYeeEMPICStepper{T,S,K,M,D},
@@ -77,7 +94,8 @@ function _pyee_orbit_storage(
         return nothing
     end
     if D == 1
-        work isa _PyeeOrbitWork && st.orbit_phase isa _PyeeOrbitPhase{T} || throw(
+        phase = _pyee_orbit_state(st.orbit_phase)
+        work isa _PyeeOrbitWork && phase isa _PyeeOrbitPhase{T} || throw(
             ArgumentError(
                 "compatible Yee orbit workspace or phase differs from the one-dimensional geometry",
             ),
@@ -109,6 +127,12 @@ function _pyee_orbit_initial_phase(schedule, ::YeeGrid{D,T}) where {D,T}
            _PyeeTensorOrbitPhase{D,T}(ntuple(_ -> _PyeeRational[], Val(D)), nothing)
 end
 
+function _pyee_initial_phase(schedule, g, wall_budget)
+    phase = _pyee_orbit_initial_phase(schedule, g)
+    return phase isa _PyeeOrbitPhase && wall_budget !== nothing ?
+           _PyeeReflectedOrbitPhase(phase, nothing) : phase
+end
+
 function _pyee_validate_orbit_positions(
     st::ImplicitYeeEMPICStepper{T,S,K,M,D},
     species,
@@ -127,8 +151,8 @@ function _pyee_validate_orbit_positions(
         for d = 1:D
             x, period = axes[d][i], periods[d]
             denominator(x) > 0 &&
-                0 <= x < period &&
-                isequal(ps.x[d][p], _pyee_cell_lift(x, period, T).wrapped) || throw(
+                _pyee_orbit_inside(st.g, x, period) &&
+                isequal(ps.x[d][p], _pyee_orbit_view(st.g, x, period, T)) || throw(
                 ArgumentError(
                     "compatible Yee public position differs from its exact subcycle coordinate",
                 ),
@@ -141,6 +165,11 @@ end
 function _pyee_orbit_charge!(out, species, positions::Vector{_PyeeRational}, st)
     fill!(out, zero(_PyeeRational))
     Q, g = _exact_rational, st.g
+    if _pyee_pec(g)
+        _pyee_cavity_orbit_charge!(out, species, positions, g, st.shape)
+        _pyee_add_background!(out, st._background, g)
+        return out
+    end
     a = Q(st.shape.half_width)
     index = 0
     for ps in species, p in eachindex(ps.weight)
@@ -173,11 +202,11 @@ function _pyee_stage_orbit!(
             for d = 1:D
                 x = _exact_rational(ps.x[d][p])
                 opening[d][i] = x
-                endpoint.x[d][p] = _pyee_cell_lift(x, periods[d], T).wrapped
+                endpoint.x[d][p] = _pyee_orbit_view(st.g, x, periods[d], T)
             end
         end
     else
-        phase = st.orbit_phase::_PyeeOrbitPhaseState{D,T}
+        phase = _pyee_orbit_state(st.orbit_phase)::_PyeeOrbitPhaseState{D,T}
         foreach(copyto!, opening, _pyee_orbit_axes(phase.positions))
     end
     return nothing
@@ -190,6 +219,7 @@ function _pyee_orbit_endpoints!(st::ImplicitYeeEMPICStepper{T,S,K,M,D}, z) where
     relativity = w.relativity
     light2 = relativity === nothing ? zero(_PyeeRational) : Q(st.c)^2
     periods = _pyee_period(st.g)
+    cavity, specular = _pyee_pec(st.g), w.specular
     origins, closing = _pyee_orbit_axes(orbit.origins), _pyee_orbit_axes(orbit.endpoint)
     foreach(copyto!, closing, _pyee_orbit_axes(orbit.opening))
     foreach(a -> fill!(a, zero(_PyeeRational)), w.path_error)
@@ -225,14 +255,20 @@ function _pyee_orbit_endpoints!(st::ImplicitYeeEMPICStepper{T,S,K,M,D}, z) where
                     x = closing[d][particle_base+p]
                     y = x + duration * velocity[d]
                     origins[d][slot] = x
+                    if cavity
+                        y = _pyee_close_cavity_leg!(w, slot, k == 1 ? 0 : n, x, y - x, periods[d])
+                    end
                     w.lift[d][slot] = y
-                    closing[d][particle_base+p] = mod(y, periods[d])
+                    closing[d][particle_base+p] = cavity ? y : mod(y, periods[d])
+                end
+                if k == count && specular !== nothing
+                    endpoint.v[1][p] *= _pyee_specular_parity(specular.paths[slot])
                 end
             end
             slot_base += n
         end
         for d = 1:D, p = 1:n
-            endpoint.x[d][p] = _pyee_cell_lift(closing[d][particle_base+p], periods[d], T).wrapped
+            endpoint.x[d][p] = _pyee_orbit_view(st.g, closing[d][particle_base+p], periods[d], T)
         end
         particle_base += n
     end
@@ -392,7 +428,11 @@ function _pyee_capture_orbit_phase(
     end
     positions = _pyee_copy_orbit_coordinates(initial ? orbit.opening : orbit.endpoint)
     _pyee_validate_orbit_positions(st, w.endpoint_species, positions)
-    initial && return _pyee_make_orbit_phase(positions, nothing, T)
+    specular = w.specular
+    if initial
+        phase = _pyee_make_orbit_phase(positions, nothing, T)
+        return specular === nothing ? phase : _PyeeReflectedOrbitPhase(phase, nothing)
+    end
     particles = length(first(_pyee_orbit_axes(positions)))
     velocity = ntuple(_ -> Vector{T}(undef, particles), 3)
     i = 0
@@ -405,7 +445,21 @@ function _pyee_capture_orbit_phase(
     fields = YeeFields{D,T}(map(copy, w.old_fields.E), map(copy, w.old_fields.B))
     opening = _pyee_copy_orbit_coordinates(orbit.opening)
     interval = _pyee_make_orbit_interval(st.time[], opening, velocity, fields, copy(w.z))
-    return _pyee_make_orbit_phase(positions, interval, T)
+    phase = _pyee_make_orbit_phase(positions, interval, T)
+    specular === nothing && return phase
+    return _PyeeReflectedOrbitPhase(phase, deepcopy(specular.ledger::_PyeePECSpecularLedger))
+end
+
+function _pyee_validate_orbit_wall(st, phase, species, step)
+    reflected = phase isa _PyeeReflectedOrbitPhase
+    reflected == (st.work.specular !== nothing) ||
+        throw(ArgumentError("compatible Yee subcycle history differs from its wall policy"))
+    reflected || return nothing
+    wall = phase.wall
+    iszero(step) == (wall === nothing) ||
+        throw(ArgumentError("compatible PEC subcycle contacts differ from their clock"))
+    wall === nothing || _pyee_validate_wall_receipt(st, wall, species)
+    return nothing
 end
 
 function _pyee_validate_orbit_phase(
@@ -416,12 +470,14 @@ function _pyee_validate_orbit_phase(
     step,
     h,
 ) where {T,S,K,M,D}
-    _pyee_pec(st.g) && return _pyee_validate_pec_phase(st, phase, species, time, step, h)
     if st.orbit_schedule === nothing
+        _pyee_pec(st.g) && return _pyee_validate_pec_phase(st, phase, species, time, step, h)
         phase === nothing ||
             throw(ArgumentError("compatible Yee single-orbit checkpoint carries subcycle history"))
         return nothing
     end
+    _pyee_validate_orbit_wall(st, phase, species, step)
+    phase = _pyee_orbit_state(phase)
     phase_type = D == 1 ? _PyeeOrbitPhase{T} : _PyeeTensorOrbitPhase{D,T}
     phase isa phase_type ||
         throw(ArgumentError("compatible Yee exact subcycle phase differs from its geometry"))
@@ -445,11 +501,8 @@ function _pyee_validate_orbit_phase(
     for (axis, period) in zip(opening, periods)
         length(axis) == count &&
             all(i -> isassigned(axis, i), eachindex(axis)) &&
-            all(x -> denominator(x) > 0 && 0 <= x < period, axis) || throw(
-            ArgumentError(
-                "compatible Yee subcycle opening position differs from its periodic grid",
-            ),
-        )
+            all(x -> denominator(x) > 0 && _pyee_orbit_inside(st.g, x, period), axis) ||
+            throw(ArgumentError("compatible Yee subcycle opening position differs from its grid"))
     end
     length(interval.solution) == _pyee_dimension(st.g, slots) &&
         all(isfinite, interval.solution) &&
@@ -496,7 +549,7 @@ function _pyee_replay_orbits!(
     for ps in w.old_species, p in eachindex(ps.weight)
         index += 1
         for d = 1:D
-            ps.x[d][p] = _pyee_cell_lift(opening[d][index], periods[d], T).wrapped
+            ps.x[d][p] = _pyee_orbit_view(st.g, opening[d][index], periods[d], T)
         end
         for c = 1:3
             ps.v[c][p] = interval.velocity[c][index]
@@ -505,6 +558,15 @@ function _pyee_replay_orbits!(
     _pyee_replay_accepted_trial!(st, interval, species, saved)
     isequal(orbit.endpoint, phase.positions) ||
         throw(ArgumentError("compatible Yee accepted subcycle coordinates differ on replay"))
+    return nothing
+end
+
+function _pyee_replay_orbits!(st, phase::_PyeeReflectedOrbitPhase, species, saved)
+    _pyee_replay_orbits!(st, phase.orbit, species, saved)
+    iszero(saved.step) && return nothing
+    specular = st.work.specular::_PyeePECSpecularWork
+    isequal(specular.ledger, phase.wall) ||
+        throw(ArgumentError("compatible PEC subcycle contacts or momentum differ on replay"))
     return nothing
 end
 

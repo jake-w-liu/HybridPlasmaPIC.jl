@@ -99,10 +99,10 @@ The stored length and spacing satisfy `Q(L) = n*Q(dx)` exactly, with
 `Q` denoting the stored value as a rational. A particle centre can start
 or end at a plate. The exact straight midpoint trajectory must stay in
 the closed interval `[0,L]` throughout each trial. A proposed crossing
-fails the orbit domain check before any state is published. The cavity
-admits a single event-free interval per marker, either nonrelativistic
-velocity or relativistic proper velocity, and uses the identity
-preconditioner.
+fails the orbit domain check before any state is published. Markers carry
+nonrelativistic velocity or relativistic proper velocity, and the solve uses
+the identity preconditioner. `subcycles` can split the interval into
+[several legs](#cavity-subcycles).
 
 The cavity has `n` longitudinal electric edges, `n+1` charge nodes
 and `n+1` entries per transverse electric component. Initial
@@ -186,6 +186,26 @@ physical Lorentz impulse plus the represented nonlinear residual
 impulse. The split resolves contacts of the discrete midpoint path
 with one chart velocity. It is a midpoint approximation to physical
 impact timing in varying fields.
+
+### Cavity subcycles
+
+Both plate policies accept the population counts described under
+[particle orbit subcycling](#particle-orbit-subcycling). Every leg has its own
+velocity unknown and mean velocity, and all legs share the macro midpoint
+fields. The cavity carries each exact position between legs and between steps.
+A position may rest on either plate, so it is not wrapped. With `:reject`, each
+leg must end inside `[0,L]`.
+
+With `:specular`, the velocity unknowns stay in the chart unfolded at the start of
+the macro interval. A reflection therefore leaves the velocity chain continuous,
+even when a contact moves from one leg to the next during the solve. The
+physical normal velocity of a leg takes the sign set by all earlier contacts.
+`max_wall_contacts` limits the contacts of one marker over the whole interval.
+The ledger reports each contact's fraction of that interval. Contacts within a leg
+alternate between the plates, but a later leg can return to the same plate. The
+release and incidence gates apply at the start and end of every leg. Legs use exact
+coordinates for charge and current, so their nodal balance has no coordinate
+rounding. The step checks it exactly before the current is rounded.
 
 ## Nonuniform one-dimensional PEC cavity
 
@@ -527,7 +547,8 @@ are written atomically and archives carry the run container checksum.
 PEC uses the integrator `:implicit_pec_yee_cloud_midpoint`. Schemas
 1 and 2 bind event-free nonrelativistic and relativistic motion.
 Specular motion uses schemas 5 and 6. A nonzero background adds 2
-in either mode. An advanced checkpoint stores the
+in either mode, and an active orbit schedule adds 128 with its exact
+positions. An advanced checkpoint stores the
 latest opening positions, velocities and fields with the accepted
 nonlinear unknowns. Raw and archive restore reconstruct the opening
 deposit, recompute the initial and accepted residuals, and check the
@@ -576,7 +597,11 @@ before publication.
   field, plate charge and energy rebuilt from direct cloud integrals. It also covers
   up to three contacts per step, contacts at either end of a step, the contact
   budget, raw and archive replay, and two exact vacuum modes. These
-  [passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50470210291) on Julia 1.13.5.
+  [passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50470210291)
+  on Julia 1.13.5 with one leg per step. The same checks now also use population
+  counts 4 and 2 for reflecting plates and for an event-free relativistic cavity, with
+  a return to the same plate in a later leg and a contact exactly between two legs.
+  No hosted run has covered the subcycled cavity yet.
 
 ### Charged transverse mode
 

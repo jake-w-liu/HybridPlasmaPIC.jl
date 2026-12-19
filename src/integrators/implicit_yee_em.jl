@@ -125,6 +125,7 @@ struct _PyeePECReflectionPath
     finish::_PyeeRational
     travel::_PyeeRational
     first_distance::_PyeeRational
+    previous::Int # contacts made by earlier legs of the same interval
     count::Int
     first_side::Int
 end
@@ -161,8 +162,14 @@ struct _PyeePECReflectionInterval{T}
     end
 end
 
+struct _PyeeReflectedOrbitPhase{T}
+    orbit::_PyeeOrbitPhase{T}
+    wall::Union{Nothing,_PyeePECSpecularLedger}
+end
+
 const _PyeePECPhase{T} = Union{_PyeePECInterval{T},_PyeePECReflectionInterval{T}}
-const _PyeeIntervalPhase{D,T} = Union{_PyeeOrbitPhaseState{D,T},_PyeePECPhase{T}}
+const _PyeeIntervalPhase{D,T} =
+    Union{_PyeeOrbitPhaseState{D,T},_PyeePECPhase{T},_PyeeReflectedOrbitPhase{T}}
 
 mutable struct _PyeePECSpecularWork
     const max_contacts::Int
@@ -373,7 +380,7 @@ mutable struct _CompatibleYeeWork{T,D}
             tensor,
             inverse,
             orbits,
-            _pyee_make_specular_work(max_wall_contacts, total),
+            _pyee_make_specular_work(max_wall_contacts, slots),
             _pyee_nonuniform_work(g, orbit_tiles),
         )
     end
@@ -580,9 +587,14 @@ function _pyee_configuration(
         )
     end
     if orbit_schedule !== nothing
-        path =
-            g isa YeeGrid{1} ? :chained_exact_wrapped_periodic_lifts_v1 :
+        path = if _pyee_pec(g)
+            max_wall_contacts === nothing ? :chained_exact_bounded_legs_v1 :
+            :chained_exact_unfolded_specular_legs_v1
+        elseif g isa YeeGrid{1}
+            :chained_exact_wrapped_periodic_lifts_v1
+        else
             :chained_exact_wrapped_tensor_union_knots_v1
+        end
         configuration = merge(
             configuration,
             (
@@ -657,7 +669,7 @@ function _pyee_reserve!(st::ImplicitYeeEMPICStepper{T}, species) where {T}
         foreach(row -> resize!(row, total), _pyee_orbit_axes(orbit.endpoint))
         foreach(row -> resize!(row, slots), _pyee_orbit_axes(orbit.origins))
     end
-    w.specular === nothing || resize!(w.specular.paths, total)
+    w.specular === nothing || resize!(w.specular.paths, slots)
     dimension = _pyee_dimension(st.g, slots)
     for a in (
         w.z,
@@ -773,7 +785,7 @@ function _pyee_storage(st::ImplicitYeeEMPICStepper)
     slots = _pyee_orbit_slots(w.old_species, st.orbit_schedule, total)
     dimension = _pyee_dimension(st.g, slots)
     _pyee_orbit_storage(st, total, slots)
-    _pyee_specular_storage(st, total)
+    _pyee_specular_storage(st, slots)
     _pyee_nonuniform_storage(st.g, w.nonuniform)
     _pyee_is_relativistic(st) == (w.relativity !== nothing) ||
         throw(ArgumentError("compatible Yee kinematic workspace differs from its policy"))
@@ -926,12 +938,14 @@ function _pyee_boundary(st)
     _pyee_phase(st, true, st.time[], st.step[], st.last_dt[], st.last_report)
     _pyee_field_values(st.fields, st.g)
     orbit = st.orbit_phase
-    if _pyee_pec(st.g)
+    if _pyee_pec(st.g) && st.orbit_schedule === nothing
         _pyee_validate_pec_phase(st, orbit, st.owners, st.time[], st.step[], st.last_dt[])
     elseif orbit !== nothing
-        orbit isa Union{_PyeeOrbitPhase,_PyeeTensorOrbitPhase} ||
-            throw(ArgumentError("periodic Yee requires a periodic orbit phase"))
-        _pyee_validate_orbit_positions(st, st.owners, orbit.positions)
+        state = _pyee_orbit_state(orbit)
+        state isa Union{_PyeeOrbitPhase,_PyeeTensorOrbitPhase} ||
+            throw(ArgumentError("subcycled Yee requires an exact orbit phase"))
+        _pyee_validate_orbit_positions(st, st.owners, state.positions)
+        _pyee_validate_orbit_wall(st, orbit, st.owners, st.step[])
     end
     _pyee_current_values(st.J, st.g)
     foreach(_pyee_finite, (st.charge_n, st.charge_np1))
@@ -940,8 +954,8 @@ function _pyee_boundary(st)
             throw(ArgumentError("unstepped compatible Yee requires zero current/equal charges"))
     else
         report = _pyee_common_report(st.last_report)
-        if orbit isa _PyeePECReflectionInterval
-            wall = orbit.wall
+        wall = _pyee_wall_ledger(orbit)
+        if wall !== nothing
             _pyee_specular_momentum_matches(
                 report.momentum_change,
                 wall.wall_impulse,
@@ -1195,7 +1209,13 @@ function _pyee_residual!(out::Vector{T}, st::ImplicitYeeEMPICStepper{T}, z::Vect
         w.mean_B[c][index] = (Q(w.old_fields.B[c][index]) + Q(w.endpoint.B[c][index])) / 2
     end
     if orbit isa _PyeeOrbitWork
-        _pyee_couple_orbits!(st)
+        if w.specular !== nothing
+            _pyee_couple_specular!(w, g, st.shape, z, st.orbit_schedule)
+        elseif _pyee_pec(g)
+            _pyee_couple_cavity_legs!(st, orbit)
+        else
+            _pyee_couple_orbits!(st)
+        end
     elseif orbit isa _PyeeTensorOrbitWork
         _pyee_couple_tensor_orbits!(st, orbit)
     elseif g isa NonuniformYeeGrid
@@ -1204,7 +1224,7 @@ function _pyee_residual!(out::Vector{T}, st::ImplicitYeeEMPICStepper{T}, z::Vect
         _pyee_couple_nonuniform!(st, g)
     elseif g isa YeeGrid{1}
         if w.specular !== nothing
-            _pyee_couple_specular!(w, g, st.shape)
+            _pyee_couple_specular!(w, g, st.shape, z, nothing)
         elseif _pyee_pec(g)
             _pyee_couple_pec!(w, g, st.shape)
         else
@@ -1448,7 +1468,8 @@ field while the plate fluxes define the induced surface charges.
 `particle_boundary=:specular` instead folds a common implicit orbit through
 lossless wall contacts. `max_wall_contacts` limits contacts per particle in
 one interval and defaults to 32. Both kinematics share the reflecting chart
-and the identity preconditioner.
+and the identity preconditioner. On a uniform cavity either boundary accepts
+`subcycles`, with the contact limit counted over all legs of an interval.
 See docs/IMPLICIT_YEE_EM.md for the represented equations and acceptance scope.
 """
 function ImplicitYeeEMPICStepper(g::YeeGrid{D,T}, species; kwargs...) where {D,T}
@@ -1569,8 +1590,8 @@ function _pyee_construct(
     owners = _ElectrostaticHostParticle{D,T}[ps for ps in species]
     schedule = _pyee_orbit_schedule(subcycles, length(owners))
     schedule === nothing ||
-        !_pyee_pec(g) ||
-        throw(ArgumentError("compatible implicit PEC uses one event-free orbit per particle"))
+        g isa YeeGrid ||
+        throw(ArgumentError("nonuniform implicit PEC uses one event-free orbit per particle"))
     scalars = Tuple{T,T}[(ps.q, ps.m) for ps in owners]
     bindings = _implicit_em_bindings(owners)
     config = _pyee_configuration(
@@ -1633,7 +1654,7 @@ function _pyee_construct(
         Ref(0),
         Ref(zero(T)),
         nothing,
-        _pyee_orbit_initial_phase(schedule, g),
+        _pyee_initial_phase(schedule, g, wall_budget),
         Threads.Atomic{Bool}(false),
     )
     _pyee_reserve!(st, owners)

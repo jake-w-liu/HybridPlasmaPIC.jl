@@ -84,6 +84,113 @@ _pyee_orbit_arrays(i::_PyeePECReflectionInterval) =
     (_pyee_orbit_arrays(i.opening)..., i.wall.contacts)
 _pyee_pec_opening_interval(interval::_PyeePECInterval) = interval
 _pyee_pec_opening_interval(interval::_PyeePECReflectionInterval) = interval.opening
+_pyee_pec_opening_fields(::Nothing) = nothing
+_pyee_pec_opening_fields(phase::_PyeePECPhase) = _pyee_pec_opening_interval(phase).fields
+_pyee_pec_opening_fields(phase::_PyeeReflectedOrbitPhase) = _pyee_pec_opening_fields(phase.orbit)
+function _pyee_pec_opening_fields(phase::_PyeeOrbitPhase)
+    return phase.interval === nothing ? nothing : phase.interval.fields
+end
+
+# Exact closed-cloud nodal charge at carried coordinates, with both end tails.
+function _pyee_cavity_orbit_charge!(out, species, positions, g, shape)
+    Q = _exact_rational
+    h, a, n = Q(only(g.dx)), Q(shape.half_width), only(g.n)
+    index = 0
+    for ps in species, p in eachindex(ps.weight)
+        index += 1
+        charge = Q(ps.q) * Q(ps.weight[p])
+        iszero(charge) && continue
+        x = positions[index]
+        remaining = one(_PyeeRational)
+        edges = _yee_cloud_edge_span(x, x, h, a, n)
+        for edge in edges
+            cumulative = first(_yee_cloud_edge(x, edge * h, h, a))
+            out[edge+1] += charge * (remaining - cumulative)
+            remaining = cumulative
+        end
+        out[last(edges)+2] += charge * remaining
+    end
+    return out
+end
+
+_pyee_cavity_geometry(g, shape) = (
+    dx = _exact_rational(g.dx[1]),
+    width = _exact_rational(shape.half_width),
+    cells = g.n[1],
+    length = _exact_rational(g.L[1]),
+)
+
+# Couple one straight physical leg. `charge` carries its share of the macro interval
+# and `share` its part of the particle's own force average. Polar E and axial B are
+# reflected into the unfolded coordinate, where homogeneous 1D PEC has zero normal B.
+function _pyee_cavity_leg!(w, geometry, slot, x, y, charge, share, parity, velocity)
+    z = zero(_PyeeRational)
+    dx, width, n = geometry.dx, geometry.width, geometry.cells
+    ex = ey = ez = by = bz = z
+    vx, vy, vz = velocity
+    for edge in _yee_cloud_edge_span(x, y, dx, width, n)
+        weight = _pyee_specular_edge(x, y, edge * dx, dx, width)
+        i = edge + 1
+        w.exact_current[1][i] += charge * (parity * vx) * weight
+        ex += dx * weight * w.mean_E[1][i]
+        by += dx * weight * w.mean_B[2][i]
+        bz += dx * weight * w.mean_B[3][i]
+    end
+    for node in _yee_cloud_node_span(x, y, dx, width, n)
+        weight = _yee_cloud_node_path(x, y, node, dx, width)
+        i = node + 1
+        w.exact_current[2][i] += charge * vy * weight / dx
+        w.exact_current[3][i] += charge * vz * weight / dx
+        ey += weight * w.mean_E[2][i]
+        ez += weight * w.mean_E[3][i]
+    end
+    electric = (parity * ex, ey, ez)
+    magnetic = (z, parity * by, parity * bz)
+    for c = 1:3
+        w.Ep[c][slot] += share * electric[c]
+        w.Bp[c][slot] += share * magnetic[c]
+    end
+    return electric, magnetic
+end
+
+# Event-free subcycles. Every leg ends at its exact coordinate, so no rounding
+# defect enters the nodal charge balance.
+function _pyee_couple_cavity_legs!(st, orbit::_PyeeOrbitWork)
+    w, Q, z = st.work, _exact_rational, zero(_PyeeRational)
+    counts = st.orbit_schedule::Tuple{Vararg{Int}}
+    geometry = _pyee_cavity_geometry(st.g, st.shape)
+    origins = orbit.origins
+    foreach(a -> fill!(a, z), (w.exact_current..., w.Ep..., w.Bp..., w.kinematic_bound))
+    slot = 0
+    for (s, ps) in enumerate(w.old_species), _ = 1:counts[s], p in eachindex(ps.weight)
+        slot += 1
+        charge = Q(ps.q) * Q(ps.weight[p]) / counts[s]
+        row = slot
+        velocity = ntuple(c -> w.average_velocity[c][row], 3)
+        _pyee_cavity_leg!(w, geometry, slot, origins[slot], w.lift[1][slot], charge, 1, 1, velocity)
+    end
+    return nothing
+end
+
+# Close one leg. The displacement belongs to the chart unfolded over the whole
+# interval, whose normal direction follows the contacts made before this leg.
+function _pyee_close_cavity_leg!(w, slot, stride, x, displacement, L)
+    specular = w.specular
+    if specular === nothing
+        y = x + displacement
+        0 <= y <= L || throw(_CompatibleYeeTrialError(:pec_wall_crossing))
+        return y
+    end
+    previous = 0
+    if stride > 0
+        path = specular.paths[slot-stride]
+        previous = path.previous + path.count
+    end
+    direction = isodd(previous) ? -displacement : displacement
+    path = _pyee_specular_path(x, direction, L, specular.max_contacts, previous)
+    specular.paths[slot] = path
+    return path.finish
+end
 
 function _pyee_capture_pec_phase(st::ImplicitYeeEMPICStepper{T}, initial) where {T}
     initial && return nothing
@@ -124,13 +231,7 @@ function _pyee_validate_pec_phase(
     else
         interval isa _PyeePECReflectionInterval{T} ||
             throw(ArgumentError("compatible specular PEC requires its contact interval witness"))
-        wall = interval.wall
-        counts, impulse = _pyee_specular_contact_totals(st, wall.contacts, species)
-        counts == wall.counts &&
-            impulse == wall.wall_impulse &&
-            all(isfinite, (wall.lorentz_impulse..., wall.residual_impulse...)) || throw(
-            ArgumentError("compatible PEC reflected wall receipt differs from its contact list"),
-        )
+        _pyee_validate_wall_receipt(st, interval.wall, species)
     end
     interval = _pyee_pec_opening_interval(interval)
     interval isa _PyeePECInterval{T} &&
@@ -148,6 +249,15 @@ function _pyee_validate_pec_phase(
         ArgumentError("compatible PEC opening particles or nonlinear solution differ in layout"),
     )
     _pyee_field_values(interval.fields, st.g)
+    return nothing
+end
+
+function _pyee_validate_wall_receipt(st, wall, species)
+    counts, impulse = _pyee_specular_contact_totals(st, wall.contacts, species)
+    counts == wall.counts &&
+        impulse == wall.wall_impulse &&
+        all(isfinite, (wall.lorentz_impulse..., wall.residual_impulse...)) ||
+        throw(ArgumentError("compatible PEC reflected wall receipt differs from its contact list"))
     return nothing
 end
 
@@ -208,6 +318,12 @@ function _pyee_pec_current_bound(w)
         defect = w.charge1[i] - w.charge0[i] + w.tau * _pyee_pec_incidence(w.current[1], i)
         abs(defect) <= w.kinematic_bound[i] + bound ||
             error("compatible PEC exact closed-node continuity bound failed")
+        w.orbits === nothing ||
+            iszero(
+                w.charge1[i] - w.charge0[i] +
+                w.tau * _pyee_pec_incidence(w.exact_current[1], i),
+            ) ||
+            error("compatible PEC subcycles violate exact macro continuity")
         current_bound = max(current_bound, bound)
         left = right
     end
@@ -217,13 +333,9 @@ end
 function _pyee_pec_diagnostics(st)
     source = st.charge_np1
     surfaces = _pyee_pec_surfaces(st.fields, source)
-    interval = st.orbit_phase
-    interval === nothing ||
-        interval isa _PyeePECPhase ||
-        throw(ArgumentError("PEC diagnostics require a plate interval"))
-    before =
-        interval === nothing ? surfaces :
-        _pyee_pec_surfaces(_pyee_pec_opening_interval(interval).fields, st.charge_n)
+    phase = st.orbit_phase
+    opening = _pyee_pec_opening_fields(phase)
+    before = opening === nothing ? surfaces : _pyee_pec_surfaces(opening, st.charge_n)
     result = (
         field_boundary = :homogeneous_pec,
         surface_charge = surfaces,
@@ -232,9 +344,10 @@ function _pyee_pec_diagnostics(st)
     )
     st.work.specular === nothing && return result
     z = zero(_PyeeRational)
-    interval === nothing ||
-        interval isa _PyeePECReflectionInterval ||
+    wall = _pyee_wall_ledger(phase)
+    opening === nothing ||
+        wall !== nothing ||
         throw(ArgumentError("specular Yee diagnostics require a reflection interval"))
-    wall = interval === nothing ? nothing : deepcopy(merge(interval.wall, (wall_work = (z, z),)))
-    return merge(result, (specular_wall = wall,))
+    receipt = wall === nothing ? nothing : deepcopy(merge(wall, (wall_work = (z, z),)))
+    return merge(result, (specular_wall = receipt,))
 end
