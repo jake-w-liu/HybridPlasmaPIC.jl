@@ -192,7 +192,9 @@ An independent [guiding-centre campaign](TOROIDAL_GUIDING_CENTRE.md#independent-
 records transit and bounce periods, invariant errors and replay outcomes
 in `toroidal-bounce.log`.
 
-`open-hall-hybrid` runs the [manufactured induction sweep](OPEN_HALL_HYBRID.md#manufactured-hall-induction)
+`open-hall-hybrid` also times the [exact ion work](../benchmark/open_hall_pic_step.jl) before
+and after its sums left rational arithmetic, in `open-hall-pic-step.log`. It runs the
+[manufactured induction sweep](OPEN_HALL_HYBRID.md#manufactured-hall-induction)
 after the open-boundary and limited-heat tests. The artifact includes the raw
 and projected errors, divergence and face power in `open-hall-induction.log`.
 The [finite-bath reference](OPEN_HALL_EVOLVING_PRESSURE.md#finite-bath-reference)

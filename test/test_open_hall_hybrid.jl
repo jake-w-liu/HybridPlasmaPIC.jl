@@ -267,6 +267,40 @@ end
     @test all(a -> all(iszero, a), out)
 end
 
+@testset "Open Hall interior flights and kick sums in $T" for T in (Float32, Float64)
+    H, Q = HybridPlasmaPIC, Rational{BigInt}
+    rng = Xoshiro(59)
+    lengths, h = (T(0.7), T(3), T(1.1)), T(0.05)
+    quick = 0
+    for k = 1:400
+        position = ntuple(d -> lengths[d] * rand(rng, T), 3)
+        k % 5 == 0 && (position = Base.setindex(position, rand(rng, (zero(T), lengths[1])), 1))
+        velocity = ntuple(_ -> T(4) * randn(rng, T), 3)
+        # Aim some flights exactly at a wall.
+        k % 7 == 0 && (velocity = Base.setindex(velocity, (lengths[1] - position[1]) / h, 1))
+        endpoint = H._open_hall_interior_flight(position, velocity, h, lengths)
+        endpoint === nothing && continue
+        quick += 1
+        @test H._open_hall_ballistic(position, velocity, Q(h), lengths) ==
+              (face = 0, position = endpoint)
+    end
+    @test quick > 200
+    ps = ParticleSet{3,T}(0; q = T(-0.7), m = T(1.3))
+    sums = H._OpenHallKickSums()
+    energy = work = zero(Q)
+    momentum = zeros(Q, 3)
+    for _ = 1:50
+        weight = rand(rng, T)
+        before, after, electric = ntuple(_ -> ntuple(_ -> randn(rng, T), 3), 3)
+        H._open_hall_note_kick!(sums, weight, before, after, electric)
+        a, b, e = map(x -> collect(Q.(x)), (after, before, electric))
+        energy += Q(ps.m) * Q(weight) * sum(a .^ 2 .- b .^ 2) / 2
+        work += Q(h) * Q(ps.q) * Q(weight) * sum((a .+ b) .* e) / 2
+        momentum .+= Q(ps.m) * Q(weight) .* (a .- b)
+    end
+    @test H._open_hall_kick_totals(sums, ps, Q(h)) == (energy, work, Tuple(momentum))
+end
+
 @testset "Open Hall SAT perturbation control" begin
     T = Float64
     for D in (2, 3)

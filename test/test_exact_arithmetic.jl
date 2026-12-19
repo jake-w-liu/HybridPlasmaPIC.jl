@@ -105,6 +105,27 @@ end
     end
 end
 
+@testset "Exact sums of three stored factors" begin
+    H, Q = HybridPlasmaPIC, Rational{BigInt}
+    rng = Xoshiro(138)
+    for T in (Float32, Float64)
+        lowest, highest = exponent(nextfloat(zero(T))), exponent(floatmax(T))
+        # Ordinary factors use split products. Extreme ones need the wider sum.
+        for range in (-9:9, lowest:highest), _ = 1:20
+            total, exact = H._ExactTripleSum(), zero(Q)
+            for _ = 1:30
+                x, y, z = ntuple(_ -> ldexp(2rand(rng, T) - 1, rand(rng, range)), 3)
+                rand(rng, 1:8) == 1 && (y = zero(T))
+                H._add_product!(total, x, y, z)
+                exact += Q(x) * Q(y) * Q(z)
+            end
+            @test H._exact_rational(total) == exact
+        end
+        @test_throws ArgumentError H._add_product!(H._ExactTripleSum(), one(T), one(T), T(NaN))
+        @test_throws ArgumentError H._add_product!(H._ExactTripleSum(), T(Inf), one(T), one(T))
+    end
+end
+
 @testset "In-place sums of shifted integers" begin
     H, Q = HybridPlasmaPIC, Rational{BigInt}
     rng = Xoshiro(139)

@@ -1786,22 +1786,24 @@ function _open_hall_particle_totals(species)
     mass = charge = twice_kinetic = z
     momentum = (z, z, z)
     for ps in species
-        weight_sum = speed_sum = z
-        velocity_sum = (z, z, z)
+        weight_sum = _ExactProductSum()
+        velocity_sum = ntuple(_ -> _ExactProductSum(), Val(3))
+        speed_sum = _ExactTripleSum()
         for p in eachindex(ps.weight)
-            weight = Q(ps.weight[p])
-            velocity = ntuple(c -> Q(ps.v[c][p]), Val(3))
-            iszero(weight) && continue
-            weight_sum += weight
-            velocity_sum = map(+, velocity_sum, map(v -> weight * v, velocity))
-            speed_sum += weight * sum(abs2, velocity)
+            weight = ps.weight[p]
+            _add_product!(weight_sum, weight, one(weight))
+            for c = 1:3
+                v = ps.v[c][p]
+                _add_product!(velocity_sum[c], weight, v)
+                _add_product!(speed_sum, weight, v, v)
+            end
         end
-        m = Q(ps.m)
+        m, total_weight = Q(ps.m), Q(weight_sum)
         count += length(ps.weight)
-        mass += m * weight_sum
-        charge += Q(ps.q) * weight_sum
-        momentum = map(+, momentum, map(v -> m * v, velocity_sum))
-        twice_kinetic += m * speed_sum
+        mass += m * total_weight
+        charge += Q(ps.q) * total_weight
+        momentum = map(+, momentum, map(v -> m * Q(v), velocity_sum))
+        twice_kinetic += m * Q(speed_sum)
     end
     return _OpenHallExchange(count, mass, charge, momentum, twice_kinetic / 2)
 end

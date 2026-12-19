@@ -164,8 +164,8 @@ function _open_hall_transport!(st::OpenHallHybrid{D,T}, h, plan) where {D,T}
     duration = Q(h)
     for s = 1:ns
         ps = st.owners[s]
-        q, m = Q(ps.q), Q(ps.m)
         n = nparticles(ps)
+        kicks = _OpenHallKickSums()
         capacity = Base.checked_add(n, Base.checked_add(plan.counts[2s-1], plan.counts[2s]))
         candidate = ParticleSet{D,T}(capacity; q = ps.q, m = ps.m)
         _open_hall_gather!(st, ps, st.work.force)
@@ -192,29 +192,25 @@ function _open_hall_transport!(st::OpenHallHybrid{D,T}, h, plan) where {D,T}
                 ps.id[p],
                 ps.tag[p],
             )
-            weight = Q(ps.weight[p])
-            mass, charge = m * weight, q * weight
-            kick_energy += mass * sum(Q(velocity[c])^2 - Q(old[c])^2 for c = 1:3) / 2
-            kick_work +=
-                duration * charge * sum((Q(old[c]) + Q(velocity[c])) * Q(E[c]) for c = 1:3) / 2
-            kick_momentum = (
-                kick_momentum[1] + mass * (Q(velocity[1]) - Q(old[1])),
-                kick_momentum[2] + mass * (Q(velocity[2]) - Q(old[2])),
-                kick_momentum[3] + mass * (Q(velocity[3]) - Q(old[3])),
-            )
+            _open_hall_note_kick!(kicks, ps.weight[p], old, velocity, E)
         end
+        energy, work, momentum = _open_hall_kick_totals(kicks, ps, duration)
+        kick_energy += energy
+        kick_work += work
+        kick_momentum = map(+, kick_momentum, momentum)
         retained = 0
         # Stable forward compaction is safe: every written index is <= p.
         for p = 1:n
             velocity = ntuple(c -> candidate.v[c][p], 3)
             position = ntuple(d -> candidate.x[d][p], D)
-            result = _open_hall_apply_ion_boundary!(
+            result = _open_hall_advance_ion!(
                 ion_wall,
                 s,
                 ps,
                 position,
                 velocity,
                 candidate.weight[p],
+                h,
                 duration,
                 st.op.L,
                 walls,

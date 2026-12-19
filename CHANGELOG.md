@@ -773,6 +773,12 @@ records which capabilities have test and CI evidence, and the
 
 ### Changed
 
+- Open Hall ion steps, serial and distributed, sum kick work and particle totals in
+  fixed integer limbs, advance interior ions with one fused operation per coordinate
+  and gather fields in double-double arithmetic. Exact rational arithmetic remains for
+  wall contacts and for the rare sums whose rounding is uncertain. The gather is shared
+  with the sheared and annulus hybrids. Results are unchanged bit for bit.
+
 - CPU Boris kicks (with or without relativity), leapfrog priming and the hybrid
   endpoint predictor no longer send every particle to the slow checks when the
   whole-batch accuracy bound fails, as it does for most thermal populations. Each

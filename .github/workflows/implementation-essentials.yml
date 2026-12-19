@@ -682,6 +682,23 @@ jobs:
             -e 'using Pkg; Pkg.instantiate(); using HybridPlasmaPIC'
           julia --startup-file=no --threads=1 --project=. benchmark/particle_kicks.jl \
             "$PWD/.hpic-before-kicks" 2>&1 | tee particle-kicks.log
+      - name: Check out the open Hall ions with rational sums
+        if: ${{ inputs.suite == 'open-hall-hybrid' }}
+        uses: actions/checkout@v7
+        with:
+          ref: 438544a38ca31912773a9062ca747990c26cf5b7
+          path: .hpic-before-ions
+          persist-credentials: false
+      - name: Compare open Hall ion work on two revisions
+        if: ${{ inputs.suite == 'open-hall-hybrid' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          julia --startup-file=no benchmark/shared_environment.jl .hpic-before-ions
+          julia --startup-file=no --project="$PWD/.hpic-before-ions" \
+            -e 'using Pkg; Pkg.instantiate(); using HybridPlasmaPIC'
+          julia --startup-file=no --threads=1 --project=. benchmark/open_hall_pic_step.jl \
+            "$PWD/.hpic-before-ions" 2>&1 | tee open-hall-pic-step.log
       - name: Check out the collision campaign baseline
         if: ${{ inputs.suite == 'collision-resources' || inputs.suite == 'collision-peaks' }}
         uses: actions/checkout@v7
@@ -753,6 +770,7 @@ jobs:
             implicit-yee-preconditioner.log
             adaptive-dielectric-mode.log
             open-hall-induction.log
+            open-hall-pic-step.log
             open-donor-reference.log
             electron-transport-*.log
             annulus-geometry.log

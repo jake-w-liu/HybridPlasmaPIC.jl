@@ -443,7 +443,7 @@ function _mixed_pencil_pic_drift(
         native, _ = HybridPlasmaPIC._boris_batch_admission(ps, half, factor, h, scales...)
         guard = Val(!native)
         candidate = HybridPlasmaPIC.ParticleSet{D,T}(length(indices); q = ps.q, m = ps.m)
-        q, m = exact(ps.q), exact(ps.m)
+        kicks = HybridPlasmaPIC._OpenHallKickSums()
         keep = 0
         for p in indices
             initial = ntuple(c -> ps.v[c][p], 3)
@@ -453,22 +453,16 @@ function _mixed_pencil_pic_drift(
             all(isfinite, velocity) || throw(
                 ArgumentError("mixed Hall PIC Boris velocity is outside the finite stored range"),
             )
-            before, after = map(exact, initial), map(exact, velocity)
-            weight = exact(ps.weight[p])
-            mass, charge = m * weight, q * weight
-            kick_energy +=
-                mass * sum((after[c] - before[c]) * (after[c] + before[c]) for c = 1:3) / 2
-            kick_work +=
-                duration * charge * sum((before[c] + after[c]) * exact(electric[c]) for c = 1:3) / 2
-            kick_momentum = map(+, kick_momentum, ntuple(c -> mass * (after[c] - before[c]), 3))
+            HybridPlasmaPIC._open_hall_note_kick!(kicks, ps.weight[p], initial, velocity, electric)
             position = ntuple(d -> ps.x[d][p], Val(D))
-            path = _mixed_pencil_apply_ion_boundary!(
+            path = HybridPlasmaPIC._open_hall_advance_ion!(
                 ion_wall,
                 s,
                 ps,
                 position,
                 velocity,
                 ps.weight[p],
+                h,
                 duration,
                 op.L,
                 walls,
@@ -486,20 +480,14 @@ function _mixed_pencil_pic_drift(
                 )
             else
                 side = 2 * (s - 1) + path.face
-                exiting = path.velocity === velocity ? after : map(exact, path.velocity)
-                if path.weight === ps.weight[p]
-                    event = HybridPlasmaPIC._open_hall_event_exact(mass, charge, exiting)
-                else
-                    remaining = exact(path.weight)
-                    event = HybridPlasmaPIC._open_hall_event_exact(
-                        m * remaining,
-                        q * remaining,
-                        exiting,
-                    )
-                end
+                event = HybridPlasmaPIC._open_hall_event(ps, path.weight, path.velocity)
                 exited[side] = add(exited[side], event)
             end
         end
+        energy, work, momentum = HybridPlasmaPIC._open_hall_kick_totals(kicks, ps, duration)
+        kick_energy += energy
+        kick_work += work
+        kick_momentum = map(+, kick_momentum, momentum)
         push!(
             retained,
             keep == length(indices) ? candidate :

@@ -649,6 +649,33 @@ end
     return nothing
 end
 
+# Add x*y*z. The product x*y is split into its rounded value and an exact
+# remainder while neither can be subnormal. `rest` takes every other product, and
+# all of them in floating-point modes that would change the split.
+struct _ExactTripleSum
+    products::_ExactProductSum
+    rest::_DyadicSum
+end
+_ExactTripleSum() = _ExactTripleSum(_ExactProductSum(), _DyadicSum())
+
+@inline function _add_product!(total::_ExactTripleSum, x::T, y::T, z::T) where {T<:_IEEEFloat}
+    a, b = Float64(x), Float64(y)
+    product = a * b
+    if _boris_accuracy_mode() && 0x1p-900 <= abs(product) <= floatmax(Float64)
+        _add_product!(total.products, product, Float64(z))
+        remainder = fma(a, b, -product)
+        iszero(remainder) || _add_product!(total.products, remainder, Float64(z))
+        return nothing
+    end
+    parts = map(_dyadic_parts, (x, y, z))
+    any(part -> iszero(part[1]), parts) && return nothing
+    _dyadic_add!(total.rest, _dyadic_product(parts...)...)
+    return nothing
+end
+
+_exact_rational(total::_ExactTripleSum) =
+    _exact_rational(total.products) + _exact_rational(total.rest)
+
 function _exact_rational(total::_ExactProductSum)
     first_limb, last_limb = findfirst(!iszero, total.limbs), findlast(!iszero, total.limbs)
     (first_limb === nothing || last_limb === nothing) && return zero(Rational{BigInt})

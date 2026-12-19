@@ -65,6 +65,59 @@ end
     return ax, ay, az
 end
 
+# The exact gather from double-double sums, with whether each component is
+# certainly rounded once from the exact sum. With N nodes, all neglected roundings
+# stay below (N + 8)² * 2^-106 times the sum of term magnitudes while products
+# are far from the ends of the range. `bound` is four times that.
+@inline function _gather_vector_stencil_certified(
+    field_at,
+    st::NTuple{D,Any},
+    n,
+    stamp,
+    ::Type{T},
+    boundary,
+) where {D,T<:Union{Float32,Float64}}
+    head = tail = size = largest = (0.0, 0.0, 0.0)
+    _boris_accuracy_mode() || return (zero(T), zero(T), zero(T)), false
+    for c in stamp
+        o = Tuple(c)
+        weight = (Float64(st[1][2][o[1]]), 0.0)
+        for d = 2:D
+            product, rest = _eft_two_product(weight[1], Float64(st[d][2][o[d]]))
+            weight = (product, fma(weight[2], Float64(st[d][2][o[d]]), rest))
+        end
+        values = map(Float64, field_at(_stencil_node_index(st, n, o, boundary)))
+        terms = map(values, (weight, weight, weight)) do value, w
+            product, rest = _eft_two_product(w[1], value)
+            return product, fma(w[2], value, rest)
+        end
+        sums = map((a, term) -> _eft_two_sum(a, term[1]), head, terms)
+        head = map(first, sums)
+        tail = map((a, s, term) -> a + (s[2] + term[2]), tail, sums, terms)
+        size = map((a, term) -> a + abs(term[1]), size, terms)
+        largest = map((a, value) -> max(a, abs(value)), largest, values)
+    end
+    factor = 4 * Float64(length(stamp) + 8)^2 * 0x1p-106
+    out = map(head, tail, size, largest) do a, b, magnitude, field
+        iszero(field) && return zero(T), true
+        0x1p-400 <= magnitude <= 0x1p500 && field <= 0x1p500 || return zero(T), false
+        value, rest = _eft_two_sum(a, b)
+        bound = factor * magnitude
+        return _certain_rounding(T, value, value + (rest - bound), value + (rest + bound))
+    end
+    return map(first, out), all(last, out)
+end
+
+# Rounding to nearest is monotone, so a value between two numbers that round
+# alike rounds like them. `lower` and `upper` are themselves rounded: at Float64
+# they can only equal `value`, and at Float32 their neighbors are tested.
+@inline _certain_rounding(::Type{Float64}, value, lower, upper) =
+    value, lower == value == upper && !iszero(value)
+@inline function _certain_rounding(::Type{Float32}, value, lower, upper)
+    a, b = Float32(prevfloat(lower)), Float32(nextfloat(upper))
+    return a, a == b && !iszero(a) && isfinite(a)
+end
+
 # Complete the same stored per-axis stencil, with one publication per component.
 # The stored weights and fields are binary, so the sums need no common divisors.
 function _gather_vector_stencil_exact(
@@ -75,6 +128,11 @@ function _gather_vector_stencil_exact(
     ::Type{T},
     boundary,
 ) where {D,T<:_IEEEFloat}
+    if T !== Float16
+        certified, resolved =
+            _gather_vector_stencil_certified(field_at, st, n, stamp, T, boundary)
+        resolved && return certified
+    end
     weights = map(axis -> map(_dyadic_parts, axis[2]), st)
     sums = (_DyadicSum(), _DyadicSum(), _DyadicSum())
     term = BigInt()

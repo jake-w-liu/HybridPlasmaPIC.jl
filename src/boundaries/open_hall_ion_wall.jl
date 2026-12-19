@@ -270,6 +270,84 @@ function _open_hall_apply_ion_boundary!(
     return (face = path.face, position = path.position, velocity = path.velocity, weight = weight)
 end
 
+# Endpoint of a flight that certainly stays strictly inside the box, or nothing.
+# One FMA rounds the exact endpoint once. Rounding is monotone, so a rounded
+# endpoint strictly between two stored faces has its exact value there as well,
+# and a straight flight from inside the box then never reaches a face.
+@inline function _open_hall_interior_flight(
+    position::NTuple{D,T},
+    velocity::NTuple{3,T},
+    h::T,
+    lengths::NTuple{D,T},
+) where {D,T<:Union{Float32,Float64}}
+    _boris_accuracy_mode() || return nothing
+    endpoint = ntuple(d -> fma(velocity[d], h, position[d]), Val(D))
+    inside = all(ntuple(d -> zero(T) < endpoint[d] < lengths[d], Val(D)))
+    return inside & (zero(T) <= position[1] <= lengths[1]) ? endpoint : nothing
+end
+
+# Full-step flight of an old particle. `duration` is the exact value of `h`.
+function _open_hall_advance_ion!(
+    ledger,
+    s,
+    ps,
+    position,
+    velocity,
+    weight,
+    h,
+    duration,
+    lengths,
+    walls,
+)
+    endpoint = _open_hall_interior_flight(position, velocity, h, lengths)
+    endpoint === nothing || return (; face = 0, position = endpoint, velocity, weight)
+    return _open_hall_apply_ion_boundary!(
+        ledger,
+        s,
+        ps,
+        position,
+        velocity,
+        weight,
+        duration,
+        lengths,
+        walls,
+    )
+end
+
+# Exact weighted sums of one population's kicks, before its mass and charge.
+struct _OpenHallKickSums
+    momentum::NTuple{3,_ExactTripleSum}
+    twice_energy::_ExactTripleSum
+    twice_work::_ExactTripleSum
+end
+_OpenHallKickSums() = _OpenHallKickSums(
+    ntuple(_ -> _ExactTripleSum(), Val(3)),
+    _ExactTripleSum(),
+    _ExactTripleSum(),
+)
+
+@inline function _open_hall_note_kick!(sums::_OpenHallKickSums, weight, before, after, electric)
+    unit = one(weight)
+    for c = 1:3
+        a, b, e = after[c], before[c], electric[c]
+        _add_product!(sums.momentum[c], weight, a, unit)
+        _add_product!(sums.momentum[c], weight, -b, unit)
+        _add_product!(sums.twice_energy, weight, a, a)
+        _add_product!(sums.twice_energy, weight, b, -b)
+        _add_product!(sums.twice_work, weight, e, a)
+        _add_product!(sums.twice_work, weight, e, b)
+    end
+    return nothing
+end
+
+function _open_hall_kick_totals(sums::_OpenHallKickSums, ps, duration)
+    Q = _exact_rational
+    mass = Q(ps.m)
+    energy = mass * Q(sums.twice_energy) / 2
+    work = duration * Q(ps.q) * Q(sums.twice_work) / 2
+    return energy, work, map(p -> mass * Q(p), sums.momentum)
+end
+
 function _open_hall_fractional_ion_split(weight::T, fraction, m, q, incident) where {T}
     Q = _exact_rational
     represented_weight = Q(weight)

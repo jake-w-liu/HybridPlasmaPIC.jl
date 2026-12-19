@@ -277,7 +277,31 @@ end
             end
             @test rounding_cell_contains(gathered[c], total)
         end
+        # Fields of ordinary size need no exact integers.
+        ordinary = (fields[1], fields[3], fields[1])
+        quick, resolved = H._gather_vector_stencil_certified(
+            index -> map(a -> a[index...], ordinary),
+            stencil,
+            g.n,
+            stamp,
+            T,
+            Val(:periodic),
+        )
+        @test resolved && quick == (gathered[1], gathered[3], gathered[1])
     end
+    # A sum halfway between two stored values is left to the exact gather.
+    halves = ((1, (T(0.5), T(0.5))),)
+    tie = (one(T), nextfloat(one(T)))
+    @test !last(
+        H._gather_vector_stencil_certified(
+            index -> ntuple(_ -> tie[index[1]], 3),
+            halves,
+            (2,),
+            CartesianIndices((2,)),
+            T,
+            Val(:periodic),
+        ),
+    )
     ps.v[1][1] = T(Inf)
     sums = ntuple(_ -> fill(zero(Q), g.n), 4)
     @test_throws ArgumentError H._deposit_exact_charged_moments!(sums, ps, g, CIC(), Val(:periodic))
