@@ -160,4 +160,5 @@ constructor rejects a positive scalar Coulomb logarithm with fixed
 charge-only populations.
 `test/test_distributed_collisional_live_transfer.jl` steps seeded models with
 either split and with two common substeps, moves and restores them between
-process grids and continues them. Stock streams have no MPI test yet.
+process grids and continues them. It moves stock rank streams the same way, with
+and without the declared reseed.

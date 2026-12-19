@@ -154,6 +154,12 @@ end
         inner = distributed_electrostatic_pic(grid, species; grid_dc = :project)
         return distributed_collisional_electrostatic_pic(inner, species; coulomb..., stream...)
     end
+    electromagnetic(m) = (m.E..., m.B..., m.J..., m.rho_n, m.rho_np1)
+    function electromagnetic_model(grid, species; n_sub = 1, stream...)
+        inner = distributed_empic(grid, species; c = 1.0, grid_dc = :project, n_sub)
+        _pencil_fill_mode!(inner.B[3], i -> 1 / 8 + sinpi(i[1] / 2) / 64)
+        return distributed_collisional_empic(inner, species; coulomb..., stream...)
+    end
 
     @testset "Seeded electrostatic" begin
         source, model = _clt_seeded(
@@ -224,15 +230,17 @@ end
         (:field_then_coulomb, 2),
         (:coulomb_field_coulomb, 1),
     )
-        function build(grid, species)
-            inner = distributed_empic(grid, species; c = 1.0, grid_dc = :project, n_sub)
-            _pencil_fill_mode!(inner.B[3], i -> 1 / 8 + sinpi(i[1] / 2) / 64)
-            collision_stream = :philox4x32_10_cell_channel_counter_v1
-            stream = (; collision_seed = 0x71, collision_stream, split_policy)
-            return distributed_collisional_empic(inner, species; coulomb..., stream...)
-        end
-        arrays(m) = (m.E..., m.B..., m.J..., m.rho_n, m.rho_np1)
-        _clt_seeded(build, advance!, repartition_empic!, arrays, _crs_species, _crs_empty, comm)
+        collision_stream = :philox4x32_10_cell_channel_counter_v1
+        options = (; collision_seed = 0x71, collision_stream, split_policy, n_sub)
+        _clt_seeded(
+            (grid, species) -> electromagnetic_model(grid, species; options...),
+            advance!,
+            repartition_empic!,
+            electromagnetic,
+            _crs_species,
+            _crs_empty,
+            comm,
+        )
     end
     @testset "Seeded hybrid with evolving pressure" begin
         physics = HybridModel(EvolvingElectrons{Float64}(5 / 3); nfloor = 1 / 16)
@@ -246,35 +254,38 @@ end
             comm,
         )
     end
-    @testset "Rank streams" begin
+    @testset "Rank streams of the $name model" for (name, build, transfer!, arrays) in (
+        ("electrostatic", electrostatic_model, repartition_espic!, electrostatic),
+        ("electromagnetic", electromagnetic_model, repartition_empic!, electromagnetic),
+    )
         first_grid, second_grid = _clt_grids(comm)
         same_grid, _ = _clt_grids(comm)
         xoshiro = HybridPlasmaPIC.Random.Xoshiro
-        bits(st, species) = _clt_bits(electrostatic(st.inner), species, comm)
+        bits(st, species) = _clt_bits(arrays(st.inner), species, comm)
         source_species, same_species, species = _crs_species(comm), _crs_empty(), _crs_empty()
-        source = electrostatic_model(first_grid, source_species; rng = xoshiro(100 + rank))
-        same = electrostatic_model(same_grid, same_species; rng = xoshiro(200 + rank))
-        model = electrostatic_model(second_grid, species; rng = xoshiro(300 + rank))
+        source = build(first_grid, source_species; rng = xoshiro(100 + rank))
+        same = build(same_grid, same_species; rng = xoshiro(200 + rank))
+        model = build(second_grid, species; rng = xoshiro(300 + rank))
         init!(source, source_species)
         advance!(source, source_species)
         expected = bits(source, source_species)
 
         # The same ownership keeps each rank's stream.
-        @test repartition_espic!(same, source) === same
+        @test transfer!(same, source) === same
         @test same.rng == source.rng && same.rng !== source.rng
         @test bits(same, same_species) == expected
 
         # A changed layout needs the declared reseed and leaves the model alone
         # without it. The reseed repeats and differs between ranks.
-        @test_throws ArgumentError repartition_espic!(model, source)
+        @test_throws ArgumentError transfer!(model, source)
         @test model.phase === :uninitialized && model.rng == xoshiro(300 + rank)
         @test all(ps -> isempty(ps.weight), species)
-        @test repartition_espic!(model, source; rng_redistribution = policy) === model
+        @test transfer!(model, source; rng_redistribution = policy) === model
         @test bits(model, species) == expected
         stream = copy(model.rng)
         draws = _crs_first_draws(model, comm)
         @test allunique(draws) && isdisjoint(draws, _crs_first_draws(source, comm))
-        @test repartition_espic!(model, source; rng_redistribution = policy) === model
+        @test transfer!(model, source; rng_redistribution = policy) === model
         @test model.rng == stream
 
         for (st, owned) in ((source, source_species), (same, same_species), (model, species))
