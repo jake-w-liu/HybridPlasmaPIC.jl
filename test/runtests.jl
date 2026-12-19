@@ -11,6 +11,7 @@ const HPIC_TEST_GROUPS = [
         "test_slab_gyrokinetic_oracles.jl",
         "test_sheared_hybrid.jl",
         "test_toroidal_annulus_hybrid.jl",
+        "test_toroidal_solid_models.jl",
         "test_implicit_em.jl",
         "test_implicit_yee_em.jl",
         "test_implicit_yee_transverse.jl",
@@ -246,6 +247,8 @@ const HPIC_TEST_GROUPS = [
         "test_adaptive_yee_open_migration.jl",
         "test_adaptive_yee_open_empic.jl",
         "test_adaptive_yee_walls.jl",
+        "test_material_yee_pic.jl",
+        "test_adaptive_maxwell.jl",
     ],
     [
         "test_io_configuration_ownership.jl",
@@ -282,6 +285,9 @@ const HPIC_TEST_GROUPS = [
         "test_yee_reflecting_layer_em_pic.jl",
         "test_yee_open_em_pic.jl",
         "test_yee_relativistic_capture.jl",
+        "test_empic_variants.jl",
+        "test_evolving_gyrotropic.jl",
+        "test_adaptive_hybrid_models.jl",
     ],
 ]
 # Preserve the unsharded include order when running all tests.

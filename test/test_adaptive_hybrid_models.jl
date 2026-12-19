@@ -1,0 +1,223 @@
+module TestAdaptiveHybridModels
+using HybridPlasmaPIC, Test
+const H = HybridPlasmaPIC
+const Q = Rational{BigInt}
+
+# Structural equality, since `isequal` compares receipt structs by identity.
+function same(a, b)
+    typeof(a) === typeof(b) || return false
+    a isa Union{Number,Symbol,AbstractString,Nothing,Type} && return isequal(a, b)
+    a isa AbstractArray && return axes(a) == axes(b) && all(splat(same), zip(a, b))
+    return all(i -> same(getfield(a, i), getfield(b, i)), 1:fieldcount(typeof(a)))
+end
+
+# Fresh models loaded from either format must continue bit for bit.
+function continues(restored, archived, model)
+    mktempdir() do dir
+        save_checkpoint(joinpath(dir, "raw"), model)
+        archive_run(joinpath(dir, "archive"), model; rng_seed = 5)
+        load_checkpoint!(restored, joinpath(dir, "raw"))
+        load_archive!(archived, joinpath(dir, "archive"))
+    end
+    @test same(snapshot(archived), snapshot(model))
+    step!(restored)
+    step!(model)
+    @test same(snapshot(restored), snapshot(model))
+end
+
+# One ion and one electron gyrocentre on a box of length 4.
+gyro_mesh(n, refinements = ()) =
+    CartesianAMRHierarchy((n, n, n), (4.0, 4.0, 4.0), refinements; periodic = true)
+function gyrokinetic(mesh, electron; mu = 1 / 64)
+    populations = [GyrocentreSet{Float64}(1; q, m) for (q, m) in ((1, 4), (-1, 1))]
+    for (p, x) in zip(populations, ((0.5, 0.5, 0.5), electron))
+        foreach(fill!, p.X, x)
+        fill!(p.mu, mu)
+    end
+    options = (B0 = 2, permittivity = 1, dt = 1 / 16, nring = 8, rtol = 1e-10)
+    return AdaptiveSlabGyrokineticPIC(mesh, populations; options...)
+end
+markers(model) = [only.((p.X..., p.vpar)) for p in model.owners]
+function snapshot(model::AdaptiveSlabGyrokineticPIC)
+    d = slab_gyrokinetic_diagnostics(model)
+    return (markers(model), d.time, d.step, d.phi, d.energy, d.kinetic, d.mesh_work, d.last_work)
+end
+snapshot(model::AdaptiveYeeHybridPIC) = H._checkpoint_state(model)
+
+@testset "Gyrocentres drift with E x B and refine without changing the model" begin
+    model = gyrokinetic(gyro_mesh(4), (1.5, 0.5, 1.5); mu = 0)
+    # Field at both markers from a dense NumPy solve of the Q1 equations with
+    # permittivity 1 + n*m/B0^2 = 1 + 5/256 across B0 and 1 along it.
+    E, h = (0.026819923371647, 0.0, 0.027230415860735), 1 / 16
+    @test maximum(abs, Float64.(composite_electric_field(model, (0.5, 0.5, 0.5))) .- E) <= 1e-9
+    step!(model)
+    # dX/dt = (E_y, -E_x)/B0 for both charges and dv/dt = q*E_z/m. The same port
+    # gives relative O(h^2) errors of 4e-5 in y and 1.1e-4 in v over this step.
+    for p in model.owners
+        @test isapprox(p.X[2][1] - 0.5, -h * E[1] / 2; rtol = 2e-4)
+        @test isapprox(p.vpar[1], h * p.q / p.m * E[3]; rtol = 2e-4)
+    end
+    before = snapshot(model)
+    @test_throws "configured fixed interval" step!(model, h / 2)
+    @test same(snapshot(model), before)
+
+    # A fully refined 2^3 base is the uniform 4^3 mesh. A Gauss residual of 1e-10
+    # changes E by less than 2e-10, which acts for 1/8 time unit at rates up to 1.
+    far = (2.5, 0.5, 2.5)
+    everywhere = Tuple((0, (i, j, k)) for k = 1:2 for j = 1:2 for i = 1:2)
+    fine, uniform = gyrokinetic(gyro_mesh(2, everywhere), far), gyrokinetic(gyro_mesh(4), far)
+    foreach(_ -> (step!(fine); step!(uniform)), 1:2)
+    for (a, b) in zip(markers(fine), markers(uniform))
+        @test maximum(abs, a .- b) <= 1e-10
+    end
+
+    # After a regrid the step must equal one from a model built on the new mesh.
+    coarse() = gyrokinetic(gyro_mesh(2), far)
+    corner = gyro_mesh(2, ((0, (1, 1, 1)),))
+    model, fresh = coarse(), gyrokinetic(corner, far)
+    step!(model)
+    moved = markers(model)
+    regrid!(model, corner)
+    @test markers(model) == moved
+    @test iszero(slab_gyrokinetic_diagnostics(model).last_regrid.work.interpolation_work)
+    for (p, x) in zip(fresh.owners, moved)
+        foreach(fill!, (p.X..., p.vpar), x)
+    end
+    init!(fresh)
+    step!(fresh)
+    continues(coarse(), coarse(), model)
+    @test markers(model) == markers(fresh)
+
+    # Each marker gives its base cell four times the mean density.
+    adapt!(model; refine_threshold = 2, coarsen_threshold = 1 / 2, max_level = 1, buffer = 0)
+    refined = slab_gyrokinetic_diagnostics(model).mesh.refinements
+    @test Set(refined) == Set(((0, (1, 1, 1)), (0, (2, 1, 2))))
+end
+
+const DENSITY, YEE_DT = 4, 1 / 64
+ion(x, v; q = 4.0) = (position = x, velocity = v, charge = q, mass = 4.0)
+yee_mesh(refinements = ()) =
+    CartesianAMRHierarchy((2, 2, 2), (2.0, 2.0, 2.0), refinements; periodic = true)
+function flux(topology, field)
+    return map(topology.faces) do face
+        area = prod(face.upper[d] - face.lower[d] for d = 1:3 if d != face.axis)
+        return Q(field(face.lower)[face.axis]) * area
+    end
+end
+function yee(field, ions, density = DENSITY; max_iterations = 40, kwargs...)
+    mesh = yee_mesh()
+    magnetic = flux(AdaptiveYeeTopology(mesh), field)
+    fields = (dt = YEE_DT, edge_atol = 1e-8, face_atol = 1e-8, max_iterations)
+    orbits = (position_atol = 1e-12, velocity_atol = 1e-12, max_orbit_iterations = 40)
+    return AdaptiveYeeHybridPIC(mesh, magnetic, ions, density; fields..., orbits..., kwargs...)
+end
+# One ion per cell at a common offset, so every field depends on x only.
+lattice(velocity) =
+    [ion((i + 0.25, j + 0.375, k + 0.6875), velocity(i)) for k = 0:1 for j = 0:1 for i = 0:1]
+kinetic(ions) = sum(p -> Q(p.mass) * sum(v -> Q(v)^2, p.velocity) / 2, ions)
+
+@testset "The adaptive Yee hybrid step keeps uniform flow and the energy budget" begin
+    topology = AdaptiveYeeTopology(yee_mesh())
+    B, v = (0.5, 0.25, 1.0), (0.25, 0.125, -0.125)
+    E = (v[3] * B[2] - v[2] * B[3], v[1] * B[3] - v[3] * B[1], v[2] * B[1] - v[1] * B[2])
+    # Uniform flow keeps E = -v x B exactly. An edge residual of 1e-8 leaves at most
+    # twice that error in E, so 4*dt*2e-8 in a face flux and dt*2e-8 in a velocity.
+    model = yee(_ -> B, lattice(_ -> v))
+    step!(model)
+    state = adaptive_yee_hybrid_state(model)
+    @test maximum(abs, state.electric .- [E[edge.axis] for edge in topology.edges]) <= 2e-8
+    @test maximum(abs, state.magnetic .- flux(topology, _ -> B)) <= 2e-9
+    @test all(p -> maximum(abs.(p.velocity .- v)) <= 1e-9, state.ions)
+
+    # Sheared ions and field exchange energy with each other and heat electrons.
+    field(x) = (1.0, iszero(x[1]) ? 0.25 : -0.25, 0.0)
+    ions = lattice(i -> (0.0, iseven(i) ? 0.25 : -0.25, 0.0))
+    build(; kwargs...) = yee(field, ions; resistivity = 1 / 16, electron_heat = 0, kwargs...)
+    model = build()
+    step!(model)
+    state = adaptive_yee_hybrid_state(model)
+    change = Q(YEE_DT) .* adaptive_yee_curl(topology, state.electric)
+    @test state.magnetic == flux(topology, field) .- change
+    heat, work = sum(state.electron_heat.energy), kinetic(state.ions) - kinetic(ions)
+    # The field residual of 1e-8 times the summed flux and impulse, below ten.
+    @test abs(state.receipt.magnetic_energy_change + work + heat) <= 1e-7
+    @test heat > 1e-4 && abs(work) > 1e-5
+    continues(build(), build(), model)
+
+    stalled = build(max_iterations = 1)
+    before = snapshot(stalled)
+    @test_throws "did not converge within its iteration limit" step!(stalled)
+    @test same(snapshot(stalled), before)
+end
+
+@testset "Refinement keeps uniform flux while an ion crosses the interface" begin
+    # A charged ion at rest and a neutral one along x leave no current, so the
+    # uniform field and both straight paths are exact.
+    B, start = (0.5, 0.25, 1.0), (1 - 1 / 256, 0.3125, 0.375)
+    rest = ion((0.3125, 0.4375, 0.65625), (0.0, 0.0, 0.0))
+    ions = [rest, ion(start, (1.0, 0.0, 0.0); q = 0.0)]
+    model = yee(_ -> B, ions, AdaptiveYeePathIonDensity(DENSITY))
+    refined = yee_mesh(((0, (1, 1, 1)),))
+    topology = AdaptiveYeeTopology(refined)
+    regrid!(model, refined)
+    @test iszero(adaptive_yee_hybrid_state(model).mesh_work)
+    step!(model)
+    state = adaptive_yee_hybrid_state(model)
+    @test state.magnetic == flux(topology, _ -> B) && all(iszero, state.electric)
+    @test state.ions[1] == rest
+    @test state.ions[2].position == (start[1] + YEE_DT, start[2], start[3])
+    @test sum(state.ion_charge_density .* topology.cell_volumes) == DENSITY * 8 + 4
+end
+
+@testset "Raycon absorption reaches annulus electrons and ions in full" begin
+    mesh = ToroidalAnnulusGrid((3, 3, 3); R0 = 2, r_inner = 1 / 4, r_outer = 1 / 2, T = Float64)
+    prob = H.Raycon.cmod_parameters()
+    units = PlasmaUnits(1e20, 1.0, prob.cnst.mp, prob.cnst.e, 4e-7 * pi, prob.cnst.c)
+    # One segment at r = 0.35 in the outer midplane and one outside the annulus.
+    y = [2.3 2.4 2.9; 0.0 0.0 0.0; 0.0 0.0 0.0; 0.0 0.0 0.0]
+    dep = [0.0 0.1 0.15; 0.0 0.2 0.3; 0.0 0.05 0.05]
+    path = (sigma = [0.0, 1.0, 2.0], y, dep, status = :end_of_span)
+    trace = (rays = [(status = :end_of_span,)], amplitude = [path])
+    electrons = raycon_annulus_heating(mesh, prob, trace; electron_species = 1, electron_power = 3)
+    @test electrons.annulus_power == 3 * Q(0.1) / Q(0.15)
+    receiver = (ion_species = 2, population = 1, ion_power = 1 / 4, deposition_scale = 1)
+    heating = raycon_annulus_ion_heating(mesh, units, prob, trace; receiver...)
+    power = heating.node_power
+    @test heating.annulus_power == Q(0.2) / 4 == mesh.n[3] * sum(power)
+    @test heating.outside_power == (Q(0.3) - Q(0.2)) / 4
+    # Linear weights reproduce the segment midpoint, here to decimal rounding.
+    radius = 1 / 4 + sum((i - 1) / 8 * power[i, j] for i = 1:3, j = 1:3) / sum(power)
+    @test abs(radius - 0.35) <= 1e-14
+
+    # The joint map splits one launch between two receivers and the remainder.
+    receivers = ((ray_species = 2,), (ray_species = 3,))
+    launch = (; receivers, launch_power = Q(1 // 4), calibration = Q(1))
+    powers, shares = H._tah_joint_ion_ray_maps(mesh, prob, trace, launch)
+    @test powers[1] == power && mesh.n[3] * sum(powers[2]) == Q(0.05) / 4
+    @test sum(sum, shares.receivers) + shares.other + shares.unallocated == Q(1 // 4)
+
+    # The plasma rests in equilibrium, so its kinetic energy is the ion RF work.
+    h, rate = 1 / 1024, Q(1 // 1024)
+    for source in ((rf_heating = electrons,), (ion_rf_heating = heating,))
+        p = ParticleSet{3,Float64}(144; q = 1, m = 2)
+        load_toroidal_annulus_cold!(p, mesh; number_density = 1, particles_per_cell = (2, 2, 2))
+        beta0 = toroidal_annulus_vacuum_flux(mesh; strength = 1.0)
+        plasma = (; beta0, pe0 = fill(1 / 8, mesh.n), pressure_reservoir = (1 / 8, 1 / 8))
+        st = ToroidalAnnulusHybridPIC(mesh, [p]; plasma..., source...)
+        init!(st, [p])
+        step!(st, [p], h)
+        d = toroidal_annulus_diagnostics(st, [p])
+        if haskey(source, :rf_heating)
+            @test d.rf_heating.cumulative_work == rate * electrons.annulus_power
+            continue
+        end
+        mapped, receipt = rate * heating.annulus_power, d.ion_rf_heating
+        @test iszero(receipt.total_pending) && receipt.cumulative_work.ideal == mapped
+        @test receipt.cumulative_partition.mapped_absorption == mapped
+        energy = sum(i -> p.weight[i] * sum(v -> v[i]^2, p.v), eachindex(p.weight))
+        @test isapprox(energy, Float64(mapped); rtol = 1e-10)
+        # Equilibrium velocities near 1e-14 times the mass 15 bound the momentum.
+        @test all(v -> abs(sum(p.weight .* v)) <= 1e-12, p.v)
+    end
+end
+end # module

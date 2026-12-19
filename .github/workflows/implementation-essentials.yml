@@ -39,6 +39,7 @@ on:
           - slab-gyrokinetic
           - sheared-hybrid
           - toroidal-annulus
+          - toroidal-solid
           - implicit-em
           - implicit-hybrid-pressure
           - implicit-yee-em
@@ -47,10 +48,12 @@ on:
           - periodic-adaptive-composite-es
           - adaptive-yee-heat-subcycling
           - adaptive-yee-open
+          - material-maxwell
           - shared-cuda-scalars
           - completed-clock
           - checkpoint-migrations
           - mpi-reference
+          - model-coverage
           - open-hall-hybrid
           - format-candidate
           - source-representation
@@ -182,6 +185,7 @@ jobs:
               "slab-gyrokinetic" => ("test_slab_gyrokinetic.jl", "test_slab_gyrokinetic_mirror_thermal_pairs.jl"),
               "sheared-hybrid" => ("test_sheared_hybrid.jl",),
               "toroidal-annulus" => ("test_toroidal_annulus_hybrid.jl", "test_toroidal_annulus_walls.jl", "test_toroidal_annulus_inputs.jl", "test_fusion.jl"),
+              "toroidal-solid" => ("test_toroidal_solid_models.jl",),
               "implicit-em" => ("test_implicit_em.jl", "test_implicit_hybrid_phase.jl"),
               "implicit-hybrid-pressure" => ("test_implicit_hybrid_pressure.jl", "test_implicit_hybrid.jl", "test_implicit_hybrid_subcycle.jl", "test_implicit_hybrid_phase.jl", "test_scalar_pressure_range.jl", "test_evolving_pressure.jl", "test_evolving_pressure_accuracy.jl", "test_evolving_pressure_energy.jl", "test_transport_electrons.jl", "test_transport_electrons_io.jl", "test_transport_hyperresistivity.jl"),
               "implicit-yee-em" => ("test_implicit_yee_em.jl", "test_implicit_yee_transverse.jl", "test_implicit_yee_cell_tiling.jl", "test_implicit_yee_nonuniform.jl"),
@@ -191,6 +195,7 @@ jobs:
               "periodic-adaptive-composite-es" => ("test_periodic_adaptive_composite_electrostatic.jl", "test_adaptive_composite_electrostatic.jl", "test_static_composite_electrostatic.jl", "test_dynamic_composite_electrostatic.jl", "test_implicit_yee_em.jl", "test_implicit_yee_transverse.jl"),
               "adaptive-yee-heat-subcycling" => ("test_adaptive_yee_heat_subcycling.jl",),
               "adaptive-yee-open" => ("test_adaptive_yee_open_empic.jl", "test_adaptive_yee_walls.jl", "test_adaptive_yee_open_migration.jl"),
+              "material-maxwell" => ("test_material_yee_pic.jl", "test_adaptive_maxwell.jl"),
               "shared-cuda-scalars" => ("test_shared_scalar_shapes.jl", "test_moment_normalization.jl", "test_boris_accuracy.jl", "test_rk4_original_duration.jl", "test_ohm_scalar_range.jl", "test_hybrid.jl"),
               "completed-clock" => ("test_step_clocks.jl", "test_io_clock.jl"),
               "checkpoint-migrations" => ("test_adaptive_yee_open_migration.jl", "test_implicit_yee_em.jl", "test_empic_species_schedule.jl", "test_empic1d_species.jl"),
@@ -223,6 +228,7 @@ jobs:
               "rk4-affine" => ("test_rk4_original_duration.jl", "test_rk4_mixed_stability.jl", "test_transport_electrons.jl", "test_phase_helpers.jl"),
               "bounded-fields" => ("test_yee_particle_charge.jl", "test_bounded_maxwell.jl", "test_sourced_yee.jl", "test_sourced_yee_modes.jl", "test_sourced_yee_additional.jl", "test_yee_pml.jl", "test_yee_cpml.jl"),
               "yee-layers" => ("test_yee_pml.jl", "test_yee_cpml.jl"),
+              "model-coverage" => ("test_empic_variants.jl", "test_evolving_gyrotropic.jl", "test_adaptive_hybrid_models.jl"),
             )
             if ENV["IMPLEMENTATION_SUITE"] == "tps-studies"
               suites["tps-studies"] = Tuple(include(joinpath("test", "tps_study_files.jl")))

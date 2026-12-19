@@ -380,6 +380,7 @@ end
 function archive_run(
     path::AbstractString,
     model::AdaptiveMaxwellSourced;
+    rng_seed::Integer = 0,
     boundary_desc::AbstractString = "adaptive Yee periodic axes $(model._field.topology.periodic_axes)",
     normalization::AbstractString = "epsilon0=1",
     kwargs...,
@@ -390,6 +391,7 @@ function archive_run(
             path,
             model,
             _ams_checkpoint_snapshot(model);
+            rng_seed,
             boundary_desc,
             normalization,
             kwargs...,

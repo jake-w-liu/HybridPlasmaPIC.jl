@@ -344,6 +344,7 @@ end
 function archive_run(
     path::AbstractString,
     st::AdaptiveMaxwellMultirate;
+    rng_seed::Integer = 0,
     boundary_desc::AbstractString = "adaptive Yee axes $(st._field.topology.periodic_axes)",
     normalization::AbstractString = "epsilon0=1",
     kwargs...,
@@ -354,6 +355,7 @@ function archive_run(
             path,
             st,
             _amr_maxwell_checkpoint_snapshot(st);
+            rng_seed,
             boundary_desc,
             normalization,
             kwargs...,

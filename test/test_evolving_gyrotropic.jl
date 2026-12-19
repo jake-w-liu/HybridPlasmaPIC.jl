@@ -1,0 +1,194 @@
+module TestEvolvingGyrotropic
+using HybridPlasmaPIC, Test
+const H = HybridPlasmaPIC
+const Q = Rational{BigInt}
+
+# Structural equality, since `isequal` compares receipt structs by identity.
+function same(a, b)
+    typeof(a) === typeof(b) || return false
+    a isa Union{Number,Symbol,AbstractString,Nothing,Type} && return isequal(a, b)
+    a isa AbstractArray && return axes(a) == axes(b) && all(splat(same), zip(a, b))
+    return all(i -> same(getfield(a, i), getfield(b, i)), 1:fieldcount(typeof(a)))
+end
+packet(st, species) = deepcopy(H._checkpoint_state(st, species))
+
+function rejects(st, species, dt, message)
+    before = packet(st, species)
+    @test_throws message step!(st, species, dt)
+    @test same(packet(st, species), before)
+end
+
+# A fresh owner loaded from either format must continue bit for bit.
+function continues((r, rs), (a, as), st, species, dt)
+    mktempdir() do dir
+        save_checkpoint(joinpath(dir, "raw"), st, species)
+        archive_run(joinpath(dir, "archive"), st, species; rng_seed = 5)
+        load_checkpoint!(r, rs, joinpath(dir, "raw"))
+        load_archive!(a, as, joinpath(dir, "archive"))
+    end
+    @test same(packet(a, as), packet(st, species))
+    step!(st, species, dt)
+    step!(r, rs, dt)
+    @test same(packet(r, rs), packet(st, species))
+end
+
+spread(a) = (maximum(a) - minimum(a)) / minimum(a)
+
+# Uniform plasma with a sinusoidal compression along x, B along one axis.
+function compression(axis; minimum_B = 1e-6)
+    ps = ParticleSet{1,Float64}(64)
+    ps.x[1] .= ((1:64) .- 1 / 2) ./ 4
+    ps.weight .= 1 / 4
+    @. ps.v[1] = sinpi(ps.x[1] / 8) / 4
+    model = HybridModel(EvolvingCGLElectrons(minimum_B))
+    st = HybridStepper(FourierGrid((16,), (16.0,)), model, CIC(), 64)
+    return seed!(st, axis), ps
+end
+function seed!(st, axis)
+    pressure = gyrotropic_electron_pressures(st)
+    fill!(pressure.perpendicular, 0.1)
+    fill!(pressure.parallel, 0.15)
+    st.fields.B[axis] .= 1
+    return st
+end
+
+@testset "Compression keeps the double adiabatic invariants" begin
+    # p_perp/(nB) and p_par*B^2/n^3 are constant. Across B, flux freezing gives
+    # n ~ B, so p_perp ~ B^2 and p_par ~ B. Along B the field is constant, so
+    # p_perp ~ n and p_par ~ n^3. A NumPy port of this case gives spreads of 3e-11
+    # and 2e-10 from products on the grid for compressions of 0.1. Allow 1e-9.
+    # p_par and B share the same linear rows, which leaves only rounding there.
+    across, ps = compression(3)
+    init!(across, ps)
+    foreach(_ -> step!(across, ps, 1 / 16; NB = 2), 1:8)
+    p, B = gyrotropic_electron_pressures(across), across.fields.B[3]
+    @test spread(B) > 0.05
+    @test spread(p.parallel ./ B) <= 256eps()
+    @test spread(p.perpendicular ./ B .^ 2) <= 1e-9
+
+    along, ions = compression(1)
+    init!(along, ions)
+    foreach(_ -> step!(along, ions, 1 / 16; NB = 2), 1:8)
+    p = gyrotropic_electron_pressures(along)
+    @test all(==(1), along.fields.B[1]) && spread(p.perpendicular) > 0.05
+    @test spread(p.parallel ./ p.perpendicular .^ 3) <= 1e-9
+
+    d = gyrotropic_electron_diagnostics(along)
+    stored = sum(Q, p.perpendicular) + sum(Q, p.parallel) / 2
+    @test stored == d.history.initial_energy + d.history.cumulative.pressure_energy_change
+    continues(compression(3), compression(3), across, ps, 1 / 32)
+
+    # One step lowers B to about 1 - (pi/32)/4, below the admitted minimum.
+    st, population = compression(3; minimum_B = 0.99)
+    init!(st, population)
+    rejects(st, population, 1 / 4, "below minimum_B")
+end
+
+function implicit_compression()
+    g = FourierGrid((4,), (4.0,))
+    species = [ParticleSet{1,Float64}(4)]
+    species[1].x[1] .= 0:3
+    species[1].v[1] .= [0, 1 / 4, 0, -1 / 4]
+    st = ImplicitHybridStepper(g, HybridModel(EvolvingCGLElectrons(1e-6)), CIC(), species)
+    return seed!(st, 3), species
+end
+
+@testset "The implicit step keeps the same invariants" begin
+    st, species = implicit_compression()
+    init!(st, species)
+    p, B = gyrotropic_electron_pressures(st), st.fields.B[3]
+    energy() = sum(Q, p.perpendicular) + sum(Q, p.parallel) / 2
+    opening = energy()
+    step!(st, species, 1 / 16)
+    solver, report = st.last_report.solver, st.last_report.gyrotropic_pressure
+    @test spread(B) > 0.02
+    # Proportional midpoint rows differ only by their two solver residuals and rounding.
+    @test maximum(abs, p.parallel .- 0.15 .* B) <= 4 * solver.tolerance + 64eps()
+    # The midpoint truncation is 1.5e-5 in a port of these rows.
+    @test spread(p.perpendicular ./ B .^ 2) <= 3e-5
+    @test report.delta_electron == energy() - opening
+    @test report.energy_change == sum(report.defects)
+    continues(implicit_compression(), implicit_compression(), st, species, 1 / 32)
+end
+
+function conducting(closure; pe, B = (0, 0, 1), mass = 1)
+    g = FourierGrid((4,), (4.0,))
+    ps = ParticleSet{1,Float64}(4; m = mass)
+    ps.x[1] .= 0:3
+    st = HybridStepper(g, HybridModel(closure; nfloor = 1 / 2), NGP(), 4)
+    st.fields.pe .= pe
+    foreach(fill!, st.fields.B, B)
+    return st, ps
+end
+
+# Four-node Fourier rows for unit density and a uniform field with x direction
+# cosine b. The cap uses the full flux along B, including its part outside x.
+function spitzer_entropy_rate(p, b, c)
+    k = BigFloat(pi) / 2
+    odd(a) = [k * (a[mod1(i + 1, 4)] - a[mod1(i - 1, 4)]) / 2 for i = 1:4]
+    nyquist(a) = [k * (a[1] - a[2] + a[3] - a[4]) / 2 * (isodd(i) ? 1 : -1) for i = 1:4]
+    θ = BigFloat.(p)
+    κ = c.κ_parallel .* (θ ./ c.reference_temperature) .^ (BigFloat(5) / 2)
+    cap = c.α .* θ .* sqrt.(θ ./ c.electron_mass)
+    g, gn = odd(θ), nyquist(θ)
+    limiter = @. κ * b^2 / (1 + κ * sqrt((b * g)^2 + (b^2 * gn)^2) / cap)
+    heat = odd(limiter .* g) .- nyquist(limiter .* gn)
+    return sum(heat ./ θ)
+end
+
+@testset "Spitzer conduction follows the field and produces entropy" begin
+    options = (κ_parallel = 1 / 32, electron_mass = 1 / 2, reference_temperature = 3 / 2)
+    closure, pe = FieldAlignedSpitzerConductingElectrons(2; options...), [17, 15.5, 17, 14.5] / 16
+    for (B, b) in (((0, 0, 1), 0), ((1, 0, 0), 1), ((3, 4, 0), big(3) / 5))
+        build() = conducting(closure; pe, B)
+        st, ps = build()
+        init!(st, ps)
+        d = electron_conduction_diagnostics(st, ps)
+        # The represented four-node rows keep 1024 eps per cell, as in the
+        # isotropic law. Four cells divided by temperatures above 0.9 give 8192 eps.
+        @test abs(d.entropy_rate - spitzer_entropy_rate(pe, b, closure)) <= 8192eps()
+        @test iszero(d.internal_energy_rate)
+        @test iszero(b) ? iszero(d.entropy_rate) : d.entropy_rate > 5e-4
+        step!(st, ps, 1 / 512)
+        @test iszero(b) || st.fields.pe != pe
+        continues(build(), build(), st, ps, 1 / 1024)
+    end
+end
+
+# Saturated face law for unit density and spacing, one SSPRK2 map over h/2.
+function face_map(p, h, c)
+    function face_flux(a, b)
+        hot, classical = max(a, b), c.κ * (a - b)
+        cap = c.α * hot * sqrt(hot / c.electron_mass)
+        return classical * cap / (cap + abs(classical))
+    end
+    function euler(a)
+        right = face_flux.(a, circshift(a, -1))
+        return a .- h / 2 * (c.γ - 1) .* (right .- circshift(right, 1))
+    end
+    return (p .+ euler(euler(p))) ./ 2
+end
+
+@testset "Face conduction follows the capped law and conserves energy" begin
+    options = (kappa = 1 / 4, electron_mass = 1 / 2, alpha = 1 / 2)
+    closure = FaceFluxLimitedConductingElectrons(2; options...)
+    for pe in ([1.0, 0.25, 0.5, 2.0], [0.0, 1.0, 1.0, 1.0])
+        # Ions of mass 2^60 stay at rest, so only the two half maps act.
+        build() = conducting(closure; pe, mass = 2.0^60)
+        st, ps = build()
+        init!(st, ps)
+        step!(st, ps, 1 / 2)
+        expected = face_map(face_map(BigFloat.(pe), 1 / 2, closure), 1 / 2, closure)
+        # Each map stores four rounded pressures from eight rounded cap roots.
+        @test maximum(abs, st.fields.pe .- expected) <= 64eps()
+        d = face_flux_conduction_diagnostics(st).last
+        @test abs(sum(Q, st.fields.pe) - sum(Q, pe)) <= 64eps()
+        @test d.maps == 2 && 0.03 < d.max_cap_fraction_squared < 1
+        @test d.negative_entropy_maps == 0
+        @test iszero(pe[1]) ? d.warmed_cells == 1 : d.finite_entropy_bounds[1] > 0
+        # Positivity needs h * kappa * (gamma - 1) / (n * dx^2) < 1.
+        rejects(st, ps, 4, "strict positive transport bound")
+        continues(build(), build(), st, ps, 1 / 4)
+    end
+end
+end # module
