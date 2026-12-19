@@ -690,12 +690,13 @@ selection for 45–47 and 19, and constructor rejection of non-face laws.
 
 `test/test_adaptive_hybrid_models.jl` covers the coupled step with prescribed
 and path density, Joule heat, adiabatic pressure with a uniform and a
-nonuniform tracer, a weak external source with conduction, capped Spitzer
-diffusion, a path-density regrid, and raw and archive replay of the resistive
-heated, adiabatic, conductive and Spitzer models.
+nonuniform tracer, a weak external source with conduction, pulsed leaf heat
+across a regrid, regional, Spitzer, tensor and field-aligned diffusion,
+barotropic pressure and local ion intervals. Each of these modes except regional
+and face-temperature diffusion also replays from raw and archive files.
 
-The other diffusion laws, external leaf heat, barotropic pressure and the replay of
-the remaining schemas have no whole-model test. Adiabatic tracer needs independent
+Combinations of these modes and their remaining schemas have no whole-model
+test. Adiabatic tracer needs independent
 nonuniform pressure-curl, coarse/fine tracer, and raw/archive replay checks.
 Adiabatic heating needs an independent source projection plus raw and archive
 continuation across a scheduled pulse and remesh. The resistive composition

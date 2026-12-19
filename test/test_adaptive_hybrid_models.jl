@@ -157,6 +157,15 @@ kinetic(ions) = sum(p -> Q(p.mass) * sum(v -> Q(v)^2, p.velocity) / 2, ions)
     @test heat > 1e-4 && abs(work) > 1e-5
     continues(build(), build(), model)
 
+    # External heat adds to the Joule heat and leaves the fields and ions alone.
+    warmed() = build(; electron_heat_power_density = 1 // 8)
+    model = warmed()
+    step!(model)
+    both = adaptive_yee_hybrid_state(model)
+    @test both.magnetic == state.magnetic && same(both.ions, state.ions)
+    @test both.electron_heat.energy == state.electron_heat.energy .+ Q(YEE_DT) / 8
+    continues(warmed(), warmed(), model)
+
     stalled = build(max_iterations = 1)
     before = snapshot(stalled)
     @test_throws "did not converge within its iteration limit" step!(stalled)
@@ -227,8 +236,8 @@ end
     # conduction act. Every leaf of the base mesh has unit volume.
     addresses(model) = model._state[].coupling.mesh.addresses
     base((level, cell)) = map(i -> ((i - 1) >> level) + 1, cell)
-    at_rest(; kwargs...) =
-        yee(_ -> (0.5, 0.25, 1.0), [ion((0.3125, 0.4375, 0.65625), (0.0, 0.0, 0.0))]; kwargs...)
+    rest = [ion((0.3125, 0.4375, 0.65625), (0.0, 0.0, 0.0))]
+    at_rest(; field = (0.5, 0.25, 1.0), kwargs...) = yee(_ -> field, rest; kwargs...)
     function density(model)
         energy = adaptive_yee_hybrid_state(model).electron_heat.energy
         return energy ./ model._state[].coupling.mesh.volumes
@@ -287,6 +296,27 @@ end
     @test layers(1 / 8; electron_diffusivity = warm, electron_heat_flux_cap = 1 / 2) ==
           layered(7 // 8, 1 // 8)
     @test layers(1 / 8; electron_diffusivity = law) == layered(1, 0)
+
+    # Both laws have the tensor ((1, s), (s, 1)) in x and y, along the field (1, s).
+    # A hot column of unit cells gives 1/8 to each neighbour on that diagonal only.
+    wide = CartesianAMRHierarchy((4, 4, 2), (4.0, 4.0, 2.0), (); periodic = true)
+    columns = [cell[1:2] for (_, cell) in wide.addresses]
+    parallel = (reference_temperature = 1 // 2, reference_diffusivity = 2, maximum_diffusivity = 2)
+    for s in (1, -1), kind in (:tensor, 2, parallel)
+        electron_diffusivity =
+            kind === :tensor ? (tensor = ((1, s, 0), (s, 1, 0), (0, 0, 0)), displacement = 1) :
+            (parallel_diffusivity = kind, displacement = 1)
+        electron_heat = [Q(c == (2, 2)) for c in columns]
+        options = (; mesh = wide, field = (1.0, s, 0.0), dt = 1 / 8, electron_heat)
+        column(; kwargs...) = at_rest(; options..., electron_diffusivity, kwargs...)
+        after(moved) = map(columns) do c
+            c == (2, 2) ? 1 - 2moved : c in ((1, 2 - s), (3, 2 + s)) ? moved : 0 // 1
+        end
+        hot, capped = column(), column(; electron_heat_flux_cap = 1 / 2)
+        foreach(step!, (hot, capped))
+        @test density(hot) == after(1 // 8) && density(capped) == after(1 // 16)
+        s == 1 && continues(column(), column(), hot)
+    end
 end
 
 @testset "Barotropic electrons push ions down the density gradient" begin
@@ -353,6 +383,37 @@ end
         @test_throws "target configuration differs" load_checkpoint!(build(), file)
     end
     continues(build(; mesh = refined), build(; mesh = refined), model)
+end
+
+@testset "Ions in refined cells gyrate with half the interval" begin
+    # Charges this small leave the uniform flux alone. Each interval then turns the
+    # velocity by the midpoint rule with q*B/m = 4, here as a complex number.
+    light(x, u) = (position = x, velocity = (u, 0.0, 0.0), charge = 2.0^-38, mass = 2.0^-40)
+    # The last ion starts just outside the refined cell and soon enters it.
+    ions = [
+        light((1.5, 1.5, 1.5), 1 / 16),
+        light((0.25, 0.25, 0.25), 1 / 16),
+        light((1 + 1 / 256, 0.75, 0.75), -1 / 16),
+    ]
+    h, mesh = 1 / 4, yee_mesh(((0, (1, 1, 1)),))
+    path = AdaptiveYeePathIonDensity(DENSITY)
+    gyrating(ion_substeps) = yee(_ -> (0.0, 0.0, 1.0), ions, path; mesh, dt = h, ion_substeps)
+    @test_throws "exceeds ion_substeps" gyrating(1)
+    for (cap, counts) in ((nothing, [1, 1, 1]), (2, [1, 2, 2]))
+        model = gyrating(cap)
+        step!(model)
+        state = adaptive_yee_hybrid_state(model)
+        # A field error of 2e-8 shifts a velocity by at most 4*h*2e-8.
+        for (p, q, n) in zip(ions, state.ions, counts)
+            v = [p.velocity[1] * ((1 - 2im * h / n) / (1 + 2im * h / n))^k for k = 0:n]
+            drift = h / n * (sum(v) - (first(v) + last(v)) / 2)
+            @test maximum(abs, q.velocity .- (real(v[end]), imag(v[end]), 0)) <= 4e-8
+            @test maximum(abs, q.position .- p.position .- (real(drift), imag(drift), 0)) <= 4e-8
+        end
+        cap === nothing && continue
+        @test state.ion_substeps == (; counts, durations = [h; fill(h / 2, 4)])
+        continues(gyrating(cap), gyrating(cap), model)
+    end
 end
 
 @testset "Refinement keeps uniform flux while an ion crosses the interface" begin
