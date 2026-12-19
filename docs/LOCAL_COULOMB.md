@@ -215,6 +215,17 @@ failed 5 of 18: `Coulomb` default, both BGK pairs, MCC default and
 regression disappeared when setup garbage was freed before the first call.
 The gate is unchanged and open.
 
+The [load probe](../benchmark/package_load_memory.jl) measured only loading, in
+seven processes for each of eight revisions from `143f2892` to `8014968e`
+([run at `719c37d6`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50459931941)).
+The median peak went from 367.8 to 368.9 MB, with overlapping ranges. Five of
+the six revisions between them lay below the baseline, down to 364.6 MB. The
+package image grew from 45.7 to 46.5 MB, with the largest step, 0.48 MB, between
+`7ae30df1` and `dbc2bca1`. That interval contains `308b9f30`, which precompiles
+the shared particle storage checks. Hypothesis (untested): those statements
+cause the step. Comparing the image size of `308b9f30` with its parent would
+settle it.
+
 These measurements establish a baseline for optimization. Require unchanged
 seeded results, no allocation or peak memory regression and both time ratios
 at most 1.5 against the same policy on the parent revision under controlled

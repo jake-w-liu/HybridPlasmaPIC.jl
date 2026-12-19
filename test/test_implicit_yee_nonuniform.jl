@@ -2,7 +2,7 @@
 # Every integrand is a piecewise polynomial of degree at most three, for which
 # Simpson's rule between breakpoints is exact.
 module NonuniformImplicitYeeTests
-using HybridPlasmaPIC, Test
+using HybridPlasmaPIC, LinearAlgebra, Test
 const H = HybridPlasmaPIC
 const Q = Rational{BigInt}
 const NODES = [0.0, 0.5, 1.5, 2.25, 4.0]
@@ -36,11 +36,11 @@ function path_mean(f, x, y)
     return simpson(f, min(x, y), max(x, y), breaks) / abs(y - x)
 end
 
-function plasma()
-    electrons = ParticleSet{1,Float64}(4; q = -1.0, m = 1.0)
-    ions = ParticleSet{1,Float64}(3; q = 1.0, m = 2.0)
-    electrons.x[1] .= [0.3, 1.45, 2.0, 3.7]
-    ions.x[1] .= [0.9, 2.4, 3.1]
+function plasma(counts = (4, 3))
+    electrons = ParticleSet{1,Float64}(counts[1]; q = -1.0, m = 1.0)
+    ions = ParticleSet{1,Float64}(counts[2]; q = 1.0, m = 2.0)
+    electrons.x[1] .= [0.3, 1.45, 2.0, 3.7][1:counts[1]]
+    ions.x[1] .= [0.9, 2.4, 3.1, 1.2, 2.8][1:counts[2]]
     for (ps, shift) in ((electrons, 0.0), (ions, 0.2)), p in eachindex(ps.weight)
         ps.weight[p] = 0.25 + p / 32
         ps.v[1][p] = p == 1 ? -0.3 : 0.5 - shift
@@ -169,11 +169,23 @@ end
                 @test isequal(state(st, species), state(tiled, tiled_species))
                 step == 1 && save_checkpoint(file, st, species)
             end
-            restored_species = plasma()
+            archive = joinpath(directory, "cavity.run")
+            archive_run(archive, st, species; rng_seed = 0)
+            # The destinations start with two electrons and five ions.
+            sizes = (2, 5)
+            restored_species, archived_species = plasma(sizes), plasma(sizes)
             restored = cavity(restored_species; kinematics)
             load_checkpoint!(restored, restored_species, file)
+            @test nparticles.(restored_species) == [4, 3]
             step!(restored, restored_species, 0.25)
             @test isequal(state(restored, restored_species), state(st, species))
+            archived = cavity(archived_species; kinematics)
+            load_archive!(archived, archived_species, archive)
+            @test isequal(state(archived, archived_species), state(st, species))
+            # A shorter step keeps the fastest electron inside the last cell.
+            step!(archived, archived_species, 0.0625)
+            step!(st, species, 0.0625)
+            @test isequal(state(archived, archived_species), state(st, species))
             # The checkpoint binds the represented nodes.
             moved_species = plasma()
             moved = cavity(moved_species; kinematics, nodes = [0.0, 0.5, 1.5, 2.5, 4.0])
@@ -188,5 +200,44 @@ end
     before = deepcopy(state(st, species))
     @test_throws ImplicitEMConvergenceError step!(st, species, 0.25)
     @test isequal(state(st, species), before)
+end
+
+@testset "Vacuum mode on unequal cells, $polarization" for polarization in (:Ey, :Ez)
+    # The curl pair gives D'WD v = ω² M v with cell widths W and dual widths M. The
+    # midpoint rule turns the phase of its lowest mode by 2 atan(c ω dt/2) per step.
+    electric, magnetic, parity = polarization === :Ey ? (2, 3, -1) : (3, 2, 1)
+    length_scale, dt, steps = 4.0, 0.125, 3
+    errors = map((8, 16, 32)) do n
+        uniform = range(0, 1; length = n + 1)
+        nodes = length_scale .* (uniform .+ 0.3 .* sinpi.(2 .* uniform) ./ 2π)
+        nodes[end] = length_scale
+        width = diff(nodes)
+        @test maximum(width) > 1.7 * minimum(width)
+        dual = (width[1:(end-1)] + width[2:end]) / 2
+        derivative = diff(Matrix{Float64}(I, n + 1, n + 1); dims = 1)[:, 2:n] ./ width
+        squares, modes =
+            eigen(Symmetric(derivative' * (width .* derivative)), Symmetric(diagm(dual)))
+        frequency, mode = sqrt(squares[1]), modes[:, 1] / norm(modes[:, 1], Inf)
+
+        vacuum = [ParticleSet{1,Float64}(0; q = 1.0, m = 1.0)]
+        st = ImplicitYeeEMPICStepper(
+            NonuniformYeeGrid(nodes),
+            vacuum;
+            shape = YeeTriangularCloud(0.25),
+            c = C,
+            nonlinear_rtol = 1e-11,
+        )
+        st.fields.E[electric][2:n] .= mode
+        init!(st, vacuum)
+        foreach(_ -> step!(st, vacuum, dt), 1:steps)
+        phase = 2 * steps * atan(C * frequency * dt / 2)
+        @test st.fields.E[electric][2:n] ≈ cos(phase) .* mode atol = 1e-9
+        amplitude = parity * sin(phase) / (C * frequency)
+        @test st.fields.B[magnetic] ≈ amplitude .* (derivative * mode) atol = 1e-9
+        @test all(iszero, st.fields.E[5-electric]) && all(iszero, st.fields.E[1])
+        return abs(frequency * length_scale / π - 1)
+    end
+    # Smoothly graded cells keep second order toward the cavity mode π/L.
+    @test all(i -> 3.7 <= errors[i] / errors[i+1] <= 4.1, 1:2)
 end
 end

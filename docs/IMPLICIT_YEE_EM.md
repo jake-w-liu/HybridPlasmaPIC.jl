@@ -559,8 +559,9 @@ before publication.
   persistence, and exact tilings keeping schema 2.
 - `test/test_implicit_yee_nonuniform.jl`: unequal PEC cells with charge, orbit
   current, force, field update, plate Gauss and energy rebuilt from direct cloud
-  integrals in both kinematics, tiled scatter parity, raw replay, and rejection
-  of a plate crossing.
+  integrals in both kinematics, tiled scatter parity, raw and archive replay into
+  populations of other sizes, rejection of a plate crossing, and the lowest vacuum
+  mode of a graded cavity in both polarizations with second-order frequency error.
 
 ### Charged transverse mode
 
@@ -597,9 +598,8 @@ PEC qualification needs independent cavity modes, nonneutral Gauss
 and plate closure, both-plate and terminal impacts, charged
 relativistic reflection and raw/archive replay after nonzero
 current. Unequal PEC cells passed 132 checks on
-[Julia 1.13.5 at `0e039471`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50449175973).
-They still need an independent cavity mode, changed-count replay and
-archive replay.
+[Julia 1.13.5 at `0e039471`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50449175973),
+before the cavity mode, changed-count and archive checks were added.
 Absorbing, passive and thermal implicit contacts, cavity particle
 subcycles, nonuniform periodic and tensor meshes, and mixed-dimensional
 cavities remain open.
