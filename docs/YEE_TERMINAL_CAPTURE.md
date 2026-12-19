@@ -456,12 +456,13 @@ tied and terminal arrivals and an active layer. A 24-step thermal run checks
 inventory, charge, energy and restart, and the sampler is compared with its
 flux-weighted law. These checks
 [passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50466173275)
-on Julia 1.13.5. Cold and hot admission limits,
-fresh-process continuation and resource usage still need runtime
-qualification. Profile acceptance also covers intervals crossing
-multiple knots, exact knot ends, delayed and completely inactive sources,
-mixed source order, capacity rejection and replay after the finite pulse.
-The same file covers first-drift capture: crossing and exact terminal births,
+on Julia 1.13.5. Cold admission limits, fresh-process continuation and
+resource usage still need runtime qualification. A further case mixes
+profiled flux, temperature and drift with a steady source. It covers steps
+with several knots, knots on step ends, a delayed source, sources that never
+supply a marker, rejection by `max_births` and by a source too hot for the
+box, and restart during and after the pulses. No hosted run has covered that
+case yet. The same file covers first-drift capture: crossing and exact terminal births,
 a rejected capture budget, and restart with captured and surviving births.
 
 ## Stationary specular particle walls

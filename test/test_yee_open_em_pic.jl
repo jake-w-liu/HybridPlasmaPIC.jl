@@ -207,7 +207,7 @@ const RESERVOIR = (
         thermal_source(2, :left, PULSE),
     ),
 )
-function thermal_fixture()
+function thermal_fixture(reservoir = RESERVOIR)
     st = YeeElectromagneticPIC(
         YeeGrid((N,), (one(T),));
         shape = YeeTriangularCloud(T(WIDTH)),
@@ -215,7 +215,7 @@ function thermal_fixture()
         conductive_layer = LAYER,
         particle_boundary = :open,
         max_drift_captures = 32,
-        thermal_inflow = RESERVOIR,
+        thermal_inflow = reservoir,
     )
     rows = map(x -> (x, (0, 1 // 8, 0)), (3 // 8, 1 // 2, 5 // 8))
     charges = ((q = -1 // 16, m = 1), (q = 1 // 16, m = 4))
@@ -275,6 +275,180 @@ end
             step!(restored, restored_species, DT)
         end
         @test R.same(snapshot(restored, restored_species), snapshot(st, species))
+    end
+end
+
+# The first source has three knots inside or at the end of step 1 and stops at a positive
+# value inside step 3. The second starts and stops on step ends. The third starts late.
+# The fourth is zero and the last never supplies a whole marker, so neither may draw.
+const HOT = (1000, 1, 1)
+const WARMING = (
+    times = (1 // 8, 3 // 8),
+    values = ((1 // 4, 1 // 8, 1 // 2), (1 // 2, 1 // 4, 1 // 8)),
+)
+const TURNING = (
+    times = (0, 1 // 4, 1 // 2),
+    values = ((0, 1 // 4), (1 // 2, 0), (-1 // 4, 1 // 8)),
+)
+const STEADY_DRIFT = (1 // 8, -1 // 8)
+const PROFILED = (
+    (
+        population = 1,
+        side = :left,
+        flux = (
+            times = (1 // 16, 3 // 32, 1 // 8, 3 // 16, 5 // 16),
+            values = (0, 4, 1, 3, 1 // 2),
+        ),
+        temperature = WARMING,
+        drift = TURNING,
+    ),
+    (
+        population = 2,
+        side = :right,
+        flux = (times = (1 // 4, 3 // 8), values = (1, 1)),
+        temperature = (1, 1 // 2, 1 // 4),
+        drift = TURNING,
+    ),
+    (
+        population = 2,
+        side = :left,
+        flux = (times = (5 // 8, 3 // 4, 1), values = (0, 1, 0)),
+        temperature = (1, 1 // 2, 1 // 4),
+        drift = STEADY_DRIFT,
+    ),
+    (
+        population = 1,
+        side = :right,
+        flux = (times = (0, 1), values = (0, 0)),
+        temperature = HOT,
+        drift = STEADY_DRIFT,
+    ),
+    (
+        population = 1,
+        side = :right,
+        flux = 1 // 4,
+        temperature = (1 // 2, 1 // 4, 1 // 4),
+        drift = STEADY_DRIFT,
+    ),
+    (
+        population = 1,
+        side = :right,
+        flux = (times = (0, 1), values = (1 // 64, 1 // 64)),
+        temperature = HOT,
+        drift = STEADY_DRIFT,
+    ),
+)
+profiled_reservoir(sources = PROFILED; max_births = 10) = (;
+    seed = 23,
+    max_births,
+    sources = map((s, tag) -> (; s..., weight = 1 // 32, tag), sources, Tuple(1:length(sources))),
+)
+
+# Independent linear interpolation, held outside the knots, and flux integral.
+function interpolate(profile, t)
+    times, values = profile
+    t <= first(times) && return map(Q, first(values))
+    for i = 2:length(times)
+        t <= times[i] || continue
+        part = Q(t - times[i-1]) / (times[i] - times[i-1])
+        return map((a, b) -> (1 - part) * a + part * b, values[i-1], values[i])
+    end
+    return map(Q, last(values))
+end
+interpolate(value::Tuple{Vararg{Real}}, t) = map(Q, value)
+supplied_weight(flux::Real, t) = flux * t
+function supplied_weight((times, values)::NamedTuple, t)
+    total = zero(Q)
+    for i = 2:length(times)
+        stop = min(t, times[i])
+        stop > times[i-1] || break
+        rise = Q(values[i] - values[i-1]) / (times[i] - times[i-1])
+        total += (stop - times[i-1]) * (values[i-1] + rise * (stop - times[i-1]) / 2)
+    end
+    return total
+end
+
+@testset "Profiled sources: knots, idle sources, birth limit and restart" begin
+    marker, masses = Q(1 // 32), (1, 4)
+    st, species = thermal_fixture(profiled_reservoir())
+    cohorts, last_id = Int[], 6
+    middle = nothing
+    mktempdir() do dir
+        path, late = joinpath(dir, "profiled.bin"), joinpath(dir, "late.run")
+        for k = 1:12
+            step!(st, species, DT)
+            opening = yee_electromagnetic_diagnostics(st, species).open_boundary
+            births = opening.last === nothing ? () : opening.last.births
+            row = 0
+            for (channel, (source, seen)) in enumerate(zip(PROFILED, opening.thermal_sources))
+                now = supplied_weight(source.flux, k * STEP)
+                count = floor(Int, now / marker)
+                previous = floor(Int, supplied_weight(source.flux, (k - 1) * STEP) / marker)
+                @test seen.cumulative_birth_count == count
+                @test seen.last_birth_count == count - previous
+                @test seen.pending_weight == now - count * marker
+                # The state of a cohort is the profile at the opening of its step.
+                temperature = interpolate(source.temperature, (k - 1) * STEP)
+                drift = interpolate(source.drift, (k - 1) * STEP)
+                side = source.side === :left ? 1 : 2
+                for draw = previous+1:count
+                    born = births[row+=1]
+                    @test (born.population, born.side) == (source.population, side)
+                    @test born.tag == channel
+                    @test born.id == last_id + row && born.weight == T(marker)
+                    # A draw at unit temperature and mass, scaled and shifted.
+                    unit = (; side, temperature = (1, 1, 1), drift = (0, 0))
+                    v = H._ye_thermal_velocity(T, UInt64(23), unit, channel, draw, Q(1))
+                    scale = sqrt.(Float64.(temperature ./ masses[source.population]))
+                    expected = v .* scale .+ (0.0, Float64.(drift)...)
+                    @test maximum(abs, born.velocity .- expected) <= 8 * eps() * maximum(abs, v)
+                end
+            end
+            @test row == length(births)
+            push!(cohorts, row)
+            last_id += row
+            if k == 3
+                save_checkpoint(path, st, species)
+                middle = H._checkpoint_state(st, species)
+            end
+            k == 10 && archive_run(late, st, species; rng_seed = 0)
+        end
+        @test cohorts == [5, 10, 7, 1, 1, 3, 4, 2, 1, 1, 1, 1]
+        # Restart within the pulses and after the last one.
+        for (load!, file, done) in ((load_checkpoint!, path, 3), (load_archive!, late, 10))
+            restored, restored_species = thermal_fixture(profiled_reservoir())
+            load!(restored, restored_species, file)
+            foreach(_ -> step!(restored, restored_species, DT), done+1:12)
+            @test R.same(snapshot(restored, restored_species), snapshot(st, species))
+        end
+    end
+    @test middle.schema_version === 14
+
+    # One birth below the largest cohort, step 2 is rejected and leaves no trace.
+    tight, tight_species = thermal_fixture(profiled_reservoir(; max_births = 9))
+    step!(tight, tight_species, DT)
+    before = snapshot(tight, tight_species)
+    @test_throws ArgumentError step!(tight, tight_species, DT)
+    @test R.same(snapshot(tight, tight_species), before)
+
+    # The hot source is refused as soon as it can supply one marker.
+    last_source = merge(last(PROFILED), (flux = (times = (0, 1), values = (1 // 32, 1 // 32)),))
+    hot, hot_species = thermal_fixture(profiled_reservoir((Base.front(PROFILED)..., last_source)))
+    before = snapshot(hot, hot_species)
+    @test_throws ArgumentError step!(hot, hot_species, DT)
+    @test R.same(snapshot(hot, hot_species), before)
+
+    # A restart needs the same profiles.
+    steadier = merge(first(PROFILED), (drift = STEADY_DRIFT,))
+    other, other_species =
+        thermal_fixture(profiled_reservoir((steadier, Base.tail(PROFILED)...)))
+    before = snapshot(other, other_species)
+    @test_throws ArgumentError H._restore_checkpoint_state!(other, other_species, middle)
+    @test R.same(snapshot(other, other_species), before)
+    reversed = (times = (1 // 2, 1 // 4), values = ((0, 0), (0, 0)))
+    for drift in (reversed, (times = (0, 1), values = ((0, 0),)), (times = (0, 1), values = (0, 0)))
+        bad = merge(first(PROFILED), (; drift))
+        @test_throws ArgumentError thermal_fixture(profiled_reservoir((bad,)))
     end
 end
 
