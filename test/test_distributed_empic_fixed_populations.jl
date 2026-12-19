@@ -376,6 +376,49 @@ Base.@nospecializeinfer function _empic_fixed_reject(@nospecialize(operation), o
     return nothing
 end
 
+# A light marker starts at rest where Ey is largest and the magnetic field stays zero. Its
+# speed rounds below c after the first fast interval and to c in the second, so only the
+# later substep fails. The single-rate model shows this.
+@testset "Actual-pencil EMPIC failure in a later substep" begin
+    comm = MPI.COMM_WORLD
+    g = distributed_fourier_grid(_EMPIC_FIXED_N, _EMPIC_FIXED_L; comm)
+    weight, mass = 2.0^-20, 1.5 * 2.0^-34
+    function build(n_sub)
+        marker = ParticleSet{3,Float64}(MPI.Comm_rank(comm) == 0 ? 1 : 0; q = 1, m = mass)
+        foreach((x, start) -> fill!(x, start), marker.x, (2.0, 0.5, 0.5))
+        foreach(v -> fill!(v, 0.0), marker.v)
+        fill!(marker.weight, weight)
+        fill!(marker.id, UInt64(1))
+        owners = [_empic_fixed_ions(comm), marker]
+        background = -(1 + weight / 64)
+        model = _empic_fixed_model(g, owners; shape = CIC(), relativistic = true, background, n_sub)
+        _pencil_fill_mode!(model.E[2], i -> cospi(i[1] / 2) / 16)
+        init_empic!(model, owners)
+        return model, owners
+    end
+
+    single, single_species = build(1)
+    step_empic!(single, single_species, 1 / 8)
+    @test single.step[] == 1
+    origin = !isempty(single_species[2].id)
+    _empic_fixed_reject(() -> step_empic!(single, single_species, 1 / 8), origin)
+
+    model, species = build(2)
+    fields = (model.E..., model.B..., model.J..., model.rho_n, model.rho_np1)
+    phase = (model.initialized, model.primed, model.last_dt, model.time, model.step)
+    caches = (model._species_scalars, model._population_counts, model.mobile)
+    before = _pencil_boundary(fields, species, phase, caches)
+    _empic_fixed_reject(() -> step_empic!(model, species, 1 / 4), origin)
+    @test isequal(_pencil_boundary(fields, species, phase, caches), before)
+
+    # A shorter interval then gives the same bits as a model that never failed.
+    fresh, fresh_species = build(1)
+    step_empic!(model, species, 1 / 64)
+    foreach(_ -> step_empic!(fresh, fresh_species, 1 / 128), 1:2)
+    @test _empic_fixed_bits(model, species, comm) == _empic_fixed_bits(fresh, fresh_species, comm)
+    @test model.step[] == 1 && model.time[] == fresh.time[] == 1 / 64
+end
+
 @testset "Actual-pencil EMPIC fixed-row admission and rollback" begin
     comm = MPI.COMM_WORLD
     rank, nranks = MPI.Comm_rank(comm), MPI.Comm_size(comm)

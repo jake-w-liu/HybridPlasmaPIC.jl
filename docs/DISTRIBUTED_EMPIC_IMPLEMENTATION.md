@@ -240,6 +240,7 @@ nonrelativistic fixed-row admission, rollback, stepping and rejection of a posit
 scalar Coulomb logarithm). The last file also
 compares two common substeps with two single-rate steps bitwise for CIC,
 relativistic CIC and TSC, with a changed fast interval, and continues their
-checkpoints on the same and a transposed process grid. Rollback after a failure
-in a later substep remains untested. Per-species schedules, relativistic collisions, nonperiodic fields
+checkpoints on the same and a transposed process grid. It also makes only the second
+substep fail, checks that the public state is unchanged and compares a shorter retry
+with a model that never failed. That check has no hosted result yet. Per-species schedules, relativistic collisions, nonperiodic fields
 and GPU execution remain outside this model.
