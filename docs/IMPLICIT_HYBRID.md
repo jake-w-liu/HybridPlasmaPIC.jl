@@ -596,8 +596,11 @@ write and continuation checks passed.
 - `test/test_implicit_hybrid_phase.jl`: clock admission.
 
 Parallel whistler and ion-cyclotron waves of both helicities follow the exact midpoint
-map in `test/test_implicit_hybrid.jl`. Independent checks remain for general nonlinear
-residuals, oblique and compressional dispersion, Ohmic work and resource budgets. On
+map in `test/test_implicit_hybrid.jl`. The same file compares one step of small oblique
+waves, with all compressional and transverse branches at once, with the linearized
+discrete equations of cold cloud-in-cell markers. That check has no hosted result yet.
+Independent checks remain for general nonlinear residuals, warm-ion and higher-dimensional
+dispersion, Ohmic work and resource budgets. On
 uniform plasmas in 1D–3D,
 `test/test_implicit_hybrid.jl` applies `:hall` and `:hall_advection` and then the
 solver's own Jacobian to random fields, which must return unchanged. A stiff step

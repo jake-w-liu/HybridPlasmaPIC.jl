@@ -221,6 +221,65 @@ end
     end
 end
 
+# Linear rates of one Fourier mode on unit cells, with unit density, charge and mass, two
+# cold CIC markers per cell and an oblique field. The amplitudes are the displacement and
+# velocity of the markers at each offset, then By and Bz. The cloud sums are exact.
+const OFFSETS = (1 / 4, 3 / 4)
+const OBLIQUE = (0.6, 0.0, 0.8)
+cross3(a, b) = (a[2] * b[3] - a[3] * b[2], a[3] * b[1] - a[1] * b[3], a[1] * b[2] - a[2] * b[1])
+function oblique_rates(z, k, Te)
+    xi, v, By, Bz = z[1:2], reshape(z[3:8], 2, 3), z[9], z[10]
+    cloud = [((1 - o) * cis(k * o) + o * cis(-k * (1 - o))) / 2 for o in OFFSETS]
+    density = sum(xi[j] * (cis(-k * (1 - o)) - cis(k * o)) / 2 for (j, o) in enumerate(OFFSETS))
+    current = (0, -im * k * Bz, im * k * By)
+    electron = ntuple(c -> sum(cloud .* v[:, c]) - current[c], 3)
+    E = .-cross3(electron, OBLIQUE) .- (im * k * Te * density, 0, 0)
+    kicks = [2 * conj(cloud[j]) .* E .+ cross3(v[j, :], OBLIQUE) for j = 1:2]
+    return [v[:, 1]; [kicks[j][c] for c = 1:3 for j = 1:2]; im * k * E[3]; -im * k * E[2]]
+end
+
+@testset "Oblique waves of every branch follow the linear midpoint map" begin
+    k, Te, dt, amplitude = 2 * pi / 5, 1 / 4, 1 / 2, 2.0^-17
+    # An arbitrary combination excites all ten eigenmodes.
+    z = [complex(cos(i^2 + 0.5), sin(i^3 + 0.25)) for i = 1:10]
+    unit(i) = [ComplexF64(i == j) for j = 1:10]
+    A = reduce(hcat, [oblique_rates(unit(i), k, Te) for i = 1:10])
+    turned = (I - dt / 2 * A) \ ((I + dt / 2 * A) * z)
+
+    ps = ParticleSet{1,Float64}(10; q = 1.0, m = 1.0)
+    rest = [cell + offset for cell = 0:4 for offset in OFFSETS]
+    markers(a) = amplitude .* real.(repeat(a, 5) .* cis.(k .* rest))
+    nodes(a) = amplitude .* real.(a .* cis.(k .* (0:4)))
+    ps.x[1] .= rest .+ markers(z[1:2])
+    foreach(c -> ps.v[c] .= markers(z[(2c+1):(2c+2)]), 1:3)
+    fill!(ps.weight, 1 / 2)
+    species = [ps]
+    model = HybridModel(IsothermalElectrons(Te); nfloor = 1 / 4)
+    st = ImplicitHybridStepper(
+        FourierGrid((5,), (5.0,)),
+        model,
+        CIC(),
+        species;
+        nonlinear_atol = 1e-13,
+        nonlinear_rtol = 0.0,
+    )
+    for c = 1:3
+        st.fields.B[c] .= OBLIQUE[c] .+ (c == 1 ? 0.0 : nodes(z[7+c]))
+    end
+    init!(st, species)
+    step!(st, species, dt)
+
+    # A nonlinear port differs from the linear map by 1.1 * amplitude^2.
+    tolerance = 4 * amplitude^2
+    shift = rem.(ps.x[1] .- rest, 5, RoundNearest)
+    @test maximum(abs, shift .- markers(turned[1:2])) <= tolerance
+    for c = 1:3
+        @test maximum(abs, ps.v[c] .- markers(turned[(2c+1):(2c+2)])) <= tolerance
+        field = OBLIQUE[c] .+ (c == 1 ? 0.0 : nodes(turned[7+c]))
+        @test maximum(abs, st.fields.B[c] .- field) <= tolerance
+    end
+end
+
 @testset "Failure leaves public state and prior report intact" begin
     st, species = fixture(T)
     fill!(st.fields.B[3], T(NaN))
