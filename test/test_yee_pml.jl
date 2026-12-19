@@ -1,4 +1,4 @@
-using HybridPlasmaPIC, Test
+using HybridPlasmaPIC, Random, Test
 
 # test_yee_cpml.jl steps YeePML in Float64 only (D = 1 :quadratic oracle,
 # D = 1:3 :cubic identity). This smoke check keeps the documented Float32
@@ -29,6 +29,67 @@ using HybridPlasmaPIC, Test
         end
         @test all(a -> all(isfinite, a), (vacuum.fields.E..., vacuum.fields.B...))
         @test pml_diagnostics(pml) !== nothing
+    end
+end
+
+# Vacuum entries skip the rational expression only when the rounding is certain.
+@testset "Vacuum entries of a PML stage equal the rounded exact expression" begin
+    H, Q = HybridPlasmaPIC, Rational{BigInt}
+    rng = Xoshiro(20261219)
+    for T in (Float32, Float64)
+        g = YeeGrid((12, 5), (T(1.7), T(0.9)); boundaries = (:pec, :periodic))
+        ka, kb, _ = H._yp_vacuum_multipliers(Q(T(0.013)), g)
+        exact(old, a, b) =
+            Q(old) +
+            Q(T(0.013)) * ((Q(a[1]) - Q(a[2])) / Q(g.dx[1]) - (Q(b[1]) - Q(b[2])) / Q(g.dx[2]))
+        accepted = 0
+        for span in (0, 2, 60), _ = 1:400
+            old, a1, a2, b1, b2 = ntuple(_ -> randn(rng, T) * T(2)^rand(rng, -span:span), 5)
+            value = H._yp_vacuum_value(T, old, ka, (a1, a2), kb, (b1, b2))
+            value === nothing && continue
+            accepted += 1
+            @test value === H._from_exact(T, exact(old, (a1, a2), (b1, b2)))
+        end
+        @test accepted > 1000
+        zeropair, onepair = (zero(T), zero(T)), (one(T), zero(T))
+        @test H._yp_vacuum_value(T, -zero(T), ka, zeropair, kb, zeropair) === zero(T)
+        # A tie, an exact cancellation and an overflow are left to the rationals.
+        unit = (1.0, 0.0)
+        half = (eps(T) / 2, zero(T))
+        @test H._yp_vacuum_value(T, one(T), unit, half, unit, zeropair) === nothing
+        @test H._yp_vacuum_value(T, -one(T), unit, onepair, unit, zeropair) === nothing
+        large = (floatmax(T), -floatmax(T))
+        @test H._yp_vacuum_value(T, floatmax(T), unit, large, unit, zeropair) === nothing
+
+        vacuum = MaxwellVacuum(g; c = T(1.1))
+        for a in (vacuum.fields.E..., vacuum.fields.B...)
+            a .= randn(rng, T, size(a))
+        end
+        apply_yee_pec!(vacuum.fields, g)
+        pml = YeePML(
+            vacuum;
+            dt = T(0.4) * maxwell_cfl(vacuum),
+            cells = ((0, 3), (0, 0)),
+            peak_rate = ((zero(T), T(2)), (zero(T), zero(T))),
+        )
+        init!(pml)
+        fields, c2 = vacuum.fields, Q(vacuum.c)^2
+        for electric in (true, false)
+            family = electric ? :E : :B
+            old, source = getproperty(fields, family), electric ? fields.B : fields.E
+            out, memory = map(similar, old), getproperty(pml._candidate_memory, family)
+            zeros_before = getproperty(pml._memory, family)
+            delta = Q(pml.dt)
+            H._yp_stage!(out, old, source, memory, zeros_before, pml, delta, c2, Q(1), electric)
+            for c = 1:3, I in CartesianIndices(out[c])
+                node = H._yee_node(electric, c, 1)
+                c == 1 || iszero(pml._axis_rate[1][node ? 1 : 2][I[1]]) || continue
+                curl = H._yee_curl_exact(source, I, c, g, !electric)
+                change = (electric ? c2 : -1) * delta * curl
+                @test out[c][I] === H._from_exact(T, Q(old[c][I]) + change)
+                @test all(a -> a === nothing || a[I] === zero(T), memory[c])
+            end
+        end
     end
 end
 

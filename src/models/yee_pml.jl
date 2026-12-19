@@ -542,6 +542,70 @@ end
 @inline _yp_correction(next, psi, derivative, kappa) =
     derivative / kappa - derivative + (psi + _exact_rational(next)) / 2
 
+# Where both derivative axes have rate 0, kappa 1 and alpha 0, the memories are
+# zero, the exchange vanishes and the stage is
+# `old + ka*(a[1]-a[2]) - kb*(b[1]-b[2])`, rounded once. Double-word multipliers
+# hold ka and kb; `nothing` selects the rational expression on every entry.
+function _yp_vacuum_multipliers(coefficient, g::YeeGrid{D}) where {D}
+    pairs = ntuple(Val(3)) do d
+        d > D && return (0.0, 0.0)
+        exact = coefficient / _exact_rational(g.dx[d])
+        high = _from_exact(Float64, exact)
+        isfinite(high) || return (high, 0.0)
+        return (high, _from_exact(Float64, exact - _exact_rational(high)))
+    end
+    usable = all(1:D) do d
+        0x1p-900 <= abs(pairs[d][1]) <= 0x1p900
+    end
+    return usable ? pairs : nothing
+end
+
+@inline _yp_round_interval(::Type{Float64}, value, low, high) =
+    low == value == high && isfinite(value) ? value : nothing
+@inline function _yp_round_interval(::Type{Float32}, value, low, high)
+    # The outward neighbors bracket the exact value despite Float64 rounding.
+    result = Float32(prevfloat(low))
+    accepted = result == Float32(nextfloat(high)) && isfinite(result) && !iszero(result)
+    return accepted ? result : nothing
+end
+
+# Return the correctly rounded value, or `nothing` if the error bound cannot
+# decide it. Each discarded term and rounding is below 2^-105 of `magnitude`,
+# and fewer than 32 occur. The lower magnitude limit makes underflow smaller.
+@inline function _yp_vacuum_value(::Type{T}, old::T, ka, a, kb, b) where {T}
+    iszero(old) && all(iszero, a) && all(iszero, b) && return zero(T)
+    original = Float64(old)
+    da, ea = _eft_two_sum(Float64(a[1]), -Float64(a[2]))
+    db, eb = _eft_two_sum(Float64(b[2]), -Float64(b[1]))
+    p, pe = _eft_two_product(ka[1], da)
+    q, qe = _eft_two_product(kb[1], db)
+    magnitude = abs(original) + abs(p) + abs(q)
+    0x1p-900 <= magnitude <= 0x1p1000 || return nothing
+    pe = fma(ka[2], da, fma(ka[1], ea, pe))
+    qe = fma(kb[2], db, fma(kb[1], eb, qe))
+    partial, e1 = _eft_two_sum(original, p)
+    total, e2 = _eft_two_sum(partial, q)
+    value, tail = _eft_two_sum(total, (e1 + e2) + (pe + qe))
+    bound = 0x1p-98 * magnitude
+    return _yp_round_interval(T, value, value + (tail - bound), value + (tail + bound))
+end
+
+@inline function _yp_vacuum_pair(a::AbstractArray{T}, I, axis, g, forward) where {T}
+    indices = _yee_difference_indices(I, axis, g, forward)
+    indices === nothing && return (zero(T), zero(T))
+    return (a[indices[1]], a[indices[2]])
+end
+
+function _yp_vacuum_axes(model::YeePML{D}) where {D}
+    return ntuple(Val(D)) do d
+        ntuple(Val(2)) do slot
+            rate, kappa, alpha =
+                model._axis_rate[d][slot], model._axis_kappa[d][slot], model._axis_alpha[d][slot]
+            Bool[iszero(rate[i]) && isone(kappa[i]) && iszero(alpha[i]) for i in eachindex(rate)]
+        end
+    end
+end
+
 # A frozen-source midpoint subflow. Canonical exact differences retain original
 # entries/dx, and delta is Q(h) or Q(h)/2, never an independently rounded duration.
 function _yp_stage!(
@@ -560,6 +624,8 @@ function _yp_stage!(
     g = model.inner.g
     exchange = zero(_YeeLayerQ)
     beta = electric ? c2 : -one(_YeeLayerQ)
+    multipliers = impulse === nothing ? _yp_vacuum_multipliers(beta * delta, g) : nothing
+    vacuum = _yp_vacuum_axes(model)
     for c = 1:3
         ja, jb = mod1(c + 1, 3), mod1(c + 2, 3)
         if ja > D && jb > D
@@ -568,7 +634,28 @@ function _yp_stage!(
             copyto!(out[c], old[c])
             continue
         end
+        sa, sb = _yee_node(electric, c, ja) ? 1 : 2, _yee_node(electric, c, jb) ? 1 : 2
         for I in CartesianIndices(out[c])
+            if multipliers !== nothing &&
+               (ja > D || vacuum[ja][sa][I[ja]]) &&
+               (jb > D || vacuum[jb][sb][I[jb]])
+                rounded = _yp_vacuum_value(
+                    T,
+                    old[c][I],
+                    multipliers[ja],
+                    _yp_vacuum_pair(source[jb], I, ja, g, !electric),
+                    multipliers[jb],
+                    _yp_vacuum_pair(source[ja], I, jb, g, !electric),
+                )
+                if rounded !== nothing
+                    out[c][I] = rounded
+                    for slot = 1:2
+                        stored = out_memory[c][slot]
+                        stored === nothing || (stored[I] = zero(T))
+                    end
+                    continue
+                end
+            end
             original = _exact_rational(old[c][I])
             terms = ntuple(2) do slot
                 axis = slot == 1 ? ja : jb

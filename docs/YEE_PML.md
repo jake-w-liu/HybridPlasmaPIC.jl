@@ -95,7 +95,10 @@ b = δ lambda/kappa²:
 
 With kappa=1, alpha=0 this reduces bit-for-bit to the classical map with
 r = δ lambda/2. Arithmetic is exact rational; only final field and memory values
-round. A memory value that cannot be represented rejects the step.
+round. A memory value that cannot be represented rejects the step. An entry with
+no layer on either derivative axis has zero memory and zero exchange. Its value is
+evaluated in double-word Float64 with an error bound and used only when the bound
+fixes the rounding; every other entry takes the rational path, so results are the same.
 
 Admission requires a fixed step `h` (variable h is not supported), strict vacuum
 CFL, nearest rounding with gradual underflow, and
