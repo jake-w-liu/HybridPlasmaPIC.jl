@@ -793,6 +793,18 @@ function _electron_fluid_transport_row!(s, i, ni, h, dx, mass, q, materialize, :
     return ideal_n, ideal_p, _cold_sample(_cold_kinetic(stored_p, _exact_rational(new_n), mass))
 end
 
+# Each face has one displacement a = h*(u_i + u_j)/2. Its sign selects the donor
+# of the number flux M = a*n. The faces also swap equal amounts Z of fluid, which
+# carry momentum and kinetic energy but no net number or charge. With D = h*max|u|,
+#     Z = min(n_i, n_j) * (D - |a|)^2 / (4D),
+# so the velocity diffusion |a| + 2Z/n is a^2/(2D) + D/2. The donor term alone has
+# a kink at a = 0. It leaves an O(dx) velocity jump across a sign change and hence
+# a density error there that does not vanish with dx.
+#
+# A node sends at most n*(a_r + D)^2/(4D) right and n*(D - a_l)^2/(4D) left. Both
+# faces share its velocity, so the sum is at most 5*D*n/4. The check below uses the
+# actual amounts. It leaves every node a positive share of its own fluid, and the
+# new state is then a convex mixture with nonnegative kinetic loss.
 function _cold_transport!(model::YeeColdElectronFluid{T}, h, dx, mass, q) where {T}
     s = model._stage
     n = model.density
@@ -801,29 +813,46 @@ function _cold_transport!(model::YeeColdElectronFluid{T}, h, dx, mass, q) where 
     for i in eachindex(n)
         ni = _exact_rational(n[i])
         p = _cold_vector(s.half, i)
-        s.donor[i] = h * p[1] / mass
-        abs(s.donor[i]) < dx * ni ||
+        s.donor[i] = h * p[1] / (mass * ni)
+        abs(s.donor[i]) < dx ||
             throw(ArgumentError("cold-electron donor transport requires dt*abs(u_x) < dx"))
         for c = 1:3
             s.specific_momentum[c][i] = p[c] / ni
         end
         s.specific_kinetic[i] = _cold_kinetic(p, ni, mass) / ni
     end
+    # Represented displacements keep the number flux dyadic.
+    displacement(value) = _exact_rational(_cold_represent(T, value, "transport displacement"))
+    largest = displacement(maximum(abs, s.donor))
+    function check_share(i, outgoing)
+        outgoing < dx * _exact_rational(n[i]) ||
+            throw(ArgumentError("cold-electron face mixing exhausts a node; reduce dt"))
+        return nothing
+    end
+    first_rightward = leftward = zero(_YeeColdElectronQ)
     for i in eachindex(n)
         right = _cold_next(i, count)
-        outgoing_right = max(s.donor[i], 0)
-        outgoing_left = min(s.donor[right], 0)
-        s.flux[i] = outgoing_right + outgoing_left
+        ni, nr = _exact_rational(n[i]), _exact_rational(n[right])
+        a = displacement((s.donor[i] + s.donor[right]) / 2)
+        s.flux[i] = a * (a > 0 ? ni : nr)
+        swap =
+            iszero(largest) ? zero(a) :
+            min(ni, nr) * displacement((largest - abs(a))^2 / (4 * largest))
+        rightward = max(s.flux[i], 0) + swap
+        # Here `leftward` still holds the amount sent through the left face.
+        i == 1 ? (first_rightward = rightward) : check_share(i, rightward + leftward)
+        leftward = max(-s.flux[i], 0) + swap
         for c = 1:3
             p = s.specific_momentum[c]
-            s.momentum_flux[c][i] = outgoing_right * p[i] + outgoing_left * p[right]
+            s.momentum_flux[c][i] = rightward * p[i] - leftward * p[right]
         end
         k = s.specific_kinetic
-        s.kinetic_flux[i] = outgoing_right * k[i] + outgoing_left * k[right]
+        s.kinetic_flux[i] = rightward * k[i] - leftward * k[right]
         # The same integrated number flux drives density and longitudinal Maxwell.
         materialize &&
             (s.impulse[1][i] = _cold_represent(T, q * s.flux[i], "longitudinal current impulse"))
     end
+    check_share(1, first_rightward + leftward)
 
     kinetic = zero(_YeeColdElectronQ)
     loss = zero(_YeeColdElectronQ)

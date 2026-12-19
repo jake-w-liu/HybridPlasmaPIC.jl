@@ -64,18 +64,35 @@ Each step is: Boris half-kick with the old fields (node-averaged longitudinal
 current, and a closing Boris half-kick with the transported density and new
 fields. A pure magnetic kick does no electric work.
 
-Pressureless transport uses donor amounts `A[i] = h*P_half[x,i]/m`. Face `i`
-(between nodes `i` and `i+1`) carries number flux
-`M[i] = max(A[i],0) + min(A[i+1],0)`; momentum uses the same donor amounts
-times the donor velocity. The strict bound `abs(A[i]) < dx*n[i]` keeps density
-positive. The longitudinal impulse is `I[x,i] = q*M[i]`; transverse current is
-the trapezoidal average of the half-kicked and transported momenta.
+Pressureless transport uses one velocity per face. With `u = P_half/(m n)`,
+face `i` (between nodes `i` and `i+1`) has displacement
+`a[i] = h*(u[x,i] + u[x,i+1])/2`, rounded to grid precision. It carries number
+flux `M[i] = a[i]*n`, with `n` from the upwind node of `a[i]`. The two nodes also
+swap equal amounts of fluid, with `D = h*maximum(abs(u[x]))`:
 
-This flux is first order where the velocity keeps its sign. At a node where it
-changes sign, `n` rises at twice the exact rate under convergence and not at
-all under divergence. The local density error there does not shrink with `dx`,
-while the mean error is first order. The Rusanov fluxes of the warm closures
-do not use this donor rule.
+```text
+Z[i] = min(n[i], n[i+1]) * (D - abs(a[i]))² / (4D)
+F[i] = (max(M[i],0) + Z[i]) * w[i] - (max(-M[i],0) + Z[i]) * w[i+1]
+```
+
+Here `F` is the momentum or kinetic energy flux and `w` is that quantity per
+electron. The swap carries no net number or charge. The longitudinal impulse is
+`I[x,i] = q*M[i]`; transverse current is the trapezoidal average of the
+half-kicked and transported momenta.
+
+The swap makes the velocity diffusion `dx*(u²/U + U)/4`, with
+`U = maximum(abs(u[x]))`. Donor mixing alone gives `dx*abs(u)/2`, whose kink at
+`u = 0` leaves a density error at the sign change that does not shrink with `dx`.
+The flux is first order in `dx`. It adds no diffusion to small waves at rest.
+
+Two strict checks apply at every node:
+
+- `h*abs(u[x,i]) < dx`. The number leaving a node is at most
+  `h*maximum(abs(u[x]))*n`, so this keeps density positive.
+- The fluid sent through both faces, including swaps, stays below `dx*n[i]`.
+  New momentum is then a convex mixture and the mixing loss is nonnegative.
+  The amount sent is at most `(5/4)*h*maximum(abs(u[x]))*n[i]`, so
+  `h*maximum(abs(u[x])) < (4/5)*dx` is sufficient up to rounding.
 
 The first accepted step fixes `h`. The coupled guard
 
@@ -360,14 +377,16 @@ momentum, fields, last impulse, work history, and policy-specific state).
 `rng_seed` is metadata only; the model is deterministic. Restore requires the
 same grid, precision, fixed ion profile, coefficients and mean-field policy,
 checks the Gauss and energy receipts, and replays the last source or heat stage
-where the schema requires it. Schema 3 is the mobile-ion form of schemas 1–2;
-schemas 4–17 each have separate fixed-ion and mobile-ion policy tags.
+where the schema requires it. Schema 3 is the mobile-ion form of schema 2;
+schemas 4–18 each have separate fixed-ion and mobile-ion policy tags.
+Pressureless files written before schema 18 (schema 1, or 3 with mobile ions)
+used another donor flux and are rejected.
 
 | Schema | Policy |
 |---|---|
-| 1 | pressureless |
+| 1 | retired pressureless flux, rejected |
 | 2 | barotropic |
-| 3 | mobile ions (pressureless or barotropic) |
+| 3 | barotropic with mobile ions |
 | 4 | adiabatic |
 | 5 | adiabatic with scalar heat |
 | 6 | ten-moment |
@@ -382,6 +401,7 @@ schemas 4–17 each have separate fixed-ion and mobile-ion policy tags.
 | 15 | saturated scalar heat (`electron_heat_flux_limit`, limiter `:harmonic_hot_donor_v1`) |
 | 16 | adiabatic field-aligned heat with optional temperature dependence |
 | 17 | adiabatic field-aligned heat with hot-donor saturation |
+| 18 | pressureless, one donor velocity per face |
 
 When several ten-moment options are active, the highest applicable schema is
 used (14 over 13 over 12, and so on down to 6).
@@ -391,18 +411,22 @@ used (14 over 13 over 12, and so on down to 6).
 `julia --project=. benchmark/yee_electron_fluid_reference.jl` compares each
 closure with references derived from the moment equations: magnetized waves,
 compression work on a simple wave, uniform tensor rotation and relaxation,
-and a nonlinear cold oscillation. Transverse cold waves and the tensor source
-must be second order. Rusanov and donor transport must be first order.
+and a nonlinear cold oscillation. Cold waves at rest and the tensor source
+must be second order. Rusanov and donor transport must be first order. In the
+oscillation this includes the density at nodes where the velocity changes sign.
 `benchmark/aligned_heat_reference.jl` covers field-aligned scalar heat with
 and without saturation. Neither campaign has run yet. Mobile ions, the tensor
 heat cap and field-aligned tensor heat are outside both.
 
 ## Tests and status
 
+[`test/test_yee_cold_face_donor.jl`](../test/test_yee_cold_face_donor.jl) covers
+pressureless transport: an exact step through both sign changes, convergence
+there, the mixing guard, rollback, mobile ions and schema-18 restart.
 [`test/test_yee_fluid_saturated_conduction.jl`](../test/test_yee_fluid_saturated_conduction.jl)
 covers the saturated scalar heat law: face transfers against a reference,
 classical/saturated/zero limits, positivity at the diffusion bound,
 constructor admission, and schema-15 restart. No in-repo test yet exercises the
-other policies (dispersion, tensor transport, relaxation, tensor heat, mobile
-ions, rollback and their restarts). Status is tracked in
+other policies (dispersion, tensor transport, relaxation, tensor heat and their
+restarts). Status is tracked in
 [package status](OPENCODE_PACKAGE_STATUS.md).

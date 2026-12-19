@@ -138,15 +138,17 @@ function _electron_fluid_checkpoint_policy(model)
         return model._ions === nothing ? (4, :periodic_adiabatic_euler_v4) :
                (4, :periodic_cloud_adiabatic_euler_ions_v4)
     end
-    if model._ions !== nothing
-        tag =
-            _barotropic_electrons(model) ? :periodic_cloud_barotropic_ions_v3 :
-            :periodic_cloud_cold_ions_v3
-        return 3, tag
+    if _barotropic_electrons(model)
+        return model._ions === nothing ? (2, :barotropic_rusanov_boris_sourced_yee_v2) :
+               (3, :periodic_cloud_barotropic_ions_v3)
     end
-    return _barotropic_electrons(model) ? (2, :barotropic_rusanov_boris_sourced_yee_v2) :
-           (1, :conservative_donor_boris_sourced_yee_v1)
+    return model._ions === nothing ? (18, :face_donor_boris_sourced_yee_v18) :
+           (18, :periodic_cloud_face_donor_cold_ions_v18)
 end
+
+# Pressureless runs before schema 18 chose each donor from its own nodal velocity.
+const _YEE_RETIRED_NODAL_DONOR_POLICIES =
+    (:conservative_donor_boris_sourced_yee_v1, :periodic_cloud_cold_ions_v3)
 
 function _cold_checkpoint_locked(model::YeeColdElectronFluid)
     _cold_storage(model)
@@ -357,6 +359,12 @@ function _cold_validate_checkpoint(saved, model::YeeColdElectronFluid{T}) where 
     work === nothing || (expected = (expected..., :conduction))
     _validate_checkpoint_container(saved, expected)
     schema, policy = _electron_fluid_checkpoint_policy(model)
+    saved.integrator_policy in _YEE_RETIRED_NODAL_DONOR_POLICIES && throw(
+        ArgumentError(
+            "cold-electron checkpoint schema $(saved.schema_version) used the retired nodal " *
+            "donor flux; restart from initial data",
+        ),
+    )
     length(keys(saved)) == length(expected) &&
         saved.integrator === :yee_cold_electron_fluid &&
         saved.schema_version === schema &&
@@ -579,7 +587,7 @@ Save or restore an initialized synchronized electron-fluid state, including the
 fixed timestep phase, physical fields and conservative source history.
 The configured fixed ion profile and geometry must match the destination.
 Schema 2 additionally retains the fixed barotropic pressure law and work history.
-Schema 3 keeps the synchronized mobile ion populations and coupled work.
+Schema 3 does the same for barotropic electrons with mobile ion populations.
 Schema 4 keeps adiabatic internal energy and, when configured, mobile ions.
 Schema 5 adds active electron conductivity and its exact storage and face-update
 history.
@@ -598,7 +606,9 @@ tensor flux cap. Schema 15 keeps the schema-5 payload and binds the scalar
 hot-donor saturation factor, whose last limited heat map is replayed on restore.
 Schemas 16 and 17 bind the adiabatic field-aligned conductivity law, with
 hot-donor saturation in schema 17. Both replay heat with the saved magnetic
-field.
+field. Schema 18 is the pressureless fluid with one donor velocity per face,
+with or without mobile ions. Earlier pressureless files (schema 1, and schema 3
+with mobile ions) used another flux and are rejected.
 """
 function save_checkpoint(path::AbstractString, model::YeeColdElectronFluid)
     _cold_acquire(model)

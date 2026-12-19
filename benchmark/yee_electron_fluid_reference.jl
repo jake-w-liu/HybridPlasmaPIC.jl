@@ -19,8 +19,10 @@ using LinearAlgebra
 # Gates, fixed before any result:
 # - Rusanov speeds depend on the state, so a run at amplitude eps matches the
 #   frozen linear map to O(eps). LINEAR_FACTOR is that constant.
-# - Transverse waves in a uniform cold fluid never reach the donor fluxes and
-#   are centered, hence order 2. Their error is below (k dx)^2/8 at N = 64.
+# - At rest the cold number flux is h (u_i + u_j)/2 times the uniform density.
+#   Donor mixing is second order in amplitude, so all cold modes are centered,
+#   hence order 2. Their error is below (k dx)^2/8 at N = 64. A flux split by
+#   nodal velocity signs is not linear at rest and misses the grid map.
 # - Rusanov diffusion a dx/2 makes warm modes order 1. With a near 1.2 its
 #   damping over the run is a dx k^2 T/2 = 0.023 at N = 64, half of WARM_LIMIT.
 # - Each control changes one term of the grid map and must miss the run by
@@ -28,7 +30,7 @@ using LinearAlgebra
 const EPSILON = 2.0^-20
 const LINEAR_FACTOR = 4
 const ORDER_BAND = 0.1
-const TRANSVERSE_LIMIT = (2pi / 64)^2 / 8
+const COLD_LIMIT = (2pi / 64)^2 / 8
 const WARM_LIMIT = 0.05
 const CONTROL_MISS = 0.005
 
@@ -202,9 +204,9 @@ function grid_map(law, k, dx, h)
         n, momentum, thermal = y[1], y[2:4], y[5:e]
         velocity = momentum ./ law.mass
         z = copy(y)
-        # The cold donor flux of a state at rest is second order in amplitude.
-        number = iszero(speed) ? 0.0im : h * (average * velocity[1] - speed * im * K * dx * n / 2)
+        number = h * (average * velocity[1] - speed * im * K * dx * n / 2)
         z[1] = n - im * K * number
+        # Cold momentum flux at rest is second order in amplitude.
         if !iszero(speed)
             z[2:4] .= momentum .- im * D * h .* pressure_row(law, n, thermal) .- damping .* momentum
             z[5:e] .= thermal .- im * D * h .* thermal_flux(law, velocity) .- damping .* thermal
@@ -282,8 +284,6 @@ function dispersion(name, changes, options, controls; order, limit)
         nodes = [(i - 1) * dx for i = 1:N]
         edges = nodes .+ dx / 2
         y = AMPLITUDE[1:(9+rows)]
-        # Only the transverse branch avoids the donor fluxes of cold flow.
-        iszero(sound_speed(law)) && (y[1:2] .= 0)
         continuum = copy(y)
         # Gauss: i K Ex = q n on the grid and i k Ex = q n in the continuum.
         y[e+1] = CHARGE * y[1] / (im * 2 * sin(dx / 2) / dx)
@@ -326,13 +326,14 @@ function waves()
     common = (heavier = (mass = 1.1 * MASS,), reversed_field = (field = map(-, OBLIQUE),))
     axial = (0.75, 0.0, 0.0)
     dispersion(
-        :magnetized_transverse,
+        :cold_axial,
         (field = axial,),
         (;),
         (heavier = common.heavier, reversed_field = (field = map(-, axial),));
         order = 2,
-        limit = TRANSVERSE_LIMIT,
+        limit = COLD_LIMIT,
     )
+    dispersion(:cold_oblique, (;), (;), common; order = 2, limit = COLD_LIMIT)
     dispersion(
         :barotropic,
         (pressure_coefficient = 0.125,),
@@ -407,19 +408,24 @@ end
 # Nonlinear cold oscillation in uniform ions. A displacement X(z) sin(wt)
 # with w^2 = q^2 n0/m solves the full equations until trajectories cross:
 #   n = 1/(1 + X' sin wt),  u = X w cos wt,  E = -m w^2 X sin(wt)/q.
-# The donor flux makes velocity, field and the mean density error first order.
-# Its upwind choice uses each node's own velocity. Where u changes sign the
-# density update sees twice the inflow of a converging node and none of the
-# outflow of a diverging one. That pointwise density error is O(1) and is
-# printed as `density_peak`, so only the mean density error has an order.
-# Donor diffusion |u| dx/2 over the run moves values by at most a dx T, which
-# is 0.0092 at N = 256 and sets OSCILLATION_LIMIT.
+# Each face moves the upwind density with the mean of its two velocities and
+# swaps equal amounts of fluid, so the velocity diffusion is dx (u^2/D + D)/4
+# with D = max|u| <= a. It is smooth through u = 0, and all errors are first
+# order at every node, including x = 0 where the flow diverges and x = pi where
+# it converges. Two faulty fluxes would leave a density error of fixed size at
+# those nodes: a donor split by nodal velocities, whose inflow is twice too
+# large or zero, and donor mixing alone, whose diffusion |u| dx/2 has a kink.
+#
+# Diffusion of at most a dx/2 over the time T moves values by less than a dx T,
+# which bounds every error on every mesh. The finest bound is below
+# OSCILLATION_LIMIT. The second-order terms still reach a tenth of the leading
+# velocity error between 64 and 128 cells, so orders are taken from 128 cells.
 const OSCILLATION_LIMIT = 0.01
 function cold_oscillation()
     a, duration = 0.25, 1.5
     s, c = sincos(duration)
     coarse = nothing
-    for N in (64, 128, 256)
+    for N in (128, 256, 512)
         dx = LENGTH / N
         nodes = [(i - 1) * dx for i = 1:N]
         model = YeeColdElectronFluid(
@@ -439,18 +445,21 @@ function cold_oscillation()
         at_nodes, at_edges = labels.(nodes), labels.(nodes .+ dx / 2)
         density = 1 ./ (1 .+ a .* s .* cos.(at_nodes))
         flow = model.momentum[1] ./ model.density
+        miss = abs.(model.density .- density)
         error = (
-            mean_density = sum(abs, model.density .- density) / N,
+            mean_density = sum(miss) / N,
+            peak_density = maximum(miss),
             velocity = maximum(abs, flow .- a .* c .* sin.(at_nodes)),
             field = maximum(abs, model.fields.E[1] .- a .* s .* sin.(at_edges)),
         )
-        density_peak = maximum(abs, model.density .- density)
+        sign_change = (diverging = miss[1], converging = miss[N÷2+1])
         order = coarse === nothing ? nothing : map((x, y) -> log2(x / y), coarse, error)
         # Without the restoring field the fluid would keep its opening speed.
         free = [label(z -> a * duration * sin(z), z -> a * duration * cos(z), x) for x in nodes]
         control = maximum(abs, flow .- a .* sin.(free))
-        println((; cold_oscillation = N, steps, error, density_peak, order, control))
+        println((; cold_oscillation = N, steps, error, sign_change, order, control))
         @assert control > 10 * OSCILLATION_LIMIT
+        @assert maximum(error) < a * dx * duration
         order === nothing || @assert all(p -> abs(p - 1) < ORDER_BAND, order)
         coarse = error
     end
