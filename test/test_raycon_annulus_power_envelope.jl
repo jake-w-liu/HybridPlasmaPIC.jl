@@ -287,7 +287,7 @@ end
 # One deuterium and one electron species with equal densities in the C-Mod field.
 # The wave is resonant with the ions on the magnetic axis.
 # The deuterium can be split into `parts` identical species of equal density.
-function feedback_case(parts = 1)
+function feedback_case(parts = 1; T = Float64, shaping...)
     prob = H.Raycon.RayconProblem(;
         eq = H.Raycon.cmod_parameters().eq,
         amass = [1 / 1836; fill(2.0, parts)],
@@ -306,7 +306,7 @@ function feedback_case(parts = 1)
     units = PlasmaUnits(base.n[1], 1.0, 2prob.cnst.mp, prob.cnst.e, 4e-7 * pi, prob.cnst.c)
     di = inertial_length(units)
     shape = (R0 = 0.67 / di, r_inner = 0.04 / di, r_outer = 0.14 / di, elongation = 1.6)
-    mesh = ToroidalAnnulusGrid((3, 3, 3); shape..., T = Float64)
+    mesh = ToroidalAnnulusGrid((3, 3, 3); shape..., shaping..., T)
     surface = (flux_surfaces = (0.4,), blend_span = (0.1, 0.7), poloidal_samples = 64)
     direction = (s = 0.4, theta = 0.001, kr = -31.5 * di, kz = 0.0)
     launch = (; direction..., sigma_span = 8e-3, max_conversions = 0)
@@ -322,11 +322,29 @@ end
     ions = raycon_annulus_ion_heating(mesh, units, prob; receiver..., feedback = surface, launch...)
 
     # Linear weights reproduce the radial label, so the surface weights must give its
-    # volume average over the Solovev surface. The value is from separate mpmath
-    # quadrature of the enclosed volume, and its 64-point sum agrees to 1e-14.
-    for source in (electrons, ions)
-        average = sum(w * (5I[1] - 1) for (I, w) in only(source.projection)) / 100
-        @test isapprox(Float64(average), 0.0890929191921823724; rtol = 1e-12)
+    # volume average over the Solovev surface. The values are from separate mpmath
+    # quadrature of the enclosed volume, and their 64-point sums agree to 1e-14.
+    shifted = (radial_shift = 1 / 16, vertical_shift = 1 / 8)
+    for (shaping, reference) in (
+        ((;), 0.0890929191921823724),
+        (shifted, 0.0903292951016078349),
+        ((; shifted..., triangularity = 1 / 8), 0.0911041011266728807),
+    )
+        shaped = feedback_case(; shaping...).mesh
+        for source in (
+            raycon_annulus_heating(shaped, units, prob; power..., feedback, launch...),
+            raycon_annulus_ion_heating(
+                shaped,
+                units,
+                prob;
+                receiver...,
+                feedback = surface,
+                launch...,
+            ),
+        )
+            average = sum(w * (5I[1] - 1) for (I, w) in only(source.projection)) / 100
+            @test isapprox(Float64(average), reference; rtol = 1e-12)
+        end
     end
     outside = (; surface..., flux_surfaces = (0.11,))
     @test_throws ArgumentError raycon_annulus_ion_heating(
@@ -397,9 +415,25 @@ end
     @test sum(sum, ledger.receivers) + ledger.other + ledger.unallocated == Q(1 // 4)
 end
 
-@testset "Raycon feedback keeps its launch budget through depletion and restart" begin
-    (; prob, units, mesh, surface, launch, base) = feedback_case()
-    h, rate, launched = 1 / 1024, Q(1 // 1024), Q(1 // 4)
+const FEEDBACK_WALLS = (
+    particle_boundary = :mixed,
+    wall_laws = (
+        inner = (law = :restitution, coefficient = 1 / 2),
+        outer = (law = :thermal, temperature = 1 / 32, seed = 9),
+    ),
+)
+
+@testset "Raycon feedback keeps its launch budget through depletion and restart $T $name" for (
+    T,
+    name,
+    walls,
+) in (
+    (Float64, "without contacts", (;)),
+    (Float64, "with walls", FEEDBACK_WALLS),
+    (Float32, "with walls", FEEDBACK_WALLS),
+)
+    (; prob, units, mesh, surface, launch, base) = feedback_case(; T)
+    h, rate, launched = T(1 / 1024), Q(1 // 1024), Q(1 // 4)
     # The launch holds energy for one and a half steps.
     budget = (launch_energy = 3h / 8, deposition_scale = 1)
     heated = raycon_annulus_heating(
@@ -435,16 +469,26 @@ end
         launch...,
     )
     # Two opposed beams per cell give the ions the prescribed temperature.
-    pe = Float64(Q(base.T[1]) / driven.ray.temperature)
+    pe = T(Q(base.T[1]) / driven.ray.temperature)
     function plasma(source, parts)
-        populations = [ParticleSet{3,Float64}(144; q = 1, m = 1) for _ = 1:parts]
+        populations = [ParticleSet{3,T}(144; q = 1, m = 1) for _ = 1:parts]
         loading = (number_density = 1 / parts, particles_per_cell = (2, 2, 2))
         for ions in populations
             load_toroidal_annulus_cold!(ions, mesh; loading...)
             foreach(v -> v .= sqrt(pe) .* (-1) .^ (1:144), ions.v)
+            isempty(walls) && continue
+            # One marker of each population reaches each wall during the first step.
+            gap = T(2)^-16
+            for (slot, xi, wall, far) in
+                ((1, gap, zero(T), mesh.L[1]), (144, mesh.L[1] - gap, mesh.L[1], zero(T)))
+                ions.x[1][slot] = xi
+                angles = (ions.x[2][slot], ions.x[3][slot])
+                ray = to_cartesian(mesh, (wall, angles...)) .- to_cartesian(mesh, (far, angles...))
+                foreach((v, c) -> v[slot] = c / (4 * hypot(ray...)), ions.v, ray)
+            end
         end
         beta0 = toroidal_annulus_vacuum_flux(mesh; strength = 1.0)
-        options = (; beta0, pe0 = fill(pe, mesh.n), pressure_reservoir = (pe, pe))
+        options = (; beta0, pe0 = fill(pe, mesh.n), pressure_reservoir = (pe, pe), walls...)
         return ToroidalAnnulusHybridPIC(mesh, populations; options..., source...), populations
     end
     electron_samples(r) = r.opening_density_and_temperature
@@ -461,9 +505,13 @@ end
         step!(st, species, h)
         first_report = report()
         @test debit(first_report) == rate * launched
+        isempty(walls) ||
+            @test toroidal_annulus_diagnostics(st, species).material.last_wall.count ==
+                  (parts, parts)
         # Uniform electron pressure makes density times temperature the same everywhere.
         sample = only(samples(first_report))
-        @test isapprox(sample[1] * last(sample), base.n[1] * base.T[1]; rtol = 1e-14)
+        rtol = T === Float64 ? 1e-14 : eps(T)
+        @test isapprox(sample[1] * last(sample), base.n[1] * base.T[1]; rtol)
 
         mktempdir() do dir
             path = joinpath(dir, "feedback.chk")
