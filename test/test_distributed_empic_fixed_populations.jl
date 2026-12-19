@@ -391,10 +391,10 @@ end
         fill!(marker.id, UInt64(1))
         owners = [_empic_fixed_ions(comm), marker]
         background = -(1 + weight / 64)
-        model = _empic_fixed_model(g, owners; shape = CIC(), relativistic = true, background, n_sub)
-        _pencil_fill_mode!(model.E[2], i -> cospi(i[1] / 2) / 16)
-        init_empic!(model, owners)
-        return model, owners
+        built = _empic_fixed_model(g, owners; shape = CIC(), relativistic = true, background, n_sub)
+        _pencil_fill_mode!(built.E[2], i -> cospi(i[1] / 2) / 16)
+        init_empic!(built, owners)
+        return built, owners
     end
 
     single, single_species = build(1)
