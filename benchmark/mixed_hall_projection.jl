@@ -1,5 +1,6 @@
-# Time and allocation of the mixed Hall projection and of one magnetic RK4 advance with
-# prescribed moments. One rank also measures the serial projection.
+# Time and allocation of the mixed Hall projection, of one RK4 advance of the field alone
+# and with electron pressure and conduction for prescribed moments, and of one PIC step
+# on the smaller grids. One rank also measures the serial projection.
 #
 #   mpiexec -n RANKS julia --threads=1 --project=ENVIRONMENT \
 #       benchmark/mixed_hall_projection.jl REVISION
@@ -11,6 +12,8 @@ using HybridPlasmaPIC, PencilArrays, PencilFFTs, Random
 
 const GRIDS = ((9, 8), (33, 16), (65, 16), (257, 32), (17, 8, 8), (65, 16, 16))
 const SAMPLES = 5
+# The PIC step runs on grids up to this size, so that older revisions finish in time.
+const PIC_CELLS, PER_CELL = 2_000, 8
 
 # Wall time and allocated bytes of the slowest rank, after one warm-up call.
 function observe(operation, comm)
@@ -32,6 +35,23 @@ function observe(operation, comm)
         err isa HybridPlasmaPIC.MixedHallProjectionError || rethrow()
         return (; rejected = err.reason)
     end
+end
+
+# Thermal ions at unit density. Rank 0 creates all of them and the model routes them.
+function thermal_ions(n::NTuple{D,Int}, dx, ::Type{T}, comm) where {D,T}
+    cells = CartesianIndices(ntuple(d -> d == 1 ? n[d] - 1 : n[d], D))
+    count = MPI.Comm_rank(comm) == 0 ? PER_CELL * length(cells) : 0
+    ps = ParticleSet{D,T}(count)
+    rng = MersenneTwister(5)
+    for p = 1:count
+        I = cells[(p-1)÷PER_CELL+1]
+        offset = ((p - 1) % PER_CELL + T(0.5)) / PER_CELL
+        foreach(d -> ps.x[d][p] = dx[d] * (I[d] - 1 + (d == 1 ? offset : T(0.5))), 1:D)
+        foreach(c -> ps.v[c][p] = T(0.3) * randn(rng, T), 1:3)
+        ps.weight[p] = prod(dx) / PER_CELL
+        ps.id[p], ps.tag[p] = UInt64(p), zero(UInt32)
+    end
+    return [ps]
 end
 
 function measure(n, T, revision, comm)
@@ -72,6 +92,23 @@ function measure(n, T, revision, comm)
         dt = T(1) / 4096
         advance() = advance_mixed_hall_field!(out, B, density, velocity, physics, op, step, dt)
         report(:rk4_advance, observe(advance, comm))
+        warm = HybridModel(EvolvingElectrons(T(5) / 3))
+        pressure, pressure_out = fill!(distributed_field(op), T(0.5)), distributed_field(op)
+        conductivity = ntuple(_ -> T(0.01), length(n))
+        for (name, options) in (
+            (:pressure_advance, NamedTuple()),
+            (:conduction_advance, (electron_conductivity = conductivity,)),
+        )
+            inflow = (electron_inflow_pressure = (T(0.5), T(0.5)),)
+            thermal = distributed_mixed_hall_step_workspace(op; inflow..., options...)
+            fields = (out, pressure_out, B, pressure, density, velocity)
+            heat() = advance_mixed_hall_field!(fields..., warm, op, thermal, dt)
+            report(name, observe(heat, comm))
+        end
+        if prod(n) <= PIC_CELLS
+            sim = distributed_mixed_hall_pic(op, physics, thermal_ions(n, op.dx, T, comm), B)
+            report(:pic_step, observe(() -> step!(sim, dt), comm))
+        end
     end
     root && flush(stdout)
     return nothing
