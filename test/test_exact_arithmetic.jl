@@ -79,6 +79,20 @@ using Test
     end
 end
 
+@testset "Rational square roots round to the nearest stored value" begin
+    Q = Rational{BigInt}
+    root = HybridPlasmaPIC._rational_sqrt
+    @test root(Q(9, 16), 106) == 3 // 4
+    @test root(Q(2)^401 * 2, 24) == Q(2)^201
+    for value in (Q(2), Q(1, 3), Q(BigInt(10)^90 + 1, 7), Q(5, BigInt(3)^200)), bits in (24, 106)
+        stored = root(value, bits)
+        # Half a unit in the last of `bits` binary digits is at most this large.
+        half = stored * Q(2)^-bits
+        @test (stored - half)^2 <= value <= (stored + half)^2
+    end
+    @test_throws ArgumentError root(Q(0), 24)
+end
+
 @testset "Inverse root sums with opposed signs" begin
     Q = Rational{BigInt}
     # Full-precision inputs make the exact comparison operands differ in size.

@@ -115,16 +115,13 @@ function _ayhym_conduct_adiabatic(solved, heater, work::_AYHYMAdiabaticConductio
         ideal = internal[i] + change
         ideal > z ||
             throw(ArgumentError("adaptive Yee adiabatic conduction left a nonpositive energy"))
-        storage = _sqrt_from_exact(T, 2 * volume[i] * ideal)
-        isfinite(storage) || throw(
+        stored = _rational_sqrt(2 * volume[i] * ideal, 2 * precision(T))
+        isfinite(_from_exact(T, stored)) || throw(
             ArgumentError("adaptive Yee conductive electron tracer exceeds finite grid range"),
         )
         # An unresolved transfer retains the exact opening tracer. Otherwise
         # storage cannot reverse the sign of the energy transfer.
-        if _stored_positive(storage)
-            represented = _exact_rational(storage)
-            after[i] = change > z ? max(tracer[i], represented) : min(tracer[i], represented)
-        end
+        after[i] = change > z ? max(tracer[i], stored) : min(tracer[i], stored)
         rounding += after[i]^2 / (2 * volume[i]) - ideal
     end
     return _AYHYMAdiabaticConductionReceipt((

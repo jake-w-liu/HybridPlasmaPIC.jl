@@ -1543,11 +1543,12 @@ function _ayhym_adiabatic_heating(solved, coupling::AdaptiveYeeCoupling{T}, sour
         iszero(heat) && continue
         original, volume = adiabatic.entropy_after[i], adiabatic.nodal_volume[i]
         old_square = original^2
-        stored = _sqrt_from_exact(T, old_square + 2 * volume * heat)
-        isfinite(stored) ||
+        # Mesh precision would lose a weak source or round it up at every step.
+        stored = _rational_sqrt(old_square + 2 * volume * heat, 2 * precision(T))
+        isfinite(_from_exact(T, stored)) ||
             throw(ArgumentError("adaptive Yee heated electron tracer exceeds finite grid range"))
-        # A sub-resolution source retains its exact positive opening tracer.
-        updated = max(original, _exact_rational(stored))
+        # A source below this resolution keeps the exact opening tracer.
+        updated = max(original, stored)
         updated == original && continue
         entropy_after[i] = updated
         stored_gain += (updated^2 - old_square) / (2 * volume)

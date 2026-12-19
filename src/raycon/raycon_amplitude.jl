@@ -341,12 +341,34 @@ function integrate_ray_amplitude(
     try
         k1 = _amp_rhs(prob, u, inkspace, damping)
     catch e
-        e isa DomainError &&
-            return _amplitude_trace(sigmas, ys, Ws, lnE2s, lnPs, phases, deps, inks, ns, 0, :left_domain)
+        e isa DomainError && return _amplitude_trace(
+            sigmas,
+            ys,
+            Ws,
+            lnE2s,
+            lnPs,
+            phases,
+            deps,
+            inks,
+            ns,
+            0,
+            :left_domain,
+        )
         rethrow()
     end
-    all(isfinite, k1) ||
-        return _amplitude_trace(sigmas, ys, Ws, lnE2s, lnPs, phases, deps, inks, ns, 0, :nonfinite_rhs)
+    all(isfinite, k1) || return _amplitude_trace(
+        sigmas,
+        ys,
+        Ws,
+        lnE2s,
+        lnPs,
+        phases,
+        deps,
+        inks,
+        ns,
+        0,
+        :nonfinite_rhs,
+    )
 
     ks = Vector{Vector{Float64}}(undef, 7)
     for _ = 1:max_steps

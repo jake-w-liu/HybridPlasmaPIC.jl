@@ -173,7 +173,7 @@ end
     # bits. Unrounded quotients S/N pass 3000 bits within four steps on eight nodes.
     bounded(values) = maximum(digits2, values) <= 1024
 
-    adiabatic(tracer) = yee(field, ions, path; electron_entropy = tracer)
+    adiabatic(tracer; kwargs...) = yee(field, ions, path; electron_entropy = tracer, kwargs...)
     tracer = [Q(8 + i, 4) for i = 1:8]
     model = adiabatic(tracer)
     foreach(_ -> step!(model), 1:4)
@@ -192,6 +192,24 @@ end
     foreach(_ -> step!(model), 1:2)
     ledger = adaptive_yee_hybrid_state(model).electron_adiabatic
     @test ledger.entropy_after == 3 // 2 .* ledger.number_after != 3 // 2 .* number
+
+    # Heat far below the mesh precision of the tracer must still be stored, and
+    # neither heating nor conduction may lose energy at that precision.
+    power = 1 // 2^50
+    heated() = adiabatic(tracer; electron_heat_power_density = power, electron_diffusivity = 1 // 8)
+    model = heated()
+    for _ = 1:2
+        step!(model)
+        state = adaptive_yee_hybrid_state(model)
+        heater, conduction = state.electron_adiabatic_heat, state.electron_adiabatic_conduction
+        @test sum(heater.leaf_heat) == 8 * Q(YEE_DT) * power
+        @test iszero(sum(conduction.nodal_heat)) && conduction.entropy_production > 0
+        for receipt in (heater, conduction)
+            @test abs(receipt.storage_rounding) <= Q(eps(Float64))^2 * receipt.energy_after
+        end
+        @test bounded(conduction.entropy_after)
+    end
+    continues(heated(), heated(), model)
 
     # Heat flows between unequal leaves of unit volume without changing the total.
     law = (reference_temperature = 1, reference_diffusivity = 1, maximum_diffusivity = 2)

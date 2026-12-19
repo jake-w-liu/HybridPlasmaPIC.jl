@@ -494,6 +494,21 @@ function _round_significant(value::Rational{BigInt}, bits::Int; down::Bool = fal
     return value < 0 ? -rounded : rounded
 end
 
+# Nearest root of a positive rational with `bits` significant bits, for state
+# that is stored exactly. Ties move up.
+function _rational_sqrt(value::Rational{BigInt}, bits::Int)
+    value > 0 || throw(ArgumentError("rational square root requires a positive value"))
+    n, d = numerator(value), denominator(value)
+    power = ndigits(n; base = 2) - ndigits(d; base = 2)
+    (power >= 0 ? n < d << power : n << -power < d) && (power -= 1)
+    quantum = fld(power, 2) - bits + 1
+    scaled = _exact_binary_scale(value, -2 * quantum)
+    n, d = numerator(scaled), denominator(scaled)
+    root = isqrt(div(n, d))
+    4n >= d * (2 * root + 1)^2 && (root += 1)
+    return _exact_binary_scale(Rational{BigInt}(root), quantum)
+end
+
 # Shorten the selected nonnegative values and give the exact remainder to the
 # largest of them. The sum and every sign are unchanged.
 function _shorten_conservatively!(values::Vector{Rational{BigInt}}, selected, bits::Int)

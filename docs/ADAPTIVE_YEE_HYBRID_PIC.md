@@ -340,10 +340,10 @@ persistent and low-level resistive steps return the heated closing tracer.
 The persistent model also supports simultaneous external heating.
 
 At each heated vertex the model recovers `S=sqrt(S₀²+2V ΔU)` with
-nearest grid-precision rounding, where `S₀` is the post-adiabatic tracer.
-A source too small to increase the stored tracer preserves exactly
-`S₀`. An unheated vertex bypasses rounding altogether. This split applies
-the resulting pressure starting with the next physical step.
+nearest rounding to twice the mesh precision, where `S₀` is the
+post-adiabatic tracer. A source too small to increase the stored tracer
+preserves exactly `S₀`. An unheated vertex bypasses rounding altogether.
+This split applies the resulting pressure starting with the next physical step.
 
 The `electron_adiabatic_heat` record saves the signed
 `storage_rounding = energy_after − energy_before − sum(nodal_heat)`
@@ -383,7 +383,7 @@ affinity `Gᵢⱼ(Tᵢ−Tⱼ)²/(TᵢTⱼ)` to the conductive entropy receipt.
 The `electron_adiabatic_conduction` record holds the ideal signed nodal
 heat, opening-temperature entropy production, accepted tracer, and signed
 storage rounding. The pass recovers the tracer from the new energy with
-nearest grid-precision square-root rounding and retains the opening
+a square root rounded to twice the mesh precision and retains the opening
 tracer for unresolved transfers. The next pressure step uses the accepted
 conductive endpoint. Conduction has no flux cap or leaf subcycling in
 this closure. It makes no transfer at construction or remesh. A pending
@@ -689,15 +689,16 @@ selection for 45–47 and 19, and constructor rejection of non-face laws.
 
 `test/test_adaptive_hybrid_models.jl` covers the coupled step with prescribed
 and path density, Joule heat, adiabatic pressure with a uniform and a
-nonuniform tracer, capped Spitzer diffusion, a path-density regrid, and raw and
-archive replay of the resistive heated, adiabatic and Spitzer models.
+nonuniform tracer, a weak external source with conduction, capped Spitzer
+diffusion, a path-density regrid, and raw and archive replay of the resistive
+heated, adiabatic, conductive and Spitzer models.
 
-The other diffusion laws, external heat, barotropic pressure and the replay of
+The other diffusion laws, external leaf heat, barotropic pressure and the replay of
 the remaining schemas have no whole-model test. Adiabatic tracer needs independent
 nonuniform pressure-curl, coarse/fine tracer, and raw/archive replay checks.
-Adiabatic heating needs an independent source projection and sub-resolution
-rounding check plus raw and archive continuation across a scheduled pulse and
-remesh. The resistive composition also needs independent magnetic-loss,
+Adiabatic heating needs an independent source projection plus raw and archive
+continuation across a scheduled pulse and remesh. The resistive composition
+also needs independent magnetic-loss,
 ion-force and nodal Joule comparisons. The conductive closure needs
 independent pair, entropy and nodal-capacity oracles, plus refinement and
 checkpoint comparisons. The local ion mode needs interface accuracy,
