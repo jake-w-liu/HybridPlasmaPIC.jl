@@ -668,6 +668,48 @@ end
     end
 end
 
+# The same certificate for u ± H(E + u×B), at the exact replay's scale
+# max(norm(u), |H|norm(E), |H|norm(u)norm(B)). Every node is at most three times
+# that scale, so no limit on |H|norm(B) is needed. The range guard, which the
+# caller applies first, keeps underflow below half of the `u*S/32` margin.
+@inline _euler_first_order_accurate(parts, v, E, B, h, factor, hq, mode) = false
+@inline function _euler_first_order_accurate(
+    parts::NTuple{6,T},
+    v::NTuple{3,T},
+    E::NTuple{3,T},
+    B::NTuple{3,T},
+    h::T,
+    factor,
+    hq::T,
+    ::Val{mode},
+) where {T<:Union{Float32,Float64},mode}
+    _boris_accuracy_mode() || return false
+    floor = floatmin(T) / eps(T)
+    dqm, normal = _boris_quotient_residual(factor)
+    speed, electric, magnetic = map(_boris_norm_lower, (v, E, B))
+    scale = max(speed, abs(hq) * max(electric, speed * magnetic)) * T(0.999)
+    (normal & (abs(hq) >= floor) & (floor <= scale <= floatmax(T) / 64)) || return false
+    dh = _boris_product_residual(h, _boris_native_factor(factor), hq, zero(T), dqm)
+    d = ntuple(Val(3)) do c
+        @inline
+        i, j = c == 1 ? (2, 3) : c == 2 ? (3, 1) : (1, 2)
+        x, y, a, k = v[i] * B[j], v[j] * B[i], parts[c], parts[3+c]
+        dz = _boris_sum_residual(x, -y) + (fma(v[i], B[j], -x) - fma(v[j], B[i], -y))
+        da = _boris_sum_residual(E[c], x - y) + dz
+        dk = _boris_product_residual(hq, a, k, dh, da)
+        mode === :prime ? _boris_sum_residual(v[c], -k) - dk : _boris_sum_residual(v[c], k) + dk
+    end
+    unit = eps(T) / 2
+    binade = scale / significand(scale) # An exact power of two.
+    return _abs3(d...) + scale * unit / 32 <= 8 * unit * binade
+end
+
+# Euclidean norm, or zero when its square may have lost accuracy to underflow.
+@inline function _boris_norm_lower(x::NTuple{3,T}) where {T}
+    square = x[1] * x[1] + x[2] * x[2] + x[3] * x[3]
+    return square >= floatmin(T) / eps(T) ? sqrt(square) : zero(T)
+end
+
 @inline function _boris_batch_sum(a::NTuple{2,Float64}, b::NTuple{2,Float64}, u, D)
     P = _boris_upper_add(a[1], b[1])
     R = (iszero(a[1]) || iszero(b[1])) ? 0.0 : _boris_upper_add(_boris_upper_mul(u, P), D)

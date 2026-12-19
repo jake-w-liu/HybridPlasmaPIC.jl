@@ -665,6 +665,23 @@ jobs:
             -e 'using Pkg; Pkg.instantiate(); using HybridPlasmaPIC'
           julia --startup-file=no --threads=1 --project=. benchmark/shock_cn_steps.jl \
             "$PWD/.hpic-before-shock" 2>&1 | tee shock-cn-steps.log
+      - name: Check out the kicks without a check for each particle
+        if: ${{ inputs.suite == 'particle-accuracy' }}
+        uses: actions/checkout@v7
+        with:
+          ref: 1430993787d108f0e1f8fe2dfa84b5c3d18595ac
+          path: .hpic-before-kicks
+          persist-credentials: false
+      - name: Compare particle kicks and hybrid steps on two revisions
+        if: ${{ inputs.suite == 'particle-accuracy' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          julia --startup-file=no benchmark/shared_environment.jl .hpic-before-kicks
+          julia --startup-file=no --project="$PWD/.hpic-before-kicks" \
+            -e 'using Pkg; Pkg.instantiate(); using HybridPlasmaPIC'
+          julia --startup-file=no --threads=1 --project=. benchmark/particle_kicks.jl \
+            "$PWD/.hpic-before-kicks" 2>&1 | tee particle-kicks.log
       - name: Check out the collision campaign baseline
         if: ${{ inputs.suite == 'collision-resources' || inputs.suite == 'collision-peaks' }}
         uses: actions/checkout@v7
@@ -744,6 +761,7 @@ jobs:
             collision-peak-memory.log
             collision-comparison.log
             shock-cn-steps.log
+            particle-kicks.log
             energy-resources.log
             empic-continuity.log
             empic-products.log

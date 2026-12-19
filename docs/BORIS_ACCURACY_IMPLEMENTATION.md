@@ -59,7 +59,9 @@ max(norm(u), |H| norm(E), |H| norm(u) norm(B)),   H = h q/m
 ```
 
 with the same floor. A cancelled combined force is never used as the
-scale. Unresolved inputs replay exactly and round once. Cold replay throws
+scale. When the batch bound fails, leapfrog priming and the predictor first
+check each particle with the first-order rounding error of its native result.
+Unresolved inputs replay exactly and round once. Cold replay throws
 if the backed-up velocity overflows, while the predictor returns signed
 infinity.
 

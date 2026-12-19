@@ -256,6 +256,34 @@ end
     end
 end
 
+@testset "First-order Euler certificate in $T" for T in (Float32, Float64)
+    rng = Xoshiro(20261220)
+    admitted = accurate = 0
+    for angle in (1e-2, 1.0, 30.0), kick in (1e-2, 0.5, 1e3), _ = 1:40
+        q, m, h = T(0.1 + 9rand(rng)), T(0.1 + 9rand(rng)), T(0.01 + rand(rng))
+        factor = H._BorisSpeciesFactors(q, m, q / m)
+        hq = h * factor.qm
+        v = ntuple(_ -> T(randn(rng)), 3)
+        E = ntuple(_ -> T(kick * randn(rng) / hq), 3)
+        B = ntuple(_ -> T(angle * randn(rng) / hq), 3)
+        V, A, C = map(x -> sum(abs2, Q.(x)), (v, E, B))
+        coefficient2 = (Q(h) * Q(q) / Q(m))^2
+        scale2 = max(V, coefficient2 * A, coefficient2 * V * C)
+        for (mode, sign) in ((:prime, -1), (:predict, 1))
+            native, parts = H._euler_kick_parts(v..., E..., B..., hq, Val(mode))
+            exact = euler_reference(v, E, B, q, m, h, sign)
+            within = contract(native, exact, scale2)
+            admits = H._euler_first_order_accurate(parts, v, E, B, h, factor, hq, Val(mode))
+            @test within || !admits
+            within && @test isequal(H._euler_kick(v, E, B, h, factor, hq, Val(mode)), native)
+            admitted += admits
+            accurate += within
+        end
+    end
+    @test admitted >= 0.98accurate
+    @test accurate >= 680
+end
+
 @testset "Original-factor and explicit-qm Boris accuracy" begin
     for T in (Float16, Float32, Float64), row in stored_rows(T)
         check_case(T, row.q, row.m, row.v, row.E, row.B, row.dt)
