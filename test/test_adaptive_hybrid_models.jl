@@ -104,8 +104,7 @@ function flux(topology, field)
         return Q(field(face.lower)[face.axis]) * area
     end
 end
-function yee(field, ions, density = DENSITY; max_iterations = 40, kwargs...)
-    mesh = yee_mesh()
+function yee(field, ions, density = DENSITY; mesh = yee_mesh(), max_iterations = 40, kwargs...)
     magnetic = flux(AdaptiveYeeTopology(mesh), field)
     fields = (dt = YEE_DT, edge_atol = 1e-8, face_atol = 1e-8, max_iterations)
     orbits = (position_atol = 1e-12, velocity_atol = 1e-12, max_orbit_iterations = 40)
@@ -240,7 +239,8 @@ end
     heater[1, 1, 1], heater[2, 1, 1] = 2, 1
     pulse = (times = (0.0, 2YEE_DT, 4YEE_DT), gains = (0, 1, 0))
     sources = ((power_density = 1 // 8,), (power_density = heater, envelope = pulse))
-    pulsed() = at_rest(; electron_heat = 0, electron_heat_sources = sources)
+    pulsed(; kwargs...) =
+        at_rest(; electron_heat = 0, electron_heat_sources = sources, kwargs...)
     function check(model, step, gain)
         expected = [step * h / 8 + heater[base(a)...] * h * gain for a in addresses(model)]
         supply = adaptive_yee_hybrid_state(model).electron_external_heat.cumulative_supply
@@ -252,9 +252,10 @@ end
         check(model, step, gain)
     end
     # Refining adds no heat, and the file holds the regrid that awaits a step.
-    regrid!(model, yee_mesh(((0, (1, 1, 1)),)))
+    mesh = yee_mesh(((0, (1, 1, 1)),))
+    regrid!(model, mesh)
     check(model, 2, 1 // 1)
-    continues(pulsed(), pulsed(), model)
+    continues(pulsed(; mesh), pulsed(; mesh), model)
     check(model, 3, 7 // 4)
     step!(model)
     check(model, 4, 2 // 1)
@@ -293,7 +294,7 @@ end
     # densities 4 + 4*(5/16) and 4 + 4*(11/16) on the two planes of unit nodes.
     kappa, B = 1 // 4, _ -> (1.0, 0.0, 0.0)
     ions, path = lattice(_ -> (0.0, 0.0, 0.0))[1:4], AdaptiveYeePathIonDensity(DENSITY)
-    build() = yee(B, ions, path; electron_pressure = kappa)
+    build(; kwargs...) = yee(B, ions, path; electron_pressure = kappa, kwargs...)
     model = build()
     step!(model)
     state = adaptive_yee_hybrid_state(model)
@@ -343,8 +344,15 @@ end
         @test maximum(abs.(p.velocity .- q.velocity)) <= 1e-9
     end
 
-    regrid!(model, yee_mesh(((0, (1, 1, 1)),)))
-    continues(build(), build(), model)
+    # A file saved after a regrid loads only into a model on the new mesh.
+    refined = yee_mesh(((0, (1, 1, 1)),))
+    regrid!(model, refined)
+    mktempdir() do dir
+        file = joinpath(dir, "raw")
+        save_checkpoint(file, model)
+        @test_throws "target configuration differs" load_checkpoint!(build(), file)
+    end
+    continues(build(; mesh = refined), build(; mesh = refined), model)
 end
 
 @testset "Refinement keeps uniform flux while an ion crosses the interface" begin

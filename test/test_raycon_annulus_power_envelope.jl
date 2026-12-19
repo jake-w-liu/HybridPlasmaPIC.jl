@@ -357,13 +357,13 @@ end
     @test isapprox(partition[1], prescribed.annulus_power; rtol = 1e-6)
     @test isapprox(Float64.(nodes), Float64.(prescribed.node_power); rtol = 1e-6)
 
-    # Absorbed launch fractions from a Python port of the tube equations, at the
-    # prescribed temperature and with it doubled on the sampled surface.
+    # Launch fractions lost by the tube power in a Python port with tolerance 1e-9,
+    # at the prescribed temperature and with it doubled on the sampled surface.
     fraction(parts) = Float64(4 * (parts[1] + parts[2]))
-    @test isapprox(fraction(shares), 0.644751; atol = 2e-3)
-    @test isapprox(fraction(last(electron_trace(2base.T[1]))), 0.903246; atol = 2e-3)
-    @test isapprox(fraction(partition), 0.317276; atol = 2e-3)
-    @test isapprox(fraction(last(ion_trace(2base.T[2]))), 0.331419; atol = 2e-3)
+    @test isapprox(fraction(shares), 0.6661846; atol = 1e-5)
+    @test isapprox(fraction(last(electron_trace(2base.T[1]))), 0.9228238; atol = 1e-5)
+    @test isapprox(fraction(partition), 0.3338154; atol = 1e-5)
+    @test isapprox(fraction(last(ion_trace(2base.T[2]))), 0.3486897; atol = 1e-5)
 
     # Two identical half-density species are the same plasma, so each absorbs half of
     # the ion share and the electrons keep theirs. The absorbed power of each species
