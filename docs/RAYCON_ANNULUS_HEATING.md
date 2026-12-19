@@ -339,9 +339,10 @@ the fixed geometry, species, reference units, calibration and complete launch
 settings. Replay uses the retained exact opening surface moments to
 reproduce the trace, verify its power map against the launch budget, and
 replay the receiver's endpoint kick. Feedback adds 10752 to the corresponding
-prescribed-ion schema. Independent qualification remains open for shifted
-and triangular surface sampling, controlled ion damping, zero-dose and
-depletion, and composed material restart.
+prescribed-ion schema. [Julia 1.13.5 on `1e7ac3ef`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50460252151)
+checked shifted and triangular surface averages against separate quadrature,
+ion and electron shares against a port at two temperatures each, and depletion
+with restart across restitution and thermal walls in both mesh precisions.
 
 ### Multiple live ion species
 
@@ -395,9 +396,10 @@ record the remaining ledger balance. For this mode the legacy
 Raw and archive restore validate the species bijection, replay the latest
 full trace from the exact opening surface moments, verify the calibrated
 partition and replay the selected receiver's endpoint kick before publishing.
-This mode adds 21504 to the single-ion feedback schema. Independent
-qualification remains open for unequal-charge mixtures, profile curvature
-and damping across blends, and finite-budget restart with a material wall.
+This mode adds 21504 to the single-ion feedback schema. Splitting one
+species into two equal halves reproduced the single-species shares in the
+same run. Qualification remains open for unequal-charge mixtures and for
+profile curvature and damping across blends.
 
 ### Several receivers from one launch
 
@@ -434,9 +436,10 @@ list per-receiver power maps, pending energy, absorption and signed
 kinetic and momentum rounding residuals, alongside the common launch debit.
 Raw and archive restore replay one trace and every receiver's last endpoint
 kick before publication. This layout adds 43008 to the single-receiver
-multi-ion feedback schema. Qualification remains open for distinct warm
-and cold receivers, sparse carry after launch depletion, budget rejection,
-and material-wall restart at both mesh precisions.
+multi-ion feedback schema. The same run depleted one launch shared by two
+equal receivers and restarted it with material walls at both mesh precisions.
+Qualification remains open for distinct warm and cold receivers, sparse carry
+after launch depletion and budget rejection.
 
 Source: [`src/raycon/annulus_heating.jl`](../src/raycon/annulus_heating.jl),
 [`src/raycon/annulus_feedback.jl`](../src/raycon/annulus_feedback.jl),
