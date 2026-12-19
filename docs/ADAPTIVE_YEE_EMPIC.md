@@ -673,6 +673,8 @@ to rebuild the saved hierarchy on the same base and domain.
 - [`test_adaptive_yee_open_empic.jl`](../test/test_adaptive_yee_open_empic.jl)
   checks prescribed and thermal launches, and
   [`test_adaptive_yee_walls.jl`](../test/test_adaptive_yee_walls.jl) checks
-  wall reflection, re-emission and regridding. Hosted results are pending. No
-  test covers sheath walls, multirate steps or materials; see F22 in
+  wall reflection, re-emission, regridding and multirate steps. The launch
+  checks [passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50443248317)
+  at `e336a04f`; the wall and multirate results are pending. No test covers
+  sheath walls or materials; see F22 in
   [the support matrix](OPENCODE_SUPPORT_MATRIX.md).

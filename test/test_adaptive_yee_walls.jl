@@ -131,6 +131,60 @@ neutral() = [markers(1, 0.0, 2.0, (1.5, 2.5, 1.25), (512.0, 64.0, 0.0))]
     end
 end
 
+# The refined mesh takes two fine intervals per macro step.
+@testset "Multirate steps keep charge, work, restart and regrid ledgers" begin
+    options = (particle_boundary = :specular, multirate_dt = DT)
+    model = model_with(charged(), PLATES; refinements = REFINED, options...)
+    check_charged_step(model)
+    result = adaptive_maxwell_diagnostics(model)
+    @test result.level_intervals == ((0, 1), (1, 2)) && result.finest_dt == DT / 2
+    @test result.step == 1 && result.finest_step == 2 && result.wall_contact_count == 2
+    @test sum(i -> i.current_work, result.last_intervals) == result.last_current_work
+    @test sum(i -> i.kinetic_change, result.last_intervals) == result.last_kinetic_change
+    balance(r) = r.initial_field_energy + r.total_splitting_work + r.total_roundoff_work -
+        r.total_current_work
+    @test result.field_energy == balance(result)
+
+    restarted = model_with(charged(), PLATES; refinements = REFINED, options...)
+    mktempdir() do dir
+        path = joinpath(dir, "multirate.chk")
+        save_checkpoint(path, model)
+        load_checkpoint!(restarted, path)
+    end
+    foreach(m -> step!(m, DT), (model, restarted))
+    @test same(state(restarted), state(model))
+
+    # Coarsening removes the fine level, so one interval spans the macro step.
+    before = adaptive_maxwell_diagnostics(model)
+    particles, charge = state(model)[1], nodal_charge(model)
+    regrid!(model, hierarchy(PLATES))
+    after = adaptive_maxwell_diagnostics(model)
+    @test after.level_intervals == ((0, 1),) && after.finest_dt == DT
+    @test after.mesh_work == after.field_energy - before.field_energy
+    @test same(state(model)[1], particles) && nodal_charge(model) == charge
+    check_charged_step(model)
+    final = adaptive_maxwell_diagnostics(model)
+    @test final.step == 3 && final.finest_step == 5 && final.steps_since_regrid == 1
+    @test final.field_energy == balance(final) + final.mesh_work
+end
+
+@testset "Multirate contacts use the fine clock and its budget" begin
+    options = (refinements = REFINED, particle_boundary = :specular, multirate_dt = DT)
+    model = model_with(neutral(), PLATES; options..., max_wall_contacts = 2)
+    step!(model, DT)
+    ps, result = only(adaptive_yee_particles(model)), adaptive_maxwell_diagnostics(model)
+    @test only.(ps.x) == (2.5, 0.5, 1.25) && only.(ps.v) == (-512, 64, 0)
+    parameters = [[e.parameter for e in interval.events] for interval in result.last_wall_intervals]
+    @test parameters == [[3 // 8], [1 // 8, 7 // 8]]
+    @test result.wall_impulse == ((-1024, 2048), (0, 0), (0, 0)) && iszero(result.wall_work)
+
+    # Only the second interval exceeds one contact. The macro step rolls back.
+    tight = model_with(neutral(), PLATES; options..., max_wall_contacts = 1)
+    initial = state(tight)
+    @test_throws ArgumentError step!(tight, DT)
+    @test same(state(tight), initial)
+end
+
 @testset "Thermal plates and corners re-emit the prescribed distribution" begin
     n, mass = 4096, 4.0
     x_face, y_face = (0.25, 1.0, 4.0), (2.0, 0.5, 1.0)
