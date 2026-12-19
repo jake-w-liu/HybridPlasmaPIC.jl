@@ -2,8 +2,9 @@ module TestSlabGyrokineticGuides
 using HybridPlasmaPIC, FFTW, Test
 const H = HybridPlasmaPIC
 
-# One marker sits on each node. Ion weights vary by 1/16 in x and z and sum to the
-# electron number exactly, so kinetic runs are neutral and the field is nonzero.
+# One marker sits on each node. The first ion's weights vary by 1/16 in x and z and sum
+# to the electron number exactly, so kinetic runs are neutral. The second ion's charge
+# varies with the same sign, so the field stays nonzero.
 const CELLS = (4, 4, 6)
 function loaded(; kinetic = false, second = false, settings...)
     grid = FourierGrid(CELLS, Float64.(CELLS))
@@ -18,7 +19,7 @@ function loaded(; kinetic = false, second = false, settings...)
         return p
     end
     species = [population(1.0, 1.0, 1 / 16)]
-    second && push!(species, population(2.0, 4.0, -1 / 32))
+    second && push!(species, population(2.0, 4.0, 1 / 32))
     kinetic && push!(species, population(-1.0, 1 / 16, 0.0))
     electrons = kinetic ? (permittivity = 1 / 2,) : (Te = 1.0,)
     st = SlabGyrokineticPIC(
