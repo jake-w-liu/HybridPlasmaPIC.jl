@@ -582,8 +582,8 @@ write and continuation checks passed.
   zero-power cells, depletion within a step, zero power, the heated energy
   balance, decay of two oblique waves under field-aligned conduction, its
   isotropic reduction and zero-field rejection, rollback, and raw/archive
-  continuation for schemas 19, 27, 35, 44, 86, 128, 170 and 195. No hosted run
-  has covered this file yet.
+  continuation for schemas 19, 27, 35, 44, 86, 128, 170 and 195. The file
+  [passes](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50463008894) on Julia 1.13.
 - `test/test_implicit_hybrid_phase.jl`: clock admission.
 
 Independent checks remain for general nonlinear residuals, dispersion,

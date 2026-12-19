@@ -18,7 +18,7 @@ speed result is asserted here.
 
 ## Requirements
 
-CUDA.jl 6.4.1 or a later 6.x, SpectralOperators 0.1.9 or a later 0.1.x,
+CUDA.jl 6.4.1 or a later 6.x, SpectralOperators 0.1.10 or a later 0.1.x,
 Julia 1.13 or later in the 1.x series, a 64-bit host, and functional CUDA
 and cuFFT. The factory creates full-complex device FFT plans and propagates
 failures.

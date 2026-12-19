@@ -140,30 +140,17 @@ function _yp_config(g::YeeGrid{D,T}, dt, cells, rates, profile, kappa_peak, alph
     return h, widths, peaks, kappas, alphas
 end
 
-# Sum a per-face weighted value over the at most one face whose layer contains
-# the exact staggered sample; the same geometry as `_yee_layer_axis_value`.
-function _yp_grading_value(g, cells, values::NTuple{2,_YeeLayerQ}, d, node, i, weight)
-    xi = node ? BigInt(i - 1) // BigInt(1) : (2 * BigInt(i) - 1) // BigInt(2)
-    value = zero(_YeeLayerQ)
-    for side = 1:2
-        width = cells[d][side]
-        width == 0 && continue
-        distance = side == 1 ? width - xi : xi - (g.n[d] - width)
-        distance <= 0 && continue
-        value += values[side] * weight(distance / width)
-    end
-    return value
-end
-
 # kappa = 1 + (kappa_peak-1)*eta^m with the rate profile's power m, and
 # alpha = alpha_peak*(1-eta), for eta in (0,1]; kappa=1 and alpha=0 outside.
 function _yp_cfs_entry(g, cells, kappa_peak, alpha_peak, profile, d, node, i)
     power = profile === :quadratic ? 2 : 3
-    excess = map(k -> _exact_rational(k) - 1, kappa_peak[d])
-    alphas = map(_exact_rational, alpha_peak[d])
-    kappa = one(_YeeLayerQ) + _yp_grading_value(g, cells, excess, d, node, i, eta -> eta^power)
-    alpha = _yp_grading_value(g, cells, alphas, d, node, i, eta -> 1 - eta)
-    return kappa, alpha
+    excess = _yee_layer_grading(g, cells, d, node, i) do side, eta
+        (_exact_rational(kappa_peak[d][side]) - 1) * eta^power
+    end
+    alpha = _yee_layer_grading(g, cells, d, node, i) do side, eta
+        _exact_rational(alpha_peak[d][side]) * (1 - eta)
+    end
+    return 1 + excess, alpha
 end
 
 # Exact (nodal, centered) kappa and alpha tables in the `_axis_rate` layout.
@@ -523,41 +510,73 @@ function init!(model::YeePML{D,T}) where {D,T}
     end
 end
 
-_yp_memory_after(::Type{T}, ::Nothing, psi, derivative, decay, drive) where {T} = nothing
-# Dispatch on the memory slot keeps psi assigned on every inference split of
-# the Union{Array{T},Nothing} element type; an absent memory contributes zero.
-@inline _yp_slot_psi(::Nothing, I) = zero(_YeeLayerQ)
-@inline _yp_slot_psi(a::Array, I) = _exact_rational(a[I])
-# Trapezoid of psi_dot = -(lambda/kappa+alpha)*psi - (lambda/kappa^2)*X with X
-# frozen: decay = delta*(lambda/kappa+alpha)/2 and drive = delta*lambda/kappa^2.
-# kappa=1 and alpha=0 give decay=r and drive=2r, the classical rational value.
-function _yp_memory_after(::Type{T}, a, psi, derivative, decay, drive) where {T}
-    next = _from_exact(T, ((1 - decay) * psi - drive * derivative) / (1 + decay))::T
-    isfinite(next) || throw(ArgumentError("PML stage produces a nonfinite memory"))
-    return next
-end
-# Non-vacuum part of the corrected derivative, X*(1/kappa-1) plus the average of
-# the old and accepted stored memories; an absent memory has kappa=1 and adds zero.
-@inline _yp_correction(::Nothing, psi, derivative, kappa) = zero(_YeeLayerQ)
-@inline _yp_correction(next, psi, derivative, kappa) =
-    derivative / kappa - derivative + (psi + _exact_rational(next)) / 2
+@inline _yp_slot_psi(::Type{T}, ::Nothing, I) where {T} = zero(T)
+@inline _yp_slot_psi(::Type{T}, a::Array, I) where {T} = a[I]
 
-# Where both derivative axes have rate 0, kappa 1 and alpha 0, the memories are
-# zero, the exchange vanishes and the stage is
-# `old + ka*(a[1]-a[2]) - kb*(b[1]-b[2])`, rounded once. Double-word multipliers
-# hold ka and kb; `nothing` selects the rational expression on every entry.
-function _yp_vacuum_multipliers(coefficient, g::YeeGrid{D}) where {D}
-    pairs = ntuple(Val(3)) do d
-        d > D && return (0.0, 0.0)
-        exact = coefficient / _exact_rational(g.dx[d])
-        high = _from_exact(Float64, exact)
-        isfinite(high) || return (high, 0.0)
-        return (high, _from_exact(Float64, exact - _exact_rational(high)))
+# Double-word image of an exact multiplier. NaN marks a magnitude outside the range
+# of the rounding bound and sends every row that uses it to the rational path.
+function _yp_double_word(exact::_YeeLayerQ)
+    iszero(exact) && return (0.0, 0.0)
+    high = _from_exact(Float64, exact)
+    0x1p-900 <= abs(high) <= 0x1p900 || return (NaN, 0.0)
+    return (high, _from_exact(Float64, exact - _exact_rational(high)))
+end
+
+# One staggered sample of an axis for one stage. `exact` multiplies the stored
+# difference and memory in the field row, then in the memory row, and `words` holds
+# the double-word images. With decay = delta*(lambda/kappa+alpha)/2 and
+# drive = delta*lambda/kappa^2, the trapezoid of
+# psi_dot = -(lambda/kappa+alpha)*psi - (lambda/kappa^2)*X with X frozen gives
+# psi1 = ((1-decay)*psi0 - drive*X)/(1+decay) and the mean X/kappa + (psi0+psi1)/2.
+struct _YeePMLEntry
+    exact::NTuple{4,_YeeLayerQ}
+    words::NTuple{4,_DoubleFloat64}
+    stretch::_YeeLayerQ
+    stretched::Bool
+    # Products of the field sum with the differences, later scaled by `stretch`.
+    exchange::_ExactProductSum
+end
+
+function _yp_entry(beta, delta, dx, lambda, kappa, alpha)
+    decay = delta * (lambda / kappa + alpha) / 2
+    drive = delta * lambda / kappa^2
+    gain = inv(1 + decay)
+    exact = (
+        beta * delta * (inv(kappa) - drive * gain / 2) / dx,
+        beta * delta * gain,
+        -drive * gain / dx,
+        (1 - decay) * gain,
+    )
+    stretch = (inv(kappa) - 1) / dx
+    return _YeePMLEntry(
+        exact,
+        map(_yp_double_word, exact),
+        stretch,
+        !iszero(stretch),
+        _ExactProductSum(),
+    )
+end
+
+# Samples outside every layer share one entry, whose difference multiplier also
+# serves the vacuum rows. `idle` stands for a suppressed axis.
+function _yp_stage_entries(model::YeePML{D}, beta, delta, vacuum) where {D}
+    z, o = zero(_YeeLayerQ), one(_YeeLayerQ)
+    entries = ntuple(Val(D)) do d
+        dx = _exact_rational(model.inner.g.dx[d])
+        outside = _yp_entry(beta, delta, dx, z, o, z)
+        ntuple(Val(2)) do slot
+            rate, kappa, alpha =
+                model._axis_rate[d][slot], model._axis_kappa[d][slot], model._axis_alpha[d][slot]
+            map(eachindex(rate)) do i
+                vacuum[d][slot][i] ? outside :
+                _yp_entry(beta, delta, dx, rate[i], kappa[i], alpha[i])
+            end
+        end
     end
-    usable = all(1:D) do d
-        0x1p-900 <= abs(pairs[d][1]) <= 0x1p900
+    words = ntuple(Val(3)) do d
+        d > D ? (0.0, 0.0) : _yp_double_word(beta * delta / _exact_rational(model.inner.g.dx[d]))
     end
-    return usable ? pairs : nothing
+    return entries, _yp_entry(z, delta, o, z, o, z), words
 end
 
 @inline _yp_round_interval(::Type{Float64}, value, low, high) =
@@ -569,23 +588,27 @@ end
     return accepted ? result : nothing
 end
 
-# Return the correctly rounded value, or `nothing` if the error bound cannot
-# decide it. Each discarded term and rounding is below 2^-105 of `magnitude`,
-# and fewer than 32 occur. The lower magnitude limit makes underflow smaller.
-@inline function _yp_vacuum_value(::Type{T}, old::T, ka, a, kb, b) where {T}
-    iszero(old) && all(iszero, a) && all(iszero, b) && return zero(T)
-    original = Float64(old)
-    da, ea = _eft_two_sum(Float64(a[1]), -Float64(a[2]))
-    db, eb = _eft_two_sum(Float64(b[2]), -Float64(b[1]))
-    p, pe = _eft_two_product(ka[1], da)
-    q, qe = _eft_two_product(kb[1], db)
-    magnitude = abs(original) + abs(p) + abs(q)
+# Correctly rounded `old + sum(k*(a-b))` over terms `(k, (a, b))` with double-word k,
+# or `nothing` if the error bound cannot decide the rounding. For at most four terms
+# the discarded parts and roundings stay below 2^-100 of `magnitude`. The lower
+# magnitude limit makes underflow smaller still.
+@inline function _yp_linear_value(::Type{T}, old::T, terms::NTuple{N,Any}) where {T,N}
+    total = magnitude = Float64(old)
+    magnitude = abs(magnitude)
+    tail = 0.0
+    empty = iszero(old)
+    for (k, (a, b)) in terms
+        difference, rest = _eft_two_sum(Float64(a), -Float64(b))
+        empty &= iszero(difference)
+        p, e = _eft_two_product(k[1], difference)
+        e = fma(k[2], difference, fma(k[1], rest, e))
+        magnitude += abs(p)
+        total, carry = _eft_two_sum(total, p)
+        tail += carry + e
+    end
+    empty && return zero(T)
     0x1p-900 <= magnitude <= 0x1p1000 || return nothing
-    pe = fma(ka[2], da, fma(ka[1], ea, pe))
-    qe = fma(kb[2], db, fma(kb[1], eb, qe))
-    partial, e1 = _eft_two_sum(original, p)
-    total, e2 = _eft_two_sum(partial, q)
-    value, tail = _eft_two_sum(total, (e1 + e2) + (pe + qe))
+    value, tail = _eft_two_sum(total, tail)
     bound = 0x1p-98 * magnitude
     return _yp_round_interval(T, value, value + (tail - bound), value + (tail + bound))
 end
@@ -606,8 +629,38 @@ function _yp_vacuum_axes(model::YeePML{D}) where {D}
     end
 end
 
-# A frozen-source midpoint subflow. Canonical exact differences retain original
-# entries/dx, and delta is Q(h) or Q(h)/2, never an independently rounded duration.
+# Exact `k1*(a-b) + k2*psi` for one derivative axis.
+_yp_exact_terms(k1, (a, b), k2, psi) =
+    k1 * (_exact_rational(a) - _exact_rational(b)) + k2 * _exact_rational(psi)
+
+_yp_next_memory(::Type{T}, ::Nothing, entry, pair, psi) where {T} = zero(T)
+function _yp_next_memory(::Type{T}, ::Array, entry, pair, psi) where {T}
+    next =
+        _yp_linear_value(T, zero(T), ((entry.words[3], pair), (entry.words[4], (psi, zero(T)))))
+    next === nothing || return next
+    exact = _from_exact(T, _yp_exact_terms(entry.exact[3], pair, entry.exact[4], psi))::T
+    isfinite(exact) || throw(ArgumentError("PML stage produces a nonfinite memory"))
+    return exact
+end
+
+# The non-vacuum part of a corrected derivative is X*(1/kappa-1) plus the mean of the
+# opening and accepted memories. Accumulate its products with both stored fields.
+@inline function _yp_add_exchange!(entry, memories, fields, (a, b), psis)
+    for field in fields
+        if entry.stretched
+            _add_product!(entry.exchange, field, a)
+            _add_product!(entry.exchange, field, -b)
+        end
+        for psi in psis
+            _add_product!(memories, field, psi)
+        end
+    end
+    return nothing
+end
+
+# A frozen-source midpoint subflow. Rows round the exact expression of the stored
+# entries and dx once, and delta is Q(h) or Q(h)/2, never an independently rounded
+# duration.
 function _yp_stage!(
     out,
     old,
@@ -622,10 +675,12 @@ function _yp_stage!(
     impulse = nothing,
 ) where {D,T}
     g = model.inner.g
-    exchange = zero(_YeeLayerQ)
     beta = electric ? c2 : -one(_YeeLayerQ)
-    multipliers = impulse === nothing ? _yp_vacuum_multipliers(beta * delta, g) : nothing
+    # A prescribed impulse enters the same rounding, so driven rows stay rational.
+    certified = impulse === nothing
     vacuum = _yp_vacuum_axes(model)
+    entries, idle, words = _yp_stage_entries(model, beta, delta, vacuum)
+    memories = _ExactProductSum()
     for c = 1:3
         ja, jb = mod1(c + 1, 3), mod1(c + 2, 3)
         if ja > D && jb > D
@@ -635,74 +690,65 @@ function _yp_stage!(
             continue
         end
         sa, sb = _yee_node(electric, c, ja) ? 1 : 2, _yee_node(electric, c, jb) ? 1 : 2
+        opening_a, opening_b = old_memory[c]
+        closing_a, closing_b = out_memory[c]
         for I in CartesianIndices(out[c])
-            if multipliers !== nothing &&
+            original = old[c][I]
+            pair_a = _yp_vacuum_pair(source[jb], I, ja, g, !electric)
+            pair_b = _yp_vacuum_pair(source[ja], I, jb, g, !electric)
+            negated_b = (pair_b[2], pair_b[1])
+            if certified &&
                (ja > D || vacuum[ja][sa][I[ja]]) &&
                (jb > D || vacuum[jb][sb][I[jb]])
-                rounded = _yp_vacuum_value(
-                    T,
-                    old[c][I],
-                    multipliers[ja],
-                    _yp_vacuum_pair(source[jb], I, ja, g, !electric),
-                    multipliers[jb],
-                    _yp_vacuum_pair(source[ja], I, jb, g, !electric),
-                )
+                rounded =
+                    _yp_linear_value(T, original, ((words[ja], pair_a), (words[jb], negated_b)))
                 if rounded !== nothing
                     out[c][I] = rounded
-                    for slot = 1:2
-                        stored = out_memory[c][slot]
-                        stored === nothing || (stored[I] = zero(T))
-                    end
+                    closing_a === nothing || (closing_a[I] = zero(T))
+                    closing_b === nothing || (closing_b[I] = zero(T))
                     continue
                 end
             end
-            original = _exact_rational(old[c][I])
-            terms = ntuple(2) do slot
-                axis = slot == 1 ? ja : jb
-                if axis > D
-                    return (flux = zero(_YeeLayerQ), correction = zero(_YeeLayerQ), after = nothing)
-                end
-                source_component = slot == 1 ? jb : ja
-                derivative =
-                    _yee_difference_exact(source[source_component], I, axis, g, !electric)
-                a = old_memory[c][slot]
-                psi = _yp_slot_psi(a, I)
-                sample = _yee_node(electric, c, axis) ? 1 : 2
-                entry = I[axis]
-                lambda = model._axis_rate[axis][sample][entry]
-                kappa = model._axis_kappa[axis][sample][entry]
-                alpha = model._axis_alpha[axis][sample][entry]
-                decay = delta * (lambda / kappa + alpha) / 2
-                drive = delta * lambda / kappa^2
-                # X/kappa plus the exact average of psi0 and the unrounded psi1.
-                flux = derivative / kappa + (psi - drive * derivative / 2) / (1 + decay)
-                # A distinct name keeps this a closure local; reusing `value`
-                # would capture and box the enclosing row variable.
-                memory = _yp_memory_after(T, a, psi, derivative, decay, drive)
-                correction = _yp_correction(memory, psi, derivative, kappa)
-                (flux = flux, correction = correction, after = memory)
+            a = ja > D ? idle : entries[ja][sa][I[ja]]
+            b = jb > D ? idle : entries[jb][sb][I[jb]]
+            psi_a, psi_b = _yp_slot_psi(T, opening_a, I), _yp_slot_psi(T, opening_b, I)
+            rounded = if certified
+                _yp_linear_value(
+                    T,
+                    original,
+                    (
+                        (a.words[1], pair_a),
+                        (a.words[2], (psi_a, zero(T))),
+                        (b.words[1], negated_b),
+                        (b.words[2], (zero(T), psi_b)),
+                    ),
+                )
             end
-            value = _yee_source_row_exact(
-                original + beta * delta * (terms[1].flux - terms[2].flux),
-                impulse === nothing ? nothing : impulse[c],
-                I,
-                T,
-            )
-            average_field = (original + _exact_rational(value)) / 2
-            # Minus the field-norm change from the non-vacuum update part.
-            exchange +=
-                (electric ? -c2 : c2) *
-                delta *
-                average_field *
-                (terms[1].correction - terms[2].correction)
+            value = if rounded === nothing
+                exact =
+                    _exact_rational(original) +
+                    _yp_exact_terms(a.exact[1], pair_a, a.exact[2], psi_a) -
+                    _yp_exact_terms(b.exact[1], pair_b, b.exact[2], psi_b)
+                _yee_source_row_exact(exact, impulse === nothing ? nothing : impulse[c], I, T)
+            else
+                rounded
+            end
+            next_a = _yp_next_memory(T, closing_a, a, pair_a, psi_a)
+            next_b = _yp_next_memory(T, closing_b, b, pair_b, psi_b)
+            fields = (original, value)
+            _yp_add_exchange!(a, memories, fields, pair_a, (psi_a, next_a))
+            _yp_add_exchange!(b, memories, fields, negated_b, (-psi_b, -next_b))
             out[c][I] = value
-            for slot = 1:2
-                next = terms[slot].after
-                next === nothing || (out_memory[c][slot][I] = next)
-            end
+            closing_a === nothing || (closing_a[I] = next_a)
+            closing_b === nothing || (closing_b[I] = next_b)
         end
     end
-    return volume * exchange
+    total = _exact_rational(memories) / 2
+    for axis in entries, samples in axis, entry in samples
+        entry.stretched && (total += entry.stretch * _exact_rational(entry.exchange))
+    end
+    # Minus the field-norm change from the non-vacuum part of the update.
+    return (electric ? -c2 : c2) * volume * delta * total / 2
 end
 
 step_maxwell!(model::YeePML, dt::Real) = _yp_step!(model, dt, nothing)

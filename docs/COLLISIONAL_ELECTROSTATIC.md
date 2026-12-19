@@ -153,6 +153,6 @@ Earlier steps retain cumulative receipts.
 For the accounted synchronous split it checks the exact energy and momentum
 balance over unequal intervals, zero collision work at zero logarithm, time
 reversal without collisions, restart between unequal intervals and rejection
-of an altered opening. No hosted run has covered these checks yet.
+of an altered opening. These checks [pass](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50464831955) on Julia 1.13.
 Convergence with collisions and long-time relaxation remain untested. Progress is tracked under P37 in
 [package status](OPENCODE_PACKAGE_STATUS.md).

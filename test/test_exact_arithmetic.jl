@@ -79,6 +79,32 @@ using Test
     end
 end
 
+@testset "Exact sums of stored products" begin
+    H, Q = HybridPlasmaPIC, Rational{BigInt}
+    rng = Xoshiro(137)
+    for T in (Float16, Float32, Float64)
+        u, f, m = nextfloat(zero(T)), floatmin(T), floatmax(T)
+        lowest, highest = exponent(u), exponent(m)
+        edges = T[u, -u, f, -f, m, -m, ldexp(one(T), highest), 1, -0.0]
+        draw() =
+            rand(rng, Bool) ? rand(rng, edges) : ldexp(2rand(rng, T) - 1, rand(rng, lowest:highest))
+        for count in (0, 1, 2, 40), _ = 1:20
+            total, exact = H._ExactProductSum(), zero(Q)
+            for k = 1:count
+                x, y = draw(), draw()
+                H._add_product!(total, x, y)
+                exact += Q(x) * Q(y)
+                k == count ÷ 2 && H._carry_products!(total)
+            end
+            @test H._exact_rational(total) == exact
+        end
+        cancelled = H._ExactProductSum()
+        foreach(x -> H._add_product!(cancelled, x, m), (m, u, -m, -u))
+        @test iszero(H._exact_rational(cancelled))
+        @test_throws ArgumentError H._add_product!(cancelled, T(Inf), one(T))
+    end
+end
+
 @testset "Rational square roots round to the nearest stored value" begin
     Q = Rational{BigInt}
     root = HybridPlasmaPIC._rational_sqrt

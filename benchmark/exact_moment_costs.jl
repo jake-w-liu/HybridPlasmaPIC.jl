@@ -98,10 +98,7 @@ function gathers()
             fields = ntuple(_ -> randn(rng, T, n), 3)
             kernel, stamp = getproperty(h, shape)(), CartesianIndices((points, points, points))
             return () -> map(1:h.nparticles(ps)) do p
-                stencil = ntuple(
-                    d -> h._stencil1d(kernel, h._particle_cell_position(ps, g, d, p)),
-                    3,
-                )
+                stencil = ntuple(d -> h._stencil1d(kernel, h._particle_cell_position(ps, g, d, p)), 3)
                 h._gather_vector_stencil(stencil, n, stamp, T, Val(:periodic), Val(true)) do index
                     map(a -> a[index...], fields)
                 end

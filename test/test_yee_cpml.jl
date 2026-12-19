@@ -126,6 +126,82 @@ function identity_fixture(::Type{T}, D, explicit::Bool) where {T}
     return init!(pml)
 end
 
+function cfs_d2_fixture(::Type{T}) where {T}
+    g = YeeGrid((9, 10), (T(9), T(10)); boundaries = (:pec, :pec))
+    vacuum = MaxwellVacuum(g; c = one(T))
+    for c = 1:3, a in (vacuum.fields.E[c], vacuum.fields.B[c]), I in CartesianIndices(a)
+        a[I] = T(sin(0.7 * I[1] + 0.3 * I[2] + c) / 4)
+    end
+    apply_yee_pec!(vacuum.fields, g)
+    pml = YeePML(
+        vacuum;
+        dt = T(1 // 4),
+        cells = ((3, 2), (0, 3)),
+        peak_rate = ((T(2), T(1)), (zero(T), T(3))),
+        kappa_peak = ((T(3), T(2)), (one(T), T(4))),
+        alpha_peak = ((T(1 // 2), T(1 // 4)), (zero(T), one(T))),
+    )
+    return init!(pml)
+end
+
+# Apply f to every stored memory. Suppressed axes hold nothing.
+each_memory(f, memory) = map(pair -> map(a -> a === nothing ? nothing : f(a), pair), memory)
+
+# The stage in plain rationals, from the stretched equations in docs/YEE_PML.md.
+function rational_stage(pml, old, source, memory, delta, electric)
+    g, T = pml.inner.g, typeof(pml.dt)
+    c2 = Q(pml.inner.c)^2
+    beta = electric ? c2 : -one(Q)
+    tables = (pml._axis_rate, pml._axis_kappa, pml._axis_alpha)
+    out, next, exchange = map(similar, old), each_memory(copy, memory), zero(Q)
+    for c = 1:3, I in CartesianIndices(old[c])
+        # A suppressed axis has no derivative. Its curl sign is +1 for c+1 and -1 for c+2.
+        rows = map((1, 2)) do slot
+            axis = mod1(c + slot, 3)
+            axis > 2 && return (zero(Q), zero(Q))
+            X = H._yee_difference_exact(source[mod1(c + 3 - slot, 3)], I, axis, g, !electric)
+            sample = H._yee_node(electric, c, axis) ? 1 : 2
+            lambda, kappa, alpha = map(table -> table[axis][sample][I[axis]], tables)
+            psi = Q(memory[c][slot][I])
+            a, b = delta * (lambda / kappa + alpha) / 2, delta * lambda / kappa^2
+            psi1 = ((1 - a) * psi - b * X) / (1 + a)
+            next[c][slot][I] = H._from_exact(T, psi1)
+            stored = Q(next[c][slot][I])
+            return (X / kappa + (psi + psi1) / 2, X / kappa - X + (psi + stored) / 2)
+        end
+        out[c][I] = H._from_exact(T, Q(old[c][I]) + beta * delta * (rows[1][1] - rows[2][1]))
+        mean = (Q(old[c][I]) + Q(out[c][I])) / 2
+        exchange += (electric ? -c2 : c2) * delta * mean * (rows[1][2] - rows[2][2])
+    end
+    return out, next, exchange
+end
+
+@testset "Layer stages equal their rational expression" begin
+    for T in (Float32, Float64)
+        pml = cfs_d2_fixture(T)
+        step_maxwell!(pml, pml.dt)
+        fields = pml.inner.fields
+        for electric in (true, false), tiny in (false, true)
+            # Tiny Float64 entries need the rational path. Tiny Float32 entries are subnormal.
+            old, source = electric ? (fields.E, fields.B) : (fields.B, fields.E)
+            opening = electric ? pml._memory.E : pml._memory.B
+            if tiny
+                scale = T === Float32 ? T(2)^-140 : T(2)^-1040
+                old, source = map(a -> scale .* a, old), map(a -> scale .* a, source)
+                opening = each_memory(a -> scale .* a, opening)
+            end
+            delta = Q(pml.dt)
+            out, closing = map(similar, old), each_memory(similar, opening)
+            c2 = Q(pml.inner.c)^2
+            exchange =
+                H._yp_stage!(out, old, source, closing, opening, pml, delta, c2, Q(3), electric)
+            expected, memories, total = rational_stage(pml, old, source, opening, delta, electric)
+            @test isequal(out, expected) && isequal(closing, memories)
+            @test exchange == 3total && !iszero(total)
+        end
+    end
+end
+
 @testset "Explicit kappa=1, alpha=0 is the classical schema-1 PML" begin
     for T in (Float32, Float64), D = 1:3
         classical = identity_fixture(T, D, false)
@@ -143,24 +219,6 @@ end
         # Classical layers sit on both faces of every axis here.
         @test iszero(pml_diagnostics(classical).bookkeeping_residual)
     end
-end
-
-function cfs_d2_fixture(::Type{T}) where {T}
-    g = YeeGrid((9, 10), (T(9), T(10)); boundaries = (:pec, :pec))
-    vacuum = MaxwellVacuum(g; c = one(T))
-    for c = 1:3, a in (vacuum.fields.E[c], vacuum.fields.B[c]), I in CartesianIndices(a)
-        a[I] = T(sin(0.7 * I[1] + 0.3 * I[2] + c) / 4)
-    end
-    apply_yee_pec!(vacuum.fields, g)
-    pml = YeePML(
-        vacuum;
-        dt = T(1 // 4),
-        cells = ((3, 2), (0, 3)),
-        peak_rate = ((T(2), T(1)), (zero(T), T(3))),
-        kappa_peak = ((T(3), T(2)), (one(T), T(4))),
-        alpha_peak = ((T(1 // 2), T(1 // 4)), (zero(T), one(T))),
-    )
-    return init!(pml)
 end
 
 @testset "CFS admission" begin

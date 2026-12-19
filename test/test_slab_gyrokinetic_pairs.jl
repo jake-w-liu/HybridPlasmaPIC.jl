@@ -106,7 +106,8 @@ end
 end
 
 # Receipts are structs with BigInt fields, for which `isequal` compares identity.
-same(a::AbstractArray, b::AbstractArray) = size(a) == size(b) && all(((x, y),) -> same(x, y), zip(a, b))
+same(a::AbstractArray, b::AbstractArray) =
+    size(a) == size(b) && all(((x, y),) -> same(x, y), zip(a, b))
 function same(a, b)
     isequal(a, b) && return true
     typeof(a) === typeof(b) && !(a isa Number) || return false

@@ -280,13 +280,7 @@ end
     end
     ps.v[1][1] = T(Inf)
     sums = ntuple(_ -> fill(zero(Q), g.n), 4)
-    @test_throws ArgumentError H._deposit_exact_charged_moments!(
-        sums,
-        ps,
-        g,
-        CIC(),
-        Val(:periodic),
-    )
+    @test_throws ArgumentError H._deposit_exact_charged_moments!(sums, ps, g, CIC(), Val(:periodic))
     @test all(a -> all(iszero, a), sums)
 end
 

@@ -116,21 +116,27 @@ function _yee_profile_config(g::YeeGrid{D,T}, cells, rates, profile) where {D,T}
     return widths, peaks
 end
 
-function _yee_layer_axis_value(g, cells, peaks, profile, hquarter, d, node, i)
-    # BigInt formation precedes doubling, so valid Int lattice indices cannot
-    # overflow while forming the exact half-index.
-    xi = node ? BigInt(i - 1) // BigInt(1) : (2 * BigInt(i) - 1) // BigInt(2)
-    power = profile === :quadratic ? 2 : 3
+# Sum `weight(side, eta)` over the faces whose layer contains a staggered sample.
+# Here eta in (0,1] is the exact depth into the layer. Doubled coordinates stay
+# integers and are widened first, so valid Int lattice indices cannot overflow.
+function _yee_layer_grading(weight, g, cells, d, node, i)
+    doubled = 2 * Int128(i) - (node ? 2 : 1)
     value = zero(_YeeLayerQ)
     for side = 1:2
-        width = cells[d][side]
+        width = Int128(cells[d][side])
         width == 0 && continue
-        distance = side == 1 ? width - xi : xi - (g.n[d] - width)
+        distance = side == 1 ? 2width - doubled : doubled - 2 * (Int128(g.n[d]) - width)
         distance <= 0 && continue
-        eta = distance / width
-        value += _exact_rational(peaks[d][side]) * eta^power
+        value += weight(side, BigInt(distance) // BigInt(2width))
     end
-    return hquarter * value
+    return value
+end
+
+function _yee_layer_axis_value(g, cells, peaks, profile, hquarter, d, node, i)
+    power = profile === :quadratic ? 2 : 3
+    return hquarter * _yee_layer_grading(g, cells, d, node, i) do side, eta
+        _exact_rational(peaks[d][side]) * eta^power
+    end
 end
 
 function _yee_layer_axis_cache(g::YeeGrid{D}, h, cells, peaks, profile) where {D}

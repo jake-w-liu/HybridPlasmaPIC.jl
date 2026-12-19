@@ -771,7 +771,7 @@ records which capabilities have test and CI evidence, and the
 
 - The 3-D shock Crank–Nicolson solve caches its spectrum and transverse FFT
   plans in the workspace. [Shock CN](docs/SHOCK_CN.md)
-- `SpectralOperators` resolves from the General registry (compat `0.1.9`).
+- `SpectralOperators` resolves from the General registry (compat `0.1.10`).
 - The minimum Julia version is now 1.13. CI runs all 16 `HPIC_TEST_GROUP`
   groups on the latest stable Julia 1.x release. [CI guide](docs/CI.md)
 - Duplicate precision loops and parameter sweeps were removed. The extended

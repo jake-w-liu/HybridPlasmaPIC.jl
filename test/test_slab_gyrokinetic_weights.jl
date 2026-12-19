@@ -4,7 +4,13 @@ const H = HybridPlasmaPIC
 
 const QUANTUM = 2.0^-20
 const ROWS = (
-    (rate = 1.0, temperature = 0.5, drift = 0.25, quantum = QUANTUM, phase_volumes = 1 .+ (1:8) ./ 8),
+    (
+        rate = 1.0,
+        temperature = 0.5,
+        drift = 0.25,
+        quantum = QUANTUM,
+        phase_volumes = 1 .+ (1:8) ./ 8,
+    ),
     (rate = 0.5, temperature = 0.2, drift = 0.0, quantum = QUANTUM, phase_volumes = ones(8)),
 )
 
@@ -47,7 +53,8 @@ function relaxed(p, row, weights, h)
     energy = @. p.m * (big(p.vpar) - row.drift)^2 / 2 + big(p.mu)
     target = row.phase_volumes .* exp.(-(energy .- minimum(energy)) ./ row.temperature)
     fraction = -expm1(-big(row.rate) * h)
-    blended = (1 - fraction) .* big.(weights) .+ fraction * sum(big, weights) .* target ./ sum(target)
+    blended =
+        (1 - fraction) .* big.(weights) .+ fraction * sum(big, weights) .* target ./ sum(target)
     counts = round.(BigInt, cumsum(blended) ./ row.quantum)
     return Float64.(diff([big(0); counts]) .* row.quantum)
 end
@@ -70,7 +77,8 @@ end
     @test st.phi ≈ fresh.phi rtol = 1e-9
     @test !isapprox(st.phi, twin.phi; rtol = 1e-3)
 
-    after, before = slab_gyrokinetic_diagnostics(st, species), slab_gyrokinetic_diagnostics(twin, free)
+    after, before =
+        slab_gyrokinetic_diagnostics(st, species), slab_gyrokinetic_diagnostics(twin, free)
     transfer = after.weight_bath.last_transfer
     field(d) = d.energy.polarization + d.energy.vacuum_electric
     changes = (
@@ -110,7 +118,8 @@ end
     end
     step!(single, one_step, 2.0^10)
     ions, row = one_step[1], ROWS[1]
-    target = @. row.phase_volumes * exp(-((ions.vpar - row.drift)^2 / 2 + ions.mu) / row.temperature)
+    target =
+        @. row.phase_volumes * exp(-((ions.vpar - row.drift)^2 / 2 + ions.mu) / row.temperature)
     @test maximum(abs, ions.weight - 8 * target / sum(target)) <= 2 * QUANTUM
     @test ions.weight != start
 end
@@ -129,7 +138,8 @@ end
         quantum = 2.0^-16,
         phase_volumes = [1.0, 2.0^861],
     )
-    st, species = slab([ions, electron], (4.0, 4.0, 3.0); permittivity = 2.0^80, rows = (row, nothing))
+    st, species =
+        slab([ions, electron], (4.0, 4.0, 3.0); permittivity = 2.0^80, rows = (row, nothing))
     step!(st, species, 1.0)
     @test ions.weight == relaxed(ions, row, ones(2), 1.0)
     @test all(w -> 0.1 < abs(w - 1) < 0.9, ions.weight) && electron.weight == [2.0]

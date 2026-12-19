@@ -38,28 +38,31 @@ end
     rng = Xoshiro(20261219)
     for T in (Float32, Float64)
         g = YeeGrid((12, 5), (T(1.7), T(0.9)); boundaries = (:pec, :periodic))
-        ka, kb, _ = H._yp_vacuum_multipliers(Q(T(0.013)), g)
+        ka, kb = map(dx -> H._yp_double_word(Q(T(0.013)) / Q(dx)), g.dx)
+        vacuum_value(old, ka, a, kb, b) =
+            H._yp_linear_value(T, old, ((ka, a), (kb, (b[2], b[1]))))
         exact(old, a, b) =
             Q(old) +
             Q(T(0.013)) * ((Q(a[1]) - Q(a[2])) / Q(g.dx[1]) - (Q(b[1]) - Q(b[2])) / Q(g.dx[2]))
         accepted = 0
         for span in (0, 2, 60), _ = 1:400
             old, a1, a2, b1, b2 = ntuple(_ -> randn(rng, T) * T(2)^rand(rng, -span:span), 5)
-            value = H._yp_vacuum_value(T, old, ka, (a1, a2), kb, (b1, b2))
+            value = vacuum_value(old, ka, (a1, a2), kb, (b1, b2))
             value === nothing && continue
             accepted += 1
             @test value === H._from_exact(T, exact(old, (a1, a2), (b1, b2)))
         end
         @test accepted > 1000
         zeropair, onepair = (zero(T), zero(T)), (one(T), zero(T))
-        @test H._yp_vacuum_value(T, -zero(T), ka, zeropair, kb, zeropair) === zero(T)
+        @test vacuum_value(-zero(T), ka, zeropair, kb, zeropair) === zero(T)
         # A tie, an exact cancellation and an overflow are left to the rationals.
         unit = (1.0, 0.0)
         half = (eps(T) / 2, zero(T))
-        @test H._yp_vacuum_value(T, one(T), unit, half, unit, zeropair) === nothing
-        @test H._yp_vacuum_value(T, -one(T), unit, onepair, unit, zeropair) === nothing
+        @test vacuum_value(one(T), unit, half, unit, zeropair) === nothing
+        @test vacuum_value(-one(T), unit, onepair, unit, zeropair) === nothing
         large = (floatmax(T), -floatmax(T))
-        @test H._yp_vacuum_value(T, floatmax(T), unit, large, unit, zeropair) === nothing
+        @test isnan(H._yp_double_word(Q(2)^-950)[1]) && H._yp_double_word(Q(0)) === (0.0, 0.0)
+        @test vacuum_value(floatmax(T), unit, large, unit, zeropair) === nothing
 
         vacuum = MaxwellVacuum(g; c = T(1.1))
         for a in (vacuum.fields.E..., vacuum.fields.B...)

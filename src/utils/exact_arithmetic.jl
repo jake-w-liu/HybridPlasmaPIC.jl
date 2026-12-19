@@ -582,6 +582,64 @@ function _exact_rational(total::_DyadicSum)
     return total.integer // (BigInt(1) << -total.power)
 end
 
+# Exact signed sum of products of two stored binary values in fixed storage. Limb k
+# has weight 2^(32(k-1) - 2148), so limb 1 holds the smallest Float64 product. The
+# largest product starts below bit 4196 and one addition touches six limbs.
+const _PRODUCT_SUM_ORIGIN = 2148
+const _PRODUCT_SUM_LIMBS = 137
+
+mutable struct _ExactProductSum
+    const limbs::Vector{Int64}
+    pending::Int
+end
+_ExactProductSum() = _ExactProductSum(zeros(Int64, _PRODUCT_SUM_LIMBS), 0)
+
+# Move completed 32-bit digits upward. The last limb keeps the sign.
+function _carry_products!(total::_ExactProductSum)
+    carry = Int64(0)
+    for k = 1:(_PRODUCT_SUM_LIMBS-1)
+        value = total.limbs[k] + carry
+        carry = value >> 32
+        total.limbs[k] = value & 0xffffffff
+    end
+    total.limbs[end] += carry
+    total.pending = 0
+    return nothing
+end
+
+@inline function _add_product!(total::_ExactProductSum, x::_IEEEFloat, y::_IEEEFloat)
+    (mx, ex), (my, ey) = _dyadic_parts(x), _dyadic_parts(y)
+    (iszero(mx) || iszero(my)) && return nothing
+    # Each limb grows by less than 2^33 per product, so 2^29 products fit in Int64.
+    total.pending == 1 << 29 && _carry_products!(total)
+    total.pending += 1
+    product = widemul(mx, my)
+    magnitude = unsigned(abs(product))
+    position = ex + ey + _PRODUCT_SUM_ORIGIN
+    limb, shift = position >> 5, position & 31
+    low = UInt128(magnitude % UInt64) << shift
+    high = (magnitude >> 64) << shift
+    limbs = total.limbs
+    for k = 1:3
+        a, b = Int64(low & 0xffffffff), Int64(high & 0xffffffff)
+        limbs[limb+k] += product < 0 ? -a : a
+        limbs[limb+k+2] += product < 0 ? -b : b
+        low >>= 32
+        high >>= 32
+    end
+    return nothing
+end
+
+function _exact_rational(total::_ExactProductSum)
+    first_limb = findfirst(!iszero, total.limbs)
+    first_limb === nothing && return zero(Rational{BigInt})
+    integer = BigInt(0)
+    for k = findlast(!iszero, total.limbs):-1:first_limb
+        integer = (integer << 32) + total.limbs[k]
+    end
+    return _exact_rational(_DyadicSum(integer, 32 * (first_limb - 1) - _PRODUCT_SUM_ORIGIN))
+end
+
 # Exact totals use bounded integer accumulation when the represented exponents
 # permit it; the wider path retains every finite stored operand.
 function _exact_float_sum(values::AbstractArray{T}) where {T<:Union{Float16,Float32,Float64}}

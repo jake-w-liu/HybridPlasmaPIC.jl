@@ -76,7 +76,8 @@ end
 current(ref, G, U) = ref.projection * (G' * (ref.w .* ref.q .* U)) / ref.volume
 function ampere(ref, G)
     projected = G * ref.projection
-    return ref.perpendicular + projected' * Diagonal(ref.w .* ref.q .^ 2 ./ ref.m) * projected / ref.volume
+    return ref.perpendicular +
+           projected' * Diagonal(ref.w .* ref.q .^ 2 ./ ref.m) * projected / ref.volume
 end
 function fields(ref, X, U)
     rows = rings(ref, X)
@@ -110,7 +111,8 @@ function energies(ref, X, U, mu)
     )
 end
 
-positions(species) = reduce(vcat, [hcat(Float64.(p.X[1]), Float64.(p.X[2]), Float64.(p.X[3])) for p in species])
+positions(species) =
+    reduce(vcat, [hcat(Float64.(p.X[1]), Float64.(p.X[2]), Float64.(p.X[3])) for p in species])
 joined(values) = reduce(vcat, [Float64.(v) for v in values])
 canonical(st) = joined(st.electromagnetic.canonical)
 velocity(species) = joined([p.vpar for p in species])
@@ -123,7 +125,12 @@ function population(::Type{T}, X, vpar, mu, weight; q, m) where {T}
     p.weight .= T.(weight)
     return p
 end
-function slab(species::Vector{GyrocentreSet{T}}; n = (4, 5, 3), L = (4, 4, 3), settings...) where {T}
+function slab(
+    species::Vector{GyrocentreSet{T}};
+    n = (4, 5, 3),
+    L = (4, 4, 3),
+    settings...,
+) where {T}
     st = SlabGyrokineticPIC(
         FourierGrid(n, T.(L)),
         species;
@@ -138,15 +145,31 @@ function slab(species::Vector{GyrocentreSet{T}}; n = (4, 5, 3), L = (4, 4, 3), s
 end
 four_markers(; settings...) = slab(
     [
-        population(Float64, [(0.6, 0.9, 0.4), (0.9, 1.1, 0.6)], [0.5, -0.25], [1 / 16, 1 / 8], 1; q = 1, m = 2),
-        population(Float64, [(3.1, 3.4, 2.2), (2.9, 3.0, 2.4)], [0.375, -0.75], [1 / 32, 1 / 64], 1; q = -1, m = 1 / 2),
+        population(
+            Float64,
+            [(0.6, 0.9, 0.4), (0.9, 1.1, 0.6)],
+            [0.5, -0.25],
+            [1 / 16, 1 / 8],
+            1;
+            q = 1,
+            m = 2,
+        ),
+        population(
+            Float64,
+            [(3.1, 3.4, 2.2), (2.9, 3.0, 2.4)],
+            [0.375, -0.75],
+            [1 / 32, 1 / 64],
+            1;
+            q = -1,
+            m = 1 / 2,
+        ),
     ];
     field_rtol = 1e-11,
     settings...,
 )
 
 @testset "Canonical step against a dense reference, $gyroaverage" for gyroaverage in
-                                                                     (:finite_larmor, :zero_larmor)
+                                                                      (:finite_larmor, :zero_larmor)
     st, species = four_markers(; electromagnetic_gyroaverage = gyroaverage)
     ref = Dense(st.g, species; zero_larmor = gyroaverage === :zero_larmor)
     mu = joined([p.mu for p in species])
@@ -184,7 +207,8 @@ end
     shape = [cospi(x[1] / 2) * cospi(x[3] / 2) for x in nodes]
     amplitude = 2.0^-20
     species = [
-        population(Float64, nodes, amplitude * q / m * shape, 0, 1; q, m) for (q, m) in ((1, 2), (-1, 1 / 4))
+        population(Float64, nodes, amplitude * q / m * shape, 0, 1; q, m) for
+        (q, m) in ((1, 2), (-1, 1 / 4))
     ]
     st, _ = slab(species; n, L = n, permittivity, permeability)
     s, K, S, chi = 3 / 4, 2.0, 1 / 2 + 4, 2 + 1 / 4
@@ -254,7 +278,15 @@ end
     # box length per step. The huge permittivity and tiny permeability remove the fields.
     function stream(weights, seed; settings...)
         species = [
-            population(Float64, [(1 / 8, 1 / 8, 1.0), (5 / 8, 5 / 8, 1.0)], [3 / 2, -5 / 2], 1 / 8, weights; q = 1, m = 1),
+            population(
+                Float64,
+                [(1 / 8, 1 / 8, 1.0), (5 / 8, 5 / 8, 1.0)],
+                [3 / 2, -5 / 2],
+                1 / 8,
+                weights;
+                q = 1,
+                m = 1,
+            ),
             population(Float64, [(0.0, 0.0, 0.0)], [0.0], 0, sum(weights); q = -1, m = 1),
         ]
         st, _ = slab(
@@ -310,7 +342,15 @@ function coupled_case(::Type{T}, kind, trial; pairs...) where {T}
     near, far = (0.55, 0.85, 0.4), (3.2, 3.3, 2.2)
     species = if kind === :same
         [
-            population(T, [place(near), place(near)], [speed(), speed()], [1 / 16, 1 / 8], [1, 1 / 2]; q = 1, m = 2),
+            population(
+                T,
+                [place(near), place(near)],
+                [speed(), speed()],
+                [1 / 16, 1 / 8],
+                [1, 1 / 2];
+                q = 1,
+                m = 2,
+            ),
             population(T, [place(far)], [speed()], 0, 3 / 2; q = -1, m = 1 / 2),
         ]
     else
@@ -331,14 +371,21 @@ function coupled_case(::Type{T}, kind, trial; pairs...) where {T}
     return slab(species; pairs...)
 end
 
-@testset "Coupled ring exchange root, $kind, $T" for T in (Float64, Float32), kind in (:same, :cross, :channels)
+@testset "Coupled ring exchange root, $kind, $T" for T in (Float64, Float32),
+    kind in (:same, :cross, :channels)
+
     rate = T(2)^20
     selection = if kind === :same
         (; pair_collision_rate = rate, pair_collision_weighting = :weighted)
     elseif kind === :cross
         (; pair_collision_rate = rate, pair_collision_populations = (1, 2))
     else
-        (; pair_collision_channels = ((populations = (1, 2), rate = rate), (populations = (4, 5), rate = rate)))
+        (;
+            pair_collision_channels = (
+                (populations = (1, 2), rate = rate),
+                (populations = (4, 5), rate = rate),
+            )
+        )
     end
     tolerance = 4096 * Float64(eps(T))
     accepted = rejected = unsampled = 0
@@ -378,7 +425,8 @@ end
         moved = NTuple{2,Int}[]
         for (pair, work) in scopes
             @test work.sampled == work.accepted + work.rejected <= 1
-            @test abs(work.kinetic_energy_change + work.field_energy_change) <= work.energy_work_bound
+            @test abs(work.kinetic_energy_change + work.field_energy_change) <=
+                  work.energy_work_bound
             @test work.energy_work_bound <= tolerance
             accepted += work.accepted
             rejected += work.rejected
@@ -396,7 +444,12 @@ end
         if !isempty(moved)
             @test maximum(abs, after - before) > tolerance
             masses = big.(ref.m .* ref.w)
-            @test all(((a, b),) -> masses[a] * after[a] + masses[b] * after[b] == masses[a] * before[a] + masses[b] * before[b], moved)
+            @test all(
+                ((a, b),) ->
+                    masses[a] * after[a] + masses[b] * after[b] ==
+                    masses[a] * before[a] + masses[b] * before[b],
+                moved,
+            )
         end
     end
     @test accepted >= 3 && rejected >= 1 && unsampled >= 1
@@ -415,7 +468,8 @@ const REFERENCE = (
         h = (b - a) / 20_000
         return h / sqrt(2π) * sum(i -> exp(-(a + (i - 1 / 2) * h)^2 / 2), 1:20_000)
     end
-    parallel = map(normal, (-12.0, REFERENCE.parallel_edges...), (REFERENCE.parallel_edges..., 12.0))
+    parallel =
+        map(normal, (-12.0, REFERENCE.parallel_edges...), (REFERENCE.parallel_edges..., 12.0))
     cuts = (0.0, REFERENCE.moment_edges..., Inf)
     perpendicular = [exp(-cuts[i]) - exp(-cuts[i+1]) for i = 1:3]
     function entropy(k)
@@ -424,7 +478,10 @@ const REFERENCE = (
         for i in eachindex(p.weight)
             node = ntuple(d -> floor(Int, p.X[d][i] / st.g.L[d] * st.g.n[d]) + 1, 3)
             ξ = (p.vpar[i] - REFERENCE.drifts[k]) * sqrt(p.m / θ)
-            bin = (count(<=(ξ), REFERENCE.parallel_edges) + 1, count(<=(p.mu[i] / θ), REFERENCE.moment_edges) + 1)
+            bin = (
+                count(<=(ξ), REFERENCE.parallel_edges) + 1,
+                count(<=(p.mu[i] / θ), REFERENCE.moment_edges) + 1,
+            )
             counts[(node..., bin...)] = get(counts, (node..., bin...), 0.0) + p.weight[i]
         end
         number = sum(p.weight)
@@ -445,11 +502,13 @@ const REFERENCE = (
     end
     budget = slab_gyrokinetic_diagnostics(st, species).free_energy
     @test Float64(budget.mover.free_energy) ≈ totals[2] - totals[1] atol = 1e-5
-    @test iszero(budget.closing_collision.free_energy) && iszero(budget.opening_collision.free_energy)
+    @test iszero(budget.closing_collision.free_energy) &&
+          iszero(budget.opening_collision.free_energy)
 end
 
 # Receipts are structs with BigInt fields, for which `isequal` compares identity.
-same(a::AbstractArray, b::AbstractArray) = size(a) == size(b) && all(((x, y),) -> same(x, y), zip(a, b))
+same(a::AbstractArray, b::AbstractArray) =
+    size(a) == size(b) && all(((x, y),) -> same(x, y), zip(a, b))
 function same(a, b)
     isequal(a, b) && return true
     typeof(a) === typeof(b) && !(a isa Number) || return false
@@ -481,14 +540,14 @@ const FREE = (; electromagnetic_free_energy = REFERENCE)
     (28, (; FREE..., ZERO..., pair_collision_rate = 4.0)),
     (29, (; FREE..., COUPLED...)),
 )
-    random(seed) =
-        schema in (8, 15) || settings === FREE ? (;) : (; collision_rng = Xoshiro(seed))
+    random(seed) = schema in (8, 15) || settings === FREE ? (;) : (; collision_rng = Xoshiro(seed))
     record(st, species) = H._checkpoint_state(st, species)
     st, species = four_markers(; settings..., random(7)...)
     foreach(_ -> step!(st, species, 1 / 8), 1:3)
     saved = deepcopy(record(st, species))
     @test saved.schema == schema
-    raw_copy, archive_copy = four_markers(; settings..., random(8)...), four_markers(; settings..., random(9)...)
+    raw_copy, archive_copy =
+        four_markers(; settings..., random(8)...), four_markers(; settings..., random(9)...)
     mktempdir() do dir
         raw, archive = joinpath(dir, "slab.chk"), joinpath(dir, "slab.run")
         save_checkpoint(raw, st, species)

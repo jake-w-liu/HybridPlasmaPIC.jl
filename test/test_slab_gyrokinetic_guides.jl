@@ -35,10 +35,20 @@ function loaded(; kinetic = false, second = false, settings...)
 end
 
 # Guide direction components u and w of the documented harmonics, for B0 = 1.
-function guide(x, z, L; mirror_amplitude = 0.0, mirror_y_amplitude = 0.0, mirror_modes = (1, 1),
-    mirror_phase_turns = (0, 0), mirror_x_shear = nothing, ignored...)
+function guide(
+    x,
+    z,
+    L;
+    mirror_amplitude = 0.0,
+    mirror_y_amplitude = 0.0,
+    mirror_modes = (1, 1),
+    mirror_phase_turns = (0, 0),
+    mirror_x_shear = nothing,
+    ignored...,
+)
     angle(k) = 2 * (mirror_modes[k] * z / L[3] + mirror_phase_turns[k])
-    shear = mirror_x_shear === nothing ? 1.0 :
+    shear =
+        mirror_x_shear === nothing ? 1.0 :
         sinpi(2 * (mirror_x_shear.mode * x / L[1] + mirror_x_shear.phase_turns))
     return mirror_amplitude * sinpi(angle(1)), mirror_y_amplitude * cospi(angle(2)) * shear
 end
@@ -83,13 +93,8 @@ function local_operator(phi, st, species, settings; kinetic)
 end
 
 @testset "Local polarization solves the tensor field equation" begin
-    for (kinetic, settings) in (
-        (false, (;)),
-        (false, PLANAR),
-        (false, HARMONIC),
-        (true, VECTOR),
-        (true, SHEARED),
-    )
+    for (kinetic, settings) in
+        ((false, (;)), (false, PLANAR), (false, HARMONIC), (true, VECTOR), (true, SHEARED))
         st, species = loaded(; kinetic, settings..., LOCAL...)
         foreach(_ -> step!(st, species, 1 / 32), 1:2)
         source = st.rho_gc .- sum(st.rho_gc) / length(st.rho_gc)
@@ -223,7 +228,8 @@ end
     step!(st, species, 1 / 64)
     saved = deepcopy(record(st, species))
     @test saved.schema == schema
-    (first_copy, first_species), (second_copy, second_species) = loaded(; settings...), loaded(; settings...)
+    (first_copy, first_species), (second_copy, second_species) =
+        loaded(; settings...), loaded(; settings...)
     mktempdir() do dir
         raw, archive = joinpath(dir, "slab.chk"), joinpath(dir, "slab.run")
         save_checkpoint(raw, st, species)

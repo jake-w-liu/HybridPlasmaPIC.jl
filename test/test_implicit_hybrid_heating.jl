@@ -175,11 +175,17 @@ end
 # field (3, 4) weights the two diagonal waves by (3 + 4)^2/25 and (3 - 4)^2/25.
 @testset "Field-aligned conduction of oblique waves" begin
     parallel, perpendicular = 1 / 4, 1 / 16
-    closure = FieldAlignedConductingElectrons(2.0; κ_parallel = parallel, κ_perpendicular = perpendicular)
+    closure =
+        FieldAlignedConductingElectrons(2.0; κ_parallel = parallel, κ_perpendicular = perpendicular)
     for sign in (1, -1)
         wave = [cospi((i + sign * j) / 2) / 8 for i = 0:3, j = 0:3]
-        st, species =
-            build(closure; cells = (4, 4), pressure = 1 .+ wave, field = (3.0, 4.0, 0.0), mass = 2.0^60)
+        st, species = build(
+            closure;
+            cells = (4, 4),
+            pressure = 1 .+ wave,
+            field = (3.0, 4.0, 0.0),
+            mass = 2.0^60,
+        )
         init!(st, species)
         along = (3 + 4sign)^2 / 25
         rate = (π / 2)^2 * (2 * perpendicular + (parallel - perpendicular) * along)

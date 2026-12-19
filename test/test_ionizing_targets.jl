@@ -102,14 +102,14 @@ end
         @test kinetic(electrons, 1:16) + kinetic(ions, 9:16) == last.kinetic_after
         for p = 1:8
             @test electrons.x[1][p] == electrons.x[1][p+8] == ions.x[1][p+8]
-            primary, secondary, ion = velocity(electrons, p), velocity(electrons, p + 8), velocity(ions, p + 8)
+            primary, secondary, ion =
+                velocity(electrons, p), velocity(electrons, p + 8), velocity(ions, p + 8)
             @test sum(abs2, primary .- secondary) / 4 ≈ 1 / 3 atol = 64 * eps()
             @test 2 * sum(abs2, (primary .+ secondary) ./ 2 .- ion) / 3 ≈ 1 / 3 atol = 64 * eps()
         end
     end
 
-    st, species =
-        build(8; settings..., neutral_inventory = 7.5, neutral_velocity = (1.0, 0.0, 0.0))
+    st, species = build(8; settings..., neutral_inventory = 7.5, neutral_velocity = (1.0, 0.0, 0.0))
     init!(st, species)
     rejects(st, species, 1 / 16, "ionization batch exceeds the remaining neutral inventory")
 end
@@ -143,7 +143,11 @@ end
         2;
         neutral_inventory = 0.0,
         neutral_thermal_energy = 0.0,
-        neutral_feed = (rate = pulse, velocity = (1.0, 0.0, 0.0), thermal_energy_per_neutral = 0.25),
+        neutral_feed = (
+            rate = pulse,
+            velocity = (1.0, 0.0, 0.0),
+            thermal_energy_per_neutral = 0.25,
+        ),
         cross_section = 0.0,
         E_iz = 0.125,
     )
@@ -306,13 +310,15 @@ radiated(ve, vi) = Q(1 // 8) + pair_energy(ve, vi) - 5 * sum(abs2, product_veloc
     @test abs(last.field_work) <= 2.0^-80
 end
 
-const ALWAYS = (rate = CERTAIN, policy = :unequal_weight, rng = Xoshiro(27), neutral_transport = :ballistic)
+const ALWAYS =
+    (rate = CERTAIN, policy = :unequal_weight, rng = Xoshiro(27), neutral_transport = :ballistic)
 
 @testset "Unequal pairs leave residuals and free products" begin
     # One electron meets two ions in its cell and reacts with one of them per step.
     ion_velocities, ion_weights = ((1 / 2, 0.0, 0.0), ION_V), (1 / 4, 1 / 2)
     electrons = [(1 / 64, ELECTRON_V, 3 / 4)]
-    ions = [(1 / 32, ion_velocities[1], ion_weights[1]), (1 / 16, ion_velocities[2], ion_weights[2])]
+    ions =
+        [(1 / 32, ion_velocities[1], ion_weights[1]), (1 / 16, ion_velocities[2], ion_weights[2])]
     st, species = recombining(electrons, ions; recombination = ALWAYS, cross_section = 0.0)
     init!(st, species)
     step!(st, species, 1 / 16)
@@ -424,8 +430,11 @@ end
     @test report.recombination.total.events > 0 && report.total_ionization.events > 0
 end
 
-@testset "Product reuse restart, schema $schema" for (schema, policy) in
-                                                     ((12, true), (13, :cell_local), (14, :ballistic_residence))
+@testset "Product reuse restart, schema $schema" for (schema, policy) in (
+    (12, true),
+    (13, :cell_local),
+    (14, :ballistic_residence),
+)
     report = continues(seed -> reusing(policy, 3; seed), schema, (1 / 2, 1 / 2, 1 / 4))
     @test report.recombination.total.events > 0 && report.total_ionization.events > 0
 end

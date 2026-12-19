@@ -25,7 +25,7 @@ try
         "[Metal]\ndefault_storage = \"private\"\n",
     )
     # Match the accepted dependency exactly; do not test an unreleased main.
-    Pkg.add(Pkg.PackageSpec(name = "SpectralOperators", version = "0.1.9"))
+    Pkg.add(Pkg.PackageSpec(name = "SpectralOperators", version = "0.1.10"))
     Pkg.develop(Pkg.PackageSpec(path = PKG_DIR))
     Pkg.add(Pkg.PackageSpec(name = "Metal"))
     Pkg.instantiate()

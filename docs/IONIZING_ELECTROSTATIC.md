@@ -787,8 +787,8 @@ multirate integration, accelerators and MPI remain open.
   D1 cells with different drifts at a face and at the seam, signed work,
   overdraw rollback, recombination rates, residual weights, product motion and
   radiated energy, donor selection by each reuse policy, the residence budget,
-  and raw/archive continuation for schemas 9–18 and 21–26. No hosted run has
-  covered this file yet.
+  and raw/archive continuation for schemas 9–18 and 21–26. The file
+  [passes](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50462722350) on Julia 1.13.
 
 Elastic scattering appears only as the nested record in the bath tests.
 D2/D3 cell stocks have no regression tests yet.

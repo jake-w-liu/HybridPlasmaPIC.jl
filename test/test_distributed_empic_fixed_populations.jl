@@ -299,7 +299,11 @@ end
 @testset "Actual-pencil EMPIC common substeps: $shape, relativistic = $relativistic" for (
     shape,
     relativistic,
-) in ((CIC(), false), (CIC(), true), (TSC(), false))
+) in (
+    (CIC(), false),
+    (CIC(), true),
+    (TSC(), false),
+)
     comm = MPI.COMM_WORLD
     root, ranks = MPI.Comm_rank(comm) == 0, MPI.Comm_size(comm)
     narrow = max(1, ranks ÷ 4)
