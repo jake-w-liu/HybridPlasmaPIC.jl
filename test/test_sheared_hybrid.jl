@@ -14,6 +14,24 @@ using HybridPlasmaPIC
     end
 end
 
+@testset "Ohm products outside the normal range $T" for T in (Float32, Float64)
+    tiny = sqrt(floatmin(T)) / 1024
+    mesh = PeriodicShearGrid(FourierGrid((5, 5, 5), (T(5), T(5), T(5))); amplitude = T(1 / 8))
+    function state(velocity, B0)
+        p = ParticleSet{3,T}(125; q = one(T), m = one(T))
+        load_sheared_uniform!(p, mesh; number_density = one(T), velocity)
+        return ShearedPeriodicHybridPIC(mesh, [p]; Te = zero(T), B0), [p]
+    end
+    # One product underflows beside a normal one, so -u×B keeps its full accuracy.
+    st, species = state((tiny, zero(T), T(1 / 8)), (one(T), zero(T), tiny))
+    init!(st, species)
+    @test maximum(abs, st.fields.E[2] .+ T(1 / 8)) <= 128eps(T)
+    # A field of subnormal products cannot be differentiated accurately.
+    st, species = state((tiny, zero(T), zero(T)), (zero(T), zero(T), tiny))
+    @test_throws "underflows" init!(st, species)
+    @test !st.initialized
+end
+
 # The coupled evolution below uses Float64.
 @testset "Coupled periodic shear essentials" begin
     H = HybridPlasmaPIC

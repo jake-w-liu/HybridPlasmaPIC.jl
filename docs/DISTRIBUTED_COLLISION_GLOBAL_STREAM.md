@@ -210,4 +210,6 @@ schema is unchanged.
 collisional ES. `test/test_distributed_collisional_live_transfer.jl` moves
 seeded ES, EM and hybrid states and stock ES states between process grids and
 continues both copies. It also restores each seeded checkpoint onto the other
-grid. Both files run at 2, 4 and 8 ranks in the `pencil-models-extended` suite.
+grid. Both files
+[passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50461899414) at 2, 4 and 8 ranks
+at `4774e6ac`.

@@ -35,7 +35,7 @@ function _sh_configuration(st)
         shape = :tsc_complete_original_axis_coefficients,
         moment_policy = :complete_collection_charge_cartesian_current,
         rk_policy = :coupled_four_stages_endpoint_refresh,
-        differentiated_source_policy = :reject_ohm_source_risk,
+        differentiated_source_policy = :reject_underflowing_ohm_field,
         count = Tuple(st._counts),
         charges_masses = Tuple(st._qm),
         fixed_weights = true,

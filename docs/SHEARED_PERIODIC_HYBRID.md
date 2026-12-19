@@ -101,7 +101,7 @@ nonzero `dt` rejects.
 
 Every initialization, stage, endpoint and restart rejects if:
 
-- the Ohm's-law `source_risk` flag is set (no rounded-E fallback),
+- the whole Ohm field underflows (a single underflowing product is recomputed exactly),
 - density, pressure, fields or rates fail to materialize in range, or positive
   pressure rounds to zero with `Te > 0`,
 - fresh magnetic data fail the modal divergence gate (`div_rtol`, `div_atol`).
@@ -131,7 +131,7 @@ Checkpoints use schema 1 of the `:sheared_periodic_hybrid` family. They store
 the metric cache, fixed policies, all ion leaves and provenance, `beta`, every
 public field, clock and last report. Configuration and inventory must match the
 destination. Restore re-deposits density and current, checks the other fields
-against a refresh and `beta` against the divergence and `source_risk` gates,
+against a refresh and `beta` against the divergence and underflow gates,
 then restores fields verbatim (no `init!` or projection). A failed restore
 leaves the destination unchanged.
 

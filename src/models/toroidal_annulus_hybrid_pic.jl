@@ -228,7 +228,7 @@ function _tah_configuration(st)
         closure = st.closure,
         shape = :complete_CIC_fold_x_periodic_turns,
         moments = :whole_collection_charge_cartesian_current,
-        source_policy = :reject_ohm_source_risk,
+        source_policy = :reject_underflowing_ohm_field,
         boundary = :zero_tangential_covector_incoming_pressure_SAT_v1,
         pressure_reservoir = map(_tah_pressure_reservoir_config, st.pressure_reservoir),
         normal_flux = st._normal_flux,

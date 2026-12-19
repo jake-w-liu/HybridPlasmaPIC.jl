@@ -241,6 +241,15 @@ function _ohm_field_rows!(
     return source_risk
 end
 
+# A component whose products leave the normal range is recomputed exactly and rounded once,
+# so its error is at most half the subnormal spacing, eps*floatmin/2. Once the largest
+# component is normal, that is below eps/2 of the field maximum, the bound of every rounded
+# node, and the field can be differentiated. A field that underflows as a whole has no such
+# bound.
+function _ohm_field_resolved(E::NTuple{3,Array{T,D}}) where {T,D}
+    return maximum(a -> maximum(abs, a), E) >= floatmin(T)
+end
+
 # A true zero factor is harmless. A subnormal product requests completion even
 # when it is nonzero: later Hall scaling or signed cancellation can rescue it.
 @inline function _ohm_product_needs_completion(a, b, product)

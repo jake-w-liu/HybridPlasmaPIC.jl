@@ -384,8 +384,9 @@ capacity and opening-state Raycon feedback.
 CIC deposition and gather use the same tensor coefficients (folded radial
 endpoints, periodic angles) with no renormalization or charge repair. Each
 stage refreshes density, current, `B`, curl current, pressure gradient, Ohm
-field, electron velocity and pressure divergence. A stage whose differentiated
-source is at risk rejects, and fresh `beta` must pass the divergence gate; no
+field, electron velocity and pressure divergence. Ohm products
+outside the normal range are recomputed exactly and rounded once. A stage whose whole Ohm
+field underflows rejects, and fresh `beta` must pass the divergence gate; no
 projection or filter repairs it.
 
 At each radial face, `eused` keeps its normal component and sets both
@@ -725,8 +726,8 @@ the midpoint and 1.002–1.012 at the faces.
 covers the coupled smooth model in `Float64` (metric against the map
 Jacobian, weighted adjoint and boundary work, vacuum stationarity, zero-flow
 reservoir source, frozen contact traces, rollback after a rejected stage, and
-raw/archive restart) and checks that a `Float32` step from the vacuum near-equilibrium (a source risk)
-is rejected without changing public state.
+raw/archive restart). The vacuum near-equilibrium stays stationary in both precisions, and
+an Ohm field of subnormal products is rejected.
 [`test/test_toroidal_annulus_canonical_load.jl`](../test/test_toroidal_annulus_canonical_load.jl)
 covers the canonical loader and the imported seed sampler.
 [`test/test_toroidal_annulus_walls.jl`](../test/test_toroidal_annulus_walls.jl)
@@ -735,11 +736,12 @@ equations, and [`test/test_toroidal_annulus_inputs.jl`](../test/test_toroidal_an
 checks the G-EQDSK reader and the rotating load. [Both passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50447291397) at `ed957db0`. The coupled specular and mixed walls also run on
 a shifted, elongated and triangular section, with exact replay from a checkpoint. The canonical
 loader test compares imported flux, density and pressure on such a section with the
-documented height `Z0 + r*(b + kappa*sin(theta))`. `Float32` coupled walls are untested. Finite pressure baths on both faces must follow the RK4
+documented height `Z0 + r*(b + kappa*sin(theta))`. `Float32` runs the specular and mixed walls. Finite pressure baths on both faces must follow the RK4
 stability polynomial above, with and without source halves, close the combined energy
 account, replay from both formats and roll back when drained. The baths
-[passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50473505139) at `1ce95202`. The shaped walls and
-the imported heights have no hosted result yet. Status is tracked in
+[passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50473505139) at `1ce95202`, and the shaped
+walls and imported heights
+[passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50474571381) at `032990ad`. The `Float32` steps have no hosted result yet. Status is tracked in
 [package status](OPENCODE_PACKAGE_STATUS.md).
 
 The [manufactured campaign](#manufactured-annulus-geometry-and-face-work)

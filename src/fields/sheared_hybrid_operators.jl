@@ -85,13 +85,9 @@ function _sheared_complete_fields!(st, beta::NTuple{3,Array{T,3}}) where {T}
     foreach(a -> fill!(a, zero(T)), w.lapJ)
     risk = _ohm_field_rows!(f.E, f.ui, f.B, f.J, w.lapJ, f.gradp, f.ninv, zero(T), zero(T))
     all(a -> all(isfinite, a), f.E) || throw(ArgumentError("sheared electric field is not finite"))
-    # A finite completed local field is not an original-product differentiated
-    # source certificate. All accepted phases are Faraday ready under this rule.
-    risk && throw(
-        ArgumentError(
-            "sheared original-product mapped Faraday recovery is unsupported; canonical Ohm source-risk rejects",
-        ),
-    )
+    risk &&
+        !_ohm_field_resolved(f.E) &&
+        throw(ArgumentError("sheared Ohm field underflows as a whole"))
     # Current has already materialized into f.J, so reuse curl for the admitted
     # Faraday rate, including at init/endpoint/restore preparation.
     _sheared_faraday!(w.curl, st)

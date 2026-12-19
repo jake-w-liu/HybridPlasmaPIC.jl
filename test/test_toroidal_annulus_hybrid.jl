@@ -118,8 +118,6 @@ function make_stale!(st, species)
     return nothing
 end
 
-# The annulus hybrid is generic in T; Float64 is exercised except where the
-# Float32 source-risk rejection is a documented precision-specific outcome.
 @testset "Coupled toroidal annulus essentials" begin
     T = Float64
     mesh, st, species = fixture(T)
@@ -413,10 +411,8 @@ end
     end
 end
 
-@testset "Vacuum toroidal flux supports a stationary annulus" begin
-    # Float32 rejects this near-equilibrium through the documented
-    # original-product Ohm source-risk policy (tested below).
-    T = Float64
+@testset "Vacuum toroidal flux supports a stationary annulus $T" for T in (Float32, Float64)
+    tolerance = 45eps(T)
     _, st, p = annulus_equilibrium_fixture(T)
     init!(st, [p])
     zero_beta = map(copy, st.beta)
@@ -424,10 +420,10 @@ end
     zero_x = map(copy, p.x)
     zero_v = map(copy, p.v)
     step!(st, [p], T(1) / 64)
-    @test maximum(maximum(abs, st.beta[c] - zero_beta[c]) for c = 1:3) <= T(1e-14)
-    @test maximum(abs, st.fields.pe - zero_pressure) <= T(1e-14)
-    @test maximum(maximum(abs, p.x[d] - zero_x[d]) for d = 1:3) <= T(1e-14)
-    @test maximum(maximum(abs, p.v[d] - zero_v[d]) for d = 1:3) <= T(1e-14)
+    @test maximum(maximum(abs, st.beta[c] - zero_beta[c]) for c = 1:3) <= tolerance
+    @test maximum(abs, st.fields.pe - zero_pressure) <= tolerance
+    @test maximum(maximum(abs, p.x[d] - zero_x[d]) for d = 1:3) <= tolerance
+    @test maximum(maximum(abs, p.v[d] - zero_v[d]) for d = 1:3) <= tolerance
 end
 
 @testset "Zero-flow pressure reservoir source vanishes" begin
@@ -446,15 +442,14 @@ end
     @test st.fields.pe == before
 end
 
-@testset "Rejected Float32 source-risk stage preserves public state" begin
-    T = Float32
-    _, st, p = annulus_equilibrium_fixture(T)
-    init!(st, [p])
-    before = H._checkpoint_state(st, [p])
-    time, step, dt, report = st.time, st.step, st.last_dt, st.last_report
-    @test_throws ArgumentError step!(st, [p], T(1) / 64)
-    @test isequal(H._checkpoint_state(st, [p]), before)
-    @test st.time == time && st.step == step && st.last_dt == dt
-    @test st.last_report === report
+@testset "An Ohm field of subnormal products is rejected $T" for T in (Float32, Float64)
+    tiny = sqrt(floatmin(T)) / 1024
+    mesh = ToroidalAnnulusGrid((3, 3, 3); R0 = T(2), r_inner = T(1 / 4), r_outer = T(1 / 2), T)
+    p = ParticleSet{3,T}(18; q = one(T), m = one(T))
+    load_toroidal_annulus_cold!(p, mesh; number_density = 1, velocity = (tiny, zero(T), zero(T)))
+    beta0 = toroidal_annulus_vacuum_flux(mesh; strength = tiny)
+    st = ToroidalAnnulusHybridPIC(mesh, [p]; beta0)
+    @test_throws "underflows" init!(st, [p])
+    @test !st.initialized && st.beta == beta0
 end
 end
