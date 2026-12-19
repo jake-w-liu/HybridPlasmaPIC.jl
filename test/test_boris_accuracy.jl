@@ -1,5 +1,6 @@
 module BorisAccuracyTests
 using HybridPlasmaPIC, Test, LinearAlgebra
+using Random: Xoshiro
 const H = HybridPlasmaPIC
 const Q = Rational{BigInt}
 uinttype(::Type{Float16}) = UInt16
@@ -214,6 +215,44 @@ end
                 @test isequal(actual, boris_kick(args...))
             end
         end
+    end
+end
+
+# The first scalar certificate must admit only kicks inside the contract, and
+# nearly all of them, because every other in-range kick takes a slower route.
+@testset "First-order Boris certificate in $T" for T in (Float32, Float64)
+    rng = Xoshiro(20261219)
+    admitted = accurate = 0
+    for angle in (1e-4, 1e-2, 0.2, 0.5), kick in (1e-3, 0.1, 10.0), _ = 1:40
+        q, m, dt = T(0.1 + 9rand(rng)), T(0.1 + 9rand(rng)), T(0.01 + rand(rng))
+        half = Float64(q) / Float64(m) * Float64(dt) / 2
+        v = ntuple(_ -> T(randn(rng)), 3)
+        E = ntuple(_ -> T(kick * randn(rng) / half), 3)
+        B = ntuple(_ -> T(angle * (2rand(rng) - 1) / half), 3)
+        for factor in (H._BorisSpeciesFactors(q, m, q / m), q / m)
+            qm = H._boris_native_factor(factor)
+            native, _, nodes = H._boris_kick_parts(v..., E..., B..., qm, dt, Val(true))
+            exact, scale2 = exact_reference(v, E, B, H._boris_exact_factor(factor), dt)
+            within = contract(native, exact, scale2)
+            admits = H._boris_first_order_accurate(nodes, v, E, B, factor, dt)
+            @test within || !admits
+            admitted += admits
+            accurate += within
+        end
+    end
+    @test admitted >= 0.98accurate
+    @test accurate >= 900
+    # A large rotation and scales near either end of the range are left to the other tiers.
+    z = (zero(T), zero(T), zero(T))
+    for (v, B) in (
+        ((one(T), zero(T), zero(T)), (T(2), zero(T), zero(T))),
+        ((floatmax(T), zero(T), zero(T)), z),
+        ((floatmin(T), zero(T), zero(T)), z),
+        ((T(NaN), zero(T), zero(T)), z),
+        (z, z),
+    )
+        nodes = last(H._boris_kick_parts(v..., z..., B..., one(T), T(2), Val(true)))
+        @test !H._boris_first_order_accurate(nodes, v, z, B, one(T), T(2))
     end
 end
 

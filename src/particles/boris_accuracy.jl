@@ -585,6 +585,89 @@ end
     return margin && max(radii[46], radii[47], radii[48]) <= tolerance
 end
 
+# First-order certificate for Float32 and Float64 kicks in the stored type. Each
+# node's own rounding error is exact (FMA for products, TwoSum for sums) and is
+# carried to the output through the linearized expression. Roundings are all at
+# most a small multiple of u*S, with S the operation scale, because |t|² <= 1.
+# What the linearization leaves out is therefore O(u²*S), as are the roundings of
+# the carried errors themselves; `u*S/64` bounds both with a wide margin at either
+# precision. The scale and coefficient floors keep every underflow error below
+# that margin too. Operands outside these limits return false and use the bounds
+# above, the double-double replay or the exact replay.
+@inline _boris_sum_residual(a::T, b::T) where {T} = _eft_two_sum(a, b)[2]
+@inline _boris_product_residual(a::T, b::T, product::T, da::T, db::T) where {T} =
+    fma(a, b, -product) + (a * db + b * da)
+
+# Residual of the stored quotient q/m, and whether its terms stay normal.
+@inline _boris_quotient_residual(qm::T) where {T} = zero(T), true
+@inline function _boris_quotient_residual(f::_BorisSpeciesFactors{T}) where {T}
+    floor = floatmin(T) / eps(T)
+    normal = isfinite(f.qm) & (abs(f.q) >= floor) & (abs(f.qm) >= floor)
+    return fma(-f.qm, f.m, f.q) / f.m, normal
+end
+
+@inline _boris_first_order_accurate(nodes, v, E, B, factor, dt) = false
+@inline function _boris_first_order_accurate(
+    n::NTuple{48,T},
+    v::NTuple{3,T},
+    E::NTuple{3,T},
+    B::NTuple{3,T},
+    factor,
+    dt::T,
+) where {T<:Union{Float32,Float64}}
+    _boris_accuracy_mode() || return false
+    qm, h = _boris_native_factor(factor), n[2]
+    floor = floatmin(T) / eps(T)
+    dqm, normal = _boris_quotient_residual(factor)
+    speed2 = v[1] * v[1] + v[2] * v[2] + v[3] * v[3]
+    kick2 = n[3] * n[3] + n[4] * n[4] + n[5] * n[5]
+    scale2 = max(speed2, kick2)
+    # Comparisons are false for NaN, so nonfinite operands are never admitted.
+    (normal & (abs(h) >= floor) & (n[16] <= one(T)) & (floor <= scale2 <= floatmax(T))) ||
+        return false
+
+    dh = _boris_product_residual(qm, dt, n[1], dqm, zero(T)) / T(2)
+    dk = ntuple(c -> _boris_product_residual(h, E[c], n[2+c], dh, zero(T)), Val(3))
+    dm = ntuple(c -> _boris_sum_residual(v[c], n[2+c]) + dk[c], Val(3))
+    t = (n[9], n[10], n[11])
+    dt_ = ntuple(c -> _boris_product_residual(h, B[c], t[c], dh, zero(T)), Val(3))
+    dq = ntuple(c -> _boris_product_residual(t[c], t[c], n[11+c], dt_[c], dt_[c]), Val(3))
+    d15 = _boris_sum_residual(n[12], n[13]) + (dq[1] + dq[2])
+    d16 = _boris_sum_residual(n[15], n[14]) + (d15 + dq[3])
+    d17 = _boris_sum_residual(one(T), n[16]) + d16
+    df = (fma(-n[18], n[17], T(2)) - n[18] * d17) / n[17]
+    s = (n[19], n[20], n[21])
+    ds = ntuple(c -> _boris_product_residual(n[18], t[c], s[c], df, dt_[c]), Val(3))
+    # The two rotations follow the node order of `_boris_kick_parts`.
+    m = (n[6], n[7], n[8])
+    dp = _boris_rotation_residual(m, dm, m, dm, t, dt_, ntuple(i -> n[21+i], Val(12)))
+    p = (n[25], n[29], n[33])
+    dn = _boris_rotation_residual(m, dm, p, dp, s, ds, ntuple(i -> n[33+i], Val(12)))
+    turned = (n[37], n[41], n[45])
+    d = ntuple(c -> _boris_sum_residual(turned[c], n[2+c]) + (dn[c] + dk[c]), Val(3))
+
+    # The factor 0.999 covers the rounding of the scale itself.
+    scale = sqrt(scale2) * T(0.999)
+    unit = eps(T) / 2
+    binade = scale / significand(scale) # An exact power of two.
+    tolerance = 8 * unit * binade
+    return _abs3(d...) + scale * unit / 64 <= tolerance
+end
+
+# Residual of base + a × b. `n` holds the canonical nodes of each component in
+# order: both products, their difference, and its sum with `base`.
+@inline function _boris_rotation_residual(base, dbase, a, da, b, db, n::NTuple{12})
+    return ntuple(Val(3)) do c
+        @inline
+        i, j = c == 1 ? (2, 3) : c == 2 ? (3, 1) : (1, 2)
+        x, y, z = n[4c-3], n[4c-2], n[4c-1]
+        dx = _boris_product_residual(a[i], b[j], x, da[i], db[j])
+        dy = _boris_product_residual(a[j], b[i], y, da[j], db[i])
+        dz = _boris_sum_residual(x, -y) + (dx - dy)
+        _boris_sum_residual(base[c], z) + (dbase[c] + dz)
+    end
+end
+
 @inline function _boris_batch_sum(a::NTuple{2,Float64}, b::NTuple{2,Float64}, u, D)
     P = _boris_upper_add(a[1], b[1])
     R = (iszero(a[1]) || iszero(b[1])) ? 0.0 : _boris_upper_add(_boris_upper_mul(u, P), D)

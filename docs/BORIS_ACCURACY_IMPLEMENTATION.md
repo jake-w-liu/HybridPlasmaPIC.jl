@@ -27,12 +27,19 @@ stored `q` and `m` in an immutable per-call carrier (`_BorisSpeciesFactors`,
 built by `_validated_boris_factor`). The native result still uses the
 rounded quotient. It is admitted in tiers:
 
-1. A range guard and a sufficient 48-operation error bound (scalar or
-   batch).
-2. For an in-range scalar result, a double-double ball replay of the same
+1. A range guard and a sufficient 48-operation error bound for the whole batch.
+   It uses the slowest particle and the largest fields, so a thermal
+   population usually fails it.
+2. For each particle of a batch that fails, the rounding errors of the
+   native operations, carried to the output to first order. `Float32` and
+   `Float64` use it when `|q/m*dt*B/2|` is at most one and the operands are
+   far from the ends of the range. It admits nearly every kick inside the
+   tolerance.
+3. The 48-operation bound for one particle.
+4. For an in-range scalar result, a double-double ball replay of the same
    expression with the original `q/m` division. This needs nearest rounding
    and gradual underflow.
-3. Otherwise, exact replay with the original factors.
+5. Otherwise, exact replay with the original factors.
 
 Native bits that meet the tolerance are kept, and an unresolved result is
 rounded once. Under other floating-point modes, only the exact path is

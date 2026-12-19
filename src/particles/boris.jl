@@ -243,6 +243,9 @@ end
     (!(factor isa _BorisSpeciesFactors) && !isfinite(qm)) && return out
     range = _boris_kick_in_range(out, parts, vx, vy, vz, qm, dt)
     range &&
+        _boris_first_order_accurate(nodes, (vx, vy, vz), (Ex, Ey, Ez), (Bx, By, Bz), factor, dt) &&
+        return out
+    range &&
         _boris_accuracy_scalar(
             out,
             parts,

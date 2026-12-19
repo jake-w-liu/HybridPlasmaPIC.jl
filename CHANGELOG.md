@@ -773,6 +773,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Changed
 
+- CPU Boris kicks whose whole-batch accuracy bound fails, as it does for most
+  thermal populations, are now admitted particle by particle from the first-order
+  rounding error of the native result. Results are unchanged bit for bit.
+
 - The serial and distributed mixed Hall projections solve each transverse Fourier mode
   directly instead of iterating. Their `maxiter` keyword and the solver fields of their
   reports are gone. [Mixed Hall operators](docs/MIXED_HALL_OPERATORS.md)

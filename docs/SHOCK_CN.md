@@ -68,4 +68,10 @@ operator allocation below one spectrum against the uncached path's eight.
 
 The [solver tests](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50465611593/job/155715447803) and the [cache tests](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50465611593/job/155715447932)
 passed at `24a790c0`. [`benchmark/shock_cn_steps.jl`](../benchmark/shock_cn_steps.jl) compares
-whole-step time and allocation with the `ce52836` CN baseline. It has no hosted result yet.
+whole-step time and allocation with the `ce52836` CN baseline. At `4abd3821` the
+[states agreed bit for bit](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50474677555)
+and a step allocated 0.21, 0.63 and 1.58 MB instead of 6.65, 20.7 and 52.1 MB on
+32×8×8, 48×15×9 and 64×16×16 cells. It also took 22.5, 73.4 and 196.7 ms instead of
+8.15, 21.7 and 64.4 ms. The whole-batch Boris bound rejects a thermal shock population,
+so each particle took the double-double check. A first-order check now precedes it
+([CPU Boris accuracy](BORIS_ACCURACY_IMPLEMENTATION.md)); its step time is not measured yet.
