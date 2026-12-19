@@ -105,6 +105,13 @@ end
     end
 end
 
+# The current ledger is a struct holding arrays, which `isequal` compares by identity.
+contents(x) = x
+contents(x::Union{H._YeePMLCurrent,H._YeePMLCurrentWitness}) =
+    ntuple(i -> contents(getfield(x, i)), fieldcount(typeof(x)))
+contents(saved::NamedTuple) = map(contents, saved)
+contents(model::YeePML) = contents(H._checkpoint_state(model))
+
 @testset "Prescribed current in the electric stage, schema $schema" for (schema, kappa, alpha) in (
     (3, 1, 0),
     (4, 3, 1 // 2),
@@ -150,18 +157,17 @@ end
             load_checkpoint!(restored, raw)
             load_archive!(archived, archive)
         end
-        @test isequal(map(H._checkpoint_state, (restored, archived)), (saved, saved))
+        @test all(model -> isequal(contents(model), contents(saved)), (restored, archived))
         foreach(model -> step_maxwell!(model, model.dt, impulse), (pml, restored, archived))
-        closing = H._checkpoint_state(pml)
-        @test isequal(map(H._checkpoint_state, (restored, archived)), (closing, closing))
+        @test all(model -> isequal(contents(model), contents(pml)), (restored, archived))
 
         # Restore recomputes the latest work, and the current policies must match.
         altered = deepcopy(saved)
         altered.current.witness.impulse[2][3] += T(1 // 8)
         target = driven()
-        untouched = deepcopy(H._checkpoint_state(target))
+        untouched = deepcopy(contents(target))
         @test_throws ArgumentError H._restore_checkpoint_state!(target, altered)
-        @test isequal(H._checkpoint_state(target), untouched)
+        @test isequal(contents(target), untouched)
         free = driven(; prescribed_current = false)
         @test_throws ArgumentError H._restore_checkpoint_state!(free, saved)
         # A longitudinal current and a current on a conducting wall are rejected.
@@ -169,13 +175,13 @@ end
             bad = map(copy, impulse)
             bad[component][node] = one(T)
             @test_throws ArgumentError step_maxwell!(target, target.dt, bad)
-            @test isequal(H._checkpoint_state(target), untouched)
+            @test isequal(contents(target), untouched)
         end
         # A zero impulse is the same step as no impulse.
         other = driven()
         step_maxwell!(target, target.dt, map(zero, impulse))
         step_maxwell!(other, other.dt)
-        @test isequal(H._checkpoint_state(target), H._checkpoint_state(other))
+        @test isequal(contents(target), contents(other))
     end
 end
 
