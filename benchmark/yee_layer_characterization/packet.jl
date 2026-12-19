@@ -1,3 +1,7 @@
+# Peak CPML stretch shared by the time-domain layer and its reflection oracle.
+const CPML_PEAKS = (2.0, 0.4)
+const CLASSICAL_PEAKS = (1.0, 0.0)
+
 struct LayerCase
     name::String
     method::Symbol
@@ -9,6 +13,8 @@ struct LayerCase
     depth::Float64
     peak_rate::Float64
     profile::Symbol
+    taper_flat::Float64
+    padding::Int
 end
 
 function LayerCase(
@@ -22,6 +28,8 @@ function LayerCase(
     depth = 2.0,
     peak_rate = 4.0,
     profile = :quadratic,
+    taper_flat = geometry === :corner ? 2.6 : 3.5,
+    padding = 0,
 )
     return LayerCase(
         name,
@@ -34,6 +42,8 @@ function LayerCase(
         depth,
         peak_rate,
         profile,
+        taper_flat,
+        padding,
     )
 end
 
@@ -122,7 +132,9 @@ function case_plan(case)
     depth = Int(depth_in_cells)
     corner = case.geometry === :corner
     center = corner ? (5.0, 5.0) : (8.0, 0.0)
-    taper = corner ? (2.6, 3.5) : (3.5, 4.5)
+    taper = (case.taper_flat, corner ? 3.5 : 4.5)
+    0 < taper[1] < taper[2] || throw(ArgumentError("taper radii are not ordered"))
+    case.padding >= 0 || throw(ArgumentError("reference padding must be nonnegative"))
     support_low = center[1] - taper[2]
     support_high = center[1] + taper[2]
     interface = length_x - case.depth
@@ -166,7 +178,8 @@ function case_plan(case)
     last_step = cld(late.last, sample_stride) * sample_stride
     reference_n = ntuple(length(n)) do d
         boundaries[d] === :periodic && return n[d]
-        return reference_cells(n[d], last_step, support_high, observation_end, dx)
+        cells = reference_cells(n[d], last_step, support_high, observation_end, dx)
+        return cells + case.padding
     end
     return (;
         dx,

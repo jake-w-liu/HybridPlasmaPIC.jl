@@ -121,7 +121,7 @@ jobs:
         part: >-
           ${{ fromJSON(
             inputs.suite == 'energy-resources' && inputs.energy_matrix == 'large-field' && '["32","80","128"]' ||
-            inputs.suite == 'yee-layers' && inputs.layer_case == 'normal' && '["normal-base","normal-variants","normal-cpml-fine"]' ||
+            inputs.suite == 'yee-layers' && inputs.layer_case == 'normal' && '["normal-base","normal-variants","normal-cpml-fine","normal-checks"]' ||
             inputs.suite == 'collision-peaks' && '["Float32","Float64"]' ||
             '["all"]') }}
     steps:

@@ -19,8 +19,10 @@ uses a periodic transverse strip and varies polarization, angle and
 layer method. The `corner` group uses a localized diagonal packet on
 a 2D PEC grid. The `all` group runs every listed case. The extended
 reference makes the corner cases substantially larger than the strip.
-GitHub splits `normal` into `normal-base`, `normal-variants` and
-`normal-cpml-fine`. Each can also be selected by name from the command line.
+GitHub splits `normal` into `normal-base`, `normal-variants`,
+`normal-cpml-fine` and `normal-checks`. Each can also be selected by name
+from the command line. The checks refine the classical PML, widen the launch
+taper and extend the vacuum reference by 512 cells, one change at a time.
 
 ## Launch and timing
 
@@ -83,6 +85,8 @@ normalization control.
   harmonic and probe lattice. The phase includes round-trip propagation.
   Bins at or below `1e-8` of peak incident spectral power have blank
   response columns.
+- `prediction.csv` compares each PML and CPML bin with the
+  [discrete reflection](#discrete-reflection) and its continuum limit.
 - `budget.csv` contains field energy, conductive loss or signed PML
   exchange, the field defect and the exact bookkeeping check. Conductive
   losses use the model's per-face accounting. PML memory norms are
@@ -120,9 +124,43 @@ closed. The table gives the two window fluences divided by incident fluence.
 | CPML fine | 1 | 2 | 64 | 2.073e-5 | 2.586e-10 |
 
 Every bare PEC return ratio exceeded 0.999999 and every reference leakage
-ratio was below 1.33e-10. At fixed layer depth and wavelength the fine-grid
-CPML return exceeded the baseline return. These measurements establish
-attenuation against the bare wall. Convergence with resolution remains open.
+ratio was below 1.33e-10. These measurements establish attenuation against
+the bare wall. The [discrete reflection](#discrete-reflection) explains why
+the fine-grid CPML return exceeds the baseline return.
+
+## Discrete reflection
+
+A harmonic solution of the same KDK map and trapezoid memories gives the
+exact reflection of the PEC-backed layer at each frequency. The
+[recurrence](reflection.jl) marches from the wall to the probe and does not
+call the time-domain model. As the grid is refined its power tends to
+
+```text
+exp(-4 cos(θ) ∫ λ ω² / (α² + ω²) dx)
+```
+
+This limit is nonzero for a finite depth. At the carrier, with depth 2 and
+peak rate 4, it is 2.341e-5 for CPML and 2.331e-5 for PML. The recurrence
+gives these CPML powers at normal incidence.
+
+| Cells per unit length | Power | Distance from the limit | Order |
+| ---: | ---: | ---: | ---: |
+| 16 | 1.401e-5 | 9.40e-6 | |
+| 32 | 2.073e-5 | 2.68e-6 | 1.81 |
+| 64 | 2.272e-5 | 6.91e-7 | 1.95 |
+| 128 | 2.324e-5 | 1.74e-7 | 1.99 |
+
+Coarse layers absorb more than the continuum layer, so refinement raises the
+return toward the limit at second order. Applied to the saved spectra at
+`1105c667`, the incident-weighted recurrence matches all seven measured PML
+and CPML return fluences within 0.2%. More depth or a larger rate lowers the
+limit. The scalar-conductivity layer uses a different discrete loss and has
+no entry here.
+
+Every PML and CPML strip must now match its predicted return fluence within
+2%. The other stretch must miss by more than 2%, which shows that the packet
+resolves the layer law. This tolerance was fixed from the normal cases
+before any oblique result.
 
 ## Qualification
 

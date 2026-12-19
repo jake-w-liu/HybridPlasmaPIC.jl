@@ -1,6 +1,15 @@
 using HybridPlasmaPIC
 
 include("packet.jl")
+include("reflection.jl")
+
+# Fixed from the normal cases before any oblique result. Their measured return
+# fluences differ from the discrete solution by at most 0.2%. The classical
+# and shifted stretches must differ by more than this to count as resolved.
+const PREDICTION_TOLERANCE = 0.02
+
+# Grid, launch and reference controls that run in their own hosted job.
+const NORMAL_CHECKS = ("normal-pml-fine", "normal-cpml-wide-taper", "normal-cpml-padded")
 
 const CASES = [
     LayerCase("normal-conductive", :conductive),
@@ -9,6 +18,9 @@ const CASES = [
     LayerCase("normal-cpml-long-wave", :cpml; wavelength = 2.0),
     LayerCase("normal-cpml-short-wave", :cpml; wavelength = 0.5),
     LayerCase("normal-cpml-fine", :cpml; resolution = 32),
+    LayerCase("normal-pml-fine", :pml; resolution = 32),
+    LayerCase("normal-cpml-wide-taper", :cpml; taper_flat = 2.5),
+    LayerCase("normal-cpml-padded", :cpml; padding = 512),
     LayerCase("normal-cpml-shallow", :cpml; depth = 1.0),
     LayerCase("normal-cpml-deep", :cpml; depth = 3.0),
     LayerCase("oblique-conductive-te", :conductive; geometry = :slab, transverse_mode = 2),
@@ -57,8 +69,8 @@ function material_run(case, plan, active_axes)
     elseif case.method === :pml
         YeePML(vacuum; dt, cells, peak_rate = peaks, profile)
     else
-        kappa = map(width -> (1.0, iszero(width[2]) ? 1.0 : 2.0), cells)
-        alpha = map(width -> (0.0, iszero(width[2]) ? 0.0 : 0.4), cells)
+        kappa = map(width -> (1.0, iszero(width[2]) ? 1.0 : CPML_PEAKS[1]), cells)
+        alpha = map(width -> (0.0, iszero(width[2]) ? 0.0 : CPML_PEAKS[2]), cells)
         YeePML(
             vacuum;
             dt,
@@ -156,6 +168,41 @@ function spectrum(samples, field, window, omega, dt)
     )
 end
 
+# Compare the measured spectrum with the harmonic solution of the same map.
+# The scalar-conductivity layer has a different discrete loss and no entry.
+function predictions(case, plan, spectral)
+    case.method === :conductive && return nothing
+    cpml = case.method === :cpml
+    peaks, other = cpml ? (CPML_PEAKS, CLASSICAL_PEAKS) : (CLASSICAL_PEAKS, CPML_PEAKS)
+    rows = map(vec(plan.modes), vec(spectral)) do mode, row
+        predicted = discrete_reflection(case, plan, mode, peaks)
+        measured = row.resolved ? complex(row.response_real, row.response_imag) : missing
+        return (;
+            row.frequency,
+            incident_power = abs2(complex(row.incident_real, row.incident_imag)),
+            measured_power = row.response_power,
+            predicted_real = real(predicted),
+            predicted_imag = imag(predicted),
+            predicted_power = abs2(predicted),
+            relative_error = abs(measured - predicted) / abs(predicted),
+            continuum_power = continuum_power(case, mode, peaks),
+            other_stretch_power = abs2(discrete_reflection(case, plan, mode, other)),
+            row.resolved,
+        )
+    end
+    used = filter(row -> row.resolved, rows)
+    isempty(used) && return nothing
+    incident = sum(row -> row.incident_power, used)
+    weighted(field) = sum(row -> row.incident_power * getproperty(row, field), used) / incident
+    summary = (;
+        discrete = weighted(:predicted_power),
+        continuum = weighted(:continuum_power),
+        other_stretch = weighted(:other_stretch_power),
+        largest_bin_error = maximum(row -> row.relative_error, used),
+    )
+    return (; rows, summary)
+end
+
 function slab_measurements(case, plan)
     reference = matched_vacuum(plan.reference_n, case, plan)
     bare = matched_vacuum(plan.n, case, plan)
@@ -240,7 +287,7 @@ function slab_measurements(case, plan)
             scattered_imag = imag(row.scattered),
         )
     end
-    return (; trace, budgets, spectral, summary)
+    return (; trace, budgets, spectral, summary, prediction = predictions(case, plan, spectral))
 end
 
 function corner_ranges(vacuum, reference, roi)
@@ -341,7 +388,7 @@ function corner_measurements(case, plan)
         late_peak = peak(:scattered_ratio, plan.late),
         late_peak_interaction = peak(:interaction_ratio, plan.late),
     )
-    return (; trace, budgets, spectral = nothing, summary)
+    return (; trace, budgets, spectral = nothing, summary, prediction = nothing)
 end
 
 csv_cell(::Missing) = ""
@@ -379,7 +426,22 @@ function check_measurement(case, result)
             error("Reference leakage masks the bare PEC signal for $(case.name)")
         stats.return_fluence_ratio + stats.late_fluence_ratio < stats.pec_return_fluence_ratio ||
             error("Layer did not reduce the bare PEC return for $(case.name)")
+        if case.method !== :conductive
+            result.prediction === nothing && error("Missing reflection oracle for $(case.name)")
+            check_prediction(case, stats.return_fluence_ratio, result.prediction.summary)
+        end
     end
+    return nothing
+end
+
+function check_prediction(case, measured, oracle)
+    error_ratio = abs(measured / oracle.discrete - 1)
+    control_ratio = abs(measured / oracle.other_stretch - 1)
+    println((; case = case.name, measured, oracle..., error_ratio, control_ratio))
+    error_ratio <= PREDICTION_TOLERANCE ||
+        error("Return differs from the discrete layer solution for $(case.name)")
+    control_ratio > PREDICTION_TOLERANCE ||
+        error("The return does not resolve the layer stretch for $(case.name)")
     return nothing
 end
 
@@ -405,8 +467,8 @@ function run_case(case, output)
             depth = case.depth,
             cells_per_layer = plan.depth,
             peak_rate = case.peak_rate,
-            kappa_peak = case.method === :cpml ? 2.0 : 1.0,
-            alpha_peak = case.method === :cpml ? 0.4 : 0.0,
+            kappa_peak = case.method === :cpml ? CPML_PEAKS[1] : 1.0,
+            alpha_peak = case.method === :cpml ? CPML_PEAKS[2] : 0.0,
             dx = plan.dx,
             dt = plan.dt,
             nx = first(plan.n),
@@ -446,6 +508,8 @@ function run_case(case, output)
     write_table(joinpath(path, "budget.csv"), result.budgets)
     write_table(joinpath(path, "summary.csv"), [result.summary])
     result.spectral === nothing || write_table(joinpath(path, "spectrum.csv"), result.spectral)
+    result.prediction === nothing ||
+        write_table(joinpath(path, "prediction.csv"), result.prediction.rows)
     check_measurement(case, result)
     return nothing
 end
@@ -461,14 +525,17 @@ function main(args)
     requested, output = args
     selected = if requested == "all"
         CASES
-    elseif requested in ("normal", "normal-base", "normal-variants")
+    elseif requested in ("normal", "normal-base", "normal-variants", "normal-checks")
         filter(CASES) do case
             case.geometry === :normal || return false
             requested == "normal" && return true
-            # The fine grid runs in its own job. Partition every other
-            # normal case by whether it varies the carrier or layer depth.
+            # The fine CPML grid runs in its own job. Partition every other
+            # normal case by whether it departs from the three baseline models.
             case.name == "normal-cpml-fine" && return false
-            base = case.wavelength == 1.0 && case.depth == 2.0
+            checks = case.name in NORMAL_CHECKS
+            checks == (requested == "normal-checks") || return false
+            checks && return true
+            base = case.name in ("normal-conductive", "normal-pml", "normal-cpml")
             return base == (requested == "normal-base")
         end
     elseif requested == "oblique"
