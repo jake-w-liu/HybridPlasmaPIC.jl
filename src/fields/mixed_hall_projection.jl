@@ -318,36 +318,42 @@ function _mixed_direct_constraint_report(
     )
 end
 
+# Exact largest |source - value| and |source| over the retained rows, then over all rows.
+function _mixed_equation_maxima(source::AbstractVector{T}, value_at, retained_at) where {T}
+    retained = full = (zero(T), zero(Rational{BigInt}))
+    magnitude = full_magnitude = zero(T)
+    for row in eachindex(source)
+        value, expected = value_at(row), source[row]
+        isfinite(value) || throw(ArgumentError("mixed scaled constraint image must be finite"))
+        full = _note_difference(full, expected, value)
+        full_magnitude = max(full_magnitude, abs(expected))
+        if retained_at(row)
+            retained = _note_difference(retained, expected, value)
+            magnitude = max(magnitude, abs(expected))
+        end
+    end
+    return retained[2], _exact_rational(magnitude), full[2], _exact_rational(full_magnitude)
+end
+
 # Compare the defects of the input with the observed image of the correction.
 # Only the independent rows determine acceptance.
 function _mixed_projection_residual(w, op, layout, controls)
-    residual = magnitude = zero(Rational{BigInt})
-    full_residual = full_magnitude = zero(Rational{BigInt})
     transverse = CartesianIndices(Base.tail(op.n))
-    for row in eachindex(w.full_rhs)
-        face = row > layout.cells
-        column = face ? mod1(row - layout.cells, layout.faces) : (row - 1) ÷ op.n[1] + 1
-        retained = _mixed_retain_constraint_row(
-            mod1(row, op.n[1]),
-            transverse[column],
-            layout.classes,
-            face,
-        )
-        value = _mixed_constraint_value(row, op, w, layout)
-        isfinite(value) || throw(ArgumentError("mixed scaled constraint image must be finite"))
-        b = _exact_rational(w.full_rhs[row])
-        defect = abs(b - _exact_rational(value))
-        full_residual = max(full_residual, defect)
-        full_magnitude = max(full_magnitude, abs(b))
-        if retained
-            residual = max(residual, defect)
-            magnitude = max(magnitude, abs(b))
-        end
-    end
-    return (
-        _mixed_equation_gate(residual, magnitude, controls),
-        _mixed_equation_gate(full_residual, full_magnitude, controls),
+    maxima = _mixed_equation_maxima(
+        w.full_rhs,
+        row -> _mixed_constraint_value(row, op, w, layout),
+        row -> _mixed_retained_row(row, op.n[1], layout, transverse),
     )
+    return (
+        _mixed_equation_gate(maxima[1], maxima[2], controls),
+        _mixed_equation_gate(maxima[3], maxima[4], controls),
+    )
+end
+
+@inline function _mixed_retained_row(row, nx, layout, transverse)
+    face = row > layout.cells
+    column = face ? mod1(row - layout.cells, layout.faces) : (row - 1) ÷ nx + 1
+    return _mixed_retain_constraint_row(mod1(row, nx), transverse[column], layout.classes, face)
 end
 
 function _mixed_equation_gate(residual, magnitude, controls)
@@ -360,27 +366,43 @@ function _mixed_work_gate(value, norm1, norm2, relative, absolute)
     return magnitude <= absolute || (magnitude - absolute)^2 <= relative^2 * norm1 * norm2
 end
 
+# Exact B ⋅ (candidate - input) and |candidate - input|² with half weight on both x faces.
 function _mixed_actual_difference(B, candidate, input, op)
-    dot, norm = zero(Rational{BigInt}), zero(Rational{BigInt})
+    dot, norm = (_ExactProductSum(), _ExactProductSum()), (_ExactProductSum(), _ExactProductSum())
     for c = 1:3, I in CartesianIndices(input[c])
-        q = I[1] == 1 || I[1] == op.n[1] ? BigInt(1) // BigInt(2) : one(Rational{BigInt})
-        difference = _exact_rational(candidate[c][I]) - _exact_rational(input[c][I])
-        dot += q * _exact_rational(B[c][I]) * difference
-        norm += q * difference^2
+        region = I[1] == 1 || I[1] == op.n[1] ? 1 : 2
+        new, old, field = candidate[c][I], input[c][I], B[c][I]
+        new == old && continue
+        _add_product!(dot[region], field, new)
+        _add_product!(dot[region], -field, old)
+        _add_product!(norm[region], new, new)
+        _add_product!(norm[region], old, old)
+        _add_product!(norm[region], -new, old)
+        _add_product!(norm[region], -new, old)
     end
-    return dot, norm
+    total(sums) = _exact_rational(sums[1]) / 2 + _exact_rational(sums[2])
+    return total(dot), total(norm)
 end
 
+# Exact largest |input - beta - candidate|. Error-free sums give each defect in three
+# parts. The rational is formed only if a native upper bound reaches the largest so far.
 function _mixed_subtraction_defect(input, candidate, beta)
-    defect = zero(Rational{BigInt})
+    native = _boris_accuracy_mode()
+    defect, reached = zero(Rational{BigInt}), 0.0
     for c = 1:3, i in eachindex(input[c])
-        defect = max(
-            defect,
-            abs(
-                _exact_rational(input[c][i]) - _exact_rational(beta[c][i]) -
-                _exact_rational(candidate[c][i]),
-            ),
-        )
+        old, removed, new = input[c][i], beta[c][i], candidate[c][i]
+        if native
+            sum, low = _eft_two_sum(Float64(old), -Float64(removed))
+            high, rest = _eft_two_sum(sum, -Float64(new))
+            iszero(high) && iszero(rest) && iszero(low) && continue
+            upper = abs(high + (rest + low)) + 0x1p-50 * (abs(high) + abs(rest) + abs(low))
+            upper < reached && continue
+        end
+        exact = abs(_exact_rational(old) - _exact_rational(removed) - _exact_rational(new))
+        if exact > defect
+            defect = exact
+            reached = prevfloat(_from_exact(Float64, defect))
+        end
     end
     return defect
 end

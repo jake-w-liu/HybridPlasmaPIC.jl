@@ -224,6 +224,40 @@ end
     @test all(c -> large[c] == ldexp.(out[c], 40), 1:3)
 end
 
+@testset "Mixed Hall projection sums and maxima in $T" for T in (Float32, Float64)
+    H, Q = HybridPlasmaPIC, Rational{BigInt}
+    rng = Xoshiro(83)
+    op = MixedShockOperators((5, 4), (T(1), T(2)))
+    vector(scale) = ntuple(_ -> scale .* randn(rng, T, op.n), 3)
+    half(I) = I[1] == 1 || I[1] == op.n[1] ? 1 // 2 : 1 // 1
+    nodes = [(c, I) for c = 1:3 for I in CartesianIndices(op.n)]
+    for small in (eps(T), T(0.1), T(8)), exact_subtraction in (false, true)
+        old, beta, field = vector(one(T)), vector(small), vector(T(3))
+        # Integers of this size subtract without rounding.
+        exact_subtraction && foreach(a -> a .= round.(8 .* a), (old..., beta...))
+        new = map((a, b) -> a .- b, old, beta)
+        @test H._mixed_qdot(field, old, op) ==
+              sum(half(I) * Q(field[c][I]) * Q(old[c][I]) for (c, I) in nodes)
+        change(c, I) = Q(new[c][I]) - Q(old[c][I])
+        dot, norm = H._mixed_actual_difference(field, new, old, op)
+        @test dot == sum(half(I) * Q(field[c][I]) * change(c, I) for (c, I) in nodes)
+        @test norm == sum(half(I) * change(c, I)^2 for (c, I) in nodes)
+        defect = H._mixed_subtraction_defect(old, new, beta)
+        @test defect == maximum(abs(change(c, I) + Q(beta[c][I])) for (c, I) in nodes)
+        @test iszero(defect) == exact_subtraction
+        source, image = vec(old[1]), vec(new[1])
+        maxima = H._mixed_equation_maxima(source, row -> image[row], isodd)
+        error(row) = abs(Q(source[row]) - Q(image[row]))
+        odd = 1:2:length(source)
+        @test maxima == (
+            maximum(error, odd),
+            maximum(row -> abs(Q(source[row])), odd),
+            maximum(error, eachindex(source)),
+            maximum(row -> abs(Q(source[row])), eachindex(source)),
+        )
+    end
+end
+
 @testset "Mixed Hall uniform upstream equilibrium" begin
     T = Float64
     for D in (2, 3)

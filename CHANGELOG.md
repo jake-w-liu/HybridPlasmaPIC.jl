@@ -783,6 +783,7 @@ records which capabilities have test and CI evidence, and the
   arithmetic and round each density once. A grid point uses integer sums if its rounding
   is uncertain, and a pencil deposit then repeats on every rank. RK combinations and the
   open Hall step controller also use rationals only where native bounds cannot decide.
+  Mixed Hall work ledgers and projection checks sum in fixed integer limbs.
   Stored results keep their bits.
 - CPU Boris kicks (with or without relativity), leapfrog priming and the hybrid
   endpoint predictor no longer send every particle to the slow checks when the

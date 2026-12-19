@@ -483,13 +483,14 @@ function mixed_hall_rhs!(
     return report
 end
 
+# Sum products over both x faces and over the interior. The faces have half weight.
 function _mixed_qdot(a, b, op)
-    value = zero(Rational{BigInt})
+    face, interior = _ExactProductSum(), _ExactProductSum()
     for c = 1:3, I in CartesianIndices(a[c])
-        weight = I[1] == 1 || I[1] == op.n[1] ? BigInt(1) // BigInt(2) : one(Rational{BigInt})
-        value += weight * _exact_rational(a[c][I]) * _exact_rational(b[c][I])
+        total = I[1] == 1 || I[1] == op.n[1] ? face : interior
+        _add_product!(total, a[c][I], b[c][I])
     end
-    return value
+    return _exact_rational(interior) + _exact_rational(face) / 2
 end
 
 function _mixed_magnetic_budget(B, E, J, rate, op::MixedShockOperators{D}) where {D}

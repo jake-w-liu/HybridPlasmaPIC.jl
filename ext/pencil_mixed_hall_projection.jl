@@ -242,34 +242,16 @@ function _mixed_pencil_projection_equations(op, w, controls)
         zero_sum,
         (a, b) -> map(max, a, b),
     ) do
-        exact = HybridPlasmaPIC._exact_rational
-        residual, magnitude, full_residual, full_magnitude = zero_sum
         cells = length(w.divergence)
         faces = cells ÷ op.n[1]
-        transverse = CartesianIndices(_mixed_pencil_ranges(op.physical))
         classes = HybridPlasmaPIC._mixed_constraint_layout(op.n).classes
-        for row in eachindex(w.full_rhs)
-            face = row > cells
-            column = face ? mod1(row - cells, faces) : (row - 1) ÷ op.n[1] + 1
-            value = _mixed_pencil_constraint_value(row, op, w, cells, faces)
-            isfinite(value) || throw(
-                ArgumentError("distributed mixed scaled full constraint image must be finite"),
-            )
-            source = exact(w.full_rhs[row])
-            defect = abs(source - exact(value))
-            full_residual = max(full_residual, defect)
-            full_magnitude = max(full_magnitude, abs(source))
-            if HybridPlasmaPIC._mixed_retain_constraint_row(
-                mod1(row, op.n[1]),
-                transverse[column],
-                classes,
-                face,
-            )
-                residual = max(residual, defect)
-                magnitude = max(magnitude, abs(source))
-            end
-        end
-        residual, magnitude, full_residual, full_magnitude
+        transverse = CartesianIndices(_mixed_pencil_ranges(op.physical))
+        owned = (; cells, faces, classes)
+        HybridPlasmaPIC._mixed_equation_maxima(
+            w.full_rhs,
+            row -> _mixed_pencil_constraint_value(row, op, w, cells, faces),
+            row -> HybridPlasmaPIC._mixed_retained_row(row, op.n[1], owned, transverse),
+        )
     end
     return (
         HybridPlasmaPIC._mixed_equation_gate(maxima[1], maxima[2], controls),

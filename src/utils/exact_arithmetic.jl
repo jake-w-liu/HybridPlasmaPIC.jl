@@ -247,18 +247,21 @@ end
 
 _from_exact(::Type{T}, value::Rational{BigInt}) where {T<:AbstractFloat} = T(value)
 
-# The exact largest |a[i] - b[i]|. Rounding is monotone, so only entries whose
-# rounded difference reaches the largest one so far can hold the maximum.
+# Follow the exact largest |a - b| as (rounded, exact). Rounding is monotone, so only
+# pairs whose rounded difference reaches the largest one so far can hold the maximum.
+@inline function _note_difference(largest::Tuple{T,Rational{BigInt}}, a::T, b::T) where {T}
+    low, high = minmax(a, b)
+    difference = high - low
+    (low == high || difference < largest[1]) && return largest
+    return difference, max(largest[2], _exact_rational(high) - _exact_rational(low))
+end
+
 function _exact_max_difference(a::AbstractArray{T}, b::AbstractArray{T}) where {T<:AbstractFloat}
-    largest, exact = zero(T), zero(Rational{BigInt})
+    largest = (zero(T), zero(Rational{BigInt}))
     for i in eachindex(a, b)
-        low, high = minmax(a[i], b[i])
-        difference = high - low
-        (low == high || difference < largest) && continue
-        exact = max(exact, _exact_rational(high) - _exact_rational(low))
-        largest = difference
+        largest = _note_difference(largest, a[i], b[i])
     end
-    return exact
+    return largest[2]
 end
 
 function _from_exact(::Type{BigFloat}, value::Rational{BigInt})
