@@ -39,8 +39,7 @@ end
     for T in (Float32, Float64)
         g = YeeGrid((12, 5), (T(1.7), T(0.9)); boundaries = (:pec, :periodic))
         ka, kb = map(dx -> H._yp_double_word(Q(T(0.013)) / Q(dx)), g.dx)
-        vacuum_value(old, ka, a, kb, b) =
-            H._yp_linear_value(T, old, ((ka, a), (kb, (b[2], b[1]))))
+        vacuum_value(old, ka, a, kb, b) = H._yp_linear_value(T, old, ((ka, a), (kb, (b[2], b[1]))))
         exact(old, a, b) =
             Q(old) +
             Q(T(0.013)) * ((Q(a[1]) - Q(a[2])) / Q(g.dx[1]) - (Q(b[1]) - Q(b[2])) / Q(g.dx[2]))

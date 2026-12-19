@@ -619,7 +619,9 @@ Restore requires compatible represented mass solves. The
 harmonic, Hall circulation, differential rotation, pressure-driven curl,
 energy order, rollback and restart. Further cases compare resistive decay
 and the Hall drift of a toroidal field with continuous solutions on two
-meshes, and restart an imported mesh. No hosted run has covered these yet.
+meshes, and restart an imported mesh. All
+[passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50466169989)
+on Julia 1.13.5.
 
 Local toroidal flux converges slowly under Hall drift. For
 `R*Bphi = 1 + (1-r^2)^3/2` an independent Float64 port gave these errors

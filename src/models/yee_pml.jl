@@ -565,11 +565,11 @@ function _yp_stage_entries(model::YeePML{D}, beta, delta, vacuum) where {D}
         dx = _exact_rational(model.inner.g.dx[d])
         outside = _yp_entry(beta, delta, dx, z, o, z)
         ntuple(Val(2)) do slot
-            rate, kappa, alpha =
-                model._axis_rate[d][slot], model._axis_kappa[d][slot], model._axis_alpha[d][slot]
+            rate, kappa, alpha = model._axis_rate[d][slot],
+            model._axis_kappa[d][slot],
+            model._axis_alpha[d][slot]
             map(eachindex(rate)) do i
-                vacuum[d][slot][i] ? outside :
-                _yp_entry(beta, delta, dx, rate[i], kappa[i], alpha[i])
+                vacuum[d][slot][i] ? outside : _yp_entry(beta, delta, dx, rate[i], kappa[i], alpha[i])
             end
         end
     end
@@ -635,8 +635,7 @@ _yp_exact_terms(k1, (a, b), k2, psi) =
 
 _yp_next_memory(::Type{T}, ::Nothing, entry, pair, psi) where {T} = zero(T)
 function _yp_next_memory(::Type{T}, ::Array, entry, pair, psi) where {T}
-    next =
-        _yp_linear_value(T, zero(T), ((entry.words[3], pair), (entry.words[4], (psi, zero(T)))))
+    next = _yp_linear_value(T, zero(T), ((entry.words[3], pair), (entry.words[4], (psi, zero(T)))))
     next === nothing || return next
     exact = _from_exact(T, _yp_exact_terms(entry.exact[3], pair, entry.exact[4], psi))::T
     isfinite(exact) || throw(ArgumentError("PML stage produces a nonfinite memory"))
@@ -697,9 +696,7 @@ function _yp_stage!(
             pair_a = _yp_vacuum_pair(source[jb], I, ja, g, !electric)
             pair_b = _yp_vacuum_pair(source[ja], I, jb, g, !electric)
             negated_b = (pair_b[2], pair_b[1])
-            if certified &&
-               (ja > D || vacuum[ja][sa][I[ja]]) &&
-               (jb > D || vacuum[jb][sb][I[jb]])
+            if certified && (ja > D || vacuum[ja][sa][I[ja]]) && (jb > D || vacuum[jb][sb][I[jb]])
                 rounded =
                     _yp_linear_value(T, original, ((words[ja], pair_a), (words[jb], negated_b)))
                 if rounded !== nothing
