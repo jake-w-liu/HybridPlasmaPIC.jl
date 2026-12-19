@@ -152,7 +152,7 @@ jobs:
           if-no-files-found: warn
 
   pencil-models:
-    name: Physical-pencil models (${{ matrix.ranks }}-rank)
+    name: Physical-pencil ${{ matrix.mode }} (${{ matrix.ranks }}-rank)
     if: ${{ inputs.suite == 'pencil-models' || inputs.suite == 'pencil-models-extended' }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -160,9 +160,12 @@ jobs:
       fail-fast: false
       matrix:
         ranks: [2, 4, 8]
+        mode: >-
+          ${{ fromJSON(inputs.suite == 'pencil-models' && '["models"]' ||
+          '["models-extended-collisional","models-extended-other"]') }}
     env:
       MPI_RANKS: ${{ matrix.ranks }}
-      MODELS: ${{ inputs.suite == 'pencil-models' && 'models' || 'models-extended' }}
+      MODELS: ${{ matrix.mode }}
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3

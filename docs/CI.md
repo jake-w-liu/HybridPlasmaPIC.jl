@@ -124,6 +124,8 @@ uses the same two-rank core and evolving-pressure launchers as the full
 matrix. Four- and eight-rank acceptance remains in the full workflow.
 `pencil-models` runs the physical-pencil model lifecycles, including live
 transfers between process grids, at two, four and eight ranks.
+`pencil-models-extended` runs the extended file at the same rank counts, with
+its collisional files and the others in separate jobs.
 The [two-rank migration comparison](../benchmark/migration_allocations.jl)
 checks the complete records and allocation costs against `89657ff2`.
 Its measurements are in `mpi-migration-allocations.log`.
