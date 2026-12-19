@@ -448,3 +448,11 @@ Source: [`src/raycon/annulus_heating.jl`](../src/raycon/annulus_heating.jl),
 [`src/models/toroidal_annulus_joint_ion_rf.jl`](../src/models/toroidal_annulus_joint_ion_rf.jl),
 [`src/electrons/annulus_rf_heating.jl`](../src/electrons/annulus_rf_heating.jl).
 Tests: [`test/test_raycon_annulus_power_envelope.jl`](../test/test_raycon_annulus_power_envelope.jl).
+Its feedback checks use one flux surface and one launch in a deuterium plasma. They
+compare the surface weights with a separate quadrature, samples equal to the
+prescribed profiles with the prescribed sources, and the absorbed fractions with a
+Python port of the tube equations to 1e-5, at the prescribed temperature and with it
+doubled. Splitting the deuterium into two identical species must keep the absorbed
+power, for one receiver and for two. Electron, single-ion and joint models also
+deplete a finite launch and restart
+([passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50457063199)).
