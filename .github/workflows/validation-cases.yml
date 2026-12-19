@@ -1,0 +1,74 @@
+name: Physics validation cases
+on:
+  workflow_dispatch:
+    inputs:
+      group:
+        type: choice
+        default: wave
+        options: [wave, kinetic-damping, external]
+permissions:
+  contents: read
+jobs:
+  validation:
+    name: ${{ matrix.case }}
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.group == 'kinetic-damping' && 350 || 180 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        case: >-
+          ${{ fromJSON(
+            inputs.group == 'wave' && '["38_production_thermal_weibel","39_production_mobile_whistler","36_production_oblique_kinetic_empic"]' ||
+            inputs.group == 'kinetic-damping' && '["37_production_electrostatic_kinetic_damping"]' ||
+            '["27_nhds_dispersion_comparison","39_production_mobile_whistler","28_hybridvpic_perp_shock"]') }}
+    env:
+      JULIA_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+      - uses: julia-actions/cache@v3
+        with:
+          save-always: 'false'
+          delete-old-caches: 'false'
+      - name: Install the external-code toolchain
+        if: ${{ inputs.group == 'external' }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gfortran make cmake openmpi-bin libopenmpi-dev
+          gfortran --version; cmake --version; mpicxx --version; mpirun --version
+      - name: Instantiate and load every case
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p validation-output
+          julia --project=validation -e 'using Pkg; Pkg.instantiate(); Pkg.status()' 2>&1 | tee validation-output/setup.log
+          julia --project=validation validation/run_validation.jl --list 2>&1 | tee validation-output/list.log
+      - name: Run the case
+        shell: bash
+        env:
+          CASE: ${{ matrix.case }}
+          GROUP: ${{ inputs.group }}
+        run: |
+          set -euo pipefail
+          script=run.jl
+          if [[ "$GROUP" == external && "$CASE" == 39_* ]]; then script=nhds.jl; fi
+          julia --project=validation "validation/$CASE/$script" \
+            --artifact-dir "$PWD/validation-output/$CASE" 2>&1 | tee validation-output/run.log
+      - name: Retain histories, receipts and build logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ inputs.group }}-${{ matrix.case }}-${{ github.sha }}
+          path: |
+            validation-output/
+            validation/Manifest*.toml
+            validation/*/reference_cache/current.toml
+            validation/*/reference_cache/attempt-*/*.toml
+            validation/*/reference_cache/attempt-*/build.log
+            validation/*/reference_cache/attempt-*/run/*.dat
+            validation/*/reference_cache/attempt-*/run/*.txt
+          if-no-files-found: error

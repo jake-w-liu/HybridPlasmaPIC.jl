@@ -213,5 +213,9 @@ Tests: `test/test_field_aligned_conduction.jl` (policy 3) and
 `test/test_flux_limited_conduction.jl` (policies 4 and 5). No file in `test/`
 exercises `FieldAlignedSpitzerConductingElectrons` yet.
 
+`julia --project=. benchmark/aligned_heat_reference.jl` compares the entropy
+production of the constant and Spitzer field-aligned closures with exact
+integrals on a periodic line. It has not run yet.
+
 These limited spectral closures do not support spatially varying reference
 coefficients, physical boundaries, MPI or GPU execution.

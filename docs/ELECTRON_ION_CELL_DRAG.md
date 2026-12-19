@@ -131,6 +131,14 @@ velocity rounding. The electron reservoir records `thermal_rounding`.
 A rejected step leaves every public
 velocity, thermal value and ledger unchanged.
 
+## Reference campaign
+
+`julia --project=. benchmark/cell_drag_reference.jl` compares the spatial
+source with the continuous pair law. One species must match the exact
+exponential map. Two species with unequal cells must approach an independent
+solution at second order in velocity, heat and entropy. It also checks cold
+ion heat and rollback with a single marker. This campaign has not run yet.
+
 ## Restart and scope
 
 `save_checkpoint(path, source, species)`, `load_checkpoint!`,

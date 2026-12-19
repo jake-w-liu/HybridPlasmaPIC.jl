@@ -113,6 +113,8 @@ each run individually.
 near both ends of the exponent range in fresh processes. It compares them
 with an exactly scaled ordinary run, checks restart and saves time,
 allocation and process peaks in `empic-coupled-range.log`.
+`electron-transport` compares drag, inertia, tensor work and limited heat with
+five independent references and saves one log for each.
 `planar-ngp` checks the controller and [signed jumps, calendars and replay](EMPIC_COUPLED_ERROR_CONTROL.md#planar-jump-and-calendar-campaign)
 in both precisions. The artifact includes `planar-ngp-calendar.log`.
 `checkpoint-migrations` exercises serial raw and archive readers for
@@ -207,3 +209,11 @@ are not acceptance gates.
 Current status: [package status](OPENCODE_PACKAGE_STATUS.md) ·
 [exact-revision audit](DEEP_DEBUG_TRACKER.md#current-progress) ·
 [qualification and publication steps](CLAUDE_HANDOFF.md#qualification-and-publication).
+
+## Physics validation cases
+
+The manual `validation-cases.yml` workflow loads every case under
+`validation/`, then runs one group with a job per case. `wave` runs cases 38,
+39 and 36. `kinetic-damping` runs case 37. `external` builds the pinned NHDS
+and Hybrid-VPIC sources for cases 27, 39 and 28. Each job saves its
+histories, receipts and build logs.

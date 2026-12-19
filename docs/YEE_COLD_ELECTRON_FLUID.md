@@ -71,6 +71,12 @@ times the donor velocity. The strict bound `abs(A[i]) < dx*n[i]` keeps density
 positive. The longitudinal impulse is `I[x,i] = q*M[i]`; transverse current is
 the trapezoidal average of the half-kicked and transported momenta.
 
+This flux is first order where the velocity keeps its sign. At a node where it
+changes sign, `n` rises at twice the exact rate under convergence and not at
+all under divergence. The local density error there does not shrink with `dx`,
+while the mean error is first order. The Rusanov fluxes of the warm closures
+do not use this donor rule.
+
 The first accepted step fixes `h`. The coupled guard
 
 ```text
@@ -379,6 +385,17 @@ schemas 4–17 each have separate fixed-ion and mobile-ion policy tags.
 
 When several ten-moment options are active, the highest applicable schema is
 used (14 over 13 over 12, and so on down to 6).
+
+## Reference campaign
+
+`julia --project=. benchmark/yee_electron_fluid_reference.jl` compares each
+closure with references derived from the moment equations: magnetized waves,
+compression work on a simple wave, uniform tensor rotation and relaxation,
+and a nonlinear cold oscillation. Transverse cold waves and the tensor source
+must be second order. Rusanov and donor transport must be first order.
+`benchmark/aligned_heat_reference.jl` covers field-aligned scalar heat with
+and without saturation. Neither campaign has run yet. Mobile ions, the tensor
+heat cap and field-aligned tensor heat are outside both.
 
 ## Tests and status
 

@@ -752,6 +752,15 @@ the largest errors were `4.68e-8`, `2.34e-8` and `4.43e-8`, respectively.
 Both layouts reproduced the kick and drift exactly and passed the cold
 pole, energy, rollback and restore checks.
 
+## Limited steady heat reference
+
+Run `julia --project=. benchmark/open_heat_reference.jl` for saturated
+conduction between two walls. The opening temperature solves the steady
+limited-flux equation, so every face must carry the wall heat. Face fluxes are
+rebuilt from the bath receipt and nodal energy changes. The centered aligned
+law with prescribed wall flux must be second order. The planar hot-donor law
+with finite Robin baths must be first order. This campaign has not run yet.
+
 ## Tests and scope
 
 `test/test_open_hall_limited_heat.jl` checks the saturated field-aligned

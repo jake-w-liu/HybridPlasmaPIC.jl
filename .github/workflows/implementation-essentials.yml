@@ -32,6 +32,7 @@ on:
           - yee-electromagnetic-pic
           - rk4-affine
           - electron-conduction
+          - electron-transport
           - field-aligned-conduction
           - flux-limited-conduction
           - slab-gyrokinetic
@@ -115,7 +116,7 @@ jobs:
     name: ${{ inputs.suite }} / Julia ${{ matrix.julia-version }} / ${{ matrix.part }}
     if: ${{ inputs.suite != 'format-candidate' }}
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ (inputs.suite == 'energy-resources' || inputs.suite == 'yee-layers') && 120 || (inputs.suite == 'collision-resources' || inputs.suite == 'collision-peaks' || inputs.suite == 'coupled-range') && 60 || 30 }}
+    timeout-minutes: ${{ (inputs.suite == 'energy-resources' || inputs.suite == 'yee-layers') && 120 || (inputs.suite == 'collision-resources' || inputs.suite == 'collision-peaks' || inputs.suite == 'coupled-range' || inputs.suite == 'electron-transport') && 60 || 30 }}
     strategy:
       fail-fast: false
       matrix:
@@ -211,6 +212,7 @@ jobs:
               "particle-accuracy" => ("test_boris_accuracy.jl", "test_relativistic_species_factors.jl", "test_relativistic_output_closure.jl"),
               "electromagnetic-continuity" => ("test_empic_integer_fft.jl", "test_empic_relativistic_species.jl"),
               "electromagnetic-mixed-modes" => ("test_empic_integer_fft.jl",),
+              "electron-transport" => ("test_electron_ion_drift_exchange.jl", "test_quasineutral_friction.jl", "test_yee_fluid_saturated_conduction.jl", "test_open_hall_limited_heat.jl"),
               "electron-conduction" => ("test_electron_conduction.jl", "test_evolving_pressure.jl", "test_transport_electrons.jl", "test_transport_electrons_io.jl", "test_transport_hyperresistivity.jl", "test_scalar_pressure_range.jl"),
               "field-aligned-conduction" => ("test_field_aligned_conduction.jl", "test_electron_conduction.jl", "test_transport_electrons_io.jl", "test_scalar_pressure_range.jl", "test_implicit_hybrid_pressure.jl"),
               "flux-limited-conduction" => ("test_flux_limited_conduction.jl", "test_field_aligned_conduction.jl", "test_electron_conduction.jl", "test_transport_electrons_io.jl", "test_scalar_pressure_range.jl", "test_implicit_hybrid_pressure.jl"),
@@ -355,6 +357,27 @@ jobs:
         run: |
           julia --startup-file=no --threads=1 --project=. benchmark/open_donor_reference.jl \
             2>&1 | tee open-donor-reference.log
+      - name: Compare electron transport with independent references
+        if: ${{ inputs.suite == 'electron-transport' }}
+        shell: bash
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+        run: |
+          # Accuracy checks only, so the five references can share the runner.
+          names=(cell_drag quasineutral_inertial yee_electron_fluid aligned_heat open_heat)
+          pids=()
+          for name in "${names[@]}"; do
+            julia --startup-file=no --threads=1 --project=. "benchmark/${name}_reference.jl" \
+              > "electron-transport-${name}.log" 2>&1 &
+            pids+=("$!")
+          done
+          status=0
+          for i in "${!names[@]}"; do
+            if wait "${pids[$i]}"; then result=passed; else result=failed; status=1; fi
+            echo "=== ${names[$i]} $result"
+            tail -n 40 "electron-transport-${names[$i]}.log"
+          done
+          exit "$status"
       - name: Resolve a nonlinear slab gyrokinetic wave and replay its midpoint
         if: ${{ inputs.suite == 'slab-gyrokinetic' }}
         shell: bash
@@ -527,6 +550,7 @@ jobs:
             adaptive-dielectric-mode.log
             open-hall-induction.log
             open-donor-reference.log
+            electron-transport-*.log
             annulus-geometry.log
             toroidal-bounce.log
             sheared-hall-wave.log

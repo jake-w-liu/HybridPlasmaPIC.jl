@@ -69,7 +69,7 @@ Focused tests for each family. Full CI groups and focused suites are registered 
 
 | Families | Focused tests (`test/`) |
 |---|---|
-| F01, F25 | `benchmark/limited_heat_reference.jl`, `test_hybrid.jl`, `test_multispecies_hybrid.jl`, `test_evolving_pressure*.jl`, `test_transport*.jl`, `test_cgl*.jl`, `test_hall_mhd.jl`, `test_camcl.jl` |
+| F01, F25 | `benchmark/limited_heat_reference.jl`, `benchmark/aligned_heat_reference.jl`, `test_hybrid.jl`, `test_multispecies_hybrid.jl`, `test_evolving_pressure*.jl`, `test_transport*.jl`, `test_cgl*.jl`, `test_hall_mhd.jl`, `test_camcl.jl` |
 | F02, F03 | `test_collisional_hybrid.jl`, `test_collisional_hybrid_two_sided.jl`, `test_collisional_checkpoint.jl`, `test_collisional_physics.jl`, `test_collisional_wrappers.jl`, `test_collisional_cgl.jl`, `test_electron_ion_thermal_exchange.jl`, `test_electron_ion_overlap.jl`, `test_electron_ion_drift_exchange.jl`, `test_yee_fluid_saturated_conduction.jl` |
 | F04–F08 | `test_yee_longitudinal_pic.jl`, `test_yee_electromagnetic_pic.jl`, `test_yee_em_tangential_restitution.jl`, `test_yee_impact_longitudinal_pic.jl`, `test_yee_absorbing_longitudinal_pic.jl`, `test_yee_pml.jl`, `test_yee_cpml.jl`, `test_bounded_maxwell.jl`, `test_sourced_yee*.jl`, `test_yee_particle_charge.jl` |
 | F09–F11 | [Smooth and jump campaigns](EMPIC_COUPLED_ERROR_CONTROL.md), `test_espic.jl`, `test_electrostatic_species*.jl`, `test_empic*.jl`, `test_collisional_empic_fixed_sources.jl` |
@@ -78,7 +78,7 @@ Focused tests for each family. Full CI groups and focused suites are registered 
 | F17–F18 | [Toroidal bounce and transit](TOROIDAL_GUIDING_CENTRE.md#independent-mirror-and-transit-reference), `test_slab_gyrokinetic.jl`, `test_slab_gyrokinetic_oracles.jl`, `test_slab_gyrokinetic_mirror_thermal_pairs.jl`, [nonlinear wave and independent refinements](SLAB_GYROKINETIC.md#nonlinear-slab-wave) |
 | F19–F21 | [Charged dielectric interface](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#charged-dielectric-interface), `test_static_composite_electrostatic.jl`, `test_dynamic_composite_electrostatic.jl`, `test_adaptive_composite_electrostatic.jl`, `test_periodic_adaptive_composite_electrostatic.jl`, `test_harmonic_adaptive_composite_electrostatic.jl` |
 | F22 | `test_adaptive_yee_open_empic.jl` (launches and thermal inflow); `test_adaptive_yee_walls.jl` (wall laws and regridding); `test_adaptive_yee_open_migration.jl`; `test_adaptive_yee_heat_subcycling.jl`; `test_sourced_yee*.jl` and `test_yee_particle_charge.jl` cover neighboring field and coupling primitives |
-| F23 | `benchmark/open_donor_reference.jl`, [Manufactured induction](OPEN_HALL_HYBRID.md#manufactured-hall-induction), `test_open_hall_hybrid.jl`, `test_open_hall_limited_heat.jl` |
+| F23 | `benchmark/open_donor_reference.jl`, `benchmark/open_heat_reference.jl`, [Manufactured induction](OPEN_HALL_HYBRID.md#manufactured-hall-induction), `test_open_hall_hybrid.jl`, `test_open_hall_limited_heat.jl` |
 | F24 | `test_shock*.jl` (includes `test_shock_cn.jl` and `test_shock_cn_fourier_cache.jl`) |
 | F26 | `test_antenna_hybrid.jl`, `test_ray_tracing.jl`, `test_raycon.jl`, `test_forcing.jl`, `test_radiation_*.jl` |
 | F27 | `test_ionizing_electrostatic.jl`, `test_ionizing_maxwellian_bath.jl`, `test_ionization_*.jl`, `test_particle_growth.jl`, `test_inject.jl` |

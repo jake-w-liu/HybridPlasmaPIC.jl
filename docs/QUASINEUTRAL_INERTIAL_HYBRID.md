@@ -98,7 +98,9 @@ stage leaves the old state and clock intact. The energy ledger also reports
 actual stored endpoint changes, which include time discretization and
 rounding. Choose a timestep by resolving the physical modes and checking
 convergence. Changes in which cell a marker occupies limit smoothness
-at CIC knots.
+at CIC knots. When many markers cross a knot in the same step, as a cold
+lattice does, the RK4 stages miss part of the flux and internal energy drifts
+from its density. Resolve the crossing in time or use TSC or PCS.
 
 ## Collisional friction
 
@@ -221,6 +223,15 @@ including any Joule heating. The signed `last_internal_rounding` is the
 final stored internal-energy change minus both ideal work terms. It
 measures storage of the complete internal-energy update from the rounded
 RK stages, where all terms are added before one rounding at each node.
+
+## Reference campaign
+
+`julia --project=. benchmark/quasineutral_inertial_reference.jl` checks
+uniform drift with tensor friction against a matrix exponential, entropy
+production of aligned heat against exact integrals, and warm two-ion waves
+against the linear symbol of each shape and the continuum. A moving frame
+checks advection with TSC and PCS. `benchmark/aligned_heat_reference.jl`
+checks the saturated face flux. Neither campaign has run yet.
 
 ## Restart and qualification
 
