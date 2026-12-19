@@ -737,8 +737,9 @@ a shifted, elongated and triangular section, with exact replay from a checkpoint
 loader test compares imported flux, density and pressure on such a section with the
 documented height `Z0 + r*(b + kappa*sin(theta))`. `Float32` coupled walls are untested. Finite pressure baths on both faces must follow the RK4
 stability polynomial above, with and without source halves, close the combined energy
-account, replay from both formats and roll back when drained. The shaped walls, the imported heights and the
-baths have no hosted result yet. Status is tracked in
+account, replay from both formats and roll back when drained. The baths
+[passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50473505139) at `1ce95202`. The shaped walls and
+the imported heights have no hosted result yet. Status is tracked in
 [package status](OPENCODE_PACKAGE_STATUS.md).
 
 The [manufactured campaign](#manufactured-annulus-geometry-and-face-work)

@@ -359,6 +359,52 @@ Base.@nospecializeinfer function _chy_mixed_intervals(@nospecialize(physics))
     return nothing
 end
 
+# A velocity kick transverse to the relative velocity of a pair has a uniformly random
+# direction, so kicks from separate streams are uncorrelated. The score is the sum of their
+# products over its standard deviation. A shared stream gives a large positive score.
+Base.@nospecializeinfer function _chy_stage_streams(grid, @nospecialize(physics))
+    comm = MPI.COMM_WORLD
+    ext = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICPencilFFTSExt)
+    stages = ext._PENCIL_CHY_STAGES
+    @testset "Stage kicks are uncorrelated, $collision_stream" for collision_stream in (
+        :sha256_cell_channel_counter_v1,
+        :philox4x32_10_cell_channel_counter_v1,
+    )
+        species = _chy_species(comm)
+        options = (; split = :coulomb_field_coulomb, collision_stream)
+        model = _chy_model(grid, physics, species, 2.0; options...)
+        init!(model, species)
+        resting = only(species)
+        rows = Dict(id => p for (p, id) in enumerate(resting.id))
+        velocity(ps, p) = ntuple(d -> ps.v[d][p], 3)
+        function kicks(step, family)
+            scattered = deepcopy(species)
+            ext._pencil_collision_apply!(model, scattered, 1 / 64, step, family, true)
+            return map(filter(isodd, resting.id)) do id
+                p, q = rows[id], rows[id+1]
+                axis = velocity(resting, p) .- velocity(resting, q)
+                kick = velocity(only(scattered), p) .- velocity(resting, p)
+                return kick .- (sum(kick .* axis) / sum(abs2, axis)) .* axis
+            end
+        end
+        function score(first_kicks, second_kicks)
+            totals = zeros(2)
+            for (a, b) in zip(first_kicks, second_kicks), (x, y) in zip(a, b)
+                totals[1] += sum(x .* y)
+                totals[2] += sum(abs2, x) * sum(abs2, y) / 2
+            end
+            products, variance = MPI.Allreduce(totals, +, comm)
+            return products / sqrt(variance)
+        end
+        opening = [kicks(step, stages.opening) for step = 1:32]
+        closing = [kicks(step, stages.closing) for step = 1:32]
+        @test abs(score(opening, closing)) < 5
+        @test abs(score(closing, opening[2:end])) < 5
+        @test score(opening, opening) > 10
+    end
+    return nothing
+end
+
 @testset "Actual-pencil collisional hybrid closure composition" begin
     comm = MPI.COMM_WORLD
     ext = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICPencilFFTSExt)
@@ -369,6 +415,7 @@ end
     @test record.schema == 10 && record.base_schema == 1
     composed = (:collision_schema, :composed_model, :composed_schema, :composed_integrator_policy)
     @test !any(key -> haskey(record, key), composed)
+    _chy_stage_streams(grid, isothermal)
 
     # The collisional wrapper never dispatches on the closure, but the base
     # pencil hybrid does: the evolving closure carries the two-entry pressure

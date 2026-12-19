@@ -158,5 +158,7 @@ different cap, and continuation from a checkpoint: bitwise on the same process
 grid, to rounding on a transposed one. The two-sided split also checks energy
 conservation at the integer time and the exact sum of the accepted work.
 
-The scheduled supply has no hosted result yet. Weak convergence order and statistical
-separation of the two stage streams remain untested for this model.
+Kicks transverse to the relative velocity must be uncorrelated between the opening and
+closing streams of a step, and between a closing and the next opening, within five
+standard deviations over 2,048 pairs. The scheduled supply and the stream check have no
+hosted result yet. Weak convergence order remains untested for this model.

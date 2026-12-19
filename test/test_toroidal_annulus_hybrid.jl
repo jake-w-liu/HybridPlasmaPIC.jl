@@ -6,11 +6,7 @@ using HybridPlasmaPIC
 const H = HybridPlasmaPIC
 const Q = Rational{BigInt}
 
-function fixture(
-    ::Type{T};
-    pressure_reservoir = (T(1 / 4), T(1 / 32)),
-    options...,
-) where {T}
+function fixture(::Type{T}; pressure_reservoir = (T(1 / 4), T(1 / 32)), options...) where {T}
     mesh = ToroidalAnnulusGrid((3, 3, 3); R0 = 2, r_inner = 1 / 4, r_outer = 1 / 2, T = T)
     count = (mesh.n[1] - 1) * mesh.n[2] * mesh.n[3]
     species = [
@@ -308,7 +304,10 @@ end
 @testset "Finite pressure baths relax and replay, $halves source stages per step" for (
     options,
     halves,
-) in (((;), 1), ((; particle_boundary = :specular), 2))
+) in (
+    ((;), 1),
+    ((; particle_boundary = :specular), 2),
+)
     h = 2.0^-34
     st, species, opening, equilibrium = bath_fixture(h, 1.0; options...)
     z = 1 / halves
