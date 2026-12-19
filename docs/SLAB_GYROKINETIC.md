@@ -988,23 +988,29 @@ Tests:
   kinetic-electron field symbols with their energies, and raw/archive
   continuation for schemas 3, 4, 6, 7, 20, 21 and 26. No hosted run has covered
   this file yet.
+- `test/test_slab_gyrokinetic_pairs.jl`: constant-guide and default mirror pair
+  laws for equal, weighted and interspecies pairs, with momentum and energy per
+  pair, first and second moments of the sampled law, the relaxation probability
+  and raw/archive continuation for schemas 9–14.
+- `test/test_slab_gyrokinetic_em.jl`: one electromagnetic step and its energies
+  against a dense reference with either gyroaverage, the discrete inertial
+  Alfvén wave period, zero-Larmor exchange against a collisionless twin,
+  equal-row swaps, reflections and representation rejections, coupled exchange
+  roots for one population, two populations and two channels in both precisions,
+  the binned relative entropy, and raw/archive continuation for schemas 8,
+  15–18, 23–25, 28 and 29. No hosted run has covered these two files yet.
 - `test/test_slab_gyrokinetic_mirror_thermal_pairs.jl`: mirror magnitude and
   torsion, the `B*par` Jacobian law, per-pair invariants, schema 19 continuation
   and admission.
 
-The electromagnetic slab and the other pair laws have no focused physics tests
-yet (the thermal-pair test only checks that the default mirror law selects
-schema 10 or 14). The transversely sheared guide still needs finite-ring gather
+The transversely sheared guide still needs finite-ring gather
 checks near both seams, coupled field/particle work checks and admission checks.
 The weight
 bath needs independent Maxwellian quadrature, quantum conservation and
 positivity, field and particle work, split refinement, and schema 27
-replay and rollback checks. The coupled ring law still needs a direct unequal-row root reference, acceptance-rate and
-work-bound measurements in both precisions, and schema 23–25 raw/archive
-continuation with accepted and rejected draws. A separate interspecies
-reference should exercise unequal charges, masses and weights. The channel
-table needs a combined-field reference with accepted, rejected, and
-unsampled channels in the same sweep.
+replay and rollback checks. The coupled ring law still needs
+acceptance rates measured over realistic loadings. Its channel table still needs
+a same-population scope in the same sweep as the cross channels.
 Open physics work includes kinetic dispersion and finite-Larmor Alfvén
 references, refinement of evolving transport observables,
 independent-code comparison (e.g. GX), nonlinear polarization, toroidal

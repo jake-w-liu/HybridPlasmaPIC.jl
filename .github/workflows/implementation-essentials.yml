@@ -254,7 +254,7 @@ jobs:
           julia --project=. -e '
             using Test
             suites = Dict(
-              "slab-gyrokinetic" => ("test_slab_gyrokinetic.jl", "test_slab_gyrokinetic_oracles.jl", "test_slab_gyrokinetic_guides.jl", "test_slab_gyrokinetic_mirror_thermal_pairs.jl"),
+              "slab-gyrokinetic" => ("test_slab_gyrokinetic.jl", "test_slab_gyrokinetic_oracles.jl", "test_slab_gyrokinetic_guides.jl", "test_slab_gyrokinetic_pairs.jl", "test_slab_gyrokinetic_em.jl", "test_slab_gyrokinetic_mirror_thermal_pairs.jl"),
               "sheared-hybrid" => ("test_sheared_hybrid.jl",),
               "toroidal-annulus" => ("test_toroidal_annulus_hybrid.jl", "test_toroidal_annulus_walls.jl", "test_toroidal_annulus_inputs.jl", "test_fusion.jl"),
               "toroidal-solid" => ("test_toroidal_solid_models.jl",),
