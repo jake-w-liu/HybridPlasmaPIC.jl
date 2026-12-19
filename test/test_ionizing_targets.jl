@@ -1,0 +1,245 @@
+module TestIonizingTargets
+using HybridPlasmaPIC, Random, Test
+const H = HybridPlasmaPIC
+const Q = Rational{BigInt}
+# An optical depth above 2^10 makes each eligible marker ionize.
+const CERTAIN = 2.0^20
+
+# Electrons and ions share positions, velocities and weights, so the field is zero
+# until a primary cools.
+function build(n; speed = 1.0, cells = 8, seed = 702, positions = (2 .* (1:n) .- 1) ./ 2n, kw...)
+    electrons = ParticleSet{1,Float64}(n; q = -1, m = 1)
+    ions = ParticleSet{1,Float64}(n; q = 1, m = 4)
+    for ps in (electrons, ions)
+        ps.x[1] .= positions
+        ps.v[1] .= speed
+        ps.weight .= 1.0
+    end
+    electrons.id .= 1:n
+    ions.id .= n .+ (1:n)
+    species = [electrons, ions]
+    grid = FourierGrid((cells,), (1.0,))
+    return IonizingElectrostaticPIC(grid, species; rng = Xoshiro(seed), kw...), species
+end
+
+plain(x) = x
+plain(x::Xoshiro) = rand(copy(x), UInt64, 8)
+plain(x::NamedTuple) = map(plain, x)
+record(st, species) = plain(deepcopy(H._checkpoint_state(st, species)))
+diagnostics(st, species) = electrostatic_diagnostics(st, species)
+table(section) = (energy = (0.0, 1.0), cross_section = (section, section), above_table = :hold)
+velocity(ps, p) = ntuple(c -> Q(ps.v[c][p]), 3)
+
+# A raw file and an archive written after two unequal steps must both continue the run.
+function continues(make, schema)
+    st, species = make(702)
+    init!(st, species)
+    step!(st, species, 1 / 16)
+    step!(st, species, 1 / 32)
+    saved = record(st, species)
+    @test saved.schema_version == schema
+    targets = [make(705) for _ = 1:2]
+    mktempdir() do dir
+        raw, archive = joinpath(dir, "state.chk"), joinpath(dir, "state.run")
+        save_checkpoint(raw, st, species)
+        archive_run(archive, st, species; rng_seed = 702)
+        load_checkpoint!(targets[1]..., raw)
+        load_archive!(targets[2]..., archive)
+    end
+    @test all(target -> isequal(record(target...), saved), targets)
+    step!(st, species, 1 / 64)
+    for target in targets
+        step!(target..., 1 / 64)
+        @test isequal(record(target...), record(st, species))
+    end
+    return diagnostics(st, species).total_ionization.events
+end
+
+# The step throws `message` and changes no stored value, clock or random state.
+function rejects(st, species, dt, message)
+    before = record(st, species)
+    @test_throws ArgumentError(message) step!(st, species, dt)
+    @test isequal(record(st, species), before)
+end
+
+@testset "Finite-mass recoil follows the collinear example" begin
+    settings = (
+        speed = 3.0,
+        E_iz = 1.0,
+        cross_section = CERTAIN,
+        impact_recoil = (neutral_mass = 5.0, electron_fraction = 0.5),
+    )
+    # Speeds 3 and 1 leave 5/3 - 1 of center-of-mass energy. Speed 2 leaves 5/12 < 1.
+    streams = map(u -> (fraction = 0.5, velocity = (u, 0.0, 0.0)), (1.0, 2.0))
+    for target in ((neutral_velocity = (1.0, 0.0, 0.0),), (neutral_streams = streams,))
+        st, (electrons, ions) = build(8; settings..., neutral_inventory = 64.0, target...)
+        species = [electrons, ions]
+        init!(st, species)
+        step!(st, species, 1 / 16)
+        report = diagnostics(st, species)
+        last = report.impact_recoil.last
+        @test report.last_ionization.events == 8 && report.neutral_remaining == 56
+        @test last.kinetic_before == 56 && last.momentum_before == (64, 0, 0)
+        @test last.available == 16 // 3 && last.binding == 8
+        debit = last.neutral_debit
+        @test (debit.mass, debit.energy, debit.momentum) == (40, 20, (40, 0, 0))
+        if haskey(target, :neutral_streams)
+            @test report.neutral_stream_stock.last.debited_weight == (8, 0)
+        end
+
+        rounding = last.electron_mode_rounding + last.ion_mode_rounding + last.lab_rounding
+        @test last.kinetic_after - last.kinetic_before + last.binding == rounding
+        @test abs(rounding) <= 256 * eps() && maximum(abs, last.momentum_rounding) <= 64 * eps()
+        kinetic(ps, rows) = Q(ps.m) * sum(p -> sum(abs2, velocity(ps, p)), rows) / 2
+        @test kinetic(electrons, 1:16) + kinetic(ions, 9:16) == last.kinetic_after
+        for p = 1:8
+            @test electrons.x[1][p] == electrons.x[1][p+8] == ions.x[1][p+8]
+            primary, secondary, ion = velocity(electrons, p), velocity(electrons, p + 8), velocity(ions, p + 8)
+            @test sum(abs2, primary .- secondary) / 4 ≈ 1 / 3 atol = 64 * eps()
+            @test 2 * sum(abs2, (primary .+ secondary) ./ 2 .- ion) / 3 ≈ 1 / 3 atol = 64 * eps()
+        end
+    end
+
+    st, species =
+        build(8; settings..., neutral_inventory = 7.5, neutral_velocity = (1.0, 0.0, 0.0))
+    init!(st, species)
+    rejects(st, species, 1 / 16, "ionization batch exceeds the remaining neutral inventory")
+end
+
+const STREAMS = map(u -> (fraction = 0.5, velocity = u), ((1.0, 0.0, 0.0), (0.0, 0.5, 0.0)))
+
+@testset "Finite-mass recoil restart, schema $schema" for (schema, section, target) in (
+    (15, 1 / 32, (neutral_velocity = (1.0, 0.0, 0.0),)),
+    (16, table(1 / 32), (neutral_velocity = (1.0, 0.0, 0.0),)),
+    (17, 1 / 32, (neutral_streams = STREAMS,)),
+    (18, table(1 / 32), (neutral_streams = STREAMS,)),
+)
+    events = continues(schema) do seed
+        build(
+            16;
+            seed,
+            speed = 3.0,
+            neutral_inventory = 64.0,
+            cross_section = section,
+            E_iz = 0.125,
+            impact_recoil = (neutral_mass = 5.0, electron_fraction = 0.4),
+            target...,
+        )
+    end
+    @test events > 0
+end
+
+@testset "Scheduled feed adds its exact integral over unequal steps" begin
+    pulse = (times = (1.0, 2.0, 3.0), rates = (0.0, 2.0, 0.0))
+    st, species = build(
+        2;
+        neutral_inventory = 0.0,
+        neutral_thermal_energy = 0.0,
+        neutral_feed = (rate = pulse, velocity = (1.0, 0.0, 0.0), thermal_energy_per_neutral = 0.25),
+        cross_section = 0.0,
+        E_iz = 0.125,
+    )
+    init!(st, species)
+    # Each neutral has mass 5 and energy 5/2 + 1/4.
+    moments(w) = (weight = w, mass = 5w, energy = 11w / 4, momentum = (5w, 0w, 0w))
+    total = Q(0)
+    for (dt, weight) in ((1.0, Q(0)), (0.5, Q(1 // 4)), (1.0, Q(3 // 2)), (1.5, Q(1 // 4)))
+        step!(st, species, dt)
+        total += weight
+        bath = diagnostics(st, species).neutral_bath
+        @test bath.feed.last == moments(weight) && bath.feed.total == moments(total)
+        left = bath.remaining
+        @test (; left.weight, left.mass, left.energy, left.momentum) == moments(total)
+        @test left.thermal_energy == total / 4
+    end
+
+    # The first step adds weight 1/4, less than the one marker that ionizes needs.
+    st, species = build(
+        1;
+        neutral_inventory = 0.0,
+        neutral_thermal_energy = 0.0,
+        neutral_feed = (rate = 2.0, velocity = (0.0, 0.0, 0.0), thermal_energy_per_neutral = 0.25),
+        cross_section = CERTAIN,
+        E_iz = 0.0,
+    )
+    init!(st, species)
+    rejects(st, species, 1 / 8, "ionization batch exceeds the remaining neutral inventory")
+end
+
+@testset "Fed bath restart, schema $schema" for (schema, section, rate) in (
+    (21, 1 / 8, 32.0),
+    (22, table(1 / 8), 32.0),
+    (23, 1 / 8, (times = (1 / 32, 5 / 64, 1 / 8), rates = (0.0, 64.0, 0.0))),
+    (24, table(1 / 8), (times = (1 / 32, 5 / 64, 1 / 8), rates = (0.0, 64.0, 0.0))),
+)
+    events = continues(schema) do seed
+        build(
+            16;
+            seed,
+            neutral_inventory = 64.0,
+            neutral_velocity = (-0.25, 0.125, 0.0),
+            neutral_thermal_energy = 30.0,
+            neutral_feed = (; rate, velocity = (0.5, 0.0, 0.0), thermal_energy_per_neutral = 0.25),
+            cross_section = section,
+            E_iz = 0.125,
+        )
+    end
+    @test events > 0
+end
+
+const DRIFTS = ((-0.5, 0.0, 0.0), (0.25, 0.0, 0.0), (0.0, 0.5, 0.0), (0.0, 0.0, 0.0))
+stock(inventories) = [(inventory = w, velocity = u) for (w, u) in zip(inventories, DRIFTS)]
+
+@testset "Each primary reacts with the cell it occupies" begin
+    # After moving by 1/8 the markers sit on the seam, on the face at 1/4 and inside
+    # the third cell. A face point belongs to the cell above it.
+    settings = (cells = 4, positions = (7 / 8, 1 / 8, 1 / 2), cross_section = CERTAIN, E_iz = 0.125)
+    st, species = build(3; settings..., neutral_cells = stock((2.0, 3.0, 4.0, 0.0)))
+    init!(st, species)
+    step!(st, species, 1 / 8)
+    electrons, ions = species
+    @test electrons.x[1] == [0, 1 / 4, 5 / 8, 0, 1 / 4, 5 / 8]
+    for cell = 1:3
+        drift = DRIFTS[cell]
+        @test velocity(electrons, cell + 3) == velocity(ions, cell + 3) == Q.(drift)
+        relative = (1.0, 0.0, 0.0) .- drift
+        kept = sqrt(1 - 0.25 / sum(abs2, relative))
+        primary = ntuple(c -> electrons.v[c][cell], 3)
+        @test all(abs.(primary .- (drift .+ kept .* relative)) .<= 4 * eps())
+    end
+    report = diagnostics(st, species)
+    cells, loss = report.neutral_cell_stock, report.last_ionization.kinetic_loss
+    @test cells.remaining_weight == [1, 2, 3, 0] && cells.cell_volume == 1 // 4
+    @test cells.last.debited_weight == [1, 1, 1, 0]
+    debit = cells.last.neutral_debit
+    @test debit.mass == 15 && debit.momentum == (-5 // 4, 5 // 2, 0)
+    given(cell) = (1, 0, 0) .- velocity(electrons, cell)
+    work = sum(cell -> sum(Q.(DRIFTS[cell]) .* given(cell)), 1:3)
+    @test cells.last.bath_work == work && !iszero(work)
+    @test loss ≈ 3 / 8 atol = 64 * eps()
+    @test loss + work == sum(cell -> 1 - sum(abs2, velocity(electrons, cell)), 1:3) / 2
+
+    # One short cell rejects the batch, although the total stock would suffice.
+    st, species = build(3; settings..., neutral_cells = stock((2.0, 0.5, 4.0, 0.0)))
+    init!(st, species)
+    rejects(st, species, 1 / 8, "ionization batch exceeds the remaining cold cell stock")
+end
+
+@testset "Cell stock restart, schema $schema, births=$births" for (schema, law) in
+                                                                  ((25, identity), (26, table)),
+    births in (false, true)
+    # The smaller section still draws once per marker, with a birth chance below 2^-30.
+    section = births ? 1 / 32 : 2.0^-40
+    events = continues(schema) do seed
+        build(
+            16;
+            seed,
+            cells = 4,
+            neutral_cells = stock((64.0, 64.0, 64.0, 64.0)),
+            cross_section = law(section),
+            E_iz = 0.125,
+        )
+    end
+    @test births ? events > 0 : iszero(events)
+end
+end # module

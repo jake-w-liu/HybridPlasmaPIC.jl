@@ -782,15 +782,12 @@ multirate integration, accelerators and MPI remain open.
   cold, the unrounded fallback and rejection of `_v1` files.
 - `test/test_ionization_arithmetic.jl`, `test/test_ionization_growth_alias.jl`:
   threshold and optical-depth arithmetic, and storage-aliasing guards.
+- `test/test_ionizing_targets.jl`: the collinear recoil example with one target
+  and with streams, the triangular feed pulse over unequal steps, reactions in
+  D1 cells with different drifts at a face and at the seam, signed work,
+  overdraw rollback, and raw/archive continuation for schemas 15–18 and 21–26.
+  No hosted run has covered this file yet.
 
-Streams, tables and elastic scattering appear only inside the bath tests
-(as the cold-bath comparison, a schema 20 case and the nested elastic
-record). Finite-mass recoil, recombination, ballistic products and product
-reuse have no regression tests yet. Fed-bath qualification still needs
-variable-step inflow accounting, overdraw rollback and matching raw/archive
-continuation for schemas 21–24. The triangular pulse above should add weights
-`1/4`, `3/2` and `1/4` over represented intervals `[1, 1.5]`,
-`[1.5, 2.5]` and `[2.5, 4]`.
-Cell-stock qualification needs adjacent cells with different drifts, a face
-and periodic seam, per-cell overdraw rollback, signed work and exact remaining
-balances, and raw/archive continuation after active zero-birth batches.
+Elastic scattering appears only as the nested record in the bath tests.
+Recombination, ballistic products, product reuse and D2/D3 cell stocks have
+no regression tests yet.
