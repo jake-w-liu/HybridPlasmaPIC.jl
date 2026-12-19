@@ -122,6 +122,8 @@ EMPIC collections, adaptive open Yee and periodic implicit Yee.
 `mpi-reference` checks migration, host staging and checkpoint readers, then
 uses the same two-rank core and evolving-pressure launchers as the full
 matrix. Four- and eight-rank acceptance remains in the full workflow.
+`pencil-models` runs the physical-pencil model lifecycles, including live
+transfers between process grids, at two, four and eight ranks.
 The [two-rank migration comparison](../benchmark/migration_allocations.jl)
 checks the complete records and allocation costs against `89657ff2`.
 Its measurements are in `mpi-migration-allocations.log`.

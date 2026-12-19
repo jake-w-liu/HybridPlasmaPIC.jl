@@ -53,6 +53,7 @@ on:
           - completed-clock
           - checkpoint-migrations
           - mpi-reference
+          - pencil-models
           - model-coverage
           - open-hall-hybrid
           - format-candidate
@@ -116,9 +117,38 @@ jobs:
           path: formatter-candidate.patch
           if-no-files-found: warn
 
+  pencil-models:
+    name: Physical-pencil models (${{ matrix.ranks }}-rank)
+    if: ${{ inputs.suite == 'pencil-models' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        ranks: [2, 4, 8]
+    env:
+      MPI_RANKS: ${{ matrix.ranks }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+      - uses: julia-actions/cache@v3
+        with:
+          save-always: 'false'
+          delete-old-caches: 'false'
+      - name: Run physical-pencil model lifecycles
+        shell: bash
+        run: |
+          set -euo pipefail
+          for mode in prepare models; do
+            julia --project=. tools/ci_distributed_fft.jl "$mode" \
+              "$RUNNER_TEMP/distributed-models-env" "$MPI_RANKS"
+          done
+
   essentials:
     name: ${{ inputs.suite }} / Julia ${{ matrix.julia-version }} / ${{ matrix.part }}
-    if: ${{ inputs.suite != 'format-candidate' }}
+    if: ${{ inputs.suite != 'format-candidate' && inputs.suite != 'pencil-models' }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ (inputs.suite == 'energy-resources' || inputs.suite == 'yee-layers') && 120 || (inputs.suite == 'collision-resources' || inputs.suite == 'collision-peaks' || inputs.suite == 'coupled-range' || inputs.suite == 'electron-transport') && 60 || 30 }}
     strategy:
