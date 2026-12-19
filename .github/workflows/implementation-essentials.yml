@@ -264,7 +264,7 @@ jobs:
             suites = Dict(
               "slab-gyrokinetic" => ("test_slab_gyrokinetic.jl", "test_slab_gyrokinetic_oracles.jl", "test_slab_gyrokinetic_guides.jl", "test_slab_gyrokinetic_pairs.jl", "test_slab_gyrokinetic_em.jl", "test_slab_gyrokinetic_weights.jl", "test_slab_gyrokinetic_mirror_thermal_pairs.jl"),
               "sheared-hybrid" => ("test_sheared_hybrid.jl",),
-              "toroidal-annulus" => ("test_toroidal_annulus_hybrid.jl", "test_toroidal_annulus_walls.jl", "test_toroidal_annulus_inputs.jl", "test_fusion.jl"),
+              "toroidal-annulus" => ("test_toroidal_annulus_hybrid.jl", "test_toroidal_annulus_canonical_load.jl", "test_toroidal_annulus_walls.jl", "test_toroidal_annulus_inputs.jl", "test_fusion.jl"),
               "toroidal-solid" => ("test_toroidal_solid_models.jl",),
               "implicit-em" => ("test_implicit_em.jl", "test_implicit_hybrid_phase.jl"),
               "implicit-hybrid-pressure" => ("test_implicit_hybrid_pressure.jl", "test_implicit_hybrid_heating.jl", "test_implicit_hybrid.jl", "test_implicit_hybrid_subcycle.jl", "test_implicit_hybrid_phase.jl", "test_scalar_pressure_range.jl", "test_evolving_pressure.jl", "test_evolving_pressure_accuracy.jl", "test_evolving_pressure_energy.jl", "test_transport_electrons.jl", "test_transport_electrons_io.jl", "test_transport_hyperresistivity.jl"),

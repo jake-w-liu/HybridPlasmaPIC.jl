@@ -23,8 +23,10 @@ function flux_table(R_data, Z_data)
 end
 wide_table() = flux_table(collect(1.5:0.5:4.5), collect(-2.0:0.5:2.0))
 
-annulus(kappa) =
-    ToroidalAnnulusGrid((5, 5, 5); R0 = 3, r_inner = 0.5, r_outer = 1, elongation = kappa)
+annulus(kappa; shape...) =
+    ToroidalAnnulusGrid((5, 5, 5); R0 = 3, r_inner = 0.5, r_outer = 1, elongation = kappa, shape...)
+shaped_annulus() =
+    annulus(1.6; Z0 = 1 / 8, vertical_shift = 1 / 8, radial_shift = -1 / 16, triangularity = 1 / 8)
 
 function population(mesh; missing_markers = 0)
     count = (mesh.n[1] - 1) * mesh.n[2] * mesh.n[3] * 27 - missing_markers
@@ -34,9 +36,12 @@ function population(mesh; missing_markers = 0)
     return p
 end
 
-# The represented node height uses the documented Z = kappa*r*sin(theta) rule.
-node_height(mesh, i, j) =
-    H._from_exact(Float64, Q(mesh.elongation) * Q(mesh.r[i]) * Q(H._tah_poloidal(mesh, j)[1]))
+# The represented height uses the documented Z = Z0 + r*(b + kappa*sin(theta)) rule.
+height(mesh, r, sine) = H._from_exact(
+    Float64,
+    Q(mesh.Z0) + Q(r) * (Q(mesh.vertical_shift) + Q(mesh.elongation) * Q(sine)),
+)
+node_height(mesh, i, j) = height(mesh, mesh.r[i], H._tah_poloidal(mesh, j)[1])
 
 # One spatial point per logical cell (particles_per_cell = (1,1,1)), in the
 # loader's cell order. Returns the stored point, its geometry and the exact
@@ -60,8 +65,7 @@ function load_points(mesh, p)
     return points
 end
 
-marker_flux(mesh, geo) =
-    linear_flux(geo.R, H._from_exact(Float64, Q(mesh.elongation) * Q(geo.r) * Q(geo.trig[1])))
+marker_flux(mesh, geo) = linear_flux(geo.R, height(mesh, geo.r, geo.trig[1]))
 
 stored_rounding(weights) = sum(w -> Q(eps(w)), weights) / 2
 
@@ -216,10 +220,9 @@ end
 # Bitwise equality of two floating-point arrays (distinguishes -0.0 from 0.0).
 same_bits(a, b) = size(a) == size(b) && all(map(===, a, b))
 
-# Circular (kappa = 1) and elongated meshes take different metric branches.
+# Circular (kappa = 1), elongated and shifted triangular meshes take different metric branches.
 @testset "Canonical load: linear moments in a manufactured field" begin
-    for kappa in (1.0, 1.6)
-        mesh = annulus(kappa)
+    for mesh in (annulus(1.0), annulus(1.6), shaped_annulus())
         p = population(mesh)
         pe = canonical_load!(p, mesh)
         @test p.id == UInt64.(1:length(p.weight))
@@ -279,7 +282,7 @@ end
 
 # The bitwise refactor guard below covers both elongations of the seed.
 @testset "Canonical load: axisymmetric pressure and imported node samples" begin
-    mesh = annulus(1.6)
+    mesh = shaped_annulus()
     table = wide_table()
     psi, toroidal, pressure_profile = H._tah_equilibrium_flux_samples(mesh, table)
     @test pressure_profile === nothing

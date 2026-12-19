@@ -733,11 +733,12 @@ covers the canonical loader and the imported seed sampler.
 checks contacts, every wall law and coupled wall work against the section
 equations, and [`test/test_toroidal_annulus_inputs.jl`](../test/test_toroidal_annulus_inputs.jl)
 checks the G-EQDSK reader and the rotating load. [Both passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50447291397) at `ed957db0`. The coupled specular and mixed walls also run on
-a shifted, elongated and triangular section, with exact replay from a checkpoint. Shifted
-geometry still needs imported-height checks, and `Float32` coupled walls are untested. Finite pressure baths on both faces must follow the RK4
+a shifted, elongated and triangular section, with exact replay from a checkpoint. The canonical
+loader test compares imported flux, density and pressure on such a section with the
+documented height `Z0 + r*(b + kappa*sin(theta))`. `Float32` coupled walls are untested. Finite pressure baths on both faces must follow the RK4
 stability polynomial above, with and without source halves, close the combined energy
-account, replay from both formats and roll back when drained. The shaped walls and the baths have
-no hosted result yet. Status is tracked in
+account, replay from both formats and roll back when drained. The shaped walls, the imported heights and the
+baths have no hosted result yet. Status is tracked in
 [package status](OPENCODE_PACKAGE_STATUS.md).
 
 The [manufactured campaign](#manufactured-annulus-geometry-and-face-work)
