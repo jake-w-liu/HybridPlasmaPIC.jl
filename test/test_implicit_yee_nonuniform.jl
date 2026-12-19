@@ -151,7 +151,9 @@ end
     for nodes in ([0.0, 1.0], [0.1, 1.0, 2.0], [0.0, 1.0, 1.0], [0.0, NaN, 2.0])
         @test_throws ArgumentError NonuniformYeeGrid(nodes)
     end
-    @test_throws ArgumentError cavity(plasma(); particle_boundary = :specular)
+    for options in ((; particle_boundary = :specular), (; subcycles = 2))
+        @test_throws ArgumentError cavity(plasma(); orbit_tiles = 2, options...)
+    end
     @test_throws ArgumentError cavity(plasma(); orbit_tiles = 0)
 
     for kinematics in (:nonrelativistic, :relativistic)
@@ -197,9 +199,9 @@ end
     species = plasma()
     species[1].v[1][1] = -2.0
     st = cavity(species)
-    before = deepcopy(state(st, species))
+    settled = deepcopy(state(st, species))
     @test_throws ImplicitEMConvergenceError step!(st, species, 0.25)
-    @test isequal(state(st, species), before)
+    @test isequal(state(st, species), settled)
 end
 
 @testset "Vacuum mode on unequal cells, $polarization" for polarization in (:Ey, :Ez)

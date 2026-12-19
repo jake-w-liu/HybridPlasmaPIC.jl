@@ -598,7 +598,8 @@ write and continuation checks passed.
 Parallel whistler and ion-cyclotron waves of both helicities follow the exact midpoint
 map in `test/test_implicit_hybrid.jl`. The same file compares one step of small oblique
 waves, with all compressional and transverse branches at once, with the linearized
-discrete equations of cold cloud-in-cell markers. That check has no hosted result yet.
+discrete equations of cold cloud-in-cell markers. That check
+[passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50473848847) at `1a7438e5`.
 Independent checks remain for general nonlinear residuals, warm-ion and higher-dimensional
 dispersion, Ohmic work and resource budgets. On
 uniform plasmas in 1D–3D,

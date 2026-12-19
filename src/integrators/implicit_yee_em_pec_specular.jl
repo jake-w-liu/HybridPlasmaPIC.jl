@@ -114,7 +114,7 @@ function _pyee_specular_rounding!(w, geometry, x, y, defect)
     return nothing
 end
 
-function _pyee_couple_specular!(w, g::YeeGrid{1}, shape, solution, counts)
+function _pyee_couple_specular!(w, g, shape, solution, counts)
     specular = w.specular::_PyeePECSpecularWork
     z = zero(_PyeeRational)
     geometry = _pyee_cavity_geometry(g, shape)

@@ -1,13 +1,27 @@
-# Uniform PEC cavities with one or more legs per step, checked against direct cloud
-# integrals.
+# PEC cavities of equal and unequal cells with one or more legs per step, checked against
+# direct cloud integrals.
 module ImplicitYeePECTests
 using HybridPlasmaPIC, Test
 const H = HybridPlasmaPIC
-const N = 4                                 # unit cells, so the plates are at 0 and 4
+const N = 4                                 # cells between plates at 0 and 4
 const HALF = 0.625
 const C = 3.0
-const DUAL = [0.5, 1.0, 1.0, 1.0, 0.5]
 const BACKGROUND = 0.125
+
+struct Mesh
+    nodes::Vector{Float64}
+    width::Vector{Float64}
+    dual::Vector{Float64}
+end
+function Mesh(nodes)
+    width = diff(nodes)
+    return Mesh(nodes, width, ([0.0; width] .+ [width; 0.0]) ./ 2)
+end
+const UNIT = Mesh([0.0, 1.0, 2.0, 3.0, 4.0])
+const UNEQUAL = Mesh([0.0, 0.5, 1.5, 2.25, 4.0])
+grid(mesh) =
+    mesh === UNIT ? YeeGrid((N,), (Float64(N),); boundaries = (:pec,)) :
+    NonuniformYeeGrid(mesh.nodes)
 
 # Simpson's rule is exact for the cubic integrands between breakpoints.
 function simpson(f, low, high, breaks)
@@ -21,16 +35,21 @@ end
 
 cloud(s) = (HALF - abs(s)) / HALF^2
 # Linear nodal basis, continued as a constant beyond each plate.
-function hat(i, s)
-    distance = s - (i - 1)
+function hat(mesh, i, s)
+    distance = s - mesh.nodes[i]
     beyond = (i == 1 && distance < 0) || (i == N + 1 && distance > 0)
-    return beyond ? 1.0 : max(0.0, 1 - abs(distance))
+    (beyond || iszero(distance)) && return 1.0
+    return max(0.0, 1 - abs(distance) / mesh.width[distance < 0 ? i - 1 : i])
 end
-cell_share(i, x) = simpson(s -> cloud(s - x), max(i - 1, x - HALF), min(i, x + HALF), (x,))
-node_share(i, x) = simpson(s -> cloud(s - x) * hat(i, s), x - HALF, x + HALF, [x; 0:N])
-function path_mean(f, x, y)
+function cell_share(mesh, i, x)
+    low, high = max(mesh.nodes[i], x - HALF), min(mesh.nodes[i+1], x + HALF)
+    return simpson(s -> cloud(s - x), low, high, (x,))
+end
+node_share(mesh, i, x) =
+    simpson(s -> cloud(s - x) * hat(mesh, i, s), x - HALF, x + HALF, [x; mesh.nodes])
+function path_mean(f, mesh, x, y)
     x == y && return f(x)
-    breaks = [0:N; (0:N) .- HALF; (0:N) .+ HALF]
+    breaks = [mesh.nodes; mesh.nodes .- HALF; mesh.nodes .+ HALF]
     return simpson(f, min(x, y), max(x, y), breaks) / abs(y - x)
 end
 
@@ -59,22 +78,23 @@ momentum(species) =
     sum(species) do ps
         sum(p -> ps.m * ps.weight[p] .* collect(velocity(ps.v, p)), eachindex(ps.weight))
     end
-function energy(species, E, B, relativistic)
+function energy(mesh, species, E, B, relativistic)
     kinetic = sum(species) do ps
         sum(eachindex(ps.weight)) do p
             u = velocity(ps.v, p)
             ps.m * ps.weight[p] * sum(abs2, u) / (1 + gamma(u, relativistic))
         end
     end
-    electric = sum(abs2, E[1]) + sum(DUAL .* (E[2] .^ 2 .+ E[3] .^ 2))
-    return kinetic + (electric + C^2 * (sum(abs2, B[2]) + sum(abs2, B[3]))) / 2
+    electric = sum(mesh.width .* E[1] .^ 2) + sum(mesh.dual .* (E[2] .^ 2 .+ E[3] .^ 2))
+    return kinetic + (electric + C^2 * sum(mesh.width .* (B[2] .^ 2 .+ B[3] .^ 2))) / 2
 end
-function charge(species)
+function charge(mesh, species)
     return map(1:(N+1)) do i
         mobile = sum(species) do ps
-            sum(p -> ps.q * ps.weight[p] * node_share(i, ps.x[1][p]), eachindex(ps.weight))
+            share(p) = node_share(mesh, i, ps.x[1][p])
+            sum(p -> ps.q * ps.weight[p] * share(p), eachindex(ps.weight))
         end
-        mobile + DUAL[i] * BACKGROUND
+        mobile + mesh.dual[i] * BACKGROUND
     end
 end
 
@@ -95,9 +115,9 @@ function plasma(fast; counts = (3, 2))
         population(1.0, 2.0, [0.9, 2.4][i], ions[i], 0.25 .+ i ./ 32),
     ]
 end
-function cavity(species; normal = 0.1, options...)
+function cavity(species; mesh = UNIT, normal = 0.1, options...)
     st = ImplicitYeeEMPICStepper(
-        YeeGrid((N,), (Float64(N),); boundaries = (:pec,)),
+        grid(mesh),
         species;
         shape = YeeTriangularCloud(HALF),
         c = C,
@@ -127,7 +147,7 @@ state(st, species) = deepcopy((
     st.orbit_schedule === nothing ? nothing : orbits(st).positions,
 ))
 
-function check_step(st, species, fields, opening, dt, relativistic)
+function check_step(st, species, fields, opening, dt, relativistic; mesh = UNIT)
     close(a) = maximum(abs, a) <= 1e-10
     E0, B0 = fields
     E, B = map((a, b) -> (a .+ b) ./ 2, (E0, B0), (st.fields.E, st.fields.B))
@@ -152,8 +172,9 @@ function check_step(st, species, fields, opening, dt, relativistic)
                 chart, elapsed = u, (leg - 1) / count
                 pieces = reflected_legs(x, direction * dt / count * V[1])
                 for (k, piece) in enumerate(pieces)
-                    cells = [path_mean(x -> cell_share(i, x), piece.from, piece.to) for i = 1:N]
-                    nodes = [path_mean(x -> node_share(i, x), piece.from, piece.to) for i = 1:(N+1)]
+                    along(share) = path_mean(share, mesh, piece.from, piece.to)
+                    cells = [along(x -> cell_share(mesh, i, x)) for i = 1:N]
+                    nodes = [along(x -> node_share(mesh, i, x)) for i = 1:(N+1)]
                     parity = direction * piece.parity
                     flip = (parity, 1, 1)
                     electric = flip .* (sum(cells .* E[1]), sum(nodes .* E[2]), sum(nodes .* E[3]))
@@ -162,9 +183,10 @@ function check_step(st, species, fields, opening, dt, relativistic)
                     kick = factor .* (electric .+ cross3(V, magnetic))
                     chart = chart .+ kick
                     lorentz .+= mass .* flip .* kick
-                    current[1] .+= (amount * piece.fraction * parity * V[1]) .* cells
+                    current[1] .+= (amount * piece.fraction * parity * V[1]) .* cells ./ mesh.width
                     for c = 2:3
-                        current[c][2:N] .+= (amount * piece.fraction * V[c]) .* nodes[2:N]
+                        flux = amount * piece.fraction * V[c]
+                        current[c][2:N] .+= flux .* nodes[2:N] ./ mesh.dual[2:N]
                     end
                     elapsed += piece.fraction / count
                     k == length(pieces) && continue
@@ -201,25 +223,25 @@ function check_step(st, species, fields, opening, dt, relativistic)
     @test all(c -> close(st.J[c] .- current[c]), 1:3)
     @test close(st.fields.E[1] .- E0[1] .+ dt .* current[1])
     for (c, rotation) in ((2, -diff(B[3])), (3, diff(B[2])))
-        expected = dt .* (C^2 .* rotation .- current[c][inner])
+        expected = dt .* (C^2 .* rotation ./ mesh.dual[inner] .- current[c][inner])
         @test close((st.fields.E[c].-E0[c])[inner] .- expected)
         @test iszero(st.fields.E[c][1]) && iszero(st.fields.E[c][N+1])
     end
-    @test close(st.fields.B[2] .- B0[2] .- dt .* diff(E[3]))
-    @test close(st.fields.B[3] .- B0[3] .+ dt .* diff(E[2]))
-    rho = charge(species)
+    @test close(st.fields.B[2] .- B0[2] .- dt .* diff(E[3]) ./ mesh.width)
+    @test close(st.fields.B[3] .- B0[3] .+ dt .* diff(E[2]) ./ mesh.width)
+    rho = charge(mesh, species)
     @test close(st.charge_np1 .- rho)
     @test close(diff(st.fields.E[1]) .- rho[inner])
     # Reflections carry no charge onto the plates.
     plates = (st.fields.E[1][1] - rho[1], -st.fields.E[1][N] - rho[N+1])
     @test close(result.surface_charge .- plates) && close(result.surface_charge_change)
     @test close(result.conductor_charge_balance)
-    after = energy(species, st.fields.E, st.fields.B, relativistic)
-    @test close(after - energy(opening, E0, B0, relativistic))
+    after = energy(mesh, species, st.fields.E, st.fields.B, relativistic)
+    @test close(after - energy(mesh, opening, E0, B0, relativistic))
     return wall === nothing ? (0, 0) : wall.counts
 end
 
-@testset "Cavity, $kinematics $particle_boundary, subcycles $subcycles" for (
+@testset "Cavity, $cells cells, $kinematics $particle_boundary, subcycles $subcycles" for (
     kinematics,
     particle_boundary,
     fast,
@@ -232,15 +254,16 @@ end
     (:nonrelativistic, :specular, 36.0, (4, 2), (1 / 4, 1 / 8), ((2, 2), (1, 0))),
     (:relativistic, :specular, 30.0, (4, 2), (1 / 4, 1 / 8), ((1, 1), (0, 0))),
     (:relativistic, :reject, 1.0, (4, 2), (1 / 16, 1 / 16), ((0, 0), (0, 0))),
-)
+), cells in (:equal, :unequal)
+    mesh = cells === :equal ? UNIT : UNEQUAL
     relativistic = kinematics === :relativistic
-    options = (; kinematics, particle_boundary, subcycles)
+    options = (; mesh, kinematics, particle_boundary, subcycles)
     species = plasma(fast)
     st = cavity(species; options...)
     function checked_step(dt)
         fields, opening = deepcopy((st.fields.E, st.fields.B)), deepcopy(species)
         step!(st, species, dt)
-        return check_step(st, species, fields, opening, dt, relativistic)
+        return check_step(st, species, fields, opening, dt, relativistic; mesh)
     end
     @test checked_step(steps[1]) == contacts[1]
 

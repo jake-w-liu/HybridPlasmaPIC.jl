@@ -12,8 +12,8 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
-- Uniform implicit Yee PEC cavities accept particle subcycles with rejecting
-  or reflecting plates. Positions stay exact between legs and steps, and the
+- Implicit Yee PEC cavities accept particle subcycles with rejecting or
+  reflecting plates, on equal or unequal cells. Positions stay exact between legs and steps, and the
   contact limit covers all legs of an interval.
 
 - Carry proper velocity through resident CUDA electrostatic PIC with

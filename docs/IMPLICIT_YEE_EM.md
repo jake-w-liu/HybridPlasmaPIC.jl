@@ -224,10 +224,11 @@ step!(state, species, dt)
 budget = implicit_yee_em_diagnostics(state, species)
 ```
 
-The nonuniform branch advances one event-free orbit per particle using
-velocity or proper velocity. It uses the same fully coupled Newton–GMRES
-solve with the identity preconditioner. A trial centre crossing a plate
-fails before publication. Retained field conditions are zero tangential
+The nonuniform branch uses velocity or proper velocity and the same fully
+coupled Newton–GMRES solve with the identity preconditioner. With the default
+`particle_boundary=:reject`, a trial centre crossing a plate fails before
+publication. [Reflecting plates](#lossless-specular-plate-contacts) and
+[subcycles](#cavity-subcycles) follow the same rules as on uniform cells. Retained field conditions are zero tangential
 electric field at the plates and zero normal magnetic field throughout.
 A uniform or nodal fixed charge density is optional.
 
@@ -262,8 +263,9 @@ current deposition across Julia CPU tasks with independent scratch
 arrays. Each tile also gathers fields for its own disjoint marker
 range. Exact tile sums combine in tile order. The field solve and
 nonlinear iteration remain serial. Scratch use grows with the number
-of tiles and mesh vertices. Nonuniform specular trajectories, periodic
-grids, higher-dimensional meshes and GPU execution remain open.
+of tiles and mesh vertices. Reflecting or subcycled orbits couple serially and
+require `orbit_tiles=1`. Periodic grids, higher-dimensional meshes and GPU
+execution remain open.
 
 ## Actual coupled equations
 
@@ -562,9 +564,8 @@ budget and regenerate the ordered impacts, wall impulse, and
 represented momentum balance from the recorded nonlinear endpoint.
 
 Nonuniform cavities use the integrator
-`:implicit_nonuniform_pec_yee_cloud_midpoint` with schemas 1 and 2 for
-event-free nonrelativistic and relativistic motion, plus 2 for a
-nonzero background. They bind the original represented node coordinates,
+`:implicit_nonuniform_pec_yee_cloud_midpoint` with the same schema numbers
+as uniform cavities. They bind the original represented node coordinates,
 orbit tile count and metric policy. Raw and archive restore require the
 matching mesh and reconstruct its endpoint and opening charges, weighted
 Gauss and curl rows, latest accepted orbit/current and signed work
@@ -608,6 +609,7 @@ before publication.
   counts 4 and 2 for reflecting plates and for an event-free relativistic cavity, with
   a return to the same plate in a later leg and a contact exactly between two legs.
   [All cases passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50472142141) at `10e89517`.
+  The cases with several species now also run on unequal cells, with no hosted result yet.
 
 ### Charged transverse mode
 
@@ -637,6 +639,5 @@ matched through step eight. The same job passed 153 regression checks.
 Unequal PEC cells passed 138 checks on
 [Julia 1.13.5 at `5c98c4a9`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50464354209),
 and the two cavity modes passed 26.
-Absorbing, passive and thermal implicit contacts, reflection and subcycles on
-unequal cells, nonuniform periodic and tensor meshes, and mixed-dimensional
-cavities remain open.
+Absorbing, passive and thermal implicit contacts, nonuniform periodic and tensor
+meshes, and mixed-dimensional cavities remain open.

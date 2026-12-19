@@ -94,26 +94,30 @@ end
 # Exact closed-cloud nodal charge at carried coordinates, with both end tails.
 function _pyee_cavity_orbit_charge!(out, species, positions, g, shape)
     Q = _exact_rational
-    h, a, n = Q(only(g.dx)), Q(shape.half_width), only(g.n)
+    geometry = _pyee_cavity_geometry(g, shape)
     index = 0
     for ps in species, p in eachindex(ps.weight)
         index += 1
         charge = Q(ps.q) * Q(ps.weight[p])
-        iszero(charge) && continue
-        x = positions[index]
-        remaining = one(_PyeeRational)
-        edges = _yee_cloud_edge_span(x, x, h, a, n)
-        for edge in edges
-            cumulative = first(_yee_cloud_edge(x, edge * h, h, a))
-            out[edge+1] += charge * (remaining - cumulative)
-            remaining = cumulative
-        end
-        out[last(edges)+2] += charge * remaining
+        iszero(charge) || _pyee_cavity_deposit!(out, geometry, positions[index], charge)
     end
     return out
 end
 
-_pyee_cavity_geometry(g, shape) = (
+function _pyee_cavity_deposit!(out, geometry, x, charge)
+    h, a = geometry.dx, geometry.width
+    remaining = one(_PyeeRational)
+    edges = _yee_cloud_edge_span(x, x, h, a, geometry.cells)
+    for edge in edges
+        cumulative = first(_yee_cloud_edge(x, edge * h, h, a))
+        out[edge+1] += charge * (remaining - cumulative)
+        remaining = cumulative
+    end
+    out[last(edges)+2] += charge * remaining
+    return nothing
+end
+
+_pyee_cavity_geometry(g::YeeGrid{1}, shape) = (
     dx = _exact_rational(g.dx[1]),
     width = _exact_rational(shape.half_width),
     cells = g.n[1],
@@ -124,6 +128,18 @@ _pyee_cavity_geometry(g, shape) = (
 # and `share` its part of the particle's own force average. Polar E and axial B are
 # reflected into the unfolded coordinate, where homogeneous 1D PEC has zero normal B.
 function _pyee_cavity_leg!(w, geometry, slot, x, y, charge, share, parity, velocity)
+    ex, ey, ez, by, bz = _pyee_cavity_path!(w, geometry, x, y, charge, parity, velocity)
+    electric = (parity * ex, ey, ez)
+    magnetic = (zero(_PyeeRational), parity * by, parity * bz)
+    for c = 1:3
+        w.Ep[c][slot] += share * electric[c]
+        w.Bp[c][slot] += share * magnetic[c]
+    end
+    return electric, magnetic
+end
+
+# Scatter the current of one straight leg and return the fields averaged along it.
+function _pyee_cavity_path!(w, geometry, x, y, charge, parity, velocity)
     z = zero(_PyeeRational)
     dx, width, n = geometry.dx, geometry.width, geometry.cells
     ex = ey = ez = by = bz = z
@@ -144,13 +160,7 @@ function _pyee_cavity_leg!(w, geometry, slot, x, y, charge, share, parity, veloc
         ey += weight * w.mean_E[2][i]
         ez += weight * w.mean_E[3][i]
     end
-    electric = (parity * ex, ey, ez)
-    magnetic = (z, parity * by, parity * bz)
-    for c = 1:3
-        w.Ep[c][slot] += share * electric[c]
-        w.Bp[c][slot] += share * magnetic[c]
-    end
-    return electric, magnetic
+    return ex, ey, ez, by, bz
 end
 
 # Event-free subcycles. Every leg ends at its exact coordinate, so no rounding

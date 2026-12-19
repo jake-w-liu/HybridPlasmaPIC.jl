@@ -33,7 +33,8 @@ end
 _pyee_orbit_axes(row::Vector{_PyeeRational}) = (row,)
 _pyee_orbit_axes(rows::Tuple) = rows
 
-function _pyee_make_orbit_work(::YeeGrid{1}, particles, slots)
+_pyee_make_orbit_work(::YeeGrid{1}, particles, slots) = _pyee_line_orbit_work(particles, slots)
+function _pyee_line_orbit_work(particles, slots)
     return _PyeeOrbitWork(
         zeros(_PyeeRational, particles),
         zeros(_PyeeRational, particles),

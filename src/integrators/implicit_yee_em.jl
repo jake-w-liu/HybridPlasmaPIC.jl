@@ -323,12 +323,10 @@ mutable struct _CompatibleYeeWork{T,D}
         if g isa YeeGrid
             tensor = D == 1 ? nothing : _pyee_tensor_work(g, shape)
             inverse = maxwell ? _pyee_maxwell_work(g) : nothing
-            orbits = orbit_schedule === nothing ? nothing : _pyee_make_orbit_work(g, total, slots)
         else
-            D == 1 && !maxwell && orbit_schedule === nothing && max_wall_contacts === nothing ||
-                throw(ArgumentError("nonuniform Yee requires a single event-free PEC orbit"))
-            tensor = inverse = orbits = nothing
+            tensor = inverse = nothing
         end
+        orbits = orbit_schedule === nothing ? nothing : _pyee_make_orbit_work(g, total, slots)
         return new{T,D}(
             YeeFields(g),
             YeeFields(g),
@@ -572,7 +570,10 @@ function _pyee_configuration(
         configuration = merge(configuration, (; geometry))
     end
     if g isa NonuniformYeeGrid
-        configuration = merge(configuration, _pyee_nonuniform_configuration(g, orbit_tiles))
+        configuration = merge(
+            configuration,
+            _pyee_nonuniform_configuration(g, orbit_tiles, max_wall_contacts),
+        )
     end
     background === nothing ||
         (configuration = merge(configuration, _pyee_background_configuration(background)))
@@ -1219,9 +1220,11 @@ function _pyee_residual!(out::Vector{T}, st::ImplicitYeeEMPICStepper{T}, z::Vect
     elseif orbit isa _PyeeTensorOrbitWork
         _pyee_couple_tensor_orbits!(st, orbit)
     elseif g isa NonuniformYeeGrid
-        w.specular === nothing ||
-            throw(ArgumentError("nonuniform Yee does not support specular orbits"))
-        _pyee_couple_nonuniform!(st, g)
+        if w.specular === nothing
+            _pyee_couple_nonuniform!(st, g)
+        else
+            _pyee_couple_specular!(w, g, st.shape, z, nothing)
+        end
     elseif g isa YeeGrid{1}
         if w.specular !== nothing
             _pyee_couple_specular!(w, g, st.shape, z, nothing)
@@ -1468,8 +1471,10 @@ field while the plate fluxes define the induced surface charges.
 `particle_boundary=:specular` instead folds a common implicit orbit through
 lossless wall contacts. `max_wall_contacts` limits contacts per particle in
 one interval and defaults to 32. Both kinematics share the reflecting chart
-and the identity preconditioner. On a uniform cavity either boundary accepts
-`subcycles`, with the contact limit counted over all legs of an interval.
+and the identity preconditioner. Either boundary accepts `subcycles`, with the
+contact limit counted over all legs of an interval. A `NonuniformYeeGrid`
+supports both boundaries, and event-free orbits without subcycles can use
+`orbit_tiles` CPU tasks.
 See docs/IMPLICIT_YEE_EM.md for the represented equations and acceptance scope.
 """
 function ImplicitYeeEMPICStepper(g::YeeGrid{D,T}, species; kwargs...) where {D,T}
@@ -1512,9 +1517,6 @@ function _pyee_construct(
 ) where {D,T}
     _pyee_stepper_geometry(g, shape)
     if g isa NonuniformYeeGrid
-        particle_boundary === :reject || throw(
-            ArgumentError("nonuniform implicit PEC requires event-free particle trajectories"),
-        )
         !(orbit_tiles isa Bool) && 1 <= orbit_tiles <= typemax(Int) ||
             throw(ArgumentError("nonuniform implicit PEC orbit_tiles must be a positive integer"))
         Base.checked_mul(Int(orbit_tiles), g.n[1])
@@ -1589,9 +1591,9 @@ function _pyee_construct(
     constraints = _implicit_em_constraint_controls(T, constraint_rtol, constraint_atol)
     owners = _ElectrostaticHostParticle{D,T}[ps for ps in species]
     schedule = _pyee_orbit_schedule(subcycles, length(owners))
-    schedule === nothing ||
-        g isa YeeGrid ||
-        throw(ArgumentError("nonuniform implicit PEC uses one event-free orbit per particle"))
+    orbit_tiles == 1 ||
+        (schedule === nothing && wall_budget === nothing) ||
+        throw(ArgumentError("orbit_tiles requires event-free orbits without subcycles"))
     scalars = Tuple{T,T}[(ps.q, ps.m) for ps in owners]
     bindings = _implicit_em_bindings(owners)
     config = _pyee_configuration(
