@@ -291,12 +291,8 @@ function main()
     fftw = Base.pkgversion(FFTW)
     spectral = Base.pkgversion(After.HybridPlasmaPIC.SpectralOperators)
     println((; julia = VERSION, fftw, spectral, head, baseline = BASELINE_SHA))
-    allocator = get(ENV, "LD_PRELOAD", "")
-    if occursin("libjemalloc", allocator)
-        occursin("libjemalloc", read("/proc/self/maps", String)) ||
-            error("Requested allocator was not loaded")
-    end
-    println((; allocator, side = get(ENV, "ENERGY_SIDE", "all")))
+    mmap_threshold = get(ENV, "MALLOC_MMAP_THRESHOLD_", "default")
+    println((; mmap_threshold, side = get(ENV, "ENERGY_SIDE", "all")))
     println((; mode, pairs = PAIRS, minimum_cpu = MIN_CPU_SECONDS, limit = LIMIT))
     if mode == "small"
         for (profile, old, new) in fixtures(mode, false)

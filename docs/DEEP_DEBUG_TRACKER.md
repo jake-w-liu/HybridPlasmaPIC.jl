@@ -103,7 +103,7 @@ despite 48 matching pairs. The [fixed-threshold run](https://github.com/jake-w-l
 passed 116/132 profiles and exposed byte differences on 32³. In the
 Float32 unit-density isothermal case both initial calls charged 393,480
 bytes but some subsequent batches differed. The new run checks all three
-sizes with jemalloc and records both requested and charged bytes. The
+sizes at a 1 MiB glibc threshold and records requested and charged bytes. The
 historical allocator explanation remains a hypothesis.
 
 ### Clock and Poisson qualification

@@ -436,17 +436,11 @@ jobs:
           OPENBLAS_NUM_THREADS: '1'
           OMP_NUM_THREADS: '1'
         run: |
-          # Use the same size-class allocator for both trees. Julia charges
-          # usable capacity, including any padding beyond the requested size.
+          # Keep both trees on Julia's native allocator. The largest 32³
+          # Float64 current buffer is 256 KiB. Put the mapping threshold
+          # above that request and below the smallest 80³ Float32 buffer.
           if [[ "$ENERGY_MATRIX" == large-field ]]; then
-            if ! dpkg-query -W libjemalloc2; then
-              sudo apt-get update -qq
-              sudo apt-get install -y --no-install-recommends libjemalloc2
-            fi
-            dpkg-query -W libjemalloc2
-            allocator=$(dpkg-query -L libjemalloc2 | grep '/libjemalloc\.so\.2$')
-            test -r "$allocator"
-            export LD_PRELOAD="$allocator"
+            export MALLOC_MMAP_THRESHOLD_=$((1024 * 1024))
           fi
           julia --startup-file=no --threads=1 --project=. benchmark/energy_budget.jl \
             "$PWD/.hpic-before-energy" "$ENERGY_MATRIX" 2>&1 | tee energy-resources.log

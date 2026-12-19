@@ -239,11 +239,13 @@ On Linux the [charged size](https://github.com/JuliaLang/julia/blob/v1.13.5/src/
 includes allocator padding. [Fixing the glibc mapping threshold at 128 KiB](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49453499026/job/152232595779)
 passed every 80³ and 128³ profile, including the requested-size checks
 at 128³, but 16 inertia profiles at 32³ still failed byte equality.
-The hosted large-field comparison now runs both revisions with Ubuntu's
-`libjemalloc2` in one process per grid size. It checks requested sizes
-independently for every inertia profile, alongside the unchanged byte,
-allocation, value, compilation and timing gates. This allocator selection
-applies only to the comparison process.
+The [allocator preload attempt](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50433761278/job/155613297308)
+stopped at the startup check before measuring any pairs. The hosted comparison
+uses glibc in one process per grid size. Its 1 MiB mapping threshold falls
+between the largest 32³ buffer (256 KiB) and the smallest 80³ buffer
+(2,048,000 bytes). Both revisions use this setting. Every inertia profile
+checks requested sizes alongside the charged byte, allocation, value,
+compilation and timing gates.
 
 Range tests: `test/test_kinetic_energy_range.jl`,
 `test/test_hybrid_field_energy_range.jl`, `test/test_cgl_energy_range.jl`,
