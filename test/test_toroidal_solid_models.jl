@@ -504,7 +504,7 @@ end
         sine, cosine = sincospi(2 * p.x[3][1])
         vr = cosine * p.v[1][1] + sine * p.v[2][1]
         found = (p.x[1][1], p.x[2][1], vr, p.v[3][1])
-        return hypot((found .- exact)[1:2]...), hypot((found .- exact)[3:4]...)
+        return hypot((found.-exact)[1:2]...), hypot((found.-exact)[3:4]...)
     end
     # Port errors: 0.0407 and 0.0926, then 0.0113 and 0.0313.
     @test all(fine .< (0.012, 0.033)) && all(log.(coarse ./ fine) ./ log(3 / 2) .> 2)

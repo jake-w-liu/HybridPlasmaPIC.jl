@@ -385,7 +385,7 @@ function replicated_fixture(shape, short, copies)
 end
 
 @testset "Repeated $shape nodes on an axis of $short equal a longer box" for shape in
-                                                                              (CIC(), TSC(), PCS()),
+                                                                             (CIC(), TSC(), PCS()),
     (short, copies) in ((1, 4), (2, 2), (3, 2))
 
     # The longer box has at least four nodes on the axis, so no stencil repeats a node there.

@@ -554,8 +554,7 @@ function _pencil_deposit_moments!(
                         add!(total, term) = HybridPlasmaPIC._dyadic_add!(total, term...)
                         rank = _pencil_node_owner(layout, node)
                         row =
-                            rank == layout.rank ? owned[node...] :
-                            get!(fresh, packets[rank], node)
+                            rank == layout.rank ? owned[node...] : get!(fresh, packets[rank], node)
                         foreach(add!, row, terms)
                         return nothing
                     end

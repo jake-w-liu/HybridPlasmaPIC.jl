@@ -161,8 +161,7 @@ function _mixed_pencil_particle_moments(
                 ) do node, terms
                     iszero(terms[1][1]) && return nothing
                     owner = _pencil_node_owner(layout, node)
-                    row =
-                        owner == layout.rank ? owned[node...] : get!(fresh, packets[owner], node)
+                    row = owner == layout.rank ? owned[node...] : get!(fresh, packets[owner], node)
                     foreach(add!, row, terms)
                     return nothing
                 end
