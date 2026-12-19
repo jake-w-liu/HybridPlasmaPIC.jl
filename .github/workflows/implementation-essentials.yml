@@ -18,6 +18,7 @@ on:
           - collision-resources
           - collision-peaks
           - package-load
+          - exact-moments
           - energy-resources
           - ionizing-electrostatic
           - ionization-resources
@@ -293,6 +294,7 @@ jobs:
               "prescribed-models" => ("test_toroidal_guiding_centre.jl", "test_electron_transfer_models.jl", "test_evolving_gyrotropic.jl", "test_smoothing.jl", "test_mixed.jl", "test_deposit.jl", "test_ngp_boundaries.jl", "test_pencil_decomposition.jl", "test_extensions.jl", "test_open_hall_hybrid.jl", "test_shock_sweep.jl"),
               "raycon" => ("test_raycon.jl", "test_raycon_annulus_power_envelope.jl"),
               "exact-linear-solve" => ("test_exact_linear_solve.jl",),
+              "exact-moments" => ("test_moment_normalization.jl",),
               "yee-capture" => ("test_exact_arithmetic.jl", "test_yee_relativistic_capture.jl", "test_yee_open_em_pic.jl"),
               "yee-electromagnetic-pic" => ("test_yee_open_em_pic.jl", "test_yee_relativistic_capture.jl", "test_yee_reflecting_layer_em_pic.jl", "test_yee_electromagnetic_pic.jl", "test_yee_longitudinal_pic.jl", "test_yee_particle_charge.jl", "test_bounded_maxwell.jl", "test_sourced_yee.jl"),
               "longitudinal-pic" => ("test_yee_absorbing_longitudinal_pic.jl", "test_yee_impact_longitudinal_pic.jl", "test_yee_longitudinal_pic.jl", "test_yee_particle_charge.jl", "test_bounded_maxwell.jl", "test_sourced_yee.jl"),
@@ -579,6 +581,19 @@ jobs:
           fi
           julia --startup-file=no --threads=1 --project=. benchmark/energy_budget.jl \
             "$PWD/.hpic-before-energy" "$ENERGY_MATRIX" 2>&1 | tee energy-resources.log
+      - name: Check out the parent of the integer moment sums
+        if: ${{ inputs.suite == 'exact-moments' }}
+        uses: actions/checkout@v7
+        with:
+          ref: 4750c1043e062dda997bf7a4486f73058cf20228
+          path: .hpic-before-moments
+          persist-credentials: false
+      - name: Compare exact moment costs on two revisions
+        if: ${{ inputs.suite == 'exact-moments' }}
+        shell: bash
+        run: |
+          julia --startup-file=no --threads=1 --project=. benchmark/exact_moment_costs.jl \
+            "$PWD/.hpic-before-moments" 2>&1 | tee exact-moment-costs.log
       - name: Check out the collision campaign baseline
         if: ${{ inputs.suite == 'collision-resources' || inputs.suite == 'collision-peaks' }}
         uses: actions/checkout@v7
@@ -638,6 +653,7 @@ jobs:
           name: essentials-${{ inputs.suite }}-${{ matrix.julia-version }}-${{ github.sha }}${{ matrix.part != 'all' && format('-{0}', matrix.part) || '' }}
           path: |
             implementation-essentials.log
+            exact-moment-costs.log
             yee-packets.log
             yee-packets/
             mpi-core.log

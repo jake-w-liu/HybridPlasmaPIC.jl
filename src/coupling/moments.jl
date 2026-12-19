@@ -438,23 +438,67 @@ end
 # The mixed, sheared and annular models all deposit signed charge and three
 # Cartesian momentum components with the same represented shape weights.
 function _deposit_exact_charged_moments!(sums, ps, g, shape, boundary)
-    charge = _exact_rational(ps.q)
-    for_marker(p) = ntuple(c -> _exact_rational(ps.v[c][p]), Val(3))
-    _foreach_exact_particle_contribution(
-        ps,
-        (ps.weight,),
-        g,
-        shape,
-        boundary,
-        for_marker,
-    ) do index, weight, velocity
-        contribution = charge * weight
-        sums[1][index...] += contribution
-        for c = 1:3
-            sums[c+1][index...] += contribution * velocity[c]
-        end
+    charge = _dyadic_parts(ps.q)
+    _add_dyadic_deposit!(sums, ps, g, shape, boundary) do p
+        weight = _dyadic_parts(ps.weight[p])
+        current = ntuple(c -> _dyadic_product(charge, weight, _dyadic_parts(ps.v[c][p])), Val(3))
+        return (_dyadic_product(charge, weight), current...)
     end
     return nothing
+end
+
+# Add `Σ_p amplitudes(p)[k] * S_g(x_p)` to each exact `sums[k]`. Built-in shapes
+# return stored binary weights, so every term is an integer times a power of two.
+function _add_dyadic_deposit!(
+    amplitudes,
+    sums::NTuple{K,Array{Rational{BigInt},D}},
+    ps::ParticleSet{D,T},
+    g,
+    shape::Union{NGP,CIC,TSC,PCS},
+    boundary,
+) where {K,D,T<:_IEEEFloat}
+    totals = ntuple(_ -> fill(_DyadicSum(), size(first(sums))), Val(K))
+    stamp = CartesianIndices(ntuple(_ -> width(shape), Val(D)))
+    for p = 1:nparticles(ps)
+        stencil = ntuple(d -> _stencil1d(shape, _particle_cell_position(ps, g, d, p)), Val(D))
+        weights = map(axis -> map(_dyadic_parts, axis[2]), stencil)
+        values = amplitudes(p)
+        for c in stamp
+            o = Tuple(c)
+            weight, power = _dyadic_product(ntuple(d -> weights[d][o[d]], Val(D))...)
+            iszero(weight) && continue
+            index = _stencil_node_index(stencil, g.n, o, boundary)
+            for k = 1:K
+                integer, exponent = values[k]
+                iszero(integer) && continue
+                total = totals[k]
+                total[index...] =
+                    _dyadic_add(total[index...], integer * weight, exponent + power)
+            end
+        end
+    end
+    for k = 1:K, I in eachindex(sums[k])
+        iszero(totals[k][I].integer) || (sums[k][I] += _exact_rational(totals[k][I]))
+    end
+    return sums
+end
+
+_dyadic_storage(values) = eltype(values) <: _IEEEFloat
+
+# Add the exact, unnormalized `Σ_p Π factors[p] * S_g(x_p)` to `sums`.
+function _add_exact_deposit!(sums, ps, factors, g, shape)
+    if shape isa Union{NGP,CIC,TSC,PCS} && all(_dyadic_storage, (ps.weight, ps.x..., factors...))
+        _add_dyadic_deposit!((sums,), ps, g, shape, Val(:periodic)) do p
+            parts = map(values -> _dyadic_parts(_moment_factor_value(values, p)), factors)
+            return (_dyadic_product(parts...),)
+        end
+    else
+        # Custom shapes and other number types can hold values that are not binary.
+        _foreach_exact_moment_contribution(ps, factors, g, shape) do idx, weight
+            sums[idx...] += weight
+        end
+    end
+    return sums
 end
 
 # Exact arithmetic uses the stored represented factors and coefficients, not
@@ -463,10 +507,7 @@ end
 # after eligible finite-input range loss and reuses the package's rounding owner.
 function _exact_moment(ps, factors, g, shape, coefficient)
     Q = Rational{BigInt}
-    sums = fill(zero(Q), g.n)
-    _foreach_exact_moment_contribution(ps, factors, g, shape) do idx, weight
-        sums[idx...] += weight
-    end
+    sums = _add_exact_deposit!(fill(zero(Q), g.n), ps, factors, g, shape)
     scale = _exact_rational(coefficient) / prod(_exact_rational(dx) for dx in g.dx)
     for I in eachindex(sums)
         sums[I] *= scale

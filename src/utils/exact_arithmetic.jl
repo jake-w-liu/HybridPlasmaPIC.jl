@@ -539,6 +539,49 @@ function _scaled_positive_rational_root(::Type{T}, value::Rational{BigInt}, mode
     return _exact_binary_scale(mantissa, exponent)
 end
 
+const _IEEEFloat = Union{Float16,Float32,Float64}
+
+# Signed odd significand and binary exponent of a finite stored value.
+@inline function _dyadic_parts(x::_IEEEFloat)
+    isfinite(x) || throw(ArgumentError("exact dyadic arithmetic requires finite values"))
+    significand, power, sign = Base.decompose(x)
+    iszero(significand) && return Int64(0), 0
+    shift = trailing_zeros(significand)
+    return Int64(significand >> shift) * Int64(sign), Int(power) + shift
+end
+
+@inline _dyadic_product(a) = BigInt(a[1]), a[2]
+@inline _dyadic_product(a, b) = BigInt(widemul(a[1], b[1])), a[2] + b[2]
+@inline function _dyadic_product(a, b, rest...)
+    integer, power = _dyadic_product(a, b)
+    for c in rest
+        integer *= c[1]
+        power += c[2]
+    end
+    return integer, power
+end
+
+# Exact sum `integer * 2^power`. Adding stored binary values needs only shifts,
+# while a rational sum reduces its fraction by a common divisor at every term.
+struct _DyadicSum
+    integer::BigInt
+    power::Int
+end
+_DyadicSum() = _DyadicSum(BigInt(0), 0)
+
+@inline function _dyadic_add(total::_DyadicSum, integer::BigInt, power::Int)
+    iszero(integer) && return total
+    iszero(total.integer) && return _DyadicSum(integer, power)
+    shift = power - total.power
+    shift >= 0 && return _DyadicSum(total.integer + (integer << shift), total.power)
+    return _DyadicSum((total.integer << -shift) + integer, power)
+end
+
+function _exact_rational(total::_DyadicSum)
+    total.power >= 0 && return Rational{BigInt}(total.integer << total.power)
+    return total.integer // (BigInt(1) << -total.power)
+end
+
 # Exact totals use bounded integer accumulation when the represented exponents
 # permit it; the wider path retains every finite stored operand.
 function _exact_float_sum(values::AbstractArray{T}) where {T<:Union{Float16,Float32,Float64}}

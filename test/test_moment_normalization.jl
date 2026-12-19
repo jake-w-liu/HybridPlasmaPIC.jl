@@ -204,6 +204,56 @@ end
     check_exact(ps, FourierGrid((2, 2), (1.0f-25, 1.0f-25)), FixedMomentShape((1e-30, 1.0 - 1e-30)))
 end
 
+@testset "Integer deposits equal rational sums in $(D)D $T" for D = 1:3, T in (Float32, Float64)
+    rng = MersenneTwister(410 + D)
+    g = FourierGrid(ntuple(d -> 4 + d, D), ntuple(_ -> T(3) / 7, D))
+    ps = ParticleSet{D,T}(40; q = -T(5) / 3)
+    for x in ps.x, p in eachindex(x)
+        x[p] = p == 1 ? zero(T) : rand(rng, T) * g.L[1]
+    end
+    # Weights and velocities span the exponent range and include exact cancellation.
+    span = exponent(floatmax(T)) - 1
+    spread() = ldexp(rand(rng, T) - T(1) / 2, rand(rng, -span:span))
+    ps.weight .= [spread() for _ in ps.weight]
+    foreach(v -> v .= [spread() for _ in v], ps.v)
+    ps.weight[2:4] .= (zero(T), nextfloat(zero(T)), floatmax(T))
+    for p = 5:2:15
+        foreach(x -> x[p+1] = x[p], ps.x)
+        ps.weight[p+1] = -ps.weight[p]
+    end
+    for shape in (NGP(), CIC(), TSC(), PCS())
+        # Nonzero openings check that the deposit accumulates.
+        sums = ntuple(_ -> fill(Q(1 // 3), g.n), 4)
+        expected = map(copy, sums)
+        for p in eachindex(ps.weight)
+            axes_stencils = ntuple(D) do d
+                H._stencil1d(shape, H._particle_cell_position(ps, g, d, p))
+            end
+            for offset in CartesianIndices(ntuple(_ -> H.width(shape), D))
+                node = ntuple(d -> mod(axes_stencils[d][1] + offset[d] - 1, g.n[d]) + 1, D)
+                weight = Q(ps.weight[p]) * prod(d -> Q(axes_stencils[d][2][offset[d]]), 1:D)
+                for k = 1:4
+                    expected[k][node...] += Q(ps.q) * weight * (k == 1 ? 1 : Q(ps.v[k-1][p]))
+                end
+            end
+        end
+        H._deposit_exact_charged_moments!(sums, ps, g, shape, Val(:periodic))
+        @test sums == expected
+        current = H._exact_moment(ps, (ps.weight, ps.v[2]), g, shape, ps.q)
+        @test current == (expected[3] .- 1 // 3) ./ prod(Q, g.dx)
+    end
+    ps.v[1][1] = T(Inf)
+    sums = ntuple(_ -> fill(zero(Q), g.n), 4)
+    @test_throws ArgumentError H._deposit_exact_charged_moments!(
+        sums,
+        ps,
+        g,
+        CIC(),
+        Val(:periodic),
+    )
+    @test all(a -> all(iszero, a), sums)
+end
+
 @testset "MOMENT ordinary arithmetic and nonfinite compatibility" begin
     T = Float64
     for D in (1, 3),

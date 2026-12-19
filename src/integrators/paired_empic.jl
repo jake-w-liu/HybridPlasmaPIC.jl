@@ -310,10 +310,9 @@ function _paired_empic_charge!(rho::Array{T}, sums, stage, species, target) wher
     fill!(sums, zero(_PairedEMPICQ))
     g = stage.g
     for ps in species
-        q = Q(ps.q)
-        _foreach_exact_moment_contribution(ps, (ps.weight,), g, stage.shape) do index, weight
-            sums[index...] += q * weight
-        end
+        number = fill(zero(_PairedEMPICQ), g.n)
+        _add_exact_deposit!(number, ps, (ps.weight,), g, stage.shape)
+        sums .+= Q(ps.q) .* number
     end
     # Reconcile the exact represented stencil sum to the collection's DC
     # target before rounding. The spatially constant background drops out.

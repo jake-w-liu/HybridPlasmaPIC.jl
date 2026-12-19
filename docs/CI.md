@@ -135,7 +135,8 @@ patch rather than formatting locally.
 the collision regressions and a controlled comparison with the
 pre-optimization implementation. `collision-peaks` compares process memory
 on both revisions in one job per precision and saves every observation in
-`collision-peak-memory.log`. `package-load` locates a package-loading increase:
+`collision-peak-memory.log`. `exact-moments` [compares exact particle moments](../benchmark/exact_moment_costs.jl)
+with their rational sums and requires identical results. `package-load` locates a package-loading increase:
 it [loads the package](../benchmark/package_load_memory.jl) at eight revisions
 on one runner and reports memory and image sizes without a gate. The [collision guide](LOCAL_COULOMB.md) defines
 the workloads and gates.
