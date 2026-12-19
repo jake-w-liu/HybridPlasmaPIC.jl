@@ -726,9 +726,9 @@ function _validate_checkpoint_configuration_graph(configuration, graph, require_
 end
 
 # FFT plans and scratch belong to the spectral solver and cannot be restored as
-# detached configuration; a plain Yee geometry grid owns no solver scratch.
+# detached configuration; the Yee geometry grids own no solver scratch.
 _checkpoint_owned_scratch(g::FourierGrid) = (g.plan, g.iplan, g.cbuf, g.tbuf, g.abuf, g.sbuf)
-_checkpoint_owned_scratch(::YeeGrid) = ()
+_checkpoint_owned_scratch(::Union{YeeGrid,NonuniformYeeGrid}) = ()
 function _register_checkpoint_configuration_owned!(remember, remember_backing, owned, s, st)
     # Configuration is replaced on restore, whereas these arrays are copied into
     # destination storage. Include the payload to reject retained incoming links.
