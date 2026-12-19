@@ -3878,7 +3878,7 @@ end
 
 function _open_hall_pressure_gate(thermal, opening, coarse, fine)
     Q = _exact_rational
-    discrepancy = maximum(abs(Q(coarse[I]) - Q(fine[I])) for I in CartesianIndices(fine))
+    discrepancy = _exact_max_difference(coarse, fine)
     scale = Q(max(maximum(opening), maximum(fine)))
     return discrepancy, Q(thermal.atol) + Q(thermal.rtol) * scale
 end
@@ -4112,8 +4112,7 @@ end
 
 function _open_hall_field_gate(st, base, coarse, fine)
     Q = _exact_rational
-    discrepancy =
-        maximum(abs(Q(coarse[c][I]) - Q(fine[c][I])) for c = 1:3 for I in CartesianIndices(base[c]))
+    discrepancy = maximum(c -> _exact_max_difference(coarse[c], fine[c]), 1:3)
     scale = max(Q(_mixed_vector_maxabs(base)), Q(_mixed_vector_maxabs(fine)))
     return discrepancy, Q(st.controls.field_atol) + Q(st.controls.field_rtol) * scale
 end

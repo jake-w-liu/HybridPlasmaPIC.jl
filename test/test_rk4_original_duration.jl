@@ -1,5 +1,6 @@
 module TestRK4OriginalDuration
 using HybridPlasmaPIC, Test
+using Random: Xoshiro
 include("yee_charge_oracle.jl")
 const H = HybridPlasmaPIC
 const O = YeeChargeOracle
@@ -58,6 +59,32 @@ end
     # conversion attempts to reinterpret an invalid physical rate.
     @test isnan(H._RK4Affine(zero(T), 2)(zero(T), T(Inf)))
     @test isnan(H._RK4Affine(one(T), 6)(zero(T), T(Inf), -T(Inf), zero(T), zero(T)))
+end
+
+@testset "Certified RK4 combination in $T" for T in (Float32, Float64)
+    rng = Xoshiro(17)
+    for (weights, divisor) in (((1,), 1), ((1,), 2), ((1, 2, 2, 1), 6))
+        certified = 0
+        for trial = 1:400
+            h, x = T(exp2(-8 * rand(rng))), randn(rng, T)
+            rates = map(_ -> T(exp2(trial % 8)) * randn(rng, T), weights)
+            operation = H._RK4Affine(h, divisor)
+            value, resolved = H._rk4_affine_certified(operation, x, rates, weights)
+            reference = affine_reference(x, h, rates, weights, divisor)
+            resolved && (certified += 1; @test O.rounded(value, reference))
+            @test O.rounded(H._rk4_affine_exact(operation, x, rates, weights), reference)
+        end
+        @test certified >= 390
+    end
+    certify(x, h, rate) =
+        H._rk4_affine_certified(H._RK4Affine(h, 1), x, (rate,), (1,))
+    @test certify(zero(T), one(T), zero(T)) === (zero(T), true)
+    # A tie between neighbors, complete cancellation and range ends use rationals.
+    @test !last(certify(one(T), eps(T) / 2, one(T)))
+    @test !last(certify(one(T), one(T), -one(T)))
+    T === Float64 && @test !last(certify(zero(T), floatmin(T), one(T)))
+    @test !last(certify(one(T), one(T), T(Inf)))
+    @test H._rk4_affine_exact(H._RK4Affine(eps(T) / 2, 1), one(T), (one(T),), (1,)) === one(T)
 end
 
 @testset "Ordinary RK4 scalar and fused-array expressions retain their bits" begin

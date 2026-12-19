@@ -717,22 +717,13 @@ end
 function _mixed_pencil_controller_discrepancy(coarse, fine, base, pressure)
     Q = HybridPlasmaPIC._exact_rational
     z = zero(Rational{BigInt})
-    error, scale = z, z
-    for c = 1:3
-        a, b, s = parent(coarse[c]), parent(fine[c]), parent(base[c])
-        for i in eachindex(a, b, s)
-            scale = max(scale, abs(Q(s[i])), abs(Q(b[i])))
-            a[i] == b[i] || (error = max(error, abs(Q(a[i]) - Q(b[i]))))
-        end
-    end
-    pressure === nothing && return (error, scale, z, z)
-    perror, pscale = z, z
-    a, b, s = parent(pressure.coarse), parent(pressure.fine), parent(pressure.base)
-    for i in eachindex(a, b, s)
-        pscale = max(pscale, Q(s[i]), Q(b[i]))
-        a[i] == b[i] || (perror = max(perror, abs(Q(a[i]) - Q(b[i]))))
-    end
-    return (error, scale, perror, pscale)
+    measure(a, b) = maximum(splat(HybridPlasmaPIC._exact_max_difference), zip(a, b))
+    largest(a, b) = Q(max(map(HybridPlasmaPIC._mixed_vector_maxabs, (a, b))...))
+    a, b, s = map(v -> map(parent, v), (coarse, fine, base))
+    field = (measure(a, b), largest(b, s))
+    pressure === nothing && return (field..., z, z)
+    a, b, s = map(v -> (parent(v),), (pressure.coarse, pressure.fine, pressure.base))
+    return (field..., measure(a, b), largest(b, s))
 end
 
 function _mixed_pencil_bath_pressure_scales(faces, density, op)

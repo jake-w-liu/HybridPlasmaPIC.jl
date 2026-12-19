@@ -247,6 +247,20 @@ end
 
 _from_exact(::Type{T}, value::Rational{BigInt}) where {T<:AbstractFloat} = T(value)
 
+# The exact largest |a[i] - b[i]|. Rounding is monotone, so only entries whose
+# rounded difference reaches the largest one so far can hold the maximum.
+function _exact_max_difference(a::AbstractArray{T}, b::AbstractArray{T}) where {T<:AbstractFloat}
+    largest, exact = zero(T), zero(Rational{BigInt})
+    for i in eachindex(a, b)
+        low, high = minmax(a[i], b[i])
+        difference = high - low
+        (low == high || difference < largest) && continue
+        exact = max(exact, _exact_rational(high) - _exact_rational(low))
+        largest = difference
+    end
+    return exact
+end
+
 function _from_exact(::Type{BigFloat}, value::Rational{BigInt})
     n, d = numerator(value), denominator(value)
     iszero(n) && return zero(BigFloat)

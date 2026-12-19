@@ -159,6 +159,18 @@ end
     @test_throws ArgumentError root(Q(0), 24)
 end
 
+@testset "Exact largest difference in $T" for T in (Float16, Float32, Float64)
+    Q, largest = Rational{BigInt}, HybridPlasmaPIC._exact_max_difference
+    # Differences that round alike need the exact comparison, in either order.
+    a, b = T[1, 1, 3, 2], T[-eps(T)/8, -eps(T)/4, 3, 2]
+    for order in ([1, 2, 3, 4], [4, 3, 2, 1])
+        @test largest(a[order], b[order]) == 1 + Q(eps(T)) / 4
+        @test largest(b[order], a[order]) == 1 + Q(eps(T)) / 4
+    end
+    @test largest(a, a) == 0
+    @test largest([floatmax(T), one(T)], [-floatmax(T), zero(T)]) == 2 * Q(floatmax(T))
+end
+
 @testset "Inverse root sums with opposed signs" begin
     Q = Rational{BigInt}
     # Full-precision inputs make the exact comparison operands differ in size.

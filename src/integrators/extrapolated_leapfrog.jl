@@ -893,7 +893,43 @@ end
 @inline _rk4_coefficient_in_range(op::_RK4Affine{T}) where {T} =
     isfinite(op.coefficient) & ((abs(op.coefficient) >= floatmin(T)) | iszero(op.h))
 
+# The complete combination from double-double sums, with whether it is certainly
+# rounded once from the exact value. With N rates, all neglected roundings stay
+# below (N + 8)² * 2^-106 times the magnitude of the terms. `bound` is four times that.
+@inline function _rk4_affine_certified(
+    op::_RK4Affine{T},
+    initial::T,
+    rates::NTuple{N,T},
+    weights::NTuple{N,Int},
+) where {N,T<:Union{Float32,Float64}}
+    op.native_context || return zero(T), false
+    h, divisor, start = Float64(op.h), Float64(op.divisor), Float64(initial)
+    head = tail = size = 0.0
+    for (rate, weight) in zip(rates, weights)
+        term, rest = _eft_two_product(Float64(weight), Float64(rate))
+        head, low = _eft_two_sum(head, term)
+        tail += low + rest
+        size += abs(term)
+    end
+    magnitude = abs(start) + abs(h) * size / divisor
+    iszero(start) && iszero(size) && return zero(T), isfinite(h)
+    0x1p-400 <= magnitude <= 0x1p500 && size <= 0x1p500 && abs(h) <= 0x1p500 ||
+        return zero(T), false
+    product, rest = _eft_two_product(head, h)
+    rest = fma(tail, h, rest)
+    quotient = product / divisor
+    # One fused step returns the exact remainder of the division.
+    remainder = fma(-quotient, divisor, product)
+    total, low = _eft_two_sum(start, quotient)
+    value, rest = _eft_two_sum(total, low + (remainder + rest) / divisor)
+    bound = 4 * Float64(N + 8)^2 * 0x1p-106 * magnitude
+    return _certain_rounding(T, value, value + (rest - bound), value + (rest + bound))
+end
+_rk4_affine_certified(op::_RK4Affine{T}, initial, rates, weights) where {T} = zero(T), false
+
 @noinline function _rk4_affine_exact(op::_RK4Affine{T}, initial, rates, weights) where {T}
+    certified, resolved = _rk4_affine_certified(op, initial, rates, weights)
+    resolved && return certified
     Q = _exact_rational
     total = zero(Rational{BigInt})
     for (rate, weight) in zip(rates, weights)
