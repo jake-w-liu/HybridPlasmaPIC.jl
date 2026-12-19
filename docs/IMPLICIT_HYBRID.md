@@ -468,7 +468,10 @@ field, and refusal of endpoints with negative pressure or a field below `minimum
 It compares one oblique step with an independent solution of the coupled field and
 pressure equations, where the electrons gain the energy that the field loses. Raw and
 archive restarts continue bit for bit. [All 84 checks in the file passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50472583505)
-on Julia 1.13.5 at `710ddcc7`. Wave dispersion and resources remain open.
+on Julia 1.13.5 at `710ddcc7`. A circular whistler of finite amplitude along `B`, with ions
+at rest, must also turn by the exact midpoint phase of
+`ω = k²(Bx - (p_parallel - p_perp) Bx/B²)` for both helicities and two wavelengths. That
+check has no hosted result yet. Dispersion with moving ions and resources remain open.
 
 ## Checkpoint and archive
 

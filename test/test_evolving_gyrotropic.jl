@@ -209,6 +209,33 @@ end
     @test abs(report.energy_change) <= 1e-10
 end
 
+# With ions at rest, a circular wave keeps |B| and both pressures uniform at any
+# amplitude. Its frequency is k^2 (Bx - (p_par - p_perp) Bx / B^2). The midpoint field is
+# shorter by cos(angle / 2), where angle is the phase of one step.
+function circular_wave_angle(k, amplitude, dt)
+    angle = 0.0
+    for _ = 1:200
+        B2 = 0.6^2 + (amplitude * cos(angle / 2))^2
+        angle = 2 * atan(dt * k^2 * (0.6 - 0.2 * 0.6 / B2) / 2)
+    end
+    return angle
+end
+
+@testset "Pressure anisotropy slows a finite whistler, mode $mode" for mode in (1, -1, 2)
+    amplitude, steps, dt = 1 / 4, 4, 1 / 2
+    phase(angle) = [2 * pi * mode * i / 5 + angle for i = 0:4]
+    By, Bz = amplitude .* cos.(phase(0)), amplitude .* sin.(phase(0))
+    st, species = oblique((0, 0, 0), 2.0^60; By, Bz)
+    foreach(_ -> step!(st, species, dt), 1:steps)
+    k = 2 * pi * mode / 5
+    angle = steps * circular_wave_angle(k, amplitude, dt)
+    turned = phase(angle)
+    expected = [amplitude .* cos.(turned), amplitude .* sin.(turned), fill(0.1, 5), fill(0.3, 5)]
+    @test all(map((a, b) -> maximum(abs, a .- b) <= 1e-10, transverse(st), expected))
+    # An isotropic pressure would turn the wave much further.
+    @test steps * 2 * atan(dt * k^2 * 0.6 / 2) - angle > 0.8
+end
+
 function conducting(closure; pe, B = (0, 0, 1), mass = 1)
     g = FourierGrid((4,), (4.0,))
     ps = ParticleSet{1,Float64}(4; m = mass)

@@ -167,6 +167,8 @@ Nyquist errors in `implicit-heat-mode.log`.
 `implicit-yee-em` compares [charged 2D and 3D modes](IMPLICIT_YEE_EM.md#charged-transverse-mode)
 with the exact midpoint and continuous phases. It records field and particle
 errors, work, constraints and restart checks in `implicit-yee-em-mode.log`.
+`implicit-yee-preconditioner.log` holds step times with and without the
+[vacuum preconditioner](../benchmark/implicit_yee_preconditioner.jl).
 
 `sheared-hybrid` measures [circular-mode errors](SHEARED_PERIODIC_HYBRID.md#circular-hall-mode)
 and nonzero work on the periodic map in `sheared-hall-wave.log`.
