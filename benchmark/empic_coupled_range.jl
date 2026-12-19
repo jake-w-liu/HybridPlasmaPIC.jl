@@ -22,9 +22,14 @@ const PROFILES = (
     cubic = (model = EMPIC, n = (6, 5, 5), shape = PCS()),
 )
 # The outer exponents leave the native transform range. The middle one does not
-# and checks the scaling argument on the ordinary path.
-exponents(::Type{Float32}) = (-118, -30, 115)
-exponents(::Type{Float64}) = (-1010, -500, 1010)
+# and checks the scaling argument on the ordinary path. The upper end of that
+# range falls with the cell count, so small grids need a larger exponent. Their
+# largest charge density is between 1/4 and 1 at k = 0.
+function exponents(::Type{T}, n) where {T}
+    lower, middle, upper = T === Float32 ? (-118, -30, 115) : (-1010, -500, 1010)
+    native = exponent(last(H._em_density_transform_bounds(T, prod(n))))
+    return (lower, middle, max(upper, native + 4))
+end
 const CALL = 1 / 32
 
 function control(::Type{T}, s, shape, policy) where {T}
@@ -163,7 +168,8 @@ function child(precision, name, exponent, policy_name)
     errors = (; field = Float64(field_error), orbit = Float64(orbit_error), gate = Float64(gate))
     println((; T, name, k, policy, intervals, recovered, replay, same_path, costs))
     println((; T, name, k, policy, cost, errors, accurate))
-    ok = replay && same_path && recovered == (k in (first(exponents(T)), last(exponents(T))))
+    outer = exponents(T, profile.n)[[1, 3]]
+    ok = replay && same_path && recovered == (k in outer)
     # The banded policy documents a cancellation limit, so only its replay and
     # admission are gated. Its measured error is retained for comparison.
     policy === true || (ok &= accurate)
@@ -177,9 +183,10 @@ function main()
     head = readchomp(`git -C $root rev-parse HEAD`)
     println((; julia = VERSION, cpu = Sys.CPU_NAME, head))
     failures = String[]
-    for T in (Float32, Float64), name in keys(PROFILES), k in exponents(T)
-        policies = name === :box && k != exponents(T)[2] ? ("integer", "banded") : ("integer",)
-        for policy in policies
+    for T in (Float32, Float64), (name, profile) in pairs(PROFILES)
+        for (position, k) in enumerate(exponents(T, profile.n)),
+            policy in (name === :box && position != 2 ? ("integer", "banded") : ("integer",))
+
             command = `$julia $(@__FILE__) --child $(string(T)) $(string(name)) $k $policy`
             output = read(ignorestatus(command), String)
             print(output)
