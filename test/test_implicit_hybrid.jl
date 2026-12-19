@@ -366,7 +366,10 @@ end
     preconditioner,
     flow,
     conducting,
-) in ((:hall, STILL, false), (:hall_advection, FLOWING, true))
+) in (
+    (:hall, STILL, false),
+    (:hall_advection, FLOWING, true),
+)
     # A small random divergence-free field excites every mode. The largest Hall
     # rotation of the step is 22.
     function solve(choice)
