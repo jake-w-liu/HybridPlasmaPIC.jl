@@ -259,6 +259,7 @@ const HPIC_TEST_GROUPS = [
         "test_shock_cn_fourier_cache.jl",
         "test_implicit_hybrid_subcycle.jl",
         "test_implicit_yee_cell_tiling.jl",
+        "test_implicit_yee_nonuniform.jl",
         "test_toroidal_annulus_canonical_load.jl",
         "test_toroidal_annulus_walls.jl",
         "test_toroidal_annulus_inputs.jl",

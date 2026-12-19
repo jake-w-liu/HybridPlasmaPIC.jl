@@ -557,6 +557,10 @@ before publication.
   Cayley map on an inexactly tiled grid, wide-cloud partition of unity and
   deposits against an independent image sum, a uniform background, planar
   persistence, and exact tilings keeping schema 2.
+- `test/test_implicit_yee_nonuniform.jl`: unequal PEC cells with charge, orbit
+  current, force, field update, plate Gauss and energy rebuilt from direct cloud
+  integrals in both kinematics, tiled scatter parity, raw replay, and rejection
+  of a plate crossing.
 
 ### Charged transverse mode
 
