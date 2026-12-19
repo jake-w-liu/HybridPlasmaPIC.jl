@@ -190,6 +190,5 @@ It checks the redistribution admission rules, the derived per-rank seeds
 against an independent oracle, exact field and particle records, and bitwise
 continuation on an identical layout.
 `test/test_distributed_collisional_live_transfer.jl` moves and restores seeded
-states between process grids and continues them. Symmetric ES qualification needs
-independent velocity-Verlet and paired collision checks, clock and zero-step
-checks, and same-layout and repartitioned seeded continuation.
+states between process grids and continues them, with either split. Symmetric ES
+qualification still needs independent velocity-Verlet, clock and zero-step checks.

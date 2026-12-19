@@ -69,7 +69,8 @@ Base.@nospecializeinfer function _clt_seeded(
     @test transfer!(model, source) === model
     @test bits(model, species) == bits(source, source_species) == expected
     @test model.phase === :ready && model.collision_epoch == source.collision_epoch == 1
-    @test model.source_count == 1 && model.source_time == model.inner.time[] == 1 / 32
+    @test model.source_count == 1 && model.source_time == 1 / 32
+    @test model.inner.time[] == source.inner.time[] && model.inner.step[] == source.inner.step[]
 
     rank = MPI.Comm_rank(comm)
     directory = MPI.bcast(rank == 0 ? mktempdir() : "", 0, comm)
@@ -123,12 +124,33 @@ end
         # Cell-keyed streams have no rank stream to redistribute.
         @test_throws ArgumentError repartition_espic!(model, source; rng_redistribution = policy)
     end
-    @testset "Seeded electromagnetic" begin
+    @testset "Seeded electrostatic with collision half steps" begin
+        stream = (collision_seed = 0x71, split_policy = :coulomb_verlet_coulomb)
+        source, model = _clt_seeded(
+            (grid, species) -> electrostatic_model(grid, species; stream...),
+            advance!,
+            repartition_espic!,
+            electrostatic,
+            _crs_species,
+            _crs_empty,
+            comm,
+        )
+        # Equal weights and masses: each half step conserves energy and momentum.
+        for st in (source, model), half in (:opening_collision, :closing_collision)
+            change = getproperty(st.last_work.work, half)
+            @test abs(change.energy) <= 64eps() && all(p -> abs(p) <= 64eps(), change.momentum)
+        end
+    end
+    @testset "Seeded electromagnetic $split_policy, $n_sub substeps" for (split_policy, n_sub) in (
+        (:field_then_coulomb, 1),
+        (:field_then_coulomb, 2),
+        (:coulomb_field_coulomb, 1),
+    )
         function build(grid, species)
-            inner = distributed_empic(grid, species; c = 1.0, grid_dc = :project)
+            inner = distributed_empic(grid, species; c = 1.0, grid_dc = :project, n_sub)
             _pencil_fill_mode!(inner.B[3], i -> 1 / 8 + sinpi(i[1] / 2) / 64)
             collision_stream = :philox4x32_10_cell_channel_counter_v1
-            stream = (; collision_seed = 0x71, collision_stream)
+            stream = (; collision_seed = 0x71, collision_stream, split_policy)
             return distributed_collisional_empic(inner, species; coulomb..., stream...)
         end
         arrays(m) = (m.E..., m.B..., m.J..., m.rho_n, m.rho_np1)

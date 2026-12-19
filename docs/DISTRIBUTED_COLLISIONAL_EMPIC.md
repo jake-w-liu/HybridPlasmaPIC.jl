@@ -158,6 +158,6 @@ File-level behaviour follows the
 `test/test_distributed_empic_fixed_populations.jl` checks that the
 constructor rejects a positive scalar Coulomb logarithm with fixed
 charge-only populations.
-`test/test_distributed_collisional_live_transfer.jl` steps a seeded carried-split
-model, moves and restores it between process grids and continues it. The
-two-sided split, common substeps and stock streams have no MPI test yet.
+`test/test_distributed_collisional_live_transfer.jl` steps seeded models with
+either split and with two common substeps, moves and restores them between
+process grids and continues them. Stock streams have no MPI test yet.
