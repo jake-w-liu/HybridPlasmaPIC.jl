@@ -245,6 +245,15 @@ function _build_attempt(root, identity, validation_dir)
         _digest(license) == source["license_sha256"] ||
             throw(ReferenceFailure("Pinned license checksum mismatch; see $logpath"))
         if identity["reference"] == "nhds"
+            # Checkout order can leave configure.ac newer than the generated files
+            # committed beside it. Make would then run aclocal-1.15, autoconf and
+            # automake-1.15 inside the pinned source. Refresh in dependency order.
+            for name in ("aclocal.m4", "configure", "Makefile.in", joinpath("src", "Makefile.in"))
+                generated = joinpath(src, name)
+                isfile(generated) ||
+                    throw(ReferenceFailure("Pinned NHDS source lacks $name; see $logpath"))
+                touch(generated)
+            end
             # Upstream configure permits spaces in cwd, but rejects them in srcdir.
             configure = joinpath("..", "source", "configure")
             sh = tools["sh"]["path"]

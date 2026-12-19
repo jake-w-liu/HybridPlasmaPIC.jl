@@ -172,7 +172,7 @@ function _write_shock_profile_comparison(artifact_dir, id, local_history, extern
         i in eachindex(s.x)
     )
     _write_csv(
-        joinpath(artifact_dir, "${id}_local_raw_profiles.csv"),
+        joinpath(artifact_dir, "$(id)_local_raw_profiles.csv"),
         ("time_Omega_ci", "x_di", _SHOCK_RAW_COLUMNS...),
         raw_rows,
     )
@@ -184,7 +184,7 @@ function _write_shock_profile_comparison(artifact_dir, id, local_history, extern
         ) for j = 1:nt for (i, x) in enumerate(samples)
     )
     _write_csv(
-        joinpath(artifact_dir, "${id}_aligned_profiles.csv"),
+        joinpath(artifact_dir, "$(id)_aligned_profiles.csv"),
         ("code", "time_Omega_ci", "x_from_front_di", _SHOCK_PROFILE_COLUMNS...),
         aligned_rows,
     )
@@ -194,7 +194,7 @@ function _write_shock_profile_comparison(artifact_dir, id, local_history, extern
         (name, frame) in (("local", local_frame), ("hybridvpic", external_frame)) for j = 1:nt
     )
     _write_csv(
-        joinpath(artifact_dir, "${id}_front_history.csv"),
+        joinpath(artifact_dir, "$(id)_front_history.csv"),
         ("code", "time_Omega_ci", "x_front_di", "fitted_speed_vA", "position_fit_rms_di"),
         front_rows,
     )
@@ -211,7 +211,7 @@ function _write_shock_profile_comparison(artifact_dir, id, local_history, extern
         (samples[i], _SHOCK_PROFILE_COLUMNS[k], lm, ls, em, es, rms)
     end
     return _write_csv(
-        joinpath(artifact_dir, "${id}_profile_summary.csv"),
+        joinpath(artifact_dir, "$(id)_profile_summary.csv"),
         (
             "x_from_front_di",
             "observable",
