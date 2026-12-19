@@ -298,7 +298,8 @@ end
 # `isequal` compares the bath record by identity, so compare its energies.
 function bath_state(st, species)
     state = H._checkpoint_state(st, species)
-    return merge(state, (pressure_bath = (state.pressure_bath.opening, state.pressure_bath.energy),))
+    bath = state.pressure_bath
+    return merge(state, (pressure_bath = (bath.opening, bath.energy),))
 end
 
 # The plasma moves by about 1e-8 in one step of 2^-34, so each bath sees a fixed inflow
@@ -339,11 +340,11 @@ end
     end
 
     # The second stage of a much longer step would drain the hot bath below zero.
-    small, ions = bath_fixture(h, 32.0; options...)
-    before = bath_state(small, ions)
-    @test_throws "negative or nonfinite trial energy" step!(small, ions, h)
-    @test isequal(bath_state(small, ions), before)
-    @test step!(small, ions, h / 64) === small
+    small, markers = bath_fixture(h, 32.0; options...)
+    before = bath_state(small, markers)
+    @test_throws "negative or nonfinite trial energy" step!(small, markers, h)
+    @test isequal(bath_state(small, markers), before)
+    @test step!(small, markers, h / 64) === small
 end
 
 # Without homogeneous radial traces the SBP boundary term remains; with them
