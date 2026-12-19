@@ -67,5 +67,5 @@ stale-cache rejection, `deepcopy` independence, dimension admission, and
 operator allocation below one spectrum against the uncached path's eight.
 
 The [solver tests](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50465611593/job/155715447803) and the [cache tests](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50465611593/job/155715447932)
-passed at `24a790c0`. Whole-step time and allocation against the `ce52836` CN baseline
-are not yet measured.
+passed at `24a790c0`. [`benchmark/shock_cn_steps.jl`](../benchmark/shock_cn_steps.jl) compares
+whole-step time and allocation with the `ce52836` CN baseline. It has no hosted result yet.

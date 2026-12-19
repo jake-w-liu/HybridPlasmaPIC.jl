@@ -4,11 +4,13 @@
 #   julia --startup-file=no benchmark/shared_environment.jl CHECKOUT
 using TOML
 
-# Version bounds may differ between revisions. Any other difference in Project.toml
-# changes what the package loads, and then the revisions are not comparable.
+# Version bounds and test-only packages may differ between revisions. A difference in the
+# entries below changes what the package loads, and then they are not comparable.
+const LOADED = ("name", "uuid", "deps", "weakdeps", "extensions")
+
 function share_environment(checkout)
     current = joinpath(@__DIR__, "..")
-    declared(root) = filter(!=("compat") ∘ first, TOML.parsefile(joinpath(root, "Project.toml")))
+    declared(root) = filter(in(LOADED) ∘ first, TOML.parsefile(joinpath(root, "Project.toml")))
     declared(checkout) == declared(current) ||
         error("$checkout declares other dependencies than the current checkout")
     for file in ("Project.toml", "Manifest.toml")

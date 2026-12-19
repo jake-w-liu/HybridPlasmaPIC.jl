@@ -174,6 +174,9 @@ errors, work, constraints and restart checks in `implicit-yee-em-mode.log`.
 `sheared-hybrid` measures [circular-mode errors](SHEARED_PERIODIC_HYBRID.md#circular-hall-mode)
 and nonzero work on the periodic map in `sheared-hall-wave.log`.
 
+`shock-cn` compares [complete implicit shock steps](../benchmark/shock_cn_steps.jl) with
+the first version of the solver and saves their times in `shock-cn-steps.log`.
+
 `toroidal-annulus` runs the [geometry and face-work campaign](TOROIDAL_ANNULUS_HYBRID.md#manufactured-annulus-geometry-and-face-work)
 after the annulus and fusion regressions. The artifact includes the volume,
 flux and radial induction errors in `annulus-geometry.log`.

@@ -62,6 +62,7 @@ on:
           - pencil-models-extended
           - model-coverage
           - open-hall-hybrid
+          - shock-cn
           - format-candidate
           - source-representation
           - tps-studies
@@ -264,6 +265,7 @@ jobs:
             suites = Dict(
               "slab-gyrokinetic" => ("test_slab_gyrokinetic.jl", "test_slab_gyrokinetic_oracles.jl", "test_slab_gyrokinetic_guides.jl", "test_slab_gyrokinetic_pairs.jl", "test_slab_gyrokinetic_em.jl", "test_slab_gyrokinetic_weights.jl", "test_slab_gyrokinetic_mirror_thermal_pairs.jl"),
               "sheared-hybrid" => ("test_sheared_hybrid.jl",),
+              "shock-cn" => ("test_shock_cn.jl", "test_shock_cn_fourier_cache.jl"),
               "toroidal-annulus" => ("test_toroidal_annulus_hybrid.jl", "test_toroidal_annulus_canonical_load.jl", "test_toroidal_annulus_walls.jl", "test_toroidal_annulus_inputs.jl", "test_fusion.jl"),
               "toroidal-solid" => ("test_toroidal_solid_models.jl",),
               "implicit-em" => ("test_implicit_em.jl", "test_implicit_hybrid_phase.jl"),
@@ -613,6 +615,23 @@ jobs:
         run: |
           julia --startup-file=no --threads=1 --project=. benchmark/exact_moment_costs.jl \
             "$PWD/.hpic-before-moments" 2>&1 | tee exact-moment-costs.log
+      - name: Check out the first implicit shock solver
+        if: ${{ inputs.suite == 'shock-cn' }}
+        uses: actions/checkout@v7
+        with:
+          ref: ce52836b23e322114913a4ce1de0a82f28f018ba
+          path: .hpic-before-shock
+          persist-credentials: false
+      - name: Compare complete implicit shock steps on two revisions
+        if: ${{ inputs.suite == 'shock-cn' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          julia --startup-file=no benchmark/shared_environment.jl .hpic-before-shock
+          julia --startup-file=no --project="$PWD/.hpic-before-shock" \
+            -e 'using Pkg; Pkg.instantiate(); using HybridPlasmaPIC'
+          julia --startup-file=no --threads=1 --project=. benchmark/shock_cn_steps.jl \
+            "$PWD/.hpic-before-shock" 2>&1 | tee shock-cn-steps.log
       - name: Check out the collision campaign baseline
         if: ${{ inputs.suite == 'collision-resources' || inputs.suite == 'collision-peaks' }}
         uses: actions/checkout@v7
@@ -691,6 +710,7 @@ jobs:
             sheared-hall-wave.log
             collision-peak-memory.log
             collision-comparison.log
+            shock-cn-steps.log
             energy-resources.log
             empic-continuity.log
             empic-products.log
