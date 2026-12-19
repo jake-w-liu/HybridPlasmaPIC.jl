@@ -213,7 +213,7 @@ jobs:
               "particle-accuracy" => ("test_boris_accuracy.jl", "test_relativistic_species_factors.jl", "test_relativistic_output_closure.jl"),
               "electromagnetic-continuity" => ("test_empic_integer_fft.jl", "test_empic_relativistic_species.jl"),
               "electromagnetic-mixed-modes" => ("test_empic_integer_fft.jl",),
-              "electron-transport" => ("test_electron_ion_drift_exchange.jl", "test_quasineutral_friction.jl", "test_yee_fluid_saturated_conduction.jl", "test_open_hall_limited_heat.jl"),
+              "electron-transport" => ("test_electron_ion_drift_exchange.jl", "test_quasineutral_friction.jl", "test_yee_cold_face_donor.jl", "test_yee_fluid_saturated_conduction.jl", "test_open_hall_limited_heat.jl"),
               "electron-conduction" => ("test_electron_conduction.jl", "test_evolving_pressure.jl", "test_transport_electrons.jl", "test_transport_electrons_io.jl", "test_transport_hyperresistivity.jl", "test_scalar_pressure_range.jl"),
               "field-aligned-conduction" => ("test_field_aligned_conduction.jl", "test_electron_conduction.jl", "test_transport_electrons_io.jl", "test_scalar_pressure_range.jl", "test_implicit_hybrid_pressure.jl"),
               "flux-limited-conduction" => ("test_flux_limited_conduction.jl", "test_field_aligned_conduction.jl", "test_electron_conduction.jl", "test_transport_electrons_io.jl", "test_scalar_pressure_range.jl", "test_implicit_hybrid_pressure.jl"),

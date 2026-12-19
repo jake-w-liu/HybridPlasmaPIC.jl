@@ -419,13 +419,14 @@ end
 # Diffusion of at most a dx/2 over the time T moves values by less than a dx T,
 # which bounds every error on every mesh. The finest bound is below
 # OSCILLATION_LIMIT. The second-order terms still reach a tenth of the leading
-# velocity error between 64 and 128 cells, so orders are taken from 128 cells.
+# velocity error between 64 and 128 cells. That order is printed, and the band
+# applies from 128 cells.
 const OSCILLATION_LIMIT = 0.01
 function cold_oscillation()
     a, duration = 0.25, 1.5
     s, c = sincos(duration)
     coarse = nothing
-    for N in (128, 256, 512)
+    for N in (64, 128, 256, 512)
         dx = LENGTH / N
         nodes = [(i - 1) * dx for i = 1:N]
         model = YeeColdElectronFluid(
@@ -460,7 +461,7 @@ function cold_oscillation()
         println((; cold_oscillation = N, steps, error, sign_change, order, control))
         @assert control > 10 * OSCILLATION_LIMIT
         @assert maximum(error) < a * dx * duration
-        order === nothing || @assert all(p -> abs(p - 1) < ORDER_BAND, order)
+        N < 256 || @assert all(p -> abs(p - 1) < ORDER_BAND, order)
         coarse = error
     end
     @assert maximum(coarse) < OSCILLATION_LIMIT

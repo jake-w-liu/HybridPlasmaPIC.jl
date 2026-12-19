@@ -725,6 +725,9 @@ records which capabilities have test and CI evidence, and the
 
 ### Fixed
 
+- Converge the cold Yee electron density where the velocity changes sign.
+  Each face uses one donor velocity and a smooth momentum exchange.
+  Pressureless checkpoints move to schema 18 and older ones are rejected.
 - Bound the exact neutral stock in ionizing electrostatics. Residence exhaust
   and periodic transport round each transfer to 128 bits and keep exact
   totals. Checkpoints saved with these options under `_v1` policies are
