@@ -207,5 +207,7 @@ payload, so later matching-layout restores are bitwise again. The checkpoint
 schema is unchanged.
 
 `test/test_distributed_collisional_rank_streams.jl` covers this policy for
-collisional ES at 2 ranks. No test yet exercises seeded ES/EM streams
-or seeded repartition.
+collisional ES. `test/test_distributed_collisional_live_transfer.jl` moves
+seeded ES, EM and hybrid states and stock ES states between process grids and
+continues both copies. Restoring a seeded checkpoint onto a different layout has
+no test yet.
