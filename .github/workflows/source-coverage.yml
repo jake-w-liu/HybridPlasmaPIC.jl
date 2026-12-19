@@ -1,0 +1,73 @@
+name: Source coverage
+
+# Run the CPU test groups with line tracing and list the source that no test ran.
+# The traced runs are slower and set no gate. A failed test still leaves its trace.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  trace:
+    name: Trace group ${{ matrix.group }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+      - uses: julia-actions/cache@v3
+        with:
+          save-always: 'false'
+          delete-old-caches: 'false'
+      - name: Run the tests with line tracing
+        continue-on-error: true
+        shell: bash
+        env:
+          HPIC_TEST_GROUP: ${{ matrix.group }}
+        run: |
+          if [[ "$HPIC_TEST_GROUP" == 3 ]]; then
+            export JULIA_NUM_THREADS=2
+          fi
+          julia --project=. -e '
+            using Pkg
+            Pkg.instantiate()
+            trace = joinpath(pwd(), "trace-$(ENV["HPIC_TEST_GROUP"]).info")
+            source = joinpath(pwd(), "src")
+            Pkg.test(; coverage = trace, julia_args = `--code-coverage=@$source`)' \
+            2>&1 | tee trace-log.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: trace-${{ matrix.group }}
+          path: |
+            trace-${{ matrix.group }}.info
+            trace-log.txt
+          if-no-files-found: error
+
+  report:
+    name: List unexecuted source
+    needs: trace
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: trace-*
+          path: traces
+      - name: Merge the traces
+        run: julia --startup-file=no tools/coverage_report.jl traces coverage-report
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coverage-report
+          path: coverage-report

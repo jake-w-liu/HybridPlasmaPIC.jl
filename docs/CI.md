@@ -2,7 +2,7 @@
 
 CI runs on GitHub-hosted Ubuntu runners. Julia is not run on the development
 machine. The [main workflow](../.github/workflows/HybridPlasmaPIC-CI.yml) queues
-on each push and pull request and also supports manual dispatch. Four manual workflows
+on each push and pull request and also supports manual dispatch. Six manual workflows
 provide focused checks, CUDA device coverage and diagnostics.
 
 ## Main workflow
@@ -204,6 +204,11 @@ a run on the target GPU.
 Two further manual workflows, `WhistlerAllocationDiagnostic.yml` and
 `relativistic-normal-diagnostic.yml`, record diagnostic observations only and
 are not acceptance gates.
+
+The manual `source-coverage.yml` workflow runs the 16 test groups with line tracing and
+merges the traces with [`tools/coverage_report.jl`](../tools/coverage_report.jl). Its
+`coverage-report` artifact lists the definitions and line ranges in `src` that no test
+ran. It sets no gate and does not trace MPI or device jobs.
 
 ## Acceptance and publication
 
