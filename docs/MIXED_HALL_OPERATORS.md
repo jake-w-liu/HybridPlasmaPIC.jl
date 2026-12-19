@@ -39,7 +39,9 @@ J = curl B,   E = −ui×B + (J×B)/n − ∇pe/n,   out = −curl E
 `IsothermalElectrons` the method forms `pe = Te n`; with `EvolvingElectrons`
 pass the stage `pressure` (strictly positive). `physics` must have
 `η = ηH = de2 = 0`, and `n ≥ nfloor` everywhere; density is never clipped.
-Any nonfinite intermediate rejects the call. The returned E, J, pe, ∇pe, 1/n
+Ohm products outside the normal range are recomputed exactly and rounded once.
+Any nonfinite intermediate, or an Ohm field that underflows as a whole, rejects
+the call. The returned E, J, pe, ∇pe, 1/n
 and rate arrays are borrowed workspace buffers, valid until the next call.
 
 `mixed_magnetic_rate_budget(B, E, J, rate, op)` (also part of the RHS report)

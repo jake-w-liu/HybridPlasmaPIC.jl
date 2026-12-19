@@ -500,7 +500,7 @@ function _mixed_pencil_hall_fields!(
     )
     _mixed_pencil_curl!(work.rate, work.E, op)
     HybridPlasmaPIC._faraday_negate!(map(parent, work.rate))
-    return merge(fields, (rate = work.rate, source_risk = false))
+    return merge(fields, (rate = work.rate,))
 end
 
 function _mixed_pencil_hall_electric!(
@@ -584,11 +584,11 @@ function _mixed_pencil_hall_electric!(
         _mixed_pencil_derivative!(work.gradp[d], work.pe, op, d)
     end
     _mixed_pencil_curl!(work.J, B, op)
-    HybridPlasmaPIC._mpi_collective_stage(op.comm, context, "Ohm field assembly") do
+    risk = HybridPlasmaPIC._mpi_collective_stage(op.comm, context, "Ohm field assembly") do
         E = map(parent, work.E)
         # All three inactive hyperresistive rows read the same exact zero.
         lapJ = fill!(parent(work.zero_lapJ), zero(T))
-        risk = HybridPlasmaPIC._ohm_field_rows!(
+        inexact = HybridPlasmaPIC._ohm_field_rows!(
             E,
             map(parent, ui),
             map(parent, B),
@@ -599,12 +599,10 @@ function _mixed_pencil_hall_electric!(
             zero(T),
             zero(T),
         )
-        risk && throw(
-            ArgumentError(
-                "distributed mixed Hall original-product Faraday range recovery is unsupported",
-            ),
-        )
         foreach(a -> HybridPlasmaPIC._mixed_finite(a, "distributed mixed Hall electric field"), E)
+        inexact
     end
+    # Only a rate differentiates this field.
+    rate_output === nothing || _pencil_require_resolved_ohm(work.E, risk, op.comm, context)
     return (E = work.E, J = work.J, pe = work.pe, gradp = work.gradp, ninv = work.ninv)
 end

@@ -76,7 +76,7 @@ function _open_hall_complete_fields!(st::OpenHallHybrid, f::HybridFields; ion_fo
         pressure === nothing && throw(ArgumentError("open Hall donor transport requires pressure"))
         _open_hall_donor_gradient(donor.graph, pressure)
     end
-    risk = _mixed_hall_electric!(
+    underflows = _mixed_hall_electric!(
         f.B,
         f.n,
         f.ui,
@@ -89,8 +89,8 @@ function _open_hall_complete_fields!(st::OpenHallHybrid, f::HybridFields; ion_fo
     )
     inertia = _open_hall_inertia(st)
     inertia !== nothing &&
-        risk &&
-        throw(ArgumentError("open Hall axial completion needs a materializable ideal source"))
+        underflows &&
+        throw(ArgumentError("open Hall axial completion: the Ohm field underflows as a whole"))
     _open_hall_complete_inertia!(st, w.E, inertia, ion_force)
     copyto!(f.pe, w.pe)
     copyto!(f.ninv, w.ninv)

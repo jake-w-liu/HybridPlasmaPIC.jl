@@ -334,6 +334,32 @@ end
     end
 end
 
+@testset "Actual-pencil hybrid Ohm products outside the normal range" begin
+    comm = MPI.COMM_WORLD
+    tiny = sqrt(floatmin(Float64)) / 1024
+    function uniform_model(B, velocity)
+        g = distributed_fourier_grid((4, 4, 4), (1.0, 1.0, 1.0); comm)
+        ions = _pencil_charged_species(comm)
+        ps = only(ions)
+        fill!(ps.weight, 1 / 64)
+        for c = 1:3
+            fill!(ps.v[c], velocity[c])
+        end
+        hybrid = distributed_hybrid(g, ions, HybridModel(IsothermalElectrons(0.0)))
+        for c = 1:3
+            fill!(parent(hybrid.fields.B[c]), B[c])
+        end
+        return init!(hybrid, ions), ions
+    end
+    model, species = uniform_model((0.0, 0.0, tiny), (tiny, 0.0, 0.0))
+    @test_throws "underflows" step!(model, species, 1 / 32)
+    # One product underflows beside a normal one, so the uniform state is stationary.
+    model, species = uniform_model((1.0, 0.0, tiny), (tiny, 0.0, 1 / 8))
+    step!(model, species, 1 / 32)
+    @test all(value -> abs(value + 1 / 8) <= 128eps(), parent(model.fields.E[2]))
+    @test all(value -> abs(value - 1) <= 128eps(), parent(model.fields.B[1]))
+end
+
 @testset "Actual-pencil vacuum Maxwell mode and continuation" begin
     comm = MPI.COMM_WORLD
     g = distributed_fourier_grid((4, 4, 4), (1.0, 1.0, 1.0); comm)

@@ -102,6 +102,33 @@ _mho_wave(n, c) = [
     end
 end
 
+@testset "Distributed mixed Hall products outside the normal range" begin
+    comm, n, L = MPI.COMM_WORLD, (9, 8), (2.0, 3.0)
+    serial, op = MixedShockOperators(n, L), distributed_mixed_shock_operators(n, L; comm)
+    tiny = sqrt(floatmin(Float64)) / 1024
+    physics = HybridModel(IsothermalElectrons(0.0))
+    out = ntuple(_ -> distributed_field(op), 3)
+    foreach(a -> fill!(parent(a), 1.0), out)
+    function rate!(B, ui)
+        owned(v) = map(a -> _mho_owned(op, a), v)
+        work = distributed_mixed_hall_workspace(op)
+        return mixed_hall_rhs!(out, owned(B), _mho_owned(op, ones(n)), owned(ui), physics, op, work)
+    end
+    flow = (fill(tiny, n), zeros(n), zeros(n))
+    @test_throws "underflows" rate!((zeros(n), zeros(n), fill(tiny, n)), flow)
+    @test all(a -> all(isone, parent(a)), out)
+    # Only the rank that owns the first row holds a normal field component. The others
+    # must still accept the step.
+    B = (ones(n), zeros(n), fill(tiny, n))
+    flow[3][:, 1] .= 1 / 8
+    rate = ntuple(_ -> zeros(n), 3)
+    expected =
+        mixed_hall_rhs!(rate, B, ones(n), flow, physics, serial, MixedHallWorkspace(serial))
+    report = rate!(B, flow)
+    @test maximum(abs, expected.E[2]) == 1 / 8
+    @test _mho_close(report.E, expected.E, comm) && _mho_close(out, rate, comm)
+end
+
 @testset "Distributed mixed Hall projection recovers a known field" begin
     # The feasible wave and the removed correction of the serial projection test.
     comm, nx = MPI.COMM_WORLD, 9

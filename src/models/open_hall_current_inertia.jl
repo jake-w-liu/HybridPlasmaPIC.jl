@@ -304,8 +304,9 @@ function _open_hall_inertial_raw_rate!(st, inertia, B, n, ui)
     hall = w.hall
     all(iszero, B[1]) ||
         throw(_OpenHallRetry(:inertial_longitudinal_field, "axial induction requires stored Bx=0"))
-    risk = _mixed_hall_electric!(B, n, ui, inertia.ideal_model, op, hall; out = w.combined)
-    risk && throw(ArgumentError("open Hall axial induction requires a materializable ideal source"))
+    underflows = _mixed_hall_electric!(B, n, ui, inertia.ideal_model, op, hall; out = w.combined)
+    underflows &&
+        throw(ArgumentError("open Hall axial induction: the Ohm field underflows as a whole"))
     current_work = _open_hall_power(hall.J, hall.E, op)
     _open_hall_inertia_filter!(hall.E, inertia, op, hall.J)
     residual = _open_hall_inertia_response!(st, inertia, hall.E, w.combined)

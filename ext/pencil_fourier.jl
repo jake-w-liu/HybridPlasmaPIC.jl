@@ -256,6 +256,16 @@ function _finite_vector_magnitude(v)
     return max(magnitude, _finite_magnitude(v[3]))
 end
 
+# Collective form of HybridPlasmaPIC._ohm_field_resolved: every rank takes the same decision
+# for any layout. The second reduction runs only if a product left the normal range.
+function _pencil_require_resolved_ohm(E, risk::Bool, comm, context)
+    MPI.Allreduce(Int(risk), max, comm) == 0 && return nothing
+    magnitude = MPI.Allreduce(maximum(a -> maximum(abs, parent(a)), E), max, comm)
+    magnitude >= floatmin(typeof(magnitude)) ||
+        throw(ArgumentError("$context Ohm field underflows as a whole"))
+    return nothing
+end
+
 """
     deriv!(out, field, grid::DistributedFourierGrid, axis)
 

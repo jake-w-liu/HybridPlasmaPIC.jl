@@ -375,7 +375,10 @@ per step. An independent port needed 15 iterations with the inverse and 127
 without it. [Both checks passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50472342788) at `276a01be`. The
 [timing campaign](../benchmark/implicit_yee_preconditioner.jl) solves the same steps
 under both policies to one absolute residual and times the setup, each application and
-the whole step. It has no hosted result yet.
+the whole step. [On a hosted runner](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50473114883) at `c42c8292`, with `dt`
+of 0.5, 2 and 8, the inverse made whole steps 3.6, 5.2 and 10.4 times faster on 64 cells,
+2.4, 3.2 and 5.6 times faster on 8×8 cells, and 2.9, 4.3 and 3.7 times faster on 4×4×4 cells.
+Setup took under 2 ms and each application about 3 µs.
 
 ## Planar periodic geometry
 

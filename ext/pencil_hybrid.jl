@@ -594,16 +594,13 @@ function _pencil_hybrid_ohm!(
         SpectralOperators.curl!(f.J, B, model.g)
         _pencil_hybrid_prepare_pressure_force!(model._pressure, model, B, context)
     end
-    return HybridPlasmaPIC._mpi_collective_stage(
-        model.g.fft.comm,
-        context,
-        "Ohm field admission",
-    ) do
+    comm = model.g.fft.comm
+    risk = HybridPlasmaPIC._mpi_collective_stage(comm, context, "Ohm field admission") do
         _finite_vector_magnitude(f.J)
         force = _pencil_hybrid_force(f)
         separate = _pencil_hybrid_has_force(f)
         current = map(parent, f.J)
-        risk = HybridPlasmaPIC._ohm_field_rows!(
+        inexact = HybridPlasmaPIC._ohm_field_rows!(
             map(parent, force),
             map(parent, f.ui),
             map(parent, B),
@@ -623,20 +620,14 @@ function _pencil_hybrid_ohm!(
                 model.η,
             )
             if differentiated
-                risk |= HybridPlasmaPIC._ohm_ohmic_source_risk(current, model.η)
+                inexact |= HybridPlasmaPIC._ohm_ohmic_source_risk(current, model.η)
             end
         end
         _finite_vector_magnitude(f.E)
-        differentiated &&
-            risk &&
-            throw(
-                ArgumentError(
-                    "distributed hybrid original-product Faraday range recovery is unsupported; " *
-                    "a finite completed local Ohm field does not settle its differentiated source",
-                ),
-            )
-        nothing
+        inexact
     end
+    differentiated && _pencil_require_resolved_ohm(f.E, risk, comm, context)
+    return nothing
 end
 
 function _pencil_hybrid_rhs!(out, B, model, context; prepared = false)

@@ -306,8 +306,8 @@ duration at the next dyadic level, so a level budget `L` allows at most
 `2^(L+1) - 1` segments and 12 field projections per segment. Each half map must
 pass `_require_resolved_dt` (a nonzero half of at least `2floatmin(T)`). Only
 the controller's own error, nonfinite and projection failures trigger a retry;
-other errors propagate. Faraday differentiation of source-risk inputs remains
-unsupported; see [mixed operator qualifications](MIXED_HALL_OPERATORS.md).
+other errors propagate. An Ohm field that underflows as a whole rejects the step;
+see [mixed operator qualifications](MIXED_HALL_OPERATORS.md).
 
 `max_draws` bounds the stock uniform requests, including normal and
 negative-drift rejection draws. Exhaustion rejects the step; the distribution is

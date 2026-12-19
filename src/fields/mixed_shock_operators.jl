@@ -420,7 +420,8 @@ function _mixed_hall_electric!(
     risk =
         _ohm_field_rows!(work.E, ui, B, work.J, work.lapJ, work.gradp, work.ninv, zero(T), zero(T))
     foreach(a -> _mixed_finite(a, "mixed Hall electric field"), work.E)
-    return risk
+    # Report whether the field is too small to differentiate.
+    return risk && !_ohm_field_resolved(work.E)
 end
 
 """
@@ -431,9 +432,10 @@ Raw full Hall induction with strict density and η=ηH=de2=0. Explicit positive
 `planar_pressure=true` to admit nonnegative pressure on singleton transverse
 axes, where the pressure electric field is longitudinal and its curl vanishes.
 The default materializes isothermal pressure. The method reuses
-canonical pressure, reciprocal, completed Ohm rows and Faraday sign. Original-
-product differentiated-source recovery is not supplied: source-risk events
-reject before publication. Return private borrowed E/J/pressure/reciprocal/rate
+canonical pressure, reciprocal, completed Ohm rows and Faraday sign. Ohm
+products outside the normal range are recomputed exactly and rounded once. A
+field that underflows as a whole rejects before publication.
+Return private borrowed E/J/pressure/reciprocal/rate
 and an exact stored-source face-work budget, valid until workspace reuse.
 No SAT, projection or time step is implicitly performed.
 """
@@ -449,7 +451,7 @@ function mixed_hall_rhs!(
     planar_pressure::Bool = false,
     donor_gradient = nothing,
 ) where {D,T}
-    risk = _mixed_hall_electric!(
+    underflows = _mixed_hall_electric!(
         B,
         n,
         ui,
@@ -461,11 +463,7 @@ function mixed_hall_rhs!(
         planar_pressure,
         donor_gradient,
     )
-    risk && throw(
-        ArgumentError(
-            "mixed Hall original-product Faraday range recovery is unsupported; a finite local Ohm field does not settle its differentiated source",
-        ),
-    )
+    underflows && throw(ArgumentError("mixed Hall Ohm field underflows as a whole"))
     _mixed_curl!(work.rate, work.E, op)
     _faraday_negate!(work.rate)
     foreach(a -> _mixed_finite(a, "mixed Hall magnetic rate"), work.rate)
@@ -477,7 +475,6 @@ function mixed_hall_rhs!(
         gradp = work.gradp,
         ninv = work.ninv,
         rate = work.rate,
-        source_risk = risk,
         budget = budget,
     )
     for c = 1:3

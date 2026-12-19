@@ -144,10 +144,10 @@ time and v lags by `last_dt/2`. A failed step leaves public fields,
 particles and clocks unchanged on every rank (MPI transport failure and
 out-of-memory are excluded).
 
-Every differentiated RK right-hand side **rejects** a Faraday source-risk
-event (an Ohm product that cannot be differentiated in the represented range)
-before `curl(E)`, rather than reproducing the serial recovery path. A
-nonfinite curl or rate also rejects.
+Ohm products outside the normal range are recomputed exactly and rounded once.
+Every differentiated RK right-hand side rejects before `curl(E)` if the whole
+Ohm field underflows, decided from its global maximum. A nonfinite curl or rate
+also rejects.
 
 `recommended_dt(model; NB, safety, d_i, Ω_ci)` returns the RK4 magnetic
 advisory on the grid spacings, capped by the resistive and conductive
@@ -381,4 +381,4 @@ rules.
 Remaining scope includes CAMCL, Spitzer or other temperature-dependent
 conductivity, hyperresistivity, electron inertia (`ηH`, `de2`), relativistic
 ions, NGP, shape or species schedules, nonperiodic boundaries and GPUs.
-Out-of-range differentiated Ohm sources reject the step.
+An Ohm field that underflows as a whole rejects the step.

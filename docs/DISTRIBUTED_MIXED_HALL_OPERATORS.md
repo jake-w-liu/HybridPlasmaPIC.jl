@@ -57,8 +57,9 @@ rate = -curl E
 
 Use grid-precision `IsothermalElectrons` (omit `pressure`) or
 `EvolvingElectrons` with a strictly positive stage `pressure`. The model
-requires `η = ηH = de2 = 0` and `n ≥ nfloor`. A differentiated Ohm product
-outside the represented range rejects on every rank.
+requires `η = ηH = de2 = 0` and `n ≥ nfloor`. Ohm products
+outside the normal range are recomputed exactly and rounded once. A field that
+underflows as a whole rejects on every rank, for any layout.
 
 The report borrows derived fields from `work` until its next use and holds
 the global magnetic budget, computed from exact sums with the SBP x norm and

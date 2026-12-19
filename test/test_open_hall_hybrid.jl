@@ -222,6 +222,24 @@ end
     end
 end
 
+@testset "Mixed Hall products outside the normal range $T" for T in (Float32, Float64)
+    op = MixedShockOperators((5, 4), (T(3), T(4)))
+    tiny = sqrt(floatmin(T)) / 1024
+    uniform(values) = map(value -> fill(value, op.n), values)
+    physics = HybridModel(IsothermalElectrons(zero(T)))
+    out = uniform((one(T), one(T), one(T)))
+    work = MixedHallWorkspace(op)
+    rate!(B, ui) =
+        mixed_hall_rhs!(out, uniform(B), ones(T, op.n), uniform(ui), physics, op, work)
+    # A field of subnormal products cannot be differentiated accurately.
+    @test_throws "underflows" rate!((zero(T), zero(T), tiny), (tiny, zero(T), zero(T)))
+    @test all(a -> all(isone, a), out)
+    # One product underflows beside a normal one, so -u×B keeps its full accuracy.
+    report = rate!((one(T), zero(T), tiny), (tiny, zero(T), T(1 / 8)))
+    @test all(==(-T(1 / 8)), report.E[2])
+    @test all(a -> all(iszero, a), out)
+end
+
 @testset "Open Hall SAT perturbation control" begin
     T = Float64
     for D in (2, 3)

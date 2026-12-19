@@ -33,7 +33,7 @@ function _pencil_hybrid_checkpoint_config(model::DistributedHybrid, nranks, coll
         integrator_policy = policy,
         moment_policy = :exact_original_charge_weighted_cic_route_round_once_v1,
         derivative_policy = :represented_odd_nyquist_zero_v1,
-        faraday_policy = :differentiated_ohm_source_risk_rejected_v1,
+        faraday_policy = :reject_underflowing_ohm_field,
         layout_policy = :matching_physical_pencil_cic_anchor_v1,
         field_phase = :integer_b_x_predictor_moments_carried_e_half_v_v1,
         shape = _pencil_shape_tag(model.shape),
