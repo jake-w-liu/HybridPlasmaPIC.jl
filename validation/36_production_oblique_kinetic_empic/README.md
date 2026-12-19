@@ -141,6 +141,23 @@ log-amplitude, half-window and seed-span limits for both modes, both signs and
 ten shifts. The frequency error at 16 cells per wavelength is 3.4%. The model
 omits the timestep and nonlinear effects. The gates are unchanged.
 
+The [hosted run of this load](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50451723042)
+reached its time limit after 26 of 28 profiles. A separate evaluation of those
+26 histories gave these results:
+
+- Frequency is within 2.9% and damping within 38.1% of the reference.
+- Every seed span and paired change that could be formed is inside its limit.
+- Every profile fails the electric polarization check (1.07 to 2.11 against
+  0.60). Nineteen also fail the magnetic one, and three fail the log-amplitude
+  residual.
+
+The transverse error oscillates near `±3.16`, the free light-wave frequency
+`sqrt(1 + c^2 k^2)`. It keeps its size while the measured wave decays, and it
+scales with the wave amplitude. Until `t = 4` it barely depends on the seed,
+grid or marker count, so the displaced Maxwellian load launches part of it. The
+rest varies between seeds. The case stays open until the load stops launching
+these waves; the gates are unchanged.
+
 ## Evidence
 
 - `continuation.csv` and `polarizations.csv`: the continuum branches,
