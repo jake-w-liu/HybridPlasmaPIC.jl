@@ -380,7 +380,9 @@ end
         foreach((b, r) -> b .+= r, st.fields.B, ripple)
         init!(st, species)
         step!(st, species, 2.0)
-        return st.last_report, st.fields.B
+        report = st.last_report
+        # An evolving pressure nests the solver counts beside its own receipt.
+        return conducting ? report.solver : report, st.fields.B
     end
     plain, reference = solve(:identity)
     fast, field = solve(preconditioner)
