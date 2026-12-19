@@ -279,8 +279,29 @@ workload can hide a small increase there. For Coulomb, first-call compilation
 took 0.07 to 0.09 s longer on the newer revision, while both compiled the same
 59 methods. This points to compilation, not particle storage. The job then
 stopped because the Linux peak counter read 104 KiB below an earlier reading,
-so the driver now keeps the running maximum. Peak-memory acceptance stays open
-until the remaining cases finish and the increase is explained or removed.
+so the driver now keeps the running maximum.
+
+[The first complete run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50453568952)
+compared `61a17464` with `143f2892`. Every trajectory agreed and all four
+doubled-workload controls were detected. Float32 passed all 18 comparisons.
+Float64 failed five:
+
+| Float64 cases | Failing metric | `143f2892` → `61a17464` |
+| --- | --- | --- |
+| BGK and MCC, both policies | Process peak | 480.4–481.1 → 484.1–484.2 MB |
+| Million-marker local, reuse | Process peak | 590.6 → 599.1 MB |
+| Million-marker local, reuse | Growth | 131.2 → 136.5 MB |
+
+Loading the package sets the BGK and MCC process peaks, and it rose by 3 to 4 MB
+between the revisions. Growth over the loaded package passed for both models.
+In the million-marker case the first call added 58.4 MB instead of 50.3 MB. A
+second workload, with its code already compiled, added 112.2 MB on the new
+revision and 115.0 MB on the old one, so the reused path needs no extra storage.
+
+Hypothesis (untested): garbage left by setup decides which pages the first call
+can reuse. For a growth failure the driver now repeats the comparison with a
+collection before that call. This explains a failure and does not clear it.
+Peak-memory acceptance stays open.
 
 After collision storage validation changed, [the run at `11844a67`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49456338467/job/152242196653)
 passed 514 assertions, 64 timing controls and 60 candidate comparisons.

@@ -52,7 +52,10 @@ function fingerprint(trials)
     return bytes2hex(SHA.digest!(context))
 end
 
-function child(precision, label, policy, copies)
+# Collections since `before`, a value of `Base.gc_num()`.
+collections(before) = Base.GC_Diff(Base.gc_num(), before).pause
+
+function child(precision, label, policy, copies, settle)
     T = precision == "Float32" ? Float32 : precision == "Float64" ? Float64 : error(precision)
     policy in POLICIES || error("Unknown workspace policy $policy")
     loaded, rusage = status_bytes("VmHWM:"), Sys.maxrss()
@@ -64,9 +67,16 @@ function child(precision, label, policy, copies)
     # A later reading of the mark can be slightly lower than an earlier one, as
     # hosted run 50444539709 showed by 104 KiB. Keep the largest seen so far.
     make = CollisionResourceObservation.workload
+    counter = Base.gc_num()
     trials = ntuple(_ -> make(T, label, policy == "scratch"), copies)
     setup = max(base, status_bytes("VmHWM:"))
+    setup_collections = collections(counter)
+    # `settle` frees the setup garbage first. Only `explain` uses it.
+    settle && GC.gc()
+    resident = status_bytes("VmRSS:")
+    counter = Base.gc_num()
     compile = (@timed advance(trials, 1)).compile_time
+    call_collections = collections(counter)
     GC.gc()
     warm = max(setup, status_bytes("VmHWM:"))
     # Match the timing campaign's five timed calls and final allocation call.
@@ -85,7 +95,8 @@ function child(precision, label, policy, copies)
     compiled = max(floor, status_bytes("VmHWM:")) - floor
     fingerprint(again) == state || error("Repeated workload reached another state")
     record = (loaded, rusage, base, setup, warm, peak, state, compile, compiled)
-    println("PEAK ", join(record, ' '))
+    heap = (resident, setup_collections, call_collections)
+    println("PEAK ", join((record..., heap...), ' '))
     return nothing
 end
 
@@ -94,15 +105,18 @@ function julia(root, args...)
     return read(`$command $(@__FILE__) $(collect(args))`, String)
 end
 
-function observe(root, precision, label, policy, copies = 1)
-    output = julia(root, "--child", precision, label, policy, string(copies))
+function observe(root, precision, label, policy, copies = 1; settle = false)
+    output = julia(root, "--child", precision, label, policy, string(copies), string(settle))
     fields = split(only(filter(startswith("PEAK "), split(output, '\n'))))
     loaded, rusage, base, setup, warm, peak = parse.(Int, fields[2:7])
     0 < base <= setup <= warm <= peak || error("Inconsistent memory record: $fields")
     process, growth = max(loaded, peak), peak - base
     state = String(fields[8])
     compile, compiled = parse(Float64, fields[9]), parse(Int, fields[10])
-    return (; loaded, rusage, base, setup, warm, peak, process, growth, state, compile, compiled)
+    resident, setup_collections, call_collections = parse.(Int, fields[11:13])
+    heap = (; resident, setup_collections, call_collections)
+    measured = (; loaded, rusage, base, setup, warm, peak, process, growth)
+    return (; measured..., state, compile, compiled, heap...)
 end
 
 # Methods compiled by one child, with their compile time in milliseconds.
@@ -110,7 +124,7 @@ function compiled_methods(root, precision, label, policy)
     return mktempdir() do dir
         path = joinpath(dir, "compiled.jl")
         options = `--startup-file=no --threads=1 --trace-compile=$path --trace-compile-timing`
-        child = `$(@__FILE__) --child $precision $label $policy 1`
+        child = `$(@__FILE__) --child $precision $label $policy 1 false`
         read(`$(Base.julia_cmd()) $options --project=$root $child`)
         rows = match.(r"^#=\s*([0-9.]+) ms =#\s*(.*)$", readlines(path))
         any(isnothing, rows) && error("Unexpected compile trace format")
@@ -153,6 +167,22 @@ end
 
 separated(low, high) = maximum(low) < minimum(high)
 
+# Does a growth regression remain once setup garbage is freed before the first
+# call? This explains a failure and never clears it.
+function settled_growth(precision, label, policy, baseline)
+    before, after = Int[], Int[]
+    for round = 1:ROUNDS
+        order = ((baseline, before), (CURRENT, after))
+        for (root, values) in (isodd(round) ? order : reverse(order))
+            push!(values, observe(root, precision, label, policy; settle = true).growth)
+        end
+    end
+    regression = separated(before, after)
+    println((; settled = true, precision, label, policy, before, after, regression))
+    flush(stdout)
+    return nothing
+end
+
 function middle(values)
     isodd(length(values)) || error("Expected an odd sample count")
     return sort(values)[(end+1)÷2]
@@ -180,7 +210,8 @@ function compare(precision, label, policy, baseline)
         println((; precision, label, policy, metric, medians = (middle(a), middle(b))))
     end
     flush(stdout)
-    return (; before, after, ok)
+    regressed = separated(getproperty.(before, :growth), getproperty.(after, :growth))
+    return (; before, after, ok, regressed)
 end
 
 function check_sources(baseline)
@@ -220,6 +251,7 @@ function campaign(precision, baseline)
             if !result.ok
                 push!(failures, "$label $policy memory")
                 explain(precision, label, policy, baseline)
+                result.regressed && settled_growth(precision, label, policy, baseline)
             end
             append!(states, getproperty.(result.before, :state), getproperty.(result.after, :state))
             label == CONTROL || continue
@@ -236,8 +268,8 @@ function campaign(precision, baseline)
     return nothing
 end
 
-if length(ARGS) == 5 && ARGS[1] == "--child"
-    child(ARGS[2], ARGS[3], ARGS[4], parse(Int, ARGS[5]))
+if length(ARGS) == 6 && ARGS[1] == "--child"
+    child(ARGS[2], ARGS[3], ARGS[4], parse(Int, ARGS[5]), parse(Bool, ARGS[6]))
 elseif ARGS == ["--profiles"]
     names = (CollisionResourceObservation.HOMOGENEOUS..., CollisionResourceObservation.LOCAL...)
     println("PROFILES ", join(names, ' '))
