@@ -99,6 +99,59 @@ end
     end
 end
 
+# Cardinal B-spline of the given order from truncated powers, in exact arithmetic.
+function exact_spline(order, t::Rational{BigInt})
+    total = sum(0:order) do k
+        (-1)^k * binomial(order, k) * max(0 // 1, t + order // 2 - k)^(order - 1)
+    end
+    return total // factorial(order - 1)
+end
+
+# Every marker shares its position with one of opposite weight and a small remainder.
+# A cell sums K stencil terms, and each spline weight adds a few units of roundoff per
+# axis, so its error is at most eps * (K + 8D) * sum(|w|) over the K markers it meets.
+@testset "weighted cancellation per cell in $(D)D $T" for D = 1:3, T in (Float32, Float64)
+    n, span, groups = 8, T === Float32 ? 4 : 20, 24
+    g = FourierGrid(ntuple(_ -> n, D), ntuple(_ -> T(2), D))
+    rng = MersenneTwister(97 + D)
+    ps = ParticleSet{D,T}(3 * groups)
+    size_of_weight() = T(exp2(span * (2 * rand(rng) - 1)))
+    values = T[]
+    for p = 1:groups
+        foreach(x -> x[(3p-2):3p] .= 2 * rand(rng, T), ps.x)
+        w = rand(rng, (-1, 1)) * size_of_weight()
+        append!(values, (w, size_of_weight(), -w))
+    end
+    for (order, shape) in enumerate((NGP(), CIC(), TSC(), PCS()))
+        exact, scale = zeros(Rational{BigInt}, g.n), zeros(Rational{BigInt}, g.n)
+        terms = zeros(Int, g.n)
+        # The cell size is a power of two, so the scaled position is exact. The
+        # stencil is narrower than the axis, so only the nearest image counts.
+        axis_weights = map(ps.x) do x
+            map(Iterators.product(1:n, x)) do (i, position)
+                t = Rational{BigInt}(position) * n // 2 - (i - 1)
+                t -= n * round(BigInt, t // n)
+                order == 1 ? Rational{BigInt}(abs(t) < 1 // 2) : exact_spline(order, t)
+            end
+        end
+        for p in eachindex(values), I in CartesianIndices(exact)
+            weight = prod(d -> axis_weights[d][I[d], p], 1:D)
+            iszero(weight) && continue
+            value = Rational{BigInt}(values[p])
+            exact[I] += value * weight
+            scale[I] += abs(value)
+            terms[I] += 1
+        end
+        bound = @. Rational{BigInt}(eps(T)) * (terms + 8 * D) * scale
+        # A lost marker would exceed the bound.
+        @test maximum(bound) < minimum(abs, values)
+        for deposit! in (deposit_scalar!, deposit_scalar_threaded!)
+            out = deposit!(zeros(T, g.n), ps, values, g, shape)
+            @test all(abs.(Rational{BigInt}.(out) .- exact) .<= bound)
+        end
+    end
+end
+
 @testset "deposit/gather defensive shape checks" begin
     g = FourierGrid((4, 4), (1.0, 1.0))
     ps = ParticleSet{2,Float64}(1)
