@@ -308,7 +308,11 @@ function _pencil_prepare_capped_conduction(model, p, B, scratch, heat::_PencilCa
         end
     mean = global_sum / g.count
     entropy = HybridPlasmaPIC._mpi_collective_stage(comm, context, "capped heat entropy") do
-        sum(I -> (source[I] - mean) / quotient[I], eachindex(quotient); init = zeroQ)
+        # Unrounded quotients would make the sum grow with the grid and every step. The terms
+        # cancel to second order in the temperature contrast, so keep 256 bits of each.
+        sum(eachindex(quotient); init = zeroQ) do I
+            HybridPlasmaPIC._round_significant((source[I] - mean) / quotient[I], 256)
+        end
     end
     total_entropy = _pencil_exact_scalar_sum(
         comm,

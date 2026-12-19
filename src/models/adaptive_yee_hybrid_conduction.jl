@@ -102,7 +102,8 @@ function _ayhym_conduct_adiabatic(solved, heater, work::_AYHYMAdiabaticConductio
         heat = exchange * (a - b)
         transfer[left] -= heat
         transfer[right] += heat
-        entropy += heat * (a - b) / (a * b)
+        # Unrounded quotients would make the sum grow with the number of links.
+        entropy += _round_significant(heat * (a - b) / (a * b), 128)
     end
     iszero(sum(transfer; init = z)) && entropy >= z ||
         throw(ArgumentError("adaptive Yee adiabatic conduction violates heat or entropy balance"))

@@ -776,6 +776,9 @@ records which capabilities have test and CI evidence, and the
 - Open Hall conduction and Robin heat receipts, serial and distributed, round each
   heat and entropy term to 128 bits before summing exactly. Their size no longer
   grows with the grid and the number of steps.
+- Quasineutral, adaptive Yee and capped pencil conduction round each entropy term
+  before the exact sum too. Restart replays the quasineutral receipt exactly, so
+  conducting quasineutral checkpoints from earlier commits are rejected.
 
 - The distributed mixed Hall controller tries a smaller step after a failed
   projection, nonpositive electron pressure or grid-range overflow, like the

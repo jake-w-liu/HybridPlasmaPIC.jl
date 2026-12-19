@@ -419,7 +419,9 @@ function _qni_conductive_heat!(
         end
         heat[i] = incoming.flux - outgoing.flux
         internal_rate[i] += heat[i] / dx
-        iszero(difference) || (entropy += outgoing.flux * difference / (a * b))
+        # Unrounded quotients would make the sum grow with the grid and every step.
+        iszero(difference) ||
+            (entropy += _round_significant(outgoing.flux * difference / (a * b), 128))
         incoming = outgoing
     end
     iszero(sum(heat)) && entropy >= 0 ||
