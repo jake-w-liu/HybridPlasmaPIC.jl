@@ -1,3 +1,4 @@
+using LinearAlgebra
 using Test
 using Random
 using HybridPlasmaPIC
@@ -381,6 +382,106 @@ end
 
 # The cubic spline in closed form on unit cells. Nodes beyond a wall fold onto it,
 # and wall nodes own half cells.
+# Very heavy ions at unit density drift along x, so each tangential field component obeys
+# a linear equation that a dense derivative matrix solves without the model's factorization.
+function _axial_open_hall(de2, eta, speed, By, Bz)
+    nodes = length(By)
+    ions = ParticleSet{2,Float64}(2 * (nodes - 1); m = 1e12)
+    for p in eachindex(ions.weight)
+        ions.x[1][p], ions.x[2][p] = (p - 1 / 2) / 4, 1 / 2
+        ions.v[1][p], ions.weight[p] = speed, 1 / 4
+    end
+    closed = OpenHallReservoir(0.0, 0.0, 0.0)
+    stepper = OpenHallHybrid(
+        MixedShockOperators((nodes, 1), ((nodes - 1) / 2, 1.0)),
+        HybridModel(IsothermalElectrons(0.0); de2, η = eta),
+        [ions],
+        [(closed, closed)];
+        rng = Xoshiro(61),
+        max_levels = 4,
+        max_births = 1,
+        max_particles = 64,
+        max_draws = 64,
+        sat_speeds = (0.0, 0.0),
+        B = (zeros(nodes, 1), reshape(By, nodes, 1), reshape(Bz, nodes, 1)),
+    )
+    init!(stepper, [ions])
+    return stepper, ions
+end
+
+@testset "Axial open Hall induction $name" for (name, de2, eta) in (
+    ("with inertia", 0.3, 0.0),
+    ("with resistivity", 0.0, 0.05),
+    ("with both", 0.3, 0.05),
+)
+    nodes, speed, dt = 9, 0.2, 1 / 32
+    x = [(i - 1) / 2 for i = 1:nodes]
+    By, Bz = (@. 1 / 2 + exp(-(x - 2)^2) / 4), (@. 1 / 8 - sin(x) / 16)
+    D = zeros(nodes, nodes)
+    for i = 1:nodes
+        lo, hi = max(1, i - 1), min(nodes, i + 1)
+        D[i, lo], D[i, hi] = -2 / (hi - lo), 2 / (hi - lo)
+    end
+    interior = Diagonal([1 < i < nodes for i = 1:nodes])
+    # Ey = electric*Bz and Ez = -electric*By with the ideal values on both faces.
+    electric = (I - de2 * interior * D^2) \ (speed * I - eta * interior * D)
+    evolve(B, time) = exp(-time * D * electric) * B
+
+    st, ions = _axial_open_hall(de2, eta, speed, By, Bz)
+    snapshot() = deepcopy((
+        (ions.x, ions.v, ions.weight),
+        HybridPlasmaPIC._hybrid_field_state(st.fields),
+        (st.time[], st.step[]),
+    ))
+    foreach(_ -> step!(st, [ions], dt), 1:4)
+    @test maximum(abs, vec(st.fields.B[2]) - evolve(By, 4dt)) <= 1e-12
+    @test maximum(abs, vec(st.fields.B[3]) - evolve(Bz, 4dt)) <= 1e-12
+    @test all(iszero, st.fields.B[1])
+    @test maximum(abs, vec(st.fields.E[2]) - electric * vec(st.fields.B[3])) <= 1e-12
+    @test maximum(abs, vec(st.fields.E[3]) + electric * vec(st.fields.B[2])) <= 1e-12
+
+    # The kick leaves out the direct resistive force, so heavy ions keep their speed.
+    @test all(v -> abs(v - speed) <= 1e-11, ions.v[1])
+    report = open_hall_diagnostics(st)
+    volume = [(1 < i < nodes ? 1 : 1 / 2) / 2 for i = 1:nodes]
+    current = (D * vec(st.fields.B[2]), D * vec(st.fields.B[3]))
+    if de2 > 0
+        energy = de2 / 2 * sum(J -> sum(volume .* J .^ 2), current)
+        @test report.electron_inertia.current_energy ≈ energy rtol = 1e-12
+    end
+    if eta > 0
+        # Simpson's rule over the smooth exact solution gives the heat of all four steps.
+        function heating(time)
+            fields = (evolve(By, time), evolve(Bz, time))
+            return eta * sum(B -> sum(volume .* (interior * (D * B)) .^ 2), fields)
+        end
+        times = range(0, 4dt; length = 65)
+        weights = [k in (1, 65) ? 1 : iseven(k) ? 4 : 2 for k = 1:65]
+        heat = sum(weights .* heating.(times)) * step(times) / 3
+        @test report.ohmic.cumulative_joule_heat_outward ≈ heat rtol = 1e-10
+    end
+
+    mktempdir() do directory
+        checkpoint, archive = joinpath(directory, "axial.chk"), joinpath(directory, "axial.run")
+        save_checkpoint(checkpoint, st, [ions])
+        archive_run(archive, st, [ions]; rng_seed = 61)
+        saved = snapshot()
+        step!(st, [ions], dt)
+        expected = snapshot()
+        for (load!, path) in ((load_checkpoint!, checkpoint), (load_archive!, archive))
+            load!(st, [ions], path)
+            @test isequal(snapshot(), saved)
+            step!(st, [ions], dt)
+            @test isequal(snapshot(), expected)
+        end
+        other, others = _axial_open_hall(de2 + 0.1, eta, speed, By, Bz)
+        @test_throws ArgumentError load_checkpoint!(other, [others], checkpoint)
+    end
+    # A field of subnormal products cannot be completed or differentiated accurately.
+    tiny = sqrt(floatmin(Float64)) / 1024
+    @test_throws "underflows" _axial_open_hall(de2, eta, tiny, zeros(nodes), fill(tiny, nodes))
+end
+
 @testset "Cubic open Hall deposit, gather and restart" begin
     Q = Rational{BigInt}
     spline(r) = r < 1 ? (4 - 6r^2 + 3r^3) / 6 : r < 2 ? (2 - r)^3 / 6 : zero(r)
