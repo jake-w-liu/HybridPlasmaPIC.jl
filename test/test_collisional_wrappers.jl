@@ -243,7 +243,11 @@ end
     @test abs(total() / energy - 1) <= 1e-11 && maximum(abs, drift() .- momentum) <= 1e-11
 end
 
-@testset "Scattering damps a plasma wave at second order" begin
+@testset "Scattering damps a plasma wave with the $split split" for (split, order) in (
+    (:field_then_coulomb, 1.0),
+    (:coulomb_verlet_coulomb, 1.5),
+)
+    lie = split === :field_then_coulomb
     # Electrons cross a long wave at speed 1 over heavy ions at rest. The plasma frequency
     # is one and the box is too long for the markers to leave their cells.
     cells, count, width, rate, stop = 8, 8 * 4096, 2.0^20, 1 / 10, 8
@@ -255,7 +259,7 @@ end
     still = ntuple(_ -> zeros(count), 3)
     function wave(h, size)
         velocities = ((size .* mode, ones(count), zeros(count)), still)
-        # Each half collision has the variance rate*h/4 at unit speed.
+        # A collision over the time t has the variance rate*t/2 at unit speed.
         logarithm = 4π * rate
         st, species = relaxation_state(
             cells,
@@ -267,7 +271,7 @@ end
             dt = h,
             rng = Xoshiro(11),
             coulomb_log = [0.0 logarithm; logarithm 0.0],
-            split = :coulomb_verlet_coulomb,
+            split,
         )
         return map(1:round(Int, stop / h)) do _
             step!(st, species, h)
@@ -290,15 +294,20 @@ end
     end
     kick((u, w, q, d), h) = (u - response * d * h, w - response * d * q * h, q, d)
     function split_step(state, h)
+        if lie
+            # The field is zero at the start, so the first kick needs no half interval.
+            u, w, q, d = kick(state, h)
+            return scatter((u, w, q, d + h * u), rate * h / 2)
+        end
         u, w, q, d = kick(scatter(state, rate * h / 4), h / 2)
         return scatter(kick((u, w, q, d + h * u), h / 2), rate * h / 4)
     end
     # The same moments in continuous time, with classical fourth-order steps.
     slopes((u, w, q, d)) =
         (-response * d - rate * (u - 3w), -response * d * q - rate * w, -rate * (3q - 1), u)
-    function continuous()
+    function continuous(time)
         y, h = (1.0, 0.0, 0.0, 0.0), 1 / 256
-        for _ = 1:stop*256
+        for _ = 1:round(Int, time / h)
             a = slopes(y)
             b = slopes(y .+ h / 2 .* a)
             c = slopes(y .+ h / 2 .* b)
@@ -315,10 +324,12 @@ end
             state = split_step(state, h)
             first(state)
         end
-        # Over 24 seeds of an independent port the spread at one time is at most 0.0058.
+        # Over 48 seeds of an independent port the spread at one time is at most 0.006.
         @test maximum(abs, measured .- expected) <= 0.03
-        abs(last(measured) - continuous())
+        # The Lie split ends with velocities half a step behind.
+        abs(last(measured) - continuous(lie ? stop - h / 2 : stop))
     end
-    # The port gives orders from 1.87 to 2.47 over 24 other seeds.
-    @test errors[1] > 2^1.5 * errors[2]
+    # The port gives orders from 1.52 to 1.92 for the first-order Lie split, whose order
+    # falls toward one at smaller steps, and from 1.87 to 2.47 for the synchronous split.
+    @test errors[1] > 2^order * errors[2]
 end

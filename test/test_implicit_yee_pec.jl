@@ -53,9 +53,10 @@ end
 cross3(a, b) = (a[2] * b[3] - a[3] * b[2], a[3] * b[1] - a[1] * b[3], a[1] * b[2] - a[2] * b[1])
 gamma(u, relativistic) = relativistic ? sqrt(1 + sum(abs2, u) / C^2) : 1.0
 velocity(v, p) = ntuple(c -> v[c][p], 3)
-momentum(species) = sum(species) do ps
-    sum(p -> ps.m * ps.weight[p] .* collect(velocity(ps.v, p)), eachindex(ps.weight))
-end
+momentum(species) =
+    sum(species) do ps
+        sum(p -> ps.m * ps.weight[p] .* collect(velocity(ps.v, p)), eachindex(ps.weight))
+    end
 function energy(species, E, B, relativistic)
     kinetic = sum(species) do ps
         sum(eachindex(ps.weight)) do p
