@@ -112,4 +112,5 @@ restart, face-ledger rollback after a failed step, and a 1D normal-incidence
 pulse whose returning energy is compared with a bare PEC reference. The [packet campaign](../benchmark/yee_layer_characterization/README.md)
 adds oblique and two-face controls. The oblique TE return
 [matches the discrete prediction](../benchmark/yee_layer_characterization/README.md#oblique-results)
-within 1.1%. Corner measurements are pending.
+within 1.1%. The [corner](../benchmark/yee_layer_characterization/README.md#corner-results)
+cases passed their gates.
