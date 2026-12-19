@@ -81,10 +81,13 @@ The first hosted run used one position per cell and failed. Its baseline
 polarization error was 0.720 and its harmonic ratio 0.114, against limits of
 0.24 and 0.08. The time, velocity and amplitude refinements failed the same two
 gates; the grid refinement passed. An independent Python and C port reproduced
-the hosted baseline `E_y` history to 2e-11. It predicts that the present
+the hosted baseline `E_y` history to 2e-11. It predicted that the present
 profiles pass every gate, with `E_y` errors below 0.007 and harmonic ratios
-below 0.004. The port study preceded the choice of criterion. The present
-profiles have not yet run in Julia.
+below 0.004. The port study preceded the choice of criterion.
+
+The present profiles [passed all 117 checks in Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50446603934)
+at `ccdf2631`. Growth is within 0.6%, `E_y` errors are at most 0.0064 and
+harmonic ratios at most 0.0030.
 
 ## Deterministic evolution and measurements
 

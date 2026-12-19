@@ -76,15 +76,19 @@ profiles:
 
 | Setting | Baseline | Refinement |
 | --- | --- | --- |
-| Cells | 24 × 24 | 48 × 48 |
+| Cells for mode (3,4) | 16 × 12 | 24 × 18 |
 | Timestep | 1/32 | 1/64 |
-| Markers per cell | 128 | 256 |
+| Markers per cell | 2048 | 4096 |
 | Initial longitudinal field amplitude | 0.004 | 0.002 |
 
-Each refinement changes one setting. Markers come in mirrored velocity pairs at
-a shared position, and every cell repeats its seeded set of spatial offsets and
-velocities. The quiet load matches the thermal covariance exactly; seeds change
-the finite velocity quadrature and higher moments. The continuum reference
+Each refinement changes one setting. The box holds one wavelength along each
+axis, and mode (4,3) swaps the two cell counts. Markers come in mirrored
+velocity pairs at a shared position, and every cell repeats its seeded set of
+spatial offsets and velocities. The velocities are randomly shifted Hammersley
+points, uniform along the guide field up to five thermal speeds and Gaussian
+with 1.5 times the thermal width across it. Marker weights restore the
+Maxwellian. The quiet load matches the thermal covariance to `1e-12`; seeds
+change the finite velocity quadrature and higher moments. The continuum reference
 supplies the initial field, displacement and current. This does not claim an
 exact particle representation of a damped continuum eigenmode. `init_empic!`
 enforces Gauss's law on the deposited density.
@@ -122,6 +126,20 @@ The receipt keeps OLS errors, window and cadence sensitivity, seed spans and
 refinement changes separate. Three seeds do not give confidence intervals for
 correlated PIC noise, and the cadence and phase-step checks cannot by themselves
 rule out all aliasing or finite-particle recurrence.
+
+### Choice of load
+
+The first hosted run used 24 × 24 cells for three by four wavelengths and 128
+equal-weight velocities. It [failed 123 of 320 checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50443741686).
+A linear model of the same velocity streams, which reads no production output,
+separates two causes. Few streams lie near the resonant speed of 3.4 thermal
+speeds, so the wave regrows by `t = 24–28` instead of damping. Deposition and
+gathering on eight cells per wavelength also lower the frequency by 8.2%.
+
+In that model the present load stays below half of the frequency, damping,
+log-amplitude, half-window and seed-span limits for both modes, both signs and
+ten shifts. The frequency error at 16 cells per wavelength is 3.4%. The model
+omits the timestep and nonlinear effects. The gates are unchanged.
 
 ## Evidence
 

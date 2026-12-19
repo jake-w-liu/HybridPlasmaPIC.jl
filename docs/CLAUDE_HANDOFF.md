@@ -33,8 +33,8 @@ Check the [defect tracker](DEEP_DEBUG_TRACKER.md#open-defects)
 before starting a new repair. NUM-001 tracks the upstream MPFR issue.
 The threaded radiation check covers only its package workaround.
 For PIC-005, the [isolated EMPIC measurements](EMPIC_SPECIES_IMPLEMENTATION.md#cancellation-in-the-range-fallback)
-cover eight mixed-mode comparisons. Measure complete coupled calls with
-the integer recovery policy and check earlier checkpoint replay separately.
+cover eight mixed-mode comparisons. [All 34 complete coupled calls passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50446859145)
+at `0132ba74`. Check earlier checkpoint replay separately.
 ENERGY-004 passed [614 distinct profiles across two revisions](EVOLVING_ELECTRONS.md#energy-budget-measurements).
 Repeat the five matrices on the release revision with the existing
 allocation, timing and value checks.

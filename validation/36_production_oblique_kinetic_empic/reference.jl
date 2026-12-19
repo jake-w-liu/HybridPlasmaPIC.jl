@@ -3,11 +3,11 @@
 const _KEMPIC_C = 8.0
 const _KEMPIC_GUIDE = 0.28
 const _KEMPIC_SIGMA = 1.0
-const _KEMPIC_LENGTH = 2pi / 0.075
+const _KEMPIC_WAVENUMBER_UNIT = 0.075
 const _KEMPIC_RULES = ((12.0, 12, 12), (16.0, 24, 16))
 const _KEMPIC_I3 = Matrix{Float64}(I, 3, 3)
 
-_kempic_k(mode) = [2pi * mode[1] / _KEMPIC_LENGTH, 2pi * mode[2] / _KEMPIC_LENGTH, 0.0]
+_kempic_k(mode) = [_KEMPIC_WAVENUMBER_UNIT * mode[1], _KEMPIC_WAVENUMBER_UNIT * mode[2], 0.0]
 
 function _kempic_orbit_rule(k, guide, cutoff, panels, order)
     # Gauss–Legendre on panels in u = sigma*|kparallel|*t.

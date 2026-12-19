@@ -4,6 +4,12 @@ const _KEMPIC_DURATION = 28.0
 const _KEMPIC_DENSE_CADENCE = 1 / 16
 const _KEMPIC_COARSE_CADENCE = 1 / 8
 const _KEMPIC_WINDOW = (8.0, 24.0)
+# The box holds one wavelength per axis, so every wave is its first mode.
+const _KEMPIC_WAVE = (1, 1)
+# Velocity sampling: uniform along the guide up to this speed, and Gaussian
+# of this width across it. Marker weights restore the unit Maxwellian.
+const _KEMPIC_GUIDE_SPEED = 5.0
+const _KEMPIC_SAMPLING_WIDTH = 1.5
 
 _kempic_label(profile) =
     "k$(profile.mode[1])-$(profile.mode[2])_sign$(profile.direction)_seed$(profile.seed)_$(profile.refinement)"
@@ -15,9 +21,9 @@ function _kempic_profiles()
             direction,
             refinement,
             seed,
-            n = refinement == :grid ? 48 : 24,
+            n = (refinement == :grid ? 72 : 48) .÷ mode,
             dt = refinement == :time ? 1 / 64 : 1 / 32,
-            ppc = refinement == :particles ? 256 : 128,
+            ppc = refinement == :particles ? 4096 : 2048,
             amplitude = refinement == :amplitude ? 0.002 : 0.004,
         ) for mode in _KEMPIC_MODES for direction in (-1, 1) for
         refinement in (:baseline, :grid, :time, :particles, :amplitude) for
@@ -25,39 +31,58 @@ function _kempic_profiles()
     ]
 end
 
+# Digits of `i` in base `b`, mirrored about the radix point.
+function _kempic_radical_inverse(i, b)
+    value, scale = 0.0, 1.0
+    while i > 0
+        i, digit = divrem(i, b)
+        scale /= b
+        value += digit * scale
+    end
+    return value
+end
+
 # Every cell repeats the same set of antithetic velocity pairs and spatial
 # offsets. An unperturbed stream translated by free gyro-motion is still a
-# lattice. Seeds change the finite velocity quadrature and subcell offsets.
+# lattice. The velocities are randomly shifted Hammersley points, and seeds
+# change the shift and the subcell offsets. The wave resonates near 3.4 thermal
+# speeds, where equal-weight markers are too few to resolve its damping.
 function _kempic_quiet_load(seed, ppc)
     ppc >= 8 && iseven(ppc) || throw(ArgumentError("thermal load needs even ppc >= 8"))
     rng = MersenneTwister(seed)
     count = ppc ÷ 2
-    uniform = ntuple(_ -> (randperm(rng, count) .- 0.5) ./ count, 6)
+    shift = ntuple(_ -> rand(rng), 3)
     velocity = Matrix{Float64}(undef, 3, count)
+    weight = Vector{Float64}(undef, count)
     for j = 1:count
-        r = sqrt(-2log(uniform[1][j]))
-        velocity[1, j] = r * cospi(2uniform[2][j])
-        velocity[2, j] = r * sinpi(2uniform[2][j])
-        velocity[3, j] = sqrt(-2log(uniform[3][j])) * cospi(2uniform[4][j])
+        point = ((j - 0.5) / count, map(b -> _kempic_radical_inverse(j - 1, b), (2, 3))...)
+        u = mod.(point .+ shift, 1.0)
+        r = _KEMPIC_SAMPLING_WIDTH * sqrt(-2log1p(-u[2]))
+        velocity[1, j] = r * cospi(2u[3])
+        velocity[2, j] = _KEMPIC_GUIDE_SPEED * (2u[1] - 1)
+        velocity[3, j] = r * sinpi(2u[3])
+        weight[j] = exp(-(velocity[2, j]^2 + r^2 * (1 - _KEMPIC_SAMPLING_WIDTH^-2)) / 2)
     end
+    weight ./= sum(weight)
     # Match the covariance of the target isotropic Maxwellian while preserving
     # mirrored pairs. Higher moments and resonant sampling remain seed-dependent.
-    covariance = Symmetric(velocity * transpose(velocity) / count)
+    covariance = Symmetric(velocity * Diagonal(weight) * transpose(velocity))
     velocity = _KEMPIC_SIGMA * (cholesky(covariance).L \ velocity)
-    offsets = (uniform[5], uniform[6])
+    offsets = ntuple(_ -> (randperm(rng, count) .- 0.5) ./ count, 2)
     max_speed = maximum(j -> norm(view(velocity, :, j)), 1:count)
-    covariance_defect =
-        norm(velocity * transpose(velocity) / count - _KEMPIC_SIGMA^2 * _KEMPIC_I3, Inf)
+    covariance_defect = norm(
+        velocity * Diagonal(weight) * transpose(velocity) - _KEMPIC_SIGMA^2 * _KEMPIC_I3,
+        Inf,
+    )
     covariance_defect <= 1e-12 && isfinite(max_speed) ||
         error("thermal quiet load failed its finite covariance check")
-    return (; velocity, offsets, max_speed, covariance_defect)
+    return (; velocity, weight, offsets, max_speed, covariance_defect)
 end
 
 function _kempic_initialize(profile, k, polarization)
-    grid = FourierGrid((profile.n, profile.n), (_KEMPIC_LENGTH, _KEMPIC_LENGTH))
+    grid = FourierGrid(profile.n, ntuple(d -> 2pi * _KEMPIC_WAVE[d] / k[d], 2))
     total = Base.checked_mul(prod(grid.n), profile.ppc)
     particles = ParticleSet{2,Float64}(total; q = -1.0, m = 1.0)
-    set_density_weight!(particles, 1.0, grid)
     state = EMPIC(grid, total; n0 = 1.0, c = _KEMPIC_C, shape = CIC())
     quiet = _kempic_quiet_load(profile.seed, profile.ppc)
     ehat = k / norm(k)
@@ -69,6 +94,8 @@ function _kempic_initialize(profile, k, polarization)
         # supplies rho=i*k*E_L at linear order. J=-u_e in these units.
         for sign in (-1, 1)
             p += 1
+            # Each mirrored pair shares its velocity weight of one cell's density.
+            particles.weight[p] = quiet.weight[j] * prod(grid.dx) / 2
             for d = 1:2
                 particles.x[d][p] = mod(x[d] + real(wave) * ehat[d], grid.L[d])
             end
@@ -112,7 +139,7 @@ function _kempic_snapshot(state, mode, k, ehat)
 end
 
 function _kempic_history(path, profile, k, polarization)
-    all(m -> 0 < 2m < profile.n / 2, profile.mode) ||
+    all(d -> 0 < 2 * _KEMPIC_WAVE[d] < profile.n[d] / 2, 1:2) ||
         throw(ArgumentError("the primary and second harmonic must be below spatial Nyquist"))
     setup = _kempic_initialize(profile, k, polarization)
     state, particles = setup.state, setup.particles
@@ -150,7 +177,7 @@ function _kempic_history(path, profile, k, polarization)
             state.time[] == step * profile.dt && state.step[] == step ||
                 error("represented production clock differs from the frozen grid")
             iszero(rem(step, stride)) || continue
-            snapshot = _kempic_snapshot(state, profile.mode, k, ehat)
+            snapshot = _kempic_snapshot(state, _KEMPIC_WAVE, k, ehat)
             push!(snapshots, snapshot)
             values = (
                 snapshot.EL,

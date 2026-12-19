@@ -216,6 +216,7 @@ Current status: [package status](OPENCODE_PACKAGE_STATUS.md) ·
 
 The manual `validation-cases.yml` workflow loads every case under
 `validation/`, then runs one group with a job per case. `wave` runs cases 38,
-39 and 36. `kinetic-damping` runs case 37. `external` builds the pinned NHDS
+39 and 36. `oblique-damping` runs case 36 alone and
+`kinetic-damping` runs case 37. `external` builds the pinned NHDS
 and Hybrid-VPIC sources for cases 27, 39 and 28. Each job saves its
 histories, receipts and build logs.
