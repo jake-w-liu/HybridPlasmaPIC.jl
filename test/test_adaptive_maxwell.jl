@@ -219,17 +219,36 @@ end
     @test diagnose(split).pending == (completed = 1, remaining = 1)
     @test same(physical(split), initial)
     @test_throws ArgumentError step_maxwell!(split)
-    restarted = opened(; partitions = 3)
+    restarted, archived = opened(; partitions = 3), opened(; partitions = 3)
     mktempdir() do dir
-        path = joinpath(dir, "pending.chk")
+        path, archive = joinpath(dir, "pending.chk"), joinpath(dir, "pending.run")
         save_checkpoint(path, split)
         load_checkpoint!(restarted, path)
+        archive_run(archive, split; rng_seed = 0)
+        load_archive!(archived, archive)
     end
+    # Restore replays the completed intervals, so it must reject any altered stage value.
+    record = HybridPlasmaPIC._checkpoint_state(split)
+    untouched = opened(; partitions = 3)
+    @test HybridPlasmaPIC._validate_checkpoint_state(record, untouched) === nothing
+    names = fieldnames(typeof(record.pending))
+    for name in filter(!=(:transition), names)
+        values = map(names) do field
+            value = deepcopy(getfield(record.pending, field))
+            field == name || return value
+            value isa Vector || return value + 1
+            value[end] += 1 // 1024
+            return value
+        end
+        altered = merge(record, (pending = typeof(record.pending)(values...),))
+        @test_throws ArgumentError HybridPlasmaPIC._validate_checkpoint_state(altered, untouched)
+    end
+    @test same(physical(untouched), initial) && !haskey(diagnose(untouched), :pending)
     abandoned = advance_maxwell_subcycles!(opened(; partitions = 3), 1, current)
     @test same(physical(discard_maxwell_subcycles!(abandoned)), initial)
     @test !haskey(diagnose(abandoned), :pending)
     @test same(physical(step_maxwell!(abandoned, current)), physical(serial))
-    for model in (split, restarted)
+    for model in (split, restarted, archived)
         @test same(physical(advance_maxwell_subcycles!(model)), physical(serial))
     end
 

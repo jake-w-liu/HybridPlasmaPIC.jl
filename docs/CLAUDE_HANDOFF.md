@@ -133,7 +133,8 @@ loop even when the skill is unavailable.
   applicable [G1–G10 gates](OPENCODE_IMPLEMENTATION_HANDOFF.md#acceptance-contract-for-every-package) pass.
 - **P42** requires a fresh independent review after the last source edit.
   Cover weighted cancellation per cell across shapes and weights, exact
-  fallback costs across the exponent range and transfers on real devices.
+  fallback costs in the full coupled EMPIC controller and transfers on real
+  devices.
   **P43** requires all 79 milestones, compatibility and migration evidence,
   and all 28 [CI jobs](CI.md#main-workflow) passing on the published SHA.
 - Verify a clean checkout and matching local and remote `main`. Report the

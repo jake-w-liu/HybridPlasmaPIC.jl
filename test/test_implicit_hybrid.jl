@@ -355,4 +355,72 @@ end
         end
     end
 end
+
+# `copies` identical boxes side by side along y, each with `short` nodes on that axis.
+function replicated_fixture(shape, short, copies)
+    cells, per_cell = (6, short * copies), 4
+    g = FourierGrid(cells, Float64.(cells))
+    rng = Xoshiro(29)
+    count = per_cell * 6 * short
+    x, y = 6 .* rand(rng, 0:1023, count) ./ 1024, short .* rand(rng, 0:1023, count) ./ 1024
+    v = ntuple(_ -> 0.02 .* randn(rng, count), 3)
+    v[1] .+= 0.1 .* sinpi.(x ./ 3) # along the pressure force, so the work is never small
+    ions = ParticleSet{2,Float64}(copies * count)
+    ions.x[1] .= repeat(x, copies)
+    ions.x[2] .= vec(y .+ short .* (0:copies-1)')
+    foreach((to, from) -> to .= repeat(from, copies), ions.v, v)
+    fill!(ions.weight, 1 / per_cell)
+    model = HybridModel(EvolvingElectrons(5 / 3))
+    species = [ions]
+    limits = (nonlinear_atol = 1e-12, nonlinear_rtol = 0.0)
+    st = ImplicitHybridStepper(g, model, shape, species; limits...)
+    fill!(st.fields.B[1], 1 / 4)
+    for I in CartesianIndices(cells)
+        along, across = sinpi((I[1] - 1) / 3), mod1(I[2], short) / short
+        st.fields.B[2][I] = along / 16
+        st.fields.B[3][I] = 1 / 2 + along * across / 16
+        st.fields.pe[I] = 1 + cospi((I[1] - 1) / 3) * across / 16
+    end
+    return st, species, count
+end
+
+@testset "Repeated $shape nodes on an axis of $short equal a longer box" for shape in
+                                                                              (CIC(), TSC(), PCS()),
+    (short, copies) in ((1, 4), (2, 2), (3, 2))
+
+    # The longer box has at least four nodes on the axis, so no stencil repeats a node there.
+    st, species, count = replicated_fixture(shape, short, 1)
+    long, long_species, _ = replicated_fixture(shape, short, copies)
+    init!(st, species)
+    init!(long, long_species)
+    for _ = 1:2
+        step!(st, species, 1 / 16)
+        step!(long, long_species, 1 / 16)
+        report, long_report = st.last_report.pressure, long.last_report.pressure
+        work = Float64(report.particle_work)
+        @test abs(work) > 1e-4 && abs(copies * work - long_report.particle_work) <= 1e-10
+        # Deposition and gathering use the same weights, so their work agrees to rounding.
+        @test abs(report.particle_work - report.ion_current_work) <= 1e-13
+    end
+    ions, long_ions = species[1], long_species[1]
+    for (a, b) in zip((ions.x[1], ions.v...), (long_ions.x[1], long_ions.v...))
+        @test maximum(abs, a .- b[1:count]) <= 1e-10
+    end
+    # A marker that leaves through y = 0 returns at the far side of its own box.
+    shift = rem.(ions.x[2] .- long_ions.x[2][1:count], short, RoundNearest)
+    @test maximum(abs, shift) <= 1e-10
+    fields(s) = (s.fields.B..., s.fields.E..., s.fields.n, s.fields.pe)
+    for (a, b) in zip(fields(st), fields(long))
+        @test maximum(abs, repeat(a, 1, copies) .- b) <= 1e-10
+    end
+    restored, restored_species, _ = replicated_fixture(shape, short, 1)
+    mktempdir() do dir
+        path = joinpath(dir, "short.chk")
+        save_checkpoint(path, st, species)
+        load_checkpoint!(restored, restored_species, path)
+    end
+    step!(st, species, 1 / 16)
+    step!(restored, restored_species, 1 / 16)
+    @test snapshot(restored, restored_species) == snapshot(st, species)
+end
 end # module

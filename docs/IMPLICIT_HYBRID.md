@@ -517,8 +517,10 @@ carry into the next interval.
 The schema numbers above apply to CIC. TSC adds 256 and PCS adds 512 to the
 corresponding schema. Restore checks the spline both in that number and in
 `configuration.shape`. The heat mode below covers one restart for each
-spline. Repeated nodes on short periodic axes still need independent work,
-convergence and restart checks.
+spline. On axes of one, two or three nodes, where a stencil repeats nodes,
+`test/test_implicit_hybrid.jl` compares fields, orbits and particle work with
+a longer box of identical copies and checks restart. No hosted run has covered
+that comparison yet.
 
 Only initialized states can be saved. Particles and every public field array
 are stored verbatim. Restore requires the same species count, order and q/m

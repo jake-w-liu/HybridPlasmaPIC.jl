@@ -317,7 +317,9 @@ repartitioning, regridding or using ordinary whole-macro stepping.
 Pending raw and archive schemas add 16 to the synchronized schema, including
 partitioned and remeshed runs. Restore checks the completed history on a
 detached hierarchy and replays the exact prefix before publication.
-A synchronized save retains its original format. CPU split-run agreement
-and rejection of altered pending records await runtime qualification.
+A synchronized save retains its original format.
+`test/test_adaptive_maxwell.jl` compares split and full steps, raw and archive
+restart, and rejection of altered pending records. No hosted run has covered
+the archive and altered-record checks yet.
 The [CUDA multirate solver](CUDA_ADAPTIVE_MAXWELL.md) saves at synchronized
 boundaries only.

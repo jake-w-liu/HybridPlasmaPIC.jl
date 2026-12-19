@@ -454,7 +454,9 @@ with only a flux profile use schema 9.
 step with an independent exact-rational map. The step has prescribed births,
 tied and terminal arrivals and an active layer. A 24-step thermal run checks
 inventory, charge, energy and restart, and the sampler is compared with its
-flux-weighted law. Hosted results are pending. Cold and hot admission limits,
+flux-weighted law. These checks
+[passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50466173275)
+on Julia 1.13.5. Cold and hot admission limits,
 fresh-process continuation and resource usage still need runtime
 qualification. Profile acceptance also covers intervals crossing
 multiple knots, exact knot ends, delayed and completely inactive sources,
