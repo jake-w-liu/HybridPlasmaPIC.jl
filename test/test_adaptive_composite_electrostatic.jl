@@ -623,7 +623,8 @@ const _ACE_PROGRAM_CASES = (
         label = "bilinear plates",
         neumann = false,
         flux = nothing,
-        corners = ((0.0, 0.5, 0.25, 1.0), (0.5, 0.0, 1.0, 0.25)),
+        # These two profiles store different field energies.
+        corners = ((0.0, 0.5, 0.25, 1.0), (0.5, 0.0, 1.0, -0.25)),
     ),
     (
         label = "fixed Neumann flux",
@@ -786,7 +787,7 @@ end
         j == 1 || set_neumann_flux!(st, species, flux)
         result = composite_electrostatic_diagnostics(st, species)
         @test result.field_energy ≈ energy rtol = 1e-12
-        @test close(fields(st), map(field, points))
+        @test close(fields(st), collect(map(field, points)))
         traces = result.neumann
         @test traces.total_prescribed_flux == result.inventory.prescribed_neumann_flux == 0
         @test maximum(abs, traces.represented_face_flux - traces.prescribed_face_flux) <= 1e-12

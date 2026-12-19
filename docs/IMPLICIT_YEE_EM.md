@@ -569,6 +569,12 @@ before publication.
   velocities near 10⁶ c with kinetic-change bounds, raw and archive replay, and
   variable steps of a uniform magnetized plasma against its exact linear system.
   No hosted run has covered this file yet.
+- `test/test_implicit_yee_pec.jl` (1D): a uniform cavity with a net charge and
+  reflecting plates in both kinematics, with every leg, contact, impulse, current,
+  field, plate charge and energy rebuilt from direct cloud integrals. It also covers
+  up to three contacts per step, contacts at either end of a step, the contact
+  budget, raw and archive replay, and two exact vacuum modes. No hosted run has
+  covered this file yet.
 
 ### Charged transverse mode
 
@@ -595,10 +601,7 @@ the largest component or position error against the discrete solution was
 Gauss checks returned zero. The 3D run restored after seven steps and
 matched through step eight. The same job passed 153 regression checks.
 
-PEC qualification needs independent cavity modes, nonneutral Gauss
-and plate closure, both-plate and terminal impacts, charged
-relativistic reflection and raw/archive replay after nonzero
-current. Unequal PEC cells passed 138 checks on
+Unequal PEC cells passed 138 checks on
 [Julia 1.13.5 at `5c98c4a9`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50464354209),
 and the two cavity modes passed 26.
 Absorbing, passive and thermal implicit contacts, cavity particle
