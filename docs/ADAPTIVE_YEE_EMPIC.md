@@ -670,5 +670,7 @@ to rebuild the saved hierarchy on the same base and domain.
   laws and emission laws.
 - One shared particle clock. Multirate magnetic kicks use level intervals.
 - No accelerator or distributed backend.
-- No test file exercises `AdaptiveYeeEMPIC`; see F22 in
+- [`test_adaptive_yee_open_empic.jl`](../test/test_adaptive_yee_open_empic.jl)
+  checks prescribed and thermal launches; hosted results are pending. No test
+  covers wall reflection, multirate steps, materials or regridding; see F22 in
   [the support matrix](OPENCODE_SUPPORT_MATRIX.md).
