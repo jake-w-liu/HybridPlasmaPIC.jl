@@ -31,6 +31,18 @@ The local run uses the shock-frame Mach number inferred from Hybrid-VPIC.
 - the local and external compressions differ by at most 15% (relative);
 - the inferred external shock-frame Mach number is within 5% of 6.
 
+The [hosted build and run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50443741656)
+passed all six gates at `4c40de80`.
+
+| | Hybrid-VPIC | Local | Relative difference |
+|---|---:|---:|---:|
+| Overshoot | 1.208 | 1.425 | 17.9% |
+| Compression | 3.013 | 3.176 | 5.4% |
+| Shock-frame Mach number | 5.967 | | |
+
+The overshoot difference uses most of its 25% limit. The setups differ in
+driving, resolution and dissipation, so it does not isolate a solver error.
+
 ## Profile comparison (descriptive, not gated)
 
 [`profiles.jl`](profiles.jl) samples both runs at each integer gyrotime from 12

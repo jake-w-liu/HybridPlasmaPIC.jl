@@ -137,7 +137,12 @@ velocity, thermal value and ledger unchanged.
 source with the continuous pair law. One species must match the exact
 exponential map. Two species with unequal cells must approach an independent
 solution at second order in velocity, heat and entropy. It also checks cold
-ion heat and rollback with a single marker. This campaign has not run yet.
+ion heat and rollback with a single marker. This campaign has not passed yet.
+[Run 50443739132](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50443739132)
+stopped at its first check: the electron velocity and heat matched the exact
+map, but the ion velocities and ion heat did not. The cause was the rounding
+defect [EXACT-ROOT-001](DEEP_DEBUG_TRACKER.md#open-defects), now corrected.
+Heated ion velocities computed before that correction can be wrong.
 
 ## Restart and scope
 

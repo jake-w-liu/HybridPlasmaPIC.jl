@@ -215,7 +215,8 @@ exercises `FieldAlignedSpitzerConductingElectrons` yet.
 
 `julia --project=. benchmark/aligned_heat_reference.jl` compares the entropy
 production of the constant and Spitzer field-aligned closures with exact
-integrals on a periodic line. It has not run yet.
+integrals on a periodic line. It passed at `4c40de80` in
+[run 50443739132](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50443739132).
 
 These limited spectral closures do not support spatially varying reference
 coefficients, physical boundaries, MPI or GPU execution.

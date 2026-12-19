@@ -171,11 +171,13 @@ function _round_finite_component(::Type{T}, compare, negative, context) where {T
 end
 
 # The sign of a + b/sqrt(norm2) needs a square comparison only for opposed signs.
+# Callers multiply by this sign, but Base's cmp of two Rational{BigInt} returns
+# the raw GMP value, whose magnitude can exceed one.
 function _inverse_root_sum_sign(a, b, norm2)
     x, y = cmp(a, 0), cmp(b, 0)
     iszero(x) && return y
     (iszero(y) || x == y) && return x
-    return x * cmp(a^2 * norm2, b^2)
+    return x * sign(cmp(a^2 * norm2, b^2))
 end
 
 # Round a + b / sqrt(norm2) in one operation, including near cancellation.

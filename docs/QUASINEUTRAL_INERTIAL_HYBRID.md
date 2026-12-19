@@ -231,7 +231,8 @@ uniform drift with tensor friction against a matrix exponential, entropy
 production of aligned heat against exact integrals, and warm two-ion waves
 against the linear symbol of each shape and the continuum. A moving frame
 checks advection with TSC and PCS. `benchmark/aligned_heat_reference.jl`
-checks the saturated face flux. Neither campaign has run yet.
+checks the saturated face flux. Both passed at
+`4c40de80` in [run 50443739132](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50443739132).
 
 ## Restart and qualification
 

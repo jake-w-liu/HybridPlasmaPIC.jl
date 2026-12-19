@@ -24,6 +24,10 @@ The runner writes the metric CSV, a frequency-overlay CSV
 (`27_nhds_dispersion_comparison_overlay.csv`) and the provenance record
 `27_nhds_dispersion_comparison_provenance.toml` to its artifact directory.
 
+The [hosted build and run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50443741656)
+passed all four gates at `4c40de80` with 150 whistler points. The largest
+relative difference was 1.2% at `k*d_p >= 2` and 4.9% over all points.
+
 ## Running
 
 The case is `default=false`.

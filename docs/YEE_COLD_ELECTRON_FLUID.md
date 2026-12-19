@@ -415,8 +415,14 @@ and a nonlinear cold oscillation. Cold waves at rest and the tensor source
 must be second order. Rusanov and donor transport must be first order. In the
 oscillation this includes the density at nodes where the velocity changes sign.
 `benchmark/aligned_heat_reference.jl` covers field-aligned scalar heat with
-and without saturation. Neither campaign has run yet. Mobile ions, the tensor
-heat cap and field-aligned tensor heat are outside both.
+and without saturation. Mobile ions, the tensor heat cap and field-aligned
+tensor heat are outside both.
+
+In [run 50443739132](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50443739132)
+the aligned heat campaign passed, and so did the uniform tensor source with
+fixed and with local rates. The run then stopped in the scalar compression case
+because its control was too weak. Compression with the stronger control, the
+cold oscillation and the waves have not passed a run yet.
 
 ## Tests and status
 

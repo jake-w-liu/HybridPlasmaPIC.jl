@@ -474,10 +474,15 @@ end
 # n. The kinetic energy lost equals the gain of int Pxx/2. A charge of -2^-30
 # gives an electric force near 1e-18, far below rounding. Rusanov order is 1.
 # The energy exchange is a small difference, so its relative limit is larger.
+#
+# Without compression work each parcel would keep its opening Pxx/n = A n0^2.
+# The parcel at x = 0 never moves, so there the faulty pressure is A n n0(0)^2
+# without a trajectory solve. The run must miss it by ten times FLOW_LIMIT. At
+# time 0.5 the exact miss is 0.104, only just enough. At 0.625 it is 0.124.
 const FLOW_LIMIT = 0.01
 const WORK_LIMIT = 0.08
 function compression(tensor)
-    A, duration, charge = 0.25, 0.5, 2.0^-30
+    A, duration, charge = 0.25, 0.625, 2.0^-30
     sound = sqrt(3A)
     density(x) = 1 + 0.3 * cos(x)
     velocity(x) = 0.2 * sin(x)
@@ -519,8 +524,10 @@ function compression(tensor)
             model.internal_energy .= A .* model.density .^ 3 ./ 2
         end
         init!(model)
-        for _ = 1:(N÷4)
-            step!(model, 4 * duration / N)
+        # The step is 2/N, below a third of the vacuum limit dx/c = 2pi/N.
+        steps = 5N ÷ 16
+        for _ = 1:steps
+            step!(model, duration / steps)
         end
         target = exact.(nodes)
         n, u = first.(target), last.(target)
@@ -539,15 +546,15 @@ function compression(tensor)
             side = maximum(maximum(abs, stores[j] .- passive[j] .* n) for j in (2, 3, 6))
             error = merge(error, (; side))
         end
-        # Pressure carried without compression work would stay proportional to n.
-        control = maximum(abs, pressure .- A .* n)
+        # The first node is the stagnation point x = 0.
+        control = abs(pressure[1] - A * n[1] * density(0.0)^2)
         total = Float64(receipt.physical_total_change)
         order = coarse === nothing ? nothing : map((a, b) -> log2(a / b), coarse, error)
         println((; compression = tensor ? :tensor : :adiabatic, N, error, order, total, control))
         println((; gain, internal = Float64(receipt.internal_change)))
         # A step rounds each stored value below two a few times. Eight covers
         # momentum, density, the three diagonal pressures and both kicks.
-        @assert abs(total) < 8 * (N ÷ 4) * LENGTH * eps(1.0)
+        @assert abs(total) < 8 * steps * LENGTH * eps(1.0)
         @assert control > 10 * FLOW_LIMIT
         order === nothing || @assert all(p -> abs(p - 1) < ORDER_BAND, order)
         coarse = error

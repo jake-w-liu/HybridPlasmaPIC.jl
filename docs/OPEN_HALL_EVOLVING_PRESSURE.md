@@ -759,7 +759,8 @@ conduction between two walls. The opening temperature solves the steady
 limited-flux equation, so every face must carry the wall heat. Face fluxes are
 rebuilt from the bath receipt and nodal energy changes. The centered aligned
 law with prescribed wall flux must be second order. The planar hot-donor law
-with finite Robin baths must be first order. This campaign has not run yet.
+with finite Robin baths must be first order. This campaign passed at
+`4c40de80` in [run 50443739132](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50443739132).
 
 ## Tests and scope
 

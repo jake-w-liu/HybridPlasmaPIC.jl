@@ -725,6 +725,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Fixed
 
+- Round exact sums `a + b/sqrt(c)` correctly when the two terms have opposite
+  signs. Wrong values could reach ion velocities heated by electron–ion cell
+  drag, annulus thermal wall and ion RF velocities, and the kinetic energy of
+  relativistic Yee captures. Rerun results that used these sources.
 - Converge the cold Yee electron density where the velocity changes sign.
   Each face uses one donor velocity and a smooth momentum exchange.
   Pressureless checkpoints move to schema 18 and older ones are rejected.

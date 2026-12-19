@@ -79,6 +79,24 @@ using Test
     end
 end
 
+@testset "Inverse root sums with opposed signs" begin
+    Q = Rational{BigInt}
+    # Full-precision inputs make the exact comparison operands differ in size.
+    cases = (
+        (Q(-1), Q(1), 1 - Q(0.6)^2),
+        (Q(0.1), Q(-0.7), Q(0.3)),
+        (Q(-0.1), Q(0.7), Q(0.3)),
+        (Q(0.7), Q(-0.1), Q(0.3)),
+        (Q(-0.7), Q(0.1), Q(0.3)),
+    )
+    for T in (Float32, Float64), (a, b, norm2) in cases
+        expected = setprecision(BigFloat, 512) do
+            T(BigFloat(a) + BigFloat(b) / sqrt(BigFloat(norm2)))
+        end
+        @test HybridPlasmaPIC._round_inverse_root_sum(T, a, b, norm2, "test") === expected
+    end
+end
+
 # BigFloat rounding cells for every mode, and stored-BigFloat conversion, are
 # covered by this fixture and by test_exact_square_root.jl.
 @testset "Complete BigFloat conversion in an isolated process" begin
