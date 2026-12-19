@@ -128,7 +128,9 @@ artifact retains the measurements and tests alongside the peak-memory log.
 `energy-resources` runs the [energy comparison](EVOLVING_ELECTRONS.md#energy-budget-measurements)
 on 64-bit Linux. Select `energy_matrix` to run one set of profiles after the
 controls. The 120-minute limit includes compilation, tests and controls.
-The suite artifact retains all measured pairs in `energy-resources.log`.
+For `large-field`, three jobs each run the full controls and the 44 profiles
+for one grid side with the same jemalloc library on both revisions. The
+artifact for each job retains all measured pairs in `energy-resources.log`.
 
 `adaptive-composite-es` checks a [charged dielectric interface](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#charged-dielectric-interface)
 and records the spatial and temporal errors, electrode work, material work

@@ -79,6 +79,13 @@ end
 
 function fixtures(mode, controls)
     dimensions, sides, densities, counts, weights, cases, expected = MODES[mode]
+    side_filter = get(ENV, "ENERGY_SIDE", "all")
+    if mode == "large-field" && side_filter != "all"
+        selected = parse(Int, side_filter)
+        selected in sides || error("Unknown large-field side $selected")
+        expected = div(expected, length(sides))
+        sides = (selected,)
+    end
     rows = Tuple[]
     h, k = Before.HybridPlasmaPIC, After.HybridPlasmaPIC
     for T in (Float32, Float64), D in dimensions, side in sides, density in densities
@@ -244,7 +251,7 @@ function compare(profile, old, new, phase)
             ok &= paired >= inv(LIMIT) && ratio >= inv(LIMIT)
         end
     end
-    if profile.side == 128 && profile.de2 > 0
+    if profile.side >= 32 && profile.de2 > 0
         before_sizes = requested_sizes(old)
         after_sizes = requested_sizes(new)
         println((; profile, before_sizes, after_sizes))
@@ -284,7 +291,12 @@ function main()
     fftw = Base.pkgversion(FFTW)
     spectral = Base.pkgversion(After.HybridPlasmaPIC.SpectralOperators)
     println((; julia = VERSION, fftw, spectral, head, baseline = BASELINE_SHA))
-    println((mmap_threshold = get(ENV, "MALLOC_MMAP_THRESHOLD_", "default"),))
+    allocator = get(ENV, "LD_PRELOAD", "")
+    if occursin("libjemalloc", allocator)
+        occursin("libjemalloc", read("/proc/self/maps", String)) ||
+            error("Requested allocator was not loaded")
+    end
+    println((; allocator, side = get(ENV, "ENERGY_SIDE", "all")))
     println((; mode, pairs = PAIRS, minimum_cpu = MIN_CPU_SECONDS, limit = LIMIT))
     if mode == "small"
         for (profile, old, new) in fixtures(mode, false)

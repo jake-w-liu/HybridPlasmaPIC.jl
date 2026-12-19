@@ -236,10 +236,14 @@ side. The results matched throughout.
 
 Julia 1.13.5 [charges usable bytes and profiles requested bytes](https://github.com/JuliaLang/julia/blob/v1.13.5/src/gc-stock.c#L3931-L3960).
 On Linux the [charged size](https://github.com/JuliaLang/julia/blob/v1.13.5/src/gc-common.c#L137-L149)
-includes allocator padding. To isolate that variable, the hosted
-`large-field` run sets `MALLOC_MMAP_THRESHOLD_=131072` before starting
-Julia for both trees. It retains every original test and also compares
-the sorted allocation sizes from `Profile.Allocs` for 128³ inertia calls.
+includes allocator padding. [Fixing the glibc mapping threshold at 128 KiB](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49453499026/job/152232595779)
+passed every 80³ and 128³ profile, including the requested-size checks
+at 128³, but 16 inertia profiles at 32³ still failed byte equality.
+The hosted large-field comparison now runs both revisions with Ubuntu's
+`libjemalloc2` in one process per grid size. It checks requested sizes
+independently for every inertia profile, alongside the unchanged byte,
+allocation, value, compilation and timing gates. This allocator selection
+applies only to the comparison process.
 
 Range tests: `test/test_kinetic_energy_range.jl`,
 `test/test_hybrid_field_energy_range.jl`, `test/test_cgl_energy_range.jl`,

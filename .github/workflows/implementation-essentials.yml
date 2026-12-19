@@ -108,7 +108,7 @@ jobs:
           if-no-files-found: warn
 
   essentials:
-    name: ${{ inputs.suite }} / Julia ${{ matrix.julia-version }}
+    name: ${{ inputs.suite }} / Julia ${{ matrix.julia-version }} / ${{ matrix.part }}
     if: ${{ inputs.suite != 'format-candidate' }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ (inputs.suite == 'energy-resources' || inputs.suite == 'yee-layers') && 120 || inputs.suite == 'collision-resources' && 60 || 30 }}
@@ -116,6 +116,7 @@ jobs:
       fail-fast: false
       matrix:
         julia-version: ['1']
+        part: ${{ fromJSON(inputs.suite == 'energy-resources' && inputs.energy_matrix == 'large-field' && '["32","80","128"]' || '["all"]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
@@ -411,14 +412,21 @@ jobs:
         shell: bash
         env:
           ENERGY_MATRIX: ${{ inputs.energy_matrix }}
+          ENERGY_SIDE: ${{ matrix.part }}
           OPENBLAS_NUM_THREADS: '1'
           OMP_NUM_THREADS: '1'
         run: |
-          # Hold glibc's initial 128 KiB mmap threshold fixed across the
-          # paired large array allocations. Julia charges usable bytes.
+          # Use the same size-class allocator for both trees. Julia charges
+          # usable capacity, including any padding beyond the requested size.
           if [[ "$ENERGY_MATRIX" == large-field ]]; then
-            export MALLOC_MMAP_THRESHOLD_=131072
-            getconf GNU_LIBC_VERSION
+            if ! dpkg-query -W libjemalloc2; then
+              sudo apt-get update -qq
+              sudo apt-get install -y --no-install-recommends libjemalloc2
+            fi
+            dpkg-query -W libjemalloc2
+            allocator=$(dpkg-query -L libjemalloc2 | grep '/libjemalloc\.so\.2$')
+            test -r "$allocator"
+            export LD_PRELOAD="$allocator"
           fi
           julia --startup-file=no --threads=1 --project=. benchmark/energy_budget.jl \
             "$PWD/.hpic-before-energy" "$ENERGY_MATRIX" 2>&1 | tee energy-resources.log
@@ -471,7 +479,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: essentials-${{ inputs.suite }}-${{ matrix.julia-version }}-${{ github.sha }}
+          name: essentials-${{ inputs.suite }}-${{ matrix.julia-version }}-${{ github.sha }}${{ matrix.part != 'all' && format('-{0}', matrix.part) || '' }}
           path: |
             implementation-essentials.log
             yee-packets.log

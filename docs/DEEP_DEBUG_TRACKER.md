@@ -91,9 +91,12 @@ reports and 77 total. No runtime scalar return was observed.
 The short ENERGY-004 certificate [passed the small matrix](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49443740535/job/152199437681)
 at `d4ca0854`, including rational bounds for both signs and precisions
 and zero-byte parity. [One large-field byte count differed](EVOLVING_ELECTRONS.md#energy-budget-measurements)
-despite 48 matching pairs. **Hypothesis (untested)** The allocator changed
-the usable size of the current buffers. Compare charged and requested
-sizes in the full `large-field` run at a fixed glibc mapping threshold.
+despite 48 matching pairs. The [fixed-threshold run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49453499026/job/152232595779)
+passed 116/132 profiles and exposed byte differences on 32³. In the
+Float32 unit-density isothermal case both initial calls charged 393,480
+bytes but some subsequent batches differed. The new run checks all three
+sizes with jemalloc and records both requested and charged bytes. The
+historical allocator explanation remains a hypothesis.
 
 ### Clock and Poisson qualification
 
