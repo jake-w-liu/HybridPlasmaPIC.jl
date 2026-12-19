@@ -105,6 +105,25 @@ end
     end
 end
 
+@testset "In-place sums of shifted integers" begin
+    H, Q = HybridPlasmaPIC, Rational{BigInt}
+    rng = Xoshiro(139)
+    for _ = 1:50
+        total, exact, term = H._DyadicSum(), zero(Q), BigInt()
+        for _ = 1:30
+            value, factor = rand(rng, (Int64(0), rand(rng, Int64))), rand(rng, Int64)
+            power = rand(rng, -200:200)
+            H._set_int64!(term, value)
+            H._mul_int64!(term, term, factor)
+            exact += Q(value) * factor * Q(2)^power
+            @test H._dyadic_add!(total, term, power) === total
+            # The sum must not depend on the scratch integer afterwards.
+            H._set_int64!(term, Int64(7))
+            @test H._exact_rational(total) == exact
+        end
+    end
+end
+
 @testset "Rational square roots round to the nearest stored value" begin
     Q = Rational{BigInt}
     root = HybridPlasmaPIC._rational_sqrt

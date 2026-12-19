@@ -77,13 +77,19 @@ function _gather_vector_stencil_exact(
 ) where {D,T<:_IEEEFloat}
     weights = map(axis -> map(_dyadic_parts, axis[2]), st)
     sums = (_DyadicSum(), _DyadicSum(), _DyadicSum())
+    term = BigInt()
     for c in stamp
         o = Tuple(c)
-        weight, power = _dyadic_product(ntuple(d -> weights[d][o[d]], Val(D))...)
         values = field_at(_stencil_node_index(st, n, o, boundary))
-        sums = map(sums, values) do total, value
-            integer, exponent = _dyadic_parts(value)
-            _dyadic_add(total, weight * integer, power + exponent)
+        for k = 1:3
+            integer, power = _dyadic_parts(values[k])
+            _set_int64!(term, integer)
+            for d = 1:D
+                weight, exponent = weights[d][o[d]]
+                _mul_int64!(term, term, weight)
+                power += exponent
+            end
+            _dyadic_add!(sums[k], term, power)
         end
     end
     out = map(x -> _from_exact(T, _exact_rational(x)), sums)

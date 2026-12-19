@@ -449,7 +449,8 @@ end
 
 # Visit every grid point of every marker with its exact terms `amplitudes(p) * S_g(x_p)`.
 # Built-in shapes return stored binary weights, so each term is an integer and a power
-# of two.
+# of two. The integers are scratch values: the next point overwrites them, and the
+# visitor may do so too.
 function _foreach_dyadic_deposit(
     visit,
     amplitudes,
@@ -458,16 +459,24 @@ function _foreach_dyadic_deposit(
     shape::Union{NGP,CIC,TSC,PCS},
     boundary,
 ) where {D,T<:_IEEEFloat}
+    iszero(nparticles(ps)) && return nothing
     stamp = CartesianIndices(ntuple(_ -> width(shape), Val(D)))
+    scratch = map(_ -> BigInt(), amplitudes(1))
     for p = 1:nparticles(ps)
         stencil = ntuple(d -> _stencil1d(shape, _particle_cell_position(ps, g, d, p)), Val(D))
         weights = map(axis -> map(_dyadic_parts, axis[2]), stencil)
         values = amplitudes(p)
         for c in stamp
             o = Tuple(c)
-            weight, power = _dyadic_product(ntuple(d -> weights[d][o[d]], Val(D))...)
-            iszero(weight) && continue
-            terms = map(value -> (value[1] * weight, value[2] + power), values)
+            factors = ntuple(d -> weights[d][o[d]], Val(D))
+            any(factor -> iszero(factor[1]), factors) && continue
+            terms = map(values, scratch) do (integer, power), term
+                _mul_int64!(term, integer, factors[1][1])
+                for d = 2:D
+                    _mul_int64!(term, term, factors[d][1])
+                end
+                return term, power + sum(last, factors)
+            end
             visit(_stencil_node_index(stencil, g.n, o, boundary), terms)
         end
     end
@@ -483,10 +492,10 @@ function _add_dyadic_deposit!(
     shape,
     boundary,
 ) where {K,D}
-    totals = ntuple(_ -> fill(_DyadicSum(), size(first(sums))), Val(K))
+    totals = ntuple(_ -> [_DyadicSum() for _ in first(sums)], Val(K))
     _foreach_dyadic_deposit(amplitudes, ps, g, shape, boundary) do index, terms
         for k = 1:K
-            totals[k][index...] = _dyadic_add(totals[k][index...], terms[k]...)
+            _dyadic_add!(totals[k][index...], terms[k]...)
         end
     end
     for k = 1:K, I in eachindex(sums[k])

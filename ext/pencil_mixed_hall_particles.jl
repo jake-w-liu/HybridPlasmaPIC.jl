@@ -135,12 +135,16 @@ function _mixed_pencil_particle_moments(
             _mixed_pencil_storage(op)
             geometry = HybridPlasmaPIC._open_hall_cell_volumes(op)
             Totals = NTuple{4,HybridPlasmaPIC._DyadicSum}
-            zero_total = ntuple(_ -> HybridPlasmaPIC._DyadicSum(), Val(4))
-            totals = fill!(similar(first(op.stage), Totals), zero_total)
+            fresh() = ntuple(_ -> HybridPlasmaPIC._DyadicSum(), Val(4))
+            totals = similar(first(op.stage), Totals)
+            # Every node needs its own sums, which are updated in place.
+            for i in eachindex(parent(totals))
+                parent(totals)[i] = fresh()
+            end
             owned = PencilArrays.global_view(totals)
             packets = [Dict{Node,Totals}() for _ in layout.by_rank]
             parts, product = HybridPlasmaPIC._dyadic_parts, HybridPlasmaPIC._dyadic_product
-            add(total, term) = HybridPlasmaPIC._dyadic_add(total, term...)
+            add!(total, term) = HybridPlasmaPIC._dyadic_add!(total, term...)
             for ps in species
                 charge = parts(ps.q)
                 function amplitudes(p)
@@ -157,12 +161,9 @@ function _mixed_pencil_particle_moments(
                 ) do node, terms
                     iszero(terms[1][1]) && return nothing
                     owner = _pencil_node_owner(layout, node)
-                    if owner == layout.rank
-                        owned[node...] = map(add, owned[node...], terms)
-                    else
-                        packet = packets[owner]
-                        packet[node] = map(add, get(packet, node, zero_total), terms)
-                    end
+                    row =
+                        owner == layout.rank ? owned[node...] : get!(fresh, packets[owner], node)
+                    foreach(add!, row, terms)
                     return nothing
                 end
             end

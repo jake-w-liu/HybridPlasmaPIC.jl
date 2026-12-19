@@ -563,19 +563,38 @@ end
 
 # Exact sum `integer * 2^power`. Adding stored binary values needs only shifts,
 # while a rational sum reduces its fraction by a common divisor at every term.
-struct _DyadicSum
-    integer::BigInt
+# The sum owns its integer and updates it in place.
+mutable struct _DyadicSum
+    const integer::BigInt
     power::Int
 end
 _DyadicSum() = _DyadicSum(BigInt(0), 0)
 
-@inline function _dyadic_add(total::_DyadicSum, integer::BigInt, power::Int)
-    iszero(integer) && return total
-    iszero(total.integer) && return _DyadicSum(integer, power)
+# Add `term * 2^power`. The sum keeps no reference to `term`, which is overwritten.
+function _dyadic_add!(total::_DyadicSum, term::BigInt, power::Int)
+    mpz = Base.GMP.MPZ
+    iszero(term) && return total
+    if iszero(total.integer)
+        mpz.set!(total.integer, term)
+        total.power = power
+        return total
+    end
     shift = power - total.power
-    shift >= 0 && return _DyadicSum(total.integer + (integer << shift), total.power)
-    return _DyadicSum((total.integer << -shift) + integer, power)
+    if shift > 0
+        mpz.mul_2exp!(term, shift)
+    elseif shift < 0
+        mpz.mul_2exp!(total.integer, -shift)
+        total.power = power
+    end
+    mpz.add!(total.integer, term)
+    return total
 end
+
+# GMP takes a C long, which has 32 bits on Windows.
+@inline _set_int64!(x::BigInt, a::Int64) =
+    Clong === Int64 ? Base.GMP.MPZ.set_si!(x, a) : Base.GMP.MPZ.set!(x, BigInt(a))
+@inline _mul_int64!(x::BigInt, a::BigInt, b::Int64) =
+    Clong === Int64 ? Base.GMP.MPZ.mul_si!(x, a, b) : Base.GMP.MPZ.mul!(x, a, BigInt(b))
 
 function _exact_rational(total::_DyadicSum)
     total.power >= 0 && return Rational{BigInt}(total.integer << total.power)

@@ -522,8 +522,12 @@ function _pencil_deposit_moments!(
                 length(midpoints) == length(species) ||
                 throw(ArgumentError("PIC midpoint rows must match species"))
             Totals = NTuple{F,HybridPlasmaPIC._DyadicSum}
-            zero_total = ntuple(_ -> HybridPlasmaPIC._DyadicSum(), Val(F))
-            totals = fill!(similar(out, Totals), zero_total)
+            fresh() = ntuple(_ -> HybridPlasmaPIC._DyadicSum(), Val(F))
+            totals = similar(out, Totals)
+            # Every node needs its own sums, which are updated in place.
+            for i in eachindex(parent(totals))
+                parent(totals)[i] = fresh()
+            end
             owned = PencilArrays.global_view(totals)
             packets = [Dict{_PencilNode,Totals}() for _ in layout.by_rank]
             parts, product = HybridPlasmaPIC._dyadic_parts, HybridPlasmaPIC._dyadic_product
@@ -547,14 +551,12 @@ function _pencil_deposit_moments!(
                         Val(:periodic),
                     ) do node, terms
                         all(term -> iszero(term[1]), terms) && return nothing
-                        add(total, term) = HybridPlasmaPIC._dyadic_add(total, term...)
+                        add!(total, term) = HybridPlasmaPIC._dyadic_add!(total, term...)
                         rank = _pencil_node_owner(layout, node)
-                        if rank == layout.rank
-                            owned[node...] = map(add, owned[node...], terms)
-                        else
-                            previous = get(packets[rank], node, zero_total)
-                            packets[rank][node] = map(add, previous, terms)
-                        end
+                        row =
+                            rank == layout.rank ? owned[node...] :
+                            get!(fresh, packets[rank], node)
+                        foreach(add!, row, terms)
                         return nothing
                     end
                 finally
