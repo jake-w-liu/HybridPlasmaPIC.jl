@@ -21,6 +21,7 @@ function fixture(
     electron_mass = T(1 / 16),
     closure = EvolvingElectrons(T(5 / 3)),
     cell_width = one(T),
+    variable_intervals = false,
 ) where {T}
     dims = ntuple(d -> d == 1 ? 4 : 1, D)
     g = FourierGrid(dims, ntuple(d -> d == 1 ? T(4) * cell_width : one(T), D))
@@ -53,6 +54,7 @@ function fixture(
         epsilon0 = epsilon,
         weight_to_number = number_scale,
         electron_ion = request,
+        variable_intervals,
     )
     init!(st, species)
     return st, species
@@ -94,12 +96,12 @@ end
 
 # Independent physical rate and a dense star solve, rather than production's
 # beta elimination, exact-root normalization, or positive O(species) formula.
-function star_oracle(st, cell, old)
+function star_oracle(st, cell, old; dt = st.dt)
     return setprecision(BigFloat, 256) do
         V = prod(BigFloat, st.grid.dx)
         ne, pe = BigFloat(cell.density), BigFloat(cell.pressure_before)
         Ce, Te = ne * V / (BigFloat(st.inner.model.closure.γ) - 1), pe / ne
-        me, h = BigFloat(st.electron_ion.electron_mass), BigFloat(st.dt)
+        me, h = BigFloat(st.electron_ion.electron_mass), BigFloat(dt)
         n = length(old)
         A = zeros(BigFloat, n + 1, n + 1)
         rhs = zeros(BigFloat, n + 1)
@@ -424,6 +426,46 @@ end
     step!(warm, wp, warm.dt)
     @test [p.v for p in wp] == original && bytes(warm.rng) == rng
     @test all(cell -> cell.entropy === :unchanged, cells(warm, wp))
+end
+
+@testset "Each accepted interval sets the thermal exchange and survives restart" begin
+    T = Float64
+    st, species = fixture(T; variable_intervals = true)
+    function exchange!(h)
+        step!(st, species, h)
+        report = electron_ion_exchange_diagnostics(st, species)
+        @test report.dt == h && length(report.cells) == 4
+        for cell in report.cells
+            old = [row.before for row in cell.ions]
+            target = first(star_oracle(st, cell, old; dt = h))
+            @test isapprox(BigFloat(cell.electron_target), target[1]; rtol = 32eps(T))
+            for (a, row) in enumerate(cell.ions)
+                expected = BigFloat(row.before.capacity) * target[a+1]
+                @test isapprox(BigFloat(row.target), expected; rtol = 32eps(T))
+            end
+            # The bound duration would give a different temperature.
+            bound = first(star_oracle(st, cell, old))
+            @test h == st.dt || !isapprox(bound[1], target[1]; rtol = 1e-6)
+        end
+    end
+    exchange!(st.dt)
+    exchange!(st.dt / 4)
+    mktempdir() do dir
+        path, archive = joinpath(dir, "variable.chk"), joinpath(dir, "variable.run")
+        save_checkpoint(path, st, species)
+        archive_run(archive, st, species; rng_seed = 913)
+        raw, rp = fixture(T; variable_intervals = true)
+        load_checkpoint!(raw, rp, path)
+        stored, sp = fixture(T; variable_intervals = true)
+        load_archive!(stored, sp, archive)
+        fixed, fp = fixture(T)
+        @test_throws ArgumentError load_checkpoint!(fixed, fp, path)
+        exchange!(2 * st.dt)
+        step!(raw, rp, 2 * raw.dt)
+        step!(stored, sp, 2 * stored.dt)
+        @test isequal(snapshot(raw, rp), snapshot(st, species))
+        @test isequal(snapshot(stored, sp), snapshot(st, species))
+    end
 end
 
 @testset "Thermal raw/archive continuation and malformed receipts retain state" begin

@@ -44,8 +44,9 @@ hyperresistivity and conduction keep their own coefficients and heating.
 - Grid `gamma == T(5/3)`, `de2 == 0`, and deposited electron density at least
   `nfloor`. Initialize the stored pressure before `init!`.
 - Fixed steps, or `variable_intervals=true` with the default
-  `split=:field_then_coulomb`. The variable-interval combination is supported
-  by the source but not yet covered by a test. The two-sided
+  `split=:field_then_coulomb`. `test/test_electron_ion_thermal_exchange.jl` compares
+  three unequal intervals with an independent solve and restarts between them. That
+  check has no hosted result yet. The two-sided
   `split=:coulomb_field_coulomb` rejects `electron_ion`.
 
 Not supported: isothermal or CGL electrons, implicit stepping, non-Cartesian or
