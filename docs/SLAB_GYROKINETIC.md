@@ -982,23 +982,24 @@ Tests:
 - `test/test_slab_gyrokinetic_oracles.jl`: independent ring-TSC deposit and
   Larmor radius, independent FFT field solve with E×B and parallel drift and
   energy reservoirs, invariant and domain guards.
+- `test/test_slab_gyrokinetic_guides.jl`: mirror bounce and transit against
+  closed-form times, fourth-order marker energy in full-vector and sheared
+  guides, the local tensor operator on five guides, Maxwellian and
+  kinetic-electron field symbols with their energies, and raw/archive
+  continuation for schemas 3, 4, 6, 7, 20, 21 and 26. No hosted run has covered
+  this file yet.
 - `test/test_slab_gyrokinetic_mirror_thermal_pairs.jl`: mirror magnitude and
   torsion, the `B*par` Jacobian law, per-pair invariants, schema 19 continuation
   and admission.
 
-Mirror bounce, local perpendicular polarization, kinetic electrons, the
-electromagnetic slab and the other pair laws have no focused physics tests yet
-(the thermal-pair test only checks that the default mirror law selects schema
-10 or 14). Independent harmonic guides still need seam, polarization and
-schema 20 continuation checks. The transversely sheared guide needs
-independent x–z derivative and tensor references, finite-ring gather
-checks near both seams, step refinement and field/particle work checks,
-and schema 26 raw/archive continuation and admission checks. The weight
+The electromagnetic slab and the other pair laws have no focused physics tests
+yet (the thermal-pair test only checks that the default mirror law selects
+schema 10 or 14). The transversely sheared guide still needs finite-ring gather
+checks near both seams, coupled field/particle work checks and admission checks.
+The weight
 bath needs independent Maxwellian quadrature, quantum conservation and
 positivity, field and particle work, split refinement, and schema 27
-replay and rollback checks. Maxwellian FLR awaits independent Bessel,
-modal and energy references and schema 21 continuation checks. The coupled
-ring law still needs a direct unequal-row root reference, acceptance-rate and
+replay and rollback checks. The coupled ring law still needs a direct unequal-row root reference, acceptance-rate and
 work-bound measurements in both precisions, and schema 23–25 raw/archive
 continuation with accepted and rejected draws. A separate interspecies
 reference should exercise unequal charges, masses and weights. The channel
