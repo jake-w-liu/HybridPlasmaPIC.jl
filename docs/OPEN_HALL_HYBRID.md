@@ -448,6 +448,8 @@ interior, 0.983–1.000 at the faces, 1.522–1.553 in the SBP norm and
 `test/test_open_hall_hybrid.jl` covers the isothermal CIC model (including
 save, load and archive round trips), the mixed operator identities, projection
 and SAT control. `test/test_open_hall_limited_heat.jl` covers flux-limited
-aligned heat with CIC and TSC, including restart. Specular wall
-qualification needs exact final-time ties, repeated reflections, a
-newborn return exit, source rollback and raw/archive continuation.
+aligned heat with CIC and TSC, including restart.
+`test/test_open_hall_boundaries.jl` compares specular, partly absorbing and
+sheathed ion faces with exact flights, including repeated reflections, the
+contact limit and restart. Wall qualification still needs exact final-time
+ties, a newborn return exit and archive continuation.

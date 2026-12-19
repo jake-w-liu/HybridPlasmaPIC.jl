@@ -53,19 +53,15 @@ function _mixed_pencil_modes(op::DistributedMixedShockOperators{D,T}) where {D,T
     )
 end
 
-_mixed_pencil_ranges(field) = Base.tail(
-    PencilArrays.range_local(PencilArrays.pencil(field), PencilArrays.LogicalOrder()),
-)
+_mixed_pencil_ranges(field) =
+    Base.tail(PencilArrays.range_local(PencilArrays.pencil(field), PencilArrays.LogicalOrder()))
 
 _mixed_pencil_wavenumbers(op::DistributedMixedShockOperators{D,T}, ranges) where {D,T} =
     map((modes, range) -> T[op.dx[1] * imag(k) for k in view(modes, range)], op.ik, ranges)
 
 _mixed_pencil_travel!(out, field, ::Tuple{}) = PencilArrays.transpose!(out, field)
-_mixed_pencil_travel!(out, field, through::Tuple) = _mixed_pencil_travel!(
-    out,
-    PencilArrays.transpose!(first(through), field),
-    Base.tail(through),
-)
+_mixed_pencil_travel!(out, field, through::Tuple) =
+    _mixed_pencil_travel!(out, PencilArrays.transpose!(first(through), field), Base.tail(through))
 
 _mixed_pencil_mode_arrays(modes) = (
     map(parent, Base.front(modes.route))...,

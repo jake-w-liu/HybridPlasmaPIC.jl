@@ -230,7 +230,7 @@ jobs:
     name: ${{ inputs.suite }} / Julia ${{ matrix.julia-version }} / ${{ matrix.part }}
     if: ${{ inputs.suite != 'format-candidate' && inputs.suite != 'package-load' && !startsWith(inputs.suite, 'pencil-models') }}
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ (inputs.suite == 'energy-resources' || inputs.suite == 'yee-layers') && 120 || (inputs.suite == 'collision-resources' || inputs.suite == 'collision-peaks' || inputs.suite == 'coupled-range' || inputs.suite == 'electron-transport' || inputs.suite == 'adaptive-yee-open' || inputs.suite == 'model-coverage' || inputs.suite == 'material-maxwell' || inputs.suite == 'implicit-yee-em') && 60 || 30 }}
+    timeout-minutes: ${{ (inputs.suite == 'energy-resources' || inputs.suite == 'yee-layers') && 120 || (inputs.suite == 'collision-resources' || inputs.suite == 'collision-peaks' || inputs.suite == 'coupled-range' || inputs.suite == 'electron-transport' || inputs.suite == 'adaptive-yee-open' || inputs.suite == 'model-coverage' || inputs.suite == 'material-maxwell' || inputs.suite == 'implicit-yee-em' || inputs.suite == 'particle-accuracy' || inputs.suite == 'open-hall-hybrid') && 60 || 30 }}
     strategy:
       fail-fast: false
       matrix:
@@ -315,7 +315,7 @@ jobs:
               "completed-clock" => ("test_step_clocks.jl", "test_io_clock.jl"),
               "checkpoint-migrations" => ("test_adaptive_yee_open_migration.jl", "test_implicit_yee_em.jl", "test_empic_species_schedule.jl", "test_empic1d_species.jl"),
               "mpi-reference" => ("test_migration.jl", "test_migration_storage.jl", "test_particle_growth.jl", "test_diagnostic_reductions.jl", "test_mpi.jl", "test_mpi_checkpoint.jl", "test_mpi_checkpoint_collections.jl"),
-              "open-hall-hybrid" => ("test_open_hall_hybrid.jl", "test_open_hall_limited_heat.jl"),
+              "open-hall-hybrid" => ("test_open_hall_hybrid.jl", "test_open_hall_limited_heat.jl", "test_open_hall_boundaries.jl"),
               "electromagnetic-species" => ("test_empic_species.jl", "test_empic1d_species.jl", "test_empic_relativistic_species.jl", "test_relativistic_energy_range.jl", "test_empic.jl", "test_empic1d.jl", "test_electrostatic_species_diversity.jl", "test_electrostatic_species.jl"),
               "persistent-species" => ("test_empic_persistent_schedule.jl", "test_empic_species_schedule.jl", "test_empic_species.jl", "test_empic1d_species.jl", "test_empic_relativistic_species.jl"),
               "coupled-empic" => ("test_empic_coupled_error_control.jl", "test_empic_coupled_effectivity.jl", "test_empic_persistent_schedule.jl", "test_empic_species_schedule.jl", "test_empic_species.jl", "test_empic1d_species.jl"),

@@ -2824,8 +2824,7 @@ end
     velocity, rest, size = _open_hall_velocity_pair(ion, current, reciprocal)
     factor = Float64(pressure)
     magnitude = abs(factor) * size
-    iszero(magnitude) &&
-        return zero(T), iszero(pressure) || (iszero(ion) && iszero(current))
+    iszero(magnitude) && return zero(T), iszero(pressure) || (iszero(ion) && iszero(current))
     0x1p-400 <= magnitude <= 0x1p500 && abs(factor) <= 0x1p500 || return zero(T), false
     head, low = _eft_two_product(factor, velocity)
     value, tail = _eft_two_sum(head, fma(factor, rest, low))

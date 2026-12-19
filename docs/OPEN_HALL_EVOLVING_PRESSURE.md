@@ -769,9 +769,11 @@ kernel and its unsaturated counterpart against an exact rational oracle, the
 limiter admission rules and a step/checkpoint round trip, with the unsaturated
 model as the stepped reference. `test/test_distributed_mixed_hall_controller.jl`
 runs the native-pencil controller with evolving pressure and an affine
-prescribed face flux. The other serial thermal forms (Robin and prescribed
-faces including the finite reservoir, scalar and fixed-axis conduction)
-still need runtime qualification. Beyond the [finite-bath reference](#finite-bath-reference),
+prescribed face flux. `test/test_open_hall_boundaries.jl` compares the
+thermostat and the fixed, relaxing, finite and prescribed face heat laws with
+small ordinary differential equations, and checks both donor pressure steps with
+a finite bath, scalar conduction, a cold plasma and restart. These cases keep the
+electrons at rest. Beyond the [finite-bath reference](#finite-bath-reference),
 compare a stationary cold node next to a warm node under scalar diffusion.
 Exercise the joint donor and bath loss bounds with simultaneous advection
 and interior transport.

@@ -94,13 +94,7 @@ function measure(dim, cells)
     (; B, density, ui, pressure, exact) = manufactured(n)
     raw, projected = map(similar, B), map(similar, B)
     result = mixed_hall_rhs!(raw, B, density, ui, physics, op, MixedHallWorkspace(op); pressure)
-    report = project_mixed_rate!(
-        projected,
-        raw,
-        B,
-        op,
-        MixedHallProjectionWorkspace(op),
-    )
+    report = project_mixed_rate!(projected, raw, B, op, MixedHallProjectionWorkspace(op))
     constraints = check_projection(raw, projected, op)
 
     # The normal rate uses only resolved angular derivatives.

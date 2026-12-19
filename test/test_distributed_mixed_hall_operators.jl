@@ -122,8 +122,7 @@ end
     B = (ones(n), zeros(n), fill(tiny, n))
     flow[3][:, 1] .= 1 / 8
     rate = ntuple(_ -> zeros(n), 3)
-    expected =
-        mixed_hall_rhs!(rate, B, ones(n), flow, physics, serial, MixedHallWorkspace(serial))
+    expected = mixed_hall_rhs!(rate, B, ones(n), flow, physics, serial, MixedHallWorkspace(serial))
     report = rate!(B, flow)
     @test maximum(abs, expected.E[2]) == 1 / 8
     @test _mho_close(report.E, expected.E, comm) && _mho_close(out, rate, comm)

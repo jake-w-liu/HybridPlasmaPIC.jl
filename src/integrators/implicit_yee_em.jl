@@ -570,10 +570,8 @@ function _pyee_configuration(
         configuration = merge(configuration, (; geometry))
     end
     if g isa NonuniformYeeGrid
-        configuration = merge(
-            configuration,
-            _pyee_nonuniform_configuration(g, orbit_tiles, max_wall_contacts),
-        )
+        configuration =
+            merge(configuration, _pyee_nonuniform_configuration(g, orbit_tiles, max_wall_contacts))
     end
     background === nothing ||
         (configuration = merge(configuration, _pyee_background_configuration(background)))

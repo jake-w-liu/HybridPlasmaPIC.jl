@@ -571,8 +571,9 @@ function _pencil_certified_moments!(
             isempty(chunk) && continue
             packet = HybridPlasmaPIC._deserialize_mpi_payload(Vector{Pair{Node,Row}}, chunk)
             for (node, row) in packet
-                _pencil_contains(layout.by_rank[layout.rank], node) ||
-                    throw(ArgumentError("stencil moment contribution was delivered to a nonowner"))
+                _pencil_contains(layout.by_rank[layout.rank], node) || throw(
+                    ArgumentError("stencil moment contribution was delivered to a nonowner"),
+                )
                 owned[node...] = add(owned[node...], row)
             end
         end

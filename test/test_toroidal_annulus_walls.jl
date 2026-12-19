@@ -248,8 +248,7 @@ function coupled_fixture(shape = ROUND, ::Type{T} = Float64; walls...) where {T}
     p.id .= UInt64.(1:count)
     fill!(p.tag, UInt32(0))
     gap = 2.0^-16
-    for (face, slot, start, wall) in
-        ((1, 1, gap, zero(T)), (2, count, mesh.L[1] - gap, mesh.L[1]))
+    for (face, slot, start, wall) in ((1, 1, gap, zero(T)), (2, count, mesh.L[1] - gap, mesh.L[1]))
         p.x[1][slot] = start
         target = to_cartesian(mesh, (wall, p.x[2][slot], p.x[3][slot]))
         normal = exit_normal(mesh, target, face)
@@ -286,12 +285,8 @@ const COUPLED_WALLS = (
     ),
 )
 
-@testset "Coupled annulus step with $name walls, $label section, $T" for (
-    name,
-    shape,
-    label,
-    T,
-) in (
+@testset "Coupled annulus step with $name walls, $label section, $T" for (name, shape, label, T) in
+                                                                         (
     ((name, ROUND, "round", Float64) for name in keys(COUPLED_WALLS))...,
     (:specular, TRIANGULAR, "shaped", Float64),
     (:mixed, TRIANGULAR, "shaped", Float64),

@@ -76,8 +76,7 @@ end
         end
         @test certified >= 390
     end
-    certify(x, h, rate) =
-        H._rk4_affine_certified(H._RK4Affine(h, 1), x, (rate,), (1,))
+    certify(x, h, rate) = H._rk4_affine_certified(H._RK4Affine(h, 1), x, (rate,), (1,))
     @test certify(zero(T), one(T), zero(T)) === (zero(T), true)
     # A tie between neighbors, complete cancellation and range ends use rationals.
     @test !last(certify(one(T), eps(T) / 2, one(T)))

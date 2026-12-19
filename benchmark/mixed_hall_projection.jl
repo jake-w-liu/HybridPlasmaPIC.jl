@@ -56,14 +56,15 @@ end
 
 function measure(n, T, revision, comm)
     root = MPI.Comm_rank(comm) == 0
-    report(operation, result) = root && println((;
-        revision,
-        ranks = MPI.Comm_size(comm),
-        cells = n,
-        precision = T,
-        operation,
-        result...,
-    ))
+    report(operation, result) =
+        root && println((;
+            revision,
+            ranks = MPI.Comm_size(comm),
+            cells = n,
+            precision = T,
+            operation,
+            result...,
+        ))
     L = ntuple(d -> T(d == 1 ? (n[1] - 1) / 4 : n[d] / 4), length(n))
     rng = MersenneTwister(11)
     # Noise on a uniform tangential field excites every mode.

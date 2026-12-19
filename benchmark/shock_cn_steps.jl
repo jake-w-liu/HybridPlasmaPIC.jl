@@ -27,8 +27,7 @@ function child(n, path)
     setup()
     prepared = @timed setup()
     workspace = prepared.value
-    advance() =
-        step_shock3d!(sh, ps, 0.02; NB = 2, field_method = :cn, cn_workspace = workspace)
+    advance() = step_shock3d!(sh, ps, 0.02; NB = 2, field_method = :cn, cn_workspace = workspace)
     advance()
     steps = [@timed(advance()) for _ = 1:STEPS]
     serialize(path, (sh.B, ps.x, ps.v))

@@ -129,8 +129,7 @@ function _gather_vector_stencil_exact(
     boundary,
 ) where {D,T<:_IEEEFloat}
     if T !== Float16
-        certified, resolved =
-            _gather_vector_stencil_certified(field_at, st, n, stamp, T, boundary)
+        certified, resolved = _gather_vector_stencil_certified(field_at, st, n, stamp, T, boundary)
         resolved && return certified
     end
     weights = map(axis -> map(_dyadic_parts, axis[2]), st)

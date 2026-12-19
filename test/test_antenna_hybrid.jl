@@ -184,8 +184,8 @@ end
         supplied += supply
         stored += Float64(supply)
         a = polarity * sqrt(2 * stored)
-        next, amplitude = [1 s*curl/2; -s*weight*curl/2 1] \
-                          [b - s * curl * a / 2, a + s * weight * curl * b / 2]
+        next, amplitude =
+            [1 s*curl/2; -s*weight*curl/2 1] \ [b - s * curl * a / 2, a + s * weight * curl * b / 2]
         stored -= weight * (next^2 - b^2) / 2
         b, polarity = next, amplitude < 0 ? -1 : 1
 

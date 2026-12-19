@@ -242,19 +242,21 @@ function check_step(st, species, fields, opening, dt, relativistic; mesh = UNIT)
 end
 
 @testset "Cavity, $cells cells, $kinematics $particle_boundary, subcycles $subcycles" for (
-    kinematics,
-    particle_boundary,
-    fast,
-    subcycles,
-    steps,
-    contacts,
-) in (
-    (:nonrelativistic, :specular, 36.0, 1, (1 / 4, 1 / 8), ((2, 2), (1, 0))),
-    (:relativistic, :specular, 30.0, 1, (1 / 4, 1 / 8), ((1, 1), (0, 0))),
-    (:nonrelativistic, :specular, 36.0, (4, 2), (1 / 4, 1 / 8), ((2, 2), (1, 0))),
-    (:relativistic, :specular, 30.0, (4, 2), (1 / 4, 1 / 8), ((1, 1), (0, 0))),
-    (:relativistic, :reject, 1.0, (4, 2), (1 / 16, 1 / 16), ((0, 0), (0, 0))),
-), cells in (:equal, :unequal)
+        kinematics,
+        particle_boundary,
+        fast,
+        subcycles,
+        steps,
+        contacts,
+    ) in (
+        (:nonrelativistic, :specular, 36.0, 1, (1 / 4, 1 / 8), ((2, 2), (1, 0))),
+        (:relativistic, :specular, 30.0, 1, (1 / 4, 1 / 8), ((1, 1), (0, 0))),
+        (:nonrelativistic, :specular, 36.0, (4, 2), (1 / 4, 1 / 8), ((2, 2), (1, 0))),
+        (:relativistic, :specular, 30.0, (4, 2), (1 / 4, 1 / 8), ((1, 1), (0, 0))),
+        (:relativistic, :reject, 1.0, (4, 2), (1 / 16, 1 / 16), ((0, 0), (0, 0))),
+    ),
+    cells in (:equal, :unequal)
+
     mesh = cells === :equal ? UNIT : UNEQUAL
     relativistic = kinematics === :relativistic
     options = (; mesh, kinematics, particle_boundary, subcycles)

@@ -291,8 +291,7 @@ end
     physics = HybridModel(IsothermalElectrons(zero(T)))
     out = uniform((one(T), one(T), one(T)))
     work = MixedHallWorkspace(op)
-    rate!(B, ui) =
-        mixed_hall_rhs!(out, uniform(B), ones(T, op.n), uniform(ui), physics, op, work)
+    rate!(B, ui) = mixed_hall_rhs!(out, uniform(B), ones(T, op.n), uniform(ui), physics, op, work)
     # A field of subnormal products cannot be differentiated accurately.
     @test_throws "underflows" rate!((zero(T), zero(T), tiny), (tiny, zero(T), zero(T)))
     @test all(a -> all(isone, a), out)

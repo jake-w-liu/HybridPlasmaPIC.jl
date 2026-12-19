@@ -281,6 +281,7 @@ const HPIC_TEST_GROUPS = [
         "test_empic_coupled_effectivity.jl",
         "test_collisional_empic_fixed_sources.jl",
         "test_open_hall_limited_heat.jl",
+        "test_open_hall_boundaries.jl",
         "test_ionizing_maxwellian_bath.jl",
         "test_ionizing_neutral_stock_growth.jl",
         "test_ionizing_targets.jl",

@@ -320,11 +320,8 @@ struct _OpenHallKickSums
     twice_energy::_ExactTripleSum
     twice_work::_ExactTripleSum
 end
-_OpenHallKickSums() = _OpenHallKickSums(
-    ntuple(_ -> _ExactTripleSum(), Val(3)),
-    _ExactTripleSum(),
-    _ExactTripleSum(),
-)
+_OpenHallKickSums() =
+    _OpenHallKickSums(ntuple(_ -> _ExactTripleSum(), Val(3)), _ExactTripleSum(), _ExactTripleSum())
 
 @inline function _open_hall_note_kick!(sums::_OpenHallKickSums, weight, before, after, electric)
     unit = one(weight)

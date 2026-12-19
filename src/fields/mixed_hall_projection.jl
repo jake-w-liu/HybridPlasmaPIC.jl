@@ -48,12 +48,7 @@ function _mixed_constraint_layout(n::Tuple)
     faces = _mixed_count(tail)
     classes = map(n -> iseven(n) ? 2 : 1, tail)
     full = Base.Checked.checked_add(cells, Base.Checked.checked_mul(2, faces))
-    return (
-        cells = cells,
-        faces = faces,
-        classes = classes,
-        full = full,
-    )
+    return (cells = cells, faces = faces, classes = classes, full = full)
 end
 
 # In each transverse null class, the two Qx-weighted divergence sums over odd
@@ -114,16 +109,8 @@ function MixedHallProjectionWorkspace(op::MixedShockOperators{D,T}) where {D,T}
     )
 end
 
-_mixed_projection_fields(w) = (
-    w.volume,
-    w.face,
-    w.divergence,
-    w.current,
-    w.masked...,
-    w.beta1...,
-    w.beta...,
-    w.candidate...,
-)
+_mixed_projection_fields(w) =
+    (w.volume, w.face, w.divergence, w.current, w.masked..., w.beta1..., w.beta..., w.candidate...)
 _mixed_projection_arrays(w) = (
     _mixed_projection_fields(w)...,
     w.full_rhs,
@@ -181,14 +168,7 @@ function _mixed_projection_controls(
     r, a = pair("projection", rtol, atol)
     wr, wa = pair("projection work", work_rtol, work_atol)
     sr, sa = pair("projection state", state_rtol, state_atol)
-    return (
-        rtol = r,
-        atol = a,
-        work_rtol = wr,
-        work_atol = wa,
-        state_rtol = sr,
-        state_atol = sa,
-    )
+    return (rtol = r, atol = a, work_rtol = wr, work_atol = wa, state_rtol = sr, state_atol = sa)
 end
 
 function _mixed_mask!(out::NTuple{3,Array{T,D}}, input, op) where {T,D}
@@ -237,7 +217,7 @@ function _mixed_correction!(w::MixedHallProjectionWorkspace{D,T}, op) where {D,T
         if row <= layout.cells
             w.volume[row] = value
         else
-            w.face[_mixed_constraint_face_index(row-layout.cells, op.n[1], layout.faces)] = value
+            w.face[_mixed_constraint_face_index(row - layout.cells, op.n[1], layout.faces)] = value
         end
     end
     ranges = map(Base.OneTo, Base.tail(op.n))

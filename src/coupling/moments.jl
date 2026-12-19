@@ -550,8 +550,7 @@ function _foreach_certified_deposit(
         weight = Float64(ps.weight[p])
         factors = map(c -> iszero(c) ? 1.0 : Float64(ps.v[c][p]), components)
         _moment_factor_in_range(weight, 0x1p-150, 0x1p150) &&
-            all(x -> _moment_factor_in_range(x, 0x1p-200, 0x1p150), factors) ||
-            return false
+            all(x -> _moment_factor_in_range(x, 0x1p-200, 0x1p150), factors) || return false
         signed = _eft_two_product(charge, weight)
         amplitudes = map(x -> _dd_mul(signed, x), factors)
         stencil = ntuple(d -> _stencil1d(shape, _particle_cell_position(ps, g, d, p)), Val(D))
@@ -610,11 +609,12 @@ function _charged_moments!(
 ) where {T,D}
     rows = fill(_MomentRow(Val(4)), size(first(out)))
     doubles = map(_certified_volume, volumes)
-    certified = all(volume -> !iszero(volume[1]), doubles) && all(species) do ps
-        _foreach_certified_deposit(ps, (0, 1, 2, 3), g, shape, boundary) do node, row
-            rows[node...] = _moment_row_add(rows[node...], row)
+    certified =
+        all(volume -> !iszero(volume[1]), doubles) && all(species) do ps
+            _foreach_certified_deposit(ps, (0, 1, 2, 3), g, shape, boundary) do node, row
+                rows[node...] = _moment_row_add(rows[node...], row)
+            end
         end
-    end
     pending = trues(size(rows))
     if certified
         for I in CartesianIndices(rows)

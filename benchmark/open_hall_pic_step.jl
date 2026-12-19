@@ -62,13 +62,9 @@ function child(n::NTuple{D,Int}, ::Type{T}, path) where {D,T}
     moments_time = minimum(_ -> moments(), 1:STEPS)
     steps = [advance() for _ = 1:STEPS]
     report = st.last_report
-    serialize(
-        path,
-        (ps.x, ps.v, ps.weight, st.fields.B, st.fields.E, report.births, report.exits),
-    )
+    serialize(path, (ps.x, ps.v, ps.weight, st.fields.B, st.fields.E, report.births, report.exits))
     times =
-        1e6 .*
-        (gather_time, totals_time, moments_time, minimum(step -> step.time, steps)) ./ count
+        1e6 .* (gather_time, totals_time, moments_time, minimum(step -> step.time, steps)) ./ count
     bytes = minimum(step -> step.bytes, steps) / count
     println("IONS ", join((times..., bytes), ' '))
     return nothing
