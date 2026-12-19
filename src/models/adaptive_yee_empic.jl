@@ -1512,20 +1512,22 @@ function _aep_stage_capture(capture::_AdaptiveYeeCaptureState)
     )
 end
 
-function _aep_record_capture!(model, capture, event, ps, coupling)
+# `surface` collects the nodal charge of one step, so that the cumulative exact
+# collector charge takes one addition per vertex and step instead of per impact.
+function _aep_record_capture!(model, capture, surface, event, ps, coupling)
     _aep_require_collecting_faces(model, event.sides)
     amount = _aep_capture_amount(event, ps)
     s = event.population
     capture.counts[s] = Base.checked_add(capture.counts[s], 1)
     capture.population_charge[s] += amount.charge
     _aep_add_capture_faces!(capture.faces, event.sides, amount)
-    return _aep_collect_surface!(capture, coupling, event.point, amount.charge)
+    return _aep_collect_surface!(capture, surface, coupling, event.point, amount.charge)
 end
 
-function _aep_collect_surface!(capture, coupling, point, transfer)
+function _aep_collect_surface!(capture, surface, coupling, point, transfer)
     iszero(transfer) && return nothing
     _aep_surface_site!(capture.sites, point, transfer)
-    _ayc_nodal_charge!(capture.charge, coupling, point, transfer; wall_trace = true)
+    _ayc_nodal_charge!(surface, coupling, point, transfer; wall_trace = true)
     return nothing
 end
 
@@ -1544,7 +1546,7 @@ include("adaptive_yee_emission_thermal.jl")
 
 function _aep_capture_surface(coupling, field, sites)
     z = zero(_CompositeQ)
-    charge = fill(z, length(coupling.topology.vertices))
+    totals = _AycTotals(length(coupling.topology.vertices))
     lengths = map(_exact_rational, coupling.topology.L)
     periodic = coupling.topology.periodic_axes
     for (point, amount) in sites
@@ -1554,8 +1556,9 @@ function _aep_capture_surface(coupling, field, sites)
             point == _aep_canonical_wall_point(point, lengths, periodic) &&
             any(!iszero, _aep_touching_pec_faces(point, lengths, periodic)) ||
             throw(ArgumentError("adaptive EMPIC capture site is not a canonical PEC point"))
-        _ayc_nodal_charge!(charge, coupling, point, amount; wall_trace = true)
+        _ayc_nodal_charge!(totals, coupling, point, amount; wall_trace = true)
     end
+    charge = _ayc_totals(totals)
     _aep_capture_support(field, charge)
     sum(charge; init = z) == sum(values(sites); init = z) ||
         throw(ArgumentError("adaptive EMPIC capture projection changed the deposited charge"))
@@ -2101,6 +2104,7 @@ function _aep_begin_particles!(
         [Int[] for _ in source]
     end
     impulse = _AycTotals(length(coupling.topology.edges))
+    surface = _AycTotals(capture === nothing ? 0 : length(coupling.topology.vertices))
     half = h / 2
     for (s, (old, next, factor)) in enumerate(zip(source, destination, factors))
         for p in eachindex(old.weight)
@@ -2137,7 +2141,7 @@ function _aep_begin_particles!(
                         old.weight[p],
                     )
                     capture === model._capture && (capture = _aep_stage_capture(capture))
-                    _aep_record_capture!(model, capture, event, old, coupling)
+                    _aep_record_capture!(model, capture, surface, event, old, coupling)
                     push!(events, event)
                     push!(removed[s], p)
                     if !iszero(charge)
@@ -2236,6 +2240,7 @@ function _aep_begin_particles!(
             source,
             destination,
             capture,
+            surface,
             after_charge,
             impulse,
             rows,
@@ -2246,6 +2251,8 @@ function _aep_begin_particles!(
         )
     end
     if capture !== nothing
+        # Without an impact or launch this may still be the published collector.
+        capture === model._capture || _ayc_add_totals!(capture.charge, surface)
         _aep_capture_support(model._sourced._field, capture.charge)
         after_charge += capture.charge
         sort!(events; by = event -> (event.parameter, event.population, event.particle))

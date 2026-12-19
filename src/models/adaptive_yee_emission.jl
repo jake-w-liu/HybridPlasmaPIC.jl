@@ -196,6 +196,7 @@ function _aep_emit_particles!(
     source,
     destination,
     capture,
+    surface,
     after,
     impulse,
     rows,
@@ -217,7 +218,7 @@ function _aep_emit_particles!(
         budget >= 0 ||
             throw(ArgumentError("adaptive EMPIC newborn capture exceeds the contact budget"))
         charge = Q(ps.q) * Q(event.weight)
-        _aep_collect_surface!(capture, coupling, flight.point, -charge)
+        _aep_collect_surface!(capture, surface, coupling, flight.point, -charge)
         if !iszero(charge)
             _ayc_lifted_segment_current!(
                 impulse,
@@ -247,7 +248,7 @@ function _aep_emit_particles!(
                 event.tag,
                 event.weight,
             )
-            _aep_record_capture!(model, capture, impact, ps, coupling)
+            _aep_record_capture!(model, capture, surface, impact, ps, coupling)
             push!(events, impact)
             continue
         end

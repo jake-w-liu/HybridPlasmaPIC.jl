@@ -291,7 +291,7 @@ end
 function _ayc_nodal_charge!(out, coupling, point, charge; wall_trace = false)
     tet, barycentric = _ayc_point_tetrahedron(coupling, point; wall_trace)
     for (row, coefficient) in zip(tet.nodal, barycentric), (id, weight) in row
-        out[id] += charge * coefficient * weight
+        _ayc_add_term!(out, id, charge * coefficient * weight)
     end
     return nothing
 end
@@ -465,6 +465,7 @@ struct _AycTotals
     _AycTotals(count::Int) = new([_CompositeQ[] for _ = 1:count], zeros(Int, count))
 end
 
+_ayc_add_term!(out, i, value) = (out[i] += value; nothing)
 function _ayc_add_term!(totals::_AycTotals, i::Int, value::_CompositeQ)
     iszero(value) && return nothing
     partial = totals.partial[i]
@@ -480,6 +481,12 @@ end
 _ayc_total(partial::Vector{_CompositeQ}) =
     foldl(+, Iterators.reverse(partial); init = zero(_CompositeQ))
 _ayc_totals(totals::_AycTotals) = map(_ayc_total, totals.partial)
+function _ayc_add_totals!(out, totals::_AycTotals)
+    for (i, partial) in enumerate(totals.partial)
+        isempty(partial) || (out[i] += _ayc_total(partial))
+    end
+    return nothing
+end
 
 _ayc_whitney_path_weight(a, b, i, j) = a[i] * b[j] - a[j] * b[i]
 
