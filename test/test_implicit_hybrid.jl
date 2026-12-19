@@ -295,19 +295,102 @@ end
     @test maximum(metrics) <= st.last_report.tolerance
 end
 
-@testset "Jacobian action matches a central residual difference" begin
-    st, species = fixture(T)
-    init!(st, species)
-    h = T(1) / 64
+# The solver's Jacobian at the opening state of a step, with the number of velocity rows.
+function opening_jacobian(st, species, h)
     H._implicit_hybrid_stage!(st, species, h)
     w = st.work
     H._implicit_hybrid_residual!(w.residual, st, w.z)
     A = H._ImplicitHybridJacobian(st)
-    nv = 3length(w.Ep[1])
+    rows = 3length(w.Ep[1])
     for i in eachindex(w.z)
         A.z_exact[i] = H._exact_rational(w.z[i])
-        A.qscale[i] = H._exact_rational(H._implicit_pic_scale(st, i, nv))
+        A.qscale[i] = H._exact_rational(H._implicit_pic_scale(st, i, rows))
     end
+    return A, rows
+end
+
+# Uniform plasma with ions too heavy to respond. The field rows of its Jacobian are the
+# homogeneous operator that the Fourier preconditioners claim to invert.
+function uniform_plasma(cells::NTuple{D,Int}, preconditioner, flow, conducting) where {D}
+    g = FourierGrid(cells, cells ./ 2)
+    ions = ParticleSet{D,T}(prod(cells); q = 1, m = 2.0^60)
+    for (p, I) in enumerate(CartesianIndices(cells)), d = 1:D
+        ions.x[d][p] = (I[d] - 1) / 2
+    end
+    fill!(ions.weight, 3 / 2 / 2^D)
+    foreach(fill!, ions.v, flow)
+    closure = conducting ? ConductingElectrons(2.0; κ = 1 / 2) : IsothermalElectrons(0.0)
+    model = HybridModel(closure; η = conducting ? 1 / 4 : 0.0, nfloor = 1 / 4)
+    st = ImplicitHybridStepper(g, model, CIC(), [ions]; preconditioner)
+    foreach(fill!, st.fields.B, (1.0, 1 / 2, -1 / 4))
+    conducting && fill!(st.fields.pe, 1.0)
+    return st, st.owners
+end
+
+const STILL = (0.0, 0.0, 0.0)
+const FLOWING = (1 / 4, -1 / 2, 1 / 8)
+
+@testset "Fourier preconditioners invert a uniform Jacobian, $cells $preconditioner" for (
+    cells,
+    preconditioner,
+    flow,
+    conducting,
+) in (
+    ((8,), :hall, STILL, false),
+    ((4, 6), :hall, STILL, false),
+    ((4, 6), :hall_advection, FLOWING, false),
+    ((4, 6), :hall_advection, FLOWING, true),
+    ((4, 5, 6), :hall_advection, FLOWING, true),
+)
+    st, species = uniform_plasma(cells, preconditioner, flow, conducting)
+    init!(st, species)
+    A, rows = opening_jacobian(st, species, 1 / 2)
+    inverse = H._implicit_pic_right_preconditioner(st)
+    # Every grid mode takes part, with the mean, Nyquist and longitudinal parts.
+    source = zeros(length(st.work.z))
+    fields = (rows+1):length(source)
+    rand!(Xoshiro(3), view(source, fields))
+    source[fields] .= 2 .* source[fields] .- 1
+    solution, image = similar(source), similar(source)
+    mul!(solution, inverse, source)
+    @test all(iszero, solution[1:rows])
+    # An independent port leaves 2e-6 from the forward difference, and more than 2
+    # without the inverse.
+    mul!(image, A, solution)
+    @test maximum(abs, image[fields] .- source[fields]) <= 1e-5
+    mul!(image, A, source)
+    @test maximum(abs, image[fields] .- source[fields]) > 1
+end
+
+@testset "Fourier preconditioners shorten a stiff solve, $preconditioner" for (
+    preconditioner,
+    flow,
+    conducting,
+) in ((:hall, STILL, false), (:hall_advection, FLOWING, true))
+    # A small random divergence-free field excites every mode. The largest Hall
+    # rotation of the step is 22.
+    function solve(choice)
+        st, species = uniform_plasma((8, 8), choice, flow, conducting)
+        rng = Xoshiro(5)
+        ripple = ntuple(_ -> zeros(8, 8), 3)
+        curl!(ripple, ntuple(_ -> rand(rng, 8, 8) ./ 2^12, 3), st.g)
+        foreach((b, r) -> b .+= r, st.fields.B, ripple)
+        init!(st, species)
+        step!(st, species, 2.0)
+        return st.last_report, st.fields.B
+    end
+    plain, reference = solve(:identity)
+    fast, field = solve(preconditioner)
+    @test fast.linear_iterations <= 2 * fast.newton_iterations
+    @test plain.linear_iterations >= 20 * fast.linear_iterations
+    @test all(map((a, b) -> maximum(abs, a .- b) <= 1e-6, field, reference))
+end
+
+@testset "Jacobian action matches a central residual difference" begin
+    st, species = fixture(T)
+    init!(st, species)
+    A, nv = opening_jacobian(st, species, T(1) / 64)
+    w = st.work
     rng = Xoshiro(17)
     p = randn(rng, T, length(w.z))
     p ./= norm(p)

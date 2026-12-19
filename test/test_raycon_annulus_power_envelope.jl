@@ -686,10 +686,12 @@ end
     result = report(heated, species)
     @test result.last_debit == Q(h) / 4
     function nearest(p, slot)
-        return CartesianIndex(ntuple(3) do d
-            distance = abs.(Q(p.x[d][slot]) .- Q.(mesh.op.coordinates[d]))
-            return argmin(d == 1 ? distance : min.(distance, Q(mesh.L[d]) .- distance))
-        end)
+        return CartesianIndex(
+            ntuple(3) do d
+                distance = abs.(Q(p.x[d][slot]) .- Q.(mesh.op.coordinates[d]))
+                return argmin(d == 1 ? distance : min.(distance, Q(mesh.L[d]) .- distance))
+            end,
+        )
     end
     # Every site of each receiver turns its own share into heat of its own markers.
     for receiver in result.receivers
