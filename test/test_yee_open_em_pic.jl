@@ -29,12 +29,8 @@ setup(layered) = (
     relativistic = false,
     terminal = false,
 )
-const Receipt = Union{
-    H._YeeEMClusterFlight,
-    H._YeeEMDriftCluster,
-    H._YeeEMClusterArrival,
-    H._YeeEMOpeningParticle,
-}
+const Receipt =
+    Union{H._YeeEMClusterFlight,H._YeeEMDriftCluster,H._YeeEMClusterArrival,H._YeeEMOpeningParticle}
 R.same(a::Receipt, b::Receipt) = R.same_receipt(a, b)
 
 function snapshot(st, species)

@@ -245,6 +245,7 @@ const HPIC_TEST_GROUPS = [
         "test_io_clock.jl",
         "test_adaptive_yee_open_migration.jl",
         "test_adaptive_yee_open_empic.jl",
+        "test_adaptive_yee_walls.jl",
     ],
     [
         "test_io_configuration_ownership.jl",

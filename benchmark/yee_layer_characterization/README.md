@@ -164,6 +164,27 @@ The scalar layer uses its continuum limit, since it differs from PML by only
 about 0.5% at normal incidence. This tolerance was fixed from the normal
 cases before any oblique result.
 
+## Oblique results
+
+The [conductive TE strip](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50440705772)
+ran at `8fea564d` with a 30 degree carrier. Its prediction was computed
+before the run finished. The bare PEC return ratio was 0.999994, the
+reference leakage 3.9e-7 and the late ratio 1.0e-8.
+
+| Quantity | Measured | Predicted |
+| --- | ---: | ---: |
+| Return fluence in the window | 5.173e-6 | 5.118e-6 |
+| Incident-weighted power of the 13 bins | 5.121e-6 | 5.118e-6 |
+
+Complex errors in single bins are larger, up to 21% in the weakly lit
+0.80 bin. They come from cutting off the return: ending the window at times
+50, 60 and 64 gives largest errors of 220%, 21% and 8% against the same
+prediction. The window also misses waves that travel almost along the layer.
+Over the band 0.52 to 1.50, the recurrence predicts 5.453e-6, of which
+2.77e-7 reaches the probe after the record ends at 68.1. The remaining
+5.176e-6 is within 0.2% of the 5.183e-6 in the full record. A single-bin
+or near-cutoff comparison needs a longer run.
+
 ## Qualification
 
 Each run requires finite summaries and closed field and material ledgers.

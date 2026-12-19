@@ -1,72 +1,38 @@
 module TestAdaptiveYeeOpenEMPIC
 using HybridPlasmaPIC, Test
-const H = HybridPlasmaPIC
-const Q = Rational{BigInt}
-
-# The expected values use no launch, deposition or gather routine. Whitney
-# nodal shapes reproduce linear functions, so the total and first moment of the
-# nodal charge follow from particle and wall positions on every refinement. With
-# x as the only conducting axis, the uniform x field has no curl and no part
-# tangential to a plate, so the total x displacement changes by -sum(q w dx).
-const LENGTH = 3
-const DT = 1 / 64
-const PLATES = (false, true, true)
-const EDGES = (false, false, true)
-# Refine the cell that holds every launch point on the lower x plate.
-const REFINED = ((0, (1, 2, 2)),)
-
-exact(values) = map(Q, values)
-moment(q, w, x) = map(value -> Q(q) * Q(w) * value, x)
-
-function same(a, b)
-    typeof(a) === typeof(b) || return false
-    a isa Union{Number,Symbol,AbstractString,Nothing,AbstractDict} && return isequal(a, b)
-    a isa AbstractArray && return axes(a) == axes(b) && all(splat(same), zip(a, b))
-    return all(i -> same(getfield(a, i), getfield(b, i)), 1:fieldcount(typeof(a)))
-end
-
-rows(ps) = (ps.x, ps.v, ps.weight, ps.id, ps.tag)
-state(model) =
-    deepcopy((map(rows, adaptive_yee_particles(model)), adaptive_maxwell_diagnostics(model)))
-
-function resident(q, m, id, x, v)
-    ps = ParticleSet{3,Float64}(1; q, m)
-    ps.weight[1], ps.id[1] = 1 / 2, id
-    foreach((a, value) -> a[1] = value, ps.x, x)
-    foreach((a, value) -> a[1] = value, ps.v, v)
-    return ps
-end
+include("adaptive_yee_oracle.jl")
+using .AdaptiveYeeOracle:
+    H,
+    Q,
+    LENGTH,
+    DT,
+    PLATES,
+    EDGES,
+    REFINED,
+    displacement,
+    exact,
+    gauss_holds,
+    hierarchy,
+    kinetic,
+    markers,
+    moment,
+    near,
+    nodal_charge,
+    position,
+    same,
+    state
 
 function fixture(periodic; refinements = (), options...)
-    mesh = CartesianAMRHierarchy((3, 3, 3), ntuple(_ -> Float64(LENGTH), 3), refinements; periodic)
     species = [
-        resident(1.0, 4.0, 7, (1.25, 1.375, 1.125), (0.25, -0.5, 0.125)),
-        resident(-0.5, 1.0, 3, (1.75, 1.25, 1.5), (-0.5, 0.25, 0.75)),
+        markers(1, 1.0, 4.0, (1.25, 1.375, 1.125), (0.25, -0.5, 0.125); first_id = 7),
+        markers(1, -0.5, 1.0, (1.75, 1.25, 1.5), (-0.5, 0.25, 0.75); first_id = 3),
     ]
     return AdaptiveYeeEMPIC(
-        AdaptiveYeeCoupling(mesh),
+        AdaptiveYeeCoupling(hierarchy(periodic, refinements)),
         species;
         particle_boundary = :open,
         options...,
     )
-end
-
-kinetic(species) = sum(species) do ps
-    sum(eachindex(ps.weight); init = zero(Q)) do p
-        Q(ps.m) * Q(ps.weight[p]) * sum(v -> Q(v[p])^2, ps.v) / 2
-    end
-end
-
-# Total x displacement and the sum of its absolute terms.
-function displacement(model)
-    edges = model.coupling.topology.edges
-    electric = exact(adaptive_maxwell_diagnostics(model).electric)
-    pairing = H._ayh_apply(model._sourced._field._hodge.electric, electric)
-    terms = [
-        pairing[i] * (edge.upper[1] - edge.lower[1]) for
-        (i, edge) in enumerate(edges) if edge.axis == 1
-    ]
-    return sum(terms), sum(abs, terms)
 end
 
 # One launch: its particle properties, opening row and first flight.
@@ -96,8 +62,8 @@ function check_step(model, launches)
         @test length(b.weight) == n + length(born)
         @test b.id[1:n] == a.id
         for p in eachindex(b.weight)
-            x = ntuple(d -> Q(b.x[d][p]), 3)
-            start = p <= n ? ntuple(d -> Q(a.x[d][p]), 3) : born[p-n].x
+            x = position(b, p)
+            start = p <= n ? position(a, p) : born[p-n].x
             p > n && @test x == born[p-n].finish
             p > n && @test b.weight[p] == born[p-n].weight
             total += Q(b.q) * Q(b.weight[p])
@@ -115,19 +81,12 @@ function check_step(model, launches)
         first_moment = map(+, first_moment, moment(f.q, f.weight, f.finish))
         shift += Q(f.q) * Q(f.weight) * (f.finish[1] - f.x[1])
     end
-    vertices = model.coupling.topology.vertices
-    @test sum(result.charge) == total
-    for d = 1:3
-        nodal = sum(result.charge[i] * vertices[i][d] for i in eachindex(vertices))
-        @test nodal == first_moment[d]
-    end
+    @test nodal_charge(model) == (total, first_moment)
+    @test gauss_holds(model)
     if model.coupling.topology.periodic_axes == PLATES
         updated, updated_scale = displacement(model)
         @test abs(updated - displaced + shift) <= 64 * eps() * (scale + updated_scale)
     end
-    charge_scale = sum(abs, result.charge)
-    @test all(r -> abs(r) <= 64 * eps() * charge_scale, result.electric_gauss_defect)
-
     @test result.last_kinetic_change == kinetic(after) - kinetic(before)
     launched = sum(f -> f.energy, flights)
     collected = sum(f -> f.energy, filter(f -> f.captured, flights); init = zero(Q))
@@ -303,19 +262,18 @@ end
     schedule = ((count = BigInt(n), previous = BigInt(0), carry = zero(Q)),)
     births = collect(H._aep_thermal_birth_rows(model, species, schedule, 1, Q(DT)))
     @test length(births) == n
-    near(values, mean, deviation) = abs(sum(values) / n - mean) <= 5 * deviation / sqrt(n)
     variance = map(t -> t / species[1].m, temperature)
     velocity = ntuple(d -> [birth.velocity[d] for birth in births], 3)
-    position = ntuple(d -> [birth.position[d] for birth in births], 3)
-    @test all(==(LENGTH), position[2]) && all(<(0), velocity[2])
+    point = ntuple(d -> [birth.position[d] for birth in births], 3)
+    @test all(==(LENGTH), point[2]) && all(<(0), velocity[2])
     mean_speed = sqrt(pi * variance[2] / 2)
     @test near(velocity[2], -mean_speed, sqrt(2 * variance[2] - mean_speed^2))
     @test near(abs2.(velocity[2]), 2 * variance[2], 2 * variance[2])
     for (d, mean) in ((1, drift[1]), (3, drift[2]))
         @test near(velocity[d], mean, sqrt(variance[d]))
         @test near(abs2.(velocity[d] .- mean), variance[d], sqrt(2) * variance[d])
-        @test all(x -> 0 < x < LENGTH, position[d])
-        @test near(position[d], LENGTH / 2, LENGTH / sqrt(12))
+        @test all(x -> 0 < x < LENGTH, point[d])
+        @test near(point[d], LENGTH / 2, LENGTH / sqrt(12))
     end
 end
 end

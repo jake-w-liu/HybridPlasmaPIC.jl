@@ -188,7 +188,7 @@ jobs:
               "adaptive-composite-es" => ("test_adaptive_composite_electrostatic.jl", "test_harmonic_adaptive_composite_electrostatic.jl", "test_static_composite_electrostatic.jl", "test_dynamic_composite_electrostatic.jl"),
               "periodic-adaptive-composite-es" => ("test_periodic_adaptive_composite_electrostatic.jl", "test_adaptive_composite_electrostatic.jl", "test_static_composite_electrostatic.jl", "test_dynamic_composite_electrostatic.jl", "test_implicit_yee_em.jl", "test_implicit_yee_transverse.jl"),
               "adaptive-yee-heat-subcycling" => ("test_adaptive_yee_heat_subcycling.jl",),
-              "adaptive-yee-open" => ("test_adaptive_yee_open_empic.jl", "test_adaptive_yee_open_migration.jl"),
+              "adaptive-yee-open" => ("test_adaptive_yee_open_empic.jl", "test_adaptive_yee_walls.jl", "test_adaptive_yee_open_migration.jl"),
               "shared-cuda-scalars" => ("test_shared_scalar_shapes.jl", "test_moment_normalization.jl", "test_boris_accuracy.jl", "test_rk4_original_duration.jl", "test_ohm_scalar_range.jl", "test_hybrid.jl"),
               "completed-clock" => ("test_step_clocks.jl", "test_io_clock.jl"),
               "checkpoint-migrations" => ("test_adaptive_yee_open_migration.jl", "test_implicit_yee_em.jl", "test_empic_species_schedule.jl", "test_empic1d_species.jl"),
@@ -543,21 +543,12 @@ jobs:
             slab-gyrokinetic-wave.log
             slab-gyrokinetic-refinement.log
           if-no-files-found: warn
-      - name: Check out ionization before the cooling receipt optimization
-        if: ${{ inputs.suite == 'ionization-resources' }}
-        uses: actions/checkout@v7
-        with:
-          ref: 2d10f37720e5cbff9e19441ab69f4c95e6fe7c88
-          path: .hpic-before-ionization-receipt
-      - name: Observe complete ionization steps before and after receipt optimization
+      - name: Observe complete ionization steps and their identity checks
         if: ${{ inputs.suite == 'ionization-resources' }}
         shell: bash
         run: |
           set -euo pipefail
-          julia --project="$PWD/.hpic-before-ionization-receipt" -e 'using Pkg; Pkg.instantiate()'
-          julia --project="$PWD/.hpic-before-ionization-receipt" benchmark/ionizing_electrostatic.jl \
-            2>&1 | tee ionization-before.log
-          julia --project=. benchmark/ionizing_electrostatic.jl 2>&1 | tee ionization-after.log
+          julia --project=. benchmark/ionizing_electrostatic.jl 2>&1 | tee ionization-steps.log
           julia --startup-file=no --threads=1 --project=. benchmark/ionizing_binding_cost.jl \
             2>&1 | tee ionization-binding.log
       - name: Retain ionization step observations
@@ -566,8 +557,7 @@ jobs:
         with:
           name: ionization-resources-${{ matrix.julia-version }}-${{ github.sha }}
           path: |
-            ionization-before.log
-            ionization-after.log
+            ionization-steps.log
             ionization-binding.log
           if-no-files-found: warn
       - name: Check out pre-pressure schema1 source

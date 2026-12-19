@@ -91,8 +91,7 @@ end
 
 squares(fields) = sum(a -> sum(abs2, a), fields)
 field_energy(s, E, B) = spacing(s) * (squares(E) + s.c^2 * squares(B)) / 2
-kinetic(s, p) =
-    p.m * p.w * (s.relativistic ? s.c^2 * (lorentz(p.v, s.c) - 1) : sum(abs2, p.v) / 2)
+kinetic(s, p) = p.m * p.w * (s.relativistic ? s.c^2 * (lorentz(p.v, s.c) - 1) : sum(abs2, p.v) / 2)
 total_kinetic(s, rows) = sum((kinetic(s, p) for p in rows); init = zero(Q))
 
 # Magnetic half, electric whole and magnetic half updates for (Ey,Bz), (Ez,By).

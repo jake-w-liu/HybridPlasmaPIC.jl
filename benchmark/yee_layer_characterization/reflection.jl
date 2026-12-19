@@ -79,8 +79,7 @@ function continuum_power(case, mode, peaks; samples = 4096)
     exponent = case.profile === :cubic ? 3 : 2
     total = sum(1:samples) do j
         eta = (j - 0.5) / samples
-        return case.peak_rate * eta^exponent * mode.omega^2 /
-               ((alpha * (1 - eta))^2 + mode.omega^2)
+        return case.peak_rate * eta^exponent * mode.omega^2 / ((alpha * (1 - eta))^2 + mode.omega^2)
     end
     return exp(-4 * case.depth * total / samples * mode.k[1] / hypot(mode.k...))
 end

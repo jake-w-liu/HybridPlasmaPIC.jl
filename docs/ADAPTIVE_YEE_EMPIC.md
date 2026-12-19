@@ -671,6 +671,8 @@ to rebuild the saved hierarchy on the same base and domain.
 - One shared particle clock. Multirate magnetic kicks use level intervals.
 - No accelerator or distributed backend.
 - [`test_adaptive_yee_open_empic.jl`](../test/test_adaptive_yee_open_empic.jl)
-  checks prescribed and thermal launches; hosted results are pending. No test
-  covers wall reflection, multirate steps, materials or regridding; see F22 in
+  checks prescribed and thermal launches, and
+  [`test_adaptive_yee_walls.jl`](../test/test_adaptive_yee_walls.jl) checks
+  wall reflection, re-emission and regridding. Hosted results are pending. No
+  test covers sheath walls, multirate steps or materials; see F22 in
   [the support matrix](OPENCODE_SUPPORT_MATRIX.md).
