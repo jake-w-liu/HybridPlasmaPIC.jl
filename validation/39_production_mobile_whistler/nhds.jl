@@ -134,12 +134,12 @@ function _mwh_nhds!(root, attempt, provenance, metrics, fits, references)
         metric("mass$(mass)_nhds_dielectric", delta, 0, limits.parallel_difference)
         for fit in fits
             fit.mass == mass || continue
-            for field in (:omega, :gamma)
+            for (field, gate) in ((:omega, :frequency_relative), (:gamma, :damping_relative))
                 metric(
                     "$(fit.label)_nhds_$field",
                     getproperty(fit, field),
                     getproperty(pole, field),
-                    getproperty(_MWH_GATES, Symbol(field, "_relative"));
+                    getproperty(_MWH_GATES, gate);
                     relative = true,
                 )
             end
