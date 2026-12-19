@@ -216,6 +216,7 @@ end
         limits = (alpha = spitzer ? 1 / 32 : 1.0, reference_temperature = spitzer ? 4.0 : nothing)
         closure = JointFaceFluxLimitedConductingElectrons(2.0; options..., limits...)
         function build()
+            local st, ps
             ps = ParticleSet{2,Float64}(4)
             ps.x[1] .= (0.0, 0.5, 0.0, 0.5)
             ps.x[2] .= (0.0, 0.0, 0.5, 0.5)

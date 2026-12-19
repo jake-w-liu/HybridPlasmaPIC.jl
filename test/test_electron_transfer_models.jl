@@ -5,6 +5,7 @@ using HybridPlasmaPIC, Test
     # Two ions of total mass one meet electrons of mass 1/2 in the first cell. The
     # second cell holds no ions.
     function build()
+        local ps, source
         ps = ParticleSet{1,Float64}(2)
         ps.x[1] .= (1 / 8, 1 / 4)
         ps.weight .= (1 / 4, 3 / 4)
@@ -13,7 +14,14 @@ using HybridPlasmaPIC, Test
         options = (mass = [0.5, 1.25], thermal_energy = [0.375, 0.75], ion_heat_fraction = 3 / 8)
         velocity = ([-0.25, 0.5], [0.5, 0.25], [0.125, -0.5])
         grid, rates = FourierGrid((2,), (1.0,)), (1.0,)
-        source = ElectronIonCellDrag(grid, [ps]; options..., velocity, dt = 1 / 2, relaxation_rates = rates)
+        source = ElectronIonCellDrag(
+            grid,
+            [ps];
+            options...,
+            velocity,
+            dt = 1 / 2,
+            relaxation_rates = rates,
+        )
         return source, [ps]
     end
     mean(ps) = [sum(ps.weight .* v) for v in ps.v]
@@ -71,7 +79,8 @@ end
     plane = complex(Pxx - Pyy, 2Pxy) * exp(complex(-rate, -2 * charge * field / mass))
     along = trace / 3 + (Pzz - trace / 3) * exp(-rate)
     across = trace - along
-    expected = ((across + real(plane)) / 2, (across - real(plane)) / 2, along, imag(plane) / 2, 0, 0)
+    diagonal = ((across + real(plane)) / 2, (across - real(plane)) / 2, along)
+    expected = (diagonal..., imag(plane) / 2, 0, 0)
     # Second-order half kicks leave an error near 5e-5 at this step.
     for (store, value) in zip(pressure, expected)
         @test maximum(abs, store .- value) <= 2e-4

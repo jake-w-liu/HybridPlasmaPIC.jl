@@ -98,4 +98,45 @@ end
         end
     end
 end
+
+# Two unit charges leave node 1 in opposite directions over a fixed charge of -2.
+# The density change (-2, 1, 0, 1) is -cos(pi*x/2) plus a Nyquist part, and only the
+# first part drives a current, so the impulse is sin(pi*x/2)/(pi/2).
+@testset "A planar NGP node crossing has a closed-form field jump" begin
+    for T in (Float32, Float64)
+        g, field, half = FourierGrid((4,), (T(4),)), zeros(T, 4), T(1 / 2)
+        pair, fixed = ParticleSet{1,T}(2), ParticleSet{1,T}(1; q = -2)
+        foreach(ps -> fill!(ps.x[1], 0), (pair, fixed))
+        pair.v[1] .= (1, -1)
+        pair.id .= (11, 12)
+        species, mobile = [pair, fixed], [true, false]
+        plan = empic1d_ngp_localize(g, species, nothing, field, field, one(T); mobile)
+        # At unit speed both cross the half-node cuts after half a time unit.
+        @test plan.duration == half && [row.exact for row in plan.phase.roots] == [1 // 2, 1 // 2]
+        @test all(iszero, pair.x[1])
+
+        pair.x[1] .= (half, T(7 / 2))
+        jump = empic1d_charge_jump(g, field, species, plan)
+        @test jump.owners_after == [[2, 4], [1]] && jump.charge_delta == [-2, 1, 0, 1]
+        @test maximum(abs, jump.impulse .- [0, 2 / pi, 0, -2 / pi]) <= 8eps(T)
+        @test jump.electric_after == -jump.impulse
+        energy = sum(x -> Rational{BigInt}(x)^2, jump.electric_after) / 2
+        @test jump.work.field_change == energy == -jump.work.used
+
+        # The same crossings by hand, then the same charges without particles.
+        crossing(particle, id, direction) = (; population = 1, particle, id = UInt64(id), direction)
+        rows, owners = [crossing(2, 12, -1), crossing(1, 11, 1)], [[1, 1], [1]]
+        @test isequal(empic1d_charge_jump(g, field, species, owners, rows; mobile), jump)
+        @test_throws "repeats a particle" empic1d_charge_jump(
+            g,
+            field,
+            species,
+            owners,
+            [rows[1], rows[1]];
+            mobile,
+        )
+        direct = empic1d_charge_jump(g, field, zeros(T, 4), T[-2, 1, 0, 1])
+        @test direct.impulse == jump.impulse && direct.electric_after == jump.electric_after
+    end
+end
 end

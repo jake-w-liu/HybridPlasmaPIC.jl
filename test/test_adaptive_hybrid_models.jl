@@ -223,6 +223,130 @@ end
     continues(spitzer(), spitzer(), model)
 end
 
+@testset "Pulsed heat sources and conduction laws match closed forms" begin
+    # A resting ion in uniform flux carries no current, so only the sources and
+    # conduction act. Every leaf of the base mesh has unit volume.
+    addresses(model) = model._state[].coupling.mesh.addresses
+    base((level, cell)) = map(i -> ((i - 1) >> level) + 1, cell)
+    at_rest(; kwargs...) =
+        yee(_ -> (0.5, 0.25, 1.0), [ion((0.3125, 0.4375, 0.65625), (0.0, 0.0, 0.0))]; kwargs...)
+    function density(model)
+        energy = adaptive_yee_hybrid_state(model).electron_heat.energy
+        return energy ./ model._state[].coupling.mesh.volumes
+    end
+
+    # A triangular pulse over four steps has mean gains 1/4, 3/4, 3/4 and 1/4.
+    h, heater = Q(YEE_DT), zeros(Int, 2, 2, 2)
+    heater[1, 1, 1], heater[2, 1, 1] = 2, 1
+    pulse = (times = (0.0, 2YEE_DT, 4YEE_DT), gains = (0, 1, 0))
+    sources = ((power_density = 1 // 8,), (power_density = heater, envelope = pulse))
+    pulsed() = at_rest(; electron_heat = 0, electron_heat_sources = sources)
+    function check(model, step, gain)
+        expected = [step * h / 8 + heater[base(a)...] * h * gain for a in addresses(model)]
+        supply = adaptive_yee_hybrid_state(model).electron_external_heat.cumulative_supply
+        @test density(model) == expected && supply == step * h + 3h * gain
+    end
+    model = pulsed()
+    for (step, gain) in enumerate((1 // 4, 1 // 1))
+        step!(model)
+        check(model, step, gain)
+    end
+    # Refining adds no heat, and the file holds the regrid that awaits a step.
+    regrid!(model, yee_mesh(((0, (1, 1, 1)),)))
+    check(model, 2, 1 // 1)
+    continues(pulsed(), pulsed(), model)
+    check(model, 3, 7 // 4)
+    step!(model)
+    check(model, 4, 2 // 1)
+    single = at_rest(;
+        electron_heat = 0,
+        electron_heat_power_density = heater,
+        electron_heat_envelope = pulse,
+    )
+    step!(single)
+    @test density(single) == [heater[base(a)...] * h / 4 for a in addresses(single)]
+
+    # Heat starts in the lower x layer. Each leaf meets the other layer at one
+    # interior face and one seam, and its other neighbours have its own temperature.
+    lower = [first(cell) == 1 for (_, cell) in yee_mesh().addresses]
+    function layers(dt; kwargs...)
+        conducting = at_rest(; dt, electron_heat = Q.(lower), kwargs...)
+        step!(conducting)
+        return density(conducting)
+    end
+    layered(a, b) = [low ? a : b for low in lower]
+    # Half-cell resistances 1/2 and 1/8 pass (1/4)/(5/8) = 2/5 through each face.
+    regional = [low ? (1, 0, 0) : (4, 0, 0) for low in lower]
+    @test layers(1 / 4; electron_diffusivity = regional) == layered(1 // 5, 4 // 5)
+    # The mean face temperature is the reference 1/2, so each face passes 1/8 into
+    # the cold layer. A cap of 1/2 halves that. A cold leaf insulates by default.
+    law = (reference_temperature = 1 // 2, reference_diffusivity = 1, maximum_diffusivity = 1)
+    warm = (; law..., discretization = :face_temperature)
+    @test layers(1 / 8; electron_diffusivity = warm) == layered(3 // 4, 1 // 4)
+    @test layers(1 / 8; electron_diffusivity = warm, electron_heat_flux_cap = 1 / 2) ==
+          layered(7 // 8, 1 // 8)
+    @test layers(1 / 8; electron_diffusivity = law) == layered(1, 0)
+end
+
+@testset "Barotropic electrons push ions down the density gradient" begin
+    # One resting ion of charge 4 in each lower z cell at height 11/16 leaves node
+    # densities 4 + 4*(5/16) and 4 + 4*(11/16) on the two planes of unit nodes.
+    kappa, B = 1 // 4, _ -> (1.0, 0.0, 0.0)
+    ions, path = lattice(_ -> (0.0, 0.0, 0.0))[1:4], AdaptiveYeePathIonDensity(DENSITY)
+    build() = yee(B, ions, path; electron_pressure = kappa)
+    model = build()
+    step!(model)
+    state = adaptive_yee_hybrid_state(model)
+    pressure, gain = state.electron_pressure, kinetic(state.ions)
+    @test pressure.energy_before == kappa / 2 * 4 * (Q(21 // 4)^2 + Q(27 // 4)^2)
+    @test pressure.ion_work == pressure.energy_before - pressure.energy_after > 0
+    # The field -kappa*dn/dz is uniform in the cell. Ion motion and the magnetic
+    # force change the first kick by O(dt^2), about 2.4e-4 of its size.
+    for p in state.ions
+        @test isapprox(p.velocity[3], -YEE_DT * kappa * 3 / 2; rtol = 1e-3)
+    end
+    # The same residual bound as for the sheared ions above.
+    @test abs(gain + state.receipt.magnetic_energy_change + pressure.energy_change) <= 1e-7
+    @test gain > 1e-4
+
+    # The direct step returns the model's result and the electron number flow.
+    mesh = yee_mesh()
+    operator, coupling = AdaptiveYeeHallInduction(mesh), AdaptiveYeeCoupling(mesh)
+    solved = adaptive_yee_hybrid_step(
+        operator,
+        coupling,
+        flux(AdaptiveYeeTopology(mesh), B),
+        ions,
+        path,
+        YEE_DT;
+        edge_atol = 1e-8,
+        face_atol = 1e-8,
+        position_atol = 1e-12,
+        velocity_atol = 1e-12,
+        max_iterations = 40,
+        max_orbit_iterations = 40,
+        electron_pressure = kappa,
+        electron_flow = true,
+    )
+    @test solved.magnetic == state.magnetic && solved.electric == state.electric
+    @test same(solved.ions, state.ions)
+    flow = solved.electron_flow
+    @test sort(flow.number_before) == [fill(Q(21 // 4), 4); fill(Q(27 // 4), 4)]
+    @test sum(flow.number_after) == 48 && iszero(sum(flow.work))
+
+    # A uniform specific tracer a follows the same law with kappa = a^2. Each field
+    # is within 2e-8 of the solution, which shifts a velocity by dt*4e-8.
+    tracer = flow.number_before .// 2
+    uniform = yee(B, ions, path; electron_entropy = tracer)
+    step!(uniform)
+    for (p, q) in zip(adaptive_yee_hybrid_state(uniform).ions, state.ions)
+        @test maximum(abs.(p.velocity .- q.velocity)) <= 1e-9
+    end
+
+    regrid!(model, yee_mesh(((0, (1, 1, 1)),)))
+    continues(build(), build(), model)
+end
+
 @testset "Refinement keeps uniform flux while an ion crosses the interface" begin
     # A charged ion at rest and a neutral one along x leave no current, so the
     # uniform field and both straight paths are exact.
