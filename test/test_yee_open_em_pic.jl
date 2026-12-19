@@ -1,7 +1,7 @@
 module TestYeeOpenEMPIC
 using HybridPlasmaPIC, Test
-include("yee_charge_oracle.jl")
-const O = YeeChargeOracle
+include("yee_open_step_oracle.jl")
+const R = YeeOpenStepOracle
 const H = HybridPlasmaPIC
 const Q = Rational{BigInt}
 
@@ -12,35 +12,30 @@ const WIDTH = Q(3 // 16)
 const SPEED = Q(1 // 2)
 const STEP = Q(1 // 8)
 const DT = T(STEP)
-const DX = Q(1 // N)
 const CELLS = (2, 2)
 const PEAKS = (8, 4)
 const LAYER = (cells = (CELLS,), peak_rate = (map(T, PEAKS),))
 const ELECTRON = (q = -1 // 4, m = 1 // 1)
 const ION = (q = 1 // 4, m = 4 // 1)
-# The independent map keeps exact rationals inside one step and starts from the
-# stored state. The package rounds each stage, so compare to a few dozen ulps of
-# the largest entry, or of one for small quantities. Fixed before any run.
-const ULPS = 64
 
-near(a, b, scale) = abs(Q(a) - Q(b)) <= ULPS * Q(eps(T)) * max(one(Q), Q(scale))
-near(a, b) = near(a, b, abs(Q(b)))
-allnear(a, b) = length(a) == length(b) && all(near(x, y) for (x, y) in zip(a, b))
-
-# Compare stored values through structs, whose default equality is identity.
-same(a, b) = isequal(a, b)
-same(a::AbstractArray, b::AbstractArray) = size(a) == size(b) && all(map(same, a, b))
-same(a::Tuple, b::Tuple) = length(a) == length(b) && all(map(same, a, b))
-same(a::NamedTuple, b::NamedTuple) = keys(a) == keys(b) && same(values(a), values(b))
+setup(layered) = (
+    n = N,
+    c = SPEED,
+    dt = STEP,
+    width = WIDTH,
+    cells = CELLS,
+    peaks = PEAKS,
+    layered,
+    relativistic = false,
+    terminal = false,
+)
 const Receipt = Union{
     H._YeeEMClusterFlight,
     H._YeeEMDriftCluster,
     H._YeeEMClusterArrival,
     H._YeeEMOpeningParticle,
 }
-same(a::Receipt, b::Receipt) =
-    typeof(a) === typeof(b) &&
-    all(name -> same(getfield(a, name), getfield(b, name)), fieldnames(typeof(a)))
+R.same(a::Receipt, b::Receipt) = R.same_receipt(a, b)
 
 function snapshot(st, species)
     particles = [(ps.x, ps.v, ps.weight, ps.id, ps.tag) for ps in species]
@@ -48,164 +43,6 @@ function snapshot(st, species)
     fields = (st.fields.E, st.fields.B, st.last_impulse)
     return deepcopy((particles, clock, fields, yee_electromagnetic_diagnostics(st, species)))
 end
-
-# ------------------------------------------------------- independent step map
-
-# Average of the cloud's nodal weights over a uniform flight from x to y. The
-# weights are piecewise cubic in position with breaks at node and edge offsets.
-function path_nodes(x, y)
-    x == y && return O.cloud_nodes(x, N, 1, WIDTH)
-    lo, hi = minmax(x, y)
-    knots = [lo, hi]
-    for j = -1:(N+1), offset in (-WIDTH, zero(Q), WIDTH)
-        lo < j * DX + offset < hi && push!(knots, j * DX + offset)
-    end
-    sort!(unique!(knots))
-    total = fill(zero(Q), N + 1)
-    for (left, right) in zip(knots[1:end-1], knots[2:end])
-        h = (right - left) / 4
-        for (k, weight) in enumerate((7, 32, 12, 32, 7))
-            total .+= h * 2 // 45 * weight .* O.cloud_nodes(left + (k - 1) * h, N, 1, WIDTH)
-        end
-    end
-    return total ./ (hi - lo)
-end
-
-function gather(E, B, x)
-    edges = [O.cloud_edge(x, e, N, 1, WIDTH) for e = 0:(N-1)]
-    nodes = O.cloud_nodes(x, N, 1, WIDTH)
-    electric = (DX * sum(E[1] .* edges), sum(E[2] .* nodes), sum(E[3] .* nodes))
-    return electric, (zero(Q), DX * sum(B[2] .* edges), DX * sum(B[3] .* edges))
-end
-
-crossed(a, b) = (a[2] * b[3] - a[3] * b[2], a[3] * b[1] - a[1] * b[3], a[1] * b[2] - a[2] * b[1])
-
-# One Boris step of half the external duration.
-function kick(v, E, B, ratio)
-    k = ratio * STEP / 4
-    start = v .+ k .* E
-    t = k .* B
-    rotated = start .+ crossed(start, t)
-    return start .+ 2 .* crossed(rotated, t) ./ (1 + sum(abs2, t)) .+ k .* E
-end
-
-# Edge field from the free left plate and all charge to its left.
-function gauss(left, rows)
-    charge = fill(zero(Q), N + 1)
-    for p in rows
-        charge .+= p.q * p.w .* O.cloud_nodes(p.x, N, 1, WIDTH)
-    end
-    return [left + sum(charge[1:e]) for e = 1:N]
-end
-
-function damping(xi)
-    rate = zero(Q)
-    xi < CELLS[1] && (rate += PEAKS[1] * ((CELLS[1] - xi) / CELLS[1])^2)
-    xi > N - CELLS[2] && (rate += PEAKS[2] * ((xi - N + CELLS[2]) / CELLS[2])^2)
-    r = STEP * rate / 4
-    return (1 - r) / (1 + r)
-end
-
-function damp(E, B)
-    nodes, edges = [damping(Q(i)) for i = 0:N], [damping(Q(i) + 1 // 2) for i = 0:(N-1)]
-    return [E[1], E[2] .* nodes, E[3] .* nodes], [B[1], B[2] .* edges, B[3] .* edges]
-end
-
-field_energy(E, B) = DX * (sum(a -> sum(abs2, a), E) + SPEED^2 * sum(a -> sum(abs2, a), B)) / 2
-kinetic(rows) = sum((p.m * p.w * sum(abs2, p.v) / 2 for p in rows); init = zero(Q))
-
-# Magnetic half, electric whole and magnetic half updates for (Ey,Bz), (Ez,By).
-function maxwell(E, B, J, tau)
-    half(E, B) = [B[1], B[2] .+ tau / 2 .* diff(E[3]) ./ DX, B[3] .- tau / 2 .* diff(E[2]) ./ DX]
-    walls(a) = [zero(Q); a; zero(Q)]
-    B = half(E, B)
-    scale = tau * SPEED^2 / DX
-    Ey = walls(E[2][2:N] .- scale .* diff(B[3]) .- J[2][2:N])
-    Ez = walls(E[3][2:N] .+ scale .* diff(B[2]) .- J[3][2:N])
-    E = [E[1], Ey, Ez]
-    return E, half(E, B)
-end
-
-# One complete external step: damping, opening kick, births on both plates,
-# grouped arrivals, sourced Maxwell segments, closing kick and damping. The
-# longitudinal field comes from Gauss' law, so its current is not an input.
-function reference_step(E, B, left, rows, births; layered)
-    opening_energy = field_energy(E, B) + kinetic(rows)
-    loss = field_energy(E, B)
-    F, G = layered ? damp(E, B) : (E, B)
-    loss -= field_energy(F, G)
-    live = map(rows) do p
-        v = map(a -> Q(T(a)), kick(p.v, gather(F, G, p.x)..., p.q / p.m))
-        merge(p, (; v))
-    end
-    append!(live, births)
-    for p in births
-        iszero(p.x) && (left -= p.q * p.w)
-    end
-    work(old, new) = DX * sum((old .- new) .* (old .+ new)) / 2
-    J = [fill(zero(Q), N), fill(zero(Q), N + 1), fill(zero(Q), N + 1)]
-    birth = death = transport = zero(Q)
-    if !isempty(births)
-        E1 = gauss(left, live)
-        birth = work(F[1], E1)
-        J[1] .+= F[1] .- E1
-        F = [E1, F[2], F[3]]
-    end
-    function exit_time(p)
-        y = p.x + STEP * p.v[1]
-        return 0 < y < 1 ? nothing : ((y >= 1 ? one(Q) : zero(Q)) - p.x) / p.v[1]
-    end
-    hits = Q[t for t in map(exit_time, live) if t !== nothing]
-    live = [merge(p, (; hit = exit_time(p))) for p in live]
-    wall, elapsed = [zero(Q), zero(Q)], zero(Q)
-    for time in sort!(unique!([hits; STEP]))
-        tau = time - elapsed
-        segment = [fill(zero(Q), N), fill(zero(Q), N + 1), fill(zero(Q), N + 1)]
-        moved = map(live) do p
-            y = p.x + tau * p.v[1]
-            weights = p.q * p.w * tau / DX .* path_nodes(p.x, y)
-            for c = 2:3
-                segment[c][2:N] .+= p.v[c] .* weights[2:N]
-            end
-            merge(p, (; x = y))
-        end
-        E1 = gauss(left, moved)
-        segment[1] .= F[1] .- E1
-        after, G = maxwell(F, G, segment, tau)
-        after[1] = E1
-        transport += DX * sum(c -> sum(segment[c] .* (F[c] .+ after[c])), 1:3) / 2
-        foreach((total, part) -> total .+= part, J, segment)
-        F = after
-        arriving = filter(p -> p.hit == time, moved)
-        live = filter(p -> p.hit != time, moved)
-        if !isempty(arriving)
-            for p in arriving
-                iszero(p.x) && (left += p.q * p.w)
-                wall[iszero(p.x) ? 1 : 2] += kinetic([p])
-            end
-            E1 = gauss(left, live)
-            death += work(F[1], E1)
-            J[1] .+= F[1] .- E1
-            F = [E1, F[2], F[3]]
-        end
-        elapsed = time
-    end
-    closed = map(live) do p
-        x = Q(T(p.x))
-        merge(p, (; x, v = kick(p.v, gather(F, G, x)..., p.q / p.m)))
-    end
-    loss += field_energy(F, G)
-    F, G = layered ? damp(F, G) : (F, G)
-    loss -= field_energy(F, G)
-    total =
-        kinetic(closed) + field_energy(F, G) - opening_energy + loss + sum(wall) + death + birth -
-        kinetic(births)
-    fields = (; E = F, B = G, J)
-    receipts = (; wall, birth, death, transport, loss, total)
-    return (; fields..., rows = closed, left, hits, receipts...)
-end
-
-# ------------------------------------------------------------------- fixture
 
 # Population 1 holds electrons and population 2 ions, all of weight 1/2.
 const SEEDS = (
@@ -264,20 +101,6 @@ function fixture(; layered = true, max_drift_captures = 5, seeds = SEEDS, option
     return st, species
 end
 
-exact_fields(a) = [map(Q, c) for c in a]
-function marker_rows(species)
-    rows = [
-        (
-            q = Q(ps.q),
-            m = Q(ps.m),
-            w = Q(ps.weight[p]),
-            x = Q(ps.x[1][p]),
-            v = ntuple(c -> Q(ps.v[c][p]), 3),
-            population = s,
-        ) for (s, ps) in enumerate(species) for p in eachindex(ps.weight)
-    ]
-    return rows
-end
 function birth_rows(births)
     return map(collect(births)) do b
         charge = (ELECTRON, ION)[b.population]
@@ -289,38 +112,39 @@ end
 
 function matches_reference(st, species, births, layered)
     left = yee_electromagnetic_diagnostics(st, species).left_plate_charge
-    E, B = exact_fields(st.fields.E), exact_fields(st.fields.B)
-    expected = reference_step(E, B, left, marker_rows(species), birth_rows(births); layered)
+    E, B = R.exact_fields(st.fields.E), R.exact_fields(st.fields.B)
+    supplied_rows, s = birth_rows(births), setup(layered)
+    expected = R.step(s, E, B, left, R.marker_rows(species), supplied_rows)
     isempty(births) ? step!(st, species, DT) : step!(st, species, DT; inflow = births)
 
-    @test all(map(allnear, st.fields.E, expected.E))
-    @test all(map(allnear, st.fields.B, expected.B))
-    @test all(map(allnear, st.last_impulse, expected.J))
+    @test all(map(R.allnear, st.fields.E, expected.E))
+    @test all(map(R.allnear, st.fields.B, expected.B))
+    @test all(map(R.allnear, st.last_impulse, expected.J))
     # Survivors keep their order and births follow within each population.
     rows = sort(expected.rows; by = p -> p.population)
-    actual = marker_rows(species)
+    actual = R.marker_rows(species)
     @test length(actual) == length(rows)
     for (a, b) in zip(actual, rows)
-        @test a.population == b.population && near(a.x, b.x) && allnear(a.v, b.v)
+        @test a.population == b.population && R.near(a.x, b.x) && R.allnear(a.v, b.v)
     end
 
     result = yee_electromagnetic_diagnostics(st, species)
     capture, opening = result.drift_capture, result.open_boundary
     @test result.left_plate_charge == expected.left
-    @test all(r -> abs(r) <= ULPS * eps(T), result.gauss_residual)
+    @test all(r -> abs(r) <= R.ULPS * eps(T), result.gauss_residual)
     flight = capture.flight
     times = flight === nothing ? Q[] : [c.elapsed for c in flight.clusters for _ in c.arrivals]
-    @test allnear(times, sort(expected.hits))
+    @test R.allnear(times, expected.hits)
     if flight !== nothing
-        @test all(map(near, capture.last.kinetic_energy, expected.wall))
-        @test near(sum(capture.last.death_work), expected.death)
+        @test all(map(R.near, capture.last.kinetic_energy, expected.wall))
+        @test R.near(sum(capture.last.death_work), expected.death)
     end
     supplied = opening.last === nothing ? zero(Q) : sum(opening.last.birth_work)
-    @test near(supplied, expected.birth)
-    @test near(capture.last_transport_work, expected.transport)
-    energies = kinetic(actual) + sum(expected.wall) + kinetic(birth_rows(births))
-    @test near(capture.last_total_defect, expected.total, energies)
-    layered && @test near(sum(result.conductive_layer.last_face_loss), expected.loss)
+    @test R.near(supplied, expected.birth)
+    @test R.near(capture.last_transport_work, expected.transport)
+    energies = R.total_kinetic(s, [actual; supplied_rows]) + sum(expected.wall)
+    @test R.near(capture.last_total_defect, expected.total, energies)
+    layered && @test R.near(sum(result.conductive_layer.last_face_loss), expected.loss)
     return expected
 end
 
@@ -341,7 +165,7 @@ end
     tight, tight_species = fixture(; max_drift_captures = 4, capture_newborns = true)
     before = snapshot(tight, tight_species)
     @test_throws ArgumentError step!(tight, tight_species, DT; inflow = BIRTHS)
-    @test same(snapshot(tight, tight_species), before)
+    @test R.same(snapshot(tight, tight_species), before)
     # The rejected step consumed no ID, so a smaller cohort starts at six.
     step!(tight, tight_species, DT; inflow = BIRTHS[3:4])
     @test tight_species[2].id[end] == 6 && tight_species[1].id[end] == 7
@@ -356,14 +180,14 @@ end
         load_checkpoint!(restored, restored_species, path)
         archived, archived_species = fixture(; capture_newborns = true)
         load_archive!(archived, archived_species, archive)
-        @test same(snapshot(restored, restored_species), snapshot(st, species))
+        @test R.same(snapshot(restored, restored_species), snapshot(st, species))
         for inflow in (nothing, BIRTHS[3:4], nothing)
             step!(st, species, DT; inflow)
             step!(restored, restored_species, DT; inflow)
             step!(archived, archived_species, DT; inflow)
         end
-        @test same(snapshot(restored, restored_species), snapshot(st, species))
-        @test same(snapshot(archived, archived_species), snapshot(st, species))
+        @test R.same(snapshot(restored, restored_species), snapshot(st, species))
+        @test R.same(snapshot(archived, archived_species), snapshot(st, species))
     end
 end
 
@@ -413,10 +237,11 @@ function pulse_weight(t)
 end
 
 @testset "Sustained thermal inflow: inventory, charge, energy and restart" begin
+    s = setup(true)
     st, species = thermal_fixture()
     stored_energy() =
-        kinetic(marker_rows(species)) +
-        field_energy(exact_fields(st.fields.E), exact_fields(st.fields.B))
+        R.total_kinetic(s, R.marker_rows(species)) +
+        R.field_energy(s, R.exact_fields(st.fields.E), R.exact_fields(st.fields.B))
     initial, defects = stored_energy(), zero(Q)
     marker = Q(1 // 32)
     mktempdir() do dir
@@ -433,7 +258,7 @@ end
             ids = [id for ps in species for id in ps.id]
             @test allunique(ids) && length(ids) == 6 + 2births - captured
             # Plates and live particles hold zero total charge at every step.
-            live = sum(p.q * p.w for p in marker_rows(species))
+            live = sum(p.q * p.w for p in R.marker_rows(species))
             @test result.left_plate_charge + result.right_plate_charge + live == 0
             transferred = capture.cumulative_wall_charge .- opening.cumulative_birth_charge
             @test result.left_plate_charge == transferred[1]
@@ -453,7 +278,7 @@ end
         for _ = 13:24
             step!(restored, restored_species, DT)
         end
-        @test same(snapshot(restored, restored_species), snapshot(st, species))
+        @test R.same(snapshot(restored, restored_species), snapshot(st, species))
     end
 end
 

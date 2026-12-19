@@ -166,9 +166,11 @@ particles and plate inventory and check the closing current, fields,
 particles and every receipt. These policies use a single-event,
 source-free particle map.
 
-Numerical qualification remains open for exact endpoint and early contacts,
-near-light-speed impulse, the negative-death-work passivity threshold and
-raw/archive continuation with nonzero layer loss.
+[`test_yee_relativistic_capture.jl`](../test/test_yee_relativistic_capture.jl)
+compares exact endpoint, early and near-light-speed contacts with an
+independent map, with and without the layer. It also brackets the
+negative-death-work threshold with two masses and continues raw and archive
+restarts. Hosted results are pending.
 
 ### Tied and successive arrivals
 
