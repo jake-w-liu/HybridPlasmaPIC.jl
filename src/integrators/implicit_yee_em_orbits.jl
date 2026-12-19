@@ -426,10 +426,12 @@ function _pyee_capture_orbit_phase(
     end
     positions = _pyee_copy_orbit_coordinates(initial ? orbit.opening : orbit.endpoint)
     _pyee_validate_orbit_positions(st, w.endpoint_species, positions)
+    # Only the 1D cavity reflects, so a reflected phase never holds tensor orbits.
     specular = w.specular
     if initial
         phase = _pyee_make_orbit_phase(positions, nothing, T)
-        return specular === nothing ? phase : _PyeeReflectedOrbitPhase(phase, nothing)
+        specular === nothing && return phase
+        return _PyeeReflectedOrbitPhase(phase::_PyeeOrbitPhase{T}, nothing)
     end
     particles = length(first(_pyee_orbit_axes(positions)))
     velocity = ntuple(_ -> Vector{T}(undef, particles), 3)
@@ -445,7 +447,8 @@ function _pyee_capture_orbit_phase(
     interval = _pyee_make_orbit_interval(st.time[], opening, velocity, fields, copy(w.z))
     phase = _pyee_make_orbit_phase(positions, interval, T)
     specular === nothing && return phase
-    return _PyeeReflectedOrbitPhase(phase, deepcopy(specular.ledger::_PyeePECSpecularLedger))
+    wall = deepcopy(specular.ledger::_PyeePECSpecularLedger)
+    return _PyeeReflectedOrbitPhase(phase::_PyeeOrbitPhase{T}, wall)
 end
 
 function _pyee_validate_orbit_wall(st, phase, species, step)

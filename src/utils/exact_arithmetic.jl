@@ -650,10 +650,10 @@ end
 end
 
 function _exact_rational(total::_ExactProductSum)
-    first_limb = findfirst(!iszero, total.limbs)
-    first_limb === nothing && return zero(Rational{BigInt})
+    first_limb, last_limb = findfirst(!iszero, total.limbs), findlast(!iszero, total.limbs)
+    (first_limb === nothing || last_limb === nothing) && return zero(Rational{BigInt})
     integer = BigInt(0)
-    for k = findlast(!iszero, total.limbs):-1:first_limb
+    for k = last_limb:-1:first_limb
         integer = (integer << 32) + total.limbs[k]
     end
     return _exact_rational(_DyadicSum(integer, 32 * (first_limb - 1) - _PRODUCT_SUM_ORIGIN))
