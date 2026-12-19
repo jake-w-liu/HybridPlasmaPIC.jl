@@ -676,5 +676,7 @@ to rebuild the saved hierarchy on the same base and domain.
   wall reflection, sheath and thermal re-emission, media, conductors,
   regridding and multirate steps. The launch checks
   [passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50443248317)
-  at `e336a04f`; the results of the second file are pending. See F22 in
+  at `e336a04f`, and the second file
+  [passed 221 checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50458365529)
+  at `e9394ae4`. See F22 in
   [the support matrix](OPENCODE_SUPPORT_MATRIX.md).
