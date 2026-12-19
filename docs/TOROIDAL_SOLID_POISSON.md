@@ -617,8 +617,26 @@ cochains, the clock, conserved flux and signed work before publication.
 Restore requires compatible represented mass solves. The
 [solid-torus tests](../test/test_toroidal_solid_models.jl) check the vacuum
 harmonic, Hall circulation, differential rotation, pressure-driven curl,
-energy order, rollback and restart. Ohmic decay, meridian refinement and
-restart on imported meshes remain due.
+energy order, rollback and restart. Further cases compare resistive decay
+and the Hall drift of a toroidal field with continuous solutions on two
+meshes, and restart an imported mesh. No hosted run has covered these yet.
+
+Local toroidal flux converges slowly under Hall drift. For
+`R*Bphi = 1 + (1-r^2)^3/2` an independent Float64 port gave these errors
+against the exact characteristic solution.
+
+| Mesh | Rate of the Z moment | Local field at t = 1/8, relative to the bump |
+|---|---:|---:|
+| (2, 8) | 24.1% | 6.2% |
+| (3, 12) | 9.5% | 5.9% |
+| (4, 16) | 4.9% | 5.7% |
+| (6, 24) | 1.9% | 4.8% |
+| (8, 32) | not measured | 4.1% |
+
+The largest oscillation rate of the linearized toroidal field grew from 13 to
+293 over these meshes, close to the inverse square of the spacing. RK4 needs
+`dt` times this rate below 2.8. Use integrated quantities for convergence, or
+enough resistivity to damp the shortest scales.
 
 ## Live-ion Hall hybrid PIC
 

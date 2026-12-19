@@ -2593,14 +2593,14 @@ function _ye_relativistic_kick_fields(v::NTuple{3,T}, E, B, factor, half, c) whe
         gamma = inv(sqrt(BigFloat(gap)))
         momentum = map(value -> gamma * BigFloat(value), v)
         field = map(BigFloat, (E..., B...))
-        out, _ = _boris_rel_momentum(
+        pushed, _ = _boris_rel_momentum(
             momentum...,
             field...,
             BigFloat(factor),
             BigFloat(half),
             BigFloat(c)^2,
         )
-        return out
+        return pushed
     end
     out = map(value -> _kinematics_round(T, value), wide)
     all(isfinite, out) && _subluminal_velocity_exact(out, c) ||

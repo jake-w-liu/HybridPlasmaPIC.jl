@@ -375,6 +375,69 @@ end
     check_restart(st, fresh, 1 / 32)
 end
 
+# One decay of psi = 1 - r^2 and R*Bphi = 4Z with unit resistivity. The large elementary charge
+# removes J x B.
+function resistive_decay(counts, steps)
+    mesh = disk(counts)
+    t = toroidal_solid_topology(mesh)
+    height = [centroid(t, nodes)[2] for nodes in t.triangles]
+    st = ToroidalSolidHall(
+        mesh;
+        poloidal_flux = [1 - sum(abs2, x) for x in t.meridian],
+        toroidal_flux = 4 .* Float64.(height) .* vacuum_flux(mesh),
+        elementary_charge = 2.0^40,
+        resistivity = 1,
+    )
+    observed() = (
+        Float64(report(st).magnetic_energy),
+        moment(t, toroidal_solid_hall_fields(st).toroidal_flux, 2),
+    )
+    flux = sum(toroidal_solid_hall_fields(st).toroidal_flux)
+    before = observed()
+    foreach(_ -> step!(st, 1 / 32 / steps), 1:steps)
+    @test sum(toroidal_solid_hall_fields(st).toroidal_flux) == flux
+    return observed() ./ before
+end
+
+@testset "Resistive decay, Hall drift and an imported Hall restart" begin
+    # A polynomial Galerkin solution on the unit disk, converged to nine digits, gives the
+    # remaining energy and first Z moment at t = 1/32. Port errors: 0.0294 and 0.00764, then
+    # 0.0116 and 0.00236.
+    exact = (0.752887210, 0.891547600)
+    coarse, fine = map(((2, 8), (3, 12)), (2, 8)) do counts, steps
+        abs.(resistive_decay(counts, steps) .- exact)
+    end
+    @test all(fine .<= (0.012, 0.0025))
+    @test all(log.(coarse ./ fine) ./ log(3 / 2) .> 2)
+
+    # A toroidal field F = R*Bphi drifts along Z by dF/dt = 2F*dF/dZ/R^2. For
+    # F = 1 + (1 - r^2)^3/2 quadrature gives the rate of the Z moment. Port errors: 0.241, 0.0945.
+    defects = map(((2, 8), (3, 12))) do counts
+        mesh = disk(counts)
+        t = toroidal_solid_topology(mesh)
+        bump = [Float64(1 - sum(abs2, centroid(t, nodes)))^3 for nodes in t.triangles]
+        before = (1 .+ bump ./ 2) .* vacuum_flux(mesh)
+        st = ToroidalSolidHall(mesh; toroidal_flux = before)
+        step!(st, 2.0^-10)
+        fields = toroidal_solid_hall_fields(st)
+        @test all(iszero, fields.poloidal_flux)
+        change = moment(t, fields.toroidal_flux, 2) - moment(t, before, 2)
+        return abs(change * 2^10 / -0.0355107208 - 1)
+    end
+    @test defects[2] < 0.1 && log(defects[1] / defects[2]) / log(3 / 2) > 2
+
+    shape = vacuum_flux(BOX)
+    fresh() = ToroidalSolidHall(
+        BOX;
+        poloidal_flux = [(1 - x^2) * (1 - z^2) for (x, z) in toroidal_solid_topology(BOX).meridian],
+        toroidal_flux = shape .* [1 + k / 8 for k in eachindex(shape)],
+        resistivity = 1 / 8,
+    )
+    boxed = fresh()
+    step!(boxed, 1 / 32)
+    check_restart(boxed, fresh, 1 / 64)
+end
+
 @testset "Hybrid orbit, energy order and canonical momentum" begin
     mesh = disk((1, 4))
     shape = vacuum_flux(mesh)
