@@ -1,49 +1,190 @@
-# One precision, profile and scratch policy per fresh process. Sys.maxrss()
-# is a process high-water mark in bytes, including package load and compilation.
+# P02/M013 process memory of complete collision calls on two revisions.
+# Each observation is a fresh single-threaded Julia process on one Linux runner.
+# Both checkouts need the same instantiated Project.toml and Manifest.toml.
 #
-#   julia --project=. benchmark/collision_peak_memory.jl
+#   julia --threads=1 --project=. benchmark/collision_peak_memory.jl Float64 BASELINE
+#
+# The gates below were fixed before the first paired run.
+using Random, SHA
 
-include("collisions.jl")
-using .CollisionResourceObservation: HOMOGENEOUS, LOCAL, REPEATS, workload
+const BASELINE_SHA = "143f28926f9b5af657e14da39eff2a1489f6a4c5"
+const CURRENT = realpath(joinpath(@__DIR__, ".."))
+const POLICIES = ("scratch", "default")
+# With equal distributions, all seven candidate values exceed all seven baseline
+# values with probability 1/binomial(14, 7) = 1/3432. Over 18 cases, two metrics
+# and two precisions the expected number of false failures is 72/3432 = 0.021.
+const ROUNDS = 7
+# A second live copy of this workload must be visible to the same comparison.
+const CONTROL = "local-production"
 
-function peak_bytes(step::F) where {F}
-    step()
-    GC.gc()
-    warm = Sys.maxrss()
-    # Match the timing campaign's five timed calls and final allocation call.
-    for _ = 1:(REPEATS+1)
-        step()
-    end
-    return warm, Sys.maxrss()
+# The parent stays free of the package. Only children load the workloads.
+if !isempty(ARGS) && ARGS[1] in ("--child", "--profiles")
+    include("collisions.jl")
 end
 
-function child(precision, label, mode)
+# Linux reports these counters in units of 1024 bytes.
+function status_bytes(key)
+    for line in eachline("/proc/self/status")
+        startswith(line, key) || continue
+        _, value, unit = split(line)
+        unit == "kB" || error("Unexpected unit in $line")
+        return 1024 * parse(Int, value)
+    end
+    error("Missing $key in /proc/self/status")
+end
+
+function advance(trials, count)
+    for _ = 1:count, trial in trials
+        trial.step()
+    end
+    return nothing
+end
+
+function fingerprint(trials)
+    context = SHA256_CTX()
+    for trial in trials
+        for ps in trial.species, v in ps.v
+            all(isfinite, v) || error("Non-finite velocity")
+            SHA.update!(context, collect(reinterpret(UInt8, v)))
+        end
+        SHA.update!(context, collect(reinterpret(UInt8, [rand(trial.rng, UInt64)])))
+    end
+    return bytes2hex(SHA.digest!(context))
+end
+
+function child(precision, label, policy, copies)
     T = precision == "Float32" ? Float32 : precision == "Float64" ? Float64 : error(precision)
-    mode in ("scratch", "default") || error("Unknown workspace policy $mode")
-    trial = workload(T, label, mode == "scratch")
-    warm, peak = peak_bytes(trial.step)
-    @assert peak >= warm > 0
-    println("PEAK ", warm, " ", peak)
+    policy in POLICIES || error("Unknown workspace policy $policy")
+    loaded, rusage = status_bytes("VmHWM:"), Sys.maxrss()
+    GC.gc()
+    # Package load can exceed a small workload. Restart the high-water mark at
+    # the current resident size so the following peaks belong to the workload.
+    write("/proc/self/clear_refs", "5")
+    base = status_bytes("VmHWM:")
+    make = CollisionResourceObservation.workload
+    trials = ntuple(_ -> make(T, label, policy == "scratch"), copies)
+    setup = status_bytes("VmHWM:")
+    advance(trials, 1)
+    GC.gc()
+    warm = status_bytes("VmHWM:")
+    # Match the timing campaign's five timed calls and final allocation call.
+    advance(trials, CollisionResourceObservation.REPEATS + 1)
+    peak = status_bytes("VmHWM:")
+    println("PEAK ", join((loaded, rusage, base, setup, warm, peak, fingerprint(trials)), ' '))
+    return nothing
 end
 
-function observe(T, label, mode)
-    root = dirname(@__DIR__)
-    julia = `$(Base.julia_cmd()) --startup-file=no --threads=1 --project=$root`
-    output = read(`$julia $(@__FILE__) --child $(string(T)) $label $mode`, String)
-    line = only(filter(startswith("PEAK "), split(output, '\n')))
-    _, warm, peak = split(line)
-    return (; warm_bytes = parse(Int, warm), peak_bytes = parse(Int, peak))
+function julia(root, args...)
+    command = `$(Base.julia_cmd()) --startup-file=no --threads=1 --project=$root`
+    return read(`$command $(@__FILE__) $(collect(args))`, String)
 end
 
-if isempty(ARGS)
-    println((julia = VERSION, cpu = Sys.CPU_NAME, child_threads = 1, calls = REPEATS + 2))
-    for T in (Float32, Float64), label in (HOMOGENEOUS..., LOCAL...)
-        scratch = observe(T, label, "scratch")
-        default = observe(T, label, "default")
-        println((profile = label, precision = T, scratch = scratch, default = default))
+function observe(root, precision, label, policy, copies = 1)
+    output = julia(root, "--child", precision, label, policy, string(copies))
+    fields = split(only(filter(startswith("PEAK "), split(output, '\n'))))
+    loaded, rusage, base, setup, warm, peak = parse.(Int, fields[2:7])
+    0 < base <= setup <= warm <= peak || error("Inconsistent memory record: $fields")
+    process, growth = max(loaded, peak), peak - base
+    state = String(fields[8])
+    return (; loaded, rusage, base, setup, warm, peak, process, growth, state)
+end
+
+# Does getrusage in a new process start from its parent's resident size?
+function rusage_probe()
+    script = "print(Sys.maxrss())"
+    command = `$(Base.julia_cmd()) --startup-file=no --threads=1 -e $script`
+    before = parse(Int, read(command, String))
+    ballast = ones(UInt8, 1 << 30)
+    after = GC.@preserve ballast parse(Int, read(command, String))
+    println((; rusage_probe = true, ballast = sizeof(ballast), before, after))
+    return nothing
+end
+
+separated(low, high) = maximum(low) < minimum(high)
+
+function middle(values)
+    isodd(length(values)) || error("Expected an odd sample count")
+    return sort(values)[(end+1)÷2]
+end
+
+function compare(precision, label, policy, baseline)
+    before, after = NamedTuple[], NamedTuple[]
+    for round = 1:ROUNDS
+        order = ((baseline, before), (CURRENT, after))
+        for (root, rows) in (isodd(round) ? order : reverse(order))
+            push!(rows, observe(root, precision, label, policy))
+        end
+        println((; precision, label, policy, round, before = before[end], after = after[end]))
     end
-elseif length(ARGS) == 4 && ARGS[1] == "--child"
-    child(ARGS[2], ARGS[3], ARGS[4])
+    ok = true
+    for metric in (:process, :growth)
+        a, b = getproperty.(before, metric), getproperty.(after, metric)
+        regression = separated(a, b)
+        ok &= !regression
+        medians, ranges = (middle(a), middle(b)), (extrema(a), extrema(b))
+        println((; precision, label, policy, metric, medians, ranges, regression))
+    end
+    flush(stdout)
+    return (; before, after, ok)
+end
+
+function check_sources(baseline)
+    Sys.islinux() || error("Process memory counters require Linux")
+    baseline != CURRENT || error("Expected separate checkouts")
+    readchomp(`git -C $baseline rev-parse HEAD`) == BASELINE_SHA || error("Wrong baseline")
+    for root in (baseline, CURRENT)
+        isempty(readchomp(`git -C $root status --porcelain -- src ext`)) ||
+            error("Dirty source in $root")
+    end
+    for file in ("Project.toml", "Manifest.toml")
+        read(joinpath(baseline, file)) == read(joinpath(CURRENT, file)) ||
+            error("$file differs between checkouts")
+    end
+    return nothing
+end
+
+function campaign(precision, baseline)
+    precision in ("Float32", "Float64") || error("Unknown precision $precision")
+    check_sources(baseline)
+    head = readchomp(`git -C $CURRENT rev-parse HEAD`)
+    println((; julia = VERSION, cpu = Sys.CPU_NAME, kernel = readchomp(`uname -r`)))
+    println((; head, baseline = BASELINE_SHA, rounds = ROUNDS, collision_seed = "Xoshiro(12)"))
+    rusage_probe()
+    listing = split(julia(CURRENT, "--profiles"), '\n')
+    labels = split(only(filter(startswith("PROFILES "), listing)))[2:end]
+    length(labels) == 9 && allunique(labels) || error("Incomplete collision matrix")
+    # Discard one process per checkout so that cache loading is settled.
+    for root in (baseline, CURRENT)
+        observe(root, precision, first(labels), first(POLICIES))
+    end
+    failures = String[]
+    for label in labels
+        states = String[]
+        for policy in POLICIES
+            result = compare(precision, label, policy, baseline)
+            result.ok || push!(failures, "$label $policy memory")
+            append!(states, getproperty.(result.before, :state), getproperty.(result.after, :state))
+            label == CONTROL || continue
+            doubled = [observe(baseline, precision, label, policy, 2).growth for _ = 1:ROUNDS]
+            detected = separated(getproperty.(result.before, :growth), doubled)
+            println((; control = "second live copy", precision, label, policy, doubled, detected))
+            detected || push!(failures, "$label $policy control")
+        end
+        allequal(states) || push!(failures, "$label seeded state")
+        println((; precision, label, processes = length(states), equal_states = allequal(states)))
+        flush(stdout)
+    end
+    isempty(failures) || error("M013 peak memory failures: $failures")
+    return nothing
+end
+
+if length(ARGS) == 5 && ARGS[1] == "--child"
+    child(ARGS[2], ARGS[3], ARGS[4], parse(Int, ARGS[5]))
+elseif ARGS == ["--profiles"]
+    names = (CollisionResourceObservation.HOMOGENEOUS..., CollisionResourceObservation.LOCAL...)
+    println("PROFILES ", join(names, ' '))
+elseif length(ARGS) == 2
+    campaign(ARGS[1], realpath(ARGS[2]))
 else
-    error("Use benchmark/collision_peak_memory.jl without arguments")
+    error("usage: collision_peak_memory.jl Float32|Float64 BASELINE")
 end

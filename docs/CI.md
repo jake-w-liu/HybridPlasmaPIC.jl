@@ -124,10 +124,11 @@ stable Julia 1.x and uploads the exact patch as `formatter-candidate-<sha>`; app
 patch rather than formatting locally.
 
 `collision-resources` has 60 minutes for single-threaded paired collision calls,
-the collision regressions, fresh processes for each memory profile and a
-controlled comparison with the pre-optimization implementation.
-The [collision guide](LOCAL_COULOMB.md) defines the workloads. The suite
-artifact retains the measurements and tests alongside the peak-memory log.
+the collision regressions and a controlled comparison with the
+pre-optimization implementation. `collision-peaks` compares process memory
+on both revisions in one job per precision and saves every observation in
+`collision-peak-memory.log`. The [collision guide](LOCAL_COULOMB.md) defines
+the workloads and gates.
 
 `energy-resources` runs the [energy comparison](EVOLVING_ELECTRONS.md#energy-budget-measurements)
 on 64-bit Linux. Select `energy_matrix` to run one set of profiles after the

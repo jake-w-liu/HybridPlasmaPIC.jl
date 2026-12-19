@@ -189,11 +189,20 @@ raw times, medians, the median paired ratio and the ratio of medians
 calls and the existing test budgets. Investigate nonzero scratch bytes before
 accepting a workload.
 
-The [peak driver](../benchmark/collision_peak_memory.jl) starts a fresh Julia
-process for each profile, precision and storage policy. It uses the largest
-homogeneous size and every local case. It records process peak RSS in bytes
-after warmup and after the same six subsequent calls. Both include package
-load and compilation. A flat peak can hide transient allocations.
+Dispatch `collision-peaks` for process memory. The [peak driver](../benchmark/collision_peak_memory.jl)
+compares `143f2892` with the candidate on one runner per precision. Both
+checkouts use the same manifest. Each of the 18 profile and storage pairs
+runs seven fresh processes per revision in alternating order, at the largest
+homogeneous size and for every local case. Processes run one at a time.
+
+Each record holds the package-load peak and, after the Linux high-water mark
+is reset, the peaks after setup, warmup and the same six subsequent calls.
+`process` is the overall peak and `growth` is the increase over the loaded
+package. A metric fails when every candidate value exceeds every baseline
+value. With equal distributions that happens once in 3,432 comparisons.
+A second live production workload must fail the same comparison, and both
+revisions must reach identical velocities and RNG draws. A flat peak can
+hide transient allocations.
 
 These measurements establish a baseline for optimization. Require unchanged
 seeded results, no allocation or peak memory regression and both time ratios
