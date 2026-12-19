@@ -118,8 +118,7 @@ function compare(cells, h)
     println((; cells, h, inverse_costs(cells, h)..., step = best(:vacuum_maxwell)))
     if plain.value === :converged
         arrays(row) = (row.st.fields.E..., row.st.fields.B...)
-        difference =
-            maximum(((a, b),) -> maximum(abs, a .- b), zip(arrays(plain), arrays(fast)))
+        difference = maximum(((a, b),) -> maximum(abs, a .- b), zip(arrays(plain), arrays(fast)))
         speedup = best(:identity) / best(:vacuum_maxwell)
         println((; cells, h, speedup, difference))
         difference <= 1e-7 || error("The two policies give different fields")
