@@ -285,9 +285,9 @@ end
         return density(conducting)
     end
     layered(a, b) = [low ? a : b for low in lower]
-    # Half-cell resistances 1/2 and 1/8 pass (1/4)/(5/8) = 2/5 through each face.
-    regional = [low ? (1, 0, 0) : (4, 0, 0) for low in lower]
-    @test layers(1 / 4; electron_diffusivity = regional) == layered(1 // 5, 4 // 5)
+    # Half-cell resistances 1/2 and 1/6 pass (1/4)/(2/3) = 3/8 through each face.
+    regional = [low ? (1, 0, 0) : (3, 0, 0) for low in lower]
+    @test layers(1 / 4; electron_diffusivity = regional) == layered(1 // 4, 3 // 4)
     # The mean face temperature is the reference 1/2, so each face passes 1/8 into
     # the cold layer. A cap of 1/2 halves that. A cold leaf insulates by default.
     law = (reference_temperature = 1 // 2, reference_diffusivity = 1, maximum_diffusivity = 1)
