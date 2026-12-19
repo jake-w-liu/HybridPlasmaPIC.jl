@@ -129,11 +129,31 @@ function _mixed_pencil_particle_moments(
     Node = NTuple{D,Int}
     Moments = NTuple{4,_PencilCharge}
     exact = HybridPlasmaPIC._exact_rational
-    sums, outgoing, volumes =
-        HybridPlasmaPIC._mpi_collective_stage(op.comm, context, "moment preparation") do
+    fields, volumes =
+        HybridPlasmaPIC._mpi_collective_stage(op.comm, context, "moment storage") do
             # The shared volume helper assumes the canonical half/full SBP norm.
             _mixed_pencil_storage(op)
-            geometry = HybridPlasmaPIC._open_hall_cell_volumes(op)
+            ntuple(_ -> HybridPlasmaPIC.distributed_field(op), Val(4)),
+            HybridPlasmaPIC._open_hall_cell_volumes(op)
+        end
+    volume_index(I) = HybridPlasmaPIC._open_hall_end_node(I[1], op.n[1]) ? 1 : 2
+    moments = (n = first(fields), momentum = Base.tail(fields))
+    _pencil_certified_moments!(
+        fields,
+        volume_index,
+        species,
+        op,
+        layout,
+        (0, 1, 2, 3),
+        ntuple(_ -> zero(T), Val(4)),
+        volumes,
+        shape,
+        Val(:fold_x),
+        op.comm,
+        context,
+    ) && return moments
+    sums, outgoing =
+        HybridPlasmaPIC._mpi_collective_stage(op.comm, context, "moment preparation") do
             Totals = NTuple{4,HybridPlasmaPIC._DyadicSum}
             fresh() = ntuple(_ -> HybridPlasmaPIC._DyadicSum(), Val(4))
             totals = similar(first(op.stage), Totals)
@@ -176,7 +196,7 @@ function _mixed_pencil_particle_moments(
                 rows = [node => map(exact, row) for (node, row) in packet]
                 return HybridPlasmaPIC._serialize_mpi_payload(sort!(rows; by = first))
             end
-            return local_sums, bytes, geometry
+            return local_sums, bytes
         end
     chunks = HybridPlasmaPIC._mpi_alltoallv_bytes(outgoing, op.comm)
     return HybridPlasmaPIC._mpi_collective_stage(
@@ -196,11 +216,9 @@ function _mixed_pencil_particle_moments(
                 _mixed_pencil_add_moments!(owned, node, values)
             end
         end
-        fields = ntuple(_ -> HybridPlasmaPIC.distributed_field(op), Val(4))
         local_fields, local_sums = map(parent, fields), map(parent, sums)
-        face, interior = volumes
         for I in CartesianIndices(first(local_fields))
-            volume = HybridPlasmaPIC._open_hall_end_node(I[1], op.n[1]) ? face : interior
+            volume = volumes[volume_index(I)]
             for c in eachindex(local_fields)
                 value = HybridPlasmaPIC._from_exact(T, local_sums[c][I] / volume)
                 isfinite(value) ||
@@ -208,6 +226,6 @@ function _mixed_pencil_particle_moments(
                 local_fields[c][I] = value
             end
         end
-        return (n = first(fields), momentum = Base.tail(fields))
+        return moments
     end
 end

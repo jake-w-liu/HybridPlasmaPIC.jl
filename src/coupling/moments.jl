@@ -437,9 +437,10 @@ end
 
 # The mixed, sheared and annular models all deposit signed charge and three
 # Cartesian momentum components with the same represented shape weights.
-function _deposit_exact_charged_moments!(sums, ps, g, shape, boundary)
+# `wanted(node)` can limit the work to the grid points that need exact sums.
+function _deposit_exact_charged_moments!(sums, ps, g, shape, boundary, wanted = Returns(true))
     charge = _dyadic_parts(ps.q)
-    _add_dyadic_deposit!(sums, ps, g, shape, boundary) do p
+    _add_dyadic_deposit!(sums, ps, g, shape, boundary, wanted) do p
         weight = _dyadic_parts(ps.weight[p])
         current = ntuple(c -> _dyadic_product(charge, weight, _dyadic_parts(ps.v[c][p])), Val(3))
         return (_dyadic_product(charge, weight), current...)
@@ -458,6 +459,7 @@ function _foreach_dyadic_deposit(
     g,
     shape::Union{NGP,CIC,TSC,PCS},
     boundary,
+    wanted = Returns(true),
 ) where {D,T<:_IEEEFloat}
     iszero(nparticles(ps)) && return nothing
     stamp = CartesianIndices(ntuple(_ -> width(shape), Val(D)))
@@ -470,6 +472,8 @@ function _foreach_dyadic_deposit(
             o = Tuple(c)
             factors = ntuple(d -> weights[d][o[d]], Val(D))
             any(factor -> iszero(factor[1]), factors) && continue
+            node = _stencil_node_index(stencil, g.n, o, boundary)
+            wanted(node) || continue
             terms = map(values, scratch) do (integer, power), term
                 _mul_int64!(term, integer, factors[1][1])
                 for d = 2:D
@@ -477,7 +481,7 @@ function _foreach_dyadic_deposit(
                 end
                 return term, power + sum(last, factors)
             end
-            visit(_stencil_node_index(stencil, g.n, o, boundary), terms)
+            visit(node, terms)
         end
     end
     return nothing
@@ -491,9 +495,10 @@ function _add_dyadic_deposit!(
     g,
     shape,
     boundary,
+    wanted = Returns(true),
 ) where {K,D}
     totals = ntuple(_ -> [_DyadicSum() for _ in first(sums)], Val(K))
-    _foreach_dyadic_deposit(amplitudes, ps, g, shape, boundary) do index, terms
+    _foreach_dyadic_deposit(amplitudes, ps, g, shape, boundary, wanted) do index, terms
         for k = 1:K
             _dyadic_add!(totals[k][index...], terms[k]...)
         end
@@ -502,6 +507,136 @@ function _add_dyadic_deposit!(
         iszero(totals[k][I].integer) || (sums[k][I] += _exact_rational(totals[k][I]))
     end
     return sums
+end
+
+# Double-double sums of K moments at one grid point. Each exact sum is near
+# `head + tail`. The sum of term magnitudes and the number of additions bound
+# every neglected rounding by 2(count + 8)² * 2^-106 * size.
+struct _MomentRow{K}
+    head::NTuple{K,Float64}
+    tail::NTuple{K,Float64}
+    size::NTuple{K,Float64}
+    count::Float64
+end
+function _MomentRow(::Val{K}) where {K}
+    z = ntuple(_ -> 0.0, Val(K))
+    return _MomentRow{K}(z, z, z, 0.0)
+end
+
+@inline function _moment_row_add(a::_MomentRow{K}, b::_MomentRow{K}) where {K}
+    sums = map(_eft_two_sum, a.head, b.head)
+    tail = map((x, y, sum) -> x + (sum[2] + y), a.tail, b.tail, sums)
+    return _MomentRow{K}(map(first, sums), tail, map(+, a.size, b.size), a.count + b.count)
+end
+
+@inline _moment_factor_in_range(x, low, high) = iszero(x) || low <= abs(x) <= high
+
+# Visit every grid point of every marker with one row of terms: the signed charge
+# for component 0 and a signed momentum for components 1 to 3. Returns false, and
+# may stop early, unless every factor and product stays clear of the range ends.
+function _foreach_certified_deposit(
+    visit,
+    ps::ParticleSet{D,T},
+    components::NTuple{K,Int},
+    g,
+    shape::Union{NGP,CIC,TSC,PCS},
+    boundary,
+) where {D,K,T<:Union{Float32,Float64}}
+    _boris_accuracy_mode() || return false
+    stamp = CartesianIndices(ntuple(_ -> width(shape), Val(D)))
+    charge = Float64(ps.q)
+    _moment_factor_in_range(charge, 0x1p-150, 0x1p150) || return false
+    for p = 1:nparticles(ps)
+        weight = Float64(ps.weight[p])
+        factors = map(c -> iszero(c) ? 1.0 : Float64(ps.v[c][p]), components)
+        _moment_factor_in_range(weight, 0x1p-150, 0x1p150) &&
+            all(x -> _moment_factor_in_range(x, 0x1p-200, 0x1p150), factors) ||
+            return false
+        signed = _eft_two_product(charge, weight)
+        amplitudes = map(x -> _dd_mul(signed, x), factors)
+        stencil = ntuple(d -> _stencil1d(shape, _particle_cell_position(ps, g, d, p)), Val(D))
+        for c in stamp
+            o = Tuple(c)
+            weights = ntuple(d -> Float64(stencil[d][2][o[d]]), Val(D))
+            any(iszero, weights) && continue
+            product = (weights[1], 0.0)
+            for d = 2:D
+                product = _dd_mul(product, weights[d])
+            end
+            abs(product[1]) >= 0x1p-200 || return false
+            terms = map(a -> _dd_mul(a, product), amplitudes)
+            row = _MomentRow{K}(map(first, terms), map(last, terms), map(abs ∘ first, terms), 1.0)
+            visit(_stencil_node_index(stencil, g.n, o, boundary), row)
+        end
+    end
+    return true
+end
+# Other precisions and shapes use the exact sums.
+_foreach_certified_deposit(visit, ps, components, g, shape, boundary) = false
+
+# An exact cell volume as a double-double, or zero outside the certified range.
+function _certified_volume(volume::Rational{BigInt})
+    0x1p-200 <= volume <= 0x1p200 || return (0.0, 0.0)
+    head = _from_exact(Float64, volume)
+    return head, _from_exact(Float64, volume - _exact_rational(head))
+end
+
+# `background + sum / volume`, with whether it is certainly rounded once from the
+# exact value. The division adds less than the bound's margin even for one term.
+@inline function _certified_moment(::Type{T}, row, k, volume, background = 0.0) where {T}
+    size = row.size[k]
+    iszero(size) && return T(background) + zero(T), true
+    quotient = _dd_div(_eft_two_sum(row.head[k], row.tail[k]), volume)
+    total, low = _eft_two_sum(background, quotient[1])
+    value, rest = _eft_two_sum(total, low + quotient[2])
+    magnitude = abs(background) + size / volume[1]
+    bound = 4 * (row.count + 8)^2 * 0x1p-106 * magnitude
+    return _certain_rounding(T, value, value + (rest - bound), value + (rest + bound))
+end
+
+# Round the charge density and three momentum densities once from their exact sums.
+# `volumes[volume_index(I)]` is the exact cell volume. Only grid points without a
+# certified double-double result take integer sums, which `round_exact(k, x)` rounds.
+function _charged_moments!(
+    round_exact,
+    volume_index,
+    out::NTuple{4,AbstractArray{T,D}},
+    sums,
+    species,
+    g,
+    shape,
+    boundary,
+    volumes,
+) where {T,D}
+    rows = fill(_MomentRow(Val(4)), size(first(out)))
+    doubles = map(_certified_volume, volumes)
+    certified = all(volume -> !iszero(volume[1]), doubles) && all(species) do ps
+        _foreach_certified_deposit(ps, (0, 1, 2, 3), g, shape, boundary) do node, row
+            rows[node...] = _moment_row_add(rows[node...], row)
+        end
+    end
+    pending = trues(size(rows))
+    if certified
+        for I in CartesianIndices(rows)
+            volume = doubles[volume_index(I)]
+            results = ntuple(k -> _certified_moment(T, rows[I], k, volume), Val(4))
+            pending[I] = !all(last, results)
+            pending[I] || foreach((a, result) -> a[I] = first(result), out, results)
+        end
+        any(pending) || return nothing
+    end
+    foreach(a -> fill!(a, zero(Rational{BigInt})), sums)
+    for ps in species
+        _deposit_exact_charged_moments!(sums, ps, g, shape, boundary, node -> pending[node...])
+    end
+    for I in CartesianIndices(rows)
+        pending[I] || continue
+        volume = volumes[volume_index(I)]
+        for k = 1:4
+            out[k][I] = round_exact(k, sums[k][I] / volume)
+        end
+    end
+    return nothing
 end
 
 _dyadic_storage(values) = eltype(values) <: _IEEEFloat

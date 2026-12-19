@@ -308,6 +308,49 @@ end
     @test all(a -> all(iszero, a), sums)
 end
 
+@testset "Charged moments round exact sums once in $(D)D $T" for D = 1:3, T in (Float32, Float64)
+    rng = MersenneTwister(77 + D)
+    g = FourierGrid(ntuple(d -> 4 + d, D), ntuple(_ -> T(3) / 7, D))
+    volume = prod(Q, g.dx)
+    ordinary = ParticleSet{D,T}(60; q = -T(5) / 3)
+    foreach(x -> x .= g.L[1] .* rand(rng, T, 60), ordinary.x)
+    foreach(v -> v .= randn(rng, T, 60), ordinary.v)
+    ordinary.weight .= rand(rng, T, 60) .+ T(0.1)
+    # Equal markers with opposite velocities leave exact zeros, which the
+    # double-double sums cannot certify. Tiny Float64 weights leave the certified range.
+    paired, tiny = map(_ -> ParticleSet{D,T}(60; q = -T(5) / 3), 1:2)
+    arrays(ps) = (ps.x..., ps.v..., ps.weight)
+    for ps in (paired, tiny)
+        foreach((a, b) -> a .= b, arrays(ps), arrays(ordinary))
+    end
+    for a in (paired.x..., paired.weight)
+        a[31:60] .= a[1:30]
+    end
+    foreach(v -> v[31:60] .= .-v[1:30], paired.v)
+    tiny.weight .*= T === Float32 ? T(0x1p-60) : T(0x1p-400)
+    cases = ((ordinary, false), (paired, true), (tiny, T === Float64))
+    for shape in (NGP(), CIC(), TSC(), PCS()), (ps, exact) in cases
+        out, sums, reference = (ntuple(_ -> zeros(S, g.n), 4) for S in (T, Q, Q))
+        H._deposit_exact_charged_moments!(reference, ps, g, shape, Val(:periodic))
+        calls = Ref(0)
+        H._charged_moments!(
+            _ -> 1,
+            out,
+            sums,
+            [ps],
+            g,
+            shape,
+            Val(:periodic),
+            (volume,),
+        ) do _, value
+            calls[] += 1
+            H._from_exact(T, value)
+        end
+        @test out == map(sum -> H._from_exact.(T, sum ./ volume), reference)
+        @test (calls[] > 0) == exact
+    end
+end
+
 @testset "MOMENT ordinary arithmetic and nonfinite compatibility" begin
     T = Float64
     for D in (1, 3),

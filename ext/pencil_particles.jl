@@ -495,6 +495,104 @@ function _pencil_deposit_moments!(
     )
 end
 
+function _pencil_at_midpoints(f, ps, midpoints, s)
+    midpoints === nothing && return f()
+    HybridPlasmaPIC._swap_positions_with_midpoints!(ps, midpoints[s])
+    try
+        return f()
+    finally
+        HybridPlasmaPIC._swap_positions_with_midpoints!(ps, midpoints[s])
+    end
+end
+
+# Try to round `background + sum / volume` once for each component and owned node
+# from double-double rows. `volumes[volume_index(I)]` is the exact cell volume.
+# Returns false on all ranks, with unusable outputs, unless every value is certain.
+function _pencil_certified_moments!(
+    outputs::NTuple{F,PencilArrays.PencilArray{T}},
+    volume_index,
+    species,
+    g,
+    layout::_PencilPartitionLayout{D},
+    components::NTuple{F,Int},
+    backgrounds,
+    volumes,
+    shape,
+    boundary,
+    comm,
+    context;
+    midpoints = nothing,
+) where {F,T,D}
+    Row = HybridPlasmaPIC._MomentRow{F}
+    Node = NTuple{D,Int}
+    add = HybridPlasmaPIC._moment_row_add
+    rows, certified, outgoing =
+        HybridPlasmaPIC._mpi_collective_stage(comm, context, "certified moment rows") do
+            empty = HybridPlasmaPIC._MomentRow(Val(F))
+            totals = similar(first(outputs), Row)
+            fill!(parent(totals), empty)
+            owned = PencilArrays.global_view(totals)
+            packets = [Dict{Node,Row}() for _ in layout.by_rank]
+            in_range = all(enumerate(species)) do (s, ps)
+                _pencil_at_midpoints(ps, midpoints, s) do
+                    HybridPlasmaPIC._foreach_certified_deposit(
+                        ps,
+                        components,
+                        g,
+                        shape,
+                        boundary,
+                    ) do node, row
+                        all(iszero, row.size) && return nothing
+                        rank = _pencil_node_owner(layout, node)
+                        if rank == layout.rank
+                            owned[node...] = add(owned[node...], row)
+                        else
+                            packets[rank][node] = add(get(packets[rank], node, empty), row)
+                        end
+                        return nothing
+                    end
+                end
+            end
+            bytes = map(packets) do packet
+                in_range && !isempty(packet) || return UInt8[]
+                HybridPlasmaPIC._serialize_mpi_payload(collect(packet))
+            end
+            return totals, in_range, bytes
+        end
+    chunks = HybridPlasmaPIC._mpi_alltoallv_bytes(outgoing, comm)
+    complete = HybridPlasmaPIC._mpi_collective_stage(
+        comm,
+        context,
+        "certified moment assembly and rounding",
+    ) do
+        certified || return false
+        owned = PencilArrays.global_view(rows)
+        for chunk in chunks
+            isempty(chunk) && continue
+            packet = HybridPlasmaPIC._deserialize_mpi_payload(Vector{Pair{Node,Row}}, chunk)
+            for (node, row) in packet
+                _pencil_contains(layout.by_rank[layout.rank], node) ||
+                    throw(ArgumentError("stencil moment contribution was delivered to a nonowner"))
+                owned[node...] = add(owned[node...], row)
+            end
+        end
+        doubles = map(HybridPlasmaPIC._certified_volume, volumes)
+        all(volume -> !iszero(volume[1]), doubles) || return false
+        storage, offsets, sums = map(parent, outputs), map(Float64, backgrounds), parent(rows)
+        for I in CartesianIndices(sums)
+            volume = doubles[volume_index(I)]
+            for k = 1:F
+                value, resolved =
+                    HybridPlasmaPIC._certified_moment(T, sums[I], k, volume, offsets[k])
+                resolved || return false
+                storage[k][I] = value
+            end
+        end
+        return true
+    end
+    return MPI.Allreduce(Int(complete), min, comm) == 1
+end
+
 function _pencil_deposit_moments!(
     outputs::NTuple{F},
     species,
@@ -512,15 +610,33 @@ function _pencil_deposit_moments!(
     T = eltype(parent(out))
     Row = NTuple{F,_PencilCharge}
     comm = g.fft.comm
+    volume = HybridPlasmaPIC._mpi_collective_stage(comm, context, "stencil moment inputs") do
+        all(c -> 0 <= c <= 3, components) ||
+            throw(ArgumentError("PIC moment component must be in 0:3"))
+        all(a -> eltype(a) === T && axes(a) == axes(first(storage)), storage) ||
+            throw(DimensionMismatch("PIC moment outputs must match precision and local axes"))
+        midpoints === nothing ||
+            length(midpoints) == length(species) ||
+            throw(ArgumentError("PIC midpoint rows must match species"))
+        return prod(Q, g.dx)
+    end
+    _pencil_certified_moments!(
+        outputs,
+        I -> 1,
+        species,
+        g,
+        layout,
+        components,
+        backgrounds,
+        (volume,),
+        shape,
+        Val(:periodic),
+        comm,
+        context;
+        midpoints,
+    ) && return nothing
     sums, outgoing =
         HybridPlasmaPIC._mpi_collective_stage(comm, context, "stencil moment preparation") do
-            all(c -> 0 <= c <= 3, components) ||
-                throw(ArgumentError("PIC moment component must be in 0:3"))
-            all(a -> eltype(a) === T && axes(a) == axes(first(storage)), storage) ||
-                throw(DimensionMismatch("PIC moment outputs must match precision and local axes"))
-            midpoints === nothing ||
-                length(midpoints) == length(species) ||
-                throw(ArgumentError("PIC midpoint rows must match species"))
             Totals = NTuple{F,HybridPlasmaPIC._DyadicSum}
             fresh() = ntuple(_ -> HybridPlasmaPIC._DyadicSum(), Val(F))
             totals = similar(out, Totals)
@@ -540,9 +656,7 @@ function _pencil_deposit_moments!(
                         product(charge, weight, parts(ps.v[c][p]))
                     end
                 end
-                midpoints === nothing ||
-                    HybridPlasmaPIC._swap_positions_with_midpoints!(ps, midpoints[s])
-                try
+                _pencil_at_midpoints(ps, midpoints, s) do
                     HybridPlasmaPIC._foreach_dyadic_deposit(
                         amplitudes,
                         ps,
@@ -558,9 +672,6 @@ function _pencil_deposit_moments!(
                         foreach(add!, row, terms)
                         return nothing
                     end
-                finally
-                    midpoints === nothing ||
-                        HybridPlasmaPIC._swap_positions_with_midpoints!(ps, midpoints[s])
                 end
             end
             exact = similar(out, Row)
@@ -589,7 +700,6 @@ function _pencil_deposit_moments!(
                 owned[node...] = map(+, owned[node...], value)
             end
         end
-        volume = prod(Q, g.dx)
         offsets = map(Q, backgrounds)
         total = parent(sums)
         for I in eachindex(total)

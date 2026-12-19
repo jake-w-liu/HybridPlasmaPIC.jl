@@ -103,6 +103,67 @@ function _mhc_affine_stage_sum(flux, opening, duration, count, sign)
     return total
 end
 
+# Markers every rank can rebuild. With `paired`, opposite velocities at equal
+# positions leave exactly zero momentum, which needs the integer sums.
+function _mhc_random_markers(paired)
+    ps = ParticleSet{2,Float64}(96; q = -0.7, m = 1.3)
+    sample(p, c) = mod(p * (0.1 + sqrt(c + 1)), 1)
+    for p = 1:96
+        site = paired ? cld(p, 2) : p
+        ps.x[1][p], ps.x[2][p] = sample(site, 1), sample(site, 2)
+        ps.weight[p] = 0.1 + sample(site, 4)
+        sign = paired && iseven(p) ? -1 : 1
+        foreach(c -> ps.v[c][p] = sign * (sample(site, 5 + c) - 0.4), 1:3)
+        ps.id[p], ps.tag[p] = UInt64(p), UInt32(p)
+    end
+    return ps
+end
+
+function _mhc_check_moments(ext, comm, shape, paired)
+    H, Q = HybridPlasmaPIC, Rational{BigInt}
+    op, _, sim = _mhc_model(comm)
+    all_markers = _mhc_random_markers(paired)
+    seed = MPI.Comm_rank(comm) == 0 ? all_markers : ParticleSet{2,Float64}(0; q = -0.7, m = 1.3)
+    owned = ext._mixed_pencil_migrate_particles(op, [seed], sim.layout)
+    volumes = H._open_hall_cell_volumes(op)
+    side(I) = H._open_hall_end_node(I[1], op.n[1]) ? 1 : 2
+    fields = ntuple(_ -> distributed_field(op), 4)
+    certified = ext._pencil_certified_moments!(
+        fields,
+        side,
+        owned,
+        op,
+        sim.layout,
+        (0, 1, 2, 3),
+        (0.0, 0.0, 0.0, 0.0),
+        volumes,
+        shape,
+        Val(:fold_x),
+        comm,
+        "moment test",
+    )
+    @test certified == !paired
+    moments = ext._mixed_pencil_particle_moments(op, owned, sim.layout; shape)
+    serial = MixedShockOperators((9, 8), (1.0, 1.0))
+    sums = ntuple(_ -> zeros(Q, serial.n), 4)
+    H._deposit_exact_charged_moments!(sums, all_markers, serial, shape, Val(:fold_x))
+    for (field, sum) in zip((moments.n, moments.momentum...), sums)
+        view = PencilArrays.global_view(field)
+        @test all(CartesianIndices(view)) do I
+            view[I] === H._from_exact(Float64, sum[I] / volumes[side(I)])
+        end
+    end
+    return nothing
+end
+
+@testset "Rank-owned moments equal the exact serial sums" begin
+    ensure_mpi_initialized!()
+    ext = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICPencilFFTSExt)
+    for shape in (CIC(), TSC()), paired in (false, true)
+        _mhc_check_moments(ext, MPI.COMM_WORLD, shape, paired)
+    end
+end
+
 @testset "Native mixed Hall PIC step-doubling controller" begin
     ensure_mpi_initialized!()
     comm = MPI.COMM_WORLD

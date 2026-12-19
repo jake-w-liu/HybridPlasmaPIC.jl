@@ -779,6 +779,11 @@ records which capabilities have test and CI evidence, and the
   wall contacts and for the rare sums whose rounding is uncertain. The gather is shared
   with the sheared and annulus hybrids. Results are unchanged bit for bit.
 
+- Open Hall, periodic shear and physical-pencil deposits sum moments in double-double
+  arithmetic and round each density once. A grid point uses integer sums if its rounding
+  is uncertain, and a pencil deposit then repeats on every rank. RK combinations and the
+  open Hall step controller also use rationals only where native bounds cannot decide.
+  Stored results keep their bits.
 - CPU Boris kicks (with or without relativity), leapfrog priming and the hybrid
   endpoint predictor no longer send every particle to the slow checks when the
   whole-batch accuracy bound fails, as it does for most thermal populations. Each

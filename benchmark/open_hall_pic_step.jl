@@ -1,5 +1,5 @@
 # Time of the open Hall ion work on two revisions: exact gather, exact particle
-# totals and whole steps with births and wall exits.
+# totals, exact moments and whole steps with births and wall exits.
 # Each observation is a fresh single-threaded process, and the revisions alternate. Both
 # checkouts need the same instantiated Project.toml and Manifest.toml, which
 # shared_environment.jl copies to the baseline.
@@ -53,18 +53,22 @@ function child(n::NTuple{D,Int}, ::Type{T}, path) where {D,T}
     init!(st, species)
     gather() = @elapsed HybridPlasmaPIC._open_hall_gather!(st, ps, st.fields)
     totals() = @elapsed HybridPlasmaPIC._open_hall_particle_totals(species)
+    moments() = @elapsed HybridPlasmaPIC._open_hall_moments!(st, st.fields, species)
     advance() = @timed step!(st, species, T(1) / 64)
-    foreach(f -> f(), (gather, totals, advance))
+    foreach(f -> f(), (gather, totals, moments, advance))
     count = length(ps.weight)
     gather_time = minimum(_ -> gather(), 1:STEPS)
     totals_time = minimum(_ -> totals(), 1:STEPS)
+    moments_time = minimum(_ -> moments(), 1:STEPS)
     steps = [advance() for _ = 1:STEPS]
     report = st.last_report
     serialize(
         path,
         (ps.x, ps.v, ps.weight, st.fields.B, st.fields.E, report.births, report.exits),
     )
-    times = 1e6 .* (gather_time, totals_time, minimum(step -> step.time, steps)) ./ count
+    times =
+        1e6 .*
+        (gather_time, totals_time, moments_time, minimum(step -> step.time, steps)) ./ count
     bytes = minimum(step -> step.bytes, steps) / count
     println("IONS ", join((times..., bytes), ' '))
     return nothing
@@ -76,8 +80,8 @@ function observe(root, (n, T))
         command = `$(Base.julia_cmd()) --startup-file=no --threads=1 --project=$root`
         output = read(`$command $(@__FILE__) --child $(join(n, ',')) $T $path`, String)
         fields = split(only(filter(startswith("IONS "), split(output, '\n'))))
-        gather_us, totals_us, step_us, step_bytes = parse.(Float64, fields[2:5])
-        return (; gather_us, totals_us, step_us, step_bytes, state = deserialize(path))
+        gather_us, totals_us, moments_us, step_us, step_bytes = parse.(Float64, fields[2:6])
+        return (; gather_us, totals_us, moments_us, step_us, step_bytes, state = deserialize(path))
     end
 end
 
@@ -94,9 +98,10 @@ function compare(case, baseline)
     for (revision, rows) in (("baseline", before), ("current", after))
         gather_us = middle([row.gather_us for row in rows])
         totals_us = middle([row.totals_us for row in rows])
+        moments_us = middle([row.moments_us for row in rows])
         step_us = middle([row.step_us for row in rows])
         step_bytes = middle([row.step_bytes for row in rows])
-        result = (; gather_us, totals_us, step_us, step_bytes)
+        result = (; gather_us, totals_us, moments_us, step_us, step_bytes)
         println((; nodes = case[1], type = case[2], revision, result...))
     end
     flush(stdout)

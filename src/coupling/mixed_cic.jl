@@ -28,33 +28,33 @@ end
 @inline _open_hall_end_node(ix, nx) = ix == 1 || ix == nx
 
 function _open_hall_moments!(st::OpenHallHybrid{D,T}, f::HybridFields{D,T}, species) where {D,T}
-    sums = st.work.moment
-    for a in sums
-        fill!(a, zero(_OpenHallQ))
-    end
-    for ps in species
-        _deposit_exact_charged_moments!(sums, ps, st.op, st.shape, Val(:fold_x))
-    end
     nx = st.op.n[1]
-    face, interior = _open_hall_cell_volumes(st.op)
     floor = _open_hall_physics(st.model, T)
+    _charged_moments!(
+        (k, value) -> _from_exact(T, value),
+        I -> _open_hall_end_node(I[1], nx) ? 1 : 2,
+        (f.n, f.ui...),
+        st.work.moment,
+        species,
+        st.op,
+        st.shape,
+        Val(:fold_x),
+        _open_hall_cell_volumes(st.op),
+    )
     for I in CartesianIndices(f.n)
-        volume = _open_hall_end_node(I[1], nx) ? face : interior
-        density = _from_exact(T, sums[1][I] / volume)
+        density = f.n[I]
         isfinite(density) && density >= floor || throw(
             ArgumentError(
                 "open Hall ion density at $I is $density. It must be finite and at least $floor.",
             ),
         )
-        f.n[I] = density
         for c = 1:3
-            momentum = _from_exact(T, sums[c+1][I] / volume)
+            momentum = f.ui[c][I]
             isfinite(momentum) || throw(
                 ArgumentError(
                     "open Hall ion momentum component $c at $I is $momentum. It must be finite.",
                 ),
             )
-            f.ui[c][I] = momentum
         end
     end
     _normalize_ion_moments!(f.n, f.ui, floor)
