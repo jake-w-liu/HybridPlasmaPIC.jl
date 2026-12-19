@@ -15,17 +15,35 @@ const ROOT = realpath(joinpath(@__DIR__, ".."))
 const REVISIONS = 8
 const ROUNDS = 7
 
-const CHILD = raw"""
-using HybridPlasmaPIC
 # Linux reports these counters in units of 1024 bytes.
+const STATUS = raw"""
 function status_bytes(key)
     line = only(filter(startswith(key), readlines("/proc/self/status")))
     return 1024 * parse(Int, split(line)[2])
 end
+"""
+
+const CHILD = STATUS * raw"""
+using HybridPlasmaPIC
 peak, resident = status_bytes("VmHWM:"), status_bytes("VmRSS:")
 cache = Base.pkgorigins[Base.PkgId(HybridPlasmaPIC)].cachepath
 image = Base.ocachefile_from_cachefile(cache)
 println("LOAD ", join((peak, resident, filesize(cache), filesize(image)), ' '))
+"""
+
+# Load the direct dependencies one at a time and the package last. A dependency that
+# several others share counts toward the first of them.
+const DEPENDENCIES = STATUS * raw"""
+import TOML
+names = sort!(collect(keys(TOML.parsefile(Base.active_project())["deps"])))
+Base.cumulative_compile_timing(true)
+row(name) = (name, status_bytes("VmRSS:"), time_ns(), first(Base.cumulative_compile_time_ns()))
+rows = [row("julia")]
+for name in [names; "HybridPlasmaPIC"]
+    Base.require(Main, Symbol(name))
+    push!(rows, row(name))
+end
+foreach(values -> println("DEPENDENCY ", join(values, ' ')), rows)
 """
 
 git(args...) = readchomp(`git -C $ROOT $(collect(String, args))`)
@@ -56,14 +74,33 @@ function prepare(revision, directory)
 end
 
 # `strict` fails when the precompiled image is missing instead of rebuilding it.
-function observe(path)
+function child_lines(path, code)
     flags = `--startup-file=no --threads=1 --compiled-modules=strict --project=$path`
-    lines = split(read(`$(Base.julia_cmd()) $flags -e $CHILD`, String), '\n')
+    return split(read(`$(Base.julia_cmd()) $flags -e $code`, String), '\n')
+end
+
+function observe(path)
+    lines = child_lines(path, CHILD)
     values = parse.(Int, split(only(filter(startswith("LOAD "), lines)))[2:end])
     return NamedTuple{(:peak, :resident, :cache, :image)}(values)
 end
 
 middle(values) = sort(values)[(end+1)÷2]
+
+# Median resident memory, wall time and compilation time that each dependency adds.
+function dependency_costs(path)
+    samples = map(1:ROUNDS) do _
+        rows = split.(filter(startswith("DEPENDENCY "), child_lines(path, DEPENDENCIES)))
+        [(name = row[2], values = parse.(Int, row[3:5])) for row in rows]
+    end
+    println((; baseline = "julia", resident_mb = middle([s[1].values[1] for s in samples]) / 1e6))
+    for i = 2:length(first(samples))
+        added = [middle([s[i].values[k] - s[i-1].values[k] for s in samples]) for k = 1:3]
+        resident_mb, load_ms, compile_ms = added ./ 1e6
+        println((; dependency = first(samples)[i].name, resident_mb, load_ms, compile_ms))
+    end
+    return nothing
+end
 
 function campaign(directory, names)
     Sys.islinux() || error("Process memory counters require Linux")
@@ -88,6 +125,10 @@ function campaign(directory, names)
             image_mb = mb(first(samples).image),
             subject = git("log", "-1", "--format=%s", revision),
         ))
+    end
+    for (revision, path) in unique(first, zip(revisions[[1, end]], paths[[1, end]]))
+        println((; dependencies_of = first(revision, 8)))
+        dependency_costs(path)
     end
     return nothing
 end

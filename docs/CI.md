@@ -141,7 +141,8 @@ on both revisions in one job per precision and saves every observation in
 with their rational sums and requires identical results. `package-load` locates a package-loading increase:
 it [loads the package](../benchmark/package_load_memory.jl) at eight evenly spaced
 revisions, or at those named in `load_revisions`, on one runner and reports memory
-and image sizes without a gate. Both memory probes give every revision the
+and image sizes without a gate. For the first and last revision it also lists what each
+direct dependency adds in memory, load time and compilation. Both memory probes give every revision the
 [environment of the candidate](../benchmark/shared_environment.jl). The [collision guide](LOCAL_COULOMB.md) defines
 the workloads and gates.
 
