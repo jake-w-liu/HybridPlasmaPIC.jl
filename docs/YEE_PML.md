@@ -154,6 +154,7 @@ driven runs.
   raw/archive restart with live memories and cross-schema rejection. Prescribed-current
   stage, work and restart checks are pending.
 
-The [packet campaign](../benchmark/yee_layer_characterization/README.md)
-records frequency response, corner overlap and late returns. Execution and
-reflection tolerances remain open.
+The [normal-incidence packet campaign](../benchmark/yee_layer_characterization/README.md#normal-incidence-results)
+passed all eight serial vacuum cases against bare PEC and extended vacuum
+controls. Oblique polarization, corner overlap, absolute reflection limits
+and plasma coupling remain open.

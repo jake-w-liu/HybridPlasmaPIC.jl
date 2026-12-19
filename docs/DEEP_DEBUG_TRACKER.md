@@ -33,13 +33,13 @@ own equations, centering and method-specific limits.
 
 | Path | Numerical or state invariant | Robustness and cost | Evidence and open work |
 | --- | --- | --- | --- |
-| Joint face heat | Variable-field tensor source, entropy rate and saturated donor demand | Constant and Spitzer mobility, cold cells, strict transport bound and restart | [P40 tensor campaign](FACE_FLUX_LIMITED_ELECTRON_CONDUCTION.md#joint-tensor-reference) awaiting hosted results |
+| Joint face heat | Variable-field tensor source, entropy rate and saturated donor demand | Constant and Spitzer mobility, cold cells, strict transport bound and restart | [P40 tensor campaign](FACE_FLUX_LIMITED_ELECTRON_CONDUCTION.md#joint-tensor-reference) passed for both mobility laws |
 | Yee absorbers | Extended vacuum subtraction, bare PEC return and exact layer budgets | Frequency, resolution, depth, angle and overlap | [P06 packet campaign](../benchmark/yee_layer_characterization/README.md) requires smaller returns and records late signals |
 | Neutral Maxwellian draws | Both elastic and ionizing calls use the stored temperature and mass | Variance underflow, overflow and drift cancellation | At `7b829601` the Float64 pair `2^-1022, 2^1022` lost the speed `2^-1022` and the reverse pair overflowed. The fallback now takes a scaled square root. IEEE and compact MPFR cases are in the ionization suite. |
 | Open Hall pressure | Finite gas and wall capacities, warm entropy and cold singularity | Coupled ion kick, rejected refinement and checkpoint replay | [P33 finite baths passed](OPEN_HALL_EVOLVING_PRESSURE.md#finite-bath-reference) in both layouts |
 | Implicit Yee | Discrete and continuous phases of a charged 2D/3D mode | Unequal widths, two subcycles, signed seam crossings and restart | [P18 mode campaign passed](IMPLICIT_YEE_EM.md#charged-transverse-mode) in both dimensions |
 | Radiation attenuation | Match serial MPFR for stored inputs | Fixed precision and rounding per parallel batch, separate destinations | [Group 3 passed on two workers](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49434627153/job/152168260735). The external runtime issue remains open. |
-| EMPIC correction and residual | Modal continuity, DC charge and null modes | Cancellation, extreme scales, FFT work and bounded scratch | PIC-005 oracle and resource results |
+| EMPIC correction and residual | Modal continuity, DC charge and null modes | Cancellation, extreme scales, FFT work and bounded scratch | [PIC-005 oracle and resource results](EMPIC_SPECIES_IMPLEMENTATION.md#cancellation-in-the-range-fallback) |
 | Hybrid energy | Round after composing all reservoirs | Finite totals, unchanged ordinary allocations and paired timing | [ENERGY-004 matrices](EVOLVING_ELECTRONS.md#energy-budget-measurements) |
 | Cell collisions | Seeded workspace and default calls agree | Imbalance, memory peak and full-call latency | [P02 timing and allocation passed](LOCAL_COULOMB.md#serial-resource-campaign), peak memory open |
 | Collision storage | Particle axes agree before unchecked loops and writes are independent | Shortened components, overlapping velocities and repeated scratch indices | At `753a67cd`, velocity reads used the weight length after a velocity was shortened, and two writes could target one component. [Storage checks](PARTICLE_STORAGE_CONTRACTS.md#collision-storage) and regressions added. |
@@ -60,8 +60,9 @@ runs compact MPFR exponent limits in a separate process.
 
 [The first packet job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49457879084/job/152247360558)
 reported a runner shutdown and exit 143 during `normal-cpml-deep` after
-seven completed cases. Three separate jobs now retain the eight cases
-and allow a failed group to be rerun independently.
+seven completed cases. [Three separate jobs](../benchmark/yee_layer_characterization/README.md#normal-incidence-results)
+passed all eight normal cases, with 104 resolved bins and 32 closed budget
+checks. M020 still requires oblique, corner and plasma measurements.
 
 ## Completeness roadmap
 
@@ -74,8 +75,7 @@ its order. This tracker does not.
 | ID | Area | Symptom | Owner | Status |
 | --- | --- | --- | --- | --- |
 | NUM-001 | BigFloat runtime | When several threads call BigFloat transcendental functions (`exp`, `log`, π) at once, the stock Julia 1.12 and 1.13 runtimes can return wrong values. The cause is the shared constant caches in MPFR 4.2.2. | [MPFR upstream report](../handoff/history/MPFR_UPSTREAM_REPORT.md) | Open upstream. The standalone C reproducer and the prepared report cover the shared cache. On `main`, `BigFloat` radiation attenuation uses an integer enclosure in `src/particles/radiation_reaction.jl`. [Group 3 at `e4b44dd0`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49434627153/job/152168260735) passed the five rounding modes and parallel comparisons against serial MPFR. The log records worker IDs 2 and 3. This covers the radiation workaround only. |
-| PIC-005 | EMPIC continuity | Density subtraction, FFT materialization and residual arithmetic lose finite results near the floating-point range limits, in both the continuity diagnostic and the current correction. | [EMPIC species](EMPIC_SPECIES_IMPLEMENTATION.md); `_empic_correct_current!` in `src/models/full_pic.jl` | Unmetered range recovery on non-Gaussian grids now uses [fixed-point transforms](../src/models/empic_integer_fft.jl) and exact density projection in the continuity diagnostic. [Julia 1.13.5 on `0a8fb5b4`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49436600556/job/152175072733) passed 313 checks, including 123 transform and 78 current checks. Coupled schemas 12–15 opt into the same recovery with transform caps and continuity receipts. [Metered current checks passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49438507942/job/152181629888). [48 ordinary samples and 18 extreme cases passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49439618504/job/152185389390). [Controller restart passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49439761776/job/152185881011). [The first allocation comparison](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49441228278/job/152190884054) stopped on compilation during baseline correction. [The warmed comparison](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49442334545/job/152194662609) preserved all 18 results and reduced bytes and allocation counts in both operations. Peak memory and wider mode families remain open. Earlier schemas preserve FFTW replay and its cancellation limit. |
-| ENERGY-004 | Energy diagnostics | Finite reservoirs whose exact sum is finite gave a NaN, infinite or zero `energy_budget` total. | [Energy measurements](EVOLVING_ELECTRONS.md#energy-budget-measurements), `src/diagnostics/conservation.jl` | Kinetic `850fe46`, field `5df5c38`, CGL `63f2420`, inertia `ffdb522`, complete sum and fast certificate `d4ca0854`. The full comparison passed all timing limits and 613 of 614 resource profiles. Large-field allocation parity remains open. |
+| PIC-005 | EMPIC continuity | Density subtraction, FFT materialization and residual arithmetic lose finite results near the floating-point range limits, in both the continuity diagnostic and the current correction. | [EMPIC species](EMPIC_SPECIES_IMPLEMENTATION.md); `_empic_correct_current!` in `src/models/full_pic.jl` | Unmetered range recovery on non-Gaussian grids now uses [fixed-point transforms](../src/models/empic_integer_fft.jl) and exact density projection in the continuity diagnostic. [Julia 1.13.5 on `0a8fb5b4`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49436600556/job/152175072733) passed 313 checks, including 123 transform and 78 current checks. Coupled schemas 12–15 opt into the same recovery with transform caps and continuity receipts. [Metered current checks passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49438507942/job/152181629888). [48 ordinary samples and 18 extreme cases passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49439618504/job/152185389390). [Controller restart passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49439761776/job/152185881011). [The first allocation comparison](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49441228278/job/152190884054) stopped on compilation during baseline correction. [The warmed comparison](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49442334545/job/152194662609) preserved all 18 results and reduced bytes and allocation counts in both operations. [Plan reuse passed 18 cases against each of three baselines](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49457448279/job/152245923609). All eight mixed-mode comparisons passed. Coupled resource measurements remain open. Earlier schemas preserve FFTW replay and its cancellation limit. |
 
 PIC-005 passed [both allocation comparisons](EMPIC_SPECIES_IMPLEMENTATION.md#cancellation-in-the-range-fallback)
 at `2ff996c7`. All 18 cases retained the stored outputs of each baseline.
@@ -83,10 +83,12 @@ The largest measured correction allocated 488,412,536 bytes.
 At `16062804` the axis loop built the same roots three times per cubic
 transform and replaced two completed Bluestein coefficients with integer
 sums on every even line. The [plan comparison](EMPIC_SPECIES_IMPLEMENTATION.md#cancellation-in-the-range-fallback)
-checks reuse and direct parity sums against that revision.
-The [mixed-mode reference](../benchmark/empic_mixed_modes.jl) checks
-interference on unequal axes and separates process peaks by operation,
-amplitude and precision.
+passed all 18 profiles against that revision. The largest correction at
+`c57ddeb6` allocated 440,141,776 bytes.
+The [mixed-mode run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50433920738/job/155613830267)
+passed all eight comparisons on unequal axes. Warmup set each process peak.
+Measure the complete coupled controller across the supported exponent
+range before closing its resource review.
 
 [Group 11 at `e61cb75a`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49442319611/job/152196382171)
 reported one package finding. JET inferred that the polytropic metadata
@@ -95,16 +97,6 @@ budget now binds the grid to the density type and dimension and requires
 the requested interval record at this boundary. [The focused rerun](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49443959388/job/152200172080)
 passed 185 checks at `c5541b0d`, including Aqua and JET with zero package
 reports and 77 total. No runtime scalar return was observed.
-
-The short ENERGY-004 certificate [passed the small matrix](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49443740535/job/152199437681)
-at `d4ca0854`, including rational bounds for both signs and precisions
-and zero-byte parity. [One large-field byte count differed](EVOLVING_ELECTRONS.md#energy-budget-measurements)
-despite 48 matching pairs. The [fixed-threshold run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49453499026/job/152232595779)
-passed 116/132 profiles and exposed byte differences on 32³. In the
-Float32 unit-density isothermal case both initial calls charged 393,480
-bytes but some subsequent batches differed. The new run checks all three
-sizes at a 1 MiB glibc threshold and records requested and charged bytes. The
-historical allocator explanation remains a hypothesis.
 
 ### Clock and Poisson qualification
 
@@ -301,6 +293,7 @@ still need qualification.
 
 | Area | IDs and fix commits | Resolution |
 | --- | --- | --- |
+| Hybrid energy total | ENERGY-004 kinetic `850fe46`, field `5df5c38`, CGL `63f2420`, inertia `ffdb522`, complete sum and certificate `d4ca0854`, hosted comparison `a1dc4db7` | Compose all reservoirs before rounding the total. [All 132 large-field profiles passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50434439698), including requested and charged byte parity for 48 inertia profiles. [All five matrices](EVOLVING_ELECTRONS.md#energy-budget-measurements) have passing results across two revisions. |
 | Julia 1.13 CI | CI-006, CI-008–017 `c713dc7f`, `fbe0a0b5`, `5e09c77e`, `41c995d3` | Fixed MPI configuration, fixed-source diagnostics, formatting, Yee capture, clock and restore dispatch. [Four remaining reports](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49069529047/job/150941340643) concerned multirate wall replay. Pairing thermal work with its velocity storage and dispatching on event type brought [JET](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49071554623/job/150947035480) to zero package reports and 77 total (limit 86). [All 28 jobs passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49071554623). |
 | Time stepping and restart | TIME-001 `def6548` `66ae6f3`, TIME-002 `236d5d9`, TIME-003 `f437600`, CFL-001 `27b4c8d`, SUBCYCLE-001 `c5fef77`, RESTART-001 `1138317`, RESTART-002 `b200c76`, RESTART-003 `9856971`, RESTART-004 `5c47d75`, RESTART-005 `ecb8c86` | Correct half-step and kick intervals after `dt` changes. No clock overflow and no step-counter wrap. Timestep recommendations keep their range. General EMPIC has electron subcycling. CAM-CL, ES, EM, Hall-MHD and multispecies hybrid all have checkpoint and archive support. |
 | Checkpoint and I/O | IO-001 `d1db13d`, IO-002 `236d5d9`, IO-003 `c7b1c6f`, IO-004 `b228b3f`, IO-005 `236d5d9`, IO-006 `9397d9b`, IO-007 `5af7a73`, IO-008 `ba7da29`, IO-009, IO-010 `876baf7`, IO-011 `fe519e9`, MPI-001 `230fd58`, MPI-002 `aba03a9` | `save_run` reads back its own output. Restore rejects changed model parameters, aliased or overlapping storage, detached configuration links and invalid clocks. Field reads are bounded and HDF5 handles strided views. A failed serial or MPI save leaves the previous checkpoint intact, and a validation failure on one rank restores no rank. |

@@ -174,5 +174,12 @@ limiting must equal 25/36. A two-temperature calculation checks the
 pressure, storage energy and finite entropy alongside cold-cell warming,
 rollback at the strict step bound and checkpoint continuation.
 
+[Julia 1.13.5 at `5c7d5ec4`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49458316816/job/152248826521)
+passed 946 regression checks and both reference cases. Source orders ranged
+from 1.928 to 1.984 and entropy orders from 2.001 to 2.003. At 64² the
+largest relative errors were 0.227% for the source and 0.0585% for entropy.
+The two checkerboards gave the exact squared cap fraction 25/36. The
+largest absolute pressure error was `1.12e-16`.
+
 These Float64 cases cover periodic serial transport. Collisional composition,
 MPI, GPU and nonperiodic boundaries remain outside the face closures.

@@ -385,6 +385,14 @@ and odd sample sums and omits their final chirp products. The additional
 `empic-plans.log` comparison requires unchanged stored outputs and lower
 byte and allocation counts than `16062804` on every exceptional case.
 
+[Julia 1.13.5 at `c57ddeb6`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49457448279/job/152245923609)
+passed 561 regression checks and all three baseline comparisons. Across
+the 18 exceptional profiles, plan reuse and parity sums reduced allocated
+bytes by 1.2–48.3% for residuals and 1.3–48.7% for correction against
+`16062804`. The largest measured calls allocated 180,082,344 and
+440,141,776 bytes respectively. Both operations allocated fewer objects
+in all 18 cases.
+
 The [mixed-mode campaign](../benchmark/empic_mixed_modes.jl) uses independent
 quarter waves in the xy and yz planes on an 8×12×16 grid. Their wave
 vectors have different lengths, and the second has a negative z component.
@@ -394,6 +402,14 @@ It uses the same normwise bound as the cubic campaign. Each operation,
 amplitude and precision runs in a fresh process. The RSS measurements
 include Julia and compilation through warmup and through the measured call.
 Neither includes the subsequent rational comparison.
+
+[Julia 1.13.5 at `d758acbe`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50433920738/job/155613830267)
+passed 449 regression checks and all eight mixed-mode comparisons. The four
+reported residuals matched the analytical ratio exactly. Maximum relative
+correction errors were `3.13e-8` for Float32 and `3.71e-17` for Float64
+(rounded up). Process peaks ranged from 629,166,080 to 689,979,392 bytes.
+Every peak was already reached during warmup. The measured calls still
+allocated 14,452,816–95,610,504 bytes.
 
 ## Tests
 
@@ -414,9 +430,9 @@ Neither includes the subsequent rational comparison.
   theorem for any schedule.
 - Spectral Nyquist null space and FFT conditioning apply to every continuity
   claim; see the range limits above.
-- Coupled controllers retain the FFTW cancellation limit for replay.
-  Resource measurements for integer recovery and qualification of the
-  extended spectral range policy remain open.
+- Coupled schemas 4–11 retain the FFTW cancellation limit for replay.
+  The isolated recovery measurements exclude the full coupled controller.
+  Its cost and the wider qualification of the extended range policy remain open.
 - These collections are periodic and CPU-resident. Nonperiodic boundaries and
   source growth under persistent schedules are not supported. Distributed
   EMPIC is covered in [DISTRIBUTED_EMPIC_IMPLEMENTATION.md](DISTRIBUTED_EMPIC_IMPLEMENTATION.md).

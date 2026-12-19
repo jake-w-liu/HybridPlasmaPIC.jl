@@ -99,6 +99,31 @@ geometry and launch, with a bare PEC face where that control has no
 layer. The budgets provide separate conductivity face losses and PML
 memory and exchange histories for those controls.
 
+## Normal incidence results
+
+The [baseline](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50433815951/job/155613479813),
+[wave and depth sweep](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50433815951/job/155613479869)
+and [fine grid](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50433815951/job/155613479633)
+passed on Julia 1.13.5 at `1105c667`. Each job passed the same 413 regression
+checks. All 104 frequency bins resolved and all 32 recorded budget checks
+closed. The table gives the two window fluences divided by incident fluence.
+
+| Case | Wavelength | Layer depth | Layer cells | Return | Late |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Conductive | 1 | 2 | 32 | 2.014e-5 | 6.945e-13 |
+| PML | 1 | 2 | 32 | 2.024e-5 | 6.984e-13 |
+| CPML | 1 | 2 | 32 | 1.409e-5 | 3.078e-10 |
+| CPML long wave | 2 | 2 | 32 | 2.121e-5 | 4.343e-9 |
+| CPML short wave | 0.5 | 2 | 32 | 1.545e-6 | 4.866e-11 |
+| CPML shallow | 1 | 1 | 16 | 3.773e-3 | 4.270e-9 |
+| CPML deep | 1 | 3 | 48 | 5.285e-8 | 1.360e-11 |
+| CPML fine | 1 | 2 | 64 | 2.073e-5 | 2.586e-10 |
+
+Every bare PEC return ratio exceeded 0.999999 and every reference leakage
+ratio was below 1.33e-10. At fixed layer depth and wavelength the fine-grid
+CPML return exceeded the baseline return. These measurements establish
+attenuation against the bare wall. Convergence with resolution remains open.
+
 ## Qualification
 
 Each run requires finite summaries and closed field and material ledgers.

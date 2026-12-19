@@ -242,3 +242,11 @@ million-marker case, scratch peaks rose by 241,664 and 921,600 bytes
 for Float32 and Float64, respectively. Default peaks fell by 12,869,632
 and 27,598,848 bytes. The same-run comparison establishes timing,
 allocation and seeded equivalence. Peak-memory acceptance remains open.
+
+After collision storage validation changed, [the run at `11844a67`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49456338467/job/152242196653)
+passed 514 assertions, 64 timing controls and 60 candidate comparisons.
+Candidate time ratios spanned 0.940–1.022 against `143f2892`. In the
+1,048,576-marker case the scratch and default process peaks were
+583,946,240 and 633,151,488 bytes for Float32, and 626,692,096 and
+688,189,440 bytes for Float64. These are workspace comparisons within
+one revision. They do not resolve peak variation between revisions.

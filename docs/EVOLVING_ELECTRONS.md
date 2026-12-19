@@ -247,6 +247,22 @@ between the largest 32³ buffer (256 KiB) and the smallest 80³ buffer
 checks requested sizes alongside the charged byte, allocation, value,
 compilation and timing gates.
 
+At [`a1dc4db7`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50434439698)
+all 132 large-field comparisons passed against `af1cff8b` on Julia 1.13.5,
+FFTW 1.10.0 and SpectralOperators 0.1.9. Each job passed 205 regression
+checks and 64 controls. Every inertia profile matched requested sizes.
+Each time range spans both ratios across all 44 candidates.
+
+| Grid | Passed | Inertia profiles | Time ratios |
+| --- | ---: | ---: | ---: |
+| [32³](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50434439698/job/155615526460) | 44/44 | 16 | 0.996–1.146 |
+| [80³](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50434439698/job/155615526794) | 44/44 | 16 | 0.959–1.084 |
+| [128³](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50434439698/job/155615526737) | 44/44 | 16 | 0.825–1.169 |
+
+Together with the other four matrices at `469ed1ca`, all 614 distinct
+profiles have passed. The reason for the earlier byte-count differences
+remains unconfirmed. Repeat all five matrices on the release revision.
+
 Range tests: `test/test_kinetic_energy_range.jl`,
 `test/test_hybrid_field_energy_range.jl`, `test/test_cgl_energy_range.jl`,
 `test/test_inertia_energy_range.jl`, `test/test_evolving_pressure_energy.jl`
