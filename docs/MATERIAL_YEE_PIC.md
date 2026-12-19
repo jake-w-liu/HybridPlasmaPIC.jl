@@ -139,9 +139,11 @@ the latest grouped call including every fine contact and scattering stage before
 Only synchronized states can be saved. Thermal replay needs compatible RNG
 and transcendental arithmetic.
 
-Source review covers the paths above. Independent continuity, grouped
-corner events, cold and relativistic limits, work and refinement, late
-failure, split-run and performance measurements remain due.
+`test/test_material_yee_pic.jl` checks continuity and Gauss's law in 2D and 3D,
+closed-form neutral contacts, relativistic walls, second-order energy
+refinement, births with grouped steps and restart, collisions, and rollback
+after a late contact failure. It [passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50457570305)
+at `92d898f9`. Performance has not been measured.
 
 ## MPI particle ownership
 

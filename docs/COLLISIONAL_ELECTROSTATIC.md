@@ -150,8 +150,9 @@ Earlier steps retain cumulative receipts.
 ## Tests and status
 
 `test/test_collisional_wrappers.jl` constructs and steps the default policy.
-The synchronous split still needs convergence, relaxation and restart
-qualification. For schema 3, compare a run with alternating intervals against
-an uninterrupted continuation, tamper with the latest opening witness and
-check zero-log collision work. Progress is tracked under P37 in
+For the accounted synchronous split it checks the exact energy and momentum
+balance over unequal intervals, zero collision work at zero logarithm, time
+reversal without collisions, restart between unequal intervals and rejection
+of an altered opening. No hosted run has covered these checks yet.
+Convergence with collisions and long-time relaxation remain untested. Progress is tracked under P37 in
 [package status](OPENCODE_PACKAGE_STATUS.md).

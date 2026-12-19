@@ -161,5 +161,6 @@ interval, rates and ordered charges and masses; particle counts may differ.
 
 [Temperature equilibration](ELECTRON_ION_THERMAL_EXCHANGE.md) is a separate
 source. The cell map prescribes rates and excludes field evolution and
-MPI/device execution. Runtime checks remain due for unequal weights, cold
-and warm cells, single-marker rollback, signed defects and restart.
+MPI/device execution. `test/test_electron_transfer_models.jl` checks unequal
+weights in a warm cell, an ion-free cell, the signed defects and restart. The
+reference campaign above checks cold cells and single-marker rollback.
