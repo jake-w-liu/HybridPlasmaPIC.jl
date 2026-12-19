@@ -199,7 +199,13 @@ return fluence was 7.738e-5 against 7.794e-5 predicted, 0.7% lower. The
 largest complex error in a resolved bin was 4.6%. The bare PEC return ratio
 was 0.999994, the reference leakage 3.2e-7 and the late ratio 6.8e-9.
 
-An earlier run of this case was killed at its 12 GB limit after step 1250 of
+The [low-angle CPML TE strip](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50469497413)
+ran at `4bdf031c` with a 14.8 degree carrier, against a prediction computed before
+the run. Its return fluence was 2.1182e-5 against 2.1192e-5 predicted, 0.05% lower,
+and the largest complex error in a bin was 2.1%. The bare PEC return ratio was
+0.999999, the reference leakage 2.1e-8 and the late ratio 3.3e-10.
+
+An earlier run of the TM case was killed at its 12 GB limit after step 1250 of
 2177, with 8.6 GB resident, while layer rows used rational arithmetic. With
 double-word rows it had 2.8 GB resident at that step and peaked at 4.4 GB.
 Resident memory still rises slowly through the run.
@@ -207,14 +213,17 @@ Resident memory still rises slowly through the run.
 ## Corner results
 
 The [conductive corner](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50440724727)
-passed at `8fea564d`. Energies are divided by the initial reference energy.
+passed at `8fea564d`, and the [PML](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50469479754)
+and [CPML](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50469488800) corners
+passed at `4bdf031c`. Energies are divided by the initial reference energy.
 
-| Window | Peak scattered energy | Peak two-face remainder |
-| --- | ---: | ---: |
-| Before the return | 6.3e-18 | |
-| Return | 5.46e-7 | 0.521 |
-| Late | 6.2e-11 | 0.0130 |
+| Corner | Peak scattered energy, return | Late | Peak two-face remainder, return | Late |
+| --- | ---: | ---: | ---: | ---: |
+| Conductive | 5.46e-7 | 6.2e-11 | 0.521 | 0.0130 |
+| PML | 5.73e-6 | 1.4e-9 | 0.435 | 0.0098 |
+| CPML | 2.42e-6 | 3.5e-9 | 0.563 | 0.0145 |
 
+Scattered energy before the return stayed below 7e-17 in all three.
 The bare PEC corner returns a peak of 0.552. The remainder is large because
 the single-face controls each keep one bare wall. It measures how much of the
 bare corner return needs both faces, not a defect of the overlap.
