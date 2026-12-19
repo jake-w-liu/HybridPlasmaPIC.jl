@@ -107,5 +107,8 @@ fit must meet the same relative frequency and damping limits as in case
 39. Missing fits still fail the campaign.
 
 Each attempt keeps the build receipt, decks, angle lists, NHDS log, raw
-wave rows, parallel estimates and comparison metrics. These limits await
-execution. The angle difference estimates sensitivity to extrapolation.
+wave rows, parallel estimates and comparison metrics. The angle difference
+estimates sensitivity to extrapolation.
+[All 32 comparison checks passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50446119902)
+at `04cefe75`: production frequencies stayed within 0.9% of NHDS and damping
+within 16%, and the angle pairs agreed to 4.3e-12.

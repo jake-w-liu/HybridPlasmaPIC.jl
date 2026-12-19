@@ -55,9 +55,8 @@ allocation, timing and value checks.
    reference leakage, bare PEC controls, overlap and field and material budgets.
    Then check prescribed current, plasma exits and inflow, newborn crossings,
    Gauss and charge balance, rollback and restart with live memories.
-3. **P25–P28.** Execute [validation cases](../validation/README.md) 36–39
-   with pinned normalization and held-out observables. Finish NHDS and
-   Hybrid-VPIC cases 27–28 and report [error-matched costs](../validation/ERROR_MATCHED_CAMPAIGN.md)
+3. **P25–P28.** Execute [validation cases](../validation/README.md) 36–38
+   with pinned normalization and held-out observables. Report [error-matched costs](../validation/ERROR_MATCHED_CAMPAIGN.md)
    with uncertainties and failed trials.
 4. **P40–P41.** Extend the [serial tensor reference](FACE_FLUX_LIMITED_ELECTRON_CONDUCTION.md#joint-tensor-reference)
    to remaining closures and boundaries. Check warm and cold ion heat,

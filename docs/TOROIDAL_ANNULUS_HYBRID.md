@@ -732,7 +732,7 @@ covers the canonical loader and the imported seed sampler.
 [`test/test_toroidal_annulus_walls.jl`](../test/test_toroidal_annulus_walls.jl)
 checks contacts, every wall law and coupled wall work against the section
 equations, and [`test/test_toroidal_annulus_inputs.jl`](../test/test_toroidal_annulus_inputs.jl)
-checks the G-EQDSK reader and the rotating load. Both await a hosted run. Shifted geometry needs wall, imported-height and restart
+checks the G-EQDSK reader and the rotating load. [Both passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50447291397) at `ed957db0`. Shifted geometry needs wall, imported-height and restart
 checks across both precisions. The finite pressure bath needs coupled
 relaxation, depletion rollback and raw/archive replay checks. Status is tracked in
 [package status](OPENCODE_PACKAGE_STATUS.md).

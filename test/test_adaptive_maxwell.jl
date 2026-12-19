@@ -139,6 +139,22 @@ end
     @test moment(topology_of(PEC, ()), result.charge) == CHARGE .* PATH[3]
 end
 
+@testset "Gathered fields match uniform values and deposited work" begin
+    coupling = AdaptiveYeeCoupling(hierarchy(PERIODIC, INNER))
+    topology, uniform = coupling.topology, (3, -2, 5) .// 8
+    b = [uniform[f.axis] * area(f) for f in topology.faces]
+    path = AdaptiveYeeTrajectory((0.75, 1.5, 1.25), (3.25, 1.875, 0.5), CHARGE)
+    for place in ((0.25, 2.5, 0.75), (1.125, 1.375, 1.75), path)
+        @test adaptive_yee_gather_electric(coupling, along(topology, uniform), place) == uniform
+        @test adaptive_yee_gather_magnetic(coupling, b, place) == uniform
+    end
+    # The path average does the same work as the deposited current, for any field.
+    e = [Q(mod(5i, 13) - 6) // 8 for i in eachindex(topology.edges)]
+    average = adaptive_yee_gather_electric(coupling, e, path)
+    impulse = adaptive_yee_deposit_current(coupling, [path]).impulse
+    @test sum(e .* impulse) == Q(CHARGE) * sum(average .* Q.((2.5, 0.375, -0.75)))
+end
+
 @testset "A uniform conductor halves a uniform field" begin
     # sigma*dt/(2*epsilon) = 1/3 gives the midpoint 3/4 and the end value 1/2.
     topology = topology_of(PERIODIC)
@@ -209,6 +225,10 @@ end
         save_checkpoint(path, split)
         load_checkpoint!(restarted, path)
     end
+    abandoned = advance_maxwell_subcycles!(opened(; partitions = 3), 1, current)
+    @test same(physical(discard_maxwell_subcycles!(abandoned)), initial)
+    @test !haskey(diagnose(abandoned), :pending)
+    @test same(physical(step_maxwell!(abandoned, current)), physical(serial))
     for model in (split, restarted)
         @test same(physical(advance_maxwell_subcycles!(model)), physical(serial))
     end
