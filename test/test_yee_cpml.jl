@@ -5,7 +5,7 @@ const Q = Rational{BigInt}
 
 # D1 fixture: ten unit cells, a four-cell lower layer, dt=1/4 and c=1. Ey and Bz
 # carry dyadic seeds inside and outside the layer; `nothing` selects the default.
-function cpml_fixture(::Type{T}; kappa = T(3), alpha = T(1 // 2)) where {T}
+function cpml_fixture(::Type{T}; kappa = T(3), alpha = T(1 // 2), settings...) where {T}
     g = YeeGrid((10,), (T(10),); boundaries = (:pec,))
     vacuum = MaxwellVacuum(g; c = one(T))
     Ey, Bz = vacuum.fields.E[2], vacuum.fields.B[3]
@@ -19,6 +19,7 @@ function cpml_fixture(::Type{T}; kappa = T(3), alpha = T(1 // 2)) where {T}
         profile = :quadratic,
         kappa_peak = kappa === nothing ? nothing : ((kappa, one(T)),),
         alpha_peak = alpha === nothing ? nothing : ((alpha, zero(T)),),
+        settings...,
     )
     return init!(pml)
 end
@@ -33,8 +34,8 @@ end
 
 # One frozen-X trapezoid step of psi' = -(lambda/kappa+alpha)*psi - (lambda/kappa^2)*X,
 # solved as the 1x1 linear equation m*psi1 = rhs; the field then advances by the
-# trapezoid average of the stretched derivative X/kappa + psi.
-function oracle_sample(F0, psi0, X, delta, profile)
+# trapezoid average of the stretched derivative X/kappa + psi, less a prescribed impulse.
+function oracle_sample(F0, psi0, X, delta, profile, impulse = zero(Q))
     lambda, kappa, alpha = profile
     A = lambda / kappa + alpha
     B = lambda / kappa^2
@@ -43,7 +44,7 @@ function oracle_sample(F0, psi0, X, delta, profile)
     psi1 = rhs / m
     @test psi1 - psi0 == delta * (-A * (psi0 + psi1) / 2 - B * X)
     # Both D1 updates have beta=-1: dBz/dt = -dEy/dx and dEy/dt = -c^2 dBz/dx.
-    F1 = F0 - delta * (X / kappa + (psi0 + psi1) / 2)
+    F1 = F0 - delta * (X / kappa + (psi0 + psi1) / 2) - impulse
     return F1, psi1
 end
 
@@ -57,21 +58,21 @@ function oracle_magnetic!(Bz, psiB, Ey, delta, ::Type{T}, kappa_peak, alpha_peak
     return nothing
 end
 
-function oracle_electric!(Ey, psiE, Bz, delta, ::Type{T}, kappa_peak, alpha_peak) where {T}
+function oracle_electric!(Ey, psiE, Bz, delta, ::Type{T}, kappa_peak, alpha_peak, Iy) where {T}
     for i in eachindex(Ey)
         # Tangential Ey at the PEC walls has no backward difference.
         X = 1 < i < length(Ey) ? Q(Bz[i]) - Q(Bz[i-1]) : zero(Q)
         profile = oracle_profile(Q(i - 1), kappa_peak, alpha_peak)
-        F1, psi1 = oracle_sample(Q(Ey[i]), Q(psiE[i]), X, delta, profile)
+        F1, psi1 = oracle_sample(Q(Ey[i]), Q(psiE[i]), X, delta, profile, Q(Iy[i]))
         Ey[i], psiE[i] = H._from_exact(T, F1), H._from_exact(T, psi1)
     end
     return nothing
 end
 
-function oracle_step!(state, ::Type{T}, kappa_peak, alpha_peak) where {T}
+function oracle_step!(state, ::Type{T}, kappa_peak, alpha_peak, Iy = zero(state.Ey)) where {T}
     h = Q(1 // 4)
     oracle_magnetic!(state.Bz, state.psiB, state.Ey, h / 2, T, kappa_peak, alpha_peak)
-    oracle_electric!(state.Ey, state.psiE, state.Bz, h, T, kappa_peak, alpha_peak)
+    oracle_electric!(state.Ey, state.psiE, state.Bz, h, T, kappa_peak, alpha_peak, Iy)
     oracle_magnetic!(state.Bz, state.psiB, state.Ey, h / 2, T, kappa_peak, alpha_peak)
     return state
 end
@@ -101,6 +102,80 @@ end
         d = pml_diagnostics(pml)
         @test iszero(d.bookkeeping_residual) && d.step == 2
         @test H._checkpoint_state(pml).schema_version === (kappa == 1 ? 1 : 2)
+    end
+end
+
+@testset "Prescribed current in the electric stage, schema $schema" for (schema, kappa, alpha) in (
+    (3, 1, 0),
+    (4, 3, 1 // 2),
+)
+    for T in (Float32, Float64)
+        driven(; prescribed_current = true) =
+            cpml_fixture(T; kappa = T(kappa), alpha = T(alpha), prescribed_current)
+        pml = driven()
+        fields, memory = pml.inner.fields, pml._memory
+        state = (
+            Ey = copy(fields.E[2]),
+            Bz = copy(fields.B[3]),
+            psiE = zeros(T, length(fields.E[2])),
+            psiB = zeros(T, length(fields.B[3])),
+        )
+        # One source lies inside the layer and one outside it.
+        impulse = map(zero, fields.E)
+        impulse[2][3], impulse[2][8] = T(1 // 8), T(-3 // 16)
+        total = zero(Q)
+        # The second step is source-free on the same driven clock.
+        for active in (true, false, true)
+            before = copy(state.Ey)
+            active ? step_maxwell!(pml, pml.dt, impulse) : step_maxwell!(pml, pml.dt)
+            Iy = active ? impulse[2] : zero(impulse[2])
+            oracle_step!(state, T, Q(kappa), Q(alpha), Iy)
+            @test isequal((fields.E[2], fields.B[3]), (state.Ey, state.Bz))
+            @test isequal((memory.E[2][2], memory.B[3][1]), (state.psiE, state.psiB))
+            # dx = 1
+            work = sum(Q.(Iy) .* (Q.(before) .+ Q.(state.Ey))) / 2
+            total += work
+            d = pml_diagnostics(pml)
+            @test d.last_source_work == work && d.total_source_work == total
+            @test iszero(work) != active && iszero(d.bookkeeping_residual)
+        end
+
+        saved = deepcopy(H._checkpoint_state(pml))
+        @test saved.schema_version === schema
+        restored, archived = driven(), driven()
+        mktempdir() do dir
+            raw, archive = joinpath(dir, "driven.bin"), joinpath(dir, "driven.archive")
+            save_checkpoint(raw, pml)
+            archive_run(archive, pml; rng_seed = 0)
+            load_checkpoint!(restored, raw)
+            load_archive!(archived, archive)
+        end
+        @test isequal(map(H._checkpoint_state, (restored, archived)), (saved, saved))
+        foreach(model -> step_maxwell!(model, model.dt, impulse), (pml, restored, archived))
+        closing = H._checkpoint_state(pml)
+        @test isequal(map(H._checkpoint_state, (restored, archived)), (closing, closing))
+
+        # Restore recomputes the latest work, and the current policies must match.
+        altered = deepcopy(saved)
+        altered.current.witness.impulse[2][3] += T(1 // 8)
+        target = driven()
+        untouched = deepcopy(H._checkpoint_state(target))
+        @test_throws ArgumentError H._restore_checkpoint_state!(target, altered)
+        @test isequal(H._checkpoint_state(target), untouched)
+        free = driven(; prescribed_current = false)
+        @test_throws ArgumentError H._restore_checkpoint_state!(free, saved)
+        # A longitudinal current and a current on a conducting wall are rejected.
+        for (component, node) in ((1, 4), (2, 1), (3, 11))
+            bad = map(copy, impulse)
+            bad[component][node] = one(T)
+            @test_throws ArgumentError step_maxwell!(target, target.dt, bad)
+            @test isequal(H._checkpoint_state(target), untouched)
+        end
+        # A zero impulse is the same step as no impulse.
+        other = driven()
+        step_maxwell!(target, target.dt, map(zero, impulse))
+        step_maxwell!(other, other.dt)
+        @test isequal(H._checkpoint_state(target), H._checkpoint_state(other))
     end
 end
 
