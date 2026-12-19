@@ -526,7 +526,12 @@ The same job passed 765 regression checks.
   including a mixed periodic/Neumann box.
 
 The interface campaign exercises fixed plate bias and a dielectric change.
-Prescribed flux and programmed voltages still need standalone qualification.
+The first test file also runs voltage programs, with and without a fixed
+Neumann flux, against hand-set voltages, the superposed plate field and the
+exact work on one marker, across a regrid and restarts. It compares prescribed
+flux in 2D and 3D with bilinear and trilinear potentials, including profile
+changes, a moving tracer, a charged pair and restart. No hosted run has
+covered these program and flux tests yet.
 Continuous electrode and material profiles, particle wall events, EM coupling,
 subcycling and distributed or GPU execution remain outside this solver's scope.
 See [the support matrix](OPENCODE_SUPPORT_MATRIX.md) for status.

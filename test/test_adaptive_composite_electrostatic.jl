@@ -617,3 +617,278 @@ end
     end
     @test isequal(_ace_test_snapshot(restarted, others), _ace_test_snapshot(st, species))
 end
+
+const _ACE_PROGRAM_CASES = (
+    (
+        label = "bilinear plates",
+        neumann = false,
+        flux = nothing,
+        corners = ((0.0, 0.5, 0.25, 1.0), (0.5, 0.0, 1.0, 0.25)),
+    ),
+    (
+        label = "fixed Neumann flux",
+        neumann = (false, true),
+        flux = ((0, 0), (1 // 8, (0, 1 // 4))),
+        corners = ((0.0, 0.5, 0.0, 0.5), (0.25, -0.5, 0.25, -0.5)),
+    ),
+)
+
+@testset "Programmed voltages, $(case.label)" for case in _ACE_PROGRAM_CASES
+    first_corners, second_corners = case.corners
+    grid(cells...) = CartesianAMRHierarchy(
+        (3, 3),
+        (6.0, 6.0),
+        map(c -> (0, c), cells);
+        neumann = case.neumann,
+    )
+    coarse, fine = grid((2, 2)), grid((1, 2), (2, 2))
+    clouds = ntuple(_ -> YeeTriangularCloud(0.5), 2)
+    function build(mesh = coarse, position = (2.75, 3.25); options...)
+        ps = ParticleSet{2,Float64}(1; q = 1.0, m = 2.0)
+        foreach(fill!, ps.x, position)
+        foreach(fill!, ps.v, (0.5, -0.25, 0.0))
+        fill!(ps.weight, 1.25)
+        model = AdaptiveCompositeElectrostaticPIC(
+            mesh,
+            [ps];
+            clouds,
+            rtol = 64eps(),
+            neumann_flux = case.flux,
+            options...,
+        )
+        return init!(model, [ps]), [ps]
+    end
+    function voltage((v00, v10, v01, v11), (x, y))
+        a, b = x / 6, y / 6
+        return v00 * (1 - a) * (1 - b) + v10 * a * (1 - b) + v01 * (1 - a) * b + v11 * a * b
+    end
+    slope((v00, v10, v01, v11), (x, y)) =
+        ((v10 - v00) * (6 - y) + (v11 - v01) * y, (v01 - v00) * (6 - x) + (v11 - v10) * x, 0.0) ./
+        36
+    points = ((1.0, 0.5), (2.75, 3.25), (5.5, 4.0))
+    fields(model) = [Float64.(composite_electric_field(model, p)) for p in points]
+    close(a, b) = all(i -> maximum(abs, a[i] .- b[i]) <= 4096eps(), eachindex(a, b))
+    place(set) = map(x -> Rational{BigInt}(only(x)), only(set).x)
+    grounded = (0.0, 0.0, 0.0, 0.0)
+    # The repeated profile at step 3 is not a change.
+    program =
+        (steps = (0, 2, 3, 5), corners = (grounded, first_corners, first_corners, second_corners))
+    active(step) = step < 2 ? grounded : step < 5 ? first_corners : second_corners
+
+    st, species = build(; electrode_program = program)
+    @test st.electrode_program.steps == (0, 2, 5)
+    # The same run with its voltages set by hand between steps.
+    manual, others = build()
+    total = 0 // 1
+    middle = nothing
+    resumed = []
+    for k = 1:6
+        start = place(species)
+        foreach(pair -> step!(pair..., 1 / 32), ((st, species), (manual, others), resumed...))
+        k in (2, 5) && set_electrode_corners!(manual, others, active(k))
+        if k == 3
+            foreach(pair -> regrid!(pair..., fine), ((st, species), (manual, others), resumed...))
+        end
+        @test st.electrode_corners == active(k) && st.step == k
+        # The whole step, including one that ends on a knot, uses the preceding voltages.
+        before = map(Rational{BigInt}, active(k - 1))
+        work = -5 // 4 * (voltage(before, place(species)) - voltage(before, start))
+        total += work
+        result = composite_electrostatic_diagnostics(st, species)
+        @test iszero(work) == (k <= 2) && result.electrode.last_work == work
+        @test result.electrode.cumulative_work == total && iszero(result.accounting_defect)
+        # The voltages add their own gradient to the field of the grounded box.
+        reference, _ = build(st.mesh, Float64.(place(species)))
+        added = [.-slope(active(k), p) for p in points]
+        @test close(fields(st), map((e, s) -> e .+ s, fields(reference), added))
+        marker, twin = only(species), only(others)
+        for (a, b) in zip((marker.x..., marker.v...), (twin.x..., twin.v...))
+            @test only(a) ≈ only(b) atol = 1e-12
+        end
+        if k in (2, 5)
+            change = result.boundary_transition
+            @test change.step == k && change.count == (k == 2 ? 1 : 2)
+            @test (change.before_corners, change.after_corners) == (active(k - 1), active(k))
+            @test change.field_after == result.field_energy && iszero(change.neumann_work)
+            @test change.electrode_work + change.residual_work ==
+                  change.field_after - change.field_before
+            @test !iszero(change.electrode_work)
+        end
+        k == 4 && (middle = HybridPlasmaPIC._checkpoint_state(st, species))
+        if k in (1, 4)
+            # Restart before and between changes. These models run beside the first one.
+            mktempdir() do dir
+                raw, archive = joinpath(dir, "program.chk"), joinpath(dir, "program.run")
+                save_checkpoint(raw, st, species)
+                archive_run(archive, st, species; rng_seed = 0)
+                for (load!, path) in ((load_checkpoint!, raw), (load_archive!, archive))
+                    pair = build(; electrode_program = program)
+                    load!(pair..., path)
+                    push!(resumed, pair)
+                end
+            end
+        end
+        expected = _ace_test_snapshot(st, species)
+        @test all(pair -> isequal(_ace_test_snapshot(pair...), expected), resumed)
+    end
+    @test length(resumed) == 4
+    @test middle.schema_version === 22
+
+    # A program fixes the voltages, and a restart needs the same program.
+    saved = _ace_test_snapshot(st, species)
+    @test_throws ArgumentError set_electrode_corners!(st, species, first_corners)
+    @test_throws ArgumentError set_dielectric_permittivity!(st, species, 2)
+    @test isequal(_ace_test_snapshot(st, species), saved)
+    for other in (nothing, merge(program, (steps = (0, 2, 3, 6),)))
+        model, set = build(; electrode_program = other)
+        untouched = _ace_test_snapshot(model, set)
+        @test_throws ArgumentError HybridPlasmaPIC._restore_checkpoint_state!(model, set, middle)
+        @test isequal(_ace_test_snapshot(model, set), untouched)
+    end
+    for bad in (
+        (steps = (1,), corners = (grounded,)),
+        (steps = (0, 2), corners = (grounded,)),
+        (steps = (0, 2, 2), corners = (grounded, first_corners, second_corners)),
+        (steps = (0.0,), corners = (grounded,)),
+        (steps = (0,), corners = (nothing,)),
+        (steps = (0,), corners = ((0.0, 1.0),)),
+        (steps = (0,), corners = ((0.0, NaN, 0.0, NaN),)),
+    )
+        @test_throws ArgumentError build(; electrode_program = bad)
+    end
+    fixed = (electrode_program = program, electrode_corners = first_corners)
+    @test_throws ArgumentError build(; fixed...)
+    @test_throws ArgumentError build(; electrode_program = program, permittivity = 2)
+end
+
+@testset "Prescribed outward flux drives its analytic field" begin
+    mesh = CartesianAMRHierarchy((4, 4), (4.0, 4.0), ((0, (2, 2)),); neumann = true)
+    clouds = ntuple(_ -> YeeTriangularCloud(0.25), 2)
+    tight = (; clouds, rtol = 256eps())
+    points = ((0.5, 0.25), (1.25, 1.75), (3.5, 2.25))
+    fields(model) = [Float64.(composite_electric_field(model, p)) for p in points]
+    close(a, b) = all(i -> maximum(abs, a[i] .- b[i]) <= 1e-12, eachindex(a, b))
+    # Flux, field and field energy of phi = -x*y/4, -x/2 and -y/4.
+    cases = (
+        (((0, -1), (0, 1)), ((0, -1), (0, 1))) => (((x, y),) -> (y / 4, x / 4, 0.0), 16 / 3),
+        ((-1 // 2, 1 // 2), (0, 0)) => (_ -> (0.5, 0.0, 0.0), 2.0),
+        ((0, 0), (-0.25, 0.25)) => (_ -> (0.0, 0.25, 0.0), 0.5),
+    )
+    # A weightless tracer adds no charge and follows the prescribed field.
+    function tracer(flux)
+        ps = ParticleSet{2,Float64}(1; q = 1.0, m = 2.0)
+        foreach(fill!, ps.x, (1.5, 2.0))
+        foreach(fill!, ps.v, (0.25, -0.125, 0.0))
+        fill!(ps.weight, 0.0)
+        made = AdaptiveCompositeElectrostaticPIC(mesh, [ps]; tight..., neumann_flux = flux)
+        return init!(made, [ps]), [ps]
+    end
+    st, species = tracer(first(cases[1]))
+    x, v, h = [1.5, 2.0], [0.25, -0.125], 1 / 8
+    previous, work = nothing, 0.0
+    for (j, (flux, (field, energy))) in enumerate(cases)
+        j == 1 || set_neumann_flux!(st, species, flux)
+        result = composite_electrostatic_diagnostics(st, species)
+        @test result.field_energy ≈ energy rtol = 1e-12
+        @test close(fields(st), map(field, points))
+        traces = result.neumann
+        @test traces.total_prescribed_flux == result.inventory.prescribed_neumann_flux == 0
+        @test maximum(abs, traces.represented_face_flux - traces.prescribed_face_flux) <= 1e-12
+        if j > 1
+            change = result.neumann_transition
+            work += energy - previous
+            @test change.count == j - 1 && change.step == st.step
+            @test change.neumann_work ≈ energy - previous rtol = 1e-11
+            @test change.cumulative.neumann_work ≈ work rtol = 1e-11
+            @test iszero(change.electrode_work)
+        end
+        previous = energy
+        for _ = 1:2
+            v .+= h / 4 .* field(x)[1:2]
+            x .+= h .* v
+            v .+= h / 4 .* field(x)[1:2]
+            step!(st, species, h)
+            @test maximum(abs, only.(only(species).x) .- x) <= 1e-12
+            @test maximum(abs, only.(only(species).v[1:2]) .- v) <= 1e-12
+        end
+        @test iszero(composite_electrostatic_diagnostics(st, species).accounting_defect)
+
+        # A fresh model with the active profile continues the run.
+        copied, twins = tracer(flux)
+        wrong, strays = tracer(first(cases[mod1(j + 1, 3)]))
+        untouched = _ace_test_snapshot(wrong, strays)
+        mktempdir() do dir
+            path = joinpath(dir, "flux.run")
+            archive_run(path, st, species; rng_seed = 0)
+            load_archive!(copied, twins, path)
+            @test_throws ArgumentError load_archive!(wrong, strays, path)
+        end
+        @test isequal(_ace_test_snapshot(copied, twins), _ace_test_snapshot(st, species))
+        @test isequal(_ace_test_snapshot(wrong, strays), untouched)
+        @test _ace_test_snapshot(st, species).schema_version === (j == 1 ? 7 : 11)
+    end
+    uniform, sets = tracer(first(cases[2]))
+    @test _ace_test_snapshot(uniform, sets).schema_version === 6
+
+    # An ungrounded box keeps its total flux, and the same profile is no change.
+    saved = _ace_test_snapshot(st, species)
+    set_neumann_flux!(st, species, first(cases[3]))
+    @test_throws ArgumentError set_neumann_flux!(st, species, ((0, 0), (0, 1)))
+    @test_throws ArgumentError set_neumann_flux!(st, species, ((0, 0), ((0, 1, 2), 0)))
+    @test isequal(_ace_test_snapshot(st, species), saved)
+    @test_throws ArgumentError tracer(((0, 1), (0, 0)))
+
+    # The field of a neutral pair adds to the prescribed field.
+    function pair(flux)
+        list = map([(1.0, (1.25, 1.5)), (-1.0, (2.75, 2.5))]) do (q, position)
+            ps = ParticleSet{2,Float64}(1; q, m = 1.0)
+            foreach(fill!, ps.x, position)
+            foreach(a -> fill!(a, 0.0), ps.v)
+            return ps
+        end
+        made = AdaptiveCompositeElectrostaticPIC(mesh, list; tight..., neumann_flux = flux)
+        return init!(made, list)
+    end
+    swirl, (gradient, _) = cases[1]
+    expected = map((e, p) -> e .+ gradient(p), fields(pair(nothing)), points)
+    @test close(fields(pair(swirl)), expected)
+
+    # Net outflow is balanced by the background that :neutralize adds.
+    empty = ParticleSet{2,Float64}[]
+    vacant(box, neumann_flux; options...) =
+        AdaptiveCompositeElectrostaticPIC(box, empty; tight..., neumann_flux, options...)
+    outflow = ((0, 1), (0, 0))
+    @test_throws ArgumentError vacant(mesh, outflow)
+    balanced = vacant(mesh, outflow; periodic_neutrality = :neutralize)
+    result = composite_electrostatic_diagnostics(init!(balanced, empty), empty)
+    @test result.background_density == 1 // 4
+    @test result.inventory.prescribed_neumann_flux == 4
+
+    # Flux belongs to Neumann axes and matches across a periodic seam.
+    strip = CartesianAMRHierarchy(
+        (4, 4),
+        (4.0, 4.0);
+        periodic = (true, false),
+        neumann = (false, true),
+    )
+    for bad in (((1, -1), (0, 0)), ((0, 0), ((0, -1), (0, 1))), ((0, 0), (NaN, 0)))
+        @test_throws ArgumentError vacant(strip, bad)
+    end
+
+    # phi = -x*y*z in three dimensions.
+    cube = CartesianAMRHierarchy((2, 2, 2), (2.0, 2.0, 2.0), ((0, (1, 1, 1)),); neumann = true)
+    solid = ParticleSet{3,Float64}[]
+    model = AdaptiveCompositeElectrostaticPIC(
+        cube,
+        solid;
+        clouds = ntuple(_ -> YeeTriangularCloud(0.25), 3),
+        rtol = 256eps(),
+        neumann_flux = ntuple(_ -> ((0, 0, 0, -4), (0, 0, 0, 4)), 3),
+    )
+    init!(model, solid)
+    @test composite_electrostatic_diagnostics(model, solid).field_energy ≈ 64 / 3 rtol = 1e-12
+    for (a, b, c) in ((0.25, 0.75, 0.5), (1.5, 0.5, 1.75))
+        E = Float64.(composite_electric_field(model, (a, b, c)))
+        @test maximum(abs, E .- (b * c, a * c, a * b)) <= 1e-12
+    end
+end
