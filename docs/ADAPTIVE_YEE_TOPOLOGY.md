@@ -63,5 +63,6 @@ This complex underlies the
 [adaptive vacuum Maxwell solver](ADAPTIVE_MAXWELL_VACUUM.md), the
 [charge-conserving sourced solver](ADAPTIVE_MAXWELL_SOURCED.md),
 [adaptive Yee EMPIC](ADAPTIVE_YEE_EMPIC.md) and the
-[adaptive Yee hybrid PIC](ADAPTIVE_YEE_HYBRID_PIC.md). No file in `test/`
-exercises the topology or restriction directly.
+[adaptive Yee hybrid PIC](ADAPTIVE_YEE_HYBRID_PIC.md).
+`test/test_adaptive_maxwell.jl` checks the exact Stokes and Gauss identities
+on a refined complex.

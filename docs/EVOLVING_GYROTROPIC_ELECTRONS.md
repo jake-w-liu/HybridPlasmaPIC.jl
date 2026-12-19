@@ -109,4 +109,5 @@ meaning.
 - Not modelled: nongyrotropic tensors, electron inertia, heat flux,
   collisional isotropization, weak-field (`|B| < minimum_B`) regions, GPU
   execution.
-- No file in `test/` exercises `EvolvingCGLElectrons` yet.
+- `test/test_evolving_gyrotropic.jl` checks both double adiabatic invariants
+  under compression in the explicit and implicit steppers.

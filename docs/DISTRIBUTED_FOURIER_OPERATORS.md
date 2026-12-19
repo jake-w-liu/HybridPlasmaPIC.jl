@@ -83,9 +83,10 @@ communicator. Move the accepted state with `repartition_espic!`,
 `repartition_empic!` or `repartition_hybrid!`. The planner measures marker
 load. Field compute and communication costs still need separate measurement.
 
-Runtime qualification should place most markers in one transverse slice,
-compare both process-grid orientations to independently binned counts, and
-check tie handling and collective rejection of a misplaced marker.
+`test/test_distributed_live_repartition.jl` places most markers in one
+transverse slice and compares every process grid with independently binned
+counts. It also checks ties and collective rejection of a misplaced marker.
+[All checks passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50450720383) at 2, 4 and 8 ranks.
 
 ## Operators
 

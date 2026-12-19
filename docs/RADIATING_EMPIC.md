@@ -245,6 +245,6 @@ from the endpoint.
 See [the stepper](../src/integrators/radiating_empic.jl),
 [the receiver](../src/integrators/empic_radiation_receiver.jl) and
 [`src/io/radiating_empic_checkpoint.jl`](../src/io/radiating_empic_checkpoint.jl).
-No test file exercises `RadiatingEMPICStepper` yet; status is tracked in the
-[support matrix](OPENCODE_SUPPORT_MATRIX.md). The frozen-rate factor's error
+`test/test_empic_variants.jl` checks the drag law, the receiver's storage,
+cooling and saturation, and replay. The frozen-rate factor's error
 bound is in [RADIATION_FORCE_SPAN_PLAN.md](RADIATION_FORCE_SPAN_PLAN.md).

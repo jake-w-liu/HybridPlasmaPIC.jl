@@ -118,8 +118,11 @@ regions use [charge-conserving adaptive Maxwell](ADAPTIVE_MAXWELL_SOURCED.md)
 or [adaptive EMPIC](ADAPTIVE_YEE_EMPIC.md). The level-dependent Maxwell
 solver also supports [regridding](#regridding-level-dependent-maxwell).
 Dispersive media and distributed
-or GPU execution are not implemented. There are no dedicated tests for this
-model in `test/`.
+or GPU execution are not implemented.
+
+`test/test_adaptive_maxwell.jl` checks cavity dispersion on uniform and
+refined meshes, the weak wave equation across an interface, leaf selection
+and multirate steps. It [passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50452710133) at `40b4f41a`.
 
 ## Level-dependent time stepping
 

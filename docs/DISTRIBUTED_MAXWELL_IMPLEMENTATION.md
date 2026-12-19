@@ -87,8 +87,8 @@ the collective operation.
 The transfer preserves stored field values, including signed zero. Future
 steps depend on the FFT layout's roundoff. Use the
 [changed-layout checkpoint](#checkpoint-and-restart) to restart with a
-different rank count. Real-rank qualification of the live transfer remains
-pending.
+different rank count. [The live transfer passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50450720383)
+between process grids at 2, 4 and 8 ranks.
 
 ## Synchronized spectral map
 

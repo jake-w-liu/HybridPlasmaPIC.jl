@@ -57,6 +57,7 @@ on:
           - checkpoint-migrations
           - mpi-reference
           - pencil-models
+          - pencil-models-extended
           - model-coverage
           - open-hall-hybrid
           - format-candidate
@@ -122,7 +123,7 @@ jobs:
 
   pencil-models:
     name: Physical-pencil models (${{ matrix.ranks }}-rank)
-    if: ${{ inputs.suite == 'pencil-models' }}
+    if: ${{ inputs.suite == 'pencil-models' || inputs.suite == 'pencil-models-extended' }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
@@ -131,6 +132,7 @@ jobs:
         ranks: [2, 4, 8]
     env:
       MPI_RANKS: ${{ matrix.ranks }}
+      MODELS: ${{ inputs.suite == 'pencil-models' && 'models' || 'models-extended' }}
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
@@ -144,14 +146,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for mode in prepare models; do
+          for mode in prepare "$MODELS"; do
             julia --project=. tools/ci_distributed_fft.jl "$mode" \
               "$RUNNER_TEMP/distributed-models-env" "$MPI_RANKS"
           done
 
   essentials:
     name: ${{ inputs.suite }} / Julia ${{ matrix.julia-version }} / ${{ matrix.part }}
-    if: ${{ inputs.suite != 'format-candidate' && inputs.suite != 'pencil-models' }}
+    if: ${{ inputs.suite != 'format-candidate' && !startsWith(inputs.suite, 'pencil-models') }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ (inputs.suite == 'energy-resources' || inputs.suite == 'yee-layers') && 120 || (inputs.suite == 'collision-resources' || inputs.suite == 'collision-peaks' || inputs.suite == 'coupled-range' || inputs.suite == 'electron-transport' || inputs.suite == 'adaptive-yee-open' || inputs.suite == 'model-coverage' || inputs.suite == 'material-maxwell') && 60 || 30 }}
     strategy:

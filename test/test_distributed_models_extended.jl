@@ -7,6 +7,7 @@ include("distributed_model_helpers.jl")
 ensure_mpi_initialized!()
 
 include("test_distributed_staggered.jl")
+include("test_distributed_particle_slabs.jl")
 include("test_distributed_empic_fixed_populations.jl")
 include("test_distributed_collisional_hybrid.jl")
 include("test_distributed_collisional_rank_streams.jl")

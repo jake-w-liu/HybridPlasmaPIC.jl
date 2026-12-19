@@ -158,7 +158,5 @@ resistive operator.
 ## Scope
 
 Fixed topology, periodic or homogeneous PEC walls, `μ = 1`, prescribed
-density and ion motion. `test/test_adaptive_yee_heat_subcycling.jl`
-constructs the operator only to build a hybrid configuration; no test
-checks these field equations or the midpoint step (F22 in
-[the support matrix](OPENCODE_SUPPORT_MATRIX.md)).
+density and ion motion. `test/test_adaptive_maxwell.jl` checks the motional
+field of uniform flow and the Joule loss of a resistive midpoint step.

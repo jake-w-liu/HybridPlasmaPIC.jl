@@ -241,5 +241,6 @@ chain but keeps cumulative mesh work.
 ## Scope
 
 All field time steps are global. Call `adapt!` at a completed boundary
-when the leaf energy indicator calls for refinement. CPU Float32/Float64 only. There are no dedicated
-tests for this model or `adaptive_yee_ion_orbit` in `test/`.
+when the leaf energy indicator calls for refinement. CPU Float32/Float64 only.
+`test/test_adaptive_maxwell.jl` checks charge and work for a current across a
+refinement interface, a uniform conductor and the ion orbit in uniform fields.
