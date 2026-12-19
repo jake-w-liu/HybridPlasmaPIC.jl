@@ -522,8 +522,7 @@ end
 # Intersect every ghost cell with every leaf instead of using the tree query.
 @testset "Ghost shells against a direct leaf intersection" begin
     mesh = CartesianAMRHierarchy((4, 4), (4.0, 4.0), ((0, (1, 2)),); periodic = (true, false))
-    for (patch, layers, block, spacing) in
-        ((1, 1, (1:4, 1:4), 1 // 1), (2, 2, (1:2, 3:4), 1 // 2))
+    for (patch, layers, block, spacing) in ((1, 1, (1:4, 1:4), 1 // 1), (2, 2, (1:2, 3:4), 1 // 2))
         shell = cartesian_amr_patch_ghosts(mesh, patch; layers)
         ranges = map(r -> (first(r)-layers):(last(r)+layers), block)
         inside(i, j) = i in block[1] && j in block[2]
@@ -550,4 +549,69 @@ end
     @test map(last, wrapped.sources) == fill(1 // 4, 4)
     @test isempty(cartesian_amr_patch_ghosts(mesh, 1; layers = 0))
     @test_throws ArgumentError cartesian_amr_patch_ghosts(mesh, 3)
+end
+
+@testset "Corner voltages add their own field and do the marker's work" begin
+    mesh = CartesianAMRHierarchy((3, 3), (6.0, 6.0), ((0, (2, 2)),))
+    clouds = ntuple(_ -> YeeTriangularCloud(0.5), 2)
+    function build(; options...)
+        ps = ParticleSet{2,Float64}(1; q = 1.0, m = 2.0)
+        foreach(fill!, ps.x, (2.75, 3.25))
+        foreach(fill!, ps.v, (0.5, -0.25, 0.0))
+        fill!(ps.weight, 1.25)
+        st = AdaptiveCompositeElectrostaticPIC(mesh, [ps]; clouds, rtol = 16eps(), options...)
+        return init!(st, [ps]), [ps]
+    end
+    # The bilinear voltage of four corners and its gradient.
+    function voltage((v00, v10, v01, v11), (x, y))
+        a, b = (x, y) ./ 6
+        return v00 * (1 - a) * (1 - b) + v10 * a * (1 - b) + v01 * (1 - a) * b + v11 * a * b
+    end
+    slope((v00, v10, v01, v11), (x, y)) =
+        ((v10 - v00) * (6 - y) + (v11 - v01) * y, (v01 - v00) * (6 - x) + (v11 - v10) * x) ./ 36
+    points = ((1.0, 0.5), (2.75, 3.25), (5.5, 4.0))
+    fields(st) = [Float64.(composite_electric_field(st, p)) for p in points]
+    shifts(corners) = [.-slope(corners, p) for p in points]
+    close(a, b) = all(i -> maximum(abs, a[i] .- b[i]) <= 4096eps(), eachindex(a))
+    observe(st, species) = composite_electrostatic_diagnostics(st, species)
+    first_corners, second_corners = (0.0, 0.5, 0.25, 1.0), (0.5, 0.0, 1.0, 0.25)
+
+    # Change one fixed profile to another.
+    st, species = build(; electrode_corners = first_corners)
+    before = observe(st, species)
+    grounded = fields(first(build()))
+    @test close(fields(st), map((e, s) -> e .+ s, grounded, shifts(first_corners)))
+    set_electrode_corners!(st, species, second_corners)
+    @test close(fields(st), map((e, s) -> e .+ s, grounded, shifts(second_corners)))
+    after, change = observe(st, species), observe(st, species).electrode_transition
+    @test (change.field_before, change.field_after) == (before.field_energy, after.field_energy)
+    @test change.electrode_work + change.residual_work == after.field_energy - before.field_energy
+    @test change.before_corners == first_corners && change.after_corners == second_corners
+    saved = _ace_test_snapshot(st, species)
+    set_electrode_corners!(st, species, second_corners)
+    @test_throws ArgumentError set_electrode_corners!(st, species, (0.0, 1.0))
+    @test isequal(_ace_test_snapshot(st, species), saved)
+
+    # Activate a profile, take one step, remove it and restart.
+    st, species = build()
+    set_electrode_corners!(st, species, second_corners)
+    @test close(fields(st), map((e, s) -> e .+ s, grounded, shifts(second_corners)))
+    place() = ntuple(d -> Rational{BigInt}(only(species[1].x[d])), 2)
+    exact_corners, start = map(Rational{BigInt}, second_corners), place()
+    step!(st, species, 1 / 32)
+    work = -5 // 4 * (voltage(exact_corners, place()) - voltage(exact_corners, start))
+    result = observe(st, species)
+    @test !iszero(work) && result.electrode.last_work == work
+    @test iszero(result.accounting_defect)
+    biased = fields(st)
+    set_electrode_corners!(st, species, nothing)
+    @test close(biased, map((e, s) -> e .+ s, fields(st), shifts(second_corners)))
+    @test observe(st, species).electrode.cumulative_work == work
+    restarted, others = build()
+    mktempdir() do dir
+        path = joinpath(dir, "corners.run")
+        archive_run(path, st, species; rng_seed = 0)
+        load_archive!(restarted, others, path)
+    end
+    @test isequal(_ace_test_snapshot(restarted, others), _ace_test_snapshot(st, species))
 end

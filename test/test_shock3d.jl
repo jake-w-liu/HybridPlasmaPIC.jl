@@ -45,6 +45,18 @@ using HybridPlasmaPIC: _curl3d!, _fourier_d!, _sbp_dx3d!, _b_rhs3d!
     @test sh.u[1][2, 1, 1] ≈ 1.0
 end
 
+@testset "The shock surface follows a rippled front" begin
+    sh = PerpShock3D(8, 4, 4, 7.0, 4.0, 4.0)
+    # Each column drops from 3*B0 to B0 after its front cell. The fronts are 3, 4 and 5.
+    front(j, k) = isodd(j) ? 4 : (isodd(k) ? 3 : 5)
+    sh.B[3] .= [sh.B0 * (i <= front(j, k) ? 3 : 1) for i = 1:8, j = 1:4, k = 1:4]
+    surface, mean, deviation = shock_surface3d(sh)
+    @test surface == [sh.x[front(j, k)+1] for j = 1:4, k = 1:4]
+    # Half of the columns lie one spacing away from the mean, evenly on both sides.
+    spacing = sh.x[2] - sh.x[1]
+    @test mean ≈ sh.x[5] && deviation ≈ spacing / sqrt(2)
+end
+
 @testset "Shock3D operators & div-B" begin
     nx, ny, nz = 24, 16, 12
     Lx, Ly, Lz = 3.0, 2.0, 2.5

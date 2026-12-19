@@ -92,13 +92,8 @@ end
     first_id(a, b) = H._ionizing_es_first_id(UInt64.(a), UInt64.(b))
     @test first_id([], []) == 1
     @test first_id([1, 2], [3, 4]) == first_id([1, 4], [2, 3]) == first_id([4, 1], [3, 2]) == 5
-    rejected = (
-        ([1, 2], [2, 3]),
-        ([1, 1], [2]),
-        ([2, 1], [3, 1]),
-        ([0, 1], [2]),
-        ([1], [typemax(UInt64)]),
-    )
+    rejected =
+        (([1, 2], [2, 3]), ([1, 1], [2]), ([2, 1], [3, 1]), ([0, 1], [2]), ([1], [typemax(UInt64)]))
     for (a, b) in rejected
         @test_throws ArgumentError first_id(a, b)
     end

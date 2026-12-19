@@ -73,8 +73,7 @@ snapshot(st, species) = deepcopy((
     x = [Q.(ps.x[1]) for ps in species],
     v = [map(a -> Q.(a), ps.v) for ps in species],
 ))
-state(st, species) =
-    (st.fields.E, st.fields.B, st.J, st.time[], [(ps.x, ps.v) for ps in species])
+state(st, species) = (st.fields.E, st.fields.B, st.J, st.time[], [(ps.x, ps.v) for ps in species])
 
 gamma(u) = Q(sqrt(1 + BigFloat(sum(abs2, u)) / C^2))
 function energy(s, species, relativistic)

@@ -68,10 +68,8 @@ nearest(got, want) = all(abs.(BigFloat.(got) .- want) .<= big.(eps.(got)) ./ 2 .
     @test toroidal_annulus_contact(mesh, point, (1, 0, 0), 0) === nothing
     # A toroidal flight leaves where R^2 = (19/8)^2 + t^2 = (5/2)^2. A vertical
     # one touches the inner circle first, which is not a crossing.
-    for (start, velocity, offset, square) in (
-        (point, (0, 1, 0), 0 // 1, 39 // 64),
-        ((9 / 4, 0, -1 / 8), (0, 0, 1), 1 // 8, 3 // 16),
-    )
+    for (start, velocity, offset, square) in
+        ((point, (0, 1, 0), 0 // 1, 39 // 64), ((9 / 4, 0, -1 / 8), (0, 0, 1), 1 // 8, 3 // 16))
         hit = toroidal_annulus_contact(mesh, start, velocity, 2)
         lo, hi = hit.exact_time
         @test hit.wall === :outer
@@ -177,7 +175,7 @@ end
         @test abs(rounding) <= eps(T) * speed * (speed + sqrt(BigFloat(sum(abs2, u))))
         return relative
     end
-    for shape in (SHIFTED, TRIANGULAR), face in 1:2
+    for shape in (SHIFTED, TRIANGULAR), face = 1:2
         mesh = annulus(T, shape)
         p, v = aimed_flight(mesh, face)
         for marker = 1:32
