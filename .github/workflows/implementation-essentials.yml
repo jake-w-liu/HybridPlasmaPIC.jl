@@ -60,6 +60,7 @@ on:
           - mpi-reference
           - pencil-models
           - pencil-models-extended
+          - pencil-models-mixed-hall
           - model-coverage
           - open-hall-hybrid
           - shock-cn
@@ -162,7 +163,7 @@ jobs:
 
   pencil-models:
     name: Physical-pencil ${{ matrix.mode }} (${{ matrix.ranks }}-rank)
-    if: ${{ inputs.suite == 'pencil-models' || inputs.suite == 'pencil-models-extended' }}
+    if: ${{ startsWith(inputs.suite, 'pencil-models') }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
@@ -171,10 +172,12 @@ jobs:
         ranks: [2, 4, 8]
         mode: >-
           ${{ fromJSON(inputs.suite == 'pencil-models' && '["models"]' ||
-          '["models-extended-collisional","models-extended-other"]') }}
+          inputs.suite == 'pencil-models-mixed-hall' && '["models-extended-mixed-hall"]' ||
+          '["models-extended-collisional","models-extended-mixed-hall","models-extended-other"]') }}
     env:
       MPI_RANKS: ${{ matrix.ranks }}
       MODELS: ${{ matrix.mode }}
+      MPI_RANK_TIMEOUT: ${{ matrix.mode == 'models-extended-mixed-hall' && 2700 || 6300 }}
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3

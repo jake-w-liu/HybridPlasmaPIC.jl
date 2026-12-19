@@ -6,6 +6,7 @@ mode, environment, rank_text = ARGS
 const EXTENDED_GROUPS = Dict(
     "models-extended" => String[],
     "models-extended-collisional" => ["collisional"],
+    "models-extended-mixed-hall" => ["mixed-hall"],
     "models-extended-other" => ["other"],
 )
 mode in ("prepare", "core", "metadata", "models", keys(EXTENDED_GROUPS)...) ||
@@ -38,7 +39,10 @@ else
     end
     script = joinpath(repository, "test", filename)
     group = get(EXTENDED_GROUPS, mode, String[])
-    command = `$launcher -n $ranks $(Base.julia_cmd()) --project=$environment $script $group`
+    # SIGQUIT makes Julia print the stack of a rank that exceeds the limit in seconds.
+    limit = get(ENV, "MPI_RANK_TIMEOUT", "")
+    guard = isempty(limit) ? String[] : ["timeout", "--signal=QUIT", "--kill-after=60", limit]
+    command = `$launcher -n $ranks $guard $(Base.julia_cmd()) --project=$environment $script $group`
     println("Distributed FFT MPI command: ", command.exec)
     run(command)
 end
