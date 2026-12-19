@@ -559,8 +559,8 @@ end
         foreach(fill!, ps.x, (2.75, 3.25))
         foreach(fill!, ps.v, (0.5, -0.25, 0.0))
         fill!(ps.weight, 1.25)
-        st = AdaptiveCompositeElectrostaticPIC(mesh, [ps]; clouds, rtol = 16eps(), options...)
-        return init!(st, [ps]), [ps]
+        model = AdaptiveCompositeElectrostaticPIC(mesh, [ps]; clouds, rtol = 16eps(), options...)
+        return init!(model, [ps]), [ps]
     end
     # The bilinear voltage of four corners and its gradient.
     function voltage((v00, v10, v01, v11), (x, y))
@@ -568,7 +568,8 @@ end
         return v00 * (1 - a) * (1 - b) + v10 * a * (1 - b) + v01 * (1 - a) * b + v11 * a * b
     end
     slope((v00, v10, v01, v11), (x, y)) =
-        ((v10 - v00) * (6 - y) + (v11 - v01) * y, (v01 - v00) * (6 - x) + (v11 - v10) * x) ./ 36
+        ((v10 - v00) * (6 - y) + (v11 - v01) * y, (v01 - v00) * (6 - x) + (v11 - v10) * x, 0.0) ./
+        36
     points = ((1.0, 0.5), (2.75, 3.25), (5.5, 4.0))
     fields(st) = [Float64.(composite_electric_field(st, p)) for p in points]
     shifts(corners) = [.-slope(corners, p) for p in points]
