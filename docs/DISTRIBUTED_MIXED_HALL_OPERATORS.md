@@ -120,6 +120,22 @@ fresh checks of divergence and both face currents on the stored result. Field re
 reports include the change in magnetic power. A failed check leaves the
 output untouched.
 
+[`benchmark/mixed_hall_projection.jl`](../benchmark/mixed_hall_projection.jl) compares the
+direct solver with the iterative one it replaced. On
+[4 ranks at `5b151662`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50477885145/job/155753284445) the median field projection took:
+
+| Cells | Precision | Iterative | Direct |
+|---|---|---|---|
+| 9×8 | Float32 | 11.7 ms | 1.33 ms |
+| 9×8 | Float64 | 35.0 ms | 1.12 ms |
+| 33×16 | Float32 | 43.9 ms | 4.16 ms |
+| 17×8×8 | Float32 | 143 ms | 12.0 ms |
+| 65×16×16 | Float64 | rejected by its gates | 603 ms |
+
+The iterative solver also failed its gates on every other tested combination. The direct
+solver passed all of them. One RK4 advance on 65×16×16 cells took 6.8 s and allocated
+1.28 GB per rank at that commit, before the exact work sums moved to fixed storage.
+
 ## Magnetic RK4 advance with prescribed moments
 
 ```julia
