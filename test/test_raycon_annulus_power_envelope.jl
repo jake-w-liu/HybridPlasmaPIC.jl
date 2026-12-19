@@ -14,11 +14,8 @@ function fixture(
 ) where {T}
     mesh = ToroidalAnnulusGrid((3, 3, 3); R0 = 2, r_inner = 1 / 4, r_outer = 1 / 2, T = T)
     count = (mesh.n[1] - 1) * mesh.n[2] * mesh.n[3]
-    species = [
-        ParticleSet{3,T}(count; q = 1, m = 1),
-        ParticleSet{3,T}(count; q = 2, m = 3),
-        minor(mesh),
-    ]
+    species =
+        [ParticleSet{3,T}(count; q = 1, m = 1), ParticleSet{3,T}(count; q = 2, m = 3), minor(mesh)]
     for (index, p) in enumerate(species[1:2])
         load_toroidal_annulus_cold!(
             p,
@@ -468,18 +465,27 @@ end
 
 # One deuterium and one electron species with equal densities in the C-Mod field.
 # The wave is resonant with the ions on the magnetic axis.
-# The deuterium can be split into `parts` identical species of equal density.
-function feedback_case(parts = 1; T = Float64, shaping...)
+# The deuterium can be split into `parts` identical species of equal density, and
+# other ions can be given by their masses, charges and shares of the electron density.
+function feedback_case(
+    parts = 1;
+    T = Float64,
+    masses = fill(2.0, parts),
+    charges = fill(1.0, parts),
+    fractions = fill(1 / parts, parts),
+    shaping...,
+)
+    count = length(masses) + 1
     prob = H.Raycon.RayconProblem(;
         eq = H.Raycon.cmod_parameters().eq,
-        amass = [1 / 1836; fill(2.0, parts)],
-        acharge = [-1.0; fill(1.0, parts)],
-        n0 = [1e20; fill(1e20 / parts, parts)],
-        na = fill(0.9, parts + 1),
-        nb = fill(1.0, parts + 1),
-        t0 = fill(3.0, parts + 1),
-        ta = fill(0.9, parts + 1),
-        tb = fill(1.0, parts + 1),
+        amass = [1 / 1836; masses],
+        acharge = [-1.0; charges],
+        n0 = [1e20; 1e20 .* fractions],
+        na = fill(0.9, count),
+        nb = fill(1.0, count),
+        t0 = fill(3.0, count),
+        ta = fill(0.9, count),
+        tb = fill(1.0, count),
         freq = 60e6,
         kphi = -10.0,
     )
@@ -595,6 +601,128 @@ end
     @test maps[1] == half_nodes && ledger.receivers[1] == (half[1], half[2])
     @test isapprox(Float64.(maps[2]), Float64.(maps[1]); rtol = 1e-9)
     @test sum(sum, ledger.receivers) + ledger.other + ledger.unallocated == Q(1 // 4)
+end
+
+@testset "Ions of unequal charge share one launch by their own absorption" begin
+    ions = (masses = [2.0, 4.0], charges = [1.0, 2.0], fractions = [1 / 2, 1 / 4])
+    (; prob, units, mesh, surface, launch, base) = feedback_case(; ions...)
+    # Deuterium is the second population and helium-4 the first.
+    pairs = (2 => 2, 3 => 1)
+    feedback = (; surface..., ion_populations = pairs)
+    source(deposition_scale) = raycon_annulus_ion_heating(
+        mesh,
+        units,
+        prob,
+        pairs;
+        ion_power = 1 / 4,
+        deposition_scale,
+        feedback,
+        launch...,
+    )
+    heat = source(1 / 2)
+    # Relative to the prescribed profiles the sampled surface has temperatures
+    # 5/4, 3/2 and 3/4 (electrons, D, He) and ion densities 5/4 and 1/2.
+    unit = Q(base.T[1]) / heat.ray.temperature
+    electron_pressure = 7 // 8 * 5 // 4 * unit
+    row = [electron_pressure, 5 // 8, 5 // 8 * 3 // 2 * unit, 1 // 8, 1 // 8 * 3 // 4 * unit]
+    moments = reshape(Q.(row), 5, 1)
+
+    # Electron density and its logarithmic derivatives on both sides of the surface.
+    # The values are mpmath derivatives of the charge-weighted sum of the ion profiles.
+    problem, _ = H._tah_multi_ion_rf_trace(heat, moments)
+    for (s, density, slope, curvature) in (
+        (0.2, 0.92185285060604349, -1.3170715602172593, -6.3713279101270622),
+        (0.55, 0.66412309766062297, -0.53628727818191244, 3.459532772050051),
+    )
+        profiles = H.Raycon.plasma_profiles(problem, s)
+        @test isapprox(profiles.n[1], 1e20 * density; rtol = 1e-12)
+        @test isapprox(profiles.dLNnds[1], slope; rtol = 1e-12)
+        @test isapprox(profiles.dLNnds2[1], curvature; rtol = 1e-12)
+    end
+
+    # Launch fractions of the Python port with tolerance 1e-9. Its electrons absorb
+    # 0.812 when their density ignores the ions.
+    _, ledger = H._tah_joint_ion_rf_trace(mesh, heat, moments)
+    fraction(power) = Float64(8 * power)
+    @test isapprox(fraction(ledger.other), 0.6730101; atol = 1e-5)
+    @test isapprox(fraction(sum(ledger.receivers[1])), 0.3269607; atol = 1e-5)
+    @test isapprox(fraction(sum(ledger.receivers[2])), 2.927e-5; rtol = 1e-2)
+    @test sum(sum, ledger.receivers) + ledger.other + ledger.unallocated == Q(1 // 4)
+
+    function plasma(options)
+        helium, deuterium = ParticleSet{3,Float64}(144; q = 2, m = 2), ParticleSet{3,Float64}(144)
+        for (p, density, temperature) in ((helium, 1 / 8, 3 / 4), (deuterium, 5 / 8, 3 / 2))
+            load_toroidal_annulus_cold!(
+                p,
+                mesh;
+                number_density = density,
+                particles_per_cell = (2, 2, 2),
+            )
+            speed = sqrt(temperature * Float64(unit) / p.m)
+            foreach(v -> v .= speed .* (-1) .^ (1:144), p.v)
+        end
+        # No helium is left around the first toroidal node.
+        half = mesh.dx[3] / 2
+        helium.weight[.!(half .< helium.x[3] .< mesh.L[3] - half)] .= 0
+        populations = [helium, deuterium]
+        pe = Float64(electron_pressure)
+        st = ToroidalAnnulusHybridPIC(
+            mesh,
+            populations;
+            beta0 = toroidal_annulus_vacuum_flux(mesh; strength = 1.0),
+            pe0 = fill(pe, mesh.n),
+            pressure_reservoir = (pe, pe),
+            options...,
+        )
+        init!(st, populations)
+        return st, populations
+    end
+    report(st, species) = toroidal_annulus_diagnostics(st, species).ion_rf_heating
+    h = 1 / 1024
+    heated, species = plasma((; ion_rf_heating = heat))
+    cold, others = plasma((;))
+    step!(heated, species, h)
+    step!(cold, others, h)
+    result = report(heated, species)
+    @test result.last_debit == Q(h) / 4
+    function nearest(p, slot)
+        return CartesianIndex(ntuple(3) do d
+            distance = abs.(Q(p.x[d][slot]) .- Q.(mesh.op.coordinates[d]))
+            return argmin(d == 1 ? distance : min.(distance, Q(mesh.L[d]) .- distance))
+        end)
+    end
+    # Every site of each receiver turns its own share into heat of its own markers.
+    for receiver in result.receivers
+        opening = others[receiver.population]
+        power = receiver.gain_one_node_power
+        available = [Q(h) * power[I[1], I[2]] for I in CartesianIndices(mesh.n)]
+        pending, velocity = copy(available), map(copy, opening.v)
+        sites = [nearest(opening, slot) for slot = 1:144]
+        for site in unique(sites)
+            slots = findall(slot -> sites[slot] == site && opening.weight[slot] > 0, 1:144)
+            length(slots) >= 2 && available[site] > 0 || continue
+            weights, before = opening.weight[slots], map(v -> v[slots], opening.v)
+            after = map(v -> Float64.(v), warmed(before, weights, opening.m, available[site]))
+            square(v) = sum(Q.(weights) .* sum(map(c -> Q.(c) .^ 2, v)))
+            # A site keeps energy that its rounded velocities cannot show.
+            square(after) > square(before) || continue
+            foreach((v, c) -> v[slots] .= c, velocity, after)
+            pending[site] = 0
+        end
+        @test isequal(species[receiver.population].x, opening.x)
+        @test isequal(species[receiver.population].v, velocity)
+        @test receiver.pending_energy == pending
+        @test receiver.last_work.ideal == sum(available) - sum(pending) > 0
+    end
+    waiting = result.receivers[2].pending_energy
+    @test result.receivers[2].population == 1 && sum(waiting[:, :, 1]) > 0
+
+    # A calibration that spends more than the launch rejects the step and changes nothing.
+    greedy, held = plasma((; ion_rf_heating = source(2.0)))
+    untouched, copies = plasma((; ion_rf_heating = source(2.0)))
+    @test_throws ArgumentError step!(greedy, held, h)
+    @test same_state(greedy, held, untouched, copies)
+    @test isequal(report(greedy, held), report(untouched, copies))
 end
 
 const FEEDBACK_WALLS = (

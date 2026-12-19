@@ -400,8 +400,9 @@ full trace from the exact opening surface moments, verify the calibrated
 partition and replay the selected receiver's endpoint kick before publishing.
 This mode adds 21504 to the single-ion feedback schema. Splitting one
 species into two equal halves reproduced the single-species shares in the
-same run. Qualification remains open for unequal-charge mixtures and for
-profile curvature and damping across blends.
+same run. The tests also trace deuterium with helium-4 and compare the electron
+density, its first two logarithmic derivatives inside both blends and the share of
+each species with independent values. No hosted run has covered this mixture yet.
 
 ### Several receivers from one launch
 
@@ -440,8 +441,9 @@ Raw and archive restore replay one trace and every receiver's last endpoint
 kick before publication. This layout adds 43008 to the single-receiver
 multi-ion feedback schema. The same run depleted one launch shared by two
 equal receivers and restarted it with material walls at both mesh precisions.
-Qualification remains open for distinct warm and cold receivers, sparse carry
-after launch depletion and budget rejection.
+The mixture test rebuilds every site's kick for two receivers of different charge,
+mass and temperature, with one of them missing from part of the annulus, and
+checks that an over-budget trace leaves the plasma and the ledger unchanged.
 
 Source: [`src/raycon/annulus_heating.jl`](../src/raycon/annulus_heating.jl),
 [`src/raycon/annulus_feedback.jl`](../src/raycon/annulus_feedback.jl),

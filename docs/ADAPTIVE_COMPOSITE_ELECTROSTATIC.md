@@ -530,8 +530,8 @@ The first test file also runs voltage programs, with and without a fixed
 Neumann flux, against hand-set voltages, the superposed plate field and the
 exact work on one marker, across a regrid and restarts. It compares prescribed
 flux in 2D and 3D with bilinear and trilinear potentials, including profile
-changes, a moving tracer, a charged pair and restart. No hosted run has
-covered these program and flux tests yet.
+changes, a moving tracer, a charged pair and restart. These program and flux tests
+[passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50470206593) on Julia 1.13.5.
 Continuous electrode and material profiles, particle wall events, EM coupling,
 subcycling and distributed or GPU execution remain outside this solver's scope.
 See [the support matrix](OPENCODE_SUPPORT_MATRIX.md) for status.

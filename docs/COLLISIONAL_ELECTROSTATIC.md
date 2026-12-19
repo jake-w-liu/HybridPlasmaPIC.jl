@@ -161,7 +161,7 @@ electrons over heavy ions follows linear moment equations that include the
 speed dependence of the scattering rate, and the synchronous split approaches
 their continuous solution at second order. These three
 [pass](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50468673545) on Julia 1.13.5. The same wave now also runs under the Lie split, which must
-follow its own moment map and converge at first order. No hosted run has covered
-the Lie case yet.
+follow its own moment map and converge at first order. That case also
+[passes](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50470303250).
 Progress is tracked under P37 in
 [package status](OPENCODE_PACKAGE_STATUS.md).
