@@ -84,6 +84,10 @@ on:
         type: choice
         default: small
         options: [small, ordinary, mixed, large-field, large-particle, signed-field]
+      load_revisions:
+        description: Revisions for package-load, separated by spaces (evenly spaced when empty)
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -105,12 +109,16 @@ jobs:
         with:
           save-always: 'false'
           delete-old-caches: 'false'
-      - name: Compare package loading at evenly spaced revisions
+      - name: Compare package loading between revisions
         shell: bash
+        env:
+          LOAD_REVISIONS: ${{ inputs.load_revisions }}
         run: |
+          set -euo pipefail
+          read -r -a revisions <<< "$LOAD_REVISIONS"
           julia --startup-file=no --project=. -e 'using Pkg; Pkg.instantiate()'
           julia --startup-file=no --threads=1 --project=. benchmark/package_load_memory.jl \
-            "$RUNNER_TEMP/hpic-load" 2>&1 | tee package-load.log
+            "$RUNNER_TEMP/hpic-load" ${revisions[@]+"${revisions[@]}"} 2>&1 | tee package-load.log
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -617,8 +625,8 @@ jobs:
           PRECISION: ${{ matrix.part }}
         run: |
           set -euo pipefail
-          # Both checkouts load their own precompiled package with one manifest.
-          cp Manifest.toml .hpic-before-collisions/Manifest.toml
+          # Both checkouts load their own precompiled package in one environment.
+          julia --startup-file=no benchmark/shared_environment.jl .hpic-before-collisions
           julia --startup-file=no --project="$PWD/.hpic-before-collisions" \
             -e 'using Pkg; Pkg.instantiate(); using HybridPlasmaPIC'
           julia --startup-file=no --threads=1 --project=. benchmark/collision_peak_memory.jl \

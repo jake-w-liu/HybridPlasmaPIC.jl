@@ -1,6 +1,7 @@
 # P02/M013 process memory of complete collision calls on two revisions.
 # Each observation is a fresh single-threaded Julia process on one Linux runner.
-# Both checkouts need the same instantiated Project.toml and Manifest.toml.
+# Both checkouts need the same instantiated Project.toml and Manifest.toml, which
+# shared_environment.jl copies to the baseline.
 #
 #   julia --threads=1 --project=. benchmark/collision_peak_memory.jl Float64 BASELINE
 #

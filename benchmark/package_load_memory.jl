@@ -1,8 +1,12 @@
-# P02/M013 attribution: memory of loading the package at evenly spaced revisions.
+# P02/M013 attribution: memory of loading the package at evenly spaced revisions, or at
+# the revisions named after WORKDIR.
 # This locates an increase that collision_peak_memory.jl finds. It sets no gate.
 # Run on Linux from a clean checkout with full history and an instantiated project:
 #
-#   julia --startup-file=no --threads=1 --project=. benchmark/package_load_memory.jl WORKDIR
+#   julia --startup-file=no --threads=1 --project=. \
+#       benchmark/package_load_memory.jl WORKDIR [REVISION...]
+
+include("shared_environment.jl")
 
 const BASELINE_SHA = "143f28926f9b5af657e14da39eff2a1489f6a4c5"
 const ROOT = realpath(joinpath(@__DIR__, ".."))
@@ -34,13 +38,18 @@ function selected_revisions()
     return [pick == 0 ? BASELINE_SHA : String(changes[pick]) for pick in picks]
 end
 
-# Every revision uses the candidate's manifest, as in the paired comparison.
+function named_revisions(names)
+    picks = [git("rev-parse", "--verify", "--end-of-options", "$name^{commit}") for name in names]
+    2 <= length(picks) <= REVISIONS && allunique(picks) ||
+        error("Expected 2 to $REVISIONS different revisions")
+    return picks
+end
+
+# Every revision uses the candidate's environment, as in the paired comparison.
 function prepare(revision, directory)
     path = joinpath(directory, revision)
     git("worktree", "add", "--detach", path, revision)
-    read(joinpath(path, "Project.toml")) == read(joinpath(ROOT, "Project.toml")) ||
-        error("Project.toml of $revision differs from the candidate")
-    cp(joinpath(ROOT, "Manifest.toml"), joinpath(path, "Manifest.toml"); force = true)
+    share_environment(path)
     code = "using Pkg; Pkg.instantiate(); using HybridPlasmaPIC"
     run(`$(Base.julia_cmd()) --startup-file=no --project=$path -e $code`)
     return path
@@ -56,9 +65,9 @@ end
 
 middle(values) = sort(values)[(end+1)÷2]
 
-function campaign(directory)
+function campaign(directory, names)
     Sys.islinux() || error("Process memory counters require Linux")
-    revisions = selected_revisions()
+    revisions = isempty(names) ? selected_revisions() : named_revisions(names)
     paths = [prepare(revision, directory) for revision in revisions]
     # Discard one process per revision so that file caches are settled.
     foreach(observe, paths)
@@ -83,5 +92,5 @@ function campaign(directory)
     return nothing
 end
 
-length(ARGS) == 1 || error("Usage: package_load_memory.jl WORKDIR")
-campaign(mkpath(abspath(only(ARGS))))
+isempty(ARGS) && error("Usage: package_load_memory.jl WORKDIR [REVISION...]")
+campaign(mkpath(abspath(first(ARGS))), ARGS[2:end])
