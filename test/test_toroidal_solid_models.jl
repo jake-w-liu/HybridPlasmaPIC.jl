@@ -484,4 +484,65 @@ end
     check_rejection(st, 64.0)
     check_restart(st, fresh, 1 / 32)
 end
+
+@testset "Orbit across triangles with jumping poloidal fields" begin
+    # psi = 1 - r^2 and Bphi = 3/R stay fixed because the background charge removes J x B.
+    # The ion crosses several triangles, and the P1 gradient of psi jumps at each edge.
+    # The closing (X, Z, vR, vZ) comes from a Cartesian RK4 orbit with 20000 steps.
+    exact = (-0.17280584, 0.55624141, -0.83892178, -0.47441545)
+    coarse, fine = map(((2, 8), (3, 12))) do counts
+        mesh = disk(counts)
+        st = ToroidalSolidHybridPIC(
+            mesh,
+            markers([(0.5, 0.1)], [(0.0, 0.25, 1.0)]; m = 1 / 2, weight = 1e-18);
+            poloidal_flux = [1 - sum(abs2, x) for x in toroidal_solid_topology(mesh).meridian],
+            toroidal_flux = 3 .* vacuum_flux(mesh),
+            background_charge_density = 2.0^40,
+        )
+        foreach(_ -> step!(st, 1 / 16), 1:16)
+        p = only(toroidal_solid_hybrid_snapshot(st).ions)
+        sine, cosine = sincospi(2 * p.x[3][1])
+        vr = cosine * p.v[1][1] + sine * p.v[2][1]
+        found = (p.x[1][1], p.x[2][1], vr, p.v[3][1])
+        return hypot((found .- exact)[1:2]...), hypot((found .- exact)[3:4]...)
+    end
+    # Port errors: 0.0407 and 0.0926, then 0.0113 and 0.0313.
+    @test all(fine .< (0.012, 0.033)) && all(log.(coarse ./ fine) ./ log(3 / 2) .> 2)
+end
+
+@testset "Coupled compressional wave with Hall drift" begin
+    # A small dipole F = R*Bphi = 3*(1 + a*z*(3 - r^2)/2) crosses a cold uniform plasma. A
+    # Zernike Galerkin solution of the linear continuous equations gives its remaining
+    # amplitude, and the X dipole made by Hall drift alone, at t = 1/2.
+    exact = (0.485, 0.2235)
+    amplitude = 2.0^-20
+    coarse, fine = map(((2, 8), (3, 12)), (2, 4)) do counts, steps
+        mesh = disk(counts)
+        t = toroidal_solid_topology(mesh)
+        chart = map(t.triangles) do nodes
+            # One marker at the volume centroid gives every vertex the same density.
+            radius = [3 + t.meridian[i][1] for i in nodes]
+            share = (sum(radius) .+ radius) ./ (4 * sum(radius))
+            ntuple(d -> Float64(sum(share[k] * t.meridian[nodes[k]][d] for k = 1:3)), 2)
+        end
+        weight = [triangle_volume(t, nodes) for nodes in t.triangles]
+        rest = fill((0.0, 0.0, 0.0), length(chart))
+        center = [map(Float64, centroid(t, nodes)) for nodes in t.triangles]
+        dipole = [z * (3 - x^2 - z^2) / 2 for (x, z) in center]
+        shape = vacuum_flux(mesh)
+        st = ToroidalSolidHybridPIC(
+            mesh,
+            markers(chart, rest; q = 4, weight);
+            toroidal_flux = 3 .* (1 .+ amplitude .* dipole) .* shape,
+        )
+        foreach(_ -> step!(st, 1 / 2 / steps), 1:steps)
+        flux = toroidal_solid_hybrid_snapshot(st).toroidal_flux
+        wave = (flux ./ 3 .- shape) ./ amplitude
+        remaining = sum(wave .* dipole) / sum(dipole .^ 2 .* shape)
+        turned = sum(wave .* first.(center)) / sum(dipole .* last.(center) .* shape)
+        return abs.((remaining, turned) .- exact)
+    end
+    # Port errors: 0.0963 and 0.0392, then 0.0422 and 0.0094.
+    @test all(fine .< (0.044, 0.011)) && all(log.(coarse ./ fine) ./ log(3 / 2) .> 1.9)
+end
 end

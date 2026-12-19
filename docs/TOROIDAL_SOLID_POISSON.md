@@ -720,5 +720,7 @@ latest coupled RK4 advance from the saved opening cochains and
 canonical particle phase, then checks closing particles, charge,
 fields and signed work before publishing. The
 [solid-torus tests](../test/test_toroidal_solid_models.jl) check one ion orbit,
-energy order, canonical momentum, rollback and restart. Coupled Hall wave
-propagation and interface crossings remain due.
+energy order, canonical momentum, rollback and restart. They also compare an
+orbit across triangle edges in a poloidal field with a Cartesian orbit, and
+a cold compressional wave with Hall drift with a continuous linear solution,
+each on two meshes. No hosted run has covered these last two yet.
