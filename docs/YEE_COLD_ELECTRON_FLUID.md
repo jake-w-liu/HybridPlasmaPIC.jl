@@ -418,11 +418,13 @@ oscillation this includes the density at nodes where the velocity changes sign.
 and without saturation. Mobile ions, the tensor heat cap and field-aligned
 tensor heat are outside both.
 
-In [run 50443739132](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50443739132)
-the aligned heat campaign passed, and so did the uniform tensor source with
-fixed and with local rates. The run then stopped in the scalar compression case
-because its control was too weak. Compression with the stronger control, the
-cold oscillation and the waves have not passed a run yet.
+[Run 50445616351](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50445616351)
+passed the whole campaign at `cc50719a`. In the cold oscillation the peak
+density error falls from 0.0048 to 0.00062 between 64 and 512 cells, at first
+order. Compression is first order in density, velocity, pressure and work, and
+its total energy closes to rounding. From 32 to 64 cells the cold waves
+converge at order 2.00. Waves with Rusanov transport converge at order 1.01 to
+1.02, with errors of 1.3% to 2.4% at 64 cells.
 
 ## Tests and status
 

@@ -728,9 +728,11 @@ reservoir source, frozen contact traces, rollback after a rejected stage, and
 raw/archive restart) and checks that a `Float32` step from the vacuum near-equilibrium (a source risk)
 is rejected without changing public state.
 [`test/test_toroidal_annulus_canonical_load.jl`](../test/test_toroidal_annulus_canonical_load.jl)
-covers the canonical loader and the imported seed sampler. The contact queries,
-material wall policies, G-EQDSK reader and rotating loader need dedicated
-qualification. Shifted geometry needs wall, imported-height and restart
+covers the canonical loader and the imported seed sampler.
+[`test/test_toroidal_annulus_walls.jl`](../test/test_toroidal_annulus_walls.jl)
+checks contacts, every wall law and coupled wall work against the section
+equations, and [`test/test_toroidal_annulus_inputs.jl`](../test/test_toroidal_annulus_inputs.jl)
+checks the G-EQDSK reader and the rotating load. Both await a hosted run. Shifted geometry needs wall, imported-height and restart
 checks across both precisions. The finite pressure bath needs coupled
 relaxation, depletion rollback and raw/archive replay checks. Status is tracked in
 [package status](OPENCODE_PACKAGE_STATUS.md).
