@@ -154,5 +154,9 @@ For the accounted synchronous split it checks the exact energy and momentum
 balance over unequal intervals, zero collision work at zero logarithm, time
 reversal without collisions, restart between unequal intervals and rejection
 of an altered opening. These checks [pass](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50464831955) on Julia 1.13.
-Convergence with collisions and long-time relaxation remain untested. Progress is tracked under P37 in
+Further cases compare the deflection of single pairs under both splits with the
+exact mean of the sampled law, and follow two single-speed populations to one
+temperature and a Maxwellian fourth moment. No hosted run has covered these
+two yet. Convergence of collisions coupled to a nonzero field remains untested.
+Progress is tracked under P37 in
 [package status](OPENCODE_PACKAGE_STATUS.md).

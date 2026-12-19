@@ -145,3 +145,92 @@ end
         @test phase(untouched) == before
     end
 end
+
+# One periodic box with an electron and an ion population of equal weights. The electrons
+# and ions have masses 1 and 4 and equal and opposite charges.
+function relaxation_state(cells, charge, velocities, weight; width = 1.0, settings...)
+    g = FourierGrid((cells,), (cells * width,))
+    count = length(first(first(velocities)))
+    species = map(zip((-charge, charge), (1.0, 4.0), velocities)) do (q, m, v)
+        ps = ParticleSet{1,Float64}(count; q, m)
+        ps.x[1] .= width .* (mod.(0:count-1, cells) .+ 1 / 2)
+        foreach(copyto!, ps.v, v)
+        fill!(ps.weight, weight)
+        return ps
+    end
+    st = CollisionalElectrostaticPIC(
+        ElectrostaticPIC(g, species),
+        species;
+        epsilon0 = 1.0,
+        weight_to_number = 1.0,
+        settings...,
+    )
+    init!(st, species)
+    return st, species
+end
+
+@testset "Pair deflection follows the sampled law with the $split split" for split in (
+    :field_then_coulomb,
+    :coulomb_verlet_coulomb,
+)
+    # Each cell holds one pair. Cells of width 2^20 keep it there, and charges of 2^-20
+    # remove the field, so only collisions turn the relative velocity g = v1 - v2.
+    pairs, charge, width, h, mu = 4096, 2.0^-20, 2.0^20, 1 / 4, 4 / 5
+    halves = split === :coulomb_verlet_coulomb ? 2 : 1
+    velocities = map(v -> (zeros(pairs), zeros(pairs), fill(v, pairs)), (0.8, -0.2))
+    for collisions in (2, 8)
+        # tan(theta/2) is normal with this variance. The total variance is 2/5.
+        variance = 2 / 5 / collisions
+        coulomb_log = variance * 8π * mu^2 * width / (charge^4 * h / halves)
+        rng = Xoshiro(collisions)
+        settings = (; width, dt = h, rng, coulomb_log, split)
+        st, species = relaxation_state(pairs, charge, velocities, 1.0; settings...)
+        foreach(_ -> step!(st, species, h), 1:collisions÷halves)
+        g = map(.-, species[1].v, species[2].v)
+        @test maximum(abs, sqrt.(g[1] .^ 2 .+ g[2] .^ 2 .+ g[3] .^ 2) .- 1) <= 64 * eps()
+        # The direction is a random walk on the sphere, so the mean of each Legendre
+        # polynomial is the product of its one-collision means.
+        nodes = (-576:576) ./ 64
+        density = exp.(-nodes .^ 2 ./ 2)
+        for legendre in (identity, c -> (3 * c^2 - 1) / 2)
+            turned = legendre.((1 .- variance .* nodes .^ 2) ./ (1 .+ variance .* nodes .^ 2))
+            expected = (sum(density .* turned) / sum(density))^collisions
+            sample = legendre.(g[3])
+            average = sum(sample) / pairs
+            deviation = sqrt(sum(abs2, sample .- average) / pairs)
+            @test abs(average - expected) <= 5 * deviation / sqrt(pairs)
+        end
+    end
+end
+
+@testset "Long collisions reach one Maxwellian temperature" begin
+    # One cell has no field. Both populations start with a single speed, where the ratio
+    # <v^4>/<v^2>^2 is 1, and with an electron temperature four times the ion temperature.
+    count, h = 6000, 1 / 4
+    start = Xoshiro(5)
+    velocities = map((2.0, 0.5)) do speed
+        v = ntuple(_ -> randn(start, count), 3)
+        norm = sqrt.(v[1] .^ 2 .+ v[2] .^ 2 .+ v[3] .^ 2)
+        map(a -> speed .* a ./ norm, v)
+    end
+    # The variance of a pair is 0.1/(mu^2*g^3) in each half.
+    settings = (; dt = h, rng = Xoshiro(6), coulomb_log = 0.1 * 8π * 2 / h)
+    split = :coulomb_verlet_coulomb
+    st, species = relaxation_state(1, 1.0, velocities, 1 / count; settings..., split)
+    square(ps) = ps.v[1] .^ 2 .+ ps.v[2] .^ 2 .+ ps.v[3] .^ 2
+    temperature(ps) = ps.m * sum(square(ps)) / 3count
+    flatness(ps) = count * sum(abs2, square(ps)) / sum(square(ps))^2
+    total() = sum(temperature, species)
+    drift() = [sum(ps -> ps.m * sum(ps.v[c]) / count, species) for c = 1:3]
+    energy, momentum = total(), drift()
+    @test temperature(species[1]) ≈ 4 * temperature(species[2])
+    foreach(_ -> step!(st, species, h), 1:100)
+    samples = map(1:100) do _
+        step!(st, species, h)
+        [temperature(species[1]) / temperature(species[2]), flatness.(species)...]
+    end
+    # Over 24 seeds of a port with 2000 markers these averages spread by at most 0.0163,
+    # which is 0.0094 with 6000 markers. The limit is five times that.
+    @test maximum(abs, sum(samples) ./ 100 .- [1, 5 / 3, 5 / 3]) <= 0.05
+    @test abs(total() / energy - 1) <= 1e-11 && maximum(abs, drift() .- momentum) <= 1e-11
+end

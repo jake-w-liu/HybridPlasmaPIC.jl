@@ -597,9 +597,9 @@ anisotropic cloud widths and segment-budget rejection in 2D and 3D.
 PEC qualification needs independent cavity modes, nonneutral Gauss
 and plate closure, both-plate and terminal impacts, charged
 relativistic reflection and raw/archive replay after nonzero
-current. Unequal PEC cells passed 132 checks on
-[Julia 1.13.5 at `0e039471`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50449175973),
-before the cavity mode, changed-count and archive checks were added.
+current. Unequal PEC cells passed 138 checks on
+[Julia 1.13.5 at `5c98c4a9`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50464354209),
+and the two cavity modes passed 26.
 Absorbing, passive and thermal implicit contacts, cavity particle
 subcycles, nonuniform periodic and tensor meshes, and mixed-dimensional
 cavities remain open.
