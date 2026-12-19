@@ -184,10 +184,12 @@ provided.
 ## Tests
 
 `test/test_distributed_collisional_rank_streams.jl` (run by
-`test/test_distributed_models_extended.jl` at 2 MPI ranks) saves a
+`test/test_distributed_models_extended.jl` at 2, 4 and 8 MPI ranks) saves a
 stock-RNG collisional ES run on half the ranks and restores it on all of them.
 It checks the redistribution admission rules, the derived per-rank seeds
 against an independent oracle, exact field and particle records, and bitwise
-continuation on an identical layout. Symmetric ES qualification needs
+continuation on an identical layout.
+`test/test_distributed_collisional_live_transfer.jl` moves and restores seeded
+states between process grids and continues them. Symmetric ES qualification needs
 independent velocity-Verlet and paired collision checks, clock and zero-step
 checks, and same-layout and repartitioned seeded continuation.

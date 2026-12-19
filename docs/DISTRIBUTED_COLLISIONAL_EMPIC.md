@@ -157,5 +157,7 @@ File-level behaviour follows the
 
 `test/test_distributed_empic_fixed_populations.jl` checks that the
 constructor rejects a positive scalar Coulomb logarithm with fixed
-charge-only populations. Actual-rank stepping and restart qualification
-for the collisional wrapper remain pending.
+charge-only populations.
+`test/test_distributed_collisional_live_transfer.jl` steps a seeded carried-split
+model, moves and restores it between process grids and continues it. The
+two-sided split, common substeps and stock streams have no MPI test yet.

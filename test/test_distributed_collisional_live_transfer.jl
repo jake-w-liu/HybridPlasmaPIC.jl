@@ -70,11 +70,30 @@ Base.@nospecializeinfer function _clt_seeded(
     @test bits(model, species) == bits(source, source_species) == expected
     @test model.phase === :ready && model.collision_epoch == source.collision_epoch == 1
     @test model.source_count == 1 && model.source_time == model.inner.time[] == 1 / 32
-    # Scattering uses the epoch, step and cell, so a lost key would change velocities.
-    advance!(source, source_species)
-    advance!(model, species)
-    @test model.source_count == source.source_count == 2
-    @test _clt_close(bits(model, species), bits(source, source_species))
+
+    rank = MPI.Comm_rank(comm)
+    directory = MPI.bcast(rank == 0 ? mktempdir() : "", 0, comm)
+    try
+        save_mpi_checkpoint(directory, source)
+        # Scattering uses the epoch, step and cell, so a lost key would change velocities.
+        advance!(source, source_species)
+        advance!(model, species)
+        @test model.source_count == source.source_count == 2
+        continued = bits(model, species)
+        @test _clt_close(continued, bits(source, source_species))
+
+        # The files restore the same state on the new layout, over the later one.
+        @test_throws ArgumentError load_mpi_checkpoint!(model, directory)
+        @test bits(model, species) == continued
+        @test load_mpi_checkpoint!(model, directory; repartition = true) === model
+        @test bits(model, species) == expected
+        @test model.collision_epoch == 1 && model.source_count == 1
+        advance!(model, species)
+        @test _clt_close(bits(model, species), bits(source, source_species))
+    finally
+        MPI.Barrier(comm)
+        rank == 0 && rm(directory; recursive = true)
+    end
     return source, model
 end
 
