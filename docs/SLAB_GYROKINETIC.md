@@ -986,7 +986,9 @@ Tests:
   closed-form times, fourth-order marker energy in full-vector and sheared
   guides, the local tensor operator on five guides, Maxwellian and
   kinetic-electron field symbols with their energies, and raw/archive
-  continuation for schemas 3, 4, 6, 7, 20, 21 and 26. No hosted run has covered
+  continuation for schemas 3, 4, 6, 7, 20, 21 and 26. The sheared guide also has
+  ring gathers across both seams, energy exchange between field and particles
+  against an independent port, and admission checks. No hosted run has passed
   this file yet.
 - `test/test_slab_gyrokinetic_pairs.jl`: constant-guide and default mirror pair
   laws for equal, weighted and interspecies pairs, with momentum and energy per
@@ -1003,16 +1005,15 @@ Tests:
   extended precision, exact number and nonnegative weights, field and particle
   work, first-order coupled splitting, frozen-velocity composition, cold tails
   with large phase volumes, and schema 27 continuation and rejected edits.
-  No hosted run has covered these three files yet.
+  Every check in these three files
+  [passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50464836427) on Julia 1.13.5.
 - `test/test_slab_gyrokinetic_mirror_thermal_pairs.jl`: mirror magnitude and
   torsion, the `B*par` Jacobian law, per-pair invariants, schema 19 continuation
   and admission.
 
-The transversely sheared guide still needs finite-ring gather
-checks near both seams, coupled field/particle work checks and admission checks.
-The coupled ring law still needs
-acceptance rates measured over realistic loadings. Its channel table still needs
-a same-population scope in the same sweep as the cross channels.
+The coupled ring law still needs acceptance rates measured over realistic
+loadings. Its channel table still needs a same-population scope in the same
+sweep as the cross channels.
 Open physics work includes kinetic dispersion and finite-Larmor Alfvén
 references, refinement of evolving transport observables,
 independent-code comparison (e.g. GX), nonlinear polarization, toroidal

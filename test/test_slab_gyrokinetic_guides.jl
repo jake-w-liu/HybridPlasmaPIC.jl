@@ -214,6 +214,94 @@ end
     @test 1e-10 < errors[2] <= errors[1] / 10
 end
 
+# Ring mean of the TSC potential around a gyrocentre, from the documented frame and radius
+# of a unit-charge, unit-mass ion.
+function ring_mean(phi, X, mu, L, count; settings...)
+    u, w = guide(X[1], X[3], L; settings...)
+    b = (u, w, 1) ./ sqrt(1 + u^2 + w^2)
+    e1 = (1, 0, -u) ./ sqrt(1 + u^2)
+    e2 = (b[2] * e1[3], b[3] * e1[1] - b[1] * e1[3], -b[2] * e1[1])
+    radius = sqrt(2 * mu / sqrt(1 + u^2 + w^2))
+    shape(r) = r <= 1 / 2 ? 3 / 4 - r^2 : r <= 3 / 2 ? (3 / 2 - r)^2 / 2 : zero(r)
+    return sum(0:count-1) do k
+        sine, cosine = sincospi(big(2k) / count)
+        point = X .+ radius .* (cosine .* e1 .+ sine .* e2)
+        sum(CartesianIndices(phi)) do I
+            # The spacing is one, so node I sits at I - 1.
+            phi[I] * prod(d -> shape(abs(rem(point[d] - I[d] + 1, big(L[d]), RoundNearest))), 1:3)
+        end
+    end / count
+end
+
+@testset "Sheared rings gather across both seams" begin
+    settings = (; kinetic = true, nring = 5, SHEARED..., LOCAL...)
+    st, _ = loaded(; settings...)
+    st.work.phi .= [sinpi(0.37 * i + 0.61 * i^2) for i in LinearIndices(st.work.phi)]
+    centres = [(0.03, 1.3, 5.96), (3.96, 2.2, 0.07), (0.11, 3.9, 0.04), (3.93, 0.1, 5.9)]
+    probe = GyrocentreSet{Float64}(length(centres))
+    for (i, X) in enumerate(centres)
+        foreach(d -> probe.X[d][i] = X[d], 1:3)
+        probe.mu[i] = 0.4
+        average(Y) = ring_mean(st.work.phi, Y, probe.mu[i], st.g.L, 5; settings...)
+        centre, h = big.(X), big(2.0)^-50
+        shifted(d, s) = average(ntuple(j -> centre[j] + (j == d) * s * h, 3))
+        exact = (average(centre), ntuple(d -> (shifted(d, 1) - shifted(d, -1)) / 2h, 3)...)
+        ring = H._sg_ring(st, [probe], 1, i, nothing, [probe.mu])
+        # The ring leaves the box through both seams.
+        points = [H._sg_ring_point(ring, phase) for phase in st._phases]
+        @test all(d -> any(p -> !(0 <= p[d] < st.g.L[d]), points), (1, 3))
+        @test maximum(abs, H._sg_gather(st, ring) .- exact) <= 1e-12
+    end
+end
+
+@testset "Sheared guide exchanges field and particle energy" begin
+    # An independent Float64 port of the documented equations gives these changes of the
+    # parallel, magnetic-moment and field energies over t = 1/2.
+    exact = (0.009592141, 0.000695965, -0.010288106)
+    defects = map((4, 8)) do steps
+        st, species = loaded(; kinetic = true, SHEARED..., LOCAL...)
+        reservoirs() = slab_gyrokinetic_diagnostics(st, species).energy
+        before = reservoirs()
+        foreach(_ -> step!(st, species, 1 / 2 / steps), 1:steps)
+        after = reservoirs()
+        field(e) = e.polarization + e.vacuum_electric
+        change = (
+            after.parallel - before.parallel,
+            after.magnetic_moment - before.magnetic_moment,
+            field(after) - field(before),
+        )
+        @test maximum(abs, change .- exact) <= 3e-7
+        return abs(after.total - before.total)
+    end
+    # Port defects: 7.07e-8 and 2.84e-9.
+    @test defects[1] < 8e-8 && defects[2] < defects[1] / 16
+end
+
+@testset "Sheared guide admission" begin
+    sheared(; changes...) = loaded(; kinetic = true, SHEARED..., LOCAL..., changes...)
+    scope = "transverse mirror shear requires"
+    @test_throws scope sheared(; kinetic = false)
+    @test_throws scope sheared(; polarization = :reference)
+    @test_throws scope sheared(; mirror_y_amplitude = 0.0)
+    @test_throws scope sheared(; permeability = 1.0)
+    @test_throws scope sheared(; pitch_collision_rate = 0.1)
+    @test_throws scope sheared(; pair_collision_rate = 0.1)
+    @test_throws "requires mode and phase_turns" sheared(; mirror_x_shear = (mode = 1,))
+    for mode in (0, true, 1.0)
+        shear = (; mode, phase_turns = 0)
+        @test_throws "mirror mode must be" sheared(; mirror_x_shear = shear)
+    end
+    shear = (mode = 1, phase_turns = Inf)
+    @test_throws "mirror phase turns must be" sheared(; mirror_x_shear = shear)
+
+    # B*par = |B| + m*vpar*(b . curl b)/q changes sign for one direction of motion only.
+    X = (3.5, 1.3, 0.0)
+    settings = (; SHEARED..., LOCAL...)
+    st, _ = free_ion(X, 1.6, 0.25; settings...)
+    @test st.step == 0
+    @test_throws "B* parallel must be strictly positive" free_ion(X, -1.6, 0.25; settings...)
+end
+
 @testset "Guide restart, schema $schema" for (schema, settings) in (
     (3, PLANAR),
     (4, LOCAL),
