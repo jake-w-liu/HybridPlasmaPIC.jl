@@ -447,17 +447,17 @@ function _deposit_exact_charged_moments!(sums, ps, g, shape, boundary)
     return nothing
 end
 
-# Add `Σ_p amplitudes(p)[k] * S_g(x_p)` to each exact `sums[k]`. Built-in shapes
-# return stored binary weights, so every term is an integer times a power of two.
-function _add_dyadic_deposit!(
+# Visit every grid point of every marker with its exact terms `amplitudes(p) * S_g(x_p)`.
+# Built-in shapes return stored binary weights, so each term is an integer and a power
+# of two.
+function _foreach_dyadic_deposit(
+    visit,
     amplitudes,
-    sums::NTuple{K,Array{Rational{BigInt},D}},
     ps::ParticleSet{D,T},
     g,
     shape::Union{NGP,CIC,TSC,PCS},
     boundary,
-) where {K,D,T<:_IEEEFloat}
-    totals = ntuple(_ -> fill(_DyadicSum(), size(first(sums))), Val(K))
+) where {D,T<:_IEEEFloat}
     stamp = CartesianIndices(ntuple(_ -> width(shape), Val(D)))
     for p = 1:nparticles(ps)
         stencil = ntuple(d -> _stencil1d(shape, _particle_cell_position(ps, g, d, p)), Val(D))
@@ -467,14 +467,26 @@ function _add_dyadic_deposit!(
             o = Tuple(c)
             weight, power = _dyadic_product(ntuple(d -> weights[d][o[d]], Val(D))...)
             iszero(weight) && continue
-            index = _stencil_node_index(stencil, g.n, o, boundary)
-            for k = 1:K
-                integer, exponent = values[k]
-                iszero(integer) && continue
-                total = totals[k]
-                total[index...] =
-                    _dyadic_add(total[index...], integer * weight, exponent + power)
-            end
+            terms = map(value -> (value[1] * weight, value[2] + power), values)
+            visit(_stencil_node_index(stencil, g.n, o, boundary), terms)
+        end
+    end
+    return nothing
+end
+
+# Add `Σ_p amplitudes(p)[k] * S_g(x_p)` to each exact `sums[k]`.
+function _add_dyadic_deposit!(
+    amplitudes,
+    sums::NTuple{K,Array{Rational{BigInt},D}},
+    ps::ParticleSet{D},
+    g,
+    shape,
+    boundary,
+) where {K,D}
+    totals = ntuple(_ -> fill(_DyadicSum(), size(first(sums))), Val(K))
+    _foreach_dyadic_deposit(amplitudes, ps, g, shape, boundary) do index, terms
+        for k = 1:K
+            totals[k][index...] = _dyadic_add(totals[k][index...], terms[k]...)
         end
     end
     for k = 1:K, I in eachindex(sums[k])

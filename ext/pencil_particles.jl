@@ -511,7 +511,6 @@ function _pencil_deposit_moments!(
     storage = map(parent, outputs)
     T = eltype(parent(out))
     Row = NTuple{F,_PencilCharge}
-    zero_row = ntuple(_ -> zero(_PencilCharge), Val(F))
     comm = g.fft.comm
     sums, outgoing =
         HybridPlasmaPIC._mpi_collective_stage(comm, context, "stencil moment preparation") do
@@ -522,36 +521,39 @@ function _pencil_deposit_moments!(
             midpoints === nothing ||
                 length(midpoints) == length(species) ||
                 throw(ArgumentError("PIC midpoint rows must match species"))
-            exact = fill!(similar(out, Row), zero_row)
-            owned = PencilArrays.global_view(exact)
-            packets = [Dict{_PencilNode,Row}() for _ in layout.by_rank]
+            Totals = NTuple{F,HybridPlasmaPIC._DyadicSum}
+            zero_total = ntuple(_ -> HybridPlasmaPIC._DyadicSum(), Val(F))
+            totals = fill!(similar(out, Totals), zero_total)
+            owned = PencilArrays.global_view(totals)
+            packets = [Dict{_PencilNode,Totals}() for _ in layout.by_rank]
+            parts, product = HybridPlasmaPIC._dyadic_parts, HybridPlasmaPIC._dyadic_product
             for (s, ps) in enumerate(species)
-                charge = Q(ps.q)
-                function factors(p)
+                charge = parts(ps.q)
+                function amplitudes(p)
+                    weight = parts(ps.weight[p])
                     return map(components) do c
-                        c == 0 ? charge : charge * Q(ps.v[c][p])
+                        c == 0 ? product(charge, weight) :
+                        product(charge, weight, parts(ps.v[c][p]))
                     end
                 end
                 midpoints === nothing ||
                     HybridPlasmaPIC._swap_positions_with_midpoints!(ps, midpoints[s])
                 try
-                    HybridPlasmaPIC._foreach_exact_particle_contribution(
+                    HybridPlasmaPIC._foreach_dyadic_deposit(
+                        amplitudes,
                         ps,
-                        (ps.weight,),
                         g,
                         shape,
                         Val(:periodic),
-                        factors,
-                    ) do node, weight, marker_factors
-                        iszero(weight) && return nothing
-                        value = map(factor -> weight * factor, marker_factors)
-                        all(iszero, value) && return nothing
+                    ) do node, terms
+                        all(term -> iszero(term[1]), terms) && return nothing
+                        add(total, term) = HybridPlasmaPIC._dyadic_add(total, term...)
                         rank = _pencil_node_owner(layout, node)
                         if rank == layout.rank
-                            owned[node...] = map(+, owned[node...], value)
+                            owned[node...] = map(add, owned[node...], terms)
                         else
-                            previous = get(packets[rank], node, zero_row)
-                            packets[rank][node] = map(+, previous, value)
+                            previous = get(packets[rank], node, zero_total)
+                            packets[rank][node] = map(add, previous, terms)
                         end
                         return nothing
                     end
@@ -560,11 +562,14 @@ function _pencil_deposit_moments!(
                         HybridPlasmaPIC._swap_positions_with_midpoints!(ps, midpoints[s])
                 end
             end
-            bytes = [
-                isempty(packet) ? UInt8[] :
-                HybridPlasmaPIC._serialize_mpi_payload(sort!(collect(packet); by = first)) for
-                packet in packets
-            ]
+            exact = similar(out, Row)
+            fractions(row) = map(Q, row)
+            map!(fractions, parent(exact), parent(totals))
+            bytes = map(packets) do packet
+                isempty(packet) && return UInt8[]
+                rows = [node => fractions(row) for (node, row) in packet]
+                return HybridPlasmaPIC._serialize_mpi_payload(sort!(rows; by = first))
+            end
             return exact, bytes
         end
     chunks = HybridPlasmaPIC._mpi_alltoallv_bytes(outgoing, comm)

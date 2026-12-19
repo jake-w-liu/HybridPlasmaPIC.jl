@@ -134,42 +134,48 @@ function _mixed_pencil_particle_moments(
             # The shared volume helper assumes the canonical half/full SBP norm.
             _mixed_pencil_storage(op)
             geometry = HybridPlasmaPIC._open_hall_cell_volumes(op)
-            local_sums = ntuple(
-                _ -> fill!(similar(first(op.stage), _PencilCharge), zero(_PencilCharge)),
-                Val(4),
-            )
-            owned = map(PencilArrays.global_view, local_sums)
-            packets = [Dict{Node,Moments}() for _ in layout.by_rank]
-            empty_moments = ntuple(_ -> zero(_PencilCharge), Val(4))
+            Totals = NTuple{4,HybridPlasmaPIC._DyadicSum}
+            zero_total = ntuple(_ -> HybridPlasmaPIC._DyadicSum(), Val(4))
+            totals = fill!(similar(first(op.stage), Totals), zero_total)
+            owned = PencilArrays.global_view(totals)
+            packets = [Dict{Node,Totals}() for _ in layout.by_rank]
+            parts, product = HybridPlasmaPIC._dyadic_parts, HybridPlasmaPIC._dyadic_product
+            add(total, term) = HybridPlasmaPIC._dyadic_add(total, term...)
             for ps in species
-                charge = exact(ps.q)
-                marker_velocity(p) = ntuple(c -> exact(ps.v[c][p]), Val(3))
-                HybridPlasmaPIC._foreach_exact_particle_contribution(
+                charge = parts(ps.q)
+                function amplitudes(p)
+                    weight = parts(ps.weight[p])
+                    current = ntuple(c -> product(charge, weight, parts(ps.v[c][p])), Val(3))
+                    return (product(charge, weight), current...)
+                end
+                HybridPlasmaPIC._foreach_dyadic_deposit(
+                    amplitudes,
                     ps,
-                    (ps.weight,),
                     op,
                     shape,
                     Val(:fold_x),
-                    marker_velocity,
-                ) do node, weight, velocity
-                    weighted_charge = charge * weight
-                    iszero(weighted_charge) && return nothing
-                    values = (weighted_charge, map(v -> weighted_charge * v, velocity)...)
+                ) do node, terms
+                    iszero(terms[1][1]) && return nothing
                     owner = _pencil_node_owner(layout, node)
                     if owner == layout.rank
-                        _mixed_pencil_add_moments!(owned, node, values)
+                        owned[node...] = map(add, owned[node...], terms)
                     else
                         packet = packets[owner]
-                        packet[node] = map(+, get(packet, node, empty_moments), values)
+                        packet[node] = map(add, get(packet, node, zero_total), terms)
                     end
                     return nothing
                 end
             end
-            bytes = [
-                isempty(packet) ? UInt8[] :
-                HybridPlasmaPIC._serialize_mpi_payload(sort!(collect(packet); by = first)) for
-                packet in packets
-            ]
+            local_sums = ntuple(Val(4)) do c
+                field = similar(first(op.stage), _PencilCharge)
+                map!(row -> exact(row[c]), parent(field), parent(totals))
+                return field
+            end
+            bytes = map(packets) do packet
+                isempty(packet) && return UInt8[]
+                rows = [node => map(exact, row) for (node, row) in packet]
+                return HybridPlasmaPIC._serialize_mpi_payload(sort!(rows; by = first))
+            end
             return local_sums, bytes, geometry
         end
     chunks = HybridPlasmaPIC._mpi_alltoallv_bytes(outgoing, op.comm)
