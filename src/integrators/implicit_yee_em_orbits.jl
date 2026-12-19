@@ -62,10 +62,8 @@ _pyee_orbit_arrays(i::_PyeeTensorOrbitInterval) =
     (i.opening..., i.velocity..., _pyee_fields(i.fields)..., i.solution)
 _pyee_orbit_arrays(phase::_PyeeTensorOrbitPhase) =
     (phase.positions..., _pyee_orbit_arrays(phase.interval)...)
-_pyee_orbit_arrays(phase::_PyeeReflectedOrbitPhase) = (
-    _pyee_orbit_arrays(phase.orbit)...,
-    _pyee_wall_arrays(phase.wall)...,
-)
+_pyee_orbit_arrays(phase::_PyeeReflectedOrbitPhase) =
+    (_pyee_orbit_arrays(phase.orbit)..., _pyee_wall_arrays(phase.wall)...)
 _pyee_wall_arrays(::Nothing) = ()
 _pyee_wall_arrays(wall) = (wall.contacts,)
 

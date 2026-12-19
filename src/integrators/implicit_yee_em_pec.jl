@@ -320,8 +320,7 @@ function _pyee_pec_current_bound(w)
             error("compatible PEC exact closed-node continuity bound failed")
         w.orbits === nothing ||
             iszero(
-                w.charge1[i] - w.charge0[i] +
-                w.tau * _pyee_pec_incidence(w.exact_current[1], i),
+                w.charge1[i] - w.charge0[i] + w.tau * _pyee_pec_incidence(w.exact_current[1], i),
             ) ||
             error("compatible PEC subcycles violate exact macro continuity")
         current_bound = max(current_bound, bound)

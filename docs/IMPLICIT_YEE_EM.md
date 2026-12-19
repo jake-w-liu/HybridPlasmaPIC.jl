@@ -366,10 +366,12 @@ original nonlinear residual, exact residual gates, linear acceptance
 and iteration budgets still decide publication. The identity policy is
 the default.
 
-Qualification should compare the inverse against a direct conditioned
-vacuum block on unequal-spaced 2D/3D grids, and against both 1D Nyquist
-polarizations. Compare setup and solve costs at the same accepted residual,
-including rejections and raw/archive continuation.
+The tests apply the inverse to the solver's own vacuum Jacobian on 1D grids and on
+unequal-spaced 2D and 3D grids, with every mode excited. They also compare linear
+iterations with the identity policy for a plasma in which light crosses eight cells
+per step. An independent port needed 15 iterations with the inverse and 127
+without it. No hosted run has covered these two checks yet. Setup and solve times at the
+same accepted residual remain to be measured.
 
 ## Planar periodic geometry
 
@@ -573,7 +575,8 @@ before publication.
   persistence, failure preservation, constructor guards, diagnostics.
 - `test/test_implicit_yee_transverse.jl` (1D): an independent four-cell vacuum
   Maxwell Cayley map with both polarizations and the Yee Nyquist mode, and a
-  magnetized two-population cold-plasma midpoint map with unequal `q/m`.
+  magnetized two-population cold-plasma midpoint map with unequal `q/m`. It also holds
+  the vacuum preconditioner checks.
 - `test/test_implicit_yee_cell_tiling.jl`: seam lifts against `P`, a vacuum
   Cayley map on an inexactly tiled grid, wide-cloud partition of unity and
   deposits against an independent image sum, a uniform background, planar
@@ -582,7 +585,8 @@ before publication.
   current, force, field update, plate Gauss and energy rebuilt from direct cloud
   integrals in both kinematics, tiled scatter parity, raw and archive replay into
   populations of other sizes, rejection of a plate crossing, and the lowest vacuum
-  mode of a graded cavity in both polarizations with second-order frequency error.
+  mode of a graded cavity in both polarizations with second-order frequency error. These
+  [passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50470210291) on Julia 1.13.5.
 - `test/test_implicit_yee_subcycles.jl` (1D–3D): population counts 4 and 2, with
   forces, currents, charge, fields and energy rebuilt from direct cloud integrals
   along every leg. Cases include seam and full-period crossings, unequal cloud

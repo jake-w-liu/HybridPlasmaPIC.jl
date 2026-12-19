@@ -79,19 +79,7 @@ end
 
 # `fraction` is the share of the whole interval spent on this straight piece and
 # `legs` the number of equal subcycles. The return value is its chart velocity kick.
-function _pyee_specular_leg!(
-    w,
-    geometry,
-    slot,
-    x,
-    y,
-    fraction,
-    legs,
-    parity,
-    velocity,
-    charge,
-    qm,
-)
+function _pyee_specular_leg!(w, geometry, slot, x, y, fraction, legs, parity, velocity, charge, qm)
     z = zero(_PyeeRational)
     iszero(fraction) && return (z, z, z)
     electric, magnetic = _pyee_cavity_leg!(
