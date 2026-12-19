@@ -1,5 +1,7 @@
 module NGPBoundaryTests
 using HybridPlasmaPIC, Test, Random, LinearAlgebra
+include("empic_controller_replay_fixture.jl")
+using .EMPICControllerReplayFixture: control
 const H = HybridPlasmaPIC
 const Q = Rational{BigInt}
 # NGP rounding is generic in the float type; Float64 covers every tie policy.
@@ -137,6 +139,37 @@ end
         )
         direct = empic1d_charge_jump(g, field, zeros(T, 4), T[-2, 1, 0, 1])
         @test direct.impulse == jump.impulse && direct.electric_after == jump.electric_after
+
+        # Without a field the charges coast to the cuts, so a trial ends in this jump.
+        fill!(pair.x[1], 0)
+        fields = (Ex = field, Ey = field, Bz = field)
+        proposal = merge(control(T; hmax = one(T)), (domain = :ngp_planar_one_sided_v1,))
+        trial = empic1d_ngp_trial(g, species, nothing, fields, one(T), proposal; mobile)
+        @test trial.smooth.dt == half && trial.jump.impulse == jump.impulse
+        @test trial.phase.fields.Ex == jump.electric_after
+        @test trial.phase.owners == jump.owners_after && trial.phase.charge == jump.charge_after
+        @test trial.phase.time == trial.phase.source_time == half
+        @test trial.phase.species[1].x[1] == [half, T(7 / 2)]
+        @test all(iszero, pair.x[1]) && all(iszero, field)
+
+        # The jump field 2/pi then slows both charges evenly for another eighth.
+        macro_step(args...; keys...) = empic1d_ngp_macro(g, args..., proposal; mobile, keys...)
+        whole = macro_step(species, nothing, fields, T(5 / 8))
+        x, v = 5 / 8 - 1 / 64pi, 1 - 1 / 4pi
+        moved = whole.phase.species[1]
+        @test maximum(abs, moved.x[1] .- [x, 4 - x]) <= 8eps(T)
+        @test maximum(abs, moved.v[1] .- [v, -v]) <= 8eps(T)
+        @test isapprox(Float64(whole.work.kinetic_after), v^2; atol = 16eps(T))
+        @test isempty(whole.rejected) && whole.phase.source_time == whole.source_finish == 5 // 8
+
+        # Stopping at the jump and continuing from the returned phase changes nothing.
+        phase = macro_step(species, nothing, fields, half).phase
+        clock = (; phase.time, phase.source_time, phase.elapsed, phase.next_h)
+        rest = (phase.species, phase.owners, phase.fields, T(1 / 8))
+        last_phase = macro_step(rest...; clock..., charge_before = phase.charge).phase
+        @test last_phase.species[1].x == moved.x && last_phase.species[1].v == moved.v
+        @test isequal(last_phase.fields, whole.phase.fields)
+        @test last_phase.source_time == last_phase.elapsed == 5 // 8
     end
 end
 end
