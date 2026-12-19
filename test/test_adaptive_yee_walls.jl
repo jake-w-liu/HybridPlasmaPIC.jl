@@ -36,11 +36,11 @@ end
 # One closed step. Reflection moves no charge through a plate, so charge and
 # particle current follow from the end positions alone. Ohmic current carries
 # the change in the material's own first moment.
-function check_charged_step(model)
+function check_charged_step(model, dt = DT)
     before = adaptive_yee_particles(model)
     displaced, scale = displacement(model)
     opening = material_moment(model)
-    step!(model, DT)
+    step!(model, dt)
     after = adaptive_yee_particles(model)
     total, first_moment, shift = zero(Q), (zero(Q), zero(Q), zero(Q)), zero(Q)
     for (a, b) in zip(before, after), p in eachindex(b.weight)
@@ -214,7 +214,11 @@ end
             particle_boundary = :specular,
             medium...,
         )
-        foreach(_ -> check_charged_step(model), 1:2)
+        # Diagonal media have a smaller stability bound. A multiple of three
+        # keeps the contacts at 1/128 away from the ends of shorter steps.
+        dt = min(DT, 3 * exp2(floor(log2(maxwell_cfl(model))) - 2))
+        foreach(_ -> check_charged_step(model, dt), 1:max(2, ceil(Int, DT / dt)))
+        @test adaptive_maxwell_diagnostics(model).time > 1 / 128
         haskey(medium, :conductivity) || continue
         result = adaptive_maxwell_diagnostics(model)
         @test result.last_joule_work > 0 && !iszero(material_moment(model)[1])
@@ -243,18 +247,23 @@ end
     @test result.electric == 2 .* along.(edges) && all(iszero, result.magnetic)
     @test result.last_joule_work == 3^2 * volume
     @test result.electric_energy == (3 // 2) * 2^2 * volume / 2
-    @test material_moment(model) == (3 * volume, 0, 0)
+    # The current ends on the plates, so no charge stays between them. The model
+    # keeps no current along a plate, so the refined corner may leave a y or z
+    # moment inside the plates.
+    @test material_moment(model)[1] == 3 * volume && iszero(sum(result.material_charge))
+    between = [0 < vertex[1] < 3 for vertex in coupling.topology.vertices]
+    @test any(between) && all(iszero, result.material_charge[between])
 end
 
-# The charge is 2^-40, so its own field does not change a stored velocity,
+# The charge is 2^-40, so its own field does not change a nonzero stored velocity,
 # while the wall potential sets a normal barrier of 2048. The fast markers have
 # normal energy 8192 and the slow ones 512.
 @testset "Sheath plates reflect slow markers and re-emit fast ones" begin
     n, mass, charge = 1024, 4.0, 2.0^-40
     temperature = (256, 1, 4)
     populations() = [
-        markers(n, charge, mass, (2.875, 1.25, 1.5), (64.0, 0.5, 0.0)),
-        markers(n, charge, mass, (2.875, 1.25, 1.5), (16.0, 0.5, 0.0); first_id = n + 1),
+        markers(n, charge, mass, (2.875, 1.25, 1.5), (64.0, 0.5, 0.25)),
+        markers(n, charge, mass, (2.875, 1.25, 1.5), (16.0, 0.5, 0.25); first_id = n + 1),
     ]
     for barrier in (2048, -2048)
         sheath = (law = :sheath, temperature, wall_potential = barrier * 2.0^40)
@@ -282,12 +291,14 @@ end
         end
         if barrier > 0
             slow = species[2]
-            @test all(==(-16), slow.v[1]) && all(==(0.5), slow.v[2]) && all(iszero, slow.v[3])
+            @test all(==(-16), slow.v[1]) && all(==(0.5), slow.v[2]) && all(==(0.25), slow.v[3])
         end
         # Each marker has mass times weight 2 and opposing plate impulse.
         lost = 2 * (n * (64 + 16) - sum(ps -> sum(Q, ps.v[1]), species))
         @test result.wall_vector_impulse[1][2][1] ≈ lost
-        @test result.wall_heat_by_face[1][2] ≈ -result.last_kinetic_change
+        # The markers' own field does the remaining work.
+        heat = result.wall_heat_by_face[1][2]
+        @test abs(heat + result.last_kinetic_change) <= eps() * heat
 
         restarted = model_with(populations(), PLATES; options...)
         mktempdir() do dir
