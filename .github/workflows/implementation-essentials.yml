@@ -556,6 +556,8 @@ jobs:
           julia --project="$PWD/.hpic-before-ionization-receipt" benchmark/ionizing_electrostatic.jl \
             2>&1 | tee ionization-before.log
           julia --project=. benchmark/ionizing_electrostatic.jl 2>&1 | tee ionization-after.log
+          julia --startup-file=no --threads=1 --project=. benchmark/ionizing_binding_cost.jl \
+            2>&1 | tee ionization-binding.log
       - name: Retain ionization step observations
         if: ${{ always() && inputs.suite == 'ionization-resources' }}
         uses: actions/upload-artifact@v7
@@ -564,6 +566,7 @@ jobs:
           path: |
             ionization-before.log
             ionization-after.log
+            ionization-binding.log
           if-no-files-found: warn
       - name: Check out pre-pressure schema1 source
         if: ${{ inputs.suite == 'implicit-hybrid-pressure' }}
