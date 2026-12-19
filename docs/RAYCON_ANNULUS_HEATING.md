@@ -402,7 +402,8 @@ This mode adds 21504 to the single-ion feedback schema. Splitting one
 species into two equal halves reproduced the single-species shares in the
 same run. The tests also trace deuterium with helium-4 and compare the electron
 density, its first two logarithmic derivatives inside both blends and the share of
-each species with independent values. No hosted run has covered this mixture yet.
+each species with independent values. This mixture
+[passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50470941122) on Julia 1.13.5.
 
 ### Several receivers from one launch
 
