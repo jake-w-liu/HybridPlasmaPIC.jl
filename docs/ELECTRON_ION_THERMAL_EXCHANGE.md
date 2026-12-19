@@ -45,8 +45,8 @@ hyperresistivity and conduction keep their own coefficients and heating.
   `nfloor`. Initialize the stored pressure before `init!`.
 - Fixed steps, or `variable_intervals=true` with the default
   `split=:field_then_coulomb`. `test/test_electron_ion_thermal_exchange.jl` compares
-  three unequal intervals with an independent solve and restarts between them. That
-  check has no hosted result yet. The two-sided
+  three unequal intervals with an independent solve and restarts between them. [That
+  check passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50473309821) at `4b63674d`. The two-sided
   `split=:coulomb_field_coulomb` rejects `electron_ion`.
 
 Not supported: isothermal or CGL electrons, implicit stepping, non-Cartesian or
