@@ -285,6 +285,23 @@ end
     )
 end
 
+@testset "Ion heating deposits its work without net momentum" begin
+    for T in (Float32, Float64), warm in (true, false)
+        p = ParticleSet{3,T}(6; q = 1, m = 2)
+        p.weight .= T[1, 2, 3, 1, 2, 3] ./ 4
+        rng = Xoshiro(11)
+        for v in p.v
+            v .= T(0.1) .+ (warm ? randn(rng, T, 6) ./ 8 : zeros(T, 6))
+        end
+        work = Q(1 // 10)
+        receipt = H._tah_ion_rf_deposit!(p, collect(1:6), work, Q(p.m), map(copy, p.v))
+        # Correct rounding left less than 0.4 eps in an exact port over 300 seeds.
+        @test receipt.ideal == work
+        @test abs(receipt.stored - work) <= 4 * Q(eps(T))
+        @test all(x -> abs(x) <= 4 * Q(eps(T)), receipt.momentum)
+    end
+end
+
 @testset "Annulus metric matches the map Jacobian" begin
     T = Float64
     mesh = ToroidalAnnulusGrid((5, 5, 5); R0 = T(2), r_inner = T(1) / 2, r_outer = T(1), T)
