@@ -41,19 +41,28 @@ _chy_fields(f) = (
 
 # All models of one composition share a single Fourier workspace, used by one
 # caller at a time, so every transform runs through the same plan and buffers.
-Base.@nospecializeinfer function _chy_model(grid, @nospecialize(physics), species, coulomb_log)
-    inner = distributed_hybrid(grid, species, physics)
+Base.@nospecializeinfer function _chy_model(
+    grid,
+    @nospecialize(physics),
+    species,
+    coulomb_log;
+    antenna = nothing,
+    dt = 1 / 32,
+    options...,
+)
+    inner = distributed_hybrid(grid, species, physics; antenna)
     _pencil_fill_mode!(inner.fields.B[3], i -> 1 / 8 + sinpi(i[1] / 2) / 64)
     _pencil_fill_mode!(inner.fields.pe, i -> 1 / 8)
     coulomb_log === nothing && return inner
     return distributed_collisional_hybrid(
         inner,
         species;
-        dt = 1 / 32,
+        dt,
         collision_seed = 0x71,
         coulomb_log,
         epsilon0 = 1,
         weight_to_number = 1,
+        options...,
     )
 end
 
@@ -226,6 +235,124 @@ Base.@nospecializeinfer function _chy_composition(grid, @nospecialize(physics), 
     return nothing
 end
 
+# Changing the layout reroutes the transforms, so continued values agree to rounding.
+# All compared values are at most of order one. Weight, tag and count stay exact.
+function _chy_agree(a, b)
+    values(x) = reinterpret.(Float64, x)
+    distance(x, y) = maximum(abs, values(x) .- values(y))
+    return distance(a[1], b[1]) <= 4096eps(Float64) &&
+           distance(a[2][1:6, :], b[2][1:6, :]) <= 4096eps(Float64) &&
+           a[2][7:9, :] == b[2][7:9, :]
+end
+
+# Unequal intervals up to the cap, driven by a pulsed antenna with a finite reservoir.
+# The bare hybrid at the same intervals is the oracle for the clock, the carried
+# half-step kicks and the antenna work.
+Base.@nospecializeinfer function _chy_mixed_intervals(@nospecialize(physics))
+    comm = MPI.COMM_WORLD
+    root, ranks = MPI.Comm_rank(comm) == 0, MPI.Comm_size(comm)
+    ext = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICPencilFFTSExt)
+    narrow = max(1, ranks ÷ 4)
+    grids = map(((narrow, ranks ÷ narrow), (ranks ÷ narrow, narrow))) do process_grid
+        distributed_fourier_grid((4, 4, 4), (1.0, 1.0, 1.0); comm, process_grid)
+    end
+    antenna = (
+        mode = (1, 0, 0),
+        cosine = (0.0, 1 / 64, 0.0),
+        sine = (0.0, 0.0, 0.0),
+        envelope = (times = (0.0, 1 / 64, 1 / 16), gains = (0.0, 1.0, 0.0)),
+        reservoir = (energy = 1 / 4, polarity = 1),
+    )
+    intervals = (1 / 64, 1 / 32, 3 / 128)
+    advance!(model, species, steps) = foreach(h -> step!(model, species, h; NB = 2), steps)
+
+    bare_species = _chy_species(comm)
+    bare = _chy_model(grids[1], physics, bare_species, nothing; antenna)
+    init!(bare, bare_species)
+    advance!(bare, bare_species, intervals)
+    reference, bare_work = _chy_bits(bare, bare_species, comm), antenna_work(bare)
+    @test !iszero(bare_work.last)
+
+    zero_species = _chy_species(comm)
+    zero_log = _chy_model(grids[1], physics, zero_species, 0.0; antenna, step_policy = :variable)
+    init!(zero_log, zero_species)
+    opening = _chy_bits(zero_log.inner, zero_species, comm)
+    @test step!(zero_log, zero_species, 0.0; NB = 2) === zero_log
+    @test _chy_bits(zero_log.inner, zero_species, comm) == opening
+    @test _chy_ledger(zero_log) == (:ready, 0.0, 0, 0)
+    advance!(zero_log, zero_species, intervals)
+    @test _chy_bits(zero_log.inner, zero_species, comm) == reference
+    @test isequal(antenna_work(zero_log.inner), bare_work)
+
+    sha, philox = :sha256_cell_channel_counter_v1, :philox4x32_10_cell_channel_counter_v1
+    @testset "$split, $collision_stream" for (split, collision_stream, schema) in (
+        (:field_then_coulomb, sha, 3),
+        (:field_then_coulomb, philox, 5),
+        (:coulomb_field_coulomb, sha, 7),
+        (:coulomb_field_coulomb, philox, 9),
+    )
+        options = (; antenna, step_policy = :variable, split, collision_stream)
+        species = _chy_species(comm)
+        model = _chy_model(grids[1], physics, species, 2.0; options...)
+        config = ext._pencil_hybrid_checkpoint_config(model.inner, ranks, model)
+        @test config.collision_schema == schema
+        init!(model, species)
+        synchronous = carried = zero(Rational{BigInt})
+        for (count, h) in enumerate(intervals[1:2])
+            before = model.source_time
+            advance!(model, species, (h,))
+            report = hybrid_diagnostics(model, species)
+            @test report.collision_time_before == before && report.collision_last_duration == h
+            @test report.source_time == before + h && report.source_count == count
+            split === :coulomb_field_coulomb || continue
+            # Scattering conserves energy in the integer-time frame only.
+            work = report.collision_work
+            halves = (work.last_initial_synchronous, work.last_endpoint_synchronous)
+            @test all(half -> abs(half) <= 64eps(Float64), halves)
+            synchronous += sum(halves)
+            carried += work.last_initial_carried + work.last_endpoint_carried
+            @test work.cumulative_synchronous == synchronous
+            @test work.cumulative_carried == carried
+        end
+
+        saved, ledger = _chy_bits(model.inner, species, comm), _chy_ledger(model)
+        report = hybrid_diagnostics(model, species)
+        @test step!(model, species, 0.0; NB = 2) === model
+        @test_throws ArgumentError step!(model, species, 3 / 64; NB = 2)
+        @test _chy_bits(model.inner, species, comm) == saved && _chy_ledger(model) == ledger
+        @test isequal(hybrid_diagnostics(model, species), report)
+
+        directory = MPI.bcast(root ? mktempdir() : "", 0, comm)
+        try
+            @test isfile(save_mpi_checkpoint(directory, model))
+            advance!(model, species, intervals[3:3])
+            expected = _chy_bits(model.inner, species, comm)
+            @test expected[2][4:6, :] != reference[2][4:6, :]
+            function fresh(grid; dt = 1 / 32)
+                owners = [ParticleSet{3,Float64}(0; q = 1, m = 1)]
+                return _chy_model(grid, physics, owners, 2.0; dt, options...), owners
+            end
+            other_cap, _ = fresh(grids[1]; dt = 1 / 16)
+            @test_throws Exception load_mpi_checkpoint!(other_cap, directory)
+            @test other_cap.phase === :uninitialized
+            for (grid, repartition) in zip(grids, (false, true))
+                restored, owners = fresh(grid)
+                @test load_mpi_checkpoint!(restored, directory; repartition) === restored
+                @test _chy_bits(restored.inner, owners, comm) == saved
+                @test _chy_ledger(restored) == ledger
+                @test restored.source_time_before == intervals[1]
+                advance!(restored, owners, intervals[3:3])
+                continued = _chy_bits(restored.inner, owners, comm)
+                @test repartition ? _chy_agree(continued, expected) : continued == expected
+            end
+        finally
+            MPI.Barrier(comm)
+            root && rm(directory; recursive = true)
+        end
+    end
+    return nothing
+end
+
 @testset "Actual-pencil collisional hybrid closure composition" begin
     comm = MPI.COMM_WORLD
     ext = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICPencilFFTSExt)
@@ -273,10 +400,9 @@ end
     # Resistive transport carries pressure history plus the separate ion force
     # and Joule ledger, so its rollback also covers the candidate force. Its
     # RK4 substep bound (1/64)·η·Σk² ≈ 0.03 stays far below the real-axis limit.
-    _chy_composition(
-        grid,
-        HybridModel(TransportElectrons{Float64}(5 / 3); η = 1 / 64, nfloor = 1 / 16),
-        :distributed_transport_pressure_hybrid,
-        4,
-    )
+    transport = HybridModel(TransportElectrons{Float64}(5 / 3); η = 1 / 64, nfloor = 1 / 16)
+    _chy_composition(grid, transport, :distributed_transport_pressure_hybrid, 4)
+    @testset "Mixed intervals with a pulsed reservoir antenna" begin
+        _chy_mixed_intervals(transport)
+    end
 end

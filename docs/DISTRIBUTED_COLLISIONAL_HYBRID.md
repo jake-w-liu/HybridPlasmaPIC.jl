@@ -148,7 +148,14 @@ active step whose positions, B, pressure and thermal ledger match the bare
 step bitwise while per-cell ion momentum and energy are conserved, same-layout
 restart continuation, and duplicate-ID rollback and retry.
 
-The variable policy still needs focused mixed-interval MPI execution, including
-zero-step and over-cap calls, pulse and reservoir composition, and continuation
-on matching and changed layouts. Two-sided runs also need independent
-phase, work, stream separation, rejection and weak-order checks.
+The same file runs unequal intervals for both splits and both generators
+(`collision_schema` 3, 5, 7 and 9) with a pulsed finite-reservoir antenna.
+With zero Coulomb logs, the run must equal the bare hybrid bitwise at the same
+intervals, including the antenna work. Active runs check the reported
+intervals, zero-length and over-cap calls, rejection of a checkpoint with a
+different cap, and continuation from a checkpoint: bitwise on the same process
+grid, to rounding on a transposed one. The two-sided split also checks energy
+conservation at the integer time and the exact sum of the accepted work.
+
+Antennas with supplied power, weak convergence order and statistical
+separation of the two stage streams remain untested for this model.
