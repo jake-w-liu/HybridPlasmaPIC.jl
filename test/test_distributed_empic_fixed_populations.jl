@@ -104,7 +104,15 @@ Base.@nospecializeinfer function _empic_fixed_bits(
     return MPI.Allreduce(fields, +, comm), MPI.Allreduce(particles, +, comm)
 end
 
-function _empic_fixed_model(g, species; shape, relativistic, background = 0.0, mobile = nothing)
+function _empic_fixed_model(
+    g,
+    species;
+    shape,
+    relativistic,
+    background = 0.0,
+    mobile = nothing,
+    n_sub = 1,
+)
     return distributed_empic(
         g,
         species;
@@ -115,6 +123,7 @@ function _empic_fixed_model(g, species; shape, relativistic, background = 0.0, m
         shape,
         relativistic,
         mobile,
+        n_sub,
     )
 end
 
@@ -282,6 +291,69 @@ end
             rank == 0 && rm(directory; recursive = true)
             rank < half && MPI.free(sub)
         end
+    end
+end
+
+# One interval of two common substeps is two single-rate steps of half its length.
+# The second interval changes the fast step, so it also checks the carried half step.
+@testset "Actual-pencil EMPIC common substeps: $shape, relativistic = $relativistic" for (
+    shape,
+    relativistic,
+) in ((CIC(), false), (CIC(), true), (TSC(), false))
+    comm = MPI.COMM_WORLD
+    root, ranks = MPI.Comm_rank(comm) == 0, MPI.Comm_size(comm)
+    narrow = max(1, ranks ÷ 4)
+    grids = map(((narrow, ranks ÷ narrow), (ranks ÷ narrow, narrow))) do process_grid
+        distributed_fourier_grid(_EMPIC_FIXED_N, _EMPIC_FIXED_L; comm, process_grid)
+    end
+    build(grid, species, n_sub) =
+        _empic_fixed_model(grid, species; shape, relativistic, background = 1.0, n_sub)
+    whole_species, single_species = [_empic_fixed_electrons(comm)], [_empic_fixed_electrons(comm)]
+    whole, single = build(grids[1], whole_species, 2), build(grids[1], single_species, 1)
+    for (model, species) in ((whole, whole_species), (single, single_species))
+        _empic_fixed_seed!(model)
+        init_empic!(model, species)
+    end
+    directory = MPI.bcast(root ? mktempdir() : "", 0, comm)
+    try
+        observed = map(((1 / 4, 1 / 8), (3 / 16, 3 / 32))) do (interval, fast)
+            whole.step[] == 1 && save_mpi_checkpoint(directory, whole)
+            step_empic!(whole, whole_species, interval)
+            foreach(_ -> step_empic!(single, single_species, fast), 1:2)
+            bits = _empic_fixed_bits(whole, whole_species, comm)
+            @test bits == _empic_fixed_bits(single, single_species, comm)
+            @test whole.time[] == single.time[] && 2whole.step[] == single.step[]
+            report = electromagnetic_diagnostics(whole, whole_species)
+            @test (report.n_sub, report.last_dt, report.last_sub_dt) == (2, interval, fast)
+            return bits
+        end
+        saved, expected = observed
+        owners() = [ParticleSet{3,Float64}(0; q = -1, m = 1)]
+        @test_throws ArgumentError load_mpi_checkpoint!(build(grids[1], owners(), 1), directory)
+        for (grid, repartition) in zip(grids, (false, true))
+            species = owners()
+            restored = build(grid, species, 2)
+            @test load_mpi_checkpoint!(restored, directory; repartition) === restored
+            @test _empic_fixed_bits(restored, species, comm) == saved
+            @test restored.step[] == 1 && restored.time[] == restored.last_dt[] == 1 / 4
+            step_empic!(restored, species, 3 / 16)
+            continued = _empic_fixed_bits(restored, species, comm)
+            if repartition
+                # Only the transform layout differs.
+                @test continued[2][7:9, :] == expected[2][7:9, :]
+                dynamic(bits) = (bits[1], bits[2][1:6, :])
+                for (a, b) in zip(dynamic(continued), dynamic(expected))
+                    values, oracle = reinterpret(Float64, a), reinterpret(Float64, b)
+                    @test maximum(abs, values .- oracle) <=
+                          2048eps(Float64) * max(1, maximum(abs, oracle))
+                end
+            else
+                @test continued == expected
+            end
+        end
+    finally
+        MPI.Barrier(comm)
+        root && rm(directory; recursive = true)
     end
 end
 

@@ -93,6 +93,81 @@ end
     @test step!(failed, populations, zero(T)) === failed
 end
 
+@testset "Charge-only ions hold still under moving electrons" begin
+    h = 1 / 8
+    function build(; shift = 0.0, mobile = [true, false])
+        electrons = ParticleSet{1,Float64}(5; q = -1, m = 1)
+        ions = ParticleSet{1,Float64}(5; q = 1, m = 4)
+        electrons.x[1] .= (0:4) .+ shift .* sinpi.(2 .* (0:4) ./ 5)
+        ions.x[1] .= 0:4
+        species = [electrons, ions]
+        grid = FourierGrid((5,), (5.0,))
+        return ImplicitEMPICStepper(grid, CIC(), species; c = 1.0, mobile), species
+    end
+
+    # Only electrons respond, so the squared plasma frequency is one. With two
+    # mobile populations of equal mass it would be two.
+    cold, species = build()
+    fill!(cold.fields.E[1], 1 / 8)
+    init!(cold, species)
+    step!(cold, species, h)
+    allowance = 32 * (cold.last_report.tolerance + eps())
+    near(a, b) = isapprox(a, fill(b, 5); atol = allowance, rtol = 0)
+    @test near(cold.fields.E[1], (1 - h^2 / 4) / (1 + h^2 / 4) / 8)
+    @test near(species[1].v[1], -h / 8 / (1 + h^2 / 4))
+
+    state, species = build(; shift = 1 / 4)
+    electrons, ions = species
+    init!(state, species)
+    still() = ions.x[1] == 0:4 && all(v -> all(iszero, v), ions.v)
+    mode(a, k) = sum(a[j] * cispi(-2k * (j - 1) / 5) for j = 1:5)
+    mktempdir() do directory
+        path = joinpath(directory, "fixed.chk")
+        for count = 1:2
+            step!(state, species, h)
+            count == 1 && save_checkpoint(path, state, species)
+            @test still()
+            # Linear shape on unit cells. The ions put one charge on each node.
+            density = ones(5)
+            for x in electrons.x[1]
+                i = floor(Int, x)
+                density[i+1] -= 1 - (x - i)
+                density[mod(i + 1, 5)+1] -= x - i
+            end
+            @test maximum(abs, state.fields.rho_np1 .- density) <= 16eps()
+            for k = 1:2
+                @test abs(2im * pi * k / 5 * mode(state.fields.E[1], k) - mode(density, k)) <=
+                      256eps()
+            end
+        end
+        @test any(!iszero, electrons.v[1])
+        @test implicit_em_diagnostics(state).mobile == (true, false)
+        expected = _implicit_em_snapshot(state, species)
+
+        load_checkpoint!(state, species, path)
+        saved = _implicit_em_snapshot(state, species)
+        @test state.step[] == 1 && still()
+        fresh, fresh_species = build()
+        load_checkpoint!(fresh, fresh_species, path)
+        @test isequal(_implicit_em_snapshot(fresh, fresh_species), saved)
+        step!(state, species, h)
+        @test isequal(_implicit_em_snapshot(state, species), expected)
+        moving, moving_species = build(; mobile = [true, true])
+        @test_throws ArgumentError load_checkpoint!(moving, moving_species, path)
+    end
+
+    # Moved or moving charge-only particles are refused, then the step resumes.
+    before = _implicit_em_snapshot(state, species)
+    for (store, value) in ((ions.x[1], 5 / 4), (ions.v[2], 1 / 64))
+        original = store[2]
+        store[2] = value
+        @test_throws ArgumentError step!(state, species, h)
+        store[2] = original
+        @test isequal(_implicit_em_snapshot(state, species), before)
+    end
+    @test step!(state, species, h) === state
+end
+
 @testset "Gauss- and divergence-consistent published fields" begin
     T = Float64
     gate = T(256) * eps(T)

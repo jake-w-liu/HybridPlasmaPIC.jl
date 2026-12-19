@@ -237,8 +237,9 @@ continuation) and
 `test/test_distributed_empic_fixed_populations.jl` (TSC relativistic fixed
 rows against a uniform background with restart and repartition; CIC
 nonrelativistic fixed-row admission, rollback, stepping and rejection of a positive
-scalar Coulomb logarithm). Schemas
-2 and 3 have no dedicated actual-rank continuation test yet. The common
-subcycled mode still needs actual-rank continuation and whole-macro rollback
-qualification. Per-species schedules, relativistic collisions, nonperiodic fields
+scalar Coulomb logarithm). The last file also
+compares two common substeps with two single-rate steps bitwise for CIC,
+relativistic CIC and TSC, with a changed fast interval, and continues their
+checkpoints on the same and a transposed process grid. Rollback after a failure
+in a later substep remains untested. Per-species schedules, relativistic collisions, nonperiodic fields
 and GPU execution remain outside this model.
