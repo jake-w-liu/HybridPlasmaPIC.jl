@@ -612,7 +612,8 @@ before publication.
   counts 4 and 2 for reflecting plates and for an event-free relativistic cavity, with
   a return to the same plate in a later leg and a contact exactly between two legs.
   [All cases passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50472142141) at `10e89517`.
-  The cases with several species now also run on unequal cells, with no hosted result yet.
+  The cases with several species also run on unequal cells and
+  [passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50475629599) at `e4a56cad`.
 
 ### Charged transverse mode
 

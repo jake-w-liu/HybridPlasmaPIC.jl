@@ -741,7 +741,8 @@ stability polynomial above, with and without source halves, close the combined e
 account, replay from both formats and roll back when drained. The baths
 [passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50473505139) at `1ce95202`, and the shaped
 walls and imported heights
-[passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50474571381) at `032990ad`. The `Float32` steps have no hosted result yet. Status is tracked in
+[passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50474571381) at `032990ad`. The `Float32` steps
+[passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50475910529) at `bf2314e9`. Status is tracked in
 [package status](OPENCODE_PACKAGE_STATUS.md).
 
 The [manufactured campaign](#manufactured-annulus-geometry-and-face-work)
