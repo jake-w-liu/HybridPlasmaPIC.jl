@@ -3183,6 +3183,11 @@ function _open_hall_aligned_heat_loss_coefficients(op, parallel)
     return bound, bound * transverse
 end
 
+# Every cell has its own temperature denominator, so sums of exact heat terms would grow
+# with the grid and with every step. Round each term once to 128 bits and add exactly.
+# Both cells of an edge use the same rounded transfer, so their powers still cancel.
+_open_hall_heat_term(x::_OpenHallQ) = _round_significant(x, 128)
+
 function _open_hall_conduction_prepare!(work, pe, density)
     Q = _exact_rational
     for I in CartesianIndices(pe)
@@ -3214,10 +3219,10 @@ function _open_hall_conductive_edges!(st::OpenHallHybrid{D}, work, pe, density) 
             left, right = temperature[I], temperature[J]
             difference = right - left
             iszero(difference) && continue
-            transfer = conductance * difference
+            transfer = _open_hall_heat_term(conductance * difference)
             power[I] += transfer
             power[J] -= transfer
-            entropy += transfer * difference / (left * right)
+            entropy += _open_hall_heat_term(transfer * difference / (left * right))
         end
     end
     return entropy
@@ -3363,10 +3368,10 @@ function _open_hall_aligned_edges!(st::OpenHallHybrid{D,T}, work, pe, density, B
                 edge = edges[d]
                 iszero(edge.weight) && continue
                 flux = fluxes[d]
-                transfer = edge.weight * flux
+                transfer = _open_hall_heat_term(edge.weight * flux)
                 power[I] += transfer
                 power[edge.node] -= transfer
-                entropy += edge.gradient * flux
+                entropy += _open_hall_heat_term(edge.gradient * flux)
             end
         end
     end
@@ -3422,7 +3427,7 @@ end
     haskey(face, :inward) && return face.inward, zero(_OpenHallQ)
     Q = _exact_rational
     temperature = conductive_temperature === nothing ? Q(pe) / Q(density) : conductive_temperature
-    power = face.conductance * (face.temperature - temperature)
+    power = _open_hall_heat_term(face.conductance * (face.temperature - temperature))
     affinity = iszero(power) ? zero(_OpenHallQ) : inv(temperature) - face.reciprocal
     return power, affinity
 end
@@ -3505,7 +3510,7 @@ function _open_hall_pressure_rate!(
             isfinite(combined) || throw(_OpenHallRetry(:conductive_rate_range, I))
             transfer = volume * (Q(combined) - Q(represented)) / gamma_minus_one
             conductive_power += transfer
-            represented_entropy += transfer / conduction.temperature[I]
+            represented_entropy += _open_hall_heat_term(transfer / conduction.temperature[I])
             represented = combined
         end
         if bath_faces !== nothing && (I[1] == 1 || I[1] == op.n[1])
@@ -3522,14 +3527,15 @@ function _open_hall_pressure_rate!(
                         throw(_OpenHallRetry(:bath_rate_range, (side = side, index = I)))
                     transfer = volume * (Q(combined) - Q(represented)) / gamma_minus_one
                     if !iszero(affinity)
-                        bath_ideal_entropy += inward * affinity
-                        bath_represented_entropy += transfer * affinity
+                        bath_ideal_entropy += _open_hall_heat_term(inward * affinity)
+                        bath_represented_entropy += _open_hall_heat_term(transfer * affinity)
                         if _open_hall_finite_bath(bath.faces[side])
                             haskey(face, :reciprocal) ||
                                 throw(ArgumentError("finite bath lacks a stage temperature"))
                             # The gas receives the rounded work. The bath
                             # loses the ideal power used by its evolution.
-                            bath_represented_entropy += (transfer - inward) * face.reciprocal
+                            bath_represented_entropy +=
+                                _open_hall_heat_term((transfer - inward) * face.reciprocal)
                         end
                     end
                     bath_inward =

@@ -773,6 +773,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Changed
 
+- Open Hall conduction and Robin heat receipts, serial and distributed, round each
+  heat and entropy term to 128 bits before summing exactly. Their size no longer
+  grows with the grid and the number of steps.
+
 - The distributed mixed Hall controller tries a smaller step after a failed
   projection, nonpositive electron pressure or grid-range overflow, like the
   serial controller. It previously rejected the whole step.

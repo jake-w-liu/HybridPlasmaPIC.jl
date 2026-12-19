@@ -93,7 +93,9 @@ function measure(n, T, revision, comm)
         advance() = advance_mixed_hall_field!(out, B, density, velocity, physics, op, step, dt)
         report(:rk4_advance, observe(advance, comm))
         warm = HybridModel(EvolvingElectrons(T(5) / 3))
-        pressure, pressure_out = fill!(distributed_field(op), T(0.5)), distributed_field(op)
+        # Unequal temperatures, so that heat flows through every face.
+        pressure = owned(T(0.5) .* (1 .+ randn(rng, T, n) ./ T(64)))
+        pressure_out = distributed_field(op)
         conductivity = ntuple(_ -> T(0.01), length(n))
         for (name, options) in (
             (:pressure_advance, NamedTuple()),

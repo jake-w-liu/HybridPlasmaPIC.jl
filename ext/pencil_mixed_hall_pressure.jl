@@ -411,6 +411,7 @@ end
 function _mixed_pencil_conductive_edges!(conduction::_MixedPencilConduction{D}, op) where {D}
     exact = HybridPlasmaPIC._exact_rational
     temperature, power = conduction.temperature, conduction.power
+    heat_term = HybridPlasmaPIC._open_hall_heat_term
     entropy = zero(eltype(power))
     for d = 1:D
         faces = conduction.conductance[d]
@@ -430,10 +431,10 @@ function _mixed_pencil_conductive_edges!(conduction::_MixedPencilConduction{D}, 
             jump = right - left
             iszero(jump) && continue
             region = _mixed_pencil_x_region(I[1], op.n[1])
-            transfer = faces[region] * jump
+            transfer = heat_term(faces[region] * jump)
             power[I] += transfer
             power[J] -= transfer
-            entropy += transfer * jump / (left * right)
+            entropy += heat_term(transfer * jump / (left * right))
         end
         halo === nothing && continue
         for (side, edge) in enumerate((1, last_owned))
@@ -446,12 +447,12 @@ function _mixed_pencil_conductive_edges!(conduction::_MixedPencilConduction{D}, 
                 jump = remote - local_temperature
                 iszero(jump) && continue
                 region = _mixed_pencil_x_region(I[1], op.n[1])
-                transfer = faces[region] * jump
+                transfer = heat_term(faces[region] * jump)
                 owned_power[I] += transfer
                 # The opposite owner adds the opposite power. The + side
                 # alone counts entropy for the oriented periodic edge.
                 if side == 2
-                    entropy += transfer * jump / (local_temperature * remote)
+                    entropy += heat_term(transfer * jump / (local_temperature * remote))
                 end
             end
         end
@@ -508,6 +509,7 @@ function _mixed_pencil_aligned_edges!(work::_MixedPencilConduction{D}, pressure,
     limit = HybridPlasmaPIC._open_hall_heat_limit(work.conductivity)
     field = map(parent, B)
     T = eltype(op.L)
+    heat_term = HybridPlasmaPIC._open_hall_heat_term
     entropy = zero(Rational{BigInt})
     for I in CartesianIndices(temperature)
         samples = map((-1, 1)) do direction
@@ -537,14 +539,14 @@ function _mixed_pencil_aligned_edges!(work::_MixedPencilConduction{D}, pressure,
                 edge = edges[d]
                 iszero(edge.weight) && continue
                 flux = fluxes[d]
-                transfer = edge.weight * flux
+                transfer = heat_term(edge.weight * flux)
                 power[I] += transfer
                 if iszero(edge.side)
                     power[edge.node] -= transfer
                 else
                     work.remote_power[d][edge.side][edge.slot] -= transfer
                 end
-                entropy += edge.gradient * flux
+                entropy += heat_term(edge.gradient * flux)
             end
         end
     end
@@ -676,6 +678,7 @@ function _mixed_pencil_thermal_rate!(
         nothing
     end
     exact = HybridPlasmaPIC._exact_rational
+    heat_term = HybridPlasmaPIC._open_hall_heat_term
     z = zero(Rational{BigInt})
     bath = work.bath_faces
     heat_zeros = bath === nothing ? () : (z, z, z, z, z, z, z, z)
@@ -761,7 +764,7 @@ function _mixed_pencil_thermal_rate!(
                 )
                 transfer = volume * (exact(combined) - exact(represented)) / gamma_minus_one
                 represented_conduction += transfer
-                represented_entropy += transfer / conduction.temperature[I]
+                represented_entropy += heat_term(transfer / conduction.temperature[I])
                 represented = combined
             end
             if bath_faces !== nothing && side != 0
@@ -798,12 +801,13 @@ function _mixed_pencil_thermal_rate!(
                             side,
                         )
                         if !iszero(affinity)
-                            bath_ideal_entropy += inward * affinity
-                            bath_represented_entropy += transfer * affinity
+                            bath_ideal_entropy += heat_term(inward * affinity)
+                            bath_represented_entropy += heat_term(transfer * affinity)
                             if HybridPlasmaPIC._open_hall_finite_bath(bath[side])
                                 # The bath loses ideal heat, while the pressure
                                 # receives the represented source increment.
-                                bath_represented_entropy += (transfer - inward) * face.reciprocal
+                                bath_represented_entropy +=
+                                    heat_term((transfer - inward) * face.reciprocal)
                             end
                         end
                         represented = combined

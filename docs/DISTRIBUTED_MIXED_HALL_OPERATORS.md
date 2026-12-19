@@ -222,7 +222,9 @@ using `Te = pe/n`, with the serial edge weights. Normal edges stop at the x
 faces; transverse edges wrap. Decomposed axes exchange only the neighbouring
 pressure and density planes, and the field-aligned stencil returns signed
 transpose contributions so corner cross terms are kept. Interior conductive
-powers sum exactly to zero and give nonnegative ideal entropy.
+powers sum exactly to zero and give nonnegative ideal entropy. Each heat
+transfer, Robin power and entropy term is rounded once to 128 bits before the
+exact sums, here and in the serial model, so receipts do not grow with the grid.
 Saturation uses the owned node's stage pressure and temperature to compute
 `c = alpha * pe * sqrt(Te / electron_mass)`. Each forward or backward flux
 vector `q` is multiplied by `c / (c + sum(abs, q))` before sending its edge

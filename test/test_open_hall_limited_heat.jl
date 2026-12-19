@@ -35,6 +35,14 @@ function _limited_heat_model(::Type{T}, shape, conductivity, pe) where {T}
     return st, species
 end
 
+# Round half up in magnitude at 128 significant bits, as the model does for each heat term.
+function _limited_heat_rounded(x)
+    iszero(x) && return x
+    shift = 128 - ndigits(numerator(x); base = 2) + ndigits(denominator(x); base = 2)
+    scale = (big(2) // 1)^shift
+    return sign(x) * floor(BigInt, abs(x) * scale + 1 // 2) / scale
+end
+
 # Independent hand loop for B = 0, n = 1, s(Θ) = 1, electron_mass = 1 and an
 # x-only temperature profile. Each node takes a backward and a forward sample;
 # an x endpoint reflects to its inward neighbor. With m the harmonic mean,
@@ -65,10 +73,10 @@ function _limited_heat_oracle(op, theta, κ, α)
             c = α * θi * root
             c / (c + q), c
         end
-        transfer = factor * σ * m / dx * f
+        transfer = _limited_heat_rounded(factor * σ * m / dx * f)
         power[i, j] += transfer
         power[k, j] -= transfer
-        entropy += g * factor * f
+        entropy += _limited_heat_rounded(g * factor * f)
         push!(samples, (factor = factor, flux = q, cap = cap))
     end
     return power, entropy, samples
@@ -175,6 +183,32 @@ end
     @test maximum(abs, loose.power .- unlimited.power) <= scale / big(10)^20
     @test abs(loose_entropy - unlimited_entropy) <= unlimited_entropy / big(10)^20
     @test loose_entropy < unlimited_entropy
+end
+
+@testset "Open Hall heat sums stay short for unequal temperatures" begin
+    Q = _LimitedQ
+    conductivity = (1.0, 0.5)
+    st, _ = _limited_heat_model(Float64, CIC(), conductivity, op -> ones(op.n))
+    op, rng = st.op, Xoshiro(31)
+    pe, density = 1 .+ rand(rng, 3, 3), 1 .+ rand(rng, 3, 3)
+    work = HybridPlasmaPIC._open_hall_make_conduction(op, conductivity)
+    entropy = HybridPlasmaPIC._open_hall_conductive_edges!(st, work, pe, density)
+    theta = Q.(pe) ./ Q.(density)
+    dx, dy = Q.(op.dx)
+    power, expected = zeros(Q, 3, 3), zero(Q)
+    along_x = [((i, j), (i + 1, j), dy / dx) for i = 1:2 for j = 1:3]
+    along_y = [((i, j), (i, mod1(j + 1, 3)), Q(op.sbp.H[i]) / dy / 2) for i = 1:3 for j = 1:3]
+    for (a, b, conductance) in vcat(along_x, along_y)
+        jump = theta[b...] - theta[a...]
+        transfer = _limited_heat_rounded(conductance * jump)
+        power[a...] += transfer
+        power[b...] -= transfer
+        expected += _limited_heat_rounded(transfer * jump / (theta[a...] * theta[b...]))
+    end
+    @test work.power == power && iszero(sum(work.power))
+    @test entropy == expected > 0
+    # The unrounded sum needs about 100 bits for each of the nine temperatures.
+    @test maximum(x -> ndigits(denominator(x); base = 2), (entropy, work.power...)) <= 256
 end
 
 # One checkpoint round trip per emitted schema (CIC 19, TSC 20), plus one
