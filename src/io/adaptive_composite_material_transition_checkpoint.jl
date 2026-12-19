@@ -242,6 +242,8 @@ function _ace_replay_material_series(st, current, phase, history)
         composed ? _ace_saved_profile_corners(st, latest.before_corners; fallback) :
         st.electrode_corners
     old = _ace_prepare_payload(st, latest.before, flux; material, corners)
+    # The work receipt compares two operators on one mesh object.
+    mesh = old.mesh
     if series.count == 1 && iszero(latest.step) && iszero(latest.regrid_count)
         reference = get(phase, :initial_electrode_voltage_energy, zero(_CompositeQ))
         phase.initial_energy == _ace_energy(old) && reference == old.electrode_voltage_energy ||
