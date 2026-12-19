@@ -204,6 +204,13 @@ A second live production workload must fail the same comparison, and both
 revisions must reach identical velocities and RNG draws. A flat peak can
 hide transient allocations.
 
+The [Float32 comparison at `389ec07f`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50456204795/job/155685218375)
+failed 4 of 18 pairs, all on `process`: BGK reuse, both MCC pairs and
+`local-single` reuse. No pair failed on `growth`, whose median fell by 1.7 MB
+over the 126 paired rounds. The package-load peak rose in 125 of them, by a
+median of 1.2 MB. It set `process` in every BGK and MCC observation of both
+revisions, but in none of `local-single`. The gate is unchanged and open.
+
 These measurements establish a baseline for optimization. Require unchanged
 seeded results, no allocation or peak memory regression and both time ratios
 at most 1.5 against the same policy on the parent revision under controlled

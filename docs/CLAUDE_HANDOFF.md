@@ -42,12 +42,10 @@ allocation, timing and value checks.
 ## Where to start
 
 1. **P02, M013.** [Collision timings and seeded comparisons](LOCAL_COULOMB.md#serial-resource-campaign)
-   passed. Extend [the peak driver](../benchmark/collision_peak_memory.jl)
-   to compare `143f2892` and the candidate on the same runner. Run all 18
-   precision and workload pairs with each storage policy in fresh processes.
-   Record warm and final RSS, seeds, runner and revision. Keep the existing
-   no-regression gates. Reuse versus default within one revision cannot settle
-   a change between revisions.
+   passed. The [peak driver](../benchmark/collision_peak_memory.jl) compares
+   `143f2892` and the candidate on one runner for all 18 workload and storage
+   pairs per precision. Its process-memory gate still fails, mostly on package
+   loading. Reduce that increase and keep the existing gates.
 2. **P06, M020.** [Eight normal cases passed](../benchmark/yee_layer_characterization/README.md#normal-incidence-results).
    The fine CPML grid had more return than the baseline. Check resolution,
    taper and reference padding independently. Run oblique and corner cases
