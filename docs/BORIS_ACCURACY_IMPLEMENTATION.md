@@ -89,6 +89,11 @@ remain valid inputs, and their read/write order is unchanged.
 
 ## Relativistic EMPIC
 
+When the batch bound fails, each kick is first checked with the first-order
+rounding error of its native result, including that of the initial Lorentz
+factor. Float64 ball bounds, a double-double replay and the BigFloat tier
+follow for the rest.
+
 Relativistic priming and kicks carry the original factors into range repair
 and finite-output publication. Their native expression still uses the
 rounded `qm`, and cold replay uses the exact ratio in the BigFloat tier.

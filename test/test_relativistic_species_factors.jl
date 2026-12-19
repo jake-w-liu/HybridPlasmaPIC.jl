@@ -1,5 +1,6 @@
 module RelativisticSpeciesFactorTests
 using HybridPlasmaPIC, Test, Serialization, LinearAlgebra
+using Random: Xoshiro
 const H = HybridPlasmaPIC
 
 # Independent axial E-only solution: momentum translates by q*duration*E/m.
@@ -61,6 +62,37 @@ normal_kick_ok(actual, reference) =
     all(1:3) do i
         isfinite(actual[i]) && abs(BigFloat(actual[i]) - reference.values[i]) <= reference.budget
     end
+
+# The first-order certificate must admit only kicks inside the contract, and nearly
+# all of them unless the kick almost stops a fast particle.
+@testset "First-order relativistic certificate in $T" for T in (Float32, Float64)
+    rng = Xoshiro(20261221)
+    Q = Rational{BigInt}
+    c = T(3)
+    admitted = accurate = 0
+    for speed in (0.05, 0.5, 0.99, 0.9999), angle in (1e-2, 0.5), stop in (false, true), _ = 1:15
+        q, m, dt = T(0.1 + 9rand(rng)), T(0.1 + 9rand(rng)), T(0.01 + rand(rng))
+        factor = H._BorisSpeciesFactors(q, m, q / m)
+        half = Float64(factor.qm) * Float64(dt) / 2
+        direction = normalize(randn(rng, 3))
+        v = Tuple(T.(Float64(c) * speed .* direction))
+        momentum = Float64(c) * speed / sqrt(1 - speed^2) .* direction
+        kick = stop ? -momentum .+ 0.1 .* randn(rng, 3) : 0.1speed .* randn(rng, 3)
+        E = Tuple(T.(kick ./ half))
+        B = ntuple(_ -> T(angle * (2rand(rng) - 1) / half), 3)
+        raw, _, _, _, _, ginit =
+            H._boris_rel_parts(v..., E..., B..., factor.qm, dt, c, Val(true), Val(true))
+        reference = normal_kick_reference(512, T, v, E, B, Q(q) / Q(m), dt, c)
+        within = normal_kick_ok(raw, reference)
+        admits = H._boris_rel_first_order_accurate(ginit, v, E, B, factor, dt, c)
+        @test within || !admits
+        within && @test isequal(H._boris_rel(v..., E..., B..., factor, dt, c), raw)
+        admitted += admits & !stop
+        accurate += within & !stop
+    end
+    @test admitted >= 0.95accurate
+    @test accurate >= 110
+end
 
 @testset "Relativistic normal accuracy retains native bits or repairs the full kick" begin
     # Corrected GitHub observation: Float16 rows 3/4 and Float32 row 3 violate

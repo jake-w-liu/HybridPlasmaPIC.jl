@@ -773,11 +773,12 @@ records which capabilities have test and CI evidence, and the
 
 ### Changed
 
-- CPU Boris kicks, leapfrog priming and the hybrid endpoint predictor no longer
-  send every particle to the slow checks when the whole-batch accuracy bound
-  fails, as it does for most thermal populations. Each particle is first admitted
-  from the first-order rounding error of its native result. Results are unchanged
-  bit for bit. [CPU Boris accuracy](docs/BORIS_ACCURACY_IMPLEMENTATION.md)
+- CPU Boris kicks (with or without relativity), leapfrog priming and the hybrid
+  endpoint predictor no longer send every particle to the slow checks when the
+  whole-batch accuracy bound fails, as it does for most thermal populations. Each
+  particle is first admitted from the first-order rounding error of its native
+  result. Results are unchanged bit for bit.
+  [CPU Boris accuracy](docs/BORIS_ACCURACY_IMPLEMENTATION.md)
 
 - The serial and distributed mixed Hall projections solve each transverse Fourier mode
   directly instead of iterating. Their `maxiter` keyword and the solver fields of their

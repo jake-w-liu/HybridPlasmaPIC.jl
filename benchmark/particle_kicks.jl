@@ -43,6 +43,14 @@ function child(load, ::Type{T}, path) where {T}
     kick()
     kick_time = minimum(_ -> kick(), 1:REPEATS)
     kicked = deepcopy((ps.x, ps.v))
+    es = EMPIC(FourierGrid((4,), (T(4),)), count; relativistic = true, c = T(10))
+    line = ParticleSet{1,T}(count; q = one(T), m = one(T))
+    function relativistic_kick()
+        foreach(copyto!, line.v, start)
+        return @elapsed HybridPlasmaPIC._push_velocities!(es, line, E, B, dt)
+    end
+    relativistic_kick()
+    relativistic_time = minimum(_ -> relativistic_kick(), 1:REPEATS)
 
     g, ps, _ = population(load, T, (16, 16, 16), 32)
     st = HybridStepper(g, HybridModel(IsothermalElectrons(T(0.1))), CIC(), count)
@@ -54,8 +62,9 @@ function child(load, ::Type{T}, path) where {T}
     advance() = @elapsed step!(st, ps, dt; NB = 2)
     advance()
     step_time = minimum(_ -> advance(), 1:REPEATS)
-    serialize(path, (kicked, (ps.x, ps.v), st.fields.B, st.fields.E))
-    println("KICKS ", 1e9 * kick_time / count, ' ', 1e9 * step_time / count)
+    serialize(path, (kicked, line.v, (ps.x, ps.v), st.fields.B, st.fields.E))
+    times = (kick_time, relativistic_time, step_time)
+    println("KICKS ", join(1e9 .* times ./ count, ' '))
     return nothing
 end
 
@@ -65,8 +74,8 @@ function observe(root, (load, T))
         command = `$(Base.julia_cmd()) --startup-file=no --threads=1 --project=$root`
         output = read(`$command $(@__FILE__) --child $load $T $path`, String)
         fields = split(only(filter(startswith("KICKS "), split(output, '\n'))))
-        kick_ns, step_ns = parse.(Float64, fields[2:3])
-        return (; kick_ns, step_ns, state = deserialize(path))
+        kick_ns, relativistic_ns, step_ns = parse.(Float64, fields[2:4])
+        return (; kick_ns, relativistic_ns, step_ns, state = deserialize(path))
     end
 end
 
@@ -82,8 +91,9 @@ function compare(case, baseline)
     end
     for (revision, rows) in (("baseline", before), ("current", after))
         kick_ns = middle([row.kick_ns for row in rows])
+        relativistic_ns = middle([row.relativistic_ns for row in rows])
         step_ns = middle([row.step_ns for row in rows])
-        println((; load = case[1], type = case[2], revision, kick_ns, step_ns))
+        println((; load = case[1], type = case[2], revision, kick_ns, relativistic_ns, step_ns))
     end
     flush(stdout)
     isequal(first(before).state, first(after).state) ||

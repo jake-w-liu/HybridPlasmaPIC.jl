@@ -335,7 +335,7 @@ end
 @inline function _euler_kick(u::NTuple{3,T}, e, b, h::T, factor, hq::T, ::Val{mode}) where {T,mode}
     out, parts = _euler_kick_parts(u..., e..., b..., hq, Val(mode))
     range = _euler_kick_in_range(out, parts, u, h, factor, hq)
-    range && _euler_first_order_accurate(parts, u, e, b, h, factor, hq, Val(mode)) && return out
+    range && _euler_first_order_accurate(u, e, b, h, factor, hq, Val(mode)) && return out
     range && _euler_accuracy_scalar(out, u, e, b, h, factor, hq) && return out
     return _euler_kick_repair(out, u, e, b, h, factor, Val(mode), range)
 end

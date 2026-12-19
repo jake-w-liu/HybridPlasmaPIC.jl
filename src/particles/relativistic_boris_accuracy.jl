@@ -272,6 +272,44 @@ end
     end
 end
 
+# First-order certificate at the momentum scale P = max(norm(γv), norm(hE)) over
+# the final Lorentz factor. When γv and hE nearly cancel, P/(cγ) multiplies the
+# relative error of γ. Its limit keeps the neglected terms inside the margin of
+# `_first_order_within`, as does the limit on the error of the initial factor.
+@inline _boris_rel_first_order_accurate(ginit, v, E, B, factor, dt, c) = false
+@inline function _boris_rel_first_order_accurate(
+    ginit::T,
+    v::NTuple{3,T},
+    E::NTuple{3,T},
+    B::NTuple{3,T},
+    factor,
+    dt::T,
+    c::T,
+) where {T<:Union{Float32,Float64}}
+    _boris_accuracy_mode() || return false
+    floor = floatmin(T) / eps(T)
+    qm, normal = _first_order_factor(factor)
+    (normal & (c * c >= floor)) || return false
+    words, resolved = _lorentz_factor_words(v, c)
+    resolved || return false
+    gamma = _BorisFirstOrder(ginit, T((words[1] - Float64(ginit)) + words[2]))
+    abs(gamma.error) <= 32 * eps(T) * ginit || return false
+    initial = map(x -> gamma * _first_order(x), v)
+    C = _first_order(c)
+    out, parts = _boris_rel_momentum(
+        initial...,
+        map(_first_order, (E..., B...))...,
+        qm,
+        _first_order(dt),
+        C * C,
+    )
+    h, kx, ky, kz, gm, _, _, _, t2, _, gf = map(x -> x.value, parts)
+    momentum = max(_boris_norm_lower(map(x -> x.value, initial)), _boris_norm_lower((kx, ky, kz)))
+    ((abs(h) >= floor) & (t2 <= one(T)) & (momentum <= 16 * abs(c) * min(gm, gf))) || return false
+    speed = _boris_norm_lower(map(x -> x.value, out))
+    return _first_order_within(out, max(speed, momentum / gf))
+end
+
 # Radius around the actual historical initial gamma, from the original v,c.
 @inline function _boris_rel_accuracy_native(out, ginit::T, v, E, B, factor, dt::T, c::T) where {T}
     _boris_accuracy_mode() || return false

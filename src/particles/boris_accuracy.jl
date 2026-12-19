@@ -585,30 +585,72 @@ end
     return margin && max(radii[46], radii[47], radii[48]) <= tolerance
 end
 
-# First-order certificate for Float32 and Float64 kicks in the stored type. Each
-# node's own rounding error is exact (FMA for products, TwoSum for sums) and is
-# carried to the output through the linearized expression. Roundings are all at
-# most a small multiple of u*S, with S the operation scale, because |t|² <= 1.
-# What the linearization leaves out is therefore O(u²*S), as are the roundings of
-# the carried errors themselves; `u*S/64` bounds both with a wide margin at either
-# precision. The scale and coefficient floors keep every underflow error below
-# that margin too. Operands outside these limits return false and use the bounds
-# above, the double-double replay or the exact replay.
-@inline _boris_sum_residual(a::T, b::T) where {T} = _eft_two_sum(a, b)[2]
-@inline _boris_product_residual(a::T, b::T, product::T, da::T, db::T) where {T} =
-    fma(a, b, -product) + (a * db + b * da)
-
-# Residual of the stored quotient q/m, and whether its terms stay normal.
-@inline _boris_quotient_residual(qm::T) where {T} = zero(T), true
-@inline function _boris_quotient_residual(f::_BorisSpeciesFactors{T}) where {T}
-    floor = floatmin(T) / eps(T)
-    normal = isfinite(f.qm) & (abs(f.q) >= floor) & (abs(f.qm) >= floor)
-    return fma(-f.qm, f.m, f.q) / f.m, normal
+# First-order certificates. This number carries the native value of an expression
+# and the difference of the exact value from it. Each operation adds its own
+# rounding error, which is exact (FMA for products, quotients and roots, TwoSum for
+# sums), to the linearized effect of its operands' errors. Running the canonical
+# expressions on it keeps their native bits. Roundings here are at most a small
+# multiple of u*S, with S the operation scale, so what the linearization leaves out
+# and the roundings of the carried errors are O(u²*S). `_first_order_within` adds
+# u*S/32 for both. The callers bound the rotation, and their floors on scales and
+# coefficients keep underflow errors below that margin too.
+struct _BorisFirstOrder{T<:Union{Float32,Float64}} <: Number
+    value::T
+    error::T
+end
+@inline _first_order(x::T) where {T} = _BorisFirstOrder(x, zero(T))
+Base.one(::Type{_BorisFirstOrder{T}}) where {T} = _first_order(one(T))
+@inline function Base.:+(a::_BorisFirstOrder{T}, b::_BorisFirstOrder{T}) where {T}
+    value, error = _eft_two_sum(a.value, b.value)
+    return _BorisFirstOrder(value, error + (a.error + b.error))
+end
+@inline Base.:-(a::_BorisFirstOrder) = _BorisFirstOrder(-a.value, -a.error)
+@inline Base.:-(a::_BorisFirstOrder{T}, b::_BorisFirstOrder{T}) where {T} = a + (-b)
+@inline function Base.:*(a::_BorisFirstOrder{T}, b::_BorisFirstOrder{T}) where {T}
+    value = a.value * b.value
+    error = fma(a.value, b.value, -value)
+    return _BorisFirstOrder(value, error + (a.value * b.error + b.value * a.error))
+end
+@inline function Base.:/(a::_BorisFirstOrder{T}, b::_BorisFirstOrder{T}) where {T}
+    value = a.value / b.value
+    error = fma(-value, b.value, a.value) + (a.error - value * b.error)
+    return _BorisFirstOrder(value, error / b.value)
+end
+@inline function Base.sqrt(a::_BorisFirstOrder)
+    value = sqrt(a.value)
+    return _BorisFirstOrder(value, (fma(-value, value, a.value) + a.error) / (2 * value))
+end
+for operation in (:+, :-, :*, :/)
+    @eval begin
+        @inline Base.$operation(a::_BorisFirstOrder{T}, b::Integer) where {T} =
+            $operation(a, _first_order(T(b)))
+        @inline Base.$operation(a::Integer, b::_BorisFirstOrder{T}) where {T} =
+            $operation(_first_order(T(a)), b)
+    end
 end
 
-@inline _boris_first_order_accurate(nodes, v, E, B, factor, dt) = false
+# The stored coefficient with its difference from the original q/m, and whether
+# that difference is free of underflow.
+@inline _first_order_factor(qm) = _first_order(qm), true
+@inline function _first_order_factor(f::_BorisSpeciesFactors{T}) where {T}
+    floor = floatmin(T) / eps(T)
+    normal = isfinite(f.qm) & (abs(f.q) >= floor) & (abs(f.qm) >= floor)
+    return _BorisFirstOrder(f.qm, fma(-f.qm, f.m, f.q) / f.m), normal
+end
+
+# Whether each error is within four ulps at `scale`. The factor 0.999 covers the
+# rounding of the scale itself. Comparisons are false for NaN.
+@inline function _first_order_within(out::NTuple{3,_BorisFirstOrder{T}}, scale::T) where {T}
+    S = scale * T(0.999)
+    floatmin(T) / eps(T) <= S <= floatmax(T) / 64 || return false
+    unit = eps(T) / 2
+    binade = S / significand(S) # An exact power of two.
+    return _abs3(out[1].error, out[2].error, out[3].error) + S * unit / 32 <= 8 * unit * binade
+end
+
+# v⁺ of `_boris_kick_parts`, at the scale max(norm(v), norm(hE)).
+@inline _boris_first_order_accurate(v, E, B, factor, dt) = false
 @inline function _boris_first_order_accurate(
-    n::NTuple{48,T},
     v::NTuple{3,T},
     E::NTuple{3,T},
     B::NTuple{3,T},
@@ -616,92 +658,35 @@ end
     dt::T,
 ) where {T<:Union{Float32,Float64}}
     _boris_accuracy_mode() || return false
-    qm, h = _boris_native_factor(factor), n[2]
-    floor = floatmin(T) / eps(T)
-    dqm, normal = _boris_quotient_residual(factor)
-    speed2 = v[1] * v[1] + v[2] * v[2] + v[3] * v[3]
-    kick2 = n[3] * n[3] + n[4] * n[4] + n[5] * n[5]
-    scale2 = max(speed2, kick2)
-    # Comparisons are false for NaN, so nonfinite operands are never admitted.
-    (normal & (abs(h) >= floor) & (n[16] <= one(T)) & (floor <= scale2 <= floatmax(T))) ||
-        return false
-
-    dh = _boris_product_residual(qm, dt, n[1], dqm, zero(T)) / T(2)
-    dk = ntuple(c -> _boris_product_residual(h, E[c], n[2+c], dh, zero(T)), Val(3))
-    dm = ntuple(c -> _boris_sum_residual(v[c], n[2+c]) + dk[c], Val(3))
-    t = (n[9], n[10], n[11])
-    dt_ = ntuple(c -> _boris_product_residual(h, B[c], t[c], dh, zero(T)), Val(3))
-    dq = ntuple(c -> _boris_product_residual(t[c], t[c], n[11+c], dt_[c], dt_[c]), Val(3))
-    d15 = _boris_sum_residual(n[12], n[13]) + (dq[1] + dq[2])
-    d16 = _boris_sum_residual(n[15], n[14]) + (d15 + dq[3])
-    d17 = _boris_sum_residual(one(T), n[16]) + d16
-    df = (fma(-n[18], n[17], T(2)) - n[18] * d17) / n[17]
-    s = (n[19], n[20], n[21])
-    ds = ntuple(c -> _boris_product_residual(n[18], t[c], s[c], df, dt_[c]), Val(3))
-    # The two rotations follow the node order of `_boris_kick_parts`.
-    m = (n[6], n[7], n[8])
-    dp = _boris_rotation_residual(m, dm, m, dm, t, dt_, ntuple(i -> n[21+i], Val(12)))
-    p = (n[25], n[29], n[33])
-    dn = _boris_rotation_residual(m, dm, p, dp, s, ds, ntuple(i -> n[33+i], Val(12)))
-    turned = (n[37], n[41], n[45])
-    d = ntuple(c -> _boris_sum_residual(turned[c], n[2+c]) + (dn[c] + dk[c]), Val(3))
-
-    # The factor 0.999 covers the rounding of the scale itself.
-    scale = sqrt(scale2) * T(0.999)
-    unit = eps(T) / 2
-    binade = scale / significand(scale) # An exact power of two.
-    tolerance = 8 * unit * binade
-    return _abs3(d...) + scale * unit / 64 <= tolerance
+    qm, normal = _first_order_factor(factor)
+    inputs = map(_first_order, (v..., E..., B...))
+    out, parts = _boris_kick_parts(inputs..., qm, _first_order(dt))
+    h, kx, ky, kz = parts[1].value, parts[2].value, parts[3].value, parts[4].value
+    (normal & (abs(h) >= floatmin(T) / eps(T)) & (parts[8].value <= one(T))) || return false
+    return _first_order_within(out, max(_boris_norm_lower(v), _boris_norm_lower((kx, ky, kz))))
 end
 
-# Residual of base + a × b. `n` holds the canonical nodes of each component in
-# order: both products, their difference, and its sum with `base`.
-@inline function _boris_rotation_residual(base, dbase, a, da, b, db, n::NTuple{12})
-    return ntuple(Val(3)) do c
-        @inline
-        i, j = c == 1 ? (2, 3) : c == 2 ? (3, 1) : (1, 2)
-        x, y, z = n[4c-3], n[4c-2], n[4c-1]
-        dx = _boris_product_residual(a[i], b[j], x, da[i], db[j])
-        dy = _boris_product_residual(a[j], b[i], y, da[j], db[i])
-        dz = _boris_sum_residual(x, -y) + (dx - dy)
-        _boris_sum_residual(base[c], z) + (dbase[c] + dz)
-    end
-end
-
-# The same certificate for u ± H(E + u×B), at the exact replay's scale
+# u ± H(E + u×B) of `_euler_kick_parts`, at the exact replay's scale
 # max(norm(u), |H|norm(E), |H|norm(u)norm(B)). Every node is at most three times
-# that scale, so no limit on |H|norm(B) is needed. The range guard, which the
-# caller applies first, keeps underflow below half of the `u*S/32` margin.
-@inline _euler_first_order_accurate(parts, v, E, B, h, factor, hq, mode) = false
+# that scale, so |H|norm(B) needs no limit.
+@inline _euler_first_order_accurate(v, E, B, h, factor, hq, mode) = false
 @inline function _euler_first_order_accurate(
-    parts::NTuple{6,T},
     v::NTuple{3,T},
     E::NTuple{3,T},
     B::NTuple{3,T},
     h::T,
     factor,
     hq::T,
-    ::Val{mode},
-) where {T<:Union{Float32,Float64},mode}
+    mode,
+) where {T<:Union{Float32,Float64}}
     _boris_accuracy_mode() || return false
-    floor = floatmin(T) / eps(T)
-    dqm, normal = _boris_quotient_residual(factor)
+    qm, normal = _first_order_factor(factor)
+    (normal & (abs(hq) >= floatmin(T) / eps(T))) || return false
+    # `hq` is the caller's product h*qm, so this product has its bits.
+    coefficient = _first_order(h) * qm
+    out, _ = _euler_kick_parts(map(_first_order, (v..., E..., B...))..., coefficient, mode)
     speed, electric, magnetic = map(_boris_norm_lower, (v, E, B))
-    scale = max(speed, abs(hq) * max(electric, speed * magnetic)) * T(0.999)
-    (normal & (abs(hq) >= floor) & (floor <= scale <= floatmax(T) / 64)) || return false
-    dh = _boris_product_residual(h, _boris_native_factor(factor), hq, zero(T), dqm)
-    d = ntuple(Val(3)) do c
-        @inline
-        i, j = c == 1 ? (2, 3) : c == 2 ? (3, 1) : (1, 2)
-        x, y, a, k = v[i] * B[j], v[j] * B[i], parts[c], parts[3+c]
-        dz = _boris_sum_residual(x, -y) + (fma(v[i], B[j], -x) - fma(v[j], B[i], -y))
-        da = _boris_sum_residual(E[c], x - y) + dz
-        dk = _boris_product_residual(hq, a, k, dh, da)
-        mode === :prime ? _boris_sum_residual(v[c], -k) - dk : _boris_sum_residual(v[c], k) + dk
-    end
-    unit = eps(T) / 2
-    binade = scale / significand(scale) # An exact power of two.
-    return _abs3(d...) + scale * unit / 32 <= 8 * unit * binade
+    return _first_order_within(out, max(speed, abs(hq) * max(electric, speed * magnetic)))
 end
 
 # Euclidean norm, or zero when its square may have lost accuracy to underflow.

@@ -231,10 +231,10 @@ end
         B = ntuple(_ -> T(angle * (2rand(rng) - 1) / half), 3)
         for factor in (H._BorisSpeciesFactors(q, m, q / m), q / m)
             qm = H._boris_native_factor(factor)
-            native, _, nodes = H._boris_kick_parts(v..., E..., B..., qm, dt, Val(true))
+            native = H._boris_kick_native(v..., E..., B..., qm, dt)
             exact, scale2 = exact_reference(v, E, B, H._boris_exact_factor(factor), dt)
             within = contract(native, exact, scale2)
-            admits = H._boris_first_order_accurate(nodes, v, E, B, factor, dt)
+            admits = H._boris_first_order_accurate(v, E, B, factor, dt)
             @test within || !admits
             admitted += admits
             accurate += within
@@ -251,8 +251,7 @@ end
         ((T(NaN), zero(T), zero(T)), z),
         (z, z),
     )
-        nodes = last(H._boris_kick_parts(v..., z..., B..., one(T), T(2), Val(true)))
-        @test !H._boris_first_order_accurate(nodes, v, z, B, one(T), T(2))
+        @test !H._boris_first_order_accurate(v, z, B, one(T), T(2))
     end
 end
 
@@ -270,10 +269,10 @@ end
         coefficient2 = (Q(h) * Q(q) / Q(m))^2
         scale2 = max(V, coefficient2 * A, coefficient2 * V * C)
         for (mode, sign) in ((:prime, -1), (:predict, 1))
-            native, parts = H._euler_kick_parts(v..., E..., B..., hq, Val(mode))
+            native, _ = H._euler_kick_parts(v..., E..., B..., hq, Val(mode))
             exact = euler_reference(v, E, B, q, m, h, sign)
             within = contract(native, exact, scale2)
-            admits = H._euler_first_order_accurate(parts, v, E, B, h, factor, hq, Val(mode))
+            admits = H._euler_first_order_accurate(v, E, B, h, factor, hq, Val(mode))
             @test within || !admits
             within && @test isequal(H._euler_kick(v, E, B, h, factor, hq, Val(mode)), native)
             admitted += admits
