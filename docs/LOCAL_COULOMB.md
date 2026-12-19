@@ -269,8 +269,18 @@ for these cases. Growth is the median increase over the loaded package.
 The homogeneous cases reach their peak in the first call, and the next six
 calls add nothing. The driver now also records first-call compilation, repeats
 the calls on a second workload and lists the methods that only one revision
-compiles. Peak-memory acceptance stays open until those results explain or
-remove the increase.
+compiles.
+
+[A second run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50444539709)
+at `4efba508` repeated the Float64 Coulomb failure, 26.8–27.6 → 32.0–34.7 MB.
+Both BGK policies passed. The second workload, with its code already compiled,
+raised the peak by zero bytes on both revisions. Memory kept from the first
+workload can hide a small increase there. For Coulomb, first-call compilation
+took 0.07 to 0.09 s longer on the newer revision, while both compiled the same
+59 methods. This points to compilation, not particle storage. The job then
+stopped because the Linux peak counter read 104 KiB below an earlier reading,
+so the driver now keeps the running maximum. Peak-memory acceptance stays open
+until the remaining cases finish and the increase is explained or removed.
 
 After collision storage validation changed, [the run at `11844a67`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49456338467/job/152242196653)
 passed 514 assertions, 64 timing controls and 60 candidate comparisons.

@@ -61,15 +61,17 @@ function child(precision, label, policy, copies)
     # the current resident size so the following peaks belong to the workload.
     write("/proc/self/clear_refs", "5")
     base = status_bytes("VmHWM:")
+    # A later reading of the mark can be slightly lower than an earlier one, as
+    # hosted run 50444539709 showed by 104 KiB. Keep the largest seen so far.
     make = CollisionResourceObservation.workload
     trials = ntuple(_ -> make(T, label, policy == "scratch"), copies)
-    setup = status_bytes("VmHWM:")
+    setup = max(base, status_bytes("VmHWM:"))
     compile = (@timed advance(trials, 1)).compile_time
     GC.gc()
-    warm = status_bytes("VmHWM:")
+    warm = max(setup, status_bytes("VmHWM:"))
     # Match the timing campaign's five timed calls and final allocation call.
     advance(trials, CollisionResourceObservation.REPEATS + 1)
-    peak = status_bytes("VmHWM:")
+    peak = max(warm, status_bytes("VmHWM:"))
     state = fingerprint(trials)
     # The same calls on a second workload need no compilation, so this growth
     # separates workload storage from first-call compilation. It is not gated.
@@ -80,7 +82,7 @@ function child(precision, label, policy, copies)
     advance(again, 1)
     GC.gc()
     advance(again, CollisionResourceObservation.REPEATS + 1)
-    compiled = status_bytes("VmHWM:") - floor
+    compiled = max(floor, status_bytes("VmHWM:")) - floor
     fingerprint(again) == state || error("Repeated workload reached another state")
     record = (loaded, rusage, base, setup, warm, peak, state, compile, compiled)
     println("PEAK ", join(record, ' '))
@@ -116,7 +118,8 @@ function compiled_methods(root, precision, label, policy)
     end
 end
 
-# Name the methods that only one revision compiles in a failing case.
+# Name the methods that only one revision compiles in a failing case, and the
+# shared ones whose compile time changed most.
 function explain(precision, label, policy, baseline)
     before = compiled_methods(baseline, precision, label, policy)
     after = compiled_methods(CURRENT, precision, label, policy)
@@ -127,6 +130,11 @@ function explain(precision, label, policy, baseline)
         for (name, milliseconds) in Iterators.take(only_here, 30)
             println("  ", milliseconds, " ms ", first(name, 260))
         end
+    end
+    shared = [k => (before[k], after[k]) for k in keys(before) if haskey(after, k)]
+    sort!(shared; by = row -> -abs(last(row)[2] - last(row)[1]))
+    for (name, times) in Iterators.take(shared, 10)
+        println("  shared ", first(times), " -> ", last(times), " ms ", first(name, 260))
     end
     flush(stdout)
     return nothing
