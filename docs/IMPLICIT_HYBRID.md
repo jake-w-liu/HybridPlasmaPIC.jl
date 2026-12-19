@@ -577,16 +577,17 @@ write and continuation checks passed.
   with pressure, and schema 2 restart.
 - `test/test_implicit_hybrid_subcycle.jl`: `subcycles=1` bitwise identity,
   a substep oracle, work duality, schemas 10/11 restart and admission.
+- `test/test_implicit_hybrid_heating.jl`: constant and scheduled doses across
+  knots from cold and warm pressure, uniform and nonuniform profiles with
+  zero-power cells, depletion within a step, zero power, the heated energy
+  balance, decay of two oblique waves under field-aligned conduction, its
+  isotropic reduction and zero-field rejection, rollback, and raw/archive
+  continuation for schemas 19, 27, 35, 44, 86, 128, 170 and 195. No hosted run
+  has covered this file yet.
 - `test/test_implicit_hybrid_phase.jl`: clock admission.
 
 Independent checks remain for general nonlinear residuals, dispersion,
 the Hall preconditioners' inverse and convergence benefit, Ohmic work and
-resource budgets. Field-aligned conduction still needs isotropic reduction,
-multidimensional oblique decay, zero-direction rejection and raw/archive replay.
-Limited heat also needs a midpoint cap and Spitzer reference, cold-state
-admission, preconditioner and continuation checks for schemas 35–42.
-Prescribed heat needs constant and knot-crossing dose checks, zero-power and
-zero-exposure comparisons, cold and warm pressure solves, and raw and archive
-continuation with variable steps. Spatial and capped modes also need checks
-of nonuniform pressure deposition, zero-power cells, partial depletion, and
-profile identity on restore.
+resource budgets. Limited heat also needs a midpoint cap and Spitzer reference,
+cold-state admission, and preconditioner and continuation checks for schemas
+36–42.

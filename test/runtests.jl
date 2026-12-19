@@ -19,6 +19,7 @@ const HPIC_TEST_GROUPS = [
         "test_implicit_hybrid_phase.jl",
         "test_implicit_hybrid.jl",
         "test_implicit_hybrid_pressure.jl",
+        "test_implicit_hybrid_heating.jl",
         "test_static_composite_electrostatic.jl",
         "test_dynamic_composite_electrostatic.jl",
         "test_adaptive_composite_electrostatic.jl",
