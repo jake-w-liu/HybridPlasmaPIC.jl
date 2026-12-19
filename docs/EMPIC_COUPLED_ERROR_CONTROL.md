@@ -508,6 +508,10 @@ of `.github/workflows/implementation-essentials.yml`. The controller suite
 checks planar NGP initialization, ties at the first and last cuts and
 zero-duration diagnostics. `test/test_empic_controller_replay.jl` checks
 fresh-process smooth continuation on one Float64 configuration.
+`test/test_ngp_boundaries.jl` compares one planar node crossing with its closed
+form in both precisions: the jump, a trial up to the crossing, and a macro step
+through it, whole and continued from its phase
+([passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50456075997)).
 
 The [uniform oscillation study](#observe-temporal-true-error-and-effectivity)
 measures temporal order in its stated regime. Error bounds and effectivity
