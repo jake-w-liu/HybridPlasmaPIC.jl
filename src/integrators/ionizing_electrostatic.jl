@@ -617,7 +617,30 @@ function _ionizing_es_factors(species)
     return ((e.q, e.m), (i.q, i.m))
 end
 
+# Merge two increasing lists. A strictly increasing merged sequence proves that
+# every ID is positive and unique without storing them. Return the largest ID,
+# zero for empty lists, or nothing when the order does not decide.
+function _ionizing_es_increasing_ids(a, b)
+    previous = zero(UInt64)
+    i, j = firstindex(a), firstindex(b)
+    while i <= lastindex(a) || j <= lastindex(b)
+        if j > lastindex(b) || (i <= lastindex(a) && a[i] <= b[j])
+            id = a[i]
+            i += 1
+        else
+            id = b[j]
+            j += 1
+        end
+        id > previous || return nothing
+        previous = id
+    end
+    return previous
+end
+
 function _ionizing_es_first_id(eids, iids)
+    # The step repeats this check, so the usual ordered seeds avoid a set.
+    last_id = _ionizing_es_increasing_ids(eids, iids)
+    last_id === nothing || last_id == typemax(UInt64) || return last_id + one(UInt64)
     ids = Set{UInt64}()
     high = zero(UInt64)
     for list in (eids, iids), id in list

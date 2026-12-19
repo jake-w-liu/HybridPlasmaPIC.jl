@@ -658,6 +658,13 @@ privately and published together. Any expected arithmetic, birth, id or
 depletion error leaves the previous state and RNG unchanged. Drive all steps
 through this wrapper; a direct inner step bypasses the source.
 
+Every step also checks that the bound seed IDs are unique. With an ID set,
+[this check](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50443738618)
+took 4.2% to 6.3% of a birth-free step at 10⁴ to 10⁶ markers per population,
+and the 10⁶-marker step allocated 74 MB. Seeds in increasing order in each
+population are now merged without a set. Other orders still use it. Give
+populations increasing IDs for the cheaper check.
+
 ## Restart
 
 `save_checkpoint` / `load_checkpoint!` and `archive_run` / `load_archive!`
