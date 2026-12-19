@@ -17,6 +17,7 @@ on:
           - collisional-transport
           - collision-resources
           - collision-peaks
+          - package-load
           - energy-resources
           - ionizing-electrostatic
           - ionization-resources
@@ -87,6 +88,34 @@ permissions:
   contents: read
 
 jobs:
+  package-load:
+    name: Package load memory by revision
+    if: ${{ inputs.suite == 'package-load' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+      - uses: julia-actions/cache@v3
+        with:
+          save-always: 'false'
+          delete-old-caches: 'false'
+      - name: Compare package loading at evenly spaced revisions
+        shell: bash
+        run: |
+          julia --startup-file=no --project=. -e 'using Pkg; Pkg.instantiate()'
+          julia --startup-file=no --threads=1 --project=. benchmark/package_load_memory.jl \
+            "$RUNNER_TEMP/hpic-load" 2>&1 | tee package-load.log
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: package-load-${{ github.sha }}
+          path: package-load.log
+
   format-candidate:
     name: Prepare JuliaFormatter patch
     if: ${{ inputs.suite == 'format-candidate' }}
@@ -153,7 +182,7 @@ jobs:
 
   essentials:
     name: ${{ inputs.suite }} / Julia ${{ matrix.julia-version }} / ${{ matrix.part }}
-    if: ${{ inputs.suite != 'format-candidate' && !startsWith(inputs.suite, 'pencil-models') }}
+    if: ${{ inputs.suite != 'format-candidate' && inputs.suite != 'package-load' && !startsWith(inputs.suite, 'pencil-models') }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ (inputs.suite == 'energy-resources' || inputs.suite == 'yee-layers') && 120 || (inputs.suite == 'collision-resources' || inputs.suite == 'collision-peaks' || inputs.suite == 'coupled-range' || inputs.suite == 'electron-transport' || inputs.suite == 'adaptive-yee-open' || inputs.suite == 'model-coverage' || inputs.suite == 'material-maxwell') && 60 || 30 }}
     strategy:
