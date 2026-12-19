@@ -263,9 +263,10 @@ pressure tolerances are rejected for isothermal electrons. Require
 
 If no level passes, every rank throws
 `OpenHallControllerError(max_levels, :trial_limit, detail)`; an invalid dyadic
-duration throws `OpenHallControllerError(level, :duration, err)`. Unlike
-serial, an exception inside a trial (projection failure, nonfinite stage) is
-not retried at the next level; it rejects the step, as `ArgumentError` on the
+duration throws `OpenHallControllerError(level, :duration, err)`. As in the
+serial controller, a trial that fails a projection gate, loses positive electron
+pressure, empties a finite bath or leaves the grid range moves every rank to the
+next level. Other exceptions reject the step, with the original error on the
 originating rank and `ErrorException` elsewhere. The published state is
 unchanged in all cases.
 

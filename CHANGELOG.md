@@ -773,6 +773,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Changed
 
+- The distributed mixed Hall controller tries a smaller step after a failed
+  projection, nonpositive electron pressure or grid-range overflow, like the
+  serial controller. It previously rejected the whole step.
+
 - Sum exact kinetic energy, momentum and the implicit and sheared hybrid work
   reports in fixed storage instead of one rational per marker. Results are unchanged.
 

@@ -661,7 +661,7 @@ function HybridPlasmaPIC.step!(sim::_DistributedMixedHallPIC, dt::Real)
     f = old.fields
     field = if controller === nothing
         pressure = pe === nothing ? nothing : (out = pe, input = f.pe)
-        _mixed_pencil_advance!(
+        _mixed_pencil_single_advance!(
             B,
             f.B,
             f.n,

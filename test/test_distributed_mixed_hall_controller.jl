@@ -164,6 +164,47 @@ end
     end
 end
 
+@testset "A failed trial moves every rank to the next level" begin
+    ensure_mpi_initialized!()
+    H, comm = HybridPlasmaPIC, MPI.COMM_WORLD
+    rank, last_rank = MPI.Comm_rank(comm), MPI.Comm_size(comm) - 1
+    ext = Base.get_extension(H, :HybridPlasmaPICPencilFFTSExt)
+    vote(err) = ext._mixed_pencil_trial_failure(err, comm)
+    retry = H._OpenHallRetry(:pressure_positivity, "cell 3")
+    peer = ErrorException("stage failed on another rank")
+    expected = (reason = :pressure_positivity, failure = "cell 3")
+    @test vote(rank == last_rank ? retry : peer) == expected
+    @test vote(rank == last_rank ? ArgumentError("invalid") : retry) === nothing
+    gate = H.MixedHallProjectionError("energy gate", nothing)
+    @test vote(gate) == (reason = :projection, failure = "energy gate")
+
+    # The outward heat flux reverses within the step. The first full-step stage
+    # extrapolates it to a negative pressure, while half the step keeps every stage positive.
+    flux = (intercept = 10.0, slope = -8500.0)
+    model(; kwargs...) = last(
+        _mhc_model(
+            comm;
+            evolving = true,
+            electron_thermal_bath = ((outward_flux = flux,), nothing),
+            kwargs...,
+        ),
+    )
+    controls = (field_rtol = 1e-2, pressure_rtol = 5e-2)
+    @test_throws ArgumentError step!(model(), 1 / 256)
+    failure = try
+        step!(model(; max_levels = 0, controls...), 1 / 256)
+    catch err
+        err
+    end
+    @test failure isa OpenHallControllerError && failure.reason === :trial_limit
+    @test failure.detail.reason === :pressure_positivity
+    refined = model(; max_levels = 2, controls...)
+    step!(refined, 1 / 256)
+    state = mixed_hall_pic_state(refined)
+    @test state.step == 1 && state.report.field.controller.level == 1
+    @test all(>(0), parent(state.fields.pe))
+end
+
 @testset "Native mixed Hall PIC step-doubling controller" begin
     ensure_mpi_initialized!()
     comm = MPI.COMM_WORLD

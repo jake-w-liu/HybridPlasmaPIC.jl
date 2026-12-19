@@ -647,7 +647,8 @@ function _mixed_pencil_thermal_rate!(
             ue = electron(ions[d][I], current[d][I], reciprocal[I])
             value = HybridPlasmaPIC._open_hall_pressure_flux(pressure[I], ue)
             isfinite(value) || throw(
-                ArgumentError(
+                HybridPlasmaPIC._OpenHallRetry(
+                    :pressure_flux_range,
                     "mixed Hall electron pressure flux exceeds grid range at axis $d, owned index $I",
                 ),
             )
@@ -742,7 +743,8 @@ function _mixed_pencil_thermal_rate!(
             end
             represented = HybridPlasmaPIC._from_exact(T, rate)
             isfinite(represented) || throw(
-                ArgumentError(
+                HybridPlasmaPIC._OpenHallRetry(
+                    :pressure_rate_range,
                     "mixed Hall electron pressure rate exceeds grid range at owned index $I",
                 ),
             )
@@ -752,7 +754,8 @@ function _mixed_pencil_thermal_rate!(
                 rate += gamma_minus_one * conductive_power / volume
                 combined = HybridPlasmaPIC._from_exact(T, rate)
                 isfinite(combined) || throw(
-                    ArgumentError(
+                    HybridPlasmaPIC._OpenHallRetry(
+                        :conductive_rate_range,
                         "mixed Hall electron pressure rate with conduction exceeds grid range at owned index $I",
                     ),
                 )
@@ -775,7 +778,8 @@ function _mixed_pencil_thermal_rate!(
                         rate += gamma_minus_one * inward / volume
                         combined = HybridPlasmaPIC._from_exact(T, rate)
                         isfinite(combined) || throw(
-                            ArgumentError(
+                            HybridPlasmaPIC._OpenHallRetry(
+                                :bath_rate_range,
                                 "mixed Hall electron pressure rate with boundary heat exceeds grid range at owned index $I",
                             ),
                         )
@@ -816,7 +820,8 @@ function _mixed_pencil_thermal_rate!(
                 if !iszero(source_rate)
                     combined = HybridPlasmaPIC._from_exact(T, rate + source_rate)
                     isfinite(combined) || throw(
-                        ArgumentError(
+                        HybridPlasmaPIC._OpenHallRetry(
+                            :thermostat_rate_range,
                             "mixed Hall thermostat pressure rate exceeds grid range at owned index $I",
                         ),
                     )
@@ -922,7 +927,8 @@ function _mixed_pencil_pressure_affine!(
             values = map(rate -> rate[i], terms)
             value = HybridPlasmaPIC._rk4_affine_exact(affine, base[i], values, weights)
             isfinite(value) && value > zero(T) || throw(
-                ArgumentError(
+                HybridPlasmaPIC._OpenHallRetry(
+                    :pressure_positivity,
                     "mixed Hall RK electron pressure must be finite and positive at owned index $i",
                 ),
             )

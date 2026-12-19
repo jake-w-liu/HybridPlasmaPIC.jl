@@ -288,7 +288,8 @@ function _mixed_pencil_rk_affine!(out, initial, h, divisor, rates, weights, op)
                 values = map(rate -> rate[i], terms)
                 value = HybridPlasmaPIC._rk4_affine_exact(affine, base[c][i], values, weights)
                 isfinite(value) || throw(
-                    ArgumentError(
+                    HybridPlasmaPIC._OpenHallRetry(
+                        :affine_range,
                         "distributed mixed Hall RK field is outside grid range at component $c, owned index $i",
                     ),
                 )
@@ -417,7 +418,7 @@ function HybridPlasmaPIC.advance_mixed_hall_field!(
     work_atol = zero(T),
 ) where {D,T}
     settings = (rtol, atol, work_rtol, work_atol, state_rtol, state_atol)
-    return _mixed_pencil_advance!(out, B, n, ui, physics, op, work, dt, settings, nothing)
+    return _mixed_pencil_single_advance!(out, B, n, ui, physics, op, work, dt, settings, nothing)
 end
 
 """
@@ -459,7 +460,7 @@ function HybridPlasmaPIC.advance_mixed_hall_field!(
 ) where {D,T}
     settings = (rtol, atol, work_rtol, work_atol, state_rtol, state_atol)
     pressure = (out = out_pe, input = pe)
-    return _mixed_pencil_advance!(
+    return _mixed_pencil_single_advance!(
         out_B,
         B,
         n,
@@ -473,6 +474,16 @@ function HybridPlasmaPIC.advance_mixed_hall_field!(
         source_time,
         bath_energy,
     )
+end
+
+# Without a controller no finer level follows, so a rejected stage is an argument error.
+function _mixed_pencil_single_advance!(args...)
+    try
+        return _mixed_pencil_advance!(args...)
+    catch err
+        err isa HybridPlasmaPIC._OpenHallRetry && err.detail isa String || rethrow()
+        throw(ArgumentError(err.detail))
+    end
 end
 
 function _mixed_pencil_advance!(
@@ -751,16 +762,36 @@ function _mixed_pencil_bath_pressure_scales(faces, density, op)
     end
 end
 
+# A failed stage throws on every rank: the original error where it failed and the
+# agreement error elsewhere. One vote decides whether all ranks try a finer level.
+# Return the shared rejection, or `nothing` when the step must fail.
+function _mixed_pencil_trial_failure(err, comm)
+    (err isa InterruptException || err isa OutOfMemoryError || err isa StackOverflowError) &&
+        return nothing
+    rejection = if err isa HybridPlasmaPIC._OpenHallRetry
+        (reason = err.reason, failure = err.detail)
+    elseif err isa HybridPlasmaPIC.MixedHallProjectionError
+        (reason = :projection, failure = err.reason)
+    else
+        nothing
+    end
+    peer = err isa ErrorException && endswith(err.msg, "failed on another rank")
+    vote = rejection !== nothing ? 1 : peer ? 0 : 2
+    MPI.Allreduce(vote, MPI.MAX, comm) == 1 || return nothing
+    candidate = rejection === nothing ? MPI.Comm_size(comm) : MPI.Comm_rank(comm)
+    return MPI.bcast(rejection, MPI.Allreduce(candidate, MPI.MIN, comm), comm)
+end
+
 # Advance the accepted magnetic field (and evolved pressure) over `h` with the
 # serial open Hall dyadic step-doubling controller. Level `L` splits `h` into
 # `2^L` segments of length `δ=h/2^L`. Each segment compares one projected RK4
 # step of `δ` with two of `δ/2` from the same base and accepts the fine result
 # when the exact global maximum discrepancy is at most `atol+rtol*scale`.
 # A level whose segment duration breaks the explicit heat bound on any rank, or
-# whose discrepancy exceeds the gate, is retried at the next level. Exceptions
-# from owned stages reject the step through the collective guards. A finite
-# bath energy retry acts only on globally reduced powers, so all ranks take
-# the same retry. The caller publishes only after the entire level succeeds.
+# whose discrepancy exceeds the gate, is retried at the next level. So is a trial
+# that fails a projection gate, loses positive pressure, empties a finite bath or
+# leaves the grid range. Other exceptions reject the step through the collective
+# guards. The caller publishes only after the entire level succeeds.
 function _mixed_pencil_controlled_advance!(
     B_out,
     pe_out,
@@ -889,8 +920,9 @@ function _mixed_pencil_controlled_advance!(
                     _mixed_pencil_bath_endpoint(middle_bath, second, thermal),
                 )
             catch err
-                err isa HybridPlasmaPIC._OpenHallRetry && err.reason === :bath_energy || rethrow()
-                detail = (segment = segment, bath_energy = err.detail)
+                rejection = _mixed_pencil_trial_failure(err, op.comm)
+                rejection === nothing && rethrow()
+                detail = merge((segment = segment,), rejection)
                 accepted = false
                 break
             end
