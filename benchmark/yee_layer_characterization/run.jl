@@ -4,8 +4,9 @@ include("packet.jl")
 include("reflection.jl")
 
 # Fixed from the normal cases before any oblique result. Their measured return
-# fluences differ from the discrete solution by at most 0.2%. The classical
-# and shifted stretches must differ by more than this to count as resolved.
+# fluences differ from the discrete solution by at most 0.2%. A control must
+# miss by more than this. PML and CPML use each other's stretch. The scalar
+# layer nearly equals PML at normal incidence, so it uses its continuum limit.
 const PREDICTION_TOLERANCE = 0.02
 
 # Grid, launch and reference controls that run in their own hosted job.
@@ -169,13 +170,18 @@ function spectrum(samples, field, window, omega, dt)
 end
 
 # Compare the measured spectrum with the harmonic solution of the same map.
-# The scalar-conductivity layer has a different discrete loss and no entry.
 function predictions(case, plan, spectral)
-    case.method === :conductive && return nothing
-    cpml = case.method === :cpml
+    scalar, cpml = case.method === :conductive, case.method === :cpml
     peaks, other = cpml ? (CPML_PEAKS, CLASSICAL_PEAKS) : (CLASSICAL_PEAKS, CPML_PEAKS)
     rows = map(vec(plan.modes), vec(spectral)) do mode, row
-        predicted = discrete_reflection(case, plan, mode, peaks)
+        predicted, limit, control = if scalar
+            power = conductive_continuum_power(case, mode)
+            conductive_reflection(case, plan, mode), power, power
+        else
+            discrete_reflection(case, plan, mode, peaks),
+            continuum_power(case, mode, peaks),
+            abs2(discrete_reflection(case, plan, mode, other))
+        end
         measured = row.resolved ? complex(row.response_real, row.response_imag) : missing
         return (;
             row.frequency,
@@ -185,8 +191,8 @@ function predictions(case, plan, spectral)
             predicted_imag = imag(predicted),
             predicted_power = abs2(predicted),
             relative_error = abs(measured - predicted) / abs(predicted),
-            continuum_power = continuum_power(case, mode, peaks),
-            other_stretch_power = abs2(discrete_reflection(case, plan, mode, other)),
+            continuum_power = limit,
+            control_power = control,
             row.resolved,
         )
     end
@@ -197,7 +203,7 @@ function predictions(case, plan, spectral)
     summary = (;
         discrete = weighted(:predicted_power),
         continuum = weighted(:continuum_power),
-        other_stretch = weighted(:other_stretch_power),
+        control = weighted(:control_power),
         largest_bin_error = maximum(row -> row.relative_error, used),
     )
     return (; rows, summary)
@@ -426,22 +432,20 @@ function check_measurement(case, result)
             error("Reference leakage masks the bare PEC signal for $(case.name)")
         stats.return_fluence_ratio + stats.late_fluence_ratio < stats.pec_return_fluence_ratio ||
             error("Layer did not reduce the bare PEC return for $(case.name)")
-        if case.method !== :conductive
-            result.prediction === nothing && error("Missing reflection oracle for $(case.name)")
-            check_prediction(case, stats.return_fluence_ratio, result.prediction.summary)
-        end
+        result.prediction === nothing && error("Missing reflection oracle for $(case.name)")
+        check_prediction(case, stats.return_fluence_ratio, result.prediction.summary)
     end
     return nothing
 end
 
 function check_prediction(case, measured, oracle)
     error_ratio = abs(measured / oracle.discrete - 1)
-    control_ratio = abs(measured / oracle.other_stretch - 1)
+    control_ratio = abs(measured / oracle.control - 1)
     println((; case = case.name, measured, oracle..., error_ratio, control_ratio))
     error_ratio <= PREDICTION_TOLERANCE ||
         error("Return differs from the discrete layer solution for $(case.name)")
     control_ratio > PREDICTION_TOLERANCE ||
-        error("The return does not resolve the layer stretch for $(case.name)")
+        error("The return does not exclude the control for $(case.name)")
     return nothing
 end
 

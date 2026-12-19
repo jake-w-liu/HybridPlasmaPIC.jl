@@ -104,11 +104,15 @@ continuity check and the [complete-call comparison](../benchmark/empic_continuit
 `electromagnetic-mixed-modes` checks the [two-wave reference](../benchmark/empic_mixed_modes.jl)
 and saves the eight isolated process measurements in `empic-mixed-modes.log`.
 `yee-layers` runs the [vacuum packet campaign](../benchmark/yee_layer_characterization/README.md).
-Select `layer_case=normal` for the eight normal cases. The three baseline
-models, four wavelength and depth variations, and fine mesh run in three
-separate jobs with independent CSVs and logs. Oblique and corner cases
+Select `layer_case=normal` for the eleven normal cases. The three baseline
+models, four wavelength and depth variations, fine mesh and three grid, taper
+and padding checks run in four separate jobs with independent CSVs and logs. Oblique and corner cases
 each run individually.
 `coupled-empic` also runs the [two-population effectivity campaign](../benchmark/empic_effectivity.jl).
+`coupled-range` runs [complete coupled calls](../benchmark/empic_coupled_range.jl)
+near both ends of the exponent range in fresh processes. It compares them
+with an exactly scaled ordinary run, checks restart and saves time,
+allocation and process peaks in `empic-coupled-range.log`.
 `planar-ngp` checks the controller and [signed jumps, calendars and replay](EMPIC_COUPLED_ERROR_CONTROL.md#planar-jump-and-calendar-campaign)
 in both precisions. The artifact includes `planar-ngp-calendar.log`.
 `checkpoint-migrations` exercises serial raw and archive readers for

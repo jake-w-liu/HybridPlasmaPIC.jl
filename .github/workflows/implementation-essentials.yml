@@ -12,6 +12,7 @@ on:
           - electromagnetic-species
           - persistent-species
           - coupled-empic
+          - coupled-range
           - planar-ngp
           - collisional-transport
           - collision-resources
@@ -113,7 +114,7 @@ jobs:
     name: ${{ inputs.suite }} / Julia ${{ matrix.julia-version }} / ${{ matrix.part }}
     if: ${{ inputs.suite != 'format-candidate' }}
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ (inputs.suite == 'energy-resources' || inputs.suite == 'yee-layers') && 120 || (inputs.suite == 'collision-resources' || inputs.suite == 'collision-peaks') && 60 || 30 }}
+    timeout-minutes: ${{ (inputs.suite == 'energy-resources' || inputs.suite == 'yee-layers') && 120 || (inputs.suite == 'collision-resources' || inputs.suite == 'collision-peaks' || inputs.suite == 'coupled-range') && 60 || 30 }}
     strategy:
       fail-fast: false
       matrix:
@@ -194,6 +195,7 @@ jobs:
               "electromagnetic-species" => ("test_empic_species.jl", "test_empic1d_species.jl", "test_empic_relativistic_species.jl", "test_relativistic_energy_range.jl", "test_empic.jl", "test_empic1d.jl", "test_electrostatic_species_diversity.jl", "test_electrostatic_species.jl"),
               "persistent-species" => ("test_empic_persistent_schedule.jl", "test_empic_species_schedule.jl", "test_empic_species.jl", "test_empic1d_species.jl", "test_empic_relativistic_species.jl"),
               "coupled-empic" => ("test_empic_coupled_error_control.jl", "test_empic_coupled_effectivity.jl", "test_empic_persistent_schedule.jl", "test_empic_species_schedule.jl", "test_empic_species.jl", "test_empic1d_species.jl"),
+              "coupled-range" => ("test_empic_integer_fft.jl",),
               "planar-ngp" => ("test_empic_coupled_error_control.jl",),
               "ionizing-electrostatic" => ("test_ionizing_electrostatic.jl", "test_collisions.jl", "test_collisional_physics.jl", "test_ionization_growth_alias.jl", "test_ionization_arithmetic.jl", "test_exact_square_root.jl"),
               "ionization-resources" => ("test_ionizing_electrostatic.jl",),
@@ -371,6 +373,12 @@ jobs:
         run: |
           julia --startup-file=no --threads=1 --project=. benchmark/empic_effectivity.jl \
             2>&1 | tee empic-effectivity.log
+      - name: Compare scaled coupled calls through integer spectral recovery
+        if: ${{ inputs.suite == 'coupled-range' }}
+        shell: bash
+        run: |
+          julia --startup-file=no --threads=1 --project=. benchmark/empic_coupled_range.jl \
+            2>&1 | tee empic-coupled-range.log
       - name: Check out the parent of the EMPIC range change
         if: ${{ inputs.suite == 'electromagnetic-continuity' }}
         uses: actions/checkout@v7
@@ -528,6 +536,7 @@ jobs:
             empic-plans.log
             empic-mixed-modes.log
             empic-effectivity.log
+            empic-coupled-range.log
             planar-ngp-calendar.log
             slab-gyrokinetic-wave.log
             slab-gyrokinetic-refinement.log

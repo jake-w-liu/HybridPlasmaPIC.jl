@@ -84,3 +84,49 @@ function continuum_power(case, mode, peaks; samples = 4096)
     end
     return exp(-4 * case.depth * total / samples * mode.k[1] / hypot(mode.k...))
 end
+
+# The scalar layer multiplies E and B by q = (1-r)/(1+r), r = h lambda / 4,
+# before and after the vacuum map. Eliminate both TE magnetic components to get
+# one recurrence for E on whole nodes. Its limit has kx² = (omega + i lambda)² - ky².
+function conductive_reflection(case, plan, mode)
+    case.polarization === :te || throw(ArgumentError("the scalar recurrence covers TE only"))
+    (; dx, dt) = plan
+    kx, ky = mode.k
+    z = cis(-mode.omega * dt)
+    transverse = (2 * sin(ky * dx / 2) / dx)^2
+    function damping(x)
+        r = dt * first(layer_stretch(case, plan, x, CLASSICAL_PEAKS)) / 4
+        return (1 - r) / (1 + r)
+    end
+    # Combine the opening and closing curls seen by one half node with factor b.
+    weight(j, b) = damping(j * dx) + b^2 / damping(j * dx)
+    response(b) = -(dt / 2) * z / (z - b^2)
+    wall = first(plan.n)
+    probe = round(Int, plan.plane / dx)
+    value = 1.0 + 0.0im
+    b = damping((wall - 1 / 2) * dx)
+    magnetic = -response(b) * weight(wall - 1, b) * value / dx
+    for i = (wall-1):-1:probe
+        a = damping(i * dx)
+        balance = z / a - a + dt^2 * z * transverse * a / (z - a^2)
+        magnetic += dx / dt * value * balance
+        b = damping((i - 1 / 2) * dx)
+        inner = (weight(i, b) * value - magnetic * dx / response(b)) / weight(i - 1, b)
+        if i == probe
+            shift = cis(kx * dx)
+            incident = (value * shift - inner) / (shift - inv(shift))
+            return (value - incident) / incident
+        end
+        value = inner
+    end
+    error("The probe is outside the layer recurrence")
+end
+
+function conductive_continuum_power(case, mode; samples = 4096)
+    exponent = case.profile === :cubic ? 3 : 2
+    total = sum(1:samples) do j
+        rate = case.peak_rate * ((j - 0.5) / samples)^exponent
+        return imag(sqrt(complex(mode.omega, rate)^2 - mode.k[2]^2))
+    end
+    return exp(-4 * case.depth * total / samples)
+end

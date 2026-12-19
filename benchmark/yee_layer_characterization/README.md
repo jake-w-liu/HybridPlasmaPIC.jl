@@ -85,7 +85,7 @@ normalization control.
   harmonic and probe lattice. The phase includes round-trip propagation.
   Bins at or below `1e-8` of peak incident spectral power have blank
   response columns.
-- `prediction.csv` compares each PML and CPML bin with the
+- `prediction.csv` compares each strip or normal bin with the
   [discrete reflection](#discrete-reflection) and its continuum limit.
 - `budget.csv` contains field energy, conductive loss or signed PML
   exchange, the field defect and the exact bookkeeping check. Conductive
@@ -154,13 +154,15 @@ Coarse layers absorb more than the continuum layer, so refinement raises the
 return toward the limit at second order. Applied to the saved spectra at
 `1105c667`, the incident-weighted recurrence matches all seven measured PML
 and CPML return fluences within 0.2%. More depth or a larger rate lowers the
-limit. The scalar-conductivity layer uses a different discrete loss and has
-no entry here.
+limit. A second recurrence covers the scalar layer, whose limit integrates
+the imaginary part of `sqrt((ω + iλ)² - k_y²)`. It gives 2.014e-5 for the
+saved conductive spectrum, equal to the measurement at four digits.
 
-Every PML and CPML strip must now match its predicted return fluence within
-2%. The other stretch must miss by more than 2%, which shows that the packet
-resolves the layer law. This tolerance was fixed from the normal cases
-before any oblique result.
+Every strip must now match its predicted return fluence within 2%, and a
+control must miss by more than 2%. PML and CPML use each other's stretch.
+The scalar layer uses its continuum limit, since it differs from PML by only
+about 0.5% at normal incidence. This tolerance was fixed from the normal
+cases before any oblique result.
 
 ## Qualification
 
