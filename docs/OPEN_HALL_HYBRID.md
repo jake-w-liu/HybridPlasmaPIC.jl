@@ -366,7 +366,9 @@ The payload schema depends on the shape and thermal policy
 
 PCS adds 2048 to the corresponding CIC schema, preserving all wall and thermal
 policy offsets. Axial current inertia adds 8192 and Ohmic induction adds
-32768. Cubic deposition, gather and restart await qualification.
+32768. `test/test_open_hall_hybrid.jl` checks the cubic deposit and gather on a
+2D grid against the closed-form spline, and raw and archive restart of the
+isothermal model.
 
 When policies combine, a finite-capacity bath takes precedence, followed by
 flux-limited conduction, relaxing Robin, affine heat, aligned conduction,

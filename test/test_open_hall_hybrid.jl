@@ -266,6 +266,96 @@ end
     end
 end
 
+# The cubic spline in closed form on unit cells. Nodes beyond a wall fold onto it,
+# and wall nodes own half cells.
+@testset "Cubic open Hall deposit, gather and restart" begin
+    Q = Rational{BigInt}
+    spline(r) = r < 1 ? (4 - 6r^2 + 3r^3) / 6 : r < 2 ? (2 - r)^3 / 6 : zero(r)
+    n = (5, 4)
+    op = MixedShockOperators(n, (4.0, 4.0))
+    function weight(x, y, I)
+        near = filter(i -> clamp(i, 0, 4) == I[1] - 1, -2:6)
+        along = sum(i -> spline(abs(Q(x) - i)), near)
+        return along * sum(j -> spline(abs(Q(y) - j)), (I[2] - 1) .+ (-4, 0, 4))
+    end
+    function build(shape)
+        ps = ParticleSet{2,Float64}(40)
+        for p = 1:40
+            i, j = (p - 1) % 5, ((p - 1) ÷ 5) % 4
+            ps.x[1][p] = clamp(i + (mod(3p, 8) - 4) / 16, 0, 4)
+            ps.x[2][p] = mod(j + (mod(5p, 8) - 4) / 8, 4)
+            foreach(c -> ps.v[c][p] = (mod(c * p, 7) - 3) / 16, 1:3)
+            ps.weight[p] = (1 + mod(p, 3)) / 4
+        end
+        closed = OpenHallReservoir(0.0, 0.0, 0.0)
+        magnetic = [c == 3 ? exp(-x) / 8 : 0.0 for x = 0:4, _ = 1:4, c = 1:3]
+        st = OpenHallHybrid(
+            op,
+            HybridModel(IsothermalElectrons(0.0)),
+            [ps],
+            [(closed, closed)];
+            rng = Xoshiro(43),
+            max_levels = 4,
+            max_births = 1,
+            max_particles = 64,
+            max_draws = 64,
+            targets = ((0.0, 0.0), (0.0, 0.0)),
+            sat_speeds = (0.5, 0.5),
+            B = ntuple(c -> magnetic[:, :, c], 3),
+            shape,
+        )
+        return st, ps
+    end
+    st, ps = build(PCS())
+    init!(st, [ps])
+    markers() = eachindex(ps.weight)
+    function check_moments()
+        for I in CartesianIndices(n)
+            shares = [Q(ps.weight[p]) * weight(ps.x[1][p], ps.x[2][p], I) for p in markers()]
+            volume = I[1] in (1, 5) ? 1 // 2 : 1 // 1
+            @test abs(st.fields.n[I] - sum(shares) / volume) <= 32eps() * sum(shares) / volume
+            for c = 1:3
+                mean = sum(shares .* Q.(ps.v[c])) / sum(shares)
+                @test abs(st.fields.ui[c][I] - mean) <= 64eps()
+            end
+        end
+    end
+    check_moments()
+    step!(st, [ps], 1 / 8)
+    @test 0 < st.last_report.exits && length(ps.weight) == 40 - st.last_report.exits
+    check_moments()
+
+    rng = Xoshiro(47)
+    fields = (E = ntuple(_ -> randn(rng, n), 3), B = ntuple(_ -> randn(rng, n), 3))
+    HybridPlasmaPIC._open_hall_gather!(st, ps, fields)
+    for (out, field) in ((st.work.Ep, fields.E), (st.work.Bp, fields.B)), c = 1:3, p in markers()
+        share(I) = weight(ps.x[1][p], ps.x[2][p], I) * Q(field[c][I])
+        @test abs(out[c][p] - sum(share, CartesianIndices(n))) <= 64eps()
+    end
+
+    snapshot(st, ps) = deepcopy((
+        (ps.x, ps.v, ps.weight, ps.id, ps.tag),
+        HybridPlasmaPIC._hybrid_field_state(st.fields),
+        (st.time[], st.step[], st.last_dt[]),
+    ))
+    mktempdir() do directory
+        checkpoint, archive = joinpath(directory, "cubic.chk"), joinpath(directory, "cubic.run")
+        save_checkpoint(checkpoint, st, [ps])
+        archive_run(archive, st, [ps]; rng_seed = 43)
+        saved = snapshot(st, ps)
+        step!(st, [ps], 1 / 16)
+        expected = snapshot(st, ps)
+        for (load!, path) in ((load_checkpoint!, checkpoint), (load_archive!, archive))
+            load!(st, [ps], path)
+            @test isequal(snapshot(st, ps), saved)
+            step!(st, [ps], 1 / 16)
+            @test isequal(snapshot(st, ps), expected)
+        end
+        linear, others = build(CIC())
+        @test_throws ArgumentError load_checkpoint!(linear, [others], checkpoint)
+    end
+end
+
 # The donor scheme written out once more in rationals on unit cells. End nodes
 # own half cells, and γ - 1 = 1/2.
 @testset "Donor pressure map against a separate transcription" begin
