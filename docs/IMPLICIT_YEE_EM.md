@@ -370,7 +370,7 @@ The tests apply the inverse to the solver's own vacuum Jacobian on 1D grids and 
 unequal-spaced 2D and 3D grids, with every mode excited. They also compare linear
 iterations with the identity policy for a plasma in which light crosses eight cells
 per step. An independent port needed 15 iterations with the inverse and 127
-without it. No hosted run has covered these two checks yet. Setup and solve times at the
+without it. [Both checks passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50472342788) at `276a01be`. Setup and solve times at the
 same accepted residual remain to be measured.
 
 ## Planar periodic geometry
@@ -605,7 +605,7 @@ before publication.
   on Julia 1.13.5 with one leg per step. The same checks now also use population
   counts 4 and 2 for reflecting plates and for an event-free relativistic cavity, with
   a return to the same plate in a later leg and a contact exactly between two legs.
-  No hosted run has covered the subcycled cavity yet.
+  [All cases passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50472142141) at `10e89517`.
 
 ### Charged transverse mode
 

@@ -499,6 +499,28 @@ the reference impulse was 2.57 × 10⁻⁸ in Float32 and zero in Float64.
 The two populations retained the same exact next deadline after replay,
 17/4 in the retimed case and 3/4 in the sampled case.
 
+### Cost of range recovery
+
+The [scaled-call campaign](../benchmark/empic_coupled_range.jl) multiplies every weight
+and mass by `2^k`, which scales the fields and leaves the orbits unchanged. A call near
+either end of the exponent range can then be compared with the same call at `k = 0`.
+[All 34 calls passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50446859145) at `0132ba74`, with
+errors at most 0.21% of the gate and bitwise restart. The table gives the time and
+allocated bytes of one warmed call with integer recovery, relative to the same call at a
+middle exponent that needs no recovery.
+
+| Grid | Float32 time | Float32 bytes | Float64 time | Float64 bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Planar, 12 | 1.2–1.3 | 1.2–1.3 | 1.4–3.6 | 1.5–2.8 |
+| 5 | 1.1 | 1.1 | 1.1–2.5 | 1.1–2.0 |
+| 6×5 | 2.1–2.3 | 1.4–1.5 | 2.4–4.5 | 1.8–3.5 |
+| 6×5×5, CIC | 3.2–3.3 | 2.7–2.9 | 4.2–8.0 | 3.8–8.8 |
+| 6×5×5, PCS | 3.1–3.5 | 2.8–3.0 | 4.3–7.7 | 4.0–9.0 |
+
+The larger Float64 values belong to the upper end of the range. The slowest call took
+2.8 s and allocated 2.7 GB in total. Process peaks stayed below 1.27 GB, including Julia
+and compilation. Each time is a single sample, and larger grids are unmeasured.
+
 ## Tests and open limits
 
 Tests: `test/test_empic_coupled_error_control.jl` and

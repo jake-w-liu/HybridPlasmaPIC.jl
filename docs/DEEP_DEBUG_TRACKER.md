@@ -98,8 +98,9 @@ passed all 18 profiles against that revision. The largest correction at
 `c57ddeb6` allocated 440,141,776 bytes.
 The [mixed-mode run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50433920738/job/155613830267)
 passed all eight comparisons on unequal axes. Warmup set each process peak.
-Measure the complete coupled controller across the supported exponent
-range before closing its resource review.
+The complete coupled controller [passed all 34 calls](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50446859145)
+near both ends of the exponent range. Its [recovery cost](EMPIC_COUPLED_ERROR_CONTROL.md#cost-of-range-recovery)
+is measured on grids up to 6×5×5.
 
 [Group 11 at `e61cb75a`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49442319611/job/152196382171)
 reported one package finding. JET inferred that the polytropic metadata
