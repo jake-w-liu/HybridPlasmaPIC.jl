@@ -197,6 +197,33 @@ end
     @test all(maximum(abs, out[c] .- feasible[c]) <= 16b for c = 1:3)
 end
 
+@testset "Mixed Hall projection on $n cells in $T" for T in (Float32, Float64),
+    n in ((65, 16), (17, 6, 5), (3, 1))
+
+    op = MixedShockOperators(n, ntuple(d -> d == 1 ? T(n[1] - 1) / 8 : T(d), length(n)))
+    rng = MersenneTwister(7)
+    noise() = ntuple(_ -> randn(rng, T, n), 3)
+    work = MixedHallProjectionWorkspace(op)
+    project(field) = (out = map(similar, field); project_mixed_field!(out, field, op, work); out)
+    norm = reshape(op.sbp.H ./ op.dx[1], :, ntuple(_ -> 1, length(n) - 1)...)
+    product(a, b) = sum(c -> sum(norm .* Float64.(a[c]) .* b[c]), 1:3)
+    input, feasible = noise(), project(noise())
+    out = project(input)
+    # The removed part of a field is orthogonal to every feasible field, and the
+    # projection keeps feasible fields.
+    removed = map(-, input, out)
+    bound = 100eps(T) * sqrt(product(feasible, feasible) * product(removed, removed))
+    @test abs(product(feasible, removed)) <= bound
+    again = project(out)
+    @test all(c -> maximum(abs, again[c] .- out[c]) <= 100eps(T), 1:3)
+    rate = map(similar, input)
+    @test project_mixed_rate!(rate, input, out, op, work).work_passed
+    @test rate == out
+    # Scaling by a power of two is exact.
+    large = project(map(a -> ldexp.(a, 40), input))
+    @test all(c -> large[c] == ldexp.(out[c], 40), 1:3)
+end
+
 @testset "Mixed Hall uniform upstream equilibrium" begin
     T = Float64
     for D in (2, 3)

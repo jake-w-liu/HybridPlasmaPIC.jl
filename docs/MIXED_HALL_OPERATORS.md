@@ -62,22 +62,30 @@ V = {v : div v = 0,  vx = 0 and (curl v)x = 0 at both x faces}
 
 which includes all transverse modes, including DC and Nyquist. Normal face
 values are removed structurally. With `G = (dx·div, dx·face normal curl)` and
-`Q = I₃ ⊗ Qx`, the multiplier system is
+`Q = I₃ ⊗ Qx`, the removed part `c` is the smallest field in the Q norm with
 
 ```text
-K G Rn Q⁻¹ Gᵀ Kᵀ λ = K G Rn v
+K G c = K G Rn v
 ```
 
 where `K` drops one row per exact dependency: the first odd and first even x
 row of each joint transverse null class in the divergence block, and the first
 row of each class on each face. The choice is deterministic; there is no
-numerical rank cutoff. The solve uses `Krylov.minres_qlp!` without assembling
-a dense matrix.
+numerical rank cutoff.
+
+The norm and the removed faces depend on x only, so each transverse Fourier
+mode is independent. Within a mode the normal and the tangential part of `c`
+each solve a positive tridiagonal system on the odd and on the even x nodes
+(`src/fields/mixed_mode_projection.jl`). The solve is direct, costs
+`O(N log N)`, and eliminates without subtraction, so long waves keep
+their accuracy. Before it, the dropped rows take the values that make the
+rounded right-hand side consistent.
 
 A projection succeeds only if every gate passes; otherwise it throws
 `MixedHallProjectionError` before writing `out`. The gates are:
 
-- `solve.equation`: the retained system's residual within tolerance.
+- `solve.equation`: the residual of the retained rows within tolerance,
+  observed on the stored `c`.
   `solve.full_equation` (all original rows) is reported as a diagnostic only.
 - Direct divergence and normal-current checks on the whole candidate, scaled
   by `gdiv = dx(2/dx + Σ|ky| + Σ|kz|)` and `gj = dx(Σ|ky| + Σ|kz|)`. Stored
@@ -87,9 +95,13 @@ A projection succeeds only if every gate passes; otherwise it throws
   `state_atol`), and the change in `dot_Q(B, rate)` is gated.
 
 Keywords and defaults: `rtol = 100eps(T)`, `atol = 0`, `work_rtol = 100eps(T)`,
-`work_atol = 0`, `maxiter = 200`; the rate projection adds
+`work_atol = 0`; the rate projection adds
 `state_rtol = 100eps(T)` and `state_atol = 0`. Reports give residuals and
 thresholds in normalized Q units.
+
+`solve.equation` is relative to the constraint defects of the input. An input that is
+already feasible has only rounding defects, and on grids of several thousand x
+cells the rounding of the stored `c` can exceed `100eps(T)` of them. Set `atol` there.
 
 ## Usage rules
 
@@ -103,4 +115,4 @@ thresholds in normalized Q units.
 
 Tests are in `test/test_open_hall_hybrid.jl` ("Mixed Hall operator
 identities", "Mixed Hall projection solves independent rows and checks every
-physical row", "Mixed Hall uniform upstream equilibrium").
+physical row", "Mixed Hall projection on …", "Mixed Hall uniform upstream equilibrium").

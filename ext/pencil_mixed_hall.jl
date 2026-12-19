@@ -176,6 +176,20 @@ function _mixed_pencil_preflight(op, outputs, inputs; extra = (), private_storag
     return nothing
 end
 
+# Local work between two communications. A failure waits for the next agreement, so the
+# remaining communications still match on every rank. Fatal failures are excluded.
+function _mixed_pencil_defer(f, failure)
+    failure === nothing || return failure
+    try
+        f()
+        return nothing
+    catch err
+        (err isa InterruptException || err isa OutOfMemoryError || err isa StackOverflowError) &&
+            rethrow()
+        return err
+    end
+end
+
 function _mixed_pencil_derivative!(
     out,
     f,
@@ -199,17 +213,18 @@ function _mixed_pencil_derivative!(
         magnitude = MPI.Allreduce(local_magnitude, MPI.MAX, op.comm)
         safe = SpectralOperators._fft_safe_magnitude(T, op.transverse_count, op.gain[axis])
         scale = SpectralOperators._fft_input_scale(magnitude, safe)
-        HybridPlasmaPIC._mpi_collective_stage(op.comm, context, "FFT input scaling") do
+        scaled = _mixed_pencil_defer(nothing) do
             SpectralOperators._copy_fft_input!(parent(op.physical), src, scale)
         end
         mul!(op.spectral, op.plan, op.physical)
-        HybridPlasmaPIC._mpi_collective_stage(op.comm, context, "Fourier multiplication") do
+        failure = _mixed_pencil_defer(scaled) do
             modes = PencilArrays.global_view(op.spectral)
             SpectralOperators._apply_ik_store!(modes, modes, op.ik[axis-1], axis)
             HybridPlasmaPIC._mixed_finite(parent(op.spectral), "distributed mixed Fourier product")
         end
         ldiv!(op.physical, op.plan, op.spectral)
-        HybridPlasmaPIC._mpi_collective_stage(op.comm, context, "derivative output scaling") do
+        HybridPlasmaPIC._mpi_collective_stage(op.comm, context, "Fourier derivative") do
+            failure === nothing || throw(failure)
             transformed = parent(op.physical)
             HybridPlasmaPIC._mixed_finite(transformed, "distributed mixed inverse FFT")
             SpectralOperators._store_fft_output!(dst, transformed, scale)

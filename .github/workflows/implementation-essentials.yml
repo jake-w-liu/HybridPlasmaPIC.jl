@@ -195,6 +195,36 @@ jobs:
             julia --project=. tools/ci_distributed_fft.jl "$mode" \
               "$RUNNER_TEMP/distributed-models-env" "$MPI_RANKS"
           done
+      - name: Check out the iterative mixed Hall projection
+        if: ${{ !cancelled() && matrix.mode == 'models-extended-mixed-hall' }}
+        uses: actions/checkout@v7
+        with:
+          ref: 63d8c2599cc24196a4ffb9f7dda61abc131a3315
+          path: .hpic-before-projection
+          persist-credentials: false
+      - name: Compare the mixed Hall projection on two revisions
+        if: ${{ !cancelled() && matrix.mode == 'models-extended-mixed-hall' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          before="$RUNNER_TEMP/before-projection-env"
+          julia --project=. .hpic-before-projection/tools/ci_distributed_fft.jl prepare "$before" 2
+          for ranks in $([[ "$MPI_RANKS" == 2 ]] && echo 1) "$MPI_RANKS"; do
+            for revision in current before; do
+              environment="$RUNNER_TEMP/distributed-models-env"
+              [[ "$revision" == before ]] && environment="$before"
+              julia --project="$environment" -e '
+                import MPI
+                ranks, environment, revision = ARGS
+                script = "benchmark/mixed_hall_projection.jl"
+                julia = `$(Base.julia_cmd()) --threads=1 --project=$environment`
+                run(`$(MPI.mpiexec()) -n $ranks timeout 1200 $julia $script $revision`)
+              ' "$ranks" "$environment" "$revision" || {
+                # The former solver may exceed its limit. The current one may not.
+                [[ "$revision" == before ]] && echo "before: no result at $ranks ranks"
+              }
+            done
+          done
 
   essentials:
     name: ${{ inputs.suite }} / Julia ${{ matrix.julia-version }} / ${{ matrix.part }}

@@ -1127,7 +1127,6 @@ function _open_hall_controls(
     state_atol = projection_atol,
     work_rtol = 100eps(T),
     work_atol = zero(T),
-    maxiter = 200,
     log_bits = precision(T) + 16,
 ) where {T}
     r = _require_finite_nonnegative_real("field_rtol", field_rtol, T)
@@ -1155,7 +1154,6 @@ function _open_hall_controls(
         work_atol,
         state_rtol,
         state_atol,
-        maxiter,
     )
     for (old, converted) in (
         (projection_rtol, projection.rtol),
@@ -1390,7 +1388,6 @@ function _open_hall_bound_configuration(st::OpenHallHybrid{D,T}) where {D,T}
         state_atol = c.projection.state_atol,
         work_rtol = c.projection.work_rtol,
         work_atol = c.projection.work_atol,
-        maxiter = c.projection.maxiter,
         log_bits = c.log_bits,
     )
     current = _open_hall_configuration(
@@ -1732,7 +1729,6 @@ function _open_hall_register_owned!(remember, backing, owned, st::OpenHallHybrid
         st.work.force,
         st.work.hall,
         st.work.projection,
-        st.work.projection.solver,
         st.rng,
         st.rng_candidate,
         st.owners...,
@@ -2641,7 +2637,6 @@ function _open_hall_project_field!(st, out, B)
             atol = c.atol,
             work_rtol = c.work_rtol,
             work_atol = c.work_atol,
-            maxiter = c.maxiter,
         )
     catch err
         err isa MixedHallProjectionError || rethrow()
@@ -2678,7 +2673,6 @@ function _open_hall_project_rate!(st, out, rate, B)
             state_atol = c.state_atol,
             work_rtol = c.work_rtol,
             work_atol = c.work_atol,
-            maxiter = c.maxiter,
         )
     catch err
         err isa MixedHallProjectionError || rethrow()

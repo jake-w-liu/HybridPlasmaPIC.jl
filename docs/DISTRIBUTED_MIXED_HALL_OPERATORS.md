@@ -113,11 +113,10 @@ match serial.
 
 The projection sets normal `B` to zero at both x faces and removes divergence
 and face currents, targeting the same perpendicular space as the serial
-solver. Each rank keeps the multiplier rows of its transverse tile; dependent
-rows (DC and even-Nyquist null modes) are excluded by global transverse
-parity. A matrix-free MINRES-QLP solve uses exact global dot products, a
-common iteration bound and fresh checks of divergence and both face currents
-on the stored result. Field reports include orthogonality and energy; rate
+solver. Dependent rows (DC and even-Nyquist null modes) are excluded by global
+transverse parity. The [direct mode solver](MIXED_HALL_OPERATORS.md#perpendicular-projection)
+runs on full x lines after one more transpose of the transverse Fourier modes, with
+fresh checks of divergence and both face currents on the stored result. Field reports include orthogonality and energy; rate
 reports include the change in magnetic power. A failed check leaves the
 output untouched.
 

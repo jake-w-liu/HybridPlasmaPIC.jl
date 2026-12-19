@@ -156,3 +156,22 @@ end
     @test power.work_passed
     @test all(c -> _mho_error(out[c], target[c], comm) <= 128eps(), 1:3)
 end
+
+# The last grid has fewer z cells than the first process-grid dimension at eight ranks.
+@testset "Distributed mixed Hall projection matches the serial one" begin
+    comm = MPI.COMM_WORLD
+    for n in ((65, 16), (17, 8, 6), (9, 8, 2))
+        L = ntuple(d -> d == 1 ? (n[1] - 1) / 8 : Float64(d), length(n))
+        serial, op = MixedShockOperators(n, L), distributed_mixed_shock_operators(n, L; comm)
+        input = ntuple(c -> _mho_wave(n, c), 3)
+        expected = map(similar, input)
+        project_mixed_field!(expected, input, serial, MixedHallProjectionWorkspace(serial))
+        owned = map(a -> _mho_owned(op, a), input)
+        out, work = map(similar, owned), distributed_mixed_hall_projection_workspace(op)
+        project_mixed_field!(out, owned, op, work)
+        @test all(c -> _mho_error(out[c], expected[c], comm) <= 256eps(), 1:3)
+        zeros_out = map(a -> fill!(similar(a), 0.0), out)
+        project_mixed_field!(out, zeros_out, op, work)
+        @test all(a -> all(iszero, parent(a)), out)
+    end
+end

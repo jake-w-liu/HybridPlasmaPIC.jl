@@ -269,14 +269,13 @@ function HybridPlasmaPIC.distributed_mixed_hall_pic(
     state_atol = zero(T),
     work_rtol = 100eps(T),
     work_atol = zero(T),
-    maxiter = 200,
     max_levels = nothing,
     field_rtol = nothing,
     field_atol = nothing,
     pressure_rtol = nothing,
     pressure_atol = nothing,
 ) where {D,T}
-    requested_settings = (rtol, atol, work_rtol, work_atol, state_rtol, state_atol, maxiter)
+    requested_settings = (rtol, atol, work_rtol, work_atol, state_rtol, state_atol)
     config = _agree_configuration(op.comm, _MIXED_PENCIL_PIC) do
         _pencil_require_particle_shape(shape, true)
         closure = physics.closure
@@ -329,7 +328,6 @@ function HybridPlasmaPIC.distributed_mixed_hall_pic(
         atol = HybridPlasmaPIC._from_exact(T, controls.atol),
         work_rtol = HybridPlasmaPIC._from_exact(T, controls.work_rtol),
         work_atol = HybridPlasmaPIC._from_exact(T, controls.work_atol),
-        maxiter = controls.maxiter,
     )
     settings = (
         init_options.rtol,
@@ -338,7 +336,6 @@ function HybridPlasmaPIC.distributed_mixed_hall_pic(
         init_options.work_atol,
         HybridPlasmaPIC._from_exact(T, controls.state_rtol),
         HybridPlasmaPIC._from_exact(T, controls.state_atol),
-        init_options.maxiter,
     )
     work = HybridPlasmaPIC.distributed_mixed_hall_step_workspace(
         op;

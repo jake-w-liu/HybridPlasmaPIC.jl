@@ -63,7 +63,7 @@ model = OpenHallHybrid(op, physics, species, sources;
   grows or truncates a batch; exceeding one rejects the step.
 - Tolerances: `field_rtol = sqrt(eps(T))`, `field_atol = 0`, projection, state
   and work relative tolerances `100eps(T)` with absolute ones 0,
-  `maxiter = 200`, and `log_bits = precision(T) + 16` (at most 4096).
+  and `log_bits = precision(T) + 16` (at most 4096).
 
 Fill positions, velocities, weights and IDs, then call `init!(model, species)`
 once. Initialization draws nothing and does not prime velocities. To reset,

@@ -773,6 +773,9 @@ records which capabilities have test and CI evidence, and the
 
 ### Changed
 
+- The serial and distributed mixed Hall projections solve each transverse Fourier mode
+  directly instead of iterating. Their `maxiter` keyword and the solver fields of their
+  reports are gone. [Mixed Hall operators](docs/MIXED_HALL_OPERATORS.md)
 - The 3-D shock Crank–Nicolson solve caches its spectrum and transverse FFT
   plans in the workspace. [Shock CN](docs/SHOCK_CN.md)
 - `SpectralOperators` resolves from the General registry (compat `0.1.10`).

@@ -56,8 +56,8 @@ Keywords:
   `max_draws`, `source_flux_profiles`: ion injection (below).
 - `max_levels`, `field_rtol`, `field_atol`, `pressure_rtol`,
   `pressure_atol`: field controller (below).
-- `rtol`, `atol`, `state_rtol`, `state_atol`, `work_rtol`, `work_atol`,
-  `maxiter`: projection controls.
+- `rtol`, `atol`, `state_rtol`, `state_atol`, `work_rtol`, `work_atol`:
+  projection controls.
 
 Each simulation owns its operator scratch exclusively.
 

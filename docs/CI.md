@@ -176,6 +176,9 @@ errors, work, constraints and restart checks in `implicit-yee-em-mode.log`.
 `sheared-hybrid` measures [circular-mode errors](SHEARED_PERIODIC_HYBRID.md#circular-hall-mode)
 and nonzero work on the periodic map in `sheared-hall-wave.log`.
 
+`pencil-models-mixed-hall` also compares [projection and RK4 times](../benchmark/mixed_hall_projection.jl)
+with the former iterative projection.
+
 `shock-cn` compares [complete implicit shock steps](../benchmark/shock_cn_steps.jl) with
 the first version of the solver and saves their times in `shock-cn-steps.log`.
 

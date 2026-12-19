@@ -265,7 +265,6 @@ function _mixed_pencil_advance_preflight(
         atol = from_exact(T, control.atol),
         work_rtol = from_exact(T, control.work_rtol),
         work_atol = from_exact(T, control.work_atol),
-        maxiter = control.maxiter,
     ),
     (
         state_rtol = from_exact(T, control.state_rtol),
@@ -416,9 +415,8 @@ function HybridPlasmaPIC.advance_mixed_hall_field!(
     state_atol = zero(T),
     work_rtol = 100eps(T),
     work_atol = zero(T),
-    maxiter = 200,
 ) where {D,T}
-    settings = (rtol, atol, work_rtol, work_atol, state_rtol, state_atol, maxiter)
+    settings = (rtol, atol, work_rtol, work_atol, state_rtol, state_atol)
     return _mixed_pencil_advance!(out, B, n, ui, physics, op, work, dt, settings, nothing)
 end
 
@@ -456,11 +454,10 @@ function HybridPlasmaPIC.advance_mixed_hall_field!(
     state_atol = zero(T),
     work_rtol = 100eps(T),
     work_atol = zero(T),
-    maxiter = 200,
     source_time = nothing,
     bath_energy = nothing,
 ) where {D,T}
-    settings = (rtol, atol, work_rtol, work_atol, state_rtol, state_atol, maxiter)
+    settings = (rtol, atol, work_rtol, work_atol, state_rtol, state_atol)
     pressure = (out = out_pe, input = pe)
     return _mixed_pencil_advance!(
         out_B,

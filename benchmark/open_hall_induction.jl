@@ -99,9 +99,7 @@ function measure(dim, cells)
         raw,
         B,
         op,
-        MixedHallProjectionWorkspace(op);
-        rtol = 1e-10,
-        maxiter = 1024,
+        MixedHallProjectionWorkspace(op),
     )
     constraints = check_projection(raw, projected, op)
 
@@ -121,8 +119,7 @@ function measure(dim, cells)
     @assert abs(current + expected + UPRIME) < tol
     power_error = abs(power - (-UPRIME + factor * 3 / 8))
     rates = (raw = errors(raw, exact, n), projected = errors(projected, exact, n))
-    iterations = report.solve.iterations
-    println((; dim, cells, rates, constraints, iterations, power, flux, current, power_error))
+    println((; dim, cells, rates, constraints, power, flux, current, power_error))
     return (; rates, power_error)
 end
 
