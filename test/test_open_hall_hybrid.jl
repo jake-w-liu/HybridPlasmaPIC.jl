@@ -279,20 +279,20 @@ end
         return along * sum(j -> spline(abs(Q(y) - j)), (I[2] - 1) .+ (-4, 0, 4))
     end
     function build(shape)
-        ps = ParticleSet{2,Float64}(40)
+        loaded = ParticleSet{2,Float64}(40)
         for p = 1:40
             i, j = (p - 1) % 5, ((p - 1) ÷ 5) % 4
-            ps.x[1][p] = clamp(i + (mod(3p, 8) - 4) / 16, 0, 4)
-            ps.x[2][p] = mod(j + (mod(5p, 8) - 4) / 8, 4)
-            foreach(c -> ps.v[c][p] = (mod(c * p, 7) - 3) / 16, 1:3)
-            ps.weight[p] = (1 + mod(p, 3)) / 4
+            loaded.x[1][p] = clamp(i + (mod(3p, 8) - 4) / 16, 0, 4)
+            loaded.x[2][p] = mod(j + (mod(5p, 8) - 4) / 8, 4)
+            foreach(c -> loaded.v[c][p] = (mod(c * p, 7) - 3) / 16, 1:3)
+            loaded.weight[p] = (1 + mod(p, 3)) / 4
         end
         closed = OpenHallReservoir(0.0, 0.0, 0.0)
         magnetic = [c == 3 ? exp(-x) / 8 : 0.0 for x = 0:4, _ = 1:4, c = 1:3]
-        st = OpenHallHybrid(
+        stepper = OpenHallHybrid(
             op,
             HybridModel(IsothermalElectrons(0.0)),
-            [ps],
+            [loaded],
             [(closed, closed)];
             rng = Xoshiro(43),
             max_levels = 4,
@@ -304,7 +304,7 @@ end
             B = ntuple(c -> magnetic[:, :, c], 3),
             shape,
         )
-        return st, ps
+        return stepper, loaded
     end
     st, ps = build(PCS())
     init!(st, [ps])

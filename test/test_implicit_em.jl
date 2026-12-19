@@ -96,13 +96,13 @@ end
 @testset "Charge-only ions hold still under moving electrons" begin
     h = 1 / 8
     function build(; shift = 0.0, mobile = [true, false])
-        electrons = ParticleSet{1,Float64}(5; q = -1, m = 1)
-        ions = ParticleSet{1,Float64}(5; q = 1, m = 4)
-        electrons.x[1] .= (0:4) .+ shift .* sinpi.(2 .* (0:4) ./ 5)
-        ions.x[1] .= 0:4
-        species = [electrons, ions]
+        light = ParticleSet{1,Float64}(5; q = -1, m = 1)
+        heavy = ParticleSet{1,Float64}(5; q = 1, m = 4)
+        light.x[1] .= (0:4) .+ shift .* sinpi.(2 .* (0:4) ./ 5)
+        heavy.x[1] .= 0:4
         grid = FourierGrid((5,), (5.0,))
-        return ImplicitEMPICStepper(grid, CIC(), species; c = 1.0, mobile), species
+        pair = [light, heavy]
+        return ImplicitEMPICStepper(grid, CIC(), pair; c = 1.0, mobile), pair
     end
 
     # Only electrons respond, so the squared plasma frequency is one. With two

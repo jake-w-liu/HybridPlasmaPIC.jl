@@ -50,10 +50,10 @@ end
                 ps.v[3][k] = speed * cospi(k / 4) / 2
             end
         end
-        species = [electrons, ions]
-        st = CollisionalElectrostaticPIC(
-            ElectrostaticPIC(g, species),
-            species;
+        pair = [electrons, ions]
+        wrapper = CollisionalElectrostaticPIC(
+            ElectrostaticPIC(g, pair),
+            pair;
             dt = 1 / 64,
             rng = Xoshiro(7),
             coulomb_log,
@@ -62,7 +62,7 @@ end
             split = :coulomb_verlet_coulomb,
             source_accounting = true,
         )
-        return st, species
+        return wrapper, pair
     end
     phase(species) = deepcopy([(ps.x, ps.v) for ps in species])
     account(st, species) = electrostatic_diagnostics(st, species).source_accounting
@@ -76,9 +76,9 @@ end
     end
     function closes(st, species)
         source = account(st, species)
-        work, now = source.cumulative, stored(st, species)
-        return source.initial.energy + sum(w -> w.energy, work) == now.energy && all(
-            c -> source.initial.momentum[c] + sum(w -> w.momentum[c], work) == now.momentum[c],
+        stages, now = source.cumulative, stored(st, species)
+        return source.initial.energy + sum(w -> w.energy, stages) == now.energy && all(
+            c -> source.initial.momentum[c] + sum(w -> w.momentum[c], stages) == now.momentum[c],
             1:3,
         )
     end
