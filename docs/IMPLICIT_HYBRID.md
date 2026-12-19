@@ -519,8 +519,8 @@ corresponding schema. Restore checks the spline both in that number and in
 `configuration.shape`. The heat mode below covers one restart for each
 spline. On axes of one, two or three nodes, where a stencil repeats nodes,
 `test/test_implicit_hybrid.jl` compares fields, orbits and particle work with
-a longer box of identical copies and checks restart. No hosted run has covered
-that comparison yet.
+a longer box of identical copies and checks restart. This comparison
+[passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50467506998) on Julia 1.13.5.
 
 Only initialized states can be saved. Particles and every public field array
 are stored verbatim. Restore requires the same species count, order and q/m

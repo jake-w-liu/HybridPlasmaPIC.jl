@@ -282,14 +282,10 @@ end
 # value inside step 3. The second starts and stops on step ends. The third starts late.
 # The fourth is zero and the last never supplies a whole marker, so neither may draw.
 const HOT = (1000, 1, 1)
-const WARMING = (
-    times = (1 // 8, 3 // 8),
-    values = ((1 // 4, 1 // 8, 1 // 2), (1 // 2, 1 // 4, 1 // 8)),
-)
-const TURNING = (
-    times = (0, 1 // 4, 1 // 2),
-    values = ((0, 1 // 4), (1 // 2, 0), (-1 // 4, 1 // 8)),
-)
+const WARMING =
+    (times = (1 // 8, 3 // 8), values = ((1 // 4, 1 // 8, 1 // 2), (1 // 2, 1 // 4, 1 // 8)))
+const TURNING =
+    (times = (0, 1 // 4, 1 // 2), values = ((0, 1 // 4), (1 // 2, 0), (-1 // 4, 1 // 8)))
 const STEADY_DRIFT = (1 // 8, -1 // 8)
 const PROFILED = (
     (
@@ -440,8 +436,7 @@ end
 
     # A restart needs the same profiles.
     steadier = merge(first(PROFILED), (drift = STEADY_DRIFT,))
-    other, other_species =
-        thermal_fixture(profiled_reservoir((steadier, Base.tail(PROFILED)...)))
+    other, other_species = thermal_fixture(profiled_reservoir((steadier, Base.tail(PROFILED)...)))
     before = snapshot(other, other_species)
     @test_throws ArgumentError H._restore_checkpoint_state!(other, other_species, middle)
     @test R.same(snapshot(other, other_species), before)

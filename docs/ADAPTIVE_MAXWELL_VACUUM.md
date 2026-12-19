@@ -319,7 +319,7 @@ partitioned and remeshed runs. Restore checks the completed history on a
 detached hierarchy and replays the exact prefix before publication.
 A synchronized save retains its original format.
 `test/test_adaptive_maxwell.jl` compares split and full steps, raw and archive
-restart, and rejection of altered pending records. No hosted run has covered
-the archive and altered-record checks yet.
+restart, and rejection of altered pending records. These checks
+[passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50467510478) on Julia 1.13.5.
 The [CUDA multirate solver](CUDA_ADAPTIVE_MAXWELL.md) saves at synchronized
 boundaries only.

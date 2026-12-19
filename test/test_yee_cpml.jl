@@ -112,10 +112,8 @@ contents(x::Union{H._YeePMLCurrent,H._YeePMLCurrentWitness}) =
 contents(saved::NamedTuple) = map(contents, saved)
 contents(model::YeePML) = contents(H._checkpoint_state(model))
 
-@testset "Prescribed current in the electric stage, schema $schema" for (schema, kappa, alpha) in (
-    (3, 1, 0),
-    (4, 3, 1 // 2),
-)
+@testset "Prescribed current in the electric stage, schema $schema" for (schema, kappa, alpha) in
+                                                                        ((3, 1, 0), (4, 3, 1 // 2))
     for T in (Float32, Float64)
         driven(; prescribed_current = true) =
             cpml_fixture(T; kappa = T(kappa), alpha = T(alpha), prescribed_current)

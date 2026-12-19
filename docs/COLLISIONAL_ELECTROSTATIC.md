@@ -159,7 +159,8 @@ exact mean of the sampled law, and follow two single-speed populations to one
 temperature and a Maxwellian fourth moment. A plasma wave carried by fast
 electrons over heavy ions follows linear moment equations that include the
 speed dependence of the scattering rate, and the synchronous split approaches
-their continuous solution at second order. No hosted run has covered these
-three yet. The Lie split has no such test with a nonzero field.
+their continuous solution at second order. These three
+[pass](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50468673545) on Julia 1.13.5. The Lie split has no such test with a
+nonzero field.
 Progress is tracked under P37 in
 [package status](OPENCODE_PACKAGE_STATUS.md).

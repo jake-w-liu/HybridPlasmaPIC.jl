@@ -289,13 +289,7 @@ end
     )
         for (direction, squares) in ((0, 1), (1, 2), (-1, 2))
             wavenumber = π / 2 * sqrt(squares)
-            @test follows(
-                law,
-                (1.0, 0.5, 0.0),
-                direction,
-                scale * wavenumber^2,
-                scale * wavenumber,
-            )
+            @test follows(law, (1.0, 0.5, 0.0), direction, scale * wavenumber^2, scale * wavenumber)
         end
     end
     tensor = (κ_parallel = 1.0, κ_perpendicular = 1 / 4, electron_mass = mass)

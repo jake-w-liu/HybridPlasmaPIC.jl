@@ -562,6 +562,13 @@ before publication.
   integrals in both kinematics, tiled scatter parity, raw and archive replay into
   populations of other sizes, rejection of a plate crossing, and the lowest vacuum
   mode of a graded cavity in both polarizations with second-order frequency error.
+- `test/test_implicit_yee_subcycles.jl` (1D–3D): population counts 4 and 2, with
+  forces, currents, charge, fields and energy rebuilt from direct cloud integrals
+  along every leg. Cases include seam and full-period crossings, unequal cloud
+  widths, diagonal legs through shared knots, segment-budget rejection, proper
+  velocities near 10⁶ c with kinetic-change bounds, raw and archive replay, and
+  variable steps of a uniform magnetized plasma against its exact linear system.
+  No hosted run has covered this file yet.
 
 ### Charged transverse mode
 
@@ -588,12 +595,6 @@ the largest component or position error against the discrete solution was
 Gauss checks returned zero. The 3D run restored after seven steps and
 matched through step eight. The same job passed 153 regression checks.
 
-Subcycle qualification needs independent variable-step trajectories, mixed
-population counts, signed seam and full-period crossings, and raw and
-archive replay with nonzero grid-current work. Relativistic subcycles also
-need independent proper-momentum work bounds and checks near the light-speed
-limit. Tensor subcycles need diagonal paths through simultaneous knots,
-anisotropic cloud widths and segment-budget rejection in 2D and 3D.
 PEC qualification needs independent cavity modes, nonneutral Gauss
 and plate closure, both-plate and terminal impacts, charged
 relativistic reflection and raw/archive replay after nonzero

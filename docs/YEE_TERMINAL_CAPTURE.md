@@ -461,9 +461,10 @@ resource usage still need runtime qualification. A further case mixes
 profiled flux, temperature and drift with a steady source. It covers steps
 with several knots, knots on step ends, a delayed source, sources that never
 supply a marker, rejection by `max_births` and by a source too hot for the
-box, and restart during and after the pulses. No hosted run has covered that
-case yet. The same file covers first-drift capture: crossing and exact terminal births,
-a rejected capture budget, and restart with captured and surviving births.
+box, and restart during and after the pulses. It
+[passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50468844588) on Julia 1.13.5. The same file covers first-drift
+capture: crossing and exact terminal births, a rejected capture budget, and
+restart with captured and surviving births.
 
 ## Stationary specular particle walls
 

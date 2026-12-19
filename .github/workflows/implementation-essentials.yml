@@ -260,7 +260,7 @@ jobs:
               "toroidal-solid" => ("test_toroidal_solid_models.jl",),
               "implicit-em" => ("test_implicit_em.jl", "test_implicit_hybrid_phase.jl"),
               "implicit-hybrid-pressure" => ("test_implicit_hybrid_pressure.jl", "test_implicit_hybrid_heating.jl", "test_implicit_hybrid.jl", "test_implicit_hybrid_subcycle.jl", "test_implicit_hybrid_phase.jl", "test_scalar_pressure_range.jl", "test_evolving_pressure.jl", "test_evolving_pressure_accuracy.jl", "test_evolving_pressure_energy.jl", "test_transport_electrons.jl", "test_transport_electrons_io.jl", "test_transport_hyperresistivity.jl"),
-              "implicit-yee-em" => ("test_implicit_yee_em.jl", "test_implicit_yee_transverse.jl", "test_implicit_yee_cell_tiling.jl", "test_implicit_yee_nonuniform.jl"),
+              "implicit-yee-em" => ("test_implicit_yee_em.jl", "test_implicit_yee_transverse.jl", "test_implicit_yee_cell_tiling.jl", "test_implicit_yee_nonuniform.jl", "test_implicit_yee_subcycles.jl"),
               "static-composite-es" => ("test_static_composite_electrostatic.jl", "test_dynamic_composite_electrostatic.jl"),
               "source-representation" => ("test_static_composite_electrostatic.jl", "test_dynamic_composite_electrostatic.jl", "test_toroidal_annulus_hybrid.jl", "test_jet.jl", "test_quality.jl"),
               "adaptive-composite-es" => ("test_adaptive_composite_electrostatic.jl", "test_harmonic_adaptive_composite_electrostatic.jl", "test_static_composite_electrostatic.jl", "test_dynamic_composite_electrostatic.jl"),

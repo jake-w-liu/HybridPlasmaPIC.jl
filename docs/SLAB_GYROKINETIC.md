@@ -988,8 +988,8 @@ Tests:
   kinetic-electron field symbols with their energies, and raw/archive
   continuation for schemas 3, 4, 6, 7, 20, 21 and 26. The sheared guide also has
   ring gathers across both seams, energy exchange between field and particles
-  against an independent port, and admission checks. No hosted run has passed
-  this file yet.
+  against an independent port, and admission checks. The file
+  [passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50467242134) on Julia 1.13.5.
 - `test/test_slab_gyrokinetic_pairs.jl`: constant-guide and default mirror pair
   laws for equal, weighted and interspecies pairs, with momentum and energy per
   pair, first and second moments of the sampled law, the relaxation probability

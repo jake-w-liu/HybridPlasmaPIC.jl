@@ -635,12 +635,8 @@ const _ACE_PROGRAM_CASES = (
 
 @testset "Programmed voltages, $(case.label)" for case in _ACE_PROGRAM_CASES
     first_corners, second_corners = case.corners
-    grid(cells...) = CartesianAMRHierarchy(
-        (3, 3),
-        (6.0, 6.0),
-        map(c -> (0, c), cells);
-        neumann = case.neumann,
-    )
+    grid(cells...) =
+        CartesianAMRHierarchy((3, 3), (6.0, 6.0), map(c -> (0, c), cells); neumann = case.neumann)
     coarse, fine = grid((2, 2)), grid((1, 2), (2, 2))
     clouds = ntuple(_ -> YeeTriangularCloud(0.5), 2)
     function build(mesh = coarse, position = (2.75, 3.25); options...)
@@ -865,12 +861,8 @@ end
     @test result.inventory.prescribed_neumann_flux == 4
 
     # Flux belongs to Neumann axes and matches across a periodic seam.
-    strip = CartesianAMRHierarchy(
-        (4, 4),
-        (4.0, 4.0);
-        periodic = (true, false),
-        neumann = (false, true),
-    )
+    strip =
+        CartesianAMRHierarchy((4, 4), (4.0, 4.0); periodic = (true, false), neumann = (false, true))
     for bad in (((1, -1), (0, 0)), ((0, 0), ((0, -1), (0, 1))), ((0, 0), (NaN, 0)))
         @test_throws ArgumentError vacant(strip, bad)
     end
