@@ -286,17 +286,18 @@ end
 
 # One deuterium and one electron species with equal densities in the C-Mod field.
 # The wave is resonant with the ions on the magnetic axis.
-function feedback_case()
+# The deuterium can be split into `parts` identical species of equal density.
+function feedback_case(parts = 1)
     prob = H.Raycon.RayconProblem(;
         eq = H.Raycon.cmod_parameters().eq,
-        amass = [1 / 1836, 2.0],
-        acharge = [-1.0, 1.0],
-        n0 = [1e20, 1e20],
-        na = [0.9, 0.9],
-        nb = [1.0, 1.0],
-        t0 = [3.0, 3.0],
-        ta = [0.9, 0.9],
-        tb = [1.0, 1.0],
+        amass = [1 / 1836; fill(2.0, parts)],
+        acharge = [-1.0; fill(1.0, parts)],
+        n0 = [1e20; fill(1e20 / parts, parts)],
+        na = fill(0.9, parts + 1),
+        nb = fill(1.0, parts + 1),
+        t0 = fill(3.0, parts + 1),
+        ta = fill(0.9, parts + 1),
+        tb = fill(1.0, parts + 1),
         freq = 60e6,
         kphi = -10.0,
     )
@@ -363,6 +364,37 @@ end
     @test isapprox(fraction(last(electron_trace(2base.T[1]))), 0.903246; atol = 2e-3)
     @test isapprox(fraction(partition), 0.317276; atol = 2e-3)
     @test isapprox(fraction(last(ion_trace(2base.T[2]))), 0.331419; atol = 2e-3)
+
+    # Two identical half-density species are the same plasma, so each absorbs half of
+    # the ion share and the electrons keep theirs. The absorbed power of each species
+    # enters the step control, so only totals are comparable and not node maps.
+    halves = feedback_case(2).prob
+    pairs = (2 => 1, 3 => 2)
+    live = (; surface..., ion_populations = pairs)
+    options = (; receiver..., feedback = live, launch...)
+    single = raycon_annulus_ion_heating(mesh, units, halves; options...)
+    joint = raycon_annulus_ion_heating(
+        mesh,
+        units,
+        halves,
+        pairs;
+        receiver.ion_power,
+        receiver.deposition_scale,
+        feedback = live,
+        launch...,
+    )
+    row = [1 // 2, pressure(base.T[2]) / 2]
+    moments = reshape(Q[pressure(base.T[1]); row; row], 5, 1)
+    half_nodes, half, other = H._tah_ion_rf_trace_feedback(mesh, single, moments)
+    @test sum(half) == Q(1 // 4) && half[3] > other
+    share = half[1] + half[2]
+    @test isapprox(2share, partition[1] + partition[2]; rtol = 1e-5)
+    @test isapprox(other - share, absorbed; rtol = 1e-5)
+    # Both receivers share that trace and its ledger.
+    maps, ledger = H._tah_joint_ion_rf_trace(mesh, joint, moments)
+    @test maps[1] == half_nodes && ledger.receivers[1] == (half[1], half[2])
+    @test isapprox(Float64.(maps[2]), Float64.(maps[1]); rtol = 1e-9)
+    @test sum(sum, ledger.receivers) + ledger.other + ledger.unallocated == Q(1 // 4)
 end
 
 @testset "Raycon feedback keeps its launch budget through depletion and restart" begin
@@ -390,24 +422,42 @@ end
         feedback = surface,
         launch...,
     )
+    # One launch heats two identical half-density populations.
+    pairs = (2 => 1, 3 => 2)
+    joint = raycon_annulus_ion_heating(
+        mesh,
+        units,
+        feedback_case(2).prob,
+        pairs;
+        receiver.ion_power,
+        budget...,
+        feedback = (; surface..., ion_populations = pairs),
+        launch...,
+    )
     # Two opposed beams per cell give the ions the prescribed temperature.
     pe = Float64(Q(base.T[1]) / driven.ray.temperature)
-    function plasma(source)
-        ions = ParticleSet{3,Float64}(144; q = 1, m = 1)
-        load_toroidal_annulus_cold!(ions, mesh; number_density = 1, particles_per_cell = (2, 2, 2))
-        foreach(v -> v .= sqrt(pe) .* (-1) .^ (1:144), ions.v)
+    function plasma(source, parts)
+        populations = [ParticleSet{3,Float64}(144; q = 1, m = 1) for _ = 1:parts]
+        loading = (number_density = 1 / parts, particles_per_cell = (2, 2, 2))
+        for ions in populations
+            load_toroidal_annulus_cold!(ions, mesh; loading...)
+            foreach(v -> v .= sqrt(pe) .* (-1) .^ (1:144), ions.v)
+        end
         beta0 = toroidal_annulus_vacuum_flux(mesh; strength = 1.0)
         options = (; beta0, pe0 = fill(pe, mesh.n), pressure_reservoir = (pe, pe))
-        return ToroidalAnnulusHybridPIC(mesh, [ions]; options..., source...), [ions]
+        return ToroidalAnnulusHybridPIC(mesh, populations; options..., source...), populations
     end
-    for source in ((rf_heating = heated,), (ion_rf_heating = driven,))
-        st, species = plasma(source)
+    electron_samples(r) = r.opening_density_and_temperature
+    ion_samples(r) = map(Tuple, r.opening_density_and_temperatures)
+    joint_samples(r) = map(s -> Tuple(s.electrons), r.opening_density_and_temperatures)
+    for (source, parts, samples, debit) in (
+        ((rf_heating = heated,), 1, electron_samples, r -> r.last_launch_energy),
+        ((ion_rf_heating = driven,), 1, ion_samples, r -> r.last_partition.launched),
+        ((ion_rf_heating = joint,), 2, joint_samples, r -> r.last_debit),
+    )
+        st, species = plasma(source, parts)
         init!(st, species)
         report() = getproperty(toroidal_annulus_diagnostics(st, species), only(keys(source)))
-        samples(r) =
-            haskey(source, :rf_heating) ? r.opening_density_and_temperature :
-            map(Tuple, r.opening_density_and_temperatures)
-        debit(r) = haskey(source, :rf_heating) ? r.last_launch_energy : r.last_partition.launched
         step!(st, species, h)
         first_report = report()
         @test debit(first_report) == rate * launched
@@ -418,7 +468,7 @@ end
         mktempdir() do dir
             path = joinpath(dir, "feedback.chk")
             save_checkpoint(path, st, species)
-            restored, particles = plasma(source)
+            restored, particles = plasma(source, parts)
             init!(restored, particles)
             load_checkpoint!(restored, particles, path)
             step!(st, species, h)
