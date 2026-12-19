@@ -248,8 +248,7 @@ end
     heater[1, 1, 1], heater[2, 1, 1] = 2, 1
     pulse = (times = (0.0, 2YEE_DT, 4YEE_DT), gains = (0, 1, 0))
     sources = ((power_density = 1 // 8,), (power_density = heater, envelope = pulse))
-    pulsed(; kwargs...) =
-        at_rest(; electron_heat = 0, electron_heat_sources = sources, kwargs...)
+    pulsed(; kwargs...) = at_rest(; electron_heat = 0, electron_heat_sources = sources, kwargs...)
     function check(model, step, gain)
         expected = [step * h / 8 + heater[base(a)...] * h * gain for a in addresses(model)]
         supply = adaptive_yee_hybrid_state(model).electron_external_heat.cumulative_supply
@@ -309,9 +308,10 @@ end
         electron_heat = [Q(c == (2, 2)) for c in columns]
         options = (; mesh = wide, field = (1.0, s, 0.0), dt = 1 / 8, electron_heat)
         column(; kwargs...) = at_rest(; options..., electron_diffusivity, kwargs...)
-        after(moved) = map(columns) do c
-            c == (2, 2) ? 1 - 2moved : c in ((1, 2 - s), (3, 2 + s)) ? moved : 0 // 1
-        end
+        after(moved) =
+            map(columns) do c
+                c == (2, 2) ? 1 - 2moved : c in ((1, 2 - s), (3, 2 + s)) ? moved : 0 // 1
+            end
         hot, capped = column(), column(; electron_heat_flux_cap = 1 / 2)
         foreach(step!, (hot, capped))
         @test density(hot) == after(1 // 8) && density(capped) == after(1 // 16)

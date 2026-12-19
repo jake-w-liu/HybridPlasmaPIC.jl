@@ -51,13 +51,7 @@ function _ayhy_deposit_density(coupling, paths, background::_AdaptiveYeePathBack
     leaf_totals = _AycTotals(length(coupling.topology.cell_volumes))
     current = _ayc_deposit_current(coupling, paths, nothing, leaf_totals)
     total = sum(path -> path.charge, paths; init = zero_charge)
-    return _ayhy_path_density_result(
-        coupling,
-        background,
-        current,
-        _ayc_totals(leaf_totals),
-        total,
-    )
+    return _ayhy_path_density_result(coupling, background, current, _ayc_totals(leaf_totals), total)
 end
 
 function _ayhy_path_density_result(coupling, background, current, live_leaf_charge, total)

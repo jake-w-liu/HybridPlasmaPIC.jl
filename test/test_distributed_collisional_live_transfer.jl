@@ -195,8 +195,7 @@ end
         species, whole = _crs_species(comm), _crs_species(MPI.COMM_SELF)
         # These speeds carry particles into other cells and around the box.
         foreach(ps -> foreach(a -> a .*= 6, ps.v), (species..., whole...))
-        vectors(name) =
-            [ntuple(d -> getproperty(ps, name)[d][p], 3) for ps in whole for p = 1:64]
+        vectors(name) = [ntuple(d -> getproperty(ps, name)[d][p], 3) for ps in whole for p = 1:64]
         x, v, q = vectors(:x), vectors(:v), [ps.q for ps in whole for _ = 1:64]
         split = (split_policy = :coulomb_verlet_coulomb, step_policy = :variable)
         grid = first(_clt_grids(comm))
