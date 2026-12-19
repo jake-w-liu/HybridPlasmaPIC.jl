@@ -66,23 +66,27 @@ end
 end
 
 # Complete the same stored per-axis stencil, with one publication per component.
-function _gather_vector_stencil_exact(field_at, st, n, stamp, ::Type{T}, boundary) where {T}
-    Q = _exact_rational
-    sums = (zero(Rational{BigInt}), zero(Rational{BigInt}), zero(Rational{BigInt}))
+# The stored weights and fields are binary, so the sums need no common divisors.
+function _gather_vector_stencil_exact(
+    field_at,
+    st::NTuple{D,Any},
+    n,
+    stamp,
+    ::Type{T},
+    boundary,
+) where {D,T<:_IEEEFloat}
+    weights = map(axis -> map(_dyadic_parts, axis[2]), st)
+    sums = (_DyadicSum(), _DyadicSum(), _DyadicSum())
     for c in stamp
         o = Tuple(c)
-        weight = one(Rational{BigInt})
-        for d = 1:length(n)
-            weight *= Q(st[d][2][o[d]])
-        end
+        weight, power = _dyadic_product(ntuple(d -> weights[d][o[d]], Val(D))...)
         values = field_at(_stencil_node_index(st, n, o, boundary))
-        sums = (
-            sums[1] + Q(values[1]) * weight,
-            sums[2] + Q(values[2]) * weight,
-            sums[3] + Q(values[3]) * weight,
-        )
+        sums = map(sums, values) do total, value
+            integer, exponent = _dyadic_parts(value)
+            _dyadic_add(total, weight * integer, power + exponent)
+        end
     end
-    out = map(x -> _from_exact(T, x), sums)
+    out = map(x -> _from_exact(T, _exact_rational(x)), sums)
     all(isfinite, out) ||
         throw(ArgumentError("complete vector gather exceeds its materialized field range"))
     return out

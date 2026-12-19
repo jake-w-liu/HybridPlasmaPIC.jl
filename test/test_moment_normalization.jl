@@ -204,6 +204,18 @@ end
     check_exact(ps, FourierGrid((2, 2), (1.0f-25, 1.0f-25)), FixedMomentShape((1e-30, 1.0 - 1e-30)))
 end
 
+# Independent nearest-even rounding cell (never calls the production converter).
+function rounding_cell_contains(x::T, exact::Q) where {T<:Union{Float32,Float64}}
+    isfinite(x) || return false
+    lo, hi = prevfloat(x), nextfloat(x)
+    (isfinite(lo) && isfinite(hi)) || return false
+    lower = (Q(lo) + Q(x)) / 2
+    upper = (Q(x) + Q(hi)) / 2
+    even = iseven(reinterpret(T === Float32 ? UInt32 : UInt64, x))
+    return (exact > lower || (even && exact == lower)) &&
+           (exact < upper || (even && exact == upper))
+end
+
 @testset "Integer deposits equal rational sums in $(D)D $T" for D = 1:3, T in (Float32, Float64)
     rng = MersenneTwister(410 + D)
     g = FourierGrid(ntuple(d -> 4 + d, D), ntuple(_ -> T(3) / 7, D))
@@ -241,6 +253,30 @@ end
         @test sums == expected
         current = H._exact_moment(ps, (ps.weight, ps.v[2]), g, shape, ps.q)
         @test current == (expected[3] .- 1 // 3) ./ prod(Q, g.dx)
+    end
+    # The exact gather rounds each weighted field sum once.
+    sample(_) = ldexp(rand(rng, T) - T(1) / 2, rand(rng, -9:9))
+    fields = ntuple(_ -> map(sample, CartesianIndices(g.n)), 3)
+    fields[2] .*= floatmin(T)
+    for shape in (CIC(), TSC(), PCS()), p = 1:10
+        stencil = ntuple(d -> H._stencil1d(shape, H._particle_cell_position(ps, g, d, p)), D)
+        stamp = CartesianIndices(ntuple(_ -> H.width(shape), D))
+        gathered = H._gather_vector_stencil(
+            index -> map(a -> a[index...], fields),
+            stencil,
+            g.n,
+            stamp,
+            T,
+            Val(:periodic),
+            Val(true),
+        )
+        for c = 1:3
+            total = sum(stamp) do offset
+                node = ntuple(d -> mod(stencil[d][1] + offset[d] - 1, g.n[d]) + 1, D)
+                Q(fields[c][node...]) * prod(d -> Q(stencil[d][2][offset[d]]), 1:D)
+            end
+            @test rounding_cell_contains(gathered[c], total)
+        end
     end
     ps.v[1][1] = T(Inf)
     sums = ntuple(_ -> fill(zero(Q), g.n), 4)
@@ -339,17 +375,6 @@ end
     @test isequal(es1.Jy, exact_moment(ps, g, NGP(), 2, ps.q))
 end
 
-# Independent nearest-even rounding cell (never calls the production converter).
-function rounding_cell_contains(x::T, exact::Q) where {T<:Union{Float32,Float64}}
-    isfinite(x) || return false
-    lo, hi = prevfloat(x), nextfloat(x)
-    (isfinite(lo) && isfinite(hi)) || return false
-    lower = (Q(lo) + Q(x)) / 2
-    upper = (Q(x) + Q(hi)) / 2
-    even = iseven(reinterpret(T === Float32 ? UInt32 : UInt64, x))
-    return (exact > lower || (even && exact == lower)) &&
-           (exact < upper || (even && exact == upper))
-end
 @testset "Independent rounding cells and preserved boundaries" begin
     T = Float64
     # Raw sum overflows, but signed remainder and normalization are finite;

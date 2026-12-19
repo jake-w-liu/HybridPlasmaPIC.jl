@@ -1,4 +1,4 @@
-# P42: cost of exact particle moments before and after their integer sums.
+# P42: cost of exact particle moments and gathers before and after their integer sums.
 #
 #   julia --startup-file=no --threads=1 --project=. benchmark/exact_moment_costs.jl BASELINE
 #
@@ -6,7 +6,7 @@
 # identical exact sums, rounded densities and model states. Every kernel case must
 # also be faster than the baseline. The density rows give the cost of the exact
 # fallback over the exponent range beside the ordinary call.
-using FFTW, Random
+using FFTW, Profile, Random
 
 const BASELINE_SHA = "4750c1043e062dda997bf7a4486f73058cf20228"
 length(ARGS) == 1 || error("Expected the baseline checkout")
@@ -89,6 +89,31 @@ function kernels()
     return nothing
 end
 
+function gathers()
+    n = (8, 8, 8)
+    for T in (Float32, Float64), (shape, points) in ((:CIC, 2), (:TSC, 3), (:PCS, 4))
+        calls = map((OLD, NEW)) do h
+            g, ps = population(h, T, n, 8)
+            rng = MersenneTwister(7)
+            fields = ntuple(_ -> randn(rng, T, n), 3)
+            kernel, stamp = getproperty(h, shape)(), CartesianIndices((points, points, points))
+            return () -> map(1:h.nparticles(ps)) do p
+                stencil = ntuple(
+                    d -> h._stencil1d(kernel, h._particle_cell_position(ps, g, d, p)),
+                    3,
+                )
+                h._gather_vector_stencil(stencil, n, stamp, T, Val(:periodic), Val(true)) do index
+                    map(a -> a[index...], fields)
+                end
+            end
+        end
+        isequal(calls[1](), calls[2]()) || error("The gathers differ for $shape $T")
+        ratio = report((; gather = shape, n, T), calls..., 8 * prod(n))
+        ratio > 1 || error("The $shape $T gather is slower than the baseline")
+    end
+    return nothing
+end
+
 function density_range()
     n = (8, 8, 8)
     for T in (Float32, Float64)
@@ -151,6 +176,11 @@ function complete_steps()
             isequal(a.st.beta, b.st.beta) &&
             all(isequal((p.x, p.v), (q.x, q.v)) for (p, q) in zip(a.species, b.species)) ||
             error("The $name states differ after $(a.st.step) steps")
+        # Where the remaining time goes, for choosing the next change.
+        Profile.clear()
+        @profile foreach(_ -> b.run(), 1:20)
+        println("profile of 20 $name steps")
+        Profile.print(; format = :flat, sortedby = :count, mincount = 60, C = false)
     end
     return nothing
 end
@@ -158,4 +188,5 @@ end
 density_range()
 complete_steps()
 kernels()
+gathers()
 println("Both revisions returned identical results")
