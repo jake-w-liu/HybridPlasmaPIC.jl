@@ -9,9 +9,11 @@ motion is periodic and may cross any number of pencil boundaries. The field adva
 [fixed-moment operators](DISTRIBUTED_MIXED_HALL_OPERATORS.md); the serial
 counterpart is [open Hall PIC](OPEN_HALL_HYBRID.md).
 
-MPI test: `test/test_distributed_mixed_hall_controller.jl` (step-doubling
-controller with evolving pressure, including checkpoint save and load). Other
-options have no MPI runtime test yet.
+MPI tests: `test/test_distributed_mixed_hall_controller.jl` covers the step-doubling
+controller with evolving pressure. `test/test_distributed_mixed_hall_boundaries.jl`
+covers reflecting, partly absorbing and sheathed ion faces, the thermostat, and finite
+and relaxing baths. Both save and load checkpoints. Ion injection, D3 and
+restart on another rank count have no MPI runtime test yet.
 
 ## Construct and advance
 

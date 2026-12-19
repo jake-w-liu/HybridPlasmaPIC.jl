@@ -133,7 +133,10 @@ direct solver with the iterative one it replaced. On
 | 65×16×16 | Float64 | rejected by its gates | 603 ms |
 
 The iterative solver also failed its gates on every other tested combination. The direct
-solver passed all of them. One RK4 advance on 65×16×16 cells took 6.8 s and allocated
+solver passed all of them. With
+[8 ranks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50477885145/job/155753284021)
+on the same kind of hosted runner, the 9×8 projection fell from 16.5 s to 0.33 s in Float32
+and from 48.6 s to 0.40 s in Float64. One RK4 advance on 65×16×16 cells took 6.8 s and allocated
 1.28 GB per rank at that commit, before the exact work sums moved to fixed storage.
 
 ## Magnetic RK4 advance with prescribed moments

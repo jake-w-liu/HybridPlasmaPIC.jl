@@ -19,6 +19,8 @@ end
 if EXTENDED_GROUP in ("all", "mixed-hall")
     include("test_distributed_mixed_hall_operators.jl")
     include("test_distributed_mixed_hall_controller.jl")
+    # Uses the ions of the controller test.
+    include("test_distributed_mixed_hall_boundaries.jl")
 end
 if EXTENDED_GROUP in ("all", "collisional")
     # The live transfer file uses fixtures of the two files before it.
