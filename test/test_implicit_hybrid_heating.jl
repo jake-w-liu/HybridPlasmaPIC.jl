@@ -257,4 +257,135 @@ const LIMITED = FluxLimitedConductingElectrons(2.0; kappa = 1 / 8, electron_mass
         @test isequal(state(target...), state(st, species))
     end
 end
+
+# The wave 1 + a*cos(k.x) has a gradient only where the temperature is one. Each flux
+# there is the classical one divided by 1 + strength*|m|/cap for the midpoint amplitude
+# m, so the midpoint rule 2(m - a) = -dt*rate*m/(1 + strength*m/cap) is a quadratic.
+@testset "Limited heat flux of plane waves" begin
+    mass, dt = 1 / 2, 1 / 4
+    cap = 0.4 * sqrt(2 / π) / sqrt(mass)
+    function midpoint(a, rate, strength)
+        c = strength / cap
+        b = 1 + dt * rate / 2 - c * a
+        return 2 * (sqrt(b^2 + 4 * c * a) - b) / (2 * c) - a
+    end
+    function follows(closure, field, direction, rate, strength)
+        cells = direction == 0 ? (4,) : (4, 4)
+        wave = [cospi((I[1] - 1 + direction * (I[end] - 1)) / 2) for I in CartesianIndices(cells)]
+        a = 1 / 2
+        st, species = build(closure; cells, pressure = 1 .+ a .* wave, field, mass = 2.0^60)
+        init!(st, species)
+        return all(1:4) do k
+            a = midpoint(a, rate, strength)
+            step!(st, species, dt)
+            maximum(abs, st.fields.pe .- (1 .+ a .* wave)) <= 8k * TOL
+        end
+    end
+    isotropic(; options...) = FluxLimitedConductingElectrons(2.0; electron_mass = mass, options...)
+    for (law, scale) in (
+        (isotropic(; kappa = 1.0), 1.0),
+        (isotropic(; kappa = 1.0, conductivity = :spitzer, reference_temperature = 2), 2.0^-2.5),
+        (isotropic(; kappa = 8.0, conductivity = :spitzer, reference_temperature = 4), 1 / 4),
+    )
+        for (direction, squares) in ((0, 1), (1, 2), (-1, 2))
+            wavenumber = π / 2 * sqrt(squares)
+            @test follows(
+                law,
+                (1.0, 0.5, 0.0),
+                direction,
+                scale * wavenumber^2,
+                scale * wavenumber,
+            )
+        end
+    end
+    tensor = (κ_parallel = 1.0, κ_perpendicular = 1 / 4, electron_mass = mass)
+    for (law, scale) in (
+        (FieldAlignedFluxLimitedConductingElectrons(2.0; tensor...), 1.0),
+        (
+            FieldAlignedSpitzerConductingElectrons(2.0; tensor..., reference_temperature = 2.0),
+            2.0^-2.5,
+        ),
+    )
+        # The second field also drives a flux out of the plane, which counts toward the cap.
+        for field in ((3.0, 4.0, 0.0), (2.0, 3.0, 6.0)), direction in (1, -1)
+            k = (π / 2, direction * π / 2, 0.0)
+            along = sum(field .* k) / sum(abs2, field)
+            flux = k ./ 4 .+ (3 / 4 * along) .* field
+            @test follows(
+                law,
+                field,
+                direction,
+                scale * sum(k .* flux),
+                scale * sqrt(sum(abs2, flux)),
+            )
+        end
+    end
+
+    # A wholly cold state stays cold. Cold cells next to warm ones are rejected.
+    for law in (isotropic(; kappa = 1.0), isotropic(; kappa = 1.0, conductivity = :spitzer))
+        st, species = build(law; pressure = 0.0, speed = 1 / 16)
+        init!(st, species)
+        step!(st, species, 1 / 16)
+        @test all(iszero, st.fields.pe) && st.step[] == 1
+        mixed, particles = build(law; pressure = [1.0, 0.0, 1.0, 1.0])
+        before = state(mixed, particles)
+        @test_throws ArgumentError init!(mixed, particles)
+        @test isequal(state(mixed, particles), before)
+    end
+end
+
+@testset "Limited heat with each linear solver" begin
+    function make(preconditioner, subcycles)
+        return build(
+            LIMITED;
+            pressure = [1.0, 1.125, 1.0, 0.875],
+            speed = 1 / 16,
+            preconditioner,
+            subcycles,
+        )
+    end
+    intervals = (1 / 16, 1 / 32, 1 / 64)
+    for (subcycles, schemas) in (
+        (1, (identity = 35, hall = 36, hall_advection = 37)),
+        (
+            2,
+            (
+                identity = 38,
+                hall = 39,
+                hall_advection = 40,
+                boris_chain = 41,
+                hall_advection_chain = 42,
+            ),
+        ),
+    )
+        reference = nothing
+        for (preconditioner, schema) in pairs(schemas)
+            st, species = make(preconditioner, subcycles)
+            init!(st, species)
+            foreach(dt -> step!(st, species, dt), intervals[1:2])
+            raw_copy = make(preconditioner, subcycles)
+            archive_copy = make(preconditioner, subcycles)
+            other = make(preconditioner === :identity ? :hall : :identity, subcycles)
+            mktempdir() do dir
+                raw, archive = joinpath(dir, "state.chk"), joinpath(dir, "state.run")
+                save_checkpoint(raw, st, species)
+                archive_run(archive, st, species; rng_seed = 1)
+                @test deserialize(raw).schema == schema
+                load_checkpoint!(raw_copy..., raw)
+                load_archive!(archive_copy..., archive)
+                before = state(other...)
+                @test_throws ArgumentError load_checkpoint!(other..., raw)
+                @test isequal(state(other...), before)
+            end
+            for target in ((st, species), raw_copy, archive_copy)
+                step!(target..., intervals[3])
+                @test isequal(state(target...), state(st, species))
+            end
+            # A preconditioner changes the path of the solve and not its solution.
+            solution = (st.fields.pe, st.fields.B..., species[1].x..., species[1].v...)
+            reference === nothing && (reference = deepcopy(solution))
+            @test all(map((a, b) -> maximum(abs, a .- b) <= 64 * TOL, solution, reference))
+        end
+    end
+end
 end # module

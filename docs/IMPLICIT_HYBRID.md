@@ -590,6 +590,8 @@ write and continuation checks passed.
 
 Independent checks remain for general nonlinear residuals, dispersion,
 the Hall preconditioners' inverse and convergence benefit, Ohmic work and
-resource budgets. Limited heat also needs a midpoint cap and Spitzer reference,
-cold-state admission, and preconditioner and continuation checks for schemas
-36–42.
+resource budgets. For limited heat, `test/test_implicit_hybrid_heating.jl`
+compares plane waves with the exact midpoint amplitude under all three spectral
+limiters, in 1D and along both diagonals in 2D. It also checks cold states, and
+solutions and restart with every preconditioner (schemas 35–42). No hosted run
+has covered these limited-heat checks yet.
