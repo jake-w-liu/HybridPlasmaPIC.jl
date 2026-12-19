@@ -5,14 +5,19 @@ const H = HybridPlasmaPIC
 const Q = Rational{BigInt}
 
 # The coupled annulus fixture of test_toroidal_annulus_hybrid.jl, with an
-# optional RF source built from the owned mesh.
-function fixture(::Type{T}, source = mesh -> nothing) where {T}
+# optional RF source built from the owned mesh. `minor` fills the third population.
+function fixture(
+    ::Type{T},
+    source = mesh -> nothing;
+    ion_source = mesh -> nothing,
+    minor = mesh -> ParticleSet{3,T}(0; q = 3, m = 5),
+) where {T}
     mesh = ToroidalAnnulusGrid((3, 3, 3); R0 = 2, r_inner = 1 / 4, r_outer = 1 / 2, T = T)
     count = (mesh.n[1] - 1) * mesh.n[2] * mesh.n[3]
     species = [
         ParticleSet{3,T}(count; q = 1, m = 1),
         ParticleSet{3,T}(count; q = 2, m = 3),
-        ParticleSet{3,T}(0; q = 3, m = 5),
+        minor(mesh),
     ]
     for (index, p) in enumerate(species[1:2])
         load_toroidal_annulus_cold!(
@@ -38,6 +43,7 @@ function fixture(::Type{T}, source = mesh -> nothing) where {T}
         pe0 = pressure,
         pressure_reservoir = (T(1 / 4), T(1 / 32)),
         rf_heating = source(mesh),
+        ion_rf_heating = ion_source(mesh),
     )
     return mesh, st, species
 end
@@ -282,6 +288,182 @@ end
     @test isequal(H._checkpoint_state(st, species), before)
     @test st.rf_opening === opening
     @test isequal(toroidal_annulus_diagnostics(st, species).rf_heating, rf)
+end
+
+# Velocities of one site after its thermal part gains the energy `work`.
+function warmed(velocities, weights, mass, work)
+    m = mass .* big.(weights)
+    bulk = map(v -> sum(m .* v) / sum(m), velocities)
+    thermal = sum(map((v, u) -> sum(m .* (v .- u) .^ 2), velocities, bulk)) / 2
+    factor = sqrt(1 + BigFloat(work) / thermal)
+    return map((v, u) -> u .+ factor .* (v .- u), velocities, bulk)
+end
+
+@testset "Ion receiver heats warm and cold sites and keeps the rest $T" for T in (Float32, Float64)
+    mesh = ToroidalAnnulusGrid((3, 3, 3); R0 = 2, r_inner = 1 / 4, r_outer = 1 / 2, T = T)
+    drift = (1 / 4, -1 / 8, 1 / 2)
+    # Node, offset in cells, weight and velocity of each marker.
+    rows = (
+        # Warm site (2, 1, 1): a tie goes to the first node and the seam wraps.
+        ((2, 1, 1), (0, 0, 0), 1 / 2, (1 / 4, 0, 1 / 8)),
+        ((2, 1, 1), (1 / 2, 1 / 4, 0), 1 / 4, (-1 / 2, 3 / 8, 0)),
+        ((1, 1, 3), (3 / 4, 0, 3 / 4), 1, (1 / 8, -1 / 4, 1)),
+        # Cold site (2, 2, 2): groups {4, 6} and {5, 7} by falling weight.
+        ((2, 2, 2), (0, 0, 0), 1 / 2, drift),
+        ((2, 2, 2), (1 / 8, 0, 0), 1 / 2, drift),
+        ((2, 2, 2), (0, 1 / 8, 0), 1 / 4, drift),
+        ((2, 2, 2), (0, 0, 1 / 8), 1 / 8, drift),
+        # One marker alone at (2, 3, 3), and one beside a weightless marker at (3, 2, 1).
+        ((2, 3, 3), (0, 0, 0), 1, drift),
+        ((2, 2, 1), (3 / 4, 0, 0), 1, drift),
+        ((2, 2, 1), (3 / 4, 0, 0), 0, (0, 0, 0)),
+        # Two markers on the inner wall at (1, 1, 2).
+        ((1, 1, 2), (0, 0, 0), 1, drift),
+        ((1, 1, 2), (0, 0, 0), 1, (0, 0, 0)),
+        # Two markers at (1, 3, 1), whose energy is too small to change a velocity.
+        ((1, 3, 1), (1 / 4, 0, 0), 1, drift),
+        ((1, 3, 1), (1 / 4, 0, 0), 1, (1, 1, 1)),
+    )
+    ions = ParticleSet{3,T}(length(rows); q = 1, m = 3)
+    for (p, (node, offset, weight, velocity)) in enumerate(rows), d = 1:3
+        ions.x[d][p] = mesh.op.coordinates[d][node[d]] + T(offset[d]) * mesh.dx[d]
+        ions.v[d][p] = velocity[d]
+        ions.weight[p] = weight
+    end
+    before = map(copy, ions.v)
+    tiny = Q(1 // big(2)^200)
+    power = Q[0 0 0; 1//4 1//2 1//8; 0 1//16 0]
+    pending = zeros(Q, mesh.n)
+    pending[2, 1, 1], pending[1, 1, 2], pending[1, 3, 1] = Q(1 // 32), Q(1 // 64), tiny
+    opening, exposure = copy(pending), Q(1 // 8)
+    available = [pending[I] + exposure * power[I[1], I[2]] for I in CartesianIndices(pending)]
+
+    left, opened, work = H._tah_ion_rf_apply!(ions, mesh, power, pending, exposure)
+    @test pending == opening && isequal(opened, before)
+    released = (CartesianIndex(2, 1, 1), CartesianIndex(2, 2, 2))
+    @test all(I -> left[I] == (I in released ? 0 : available[I]), CartesianIndices(left))
+    @test work.ideal == sum(I -> available[I], released)
+    @test all(d -> ions.v[d][8:end] == before[d][8:end], 1:3)
+
+    hot = warmed(map(v -> v[1:3], before), ions.weight[1:3], 3, available[2, 1, 1])
+    @test all(d -> ions.v[d][1:3] == T.(hot[d]), 1:3)
+    # Groups of mass 9/4 and 15/8 part along the axis with relative speed sqrt(2W/mu).
+    first_mass, second_mass = big(9 / 4), big(15 / 8)
+    total = first_mass + second_mass
+    speed = sqrt(2 * BigFloat(available[2, 2, 2]) * total / (first_mass * second_mass))
+    expected = drift[3] .+ speed / total .* [second_mass, -first_mass, second_mass, -first_mass]
+    @test ions.v[3][4:7] == T.(expected)
+    @test all(d -> ions.v[d][4:7] == before[d][4:7], 1:2)
+
+    # The receipt holds the represented changes, close to the ideal ones.
+    masses = 3 .* Q.(ions.weight)
+    change(f) = sum(masses .* (f(map(a -> Q.(a), ions.v)) .- f(map(a -> Q.(a), before))))
+    @test work.stored == change(v -> sum(a -> a .^ 2, v)) / 2
+    @test work.momentum == ntuple(d -> change(v -> v[d]), 3)
+    @test abs(work.stored - work.ideal) <= 32 * eps(T)
+    @test maximum(abs, work.momentum) <= 32 * eps(T)
+end
+
+@testset "A spent launch still heats a site that fills later" begin
+    T = Float64
+    h, site = 1 / 1024, (2, 2, 2)
+    # One marker waits at the site. The other crosses into it toroidally in the third step.
+    function pair(mesh)
+        markers = ParticleSet{3,T}(2; q = 3, m = 5)
+        node = ntuple(d -> mesh.op.coordinates[d][site[d]], 3)
+        foreach(d -> markers.x[d] .= node[d] + mesh.dx[d] / 8, 1:3)
+        edge = (markers.x[1][1], markers.x[2][1], node[3] + mesh.dx[3] / 2)
+        reach = mesh.dx[3] / 1024
+        chord = to_cartesian(mesh, (edge[1], edge[2], edge[3] + reach)) .- to_cartesian(mesh, edge)
+        speed = 1 / 4
+        markers.x[3][2] = edge[3] + 5 / 2 * h * speed * reach / hypot(chord...)
+        foreach((v, c) -> v .= (0, -speed * c / hypot(chord...)), markers.v, chord)
+        markers.weight .= (2.0^-10, 2.0^-9)
+        markers.id .= UInt64.(1:2)
+        return markers
+    end
+    # The launch lasts one and a half steps.
+    rate, limit = Q(1 // 16), 3 * Q(h) / 2
+    function source(mesh)
+        power = zeros(Q, 3, 3)
+        power[2, 2] = rate
+        return H._TAHIonRFHeating{T}(
+            H._tah_rf_geometry(mesh),
+            3,
+            2,
+            T(3),
+            T(5),
+            power,
+            Q(1 // 4),
+            3 * rate,
+            Q(1 // 64),
+            Q(1),
+            nothing,
+            limit,
+        )
+    end
+    function model(ion_source = source)
+        _, plasma, populations = fixture(T; minor = pair, ion_source)
+        init!(plasma, populations)
+        return plasma, populations
+    end
+    report(st, species) = toroidal_annulus_diagnostics(st, species).ion_rf_heating
+    function resumed(st, species)
+        return mktempdir() do dir
+            raw, archive = joinpath(dir, "receiver.chk"), joinpath(dir, "receiver.run")
+            save_checkpoint(raw, st, species)
+            archive_run(archive, st, species; rng_seed = 0)
+            map(((load_checkpoint!, raw), (load_archive!, archive))) do (load!, path)
+                copied = model()
+                load!(copied..., path)
+                copied
+            end
+        end
+    end
+    matches(copied, st, species) =
+        same_state(copied..., st, species) && isequal(report(copied...), report(st, species))
+
+    st, species = model()
+    cold, others = model(mesh -> nothing)
+    for k = 1:2
+        step!(st, species, h)
+        step!(cold, others, h)
+        # A single marker cannot take heat, so the motion is that of the unheated twin.
+        result = report(st, species)
+        @test same_state(st, species, cold, others)
+        exposure = min(k * Q(h), limit)
+        expected = [exposure * rate * (i == j == 2) for i = 1:3, j = 1:3, _ = 1:3]
+        @test result.pending_energy == expected
+        @test iszero(result.cumulative_work.ideal)
+        @test result.launch_reservoir.remaining_energy == (limit - exposure) / 4
+        partition = result.cumulative_partition
+        @test partition.mapped_absorption == 3 * rate * exposure
+        @test partition.outside_absorption == exposure / 64
+        @test partition.launched == exposure / 4
+    end
+    @test H._checkpoint_state(st, species).schema == H._checkpoint_state(cold, others).schema + 2688
+    copies = resumed(st, species)
+    @test all(copied -> matches(copied, st, species), copies)
+
+    # No launch energy arrives in the third step, which releases the waiting share.
+    foreach(run -> step!(run..., h), ((st, species), (cold, others), copies...))
+    result = report(st, species)
+    @test iszero(result.last_exposure)
+    @test result.last_work.ideal == result.cumulative_work.ideal == rate * limit
+    @test iszero(result.pending_energy[site...]) && result.total_pending == 2 * rate * limit
+    ions, twin = species[3], others[3]
+    @test isequal(ions.x, twin.x)
+    @test all(s -> isequal(species[s].v, others[s].v), 1:2)
+    hot = warmed(twin.v, twin.weight, 5, rate * limit)
+    @test all(d -> ions.v[d] == T.(hot[d]), 1:3)
+    @test iszero(toroidal_annulus_diagnostics(st, species).accounting_defect)
+    @test all(copied -> matches(copied, st, species), copies)
+
+    # Restart after the release replays the kick.
+    later = resumed(st, species)
+    foreach(run -> step!(run..., h), ((st, species), later...))
+    @test iszero(report(st, species).last_work.ideal)
+    @test all(copied -> matches(copied, st, species), later)
 end
 
 # One deuterium and one electron species with equal densities in the C-Mod field.

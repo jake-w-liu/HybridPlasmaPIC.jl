@@ -157,7 +157,8 @@ driven runs.
   kappa=1/alpha=0 matching schema 1, an exact 2D budget, admission limits, and
   raw/archive restart with live memories and cross-schema rejection. The same
   oracle checks prescribed-current stages, signed work, restart and rejection in
-  schemas 3 and 4. No hosted run has covered the prescribed-current checks yet.
+  schemas 3 and 4. All of these
+  [passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50469479754) on Julia 1.13.5.
 
 The [normal-incidence packet campaign](../benchmark/yee_layer_characterization/README.md#normal-incidence-results)
 passed all eight serial vacuum cases against bare PEC and extended vacuum

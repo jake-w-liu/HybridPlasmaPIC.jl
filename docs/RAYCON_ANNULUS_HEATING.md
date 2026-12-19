@@ -275,9 +275,11 @@ geometry, calibration, power map, envelope and capacity. The source phase
 stores the opening and closing pending fields, work, the exposure clock and
 the latest pre-kick velocities when a site released energy. Restore replays
 the latest kick before publishing. The ion source adds 2688 to the otherwise
-applicable schema. Runtime qualification remains open for warm and cold
-loading, sparse release after depletion, coupled convergence and material
-restart with active wall and ion sources.
+applicable schema. The test file below checks one endpoint kick at warm, cold,
+sparse, wall and unresolved sites against the formulas above. It also follows
+energy that waits at a sparse site until after the launch is spent, with raw and
+archive restart before and after the release. No hosted run has covered these
+checks yet. Coupled convergence remains open.
 
 ## Ion heating with opening-state feedback
 
