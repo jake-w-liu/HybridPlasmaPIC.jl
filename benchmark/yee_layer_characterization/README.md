@@ -193,6 +193,17 @@ Over the band 0.52 to 1.50, the recurrence predicts 5.453e-6, of which
 5.176e-6 is within 0.2% of the 5.183e-6 in the full record. A single-bin
 or near-cutoff comparison needs a longer run.
 
+The [CPML TM strip](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50466182579)
+ran at `9259ed9a`, also against a prediction computed before the run. Its
+return fluence was 7.738e-5 against 7.794e-5 predicted, 0.7% lower. The
+largest complex error in a resolved bin was 4.6%. The bare PEC return ratio
+was 0.999994, the reference leakage 3.2e-7 and the late ratio 6.8e-9.
+
+An earlier run of this case was killed at its 12 GB limit after step 1250 of
+2177, with 8.6 GB resident, while layer rows used rational arithmetic. With
+double-word rows it had 2.8 GB resident at that step and peaked at 4.4 GB.
+Resident memory still rises slowly through the run.
+
 ## Corner results
 
 The [conductive corner](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50440724727)
