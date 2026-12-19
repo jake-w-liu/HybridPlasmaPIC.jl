@@ -13,6 +13,7 @@ const HPIC_TEST_GROUPS = [
         "test_slab_gyrokinetic_guides.jl",
         "test_slab_gyrokinetic_pairs.jl",
         "test_slab_gyrokinetic_em.jl",
+        "test_slab_gyrokinetic_weights.jl",
         "test_sheared_hybrid.jl",
         "test_toroidal_annulus_hybrid.jl",
         "test_toroidal_solid_models.jl",

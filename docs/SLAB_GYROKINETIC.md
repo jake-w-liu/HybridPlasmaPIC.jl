@@ -998,17 +998,19 @@ Tests:
   equal-row swaps, reflections and representation rejections, coupled exchange
   roots for one population, two populations and two channels in both precisions,
   the binned relative entropy, and raw/archive continuation for schemas 8,
-  15–18, 23–25, 28 and 29. No hosted run has covered these two files yet.
+  15–18, 23–25, 28 and 29.
+- `test/test_slab_gyrokinetic_weights.jl`: bath weights against the law in
+  extended precision, exact number and nonnegative weights, field and particle
+  work, first-order coupled splitting, frozen-velocity composition, cold tails
+  with large phase volumes, and schema 27 continuation and rejected edits.
+  No hosted run has covered these three files yet.
 - `test/test_slab_gyrokinetic_mirror_thermal_pairs.jl`: mirror magnitude and
   torsion, the `B*par` Jacobian law, per-pair invariants, schema 19 continuation
   and admission.
 
 The transversely sheared guide still needs finite-ring gather
 checks near both seams, coupled field/particle work checks and admission checks.
-The weight
-bath needs independent Maxwellian quadrature, quantum conservation and
-positivity, field and particle work, split refinement, and schema 27
-replay and rollback checks. The coupled ring law still needs
+The coupled ring law still needs
 acceptance rates measured over realistic loadings. Its channel table still needs
 a same-population scope in the same sweep as the cross channels.
 Open physics work includes kinetic dispersion and finite-Larmor Alfvén
