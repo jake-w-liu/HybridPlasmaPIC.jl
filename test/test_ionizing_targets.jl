@@ -7,13 +7,21 @@ const CERTAIN = 2.0^20
 
 # Electrons and ions share positions, velocities and weights, so the field is zero
 # until a primary cools.
-function build(n; speed = 1.0, cells = 8, seed = 702, positions = (2 .* (1:n) .- 1) ./ 2n, kw...)
+function build(
+    n;
+    speed = 1.0,
+    cells = 8,
+    seed = 702,
+    positions = (2 .* (1:n) .- 1) ./ 2n,
+    weights = 1.0,
+    kw...,
+)
     electrons = ParticleSet{1,Float64}(n; q = -1, m = 1)
     ions = ParticleSet{1,Float64}(n; q = 1, m = 4)
     for ps in (electrons, ions)
         ps.x[1] .= positions
         ps.v[1] .= speed
-        ps.weight .= 1.0
+        ps.weight .= weights
     end
     electrons.id .= 1:n
     ions.id .= n .+ (1:n)
@@ -30,12 +38,12 @@ diagnostics(st, species) = electrostatic_diagnostics(st, species)
 table(section) = (energy = (0.0, 1.0), cross_section = (section, section), above_table = :hold)
 velocity(ps, p) = ntuple(c -> Q(ps.v[c][p]), 3)
 
-# A raw file and an archive written after two unequal steps must both continue the run.
-function continues(make, schema)
+# A raw file and an archive written after two steps must both continue the run.
+function continues(make, schema, steps = (1 / 16, 1 / 32, 1 / 64))
     st, species = make(702)
     init!(st, species)
-    step!(st, species, 1 / 16)
-    step!(st, species, 1 / 32)
+    step!(st, species, steps[1])
+    step!(st, species, steps[2])
     saved = record(st, species)
     @test saved.schema_version == schema
     targets = [make(705) for _ = 1:2]
@@ -47,12 +55,12 @@ function continues(make, schema)
         load_archive!(targets[2]..., archive)
     end
     @test all(target -> isequal(record(target...), saved), targets)
-    step!(st, species, 1 / 64)
+    step!(st, species, steps[3])
     for target in targets
-        step!(target..., 1 / 64)
+        step!(target..., steps[3])
         @test isequal(record(target...), record(st, species))
     end
-    return diagnostics(st, species).total_ionization.events
+    return diagnostics(st, species)
 end
 
 # The step throws `message` and changes no stored value, clock or random state.
@@ -114,7 +122,7 @@ const STREAMS = map(u -> (fraction = 0.5, velocity = u), ((1.0, 0.0, 0.0), (0.0,
     (17, 1 / 32, (neutral_streams = STREAMS,)),
     (18, table(1 / 32), (neutral_streams = STREAMS,)),
 )
-    events = continues(schema) do seed
+    report = continues(schema) do seed
         build(
             16;
             seed,
@@ -126,7 +134,7 @@ const STREAMS = map(u -> (fraction = 0.5, velocity = u), ((1.0, 0.0, 0.0), (0.0,
             target...,
         )
     end
-    @test events > 0
+    @test report.total_ionization.events > 0
 end
 
 @testset "Scheduled feed adds its exact integral over unequal steps" begin
@@ -172,7 +180,7 @@ end
     (23, 1 / 8, (times = (1 / 32, 5 / 64, 1 / 8), rates = (0.0, 64.0, 0.0))),
     (24, table(1 / 8), (times = (1 / 32, 5 / 64, 1 / 8), rates = (0.0, 64.0, 0.0))),
 )
-    events = continues(schema) do seed
+    report = continues(schema) do seed
         build(
             16;
             seed,
@@ -184,7 +192,7 @@ end
             E_iz = 0.125,
         )
     end
-    @test events > 0
+    @test report.total_ionization.events > 0
 end
 
 const DRIFTS = ((-0.5, 0.0, 0.0), (0.25, 0.0, 0.0), (0.0, 0.5, 0.0), (0.0, 0.0, 0.0))
@@ -230,7 +238,7 @@ end
     births in (false, true)
     # The smaller section still draws once per marker, with a birth chance below 2^-30.
     section = births ? 1 / 32 : 2.0^-40
-    events = continues(schema) do seed
+    report = continues(schema) do seed
         build(
             16;
             seed,
@@ -240,6 +248,185 @@ end
             E_iz = 0.125,
         )
     end
-    @test births ? events > 0 : iszero(events)
+    @test (report.total_ionization.events > 0) == births
+end
+
+# Rows give position, velocity and weight. A charge of 2^-60 leaves velocities of
+# order one unchanged, so every path and receipt is known in closed form.
+function recombining(electrons, ions; cells = 4, seed = 702, recombination, kw...)
+    species = map([(electrons, -1), (ions, 1)]) do (rows, sign)
+        ps = ParticleSet{1,Float64}(length(rows); q = sign * 2.0^-60, m = sign < 0 ? 1 : 4)
+        for (p, (x, v, w)) in enumerate(rows)
+            ps.x[1][p] = x
+            foreach(c -> ps.v[c][p] = v[c], 1:3)
+            ps.weight[p] = w
+        end
+        ps.id .= (sign < 0 ? 0 : length(electrons)) .+ (1:length(rows))
+        return ps
+    end
+    st = IonizingElectrostaticPIC(
+        FourierGrid((cells,), (1.0,)),
+        species;
+        neutral_inventory = 0.0,
+        E_iz = 0.125,
+        rng = Xoshiro(seed),
+        recombination,
+        kw...,
+    )
+    return st, species
+end
+
+const ELECTRON_V, ION_V = (1 / 2, 1.0, 0.0), (1 / 2, 0.0, 1 / 2)
+# Product velocity, and the energy a pair of unit weight radiates.
+product_velocity(ve, vi) = (Q.(ve) .+ 4 .* Q.(vi)) ./ 5
+pair_energy(ve, vi) = (sum(abs2, Q.(ve)) + 4 * sum(abs2, Q.(vi))) / 2
+radiated(ve, vi) = Q(1 // 8) + pair_energy(ve, vi) - 5 * sum(abs2, product_velocity(ve, vi)) / 2
+
+@testset "Recombination rate and radiated energy, $name" for (name, law, light) in (
+    ("common weight", (rate = 1 / 128, weight = 2.0, rng = Xoshiro(27)), 2.0),
+    ("unequal weight", (rate = 1 / 128, policy = :unequal_weight, rng = Xoshiro(27)), 1.0),
+)
+    # One pair per cell. The larger weight is always 2, so dt * rate * 2 * 512 = 1/2.
+    n = 512
+    position(k) = (k - 1 / 2) / n
+    electrons = [(position(k), ELECTRON_V, isodd(k) ? 2.0 : light) for k = 1:n]
+    ions = [(position(k), ION_V, isodd(k) ? light : 2.0) for k = 1:n]
+    st, species = recombining(electrons, ions; cells = n, recombination = law, cross_section = 0.0)
+    before = sum(species[1].weight)
+    init!(st, species)
+    step!(st, species, 1 / 16)
+    last = diagnostics(st, species).recombination.last
+    chance = -expm1(-1 / 2)
+    @test abs(last.events - n * chance) <= 5 * sqrt(n * chance * (1 - chance))
+    weight = Q(light) * last.events
+    @test last.neutral == weight && all(ps -> sum(ps.weight) == before - weight, species)
+    @test last.removed_kinetic == weight * pair_energy(ELECTRON_V, ION_V)
+    @test last.neutral_momentum == 5 .* weight .* product_velocity(ELECTRON_V, ION_V)
+    @test last.radiation == weight * radiated(ELECTRON_V, ION_V)
+    @test abs(last.field_work) <= 2.0^-80
+end
+
+const ALWAYS = (rate = CERTAIN, policy = :unequal_weight, rng = Xoshiro(27), neutral_transport = :ballistic)
+
+@testset "Unequal pairs leave residuals and free products" begin
+    # One electron meets two ions in its cell and reacts with one of them per step.
+    ion_velocities, ion_weights = ((1 / 2, 0.0, 0.0), ION_V), (1 / 4, 1 / 2)
+    electrons = [(1 / 64, ELECTRON_V, 3 / 4)]
+    ions = [(1 / 32, ion_velocities[1], ion_weights[1]), (1 / 16, ion_velocities[2], ion_weights[2])]
+    st, species = recombining(electrons, ions; recombination = ALWAYS, cross_section = 0.0)
+    init!(st, species)
+    step!(st, species, 1 / 16)
+    electron, ion = species
+    product = only(diagnostics(st, species).recombination.products.transport.particles)
+    used = Int(product.ids[2]) - 1
+    other = 3 - used
+    @test product.ids[1] == 1 && product.weight == ion_weights[used]
+    @test electron.id == [1] && electron.weight == [3 / 4 - ion_weights[used]]
+    @test ion.id == [other + 1] && ion.weight == [ion_weights[other]]
+    # All markers moved by 1/32. The product starts at the center of mass.
+    center = (Q(3 // 64) + 4 * (Q(1 // 32) + Q(used // 32))) / 5
+    @test product.position == (center,)
+    @test product.velocity == product_velocity(ELECTRON_V, ion_velocities[used])
+
+    step!(st, species, 1 / 16)
+    recombination = diagnostics(st, species).recombination
+    @test isempty(electron.id) && isempty(ion.id) && recombination.total.neutral == 3 // 4
+    first_product, second_product = recombination.products.transport.particles
+    @test first_product.position == (center + 1 // 32,)
+    @test (first_product.birth_step, second_product.birth_step) == (1, 2)
+    weighted(f) = sum(k -> Q(ion_weights[k]) * f(ELECTRON_V, ion_velocities[k]), 1:2)
+    stock = recombination.products
+    @test recombination.total.radiation == weighted(radiated)
+    @test stock.energy + recombination.total.radiation == weighted(pair_energy) + 3 // 32
+    @test stock.momentum == ntuple(c -> 5 * weighted((ve, vi) -> product_velocity(ve, vi)[c]), 3)
+end
+
+# A pair of weight `donor` recombines at x = 1/8 in the first step. Its product then
+# crosses cells 1, 2 and 3 in the second step and ends in cell 3. A lone electron
+# waits in cell `cell`, and its ion in another cell that the first pair never enters.
+function reusing(policy, cell; donor = 2.0, budget = 16, seed = 702)
+    moving, still = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)
+    place(c) = (2c - 1) / 8
+    electrons = [(5 / 8, moving, donor), (place(cell), still, 1.0)]
+    ions = [(5 / 8, moving, donor), (place(cell == 4 ? 2 : 4), (0.0, 0.0, 0.0), 1.0)]
+    extra = policy === :ballistic_residence ? (residence_budget = budget,) : (;)
+    return recombining(
+        electrons,
+        ions;
+        seed,
+        recombination = ALWAYS,
+        cross_section = CERTAIN,
+        reuse_products = policy,
+        extra...,
+    )
+end
+
+@testset "Product reuse $policy selects its donors" for (policy, cells) in (
+    (true, (2, 3, 4)),
+    (:cell_local, (3,)),
+    (:ballistic_residence, (2, 3)),
+)
+    for cell = 2:4
+        st, species = reusing(policy, cell)
+        init!(st, species)
+        step!(st, species, 1 / 2)
+        report = diagnostics(st, species)
+        @test report.recombination.last.events == 1 && report.neutral_remaining == 2
+        @test iszero(report.total_ionization.events)
+        step!(st, species, 1 / 2)
+        report = diagnostics(st, species)
+        hit = cell in cells
+        @test report.last_ionization.events == Int(hit)
+        @test report.neutral_remaining == 2 - hit
+        hit || continue
+        electrons, ions = species
+        @test velocity(electrons, 2) == velocity(ions, 2) == (1, 0, 0)
+        @test electrons.x[1][2] == ions.x[1][2] == (2cell - 1) / 8
+        # The primary lost binding energy in the product frame, where it had energy one.
+        @test sum(abs2, velocity(electrons, 1) .- (1, 0, 0)) / 2 ≈ 7 / 8 atol = 8 * eps()
+        reuse = report.neutral_product_reuse
+        @test reuse.ionized_weight == 1
+        @test abs(reuse.last_bath_work + velocity(electrons, 1)[1]) <= eps()
+    end
+    st, species = reusing(policy, 3; donor = 1 / 2)
+    init!(st, species)
+    step!(st, species, 1 / 2)
+    rejects(st, species, 1 / 2, "ionization batch exceeds the remaining neutral inventory")
+end
+
+@testset "Residence stops at its interval budget" begin
+    st, species = reusing(:ballistic_residence, 3; budget = 2)
+    init!(st, species)
+    step!(st, species, 1 / 2)
+    rejects(st, species, 1 / 2, "ballistic residence segment budget exhausted")
+end
+
+@testset "Recombination restart, schema $schema" for (schema, law, weights) in (
+    (9, rng -> (; rate = 1 / 2, weight = 1.0, rng), 1.0),
+    (10, rng -> (; rate = 1 / 2, policy = :unequal_weight, rng), 1 .+ (1:16) ./ 16),
+    (
+        11,
+        rng -> (; rate = 1 / 2, policy = :unequal_weight, rng, neutral_transport = :ballistic),
+        1 .+ (1:16) ./ 16,
+    ),
+)
+    report = continues(schema) do seed
+        build(
+            16;
+            seed,
+            weights,
+            neutral_inventory = 64.0,
+            cross_section = 1 / 8,
+            E_iz = 0.125,
+            recombination = law(Xoshiro(seed + 1)),
+        )
+    end
+    @test report.recombination.total.events > 0 && report.total_ionization.events > 0
+end
+
+@testset "Product reuse restart, schema $schema" for (schema, policy) in
+                                                     ((12, true), (13, :cell_local), (14, :ballistic_residence))
+    report = continues(seed -> reusing(policy, 3; seed), schema, (1 / 2, 1 / 2, 1 / 4))
+    @test report.recombination.total.events > 0 && report.total_ionization.events > 0
 end
 end # module

@@ -785,9 +785,10 @@ multirate integration, accelerators and MPI remain open.
 - `test/test_ionizing_targets.jl`: the collinear recoil example with one target
   and with streams, the triangular feed pulse over unequal steps, reactions in
   D1 cells with different drifts at a face and at the seam, signed work,
-  overdraw rollback, and raw/archive continuation for schemas 15–18 and 21–26.
-  No hosted run has covered this file yet.
+  overdraw rollback, recombination rates, residual weights, product motion and
+  radiated energy, donor selection by each reuse policy, the residence budget,
+  and raw/archive continuation for schemas 9–18 and 21–26. No hosted run has
+  covered this file yet.
 
 Elastic scattering appears only as the nested record in the bath tests.
-Recombination, ballistic products, product reuse and D2/D3 cell stocks have
-no regression tests yet.
+D2/D3 cell stocks have no regression tests yet.
