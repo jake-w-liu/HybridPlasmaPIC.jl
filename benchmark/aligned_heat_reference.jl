@@ -70,11 +70,7 @@ period_mean(f; points = 2^14) = sum(f(j / points) for j = 0:(points-1)) / points
 production(flux) = period_mean(x -> -flux(x) * gradient(x) / temperature(x)^2)
 
 function specification(spitzer)
-    base = (
-        parallel = PARALLEL,
-        perpendicular = PERPENDICULAR,
-        magnetic_scale = FIELD_SCALE,
-    )
+    base = (parallel = PARALLEL, perpendicular = PERPENDICULAR, magnetic_scale = FIELD_SCALE)
     return spitzer ? merge(base, (reference_temperature = REFERENCE,)) : base
 end
 
@@ -205,18 +201,10 @@ function quasineutral_face(N, alpha, spitzer)
     flux = Float64.(heat.face_heat_flux)
     # The nodal power is the difference of the two adjoining face fluxes.
     @assert all(
-        heat.nodal_heat_rate[i] == heat.face_heat_flux[mod1(i - 1, N)] - heat.face_heat_flux[i]
-        for i = 1:N
+        heat.nodal_heat_rate[i] == heat.face_heat_flux[mod1(i - 1, N)] - heat.face_heat_flux[i] for
+        i = 1:N
     )
-    return assess(
-        :quasineutral_face,
-        N,
-        flux,
-        Float64(heat.entropy_rate),
-        alpha,
-        spitzer,
-        x -> 1.0,
-    )
+    return assess(:quasineutral_face, N, flux, Float64(heat.entropy_rate), alpha, spitzer, x -> 1.0)
 end
 
 # Nodal ratio |q0|/cap of the full flux vector in the spectral law.
@@ -237,12 +225,8 @@ function spectral(N, alpha, spitzer)
     n = density.(nodes)
     pe = n .* temperature.(nodes)
     B = ntuple(c -> [magnetic(x)[c] for x in nodes], 3)
-    options = (;
-        κ_parallel = PARALLEL,
-        κ_perpendicular = PERPENDICULAR,
-        electron_mass = MASS,
-        alpha,
-    )
+    options =
+        (; κ_parallel = PARALLEL, κ_perpendicular = PERPENDICULAR, electron_mass = MASS, alpha)
     closure =
         spitzer ?
         FieldAlignedSpitzerConductingElectrons(

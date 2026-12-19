@@ -164,12 +164,8 @@ end
 end
 
 @testset "Invalid adaptive Yee launches leave the state unchanged" begin
-    good = (
-        population = 1,
-        position = (0.0, 1.25, 1.375),
-        velocity = (2.0, 0.0, 0.0),
-        weight = 1 / 16,
-    )
+    good =
+        (population = 1, position = (0.0, 1.25, 1.375), velocity = (2.0, 0.0, 0.0), weight = 1 / 16)
     collector_faces = ((true, false), (false, false), (false, false))
     model = fixture(PLATES; collector_faces)
     initial = state(model)

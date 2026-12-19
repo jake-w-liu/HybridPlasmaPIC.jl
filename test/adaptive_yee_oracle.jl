@@ -43,11 +43,12 @@ function markers(n, q, m, x, v; first_id = 1)
     return ps
 end
 
-kinetic(species) = sum(species) do ps
-    sum(eachindex(ps.weight); init = zero(Q)) do p
-        Q(ps.m) * Q(ps.weight[p]) * sum(v -> Q(v[p])^2, ps.v) / 2
+kinetic(species) =
+    sum(species) do ps
+        sum(eachindex(ps.weight); init = zero(Q)) do p
+            Q(ps.m) * Q(ps.weight[p]) * sum(v -> Q(v[p])^2, ps.v) / 2
+        end
     end
-end
 
 # Total and first moment of the nodal charge.
 function nodal_charge(model)

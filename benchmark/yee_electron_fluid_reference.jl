@@ -115,8 +115,7 @@ end
 function sound_speed(law)
     iszero(law.pressure_coefficient) || return sqrt(2 * law.pressure_coefficient / law.mass)
     isempty(law.thermal) && return 0.0
-    length(law.thermal) == 1 &&
-        return sqrt(law.gamma * (law.gamma - 1) * law.thermal[1] / law.mass)
+    length(law.thermal) == 1 && return sqrt(law.gamma * (law.gamma - 1) * law.thermal[1] / law.mass)
     return sqrt(3 * law.thermal[1] / law.mass)
 end
 
@@ -146,8 +145,7 @@ function generator(law, k)
         force = CHARGE .* E .+ spin .* (cross_matrix(B0) * momentum)
         heating = -im * k .* thermal_flux(law, velocity)
         if rows > 0
-            heating .-=
-                law.conductivity * heat_factor(law) * k^2 .* (thermal .- law.thermal .* n)
+            heating .-= law.conductivity * heat_factor(law) * k^2 .* (thermal .- law.thermal .* n)
         end
         if rows == 6
             A, T0 = matrix(thermal), matrix(law.thermal)
@@ -350,19 +348,12 @@ function waves()
         order = 1,
         limit = WARM_LIMIT,
     )
-    gyro = (
-        thermal = gyrotropic(0.125, 0.09375, OBLIQUE),
-        conductivity = 0.125,
-        gyrotropization = 0.5,
-    )
+    gyro =
+        (thermal = gyrotropic(0.125, 0.09375, OBLIQUE), conductivity = 0.125, gyrotropization = 0.5)
     dispersion(
         :gyrotropic_tensor,
         gyro,
-        (
-            ten_moment = true,
-            electron_conductivity = 0.125,
-            electron_gyrotropization_rate = 0.5,
-        ),
+        (ten_moment = true, electron_conductivity = 0.125, electron_gyrotropization_rate = 0.5),
         merge(
             common,
             (no_conduction = (conductivity = 0.0,), no_relaxation = (gyrotropization = 0.0,)),
@@ -372,11 +363,7 @@ function waves()
     )
     dispersion(
         :isotropic_tensor,
-        (
-            thermal = gyrotropic(0.125, 0.125, OBLIQUE),
-            isotropization = 0.5,
-            gyrotropization = 0.25,
-        ),
+        (thermal = gyrotropic(0.125, 0.125, OBLIQUE), isotropization = 0.5, gyrotropization = 0.25),
         (
             ten_moment = true,
             electron_isotropization_rate = 0.5,
@@ -499,8 +486,7 @@ function compression(tensor)
     gain = A / 2 * LENGTH / 4096 * sum(first(exact(x))^3 - density(x)^3 for x in fine)
     kinetic(n, u) = n * u^2 / 2
     loss =
-        LENGTH / 4096 *
-        sum(kinetic(exact(x)...) - kinetic(density(x), velocity(x)) for x in fine)
+        LENGTH / 4096 * sum(kinetic(exact(x)...) - kinetic(density(x), velocity(x)) for x in fine)
     @assert abs(gain + loss) < 1e-10 && abs(gain) > 0.05
     passive = (0.0, 0.2, 0.4, 0.0, 0.0, 0.02)
     coarse = nothing
@@ -606,10 +592,7 @@ function tensor_source(local_law)
             ),
         )
     else
-        (
-            electron_isotropization_rate = isotropization,
-            electron_gyrotropization_rate = gyrotropization,
-        )
+        (electron_isotropization_rate = isotropization, electron_gyrotropization_rate = gyrotropization)
     end
     coarse = nothing
     for steps in (8, 16, 32)

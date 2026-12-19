@@ -170,11 +170,7 @@ function _ionizing_es_checkpoint_policy(st)
                     reservoir.exhaust === nothing ?
                     :cold_cell_stock_supplied_before_post_drift_ionization_v1 :
                     :cold_cell_stock_supplied_before_post_drift_ionization_v2
-                return (
-                    version + 20,
-                    supplied,
-                    _SUPPLIED_CELL_STOCK_IONIZING_ES_CHECKPOINT_KEYS,
-                )
+                return (version + 20, supplied, _SUPPLIED_CELL_STOCK_IONIZING_ES_CHECKPOINT_KEYS)
             end
             return (
                 version + 16,
@@ -566,9 +562,7 @@ function _validate_ionizing_es_checkpoint(
 ) where {D,T}
     version, policy, expected = _ionizing_es_checkpoint_policy(st)
     _validate_checkpoint_container(s, expected)
-    keys(s) == expected &&
-        s.integrator === :ionizing_espic &&
-        s.schema_version === version ||
+    keys(s) == expected && s.integrator === :ionizing_espic && s.schema_version === version ||
         throw(ArgumentError("unsupported ionizing ES checkpoint schema or birth phase"))
     s.source_policy === policy || throw(
         ArgumentError(

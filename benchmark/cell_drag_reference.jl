@@ -35,10 +35,8 @@ const ELECTRON_VELOCITY = ([0.25, -0.25], [-0.125, 0.375], [0.125, 0.25])
 # Cell-dependent weights and drifts with both signs in every component.
 const WEIGHTS = (0.25, 0.5, 0.25)
 const SCALE = ((1.0, 0.5), (0.75, 1.25))
-const DRIFT = (
-    ((-0.5, 0.5, 0.25), (0.25, -0.125, -0.5)),
-    ((0.375, -0.25, -0.375), (-0.125, 0.625, 0.125)),
-)
+const DRIFT =
+    (((-0.5, 0.5, 0.25), (0.25, -0.125, -0.5)), ((0.375, -0.25, -0.375), (-0.125, 0.625, 0.125)))
 const FLUCTUATION = ((0.5, -0.25, 0.125), (-0.375, 0.25, 0.5), (0.25, -0.125, -0.75))
 
 grid() = FourierGrid((2,), (1.0,))
@@ -124,8 +122,7 @@ end
 
 function total_energy(source, species)
     electron = sum(
-        source.mass[c] * sum(abs2, (a[c] for a in source.velocity)) / 2 + source.thermal_energy[c]
-        for c = 1:2
+        source.mass[c] * sum(abs2, (a[c] for a in source.velocity)) / 2 + source.thermal_energy[c] for c = 1:2
     )
     ion = sum(
         ps.m * ps.weight[p] * sum(abs2, (v[p] for v in ps.v)) / 2 for ps in species for
@@ -168,7 +165,8 @@ function measure(steps, targets, openings)
                 @assert abs(species[s].v[d][p] - expected) < 64 * steps * eps(2.0)
             end
         end
-        state = [[a[c] for a in source.velocity]; closing[1].mean; closing[2].mean; heat; entropy]
+        state =
+            [[a[c] for a in source.velocity]; closing[1].mean; closing[2].mean; heat; entropy]
         println((; steps, cell = c, state, target = targets[c]))
         discrepancy(state, targets[c])
     end

@@ -162,9 +162,7 @@ function transported(case, N, opening, alpha)
         @assert energy == map(-, net)
     end
     H = st.op.sbp.H
-    stored = [
-        Q(H[i]) * (Q(st.fields.pe[i, 1]) - Q(opening[i])) / (Q(GAMMA) - 1) for i = 1:(N+1)
-    ]
+    stored = [Q(H[i]) * (Q(st.fields.pe[i, 1]) - Q(opening[i])) / (Q(GAMMA) - 1) for i = 1:(N+1)]
     @assert sum(stored) == thermal.history.last.delta_energy
     flux = Float64.((net[1] .- cumsum(stored)) ./ h)
     @assert abs(flux[end] + Float64(net[2] / h)) < ROUNDING * N^2 * eps(Float64)
@@ -179,16 +177,12 @@ function measure(case, N)
     q = case.flux
     production = q * (1 / last(opening) - 1 / first(opening))
     result = transported(case, N, opening, case.alpha)
-    error = (
-        flux = maximum(abs, result.flux ./ q .- 1),
-        entropy = abs(result.entropy / production - 1),
-    )
+    error =
+        (flux = maximum(abs, result.flux ./ q .- 1), entropy = abs(result.entropy / production - 1))
     # 2^40 times the cap leaves the conductive flux of the same profile.
     free = transported(case, N, opening, case.alpha * 2.0^40)
-    control = (
-        flux = maximum(abs, free.flux ./ q .- 1),
-        entropy = abs(free.entropy / production - 1),
-    )
+    control =
+        (flux = maximum(abs, free.flux ./ q .- 1), entropy = abs(free.entropy / production - 1))
     saturation = q * sqrt(MASS) / (case.alpha * last(opening)^1.5)
     ends = (first(opening), last(opening))
     println((; case.name, N, ends, saturation, wall = result.wall, error, control))

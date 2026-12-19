@@ -96,7 +96,8 @@ const CASES = (
     # Each face weight exceeds 0.5 * 0.012 > 2^-8, and cells stay below 2^3.
     (
         name = "cold cell transport",
-        settings = () -> (neutral_cells = cells(), neutral_cell_transport = :ballistic_periodic),
+        settings = () ->
+            (neutral_cells = cells(), neutral_cell_transport = :ballistic_periodic),
         check = cold_stock,
         cap = cap(3, 127 + 8),
         schema = 49,
@@ -141,8 +142,10 @@ const CASES = (
     # The lightest cell starts with mass 2.5 and stays above 1.
     (
         name = "warm cell bath transport",
-        settings = () ->
-            (neutral_cell_baths = warm_cells(), neutral_cell_bath_transport = :ballistic_moments),
+        settings = () -> (
+            neutral_cell_baths = warm_cells(),
+            neutral_cell_bath_transport = :ballistic_moments,
+        ),
         check = cell_bath_stock,
         cap = cap(6, 127 + 2 * 129 + 1),
         schema = 57,
@@ -150,8 +153,10 @@ const CASES = (
     ),
     (
         name = "exactly cold cell bath transport",
-        settings = () ->
-            (neutral_cell_baths = cold_cells(), neutral_cell_bath_transport = :ballistic_moments),
+        settings = () -> (
+            neutral_cell_baths = cold_cells(),
+            neutral_cell_bath_transport = :ballistic_moments,
+        ),
         check = cell_bath_stock,
         cap = cap(6, 127 + 2 * 56 + 1),
         schema = 57,

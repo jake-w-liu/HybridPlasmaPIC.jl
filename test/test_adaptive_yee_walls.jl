@@ -153,7 +153,8 @@ end
     @test result.step == 1 && result.finest_step == 2 && result.wall_contact_count == 2
     @test sum(i -> i.current_work, result.last_intervals) == result.last_current_work
     @test sum(i -> i.kinetic_change, result.last_intervals) == result.last_kinetic_change
-    balance(r) = r.initial_field_energy + r.total_splitting_work + r.total_roundoff_work -
+    balance(r) =
+        r.initial_field_energy + r.total_splitting_work + r.total_roundoff_work -
         r.total_current_work
     @test result.field_energy == balance(result)
 
