@@ -69,6 +69,8 @@ const _AdaptiveYeeForm = Union{_AdaptiveYeeFormHodge,_AdaptiveYeeFanForm}
 # Two racing builds store equal values.
 mutable struct _AdaptiveYeeElectricBlocks
     @atomic value::Union{Nothing,Vector{_ExactLinearBlock}}
+
+    _AdaptiveYeeElectricBlocks() = new(nothing)
 end
 
 struct _AdaptiveYeeHodge{F<:_AdaptiveYeeForm}
@@ -86,7 +88,7 @@ struct _AdaptiveYeeHodge{F<:_AdaptiveYeeForm}
         free_faces::BitVector,
         free_vertices::BitVector,
     ) where {F<:_AdaptiveYeeForm}
-        blocks = _AdaptiveYeeElectricBlocks(nothing)
+        blocks = _AdaptiveYeeElectricBlocks()
         return new{F}(electric, magnetic, free_edges, free_faces, free_vertices, blocks)
     end
 end
@@ -582,8 +584,6 @@ function _ayh_apply(hodge::_AdaptiveYeeFanForm, input)
 end
 
 # Symmetric local mass matrix of one leaf over `block.entities`.
-_ayh_leaf_matrix(form::_AdaptiveYeeFanForm, leaf, scales) = form.blocks[leaf].matrix
-
 function _ayh_leaf_matrix(form::_AdaptiveYeeFormHodge, leaf, scales)
     entities = form.blocks[leaf].entities
     z = zero(_CompositeQ)
@@ -602,12 +602,17 @@ function _ayh_leaf_matrix(form::_AdaptiveYeeFormHodge, leaf, scales)
     return matrix
 end
 
+_ayh_mass_rows(form::_AdaptiveYeeFanForm, free) =
+    _ayh_assemble_rows(leaf -> form.blocks[leaf].matrix, form.blocks, free)
+_ayh_mass_rows(form::_AdaptiveYeeFormHodge, free, scales = form.scales) =
+    _ayh_assemble_rows(leaf -> _ayh_leaf_matrix(form, leaf, scales), form.blocks, free)
+
 # Sparse rows of the assembled mass matrix. Constrained rows stay empty.
-function _ayh_mass_rows(form::_AdaptiveYeeForm, free, scales = form.scales)
+function _ayh_assemble_rows(leaf_matrix, blocks, free)
     rows = [Dict{Int,_CompositeQ}() for _ in eachindex(free)]
-    for leaf in eachindex(form.blocks)
-        entities = form.blocks[leaf].entities
-        matrix = _ayh_leaf_matrix(form, leaf, scales)
+    for leaf in eachindex(blocks)
+        entities = blocks[leaf].entities
+        matrix = leaf_matrix(leaf)
         for (j, source) in enumerate(entities), (i, target) in enumerate(entities)
             free[source] && free[target] && !iszero(matrix[i, j]) || continue
             row = rows[target]

@@ -9,6 +9,7 @@
 const _ExactQ = Rational{BigInt}
 # Products of two residues stay below 2^62, so one more residue fits in UInt64.
 const _EXACT_LIFT_PRIME = 2^31 - 1
+const _ExactIntegerRows = Vector{Vector{Pair{Int,BigInt}}}
 
 # L D Lᵀ modulo `prime`. Column k eliminates unknown `order[k]`, and
 # `columns[k]` lists the unknowns below its pivot with their multipliers.
@@ -17,13 +18,31 @@ struct _ExactModularFactor
     order::Vector{Int}
     inverse_pivots::Vector{UInt64}
     columns::Vector{Vector{Pair{Int,UInt64}}}
+
+    function _ExactModularFactor(
+        prime::UInt64,
+        order::Vector{Int},
+        inverse_pivots::Vector{UInt64},
+        columns::Vector{Vector{Pair{Int,UInt64}}},
+    )
+        return new(prime, order, inverse_pivots, columns)
+    end
 end
 
 struct _ExactLinearBlock
     unknowns::Vector{Int}
-    rows::Vector{Vector{Pair{Int,BigInt}}}
+    rows::_ExactIntegerRows
     scale::BigInt
     factor::_ExactModularFactor
+
+    function _ExactLinearBlock(
+        unknowns::Vector{Int},
+        rows::_ExactIntegerRows,
+        scale::BigInt,
+        factor::_ExactModularFactor,
+    )
+        return new(unknowns, rows, scale, factor)
+    end
 end
 
 # Independent blocks of a symmetric positive definite matrix. `rows[i]` maps
@@ -45,7 +64,7 @@ function _exact_linear_blocks(rows::Vector{Dict{Int,_ExactQ}})
     return blocks
 end
 
-function _exact_linear_block(rows, unknowns)
+function _exact_linear_block(rows::Vector{Dict{Int,_ExactQ}}, unknowns::Vector{Int})
     column = Dict(j => k for (k, j) in enumerate(unknowns))
     for i in unknowns
         get(rows[i], i, zero(_ExactQ)) > 0 ||
@@ -85,7 +104,7 @@ end
 
 # Eliminate the unknown with the fewest remaining neighbours first. Return
 # `nothing` when a pivot vanishes modulo `p`.
-function _exact_modular_factor(rows, p::UInt64)
+function _exact_modular_factor(rows::_ExactIntegerRows, p::UInt64)
     n = length(rows)
     remaining = [Dict{Int,UInt64}(j => mod(value, p) for (j, value) in row) for row in rows]
     active = trues(n)
@@ -149,7 +168,7 @@ function _exact_reconstruct(residue::BigInt, modulus::BigInt)
     return r1 // t1
 end
 
-function _exact_candidate(lifted, modulus)
+function _exact_candidate(lifted::Vector{BigInt}, modulus::BigInt)
     result = Vector{_ExactQ}(undef, length(lifted))
     # Entries share most of their denominator, so later ones need few steps.
     common = one(BigInt)
@@ -163,7 +182,7 @@ function _exact_candidate(lifted, modulus)
 end
 
 # Integer entries avoid one rational reduction per matrix value.
-function _exact_rows_hold(rows, solution, load)
+function _exact_rows_hold(rows::_ExactIntegerRows, solution::Vector{_ExactQ}, load::Vector{BigInt})
     common = lcm(map(denominator, solution))
     scaled = [numerator(common * value) for value in solution]
     return all(eachindex(rows)) do i
@@ -171,7 +190,11 @@ function _exact_rows_hold(rows, solution, load)
     end
 end
 
-function _exact_block_solve!(solution, block::_ExactLinearBlock, rhs)
+function _exact_block_solve!(
+    solution::Vector{_ExactQ},
+    block::_ExactLinearBlock,
+    rhs::Vector{_ExactQ},
+)
     (; unknowns, rows, scale, factor) = block
     prime = factor.prime
     scaled = [scale * rhs[i] for i in unknowns]
