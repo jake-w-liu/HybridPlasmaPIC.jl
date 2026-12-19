@@ -199,6 +199,12 @@ return fluence was 7.738e-5 against 7.794e-5 predicted, 0.7% lower. The
 largest complex error in a resolved bin was 4.6%. The bare PEC return ratio
 was 0.999994, the reference leakage 3.2e-7 and the late ratio 6.8e-9.
 
+The [CPML TE strip](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50469470117)
+ran at `4bdf031c` with the same 30 degree carrier, also against a prediction
+computed before the run. Its return fluence was 7.735e-5 against 7.791e-5
+predicted, 0.7% lower, and the largest complex error in a bin was 4.6%. The bare
+PEC return ratio was 0.999994, the reference leakage 3.9e-7 and the late ratio 6.8e-9.
+
 The [low-angle CPML TE strip](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50469497413)
 ran at `4bdf031c` with a 14.8 degree carrier, against a prediction computed before
 the run. Its return fluence was 2.1182e-5 against 2.1192e-5 predicted, 0.05% lower,

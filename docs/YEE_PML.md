@@ -164,7 +164,7 @@ The [normal-incidence packet campaign](../benchmark/yee_layer_characterization/R
 passed all eight serial vacuum cases against bare PEC and extended vacuum
 controls. The conductive, PML and CPML
 [corners](../benchmark/yee_layer_characterization/README.md#corner-results) passed
-the same relative controls. The conductive TE, CPML TM and low-angle CPML TE
+the same relative controls. The conductive TE, CPML TE, CPML TM and low-angle CPML TE
 [strips](../benchmark/yee_layer_characterization/README.md#oblique-results) matched
-their predicted reflection within 2%. The 30 degree PML and CPML TE strips, absolute
+their predicted reflection within 2%. The 30 degree PML TE strip, absolute
 reflection limits and plasma coupling remain open.

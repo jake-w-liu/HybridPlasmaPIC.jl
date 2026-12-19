@@ -278,8 +278,8 @@ the latest kick before publishing. The ion source adds 2688 to the otherwise
 applicable schema. The test file below checks one endpoint kick at warm, cold,
 sparse, wall and unresolved sites against the formulas above. It also follows
 energy that waits at a sparse site until after the launch is spent, with raw and
-archive restart before and after the release. No hosted run has covered these
-checks yet. Coupled convergence remains open.
+archive restart before and after the release. These checks
+[passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50470611952). Coupled convergence remains open.
 
 ## Ion heating with opening-state feedback
 
