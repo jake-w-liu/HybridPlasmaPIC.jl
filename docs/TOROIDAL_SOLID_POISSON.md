@@ -723,4 +723,5 @@ fields and signed work before publishing. The
 energy order, canonical momentum, rollback and restart. They also compare an
 orbit across triangle edges in a poloidal field with a Cartesian orbit, and
 a cold compressional wave with Hall drift with a continuous linear solution,
-each on two meshes. No hosted run has covered these last two yet.
+each on two meshes. All of these checks
+[passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50467025140) at `67887521`.

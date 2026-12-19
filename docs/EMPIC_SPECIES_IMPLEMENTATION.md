@@ -434,9 +434,9 @@ allocated 14,452,816–95,610,504 bytes.
   The isolated recovery measurements exclude the full coupled controller.
   That controller's cost and the wider qualification of the extended range
   policy remain open.
-- [Exact moments](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50461579159)
-  on Julia 1.13.5 cost 1.7–3.1 µs per marker in 3D CIC when a density leaves the
-  native range, against 0.07–0.08 µs inside it. They cost 6.7–13.3 µs before
+- [Exact moments](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50466360891)
+  on Julia 1.13.5 cost 0.6–1.4 µs per marker in 3D CIC when a density leaves the
+  native range, against 0.08–0.09 µs inside it. They cost 7.1–13.8 µs before
   their integer sums, with identical results.
 - These collections are periodic and CPU-resident. Nonperiodic boundaries and
   source growth under persistent schedules are not supported. Distributed
