@@ -159,6 +159,11 @@ end
         @test report.solve.equation.passed && report.solve.constraints.passed
         @test report.work_passed && report.energy_passed
         @test all(maximum(abs, out[c] .- target[c]) <= 128eps(T) for c = 1:3)
+        # The same projection of a rate cannot change its Q product with the
+        # feasible field, beyond the gate on represented work.
+        rate = map(similar, input)
+        power = project_mixed_rate!(rate, input, target, op, MixedHallProjectionWorkspace(op))
+        @test power.work_passed && all(maximum(abs, rate[c] .- target[c]) <= 128eps(T) for c = 1:3)
     end
 
     # A represented Float64 divergence can break a redundant SBP sum even

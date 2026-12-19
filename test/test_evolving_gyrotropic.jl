@@ -191,4 +191,50 @@ end
         continues(build(), build(), st, ps, 1 / 4)
     end
 end
+
+# Each cell of a 2x2 checkerboard has two faces per axis to the other temperature.
+# With B along x, K = diag(1, 3/4), so the outgoing flux is (4, 3) times a scalar.
+function joint_half_map(pair, spitzer, dt)
+    coefficient(t) = spitzer ? (t / 4)^2.5 : 1.0
+    function euler((hot, cold))
+        mobility = if iszero(cold)
+            coefficient(hot)
+        else
+            2 * hot * cold * (coefficient(hot) + coefficient(cold)) / (hot + cold)^2
+        end
+        flux, cap = mobility * (hot - cold), (spitzer ? 1 / 32 : 1.0) * hot^1.5
+        amount = dt / 2 * 14flux * cap / (cap + 5flux)
+        return hot - amount, cold + amount
+    end
+    return map((a, b) -> (a + b) / 2, pair, euler(euler(pair)))
+end
+
+@testset "Joint face conduction caps the flux vector of each donor cell" begin
+    dt = 1 / 256
+    options = (kappa_parallel = 1.0, kappa_perpendicular = 0.5, electron_mass = 1.0)
+    for spitzer in (false, true), cold in (0.0, 0.5)
+        limits = (alpha = spitzer ? 1 / 32 : 1.0, reference_temperature = spitzer ? 4.0 : nothing)
+        closure = JointFaceFluxLimitedConductingElectrons(2.0; options..., limits...)
+        function build()
+            ps = ParticleSet{2,Float64}(4)
+            ps.x[1] .= (0.0, 0.5, 0.0, 0.5)
+            ps.x[2] .= (0.0, 0.0, 0.5, 0.5)
+            fill!(ps.weight, 1 / 4)
+            grid = FourierGrid((2, 2), (1.0, 1.0))
+            st = HybridStepper(grid, HybridModel(closure; nfloor = 0.5), NGP(), 4)
+            fill!(st.fields.B[1], 1)
+            st.fields.pe .= [1.0 cold; cold 1.0]
+            return st, ps
+        end
+        st, ps = build()
+        init!(st, ps)
+        hot, warm = joint_half_map(joint_half_map((1.0, cold), spitzer, dt), spitzer, dt)
+        step!(st, ps, dt)
+        @test maximum(abs, st.fields.pe .- [hot warm; warm hot]) <= 16eps()
+        d = face_flux_conduction_diagnostics(st).last
+        @test d.maps == 2 && d.warmed_cells == (iszero(cold) ? 2 : 0)
+        @test 0 < d.max_cap_fraction_squared < 1
+        continues(build(), build(), st, ps, dt)
+    end
+end
 end # module

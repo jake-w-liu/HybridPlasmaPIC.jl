@@ -3,6 +3,7 @@ using Test
 
 @testset "fully periodic 3D pencil decomposition" begin
     dec = PencilDecomposition3D((17, 19, 23), (3, 4))
+    @test pencil_decomposition((17, 19, 23), (3, 4)) == dec
     @test pencil_nranks(dec) == 12
     @test pencil_rank_coords(dec, 1) == (1, 1)
     @test pencil_rank_coords(dec, 5) == (2, 2)

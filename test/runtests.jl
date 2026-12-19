@@ -288,6 +288,8 @@ const HPIC_TEST_GROUPS = [
         "test_yee_relativistic_capture.jl",
         "test_empic_variants.jl",
         "test_evolving_gyrotropic.jl",
+        "test_toroidal_guiding_centre.jl",
+        "test_electron_transfer_models.jl",
         "test_adaptive_hybrid_models.jl",
     ],
 ]

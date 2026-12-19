@@ -31,6 +31,7 @@ end
         f0 = copy(f)
         binomial_smooth!(f, g; passes = passes)
         @test maximum(abs.(f .- smoothing_transfer(mode, dx; passes = passes) .* f0)) < 1e-12
+        @test binomial_smooth!(copy(f0), g, BinomialSmoothWorkspace(g); passes) == f
     end
 end
 

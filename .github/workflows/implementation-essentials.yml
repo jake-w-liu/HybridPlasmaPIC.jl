@@ -51,6 +51,7 @@ on:
           - material-maxwell
           - exact-linear-solve
           - raycon
+          - prescribed-models
           - shared-cuda-scalars
           - completed-clock
           - checkpoint-migrations
@@ -258,6 +259,7 @@ jobs:
               "electron-conduction" => ("test_electron_conduction.jl", "test_evolving_pressure.jl", "test_transport_electrons.jl", "test_transport_electrons_io.jl", "test_transport_hyperresistivity.jl", "test_scalar_pressure_range.jl"),
               "field-aligned-conduction" => ("test_field_aligned_conduction.jl", "test_electron_conduction.jl", "test_transport_electrons_io.jl", "test_scalar_pressure_range.jl", "test_implicit_hybrid_pressure.jl"),
               "flux-limited-conduction" => ("test_flux_limited_conduction.jl", "test_field_aligned_conduction.jl", "test_electron_conduction.jl", "test_transport_electrons_io.jl", "test_scalar_pressure_range.jl", "test_implicit_hybrid_pressure.jl"),
+              "prescribed-models" => ("test_toroidal_guiding_centre.jl", "test_electron_transfer_models.jl", "test_evolving_gyrotropic.jl", "test_smoothing.jl", "test_mixed.jl", "test_deposit.jl", "test_pencil_decomposition.jl", "test_extensions.jl", "test_open_hall_hybrid.jl", "test_shock_sweep.jl"),
               "raycon" => ("test_raycon.jl", "test_raycon_annulus_power_envelope.jl"),
               "exact-linear-solve" => ("test_exact_linear_solve.jl",),
               "yee-capture" => ("test_exact_arithmetic.jl", "test_yee_relativistic_capture.jl", "test_yee_open_em_pic.jl"),

@@ -17,14 +17,14 @@ Base.getindex(v::OffsetTestVector, i::Int) = v.data[i-v.first_index+1]
 Base.setindex!(v::OffsetTestVector, x, i::Int) = (v.data[i-v.first_index+1] = x)
 
 @testset "DEP-001 partition of unity" begin
-    for shape in (NGP(), CIC(), TSC()), s in range(-2.3, 5.7; length = 41)
+    for shape in (NGP(), CIC(), TSC(), PCS()), s in range(-2.3, 5.7; length = 41)
         @test sum(HybridPlasmaPIC._stencil1d(shape, s)[2]) ≈ 1
     end
 end
 
 # The global deposit sum (DEP-001 on the grid) is implied by DEP-002.
 @testset "DEP-002 global particle number" begin
-    for D = 1:3, shape in (NGP(), CIC(), TSC())
+    for D = 1:3, shape in (NGP(), CIC(), TSC(), PCS())
         g = FourierGrid(ntuple(_ -> 10, D), ntuple(_ -> 2.0, D))
         ps = ParticleSet{D,Float64}(300)
         load_uniform!(ps, MersenneTwister(7), ntuple(_ -> 0.0, D), g.L)

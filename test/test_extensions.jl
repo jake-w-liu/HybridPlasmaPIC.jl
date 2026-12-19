@@ -24,10 +24,15 @@ end
 
     @test !extension_loaded(Val(:cuda))
     @test !extension_loaded(Val(:metal))
+    @test !(:cuda in loaded_extensions())
+    @test_throws "load/import CUDA" require_extension(Val(:cuda))
+    @test_throws "load/import CUDA" extension_device_array_type(Val(:cuda))
 
     if HDF5_AVAILABLE
         import HDF5
-        @test extension_loaded(Val(:io))
+        @test extension_loaded(Val(:io)) && :io in loaded_extensions()
+        @test require_extension(Val(:io)) ===
+              Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICIOExt)
         @test extension_dependency_module(Val(:io)) === HDF5
 
         mktempdir() do dir

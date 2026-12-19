@@ -25,10 +25,11 @@ using HybridPlasmaPIC, Test, Statistics
         @test_throws ArgumentError run_perp_shock(; MA = 4.0, kw...)
     end
 
-    sub = run_perp_shock(; MA = 1.2, nsteps = 700, seed = 1)
+    sub, first_run = perp_shock_sweep((1.2, 4.0); nsteps = 700, seed = 1)
+    @test (sub.MA, first_run.MA) == (1.2, 4.0)
     @test isfinite(sub.n2) && isfinite(sub.Bz2) && isfinite(sub.Vs)
 
-    runs = [run_perp_shock(; MA = 4.0, nsteps = 700, seed = s) for s = 1:3]
+    runs = [first_run; [(; MA = 4.0, run_perp_shock(; MA = 4.0, nsteps = 700, seed = s)...) for s = 2:3]]
     r = runs[1]
     @info "M_A=4 shock" n2 = r.n2 Bz2 = r.Bz2 Vs = r.Vs X_rh = r.X_rh frozen = r.frozen_ratio
     @test isfinite(r.n2) && isfinite(r.Bz2) && isfinite(r.Vs)

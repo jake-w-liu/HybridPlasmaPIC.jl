@@ -12,6 +12,9 @@ using HybridPlasmaPIC, Test, LinearAlgebra, Random
         v = randn(n)
         lhs = sum(s.H .* u .* sbp_deriv(v, s)) + sum(s.H .* sbp_deriv(u, s) .* v)
         @test abs(lhs - (u[n] * v[n] - u[1] * v[1])) < 1e-12   # uᵀ B v
+        out = fill(NaN, n)
+        sbp_deriv!(out, u, s)
+        @test out == sbp_deriv(u, s)
     end
 end
 
