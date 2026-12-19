@@ -260,3 +260,54 @@ end
         @test all(isfinite, st.fields.n)
     end
 end
+
+# The donor scheme written out once more in rationals on unit cells. End nodes
+# own half cells, and γ - 1 = 1/2.
+@testset "Donor pressure map against a separate transcription" begin
+    op = MixedShockOperators((4, 3), (3.0, 3.0))
+    volume = [i in (1, 4) ? 1 // 2 : 1 // 1 for i = 1:4, _ = 1:3]
+    velocity = ntuple(d -> [cospi((i + d * j) / 5) / 2 for i = 1:4, j = 1:3], 3)
+    pressure = [i == j == 2 ? 0.0 : 1 + sinpi((2i + j) / 7) / 3 for i = 1:4, j = 1:3]
+    inlet = (0.75, 1.25)
+    Q = Rational{BigInt}
+    vx, vy = map(a -> Q.(a), velocity)
+    function rate(energy)
+        e = energy ./ volume
+        return map(CartesianIndices(e)) do I
+            i, j = Tuple(I)
+            up, down = mod1(j + 1, 3), mod1(j - 1, 3)
+            # Volume leaving through each side, and the energy density beyond it.
+            sides = (
+                i == 4 ? (vx[i, j], 2 * Q(inlet[2])) : ((vx[i, j] + vx[i+1, j]) / 2, e[i+1, j]),
+                i == 1 ? (-vx[i, j], 2 * Q(inlet[1])) : (-(vx[i, j] + vx[i-1, j]) / 2, e[i-1, j]),
+                (volume[i, j] * (vy[i, j] + vy[i, up]) / 2, e[i, up]),
+                (-volume[i, j] * (vy[i, j] + vy[i, down]) / 2, e[i, down]),
+            )
+            carried = sum(((flow, beyond),) -> flow * (flow > 0 ? e[i, j] : beyond), sides)
+            -carried - e[i, j] * sum(first, sides) / 2
+        end
+    end
+    h = 1 / 16
+    euler(u) = u .+ Q(h) / 2 .* rate(u)
+    start = 2 .* Q.(pressure) .* volume
+    final = euler((2 .* start .+ euler(euler(euler(start)))) ./ 3)
+    options = (adiabatic_index = 1.5, electron_inflow_pressure = inlet)
+    result = open_hall_pressure_transport(op, pressure, velocity, h; options...)
+    @test all(abs.(result.pressure .- Float64.(final ./ (2 .* volume))) .<= eps())
+    @test result.energy_before == sum(start)
+    @test result.energy_after == sum(2 .* Q.(result.pressure) .* volume)
+    still = open_hall_pressure_transport(op, pressure, velocity, 0; options...)
+    @test still.pressure == pressure && still.pressure !== pressure
+    # A uniform stream with matching inlets carries no pressure change.
+    stream = ntuple(d -> fill(d / 4, 4, 3), 3)
+    uniform = open_hall_pressure_transport(
+        op,
+        fill(0.75, 4, 3),
+        stream,
+        h;
+        adiabatic_index = 1.5,
+        electron_inflow_pressure = (0.75, 0.75),
+    )
+    @test all(==(0.75), uniform.pressure) && iszero(uniform.gradient_work)
+    @test_throws ArgumentError open_hall_pressure_transport(op, pressure, velocity, 8; options...)
+end

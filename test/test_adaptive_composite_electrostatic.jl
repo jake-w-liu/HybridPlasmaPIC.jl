@@ -518,3 +518,36 @@ end
         end
     end
 end
+
+# Intersect every ghost cell with every leaf instead of using the tree query.
+@testset "Ghost shells against a direct leaf intersection" begin
+    mesh = CartesianAMRHierarchy((4, 4), (4.0, 4.0), ((0, (1, 2)),); periodic = (true, false))
+    for (patch, layers, block, spacing) in
+        ((1, 1, (1:4, 1:4), 1 // 1), (2, 2, (1:2, 3:4), 1 // 2))
+        shell = cartesian_amr_patch_ghosts(mesh, patch; layers)
+        ranges = map(r -> (first(r)-layers):(last(r)+layers), block)
+        inside(i, j) = i in block[1] && j in block[2]
+        expected = [(i, j) for j in ranges[2] for i in ranges[1] if !inside(i, j)]
+        @test [cell.index for cell in shell] == expected
+        for cell in shell
+            @test cell.lower == spacing .* (cell.index .- 1) && cell.upper == spacing .* cell.index
+            side = cell.upper[2] <= 0 ? -1 : cell.lower[2] >= 4 ? 1 : 0
+            turns = fld(cell.lower[1], 4)
+            @test cell.exterior == (0, side) && cell.periodic_shift == (turns, 0)
+            shares = map(mesh.lower, mesh.upper) do lower, upper
+                prod(1:2) do d
+                    shift = d == 1 ? 4 * turns : 0
+                    top = min(upper[d], cell.upper[d] - shift)
+                    max(top - max(lower[d], cell.lower[d] - shift), 0) / spacing
+                end
+            end
+            @test Dict(cell.sources) == Dict(k => s for (k, s) in enumerate(shares) if s > 0)
+            @test sum(last, cell.sources; init = 0 // 1) == (side == 0)
+        end
+    end
+    # The refined cell wraps onto the first patch as four quarter shares.
+    wrapped = only(filter(c -> c.index == (5, 2), cartesian_amr_patch_ghosts(mesh, 1)))
+    @test map(last, wrapped.sources) == fill(1 // 4, 4)
+    @test isempty(cartesian_amr_patch_ghosts(mesh, 1; layers = 0))
+    @test_throws ArgumentError cartesian_amr_patch_ghosts(mesh, 3)
+end
