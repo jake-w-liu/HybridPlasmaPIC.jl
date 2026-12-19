@@ -156,7 +156,10 @@ reversal without collisions, restart between unequal intervals and rejection
 of an altered opening. These checks [pass](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50464831955) on Julia 1.13.
 Further cases compare the deflection of single pairs under both splits with the
 exact mean of the sampled law, and follow two single-speed populations to one
-temperature and a Maxwellian fourth moment. No hosted run has covered these
-two yet. Convergence of collisions coupled to a nonzero field remains untested.
+temperature and a Maxwellian fourth moment. A plasma wave carried by fast
+electrons over heavy ions follows linear moment equations that include the
+speed dependence of the scattering rate, and the synchronous split approaches
+their continuous solution at second order. No hosted run has covered these
+three yet. The Lie split has no such test with a nonzero field.
 Progress is tracked under P37 in
 [package status](OPENCODE_PACKAGE_STATUS.md).

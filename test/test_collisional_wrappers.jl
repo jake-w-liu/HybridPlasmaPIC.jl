@@ -146,12 +146,20 @@ end
     end
 end
 
-# One periodic box with an electron and an ion population of equal weights. The electrons
-# and ions have masses 1 and 4 and equal and opposite charges.
-function relaxation_state(cells, charge, velocities, weight; width = 1.0, settings...)
+# One periodic box with an electron and an ion population of equal weights and equal and
+# opposite charges.
+function relaxation_state(
+    cells,
+    charge,
+    velocities,
+    weight;
+    width = 1.0,
+    masses = (1.0, 4.0),
+    settings...,
+)
     g = FourierGrid((cells,), (cells * width,))
     count = length(first(first(velocities)))
-    species = map(zip((-charge, charge), (1.0, 4.0), velocities)) do (q, m, v)
+    species = map(zip((-charge, charge), masses, velocities)) do (q, m, v)
         ps = ParticleSet{1,Float64}(count; q, m)
         ps.x[1] .= width .* (mod.(0:count-1, cells) .+ 1 / 2)
         foreach(copyto!, ps.v, v)
@@ -233,4 +241,84 @@ end
     # which is 0.0094 with 6000 markers. The limit is five times that.
     @test maximum(abs, sum(samples) ./ 100 .- [1, 5 / 3, 5 / 3]) <= 0.05
     @test abs(total() / energy - 1) <= 1e-11 && maximum(abs, drift() .- momentum) <= 1e-11
+end
+
+@testset "Scattering damps a plasma wave at second order" begin
+    # Electrons cross a long wave at speed 1 over heavy ions at rest. The plasma frequency
+    # is one and the box is too long for the markers to leave their cells.
+    cells, count, width, rate, stop = 8, 8 * 4096, 2.0^20, 1 / 10, 8
+    angle = 2π / cells
+    # Response of the spectral field and CIC gather to markers at the cell centers.
+    response = sin(angle) / angle
+    mode = [sin(angle * (mod(k, cells) + 1 / 2)) for k = 0:count-1]
+    amplitude(a) = 2 * sum(a .* mode) / count
+    still = ntuple(_ -> zeros(count), 3)
+    function wave(h, size)
+        velocities = ((size .* mode, ones(count), zeros(count)), still)
+        # Each half collision has the variance rate*h/4 at unit speed.
+        logarithm = 4π * rate
+        st, species = relaxation_state(
+            cells,
+            1.0,
+            velocities,
+            cells * width / count;
+            width,
+            masses = (1.0, 2.0^40),
+            dt = h,
+            rng = Xoshiro(11),
+            coulomb_log = [0.0 logarithm; logarithm 0.0],
+            split = :coulomb_verlet_coulomb,
+        )
+        return map(1:round(Int, stop / h)) do _
+            step!(st, species, h)
+            amplitude(species[1].v[1])
+        end
+    end
+    # Linear moments of the electrons: mean velocity u, correlation w of the speed change
+    # with the direction cosine, mean squared cosine q and displacement d. The scattering
+    # rate falls as the inverse cube of the speed, which couples w to u.
+    nodes = (-576:576) ./ 64
+    density = exp.(-nodes .^ 2 ./ 2) ./ sum(exp.(-nodes .^ 2 ./ 2))
+    function scatter((u, w, q, d), variance)
+        spread = 1 .+ variance .* nodes .^ 2
+        cosine = 2 ./ spread .- 1
+        first_mean = sum(density .* cosine)
+        second_mean = sum(density .* (3 .* cosine .^ 2 .- 1)) / 2
+        slope = -2 * sum(density .* nodes .^ 2 ./ spread .^ 2)
+        mixed = first_mean * u - 3 * variance * slope * w
+        return (mixed, first_mean * w, 1 / 3 + (q - 1 / 3) * second_mean, d)
+    end
+    kick((u, w, q, d), h) = (u - response * d * h, w - response * d * q * h, q, d)
+    function split_step(state, h)
+        u, w, q, d = kick(scatter(state, rate * h / 4), h / 2)
+        return scatter(kick((u, w, q, d + h * u), h / 2), rate * h / 4)
+    end
+    # The same moments in continuous time, with classical fourth-order steps.
+    slopes((u, w, q, d)) =
+        (-response * d - rate * (u - 3w), -response * d * q - rate * w, -rate * (3q - 1), u)
+    function continuous()
+        y, h = (1.0, 0.0, 0.0, 0.0), 1 / 256
+        for _ = 1:stop*256
+            a = slopes(y)
+            b = slopes(y .+ h / 2 .* a)
+            c = slopes(y .+ h / 2 .* b)
+            e = slopes(y .+ h .* c)
+            y = y .+ h / 6 .* (a .+ 2 .* b .+ 2 .* c .+ e)
+        end
+        return first(y)
+    end
+    errors = map((1.0, 0.5)) do h
+        # Opposite waves with one random stream share most of their sampling noise.
+        measured = (wave(h, 1 / 20) .- wave(h, -1 / 20)) .* 10
+        state = (1.0, 0.0, 0.0, 0.0)
+        expected = map(measured) do _
+            state = split_step(state, h)
+            first(state)
+        end
+        # Over 24 seeds of an independent port the spread at one time is at most 0.0058.
+        @test maximum(abs, measured .- expected) <= 0.03
+        abs(last(measured) - continuous())
+    end
+    # The port gives orders from 1.87 to 2.47 over 24 other seeds.
+    @test errors[1] > 2^1.5 * errors[2]
 end
