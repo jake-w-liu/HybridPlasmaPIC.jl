@@ -54,7 +54,10 @@ end
     inner.B[3] .= B
     st = RadiatingEMPICStepper(inner, species; dt, radiation_coefficients = (K, 0))
     init!(st, species)
-    opening = before = hypot(momentum(electron)...)
+    # The leapfrog start kicks the momentum back by the explicit half step
+    # (dt/2)*p x B/gamma. It is perpendicular to p, so |p| grows before any drag.
+    start = hypot(momentum(electron)...)
+    opening = before = start * hypot(1, dt * B / (2 * sqrt(1 + start^2)))
     # The weight 2^-40 keeps the self field below 1e-12 over unit time.
     self_field = 1e-11
     for _ = 1:steps

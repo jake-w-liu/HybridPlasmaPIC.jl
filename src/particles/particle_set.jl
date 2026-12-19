@@ -280,7 +280,7 @@ function _require_particle_resize_support(ps::ParticleSet, N::Int, context::Abst
     return nothing
 end
 
-function _check_particle_storage_axes(ps::ParticleSet)
+@noinline function _check_particle_storage_axes(ps::ParticleSet)
     N = nparticles(ps)
     for (d, x) in enumerate(ps.x)
         axes(x, 1) == Base.OneTo(N) || _check_particle_vector_axes(Symbol(:x, d), x, N)

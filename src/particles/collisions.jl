@@ -739,7 +739,7 @@ end
 
 # ---------------------------------------------------------------- neutral MCC (elastic)
 
-function _require_finite_particle_velocities(ps::ParticleSet, context::AbstractString)
+@noinline function _require_finite_particle_velocities(ps::ParticleSet, context::AbstractString)
     @inbounds for p in eachindex(ps.weight)
         for c = 1:3
             isfinite(ps.v[c][p]) ||
@@ -770,7 +770,7 @@ end
 _require_collision_buffer(a::Union{Base.ReshapedArray,Base.ReinterpretArray}, context) =
     _require_collision_buffer(parent(a), context)
 
-function _require_collision_outputs(ps, context)
+@noinline function _require_collision_outputs(ps, context)
     _require_particle_ordinary_stores(ps, context)
     for v in ps.v
         _require_collision_buffer(v, context)
@@ -841,7 +841,7 @@ end
 
 # Keep the exponent separate. At MPFR's range limits, expanding either
 # operand to an unscaled rational would require storage proportional to |exp|.
-function _neutral_speed_from_ratio(temperature::T, mass::T) where {T}
+@noinline function _neutral_speed_from_ratio(temperature::T, mass::T) where {T}
     nt, et, _ = Base.decompose(temperature)
     nm, em, _ = Base.decompose(mass)
     ratio = BigInt(nt) // BigInt(nm)
@@ -1623,4 +1623,17 @@ function _ionize_mcc_batch!(
         i_nextid[] = next_i
     end
     return nb
+end
+
+# These checks depend only on the particle storage. Keep their native code in
+# the package image, so that a new process does not compile them again inside
+# each collision or stepping method that calls them.
+for T in (Float32, Float64)
+    for D = 1:3
+        host = ParticleSet{D,T,Vector{T},Vector{T},Vector{T},Vector{UInt64},Vector{UInt32}}
+        precompile(_check_particle_storage_axes, (host,))
+        precompile(_require_finite_particle_velocities, (host, String))
+        precompile(_require_collision_outputs, (host, String))
+    end
+    precompile(_neutral_speed_from_ratio, (T, T))
 end

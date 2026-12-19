@@ -111,9 +111,23 @@ function yee(field, ions, density = DENSITY; max_iterations = 40, kwargs...)
     orbits = (position_atol = 1e-12, velocity_atol = 1e-12, max_orbit_iterations = 40)
     return AdaptiveYeeHybridPIC(mesh, magnetic, ions, density; fields..., orbits..., kwargs...)
 end
-# One ion per cell at a common offset, so every field depends on x only.
+# One ion per cell at a common offset.
 lattice(velocity) =
     [ion((i + 0.25, j + 0.375, k + 0.6875), velocity(i)) for k = 0:1 for j = 0:1 for i = 0:1]
+# Each cell is 24 equal tetrahedra: a face centre, the cell centre and one face edge.
+# One ion per tetrahedron, on its centroid at half time, integrates the linear
+# edge functions exactly, so the deposited current is uniform.
+function uniform_flow(v, density)
+    signs = Iterators.product((-1, 1), (-1, 1))
+    offsets = [
+        ntuple(k -> k == d ? 3s / 8 : k == t ? r / 4 : 0.0, 3) for d = 1:3 for t = 1:3 for
+        (s, r) in signs if t != d
+    ]
+    return [
+        ion((i, j, k) .+ 0.5 .+ offset .- v .* (YEE_DT / 2), v; q = density / 24) for k = 0:1
+        for j = 0:1 for i = 0:1 for offset in offsets
+    ]
+end
 kinetic(ions) = sum(p -> Q(p.mass) * sum(v -> Q(v)^2, p.velocity) / 2, ions)
 
 @testset "The adaptive Yee hybrid step keeps uniform flow and the energy budget" begin
@@ -122,7 +136,7 @@ kinetic(ions) = sum(p -> Q(p.mass) * sum(v -> Q(v)^2, p.velocity) / 2, ions)
     E = (v[3] * B[2] - v[2] * B[3], v[1] * B[3] - v[3] * B[1], v[2] * B[1] - v[1] * B[2])
     # Uniform flow keeps E = -v x B exactly. An edge residual of 1e-8 leaves at most
     # twice that error in E, so 4*dt*2e-8 in a face flux and dt*2e-8 in a velocity.
-    model = yee(_ -> B, lattice(_ -> v))
+    model = yee(_ -> B, uniform_flow(v, 3), 3)
     step!(model)
     state = adaptive_yee_hybrid_state(model)
     @test maximum(abs, state.electric .- [E[edge.axis] for edge in topology.edges]) <= 2e-8
