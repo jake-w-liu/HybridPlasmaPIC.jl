@@ -226,7 +226,10 @@ the shared particle storage checks. [A comparison of named revisions](https://gi
 puts 0.45 MB of that step in `308b9f30` itself, 45.94 to 46.39 MB. Its median load peak
 moved from 366.5 to 366.7 MB with overlapping ranges, so these statements do not
 explain the gate. In that run all seven peaks of `a845b79a` lay above all seven of
-`143f2892`, with medians of 368.0 and 364.7 MB.
+`143f2892`, with medians of 368.0 and 364.7 MB. [A second run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50473631029)
+at `06ed667f` gave 366.4 and 365.3 MB, again without overlap. Loading the package after its
+dependencies adds 57.5 MB, against 56.5 MB at `143f2892`. The dependencies add the same
+89 MB at both revisions, so the difference is in the package itself.
 
 These measurements establish a baseline for optimization. Require unchanged
 seeded results, no allocation or peak memory regression and both time ratios

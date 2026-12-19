@@ -171,7 +171,12 @@ clock.
 `test/test_antenna_hybrid.jl` covers the constant prescribed drive with
 `EvolvingElectrons` in `Float32` and `Float64`. It checks the work
 ledger, exact work at extreme magnitudes, rollback after a failed step, a
-disabled source, and raw and archive continuation. Envelopes, transport
-closures, the reservoir and reservoir power have no runtime tests. Direct RF
+disabled source, and raw and archive continuation. With ions of mass `2^60` at rest,
+only the source changes the field. Sixteen steps of an isolated, a constantly powered
+and a scheduled, enveloped reservoir must then follow an independent midpoint solve
+in both precisions, with exact energy and supply accounts. Further checks cover an
+enveloped drive, directed rounding of a nearly empty reservoir, a failed step that
+supplies nothing, and replay of schemas 2, 5, 7, 9 and 10. These reservoir and envelope
+checks have no hosted result yet. Conducting closures have no antenna test. Direct RF
 particle forcing, Raycon coupling, non-scalar closures and device backends
 are not supported.

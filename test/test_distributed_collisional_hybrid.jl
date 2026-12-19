@@ -262,7 +262,10 @@ Base.@nospecializeinfer function _chy_mixed_intervals(@nospecialize(physics))
         sine = (0.0, 0.0, 0.0),
         envelope = (times = (0.0, 1 / 64, 1 / 16), gains = (0.0, 1.0, 0.0)),
         reservoir = (energy = 1 / 4, polarity = 1),
+        reservoir_power = (times = (0, 1 // 32, 5 // 64), powers = (0, 4, 2)),
     )
+    # Exact supply up to a time inside the second linear piece.
+    supplied(t) = 1 // 16 + 4 * (t - 1 // 32) - 64 // 3 * (t - 1 // 32)^2
     intervals = (1 / 64, 1 / 32, 3 / 128)
     advance!(model, species, steps) = foreach(h -> step!(model, species, h; NB = 2), steps)
 
@@ -272,6 +275,9 @@ Base.@nospecializeinfer function _chy_mixed_intervals(@nospecialize(physics))
     advance!(bare, bare_species, intervals)
     reference, bare_work = _chy_bits(bare, bare_species, comm), antenna_work(bare)
     @test !iszero(bare_work.last)
+    @test bare_work.cumulative_reservoir_supply == supplied(9 // 128)
+    @test bare_work.last_reservoir_supply == supplied(9 // 128) - supplied(3 // 64)
+    @test bare_work.reservoir_energy == 1 // 4 + supplied(9 // 128) - bare_work.total
 
     zero_species = _chy_species(comm)
     zero_log = _chy_model(grids[1], physics, zero_species, 0.0; antenna, step_policy = :variable)

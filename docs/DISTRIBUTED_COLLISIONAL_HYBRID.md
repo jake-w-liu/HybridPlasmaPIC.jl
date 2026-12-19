@@ -149,7 +149,8 @@ step bitwise while per-cell ion momentum and energy are conserved, same-layout
 restart continuation, and duplicate-ID rollback and retry.
 
 The same file runs unequal intervals for both splits and both generators
-(`collision_schema` 3, 5, 7 and 9) with a pulsed finite-reservoir antenna.
+(`collision_schema` 3, 5, 7 and 9) with a pulsed finite-reservoir antenna
+and a scheduled power supply, whose exact supply is checked.
 With zero Coulomb logs, the run must equal the bare hybrid bitwise at the same
 intervals, including the antenna work. Active runs check the reported
 intervals, zero-length and over-cap calls, rejection of a checkpoint with a
@@ -157,5 +158,5 @@ different cap, and continuation from a checkpoint: bitwise on the same process
 grid, to rounding on a transposed one. The two-sided split also checks energy
 conservation at the integer time and the exact sum of the accepted work.
 
-Antennas with supplied power, weak convergence order and statistical
+The scheduled supply has no hosted result yet. Weak convergence order and statistical
 separation of the two stage streams remain untested for this model.
