@@ -378,11 +378,12 @@ end
 
 # A light marker starts at rest where Ey is largest and the magnetic field stays zero. Its
 # speed rounds below c after the first fast interval and to c in the second, so only the
-# later substep fails. The single-rate model shows this.
+# later substep fails. The single-rate model shows this. The marker's charge is too small
+# to deflect it, because a speed that rounds in several components can stay below c.
 @testset "Actual-pencil EMPIC failure in a later substep" begin
     comm = MPI.COMM_WORLD
     g = distributed_fourier_grid(_EMPIC_FIXED_N, _EMPIC_FIXED_L; comm)
-    weight, mass = 2.0^-20, 1.5 * 2.0^-34
+    weight, mass = 2.0^-30, 1.5 * 2.0^-34
     function build(n_sub)
         marker = ParticleSet{3,Float64}(MPI.Comm_rank(comm) == 0 ? 1 : 0; q = 1, m = mass)
         foreach((x, start) -> fill!(x, start), marker.x, (2.0, 0.5, 0.5))

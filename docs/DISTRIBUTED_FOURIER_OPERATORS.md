@@ -165,4 +165,4 @@ reject:
 
 The workspace belongs to one caller at a time, and the communicator remains
 caller-owned. These operators hold no model state and have no checkpoint
-schema. Hosted 2-, 4- and 8-rank acceptance of the staggered operators is pending.
+schema. The staggered operator tests passed on [eight ranks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50475269392/job/155745161631) at `2382f88e`.

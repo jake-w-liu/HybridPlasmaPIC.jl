@@ -179,4 +179,5 @@ current. Diagnostics sum kinetic energy over live shards and report
 for I/O and writes the serial schema after replay. Serial and distributed
 readers can resume those files with a changed rank count. Whole-state
 setup and I/O, replicated field cost and MPI byte-count limits bound this
-backend. Multi-rank correctness, rollback and scaling await qualification.
+backend. The slab tests passed on [eight ranks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50475269392/job/155745161631) at `2382f88e`.
+Scaling awaits qualification.
