@@ -240,21 +240,22 @@ end
 end
 
 # One marker approaches each wall along its section normal. The rest are cold.
-function coupled_fixture(; walls...)
+function coupled_fixture(shape = ROUND; walls...)
     T = Float64
-    mesh = annulus(T)
+    mesh = annulus(T, shape)
     count = (mesh.n[1] - 1) * mesh.n[2] * mesh.n[3]
     p = ParticleSet{3,T}(count; q = 1, m = 1)
     load_toroidal_annulus_cold!(p, mesh; number_density = 1)
     p.id .= UInt64.(1:count)
     fill!(p.tag, UInt32(0))
     gap = 2.0^-16
-    for (slot, xi, speed) in ((1, gap, -1 / 4), (count, mesh.L[1] - gap, 1 / 4))
-        p.x[1][slot] = xi
-        theta, phi = 2 * p.x[2][slot], 2 * p.x[3][slot]
-        normal = (cospi(theta) * cospi(phi), cospi(theta) * sinpi(phi), sinpi(theta))
+    for (face, slot, start, wall) in
+        ((1, 1, gap, zero(T)), (2, count, mesh.L[1] - gap, mesh.L[1]))
+        p.x[1][slot] = start
+        target = to_cartesian(mesh, (wall, p.x[2][slot], p.x[3][slot]))
+        normal = exit_normal(mesh, target, face)
         for c = 1:3
-            p.v[c][slot] = speed * normal[c]
+            p.v[c][slot] = normal[c] / 4
         end
     end
     state = ToroidalAnnulusHybridPIC(
@@ -286,9 +287,14 @@ const COUPLED_WALLS = (
     ),
 )
 
-@testset "Coupled annulus step with $name walls" for (name, walls) in pairs(COUPLED_WALLS)
+@testset "Coupled annulus step with $name walls, $label section" for (name, shape, label) in (
+    ((name, ROUND, "round") for name in keys(COUPLED_WALLS))...,
+    (:specular, TRIANGULAR, "shaped"),
+    (:mixed, TRIANGULAR, "shaped"),
+)
+    walls = COUPLED_WALLS[name]
     h = 1 / 1024
-    st, species = coupled_fixture(; walls...)
+    st, species = coupled_fixture(shape; walls...)
     p = only(species)
     last_slot = length(p.weight)
     incident = [ntuple(c -> p.v[c][i], 3) for i in (1, last_slot)]
@@ -331,7 +337,7 @@ const COUPLED_WALLS = (
         path = joinpath(directory, "walls.bin")
         save_checkpoint(path, st, species)
         step!(st, species, h)
-        restored, particles = coupled_fixture(; walls...)
+        restored, particles = coupled_fixture(shape; walls...)
         init!(restored, particles)
         load_checkpoint!(restored, particles, path)
         @test isequal(H._checkpoint_state(restored, particles), saved)
@@ -340,11 +346,11 @@ const COUPLED_WALLS = (
     end
 
     # Two contacts exceed a budget of one, and nothing is published.
-    limited, particles = coupled_fixture(; walls..., max_wall_contacts = 1)
-    init!(limited, particles)
-    before = H._checkpoint_state(limited, particles)
-    @test_throws ArgumentError step!(limited, particles, h)
-    @test isequal(H._checkpoint_state(limited, particles), before)
+    limited, markers = coupled_fixture(shape; walls..., max_wall_contacts = 1)
+    init!(limited, markers)
+    before = H._checkpoint_state(limited, markers)
+    @test_throws ArgumentError step!(limited, markers, h)
+    @test isequal(H._checkpoint_state(limited, markers), before)
 end
 
 @testset "Annulus wall policy admission" begin
