@@ -370,8 +370,10 @@ The tests apply the inverse to the solver's own vacuum Jacobian on 1D grids and 
 unequal-spaced 2D and 3D grids, with every mode excited. They also compare linear
 iterations with the identity policy for a plasma in which light crosses eight cells
 per step. An independent port needed 15 iterations with the inverse and 127
-without it. [Both checks passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50472342788) at `276a01be`. Setup and solve times at the
-same accepted residual remain to be measured.
+without it. [Both checks passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50472342788) at `276a01be`. The
+[timing campaign](../benchmark/implicit_yee_preconditioner.jl) solves the same steps
+under both policies to one absolute residual and times the setup, each application and
+the whole step. It has no hosted result yet.
 
 ## Planar periodic geometry
 

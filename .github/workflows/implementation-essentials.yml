@@ -196,7 +196,7 @@ jobs:
     name: ${{ inputs.suite }} / Julia ${{ matrix.julia-version }} / ${{ matrix.part }}
     if: ${{ inputs.suite != 'format-candidate' && inputs.suite != 'package-load' && !startsWith(inputs.suite, 'pencil-models') }}
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ (inputs.suite == 'energy-resources' || inputs.suite == 'yee-layers') && 120 || (inputs.suite == 'collision-resources' || inputs.suite == 'collision-peaks' || inputs.suite == 'coupled-range' || inputs.suite == 'electron-transport' || inputs.suite == 'adaptive-yee-open' || inputs.suite == 'model-coverage' || inputs.suite == 'material-maxwell') && 60 || 30 }}
+    timeout-minutes: ${{ (inputs.suite == 'energy-resources' || inputs.suite == 'yee-layers') && 120 || (inputs.suite == 'collision-resources' || inputs.suite == 'collision-peaks' || inputs.suite == 'coupled-range' || inputs.suite == 'electron-transport' || inputs.suite == 'adaptive-yee-open' || inputs.suite == 'model-coverage' || inputs.suite == 'material-maxwell' || inputs.suite == 'implicit-yee-em') && 60 || 30 }}
     strategy:
       fail-fast: false
       matrix:
@@ -435,6 +435,14 @@ jobs:
         run: |
           julia --startup-file=no --threads=1 --project=. benchmark/implicit_yee_em_mode.jl \
             2>&1 | tee implicit-yee-em-mode.log
+      - name: Time implicit Yee steps with and without the vacuum preconditioner
+        if: ${{ inputs.suite == 'implicit-yee-em' }}
+        shell: bash
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+        run: |
+          julia --startup-file=no --threads=1 --project=. benchmark/implicit_yee_preconditioner.jl \
+            2>&1 | tee implicit-yee-preconditioner.log
       - name: Resolve a circular Hall mode on the periodic shear map
         if: ${{ inputs.suite == 'sheared-hybrid' }}
         shell: bash
@@ -673,6 +681,7 @@ jobs:
             implicit-heat-mode.log
             limited-heat-reference.log
             implicit-yee-em-mode.log
+            implicit-yee-preconditioner.log
             adaptive-dielectric-mode.log
             open-hall-induction.log
             open-donor-reference.log

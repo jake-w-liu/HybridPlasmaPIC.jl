@@ -467,8 +467,8 @@ against the double adiabatic invariants, an unchanged uniform plasma in an obliq
 field, and refusal of endpoints with negative pressure or a field below `minimum_B`.
 It compares one oblique step with an independent solution of the coupled field and
 pressure equations, where the electrons gain the energy that the field loses. Raw and
-archive restarts continue bit for bit. No hosted run has covered the oblique, parallel,
-uniform or refusal cases yet. Wave dispersion and resources remain open.
+archive restarts continue bit for bit. [All 84 checks in the file passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50472583505)
+on Julia 1.13.5 at `710ddcc7`. Wave dispersion and resources remain open.
 
 ## Checkpoint and archive
 
