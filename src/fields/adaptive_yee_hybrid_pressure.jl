@@ -190,11 +190,11 @@ _ayhy_pressure_magnetic_work(exchange) = exchange.magnetic_work
 
 function _ayhy_pressure_exchange(
     pressure::_AdaptiveYeeEntropyPressure,
-    topology,
+    topology::AdaptiveYeeTopology{T},
     current,
     current_load,
     h,
-)
+) where {T}
     z = zero(_CompositeQ)
     number_before, number_after = _ayhy_electron_numbers(current, pressure.background_charge)
     ampere_impulse = current_load === nothing ? fill(z, length(topology.edges)) : h * current_load
@@ -206,11 +206,21 @@ function _ayhy_pressure_exchange(
     outgoing = fill(z, length(entropy_before))
     entropy_impulse = similar(electron_number_impulse)
     edge_specific = similar(electron_number_impulse)
+    # An exact quotient S/N would lengthen the stored tracer at every step. One
+    # rounded transfer per edge bounds it, and the edge value follows from that
+    # transfer, so the tracer and work balances stay exact. A uniform specific
+    # tracer needs no rounding, since S then remains the same multiple of N.
+    uniform = allequal(specific)
     for (i, edge) in enumerate(topology.edges)
         left, right = edge.vertices
         value = (specific[left] + specific[right]) / 2
+        number = electron_number_impulse[i]
+        transfer = value * number
+        if !uniform && !iszero(number)
+            transfer = _round_significant(transfer, 2 * precision(T))
+            value = transfer / number
+        end
         edge_specific[i] = value
-        transfer = value * electron_number_impulse[i]
         entropy_impulse[i] = transfer
         left == right && continue
         entropy_after[left] -= transfer

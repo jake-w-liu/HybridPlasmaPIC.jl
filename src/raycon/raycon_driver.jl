@@ -37,12 +37,15 @@ Returns `(; rays, conversions)`:
 
 With `amplitude = true` the result also carries `amplitude` — one entry per
 ray with the WKB transport along it (`sigma`, `y`, focusing tensor `W`,
-`lnE2`, `phase`, per-species deposition `dep`, `inkspace`, `nmaslov`,
+`lnE2`, tube log-power `lnP`, `phase`, per-species deposition `dep`, `inkspace`, `nmaslov`,
 `status`): the antenna ray starts from `W0` (default: the flux-surface-aligned
 [`antenna_focusing`](@ref)), `lnE20`, `phase0`; at each conversion the
-TRANSMITTED child inherits the focusing tensor with `lnE² − 2πη²` and a fresh
-deposition ledger, while the CONVERTED continuation gains `ln|β|²`, `arg β`,
+TRANSMITTED child inherits the focusing tensor with `lnE² − 2πη²`, the same
+reduction of `lnP` and a fresh
+deposition ledger, while the CONVERTED continuation gains `ln|β|²` in both, `arg β`,
 and a re-matched focusing tensor (upstream 'Trs'/'Cnv' Amp blocks).
+A ray born from a parent whose power was already absorbed has the status
+`:parent_absorbed` and an empty history.
 `damping = false` disables collisional-less absorption/deposition.
 """
 function trace_rays(
@@ -158,14 +161,22 @@ function _amplitude_pass(
     # `nothing` if its parent's amplitude transport failed before the split
     spawnW = Vector{Union{Nothing,Matrix{Float64}}}(nothing, nrays)
     spawnln = fill(Float64(lnE20), nrays)
+    spawnlnP = copy(spawnln)
     spawnph = fill(Float64(phase0), nrays)
     spawnW[1] = W0v
+    # rays whose parent lost its power before the conversion that spawned them
+    unpowered = falses(nrays)
+    unpowered_children!(parent) =
+        for (j, conversion) in enumerate(conversions)
+            conversion.ray == parent && spawnW[j+1] === nothing && (unpowered[j+1] = true)
+        end
     out = Vector{
         @NamedTuple{
             sigma::Vector{Float64},
             y::Matrix{Float64},
             W::Matrix{Float64},
             lnE2::Vector{Float64},
+            lnP::Vector{Float64},
             phase::Vector{Float64},
             dep::Matrix{Float64},
             inkspace::Vector{Bool},
@@ -178,16 +189,18 @@ function _amplitude_pass(
     )
     for i = 1:nrays
         if spawnW[i] === nothing
+            unpowered[i] && unpowered_children!(i)
             out[i] = (;
                 sigma = Float64[],
                 y = zeros(4, 0),
                 W = zeros(3, 0),
                 lnE2 = Float64[],
+                lnP = Float64[],
                 phase = Float64[],
                 dep = zeros(ns, 0),
                 inkspace = Bool[],
                 nmaslov = 0,
-                status = :parent_amplitude_unavailable,
+                status = unpowered[i] ? :parent_absorbed : :parent_amplitude_unavailable,
             )
             continue
         end
@@ -198,6 +211,7 @@ function _amplitude_pass(
         events = [(j, conversions[j]) for j = 1:length(conversions) if conversions[j].ray == i]
         Wcur = spawnW[i]::Matrix{Float64}
         lncur = spawnln[i]
+        lnPcur = spawnlnP[i]
         phcur = spawnph[i]
         segs = AmplitudeTrace[]
         σa = σ0
@@ -212,6 +226,7 @@ function _amplitude_pass(
                 σa,
                 ev.sigma;
                 lnE20 = lncur,
+                lnP0 = lnPcur,
                 phase0 = phcur,
                 damping,
                 rtol,
@@ -236,15 +251,18 @@ function _amplitude_pass(
             end
             Wcur = [uend[5] uend[6]; uend[6] uend[7]]
             lncur = uend[8]
+            lnPcur = tr.lnP[end]
             phcur = uend[9]
             cv = ev.conversion
             # transmitted child (ray j+1): same W, amplitude reduced by the
             # transmission factor, fresh deposition ledger
             spawnW[j+1] = copy(Wcur)
             spawnln[j+1] = lncur - 2π * cv.eta2
+            spawnlnP[j+1] = lnPcur - 2π * cv.eta2
             spawnph[j+1] = phcur
             # converted continuation of THIS ray
             lncur += log(abs2(cv.beta))
+            lnPcur += log(abs2(cv.beta))
             phcur += angle(cv.beta)
             Wcur = _slam_matching(Wcur, cv.gdalf, cv.gdlam)
             σa = ev.sigma
@@ -258,6 +276,7 @@ function _amplitude_pass(
                 σa,
                 σend;
                 lnE20 = lncur,
+                lnP0 = lnPcur,
                 phase0 = phcur,
                 damping,
                 rtol,
@@ -276,6 +295,7 @@ function _amplitude_pass(
                     reshape(copy(ya), 4, 1),
                     reshape([Wcur[1, 1], Wcur[1, 2], Wcur[2, 2]], 3, 1),
                     [lncur],
+                    [lnPcur],
                     [phcur],
                     zeros(ns, 1),
                     Bool[false],
@@ -284,6 +304,7 @@ function _amplitude_pass(
                 ),
             )
         end
+        status === :absorbed && unpowered_children!(i)
         out[i] = _join_amplitude_segments(segs, ns, status)
     end
     return out
@@ -293,7 +314,7 @@ end
 # samples with the same cumulative deposit and the outgoing branch's geometry.
 function _join_amplitude_segments(segs, ns, status)
     count = sum(s -> length(s.sigma), segs)
-    sigma, lnE2, phase = ntuple(_ -> Vector{Float64}(undef, count), 3)
+    sigma, lnE2, lnP, phase = ntuple(_ -> Vector{Float64}(undef, count), 4)
     y, W, dep = map(rows -> Matrix{Float64}(undef, rows, count), (4, 3, ns))
     inkspace = Vector{Bool}(undef, count)
     run = zeros(ns)
@@ -306,6 +327,7 @@ function _join_amplitude_segments(segs, ns, status)
         y[:, cols] = s.y
         W[:, cols] = s.W
         lnE2[cols] = s.lnE2
+        lnP[cols] = s.lnP
         phase[cols] = s.phase
         inkspace[cols] = s.inkspace
         @views dep[:, cols] .= s.dep .+ run
@@ -313,5 +335,5 @@ function _join_amplitude_segments(segs, ns, status)
         start += n
         nmaslov += s.nmaslov
     end
-    return (; sigma, y, W, lnE2, phase, dep, inkspace, nmaslov, status)
+    return (; sigma, y, W, lnE2, lnP, phase, dep, inkspace, nmaslov, status)
 end

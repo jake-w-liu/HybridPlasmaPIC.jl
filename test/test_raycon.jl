@@ -541,15 +541,17 @@ end
         @test abs(ampc.lnE2[end] - (-log(abs(det(Mc))))) <= 1e-2
     end
 
-    # (c) damping: exact energy bookkeeping at the equation level, cold limit,
-    # resonance location, and decay
-    uu = vcat(y0, [10.0, 1.0, 5.0, -0.3, 0.0], zeros(3))
+    # (c) damping: exact power bookkeeping at the equation level, cold limit,
+    # resonance location, and decay. The tube power differs from E² once the
+    # wave has been focused.
+    uu = vcat(y0, [10.0, 1.0, 5.0, -0.3, 0.0], zeros(3), -0.7)
     du_d = R._amp_rhs(RCN_PROB, uu, false, true)
     du_0 = R._amp_rhs(RCN_PROB, uu, false, false)
-    @test isapprox(sum(du_d[10:12]), -(du_d[8] - du_0[8]) * exp(uu[8]); rtol = 1e-12)
+    @test isapprox(sum(du_d[10:12]), -(du_d[8] - du_0[8]) * exp(uu[13]); rtol = 1e-12)
+    @test isapprox(du_d[13], du_d[8] - du_0[8]; rtol = 1e-12) && iszero(du_0[13])
     pc = _rcn_variant(RCN_PROB; t0 = [0.0, 0.0, 0.0])
-    uc2 = vcat(launch_ray(pc; RCN_LAUNCH...), [10.0, 1.0, 5.0, -0.3, 0.0], zeros(3))
-    @test all(iszero, R._amp_rhs(pc, uc2, false, true)[10:12])
+    uc2 = vcat(launch_ray(pc; RCN_LAUNCH...), [10.0, 1.0, 5.0, -0.3, 0.0], zeros(3), -0.7)
+    @test all(iszero, R._amp_rhs(pc, uc2, false, true)[10:13])
     ampd = integrate_ray_amplitude(RCN_PROB, y0, zeros(2, 2), 0.0, 8e-3; damping = true)
     @test ampd.status === :end_of_span
     @test all(isfinite, ampd.dep)
@@ -563,6 +565,26 @@ end
     @test ampd.lnE2[end] < -100.0        # essentially complete absorption
     ampu = integrate_ray_amplitude(RCN_PROB, y0, zeros(2, 2), 0.0, 8e-3; damping = false)
     @test abs(ampu.lnE2[end]) < 10.0
+    # Damping separates from focusing, so the two runs differ by the lost power.
+    @test isapprox(ampd.lnE2[end] - ampu.lnE2[end], ampd.lnP[end]; rtol = 1e-4)
+    @test all(iszero, ampu.lnP) && all(iszero, ampu.dep)
+    # The whole launch is absorbed and the ledger never exceeds it, whatever the
+    # focusing and through a caustic.
+    ampf = integrate_ray_amplitude(RCN_PROB, y0, W0c, 0.0, 8e-3)
+    @test ampf.nmaslov >= 1
+    for a in (ampd, ampf)
+        @test 1 - 1e-12 <= sum(Rational{BigInt}, a.dep[:, end]) <= 1
+        @test all(>=(0), diff(a.dep; dims = 2))
+        @test isapprox(a.dep[3, end], ampd.dep[3, end]; rtol = 1e-3)
+    end
+    # Refocusing after full absorption can exhaust the Maslov limit. The ledger
+    # is complete then, but a ray stopped with power left has failed.
+    spent = integrate_ray_amplitude(RCN_PROB, y0, W0c, 0.0, 8e-3; max_maslov = 0)
+    @test spent.status === :caustic_failure && sum(spent.dep[:, end]) < 1 / 2
+    long = trace_rays(RCN_PROB; RCN_LAUNCH..., amplitude = true, max_conversions = 0)
+    path = only(long.amplitude)
+    @test path.status in (:end_of_span, :absorbed)
+    @test 1 - 1e-12 <= sum(Rational{BigInt}, path.dep[:, end]) <= 1
 
     # (d) trace_rays amplitude pass with conversion bookkeeping
     res =

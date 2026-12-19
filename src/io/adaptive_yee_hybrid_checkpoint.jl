@@ -45,81 +45,81 @@ function _ayhym_checkpoint_format(
             return (59, :periodic_path_density_local_ion_intervals_v1)
         return (
             schema + _AYHYM_LOCAL_ION_MATERIAL_SCHEMA_OFFSET,
-            :periodic_path_density_local_ion_material_intervals_v1,
+            :periodic_path_density_local_ion_material_intervals_v2,
         )
     end
     if adiabatic
-        conduction === nothing || return (57, :periodic_adiabatic_tracer_conduction_v1)
-        operator._resistivity === nothing || return (55, :periodic_adiabatic_tracer_joule_heat_v1)
-        return external_heat === nothing ? (51, :periodic_adiabatic_tracer_path_density_v1) :
-               (53, :periodic_adiabatic_tracer_external_heat_v1)
+        conduction === nothing || return (57, :periodic_adiabatic_tracer_conduction_v2)
+        operator._resistivity === nothing || return (55, :periodic_adiabatic_tracer_joule_heat_v2)
+        return external_heat === nothing ? (51, :periodic_adiabatic_tracer_path_density_v2) :
+               (53, :periodic_adiabatic_tracer_external_heat_v2)
     end
     electron_pressure === nothing || return (37, :periodic_barotropic_path_density_v1)
     if external_heat isa _AYHYMExternalHeatSchedule
         return density isa AdaptiveYeePathIonDensity ?
-               (49, :periodic_scheduled_electron_heat_path_density_v1) :
-               (48, :periodic_scheduled_electron_heat_prescribed_density_v1)
+               (49, :periodic_scheduled_electron_heat_path_density_v2) :
+               (48, :periodic_scheduled_electron_heat_prescribed_density_v2)
     end
     if diffusion !== nothing && diffusion.substeps !== nothing
         return density isa AdaptiveYeePathIonDensity ?
-               (46, :periodic_subcycled_electron_diffusion_path_density_v1) :
-               (45, :periodic_subcycled_electron_diffusion_prescribed_density_v1)
+               (46, :periodic_subcycled_electron_diffusion_path_density_v2) :
+               (45, :periodic_subcycled_electron_diffusion_prescribed_density_v2)
     end
     diffusivity = _ayhym_diffusivity(diffusion)
     if diffusivity isa _AYHYMAlignedHeatLaw
         if diffusivity.parallel_diffusivity isa _AYHYMHeatSpitzer
             return density isa AdaptiveYeePathIonDensity ?
-                   (43, :periodic_aligned_spitzer_electron_diffusion_path_density_v1) :
-                   (42, :periodic_aligned_spitzer_electron_diffusion_prescribed_density_v1)
+                   (43, :periodic_aligned_spitzer_electron_diffusion_path_density_v2) :
+                   (42, :periodic_aligned_spitzer_electron_diffusion_prescribed_density_v2)
         end
         return density isa AdaptiveYeePathIonDensity ?
-               (40, :periodic_aligned_electron_diffusion_path_density_v1) :
-               (39, :periodic_aligned_electron_diffusion_prescribed_density_v1)
+               (40, :periodic_aligned_electron_diffusion_path_density_v2) :
+               (39, :periodic_aligned_electron_diffusion_prescribed_density_v2)
     end
     if external_heat !== nothing
         if external_heat.envelope !== nothing
             return density isa AdaptiveYeePathIonDensity ?
-                   (35, :periodic_pulsed_electron_heat_path_density_v1) :
-                   (34, :periodic_pulsed_electron_heat_prescribed_density_v1)
+                   (35, :periodic_pulsed_electron_heat_path_density_v2) :
+                   (34, :periodic_pulsed_electron_heat_prescribed_density_v2)
         end
         return density isa AdaptiveYeePathIonDensity ?
-               (32, :periodic_external_electron_heat_path_density_v1) :
-               (31, :periodic_external_electron_heat_prescribed_density_v1)
+               (32, :periodic_external_electron_heat_path_density_v2) :
+               (31, :periodic_external_electron_heat_prescribed_density_v2)
     end
     if diffusivity isa _AYHYMHeatTensor
         return density isa AdaptiveYeePathIonDensity ?
-               (29, :periodic_tensor_electron_diffusion_path_density_v1) :
-               (28, :periodic_tensor_electron_diffusion_prescribed_density_v1)
+               (29, :periodic_tensor_electron_diffusion_path_density_v2) :
+               (28, :periodic_tensor_electron_diffusion_prescribed_density_v2)
     end
     if diffusivity isa _AYHYMHeatSpitzer
         if diffusivity.interpolate_face_temperature
             return density isa AdaptiveYeePathIonDensity ?
-                   (26, :periodic_spitzer_face_temperature_path_density_v1) :
-                   (25, :periodic_spitzer_face_temperature_prescribed_density_v1)
+                   (26, :periodic_spitzer_face_temperature_path_density_v2) :
+                   (25, :periodic_spitzer_face_temperature_prescribed_density_v2)
         end
         return density isa AdaptiveYeePathIonDensity ?
-               (23, :periodic_spitzer_electron_diffusion_path_density_v1) :
-               (22, :periodic_spitzer_electron_diffusion_prescribed_density_v1)
+               (23, :periodic_spitzer_electron_diffusion_path_density_v2) :
+               (22, :periodic_spitzer_electron_diffusion_prescribed_density_v2)
     end
     if diffusion !== nothing && diffusion.flux_cap !== nothing
         return density isa AdaptiveYeePathIonDensity ?
-               (20, :periodic_limited_electron_diffusion_path_density_v1) :
-               (19, :periodic_limited_electron_diffusion_prescribed_density_v1)
+               (20, :periodic_limited_electron_diffusion_path_density_v2) :
+               (19, :periodic_limited_electron_diffusion_prescribed_density_v2)
     end
     if diffusion !== nothing && operator._resistivity === nothing
         return density isa AdaptiveYeePathIonDensity ?
-               (17, :periodic_passive_electron_diffusion_path_density_v1) :
-               (16, :periodic_passive_electron_diffusion_prescribed_density_v1)
+               (17, :periodic_passive_electron_diffusion_path_density_v2) :
+               (16, :periodic_passive_electron_diffusion_prescribed_density_v2)
     end
     if diffusivity isa _AYHYMHeatRegions
         return density isa AdaptiveYeePathIonDensity ?
-               (14, :periodic_regional_electron_diffusion_path_density_v1) :
-               (13, :periodic_regional_electron_diffusion_prescribed_density_v1)
+               (14, :periodic_regional_electron_diffusion_path_density_v2) :
+               (13, :periodic_regional_electron_diffusion_prescribed_density_v2)
     end
     if diffusion !== nothing
         return density isa AdaptiveYeePathIonDensity ?
-               (11, :periodic_electron_diffusion_path_density_v1) :
-               (10, :periodic_electron_diffusion_prescribed_density_v1)
+               (11, :periodic_electron_diffusion_path_density_v2) :
+               (10, :periodic_electron_diffusion_prescribed_density_v2)
     end
     if heating
         return density isa AdaptiveYeePathIonDensity ? (8, :periodic_joule_heat_path_density_v1) :
@@ -159,52 +159,52 @@ function _ayhym_regrid_format(
             return (60, :periodic_local_ion_intervals_completed_remesh_v1)
         return (
             schema + _AYHYM_LOCAL_ION_MATERIAL_SCHEMA_OFFSET,
-            :periodic_local_ion_material_intervals_completed_remesh_v1,
+            :periodic_local_ion_material_intervals_completed_remesh_v2,
         )
     end
     if adiabatic
         conduction === nothing ||
-            return (58, :periodic_adiabatic_tracer_conduction_completed_remesh_v1)
+            return (58, :periodic_adiabatic_tracer_conduction_completed_remesh_v2)
         operator._resistivity === nothing ||
-            return (56, :periodic_adiabatic_tracer_joule_heat_completed_remesh_v1)
-        return external_heat === nothing ? (52, :periodic_adiabatic_tracer_completed_remesh_v1) :
-               (54, :periodic_adiabatic_tracer_external_heat_completed_remesh_v1)
+            return (56, :periodic_adiabatic_tracer_joule_heat_completed_remesh_v2)
+        return external_heat === nothing ? (52, :periodic_adiabatic_tracer_completed_remesh_v2) :
+               (54, :periodic_adiabatic_tracer_external_heat_completed_remesh_v2)
     end
     pressure === nothing || return (38, :periodic_barotropic_completed_remesh_v1)
     external_heat isa _AYHYMExternalHeatSchedule &&
-        return (50, :periodic_scheduled_electron_heat_completed_remesh_v1)
+        return (50, :periodic_scheduled_electron_heat_completed_remesh_v2)
     if diffusion !== nothing && diffusion.substeps !== nothing
-        return (47, :periodic_subcycled_electron_diffusion_completed_remesh_v1)
+        return (47, :periodic_subcycled_electron_diffusion_completed_remesh_v2)
     end
     diffusivity = _ayhym_diffusivity(diffusion)
     if diffusivity isa _AYHYMAlignedHeatLaw
         return diffusivity.parallel_diffusivity isa _AYHYMHeatSpitzer ?
-               (44, :periodic_aligned_spitzer_electron_diffusion_completed_remesh_v1) :
-               (41, :periodic_aligned_electron_diffusion_completed_remesh_v1)
+               (44, :periodic_aligned_spitzer_electron_diffusion_completed_remesh_v2) :
+               (41, :periodic_aligned_electron_diffusion_completed_remesh_v2)
     end
     if external_heat !== nothing
         return external_heat.envelope === nothing ?
-               (33, :periodic_external_electron_heat_completed_remesh_v1) :
-               (36, :periodic_pulsed_electron_heat_completed_remesh_v1)
+               (33, :periodic_external_electron_heat_completed_remesh_v2) :
+               (36, :periodic_pulsed_electron_heat_completed_remesh_v2)
     end
     if diffusivity isa _AYHYMHeatTensor
-        return (30, :periodic_tensor_electron_diffusion_completed_remesh_v1)
+        return (30, :periodic_tensor_electron_diffusion_completed_remesh_v2)
     end
     if diffusivity isa _AYHYMHeatSpitzer
         return diffusivity.interpolate_face_temperature ?
-               (27, :periodic_spitzer_face_temperature_completed_remesh_v1) :
-               (24, :periodic_spitzer_electron_diffusion_completed_remesh_v1)
+               (27, :periodic_spitzer_face_temperature_completed_remesh_v2) :
+               (24, :periodic_spitzer_electron_diffusion_completed_remesh_v2)
     end
     if diffusion !== nothing && diffusion.flux_cap !== nothing
-        return (21, :periodic_limited_electron_diffusion_completed_remesh_v1)
+        return (21, :periodic_limited_electron_diffusion_completed_remesh_v2)
     end
     if diffusion !== nothing && operator._resistivity === nothing
-        return (18, :periodic_passive_electron_diffusion_completed_remesh_v1)
+        return (18, :periodic_passive_electron_diffusion_completed_remesh_v2)
     end
     if diffusivity isa _AYHYMHeatRegions
-        return (15, :periodic_regional_electron_diffusion_completed_remesh_v1)
+        return (15, :periodic_regional_electron_diffusion_completed_remesh_v2)
     end
-    diffusion === nothing || return (12, :periodic_electron_diffusion_completed_remesh_v1)
+    diffusion === nothing || return (12, :periodic_electron_diffusion_completed_remesh_v2)
     heating && return (9, :periodic_joule_heat_completed_remesh_v1)
     return operator._resistivity === nothing ? (3, _AYHYM_REGRID_CHECKPOINT_POLICY) :
            (6, :periodic_resistive_completed_remesh_v1)

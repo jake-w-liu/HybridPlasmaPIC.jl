@@ -315,15 +315,15 @@ end
     regrid_format = HybridPlasmaPIC._ayhym_regrid_format
     # These diffusion branches return before reading the Hall operator.
     @test format(nothing, prescribed, true, subcycled, nothing) ==
-          (45, :periodic_subcycled_electron_diffusion_prescribed_density_v1)
+          (45, :periodic_subcycled_electron_diffusion_prescribed_density_v2)
     @test format(nothing, path, true, subcycled, nothing) ==
-          (46, :periodic_subcycled_electron_diffusion_path_density_v1)
+          (46, :periodic_subcycled_electron_diffusion_path_density_v2)
     @test regrid_format(nothing, true, subcycled, nothing) ==
-          (47, :periodic_subcycled_electron_diffusion_completed_remesh_v1)
+          (47, :periodic_subcycled_electron_diffusion_completed_remesh_v2)
     @test format(nothing, prescribed, true, single, nothing) ==
-          (19, :periodic_limited_electron_diffusion_prescribed_density_v1)
+          (19, :periodic_limited_electron_diffusion_prescribed_density_v2)
     @test regrid_format(nothing, true, single, nothing) ==
-          (21, :periodic_limited_electron_diffusion_completed_remesh_v1)
+          (21, :periodic_limited_electron_diffusion_completed_remesh_v2)
 
     coupling = AdaptiveYeeCoupling(mesh)
     operator = AdaptiveYeeHallInduction{Float64}(coupling)

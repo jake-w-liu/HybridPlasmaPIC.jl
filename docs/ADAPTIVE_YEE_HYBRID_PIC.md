@@ -300,7 +300,12 @@ Eₚ      = −ā G[(S₀ + S₁)/(2V)]
 ```
 
 Here `Iₙ` is the electron number impulse on the actual candidate path
-and magnetic midpoint. The step requires the total outgoing tracer at
+and magnetic midpoint. When the specific tracer is not uniform, each edge
+transfer `ā Iₙ` is rounded once to twice the mesh precision (106 bits for
+Float64), and `ā` in `Eₚ` is that transfer divided by `Iₙ`. This keeps the
+length of the stored tracer from growing with the step count, and the tracer
+and work balances below remain exact. A uniform specific tracer stays exactly
+uniform. The step requires the total outgoing tracer at
 each node to be less than its opening inventory. It also verifies
 positive closing tracer and electron number. The source-free policy
 conserves total `S` and uses the midpoint identity
@@ -392,8 +397,11 @@ For the separate leaf reservoir, `electron_diffusivity` runs with or
 without resistivity. Heat capacity per volume is fixed and uniform, so temperature
 is the energy density `u_i = E_i/V_i`. Diffusion runs after the Joule
 deposit and any external heat, and it uses that state for all transfers.
-The snapshot's `electron_diffusion` vector holds the net energy moved into
-each leaf in the latest step. It is zero after construction or a regrid.
+After the exact transfers, each changed leaf energy is rounded down to twice
+the mesh precision and the largest changed leaf takes the exact remainder, so
+the total is unchanged and stored energies keep a bounded length.
+The snapshot's `electron_diffusion` vector holds the resulting net energy moved
+into each leaf in the latest step. It is zero after construction or a regrid.
 
 **Scalar or diagonal.** Pass a nonnegative scalar or an `(κx, κy, κz)`
 tuple. Equal entries are the scalar policy. Zero coefficients mean Joule
@@ -597,7 +605,8 @@ new mesh must have the same periodic domain, base counts and precision.
   number. Transfer the integrated leaf background by exact volume overlap.
   Redeposit each marker's tracer, sampled from its old specific tracer, at
   the same physical position. This preserves total tracer and a uniform
-  specific tracer exactly. A nonpositive closing tracer or electron number
+  specific tracer exactly. A nonuniform tracer is shortened like the leaf
+  energies above. A nonpositive closing tracer or electron number
   rejects the transfer. A request with identical refinements preserves
   the current state directly.
 
@@ -634,6 +643,10 @@ publishing. A pending regrid also stores the physical origin and the
 ordered replacement hierarchies, and restore replays each transfer and the
 mesh work. Save runs the same validation. A failed restore leaves the
 target unchanged, and continuation needs no startup kick.
+
+Models with diffusion, adiabatic pressure or an external heat source use `_v2`
+policies, since bounded storage changes their replayed state. Files with the
+earlier `_v1` policies are rejected.
 
 The payload schema is chosen by the first row below that matches the
 configuration (`_ayhym_checkpoint_format` and `_ayhym_regrid_format`):
@@ -674,10 +687,13 @@ against an exact two-level dense oracle and against repeated single passes.
 It also covers the positivity bound, the rebuild on a new hierarchy, schema
 selection for 45–47 and 19, and constructor rejection of non-face laws.
 
-No test exercises the rest of the model. That includes the coupled step and
-its work identity, path density, resistivity, Joule heat, the other
-diffusion laws, external heat, pressure, regrid, and raw or archive replay
-for schemas 1–44 and 48–50. Adiabatic tracer needs independent
+`test/test_adaptive_hybrid_models.jl` covers the coupled step with prescribed
+and path density, Joule heat, adiabatic pressure with a uniform and a
+nonuniform tracer, capped Spitzer diffusion, a path-density regrid, and raw and
+archive replay of the resistive heated, adiabatic and Spitzer models.
+
+The other diffusion laws, external heat, barotropic pressure and the replay of
+the remaining schemas have no whole-model test. Adiabatic tracer needs independent
 nonuniform pressure-curl, coarse/fine tracer, and raw/archive replay checks.
 Adiabatic heating needs an independent source projection and sub-resolution
 rounding check plus raw and archive continuation across a scheduled pulse and

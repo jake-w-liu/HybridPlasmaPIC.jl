@@ -231,7 +231,7 @@ end
 Normalized amplitude transport: `y0` in (d_i, 1/d_i), `W0` in 1/d_i²; the
 returned trace carries positions in d_i, wavenumbers in 1/d_i and the focusing
 tensor in 1/d_i² (d_i² for columns in the k-space representation). `lnE2`,
-`phase` and `dep` are dimensionless (relative to the launch E²).
+`lnP`, `phase` and `dep` are dimensionless (relative to the launch).
 """
 function integrate_ray_amplitude(
     units::PlasmaUnits,
@@ -261,6 +261,7 @@ function integrate_ray_amplitude(
         yn,
         Wn,
         tr.lnE2,
+        tr.lnP,
         tr.phase,
         tr.dep,
         tr.inkspace,
@@ -317,6 +318,7 @@ function trace_rays(
             y = yn,
             W = Wn,
             lnE2 = a.lnE2,
+            lnP = a.lnP,
             phase = a.phase,
             dep = a.dep,
             inkspace = a.inkspace,

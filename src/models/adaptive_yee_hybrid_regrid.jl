@@ -68,7 +68,7 @@ function _ayhym_transfer_heat(heat::_AYHYMElectronHeat, before, after)
     return _ayhym_stationary_heat(_ayhym_transfer_leaf_integral(heat.energy, before, after))
 end
 
-function _ayhym_transfer_entropy(context, after)
+function _ayhym_transfer_entropy(context::_AdaptiveYeeHybridContext{T}, after) where {T}
     before, phase = context.coupling, context.phase
     ledger = phase.electron_adiabatic
     accepted = _ayhym_accepted_entropy(phase)
@@ -106,10 +106,12 @@ function _ayhym_transfer_entropy(context, after)
     end
     sum(leaf_tracer; init = z) + marker_total == sum(accepted; init = z) == sum(tracer; init = z) ||
         throw(ArgumentError("adaptive Yee remesh did not preserve the electron tracer"))
+    uniform_specific = allequal(specific) ? first(specific) : nothing
+    # The sampled quotients S/N would otherwise lengthen the tracer at each remesh.
+    uniform_specific === nothing &&
+        _shorten_conservatively!(tracer, trues(length(tracer)), 2 * precision(T))
     all(>(z), tracer) ||
         throw(ArgumentError("adaptive Yee remesh left a nonpositive nodal electron tracer"))
-    value = first(specific)
-    uniform_specific = all(==(value), specific) ? value : nothing
     return (; tracer, uniform_specific)
 end
 

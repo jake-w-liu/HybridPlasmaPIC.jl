@@ -1489,7 +1489,17 @@ function _ayhym_advance_heat(
     transfer =
         diffusion === nothing ? nothing :
         _ayhym_diffuse_heat!(updated, diffusion, coupling, solved.magnetic)
+    transfer === nothing || _ayhym_shorten_heat!(updated, transfer, 2 * precision(typeof(dt)))
     return (energy = updated, deposited = accepted, previous = energy), transfer
+end
+
+# Every diffusion law multiplies exact energies by new rational factors. Store
+# bounded energies and report the transfers that lead to them.
+function _ayhym_shorten_heat!(energy, transfer, bits)
+    opening = map(-, energy, transfer)
+    _shorten_conservatively!(energy, map(!iszero, transfer), bits)
+    map!(-, transfer, energy, opening)
+    return transfer
 end
 
 function _ayhym_adiabatic_heating(solved, coupling::AdaptiveYeeCoupling{T}, source, step) where {T}

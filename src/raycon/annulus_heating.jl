@@ -115,14 +115,17 @@ function _tah_ray_absorption_paths(normalized_trace)
         length(rays) == length(amplitude) ||
         throw(ArgumentError("RF heating requires one amplitude trajectory per ray"))
     Base.require_one_based_indexing(rays, amplitude)
-    return zip(rays, amplitude)
+    # A ray born after its parent was absorbed carries no power and no history.
+    return Iterators.filter(zip(rays, amplitude)) do (_, transport)
+        !(hasproperty(transport, :status) && transport.status === :parent_absorbed)
+    end
 end
 
 function _tah_ray_absorption_history(ray, transport, species_count)
     all(key -> hasproperty(transport, key), (:sigma, :y, :dep, :status)) &&
         hasproperty(ray, :status) &&
         ray.status in (:end_of_span, :left_domain) &&
-        transport.status in (:end_of_span, :left_domain) ||
+        transport.status in (:end_of_span, :left_domain, :absorbed) ||
         throw(ArgumentError("RF heating requires a complete ray and amplitude result"))
     sigma, y, dep = transport.sigma, transport.y, transport.dep
     sigma isa Vector{Float64} &&

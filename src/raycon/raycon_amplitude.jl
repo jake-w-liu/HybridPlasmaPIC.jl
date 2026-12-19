@@ -13,8 +13,9 @@
 #     (valid in the full inhomogeneous field, through caustics);
 #   * the damping layer implements upstream's draft formulas (fundamental and
 #     second-harmonic cyclotron, Landau/TTMP) with the time-direction sign
-#     fixed via ∂U/∂ω; energy bookkeeping (deposition = amplitude decrement)
-#     holds identically at the equation level and is tested.
+#     fixed via ∂U/∂ω. The ray tube's power falls only by damping, whereas
+#     lnE² also follows focusing and the Maslov transforms. Deposition is the
+#     power decrement, so it never exceeds the launched power.
 #
 # Transport equations in the ray parameter σ (U dimensionless, ẋ = ∂U/∂k,
 # k̇ = −∂U/∂x; blocks of dU_mat: A = U_xx, B = U_xk, C = U_kk over (r,z|kr,kz)):
@@ -35,15 +36,19 @@
 Result of [`integrate_ray_amplitude`](@ref): ray parameter `sigma`, phase-space
 trajectory `y` (4×N), focusing tensor components `W` (3×N: W11, W12, W22 — the
 k-space form W̃ while `inkspace` is true), log-amplitude-squared `lnE2`,
-eikonal phase `phase`, per-species deposited energy `dep` (nspec×N, units of
-the launch E²), `inkspace` flags, number of Maslov transforms `nmaslov`, and
-the stop `status` (as [`integrate_ray`](@ref), plus `:caustic_failure`).
+log-power of the ray tube `lnP` (equal to `lnE2` at launch, then reduced only
+by damping), eikonal phase `phase`, per-species deposited power `dep` (nspec×N,
+in units where the launch carries `exp(lnE20)`), `inkspace` flags, number of Maslov transforms `nmaslov`, and
+the stop `status` (as [`integrate_ray`](@ref), plus `:caustic_failure`, and
+`:absorbed` when the Maslov limit is reached with less than `eps()` of the
+power left).
 """
 struct AmplitudeTrace
     sigma::Vector{Float64}
     y::Matrix{Float64}
     W::Matrix{Float64}
     lnE2::Vector{Float64}
+    lnP::Vector{Float64}
     phase::Vector{Float64}
     dep::Matrix{Float64}
     inkspace::Vector{Bool}
@@ -105,7 +110,7 @@ function _damping_rates(prob::RayconProblem, core, kn::Float64, kb::Float64, kp:
     return Q
 end
 
-# amplitude RHS: extended state (x(4), W(3), lnE2, phase, dep(nspec))
+# amplitude RHS: extended state (x(4), W(3), lnE2, phase, dep(nspec), lnP)
 function _amp_rhs(prob::RayconProblem, u::Vector{Float64}, inkspace::Bool, damping::Bool)
     core = _disp_core(prob, u[1], u[2], u[3], u[4]; need1st = true, need2nd = true)
     dU = core.dU_vec
@@ -144,14 +149,33 @@ function _amp_rhs(prob::RayconProblem, u::Vector{Float64}, inkspace::Bool, dampi
         # ∂U/∂ω and the temporal rate dlnE²/dt = −2γ (γ_s = ω·Q_s) maps to
         # −2γ·|∂U/∂ω| per unit σ
         absdt = abs(dU[1])
-        du[8] -= 2 * prob.omega * sum(Q) * absdt
-        # per-species deposition rate = the corresponding amplitude decrement
-        E2 = exp(u[8])
+        du[end] = -2 * prob.omega * sum(Q) * absdt
+        du[8] += du[end]
+        # per-species deposition rate = the corresponding power decrement
+        power = exp(u[end])
         for s = 1:length(Q)
-            du[9+s] = 2 * prob.omega * Q[s] * E2 * absdt
+            du[9+s] = 2 * prob.omega * Q[s] * power * absdt
         end
     end
     return du
+end
+
+# Replace one step's quadrature of the deposition rates by shares of the power
+# the tube has lost since launch. The small reduction keeps the summed ledger
+# at or below the launched power after its own rounding.
+function _book_deposition!(unew, u, species, lnP0)
+    launched = exp(lnP0)
+    iszero(launched) && return unew
+    lost = -expm1(min(0.0, unew[end] - lnP0)) * launched * (1 - 8 * eps())
+    drop = max(0.0, lost - sum(view(u, species)))
+    for i in species
+        unew[i] = max(0.0, unew[i] - u[i])
+    end
+    weight = sum(view(unew, species))
+    for i in species
+        unew[i] = u[i] + (weight > 0 ? drop * (unew[i] / weight) : 0.0)
+    end
+    return unew
 end
 
 # Maslov/Legendre transform at a caustic (port of ray.m 'caustic_list'):
@@ -235,7 +259,7 @@ end
 
 """
     integrate_ray_amplitude(prob, y0, W0, sigma0, sigma_end;
-                            lnE20=0.0, phase0=0.0, damping=true,
+                            lnE20=0.0, lnP0=lnE20, phase0=0.0, damping=true,
                             wmax_x=3000.0, wmax_k=0.01, max_maslov=8,
                             rtol=1e-6, atol=1e-7,
                             initial_step=1e-7*(sigma_end-sigma0),
@@ -243,7 +267,7 @@ end
 
 Integrate one ray WITH amplitude transport: focusing tensor `W0` (2×2
 symmetric, e.g. from [`antenna_focusing`](@ref) or `zeros(2,2)` for a locally
-plane wavefront), log-amplitude² and eikonal phase, per-species collisionless
+plane wavefront), log-amplitude², tube log-power and eikonal phase, per-species collisionless
 damping/deposition, and automatic Maslov switching to the k-space
 representation when `‖W‖ > wmax_x` (back when `‖W̃‖ > wmax_k`), which carries
 rays through caustics with the correct π/2 phase jumps.
@@ -255,6 +279,7 @@ function integrate_ray_amplitude(
     sigma0::Real,
     sigma_end::Real;
     lnE20::Real = 0.0,
+    lnP0::Union{Nothing,Real} = nothing,
     phase0::Real = 0.0,
     damping::Bool = true,
     wmax_x::Real = 3000.0,
@@ -280,7 +305,8 @@ function integrate_ray_amplitude(
     h = Float64(initial_step)
     (isfinite(h) && h > 0) || throw(ArgumentError("initial_step must be positive"))
     ns = length(prob.amass)
-    nu = 9 + ns
+    nu = 10 + ns
+    species = 10:(9+ns)
 
     u = zeros(nu)
     u[1:4] .= Float64.(y0)
@@ -289,6 +315,8 @@ function integrate_ray_amplitude(
     u[7] = W0[2, 2]
     u[8] = Float64(lnE20)
     u[9] = Float64(phase0)
+    lnP0 = isnothing(lnP0) ? u[8] : Float64(lnP0)
+    u[end] = lnP0
     _finite_amplitude_state(u) || throw(
         ArgumentError(
             "represented ray amplitude state must be finite, with -Inf admitted for zero amplitude",
@@ -302,8 +330,9 @@ function integrate_ray_amplitude(
     ys = u[1:4]
     Ws = u[5:7]
     lnE2s = [u[8]]
+    lnPs = [u[end]]
     phases = [u[9]]
-    deps = u[10:end]
+    deps = u[species]
     inks = [inkspace]
     status = :max_steps
     hmin = 16 * eps(max(abs(σ0), abs(σe)))
@@ -313,11 +342,11 @@ function integrate_ray_amplitude(
         k1 = _amp_rhs(prob, u, inkspace, damping)
     catch e
         e isa DomainError &&
-            return _amplitude_trace(sigmas, ys, Ws, lnE2s, phases, deps, inks, ns, 0, :left_domain)
+            return _amplitude_trace(sigmas, ys, Ws, lnE2s, lnPs, phases, deps, inks, ns, 0, :left_domain)
         rethrow()
     end
     all(isfinite, k1) ||
-        return _amplitude_trace(sigmas, ys, Ws, lnE2s, phases, deps, inks, ns, 0, :nonfinite_rhs)
+        return _amplitude_trace(sigmas, ys, Ws, lnE2s, lnPs, phases, deps, inks, ns, 0, :nonfinite_rhs)
 
     ks = Vector{Vector{Float64}}(undef, 7)
     for _ = 1:max_steps
@@ -361,7 +390,7 @@ function integrate_ray_amplitude(
             continue
         end
         σ += h
-        u = unew
+        u = _book_deposition!(unew, u, species, lnP0)
         k1 = ks[7]
         h *= min(5.0, max(0.2, err > 0 ? 0.9 * err^(-0.2) : 5.0))
 
@@ -373,7 +402,9 @@ function integrate_ray_amplitude(
         wnorm = sqrt(u[5]^2 + 2 * u[6]^2 + u[7]^2)
         if (!inkspace && wnorm > wmax_x) || (inkspace && wnorm > wmax_k)
             if nmaslov >= max_maslov
-                status = :caustic_failure
+                # A tube that has lost all but a rounding error of its power has
+                # a complete ledger, so the switch limit does not truncate it.
+                status = u[end] <= lnP0 + log(eps()) ? :absorbed : :caustic_failure
                 break
             end
             inkspace, ok = _maslov!(u, inkspace)
@@ -393,28 +424,31 @@ function integrate_ray_amplitude(
         append!(ys, view(u, 1:4))
         append!(Ws, view(u, 5:7))
         push!(lnE2s, u[8])
+        push!(lnPs, u[end])
         push!(phases, u[9])
-        append!(deps, view(u, 10:length(u)))
+        append!(deps, view(u, species))
         push!(inks, inkspace)
         if σ >= σe
             status = :end_of_span
             break
         end
     end
-    return _amplitude_trace(sigmas, ys, Ws, lnE2s, phases, deps, inks, ns, nmaslov, status)
+    return _amplitude_trace(sigmas, ys, Ws, lnE2s, lnPs, phases, deps, inks, ns, nmaslov, status)
 end
 
-# A conversion branch with zero wave amplitude has logarithm -Inf. All
+# A conversion branch with zero wave amplitude has logarithms -Inf. All
 # physical coordinates, focusing, phases, deposited amounts and rates are finite.
-_finite_amplitude_state(u) = all(i -> isfinite(u[i]) || (i == 8 && u[i] == -Inf), eachindex(u))
+_finite_amplitude_state(u) =
+    all(i -> isfinite(u[i]) || (i in (8, lastindex(u)) && u[i] == -Inf), eachindex(u))
 
-function _amplitude_trace(sigma, y, W, lnE2, phase, dep, inkspace, ns, nmaslov, status)
+function _amplitude_trace(sigma, y, W, lnE2, lnP, phase, dep, inkspace, ns, nmaslov, status)
     n = length(sigma)
     return AmplitudeTrace(
         sigma,
         reshape(y, 4, n),
         reshape(W, 3, n),
         lnE2,
+        lnP,
         phase,
         reshape(dep, ns, n),
         inkspace,

@@ -482,6 +482,33 @@ function _sqrt_from_exact(
     return negative ? -magnitude : magnitude
 end
 
+# Keep `bits` significant bits, or one more, of an exact value. Ties move away
+# from zero, and `down` truncates toward zero.
+function _round_significant(value::Rational{BigInt}, bits::Int; down::Bool = false)
+    iszero(value) && return value
+    n, d = abs(numerator(value)), denominator(value)
+    shift = bits - ndigits(n; base = 2) + ndigits(d; base = 2)
+    shift >= 0 ? (n <<= shift) : (d <<= -shift)
+    quotient = down ? div(n, d) : div(2n + d, 2d)
+    rounded = _exact_binary_scale(Rational{BigInt}(quotient), -shift)
+    return value < 0 ? -rounded : rounded
+end
+
+# Shorten the selected nonnegative values and give the exact remainder to the
+# largest of them. The sum and every sign are unchanged.
+function _shorten_conservatively!(values::Vector{Rational{BigInt}}, selected, bits::Int)
+    remainder, largest = zero(Rational{BigInt}), 0
+    for i in eachindex(values)
+        selected[i] || continue
+        short = _round_significant(values[i], bits; down = true)
+        remainder += values[i] - short
+        values[i] = short
+        (largest == 0 || short > values[largest]) && (largest = i)
+    end
+    largest == 0 || (values[largest] += remainder)
+    return values
+end
+
 # Directed positive root with a rational output scale. The root mantissa stays
 # in [1, 2] even when the complete root cannot be represented in grid precision.
 function _scaled_positive_rational_root(::Type{T}, value::Rational{BigInt}, mode) where {T}

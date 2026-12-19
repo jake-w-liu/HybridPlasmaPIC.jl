@@ -70,10 +70,8 @@ function _kempic_quiet_load(seed, ppc)
     velocity = _KEMPIC_SIGMA * (cholesky(covariance).L \ velocity)
     offsets = ntuple(_ -> (randperm(rng, count) .- 0.5) ./ count, 2)
     max_speed = maximum(j -> norm(view(velocity, :, j)), 1:count)
-    covariance_defect = norm(
-        velocity * Diagonal(weight) * transpose(velocity) - _KEMPIC_SIGMA^2 * _KEMPIC_I3,
-        Inf,
-    )
+    covariance_defect =
+        norm(velocity * Diagonal(weight) * transpose(velocity) - _KEMPIC_SIGMA^2 * _KEMPIC_I3, Inf)
     covariance_defect <= 1e-12 && isfinite(max_speed) ||
         error("thermal quiet load failed its finite covariance check")
     return (; velocity, weight, offsets, max_speed, covariance_defect)

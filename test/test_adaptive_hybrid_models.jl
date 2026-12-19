@@ -124,8 +124,8 @@ function uniform_flow(v, density)
         (s, r) in signs if t != d
     ]
     return [
-        ion((i, j, k) .+ 0.5 .+ offset .- v .* (YEE_DT / 2), v; q = density / 24) for k = 0:1
-        for j = 0:1 for i = 0:1 for offset in offsets
+        ion((i, j, k) .+ 0.5 .+ offset .- v .* (YEE_DT / 2), v; q = density / 24) for k = 0:1 for
+        j = 0:1 for i = 0:1 for offset in offsets
     ]
 end
 kinetic(ions) = sum(p -> Q(p.mass) * sum(v -> Q(v)^2, p.velocity) / 2, ions)
@@ -162,6 +162,47 @@ kinetic(ions) = sum(p -> Q(p.mass) * sum(v -> Q(v)^2, p.velocity) / 2, ions)
     before = snapshot(stalled)
     @test_throws "did not converge within its iteration limit" step!(stalled)
     @test same(snapshot(stalled), before)
+end
+
+@testset "Stored electron state keeps exact totals and a bounded length" begin
+    field(x) = (1.0, iszero(x[1]) ? 0.25 : -0.25, 0.0)
+    ions = lattice(i -> (0.0, iseven(i) ? 0.25 : -0.25, 0.0))
+    path = AdaptiveYeePathIonDensity(DENSITY)
+    digits2(x) = ndigits(numerator(x); base = 2) + ndigits(denominator(x); base = 2)
+    # Two 53-bit factors and the spread of the edge transfers fit well inside 1024
+    # bits. Unrounded quotients S/N pass 3000 bits within four steps on eight nodes.
+    bounded(values) = maximum(digits2, values) <= 1024
+
+    adiabatic(tracer) = yee(field, ions, path; electron_entropy = tracer)
+    tracer = [Q(8 + i, 4) for i = 1:8]
+    model = adiabatic(tracer)
+    foreach(_ -> step!(model), 1:4)
+    ledger = adaptive_yee_hybrid_state(model).electron_adiabatic
+    @test sum(ledger.entropy_after) == sum(tracer)
+    @test ledger.entropy_after != tracer && bounded(ledger.entropy_after)
+    @test ledger.ion_work + ledger.magnetic_work == ledger.energy_before - ledger.energy_after
+    continues(adiabatic(tracer), adiabatic(tracer), model)
+    regrid!(model, yee_mesh(((0, (1, 1, 1)),)))
+    remapped = adaptive_yee_hybrid_state(model).electron_adiabatic.entropy_after
+    @test sum(remapped) == sum(tracer) && bounded(remapped)
+
+    # A uniform specific tracer stays the same multiple of the electron number.
+    number = adaptive_yee_hybrid_state(adiabatic(tracer)).electron_adiabatic.number_after
+    model = adiabatic(3 // 2 .* number)
+    foreach(_ -> step!(model), 1:2)
+    ledger = adaptive_yee_hybrid_state(model).electron_adiabatic
+    @test ledger.entropy_after == 3 // 2 .* ledger.number_after != 3 // 2 .* number
+
+    # Heat flows between unequal leaves of unit volume without changing the total.
+    law = (reference_temperature = 1, reference_diffusivity = 1, maximum_diffusivity = 2)
+    heat = [Q(i, 3) for i = 1:8]
+    spitzer() = yee(field, ions; electron_heat = heat, electron_diffusivity = law)
+    model = spitzer()
+    foreach(_ -> step!(model), 1:4)
+    energy = adaptive_yee_hybrid_state(model).electron_heat.energy
+    @test sum(energy) == sum(heat) && bounded(energy)
+    @test 1 // 3 < minimum(energy) && maximum(energy) < 8 // 3
+    continues(spitzer(), spitzer(), model)
 end
 
 @testset "Refinement keeps uniform flux while an ion crosses the interface" begin

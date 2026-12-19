@@ -25,7 +25,9 @@ with `amplitude=true` itself. Precomputed histories must use the normalized
 
 - `electron_species` must select a negative-charge Raycon species.
 - Each ray must end with status `:end_of_span` or `:left_domain`, in both the
-  ray and the amplitude result, with finite samples. Anything else, including
+  ray and the amplitude result, with finite samples. The amplitude may also end
+  as `:absorbed`, and a ray born after that point (`:parent_absorbed`) carries
+  no power. Anything else, including
   a decreasing absorption history or a nonpositive major radius on an
   absorbing segment, is rejected.
 - Each positive increment of cumulative absorption between accepted samples is
@@ -175,9 +177,11 @@ Solovev magnetic field, ion profiles and all antenna settings remain
 prescribed.
 
 `electron_power` in feedback mode is the managed launch power at unit gain.
-`deposition_scale` converts the Raycon deposition ledger, expressed in
-launch E² units, to a fraction of that power. Supply your calibrated
-conversion for the bound launch and focusing settings. A completed trace
+`deposition_scale` converts the Raycon deposition ledger to a fraction of that
+power. The ledger records the power each ray tube loses to damping, in units
+where the launch carries `exp(lnE20)`. Focusing and caustics change the local
+amplitude but not this ledger. With `lnE20 = 0` the scale is 1 when the traced
+ray represents the whole launch. A completed trace
 whose calibrated electron absorption exceeds the launch budget rejects.
 Every accepted debit is exactly the sum of heat absorbed in the mesh,
 absorption outside it, and the unabsorbed launch residual. The residual
