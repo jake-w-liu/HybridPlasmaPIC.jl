@@ -72,6 +72,9 @@ whole-step time and allocation with the `ce52836` CN baseline. At `4abd3821` the
 [states agreed bit for bit](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50474677555)
 and a step allocated 0.21, 0.63 and 1.58 MB instead of 6.65, 20.7 and 52.1 MB on
 32×8×8, 48×15×9 and 64×16×16 cells. It also took 22.5, 73.4 and 196.7 ms instead of
-8.15, 21.7 and 64.4 ms. The whole-batch Boris bound rejects a thermal shock population,
-so each particle took the double-double check. A first-order check now precedes it
-([CPU Boris accuracy](BORIS_ACCURACY_IMPLEMENTATION.md)); its step time is not measured yet.
+8.15, 21.7 and 64.4 ms, because the whole-batch Boris bound rejects a thermal shock
+population and each particle then took the double-double check. A first-order check now
+precedes it ([CPU Boris accuracy](BORIS_ACCURACY_IMPLEMENTATION.md)). At `438544a3` the
+[states still agreed bit for bit](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50479262393)
+and steps took 5.37, 17.9 and 54.3 ms, against 6.26, 17.4 and 49.9 ms for the baseline on
+the same runner. The largest grid is therefore still 9% slower than the baseline.
