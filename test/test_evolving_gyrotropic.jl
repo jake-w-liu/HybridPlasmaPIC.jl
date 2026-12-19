@@ -111,6 +111,104 @@ end
     continues(implicit_compression(), implicit_compression(), st, species, 1 / 32)
 end
 
+# Ions between the nodes, with a sinusoidal flow along x.
+function implicit_flow(axis; cells = 4, per_cell = 1, speed = 1 / 4, minimum_B = 1e-6)
+    count = cells * per_cell
+    species = [ParticleSet{1,Float64}(count)]
+    species[1].x[1] .= ((1:count) .- 1 / 2) ./ per_cell
+    species[1].weight .= 1 / per_cell
+    @. species[1].v[1] = speed * sinpi(2 * species[1].x[1] / cells)
+    g, model = FourierGrid((cells,), (1.0 * cells,)), HybridModel(EvolvingCGLElectrons(minimum_B))
+    return seed!(ImplicitHybridStepper(g, model, CIC(), species), axis), species
+end
+
+@testset "Implicit compression along the field" begin
+    st, species = implicit_flow(1; cells = 8, per_cell = 2)
+    init!(st, species)
+    step!(st, species, 1 / 4)
+    p = gyrotropic_electron_pressures(st)
+    @test all(==(1), st.fields.B[1]) && spread(p.perpendicular) > 0.05
+    # p_par / p_perp^3 stays uniform up to the midpoint truncation, 3.9e-4 in a port.
+    @test spread(p.parallel ./ p.perpendicular .^ 3) <= 8e-4
+end
+
+@testset "Implicit steps refuse inadmissible endpoints" begin
+    inadmissible = H.ImplicitHybridConvergenceError
+    # The expanding plasma lowers B by 7%.
+    st, species = implicit_flow(3; minimum_B = 0.99)
+    init!(st, species)
+    rejects(st, species, 1 / 4, inadmissible)
+    # The midpoint pressures of this long step are positive, but a port finds
+    # p_par = -0.045 at its end.
+    st, species = implicit_flow(1; speed = 1.0)
+    init!(st, species)
+    rejects(st, species, 1, inadmissible)
+end
+
+# Five cells have no Nyquist mode. One ion rests on each node.
+function oblique(flow, mass; By = zeros(5), Bz = fill(0.8, 5))
+    species = [ParticleSet{1,Float64}(5; m = mass)]
+    species[1].x[1] .= 0:4
+    foreach(fill!, species[1].v, flow)
+    st = ImplicitHybridStepper(
+        FourierGrid((5,), (5.0,)),
+        HybridModel(EvolvingCGLElectrons(1e-6)),
+        CIC(),
+        species;
+        nonlinear_atol = 1e-12,
+        nonlinear_rtol = 0.0,
+    )
+    foreach(copyto!, st.fields.B, (fill(0.6, 5), By, Bz))
+    pressure = gyrotropic_electron_pressures(st)
+    fill!(pressure.perpendicular, 0.1)
+    fill!(pressure.parallel, 0.3)
+    return init!(st, species), species
+end
+transverse(st) = [st.fields.B[2], st.fields.B[3], values(gyrotropic_electron_pressures(st))...]
+
+@testset "A uniform oblique plasma stays unchanged" begin
+    st, species = oblique((1 / 4, 1 / 8, 0), 1.0)
+    before, velocities = deepcopy(transverse(st)), deepcopy(species[1].v)
+    step!(st, species, 1 / 2)
+    @test all(map((a, b) -> maximum(abs, a .- b) <= 8eps(), transverse(st), before))
+    @test all(map((a, b) -> maximum(abs, a .- b) <= 8eps(), species[1].v, velocities))
+end
+
+# Fixed-point solution of the midpoint rule for unit density and ions at rest. The
+# electrons carry u = -curl(B), and A = bb:grad(u) exchanges the two pressures.
+function oblique_step(start, dt)
+    weight(i) = iszero(i) ? 0.0 : (iseven(i) ? 1 : -1) * pi / 5 / sinpi(i / 5)
+    slope(a) = [sum(k -> weight(j - k) * a[k], 1:5) for j = 1:5]
+    function rates(By, Bz, perp, parallel)
+        uy, uz = slope(Bz), -slope(By)
+        B2 = @. 0.6^2 + By^2 + Bz^2
+        stress = @. 0.6 * (parallel - perp) / B2
+        Ey = -0.6 .* uz .- slope(stress .* By)
+        Ez = 0.6 .* uy .- slope(stress .* Bz)
+        A = 0.6 .* (By .* slope(uy) .+ Bz .* slope(uz)) ./ B2
+        return [slope(Ez), -slope(Ey), perp .* A, -2 .* parallel .* A]
+    end
+    state = start
+    for _ = 1:100
+        state = start .+ dt .* rates(((start .+ state) ./ 2)...)
+    end
+    return state
+end
+
+@testset "Oblique stress work matches an independent coupled step" begin
+    By = [sinpi(2i / 5) / 4 for i = 0:4]
+    Bz = [0.8 + cospi(2i / 5) / 8 for i = 0:4]
+    # Ions of mass 2^60 stay at rest.
+    st, species = oblique((0, 0, 0), 2.0^60; By, Bz)
+    expected = oblique_step(deepcopy(transverse(st)), 1 / 8)
+    step!(st, species, 1 / 8)
+    @test all(map((a, b) -> maximum(abs, a .- b) <= 1e-10, transverse(st), expected))
+    # The field gives up the energy that the electrons gain.
+    report = st.last_report.gyrotropic_pressure
+    @test report.delta_electron > 5e-4
+    @test abs(report.energy_change) <= 1e-10
+end
+
 function conducting(closure; pe, B = (0, 0, 1), mass = 1)
     g = FourierGrid((4,), (4.0,))
     ps = ParticleSet{1,Float64}(4; m = mass)

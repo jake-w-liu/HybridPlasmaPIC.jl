@@ -462,9 +462,13 @@ total change. `recommended_dt` includes a gyrotropic pressure scale based on
 the larger accepted pressure. Heat flux, dissipative transport and external
 heat have no gyrotropic pressure partition in this model.
 
-Numerical qualification remains open. It includes an unchanged homogeneous
-state, parallel and perpendicular compression, oblique stress work, loss of
-pressure or guide-field admissibility, and bitwise raw and archive restart.
+`test/test_evolving_gyrotropic.jl` checks compression across and along the field
+against the double adiabatic invariants, an unchanged uniform plasma in an oblique
+field, and refusal of endpoints with negative pressure or a field below `minimum_B`.
+It compares one oblique step with an independent solution of the coupled field and
+pressure equations, where the electrons gain the energy that the field loses. Raw and
+archive restarts continue bit for bit. No hosted run has covered the oblique, parallel,
+uniform or refusal cases yet. Wave dispersion and resources remain open.
 
 ## Checkpoint and archive
 

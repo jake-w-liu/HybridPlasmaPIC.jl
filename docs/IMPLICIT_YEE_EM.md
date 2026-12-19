@@ -635,6 +635,6 @@ matched through step eight. The same job passed 153 regression checks.
 Unequal PEC cells passed 138 checks on
 [Julia 1.13.5 at `5c98c4a9`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50464354209),
 and the two cavity modes passed 26.
-Absorbing, passive and thermal implicit contacts, cavity particle
-subcycles, nonuniform periodic and tensor meshes, and mixed-dimensional
+Absorbing, passive and thermal implicit contacts, reflection and subcycles on
+unequal cells, nonuniform periodic and tensor meshes, and mixed-dimensional
 cavities remain open.
