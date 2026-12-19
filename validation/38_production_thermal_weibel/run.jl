@@ -129,6 +129,7 @@ function _pweibel_observe!(metrics, profile, history, reference, path)
     return (;
         label,
         profile.cells,
+        profile.positions_per_cell,
         profile.dt,
         profile.longitudinal_nodes,
         profile.magnetic_seed,

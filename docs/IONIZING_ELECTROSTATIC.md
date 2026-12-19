@@ -662,8 +662,9 @@ Every step also checks that the bound seed IDs are unique. With an ID set,
 [this check](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50443738618)
 took 4.2% to 6.3% of a birth-free step at 10⁴ to 10⁶ markers per population,
 and the 10⁶-marker step allocated 74 MB. Seeds in increasing order in each
-population are now merged without a set. Other orders still use it. Give
-populations increasing IDs for the cheaper check.
+population are now merged without a set, which
+[takes 0.7% to 1.8%](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50445112495).
+Other orders still use a set, so give populations increasing IDs.
 
 ## Restart
 

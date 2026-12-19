@@ -4,10 +4,14 @@ const _PWEIBEL_WINDOW = (16.0, 48.0)
 const _PWEIBEL_CADENCE = 1 / 4
 const _PWEIBEL_COARSE_CADENCE = 1 / 2
 
+# A beam of N markers per wavelength aliases its displacement current onto the
+# seeded mode with relative size 1/N for CIC. Near 1/N ~ gamma/k this swamps the
+# small E_y, so the lattice must be finer than the mesh (see README.md).
 function _pweibel_profiles()
     baseline = (
         name = :baseline,
         cells = 32,
+        positions_per_cell = 8,
         dt = 1 / 32,
         longitudinal_nodes = 40,
         magnetic_seed = 2.0^-14,
@@ -18,6 +22,7 @@ function _pweibel_profiles()
         merge(baseline, (name = :grid, cells = 64)),
         merge(baseline, (name = :time, dt = 1 / 64)),
         merge(baseline, (name = :velocity, longitudinal_nodes = 80)),
+        merge(baseline, (name = :positions, positions_per_cell = 16)),
         merge(baseline, (name = :amplitude, magnetic_seed = baseline.magnetic_seed / 2)),
         merge(baseline, (name = :isotropic, isotropic = true)),
     )
@@ -48,8 +53,10 @@ end
 function _pweibel_initialize(profile, reference)
     parameters = reference.parameters
     g = FourierGrid((profile.cells,), (_PWEIBEL_LENGTH,))
-    dx = only(g.dx)
-    count = Base.checked_mul(profile.cells, 9 * profile.longitudinal_nodes)
+    profile.positions_per_cell > 0 || throw(ArgumentError("invalid marker positions per cell"))
+    sites = Base.checked_mul(profile.cells, profile.positions_per_cell)
+    spacing = only(g.L) / sites
+    count = Base.checked_mul(sites, 9 * profile.longitudinal_nodes)
     electrons = ParticleSet{1,Float64}(count; q = -1.0, m = 1.0)
     rule = _pweibel_velocities(profile, parameters)
     k = parameters.k
@@ -57,8 +64,8 @@ function _pweibel_initialize(profile, reference)
     gamma = imag(reference.omega)
     seed = profile.magnetic_seed
     p = 0
-    for cell = 0:(profile.cells-1)
-        x0 = (cell + 0.5) * dx
+    for site = 0:(sites-1)
+        x0 = (site + 0.5) * spacing
         magnetic = seed * cis(k * x0)
         for (vx, px) in rule.longitudinal, (vy, py) in rule.transverse, (vz, pz) in rule.transverse
             p += 1
@@ -76,7 +83,7 @@ function _pweibel_initialize(profile, reference)
                 electrons.v[2][p] = vy + real(-im * magnetic / k)
             end
             electrons.v[3][p] = vz
-            electrons.weight[p] = dx * px * py * pz
+            electrons.weight[p] = spacing * px * py * pz
         end
     end
     p == count || error("Weibel load differs from its declared inventory")
@@ -92,7 +99,7 @@ function _pweibel_initialize(profile, reference)
         n_sub = 1,
     )
     for i in eachindex(state.B[3])
-        magnetic = seed * cis(k * (i - 1) * dx)
+        magnetic = seed * cis(k * (i - 1) * only(g.dx))
         state.B[3][i] = real(magnetic)
         state.E[2][i] = profile.isotropic ? 0.0 : real(reference.electric_over_magnetic * magnetic)
     end

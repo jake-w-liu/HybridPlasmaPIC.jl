@@ -181,7 +181,7 @@ jobs:
             suites = Dict(
               "slab-gyrokinetic" => ("test_slab_gyrokinetic.jl", "test_slab_gyrokinetic_mirror_thermal_pairs.jl"),
               "sheared-hybrid" => ("test_sheared_hybrid.jl",),
-              "toroidal-annulus" => ("test_toroidal_annulus_hybrid.jl", "test_fusion.jl"),
+              "toroidal-annulus" => ("test_toroidal_annulus_hybrid.jl", "test_toroidal_annulus_walls.jl", "test_fusion.jl"),
               "implicit-em" => ("test_implicit_em.jl", "test_implicit_hybrid_phase.jl"),
               "implicit-hybrid-pressure" => ("test_implicit_hybrid_pressure.jl", "test_implicit_hybrid.jl", "test_implicit_hybrid_subcycle.jl", "test_implicit_hybrid_phase.jl", "test_scalar_pressure_range.jl", "test_evolving_pressure.jl", "test_evolving_pressure_accuracy.jl", "test_evolving_pressure_energy.jl", "test_transport_electrons.jl", "test_transport_electrons_io.jl", "test_transport_hyperresistivity.jl"),
               "implicit-yee-em" => ("test_implicit_yee_em.jl", "test_implicit_yee_transverse.jl", "test_implicit_yee_cell_tiling.jl"),

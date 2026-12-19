@@ -260,6 +260,7 @@ const HPIC_TEST_GROUPS = [
         "test_implicit_hybrid_subcycle.jl",
         "test_implicit_yee_cell_tiling.jl",
         "test_toroidal_annulus_canonical_load.jl",
+        "test_toroidal_annulus_walls.jl",
         "test_slab_gyrokinetic_mirror_thermal_pairs.jl",
         "test_harmonic_adaptive_composite_electrostatic.jl",
         "test_adaptive_yee_heat_subcycling.jl",

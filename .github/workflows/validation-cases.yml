@@ -5,7 +5,7 @@ on:
       group:
         type: choice
         default: wave
-        options: [wave, kinetic-damping, external]
+        options: [wave, weibel, kinetic-damping, external]
 permissions:
   contents: read
 jobs:
@@ -19,6 +19,7 @@ jobs:
         case: >-
           ${{ fromJSON(
             inputs.group == 'wave' && '["38_production_thermal_weibel","39_production_mobile_whistler","36_production_oblique_kinetic_empic"]' ||
+            inputs.group == 'weibel' && '["38_production_thermal_weibel"]' ||
             inputs.group == 'kinetic-damping' && '["37_production_electrostatic_kinetic_damping"]' ||
             '["27_nhds_dispersion_comparison","39_production_mobile_whistler","28_hybridvpic_perp_shock"]') }}
     env:
