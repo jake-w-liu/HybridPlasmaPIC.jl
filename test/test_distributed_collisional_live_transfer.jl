@@ -46,6 +46,50 @@ function _clt_grids(comm)
     end
 end
 
+# Velocity Verlet on the 4^3 unit box from explicit CIC and Fourier sums, with
+# q/m = q and a weight of one cell volume. The Nyquist wavenumber counts as zero.
+function _clt_corners(x)
+    base = floor.(Int, 4 .* x)
+    f = 4 .* x .- base
+    return map(CartesianIndices((0:1, 0:1, 0:1))) do offset
+        o = Tuple(offset)
+        CartesianIndex(mod.(base .+ o, 4) .+ 1), prod(ifelse.(o .== 1, f, 1 .- f))
+    end
+end
+
+function _clt_field(x, q)
+    rho, E = zeros(4, 4, 4), zeros(4, 4, 4, 3)
+    for p in eachindex(x, q), (I, weight) in _clt_corners(x[p])
+        rho[I] += q[p] * weight
+    end
+    waves, nodes = (0.0, 2pi, 0.0, -2pi), CartesianIndices((0:3, 0:3, 0:3))
+    for K in nodes
+        k = map(m -> waves[m+1], Tuple(K))
+        all(iszero, k) && continue
+        phase(J) = cispi(sum(Tuple(J) .* Tuple(K)) / 2)
+        mode = sum(rho[J+oneunit(J)] * conj(phase(J)) for J in nodes) / 64
+        for J in nodes, d = 1:3
+            E[J+oneunit(J), d] += k[d] * imag(mode * phase(J)) / sum(abs2, k)
+        end
+    end
+    return rho, E
+end
+
+function _clt_verlet!(x, v, q, h)
+    function half_kick!()
+        _, E = _clt_field(x, q)
+        for p in eachindex(x, v, q)
+            corners = _clt_corners(x[p])
+            force = ntuple(d -> sum(weight * E[I, d] for (I, weight) in corners), 3)
+            v[p] = v[p] .+ (h / 2 * q[p]) .* force
+        end
+    end
+    half_kick!()
+    map!((a, b) -> mod.(a .+ h .* b, 1), x, x, v)
+    half_kick!()
+    return nothing
+end
+
 # A twice-initialized source has collision epoch 1, unlike a new destination.
 Base.@nospecializeinfer function _clt_seeded(
     @nospecialize(build),
@@ -140,6 +184,40 @@ end
             change = getproperty(st.last_work.work, half)
             @test abs(change.energy) <= 64eps() && all(p -> abs(p) <= 64eps(), change.momentum)
         end
+    end
+    @testset "Zero logarithms leave velocity Verlet with variable intervals" begin
+        species, whole = _crs_species(comm), _crs_species(MPI.COMM_SELF)
+        # These speeds carry particles into other cells and around the box.
+        foreach(ps -> foreach(a -> a .*= 6, ps.v), (species..., whole...))
+        vectors(name) =
+            [ntuple(d -> getproperty(ps, name)[d][p], 3) for ps in whole for p = 1:64]
+        x, v, q = vectors(:x), vectors(:v), [ps.q for ps in whole for _ = 1:64]
+        split = (split_policy = :coulomb_verlet_coulomb, step_policy = :variable)
+        grid = first(_clt_grids(comm))
+        st = electrostatic_model(grid, species; collision_seed = 0x71, split..., coulomb_log = 0.0)
+        init!(st, species)
+        bits() = _clt_bits(electrostatic(st.inner), species, comm)
+        for interval in (h, 0.0, h / 2)
+            before = bits()
+            step!(st, species, interval)
+            fields, particles = bits()
+            if iszero(interval)
+                @test (fields, particles) == before
+            else
+                _clt_verlet!(x, v, q, interval)
+            end
+            expected = [(d <= 3 ? x : v)[p+64*(s-1)][mod1(d, 3)] for d = 1:6, p = 1:64, s = 1:2]
+            rho, E = _clt_field(x, q)
+            @test maximum(abs, E) > 1e-2
+            moved = reinterpret(Float64, particles[1:6, 1:64, :])
+            @test maximum(abs, moved .- expected) <= 512eps()
+            @test maximum(abs, reinterpret(Float64, fields) .- cat(E, rho; dims = 4)) <= 512eps()
+        end
+        report = electrostatic_diagnostics(st, species)
+        @test report.time == report.exact_source_time == 3 // 64 && report.step == 2
+        @test report.collision_last_duration == h / 2
+        work = report.last_work.work
+        @test all(c -> iszero(c.energy), (work.opening_collision, work.closing_collision))
     end
     @testset "Seeded electromagnetic $split_policy, $n_sub substeps" for (split_policy, n_sub) in (
         (:field_then_coulomb, 1),

@@ -190,5 +190,6 @@ It checks the redistribution admission rules, the derived per-rank seeds
 against an independent oracle, exact field and particle records, and bitwise
 continuation on an identical layout.
 `test/test_distributed_collisional_live_transfer.jl` moves and restores seeded
-states between process grids and continues them, with either split. Symmetric ES
-qualification still needs independent velocity-Verlet, clock and zero-step checks.
+states between process grids and continues them, with either split. With zero
+logarithms it compares the symmetric split to an independent velocity-Verlet map
+over two unequal intervals and a zero step.
