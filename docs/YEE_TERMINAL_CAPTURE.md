@@ -170,7 +170,7 @@ source-free particle map.
 compares exact endpoint, early and near-light-speed contacts with an
 independent map, with and without the layer. It also brackets the
 negative-death-work threshold with two masses and continues raw and archive
-restarts. Hosted results are pending.
+restarts. It [passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50465611593/job/155715447932) at `24a790c0`.
 
 ### Tied and successive arrivals
 
@@ -834,8 +834,9 @@ Raw and archive schema 16 is selected whenever either plate is rough and
 uses the event policy
 `:stationary_mixed_tangential_restitution_bounded_reflection`. The saved
 laws, including `tangential`, must equal the destination's, and restore
-replays the opening snapshot exactly as for schema 13. Hosted acceptance
-of this law is pending.
+replays the opening snapshot exactly as for schema 13.
+[`test_yee_em_tangential_restitution.jl`](../test/test_yee_em_tangential_restitution.jl)
+[passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50465611593/job/155715447932) at `24a790c0`.
 
 ### Reflecting walls with the transverse conductive layer
 
@@ -873,4 +874,5 @@ against the saved layer ledger, along with the closing field, the particles and
 the energy histories. The classical schemas 10–13 and 16 and relativistic
 schemas 20–22 keep their unlayered meaning. Each
 schema restores only into a destination that has the same wall laws and layer.
-Hosted acceptance of this composition is pending.
+[`test_yee_reflecting_layer_em_pic.jl`](../test/test_yee_reflecting_layer_em_pic.jl)
+[passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50465611593/job/155715447932) at `24a790c0`.

@@ -66,5 +66,6 @@ operator with dense Fourier-series matrices. It also covers period refresh,
 stale-cache rejection, `deepcopy` independence, dimension admission, and
 operator allocation below one spectrum against the uncached path's eight.
 
-Whole-step time and allocation against the `ce52836` CN baseline are not yet
-measured; hosted acceptance is pending.
+The [solver tests](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50465611593/job/155715447803) and the [cache tests](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50465611593/job/155715447932)
+passed at `24a790c0`. Whole-step time and allocation against the `ce52836` CN baseline
+are not yet measured.
