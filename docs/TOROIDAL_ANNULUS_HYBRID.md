@@ -733,8 +733,10 @@ covers the canonical loader and the imported seed sampler.
 checks contacts, every wall law and coupled wall work against the section
 equations, and [`test/test_toroidal_annulus_inputs.jl`](../test/test_toroidal_annulus_inputs.jl)
 checks the G-EQDSK reader and the rotating load. [Both passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50447291397) at `ed957db0`. Shifted geometry needs wall, imported-height and restart
-checks across both precisions. The finite pressure bath needs coupled
-relaxation, depletion rollback and raw/archive replay checks. Status is tracked in
+checks across both precisions. Finite pressure baths on both faces must follow the RK4
+stability polynomial above, with and without source halves, close the combined energy
+account, replay from both formats and roll back when drained. Those checks have no
+hosted result yet. Status is tracked in
 [package status](OPENCODE_PACKAGE_STATUS.md).
 
 The [manufactured campaign](#manufactured-annulus-geometry-and-face-work)

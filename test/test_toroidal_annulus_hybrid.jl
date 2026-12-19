@@ -6,7 +6,11 @@ using HybridPlasmaPIC
 const H = HybridPlasmaPIC
 const Q = Rational{BigInt}
 
-function fixture(::Type{T}) where {T}
+function fixture(
+    ::Type{T};
+    pressure_reservoir = (T(1 / 4), T(1 / 32)),
+    options...,
+) where {T}
     mesh = ToroidalAnnulusGrid((3, 3, 3); R0 = 2, r_inner = 1 / 4, r_outer = 1 / 2, T = T)
     count = (mesh.n[1] - 1) * mesh.n[2] * mesh.n[3]
     species = [
@@ -37,7 +41,8 @@ function fixture(::Type{T}) where {T}
         species;
         beta0 = beta,
         pe0 = pressure,
-        pressure_reservoir = (T(1 / 4), T(1 / 32)),
+        pressure_reservoir,
+        options...,
     )
     return mesh, st, species
 end
@@ -255,6 +260,90 @@ end
             @test isequal(H._checkpoint_state(st, species), future)
         end
     end
+end
+
+# Electron volume entering the circular section through one face, divided by gamma - 1,
+# and the same integral weighted with the plasma pressure.
+function face_inflow(mesh, st, face)
+    i, outward = face == 1 ? (1, -1) : (mesh.n[1], 1)
+    rate = power = 0.0
+    for j = 1:mesh.n[2], k = 1:mesh.n[3]
+        theta, phi = 2 * mesh.op.coordinates[2][j], 2 * mesh.op.coordinates[3][k]
+        normal = (cospi(theta) * cospi(phi), cospi(theta) * sinpi(phi), sinpi(theta))
+        speed = outward * sum(c -> normal[c] * st.fields.ue[c][i, j, k], 1:3)
+        area = (2 * pi)^2 * mesh.r[i] * mesh.R[i, j] * mesh.dx[2] * mesh.dx[3]
+        inflow = max(-speed, 0.0) * area / (st.closure.γ - 1)
+        rate += inflow
+        power += inflow * st.fields.pe[i, j, k]
+    end
+    return (; rate, power)
+end
+
+# A hot inner and a cold outer bath that relax by `exponent` time constants per step.
+function bath_fixture(h, exponent; options...)
+    mesh, fixed, ions = fixture(Float64)
+    init!(fixed, ions)
+    inflow = map(face -> face_inflow(mesh, fixed, face), (1, 2))
+    baths = map(inflow, (1 / 2, 1 / 16)) do flow, initial_temperature
+        heat_capacity = flow.rate * h / (2 * exponent)
+        (; number_density = 1 / 2, heat_capacity, initial_temperature)
+    end
+    _, st, species = fixture(Float64; pressure_reservoir = baths, options...)
+    init!(st, species)
+    opening = map(b -> b.heat_capacity * b.initial_temperature, baths)
+    equilibrium = map((b, flow) -> 2 * b.heat_capacity * flow.power / flow.rate, baths, inflow)
+    return st, species, opening, equilibrium
+end
+
+# `isequal` compares the bath record by identity, so compare its energies.
+function bath_state(st, species)
+    state = H._checkpoint_state(st, species)
+    return merge(state, (pressure_bath = (state.pressure_bath.opening, state.pressure_bath.energy),))
+end
+
+# The plasma moves by about 1e-8 in one step of 2^-34, so each bath sees a fixed inflow
+# and RK4 multiplies its distance from equilibrium by the stability polynomial. A wall
+# policy splits the step into two source halves.
+@testset "Finite pressure baths relax and replay, $halves source stages per step" for (
+    options,
+    halves,
+) in (((;), 1), ((; particle_boundary = :specular), 2))
+    h = 2.0^-34
+    st, species, opening, equilibrium = bath_fixture(h, 1.0; options...)
+    z = 1 / halves
+    factor = (1 - z + z^2 / 2 - z^3 / 6 + z^4 / 24)^halves
+    for count = 1:3
+        step!(st, species, h)
+        bath = toroidal_annulus_diagnostics(st).pressure_bath
+        expected = @. equilibrium + (opening - equilibrium) * factor^count
+        @test all(isapprox.(Float64.(bath.remaining_energy), expected; rtol = 1e-6))
+        @test bath.cumulative_work_to_plasma[1] > 0 > bath.cumulative_work_to_plasma[2]
+        @test iszero(bath.combined_accounting_defect)
+    end
+    mktempdir() do directory
+        raw, archive = joinpath(directory, "bath.bin"), joinpath(directory, "bath.run")
+        save_checkpoint(raw, st, species)
+        archive_run(archive, st, species; rng_seed = 0)
+        saved = bath_state(st, species)
+        step!(st, species, h)
+        for (load!, path) in ((load_checkpoint!, raw), (load_archive!, archive))
+            restored, populations = bath_fixture(h, 1.0; options...)
+            load!(restored, populations, path)
+            @test isequal(bath_state(restored, populations), saved)
+            step!(restored, populations, h)
+            @test isequal(bath_state(restored, populations), bath_state(st, species))
+        end
+        _, fixed, ions = fixture(Float64; options...)
+        init!(fixed, ions)
+        @test_throws ArgumentError load_checkpoint!(fixed, ions, raw)
+    end
+
+    # The second stage of a much longer step would drain the hot bath below zero.
+    small, ions = bath_fixture(h, 32.0; options...)
+    before = bath_state(small, ions)
+    @test_throws "negative or nonfinite trial energy" step!(small, ions, h)
+    @test isequal(bath_state(small, ions), before)
+    @test step!(small, ions, h / 64) === small
 end
 
 # Without homogeneous radial traces the SBP boundary term remains; with them
