@@ -263,6 +263,9 @@ jobs:
           LAYER_CASE: ${{ matrix.part == 'all' && inputs.layer_case || matrix.part }}
           OPENBLAS_NUM_THREADS: '1'
         run: |
+          # A runner that is shut down keeps only its live log, so record memory there.
+          while sleep 60; do echo "$(date -u +%T) $(grep MemAvailable /proc/meminfo)"; done &
+          trap 'kill %1' EXIT
           julia --startup-file=no --threads=1 --project=. benchmark/yee_layer_characterization/run.jl \
             "$LAYER_CASE" yee-packets 2>&1 | tee yee-packets.log
       - name: Exercise collective agreement and recovery on two ranks
