@@ -4387,16 +4387,25 @@ function step!(st::OpenHallHybrid{D,T}, species::AbstractVector, dt::Real) where
         _open_hall_complete_fields!(st, endpoint)
         _open_hall_fields(st, endpoint)
         _open_hall_direct_state(st, endpoint.B)
-        energy_before = _open_hall_energy_interval(st, st.fields, species)
-        energy_after = _open_hall_energy_interval(st, endpoint, transport.particles)
+        # The change and the endpoint intervals take the logarithms of the same densities.
+        logs = Dict{UInt64,NTuple{2,BigInt}}()
+        energy_before = _open_hall_energy_interval(st, st.fields, species, logs)
+        energy_after = _open_hall_energy_interval(st, endpoint, transport.particles, logs)
         energy_change = if field.thermal === nothing
-            _open_hall_energy_change_interval(st, st.fields, endpoint, species, transport.particles)
+            _open_hall_energy_change_interval(
+                st,
+                st.fields,
+                endpoint,
+                species,
+                transport.particles,
+                logs,
+            )
         else
             delta = energy_after[1] - energy_before[1]
             (delta, delta)
         end
         enthalpy = if field.thermal === nothing
-            _open_hall_enthalpy_interval(st, st.fields, endpoint, h)
+            _open_hall_enthalpy_interval(st, st.fields, endpoint, h, logs)
         else
             flux = sum(field.thermal.outward_enthalpy)
             (flux, flux)

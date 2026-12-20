@@ -21,7 +21,8 @@ function _open_hall_electron_terms(st::OpenHallHybrid{D,T}, f) where {D,T}
     return terms
 end
 
-function _open_hall_energy_interval(st, f, species)
+# `logs` keeps logarithm bounds between the intervals of one step.
+function _open_hall_energy_interval(st, f, species, logs = nothing)
     if st.thermal !== nothing
         energy =
             _kinetic_energy_rational(species) +
@@ -30,21 +31,28 @@ function _open_hall_energy_interval(st, f, species)
         return energy, energy
     end
     terms = _open_hall_electron_terms(st, f)
-    lower, upper = _isothermal_log_bounds(terms, st.controls.log_bits)
+    lower, upper = _isothermal_log_bounds(terms, st.controls.log_bits, logs)
     offset = _kinetic_energy_rational(species) + _open_hall_weighted_field_energy(st, f.B)
     return lower + offset, upper + offset
 end
 
 # Merge signed density coefficients before enclosure, so identical endpoint
 # logarithms cancel exactly rather than leaving two independent interval widths.
-function _open_hall_energy_change_interval(st, old, endpoint, old_species, new_species)
+function _open_hall_energy_change_interval(
+    st,
+    old,
+    endpoint,
+    old_species,
+    new_species,
+    logs = nothing,
+)
     terms = Dict{UInt64,_OpenHallQ}()
     for (fields, sign) in ((old, -1), (endpoint, 1))
         for (base, coefficient) in _open_hall_electron_terms(st, fields)
             _isothermal_add_log!(terms, BigInt(base), sign * coefficient)
         end
     end
-    lower, upper = _isothermal_log_bounds(terms, st.controls.log_bits)
+    lower, upper = _isothermal_log_bounds(terms, st.controls.log_bits, logs)
     offset =
         _kinetic_energy_rational(new_species) - _kinetic_energy_rational(old_species) +
         _open_hall_weighted_field_energy(st, endpoint.B) -
@@ -73,7 +81,7 @@ function _open_hall_enthalpy_terms(st, f)
     end
     return terms, offset
 end
-function _open_hall_enthalpy_interval(st, old, endpoint, h)
+function _open_hall_enthalpy_interval(st, old, endpoint, h, logs = nothing)
     first, a = _open_hall_enthalpy_terms(st, old)
     last, b = _open_hall_enthalpy_terms(st, endpoint)
     terms = Dict{UInt64,_OpenHallQ}()
@@ -81,7 +89,7 @@ function _open_hall_enthalpy_interval(st, old, endpoint, h)
     for group in (first, last), (base, coefficient) in group
         _isothermal_add_log!(terms, BigInt(base), half * coefficient)
     end
-    lower, upper = _isothermal_log_bounds(terms, st.controls.log_bits)
+    lower, upper = _isothermal_log_bounds(terms, st.controls.log_bits, logs)
     offset = half * (a + b)
     return lower + offset, upper + offset
 end

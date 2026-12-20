@@ -73,13 +73,22 @@ function _isothermal_finish_log_energy(
 end
 
 # Rational enclosure of sum(coefficient * log(base)), at most
-# sum(abs(coefficient)) / 2^(bits + 8) wide.
-function _isothermal_log_bounds(terms::AbstractDict{<:Integer,Rational{BigInt}}, bits::Int)
+# sum(abs(coefficient)) / 2^(bits + 8) wide. `logs`, if given, keeps the bounds of each
+# base at this `bits` for later calls.
+function _isothermal_log_bounds(
+    terms::AbstractDict{<:Integer,Rational{BigInt}},
+    bits::Int,
+    logs::Union{Nothing,Dict{UInt64,NTuple{2,BigInt}}} = nothing,
+)
     scale = Base.checked_add(bits, 8)
     common = mapreduce(denominator, lcm, values(terms); init = BigInt(1))
     lower = upper = BigInt(0)
     for (base, coefficient) in terms
-        lo, hi = _scaled_log_bounds(base, scale)
+        lo, hi = if logs === nothing
+            _scaled_log_bounds(base, scale)
+        else
+            get!(() -> _scaled_log_bounds(base, scale), logs, UInt64(base))
+        end
         weight = numerator(coefficient) * div(common, denominator(coefficient))
         lower += weight * (weight > 0 ? lo : hi)
         upper += weight * (weight > 0 ? hi : lo)
