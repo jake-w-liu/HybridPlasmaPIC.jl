@@ -63,9 +63,13 @@ end
 # Frames that a flat profile shows without their source, by caller: dynamic dispatch,
 # checks of the floating-point mode and new big integers.
 function show_callers()
+    # Without arguments, `Profile.callers` looks up the buffer's metadata as instruction
+    # pointers and fails, so it gets the buffer without them.
+    data = Profile.fetch(; include_meta = false)
+    lines = Profile.getdict(data)
     for name in ("ijl_apply_generic", "_boris_accuracy_mode", "init2!")
         println("callers of ", name)
-        for (count, frame) in first(sort!(Profile.callers(name); by = first, rev = true), 12)
+        for (count, frame) in first(Profile.callers(name, data, lines), 12)
             println("    ", count, " ", frame.file, ":", frame.line, " ", frame.func)
         end
     end
