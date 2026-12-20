@@ -178,6 +178,18 @@ function complete_steps()
         @profile foreach(_ -> b.run(), 1:20)
         println("profile of 20 $name steps")
         Profile.print(; format = :flat, sortedby = :count, mincount = 60, C = false)
+        # Collection time is charged to the allocation that starts it, so show it apart.
+        buffer = IOBuffer()
+        Profile.print(
+            IOContext(buffer, :displaysize => (10_000, 240));
+            format = :flat,
+            sortedby = :count,
+            mincount = 60,
+            C = true,
+        )
+        foreach(println, filter(contains("gc"), split(String(take!(buffer)), '\n')))
+        timed = @timed foreach(_ -> b.run(), 1:20)
+        println((; step = name, collection_share = round(timed.gctime / timed.time; digits = 3)))
     end
     return nothing
 end
