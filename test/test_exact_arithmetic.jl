@@ -79,6 +79,19 @@ using Test
     end
 end
 
+@testset "Stored values convert to rationals in lowest terms" begin
+    H = HybridPlasmaPIC
+    for T in (Float16, Float32, Float64)
+        u, f, m = nextfloat(zero(T)), floatmin(T), floatmax(T)
+        for x in T[0, -0.0, 1, -3, 0.75, -0.375, 640, u, -f, prevfloat(f), m, -eps(T)]
+            q = H._exact_rational(x)
+            @test q == Rational{BigInt}(x) && denominator(q) > 0
+            @test isone(gcd(numerator(q), denominator(q)))
+        end
+        @test H._exact_rational(-T(Inf)) == Rational{BigInt}(-T(Inf))
+    end
+end
+
 @testset "Exact sums of stored products" begin
     H, Q = HybridPlasmaPIC, Rational{BigInt}
     rng = Xoshiro(137)

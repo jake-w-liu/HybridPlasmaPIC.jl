@@ -234,15 +234,25 @@ function _from_exact(::Type{T}, value::Rational{BigInt}, power::Int128) where {T
     compare = (q, e) -> _compare_scaled(n, power, d * q, e)
     return _round_exact_comparison(T, binade, compare, negative)
 end
-function _exact_rational(value::Union{Float16,Float32,Float64,BigFloat})
+# An odd significand over a power of two is in lowest terms, so the rational is built
+# from two new integers, without the copies and greatest common divisor of `//`.
+function _exact_rational(value::Union{Float16,Float32,Float64})
+    isfinite(value) || return Rational{BigInt}(value)
+    significand, power, sign = Base.decompose(value)
+    iszero(significand) && return Base.unsafe_rational(BigInt, BigInt(0), BigInt(1))
+    shift = trailing_zeros(significand)
+    power += shift
+    num, den = BigInt(Int64(significand >> shift) * Int64(sign)), BigInt(1)
+    Base.GMP.MPZ.mul_2exp!(power >= 0 ? num : den, abs(power))
+    return Base.unsafe_rational(BigInt, num, den)
+end
+function _exact_rational(value::BigFloat)
     isfinite(value) || return Rational{BigInt}(value)
     # Read stored bits directly. Floating scaling can overflow under a compact
     # MPFR exponent range, even when both the input and rational are finite.
     # Integer scaling also preserves inputs wider than the caller's precision.
     significand, power, sign = Base.decompose(value)
-    # IEEE significands fit Int64; apply their sign before allocating.
-    # BigFloat retains its existing unbounded-significand arithmetic.
-    n = value isa BigFloat ? BigInt(sign) * significand : BigInt(Int64(significand) * Int64(sign))
+    n = BigInt(sign) * significand
     return power >= 0 ? (n << power) // BigInt(1) : n // (BigInt(1) << -power)
 end
 
