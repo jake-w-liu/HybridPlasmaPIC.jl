@@ -12,12 +12,28 @@ function _open_hall_electron_terms(st::OpenHallHybrid{D,T}, f) where {D,T}
         key = (f.n[I], _open_hall_end_node(I[1], nx))
         counts[key] = Base.checked_add(get(counts, key, 0), 1)
     end
-    face, interior = _open_hall_cell_volumes(st.op)
+    # Stored temperatures and volumes are dyadic, so each scale is num / 2^k. A density
+    # odd * 2^e then has the coefficient num * count * odd * 2^(e - k) for log(odd) and
+    # that times e for log(2), and dyadic sums add them without rational arithmetic.
+    scales = map(v -> temperature * v, _open_hall_cell_volumes(st.op))
+    sums, two = Dict{UInt64,_DyadicSum}(), _DyadicSum()
     for ((value, endpoint), count) in counts
-        density = _exact_rational(value)
-        volume = endpoint ? face : interior
-        _isothermal_add_density_terms!(terms, density, temperature * density * volume * count)
+        isfinite(value) && value > zero(T) ||
+            throw(ArgumentError("density logarithms require positive represented density"))
+        significand, power, _ = Base.decompose(value)
+        trailing = trailing_zeros(significand)
+        odd, scale = significand >> trailing, scales[endpoint ? 1 : 2]
+        e = power + trailing
+        coefficient = _mul_int64!(BigInt(), numerator(scale), Int64(odd))
+        isone(count) || _mul_int64!(coefficient, coefficient, Int64(count))
+        shift = e - (ndigits(denominator(scale); base = 2) - 1)
+        iszero(e) || _dyadic_add!(two, _mul_int64!(BigInt(), coefficient, Int64(e)), shift)
+        isone(odd) || _dyadic_add!(get!(_DyadicSum, sums, UInt64(odd)), coefficient, shift)
     end
+    for (base, total) in sums
+        terms[base] = _exact_rational(total)
+    end
+    iszero(two.integer) || (terms[UInt64(2)] = _exact_rational(two))
     return terms
 end
 

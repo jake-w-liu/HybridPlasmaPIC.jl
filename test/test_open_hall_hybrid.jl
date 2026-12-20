@@ -117,6 +117,16 @@ end
     cache = st.work.electron_energy
     @test cache.valid && isequal(cache.density, st.fields.n) && !isempty(cache.terms)
     @test issubset(keys(cache.logs), keys(cache.terms))
+    # The dyadic terms equal the rational density terms of every node.
+    reference = Dict{UInt64,H._OpenHallQ}()
+    face, interior = H._open_hall_cell_volumes(op)
+    temperature = H._exact_rational(T(0.1))
+    for I in CartesianIndices(st.fields.n)
+        density = H._exact_rational(st.fields.n[I])
+        volume = H._open_hall_end_node(I[1], op.n[1]) ? face : interior
+        H._isothermal_add_density_terms!(reference, density, temperature * density * volume)
+    end
+    @test H._open_hall_electron_terms(st, st.fields) == reference
     fresh = H._open_hall_energy_interval(st, st.fields, species)
     @test fresh == st.last_report.energy_after
     @test open_hall_diagnostics(st).total_energy_interval == fresh
