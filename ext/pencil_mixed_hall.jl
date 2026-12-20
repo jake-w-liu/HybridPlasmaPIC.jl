@@ -190,48 +190,127 @@ function _mixed_pencil_defer(f, failure)
     end
 end
 
-function _mixed_pencil_derivative!(
-    out,
-    f,
-    op::DistributedMixedShockOperators{D,T},
-    axis,
-) where {D,T}
-    context = "Distributed mixed derivative"
-    dst, src = parent(out), parent(f)
-    if axis == 1
-        HybridPlasmaPIC._mpi_collective_stage(op.comm, context, "SBP x") do
-            # Physical storage starts with complete x lines. The reshape
-            # exposes every owned line to the canonical batched SBP kernel.
-            nx = op.n[1]
-            HybridPlasmaPIC.sbp_deriv_x!(reshape(dst, nx, :), reshape(src, nx, :), op.sbp)
-            HybridPlasmaPIC._mixed_finite(dst, "distributed mixed SBP derivative")
-        end
-    elseif axis > D || iszero(op.gain[axis])
-        fill!(dst, zero(T))
-    else
-        local_magnitude = maximum(abs, src)
-        magnitude = MPI.Allreduce(local_magnitude, MPI.MAX, op.comm)
-        safe = SpectralOperators._fft_safe_magnitude(T, op.transverse_count, op.gain[axis])
-        scale = SpectralOperators._fft_input_scale(magnitude, safe)
-        scaled = _mixed_pencil_defer(nothing) do
-            SpectralOperators._copy_fft_input!(parent(op.physical), src, scale)
-        end
-        mul!(op.spectral, op.plan, op.physical)
-        failure = _mixed_pencil_defer(scaled) do
-            modes = PencilArrays.global_view(op.spectral)
-            SpectralOperators._apply_ik_store!(modes, modes, op.ik[axis-1], axis)
-            HybridPlasmaPIC._mixed_finite(parent(op.spectral), "distributed mixed Fourier product")
-        end
-        ldiv!(op.physical, op.plan, op.spectral)
-        HybridPlasmaPIC._mpi_collective_stage(op.comm, context, "Fourier derivative") do
-            failure === nothing || throw(failure)
-            transformed = parent(op.physical)
-            HybridPlasmaPIC._mixed_finite(transformed, "distributed mixed inverse FFT")
-            SpectralOperators._store_fft_output!(dst, transformed, scale)
-            HybridPlasmaPIC._mixed_finite(dst, "distributed mixed Fourier derivative")
-        end
+# The same with the value of the work, or a fallback after a failure.
+function _mixed_pencil_attempt(f, failure, fallback)
+    result = Ref(fallback)
+    failed = _mixed_pencil_defer(failure) do
+        result[] = f()
     end
-    return out
+    return result[], failed
+end
+
+# Throw a deferred failure at the same point on every rank.
+function _mixed_pencil_settle(failure, op, context, phase)
+    HybridPlasmaPIC._mpi_collective_stage(op.comm, context, phase) do
+        failure === nothing || throw(failure)
+    end
+    return nothing
+end
+
+_mixed_pencil_magnitude(a) = maximum(abs, parent(a))
+
+# Largest values over all ranks. A rank with a deferred failure or a NaN sends infinities,
+# and every rank then stops here. A finite result means that no failure is pending.
+function _mixed_pencil_reduce(failure, values::NTuple{N,T}, op, context, phase) where {N,T}
+    buffer = T[failure === nothing && !isnan(x) ? x : T(Inf) for x in values]
+    MPI.Allreduce!(buffer, MPI.MAX, op.comm)
+    if !all(isfinite, buffer)
+        _mixed_pencil_settle(failure, op, context, phase)
+        throw(ArgumentError("$context $phase crosses its finite range"))
+    end
+    return ntuple(i -> buffer[i], Val(N))
+end
+
+# Transverse derivatives that share one complex transform, as (sign, a, b). The transform
+# of u + iv is multiplied by sign*k[a] + i*k[b], with k the signed wavenumbers of an axis.
+# The real and imaginary parts of the inverse are the two results.
+const _MIXED_PAIRED_CURL = (1, 3, 2)   # ∂y u + ∂z v and ∂y v - ∂z u
+const _MIXED_NORMAL_CURL = (1, 2, 3)   # ∂z u and -∂y u, without v
+const _MIXED_GRADIENT = (-1, 3, 2)     # ∂y u and ∂z u, without v
+
+_mixed_pencil_gain(op::DistributedMixedShockOperators{D,T}, axis) where {D,T} =
+    axis > D ? zero(T) : op.gain[axis]
+
+@inline _mixed_pencil_wave(op::DistributedMixedShockOperators{D,T}, axis, I) where {D,T} =
+    axis > D ? zero(T) : imag(op.ik[axis-1][I[axis]])
+
+function _mixed_pencil_pack!(dst, u, v, scale)
+    v === nothing && return SpectralOperators._copy_fft_input!(dst, parent(u), scale)
+    a, b = parent(u), parent(v)
+    if isone(scale)
+        dst .= complex.(a, b)
+        return dst
+    end
+    for i in eachindex(dst, a, b)
+        x, y = a[i] / scale, b[i] / scale
+        iszero(x) == iszero(a[i]) && iszero(y) == iszero(b[i]) || throw(
+            ArgumentError("spectral input dynamic range is too wide for lossless rescaling"),
+        )
+        dst[i] = Complex(x, y)
+    end
+    return dst
+end
+
+function _mixed_pencil_apply_waves!(modes, op, (sign, a, b))
+    @inbounds for I in CartesianIndices(modes)
+        modes[I] *= Complex(sign * _mixed_pencil_wave(op, a, I), _mixed_pencil_wave(op, b, I))
+    end
+    return modes
+end
+
+_mixed_pencil_unpack!(::Nothing, part, transformed, scale) = nothing
+function _mixed_pencil_unpack!(out, part::F, transformed, scale) where {F}
+    dst, src = parent(out), parent(transformed)
+    for i in eachindex(dst, src)
+        dst[i] = part(src[i]) * scale
+    end
+    return nothing
+end
+
+# Both results of one entry above, for fields no larger than `magnitude` on any rank. Either
+# output may be `nothing`. The caller checks the final values for overflow.
+function _mixed_pencil_transverse!(
+    failure,
+    (first_out, second_out),
+    (u, v),
+    op::DistributedMixedShockOperators{D,T},
+    (sign, a, b),
+    magnitude::T,
+) where {D,T}
+    clear!(out) = out === nothing ? nothing : fill!(parent(out), zero(T))
+    first_gain = _mixed_pencil_gain(op, b)
+    second_gain = iszero(sign) ? zero(T) : _mixed_pencil_gain(op, a)
+    gain = first_gain + second_gain
+    if iszero(magnitude) || iszero(gain)
+        clear!(first_out)
+        clear!(second_out)
+        return failure
+    end
+    safe = SpectralOperators._fft_safe_magnitude(T, op.transverse_count, gain)
+    scale = SpectralOperators._fft_input_scale(magnitude, safe)
+    packed = _mixed_pencil_defer(failure) do
+        _mixed_pencil_pack!(parent(op.physical), u, v, scale)
+    end
+    mul!(op.spectral, op.plan, op.physical)
+    _mixed_pencil_apply_waves!(PencilArrays.global_view(op.spectral), op, (sign, a, b))
+    ldiv!(op.physical, op.plan, op.spectral)
+    _mixed_pencil_unpack!(first_out, real, op.physical, scale)
+    _mixed_pencil_unpack!(second_out, imag, op.physical, scale)
+    # One field gives one derivative per part. It is exactly zero on an axis without modes.
+    v === nothing && iszero(first_gain) && clear!(first_out)
+    v === nothing && iszero(second_gain) && clear!(second_out)
+    return packed
+end
+
+# SBP derivative along x. Every rank owns complete x lines.
+function _mixed_pencil_normal!(out, f, op)
+    nx = op.n[1]
+    HybridPlasmaPIC.sbp_deriv_x!(
+        reshape(parent(out), nx, :),
+        reshape(parent(f), nx, :),
+        op.sbp,
+    )
+    return parent(out)
 end
 
 function _mixed_pencil_publish!(out, staging, count)
@@ -241,51 +320,104 @@ function _mixed_pencil_publish!(out, staging, count)
     return out
 end
 
-function _mixed_pencil_curl!(out, v, op)
-    for channel in HybridPlasmaPIC._MIXED_CURL_CHANNELS
-        _mixed_pencil_curl_component!(out[channel[1]], v, op, channel)
+function _mixed_pencil_gradient!(
+    failure,
+    out,
+    f,
+    op::DistributedMixedShockOperators{D},
+    magnitude,
+) where {D}
+    outputs = (out[2], D == 3 ? out[D] : nothing)
+    transformed =
+        _mixed_pencil_transverse!(failure, outputs, (f, nothing), op, _MIXED_GRADIENT, magnitude)
+    return _mixed_pencil_defer(transformed) do
+        _mixed_pencil_normal!(out[1], f, op)
+        for d = 1:D
+            HybridPlasmaPIC._mixed_finite(parent(out[d]), "distributed mixed gradient")
+        end
     end
-    return out
 end
 
-function _mixed_pencil_curl_component!(out, v, op, channel)
-    _, plus, plus_axis, minus, minus_axis = channel
-    _mixed_pencil_derivative!(out, v[plus], op, plus_axis)
-    _mixed_pencil_derivative!(op.temp, v[minus], op, minus_axis)
-    HybridPlasmaPIC._mpi_collective_stage(
-        op.comm,
-        "Distributed mixed curl",
-        "component subtraction",
-    ) do
-        a = parent(out)
-        a .-= parent(op.temp)
-        HybridPlasmaPIC._mixed_finite(a, "distributed mixed curl")
+# Curl of `v`, and its divergence on request from the same transforms.
+function _mixed_pencil_curl!(failure, out, v, op, magnitudes, divergence = nothing)
+    paired = _mixed_pencil_transverse!(
+        failure,
+        (divergence, out[1]),
+        (v[2], v[3]),
+        op,
+        _MIXED_PAIRED_CURL,
+        max(magnitudes[2], magnitudes[3]),
+    )
+    transformed = _mixed_pencil_transverse!(
+        paired,
+        (out[2], out[3]),
+        (v[1], nothing),
+        op,
+        _MIXED_NORMAL_CURL,
+        magnitudes[1],
+    )
+    return _mixed_pencil_defer(transformed) do
+        parent(out[2]) .-= _mixed_pencil_normal!(op.temp, v[3], op)
+        parent(out[3]) .+= _mixed_pencil_normal!(op.temp, v[2], op)
+        for c = 1:3
+            HybridPlasmaPIC._mixed_finite(parent(out[c]), "distributed mixed curl")
+        end
+        divergence === nothing || _mixed_pencil_add_normal!(divergence, v[1], op)
     end
-    return out
+end
+
+function _mixed_pencil_add_normal!(divergence, normal, op)
+    parent(divergence) .+= _mixed_pencil_normal!(op.temp, normal, op)
+    HybridPlasmaPIC._mixed_finite(parent(divergence), "distributed mixed divergence")
+    return nothing
+end
+
+# `magnitude` bounds the transverse components.
+function _mixed_pencil_divergence!(
+    failure,
+    out,
+    v,
+    op::DistributedMixedShockOperators{D},
+    magnitude,
+) where {D}
+    fields = (v[2], D == 3 ? v[D] : nothing)
+    transformed = _mixed_pencil_transverse!(
+        failure,
+        (out, nothing),
+        fields,
+        op,
+        _MIXED_PAIRED_CURL,
+        magnitude,
+    )
+    return _mixed_pencil_defer(transformed) do
+        _mixed_pencil_add_normal!(out, v[1], op)
+    end
 end
 
 function HybridPlasmaPIC.mixed_gradient!(out, f, op::DistributedMixedShockOperators{D}) where {D}
-    HybridPlasmaPIC._mpi_collective_stage(
-        op.comm,
-        "Distributed mixed gradient",
-        "input validation",
-    ) do
+    context = "Distributed mixed gradient"
+    HybridPlasmaPIC._mpi_collective_stage(op.comm, context, "input validation") do
         _require_mixed_components(out, D, "gradient output")
         _mixed_pencil_preflight(op, out, (f,))
     end
-    for d = 1:D
-        _mixed_pencil_derivative!(op.stage[d], f, op, d)
-    end
+    (magnitude,) =
+        _mixed_pencil_reduce(nothing, (_mixed_pencil_magnitude(f),), op, context, "input")
+    failure = _mixed_pencil_gradient!(nothing, op.stage, f, op, magnitude)
+    _mixed_pencil_settle(failure, op, context, "derivatives")
     return _mixed_pencil_publish!(out, op.stage, D)
 end
 
 function HybridPlasmaPIC.mixed_curl!(out, v, op::DistributedMixedShockOperators)
-    HybridPlasmaPIC._mpi_collective_stage(op.comm, "Distributed mixed curl", "input validation") do
+    context = "Distributed mixed curl"
+    HybridPlasmaPIC._mpi_collective_stage(op.comm, context, "input validation") do
         _require_mixed_components(out, 3, "curl output")
         _require_mixed_components(v, 3, "curl input")
         _mixed_pencil_preflight(op, out, v)
     end
-    _mixed_pencil_curl!(op.stage, v, op)
+    magnitudes =
+        _mixed_pencil_reduce(nothing, map(_mixed_pencil_magnitude, v), op, context, "input")
+    failure = _mixed_pencil_curl!(nothing, op.stage, v, op, magnitudes)
+    _mixed_pencil_settle(failure, op, context, "derivatives")
     return _mixed_pencil_publish!(out, op.stage, 3)
 end
 
@@ -295,22 +427,11 @@ function HybridPlasmaPIC.mixed_divergence!(out, v, op::DistributedMixedShockOper
         _require_mixed_components(v, 3, "divergence input")
         _mixed_pencil_preflight(op, (out,), v)
     end
-    _mixed_pencil_divergence!(op.stage[1], v, op)
+    transverse = map(_mixed_pencil_magnitude, Base.tail(v))
+    magnitudes = _mixed_pencil_reduce(nothing, transverse, op, context, "input")
+    failure = _mixed_pencil_divergence!(nothing, op.stage[1], v, op, max(magnitudes...))
+    _mixed_pencil_settle(failure, op, context, "derivatives")
     copyto!(parent(out), parent(op.stage[1]))
-    return out
-end
-
-function _mixed_pencil_divergence!(out, v, op::DistributedMixedShockOperators{D}) where {D}
-    context = "Distributed mixed divergence"
-    _mixed_pencil_derivative!(out, v[1], op, 1)
-    staging = parent(out)
-    for d = 2:D
-        _mixed_pencil_derivative!(op.temp, v[d], op, d)
-        HybridPlasmaPIC._mpi_collective_stage(op.comm, context, "component sum") do
-            staging .+= parent(op.temp)
-            HybridPlasmaPIC._mixed_finite(staging, "distributed mixed divergence")
-        end
-    end
     return out
 end
 
@@ -327,37 +448,50 @@ function HybridPlasmaPIC.mixed_derivative_transpose!(
         _mixed_pencil_preflight(op, (out,), (f,))
         (Int(axis),)
     end
-    _mixed_pencil_transpose!(op.stage[1], f, op, d)
-    copyto!(parent(out), parent(op.stage[1]))
+    failure = if d == 1
+        _mixed_pencil_defer(() -> _mixed_pencil_normal_transpose!(op.stage[1], f, op), nothing)
+    else
+        (magnitude,) =
+            _mixed_pencil_reduce(nothing, (_mixed_pencil_magnitude(f),), op, context, "input")
+        _mixed_pencil_transverse!(
+            nothing,
+            (op.stage[1], nothing),
+            (f, nothing),
+            op,
+            (0, d, d),
+            magnitude,
+        )
+    end
+    staging = parent(op.stage[1])
+    checked = _mixed_pencil_defer(failure) do
+        d == 1 || (staging .*= -one(T))
+        HybridPlasmaPIC._mixed_finite(staging, "distributed mixed transpose")
+    end
+    _mixed_pencil_settle(checked, op, context, "derivative")
+    copyto!(parent(out), staging)
     return out
 end
 
-function _mixed_pencil_transpose!(out, f, op::DistributedMixedShockOperators{D,T}, d) where {D,T}
-    context = "Distributed mixed derivative transpose"
-    staging = parent(out)
-    if d == 1
-        weighted, raw = parent(op.temp), parent(f)
-        HybridPlasmaPIC._mpi_collective_stage(op.comm, context, "inverse norm") do
-            for I in CartesianIndices(raw)
-                weighted[I] = (I[1] == 1 || I[1] == op.n[1]) ? T(2) * raw[I] : raw[I]
-            end
-            HybridPlasmaPIC._mixed_finite(weighted, "distributed mixed transpose inverse norm")
-        end
-        _mixed_pencil_derivative!(out, op.temp, op, d)
-        HybridPlasmaPIC._mpi_collective_stage(op.comm, context, "norm and boundary term") do
-            for I in CartesianIndices(staging)
-                q = I[1] == 1 || I[1] == op.n[1] ? T(1) / T(2) : one(T)
-                boundary = I[1] == 1 ? -one(T) : I[1] == op.n[1] ? one(T) : zero(T)
-                staging[I] = -q * staging[I] + boundary / op.dx[1] * weighted[I]
-            end
-            HybridPlasmaPIC._mixed_finite(staging, "distributed mixed transpose")
-        end
-    else
-        _mixed_pencil_derivative!(out, f, op, d)
-        staging .*= -one(T)
+function _mixed_pencil_normal_transpose!(
+    out,
+    f,
+    op::DistributedMixedShockOperators{D,T},
+) where {D,T}
+    staging, weighted, raw = parent(out), parent(op.temp), parent(f)
+    for I in CartesianIndices(raw)
+        weighted[I] = (I[1] == 1 || I[1] == op.n[1]) ? T(2) * raw[I] : raw[I]
     end
-    return out
+    HybridPlasmaPIC._mixed_finite(weighted, "distributed mixed transpose inverse norm")
+    _mixed_pencil_normal!(out, op.temp, op)
+    for I in CartesianIndices(staging)
+        q = I[1] == 1 || I[1] == op.n[1] ? T(1) / T(2) : one(T)
+        boundary = I[1] == 1 ? -one(T) : I[1] == op.n[1] ? one(T) : zero(T)
+        staging[I] = -q * staging[I] + boundary / op.dx[1] * weighted[I]
+    end
+    return nothing
 end
+
+const _MIXED_PENCIL_STAGE = "Distributed mixed Hall stage"
 
 struct DistributedMixedHallWorkspace{D,O,R}
     op::O
@@ -431,7 +565,7 @@ function _mixed_pencil_budget_report(power, work, lower, upper)
     )
 end
 
-function _mixed_pencil_budget(B, E, J, rate, op)
+function _mixed_pencil_budget(B, E, J, rate, op, failure = nothing)
     totals = _pencil_exact_sum(
         op.comm,
         "Distributed mixed magnetic budget",
@@ -440,6 +574,7 @@ function _mixed_pencil_budget(B, E, J, rate, op)
         ntuple(_ -> zero(Rational{BigInt}), 4),
         (a, b) -> map(+, a, b),
     ) do
+        failure === nothing || throw(failure)
         _mixed_pencil_owned_budget(B, E, J, rate, op)
     end
     return _mixed_pencil_budget_report(totals...)
@@ -480,57 +615,33 @@ function HybridPlasmaPIC.mixed_hall_rhs!(
     n,
     ui,
     physics,
-    op::DistributedMixedShockOperators{D,T},
+    op::DistributedMixedShockOperators,
     work;
     pressure = nothing,
-) where {D,T}
-    fields = _mixed_pencil_hall_fields!(out, B, n, ui, physics, op, work; pressure)
-    budget = _mixed_pencil_budget(B, fields.E, fields.J, fields.rate, op)
+)
+    floor = _mixed_pencil_hall_preflight(out, B, n, ui, physics, op, work, pressure)
+    fields, _, failure =
+        _mixed_pencil_hall_rate!(nothing, B, n, ui, physics, op, work, pressure, floor)
+    budget = _mixed_pencil_budget(B, fields.E, fields.J, fields.rate, op, failure)
     report = merge(fields, (; budget))
     _mixed_pencil_publish!(out, fields.rate, 3)
     return report
 end
 
-function _mixed_pencil_hall_fields!(
-    out,
+# Admit the operands of one Hall stage on every rank and return the density floor.
+# Without a rate output, `outputs` is `nothing`.
+function _mixed_pencil_hall_preflight(
+    outputs,
     B,
     n,
     ui,
     physics,
     op::DistributedMixedShockOperators{D,T},
-    work;
+    work,
     pressure,
     extra = (),
 ) where {D,T}
-    fields = _mixed_pencil_hall_electric!(
-        B,
-        n,
-        ui,
-        physics,
-        op,
-        work;
-        pressure,
-        rate_output = Some(out),
-        extra,
-    )
-    _mixed_pencil_curl!(work.rate, work.E, op)
-    HybridPlasmaPIC._faraday_negate!(map(parent, work.rate))
-    return merge(fields, (rate = work.rate,))
-end
-
-function _mixed_pencil_hall_electric!(
-    B,
-    n,
-    ui,
-    physics,
-    op::DistributedMixedShockOperators{D,T},
-    work;
-    pressure,
-    rate_output = nothing,
-    extra = (),
-) where {D,T}
-    context = "Distributed mixed Hall stage"
-    controls = _agree_configuration(op.comm, context) do
+    controls = _agree_configuration(op.comm, _MIXED_PENCIL_STAGE) do
         physics isa HybridPlasmaPIC.HybridModel ||
             throw(ArgumentError("distributed mixed Hall needs a HybridModel"))
         work isa DistributedMixedHallWorkspace && work.op === op || throw(
@@ -539,11 +650,8 @@ function _mixed_pencil_hall_electric!(
         for v in (B, ui)
             _require_mixed_components(v, 3, "distributed mixed vector")
         end
-        outputs = ()
-        if rate_output !== nothing
-            outputs = something(rate_output)
+        outputs === nothing ||
             _require_mixed_components(outputs, 3, "distributed mixed rate output")
-        end
         all(HybridPlasmaPIC._particle_stored_zero, (physics.η, physics.ηH, physics.de2)) ||
             throw(ArgumentError("distributed mixed Hall requires original η=ηH=de2=0"))
         floor = HybridPlasmaPIC._require_finite_positive_real("nfloor", physics.nfloor, T)
@@ -567,7 +675,7 @@ function _mixed_pencil_hall_electric!(
         end
         _mixed_pencil_preflight(
             op,
-            outputs,
+            something(outputs, ()),
             inputs;
             extra = (_mixed_pencil_hall_arrays(work)..., extra...),
         )
@@ -578,12 +686,28 @@ function _mixed_pencil_hall_electric!(
             throw(ArgumentError("distributed mixed Hall stored pressure must be strictly positive"))
         floor, pressure === nothing, control, length(extra)
     end
-    floor, isothermal = controls[1], controls[2]
+    return controls[1]
+end
 
-    HybridPlasmaPIC._mpi_collective_stage(op.comm, context, "pressure and reciprocal density") do
+# Pressure gradient, current and electric field of an admitted stage. Return the largest
+# magnetic value, whether a product lost precision near zero, and a deferred failure.
+# A `divergence` array receives the divergence of B from the transforms of its curl.
+function _mixed_pencil_ohm!(
+    failure,
+    B,
+    n,
+    ui,
+    physics,
+    op::DistributedMixedShockOperators{D,T},
+    work,
+    pressure,
+    floor,
+    divergence = nothing,
+) where {D,T}
+    prepared = _mixed_pencil_defer(failure) do
         pe = parent(work.pe)
         density = parent(n)
-        if isothermal
+        if pressure === nothing
             HybridPlasmaPIC.electron_pressure!(pe, density, physics.closure)
         else
             copyto!(pe, parent(pressure))
@@ -595,11 +719,16 @@ function _mixed_pencil_hall_electric!(
             throw(ArgumentError("distributed mixed Hall density clipping is unsupported"))
         HybridPlasmaPIC._mixed_finite(reciprocal, "distributed mixed Hall reciprocal density")
     end
-    for d = 1:D
-        _mixed_pencil_derivative!(work.gradp[d], work.pe, op, d)
-    end
-    _mixed_pencil_curl!(work.J, B, op)
-    risk = HybridPlasmaPIC._mpi_collective_stage(op.comm, context, "Ohm field assembly") do
+    sizes = _mixed_pencil_reduce(
+        prepared,
+        map(_mixed_pencil_magnitude, (B..., work.pe)),
+        op,
+        _MIXED_PENCIL_STAGE,
+        "pressure and reciprocal density",
+    )
+    gradient = _mixed_pencil_gradient!(nothing, work.gradp, work.pe, op, sizes[4])
+    current = _mixed_pencil_curl!(gradient, work.J, B, op, Base.front(sizes), divergence)
+    risk, assembled = _mixed_pencil_attempt(current, false) do
         E = map(parent, work.E)
         # All three inactive hyperresistive rows read the same exact zero.
         lapJ = fill!(parent(work.zero_lapJ), zero(T))
@@ -617,7 +746,55 @@ function _mixed_pencil_hall_electric!(
         foreach(a -> HybridPlasmaPIC._mixed_finite(a, "distributed mixed Hall electric field"), E)
         inexact
     end
-    # Only a rate differentiates this field.
-    rate_output === nothing || _pencil_require_resolved_ohm(work.E, risk, op.comm, context)
-    return (E = work.E, J = work.J, pe = work.pe, gradp = work.gradp, ninv = work.ninv)
+    return max(sizes[1], sizes[2], sizes[3]), risk, assembled
+end
+
+_mixed_pencil_stage_fields(work) =
+    (E = work.E, J = work.J, pe = work.pe, gradp = work.gradp, ninv = work.ninv)
+
+# Electric field alone, for particle kicks and stored output.
+function _mixed_pencil_hall_electric!(B, n, ui, physics, op, work; pressure)
+    floor = _mixed_pencil_hall_preflight(nothing, B, n, ui, physics, op, work, pressure)
+    _, _, failure = _mixed_pencil_ohm!(nothing, B, n, ui, physics, op, work, pressure, floor)
+    _mixed_pencil_settle(failure, op, _MIXED_PENCIL_STAGE, "Ohm field assembly")
+    return _mixed_pencil_stage_fields(work)
+end
+
+# Faraday rate of an admitted stage with a deferred failure. With a `divergence` array also
+# return the largest constraint rows of B and the size of B, from the same derivatives.
+function _mixed_pencil_hall_rate!(
+    failure,
+    B,
+    n,
+    ui,
+    physics,
+    op::DistributedMixedShockOperators{D,T},
+    work,
+    pressure,
+    floor,
+    divergence = nothing,
+) where {D,T}
+    source, risk, assembled =
+        _mixed_pencil_ohm!(failure, B, n, ui, physics, op, work, pressure, floor, divergence)
+    rows = divergence === nothing ? ntuple(_ -> zero(T), 3) :
+        _mixed_pencil_constraint_maxima(B[1], divergence, work.J[1], op)
+    context = _MIXED_PENCIL_STAGE
+    largest = _mixed_pencil_reduce(
+        assembled,
+        (map(_mixed_pencil_magnitude, work.E)..., T(risk), rows...),
+        op,
+        context,
+        "Ohm field assembly",
+    )
+    electric = ntuple(c -> largest[c], Val(3))
+    # A lost product matters only if the whole field is that small.
+    iszero(largest[4]) ||
+        max(electric...) >= floatmin(T) ||
+        throw(ArgumentError("$context Ohm field underflows as a whole"))
+    rotated = _mixed_pencil_curl!(nothing, work.rate, work.E, op, electric)
+    advanced = _mixed_pencil_defer(rotated) do
+        HybridPlasmaPIC._faraday_negate!(map(parent, work.rate))
+    end
+    state = (rows = ntuple(i -> largest[4+i], Val(3)), source = source)
+    return merge(_mixed_pencil_stage_fields(work), (rate = work.rate,)), state, advanced
 end

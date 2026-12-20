@@ -95,22 +95,37 @@ function HybridPlasmaPIC.mixed_hall_rhs!(
     work::DistributedMixedHallSATWorkspace;
     pressure = nothing,
 ) where {D,T}
-    report = _mixed_pencil_sat_stage!(out, B, n, ui, physics, op, work; pressure)
+    hall = work.hall
+    floor =
+        _mixed_pencil_hall_preflight(out, B, n, ui, physics, op, hall, pressure, work.assembled)
+    report, _ = _mixed_pencil_sat_stage!(B, n, ui, physics, op, work, pressure, floor)
     _mixed_pencil_publish!(out, report.rate, 3)
     return report
 end
 
-function _mixed_pencil_sat_stage!(out, B, n, ui, physics, op, work; pressure)
-    fields = _mixed_pencil_hall_fields!(
-        out,
+# An admitted stage, and the constraint rows of B if a `divergence` array is given.
+function _mixed_pencil_sat_stage!(
+    B,
+    n,
+    ui,
+    physics,
+    op,
+    work,
+    pressure,
+    floor,
+    divergence = nothing,
+)
+    fields, state, failure = _mixed_pencil_hall_rate!(
+        nothing,
         B,
         n,
         ui,
         physics,
         op,
-        work.hall;
+        work.hall,
         pressure,
-        extra = work.assembled,
+        floor,
+        divergence,
     )
     totals = _pencil_exact_sum(
         op.comm,
@@ -120,6 +135,7 @@ function _mixed_pencil_sat_stage!(out, B, n, ui, physics, op, work; pressure)
         ntuple(_ -> zero(Rational{BigInt}), 10),
         (a, b) -> map(+, a, b),
     ) do
+        failure === nothing || throw(failure)
         lower, upper = _mixed_pencil_sat_rows!(
             work.assembled,
             B,
@@ -128,8 +144,8 @@ function _mixed_pencil_sat_stage!(out, B, n, ui, physics, op, work; pressure)
             work.targets,
             work.speeds,
         )
-        raw = _mixed_pencil_owned_budget(B, fields.E, fields.J, fields.rate, op)
-        (raw..., lower..., upper...)
+        owned = _mixed_pencil_owned_budget(B, fields.E, fields.J, fields.rate, op)
+        (owned..., lower..., upper...)
     end
     raw = _mixed_pencil_budget_report(totals[1:4]...)
     ideal = (totals[5], totals[8])
@@ -142,5 +158,6 @@ function _mixed_pencil_sat_stage!(out, B, n, ui, physics, op, work; pressure)
         assembly_work = assembly,
         magnetic_power = raw.magnetic_power + sum(stored) + sum(assembly),
     )
-    return (hall = merge(fields, (; budget = raw)), rate = work.assembled, budget = budget)
+    report = (hall = merge(fields, (; budget = raw)), rate = work.assembled, budget = budget)
+    return report, state
 end

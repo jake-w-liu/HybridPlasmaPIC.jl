@@ -94,12 +94,44 @@ _mho_wave(n, c) = [
             @test recomputed.magnetic_power == result.budget.magnetic_power
         end
 
+        # Fields near the end of the number range are scaled before their transform.
+        huge = map(a -> _mho_owned(op, ldexp.(a, 1018)), B)
+        mixed_curl!(local_curl, huge, op)
+        foreach(a -> parent(a) .= ldexp.(parent(a), -1018), local_curl)
+        @test _mho_close(local_curl, curl, comm)
+
         # A bad value on one rank stops all of them before any output changes.
         before = map(a -> copy(parent(a)), local_curl)
         MPI.Comm_rank(comm) == 1 && (parent(local_B[2])[1] = NaN)
         @test_throws Union{ArgumentError,ErrorException} mixed_curl!(local_curl, local_B, op)
         @test map(parent, local_curl) == before
     end
+end
+
+# Local failures travel inside the next reduction or exact sum. The rank that failed keeps
+# its own error, and every other rank stops at the same point.
+@testset "Distributed mixed Hall deferred failures" begin
+    ext = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICPencilFFTSExt)
+    comm = MPI.COMM_WORLD
+    op = distributed_mixed_shock_operators((9, 8), (1.0, 1.0); comm)
+    rank, last_rank = MPI.Comm_rank(comm), MPI.Comm_size(comm) - 1
+    origin = rank == last_rank
+    failure = origin ? DomainError(rank, "local") : nothing
+    expected = origin ? DomainError : "failed on another rank"
+    largest(failed, value) = ext._mixed_pencil_reduce(failed, (value, -1.0), op, "Stage", "values")
+    total(f) = ext._pencil_exact_sum(f, comm, "Sum", "terms", "total", (0 // 1, 0 // 1), .+)
+
+    @test largest(nothing, Float64(rank)) === (Float64(last_rank), -1.0)
+    @test_throws expected largest(failure, 1.0)
+    @test_throws ArgumentError largest(nothing, origin ? NaN : 1.0)
+    @test total(() -> (rank // 1, 1 // 3)) == (sum(0:last_rank), (last_rank + 1) // 3)
+    @test_throws expected total(() -> origin ? throw(failure) : (1 // 1, 0 // 1))
+    value, failed = ext._mixed_pencil_attempt(() -> 2, nothing, 0)
+    @test value === 2 && failed === nothing
+    value, failed = ext._mixed_pencil_attempt(() -> throw(DomainError(1)), nothing, 0)
+    @test value === 0 && failed isa DomainError
+    # Work after a failure does not run and cannot replace it.
+    @test ext._mixed_pencil_defer(() -> error("second"), failed) === failed
 end
 
 @testset "Distributed mixed Hall products outside the normal range" begin

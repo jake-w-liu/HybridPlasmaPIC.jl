@@ -257,29 +257,17 @@ function _mixed_pencil_advance_preflight(
         )
         (h, control, floor, electron, inplace, work.sat.targets, work.sat.speeds, opening, energy)
     end
-    h, control = configuration[1], configuration[2]
-    from_exact = HybridPlasmaPIC._from_exact
-    return h,
-    (
-        rtol = from_exact(T, control.rtol),
-        atol = from_exact(T, control.atol),
-        work_rtol = from_exact(T, control.work_rtol),
-        work_atol = from_exact(T, control.work_atol),
-    ),
-    (
-        state_rtol = from_exact(T, control.state_rtol),
-        state_atol = from_exact(T, control.state_atol),
-    ),
+    # Step, projection controls, density floor, opening time and bath energy.
+    return configuration[1],
+    configuration[2],
+    configuration[3],
     configuration[8],
     configuration[9]
 end
 
-function _mixed_pencil_rk_affine!(out, initial, h, divisor, rates, weights, op)
-    HybridPlasmaPIC._mpi_collective_stage(
-        op.comm,
-        _MIXED_PENCIL_ADVANCE,
-        "exact RK affine stage",
-    ) do
+# One RK field with a deferred failure.
+function _mixed_pencil_rk_affine!(out, initial, h, divisor, rates, weights)
+    return _mixed_pencil_defer(nothing) do
         affine = HybridPlasmaPIC._RK4Affine(h, divisor)
         dst, base = map(parent, out), map(parent, initial)
         for c = 1:3
@@ -297,7 +285,6 @@ function _mixed_pencil_rk_affine!(out, initial, h, divisor, rates, weights, op)
             end
         end
     end
-    return out
 end
 
 function _mixed_pencil_advance_rate!(
@@ -311,11 +298,15 @@ function _mixed_pencil_advance_rate!(
     op,
     work,
     volume,
-    options,
+    controls,
+    floor,
     source_time,
     bath_energy,
 )
-    result = _mixed_pencil_sat_stage!(out, B, n, ui, physics, op, work.sat; pressure)
+    # The current of this stage already holds the constraint rows of B.
+    divergence = work.projection.divergence
+    result, observed =
+        _mixed_pencil_sat_stage!(B, n, ui, physics, op, work.sat, pressure, floor, divergence)
     thermal = _mixed_pencil_thermal_rate!(
         work.thermal,
         pressure_rate,
@@ -328,8 +319,15 @@ function _mixed_pencil_advance_rate!(
         source_time,
         bath_energy,
     )
+    state = _mixed_pencil_constraint_report(
+        observed.rows,
+        op,
+        controls.state_rtol,
+        controls.state_atol,
+        observed.source,
+    )
     project =
-        HybridPlasmaPIC.project_mixed_rate!(out, result.rate, B, op, work.projection; options...)
+        _mixed_pencil_project_rate!(out, result.rate, B, op, work.projection, controls, state)
     raw, sat = result.hall.budget, result.budget
     projection_power = volume * project.power_change
     return (
@@ -504,7 +502,7 @@ function _mixed_pencil_advance!(
     source_time = nothing,
     bath_energy = nothing,
 )
-    h, field_options, state_options, opening, energy = _mixed_pencil_advance_preflight(
+    h, controls, floor, opening, energy = _mixed_pencil_advance_preflight(
         out,
         B,
         n,
@@ -522,7 +520,6 @@ function _mixed_pencil_advance!(
         opening === nothing && energy === nothing ? nothing : HybridPlasmaPIC._exact_rational(h)
     middle_time, final_time =
         opening === nothing ? (nothing, nothing) : (opening + duration / 2, opening + duration)
-    rate_options = merge(field_options, state_options)
     volume = prod(HybridPlasmaPIC._exact_rational, op.dx)
     k = work.rates
     pe = pressure === nothing ? nothing : pressure.input
@@ -539,20 +536,22 @@ function _mixed_pencil_advance!(
         op,
         work,
         volume,
-        rate_options,
+        controls,
+        floor,
         opening,
         energy,
     )
     function advance_stage(j, previous_power)
         divisor = j == 3 ? 1 : 2
-        _mixed_pencil_rk_affine!(work.predicted, B, h, divisor, (k[j],), (1,), op)
-        _mixed_pencil_pressure_affine!(pstage, pe, h, divisor, (kp[j],), (1,), op)
-        projection = HybridPlasmaPIC.project_mixed_field!(
+        moved = _mixed_pencil_rk_affine!(work.predicted, B, h, divisor, (k[j],), (1,))
+        prepared = _mixed_pencil_pressure_affine!(moved, pstage, pe, h, divisor, (kp[j],), (1,))
+        projection = _mixed_pencil_project_field!(
+            prepared,
             work.stage,
             work.predicted,
             op,
-            work.projection;
-            field_options...,
+            work.projection,
+            controls,
         )
         projection_energy = volume * (projection.energy_after - projection.energy_before)
         stage_time = j == 3 ? final_time : middle_time
@@ -576,7 +575,8 @@ function _mixed_pencil_advance!(
             op,
             work,
             volume,
-            rate_options,
+            controls,
+            floor,
             stage_time,
             stage_bath,
         )
@@ -587,14 +587,14 @@ function _mixed_pencil_advance!(
     fourth = advance_stage(3, third.power)
     stage_energy = second.energy + third.energy + fourth.energy
     powers = (first, second.power, third.power, fourth.power)
-    _mixed_pencil_rk_affine!(work.predicted, B, h, 6, k, (1, 2, 2, 1), op)
-    _mixed_pencil_pressure_affine!(pstage, pe, h, 6, kp, (1, 2, 2, 1), op)
-    endpoint = HybridPlasmaPIC.project_mixed_field!(
+    combined = _mixed_pencil_rk_affine!(work.predicted, B, h, 6, k, (1, 2, 2, 1))
+    endpoint = _mixed_pencil_project_field!(
+        _mixed_pencil_pressure_affine!(combined, pstage, pe, h, 6, kp, (1, 2, 2, 1)),
         work.stage,
         work.predicted,
         op,
-        work.projection;
-        field_options...,
+        work.projection,
+        controls,
     )
     thermal =
         _mixed_pencil_thermal_receipt(work.thermal, pe, pstage, physics, powers, h, op, opening)

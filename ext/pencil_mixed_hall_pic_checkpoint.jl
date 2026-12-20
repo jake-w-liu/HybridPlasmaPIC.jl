@@ -927,15 +927,8 @@ end
 
 function _mixed_pic_checkpoint_validate_B(B, sim, controls)
     op, work = sim.op, sim.work.projection
-    source = MPI.Allreduce(_mixed_pencil_vector_max(B), MPI.MAX, op.comm)
-    state = _mixed_pencil_direct_constraints(
-        B,
-        op,
-        work,
-        controls.state_rtol,
-        controls.state_atol,
-        source,
-    )
+    state =
+        _mixed_pencil_state_constraints(B, op, work, controls.state_rtol, controls.state_atol)
     state.passed || throw(
         HybridPlasmaPIC.MixedHallProjectionError(
             "distributed checkpoint B state constraint gate",

@@ -467,11 +467,7 @@ function _mixed_pencil_thermal_rate!(
         divergence = parent(work.divergence),
     )
     conduction = work.conduction
-    HybridPlasmaPIC._mpi_collective_stage(
-        op.comm,
-        _MIXED_PENCIL_ADVANCE,
-        "electron pressure flux",
-    ) do
+    prepared = _mixed_pencil_defer(nothing) do
         for d = 1:D, I in CartesianIndices(stage.pressure)
             value = HybridPlasmaPIC._open_hall_pressure_flux(
                 stage.pressure[I],
@@ -489,21 +485,20 @@ function _mixed_pencil_thermal_rate!(
         end
         _mixed_pencil_prepare_conduction!(conduction, stage.pressure, stage.density)
     end
-    _mixed_pencil_divergence!(work.divergence, work.flux, op)
+    sizes = _mixed_pencil_reduce(
+        prepared,
+        map(_mixed_pencil_magnitude, Base.tail(work.flux)),
+        op,
+        _MIXED_PENCIL_ADVANCE,
+        "electron pressure flux",
+    )
+    diverged = _mixed_pencil_divergence!(nothing, work.divergence, work.flux, op, max(sizes...))
     heat_received = _mixed_pencil_exchange_heat!(conduction, op)
     edges() = _mixed_pencil_heat_edges!(conduction, stage, map(parent, B), heat_received)
-    sampled = if conduction !== nothing && conduction.samples !== nothing
-        entropy = HybridPlasmaPIC._mpi_collective_stage(
-            edges,
-            op.comm,
-            _MIXED_PENCIL_ADVANCE,
-            "owned aligned heat",
-        )
-        (; entropy, received = _mixed_pencil_exchange_heat_samples!(conduction, op))
-    else
-        nothing
-    end
     z = zero(Rational{BigInt})
+    aligned = conduction !== nothing && conduction.samples !== nothing
+    sampled, heated = aligned ? _mixed_pencil_attempt(edges, diverged, z) : (z, diverged)
+    samples_received = !aligned || _mixed_pencil_exchange_heat_samples!(conduction, op)
     bath, thermostat = work.bath_faces, work.thermostat
     heat_zeros = bath === nothing ? () : (z, z, z, z, z, z, z, z)
     conduction_zeros = conduction === nothing ? () : (z, z, z, z)
@@ -517,8 +512,9 @@ function _mixed_pencil_thermal_rate!(
         zero_receipt,
         (a, b) -> map(+, a, b),
     ) do
-        sampled === nothing || sampled.received || _mixed_pencil_truncated_heat()
-        created = sampled === nothing ? edges() : sampled.entropy
+        heated === nothing || throw(heated)
+        samples_received || _mixed_pencil_truncated_heat()
+        created = aligned ? sampled : edges()
         constants = HybridPlasmaPIC._open_hall_rate_constants(op, physics.closure.γ, work.faces)
         owned = HybridPlasmaPIC._open_hall_pressure_cells!(
             parent(out),
@@ -624,21 +620,18 @@ function _mixed_pencil_heat_edges!(work::_MixedPencilConduction, stage, B, recei
     return HybridPlasmaPIC._exact_rational(entropy)
 end
 
-_mixed_pencil_pressure_affine!(::Nothing, args...) = nothing
+# One strictly positive RK pressure, unless the stage has already failed.
+_mixed_pencil_pressure_affine!(failure, ::Nothing, args...) = failure
 function _mixed_pencil_pressure_affine!(
+    failure,
     out::PencilArrays.PencilArray{T},
     input,
     h::T,
     divisor,
     rates,
     weights,
-    op,
 ) where {T}
-    HybridPlasmaPIC._mpi_collective_stage(
-        op.comm,
-        _MIXED_PENCIL_ADVANCE,
-        "strictly positive RK electron pressure",
-    ) do
+    return _mixed_pencil_defer(failure) do
         affine = HybridPlasmaPIC._RK4Affine(h, divisor)
         dst, base = parent(out), parent(input)
         terms = map(parent, rates)
@@ -654,7 +647,6 @@ function _mixed_pencil_pressure_affine!(
             dst[i] = value
         end
     end
-    return out
 end
 
 _mixed_pencil_thermal_receipt(::Nothing, args...) = nothing

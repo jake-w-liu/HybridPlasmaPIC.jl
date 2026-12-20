@@ -1,50 +1,49 @@
 const SpectralOperators = HybridPlasmaPIC.SpectralOperators
 
 # Exact scalar or small fixed-tuple contributions. Physical fields stay owned.
-# Serialization and receive/decode/add failures agree before communication.
+# A failure to prepare one stops every rank before its data travel.
 function _pencil_exact_scalar_sum(f, comm, context, preparation, accumulation)
     return _pencil_exact_sum(f, comm, context, preparation, accumulation, zero(Rational{BigInt}), +)
 end
 
 function _pencil_exact_sum(f, comm, context, preparation, accumulation, total::S, add) where {S}
-    encoded = HybridPlasmaPIC._mpi_collective_stage(comm, context, preparation) do
+    encoded = try
         value::S = f()
         bytes = HybridPlasmaPIC._serialize_mpi_payload(value)
         HybridPlasmaPIC._check_mpi_count(length(bytes), "distributed exact sum")
         bytes
+    catch err
+        (err isa InterruptException || err isa OutOfMemoryError || err isa StackOverflowError) &&
+            rethrow()
+        # A negative length tells the other ranks, so the sum needs no separate vote.
+        MPI.Allgather(Cint(-1), comm)
+        rethrow()
     end
     counts = MPI.Allgather(Cint(length(encoded)), comm)
+    any(<(0), counts) && throw(ErrorException("$context $preparation failed on another rank"))
     # Scalar receipts usually fit in a small shared gather. A stream retains
     # one remote payload at a time when the aggregate would be much larger.
+    # Every rank decodes and adds the same bytes, so an error there is the same everywhere.
     aggregate = sum(Int64, counts)
     if aggregate <= (1 << 20)
-        offsets, received =
-            HybridPlasmaPIC._mpi_collective_stage(comm, context, "scalar receive allocation") do
-                offsets, count = HybridPlasmaPIC._mpi_byte_displacements(counts)
-                offsets, Vector{UInt8}(undef, count)
-            end
+        offsets, count = HybridPlasmaPIC._mpi_byte_displacements(counts)
+        received = Vector{UInt8}(undef, count)
         MPI.Allgatherv!(encoded, MPI.VBuffer(received, counts, offsets), comm)
-        return HybridPlasmaPIC._mpi_collective_stage(comm, context, accumulation) do
-            result = total
-            for (count, offset) in zip(counts, offsets)
-                payload = view(received, (Int(offset)+1):(Int(offset)+Int(count)))
-                result = add(result, HybridPlasmaPIC._deserialize_mpi_payload(S, payload))
-            end
-            return result
+        for (count, offset) in zip(counts, offsets)
+            payload = view(received, (Int(offset)+1):(Int(offset)+Int(count)))
+            total = add(total, HybridPlasmaPIC._deserialize_mpi_payload(S, payload))
         end
+        return total
     end
 
     own_rank = MPI.Comm_rank(comm)
     for (i, count) in enumerate(counts)
         rank = i - 1
-        payload =
-            HybridPlasmaPIC._mpi_collective_stage(comm, context, "scalar receive allocation") do
-                own_rank == rank ? encoded : Vector{UInt8}(undef, count)
-            end
-        MPI.Bcast!(payload, rank, comm)
-        total = HybridPlasmaPIC._mpi_collective_stage(comm, context, accumulation) do
-            add(total, HybridPlasmaPIC._deserialize_mpi_payload(S, payload))
+        payload = HybridPlasmaPIC._mpi_collective_stage(comm, context, accumulation) do
+            own_rank == rank ? encoded : Vector{UInt8}(undef, count)
         end
+        MPI.Bcast!(payload, rank, comm)
+        total = add(total, HybridPlasmaPIC._deserialize_mpi_payload(S, payload))
     end
     return total
 end
