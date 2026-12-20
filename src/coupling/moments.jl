@@ -558,10 +558,9 @@ function _foreach_certified_deposit(
             o = Tuple(c)
             weights = ntuple(d -> Float64(stencil[d][2][o[d]]), Val(D))
             any(iszero, weights) && continue
-            product = (weights[1], 0.0)
-            for d = 2:D
-                product = _dd_mul(product, weights[d])
-            end
+            # One binding: the closure below would box a reassigned one, and every
+            # access would then dispatch and allocate.
+            product = foldl(_dd_mul, Base.tail(weights); init = (weights[1], 0.0))
             abs(product[1]) >= 0x1p-200 || return false
             terms = map(a -> _dd_mul(a, product), amplitudes)
             row = _MomentRow{K}(map(first, terms), map(last, terms), map(abs ∘ first, terms), 1.0)
