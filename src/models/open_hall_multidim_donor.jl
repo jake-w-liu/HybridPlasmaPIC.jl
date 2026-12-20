@@ -368,13 +368,17 @@ function _open_hall_multidim_ssp!(
         B = k == 1 ? input : w.stage
         pressure = k == 1 ? pressure_in : thermal.stage
         gradient = _open_hall_donor_gradient(graph, pressure)
-        # The first rate has its own slot, because the next step from this state reuses it.
+        # The next step from this state reuses the first rate, and its pressure leg reads the
+        # current and gradient of that stage. The free slots keep all three.
         rate = w.rates[min(k, 2)]
+        live, kept = (w.hall.J..., w.hall.gradp...), (w.rates[3]..., w.rates[4]...)
         power = if k == 1 && opening !== nothing
+            foreach(copyto!, live, kept)
             opening
         else
             _open_hall_rate!(st, rate, B, n, ui, pressure, nothing, nothing, nothing, gradient)
         end
+        k == 1 && foreach(copyto!, kept, live)
         stage_diffusion = _open_hall_multidim_stage_diffusion(diffusion, pressure, B)
         euler = _open_hall_multidim_pressure_leg(
             st,
