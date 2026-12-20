@@ -486,8 +486,10 @@ function _open_hall_replay_inertia(st, witness, closing, h, report)
         w.worst_equation,
         w.worst_work = metrics
     end
-    same_field = all(fieldnames(typeof(ledger))) do name
-        getfield(ledger, name) == getfield(report.field, name)
+    # A separate binding, so the closure does not box the ledger the loop reassigns.
+    total = ledger
+    same_field = all(fieldnames(typeof(total))) do name
+        getfield(total, name) == getfield(report.field, name)
     end
     isequal(w.base, closing.B) &&
         (error, tolerance) == (report.error, report.tolerance) &&

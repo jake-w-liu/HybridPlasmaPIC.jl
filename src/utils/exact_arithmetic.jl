@@ -224,10 +224,11 @@ function _round_inverse_root_sum(
 end
 
 function _from_exact(::Type{T}, value::Rational{BigInt}, power::Int128) where {T<:AbstractFloat}
-    n, d = numerator(value), denominator(value)
-    iszero(n) && return zero(T)
-    negative = n < 0
-    n = abs(n)
+    signed_n, d = numerator(value), denominator(value)
+    iszero(signed_n) && return zero(T)
+    negative = signed_n < 0
+    # Bound once: the comparison closure below would box a reassigned name.
+    n = abs(signed_n)
     binade = Int128(ndigits(n; base = 2) - ndigits(d; base = 2)) + power
     _compare_scaled(n, power, d, binade) < 0 && (binade -= 1)
     compare = (q, e) -> _compare_scaled(n, power, d * q, e)

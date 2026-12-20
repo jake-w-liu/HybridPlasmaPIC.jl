@@ -464,7 +464,10 @@ function _mixed_pencil_reservoir_births(
                 end
             end
         end
-        foreach(array -> resize!(array, n), stored)
+        # A loop, not a closure: capturing the counter `n` would box it for every birth.
+        for array in stored
+            resize!(array, n)
+        end
         push!(particles, batch)
     end
     start == plan.total ||
