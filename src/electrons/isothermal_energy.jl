@@ -74,7 +74,7 @@ end
 
 # Rational enclosure of sum(coefficient * log(base)), at most
 # sum(abs(coefficient)) / 2^(bits + 8) wide. `logs`, if given, keeps the bounds of each
-# base at this `bits` for later calls.
+# base that fits 64 bits at this `bits` for later calls.
 function _isothermal_log_bounds(
     terms::AbstractDict{<:Integer,Rational{BigInt}},
     bits::Int,
@@ -84,7 +84,7 @@ function _isothermal_log_bounds(
     common = mapreduce(denominator, lcm, values(terms); init = BigInt(1))
     lower = upper = BigInt(0)
     for (base, coefficient) in terms
-        lo, hi = if logs === nothing
+        lo, hi = if logs === nothing || base > typemax(UInt64)
             _scaled_log_bounds(base, scale)
         else
             get!(() -> _scaled_log_bounds(base, scale), logs, UInt64(base))

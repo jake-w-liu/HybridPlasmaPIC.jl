@@ -25,6 +25,11 @@ const O = Oracle
     @test lower <= scale * three[1] - Q(5, 3) * two[2]
     @test scale * three[2] - Q(5, 3) * two[1] <= upper
     @test upper - lower == sum(abs, values(terms)) // (unit << 8)
+    # Kept bounds of the bases that fit 64 bits give the same enclosure again.
+    logs = Dict{UInt64,NTuple{2,BigInt}}()
+    @test H._isothermal_log_bounds(terms, 80, logs) == (lower, upper)
+    @test sort!(collect(keys(logs))) == [2, 3]
+    @test H._isothermal_log_bounds(terms, 80, logs) == (lower, upper)
     @test_throws ArgumentError H._scaled_log_bounds(2, 0)
     @test_throws ArgumentError H._scaled_log_bounds(0, 80)
 end
