@@ -92,7 +92,8 @@ end
     limits = (
         (max_births = 19,) => ArgumentError,
         (max_particles = 83,) => ArgumentError,
-        (max_draws = Int(report.reservoir_draws) - 1,) => HybridPlasmaPIC.ReservoirDrawBudgetError,
+        (max_draws = Int(report.reservoir_draws) - 1,) =>
+            HybridPlasmaPIC.ReservoirDrawBudgetError,
     )
     for (limit, failure) in limits
         limited = build(comm; limit...)

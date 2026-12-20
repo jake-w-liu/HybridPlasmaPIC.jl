@@ -478,8 +478,7 @@ function HybridPlasmaPIC.project_mixed_rate!(
         w,
         (rtol, atol, work_rtol, work_atol, state_rtol, state_atol),
     )
-    state =
-        _mixed_pencil_state_constraints(B, op, w, controls.state_rtol, controls.state_atol)
+    state = _mixed_pencil_state_constraints(B, op, w, controls.state_rtol, controls.state_atol)
     return _mixed_pencil_project_rate!(out, rate, B, op, w, controls, state)
 end
 

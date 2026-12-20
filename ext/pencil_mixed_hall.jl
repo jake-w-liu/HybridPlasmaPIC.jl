@@ -243,9 +243,8 @@ function _mixed_pencil_pack!(dst, u, v, scale)
     end
     for i in eachindex(dst, a, b)
         x, y = a[i] / scale, b[i] / scale
-        iszero(x) == iszero(a[i]) && iszero(y) == iszero(b[i]) || throw(
-            ArgumentError("spectral input dynamic range is too wide for lossless rescaling"),
-        )
+        iszero(x) == iszero(a[i]) && iszero(y) == iszero(b[i]) ||
+            throw(ArgumentError("spectral input dynamic range is too wide for lossless rescaling"))
         dst[i] = Complex(x, y)
     end
     return dst
@@ -305,11 +304,7 @@ end
 # SBP derivative along x. Every rank owns complete x lines.
 function _mixed_pencil_normal!(out, f, op)
     nx = op.n[1]
-    HybridPlasmaPIC.sbp_deriv_x!(
-        reshape(parent(out), nx, :),
-        reshape(parent(f), nx, :),
-        op.sbp,
-    )
+    HybridPlasmaPIC.sbp_deriv_x!(reshape(parent(out), nx, :), reshape(parent(f), nx, :), op.sbp)
     return parent(out)
 end
 
@@ -776,7 +771,8 @@ function _mixed_pencil_hall_rate!(
 ) where {D,T}
     source, risk, assembled =
         _mixed_pencil_ohm!(failure, B, n, ui, physics, op, work, pressure, floor, divergence)
-    rows = divergence === nothing ? ntuple(_ -> zero(T), 3) :
+    rows =
+        divergence === nothing ? ntuple(_ -> zero(T), 3) :
         _mixed_pencil_constraint_maxima(B[1], divergence, work.J[1], op)
     context = _MIXED_PENCIL_STAGE
     largest = _mixed_pencil_reduce(

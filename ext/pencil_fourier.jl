@@ -13,8 +13,7 @@ function _pencil_exact_sum(f, comm, context, preparation, accumulation, total::S
         HybridPlasmaPIC._check_mpi_count(length(bytes), "distributed exact sum")
         bytes
     catch err
-        (err isa InterruptException || err isa OutOfMemoryError || err isa StackOverflowError) &&
-            rethrow()
+        (err isa InterruptException || err isa OutOfMemoryError || err isa StackOverflowError) && rethrow()
         # A negative length tells the other ranks, so the sum needs no separate vote.
         MPI.Allgather(Cint(-1), comm)
         rethrow()

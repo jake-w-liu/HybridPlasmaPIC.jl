@@ -258,11 +258,7 @@ function _mixed_pencil_advance_preflight(
         (h, control, floor, electron, inplace, work.sat.targets, work.sat.speeds, opening, energy)
     end
     # Step, projection controls, density floor, opening time and bath energy.
-    return configuration[1],
-    configuration[2],
-    configuration[3],
-    configuration[8],
-    configuration[9]
+    return configuration[1], configuration[2], configuration[3], configuration[8], configuration[9]
 end
 
 # One RK field with a deferred failure.
@@ -326,8 +322,7 @@ function _mixed_pencil_advance_rate!(
         controls.state_atol,
         observed.source,
     )
-    project =
-        _mixed_pencil_project_rate!(out, result.rate, B, op, work.projection, controls, state)
+    project = _mixed_pencil_project_rate!(out, result.rate, B, op, work.projection, controls, state)
     raw, sat = result.hall.budget, result.budget
     projection_power = volume * project.power_change
     return (

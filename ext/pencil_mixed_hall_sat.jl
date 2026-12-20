@@ -96,8 +96,7 @@ function HybridPlasmaPIC.mixed_hall_rhs!(
     pressure = nothing,
 ) where {D,T}
     hall = work.hall
-    floor =
-        _mixed_pencil_hall_preflight(out, B, n, ui, physics, op, hall, pressure, work.assembled)
+    floor = _mixed_pencil_hall_preflight(out, B, n, ui, physics, op, hall, pressure, work.assembled)
     report, _ = _mixed_pencil_sat_stage!(B, n, ui, physics, op, work, pressure, floor)
     _mixed_pencil_publish!(out, report.rate, 3)
     return report
