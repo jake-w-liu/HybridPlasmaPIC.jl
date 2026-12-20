@@ -151,10 +151,8 @@ function _tah_orthogonal_position_rate(mesh::ToroidalAnnulusGrid{T}, point, velo
     ps, pc, ts, tc = map(_bounded, (poloidal_sine, poloidal_cosine, toroidal_sine, toroidal_cosine))
     vx, vy, vz = map(_bounded, velocity)
     product(a, b, c) = _bounded_mul(_bounded_mul(a, b), c)
-    radial = _bounded_add(
-        _bounded_add(product(pc, tc, vx), product(pc, ts, vy)),
-        _bounded_mul(ps, vz),
-    )
+    radial =
+        _bounded_add(_bounded_add(product(pc, tc, vx), product(pc, ts, vy)), _bounded_mul(ps, vz))
     poloidal = _bounded_add(
         _bounded_add(_bounded_neg(product(ps, tc, vx)), _bounded_neg(product(ps, ts, vy))),
         _bounded_mul(pc, vz),
