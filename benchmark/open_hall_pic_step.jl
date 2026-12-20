@@ -7,7 +7,8 @@
 #   julia --threads=1 --project=. benchmark/open_hall_pic_step.jl BASELINE
 #
 # Times are observations without a gate. Both revisions must reach the same bits.
-# A further process prints a sampled profile of the current revision's Float64 steps.
+# Further processes print sampled profiles of the current revision's Float64 steps and time
+# one field advance with each model of the electron pressure.
 using Profile, Serialization
 
 const CURRENT = realpath(joinpath(@__DIR__, ".."))
@@ -17,7 +18,7 @@ const ROUNDS = 3
 const STEPS = 3
 # A profile of this many seconds shows every source line above one percent.
 const PROFILE_SECONDS, PROFILE_INTERVAL = 5.0, 1e-3
-const CHILD = !isempty(ARGS) && ARGS[1] in ("--child", "--profile")
+const CHILD = !isempty(ARGS) && ARGS[1] in ("--child", "--profile", "--pressure")
 
 # The parent stays free of the package. Only children load it.
 if CHILD
@@ -26,7 +27,12 @@ if CHILD
 end
 
 # A loaded and initialized model.
-function load(n::NTuple{D,Int}, ::Type{T}) where {D,T}
+function load(
+    n::NTuple{D,Int},
+    ::Type{T},
+    electrons = IsothermalElectrons(T(0.1));
+    options...,
+) where {D,T}
     # Unit cells with unit density, loaded as a lattice with thermal velocities.
     op = MixedShockOperators(n, ntuple(d -> T(d == 1 ? n[d] - 1 : n[d]), D))
     cells = ntuple(d -> d == 1 ? n[d] - 1 : n[d], D)
@@ -46,7 +52,7 @@ function load(n::NTuple{D,Int}, ::Type{T}) where {D,T}
     magnetic = ntuple(c -> fill(c == 2 ? one(T) : zero(T), n), 3)
     st = OpenHallHybrid(
         op,
-        HybridModel(IsothermalElectrons(T(0.1))),
+        HybridModel(electrons),
         species,
         [(source, source)];
         rng = Xoshiro(2),
@@ -55,22 +61,21 @@ function load(n::NTuple{D,Int}, ::Type{T}) where {D,T}
         max_particles = 100_000,
         max_draws = 1_000_000,
         B = magnetic,
+        options...,
     )
     init!(st, species)
     return st, species
 end
 
 # Source lines by inclusive sample count, with their own samples in the second column.
-function profile_steps(n, T)
-    st, species = load(n, T)
-    advance() = step!(st, species, T(1) / 64)
-    advance()
+function show_profile(name, advance)
     Profile.init(; n = 10^7, delay = PROFILE_INTERVAL)
+    Profile.clear()
     start = time()
     Profile.@profile while time() - start < PROFILE_SECONDS
         advance()
     end
-    println("profile of open Hall steps on ", n)
+    println("profile of ", name)
     Profile.print(
         IOContext(stdout, :displaysize => (1000, 200));
         C = true,
@@ -78,6 +83,72 @@ function profile_steps(n, T)
         sortedby = :count,
         mincount = round(Int, PROFILE_SECONDS / PROFILE_INTERVAL / 100),
     )
+    return nothing
+end
+
+function profile_steps(n, T)
+    st, species = load(n, T)
+    advance() = step!(st, species, T(1) / 64)
+    advance()
+    show_profile("open Hall steps on $n", advance)
+    return nothing
+end
+
+# One controlled advance of field and electron pressure at fixed ion moments.
+function measure_pressure(T)
+    aligned = (
+        parallel = T(0.01),
+        perpendicular = T(0.001),
+        reference_temperature = T(0.5),
+        magnetic_scale = T(0.1),
+    )
+    bath = (coefficient = T(0.1), temperature = T(0.6))
+    planar = (electron_pressure_transport = :planar_donor,)
+    donor = (electron_pressure_transport = :multidimensional_donor,)
+    heat = (electron_conductivity = T(0.01),)
+    for (name, n, options) in (
+        (:centered, (33, 16), (;)),
+        (:conduction, (33, 16), heat),
+        (:aligned, (33, 16), (electron_conductivity = aligned,)),
+        (
+            :thermostat,
+            (33, 16),
+            (electron_temperature_relaxation = (rate = T(1), temperature = T(0.5)),),
+        ),
+        (:bath, (33, 16), (electron_thermal_bath = (bath, bath),)),
+        (:planar_donor, (129, 1), planar),
+        (:planar_donor_heat, (129, 1), merge(planar, heat)),
+        (:multidimensional_donor, (33, 16), donor),
+        (:multidimensional_donor_heat, (33, 16), merge(donor, heat)),
+    )
+        # Unequal temperatures, so that heat flows through every face.
+        pressure = [T(0.5) + T(0.1) * cospi(T(sum(Tuple(I))) / 8) for I in CartesianIndices(n)]
+        st, _ = load(
+            n,
+            T,
+            EvolvingElectrons(T(5) / 3);
+            pe = pressure,
+            electron_inflow_pressure = (T(0.5), T(0.5)),
+            options...,
+        )
+        advance() = HybridPlasmaPIC._open_hall_field_flow!(st, T(1) / 64)
+        level = advance().level
+        stages = st.work.rhs_evaluations
+        samples = [@timed(advance()) for _ = 1:STEPS]
+        seconds = minimum(sample -> sample.time, samples)
+        println((;
+            pressure = name,
+            nodes = n,
+            level,
+            stages,
+            ms = 1e3 * seconds,
+            mb = minimum(sample -> sample.bytes, samples) / 1e6,
+            us_per_node_stage = 1e6 * seconds / (prod(n) * stages),
+        ))
+        flush(stdout)
+        name in (:planar_donor_heat, :multidimensional_donor_heat) &&
+            show_profile("$name on $n", advance)
+    end
     return nothing
 end
 
@@ -146,18 +217,24 @@ function compare(case, baseline)
 end
 
 if CHILD
-    profiled = ARGS[1] == "--profile"
-    length(ARGS) == (profiled ? 2 : 4) ||
-        error("Usage: open_hall_pic_step.jl --child NODES TYPE STATE or --profile NODES")
-    nodes = Tuple(parse.(Int, split(ARGS[2], ',')))
-    profiled ? profile_steps(nodes, Float64) :
-    child(nodes, Dict("Float64" => Float64, "Float32" => Float32)[ARGS[3]], ARGS[4])
+    mode = ARGS[1]
+    length(ARGS) == (mode == "--pressure" ? 1 : mode == "--profile" ? 2 : 4) || error(
+        "Usage: open_hall_pic_step.jl --child NODES TYPE STATE, --profile NODES or --pressure",
+    )
+    if mode == "--pressure"
+        measure_pressure(Float64)
+    else
+        nodes = Tuple(parse.(Int, split(ARGS[2], ',')))
+        mode == "--profile" ? profile_steps(nodes, Float64) :
+        child(nodes, Dict("Float64" => Float64, "Float32" => Float32)[ARGS[3]], ARGS[4])
+    end
 else
     length(ARGS) == 1 || error("Usage: open_hall_pic_step.jl BASELINE")
     println("Times are microseconds per particle")
     foreach(case -> compare(case, realpath(ARGS[1])), CASES)
+    command = `$(Base.julia_cmd()) --startup-file=no --threads=1 --project=$CURRENT`
     for n in unique(map(first, CASES))
-        command = `$(Base.julia_cmd()) --startup-file=no --threads=1 --project=$CURRENT`
         run(`$command $(@__FILE__) --profile $(join(n, ','))`)
     end
+    run(`$command $(@__FILE__) --pressure`)
 end
