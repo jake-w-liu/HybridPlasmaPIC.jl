@@ -796,7 +796,13 @@ records which capabilities have test and CI evidence, and the
   send each remote node once.
 
 - An open Hall step computes each isothermal logarithm bound once for its four energy
-  intervals.
+  intervals, and forms each state's energy terms once for both energies and their change.
+
+- The certified moment deposit keeps its weight product in one binding, so the closure that
+  reads it no longer boxes it. On a 33×16 Float64 grid open Hall moments take 0.50 µs per
+  ion instead of 1.33, against 1.12 for the exact baseline, and a whole step takes 3.0 µs
+  per ion instead of 4.4. The sheared exact step is 29 times faster than its baseline and
+  the annulus step 5.15 times.
 
 - The toroidal annulus rounds its moments from certified double-double sums, builds its
   ring geometry and node frames once per field preparation, and sums particle power
