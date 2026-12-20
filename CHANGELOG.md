@@ -729,6 +729,18 @@ records which capabilities have test and CI evidence, and the
 
 ### Fixed
 
+- Hosted MPI jobs with more ranks than cores set MPICH's progress throttle, so waiting
+  ranks yield their core. An 8-rank `Allreduce` on a 4-core runner took 7.6 ms and now
+  takes 9 µs, and the 8-rank mixed Hall controller tests finish in 14 minutes instead of
+  exceeding their limit.
+
+- Cold cells of the multidimensional open Hall donor pressure whose exact result is zero
+  no longer count their neighbours' pressures in the error bound. They settle without
+  exact arithmetic again, which a cell-count assertion had caught.
+
+- Validation case 36 starts its oblique kinetic wave without free light waves and passes
+  all 592 checks with its original gates.
+
 - Checkpoints of resident CUDA implicit electrostatics can be saved and restored. Their
   storage check raised a `MethodError`.
 
@@ -775,6 +787,23 @@ records which capabilities have test and CI evidence, and the
   arithmetic, avoiding MPFR’s shared transcendental cache on this path. [Defect tracker](docs/DEEP_DEBUG_TRACKER.md)
 
 ### Changed
+
+- Exact tie decisions and sums without rationals, with the same results: RK4 stages that
+  round to a tie use an error-free expansion, exact product sums take normal products as
+  two 32-bit digits, and the native rounding check reads the x86 control register once.
+
+- Pencil models gather fields and deposit moments through one dense block per rank and
+  send each remote node once.
+
+- An open Hall step computes each isothermal logarithm bound once for its four energy
+  intervals.
+
+- The toroidal annulus rounds its moments from certified double-double sums, builds its
+  ring geometry and node frames once per field preparation, and sums particle power
+  exactly per species.
+
+- The extended mixed Hall pencil tests run as three groups: fields, controller and
+  boundaries.
 
 - The open Hall step-doubling controllers, serial and distributed, evaluate the first
   rate of a segment once and reuse the first half step of a rejected level. Accepted

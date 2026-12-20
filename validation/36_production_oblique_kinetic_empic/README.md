@@ -158,7 +158,10 @@ noise to the transverse current. The present load cancels the first and reduces
 the second. In the model, over ten seeds, both modes and both signs, the electric
 polarization error is 0.28 to 0.37 and every fit, polarization and seed-span check
 stays below 80% of its limit. The model omits the timestep and nonlinear effects.
-The matrix and the gates are unchanged, and the hosted run of this load is pending.
+The matrix and the gates are unchanged. With this load the [hosted run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50670168392/job/156352182076)
+at `1e30f5e7` passed all 592 checks. Frequency was within 3.9% of the reference
+(limit 8%) and damping within 33% (limit 50%). The electric and magnetic
+polarization errors were at most 0.40 and 0.35 (limit 0.60).
 
 ## Evidence
 
