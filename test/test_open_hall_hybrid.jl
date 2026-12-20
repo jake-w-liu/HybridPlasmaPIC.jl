@@ -125,7 +125,7 @@ end
     # Other densities take fresh terms whatever the cache holds.
     cache.density[1] = -cache.density[1]
     cache.terms = Dict{UInt64,H._OpenHallQ}()
-    @test last(H._open_hall_opening_energy(st, st.fields, species, cache)) ==
+    @test H._open_hall_opening_energy(st, st.fields, species, cache)[2] ==
           H._open_hall_energy_interval(st, st.fields, species)
 end
 

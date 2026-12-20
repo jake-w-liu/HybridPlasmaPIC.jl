@@ -225,7 +225,7 @@ function open_hall_diagnostics(
             _open_hall_pressure_policy(st) === nothing &&
             throw(ArgumentError("donor_entropy requires planar or multidimensional donor pressure"))
         totals = _open_hall_particle_totals(species)
-        energy = last(_open_hall_opening_energy(st, st.fields, species, st.work.electron_energy))
+        energy = _open_hall_opening_energy(st, st.fields, species, st.work.electron_energy)[2]
         grid_charge = _open_hall_grid_charge(st, st.fields)
         physical_volume = prod(_exact_rational, st.op.L)
         physical_face = prod(_exact_rational, Base.tail(st.op.L))

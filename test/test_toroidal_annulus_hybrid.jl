@@ -449,6 +449,7 @@ end
 @testset "The first RK stage is the readiness evaluation" begin
     T = Float64
     _, st, species = fixture(T)
+    init!(st, species)
     h = T(1 / 1024)
     step!(st, species, h)
     w = st.work
