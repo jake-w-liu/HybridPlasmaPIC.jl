@@ -125,14 +125,13 @@ function _pencil_checkpoint_publish(
     else
         ()
     end
-    owned_generation =
-        HybridPlasmaPIC._mpi_collective_stage(comm, context, "generation setup") do
-            rank == 0 || return ""
-            previous === nothing ||
-                old_digests == previous.rank_sha256 ||
-                throw(ArgumentError("superseded $label checkpoint rank checksum mismatch"))
-            basename(mktempdir(directory; prefix, cleanup = false))
-        end
+    owned_generation = HybridPlasmaPIC._mpi_collective_stage(comm, context, "generation setup") do
+        rank == 0 || return ""
+        previous === nothing ||
+            old_digests == previous.rank_sha256 ||
+            throw(ArgumentError("superseded $label checkpoint rank checksum mismatch"))
+        basename(mktempdir(directory; prefix, cleanup = false))
+    end
     published = Ref(false)
     try
         generation =
@@ -144,8 +143,7 @@ function _pencil_checkpoint_publish(
                 throw(ArgumentError("new $label rank file already exists"))
             HybridPlasmaPIC._atomic_serialize(path, rank_record(generation))
         end
-        digests =
-            _pencil_checkpoint_rank_digests(directory, generation, policy, comm, "rank files")
+        digests = _pencil_checkpoint_rank_digests(directory, generation, policy, comm, "rank files")
         HybridPlasmaPIC._mpi_collective_stage(comm, context, "manifest publication") do
             rank == 0 || return nothing
             files = ntuple(HybridPlasmaPIC._mpi_checkpoint_rank_filename, nranks)
