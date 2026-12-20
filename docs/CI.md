@@ -125,9 +125,14 @@ matrix. Four- and eight-rank acceptance remains in the full workflow.
 `pencil-models` runs the physical-pencil model lifecycles, including live
 transfers between process grids, at two, four and eight ranks.
 `pencil-models-extended` runs the extended file at the same rank counts, with
-its collisional, mixed Hall and other files in separate jobs.
-`pencil-models-mixed-hall` runs only the mixed Hall files. A rank that exceeds
+its collisional and other files and three mixed Hall groups (fields, controller,
+boundaries with injection) in separate jobs.
+`pencil-models-mixed-hall` runs only the three mixed Hall groups. A rank that exceeds
 `MPI_RANK_TIMEOUT` seconds prints its stack and fails the job.
+Both workflows set `MPIR_CVAR_CH4_PROGRESS_THROTTLE=1` with a count of 0, so that a
+waiting MPICH rank yields its core after every failed poll. On a 4-core runner one
+Allreduce on 8 ranks took 7.6 ms without it and 9.2 µs with it; 4 ranks stayed at 0.4 µs.
+`mpi-oversubscription` repeats that [measurement](../benchmark/mpi_oversubscription.jl).
 The [two-rank migration comparison](../benchmark/migration_allocations.jl)
 checks the complete records and allocation costs against `89657ff2`.
 Its measurements are in `mpi-migration-allocations.log`.

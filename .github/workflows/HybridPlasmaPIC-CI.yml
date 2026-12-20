@@ -8,6 +8,14 @@ on:
   pull_request:
   workflow_dispatch:
 
+# MPICH waits spin without yielding the core unless progress is throttled. With more ranks
+# than cores a waiting rank then holds its core until the scheduler tick: one Allreduce on
+# 8 ranks and 4 cores took 7.6 ms without the throttle and 9.2 us with it, and 4 ranks
+# kept 0.4 us (benchmark/mpi_oversubscription.jl).
+env:
+  MPIR_CVAR_CH4_PROGRESS_THROTTLE: '1'
+  MPIR_CVAR_CH4_PROGRESS_THROTTLE_NO_PROGRESS_COUNT: '0'
+
 concurrency:
   # Keep the running suite and only the newest pending revision per branch or PR.
   # Explicit dispatches are independent, including historical rechecks.

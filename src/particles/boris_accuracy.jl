@@ -34,7 +34,33 @@ _boris_exact_factor(f::_BorisSpeciesFactors) = _exact_rational(f.q) / _exact_rat
     return _boris_exact_factor(factor) == _exact_rational(qm)
 end
 
-@inline _boris_accuracy_mode() = rounding(Float64) === RoundNearest && !get_zero_subnormals()
+# Whether binary arithmetic rounds to nearest and keeps subnormal operands and results, as
+# every native certificate assumes. Kernels ask once per element, so x86-64 reads the SSE
+# control register itself: its rounding bits (13 and 14), flush-to-zero (15) and
+# denormals-are-zero (6) must all be clear. Other systems ask the C library.
+@static if Sys.ARCH === :x86_64
+    @inline function _boris_accuracy_mode()
+        control = Base.llvmcall(
+            (
+                """
+                declare void @llvm.x86.sse.stmxcsr(ptr)
+                define i32 @entry() {
+                    %slot = alloca i32, align 4
+                    call void @llvm.x86.sse.stmxcsr(ptr %slot)
+                    %value = load i32, ptr %slot, align 4
+                    ret i32 %value
+                }
+                """,
+                "entry",
+            ),
+            UInt32,
+            Tuple{},
+        )
+        return iszero(control & 0xe040)
+    end
+else
+    @inline _boris_accuracy_mode() = rounding(Float64) === RoundNearest && !get_zero_subnormals()
+end
 
 # Euler and relativistic range certificates distinguish original zero charge
 # from a quotient rounded to zero. Normal quotients keep the native path.

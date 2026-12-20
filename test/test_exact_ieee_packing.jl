@@ -92,6 +92,15 @@ function fixed_bytes(::Type{T}) where {T}
     return @allocated(fixed_dyadic(T, n, e)), @allocated(fixed_ratio(T, n, d, e))
 end
 
+@testset "Native certificates require nearest rounding with subnormals" begin
+    for hardware in (RoundNearest, RoundDown, RoundUp, RoundToZero), flush in (false, true)
+        raw = Base.Rounding.to_fenv(hardware)
+        native, seen, flushed = observed(H._boris_accuracy_mode, raw, flush)
+        @test native == (hardware === RoundNearest && !flush)
+        @test native == (Base.Rounding.from_fenv(seen) === RoundNearest && !flushed)
+    end
+end
+
 # Stored-BigFloat _exact_rational under caller contexts is covered in
 # test_exact_square_root.jl.
 @testset "Canonical IEEE exact conversion boundaries" begin

@@ -92,6 +92,14 @@ on:
         type: string
         default: ''
 
+# MPICH waits spin without yielding the core unless progress is throttled. With more ranks
+# than cores a waiting rank then holds its core until the scheduler tick: one Allreduce on
+# 8 ranks and 4 cores took 7.6 ms without the throttle and 9.2 us with it, and 4 ranks
+# kept 0.4 us (benchmark/mpi_oversubscription.jl).
+env:
+  MPIR_CVAR_CH4_PROGRESS_THROTTLE: '1'
+  MPIR_CVAR_CH4_PROGRESS_THROTTLE_NO_PROGRESS_COUNT: '0'
+
 permissions:
   contents: read
 
@@ -197,14 +205,14 @@ jobs:
               "$RUNNER_TEMP/distributed-models-env" "$MPI_RANKS"
           done
       - name: Check out the mixed Hall operators with separate transforms
-        if: ${{ !cancelled() && matrix.mode == 'models-extended-mixed-hall-fields' && matrix.ranks < 8 }}
+        if: ${{ !cancelled() && matrix.mode == 'models-extended-mixed-hall-fields' }}
         uses: actions/checkout@v7
         with:
           ref: 682e983bdd5f1e64787868dfe72877c7d8110725
           path: .hpic-before-mixed-hall
           persist-credentials: false
       - name: Compare the mixed Hall advance on two revisions
-        if: ${{ !cancelled() && matrix.mode == 'models-extended-mixed-hall-fields' && matrix.ranks < 8 }}
+        if: ${{ !cancelled() && matrix.mode == 'models-extended-mixed-hall-fields' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -243,6 +251,8 @@ jobs:
         env:
           JULIA_NUM_THREADS: '1'
           OPENBLAS_NUM_THREADS: '1'
+          # Each setting below chooses the throttle itself.
+          MPIR_CVAR_CH4_PROGRESS_THROTTLE: '0'
         run: |
           set -euo pipefail
           uname -r
