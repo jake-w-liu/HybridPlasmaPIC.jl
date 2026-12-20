@@ -138,10 +138,12 @@ function _tah_volume_flux(::Type{T}, dual, J, electron) where {T}
     )
 end
 
+# `geometry`, when given, holds the exact ring geometry and node frames of this mesh.
 function _tah_contact_observation(
     st,
     f,
-    targets = _tah_pressure_targets(st, _tah_bath_energy(st.pressure_bath)),
+    targets = _tah_pressure_targets(st, _tah_bath_energy(st.pressure_bath));
+    geometry = nothing,
 )
     mesh, Q = st.mesh, _exact_rational
     gamma = Q(st.closure.γ)
@@ -150,9 +152,13 @@ function _tah_contact_observation(
     for (face, side) in enumerate((1, mesh.n[1])), index in CartesianIndices(Base.tail(mesh.n))
         I = CartesianIndex((side, Tuple(index)...))
         area = _tah_area_vector(mesh, I)
-        volume = _tah_volume(mesh, I)
         E, Ji, j, ue = _tah_row(f.E, I), _tah_row(f.Ji, I), _tah_row(f.J, I), _tah_row(f.ue, I)
-        flux = _tah_volume_flux(mesh, I, ue)
+        volume, flux = if geometry === nothing
+            _tah_volume(mesh, I), _tah_volume_flux(mesh, I, ue)
+        else
+            ring = geometry.rings[I[1], I[2]]
+            ring.volume, _tah_volume_flux(eltype(f.n), geometry.frames[I].dual, ring.J, ue)
+        end
         source, frequency, _ = _tah_pressure_source(st, f.pe[I], I; flux = flux[1], targets)
         nu[face] = max(nu[face], frequency)
         thermal[face] += volume * source / (gamma - 1)
@@ -171,15 +177,16 @@ function _tah_contact_observation(
     )
 end
 
-function _tah_contact_fields(st, f)
+function _tah_contact_fields(st, f; frames = nothing)
     mesh, Q = st.mesh, _exact_rational
     for side in (1, mesh.n[1]), index in CartesianIndices(Base.tail(mesh.n))
         I = CartesianIndex((side, Tuple(index)...))
         _particle_stored_zero(f.Ecov[2][I]) && _particle_stored_zero(f.Ecov[3][I]) || throw(
             ArgumentError("annular contact tangential electric covectors must be stored zero"),
         )
-        h, _ = _tah_metric(mesh, I)
-        primal = _tah_primal(mesh, _tah_basis(mesh, I), h)
+        primal =
+            frames === nothing ?
+            _tah_primal(mesh, _tah_basis(mesh, I), first(_tah_metric(mesh, I))) : frames[I].primal
         actual = _tah_row(f.E, I)
         for c = 1:3
             intended = Q(f.Ecov[c][I])
@@ -341,7 +348,7 @@ function _tah_prepare_fields!(st, stage, rate, h::T, rf_gain, bath_energy) where
                 ) : f.Eohm[c][I]
         end
     end
-    _tah_contact_fields(st, f)
+    _tah_contact_fields(st, f; frames)
     mixed_curl!(w.curlE, f.Ecov, mesh.op)
     for c = 1:3
         # beta_dot=-sigma*curl(Ecov)=+curl(Ecov).
@@ -400,7 +407,7 @@ function _tah_prepare_fields!(st, stage, rate, h::T, rf_gain, bath_energy) where
         covariant = _tah_tensor_apply(tensor, _tah_row(stage.beta, I))
         magnetic += logical_volume * _tah_dot(covariant, _tah_row(rate.beta, I)) / J
     end
-    contact = _tah_contact_observation(st, f, targets)
+    contact = _tah_contact_observation(st, f, targets; geometry = (; rings, frames))
     Tuple(nu) == contact.nu && Tuple(thermal) == contact.thermal_controller || throw(
         ArgumentError("annular consumed pressure source differs from its contact observation"),
     )
