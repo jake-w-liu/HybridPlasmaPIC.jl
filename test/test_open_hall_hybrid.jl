@@ -85,6 +85,50 @@ using HybridPlasmaPIC
     end
 end
 
+@testset "An open Hall step reuses the previous endpoint's energy terms" begin
+    T, H = Float64, HybridPlasmaPIC
+    n, per_cell = (5, 4), 2
+    op = MixedShockOperators(n, (T(4), T(4)))
+    p = ParticleSet{2,T}(16 * per_cell)
+    rng = Xoshiro(1)
+    for (i, (k, I)) in enumerate(Iterators.product(1:per_cell, CartesianIndices((4, 4))))
+        p.x[1][i] = I[1] - 1 + (k - T(0.5)) / per_cell
+        p.x[2][i] = I[2] - T(0.5)
+        p.weight[i] = one(T) / per_cell
+        foreach(c -> p.v[c][i] = T(0.3) * randn(rng, T), 1:3)
+    end
+    species = [p]
+    source = OpenHallReservoir(one(T), zero(T), T(0.3); weight = one(T) / per_cell)
+    st = OpenHallHybrid(
+        op,
+        HybridModel(IsothermalElectrons(T(0.1))),
+        species,
+        [(source, source)];
+        rng = Xoshiro(2),
+        max_levels = 8,
+        max_births = 1000,
+        max_particles = 1000,
+        max_draws = 100_000,
+        B = ntuple(c -> fill(c == 2 ? one(T) : zero(T), n), 3),
+    )
+    init!(st, species)
+    h = T(1 / 64)
+    step!(st, species, h)
+    cache = st.work.electron_energy
+    @test cache.valid && isequal(cache.density, st.fields.n) && !isempty(cache.terms)
+    @test issubset(keys(cache.logs), keys(cache.terms))
+    fresh = H._open_hall_energy_interval(st, st.fields, species)
+    @test fresh == st.last_report.energy_after
+    @test open_hall_diagnostics(st).total_energy_interval == fresh
+    step!(st, species, h)
+    @test st.last_report.energy_before == fresh
+    # Other densities take fresh terms whatever the cache holds.
+    cache.density[1] = -cache.density[1]
+    cache.terms = Dict{UInt64,H._OpenHallQ}()
+    @test last(H._open_hall_opening_energy(st, st.fields, species, cache)) ==
+          H._open_hall_energy_interval(st, st.fields, species)
+end
+
 @testset "Mixed Hall calls reject shared storage" begin
     admit(arrays...) = HybridPlasmaPIC._mixed_noalias(arrays, "test")
     a, b = zeros(3, 4), zeros(Float32, 5)

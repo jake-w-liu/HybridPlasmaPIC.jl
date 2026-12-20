@@ -165,6 +165,17 @@ struct _OpenHallControls{T,P}
     projection::P
 end
 
+# The previous endpoint's isothermal energy terms and the interval of their logarithm
+# sum, standing while `valid` holds, and the logarithm bounds kept between steps. The
+# terms depend on the densities alone.
+mutable struct _OpenHallElectronEnergy{D,T}
+    const density::Array{T,D}
+    terms::Dict{UInt64,_OpenHallQ}
+    logs_interval::NTuple{2,_OpenHallQ}
+    valid::Bool
+    const logs::Dict{UInt64,NTuple{2,BigInt}}
+end
+
 mutable struct _OpenHallWorkspace{D,T,H,P,I}
     endpoint::HybridFields{D,T}
     force::HybridFields{D,T}
@@ -189,6 +200,7 @@ mutable struct _OpenHallWorkspace{D,T,H,P,I}
     worst_constraint::_OpenHallQ
     worst_equation::_OpenHallQ
     worst_work::_OpenHallQ
+    electron_energy::_OpenHallElectronEnergy{D,T}
 end
 
 struct _OpenHallThermalLedger
@@ -1231,6 +1243,7 @@ function _open_hall_work_arrays(w::_OpenHallWorkspace)
         w.moment...,
         w.Ep...,
         w.Bp...,
+        w.electron_energy.density,
     )
 end
 function _open_hall_owned_arrays(st::OpenHallHybrid)
@@ -2310,6 +2323,13 @@ function _open_hall_workspace(op::MixedShockOperators{D,T}, inertia) where {D,T}
         zero(_OpenHallQ),
         zero(_OpenHallQ),
         zero(_OpenHallQ),
+        _OpenHallElectronEnergy(
+            A(),
+            Dict{UInt64,_OpenHallQ}(),
+            (zero(_OpenHallQ), zero(_OpenHallQ)),
+            false,
+            Dict{UInt64,NTuple{2,BigInt}}(),
+        ),
     )
 end
 
@@ -4388,11 +4408,11 @@ function step!(st::OpenHallHybrid{D,T}, species::AbstractVector, dt::Real) where
         _open_hall_fields(st, endpoint)
         _open_hall_direct_state(st, endpoint.B)
         # The change and the endpoint intervals take the logarithms of the same densities.
-        logs = Dict{UInt64,NTuple{2,BigInt}}()
-        parts_before = _open_hall_energy_parts(st, st.fields, species)
+        cache = st.work.electron_energy
+        logs = cache.logs
+        parts_before, energy_before = _open_hall_opening_energy(st, st.fields, species, cache)
         parts_after = _open_hall_energy_parts(st, endpoint, transport.particles)
-        energy_before = _open_hall_parts_energy(st, parts_before, logs)
-        energy_after = _open_hall_parts_energy(st, parts_after, logs)
+        energy_after, logs_after = _open_hall_parts_energy_logs(st, parts_after, logs)
         # The field flow leaves `thermal` empty exactly when the model has no pressure state.
         energy_change = if field.thermal === nothing
             _open_hall_parts_energy_change(st, parts_before, parts_after, logs)
@@ -4406,6 +4426,7 @@ function step!(st::OpenHallHybrid{D,T}, species::AbstractVector, dt::Real) where
             flux = sum(field.thermal.outward_enthalpy)
             (flux, flux)
         end
+        _open_hall_keep_energy!(cache, endpoint, parts_after, logs_after)
         outward_heat =
             _open_hall_external_heat_outward(field.bath, field.thermostat) +
             _open_hall_joule(inertia_witness)

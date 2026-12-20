@@ -23,23 +23,56 @@ end
 
 # The exact energy of one state apart from isothermal logarithms: their density
 # terms, or nothing when the electron pressure evolves and its energy is in `offset`.
-# A step forms these once for each state, for both energies and their change.
-function _open_hall_energy_parts(st, f, species)
+# A step forms these once for each state, for both energies and their change. `terms`,
+# if given, are those of `f.n`.
+function _open_hall_energy_parts(st, f, species, terms = nothing)
     offset = _kinetic_energy_rational(species) + _open_hall_weighted_field_energy(st, f.B)
     if st.thermal !== nothing
         return (; terms = nothing, offset = offset + _open_hall_electron_internal(st, f.pe))
     end
-    return (; terms = _open_hall_electron_terms(st, f), offset)
+    return (; terms = terms === nothing ? _open_hall_electron_terms(st, f) : terms, offset)
 end
 
 # `logs` keeps logarithm bounds between the intervals of one step.
 _open_hall_energy_interval(st, f, species, logs = nothing) =
     _open_hall_parts_energy(st, _open_hall_energy_parts(st, f, species), logs)
 
-function _open_hall_parts_energy(st, parts, logs)
-    parts.terms === nothing && return parts.offset, parts.offset
+_open_hall_parts_energy(st, parts, logs) = first(_open_hall_parts_energy_logs(st, parts, logs))
+
+# The energy interval, and that of the logarithm sum alone or nothing without one.
+function _open_hall_parts_energy_logs(st, parts, logs)
+    parts.terms === nothing && return (parts.offset, parts.offset), nothing
     lower, upper = _isothermal_log_bounds(parts.terms, st.controls.log_bits, logs)
-    return lower + parts.offset, upper + parts.offset
+    return (lower + parts.offset, upper + parts.offset), (lower, upper)
+end
+
+# The parts and energy interval of a state, taking the terms and logarithm interval the
+# previous step kept for its endpoint when the densities are identical.
+function _open_hall_opening_energy(st, f, species, cache)
+    reuse = cache.valid && isequal(cache.density, f.n)
+    parts = _open_hall_energy_parts(st, f, species, reuse ? cache.terms : nothing)
+    parts.terms === nothing && return parts, (parts.offset, parts.offset)
+    lower, upper = if reuse
+        cache.logs_interval
+    else
+        _isothermal_log_bounds(parts.terms, st.controls.log_bits, cache.logs)
+    end
+    return parts, (lower + parts.offset, upper + parts.offset)
+end
+
+# Keeps an endpoint's terms for the next step, and only the logarithm bounds they use.
+function _open_hall_keep_energy!(cache, f, parts, logs_interval)
+    cache.valid = false
+    if parts.terms === nothing
+        empty!(cache.logs)
+        return cache
+    end
+    copyto!(cache.density, f.n)
+    cache.terms = parts.terms
+    cache.logs_interval = logs_interval
+    filter!(entry -> haskey(parts.terms, entry.first), cache.logs)
+    cache.valid = true
+    return cache
 end
 
 # Merge signed density coefficients before enclosure, so identical endpoint
@@ -192,7 +225,7 @@ function open_hall_diagnostics(
             _open_hall_pressure_policy(st) === nothing &&
             throw(ArgumentError("donor_entropy requires planar or multidimensional donor pressure"))
         totals = _open_hall_particle_totals(species)
-        energy = _open_hall_energy_interval(st, st.fields, species)
+        energy = last(_open_hall_opening_energy(st, st.fields, species, st.work.electron_energy))
         grid_charge = _open_hall_grid_charge(st, st.fields)
         physical_volume = prod(_exact_rational, st.op.L)
         physical_face = prod(_exact_rational, Base.tail(st.op.L))
