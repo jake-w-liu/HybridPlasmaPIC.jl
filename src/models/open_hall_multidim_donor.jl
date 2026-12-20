@@ -316,9 +316,10 @@ end
 function _open_hall_donor_leg_work(sums::_OpenHallDonorSums{D}, graph, factors, gamma) where {D}
     Q = _exact_rational
     volume = (graph.volume[1], graph.volume[2])
-    total(parts) = sum(1:D) do d
-        sum(l -> factors.exact[d][l] * volume[l] * Q(parts[d][l]), 1:2)
-    end
+    total(parts) =
+        sum(1:D) do d
+            sum(l -> factors.exact[d][l] * volume[l] * Q(parts[d][l]), 1:2)
+        end
     electron, magnetic, ion = total(sums.electron), total(sums.magnetic), -total(sums.ion)
     # Duration times the area of an x face, from its cell's factor duration/(2H).
     face = 2 * factors.exact[1][1] * volume[1]

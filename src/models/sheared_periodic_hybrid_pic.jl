@@ -499,12 +499,7 @@ function _shear_drift_rate(u::T, slope::T, v::T) where {T}
         resolved && return value
     end
     Q = _exact_rational
-    return _shear_round(
-        T,
-        Q(u) - Q(slope) * Q(v),
-        "logical position rate";
-        preserve_nonzero = true,
-    )
+    return _shear_round(T, Q(u) - Q(slope) * Q(v), "logical position rate"; preserve_nonzero = true)
 end
 function _sh_rhs!(out, st::ShearedPeriodicHybridPIC{T}, stage) where {T}
     _sh_prepare!(st, stage)

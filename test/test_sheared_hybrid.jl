@@ -48,11 +48,8 @@ end
         # Every second field cancels the magnetic force to its last bits.
         E = iseven(trial) ? vector() : ntuple(c -> -T(cross(v, B, c)), 3)
         rate = H._sheared_lorentz_rate(charge, mass, E, v, B)
-        @test rate ==
-              ntuple(c -> once(Q(charge) * (Q(E[c]) + cross(v, B, c)) / Q(mass)), 3)
-        certified += last(
-            H._lorentz_row_certified(charge, mass, E[1], v[2], B[3], v[3], B[2]),
-        )
+        @test rate == ntuple(c -> once(Q(charge) * (Q(E[c]) + cross(v, B, c)) / Q(mass)), 3)
+        certified += last(H._lorentz_row_certified(charge, mass, E[1], v[2], B[3], v[3], B[2]))
         u = iseven(trial) ? draw() : B[1] * v[2]
         @test H._shear_drift_rate(u, B[1], v[2]) == once(Q(u) - Q(B[1]) * Q(v[2]))
     end
@@ -65,8 +62,7 @@ end
     mesh = PeriodicShearGrid(grid; amplitude = T(0.3))
     for y in T.(0:0.37:7)
         _, cosine = sincospi(T(2) * (H._periodic_coordinate(y, zero(T), T(7), T(7)) / T(7)))
-        @test H._shear_slope(mesh, y) ==
-              once(Q(mesh.amplitude) * Q(mesh.tau) * Q(cosine) / Q(T(7)))
+        @test H._shear_slope(mesh, y) == once(Q(mesh.amplitude) * Q(mesh.tau) * Q(cosine) / Q(T(7)))
     end
 end
 
@@ -88,12 +84,14 @@ end
     end
     for scale in (one(T), floatmin(T), sqrt(floatmax(T)), zero(T)), solenoidal in (false, true)
         potential = ntuple(_ -> randn(rng, Complex{T}, 7, 7, 7), 3)
-        hats = !solenoidal ? map(a -> a .* scale, potential) : ntuple(Val(3)) do c
-            j, k = mod1(c + 1, 3), mod1(c + 2, 3)
-            map(CartesianIndices(potential[1])) do I
-                scale * (kvec[j][I[j]] * potential[k][I] - kvec[k][I[k]] * potential[j][I])
+        hats =
+            !solenoidal ? map(a -> a .* scale, potential) :
+            ntuple(Val(3)) do c
+                j, k = mod1(c + 1, 3), mod1(c + 2, 3)
+                map(CartesianIndices(potential[1])) do I
+                    scale * (kvec[j][I[j]] * potential[k][I] - kvec[k][I[k]] * potential[j][I])
+                end
             end
-        end
         @test H._sheared_divergence_maxima(hats, kvec) == exact(hats)
     end
 end

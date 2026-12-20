@@ -4060,7 +4060,8 @@ function _open_hall_field_flow!(st, h)
                     opening = coarse.opening,
                 )
                 # The second half step replaces the stored first stage.
-                segment == 1 && (repeated = (bath_energy = first.bath_energy, opening = nothing))
+                segment == 1 &&
+                    (repeated = (bath_energy = first.bath_energy, opening = nothing))
                 second = advance!(
                     st,
                     w.fine,

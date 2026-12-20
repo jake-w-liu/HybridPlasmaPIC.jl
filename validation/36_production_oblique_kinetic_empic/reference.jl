@@ -174,12 +174,7 @@ function _kempic_starting_fields(k, frame, E, B, J, rule)
     shift = -(rows \ amplitudes)
     norm(rows * shift + amplitudes, Inf) <= 1e-12 ||
         error("kinetic reference could not cancel the launched light waves")
-    return (;
-        E = E + frame[:, 2:3] * shift[1:2],
-        B = B + frame[:, 2:3] * shift[3:4],
-        poles,
-        shift,
-    )
+    return (; E = E + frame[:, 2:3] * shift[1:2], B = B + frame[:, 2:3] * shift[3:4], poles, shift)
 end
 
 function _kempic_reference(mode)

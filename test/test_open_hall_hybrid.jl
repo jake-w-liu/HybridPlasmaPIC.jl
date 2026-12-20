@@ -812,7 +812,18 @@ end
         energy = map((p, volume) -> Q(p) * volume / excess, pressure, graph.volume)
         none = nothing
         exact = H._open_hall_pressure_transport_euler(
-            energy, geometry, excess, entering, half, none, none, none, none, T, none, 1,
+            energy,
+            geometry,
+            excess,
+            entering,
+            half,
+            none,
+            none,
+            none,
+            none,
+            T,
+            none,
+            1,
         )
         stage = excess .* exact.energy ./ graph.volume
         # Heat in pressure units, as conduction and baths supply it.
@@ -820,7 +831,15 @@ end
         out = similar(pressure)
         for (warmth, gained) in ((none, 0), (heat, heat.gain)), opening in (none, start)
             H._open_hall_donor_cells!(
-                out, pressure, ui, hall, inflow, gamma, factors, warmth, opening,
+                out,
+                pressure,
+                ui,
+                hall,
+                inflow,
+                gamma,
+                factors,
+                warmth,
+                opening,
             )
             ideal = stage .+ gained
             @test out == once.(opening === none ? ideal : (2 .* Q.(opening) .+ ideal) ./ 3)
@@ -835,8 +854,7 @@ end
         @test work.electron == exact.gradient_work
         @test work.inlet == exact.inlet_work && enthalpy == exact.outward_enthalpy
         drift(d, i) = Q(hall.J[d][i]) * Q(hall.ninv[i])
-        integrate(f) =
-            half * sum(graph.volume[i] * f(d, i) for d = 1:D, i in eachindex(pressure))
+        integrate(f) = half * sum(graph.volume[i] * f(d, i) for d = 1:D, i in eachindex(pressure))
         @test work.magnetic == integrate((d, i) -> drift(d, i) * exact_gradient[d][i])
         @test work.ion == -integrate((d, i) -> Q(ui[d][i]) * exact_gradient[d][i])
         @test work.gradient_rounding == integrate() do d, i
@@ -844,7 +862,15 @@ end
         end
         drained = H._open_hall_donor_factors(op, Q(T(100)))
         @test_throws H._OpenHallRetry H._open_hall_donor_cells!(
-            out, pressure, ui, hall, inflow, gamma, drained, none, none,
+            out,
+            pressure,
+            ui,
+            hall,
+            inflow,
+            gamma,
+            drained,
+            none,
+            none,
         )
     end
     # The five trials in range settle without rationals.

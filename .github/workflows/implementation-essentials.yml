@@ -249,7 +249,6 @@ jobs:
           nproc
           environment="$RUNNER_TEMP/mpi-env"
           julia --project="$environment" -e 'using Pkg; Pkg.add("MPI"); using MPI; MPI.versioninfo()'
-          mpiexec="$(julia --project="$environment" -e 'using MPI; print(first(MPI.mpiexec().exec))')"
           slice=/sys/kernel/debug/sched/base_slice_ns
           features=/sys/kernel/debug/sched/features
           sudo cat "$slice" "$features"
@@ -261,9 +260,13 @@ jobs:
           measure() {
             local ranks="$1" setting="$2"
             shift 2
-            "$mpiexec" -n "$ranks" timeout --kill-after=10 240 "$@" \
-              julia --project="$environment" benchmark/mpi_oversubscription.jl "$setting" ||
-              echo "$setting: no result at $ranks ranks"
+            julia --project="$environment" -e '
+              using MPI
+              ranks, setting, prefix... = ARGS
+              julia = `$(Base.julia_cmd()) --project=$(dirname(Base.active_project()))`
+              script = `benchmark/mpi_oversubscription.jl $setting`
+              run(`$(mpiexec()) -n $ranks timeout --kill-after=10 240 $prefix $julia $script`)
+            ' "$ranks" "$setting" "$@"
           }
           original="$(sudo cat "$slice")"
           measure 4 default
