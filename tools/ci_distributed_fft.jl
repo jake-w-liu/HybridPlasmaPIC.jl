@@ -6,7 +6,9 @@ mode, environment, rank_text = ARGS
 const EXTENDED_GROUPS = Dict(
     "models-extended" => String[],
     "models-extended-collisional" => ["collisional"],
-    "models-extended-mixed-hall" => ["mixed-hall"],
+    "models-extended-mixed-hall-fields" => ["mixed-hall-fields"],
+    "models-extended-mixed-hall-controller" => ["mixed-hall-controller"],
+    "models-extended-mixed-hall-boundaries" => ["mixed-hall-boundaries"],
     "models-extended-other" => ["other"],
 )
 mode in ("prepare", "core", "metadata", "models", keys(EXTENDED_GROUPS)...) ||

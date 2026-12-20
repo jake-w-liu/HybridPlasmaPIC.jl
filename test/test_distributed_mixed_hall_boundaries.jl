@@ -3,42 +3,12 @@ using HybridPlasmaPIC, PencilArrays, PencilFFTs, MPI, Test
 # Ion walls, thin sheaths, the electron thermostat and Robin baths of the native mixed
 # Hall PIC. As in the serial test/test_open_hall_boundaries.jl, resting ions of unit
 # density without magnetic field leave a straight flight or a small ordinary
-# differential equation. Uses the unit-density ions of the controller test.
+# differential equation.
 
 const _MHB_MOVERS = (
     (id = 65, x = (1 / 16, 9 / 16), v = (-4.0, 2.0, 0.0)),
     (id = 66, x = (15 / 16, 7 / 16), v = (4.0, 2.0, 0.0)),
 )
-
-function _mhb_model(comm, closure; movers = (), options...)
-    op = _mhc_operators(comm)
-    function uniform(value)
-        field = distributed_field(op)
-        fill!(parent(field), value)
-        return field
-    end
-    B = ntuple(_ -> uniform(0.0), 3)
-    rest = only(_mhc_ions(comm))
-    count = nparticles(rest)
-    extra = count == 0 ? 0 : length(movers)
-    ps = ParticleSet{2,Float64}(count + extra; q = 1, m = 1)
-    for (target, source) in zip((ps.x..., ps.weight, ps.id), (rest.x..., rest.weight, rest.id))
-        copyto!(target, source)
-    end
-    for (k, mover) in enumerate(movers[1:extra])
-        p = count + k
-        ps.x[1][p], ps.x[2][p] = mover.x
-        ps.v[1][p], ps.v[2][p], ps.v[3][p] = mover.v
-        ps.weight[p], ps.id[p] = 1 / 64, mover.id
-    end
-    pressure = nothing
-    if closure isa EvolvingElectrons
-        pressure = uniform(1.0)
-        options = merge((electron_inflow_pressure = (1.0, 1.0),), NamedTuple(options))
-    end
-    physics = HybridModel(closure; nfloor = 1 / 16)
-    return distributed_mixed_hall_pic(op, physics, [ps], B; pressure, options...)
-end
 
 # The marker with this ID sits on exactly one rank; nothing stands for a marker that left.
 function _mhb_marker(sim, id)

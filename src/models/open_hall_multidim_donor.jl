@@ -126,7 +126,9 @@ end
             change = _dd_mul(flow, carried)
             value = _dd_add(value, (-side * change[1], -side * change[2]))
             scale = factor[1] * (here_size + there_size)
-            magnitude += scale * (abs(kept[1]) + abs(other) + abs(own))
+            # A certain outflow carries only this cell's own pressure.
+            carried_size = abs(kept[1]) + (outward > 0x1p-90 * scale ? 0.0 : abs(other) + abs(own))
+            magnitude += scale * carried_size
             outgoing += max(outward, 0.0)
             net += outward
             flows += scale

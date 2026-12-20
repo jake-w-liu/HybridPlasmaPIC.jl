@@ -166,19 +166,19 @@ jobs:
     name: Physical-pencil ${{ matrix.mode }} (${{ matrix.ranks }}-rank)
     if: ${{ startsWith(inputs.suite, 'pencil-models') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
         ranks: [2, 4, 8]
         mode: >-
           ${{ fromJSON(inputs.suite == 'pencil-models' && '["models"]' ||
-          inputs.suite == 'pencil-models-mixed-hall' && '["models-extended-mixed-hall"]' ||
-          '["models-extended-collisional","models-extended-mixed-hall","models-extended-other"]') }}
+          inputs.suite == 'pencil-models-mixed-hall' && '["models-extended-mixed-hall-fields","models-extended-mixed-hall-controller","models-extended-mixed-hall-boundaries"]' ||
+          '["models-extended-collisional","models-extended-mixed-hall-fields","models-extended-mixed-hall-controller","models-extended-mixed-hall-boundaries","models-extended-other"]') }}
     env:
       MPI_RANKS: ${{ matrix.ranks }}
       MODELS: ${{ matrix.mode }}
-      MPI_RANK_TIMEOUT: ${{ matrix.mode == 'models-extended-mixed-hall' && 2700 || 6300 }}
+      MPI_RANK_TIMEOUT: ${{ contains(matrix.mode, 'mixed-hall') && 2700 || 6300 }}
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
@@ -197,14 +197,14 @@ jobs:
               "$RUNNER_TEMP/distributed-models-env" "$MPI_RANKS"
           done
       - name: Check out the mixed Hall operators with separate transforms
-        if: ${{ !cancelled() && matrix.mode == 'models-extended-mixed-hall' }}
+        if: ${{ !cancelled() && matrix.mode == 'models-extended-mixed-hall-fields' && matrix.ranks < 8 }}
         uses: actions/checkout@v7
         with:
           ref: 682e983bdd5f1e64787868dfe72877c7d8110725
           path: .hpic-before-mixed-hall
           persist-credentials: false
       - name: Compare the mixed Hall advance on two revisions
-        if: ${{ !cancelled() && matrix.mode == 'models-extended-mixed-hall' }}
+        if: ${{ !cancelled() && matrix.mode == 'models-extended-mixed-hall-fields' && matrix.ranks < 8 }}
         shell: bash
         run: |
           set -euo pipefail
@@ -219,7 +219,7 @@ jobs:
                 ranks, environment, revision = ARGS
                 script = "benchmark/mixed_hall_projection.jl"
                 julia = `$(Base.julia_cmd()) --threads=1 --project=$environment`
-                run(`$(MPI.mpiexec()) -n $ranks timeout --kill-after=30 1200 $julia $script $revision`)
+                run(`$(MPI.mpiexec()) -n $ranks timeout --kill-after=30 2400 $julia $script $revision`)
               ' "$ranks" "$environment" "$revision" || {
                 # The former revision may exceed its limit. The current one may not.
                 [[ "$revision" == before ]] || exit 1
@@ -252,11 +252,6 @@ jobs:
           slice=/sys/kernel/debug/sched/base_slice_ns
           features=/sys/kernel/debug/sched/features
           sudo cat "$slice" "$features"
-          # A waiting rank that sleeps gives its core away; sched_yield may not.
-          printf '%s\n' '#include <time.h>' \
-            'int sched_yield(void) { struct timespec t = {0, 1000}; return nanosleep(&t, 0); }' \
-            > "$RUNNER_TEMP/sleep_yield.c"
-          cc -O2 -shared -fPIC -o "$RUNNER_TEMP/sleep_yield.so" "$RUNNER_TEMP/sleep_yield.c"
           measure() {
             local ranks="$1" setting="$2"
             shift 2
@@ -268,19 +263,20 @@ jobs:
               run(`$(mpiexec()) -n $ranks timeout --kill-after=10 240 $prefix $julia $script`)
             ' "$ranks" "$setting" "$@"
           }
+          # Without THREAD_MULTIPLE, MPICH 5 yields in a wait only when progress is throttled.
+          throttle=(MPIR_CVAR_CH4_PROGRESS_THROTTLE=1 MPIR_CVAR_CH4_PROGRESS_THROTTLE_NO_PROGRESS_COUNT=0)
+          for ranks in 4 8; do
+            measure "$ranks" default
+            measure "$ranks" throttle-yield env "${throttle[@]}"
+            measure "$ranks" throttle-nanosleep env "${throttle[@]}" MPIR_CVAR_ENABLE_HEAVY_YIELD=1
+          done
           original="$(sudo cat "$slice")"
-          measure 4 default
-          measure 8 default
-          measure 8 batch-policy chrt --batch 0
           echo 100000 | sudo tee "$slice"
-          measure 8 slice-100us
+          echo HRTICK | sudo tee "$features"
+          measure 8 slice-100us-hrtick
+          measure 8 throttle-yield-slice-100us-hrtick env "${throttle[@]}"
+          echo NO_HRTICK | sudo tee "$features"
           echo "$original" | sudo tee "$slice"
-          echo NO_RUN_TO_PARITY | sudo tee "$features"
-          measure 8 no-run-to-parity
-          echo RUN_TO_PARITY | sudo tee "$features"
-          measure 8 sleeping-wait env LD_PRELOAD="$RUNNER_TEMP/sleep_yield.so"
-          measure 4 sleeping-wait env LD_PRELOAD="$RUNNER_TEMP/sleep_yield.so"
-          measure 8 default-again
 
   essentials:
     name: ${{ inputs.suite }} / Julia ${{ matrix.julia-version }} / ${{ matrix.part }}

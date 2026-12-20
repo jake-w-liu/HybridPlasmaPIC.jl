@@ -2,7 +2,7 @@ using HybridPlasmaPIC, PencilArrays, PencilFFTs, MPI, Test
 
 # Ion injection of the native mixed Hall PIC and restart on another rank count. A sample
 # depends only on the seed and the particle ID, so one rank and all ranks must hold the
-# same newborn ions bit for bit. Uses the models of the controller and boundary tests.
+# same newborn ions bit for bit.
 
 # Every ion as one column (id, x, v, weight, tag), in ID order on every rank.
 function _mhi_markers(sim)

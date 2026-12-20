@@ -78,10 +78,17 @@ end
     end
     certify(x, h, rate) = H._rk4_affine_certified(H._RK4Affine(h, 1), x, (rate,), (1,))
     @test certify(zero(T), one(T), zero(T)) === (zero(T), true)
-    # A tie between neighbors, complete cancellation and range ends use rationals.
-    @test !last(certify(one(T), eps(T) / 2, one(T)))
-    @test !last(certify(one(T), one(T), -one(T)))
+    # Exact ties between neighbors and complete cancellation need no rationals.
+    @test certify(one(T), eps(T) / 2, one(T)) === (one(T), true)
+    @test certify(nextfloat(one(T)), eps(T) / 2, one(T)) === (nextfloat(one(T), 2), true)
+    @test certify(one(T), one(T), -one(T)) === (zero(T), true)
+    # Range ends, and at Float32 a tie that a double-double rest decides, use rationals.
     T === Float64 && @test !last(certify(zero(T), floatmin(T), one(T)))
+    rates = (T(6), zero(T), zero(T), T(6) * T(0x1p-40))
+    second = H._RK4Affine(eps(T) / 2, 6)
+    rounded = H._rk4_affine_certified(second, one(T), rates, (1, 2, 2, 1))
+    @test rounded == (T === Float64 ? (nextfloat(one(T)), true) : (zero(T), false))
+    @test H._rk4_affine_exact(second, one(T), rates, (1, 2, 2, 1)) === nextfloat(one(T))
     @test !last(certify(one(T), one(T), T(Inf)))
     @test H._rk4_affine_exact(H._RK4Affine(eps(T) / 2, 1), one(T), (one(T),), (1,)) === one(T)
 end

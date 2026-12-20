@@ -893,6 +893,33 @@ end
 @inline _rk4_coefficient_in_range(op::_RK4Affine{T}) where {T} =
     isfinite(op.coefficient) & ((abs(op.coefficient) >= floatmin(T)) | iszero(op.h))
 
+# Whether `value + rest` equals the RK combination exactly: the error-free expansion of
+# `divisor * (value + rest - start) - h * Σ weights * rates` then has only zero terms.
+@noinline function _rk4_pair_is_exact(pair, start, h, divisor, rates, weights)
+    weighted = map((weight, rate) -> Float64(weight) * Float64(rate), weights, rates)
+    all(map((w, r, x) -> iszero(fma(Float64(w), Float64(r), -x)), weights, rates, weighted)) ||
+        return false
+    products = (
+        map(x -> _eft_two_product(x, divisor), pair)...,
+        _eft_two_product(-start, divisor),
+        map(x -> _eft_two_product(-h, x), weighted)...,
+    )
+    # A product needs an exact remainder: it is zero or far above the subnormal range.
+    factors = (pair..., start, map(x -> iszero(h) ? h : x, weighted)...)
+    all(map((p, x) -> iszero(x) || 0x1p-900 <= abs(p[1]) <= 0x1p900, products, factors)) ||
+        return false
+    return all(iszero, _eft_expansion(reduce((a, b) -> (a..., b...), products)))
+end
+
+# The rounding of an exact `value + rest` from an error-free sum. At Float64 the sum has
+# already rounded it, ties included. At Float32 a nonzero rest can decide a second tie.
+@inline _exact_pair_rounding(::Type{Float64}, value, rest) =
+    iszero(value) ? 0.0 : value, true
+@inline function _exact_pair_rounding(::Type{Float32}, value, rest)
+    rounded = Float32(value)
+    return iszero(value) ? 0.0f0 : rounded, iszero(rest) && isfinite(rounded)
+end
+
 # The complete combination from double-double sums, with whether it is certainly
 # rounded once from the exact value. With N rates, all neglected roundings stay
 # below (N + 8)² * 2^-106 times the magnitude of the terms. `bound` is four times that.
@@ -923,7 +950,12 @@ end
     total, low = _eft_two_sum(start, quotient)
     value, rest = _eft_two_sum(total, low + (remainder + rest) / divisor)
     bound = 4 * Float64(N + 8)^2 * 0x1p-106 * magnitude
-    return _certain_rounding(T, value, value + (rest - bound), value + (rest + bound))
+    rounded, resolved =
+        _certain_rounding(T, value, value + (rest - bound), value + (rest + bound))
+    resolved && return rounded, true
+    # A binary duration often gives a tie or a zero, which no bound can decide.
+    _rk4_pair_is_exact((value, rest), start, h, divisor, rates, weights) || return zero(T), false
+    return _exact_pair_rounding(T, value, rest)
 end
 _rk4_affine_certified(op::_RK4Affine{T}, initial, rates, weights) where {T} = zero(T), false
 

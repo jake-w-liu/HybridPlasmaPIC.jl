@@ -8,42 +8,6 @@ const _MHC_TARGETS = ((0.25, 0.125), (0.25, 0.0625))
 const _MHC_SPEEDS = (0.5, 0.25)
 const _MHC_FLUX = (intercept = -1 / 32, slope = 12.0)
 
-# Ions at the 8 x 8 cell centres with weight dx*dy deposit unit CIC density at
-# every node, including the half-volume x faces.
-function _mhc_ions(comm)
-    origin = MPI.Comm_rank(comm) == 0
-    ps = ParticleSet{2,Float64}(origin ? 64 : 0; q = 1, m = 1)
-    if origin
-        p = 0
-        for j = 1:8, i = 1:8
-            p += 1
-            ps.x[1][p], ps.x[2][p] = (i - 1 / 2) / 8, (j - 1 / 2) / 8
-            ps.weight[p] = 1 / 64
-            ps.id[p], ps.tag[p] = UInt64(p), UInt32(p)
-        end
-    end
-    return [ps]
-end
-
-# Divergence-free tangential profile (Bx = 0, By = By(x)) with transverse Bz.
-function _mhc_field(op)
-    B = ntuple(_ -> distributed_field(op), 3)
-    profiles = (
-        nothing,
-        I -> 1 / 4 + cospi((I[1] - 1) / 4) / 16,
-        I -> 1 / 8 + sinpi((I[1] - 1) / 8) / 16 + cospi((I[2] - 1) / 4) / 32,
-    )
-    for c = 2:3
-        values = PencilArrays.global_view(B[c])
-        for I in CartesianIndices(values)
-            values[I] = profiles[c](Tuple(I))
-        end
-    end
-    return B
-end
-
-_mhc_operators(comm) = distributed_mixed_shock_operators((9, 8), (1.0, 1.0); comm)
-
 # The operator scratch is single-caller: only constructions that admission
 # rejects may share `op` with a live simulation.
 function _mhc_model(comm; op = _mhc_operators(comm), evolving = false, kwargs...)
@@ -73,8 +37,6 @@ function _mhc_model(comm; op = _mhc_operators(comm), evolving = false, kwargs...
     )
     return op, physics, sim
 end
-
-_mhc_bits(fields) = map(a -> copy(reinterpret(UInt64, parent(a))), fields)
 
 function _mhc_copy(op, fields)
     return map(fields) do source

@@ -620,9 +620,11 @@ end
 
 # Exact signed sum of products of two stored binary values in fixed storage. Limb k
 # has weight 2^(32(k-1) - 2148), so limb 1 holds the smallest Float64 product. The
-# largest product starts below bit 4196 and one addition touches six limbs.
+# largest product starts below bit 4196 and one addition touches at most six limbs.
 const _PRODUCT_SUM_ORIGIN = 2148
 const _PRODUCT_SUM_LIMBS = 137
+# Limbs stay below 2^63 while `pending` is at most this many units of 2^33.
+const _PRODUCT_SUM_PENDING = 1 << 29
 
 mutable struct _ExactProductSum
     const limbs::Vector{Int64}
@@ -643,11 +645,40 @@ function _carry_products!(total::_ExactProductSum)
     return nothing
 end
 
+# Add one normal value as two signed digits. Each limb grows by less than 2^52.
+@inline function _add_normal!(limbs, x::Float64)
+    bits = reinterpret(UInt64, x)
+    significand = (bits & 0x000fffffffffffff) | 0x0010000000000000
+    position = Int((bits >> 52) & 0x7ff) - 1075 + _PRODUCT_SUM_ORIGIN
+    limb, shift = position >> 5, position & 31
+    low, high = Int64((significand << shift) & 0xffffffff), Int64(significand >> (32 - shift))
+    sign = reinterpret(Int64, bits) >> 63
+    @inbounds limbs[limb+1] += xor(low, sign) - sign
+    @inbounds limbs[limb+2] += xor(high, sign) - sign
+    return nothing
+end
+
 @inline function _add_product!(total::_ExactProductSum, x::_IEEEFloat, y::_IEEEFloat)
+    a, b = Float64(x), Float64(y)
+    product = a * b
+    if 0x1p-900 <= abs(product) <= floatmax(Float64)
+        # The remainder is zero or far above the subnormal range, so the split is exact.
+        total.pending >= _PRODUCT_SUM_PENDING && _carry_products!(total)
+        total.pending += 1 << 20
+        _add_normal!(total.limbs, product)
+        remainder = fma(a, b, -product)
+        iszero(remainder) || _add_normal!(total.limbs, remainder)
+        return nothing
+    end
+    return _add_scaled_product!(total, x, y)
+end
+
+# Zero factors and products near either end of the range.
+@noinline function _add_scaled_product!(total::_ExactProductSum, x, y)
     (mx, ex), (my, ey) = _dyadic_parts(x), _dyadic_parts(y)
     (iszero(mx) || iszero(my)) && return nothing
-    # Each limb grows by less than 2^33 per product, so 2^29 products fit in Int64.
-    total.pending == 1 << 29 && _carry_products!(total)
+    # Each limb grows by less than 2^33.
+    total.pending >= _PRODUCT_SUM_PENDING && _carry_products!(total)
     total.pending += 1
     product = widemul(mx, my)
     magnitude = unsigned(abs(product))
@@ -696,9 +727,10 @@ _exact_rational(total::_ExactTripleSum) =
 function _exact_rational(total::_ExactProductSum)
     first_limb, last_limb = findfirst(!iszero, total.limbs), findlast(!iszero, total.limbs)
     (first_limb === nothing || last_limb === nothing) && return zero(Rational{BigInt})
-    integer = BigInt(0)
+    integer, digit = BigInt(0), BigInt(0)
     for k = last_limb:-1:first_limb
-        integer = (integer << 32) + total.limbs[k]
+        Base.GMP.MPZ.mul_2exp!(integer, 32)
+        Base.GMP.MPZ.add!(integer, _set_int64!(digit, total.limbs[k]))
     end
     return _exact_rational(_DyadicSum(integer, 32 * (first_limb - 1) - _PRODUCT_SUM_ORIGIN))
 end
