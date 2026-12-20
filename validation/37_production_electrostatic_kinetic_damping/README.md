@@ -165,4 +165,4 @@ file. The `artifact` column of the summary gives `<run>/<file>`.
   failures. Artifact hashes are rewritten after every profile. The status
   goes from `running` to `pass`, `fail` or `error`.
 
-Hosted execution and gate acceptance are pending. No tabulated or external kinetic root is frozen for these parameters.
+The first hosted run failed: the quiet load mixes into random-level noise before the fit windows open, so every ion-acoustic fit and most `m = 5` fits were unavailable. [VALID-037](../../docs/DEEP_DEBUG_TRACKER.md#open-defects) records the diagnosis and the redesign it needs. No tabulated or external kinetic root is frozen for these parameters.
