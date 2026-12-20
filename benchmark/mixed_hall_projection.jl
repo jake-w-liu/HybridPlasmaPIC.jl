@@ -1,6 +1,7 @@
 # Time and allocation of the mixed Hall projection, of one RK4 advance of the field alone
 # and with electron pressure and conduction for prescribed moments, and of one PIC step
-# on the smaller grids. One rank also measures the serial projection.
+# on the smaller grids. One rank also measures the serial projection and prints sampled
+# profiles of the current revision.
 #
 #   mpiexec -n RANKS julia --threads=1 --project=ENVIRONMENT \
 #       benchmark/mixed_hall_projection.jl REVISION
@@ -8,12 +9,14 @@
 # REVISION only labels the output. Times are observations without a gate. An operation that
 # the projection rejects is reported as rejected, because older solvers can fail.
 import MPI
-using HybridPlasmaPIC, PencilArrays, PencilFFTs, Random
+using HybridPlasmaPIC, PencilArrays, PencilFFTs, Profile, Random
 
 const GRIDS = ((9, 8), (33, 16), (65, 16), (257, 32), (17, 8, 8), (65, 16, 16))
 const SAMPLES = 5
 # The PIC step runs on grids up to this size, so that older revisions finish in time.
 const PIC_CELLS, PER_CELL = 2_000, 8
+# A profile of this many seconds shows every source line above one percent.
+const PROFILE_SECONDS, PROFILE_INTERVAL = 3.0, 1e-3
 
 # Wall time and allocated bytes of the slowest rank, after one warm-up call.
 function observe(operation, comm)
@@ -37,6 +40,25 @@ function observe(operation, comm)
     end
 end
 
+# Source lines by inclusive sample count, with their own samples in the second column.
+function show_profile(name, operation)
+    Profile.init(; n = 10^7, delay = PROFILE_INTERVAL)
+    Profile.clear()
+    start = time()
+    Profile.@profile while time() - start < PROFILE_SECONDS
+        operation()
+    end
+    println("profile of ", name)
+    Profile.print(
+        IOContext(stdout, :displaysize => (1000, 200));
+        C = true,
+        format = :flat,
+        sortedby = :count,
+        mincount = round(Int, PROFILE_SECONDS / PROFILE_INTERVAL / 100),
+    )
+    return nothing
+end
+
 # Thermal ions at unit density. Rank 0 creates all of them and the model routes them.
 function thermal_ions(n::NTuple{D,Int}, dx, ::Type{T}, comm) where {D,T}
     cells = CartesianIndices(ntuple(d -> d == 1 ? n[d] - 1 : n[d], D))
@@ -56,6 +78,8 @@ end
 
 function measure(n, T, revision, comm)
     root = MPI.Comm_rank(comm) == 0
+    profiled = MPI.Comm_size(comm) == 1 && revision == "current" && T === Float64
+    largest, smallest = n == last(GRIDS), n == GRIDS[end-1]
     report(operation, result) =
         root && println((;
             revision,
@@ -93,6 +117,7 @@ function measure(n, T, revision, comm)
         dt = T(1) / 4096
         advance() = advance_mixed_hall_field!(out, B, density, velocity, physics, op, step, dt)
         report(:rk4_advance, observe(advance, comm))
+        profiled && largest && show_profile(:rk4_advance, advance)
         warm = HybridModel(EvolvingElectrons(T(5) / 3))
         # Unequal temperatures, so that heat flows through every face.
         pressure = owned(T(0.5) .* (1 .+ randn(rng, T, n) ./ T(64)))
@@ -120,10 +145,13 @@ function measure(n, T, revision, comm)
             fields = (out, pressure_out, B, pressure, density, velocity)
             heat() = advance_mixed_hall_field!(fields..., warm, op, thermal, dt)
             report(name, observe(heat, comm))
+            profiled && largest && show_profile(name, heat)
         end
         if prod(n) <= PIC_CELLS
             sim = distributed_mixed_hall_pic(op, physics, thermal_ions(n, op.dx, T, comm), B)
-            report(:pic_step, observe(() -> step!(sim, dt), comm))
+            advance_ions() = step!(sim, dt)
+            report(:pic_step, observe(advance_ions, comm))
+            profiled && smallest && show_profile(:pic_step, advance_ions)
         end
     end
     root && flush(stdout)
