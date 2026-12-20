@@ -8,7 +8,7 @@
 #
 # Times are observations without a gate. Both revisions must reach the same bits.
 # A further process prints a sampled profile of the current revision's Float64 steps.
-using Serialization
+using Profile, Serialization
 
 const CURRENT = realpath(joinpath(@__DIR__, ".."))
 const CASES = [(n, T) for n in ((33, 16), (17, 8, 8)) for T in ("Float64", "Float32")]
@@ -21,7 +21,7 @@ const CHILD = !isempty(ARGS) && ARGS[1] in ("--child", "--profile")
 
 # The parent stays free of the package. Only children load it.
 if CHILD
-    using HybridPlasmaPIC, Profile
+    using HybridPlasmaPIC
     using Random: Xoshiro
 end
 

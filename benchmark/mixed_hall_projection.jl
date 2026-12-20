@@ -130,10 +130,12 @@ function measure(n, T, revision, comm)
             magnetic_scale = T(0.1),
         )
         relaxation = (rate = T(1), temperature = T(0.5))
-        # Older revisions need seconds for one advance of the last two laws.
+        bath = (coefficient = T(0.1), temperature = T(0.6))
+        # Older revisions need seconds for one advance of these laws.
         small = (
             (:aligned_advance, (electron_conductivity = aligned,)),
             (:thermostat_advance, (electron_temperature_relaxation = relaxation,)),
+            (:bath_advance, (electron_thermal_bath = (bath, bath),)),
         )
         for (name, options) in (
             (:pressure_advance, NamedTuple()),
