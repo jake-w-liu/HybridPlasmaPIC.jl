@@ -218,7 +218,7 @@ jobs:
                 ranks, environment, revision = ARGS
                 script = "benchmark/mixed_hall_projection.jl"
                 julia = `$(Base.julia_cmd()) --threads=1 --project=$environment`
-                run(`$(MPI.mpiexec()) -n $ranks timeout 1200 $julia $script $revision`)
+                run(`$(MPI.mpiexec()) -n $ranks timeout --kill-after=30 1200 $julia $script $revision`)
               ' "$ranks" "$environment" "$revision" || {
                 # The former solver may exceed its limit. The current one may not.
                 [[ "$revision" == before ]] && echo "before: no result at $ranks ranks"

@@ -205,7 +205,11 @@ end
     rng = MersenneTwister(7)
     noise() = ntuple(_ -> randn(rng, T, n), 3)
     work = MixedHallProjectionWorkspace(op)
-    project(field) = (out = map(similar, field); project_mixed_field!(out, field, op, work); out)
+    function project(field)
+        projected = map(similar, field)
+        project_mixed_field!(projected, field, op, work)
+        return projected
+    end
     norm = reshape(op.sbp.H ./ op.dx[1], :, ntuple(_ -> 1, length(n) - 1)...)
     product(a, b) = sum(c -> sum(norm .* Float64.(a[c]) .* b[c]), 1:3)
     input, feasible = noise(), project(noise())

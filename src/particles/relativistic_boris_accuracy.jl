@@ -292,7 +292,7 @@ end
     (normal & (c * c >= floor)) || return false
     words, resolved = _lorentz_factor_words(v, c)
     resolved || return false
-    gamma = _BorisFirstOrder(ginit, T((words[1] - Float64(ginit)) + words[2]))
+    gamma = _BorisFirstOrder{T}(ginit, T((words[1] - Float64(ginit)) + words[2]))
     abs(gamma.error) <= 32 * eps(T) * ginit || return false
     initial = map(x -> gamma * _first_order(x), v)
     C = _first_order(c)

@@ -263,8 +263,7 @@ function _pyee_single_orbit_work(w)
     return Wp, particle_residual
 end
 
-_pyee_metric_pair(g::YeeGrid, a, b, electric) =
-    prod(_exact_rational, g.dx) * _exact_array_dot(a, b)
+_pyee_metric_pair(g::YeeGrid, a, b, electric) = prod(_exact_rational, g.dx) * _exact_array_dot(a, b)
 
 function _pyee_metric_pair(g::NonuniformYeeGrid, a, b, electric)
     Q = _exact_rational

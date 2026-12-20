@@ -201,10 +201,7 @@ end
     affine = (intercept = 3 / 16, slope = 1 / 4)
     bath(t) = (0.5 * 2 + t * 1.5) / (0.5 + t)
     cases = (
-        (
-            (coefficient = g, temperature = 2.0),
-            _ohb_rk4((t, p) -> 4 / 3 * g * (2 - p), 1.0, h),
-        ),
+        ((coefficient = g, temperature = 2.0), _ohb_rk4((t, p) -> 4 / 3 * g * (2 - p), 1.0, h)),
         (
             (coefficient = g, temperature = relaxing),
             _ohb_rk4((t, p) -> 4 / 3 * g * (bath(t) - p), 1.0, h),

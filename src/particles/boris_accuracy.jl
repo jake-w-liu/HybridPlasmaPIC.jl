@@ -604,7 +604,7 @@ Base.one(::Type{_BorisFirstOrder{T}}) where {T} = _first_order(one(T))
     value, error = _eft_two_sum(a.value, b.value)
     return _BorisFirstOrder(value, error + (a.error + b.error))
 end
-@inline Base.:-(a::_BorisFirstOrder) = _BorisFirstOrder(-a.value, -a.error)
+@inline Base.:-(a::_BorisFirstOrder{T}) where {T} = _BorisFirstOrder{T}(-a.value, -a.error)
 @inline Base.:-(a::_BorisFirstOrder{T}, b::_BorisFirstOrder{T}) where {T} = a + (-b)
 @inline function Base.:*(a::_BorisFirstOrder{T}, b::_BorisFirstOrder{T}) where {T}
     value = a.value * b.value
@@ -616,9 +616,9 @@ end
     error = fma(-value, b.value, a.value) + (a.error - value * b.error)
     return _BorisFirstOrder(value, error / b.value)
 end
-@inline function Base.sqrt(a::_BorisFirstOrder)
+@inline function Base.sqrt(a::_BorisFirstOrder{T}) where {T}
     value = sqrt(a.value)
-    return _BorisFirstOrder(value, (fma(-value, value, a.value) + a.error) / (2 * value))
+    return _BorisFirstOrder{T}(value, (fma(-value, value, a.value) + a.error) / (2 * value))
 end
 for operation in (:+, :-, :*, :/)
     @eval begin
@@ -640,7 +640,7 @@ end
 
 # Whether each error is within four ulps at `scale`. The factor 0.999 covers the
 # rounding of the scale itself. Comparisons are false for NaN.
-@inline function _first_order_within(out::NTuple{3,_BorisFirstOrder{T}}, scale::T) where {T}
+@inline function _first_order_within(out::NTuple{3,_BorisFirstOrder}, scale::T) where {T}
     S = scale * T(0.999)
     floatmin(T) / eps(T) <= S <= floatmax(T) / 64 || return false
     unit = eps(T) / 2
