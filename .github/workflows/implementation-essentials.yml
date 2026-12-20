@@ -218,17 +218,26 @@ jobs:
           set -euo pipefail
           before="$RUNNER_TEMP/before-mixed-hall-env"
           julia --project=. .hpic-before-mixed-hall/tools/ci_distributed_fft.jl prepare "$before" 2
+          cores=$(nproc)
           for ranks in $([[ "$MPI_RANKS" == 2 ]] && echo 1) "$MPI_RANKS"; do
             for revision in current before; do
+              # With more ranks than cores, all ranks compile each first call together.
+              # On 8 ranks and 4 cores that took up to 3.5 minutes per advance, so the
+              # current revision gets longer and the former one, which needs more, is skipped.
+              if [[ "$revision" == before ]] && (( ranks > cores )); then
+                echo "before: not run with $ranks ranks on $cores cores"
+                continue
+              fi
+              limit=$(( ranks > cores ? 6000 : 2400 ))
               environment="$RUNNER_TEMP/distributed-models-env"
               [[ "$revision" == before ]] && environment="$before"
               julia --project="$environment" -e '
                 import MPI
-                ranks, environment, revision = ARGS
+                ranks, environment, revision, limit = ARGS
                 script = "benchmark/mixed_hall_projection.jl"
                 julia = `$(Base.julia_cmd()) --threads=1 --project=$environment`
-                run(`$(MPI.mpiexec()) -n $ranks timeout --kill-after=30 2400 $julia $script $revision`)
-              ' "$ranks" "$environment" "$revision" || {
+                run(`$(MPI.mpiexec()) -n $ranks timeout --kill-after=30 $limit $julia $script $revision`)
+              ' "$ranks" "$environment" "$revision" "$limit" || {
                 # The former revision may exceed its limit. The current one may not.
                 [[ "$revision" == before ]] || exit 1
                 echo "before: no result at $ranks ranks"

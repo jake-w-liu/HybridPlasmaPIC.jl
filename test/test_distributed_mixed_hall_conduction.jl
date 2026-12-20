@@ -48,7 +48,8 @@ end
     ensure_mpi_initialized!()
     H, comm = HybridPlasmaPIC, MPI.COMM_WORLD
     ext = Base.get_extension(H, :HybridPlasmaPICPencilFFTSExt)
-    for (shape, lengths) in (((5, 8), (T(1), T(2))), ((5, 8, 8), (T(1), T(2), T(1))))
+    # Eight ranks need eight x nodes in two dimensions, so that no pencil is empty.
+    for (shape, lengths) in (((9, 8), (T(1), T(2))), ((5, 8, 8), (T(1), T(2), T(1))))
         D = length(shape)
         serial = MixedShockOperators(shape, lengths)
         op = distributed_mixed_shock_operators(shape, lengths; comm)

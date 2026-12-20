@@ -142,6 +142,24 @@ On 65×16×16 cells in Float64, one RK4 advance took
 [56 ms and 13 MB per rank on 4 ranks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50485321786)
 at `682e983b`, and 120 ms and 28 MB on one rank.
 
+The same benchmark compares each advance with `682e983b`. On
+[4 ranks at `05385355`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50675031906/job/156367512098),
+with identical results, the medians in Float64 were:
+
+| Advance | 65×16 at `682e983b` | 65×16 now | 65×16×16 at `682e983b` | 65×16×16 now |
+|---|---|---|---|---|
+| Projection | 0.67 ms | 0.52 ms | 4.21 ms | 2.38 ms |
+| RK4 | 8.14 ms | 4.82 ms | 54.2 ms | 25.3 ms |
+| Evolving pressure | 23.4 ms | 5.48 ms | 127 ms | 29.9 ms |
+| Conduction | 153 ms | 6.29 ms | 2,010 ms | 40.2 ms |
+| Aligned conduction | 313 ms | 7.22 ms | | |
+| Thermostat | 114 ms | 6.16 ms | | |
+| Finite bath | 10.7 ms | 6.74 ms | | |
+| Complete PIC step | 21.7 ms | 18.2 ms | | |
+
+On grids of about 1,000 cells or more, conduction was 18 to 62 times faster in both
+precisions, and 2 times faster on 9×8 cells. The complete PIC step gained 1.2 to 1.6 times.
+
 ## Magnetic RK4 advance with prescribed moments
 
 ```julia
