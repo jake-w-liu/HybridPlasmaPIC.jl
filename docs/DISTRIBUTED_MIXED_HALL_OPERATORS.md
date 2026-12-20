@@ -136,8 +136,11 @@ The iterative solver also failed its gates on every other tested combination. Th
 solver passed all of them. With
 [8 ranks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50477885145/job/155753284021)
 on the same kind of hosted runner, the 9×8 projection fell from 16.5 s to 0.33 s in Float32
-and from 48.6 s to 0.40 s in Float64. One RK4 advance on 65×16×16 cells took 6.8 s and allocated
-1.28 GB per rank at that commit, before the exact work sums moved to fixed storage.
+and from 48.6 s to 0.40 s in Float64.
+
+On 65×16×16 cells in Float64, one RK4 advance took
+[56 ms and 13 MB per rank on 4 ranks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50485321786)
+at `682e983b`, and 120 ms and 28 MB on one rank.
 
 ## Magnetic RK4 advance with prescribed moments
 
@@ -224,10 +227,13 @@ Constant conduction moves power across each node pair toward the colder node
 using `Te = pe/n`, with the serial edge weights. Normal edges stop at the x
 faces; transverse edges wrap. Decomposed axes exchange only the neighbouring
 pressure and density planes, and the field-aligned stencil returns signed
-transpose contributions so corner cross terms are kept. Interior conductive
-powers sum exactly to zero and give nonnegative ideal entropy. Each heat
-transfer, Robin power and entropy term is rounded once to 128 bits before the
-exact sums, here and in the serial model, so receipts do not grow with the grid.
+transpose contributions so corner cross terms are kept. Every edge stores one
+heat transfer as a pair of Float64 numbers with a relative error of a few units of
+2⁻¹⁰⁶. Both of its nodes read that pair with opposite signs, so conductive powers
+sum exactly to zero. The stored pressure rate is the exact sum of its terms, rounded
+once. Entropy terms are nonnegative pairs, and Robin powers are rounded to 128 bits, so
+receipts do not grow with the grid. The serial model uses the same kernel and gets
+the same bits for equal inputs.
 Saturation uses the owned node's stage pressure and temperature to compute
 `c = alpha * pe * sqrt(Te / electron_mass)`. Each forward or backward flux
 vector `q` is multiplied by `c / (c + sum(abs, q))` before sending its edge

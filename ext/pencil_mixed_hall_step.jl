@@ -481,8 +481,12 @@ function _mixed_pencil_single_advance!(args...)
     try
         return _mixed_pencil_advance!(args...)
     catch err
-        err isa HybridPlasmaPIC._OpenHallRetry && err.detail isa String || rethrow()
-        throw(ArgumentError(err.detail))
+        err isa HybridPlasmaPIC._OpenHallRetry || rethrow()
+        detail = err.detail
+        detail isa CartesianIndex &&
+            throw(ArgumentError("mixed Hall $(err.reason) failed at owned index $detail"))
+        detail isa String || rethrow()
+        throw(ArgumentError(detail))
     end
 end
 

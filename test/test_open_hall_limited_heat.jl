@@ -35,13 +35,31 @@ function _limited_heat_model(::Type{T}, shape, conductivity, pe) where {T}
     return st, species
 end
 
-# Round half up in magnitude at 128 significant bits, as the model does for each heat term.
-function _limited_heat_rounded(x)
-    iszero(x) && return x
-    shift = 128 - ndigits(numerator(x); base = 2) + ndigits(denominator(x); base = 2)
-    scale = (big(2) // 1)^shift
-    return sign(x) * floor(BigInt, abs(x) * scale + 1 // 2) / scale
+# Exact heat gained by every cell from the stored edge transfers.
+function _limited_heat_power(work)
+    none = map(_ -> nothing, work.transfer)
+    return map(CartesianIndices(first(work.transfer))) do I
+        edges = HybridPlasmaPIC._open_hall_cell_heat(work.transfer, none, I)
+        sum(pair -> _LimitedQ(pair[1]) + _LimitedQ(pair[2]), Iterators.flatten(edges))
+    end
 end
+
+function _limited_heat_edges!(work, pe, density, B = ntuple(_ -> zero(pe), 3))
+    none = map(_ -> nothing, work.transfer)
+    total = HybridPlasmaPIC._open_hall_heat_edges!(
+        work.transfer,
+        none,
+        work.law,
+        pe,
+        density,
+        B,
+        none,
+    )
+    return HybridPlasmaPIC._exact_rational(total)
+end
+
+# Each transfer and entropy term is a double-double within a few units of 2^-106.
+const _LIMITED_ROUNDING = _LimitedQ(1 // big(2)^98)
 
 # Independent hand loop for B = 0, n = 1, s(Θ) = 1, electron_mass = 1 and an
 # x-only temperature profile. Each node takes a backward and a forward sample;
@@ -73,10 +91,10 @@ function _limited_heat_oracle(op, theta, κ, α)
             c = α * θi * root
             c / (c + q), c
         end
-        transfer = _limited_heat_rounded(factor * σ * m / dx * f)
+        transfer = factor * σ * m / dx * f
         power[i, j] += transfer
         power[k, j] -= transfer
-        entropy += _limited_heat_rounded(g * factor * f)
+        entropy += g * factor * f
         push!(samples, (factor = factor, flux = q, cap = cap))
     end
     return power, entropy, samples
@@ -149,7 +167,7 @@ end
     density = ones(T, op.n)
     B = ntuple(_ -> zeros(T, op.n), 3)
     work(spec) = HybridPlasmaPIC._open_hall_make_conduction(op, spec)
-    edges!(conduction) = HybridPlasmaPIC._open_hall_aligned_edges!(st, conduction, pe, density, B)
+    edges!(conduction) = _limited_heat_edges!(conduction, pe, density, B)
 
     limited = work(limited_spec)
     @test HybridPlasmaPIC._open_hall_limited_conduction(limited)
@@ -157,9 +175,10 @@ end
           :insulated_limited_spitzer_entropy_edges_v1
     entropy = edges!(limited)
     power, expected_entropy, samples = _limited_heat_oracle(op, theta, κ, Q(1 // 4))
-    @test limited.power == power
-    @test entropy == expected_entropy
-    @test iszero(sum(limited.power))
+    gained, scale = _limited_heat_power(limited), maximum(abs, power)
+    @test maximum(abs, gained .- power) <= scale * _LIMITED_ROUNDING
+    @test abs(entropy - expected_entropy) <= expected_entropy * _LIMITED_ROUNDING
+    @test iszero(sum(gained))
     @test entropy > 0
     @test all(s -> s.factor * s.flux < s.cap, samples)
     # The interior cold node saturates strongly: cap 1/4 against q = 48/25.
@@ -171,44 +190,82 @@ end
           :insulated_spitzer_entropy_edges_v1
     unlimited_entropy = edges!(unlimited)
     classical, classical_entropy, _ = _limited_heat_oracle(op, theta, κ, nothing)
-    @test unlimited.power == classical
-    @test unlimited_entropy == classical_entropy
+    unlimited_power, classical_scale = _limited_heat_power(unlimited), maximum(abs, classical)
+    @test maximum(abs, unlimited_power .- classical) <= classical_scale * _LIMITED_ROUNDING
+    @test abs(unlimited_entropy - classical_entropy) <= classical_entropy * _LIMITED_ROUNDING
     @test entropy < unlimited_entropy
 
     # A huge alpha recovers the classical law to within a relative 1e-20.
-    loose = work(merge(base, (electron_mass = one(T), alpha = T(1e30))))
+    loose = work(merge(base, (electron_mass = one(T), alpha = T(1e25))))
     loose_entropy = edges!(loose)
-    scale = maximum(abs, unlimited.power)
-    @test loose.power != unlimited.power
-    @test maximum(abs, loose.power .- unlimited.power) <= scale / big(10)^20
+    loose_power = _limited_heat_power(loose)
+    @test loose_power != unlimited_power
+    @test maximum(abs, loose_power .- unlimited_power) <= classical_scale / big(10)^20
     @test abs(loose_entropy - unlimited_entropy) <= unlimited_entropy / big(10)^20
     @test loose_entropy < unlimited_entropy
 end
 
-@testset "Open Hall heat sums stay short for unequal temperatures" begin
+@testset "Open Hall heat along grid axes" begin
     Q = _LimitedQ
     conductivity = (1.0, 0.5)
     st, _ = _limited_heat_model(Float64, CIC(), conductivity, op -> ones(op.n))
     op, rng = st.op, Xoshiro(31)
-    pe, density = 1 .+ rand(rng, 3, 3), 1 .+ rand(rng, 3, 3)
-    work = HybridPlasmaPIC._open_hall_make_conduction(op, conductivity)
-    entropy = HybridPlasmaPIC._open_hall_conductive_edges!(st, work, pe, density)
-    theta = Q.(pe) ./ Q.(density)
     dx, dy = Q.(op.dx)
-    power, expected = zeros(Q, 3, 3), zero(Q)
     along_x = [((i, j), (i + 1, j), dy / dx) for i = 1:2 for j = 1:3]
     along_y = [((i, j), (i, mod1(j + 1, 3)), Q(op.sbp.H[i]) / dy / 2) for i = 1:3 for j = 1:3]
-    for (a, b, conductance) in vcat(along_x, along_y)
-        jump = theta[b...] - theta[a...]
-        transfer = _limited_heat_rounded(conductance * jump)
-        power[a...] += transfer
-        power[b...] -= transfer
-        expected += _limited_heat_rounded(transfer * jump / (theta[a...] * theta[b...]))
+    work = HybridPlasmaPIC._open_hall_make_conduction(op, conductivity)
+    # Ordinary and nearly equal temperatures, then a pressure outside the fast range.
+    for (spread, size) in ((1.0, 1.0), (1.0e-14, 1.0), (1.0, 1.0e-80))
+        pe, density = size .* (1 .+ spread .* rand(rng, 3, 3)), 1 .+ spread .* rand(rng, 3, 3)
+        entropy = _limited_heat_edges!(work, pe, density)
+        theta = Q.(pe) ./ Q.(density)
+        power, expected = zeros(Q, 3, 3), zero(Q)
+        for (axis, edges) in enumerate((along_x, along_y)), (a, b, conductance) in edges
+            jump = theta[b...] - theta[a...]
+            transfer = conductance * jump
+            stored = sum(Q, work.transfer[axis][a...])
+            @test abs(stored - transfer) <= abs(transfer) * _LIMITED_ROUNDING
+            power[a...] += stored
+            power[b...] -= stored
+            expected += transfer * jump / (theta[a...] * theta[b...])
+        end
+        @test _limited_heat_power(work) == power && iszero(sum(power))
+        @test abs(entropy - expected) <= expected * _LIMITED_ROUNDING && entropy > 0
+        # An unrounded sum needs about 100 bits for each of the nine temperatures.
+        size == 1 && @test ndigits(denominator(entropy); base = 2) <= 256
     end
-    @test work.power == power && iszero(sum(work.power))
-    @test entropy == expected > 0
-    # The unrounded sum needs about 100 bits for each of the nine temperatures.
-    @test maximum(x -> ndigits(denominator(x); base = 2), (entropy, work.power...)) <= 256
+end
+
+# One node sample of the field-aligned law against its rational form, including
+# temperatures whose rounded square root is exact.
+@testset "Open Hall field-aligned sample in $T" for T in (Float32, Float64)
+    H, Q = HybridPlasmaPIC, _LimitedQ
+    op, rng = MixedShockOperators((5, 4, 4), (T(1), T(2), T(3))), Xoshiro(37)
+    base = (parallel = T(1), perpendicular = T(1 / 64), reference_temperature = T(3 / 2))
+    for limit in (NamedTuple(), (electron_mass = T(1 / 4), alpha = T(1 / 16)))
+        law = H._open_hall_heat_law(op, merge(base, (magnetic_scale = T(1 / 8),), limit))
+        settled = 0
+        for k = 1:200
+            draw() = k % 4 == 0 ? T(rand(rng, (1, 4, 9))) / 4 : 1 + rand(rng, T)
+            p, n = draw(), k % 4 == 0 ? one(T) : draw()
+            fields = ntuple(_ -> fill(randn(rng, T), 1), 3)
+            neighbors =
+                ntuple(d -> (rand(rng, (-1, 1)), Float64(draw()), Float64(draw())), 3)
+            field = map(b -> Float64(only(b)), fields)
+            pair, created, certain =
+                H._open_hall_aligned_sample(law, 2, Float64(p), Float64(n), field, neighbors)
+            exact, entropy =
+                H._open_hall_exact_aligned_sample(law, 2, p, n, fields, 1, neighbors)
+            settled += certain
+            certain || continue
+            value(x) = Q(x[1]) + Q(x[2])
+            scale = maximum(abs ∘ value, exact)
+            tolerance = scale / big(2)^90
+            @test all(abs(value(a) - value(b)) <= tolerance for (a, b) in zip(pair, exact))
+            @test abs(value(created) - entropy) <= entropy / big(2)^90
+        end
+        @test settled == 200
+    end
 end
 
 # One checkpoint round trip per emitted schema (CIC 19, TSC 20), plus one

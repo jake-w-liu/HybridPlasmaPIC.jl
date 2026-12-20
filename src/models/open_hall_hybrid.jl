@@ -565,10 +565,10 @@ function _open_hall_make_bath(spec, ::Type{T}; donor = false) where {T}
     return _OpenHallElectronBath{typeof(faces),_OpenHallBathHistory}(faces, history)
 end
 
-struct _OpenHallConduction{D,C}
+struct _OpenHallConduction{D,C,L}
     coefficient::C
-    temperature::Array{_OpenHallQ,D}
-    power::Array{_OpenHallQ,D}
+    law::L
+    transfer::NTuple{D,Array{NTuple{2,Float64},D}}
     history::Base.RefValue{Union{Nothing,_OpenHallConductionHistory}}
 end
 
@@ -690,8 +690,8 @@ function _open_hall_make_conduction(
     end
     return _OpenHallConduction(
         value,
-        zeros(_OpenHallQ, op.n),
-        zeros(_OpenHallQ, op.n),
+        _open_hall_heat_law(op, value),
+        ntuple(_ -> fill(_ZERO_PAIR, op.n), Val(D)),
         Ref{Union{Nothing,_OpenHallConductionHistory}}(nothing),
     )
 end
@@ -731,14 +731,16 @@ _open_hall_conductive_policy(work::_OpenHallPlanarConduction) =
     :insulated_planar_scalar_hot_donor_cap_ssp43_v1
 
 _open_hall_conductivity_axes(::Nothing, ::Val{D}) where {D} = ntuple(_ -> zero(_OpenHallQ), Val(D))
-function _open_hall_conductivity_axes(work::_OpenHallConduction, ::Val{D}) where {D}
-    coefficient = work.coefficient
-    coefficient isa Tuple && return map(_exact_rational, coefficient)
+_open_hall_conductivity_axes(work::_OpenHallConduction, axes) =
+    _open_hall_conductivity_axes(work.coefficient, axes)
+_open_hall_conductivity_axes(coefficient::Tuple, ::Val) = map(_exact_rational, coefficient)
+function _open_hall_conductivity_axes(coefficient::Real, ::Val{D}) where {D}
     exact = _exact_rational(coefficient)
     return ntuple(_ -> exact, Val(D))
 end
 
 include("open_hall_thermostat.jl")
+include("open_hall_pressure_stage.jl")
 
 const _OpenHallDonorWitness{D,T} =
     @NamedTuple{opening_pressure::Array{T,D}, opening_velocity_x::Array{T,D}}
@@ -822,7 +824,7 @@ _open_hall_donor_graph_arrays(donor::_OpenHallMultidimDonor) =
 _open_hall_bath_history(::Nothing) = nothing
 _open_hall_bath_history(bath::_OpenHallElectronBath) = bath.history[]
 _open_hall_conduction_arrays(::Union{Nothing,_OpenHallDonorConduction}) = ()
-_open_hall_conduction_arrays(work::_OpenHallConduction) = (work.temperature, work.power)
+_open_hall_conduction_arrays(work::_OpenHallConduction) = work.transfer
 # Scalar diffusion shares the donor graph's registered face vector.
 _open_hall_conduction_topology_arrays(work) = ()
 _open_hall_conduction_topology_arrays(work::_OpenHallMultidimTensorConduction) = (work.faces,)
@@ -2795,144 +2797,6 @@ function _open_hall_validate_thermal_history(
     return nothing
 end
 
-@inline function _open_hall_electron_velocity(ui, w, d, I)
-    return _open_hall_electron_velocity(ui[d][I], w.J[d][I], w.ninv[I])
-end
-
-@inline function _open_hall_electron_velocity(ion, current, reciprocal)
-    Q = _exact_rational
-    return Q(ion) - Q(current) * Q(reciprocal)
-end
-
-# The electron velocity ui - J/n as a double-double, with the size of its terms.
-@inline function _open_hall_velocity_pair(ion, current, reciprocal)
-    product, low = _eft_two_product(Float64(current), Float64(reciprocal))
-    velocity, rest = _eft_two_sum(Float64(ion), -product)
-    return velocity, rest - low, abs(Float64(ion)) + abs(product)
-end
-
-# The flux p*(ui - J/n), with whether it is certainly rounded once from the exact
-# value. Neglected roundings stay below 81 * 2^-106 times the size of the terms
-# while products are far from the ends of the range. `bound` is four times that.
-@inline function _open_hall_certified_flux(
-    pressure::T,
-    ion::T,
-    current::T,
-    reciprocal::T,
-) where {T<:Union{Float32,Float64}}
-    _boris_accuracy_mode() || return zero(T), false
-    velocity, rest, size = _open_hall_velocity_pair(ion, current, reciprocal)
-    factor = Float64(pressure)
-    magnitude = abs(factor) * size
-    iszero(magnitude) && return zero(T), iszero(pressure) || (iszero(ion) && iszero(current))
-    0x1p-400 <= magnitude <= 0x1p500 && abs(factor) <= 0x1p500 || return zero(T), false
-    head, low = _eft_two_product(factor, velocity)
-    value, tail = _eft_two_sum(head, fma(factor, rest, low))
-    bound = 4 * 81 * 0x1p-106 * magnitude
-    return _certain_rounding(T, value, value + (tail - bound), value + (tail + bound))
-end
-_open_hall_certified_flux(pressure::T, ion, current, reciprocal) where {T} = zero(T), false
-
-@inline function _open_hall_pressure_flux(pressure::T, ion, current, reciprocal) where {T}
-    value, certified = _open_hall_certified_flux(pressure, ion, current, reciprocal)
-    certified && return value
-    velocity = _open_hall_electron_velocity(ion, current, reciprocal)
-    return _from_exact(T, _exact_rational(pressure) * velocity)
-end
-
-# The advective rate -gamma*divergence + (gamma - 1)*sum(ue .* gradient), certified
-# like the flux with (D + 8)^2 in place of 81.
-@inline function _open_hall_certified_rate(
-    gamma::Union{Float32,Float64},
-    divergence::T,
-    ions::NTuple{D,T},
-    currents::NTuple{D,T},
-    reciprocal::T,
-    gradients::NTuple{D,T},
-) where {D,T<:Union{Float32,Float64}}
-    _boris_accuracy_mode() && 1 < gamma <= 0x1p100 || return zero(T), false
-    head = tail = size = largest = 0.0
-    resting = true
-    for d = 1:D
-        velocity, rest, terms = _open_hall_velocity_pair(ions[d], currents[d], reciprocal)
-        gradient = Float64(gradients[d])
-        product, low = _eft_two_product(velocity, gradient)
-        head, carry = _eft_two_sum(head, product)
-        tail += carry + fma(rest, gradient, low)
-        size += terms * abs(gradient)
-        largest = max(largest, abs(gradient))
-        resting &= iszero(gradient) || (iszero(ions[d]) && iszero(currents[d]))
-    end
-    factor, factor_rest = _eft_two_sum(Float64(gamma), -1.0)
-    work, work_low = _eft_two_product(factor, head)
-    work_rest = fma(factor, tail, fma(factor_rest, head, work_low))
-    flow, flow_rest = _eft_two_product(-Float64(gamma), Float64(divergence))
-    magnitude = abs(flow) + factor * size
-    iszero(magnitude) && return zero(T), resting && iszero(divergence)
-    0x1p-400 <= magnitude <= 0x1p500 && size <= 0x1p500 && largest <= 0x1p500 ||
-        return zero(T), false
-    total, low = _eft_two_sum(flow, work)
-    value, rest = _eft_two_sum(total, low + (flow_rest + work_rest))
-    bound = 4 * (D + 8)^2 * 0x1p-106 * magnitude
-    return _certain_rounding(T, value, value + (rest - bound), value + (rest + bound))
-end
-_open_hall_certified_rate(gamma, divergence::T, ions, currents, reciprocal, gradients) where {T} =
-    zero(T), false
-
-# Exact sums of ue .* grad(pe) and of the stored pressure rate, over both x faces
-# and over the interior. Cells in one region share their quadrature weight.
-struct _OpenHallPressureSums
-    work::NTuple{2,_ExactTripleSum}
-    rate::NTuple{2,_ExactProductSum}
-end
-_OpenHallPressureSums() = _OpenHallPressureSums(
-    (_ExactTripleSum(), _ExactTripleSum()),
-    (_ExactProductSum(), _ExactProductSum()),
-)
-
-@inline function _open_hall_add_pressure!(
-    sums,
-    face::Bool,
-    ions::NTuple{D,T},
-    currents::NTuple{D,T},
-    reciprocal::T,
-    gradients::NTuple{D,T},
-    rate::T,
-) where {D,T}
-    region = face ? 1 : 2
-    for d = 1:D
-        _add_product!(sums.work[region].products, ions[d], gradients[d])
-        _add_product!(sums.work[region], -currents[d], reciprocal, gradients[d])
-    end
-    _add_product!(sums.rate[region], rate, one(T))
-    return nothing
-end
-
-# Pressure work and electron internal power over the summed cells.
-function _open_hall_pressure_totals(sums, area, gamma_minus_one, H)
-    faces, interior = area * _exact_rational(H[1]), area * _exact_rational(H[2])
-    weighted(pair) = faces * _exact_rational(pair[1]) + interior * _exact_rational(pair[2])
-    return weighted(sums.work), weighted(sums.rate) / gamma_minus_one
-end
-
-@inline _open_hall_advective_pressure_rate(gamma, gamma_minus_one, divergence, work) =
-    -gamma * _exact_rational(divergence) + gamma_minus_one * work
-
-@inline function _open_hall_upwind_pressure(
-    gamma,
-    velocity,
-    pressure,
-    inflow,
-    stored_flux,
-    weight,
-    normal,
-)
-    outward = normal * velocity
-    boundary = outward * _exact_rational(outward < 0 ? inflow : pressure)
-    interior = normal * _exact_rational(stored_flux)
-    return gamma * (interior - boundary) / weight, boundary
-end
-
 _open_hall_conduction_history(::Nothing) = nothing
 _open_hall_conduction_history(work) = work.history[]
 
@@ -3243,17 +3107,28 @@ function _open_hall_heat_rowsum(st::OpenHallHybrid{D}, work, bath) where {D}
                 Q(face.coefficient),
             bath.faces,
         )
-    bound = zero(_OpenHallQ)
-    for I in CartesianIndices(density)
-        ix = I[1]
+    # Cells of one x plane differ only in density and relaxation rate.
+    planes = map(1:op.n[1]) do ix
         H = Q(op.sbp.H[ix])
         neighbors = Int(ix > 1) + Int(ix < op.n[1])
         coefficient = normal * neighbors / H + transverse
         if bath_conductance !== nothing && (ix == 1 || ix == op.n[1])
             coefficient += bath_conductance[ix == 1 ? 1 : 2] / H
         end
-        diagonal = γm1 * coefficient / Q(density[I]) + _open_hall_thermostat_rate(thermostat, I)
-        bound = max(bound, diagonal)
+        return γm1 * coefficient
+    end
+    bound = zero(_OpenHallQ)
+    if thermostat === nothing || thermostat.rate isa Real
+        relaxation = _open_hall_thermostat_rate(thermostat, 1)
+        for (ix, loss) in enumerate(planes)
+            lowest = minimum(selectdim(density, 1, ix))
+            bound = max(bound, loss / Q(lowest) + relaxation)
+        end
+    else
+        for I in CartesianIndices(density)
+            relaxation = _open_hall_thermostat_rate(thermostat, I)
+            bound = max(bound, planes[I[1]] / Q(density[I]) + relaxation)
+        end
     end
     if _open_hall_has_finite_bath(bath)
         # The bath capacity is for an entire transverse face. Its loss rate
@@ -3291,51 +3166,6 @@ function _open_hall_aligned_heat_loss_coefficients(op, parallel)
     return bound, bound * transverse
 end
 
-# Every cell has its own temperature denominator, so sums of exact heat terms would grow
-# with the grid and with every step. Round each term once to 128 bits and add exactly.
-# Both cells of an edge use the same rounded transfer, so their powers still cancel.
-_open_hall_heat_term(x::_OpenHallQ) = _round_significant(x, 128)
-
-function _open_hall_conduction_prepare!(work, pe, density)
-    Q = _exact_rational
-    for I in CartesianIndices(pe)
-        work.temperature[I] = Q(pe[I]) / Q(density[I])
-    end
-    fill!(work.power, zero(_OpenHallQ))
-    return work.temperature, work.power
-end
-
-function _open_hall_conductive_edges!(st::OpenHallHybrid{D}, work, pe, density) where {D}
-    op = st.op
-    Q = _exact_rational
-    temperature, power = _open_hall_conduction_prepare!(work, pe, density)
-    area = prod(Q, Base.tail(op.dx))
-    κ = _open_hall_conductivity_axes(work, Val(D))
-    entropy = zero(_OpenHallQ)
-    for d = 1:D
-        count = op.n[d]
-        count > 1 && !iszero(κ[d]) || continue
-        area_coefficient = area * κ[d]
-        metric = d == 1 ? area_coefficient / Q(op.dx[d]) : area_coefficient / Q(op.dx[d])^2
-        for I in CartesianIndices(pe)
-            # There is no exterior x edge. The transverse last edge wraps.
-            i = I[d]
-            d == 1 && i == count && continue
-            j = i == count ? 1 : i + 1
-            J = CartesianIndex(Base.setindex(Tuple(I), j, d))
-            conductance = d == 1 ? metric : metric * Q(op.sbp.H[I[1]])
-            left, right = temperature[I], temperature[J]
-            difference = right - left
-            iszero(difference) && continue
-            transfer = _open_hall_heat_term(conductance * difference)
-            power[I] += transfer
-            power[J] -= transfer
-            entropy += _open_hall_heat_term(transfer * difference / (left * right))
-        end
-    end
-    return entropy
-end
-
 @inline function _open_hall_heat_direction(i, n, dimension, direction)
     if dimension == 1 && ((i == 1 && direction < 0) || (i == n && direction > 0))
         return -direction
@@ -3348,22 +3178,6 @@ end
     # explicit to avoid two divisions by small temperatures.
     scale = (2 * direction * inverse_spacing) / (left + right)
     return (weight = scale * left * right, gradient = scale * (right - left))
-end
-
-@inline function _open_hall_entropy_edge(temperature, I, d, direction, n, inverse_spacing)
-    if n[d] == 1
-        zero_q = zero(_OpenHallQ)
-        return (node = I, weight = zero_q, gradient = zero_q)
-    end
-    i = I[d]
-    direction = _open_hall_heat_direction(i, n[d], d, direction)
-    j = i + direction
-    j = j < 1 ? n[d] : j > n[d] ? 1 : j
-    J = CartesianIndex(Base.setindex(Tuple(I), j, d))
-    return (;
-        node = J,
-        _open_hall_entropy_edge(temperature[I], temperature[J], direction, inverse_spacing[d])...,
-    )
 end
 
 function _open_hall_aligned_coefficients(config)
@@ -3447,45 +3261,6 @@ end
     return map(flux -> factor * flux, fluxes)
 end
 
-function _open_hall_aligned_edges!(st::OpenHallHybrid{D,T}, work, pe, density, B) where {D,T}
-    op = st.op
-    Q = _exact_rational
-    temperature, power = _open_hall_conduction_prepare!(work, pe, density)
-    coefficients = _open_hall_aligned_coefficients(work.coefficient)
-    limit = _open_hall_heat_limit(work.coefficient)
-    spacing = map(Q, op.dx)
-    inverse_spacing = map(inv, spacing)
-    area_half = prod(Base.tail(spacing)) / 2
-    entropy = zero(_OpenHallQ)
-    for I in CartesianIndices(pe)
-        samples = map((-1, 1)) do direction
-            ntuple(Val(D)) do d
-                _open_hall_entropy_edge(temperature, I, d, direction, op.n, inverse_spacing)
-            end
-        end
-        any(edges -> any(edge -> !iszero(edge.gradient), edges), samples) || continue
-        tensor = _open_hall_aligned_tensor(T, temperature[I], B, I, coefficients)
-        half_volume = area_half * Q(op.sbp.H[I[1]])
-        cap = limit === nothing ? nothing : _open_hall_heat_cap(T, limit, pe[I], temperature[I])
-        for edges in samples
-            fluxes = _open_hall_aligned_fluxes(edges, tensor, half_volume)
-            if cap !== nothing
-                fluxes = _open_hall_limited_fluxes(edges, fluxes, half_volume, spacing, cap)
-            end
-            for d = 1:D
-                edge = edges[d]
-                iszero(edge.weight) && continue
-                flux = fluxes[d]
-                transfer = _open_hall_heat_term(edge.weight * flux)
-                power[I] += transfer
-                power[edge.node] -= transfer
-                entropy += _open_hall_heat_term(edge.gradient * flux)
-            end
-        end
-    end
-    return entropy
-end
-
 function _open_hall_conduction_integral(powers, coefficients)
     powers[1] === nothing && return nothing
     return _OpenHallConductionLedger(
@@ -3531,10 +3306,9 @@ function _open_hall_bath_stage_faces(faces::Tuple, area, source_time = nothing, 
     end
 end
 
-@inline function _open_hall_bath_stage_power(face, pe, density, conductive_temperature)
+function _open_hall_bath_stage_power(face, pe, density)
     haskey(face, :inward) && return face.inward, zero(_OpenHallQ)
-    Q = _exact_rational
-    temperature = conductive_temperature === nothing ? Q(pe) / Q(density) : conductive_temperature
+    temperature = _exact_rational(pe) / _exact_rational(density)
     power = _open_hall_heat_term(face.conductance * (face.temperature - temperature))
     affinity = iszero(power) ? zero(_OpenHallQ) : inv(temperature) - face.reciprocal
     return power, affinity
@@ -3556,164 +3330,57 @@ function _open_hall_pressure_rate!(
     conduction = thermal.conduction
     conduction isa Union{Nothing,_OpenHallConduction} ||
         throw(ArgumentError("open Hall donor conduction requires the donor pressure step"))
-    Q = _exact_rational
-    gamma = Q(st.model.closure.γ)
-    gamma_minus_one = gamma - 1
-    area = prod(Q, Base.tail(op.dx))
-    face_coefficient = area * gamma / gamma_minus_one
     for d = 1:D, I in CartesianIndices(pressure)
         value = _open_hall_pressure_flux(pressure[I], ui[d][I], w.J[d][I], w.ninv[I])
         isfinite(value) || throw(_OpenHallRetry(:pressure_flux_range, (axis = d, index = I)))
         thermal.flux[d][I] = value
     end
     _mixed_divergence!(thermal.divergence, thermal.flux, op)
-    faces = (zero(_OpenHallQ), zero(_OpenHallQ))
-    ideal_entropy = if conduction === nothing
-        zero(_OpenHallQ)
-    elseif _open_hall_aligned_conduction(conduction)
-        _open_hall_aligned_edges!(st, conduction, pressure, density, B)
-    else
-        _open_hall_conductive_edges!(st, conduction, pressure, density)
-    end
-    bath = thermal.bath
-    bath_faces = _open_hall_bath_stage_faces(
-        bath === nothing ? nothing : bath.faces,
-        area,
-        source_time,
-        bath_energy,
-    )
-    bath_inward = bath_outward = bath_represented = faces
-    bath_ideal_entropy = bath_represented_entropy = zero(_OpenHallQ)
-    thermostat_heat = thermostat_cool = thermostat_represented = zero(_OpenHallQ)
-    thermostat = thermal.thermostat
-    conductive_power = represented_entropy = zero(_OpenHallQ)
-    sums = _OpenHallPressureSums()
-    for I in CartesianIndices(pressure)
-        on_face = I[1] == 1 || I[1] == op.n[1]
-        ions, currents = ntuple(d -> ui[d][I], Val(D)), ntuple(d -> w.J[d][I], Val(D))
-        gradients = ntuple(d -> w.gradp[d][I], Val(D))
-        row = (ions, currents, w.ninv[I], gradients)
-        if !on_face &&
-           thermostat === nothing &&
-           (conduction === nothing || iszero(conduction.power[I]))
-            value, certified =
-                _open_hall_certified_rate(st.model.closure.γ, thermal.divergence[I], row...)
-            if certified
-                out[I] = value
-                _open_hall_add_pressure!(sums, false, row..., value)
-                continue
-            end
-        end
-        weight = Q(op.sbp.H[I[1]])
-        volume = area * weight
-        work = sum(_open_hall_electron_velocity(ui, w, d, I) * Q(w.gradp[d][I]) for d = 1:D)
-        rate =
-            _open_hall_advective_pressure_rate(gamma, gamma_minus_one, thermal.divergence[I], work)
-        if on_face
-            side, normal = I[1] == 1 ? (1, -1) : (2, 1)
-            # Replace the normal stored p*u trace by the upwind reservoir trace.
-            correction, flux = _open_hall_upwind_pressure(
-                gamma,
-                _open_hall_electron_velocity(ui, w, 1, I),
-                pressure[I],
-                thermal.faces[side],
-                thermal.flux[1][I],
-                weight,
-                normal,
-            )
-            rate += correction
-            faces = Base.setindex(faces, faces[side] + face_coefficient * flux, side)
-        end
-        represented = _from_exact(T, rate)
-        isfinite(represented) || throw(_OpenHallRetry(:pressure_rate_range, I))
-        if conduction !== nothing && !iszero(conduction.power[I])
-            # Isolate the added conduction using the actual rounded combined
-            # and counterfactual advective rates at this same stored stage.
-            rate += gamma_minus_one * conduction.power[I] / volume
-            combined = _from_exact(T, rate)
-            isfinite(combined) || throw(_OpenHallRetry(:conductive_rate_range, I))
-            transfer = volume * (Q(combined) - Q(represented)) / gamma_minus_one
-            conductive_power += transfer
-            represented_entropy += _open_hall_heat_term(transfer / conduction.temperature[I])
-            represented = combined
-        end
-        if bath_faces !== nothing && on_face
-            side = I[1] == 1 ? 1 : 2
-            face = bath_faces[side]
-            if face !== nothing
-                temperature = conduction === nothing ? nothing : conduction.temperature[I]
-                inward, affinity =
-                    _open_hall_bath_stage_power(face, pressure[I], density[I], temperature)
-                if !iszero(inward)
-                    rate += gamma_minus_one * inward / volume
-                    combined = _from_exact(T, rate)
-                    isfinite(combined) ||
-                        throw(_OpenHallRetry(:bath_rate_range, (side = side, index = I)))
-                    transfer = volume * (Q(combined) - Q(represented)) / gamma_minus_one
-                    if !iszero(affinity)
-                        bath_ideal_entropy += _open_hall_heat_term(inward * affinity)
-                        bath_represented_entropy += _open_hall_heat_term(transfer * affinity)
-                        if _open_hall_finite_bath(bath.faces[side])
-                            haskey(face, :reciprocal) ||
-                                throw(ArgumentError("finite bath lacks a stage temperature"))
-                            # The gas receives the rounded work. The bath
-                            # loses the ideal power used by its evolution.
-                            bath_represented_entropy +=
-                                _open_hall_heat_term((transfer - inward) * face.reciprocal)
-                        end
-                    end
-                    bath_inward =
-                        Base.setindex(bath_inward, bath_inward[side] + max(inward, 0), side)
-                    bath_outward =
-                        Base.setindex(bath_outward, bath_outward[side] + max(-inward, 0), side)
-                    bath_represented =
-                        Base.setindex(bath_represented, bath_represented[side] + transfer, side)
-                    represented = combined
-                end
-            end
-        end
-        if thermostat !== nothing
-            source_rate = _open_hall_thermostat_source(thermostat, I, density[I], pressure[I])
-            if !iszero(source_rate)
-                combined = _from_exact(T, rate + source_rate)
-                isfinite(combined) || throw(_OpenHallRetry(:thermostat_rate_range, I))
-                scale = volume / gamma_minus_one
-                ideal = scale * source_rate
-                thermostat_heat += max(ideal, 0)
-                thermostat_cool += max(-ideal, 0)
-                thermostat_represented += scale * (Q(combined) - Q(represented))
-                represented = combined
-            end
-        end
-        out[I] = represented
-        _open_hall_add_pressure!(sums, on_face, row..., represented)
-    end
-    pressure_work, power = _open_hall_pressure_totals(sums, area, gamma_minus_one, op.sbp.H)
-    receipt =
-        conduction === nothing ? nothing :
-        _OpenHallConductionLedger(conductive_power, ideal_entropy, represented_entropy)
-    bath_receipt =
-        bath === nothing ? nothing :
-        _OpenHallBathLedger(
-            bath_inward,
-            bath_outward,
-            bath_represented,
-            bath_ideal_entropy,
-            bath_represented_entropy,
+    transfer, below = nothing, ntuple(_ -> nothing, Val(D))
+    ideal_entropy = zero(_OpenHallQ)
+    if conduction !== nothing
+        transfer = conduction.transfer
+        entropy = _open_hall_heat_edges!(
+            transfer,
+            below,
+            conduction.law,
+            pressure,
+            density,
+            B,
+            below,
         )
-    return (
-        power = power,
-        work = pressure_work,
-        faces = faces,
-        conduction = receipt,
-        bath = bath_receipt,
-        thermostat = thermostat === nothing ? nothing :
-                     _OpenHallThermostatLedger(
-            thermostat_heat,
-            thermostat_cool,
-            thermostat_represented,
-        ),
+        ideal_entropy = _exact_rational(entropy)
+    end
+    constants = _open_hall_rate_constants(op, st.model.closure.γ, thermal.faces)
+    bath = thermal.bath === nothing ? nothing : thermal.bath.faces
+    stage = (;
+        pressure,
+        density,
+        ions = ui,
+        currents = w.J,
+        reciprocal = w.ninv,
+        gradients = w.gradp,
+        flux = thermal.flux,
+        divergence = thermal.divergence,
     )
+    totals = _open_hall_pressure_cells!(
+        out,
+        stage,
+        constants,
+        transfer,
+        below,
+        bath,
+        _open_hall_bath_stage_faces(bath, constants.area, source_time, bath_energy),
+        thermal.thermostat,
+    )
+    receipt =
+        totals.conduction === nothing ? nothing :
+        _OpenHallConductionLedger(
+            totals.conduction.energy,
+            ideal_entropy,
+            totals.conduction.entropy,
+        )
+    return merge(totals, (; conduction = receipt))
 end
 
 _open_hall_pressure_affine!(::Nothing, args...) = nothing

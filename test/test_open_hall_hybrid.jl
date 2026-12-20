@@ -346,6 +346,8 @@ end
     sums = H._OpenHallPressureSums()
     work = power = zero(Q)
     settled = 0
+    certified_rate(args...) =
+        H._open_hall_round_rate(T, H._open_hall_advective_rate(Float64(gamma), args...))
     for k = 1:600
         # Every third row spans the number range, and the next one nearly cancels.
         spread = k % 3 == 0 ? exponent(floatmax(T)) ÷ 4 : 2
@@ -359,7 +361,7 @@ end
         row_work = sum(velocity .* Q.(gradients))
         exact = H._from_exact(T, -Q(gamma) * Q(divergence) + (Q(gamma) - 1) * row_work)
         row = (ions, currents, reciprocal, gradients)
-        rate, certified = H._open_hall_certified_rate(gamma, divergence, row...)
+        rate, certified = certified_rate(divergence, row...)
         certified && @test rate === exact
         settled += certified
         isfinite(exact) || continue
@@ -373,10 +375,79 @@ end
     @test H._open_hall_pressure_totals(sums, area, Q(gamma) - 1, H_weights) == (work, power)
     # A plasma at rest has a certain zero rate, and unresolved values are refused.
     rest, one3 = ntuple(_ -> zero(T), 3), ntuple(_ -> one(T), 3)
-    certified_rate(args...) = H._open_hall_certified_rate(gamma, args...)
     @test certified_rate(zero(T), rest, rest, one(T), one3) === (zero(T), true)
     @test !last(certified_rate(T(NaN), one3, rest, one(T), one3))
     @test !last(certified_rate(zero(T), one3, one3, one(T), one3))
+end
+
+_open_hall_outward(side, velocity) = side == 1 ? -velocity : velocity
+
+# The rate of one cell from the rational sum of advection, upwind face flux, conduction
+# and relaxation must match both evaluation paths to the last bit.
+@testset "Open Hall pressure rate of one cell in $T" for T in (Float32, Float64)
+    H, Q = HybridPlasmaPIC, Rational{BigInt}
+    rng, gamma = Xoshiro(67), T(5 / 3)
+    op = MixedShockOperators((5, 4, 4), (T(1), T(2), T(3)))
+    inflow = (T(5 / 4), T(7 / 8))
+    constants = H._open_hall_rate_constants(op, gamma, inflow)
+    area, weights = Q(op.dx[2]) * Q(op.dx[3]), Q.((op.sbp.H[1], op.sbp.H[2]))
+    settled, entered = 0, 0
+    for k = 1:600
+        side = k % 3
+        region = side == 0 ? 2 : 1
+        # Some cells rest, and some relax at a temperature that is almost reached.
+        draw() = k % 7 == 0 ? zero(T) : randn(rng, T)
+        ions, currents, gradients = ntuple(_ -> ntuple(_ -> draw(), 3), 3)
+        pressure, density = 1 + rand(rng, T), 1 + rand(rng, T)
+        reciprocal, divergence = inv(density), draw()
+        velocity = Q.(ions) .- Q.(currents) .* Q(reciprocal)
+        flux = H._from_exact(T, Q(pressure) * velocity[1])
+        frequency = k % 5 == 0 ? zero(T) : rand(rng, T)
+        temperature = k % 4 == 0 ? pressure / density : 1 + rand(rng, T)
+        pair(x) = (x, x * eps() / 4)
+        transfers = ntuple(_ -> (pair(randn(rng)), pair(randn(rng))), 3)
+        cell = (;
+            index = CartesianIndex(1, 1, 1),
+            side,
+            region,
+            row = (ions, currents, reciprocal, gradients),
+            divergence,
+            flux,
+            pressure,
+            density,
+        )
+        thermostat = (rate = frequency, temperature = temperature)
+        volume = area * weights[region]
+        rate = -Q(gamma) * Q(divergence) + (Q(gamma) - 1) * sum(velocity .* Q.(gradients))
+        if side != 0
+            outward = _open_hall_outward(side, velocity[1])
+            trace = outward < 0 ? inflow[side] : pressure
+            stored = (side == 1 ? -1 : 1) * Q(flux)
+            rate += Q(gamma) * (stored - outward * Q(trace)) / weights[1]
+            entered += outward < 0
+        end
+        advective = H._from_exact(T, rate)
+        power = sum(sum(x -> Q(x[1]) + Q(x[2]), pairs) for pairs in transfers)
+        rate += (Q(gamma) - 1) * power / volume
+        conducted = H._from_exact(T, rate)
+        source = Q(frequency) * (Q(temperature) * Q(density) - Q(pressure))
+        relaxed = H._from_exact(T, rate + source)
+        expected = (;
+            advective,
+            conducted,
+            heated = conducted,
+            relaxed,
+            entering = side != 0 && _open_hall_outward(side, velocity[1]) < 0,
+            direction = Int(sign(source)),
+        )
+        exact, inward, _ =
+            H._open_hall_exact_cell(T, constants, cell, transfers, nothing, thermostat)
+        @test exact === expected && iszero(inward)
+        fast, certain = H._open_hall_certified_cell(T, constants, cell, transfers, thermostat)
+        certain && @test fast === expected
+        settled += certain
+    end
+    @test settled > 570 && entered > 100
 end
 
 @testset "Open Hall SAT perturbation control" begin

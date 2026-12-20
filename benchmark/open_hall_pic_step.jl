@@ -37,7 +37,8 @@ function child(n::NTuple{D,Int}, ::Type{T}, path) where {D,T}
     end
     source = OpenHallReservoir(one(T), zero(T), T(0.3); weight = one(T) / PER_CELL)
     species = [ps]
-    magnetic = ntuple(c -> fill(c == 1 ? one(T) : zero(T), n), 3)
+    # The model keeps the normal field Bx at zero.
+    magnetic = ntuple(c -> fill(c == 2 ? one(T) : zero(T), n), 3)
     st = OpenHallHybrid(
         op,
         HybridModel(IsothermalElectrons(T(0.1))),

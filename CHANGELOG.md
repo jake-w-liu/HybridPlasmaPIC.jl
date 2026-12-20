@@ -774,10 +774,11 @@ records which capabilities have test and CI evidence, and the
 ### Changed
 
 - The open Hall pressure flux and rate, serial and distributed, use certified
-  double-double arithmetic away from the x faces. Stored values are unchanged.
-- Open Hall conduction and Robin heat receipts, serial and distributed, round each
-  heat and entropy term to 128 bits before summing exactly. Their size no longer
-  grows with the grid and the number of steps.
+  double-double arithmetic, also at x faces without a bath and with a thermostat.
+  Stored values are unchanged.
+- Open Hall conduction, serial and distributed, stores each edge transfer as a pair of
+  Float64 numbers and sums the pairs exactly. Robin heat terms round to 128 bits.
+  Receipts no longer grow with the grid and the number of steps.
 - Quasineutral, adaptive Yee and capped pencil conduction round each entropy term
   before the exact sum too. Restart replays the quasineutral receipt exactly, so
   conducting quasineutral checkpoints from earlier commits are rejected.

@@ -98,9 +98,22 @@ function measure(n, T, revision, comm)
         pressure = owned(T(0.5) .* (1 .+ randn(rng, T, n) ./ T(64)))
         pressure_out = distributed_field(op)
         conductivity = ntuple(_ -> T(0.01), length(n))
+        aligned = (
+            parallel = T(0.01),
+            perpendicular = T(0.001),
+            reference_temperature = T(0.5),
+            magnetic_scale = T(0.1),
+        )
+        relaxation = (rate = T(1), temperature = T(0.5))
+        # Older revisions need seconds for one advance of the last two laws.
+        small = (
+            (:aligned_advance, (electron_conductivity = aligned,)),
+            (:thermostat_advance, (electron_temperature_relaxation = relaxation,)),
+        )
         for (name, options) in (
             (:pressure_advance, NamedTuple()),
             (:conduction_advance, (electron_conductivity = conductivity,)),
+            (prod(n) <= PIC_CELLS ? small : ())...,
         )
             inflow = (electron_inflow_pressure = (T(0.5), T(0.5)),)
             thermal = distributed_mixed_hall_step_workspace(op; inflow..., options...)
