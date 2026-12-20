@@ -18,6 +18,7 @@ on:
           - collision-resources
           - collision-peaks
           - package-load
+          - mpi-oversubscription
           - exact-moments
           - energy-resources
           - ionizing-electrostatic
@@ -227,9 +228,60 @@ jobs:
             done
           done
 
+  mpi-oversubscription:
+    name: MPI collectives with more ranks than cores
+    if: ${{ inputs.suite == 'mpi-oversubscription' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+      - name: Time collectives under each way of sharing a core
+        shell: bash
+        env:
+          JULIA_NUM_THREADS: '1'
+          OPENBLAS_NUM_THREADS: '1'
+        run: |
+          set -euo pipefail
+          uname -r
+          nproc
+          environment="$RUNNER_TEMP/mpi-env"
+          julia --project="$environment" -e 'using Pkg; Pkg.add("MPI"); using MPI; MPI.versioninfo()'
+          mpiexec="$(julia --project="$environment" -e 'using MPI; print(first(MPI.mpiexec().exec))')"
+          slice=/sys/kernel/debug/sched/base_slice_ns
+          features=/sys/kernel/debug/sched/features
+          sudo cat "$slice" "$features"
+          # A waiting rank that sleeps gives its core away; sched_yield may not.
+          printf '%s\n' '#include <time.h>' \
+            'int sched_yield(void) { struct timespec t = {0, 1000}; return nanosleep(&t, 0); }' \
+            > "$RUNNER_TEMP/sleep_yield.c"
+          cc -O2 -shared -fPIC -o "$RUNNER_TEMP/sleep_yield.so" "$RUNNER_TEMP/sleep_yield.c"
+          measure() {
+            local ranks="$1" setting="$2"
+            shift 2
+            "$mpiexec" -n "$ranks" timeout --kill-after=10 240 "$@" \
+              julia --project="$environment" benchmark/mpi_oversubscription.jl "$setting" ||
+              echo "$setting: no result at $ranks ranks"
+          }
+          original="$(sudo cat "$slice")"
+          measure 4 default
+          measure 8 default
+          measure 8 batch-policy chrt --batch 0
+          echo 100000 | sudo tee "$slice"
+          measure 8 slice-100us
+          echo "$original" | sudo tee "$slice"
+          echo NO_RUN_TO_PARITY | sudo tee "$features"
+          measure 8 no-run-to-parity
+          echo RUN_TO_PARITY | sudo tee "$features"
+          measure 8 sleeping-wait env LD_PRELOAD="$RUNNER_TEMP/sleep_yield.so"
+          measure 4 sleeping-wait env LD_PRELOAD="$RUNNER_TEMP/sleep_yield.so"
+          measure 8 default-again
+
   essentials:
     name: ${{ inputs.suite }} / Julia ${{ matrix.julia-version }} / ${{ matrix.part }}
-    if: ${{ inputs.suite != 'format-candidate' && inputs.suite != 'package-load' && !startsWith(inputs.suite, 'pencil-models') }}
+    if: ${{ inputs.suite != 'format-candidate' && inputs.suite != 'package-load' && inputs.suite != 'mpi-oversubscription' && !startsWith(inputs.suite, 'pencil-models') }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ (inputs.suite == 'energy-resources' || inputs.suite == 'yee-layers') && 120 || (inputs.suite == 'collision-resources' || inputs.suite == 'collision-peaks' || inputs.suite == 'coupled-range' || inputs.suite == 'electron-transport' || inputs.suite == 'adaptive-yee-open' || inputs.suite == 'model-coverage' || inputs.suite == 'material-maxwell' || inputs.suite == 'implicit-yee-em' || inputs.suite == 'particle-accuracy' || inputs.suite == 'open-hall-hybrid') && 60 || 30 }}
     strategy:
