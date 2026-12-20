@@ -183,7 +183,7 @@ function _cie_host_state(saved, st)
             append!(arrays, rows)
         end
     end
-    _CH._mixed_noalias(arrays)
+    _CH._mixed_noalias(arrays, "CUDA implicit electrostatic checkpoint")
     return nothing
 end
 

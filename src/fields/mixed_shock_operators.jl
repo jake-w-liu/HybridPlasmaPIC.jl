@@ -95,10 +95,16 @@ _mixed_operator_arrays(op) = (
     op.weighted,
 )
 
+# `Base.mightalias` compares the data identities of two arrays. One pass over the
+# identities of all arrays finds the same conflicts without comparing every pair.
+# Empty arrays share one data identity but no data, so only the same array conflicts.
 function _mixed_noalias(arrays, context)
-    for i = 1:length(arrays), j = (i+1):length(arrays)
-        (arrays[i] === arrays[j] || Base.mightalias(arrays[i], arrays[j])) &&
+    seen = Set{UInt}()
+    for a in arrays
+        identities = isempty(a) ? (objectid(a),) : Base.dataids(a)
+        any(in(seen), identities) &&
             throw(ArgumentError("$context storage roles must be independent"))
+        union!(seen, identities)
     end
     return nothing
 end

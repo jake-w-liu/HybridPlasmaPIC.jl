@@ -729,6 +729,9 @@ records which capabilities have test and CI evidence, and the
 
 ### Fixed
 
+- Checkpoints of resident CUDA implicit electrostatics can be saved and restored. Their
+  storage check raised a `MethodError`.
+
 - Round exact sums `a + b/sqrt(c)` correctly when the two terms have opposite
   signs. Wrong values could reach ion velocities heated by electron–ion cell
   drag, annulus thermal wall and ion RF velocities, and the kinetic energy of

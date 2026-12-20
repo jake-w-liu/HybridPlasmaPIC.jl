@@ -85,6 +85,20 @@ using HybridPlasmaPIC
     end
 end
 
+@testset "Mixed Hall calls reject shared storage" begin
+    admit(arrays...) = HybridPlasmaPIC._mixed_noalias(arrays, "test")
+    a, b = zeros(3, 4), zeros(Float32, 5)
+    empty = Float64[]
+    @test admit(a, b, copy(a), empty, Float64[]) === nothing
+    for pair in ((a, a), (a, vec(a)), (reshape(a, 4, 3), vec(a)), (empty, empty))
+        @test_throws ArgumentError admit(pair[1], b, pair[2])
+    end
+    op = MixedShockOperators((3, 4), (1.0, 1.0))
+    v = ntuple(_ -> zeros(3, 4), 3)
+    @test_throws ArgumentError mixed_curl!(v, v, op)
+    @test_throws ArgumentError mixed_curl!((v[1], v[2], v[2]), ntuple(_ -> zeros(3, 4), 3), op)
+end
+
 @testset "Mixed Hall operator identities" begin
     T = Float64
     for D in (2, 3)
