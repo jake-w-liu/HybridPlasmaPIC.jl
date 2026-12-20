@@ -186,7 +186,9 @@ jobs:
     env:
       MPI_RANKS: ${{ matrix.ranks }}
       MODELS: ${{ matrix.mode }}
-      MPI_RANK_TIMEOUT: ${{ contains(matrix.mode, 'mixed-hall') && 2700 || 6300 }}
+      # On 8 ranks and 4 cores a passing mixed Hall boundaries group took 34 minutes,
+      # mostly compiling, and one on a slower runner took 1.5 times as long.
+      MPI_RANK_TIMEOUT: ${{ contains(matrix.mode, 'mixed-hall') && 3600 || 6300 }}
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
