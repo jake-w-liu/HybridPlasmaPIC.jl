@@ -126,6 +126,53 @@ end
     end
 end
 
+@testset "Exact product sums in every floating-point mode" begin
+    H, Q = HybridPlasmaPIC, Rational{BigInt}
+    # The first product overflows by less than one unit in the last place, so it rounds
+    # to floatmax toward zero or downward. Subnormal factors read as zero when flushed.
+    large, small = ldexp(1 + eps(), 512), nextfloat(0.0)
+    wide = (
+        (large, large, 3.0),
+        (floatmax(Float64), 1.0, 0.5),
+        (small, ldexp(1.0, 1000), 3.0),
+        (ldexp(1 + eps(), -450), ldexp(1 + 2eps(), -450), -1.0),
+        (1 + eps(), 1 - eps() / 2, small),
+    )
+    narrow = (
+        (1.0f0 + eps(1.0f0), 1.0f0 - eps(1.0f0) / 2, nextfloat(0.0f0)),
+        (floatmax(Float32), 2.0f0, nextfloat(0.0f0)),
+        (nextfloat(0.0f0), floatmax(Float32), 3.0f0),
+    )
+    exact(cases) = (
+        sum(c -> Q(c[1]) * Q(c[2]), cases),
+        sum(c -> Q(c[1]) * Q(c[2]) * Q(c[3]), cases),
+    )
+    function sums(cases)
+        pair, triple = H._ExactProductSum(), H._ExactTripleSum()
+        for (x, y, z) in cases
+            H._add_product!(pair, x, y)
+            H._add_product!(triple, x, y, z)
+        end
+        return pair, triple
+    end
+    for cases in (wide, narrow)
+        expected = exact(cases)
+        sums(cases) # Warm before changing hardware controls.
+        for mode in (RoundNearest, RoundToZero, RoundUp, RoundDown), flush in (false, true)
+            saved, zeros = Base.Rounding.rounding_raw(Float64), get_zero_subnormals()
+            pair, triple = try
+                Base.Rounding.setrounding_raw(Float64, Base.Rounding.to_fenv(mode))
+                set_zero_subnormals(flush)
+                sums(cases)
+            finally
+                Base.Rounding.setrounding_raw(Float64, saved)
+                set_zero_subnormals(zeros)
+            end
+            @test (H._exact_rational(pair), H._exact_rational(triple)) == expected
+        end
+    end
+end
+
 @testset "Exact particle and field sums in $T" for T in (Float32, Float64, BigFloat)
     H, Q = HybridPlasmaPIC, Rational{BigInt}
     rng = Xoshiro(139)

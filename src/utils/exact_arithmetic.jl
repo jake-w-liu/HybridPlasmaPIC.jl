@@ -659,11 +659,15 @@ end
     return nothing
 end
 
+# A rounded product below the largest finite value did not overflow, in any rounding
+# mode, and one of at least 2^-900 leaves a remainder that is zero or at least 2^-1004.
+# The remainder is then a multiple of the product's quantum below its unit in the last
+# place, so the split is exact in every mode, flushing or not. A factor read as zero
+# takes the exact path with the stored values.
 @inline function _add_product!(total::_ExactProductSum, x::_IEEEFloat, y::_IEEEFloat)
     a, b = Float64(x), Float64(y)
     product = a * b
-    if 0x1p-900 <= abs(product) <= floatmax(Float64)
-        # The remainder is zero or far above the subnormal range, so the split is exact.
+    if 0x1p-900 <= abs(product) < floatmax(Float64)
         total.pending >= _PRODUCT_SUM_PENDING && _carry_products!(total)
         total.pending += 1 << 20
         _add_normal!(total.limbs, product)
@@ -698,9 +702,9 @@ end
     return nothing
 end
 
-# Add x*y*z. The product x*y is split into its rounded value and an exact
-# remainder while neither can be subnormal. `rest` takes every other product, and
-# all of them in floating-point modes that would change the split.
+# Add x*y*z. The product x*y is split into its rounded value and an exact remainder
+# under the guard of the two-factor sum, which holds in every floating-point mode, and
+# each part times the stored z goes to that sum. `rest` takes every other product.
 struct _ExactTripleSum
     products::_ExactProductSum
     rest::_DyadicSum
@@ -710,10 +714,10 @@ _ExactTripleSum() = _ExactTripleSum(_ExactProductSum(), _DyadicSum())
 @inline function _add_product!(total::_ExactTripleSum, x::T, y::T, z::T) where {T<:_IEEEFloat}
     a, b = Float64(x), Float64(y)
     product = a * b
-    if _boris_accuracy_mode() && 0x1p-900 <= abs(product) <= floatmax(Float64)
-        _add_product!(total.products, product, Float64(z))
+    if 0x1p-900 <= abs(product) < floatmax(Float64)
+        _add_product!(total.products, product, z)
         remainder = fma(a, b, -product)
-        iszero(remainder) || _add_product!(total.products, remainder, Float64(z))
+        iszero(remainder) || _add_product!(total.products, remainder, z)
         return nothing
     end
     parts = map(_dyadic_parts, (x, y, z))
