@@ -84,14 +84,22 @@ profiles:
 Each refinement changes one setting. The box holds one wavelength along each
 axis, and mode (4,3) swaps the two cell counts. Markers come in mirrored
 velocity pairs at a shared position, and every cell repeats its seeded set of
-spatial offsets and velocities. The velocities are randomly shifted Hammersley
-points, uniform along the guide field up to five thermal speeds and Gaussian
-with 1.5 times the thermal width across it. Marker weights restore the
-Maxwellian. The quiet load matches the thermal covariance to `1e-12`; seeds
-change the finite velocity quadrature and higher moments. The continuum reference
-supplies the initial field, displacement and current. This does not claim an
-exact particle representation of a damped continuum eigenmode. `init_empic!`
-enforces Gauss's law on the deposited density.
+spatial offsets and velocities. These are one randomly shifted Hammersley set in
+five dimensions. The velocities are uniform along the guide field up to five
+thermal speeds and Gaussian with 1.5 times the thermal width across it. Marker
+weights restore the Maxwellian. The quiet load matches the thermal covariance to
+`1e-12`; seeds change the finite velocity quadrature and higher moments. Markers
+use the TSC shape.
+
+The continuum reference supplies the initial displacement, current and fields.
+This does not claim an exact particle representation of a damped continuum
+eigenmode: a displaced Maxwellian with the pole's own fields also starts free
+light waves. The reference finds the four light-wave poles and changes the
+transverse starting fields so that none of them is excited. The change is at most
+2% of the longitudinal field. `init_empic!` enforces Gauss's law on the deposited
+density, which carries the particle shape factor; the transverse fields are
+scaled by the same factor. The polarization checks use later data and the
+unchanged polarization of the damped pole.
 
 Each history runs to `t = 28` and records every 1/16: all six electric and
 magnetic Fourier coefficients, the longitudinal electric field, charge and the
@@ -136,27 +144,21 @@ separates two causes. Few streams lie near the resonant speed of 3.4 thermal
 speeds, so the wave regrows by `t = 24–28` instead of damping. Deposition and
 gathering on eight cells per wavelength also lower the frequency by 8.2%.
 
-In that model the present load stays below half of the frequency, damping,
-log-amplitude, half-window and seed-span limits for both modes, both signs and
-ten shifts. The frequency error at 16 cells per wavelength is 3.4%. The model
-omits the timestep and nonlinear effects. The gates are unchanged.
+Shifted Hammersley velocities with importance weights and 16 cells per
+wavelength removed both. In the [next hosted run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50451723042)
+26 of 28 profiles finished before the time limit. Frequency was within 2.9% and
+damping within 38.1% of the reference, and every seed span and paired change that
+could be formed was inside its limit. Every profile failed the electric
+polarization check (1.07 to 2.11 against 0.60).
 
-The [hosted run of this load](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50451723042)
-reached its time limit after 26 of 28 profiles. A separate evaluation of those
-26 histories gave these results:
-
-- Frequency is within 2.9% and damping within 38.1% of the reference.
-- Every seed span and paired change that could be formed is inside its limit.
-- Every profile fails the electric polarization check (1.07 to 2.11 against
-  0.60). Nineteen also fail the magnetic one, and three fail the log-amplitude
-  residual.
-
-The transverse error oscillates near `±3.16`, the free light-wave frequency
-`sqrt(1 + c^2 k^2)`. It keeps its size while the measured wave decays, and it
-scales with the wave amplitude. Until `t = 4` it barely depends on the seed,
-grid or marker count, so the displaced Maxwellian load launches part of it. The
-rest varies between seeds. The case stays open until the load stops launching
-these waves; the gates are unchanged.
+The linear model with the production grid and full fields gives 1.3 to 2.6 for
+that load, from two causes. The displaced Maxwellian launched light waves near
+`sqrt(1 + c^2 k^2) = 3.16`, and CIC deposition of randomly paired offsets added
+noise to the transverse current. The present load cancels the first and reduces
+the second. In the model, over ten seeds, both modes and both signs, the electric
+polarization error is 0.28 to 0.37 and every fit, polarization and seed-span check
+stays below 80% of its limit. The model omits the timestep and nonlinear effects.
+The matrix and the gates are unchanged, and the hosted run of this load is pending.
 
 ## Evidence
 

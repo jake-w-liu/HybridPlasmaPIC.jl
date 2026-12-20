@@ -18,6 +18,7 @@ function _kempic_orbit_rule(k, guide, cutoff, panels, order)
     scale = cutoff / panels / (2alpha)
     times = Float64[]
     kernels = NTuple{9,Float64}[]
+    displacements = NTuple{3,Float64}[]
     for panel = 1:panels, j in eachindex(rule.values)
         t = (2panel - 1 + rule.values[j]) * scale
         # q/m = -1 and B0 = guide*ey. R maps v(0) to v(-t).
@@ -31,8 +32,9 @@ function _kempic_orbit_rule(k, guide, cutoff, panels, order)
         kernel = weight * (_KEMPIC_I3 - a * transpose(a)) * transpose(rotation)
         push!(times, t)
         push!(kernels, ntuple(i -> kernel[i], 9))
+        push!(displacements, ntuple(i -> weight * a[i], 3))
     end
-    return (; cutoff, alpha, times, kernels)
+    return (; cutoff, alpha, times, kernels, displacements)
 end
 
 function _kempic_maxwell(k, omega, rule)
@@ -117,6 +119,69 @@ function _kempic_conductivity_tail(k, omega, rule)
     return envelope * ((1 + q * u^2) / lambda + 2q * u / lambda^2 + 2q / lambda^3)
 end
 
+# Both light-wave poles near one signed vacuum frequency. The guide field splits
+# them by under one percent, so the second search divides the first root out.
+function _kempic_light_poles(k, direction, rule)
+    start = complex(direction * sqrt(1 + _KEMPIC_C^2 * dot(k, k)))
+    roots = ComplexF64[]
+    for _ = 1:2
+        omega = start
+        converged = false
+        for _ = 1:40
+            response = _kempic_maxwell(k, omega, rule)
+            factors = lu(response.M; check = false)
+            converged = !issuccess(factors)
+            converged && break
+            slope = tr(factors \ response.dM) - sum(root -> inv(omega - root), roots; init = 0.0im)
+            omega -= inv(slope)
+            converged = abs(inv(slope)) <= 1e-13 * abs(omega)
+            converged && break
+        end
+        # Cyclotron damping of these waves is near 1e-8, so they persist through a run.
+        converged && abs(omega - start) < 0.02 * abs(start) && abs(imag(omega)) < 1e-6 ||
+            error("kinetic reference did not resolve a light-wave pole")
+        push!(roots, omega)
+    end
+    abs(roots[1] - roots[2]) > 1e-3 || error("kinetic reference light-wave poles coincide")
+    return roots
+end
+
+# Transverse starting fields that excite no light wave. The particles start with a
+# longitudinal displacement of unit field and the velocity -J of the damped pole.
+# The Laplace transform of Maxwell's equations from that state is M*E(omega) = S.
+# A light wave with left null vector l has an amplitude proportional to l'S, and
+# the four transverse field components are chosen so that all four products vanish.
+function _kempic_starting_fields(k, frame, E, B, J, rule)
+    none = zeros(ComplexF64, 3)
+    forcing(omega, e, b) = im * omega * e - im * _KEMPIC_C^2 * cross(k, b)
+    rows = zeros(ComplexF64, 4, 4)
+    amplitudes = zeros(ComplexF64, 4)
+    poles = vcat(_kempic_light_poles(k, 1, rule), _kempic_light_poles(k, -1, rule))
+    for (j, omega) in enumerate(poles)
+        response = _kempic_maxwell(k, omega, rule)
+        left = svd(response.M).U[:, 3]'
+        displaced = zeros(ComplexF64, 3)
+        for (t, displacement) in zip(rule.times, rule.displacements)
+            displaced .+= exp(im * omega * t) .* displacement
+        end
+        current = norm(k) * displaced + response.C * J
+        amplitudes[j] = left * (forcing(omega, E, B) - im * omega * current)
+        for c = 1:2
+            rows[j, c] = left * forcing(omega, frame[:, c+1], none)
+            rows[j, c+2] = left * forcing(omega, none, frame[:, c+1])
+        end
+    end
+    shift = -(rows \ amplitudes)
+    norm(rows * shift + amplitudes, Inf) <= 1e-12 ||
+        error("kinetic reference could not cancel the launched light waves")
+    return (;
+        E = E + frame[:, 2:3] * shift[1:2],
+        B = B + frame[:, 2:3] * shift[3:4],
+        poles,
+        shift,
+    )
+end
+
 function _kempic_reference(mode)
     k = _kempic_k(mode)
     frame = hcat(k / norm(k), [-k[2], k[1], 0.0] / norm(k), [0.0, 0.0, 1.0])
@@ -135,7 +200,8 @@ function _kempic_reference(mode)
         tail = _kempic_conductivity_tail(k, omega, rule)
         null_defect <= 2e-10 && tail <= 1e-14 && all(isfinite, vcat(E, B, J)) ||
             error("kinetic reference failed its complete Maxwell row or tail gate")
-        return (; omega, E, B, J, null_defect, tail)
+        start = _kempic_starting_fields(k, frame, E, B, J, rule)
+        return (; omega, E, B, J, start_E = start.E, start_B = start.B, null_defect, tail)
     end
     return (;
         k,

@@ -44,19 +44,21 @@ end
 
 # Every cell repeats the same set of antithetic velocity pairs and spatial
 # offsets. An unperturbed stream translated by free gyro-motion is still a
-# lattice. The velocities are randomly shifted Hammersley points, and seeds
-# change the shift and the subcell offsets. The wave resonates near 3.4 thermal
+# lattice. Velocities and offsets are one randomly shifted Hammersley set in five
+# dimensions, and seeds change the shift. The wave resonates near 3.4 thermal
 # speeds, where equal-weight markers are too few to resolve its damping.
 function _kempic_quiet_load(seed, ppc)
     ppc >= 8 && iseven(ppc) || throw(ArgumentError("thermal load needs even ppc >= 8"))
     rng = MersenneTwister(seed)
     count = ppc ÷ 2
-    shift = ntuple(_ -> rand(rng), 3)
+    shift = ntuple(_ -> rand(rng), 5)
     velocity = Matrix{Float64}(undef, 3, count)
+    offsets = ntuple(_ -> Vector{Float64}(undef, count), 2)
     weight = Vector{Float64}(undef, count)
     for j = 1:count
-        point = ((j - 0.5) / count, map(b -> _kempic_radical_inverse(j - 1, b), (2, 3))...)
+        point = ((j - 0.5) / count, map(b -> _kempic_radical_inverse(j - 1, b), (2, 3, 5, 7))...)
         u = mod.(point .+ shift, 1.0)
+        offsets[1][j], offsets[2][j] = u[4], u[5]
         r = _KEMPIC_SAMPLING_WIDTH * sqrt(-2log1p(-u[2]))
         velocity[1, j] = r * cospi(2u[3])
         velocity[2, j] = _KEMPIC_GUIDE_SPEED * (2u[1] - 1)
@@ -68,7 +70,6 @@ function _kempic_quiet_load(seed, ppc)
     # mirrored pairs. Higher moments and resonant sampling remain seed-dependent.
     covariance = Symmetric(velocity * Diagonal(weight) * transpose(velocity))
     velocity = _KEMPIC_SIGMA * (cholesky(covariance).L \ velocity)
-    offsets = ntuple(_ -> (randperm(rng, count) .- 0.5) ./ count, 2)
     max_speed = maximum(j -> norm(view(velocity, :, j)), 1:count)
     covariance_defect =
         norm(velocity * Diagonal(weight) * transpose(velocity) - _KEMPIC_SIGMA^2 * _KEMPIC_I3, Inf)
@@ -81,7 +82,7 @@ function _kempic_initialize(profile, k, polarization)
     grid = FourierGrid(profile.n, ntuple(d -> 2pi * _KEMPIC_WAVE[d] / k[d], 2))
     total = Base.checked_mul(prod(grid.n), profile.ppc)
     particles = ParticleSet{2,Float64}(total; q = -1.0, m = 1.0)
-    state = EMPIC(grid, total; n0 = 1.0, c = _KEMPIC_C, shape = CIC())
+    state = EMPIC(grid, total; n0 = 1.0, c = _KEMPIC_C, shape = TSC())
     quiet = _kempic_quiet_load(profile.seed, profile.ppc)
     ehat = k / norm(k)
     p = 0
@@ -103,11 +104,14 @@ function _kempic_initialize(profile, k, polarization)
         end
     end
     p == total || error("thermal load count differs from the declared particle inventory")
+    # Deposition lowers the charge and current of this mode by the TSC shape factor.
+    # Gauss's law carries it into the longitudinal field; the transverse fields need it too.
+    amplitude = profile.amplitude * prod(d -> sinc(k[d] * grid.dx[d] / 2pi), 1:2)^3
     for cell in CartesianIndices(grid.n)
-        wave = profile.amplitude * cis(sum(d -> k[d] * (cell[d] - 1) * grid.dx[d], 1:2))
+        wave = amplitude * cis(sum(d -> k[d] * (cell[d] - 1) * grid.dx[d], 1:2))
         for c = 1:3
-            state.E[c][cell] = real(wave * polarization.E[c])
-            state.B[c][cell] = real(wave * polarization.B[c]) + (c == 2 ? _KEMPIC_GUIDE : 0)
+            state.E[c][cell] = real(wave * polarization.start_E[c])
+            state.B[c][cell] = real(wave * polarization.start_B[c]) + (c == 2 ? _KEMPIC_GUIDE : 0)
         end
     end
     init_empic!(state, particles)

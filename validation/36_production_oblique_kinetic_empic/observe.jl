@@ -139,7 +139,8 @@ function _kempic_write_references(dir, references)
                 imag(value),
             ) for mode in _KEMPIC_MODES for
             (direction, pole) in ((1, references[mode].forward), (-1, references[mode].backward))
-            for field in (:E, :B, :J) for (c, value) in enumerate(getproperty(pole, field))
+            for field in (:E, :B, :J, :start_E, :start_B) for
+            (c, value) in enumerate(getproperty(pole, field))
         ),
     )
 end
@@ -372,15 +373,28 @@ function _kempic_run(dir::AbstractString; artifact_root = dir)
     try
         references = Dict(mode => _kempic_reference(mode) for mode in _KEMPIC_MODES)
         _kempic_write_references(dir, references)
-        for profile in profiles
+        pole_of(profile) =
+            getproperty(references[profile.mode], profile.direction == 1 ? :forward : :backward)
+        history_path(profile) = joinpath(dir, "$(_kempic_label(profile)).csv")
+        histories = Vector{Any}(undef, length(profiles))
+        progress = ReentrantLock()
+        # Every profile owns its state and file, so the profiles share only the receipt.
+        Threads.@threads :greedy for i in eachindex(profiles)
+            profile = profiles[i]
+            histories[i] = _kempic_history(
+                history_path(profile),
+                profile,
+                references[profile.mode].k,
+                pole_of(profile),
+            )
+            @lock progress begin
+                push!(receipt["completed_profiles"], _kempic_label(profile))
+                _kempic_write_receipt(receipt_path, receipt)
+            end
+        end
+        for (profile, history) in zip(profiles, histories)
             label = _kempic_label(profile)
-            receipt["active_profile"] = label
-            _kempic_write_receipt(receipt_path, receipt)
-            reference = references[profile.mode]
-            pole = profile.direction == 1 ? reference.forward : reference.backward
-            path = joinpath(dir, "$(label).csv")
-            history = _kempic_history(path, profile, reference.k, pole)
-            artifact = relpath(path, artifact_root)
+            artifact = relpath(history_path(profile), artifact_root)
             fit = try
                 _kempic_fit(history)
             catch err
@@ -407,19 +421,17 @@ function _kempic_run(dir::AbstractString; artifact_root = dir)
                     profile,
                     history,
                     fit,
-                    reference.k,
-                    pole,
+                    references[profile.mode].k,
+                    pole_of(profile),
                     artifact,
                 )
                 data[(profile.mode, profile.direction, profile.refinement, profile.seed)] = row
             end
-            push!(receipt["completed_profiles"], label)
         end
         summary = isempty(data) ? "validation_summary.csv" : "fits.csv"
         _kempic_uncertainty!(metrics, data, relpath(joinpath(dir, summary), artifact_root))
         _kempic_source_hashes() == receipt["source_sha256"] ||
             error("oblique kinetic validation source changed during the run")
-        delete!(receipt, "active_profile")
         receipt["metric_count"] = length(metrics)
         receipt["status"] = all(m -> m.status == "pass", metrics) ? "pass" : "fail"
     catch err
