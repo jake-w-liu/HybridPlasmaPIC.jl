@@ -283,3 +283,94 @@ end
     entropy = open_hall_diagnostics(st; donor_entropy = true).electron_pressure.donor_entropy
     @test entropy.total.production === :positive_infinity && entropy.total.cold_heat > 0
 end
+
+# Coarse and fine trials at fixed moments, each from its own first stage.
+function _ohb_separate_trials(st, h, segments)
+    H, n, ui = HybridPlasmaPIC, st.fields.n, st.fields.ui
+    donor, bath = H._open_hall_multidim_donor(st), H._open_hall_electron_bath(st)
+    trial! = donor === nothing ? H._open_hall_rk4! : H._open_hall_multidim_ssp!
+    geometry = if donor !== nothing
+        H._open_hall_multidim_thermal_geometry(st, donor.graph, n)
+    elseif H._open_hall_planar_donor(st) !== nothing
+        H._open_hall_planar_geometry(st, ui, n)
+    end
+    function advance(input, duration)
+        B, pe = map(similar, input.B), similar(input.pe)
+        receipt = trial!(
+            st,
+            B,
+            input.B,
+            duration,
+            n,
+            ui,
+            pe,
+            input.pe,
+            nothing,
+            input.bath_energy,
+            geometry,
+        )
+        return (; B, pe, receipt.bath_energy, receipt.field, receipt.thermal)
+    end
+    history = H._open_hall_bath_cumulative(H._open_hall_bath_history(bath))
+    state = (
+        B = map(copy, st.fields.B),
+        pe = copy(st.fields.pe),
+        bath_energy = H._open_hall_finite_bath_energies(bath, history),
+    )
+    field, thermal = H._OpenHallFieldLedger(), H._OpenHallThermalLedger()
+    error = zero(Rational{BigInt})
+    for _ = 1:segments
+        coarse = advance(state, h / segments)
+        for _ = 1:2
+            state = advance(state, h / 2segments)
+            field = H._open_hall_field_add(field, state.field)
+            thermal = H._open_hall_thermal_add(thermal, state.thermal)
+        end
+        error = max(error, H._exact_max_difference(coarse.pe, state.pe))
+    end
+    return (; state.B, state.pe, state.bath_energy, field, thermal, error)
+end
+
+# The half steps of a segment reuse its first stage. After a rejected level, its first half
+# step is also the first full step of the next one.
+@testset "Open Hall controller reuses equal stages: $transport" for (transport, cells) in (
+    (:centered, 3),
+    (:planar_donor, 1),
+    (:multidimensional_donor, 3),
+)
+    H, h = HybridPlasmaPIC, 1 / 4
+    # The transverse variation vanishes at the faces, where no normal current may flow.
+    Bz = [0.1 / i + (i == 2) * 0.02 * cospi(2 * (j - 1) / cells) for i = 1:3, j = 1:cells]
+    By = [0.05 * (2 - i) for i = 1:3, j = 1:cells]
+    bath = (coefficient = 3 / 8, temperature = 2.0, heat_capacity = 3 / 4 * cells)
+    policy = transport === :centered ? (;) : (; electron_pressure_transport = transport)
+    model(; options...) = first(
+        _ohb_warm(;
+            cells,
+            B = (zeros(3, cells), By, Bz),
+            sat_speeds = (0.5, 0.5),
+            field_rtol = 0.5,
+            electron_thermal_bath = (bath, nothing),
+            electron_conductivity = 1 / 8,
+            policy...,
+            options...,
+        ),
+    )
+    # Half the pressure error of one segment forces the next level.
+    limit = Float64(_ohb_separate_trials(model(), h, 1).error) / 2
+    @test limit > 0
+    st = model(max_levels = 1, pressure_rtol = 0.0, pressure_atol = limit)
+    expected = _ohb_separate_trials(st, h, 2)
+    flow = H._open_hall_field_flow!(st, h)
+    @test flow.level == 1 && !isequal(flow.B, st.fields.B)
+    @test isequal(flow.B, expected.B) && isequal(flow.pressure, expected.pe)
+    @test flow.pressure_error == expected.error
+    @test _ohb_plain(flow.ledger) == _ohb_plain(expected.field)
+    @test _ohb_plain(flow.thermal) == _ohb_plain(expected.thermal)
+    @test flow.bath_energy == expected.bath_energy
+    # Eleven rates for a segment and eight where its full step is already known. Every
+    # trial of four stages projects the field four times.
+    work = st.work
+    @test work.rhs_evaluations == work.rate_projections == 11 + 8 + 11
+    @test work.field_projections == 12 + 8 + 12
+end

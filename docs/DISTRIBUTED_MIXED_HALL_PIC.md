@@ -253,7 +253,9 @@ max|B_coarse - B_fine| ≤ field_atol + field_rtol · max(max|B_base|, max|B_fin
 max|p_coarse - p_fine| ≤ pressure_atol + pressure_rtol · max(p_base, p_fine)   # evolved pressure
 ```
 
-A failed segment restarts the step at the next level. Levels whose `δ` breaks
+The full step and the first half step of a segment share their first rate. A
+failed segment restarts the step at the next level, where the first half step of
+the failed level becomes the first full step. Levels whose `δ` breaks
 the conduction or Robin heat bound are skipped. For a finite bath the
 coarse and fine paths share the same opening energy, and the second half
 starts from the first half's endpoint. The controller applies the pressure

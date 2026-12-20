@@ -443,6 +443,9 @@ function _open_hall_replay_inertia(st, witness, closing, h, report)
     ledger, inertia = _OpenHallFieldLedger(), _open_hall_inertia_zero_work(st)
     error = tolerance = zero(_OpenHallQ)
     n, ui = witness.opening_density, witness.opening_velocity
+    none = (nothing, nothing, nothing, nothing)
+    advance!(out, input, duration; opening = nothing) =
+        _open_hall_rk4!(st, out, input, duration, n, ui, none...; opening)
     metrics = (
         w.rhs_evaluations,
         w.field_projections,
@@ -455,11 +458,9 @@ function _open_hall_replay_inertia(st, witness, closing, h, report)
     w.worst_constraint = w.worst_equation = w.worst_work = zero(_OpenHallQ)
     try
         for _ = 1:report.segments
-            _open_hall_rk4!(st, w.coarse, w.base, delta, n, ui, nothing, nothing, nothing, nothing)
-            first =
-                _open_hall_rk4!(st, w.half, w.base, half, n, ui, nothing, nothing, nothing, nothing)
-            fine =
-                _open_hall_rk4!(st, w.fine, w.half, half, n, ui, nothing, nothing, nothing, nothing)
+            coarse = advance!(w.coarse, w.base, delta)
+            first = advance!(w.half, w.base, half; coarse.opening)
+            fine = advance!(w.fine, w.half, half)
             difference, limit = _open_hall_field_gate(st, w.base, w.coarse, w.fine)
             difference <= limit || throw(
                 ArgumentError(

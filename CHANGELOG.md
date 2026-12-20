@@ -773,6 +773,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Changed
 
+- The open Hall step-doubling controllers, serial and distributed, evaluate the first
+  rate of a segment once and reuse the first half step of a rejected level. Accepted
+  states and receipts are unchanged, and `rhs_evaluations` is smaller.
+
 - Physical-pencil checkpoints write particles without copying them first, and each
   rank hashes its own file. Saved layouts and schemas are unchanged.
 

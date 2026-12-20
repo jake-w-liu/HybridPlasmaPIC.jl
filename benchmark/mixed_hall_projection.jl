@@ -150,10 +150,20 @@ function measure(n, T, revision, comm)
             profiled && largest && show_profile(name, heat)
         end
         if prod(n) <= PIC_CELLS
-            sim = distributed_mixed_hall_pic(op, physics, thermal_ions(n, op.dx, T, comm), B)
-            advance_ions() = step!(sim, dt)
-            report(:pic_step, observe(advance_ions, comm))
-            profiled && smallest && show_profile(:pic_step, advance_ions)
+            ions = thermal_ions(n, op.dx, T, comm)
+            # Construction projects the field again, which an older solver can reject.
+            sim = try
+                distributed_mixed_hall_pic(op, physics, ions, B)
+            catch err
+                err isa HybridPlasmaPIC.MixedHallProjectionError || rethrow()
+                report(:pic_step, (; rejected = err.reason))
+                nothing
+            end
+            if sim !== nothing
+                advance_ions() = step!(sim, dt)
+                report(:pic_step, observe(advance_ions, comm))
+                profiled && smallest && show_profile(:pic_step, advance_ions)
+            end
         end
     end
     root && flush(stdout)

@@ -472,7 +472,8 @@ end
 # Without a controller no finer level follows, so a rejected stage is an argument error.
 function _mixed_pencil_single_advance!(args...)
     try
-        return _mixed_pencil_advance!(args...)
+        report, _ = _mixed_pencil_advance!(args...)
+        return report
     catch err
         err isa HybridPlasmaPIC._OpenHallRetry || rethrow()
         detail = err.detail
@@ -483,6 +484,8 @@ function _mixed_pencil_single_advance!(args...)
     end
 end
 
+# Return the receipt and the powers of the first stage. A later call from the same state
+# passes these powers as `shared`, if no other call has replaced the first rate slot.
 function _mixed_pencil_advance!(
     out,
     B,
@@ -495,7 +498,8 @@ function _mixed_pencil_advance!(
     settings,
     pressure,
     source_time = nothing,
-    bath_energy = nothing,
+    bath_energy = nothing;
+    shared = nothing,
 )
     h, controls, floor, opening, energy = _mixed_pencil_advance_preflight(
         out,
@@ -520,22 +524,26 @@ function _mixed_pencil_advance!(
     pe = pressure === nothing ? nothing : pressure.input
     pstage = _mixed_pencil_thermal_stage(work.thermal)
     kp = _mixed_pencil_thermal_rates(work.thermal)
-    first = _mixed_pencil_advance_rate!(
-        k[1],
-        kp[1],
-        B,
-        pe,
-        n,
-        ui,
-        physics,
-        op,
-        work,
-        volume,
-        controls,
-        floor,
-        opening,
-        energy,
-    )
+    first = if shared === nothing
+        _mixed_pencil_advance_rate!(
+            k[1],
+            kp[1],
+            B,
+            pe,
+            n,
+            ui,
+            physics,
+            op,
+            work,
+            volume,
+            controls,
+            floor,
+            opening,
+            energy,
+        )
+    else
+        shared
+    end
     function advance_stage(j, previous_power)
         divisor = j == 3 ? 1 : 2
         moved = _mixed_pencil_rk_affine!(work.predicted, B, h, divisor, (k[j],), (1,))
@@ -606,7 +614,7 @@ function _mixed_pencil_advance!(
     if pressure !== nothing
         copyto!(parent(pressure.out), parent(pstage))
     end
-    return report
+    return report, first
 end
 
 # Exact addends of one step-doubling receipt. Each value is an exact scalar
@@ -816,6 +824,8 @@ function _mixed_pencil_controlled_advance!(
         op,
     )
     detail = nothing
+    # The first half step of a rejected level is the first full step of the next one.
+    repeated = nothing
     for level = 0:controller.max_levels
         delta, half = try
             HybridPlasmaPIC._open_hall_pair_duration(h, level)
@@ -849,6 +859,7 @@ function _mixed_pencil_controlled_advance!(
                 continue
             end
         end
+        previous = repeated
         HybridPlasmaPIC._mpi_collective_stage(
             op.comm,
             _MIXED_PENCIL_ADVANCE,
@@ -856,6 +867,9 @@ function _mixed_pencil_controlled_advance!(
         ) do
             _mixed_pencil_publish!(B_out, fields.B, 3)
             thermal === nothing || copyto!(parent(pe_out), parent(fields.pe))
+            previous === nothing && return
+            _mixed_pencil_publish!(scratch.coarse, scratch.half, 3)
+            thermal === nothing || copyto!(parent(pressure.coarse), parent(pressure.half))
         end
         receipt = nothing
         error = tolerance = pressure_error = pressure_tolerance = z
@@ -866,21 +880,27 @@ function _mixed_pencil_controlled_advance!(
             middle = start === nothing ? nothing : start + Q(half)
             pair(out, input) = thermal === nothing ? nothing : (out = out, input = input)
             leading, trailing, coarse_bath, fine_bath = try
-                coarse = _mixed_pencil_advance!(
-                    scratch.coarse,
-                    B_out,
-                    n,
-                    ui,
-                    physics,
-                    op,
-                    work,
-                    delta,
-                    settings,
-                    pair(pressure === nothing ? nothing : pressure.coarse, pe_out),
-                    start,
-                    bath_opening,
-                )
-                first = _mixed_pencil_advance!(
+                coarse, shared = if segment == 1 && previous !== nothing
+                    previous, nothing
+                else
+                    _mixed_pencil_advance!(
+                        scratch.coarse,
+                        B_out,
+                        n,
+                        ui,
+                        physics,
+                        op,
+                        work,
+                        delta,
+                        settings,
+                        pair(pressure === nothing ? nothing : pressure.coarse, pe_out),
+                        start,
+                        bath_opening,
+                    )
+                end
+                repeated = nothing
+                # Both steps start from one state and share its first stage.
+                first, _ = _mixed_pencil_advance!(
                     scratch.half,
                     B_out,
                     n,
@@ -892,10 +912,12 @@ function _mixed_pencil_controlled_advance!(
                     settings,
                     pair(pressure === nothing ? nothing : pressure.half, pe_out),
                     start,
-                    bath_opening,
+                    bath_opening;
+                    shared,
                 )
+                segment == 1 && (repeated = first)
                 middle_bath = _mixed_pencil_bath_endpoint(bath_opening, first, thermal)
-                second = _mixed_pencil_advance!(
+                second, _ = _mixed_pencil_advance!(
                     scratch.fine,
                     scratch.half,
                     n,

@@ -3554,7 +3554,8 @@ function _open_hall_rk4!(
     pressure_in,
     source_start,
     bath_opening,
-    donor_geometry = nothing,
+    donor_geometry = nothing;
+    opening = nothing,
 )
     w, op, thermal = st.work, st.op, st.thermal
     planar = donor_geometry !== nothing
@@ -3576,7 +3577,13 @@ function _open_hall_rk4!(
     half_duration = source_start === nothing && bath_opening === nothing ? nothing : duration / 2
     midpoint = source_start === nothing ? nothing : source_start + half_duration
     finish = source_start === nothing ? nothing : source_start + duration
-    p1 = _open_hall_rate!(st, k[1], input, n, ui, pressure_in, rates[1], source_start, bath_opening)
+    # A step from the state of the previous call passes that call's first stage, whose
+    # rates are still in the first slots.
+    p1 = if opening === nothing
+        _open_hall_rate!(st, k[1], input, n, ui, pressure_in, rates[1], source_start, bath_opening)
+    else
+        opening
+    end
     stage_energy = zero(_OpenHallQ)
     _open_hall_affine!(w.raw, input, h, 2, (k[1],), (1,))
     _open_hall_pressure_affine!(pstage, pressure_in, h, 2, (rates[1],), (1,))
@@ -3635,6 +3642,7 @@ function _open_hall_rk4!(
             bath = get(donor, :bath, nothing),
             bath_energy = get(donor, :bath_energy, nothing),
             thermostat = nothing,
+            opening = p1,
         )
     end
     thermal_powers = map(p -> p.thermal, powers)
@@ -3658,7 +3666,16 @@ function _open_hall_rk4!(
         pressure_in === nothing ? nothing :
         _open_hall_conduction_integral(map(p -> p.conduction, thermal_powers), coefficients)
     inertia = _open_hall_inertia_quadrature(powers, coefficients)
-    return (; field = ledger, thermal = heat, conduction, bath, bath_energy, thermostat, inertia)
+    return (;
+        field = ledger,
+        thermal = heat,
+        conduction,
+        bath,
+        bath_energy,
+        thermostat,
+        inertia,
+        opening = p1,
+    )
 end
 
 function _open_hall_bath_pressure_scales(st, bath, energies, opening_density = st.fields.n)
@@ -3962,6 +3979,8 @@ function _open_hall_field_flow!(st, h)
     w.rhs_evaluations = w.field_projections = w.rate_projections = 0
     w.worst_constraint = w.worst_equation = w.worst_work = zero(_OpenHallQ)
     detail = nothing
+    # The first half step of a rejected level is the first full step of the next one.
+    repeated = nothing
     for level = 0:st.controls.max_levels
         delta, half = try
             _open_hall_pair_duration(h, level)
@@ -4005,19 +4024,27 @@ function _open_hall_field_flow!(st, h)
             next_half = source_start === nothing ? nothing : source_start + _exact_rational(half)
             trial = try
                 n, ui = st.fields.n, st.fields.ui
-                coarse = advance!(
-                    st,
-                    w.coarse,
-                    w.base,
-                    delta,
-                    n,
-                    ui,
-                    pressure.coarse,
-                    pressure.base,
-                    source_start,
-                    bath_opening,
-                    donor_geometry,
-                )
+                coarse = if segment == 1 && repeated !== nothing
+                    foreach(copyto!, w.coarse, w.half)
+                    thermal === nothing || copyto!(pressure.coarse, pressure.half)
+                    repeated
+                else
+                    advance!(
+                        st,
+                        w.coarse,
+                        w.base,
+                        delta,
+                        n,
+                        ui,
+                        pressure.coarse,
+                        pressure.base,
+                        source_start,
+                        bath_opening,
+                        donor_geometry,
+                    )
+                end
+                repeated = nothing
+                # Both steps start from one state and share its first stage.
                 first = advance!(
                     st,
                     w.half,
@@ -4029,8 +4056,11 @@ function _open_hall_field_flow!(st, h)
                     pressure.base,
                     source_start,
                     bath_opening,
-                    donor_geometry,
+                    donor_geometry;
+                    opening = coarse.opening,
                 )
+                # The second half step replaces the stored first stage.
+                segment == 1 && (repeated = (bath_energy = first.bath_energy, opening = nothing))
                 second = advance!(
                     st,
                     w.fine,

@@ -352,7 +352,8 @@ function _open_hall_multidim_ssp!(
     source_start,
     bath_opening,
     donor_geometry,
-    entropy = nothing,
+    entropy = nothing;
+    opening = nothing,
 )
     w, op, thermal = st.work, st.op, st.thermal
     graph = _open_hall_multidim_donor(st).graph
@@ -360,7 +361,6 @@ function _open_hall_multidim_ssp!(
     half = Q(h) / 2
     gamma = Q(st.model.closure.γ) - 1
     inflow = map(p -> Q(p) / gamma, thermal.faces)
-    rate = w.rates[1]
     diffusion = donor_geometry.diffusion
     bath_step = _open_hall_multidim_bath_step(donor_geometry.bath, half)
     # All legs use the field, pressure and bath energy of the same SSP stage.
@@ -368,7 +368,13 @@ function _open_hall_multidim_ssp!(
         B = k == 1 ? input : w.stage
         pressure = k == 1 ? pressure_in : thermal.stage
         gradient = _open_hall_donor_gradient(graph, pressure)
-        power = _open_hall_rate!(st, rate, B, n, ui, pressure, nothing, nothing, nothing, gradient)
+        # The first rate has its own slot, because the next step from this state reuses it.
+        rate = w.rates[min(k, 2)]
+        power = if k == 1 && opening !== nothing
+            opening
+        else
+            _open_hall_rate!(st, rate, B, n, ui, pressure, nothing, nothing, nothing, gradient)
+        end
         stage_diffusion = _open_hall_multidim_stage_diffusion(diffusion, pressure, B)
         euler = _open_hall_multidim_pressure_leg(
             st,
@@ -466,6 +472,7 @@ function _open_hall_multidim_ssp!(
         bath = bath,
         bath_energy = d.bath_energy,
         thermostat = nothing,
+        opening = a.power,
     )
 end
 
@@ -570,7 +577,8 @@ function _open_hall_replay_multidim_pressure(
                 nothing,
                 bath_energy,
                 geometry,
-                entropy,
+                entropy;
+                opening = coarse.opening,
             )
             fine = _open_hall_multidim_ssp!(
                 st,
