@@ -821,19 +821,11 @@ function _tah_rhs!(
             E, B = _tah_gather(st, p, marker)
             velocity = ntuple(c -> p.v[c][marker], 3)
             acceleration = _sheared_lorentz_rate(p.q, p.m, E, velocity, B)
-            geo =
+            rates =
                 st.material === nothing ?
-                _tah_point_geometry(st.mesh, ntuple(c -> p.x[c][marker], 3)) : nothing
-            exact_velocity = geo === nothing ? nothing : map(Q, velocity)
+                _tah_position_rate(st.mesh, ntuple(c -> p.x[c][marker], 3), velocity) : nothing
             for c = 1:3
-                output.x[c][marker] =
-                    geo === nothing ? zero(T) :
-                    _tah_round(
-                        T,
-                        _tah_dot(geo.dual[c], exact_velocity),
-                        "annular logical position rate";
-                        preserve_nonzero = true,
-                    )
+                output.x[c][marker] = rates === nothing ? zero(T) : rates[c]
                 output.v[c][marker] = acceleration[c]
                 _add_product!(powers, p.weight[marker], velocity[c], acceleration[c])
                 _add_product!(works, p.weight[marker], velocity[c], E[c])

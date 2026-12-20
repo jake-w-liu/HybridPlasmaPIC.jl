@@ -411,6 +411,41 @@ end
     end
 end
 
+@testset "Orthogonal position rates equal the exact frame $T" for T in (Float32, Float64)
+    mesh = ToroidalAnnulusGrid((5, 4, 6); R0 = T(2), r_inner = T(1) / 4, r_outer = T(1), T)
+    rng = Xoshiro(31)
+    exact(point, velocity) =
+        let geo = H._tah_point_geometry(mesh, point)
+            ntuple(
+                c -> H._tah_round(
+                    T,
+                    H._tah_dot(geo.dual[c], map(Q, velocity)),
+                    "rate";
+                    preserve_nonzero = true,
+                ),
+                3,
+            )
+        end
+    fast = 0
+    for trial = 1:400
+        point = (T(mesh.L[1]) * rand(rng, T), rand(rng, T), rand(rng, T))
+        velocity = ntuple(_ -> T(ldexp(2rand(rng) - 1, rand(rng, -8:8))), 3)
+        trial % 10 == 0 && (velocity = (zero(T), zero(T), velocity[3]))
+        if trial % 10 == 5
+            # The toroidal rate cancels exactly, which only the exact path settles.
+            sine, cosine = sincospi(2point[3])
+            velocity = (cosine, sine, velocity[3])
+        end
+        rates = H._tah_orthogonal_position_rate(mesh, point, velocity)
+        rates === nothing || (fast += 1; @test rates === exact(point, velocity))
+        @test H._tah_position_rate(mesh, point, velocity) === exact(point, velocity)
+    end
+    @test fast >= 320
+    outside, unit = (T(-1), zero(T), zero(T)), (one(T), one(T), one(T))
+    @test H._tah_orthogonal_position_rate(mesh, outside, unit) === nothing
+    @test_throws ArgumentError H._tah_position_rate(mesh, outside, unit)
+end
+
 @testset "Vacuum toroidal flux supports a stationary annulus $T" for T in (Float32, Float64)
     tolerance = 45eps(T)
     _, st, p = annulus_equilibrium_fixture(T)
