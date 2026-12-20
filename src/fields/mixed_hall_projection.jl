@@ -237,17 +237,18 @@ function _mixed_correction!(w::MixedHallProjectionWorkspace{D,T}, op) where {D,T
     return nothing
 end
 
-function _mixed_source_scales(op)
-    dx = _exact_rational(op.dx[1])
-    transverse = zero(Rational{BigInt})
-    for work in op.transverse, k in work.ky
-        transverse += abs(_exact_rational(k))
-    end
-    return _mixed_source_scales(dx, transverse)
-end
+_mixed_source_scales(op) =
+    _mixed_source_scales(_exact_rational(op.dx[1]), map(work -> work.ky, op.transverse))
 
-_mixed_source_scales(dx, transverse) =
-    (divergence = dx * (2 / dx + transverse), current = dx * transverse)
+# Bounds from the spacing along x and the wavenumbers of each transverse axis.
+function _mixed_source_scales(dx, wavenumbers)
+    total = _ExactProductSum()
+    for axis in wavenumbers, k in axis
+        _add_product!(total, abs(k), one(k))
+    end
+    transverse = _exact_rational(total)
+    return (divergence = dx * (2 / dx + transverse), current = dx * transverse)
+end
 
 _mixed_maxabs(a) = maximum(abs, a)
 _mixed_vector_maxabs(vector) = maximum(_mixed_maxabs, vector)

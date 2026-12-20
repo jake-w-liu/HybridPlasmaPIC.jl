@@ -159,9 +159,12 @@ function _mixed_pencil_conduction_workspace(
 end
 
 # Normal conductance over a unit face weight and the transverse loss rate of one cell.
-_mixed_pencil_heat_loss(op, conductivity::NamedTuple) =
+_mixed_pencil_heat_loss(op::DistributedMixedShockOperators, conductivity::NamedTuple) =
     HybridPlasmaPIC._open_hall_aligned_heat_loss_coefficients(op, conductivity.parallel)
-function _mixed_pencil_heat_loss(op::DistributedMixedShockOperators{D}, conductivity) where {D}
+function _mixed_pencil_heat_loss(
+    op::DistributedMixedShockOperators{D},
+    conductivity::NTuple{D},
+) where {D}
     exact = HybridPlasmaPIC._exact_rational
     rates = ntuple(Val(D)) do d
         op.n[d] == 1 ? zero(Rational{BigInt}) : exact(conductivity[d]) / exact(op.dx[d])

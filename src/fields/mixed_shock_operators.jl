@@ -493,21 +493,21 @@ function _mixed_qdot(a, b, op)
     return _exact_rational(interior) + _exact_rational(face) / 2
 end
 
+# Add the outward energy flux density E×B at one node of an x face with the given normal.
+@inline function _add_poynting!(total, E, B, K, normal)
+    _add_product!(total, normal * E[2][K], B[3][K])
+    _add_product!(total, -normal * E[3][K], B[2][K])
+    return nothing
+end
+
 function _mixed_magnetic_budget(B, E, J, rate, op::MixedShockOperators{D}) where {D}
     volume = prod(map(_exact_rational, op.dx))
     area = prod(map(_exact_rational, Base.tail(op.dx)))
-    poynting = zero(Rational{BigInt})
+    outward = _ExactProductSum()
     for side in (1, op.n[1]), I in CartesianIndices(Base.tail(op.n))
-        K = CartesianIndex((side, Tuple(I)...))
-        normal = side == 1 ? -1 : 1
-        poynting +=
-            normal *
-            area *
-            (
-                _exact_rational(E[2][K]) * _exact_rational(B[3][K]) -
-                _exact_rational(E[3][K]) * _exact_rational(B[2][K])
-            )
+        _add_poynting!(outward, E, B, CartesianIndex((side, Tuple(I)...)), side == 1 ? -1 : 1)
     end
+    poynting = area * _exact_rational(outward)
     power = volume * _mixed_qdot(B, rate, op)
     current_work = volume * _mixed_qdot(J, E, op)
     return (

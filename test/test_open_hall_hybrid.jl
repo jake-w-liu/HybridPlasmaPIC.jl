@@ -450,6 +450,27 @@ _open_hall_outward(side, velocity) = side == 1 ? -velocity : velocity
     @test settled > 570 && entered > 100
 end
 
+@testset "Open Hall boundary rows round their exact value once in $T" for T in (Float32, Float64)
+    H, Q = HybridPlasmaPIC, Rational{BigInt}
+    rng = Xoshiro(61)
+    settled = 0
+    for k = 1:600
+        # The second half covers the whole exponent range, which needs rational rows.
+        range = k <= 300 ? (-8:8) : (exponent(floatmin(T)):exponent(floatmax(T))-1)
+        draw() = ldexp(1 + rand(rng, T), rand(rng, range)) * rand(rng, (-1, 1))
+        B, speed, spacing = draw(), k % 7 == 0 ? zero(T) : abs(draw()), abs(draw())
+        target = k % 5 == 0 ? B : k % 5 == 1 ? nextfloat(B) : draw()
+        exact = H._from_exact(T, -Q(speed) * (Q(B) - Q(target)) / Q(spacing))
+        @test H._open_hall_sat_row(B, target, speed, spacing) === exact
+        settled += last(H._open_hall_sat_certified(B, target, speed, spacing))
+        raw = k % 5 == 2 ? -B : draw()
+        @test H._open_hall_sat_assemble(raw, B) === H._from_exact(T, Q(raw) + Q(B))
+    end
+    @test settled >= 300
+    signs = ((-zero(T), -zero(T)), (-zero(T), zero(T)), (one(T), -one(T)))
+    @test all(pair -> H._open_hall_sat_assemble(pair...) === zero(T), signs)
+end
+
 @testset "Open Hall SAT perturbation control" begin
     T = Float64
     for D in (2, 3)

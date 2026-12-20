@@ -2694,8 +2694,11 @@ function _open_hall_electron_internal(op, gamma, pressure)
     Q = _exact_rational
     gamma_minus_one = Q(gamma) - 1
     area = prod(Q, Base.tail(op.dx))
-    weighted = sum(Q(op.sbp.H[I[1]]) * Q(pressure[I]) for I in CartesianIndices(pressure))
-    return area * weighted / gamma_minus_one
+    weighted = _ExactProductSum()
+    for I in CartesianIndices(pressure)
+        _add_product!(weighted, op.sbp.H[I[1]], pressure[I])
+    end
+    return area * Q(weighted) / gamma_minus_one
 end
 
 function _open_hall_thermal_ledger_valid(ledger, bath = nothing, thermostat = nothing)
@@ -3412,13 +3415,31 @@ function _open_hall_sat_parameters(::Type{T}, targets, speeds) where {T}
     return targets, speeds
 end
 
+# -speed*(B - target)/H, rounded once from its exact value.
 @inline function _open_hall_sat_row(B::T, target::T, speed::T, H::T) where {T}
+    value, resolved = _open_hall_sat_certified(B, target, speed, H)
+    resolved && return value
     Q = _exact_rational
-    ideal = -Q(speed) * (Q(B) - Q(target)) / Q(H)
-    return ideal, _from_exact(T, ideal)
+    return _from_exact(T, -Q(speed) * (Q(B) - Q(target)) / Q(H))
 end
 
+# The same from double-doubles, with whether it is certainly rounded. The difference is
+# exact, and the product and quotient add less than 2^-100 of the value in this range.
+@inline function _open_hall_sat_certified(B::T, target::T, speed::T, H::T) where {T}
+    _boris_accuracy_mode() || return zero(T), false
+    difference = _eft_two_sum(Float64(B), -Float64(target))
+    (iszero(difference[1]) || iszero(speed)) && return zero(T), true
+    product = _dd_mul(difference, -Float64(speed))
+    value, rest = _dd_div(product, (Float64(H), 0.0))
+    0x1p-800 <= abs(product[1]) <= 0x1p800 && 0x1p-800 <= abs(value) <= 0x1p800 ||
+        return zero(T), false
+    bound = 0x1p-100 * abs(value)
+    return _certain_rounding(T, value, value + (rest - bound), value + (rest + bound))
+end
+
+# One native addition rounds the exact sum once. Adding zero stores +0 for either zero.
 @inline function _open_hall_sat_assemble(raw::T, sat::T) where {T}
+    _boris_accuracy_mode() && return raw + sat + zero(T)
     return _from_exact(T, _exact_rational(raw) + _exact_rational(sat))
 end
 
@@ -3464,13 +3485,12 @@ function _open_hall_rate!(
         for side = 1:2, I in CartesianIndices(Base.tail(op.n)), c = 2:3
             ix = side == 1 ? 1 : op.n[1]
             index = CartesianIndex((ix, Tuple(I)...))
-            _, value = _open_hall_sat_row(
+            w.sat[c][index] = _open_hall_sat_row(
                 B[c][index],
                 st.targets[side][c-1],
                 st.sat_speeds[side],
                 op.sbp.H[ix],
             )
-            w.sat[c][index] = value
         end
         foreach(a -> _mixed_finite(a, "open Hall materialized SAT"), w.sat)
         for c = 1:3, I in CartesianIndices(w.raw[c])

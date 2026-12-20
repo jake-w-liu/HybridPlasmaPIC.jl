@@ -44,7 +44,7 @@ function _mixed_pencil_sat_rows!(
         map!(x -> iszero(x) ? zero(T) : x, assembled[c], raw[c])
     end
 
-    exact = HybridPlasmaPIC._exact_rational
+    exact, add! = HybridPlasmaPIC._exact_rational, HybridPlasmaPIC._add_product!
     area = prod(exact, Base.tail(op.dx))
     no_work = zero(Rational{BigInt})
     return ntuple(2) do side
@@ -52,28 +52,28 @@ function _mixed_pencil_sat_rows!(
         iszero(speed) && return (no_work, no_work, no_work)
         ix = side == 1 ? 1 : op.n[1]
         H = op.sbp.H[ix]
-        weight = area * exact(H)
-        ideal_work, stored_work, assembly_work = no_work, no_work, no_work
+        # Exact sums of B*(B - target), B*sat and B*(value - raw - sat). Only corrected face
+        # rows can contribute, and the last one compares the stored row with its two rates.
+        distance, stored, assembly = ntuple(_ -> HybridPlasmaPIC._ExactProductSum(), 3)
         for c = 2:3, I in CartesianIndices(Base.tail(axes(field[c])))
             index = CartesianIndex((ix, Tuple(I)...))
-            b, r = field[c][index], raw[c][index]
-            ideal, sat = HybridPlasmaPIC._open_hall_sat_row(b, targets[side][c-1], speed, H)
+            b, r, target = field[c][index], raw[c][index], targets[side][c-1]
+            sat = HybridPlasmaPIC._open_hall_sat_row(b, target, speed, H)
             isfinite(sat) ||
                 throw(ArgumentError("distributed mixed Hall SAT rate exceeds grid range"))
             value = HybridPlasmaPIC._open_hall_sat_assemble(r, sat)
             isfinite(value) ||
                 throw(ArgumentError("distributed mixed Hall combined SAT rate exceeds grid range"))
             assembled[c][index] = value
-
-            # Only corrected face rows can contribute. Compare the actually
-            # stored full row against the exact sum of the two stored rates.
-            weighted_b = weight * exact(b)
-            stored_sat = exact(sat)
-            ideal_work += weighted_b * ideal
-            stored_work += weighted_b * stored_sat
-            assembly_work += weighted_b * (exact(value) - exact(r) - stored_sat)
+            add!(distance, b, b)
+            add!(distance, b, -target)
+            add!(stored, b, sat)
+            add!(assembly, b, value)
+            add!(assembly, b, -r)
+            add!(assembly, b, -sat)
         end
-        (ideal_work, stored_work, assembly_work)
+        weight = area * exact(H)
+        (-area * exact(speed) * exact(distance), weight * exact(stored), weight * exact(assembly))
     end
 end
 

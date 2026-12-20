@@ -195,20 +195,20 @@ jobs:
             julia --project=. tools/ci_distributed_fft.jl "$mode" \
               "$RUNNER_TEMP/distributed-models-env" "$MPI_RANKS"
           done
-      - name: Check out the iterative mixed Hall projection
+      - name: Check out the mixed Hall operators with separate transforms
         if: ${{ !cancelled() && matrix.mode == 'models-extended-mixed-hall' }}
         uses: actions/checkout@v7
         with:
-          ref: 63d8c2599cc24196a4ffb9f7dda61abc131a3315
-          path: .hpic-before-projection
+          ref: 682e983bdd5f1e64787868dfe72877c7d8110725
+          path: .hpic-before-mixed-hall
           persist-credentials: false
-      - name: Compare the mixed Hall projection on two revisions
+      - name: Compare the mixed Hall advance on two revisions
         if: ${{ !cancelled() && matrix.mode == 'models-extended-mixed-hall' }}
         shell: bash
         run: |
           set -euo pipefail
-          before="$RUNNER_TEMP/before-projection-env"
-          julia --project=. .hpic-before-projection/tools/ci_distributed_fft.jl prepare "$before" 2
+          before="$RUNNER_TEMP/before-mixed-hall-env"
+          julia --project=. .hpic-before-mixed-hall/tools/ci_distributed_fft.jl prepare "$before" 2
           for ranks in $([[ "$MPI_RANKS" == 2 ]] && echo 1) "$MPI_RANKS"; do
             for revision in current before; do
               environment="$RUNNER_TEMP/distributed-models-env"
@@ -220,8 +220,9 @@ jobs:
                 julia = `$(Base.julia_cmd()) --threads=1 --project=$environment`
                 run(`$(MPI.mpiexec()) -n $ranks timeout --kill-after=30 1200 $julia $script $revision`)
               ' "$ranks" "$environment" "$revision" || {
-                # The former solver may exceed its limit. The current one may not.
-                [[ "$revision" == before ]] && echo "before: no result at $ranks ranks"
+                # The former revision may exceed its limit. The current one may not.
+                [[ "$revision" == before ]] || exit 1
+                echo "before: no result at $ranks ranks"
               }
             done
           done

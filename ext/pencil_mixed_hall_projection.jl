@@ -274,13 +274,13 @@ end
 function _mixed_pencil_constraint_report(rows, op, relative, absolute, source)
     exact = HybridPlasmaPIC._exact_rational
     dx = exact(op.dx[1])
-    transverse = sum(a -> sum(k -> abs(exact(imag(k))), a), op.ik)
+    wavenumbers = map(axis -> Iterators.map(imag, axis), op.ik)
     return HybridPlasmaPIC._mixed_direct_constraint_report(
         iszero(rows[3]),
         exact(rows[1]),
         exact(rows[2]),
         dx,
-        HybridPlasmaPIC._mixed_source_scales(dx, transverse),
+        HybridPlasmaPIC._mixed_source_scales(dx, wavenumbers),
         relative,
         absolute,
         exact(source),

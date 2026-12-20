@@ -24,6 +24,27 @@ _mho_close(fields, expected, comm) =
         _mho_error(field, values, comm) <= 256 * eps() * max(1, maximum(abs, values))
     end
 
+# Exact ideal, stored and assembly work of the face penalty on one side, over all ranks.
+function _mho_penalty_work(op, B, raw, assembled, targets, speed, x)
+    ext = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICPencilFFTSExt)
+    Q = Rational{BigInt}
+    b, r, value = (map(PencilArrays.global_view, a) for a in (B, raw, assembled))
+    z = zero(Q)
+    return ext._pencil_exact_sum(op.comm, "Test", "owned", "total", (z, z, z), (a, c) -> a .+ c) do
+        ideal, stored, assembly = z, z, z
+        weight = prod(Q, op.dx) / 2
+        for c = 2:3, I in CartesianIndices(Base.tail(axes(b[c])))
+            field = Q(b[c][x, I])
+            exact = -Q(speed) * (field - Q(targets[c-1])) / (Q(op.dx[1]) / 2)
+            rounded = Q(HybridPlasmaPIC._from_exact(Float64, exact))
+            ideal += weight * field * exact
+            stored += weight * field * rounded
+            assembly += weight * field * (Q(value[c][x, I]) - Q(r[c][x, I]) - rounded)
+        end
+        (ideal, stored, assembly)
+    end
+end
+
 # A generic field that excites every transverse mode and is not symmetric in x.
 _mho_wave(n, c) = [
     cos(1.7 * c + 0.9 * I[1] + sum(d -> (d + 0.3) * I[d]^2, 2:length(n))) / 4 for
@@ -92,6 +113,13 @@ _mho_wave(n, c) = [
             recomputed =
                 mixed_magnetic_rate_budget(local_B, result.hall.E, result.hall.J, local_rate, op)
             @test recomputed.magnetic_power == result.budget.magnetic_power
+            budget, raw = result.budget, result.hall.rate
+            for (side, x) in enumerate((1, n[1]))
+                names = (:ideal_sat_work, :sat_work, :assembly_work)
+                stored = map(name -> getproperty(budget, name)[side], names)
+                inputs_at = (local_B, raw, local_rate, targets[side], speeds[side], x)
+                @test _mho_penalty_work(op, inputs_at...) == stored
+            end
         end
 
         # Fields near the end of the number range are scaled before their transform.
@@ -132,6 +160,11 @@ end
     @test value === 0 && failed isa DomainError
     # Work after a failure does not run and cannot replace it.
     @test ext._mixed_pencil_defer(() -> error("second"), failed) === failed
+end
+
+@testset "Pencil extension methods are unambiguous" begin
+    ext = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICPencilFFTSExt)
+    @test isempty(detect_ambiguities(ext))
 end
 
 @testset "Distributed mixed Hall products outside the normal range" begin

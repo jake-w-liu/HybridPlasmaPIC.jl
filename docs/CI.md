@@ -177,7 +177,7 @@ errors, work, constraints and restart checks in `implicit-yee-em-mode.log`.
 and nonzero work on the periodic map in `sheared-hall-wave.log`.
 
 `pencil-models-mixed-hall` also compares [projection, RK4 and ion step times](../benchmark/mixed_hall_projection.jl)
-with the former iterative projection.
+with the operators at `682e983b`, which transformed each derivative separately.
 
 `shock-cn` compares [complete implicit shock steps](../benchmark/shock_cn_steps.jl) with
 the first version of the solver and saves their times in `shock-cn-steps.log`.

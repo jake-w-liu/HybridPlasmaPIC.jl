@@ -22,10 +22,11 @@ function _mhx_owned(op, values)
     return field, ranges
 end
 
-function _mhx_workspace(op::DistributedMixedShockOperators{D,T}, law) where {D,T}
+function _mhx_workspace(op, law)
+    inflow = one(eltype(op.dx))
     return distributed_mixed_hall_step_workspace(
         op;
-        electron_inflow_pressure = (one(T), one(T)),
+        electron_inflow_pressure = (inflow, inflow),
         electron_conductivity = law,
     )
 end

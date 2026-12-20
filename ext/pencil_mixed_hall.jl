@@ -533,18 +533,17 @@ function _mixed_pencil_owned_budget(B, E, J, rate, op)
     Bₗ, Eₗ, Jₗ, rateₗ = map(parent, B), map(parent, E), map(parent, J), map(parent, rate)
     volume = prod(map(exact, op.dx))
     area = prod(map(exact, Base.tail(op.dx)))
-    lower = zero(Rational{BigInt})
-    upper = zero(Rational{BigInt})
+    lower, upper = HybridPlasmaPIC._ExactProductSum(), HybridPlasmaPIC._ExactProductSum()
     for I in CartesianIndices(Base.tail(axes(Bₗ[1])))
-        lo, hi = CartesianIndex((1, Tuple(I)...)), CartesianIndex((op.n[1], Tuple(I)...))
-        lower -= exact(Eₗ[2][lo]) * exact(Bₗ[3][lo]) - exact(Eₗ[3][lo]) * exact(Bₗ[2][lo])
-        upper += exact(Eₗ[2][hi]) * exact(Bₗ[3][hi]) - exact(Eₗ[3][hi]) * exact(Bₗ[2][hi])
+        low, high = CartesianIndex((1, Tuple(I)...)), CartesianIndex((op.n[1], Tuple(I)...))
+        HybridPlasmaPIC._add_poynting!(lower, Eₗ, Bₗ, low, -1)
+        HybridPlasmaPIC._add_poynting!(upper, Eₗ, Bₗ, high, 1)
     end
     return (
         volume * HybridPlasmaPIC._mixed_qdot(Bₗ, rateₗ, op),
         volume * HybridPlasmaPIC._mixed_qdot(Jₗ, Eₗ, op),
-        area * lower,
-        area * upper,
+        area * exact(lower),
+        area * exact(upper),
     )
 end
 

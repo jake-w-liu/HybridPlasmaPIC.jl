@@ -128,16 +128,16 @@ function _open_hall_gather!(st::OpenHallHybrid{D,T}, ps, fields) where {D,T}
 end
 
 function _open_hall_grid_charge(st, f)
-    face_sum = interior_sum = zero(_OpenHallQ)
+    face_sum, interior_sum = _ExactProductSum(), _ExactProductSum()
     nx = st.op.n[1]
     for I in CartesianIndices(f.n)
-        density = _exact_rational(f.n[I])
-        if _open_hall_end_node(I[1], nx)
-            face_sum += density
-        else
-            interior_sum += density
-        end
+        density = f.n[I]
+        _add_product!(
+            _open_hall_end_node(I[1], nx) ? face_sum : interior_sum,
+            density,
+            one(density),
+        )
     end
     face, interior = _open_hall_cell_volumes(st.op)
-    return face * face_sum + interior * interior_sum
+    return face * _exact_rational(face_sum) + interior * _exact_rational(interior_sum)
 end
