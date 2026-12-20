@@ -412,7 +412,7 @@ end
 end
 
 @testset "Orthogonal position rates equal the exact frame $T" for T in (Float32, Float64)
-    mesh = ToroidalAnnulusGrid((5, 4, 6); R0 = T(2), r_inner = T(1) / 4, r_outer = T(1), T)
+    mesh = ToroidalAnnulusGrid((5, 5, 7); R0 = T(2), r_inner = T(1) / 4, r_outer = T(1), T)
     rng = Xoshiro(31)
     exact(point, velocity) =
         let geo = H._tah_point_geometry(mesh, point)
