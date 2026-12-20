@@ -108,6 +108,36 @@ function profile_steps(n, T)
     advance() = step!(st, species, T(1) / 64)
     advance()
     show_profile("open Hall steps on $n", advance)
+    show_allocations("open Hall steps on $n", advance)
+    return nothing
+end
+
+# Sampled allocation bytes per step by the innermost package frame that made them.
+function show_allocations(name, advance; steps = 4, rate = 0.05)
+    Profile.Allocs.clear()
+    Profile.Allocs.@profile sample_rate = rate for _ = 1:steps
+        advance()
+    end
+    sites = Dict{String,Int}()
+    for allocation in Profile.Allocs.fetch().allocs
+        trace = allocation.stacktrace
+        index = findfirst(trace) do frame
+            file = string(frame.file)
+            occursin("HybridPlasmaPIC", file) && !occursin("benchmark", file)
+        end
+        key = if index === nothing
+            "outside the package"
+        else
+            frame = trace[index]
+            string(basename(string(frame.file)), ":", frame.line, " ", frame.func)
+        end
+        sites[key] = get(sites, key, 0) + allocation.size
+    end
+    println("sampled allocation bytes per step of ", name)
+    for (key, bytes) in first(sort!(collect(sites); by = last, rev = true), 20)
+        println("    ", round(Int, bytes / rate / steps), " ", key)
+    end
+    Profile.Allocs.clear()
     return nothing
 end
 
