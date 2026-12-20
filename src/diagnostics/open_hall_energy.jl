@@ -21,42 +21,39 @@ function _open_hall_electron_terms(st::OpenHallHybrid{D,T}, f) where {D,T}
     return terms
 end
 
-# `logs` keeps logarithm bounds between the intervals of one step.
-function _open_hall_energy_interval(st, f, species, logs = nothing)
-    if st.thermal !== nothing
-        energy =
-            _kinetic_energy_rational(species) +
-            _open_hall_weighted_field_energy(st, f.B) +
-            _open_hall_electron_internal(st, f.pe)
-        return energy, energy
-    end
-    terms = _open_hall_electron_terms(st, f)
-    lower, upper = _isothermal_log_bounds(terms, st.controls.log_bits, logs)
+# The exact energy of one state apart from isothermal logarithms: their density
+# terms, or nothing when the electron pressure evolves and its energy is in `offset`.
+# A step forms these once for each state, for both energies and their change.
+function _open_hall_energy_parts(st, f, species)
     offset = _kinetic_energy_rational(species) + _open_hall_weighted_field_energy(st, f.B)
-    return lower + offset, upper + offset
+    if st.thermal !== nothing
+        return (; terms = nothing, offset = offset + _open_hall_electron_internal(st, f.pe))
+    end
+    return (; terms = _open_hall_electron_terms(st, f), offset)
+end
+
+# `logs` keeps logarithm bounds between the intervals of one step.
+_open_hall_energy_interval(st, f, species, logs = nothing) =
+    _open_hall_parts_energy(st, _open_hall_energy_parts(st, f, species), logs)
+
+function _open_hall_parts_energy(st, parts, logs)
+    parts.terms === nothing && return parts.offset, parts.offset
+    lower, upper = _isothermal_log_bounds(parts.terms, st.controls.log_bits, logs)
+    return lower + parts.offset, upper + parts.offset
 end
 
 # Merge signed density coefficients before enclosure, so identical endpoint
 # logarithms cancel exactly rather than leaving two independent interval widths.
-function _open_hall_energy_change_interval(
-    st,
-    old,
-    endpoint,
-    old_species,
-    new_species,
-    logs = nothing,
-)
+# Both parts hold isothermal terms.
+function _open_hall_parts_energy_change(st, old, endpoint, logs)
     terms = Dict{UInt64,_OpenHallQ}()
-    for (fields, sign) in ((old, -1), (endpoint, 1))
-        for (base, coefficient) in _open_hall_electron_terms(st, fields)
+    for (parts, sign) in ((old, -1), (endpoint, 1))
+        for (base, coefficient) in parts.terms
             _isothermal_add_log!(terms, BigInt(base), sign * coefficient)
         end
     end
     lower, upper = _isothermal_log_bounds(terms, st.controls.log_bits, logs)
-    offset =
-        _kinetic_energy_rational(new_species) - _kinetic_energy_rational(old_species) +
-        _open_hall_weighted_field_energy(st, endpoint.B) -
-        _open_hall_weighted_field_energy(st, old.B)
+    offset = endpoint.offset - old.offset
     return lower + offset, upper + offset
 end
 

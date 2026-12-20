@@ -4389,17 +4389,13 @@ function step!(st::OpenHallHybrid{D,T}, species::AbstractVector, dt::Real) where
         _open_hall_direct_state(st, endpoint.B)
         # The change and the endpoint intervals take the logarithms of the same densities.
         logs = Dict{UInt64,NTuple{2,BigInt}}()
-        energy_before = _open_hall_energy_interval(st, st.fields, species, logs)
-        energy_after = _open_hall_energy_interval(st, endpoint, transport.particles, logs)
+        parts_before = _open_hall_energy_parts(st, st.fields, species)
+        parts_after = _open_hall_energy_parts(st, endpoint, transport.particles)
+        energy_before = _open_hall_parts_energy(st, parts_before, logs)
+        energy_after = _open_hall_parts_energy(st, parts_after, logs)
+        # The field flow leaves `thermal` empty exactly when the model has no pressure state.
         energy_change = if field.thermal === nothing
-            _open_hall_energy_change_interval(
-                st,
-                st.fields,
-                endpoint,
-                species,
-                transport.particles,
-                logs,
-            )
+            _open_hall_parts_energy_change(st, parts_before, parts_after, logs)
         else
             delta = energy_after[1] - energy_before[1]
             (delta, delta)
