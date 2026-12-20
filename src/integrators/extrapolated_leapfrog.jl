@@ -913,8 +913,7 @@ end
 
 # The rounding of an exact `value + rest` from an error-free sum. At Float64 the sum has
 # already rounded it, ties included. At Float32 a nonzero rest can decide a second tie.
-@inline _exact_pair_rounding(::Type{Float64}, value, rest) =
-    iszero(value) ? 0.0 : value, true
+@inline _exact_pair_rounding(::Type{Float64}, value, rest) = iszero(value) ? 0.0 : value, true
 @inline function _exact_pair_rounding(::Type{Float32}, value, rest)
     rounded = Float32(value)
     return iszero(value) ? 0.0f0 : rounded, iszero(rest) && isfinite(rounded)
@@ -950,8 +949,7 @@ end
     total, low = _eft_two_sum(start, quotient)
     value, rest = _eft_two_sum(total, low + (remainder + rest) / divisor)
     bound = 4 * Float64(N + 8)^2 * 0x1p-106 * magnitude
-    rounded, resolved =
-        _certain_rounding(T, value, value + (rest - bound), value + (rest + bound))
+    rounded, resolved = _certain_rounding(T, value, value + (rest - bound), value + (rest + bound))
     resolved && return rounded, true
     # A binary duration often gives a tie or a zero, which no bound can decide.
     _rk4_pair_is_exact((value, rest), start, h, divisor, rates, weights) || return zero(T), false

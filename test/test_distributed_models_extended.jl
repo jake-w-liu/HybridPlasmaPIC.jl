@@ -7,13 +7,8 @@ using HybridPlasmaPIC, PencilArrays, PencilFFTs, MPI, Test
 include("distributed_model_helpers.jl")
 ensure_mpi_initialized!()
 
-const EXTENDED_GROUPS = (
-    "collisional",
-    "mixed-hall-fields",
-    "mixed-hall-controller",
-    "mixed-hall-boundaries",
-    "other",
-)
+const EXTENDED_GROUPS =
+    ("collisional", "mixed-hall-fields", "mixed-hall-controller", "mixed-hall-boundaries", "other")
 const SELECTED_GROUPS = isempty(ARGS) ? EXTENDED_GROUPS : Tuple(ARGS)
 SELECTED_GROUPS ⊆ EXTENDED_GROUPS || error("Unsupported extended model groups: $SELECTED_GROUPS")
 

@@ -206,8 +206,7 @@ end
     exact = (+, -, *, /)
     decided = 0
     for T in (Float32, Float64), _ = 1:300
-        draw() =
-            rand(rng, 1:12) == 1 ? zero(T) : T(ldexp(2rand(rng) - 1, rand(rng, -20:20)))
+        draw() = rand(rng, 1:12) == 1 ? zero(T) : T(ldexp(2rand(rng) - 1, rand(rng, -20:20)))
         stack = [(H._bounded(x), Q(x)) for x in (draw() for _ = 1:4)]
         for _ = 1:6
             (a, A), (b, B) = rand(rng, stack), rand(rng, stack)

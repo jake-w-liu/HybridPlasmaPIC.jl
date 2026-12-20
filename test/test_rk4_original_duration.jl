@@ -87,7 +87,9 @@ end
     rates = (T(6), zero(T), zero(T), T(6) * T(0x1p-40))
     second = H._RK4Affine(eps(T) / 2, 6)
     rounded = H._rk4_affine_certified(second, one(T), rates, (1, 2, 2, 1))
-    @test rounded == (T === Float64 ? (nextfloat(one(T)), true) : (zero(T), false))
+    # An unresolved value is never read.
+    @test last(rounded) == (T === Float64)
+    T === Float64 && @test first(rounded) === nextfloat(one(T))
     @test H._rk4_affine_exact(second, one(T), rates, (1, 2, 2, 1)) === nextfloat(one(T))
     @test !last(certify(one(T), one(T), T(Inf)))
     @test H._rk4_affine_exact(H._RK4Affine(eps(T) / 2, 1), one(T), (one(T),), (1,)) === one(T)
