@@ -198,6 +198,47 @@ end
     @test largest([floatmax(T), one(T)], [-floatmax(T), zero(T)]) == 2 * Q(floatmax(T))
 end
 
+@testset "Bounded double-double enclosures and roundings" begin
+    H, Q = HybridPlasmaPIC, Rational{BigInt}
+    rng = Xoshiro(139)
+    value(x) = Q(x.value[1]) + Q(x.value[2])
+    operations = (H._bounded_add, H._bounded_sub, H._bounded_mul, H._bounded_div)
+    exact = (+, -, *, /)
+    decided = 0
+    for T in (Float32, Float64), _ = 1:300
+        draw() =
+            rand(rng, 1:12) == 1 ? zero(T) : T(ldexp(2rand(rng) - 1, rand(rng, -20:20)))
+        stack = [(H._bounded(x), Q(x)) for x in (draw() for _ = 1:4)]
+        for _ = 1:6
+            (a, A), (b, B) = rand(rng, stack), rand(rng, stack)
+            k = rand(rng, 1:4)
+            k == 4 && iszero(B) && continue
+            result, R = operations[k](a, b), exact[k](A, B)
+            # A long chain of products may leave the decided range.
+            H._bounded_decided(result) && @test abs(value(result) - R) <= Q(result.error)
+            rounded, certain = H._bounded_round(T, result)
+            certain && (decided += 1; @test rounded === H._from_exact(T, R))
+            push!(stack, (result, R))
+        end
+    end
+    @test decided >= 3000
+    # Rationals lift with their exact remainder, and only an exact zero rounds to zero.
+    third = H._bounded(Q(1, 3))
+    @test 0 < abs(value(third) - Q(1, 3)) <= Q(third.error) < Q(1, 3) / BigInt(2)^105
+    @test H._bounded_round(Float64, third) == (1 / 3, true)
+    lost = H._bounded_sub(third, H._bounded(1 / 3))
+    @test !last(H._bounded_round(Float64, H._bounded_sub(lost, lost)))
+    half = H._bounded(0.5)
+    @test H._bounded_round(Float64, H._bounded_sub(half, half)) == (0.0, true)
+    # Values beyond the decided range, and quotients by an uncertain zero, stay undecided.
+    for x in (0x1p-901, 0x1p901, Inf, NaN)
+        @test !H._bounded_decided(H._bounded(x))
+    end
+    @test !H._bounded_decided(H._bounded_mul(H._bounded(0x1p500), H._bounded(0x1p500)))
+    @test !H._bounded_decided(H._bounded_div(third, H._bounded_sub(lost, lost)))
+    @test !H._bounded_decided(H._bounded_mul(H._bounded(0.0), H._bounded(Inf)))
+end
+
 @testset "Inverse root sums with opposed signs" begin
     Q = Rational{BigInt}
     # Full-precision inputs make the exact comparison operands differ in size.

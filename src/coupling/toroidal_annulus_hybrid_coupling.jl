@@ -55,29 +55,66 @@ function _particle_cell_position(
     return coordinate
 end
 
+# A quotient of stored values rounded once. Native IEEE division already rounds the exact
+# quotient to nearest, at both ends of the range too; other modes divide the rationals.
+@inline function _tah_quotient(a::T, b::T, context; preserve_nonzero = false) where {T}
+    _boris_accuracy_mode() ||
+        return _tah_round(T, _exact_rational(a) / _exact_rational(b), context; preserve_nonzero)
+    iszero(a) && return zero(T)
+    quotient = a / b
+    isfinite(quotient) && (!preserve_nonzero || !iszero(quotient)) ||
+        throw(ArgumentError("$context is outside its materialized range"))
+    return quotient
+end
+
+# Exact cell volumes of each radial and poloidal ring, which every turn shares.
+_tah_ring_volumes(mesh) =
+    [_tah_volume(mesh, CartesianIndex(i, j, 1)) for i = 1:mesh.n[1], j = 1:mesh.n[2]]
+
 function _tah_moments!(st, species)
     sums, f, mesh = st.work.moments, st.work.fields, st.mesh
-    foreach(a -> fill!(a, zero(_CompositeQ)), sums)
-    Q = _exact_rational
-    for p in species
-        if st.material === nothing
-            _deposit_exact_charged_moments!(sums, p, mesh, CIC(), Val(:fold_x))
-        else
-            _tah_material_deposit!(sums, p, mesh)
+    T = eltype(f.n)
+    if st.material === nothing
+        # Double-double rows, with exact sums only where a rounding stays undecided.
+        _charged_moments!(
+            (k, value) -> _tah_round(
+                T,
+                value,
+                k == 1 ? "annular actual density" : "annular ion current";
+                preserve_nonzero = k == 1,
+            ),
+            I -> CartesianIndex(I[1], I[2]),
+            (f.n, f.Ji...),
+            sums,
+            species,
+            mesh,
+            CIC(),
+            Val(:fold_x),
+            _tah_ring_volumes(mesh),
+        )
+    else
+        foreach(a -> fill!(a, zero(_CompositeQ)), sums)
+        foreach(p -> _tah_material_deposit!(sums, p, mesh), species)
+        for I in CartesianIndices(f.n)
+            volume = _tah_volume(mesh, I)
+            f.n[I] = _tah_round(
+                T,
+                sums[1][I] / volume,
+                "annular actual density";
+                preserve_nonzero = true,
+            )
+            for c = 1:3
+                f.Ji[c][I] = _tah_round(T, sums[c+1][I] / volume, "annular ion current")
+            end
         end
     end
-    T = eltype(f.n)
     for I in CartesianIndices(f.n)
-        volume = _tah_volume(mesh, I)
-        f.n[I] =
-            _tah_round(T, sums[1][I] / volume, "annular actual density"; preserve_nonzero = true)
         f.n[I] > 0 ||
             throw(ArgumentError("annular actual density must be positive; no floor is supplied"))
         f.ninv[I] =
-            _tah_round(T, inv(Q(f.n[I])), "annular reciprocal density"; preserve_nonzero = true)
+            _tah_quotient(one(T), f.n[I], "annular reciprocal density"; preserve_nonzero = true)
         for c = 1:3
-            f.Ji[c][I] = _tah_round(T, sums[c+1][I] / volume, "annular ion current")
-            f.ui[c][I] = _tah_round(T, Q(f.Ji[c][I]) / Q(f.n[I]), "annular ion velocity")
+            f.ui[c][I] = _tah_quotient(f.Ji[c][I], f.n[I], "annular ion velocity")
         end
     end
     return nothing

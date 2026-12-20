@@ -42,6 +42,7 @@ include("extensions.jl")
 include("utils/validation.jl")
 include("utils/exact_arithmetic.jl")
 include("utils/error_free_arithmetic.jl")
+include("utils/bounded_double.jl")
 include("utils/exact_linear_solve.jl")
 include("utils/scalar_ops.jl")
 
