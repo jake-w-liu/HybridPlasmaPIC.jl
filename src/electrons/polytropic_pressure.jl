@@ -44,7 +44,7 @@ function _polytropic_scaled_exp_bounds(lower::Rational{BigInt}, upper::Rational{
             1,
         )
     logbits = Base.checked_add(Base.checked_add(bits, magnitude_bits), 8)
-    loglo, loghi = _isothermal_atanh_log_bounds(Rational{BigInt}(1, 3), logbits)
+    loglo, loghi = map(n -> n // (BigInt(1) << logbits), _scaled_log_bounds(2, logbits))
     exponent = floor(BigInt, 2midpoint / (loglo + loghi))
     reduced_lower = lower - exponent * (exponent >= 0 ? loghi : loglo)
     reduced_upper = upper - exponent * (exponent >= 0 ? loglo : loghi)
@@ -137,10 +137,10 @@ end
 
 function _polytropic_logarithm_bounds(x::Rational{BigInt}, bits::Int)
     x > 0 || throw(ArgumentError("logarithm input must be positive"))
-    logtwo = _isothermal_atanh_log_bounds(Rational{BigInt}(1, 3), bits)
-    nlo, nhi = _isothermal_integer_log_bounds(numerator(x), bits, logtwo)
-    dlo, dhi = _isothermal_integer_log_bounds(denominator(x), bits, logtwo)
-    return nlo - dhi, nhi - dlo
+    nlo, nhi = _scaled_log_bounds(numerator(x), bits)
+    dlo, dhi = _scaled_log_bounds(denominator(x), bits)
+    scale = BigInt(1) << bits
+    return (nlo - dhi) // scale, (nhi - dlo) // scale
 end
 
 function _polytropic_power_bounds(base::Rational{BigInt}, gamma::Rational{BigInt}, bits::Int)

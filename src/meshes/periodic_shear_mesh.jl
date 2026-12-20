@@ -46,6 +46,13 @@ function _shear_slope(mesh::PeriodicShearGrid{T}, y::T) where {T}
     isfinite(y) || throw(ArgumentError("shear coordinate must be finite"))
     wrapped = _periodic_coordinate(y, zero(T), L, L)
     _, cosine = sincospi(T(2) * (wrapped / L))
+    factors = map(Float64, (mesh.amplitude, mesh.tau, cosine, L))
+    if _boris_accuracy_mode() && all(_dd_factor, factors)
+        any(iszero, factors) && return zero(T)
+        product = _dd_mul(_eft_two_product(factors[1], factors[2]), factors[3])
+        slope, resolved = _certain_dd(T, _dd_div(product, (factors[4], 0.0)))
+        resolved && return slope
+    end
     Q = _exact_rational
     return _shear_round(T, Q(mesh.amplitude) * Q(mesh.tau) * Q(cosine) / Q(L), "shear metric")
 end

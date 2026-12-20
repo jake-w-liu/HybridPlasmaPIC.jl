@@ -118,6 +118,13 @@ end
     return a, a == b && !iszero(a) && isfinite(a)
 end
 
+# Round a double-double once from its exact value, with whether that is certain. A few
+# double-double operations on `_dd_factor` operands lose less than 2^-96 of the value.
+@inline function _certain_dd(::Type{T}, (value, rest)::_DoubleFloat64) where {T}
+    bound = 0x1p-96 * abs(value)
+    return _certain_rounding(T, value, value + (rest - bound), value + (rest + bound))
+end
+
 # Complete the same stored per-axis stencil, with one publication per component.
 # The stored weights and fields are binary, so the sums need no common divisors.
 function _gather_vector_stencil_exact(

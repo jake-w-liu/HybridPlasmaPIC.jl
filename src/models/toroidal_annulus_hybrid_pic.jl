@@ -842,27 +842,33 @@ end
 function _tah_affine!(destination, original, rates, affine, components)
     _tah_copy!(destination, original.species, original.beta, original.pe)
     for k in eachindex(destination.species), c = 1:3, name in components
-        output = getproperty(destination.species[k], name)[c]
-        initial = getproperty(original.species[k], name)[c]
-        for marker in eachindex(output)
-            output[marker] = affine(
-                initial[marker],
-                map(r -> getproperty(r.particles[k], name)[c][marker], rates)...,
-            )
-            isfinite(output[marker]) ||
-                throw(ArgumentError("annular RK particle stage is not representable"))
-        end
+        _rk4_affine_array!(
+            getproperty(destination.species[k], name)[c],
+            getproperty(original.species[k], name)[c],
+            map(r -> getproperty(r.particles[k], name)[c], rates),
+            affine,
+            isfinite,
+            "annular RK particle stage is not representable",
+        )
     end
-    for c = 1:3, I in eachindex(destination.beta[c])
-        destination.beta[c][I] = affine(original.beta[c][I], map(r -> r.beta[c][I], rates)...)
-        isfinite(destination.beta[c][I]) ||
-            throw(ArgumentError("annular RK magnetic stage is not representable"))
+    for c = 1:3
+        _rk4_affine_array!(
+            destination.beta[c],
+            original.beta[c],
+            map(r -> r.beta[c], rates),
+            affine,
+            isfinite,
+            "annular RK magnetic stage is not representable",
+        )
     end
-    for I in eachindex(destination.pe)
-        destination.pe[I] = affine(original.pe[I], map(r -> r.pe[I], rates)...)
-        isfinite(destination.pe[I]) && destination.pe[I] >= 0 ||
-            throw(ArgumentError("annular RK pressure must remain nonnegative"))
-    end
+    _rk4_affine_array!(
+        destination.pe,
+        original.pe,
+        map(r -> r.pe, rates),
+        affine,
+        x -> isfinite(x) && x >= 0,
+        "annular RK pressure must remain nonnegative",
+    )
     return nothing
 end
 

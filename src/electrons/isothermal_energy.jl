@@ -19,31 +19,21 @@ function _isothermal_add_log!(
     return terms
 end
 
-function _isothermal_atanh_log_bounds(z::Rational{BigInt}, bits::Int)
-    zero(Rational{BigInt}) <= z <= Rational{BigInt}(1, 3) ||
-        throw(ArgumentError("reduced logarithm argument is outside [0, 1/3]"))
-    bits > 0 || throw(ArgumentError("bound precision must be positive"))
-    iszero(z) && return zero(Rational{BigInt}), zero(Rational{BigInt})
-    tolerance = BigInt(1) // (BigInt(1) << bits)
-    square = z * z
-    power = z
-    partial = zero(Rational{BigInt})
-    denominator = BigInt(1)
-    while true
-        partial += power / denominator
-        power *= square
-        denominator += 2
-        tail = 2power / (denominator * (1 - square))
-        tail <= tolerance && return 2partial, 2partial + tail
-    end
-end
-
-function _isothermal_integer_log_bounds(base::BigInt, bits::Int, logtwo)
+# Integers with lower <= 2^bits * log(base) <= upper, one apart unless the base is one.
+# The working precision holds the whole base and every multiple of 2^-bits near the
+# logarithm, and MPFR rounds it down once. The lower integer is therefore the exact floor.
+function _scaled_log_bounds(base::Integer, bits::Int)
     base >= 1 || throw(ArgumentError("logarithm base must be a positive integer"))
-    exponent = ndigits(base; base = 2) - 1
-    scale = BigInt(1) << exponent
-    lo, hi = _isothermal_atanh_log_bounds((base - scale) // (base + scale), bits)
-    return lo + exponent * logtwo[1], hi + exponent * logtwo[2]
+    bits > 0 || throw(ArgumentError("bound precision must be positive"))
+    base == 1 && return BigInt(0), BigInt(0)
+    size = ndigits(base; base = 2)
+    working = max(size, Base.checked_add(bits, ndigits(size; base = 2)))
+    lower = setprecision(BigFloat, working) do
+        setrounding(BigFloat, RoundDown) do
+            floor(BigInt, ldexp(log(BigFloat(base)), bits))
+        end
+    end
+    return lower, lower + 1
 end
 
 function _isothermal_finish_log_energy(
@@ -82,16 +72,20 @@ function _isothermal_finish_log_energy(
     end
 end
 
-# Rational enclosure of one represented log expression, without rounding.
-function _isothermal_log_bounds(terms::Dict{UInt64,Rational{BigInt}}, bits::Int)
-    logtwo = _isothermal_atanh_log_bounds(Rational{BigInt}(1, 3), bits)
-    lower = upper = zero(Rational{BigInt})
+# Rational enclosure of sum(coefficient * log(base)), at most
+# sum(abs(coefficient)) / 2^(bits + 8) wide.
+function _isothermal_log_bounds(terms::AbstractDict{<:Integer,Rational{BigInt}}, bits::Int)
+    scale = Base.checked_add(bits, 8)
+    common = mapreduce(denominator, lcm, values(terms); init = BigInt(1))
+    lower = upper = BigInt(0)
     for (base, coefficient) in terms
-        lo, hi = _isothermal_integer_log_bounds(BigInt(base), bits, logtwo)
-        lower += coefficient * (coefficient > 0 ? lo : hi)
-        upper += coefficient * (coefficient > 0 ? hi : lo)
+        lo, hi = _scaled_log_bounds(base, scale)
+        weight = numerator(coefficient) * div(common, denominator(coefficient))
+        lower += weight * (weight > 0 ? lo : hi)
+        upper += weight * (weight > 0 ? hi : lo)
     end
-    return lower, upper
+    common <<= scale
+    return lower // common, upper // common
 end
 
 function _isothermal_exact_energy(

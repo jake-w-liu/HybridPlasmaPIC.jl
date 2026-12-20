@@ -372,13 +372,7 @@ function _electron_ion_entropy(capacities, before, after, bits)
         add!(denominator(ratio), -capacities[a])
     end
     isempty(terms) && return :resolved, (zero(Q), zero(Q))
-    logtwo = _isothermal_atanh_log_bounds(BigInt(1) // BigInt(3), bits)
-    low = high = zero(Q)
-    for (base, coefficient) in terms
-        lo, hi = _isothermal_integer_log_bounds(base, bits, logtwo)
-        low += coefficient * (coefficient > 0 ? lo : hi)
-        high += coefficient * (coefficient > 0 ? hi : lo)
-    end
+    low, high = _isothermal_log_bounds(terms, bits)
     low >= 0 ||
         throw(ArgumentError("electron-ion actual entropy decrease or unresolved entropy sign"))
     return :resolved, (low, high)

@@ -783,6 +783,13 @@ records which capabilities have test and CI evidence, and the
 - Physical-pencil checkpoints write particles without copying them first, and each
   rank hashes its own file. Saved layouts and schemas are unchanged.
 
+- Isothermal energy, polytropic power and electron-ion entropy bounds take each
+  logarithm once from a correctly rounded value on a common denominator, in place of
+  a rational series. The enclosures are narrower, so open Hall checkpoints with
+  isothermal current inertia and electron-ion exchange receipts written before this
+  change no longer match their replay.
+- Periodic shear rates, slopes and divergence maxima, and the annular RK stages,
+  use certified double-double arithmetic and typed loops with unchanged results.
 - The open Hall pressure flux and rate, serial and distributed, use certified
   double-double arithmetic, also at x faces without a bath and with a thermostat.
   Stored values are unchanged.

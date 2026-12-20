@@ -466,19 +466,51 @@ function _sheared_lorentz_rate(q::T, m::T, E, v, B) where {T}
             "sheared Lorentz derivative requires finite original operands and positive mass",
         ),
     )
-    Q = _exact_rational
-    return ntuple(3) do c
+    return ntuple(Val(3)) do c
         j, k = mod1(c + 1, 3), mod1(c + 2, 3)
+        rate, resolved = _lorentz_row_certified(q, m, E[c], v[j], B[k], v[k], B[j])
+        resolved && return rate
+        Q = _exact_rational
         value = Q(q) * (Q(E[c]) + Q(v[j]) * Q(B[k]) - Q(v[k]) * Q(B[j])) / Q(m)
         _shear_round(T, value, "continuous Lorentz rate"; preserve_nonzero = true)
     end
+end
+
+# q*(E + a*b - c*d)/m, with whether it is certainly rounded once from the exact value.
+@inline function _lorentz_row_certified(q::T, m::T, E::T, a::T, b::T, c::T, d::T) where {T}
+    operands = map(Float64, (q, m, E, a, b, c, d))
+    _boris_accuracy_mode() && all(_dd_factor, operands) || return zero(T), false
+    charge, mass, electric, a1, b1, c1, d1 = operands
+    gain, gain_low = _eft_two_product(a1, b1)
+    loss, loss_low = _eft_two_product(c1, d1)
+    force = _eft_sum_dd((electric, gain, -loss, gain_low, -loss_low))
+    (iszero(charge) || iszero(force[1])) && return zero(T), true
+    return _certain_dd(T, _dd_div(_dd_mul(force, charge), (mass, 0.0)))
+end
+
+# The logical velocity u - slope*v, rounded once from the exact value.
+function _shear_drift_rate(u::T, slope::T, v::T) where {T}
+    operands = map(Float64, (u, slope, v))
+    if _boris_accuracy_mode() && all(_dd_factor, operands)
+        product, low = _eft_two_product(operands[2], operands[3])
+        rate = _eft_sum_dd((operands[1], -product, -low))
+        iszero(rate[1]) && return zero(T)
+        value, resolved = _certain_dd(T, rate)
+        resolved && return value
+    end
+    Q = _exact_rational
+    return _shear_round(
+        T,
+        Q(u) - Q(slope) * Q(v),
+        "logical position rate";
+        preserve_nonzero = true,
+    )
 end
 function _sh_rhs!(out, st::ShearedPeriodicHybridPIC{T}, stage) where {T}
     _sh_prepare!(st, stage)
     for c = 1:3
         copyto!(out.beta[c], st.work.curl[c])
     end
-    Q = _exact_rational
     for k in eachindex(stage.species)
         p, rate = stage.species[k], out.particles[k]
         for i in eachindex(p.weight)
@@ -486,12 +518,7 @@ function _sh_rhs!(out, st::ShearedPeriodicHybridPIC{T}, stage) where {T}
             v = ntuple(c -> p.v[c][i], 3)
             acceleration = _sheared_lorentz_rate(p.q, p.m, E, v, B)
             slope = _shear_slope(st.mesh, p.x[2][i])
-            rate.x[1][i] = _shear_round(
-                T,
-                Q(v[1]) - Q(slope) * Q(v[2]),
-                "logical position rate";
-                preserve_nonzero = true,
-            )
+            rate.x[1][i] = _shear_drift_rate(v[1], slope, v[2])
             rate.x[2][i], rate.x[3][i] = v[2], v[3]
             for c = 1:3
                 rate.v[c][i] = acceleration[c]
@@ -503,20 +530,25 @@ end
 function _sh_affine!(destination, original, rates, affine)
     for k in eachindex(destination.species), c = 1:3
         for component in (:x, :v)
-            dst = getproperty(destination.species[k], component)[c]
-            old = getproperty(original.species[k], component)[c]
-            sources = map(r -> getproperty(r.particles[k], component)[c], rates)
-            for i in eachindex(dst)
-                dst[i] = affine(old[i], map(a -> a[i], sources)...)
-                isfinite(dst[i]) ||
-                    throw(ArgumentError("sheared RK particle stage is not representable"))
-            end
+            _rk4_affine_array!(
+                getproperty(destination.species[k], component)[c],
+                getproperty(original.species[k], component)[c],
+                map(r -> getproperty(r.particles[k], component)[c], rates),
+                affine,
+                isfinite,
+                "sheared RK particle stage is not representable",
+            )
         end
     end
-    for c = 1:3, I in eachindex(destination.beta[c])
-        destination.beta[c][I] = affine(original.beta[c][I], map(r -> r.beta[c][I], rates)...)
-        isfinite(destination.beta[c][I]) ||
-            throw(ArgumentError("sheared RK magnetic stage is not representable"))
+    for c = 1:3
+        _rk4_affine_array!(
+            destination.beta[c],
+            original.beta[c],
+            map(r -> r.beta[c], rates),
+            affine,
+            isfinite,
+            "sheared RK magnetic stage is not representable",
+        )
     end
     return nothing
 end

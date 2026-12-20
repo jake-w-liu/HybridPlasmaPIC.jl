@@ -1,5 +1,6 @@
 using Test
 using HybridPlasmaPIC
+using Random
 
 @testset "Periodic shear retains the residue of a large translation" begin
     for T in (Float32, Float64)
@@ -30,6 +31,71 @@ end
     st, species = state((tiny, zero(T), zero(T)), (zero(T), zero(T), tiny))
     @test_throws "underflows" init!(st, species)
     @test !st.initialized
+end
+
+@testset "Certified sheared rates equal their exact roundings $T" for T in (Float32, Float64)
+    H = HybridPlasmaPIC
+    Q = H._exact_rational
+    rng = Xoshiro(0x5e)
+    draw() = T(ldexp(rand(rng) - 0.5, rand(rng, -10:10)))
+    vector() = ntuple(_ -> draw(), 3)
+    once(value) = H._shear_round(T, value, "reference"; preserve_nonzero = true)
+    cross(v, B, c) =
+        Q(v[mod1(c + 1, 3)]) * Q(B[mod1(c + 2, 3)]) - Q(v[mod1(c + 2, 3)]) * Q(B[mod1(c + 1, 3)])
+    certified = 0
+    for trial = 1:500
+        charge, mass, v, B = draw(), abs(draw()), vector(), vector()
+        # Every second field cancels the magnetic force to its last bits.
+        E = iseven(trial) ? vector() : ntuple(c -> -T(cross(v, B, c)), 3)
+        rate = H._sheared_lorentz_rate(charge, mass, E, v, B)
+        @test rate ==
+              ntuple(c -> once(Q(charge) * (Q(E[c]) + cross(v, B, c)) / Q(mass)), 3)
+        certified += last(
+            H._lorentz_row_certified(charge, mass, E[1], v[2], B[3], v[3], B[2]),
+        )
+        u = iseven(trial) ? draw() : B[1] * v[2]
+        @test H._shear_drift_rate(u, B[1], v[2]) == once(Q(u) - Q(B[1]) * Q(v[2]))
+    end
+    @test certified >= 490
+    # Exact cancellation, and in Float64 operands outside the certified range.
+    @test H._shear_drift_rate(T(3), T(2), T(1.5)) === zero(T)
+    tiny = 4floatmin(T)
+    @test H._shear_drift_rate(tiny, one(T) / 2, tiny) == tiny / 2
+    grid = FourierGrid((5, 5, 5), (T(5), T(7), T(5)))
+    mesh = PeriodicShearGrid(grid; amplitude = T(0.3))
+    for y in T.(0:0.37:7)
+        _, cosine = sincospi(T(2) * (H._periodic_coordinate(y, zero(T), T(7), T(7)) / T(7)))
+        @test H._shear_slope(mesh, y) ==
+              once(Q(mesh.amplitude) * Q(mesh.tau) * Q(cosine) / Q(T(7)))
+    end
+end
+
+@testset "Screened divergence maxima equal the exact maxima $T" for T in (Float32, Float64)
+    H = HybridPlasmaPIC
+    Q = H._exact_rational
+    rng = Xoshiro(0xd1)
+    kvec = ntuple(d -> T.(2pi / d .* (-3:3)), 3)
+    function exact(hats)
+        values = map(CartesianIndices(hats[1])) do I
+            parts = map(part -> sum(c -> Q(kvec[c][I[c]]) * Q(part(hats[c][I])), 1:3), (real, imag))
+            size = sum(1:3) do c
+                z = hats[c][I]
+                abs(Q(kvec[c][I[c]])) * max(abs(Q(real(z))), abs(Q(imag(z))))
+            end
+            maximum(abs, parts), size
+        end
+        return maximum(first, values), maximum(last, values)
+    end
+    for scale in (one(T), floatmin(T), sqrt(floatmax(T)), zero(T)), solenoidal in (false, true)
+        potential = ntuple(_ -> randn(rng, Complex{T}, 7, 7, 7), 3)
+        hats = !solenoidal ? map(a -> a .* scale, potential) : ntuple(Val(3)) do c
+            j, k = mod1(c + 1, 3), mod1(c + 2, 3)
+            map(CartesianIndices(potential[1])) do I
+                scale * (kvec[j][I[j]] * potential[k][I] - kvec[k][I[k]] * potential[j][I])
+            end
+        end
+        @test H._sheared_divergence_maxima(hats, kvec) == exact(hats)
+    end
 end
 
 # The coupled evolution below uses Float64.

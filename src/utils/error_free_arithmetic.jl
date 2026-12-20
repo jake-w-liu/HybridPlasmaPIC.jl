@@ -78,6 +78,9 @@ end
     return acc
 end
 
+# Operands whose products and quotients of a few factors stay far from both ends of the range.
+@inline _dd_factor(x::Float64) = iszero(x) || 0x1p-200 <= abs(x) <= 0x1p200
+
 # Outward-rounded nonnegative bounds. One nextfloat also covers a rounded
 # subnormal result; exact zero factors need no artificial uncertainty.
 @inline _eft_add_upper(a::Float64, b::Float64) = iszero(a) && iszero(b) ? 0.0 : nextfloat(a + b)

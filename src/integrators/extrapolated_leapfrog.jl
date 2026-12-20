@@ -997,6 +997,16 @@ end
            _rk4_affine_exact(op, initial, (k1, k2, k3, k4), (1, 2, 2, 1))
 end
 
+# One stored array of an RK stage. `sources` holds the same array of every rate.
+function _rk4_affine_array!(out, base, sources, affine, admitted, message)
+    for i in eachindex(out, base)
+        value = affine(base[i], map(a -> a[i], sources)...)
+        admitted(value) || throw(ArgumentError(message))
+        out[i] = value
+    end
+    return nothing
+end
+
 # one RK4 substep of size h on canonical B (st.fields.B), frozen moments
 function _rk4_B!(st::HybridStepper{D,T}, h::T) where {D,T}
     B = st.fields.B

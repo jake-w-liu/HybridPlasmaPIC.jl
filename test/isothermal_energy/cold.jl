@@ -5,17 +5,28 @@ using ..Oracle: Q, oracle_log, oracle_integral
 const H = HybridPlasmaPIC
 const O = Oracle
 @testset "Independent rational logarithm enclosures" begin
-    logtwo = H._isothermal_atanh_log_bounds(Q(1, 3), 80)
+    unit = BigInt(1) << 80
     for base in BigInt.([2:64; 2^40 - 1; 2^40 + 1])
-        lo, hi = H._isothermal_integer_log_bounds(base, 80, logtwo)
+        lo, hi = H._scaled_log_bounds(base, 80)
         reflo, refhi = oracle_log(Q(base); bits = 160)
-        @test lo <= reflo <= refhi <= hi
-        @test hi - lo <= (ndigits(base; base = 2) + 1) // (BigInt(1) << 80)
+        @test lo // unit <= reflo <= refhi <= hi // unit
+        @test hi == lo + 1
     end
-    @test_throws ArgumentError H._isothermal_atanh_log_bounds(Q(-1, 3), 80)
-    @test_throws ArgumentError H._isothermal_atanh_log_bounds(Q(1, 2), 80)
-    @test_throws ArgumentError H._isothermal_atanh_log_bounds(Q(0), 0)
-    @test_throws ArgumentError H._isothermal_integer_log_bounds(BigInt(0), 80, logtwo)
+    @test H._scaled_log_bounds(1, 80) == (0, 0)
+    # Bases wider than the requested bound, and signed terms over unequal denominators.
+    wide = big(3)^200
+    lo, hi = H._scaled_log_bounds(wide, 80)
+    reflo, refhi = 200 .* oracle_log(Q(3); bits = 160)
+    @test lo // unit <= reflo <= refhi <= hi // unit && hi == lo + 1
+    terms = Dict(BigInt(2) => Q(-5, 3), BigInt(3) => Q(7, 8), wide => Q(1, 5))
+    lower, upper = H._isothermal_log_bounds(terms, 80)
+    two, three = oracle_log(Q(2); bits = 160), oracle_log(Q(3); bits = 160)
+    scale = Q(7, 8) + 40
+    @test lower <= scale * three[1] - Q(5, 3) * two[2]
+    @test scale * three[2] - Q(5, 3) * two[1] <= upper
+    @test upper - lower == sum(abs, values(terms)) // (unit << 8)
+    @test_throws ArgumentError H._scaled_log_bounds(2, 0)
+    @test_throws ArgumentError H._scaled_log_bounds(0, 80)
 end
 
 @testset "Isothermal exact zero and logarithm-map contract" begin

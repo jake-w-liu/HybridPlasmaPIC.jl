@@ -25,6 +25,60 @@ struct ShearedHybridFieldReport{T}
     range_resolved::Bool
 end
 
+# Exact largest |k . z| over all modes and the largest bound sum(|k| * max(|re|, |im|)).
+# An outward bound on both values skips each mode that cannot raise either maximum.
+function _sheared_divergence_maxima(hats, kvec)
+    Q = _exact_rational
+    native = _boris_accuracy_mode()
+    residual = reference = zero(Rational{BigInt})
+    reached = reached_reference = -1.0
+    for I in CartesianIndices(hats[1])
+        k = ntuple(c -> Float64(kvec[c][I[c]]), 3)
+        z = ntuple(c -> ComplexF64(hats[c][I]), 3)
+        if native
+            largest, size = _sheared_mode_bounds(k, z)
+            iszero(size) && continue
+            largest < reached && size < reached_reference && continue
+        end
+        re = im = bound = zero(Rational{BigInt})
+        for c = 1:3
+            kc, x, y = Q(k[c]), Q(real(z[c])), Q(imag(z[c]))
+            re += kc * x
+            im += kc * y
+            bound += abs(kc) * max(abs(x), abs(y))
+        end
+        defect = max(abs(re), abs(im))
+        if defect > residual
+            residual = defect
+            reached = prevfloat(_from_exact(Float64, defect))
+        end
+        if bound > reference
+            reference = bound
+            reached_reference = prevfloat(_from_exact(Float64, bound))
+        end
+    end
+    return residual, reference
+end
+
+# Upper bounds on both exact values of one mode. The second is zero only if every
+# product is exactly zero. Three double-double additions lose less than 2^-96 of it.
+@inline function _sheared_mode_bounds(k, z)
+    size = 0.0
+    for c = 1:3
+        part = max(abs(real(z[c])), abs(imag(z[c])))
+        size = _eft_add_upper(size, _eft_mul_upper(abs(k[c]), part))
+    end
+    head = 0.0
+    for part in (real, imag)
+        total = (0.0, 0.0)
+        for c = 1:3
+            total = _dd_add(total, _eft_two_product(k[c], part(z[c])))
+        end
+        head = max(head, abs(total[1]))
+    end
+    return (head + 0x1p-96 * size) * (1 + 0x1p-50) + 0x1p-900, size
+end
+
 function _sheared_divergence_receipt(st, beta::NTuple{3,Array{T,3}}) where {T}
     g, hats = st.g, st.work.hats
     magnitude = maximum(a -> maximum(abs, a), beta)
@@ -37,19 +91,7 @@ function _sheared_divergence_receipt(st, beta::NTuple{3,Array{T,3}}) where {T}
         all(isfinite, hats[c]) || throw(ArgumentError("sheared divergence FFT is not finite"))
     end
     Q = _exact_rational
-    residual = reference = zero(Rational{BigInt})
-    for I in CartesianIndices(hats[1])
-        re = im = bound = zero(Rational{BigInt})
-        for c = 1:3
-            k = Q(g.kvec[c][I[c]])
-            z = hats[c][I]
-            re += k * Q(real(z))
-            im += k * Q(imag(z))
-            bound += abs(k) * max(abs(Q(real(z))), abs(Q(imag(z))))
-        end
-        residual = max(residual, abs(re), abs(im))
-        reference = max(reference, bound)
-    end
+    residual, reference = _sheared_divergence_maxima(hats, g.kvec)
     factor = Q(scale) / length(beta[1])
     residual *= factor
     reference *= factor
