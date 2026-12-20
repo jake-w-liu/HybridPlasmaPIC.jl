@@ -95,13 +95,20 @@ end
 # logarithms cancel exactly rather than leaving two independent interval widths.
 # Both parts hold isothermal terms.
 function _open_hall_parts_energy_change(st, old, endpoint, logs)
-    terms = Dict{UInt64,_OpenHallQ}()
-    for (parts, sign) in ((old, -1), (endpoint, 1))
-        for (base, coefficient) in parts.terms
-            _isothermal_add_log!(terms, BigInt(base), sign * coefficient)
+    items = Tuple{UInt64,_OpenHallQ,Int}[]
+    for (base, coefficient) in endpoint.terms
+        previous = get(old.terms, base, nothing)
+        if previous === nothing
+            push!(items, (base, coefficient, 1))
+        else
+            difference = coefficient - previous
+            iszero(difference) || push!(items, (base, difference, 1))
         end
     end
-    lower, upper = _isothermal_log_bounds(terms, st.controls.log_bits, logs)
+    for (base, coefficient) in old.terms
+        haskey(endpoint.terms, base) || push!(items, (base, coefficient, -1))
+    end
+    lower, upper = _isothermal_signed_log_bounds(items, st.controls.log_bits, logs)
     offset = endpoint.offset - old.offset
     return lower + offset, upper + offset
 end

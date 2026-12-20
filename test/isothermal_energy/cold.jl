@@ -25,6 +25,13 @@ const O = Oracle
     @test lower <= scale * three[1] - Q(5, 3) * two[2]
     @test scale * three[2] - Q(5, 3) * two[1] <= upper
     @test upper - lower == sum(abs, values(terms)) // (unit << 8)
+    # Each bound is exactly the sum of each coefficient times its outer logarithm bound,
+    # and signed items with negated coefficients give the same sums.
+    outer(b, c, k) = c * H._scaled_log_bounds(b, 88)[(c > 0) == (k == 1) ? 1 : 2]
+    sums = ntuple(k -> sum(p -> outer(p.first, p.second, k), terms), 2)
+    @test (lower, upper) == sums .// (unit << 8)
+    @test H._isothermal_signed_log_bounds([(b, -c, -1) for (b, c) in terms], 80, nothing) ==
+          (lower, upper)
     # Kept bounds of the bases that fit 64 bits give the same enclosure again.
     logs = Dict{UInt64,NTuple{2,BigInt}}()
     @test H._isothermal_log_bounds(terms, 80, logs) == (lower, upper)

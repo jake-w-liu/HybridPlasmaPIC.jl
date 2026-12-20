@@ -80,20 +80,34 @@ function _isothermal_log_bounds(
     bits::Int,
     logs::Union{Nothing,Dict{UInt64,NTuple{2,BigInt}}} = nothing,
 )
+    return _isothermal_signed_log_bounds(((b, c, 1) for (b, c) in terms), bits, logs)
+end
+
+# The same enclosure of sum(sign * coefficient * log(base)) over items with distinct
+# bases. Any common multiple of the denominators gives the same rational bounds, and
+# integer products and sums are formed in place.
+function _isothermal_signed_log_bounds(items, bits::Int, logs)
+    mpz = Base.GMP.MPZ
     scale = Base.checked_add(bits, 8)
-    common = mapreduce(denominator, lcm, values(terms); init = BigInt(1))
-    lower = upper = BigInt(0)
-    for (base, coefficient) in terms
+    common = BigInt(1)
+    for (_, coefficient, _) in items
+        mpz.lcm!(common, denominator(coefficient))
+    end
+    lower, upper, weight, product = BigInt(0), BigInt(0), BigInt(), BigInt()
+    for (base, coefficient, sign) in items
         lo, hi = if logs === nothing || base > typemax(UInt64)
             _scaled_log_bounds(base, scale)
         else
             get!(() -> _scaled_log_bounds(base, scale), logs, UInt64(base))
         end
-        weight = numerator(coefficient) * div(common, denominator(coefficient))
-        lower += weight * (weight > 0 ? lo : hi)
-        upper += weight * (weight > 0 ? hi : lo)
+        mpz.tdiv_q!(weight, common, denominator(coefficient))
+        mpz.mul!(weight, numerator(coefficient))
+        sign < 0 && mpz.neg!(weight)
+        positive = weight > 0
+        mpz.add!(lower, mpz.mul!(product, weight, positive ? lo : hi))
+        mpz.add!(upper, mpz.mul!(product, weight, positive ? hi : lo))
     end
-    common <<= scale
+    mpz.mul_2exp!(common, scale)
     return lower // common, upper // common
 end
 
