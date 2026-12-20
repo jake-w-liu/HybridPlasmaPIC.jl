@@ -729,6 +729,11 @@ records which capabilities have test and CI evidence, and the
 
 ### Fixed
 
+- Exact product sums split a product into its rounded value and remainder only below
+  `floatmax`. Rounding toward zero or downward rounds an overflowing product to `floatmax`,
+  whose remainder is inexact, so such sums could be wrong in those modes. The triple sum no
+  longer reads the floating-point mode for every product.
+
 - Hosted MPI jobs with more ranks than cores set MPICH's progress throttle, so waiting
   ranks yield their core. An 8-rank `Allreduce` on a 4-core runner took 7.6 ms and now
   takes 9 µs, and the 8-rank mixed Hall controller tests finish in 14 minutes instead of
@@ -797,6 +802,16 @@ records which capabilities have test and CI evidence, and the
 
 - An open Hall step computes each isothermal logarithm bound once for its four energy
   intervals, and forms each state's energy terms once for both energies and their change.
+
+- An open Hall step reuses the previous endpoint's isothermal energy terms and logarithm
+  bounds when its opening densities are the same, and sums each density's terms as dyadic
+  integers. A stored float becomes a rational without a greatest common divisor. On a 33×16
+  Float64 grid a step takes 0.40% of the exact baseline's time instead of 0.57%, and
+  allocates 1070 bytes per ion instead of 1628. The exact annulus step is 7.2 times faster
+  than its baseline instead of 5.15, and the sheared step 31.7 times instead of 29.
+
+- An annulus step whose interval and RF gain equal the previous step's takes its readiness
+  evaluation as the first RK stage.
 
 - The certified moment deposit keeps its weight product in one binding, so the closure that
   reads it no longer boxes it. On a 33×16 Float64 grid open Hall moments take 0.50 µs per
