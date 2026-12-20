@@ -67,11 +67,8 @@ end
     return quotient
 end
 
-# Exact cell volumes of each radial and poloidal ring, which every turn shares.
-_tah_ring_volumes(mesh) =
-    [_tah_volume(mesh, CartesianIndex(i, j, 1)) for i = 1:mesh.n[1], j = 1:mesh.n[2]]
-
-function _tah_moments!(st, species)
+# `volumes[i, j]` is the exact cell volume of radial and poloidal ring (i, j).
+function _tah_moments!(st, species, volumes)
     sums, f, mesh = st.work.moments, st.work.fields, st.mesh
     T = eltype(f.n)
     if st.material === nothing
@@ -90,13 +87,13 @@ function _tah_moments!(st, species)
             mesh,
             CIC(),
             Val(:fold_x),
-            _tah_ring_volumes(mesh),
+            volumes,
         )
     else
         foreach(a -> fill!(a, zero(_CompositeQ)), sums)
         foreach(p -> _tah_material_deposit!(sums, p, mesh), species)
         for I in CartesianIndices(f.n)
-            volume = _tah_volume(mesh, I)
+            volume = volumes[I[1], I[2]]
             f.n[I] = _tah_round(
                 T,
                 sums[1][I] / volume,

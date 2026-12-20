@@ -260,19 +260,17 @@ end
 
 _tah_transform(frame, coordinates) = ntuple(c -> sum(frame[d][c] * coordinates[d] for d = 1:3), 3)
 
-function _tah_metric_apply(mesh, I, h, values)
-    _tah_orthogonal(mesh) && return ntuple(c -> h[c]^2 * values[c], 3)
+# The logical metric (g11, g12, g22, g33); g12 = g21 and the toroidal direction is
+# orthogonal to the section.
+function _tah_metric_tensor(mesh, I, h)
+    _tah_orthogonal(mesh) && return (h[1]^2, zero(_CompositeQ), h[2]^2, h[3]^2)
     sine, cosine = _tah_poloidal(mesh, I[2])
     if _tah_triangular(mesh)
         d = _tah_triangular_derivatives(mesh, sine, cosine)
         rr = d.radial_R^2 + d.radial_Z^2
         ru = h[2] * (d.radial_R * d.angle_R + d.radial_Z * d.angle_Z)
         uu = h[2]^2 * (d.angle_R^2 + d.angle_Z^2)
-        return (
-            rr * values[1] + ru * values[2],
-            ru * values[1] + uu * values[2],
-            h[3]^2 * values[3],
-        )
+        return (rr, ru, uu, h[3]^2)
     end
     kappa = _exact_rational(mesh.elongation)
     dr_R = _tah_radially_shifted(mesh) ? cosine + _exact_rational(mesh.radial_shift) : cosine
@@ -281,7 +279,36 @@ function _tah_metric_apply(mesh, I, h, values)
     rr = dr_R^2 + dr_z^2
     ru = h[2] * (dr_z * du_z - sine * dr_R)
     uu = h[2]^2 * (sine^2 + du_z^2)
-    return (rr * values[1] + ru * values[2], ru * values[1] + uu * values[2], h[3]^2 * values[3])
+    return (rr, ru, uu, h[3]^2)
+end
+
+# Exact products; a zero cross term contributes nothing.
+function _tah_tensor_apply((rr, ru, uu, tt), values)
+    iszero(ru) && return (rr * values[1], uu * values[2], tt * values[3])
+    return (rr * values[1] + ru * values[2], ru * values[1] + uu * values[2], tt * values[3])
+end
+
+_tah_metric_apply(mesh, I, h, values) = _tah_tensor_apply(_tah_metric_tensor(mesh, I, h), values)
+
+# The exact metric factors, Jacobian, cell volume and metric tensor of each radial and
+# poloidal ring; every toroidal index shares them.
+function _tah_ring_geometry(mesh::ToroidalAnnulusGrid)
+    return map(CartesianIndices((mesh.n[1], mesh.n[2]))) do ring
+        I = CartesianIndex(ring[1], ring[2], 1)
+        scales, J = _tah_metric(mesh, I)
+        volume = _tah_volume(mesh, I, J)
+        return (; scales, J, volume, tensor = _tah_metric_tensor(mesh, I, scales))
+    end
+end
+
+# The exact primal and reciprocal frames of every node.
+function _tah_node_frames(mesh::ToroidalAnnulusGrid, rings)
+    return map(CartesianIndices(mesh.n)) do I
+        scales = rings[I[1], I[2]].scales
+        basis = _tah_basis(mesh, I)
+        primal = _tah_primal(mesh, basis, scales)
+        return (; primal, dual = _tah_reciprocal(mesh, basis, scales))
+    end
 end
 
 function _tah_area_vector(mesh, I)

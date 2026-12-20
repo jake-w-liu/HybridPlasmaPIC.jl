@@ -814,27 +814,33 @@ function _tah_rhs!(
     data = _tah_prepare_fields!(st, stage, rate, h, rf_gain, bath_energy)
     kinetic = particle = zero(_CompositeQ)
     Q = _exact_rational
-    for (p, output) in zip(stage.species, rate.particles), marker in eachindex(p.weight)
-        E, B = _tah_gather(st, p, marker)
-        velocity = ntuple(c -> p.v[c][marker], 3)
-        acceleration = _sheared_lorentz_rate(p.q, p.m, E, velocity, B)
-        exact_velocity = map(Q, velocity)
-        geo =
-            st.material === nothing ? _tah_point_geometry(st.mesh, ntuple(c -> p.x[c][marker], 3)) :
-            nothing
-        for c = 1:3
-            output.x[c][marker] =
-                geo === nothing ? zero(T) :
-                _tah_round(
-                    T,
-                    _tah_dot(geo.dual[c], exact_velocity),
-                    "annular logical position rate";
-                    preserve_nonzero = true,
-                )
-            output.v[c][marker] = acceleration[c]
+    for (p, output) in zip(stage.species, rate.particles)
+        # Exact sums of weight * velocity * acceleration (or electric field) products.
+        powers, works = _ExactTripleSum(), _ExactTripleSum()
+        for marker in eachindex(p.weight)
+            E, B = _tah_gather(st, p, marker)
+            velocity = ntuple(c -> p.v[c][marker], 3)
+            acceleration = _sheared_lorentz_rate(p.q, p.m, E, velocity, B)
+            geo =
+                st.material === nothing ?
+                _tah_point_geometry(st.mesh, ntuple(c -> p.x[c][marker], 3)) : nothing
+            exact_velocity = geo === nothing ? nothing : map(Q, velocity)
+            for c = 1:3
+                output.x[c][marker] =
+                    geo === nothing ? zero(T) :
+                    _tah_round(
+                        T,
+                        _tah_dot(geo.dual[c], exact_velocity),
+                        "annular logical position rate";
+                        preserve_nonzero = true,
+                    )
+                output.v[c][marker] = acceleration[c]
+                _add_product!(powers, p.weight[marker], velocity[c], acceleration[c])
+                _add_product!(works, p.weight[marker], velocity[c], E[c])
+            end
         end
-        kinetic += Q(p.m) * Q(p.weight[marker]) * _tah_dot(exact_velocity, map(Q, acceleration))
-        particle += Q(p.q) * Q(p.weight[marker]) * _tah_dot(exact_velocity, map(Q, E))
+        kinetic += Q(p.m) * _exact_rational(powers)
+        particle += Q(p.q) * _exact_rational(works)
     end
     return _tah_stage_report(T, h, data, kinetic, particle)
 end
@@ -907,11 +913,11 @@ function _tah_reservoirs(st, species, beta, pe)
     Q = _exact_rational
     magnetic = thermal = zero(_CompositeQ)
     gamma = Q(st.closure.γ)
+    rings = _tah_ring_geometry(st.mesh)
     for I in CartesianIndices(pe)
-        h, J = _tah_metric(st.mesh, I)
-        volume = _tah_volume(st.mesh, I, J)
+        (; J, volume, tensor) = rings[I[1], I[2]]
         flux = _tah_row(beta, I)
-        covariant = _tah_metric_apply(st.mesh, I, h, flux)
+        covariant = _tah_tensor_apply(tensor, flux)
         magnetic += volume * _tah_dot(flux, covariant) / (2 * J^2)
         thermal += volume * Q(pe[I]) / (gamma - 1)
     end
