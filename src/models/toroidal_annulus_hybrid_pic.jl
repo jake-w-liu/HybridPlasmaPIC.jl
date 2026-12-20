@@ -871,10 +871,28 @@ function _tah_affine!(destination, original, rates, affine, components)
 end
 
 # All four stages use the same prescribed gain or prepared feedback load.
-function _tah_rk4_stages!(st, h, rf_gain, bath_opening)
+function _tah_copy_rate!(destination, source)
+    foreach(copyto!, destination.beta, source.beta)
+    copyto!(destination.pe, source.pe)
+    for (to, from) in zip(destination.particles, source.particles)
+        foreach(copyto!, to.x, from.x)
+        foreach(copyto!, to.v, from.v)
+    end
+    return destination
+end
+
+# `opening`, when given, is the readiness evaluation of this state with the same
+# interval, gain and bath; it then stands for the first stage, whose rates are in
+# `endpoint_rate`.
+function _tah_rk4_stages!(st, h, rf_gain, bath_opening, opening = nothing)
     w = st.work
     components = st.material === nothing ? (:x, :v) : (:v,)
-    p1 = _tah_rhs!(w.rates[1], st, w.old, h, rf_gain, bath_opening)
+    p1 = if opening === nothing
+        _tah_rhs!(w.rates[1], st, w.old, h, rf_gain, bath_opening)
+    else
+        _tah_copy_rate!(w.rates[1], w.endpoint_rate)
+        opening
+    end
     _tah_affine!(w.trial, w.old, (w.rates[1],), _RK4Affine(h, 2), components)
     bath2 = _tah_bath_stage_energy(st, bath_opening, p1, h, 2)
     p2 = _tah_rhs!(w.rates[2], st, w.trial, h, rf_gain, bath2)
@@ -1326,7 +1344,7 @@ end
 function step!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector, dt::Real) where {T}
     _tah_acquire(st)
     try
-        _tah_ready(st, species)
+        observed = _tah_ready(st, species)
         h = _require_finite_real("annular dt", dt, T)
         h >= 0 && (iszero(dt) || !iszero(h)) || throw(
             ArgumentError(
@@ -1344,7 +1362,14 @@ function step!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector, dt::Rea
         before = _tah_reservoirs(st, species, st.beta, st.fields.pe)
         _tah_copy!(w.old, species, st.beta, st.fields.pe)
         bath_opening = _tah_bath_energy(st.pressure_bath)
-        stages, bath_end = _tah_rk4_stages!(st, h, rf_gain, bath_opening)
+        # The readiness check evaluated this very state with `last_dt`, the gain at
+        # `st.time` and this bath energy. With the same interval and gain it is the
+        # first stage, bit for bit.
+        opening =
+            isequal(h, st.last_dt) &&
+            isequal(rf_gain, _tah_rf_instant_gain(st, st.time, st.rf_elapsed)) ? observed :
+            nothing
+        stages, bath_end = _tah_rk4_stages!(st, h, rf_gain, bath_opening, opening)
         pressure_bath = _tah_pressure_bath_close(bath_opening, bath_end)
         _tah_wrap!(w.endpoint)
         ion_rf_phase = _tah_ion_rf_step!(st, w.endpoint, time, h)

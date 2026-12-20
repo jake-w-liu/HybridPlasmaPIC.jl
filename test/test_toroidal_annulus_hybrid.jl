@@ -446,6 +446,28 @@ end
     @test_throws ArgumentError H._tah_position_rate(mesh, outside, unit)
 end
 
+@testset "The first RK stage is the readiness evaluation" begin
+    T = Float64
+    _, st, species = fixture(T)
+    h = T(1 / 1024)
+    step!(st, species, h)
+    w = st.work
+    observed = H._tah_ready(st, species)
+    ready_rates = map(copy, H._tah_rate_arrays(w.endpoint_rate)[2:end])
+    H._tah_copy!(w.old, species, st.beta, st.fields.pe)
+    gain = H._tah_rf_instant_gain(st, st.time, st.rf_elapsed)
+    fresh = H._tah_rhs!(w.rates[1], st, w.old, h, gain, H._tah_bath_energy(st.pressure_bath))
+    @test isequal(fresh, observed)
+    @test isequal(H._tah_rate_arrays(w.rates[1])[2:end], ready_rates)
+    # An equal step takes the reused stage, an unequal one evaluates it.
+    @test step!(st, species, h) === st
+    @test step!(st, species, h / 2) === st
+    d = toroidal_annulus_diagnostics(st)
+    @test iszero(d.accounting_defect)
+    @test d.energy.total - d.initial_energy + d.cumulative_outward_work -
+          d.cumulative_controller_work == d.cumulative_stage_defect + d.cumulative_rk_defect
+end
+
 @testset "Vacuum toroidal flux supports a stationary annulus $T" for T in (Float32, Float64)
     tolerance = 45eps(T)
     _, st, p = annulus_equilibrium_fixture(T)

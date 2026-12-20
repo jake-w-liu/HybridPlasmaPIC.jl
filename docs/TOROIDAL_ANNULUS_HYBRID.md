@@ -62,7 +62,9 @@ Requirements:
 - Positions, velocities, `beta` and pressure share one integer time level; there
   is no half-step priming or field subcycling. Four RK4 stages evolve the
   primaries, and a fifth endpoint refresh synchronizes derived fields without
-  entering the work quadrature.
+  entering the work quadrature. Each step first re-evaluates the committed
+  state to check it; when the step size and RF gain equal the previous ones,
+  that evaluation is the first stage.
 - Step sizes may vary. Zero duration is a no-op; negative, nonfinite or
   non-advancing durations reject.
 - Species order, component identities, counts, positive `q/m` and nonnegative
