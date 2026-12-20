@@ -160,5 +160,5 @@ conservation at the integer time and the exact sum of the accepted work.
 
 Kicks transverse to the relative velocity must be uncorrelated between the opening and
 closing streams of a step, and between a closing and the next opening, within five
-standard deviations over 2,048 pairs. The scheduled supply and the stream check have no
-hosted result yet. Weak convergence order remains untested for this model.
+standard deviations over 2,048 pairs. The scheduled supply and the stream check
+[passed on 2, 4 and 8 ranks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50484053842) at `347ee0eb`. Weak convergence order remains untested for this model.

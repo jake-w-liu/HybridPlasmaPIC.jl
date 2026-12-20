@@ -2,6 +2,12 @@ const _MIXED_PIC_CHECKPOINT_LABEL = "Mixed Hall PIC"
 const _MIXED_PIC_CHECKPOINT = "$_MIXED_PIC_CHECKPOINT_LABEL checkpoint"
 const _MIXED_PIC_MANIFEST = "pencil_mixed_hall_pic_manifest.ser"
 const _MIXED_PIC_GENERATION = "_pencil_mixed_hall_pic_"
+const _MIXED_PIC_POLICY = (
+    manifest = _MIXED_PIC_MANIFEST,
+    prefix = _MIXED_PIC_GENERATION,
+    tag = :pencil_mixed_hall_pic_manifest,
+    label = _MIXED_PIC_CHECKPOINT_LABEL,
+)
 const _MixedPICCheckpointLedger = Union{
     HybridPlasmaPIC._OpenHallExchange,
     HybridPlasmaPIC._OpenHallFieldLedger,
@@ -779,17 +785,6 @@ function _mixed_pic_manifest(path, configuration; repartition = false)
     return record
 end
 
-function _mixed_pic_manifest_envelope(manifest)
-    payload = HybridPlasmaPIC._serialize_mpi_payload(manifest)
-    HybridPlasmaPIC._check_mpi_count(length(payload), "mixed Hall checkpoint manifest")
-    return (
-        schema = 1,
-        model = :pencil_mixed_hall_pic_manifest,
-        payload = payload,
-        sha256 = bytes2hex(HybridPlasmaPIC.SHA.sha256(payload)),
-    )
-end
-
 function _mixed_pic_checkpoint_local_fields(B, pe, sim, owned = sim.layout.by_rank[sim.layout.rank])
     op = sim.op
     T, D = eltype(op.L), length(op.n)
@@ -944,17 +939,6 @@ _mixed_pic_checkpoint_generation(dir, generation) = _pencil_checkpoint_generatio
     _MIXED_PIC_CHECKPOINT_LABEL,
 )
 
-_mixed_pic_checkpoint_cleanup(dir, generation, nranks) = _pencil_checkpoint_remove_generation(
-    dir,
-    generation,
-    nranks,
-    _MIXED_PIC_GENERATION,
-    _MIXED_PIC_CHECKPOINT_LABEL,
-)
-
-_mixed_pic_checkpoint_terminal(err) =
-    err isa Union{InterruptException,OutOfMemoryError,StackOverflowError,MPI.MPIError}
-
 """
     save_mpi_checkpoint(dir, sim::_DistributedMixedHallPIC) -> manifest_path
 
@@ -966,7 +950,7 @@ publishes the new generation. Requires shared storage and exclusive access.
 function HybridPlasmaPIC.save_mpi_checkpoint(dir, sim::_DistributedMixedHallPIC)
     op, state = sim.op, sim.state[]
     comm, context = op.comm, _MIXED_PIC_CHECKPOINT
-    rank, nranks = sim.layout.rank, length(sim.layout.by_rank)
+    rank = sim.layout.rank
     raw_dir, configuration, _ = _mixed_pic_checkpoint_agreement(sim, dir, false)
     phase = first(
         _agree_configuration(comm, context) do
@@ -1000,7 +984,7 @@ function HybridPlasmaPIC.save_mpi_checkpoint(dir, sim::_DistributedMixedHallPIC)
             foreach(_pencil_pic_population, state.species)
             HybridPlasmaPIC._require_independent_hybrid_species(state.species)
             _pencil_owned_particles(state.species, op, sim.layout)
-            snapshot = (
+            record = (
                 schema = configuration.schema,
                 rank = rank,
                 owned = sim.layout.by_rank[rank],
@@ -1008,110 +992,28 @@ function HybridPlasmaPIC.save_mpi_checkpoint(dir, sim::_DistributedMixedHallPIC)
                 step = state.step,
                 B = B,
                 pressure = pe,
-                species = deepcopy(map(HybridPlasmaPIC._checkpoint_particle_state, state.species)),
+                species = map(HybridPlasmaPIC._checkpoint_particle_state, state.species),
             )
-            return snapshot, _mixed_pic_checkpoint_phase(phase, sim, configuration.species)
+            return record, _mixed_pic_checkpoint_phase(phase, sim, configuration.species)
         end
     _mixed_pic_checkpoint_validate_B(state.fields.B, sim, configuration.physics.controls)
     _mixed_pic_checkpoint_verify(decoded_phase, snapshot.B, snapshot.pressure, state.species, sim)
-    HybridPlasmaPIC._mpi_collective_stage(comm, context, "root directory setup") do
-        rank == 1 && mkpath(raw_dir)
-    end
-    directory = first(_agree_configuration(comm, context) do
-        (realpath(raw_dir),)
-    end)
-    manifest_path = joinpath(directory, _MIXED_PIC_MANIFEST)
-    previous, owned_generation =
-        HybridPlasmaPIC._mpi_collective_stage(comm, context, "generation setup") do
-            rank == 1 || return (nothing, "")
-            previous = if ispath(manifest_path) || islink(manifest_path)
-                saved = _mixed_pic_manifest(manifest_path, configuration)
-                _mixed_pic_checkpoint_phase(saved.phase, sim, configuration.species)
-                location = _mixed_pic_checkpoint_generation(directory, saved.generation)
-                for (file, digest) in zip(saved.rank_files, saved.rank_sha256)
-                    _pencil_checkpoint_file_digest(joinpath(location, file), context) == digest || throw(
-                        ArgumentError("superseded mixed Hall checkpoint rank checksum mismatch"),
-                    )
-                end
-                saved
-            else
-                nothing
-            end
-            return previous,
-            basename(mktempdir(directory; prefix = _MIXED_PIC_GENERATION, cleanup = false))
-        end
-    published = false
-    try
-        generation = _pencil_checkpoint_broadcast_generation(
-            owned_generation,
-            comm,
-            rank - 1,
-            _MIXED_PIC_GENERATION,
-            _MIXED_PIC_CHECKPOINT_LABEL,
-        )
-        HybridPlasmaPIC._mpi_collective_stage(comm, context, "rank snapshot write") do
-            location = _mixed_pic_checkpoint_generation(directory, generation)
-            path = joinpath(location, HybridPlasmaPIC._mpi_checkpoint_rank_filename(rank))
-            !ispath(path) && !islink(path) ||
-                throw(ArgumentError("new mixed Hall checkpoint rank file already exists"))
-            HybridPlasmaPIC._atomic_serialize(path, merge(snapshot, (; generation)))
-        end
-        HybridPlasmaPIC._mpi_collective_stage(comm, context, "manifest publication") do
-            rank == 1 || return nothing
-            location = _mixed_pic_checkpoint_generation(directory, generation)
-            files = ntuple(HybridPlasmaPIC._mpi_checkpoint_rank_filename, nranks)
-            digests = map(
-                file -> _pencil_checkpoint_file_digest(joinpath(location, file), context),
-                files,
-            )
-            manifest = (
-                configuration = configuration,
-                phase = phase,
-                generation = generation,
-                rank_files = files,
-                rank_sha256 = digests,
-            )
-            !islink(manifest_path) ||
+    return _pencil_checkpoint_publish(
+        generation -> merge(snapshot, (; generation)),
+        (generation, rank_files, rank_sha256) -> begin
+            # A restore rejects a linked manifest, so do not publish through one.
+            !islink(joinpath(raw_dir, _MIXED_PIC_MANIFEST)) ||
                 throw(ArgumentError("mixed Hall checkpoint manifest must be an ordinary file"))
-            HybridPlasmaPIC._atomic_serialize(manifest_path, _mixed_pic_manifest_envelope(manifest))
-            published = true
-            return nothing
-        end
-    catch original
-        _mixed_pic_checkpoint_terminal(original) && rethrow()
-        failure = CapturedException(original, catch_backtrace())
-        try
-            HybridPlasmaPIC._mpi_collective_stage(comm, context, "failed generation cleanup") do
-                rank == 1 &&
-                    !published &&
-                    _mixed_pic_checkpoint_cleanup(directory, owned_generation, nranks)
-            end
-        catch cleanup_error
-            _mixed_pic_checkpoint_terminal(cleanup_error) && rethrow()
-            throw(
-                CompositeException([failure, CapturedException(cleanup_error, catch_backtrace())]),
-            )
-        end
-        rethrow()
+            (; configuration, phase, generation, rank_files, rank_sha256)
+        end,
+        raw_dir,
+        _MIXED_PIC_POLICY,
+        comm,
+    ) do path
+        record = _mixed_pic_manifest(path, configuration)
+        _mixed_pic_checkpoint_phase(record.phase, sim, configuration.species)
+        return record
     end
-    try
-        HybridPlasmaPIC._mpi_collective_stage(comm, context, "superseded generation cleanup") do
-            rank == 1 &&
-                previous !== nothing &&
-                _mixed_pic_checkpoint_cleanup(directory, previous.generation, nranks)
-        end
-    catch cleanup_error
-        _mixed_pic_checkpoint_terminal(cleanup_error) && rethrow()
-        throw(
-            CompositeException([
-                ErrorException(
-                    "mixed Hall checkpoint was published, but superseded-file cleanup failed",
-                ),
-                CapturedException(cleanup_error, catch_backtrace()),
-            ]),
-        )
-    end
-    return manifest_path
 end
 
 function _mixed_pic_checkpoint_restore_matching(sim, manifest, location)

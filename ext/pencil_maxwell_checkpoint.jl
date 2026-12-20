@@ -1,5 +1,11 @@
 const _PENCIL_MAXWELL_MANIFEST = "pencil_maxwell_manifest.ser"
 const _PENCIL_MAXWELL_GENERATION = "_pencil_maxwell_"
+const _PENCIL_MAXWELL_POLICY = (
+    manifest = _PENCIL_MAXWELL_MANIFEST,
+    prefix = _PENCIL_MAXWELL_GENERATION,
+    tag = :pencil_maxwell_manifest,
+    label = "Pencil Maxwell",
+)
 
 function _pencil_maxwell_checkpoint_config(model::DistributedMaxwellVacuum{T}, nranks) where {T}
     return (
@@ -131,38 +137,7 @@ function _pencil_maxwell_manifest(path, model, nranks; repartition = false)
     return record
 end
 
-function _pencil_maxwell_envelope(manifest)
-    payload = HybridPlasmaPIC._serialize_mpi_payload(manifest)
-    HybridPlasmaPIC._check_mpi_count(length(payload), "Pencil Maxwell manifest payload")
-    return (
-        schema = 1,
-        model = :pencil_maxwell_manifest,
-        payload = payload,
-        sha256 = bytes2hex(HybridPlasmaPIC.SHA.sha256(payload)),
-    )
-end
-
-# The fixed generation-name broadcast cannot use unguarded MPI.bcast: encoding,
-# receiver allocation and decoding must agree before the next collective.
-function _pencil_maxwell_broadcast_generation(name, comm, rank)
-    return _pencil_checkpoint_broadcast_generation(
-        name,
-        comm,
-        rank,
-        _PENCIL_MAXWELL_GENERATION,
-        "Pencil Maxwell",
-    )
-end
-
-function _pencil_maxwell_remove_generation(dir, generation, nranks)
-    return _pencil_checkpoint_remove_generation(
-        dir,
-        generation,
-        nranks,
-        _PENCIL_MAXWELL_GENERATION,
-        "Pencil Maxwell",
-    )
-end
+_pencil_maxwell_envelope(manifest) = _pencil_checkpoint_envelope(manifest, _PENCIL_MAXWELL_POLICY)
 
 """
     save_mpi_checkpoint(dir, model::DistributedMaxwellVacuum) -> manifest_path
@@ -184,7 +159,7 @@ function HybridPlasmaPIC.save_mpi_checkpoint(dir, model::DistributedMaxwellVacuu
     comm = model.g.fft.comm
     rank, nranks = Int(MPI.Comm_rank(comm)), Int(MPI.Comm_size(comm))
     context = "Pencil Maxwell checkpoint"
-    raw_dir, _, _ = _pencil_maxwell_checkpoint_agreement(model, dir, nranks)
+    raw_dir, common, _ = _pencil_maxwell_checkpoint_agreement(model, dir, nranks)
     _distributed_maxwell_state_agreement(model, context)
     HybridPlasmaPIC._mpi_collective_stage(comm, context, "save preflight") do
         _distributed_maxwell_storage(model)
@@ -203,113 +178,16 @@ function HybridPlasmaPIC.save_mpi_checkpoint(dir, model::DistributedMaxwellVacuu
             ),
         )
     end
-    HybridPlasmaPIC._mpi_collective_stage(comm, context, "directory setup") do
-        rank == 0 && mkpath(raw_dir)
-    end
-    directory = first(_agree_configuration(comm, context) do
-        (realpath(raw_dir),)
-    end)
-    manifest_path = joinpath(directory, _PENCIL_MAXWELL_MANIFEST)
-    previous, owned_generation =
-        HybridPlasmaPIC._mpi_collective_stage(comm, context, "generation setup") do
-            if rank == 0
-                old =
-                    ispath(manifest_path) ? _pencil_maxwell_manifest(manifest_path, model, nranks) :
-                    nothing
-                if old !== nothing
-                    location = _pencil_maxwell_generation_path(directory, old.generation)
-                    for r = 1:nranks
-                        _pencil_maxwell_file_digest(joinpath(location, old.rank_files[r])) ==
-                        old.rank_sha256[r] || throw(
-                            ArgumentError(
-                                "superseded Pencil Maxwell checkpoint rank checksum mismatch",
-                            ),
-                        )
-                    end
-                end
-                old,
-                basename(
-                    mktempdir(directory; prefix = _PENCIL_MAXWELL_GENERATION, cleanup = false),
-                )
-            else
-                nothing, ""
-            end
-        end
-    try
-        generation = _pencil_maxwell_broadcast_generation(owned_generation, comm, rank)
-        HybridPlasmaPIC._mpi_collective_stage(comm, context, "rank write") do
-            location = _pencil_maxwell_generation_path(directory, generation)
-            path = joinpath(location, HybridPlasmaPIC._mpi_checkpoint_rank_filename(rank + 1))
-            !ispath(path) && !islink(path) ||
-                throw(ArgumentError("new Pencil Maxwell rank file already exists"))
-            HybridPlasmaPIC._atomic_serialize(path, state)
-        end
-        HybridPlasmaPIC._mpi_collective_stage(comm, context, "manifest publication") do
-            if rank == 0
-                location = _pencil_maxwell_generation_path(directory, owned_generation)
-                files = ntuple(r -> HybridPlasmaPIC._mpi_checkpoint_rank_filename(r), nranks)
-                digests = map(name -> _pencil_maxwell_file_digest(joinpath(location, name)), files)
-                manifest = merge(
-                    _pencil_maxwell_checkpoint_config(model, nranks),
-                    (
-                        time = state.time,
-                        step = state.step,
-                        generation = owned_generation,
-                        rank_files = files,
-                        rank_sha256 = digests,
-                    ),
-                )
-                HybridPlasmaPIC._atomic_serialize(manifest_path, _pencil_maxwell_envelope(manifest))
-            end
-        end
-    catch original
-        (
-            original isa InterruptException ||
-            original isa OutOfMemoryError ||
-            original isa StackOverflowError
-        ) && rethrow()
-        trace = catch_backtrace()
-        try
-            HybridPlasmaPIC._mpi_collective_stage(comm, context, "failed generation cleanup") do
-                rank == 0 && _pencil_maxwell_remove_generation(directory, owned_generation, nranks)
-            end
-        catch cleanup_error
-            (
-                cleanup_error isa InterruptException ||
-                cleanup_error isa OutOfMemoryError ||
-                cleanup_error isa StackOverflowError
-            ) && rethrow()
-            throw(
-                CompositeException([
-                    CapturedException(original, trace),
-                    CapturedException(cleanup_error, catch_backtrace()),
-                ]),
-            )
-        end
-        rethrow()
-    end
-    try
-        HybridPlasmaPIC._mpi_collective_stage(comm, context, "superseded generation cleanup") do
-            rank == 0 &&
-                previous !== nothing &&
-                _pencil_maxwell_remove_generation(directory, previous.generation, nranks)
-        end
-    catch cleanup_error
-        (
-            cleanup_error isa InterruptException ||
-            cleanup_error isa OutOfMemoryError ||
-            cleanup_error isa StackOverflowError
-        ) && rethrow()
-        throw(
-            CompositeException([
-                ErrorException(
-                    "Pencil Maxwell checkpoint was published, but superseded-file cleanup failed",
-                ),
-                CapturedException(cleanup_error, catch_backtrace()),
-            ]),
-        )
-    end
-    return manifest_path
+    phase = (time = state.time, step = state.step)
+    return _pencil_checkpoint_publish(
+        path -> _pencil_maxwell_manifest(path, model, nranks),
+        _ -> state,
+        (generation, rank_files, rank_sha256) ->
+            merge(common, phase, (; generation, rank_files, rank_sha256)),
+        raw_dir,
+        _PENCIL_MAXWELL_POLICY,
+        comm,
+    )
 end
 
 function _pencil_maxwell_rank_state(path, digest)

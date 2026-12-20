@@ -1,5 +1,5 @@
-# Shared file/checksum/generation mechanics for the two actual pencil models.
-# Model schemas, phase/configuration and save/load orchestration remain explicit.
+# File, checksum, generation and publication mechanics shared by the pencil
+# models. Schemas, phases, configurations and restores stay with each model.
 
 function _pencil_checkpoint_generation_name(name, prefix, label)
     name = HybridPlasmaPIC._validate_mpi_checkpoint_filename(name)
@@ -65,6 +65,143 @@ function _pencil_checkpoint_remove_generation(dir, generation, nranks, prefix, l
     # Nonrecursive removal preserves unknown entries and reports their presence.
     rm(location)
     return nothing
+end
+
+_pencil_checkpoint_terminal(err) =
+    err isa Union{InterruptException,OutOfMemoryError,StackOverflowError,MPI.MPIError}
+
+function _pencil_checkpoint_envelope(manifest, policy)
+    payload = HybridPlasmaPIC._serialize_mpi_payload(manifest)
+    HybridPlasmaPIC._check_mpi_count(length(payload), "$(policy.label) manifest payload")
+    return (
+        schema = 1,
+        model = policy.tag,
+        payload = payload,
+        sha256 = bytes2hex(HybridPlasmaPIC.SHA.sha256(payload)),
+    )
+end
+
+# Every rank hashes its own file, so no rank reads the whole checkpoint.
+function _pencil_checkpoint_rank_digests(directory, generation, policy, comm, phase)
+    (; prefix, label) = policy
+    own = HybridPlasmaPIC._mpi_collective_stage(comm, "$label checkpoint", phase) do
+        location = _pencil_checkpoint_generation_path(directory, generation, prefix, label)
+        file = HybridPlasmaPIC._mpi_checkpoint_rank_filename(Int(MPI.Comm_rank(comm)) + 1)
+        NTuple{32,UInt8}(hex2bytes(_pencil_checkpoint_file_digest(joinpath(location, file), label)))
+    end
+    return Tuple(map(bytes2hex, MPI.Allgather(own, comm)))
+end
+
+# Publish one generation of a validated model. `read_manifest(path)` checks the
+# manifest being replaced, `rank_record(generation)` returns this rank's file
+# and `manifest_record(generation, files, digests)` returns the manifest. The
+# records may alias the live state: every file closes before this call returns.
+function _pencil_checkpoint_publish(
+    read_manifest::F,
+    rank_record::S,
+    manifest_record::M,
+    raw_dir,
+    policy,
+    comm,
+) where {F,S,M}
+    rank, nranks = Int(MPI.Comm_rank(comm)), Int(MPI.Comm_size(comm))
+    (; prefix, label) = policy
+    context = "$label checkpoint"
+    HybridPlasmaPIC._mpi_collective_stage(comm, context, "directory setup") do
+        rank == 0 && mkpath(raw_dir)
+    end
+    directory = first(_agree_configuration(comm, context) do
+        (realpath(raw_dir),)
+    end)
+    manifest_path = joinpath(directory, policy.manifest)
+    previous = HybridPlasmaPIC._mpi_collective_stage(comm, context, "superseded manifest") do
+        rank == 0 && ispath(manifest_path) ? read_manifest(manifest_path) : nothing
+    end
+    superseded = MPI.Bcast(Cint(previous !== nothing), 0, comm) == 1
+    old_digests = if superseded
+        old_name = previous === nothing ? "" : previous.generation
+        old = _pencil_checkpoint_broadcast_generation(old_name, comm, rank, prefix, label)
+        _pencil_checkpoint_rank_digests(directory, old, policy, comm, "superseded rank files")
+    else
+        ()
+    end
+    owned_generation =
+        HybridPlasmaPIC._mpi_collective_stage(comm, context, "generation setup") do
+            rank == 0 || return ""
+            previous === nothing ||
+                old_digests == previous.rank_sha256 ||
+                throw(ArgumentError("superseded $label checkpoint rank checksum mismatch"))
+            basename(mktempdir(directory; prefix, cleanup = false))
+        end
+    published = Ref(false)
+    try
+        generation =
+            _pencil_checkpoint_broadcast_generation(owned_generation, comm, rank, prefix, label)
+        HybridPlasmaPIC._mpi_collective_stage(comm, context, "rank write") do
+            location = _pencil_checkpoint_generation_path(directory, generation, prefix, label)
+            path = joinpath(location, HybridPlasmaPIC._mpi_checkpoint_rank_filename(rank + 1))
+            !ispath(path) && !islink(path) ||
+                throw(ArgumentError("new $label rank file already exists"))
+            HybridPlasmaPIC._atomic_serialize(path, rank_record(generation))
+        end
+        digests =
+            _pencil_checkpoint_rank_digests(directory, generation, policy, comm, "rank files")
+        HybridPlasmaPIC._mpi_collective_stage(comm, context, "manifest publication") do
+            rank == 0 || return nothing
+            files = ntuple(HybridPlasmaPIC._mpi_checkpoint_rank_filename, nranks)
+            manifest = manifest_record(generation, files, digests)
+            HybridPlasmaPIC._atomic_serialize(
+                manifest_path,
+                _pencil_checkpoint_envelope(manifest, policy),
+            )
+            published[] = true
+            return nothing
+        end
+    catch original
+        _pencil_checkpoint_terminal(original) && rethrow()
+        failure = CapturedException(original, catch_backtrace())
+        try
+            HybridPlasmaPIC._mpi_collective_stage(comm, context, "failed generation cleanup") do
+                rank == 0 &&
+                    !published[] &&
+                    _pencil_checkpoint_remove_generation(
+                        directory,
+                        owned_generation,
+                        nranks,
+                        prefix,
+                        label,
+                    )
+            end
+        catch cleanup_error
+            _pencil_checkpoint_terminal(cleanup_error) && rethrow()
+            throw(
+                CompositeException([failure, CapturedException(cleanup_error, catch_backtrace())]),
+            )
+        end
+        rethrow()
+    end
+    try
+        HybridPlasmaPIC._mpi_collective_stage(comm, context, "superseded generation cleanup") do
+            previous === nothing || _pencil_checkpoint_remove_generation(
+                directory,
+                previous.generation,
+                nranks,
+                prefix,
+                label,
+            )
+        end
+    catch cleanup_error
+        _pencil_checkpoint_terminal(cleanup_error) && rethrow()
+        throw(
+            CompositeException([
+                ErrorException(
+                    "$label checkpoint was published, but superseded-file cleanup failed",
+                ),
+                CapturedException(cleanup_error, catch_backtrace()),
+            ]),
+        )
+    end
+    return manifest_path
 end
 
 function _pencil_checkpoint_rank_state(path, digest, label)

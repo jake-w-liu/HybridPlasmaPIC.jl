@@ -2,6 +2,7 @@
 const _PENCIL_CEM_MANIFEST = "pencil_collisional_empic_manifest.ser"
 const _PENCIL_CEM_GENERATION = "_pencil_collisional_empic_"
 const _PENCIL_CEM_POLICY = (
+    manifest = _PENCIL_CEM_MANIFEST,
     prefix = _PENCIL_CEM_GENERATION,
     tag = :pencil_collisional_empic_manifest,
     label = "Pencil collisional electromagnetic",
@@ -215,70 +216,26 @@ function HybridPlasmaPIC.save_mpi_checkpoint(dir, st::DistributedCollisionalEMPI
             _pencil_cem_require_work_endpoint(st, st.species, st.endpoint_work, context)
         state, phase =
             HybridPlasmaPIC._mpi_collective_stage(comm, context, "complete snapshot preparation") do
-                phase = _pencil_collision_checkpoint_phase(st)
-                state = merge(
+                clock = _pencil_collision_checkpoint_phase(st)
+                record = merge(
                     common,
-                    phase,
+                    clock,
                     (
                         rank = rank,
                         inner = _pencil_empic_checkpoint_snapshot(st.inner, rank, nranks),
                     ),
                     _pencil_collision_rank_rng_payload(st),
                 )
-                state, phase
+                record, clock
             end
-        HybridPlasmaPIC._mpi_collective_stage(comm, context, "directory setup") do
-            rank == 0 && mkpath(raw_dir)
-        end
-        directory = first(_agree_configuration(comm, context) do
-            (realpath(raw_dir),)
-        end)
-        manifest_path = joinpath(directory, _PENCIL_CEM_MANIFEST)
-        previous, owned_generation =
-            HybridPlasmaPIC._mpi_collective_stage(comm, context, "generation setup") do
-                if rank == 0
-                    old =
-                        ispath(manifest_path) ? _pencil_cem_manifest(manifest_path, st, nranks) :
-                        nothing
-                    if old !== nothing
-                        location = _pencil_checkpoint_generation_path(
-                            directory,
-                            old.generation,
-                            _PENCIL_CEM_GENERATION,
-                            _PENCIL_CEM_POLICY.label,
-                        )
-                        for r = 1:nranks
-                            _pencil_checkpoint_file_digest(
-                                joinpath(location, old.rank_files[r]),
-                                _PENCIL_CEM_POLICY.label,
-                            ) == old.rank_sha256[r] || throw(
-                                ArgumentError(
-                                    "superseded Pencil collisional EMPIC rank checksum mismatch",
-                                ),
-                            )
-                        end
-                    end
-                    old,
-                    basename(
-                        mktempdir(directory; prefix = _PENCIL_CEM_GENERATION, cleanup = false),
-                    )
-                else
-                    nothing, ""
-                end
-            end
-        _pencil_pic_write_prepared(
-            directory,
-            manifest_path,
-            previous,
-            owned_generation,
-            state,
-            common,
-            phase,
+        return _pencil_checkpoint_publish(
+            path -> _pencil_cem_manifest(path, st, nranks),
+            _ -> state,
+            (generation, rank_files, rank_sha256) ->
+                merge(common, phase, (; generation, rank_files, rank_sha256)),
+            raw_dir,
             _PENCIL_CEM_POLICY,
             comm,
-            rank,
-            nranks,
-            context,
         )
     end
 end

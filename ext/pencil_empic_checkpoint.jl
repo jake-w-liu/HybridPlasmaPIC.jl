@@ -1,5 +1,11 @@
 const _PENCIL_EMPIC_MANIFEST = "pencil_empic_manifest.ser"
 const _PENCIL_EMPIC_GENERATION = "_pencil_empic_"
+const _PENCIL_EMPIC_POLICY = (
+    manifest = _PENCIL_EMPIC_MANIFEST,
+    prefix = _PENCIL_EMPIC_GENERATION,
+    tag = :pencil_empic_manifest,
+    label = "Pencil electromagnetic",
+)
 const _PENCIL_EMPIC_CHECKPOINT_PHASE = (:initialized, :primed, :last_dt, :time, :step)
 
 function _pencil_empic_checkpoint_config(
@@ -140,20 +146,6 @@ _pencil_empic_generation_path(dir, name) = _pencil_checkpoint_generation_path(
 )
 _pencil_empic_digest(value) = _pencil_checkpoint_digest(value, "Pencil electromagnetic")
 _pencil_empic_file_digest(path) = _pencil_checkpoint_file_digest(path, "Pencil electromagnetic")
-_pencil_empic_broadcast_generation(name, comm, rank) = _pencil_checkpoint_broadcast_generation(
-    name,
-    comm,
-    rank,
-    _PENCIL_EMPIC_GENERATION,
-    "Pencil electromagnetic",
-)
-_pencil_empic_remove_generation(dir, generation, nranks) = _pencil_checkpoint_remove_generation(
-    dir,
-    generation,
-    nranks,
-    _PENCIL_EMPIC_GENERATION,
-    "Pencil electromagnetic",
-)
 _pencil_empic_rank_state(path, digest) =
     _pencil_checkpoint_rank_state(path, digest, "Pencil electromagnetic")
 
@@ -204,16 +196,7 @@ function _pencil_empic_manifest(path, model, nranks; repartition = false)
     return record
 end
 
-function _pencil_empic_envelope(manifest)
-    payload = HybridPlasmaPIC._serialize_mpi_payload(manifest)
-    HybridPlasmaPIC._check_mpi_count(length(payload), "Pencil electromagnetic manifest payload")
-    return (
-        schema = 1,
-        model = :pencil_empic_manifest,
-        payload = payload,
-        sha256 = bytes2hex(HybridPlasmaPIC.SHA.sha256(payload)),
-    )
-end
+_pencil_empic_envelope(manifest) = _pencil_checkpoint_envelope(manifest, _PENCIL_EMPIC_POLICY)
 
 function _pencil_empic_checkpoint_snapshot(model, rank, nranks)
     merge(
@@ -235,9 +218,7 @@ function _pencil_empic_checkpoint_snapshot(model, rank, nranks)
                 rho_n = copy(parent(model.rho_n)),
                 rho_np1 = copy(parent(model.rho_np1)),
             ),
-            species = deepcopy([
-                HybridPlasmaPIC._checkpoint_particle_state(ps) for ps in model.owners
-            ]),
+            species = map(HybridPlasmaPIC._checkpoint_particle_state, model.owners),
         ),
     )
 end
@@ -246,7 +227,7 @@ end
     save_mpi_checkpoint(dir, model::DistributedEMPIC) -> manifest_path
 
 Collectively save an initialized matching-layout EM PIC macro boundary.
-Each rank detaches E/B/J/rho_n/rho_np1 and complete ordered local particles.
+Each rank writes E/B/J/rho_n/rho_np1 and complete ordered local particles.
 Exact cached configuration, actual layout and sole magnetic/velocity timestep
 history persist. Initial current is stored zero with identical density endpoints;
 advanced J retains the last corrected midpoint current. No field reconstruction,
@@ -262,7 +243,7 @@ function HybridPlasmaPIC.save_mpi_checkpoint(dir, model::DistributedEMPIC)
     comm = model.g.fft.comm
     rank, nranks = Int(MPI.Comm_rank(comm)), Int(MPI.Comm_size(comm))
     context = "Pencil electromagnetic checkpoint"
-    raw_dir, _, _ = _pencil_empic_checkpoint_agreement(model, dir, nranks)
+    raw_dir, common, _ = _pencil_empic_checkpoint_agreement(model, dir, nranks)
     _pencil_empic_agreement(
         model,
         model.owners,
@@ -277,119 +258,16 @@ function HybridPlasmaPIC.save_mpi_checkpoint(dir, model::DistributedEMPIC)
     state = HybridPlasmaPIC._mpi_collective_stage(comm, context, "snapshot preparation") do
         _pencil_empic_checkpoint_snapshot(model, rank, nranks)
     end
-    HybridPlasmaPIC._mpi_collective_stage(comm, context, "directory setup") do
-        rank == 0 && mkpath(raw_dir)
-    end
-    directory = first(_agree_configuration(comm, context) do
-        (realpath(raw_dir),)
-    end)
-    manifest_path = joinpath(directory, _PENCIL_EMPIC_MANIFEST)
-    previous, owned_generation =
-        HybridPlasmaPIC._mpi_collective_stage(comm, context, "generation setup") do
-            if rank == 0
-                old =
-                    ispath(manifest_path) ? _pencil_empic_manifest(manifest_path, model, nranks) :
-                    nothing
-                if old !== nothing
-                    location = _pencil_empic_generation_path(directory, old.generation)
-                    for r = 1:nranks
-                        _pencil_empic_file_digest(joinpath(location, old.rank_files[r])) ==
-                        old.rank_sha256[r] || throw(
-                            ArgumentError(
-                                "superseded Pencil electromagnetic checkpoint rank checksum mismatch",
-                            ),
-                        )
-                    end
-                end
-                old,
-                basename(mktempdir(directory; prefix = _PENCIL_EMPIC_GENERATION, cleanup = false))
-            else
-                nothing, ""
-            end
-        end
-    try
-        generation = _pencil_empic_broadcast_generation(owned_generation, comm, rank)
-        HybridPlasmaPIC._mpi_collective_stage(comm, context, "rank write") do
-            location = _pencil_empic_generation_path(directory, generation)
-            path = joinpath(location, HybridPlasmaPIC._mpi_checkpoint_rank_filename(rank + 1))
-            !ispath(path) && !islink(path) ||
-                throw(ArgumentError("new Pencil electromagnetic rank file already exists"))
-            HybridPlasmaPIC._atomic_serialize(path, state)
-        end
-        HybridPlasmaPIC._mpi_collective_stage(comm, context, "manifest publication") do
-            if rank == 0
-                location = _pencil_empic_generation_path(directory, owned_generation)
-                files = ntuple(r -> HybridPlasmaPIC._mpi_checkpoint_rank_filename(r), nranks)
-                digests = map(name -> _pencil_empic_file_digest(joinpath(location, name)), files)
-                manifest = merge(
-                    _pencil_empic_checkpoint_config(
-                        model,
-                        nranks;
-                        allow_relativistic = true,
-                        allow_tsc = true,
-                    ),
-                    (
-                        initialized = state.initialized,
-                        primed = state.primed,
-                        last_dt = state.last_dt,
-                        time = state.time,
-                        step = state.step,
-                        generation = owned_generation,
-                        rank_files = files,
-                        rank_sha256 = digests,
-                    ),
-                )
-                HybridPlasmaPIC._atomic_serialize(manifest_path, _pencil_empic_envelope(manifest))
-            end
-        end
-    catch original
-        (
-            original isa InterruptException ||
-            original isa OutOfMemoryError ||
-            original isa StackOverflowError
-        ) && rethrow()
-        trace = catch_backtrace()
-        try
-            HybridPlasmaPIC._mpi_collective_stage(comm, context, "failed generation cleanup") do
-                rank == 0 && _pencil_empic_remove_generation(directory, owned_generation, nranks)
-            end
-        catch cleanup_error
-            (
-                cleanup_error isa InterruptException ||
-                cleanup_error isa OutOfMemoryError ||
-                cleanup_error isa StackOverflowError
-            ) && rethrow()
-            throw(
-                CompositeException([
-                    CapturedException(original, trace),
-                    CapturedException(cleanup_error, catch_backtrace()),
-                ]),
-            )
-        end
-        rethrow()
-    end
-    try
-        HybridPlasmaPIC._mpi_collective_stage(comm, context, "superseded generation cleanup") do
-            rank == 0 &&
-                previous !== nothing &&
-                _pencil_empic_remove_generation(directory, previous.generation, nranks)
-        end
-    catch cleanup_error
-        (
-            cleanup_error isa InterruptException ||
-            cleanup_error isa OutOfMemoryError ||
-            cleanup_error isa StackOverflowError
-        ) && rethrow()
-        throw(
-            CompositeException([
-                ErrorException(
-                    "Pencil electromagnetic checkpoint was published, but superseded-file cleanup failed",
-                ),
-                CapturedException(cleanup_error, catch_backtrace()),
-            ]),
-        )
-    end
-    return manifest_path
+    phase = NamedTuple{_PENCIL_EMPIC_CHECKPOINT_PHASE}(state)
+    return _pencil_checkpoint_publish(
+        path -> _pencil_empic_manifest(path, model, nranks),
+        _ -> state,
+        (generation, rank_files, rank_sha256) ->
+            merge(common, phase, (; generation, rank_files, rank_sha256)),
+        raw_dir,
+        _PENCIL_EMPIC_POLICY,
+        comm,
+    )
 end
 
 function _pencil_empic_validate_rank_state(

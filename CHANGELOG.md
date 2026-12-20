@@ -773,6 +773,9 @@ records which capabilities have test and CI evidence, and the
 
 ### Changed
 
+- Physical-pencil checkpoints write particles without copying them first, and each
+  rank hashes its own file. Saved layouts and schemas are unchanged.
+
 - The open Hall pressure flux and rate, serial and distributed, use certified
   double-double arithmetic, also at x faces without a bath and with a thermostat.
   Stored values are unchanged.

@@ -175,8 +175,8 @@ and primed flags, last macro duration, time and step count. The common
 substep count determines the carried fast interval from that duration.
 Existing destination owners, field
 arrays and clock references persist, and the local particle counts reflect
-the new ownership. Source state is preserved. Real-rank qualification of
-the live transfer remains pending.
+the new ownership. Source state is preserved. The transfer tests
+[passed on 2, 4 and 8 ranks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50485318274) at `682e983b`.
 
 ## Checkpoint and restart
 
@@ -242,5 +242,6 @@ compares two common substeps with two single-rate steps bitwise for CIC,
 relativistic CIC and TSC, with a changed fast interval, and continues their
 checkpoints on the same and a transposed process grid. It also makes only the second
 substep fail, checks that the public state is unchanged and compares a shorter retry
-with a model that never failed. That check has no hosted result yet. Per-species schedules, relativistic collisions, nonperiodic fields
+with a model that never failed. These checks
+[passed on 2, 4 and 8 ranks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50484053842) at `347ee0eb`. Per-species schedules, relativistic collisions, nonperiodic fields
 and GPU execution remain outside this model.

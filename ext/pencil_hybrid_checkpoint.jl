@@ -1,6 +1,12 @@
 # Complete carried hybrid state; field and phase reconstruction is absent.
 const _PENCIL_HYBRID_MANIFEST = "pencil_hybrid_manifest.ser"
 const _PENCIL_HYBRID_GENERATION = "_pencil_hybrid_"
+const _PENCIL_HYBRID_POLICY = (
+    manifest = _PENCIL_HYBRID_MANIFEST,
+    prefix = _PENCIL_HYBRID_GENERATION,
+    tag = :pencil_hybrid_manifest,
+    label = "Pencil hybrid",
+)
 const _PENCIL_HYBRID_CHECKPOINT_PHASE = (:initialized, :primed, :last_dt, :time, :step)
 
 function _pencil_hybrid_checkpoint_phase(model, collision = nothing)
@@ -257,20 +263,6 @@ _pencil_hybrid_generation_path(dir, name) =
     _pencil_checkpoint_generation_path(dir, name, _PENCIL_HYBRID_GENERATION, "Pencil hybrid")
 _pencil_hybrid_digest(value) = _pencil_checkpoint_digest(value, "Pencil hybrid")
 _pencil_hybrid_file_digest(path) = _pencil_checkpoint_file_digest(path, "Pencil hybrid")
-_pencil_hybrid_broadcast_generation(name, comm, rank) = _pencil_checkpoint_broadcast_generation(
-    name,
-    comm,
-    rank,
-    _PENCIL_HYBRID_GENERATION,
-    "Pencil hybrid",
-)
-_pencil_hybrid_remove_generation(dir, generation, nranks) = _pencil_checkpoint_remove_generation(
-    dir,
-    generation,
-    nranks,
-    _PENCIL_HYBRID_GENERATION,
-    "Pencil hybrid",
-)
 _pencil_hybrid_rank_state(path, digest) =
     _pencil_checkpoint_rank_state(path, digest, "Pencil hybrid")
 
@@ -327,16 +319,7 @@ function _pencil_hybrid_manifest(
     return record
 end
 
-function _pencil_hybrid_envelope(manifest)
-    payload = HybridPlasmaPIC._serialize_mpi_payload(manifest)
-    HybridPlasmaPIC._check_mpi_count(length(payload), "Pencil hybrid manifest payload")
-    return (
-        schema = 1,
-        model = :pencil_hybrid_manifest,
-        payload = payload,
-        sha256 = bytes2hex(HybridPlasmaPIC.SHA.sha256(payload)),
-    )
-end
+_pencil_hybrid_envelope(manifest) = _pencil_checkpoint_envelope(manifest, _PENCIL_HYBRID_POLICY)
 
 # Preserve the canonical named physical inventory, copying every owned parent.
 _pencil_hybrid_checkpoint_fields(fields) =
@@ -429,7 +412,7 @@ function _pencil_hybrid_save_checkpoint(dir, model::DistributedHybrid, collision
         _pencil_owned_particles(model.owners, model.g, model._layout)
     end
     state, phase = HybridPlasmaPIC._mpi_collective_stage(comm, context, "snapshot preparation") do
-        phase = (
+        clock = (
             initialized = model.initialized[],
             primed = model.primed[],
             last_dt = model.last_dt[],
@@ -437,136 +420,38 @@ function _pencil_hybrid_save_checkpoint(dir, model::DistributedHybrid, collision
             step = model.step[],
         )
         if model._pressure !== nothing
-            phase = merge(
-                phase,
-                (electron_thermal = deepcopy(_pencil_hybrid_thermal(model._pressure)),),
-            )
+            clock = merge(clock, (electron_thermal = _pencil_hybrid_thermal(model._pressure),))
         end
         if model._antenna !== nothing
-            phase = merge(phase, (antenna_source = deepcopy(_pencil_antenna_history(model._antenna)),))
+            clock = merge(clock, (antenna_source = _pencil_antenna_history(model._antenna),))
         end
         if collision !== nothing
-            phase = merge(phase, (collision_source = _pencil_chy_checkpoint_phase(collision),))
-            _pencil_chy_validate_checkpoint_phase(collision, phase)
+            clock = merge(clock, (collision_source = _pencil_chy_checkpoint_phase(collision),))
+            _pencil_chy_validate_checkpoint_phase(collision, clock)
         end
-        state = merge(
+        record = merge(
             common,
-            phase,
+            clock,
             (rank = rank,),
             _pencil_hybrid_checkpoint_layout(model),
             (
                 fields = _pencil_hybrid_checkpoint_fields(
                     _pencil_hybrid_checkpoint_live_fields(model),
                 ),
-                species = deepcopy([
-                    HybridPlasmaPIC._checkpoint_particle_state(ps) for ps in model.owners
-                ]),
+                species = map(HybridPlasmaPIC._checkpoint_particle_state, model.owners),
             ),
         )
-        state, phase
+        record, clock
     end
-    HybridPlasmaPIC._mpi_collective_stage(comm, context, "directory setup") do
-        rank == 0 && mkpath(raw_dir)
-    end
-    directory = first(_agree_configuration(comm, context) do
-        (realpath(raw_dir),)
-    end)
-    manifest_path = joinpath(directory, _PENCIL_HYBRID_MANIFEST)
-    previous, owned_generation =
-        HybridPlasmaPIC._mpi_collective_stage(comm, context, "generation setup") do
-            if rank == 0
-                old = if ispath(manifest_path)
-                    _pencil_hybrid_manifest(manifest_path, model, nranks, collision)
-                else
-                    nothing
-                end
-                if old !== nothing
-                    location = _pencil_hybrid_generation_path(directory, old.generation)
-                    for r = 1:nranks
-                        _pencil_hybrid_file_digest(joinpath(location, old.rank_files[r])) ==
-                        old.rank_sha256[r] || throw(
-                            ArgumentError(
-                                "superseded Pencil hybrid checkpoint rank checksum mismatch",
-                            ),
-                        )
-                    end
-                end
-                old,
-                basename(mktempdir(directory; prefix = _PENCIL_HYBRID_GENERATION, cleanup = false))
-            else
-                nothing, ""
-            end
-        end
-    try
-        generation = _pencil_hybrid_broadcast_generation(owned_generation, comm, rank)
-        HybridPlasmaPIC._mpi_collective_stage(comm, context, "rank write") do
-            location = _pencil_hybrid_generation_path(directory, generation)
-            path = joinpath(location, HybridPlasmaPIC._mpi_checkpoint_rank_filename(rank + 1))
-            !ispath(path) && !islink(path) ||
-                throw(ArgumentError("new Pencil hybrid rank file already exists"))
-            HybridPlasmaPIC._atomic_serialize(path, state)
-        end
-        HybridPlasmaPIC._mpi_collective_stage(comm, context, "manifest publication") do
-            if rank == 0
-                location = _pencil_hybrid_generation_path(directory, owned_generation)
-                files = ntuple(r -> HybridPlasmaPIC._mpi_checkpoint_rank_filename(r), nranks)
-                digests = map(name -> _pencil_hybrid_file_digest(joinpath(location, name)), files)
-                manifest = merge(
-                    common,
-                    phase,
-                    (generation = owned_generation, rank_files = files, rank_sha256 = digests),
-                )
-                HybridPlasmaPIC._atomic_serialize(manifest_path, _pencil_hybrid_envelope(manifest))
-            end
-        end
-    catch original
-        (
-            original isa InterruptException ||
-            original isa OutOfMemoryError ||
-            original isa StackOverflowError
-        ) && rethrow()
-        trace = catch_backtrace()
-        try
-            HybridPlasmaPIC._mpi_collective_stage(comm, context, "failed generation cleanup") do
-                rank == 0 && _pencil_hybrid_remove_generation(directory, owned_generation, nranks)
-            end
-        catch cleanup_error
-            (
-                cleanup_error isa InterruptException ||
-                cleanup_error isa OutOfMemoryError ||
-                cleanup_error isa StackOverflowError
-            ) && rethrow()
-            throw(
-                CompositeException([
-                    CapturedException(original, trace),
-                    CapturedException(cleanup_error, catch_backtrace()),
-                ]),
-            )
-        end
-        rethrow()
-    end
-    try
-        HybridPlasmaPIC._mpi_collective_stage(comm, context, "superseded generation cleanup") do
-            rank == 0 &&
-                previous !== nothing &&
-                _pencil_hybrid_remove_generation(directory, previous.generation, nranks)
-        end
-    catch cleanup_error
-        (
-            cleanup_error isa InterruptException ||
-            cleanup_error isa OutOfMemoryError ||
-            cleanup_error isa StackOverflowError
-        ) && rethrow()
-        throw(
-            CompositeException([
-                ErrorException(
-                    "Pencil hybrid checkpoint was published, but superseded-file cleanup failed",
-                ),
-                CapturedException(cleanup_error, catch_backtrace()),
-            ]),
-        )
-    end
-    return manifest_path
+    return _pencil_checkpoint_publish(
+        path -> _pencil_hybrid_manifest(path, model, nranks, collision),
+        _ -> state,
+        (generation, rank_files, rank_sha256) ->
+            merge(common, phase, (; generation, rank_files, rank_sha256)),
+        raw_dir,
+        _PENCIL_HYBRID_POLICY,
+        comm,
+    )
 end
 
 function _pencil_hybrid_validate_rank_state(

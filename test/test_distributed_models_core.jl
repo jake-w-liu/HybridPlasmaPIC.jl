@@ -130,6 +130,15 @@ Base.@nospecializeinfer function _pencil_reject_rank_restore(
             @test occursin(marker, sprint(showerror, caught))
         end
         @test isequal(_pencil_boundary(fields, species, phase, caches), before)
+        # The damage also blocks a replacement, which keeps the old generation.
+        root = MPI.Comm_rank(comm) == 0
+        blocked = _pencil_caught(() -> save_mpi_checkpoint(directory, model))
+        @test blocked isa (root ? ArgumentError : ErrorException)
+        if blocked isa Exception
+            marker = root ? "superseded" : "failed on another rank"
+            @test occursin(marker, sprint(showerror, blocked))
+        end
+        @test count(isdir, readdir(directory; join = true)) == 1
         @test MPI.Allreduce(1, +, comm) == MPI.Comm_size(comm)
     finally
         MPI.Barrier(comm)
@@ -193,6 +202,12 @@ Base.@nospecializeinfer function _pencil_checkpoint_continuation(
         @test isequal(_pencil_boundary(fields, species, phase, caches), expected)
         @test model.time[] == 7 / 128 && model.step[] == 2
         @test all(a -> all(isfinite, parent(a)), fields)
+        # A replacement leaves one generation and an unchanged live state.
+        @test save_mpi_checkpoint(directory, model) == manifest
+        @test count(isdir, readdir(directory; join = true)) == 1
+        @test isequal(_pencil_boundary(fields, species, phase, caches), expected)
+        @test load_mpi_checkpoint!(model, directory) === model
+        @test isequal(_pencil_boundary(fields, species, phase, caches), expected)
     finally
         MPI.Barrier(comm)
         MPI.Comm_rank(comm) == 0 && rm(directory; recursive = true)
