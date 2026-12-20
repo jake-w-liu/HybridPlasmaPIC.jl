@@ -56,6 +56,19 @@ function show_profile(name, operation)
         sortedby = :count,
         mincount = round(Int, PROFILE_SECONDS / PROFILE_INTERVAL / 100),
     )
+    show_callers()
+    return nothing
+end
+
+# Frames that a flat profile shows without their source, by caller: dynamic dispatch,
+# checks of the floating-point mode and new big integers.
+function show_callers()
+    for name in ("ijl_apply_generic", "_boris_accuracy_mode", "init2!")
+        println("callers of ", name)
+        for (count, frame) in first(sort!(Profile.callers(name); by = first, rev = true), 12)
+            println("    ", count, " ", frame.file, ":", frame.line, " ", frame.func)
+        end
+    end
     return nothing
 end
 
