@@ -790,6 +790,9 @@ records which capabilities have test and CI evidence, and the
   change no longer match their replay.
 - Periodic shear rates, slopes and divergence maxima, and the annular RK stages,
   use certified double-double arithmetic and typed loops with unchanged results.
+- Multidimensional open Hall donor pressure advances each cell in double-double
+  arithmetic with an error bound, and sums its work in fixed integer limbs. Results
+  and ledgers are unchanged; rationals remain only where the bound cannot decide.
 - The open Hall pressure flux and rate, serial and distributed, use certified
   double-double arithmetic, also at x faces without a bath and with a thermostat.
   Stored values are unchanged.

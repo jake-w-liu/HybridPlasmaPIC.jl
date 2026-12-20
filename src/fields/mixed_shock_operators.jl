@@ -342,6 +342,34 @@ end
 
 _mixed_hall_arrays(w) = (w.pe, w.gradp..., w.ninv, w.E..., w.J..., w.lapJ..., w.rate...)
 
+# Mean of the two face differences of each cell over its dual volume, rounded once from
+# its exact value. The x faces of the domain carry no difference.
+function _mixed_donor_gradient!(out, p, op, d)
+    n = op.n[d]
+    for I in CartesianIndices(p)
+        i = I[d]
+        above = i < n ? i + 1 : d == 1 ? i : 1
+        below = i > 1 ? i - 1 : d == 1 ? i : n
+        width = d == 1 ? op.sbp.H[i] : op.dx[d]
+        K, L = Base.setindex(I, above, d), Base.setindex(I, below, d)
+        out[I] = _mixed_donor_slope(p[K], p[L], width)
+    end
+    return nothing
+end
+
+# (above - below)/(2*width), rounded once from its exact value.
+@inline function _mixed_donor_slope(above::T, below::T, width::T) where {T}
+    above == below && return zero(T)
+    difference = _eft_two_sum(Float64(above), -Float64(below))
+    span = 2 * Float64(width)
+    if _boris_accuracy_mode() && _dd_factor(difference[1]) && _dd_factor(span)
+        value, certified = _certain_dd(T, _dd_div(difference, (span, 0.0)))
+        certified && return value
+    end
+    Q = _exact_rational
+    return _from_exact(T, (Q(above) - Q(below)) / (2 * Q(width)))
+end
+
 function _mixed_hall_electric!(
     B,
     n,
@@ -352,9 +380,9 @@ function _mixed_hall_electric!(
     out = (),
     pressure = nothing,
     planar_pressure::Bool = false,
-    donor_gradient = nothing,
+    donor_pressure::Bool = false,
 ) where {D,T}
-    donor_gradient === nothing ||
+    !donor_pressure ||
         (!planar_pressure && pressure !== nothing) ||
         throw(ArgumentError("mixed donor gradient requires explicit nonplanar pressure"))
     planar_pressure &&
@@ -388,7 +416,7 @@ function _mixed_hall_electric!(
     if pressure === nothing
         electron_pressure!(work.pe, n, physics.closure)
     else
-        if planar_pressure || donor_gradient !== nothing
+        if planar_pressure || donor_pressure
             all(>=(zero(T)), pressure) ||
                 throw(ArgumentError("mixed Hall donor pressure must be nonnegative"))
         else
@@ -398,18 +426,15 @@ function _mixed_hall_electric!(
         copyto!(work.pe, pressure)
     end
     _mixed_finite(work.pe, "mixed Hall pressure")
-    if donor_gradient === nothing
+    if donor_pressure
+        for d = 1:D
+            _mixed_donor_gradient!(work.gradp[d], work.pe, op, d)
+        end
+        foreach(a -> _mixed_finite(a, "mixed Hall donor pressure gradient"), work.gradp)
+    else
         for d = 1:D
             _mixed_derivative!(work.gradp[d], work.pe, op, d)
         end
-    else
-        donor_gradient isa NTuple{D,Array{Rational{BigInt},D}} &&
-            all(a -> size(a) == op.n, donor_gradient) ||
-            throw(ArgumentError("mixed Hall donor pressure gradient shape differs"))
-        for d = 1:D, i in eachindex(work.pe)
-            work.gradp[d][i] = _from_exact(T, donor_gradient[d][i])
-        end
-        foreach(a -> _mixed_finite(a, "mixed Hall donor pressure gradient"), work.gradp)
     end
     _ohm_ninv!(work.ninv, n, floor, work.floor_count)
     iszero(work.floor_count[]) || throw(ArgumentError("mixed Hall density clipping is unsupported"))
@@ -455,7 +480,7 @@ function mixed_hall_rhs!(
     work::MixedHallWorkspace{D,T};
     pressure = nothing,
     planar_pressure::Bool = false,
-    donor_gradient = nothing,
+    donor_pressure::Bool = false,
 ) where {D,T}
     underflows = _mixed_hall_electric!(
         B,
@@ -467,7 +492,7 @@ function mixed_hall_rhs!(
         out,
         pressure,
         planar_pressure,
-        donor_gradient,
+        donor_pressure,
     )
     underflows && throw(ArgumentError("mixed Hall Ohm field underflows as a whole"))
     _mixed_curl!(work.rate, work.E, op)

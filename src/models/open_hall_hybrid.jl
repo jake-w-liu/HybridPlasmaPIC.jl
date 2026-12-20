@@ -3453,7 +3453,7 @@ function _open_hall_rate!(
     pressure_rate,
     source_time,
     bath_energy,
-    donor_gradient = nothing,
+    donor_pressure = false,
 ) where {D,T}
     w, op = st.work, st.op
     w.rhs_evaluations += 1
@@ -3470,7 +3470,7 @@ function _open_hall_rate!(
             w.hall;
             pressure,
             planar_pressure,
-            donor_gradient,
+            donor_pressure,
         )
         result.budget
     else

@@ -44,29 +44,295 @@ function _open_hall_donor_work_valid(work)
     return nothing
 end
 
-function _open_hall_donor_leg_work(st, ui, gradient, graph, euler, half)
+# --- One donor stage ------------------------------------------------------------------------
+#
+# Each new pressure is the exact law of the stored stage values, rounded once. Double-double
+# sums with an error bound settle almost every cell, and the others use rationals. The work
+# totals are exact sums in fixed integer limbs.
+
+# duration/(2H) across x and duration/(2dx) along the other axes, at the x faces and in the
+# interior. Times a sum of two velocities, each is a face flow per volume of the cell.
+struct _OpenHallDonorFactors{D}
+    duration::_OpenHallQ
+    exact::NTuple{D,NTuple{2,_OpenHallQ}}
+    pairs::NTuple{D,NTuple{2,_DoubleFloat64}}
+end
+
+function _open_hall_donor_factors(op::MixedShockOperators{D}, duration) where {D}
     Q = _exact_rational
-    hall = st.work.hall
-    magnetic = ion = rounding = zero(_OpenHallQ)
-    for d in eachindex(gradient), i in eachindex(graph.volume)
-        # All factors here are the actual stored stage moments and current.
-        particle = Q(ui[d][i])
-        drift = Q(hall.J[d][i]) * Q(hall.ninv[i])
-        ideal = gradient[d][i]
-        volume_step = graph.volume[i] * half
-        magnetic += volume_step * drift * ideal
-        ion -= volume_step * particle * ideal
-        rounding += volume_step * (particle - drift) * (ideal - Q(hall.gradp[d][i]))
+    exact = ntuple(Val(D)) do d
+        widths = d == 1 ? (op.sbp.H[1], op.sbp.H[2]) : (op.dx[d], op.dx[d])
+        map(width -> duration / (2 * Q(width)), widths)
     end
+    pairs = map(exact) do faces
+        map(faces) do value
+            pair = _dd_pair(value)
+            # An infinite factor leaves every cell that uses it unresolved.
+            _dd_operand(pair[1]) ? pair : (Inf, 0.0)
+        end
+    end
+    return _OpenHallDonorFactors(duration, exact, pairs)
+end
+
+# The cell beside I on one side of axis d, or I itself at an x face.
+@inline function _open_hall_donor_neighbor(shape, I, d, side)
+    index = I[d] + side
+    1 <= index <= shape[d] && return Base.setindex(I, index, d), false
+    d == 1 && return I, true
+    return Base.setindex(I, side < 0 ? shape[d] : 1, d), false
+end
+
+# The electron velocity as a double-double, with the size of its terms. An infinite size
+# marks operands that the bounds do not cover.
+@inline function _open_hall_donor_velocity(ui, hall, d, I)
+    operands = map(Float64, (ui[d][I], hall.J[d][I], hall.ninv[I]))
+    all(_dd_factor, operands) || return _ZERO_PAIR, Inf
+    velocity, rest, magnitude = _open_hall_velocity_pair(operands...)
+    return _eft_two_sum(velocity, rest), magnitude
+end
+
+# The pressure of cell I after one leg without heat, the size of its terms, and an upper
+# bound on the fraction of the cell that the leg drains. Neglected roundings stay below
+# 2^-95 times the size.
+@inline function _open_hall_donor_cell(
+    pressure,
+    ui,
+    hall,
+    inflow,
+    gamma::Float64,
+    factors,
+    I::CartesianIndex{D},
+) where {D}
+    shape = size(pressure)
+    layer = _open_hall_end_node(I[1], shape[1]) ? 1 : 2
+    own = Float64(pressure[I])
+    kept = _eft_two_product(gamma, own)
+    value, magnitude, covered = (own, 0.0), abs(own), _dd_factor(own)
+    outgoing = net = flows = 0.0
+    for d = 1:D
+        shape[d] == 1 && continue
+        factor = factors.pairs[d][layer]
+        here, here_size = _open_hall_donor_velocity(ui, hall, d, I)
+        for side in (-1, 1)
+            K, boundary = _open_hall_donor_neighbor(shape, I, d, side)
+            there, there_size =
+                boundary ? (here, here_size) : _open_hall_donor_velocity(ui, hall, d, K)
+            other = Float64(boundary ? inflow[side < 0 ? 1 : 2] : pressure[K])
+            covered &= _dd_factor(other)
+            flow = _dd_mul(factor, _dd_add(here, there))
+            outward = side * flow[1]
+            # Outflow carries the pressure of this cell, inflow that of the other side.
+            carried = outward < 0 ? _dd_add(kept, _eft_two_sum(other, -own)) : kept
+            change = _dd_mul(flow, carried)
+            value = _dd_add(value, (-side * change[1], -side * change[2]))
+            scale = factor[1] * (here_size + there_size)
+            magnitude += scale * (abs(kept[1]) + abs(other) + abs(own))
+            outgoing += max(outward, 0.0)
+            net += outward
+            flows += scale
+        end
+    end
+    covered || return value, Inf, Inf
+    return value, magnitude, outgoing + (gamma - 1) * max(net, 0.0) + 0x1p-44 * gamma * flows
+end
+
+function _open_hall_donor_cell_exact(
+    pressure,
+    ui,
+    hall,
+    inflow,
+    gamma::Real,
+    factors,
+    I::CartesianIndex{D},
+) where {D}
+    Q = _exact_rational
+    shape = size(pressure)
+    layer = _open_hall_end_node(I[1], shape[1]) ? 1 : 2
+    own, excess = Q(pressure[I]), Q(gamma) - 1
+    value, outgoing, net = own, zero(_OpenHallQ), zero(_OpenHallQ)
+    for d = 1:D
+        shape[d] == 1 && continue
+        here = _open_hall_electron_velocity(ui, hall, d, I)
+        for side in (-1, 1)
+            K, boundary = _open_hall_donor_neighbor(shape, I, d, side)
+            there = boundary ? here : _open_hall_electron_velocity(ui, hall, d, K)
+            flow = side * factors.exact[d][layer] * (here + there)
+            donor = flow < 0 ? Q(boundary ? inflow[side < 0 ? 1 : 2] : pressure[K]) : own
+            value -= flow * (excess * own + donor)
+            outgoing += max(flow, zero(_OpenHallQ))
+            net += flow
+        end
+    end
+    return value, outgoing + excess * max(net, zero(_OpenHallQ))
+end
+
+# Round value, or (2*opening + value)/3 for a blended stage, with whether that is certain and
+# the stage pressure itself is certainly nonnegative.
+@inline function _open_hall_donor_round(::Type{T}, value, magnitude, opening) where {T}
+    iszero(magnitude) || value[1] >= 0x1p-94 * magnitude || return zero(T), false
+    if opening !== nothing
+        first = Float64(opening)
+        _dd_factor(first) || return zero(T), false
+        magnitude += 2 * abs(first)
+        value = _dd_div(_dd_add(value, 2 * first), (3.0, 0.0))
+    end
+    iszero(magnitude) && return zero(T), true
+    head, rest = value
+    bound = 0x1p-94 * magnitude
+    return _certain_rounding(T, head, head + (rest - bound), head + (rest + bound))
+end
+
+# Exact heat gain of cell I in pressure units and the fraction that conduction and the bath
+# can drain, each with a Float64 form. Transport alone has neither.
+@inline _open_hall_donor_heat(::Nothing, i) = _ZERO_PAIR, 0.0
+@inline function _open_hall_donor_heat(heat, i)
+    gain, loss = _dd_pair(heat.gain[i]), nextfloat(_from_exact(Float64, heat.loss[i]))
+    return (_dd_factor(gain[1]) ? gain : (Inf, 0.0)), loss
+end
+_open_hall_donor_heat_exact(::Nothing, i) = zero(_OpenHallQ), zero(_OpenHallQ)
+_open_hall_donor_heat_exact(heat, i) = heat.gain[i], heat.loss[i]
+
+# Advance every cell by one leg, and average it with two parts of `opening` when that is
+# given. Infinite values are left for the caller to reject.
+function _open_hall_donor_cells!(
+    out::Array{T,D},
+    pressure,
+    ui,
+    hall,
+    inflow,
+    gamma,
+    factors,
+    heat,
+    opening,
+) where {T,D}
+    native, Q = _boris_accuracy_mode(), _exact_rational
+    sites = LinearIndices(pressure)
+    for I in CartesianIndices(pressure)
+        initial = opening === nothing ? nothing : opening[I]
+        inputs = (pressure, ui, hall, inflow)
+        value, magnitude, drain =
+            native ? _open_hall_donor_cell(inputs..., Float64(gamma), factors, I) :
+            (_ZERO_PAIR, Inf, Inf)
+        gain, loss = _open_hall_donor_heat(heat, sites[I])
+        represented, certified =
+            _open_hall_donor_round(T, _dd_add(value, gain), magnitude + abs(gain[1]), initial)
+        if certified && (drain + loss) * (1 + 0x1p-44) <= 1
+            out[I] = represented
+            continue
+        end
+        exact, drained = _open_hall_donor_cell_exact(inputs..., gamma, factors, I)
+        warmed, lost = _open_hall_donor_heat_exact(heat, sites[I])
+        drained + lost <= 1 || throw(_OpenHallRetry(:donor_transport_bound, sites[I]))
+        exact += warmed
+        exact >= 0 || throw(
+            ArgumentError("open Hall donor pressure stage left the nonnegative energy domain"),
+        )
+        out[I] = _from_exact(T, initial === nothing ? exact : (2 * Q(initial) + exact) / 3)
+    end
+    return nothing
+end
+
+# Exact work sums by axis, separately for cells at the x faces and in the interior, whose
+# face areas differ.
+struct _OpenHallDonorSums{D}
+    electron::NTuple{D,NTuple{2,_ExactTripleSum}}
+    magnetic::NTuple{D,NTuple{2,_ExactTripleSum}}
+    ion::NTuple{D,NTuple{2,_ExactProductSum}}
+    stored::NTuple{2,_ExactTripleSum}
+    inlet::NTuple{2,_ExactTripleSum}
+    enthalpy::NTuple{2,_ExactTripleSum}
+end
+
+function _OpenHallDonorSums{D}() where {D}
+    triples() = (_ExactTripleSum(), _ExactTripleSum())
+    products() = (_ExactProductSum(), _ExactProductSum())
+    return _OpenHallDonorSums{D}(
+        ntuple(_ -> triples(), Val(D)),
+        ntuple(_ -> triples(), Val(D)),
+        ntuple(_ -> products(), Val(D)),
+        triples(),
+        triples(),
+        triples(),
+    )
+end
+
+# Add factor*(ui - J/n), all of them stored values.
+@inline function _add_velocity!(total::_ExactTripleSum, ui, hall, d, I, factor::Float64)
+    iszero(factor) && return nothing
+    _add_product!(total.products, Float64(ui[d][I]), factor)
+    _add_product!(total, -Float64(hall.J[d][I]), Float64(hall.ninv[I]), factor)
+    return nothing
+end
+
+function _open_hall_donor_sums(pressure::Array{T,D}, ui, hall, inflow) where {T,D}
+    shape, sums = size(pressure), _OpenHallDonorSums{D}()
+    for I in CartesianIndices(pressure)
+        layer = _open_hall_end_node(I[1], shape[1]) ? 1 : 2
+        own = Float64(pressure[I])
+        for d = 1:D
+            _add_velocity!(sums.stored[layer], ui, hall, d, I, Float64(hall.gradp[d][I]))
+            shape[d] == 1 && continue
+            below, _ = _open_hall_donor_neighbor(shape, I, d, -1)
+            above, boundary = _open_hall_donor_neighbor(shape, I, d, 1)
+            upper, reciprocal = Float64(pressure[above]), Float64(hall.ninv[I])
+            current, flow = Float64(hall.J[d][I]), Float64(ui[d][I])
+            for difference in _eft_two_sum(upper, -Float64(pressure[below]))
+                iszero(difference) && continue
+                _add_product!(sums.magnetic[d][layer], current, reciprocal, difference)
+                _add_product!(sums.ion[d][layer], flow, difference)
+            end
+            boundary && continue
+            for difference in _eft_two_sum(upper, -own)
+                _add_velocity!(sums.electron[d][layer], ui, hall, d, I, difference)
+                _add_velocity!(sums.electron[d][layer], ui, hall, d, above, difference)
+            end
+        end
+        layer == 1 || continue
+        side = I[1] == 1 ? 1 : 2
+        normal = side == 1 ? -1 : 1
+        # Both choices agree for a vanishing velocity.
+        if normal * _open_hall_donor_direction(ui, hall, I) > 0
+            _add_velocity!(sums.enthalpy[side], ui, hall, 1, I, normal * own)
+        else
+            entering = Float64(inflow[side])
+            _add_velocity!(sums.enthalpy[side], ui, hall, 1, I, normal * entering)
+            for difference in _eft_two_sum(entering, -own)
+                _add_velocity!(sums.inlet[side], ui, hall, 1, I, normal * difference)
+            end
+        end
+    end
+    return sums
+end
+
+# Sign of the axial electron velocity.
+@inline function _open_hall_donor_direction(ui, hall, I)
+    velocity, magnitude = _open_hall_donor_velocity(ui, hall, 1, I)
+    _boris_accuracy_mode() && abs(velocity[1]) > 0x1p-90 * magnitude && return sign(velocity[1])
+    return Float64(sign(_open_hall_electron_velocity(ui, hall, 1, I)))
+end
+
+# Gradient work shared by electrons, ions and field, the part that rounding of the stored
+# gradient moves, the inlet work, and the enthalpy that leaves through each x face.
+function _open_hall_donor_leg_work(sums::_OpenHallDonorSums{D}, graph, factors, gamma) where {D}
+    Q = _exact_rational
+    volume = (graph.volume[1], graph.volume[2])
+    total(parts) = sum(1:D) do d
+        sum(l -> factors.exact[d][l] * volume[l] * Q(parts[d][l]), 1:2)
+    end
+    electron, magnetic, ion = total(sums.electron), total(sums.magnetic), -total(sums.ion)
+    # Duration times the area of an x face, from its cell's factor duration/(2H).
+    face = 2 * factors.exact[1][1] * volume[1]
+    stored = factors.duration * sum(l -> volume[l] * Q(sums.stored[l]), 1:2)
     work = (
-        electron = euler.gradient_work,
+        electron = electron,
         magnetic = magnetic,
         ion = ion,
-        gradient_rounding = rounding,
-        inlet = euler.inlet_work,
+        gradient_rounding = electron - stored,
+        inlet = map(part -> face * Q(part), sums.inlet),
     )
     _open_hall_donor_work_valid(work)
-    return work
+    weight = face * Q(gamma) / (Q(gamma) - 1)
+    return work, map(part -> weight * Q(part), sums.enthalpy)
 end
 
 _open_hall_validate_conduction_topology(st, work) = nothing
@@ -260,82 +526,105 @@ function _open_hall_multidim_diffuse!(candidate, energy, diffusion, duration, ::
     return transfers
 end
 
-function _open_hall_multidim_pressure_leg(
+# Heat of one leg by conduction and bath exchange, with the receipt of each.
+function _open_hall_multidim_heat(
     st,
-    pressure,
-    ui,
-    gradient,
+    pressure::Array{T},
     graph,
     half,
-    gamma,
-    inflow,
     diffusion,
     bath_energy,
     bath_step,
     entropy,
     divisor,
-)
+) where {T}
+    diffusion === nothing && bath_step === nothing && return nothing, nothing, (nothing, nothing)
     Q = _exact_rational
-    hall = st.work.hall
-    velocity(d, i) = _open_hall_electron_velocity(ui, hall, d, i)
-    geometry = _open_hall_pressure_transport_geometry(graph, velocity)
-    z = zero(_OpenHallQ)
-    for i in eachindex(graph.volume)
-        heat_loss = diffusion === nothing ? z : diffusion.row_loss[i]
-        bath_loss = bath_step === nothing ? z : bath_step.geometry.row_loss[i]
-        drain =
-            half *
-            (geometry.outgoing[i] + gamma * max(geometry.net_flow[i], z) + heat_loss + bath_loss)
-        drain <= graph.volume[i] || throw(_OpenHallRetry(:donor_transport_bound, i))
+    excess = Q(st.model.closure.γ) - 1
+    energy = map((p, volume) -> Q(p) * volume / excess, pressure, graph.volume)
+    gained = zeros(_OpenHallQ, size(pressure))
+    transfers = nothing
+    if diffusion !== nothing
+        transfers = _open_hall_multidim_diffuse!(gained, energy, diffusion, half, T)
+        entropy === nothing ||
+            _open_hall_interior_entropy!(entropy, energy, transfers, diffusion, divisor)
     end
-    energy = map((p, volume) -> Q(p) * volume / gamma, pressure, graph.volume)
-    euler = _open_hall_pressure_transport_euler(
-        energy,
-        geometry,
-        gamma,
-        inflow,
+    exchange =
+        _open_hall_donor_exchange_bath!(gained, energy, bath_energy, bath_step, entropy, divisor)
+    rows = (
+        diffusion === nothing ? nothing : diffusion.row_loss,
+        bath_step === nothing ? nothing : bath_step.geometry.row_loss,
+    )
+    loss = map(eachindex(graph.volume)) do i
+        half * sum(row -> row === nothing ? zero(_OpenHallQ) : row[i], rows) / graph.volume[i]
+    end
+    gain = map((heat, volume) -> excess * heat / volume, gained, graph.volume)
+    return (; gain, loss), transfers, exchange
+end
+
+function _open_hall_multidim_pressure_leg!(
+    out,
+    st,
+    pressure,
+    ui,
+    graph,
+    half,
+    factors,
+    diffusion,
+    bath_energy,
+    bath_step,
+    entropy,
+    divisor,
+    opening,
+)
+    hall, inflow, gamma = st.work.hall, st.thermal.faces, st.model.closure.γ
+    heat, transfers, (bath, closing) = _open_hall_multidim_heat(
+        st,
+        pressure,
+        graph,
         half,
-        nothing,
+        diffusion,
         bath_energy,
         bath_step,
-        nothing,
-        eltype(pressure),
-        diffusion,
         entropy,
         divisor,
     )
-    work = _open_hall_donor_leg_work(st, ui, gradient, graph, euler, half)
-    return (
-        energy = euler.energy,
-        work = work,
-        enthalpy = euler.outward_enthalpy,
-        transfers = euler.transfers,
-        bath = euler.bath_heat,
-        bath_energy = euler.bath_energy,
-    )
+    _open_hall_donor_cells!(out, pressure, ui, hall, inflow, gamma, factors, heat, opening)
+    sums = _open_hall_donor_sums(pressure, ui, hall, inflow)
+    work, enthalpy = _open_hall_donor_leg_work(sums, graph, factors, gamma)
+    return (; work, enthalpy, transfers, bath, bath_energy = closing)
 end
 
-function _open_hall_multidim_pressure_store!(out, euler, input, volume, gamma, blend)
-    Q = _exact_rational
-    T = eltype(out)
-    for i in eachindex(out)
-        ideal = gamma * euler.energy[i] / volume[i]
-        value = blend ? (2 * Q(input[i]) + ideal) / 3 : ideal
-        represented = _from_exact(T, value)
-        isfinite(represented) || throw(_OpenHallRetry(:donor_pressure_range, i))
-        out[i] = represented
+function _open_hall_multidim_pressure_store!(out, advanced)
+    for i in eachindex(out, advanced)
+        isfinite(advanced[i]) || throw(_OpenHallRetry(:donor_pressure_range, i))
+        out[i] = advanced[i]
     end
     return nothing
 end
 
-function _open_hall_multidim_field_blend!(out, initial, stage, rate, half)
+# Round (2*initial + stage + half*rate)/3 once from its exact value.
+@inline function _open_hall_blend_value(initial::T, stage::T, half, duration, rate::T) where {T}
+    operands = map(Float64, (initial, stage, duration, rate))
+    if _boris_accuracy_mode() && all(_dd_factor, operands)
+        change, low = _eft_two_product(operands[3], operands[4])
+        total = _eft_sum_dd((2 * operands[1], operands[2], change, low))
+        iszero(total[1]) && return zero(T)
+        value, certified = _certain_dd(T, _dd_div(total, (3.0, 0.0)))
+        certified && return value
+    end
     Q = _exact_rational
-    T = eltype(out[1])
+    return _from_exact(T, (2 * Q(initial) + Q(stage) + half * Q(rate)) / 3)
+end
+
+function _open_hall_multidim_field_blend!(out, initial, stage, rate, half)
+    # Half of a stored step is a Float64, unless it is subnormal.
+    stored = _from_exact(Float64, half)
+    duration = _exact_rational(stored) == half ? stored : Inf
     for d = 1:3, i in eachindex(out[d])
-        represented =
-            _from_exact(T, (2 * Q(initial[d][i]) + Q(stage[d][i]) + half * Q(rate[d][i])) / 3)
-        isfinite(represented) || throw(_OpenHallRetry(:affine_range, (component = d, index = i)))
-        out[d][i] = represented
+        value = _open_hall_blend_value(initial[d][i], stage[d][i], half, duration, rate[d][i])
+        isfinite(value) || throw(_OpenHallRetry(:affine_range, (component = d, index = i)))
+        out[d][i] = value
     end
     return nothing
 end
@@ -359,15 +648,14 @@ function _open_hall_multidim_ssp!(
     graph = _open_hall_multidim_donor(st).graph
     Q = _exact_rational
     half = Q(h) / 2
-    gamma = Q(st.model.closure.γ) - 1
-    inflow = map(p -> Q(p) / gamma, thermal.faces)
+    factors = _open_hall_donor_factors(op, half)
+    advanced = thermal.rates[1]
     diffusion = donor_geometry.diffusion
     bath_step = _open_hall_multidim_bath_step(donor_geometry.bath, half)
     # All legs use the field, pressure and bath energy of the same SSP stage.
     function leg(k, bath_energy)
         B = k == 1 ? input : w.stage
         pressure = k == 1 ? pressure_in : thermal.stage
-        gradient = _open_hall_donor_gradient(graph, pressure)
         # The next step from this state reuses the first rate, and its pressure leg reads the
         # current and gradient of that stage. The free slots keep all three.
         rate = w.rates[min(k, 2)]
@@ -376,24 +664,24 @@ function _open_hall_multidim_ssp!(
             foreach(copyto!, live, kept)
             opening
         else
-            _open_hall_rate!(st, rate, B, n, ui, pressure, nothing, nothing, nothing, gradient)
+            _open_hall_rate!(st, rate, B, n, ui, pressure, nothing, nothing, nothing, true)
         end
         k == 1 && foreach(copyto!, kept, live)
         stage_diffusion = _open_hall_multidim_stage_diffusion(diffusion, pressure, B)
-        euler = _open_hall_multidim_pressure_leg(
+        leg_receipt = _open_hall_multidim_pressure_leg!(
+            advanced,
             st,
             pressure,
             ui,
-            gradient,
             graph,
             half,
-            gamma,
-            inflow,
+            factors,
             stage_diffusion,
             bath_energy,
             bath_step,
             entropy,
             k == 4 ? 1 : 3,
+            k == 3 ? pressure_in : nothing,
         )
         if k == 3
             _open_hall_multidim_field_blend!(w.raw, input, B, rate, half)
@@ -405,16 +693,8 @@ function _open_hall_multidim_ssp!(
         _open_hall_project_field!(st, destination, w.raw)
         projection = _open_hall_magnetic(destination, op) - raw
         p_out = k == 4 ? pressure_out : thermal.stage
-        _open_hall_multidim_pressure_store!(p_out, euler, pressure_in, graph.volume, gamma, k == 3)
-        return (
-            power = power,
-            work = euler.work,
-            enthalpy = euler.enthalpy,
-            transfers = euler.transfers,
-            projection = projection,
-            bath = euler.bath,
-            bath_energy = euler.bath_energy,
-        )
+        _open_hall_multidim_pressure_store!(p_out, advanced)
+        return (; power, projection, leg_receipt...)
     end
     a = leg(1, bath_opening)
     b = leg(2, a.bath_energy)

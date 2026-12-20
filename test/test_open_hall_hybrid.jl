@@ -769,3 +769,89 @@ end
     @test all(==(0.75), uniform.pressure) && iszero(uniform.gradient_work)
     @test_throws ArgumentError open_hall_pressure_transport(op, pressure, velocity, 8; options...)
 end
+
+# Double-double stages and limb sums of the mixed donor against the rational transport step.
+@testset "Open Hall donor stage equals its exact law $T $n" for T in (Float32, Float64),
+    n in ((5, 4), (4, 3, 2))
+
+    H, D = HybridPlasmaPIC, length(n)
+    Q = H._exact_rational
+    rng = Xoshiro(0xd0)
+    op = MixedShockOperators(n, ntuple(d -> T(0.3) * n[d], D))
+    graph = H._open_hall_pressure_graph(op)
+    gamma, inflow = T(5) / 3, (T(0.4), zero(T))
+    excess = Q(gamma) - 1
+    entering = map(p -> Q(p) / excess, inflow)
+    half = Q(T(1) / 48) / 2
+    factors = H._open_hall_donor_factors(op, half)
+    once(value) = H._from_exact(T, value)
+    fast = 0
+    for trial = 1:6
+        sparse(amplitude) =
+            [rand(rng) < 0.2 ? zero(T) : T(amplitude * randn(rng)) for _ in graph.volume]
+        # Cold cells, and a last trial whose operands leave the range of the bounds.
+        scale = trial == 6 ? 4Float64(floatmin(T)) : 1.0
+        pressure = [rand(rng) < 0.2 ? zero(T) : T(scale * rand(rng)) for _ in graph.volume]
+        start = [T(scale * rand(rng)) for _ in graph.volume]
+        ui = ntuple(_ -> sparse(0.3), 3)
+        hall = (
+            J = ntuple(_ -> sparse(0.2), 3),
+            ninv = [T(0.5 + rand(rng)) for _ in graph.volume],
+            gradp = ntuple(_ -> similar(pressure), D),
+        )
+        exact_gradient = ntuple(_ -> zeros(Rational{BigInt}, n), D)
+        for (i, j, d, area) in graph.faces, k in (i, j)
+            exact_gradient[d][k] += area * (Q(pressure[j]) - Q(pressure[i])) / 2graph.volume[k]
+        end
+        for d = 1:D
+            H._mixed_donor_gradient!(hall.gradp[d], pressure, op, d)
+            @test hall.gradp[d] == once.(exact_gradient[d])
+        end
+        velocity(d, i) = H._open_hall_electron_velocity(ui, hall, d, i)
+        geometry = H._open_hall_pressure_transport_geometry(graph, velocity)
+        energy = map((p, volume) -> Q(p) * volume / excess, pressure, graph.volume)
+        none = nothing
+        exact = H._open_hall_pressure_transport_euler(
+            energy, geometry, excess, entering, half, none, none, none, none, T, none, 1,
+        )
+        stage = excess .* exact.energy ./ graph.volume
+        # Heat in pressure units, as conduction and baths supply it.
+        heat = (gain = Q.(pressure) ./ 7, loss = fill(Q(T(1) / 8), n))
+        out = similar(pressure)
+        for (warmth, gained) in ((none, 0), (heat, heat.gain)), opening in (none, start)
+            H._open_hall_donor_cells!(
+                out, pressure, ui, hall, inflow, gamma, factors, warmth, opening,
+            )
+            ideal = stage .+ gained
+            @test out == once.(opening === none ? ideal : (2 .* Q.(opening) .+ ideal) ./ 3)
+        end
+        for I in CartesianIndices(pressure)
+            value, magnitude, _ =
+                H._open_hall_donor_cell(pressure, ui, hall, inflow, Float64(gamma), factors, I)
+            fast += last(H._open_hall_donor_round(T, value, magnitude, none))
+        end
+        sums = H._open_hall_donor_sums(pressure, ui, hall, inflow)
+        work, enthalpy = H._open_hall_donor_leg_work(sums, graph, factors, gamma)
+        @test work.electron == exact.gradient_work
+        @test work.inlet == exact.inlet_work && enthalpy == exact.outward_enthalpy
+        drift(d, i) = Q(hall.J[d][i]) * Q(hall.ninv[i])
+        integrate(f) =
+            half * sum(graph.volume[i] * f(d, i) for d = 1:D, i in eachindex(pressure))
+        @test work.magnetic == integrate((d, i) -> drift(d, i) * exact_gradient[d][i])
+        @test work.ion == -integrate((d, i) -> Q(ui[d][i]) * exact_gradient[d][i])
+        @test work.gradient_rounding == integrate() do d, i
+            velocity(d, i) * (exact_gradient[d][i] - Q(hall.gradp[d][i]))
+        end
+        drained = H._open_hall_donor_factors(op, Q(T(100)))
+        @test_throws H._OpenHallRetry H._open_hall_donor_cells!(
+            out, pressure, ui, hall, inflow, gamma, drained, none, none,
+        )
+    end
+    # The five trials in range settle without rationals.
+    @test fast >= 5 * prod(n) - 2
+    for trial = 1:200
+        initial, stage, rate = T(rand(rng)), T(randn(rng)), T(randn(rng))
+        @test H._open_hall_blend_value(initial, stage, half, Float64(half), rate) ==
+              once((2 * Q(initial) + Q(stage) + half * Q(rate)) / 3)
+    end
+end

@@ -60,21 +60,6 @@ function _open_hall_pressure_transport_geometry(op::MixedShockOperators, velocit
     return _open_hall_pressure_transport_geometry(graph, (d, i) -> _exact_rational(velocity[d][i]))
 end
 
-function _open_hall_donor_gradient(graph, pressure::Array{T,D}) where {T,D}
-    z = zero(_OpenHallQ)
-    gradient = ntuple(_ -> fill(z, size(pressure)), Val(D))
-    p = map(_exact_rational, pressure)
-    for (i, j, d, area) in graph.faces
-        weighted = area * (p[j] - p[i]) / 2
-        gradient[d][i] += weighted
-        gradient[d][j] += weighted
-    end
-    for d = 1:D, i in eachindex(pressure)
-        gradient[d][i] /= graph.volume[i]
-    end
-    return gradient
-end
-
 _open_hall_planar_diffuse!(candidate, energy, ::Nothing, saturation, ::Type{T}) where {T} = nothing
 
 function _open_hall_planar_diffuse!(
@@ -187,7 +172,6 @@ function _open_hall_pressure_transport_euler(
     bath_step,
     saturation,
     ::Type{T},
-    graph_diffusion,
     entropy,
     divisor,
 ) where {T}
@@ -219,13 +203,9 @@ function _open_hall_pressure_transport_euler(
         enthalpy = (1 + gamma_minus_one) * transfer
         outward_enthalpy = Base.setindex(outward_enthalpy, outward_enthalpy[side] + enthalpy, side)
     end
-    transfers = if graph_diffusion === nothing
-        _open_hall_planar_diffuse!(candidate, energy, conductance_step, saturation, T)
-    else
-        _open_hall_multidim_diffuse!(candidate, energy, graph_diffusion, h, T)
-    end
+    transfers = _open_hall_planar_diffuse!(candidate, energy, conductance_step, saturation, T)
     if entropy !== nothing && transfers !== nothing
-        _open_hall_interior_entropy!(entropy, energy, transfers, graph_diffusion, divisor)
+        _open_hall_interior_entropy!(entropy, energy, transfers, nothing, divisor)
     end
     bath_heat, closing_bath =
         _open_hall_donor_exchange_bath!(candidate, energy, bath_energy, bath_step, entropy, divisor)
@@ -386,7 +366,6 @@ function _open_hall_pressure_transport_step(
         bath_step,
         saturation_step,
         T,
-        nothing,
         entropy,
         divisor,
     )

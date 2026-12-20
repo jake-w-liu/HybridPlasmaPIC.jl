@@ -69,13 +69,7 @@ function _open_hall_complete_fields!(st::OpenHallHybrid, f::HybridFields; ion_fo
     # selecting the friction-free kick or the full induction field.
     pressure = st.thermal === nothing ? nothing : f.pe
     planar_pressure = _open_hall_planar_donor(st) !== nothing
-    donor = _open_hall_multidim_donor(st)
-    donor_gradient = if donor === nothing
-        nothing
-    else
-        pressure === nothing && throw(ArgumentError("open Hall donor transport requires pressure"))
-        _open_hall_donor_gradient(donor.graph, pressure)
-    end
+    donor_pressure = _open_hall_multidim_donor(st) !== nothing
     underflows = _mixed_hall_electric!(
         f.B,
         f.n,
@@ -85,7 +79,7 @@ function _open_hall_complete_fields!(st::OpenHallHybrid, f::HybridFields; ion_fo
         w;
         pressure,
         planar_pressure,
-        donor_gradient,
+        donor_pressure,
     )
     inertia = _open_hall_inertia(st)
     inertia !== nothing &&
