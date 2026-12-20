@@ -21,6 +21,8 @@ if EXTENDED_GROUP in ("all", "mixed-hall")
     include("test_distributed_mixed_hall_controller.jl")
     # Uses the ions of the controller test.
     include("test_distributed_mixed_hall_boundaries.jl")
+    # Uses models of both files before it.
+    include("test_distributed_mixed_hall_injection.jl")
     include("test_distributed_mixed_hall_conduction.jl")
 end
 if EXTENDED_GROUP in ("all", "collisional")

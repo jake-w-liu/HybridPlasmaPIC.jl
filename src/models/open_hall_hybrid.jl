@@ -3340,15 +3340,8 @@ function _open_hall_pressure_rate!(
     ideal_entropy = zero(_OpenHallQ)
     if conduction !== nothing
         transfer = conduction.transfer
-        entropy = _open_hall_heat_edges!(
-            transfer,
-            below,
-            conduction.law,
-            pressure,
-            density,
-            B,
-            below,
-        )
+        entropy =
+            _open_hall_heat_edges!(transfer, below, conduction.law, pressure, density, B, below)
         ideal_entropy = _exact_rational(entropy)
     end
     constants = _open_hall_rate_constants(op, st.model.closure.γ, thermal.faces)

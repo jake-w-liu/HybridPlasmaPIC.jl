@@ -79,9 +79,7 @@ end
     transfer = _dd_mul(conductance, jump)
     affinity = _dd_div(difference, _eft_two_product(p, q))
     entropy = _dd_mul(transfer, affinity)
-    return transfer,
-    entropy,
-    all(_dd_in_range, (jump[1], transfer[1], affinity[1], entropy[1]))
+    return transfer, entropy, all(_dd_in_range, (jump[1], transfer[1], affinity[1], entropy[1]))
 end
 
 function _open_hall_exact_edge_heat(conductance::_OpenHallQ, p, n, q, m)
@@ -339,10 +337,8 @@ end
     end
     total = _dd_add(norm2, constants.magnetic2)
     # The isotropic part (κ∥ b² + κ⊥ |B|²)/(|B|² + b²) has no cancellation.
-    isotropic = _dd_div(
-        _dd_add(constants.parallel_field, _dd_mul(norm2, constants.perpendicular)),
-        total,
-    )
+    isotropic =
+        _dd_div(_dd_add(constants.parallel_field, _dd_mul(norm2, constants.perpendicular)), total)
     along = _dd_div(constants.difference, total)
     projection = slope2 = _ZERO_PAIR
     for d = 1:D
@@ -382,8 +378,7 @@ function _open_hall_exact_aligned_sample(
     temperature = Q(p) / Q(n)
     edges = ntuple(Val(D)) do d
         direction, q, m = neighbors[d]
-        iszero(direction) &&
-            return (weight = zero(_OpenHallQ), gradient = zero(_OpenHallQ))
+        iszero(direction) && return (weight = zero(_OpenHallQ), gradient = zero(_OpenHallQ))
         _open_hall_entropy_edge(temperature, Q(q) / Q(m), direction, exact.inverse_spacing[d])
     end
     tensor = _open_hall_aligned_tensor(T, temperature, B, I, exact.coefficients)
@@ -567,8 +562,7 @@ end
     work_rest = fma(factor, tail, fma(factor_rest, head, work_low))
     flow, flow_rest = _eft_two_product(-gamma, Float64(divergence))
     magnitude = abs(flow) + factor * size
-    iszero(magnitude) &&
-        return resting && iszero(divergence) ? (0.0, 0.0, 0.0) : _UNRESOLVED_RATE
+    iszero(magnitude) && return resting && iszero(divergence) ? (0.0, 0.0, 0.0) : _UNRESOLVED_RATE
     0x1p-400 <= magnitude <= 0x1p500 && size <= 0x1p500 && largest <= 0x1p500 ||
         return _UNRESOLVED_RATE
     total, low = _eft_two_sum(flow, work)
@@ -620,8 +614,7 @@ end
     excess, excess_low = _eft_two_sum(excess, carry + product_low)
     size = product + p
     magnitude = ν * size
-    0x1p-400 <= magnitude <= 0x1p500 && 0x1p-400 <= product <= 0x1p500 ||
-        return _UNRESOLVED_RATE, 0
+    0x1p-400 <= magnitude <= 0x1p500 && 0x1p-400 <= product <= 0x1p500 || return _UNRESOLVED_RATE, 0
     iszero(excess) && return sum, 0
     abs(excess) > 0x1p-90 * size || return _UNRESOLVED_RATE, 0
     rate, low = _eft_two_product(ν, excess)
@@ -719,13 +712,8 @@ end
     if thermostat !== nothing
         frequency = _open_hall_thermostat_value(thermostat.rate, cell.index)
         temperature = _open_hall_thermostat_value(thermostat.temperature, cell.index)
-        sum, direction = _open_hall_relaxation_rate(
-            sum,
-            frequency,
-            temperature,
-            cell.density,
-            cell.pressure,
-        )
+        sum, direction =
+            _open_hall_relaxation_rate(sum, frequency, temperature, cell.density, cell.pressure)
         relaxed, certified = _open_hall_round_rate(T, sum)
         settled &= certified
     end
@@ -777,8 +765,7 @@ function _open_hall_exact_cell(::Type{T}, constants, cell, transfers, face, ther
     end
     relaxed, direction = heated, 0
     if thermostat !== nothing
-        source =
-            _open_hall_thermostat_source(thermostat, cell.index, cell.density, cell.pressure)
+        source = _open_hall_thermostat_source(thermostat, cell.index, cell.density, cell.pressure)
         relaxed = _open_hall_exact_rate(T, rate + source, :thermostat_rate_range, cell.index)
         direction = Int(sign(source))
     end

@@ -46,15 +46,8 @@ end
 
 function _limited_heat_edges!(work, pe, density, B = ntuple(_ -> zero(pe), 3))
     none = map(_ -> nothing, work.transfer)
-    total = HybridPlasmaPIC._open_hall_heat_edges!(
-        work.transfer,
-        none,
-        work.law,
-        pe,
-        density,
-        B,
-        none,
-    )
+    total =
+        HybridPlasmaPIC._open_hall_heat_edges!(work.transfer, none, work.law, pe, density, B, none)
     return HybridPlasmaPIC._exact_rational(total)
 end
 
@@ -249,13 +242,11 @@ end
             draw() = k % 4 == 0 ? T(rand(rng, (1, 4, 9))) / 4 : 1 + rand(rng, T)
             p, n = draw(), k % 4 == 0 ? one(T) : draw()
             fields = ntuple(_ -> fill(randn(rng, T), 1), 3)
-            neighbors =
-                ntuple(d -> (rand(rng, (-1, 1)), Float64(draw()), Float64(draw())), 3)
+            neighbors = ntuple(d -> (rand(rng, (-1, 1)), Float64(draw()), Float64(draw())), 3)
             field = map(b -> Float64(only(b)), fields)
             pair, created, certain =
                 H._open_hall_aligned_sample(law, 2, Float64(p), Float64(n), field, neighbors)
-            exact, entropy =
-                H._open_hall_exact_aligned_sample(law, 2, p, n, fields, 1, neighbors)
+            exact, entropy = H._open_hall_exact_aligned_sample(law, 2, p, n, fields, 1, neighbors)
             settled += certain
             certain || continue
             value(x) = Q(x[1]) + Q(x[2])
