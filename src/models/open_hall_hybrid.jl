@@ -201,6 +201,7 @@ mutable struct _OpenHallWorkspace{D,T,H,P,I}
     worst_equation::_OpenHallQ
     worst_work::_OpenHallQ
     electron_energy::_OpenHallElectronEnergy{D,T}
+    seen_ids::Set{UInt64}
 end
 
 struct _OpenHallThermalLedger
@@ -1554,8 +1555,9 @@ function _open_hall_particles(st::OpenHallHybrid{D,T}, species) where {D,T}
     total = _validate_hybrid_species(species)
     total <= st.controls.max_particles ||
         throw(ArgumentError("open Hall population limit exceeded"))
+    seen = st.work.seen_ids
     for (s, ps) in enumerate(species)
-        seen = Set{UInt64}()
+        empty!(seen)
         for p in eachindex(ps.weight)
             id = ps.id[p]
             id >> _PARTICLE_ID_INDEX_BITS == st.namespaces[s] &&
@@ -2332,6 +2334,7 @@ function _open_hall_workspace(op::MixedShockOperators{D,T}, inertia) where {D,T}
             false,
             Dict{UInt64,NTuple{2,BigInt}}(),
         ),
+        Set{UInt64}(),
     )
 end
 

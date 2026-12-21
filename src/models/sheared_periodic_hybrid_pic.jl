@@ -210,7 +210,8 @@ function _sh_storage_arrays(st)
     return out
 end
 function _sh_storage(st)
-    _particle_arrays_overlap(_sh_storage_arrays(st)) && throw(
+    arrays = _sh_storage_arrays(st)
+    _particle_arrays_overlap(arrays) && throw(
         ArgumentError("sheared public/private/readonly/FFT roles must have independent storage"),
     )
     _visit_checkpoint_objects((st.g.plan, st.g.iplan)) do value
