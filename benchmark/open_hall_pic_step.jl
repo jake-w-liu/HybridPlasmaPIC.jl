@@ -118,24 +118,38 @@ function show_allocations(name, advance; steps = 4, rate = 0.05)
     Profile.Allocs.@profile sample_rate = rate for _ = 1:steps
         advance()
     end
-    sites = Dict{String,Int}()
+    function package(frame)
+        file = string(frame.file)
+        return occursin("HybridPlasmaPIC", file) && !occursin("benchmark", file)
+    end
+    label(frame) = string(basename(string(frame.file)), ":", frame.line, " ", frame.func)
+    # Bytes by the innermost package frame, and by that frame's package caller.
+    sites, callers = Dict{String,Int}(), Dict{String,Dict{String,Int}}()
     for allocation in Profile.Allocs.fetch().allocs
         trace = allocation.stacktrace
-        index = findfirst(trace) do frame
-            file = string(frame.file)
-            occursin("HybridPlasmaPIC", file) && !occursin("benchmark", file)
-        end
-        key = if index === nothing
-            "outside the package"
+        index = findfirst(package, trace)
+        key, caller = if index === nothing
+            "outside the package", "none"
         else
-            frame = trace[index]
-            string(basename(string(frame.file)), ":", frame.line, " ", frame.func)
+            above = findnext(package, trace, index + 1)
+            label(trace[index]), above === nothing ? "none" : label(trace[above])
         end
         sites[key] = get(sites, key, 0) + allocation.size
+        named = get!(Dict{String,Int}, callers, key)
+        named[caller] = get(named, caller, 0) + allocation.size
     end
+    per_step(bytes) = round(Int, bytes / rate / steps)
     println("sampled allocation bytes per step of ", name)
-    for (key, bytes) in first(sort!(collect(sites); by = last, rev = true), 20)
-        println("    ", round(Int, bytes / rate / steps), " ", key)
+    ranked = first(sort!(collect(sites); by = last, rev = true), 20)
+    for (key, bytes) in ranked
+        println("    ", per_step(bytes), " ", key)
+    end
+    println("package callers of the five largest sites")
+    for (key, _) in first(ranked, 5)
+        println("    ", key)
+        for (caller, bytes) in first(sort!(collect(callers[key]); by = last, rev = true), 4)
+            println("        ", per_step(bytes), " ", caller)
+        end
     end
     Profile.Allocs.clear()
     return nothing
