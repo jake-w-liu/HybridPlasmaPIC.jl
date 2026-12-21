@@ -331,16 +331,29 @@ struct MixedHallWorkspace{D,T}
     lapJ::NTuple{3,Array{T,D}}
     rate::NTuple{3,Array{T,D}}
     floor_count::Base.RefValue{Int}
+    exact_sums::NTuple{5,_ExactProductSum}
 end
 
 function MixedHallWorkspace(op::MixedShockOperators{D,T}) where {D,T}
     _mixed_storage(op)
     A() = zeros(T, op.n)
     V() = (A(), A(), A())
-    return MixedHallWorkspace(op.n, A(), ntuple(_ -> A(), Val(D)), A(), V(), V(), V(), V(), Ref(0))
+    return MixedHallWorkspace(
+        op.n,
+        A(),
+        ntuple(_ -> A(), Val(D)),
+        A(),
+        V(),
+        V(),
+        V(),
+        V(),
+        Ref(0),
+        ntuple(_ -> _ExactProductSum(), Val(5)),
+    )
 end
 
 _mixed_hall_arrays(w) = (w.pe, w.gradp..., w.ninv, w.E..., w.J..., w.lapJ..., w.rate...)
+_mixed_hall_scratch_arrays(w) = map(sum -> sum.limbs, w.exact_sums)
 
 # Mean of the two face differences of each cell over its dual volume, rounded once from
 # its exact value. The x faces of the domain carry no difference.
@@ -409,8 +422,15 @@ function _mixed_hall_electric!(
     for a in _mixed_hall_arrays(work)
         _mixed_array(a, op, "mixed Hall workspace")
     end
+    all(sum -> length(sum.limbs) == _PRODUCT_SUM_LIMBS, work.exact_sums) ||
+        throw(ArgumentError("mixed Hall workspace scratch shape changed"))
     inputs = pressure === nothing ? (B..., n, ui...) : (B..., n, ui..., pressure)
-    _mixed_preflight(op, out, inputs; extra = _mixed_hall_arrays(work))
+    _mixed_preflight(
+        op,
+        out,
+        inputs;
+        extra = (_mixed_hall_arrays(work)..., _mixed_hall_scratch_arrays(work)...),
+    )
     all(x -> x >= floor, n) ||
         throw(ArgumentError("mixed Hall density must be at least nfloor; clipping is unsupported"))
     if pressure === nothing
@@ -498,7 +518,7 @@ function mixed_hall_rhs!(
     _mixed_curl!(work.rate, work.E, op)
     _faraday_negate!(work.rate)
     foreach(a -> _mixed_finite(a, "mixed Hall magnetic rate"), work.rate)
-    budget = _mixed_magnetic_budget(B, work.E, work.J, work.rate, op)
+    budget = _mixed_magnetic_budget(B, work.E, work.J, work.rate, op, work.exact_sums)
     report = (
         E = work.E,
         J = work.J,
@@ -516,7 +536,17 @@ end
 
 # Sum products over both x faces and over the interior. The faces have half weight.
 function _mixed_qdot(a, b, op)
-    face, interior = _ExactProductSum(), _ExactProductSum()
+    return _mixed_qdot(a, b, op, _ExactProductSum(), _ExactProductSum())
+end
+function _mixed_qdot(
+    a,
+    b,
+    op,
+    face::_ExactProductSum,
+    interior::_ExactProductSum,
+)
+    _reset_product_sum!(face)
+    _reset_product_sum!(interior)
     for c = 1:3, I in CartesianIndices(a[c])
         total = I[1] == 1 || I[1] == op.n[1] ? face : interior
         _add_product!(total, a[c][I], b[c][I])
@@ -532,15 +562,33 @@ end
 end
 
 function _mixed_magnetic_budget(B, E, J, rate, op::MixedShockOperators{D}) where {D}
+    return _mixed_magnetic_budget(
+        B,
+        E,
+        J,
+        rate,
+        op,
+        ntuple(_ -> _ExactProductSum(), Val(5)),
+    )
+end
+function _mixed_magnetic_budget(
+    B,
+    E,
+    J,
+    rate,
+    op::MixedShockOperators{D},
+    sums::NTuple{5,_ExactProductSum},
+) where {D}
     volume = prod(map(_exact_rational, op.dx))
     area = prod(map(_exact_rational, Base.tail(op.dx)))
-    outward = _ExactProductSum()
+    outward = sums[1]
+    _reset_product_sum!(outward)
     for side in (1, op.n[1]), I in CartesianIndices(Base.tail(op.n))
         _add_poynting!(outward, E, B, CartesianIndex((side, Tuple(I)...)), side == 1 ? -1 : 1)
     end
     poynting = area * _exact_rational(outward)
-    power = volume * _mixed_qdot(B, rate, op)
-    current_work = volume * _mixed_qdot(J, E, op)
+    power = volume * _mixed_qdot(B, rate, op, sums[2], sums[3])
+    current_work = volume * _mixed_qdot(J, E, op, sums[4], sums[5])
     return (
         magnetic_power = power,
         current_work = current_work,

@@ -346,6 +346,41 @@ end
     end
 end
 
+@testset "Reused exact product sums keep their results" begin
+    H = HybridPlasmaPIC
+    rng = Xoshiro(84)
+    op = MixedShockOperators((5, 4), (1.0, 2.0))
+    vector() = ntuple(_ -> randn(rng, op.n), 3)
+    sums = ntuple(_ -> H._ExactProductSum(), Val(5))
+    for _ = 1:3
+        field, candidate, input, rate = vector(), vector(), vector(), vector()
+        # Dirty the sums with unrelated products first.
+        foreach(sum -> H._add_product!(sum, 3.0, 5.0), sums)
+        @test H._mixed_qdot(field, input, op, sums[1], sums[2]) ==
+              H._mixed_qdot(field, input, op)
+        @test H._mixed_actual_difference(
+            field,
+            candidate,
+            input,
+            op,
+            (sums[1], sums[2]),
+            (sums[3], sums[4]),
+        ) == H._mixed_actual_difference(field, candidate, input, op)
+        fresh = H._mixed_magnetic_budget(field, candidate, input, rate, op)
+        reused = H._mixed_magnetic_budget(field, candidate, input, rate, op, sums)
+        @test all(
+            name -> getproperty(reused, name) == getproperty(fresh, name),
+            propertynames(fresh),
+        )
+        scales = H._mixed_source_scales(op)
+        H._add_product!(sums[1], 7.0, 9.0)
+        @test H._mixed_source_scales(op, sums[1]) == scales
+        pressure = abs.(randn(rng, op.n))
+        @test H._open_hall_electron_internal(op, 5 / 3, pressure, sums[1]) ==
+              H._open_hall_electron_internal(op, 5 / 3, pressure)
+    end
+end
+
 @testset "Mixed Hall uniform upstream equilibrium" begin
     T = Float64
     for D in (2, 3)

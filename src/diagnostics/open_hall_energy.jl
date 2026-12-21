@@ -260,7 +260,7 @@ function open_hall_diagnostics(
         donor_entropy &&
             _open_hall_pressure_policy(st) === nothing &&
             throw(ArgumentError("donor_entropy requires planar or multidimensional donor pressure"))
-        totals = _open_hall_particle_totals(species)
+        totals = _open_hall_particle_totals(species, st.work.projection.exact_sums)
         energy = _open_hall_opening_energy(st, st.fields, species, st.work.electron_energy)[2]
         grid_charge = _open_hall_grid_charge(st, st.fields)
         physical_volume = prod(_exact_rational, st.op.L)
@@ -272,7 +272,12 @@ function open_hall_diagnostics(
             step = st.step[],
             phase = :synchronous_integer,
             kinetic = totals.kinetic,
-            magnetic = _open_hall_magnetic(st.fields.B, st.op),
+            magnetic = _open_hall_magnetic(
+                st.fields.B,
+                st.op,
+                st.work.projection.exact_sums[1],
+                st.work.projection.exact_sums[2],
+            ),
             total_energy_interval = energy,
             certified_total = _open_hall_interval_value(T, energy),
             particle_totals = totals,

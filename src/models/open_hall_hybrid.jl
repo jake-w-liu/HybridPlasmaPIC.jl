@@ -1229,6 +1229,7 @@ function _open_hall_work_arrays(w::_OpenHallWorkspace)
         _open_hall_field_arrays(w.endpoint)...,
         _open_hall_field_arrays(w.force)...,
         _mixed_hall_arrays(w.hall)...,
+        _mixed_hall_scratch_arrays(w.hall)...,
         _mixed_projection_arrays(w.projection)...,
         _open_hall_inertia_arrays(w.inertia)...,
         w.base...,
@@ -1792,15 +1793,19 @@ function _open_hall_register_owned!(remember, backing, owned, st::OpenHallHybrid
 end
 
 function _open_hall_particle_totals(species)
+    return _open_hall_particle_totals(species, ntuple(_ -> _ExactProductSum(), Val(5)))
+end
+function _open_hall_particle_totals(species, sums::NTuple{5,_ExactProductSum})
     Q = _exact_rational
     z = zero(_OpenHallQ)
     count = BigInt(0)
     mass = charge = twice_kinetic = z
     momentum = (z, z, z)
     for ps in species
-        weight_sum = _ExactProductSum()
-        velocity_sum = ntuple(_ -> _ExactProductSum(), Val(3))
-        speed_sum = _ExactTripleSum()
+        foreach(_reset_product_sum!, sums)
+        weight_sum = sums[1]
+        velocity_sum = (sums[2], sums[3], sums[4])
+        speed_sum = _ExactTripleSum(sums[5], _DyadicSum())
         for p in eachindex(ps.weight)
             weight = ps.weight[p]
             _add_product!(weight_sum, weight, one(weight))
@@ -2154,7 +2159,7 @@ function _open_hall_source_values(
             ArgumentError("open Hall advanced source history requires its completed step report"),
         )
     end
-    current = _open_hall_particle_totals(species)
+    current = _open_hall_particle_totals(species, st.work.projection.exact_sums)
     cumulative = source.cumulative
     history =
         _open_hall_validate_wall_history(st, source, step, report, current, last_births, last_exits)
@@ -2186,7 +2191,7 @@ function _open_hall_source_values(
         for s = 1:ns
             _open_hall_exchange_equal(
                 source.initial_totals[s],
-                _open_hall_particle_totals((species[s],)),
+                _open_hall_particle_totals((species[s],), st.work.projection.exact_sums),
             ) || throw(ArgumentError("unstepped open Hall initial particle totals differ"))
             highest = maximum(id -> id & _PARTICLE_ID_MAX_INDEX, species[s].id; init = UInt64(0))
             source.initial_next_index[s] == highest + UInt64(1) || throw(
@@ -2631,8 +2636,13 @@ function _open_hall_pair_duration(h::T, level::Int) where {T}
     return delta, half
 end
 
-_open_hall_magnetic(B, op) = prod(_exact_rational, op.dx) * _mixed_qdot(B, B, op) / 2
-_open_hall_power(B, rate, op) = prod(_exact_rational, op.dx) * _mixed_qdot(B, rate, op)
+_open_hall_magnetic(B, op) = _open_hall_magnetic(B, op, _ExactProductSum(), _ExactProductSum())
+_open_hall_magnetic(B, op, face::_ExactProductSum, interior::_ExactProductSum) =
+    prod(_exact_rational, op.dx) * _mixed_qdot(B, B, op, face, interior) / 2
+_open_hall_power(B, rate, op) =
+    _open_hall_power(B, rate, op, _ExactProductSum(), _ExactProductSum())
+_open_hall_power(B, rate, op, face::_ExactProductSum, interior::_ExactProductSum) =
+    prod(_exact_rational, op.dx) * _mixed_qdot(B, rate, op, face, interior)
 
 function _open_hall_projection_metrics!(w, report; field)
     # Keep the stored report quantity comparable to the full-row schema-1 history.
@@ -2669,13 +2679,14 @@ function _open_hall_project_field!(st, out, B)
 end
 
 function _open_hall_stage_projection!(st, out, raw)
+    sums = st.work.projection.exact_sums
     if _open_hall_inertia(st) !== nothing
         _open_hall_project_field!(st, out, raw)
         return zero(_OpenHallQ)
     end
-    before = _open_hall_magnetic(raw, st.op)
+    before = _open_hall_magnetic(raw, st.op, sums[1], sums[2])
     _open_hall_project_field!(st, out, raw)
-    return _open_hall_magnetic(out, st.op) - before
+    return _open_hall_magnetic(out, st.op, sums[1], sums[2]) - before
 end
 
 function _open_hall_project_rate!(st, out, rate, B)
@@ -2705,13 +2716,26 @@ function _open_hall_project_rate!(st, out, rate, B)
 end
 
 _open_hall_electron_internal(st, pressure) =
-    _open_hall_electron_internal(st.op, st.model.closure.γ, pressure)
+    _open_hall_electron_internal(
+        st.op,
+        st.model.closure.γ,
+        pressure,
+        st.work.projection.exact_sums[1],
+    )
 
 function _open_hall_electron_internal(op, gamma, pressure)
+    return _open_hall_electron_internal(op, gamma, pressure, _ExactProductSum())
+end
+function _open_hall_electron_internal(
+    op,
+    gamma,
+    pressure,
+    weighted::_ExactProductSum,
+)
     Q = _exact_rational
     gamma_minus_one = Q(gamma) - 1
     area = prod(Q, Base.tail(op.dx))
-    weighted = _ExactProductSum()
+    _reset_product_sum!(weighted)
     for I in CartesianIndices(pressure)
         _add_product!(weighted, op.sbp.H[I[1]], pressure[I])
     end
@@ -3495,6 +3519,7 @@ function _open_hall_rate!(
     end
     thermal =
         _open_hall_pressure_rate!(st, pressure_rate, pressure, n, ui, B, source_time, bath_energy)
+    sums = w.projection.exact_sums
     sat, assembled = if inertia === nothing
         for a in w.sat
             fill!(a, zero(T))
@@ -3514,7 +3539,8 @@ function _open_hall_rate!(
             w.raw[c][I] = _open_hall_sat_assemble(w.combined[c][I], w.sat[c][I])
         end
         foreach(a -> _mixed_finite(a, "open Hall materialized combined rate"), w.raw)
-        _open_hall_power(B, w.sat, op), _open_hall_power(B, w.raw, op)
+        _open_hall_power(B, w.sat, op, sums[1], sums[2]),
+        _open_hall_power(B, w.raw, op, sums[1], sums[2])
     else
         # The axial induction branch admits zero SAT and checks that projection
         # preserves the Faraday rows, so all three stage powers agree.
@@ -3522,7 +3548,8 @@ function _open_hall_rate!(
         zero(_OpenHallQ), raw.magnetic_power
     end
     _open_hall_project_rate!(st, out, w.raw, B)
-    projected = inertia === nothing ? _open_hall_power(B, out, op) : assembled
+    projected =
+        inertia === nothing ? _open_hall_power(B, out, op, sums[1], sums[2]) : assembled
     return (
         raw = raw.magnetic_power,
         current = raw.current_work,
@@ -3632,7 +3659,10 @@ function _open_hall_rk4!(
     raw_final = _open_hall_weighted_field_energy(st, w.raw)
     initial = _open_hall_weighted_field_energy(st, input)
     _open_hall_project_field!(st, out, w.raw)
-    final = _open_hall_inertia(st) === nothing ? _open_hall_magnetic(out, op) : raw_final
+    sums = w.projection.exact_sums
+    final =
+        _open_hall_inertia(st) === nothing ? _open_hall_magnetic(out, op, sums[1], sums[2]) :
+        raw_final
     coefficients = (duration / 6, duration / 3, duration / 3, duration / 6)
     powers = (p1, p2, p3, p4)
     integral(name) = sum(coefficients[i] * getproperty(powers[i], name) for i = 1:4)
@@ -4227,7 +4257,9 @@ function init!(st::OpenHallHybrid{D,T}, species = st.owners) where {D,T}
         prepared, counts = _open_hall_replacements(st, species)
         _open_hall_reserve!(st, prepared)
         _open_hall_candidate_storage(st, prepared)
-        initial = [_open_hall_particle_totals((ps,)) for ps in prepared]
+        initial = [
+            _open_hall_particle_totals((ps,), st.work.projection.exact_sums) for ps in prepared
+        ]
         indices = UInt64[
             maximum(id -> id & _PARTICLE_ID_MAX_INDEX, ps.id; init = UInt64(0)) + UInt64(1) for
             ps in prepared

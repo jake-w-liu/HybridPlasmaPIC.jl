@@ -31,6 +31,7 @@ struct MixedHallProjectionWorkspace{D,T,M,F,B}
     candidate::NTuple{3,Array{T,D}}
     spectra::NTuple{3,Array{Complex{T},D}}
     sums::Matrix{T}
+    exact_sums::NTuple{5,_ExactProductSum}
     wavenumbers::NTuple{M,Vector{T}}
     scratch::_MixedModeScratch{T}
     forward::F
@@ -102,6 +103,7 @@ function MixedHallProjectionWorkspace(op::MixedShockOperators{D,T}) where {D,T}
         V(),
         spectra,
         zeros(T, 8, prod(layout.classes)),
+        ntuple(_ -> _ExactProductSum(), Val(5)),
         wavenumbers,
         _MixedModeScratch{T}(op.n[1]),
         forward,
@@ -118,6 +120,7 @@ _mixed_projection_arrays(w) = (
     w.sums,
     w.wavenumbers...,
     _mixed_mode_arrays(w.scratch)...,
+    map(sum -> sum.limbs, w.exact_sums)...,
 )
 
 function _mixed_projection_storage(
@@ -133,6 +136,8 @@ function _mixed_projection_storage(
         throw(ArgumentError("mixed projection wavenumbers changed"))
     size(w.sums) == (8, prod(layout.classes)) &&
         all(a -> length(a) == op.n[1], _mixed_mode_arrays(w.scratch)) ||
+        throw(DimensionMismatch("mixed projection scratch shape changed"))
+    all(sum -> length(sum.limbs) == _PRODUCT_SUM_LIMBS, w.exact_sums) ||
         throw(DimensionMismatch("mixed projection scratch shape changed"))
     for a in _mixed_projection_fields(w)
         _mixed_array(a, op, "mixed projection private field")
@@ -237,12 +242,17 @@ function _mixed_correction!(w::MixedHallProjectionWorkspace{D,T}, op) where {D,T
     return nothing
 end
 
-_mixed_source_scales(op) =
-    _mixed_source_scales(_exact_rational(op.dx[1]), map(work -> work.ky, op.transverse))
+_mixed_source_scales(op) = _mixed_source_scales(op, _ExactProductSum())
+_mixed_source_scales(op::MixedShockOperators, total::_ExactProductSum) =
+    _mixed_source_scales(
+        _exact_rational(op.dx[1]),
+        map(work -> work.ky, op.transverse),
+        total,
+    )
 
 # Bounds from the spacing along x and the wavenumbers of each transverse axis.
-function _mixed_source_scales(dx, wavenumbers)
-    total = _ExactProductSum()
+function _mixed_source_scales(dx, wavenumbers, total = _ExactProductSum())
+    _reset_product_sum!(total)
     for axis in wavenumbers, k in axis
         _add_product!(total, abs(k), one(k))
     end
@@ -268,7 +278,7 @@ function _mixed_direct_constraints(vector, op, w, relative, absolute, source)
         div,
         current,
         _exact_rational(op.dx[1]),
-        _mixed_source_scales(op),
+        _mixed_source_scales(op, w.exact_sums[1]),
         relative,
         absolute,
         source,
@@ -350,7 +360,25 @@ end
 
 # Exact B ⋅ (candidate - input) and |candidate - input|² with half weight on both x faces.
 function _mixed_actual_difference(B, candidate, input, op)
-    dot, norm = (_ExactProductSum(), _ExactProductSum()), (_ExactProductSum(), _ExactProductSum())
+    return _mixed_actual_difference(
+        B,
+        candidate,
+        input,
+        op,
+        (_ExactProductSum(), _ExactProductSum()),
+        (_ExactProductSum(), _ExactProductSum()),
+    )
+end
+function _mixed_actual_difference(
+    B,
+    candidate,
+    input,
+    op,
+    dot::NTuple{2,_ExactProductSum},
+    norm::NTuple{2,_ExactProductSum},
+)
+    foreach(_reset_product_sum!, dot)
+    foreach(_reset_product_sum!, norm)
     for c = 1:3, I in CartesianIndices(input[c])
         region = I[1] == 1 || I[1] == op.n[1] ? 1 : 2
         new, old, field = candidate[c][I], input[c][I], B[c][I]
@@ -458,10 +486,11 @@ function project_mixed_field!(
     _mixed_projection_preflight(out, B, op, work)
     controls = _mixed_projection_controls(T, rtol, atol, work_rtol, work_atol, rtol, atol)
     solve = _mixed_project_candidate!(B, op, work, controls)
-    before = _mixed_qdot(B, B, op)
-    after = _mixed_qdot(work.candidate, work.candidate, op)
-    correction = _mixed_qdot(work.beta, work.beta, op)
-    dot = _mixed_qdot(work.candidate, work.beta, op)
+    sums = work.exact_sums
+    before = _mixed_qdot(B, B, op, sums[1], sums[2])
+    after = _mixed_qdot(work.candidate, work.candidate, op, sums[1], sums[2])
+    correction = _mixed_qdot(work.beta, work.beta, op, sums[1], sums[2])
+    dot = _mixed_qdot(work.candidate, work.beta, op, sums[1], sums[2])
     orthogonal = _mixed_work_gate(dot, after, correction, controls.work_rtol, controls.work_atol)
     energy = after / 2 <= before / 2 + controls.work_atol + controls.work_rtol * before / 2
     report = (
@@ -513,8 +542,16 @@ function project_mixed_rate!(
     state = _mixed_direct_constraints(B, op, work, controls.state_rtol, controls.state_atol, source)
     state.passed || throw(MixedHallProjectionError("input B state constraint gate", state))
     solve = _mixed_project_candidate!(rate, op, work, controls)
-    power, actual_correction_norm = _mixed_actual_difference(B, work.candidate, rate, op)
-    state_norm = _mixed_qdot(B, B, op)
+    sums = work.exact_sums
+    power, actual_correction_norm = _mixed_actual_difference(
+        B,
+        work.candidate,
+        rate,
+        op,
+        (sums[1], sums[2]),
+        (sums[3], sums[4]),
+    )
+    state_norm = _mixed_qdot(B, B, op, sums[1], sums[2])
     power_ok = _mixed_work_gate(
         power,
         state_norm,

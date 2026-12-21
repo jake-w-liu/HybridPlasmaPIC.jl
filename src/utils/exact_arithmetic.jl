@@ -681,6 +681,13 @@ mutable struct _ExactProductSum
 end
 _ExactProductSum() = _ExactProductSum(zeros(Int64, _PRODUCT_SUM_LIMBS), 0)
 
+# Clear a product sum for reuse by its owning workspace.
+@inline function _reset_product_sum!(total::_ExactProductSum)
+    fill!(total.limbs, zero(Int64))
+    total.pending = 0
+    return total
+end
+
 # Move completed 32-bit digits upward. The last limb keeps the sign.
 function _carry_products!(total::_ExactProductSum)
     carry = Int64(0)

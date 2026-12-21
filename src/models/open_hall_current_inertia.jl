@@ -227,7 +227,8 @@ function _open_hall_inertia_filter!(
 end
 
 function _open_hall_weighted_field_energy(st, B)
-    magnetic = _open_hall_magnetic(B, st.op)
+    sums = st.work.projection.exact_sums
+    magnetic = _open_hall_magnetic(B, st.op, sums[1], sums[2])
     return _open_hall_inertia(st) === nothing ? magnetic :
            magnetic + _open_hall_current_energy(st, B)
 end
@@ -236,7 +237,9 @@ function _open_hall_current_energy(st, B)
     inertia = _open_hall_inertia(st)
     (inertia === nothing || iszero(inertia.coefficient)) && return zero(_OpenHallQ)
     _mixed_curl!(inertia.current, B, st.op)
-    return _exact_rational(inertia.coefficient) * _open_hall_magnetic(inertia.current, st.op)
+    sums = st.work.projection.exact_sums
+    return _exact_rational(inertia.coefficient) *
+           _open_hall_magnetic(inertia.current, st.op, sums[1], sums[2])
 end
 
 function _open_hall_require_inertial_projection(st, output, input)
@@ -307,14 +310,16 @@ function _open_hall_inertial_raw_rate!(st, inertia, B, n, ui)
     underflows = _mixed_hall_electric!(B, n, ui, inertia.ideal_model, op, hall; out = w.combined)
     underflows &&
         throw(ArgumentError("open Hall axial induction: the Ohm field underflows as a whole"))
-    current_work = _open_hall_power(hall.J, hall.E, op)
+    sums = w.projection.exact_sums
+    current_work = _open_hall_power(hall.J, hall.E, op, sums[1], sums[2])
     _open_hall_inertia_filter!(hall.E, inertia, op, hall.J)
     residual = _open_hall_inertia_response!(st, inertia, hall.E, w.combined)
     Q = _exact_rational
     de2 = Q(inertia.coefficient)
-    budget = _mixed_magnetic_budget(B, hall.E, hall.J, w.combined, op)
+    budget = _mixed_magnetic_budget(B, hall.E, hall.J, w.combined, op, hall.exact_sums)
     current_power =
-        iszero(de2) ? zero(de2) : de2 * _open_hall_power(hall.J, inertia.rate_current, op)
+        iszero(de2) ? zero(de2) :
+        de2 * _open_hall_power(hall.J, inertia.rate_current, op, sums[1], sums[2])
     area = prod(Q, Base.tail(op.dx))
     outward = ntuple(Val(2)) do side
         iszero(de2) && return zero(de2)

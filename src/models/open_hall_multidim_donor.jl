@@ -691,10 +691,21 @@ function _open_hall_multidim_ssp!(
         else
             _open_hall_affine!(w.raw, B, h, 2, (rate,), (1,))
         end
-        raw = _open_hall_magnetic(w.raw, op)
+        raw = _open_hall_magnetic(
+            w.raw,
+            op,
+            w.projection.exact_sums[1],
+            w.projection.exact_sums[2],
+        )
         destination = k == 4 ? out : w.stage
         _open_hall_project_field!(st, destination, w.raw)
-        projection = _open_hall_magnetic(destination, op) - raw
+        projection =
+            _open_hall_magnetic(
+                destination,
+                op,
+                w.projection.exact_sums[1],
+                w.projection.exact_sums[2],
+            ) - raw
         p_out = k == 4 ? pressure_out : thermal.stage
         _open_hall_multidim_pressure_store!(p_out, advanced)
         return (; power, projection, leg_receipt...)
@@ -708,7 +719,10 @@ function _open_hall_multidim_ssp!(
             (getfield(a.power, name) + getfield(b.power, name) + getfield(c.power, name)) / 3 +
             getfield(d.power, name)
         )
-    magnetic_change = _open_hall_magnetic(out, op) - _open_hall_magnetic(input, op)
+    sums = w.projection.exact_sums
+    magnetic_change =
+        _open_hall_magnetic(out, op, sums[1], sums[2]) -
+        _open_hall_magnetic(input, op, sums[1], sums[2])
     field = _OpenHallFieldLedger(
         magnetic_change,
         integral(:raw),
