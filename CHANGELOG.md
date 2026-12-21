@@ -805,10 +805,12 @@ records which capabilities have test and CI evidence, and the
 
 - An open Hall step reuses the previous endpoint's isothermal energy terms and logarithm
   bounds when its opening densities are the same, and sums each density's terms as dyadic
-  integers. A stored float becomes a rational without a greatest common divisor. On a 33×16
-  Float64 grid a step takes 0.40% of the exact baseline's time instead of 0.57%, and
-  allocates 1070 bytes per ion instead of 1628. The exact annulus step is 7.2 times faster
-  than its baseline instead of 5.15, and the sheared step 31.7 times instead of 29.
+  integers. It forms the energy change with in-place integer sums, and the ion advance
+  returns one concrete type, so an interior flight's result is not boxed. A stored float
+  becomes a rational without a greatest common divisor. On a 33×16 Float64 grid a step
+  takes 0.34% of the exact baseline's time instead of 0.57%, and allocates 673 bytes per
+  ion instead of 1628. The exact annulus step is 7.2 times faster than its baseline instead
+  of 5.15, and the sheared step 31.7 times instead of 29.
 
 - An annulus step whose interval and RF gain equal the previous step's takes its readiness
   evaluation as the first RK stage.
