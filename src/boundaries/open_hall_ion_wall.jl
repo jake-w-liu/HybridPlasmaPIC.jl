@@ -287,6 +287,8 @@ end
 end
 
 # Full-step flight of an old particle. `duration` is the exact value of `h`.
+# One concrete result type, so no ion's result is boxed: the wall paths return several
+# named tuples. An exit keeps its opening position, which no caller reads.
 function _open_hall_advance_ion!(
     ledger,
     s,
@@ -301,7 +303,7 @@ function _open_hall_advance_ion!(
 )
     endpoint = _open_hall_interior_flight(position, velocity, h, lengths)
     endpoint === nothing || return (; face = 0, position = endpoint, velocity, weight)
-    return _open_hall_apply_ion_boundary!(
+    path = _open_hall_apply_ion_boundary!(
         ledger,
         s,
         ps,
@@ -311,6 +313,13 @@ function _open_hall_advance_ion!(
         duration,
         lengths,
         walls,
+    )
+    landing = path.position === nothing ? position : path.position
+    return (;
+        face = path.face::Int,
+        position = landing::typeof(position),
+        velocity = path.velocity::typeof(velocity),
+        weight = path.weight::typeof(weight),
     )
 end
 
