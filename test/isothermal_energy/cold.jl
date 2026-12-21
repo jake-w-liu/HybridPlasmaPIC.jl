@@ -33,8 +33,15 @@ const O = Oracle
     outer(b, c, k) = c * H._scaled_log_bounds(b, 88)[(c > 0) == (k == 1) ? 1 : 2]
     sums = ntuple(k -> sum(p -> outer(p.first, p.second, k), terms), 2)
     @test (lower, upper) == sums .// (unit << 8)
-    @test H._isothermal_signed_log_bounds([(b, -c, -1) for (b, c) in terms], 80, nothing) ==
+    none = zero(Q)
+    @test H._isothermal_signed_log_bounds([(b, none, -c) for (b, c) in terms], 80, nothing) ==
           (lower, upper)
+    # Paired coefficients enclose their difference, and equal ones cancel exactly.
+    pairs = [(b, c + Q(1, 7), Q(1, 7)) for (b, c) in terms]
+    @test H._isothermal_signed_log_bounds(pairs, 80, nothing) == (lower, upper)
+    equal = [(b, c, c) for (b, c) in terms]
+    unused = Dict{UInt64,NTuple{2,BigInt}}()
+    @test H._isothermal_signed_log_bounds(equal, 80, unused) == (0, 0) && isempty(unused)
     # Kept bounds of the bases that fit 64 bits give the same enclosure again.
     logs = Dict{UInt64,NTuple{2,BigInt}}()
     @test H._isothermal_log_bounds(terms, 80, logs) == (lower, upper)

@@ -113,18 +113,13 @@ end
 # logarithms cancel exactly rather than leaving two independent interval widths.
 # Both parts hold isothermal terms.
 function _open_hall_parts_energy_change(st, old, endpoint, logs)
-    items = Tuple{UInt64,_OpenHallQ,Int}[]
+    none = zero(_OpenHallQ)
+    items = Tuple{UInt64,_OpenHallQ,_OpenHallQ}[]
     for (base, coefficient) in endpoint.terms
-        previous = get(old.terms, base, nothing)
-        if previous === nothing
-            push!(items, (base, coefficient, 1))
-        else
-            difference = coefficient - previous
-            iszero(difference) || push!(items, (base, difference, 1))
-        end
+        push!(items, (base, coefficient, get(old.terms, base, none)))
     end
     for (base, coefficient) in old.terms
-        haskey(endpoint.terms, base) || push!(items, (base, coefficient, -1))
+        haskey(endpoint.terms, base) || push!(items, (base, none, coefficient))
     end
     lower, upper = _isothermal_signed_log_bounds(items, st.controls.log_bits, logs)
     offset = endpoint.offset - old.offset

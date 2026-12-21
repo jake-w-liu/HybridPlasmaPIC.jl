@@ -105,29 +105,34 @@ function _isothermal_log_bounds(
     bits::Int,
     logs::Union{Nothing,Dict{UInt64,NTuple{2,BigInt}}} = nothing,
 )
-    return _isothermal_signed_log_bounds(((b, c, 1) for (b, c) in terms), bits, logs)
+    none = zero(Rational{BigInt})
+    return _isothermal_signed_log_bounds(((b, c, none) for (b, c) in terms), bits, logs)
 end
 
-# The same enclosure of sum(sign * coefficient * log(base)) over items with distinct
+# The same enclosure of sum((added - removed) * log(base)) over items with distinct
 # bases. Any common multiple of the denominators gives the same rational bounds, and
-# integer products and sums are formed in place.
+# integer products and sums are formed in place. Each coefficient difference is an
+# integer there, so equal coefficients cancel exactly and need no logarithm.
 function _isothermal_signed_log_bounds(items, bits::Int, logs)
     mpz = Base.GMP.MPZ
     scale = Base.checked_add(bits, 8)
     common = BigInt(1)
-    for (_, coefficient, _) in items
-        mpz.lcm!(common, denominator(coefficient))
+    for (_, added, removed) in items
+        mpz.lcm!(common, denominator(added))
+        mpz.lcm!(common, denominator(removed))
     end
-    lower, upper, weight, product = BigInt(0), BigInt(0), BigInt(), BigInt()
-    for (base, coefficient, sign) in items
+    lower, upper, weight, part, product = BigInt(0), BigInt(0), BigInt(), BigInt(), BigInt()
+    for (base, added, removed) in items
+        mpz.tdiv_q!(weight, common, denominator(added))
+        mpz.mul!(weight, numerator(added))
+        mpz.tdiv_q!(part, common, denominator(removed))
+        mpz.sub!(weight, mpz.mul!(part, numerator(removed)))
+        iszero(weight) && continue
         lo, hi = if logs === nothing || base > typemax(UInt64)
             _scaled_log_bounds(base, scale)
         else
             get!(() -> _scaled_log_bounds(base, scale), logs, UInt64(base))
         end
-        mpz.tdiv_q!(weight, common, denominator(coefficient))
-        mpz.mul!(weight, numerator(coefficient))
-        sign < 0 && mpz.neg!(weight)
         positive = weight > 0
         mpz.add!(lower, mpz.mul!(product, weight, positive ? lo : hi))
         mpz.add!(upper, mpz.mul!(product, weight, positive ? hi : lo))
