@@ -734,6 +734,12 @@ records which capabilities have test and CI evidence, and the
   whose remainder is inexact, so such sums could be wrong in those modes. The triple sum no
   longer reads the floating-point mode for every product.
 
+- Exact largest-difference scans compare every pair when subnormals may be flushed, since
+  flushing can make unequal subnormal operands compare equal, and order two-sum pairs in the
+  default mode. The multidimensional open Hall donor rounds each interior and bath heat term
+  once to 128 bits before its update and receipts, so its conduction and entropy sums stay
+  short.
+
 - Hosted MPI jobs with more ranks than cores set MPICH's progress throttle, so waiting
   ranks yield their core. An 8-rank `Allreduce` on a 4-core runner took 7.6 ms and now
   takes 9 µs, and the 8-rank mixed Hall controller tests finish in 14 minutes instead of
@@ -810,7 +816,14 @@ records which capabilities have test and CI evidence, and the
   becomes a rational without a greatest common divisor. On a 33×16 Float64 grid a step
   takes 0.34% of the exact baseline's time instead of 0.57%, and allocates 673 bytes per
   ion instead of 1628. The exact annulus step is 7.2 times faster than its baseline instead
-  of 5.15, and the sheared step 31.7 times instead of 29.
+  of 5.15, and the sheared step 31.7 times instead of 29. The mixed Hall projection, rate
+  checks and open Hall field ledgers reuse workspace-owned exact product sums, and the
+  particle-ID uniqueness check reuses a workspace set. On the same-job comparison at
+  `c52eb616`, the 33×16 Float64 step allocates 569 bytes per ion instead of 676 at
+  `71b68983`, and the other three grids and types allocate 533–589 bytes per ion instead of
+  636–675; step times stay at 0.31–0.81% of their same-job exact baselines. Isothermal
+  logarithm bounds call MPFR directly at explicit precision and rounding, without a scoped
+  setting or closure.
 
 - An annulus step whose interval and RF gain equal the previous step's takes its readiness
   evaluation as the first RK stage.
