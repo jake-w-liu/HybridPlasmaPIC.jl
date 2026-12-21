@@ -29,21 +29,21 @@ function _scaled_log_bounds(base::Integer, bits::Int)
     base == 1 && return BigInt(0), BigInt(0)
     size = ndigits(base; base = 2)
     working = max(size, Base.checked_add(bits, ndigits(size; base = 2)))
-    MPFR, down = Base.MPFR, Base.MPFR.MPFRRoundDown
+    down = Base.MPFR.MPFRRoundDown
     x = BigFloat(BigInt(base), down; precision = working)
     ccall(
-        (:mpfr_log, MPFR.libmpfr),
+        (:mpfr_log, Base.MPFR.libmpfr),
         Cint,
-        (Ref{BigFloat}, Ref{BigFloat}, MPFR.MPFRRoundingMode),
+        (Ref{BigFloat}, Ref{BigFloat}, Base.MPFR.MPFRRoundingMode),
         x,
         x,
         down,
     )
     # Scaling by a power of two is exact, and the floor rounds down.
     ccall(
-        (:mpfr_mul_2si, MPFR.libmpfr),
+        (:mpfr_mul_2si, Base.MPFR.libmpfr),
         Cint,
-        (Ref{BigFloat}, Ref{BigFloat}, Clong, MPFR.MPFRRoundingMode),
+        (Ref{BigFloat}, Ref{BigFloat}, Clong, Base.MPFR.MPFRRoundingMode),
         x,
         x,
         bits,
@@ -51,9 +51,9 @@ function _scaled_log_bounds(base::Integer, bits::Int)
     )
     lower = BigInt()
     ccall(
-        (:mpfr_get_z, MPFR.libmpfr),
+        (:mpfr_get_z, Base.MPFR.libmpfr),
         Cint,
-        (Ref{BigInt}, Ref{BigFloat}, MPFR.MPFRRoundingMode),
+        (Ref{BigInt}, Ref{BigFloat}, Base.MPFR.MPFRRoundingMode),
         lower,
         x,
         down,

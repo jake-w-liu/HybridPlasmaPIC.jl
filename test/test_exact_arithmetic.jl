@@ -257,7 +257,7 @@ end
     # Random pairs with ties, signed zeros and subnormals match every exact difference, in
     # each rounding mode and with subnormals flushed or kept.
     rng = Xoshiro(41)
-    pool = T[0, -0.0, 1, 3, nextfloat(T(1)), floatmin(T), nextfloat(zero(T)), -floatmin(T) / 4]
+    pool = T[0, -0.0, 1, 3, nextfloat(T(1)), floatmin(T), nextfloat(zero(T)), -floatmin(T)/4]
     pick() = rand(rng) < 0.5 ? rand(rng, pool) : T(randn(rng)) * T(2)^rand(rng, -8:8)
     for _ = 1:200
         x, y = [pick() for _ = 1:9], [pick() for _ = 1:9]
