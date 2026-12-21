@@ -127,6 +127,21 @@ end
         H._isothermal_add_density_terms!(reference, density, temperature * density * volume)
     end
     @test H._open_hall_electron_terms(st, st.fields) == reference
+    # Runs of equal densities on interior nodes and faces, a value shared by both, a
+    # doubled value and a power of two give the terms of every node too.
+    repeated = copy(st.fields.n)
+    v = repeated[2, 1]
+    repeated[2:(end-1), 1:2] .= v
+    repeated[1, :] .= v
+    repeated[end, :] .= 2v
+    repeated[end, 1] = T(0.5)
+    expected = Dict{UInt64,H._OpenHallQ}()
+    for I in CartesianIndices(repeated)
+        density = H._exact_rational(repeated[I])
+        volume = H._open_hall_end_node(I[1], op.n[1]) ? face : interior
+        H._isothermal_add_density_terms!(expected, density, temperature * density * volume)
+    end
+    @test H._open_hall_electron_terms(st, (; n = repeated)) == expected
     fresh = H._open_hall_energy_interval(st, st.fields, species)
     @test fresh == st.last_report.energy_after
     @test open_hall_diagnostics(st).total_energy_interval == fresh

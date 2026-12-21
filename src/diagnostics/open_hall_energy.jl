@@ -6,29 +6,47 @@ function _open_hall_electron_terms(st::OpenHallHybrid{D,T}, f) where {D,T}
     terms = Dict{UInt64,_OpenHallQ}()
     temperature = _exact_rational(st.model.closure.Te)
     iszero(temperature) && return terms
-    counts = Dict{Tuple{T,Bool},Int}()
+    # Interior densities fill the front and x-face densities the back. Sorting each part
+    # makes every run of equal values one term.
     nx = st.op.n[1]
+    values = Vector{T}(undef, length(f.n))
+    front, back = 0, length(values) + 1
     for I in CartesianIndices(f.n)
-        key = (f.n[I], _open_hall_end_node(I[1], nx))
-        counts[key] = Base.checked_add(get(counts, key, 0), 1)
+        if _open_hall_end_node(I[1], nx)
+            back -= 1
+            values[back] = f.n[I]
+        else
+            front += 1
+            values[front] = f.n[I]
+        end
     end
     # Stored temperatures and volumes are dyadic, so each scale is num / 2^k. A density
     # odd * 2^e then has the coefficient num * count * odd * 2^(e - k) for log(odd) and
     # that times e for log(2), and dyadic sums add them without rational arithmetic.
-    scales = map(v -> temperature * v, _open_hall_cell_volumes(st.op))
+    # Each addition overwrites its term, so two integers serve every run.
+    face, interior = map(v -> temperature * v, _open_hall_cell_volumes(st.op))
     sums, two = Dict{UInt64,_DyadicSum}(), _DyadicSum()
-    for ((value, endpoint), count) in counts
-        isfinite(value) && value > zero(T) ||
-            throw(ArgumentError("density logarithms require positive represented density"))
-        significand, power, _ = Base.decompose(value)
-        trailing = trailing_zeros(significand)
-        odd, scale = significand >> trailing, scales[endpoint ? 1 : 2]
-        e = power + trailing
-        coefficient = _mul_int64!(BigInt(), numerator(scale), Int64(odd))
-        isone(count) || _mul_int64!(coefficient, coefficient, Int64(count))
-        shift = e - (ndigits(denominator(scale); base = 2) - 1)
-        iszero(e) || _dyadic_add!(two, _mul_int64!(BigInt(), coefficient, Int64(e)), shift)
-        isone(odd) || _dyadic_add!(get!(_DyadicSum, sums, UInt64(odd)), coefficient, shift)
+    coefficient, product = BigInt(), BigInt()
+    for (range, scale) in ((1:front, interior), (back:length(values), face))
+        region = sort!(view(values, range))
+        k = ndigits(denominator(scale); base = 2) - 1
+        i = firstindex(region)
+        while i <= lastindex(region)
+            value, j = region[i], i
+            while j < lastindex(region) && region[j+1] == value
+                j += 1
+            end
+            count, i = j - i + 1, j + 1
+            isfinite(value) && value > zero(T) ||
+                throw(ArgumentError("density logarithms require positive represented density"))
+            significand, power, _ = Base.decompose(value)
+            trailing = trailing_zeros(significand)
+            odd, e = significand >> trailing, power + trailing
+            _mul_int64!(coefficient, numerator(scale), Int64(odd))
+            isone(count) || _mul_int64!(coefficient, coefficient, Int64(count))
+            iszero(e) || _dyadic_add!(two, _mul_int64!(product, coefficient, Int64(e)), e - k)
+            isone(odd) || _dyadic_add!(get!(_DyadicSum, sums, UInt64(odd)), coefficient, e - k)
+        end
     end
     for (base, total) in sums
         terms[base] = _exact_rational(total)
