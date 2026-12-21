@@ -22,17 +22,42 @@ end
 # Integers with lower <= 2^bits * log(base) <= upper, one apart unless the base is one.
 # The working precision holds the whole base and every multiple of 2^-bits near the
 # logarithm, and MPFR rounds it down once. The lower integer is therefore the exact floor.
+# MPFR is called with explicit precision and rounding, so no scoped setting is made.
 function _scaled_log_bounds(base::Integer, bits::Int)
     base >= 1 || throw(ArgumentError("logarithm base must be a positive integer"))
     bits > 0 || throw(ArgumentError("bound precision must be positive"))
     base == 1 && return BigInt(0), BigInt(0)
     size = ndigits(base; base = 2)
     working = max(size, Base.checked_add(bits, ndigits(size; base = 2)))
-    lower = setprecision(BigFloat, working) do
-        setrounding(BigFloat, RoundDown) do
-            floor(BigInt, ldexp(log(BigFloat(base)), bits))
-        end
-    end
+    MPFR, down = Base.MPFR, Base.MPFR.MPFRRoundDown
+    x = BigFloat(BigInt(base), down; precision = working)
+    ccall(
+        (:mpfr_log, MPFR.libmpfr),
+        Cint,
+        (Ref{BigFloat}, Ref{BigFloat}, MPFR.MPFRRoundingMode),
+        x,
+        x,
+        down,
+    )
+    # Scaling by a power of two is exact, and the floor rounds down.
+    ccall(
+        (:mpfr_mul_2si, MPFR.libmpfr),
+        Cint,
+        (Ref{BigFloat}, Ref{BigFloat}, Clong, MPFR.MPFRRoundingMode),
+        x,
+        x,
+        bits,
+        down,
+    )
+    lower = BigInt()
+    ccall(
+        (:mpfr_get_z, MPFR.libmpfr),
+        Cint,
+        (Ref{BigInt}, Ref{BigFloat}, MPFR.MPFRRoundingMode),
+        lower,
+        x,
+        down,
+    )
     return lower, lower + 1
 end
 

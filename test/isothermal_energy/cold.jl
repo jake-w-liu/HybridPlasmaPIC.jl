@@ -11,6 +11,9 @@ const O = Oracle
         reflo, refhi = oracle_log(Q(base); bits = 160)
         @test lo // unit <= reflo <= refhi <= hi // unit
         @test hi == lo + 1
+        # The lower bound is the floor wherever the oracle settles it.
+        settled = floor(BigInt, reflo * unit)
+        settled == floor(BigInt, refhi * unit) && @test lo == settled
     end
     @test H._scaled_log_bounds(1, 80) == (0, 0)
     # Bases wider than the requested bound, and signed terms over unequal denominators.
