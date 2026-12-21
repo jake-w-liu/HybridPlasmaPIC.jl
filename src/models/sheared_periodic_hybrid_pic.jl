@@ -210,14 +210,9 @@ function _sh_storage_arrays(st)
     return out
 end
 function _sh_storage(st)
-    arrays = _sh_storage_arrays(st)
-    for i in eachindex(arrays), j = 1:(i-1)
-        _particle_arrays_mightalias(arrays[i], arrays[j]) && throw(
-            ArgumentError(
-                "sheared public/private/readonly/FFT roles must have independent storage",
-            ),
-        )
-    end
+    _particle_arrays_overlap(_sh_storage_arrays(st)) && throw(
+        ArgumentError("sheared public/private/readonly/FFT roles must have independent storage"),
+    )
     _visit_checkpoint_objects((st.g.plan, st.g.iplan)) do value
         if value isa AbstractArray &&
            !any(a -> a === value, (st.g.cbuf, st.g.tbuf, st.g.abuf, st.g.sbuf))

@@ -1196,7 +1196,13 @@ end
     )
         @test HybridPlasmaPIC._particle_arrays_mightalias(a, b) === aliases
         @test HybridPlasmaPIC._particle_arrays_mightalias(b, a) === aliases
+        # The one-pass check over a collection agrees with every pair.
+        @test HybridPlasmaPIC._particle_arrays_overlap((a, zeros(2), b)) === aliases
     end
+    overlap = HybridPlasmaPIC._particle_arrays_overlap
+    @test !overlap((storage, independent, empty, other_empty, zeros(0, 3)))
+    @test overlap((storage, independent, reshape(storage, 2, 3)))
+    @test overlap([independent, Float64[], storage, independent])
     # An empty electron weight vector reinterpreting the ions' empty id storage aliases it.
     ions = ParticleSet{1,Float64}(0; m = 100.0)
     e0 = ParticleSet{1,Float64}(0; q = -1.0)

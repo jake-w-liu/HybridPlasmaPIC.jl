@@ -11,10 +11,8 @@ function _tah_particle_storage(p, ::Type{T}) where {T}
 end
 
 function _tah_independent(arrays)
-    for i in eachindex(arrays), j = 1:(i-1)
-        _particle_arrays_mightalias(arrays[i], arrays[j]) &&
-            throw(ArgumentError("annular public/private/source/geometry roles overlap"))
-    end
+    _particle_arrays_overlap(arrays) &&
+        throw(ArgumentError("annular public/private/source/geometry roles overlap"))
     return nothing
 end
 

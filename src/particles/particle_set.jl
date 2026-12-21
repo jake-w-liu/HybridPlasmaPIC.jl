@@ -167,6 +167,31 @@ function _particle_arrays_mightalias(a::AbstractArray, b::AbstractArray)
     return (isempty(a) || isempty(b)) && _particle_backing_mightalias(a, b)
 end
 
+# Whether two of `arrays` might alias as `_particle_arrays_mightalias` decides, in one
+# pass over the plain arrays: two of them alias exactly when they are one object or, both
+# nonempty, share their memory. Each other array is compared with every array.
+function _particle_arrays_overlap(arrays)
+    memories, empties = Set{UInt}(), Base.IdSet{Any}()
+    other = falses(length(arrays))
+    for (i, a) in enumerate(arrays)
+        if !(a isa Array)
+            other[i] = true
+        elseif isempty(a)
+            a in empties && return true
+            push!(empties, a)
+        else
+            memory = only(Base.dataids(a))
+            memory in memories && return true
+            push!(memories, memory)
+        end
+    end
+    for i in findall(other), j in eachindex(arrays)
+        (j == i || (other[j] && j < i)) && continue
+        _particle_arrays_mightalias(arrays[i], arrays[j]) && return true
+    end
+    return false
+end
+
 # Sufficient injectivity for identity-aligned batch reads and writes. An
 # arbitrary indexed view can visit the same backing location more than once.
 # Dense storage is injective at any length; strided wrappers check their stride.

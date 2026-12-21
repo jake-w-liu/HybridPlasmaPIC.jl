@@ -1508,11 +1508,8 @@ function _open_hall_storage(st::OpenHallHybrid{D,T}; rng_metadata = true) where 
     _validate_collisional_rng_storage(st.rng_candidate)
     st.rng === st.rng_candidate &&
         throw(ArgumentError("open Hall live/candidate RNG identities must differ"))
-    arrays = _open_hall_owned_arrays(st)
-    for i in eachindex(arrays), j = 1:(i-1)
-        _particle_arrays_mightalias(arrays[i], arrays[j]) &&
-            throw(ArgumentError("open Hall public/private storage roles must be independent"))
-    end
+    _particle_arrays_overlap(_open_hall_owned_arrays(st)) &&
+        throw(ArgumentError("open Hall public/private storage roles must be independent"))
     if rng_metadata
         for metadata in
             (_collisional_rng_metadata(st.rng), _collisional_rng_metadata(st.rng_candidate))
