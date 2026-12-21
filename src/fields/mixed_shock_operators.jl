@@ -538,13 +538,7 @@ end
 function _mixed_qdot(a, b, op)
     return _mixed_qdot(a, b, op, _ExactProductSum(), _ExactProductSum())
 end
-function _mixed_qdot(
-    a,
-    b,
-    op,
-    face::_ExactProductSum,
-    interior::_ExactProductSum,
-)
+function _mixed_qdot(a, b, op, face::_ExactProductSum, interior::_ExactProductSum)
     _reset_product_sum!(face)
     _reset_product_sum!(interior)
     for c = 1:3, I in CartesianIndices(a[c])
@@ -562,14 +556,7 @@ end
 end
 
 function _mixed_magnetic_budget(B, E, J, rate, op::MixedShockOperators{D}) where {D}
-    return _mixed_magnetic_budget(
-        B,
-        E,
-        J,
-        rate,
-        op,
-        ntuple(_ -> _ExactProductSum(), Val(5)),
-    )
+    return _mixed_magnetic_budget(B, E, J, rate, op, ntuple(_ -> _ExactProductSum(), Val(5)))
 end
 function _mixed_magnetic_budget(
     B,

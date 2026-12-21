@@ -356,8 +356,7 @@ end
         field, candidate, input, rate = vector(), vector(), vector(), vector()
         # Dirty the sums with unrelated products first.
         foreach(sum -> H._add_product!(sum, 3.0, 5.0), sums)
-        @test H._mixed_qdot(field, input, op, sums[1], sums[2]) ==
-              H._mixed_qdot(field, input, op)
+        @test H._mixed_qdot(field, input, op, sums[1], sums[2]) == H._mixed_qdot(field, input, op)
         @test H._mixed_actual_difference(
             field,
             candidate,

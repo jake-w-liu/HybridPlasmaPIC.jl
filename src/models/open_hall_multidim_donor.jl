@@ -459,6 +459,7 @@ function _open_hall_donor_exchange_bath!(
         inward = outward = z
         for (i, plasma_loss, reservoir_loss) in face.links
             heat = step.duration * (reservoir_loss * opening - plasma_loss * energy[i])
+            heat = _open_hall_heat_term(heat)
             entropy === nothing ||
                 _open_hall_bath_entropy!(entropy, side, i, opening, energy[i], heat, divisor)
             candidate[i] += heat
@@ -521,6 +522,7 @@ function _open_hall_multidim_diffuse!(candidate, energy, diffusion, duration, ::
                 cap = duration * face[4] * flux_caps[hot]
                 heat *= cap / (cap + abs(heat))
             end
+            heat = _open_hall_heat_term(heat)
             candidate[i] -= heat
             candidate[j] += heat
         end
@@ -691,12 +693,7 @@ function _open_hall_multidim_ssp!(
         else
             _open_hall_affine!(w.raw, B, h, 2, (rate,), (1,))
         end
-        raw = _open_hall_magnetic(
-            w.raw,
-            op,
-            w.projection.exact_sums[1],
-            w.projection.exact_sums[2],
-        )
+        raw = _open_hall_magnetic(w.raw, op, w.projection.exact_sums[1], w.projection.exact_sums[2])
         destination = k == 4 ? out : w.stage
         _open_hall_project_field!(st, destination, w.raw)
         projection =

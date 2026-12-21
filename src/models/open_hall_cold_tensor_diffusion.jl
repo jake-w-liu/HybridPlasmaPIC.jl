@@ -195,6 +195,7 @@ function _open_hall_multidim_capped_tensor_diffuse!(
             sign(limited) == sign(classical) &&
             abs(limited) <= abs(classical) ||
             throw(ArgumentError("open Hall limited tensor heat exceeds a signed donor budget"))
+        limited = _open_hall_heat_term(limited)
         candidate[i] -= limited
         candidate[j] += limited
         transfers[e] = limited

@@ -286,9 +286,8 @@ function _open_hall_transport!(st::OpenHallHybrid{D,T}, h, plan) where {D,T}
         push!(retained_counts, retained)
     end
     _open_hall_particles(st, prepared)
-    before, after =
-        _open_hall_particle_totals(st.owners, st.work.projection.exact_sums),
-        _open_hall_particle_totals(prepared, st.work.projection.exact_sums)
+    before, after = _open_hall_particle_totals(st.owners, st.work.projection.exact_sums),
+    _open_hall_particle_totals(prepared, st.work.projection.exact_sums)
     births = foldl(_open_hall_exchange_add, born; init = _OpenHallExchange())
     exits = foldl(_open_hall_exchange_add, exited; init = _OpenHallExchange())
     _open_hall_validate_ion_wall(

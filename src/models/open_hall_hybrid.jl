@@ -2718,23 +2718,17 @@ function _open_hall_project_rate!(st, out, rate, B)
     return nothing
 end
 
-_open_hall_electron_internal(st, pressure) =
-    _open_hall_electron_internal(
-        st.op,
-        st.model.closure.γ,
-        pressure,
-        st.work.projection.exact_sums[1],
-    )
+_open_hall_electron_internal(st, pressure) = _open_hall_electron_internal(
+    st.op,
+    st.model.closure.γ,
+    pressure,
+    st.work.projection.exact_sums[1],
+)
 
 function _open_hall_electron_internal(op, gamma, pressure)
     return _open_hall_electron_internal(op, gamma, pressure, _ExactProductSum())
 end
-function _open_hall_electron_internal(
-    op,
-    gamma,
-    pressure,
-    weighted::_ExactProductSum,
-)
+function _open_hall_electron_internal(op, gamma, pressure, weighted::_ExactProductSum)
     Q = _exact_rational
     gamma_minus_one = Q(gamma) - 1
     area = prod(Q, Base.tail(op.dx))
@@ -3551,8 +3545,7 @@ function _open_hall_rate!(
         zero(_OpenHallQ), raw.magnetic_power
     end
     _open_hall_project_rate!(st, out, w.raw, B)
-    projected =
-        inertia === nothing ? _open_hall_power(B, out, op, sums[1], sums[2]) : assembled
+    projected = inertia === nothing ? _open_hall_power(B, out, op, sums[1], sums[2]) : assembled
     return (
         raw = raw.magnetic_power,
         current = raw.current_work,
@@ -4260,9 +4253,8 @@ function init!(st::OpenHallHybrid{D,T}, species = st.owners) where {D,T}
         prepared, counts = _open_hall_replacements(st, species)
         _open_hall_reserve!(st, prepared)
         _open_hall_candidate_storage(st, prepared)
-        initial = [
-            _open_hall_particle_totals((ps,), st.work.projection.exact_sums) for ps in prepared
-        ]
+        initial =
+            [_open_hall_particle_totals((ps,), st.work.projection.exact_sums) for ps in prepared]
         indices = UInt64[
             maximum(id -> id & _PARTICLE_ID_MAX_INDEX, ps.id; init = UInt64(0)) + UInt64(1) for
             ps in prepared

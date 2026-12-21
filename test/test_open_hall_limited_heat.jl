@@ -261,6 +261,23 @@ end
 
 # One checkpoint round trip per emitted schema (CIC 19, TSC 20), plus one
 # Float32 run for the model's precision-specific conversions.
+@testset "Multidimensional donor heat terms round to 128 bits" begin
+    H, Q = HybridPlasmaPIC, Rational{BigInt}
+    diffusion = (
+        faces = [(1, 2, 1, Q(1))],
+        conductance = Q(1),
+        inverse_capacity = [Q(1, 3), Q(1, 5)],
+        saturation = nothing,
+        tensor_cap = nothing,
+    )
+    candidate = [Q(0), Q(0)]
+    transfers = H._open_hall_multidim_diffuse!(candidate, [Q(2), Q(3)], diffusion, Q(1), Float64)
+    expected = H._open_hall_heat_term(Q(1, 15))
+    @test transfers == [expected]
+    @test candidate == [-expected, expected]
+    @test ispow2(denominator(expected))
+end
+
 @testset "Open Hall flux-limited aligned heat step and restart" begin
     for (T, shape) in ((Float64, CIC()), (Float64, TSC()), (Float32, CIC()))
         base = _limited_heat_base(T, 1 / 16, 1 / 32)
