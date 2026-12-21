@@ -156,10 +156,8 @@ end
         (floatmax(Float32), 2.0f0, nextfloat(0.0f0)),
         (nextfloat(0.0f0), floatmax(Float32), 3.0f0),
     )
-    exact(cases) = (
-        sum(c -> Q(c[1]) * Q(c[2]), cases),
-        sum(c -> Q(c[1]) * Q(c[2]) * Q(c[3]), cases),
-    )
+    exact(cases) =
+        (sum(c -> Q(c[1]) * Q(c[2]), cases), sum(c -> Q(c[1]) * Q(c[2]) * Q(c[3]), cases))
     function sums(cases)
         pair, triple = H._ExactProductSum(), H._ExactTripleSum()
         for (x, y, z) in cases

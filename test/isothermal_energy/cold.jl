@@ -34,8 +34,7 @@ const O = Oracle
     sums = ntuple(k -> sum(p -> outer(p.first, p.second, k), terms), 2)
     @test (lower, upper) == sums .// (unit << 8)
     none = zero(Q)
-    @test H._isothermal_signed_log_bounds([(b, none, -c) for (b, c) in terms], 80, nothing) ==
-          (lower, upper)
+    @test H._isothermal_signed_log_bounds([(b, none, -c) for (b, c) in terms], 80, nothing) == (lower, upper)
     # Paired coefficients enclose their difference, and equal ones cancel exactly.
     pairs = [(b, c + Q(1, 7), Q(1, 7)) for (b, c) in terms]
     @test H._isothermal_signed_log_bounds(pairs, 80, nothing) == (lower, upper)

@@ -1367,8 +1367,7 @@ function step!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector, dt::Rea
         # first stage, bit for bit.
         opening =
             isequal(h, st.last_dt) &&
-            isequal(rf_gain, _tah_rf_instant_gain(st, st.time, st.rf_elapsed)) ? observed :
-            nothing
+            isequal(rf_gain, _tah_rf_instant_gain(st, st.time, st.rf_elapsed)) ? observed : nothing
         stages, bath_end = _tah_rk4_stages!(st, h, rf_gain, bath_opening, opening)
         pressure_bath = _tah_pressure_bath_close(bath_opening, bath_end)
         _tah_wrap!(w.endpoint)
