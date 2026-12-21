@@ -258,21 +258,59 @@ end
 
 _from_exact(::Type{T}, value::Rational{BigInt}) where {T<:AbstractFloat} = T(value)
 
-# Follow the exact largest |a - b| as (rounded, exact). Rounding is monotone, so only
-# pairs whose rounded difference reaches the largest one so far can hold the maximum.
-@inline function _note_difference(largest::Tuple{T,Rational{BigInt}}, a::T, b::T) where {T}
-    low, high = minmax(a, b)
-    difference = high - low
-    (low == high || difference < largest[1]) && return largest
-    return difference, max(largest[2], _exact_rational(high) - _exact_rational(low))
+# Follow the exact largest |a - b| as (rounded, exact). With `filtered`, rounding is
+# monotone and reads every operand, so only pairs whose rounded difference reaches the
+# largest one so far can hold the maximum. A flushing mode may read subnormal operands
+# as zero, so there every pair is compared exactly.
+@inline function _note_difference(
+    largest::Tuple{T,Rational{BigInt}},
+    a::T,
+    b::T,
+    filtered::Bool,
+) where {T}
+    if filtered
+        low, high = minmax(a, b)
+        difference = high - low
+        (low == high || difference < largest[1]) && return largest
+        return difference, max(largest[2], _exact_rational(high) - _exact_rational(low))
+    end
+    a === b && return largest
+    return largest[1], max(largest[2], abs(_exact_rational(a) - _exact_rational(b)))
 end
 
+# Hardware binary types follow the floating-point mode; others round exactly as stated.
+_difference_filtered(::Type{T}) where {T} = !(T <: Base.IEEEFloat) || _boris_accuracy_mode()
+
 function _exact_max_difference(a::AbstractArray{T}, b::AbstractArray{T}) where {T<:AbstractFloat}
-    largest = (zero(T), zero(Rational{BigInt}))
+    return _exact_max_difference_scan(a, b, _difference_filtered(T))
+end
+function _exact_max_difference_scan(a, b, filtered)
+    largest = (zero(eltype(a)), zero(Rational{BigInt}))
     for i in eachindex(a, b)
-        largest = _note_difference(largest, a[i], b[i])
+        largest = _note_difference(largest, a[i], b[i], filtered)
     end
     return largest[2]
+end
+
+# Rounding to nearest with subnormals kept makes the two-sum (s, e) of high and -low
+# exact whenever both parts are finite. Rounding is monotone, so a larger s means an
+# exact difference at least as large, and equal s are ordered by e. The largest pair is
+# then the exact maximum, and only it becomes a rational.
+function _exact_max_difference(
+    a::AbstractArray{T},
+    b::AbstractArray{T},
+) where {T<:Union{Float32,Float64}}
+    _boris_accuracy_mode() || return _exact_max_difference_scan(a, b, false)
+    best, error = zero(T), zero(T)
+    for i in eachindex(a, b)
+        low, high = minmax(a[i], b[i])
+        s, e = _eft_two_sum(high, -low)
+        isfinite(s) && isfinite(e) || return _exact_max_difference_scan(a, b, true)
+        if s > best || (s == best && e > error)
+            best, error = s, e
+        end
+    end
+    return _exact_rational(best) + _exact_rational(error)
 end
 
 function _from_exact(::Type{BigFloat}, value::Rational{BigInt})

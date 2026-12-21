@@ -303,13 +303,14 @@ end
 function _mixed_equation_maxima(source::AbstractVector{T}, value_at, retained_at) where {T}
     retained = full = (zero(T), zero(Rational{BigInt}))
     magnitude = full_magnitude = zero(T)
+    filtered = _difference_filtered(T)
     for row in eachindex(source)
         value, expected = value_at(row), source[row]
         isfinite(value) || throw(ArgumentError("mixed scaled constraint image must be finite"))
-        full = _note_difference(full, expected, value)
+        full = _note_difference(full, expected, value, filtered)
         full_magnitude = max(full_magnitude, abs(expected))
         if retained_at(row)
-            retained = _note_difference(retained, expected, value)
+            retained = _note_difference(retained, expected, value, filtered)
             magnitude = max(magnitude, abs(expected))
         end
     end

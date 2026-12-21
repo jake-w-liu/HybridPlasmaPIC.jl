@@ -256,6 +256,28 @@ end
     end
     @test largest(a, a) == 0
     @test largest([floatmax(T), one(T)], [-floatmax(T), zero(T)]) == 2 * Q(floatmax(T))
+    # Random pairs with ties, signed zeros and subnormals match every exact difference, in
+    # each rounding mode and with subnormals flushed or kept.
+    rng = Xoshiro(41)
+    pool = T[0, -0.0, 1, 3, nextfloat(T(1)), floatmin(T), nextfloat(zero(T)), -floatmin(T) / 4]
+    pick() = rand(rng) < 0.5 ? rand(rng, pool) : T(randn(rng)) * T(2)^rand(rng, -8:8)
+    for _ = 1:200
+        x, y = [pick() for _ = 1:9], [pick() for _ = 1:9]
+        expected = maximum(i -> abs(Q(x[i]) - Q(y[i])), eachindex(x))
+        @test largest(x, y) == expected # Also warms before changing hardware controls.
+        for mode in (RoundNearest, RoundToZero, RoundUp, RoundDown), flush in (false, true)
+            saved, zeros = Base.Rounding.rounding_raw(Float64), get_zero_subnormals()
+            found = try
+                Base.Rounding.setrounding_raw(Float64, Base.Rounding.to_fenv(mode))
+                set_zero_subnormals(flush)
+                largest(x, y)
+            finally
+                Base.Rounding.setrounding_raw(Float64, saved)
+                set_zero_subnormals(zeros)
+            end
+            @test found == expected
+        end
+    end
 end
 
 @testset "Bounded double-double enclosures and roundings" begin
