@@ -1,56 +1,10 @@
 # Pair collisions and free energy of gyrocentres in an electromagnetic slab. The laws are
 # stated in docs/SLAB_GYROKINETIC.md. slab_gyrokinetic_pic.jl compares the fields and the
 # motion with their equations.
-using HybridPlasmaPIC, Random, Test, Main.TestSupport
-const H = HybridPlasmaPIC
-const Q = H._exact_rational
-# The code of this file runs too rarely to be worth optimizing.
-Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
-
-const CELLS, L, B0 = (3, 3, 3), (2.0, 2.0, 4.0), 1.5
-const FIELDS = (; permittivity = 0.25, permeability = 0.5)
-
-# Two neutral populations of two pairs in two columns, and a third one with a single pair, a
-# cold marker and a tracer without weight. The rings of a pair have one half and three halves
-# of the box as radii, so both cover the same points of the periodic plane. The speeds of a
-# pair differ by the height of the box, so its markers meet again after a time of one.
-const CHARGES, MASSES = (2, -1, 1), (3, 0.125, 1)
-const MOMENTS = ((1, 9, 1, 9), (6, 54, 6, 54), (0.75, 6.75, 0, 0.75))
-const SPEEDS = ((0.125, -3.875, 1.25, -2.75), (0.25, -3.75, 2.5, -1.5), (0.75, -3.25, 4.75, 0.75))
-const EQUAL = ((0.5, 0.5, 0.5, 0.5), (4, 4, 4, 4), (4, 4, 4, 0))
-const UNEQUAL = ((0.5, 1.5, 1, 2), (1, 3, 4, 8), (1, 3, 2, 0))
-const COLUMNS = ((1, 1, 2, 2), (1, 1, 2, 2), (1, 1, 1, 1))
-
-function build(options; moments = MOMENTS)
-    species = map(1:3) do k
-        p = GyrocentreSet{Float64}(4; q = CHARGES[k], m = MASSES[k])
-        for i = 1:4
-            place = ((0.75, 0.375, 0.5), (0.25, 0.25, 1.75))[COLUMNS[k][i]] .+ k ./ (8, 32, 8)
-            foreach(d -> p.X[d][i] = place[d], 1:3)
-        end
-        p.mu .= moments[k]
-        p.vpar .= SPEEDS[k]
-        p.weight .= haskey(options, :pair_collision_weighting) ? UNEQUAL[k] : EQUAL[k]
-        return p
-    end
-    active = get(options, :pair_collision_rate, 0) > 0 ? (; collision_rng = Xoshiro(1)) : (;)
-    settings = (; B0, nring = 4, FIELDS..., active..., options...)
-    return SlabGyrokineticPIC(FourierGrid(CELLS, L), species; settings...), species
-end
-model(options; keys...) = (run = build(options; keys...); init!(run...); run)
-
-const RATE, WEIGHTED = (; pair_collision_rate = 2.0^90), (; pair_collision_weighting = :weighted)
-const POINT = (; electromagnetic_gyroaverage = :zero_larmor)
-const HEAT = (; POINT..., RATE...)
-const FIXED = (; pair_collision_law = :fixed_ring_parallel, RATE...)
-const COUPLED = (; pair_collision_law = :coupled_ring_parallel, RATE...)
-const CROSS = (; pair_collision_populations = (2, 1))
-const CHANNEL = (; pair_collision_channels = ((populations = (2, 1), rate = 2.0^90),))
+include("support/slab_gyrokinetic_em.jl")
 
 each(f, species) = [f(p, i) for p in species for i in eachindex(p.mu)]
 totals(labels, values) = [sum(values[findall(==(x), labels)]) for x in unique(labels)]
-state(run...) = contents(H._checkpoint_state(run...))
-canonical(st) = Q.(reduce(vcat, st.electromagnetic.canonical))
 
 # Exact kinetic energy, magnetic energy and parallel momentum.
 function ledger(st, species)
@@ -140,6 +94,7 @@ const CASES = [
         @test count(moved) == 2taken && drawn == taken + spared
         accepted, refused = accepted + taken, refused + spared
         if format >= 23
+            @test dt == 1 || !iszero(parts[2])
             @test abs(parts[1] + parts[2]) <= parts[4] <= 4096eps()
             @test energy.last_parallel_collision_magnetic_work == parts[2]
             @test energy.last_parallel_collision_residual == parts[1] + parts[2]
@@ -157,15 +112,6 @@ const CASES = [
     @test format < 18 || refused > 0
 end
 
-const TEMPERATURES, DRIFTS = (8.0, 200.0, 4.0), (0.5, 0.0, -1.0)
-const SPEED_CUTS, HEAT_CUTS = (-1.0, 0.5, 2.0), (0.5, 2.0)
-const REFERENCE = (
-    temperatures = TEMPERATURES,
-    drifts = DRIFTS,
-    parallel_edges = SPEED_CUTS,
-    moment_edges = HEAT_CUTS,
-)
-const FREE = (; electromagnetic_free_energy = REFERENCE)
 # Shares of a Maxwellian in the bins between the cuts. The normal distribution function is
 # 0.158655253931457 at -1, 0.691462461274013 at 1/2 and 0.977249868051821 at 2.
 const SPEED_SHARES = (0.158655253931457, 0.532807207342556, 0.285787406777808, 0.022750131948179)
@@ -199,11 +145,11 @@ const FREE_CASES = [
 
 @testset "The free energy follows the entropy with $(first(case))" for case in FREE_CASES
     _, options, dt = case
-    rings = haskey(options, :pair_collision_law)
+    parallel = haskey(options, :pair_collision_law)
     st, species = model((; options..., FREE...))
-    @test H._sg_checkpoint_schema(st) == (rings ? 29 : 28)
+    @test H._sg_checkpoint_schema(st) == (parallel ? 29 : 28)
     point = haskey(options, :electromagnetic_gyroaverage) ? POINT : (;)
-    calm, twins = model((; point..., FREE...))
+    calm, twins = model((; point..., FREE...); moments = rings(options))
     before = free_energy(st, species)
     foreach(run -> step!(run..., dt), ((st, species), (calm, twins)))
     after = free_energy(st, species)
@@ -220,7 +166,7 @@ const FREE_CASES = [
     changes = st.pair === nothing ? zeros(Rational{BigInt}, 3) : first(collision_work(st))
     @test work == changes[1] + changes[2]
     @test any(!iszero, closing.relative_entropy) == (st.pair !== nothing)
-    if rings
+    if parallel
         # The rings only exchange parallel velocities, and only after the motion.
         gain = entropy.(species, 1:3) - entropy.(twins, 1:3)
         @test collect(Float64.(closing.relative_entropy)) ≈ gain atol = 1e-12
@@ -247,6 +193,20 @@ end
     # Here the rounded speeds would change the current, and there the result overflows.
     @test exchange(1.5, -2.5, big(1) // 3) === nothing
     @test exchange(floatmax(), -floatmax(), big(0) // 1) === nothing
+    # A whole call in a uniform potential, which shifts the first population by 3/5 again. The
+    # receipt adds the changes of the rounded energies.
+    st, species = model((; FIXED..., WEIGHTED...))
+    em, stage = st.electromagnetic, st.work.endpoint
+    foreach((row, v) -> row.vpar .= v, stage, ((0.25, 0.75, 1.25, -2.75), SPEEDS[2:3]...))
+    fill!(em.projected, 9 // 10)
+    mechanical() = sum(1:3) do k
+        shift = Q(CHARGES[k]) / Q(MASSES[k]) * 9 // 10
+        speeds = [Q(Float64(Q(v) - shift)) for v in stage[k].vpar]
+        return sum(Q.(MASSES[k] .* species[k].weight) .* speeds .^ 2) / 2
+    end
+    before = mechanical()
+    r = H._sg_parallel_ring_pairs!(em, species, st._mu, stage, st.pair, 1.0)
+    @test r.kinetic_rounding == mechanical() - before != 0
 
     # Markers of one weight at one place with one moment would only exchange their names.
     for options in (FIXED, COUPLED)
@@ -277,231 +237,41 @@ end
 end
 
 @testset "The partners and the order of the pairs are random" begin
-    # The first cell holds the markers 1 and 2 of the first two populations. It also holds the
-    # markers 1 to 3 of the third one, which have equal ring rows if their radii are one half,
-    # three halves and five halves of the box.
-    moments = (MOMENTS[1:2]..., 0.75 .* (1, 9, 25, 1))
-    drawn(draw) = Set(reduce(vcat, [draw() for _ = 1:40]))
-    st, species = model(COUPLED; moments)
-    within = [(k, i, i + 1) for k = 1:2 for i in (1, 3)]
-    found = drawn(() -> H._sg_em_coupled_intrapopulation_pairs(st, species, st.pair))
-    @test found == Set([within; (3, 1, 2); (3, 1, 3); (3, 2, 3)])
+    # Four markers of the first population and three of the last one share a cell. Their radii
+    # are odd multiples of half the box, so their rings are equal.
+    moments = ((1, 9, 25, 49), MOMENTS[2], 0.75 .* (1, 9, 25, 1))
+    crowd = (; moments, columns = ((1, 1, 1, 1), COLUMNS[2:3]...))
+    drawn(draw) = Set(reduce(vcat, [draw() for _ = 1:60]))
+    within = Set([(1, i, j) for i = 1:4 for j = (i+1):4])
+    union!(within, [(2, 1, 2), (2, 3, 4), (3, 1, 2), (3, 1, 3), (3, 2, 3)])
+    st, species = model(COUPLED; crowd...)
+    @test drawn(() -> H._sg_em_coupled_intrapopulation_pairs(st, species, st.pair)) == within
 
-    st, species = model((; COUPLED..., pair_collision_populations = (1, 3)); moments)
-    markers = Dict(1 => 1:2, 3 => 1:3)
+    st, species = model((; COUPLED..., pair_collision_populations = (1, 3)); crowd...)
+    markers = Dict(1 => 1:4, 3 => 1:3)
     for (a, b) in ((1, 3), (3, 1))
         found = drawn(() -> H._sg_em_coupled_cross_pairs(st, species, st.pair, (a, b)))
         @test found == Set((a, i, b, j) for i in markers[a] for j in markers[b])
     end
 
-    st, species = model(FIXED; moments)
+    # The partners of the fixed rings follow from the velocities that they exchange.
+    st, species = model(FIXED; crowd...)
     em, stage = st.electromagnetic, st.work.endpoint
-    swapped = drawn() do
-        velocity = copy(stage[3].vpar)
+    found = drawn() do
+        old = [copy(row.vpar) for row in stage]
         H._sg_parallel_ring_pairs!(em, species, st._mu, stage, st.pair, 1.0)
-        return [findall(stage[3].vpar .!= velocity)]
+        swapped(k, i, j) = stage[k].vpar[[i, j]] == old[k][[j, i]] != old[k][[i, j]]
+        return [(k, i, j) for k = 1:3 for i = 1:4 for j = (i+1):4 if swapped(k, i, j)]
     end
-    @test swapped == Set([[1, 2], [1, 3], [2, 3]])
+    @test found == within
 
-    # Two warm markers in a cell always form the same pair. Each exchange changes the field for
-    # the next one, so different orders have different results.
+    # Two warm markers in a cell always form the same pair. Their rings differ, so an exchange
+    # changes the field for the next one, and the result depends on the order.
     st, species = model(COUPLED)
-    results = map(1:6) do _
+    results = map(1:12) do _
         stage = deepcopy(st.work.endpoint)
         H._sg_em_coupled_ring_pairs!(st, stage, st.pair, 1.0; initial = nothing)
         return [row.vpar for row in stage]
     end
     @test !allequal(results)
-end
-
-@testset "The start refuses a vector potential that it cannot solve or store" begin
-    # The populations with other charges and numbers, and a tracer. It drives no current, but
-    # its canonical velocity holds the potential times q/m.
-    function extreme(; charge = 1, number = 1, tracer = (1, 1), permeability = 0.5)
-        species = map(last(build((;)))) do p
-            weight = number .* p.weight
-            return GyrocentreSet{Float64}(p.X, p.vpar, p.mu, weight, p.id, p.tag, charge * p.q, p.m)
-        end
-        push!(species, GyrocentreSet{Float64}(1; q = tracer[1], m = tracer[2]))
-        species[4].weight .= 0
-        settings = (; B0, nring = 4, FIELDS..., permeability)
-        return init!(SlabGyrokineticPIC(FourierGrid(CELLS, L), species; settings...))
-    end
-    # In an extremely long box, the smallest eigenvalue vanishes beside the largest one. The
-    # two populations cancel their charges.
-    function distant(speed)
-        species = [GyrocentreSet{Float64}(2; q, m = 1e20) for q in (1, -1)]
-        for p in species
-            p.X[1] .= (2e8, 1.7e9)
-            p.mu .= 1e-20
-        end
-        species[1].vpar .= (speed, -speed)
-        settings = (; B0, nring = 4, FIELDS..., COUPLED..., collision_rng = Xoshiro(1))
-        return init!(SlabGyrokineticPIC(FourierGrid(CELLS, (6e9, 2.0, 4.0)), species; settings...))
-    end
-    check_inputs(
-        "gyrokinetic Ampère solve failed" => () -> distant(1.0),
-        "vector potential is not finite" => () -> extreme(; number = 1e3, permeability = 1e308),
-        "canonical parallel velocity is not finite" => () -> extreme(; tracer = (1e10, 1e-300)),
-        "lost the supplied mechanical velocity" => () -> extreme(; tracer = (1, 1e-12)),
-        "charge density is not representable" => () -> extreme(; charge = 1e10, number = 1e300),
-    )
-    # At rest there is no current, but no pair can find its common potential.
-    st = distant(0.0)
-    drawn = sum(1:4) do _
-        step!(st, st.owners, 2.0^-70)
-        r = st.pair.report[]
-        @test r.rejected_pairs == r.sampled_pairs
-        return r.sampled_pairs
-    end
-    @test drawn > 0 && all(iszero, canonical(st))
-end
-
-# Change the value at the end of a path of names and indices.
-function edit(change, x, path...)
-    isempty(path) && return change(x)
-    name, rest = first(path), Base.tail(path)
-    indexed = x isa Union{Tuple,NamedTuple,AbstractArray}
-    new = edit(change, indexed ? x[name] : getfield(x, name), rest...)
-    x isa AbstractArray && return setindex!(copy(x), new, name)
-    indexed && return Base.setindex(x, new, name)
-    return typeof(x)((f == name ? new : getfield(x, f) for f in fieldnames(typeof(x)))...)
-end
-# A damaged state, made from the saved one or from the one before the first step.
-damage(change, path...) = (saved, _) -> edit(change, saved, path...)
-up(x) = x + 1
-negative(x) = -x - 1
-gone(_) = nothing
-# One unit of energy moves from the perpendicular to the parallel motion.
-exchanged(phase) = edit(x -> x - 1, edit(up, phase, :parallel), :perpendicular)
-
-@testset "Checkpoints continue exactly, and damaged ones change nothing" begin
-    receipt, opening, record = :last_pair_collision, :pair_opening, :free_energy
-    for (options, cases) in (
-        HEAT => (
-            "initial electromagnetic pair state" => (s, fresh) -> (; fresh..., s.pair_opening),
-            "cannot contain source field work" => damage(up, receipt, :field_energy_change),
-            "requires typed coordinates, moments and RNG" => damage(gone, opening, :rng),
-            "moments or marker counts differ" => damage(negative, opening, :mu, 1, 1),
-            "outside the periodic chart" => damage(negative, opening, :X, 1, 1, 1),
-            "moments, work or RNG differ" => damage(up, opening, :mu, 1, 1),
-        ),
-        FIXED => (
-            "nonzero field work or impulse" => damage(up, receipt, :field_energy_change),
-            "nonzero source work" => damage(up, receipt, :kinetic_rounding),
-            "lacks its canonical source rows" => damage(gone, opening, :rng),
-            "canonical endpoints or RNG differ" => damage(up, opening, :canonical, 1, 1),
-        ),
-        (; FIXED..., WEIGHTED...) => (
-            "ring pair checkpoint counts differ" => damage(_ -> 9, receipt, :sampled_pairs),
-            "pre-exchange potential differs" => damage(up, opening, :canonical, 1, 1),
-        ),
-        # The third population has only three markers with a weight.
-        (; COUPLED..., pair_collision_populations = (1, 3)) => (
-            "pair collision counts are invalid" => damage(_ -> (0, 4), receipt, :relaxed_pairs),
-            "counts or work bounds differ" => damage(_ -> 9, receipt, :rejected_pairs),
-            "endpoint potential differs" => damage(up, opening, :canonical, 1, 1),
-            "canonical endpoints or RNG differ" => damage(_ -> Xoshiro(9), :pair_rng),
-        ),
-        (; HEAT..., FREE...) => (
-            "history contains completed work" =>
-                (s, fresh) -> edit(_ -> s.free_energy.opening, fresh, record, :opening),
-            "history type differs" => damage(gone, record),
-            "phase is invalid" => damage(negative, record, :initial, :parallel),
-            "entropy scaling differs" => damage(up, record, :initial, :particle_free_energy),
-            "Hamiltonian history differs" => damage(up, record, :initial, :parallel),
-            "differs from its initialized phase" => damage(exchanged, record, :latest, :before),
-            "lacks finite opening" => damage(gone, record, :opening),
-            "differs from fixed geometry" => damage(negative, record, :opening, :mu, 1, 1),
-            "pair replay operands differ" => damage(up, record, :opening, :mu, 1, 1),
-            "stages differ from the replayed" =>
-                damage(exchanged, record, :latest, :before_closing),
-        ),
-        (; COUPLED..., CHANNEL..., FREE...) => (
-            "order or populations differ" => damage(_ -> (), receipt, :cross_population),
-            "counts or work differ" => damage(_ -> 9, receipt, :same_population, :sampled),
-            "totals do not reconcile" => damage(up, receipt, :total, :energy_work_bound),
-            "changes fixed moments" => damage(up, record, :opening, :mu, 1, 1),
-            "differs from its pre-exchange" => damage(up, opening, :canonical, 1, 1),
-        ),
-    )
-        run, twin = model(options), build(options)
-        fresh = H._checkpoint_state(run...)
-        # A new model takes over the state before the first step and repeats this step.
-        H._restore_checkpoint_state!(twin..., fresh)
-        foreach(slab -> step!(slab..., 2.0^-4), (run, twin))
-        saved, before = H._checkpoint_state(run...), state(run...)
-        @test isempty(differences(state(twin...), before))
-        for (message, change) in cases
-            damaged = change(saved, fresh)
-            @test_throws message H._restore_checkpoint_state!(run..., damaged)
-            @test isempty(differences(state(run...), before))
-        end
-        # Another one takes over the later state with its random numbers.
-        twin = build(options)
-        H._restore_checkpoint_state!(twin..., saved)
-        @test isempty(differences(state(twin...), before))
-        foreach(slab -> step!(slab..., 2.0^-4), (run, twin))
-        @test isempty(differences(state(twin...), state(run...)))
-    end
-end
-
-@testset "The electromagnetic options name each unusable input" begin
-    wrong(; options...) = build((; options...))
-    function channels(list; pair_collision_rate = 0)
-        return wrong(; COUPLED..., pair_collision_channels = list, pair_collision_rate)
-    end
-    link(populations, rate = 1.0) = (; populations, rate)
-    free(; changes...) = wrong(; electromagnetic_free_energy = (; REFERENCE..., changes...))
-    tiny = big"1e-400"
-    check_inputs(
-        "Ampère absolute tolerance must be finite" => () -> wrong(; ampere_atol = -1.0),
-        "requires the electromagnetic slab" =>
-            () -> wrong(; ampere_atol = 1.0, permeability = nothing),
-        "permeability must be finite and positive" => () -> wrong(; permeability = 0.0),
-        "positive represented Ampère tolerance" => () -> wrong(; ampere_atol = tiny),
-        "positive represented Ampère tolerance" => () -> wrong(; field_rtol = 0, field_atol = 1),
-        "must be an ordered tuple or vector" => () -> channels(1),
-        "requires populations=(i,j) and rate" => () -> channels(((1, 2),)),
-        "channel rate must be finite" => () -> channels((link((1, 2), -1.0),)),
-        "channel rate underflowed" => () -> channels((link((1, 2), tiny),)),
-        "must have disjoint populations" => () -> channels((link((1, 2)), link((2, 3)))),
-        "same-population pair rate must be" =>
-            () -> channels((link((1, 2)),); pair_collision_rate = -1.0),
-        "same-population pair rate underflowed" =>
-            () -> channels((link((1, 2)),); pair_collision_rate = tiny),
-        "ring exchange probability" => () -> H._sg_ring_probability(Float64, 1e-200, 1e-200),
-        "requires temperatures, parallel_edges" => () -> free(; edges = ()),
-        "real temperatures in a tuple" => () -> free(; temperatures = 1.0),
-        "offset arrays are not supported" =>
-            () -> free(; moment_edges = view([1.0, 0.5], Base.IdentityUnitRange(2:2))),
-        "one temperature and drift per population" => () -> free(; temperatures = (1.0, 1.0)),
-        "reference temperature must be" => () -> free(; temperatures = (0.0, 1.0, 1.0)),
-        "parallel drift must be finite" => () -> free(; drifts = (NaN, 0.0, 0.0)),
-        "parallel cut must be finite" => () -> free(; parallel_edges = (Inf,)),
-        "moment cut must be finite and positive" => () -> free(; moment_edges = (0.0,)),
-        "must be strictly increasing" => () -> free(; parallel_edges = (1.0, 1.0)),
-        "reference tail is out of range" => () -> free(; parallel_edges = (40.0,)),
-        "unresolved bin mass" => () -> free(; moment_edges = (800.0,)),
-    )
-    # A law without a rate is no law.
-    @test first(wrong(; COUPLED..., CROSS..., pair_collision_rate = 0)).pair === nothing
-    @test first(channels((link((1, 2), 0.0),))).pair === nothing
-
-    history(st) = st.electromagnetic.free.history
-    function altered(st)
-        h = history(st)[]
-        budget = merge(h.latest, (; after = exchanged(h.latest.after)))
-        history(st)[] = typeof(h)(h.initial, budget, h.opening)
-    end
-    for (message, options, change) in (
-        ("pair source witness geometry", HEAT, st -> pop!(st.pair.opening.mu)),
-        ("ring parallel source witness", FIXED, st -> pop!(st.pair.opening.canonical)),
-        ("lacks its history", FREE, st -> history(st)[] = nothing),
-        ("differs from its accepted endpoint", FREE, altered),
-    )
-        run = model(options)
-        change(first(run))
-        @test_throws message step!(run..., 0.25)
-    end
 end

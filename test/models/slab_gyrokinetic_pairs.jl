@@ -16,20 +16,23 @@ const FIRST = [
     ((1, 1, 0), 1.0, 0.5, 0.0), # A tracer without weight has no partner.
     ((0, 2, 0), 0.5, 0.0, 0.5), # Two cold markers with one velocity have nothing to share.
     ((0, 2, 0), 0.5, 0.0, 1.0),
-    ((1, 3, 2), -0.5, 0.0, 1.0),
+    ((0, 0, 0), -0.5, 0.0, 1.0),
 ]
 const SECOND = [
     ((1, 1, 0), 0.25, 0.25, 2.0),
     ((1, 1, 0), -0.5, 0.125, 1.0),
-    ((2, 0, 1), 0.5, 0.0, 2.0), # Two cold markers with different velocities.
-    ((2, 0, 1), -0.25, 0.0, 2.0),
-    ((1, 3, 2), 0.25, 0.0, 2.0),
+    ((2, 0, 1), 0.5, 0.0, 1.0), # Four cold markers with different velocities.
+    ((2, 0, 1), -0.25, 0.0, 1.0),
+    ((0, 0, 0), 0.25, 0.0, 2.0),
     ((0, 0, 2), 0.75, 0.25, 3.0),
+    ((2, 0, 1), 1.0, 0.0, 1.0),
+    ((2, 0, 1), -0.75, 0.0, 1.0),
 ]
 
 function build(options; charge = -1, equal = true)
-    species = [GyrocentreSet{Float64}(7; q = 2, m = 3), GyrocentreSet{Float64}(6; q = charge)]
-    for (p, rows, common) in zip(species, (FIRST, SECOND), (1, 2))
+    first_set = GyrocentreSet{Float64}(length(FIRST); q = 2, m = 3)
+    species = [first_set, GyrocentreSet{Float64}(length(SECOND); q = charge)]
+    for (p, rows, common) in zip(species, (FIRST, SECOND), (1, 1.5))
         for (i, (cell, v, mu, w)) in enumerate(rows)
             foreach(d -> p.X[d][i] = (cell[d] + (i + d) / 12) * L[d] / CELLS[d], 1:3)
             p.vpar[i], p.mu[i], p.weight[i] = v, mu, equal && w > 0 ? common : w
@@ -85,13 +88,13 @@ const CASES = [
     ("pitch diffusion", 2, 0, (; ADIABATIC..., PITCH...)),
     ("planar pitch diffusion", 5, 0, (; ADIABATIC..., PLANAR..., LOCAL..., PITCH...)),
     ("vector pitch diffusion", 7, 0, (; KINETIC..., VECTOR..., PITCH...)),
-    ("equal pairs", 9, 3, (; KINETIC..., PAIRS...)),
-    ("weighted pairs", 11, 3, (; KINETIC..., PAIRS..., WEIGHTED...)),
+    ("equal pairs", 9, 4, (; KINETIC..., PAIRS...)),
+    ("weighted pairs", 11, 4, (; KINETIC..., PAIRS..., WEIGHTED...)),
     ("cross pairs", 12, 3, (; KINETIC..., PAIRS..., CROSS...)),
     ("equal mirror pairs", 10, 2, (; KINETIC..., PLANAR..., PAIRS...)),
     ("weighted mirror pairs", 13, 2, (; KINETIC..., VECTOR..., PAIRS..., WEIGHTED...)),
     ("cross mirror pairs", 14, 2, (; KINETIC..., PLANAR..., PAIRS..., REVERSED...)),
-    ("thermal pairs", 19, 3, (; KINETIC..., PLANAR..., PAIRS..., THERMAL..., WEIGHTED...)),
+    ("thermal pairs", 19, 4, (; KINETIC..., PLANAR..., PAIRS..., THERMAL..., WEIGHTED...)),
     ("thermal cross pairs", 19, 3, (; KINETIC..., VECTOR..., PAIRS..., THERMAL..., CROSS...)),
 ]
 
@@ -138,6 +141,7 @@ const CASES = [
         foreach(_ -> step!(st, species, 2.0^-70), 1:8)
         @test all((energies() .!= settled)[[1, 2, 3, 8, 9]])
     end
+    @test all(iszero, getfield(receipt(init!(st, species)), 1))
 end
 
 @testset "The two halves of $name enclose the motion" for (name, options) in (
@@ -262,9 +266,11 @@ end
         refused = [
             "requires its pitch collision receipt" => s -> (; s..., last_pitch_collision = nothing),
             "pitch collision counts are invalid" =>
-                s -> (; s..., last_pitch_collision = pitch((14, 0), 0)),
+                s -> (; s..., last_pitch_collision = pitch((16, 0), 0)),
             "pitch collision receipt is invalid" =>
                 s -> (; s..., last_pitch_collision = pitch((0, 0), 1)),
+            "pitch collision receipt is invalid" =>
+                s -> (; s..., last_pitch_collision = pitch((1, 0), Inf)),
             "original Julia runtime" => s -> (; s..., pitch_runtime = nothing),
             "requires a detached Xoshiro stream" => s -> (; s..., pitch_rng = nothing),
         ],
@@ -275,11 +281,13 @@ end
         refused = [
             "requires its pair collision receipt" => s -> (; s..., last_pair_collision = nothing),
             "pair collision counts are invalid" =>
-                s -> (; s..., last_pair_collision = pair((7, 0), 0)),
+                s -> (; s..., last_pair_collision = pair((8, 0), 0)),
             "mirror pair transfer is invalid" =>
                 s -> (; s..., last_pair_collision = pair((1, 0), -1)),
             "pair collision receipt is invalid" =>
                 s -> (; s..., last_pair_collision = pair((0, 0), 1)),
+            "pair collision receipt is invalid" =>
+                s -> (; s..., last_pair_collision = pair((1, 0), Inf)),
         ],
     )
     # A step that fails after its first collisions gives the random numbers back. The model

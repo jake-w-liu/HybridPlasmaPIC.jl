@@ -286,6 +286,8 @@ const CASES = [
     _, format, charge, options, shown = case
     st, species = model(charge; options...)
     @test H._sg_checkpoint_schema(st) == format
+    policy(x) = get(x, :electromagnetic_gyroaverage, nothing)
+    @test policy(H._sg_configuration(st)) == policy(options)
     ref = Reference(species, Dict{Symbol,Any}(pairs(options)))
     Z = state(species)
     Z[4, :] += fields(ref, Z; mechanical = true).shift

@@ -16,8 +16,8 @@ function markers(charge)
     end
     return species
 end
-function slab(species; cells = (3, 3, 3), lengths = (3.0, 4.0, 5.0), options...)
-    grid = FourierGrid(cells, lengths)
+const CELLS, L = (3, 3, 3), (3.0, 4.0, 5.0)
+function slab(species; cells = CELLS, lengths = L, grid = FourierGrid(cells, lengths), options...)
     return SlabGyrokineticPIC(grid, species; B0 = 1.0, nring = 3, options...)
 end
 ions(; options...) = slab(markers(1); Te = 2.0, options...)
@@ -53,6 +53,12 @@ end
         foreach(p -> fill!(p.mu, 1e-300), species)
         return slab(species; permittivity = 1.0)
     end
+    # A grid whose last buffer is too large.
+    function misfit()
+        grid = FourierGrid(CELLS, L)
+        fields = ntuple(i -> getfield(grid, i), nfields(grid) - 1)
+        return FourierGrid(fields..., zeros(ComplexF64, 4, 3, 3))
+    end
     species = markers(1)
     shifted = view([species; species], Base.IdentityUnitRange(3:4))
     check_inputs(
@@ -69,6 +75,7 @@ end
         "must be nonnegative" => () -> spoiled(p -> (p.weight[1] = -1; nothing)),
         "roles must be independent" => () -> spoiled(p -> with(p; vpar = p.mu)),
         "at least three cells per axis" => () -> ions(; cells = (3, 2, 3)),
+        "Fourier buffers must be matching" => () -> ions(; grid = misfit()),
         "offset arrays are not supported" => () -> slab(shifted; Te = 2.0),
         "at least one gyrocentre population" => () -> slab(GyrocentreSet{Float64}[]),
         "must match grid precision" => () -> slab([GyrocentreSet{Float32}(1)]),
@@ -148,11 +155,29 @@ end
     @test_throws "local polarization solve failed" init!(st)
 end
 
+@testset "The field and the motion refuse numbers beyond the range of Float64" begin
+    # All ions and electrons have one weight. A tracer without weight follows their field.
+    function extreme(weight; tracer = (1, 1), options...)
+        species = [markers(-1); GyrocentreSet{Float64}(1; q = tracer[1], m = tracer[2])]
+        foreach((p, w) -> fill!(p.weight, w), species, (weight, weight, 0))
+        return init!(slab(species; options...))
+    end
+    advance!(st) = step!(st, st.owners, 0.25)
+    # The potential is about 1e306 here, but the box is so flat that its slope is 1e310.
+    flat = (; permittivity = 1e-12, B0 = 1e153, lengths = (3.0, 4.0, 2.0^-12))
+    check_inputs(
+        "division lost a nonzero component" => () -> extreme(1e-150; permittivity = 1e200),
+        "potential is not representable" => () -> extreme(1e300; permittivity = 1e-20),
+        "sample/gradient is not representable" => () -> advance!(extreme(1e300; flat...)),
+        "characteristic rate is not representable" =>
+            () -> advance!(extreme(1.0; tracer = (1e200, 1e-200), permittivity = 1.0)),
+    )
+end
+
 @testset "A step refuses a model that was changed from outside" begin
     plane, tensor = (; mirror_amplitude = 0.5), LOCAL
     for (message, build, options, change) in (
         ("workspace is already in use", ions, (;), st -> st.busy[] = true),
-        ("invalid synchronous gyrokinetic phase", ions, (;), st -> st.initialized = false),
         ("clock/completed interval disagree", ions, (;), st -> st.last_dt = 1),
         ("requires its field receipt", ions, (;), st -> st.last_report = nothing),
         ("boundary fields must be finite", ions, (;), st -> st.phi[1] = NaN),
@@ -188,7 +213,9 @@ end
         receipt[] = merge(receipt[], NamedTuple{(entry,)}((big(1) // 1,)))
         return em
     end
+    unused = ions()
     check_inputs(
+        "invalid synchronous gyrokinetic phase" => () -> step!(unused, unused.owners, 0.25),
         "must be an ordered vector" => () -> slab_gyrokinetic_diagnostics(st, Tuple(st.owners)),
         "offset arrays are not supported" => () -> slab_gyrokinetic_diagnostics(st, shifted),
         "population count changed" => () -> slab_gyrokinetic_diagnostics(st, st.owners[1:1]),

@@ -124,8 +124,8 @@ end
 
 # A saved state with a changed record of the transfers. One unit of energy more is wrong.
 record(s; changes...) = (; s..., weight_history = merge(s.weight_history, (; changes...)))
-function more(s, names...)
-    raised(t) = merge(t, (; field_energy = t.field_energy + 1))
+function more(s, names...; energy = 1)
+    raised(t) = merge(t, (; field_energy = t.field_energy + energy))
     return record(s; (name => raised(s.weight_history[name]) for name in names)...)
 end
 opening(s) = s.weight_history.opening
@@ -145,6 +145,7 @@ opening(s) = s.weight_history.opening
             "weight row is invalid" => s -> (opening(s).weights[1][1] = NaN; s),
             "opening layout differs" => s -> (opening(s).phi[1] = NaN; s),
             "transfer is invalid" => s -> record(s; prior = nothing),
+            "transfer is invalid" => s -> more(s, :prior; energy = 1 // 0),
             "transfer does not reconcile" => s -> more(s, :total),
             "first weight bath step cannot" => s -> more(s, :prior, :total),
             "initial weight bath cannot" => s -> (; s..., time = 0.0, step = 0, last_dt = 0.0),
