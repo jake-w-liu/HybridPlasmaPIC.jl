@@ -1,9 +1,10 @@
 # The open Hall model with donor transport of the electron pressure, limited heat and baths.
 include("support/open_hall.jl")
 
-# The cells are unit squares, half as wide at both x faces. With two cells across, every
-# transverse derivative vanishes, but electrons and heat cross both faces between the rows.
-const DX, WIDTH = derivative(5), [1 / 2, 1, 1, 1, 1 / 2]
+# The cells have the sizes 1/2 and 2 and the volume 1, and both x faces cut theirs in half.
+# With two cells across, every transverse derivative vanishes, but electrons and heat cross
+# both faces between the rows.
+const DX, VOLUME = derivative(5, 1 / 2), [1 / 2, 1, 1, 1, 1 / 2]
 const γ, INFLOW, RTOL = 3 / 2, (5 / 4, 3 / 4), 1e-4
 
 # The first model has one row and one conductivity. The second one has two rows, conducts heat
@@ -11,7 +12,7 @@ const γ, INFLOW, RTOL = 3 / 2, (5 / 4, 3 / 4), 1e-4
 const CASES = (
     planar = (
         electron_pressure_transport = :planar_donor,
-        electron_conductivity = 1 / 4,
+        electron_conductivity = 1 / 8,
         electron_thermal_bath = (
             (coefficient = 1 / 2, temperature = 2.0, heat_capacity = 2.0),
             (coefficient = 1 / 4, temperature = 1 / 8, heat_capacity = 1.0),
@@ -20,8 +21,8 @@ const CASES = (
     tensor = (
         electron_pressure_transport = :multidimensional_donor,
         electron_conductivity = (
-            parallel = 1 / 2,
-            perpendicular = 1 / 8,
+            parallel = 1 / 4,
+            perpendicular = 1 / 16,
             reference_temperature = 5 / 4,
             magnetic_scale = 1 / 2,
             electron_mass = 1 / 4,
@@ -41,8 +42,8 @@ function ready(name; options...)
     ny = across(name)
     count = 4ny + 2
     ps = ParticleSet{2,Float64}(count; q = 2, m = 4)
-    ps.x[1] .= [mod.(0:(count-3), 4) .+ 1 / 2; 1 / 64; 4 - 1 / 64]
-    ps.x[2] .= [div.(0:(count-3), 4); 0; ny - 1]
+    ps.x[1] .= [mod.(0:(count-3), 4) .+ 1 / 2; 1 / 64; 4 - 1 / 64] ./ 2
+    ps.x[2] .= 2 .* [div.(0:(count-3), 4); 0; ny - 1]
     foreach((v, c) -> v .= sin.(c .* (1:count) .+ 4) ./ 2, ps.v, 1:3)
     ps.v[1][(end-1):end] .= (-1, 5 / 4)
     ps.weight .= [(3 .+ cos.(1:(count-2))) ./ 8; 1 / 16; 1 / 16]
@@ -61,12 +62,12 @@ function ready(name; options...)
         max_particles = count,
         max_draws = 0,
     )
-    op, physics = MixedShockOperators((5, ny), (4.0, 1.0ny)), HybridModel(EvolvingElectrons(γ))
+    op, physics = MixedShockOperators((5, ny), (2.0, 2.0ny)), HybridModel(EvolvingElectrons(γ))
     options = (; defaults..., CASES[name]..., options...)
     st = OpenHallHybrid(op, physics, [ps], [(CLOSED, CLOSED)]; options...)
     return init!(st, [ps]), [ps]
 end
-advance!(st, species) = foreach(h -> step!(st, species, h), (1 / 4, 1 / 8))
+advance!(st, species) = foreach(h -> step!(st, species, h), (1 / 8, 1 / 16))
 
 function join_numbers(@nospecialize(groups...))
     list = Float64[]
@@ -90,14 +91,18 @@ function faces(ny)
 end
 
 # The conductivity along x and y. In the second model it falls as Θ^(5/2) below 5/4. The heat
-# at right angles to the field B shrinks from 1/2 towards 1/8 by the factor b²/(b² + B²) with
+# at right angles to the field B shrinks from 1/4 towards 1/16 by the factor b²/(b² + B²) with
 # b = 1/2.
 function conductivity(name, Θ, By, Bz)
-    name == :planar && return 1 / 4, 1 / 4
+    name == :planar && return 1 / 8, 1 / 8
     strength, total = min(1, Θ / (5 / 4))^(5 / 2), 1 / 4 + By^2 + Bz^2
-    along(square) = strength * (1 / 8 + 3 / 8 * (1 / 4 + square) / total)
+    along(square) = strength * (1 / 16 + 3 / 16 * (1 / 4 + square) / total)
     return along(0), along(By^2)
 end
+
+# The size of a face and the distance of the nodes on both sides, along x and between the rows.
+area(I, axis) = axis == 1 ? 2 : VOLUME[I[1]] / 2
+const DISTANCE = (1 / 2, 2)
 
 # The rates of all numbers that a step changes: By, Bz, the work J*E and the outward Poynting
 # flux, the pressure, the energy of both baths, and the receipts of the electrons.
@@ -123,13 +128,13 @@ function rates(name, f, y)
     ue(I, axis) = axis == 1 ? u[1][I] : u[2][I] + slope[I] / n[I]
     fluxes, leaving = Float64[], zeros(5, ny)
     for (I, J, axis) in faces(ny)
-        flow = (axis == 1 ? 1 : WIDTH[I[1]]) * (ue(I, axis) + ue(J, axis)) / 2
+        flow = area(I, axis) * (ue(I, axis) + ue(J, axis)) / 2
         donor = flow > 0 ? p[I] : p[J]
         change[I] -= flow * (donor + (γ - 1) * p[I])
         change[J] += flow * (donor + (γ - 1) * p[J])
         work += flow * (p[J] - p[I])
         κ = [conductivity(name, Θ[K], By[K], Bz[K])[axis] for K in (I, J)]
-        push!(fluxes, sum(κ) / 2 * (Θ[I] - Θ[J]))
+        push!(fluxes, sum(κ) / 2 * (Θ[I] - Θ[J]) / DISTANCE[axis])
         leaving[fluxes[end] > 0 ? I : J] += abs(fluxes[end])
     end
     # In the second model the free flow α*p*sqrt(Θ/m) of the warmer cell limits the sum of all
@@ -139,7 +144,7 @@ function rates(name, f, y)
         hot = flux > 0 ? I : J
         free = p[hot] * sqrt(Θ[hot]) / 4
         limit = name == :planar || iszero(flux) ? 1 : free / (free + leaving[hot])
-        q = (axis == 1 ? 1 : WIDTH[I[1]]) * flux * limit
+        q = area(I, axis) * flux * limit
         heat[I] -= q
         heat[J] += q
         push!(forward, max(q, 0))
@@ -147,7 +152,7 @@ function rates(name, f, y)
         produce!(1, q, Θ[I], Θ[J])
     end
     for (side, i, normal) in ((1, 1, -1), (2, 5, 1)), j = 1:ny
-        flow = normal * u[1][i, j]
+        flow = 2 * normal * u[1][i, j]
         donor = flow > 0 ? p[i, j] : INFLOW[side]
         change[i, j] -= flow * (donor + (γ - 1) * p[i, j])
         inlet[side] += flow * (donor - p[i, j])
@@ -155,7 +160,7 @@ function rates(name, f, y)
         bath = CASES[name].electron_thermal_bath[side]
         bath === nothing && continue
         warmth = y[3m+2+side] / bath.heat_capacity
-        q = bath.coefficient * (warmth - Θ[i, j])
+        q = 2 * bath.coefficient * (warmth - Θ[i, j])
         heat[i, j] += q
         inward[side] += max(q, 0)
         outward[side] += max(-q, 0)
@@ -163,9 +168,10 @@ function rates(name, f, y)
     end
 
     flux = u[1] .* (By .^ 2 .+ Bz .^ 2)
-    current = -sum(WIDTH .* u[1] .* (By .* (DX * By) .+ Bz .* slope))
-    field = (-DX * (u[1] .* By), -DX * (u[1] .* Bz), current, sum(flux[5, :]) - sum(flux[1, :]))
-    state = ((change .+ (γ - 1) .* heat) ./ WIDTH, outward - inward)
+    current = -sum(VOLUME .* u[1] .* (By .* (DX * By) .+ Bz .* slope))
+    poynting = 2 * (sum(flux[5, :]) - sum(flux[1, :]))
+    field = (-DX * (u[1] .* By), -DX * (u[1] .* Bz), current, poynting)
+    state = ((change .+ (γ - 1) .* heat) ./ VOLUME, outward - inward)
     receipts = (work + sum(inlet), enthalpy, inward, outward, forward, backward, entropy, inlet)
     return join_numbers(field, state, receipts)
 end
@@ -201,7 +207,7 @@ function reported(st, e)
     return join_numbers(state, energies(e), receipts, heats, entropy, inlet)
 end
 
-internal(p) = sum(Q.(WIDTH) .* Q.(p)) / (Q(γ) - 1)
+internal(p) = sum(Q.(VOLUME) .* Q.(p)) / (Q(γ) - 1)
 ledgers(e, part) = last.(contents(map(x -> getfield(x.history, part), (e, e.bath, e.conduction))))
 
 @testset "Pressure, heat and entropy follow the donor equations: $name" for name in keys(CASES)
@@ -210,7 +216,7 @@ ledgers(e, part) = last.(contents(map(x -> getfield(x.history, part), (e, e.bath
     links = faces(ny)
     start = open_hall_diagnostics(st; donor_entropy = true).electron_pressure
     @test start.donor_entropy === get(start, :donor_pressure_work, nothing) === nothing
-    for (h, level) in ((1 / 4, 1), (1 / 8, 0))
+    for (h, level) in ((1 / 8, 1), (1 / 16, 0))
         f0 = deepcopy(st.fields)
         y = [f0.B[2][:]; f0.B[3][:]; 0; 0; f0.pe[:]; pools; zeros(21 + 2 * length(links))]
         pressure(y) = (y[(10ny+3):(15ny+2)],)
@@ -296,10 +302,10 @@ end
     none = (electron_conductivity = nothing, electron_thermal_bath = nothing)
     st, species = ready(:planar; none..., electron_pressure_transport = :multidimensional_donor)
     p, u = copy(st.fields.pe), map(copy, st.fields.ui)
-    step!(st, species, 1 / 8)
+    step!(st, species, 1 / 16)
     for _ = 1:2
         options = (adiabatic_index = γ, electron_inflow_pressure = INFLOW)
-        p = open_hall_pressure_transport(st.op, p, u, 1 / 16; options...).pressure
+        p = open_hall_pressure_transport(st.op, p, u, 1 / 32; options...).pressure
     end
     @test st.last_report.level == 0 && st.fields.pe == p
     @test H._validate_checkpoint_state(H._checkpoint_state(st, species), st) === nothing
@@ -370,7 +376,7 @@ end
     )
     for name in keys(CASES)
         seed, st = first(ready(name)), first(ready(name))
-        step!(st, 1 / 4)
+        step!(st, 1 / 8)
         check, saved_witness = H._open_hall_validate_donor_witness, H._open_hall_donor_witness(st)
         (; bath, conduction) = st.thermal
         check_inputs(
@@ -391,13 +397,14 @@ end
 
 @testset "A step that would empty a cell or a bath in one leg is refused" begin
     for (name, coefficient) in ((:planar, 1 / 4), (:tensor, 1 / 8))
-        @test obstacle(ready(name; max_levels = 0)..., 3 / 2).reason == :donor_transport_bound
-        # In a leg of the length 1/8 the bath gives away all of its heat.
+        @test obstacle(ready(name; max_levels = 0)..., 3 / 4).reason == :donor_transport_bound
+        # In a leg of the length 1/16 the bath gives away all of its heat through its faces of
+        # the size 2.
         heat_capacity = across(name) * coefficient / 8
         right = (; coefficient, temperature = 1 / 8, heat_capacity)
         electron_thermal_bath = (CASES[name].electron_thermal_bath[1], right)
         weak = ready(name; max_levels = 0, electron_thermal_bath)
-        @test obstacle(weak..., 1 / 4).reason == :donor_bath_bound
+        @test obstacle(weak..., 1 / 8).reason == :donor_bath_bound
     end
 end
 

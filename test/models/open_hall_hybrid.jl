@@ -1,10 +1,11 @@
 # The open Hall model with isothermal electrons: field, ions, walls, sources and receipts.
 include("support/open_hall.jl")
 
-# The cells are unit squares, half as wide at both x faces. With two cells across, every
-# transverse derivative vanishes, and both rows along x obey one-dimensional equations.
-const CELLS, LENGTHS, STEP, TE, RTOL = (5, 2), (4.0, 2.0), 1 / 4, 1 / 2, 1e-7
-const DX, WIDTH = derivative(5), [1 / 2, 1, 1, 1, 1 / 2]
+# The cells have the sizes 1/2 and 2 and the volume 1, and both x faces cut theirs in half.
+# With two cells across, every transverse derivative vanishes, and both rows along x obey
+# one-dimensional equations.
+const CELLS, LENGTHS, STEP, TE, RTOL = (5, 2), (2.0, 4.0), 1 / 8, 1 / 2, 1e-7
+const DX, VOLUME, AREA = derivative(5, 1 / 2), [1 / 2, 1, 1, 1, 1 / 2], 2
 const TARGETS, SPEEDS = ((1 / 4, 1.0), (1 / 2, 5 / 4)), (1 / 2, 1 / 4)
 const WAVE = [1 + cos(i + j) / 4 for i = 1:5, j = 1:2]
 
@@ -20,7 +21,7 @@ function plasma(T = Float64, D = 2)
         foreach((v, c) -> v .= 0.6 .* sin.(c .* k .+ m), ps.v, 1:3)
         ps.v[1] .+= 0.3
         # These two ions reach the walls.
-        ps.x[1][1:2] .= (1 / 64, 4 - 1 / 64)
+        ps.x[1][1:2] .= (1 / 128, 2 - 1 / 128)
         ps.v[1][1:2] .= (-2, 2)
         ps.weight .= (3 .+ cos.(k)) ./ 16
         ps.tag .= k
@@ -57,7 +58,7 @@ advance!(st, species) = foreach(_ -> step!(st, species, STEP), 1:2)
 # The quadratic B-spline. Nodes beyond an x face count for the last node, and y is periodic.
 spline(t) = abs(t) < 1 / 2 ? 3 / 4 - t^2 : abs(t) < 3 / 2 ? (3 / 2 - abs(t))^2 / 2 : 0.0
 function shape(ps, p, I)
-    x, y = ps.x[1][p], ps.x[2][p]
+    x, y = 2 * ps.x[1][p], ps.x[2][p] / 2
     nodes = I[1] == 1 ? (-1:1) : I[1] == 5 ? (5:7) : (I[1]:I[1])
     return sum(i -> spline(x - (i - 1)), nodes) * sum(k -> spline(y - (I[2] - 1) - 2k), -1:1)
 end
@@ -66,7 +67,7 @@ end
 function moments(species)
     n, flow = zeros(CELLS), [zeros(CELLS) for _ = 1:3]
     for ps in species, p in eachindex(ps.weight), I in CartesianIndices(CELLS)
-        density = ps.q * ps.weight[p] * shape(ps, p, I) / WIDTH[I[1]]
+        density = ps.q * ps.weight[p] * shape(ps, p, I) / VOLUME[I[1]]
         n[I] += density
         foreach((a, v) -> a[I] += density * v[p], flow, ps.v)
     end
@@ -90,8 +91,8 @@ function check_fields(st, species)
     return n, u
 end
 
-inner(a, b) = sum(WIDTH .* a .* b)
-outward(a) = sum(a[5, :]) - sum(a[1, :])
+inner(a, b) = sum(VOLUME .* a .* b)
+outward(a) = AREA * (sum(a[5, :]) - sum(a[1, :]))
 
 # The rate of By and Bz and of four integrals: the work of the flow on the field, the work
 # J*E on the plasma, the outward Poynting flux and the work of the penalty. The penalty pulls
@@ -101,7 +102,7 @@ function field_rate((By, Bz, _), ux)
     penalty = map((1, 2)) do c
         pull = zeros(CELLS)
         for (side, i) in ((1, 1), (2, 5))
-            pull[i, :] .= -SPEEDS[side] / WIDTH[i] .* (B[c][i, :] .- TARGETS[side][c])
+            pull[i, :] .= -SPEEDS[side] * AREA / VOLUME[i] .* (B[c][i, :] .- TARGETS[side][c])
         end
         return pull
     end
@@ -127,31 +128,31 @@ function move(old, E, B, rng)
         new = boris(v, e, b, STEP * ps.q / ps.m)
         work, gain = ps.q * STEP * sum(e .* (v .+ new)) / 2, ps.m .* (new .- v)
         kick .+= w .* [ps.m * (sum(abs2, new) - sum(abs2, v)) / 2, work, gain...]
-        x, y = ps.x[1][p] + STEP * new[1], mod(ps.x[2][p] + STEP * new[2], 2)
+        x, y = ps.x[1][p] + STEP * new[1], mod(ps.x[2][p] + STEP * new[2], 4)
         if x < 0
             left[:, s] .+= event(ps, w, new)
             continue
-        elseif x > 4
+        elseif x > 2
             impulse[s] += 2 * ps.m * w * new[1]
-            x, new = 8 - x, (-new[1], new[2], new[3])
+            x, new = 4 - x, (-new[1], new[2], new[3])
         end
         push!(rows[s], [x, y, new..., w, ps.id[p], ps.tag[p]])
     end
     for (s, source) in enumerate((BEAM, VAPOR)), k = 1:(3-s)
         speed = s == 1 ? 1 / 2 : sqrt(-2 * log1p(-rand(rng)))
-        age, y = STEP * rand(rng), 2 * rand(rng)
+        age, y = STEP * rand(rng), 4 * rand(rng)
         tangent = source.tangent_drift .+ source.tangent_spread .* (randn(rng), randn(rng))
         v = (speed, tangent...)
         born[:, s] .+= event(old[s], source.weight, v)
         id = global_particle_id(length(old[s].weight) + k; species = (3, 7)[s])
-        push!(rows[s], [speed * age, mod(y + v[2] * age, 2), v..., source.weight, id, source.tag])
+        push!(rows[s], [speed * age, mod(y + v[2] * age, 4), v..., source.weight, id, source.tag])
     end
     return map(r -> stack(r; dims = 1), rows), (; kick, born, left, impulse)
 end
 
-magnetic(B) = sum(b -> sum(Q.(WIDTH) .* Q.(b) .^ 2), B) / 2
+magnetic(B) = sum(b -> sum(Q.(VOLUME) .* Q.(b) .^ 2), B) / 2
 kinetic(ps) = Q(ps.m) * sum(v -> sum(Q.(ps.weight) .* Q.(v) .^ 2), ps.v) / 2
-electronic(n) = TE * sum(WIDTH .* big.(n) .* log.(big.(n)))
+electronic(n) = TE * sum(VOLUME .* big.(n) .* log.(big.(n)))
 energy(species, f) = sum(kinetic, species) + magnetic(f.B) + electronic(f.n)
 encloses((low, high), x) = low <= x <= high && high - low < 1e-15
 
@@ -212,14 +213,14 @@ encloses((low, high), x) = low <= x <= high && high - low < 1e-15
     residual = after - before - sources + works[3] + flow
     @test near(r.energy_residual, (residual, residual))
     charges(species, f) =
-        (sum(Q.(WIDTH) .* Q.(f.n)), sum(ps -> Q(ps.q) * sum(Q, ps.weight), species))
+        (sum(Q.(VOLUME) .* Q.(f.n)), sum(ps -> Q(ps.q) * sum(Q, ps.weight), species))
     @test (r.grid_charge_before, r.physical_charge_before) == charges(old, f0)
     @test (r.grid_charge_after, r.physical_charge_after) == charges(species, f)
 
     # The second step adds to all totals. Its length and the sum of the times are rounded.
     births = numbers.(st.last_births)
-    step!(st, species, 0.1)
-    s, total, elapsed = st.last_report, st.cumulative, Q(STEP) + Q(0.1)
+    step!(st, species, 0.05)
+    s, total, elapsed = st.last_report, st.cumulative, Q(STEP) + Q(0.05)
     @test s.clock_rounding == Q(st.time[]) - elapsed != 0
     @test total.duration == st.source_elapsed == elapsed
     added(names, total, a, b) = all(names) do name
@@ -229,11 +230,11 @@ encloses((low, high), x) = low <= x <= high && high - low < 1e-15
     @test added((names..., :electron_enthalpy, :energy_residual), total, r, s)
     @test added(fieldnames(typeof(ledger)), total.field, ledger, s.field)
     @test numbers.(st.births) == births .+ numbers.(st.last_births)
-    # The beam sends 5/4 * 1/2 * 2 ions of the weight 1/8 in a unit of time, and the vapor
-    # 1/2 * 2 / sqrt(2pi) of the weight 1/16. The fractions wait for the next step.
-    vapor = 16 * Q(flux_per_density(0.0, 1.0))
-    @test st.alpha + [x.count for x in st.births] == elapsed .* [10, 0, vapor, 0]
-    @test all(x -> 0 <= x < 1, st.alpha) && near(vapor, 16 / sqrt(2pi))
+    # The beam sends 5/4 * 1/2 * 4 ions of the weight 1/8 in a unit of time, and the vapor
+    # 1/2 * 4 / sqrt(2pi) of the weight 1/16. The fractions wait for the next step.
+    vapor = 32 * Q(flux_per_density(0.0, 1.0))
+    @test st.alpha + [x.count for x in st.births] == elapsed .* [20, 0, vapor, 0]
+    @test all(x -> 0 <= x < 1, st.alpha) && near(vapor, 32 / sqrt(2pi))
 
     d, (grid, particles) = open_hall_diagnostics(st), charges(species, f)
     @test (d.time, d.step, d.phase) == (st.time[], 2, :synchronous_integer)
@@ -306,15 +307,15 @@ end
 end
 
 @testset "Without a seed the magnetic field joins both targets linearly" begin
-    # The spacings 4/3 and 2/3 are rounded, so the cells do not fill the domain exactly.
+    # The spacings 2/3 and 4/3 are rounded, so the cells do not fill the domain exactly.
     st, _ = ready(; op = MixedShockOperators((4, 3), LENGTHS), B = nothing)
     line = [(1 - i / 3) .* TARGETS[1] .+ i / 3 .* TARGETS[2] for i = 0:3, _ = 1:3]
     @test near(st.fields.B, (zeros(4, 3), first.(line), last.(line)))
-    d, face = open_hall_diagnostics(st), 3 * Q(2 / 3)
-    @test (d.declared_volume, d.declared_face_area) == (8, 2)
-    @test (d.stored_norm_volume, d.quadrature_face_area) == (3 * Q(4 / 3) * face, face)
-    @test d.volume_discrepancy == 3 * Q(4 / 3) * face - 8 != 0
-    @test d.face_area_discrepancy == face - 2 != 0
+    d, face = open_hall_diagnostics(st), 3 * Q(4 / 3)
+    @test (d.declared_volume, d.declared_face_area) == (8, 4)
+    @test (d.stored_norm_volume, d.quadrature_face_area) == (3 * Q(2 / 3) * face, face)
+    @test d.volume_discrepancy == 3 * Q(2 / 3) * face - 8 != 0
+    @test d.face_area_discrepancy == face - 4 != 0
     @test d.last_report === nothing && iszero(d.last_kick_defect)
     before = saved_state(st, st.owners)
     @test step!(st, 0) === st && isempty(differences(saved_state(st, st.owners), before))
@@ -354,15 +355,15 @@ wall(change, part, path...) = damage(change, :source, :ion_wall, part, path...)
             "fixed original charges/masses" => damage(up, :species, 1, :q),
             "unique nonzero indices" =>
                 s -> damage(_ -> s.species[1].id[2], :species, 1, :id, 1)(s),
-            "positions must lie in" => damage(_ -> 5.0, :species, 1, :x, 1, 1),
-            "positions must lie in" => damage(_ -> 2.0, :species, 1, :x, 2, 1),
+            "positions must lie in" => damage(_ -> 3.0, :species, 1, :x, 1, 1),
+            "positions must lie in" => damage(_ -> 4.0, :species, 1, :x, 2, 1),
             "unsupported layout" => damage(x -> (; x..., extra = 1), :source),
             "storage/types differ" => damage(x -> x[1:3], :source, :alpha),
             "source/controller duration differs" => damage(up, :source, :source_elapsed),
             "invalid count/mass/charge/kinetic" => damage(-, :source, :births, 1, :mass),
             # The ions of the cold beam have no more energy than their momentum needs.
             "invalid count/mass/charge/kinetic" =>
-                damage(x -> 9x / 10, :source, :births, 1, :kinetic),
+                damage(x -> 9x / 10, :source, :last_births, 1, :kinetic),
             "zero-count/zero-mass exchange" => damage(up, :source, :births, 2, :charge),
             "invalid count/mass/charge/kinetic" => damage(x -> 9x, :source, :last_births, 1, :mass),
             "invalid count/mass/charge/kinetic" => damage(x -> 9x, :source, :last_exits, 1, :mass),
@@ -417,6 +418,8 @@ wall(change, part, path...) = damage(change, :source, :ion_wall, part, path...)
         "ledgers must be zero" => () -> load(damage(up, :source, :cumulative, :kick_work)(start)),
         detached => () -> load(damage(_ -> st.rng, :rng)(start)),
         detached => () -> load(damage(_ -> st.fields.n, :fields, :n)(start)),
+        "owner identity/order/storage" =>
+            () -> H._restore_checkpoint_state!(st, reverse(species), start),
     )
 end
 
@@ -471,12 +474,23 @@ end
         change!(st, species)
         return init!(st, species)
     end
+    busy, owners = ready()
+    busy.busy = true
+    calls = (
+        () -> init!(busy, owners),
+        () -> step!(busy, owners, STEP),
+        () -> open_hall_diagnostics(busy),
+        () -> save_checkpoint("no/file", busy, owners),
+        () -> load_checkpoint!(busy, owners, "no/file"),
+        () -> archive_run("no/file", busy, owners; rng_seed = 1),
+        () -> load_archive!(busy, owners, "no/file"),
+    )
     double!(ps) = foreach(a -> append!(a, a), (ps.x..., ps.v..., ps.weight, ps.id, ps.tag))
     last_id(ps) = (ps.id[end] = global_particle_id(2^48 - 1; species = 3))
     check_inputs(
+        map(call -> "one nonreentrant caller" => call, calls)...,
         "model is not initialized" => () -> step!(model()..., STEP),
         "init! is one-time" => () -> init!(ready()...),
-        "one nonreentrant caller" => () -> step_after((st, _) -> st.busy = true),
         "bound ordered ordinary population" => () -> step_after((_, species) -> pop!(species)),
         "owner identity/order/storage" => () -> step_after((_, species) -> reverse!(species)),
         "charge/mass binding" => () -> step_after((_, species) -> species[1].q = 3),

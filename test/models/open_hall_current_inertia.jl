@@ -1,11 +1,11 @@
 # Electron inertia and resistivity on the axis of the open Hall model, with cubic ions.
 include("support/open_hall.jl")
 
-const TE, STEP, RTOL = 1 / 2, 1 / 4, 4.5e-9
+const TE, STEP, RTOL = 1 / 2, 1 / 8, 4.5e-9
 const CASES = (
-    both = (de2 = 1 / 4, η = 1 / 2),
-    inertia = (de2 = 1 / 4, η = 0.0),
-    friction = (de2 = 0.0, η = 1 / 2),
+    both = (de2 = 1 / 16, η = 1 / 4),
+    inertia = (de2 = 1 / 16, η = 0.0),
+    friction = (de2 = 0.0, η = 1 / 4),
 )
 
 # The equation of the electrons holds inside, and both faces keep the ideal field.
@@ -19,14 +19,15 @@ function response(D, de2, η, u)
     return (I - de2 * P * D^2) \ (Diagonal(u) - η * P * D)
 end
 
-const DX, WIDTH = derivative(7), [1 / 2; ones(5); 1 / 2]
-inner(a, b) = sum(WIDTH .* a .* b)
-outward(a) = a[7] - a[1]
+# The cells have the sizes 1/2 and 2 and the volume 1, and both x faces cut theirs in half.
+const DX, VOLUME = derivative(7, 1 / 2), [1 / 2; ones(5); 1 / 2]
+inner(a, b) = sum(VOLUME .* a .* b)
+outward(a) = 2 * (a[7] - a[1])
 
-function model(; de2 = 1 / 4, η = 1 / 2, options...)
+function model(; de2 = 1 / 16, η = 1 / 4, options...)
     ps, k = ParticleSet{2,Float64}(13; q = 2, m = 4), 1:13
-    ps.x[1] .= [mod.(0:11, 6) .+ 1 / 2; 3.1]
-    ps.x[2] .= mod.(0.3 .* k, 1)
+    ps.x[1] .= [mod.(0:11, 6) .+ 1 / 2; 3.1] ./ 2
+    ps.x[2] .= 2 .* mod.(0.3 .* k, 1)
     foreach((v, c) -> v .= sin.(c .* k .+ 1) ./ 2, ps.v, 1:3)
     ps.weight .= (3 .+ cos.(k)) ./ 8
     wave(k) = reshape(cos.(k), 7, 1)
@@ -40,7 +41,7 @@ function model(; de2 = 1 / 4, η = 1 / 2, options...)
         max_particles = 13,
         max_draws = 0,
     )
-    op = MixedShockOperators((7, 1), (6.0, 1.0))
+    op = MixedShockOperators((7, 1), (3.0, 2.0))
     physics = HybridModel(IsothermalElectrons(TE); de2, η)
     sources, options = [(CLOSED, CLOSED)], (; defaults..., options...)
     return OpenHallHybrid(op, physics, [ps], sources; options...), [ps]
@@ -51,14 +52,14 @@ advance!(st, species) = foreach(h -> step!(st, species, h), (STEP, STEP / 2))
 # The cubic B-spline. The node behind an end counts for the end node.
 spline(t) = t < 1 ? (4 - 6 * t^2 + 3 * t^3) / 6 : t < 2 ? (2 - t)^3 / 6 : 0.0
 function shape(x)
-    nodes = [spline(abs(x - i)) for i = -1:7]
+    nodes = [spline(abs(2x - i)) for i = -1:7]
     return [nodes[1] + nodes[2]; nodes[3:7]; nodes[8] + nodes[9]]
 end
 
 function moments(ps)
     n, flow = zeros(7), [zeros(7) for _ = 1:3]
     for p in eachindex(ps.weight)
-        density = ps.q * ps.weight[p] .* shape(ps.x[1][p]) ./ WIDTH
+        density = ps.q * ps.weight[p] .* shape(ps.x[1][p]) ./ VOLUME
         n .+= density
         foreach((a, v) -> a .+= density .* v[p], flow, ps.v)
     end
@@ -89,7 +90,7 @@ function field_rate((; de2, η), u, (By, Bz, _))
     Ey, Ez = R * Bz, -R * By
     B, rate, J = (By, Bz), (DX * Ez, -DX * Ey), (-DX * Bz, DX * By)
     change = (-DX * rate[2], DX * rate[1])
-    ends = [-de2 / 2 * sum(k -> J[k][i] * change[k][i], 1:2) for i in (1, 7)]
+    ends = [-de2 * VOLUME[i] * sum(k -> J[k][i] * change[k][i], 1:2) for i in (1, 7)]
     heat = η * sum(j -> sum(abs2, j[2:6]), J)
     energy = sum(map(inner, B, rate)) + de2 * sum(map(inner, J, change))
     work = inner(J[1], u .* Bz) - inner(J[2], u .* By) + heat
@@ -132,7 +133,7 @@ end
             s = shape(old.x[1][p])
             e, b = Tuple(sum(s .* a) for a in push), (0.0, sum(s .* By), sum(s .* Bz))
             v = boris(getindex.(old.v, p), e, b, h * ps.q / ps.m)
-            place = (old.x[1][p] + h * v[1], mod(old.x[2][p] + h * v[2], 1))
+            place = (old.x[1][p] + h * v[1], mod(old.x[2][p] + h * v[2], 2))
             @test near(getindex.(ps.v, p), v) && near(getindex.(ps.x, p), place)
         end
         check_fields(st, ps, case)
@@ -223,7 +224,7 @@ end
     check, replay = H._open_hall_validate_inertia_witness, H._open_hall_replay_inertia
     load(st) = H._validate_checkpoint_state(state, st)
     check_inputs(
-        "fixed configuration must match" => () -> load(first(ready(; η = 1 / 4))),
+        "fixed configuration must match" => () -> load(first(ready(; η = 1 / 8))),
         "fixed configuration must match" => () -> load(first(ready(; de2 = 1 / 8))),
         "family, schema or phase" => () -> load(plain),
         "requires an accepted inertial step" => () -> check(seed, witness, 0),
@@ -231,17 +232,17 @@ end
         "current inertia requires its latest opening" => () -> check(plain, nothing, 1),
         "inconsistent reservoir heat" => () -> check(st, later, 1),
         "storage roles must be independent" => () -> check(st, shared, 1),
-        # The decay rate 2/5 allows steps up to 5.
+        # The decay rate 4/5 allows steps up to 5/2.
         "violates the axial resistive bound" =>
-            () -> replay(st, witness, st.fields, 6.0, edit(_ -> 0, st.last_report, :level)),
+            () -> replay(st, witness, st.fields, 3.0, edit(_ -> 0, st.last_report, :level)),
     )
 end
 
 @testset "Steps beyond the decay time, other electrons and broken storage are refused" begin
     st, species = ready(; CASES.friction..., max_levels = 0)
-    # The decay rate 1/2 allows steps up to 4. That step fails its error check instead.
-    check_rejected(() -> step!(st, species, nextfloat(4.0)), "ohmic_rate_bound", st, species)
-    check_rejected(() -> step!(st, species, 4.0), "segment = 1, error", st, species)
+    # The decay rate 1 allows steps up to 2. That step fails its error check instead.
+    check_rejected(() -> step!(st, species, nextfloat(2.0)), "ohmic_rate_bound", st, species)
+    check_rejected(() -> step!(st, species, 2.0), "segment = 1, error", st, species)
 
     st, species = ready()
     inertia, f, unit = st.work.inertia, st.fields, ones(7, 1)

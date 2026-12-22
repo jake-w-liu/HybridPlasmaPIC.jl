@@ -1,13 +1,14 @@
 # The open Hall model with an evolving electron pressure: advection, heat sources and receipts.
 include("support/open_hall.jl")
 
-# The cells are unit squares, half as wide at both x faces. With two cells across, every
-# transverse derivative vanishes, and heat flows between both cells through two edges.
-const CELLS, LENGTHS, γ, INFLOW = (5, 2), (4.0, 2.0), 3 / 2, (5 / 4, 3 / 4)
-const DX, WIDTH = derivative(5), [1 / 2, 1, 1, 1, 1 / 2]
+# The cells have the sizes 1/2 and 2 and the volume 1, and both x faces cut theirs in half.
+# With two cells across, every transverse derivative vanishes, and heat flows between both
+# cells through two edges.
+const CELLS, LENGTHS, γ, INFLOW = (5, 2), (2.0, 4.0), 3 / 2, (5 / 4, 3 / 4)
+const DX, VOLUME, AREA = derivative(5, 1 / 2), [1 / 2, 1, 1, 1, 1 / 2], 2
 profile(f) = [f(i, j) for i = 1:5, j = 1:2]
 const WAVE = profile((i, j) -> 1 + cos(i + j) / 4)
-const RATE = profile((i, j) -> (1 + cos(i - j)) / 4)
+const RATE = profile((i, j) -> (1 + cos(i - j)) / 2)
 const REFERENCE = profile((i, j) -> 1 + cos(2i * j) / 4)
 
 # The first model conducts heat along the magnetic field and has a finite bath on the left, a
@@ -18,7 +19,7 @@ const CASES = (
         B = (zeros(CELLS), WAVE ./ 2, WAVE),
         electron_conductivity = (
             parallel = 1 / 4,
-            perpendicular = 1 / 32,
+            perpendicular = 1 / 8,
             reference_temperature = 29 / 16,
             magnetic_scale = 1 / 2,
             electron_mass = 1 / 4,
@@ -28,7 +29,7 @@ const CASES = (
             (coefficient = 1 / 2, temperature = 2.0, heat_capacity = 2.0),
             (
                 coefficient = 1 / 4,
-                temperature = (initial = 2.0, asymptote = 1 / 2, timescale = 1 / 4),
+                temperature = (initial = 2.0, asymptote = 1 / 2, timescale = 1 / 8),
             ),
         ),
         electron_temperature_relaxation = (rate = RATE, temperature = REFERENCE),
@@ -37,10 +38,10 @@ const CASES = (
     ),
     fluxes = (
         B = (zeros(CELLS), zeros(CELLS), zeros(CELLS)),
-        electron_conductivity = (1 / 8, 1 / 4),
+        electron_conductivity = (1 / 16, 2.0),
         electron_thermal_bath = (
             (; outward_flux = -3 / 4),
-            (; outward_flux = (intercept = 1 / 4, slope = -2.0)),
+            (; outward_flux = (intercept = 1 / 4, slope = -4.0)),
         ),
         ion_boundary = (:absorbing, :absorbing),
         ion_sheath_potential = (-1 / 2, 2.0),
@@ -52,8 +53,8 @@ const CASES = (
 const WEIGHTS = [(3 .+ cos.(1:8)) ./ 8; 1 / 16; 1 / 16]
 function model(name; weights = WEIGHTS, speed = 1, options...)
     ps = ParticleSet{2,Float64}(10; q = 2, m = 4)
-    ps.x[1] .= [mod.(0:7, 4) .+ 1 / 2; 1 / 64; 4 - 1 / 64]
-    ps.x[2] .= [div.(0:7, 4); 0; 1]
+    ps.x[1] .= [mod.(0:7, 4) .+ 1 / 2; 1 / 64; 4 - 1 / 64] ./ 2
+    ps.x[2] .= 2 .* [div.(0:7, 4); 0; 1]
     foreach((v, c) -> v .= speed / 2 .* sin.(c .* (1:10) .+ 4), ps.v, 1:3)
     ps.v[1][9:10] .= (-speed, 5speed / 4)
     ps.weight .= weights
@@ -77,14 +78,16 @@ function ready(name; options...)
     return init!(st, species), species
 end
 
-# The heat that conduction brings into each cell. The law of the heat along the magnetic
+# The heat that conduction brings into each cell. A unit of temperature drives the heat
+# 1/16 * 2/(1/2) = 1/4 through an edge along x, and 2 * (V/2)/2 = V/2 through each of the two
+# edges across, where V is the volume of the cell. The law of the heat along the magnetic
 # field has its own test, with the stages of the pressure equation.
 const LAW =
     H._open_hall_heat_law(MixedShockOperators(CELLS, LENGTHS), CASES.baths.electron_conductivity)
 function conducted(name, p, n, B)
     if name == :fluxes
         Θ = p ./ n
-        along, across = diff(Θ; dims = 1) ./ 8, WIDTH ./ 2 .* (Θ[:, [2, 1]] .- Θ)
+        along, across = diff(Θ; dims = 1) ./ 4, VOLUME .* (Θ[:, [2, 1]] .- Θ)
         return across .+ [along; 0 0] .- [0 0; along]
     end
     edges, none = (fill((0.0, 0.0), CELLS), fill((0.0, 0.0), CELLS)), (nothing, nothing)
@@ -93,11 +96,11 @@ function conducted(name, p, n, B)
     return x .- [0 0; x[1:4, :]] .+ y .- y[:, [2, 1]]
 end
 
-# The heat flow into a cell at an x face, and the reciprocal temperature of its source. The
-# finite bath has the capacity 2. The other temperature is (τ*2 + t/2)/(τ + t) with τ = 1/4.
+# The heat flux into a cell at an x face, and the reciprocal temperature of its source. The
+# finite bath has the capacity 2. The other temperature is (τ*2 + t/2)/(τ + t) with τ = 1/8.
 function boundary_heat(name, side, Θ, lost, time)
-    name == :fluxes && return side == 1 ? 3 / 4 : 2time - 1 / 4, 1 / Θ
-    hot = side == 1 ? 2 - lost / 2 : (1 / 2 + time / 2) / (1 / 4 + time)
+    name == :fluxes && return side == 1 ? 3 / 4 : 4time - 1 / 4, 1 / Θ
+    hot = side == 1 ? 2 - lost / 2 : (1 / 4 + time / 2) / (1 / 8 + time)
     return (hot - Θ) / (2side), 1 / hot
 end
 
@@ -107,22 +110,23 @@ function rates(name, n, ux, (By, Bz, p, lost, time, _))
     slope, stream, Θ = DX * p, p .* ux, p ./ n
     gained = conducted(name, p, n, (zero(p), By, Bz))
     spread = sum(gained ./ Θ)
-    source = name == :baths ? RATE .* (REFERENCE .* n .- p) .* WIDTH ./ (γ - 1) : zero(p)
+    source = name == :baths ? RATE .* (REFERENCE .* n .- p) .* VOLUME ./ (γ - 1) : zero(p)
     rate = (γ - 1) .* ux .* slope .- γ .* (DX * stream)
     enthalpy, inward, outward, joint = zeros(2), zeros(2), zeros(2), 0.0
     for (side, i, normal) in ((1, 1, -1), (2, 5, 1)), j = 1:2
-        leaving = normal * ux[i, j]
+        leaving = AREA * normal * ux[i, j]
         trace = leaving * (leaving < 0 ? INFLOW[side] : p[i, j])
-        rate[i, j] += γ * (leaving * p[i, j] - trace) / WIDTH[i]
-        heat, cold = boundary_heat(name, side, Θ[i, j], lost, time)
+        rate[i, j] += γ * (leaving * p[i, j] - trace) / VOLUME[i]
+        flux, cold = boundary_heat(name, side, Θ[i, j], lost, time)
+        heat = AREA * flux
         gained[i, j] += heat
         enthalpy[side] += γ / (γ - 1) * trace
         inward[side] += max(heat, 0)
         outward[side] += max(-heat, 0)
         joint += heat * (1 / Θ[i, j] - cold)
     end
-    rate .+= (γ - 1) .* (gained .+ source) ./ WIDTH
-    work, power = sum(WIDTH .* ux .* slope), sum(WIDTH .* rate) / (γ - 1)
+    rate .+= (γ - 1) .* (gained .+ source) ./ VOLUME
+    work, power = sum(VOLUME .* ux .* slope), sum(VOLUME .* rate) / (γ - 1)
     thermostat = (sum(max.(source, 0)), sum(max.(.-source, 0)))
     receipts = [work, enthalpy..., inward..., outward..., joint, spread, thermostat..., power]
     return [-DX * (ux .* By), -DX * (ux .* Bz), rate, inward[1] - outward[1], 1.0, receipts]
@@ -170,6 +174,7 @@ end
 
 # Interpolate three components linearly between the nodes. The y axis is periodic.
 function at(field, x, y)
+    x, y = 2x, y / 2
     i, j = min(floor(Int, x), 3) + 1, floor(Int, y) + 1
     s, t = x - i + 1, y - j + 1
     line(a, i) = (1 - t) * a[i, j] + t * a[i, 3-j]
@@ -184,29 +189,29 @@ function move(name, ps, E, B, h)
     for p in eachindex(ps.weight)
         x, y, w = ps.x[1][p], ps.x[2][p], ps.weight[p]
         v = boris(getindex.(ps.v, p), at(E, x, y), at(B, x, y), h / 2)
-        x, y = x + h * v[1], mod(y + h * v[2], 2)
+        x, y = x + h * v[1], mod(y + h * v[2], 4)
         if x < 0
             loss += (1 - kept) * w * 2sum(abs2, v)
             w *= kept
         end
-        0 <= x <= 4 || ((x, v) = (x < 0 ? -x : 8 - x, (-v[1], v[2], v[3])))
+        0 <= x <= 2 || ((x, v) = (x < 0 ? -x : 4 - x, (-v[1], v[2], v[3])))
         w > 0 && push!(rows, [x, y, v..., w])
     end
     return stack(rows; dims = 1), loss
 end
 
-internal(p) = sum(Q.(WIDTH) .* Q.(p)) / (Q(γ) - 1)
+internal(p) = sum(Q.(VOLUME) .* Q.(p)) / (Q(γ) - 1)
 kinetic(ps) = Q(ps.m) * sum(v -> sum(Q.(ps.weight) .* Q.(v) .^ 2), ps.v) / 2
-energy(ps, f) = kinetic(ps) + sum(b -> sum(Q.(WIDTH) .* Q.(b) .^ 2), f.B) / 2 + internal(f.pe)
+energy(ps, f) = kinetic(ps) + sum(b -> sum(Q.(VOLUME) .* Q.(b) .^ 2), f.B) / 2 + internal(f.pe)
 
 # For each step the levels that are tried with the segment that fails, and the number of
 # rates. A segment takes 11 rates, or 8 if the level before has failed in its first segment.
 # The heat flow excludes the level 0 from the first step of the first model.
 const STEPS = (
-    baths = ((1 / 4, [1 => 2, 2 => 0], 11 + 11 + 44), (1 / 8, [0 => 1, 1 => 0], 11 + 8 + 11)),
-    fluxes = ((1 / 4, [0 => 1, 1 => 0], 11 + 8 + 11), (1 / 8, [0 => 0], 11)),
+    baths = ((1 / 8, [1 => 2, 2 => 0], 11 + 11 + 44), (1 / 16, [0 => 0], 11)),
+    fluxes = ((1 / 8, [0 => 1, 1 => 0], 11 + 8 + 11), (1 / 16, [0 => 0], 11)),
 )
-advance!(st, species) = foreach(h -> step!(st, species, h), (1 / 4, 1 / 8))
+advance!(st, species) = foreach(h -> step!(st, species, h), (1 / 8, 1 / 16))
 
 @testset "The pressure and all receipts follow their equations: $name" for name in keys(CASES)
     st, species = ready(name)
@@ -347,9 +352,11 @@ end
     seed, first_step, changing = map(name -> first(ready(name)), (:baths, :baths, :fluxes))
     # The heat flow on the right changes its sign during the first step, or it stays outward.
     left, right = CASES.fluxes.electron_thermal_bath
-    rising = (; outward_flux = merge(right.outward_flux, (; slope = 2.0)))
+    rising = (; outward_flux = merge(right.outward_flux, (; slope = 4.0)))
     outward = first(ready(:fluxes; electron_thermal_bath = (left, rising)))
-    foreach(st -> step!(st, 1 / 4), (first_step, changing, outward))
+    foreach(st -> step!(st, 1 / 8), (first_step, changing, outward))
+    seeded = MersenneTwister(4)
+    seeded.seed = seed.fields.n
     check_inputs(
         "heat history must be zero" => load(in_bath(up, :last, :ideal_joint_entropy), seed),
         "initial thermostat heat must be zero" => load(in_thermostat(up, :last, :heating), seed),
@@ -359,6 +366,7 @@ end
             load(in_order(in_pressure(up, :error), in_pressure(up, :tolerance)), seed),
         "RNG must be detached" => load(damage(_ -> changing.rng, :rng), changing),
         "RNG must be detached" => load(damage(_ -> changing.rng_candidate, :rng), changing),
+        "must not reference evolving simulation" => load(damage(_ -> seeded, :rng), seed),
         "heat receipt must equal its cumulative" =>
             load(in_bath(up, :cumulative, :represented_inward, 1), first_step),
         "thermostat work differs from its total" =>
@@ -372,23 +380,30 @@ end
 end
 
 @testset "A level is refused by its heat flow, its error or an impossible stage" begin
-    # In a gas of the density one, the heat of a cell decays through its edges at most at the
-    # rate 4. The left bath adds its coefficient and the thermostat 1/2. The bath itself loses
-    # the double coefficient divided by its capacity. The product with the step must be
-    # smaller than one.
-    dense = (weights = [fill(1 / 2, 8); fill(2.0^-60, 2)], max_levels = 0)
-    for (coefficient, heat_capacity, h, bound) in
-        ((1 / 2, 2.0, 1 / 4, 5), (7 / 2, 2.0, 1 / 8, 8), (1 / 2, 1 / 16, 1 / 8, 16))
+    # The heat flux through an edge is at most 4*κ*(1/dx + 1/dy)*Θ = 5Θ/2, and the edges of a
+    # cell have five times the area of its volume. So its heat decays there at most at the rate
+    # (γ - 1)*25/2 = 25/4 divided by the density. At the density one, the left bath adds twice
+    # its coefficient, and the thermostat up to 1. The bath itself loses four times the
+    # coefficient divided by its capacity. The product with the step must be less than one.
+    # The first gas has the density one only next to the left face, and the other gas everywhere.
+    even, thin = fill(1 / 2, 4), [3 / 4, 1 / 4, 5 / 4, 1]
+    gas(w) = (weights = [w; w; fill(2.0^-60, 2)], max_levels = 0)
+    for (w, coefficient, heat_capacity, h, bound) in (
+        (thin, 1 / 2, 2.0, 1 / 4, 25 // 4 + 1),
+        (even, 35 / 8, 2.0, 1 / 16, 25 // 4 + 35 // 4 + 1),
+        (even, 1 / 2, 1 / 16, 1 / 16, 32),
+    )
         left = (; coefficient, temperature = 2.0, heat_capacity)
         electron_thermal_bath = (left, CASES.baths.electron_thermal_bath[2])
-        detail = obstacle(ready(:baths; dense..., electron_thermal_bath)..., h)
+        detail = obstacle(ready(:baths; gas(w)..., electron_thermal_bath)..., h)
         @test detail == (conduction_interval = h, heat_rowsum = bound)
     end
-    # Without a bath and a thermostat, the product may be one.
-    strong = (; dense..., electron_conductivity = (5.0, 3.0), pressure_rtol = 1.0)
-    detail = obstacle(ready(:fluxes; strong...)..., 1 / 4)
-    @test detail == (conduction_interval = 1 / 4, diffusion_rowsum = 8)
-    @test step!(first(ready(:fluxes; strong...)), 1 / 8).last_report.level == 0
+    # Without a bath and a thermostat, the product may be one. Conduction along both axes
+    # allows the rate 4*κx + κy/4.
+    strong = (; gas(even)..., electron_conductivity = (3.0, 16.0), pressure_rtol = 1.0)
+    detail = obstacle(ready(:fluxes; strong...)..., 1 / 8)
+    @test detail == (conduction_interval = 1 / 8, diffusion_rowsum = 16)
+    @test step!(first(ready(:fluxes; strong...)), 1 / 16).last_report.level == 0
 
     # The pressures or the energies 4 - lost of the finite bath differ too much. The largest
     # density at the face and the capacity 2 convert the energy into a pressure.
@@ -397,21 +412,21 @@ end
         law(y) = rates(name, st.fields.n, st.fields.ui[1], y)
         return st, trial(law, start(st), h, 0, rtol)
     end
-    st, run = level0(:fluxes, 1 / 4, 1e-6)
-    detail = obstacle(ready(:fluxes; max_levels = 0)..., 1 / 4)
+    st, run = level0(:fluxes, 1 / 8, 1e-6)
+    detail = obstacle(ready(:fluxes; max_levels = 0)..., 1 / 8)
     @test keys(detail) == (:segment, :pressure_error, :tolerance)
     @test near(Tuple(detail), (1, run.worst...))
-    st, run = level0(:baths, 1 / 8, 1e-9)
-    detail = obstacle(ready(:baths; max_levels = 0, pressure_rtol = 1e-9)..., 1 / 8)
+    st, run = level0(:baths, 1 / 16, 1e-9)
+    detail = obstacle(ready(:baths; max_levels = 0, pressure_rtol = 1e-9)..., 1 / 16)
     density = maximum(st.fields.n[1, :]) / 2
     gap, limit = abs(run.coarse[4] - run.fine[4]), 1e-9 * max(4, 4 - run.fine[4])
     @test keys(detail) == (:segment, :bath_face, :bath_error, :tolerance)
     @test near(Tuple(detail), (1, 1, density * gap, density * limit))
 
     fast = ready(:fluxes; speed = 40, max_levels = 0)
-    @test obstacle(fast..., 1 / 4).reason == :pressure_positivity
+    @test obstacle(fast..., 1 / 8).reason == :pressure_positivity
     hot = ready(:fluxes; speed = 2e10, max_levels = 0, pe = fill(1e300, CELLS))
-    @test obstacle(hot..., 1 / 4).reason == :pressure_flux_range
+    @test obstacle(hot..., 1 / 8).reason == :pressure_flux_range
     # The level 0 is too long for the thermostat, and half of the level 1 is not normal.
     electron_temperature_relaxation = (rate = fill(1e308, CELLS), temperature = REFERENCE)
     detail = obstacle(ready(:baths; electron_temperature_relaxation)..., 4floatmin())
@@ -426,7 +441,12 @@ end
     function step_after(change!)
         st, species = ready(:baths)
         change!(st)
-        return step!(st, species, 1 / 8)
+        return step!(st, species, 1 / 16)
+    end
+    function save_after(change!)
+        st, species = ready(:baths)
+        change!(st)
+        return H._checkpoint_state(st, species)
     end
     ledger(; inward = (0, 0), joint = 0) =
         H._OpenHallBathLedger(inward, (0, 0), (0, 0), min(joint, 1), joint)
@@ -446,6 +466,7 @@ end
         "donor_entropy requires planar" =>
             () -> open_hall_diagnostics(first(ready(:fluxes)); donor_entropy = true),
         "histories are inconsistent" => () -> step_after(st -> st.fields.pe[1] = 2),
+        "E differs from completed pressure" => () -> save_after(st -> st.fields.E[1][1] = 2),
         "requires an active face" => () -> check(nothing, record(ledger(), ledger()), 0),
         "inactive thermostat carries" =>
             () -> H._open_hall_validate_thermostat_history(nothing, 1, 0),

@@ -130,6 +130,9 @@ end
     check_inputs(
         "step rejected: donor_transport_bound" => () -> advance(hot, nextfloat(1 / 2)),
         "step rejected: donor_pressure_range" => () -> advance(large, 1 / 4; inward...),
+        "donor pressure crosses a finite" => () -> advance(column(NaN, 0, 0), 1),
+        "electron velocity crosses a finite" =>
+            () -> advance(hot, 1; u = (column(NaN, 0, 0), outward[2:3]...)),
         "pressure must be nonnegative" => () -> advance(-hot, 1),
         "three grid-precision velocity arrays" => () -> advance(hot, 1; u = outward[1:2]),
         "adiabatic index above one" => () -> advance(hot, 1; γ = 1),
@@ -169,21 +172,29 @@ near(a, b, scale) = abs(a - b) <= scale / big(2)^120
 free_flow(α, m, p, Θ) = Q(α) * Q(p) * Q(Float64(sqrt(Θ / Q(m)), RoundDown))
 
 @testset "Heat in one row takes the same four legs, and its baths keep short numbers" begin
-    # At γ = 2 the heat q that enters a cell of the size V adds q/V to its pressure. All faces
-    # and spacings have the size 1.
-    op, rng, V = MixedShockOperators((4, 1), (3.0, 1.0)), Xoshiro(5), [1 // 2, 1, 1, 1 // 2]
+    # At γ = 2 the heat q that enters a cell of the volume V adds q/V to its pressure. The
+    # faces have the area 2, and the nodes have the distance 1/2.
+    op, rng, V = MixedShockOperators((4, 1), (1.5, 2.0)), Xoshiro(5), [1 // 2, 1, 1, 1 // 2]
     p, n, κ, m, α = rand(rng, 4, 1), 1 .+ rand(rng, 4, 1), 3 / 4, 1 / 4, 1 / 8
     left = (coefficient = 1 / 2, temperature = 2.0, heat_capacity = 2.0)
     bath = (left, (coefficient = 1 / 4, temperature = 1 / 4, heat_capacity = 1.0))
+    function model(law, n)
+        conduction = H._open_hall_make_conduction(op, law; planar = true)
+        reservoirs = H._open_hall_make_bath(bath, Float64; donor = true)
+        thermal = (; faces = (1.0, 1.0), conduction, bath = reservoirs)
+        st = (; op, model = (; closure = (; γ = 2.0)), thermal)
+        geometry = H._open_hall_planar_geometry(st, triple(_ -> zero(n)), n)
+        return (p, energies, h) -> H._open_hall_planar_pressure_step(st, p, h, geometry, energies)
+    end
     for law in (κ, (scalar = κ, electron_mass = m, alpha = α))
         # The state holds the pressures and both bath energies. Heat flows from the left bath
         # through the four cells to the right one.
         function leg(y)
             Θ, q = y[1:4] ./ Q.(n[:]), zeros(Rational{BigInt}, 5)
-            q[1], q[5] = (y[5] / 2 - Θ[1]) / 2, (Θ[4] - y[6]) / 4
+            q[1], q[5] = y[5] / 2 - Θ[1], (Θ[4] - y[6]) / 2
             for i = 1:3
-                q[i+1], hot = Q(κ) * (Θ[i] - Θ[i+1]), Θ[i] > Θ[i+1] ? i : i + 1
-                free = free_flow(α, m, y[hot], Θ[hot])
+                q[i+1], hot = 4 * Q(κ) * (Θ[i] - Θ[i+1]), Θ[i] > Θ[i+1] ? i : i + 1
+                free = 2 * free_flow(α, m, y[hot], Θ[hot])
                 law == κ || (q[i+1] *= free / (free + abs(q[i+1])))
             end
             heat = q ./ 16
@@ -199,22 +210,22 @@ free_flow(α, m, p, Θ) = Q(α) * Q(p) * Q(Float64(sqrt(Θ / Q(m)), RoundDown))
             (one_way(a) + one_way(b) + one_way(c)) / 3 + one_way(d)
         end
 
-        conduction = H._open_hall_make_conduction(op, law; planar = true)
-        reservoirs = H._open_hall_make_bath(bath, Float64; donor = true)
-        thermal = (; faces = (1.0, 1.0), conduction, bath = reservoirs)
-        st = (; op, model = (; closure = (; γ = 2.0)), thermal)
-        geometry = H._open_hall_planar_geometry(st, triple(_ -> zero(p)), n)
-        advance(p, energies) = H._open_hall_planar_pressure_step(st, p, 1 / 8, geometry, energies)
-        step = advance(p, (y[5], y[6]))
+        advance = model(law, n)
+        step = advance(p, (y[5], y[6]), 1 / 8)
         (; inward, outward) = step.bath
         @test step.pressure[:] == H._from_exact.(Float64, closing[1:4])
         @test all(near.(step.bath_energy, Tuple(closing[5:6]), 4))
         @test all(near.([inward[1]; step.conduction.forward; outward[2]], forward, 1))
         @test all(near.([outward[1]; step.conduction.backward; inward[2]], backward, 1))
         # The exact energy of a bath must not need more and more digits.
-        foreach(_ -> step = advance(step.pressure, step.bath_energy), 1:3)
+        foreach(_ -> step = advance(step.pressure, step.bath_energy, 1 / 8), 1:3)
         @test maximum(E -> ndigits(denominator(E); base = 2), step.bath_energy) < 1000
     end
+    # At κ = 1/4 and the density 1, the first cell loses its heat at the rate (4κ + 1)/V = 4,
+    # and the denser last cell at the rate 3/2. So a leg may last 1/4.
+    limited, energies = model(1 / 4, reshape([1.0, 1.0, 1.0, 2.0], 4, 1)), (Q(4), Q(1 // 4))
+    @test all(>=(0), limited(p, energies, 1 / 2).pressure)
+    @test_throws "donor_transport_bound" limited(p, energies, nextfloat(1 / 2))
 end
 
 # The heat of one leg of length h at γ = 2 in units of the pressure, and the state of the baths.
@@ -231,7 +242,7 @@ function heat_leg(op, p, n, h; B = nothing, law = nothing, faces = nothing, ener
     return (; heat..., transfers, conduction, receipt, closing)
 end
 
-@testset "A cell may give all of its energy to cold neighbors in one leg" begin
+@testset "A cell may give away all of its energy in one leg" begin
     # The middle cell has the energy 2 and the heat capacity 10. With κ*h = 2 each link along x
     # carries the heat 2*2/1 * 1/5 = 4/5, and each link along y 2*1/2 * 1/5 = 1/5. Both numbers
     # are rounded, but their sum may not exceed the energy.
@@ -242,6 +253,18 @@ end
     out, factors = similar(p), H._open_hall_donor_factors(op, Q(1))
     H._open_hall_donor_cells!(out, stage..., 2.0, factors, heat, nothing)
     @test all(==(1), heat.loss) && 0 <= out[2, 2] < 1e-37
+    # Electrons leave the cell with the speed 1/8 on both sides along x and 1/4 along y. In a
+    # unit of time they take 2 * 1/8 / 1 + 2 * 1/4 / 2 = 1/2 of it, and the expansion of the
+    # cell takes the same amount.
+    flow = triple(_ -> zeros(3, 3))
+    flow[1][1, 2], flow[1][3, 2], flow[2][2, 1], flow[2][2, 3] = -1 / 4, 1 / 4, -1 / 2, 1 / 2
+    function advance(h)
+        rates = H._open_hall_donor_factors(op, Q(h))
+        H._open_hall_donor_cells!(out, p, flow, stage[3:4]..., 2.0, rates, nothing, nothing)
+        return out[2, 2]
+    end
+    @test advance(1) == 0
+    @test_throws "donor_transport_bound" advance(1001 // 1000)
 end
 
 @testset "The free flow of the warmer cell limits conduction, and a bath counts its heat" begin
