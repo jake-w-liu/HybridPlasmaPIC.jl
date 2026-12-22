@@ -42,6 +42,7 @@ const CONDUCTING = (
     @test electron_pressure!(zeros(2), [3, -1.0], IsothermalElectrons(2)) == [6, -2]
     @test EvolvingCGLElectrons(1).minimum_B === 1.0
     @test EvolvingCGLElectrons(0.1f0).minimum_B === 0.1f0
+    @test EvolvingCGLElectrons().minimum_B === 1e-12
     @test H.is_anisotropic(EvolvingCGLElectrons())
     pressure(closure) = () -> electron_pressure!([1.0], [1.0], closure)
     check_inputs(

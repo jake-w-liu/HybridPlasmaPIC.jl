@@ -8,7 +8,7 @@ const PAIRS = ((1, 1), (2, 2), (3, 3), (1, 2), (1, 3), (2, 3)) # The order of th
 @testset "Temperatures along and across the field, $T" for T in (Float32, Float64)
     general = [3.0 0.5 -0.25; 0.5 2 1; -0.25 1 5]
     tensors = [general, [2.0 0 1; 0 4 0; 1 0 3], [1.0 2 3; 2 6 4; 3 4 9]]
-    fields, n = [[1.0, 2, -2], [0.0, 0, 0], [0.0, 0, 3]], [2.0, 4, 1 / 4]
+    fields, n = [[1.0, 2, -2], [0.0, 0, 0], [0.0, 0, 0.3]], [2.0, 4, 1 / 4]
     P = map(((i, j),) -> [T(A[i, j]) for A in tensors], PAIRS)
     B = ntuple(c -> [T(b[c]) for b in fields], 3)
     along, across = temperatures_par_perp(P, T.(n), B; nfloor = 1 / 2)
