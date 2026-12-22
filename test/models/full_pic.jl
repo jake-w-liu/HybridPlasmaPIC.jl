@@ -400,4 +400,8 @@ end
         @test !all(isfinite, H._esirkepov_Jx!(es, 1.0, 1.0))
     end
     @test all(isnan, H._zero_nyquist_mode!([NaN, 1.0, 2.0, 3.0]))
+    # No current can move a charge in no time.
+    es = EMPIC1D(g, 1)
+    es.rho_np1[1] = 1
+    @test !all(isfinite, H._esirkepov_Jx!(es, 1.0, 0.0))
 end
