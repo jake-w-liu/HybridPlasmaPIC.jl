@@ -289,6 +289,23 @@ end
     @test (d.electron_free, d.kinetic, d.total) == (0, 0, d.magnetic)
 end
 
+# The exact exchange moves the unit field of 60 cells outward by 3/4 of an eps and delivers 15/16
+# of the energy. The nearest field would cost 5/4 of it, so the field is rounded toward zero.
+@testset "A nearly empty reservoir never delivers more than it has" begin
+    energy = 4 / 5 * 60 * prod(CELLS.dx) * eps()
+    # The curl of this electric field is a wave of amplitude one.
+    unit = (mode = (0, 0, 1), cosine = (LENGTHS[3] / 2pi, 0, 0), sine = (0, 0, 0))
+    antenna = (; unit..., reservoir = (; energy, polarity = 1))
+    model = resting(EvolvingElectrons(5 / 3); field = (0, 0, 0), antenna)
+    wave = cell -> sinpi(cell[3] / 2)
+    fill_cells!(wave, model.fields.B[2])
+    step!(init!(model, model.owners), model.owners, 6 / 5 * eps() / sqrt(2 * energy))
+    work = antenna_work(model)
+    @test work.bounded_rounding && abs(work.last) <= eps() * energy
+    @test work.last_rounding_work ≈ -15 / 16 * energy rtol = 0.01
+    @test largest_error(wave, model.fields.B[2]) <= eps() / 4
+end
+
 # A Runge-Kutta step damps a decaying wave as long as the product of the rate and the substep
 # stays below the real root of x^3 - 4x^2 + 12x - 24.
 @testset "A substep above the limit of diffusion is refused" begin
