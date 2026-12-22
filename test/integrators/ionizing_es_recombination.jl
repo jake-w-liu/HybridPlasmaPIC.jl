@@ -1,0 +1,227 @@
+# Electrons and ions that recombine in their cell, and the free atoms that they leave behind.
+using HybridPlasmaPIC, Random, Test, Main.TestSupport
+include("support/ionizing.jl")
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
+
+"Particles given by rows of place, velocity and weight, with the masses 1 and 4."
+function rows(electrons, ions; q = 2.0^-60)
+    return map([(electrons, -q, 1), (ions, q, 4)]) do (list, charge, m)
+        ps = ParticleSet{1,Float64}(length(list); q = charge, m)
+        for (p, (x, v, w)) in enumerate(list)
+            ps.x[1][p], ps.weight[p] = x, w
+            foreach(c -> ps.v[c][p] = v[c], 1:3)
+        end
+        ps.id .= (charge < 0 ? 0 : length(electrons)) .+ (1:length(list))
+        return ps
+    end
+end
+law(rate; more...) = (; rate, policy = :unequal_weight, rng = Xoshiro(8), more...)
+diagnostics(run) = electrostatic_diagnostics(run...).recombination
+
+# The atom keeps the momentum of the pair. Its lost energy and the binding energy are radiated.
+atom(ve, vi) = (Q.(ve) .+ 4 .* Q.(vi)) ./ 5
+pair_energy(ve, vi) = (sum(abs2, Q.(ve)) + 4 * sum(abs2, Q.(vi))) / 2
+radiated(ve, vi) = Q(1 // 8) + pair_energy(ve, vi) - 5 * sum(abs2, atom(ve, vi)) / 2
+
+const LAWS = (
+    ("a common weight", (rate = 1 / 4, weight = 1.5, rng = Xoshiro(8)), k -> 1.5),
+    ("unequal weights", law(1 / 4), k -> 0.5 + k / 64),
+)
+
+@testset "Pairs with $name recombine by rate and weight" for (name, recombination, light) in LAWS
+    # One pair in each cell, and two ions in the cell of the last pair.
+    n, g, dt = 30, FourierGrid((32,), (2.0,)), 1 / 32
+    rng = Xoshiro(1)
+    list(weight) = [((k - 0.5) / 16, Tuple(randn(rng, 3) ./ 8), weight(k)) for k = 1:n]
+    electrons = list(k -> isodd(k) ? 1.5 : light(k))
+    ions = list(k -> isodd(k) ? light(k) : 1.5)
+    push!(ions, ((n - 0.6) / 16, (0.0, 0.1, 0.0), 1.5))
+    surplus = sum(last, ions) - sum(last, electrons)
+    push!(electrons, ((n + 0.5) / 16, (0.0, 0.0, 0.0), surplus))
+    species = rows(electrons, ions; q = 1 / 8)
+    before = moved(g, species, dt)
+    options = (; cross_section = 0, E_iz = 1 / 8, neutral_inventory = 0, recombination)
+    run = started(g, species; options...)
+    step!(run..., dt)
+    d = diagnostics(run)
+
+    e, i = before
+    draws = Xoshiro(8)
+    partners(p) = p < n ? [p] : [n, n + 1]
+    heavier(p) = sum(j -> max(e.weight[p], i.weight[j]), partners(p))
+    happens(p) = rand(draws) < -expm1(-dt / 4 * 16 * heavier(p))
+    left(s, id) = (k = findfirst(==(id), species[s].id); isnothing(k) ? 0.0 : species[s].weight[k])
+    events = NTuple{2,Int}[]
+    for p in filter(happens, 1:n)
+        push!(events, (p, only(filter(j -> left(2, n + 1 + j) < i.weight[j], partners(p)))))
+    end
+    @test 5 <= length(events) <= 25
+    used = [Q(min(e.weight[p], i.weight[j])) for (p, j) in events]
+    for (s, ps) in enumerate(before)
+        taken = zeros(Q, length(ps.id))
+        foreach((event, w) -> taken[event[s]] += w, events, used)
+        @test [left(s, id) for id in ps.id] == ps.weight .- taken
+        @test count(>(0), ps.weight .- taken) == nparticles(species[s])
+    end
+    velocities = [(velocity(e, p), velocity(i, j)) for (p, j) in events]
+    booked(f) = sum(w .* f(pair...) for (w, pair) in zip(used, velocities))
+    @test (d.last.events, d.last.neutral) == (length(events), sum(used))
+    @test d.last.removed_kinetic == booked(pair_energy)
+    @test collect(d.last.neutral_momentum) == booked((ve, vi) -> 5 .* atom(ve, vi))
+    @test d.last.neutral_energy == booked((ve, vi) -> 5 * sum(abs2, atom(ve, vi)) / 2)
+    @test d.last.binding_release == sum(used) / 8
+    @test d.last.radiation == booked(radiated)
+    @test d.total == d.last
+    stock = (d.products.weight, d.products.mass, d.products.momentum, d.products.energy)
+    @test stock == (sum(used), 5 * sum(used), d.last.neutral_momentum, d.last.neutral_energy)
+    # The field loses or gains what the missing charges take away.
+    field(ps) = init_espic!(ElectrostaticPIC(g, deepcopy(ps)), deepcopy(ps)).E[1]
+    stored(E) = sum(abs2, E) / 32
+    old, new = stored(field(before)), stored(field(species))
+    @test d.last.field_work ≈ new - old atol = 1e-12 * max(old, new)
+end
+
+const ALWAYS = law(CERTAIN; neutral_transport = :ballistic)
+
+@testset "Unequal pairs leave their rests and free atoms" begin
+    # One electron meets two ions in its cell and reacts with one of them in each step.
+    electron_v, ion_v = (1 / 2, 1.0, 0.0), ((1 / 2, 0.0, 0.0), (1 / 2, 0.0, 1 / 2))
+    weights = (1 / 4, 1 / 2)
+    ions = [(1 / 32, ion_v[1], weights[1]), (1 / 16, ion_v[2], weights[2])]
+    species = rows([(1 / 64, electron_v, 3 / 4)], ions)
+    options = (; cross_section = 0, E_iz = 1 / 8, neutral_inventory = 0, recombination = ALWAYS)
+    run = started(UNIT, species; options...)
+    step!(run..., 1 / 16)
+    electron, ion = species
+    product = only(diagnostics(run).products.transport.particles)
+    used = Int(product.ids[2]) - 1
+    @test (product.ids[1], product.weight) == (1, weights[used])
+    @test (electron.id, electron.weight) == ([1], [3 / 4 - weights[used]])
+    @test (ion.id, ion.weight) == ([4 - used], [weights[3-used]])
+    # All particles moved by 1/32. The atom starts at their centre of mass.
+    centre = (Q(3 // 64) + 4 * (Q(1 // 32) + Q(used // 32))) / 5
+    @test product.position == (centre,)
+    @test collect(product.velocity) == collect(atom(electron_v, ion_v[used]))
+
+    step!(run..., 1 / 16)
+    d = diagnostics(run)
+    @test isempty(electron.id) && isempty(ion.id) && d.total.neutral == 3 // 4
+    older, newer = d.products.transport.particles
+    @test older.position == (centre + 1 // 32,)
+    @test (older.birth_step, newer.birth_step) == (1, 2)
+    @test d.total.radiation == sum(k -> Q(weights[k]) * radiated(electron_v, ion_v[k]), 1:2)
+end
+
+# A pair recombines at x = 1/8 in the first step. Its atom crosses the cells 1, 2 and 3 in the
+# second step and ends in cell 3. A lone electron waits in cell `cell`, and its ion in a cell that
+# the first pair never enters.
+function reusing(policy, cell; donor = 2.0, budget = 16, cross_section = CERTAIN)
+    moving, still, place = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), c -> (2c - 1) / 8
+    electrons = [(5 / 8, moving, donor), (place(cell), still, 1.0)]
+    ions = [(5 / 8, moving, donor), (place(cell == 4 ? 2 : 4), (0.0, 0.0, 0.0), 1.0)]
+    return started(
+        UNIT,
+        rows(electrons, ions);
+        neutral_inventory = 0,
+        E_iz = 1 / 8,
+        cross_section,
+        recombination = deepcopy(ALWAYS),
+        reuse_products = policy,
+        residence_budget = policy === :ballistic_residence ? budget : nothing,
+    )
+end
+
+@testset "Electrons ionize the free atoms near them, $policy" for (policy, exposures) in (
+    # The density of the atoms at the electron times the time that they stay.
+    (true, Dict(1 => 1, 2 => 1, 3 => 1, 4 => 1)),
+    (:cell_local, Dict(3 => 4)),
+    (:ballistic_residence, Dict(1 => 1, 2 => 2, 3 => 1)),
+)
+    for cell = 2:4, side in (-1, 1)
+        exposure = get(exposures, cell, 0)
+        # The first random number decides at this area, because the relative speed is sqrt(2).
+        limit = -log1p(-rand(Xoshiro(3))) / (sqrt(2) * max(exposure, 1))
+        cross_section = iszero(exposure) ? CERTAIN : limit * (1 + side * 1e-9)
+        run = reusing(policy, cell; cross_section)
+        step!(run..., 1 / 2)
+        d = electrostatic_diagnostics(run...)
+        @test (d.recombination.last.events, d.neutral_remaining) == (1, 2)
+        @test d.total_ionization.events == 0
+        step!(run..., 1 / 2)
+        d = electrostatic_diagnostics(run...)
+        hit = exposure > 0 && side > 0
+        @testset let cell = cell, side = side
+            @test (d.last_ionization.events, d.neutral_remaining) == (hit, 2 - hit)
+        end
+        hit || continue
+        electrons, ions = run[2]
+        @test velocity(electrons, 2) == velocity(ions, 2) == [1, 0, 0]
+        @test electrons.x[1][2] == ions.x[1][2] == (2cell - 1) / 8
+        # The electron lost the binding energy in the frame of the atom, where it had one.
+        @test sum(abs2, velocity(electrons, 1) .- [1, 0, 0]) / 2 ≈ 7 / 8 atol = 8eps()
+        reuse = d.neutral_product_reuse
+        @test reuse.ionized_weight == 1 && reuse.bath_work == reuse.last_bath_work
+        @test abs(reuse.last_bath_work + velocity(electrons, 1)[1]) <= eps()
+        @test reuse.last_primary_lab_loss == Q(1 // 2) - sum(abs2, velocity(electrons, 1)) / 2
+        @test get(reuse, :policy, true) == policy
+    end
+end
+
+@testset "Atoms that are used up or cross too many cells stop the step" begin
+    for policy in (true, :cell_local, :ballistic_residence)
+        run = reusing(policy, 3; donor = 1 / 2)
+        step!(run..., 1 / 2)
+        check_rejected(() -> step!(run..., 1 / 2), "exceeds the remaining neutral", run...)
+    end
+    run = reusing(:ballistic_residence, 3; budget = 2)
+    step!(run..., 1 / 2)
+    check_rejected(() -> step!(run..., 1 / 2), "segment budget exhausted", run...)
+end
+
+@testset "A run with recombination continues from a file" begin
+    function source(recombination; weight = 1 .+ (1:16) ./ 16)
+        settings = (; neutral_inventory = 64, cross_section = 1 / 8, E_iz = 1 / 8, recombination)
+        return () -> started(UNIT, together(UNIT, spread(16); weight); deepcopy(settings)...)
+    end
+    check_sources(
+        9 => source((rate = 1 / 2, weight = 1, rng = Xoshiro(8)); weight = 1),
+        10 => source(law(1 / 2)),
+        11 => source(law(1 / 2; neutral_transport = :ballistic));
+        dt = 1 / 8,
+    )
+    check_sources(
+        12 => () -> reusing(true, 3),
+        13 => () -> reusing(:cell_local, 3),
+        14 => () -> reusing(:ballistic_residence, 3);
+        dt = 1 / 2,
+    )
+end
+
+@testset "Invalid recombination is refused" begin
+    species = together(UNIT, spread(2))
+    base = (; neutral_inventory = 0, cross_section = 1, E_iz = 1)
+    start(recombination; options...) = ionizing(UNIT, species; base..., recombination, options...)
+    reuse(policy, recombination = ALWAYS; options...) =
+        start(recombination; reuse_products = policy, options...)
+    check_inputs(
+        "requires a rate and an independent Xoshiro" => () -> start((; rate = 1)),
+        "requires (rate, weight, rng)" => () -> start((rate = 1, rng = Xoshiro(8))),
+        "requires (rate, weight, rng)" => () -> start(law(1; neutral_transport = :fluid)),
+        "recombination rate must be finite" => () -> start(law(0)),
+        "marker weight must be finite" => () -> start((rate = 1, weight = 0, rng = Xoshiro(8))),
+        "distinct RNG starting state" => () -> start((; law(1)..., rng = Xoshiro(3))),
+        "unsupported neutral product reuse" => () -> reuse(:all),
+        "requires ballistic unequal-weight" => () -> reuse(true, law(1)),
+        "product-only ionization stock" => () -> reuse(true; neutral_inventory = 1),
+        "positive bounded residence_budget" => () -> reuse(:ballistic_residence),
+        "requires ballistic residence" => () -> reuse(true; residence_budget = 4),
+        "marker weight" => () -> start((rate = 1, weight = 2, rng = Xoshiro(8))),
+    )
+    # The rest of the heavier particle must be a number of the working precision.
+    still, light = (0, 0, 0), 2.0^-60
+    electrons, ions = [(1 / 8, still, 1.0), (1 / 2, still, light)], [(1 / 8, still, light)]
+    pair = rows(electrons, [ions; (1 / 2, still, 1.0)])
+    run = started(UNIT, pair; base..., recombination = law(CERTAIN))
+    check_rejected(() -> step!(run..., 1), "residual weight must be exactly", run...)
+end

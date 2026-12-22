@@ -35,12 +35,12 @@ debit(electrons, (p, u)) = gas(electrons.weight[p], u, 0)
 
 @testset "Electrons ionize atoms of a gas, $name" for (name, thermal, options, supply, x) in (
     ("cold", 0, (;), 0, 0),
-    ("warm", 30, (; neutral_velocity = (0.25, -0.5, 0)), 0, 0),
+    ("warm", 30, (; neutral_velocity = (0.25, -0.5, 0.0)), 0, 0),
     (
         "warm with feed and exhaust",
         30,
         (;
-            neutral_velocity = (0.25, -0.5, 0),
+            neutral_velocity = (0.25, -0.5, 0.0),
             neutral_feed = (rate = 256, velocity = (0, 1, 0), thermal_energy_per_neutral = 2),
             neutral_exhaust = 16,
         ),
@@ -54,7 +54,7 @@ debit(electrons, (p, u)) = gas(electrons.weight[p], u, 0)
     settings = (; neutral_inventory = 20, neutral_thermal_energy = thermal, options...)
     run = started(LINE, species; cross_section = section, E_iz, settings...)
     fed = iszero(supply) ? zeros(Q, 5) : gas(supply, (0, 1, 0), 2supply)
-    opening = gas(20, get(options, :neutral_velocity, (0, 0, 0)), thermal) .+ fed
+    opening = gas(20, get(options, :neutral_velocity, (0.0, 0.0, 0.0)), thermal) .+ fed
     area(e) = e < 2 ? 1 - e / 4 : 0.5
     density = (20 + supply) / 0.5
     events = drawn(Xoshiro(3), before[1], dt, area, E_iz, p -> (density, opening))
@@ -285,7 +285,7 @@ end
 end
 
 @testset "A run with a gas continues from a file" begin
-    law, wind = table((0, 1), (1 / 8, 1 / 8)), (-0.25, 0.125, 0)
+    law, wind = table((0, 1), (1 / 8, 1 / 8)), (-0.25, 0.125, 0.0)
     settings = (; neutral_inventory = 64, neutral_velocity = wind, neutral_thermal_energy = 30)
     function source(cross_section; g = UNIT, options...)
         places = length(g.n) == 1 ? spread(16) : [mod.(k .* (0.3, 0.17), g.L) for k = 1:16]
