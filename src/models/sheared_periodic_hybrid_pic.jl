@@ -596,7 +596,6 @@ function step!(st::ShearedPeriodicHybridPIC{T}, species::AbstractVector, dt::Rea
         )
         iszero(h) && return st
         time, count = _validated_step_clock(st.time, st.step, h)
-        time > st.time || throw(ArgumentError("sheared clock must advance at stored precision"))
         w = st.work
         _sh_copy!(w.old, species, st.beta)
         _sh_rhs!(w.rates[1], st, w.old)

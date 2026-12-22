@@ -82,13 +82,11 @@ end
 function _sheared_divergence_receipt(st, beta::NTuple{3,Array{T,3}}) where {T}
     g, hats = st.g, st.work.hats
     magnitude = maximum(a -> maximum(abs, a), beta)
-    isfinite(magnitude) || throw(ArgumentError("sheared magnetic flux must be finite"))
     safe = SpectralOperators._fft_safe_magnitude(T, length(beta[1]), one(T))
     scale = SpectralOperators._fft_input_scale(magnitude, safe)
     for c = 1:3
         SpectralOperators._copy_fft_input!(hats[c], beta[c], scale)
         g.plan * hats[c]
-        all(isfinite, hats[c]) || throw(ArgumentError("sheared divergence FFT is not finite"))
     end
     Q = _exact_rational
     residual, reference = _sheared_divergence_maxima(hats, g.kvec)

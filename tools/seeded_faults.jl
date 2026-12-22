@@ -111,6 +111,8 @@ function each_fault(emit, ex, place, line)
         # open loop, which could then run forever.
         i == 1 && ex.head in (:call, :kw, :function, :while, :macrocall, :->, :.) && continue
         i == 1 && ex.head === :(=) && is_signature(argument) && continue
+        # A `try` without `catch` holds `false` in place of the missing parts.
+        ex.head === :try && argument isa Bool && continue
         at = [place; i]
         for change in changes(argument)
             emit(line, at, argument, change)
