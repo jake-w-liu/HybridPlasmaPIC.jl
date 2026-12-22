@@ -3,6 +3,7 @@ using HybridPlasmaPIC, Test, Main.TestSupport
 const H = HybridPlasmaPIC
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
+include("support/saved_states.jl")
 
 # The field is linear between these times and zero outside.
 const TIMES, FIELDS = [1 / 4, 3 / 4, 3 / 2], [[1.0, -0.5], [2.0, 1.0], [-1.0, 0.5]]
@@ -84,24 +85,6 @@ near(a, b) = all(<(1e-11), abs.(a .- b))
     H._restore_checkpoint_state!(twin, others, H._checkpoint_state(st, species))
     result = composite_electrostatic_diagnostics(twin, others)
     @test result.harmonic == before && result.accounting_defect == 0
-end
-
-# Put another value at one place of a saved state. Names and vector indices lead to it.
-function put(new, path...)
-    isempty(path) && return old -> new isa Function ? new(old) : new
-    key, inner = path[1], put(new, path[2:end]...)
-    return function (x)
-        if x isa Vector
-            y = copy(x)
-            y[key] = inner(x[key])
-            return y
-        end
-        names, fields = fieldnames(typeof(x)), []
-        for name in names
-            push!(fields, name == key ? inner(getfield(x, name)) : getfield(x, name))
-        end
-        return x isa NamedTuple ? NamedTuple{names}(Tuple(fields)) : typeof(x)(fields...)
-    end
 end
 
 @testset "A restart is exact, and a damaged file is refused" begin

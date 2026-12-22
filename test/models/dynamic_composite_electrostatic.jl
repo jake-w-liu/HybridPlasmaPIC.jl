@@ -3,6 +3,7 @@ using HybridPlasmaPIC, Test, Main.TestSupport
 const H = HybridPlasmaPIC
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
+include("support/saved_states.jl")
 
 const COARSE = StaticAMRHierarchy1D(4, 8.0, ())
 const FINE = StaticAMRHierarchy1D(4, 8.0, ((1, 2, 2),))
@@ -86,24 +87,6 @@ end
     @test st.mesh.refinements == () && st.mesh_work == 0
 end
 
-# Put another value at one place of a saved state. Names and vector indices lead to it.
-function put(new, path...)
-    isempty(path) && return old -> new isa Function ? new(old) : new
-    key, inner = path[1], put(new, path[2:end]...)
-    return function (x)
-        if x isa Vector
-            y = copy(x)
-            y[key] = inner(x[key])
-            return y
-        end
-        names, fields = fieldnames(typeof(x)), []
-        for name in names
-            push!(fields, name == key ? inner(getfield(x, name)) : getfield(x, name))
-        end
-        return x isa NamedTuple ? NamedTuple{names}(Tuple(fields)) : typeof(x)(fields...)
-    end
-end
-
 @testset "A restart is exact on either mesh, and a damaged file is refused" begin
     function advance!(st, species)
         foreach(_ -> step!(st, species, 1 / 4), 1:2)
@@ -127,7 +110,7 @@ end
             "duration must be positive and <= time" => put(1.0, :last_dt),
             "retain a completed fixed duration" => put(0.0, :epoch_start_time),
             "retain its exact global origin" => put(1 / 4, :epoch_start_time),
-            "cumulative energy accounting" => put(w -> w + 1, :mesh_work),
+            "cumulative energy accounting" => put(raise, :mesh_work),
             "mesh work or an epoch reset" => put(0, :regrid_count),
             "does not match the current epoch" => regridded(2, :regrid),
             "invalid topology provenance" => regridded(5, :before_leaves),
@@ -137,7 +120,7 @@ end
             "selection metadata is invalid" => regridded(:base_electric_curvature, :selection),
             "unknown dynamic composite regrid" => regridded(:other, :selection),
             "match its current physical state" =>
-                regridded(x -> x + 1, :kinetic_before) ∘ regridded(x -> x + 1, :kinetic_after),
+                regridded(raise, :kinetic_before) ∘ regridded(raise, :kinetic_after),
             "does not match current fields" => regridded(1, :max_gauss_residual),
             "physical history is missing" => put(nothing, :history),
             "invalid global/epoch provenance" => put(3, :history, :global_step),
@@ -158,7 +141,7 @@ end
         "outside a regridded empty epoch" => put(history, :history),
         "global clock/history must be zero" => _ -> put(1.0, :time)(start),
         "cannot have physical-step energy" =>
-            _ -> (put(w -> w + 1, :physical_defect) ∘ put(w -> w - 1, :mesh_work))(start),
+            _ -> (put(raise, :physical_defect) ∘ put(lower, :mesh_work))(start),
         "detached from live/private/geometry" => put(st.E, :current, :E),
     )
         state = damage(H._checkpoint_state(st, species))

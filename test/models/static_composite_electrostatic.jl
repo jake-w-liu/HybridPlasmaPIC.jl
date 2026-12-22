@@ -4,6 +4,7 @@ const H = HybridPlasmaPIC
 const Q = H._exact_rational
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
+include("support/saved_states.jl")
 
 # The cells have the widths 2, 1, 1, 2 and 2. The clouds are narrower than every cell.
 const MESH = StaticAMRHierarchy1D(4, 8.0, ((1, 2, 2),))
@@ -73,24 +74,6 @@ end
     @test patch_electric_field(st, 1) == [after[1], middle, after[4], after[5]]
     @test patch_electric_field(st, 2) == after[2:3]
     @test_throws BoundsError patch_electric_field(st, 3)
-end
-
-# Put another value at one place of a saved state. Names and vector indices lead to it.
-function put(new, path...)
-    isempty(path) && return old -> new isa Function ? new(old) : new
-    key, inner = path[1], put(new, path[2:end]...)
-    return function (x)
-        if x isa Vector
-            y = copy(x)
-            y[key] = inner(x[key])
-            return y
-        end
-        names, fields = fieldnames(typeof(x)), []
-        for name in names
-            push!(fields, name == key ? inner(getfield(x, name)) : getfield(x, name))
-        end
-        return x isa NamedTuple ? NamedTuple{names}(Tuple(fields)) : typeof(x)(fields...)
-    end
 end
 
 @testset "A restart is exact, and a damaged file is refused" begin
