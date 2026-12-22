@@ -97,6 +97,14 @@ end
         kept = E_iz == 0 ? 1.0 : sqrt(1 - 4 * prevfloat(1 / 4))
         @test species[1].v[1][1:2] ≈ [0.25 + kept, 0.25 + kept] rtol = 4eps()
     end
+    # A target of mass 5 that recoils leaves 15/4 of the energy of an electron at speed 3.
+    impact_recoil = (neutral_mass = 5, electron_fraction = 1 / 4)
+    options = (; cross_section = CERTAIN, impact_recoil, neutral_inventory = 8)
+    for (E_iz, events) in ((15 / 4, 0), (prevfloat(15 / 4), 2))
+        run = started(UNIT, together(UNIT, spread(2); speed = 3); options..., E_iz)
+        step!(run..., 1 / 16)
+        @test electrostatic_diagnostics(run...).last_ionization.events == events
+    end
 end
 
 @testset "Without collisions the particles follow the electrostatic model" begin
