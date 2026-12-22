@@ -1,0 +1,381 @@
+# Rays that are traced again in every step through the profiles of the plasma that they heat.
+using HybridPlasmaPIC, Test, Main.TestSupport
+const H = HybridPlasmaPIC
+const Q = Rational{BigInt}
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
+include("../models/support/saved_states.jl")
+
+# One electron species with the density of its ions in the field of C-Mod. The wave is resonant
+# with deuterium on the magnetic axis. Every ion has a mass, a charge and a part of the density.
+function setup(ions...; T = Float64, shaping...)
+    masses, charges, parts = first.(ions), map(ion -> ion[2], ions), last.(ions)
+    count = length(ions) + 1
+    prob = H.Raycon.RayconProblem(;
+        eq = H.Raycon.cmod_parameters().eq,
+        amass = [1 / 1836; masses...],
+        acharge = [-1.0; charges...],
+        n0 = [1e20; 1e20 .* parts...],
+        na = fill(0.9, count),
+        nb = fill(1.0, count),
+        t0 = fill(3.0, count),
+        ta = fill(0.9, count),
+        tb = fill(1.0, count),
+        freq = 60e6,
+        kphi = -10.0,
+    )
+    # The unit of the density is the prescribed one on the sampled surface.
+    base = H.Raycon.plasma_profiles(prob, 0.4)
+    units = PlasmaUnits(base.n[1], 1.0, 2prob.cnst.mp, prob.cnst.e, 4e-7 * pi, prob.cnst.c)
+    di = inertial_length(units)
+    shape = (R0 = 0.67 / di, r_inner = 0.04 / di, r_outer = 0.14 / di, elongation = 1.6)
+    mesh = ToroidalAnnulusGrid((3, 4, 3); shape..., shaping..., T)
+    direction = (s = 0.4, theta = 0.001, kr = -31.5 * di, kz = 0.0)
+    launch = (; direction..., sigma_span = 8e-3, max_conversions = 0)
+    # The model measures the temperature in this unit.
+    return (; prob, units, mesh, launch, base)
+end
+const DEUTERIUM = (2.0, 1.0, 1.0)
+const HALVES = fill((2.0, 1.0, 0.5), 2)
+const SURFACE = (flux_surfaces = (0.4,), blend_span = (0.1, 0.7), poloidal_samples = 64)
+const PAIRS = (2 => 1, 3 => 2)
+const POWER = 1 / 4
+
+# A source for the electrons, for one ion species, for one of several species or for all of them.
+function electrons((; prob, units, mesh, launch); feedback = SURFACE, scale = 1, options...)
+    feedback === nothing || (feedback = (; feedback..., deposition_scale = scale))
+    selected = (; electron_species = 1, electron_power = POWER, feedback)
+    return raycon_annulus_heating(mesh, units, prob; selected..., launch..., options...)
+end
+function ions((; prob, units, mesh, launch); feedback = SURFACE, scale = 1, options...)
+    receiver = (ion_species = 2, population = 1, ion_power = POWER, deposition_scale = scale)
+    selected = (; receiver..., feedback, launch...)
+    return raycon_annulus_ion_heating(mesh, units, prob; selected..., options...)
+end
+one_of(case; pairs = PAIRS, options...) =
+    ions(case; feedback = (; SURFACE..., ion_populations = pairs), options...)
+function joint((; prob, units, mesh, launch); pairs = PAIRS, scale = 1, options...)
+    feedback = (; SURFACE..., ion_populations = pairs)
+    selected = (; ion_power = POWER, deposition_scale = scale, feedback)
+    return raycon_annulus_ion_heating(mesh, units, prob, pairs; selected..., launch..., options...)
+end
+
+@testset "A sample is the average over the volume of a flux surface" begin
+    # Linear weights reproduce the radius, so they must give its average over the Solovev
+    # surface. The values come from a separate quadrature of the enclosed volume with mpmath,
+    # and their sums over 64 points agree to 1e-14.
+    shifted = (radial_shift = 1 / 16, vertical_shift = 1 / 8)
+    for (shaping, average) in (
+        ((;), 0.0890929191921823724),
+        (shifted, 0.0903292951016078349),
+        ((; shifted..., triangularity = 1 / 8), 0.0911041011266728807),
+    )
+        case = setup(DEUTERIUM; shaping...)
+        for source in (electrons(case), ions(case))
+            radius = sum(w * (5I[1] - 1) for (I, w) in only(source.projection)) / 100
+            @test Float64(radius) ≈ average rtol = 1e-12
+        end
+    end
+end
+
+const PLAIN = setup(DEUTERIUM)
+# The temperature in keV of a pressure of one unit with the density one.
+const KELVIN = ions(PLAIN).ray.temperature
+const HEAT = PLAIN.base.T
+
+@testset "Unchanged profiles repeat the prescribed source" begin
+    # Both traces agree within the tolerance 1e-6 of the integration.
+    electron_trace(T) =
+        H._tah_rf_trace_feedback(PLAIN.mesh, electrons(PLAIN), [(PLAIN.base.n[1], T)])
+    density, shares = electron_trace(HEAT[1])
+    fixed, absorbed = electrons(PLAIN; feedback = nothing), shares[1] + shares[2]
+    @test sum(shares) == POWER && minimum(shares) > 0
+    @test shares[1] / absorbed ≈ fixed.annulus_power / fixed.electron_power rtol = 1e-6
+    part(power, total) = Float64.(power ./ total)
+    @test part(density, absorbed) ≈ part(fixed.density, fixed.electron_power) rtol = 1e-6
+
+    ion_trace(T) = H._tah_ion_rf_trace_feedback(
+        PLAIN.mesh,
+        ions(PLAIN),
+        [(Q(1), Q(T) / KELVIN, Q(HEAT[1]) / KELVIN)],
+    )
+    nodes, partition = ion_trace(HEAT[2])
+    fixed = raycon_annulus_ion_heating(
+        PLAIN.mesh,
+        PLAIN.units,
+        PLAIN.prob;
+        ion_species = 2,
+        population = 1,
+        ion_power = POWER,
+        deposition_scale = 1,
+        PLAIN.launch...,
+    )
+    @test sum(partition) == POWER && minimum(partition) > 0
+    @test partition[1] ≈ fixed.annulus_power rtol = 1e-6
+    @test Float64.(nodes) ≈ Float64.(fixed.node_power) rtol = 1e-6
+
+    # Parts of the launch that a separate Python program with the tolerance 1e-9 finds, for the
+    # prescribed temperature and for twice this temperature on the sampled surface.
+    taken(power) = Float64(sum(power[1:2]) / POWER)
+    @test taken(shares) ≈ 0.6661846 atol = 1e-5
+    @test taken(last(electron_trace(2HEAT[1]))) ≈ 0.9228238 atol = 1e-5
+    @test taken(partition) ≈ 0.3338154 atol = 1e-5
+    @test taken(last(ion_trace(2HEAT[2]))) ≈ 0.3486897 atol = 1e-5
+
+    # Two equal species with half the density are the same plasma. The absorbed power of each
+    # species enters the control of the step, so only the totals can be compared.
+    case = setup(HALVES...)
+    row = [Q(1 // 2), Q(HEAT[2]) / KELVIN / 2]
+    moments = reshape([Q(HEAT[1]) / KELVIN; row; row], 5, 1)
+    half_nodes, half, other = H._tah_ion_rf_trace_feedback(case.mesh, one_of(case), moments)
+    @test sum(half) == POWER && half[3] > other
+    @test 2taken(half) ≈ taken(partition) rtol = 1e-5
+    @test (other - half[1] - half[2]) / POWER ≈ taken(shares) rtol = 1e-5
+    maps, ledger = H._tah_joint_ion_rf_trace(case.mesh, joint(case), moments)
+    @test maps[1] == half_nodes && ledger.receivers[1] == half[1:2]
+    @test Float64.(maps[2]) ≈ Float64.(maps[1]) rtol = 1e-9
+    @test sum(sum, ledger.receivers) + ledger.other + ledger.unallocated == POWER
+end
+
+function plasma((; mesh), species, pe; options...)
+    beta0 = toroidal_annulus_vacuum_flux(mesh; strength = 1.0)
+    fields = (; beta0, pe0 = fill(pe, mesh.n), pressure_reservoir = (pe, pe))
+    return init!(ToroidalAnnulusHybridPIC(mesh, species; fields..., options...), species), species
+end
+# Two opposed beams in every cell, which give the ions a temperature.
+function beams((; mesh), q, m, number_density, temperature)
+    T = typeof(mesh.R0)
+    p = ParticleSet{3,T}(2^3 * 2 * 4 * 3; q, m)
+    loading = (; number_density = T(number_density), particles_per_cell = (2, 2, 2))
+    load_toroidal_annulus_cold!(p, mesh; loading...)
+    foreach(v -> v .= sqrt(T(temperature / m)) .* (-1) .^ eachindex(v), p.v)
+    return p
+end
+const STEP = 1 / 1024
+
+@testset "Ions of unequal charge share one launch by their own absorption" begin
+    case = setup((2.0, 1.0, 1 / 2), (4.0, 2.0, 1 / 4))
+    # Deuterium is the second population and helium the first one.
+    source(scale) = joint(case; pairs = (2 => 2, 3 => 1), scale)
+    heat = source(1 / 2)
+    # Relative to the prescribed profiles the sampled surface has the temperatures 5/4, 3/2 and
+    # 3/4 of electrons, deuterium and helium, and the densities 5/4 and 1/2 of the ions.
+    unit = Q(case.base.T[1]) / heat.ray.temperature
+    pe = 7 // 8 * 5 // 4 * unit
+    row = [pe, 5 // 8, 5 // 8 * 3 // 2 * unit, 1 // 8, 1 // 8 * 3 // 4 * unit]
+    moments = reshape(Q.(row), 5, 1)
+
+    # The density of the electrons and its logarithmic derivatives on both sides of the surface.
+    # The values are derivatives of the sum of the ion profiles with mpmath.
+    problem, _ = H._tah_multi_ion_rf_trace(heat, moments)
+    for (s, expected...) in (
+        (0.2, 0.92185285060604349, -1.3170715602172593, -6.3713279101270622),
+        (0.55, 0.66412309766062297, -0.53628727818191244, 3.459532772050051),
+    )
+        profiles = H.Raycon.plasma_profiles(problem, s)
+        found = [profiles.n[1] / 1e20, profiles.dLNnds[1], profiles.dLNnds2[1]]
+        @test found ≈ collect(expected) rtol = 1e-12
+    end
+
+    # Parts of the launch from the Python program. Its electrons absorb 0.812 if their density
+    # ignores the ions.
+    _, ledger = H._tah_joint_ion_rf_trace(case.mesh, heat, moments)
+    taken(power) = Float64(2power / POWER)
+    @test taken(ledger.other) ≈ 0.6730101 atol = 1e-5
+    @test taken(sum(ledger.receivers[1])) ≈ 0.3269607 atol = 1e-5
+    @test taken(sum(ledger.receivers[2])) ≈ 2.927e-5 rtol = 1e-2
+
+    function mixture(; options...)
+        helium = beams(case, 2, 2, 1 / 8, 3 / 4 * Float64(unit))
+        deuterium = beams(case, 1, 1, 5 / 8, 3 / 2 * Float64(unit))
+        # No helium is near the first nodes along the torus.
+        half = case.mesh.dx[3] / 2
+        helium.weight[.!(half .< helium.x[3] .< case.mesh.L[3] - half)] .= 0
+        return plasma(case, [helium, deuterium], Float64(pe); options...)
+    end
+    (st, species), (_, cold) = mixture(; ion_rf_heating = heat), mixture()
+    opening = deepcopy(cold)
+    step!(st, species, STEP)
+    result = toroidal_annulus_diagnostics(st, species).ion_rf_heating
+    @test result.last_debit == Q(STEP) * POWER
+    @test [receiver.population for receiver in result.receivers] == [2, 1]
+    for receiver in result.receivers
+        arrived = [Q(STEP) * receiver.gain_one_node_power[i, j] for i = 1:3, j = 1:4, _ = 1:3]
+        taken = iszero.(receiver.pending_energy)
+        @test receiver.pending_energy == ifelse.(taken, 0, arrived)
+        @test receiver.last_work.ideal == sum(arrived[taken]) > 0
+        # Without helium the energy waits at the first nodes.
+        if receiver.population == 1
+            @test receiver.pending_energy[:, :, 1] == arrived[:, :, 1]
+            @test sum(arrived[:, :, 1]) > 0
+        end
+    end
+    @test map(p -> p.weight, species) == map(p -> p.weight, opening)
+
+    # A calibration that spends more than the launch refuses the step.
+    greedy = mixture(; ion_rf_heating = source(2))
+    check_rejected(() -> step!(greedy..., STEP), "exceeds the calibrated launch", greedy...)
+end
+
+const WALLS = (
+    particle_boundary = :mixed,
+    wall_laws = (
+        inner = (law = :restitution, coefficient = 1 / 2),
+        outer = (law = :thermal, temperature = 1 / 32, seed = 9),
+    ),
+)
+scaled(q) = q * (101 // 100)
+const ELECTRONS = [
+    "RF feedback phase differs" => put(nothing, :rf_feedback),
+    "partition differs from its launch" => put(raise, :rf_feedback, :total, 1),
+    "samples or gain-one power differ" => put(rows -> rows[1:0], :rf_feedback, :samples),
+    "profile lost absorbed power" => put(nothing, :rf_feedback, :density),
+    "differs from its deposited trace" => put(x -> 1.01x, :rf_feedback, :samples, 1, 2),
+]
+const IONS = [
+    "launch partition differs from exposure" => put(raise, :ion_rf_phase, :total, 1),
+    "require positive number" => put(rows -> rows[1:0], :ion_rf_phase, :moments),
+    "map differs from its calibrated ray power" => put(nothing, :ion_rf_phase, :node_power),
+    "mapped power differs from trace replay" => put(scaled, :ion_rf_phase, :moments, 1, 2),
+]
+const ONE_OF = [
+    "launch partition differs from exposure" => put(raise, :ion_rf_phase, :total, 1),
+    "differs from its full launch ledger" => put(raise, :ion_rf_phase, :total_other),
+    "samples require positive number" => put(-, :ion_rf_phase, :moments),
+    "mapped power differs from trace replay" => put(m -> scaled.(m), :ion_rf_phase, :moments),
+]
+# Move a small amount of energy between two parts that both miss the receivers.
+move(p) = H._TAHJointIonRFPartition(p.receivers, p.other / 2, p.unallocated + p.other / 2)
+const JOINT = [
+    "phase count differs" => put(rows -> rows[1:1], :ion_rf_phase, :receivers),
+    "do not share one exposure clock" => put(raise, :ion_rf_phase, :receivers, 2, :elapsed),
+    "does not close its launch balance" => put(raise, :ion_rf_phase, :total, :other),
+    "residuals differ from the delivered interval" => put(move, :ion_rf_phase, :total),
+    "samples require positive number" => put(-, :ion_rf_phase, :moments),
+    "differ from their receiver count" => put(nothing, :ion_rf_phase, :node_power),
+    "power map or exposure ledger differs" => put(m -> 2m, :ion_rf_phase, :node_power, 1),
+    "launch partition differ from trace replay" =>
+        put(m -> scaled.(m), :ion_rf_phase, :moments),
+]
+
+@testset "A limited launch pays for its rays and restarts, $name in $T" for (
+    name,
+    T,
+    parts,
+    source,
+    refused,
+    walls,
+) in (
+    ("electrons", Float64, 1, electrons, ELECTRONS, WALLS),
+    ("ions", Float64, 1, ions, IONS, (;)),
+    ("one of two species", Float64, 2, one_of, ONE_OF, (;)),
+    ("two species", Float64, 2, joint, JOINT, WALLS),
+    ("two species", Float32, 2, joint, Pair[], (;)),
+)
+    case = setup((parts == 1 ? [DEUTERIUM] : HALVES)...; T)
+    # The launch has energy for one and a half steps.
+    heat = source(case; launch_energy = T(3STEP / 2 * POWER))
+    key = name == "electrons" ? :rf_heating : :ion_rf_heating
+    pe = T(Q(HEAT[1]) / KELVIN)
+    function fresh()
+        species = [beams(case, 1, 1, 1 / parts, pe) for _ = 1:parts]
+        for p in species
+            isempty(walls) && break
+            # The first particle reaches the inner wall and the last one the outer wall.
+            gap, width = T(2)^-16, case.mesh.L[1]
+            for (slot, xi, wall, far) in ((1, gap, 0, width), (192, width - gap, width, 0))
+                p.x[1][slot] = xi
+                angles = (p.x[2][slot], p.x[3][slot])
+                place(x) = to_cartesian(case.mesh, (T(x), angles...))
+                ray = place(wall) .- place(far)
+                foreach((v, c) -> v[slot] = c / (4 * hypot(ray...)), p.v, ray)
+            end
+        end
+        return plasma(case, species, pe; key => heat, walls...)
+    end
+    report(run) = getproperty(toroidal_annulus_diagnostics(run...), key)
+    function debit(r)
+        key == :rf_heating && return r.last_launch_energy
+        return source === joint ? r.last_debit : r.last_partition.launched
+    end
+    samples(r) = key == :rf_heating ? r.opening_density_and_temperature :
+        r.opening_density_and_temperatures
+    run = fresh()
+    step!(run..., T(STEP))
+    first_report = report(run)
+    @test debit(first_report) == Q(STEP) * POWER
+    if !isempty(walls)
+        wall = toroidal_annulus_diagnostics(run...).material.last_wall
+        @test wall.count == (parts, parts)
+    end
+    # The pressure of the electrons is uniform, and with it density times temperature.
+    sample = only(samples(first_report))
+    electron = parts == 1 ? Tuple(sample) : Tuple(sample.electrons)
+    rtol = T === Float64 ? 1e-14 : eps(T)
+    @test electron[1] * last(electron) ≈ PLAIN.base.n[1] * HEAT[1] rtol = rtol
+    step!(run..., T(STEP))
+    @test debit(report(run)) == Q(STEP) * POWER / 2
+    @test iszero(report(run).launch_reservoir.remaining_energy)
+    # An empty launch traces nothing.
+    step!(run..., T(STEP))
+    @test iszero(debit(report(run))) && isempty(samples(report(run)))
+    check_restart(fresh, (st, species) -> step!(st, species, T(STEP)); refused)
+end
+
+@testset "Refused sources" begin
+    three, two = setup(HALVES...), setup((4.0, 2.0, 1 / 2))
+    cmod = merge(PLAIN, (; prob = H.Raycon.cmod_parameters()))
+    denser = merge(PLAIN, (; prob = setup((2.0, 1.0, 1 / 2)).prob))
+    lost = Base.structdiff(SURFACE, (; blend_span = 0))
+    surface(; changes...) = (; SURFACE..., changes...)
+    check_inputs(
+        # Both kinds of receivers share the checks of the surfaces and of the launch.
+        "feedback surface sampling" =>
+            () -> electrons(PLAIN; feedback = surface(; poloidal_samples = 3)),
+        "must increase inside their blend span" =>
+            () -> electrons(PLAIN; feedback = surface(; flux_surfaces = (0.4, 0.4))),
+        "must increase inside their blend span" =>
+            () -> electrons(PLAIN; feedback = surface(; blend_span = (0.5, 0.7))),
+        "invalid annular RF feedback launch" => () -> electrons(PLAIN; sigma_span = 0),
+        "invalid annular RF feedback launch" => () -> electrons(PLAIN; max_conversions = -1),
+        "must be a real 2-by-2 matrix" => () -> electrons(PLAIN; W0 = zeros(2, 3)),
+        "must be finite and symmetric" => () -> electrons(PLAIN; W0 = [1 2; 3 4]),
+        "requires flux_surfaces, blend_span" => () -> electrons(PLAIN; feedback = lost),
+        "requires flux_surfaces, blend_span" => () -> ions(PLAIN; feedback = lost),
+        "one singly charged negative species" => () -> electrons(PLAIN; electron_species = 2),
+        "scale must be positive" => () -> electrons(PLAIN; scale = 0),
+        # The density of this plasma vanishes at its edge.
+        "needs positive baseline density" =>
+            () -> electrons(cmod; feedback = surface(; blend_span = (0.1, 1))),
+        "must be a named tuple" => () -> ions(PLAIN; feedback = (0.4, 64)),
+        "one ion and one electron channel" => () -> ions(three),
+        "opposite unit charges" => () -> ions(two),
+        "common prescribed quasineutral density" => () -> ions(denser),
+        "one species-to-population pair for each ion" => () -> one_of(three; pairs = (2 => 1,)),
+        "requires a bijection" => () -> one_of(three; pairs = (2 => 1, 3 => 1)),
+        "must be positive integers" => () -> one_of(three; pairs = (2 => 1, 3 => 0)),
+        "baseline violates quasineutrality" =>
+            () -> one_of(setup((2.0, 1.0, 1 / 2), (2.0, 1.0, 1 / 4))),
+        "requires at least two receivers" => () -> joint(three; pairs = (2 => 1,)),
+        "complete live ion population mapping" => () -> joint(three; feedback = SURFACE),
+        # A plasma must have the populations for which the source was made.
+        "sole matching ion population" => () -> plasma(
+            PLAIN,
+            [beams(PLAIN, 1, 1, 1 / 2, 1) for _ = 1:2],
+            1.0;
+            ion_rf_heating = ions(PLAIN),
+        ),
+        "population order or electron differs" => () -> plasma(
+            three,
+            [beams(three, 1, 1, 1 / 2, 1) for _ = 1:3],
+            1.0;
+            ion_rf_heating = one_of(three),
+        ),
+        "population 2 differs from ray species 3" => () -> plasma(
+            three,
+            [beams(three, 1, m, 1 / 2, 1) for m = 1:2],
+            1.0;
+            ion_rf_heating = one_of(three),
+        ),
+    )
+end
