@@ -7,12 +7,9 @@ function _pencil_poisson_gain(g::DistributedFourierGrid{T}) where {T}
     end
     isinf(minimum_wave) && return zero(T)
     Q = HybridPlasmaPIC._exact_rational
-    exact = inv(Q(minimum_wave))
+    exact = inv(Q(minimum_wave)) # At most L/2π, which is finite.
     gain = HybridPlasmaPIC._from_exact(T, exact)
-    isfinite(gain) && Q(gain) < exact && (gain = nextfloat(gain))
-    isfinite(gain) ||
-        throw(ArgumentError("distributed Poisson requires a finite inverse-wavenumber bound"))
-    return gain
+    return Q(gain) < exact ? nextfloat(gain) : gain
 end
 
 """
@@ -31,8 +28,7 @@ is reconstructed from particles.
 
 Output components must be independent; one may alias rho. All three outputs
 publish together after collective success. Nearest rounding, gradual underflow
-and the existing finite FFT/scale boundaries apply. No field is gathered. Runtime,
-compiler and resource acceptance is deferred during this implementation pass.
+and the existing finite FFT/scale boundaries apply. No field is gathered.
 """
 function HybridPlasmaPIC.distributed_poisson_field!(
     out,

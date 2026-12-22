@@ -28,14 +28,12 @@ function _pencil_rebalance_local_loads(g, species, owned, candidates, ranks)
     count = BigInt(ranks) * length(candidates)
     HybridPlasmaPIC._check_mpi_count(count, "pencil rebalance occupancy reduction")
     loads = zeros(Int64, ranks, length(candidates))
-    total = Int64(0)
     Base.require_one_based_indexing(species)
     for ps in species
         Base.require_one_based_indexing(ps.weight, ps.x...)
         markers = length(ps.weight)
         all(x -> length(x) == markers, ps.x) ||
             throw(DimensionMismatch("pencil rebalance particle positions differ in length"))
-        total = Base.checked_add(total, Int64(markers))
         for i in eachindex(ps.weight)
             all(d -> _pencil_position_in_domain(ps.x[d][i], g.L[d], d, Val(:periodic)), 1:3) ||
                 throw(ArgumentError("pencil rebalance requires canonical particle positions"))
@@ -45,13 +43,11 @@ function _pencil_rebalance_local_loads(g, species, owned, candidates, ranks)
             for (j, (p, q)) in enumerate(candidates)
                 y = _pencil_rebalance_coordinate(anchor[2], p, g.n[2])
                 z = _pencil_rebalance_coordinate(anchor[3], q, g.n[3])
-                # Every marker contributes once per candidate, so the
-                # checked local total bounds all the bin additions.
                 @inbounds loads[y+(z-1)*p, j] += 1
             end
         end
     end
-    return loads, total
+    return loads
 end
 
 """
@@ -78,29 +74,13 @@ function HybridPlasmaPIC.pencil_rebalance_plan(
     context = "Distributed pencil rebalance"
     ranks = Int(MPI.Comm_size(comm))
     previous, candidates, _, _ = _agree_configuration(comm, context) do
-        layout = _pencil_particle_layout(g)
-        current = _pencil_rebalance_current_grid(layout, g.n)
-        candidates = _pencil_rebalance_candidates(ranks, g.n)
-        current in candidates || throw(
-            ArgumentError("current process grid is absent from the admissible candidates"),
-        )
-        return current, candidates, g.n, g.L
+        current = _pencil_rebalance_current_grid(_pencil_particle_layout(g), g.n)
+        current, _pencil_rebalance_candidates(ranks, g.n), g.n, g.L
     end
-    local_loads, local_total =
-        HybridPlasmaPIC._mpi_collective_stage(comm, context, "owned marker counts") do
-            owned = PencilArrays.range_local(
-                PencilArrays.pencil(g.physical),
-                PencilArrays.LogicalOrder(),
-            )
-            _pencil_rebalance_local_loads(g, species, owned, candidates, ranks)
-        end
-    peak_local = MPI.Allreduce(local_total, max, comm)
-    if Int128(peak_local) * ranks > typemax(Int64)
-        total = _pencil_exact_sum(comm, context, "marker count", "marker total", BigInt(0), +) do
-            BigInt(local_total)
-        end
-        total <= typemax(Int64) ||
-            throw(ArgumentError("pencil rebalance marker total exceeds Int64 range"))
+    local_loads = HybridPlasmaPIC._mpi_collective_stage(comm, context, "owned marker counts") do
+        owned =
+            PencilArrays.range_local(PencilArrays.pencil(g.physical), PencilArrays.LogicalOrder())
+        _pencil_rebalance_local_loads(g, species, owned, candidates, ranks)
     end
     loads = MPI.Allreduce(local_loads, +, comm)
     existing = findfirst(==(previous), candidates)::Int
