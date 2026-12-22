@@ -134,7 +134,7 @@ reports and 77 total. No runtime scalar return was observed.
   to lose digits, because the rounding error of a transform is relative to the
   whole input. In `Float32` the error reached about 500 rounding units of the
   field. The solver now subtracts one of the densities before the transform.
-- `test_step_clocks.jl` checks unchanged state at `time = 1` and
+- `integrators/abstract_integrator.jl` refuses a step at `time = 1` with
   `dt = eps(1.0)/4`, and a second fast addition that stalls at a power of two.
 - **VERIFIED by control flow.** On [the original scalar path](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/0a8fb5b4b3c22b732199a200012ecaa520af8517/src/parallel/mpi.jl#L794-L812),
   valid but different local timesteps passed the collective status check.

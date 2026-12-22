@@ -65,7 +65,6 @@ end
 
 # Cumulative R only. Charge and current deposition discard the derivative P;
 # keeping it out avoids an entire rational branch and allocation per endpoint.
-@inline _yee_cloud_R(t, a) = _yee_cloud_R(t, a, 2a^2)
 @inline function _yee_cloud_R(t, a, twoa2)
     if t <= -a
         return zero(t)
@@ -82,7 +81,6 @@ end
 end
 
 # Cumulative derivative P only, used by the stationary work-adjoint gather.
-@inline _yee_cloud_P(t, a) = _yee_cloud_P(t, a, 2a^2)
 @inline function _yee_cloud_P(t, a, twoa2)
     if t <= -a
         return zero(t)

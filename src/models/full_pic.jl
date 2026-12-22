@@ -513,8 +513,6 @@ function _exact_species_Jx0(s, L)
     return exact * _exact_rational(s.q) / _exact_rational(L)
 end
 
-@inline _species_Jx0(s::ParticleSet{1,T}, L::T) where {T} = _species_Jx0_with_range(s, L).value
-
 function _combined_Jx0(es::EMPIC1D{T}, e, ions) where {T}
     electron = _species_Jx0_with_range(e, es.g.L[1])
     if es.mobile && ions !== nothing

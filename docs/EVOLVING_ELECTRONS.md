@@ -535,5 +535,5 @@ fields.
   `test/transport_hyperresistivity/edge_modes.jl`.
 - Conduction: `test/test_electron_conduction.jl`.
 - Range handling: `test/test_ohm_scalar_range.jl`,
-  `test/test_original_ideal_faraday_range.jl`,
-  `test/test_scalar_pressure_range.jl`, `test/test_rk4_original_duration.jl`.
+  `test/test_scalar_pressure_range.jl`,
+  `test/integrators/extrapolated_leapfrog_arithmetic.jl`.

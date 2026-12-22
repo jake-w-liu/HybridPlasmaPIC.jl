@@ -52,7 +52,7 @@ Independent writable views and documented sequential scratch reuse remain
 valid. The serial and MPI paths share these checks; the MPI path tells all
 ranks about a predictable rejection before deposition and reduction.
 
-Tests: `test/test_moment_storage.jl` and, on MPI ranks, `test/mpi/replicated_hybrid.jl`.
+Tests: `test/coupling/moments.jl` and, on MPI ranks, `test/mpi/replicated_hybrid.jl`.
 
 ## Shape stencils: NGP nearest node
 
@@ -64,7 +64,7 @@ push a coordinate just below a tie onto the next node. CPU scalar and vector
 gather, deposition and moments share this stencil, and the Metal extension
 uses the same conversion. CIC and TSC keep their own weights and tie rules.
 
-Tests: `test/test_ngp_boundaries.jl`, `test/test_ngp_metal_boundaries.jl`.
+Tests: `test/coupling/shapes.jl`, `test/coupling/deposit.jl`, `test/test_ngp_metal_boundaries.jl`.
 
 ## Collision storage
 

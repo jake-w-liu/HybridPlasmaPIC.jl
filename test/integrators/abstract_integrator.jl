@@ -141,6 +141,8 @@ end
         "step count cannot advance" => () -> clock(1.0, -1, 0.5),
         "step count cannot advance" => () -> clock(1.0, typemax(Int), 0.5),
         "does not advance the clock" => () -> clock(1.0, 0, eps() / 4),
+        # The second of two short steps stalls at a power of two.
+        "does not advance the clock" => () -> clock(prevfloat(1.0), 0, eps() / 2, 2),
         "must be finite and representable" => () -> clock(floatmax(), 0, floatmax()),
     )
 end

@@ -67,10 +67,6 @@ end
         ops,
     )
 @inline _moment_factor_product(factors::Tuple, p) = _moment_factor_product_ops(factors, p)
-@inline _moment_factor_product(::Tuple{}, p, value) =
-    _moment_factor_product_ops((), p, value, _DefaultScalarOps())
-@inline _moment_factor_product(factors::Tuple, p, value) =
-    _moment_factor_product_ops(factors, p, value, _DefaultScalarOps())
 @inline _moment_factors_exact(factors::Tuple, p) =
     all(values -> _deposition_exact_operand(_moment_factor_value(values, p)), factors)
 @inline _moment_factors_nonzero(factors::Tuple, p) =
