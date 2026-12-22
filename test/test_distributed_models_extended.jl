@@ -14,7 +14,6 @@ SELECTED_GROUPS ⊆ EXTENDED_GROUPS || error("Unsupported extended model groups:
 
 if "other" in SELECTED_GROUPS
     include("test_distributed_staggered.jl")
-    include("test_distributed_particle_slabs.jl")
     include("test_distributed_empic_fixed_populations.jl")
 end
 if "mixed-hall-fields" in SELECTED_GROUPS

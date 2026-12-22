@@ -39,9 +39,10 @@ sector. Their original population slots keep weights and provenance
 associated with the same trajectories. Their new owners deposit the
 integrated P1 charge and perform the closing kick.
 
-Each owner's exact charge rows are checked against its physical marker
-charge, then sent sparsely to rank zero for the common grounded Poisson
-solve. All ranks receive the same exact assembled charge, represented
+Each owner sends its exact charge rows sparsely to rank zero. The number of
+particles, the total charge and the total angular momentum must equal
+their values before the drift. Rank zero then solves the common grounded
+Poisson problem. All ranks receive the same exact assembled charge, represented
 potential and field receipt. Each accepted step uses the shared serial
 particle and field operators. Signed kick, drift, field and wall rounding
 contributions use exact arithmetic on represented state. A failed
@@ -73,3 +74,7 @@ serial configurations. The replay covers the retained interval and
 the stored cumulative balance. The current scope uses immutable marker
 inventories and has no absorbing, thermal or dissipative wall response
 or self-consistent electromagnetic evolution.
+
+`test/mpi/toroidal_solid_electrostatic.jl` runs the torus on four ranks with
+rejecting and with specular walls. It compares every stored value and the
+common file with the serial run.
