@@ -153,12 +153,7 @@ Earlier steps retain cumulative receipts.
 with the documented stages, checks the exact energy and momentum account over
 unequal intervals, and covers restarts, failed steps and refused input.
 
-`test/test_collisional_wrappers.jl` holds three statistical studies. The first
-compares the deflection of single pairs with the exact mean of the sampled law.
-The second follows two single-speed populations to one temperature and a
-Maxwellian fourth moment. The third is a plasma wave that fast electrons carry
-over heavy ions. It follows linear moment equations that include the speed
-dependence of the scattering rate. The synchronous split approaches their
-continuous solution at second order and the Lie split at first order.
+`test/particles/coulomb_local.jl` compares each sampled deflection with the
+published variance and follows two populations to one temperature.
 Progress is tracked under P37 in
 [package status](OPENCODE_PACKAGE_STATUS.md).

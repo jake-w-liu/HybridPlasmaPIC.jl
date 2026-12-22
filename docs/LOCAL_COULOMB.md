@@ -149,15 +149,15 @@ policy:
 Source: `src/particles/coulomb_local.jl`, `src/particles/coulomb_scattering.jl`,
 `src/particles/collisions.jl`.
 
-| Topic | Test file |
-| --- | --- |
-| Pairing, cells, conservation | `test/test_local_coulomb.jl`, `test/test_local_coulomb_boundaries.jl` |
-| Physical rate and variance-one boundary | `test/test_local_coulomb_rates.jl` |
-| Generator statistics, thermal relaxation | `test/test_local_coulomb_statistics.jl`, `test/test_local_coulomb_thermal.jl` |
-| Arithmetic range | `test/test_local_coulomb_range.jl`, `test/test_coulomb_angle_range.jl`, `test/test_coulomb_sampled_update.jl` |
-| Finite draws, null rotations | `test/test_coulomb_finite_draw.jl`, `test/test_coulomb_null_rotation.jl` |
-| Population means | `test/test_coulomb_weight_mean.jl` |
-| Workspace allocation | `test/test_local_coulomb_resources.jl` |
+- `test/particles/coulomb_local.jl` compares every pair of a cell with the
+  physical variance, for equal and unequal species, odd counts and unequal
+  weights. It also covers factors far outside the range, the exact place where
+  the law changes, the approach to one temperature, refused input and
+  allocations.
+- `test/particles/coulomb_scattering.jl` does the same for one homogeneous
+  population.
+- `test/particles/collisions.jl` covers relaxation, neutral scattering and
+  impact ionization.
 
 ## Serial resource campaign
 

@@ -73,7 +73,7 @@ reading velocities or positions. Active velocity updates require independent
 writable components. Scratch views can use disjoint slices of one array.
 Repeated destinations and views that can overwrite their own indices are
 invalid. Ionization checks both species before drawing and validates their
-growth separately once it knows the birth count. See `test/test_collisions.jl`.
+growth separately once it knows the birth count. See `test/particles/collisions.jl`.
 
 ## Append and source growth
 
@@ -89,7 +89,7 @@ growth for both the electron and ion destinations and reject shared backing
 between them before reserving IDs, changing primaries or appending. Calls with
 no births keep the no-growth path.
 
-Tests: `test/particles/particle_set.jl`, `test/test_ionization_growth_alias.jl`.
+Tests: `test/particles/particle_set.jl`, `test/particles/collisions.jl`.
 
 ## Migration
 
