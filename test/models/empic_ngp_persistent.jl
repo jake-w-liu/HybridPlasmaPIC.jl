@@ -5,6 +5,7 @@ using HybridPlasmaPIC, Test, Main.TestSupport
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 include("support/planar_ngp.jl")
+include("support/saved_states.jl")
 
 # On four cells of unit size: the derivative without the alternating part, the total of an
 # amount at each node, and the larger part of the only Fourier coefficient with a derivative.
@@ -119,7 +120,7 @@ end
         @test receipt.dc.charge_delta == sum(delta) / 4
         @test receipt.nyquist.charge_delta == sum(ALTERNATING .* delta) / 4
         @test largest(Float64.(receipt.impulse) .- before[3] .+ inner.Ex) <= 64eps()
-        @test Float64(receipt.dc.impulse) ≈ sum(before[3] .- inner.Ex) / 4 atol = 16eps()
+        @test receipt.dc.impulse == sum(receipt.impulse) / 4
         @test receipt.duration == 1 / 2
         @test receipt.elapsed == sum(row -> Q(row.duration), history.accepted)
         @test receipt.absolute <= 16eps() && receipt.relative * receipt.scale == receipt.absolute
@@ -137,9 +138,9 @@ end
     @test changed >= 3
 
     # Two cells have no derivative. The charge feels only the field of the mean current 1/2.
-    pair = [particles([0], [1]), particles([1], [0]; q = -1)]
-    step!(init!(stepper(pair; cells = grid(2), mobile = [true, false])), 1 / 4)
-    @test pair[1].x[1] == [1 / 4] && pair[1].v[1] == [1 - 1 / 64]
+    pair = [particles([1], [0]; q = -1), particles([0], [1])]
+    step!(init!(stepper(pair; cells = grid(2), mobile = [false, true])), 1 / 4)
+    @test pair[2].x[1] == [1 / 4] && pair[2].v[1] == [1 - 1 / 64]
 end
 
 last_step(st) = electromagnetic_diagnostics(st).last_ngp_macro
@@ -321,9 +322,11 @@ end
 @testset "The sum over a step refuses rows that do not belong together" begin
     g, still, meter = grid(), zeros(4), H._ec_meter(control())
     fields, mobile = (Ex = still, Ey = still, Bz = still), [true, false]
-    rows = empic1d_ngp_macro(g, charged_pair(), nothing, fields, 1 / 2, control(); mobile).accepted
-    row = only(rows)
+    # The particles change their nodes at the end of the first row, but not in the second one.
+    rows = empic1d_ngp_macro(g, charged_pair(), nothing, fields, 1, control(); mobile).accepted
+    row = first(rows)
     jump = row.result.jump
+    @test last(rows).result.jump === nothing
     # A summed spectrum is off by its largest distance from the sum over all jumps.
     spectra = map((jump.charge_delta, Q.(jump.impulse))) do values
         spectrum = H._empic1d_jump_spectrum(values, g, meter)
@@ -333,11 +336,20 @@ end
     closure = H._empic1d_ngp_macro_fft_closure(g, rows, spectra..., meter)
     @test closure == (charge = 1 // 4, divergence = Q(imag(g.ik[1][2])) / 4)
 
+    # A jump there and back moves no charge in total. The scale still counts both of them.
+    result = row.result
+    returned = (; jump..., charge_before = jump.charge_after, charge_after = still)
+    returned = (; returned..., charge_delta = -jump.charge_delta, impulse = -jump.impulse)
+    phase = (; result.phase..., charge = still)
+    back = (; result = (; result..., smooth = nothing, jump = returned, phase))
+    receipt = H._empic1d_ngp_macro_continuity(g, still, still, (row, back), meter)
+    @test (receipt.scale, receipt.observed_scale) == (2 * jump.continuity.scale, 0)
+
     leaking = grid()
     leaking.ik[1][1] = 1im
     add(row; cells = g, last = [-2.0, 1, 0, 1]) =
         () -> H._empic1d_ngp_macro_continuity(cells, still, last, (row,), meter)
-    altered(value, path...) = add(damage(value, :result, path...)(row))
+    altered(value, path...) = add(put(value, :result, path...)(row))
     record(time, jump = nothing) = () -> H._empic1d_ngp_macro_record!(
         Set([(1, 2, UInt64(3))]),
         (; phase = (; source_time = time), jump),

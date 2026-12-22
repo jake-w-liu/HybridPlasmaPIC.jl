@@ -3,6 +3,7 @@ using HybridPlasmaPIC, Serialization, Test, Main.TestSupport
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 include("support/planar_ngp.jl")
+include("support/saved_states.jl")
 
 pair(; options...) = init!(stepper(charged_pair(); mobile = [true, false], options...))
 
@@ -45,43 +46,39 @@ end
     end
 end
 
-now(value, path...) = damage(value, :state, :current, path...)
-function spoil(edit!)
-    return state -> (edit!(state.state.current); state)
-end
+now(value, path...) = put(value, :state, :current, path...)
+remark(x) = (; x..., remark = 1)
 const PLAIN = [
     "missing required fields" => state -> Base.structdiff(state, (; geometry = 0)),
-    "schema, grid or configuration differs" => damage(2, :schema_version),
-    "checkpoint phase layout differs" => damage(nothing, :state),
-    "checkpoint phase layout differs" => damage(1, :state, :remark),
-    "boundary layout differs" => now(1, :remark),
+    "schema, grid or configuration differs" => put(2, :schema_version),
+    "checkpoint phase layout differs" => put(nothing, :state),
+    "checkpoint phase layout differs" => put(remark, :state),
+    "boundary layout differs" => now(remark),
     "clock layout differs" => now(1.0, :clock, :next_h),
     "timestep history is inconsistent" => now(1.0, :clock, :last_sub_dt),
     "work layout differs" => now(0, :work, :work_used),
     "cost layout differs" => now(-1, :costs, :trials),
     "localization costs differ" => now(-1, :localization, :evaluations),
-    "counts or charge/mass differ" =>
-        spoil(current -> current.species[1] = merge(current.species[1], (; m = 2.0))),
+    "counts or charge/mass differ" => now(2.0, :species, 1, :m),
     "canonical node owners" => now(([2, 4], [1]), :owners),
-    "range charge or mean current differs" => spoil(current -> current.fields.Jx[1] += 1),
-    "field constraint differs" => spoil(current -> current.fields.Ex[1] += 9),
+    "range charge or mean current differs" => now(raise, :fields, :Jx, 1),
+    "field constraint differs" => now(x -> x + 9, :fields, :Ex, 1),
     "measured energy or defect differs" => now(Q(3), :initial_energy),
     "requires advancing exact clocks" => now(Q(0), :clock, :elapsed),
-    "requires its previous macro boundary" => damage(nothing, :state, :previous),
-    "replay macro duration differs" => damage(0.0, :state, :report, :requested),
-    "differs from exact macro replay" => damage(9, :state, :report, :attempts),
+    "requires its previous macro boundary" => put(nothing, :state, :previous),
+    "replay macro duration differs" => put(0.0, :state, :report, :requested),
+    "differs from exact macro replay" => put(9, :state, :report, :attempts),
 ]
 const RETIMED = [
-    "retimed checkpoint witnesses differ" => damage(nothing, :state, :retiming, :pending),
-    "nominal proposal is not represented" => damage((1, 1), :state, :retiming, :future, :interval),
-    "lacks its historical nominal proposal" => damage(nothing, :state, :retiming, :admission),
+    "retimed checkpoint witnesses differ" => put(nothing, :state, :retiming, :pending),
+    "nominal proposal is not represented" => put((1, 1), :state, :retiming, :future, :interval),
+    "lacks its historical nominal proposal" => put(nothing, :state, :retiming, :admission),
     "nominal calendar rows differ" => now((last = Q[0], next = Q[1]), :calendar),
-    "phase differs from its pending interval" =>
-        spoil(current -> current.calendar.last[1] -= 1 // 8),
+    "phase differs from its pending interval" => now(x -> x - 1 // 8, :calendar, :last, 1),
 ]
 const SAMPLED = [
     "deadlines must lie on their exact quantum" =>
-        spoil(current -> foreach(times -> times .+= 1 // 64, current.calendar)),
+        now(rows -> map(times -> times .+ 1 // 64, rows), :calendar),
 ]
 
 function retime!(st)
@@ -128,7 +125,7 @@ const SCHEMAS = (
         seed = deserialize(path)
         for (message, change) in (
             "initialized seed phase differs" => now(1 / 4, :clock, :next_h),
-            "unexpected macro history" => damage((;), :state, :report),
+            "unexpected macro history" => put((;), :state, :report),
         )
             serialize(path, change(seed))
             check_rejected(() -> load_checkpoint!(st, path), message, st)
@@ -166,10 +163,18 @@ end
         "initialize the persistent NGP collection" => () -> step!(build()(), 1 / 2),
         "population count is fixed" => act(st -> step!(st, st.species[1:1], 1)),
         "population or backing identity changed" => act(st -> step_empic!(st, charged_pair(), 1)),
+        "population or backing identity changed" => act() do st
+            state = H._checkpoint_state(st, st.species)
+            return H._restore_planar_ngp_checkpoint!(st, charged_pair(), state)
+        end,
         "charges and masses are fixed" => after(st -> st.species[1].m = 2),
+        # The first ID, 1, also says that only the first population moves.
+        "mobility and particle storage must be independent" =>
+            after(st -> st.inner.collection.mobile.chunks = st.species[1].id),
         "collection or Fourier configuration changed" => after(st -> st.inner.c = 3),
         "field and clock identities are fixed" => after(st -> st.inner.Ey = zeros(4)),
         "published state changed" => after(st -> st.inner.Ey[1] = 1),
+        "published state changed" => after(st -> reverse!(st.inner.collection.owners)),
         "seed fields must be finite" => after(st -> st.inner.Ey[1] = NaN; act! = init!),
         "duration must remain represented" => act(st -> step!(st, tiny)),
         "requires the last macro duration" => act(st -> charge_conservation_residual(st, 1 / 4)),
@@ -177,13 +182,13 @@ end
         "construct persistent NGP with species_dt" =>
             act(st -> set_empic1d_schedule!(st; event_budget = 4)),
         "requires represented pending intervals and sample" => after(
-            st -> st.state = damage(1.0, :current, :clock, :next_h)(st.state);
+            st -> st.state = put(1.0, :current, :clock, :next_h)(st.state);
             model = last(SCHEMAS)[3],
         ),
-        "needs the preceding macro boundary" => record(damage(nothing, :previous)),
-        "lacks the last macro report" => record(damage(nothing, :report)),
+        "needs the preceding macro boundary" => record(put(nothing, :previous)),
+        "lacks the last macro report" => record(put(nothing, :report)),
         "cumulative work differs from its final energy" =>
-            record(damage(Q(9), :current, :initial_energy); act! = st -> step!(st, 1 / 2)),
+            record(put(Q(9), :current, :initial_energy); act! = st -> step!(st, 1 / 2)),
         "ordinary Vector particle storage" => build(views),
         "exact power-of-two periodic spacing" => build(; cells = grid(; cell = 3 / 4)),
         "exact power-of-two periodic spacing" => build(; cells = grid(1)),
@@ -198,6 +203,9 @@ end
         "quantum must be real" => build(; nominal..., adaptive_nominal_quantum = "1/8"),
         "exact power of two within h_min" => build(; nominal..., adaptive_nominal_quantum = 3 / 16),
     )
+    without_subnormals() do
+        check_inputs("coupled control requires nearest rounding" => build())
+    end
 
     still, mobile = zeros(4), [true, false]
     fields = (Ex = still, Ey = still, Bz = still)
@@ -211,11 +219,13 @@ end
     planned(; options...) = advance(; nominal = interval, options...)
     # In half a unit of time the field 2^1020 changes the velocity of this particle by 2^1024.
     light = [particles([0], [0]; q = 32, weight = 0)]
+    fast = [particles([0], [0]; w = [floatmax()], weight = 4), particles([0], [0]; q = -4)]
     check_inputs(
         "not uniquely lifted for population 1" => trial([particles([1 / 2], [1])], 1),
         "horizon exceeds its represented bounds" => trial(streams(), 2),
         "nonfinite_velocity at" =>
             trial(light, 1 / 2; seed = merge(fields, (; Ey = fill(2.0^1020, 4)))),
+        "nonfinite_current at ngp_raw" => trial(fast, 1 / 2),
         "macro duration must remain represented" => advance(tiny),
         "time must remain represented" => advance(; time = tiny),
         "clocks must be finite and nonnegative" => advance(; source_time = Q(-1)),

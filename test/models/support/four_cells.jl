@@ -1,7 +1,8 @@
-# The discrete Maxwell equations on a periodic grid with four cells along each axis. The files
-# that test the models with these equations include this fixture.
+# The discrete Maxwell equations on a periodic grid with four cells along each axis, and particles
+# at random places. The files that test the models with these equations include this fixture.
 const H = HybridPlasmaPIC
 const Q = Rational{BigInt}
+cells(Model) = Model === EMPIC1D ? FourierGrid((4,), (2.0,)) : FourierGrid((4, 4), (2.0, 3.0))
 
 # The planar model stores only the components of a wave along x with E along y.
 electric(es::EMPIC) = es.E
@@ -32,4 +33,16 @@ end
 function hidden(f)
     shifts = CartesianIndices(map(_ -> 0:1, size(f)))
     return sum(shift -> circshift(f, 2 .* Tuple(shift)), shifts) ./ length(shifts)
+end
+
+# Electrons and ions. The particles of the planar model do not leave their plane.
+function scattered(rng, g::FourierGrid{D}, mi; counts = (7, 5)) where {D}
+    return map(((-1, 1, counts[1]), (1, mi, counts[2]))) do (q, m, count)
+        ps = ParticleSet{D,Float64}(count; q, m)
+        foreach((x, L) -> x .= L .* rand(rng, count), ps.x, g.L)
+        foreach(v -> randn!(rng, v), ps.v)
+        D == 1 && fill!(ps.v[3], 0)
+        rand!(rng, ps.weight)
+        return ps
+    end
 end

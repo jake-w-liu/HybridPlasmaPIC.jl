@@ -1,19 +1,11 @@
 # Ordered particle species with the complete Maxwell equations. The species share each field
 # step, take dividing strides of it, or follow persistent deadlines of their own.
 using HybridPlasmaPIC, Random, Test, Main.TestSupport
-const H = HybridPlasmaPIC
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
+include("support/four_cells.jl")
+include("support/saved_states.jl")
 struct OtherShape <: H.ShapeFunction end
-
-electric(es::EMPIC) = es.E
-electric(es::EMPIC1D) = (es.Ex, es.Ey, zero(es.Ex))
-magnetic(es::EMPIC) = es.B
-magnetic(es::EMPIC1D) = (zero(es.Bz), zero(es.Bz), es.Bz)
-cross(a, b) = ntuple(3) do c
-    i, j = mod1(c + 1, 3), mod1(c + 2, 3)
-    return a[i] * b[j] - a[j] * b[i]
-end
 grid(Model) = Model === EMPIC1D ? FourierGrid((4,), (4.0,)) : FourierGrid((4, 4), (4.0, 4.0))
 
 # Uniform electrons, ions and fixed charges in uniform fields. The planar model has no v_z.
@@ -231,14 +223,8 @@ end
         (2, (; species_dt = [1 / 8, 1 / 4], event_budget = 16)),
     )
     @testset "$Model $options" for Model in (EMPIC1D, EMPIC), (n_sub, options) in schedules
-        g, rng = grid(Model), Xoshiro(0x5c)
-        pair = map(((-1, 1, 7), (1, 4, 5))) do (q, m, count)
-            ps = ParticleSet{length(g.n),Float64}(count; q, m)
-            foreach((x, L) -> x .= L .* rand(rng, count), ps.x, g.L)
-            foreach(v -> randn!(rng, v), Model === EMPIC1D ? ps.v[1:2] : ps.v)
-            rand!(rng, ps.weight)
-            return ps
-        end
+        g, rng = cells(Model), Xoshiro(0x5c)
+        pair = scattered(rng, g, 4)
         species = collect(deepcopy(pair))
         scalar = Model(g, 1; mobile = true, mi = 4, n_sub)
         es = Model(g, species; neutrality = :neutralize, n_sub, options...)
@@ -250,7 +236,6 @@ end
             step_empic!(scalar, pair..., 1 / 4)
             step_empic!(es, species, 1 / 4)
         end
-        current(model) = model isa EMPIC ? model.J : (model.Jx, model.Jy)
         particles(sets) = (array for ps in sets for array in (ps.x..., ps.v...))
         state(model, sets) = (fields(model)..., current(model)..., particles(sets)...)
         defects = map((a, b) -> maximum(abs, a .- b), state(es, species), state(scalar, pair))
@@ -286,60 +271,53 @@ end
 end
 
 @testset "Restart, rejected steps and invalid input" begin
-    change(; values...) = state -> merge(state, values)
-    within(name; values...) = state -> merge(state, (; name => merge(state[name], values)))
-    function spoil(edit!)
-        return state -> (edit!(state); state)
-    end
+    add(; values...) = state -> (; state..., values...)
+    later(time) = time + 1 // 64
     refused = (
         common = [
             "missing required fields" => state -> Base.structdiff(state, (; particle_layout = 1)),
-            "collection checkpoint schema" => change(; integrator = :empic),
-            "background_charge does not match" => change(; n0 = 1.0),
-            "neutrality policy does not match" => change(; neutrality = :neutralize),
-            "charge_rtol does not match" => change(; charge_rtol = 1.0),
-            "mobility does not match" => change(; mobile = trues(3)),
-            "relativistic flag must be Bool" => change(; relativistic = 1),
-            "shape does not match" => change(; shape = TSC()),
-            "c precision does not match" => change(; c = 2.5f0),
-            "c must be" => change(; c = 0.0),
-            "n_sub must be a positive Int" => change(; n_sub = 0),
-            "initialized flag must be Bool" => change(; initialized = 1),
-            "must be initialized" => change(; initialized = false),
-            "fast timestep history is inconsistent" => change(; last_sub_dt = 1.0),
-            "inconsistent with its completed clock" => change(; time = 1 / 16),
-            "ordered one-based vector" => change(; species = nothing),
-            "supported subluminal range" => spoil(state -> state.species[1].v[1][1] = LIGHT),
-            "original stored zero velocity" => spoil(state -> state.species[3].v[1][1] = 1),
-            "neutral total charge" => spoil(state -> state.species[1].weight[1] = 3),
-            "fields must be finite" => spoil(state -> state.fields.E[1][1] = NaN),
-            "fields must be independent" =>
-                state -> within(:fields; B = state.fields.E)(state),
-            "cannot contain schedule fields" => change(; species_stride = [1, 1, 0]),
-            "requires an event-schedule destination" => change(; event_phase = nothing),
+            "collection checkpoint schema" => put(:empic, :integrator),
+            "background_charge does not match" => put(1.0, :n0),
+            "neutrality policy does not match" => put(:neutralize, :neutrality),
+            "charge_rtol does not match" => put(1.0, :charge_rtol),
+            "mobility does not match" => put(trues(3), :mobile),
+            "relativistic flag must be Bool" => put(1, :relativistic),
+            "shape does not match" => put(TSC(), :shape),
+            "c precision does not match" => put(2.5f0, :c),
+            "c must be" => put(0.0, :c),
+            "n_sub must be a positive Int" => put(0, :n_sub),
+            "initialized flag must be Bool" => put(1, :initialized),
+            "must be initialized" => put(false, :initialized),
+            "fast timestep history is inconsistent" => put(1.0, :last_sub_dt),
+            "inconsistent with its completed clock" => put(1 / 16, :time),
+            "ordered one-based vector" => put(nothing, :species),
+            "supported subluminal range" => put(LIGHT, :species, 1, :v, 1, 1),
+            "original stored zero velocity" => put(1.0, :species, 3, :v, 1, 1),
+            "neutral total charge" => put(3.0, :species, 1, :weight, 1),
+            "fields must be finite" => put(NaN, :fields, :E, 1, 1),
+            "fields must be independent" => state -> put(state.fields.E, :fields, :B)(state),
+            "cannot contain schedule fields" => add(; species_stride = [1, 1, 0]),
+            "requires an event-schedule destination" => add(; event_phase = nothing),
         ],
         strides = [
-            "collection checkpoint polarization" => change(; polarization = :ex_ey),
-            "checkpoint schedule policy" => change(; schedule_policy = 2),
-            "positive divisors of n_sub" => change(; species_stride = [4, 1, 0]),
-            "between previous fast and full" => change(; last_species_dt = [1.0, 1 / 16, 0]),
-            "cannot contain schedule fields" => change(; schema_version = 1),
-            "particles must not alias fields" => function (state)
-                electrons = merge(state.species[1], (; x = (state.fields.Ey,)))
-                return merge(state, (; species = [electrons, state.species[2:3]...]))
-            end,
+            "collection checkpoint polarization" => put(:ex_ey, :polarization),
+            "checkpoint schedule policy" => put(2, :schedule_policy),
+            "positive divisors of n_sub" => put([4, 1, 0], :species_stride),
+            "between previous fast and full" => put(1.0, :last_species_dt, 1),
+            "cannot contain schedule fields" => put(1, :schema_version),
+            "particles must not alias fields" =>
+                state -> put((state.fields.Ey,), :species, 1, :x)(state),
         ],
         calendar = [
-            "without phase migration" => change(; schedule_policy = 1),
-            "closed schema3 layout" => change(; remark = 1),
-            "field inventory differs" => within(:fields; remark = 1),
-            "phase layout differs" => within(:event_phase; primed = 1),
-            "proposal layout differs" => within(:event_proposal; budget = 64.0),
+            "without phase migration" => put(1, :schedule_policy),
+            "closed schema3 layout" => add(; remark = 1),
+            "field inventory differs" => put(add(; remark = 1), :fields),
+            "phase layout differs" => put(1, :event_phase, :primed),
+            "proposal layout differs" => put(64.0, :event_proposal, :budget),
             "roles must be independent" =>
-                state -> within(:event_phase; next = state.event_phase.last)(state),
-            "deadline/half phase differs" => spoil(state -> state.event_phase.next[1] += 1 // 64),
-            "impulse/work differs" =>
-                spoil(state -> state.event_phase.report.impulse[1][1] += 1 // 64),
+                state -> put(state.event_phase.last, :event_phase, :next)(state),
+            "deadline/half phase differs" => put(later, :event_phase, :next, 1),
+            "impulse/work differs" => put(later, :event_phase, :report, :impulse, 1, 1),
         ],
     )
     cases = ((EMPIC, :common), (EMPIC1D, :strides), (EMPIC, :calendar))
@@ -504,8 +482,7 @@ end
         "event/counter budget exhausted" =>
             after((es, _) -> set_empic1d_schedule!(es; event_budget = 2), :calendar),
         "below species_dt_min" => limited(),
-        "halving budget exhausted" =>
-            limited(; event_budget = 2, species_dt_min = [2.0^-40, 0, 0]),
+        "halving budget exhausted" => limited(; event_budget = 2, species_dt_min = [2.0^-40, 0, 0]),
         "explicit species_stride before" => () -> set_empic_schedule!(plain; species_stride = rows),
         "require construction with species_dt" =>
             () -> set_empic1d_schedule!(es; species_dt = rows),

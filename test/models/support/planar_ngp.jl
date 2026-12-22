@@ -43,9 +43,3 @@ stepper(species; cells = grid(), error_control = control(), options...) =
     PlanarNGPEMPICStepper(cells, species; error_control, options...)
 calendar(; options...) =
     stepper(streams(); species_dt = [1 / 2, 3 / 4], event_budget = 64, options...)
-
-# Replace one entry of nested named tuples.
-damage(value, name, rest...) = state -> merge(
-    state,
-    (; name => isempty(rest) ? value : damage(value, rest...)(state[name])),
-)

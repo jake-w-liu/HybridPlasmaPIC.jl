@@ -163,16 +163,23 @@ end
             foreach(f -> fill!(f, 0), (E[3], B[1], B[2]))
         end
         fields = Model === EMPIC1D ? (E[1], E[2], B[3]) : (E, B)
-        for relativistic in (false, true)
-            kick(s...) = relativistic ? H._boris_rel(s..., dt, c) : boris_kick(s..., dt)
+        samples = [map(f -> f[p], (velocity..., E..., B...)) for p = 1:4]
+        kicks = (s -> boris_kick(s..., -1.0, dt), s -> H._boris_rel(s..., factor, dt, c))
+        for (relativistic, kick) in zip((false, true), kicks)
             foreach(copyto!, ps.v, velocity)
             H._push_velocities!(Model(g, 1; c, relativistic), ps, fields..., dt)
-            for p = 1:4
-                at(vectors) = map(f -> f[p], vectors)
-                @test at(ps.v) == kick(at(velocity)..., at(E)..., at(B)..., factor)
-            end
+            @test collect(zip(ps.v...)) == kick.(samples)
         end
     end
+end
+
+@testset "The kick without range checks agrees with the checked one" begin
+    rng, factor = Xoshiro(4), H._validated_boris_factor(ParticleSet{1,Float64}(1; q = -1))
+    arguments = (0.5, -0.25, 1.0, randn(rng, 6)..., factor, 1 / 8, 2.0)
+    fast, checked = H._boris_rel_native(arguments...), H._boris_rel(arguments...)
+    @test maximum(abs, fast .- checked) <= 16eps()
+    strong = (0.0, 0.0, 0.0, 2.0^40, zeros(5)..., factor, 1.0, 1.0)
+    @test_throws "subluminal velocity domain" H._boris_rel_native(strong...)
 end
 
 # The cells hold small differences of large charges. Each of them is rounded once.
@@ -273,8 +280,7 @@ end
         () -> H._empic_weighted_derivative(ntuple(_ -> nothing, count), weights, :electric, 1)
     shift(cell, amount) = () -> H._empic_complete_charge_shift!([cell], amount)
     check_inputs(
-        "projection grid axes differ" =>
-            () -> H._spectral_divergence_project!(ones3, zeros(5), g),
+        "projection grid axes differ" => () -> H._spectral_divergence_project!(ones3, zeros(5), g),
         "uniform shift must be finite" => shift(1.0, Q(1, 0)),
         "requires finite input cells" => shift(NaN, Q(1)),
         "derivative weights are invalid" => weigh(),

@@ -46,10 +46,11 @@ end
         @test work.field_change ≈ -work.used atol = 64eps()
     end
 
-    # An alternating density has no field on an even grid.
-    jump = empic1d_charge_jump(grid(), fill(0.3, 4), zeros(4), [1.0, -1, 1, -1])
-    @test jump.electric_after == fill(0.3, 4) && jump.impulse == zeros(4)
-    @test [(mode.index, mode.charge_delta) for mode in jump.excluded.modes] == [(1, 0), (3, 1)]
+    # An alternating density has no field on an even grid. The transform of 14 cells has rounding
+    # errors, but they do not appear.
+    jump = empic1d_charge_jump(grid(14), fill(0.3, 14), zeros(14), repeat([1.0, -1], 7))
+    @test jump.electric_after == fill(0.3, 14) && jump.impulse == zeros(14)
+    @test [(mode.index, mode.charge_delta) for mode in jump.excluded.modes] == [(1, 0), (8, 1)]
 end
 
 # One particle of unit charge and mass in uniform fields. Its acceleration is E + w*B.
@@ -212,6 +213,8 @@ end
         "an exact cut and outgoing velocity" => event(crossing(1, 11, -1)),
         "disagrees with the incoming owner" => event(crossing(1, 11, 1); owners = [[2, 1], [1]]),
         "mobility rows differ" => event(; mobile = [true]),
+        "species vector must use one-based axes" =>
+            event(; sets = view([pair, pair, fixed], Base.IdentityUnitRange(2:3))),
         "charges must be finite" => single(particles([0], [0]; q = Inf)),
         "weights must be finite and nonnegative" => single(particles([0], [0]; weight = -1)),
         "event density cannot be stored" => single(particles([0], [0]; q = 2, weight = floatmax())),
