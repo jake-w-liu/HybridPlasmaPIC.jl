@@ -49,8 +49,8 @@ nearest(got, want) = all(abs.(big.(got) - want) .<= big.(eps.(got)) / 2 .+ big"1
 
 # Follow a drift from wall to wall. `turn(face, ordinal, v, crossing, position)` gives the
 # velocity after a contact, `spin` the angular velocity of both walls.
-function check_legs(turn, mesh, drift, start, velocity, duration; spin = (0, 0))
-    T, p, v, rest = eltype(mesh.r), Q[start...], Q[velocity...], Q(duration)
+function check_legs(@nospecialize(turn), mesh, @nospecialize(drift), start, speed, duration, spin)
+    T, p, v, rest = eltype(mesh.r), Q[start...], Q[speed...], Q(duration)
     for (ordinal, event) in enumerate(drift.events)
         c, elapsed = contact(event), Q(duration) - rest
         face, time = first_exit(mesh, p, v, rest)
@@ -161,7 +161,7 @@ end
         mesh = annulus(T; shape = SHIFTED, triangularity)
         phase = toroidal_annulus_material_phase(mesh, p)
         elastic = toroidal_annulus_specular_drift(mesh, phase, v, duration)
-        check_legs(mesh, elastic, p, v, duration) do face, _, v, crossing, _
+        check_legs(mesh, elastic, p, v, duration, (0, 0)) do face, _, v, crossing, _
             bounce(1, v, normal(mesh, crossing, face))
         end
         @test Set(event.face for event in elastic.events) == Set(1:2)
@@ -170,12 +170,12 @@ end
         @test collect(mapped) ≈ Float64[elastic.position...] atol = 8eps(T)
 
         passive = fly(mesh, H._tah_restitution_wall(T, e))
-        check_legs(mesh, passive, p, v, duration) do face, _, v, _, at
+        check_legs(mesh, passive, p, v, duration, (0, 0)) do face, _, v, _, at
             bounce(e[face], v, normal(mesh, at, face))
         end
         wall = H._tah_thermal_wall(T, temperature, seed, spin)
         diffuse = fly(mesh, H._TAHThermalFlight(wall, values(key)...))
-        check_legs(mesh, diffuse, p, v, duration; spin) do face, ordinal, _, _, at
+        check_legs(mesh, diffuse, p, v, duration, spin) do face, ordinal, _, _, at
             emit(face, ordinal, at, normal(mesh, at, face))
         end
     end
@@ -184,7 +184,7 @@ end
     outer = (; law = :thermal, temperature = temperature[2], seed, angular_velocity = spin[2])
     walls = H._tah_mixed_wall_policy(T, (; inner = :specular, outer))
     mixed = fly(mesh, H._TAHMixedFlight{T}(walls, values(key)...))
-    check_legs(mesh, mixed, p, v, duration; spin = (0, spin[2])) do face, ordinal, v, crossing, at
+    check_legs(mesh, mixed, p, v, duration, (0, spin[2])) do face, ordinal, v, crossing, at
         face == 1 && return bounce(1, v, normal(mesh, crossing, face))
         return emit(face, ordinal, at, normal(mesh, at, face))
     end
