@@ -30,7 +30,8 @@ function cheapest(dt, longest, field_dt_max, cost; events = Inf, previous = noth
             kicks = map(stride -> stride == 0 ? 0 : n ÷ stride, strides)
             intervals = map(k -> k == 0 ? 0.0 : dt / k, kicks)
             old = priming ? (; fast = dt / n, species = intervals) : previous
-            all(intervals .<= longest) && all((old.species .+ intervals) ./ 2 .<= longest) &&
+            all(intervals .<= longest) &&
+                all((old.species .+ intervals) ./ 2 .<= longest) &&
                 max(dt / n, (old.fast + dt / n) / 2) <= field_dt_max || continue
             count = sum(kicks) + n + priming * (1 + sum(MOBILE))
             price = cost.field * (n + priming) + cost.charge * 2n * sum(COUNTS)
@@ -144,15 +145,16 @@ end
 
 @testset "Infeasible requests and altered plans are rejected" begin
     species, longest, mobile = roster(1), (0.34, 0.5, 0.0), collect(MOBILE)
-    ask(dt = 1; options...) = () -> plan_empic_schedule(
-        line(),
-        species,
-        dt;
-        mobile,
-        species_dt_max = longest,
-        n_sub_candidates = 1:12,
-        options...,
-    )
+    ask(dt = 1; options...) =
+        () -> plan_empic_schedule(
+            line(),
+            species,
+            dt;
+            mobile,
+            species_dt_max = longest,
+            n_sub_candidates = 1:12,
+            options...,
+        )
     good = ask()()
     collection(; options...) =
         EMPIC1D(line(), species; mobile, neutrality = :neutralize, options...)

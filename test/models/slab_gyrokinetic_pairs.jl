@@ -107,9 +107,10 @@ const CASES = [
     saved = H._sg_configuration(st)
     @test pairs == 0 ? saved.pitch_collision_rate == 2.0^70 : saved.pair_collision_rate == 2.0^90
     tilt = (get(options, :mirror_amplitude, 0), get(options, :mirror_y_amplitude, 0))
-    energies() = each(species) do p, i
-        return p.m * p.vpar[i]^2 / 2 + p.mu[i] * strength(tilt, p.X[3][i])
-    end
+    energies() =
+        each(species) do p, i
+            return p.m * p.vpar[i]^2 / 2 + p.mu[i] * strength(tilt, p.X[3][i])
+        end
     momenta() = each((p, i) -> p.m * p.vpar[i], species)
     energy, momentum, total, field = energies(), momenta(), ledger(st, species), field_energy(st)
     # In such a short interval no marker moves between the two halves of the collisions.
@@ -139,7 +140,7 @@ const CASES = [
         # The first cell has more markers than partners. Random pairs still reach each marker.
         settled = energies()
         foreach(_ -> step!(st, species, 2.0^-70), 1:8)
-        @test all((energies() .!= settled)[[1, 2, 3, 8, 9]])
+        @test all((energies().!=settled)[[1, 2, 3, 8, 9]])
     end
     @test all(iszero, getfield(receipt(init!(st, species)), 1))
 end
@@ -240,7 +241,8 @@ const UNIFORM = [(1 / 2, 1 / 3), (1 / 3, 1 / 5)] # A uniform share and its squar
     draws = map(1:4000) do _
         r = H._sg_perpendicular_pair_row(Float64, st.mirror, B0, L[3], z..., mu..., Q.(w)..., rng)
         moved, share = C[1] * (r.ma - mu[1]), C[1] * r.ma / sum(C .* mu)
-        defect = abs(sum(C .* (r.ma, r.mb)) - sum(C .* mu)) + abs(abs(moved) - Float64(r.transfer))
+        defect =
+            abs(sum(C .* (r.ma, r.mb)) - sum(C .* mu)) + abs(abs(moved) - Float64(r.transfer))
         return (share, share^2, defect)
     end
     check_means(draws, UNIFORM)

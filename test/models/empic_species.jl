@@ -280,7 +280,8 @@ end
     later(time) = time + 1 // 64
     refused = (
         common = [
-            "missing required fields" => state -> Base.structdiff(state, (; particle_layout = 1)),
+            "missing required fields" =>
+                state -> Base.structdiff(state, (; particle_layout = 1)),
             "collection checkpoint schema" => put(:empic, :integrator),
             "background_charge does not match" => put(1.0, :n0),
             "neutrality policy does not match" => put(:neutralize, :neutrality),
@@ -441,9 +442,10 @@ end
             return act!(model, sets)
         end
     end
-    limited(; travel = 1e-6, options...) = after(:adaptive) do es, _
-        set_empic1d_schedule!(es; schedule_limits = merge(LIMITS, (; travel)), options...)
-    end
+    limited(; travel = 1e-6, options...) =
+        after(:adaptive) do es, _
+            set_empic1d_schedule!(es; schedule_limits = merge(LIMITS, (; travel)), options...)
+        end
     read_only = map(species) do ps
         x = map(Base.Experimental.Const, ps.x)
         return ParticleSet{1,Float64}(x, ps.v, ps.weight, ps.id, ps.tag, ps.q, ps.m)

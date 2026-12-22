@@ -185,9 +185,7 @@ end
     range &&
         _boris_first_order_accurate((vx, vy, vz), (Ex, Ey, Ez), (Bx, By, Bz), factor, dt) &&
         return out
-    range &&
-        _boris_kick_dd(out, vx, vy, vz, Ex, Ey, Ez, Bx, By, Bz, factor, dt) &&
-        return out
+    range && _boris_kick_dd(out, vx, vy, vz, Ex, Ey, Ez, Bx, By, Bz, factor, dt) && return out
     return _boris_kick_repair(out, vx, vy, vz, Ex, Ey, Ez, Bx, By, Bz, factor, dt, range)
 end
 

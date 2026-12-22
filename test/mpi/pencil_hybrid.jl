@@ -224,11 +224,8 @@ end
     plain = ConductingElectrons(7 / 5; κ = 0)
     aligned(κ...) = FieldAlignedConductingElectrons(7 / 5; along(κ...)...)
     # Electrons with such a small mass have no limit for their heat flux.
-    light = FieldAlignedFluxLimitedConductingElectrons(
-        7 / 5;
-        along(0.4, 0.1)...,
-        electron_mass = 1e-40,
-    )
+    light =
+        FieldAlignedFluxLimitedConductingElectrons(7 / 5; along(0.4, 0.1)..., electron_mass = 1e-40)
     for (K, closure, heat, counts) in (
         (Diagonal([0.3, 0.1, 0.2]), plain, (; electron_conductivity_axes = (0.3, 0.1, 0.2)), N),
         (tensor, plain, (; electron_conductivity_tensor = tensor), N),

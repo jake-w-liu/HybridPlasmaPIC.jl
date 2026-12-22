@@ -7,13 +7,8 @@ Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 const H = HybridPlasmaPIC
 
 const TORUS = (; R0 = 3.0, r_inner = 0.5, r_outer = 1.0)
-const SHAPE = (;
-    elongation = 1.5,
-    Z0 = 0.5,
-    vertical_shift = 0.25,
-    radial_shift = 0.25,
-    triangularity = 0.25,
-)
+const SHAPE =
+    (; elongation = 1.5, Z0 = 0.5, vertical_shift = 0.25, radial_shift = 0.25, triangularity = 0.25)
 const BATH = (; number_density = 0.5, heat_capacity = 4.0, initial_temperature = 1.0)
 const PROFILE = [0.25 + j / 16 + k / 32 for j = 1:5, k = 1:3]
 const STEP = 1 / 32
@@ -326,8 +321,7 @@ end
         foreach(d -> fill!(p.x[d], x), 1:3)
         return p
     end
-    build(ions = [marker()]; options...) =
-        () -> ToroidalAnnulusHybridPIC(mesh, ions; options...)
+    build(ions = [marker()]; options...) = () -> ToroidalAnnulusHybridPIC(mesh, ions; options...)
     crowd = marker(; count = 45)
     reservoirs(setting, pressure = PROFILE) =
         H._tah_reservoirs_at_initialization(setting, pressure, mesh)

@@ -259,16 +259,8 @@ function _implicit_em_reserve!(st::ImplicitEMPICStepper{D,T}, species) where {D,
     for a in (w.Ep..., w.Bp...)
         resize!(a, total)
     end
-    for a in (
-        w.z,
-        w.residual,
-        w.probe,
-        w.probe_residual,
-        w.trial,
-        w.trial_residual,
-        w.rhs,
-        w.action,
-    )
+    for a in
+        (w.z, w.residual, w.probe, w.probe_residual, w.trial, w.trial_residual, w.rhs, w.action)
         resize!(a, n)
     end
     length(w.solver.x) == n || (w.solver = _implicit_hybrid_solver(T, n, st.controls.memory))
@@ -354,15 +346,7 @@ function _implicit_em_storage(st::ImplicitEMPICStepper{D,T}) where {D,T}
         all(a -> length(a) == total, (w.Ep..., w.Bp...)) &&
         all(
             a -> length(a) == n,
-            (
-                w.residual,
-                w.probe,
-                w.probe_residual,
-                w.trial,
-                w.trial_residual,
-                w.rhs,
-                w.action,
-            ),
+            (w.residual, w.probe, w.probe_residual, w.trial, w.trial_residual, w.rhs, w.action),
         ) || throw(DimensionMismatch("implicit EM nonlinear/gather dimensions differ"))
     _validate_gmres_workspace_layout(w.solver, n)
     all(a -> length(a) == n, _gmres_workspace_vectors(w.solver)) ||

@@ -130,10 +130,7 @@ end
             () -> model((0, 1); walls = (:grounded, :periodic)),
         "must vanish on Neumann axes" => () -> model((0, 1); walls = (:periodic, :insulated)),
         "requires vacuum relative permittivity" => () -> model(; permittivity = 2),
-        "requires homogeneous Neumann faces" => () -> model(
-            (1, 0);
-            walls = (:periodic, :insulated),
-            neumann_flux = ((0, 0), (1, -1)),
-        ),
+        "requires homogeneous Neumann faces" =>
+            () -> model((1, 0); walls = (:periodic, :insulated), neumann_flux = ((0, 0), (1, -1))),
     )
 end

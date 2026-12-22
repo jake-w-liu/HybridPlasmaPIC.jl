@@ -132,8 +132,7 @@ end
         on_rank(1, "does not advance the clock") => () -> advance!(model, faulty(1e-18, 1 / 8)),
         on_rank(1, "originally finite and nonnegative") =>
             () -> advance!(model, faulty(-big"1e-400", 0)),
-        on_rank(1, "must survive grid conversion") =>
-            () -> advance!(model, faulty(big"1e-400", 0)),
+        on_rank(1, "must survive grid conversion") => () -> advance!(model, faulty(big"1e-400", 0)),
         on_rank(1, "configuration differs") => () -> advance!(model, faulty(1 / 32, 1 / 16)),
         on_rank(1, "NB must be an integer") => () -> recommended_dt(model; NB = faulty(1.0, 1)),
         on_rank(1, "NB must be a positive") => () -> recommended_dt(model; NB = faulty(0, 1)),

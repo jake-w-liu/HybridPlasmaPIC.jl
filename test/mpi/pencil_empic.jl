@@ -173,8 +173,7 @@ advance!(model, dt = 1 / 8) = step_empic!(model, model.owners, dt)
     grid = distributed_fourier_grid(N, 1e3 .* LENGTHS)
     huge = init_empic!(distributed_empic(grid, rest; grid_dc = :project), rest)
     check_inputs(
-        on_rank(1, "must be CIC(), TSC() or PCS()") =>
-            () -> build(; shape = faulty(NGP(), CIC())),
+        on_rank(1, "must be CIC(), TSC() or PCS()") => () -> build(; shape = faulty(NGP(), CIC())),
         on_rank(1, "a Vector of 3D ParticleSets") => () -> build(faulty(Tuple(mine), mine)),
         on_rank(1, "nothing or a vector of Bool") => () -> build(; mobile = faulty(1, nothing)),
         on_rank(1, "one Boolean per species") => () -> build(; mobile = trues(faulty(3, 2))),
@@ -253,10 +252,8 @@ end
 
     # In very strong fields, the derivatives exceed the largest number, or particles move as fast
     # as light within the rounding error.
-    for (message, strength, options) in (
-        ("materialized curl", 1e308, (;)),
-        ("subluminal", 1e100, (; relativistic = true)),
-    )
+    for (message, strength, options) in
+        (("materialized curl", 1e308, (;)), ("subluminal", 1e100, (; relativistic = true)))
         strong = rest(; options...)
         foreach(E -> parent(E) .*= strength, strong.E)
         held = state(strong)

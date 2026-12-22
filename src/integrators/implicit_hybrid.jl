@@ -1189,16 +1189,8 @@ function _implicit_hybrid_reserve!(st::ImplicitHybridStepper{D,T}, species) wher
         resize!(a, slots)
     end
     w.chain === nothing || resize!(w.chain, slots - total)
-    for a in (
-        w.z,
-        w.residual,
-        w.probe,
-        w.probe_residual,
-        w.trial,
-        w.trial_residual,
-        w.rhs,
-        w.action,
-    )
+    for a in
+        (w.z, w.residual, w.probe, w.probe_residual, w.trial, w.trial_residual, w.rhs, w.action)
         resize!(a, n)
     end
     if length(w.solver.x) != n

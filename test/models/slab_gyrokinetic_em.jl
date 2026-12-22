@@ -206,11 +206,12 @@ end
     em, stage = st.electromagnetic, st.work.endpoint
     foreach((row, v) -> row.vpar .= v, stage, ((0.25, 0.75, 1.25, -2.75), SPEEDS[2:3]...))
     fill!(em.projected, 9 // 10)
-    mechanical() = sum(1:3) do k
-        shift = Q(CHARGES[k]) / Q(MASSES[k]) * 9 // 10
-        speeds = [Q(Float64(Q(v) - shift)) for v in stage[k].vpar]
-        return sum(Q.(MASSES[k] .* species[k].weight) .* speeds .^ 2) / 2
-    end
+    mechanical() =
+        sum(1:3) do k
+            shift = Q(CHARGES[k]) / Q(MASSES[k]) * 9 // 10
+            speeds = [Q(Float64(Q(v) - shift)) for v in stage[k].vpar]
+            return sum(Q.(MASSES[k] .* species[k].weight) .* speeds .^ 2) / 2
+        end
     before = mechanical()
     r = H._sg_parallel_ring_pairs!(em, species, st._mu, stage, st.pair, 1.0)
     @test r.kinetic_rounding == mechanical() - before != 0

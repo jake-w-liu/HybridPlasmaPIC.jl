@@ -63,8 +63,7 @@ apply(A, s) = mul!(similar(s), A, s)
         "hall_preconditioner_input" => () -> apply(hall, NaN * waves),
         "hall_preconditioner_input" => () -> apply(hall, wide),
         "hall_preconditioner_input" => () -> apply(advection, NaN * waves),
-        "hall_preconditioner_input" =>
-            () -> apply(advection, [i > 99 ? NaN : 0.0 for i = 1:114]),
+        "hall_preconditioner_input" => () -> apply(advection, [i > 99 ? NaN : 0.0 for i = 1:114]),
         "boris_chain_preconditioner_input" => () -> apply(chain, NaN * v),
         # The fields of both signs and the sum over the substeps grow beyond the largest number.
         "hall_preconditioner_output" => () -> apply(hall, floatmax() * sign.(waves)),
@@ -99,8 +98,7 @@ end
 end
 
 @testset "Preconditioners stay bounded and are left out where they do nothing" begin
-    uniform(closure, preconditioner; drift = REST) =
-        setup(closure; wave = 0, drift, preconditioner)
+    uniform(closure, preconditioner; drift = REST) = setup(closure; wave = 0, drift, preconditioner)
     # In a very long step the inverse of a wave along x levels off at a fixed strength.
     for (closure, preconditioner, drift, rows, strength) in (
         (ADIABATIC, :hall, REST, 70:84, eps()^(1 / 2)),
@@ -118,8 +116,7 @@ end
         @test last(linearized(st, species, h)) === I
     end
     # The wave numbers must be odd, and their squares for the heat conduction even.
-    for (preconditioner, name) in
-        ((:hall, :ik), (:hall_advection, :ik), (:hall_advection, :kfull))
+    for (preconditioner, name) in ((:hall, :ik), (:hall_advection, :ik), (:hall_advection, :kfull))
         st, species = uniform(CONDUCTING, preconditioner)
         getfield(st.g, name)[1][2] *= 2
         check_inputs("hall_preconditioner_symbol" => () -> linearized(st, species, 1 / 4))
@@ -379,8 +376,7 @@ end
         "requires a power density" => heat(nothing; electron_heat_envelope = PULSE),
         "electron heat envelope times must increase strictly" => pulse((1, 1), (0, 1)),
         "electron heat gains must be nonnegative" => pulse((0, 1), (0, -1)),
-        "heating requires evolving pressure" =>
-            model(GYROTROPIC; electron_heat_power_density = 1),
+        "heating requires evolving pressure" => model(GYROTROPIC; electron_heat_power_density = 1),
     )
     @test first(heat(0)()).external_heat === nothing
     built = setup()
@@ -430,8 +426,7 @@ end
                 (st, _) -> st.heat_phase = (elapsed = big(0) // 1, opening_time = 0.0),
             "owns electron heat profile scratch" => scratch,
             "binding storage differs" => (st, _) -> pop!(st._population_counts),
-            "n storage differs" =>
-                (st, _) -> st.work.old = H.HybridFields{2,Float64}((3, 3)),
+            "n storage differs" => (st, _) -> st.work.old = H.HybridFields{2,Float64}((3, 3)),
             "clock and field references" => (st, _) -> replaced(st; last_dt = st.time),
             "stage species count" => (st, _) -> pop!(st.work.old_species),
             "Fourier work dimensions" =>
@@ -440,7 +435,8 @@ end
             "grid work dimensions" => (st, _) -> st.work.density_scratch = small,
             "conduction scratch" => (st, _) -> edit(st, :work; conductivity = 1.0),
             "flux scratch" => (st, _) -> edit(st, :work; conduction_work = nothing),
-            "flux work dimensions" => (st, _) -> edit(st, :work, :conduction_work; channel = exact),
+            "flux work dimensions" =>
+                (st, _) -> edit(st, :work, :conduction_work; channel = exact),
             "GMRES workspace dimensions" => (st, _) -> pop!(st.work.solver.c),
             "GMRES vector lengths" => (st, _) -> pop!(st.work.solver.x),
             "nonlinear vector dimensions" => (st, _) -> pop!(st.work.rhs),
@@ -452,27 +448,32 @@ end
         ),
         HEATING => (
             "heat phase is malformed" => (st, _) -> st.heat_phase = nothing,
-            "schedule inventory differs" => (st, _) -> edit(st, :external_heat; envelope = nothing),
+            "schedule inventory differs" =>
+                (st, _) -> edit(st, :external_heat; envelope = nothing),
             "schedule changed" => (st, _) -> source(st).envelope.gains[2] = 2,
             "profile changed" => (st, _) -> source(st).power_density[1] = 0,
-            "profile storage differs" => (st, _) -> edit(st, :external_heat; power_density = small),
+            "profile storage differs" =>
+                (st, _) -> edit(st, :external_heat; power_density = small),
             "schedule storage overlaps" =>
-                (st, _) -> edit(st, :external_heat; profile_reference = source(st).power_density),
+                (st, _) ->
+                    edit(st, :external_heat; profile_reference = source(st).power_density),
             "alias electron heat schedule" =>
                 (st, _) -> st.work.pressure_rate = source(st).power_density,
         ),
         (; electron_heat_power_density = 1) => ("disagrees with the uniform source" => scratch,),
         (; preconditioner = :hall) => (
             "Hall work dimensions" =>
-                (st, _) -> edit(st, :work, :hall; inverse = similar(st.work.hall.inverse, 3, 3)),
+                (st, _) ->
+                    edit(st, :work, :hall; inverse = similar(st.work.hall.inverse, 3, 3)),
         ),
         (; preconditioner = :hall_advection) => (
-            "advection work dimensions" => (st, _) -> edit(
-                st,
-                :work,
-                :advection;
-                magnetic_inverse = similar(st.work.advection.magnetic_inverse, 3, 3),
-            ),
+            "advection work dimensions" =>
+                (st, _) -> edit(
+                    st,
+                    :work,
+                    :advection;
+                    magnetic_inverse = similar(st.work.advection.magnetic_inverse, 3, 3),
+                ),
             "pressure inverse dimensions" =>
                 (st, _) -> edit(st, :work, :advection; pressure_inverse = complex(small)),
         ),

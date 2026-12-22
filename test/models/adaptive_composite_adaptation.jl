@@ -81,10 +81,8 @@ end
     tube, torus = (:grounded, :periodic), (:periodic, :periodic)
     closed, tiny = (:insulated, :insulated), big(10.0)^-400
     ramp = (0.0, 1.0, 0.0, 1.0)
-    refuse(walls = (:grounded, :grounded); options...) =
-        () -> build(walls, pair(walls); options...)
-    knots(steps, corners; options...) =
-        refuse(; electrode_program = (; steps, corners), options...)
+    refuse(walls = (:grounded, :grounded); options...) = () -> build(walls, pair(walls); options...)
+    knots(steps, corners; options...) = refuse(; electrode_program = (; steps, corners), options...)
     load(change!) = () -> (species = pair(); change!(species); model(; species))
     # A potential of 1e149 over a cell of width 1e-160 has a mean field above 1e308.
     small = (; L = (2e-160, 2e-160), clouds = YeeTriangularCloud.((1e-161, 1e-161)))

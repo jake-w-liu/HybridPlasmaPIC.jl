@@ -252,10 +252,11 @@ end
     act(act!) = after(st -> nothing; act!)
     fresh(act!) = () -> act!(paired())
     # The model compares the clock of its fields with a copy.
-    clocked(edit!) = after() do st
-        edit!(st.inner)
-        st.clock = H._paired_empic_clock(st.inner)
-    end
+    clocked(edit!) =
+        after() do st
+            edit!(st.inner)
+            st.clock = H._paired_empic_clock(st.inner)
+        end
     # Let the work arrays for new electrons share an array with the model.
     function share(array)
         return after() do model

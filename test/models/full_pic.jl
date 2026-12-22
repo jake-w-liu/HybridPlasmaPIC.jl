@@ -133,10 +133,11 @@ const CASES = ((EMPIC1D, Float64, (4,)), (EMPIC1D, Float32, (4,)), (EMPIC, Float
         E, B, J, c = exact(electric(es)), exact(magnetic(es)), exact(current(es)), Q(es.c)
         # A bound of each component of a curl, in which the two other components take part, and on
         # one axis only the two neighbours.
-        reach(F) = ntuple(3) do d
-            f, k = abs.(F[mod1(d + 1, 3)]) .+ abs.(F[mod1(d + 2, 3)]), sum(k -> Q(k[2]), g.kvec)
-            return k .* (planar ? circshift(f, 1) .+ circshift(f, -1) : fill(maximum(f), n))
-        end
+        reach(F) =
+            ntuple(3) do d
+                f, k = abs.(F[mod1(d + 1, 3)]) .+ abs.(F[mod1(d + 2, 3)]), sum(k -> Q(k[2]), g.kvec)
+                return k .* (planar ? circshift(f, 1) .+ circshift(f, -1) : fill(maximum(f), n))
+            end
         sizes(F, change) = map((f, moved) -> abs.(f) .+ moved, F, change)
 
         half, whole = Q(before) / 2, (Q(before) + Q(dt)) / 2

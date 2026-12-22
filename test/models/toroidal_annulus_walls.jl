@@ -302,8 +302,7 @@ end
     thermal(temperature = (1.0, 1.0), spin = 0.0; seed = 1) =
         H._tah_thermal_wall(Float64, temperature, seed, (spin, spin))
     diffuse(wall = thermal(); mass = 1) = H._TAHThermalFlight(wall, Q(mass), 1, 1, 1, UInt64(1))
-    phase(point; coordinates = :logical) =
-        toroidal_annulus_material_phase(mesh, point; coordinates)
+    phase(point; coordinates = :logical) = toroidal_annulus_material_phase(mesh, point; coordinates)
     # The tangent of the outer wall, and a flight that crosses this wall along the line of its
     # inflection. Both have no normal velocity when they leave.
     tangent = (5 / 2, 0.0, 0.0), (0.0, 1.0, 0.0)

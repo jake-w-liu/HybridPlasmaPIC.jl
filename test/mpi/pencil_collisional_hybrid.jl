@@ -205,8 +205,7 @@ end
             () -> build(; collision_seed = faulty(nothing, SEED)),
         on_rank(1, "unknown global collision stream policy") =>
             () -> build(; collision_stream = faulty(:philox, SHA)),
-        on_rank(1, "configuration differs") =>
-            () -> build(; split = faulty(SYNCHRONOUS, CARRIED)),
+        on_rank(1, "configuration differs") => () -> build(; split = faulty(SYNCHRONOUS, CARRIED)),
     )
 end
 

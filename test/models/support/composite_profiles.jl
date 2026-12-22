@@ -12,8 +12,7 @@ const PLATES = (:grounded, :insulated)
 # remains if two opposite cells without charges are split, because x y is harmonic. If the cell
 # at the origin is split, its center and the center of the box have the stiffness
 # [8/3 -2/3; -2/3 17/6], and g is 16 times the first element of the inverse, which is 51/8.
-const START =
-    (; walls = GROUNDED, c = 0.0, γ = 0.0, b = 0.0, d = [0.0, 0.0], ε = 1.0, fine = false)
+const START = (; walls = GROUNDED, c = 0.0, γ = 0.0, b = 0.0, d = [0.0, 0.0], ε = 1.0, fine = false)
 const COARSE, FINE = ((0, (1, 2)), (0, (2, 1))), ((0, (1, 1)), (0, (2, 2)))
 strength(now) = now.fine ? 51 / 8 : 3 / 8
 

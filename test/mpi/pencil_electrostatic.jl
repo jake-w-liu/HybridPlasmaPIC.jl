@@ -74,8 +74,7 @@ const RUNS = (
 
     # Ranks with other cells take over the run from its files, and from the model itself.
     grid = pencils(; process_grid = grids[2])
-    loaded, moved =
-        [electrostatic(without_particles(species); grid, shape, options...) for _ = 1:2]
+    loaded, moved = [electrostatic(without_particles(species); grid, shape, options...) for _ = 1:2]
     in_directory() do directory
         save_mpi_checkpoint(directory, model)
         @test load_mpi_checkpoint!(loaded, directory; repartition = true) === loaded
@@ -151,8 +150,7 @@ end
     mine = share(plasma())
     build(species = mine; options...) = electrostatic(species; options...)
     check_inputs(
-        on_rank(1, "must be CIC(), TSC() or PCS()") =>
-            () -> build(; shape = faulty(NGP(), CIC())),
+        on_rank(1, "must be CIC(), TSC() or PCS()") => () -> build(; shape = faulty(NGP(), CIC())),
         on_rank(1, "a Vector of 3D ParticleSets") => () -> build(faulty(Tuple(mine), mine)),
         on_rank(1, "neutrality must be") => () -> build(; neutrality = faulty(:none, :require)),
         on_rank(1, "must explicitly be :project") => () -> build(; grid_dc = faulty(1, :project)),

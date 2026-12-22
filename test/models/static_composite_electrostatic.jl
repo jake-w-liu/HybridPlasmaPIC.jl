@@ -187,10 +187,8 @@ end
     check_inputs(
         "call init! before" => () -> step!(build(pair()), pair(), 1 / 4),
         "ordinary Vector particles" => () -> build([ParticleSet{1,Float32}(0)]),
-        "offset arrays are not supported" => () -> H._sce_population_storage(
-            view(pair(), Base.IdentityUnitRange(2:2)),
-            Float64,
-        ),
+        "offset arrays are not supported" =>
+            () -> H._sce_population_storage(view(pair(), Base.IdentityUnitRange(2:2)), Float64),
         "background_charge must be finite" => refuse(identity; background_charge = NaN),
         "weights must be finite and nonnegative" => refuse(s -> s[1].weight[1] = -1),
         "positions and velocities must be finite" => refuse(s -> s[1].v[1][1] = NaN),

@@ -109,10 +109,11 @@ function cloud(shape, x, g)
     return [prod(map(getindex, along, Tuple(I))) for I in CartesianIndices(g.n)]
 end
 
-deposited(species, shape, g) = sum(species) do ps
-    parts = (w .* cloud(shape, getindex.(ps.x, p), g) for (p, w) in enumerate(ps.weight))
-    return ps.q .* sum(parts; init = zeros(BigFloat, g.n)) ./ prod(big, g.dx)
-end
+deposited(species, shape, g) =
+    sum(species) do ps
+        parts = (w .* cloud(shape, getindex.(ps.x, p), g) for (p, w) in enumerate(ps.weight))
+        return ps.q .* sum(parts; init = zeros(BigFloat, g.n)) ./ prod(big, g.dx)
+    end
 
 # The field at the old positions changes the velocities, which then move the particles.
 function leap!(species, E, shape, g, kick, drift)
@@ -147,7 +148,8 @@ end
 
 const RUNS = (
     "Electrons in 1-D with PCS" => () -> electrons(Electrostatic1D, PCS(), box(Float64, (3,))),
-    "Electrons in 2-D with NGP" => () -> electrons(ElectrostaticPIC, NGP(), box(Float32, (4, 3))),
+    "Electrons in 2-D with NGP" =>
+        () -> electrons(ElectrostaticPIC, NGP(), box(Float32, (4, 3))),
     "Populations in 2-D with TSC" => () -> mixture(TSC(), box(Float64, (3, 4)); NEUTRALIZED...),
     "Populations in 3-D with CIC" => () -> mixture(CIC(), box(Float64, (3, 4, 3))),
 )

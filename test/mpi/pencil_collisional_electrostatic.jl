@@ -291,8 +291,7 @@ end
         "zero background and neutrality=:require" =>
             () -> wrap(electrostatic(mine; background_charge = 1), mine),
         "at most 65535 species" => () -> limit(PHILOX, SEED, CELLS, 65536),
-        "global cell count must lie in" =>
-            () -> limit(PHILOX, SEED, (; n = (2^12, 2^12, 2^8)), 1),
+        "global cell count must lie in" => () -> limit(PHILOX, SEED, (; n = (2^12, 2^12, 2^8)), 1),
     )
     @test limit(PHILOX, SEED, (; n = (2^12, 2^12, 2^8 - 1)), 65535) === PHILOX
     @test build(; coulomb_log = 2).coulomb_log === 2.0

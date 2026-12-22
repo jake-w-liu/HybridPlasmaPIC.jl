@@ -179,9 +179,8 @@ function _sce_storage(st::StaticCompositeElectrostaticPIC{T}, species) where {T}
             throw(ArgumentError("composite scalar state roles must be independent"))
     end
     writable, readonly = _sce_arrays(st, species)
-    _particle_arrays_overlap(writable) && throw(
-        ArgumentError("composite field/particle/history/stage storage must be independent"),
-    )
+    _particle_arrays_overlap(writable) &&
+        throw(ArgumentError("composite field/particle/history/stage storage must be independent"))
     _particle_arrays_overlap(append!(writable, readonly)) && throw(
         ArgumentError("composite writable storage must not alias geometry or ownership metadata"),
     )

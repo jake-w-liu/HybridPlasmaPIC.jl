@@ -315,8 +315,7 @@ end
     positive = "must be finite and positive"
     advanced = step_empic!(init_empic!(electromagnetic(mine), mine), mine, CAP)
     check_inputs(
-        "requires nonrelativistic velocities" =>
-            () -> build(; field = (; relativistic = true)),
+        "requires nonrelativistic velocities" => () -> build(; field = (; relativistic = true)),
         "requires all-mobile EMPIC populations" =>
             () -> colliding(still; FIXED..., coulomb_log = 2),
         "require zero incident Coulomb logarithms" =>

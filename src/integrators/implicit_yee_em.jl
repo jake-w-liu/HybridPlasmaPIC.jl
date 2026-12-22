@@ -667,16 +667,8 @@ function _pyee_reserve!(st::ImplicitYeeEMPICStepper{T}, species) where {T}
     end
     w.specular === nothing || resize!(w.specular.paths, slots)
     dimension = _pyee_dimension(st.g, slots)
-    for a in (
-        w.z,
-        w.residual,
-        w.probe,
-        w.probe_residual,
-        w.trial,
-        w.trial_residual,
-        w.rhs,
-        w.action,
-    )
+    for a in
+        (w.z, w.residual, w.probe, w.probe_residual, w.trial, w.trial_residual, w.rhs, w.action)
         resize!(a, dimension)
     end
     if length(w.solver.x) != dimension
@@ -798,16 +790,7 @@ function _pyee_storage(st::ImplicitYeeEMPICStepper)
         ),
     ) && all(
         a -> length(a) == dimension,
-        (
-            w.z,
-            w.residual,
-            w.probe,
-            w.probe_residual,
-            w.trial,
-            w.trial_residual,
-            w.rhs,
-            w.action,
-        ),
+        (w.z, w.residual, w.probe, w.probe_residual, w.trial, w.trial_residual, w.rhs, w.action),
     ) || throw(DimensionMismatch("compatible Yee nonlinear work differs"))
     _pyee_maxwell_storage(w.maxwell, st.g)
     _validate_gmres_workspace_layout(

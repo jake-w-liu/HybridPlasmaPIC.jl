@@ -150,13 +150,14 @@ end
             triangularity in (0.25, 0.375)
         )...,
         # Here only the inboard points collapse, both to 2^53 + 6.
-        "collapse at a major-radius extremum" => () -> annulus((;
-            R0 = 2.0^53 + 8,
-            r_inner = 1.5,
-            r_outer = 3,
-            radial_shift = 0.25,
-            triangularity = 0.25,
-        )),
+        "collapse at a major-radius extremum" =>
+            () -> annulus((;
+                R0 = 2.0^53 + 8,
+                r_inner = 1.5,
+                r_outer = 3,
+                radial_shift = 0.25,
+                triangularity = 0.25,
+            )),
         "collapse at a major-radius extremum" => () -> annulus((; TRIANGULAR..., R0 = 1e17)),
         "minimum Jacobian is outside" => () -> torus(9e-164),
         "maximum Jacobian is outside" => () -> torus(4.8e152),

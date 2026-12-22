@@ -258,7 +258,7 @@ end
         # group and its residuals by the largest old value.
         units = [ones(54); fill(maximum(abs, old.B), 45); fill(maximum(old.p), 15)]
         @test [H._implicit_pic_scale(st, i, 54) for i in eachindex(z)] == units
-        @test near((units .* residual)[55:end], expected[55:end], 1024eps())
+        @test near((units.*residual)[55:end], expected[55:end], 1024eps())
     end
 end
 

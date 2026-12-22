@@ -253,8 +253,7 @@ function _restore_checkpoint_state!(
     # identity, ordinary storage, cached binding, grid and solver policy are not.
     _implicit_hybrid_binding(st, species; values = false, counts = false)
     _validate_checkpoint_state(s, st)
-    incoming =
-        _ElectrostaticHostParticle{D,T}[_checkpoint_species(p, Val(D), T) for p in s.species]
+    incoming = _ElectrostaticHostParticle{D,T}[_checkpoint_species(p, Val(D), T) for p in s.species]
     prepared, counts = _implicit_hybrid_replacements(incoming)
     fields = HybridFields{D,T}(st.g.n; anisotropic = st.model.closure isa EvolvingCGLElectrons)
     _restore_checkpoint_fields!(_hybrid_field_state(fields), s.fields)
