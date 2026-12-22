@@ -1,0 +1,165 @@
+# Checkpoints of the electromagnetic collections that choose their intervals by an error
+# estimate. A file holds the last step, and loading repeats it.
+using HybridPlasmaPIC, Test, Main.TestSupport
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
+include("support/coupled_empic.jl")
+include("support/saved_states.jl")
+
+# A step of 1/4 first refuses the interval 1/8, because a particle of the second population then
+# crosses more than a quarter of the box. The first population adapts its deadlines.
+const CALENDAR = (
+    species_dt = [1 / 4, 3 / 16, 0, 1 / 4],
+    species_adaptive = [true, false, false, false],
+    species_dt_min = [1 / 1024, 0, 0, 0],
+    schedule_limits = (rotation = 1, electric = 1, travel = 3 / 8, growth = 2),
+    event_budget = 32,
+    error_control = control(; h_max = 1 / 8),
+)
+function line(; start = true, options...)
+    species = plasma((2.0,); fast = -9 / 2)
+    fixed = (; c = 2, mobile = MOBILE, CALENDAR...)
+    es = EMPIC1D(FourierGrid((4,), (2.0,)), species; fixed..., options...)
+    es.Ey .= [1, -2, 3, 1] ./ 16
+    es.Bz .= [3, 2, -1, 1] ./ 8
+    start && init_empic!(es, species)
+    return es, species
+end
+function plane()
+    n, L = (4, 3), (2.0, 0.75)
+    v = (1 / 4, 1 / 2, 1, 1)
+    settings = control(; atol = allowed(; v), extended_spectral_range = :integer_fft_v1)
+    calendar = (; species_dt = [1 / 16, 1, 0, 1], event_budget = 32, error_control = settings)
+    options = (; c = 2, shape = TSC(), relativistic = true, n_sub = 2, calendar...)
+    species = plasma(L)
+    es = EMPIC(FourierGrid(n, L), species; mobile = MOBILE, options...)
+    es.E[2] .= [1, -2, 3, 1] ./ 16
+    es.B[3] .= [3, 2, -1, 1] ./ 8
+    return init_empic!(es, species), species
+end
+
+@testset "Documented format numbers" begin
+    # docs/EMPIC_COUPLED_ERROR_CONTROL.md lists them for two groups of shapes, for one tolerance
+    # or one for each population, and for the two ways to extend the range of the transforms.
+    extend(extended_spectral_range) = (; extended_spectral_range)
+    numbers = [
+        H._ec_checkpoint_version(control(; domain, atol = allowed(; x), extension...)) for
+        extension in ((;), extend(true), extend(:integer_fft_v1)), x in (1, (1, 1)),
+        domain in (:cic_tsc_continuous_v1, :pcs_continuous_v1)
+    ]
+    @test numbers == [4 6; 5 7; 12 13;;; 8 10; 9 11; 14 15]
+end
+
+@testset "A restart repeats the run" begin
+    other = () -> line(; c = 3, n_sub = 2, event_budget = 40)
+    runs = [line(), other(), other()]
+    push!(runs[2][2][1].weight, 1) # A restart also replaces the number of particles.
+    foreach(a -> push!(a, 0), (runs[2][2][1].x..., runs[2][2][1].v...))
+    push!(runs[2][2][1].id, 9)
+    push!(runs[2][2][1].tag, 0)
+    check_restart(() -> popfirst!(runs), (run...) -> step_empic!(run..., 1 / 4))
+    check_restart(plane, (run...) -> step_empic!(run..., 1 / 8))
+end
+
+@testset "A file from before the start or the first step" begin
+    seeds = line(; start = false)
+    saved = H._checkpoint_state(seeds...)
+    es, species = line()
+    H._restore_checkpoint_state!(es, species, saved)
+    @test_throws "initialize coupled full-time data" step_empic!(es, species, 1 / 4)
+    init_empic!(es, species)
+    @test isempty(differences(saved_state(es, species), saved_state(line()...)))
+    phase(change, name) = put(change, :coupled_phase, name)
+    check_damage(seeds, "must retain an empty zero-time history" => phase(Q(1), :initial_energy))
+    check_damage(
+        (es, species),
+        "step-zero phase is advanced" => phase(Q(1), :time),
+        "step-zero source/current inventory" => put(1.0, :fields, :Jx, 1),
+    )
+end
+
+@testset "Damaged files" begin
+    es, species = line()
+    step_empic!(es, species, 1 / 4)
+    call = electromagnetic_diagnostics(es, species).last_error_control_report
+    @test [trial.reason for trial in call.rejections] == [:travel]
+    @test [interval.dt for interval in call.intervals] == fill(1 / 16, 4)
+    deadlines = [(1, 0), (2, 0), (4, 0), (1, 1 // 8), (2, 3 // 16)]
+    @test [(row.species, row.time) for row in call.decisions] == deadlines
+
+    phase(change, path...) = put(change, :coupled_phase, path...)
+    report(change, path...) = phase(change, :report, path...)
+    interval(change, path...) = report(change, :intervals, 1, path...)
+    trial(change, path...) = report(change, :rejections, 1, path...)
+    longer(record) = (; record..., other = 1)
+    # Counters that agree with each other but not with the work of the step.
+    counter(change, name) =
+        phase(change, :costs, name) ∘ report(change, :costs, name) ∘
+        report(change, :cost_after, name)
+    plain = EMPIC1D(es.g, species; mobile = MOBILE)
+    check_inputs(
+        "requires a coupled destination" =>
+            () -> H._restore_checkpoint_state!(plain, species, H._checkpoint_state(es, species)),
+    )
+    check_damage(
+        (es, species),
+        "require schemas 4" => put(3, :schema_version),
+        "envelope has noncanonical fields" => put(:other, :particle_layout),
+        "particle record has noncanonical" => put(longer, :species, 1),
+        "field inventory differs" => put(longer, :fields),
+        "storage roles overlap" => state -> put(state.fields.Ex, :fields, :Ey)(state),
+        "numeric receipt is nonfinite" => put(NaN, :fields, :Ex, 1),
+        "future control is not canonical" => put(Q(1 // 8), :coupled_control, :h_max),
+        "base/event budget differs" => put(0, :n_sub),
+        "saved phase has noncanonical fields" => phase(longer),
+        "exact canonical scalar/vector types" => phase(0.25, :time),
+        "historical admission control is not canonical" =>
+            phase(Q(1 // 8), :admission_control, :h_max),
+        "cost layout differs" => phase(-1, :costs, :trials),
+        "population tolerance policy differs" => put(5, :schema_version),
+        "spectral operator signature differs" => put("", :spectral_signature),
+        "differs from its historical recommendation" => phase(1 / 64, :next_h),
+        "phase exact scalars differ" => phase(Q(-1), :elapsed),
+        "nominal deadline history differs" => phase(raise, :last, 1),
+        "fixed coupled population has an active calendar" => phase(raise, :next, 3),
+        "measured-energy ledger differs" => phase(raise, :field_defect),
+        "ending charge/source differs" => put(raise, :fields, :rho_np1, 1),
+        "report has noncanonical fields" => report(longer),
+        "report policy/source differs" => report(:vector, :kind),
+        "historical calendar proposal differs" => report(nothing, :event_proposal),
+        "report clocks differ" => report(0, :step_after),
+        "report differs from complete phase" => report(raise, :initial_energy),
+        "initial calendar/controller differs" => report(1.0, :initial_next_h),
+        "cumulative work counters differ" => report(raise, :cost_after, :trials),
+        "exceeded its historical work cap" => counter(2000, :trials),
+        "history containers differ" => report(nothing, :decisions),
+        "event/cell bound differs" => report(rows -> rows[1:0], :rejections),
+        "initial inactive calendar differs" => report(1.0, :initial_calendar, :interval, 1),
+        "interval fields differ" => interval(longer),
+        "physical history is discontinuous" =>
+            report(raise, :intervals, 2, :origin, :fields, :Ex, 1),
+        "interval origins differ" => interval(raise, :source_before),
+        "nominal decision ordering differs" => report(2, :decisions, 1, :species),
+        "differs from canonical sampled policy" => report(raise, :decisions, 1, :halvings),
+        "rejected-trial receipt differs" => trial(:other, :reason),
+        "rejected-trial counters differ" => trial(2, :costs, :trials),
+        "no failed measured defect" => trial(:embedded_defect, :reason) ∘ trial(Q(1), :defect),
+        "no failed travel ratio" => trial(Q(1 // 2), :defect),
+        "trial/halving/defect differs" => interval(raise, :norm),
+        "interval clock/materialization differs" => interval(raise, :addition_defect),
+        "accepted-trial work counters differ" => interval(2, :costs, :trials),
+        "source/force/field/rounding replay" => interval(raise, :work, :particle_work),
+        "calendar/retry history differs" =>
+            phase(1 / 8, :interval, 4) ∘ phase(Q(1 // 8), :last, 4),
+        "ending physical fields differ" => put(raise, :fields, :Jx, 1),
+        "ending particles differ" => put(raise, :species, 1, :tag, 1),
+        "counters omit actual" => counter(raise, :trials),
+        "work aggregate differs" => report(raise, :work_used),
+        "work/clock receipt differs" => report(raise, :clock_defect),
+        "verification costs differ from replay" =>
+            counter(lower, :force_evals) ∘ report(lower, :verification_costs, :force_evals),
+    )
+    step_empic!(es, species, 1 / 4)
+    pending = report(raise, :initial_calendar, :next, 1)
+    check_damage((es, species), "initial pending calendar differs" => pending)
+end
