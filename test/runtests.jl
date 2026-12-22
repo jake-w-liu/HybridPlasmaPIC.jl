@@ -35,6 +35,9 @@ const DIRECTORIES = [
     "mpi",
     "device",
 ]
+# Nearly all of the time of these files is compilation, which level 0 cuts in half. The kernels
+# that they call have their own tests, which run at the usual level.
+const MOSTLY_COMPILED = r"^(integrators|initial_conditions|models)/"
 const ON_RANKS = haskey(ENV, "PMI_RANK") # Set by the MPICH launcher.
 const QUEUE = get(ENV, "HPIC_TEST_QUEUE", "") # Set by run_in_processes.
 
@@ -93,13 +96,14 @@ function run_files(files)
     end
 end
 
-# Start this script `count` times. Each process runs the next file that no other has taken. The
-# times of the files appear at once, and all other output of a process when it has ended.
-function run_in_processes(files, count)
+# Start this script up to `count` times. Each process runs the next file that no other has taken.
+# The times of the files appear at once, and all other output of a process when it has ended.
+function run_in_processes(files, count; options = ``)
     mktempdir() do queue
-        command = `$(Base.julia_cmd()) --project=$(Base.active_project()) $(@__FILE__) $files`
+        julia = `$(Base.julia_cmd()) $options --project=$(Base.active_project())`
+        command = `$julia $(@__FILE__) $files`
         command = addenv(ignorestatus(command), "HPIC_TEST_QUEUE" => queue)
-        logs = [joinpath(queue, "$i.log") for i = 1:count]
+        logs = [joinpath(queue, "$i.log") for i = 1:min(count, length(files))]
         processes = [run(pipeline(command; stdout = log, stderr); wait = false) for log in logs]
         for (log, process) in zip(logs, processes)
             wait(process)
@@ -124,8 +128,14 @@ end
     else
         serial = share(filter(!startswith("mpi/"), selected_files()))
         parallel = share(filter(startswith("mpi/"), selected_files()))
-        count = min(parse(Int, get(ENV, "HPIC_TEST_PROCESSES", "1")), length(serial))
-        count > 1 ? run_in_processes(serial, count) : run_files(serial)
+        count = parse(Int, get(ENV, "HPIC_TEST_PROCESSES", "1"))
+        if min(count, length(serial)) > 1
+            models = filter(contains(MOSTLY_COMPILED), serial)
+            run_in_processes(setdiff(serial, models), count)
+            run_in_processes(models, count; options = `-O0`)
+        else
+            run_files(serial)
+        end
         isempty(parallel) || @testset "mpi" begin
             @test success(run(ignorestatus(launch_ranks(parallel))))
         end

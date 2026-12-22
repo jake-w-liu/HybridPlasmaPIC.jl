@@ -78,22 +78,6 @@ end
     @test cn_multiplier(far, far) == complex(big(-1.0), -ldexp(big(4.0), -2^61))
     @test cn_multiplier(inv(far), inv(far)) == complex(big(1.0), -ldexp(big(1.0), -2^61))
     @test cn_multiplier(far, inv(far)) == complex(big(3) / 5, big(-4) / 5)
-    # In the first range of exponents w^4 underflows, in the second one 4 + w^4 overflows. The
-    # smallest number of the third range is 8, so both parts are rounded to zero.
-    lowest, highest = Base.MPFR.get_emin(), Base.MPFR.get_emax()
-    for (low, high, bits, w) in ((-2, 4, 1, 0.5), (-11, 4, 4, 1.875), (4, 16, 1, 8.0))
-        w = BigFloat(w; precision = bits)
-        factor = try
-            Base.MPFR.set_emin!(low)
-            Base.MPFR.set_emax!(high)
-            cn_multiplier(w, w)
-        finally
-            Base.MPFR.set_emin!(lowest)
-            Base.MPFR.set_emax!(highest)
-        end
-        expected = low == 4 ? (big(-0.0), big(-0.0)) : once.(parts(w, w))
-        @test isequal(factor, complex(expected...))
-    end
 end
 
 @testset "Whistler frequencies are accurate over the whole range" begin

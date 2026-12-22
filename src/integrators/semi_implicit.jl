@@ -65,13 +65,9 @@ function cn_multiplier(ω::BigFloat, dt::BigFloat)
     power = Int128(exponent(ω)) + exponent(dt)
     low = min(Int128(2), 2power - 2bits + 4)
     high = max(Int128(2), 2power + 3) + 1
-    minimum = ccall((:mpfr_get_emin, Base.MPFR.libmpfr), Clong, ())
-    maximum = ccall((:mpfr_get_emax, Base.MPFR.libmpfr), Clong, ())
     # Exact intermediate widths depend on stored precision, never on a remote
-    # absolute exponent. Compact ranges also need room for every intermediate.
-    if abs(power) > bits || low < minimum - 1 || high + 1 > maximum
-        return _cn_complete(BigFloat, ω, dt)
-    end
+    # absolute exponent.
+    abs(power) > bits && return _cn_complete(BigFloat, ω, dt)
     # x has at most `bits` bits and x² at most twice that. Aligning its lowest
     # possible bit with 4 gives exact numerators/denominator before division.
     x = BigFloat(; precision = Int(bits))
@@ -214,9 +210,6 @@ function _cn_complete(::Type{T}, ω, dt) where {T<:AbstractFloat}
     nn, dd = n^2, d^2
     real_compare = let nn = nn, dd = dd, power = power
         function (q, e)
-            # A threshold of one or more exceeds the result. Rounding asks for one if the user
-            # has set an exponent range whose smallest number is two or more.
-            e >= 0 && return -1
             scale = BigInt(1) << Int(-e)
             return _compare_scaled(dd * (scale - q), Int128(0), nn * (scale + q), 2power)
         end

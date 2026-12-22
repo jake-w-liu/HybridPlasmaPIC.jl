@@ -19,7 +19,9 @@ Julia 1.13 is the minimum supported version.
 every test file. `HPIC_TEST_SHARE=K/N` takes every N-th file from the K-th on, so
 a new file cannot be forgotten. In each job, `HPIC_TEST_PROCESSES=3` processes
 work through the serial files. The files in `test/mpi` then run in one launch on
-4 MPI ranks. The [test guide](../test/README.md) describes the suite.
+4 MPI ranks. The files of the models, integrators, initial conditions and MPI spend
+nearly all of their time on compilation, so they run with `-O0`. All others run at
+the usual optimization level. The [test guide](../test/README.md) describes the suite.
 
 **Start it by hand.** Without inputs, a manual run repeats the whole workflow on
 the chosen branch. These inputs change it:
