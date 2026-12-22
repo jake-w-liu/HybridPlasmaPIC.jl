@@ -7,16 +7,6 @@
 # indexed exactly like the periodic deposition mesh: cell_d = floor(mod(x_d, L_d)/dx_d),
 # so out-of-box positions fold onto their periodic image (matching deposit_scalar!).
 
-"""
-    cell_index(ps::ParticleSet{D,T}, g::FourierGrid{D,T}) -> Vector{Int}
-
-Column-major linear cell index of every particle. For particle `p` the per-axis
-cell is `cell_d = floor(mod(x_d, L_d) / dx_d)` — the periodic-wrap convention of
-the deposition mesh, so an out-of-box position is folded onto its periodic image
-and lands in the same cell `deposit_scalar!` deposits into. The returned 1-based
-linear index is `1 + Σ_d cell_d * stride_d` with `stride_1 = 1` and
-`stride_d = prod(n[1:d-1])`. Indices lie in `1:prod(g.n)`.
-"""
 function _require_finite_particle_positions(ps::ParticleSet{D}) where {D}
     @inbounds for d = 1:D, p in eachindex(ps.x[d])
         isfinite(ps.x[d][p]) ||
@@ -49,6 +39,16 @@ end
     return lin
 end
 
+"""
+    cell_index(ps::ParticleSet{D,T}, g::FourierGrid{D,T}) -> Vector{Int}
+
+Column-major linear cell index of every particle. For particle `p` the per-axis
+cell is `cell_d = floor(mod(x_d, L_d) / dx_d)` — the periodic-wrap convention of
+the deposition mesh, so an out-of-box position is folded onto its periodic image
+and lands in the same cell `deposit_scalar!` deposits into. The returned 1-based
+linear index is `1 + Σ_d cell_d * stride_d` with `stride_1 = 1` and
+`stride_d = prod(n[1:d-1])`. Indices lie in `1:prod(g.n)`.
+"""
 function cell_index(ps::ParticleSet{D,T}, g::FourierGrid{D,T}) where {D,T}
     N = nparticles(ps)
     _require_finite_particle_positions(ps)
@@ -316,19 +316,8 @@ function particle_load_balance(
     return (; ranges, per_tile, imbalance = load_imbalance(per_tile))
 end
 
-"""
-    memory_bytes(; ncells, nppc, nspecies=1, D, Tbytes=4) -> Int
-
-Estimated particle-storage footprint in bytes for `nspecies` species, each with
-`ncells * nppc` particles. Per particle: `D` positions and `3` velocities of
-`Tbytes` each, an 8-byte `UInt64` id, and a 4-byte `UInt32` tag:
-
-    nspecies * ncells * nppc * ((D + 3) * Tbytes + 8 + 4)
-
-This counts only the per-particle SoA payload (not the field grids or scratch).
-"""
 @inline function _checked_memory_bytes_per_particle(D::Int, Tbytes::Int)
-    scalars = Base.checked_mul(Base.checked_add(D, 3), Tbytes)
+    scalars = Base.checked_mul(Base.checked_add(D, 4), Tbytes)
     return Base.checked_add(Base.checked_add(scalars, 8), 4)
 end
 
@@ -339,6 +328,17 @@ end
     )
 end
 
+"""
+    memory_bytes(; ncells, nppc, nspecies=1, D, Tbytes=4) -> Int
+
+Estimated particle-storage footprint in bytes for `nspecies` species, each with
+`ncells * nppc` particles. Per particle: `D` positions, `3` velocities and
+a weight of `Tbytes` each, an 8-byte `UInt64` id, and a 4-byte `UInt32` tag:
+
+    nspecies * ncells * nppc * ((D + 4) * Tbytes + 8 + 4)
+
+This counts only the per-particle SoA payload (not the field grids or scratch).
+"""
 function memory_bytes(; ncells::Int, nppc::Int, nspecies::Int = 1, D::Int, Tbytes::Int = 4)
     ncells >= 0 || throw(ArgumentError("ncells must be ≥ 0"))
     nppc >= 0 || throw(ArgumentError("nppc must be ≥ 0"))

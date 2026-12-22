@@ -729,6 +729,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Fixed
 
+- `memory_bytes` counts the stored weight of each particle. `load_uniform!` keeps
+  every position below the excluded upper bound of its box, and `flux_speed`
+  returns a positive speed for every random number when there is no drift.
+
 - Exact product sums split a product into its rounded value and remainder only below
   `floatmax`. Rounding toward zero or downward rounds an overflowing product to `floatmax`,
   whose remainder is inexact, so such sums could be wrong in those modes. The triple sum no

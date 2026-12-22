@@ -1,10 +1,5 @@
 # Loading.jl — particle loaders (from particles.jl)
 
-"""
-    load_uniform!(ps, rng, lo::NTuple{D}, hi::NTuple{D})
-
-Random uniform particle positions in the box `[lo, hi)`.
-"""
 function _validated_open_interval(
     lo::NTuple{D},
     hi::NTuple{D},
@@ -28,14 +23,20 @@ function _validated_velocity_moments(
     return u, s
 end
 
+"""
+    load_uniform!(ps, rng, lo::NTuple{D}, hi::NTuple{D})
+
+Random uniform particle positions in the box `[lo, hi)`.
+"""
 function load_uniform!(ps::ParticleSet{D,T}, rng, lo::NTuple{D}, hi::NTuple{D}) where {D,T}
     loT, hiT = _validated_open_interval(lo, hi, T)
     @inbounds for d = 1:D
         L = hiT[d] - loT[d]
         l = loT[d]
+        top = prevfloat(hiT[d]) # The sum can round up to the excluded upper bound.
         xd = ps.x[d]
         for p in eachindex(xd)
-            xd[p] = l + L * rand(rng, T)
+            xd[p] = min(l + L * rand(rng, T), top)
         end
     end
     return ps
