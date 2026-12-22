@@ -1,14 +1,13 @@
 # Charged particles that collide and move in their electrostatic field. The reference repeats the
 # stages of the guide with the electrostatic model and the collision operator, which have tests of
 # their own.
-using HybridPlasmaPIC, Random, Test, Main.TestSupport
+using HybridPlasmaPIC, Test, Main.TestSupport
+include("support/collisions.jl")
 include("../models/support/saved_states.jl")
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
-const H, Q = HybridPlasmaPIC, Rational{BigInt}
 const COULOMB = (; epsilon0 = 1 / 4, weight_to_number = 1 / 4, u_floor = 1e-2)
-const LOGARITHMS = [1.0 0.6; 0.6 2.0]
 const SYNCHRONOUS = (; split = :coulomb_verlet_coulomb)
 const ACCOUNTED = (; SYNCHRONOUS..., source_accounting = true)
 const LINE = FourierGrid((4,), (2.0,))
@@ -57,12 +56,9 @@ end
 
 "The exact energy and momentum of the particles and the field."
 function budget(species, E, g)
-    moment(ps, f) = Q(ps.m) * sum(Q.(ps.weight) .* f)
-    kinetic = sum(ps -> moment(ps, sum(v -> Q.(v) .^ 2, ps.v)) / 2, species)
-    momentum = [sum(ps -> moment(ps, Q.(ps.v[c])), species) for c = 1:3]
-    return [kinetic + prod(Q, g.dx) / 2 * sum(e -> sum(abs2, Q.(e)), E); momentum]
+    field = prod(Q, g.dx) / 2 * sum(e -> sum(abs2, Q.(e)), E)
+    return totals(species) .+ [field, 0, 0, 0]
 end
-flat(b) = [b.energy; b.momentum...]
 
 # Advance the reference and return the changes of its budget by the three stages, one in a column.
 function follow!(known, species, dt, rng, logarithm, split)
@@ -91,9 +87,6 @@ function follow!(known, species, dt, rng, logarithm, split)
     note()
     return stack(diff(budgets))
 end
-
-"The next number tells whether two generators have the same state."
-next(rng) = rand(copy(rng), UInt64)
 
 @testset "Every step follows the documented stages, $name" for name in keys(CASES)
     g, _, options, schema = CASES[name]

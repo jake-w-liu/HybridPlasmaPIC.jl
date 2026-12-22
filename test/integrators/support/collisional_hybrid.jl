@@ -1,12 +1,9 @@
 # Kinetic ions that collide and move with fluid electrons. The files that test this model include
 # this fixture. It repeats a step from the hybrid model and the collision operator, which have
 # tests of their own, in the order that the guide docs/COLLISIONAL_HYBRID.md describes.
-using LinearAlgebra, Random
-const H = HybridPlasmaPIC
-const Q = Rational{BigInt}
+include("collisions.jl")
 
 const COULOMB = (; epsilon0 = 1 / 2, weight_to_number = 1 / 4, u_floor = 1e-2)
-const LOGARITHMS = [1.0 0.6; 0.6 2.0]
 const TWO_SIDED = (; split = :coulomb_field_coulomb, variable_intervals = true)
 
 "Return protons and alpha particles at random places, with unequal weights."
@@ -28,40 +25,6 @@ function hybrid(g::FourierGrid{D,T}, closure, shape; physics...) where {D,T}
     B[3] .= 0.2 .* cospi.(2 .* (0:g.n[1]-1) ./ g.n[1])
     fill!(inner.fields.pe, 0.3)
     return inner
-end
-
-# The velocity after fixed fields have acted on the ions for the time `dt`.
-function kick!(inner, ps, dt)
-    E, B = map((H._particle_electric_field(inner), inner.fields.B)) do field
-        return gather_vector!(map(zero, ps.v), field, ps, inner.g, inner.shape)
-    end
-    a = Float64(dt) * ps.q / 2ps.m
-    for p in eachindex(ps.weight)
-        e, b, v = (Float64[f[p] for f in F] for F in (E, B, ps.v))
-        # The new velocity w solves w = v + 2a*(e + (v + w)/2 x b).
-        turn = a * [0 b[3] -b[2]; -b[3] 0 b[1]; b[2] -b[1] 0]
-        w = (I - turn) \ ((I + turn) * v + 2a * e)
-        foreach((f, x) -> f[p] = x, ps.v, w)
-    end
-end
-
-function kinetic(species)
-    return sum(species) do ps
-        squares = sum(v -> big.(v) .^ 2, ps.v)
-        return big(ps.m) / 2 * sum(big.(ps.weight) .* squares)
-    end
-end
-
-# The ions collide with the velocities that they have at the time of the fields. Return the
-# energy that this gives to these velocities and to the stored ones, which lag behind.
-function collide_in_phase!(collide!, inner, species, lag)
-    before = kinetic(species)
-    foreach(ps -> kick!(inner, ps, lag), species)
-    synchronous = kinetic(species)
-    collide!()
-    gain = kinetic(species) - synchronous
-    foreach(ps -> kick!(inner, ps, -lag), species)
-    return [gain, kinetic(species) - before]
 end
 
 # The moments and the electric field belong to the new velocities.
@@ -90,7 +53,11 @@ function follow!(
         collide_coulomb!(species, inner.g, dt; COULOMB..., coulomb_log = logarithm, rng)
     work = zeros(BigFloat, 4)
     if split === :coulomb_field_coulomb
-        half!(lag) = collide_in_phase!(() -> collide!(h / 2), inner, species, lag / 2)
+        function half!(lag)
+            fields = H._particle_electric_field(inner), inner.fields.B, inner.g, inner.shape
+            shift!(sign) = foreach(ps -> kick!(ps, fields..., sign * lag / 2), species)
+            return collide_in_phase!(() -> collide!(h / 2), shift!, species)
+        end
         opening = half!(previous)
         renew!(inner, species, previous)
         step!(inner, species, h; NB)
@@ -116,6 +83,3 @@ function errors(inner, species, known, ions)
         pe = difference((inner.fields.pe,), (known.fields.pe,)),
     )
 end
-
-"The next number tells whether two generators have the same state."
-next(rng) = rand(copy(rng), UInt64)

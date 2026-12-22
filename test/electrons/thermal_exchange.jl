@@ -221,7 +221,7 @@ still!(fields, species) =
 idle(report) = report.policy == 1 ? isempty(report.cells) : isempty(report.edges)
 
 @testset "No heat flows in a cold plasma or without logarithms, $name" for name in SOME
-    st, species = start(name; prepare! = still!)
+    st, species = start(name; prepare! = still!, coulomb_log = zeros(3, 3))
     step!(st, species, CAP)
     @test all(iszero, st.inner.fields.pe)
     @test all(ps -> all(v -> all(iszero, v), ps.v), species)

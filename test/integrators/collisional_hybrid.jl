@@ -66,7 +66,7 @@ end
         total += work[1:2] + work[3:4]
         policy, receipts... = values(H.collisional_hybrid_collision_work(st, species))
         @test policy == split
-        @test maximum(abs, collect(receipts) .- [work; total]) <= 256eps(st.dt) * kinetic(species)
+        @test maximum(abs, collect(receipts) .- [work; total]) <= 256eps(st.dt) * totals(species)[1]
     end
     @test (st.source_time, st.source_count) == (known.time[], known.step[])
     @test H._checkpoint_state(st, species).schema == schema
