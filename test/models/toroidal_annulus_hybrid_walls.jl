@@ -1,7 +1,7 @@
 # Momentum, heat and work that ions exchange with the walls of the toroidal annulus. The file
 # test/models/toroidal_annulus_walls.jl checks single flights and the wall laws in general
 # positions.
-using HybridPlasmaPIC, Test
+using HybridPlasmaPIC, Test, Main.TestSupport
 # The code of this file runs too rarely to be worth optimizing. Loops avoid compiled code for
 # each type of record.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
@@ -16,6 +16,7 @@ const THERMAL = (;
     wall_seed = 7,
     wall_angular_velocity = (1 / 8, -1 / 4),
 )
+const RESTING = (; THERMAL..., wall_angular_velocity = nothing)
 const TWIN = (; particle_boundary = :mixed, wall_laws = (inner = :specular, outer = :specular))
 const LAWS = (
     ("Specular", (; particle_boundary = :specular), ((; e = 1), (; e = 1))),
@@ -108,7 +109,6 @@ end
 end
 
 @testset "A state names its walls and fits only equal ones" begin
-    heat = (; THERMAL..., wall_angular_velocity = nothing)
     laws(; options...) = (; MIXED..., wall_laws = merge(MIXED.wall_laws, values(options)))
     # The table in docs/TOROIDAL_ANNULUS_HYBRID.md. This section adds 3 + 448 + 5376.
     policies = (
@@ -117,9 +117,9 @@ end
         (; particle_boundary = :specular, max_wall_contacts = 5) => 4,
         PASSIVE => 16,
         (; PASSIVE..., wall_restitution = (0.75, 0.5)) => 16,
-        heat => 8,
-        (; heat..., wall_temperature = (1 / 32, 1 / 16)) => 8,
-        (; heat..., wall_seed = 8) => 8,
+        RESTING => 8,
+        (; RESTING..., wall_temperature = (1 / 32, 1 / 16)) => 8,
+        (; RESTING..., wall_seed = 8) => 8,
         THERMAL => 12,
         (; THERMAL..., wall_angular_velocity = (0.0, 1 / 8)) => 12,
         MIXED => 24,
@@ -136,4 +136,22 @@ end
         push!(settings, st._configuration)
     end
     @test allunique(settings)
+end
+
+@testset "An archive describes its walls" begin
+    walls = (
+        (;) => "; stage-domain ions",
+        (; particle_boundary = :specular) => "; stationary specular ions",
+        PASSIVE => "; stationary ion restitution",
+        RESTING => "; diffuse thermal ions",
+        THERMAL => "; rotating diffuse thermal ions",
+        ELASTIC => "; independent stationary ion wall laws",
+        MIXED => "; independent rotating ion wall laws",
+    )
+    in_directory() do directory
+        for (options, text) in walls
+            file = archive_run(joinpath(directory, "archive"), first(plasma(1 / 4; options...)))
+            @test endswith(load_archive(file).meta.boundary_desc, text)
+        end
+    end
 end
