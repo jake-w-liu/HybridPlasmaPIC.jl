@@ -1,6 +1,7 @@
 # Temporary: the random tests of the electromagnetic models with other seeds.
 using Test
-for shift = 1000:1000:12000, name in ("full_pic", "empic", "empic_species", "empic_restart")
+for shift = 500:1000:39500, name in ("full_pic", "empic", "empic_species", "empic_restart")
+    name == "full_pic" || shift < 20000 || continue
     path, label = joinpath(@__DIR__, name * ".jl"), Symbol(name, "_", shift)
     text = replace(read(path, String), "Xoshiro(" => "Xoshiro($shift + ")
     sandbox = @eval(Main, module $label end)

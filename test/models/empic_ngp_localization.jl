@@ -200,8 +200,9 @@ end
     event(rows...; g = grid(), owners = nodes, sets = both, mobile = moving) =
         () -> empic1d_charge_jump(g, zeros(g.n), sets, owners, collect(rows); mobile)
     single(ps, g = grid()) = event(; g, owners = nothing, sets = [ps], mobile = [true])
-    start, still, short = charged_pair(), zeros(4), deepcopy(both)
+    start, still, short, tilted = charged_pair(), zeros(4), deepcopy(both), deepcopy(both)
     resize!(short[1].x[1], 1)
+    fill!(tilted[1].v[3], 1)
     localize(horizon) =
         empic1d_ngp_localize(grid(), start, nothing, still, still, horizon; mobile = moving)
     complete(plan, sets = both; g = grid()) = () -> empic1d_charge_jump(g, still, sets, plan)
@@ -224,6 +225,7 @@ end
         "jump requires a crossing" => complete(localize(1 / 4)),
         "jump populations differ" => complete(localize(1), [pair]),
         "particle array x1 must use one-based axes" => complete(localize(1), short),
+        "planar velocities and fixed rows" => complete(localize(1), tilted),
         "differ from the accepted endpoint" => complete(localize(1), [fixed, pair]),
     )
 

@@ -13,6 +13,9 @@ const ALTERNATING = [1, -1, 1, -1]
 slope(f) = pi / 4 .* (circshift(f, -1) .- circshift(f, 1))
 nodal(amount, node) = [sum(amount[node.==j]) for j = 1:4]
 coefficient(f) = max(abs(f[1] - f[3]), abs(f[2] - f[4])) / 4
+# The number of entries in all arrays of a record.
+entries(x::AbstractArray) = length(x) + sum(entries, x; init = 0)
+entries(x) = sum(i -> entries(getfield(x, i)), 1:nfields(x); init = 0)
 
 # The rates of change of both velocities, of Ex, Ey and Bz, and of the time integral of Jy
 # while every particle keeps its node. Ex loses the mean current. The alternating part of Jy
@@ -42,8 +45,9 @@ function leaving(d, u, a, s)
 end
 
 @testset "Particles follow Heun's method between the changes of their nodes" begin
+    # The last electron starts beyond the end of the domain.
     electrons = particles(
-        [0.1, 1.4, 2.7],
+        [0.1, 1.4, 6.7],
         [1, -0.8, 0.9];
         w = [0.3, -0.2, 0.5],
         weight = [1 / 2, 3 / 4, 1],
@@ -53,7 +57,7 @@ end
     species, c = [electrons, ions], 2
     # Two particles may change their nodes shortly after one another.
     error_control = control(; h_min = 2.0^-20)
-    st = stepper(species; c, neutrality = :neutralize, error_control)
+    st = stepper(species; c, background_charge = 1 / 8, error_control)
     inner = st.inner
     fill!(inner.Ex, 1 / 8)
     copyto!(inner.Ey, [0.2, -0.1, 0.3, 0.05])
@@ -129,8 +133,11 @@ end
         @test isequal(charge_conservation_residual(st, 1 / 2; details = true), receipt)
         @test charge_conservation_residual(st) == receipt.relative
 
-        # The costs of the steps add up. The sum over a step has to repeat it.
-        spent = map(+, history.costs, history.publication_costs)
+        # The costs of the steps add up. At the end of each step 13 transforms check the
+        # divergence: the charge, all parts of E and B, and back. The sum over a step repeats it.
+        check = history.publication_costs
+        @test check == merge(map(zero, check), (; fft_calls = 13))
+        spent = map(+, history.costs, check)
         costs, searches = map(+, costs, spent), map(+, searches, history.localization)
         @test report.costs == costs && report.localization == searches
         @test receipt.replay_costs == spent && receipt.observation_costs.report_cells == 8
@@ -261,6 +268,18 @@ end
     report = look()
     @test deadlines(report) == ([1 // 2, 1 // 2], [3 // 4, 3 // 4])
     @test report.last_nominal_species_dt == report.pending_species_dt == (1 / 4, 1 / 4)
+
+    # After a change at t = 13/32 the rest of the step takes 3/32. Twice this time is then
+    # allowed, but it is no multiple of the quantum. A fixed species has no deadline.
+    species = [particles([3 / 32], [1]; q) for q in (1, -1)]
+    push!(species, particles([0], [0]; q = 0))
+    options = (; species_dt = [1 / 2, 1 / 2, 0], event_budget = 8, adaptive_nominal_quantum = 1 / 8)
+    st = step!(init!(stepper(species; mobile = [true, true, false], options...)), 1 / 2)
+    report = look()
+    @test (report.nominal_sample, report.next_nominal_species_dt) == (3 / 16, (1 / 8, 1 / 8, 0))
+    @test [row.species for row in report.last_ngp_macro.decisions] == [1, 2]
+    # The report keeps three intervals and their budget.
+    @test report.last_ngp_macro.publication_costs.report_cells == 4
 end
 
 @testset "One attempt and an empty step do not change the input" begin
@@ -292,6 +311,7 @@ end
     # takes two charges out and puts them back in.
     costs = trial.costs
     @test (costs.trials, costs.force_evals, costs.deposits) == (1, 4, 3 + 8 + 3 + 4)
+    @test costs.report_cells == entries(trial)
     @test pair[1].x[1] == [1, 1] && still == zeros(4)
 
     # An empty step takes no pending event. It works with and without deadlines. Its report
@@ -327,6 +347,10 @@ end
     row = first(rows)
     jump = row.result.jump
     @test last(rows).result.jump === nothing
+    for (; result, costs, localization) in rows
+        @test costs.report_cells == entries(result) + 1
+        @test result.plan.phase.evaluations == localization.evaluations > 0
+    end
     # A summed spectrum is off by its largest distance from the sum over all jumps.
     spectra = map((jump.charge_delta, Q.(jump.impulse))) do values
         spectrum = H._empic1d_jump_spectrum(values, g, meter)
@@ -345,16 +369,40 @@ end
     receipt = H._empic1d_ngp_macro_continuity(g, still, still, (row, back), meter)
     @test (receipt.scale, receipt.observed_scale) == (2 * jump.continuity.scale, 0)
 
+    # The currents of these two jumps balance their charges exactly. In the sum of both, the
+    # transform loses the small numbers next to 1 and -1, and the bound includes this error.
+    k, tiny = Q(imag(g.ik[1][2])), Q(2)^-60
+    function move(before, after, impulse, scale)
+        admitted = (;
+            charge_before = before,
+            charge_after = after,
+            charge_delta = Q.(after) .- Q.(before),
+            impulse,
+            continuity = (; residual = 0, scale, bound = 0),
+            dc_charge = (; admission = (; bound = 0)),
+            excluded = (; impulse = (; bound = 1)),
+        )
+        return (; result = (; smooth = nothing, jump = admitted, phase = (; charge = after)))
+    end
+    old, new = Float64.(k .* [1, -1, 0, 0]), Float64.(k * tiny .* [1 // 2, -1, -1 // 2, 1])
+    moves = (
+        move(old, still, [1.0, 1, 0, 0], k / 4),
+        move(still, new, Float64.([0, 0, 2tiny, tiny]), k * tiny / 2),
+    )
+    receipt = H._empic1d_ngp_macro_continuity(g, old, new, moves, meter)
+    @test receipt.fft_closure == (charge = 0, divergence = k * tiny / 2)
+    @test receipt.absolute == receipt.bound == k * tiny / 2
+    @test (receipt.dc.impulse, receipt.nyquist.impulse) == ((2 + 3tiny) / 4, tiny / 4)
+
     leaking = grid()
     leaking.ik[1][1] = 1im
     add(row; cells = g, last = [-2.0, 1, 0, 1]) =
         () -> H._empic1d_ngp_macro_continuity(cells, still, last, (row,), meter)
     altered(value, path...) = add(put(value, :result, path...)(row))
-    record(time, jump = nothing) = () -> H._empic1d_ngp_macro_record!(
-        Set([(1, 2, UInt64(3))]),
-        (; phase = (; source_time = time), jump),
-        1,
-    )
+    function record(time, jump = nothing)
+        changed, accepted = Set{Tuple{Int,Int,UInt64}}(), (; phase = (; source_time = time), jump)
+        return () -> foreach(_ -> H._empic1d_ngp_macro_record!(changed, accepted, 1), 1:2)
+    end
     again = (; crossings = [(population = 1, particle = 2, id = UInt64(3))])
     check_inputs(
         "a derivative with zero DC" => add(row; cells = leaking),

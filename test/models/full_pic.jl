@@ -45,11 +45,14 @@ const GRIDS =
         (0, 4 - high, 0),
         (0, 0, 4 - high),
     ]
-    # Only on four cells can the reference tell that a uniform field has no other modes.
+    # Only on four cells can the reference tell that a uniform field has no other modes. In all
+    # other fields the first cell holds most of the amount. A random sum could be so small that
+    # an extreme case stays in the range of an ordinary transform.
+    most = [i == 1 for i in LinearIndices(n)]
     for (a, l, t) in scales, spread in (last(n) == 4 ? (1, 0) : (1,)), seed in (1, 0)
-        field() = ldexp.(1 .+ spread .* randn(rng, T, n), a)
+        field(peak = 8) = ldexp.(1 .+ spread .* (peak .* most .+ randn(rng, T, n)), a)
         g, dt = FourierGrid(n, ldexp.(T.((2, 3))[1:length(n)], l)), ldexp(one(T), t)
-        F, before, after = seed .* (field(), field(), field()), field(), field()
+        F, before, after = seed .* (field(), field(), field()), field(), field(24)
         # An extreme result is rounded only once, if the transform on four cells is exact.
         function near(result, F, source, extreme; keep)
             tolerance = !extreme ? 8eps(T) : n == (4,) ? 0 : eps(T)
