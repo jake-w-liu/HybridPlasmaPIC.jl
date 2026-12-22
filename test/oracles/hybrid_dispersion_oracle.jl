@@ -23,8 +23,7 @@
 # eigenproblem  M q = ω q,  q = (δu_x,δu_y,δu_z, δB_x,δB_y,δB_z, δp). Its eigenvalues
 # are the dispersion ω(k) of ALL branches (Alfvén, fast/slow magnetosonic, whistler,
 # ion-cyclotron) at arbitrary angle; eigenvectors give polarization; dω/dk gives the
-# group velocity. Verified (in test_dispersion_oracle.jl) to reproduce every known
-# closed-form branch.
+# group velocity.
 #
 # Normalization: Ω_ci = 1, d_i = 1, v_A = 1 ⇒ |B0| = v_A = 1 for ρ0 = 1. The Hall
 # term carries the implicit 1/(Ω_ci d_i) = 1 in these units.

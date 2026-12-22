@@ -103,6 +103,8 @@ end
         @test allocations(push_guiding_centre!, gc; dt = 0.1, E, B, gradB, κ, gradpar_B = 0.2) == 0
     end
     @test allocations(gyroaverage, first, X, 0.7, B) == 0
+    # On this ring, some coordinates are zero because all of their terms are.
+    @test allocations(gyroaverage, last, (0.0, 0.0, 0.3), 0.7, (0.0, 0.0, 1.0)) == 0
 end
 
 # The points of the ring in the order of the calls.

@@ -60,8 +60,11 @@ damage(change, path...) = (saved, _) -> edit(change, saved, path...)
 up(x) = x + 1
 negative(x) = -x - 1
 gone(_) = nothing
-# All sampled pairs are called rejected, but the receipt keeps their work.
-idle(r) = edit(_ -> r.sampled_pairs, edit(_ -> (0, 0), r, :relaxed_pairs), :rejected_pairs)
+# All sampled pairs are called rejected, but the receipt holds an impulse.
+function idle(r)
+    r = edit(up, edit(_ -> (0, 0), r, :relaxed_pairs), :mechanical_parallel_impulse)
+    return edit(_ -> r.sampled_pairs, r, :rejected_pairs)
+end
 # One unit of energy moves from the perpendicular to the parallel motion.
 exchanged(phase) = edit(x -> x - 1, edit(up, phase, :parallel), :perpendicular)
 
