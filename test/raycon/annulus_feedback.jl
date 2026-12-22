@@ -359,8 +359,11 @@ end
             () -> one_of(setup((2.0, 1.0, 1 / 2), (2.0, 1.0, 1 / 4))),
         "requires at least two receivers" => () -> joint(three; pairs = (2 => 1,)),
         "complete live ion population mapping" => () -> joint(three; feedback = SURFACE),
-        "must target distinct bound species" =>
-            () -> joint(three; feedback = (; SURFACE..., ion_populations = (2 => 2, 3 => 1))),
+        "must target distinct bound species" => () -> joint(
+            three;
+            pairs = (2 => 1, 3 => 1),
+            feedback = (; SURFACE..., ion_populations = PAIRS),
+        ),
         # A plasma must have the populations for which the source was made.
         "sole matching ion population" => () -> plasma(
             PLAIN,

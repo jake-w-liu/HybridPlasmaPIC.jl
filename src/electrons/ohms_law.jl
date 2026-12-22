@@ -874,30 +874,6 @@ end
 
 # ---------------------------------------------------------------- electron inertia
 
-# Apply the electron-inertia Fourier multiplier  f ← f / (1 + d_e² k²)  in place, using the
-# grid's shared FFT buffer/plans. This is the scalar multiplier for a purely k-TRANSVERSE
-# field: the operator is (1 + d_e²∇×∇×)⁻¹, so it uses the same Nyquist-zeroed first-derivative
-# wavenumbers (kvec) as curl!, and it must NOT be applied to a longitudinal field — for the
-# full E vector use `_apply_electron_inertia!`, which projects out the longitudinal part.
-@inline function _scaled_inertia_radius(de2::T, wx::T, wy::T, wz::T) where {T}
-    scale = max(abs(wx), abs(wy), abs(wz))
-    scale == zero(T) && return zero(T)
-    nx = wx / scale
-    ny = wy / scale
-    nz = wz / scale
-    return sqrt(de2) * scale * sqrt(nx * nx + ny * ny + nz * nz)
-end
-
-@inline function _one_over_one_plus_square(q::T) where {T}
-    if q <= one(T)
-        q2 = q * q
-        return one(T) / (one(T) + q2)
-    end
-    iq = inv(q)
-    iq2 = iq * iq
-    return iq2 / (one(T) + iq2)
-end
-
 @inline function _square_over_one_plus_square(q::T) where {T}
     if q <= one(T)
         q2 = q * q
@@ -905,21 +881,6 @@ end
     end
     iq = inv(q)
     return one(T) / (one(T) + iq * iq)
-end
-
-function _inertia_filter!(f::Array{T,D}, de2::T, g::FourierGrid{D,T}) where {T,D}
-    g.cbuf .= f
-    g.plan * g.cbuf
-    @inbounds for I in CartesianIndices(g.cbuf)
-        wx = g.kvec[1][I[1]]
-        wy = D >= 2 ? g.kvec[2][I[2]] : zero(T)
-        wz = D >= 3 ? g.kvec[3][I[3]] : zero(T)
-        q = _scaled_inertia_radius(de2, wx, wy, wz)
-        g.cbuf[I] *= _one_over_one_plus_square(q)
-    end
-    g.iplan * g.cbuf
-    f .= real.(g.cbuf)
-    return f
 end
 
 # Apply electron inertia to the E field — a no-op (byte-identical) when de2==0, the

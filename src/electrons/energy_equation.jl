@@ -48,13 +48,6 @@ end
     @inbounds return -adv - γ * pe[I] * divu[I]
 end
 
-function _electron_pressure_rhs!(out, pe, ue, gradpe, divu, γ, ::Val{D}) where {D}
-    @inbounds for I in eachindex(out, pe, divu)
-        out[I] = _electron_pressure_rate(pe, ue, gradpe, divu, γ, I, Val(D))
-    end
-    return out
-end
-
 # Capture possible represented pressure sources before derivative scratch is
 # reused for heating. A contributing factor pair is only a routing condition;
 # the complete cold equation decides exact cancellation and physical range.

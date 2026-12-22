@@ -128,6 +128,7 @@ end
     check_inputs(
         "energy requires de2 = 0" => budget(EvolvingElectrons(); de2 = 1, pe = P),
         "de2 must be finite and non-negative" => budget(; de2 = -1),
+        "stored pressure must match" => budget(EvolvingElectrons(); pe = Float32.(P)),
         "B[3] size (3,)" => budget(; B = short),
         "n size (3,)" => budget(; n = ones(3)),
         "does not accept an alternate pe" => budget(CGLElectrons{Float64}(2, 3); pe = P),
@@ -140,4 +141,6 @@ end
         "J[3] size (3,)" => () -> resistive_dissipation(short, 1, G),
         "η must be finite and non-negative" => () -> resistive_dissipation(B, -1, G),
     )
+    # Gyrotropic electrons have no energy without a magnetic field.
+    @test isnan(electron_internal_energy(one4, CGLElectrons{Float64}(2, 3), G))
 end

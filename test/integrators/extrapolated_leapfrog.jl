@@ -236,6 +236,7 @@ end
                 @test report.max_prepared_cap_fraction_squared ≈ fraction rtol = 64eps()
                 defects = report.entropy_chain_defect + report.entropy_adjoint_defect
                 @test target + defects ≈ rate rtol = 64eps()
+                @test abs(report.entropy_adjoint_defect) <= 64eps()
             end
         end
     end

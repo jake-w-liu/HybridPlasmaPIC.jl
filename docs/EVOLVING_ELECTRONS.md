@@ -143,8 +143,8 @@ Consequences:
 - **Reduced electron inertia does not conserve energy with moving ions.** With
   `n = 1`, constant pressure, `B = (0, 0, −sin x)`, `R = 0` and
   `u_i = (1, sin x, 0)`, the total rate is `πa/(1+a)`, even with the
-  `a∫|J|²/2` reservoir included. The inertia check in `test/test_budgets.jl`
-  uses fixed ions and uniform density only.
+  `a∫|J|²/2` reservoir included. `test/electrons/ohms_law.jl` therefore tests
+  the field equation with inertia, and no test claims a closed budget.
 - **Continuum conservation is not discrete conservation.** The explicit
   particle/field integrator conserves the total only to its order of accuracy.
 
@@ -263,10 +263,9 @@ Together with the other four matrices at `469ed1ca`, all 614 distinct
 profiles have passed. The reason for the earlier byte-count differences
 remains unconfirmed. Repeat all five matrices on the release revision.
 
-Range tests: `test/test_kinetic_energy_range.jl`,
-`test/test_hybrid_field_energy_range.jl`, `test/test_cgl_energy_range.jl`,
-`test/test_inertia_energy_range.jl`,
-`test/integrators/extrapolated_leapfrog_arithmetic.jl` and `test/test_budgets.jl`.
+Range tests: `test/integrators/extrapolated_leapfrog_arithmetic.jl`,
+`test/diagnostics/conservation.jl`, `test/diagnostics/relativistic_moments.jl`,
+`test/electrons/isothermal_energy.jl` and `test/electrons/polytropic_energy.jl`.
 
 ## Workspace cost
 
@@ -528,6 +527,7 @@ fields.
   matrix equations: `test/integrators/extrapolated_leapfrog_waves.jl`.
 - Kernels of the pressure equation: `test/electrons/energy_equation.jl`.
 - Ranks: `test/mpi/replicated_hybrid.jl`.
-- Range handling: `test/test_ohm_scalar_range.jl`,
-  `test/test_scalar_pressure_range.jl`,
+- Range handling: `test/electrons/ohms_law.jl`,
+  `test/integrators/extrapolated_leapfrog.jl`,
   `test/integrators/extrapolated_leapfrog_arithmetic.jl`.
+- Parameters of the closures: `test/electrons/closures.jl`.
