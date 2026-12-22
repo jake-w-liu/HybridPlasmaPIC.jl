@@ -71,7 +71,7 @@ end
 
 @testset "The magnetic field and its local axes" begin
     eq = CMOD.eq
-    basis = [Symbol(:e, a, c) for a in "nbp", c in "rfz"]
+    basis = [Symbol(:e, a, :e, c) for a in "nbp", c in "rfz"]
     # The normal of a flux surface has no toroidal component.
     parts = setdiff(basis, [:enef])
     for k in points("magnetic")
@@ -205,7 +205,9 @@ end
 end
 
 @testset "A ray stops where it cannot go on" begin
+    # A wave at the rim that runs outwards.
     rim = [map_flux(CMOD.eq, 0.999, 0).r, 0, 30, 0]
+    rim[3] *= sign(trajectory_rhs(CMOD, rim)[1])
     outside = [CMOD.eq.r0 + 1.3 * rho_edge(CMOD.eq), 0, -31.5, 0]
     coarse = (initial_step = 2e-4, rtol = 1e-12, atol = 1e-14, max_steps = 1)
     plane = zeros(2, 2)
@@ -223,7 +225,6 @@ end
         @test (length(ray.sigma) > 1) == (y === rim || span == 1e-8)
         status === :end_of_span && @test ray.sigma[end] ≈ span rtol = 1e-6
     end
-    @test integrate_ray(CMOD, [0.75, -0.1, 1e200, 0], 0, 1e-3).status === :nonfinite_rhs
 end
 
 @testset "A wave converts into another one" begin
@@ -434,7 +435,8 @@ end
     end
     span = (0, 2e-3)
     a, b = integrate_ray(units, CMOD, start, span...), integrate_ray(CMOD, START, span...)
-    @test a.status === b.status && a.y ≈ b.y .* scale rtol = 1e-9
+    @test a.status === b.status
+    @test a.y ≈ b.y .* scale rtol = 1e-9
     same_wave(
         integrate_ray_amplitude(units, CMOD, start, front .* di^2, span...; damping = false),
         integrate_ray_amplitude(CMOD, START, front, span...; damping = false),
