@@ -327,7 +327,9 @@ update with reflected paths and have dedicated checkpoint schemas 20 and 21.
 | --- | --- |
 | `test/coupling/yee_charge.jl` | charge, impulse, continuity and path voltage of points and clouds, extreme numbers, invalid input |
 | `test/models/yee_longitudinal_pic.jl` | initial field, exact steps, energy, oscillation of a cloud, restart, refused steps |
-| `test/test_yee_electromagnetic_pic.jl` | currents, rest and time-map references, refinement, zero-transverse reduction, rollback, restart |
+| `test/models/yee_electromagnetic_pic.jl` | complete steps against an exact replay, second order in time, extreme forces, restart, refused steps |
+| `test/models/yee_electromagnetic_walls.jl` | every wall law against an exact replay, drawn distributions, restart |
+| `test/models/yee_electromagnetic_open.jl` | captures, births and sources against an exact replay, restart |
 
 [`benchmark/yee_coupled_steps.jl`](../benchmark/yee_coupled_steps.jl) records the
 time and the allocations of complete steps.

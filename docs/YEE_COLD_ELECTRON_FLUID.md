@@ -428,13 +428,9 @@ converge at order 2.00. Waves with Rusanov transport converge at order 1.01 to
 
 ## Tests and status
 
-[`test/test_yee_cold_face_donor.jl`](../test/test_yee_cold_face_donor.jl) covers
-pressureless transport: an exact step through both sign changes, convergence
-there, the mixing guard, rollback, mobile ions and schema-18 restart.
-[`test/test_yee_fluid_saturated_conduction.jl`](../test/test_yee_fluid_saturated_conduction.jl)
-covers the saturated scalar heat law: face transfers against a reference,
-classical/saturated/zero limits, positivity at the diffusion bound,
-constructor admission, and schema-15 restart. No in-repo test yet exercises the
-other policies (dispersion, tensor transport, relaxation, tensor heat and their
-restarts). Status is tracked in
+[`test/models/yee_cold_electron_fluid.jl`](../test/models/yee_cold_electron_fluid.jl)
+takes two steps with every policy in the table above and compares the fluid,
+fields, ions, heat and work entries with a second evaluation in rational
+numbers. It also covers a uniform plasma oscillation, restart of every policy,
+and refused models and steps. Status is tracked in
 [package status](OPENCODE_PACKAGE_STATUS.md).

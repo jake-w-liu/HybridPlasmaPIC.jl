@@ -166,12 +166,6 @@ particles and plate inventory and check the closing current, fields,
 particles and every receipt. These policies use a single-event,
 source-free particle map.
 
-[`test_yee_relativistic_capture.jl`](../test/test_yee_relativistic_capture.jl)
-compares exact endpoint, early and near-light-speed contacts with an
-independent map, with and without the layer. It also brackets the
-negative-death-work threshold with two masses and continues raw and archive
-restarts. It [passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50465611593/job/155715447932) at `24a790c0`.
-
 ### Tied and successive arrivals
 
 Set an explicit per-step budget above one to admit tied and successive
@@ -220,8 +214,7 @@ single-arrival payload and behavior.
 
 These policies resolve the represented linear drift. Continuous-force
 contact certification, sheath coupling to capture, and moving or
-external-circuit walls remain open. Numerical, restart and resource qualification remains
-pending.
+external-circuit walls remain open.
 
 ## Prescribed opening inflow on the PEC faces
 
@@ -450,22 +443,6 @@ source configuration, any profile evidence and the matched birth and
 capture receipts. Otherwise constant sources use schema 8 and sources
 with only a flux profile use schema 9.
 
-[`test_yee_open_em_pic.jl`](../test/test_yee_open_em_pic.jl) compares a full
-step with an independent exact-rational map. The step has prescribed births,
-tied and terminal arrivals and an active layer. A 24-step thermal run checks
-inventory, charge, energy and restart, and the sampler is compared with its
-flux-weighted law. These checks
-[passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50466173275)
-on Julia 1.13.5. Cold admission limits, fresh-process continuation and
-resource usage still need runtime qualification. A further case mixes
-profiled flux, temperature and drift with a steady source. It covers steps
-with several knots, knots on step ends, a delayed source, sources that never
-supply a marker, rejection by `max_births` and by a source too hot for the
-box, and restart during and after the pulses. It
-[passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50468844588) on Julia 1.13.5. The same file covers first-drift
-capture: crossing and exact terminal births, a rejected capture budget, and
-restart with captured and surviving births.
-
 ## Stationary specular particle walls
 
 Select `particle_boundary=:specular` on a closed 1D3V PEC grid. The
@@ -599,9 +576,7 @@ exchange are separate. A plate can heat or cool the particles. The last
 contact ledger reports ideal heat, signed velocity-rounding work and the
 represented energy and momentum transfer. Schema 22, or 27 with the active
 layer, binds the plate laws and seed and replays each contact from the
-retained opening phase. Hosted
-qualification needs outgoing flux moments, oblique current, thermal-limit
-and range-rejection checks, and raw and archive continuation.
+retained opening phase.
 
 ### Passive normal restitution
 
@@ -763,10 +738,7 @@ or 24 when the transverse conductive layer is active. Zero drift keeps
 the original stationary policy. Restore replays the latest
 opening snapshot at the saved accepted step, checking every full-vector
 contact and leg, all three current rows, both kicks, the closing field
-and the energy history. It requires the same wall configuration. Pending
-qualification includes diffuse heating and cooling, a diffuse-to-passive
-flight with changing transverse current, signed ties and rejected
-contact budgets, seed replay, and tampered-contact rejection.
+and the energy history. It requires the same wall configuration.
 
 ### Prescribed thin sheath
 
@@ -809,9 +781,7 @@ work on entry and return. Their kinetic difference equals the plate heat
 before the last velocity store. The impulse includes the sheath and
 material together. Other faces have a `nothing` entry. Schema 33 binds
 this law, voltage, thermal settings and the existing mixed-wall replay.
-Schema 34 also replays the transverse conductive layer. Qualification
-must exercise both signs of charge, threshold ties, repeated contacts,
-conditional flux moments and restart after a rejected release.
+Schema 34 also replays the transverse conductive layer.
 
 ### Tangential restitution on a passive plate
 
@@ -835,8 +805,6 @@ uses the event policy
 `:stationary_mixed_tangential_restitution_bounded_reflection`. The saved
 laws, including `tangential`, must equal the destination's, and restore
 replays the opening snapshot exactly as for schema 13.
-[`test_yee_em_tangential_restitution.jl`](../test/test_yee_em_tangential_restitution.jl)
-[passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50465611593/job/155715447932) at `24a790c0`.
 
 ### Reflecting walls with the transverse conductive layer
 
@@ -874,5 +842,15 @@ against the saved layer ledger, along with the closing field, the particles and
 the energy histories. The classical schemas 10–13 and 16 and relativistic
 schemas 20–22 keep their unlayered meaning. Each
 schema restores only into a destination that has the same wall laws and layer.
-[`test_yee_reflecting_layer_em_pic.jl`](../test/test_yee_reflecting_layer_em_pic.jl)
-[passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50465611593/job/155715447932) at `24a790c0`.
+
+## Tests
+
+Each file takes complete steps and compares fields, particles, wall receipts
+and work terms with a second evaluation in rational numbers. Each also covers
+restart and refused input.
+
+| File | Coverage |
+| --- | --- |
+| [`yee_electromagnetic_pic.jl`](../test/models/yee_electromagnetic_pic.jl) | event-free steps, conductive layer, relativistic motion, order in time |
+| [`yee_electromagnetic_walls.jl`](../test/models/yee_electromagnetic_walls.jl) | specular, passive, rough, thermal, drifting and sheath walls, repeated contacts |
+| [`yee_electromagnetic_open.jl`](../test/models/yee_electromagnetic_open.jl) | terminal and drift capture, prescribed births, thermal and scheduled sources |

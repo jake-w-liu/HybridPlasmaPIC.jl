@@ -139,11 +139,13 @@ the latest grouped call including every fine contact and scattering stage before
 Only synchronized states can be saved. Thermal replay needs compatible RNG
 and transcendental arithmetic.
 
-`test/test_material_yee_pic.jl` checks continuity and Gauss's law in 2D and 3D,
-closed-form neutral contacts, relativistic walls, second-order energy
-refinement, births with grouped steps and restart, collisions, and rollback
-after a late contact failure. It [passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50457570305)
-at `92d898f9`. Performance has not been measured.
+`test/models/material_yee_pic.jl` compares complete steps with a second
+evaluation in rational numbers, in 2D and 3D. The comparison covers fields,
+currents, particles, charges, contacts, wall totals and work terms for all
+wall laws, births, and relativistic motion. Further cases cover the drawn
+distributions, collisions, grouped steps, restart and refused input.
+`test/mpi/material_yee.jl` compares four ranks with the serial model.
+Performance has not been measured.
 
 ## MPI particle ownership
 
