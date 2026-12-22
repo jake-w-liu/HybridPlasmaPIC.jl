@@ -1,15 +1,14 @@
-const _PENCIL_MAXWELL_MANIFEST = "pencil_maxwell_manifest.ser"
-const _PENCIL_MAXWELL_GENERATION = "_pencil_maxwell_"
 const _PENCIL_MAXWELL_POLICY = (
-    manifest = _PENCIL_MAXWELL_MANIFEST,
-    prefix = _PENCIL_MAXWELL_GENERATION,
+    manifest = "pencil_maxwell_manifest.ser",
+    prefix = "_pencil_maxwell_",
     tag = :pencil_maxwell_manifest,
     label = "Pencil Maxwell",
 )
+const _PENCIL_MAXWELL_CHECKPOINT_PHASE = (:time, :step)
 
 function _pencil_maxwell_checkpoint_config(model::DistributedMaxwellVacuum{T}, nranks) where {T}
     return (
-        schema = 1,
+        schema = 2,
         model = :distributed_maxwell_vacuum,
         integrator_policy = :synchronized_spectral_kdk_exact_affine_v1,
         derivative_policy = :represented_odd_nyquist_zero_curl_v1,
@@ -20,6 +19,7 @@ function _pencil_maxwell_checkpoint_config(model::DistributedMaxwellVacuum{T}, n
         dx = model.g.dx,
         c = model.c,
         nranks = nranks,
+        owned_ranges = Tuple(_pencil_particle_layout(model.g).by_rank),
     )
 end
 
@@ -31,32 +31,12 @@ function _pencil_maxwell_checkpoint_agreement(
 ) where {T}
     return _agree_configuration(model.g.fft.comm, "Pencil Maxwell checkpoint") do
         _distributed_maxwell_mode(T)
-        HybridPlasmaPIC._require_finite_positive_real("c", model.c, T)
-        dir isa AbstractString || throw(ArgumentError("checkpoint directory must be a string"))
-        !isempty(dir) || throw(ArgumentError("checkpoint directory must be nonempty"))
-        repartition isa Bool || throw(ArgumentError("checkpoint repartition must be Bool"))
+        _pencil_checkpoint_check_options(dir, repartition)
         String(dir), _pencil_maxwell_checkpoint_config(model, nranks), repartition
     end
 end
 
-function _pencil_maxwell_checkpoint_keys(record, required)
-    HybridPlasmaPIC._validate_checkpoint_container(record, required)
-    length(keys(record)) == length(required) ||
-        throw(ArgumentError("Pencil Maxwell checkpoint contains unsupported fields"))
-    return nothing
-end
-
-function _pencil_maxwell_checkpoint_common(
-    record,
-    model::DistributedMaxwellVacuum{T},
-    nranks,
-) where {T}
-    expected = _pencil_maxwell_checkpoint_config(model, nranks)
-    for name in keys(expected)
-        value, reference = getproperty(record, name), getproperty(expected, name)
-        typeof(value) === typeof(reference) && isequal(value, reference) ||
-            throw(ArgumentError("Pencil Maxwell checkpoint $name does not match the model"))
-    end
+function _pencil_maxwell_checkpoint_clock(record, ::Type{T}) where {T}
     record.time isa T && isfinite(record.time) && record.time >= zero(T) ||
         throw(ArgumentError("Pencil Maxwell checkpoint time must be finite, nonnegative and $T"))
     record.step isa Int && record.step >= 0 ||
@@ -64,87 +44,29 @@ function _pencil_maxwell_checkpoint_common(
     return nothing
 end
 
-function _pencil_maxwell_checkpoint_layout(model::DistributedMaxwellVacuum)
-    field = model.fields.E[1]
-    ranges = PencilArrays.range_local(field, PencilArrays.LogicalOrder())
-    return (
-        logical_ranges = ntuple(d -> (Int(first(ranges[d])), Int(last(ranges[d]))), 3),
-        permutation = PencilArrays.permutation(field) * (1, 2, 3),
-        parent_size = size(parent(field)),
+function _pencil_maxwell_manifest(
+    path,
+    model::DistributedMaxwellVacuum{T},
+    nranks;
+    repartition = false,
+) where {T}
+    return _pencil_checkpoint_model_manifest(
+        record -> _pencil_maxwell_checkpoint_clock(record, T),
+        path,
+        _pencil_maxwell_checkpoint_config(model, nranks),
+        _PENCIL_MAXWELL_CHECKPOINT_PHASE,
+        model.g.n,
+        _PENCIL_MAXWELL_POLICY;
+        repartition,
     )
 end
-
-function _pencil_maxwell_generation_name(name)
-    return _pencil_checkpoint_generation_name(name, _PENCIL_MAXWELL_GENERATION, "Pencil Maxwell")
-end
-
-function _pencil_maxwell_generation_path(dir, name)
-    return _pencil_checkpoint_generation_path(
-        dir,
-        name,
-        _PENCIL_MAXWELL_GENERATION,
-        "Pencil Maxwell",
-    )
-end
-
-function _pencil_maxwell_digest(value)
-    return _pencil_checkpoint_digest(value, "Pencil Maxwell")
-end
-
-function _pencil_maxwell_file_digest(path)
-    return _pencil_checkpoint_file_digest(path, "Pencil Maxwell")
-end
-
-function _pencil_maxwell_manifest(path, model, nranks; repartition = false)
-    envelope = HybridPlasmaPIC.Serialization.deserialize(path)
-    _pencil_maxwell_checkpoint_keys(envelope, (:schema, :model, :payload, :sha256))
-    envelope.schema === 1 && envelope.model === :pencil_maxwell_manifest ||
-        throw(ArgumentError("unsupported Pencil Maxwell manifest envelope"))
-    envelope.payload isa Vector{UInt8} ||
-        throw(ArgumentError("Pencil Maxwell manifest payload must be serialized bytes"))
-    digest = _pencil_maxwell_digest(envelope.sha256)
-    bytes2hex(HybridPlasmaPIC.SHA.sha256(envelope.payload)) == digest ||
-        throw(ArgumentError("Pencil Maxwell manifest checksum mismatch"))
-    record = HybridPlasmaPIC._deserialize_mpi_payload(NamedTuple, envelope.payload)
-    required = (
-        keys(_pencil_maxwell_checkpoint_config(model, nranks))...,
-        :time,
-        :step,
-        :generation,
-        :rank_files,
-        :rank_sha256,
-    )
-    _pencil_maxwell_checkpoint_keys(record, required)
-    source_ranks = nranks
-    if repartition
-        record.nranks isa Int && 1 <= record.nranks <= prod(BigInt, Base.tail(model.g.n)) ||
-            throw(ArgumentError("Pencil Maxwell saved rank count must fit the physical grid"))
-        source_ranks = record.nranks
-    end
-    _pencil_maxwell_checkpoint_common(record, model, source_ranks)
-    record.generation isa String || throw(ArgumentError("checkpoint generation must be a String"))
-    _pencil_maxwell_generation_name(record.generation)
-    record.rank_files isa Tuple &&
-        length(record.rank_files) == source_ranks &&
-        all(
-            r -> isequal(record.rank_files[r], HybridPlasmaPIC._mpi_checkpoint_rank_filename(r)),
-            1:source_ranks,
-        ) ||
-        throw(ArgumentError("Pencil Maxwell manifest requires canonical ordered rank filenames"))
-    record.rank_sha256 isa Tuple && length(record.rank_sha256) == source_ranks ||
-        throw(ArgumentError("Pencil Maxwell manifest requires one digest per saved rank"))
-    foreach(_pencil_maxwell_digest, record.rank_sha256)
-    return record
-end
-
-_pencil_maxwell_envelope(manifest) = _pencil_checkpoint_envelope(manifest, _PENCIL_MAXWELL_POLICY)
 
 """
     save_mpi_checkpoint(dir, model::DistributedMaxwellVacuum) -> manifest_path
 
-Collectively checkpoint matching-layout periodic physical-pencil Maxwell state.
-Each rank writes only six detached owned-cell arrays. A distinct schema-1 manifest
-records configuration/phase, canonical rank files and their streamed SHA-256
+Collectively checkpoint the periodic physical-pencil Maxwell state. Each rank
+writes only its six owned-cell arrays. The manifest records the configuration,
+the phase, the pencils of all ranks, the canonical rank files and their SHA-256
 digests; its serialized payload is checksummed before atomic publication. No
 plan, communicator or scratch is serialized. Every rank file closes before the
 manifest replaces the prior checkpoint. Pre-publication failure preserves the
@@ -159,204 +81,70 @@ function HybridPlasmaPIC.save_mpi_checkpoint(dir, model::DistributedMaxwellVacuu
     comm = model.g.fft.comm
     rank, nranks = Int(MPI.Comm_rank(comm)), Int(MPI.Comm_size(comm))
     context = "Pencil Maxwell checkpoint"
-    raw_dir, common, _ = _pencil_maxwell_checkpoint_agreement(model, dir, nranks)
+    raw_dir, configuration, _ = _pencil_maxwell_checkpoint_agreement(model, dir, nranks)
     _distributed_maxwell_state_agreement(model, context)
     HybridPlasmaPIC._mpi_collective_stage(comm, context, "save preflight") do
-        _distributed_maxwell_storage(model)
         _distributed_maxwell_finite_fields(model.fields)
     end
-    state = HybridPlasmaPIC._mpi_collective_stage(comm, context, "snapshot preparation") do
-        merge(
-            _pencil_maxwell_checkpoint_config(model, nranks),
-            (time = model.time[], step = model.step[], rank = rank),
-            _pencil_maxwell_checkpoint_layout(model),
-            (
-                fields = (
-                    E = map(a -> copy(parent(a)), model.fields.E),
-                    B = map(a -> copy(parent(a)), model.fields.B),
-                ),
-            ),
-        )
-    end
-    phase = (time = state.time, step = state.step)
+    common = merge(configuration, (time = model.time[], step = model.step[]))
     return _pencil_checkpoint_publish(
         path -> _pencil_maxwell_manifest(path, model, nranks),
-        _ -> state,
+        _ -> merge(
+            common,
+            (; rank),
+            _pencil_checkpoint_layout(first(model.fields.E)),
+            (; fields = map(components -> map(parent, components), model.fields)),
+        ),
         (generation, rank_files, rank_sha256) ->
-            merge(common, phase, (; generation, rank_files, rank_sha256)),
+            merge(common, (; generation, rank_files, rank_sha256)),
         raw_dir,
         _PENCIL_MAXWELL_POLICY,
         comm,
     )
 end
 
-function _pencil_maxwell_rank_state(path, digest)
-    return _pencil_checkpoint_rank_state(path, digest, "Pencil Maxwell")
-end
-
-function _pencil_maxwell_validate_rank_state(
-    state,
-    manifest,
+function _pencil_maxwell_read_fields!(
     model::DistributedMaxwellVacuum{T},
-    rank,
-    nranks,
-    layout = _pencil_maxwell_checkpoint_layout(model),
+    manifest,
+    location,
 ) where {T}
-    required = (
-        keys(_pencil_maxwell_checkpoint_config(model, nranks))...,
-        :time,
-        :step,
-        :rank,
-        keys(layout)...,
-        :fields,
+    (; label) = _PENCIL_MAXWELL_POLICY
+    phases = _PENCIL_MAXWELL_CHECKPOINT_PHASE
+    configuration = merge(
+        _pencil_maxwell_checkpoint_config(model, manifest.nranks),
+        (; manifest.owned_ranges),
     )
-    _pencil_maxwell_checkpoint_keys(state, required)
-    _pencil_maxwell_checkpoint_common(state, model, nranks)
-    state.rank isa Int && state.rank == rank ||
-        throw(ArgumentError("Pencil Maxwell checkpoint rank mismatch"))
-    isequal(state.time, manifest.time) && state.step == manifest.step ||
-        throw(ArgumentError("Pencil Maxwell rank phase differs from the manifest"))
-    for name in keys(layout)
-        value, expected = getproperty(state, name), getproperty(layout, name)
-        typeof(value) === typeof(expected) && isequal(value, expected) ||
-            throw(ArgumentError("Pencil Maxwell checkpoint $name differs from the current layout"))
+    function check(state, rank, layout, owned)
+        fields = (keys(configuration)..., keys(layout)..., :fields)
+        _pencil_checkpoint_rank_header(state, manifest, rank, fields, phases, label)
+        _pencil_checkpoint_matches(state, configuration, label)
+        return _pencil_checkpoint_rank_fields(state, model.fields, layout, T, label)
     end
-    _pencil_maxwell_checkpoint_keys(state.fields, (:E, :B))
-    for components in (state.fields.E, state.fields.B)
-        components isa NTuple{3,Array{T,3}} || throw(
-            ArgumentError("Pencil Maxwell checkpoint fields must be three-tuples of Array{$T,3}"),
-        )
-        for array in components
-            size(array) == layout.parent_size ||
-                throw(DimensionMismatch("Pencil Maxwell checkpoint parent-array shape mismatch"))
-        end
-    end
-    _distributed_maxwell_finite_fields(state.fields)
-    incoming = (state.fields.E..., state.fields.B...)
-    destination = (
-        model.fields.E...,
-        model.fields.B...,
-        model._candidate.E...,
-        model._candidate.B...,
-        model._curl...,
-    )
-    for i in eachindex(incoming)
-        for j = 1:(i-1)
-            Base.mightalias(incoming[i], incoming[j]) &&
-                throw(ArgumentError("Pencil Maxwell incoming field arrays must be independent"))
-        end
-        for array in destination
-            Base.mightalias(incoming[i], parent(array)) && throw(
-                ArgumentError(
-                    "Pencil Maxwell incoming fields must be detached from destination storage",
-                ),
-            )
-        end
-    end
-    return nothing
-end
-
-# The v1 manifest doesn't duplicate rank-local bounds. Check the recorded
-# logical box and memory permutation before trusting either to locate samples.
-function _pencil_maxwell_saved_layout(state, n)
-    state isa NamedTuple && hasproperty(state, :logical_ranges) ||
-        throw(ArgumentError("Pencil Maxwell saved rank needs logical bounds"))
-    ranges = state.logical_ranges
-    ranges isa NTuple{3,Tuple{Int,Int}} &&
-        ranges[1] == (1, n[1]) &&
-        all(d -> 1 <= ranges[d][1] <= ranges[d][2] <= n[d], 1:3) ||
-        throw(ArgumentError("Pencil Maxwell saved logical bounds are invalid"))
-    owned = map(r -> r[1]:r[2], ranges)
-    return _pencil_checkpoint_saved_layout(state, owned, "Pencil Maxwell")
-end
-
-function _pencil_maxwell_collect_saved_ranges(model, manifest, location, rank, nranks, context)
-    comm = model.g.fft.comm
-    source_ranks = manifest.nranks
-    local_bounds = HybridPlasmaPIC._mpi_collective_stage(comm, context, "saved pencil discovery") do
-        HybridPlasmaPIC._check_mpi_count(
-            6 * BigInt(source_ranks),
-            "Pencil Maxwell saved logical bounds",
-        )
-        bounds = zeros(Int, 6, source_ranks)
-        for source = (rank+1):nranks:source_ranks
-            path = joinpath(location, manifest.rank_files[source])
-            state = _pencil_maxwell_rank_state(path, manifest.rank_sha256[source])
-            layout = _pencil_maxwell_saved_layout(state, model.g.n)
-            _pencil_maxwell_validate_rank_state(
-                state,
-                manifest,
-                model,
-                source - 1,
-                source_ranks,
-                layout,
-            )
-            for d = 1:3
-                bounds[2d-1, source], bounds[2d, source] = layout.logical_ranges[d]
-            end
-        end
-        bounds
-    end
-    # Exactly one rank read and supplied each column. Only metadata cross MPI.
-    bounds = MPI.Allreduce(local_bounds, +, comm)
-    return HybridPlasmaPIC._mpi_collective_stage(comm, context, "saved pencil cover") do
-        owned =
-            [ntuple(d -> bounds[2d-1, source]:bounds[2d, source], 3) for source = 1:source_ranks]
-        _pencil_checkpoint_validate_cover(owned, model.g.n, "Pencil Maxwell")
-    end
-end
-
-function _pencil_maxwell_repartition_rank(model, manifest, location, source_boxes)
-    owned = PencilArrays.range_local(model.fields.E[1], PencilArrays.LogicalOrder())
-    candidate = (model._candidate.E..., model._candidate.B...)
-    targets = map(PencilArrays.global_view, candidate)
-    copied = 0
-    for (source, box) in enumerate(source_boxes)
-        overlap =
-            ntuple(d -> max(first(box[d]), first(owned[d])):min(last(box[d]), last(owned[d])), 3)
-        any(isempty, overlap) && continue
-        path = joinpath(location, manifest.rank_files[source])
-        state = _pencil_maxwell_rank_state(path, manifest.rank_sha256[source])
-        layout = _pencil_maxwell_saved_layout(state, model.g.n)
-        layout.logical_ranges == map(r -> (first(r), last(r)), box) ||
-            throw(ArgumentError("Pencil Maxwell logical bounds differ from the discovered layout"))
-        _pencil_maxwell_validate_rank_state(
-            state,
-            manifest,
-            model,
-            source - 1,
-            manifest.nranks,
-            layout,
-        )
-        fields = (state.fields.E..., state.fields.B...)
-        _pencil_checkpoint_copy_intersection!(targets, fields, overlap, box, layout.permutation)
-        copied += length(CartesianIndices(overlap))
-    end
-    copied == length(parent(model.fields.E[1])) ||
-        throw(ArgumentError("Pencil Maxwell saved fields do not cover this destination pencil"))
-    return (
-        fields = (E = map(parent, model._candidate.E), B = map(parent, model._candidate.B)),
-        time = manifest.time,
-        step = manifest.step,
+    return _pencil_checkpoint_read_ranks!(
+        check,
+        fields -> (fields.E..., fields.B...),
+        (model._candidate.E..., model._candidate.B...),
+        manifest,
+        location,
+        label,
     )
 end
 
 """
     load_mpi_checkpoint!(model::DistributedMaxwellVacuum, dir; repartition=false) -> model
 
-Collectively restore the distinct matching-rank/layout checkpoint. Checksummed
-manifest/configuration agreement and each rank-file digest precede decoding the
-detached fields. Required policies, phase, logical ranges, memory permutation,
-ordinary array shape/type, finite values and input/destination independence all
-validate on every rank before six plain copies and clock stores. Stale destination
-field/time values are replaceable; destination storage and immutable configuration
-must remain valid. Physical arrays and clock Ref identities persist.
+Collectively restore a checkpoint of [`save_mpi_checkpoint`](@ref). The verified
+manifest must match the configuration of the model. Each rank checks the digests
+of the files that it reads and decodes their fields into private storage. After
+all ranks succeed, the six fields and the clock are replaced. Stale destination
+values are replaceable; physical arrays and clock Ref identities persist.
 
-With `repartition=true`, read the saved pencil boxes from the verified rank
-files and copy the intersections of the six carried fields into the new layout.
-The global grid and vacuum wave speed must match. All ranks must agree on the
-mode. Plans and scratch retain the destination layout. The shared-filesystem,
-exclusive-access, schema, and MPI/fatal-resource limits of save apply.
+By default the number of ranks and their pencils must match. With
+`repartition=true`, each rank copies the intersections of its pencil with the
+saved ones, so both can differ. The global grid and vacuum wave speed must
+match. All ranks must agree on the mode. Plans and scratch retain the destination
+layout. The shared-filesystem, exclusive-access, schema, and MPI/fatal-resource
+limits of save apply.
 """
 function HybridPlasmaPIC.load_mpi_checkpoint!(
     model::DistributedMaxwellVacuum,
@@ -364,42 +152,14 @@ function HybridPlasmaPIC.load_mpi_checkpoint!(
     repartition = false,
 )
     comm = model.g.fft.comm
-    rank, nranks = Int(MPI.Comm_rank(comm)), Int(MPI.Comm_size(comm))
+    nranks = Int(MPI.Comm_size(comm))
+    raw_dir, _ = _pencil_maxwell_checkpoint_agreement(model, dir, nranks; repartition)
+    manifest, location = _pencil_checkpoint_open(raw_dir, _PENCIL_MAXWELL_POLICY, comm) do path
+        _pencil_maxwell_manifest(path, model, nranks; repartition)
+    end
     context = "Pencil Maxwell checkpoint"
-    raw_dir, _, repartition = _pencil_maxwell_checkpoint_agreement(model, dir, nranks; repartition)
-    HybridPlasmaPIC._mpi_collective_stage(comm, context, "restore destination storage") do
-        _distributed_maxwell_storage(model)
+    HybridPlasmaPIC._mpi_collective_stage(comm, context, "rank restore preparation") do
+        _pencil_maxwell_read_fields!(model, manifest, location)
     end
-    directory = first(_agree_configuration(comm, context) do
-        (realpath(raw_dir),)
-    end)
-    manifest, location = _agree_configuration(comm, context) do
-        record = _pencil_maxwell_manifest(
-            joinpath(directory, _PENCIL_MAXWELL_MANIFEST),
-            model,
-            nranks;
-            repartition,
-        )
-        record, _pencil_maxwell_generation_path(directory, record.generation)
-    end
-    source_boxes =
-        repartition ?
-        _pencil_maxwell_collect_saved_ranges(model, manifest, location, rank, nranks, context) :
-        nothing
-    saved = HybridPlasmaPIC._mpi_collective_stage(comm, context, "rank restore preflight") do
-        if source_boxes !== nothing
-            return _pencil_maxwell_repartition_rank(model, manifest, location, source_boxes)
-        end
-        path = joinpath(location, manifest.rank_files[rank+1])
-        state = _pencil_maxwell_rank_state(path, manifest.rank_sha256[rank+1])
-        _pencil_maxwell_validate_rank_state(state, manifest, model, rank, nranks)
-        state
-    end
-    for c = 1:3
-        copyto!(parent(model.fields.E[c]), saved.fields.E[c])
-        copyto!(parent(model.fields.B[c]), saved.fields.B[c])
-    end
-    model.time[] = saved.time
-    model.step[] = saved.step
-    return model
+    return _distributed_maxwell_publish!(model, manifest.time, manifest.step)
 end

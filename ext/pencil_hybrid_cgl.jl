@@ -22,7 +22,7 @@ struct _PencilCGLPressure{R}
     inverse_B2::Array{_PencilPressureQ,3}
     compression::Array{_PencilPressureQ,3}
     aligned::Array{_PencilPressureQ,3}
-    history::Ref{Union{Nothing,_PencilCGLHistory}}
+    history::Base.RefValue{Union{Nothing,_PencilCGLHistory}}
 end
 
 function _pencil_hybrid_pressure_workspace(g, ::HybridPlasmaPIC.EvolvingCGLElectrons, η, ::Nothing)
@@ -48,16 +48,6 @@ _pencil_hybrid_pressure_fields(::_PencilCGLPressure, f) = (f.pe, f.cgl_dp)
 _pencil_hybrid_pressure_force(::_PencilCGLPressure, f) = f.pforce
 _pencil_pressure_stage(w::_PencilCGLPressure) = w.stage
 _pencil_pressure_rates(w::_PencilCGLPressure) = w.rates
-_pencil_pressure_arrays(w::_PencilCGLPressure) =
-    (w.ue..., w.divergence, w.stage..., Iterators.flatten(w.rates)...)
-_pencil_pressure_metadata(w::_PencilCGLPressure) = (w.inverse_B2, w.compression, w.aligned)
-
-function _pencil_pressure_storage(w::_PencilCGLPressure)
-    dims = size(parent(w.stage[1]))
-    all(a -> size(a) == dims, _pencil_pressure_metadata(w)) ||
-        throw(DimensionMismatch("distributed gyrotropic exact work must match its physical pencil"))
-    return nothing
-end
 
 function _pencil_hybrid_pressure_state(::_PencilCGLPressure, pressure)
     for p in pressure
@@ -273,8 +263,6 @@ end
 _pencil_check_pressure_history(::_PencilCGLPressure, history, step, energy = nothing) =
     _pencil_check_cgl_history(history, step, energy)
 _pencil_hybrid_thermal(w::_PencilCGLPressure) = w.history[]
-_pencil_hybrid_validate_thermal(w::_PencilCGLPressure, step) =
-    _pencil_check_cgl_history(w.history[], step)
 
 function _pencil_publish_pressure!(w::_PencilCGLPressure, history::_PencilCGLHistory)
     w.history[] = history

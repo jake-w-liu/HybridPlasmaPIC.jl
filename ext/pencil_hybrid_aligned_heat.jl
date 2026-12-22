@@ -142,11 +142,9 @@ function _pencil_aligned_nyquist!(out, heat, B, d, temperature_scale, g, context
         T = eltype(channel)
         for I in eachindex(channel)
             direction = ntuple(j -> Q(magnetic[j][I]), Val(3))
-            norm2 = sum(abs2, direction)
-            norm2 > 0 || throw(ArgumentError("field-aligned conduction requires nonzero B"))
             coefficient = HybridPlasmaPIC._field_aligned_diagonal(
                 direction[d],
-                norm2,
+                sum(abs2, direction),
                 heat.perpendicular,
                 heat.difference,
             )

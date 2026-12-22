@@ -1,14 +1,12 @@
-const _PENCIL_ES_MANIFEST = "pencil_electrostatic_manifest.ser"
-const _PENCIL_ES_GENERATION = "_pencil_electrostatic_"
 const _PENCIL_ES_POLICY = (
-    manifest = _PENCIL_ES_MANIFEST,
-    prefix = _PENCIL_ES_GENERATION,
+    manifest = "pencil_electrostatic_manifest.ser",
+    prefix = "_pencil_electrostatic_",
     tag = :pencil_electrostatic_manifest,
     label = "Pencil electrostatic",
 )
 const _PENCIL_ES_CHECKPOINT_PHASE = (:initialized, :primed, :last_dt, :time, :step)
 
-function _pencil_es_checkpoint_config(model::DistributedElectrostaticPIC, nranks; allow_tsc = false)
+function _pencil_es_checkpoint_config(model::DistributedElectrostaticPIC, nranks)
     schema, integrator, charge = if model.shape isa HybridPlasmaPIC.PCS
         (3, :shared_pcs_leapfrog_v1, :exact_original_pcs_route_round_once_v1)
     elseif model.shape isa HybridPlasmaPIC.TSC
@@ -25,7 +23,7 @@ function _pencil_es_checkpoint_config(model::DistributedElectrostaticPIC, nranks
             derivative_policy = :represented_odd_nyquist_zero_poisson_v1,
             layout_policy = :matching_physical_pencil_cic_anchor_v1,
         ),
-        _pencil_es_bound_config(model; allow_tsc),
+        _pencil_es_bound_config(model),
         (nranks = nranks,),
     )
 end
@@ -38,61 +36,21 @@ function _pencil_es_checkpoint_agreement(
 ) where {T}
     return _agree_configuration(model.g.fft.comm, "Pencil electrostatic checkpoint") do
         _pencil_es_mode(T)
-        dir isa AbstractString || throw(ArgumentError("checkpoint directory must be a string"))
-        !isempty(dir) || throw(ArgumentError("checkpoint directory must be nonempty"))
-        repartition isa Bool || throw(ArgumentError("checkpoint repartition must be Bool"))
-        String(dir), _pencil_es_checkpoint_config(model, nranks; allow_tsc = true), repartition
+        _pencil_checkpoint_check_options(dir, repartition)
+        String(dir), _pencil_es_checkpoint_config(model, nranks), repartition
     end
 end
 
-function _pencil_es_checkpoint_keys(record, required)
-    HybridPlasmaPIC._validate_checkpoint_container(record, required)
-    length(keys(record)) == length(required) ||
-        throw(ArgumentError("Pencil electrostatic checkpoint contains unsupported fields"))
-    return nothing
-end
-
-function _pencil_es_checkpoint_common(record, ::Type{T}, expected::NamedTuple) where {T}
-    for name in keys(expected)
-        value, reference = getproperty(record, name), getproperty(expected, name)
-        typeof(value) === typeof(reference) && isequal(value, reference) ||
-            throw(ArgumentError("Pencil electrostatic checkpoint $name does not match the model"))
-    end
-    record.initialized === true &&
-        record.primed isa Bool &&
-        record.last_dt isa T &&
-        record.time isa T &&
-        record.step isa Int || throw(
-        ArgumentError("Pencil electrostatic checkpoint requires typed initialized phase and clock"),
-    )
-    _pencil_pic_phase_values(
+function _pencil_es_checkpoint_clock(record, ::Type{T}) where {T}
+    _pencil_checkpoint_clock(record, T, _PENCIL_ES_POLICY.label)
+    return _pencil_pic_phase_values(
         record.initialized,
         record.primed,
         record.last_dt,
         record.time,
         record.step,
     )
-    return nothing
 end
-
-function _pencil_es_checkpoint_layout(model::DistributedElectrostaticPIC)
-    field = model.rho
-    ranges = PencilArrays.range_local(field, PencilArrays.LogicalOrder())
-    return (
-        logical_ranges = ntuple(d -> (Int(first(ranges[d])), Int(last(ranges[d]))), 3),
-        permutation = PencilArrays.permutation(field) * (1, 2, 3),
-        parent_size = size(parent(field)),
-    )
-end
-
-_pencil_es_generation_name(name) =
-    _pencil_checkpoint_generation_name(name, _PENCIL_ES_GENERATION, "Pencil electrostatic")
-_pencil_es_generation_path(dir, name) =
-    _pencil_checkpoint_generation_path(dir, name, _PENCIL_ES_GENERATION, "Pencil electrostatic")
-_pencil_es_digest(value) = _pencil_checkpoint_digest(value, "Pencil electrostatic")
-_pencil_es_file_digest(path) = _pencil_checkpoint_file_digest(path, "Pencil electrostatic")
-_pencil_es_rank_state(path, digest) =
-    _pencil_checkpoint_rank_state(path, digest, "Pencil electrostatic")
 
 function _pencil_es_manifest(
     path,
@@ -100,56 +58,20 @@ function _pencil_es_manifest(
     nranks;
     repartition = false,
 ) where {T}
-    envelope = HybridPlasmaPIC.Serialization.deserialize(path)
-    _pencil_es_checkpoint_keys(envelope, (:schema, :model, :payload, :sha256))
-    envelope.schema === 1 && envelope.model === :pencil_electrostatic_manifest ||
-        throw(ArgumentError("unsupported Pencil electrostatic manifest envelope"))
-    envelope.payload isa Vector{UInt8} ||
-        throw(ArgumentError("Pencil electrostatic manifest payload must be serialized bytes"))
-    digest = _pencil_es_digest(envelope.sha256)
-    bytes2hex(HybridPlasmaPIC.SHA.sha256(envelope.payload)) == digest ||
-        throw(ArgumentError("Pencil electrostatic manifest checksum mismatch"))
-    record = HybridPlasmaPIC._deserialize_mpi_payload(NamedTuple, envelope.payload)
-    required = (
-        keys(_pencil_es_checkpoint_config(model, nranks; allow_tsc = true))...,
-        _PENCIL_ES_CHECKPOINT_PHASE...,
-        :generation,
-        :rank_files,
-        :rank_sha256,
+    return _pencil_checkpoint_model_manifest(
+        record -> _pencil_es_checkpoint_clock(record, T),
+        path,
+        _pencil_es_checkpoint_config(model, nranks),
+        _PENCIL_ES_CHECKPOINT_PHASE,
+        model.g.n,
+        _PENCIL_ES_POLICY;
+        repartition,
     )
-    _pencil_es_checkpoint_keys(record, required)
-    source_ranks = nranks
-    configuration = _pencil_es_checkpoint_config(model, nranks; allow_tsc = true)
-    if repartition
-        record.nranks isa Int && record.nranks > 0 ||
-            throw(ArgumentError("Pencil electrostatic saved rank count must be a positive Int"))
-        source_ranks = record.nranks
-        ranges = _pencil_checkpoint_source_ranges(
-            record.owned_ranges,
-            model.g.n,
-            source_ranks,
-            "Pencil electrostatic",
-        )
-        configuration = merge(configuration, (owned_ranges = ranges, nranks = source_ranks))
-    end
-    _pencil_es_checkpoint_common(record, T, configuration)
-    record.generation isa String || throw(ArgumentError("checkpoint generation must be a String"))
-    _pencil_es_generation_name(record.generation)
-    expected_files = ntuple(r -> HybridPlasmaPIC._mpi_checkpoint_rank_filename(r), source_ranks)
-    record.rank_files isa Tuple && isequal(record.rank_files, expected_files) || throw(
-        ArgumentError("Pencil electrostatic manifest requires canonical ordered rank filenames"),
-    )
-    record.rank_sha256 isa Tuple && length(record.rank_sha256) == source_ranks ||
-        throw(ArgumentError("Pencil electrostatic manifest requires one digest per saved rank"))
-    foreach(_pencil_es_digest, record.rank_sha256)
-    return record
 end
-
-_pencil_es_envelope(manifest) = _pencil_checkpoint_envelope(manifest, _PENCIL_ES_POLICY)
 
 function _pencil_es_checkpoint_snapshot(model, rank, nranks)
     merge(
-        _pencil_es_checkpoint_config(model, nranks; allow_tsc = true),
+        _pencil_es_checkpoint_config(model, nranks),
         (
             initialized = model.initialized[],
             primed = model.primed[],
@@ -158,9 +80,9 @@ function _pencil_es_checkpoint_snapshot(model, rank, nranks)
             step = model.step[],
             rank = rank,
         ),
-        _pencil_es_checkpoint_layout(model),
+        _pencil_checkpoint_layout(model.rho),
         (
-            fields = (E = map(a -> copy(parent(a)), model.E), rho = copy(parent(model.rho))),
+            fields = (E = map(parent, model.E), rho = parent(model.rho)),
             species = map(HybridPlasmaPIC._checkpoint_particle_state, model.owners),
         ),
     )
@@ -188,7 +110,7 @@ function HybridPlasmaPIC.save_mpi_checkpoint(dir, model::DistributedElectrostati
     rank, nranks = Int(MPI.Comm_rank(comm)), Int(MPI.Comm_size(comm))
     context = "Pencil electrostatic checkpoint"
     raw_dir, common, _ = _pencil_es_checkpoint_agreement(model, dir, nranks)
-    _pencil_es_agreement(model, model.owners, context; allow_tsc = true)
+    _pencil_es_agreement(model, model.owners, context)
     HybridPlasmaPIC._mpi_collective_stage(comm, context, "save particle ownership") do
         _pencil_owned_particles(model.owners, model.g, model._layout)
     end
@@ -208,187 +130,37 @@ function HybridPlasmaPIC.save_mpi_checkpoint(dir, model::DistributedElectrostati
     )
 end
 
-function _pencil_es_validate_rank_state(
-    state,
-    manifest,
-    model::DistributedElectrostaticPIC{T,G,R,P},
-    rank,
-    configuration,
-    layout,
-    owned,
-) where {T,G,R,P}
-    required = (
-        keys(configuration)...,
-        _PENCIL_ES_CHECKPOINT_PHASE...,
-        :rank,
-        keys(layout)...,
-        :fields,
-        :species,
-    )
-    _pencil_es_checkpoint_keys(state, required)
-    _pencil_es_checkpoint_common(state, T, configuration)
-    state.rank isa Int && state.rank == rank ||
-        throw(ArgumentError("Pencil electrostatic checkpoint rank mismatch"))
-    for name in _PENCIL_ES_CHECKPOINT_PHASE
-        isequal(getproperty(state, name), getproperty(manifest, name)) ||
-            throw(ArgumentError("Pencil electrostatic rank phase differs from the manifest"))
-    end
-    for name in keys(layout)
-        value, expected = getproperty(state, name), getproperty(layout, name)
-        typeof(value) === typeof(expected) && isequal(value, expected) || throw(
-            ArgumentError("Pencil electrostatic checkpoint $name differs from the current layout"),
-        )
-    end
-    _pencil_es_checkpoint_keys(state.fields, (:E, :rho))
-    state.fields.E isa NTuple{3,Array{T,3}} && state.fields.rho isa Array{T,3} ||
-        throw(ArgumentError("Pencil electrostatic checkpoint requires ordinary Array E/rho fields"))
-    fields = (state.fields.E..., state.fields.rho)
-    destination = (model.E..., model.rho, model._candidate_E..., model._candidate_rho)
-    for (i, array) in enumerate(fields)
-        size(array) == layout.parent_size ||
-            throw(DimensionMismatch("Pencil electrostatic checkpoint parent-array shape mismatch"))
-        all(isfinite, array) ||
-            throw(ArgumentError("Pencil electrostatic checkpoint fields must be finite"))
-        for j = 1:(i-1)
-            HybridPlasmaPIC._particle_arrays_mightalias(array, fields[j]) &&
-                throw(ArgumentError("Pencil electrostatic incoming fields must be independent"))
-        end
-        for other in destination
-            HybridPlasmaPIC._particle_arrays_mightalias(array, parent(other)) && throw(
-                ArgumentError(
-                    "Pencil electrostatic incoming fields must be detached from destination storage",
-                ),
-            )
-        end
-        _aliases_workspace(array, model.g) && throw(
-            ArgumentError(
-                "Pencil electrostatic incoming fields must be detached from Fourier storage",
-            ),
-        )
-    end
-    state.species isa Vector && length(state.species) == length(model.owners) || throw(
-        ArgumentError(
-            "Pencil electrostatic checkpoint requires matching ordered population records",
-        ),
-    )
-    populations = P[]
-    for (s, record) in enumerate(state.species)
-        _pencil_es_checkpoint_keys(record, HybridPlasmaPIC._CHECKPOINT_PARTICLE_FIELDS)
-        ps = HybridPlasmaPIC._checkpoint_species(record, Val(3), T)
-        ps isa P || throw(
-            ArgumentError(
-                "Pencil electrostatic checkpoint requires ordinary Vector particle leaves",
-            ),
-        )
-        isequal((ps.q, ps.m), model._species_scalars[s]) || throw(
-            ArgumentError(
-                "Pencil electrostatic checkpoint particle q/m differs from the cached model binding",
-            ),
-        )
-        push!(populations, ps)
-    end
-    _pencil_es_species(model, populations)
-    _pencil_owned_particles(populations, model.g, owned)
-    for ps in populations, live in model.owners
-        HybridPlasmaPIC._particle_sets_mightalias(ps, live) && throw(
-            ArgumentError(
-                "Pencil electrostatic incoming particles must be detached from destination storage",
-            ),
-        )
-    end
-    for array in fields, species in (populations, model.owners, model._staged), ps in species
-        HybridPlasmaPIC._mightalias_particle_storage(array, ps) && throw(
-            ArgumentError("Pencil electrostatic incoming fields must not alias particle storage"),
-        )
-    end
-    return populations
-end
-
-function _pencil_es_prepare_rank_state(
-    state,
-    manifest,
-    model::DistributedElectrostaticPIC{T,G,R,P},
-    rank,
-    nranks,
-) where {T,G,R,P}
-    populations = _pencil_es_validate_rank_state(
-        state,
-        manifest,
-        model,
-        rank,
-        _pencil_es_checkpoint_config(model, nranks; allow_tsc = true),
-        _pencil_es_checkpoint_layout(model),
-        model._layout.by_rank[rank+1],
-    )
-    # File decoding detaches fields; complete same-type indexed copies prepare
-    # every replacement leaf even when local counts change or a population empties.
-    prepared = P[
-        HybridPlasmaPIC._prepare_particle_replacement(ps, eachindex(ps.weight)) for
-        ps in populations
-    ]
-    return (state = state, particles = prepared)
-end
-
-function _pencil_es_repartition_rank(
-    model::DistributedElectrostaticPIC{T,G,R,P},
+function _pencil_es_read_ranks(
+    model::DistributedElectrostaticPIC{T},
     manifest,
     location;
-    read_rank = nothing,
-    admit_particles = nothing,
-) where {T,G,R,P}
-    owned = model._layout.by_rank[model._layout.rank]
-    candidates = (model._candidate_E..., model._candidate_rho)
-    targets = map(PencilArrays.global_view, candidates)
-    populations = P[HybridPlasmaPIC.ParticleSet{3,T}(0; q, m) for (q, m) in model._species_scalars]
+    options...,
+) where {T}
+    (; label) = _PENCIL_ES_POLICY
+    phases = _PENCIL_ES_CHECKPOINT_PHASE
+    live = (E = model.E, rho = model.rho)
     configuration = merge(
-        _pencil_es_checkpoint_config(model, manifest.nranks; allow_tsc = true),
-        (owned_ranges = manifest.owned_ranges,),
+        _pencil_es_checkpoint_config(model, manifest.nranks),
+        (; manifest.owned_ranges),
     )
-    copied = 0
-    for (s, source) in enumerate(manifest.owned_ranges)
-        overlap = ntuple(
-            d -> max(first(owned[d]), first(source[d])):min(last(owned[d]), last(source[d])),
-            3,
-        )
-        any(isempty, overlap) && continue
-        path = joinpath(location, manifest.rank_files[s])
-        digest = manifest.rank_sha256[s]
-        state =
-            read_rank === nothing ? _pencil_es_rank_state(path, digest) :
-            read_rank(path, digest, s - 1)
-        layout = _pencil_checkpoint_saved_layout(state, source, "Pencil electrostatic")
-        incoming = _pencil_es_validate_rank_state(
-            state,
-            manifest,
-            model,
-            s - 1,
-            configuration,
-            layout,
-            source,
-        )
-        admit_particles === nothing || admit_particles(incoming, source)
-        _pencil_checkpoint_copy_intersection!(
-            targets,
-            (state.fields.E..., state.fields.rho),
-            overlap,
-            source,
-            layout.permutation,
-        )
-        copied += length(CartesianIndices(overlap))
-        for (destination, ps) in zip(populations, incoming)
-            _pencil_checkpoint_append_owned!(destination, ps, model.g, owned)
-        end
+    function check(state, rank, layout, owned)
+        fields = (keys(configuration)..., keys(layout)..., :fields, :species)
+        _pencil_checkpoint_rank_header(state, manifest, rank, fields, phases, label)
+        _pencil_checkpoint_matches(state, configuration, label)
+        _pencil_checkpoint_rank_fields(state, live, layout, T, label)
+        return _pencil_checkpoint_rank_species(state, model, owned, label)
     end
-    copied == length(parent(model.rho)) || throw(
-        ArgumentError("Pencil electrostatic saved fields do not cover this destination pencil"),
-    )
-    _pencil_es_species(model, populations)
-    _pencil_owned_particles(populations, model.g, owned)
-    state = merge(
+    particles = _pencil_checkpoint_read_model!(
+        check,
+        fields -> (fields.E..., fields.rho),
+        (model._candidate_E..., model._candidate_rho),
+        model,
         manifest,
-        (fields = (E = map(parent, model._candidate_E), rho = parent(model._candidate_rho)),),
+        location,
+        label;
+        options...,
     )
-    return (state = state, particles = populations)
+    return (; particles, clock = manifest)
 end
 
 """
@@ -411,7 +183,7 @@ original rank-local path by default.
 
 No current-phase agreement, public resizing or late validation occurs on restore.
 Shared-filesystem/exclusive-access, trusted-Serialization and MPI/fatal-resource
-exclusions match save. Runtime/restart/liveness/resource acceptance is deferred.
+exclusions match save.
 """
 function HybridPlasmaPIC.load_mpi_checkpoint!(
     model::DistributedElectrostaticPIC,
@@ -419,34 +191,14 @@ function HybridPlasmaPIC.load_mpi_checkpoint!(
     repartition = false,
 )
     comm = model.g.fft.comm
-    rank, nranks = Int(MPI.Comm_rank(comm)), Int(MPI.Comm_size(comm))
+    nranks = Int(MPI.Comm_size(comm))
     context = "Pencil electrostatic checkpoint"
-    raw_dir, _, repartition = _pencil_es_checkpoint_agreement(model, dir, nranks; repartition)
-    HybridPlasmaPIC._mpi_collective_stage(comm, context, "restore destination storage") do
-        _pencil_es_storage(model)
-        _pencil_es_species(model, model.owners; bound = true, values = false, factors = false)
+    raw_dir, _ = _pencil_es_checkpoint_agreement(model, dir, nranks; repartition)
+    manifest, location = _pencil_checkpoint_open(raw_dir, _PENCIL_ES_POLICY, comm) do path
+        _pencil_es_manifest(path, model, nranks; repartition)
     end
-    directory = first(_agree_configuration(comm, context) do
-        (realpath(raw_dir),)
-    end)
-    manifest = first(
-        _agree_configuration(comm, context) do
-            record = _pencil_es_manifest(
-                joinpath(directory, _PENCIL_ES_MANIFEST),
-                model,
-                nranks;
-                repartition,
-            )
-            _pencil_es_generation_path(directory, record.generation)
-            (record,)
-        end,
-    )
     saved = HybridPlasmaPIC._mpi_collective_stage(comm, context, "rank restore preparation") do
-        location = _pencil_es_generation_path(directory, manifest.generation)
-        repartition && return _pencil_es_repartition_rank(model, manifest, location)
-        path = joinpath(location, manifest.rank_files[rank+1])
-        state = _pencil_es_rank_state(path, manifest.rank_sha256[rank+1])
-        _pencil_es_prepare_rank_state(state, manifest, model, rank, nranks)
+        _pencil_es_read_ranks(model, manifest, location)
     end
     # This collective checks source values only. Destination clocks/phase and
     # particle values are still replaceable, and no field reconstruction occurs.
@@ -454,20 +206,8 @@ function HybridPlasmaPIC.load_mpi_checkpoint!(
     return _pencil_es_restore_prepared!(model, saved)
 end
 
+# The candidate fields and the particles are complete on every rank, so nothing here can fail.
 function _pencil_es_restore_prepared!(model, saved)
-    for (ps, replacement) in zip(model.owners, saved.particles)
-        HybridPlasmaPIC._publish_particle_replacement!(ps, replacement)
-        ps.q = replacement.q
-        ps.m = replacement.m
-    end
-    for c = 1:3
-        copyto!(parent(model.E[c]), saved.state.fields.E[c])
-    end
-    copyto!(parent(model.rho), saved.state.fields.rho)
-    model.initialized[] = saved.state.initialized
-    model.primed[] = saved.state.primed
-    model.last_dt[] = saved.state.last_dt
-    model.time[] = saved.state.time
-    model.step[] = saved.state.step
-    return model
+    _pencil_restore_particles!(model, saved)
+    return _pencil_es_publish_fields!(model)
 end

@@ -335,17 +335,6 @@ _pencil_hybrid_closure_config(c::HybridPlasmaPIC.FieldAlignedFluxLimitedConducti
 _pencil_active_heat(::_PencilCappedHeat) = true
 _pencil_active_heat(heat::_PencilSpectralHeat) = heat.symbol !== nothing
 _pencil_active_heat(heat::_PencilAlignedHeat) = !iszero(heat.bound)
-_pencil_heat_metadata(::Nothing) = ()
-_pencil_heat_metadata(heat::_PencilSpectralHeat) = heat.symbol === nothing ? () : (heat.symbol,)
-_pencil_heat_metadata(heat::_PencilCappedHeat) =
-    (heat.odd..., heat.quotient, heat.flux..., heat.remaining, heat.source)
-_pencil_heat_metadata(heat::_PencilAlignedHeat) = (heat.odd..., heat.temperature_modes)
-
-_pencil_pressure_metadata(work) = ()
-function _pencil_pressure_metadata(work::_PencilHybridPressure)
-    return _pencil_heat_metadata(work.directional)
-end
-
 _pencil_anisotropic_policy(work) = nothing
 _pencil_anisotropic_policy(work::_PencilHybridPressure) = work.directional
 _pencil_tensor_heat(heat::_PencilSpectralHeat) = first(heat.conductivity) isa Tuple
@@ -375,7 +364,6 @@ function _pencil_pressure_configuration(work)
     )
 end
 
-_pencil_pressure_storage(work) = nothing
 _pencil_hybrid_pressure_fields(work, fields) = fields.pe
 _pencil_hybrid_stored_pressure(model, fields) =
     _pencil_pressure_parents(_pencil_hybrid_pressure_fields(model._pressure, fields))
@@ -410,16 +398,6 @@ function _pencil_hybrid_validate_pressure(model, fields)
     return _pencil_hybrid_pressure_magnetic(w, fields.B, model.physics.closure)
 end
 
-_pencil_pressure_arrays(::Nothing) = ()
-function _pencil_pressure_arrays(w::_PencilHybridPressure)
-    arrays = (w.ue..., w.divergence, w.stage, w.rates...)
-    w.conduction === nothing && return arrays
-    directional = w.directional
-    if directional isa _PencilAlignedHeat
-        return (arrays..., w.conduction, directional.flux..., directional.channel)
-    end
-    return (arrays..., w.conduction)
-end
 _pencil_pressure_rates(::Nothing) = (nothing, nothing, nothing, nothing)
 _pencil_pressure_rates(w::_PencilHybridPressure) = w.rates
 _pencil_hybrid_thermal(::Nothing) = nothing
@@ -485,10 +463,7 @@ function _pencil_prepare_conduction(model, p, B, context)
     elseif directional isa _PencilAlignedHeat
         _pencil_aligned_heat!(scratch, directional, B, g, context)
     else
-        symbol = directional.symbol
-        symbol === nothing &&
-            throw(ArgumentError("active distributed directional heat requires its Fourier symbol"))
-        _pencil_weighted_laplacian!(scratch, g, symbol, context)
+        _pencil_weighted_laplacian!(scratch, g, directional.symbol, context)
     end
     local_sum =
         HybridPlasmaPIC._mpi_collective_stage(comm, context, "local conduction projection") do
@@ -741,9 +716,6 @@ function _pencil_check_pressure_history(w::_PencilHybridPressure, history, step,
     )
 end
 
-_pencil_hybrid_validate_thermal(::Nothing, step) = nothing
-_pencil_hybrid_validate_thermal(w::_PencilHybridPressure, step) =
-    _pencil_check_pressure_history(w, w.history[], step)
 _pencil_publish_pressure!(::Nothing, ::Nothing) = nothing
 function _pencil_publish_pressure!(w::_PencilHybridPressure{R,C,H}, history::H) where {R,C,H}
     w.history[] = history
@@ -858,9 +830,6 @@ function _pencil_conduction_limit!(model::DistributedHybrid{T}, h, context) wher
         end
     minimum_density = MPI.Allreduce(local_min, MPI.MIN, comm)
     return HybridPlasmaPIC._mpi_collective_stage(comm, context, "pure conduction subcycle bound") do
-        isfinite(minimum_density) && minimum_density > 0 && isfinite(h) && h > 0 || throw(
-            ArgumentError("distributed conduction requires finite positive density and substep"),
-        )
         Q = HybridPlasmaPIC._exact_rational
         limit = Q(HybridPlasmaPIC._integrator_real_axis_limit(:rk4))
         Q(h) * _pencil_conduction_decay(model, minimum_density) < limit || throw(

@@ -277,7 +277,7 @@ function HybridPlasmaPIC.distributed_mixed_hall_pic(
 ) where {D,T}
     requested_settings = (rtol, atol, work_rtol, work_atol, state_rtol, state_atol)
     config = _agree_configuration(op.comm, _MIXED_PENCIL_PIC) do
-        _pencil_require_particle_shape(shape, true)
+        _pencil_require_particle_shape(shape)
         closure = physics.closure
         if pressure === nothing
             closure isa HybridPlasmaPIC.IsothermalElectrons{T} &&

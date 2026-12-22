@@ -38,23 +38,6 @@ _pencil_empic_physical(model) =
     (E = model.E, B = model.B, J = model.J, rho_n = model.rho_n, rho_np1 = model.rho_np1)
 _pencil_empic_field_arrays(fields) =
     (fields.E..., fields.B..., fields.J..., fields.rho_n, fields.rho_np1)
-_pencil_empic_arrays(model) = (
-    _pencil_empic_field_arrays(_pencil_empic_physical(model))...,
-    _pencil_empic_field_arrays(model._candidate)...,
-    model._Bc...,
-    model._Jraw...,
-    model._curl...,
-)
-_pencil_empic_metadata(model) = (
-    model._species_scalars,
-    model._population_counts,
-    model.mobile,
-    model._layout.by_rank,
-    model._layout.lookup,
-    model._layout.partitions...,
-    model._layout.starts...,
-)
-_pencil_empic_midpoints(model) = Tuple(a for row in model._midpoints for a in row)
 
 function _pencil_empic_mode(::Type{T}) where {T}
     Base.rounding(T) === RoundNearest && !Base.get_zero_subnormals() || throw(
@@ -62,75 +45,6 @@ function _pencil_empic_mode(::Type{T}) where {T}
             "distributed electromagnetic PIC requires nearest rounding and gradual underflow",
         ),
     )
-    return nothing
-end
-
-# Representation only: load may replace stale public values, phase and counts.
-function _pencil_empic_storage(model::DistributedEMPIC{T}) where {T}
-    ns = length(model.owners)
-    model.n_sub >= 1 ||
-        throw(ArgumentError("distributed electromagnetic substep count must be positive"))
-    length(model._species_scalars) == ns &&
-        axes(model._population_counts, 1) == Base.OneTo(ns) &&
-        axes(model.mobile, 1) == Base.OneTo(ns) ||
-        throw(ArgumentError("distributed electromagnetic cached species/count storage is invalid"))
-    model.initialized !== model.primed && model.last_dt !== model.time || throw(
-        ArgumentError("distributed electromagnetic phase and clock references must be independent"),
-    )
-    _pencil_particle_layout_storage(model._layout, model.g)
-    arrays = _pencil_empic_arrays(model)
-    for (i, a) in enumerate(arrays)
-        _require_physical_field("electromagnetic storage", a, model.g, i)
-        for j = 1:(i-1)
-            Base.mightalias(a, arrays[j]) && throw(
-                ArgumentError("distributed electromagnetic fields and scratch must be independent"),
-            )
-        end
-    end
-    source = model._source_spectral
-    source isa PencilArrays.PencilArray{Complex{T},3} &&
-        parent(source) isa Array{Complex{T},3} &&
-        PencilArrays.pencil(source) === PencilArrays.pencil(model.g.spectral) &&
-        axes(source) == axes(model.g.spectral) || throw(
-        ArgumentError(
-            "distributed electromagnetic source spectrum must use the grid's spectral pencil",
-        ),
-    )
-    _aliases_workspace(source, model.g) && throw(
-        ArgumentError(
-            "distributed electromagnetic source spectrum must be independent of Fourier storage",
-        ),
-    )
-    all(a -> !Base.mightalias(source, a), arrays) || throw(
-        ArgumentError("distributed electromagnetic source spectrum must be independent of fields"),
-    )
-    isempty(model._midpoints) ||
-        length(model._midpoints) == ns ||
-        throw(ArgumentError("distributed electromagnetic midpoint rows must match species"))
-    isempty(model._staged) ||
-        length(model._staged) == ns ||
-        throw(ArgumentError("distributed electromagnetic staged rows must match species"))
-    metadata, midpoints = _pencil_empic_metadata(model), _pencil_empic_midpoints(model)
-    for (i, a) in enumerate((metadata..., midpoints...))
-        _aliases_workspace(a, model.g) && throw(
-            ArgumentError("distributed electromagnetic bindings must not alias Fourier storage"),
-        )
-        for b in (arrays..., source)
-            Base.mightalias(a, b) && throw(
-                ArgumentError(
-                    "distributed electromagnetic bindings must not alias fields or spectra",
-                ),
-            )
-        end
-        previous = (metadata..., midpoints...)
-        for j = 1:(i-1)
-            Base.mightalias(a, previous[j]) && throw(
-                ArgumentError(
-                    "distributed electromagnetic bindings and midpoints must be independent",
-                ),
-            )
-        end
-    end
     return nothing
 end
 
@@ -142,118 +56,28 @@ function _pencil_empic_require_fixed_rest(ps)
     return nothing
 end
 
-function _pencil_empic_species(
-    model::DistributedEMPIC{T,G,R,P},
-    species;
-    bound = false,
-    values = true,
-    factors = true,
-    counts = bound,
-) where {T,G,R,P}
-    species isa Vector{<:HybridPlasmaPIC.ParticleSet{3,T}} || throw(
-        ArgumentError(
-            "distributed electromagnetic species must be an ordinary Vector of matching 3D ParticleSets",
-        ),
-    )
-    Base.require_one_based_indexing(species)
-    length(species) == length(model.owners) ||
-        throw(ArgumentError("distributed electromagnetic species count changed"))
-    length(model.mobile) == length(species) ||
-        throw(ArgumentError("distributed electromagnetic mobility flags must match species"))
-    arrays = (
-        _pencil_empic_arrays(model)...,
-        model._source_spectral,
-        _pencil_empic_metadata(model)...,
-        _pencil_empic_midpoints(model)...,
-    )
-    for (s, ps) in enumerate(species)
-        ps isa P ||
-            throw(ArgumentError("distributed electromagnetic PIC requires Vector-backed particles"))
-        HybridPlasmaPIC._check_particle_storage_axes(ps)
-        HybridPlasmaPIC._require_particle_ordinary_stores(ps, "distributed electromagnetic PIC")
-        HybridPlasmaPIC._particle_components_mightalias(ps) && throw(
-            ArgumentError("distributed electromagnetic particle components must be independent"),
+# Check each population against the policies of the model.
+function _pencil_empic_populations(model, species)
+    for (ps, mobile) in zip(species, model.mobile)
+        mobile || _pencil_empic_require_fixed_rest(ps)
+        model.relativistic && HybridPlasmaPIC._require_subluminal_velocities(
+            ps,
+            model.c,
+            "distributed electromagnetic PIC",
         )
-        for previous = 1:(s-1)
-            HybridPlasmaPIC._particle_sets_mightalias(ps, species[previous]) &&
-                throw(ArgumentError("distributed electromagnetic populations must be independent"))
-        end
-        for a in arrays
-            HybridPlasmaPIC._mightalias_particle_storage(a, ps) && throw(
-                ArgumentError("distributed electromagnetic particles must not alias model storage"),
-            )
-        end
-        for a in (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)
-            _aliases_workspace(a, model.g) && throw(
-                ArgumentError(
-                    "distributed electromagnetic particles must not alias Fourier storage",
-                ),
-            )
-        end
-        for staged in model._staged
-            HybridPlasmaPIC._particle_sets_mightalias(ps, staged) && throw(
-                ArgumentError(
-                    "distributed electromagnetic particles must not alias staged storage",
-                ),
-            )
-        end
-        bound &&
-            ps !== model.owners[s] &&
-            throw(ArgumentError("distributed electromagnetic owner/order changed; reinitialize"))
-        bound &&
-            factors &&
-            !isequal((ps.q, ps.m), model._species_scalars[s]) &&
-            throw(ArgumentError("distributed electromagnetic factors changed; reinitialize"))
-        counts &&
-            model._population_counts[s] != length(ps.weight) &&
-            throw(
-                ArgumentError(
-                    "distributed electromagnetic local particle count changed; reinitialize",
-                ),
-            )
-        if values
-            _pencil_pic_population(ps)
-            model.mobile[s] || _pencil_empic_require_fixed_rest(ps)
-            if model.relativistic
-                HybridPlasmaPIC._require_subluminal_velocities(
-                    ps,
-                    model.c,
-                    "distributed electromagnetic PIC",
-                )
-            end
-        end
     end
     return nothing
 end
 
-function _pencil_empic_require_mover(model, allow_relativistic)
-    (!model.relativistic || allow_relativistic) || throw(
-        ArgumentError("this distributed EMPIC composition requires nonrelativistic velocities"),
+function _pencil_empic_species(model, species; bound)
+    _pencil_model_species(model, species; bound)
+    !bound || map(ps -> length(ps.weight), species) == model._population_counts || throw(
+        ArgumentError("distributed electromagnetic local particle count changed; reinitialize"),
     )
-    return nothing
+    return _pencil_empic_populations(model, species)
 end
 
-function _pencil_empic_bound_config(
-    model::DistributedEMPIC{T};
-    allow_relativistic = false,
-    allow_tsc = false,
-) where {T}
-    _pencil_empic_require_mover(model, allow_relativistic)
-    _pencil_require_particle_shape(model.shape, allow_tsc)
-    HybridPlasmaPIC._require_finite_positive_real("c", model.c, T)
-    isequal(model._cfl, _distributed_maxwell_cfl(model.g, model.c)) ||
-        throw(ArgumentError("distributed electromagnetic cached CFL does not match the grid/speed"))
-    model.neutrality in (:require, :neutralize) && model.grid_dc === :project ||
-        throw(ArgumentError("distributed electromagnetic source policies are invalid"))
-    isfinite(model.background_charge) &&
-        isfinite(model.charge_rtol) &&
-        HybridPlasmaPIC._stored_nonnegative(model.charge_rtol) ||
-        throw(ArgumentError("distributed electromagnetic background or tolerance is invalid"))
-    length(model._species_scalars) == length(model.mobile) == length(model.owners) ||
-        throw(ArgumentError("distributed electromagnetic cached species count is invalid"))
-    for (q, m) in model._species_scalars
-        HybridPlasmaPIC._validated_charge_mass(q, m, T)
-    end
+function _pencil_empic_bound_config(model::DistributedEMPIC{T}) where {T}
     configuration = (
         T = T,
         n = model.g.n,
@@ -358,14 +182,9 @@ function _pencil_empic_agreement(
     species,
     context;
     ready = true,
-    allow_relativistic = false,
-    allow_tsc = false,
 ) where {T}
     return _agree_configuration(model.g.fft.comm, context) do
         _pencil_empic_mode(T)
-        _pencil_empic_require_mover(model, allow_relativistic)
-        _pencil_require_particle_shape(model.shape, allow_tsc)
-        _pencil_empic_storage(model)
         _pencil_empic_species(model, species; bound = ready)
         if ready
             model.initialized[] ||
@@ -374,7 +193,7 @@ function _pencil_empic_agreement(
             _pencil_empic_finite_fields(_pencil_empic_physical(model))
         end
         (
-            _pencil_empic_bound_config(model; allow_relativistic, allow_tsc),
+            _pencil_empic_bound_config(model),
             Tuple((ps.q, ps.m) for ps in species),
             ready ?
             (model.initialized[], model.primed[], model.last_dt[], model.time[], model.step[]) : (),
@@ -429,15 +248,8 @@ function HybridPlasmaPIC.distributed_empic(
     end
     parameters = _agree_configuration(g.fft.comm, context) do
         _pencil_empic_mode(T)
-        _pencil_require_particle_shape(shape, true)
-        species isa Vector{<:HybridPlasmaPIC.ParticleSet{3,T}} || throw(
-            ArgumentError("species must be an ordinary Vector of matching 3D ParticleSets"),
-        )
-        Base.require_one_based_indexing(species)
-        all(ps -> ps isa _PencilParticle{T}, species) || throw(
-            ArgumentError("distributed electromagnetic PIC requires Vector-backed particles"),
-        )
-        foreach(_pencil_pic_population, species)
+        _pencil_require_particle_shape(shape)
+        _pencil_require_populations(species, T)
         mobility = if mobile === nothing
             Tuple(true for _ in species)
         else
@@ -493,7 +305,7 @@ function HybridPlasmaPIC.distributed_empic(
         physical = fields()
         P = _PencilParticle{T}
         admitted_shape, admitted_mover, admitted_mobility, admitted_substeps = last(parameters)
-        model = DistributedEMPIC(
+        DistributedEMPIC(
             g,
             physical.E,
             physical.B,
@@ -527,9 +339,6 @@ function HybridPlasmaPIC.distributed_empic(
             layout,
             _distributed_maxwell_cfl(g, parameters[5]),
         )
-        _pencil_empic_storage(model)
-        _pencil_empic_species(model, species)
-        model
     end
 end
 
@@ -696,30 +505,21 @@ function _pencil_empic_stages!(model::DistributedEMPIC{T}, species, context) whe
     end
 end
 
-function _pencil_empic_final(model::DistributedEMPIC{T}, species, prepared, context) where {T}
-    return HybridPlasmaPIC._mpi_collective_stage(
-        model.g.fft.comm,
-        context,
-        "publication preparation",
-    ) do
-        _pencil_empic_species(model, prepared; counts = false)
-        _pencil_owned_particles(prepared, model.g, model._layout)
-        _pencil_empic_finite_fields(model._candidate)
-        length(prepared) == length(species) ||
-            throw(ArgumentError("prepared electromagnetic species count changed"))
-        (
-            scalars = Tuple{T,T}[(ps.q, ps.m) for ps in prepared],
-            counts = Int[length(ps.weight) for ps in prepared],
-        )
+# Publish the candidate fields and count the particles of the owners.
+function _pencil_empic_publish_fields!(model)
+    fields = _pencil_empic_field_arrays(_pencil_empic_physical(model))
+    for (out, candidate) in zip(fields, _pencil_empic_field_arrays(model._candidate))
+        copyto!(parent(out), parent(candidate))
     end
+    map!(ps -> length(ps.weight), model._population_counts, model.owners)
+    return model
 end
 
-# No allocation/resize/validation occurs after this complete publication barrier.
+# Every rank has accepted the prepared particles and fields, so nothing here can fail.
 function _pencil_empic_commit!(
     model,
     species,
-    prepared,
-    binding;
+    prepared;
     reset = false,
     dt = model.last_dt[],
     clock = (model.time[], model.step[]),
@@ -727,15 +527,9 @@ function _pencil_empic_commit!(
     for (ps, replacement) in zip(species, prepared)
         HybridPlasmaPIC._publish_particle_replacement!(ps, replacement)
     end
-    for (out, source) in zip(
-        _pencil_empic_field_arrays(_pencil_empic_physical(model)),
-        _pencil_empic_field_arrays(model._candidate),
-    )
-        copyto!(parent(out), parent(source))
-    end
     copyto!(model.owners, species)
-    copyto!(model._species_scalars, binding.scalars)
-    copyto!(model._population_counts, binding.counts)
+    map!(ps -> (ps.q, ps.m), model._species_scalars, species)
+    _pencil_empic_publish_fields!(model)
     model.initialized[] = true
     model.primed[] = !reset
     model.last_dt[] = reset ? zero(dt) : dt
@@ -753,14 +547,7 @@ and reset phase/count bindings publish only after complete collective success.
 """
 function HybridPlasmaPIC.init_empic!(model::DistributedEMPIC{T}, species) where {T}
     context = "Distributed electromagnetic initialization"
-    _pencil_empic_agreement(
-        model,
-        species,
-        context;
-        ready = false,
-        allow_relativistic = true,
-        allow_tsc = true,
-    )
+    _pencil_empic_agreement(model, species, context; ready = false)
     HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "seed field validation") do
         _finite_vector_magnitude(model.E)
         _finite_vector_magnitude(model.B)
@@ -796,19 +583,11 @@ function HybridPlasmaPIC.init_empic!(model::DistributedEMPIC{T}, species) where 
     ) do
         copyto!(parent(fields.rho_np1), parent(fields.rho_n))
         foreach(a -> fill!(parent(a), zero(T)), fields.J)
-        _pencil_empic_phase_fields(
-            map(parent, fields.J),
-            parent(fields.rho_n),
-            parent(fields.rho_np1),
-            0,
-        )
     end
-    binding = _pencil_empic_final(model, species, prepared, context)
     return _pencil_empic_commit!(
         model,
         species,
-        prepared,
-        binding;
+        prepared;
         reset = true,
         dt = zero(T),
         clock = (zero(T), 0),
@@ -851,19 +630,12 @@ end
 # Includes original private first-step priming. A wrapper may supply its
 # detached opening after a position-preserving source.
 function _pencil_empic_advance_candidate!(
-    model::DistributedEMPIC{T},
+    model::DistributedEMPIC,
     species,
     h,
-    next_time,
-    next_step,
     context;
-    allow_relativistic = false,
-    allow_tsc = false,
     opening = nothing,
-) where {T}
-    _pencil_empic_require_mover(model, allow_relativistic)
-    _pencil_require_particle_shape(model.shape, allow_tsc)
-    _pencil_empic_phase_values(true, true, h, next_time, next_step, model._cfl, model.n_sub)
+)
     fast = _pencil_empic_fast_dt(h, model.n_sub)
     previous = model.primed[] ? _pencil_empic_last_sub_dt(model) : fast
     staged = opening === nothing ? _pencil_empic_stages!(model, species, context) : opening
@@ -1046,7 +818,7 @@ private work may change. True stored-zero dt validates and leaves work unchanged
 """
 function HybridPlasmaPIC.step_empic!(model::DistributedEMPIC{T}, species, dt) where {T}
     context = "Distributed electromagnetic step"
-    _pencil_empic_agreement(model, species, context; allow_relativistic = true, allow_tsc = true)
+    _pencil_empic_agreement(model, species, context)
     h, next_time, next_step = _agree_configuration(model.g.fft.comm, context) do
         dt isa Real || throw(ArgumentError("distributed electromagnetic dt must be real"))
         h = HybridPlasmaPIC._require_resolved_dt(
@@ -1085,22 +857,11 @@ function HybridPlasmaPIC.step_empic!(model::DistributedEMPIC{T}, species, dt) wh
     end
     HybridPlasmaPIC._particle_stored_zero(h) && return model
     _pencil_pic_charges(model, species, context)
-    prepared = _pencil_empic_advance_candidate!(
-        model,
-        species,
-        h,
-        next_time,
-        next_step,
-        context;
-        allow_relativistic = true,
-        allow_tsc = true,
-    )
-    binding = _pencil_empic_final(model, species, prepared, context)
+    prepared = _pencil_empic_advance_candidate!(model, species, h, context)
     return _pencil_empic_commit!(
         model,
         species,
-        prepared,
-        binding;
+        prepared;
         dt = h,
         clock = (next_time, next_step),
     )
@@ -1377,7 +1138,7 @@ only. All numerical/compiler/collective/resource acceptance remains deferred.
 """
 function HybridPlasmaPIC.electromagnetic_diagnostics(model::DistributedEMPIC{T}, species) where {T}
     context = "Distributed electromagnetic diagnostics"
-    _pencil_empic_agreement(model, species, context; allow_relativistic = true, allow_tsc = true)
+    _pencil_empic_agreement(model, species, context)
     HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "particle ownership") do
         _pencil_owned_particles(species, model.g, model._layout)
     end

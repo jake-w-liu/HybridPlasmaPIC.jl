@@ -343,18 +343,11 @@ end
 function _pencil_validate_capped_endpoint(model, stored, context)
     work = model._pressure
     work isa _PencilHybridPressure && work.directional isa _PencilCappedHeat || return nothing
-    comm = model.g.fft.comm
-    local_domain = HybridPlasmaPIC._mpi_collective_stage(comm, context, "capped endpoint") do
-        domain = UInt8(0)
-        for pressure in stored
-            isfinite(pressure) && pressure >= 0 || throw(
-                ArgumentError("distributed capped pressure must be finite and nonnegative"),
-            )
-            domain |= iszero(pressure) ? 0x01 : 0x02
-        end
-        domain
+    domain = UInt8(0)
+    for pressure in stored
+        domain |= iszero(pressure) ? 0x01 : 0x02
     end
-    MPI.Allreduce(local_domain, MPI.BOR, comm) == 0x03 &&
+    MPI.Allreduce(domain, MPI.BOR, model.g.fft.comm) == 0x03 &&
         throw(ArgumentError("active capped conduction requires all warm or all cold pressure"))
     return nothing
 end

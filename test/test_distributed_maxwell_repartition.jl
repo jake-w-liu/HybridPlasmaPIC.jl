@@ -108,10 +108,10 @@ end
         # Update real digests, then damage one byte after the verified manifest.
         damage = if rank == 0
             ext = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICPencilFFTSExt)
-            manifest_path = joinpath(directory, ext._PENCIL_MAXWELL_MANIFEST)
+            manifest_path = joinpath(directory, ext._PENCIL_MAXWELL_POLICY.manifest)
             manifest = ext._pencil_maxwell_manifest(manifest_path, source, half)
             path = joinpath(directory, manifest.generation, manifest.rank_files[1])
-            state = ext._pencil_maxwell_rank_state(path, manifest.rank_sha256[1])
+            state = ext._pencil_checkpoint_rank_state(path, manifest.rank_sha256[1], ext._PENCIL_MAXWELL_POLICY.label)
             order, reorder = _repartition_reorder(state)
             data = (E = map(reorder, state.fields.E), B = map(reorder, state.fields.B))
             permuted = merge(
@@ -120,10 +120,10 @@ end
             )
             HybridPlasmaPIC._atomic_serialize(path, permuted)
             hashes =
-                Base.setindex(manifest.rank_sha256, ext._pencil_maxwell_file_digest(path), 1)
+                Base.setindex(manifest.rank_sha256, ext._pencil_checkpoint_file_digest(path, ext._PENCIL_MAXWELL_POLICY.label), 1)
             HybridPlasmaPIC._atomic_serialize(
                 manifest_path,
-                ext._pencil_maxwell_envelope(merge(manifest, (rank_sha256 = hashes,))),
+                ext._pencil_checkpoint_envelope(merge(manifest, (rank_sha256 = hashes,)), ext._PENCIL_MAXWELL_POLICY),
             )
             count = filesize(path)
             open(path, "a") do file

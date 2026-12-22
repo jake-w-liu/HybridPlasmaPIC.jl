@@ -34,105 +34,12 @@ mutable struct DistributedCollisionalHybrid{T,I,G,S,W,L}
     collision_work::_PencilCHYReceipts
 end
 
-# Ion–ion scattering changes only ion velocities. The two-sided policy maps
-# the carried phase with the native force, including the separate ideal ion
-# force of transport and resistive closures.
-function _pencil_chy_physics(inner, ::Type{T}) where {T}
-    _pencil_hybrid_physics(inner.physics, T)
-    return nothing
-end
-
-function _pencil_chy_roles(st, extra = ())
-    inner, g = st.inner, st.g
-    writers = Any[
-        parent(a) for a in (
-            _pencil_hybrid_arrays(inner)...,
-            g.physical,
-            g.spectral,
-            g.spectral_work...,
-            g.staging,
-            g.staging_work...,
-        )
-    ]
-    append!(writers, _pencil_hybrid_particle_work(inner))
-    push!(writers, inner._population_counts)
-    readonly = (
-        g.midx...,
-        g.kfull...,
-        g.ik...,
-        g.kvec...,
-        inner._layout.by_rank,
-        inner._layout.partitions...,
-        inner._layout.starts...,
-        inner._layout.lookup,
-        inner._species_scalars,
-        st.identities,
-        _pencil_pressure_metadata(inner._pressure)...,
-        _pencil_antenna_metadata(inner._antenna)...,
-    )
-    return _pencil_collision_roles(st, writers, readonly, extra)
-end
-
-function _pencil_chy_binding(
-    st::DistributedCollisionalHybrid{T},
-    species;
-    values = true,
-    counts = true,
-) where {T}
-    inner = st.inner
-    st.step_policy in (:fixed, :variable) ||
-        throw(ArgumentError("distributed collisional hybrid step policy differs"))
-    _pencil_hybrid_mode(T)
-    _pencil_chy_physics(inner, T)
-    _pencil_hybrid_storage(inner)
-    _pencil_hybrid_species(inner, species; bound = true, values, factors = values, counts)
-    length(st.species) == length(species) == length(st.identities) ||
-        throw(ArgumentError("distributed collisional hybrid ordered species are fixed"))
-    for a in eachindex(species)
-        species[a] === st.species[a] && isequal(inner._species_scalars[a], st.identities[a]) ||
-            throw(ArgumentError("distributed collisional hybrid owners and q/m are fixed"))
-    end
-    isequal(st.coulomb_log, st.log_binding) ||
-        throw(ArgumentError("distributed collisional hybrid logs are fixed"))
-    HybridPlasmaPIC._validate_coulomb_logs(st.coulomb_log, length(species), T)
-    values && HybridPlasmaPIC._validate_local_coulomb_species(species, Val(3), T)
-    HybridPlasmaPIC._validate_coulomb_workspace(
-        st.workspace,
-        species,
-        T,
-        _pencil_collision_cells(inner),
-        st.coulomb_log,
-    )
-    _pencil_collision_configuration(
-        inner,
-        (st.species, st.identities, st.busy, st.workspace),
-        (st.coulomb_log, st.log_binding),
-    )
-    return _pencil_chy_roles(st)
-end
-
 function _pencil_chy_boundary(st)
     inner = st.inner
-    st.phase === :ready && inner.initialized[] ||
+    st.phase === :ready ||
         throw(ArgumentError("initialize distributed collisional hybrid before use"))
-    _pencil_hybrid_phase(inner)
     isequal(st.source_time, inner.time[]) && st.source_count == inner.step[] ||
         throw(ArgumentError("distributed collisional hybrid source phase differs from its clock"))
-    _pencil_collision_validate_count(st, st.source_count)
-    HybridPlasmaPIC._validate_collisional_hybrid_work(st, st.collision_work, st.source_count)
-    if st.step_policy === :variable
-        _pencil_chy_interval_history(
-            st,
-            st.source_time_before,
-            st.source_time,
-            st.source_count,
-            inner.last_dt[],
-        )
-        _pencil_chy_antenna_opening(st.source_time_before, _pencil_antenna_history(inner._antenna))
-    else
-        (iszero(inner.step[]) || isequal(inner.last_dt[], st.dt)) ||
-            throw(ArgumentError("distributed collisional hybrid interval differs from fixed dt"))
-    end
     return nothing
 end
 
@@ -193,21 +100,16 @@ function _pencil_chy_config(st)
     return merge(config, (step_policy = :variable, clock_policy = :sequential_latest_opening_v1))
 end
 
-function _pencil_chy_agreement(st, species, context; ready = true, values = true)
+function _pencil_chy_agreement(st, species, context; ready = true, initializing = false)
+    # A restore replaces the particles, charges and masses, so it checks none of them.
+    checked = ready || initializing
+    checked && _pencil_hybrid_agreement(st.inner, species, context; ready)
     return _agree_configuration(st.g.fft.comm, context) do
-        _pencil_chy_binding(st, species; values, counts = ready)
-        if ready
-            _pencil_chy_boundary(st)
-            phase = _pencil_chy_checkpoint_phase(st)
-        elseif values
-            st.phase in (:uninitialized, :ready) &&
-                (st.phase === :ready || iszero(st.collision_epoch)) ||
-                throw(ArgumentError("invalid distributed collisional hybrid initialization phase"))
-            phase = _pencil_collision_next_epoch(st)
-        else
-            phase = nothing
-        end
-        return _pencil_chy_config(st), phase
+        _pencil_collision_binding(st, species; factors = checked)
+        ready && _pencil_chy_boundary(st)
+        clock = ready ? _pencil_chy_checkpoint_phase(st) : nothing
+        epoch = initializing ? _pencil_collision_next_epoch(st) : zero(UInt64)
+        (_pencil_chy_config(st), clock, epoch)
     end
 end
 
@@ -254,53 +156,54 @@ function HybridPlasmaPIC.distributed_collisional_hybrid(
     context = "Distributed collisional hybrid construction"
     comm = inner.g.fft.comm
     _pencil_hybrid_agreement(inner, species, context; ready = false)
-    h, ep, ns, uf, logs, seed, _, policy, composition, stream =
-        _agree_configuration(comm, context) do
-            _pencil_chy_physics(inner, T)
-            _pencil_hybrid_phase(inner)
-            iszero(inner.step[]) || throw(
-                ArgumentError("construct collisional hybrid before advancing the inner model"),
-            )
-            h = HybridPlasmaPIC._require_resolved_dt(
-                context,
-                HybridPlasmaPIC._require_finite_positive_real("dt", dt, T),
-            )
-            step_policy isa Symbol && step_policy in (:fixed, :variable) || throw(
-                ArgumentError(
-                    "distributed collisional hybrid step policy must be :fixed or :variable",
-                ),
-            )
-            split isa Symbol && split in (:field_then_coulomb, :coulomb_field_coulomb) || throw(
-                ArgumentError("distributed collisional hybrid requires a supported Coulomb split"),
-            )
-            ep = HybridPlasmaPIC._require_finite_positive_real("epsilon0", epsilon0, T)
-            ns = HybridPlasmaPIC._require_finite_positive_real(
-                "weight_to_number",
-                weight_to_number,
-                T,
-            )
-            isequal(ep, ns) ||
-                throw(ArgumentError("epsilon0 and weight_to_number must resolve equally"))
-            uf = HybridPlasmaPIC._require_finite_positive_real("u_floor", u_floor, T)
-            HybridPlasmaPIC._validate_coulomb_logs(coulomb_log, length(species), T)
-            seed = _pencil_collision_resolve_seed(nothing, collision_seed)
-            stream =
-                _pencil_collision_stream_policy(collision_stream, seed, inner.g, length(species))
-            _pencil_collision_configuration(inner, (species,), (coulomb_log,))
-            logs = coulomb_log isa Real ? T(coulomb_log) : Matrix{T}(coulomb_log)
-            runtime = HybridPlasmaPIC._collisional_runtime()
-            return h, ep, ns, uf, logs, seed, runtime, step_policy, split, stream
-        end
+    parameters = _agree_configuration(comm, context) do
+        iszero(inner.step[]) || throw(
+            ArgumentError("construct collisional hybrid before advancing the inner model"),
+        )
+        h = HybridPlasmaPIC._require_resolved_dt(
+            context,
+            HybridPlasmaPIC._require_finite_positive_real("dt", dt, T),
+        )
+        step_policy isa Symbol && step_policy in (:fixed, :variable) || throw(
+            ArgumentError("distributed collisional hybrid step policy must be :fixed or :variable"),
+        )
+        split isa Symbol && split in (:field_then_coulomb, :coulomb_field_coulomb) || throw(
+            ArgumentError("distributed collisional hybrid requires a supported Coulomb split"),
+        )
+        ep = HybridPlasmaPIC._require_finite_positive_real("epsilon0", epsilon0, T)
+        ns = HybridPlasmaPIC._require_finite_positive_real("weight_to_number", weight_to_number, T)
+        isequal(ep, ns) ||
+            throw(ArgumentError("epsilon0 and weight_to_number must resolve equally"))
+        uf = HybridPlasmaPIC._require_finite_positive_real("u_floor", u_floor, T)
+        HybridPlasmaPIC._validate_coulomb_logs(coulomb_log, length(species), T)
+        seed = _pencil_collision_resolve_seed(nothing, collision_seed)
+        stream =
+            _pencil_collision_stream_policy(collision_stream, seed, inner.g, length(species))
+        logs = coulomb_log isa Real ? T(coulomb_log) : Matrix{T}(coulomb_log)
+        return (;
+            h,
+            ep,
+            ns,
+            uf,
+            logs,
+            seed,
+            stream,
+            step_policy,
+            split,
+            runtime = HybridPlasmaPIC._collisional_runtime(),
+        )
+    end
     return HybridPlasmaPIC._mpi_collective_stage(comm, context, "composition allocation") do
+        (; h, ep, ns, uf, logs, seed, stream) = parameters
         populations = copy(inner.owners)
-        st = DistributedCollisionalHybrid(
+        DistributedCollisionalHybrid(
             inner,
             inner.g,
             populations,
             copy(inner._species_scalars),
             h,
-            policy,
-            composition,
+            step_policy,
+            split,
             logs,
             copy(logs),
             ep,
@@ -319,31 +222,16 @@ function HybridPlasmaPIC.distributed_collisional_hybrid(
             zero(UInt64),
             _pencil_chy_zero_work(),
         )
-        _pencil_chy_binding(st, species; counts = false)
-        return st
-    end
-end
-
-function _pencil_hybrid_initial_particles!(st::DistributedCollisionalHybrid, prepared, context)
-    return HybridPlasmaPIC._mpi_collective_stage(
-        st.g.fft.comm,
-        context,
-        "migrated collision-cell ownership",
-    ) do
-        _pencil_chy_roles(st, prepared)
-        _pencil_collision_cell_admission(st.inner, prepared)
     end
 end
 
 function HybridPlasmaPIC.init!(st::DistributedCollisionalHybrid{T}, species) where {T}
     context = "Distributed collisional hybrid initialization"
     return _pencil_collision_operation(st, context) do
-        _, next_epoch = _pencil_chy_agreement(st, species, context; ready = false)
-        work = HybridPlasmaPIC._mpi_collective_stage(st.g.fft.comm, context, "zero source work") do
-            _pencil_chy_zero_work()
-        end
-        _pencil_hybrid_init!(st.inner, species, st)
-        st.collision_work = work
+        _, _, next_epoch =
+            _pencil_chy_agreement(st, species, context; ready = false, initializing = true)
+        _pencil_hybrid_init!(st.inner, species, context)
+        st.collision_work = _pencil_chy_zero_work()
         st.source_time = zero(T)
         st.source_count = 0
         st.source_time_before = zero(T)
@@ -365,15 +253,6 @@ function _pencil_hybrid_endpoint_particles!(
     inner, g = st.inner, st.g
     prepared = _pencil_migrate(staged, g, inner._layout, context)
     HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "endpoint Coulomb candidate") do
-        HybridPlasmaPIC._validate_local_coulomb_species(prepared, Val(3), T)
-        HybridPlasmaPIC._validate_coulomb_workspace(
-            st.workspace,
-            prepared,
-            T,
-            _pencil_collision_cells(inner),
-            st.coulomb_log,
-        )
-        _pencil_chy_roles(st, prepared)
         if !_pencil_chy_synchronized(st)
             _pencil_collision_apply!(st, prepared, h, step, _PENCIL_HYBRID_COLLISION_FAMILY, true)
         end
@@ -406,11 +285,8 @@ function HybridPlasmaPIC.step!(st::DistributedCollisionalHybrid{T}, species, dt;
             active = HybridPlasmaPIC._coulomb_active(species, st.coulomb_log, T)
             return h, active
         end
-        HybridPlasmaPIC._mpi_collective_stage(st.g.fft.comm, context, "opening collision cells") do
-            _pencil_collision_cell_admission(st.inner, species)
-        end
         inner = st.inner
-        _pencil_hybrid_step!(inner, species, h, NB, active ? st : nothing)
+        _pencil_hybrid_step!(inner, species, h, NB, active ? st : nothing, context)
         if st.step_policy === :variable && !iszero(h)
             st.source_time_before = st.source_time
         end
@@ -467,7 +343,7 @@ function _pencil_chy_validate_checkpoint_phase(
     fields = (:phase, :source_time, :source_count, :collision_epoch)
     _pencil_chy_synchronized(st) && (fields = (fields..., :collision_work))
     st.step_policy === :variable && (fields = (fields..., :source_time_before))
-    _pencil_hybrid_checkpoint_keys(source, fields)
+    _pencil_checkpoint_keys(source, fields, _PENCIL_HYBRID_POLICY.label)
     if st.step_policy === :variable
         _pencil_chy_antenna_opening(
             source.source_time_before,
@@ -524,9 +400,6 @@ function HybridPlasmaPIC.save_mpi_checkpoint(dir, st::DistributedCollisionalHybr
     context = "Distributed collisional hybrid checkpoint save"
     return _pencil_collision_operation(st, context) do
         _pencil_chy_agreement(st, st.species, context)
-        HybridPlasmaPIC._mpi_collective_stage(st.g.fft.comm, context, "save collision cells") do
-            _pencil_collision_cell_admission(st.inner, st.species)
-        end
         return _pencil_hybrid_save_checkpoint(dir, st.inner, st)
     end
 end
@@ -538,7 +411,7 @@ function HybridPlasmaPIC.load_mpi_checkpoint!(
 )
     context = "Distributed collisional hybrid checkpoint restore"
     return _pencil_collision_operation(st, context) do
-        _pencil_chy_agreement(st, st.species, context; ready = false, values = false)
+        _pencil_chy_agreement(st, st.species, context; ready = false)
         _pencil_hybrid_load_checkpoint!(st.inner, dir, st; repartition)
         return st
     end

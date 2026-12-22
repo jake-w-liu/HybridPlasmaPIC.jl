@@ -1,43 +1,7 @@
 # Bounded shared ownership for actual-pencil ES/EM Coulomb composition.
 
-function _pencil_collision_cells(inner)
-    owned = inner._layout.by_rank[inner._layout.rank]
-    count = Base.checked_mul(Base.checked_mul(length(owned[1]), length(owned[2])), length(owned[3]))
-    Base.checked_add(count, 1)
-    return count
-end
-
-# The field mover owns particles by their lower-cell anchor for either shape.
-# This independent serial floor and rank check admits only complete collision cells.
 _pencil_collision_owned(inner) = inner._layout.by_rank[inner._layout.rank]
-
-function _pencil_collision_geometry(g, owned)
-    return (;
-        g,
-        owned,
-        strides = HybridPlasmaPIC._particle_cell_strides(g.n),
-        global_cells = CartesianIndices(g.n),
-        local_cells = LinearIndices(map(length, owned)),
-    )
-end
-
-function _pencil_collision_cell(geometry, ps, p)
-    (; g, owned, strides, global_cells, local_cells) = geometry
-    index = HybridPlasmaPIC._particle_linear_cell(ps, g, p, strides)
-    cell = global_cells[index]
-    _pencil_contains(owned, Tuple(cell)) ||
-        throw(ArgumentError("canonical collision cell is not owned by the migrated PIC rank"))
-    local_cell = ntuple(d -> cell[d] - first(owned[d]) + 1, 3)
-    return local_cells[local_cell...]
-end
-
-function _pencil_collision_cell_admission(inner, species, owned = _pencil_collision_owned(inner))
-    geometry = _pencil_collision_geometry(inner.g, owned)
-    for ps in species, p in eachindex(ps.weight)
-        iszero(ps.weight[p]) || _pencil_collision_cell(geometry, ps, p)
-    end
-    return nothing
-end
+_pencil_collision_cells(inner) = prod(length, _pencil_collision_owned(inner))
 
 const _PENCIL_GLOBAL_COLLISION_POLICY = :sha256_cell_channel_counter_v1
 const _PENCIL_PHILOX_COLLISION_POLICY = :philox4x32_10_cell_channel_counter_v1
@@ -234,9 +198,6 @@ function _pencil_collision_next_epoch(st)
     return Base.checked_add(st.collision_epoch, UInt64(1))
 end
 
-_pencil_collision_rng_buffers(::Nothing) = ()
-_pencil_collision_rng_buffers(rng) = HybridPlasmaPIC._collisional_rng_buffers(rng)
-
 function _pencil_collision_prepare_rng!(st, active)
     active && st.rng !== nothing && copy!(st.candidate_rng, st.rng)
     return nothing
@@ -248,11 +209,16 @@ function _pencil_collision_commit_rng!(st, active)
 end
 
 function _pencil_collision_apply!(st, species, dt, next_step, family, active::Bool)
-    active || return _pencil_collision_cell_admission(st.inner, species)
-    # The canonical binning loop locates each positive-weight marker
-    # before the first draw. Reuse that lookup for ownership admission.
-    geometry = _pencil_collision_geometry(st.g, _pencil_collision_owned(st.inner))
-    policy = _pencil_collision_scheduler(st, next_step, family)
+    active || return nothing
+    # The periodic floor cell also assigns particles to ranks, so each particle lies in the
+    # owned box. LinearIndices rejects any other cell.
+    owned = _pencil_collision_owned(st.inner)
+    strides = HybridPlasmaPIC._particle_cell_strides(st.g.n)
+    global_cells, local_cells = CartesianIndices(st.g.n), LinearIndices(map(length, owned))
+    function local_cell(ps, p)
+        cell = global_cells[HybridPlasmaPIC._particle_linear_cell(ps, st.g, p, strides)]
+        return local_cells[ntuple(d -> cell[d] - first(owned[d]) + 1, 3)...]
+    end
     HybridPlasmaPIC._collide_coulomb_prepared!(
         species,
         st.g.dx,
@@ -263,10 +229,12 @@ function _pencil_collision_apply!(st, species, dt, next_step, family, active::Bo
         st.coulomb_log,
         st.candidate_rng,
         st.workspace,
-        (ps, p) -> _pencil_collision_cell(geometry, ps, p),
-        policy,
+        local_cell,
+        _pencil_collision_scheduler(st, next_step, family),
     )
-    st.rng === nothing || HybridPlasmaPIC._validate_collisional_rng(st.candidate_rng)
+    for ps in species
+        HybridPlasmaPIC._require_finite_particle_velocities(ps, "distributed Coulomb collision")
+    end
     return nothing
 end
 
@@ -285,72 +253,20 @@ function _pencil_collision_diagnostics(st)
     return merge(result, (collision_stream = stream,))
 end
 
-# Register actual pencil/solver roots while retaining the canonical configuration
-# traversal, native-resource rejection and serialization/alias semantics.
-function _pencil_collision_configuration(inner, extras, configuration)
-    return HybridPlasmaPIC._validate_checkpoint_configuration_registered(
-        configuration,
-    ) do remember, backing, owned
-        HybridPlasmaPIC._visit_checkpoint_objects(remember, inner; backing)
-        HybridPlasmaPIC._visit_checkpoint_objects(remember, extras; backing)
+# A caller can reach the inner model, the charges and the logarithms between two calls. The
+# wrapper keeps its own record of them and refuses to continue after a change.
+function _pencil_collision_binding(st, species; factors = true)
+    length(species) == length(st.species) ||
+        throw(ArgumentError("distributed collisional PIC species count is fixed"))
+    for (a, ps) in enumerate(species)
+        q_m = st.identities[a]
+        ps === st.species[a] === st.inner.owners[a] &&
+            isequal(st.inner._species_scalars[a], q_m) &&
+            (!factors || isequal((ps.q, ps.m), q_m)) ||
+            throw(ArgumentError("distributed collisional PIC particle sets and q/m are fixed"))
     end
-end
-
-function _pencil_collision_rngs(st; values = true)
-    live, candidate = st.rng, st.candidate_rng
-    if st.collision_seed !== nothing
-        live === nothing && candidate === nothing ||
-            throw(ArgumentError("global collision policy cannot retain stock RNG state"))
-        return nothing
-    end
-    live !== candidate ||
-        throw(ArgumentError("distributed collisional PIC RNGs must be independent"))
-    values && HybridPlasmaPIC._validate_collisional_rng_pair(
-        live,
-        candidate,
-        "distributed collisional PIC",
-    )
-    for rng in (live, candidate)
-        HybridPlasmaPIC._validate_collisional_rng_storage(rng)
-        other = rng === live ? candidate : live
-        values && _pencil_collision_configuration(
-            st.inner,
-            (
-                st.species,
-                st.identities,
-                st.busy,
-                st.workspace,
-                st.coulomb_log,
-                st.log_binding,
-                HybridPlasmaPIC._collisional_rng_buffers(other),
-            ),
-            (rng,),
-        )
-        # Do not register own buffers against the whole RNG; inspect only its
-        # read-only seed/history graph to reject self-cache and cross-cache links.
-        values && _pencil_collision_configuration(
-            st.inner,
-            (
-                st.species,
-                st.identities,
-                st.busy,
-                st.workspace,
-                st.coulomb_log,
-                st.log_binding,
-                HybridPlasmaPIC._collisional_rng_buffers(live),
-                HybridPlasmaPIC._collisional_rng_buffers(candidate),
-            ),
-            HybridPlasmaPIC._collisional_rng_metadata(rng),
-        )
-    end
-    if !values
-        for a in HybridPlasmaPIC._collisional_rng_buffers(live),
-            b in HybridPlasmaPIC._collisional_rng_buffers(candidate)
-
-            HybridPlasmaPIC._particle_arrays_mightalias(a, b) &&
-                throw(ArgumentError("distributed collisional PIC RNG buffers must be independent"))
-        end
-    end
+    isequal(st.coulomb_log, st.log_binding) ||
+        throw(ArgumentError("distributed collisional PIC Coulomb logarithms are fixed"))
     return nothing
 end
 
@@ -368,84 +284,6 @@ function _pencil_collision_operation(f, st, context)
     finally
         acquired && (st.busy[] = false)
     end
-end
-
-function _pencil_collision_roles(st, writers, readonly, extra = ())
-    for populations in (st.species, st.inner._staged, extra), ps in populations
-        append!(writers, (ps.x..., ps.v..., ps.weight, ps.id, ps.tag))
-    end
-    for work in st.workspace.populations
-        append!(writers, (work.velocity..., HybridPlasmaPIC._coulomb_index_arrays(work)...))
-    end
-    for rng in (st.rng, st.candidate_rng)
-        append!(writers, _pencil_collision_rng_buffers(rng))
-    end
-    for i in eachindex(writers)
-        for j = 1:(i-1)
-            HybridPlasmaPIC._particle_arrays_mightalias(writers[i], writers[j]) && throw(
-                ArgumentError("distributed collisional PIC writable storage must be independent"),
-            )
-        end
-        for metadata in readonly
-            HybridPlasmaPIC._particle_arrays_mightalias(writers[i], metadata) && throw(
-                ArgumentError(
-                    "distributed collisional PIC writes must not alias readonly metadata",
-                ),
-            )
-        end
-    end
-    return nothing
-end
-
-# Full incoming values, including read-only seed/history graphs, precede detach.
-function _pencil_collision_incoming_configuration(st, inner, logs, rng)
-    typeof(rng) === typeof(st.rng) ||
-        throw(ArgumentError("Pencil collisional PIC RNG algorithm differs"))
-    if rng !== nothing
-        HybridPlasmaPIC._validate_collisional_rng(rng)
-        HybridPlasmaPIC._validate_collisional_rng_storage(rng)
-        # Check original incoming links before detachment can hide them. Old stream
-        # values may be stale, but incoming RNG must be detached from both streams.
-        _pencil_collision_configuration(
-            st.inner,
-            (
-                inner,
-                logs,
-                st.species,
-                st.identities,
-                st.busy,
-                st.workspace,
-                st.coulomb_log,
-                st.log_binding,
-                st.rng,
-                st.candidate_rng,
-            ),
-            (rng,),
-        )
-        _pencil_collision_configuration(
-            st.inner,
-            (
-                inner,
-                logs,
-                st.species,
-                st.identities,
-                st.busy,
-                st.workspace,
-                st.coulomb_log,
-                st.log_binding,
-                st.rng,
-                st.candidate_rng,
-                HybridPlasmaPIC._collisional_rng_buffers(rng),
-            ),
-            HybridPlasmaPIC._collisional_rng_metadata(rng),
-        )
-    end
-    _pencil_collision_configuration(
-        st.inner,
-        (inner, rng, st.species, st.identities, st.busy, st.workspace, st.rng, st.candidate_rng),
-        (logs,),
-    )
-    return nothing
 end
 
 function _pencil_collision_validate_elapsed(st, elapsed, time::T, count, interval) where {T}
@@ -547,7 +385,7 @@ function _pencil_collision_checkpoint_config(st, inner_config, model)
 end
 
 _pencil_collision_extra_phase(st) = (;)
-_pencil_collision_prepare_extra(st, phase, inner, context) = (;)
+_pencil_collision_check_endpoint(st, clock, particles, context) = nothing
 _pencil_collision_restore_extra!(st, saved) = nothing
 
 function _pencil_collision_checkpoint_phase(st)
@@ -587,25 +425,29 @@ _pencil_collision_rank_rng_payload(st) = st.rng === nothing ? (;) : (rng = deepc
 
 _pencil_collision_rank_rng_fields(st) = st.rng === nothing ? () : (:rng,)
 
-_pencil_collision_checkpoint_rng(st, record) = st.rng === nothing ? nothing : record.rng
-
-function _pencil_collision_restore_rng!(st, rng)
+# The saved generator must have the algorithm of the model and a usable state.
+function _pencil_collision_checkpoint_rng(st, record)
     st.rng === nothing && return nothing
-    copy!(st.rng, rng)
-    copy!(st.candidate_rng, rng)
-    return nothing
+    typeof(record.rng) === typeof(st.rng) ||
+        throw(ArgumentError("Pencil collisional PIC RNG algorithm differs"))
+    HybridPlasmaPIC._validate_collisional_rng(record.rng)
+    HybridPlasmaPIC._validate_collisional_rng_storage(record.rng)
+    return record.rng
 end
 
-# The caller has validated and detached both bodies. Only stock buffer copies
-# and completed physical/clock stores follow.
-function _pencil_collision_publish_prepared!(restore_inner!, st, saved, elapsed)
-    _pencil_collision_restore_rng!(st, saved.rng)
+# Every rank has accepted the complete state, so nothing here can fail. `clock` is the
+# manifest or the clock of a live source.
+function _pencil_collision_publish_prepared!(restore_inner!, st, saved, clock)
+    if st.rng !== nothing
+        copy!(st.rng, saved.rng)
+        copy!(st.candidate_rng, saved.rng)
+    end
     restore_inner!(st.inner, saved.inner)
-    st.source_time = saved.source_time
-    st.source_count = saved.source_count
-    st.source_elapsed = elapsed
-    st.collision_epoch = saved.collision_epoch
-    _pencil_collision_restore_extra!(st, saved)
+    st.source_time = clock.source_time
+    st.source_count = clock.source_count
+    st.source_elapsed = _pencil_collision_checkpoint_elapsed(st, clock)
+    st.collision_epoch = get(clock, :collision_epoch, zero(UInt64))
+    _pencil_collision_restore_extra!(st, clock)
     st.phase = :ready
     return st
 end
@@ -665,50 +507,20 @@ function _pencil_collision_redistributed_rng(st, manifest, tag::Symbol)
     for i = 1:16
         seed = (seed << 8) | UInt128(digest[i])
     end
-    rng = typeof(st.rng)(seed)
-    HybridPlasmaPIC._validate_collisional_rng(rng)
-    HybridPlasmaPIC._validate_collisional_rng_storage(rng)
-    return rng
+    return typeof(st.rng)(seed)
 end
 
 function _pencil_collision_repartition_config(st, config, manifest, label)
     source = manifest.inner_config
     HybridPlasmaPIC._validate_checkpoint_container(source, (:nranks, :owned_ranges))
-    source.nranks isa Int && source.nranks > 0 ||
-        throw(ArgumentError("$label saved rank count must be a positive Int"))
     ranges = _pencil_checkpoint_source_ranges(source.owned_ranges, st.g.n, source.nranks, label)
     inner = merge(config.inner_config, (nranks = source.nranks, owned_ranges = ranges))
     return merge(config, (inner_config = inner,))
 end
 
-function _pencil_collision_rank_envelope(state, manifest, st, rank, config, phases)
-    fields = (keys(config)..., phases..., :rank, :inner, _pencil_collision_rank_rng_fields(st)...)
-    HybridPlasmaPIC._validate_checkpoint_container(state, fields)
-    length(keys(state)) == length(fields) ||
-        throw(ArgumentError("Pencil collisional PIC rank checkpoint contains unsupported fields"))
-    _pencil_collision_checkpoint_common(state, st, config, eltype(st.g.L))
-    state.rank isa Int && state.rank == rank ||
-        throw(ArgumentError("Pencil collisional PIC checkpoint rank mismatch"))
-    for name in phases
-        isequal(getproperty(state, name), getproperty(manifest, name)) ||
-            throw(ArgumentError("Pencil collisional PIC rank phase differs from manifest"))
-    end
-    return nothing
-end
-
-function _pencil_collision_repartition_moments(inner, species)
-    charges = HybridPlasmaPIC._pic_collection_charges(inner.g, zero(eltype(inner.g.L)), species)
-    count = sum(ps -> BigInt(length(ps.weight)), species; init = BigInt(0))
-    return (
-        count // BigInt(1),
-        charges.particle,
-        charges.scale,
-        HybridPlasmaPIC._momentum_rational(species)...,
-        HybridPlasmaPIC._kinetic_energy_rational(species),
-    )
-end
-
-function _pencil_collision_repartition(
+# Read the saved ranks that meet the box of this rank. `read_inner` restores the inner model
+# from the records nested in the files.
+function _pencil_collision_read_ranks(
     st,
     manifest,
     location,
@@ -716,111 +528,47 @@ function _pencil_collision_repartition(
     phases,
     inner_phases,
     policy,
-    remap,
-    validate_roles,
-)
+    read_inner::F,
+) where {F}
+    label = "Pencil collisional PIC"
+    configuration = merge(config, (; manifest.inner_config))
+    fields = (keys(configuration)..., :inner, _pencil_collision_rank_rng_fields(st)...)
     inner_manifest = merge(
         manifest.inner_config,
         NamedTuple{inner_phases}(map(name -> getproperty(manifest, name), inner_phases)),
-        (rank_files = manifest.rank_files, rank_sha256 = manifest.rank_sha256),
+        (; manifest.rank_files, manifest.rank_sha256),
     )
-    owned = _pencil_collision_owned(st.inner)
-    source_moments = Ref(_pencil_collision_repartition_moments(st.inner, ()))
     layout = st.inner._layout
-    # Pure function of the agreed manifest and layout: every rank decides alike.
-    exact = _pencil_collision_same_layout(manifest, layout)
-    captured = Ref{Union{Nothing,typeof(st.rng)}}(nothing)
-
+    own_rng = Ref{Any}(nothing)
     function read_rank(path, digest, rank)
         state = _pencil_checkpoint_rank_state(path, digest, policy.label)
-        _pencil_collision_rank_envelope(state, manifest, st, rank, config, phases)
-        rng = _pencil_collision_checkpoint_rng(st, state)
-        _pencil_collision_incoming_configuration(st, state.inner, state.coulomb_log, rng)
-        if rng !== nothing && exact && rank + 1 == layout.rank
-            captured[] = deepcopy(rng)
-        end
+        _pencil_checkpoint_rank_header(state, manifest, rank, fields, phases, label)
+        _pencil_checkpoint_matches(state, configuration, label)
+        stream = _pencil_collision_checkpoint_rng(st, state)
+        rank + 1 == layout.rank && (own_rng[] = stream)
         return state.inner
     end
-    function admit_particles(populations, source)
-        _pencil_collision_cell_admission(st.inner, populations, source)
-        # The unique destination owning the first saved cell counts this entire
-        # source file once, even if several destination pencils read its data.
-        if _pencil_contains(owned, map(first, source))
-            moments = _pencil_collision_repartition_moments(st.inner, populations)
-            source_moments[] = map(+, source_moments[], moments)
-        end
-        return nothing
+    inner = read_inner(st.inner, inner_manifest, location; read_rank)
+    # Pencils that did not change resume the stream of their rank.
+    rng = if st.rng === nothing
+        nothing
+    elseif _pencil_collision_same_layout(manifest, layout)
+        own_rng[]
+    else
+        _pencil_collision_redistributed_rng(st, manifest, policy.tag)
     end
-
-    inner = remap(st.inner, inner_manifest, location; read_rank, admit_particles)
-    _pencil_collision_cell_admission(st.inner, inner.particles, owned)
-    validate_roles(st, inner.particles)
-    # Distinct name: read_rank's local `rng` must not capture this binding.
-    stream = nothing
-    if st.rng !== nothing && exact
-        stream = captured[]
-        stream === nothing && throw(ArgumentError("same-layout restore missed its rank stream"))
-    elseif st.rng !== nothing
-        stream = _pencil_collision_redistributed_rng(st, manifest, policy.tag)
-    end
-    delta =
-        map(-, _pencil_collision_repartition_moments(st.inner, inner.particles), source_moments[])
-    return (
-        inner = inner,
-        rng = stream,
-        collision_epoch = st.collision_seed === nothing ? zero(UInt64) : manifest.collision_epoch,
-        source_time = manifest.source_time,
-        source_count = manifest.source_count,
-        moment_delta = delta,
-    )
-end
-
-function _pencil_collision_check_repartition_moments(comm, delta, context)
-    for local_difference in delta
-        difference = _pencil_exact_scalar_sum(
-            comm,
-            context,
-            "repartition moment encoding",
-            "repartition moment accumulation",
-        ) do
-            local_difference
-        end
-        iszero(difference) || throw(
-            ArgumentError(
-                "repartition changed saved particle count, charge, momentum or kinetic energy",
-            ),
-        )
-    end
-    return nothing
+    return (; inner, rng)
 end
 
 function _pencil_collision_checkpoint_common(record, st, expected, ::Type{T}) where {T}
-    for name in keys(expected)
-        value, reference = getproperty(record, name), getproperty(expected, name)
-        typeof(value) === typeof(reference) && isequal(value, reference) ||
-            throw(ArgumentError("Pencil collisional PIC checkpoint $name does not match"))
-    end
-    if st.collision_seed === nothing
-        all(
-            key -> !haskey(record, key),
-            (:collision_epoch, :collision_seed, :collision_order_policy),
-        ) || throw(ArgumentError("rank RNG checkpoints cannot contain global collision metadata"))
-    else
+    label = "Pencil collisional PIC"
+    _pencil_checkpoint_matches(record, expected, label)
+    st.collision_seed === nothing ||
         record.collision_epoch isa UInt64 ||
-            throw(ArgumentError("global collision checkpoint requires a UInt64 epoch"))
-        !haskey(record, :rng) ||
-            throw(ArgumentError("global collision checkpoints cannot contain a rank RNG"))
-    end
-    record.initialized === true &&
-        record.primed isa Bool &&
-        record.last_dt isa T &&
-        record.time isa T &&
-        record.step isa Int &&
-        record.phase === :ready &&
-        record.source_time isa T &&
-        record.source_count isa Int || throw(
-        ArgumentError("Pencil collisional PIC checkpoint requires a typed completed phase/clock"),
-    )
+        throw(ArgumentError("global collision checkpoint requires a UInt64 epoch"))
+    _pencil_checkpoint_clock(record, T, label)
+    record.phase === :ready && record.source_time isa T && record.source_count isa Int ||
+        throw(ArgumentError("$label checkpoint requires the typed clock of a completed source"))
     _pencil_collision_checkpoint_field_phase(st, record)
     return _pencil_collision_checkpoint_source_phase(st, record)
 end

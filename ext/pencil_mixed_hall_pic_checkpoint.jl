@@ -1,13 +1,10 @@
-const _MIXED_PIC_CHECKPOINT_LABEL = "Mixed Hall PIC"
-const _MIXED_PIC_CHECKPOINT = "$_MIXED_PIC_CHECKPOINT_LABEL checkpoint"
-const _MIXED_PIC_MANIFEST = "pencil_mixed_hall_pic_manifest.ser"
-const _MIXED_PIC_GENERATION = "_pencil_mixed_hall_pic_"
 const _MIXED_PIC_POLICY = (
-    manifest = _MIXED_PIC_MANIFEST,
-    prefix = _MIXED_PIC_GENERATION,
+    manifest = "pencil_mixed_hall_pic_manifest.ser",
+    prefix = "_pencil_mixed_hall_pic_",
     tag = :pencil_mixed_hall_pic_manifest,
-    label = _MIXED_PIC_CHECKPOINT_LABEL,
+    label = "Mixed Hall PIC",
 )
+const _MIXED_PIC_CHECKPOINT = "$(_MIXED_PIC_POLICY.label) checkpoint"
 const _MixedPICCheckpointLedger = Union{
     HybridPlasmaPIC._OpenHallExchange,
     HybridPlasmaPIC._OpenHallFieldLedger,
@@ -21,7 +18,6 @@ function _mixed_pic_checkpoint_config(sim::_DistributedMixedHallPIC)
     op, work, physics = sim.op, sim.work, sim.physics
     T = eltype(op.L)
     _mixed_pencil_storage(op)
-    _pencil_particle_layout_storage(sim.layout, op)
     PencilArrays.permutation(PencilArrays.pencil(op.physical)) isa PencilArrays.NoPermutation ||
         throw(ArgumentError("mixed Hall checkpoint requires physical pencils in logical order"))
     work.sat.hall.op === op ||
@@ -188,12 +184,8 @@ function _mixed_pic_checkpoint_config(sim::_DistributedMixedHallPIC)
     )
 end
 
-function _mixed_pic_checkpoint_keys(record, required)
-    HybridPlasmaPIC._validate_checkpoint_container(record, required)
-    length(keys(record)) == length(required) ||
-        throw(ArgumentError("mixed Hall checkpoint contains unsupported fields"))
-    return nothing
-end
+_mixed_pic_checkpoint_keys(record, required) =
+    _pencil_checkpoint_keys(record, required, _MIXED_PIC_POLICY.label)
 
 # Convert exact records to value-comparable wire data for MPI agreement.
 _mixed_pic_checkpoint_wire(x) = x
@@ -732,57 +724,20 @@ function _mixed_pic_checkpoint_agreement(sim, dir, repartition)
 end
 
 function _mixed_pic_manifest(path, configuration; repartition = false)
-    !islink(path) && isfile(path) ||
-        throw(ArgumentError("mixed Hall checkpoint manifest must be an ordinary file"))
-    envelope = HybridPlasmaPIC.Serialization.deserialize(path)
-    _mixed_pic_checkpoint_keys(envelope, (:schema, :model, :payload, :sha256))
-    envelope.schema === 1 &&
-        envelope.model === :pencil_mixed_hall_pic_manifest &&
-        envelope.payload isa Vector{UInt8} ||
-        throw(ArgumentError("unsupported mixed Hall checkpoint manifest envelope"))
-    sha = _pencil_checkpoint_digest(envelope.sha256, _MIXED_PIC_CHECKPOINT)
-    bytes2hex(HybridPlasmaPIC.SHA.sha256(envelope.payload)) == sha ||
-        throw(ArgumentError("mixed Hall checkpoint manifest checksum mismatch"))
-    record = HybridPlasmaPIC._deserialize_mpi_payload(NamedTuple, envelope.payload)
-    _mixed_pic_checkpoint_keys(
-        record,
-        (:configuration, :phase, :generation, :rank_files, :rank_sha256),
-    )
-    expected = if repartition
-        _mixed_pic_checkpoint_keys(record.configuration, keys(configuration))
-        geometry = record.configuration.geometry
-        _mixed_pic_checkpoint_keys(geometry, keys(configuration.geometry))
-        owned = geometry.owned
-        owned isa Tuple && !isempty(owned) ||
-            throw(ArgumentError("mixed Hall checkpoint needs a nonempty saved pencil cover"))
-        ranges = _pencil_checkpoint_source_ranges(
-            owned,
-            configuration.geometry.n,
-            length(owned),
-            _MIXED_PIC_CHECKPOINT_LABEL,
-        )
-        merge(configuration, (geometry = merge(configuration.geometry, (owned = ranges,)),))
-    else
-        configuration
+    record = _pencil_checkpoint_manifest(path, _MIXED_PIC_POLICY)
+    _mixed_pic_checkpoint_keys(record, (:configuration, :phase, _PENCIL_CHECKPOINT_FILES...))
+    saved, expected = record.configuration, configuration
+    if repartition
+        _mixed_pic_checkpoint_keys(saved, keys(configuration))
+        (; geometry) = configuration
+        _mixed_pic_checkpoint_keys(saved.geometry, keys(geometry))
+        (; owned) = saved.geometry
+        _pencil_checkpoint_source_ranges(owned, geometry.n, length(owned), _MIXED_PIC_POLICY.label)
+        expected = merge(configuration, (geometry = merge(geometry, (; owned)),))
     end
-    typeof(record.configuration) === typeof(expected) && isequal(record.configuration, expected) ||
+    typeof(saved) === typeof(expected) && isequal(saved, expected) ||
         throw(ArgumentError("mixed Hall checkpoint configuration differs from the destination"))
-    record.generation isa String ||
-        throw(ArgumentError("mixed Hall checkpoint generation must be a string"))
-    _pencil_checkpoint_generation_name(
-        record.generation,
-        _MIXED_PIC_GENERATION,
-        _MIXED_PIC_CHECKPOINT_LABEL,
-    )
-    files = ntuple(HybridPlasmaPIC._mpi_checkpoint_rank_filename, length(expected.geometry.owned))
-    isequal(record.rank_files, files) ||
-        throw(ArgumentError("mixed Hall checkpoint uses unexpected rank filenames"))
-    record.rank_sha256 isa Tuple && length(record.rank_sha256) == length(files) ||
-        throw(ArgumentError("mixed Hall checkpoint requires one checksum per rank"))
-    for digest in record.rank_sha256
-        _pencil_checkpoint_digest(digest, _MIXED_PIC_CHECKPOINT)
-    end
-    return record
+    return _pencil_checkpoint_saved_files(record, length(saved.geometry.owned), _MIXED_PIC_POLICY)
 end
 
 function _mixed_pic_checkpoint_local_fields(B, pe, sim, owned = sim.layout.by_rank[sim.layout.rank])
@@ -932,13 +887,6 @@ function _mixed_pic_checkpoint_validate_B(B, sim, controls)
     return nothing
 end
 
-_mixed_pic_checkpoint_generation(dir, generation) = _pencil_checkpoint_generation_path(
-    dir,
-    generation,
-    _MIXED_PIC_GENERATION,
-    _MIXED_PIC_CHECKPOINT_LABEL,
-)
-
 """
     save_mpi_checkpoint(dir, sim::_DistributedMixedHallPIC) -> manifest_path
 
@@ -1000,12 +948,8 @@ function HybridPlasmaPIC.save_mpi_checkpoint(dir, sim::_DistributedMixedHallPIC)
     _mixed_pic_checkpoint_verify(decoded_phase, snapshot.B, snapshot.pressure, state.species, sim)
     return _pencil_checkpoint_publish(
         generation -> merge(snapshot, (; generation)),
-        (generation, rank_files, rank_sha256) -> begin
-            # A restore rejects a linked manifest, so do not publish through one.
-            !islink(joinpath(raw_dir, _MIXED_PIC_MANIFEST)) ||
-                throw(ArgumentError("mixed Hall checkpoint manifest must be an ordinary file"))
-            (; configuration, phase, generation, rank_files, rank_sha256)
-        end,
+        (generation, rank_files, rank_sha256) ->
+            (; configuration, phase, generation, rank_files, rank_sha256),
         raw_dir,
         _MIXED_PIC_POLICY,
         comm,
@@ -1023,7 +967,8 @@ function _mixed_pic_checkpoint_restore_matching(sim, manifest, location)
             rank = sim.layout.rank
             file = joinpath(location, manifest.rank_files[rank])
             phase = _mixed_pic_checkpoint_phase(manifest.phase, sim, manifest.configuration.species)
-            saved = _pencil_checkpoint_rank_state(file, manifest.rank_sha256[rank], context)
+            digest = manifest.rank_sha256[rank]
+            saved = _pencil_checkpoint_rank_state(file, digest, _MIXED_PIC_POLICY.label)
             return saved, _mixed_pic_checkpoint_rank(saved, manifest, sim, rank), phase
         end
     _mixed_pic_checkpoint_verify(phase, saved.B, saved.pressure, particles, sim)
@@ -1052,7 +997,8 @@ function _mixed_pic_checkpoint_remap_packets(sim, manifest, location, source)
     outgoing = [UInt8[] for _ = 1:nranks]
     iszero(source) && return outgoing
     file = joinpath(location, manifest.rank_files[source])
-    saved = _pencil_checkpoint_rank_state(file, manifest.rank_sha256[source], _MIXED_PIC_CHECKPOINT)
+    digest = manifest.rank_sha256[source]
+    saved = _pencil_checkpoint_rank_state(file, digest, _MIXED_PIC_POLICY.label)
     particles = _mixed_pic_checkpoint_rank(saved, manifest, sim, source)
     P = eltype(particles)
     migrants = [Tuple{Int,P}[] for _ = 1:nranks]
@@ -1231,15 +1177,9 @@ function HybridPlasmaPIC.load_mpi_checkpoint!(
 )
     op = sim.op
     comm, context = op.comm, _MIXED_PIC_CHECKPOINT
-    raw_dir, configuration, repartition = _mixed_pic_checkpoint_agreement(sim, dir, repartition)
-    manifest, location = _agree_configuration(comm, context) do
-        directory = realpath(raw_dir)
-        record = _mixed_pic_manifest(
-            joinpath(directory, _MIXED_PIC_MANIFEST),
-            configuration;
-            repartition,
-        )
-        record, _mixed_pic_checkpoint_generation(directory, record.generation)
+    raw_dir, configuration = _mixed_pic_checkpoint_agreement(sim, dir, repartition)
+    manifest, location = _pencil_checkpoint_open(raw_dir, _MIXED_PIC_POLICY, comm) do path
+        _mixed_pic_manifest(path, configuration; repartition)
     end
     B, pe, particles, phase =
         if isequal(manifest.configuration.geometry.owned, configuration.geometry.owned)

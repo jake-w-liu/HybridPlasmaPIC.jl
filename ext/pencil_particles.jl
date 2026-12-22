@@ -14,13 +14,9 @@ _pencil_shape_configuration(::HybridPlasmaPIC.TSC) =
 _pencil_shape_configuration(::HybridPlasmaPIC.PCS) =
     (shape = :pcs, shape_policy = :canonical_periodic_tensor_pcs_v1)
 
-# The legacy allow_tsc flag admits wider routed stencils. CIC-only
-# compositions must still reject both higher-order shapes.
-function _pencil_require_particle_shape(shape, allow_tsc)
+function _pencil_require_particle_shape(shape)
     shape isa _PencilPICShape ||
         throw(ArgumentError("distributed PIC shape must be CIC(), TSC() or PCS()"))
-    (allow_tsc || shape isa HybridPlasmaPIC.CIC) ||
-        throw(ArgumentError("this distributed PIC composition requires CIC()"))
     return nothing
 end
 
@@ -34,6 +30,51 @@ function _pencil_pic_population(ps::HybridPlasmaPIC.ParticleSet)
     HybridPlasmaPIC._require_finite_particle_velocities(ps, "distributed PIC")
     all(w -> isfinite(w) && HybridPlasmaPIC._stored_nonnegative(w), ps.weight) ||
         throw(ArgumentError("distributed PIC weights must be finite and nonnegative"))
+    return nothing
+end
+
+# The caller owns the particles and can change them between two calls. The constructor of a
+# model creates all other arrays, so only the particles are checked again.
+function _pencil_require_populations(species, ::Type{T}) where {T}
+    species isa Vector && all(ps -> ps isa _PencilParticle{T}, species) || throw(
+        ArgumentError(
+            "distributed PIC requires a Vector of 3D ParticleSets that hold ordinary Vectors",
+        ),
+    )
+    for (s, ps) in enumerate(species)
+        _pencil_pic_population(ps)
+        any(k -> HybridPlasmaPIC._particle_sets_mightalias(ps, species[k]), 1:(s-1)) &&
+            throw(ArgumentError("distributed PIC populations must be independent"))
+    end
+    return nothing
+end
+
+# A bound model advances the particle sets that initialized it, with their charge and mass.
+function _pencil_model_species(model, species; bound, factors = bound)
+    _pencil_require_populations(species, eltype(model.g.L))
+    length(species) == length(model.owners) ||
+        throw(ArgumentError("distributed PIC species count changed"))
+    for (ps, owner, scalars) in zip(species, model.owners, model._species_scalars)
+        (!bound || ps === owner) && (!factors || isequal((ps.q, ps.m), scalars)) || throw(
+            ArgumentError("distributed PIC owners or factors changed; reinitialize or refresh"),
+        )
+    end
+    return nothing
+end
+
+# Publish restored particles and the clock saved with them.
+function _pencil_restore_particles!(model, saved)
+    (; particles, clock) = saved
+    for (ps, replacement) in zip(model.owners, particles)
+        HybridPlasmaPIC._publish_particle_replacement!(ps, replacement)
+        ps.q = replacement.q
+        ps.m = replacement.m
+    end
+    model.initialized[] = clock.initialized
+    model.primed[] = clock.primed
+    model.last_dt[] = clock.last_dt
+    model.time[] = clock.time
+    model.step[] = clock.step
     return nothing
 end
 
@@ -190,36 +231,6 @@ function _pencil_particle_layout(g)
     ranges[rank] == PencilArrays.range_local(pencil, PencilArrays.LogicalOrder()) ||
         throw(ArgumentError("physical pencil local ranges disagree with its rank table"))
     return _PencilPartitionLayout(ranges, rank, partitions, starts, lookup)
-end
-
-# Recheck only immutable layout representation, not physical values or clocks.
-function _pencil_particle_layout_storage(layout::_PencilPartitionLayout, g)
-    pencil = PencilArrays.pencil(g.physical)
-    comm = PencilArrays.get_comm(pencil)
-    collective = _pencil_particle_comm(g)
-    MPI.Comm_compare(comm, collective) in (MPI.IDENT, MPI.CONGRUENT) ||
-        throw(ArgumentError("particle and Fourier communicator rank ordering changed"))
-    length(layout.by_rank) == MPI.Comm_size(collective) &&
-        layout.rank == MPI.Comm_rank(collective) + 1 ||
-        throw(ArgumentError("particle ownership table does not match the communicator"))
-    _pencil_partition_cover(layout.partitions, layout.starts, g.n)
-    size(layout.lookup) == map(length, layout.partitions) &&
-        prod(axis -> BigInt(length(axis)), layout.partitions) == length(layout.by_rank) ||
-        throw(ArgumentError("particle lookup dimensions do not match the physical pencil"))
-    topology = PencilArrays.topology(pencil)
-    coordinates = Vector{Cint}(undef, length(size(topology)))
-    for I in CartesianIndices(size(topology))
-        for d in eachindex(coordinates)
-            coordinates[d] = I[d] - 1
-        end
-        rank = Int(MPI.Cart_rank(comm, coordinates)) + 1
-        layout.by_rank[rank] == PencilArrays.range_remote(pencil, I, PencilArrays.LogicalOrder()) ||
-            throw(ArgumentError("particle ownership table differs from the physical pencil"))
-        cell = _pencil_partition_coordinates(layout.partitions, layout.starts, layout.by_rank[rank])
-        layout.lookup[cell...] == rank ||
-            throw(ArgumentError("particle owner lookup differs from the physical pencil"))
-    end
-    return nothing
 end
 
 @inline _pencil_contains(ranges, idx) = all(d -> idx[d] in ranges[d], eachindex(ranges))

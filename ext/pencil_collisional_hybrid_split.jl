@@ -31,7 +31,6 @@ function _pencil_chy_half!(st, particles, duration, lag, step, family, context)
         receipt = HybridPlasmaPIC._zero_collisional_hybrid_work()
         changed = false
         for (ps, vp, ep, bp) in zip(particles, scratch, electric, magnetic)
-            HybridPlasmaPIC._require_finite_particle_velocities(ps, "pencil hybrid Coulomb half")
             work, updated = HybridPlasmaPIC._collisional_hybrid_unmap!(ps, vp, 0, ep, bp, lag)
             receipt = map(+, receipt, work)
             changed |= updated

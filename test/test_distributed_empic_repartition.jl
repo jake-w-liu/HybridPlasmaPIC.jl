@@ -12,9 +12,9 @@ end
 # digests are regenerated from their bytes. This tests semantic admission.
 function _empic_write_rank_fixture(path, manifest_path, manifest, state, ext)
     HybridPlasmaPIC._atomic_serialize(path, state)
-    hashes = Base.setindex(manifest.rank_sha256, ext._pencil_empic_file_digest(path), 1)
+    hashes = Base.setindex(manifest.rank_sha256, ext._pencil_checkpoint_file_digest(path, ext._PENCIL_EMPIC_POLICY.label), 1)
     updated = merge(manifest, (rank_sha256 = hashes,))
-    HybridPlasmaPIC._atomic_serialize(manifest_path, ext._pencil_empic_envelope(updated))
+    HybridPlasmaPIC._atomic_serialize(manifest_path, ext._pencil_checkpoint_envelope(updated, ext._PENCIL_EMPIC_POLICY))
     return nothing
 end
 
@@ -64,10 +64,10 @@ end
 
         fixture = if rank == 0
             ext = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICPencilFFTSExt)
-            manifest_path = joinpath(directory, ext._PENCIL_EMPIC_MANIFEST)
+            manifest_path = joinpath(directory, ext._PENCIL_EMPIC_POLICY.manifest)
             manifest = ext._pencil_empic_manifest(manifest_path, source, half)
             path = joinpath(directory, manifest.generation, manifest.rank_files[1])
-            state = ext._pencil_empic_rank_state(path, manifest.rank_sha256[1])
+            state = ext._pencil_checkpoint_rank_state(path, manifest.rank_sha256[1], ext._PENCIL_EMPIC_POLICY.label)
             order, reorder = _repartition_reorder(state)
             saved = state.fields
             data = (

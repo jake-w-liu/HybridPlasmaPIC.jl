@@ -1,9 +1,7 @@
 # Each checksummed generation owns complete physical state and collision replay metadata.
-const _PENCIL_CEM_MANIFEST = "pencil_collisional_empic_manifest.ser"
-const _PENCIL_CEM_GENERATION = "_pencil_collisional_empic_"
 const _PENCIL_CEM_POLICY = (
-    manifest = _PENCIL_CEM_MANIFEST,
-    prefix = _PENCIL_CEM_GENERATION,
+    manifest = "pencil_collisional_empic_manifest.ser",
+    prefix = "_pencil_collisional_empic_",
     tag = :pencil_collisional_empic_manifest,
     label = "Pencil collisional electromagnetic",
 )
@@ -12,7 +10,7 @@ const _PENCIL_CEM_PHASE = (_PENCIL_EMPIC_CHECKPOINT_PHASE..., :phase, :source_ti
 function _pencil_cem_checkpoint_config(st, nranks)
     config = _pencil_collision_checkpoint_config(
         st,
-        _pencil_empic_checkpoint_config(st.inner, nranks; allow_tsc = true),
+        _pencil_empic_checkpoint_config(st.inner, nranks),
         :distributed_collisional_empic,
     )
     if !all(st.mobile_binding)
@@ -99,23 +97,19 @@ function _pencil_cem_require_work_endpoint(st, species, work, context)
     return nothing
 end
 
-function _pencil_collision_prepare_extra(st::DistributedCollisionalEMPIC, phase, inner, context)
-    extra =
-        _pencil_cem_witnesses_clock(st) ? (source_previous_time = phase.source_previous_time,) : (;)
-    _pencil_cem_records_work(st) || return extra
-    _pencil_cem_require_work_endpoint(st, inner.particles, phase.endpoint_work, context)
-    return HybridPlasmaPIC._mpi_collective_stage(
-        st.g.fft.comm,
-        context,
-        "detached EMPIC work ledger",
-    ) do
-        merge(extra, (endpoint_work = deepcopy(phase.endpoint_work),))
-    end
+function _pencil_collision_check_endpoint(
+    st::DistributedCollisionalEMPIC,
+    clock,
+    particles,
+    context,
+)
+    _pencil_cem_records_work(st) || return nothing
+    return _pencil_cem_require_work_endpoint(st, particles, clock.endpoint_work, context)
 end
 
-function _pencil_collision_restore_extra!(st::DistributedCollisionalEMPIC, saved)
-    _pencil_cem_witnesses_clock(st) && (st.source_previous_time = saved.source_previous_time)
-    _pencil_cem_records_work(st) && (st.endpoint_work = saved.endpoint_work)
+function _pencil_collision_restore_extra!(st::DistributedCollisionalEMPIC, clock)
+    _pencil_cem_witnesses_clock(st) && (st.source_previous_time = clock.source_previous_time)
+    _pencil_cem_records_work(st) && (st.endpoint_work = clock.endpoint_work)
     return nothing
 end
 
@@ -129,61 +123,24 @@ function _pencil_cem_checkpoint_agreement(
 )
     return _agree_configuration(st.g.fft.comm, context) do
         _pencil_empic_mode(eltype(st.g.L))
-        dir isa AbstractString && !isempty(dir) ||
-            throw(ArgumentError("checkpoint directory must be a nonempty string"))
-        repartition isa Bool || throw(ArgumentError("checkpoint repartition must be Bool"))
+        _pencil_checkpoint_check_options(dir, repartition)
         policy = _pencil_collision_redistribution_policy(st, repartition, rng_redistribution)
         (String(dir), _pencil_cem_checkpoint_config(st, nranks), repartition, policy)
     end
 end
 
 function _pencil_cem_manifest(path, st, nranks; repartition = false)
-    envelope = HybridPlasmaPIC.Serialization.deserialize(path)
-    _pencil_empic_checkpoint_keys(envelope, (:schema, :model, :payload, :sha256))
-    envelope.schema === 1 && envelope.model === _PENCIL_CEM_POLICY.tag ||
-        throw(ArgumentError("unsupported Pencil collisional EMPIC manifest envelope"))
-    envelope.payload isa Vector{UInt8} ||
-        throw(ArgumentError("checkpoint payload must be serialized bytes"))
-    digest = _pencil_checkpoint_digest(envelope.sha256, _PENCIL_CEM_POLICY.label)
-    bytes2hex(HybridPlasmaPIC.SHA.sha256(envelope.payload)) == digest ||
-        throw(ArgumentError("Pencil collisional EMPIC manifest checksum mismatch"))
-    record = HybridPlasmaPIC._deserialize_mpi_payload(NamedTuple, envelope.payload)
+    policy = _PENCIL_CEM_POLICY
+    record = _pencil_checkpoint_manifest(path, policy)
     configuration = _pencil_cem_checkpoint_config(st, nranks)
-    _pencil_empic_checkpoint_keys(
-        record,
-        (
-            keys(configuration)...,
-            _pencil_collision_phase_fields(st, _PENCIL_CEM_PHASE)...,
-            :generation,
-            :rank_files,
-            :rank_sha256,
-        ),
-    )
+    phases = _pencil_collision_phase_fields(st, _PENCIL_CEM_PHASE)
+    required = (keys(configuration)..., phases..., _PENCIL_CHECKPOINT_FILES...)
+    _pencil_checkpoint_keys(record, required, policy.label)
     if repartition
-        configuration = _pencil_collision_repartition_config(
-            st,
-            configuration,
-            record,
-            _PENCIL_CEM_POLICY.label,
-        )
+        configuration = _pencil_collision_repartition_config(st, configuration, record, policy.label)
     end
     _pencil_collision_checkpoint_common(record, st, configuration, eltype(st.g.L))
-    source_ranks = configuration.inner_config.nranks
-    record.generation isa String || throw(ArgumentError("checkpoint generation must be a String"))
-    _pencil_checkpoint_generation_name(
-        record.generation,
-        _PENCIL_CEM_GENERATION,
-        _PENCIL_CEM_POLICY.label,
-    )
-    files = ntuple(r -> HybridPlasmaPIC._mpi_checkpoint_rank_filename(r), source_ranks)
-    record.rank_files isa Tuple && isequal(record.rank_files, files) ||
-        throw(ArgumentError("Pencil collisional EMPIC requires canonical ordered rank filenames"))
-    record.rank_sha256 isa Tuple && length(record.rank_sha256) == source_ranks ||
-        throw(ArgumentError("Pencil collisional EMPIC requires one rank checksum per rank"))
-    for digest in record.rank_sha256
-        _pencil_checkpoint_digest(digest, _PENCIL_CEM_POLICY.label)
-    end
-    return record
+    return _pencil_checkpoint_saved_files(record, configuration.inner_config.nranks, policy)
 end
 
 """
@@ -209,7 +166,6 @@ function HybridPlasmaPIC.save_mpi_checkpoint(dir, st::DistributedCollisionalEMPI
         _pencil_cem_agreement(st, st.species, context)
         HybridPlasmaPIC._mpi_collective_stage(comm, context, "save ownership") do
             _pencil_owned_particles(st.species, st.g, st.inner._layout)
-            _pencil_collision_cell_admission(st.inner, st.species)
         end
         _pencil_pic_charges(st.inner, st.species, context)
         _pencil_cem_records_work(st) &&
@@ -240,39 +196,6 @@ function HybridPlasmaPIC.save_mpi_checkpoint(dir, st::DistributedCollisionalEMPI
     end
 end
 
-function _pencil_cem_prepare_rank(state, manifest, st, rank, nranks)
-    config = _pencil_cem_checkpoint_config(st, nranks)
-    phases = _pencil_collision_phase_fields(st, _PENCIL_CEM_PHASE)
-    _pencil_collision_rank_envelope(state, manifest, st, rank, config, phases)
-    _pencil_empic_checkpoint_keys(
-        state.inner,
-        (
-            keys(config.inner_config)...,
-            _PENCIL_EMPIC_CHECKPOINT_PHASE...,
-            :rank,
-            keys(_pencil_empic_checkpoint_layout(st.inner))...,
-            :fields,
-            :species,
-        ),
-    )
-    for name in _PENCIL_EMPIC_CHECKPOINT_PHASE
-        isequal(getproperty(state.inner, name), getproperty(state, name)) ||
-            throw(ArgumentError("Pencil collisional EMPIC nested physical phase differs"))
-    end
-    rng = _pencil_collision_checkpoint_rng(st, state)
-    _pencil_collision_incoming_configuration(st, state.inner, state.coulomb_log, rng)
-    inner = _pencil_empic_prepare_rank_state(state.inner, state.inner, st.inner, rank, nranks)
-    _pencil_collision_cell_admission(st.inner, inner.particles)
-    _pencil_cem_roles(st, inner.particles)
-    return (
-        inner = inner,
-        rng = rng,
-        collision_epoch = st.collision_seed === nothing ? zero(UInt64) : state.collision_epoch,
-        source_time = state.source_time,
-        source_count = state.source_count,
-    )
-end
-
 """
     load_mpi_checkpoint!(st::DistributedCollisionalEMPIC, dir;
         repartition=false, rng_redistribution=nothing)
@@ -281,7 +204,7 @@ Collectively restore one complete matching-layout physical and collision generat
 Destination physical, clock, phase and old RNG values may be stale; valid fixed
 configuration and stock writable storage are required. Incoming physical fields
 restore verbatim without migration, current redeposition or Maxwell; counts may change via prepared leaves.
-All validation/detachment and collective gates precede stock copies and ordinary
+All validation and collective gates precede stock copies and ordinary
 physical publication. No independent inner restore or RNG sidecar is published.
 
 Set `repartition=true` to resume on a different supported rank count or
@@ -304,77 +227,34 @@ function HybridPlasmaPIC.load_mpi_checkpoint!(
     context = "Pencil collisional electromagnetic checkpoint"
     return _pencil_collision_operation(st, context) do
         comm = st.g.fft.comm
-        rank, nranks = Int(MPI.Comm_rank(comm)), Int(MPI.Comm_size(comm))
+        nranks = Int(MPI.Comm_size(comm))
         options = (; repartition, rng_redistribution)
-        raw_dir, config, repartition, _ =
+        raw_dir, config =
             _pencil_cem_checkpoint_agreement(st, dir, nranks, context; options...)
-        _pencil_cem_agreement(st, st.species, context; ready = false, values = false)
-        directory = first(_agree_configuration(comm, context) do
-            (realpath(raw_dir),)
-        end)
-        manifest = first(
-            _agree_configuration(comm, context) do
-                record = _pencil_cem_manifest(
-                    joinpath(directory, _PENCIL_CEM_MANIFEST),
-                    st,
-                    nranks;
-                    repartition,
-                )
-                _pencil_checkpoint_generation_path(
-                    directory,
-                    record.generation,
-                    _PENCIL_CEM_GENERATION,
-                    _PENCIL_CEM_POLICY.label,
-                )
-                (record,)
-            end,
-        )
-        saved = HybridPlasmaPIC._mpi_collective_stage(
-            comm,
-            context,
-            "complete rank restore preparation",
-        ) do
-            location = _pencil_checkpoint_generation_path(
-                directory,
-                manifest.generation,
-                _PENCIL_CEM_GENERATION,
-                _PENCIL_CEM_POLICY.label,
-            )
-            if repartition
-                source = merge(config, (inner_config = manifest.inner_config,))
-                phases = _pencil_collision_phase_fields(st, _PENCIL_CEM_PHASE)
-                return _pencil_collision_repartition(
-                    st,
-                    manifest,
-                    location,
-                    source,
-                    phases,
-                    _PENCIL_EMPIC_CHECKPOINT_PHASE,
-                    _PENCIL_CEM_POLICY,
-                    _pencil_empic_repartition_rank,
-                    _pencil_cem_roles,
-                )
-            end
-            path = joinpath(location, manifest.rank_files[rank+1])
-            state = _pencil_checkpoint_rank_state(
-                path,
-                manifest.rank_sha256[rank+1],
-                _PENCIL_CEM_POLICY.label,
-            )
-            _pencil_cem_prepare_rank(state, manifest, st, rank, nranks)
-            detached = deepcopy(state)
-            _pencil_cem_prepare_rank(detached, manifest, st, rank, nranks)
+        _pencil_cem_agreement(st, st.species, context; ready = false)
+        manifest, location = _pencil_checkpoint_open(raw_dir, _PENCIL_CEM_POLICY, comm) do path
+            _pencil_cem_manifest(path, st, nranks; repartition)
         end
-        _pencil_pic_charges(st.inner, saved.inner.particles, context)
-        repartition &&
-            _pencil_collision_check_repartition_moments(comm, saved.moment_delta, context)
-        elapsed = _pencil_collision_checkpoint_elapsed(st, manifest)
-        extra = _pencil_collision_prepare_extra(st, manifest, saved.inner, context)
+        saved = HybridPlasmaPIC._mpi_collective_stage(comm, context, "rank restore") do
+            _pencil_collision_read_ranks(
+                st,
+                manifest,
+                location,
+                config,
+                _pencil_collision_phase_fields(st, _PENCIL_CEM_PHASE),
+                _PENCIL_EMPIC_CHECKPOINT_PHASE,
+                _PENCIL_CEM_POLICY,
+                _pencil_empic_read_ranks,
+            )
+        end
+        (; particles) = saved.inner
+        _pencil_pic_charges(st.inner, particles, context)
+        _pencil_collision_check_endpoint(st, manifest, particles, context)
         return _pencil_collision_publish_prepared!(
             _pencil_empic_restore_prepared!,
             st,
-            merge(saved, extra),
-            elapsed,
+            saved,
+            manifest,
         )
     end
 end

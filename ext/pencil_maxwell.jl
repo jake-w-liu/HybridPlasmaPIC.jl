@@ -52,16 +52,13 @@ function HybridPlasmaPIC.distributed_maxwell_vacuum(g::DistributedFourierGrid{T}
     end
     return HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "model allocation") do
         vector() = ntuple(_ -> HybridPlasmaPIC.distributed_field(g), 3)
-        fields = (E = vector(), B = vector())
-        candidate = (E = vector(), B = vector())
-        _distributed_maxwell_finite_fields(fields)
         DistributedMaxwellVacuum(
             g,
-            fields,
+            (E = vector(), B = vector()),
             speed,
             Ref(zero(T)),
             Ref(0),
-            candidate,
+            (E = vector(), B = vector()),
             vector(),
             _distributed_maxwell_cfl(g, speed),
         )
@@ -78,37 +75,25 @@ This constant-step bound is not a variable-step stability or accuracy guarantee.
 """
 HybridPlasmaPIC.maxwell_cfl(model::DistributedMaxwellVacuum) = model._cfl
 
-function _distributed_maxwell_storage(model::DistributedMaxwellVacuum)
-    arrays = (
-        model.fields.E...,
-        model.fields.B...,
-        model._candidate.E...,
-        model._candidate.B...,
-        model._curl...,
-    )
-    for i in eachindex(arrays)
-        _require_physical_field("Maxwell storage", arrays[i], model.g, i)
-        for j = 1:(i-1)
-            Base.mightalias(arrays[i], arrays[j]) && throw(
-                ArgumentError(
-                    "distributed Maxwell physical and private fields must be independent",
-                ),
-            )
-        end
-    end
-    return nothing
-end
-
 function _distributed_maxwell_finite_fields(fields)
     _finite_vector_magnitude(fields.E)
     _finite_vector_magnitude(fields.B)
     return nothing
 end
 
+# Copy the complete private fields to the physical ones and set the clock.
+function _distributed_maxwell_publish!(model::DistributedMaxwellVacuum, time, step)
+    for name in (:E, :B), c = 1:3
+        copyto!(parent(model.fields[name][c]), parent(model._candidate[name][c]))
+    end
+    model.time[] = time
+    model.step[] = step
+    return model
+end
+
 function _distributed_maxwell_state_agreement(model::DistributedMaxwellVacuum{T}, context) where {T}
     return _agree_configuration(model.g.fft.comm, context) do
         _distributed_maxwell_mode(T)
-        HybridPlasmaPIC._require_finite_positive_real("c", model.c, T)
         isfinite(model.time[]) && model.time[] >= zero(T) ||
             throw(ArgumentError("distributed Maxwell time must be finite and nonnegative"))
         model.step[] >= 0 || throw(ArgumentError("distributed Maxwell step must be nonnegative"))
@@ -149,7 +134,7 @@ end
 
 Collectively advance synchronized periodic spectral vacuum fields by one positive
 strictly sub-CFL step. Converted dt, speed and clocks must agree on all ranks.
-Mode, storage, aliases and finite physical fields validate before staging writes.
+The mode and finite physical fields are validated before the staging writes.
 The three curls and complete scalar stages write only private fields; all six
 physical arrays and clocks commit after the final collective success. Recoverable
 local failure preserves physical state on every rank; private scratch may change.
@@ -161,7 +146,6 @@ function HybridPlasmaPIC.step_maxwell!(model::DistributedMaxwellVacuum{T}, dt) w
     context = "Distributed vacuum Maxwell"
     parameters = _agree_configuration(g.fft.comm, context) do
         _distributed_maxwell_mode(T)
-        HybridPlasmaPIC._require_finite_positive_real("c", model.c, T)
         dt isa Real || throw(ArgumentError("dt must be real"))
         h = HybridPlasmaPIC._require_finite_positive_real("dt", dt, T)
         h < HybridPlasmaPIC.maxwell_cfl(model) || throw(
@@ -169,12 +153,9 @@ function HybridPlasmaPIC.step_maxwell!(model::DistributedMaxwellVacuum{T}, dt) w
         )
         next_time, next_step =
             HybridPlasmaPIC._validated_step_clock(model.time[], model.step[], h)
-        next_time > model.time[] ||
-            throw(ArgumentError("distributed Maxwell time must advance finitely"))
         h, model.c, model.time[], model.step[], next_time, next_step, g.n, g.L, g.dx, T
     end
     coefficients = HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "step preflight") do
-        _distributed_maxwell_storage(model)
         _distributed_maxwell_finite_fields(model.fields)
         Q = HybridPlasmaPIC._exact_rational
         h, speed = Q(parameters[1]), Q(model.c)
@@ -194,13 +175,7 @@ function HybridPlasmaPIC.step_maxwell!(model::DistributedMaxwellVacuum{T}, dt) w
     HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "final magnetic half stage") do
         _distributed_maxwell_affine!(candidate.B, candidate.B, work, coefficients.magnetic)
     end
-    for c = 1:3
-        copyto!(parent(original.E[c]), parent(candidate.E[c]))
-        copyto!(parent(original.B[c]), parent(candidate.B[c]))
-    end
-    model.time[] = parameters[5]
-    model.step[] = parameters[6]
-    return model
+    return _distributed_maxwell_publish!(model, parameters[5], parameters[6])
 end
 
 # Only exact scalar energies cross ranks, never physical fields. Prepare the
@@ -239,8 +214,7 @@ Only scalar serialized contributions are exchanged. No field is gathered.
 function HybridPlasmaPIC.em_field_energy(model::DistributedMaxwellVacuum)
     context = "Distributed Maxwell energy"
     _distributed_maxwell_state_agreement(model, context)
-    HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "storage validation") do
-        _distributed_maxwell_storage(model)
+    HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "field validation") do
         _distributed_maxwell_finite_fields(model.fields)
     end
     return _distributed_maxwell_energy(model)
@@ -252,8 +226,7 @@ end
 Collectively return synchronized time/step, global energy and maximum absolute
 electric/magnetic spectral divergence. The two existing divergence operators use
 private fields; no physical state is changed, projected or gathered. Every rank
-must call collective model operations in the same order. Runtime, compiler and
-resource acceptance of this source implementation remain deferred.
+must call collective model operations in the same order.
 """
 function HybridPlasmaPIC.distributed_maxwell_diagnostics(model::DistributedMaxwellVacuum)
     energy = HybridPlasmaPIC.em_field_energy(model)

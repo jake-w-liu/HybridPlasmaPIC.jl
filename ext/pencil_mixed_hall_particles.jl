@@ -57,7 +57,6 @@ function _mixed_pencil_particle_preflight(
     return _agree_configuration(op.comm, context) do
         layout isa _PencilPartitionLayout{D} ||
             throw(ArgumentError("particle layout does not match the mixed Hall dimension"))
-        _pencil_particle_layout_storage(layout, op)
         Particle = HybridPlasmaPIC._ElectrostaticHostParticle{D,T}
         species isa AbstractVector && all(ps -> ps isa Particle, species) || throw(
             ArgumentError(
@@ -76,7 +75,7 @@ function _mixed_pencil_particle_preflight(
         end
         factors = Tuple((ps.q, ps.m) for ps in species)
         canonical || return factors
-        _pencil_require_particle_shape(shape, true)
+        _pencil_require_particle_shape(shape)
         return factors, _pencil_shape_tag(shape)
     end
 end

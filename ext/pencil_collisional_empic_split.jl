@@ -62,19 +62,6 @@ function _pencil_cem_validate_work(st, work, count, last_dt)
     return nothing
 end
 
-function _pencil_cem_collision_storage(st::DistributedCollisionalEMPIC{T}, species) where {T}
-    HybridPlasmaPIC._validate_local_coulomb_species(species, Val(3), T)
-    HybridPlasmaPIC._validate_coulomb_workspace(
-        st.workspace,
-        species,
-        T,
-        _pencil_collision_cells(st.inner),
-        st.coulomb_log,
-    )
-    _pencil_cem_roles(st, species === st.inner._staged ? () : species)
-    return nothing
-end
-
 @inline function _pencil_cem_endpoint_kick(velocity, emitted, p, factor, lag)
     electric, magnetic = emitted
     E = ntuple(d -> electric[d][p], Val(3))
@@ -206,12 +193,6 @@ function _pencil_cem_half!(
     ) do
         carried, synchronous = _pencil_cem_prepare_half!(particles, participants, gathers, lag)
         _pencil_collision_apply!(st, particles, duration, step, family, true)
-        # The opening half feeds the drift current before the usual endpoint
-        # publication checks. Admit fixed rows at this boundary as well.
-        for (i, ps) in enumerate(particles)
-            HybridPlasmaPIC._require_finite_particle_velocities(ps, "distributed EMPIC collision")
-            st.mobile_binding[i] || _pencil_empic_require_fixed_rest(ps)
-        end
         _pencil_cem_finish_half!(particles, participants, gathers, lag, carried, synchronous)
     end
 end
