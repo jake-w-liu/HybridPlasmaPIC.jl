@@ -2,6 +2,8 @@
 # walls and the material change between the steps.
 using HybridPlasmaPIC, Test, Main.TestSupport
 const H = HybridPlasmaPIC
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 const GROUNDED, INSULATED = (:grounded, :grounded), (:insulated, :insulated)
 const PLATES = (:grounded, :insulated)
@@ -54,8 +56,10 @@ function flux(now)
     b, (d, e) = 2now.b, now.d
     return ((-d, b - d), (d, d - b)), ((-e, b - e), (e, e - b))
 end
-box(now, split) =
-    CartesianAMRHierarchy((2, 2), (2.0, 2.0), split; neumann = now.walls .== :insulated)
+function box(now, cell = (2, 2))
+    split = now.walls == PLATES ? () : ((0, cell),)
+    return CartesianAMRHierarchy((2, 2), (2.0, 2.0), split; neumann = now.walls .== :insulated)
+end
 # A program gives c for the steps at which the voltage changes.
 function model(now, program = Dict())
     steps = sort!(collect(keys(program)))
@@ -68,7 +72,7 @@ function model(now, program = Dict())
     end
     options = (; rtol = 1e-13, neumann_flux = flux(now), permittivity = now.ε, electrodes...)
     clouds, species = YeeTriangularCloud.((1 / 16, 1 / 8)), pair(now)
-    st = AdaptiveCompositeElectrostaticPIC(box(now, ()), species; clouds, options...)
+    st = AdaptiveCompositeElectrostaticPIC(box(now), species; clouds, options...)
     return init!(st, species), species
 end
 function change!(st, species, next, names)
@@ -80,12 +84,42 @@ function change!(st, species, next, names)
 end
 
 near(a, b) = all(<(1e-11), abs.(a .- b))
+const COST, COUNT = Dict{String,Float64}(), Dict{String,Int}()
+function table(title, cost, count, rows)
+    total, methods = sum(values(cost); init = 0.0), sum(values(count); init = 0)
+    println("[compile] $title: $(round(total / 1000; digits = 1)) s in $methods methods")
+    for name in first(sort!(collect(keys(cost)); by = k -> -cost[k]), rows)
+        println("[compile] $(lpad(round(Int, cost[name]), 7)) ms $(lpad(count[name], 4))  $name")
+    end
+end
+function follow(arguments...; options...)
+    path, result = tempname(), nothing
+    open(path, "w") do io
+        redirect_stderr(() -> (result = Base.@trace_compile advance(arguments...; options...)), io)
+    end
+    cost, count = Dict{String,Float64}(), Dict{String,Int}()
+    for line in eachline(path)
+        hit = match(r"#= *([0-9.]+) ms =# precompile\(Tuple\{(.*)", line)
+        hit === nothing && continue
+        kind = hit[2]
+        inner = match(r"^typeof\(Core.kwcall\), .*?, (typeof\([^)]*\))", kind)
+        name = inner === nothing ? first(split(kind, ", ")) : "kw " * inner[1]
+        ms = parse(Float64, hit[1])
+        short = replace(kind, "HybridPlasmaPIC." => "", "Rational{Base.GMP.BigInt}" => "Q")
+        ms > 400 && println("[compile] slow $(round(Int, ms)) ms ", first(short, 700))
+        for (c, n) in ((cost, count), (COST, COUNT))
+            c[name], n[name] = get(c, name, 0.0) + ms, get(n, name, 0) + 1
+        end
+    end
+    table(string(arguments), cost, count, 25)
+    return result
+end
 const CHANGES = (:electrode, :material, :profile, :boundary, :neumann)
 const WORKS = (:material_work, :electrode_work, :neumann_work, :residual_work)
 
 # Check the model against the exact motion and work after each operation, and go on with a
 # restart of it. Return the profiles and the saved state after each operation.
-function follow(start, operations...; program = Dict())
+function advance(start, operations...; program = Dict())
     now, h, states = merge(START, start), 1 / 16, []
     st, species = model(now, program)
     X, V, rates = [[0.25, 0.3], [0.3, 0.2]], [[0.4, -0.3], [-0.5, 0.2]], [1 / 2, -1 / 2]
@@ -111,7 +145,7 @@ function follow(start, operations...; program = Dict())
         elseif operation isa Symbol
             next = merge(now, (; g = operation == :split ? 51 / 8 : 3 / 8))
             mesh += energy(next, moment()) - energy(now, moment())
-            regrid!(st, species, box(now, operation == :split ? ((0, (1, 1)),) : ()))
+            regrid!(st, species, box(now, operation == :split ? (1, 1) : (2, 2)))
         else
             next = merge(now, operation)
             # The second call finds nothing to change.
@@ -204,3 +238,5 @@ end
     changes = (; γ = -0.125, d = [0.0, 0.5]), :step, (; d = [0.0, -0.25]), (; γ = 0.25), :step
     follow((; walls = PLATES, γ = 0.25, d = [0.0, 0.25]), :step, changes...)
 end
+
+table("All stories", COST, COUNT, 150)
