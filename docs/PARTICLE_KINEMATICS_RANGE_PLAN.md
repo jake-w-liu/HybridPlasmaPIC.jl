@@ -224,7 +224,7 @@ reinterpreted as hidden momentum.
   Relativistic priming is compared with a 512-bit reference: up to `β² = 1/2`
   within four ulps, and beyond it with the reference, rounded once.
 - `test/test_native_device_factors.jl`, `test/test_model_factor_admission.jl`
-  and `test/test_io_hybrid_factors.jl` cover factor admission and checkpoint
+  and `test/io/checkpoint.jl` cover factor admission and checkpoint
   factor checks. `test/models/empic.jl` covers the rollback of a step in which a
   particle reaches the speed of light.
 - The manual workflow **Relativistic normal accuracy observation**

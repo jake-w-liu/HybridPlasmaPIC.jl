@@ -87,7 +87,7 @@ Focused tests for each family. Full CI groups and focused suites are registered 
 | F34 | `validation/` cases; `test_electrostatic_kinetic_reference.jl` checks the case 37 reference. Validation runs do not replace CI. |
 | F36 | `test_quasineutral_friction.jl` |
 | F37 | [`test_toroidal_solid_models.jl`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50448542058) |
-| Checkpoint configuration | `test_io_configuration_ownership.jl`, `test_io_configuration_serialization.jl` (run from `test_io.jl`) |
+| Checkpoint configuration | `io/checkpoint.jl` |
 
 ## Checkpoint configuration contract
 

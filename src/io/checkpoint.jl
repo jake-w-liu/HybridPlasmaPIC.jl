@@ -1364,9 +1364,6 @@ function _validate_hybrid_checkpoint_restore(
         count = length(record.weight)
         _validate_checkpoint_destination(ps, count)
         _require_thermal_checkpoint_particle_stores(ps, st.model.closure)
-        for a in (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)
-            _check_particle_vector_axes(:checkpoint_destination, a, length(a))
-        end
         total += count # Saved populations have already passed the total-count overflow check.
     end
     _evolves_pressure(st.model.closure) && _validate_pressure_storage(st, species)
