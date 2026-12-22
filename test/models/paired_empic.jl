@@ -321,13 +321,10 @@ spoil(edit!) = state -> (edit!(state.inner); state)
         "closing centered magnetic field is nonfinite" =>
             alone(es -> es.B[3] .= floatmax() / 8 .* [1, 0, -1, 0]; cell = 2.0^-8, c = 1 / 8),
     )
-    set_zero_subnormals(true)
-    try
+    without_subnormals() do
         check_inputs(
             "requires nearest rounding and gradual underflow" => paired,
             "requires nearest rounding and gradual underflow" => () -> step!(st, 1 / 16),
         )
-    finally
-        set_zero_subnormals(false)
     end
 end

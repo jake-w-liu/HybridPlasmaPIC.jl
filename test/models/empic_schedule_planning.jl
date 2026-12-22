@@ -218,13 +218,10 @@ end
         "species 1 cadence differs" => altered(; species_dt = (1.0, 1.0, 0.0)),
         "work, budget or clock differs" => altered(; cost = 1),
     )
-    set_zero_subnormals(true)
-    try
+    without_subnormals() do
         check_inputs(
             "requires nearest rounding and gradual underflow" => ask(),
             "duration or arithmetic mode differs" => altered(),
         )
-    finally
-        set_zero_subnormals(false)
     end
 end

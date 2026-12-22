@@ -247,14 +247,11 @@ end
         "rtol must be below one" => transfer(zeros(4); rtol = 1),
         "a finite planar Fourier operator" => transfer(zeros(4); g = leaking),
     )
-    set_zero_subnormals(true)
-    try
+    without_subnormals() do
         check_inputs(
             "NGP localization requires nearest rounding" => change(0, 1),
             "NGP events require nearest rounding" => event(),
             "charge jump requires nearest rounding" => transfer(zeros(4)),
         )
-    finally
-        set_zero_subnormals(false)
     end
 end
