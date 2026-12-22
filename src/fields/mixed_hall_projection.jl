@@ -309,7 +309,7 @@ end
 function _mixed_equation_maxima(source::AbstractVector{T}, value_at, retained_at) where {T}
     retained = full = (zero(T), zero(Rational{BigInt}))
     magnitude = full_magnitude = zero(T)
-    filtered = _difference_filtered(T)
+    filtered = _boris_accuracy_mode()
     for row in eachindex(source)
         value, expected = value_at(row), source[row]
         isfinite(value) || throw(ArgumentError("mixed scaled constraint image must be finite"))
