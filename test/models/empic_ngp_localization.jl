@@ -1,6 +1,8 @@
 # The time at which a particle changes its nearest grid node, and the jump of the longitudinal
 # field when it takes its charge there.
 using HybridPlasmaPIC, Test, Main.TestSupport
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 const Q = Rational{BigInt}
 grid(n = 4, T = Float64) = FourierGrid((n,), (T(n),))

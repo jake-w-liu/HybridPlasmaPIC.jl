@@ -2,6 +2,8 @@
 # step, take dividing strides of it, or follow persistent deadlines of their own.
 using HybridPlasmaPIC, Random, Test, Main.TestSupport
 const H = HybridPlasmaPIC
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 struct OtherShape <: H.ShapeFunction end
 
 electric(es::EMPIC) = es.E
@@ -340,8 +342,8 @@ end
                 spoil(state -> state.event_phase.report.impulse[1][1] += 1 // 64),
         ],
     )
-    @testset "$Model $kind" for (Model, kind) in
-                                ((EMPIC, :common), (EMPIC1D, :strides), (EMPIC, :calendar))
+    cases = ((EMPIC, :common), (EMPIC1D, :strides), (EMPIC, :calendar))
+    @testset "$Model $kind" for (Model, kind) in cases
         first_step = first(PROGRAMS[kind])
         function fresh(; relativistic = true)
             model = build(Model, kind; relativistic)

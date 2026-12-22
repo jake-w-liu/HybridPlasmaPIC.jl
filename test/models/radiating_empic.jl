@@ -2,6 +2,8 @@
 # field, the ledger of this loss and a receiver that stores a part of it.
 using HybridPlasmaPIC, Test, Main.TestSupport
 const H = HybridPlasmaPIC
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 const Q = Rational{BigInt}
 grid() = FourierGrid((4,), (4.0,))

@@ -1,6 +1,8 @@
 # Electrons and optional ions with the complete Maxwell equations on a periodic grid.
 using HybridPlasmaPIC, Random, Serialization, Test, Main.TestSupport
 const H = HybridPlasmaPIC
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 # The model and whether its ions move.
 const CASES = [(Model, mobile) for Model in (EMPIC1D, EMPIC) for mobile in (false, true)]
 
@@ -265,8 +267,12 @@ end
         check_rejected(() -> step_empic!(light..., 1 / 4), "subluminal velocity domain", light...)
 
         es, electrons, ions = fresh(Model)
-        particles(; options...) = ParticleSet{length(es.g.n),Float64}(6; options...)
-        fast(; options...) = (ps = particles(; options...); fill!(ps.v[2], 16); ps)
+        function particles(; speed = 0, options...)
+            ps = ParticleSet{length(es.g.n),Float64}(6; options...)
+            foreach(x -> fill!(x, 0), ps.x)
+            fill!(ps.v[2], speed)
+            return ps
+        end
         function with(; last_dt = 0, options...)
             model = Model(es.g, 6; mi = 4, mobile = true, c = 16, relativistic = true, options...)
             model.last_dt[] = last_dt
@@ -286,13 +292,13 @@ end
             "with m = 1" => start(particles(; q = -1, m = 2), ions),
             "with q = 1" => start(electrons, electrons),
             "must equal the EMPIC constructor" => start(electrons, particles(; m = 5)),
-            "init_empic!: particle" => start(fast(; q = -1), ions),
-            "init_empic! ion species" => start(electrons, fast(; m = 4)),
+            "init_empic!: particle" => start(particles(; speed = 16, q = -1), ions),
+            "init_empic! ion species" => start(electrons, particles(; speed = 16, m = 4)),
             "requires an ion ParticleSet in step_empic!" => advance(1; i = nothing),
             "with q = -1" => advance(1; e = ions),
             "must equal the EMPIC constructor" => advance(1; i = particles(; m = 5)),
-            "step_empic!: particle" => advance(1; e = fast(; q = -1)),
-            "step_empic! ion species" => advance(1; i = fast(; m = 4)),
+            "step_empic!: particle" => advance(1; e = particles(; speed = 16, q = -1)),
+            "step_empic! ion species" => advance(1; i = particles(; speed = 16, m = 4)),
             "requires finite dt" => advance(Inf),
             "requires nonnegative dt" => advance(-1),
             "step_empic! requires dt = 0 or" => advance(floatmin()),

@@ -2,6 +2,8 @@
 # plasma. A pair enters at one point at the end of the step in which it is due.
 using HybridPlasmaPIC, Test, Main.TestSupport
 const H = HybridPlasmaPIC
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 const Q = Rational{BigInt}
 grid() = FourierGrid((4,), (4.0,))

@@ -3,6 +3,8 @@
 # at a deadline of a species.
 using HybridPlasmaPIC, Serialization, Test, Main.TestSupport
 const H = HybridPlasmaPIC
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 const Q = Rational{BigInt}
 grid() = FourierGrid((4,), (4.0,))

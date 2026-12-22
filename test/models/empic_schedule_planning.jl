@@ -1,6 +1,8 @@
 # The cheapest division of one step into field intervals and species kicks.
 using HybridPlasmaPIC, Test, Main.TestSupport
 const H = HybridPlasmaPIC
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 const COUNTS, MOBILE = (2, 5, 3), (true, true, false)
 const EQUAL = (field = 1, charge = 1, transport = 1, kick = 1)
