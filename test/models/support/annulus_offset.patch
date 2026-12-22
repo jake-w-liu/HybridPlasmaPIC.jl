@@ -1,0 +1,100 @@
+--- a/src/coupling/toroidal_annulus_material_phase.jl
++++ b/src/coupling/toroidal_annulus_material_phase.jl
+@@ -21,8 +21,42 @@
+     return iszero(turn) ? zero(T) : turn
+ end
+ 
+-function _tah_material_offset(mesh::ToroidalAnnulusGrid{T}, level, inner) where {T}
++# One step of Newton's method for the minor radius of the shell through a point, which is given
++# by its major radius and its height above the magnetic axis.
++function _tah_newton_radius(mesh, major, height, r)
++    y = (height - mesh.vertical_shift * r) / mesh.elongation
++    x = major - mesh.R0 - mesh.radial_shift * r - mesh.triangularity * y^2 / r
++    dy = -mesh.vertical_shift / mesh.elongation
++    dx = -mesh.radial_shift - mesh.triangularity * y * (2dy * r - y) / r^2
++    return r - (x^2 + y^2 - r^2) / (2 * (x * dx + y * dy - r))
++end
++
++# The offset of the shell through a point from the inner wall. It is an estimate that the caller
++# must prove, and NaN if Newton's method leaves the floating-point range.
++function _tah_offset_estimate(mesh::ToroidalAnnulusGrid{T}, major2, z) where {T}
++    major, height = sqrt(BigFloat(major2)), BigFloat(z - _exact_rational(mesh.Z0))
++    inner, outer = Float64(mesh.r_inner), Float64(mesh.r_outer)
++    r = outer
++    for _ = 1:16
++        r = clamp(_tah_newton_radius(mesh, Float64(major), Float64(height), r), inner, outer)
++    end
++    # A small offset loses its leading digits in the difference, so the radius needs more digits.
++    radius = BigFloat(r)
++    for _ = 1:2
++        radius = _tah_newton_radius(mesh, major, height, radius)
++    end
++    return T(radius - mesh.r_inner)
++end
++
++function _tah_material_offset(mesh::ToroidalAnnulusGrid{T}, level, inner, estimate) where {T}
+     Q = _exact_rational
++    # The estimate is the rounded offset if the offset lies between the two points halfway to the
++    # neighbours of the estimate. Two exact comparisons show this, the search needs about 64.
++    if 0 < estimate < mesh.L[1]
++        below = (Q(prevfloat(estimate)) + Q(estimate)) / 2
++        above = (Q(estimate) + Q(nextfloat(estimate))) / 2
++        level(inner + below) > 0 > level(inner + above) && return estimate
++    end
+     compare(n, e) = level(inner + _exact_binary_scale(Q(n), Int(e)))
+     lo = Int128(exponent(nextfloat(zero(T)))) - 2
+     # The exact annulus width lies strictly below twice its positive store.
+@@ -38,27 +72,30 @@
+     return _round_exact_comparison(T, lo, compare, false)
+ end
+ 
+-function _tah_radial_view(mesh::ToroidalAnnulusGrid{T}, level, low, high) where {T}
++# The offset of a point from the inner wall, the wall that it touches and its minor radius, or
++# nothing for a point outside the annulus.
++function _tah_radial_view(mesh::ToroidalAnnulusGrid{T}, major2, z) where {T}
+     Q = _exact_rational
+     inner, outer = Q(mesh.r_inner), Q(mesh.r_outer)
++    level = _tah_radius_level(mesh, major2, z)
++    low, high = level(inner), level(outer)
++    low >= 0 && high <= 0 || return nothing
+     iszero(low) && return (zero(T), :inner, inner)
+     iszero(high) && return (mesh.L[1], :outer, outer)
+-    xi = _tah_material_offset(mesh, level, inner)
++    xi = _tah_material_offset(mesh, level, inner, _tah_offset_estimate(mesh, major2, z))
+     0 <= xi <= mesh.L[1] || throw(ArgumentError("annular material radial view is unrepresentable"))
+     return xi, :interior, clamp(inner + Q(xi), inner, outer)
+ end
+ 
+ function _tah_material_phase(mesh::ToroidalAnnulusGrid{T}, point) where {T}
+-    Q = _exact_rational
+     all(isfinite, point) || throw(ArgumentError("annular material position must be finite"))
+     x, y, z = point
+     major2 = x^2 + y^2
+-    level = _tah_radius_level(mesh, major2, z)
+-    low, high = level(Q(mesh.r_inner)), level(Q(mesh.r_outer))
+-    low >= 0 && high <= 0 && major2 > 0 || throw(
++    view = _tah_radial_view(mesh, major2, z)
++    view !== nothing && major2 > 0 || throw(
+         ArgumentError("annular material position starts outside the closed Cartesian annulus"),
+     )
+-    xi, wall, radius = _tah_radial_view(mesh, level, low, high)
++    xi, wall, radius = view
+     vertical = _tah_centered_vertical(mesh, z, radius)
+     # Rationalize R−R_center before approximating its positive denominator. Its
+     # sign and range through a cancellation do not depend on the rounded root.
+--- a/src/raycon/annulus_heating.jl
++++ b/src/raycon/annulus_heating.jl
+@@ -2,10 +2,9 @@
+     Q = _exact_rational
+     # Classify against the original radii without a rounded hypot at a contact.
+     if _tah_shifted(mesh)
+-        level = _tah_radius_level(mesh, R^2, Z)
+-        low, high = level(Q(mesh.r_inner)), level(Q(mesh.r_outer))
+-        low >= 0 && high <= 0 || return nothing
+-        offset, _, radius = _tah_radial_view(mesh, level, low, high)
++        view = _tah_radial_view(mesh, R^2, Z)
++        view === nothing && return nothing
++        offset, _, radius = view
+         vertical = _tah_centered_vertical(mesh, Z, radius)
+         radial = R - _tah_section_center_at_height(mesh, radius, vertical)
+         xi = Q(offset)
