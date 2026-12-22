@@ -44,6 +44,15 @@ state(model) = contents(
 
 directions(κ...) = (; electron_conductivity_axes = κ)
 tensor(κ) = (; electron_conductivity_tensor = κ)
+# Each of these breaks one condition only: that of a diagonal entry, of one of the three minors
+# or of the determinant.
+const INDEFINITE = (
+    [0 0 0; 0 0 0; 0 0 -1],
+    [4 2 0; 2 0.25 0; 0 0 0],
+    [4 0 2; 0 0 0; 2 0 0.25],
+    [0 0 0; 0 4 2; 0 2 0.25],
+    [1 -0.6 -0.6; -0.6 1 -0.6; -0.6 -0.6 1],
+)
 
 @testset "Every rank learns of an argument that one rank refuses" begin
     grid, mine, cold = pencils(), share(ions()), IsothermalElectrons(0.3)
@@ -93,7 +102,7 @@ tensor(κ) = (; electron_conductivity_tensor = κ)
         heat("must be finite and real", tensor([1 0 0; 0 Inf 0; 0 0 1])),
         heat("must be symmetric", tensor([1 1 0; 0 1 0; 0 0 1])),
         heat("underflows at grid precision", tensor([1 0 0; 0 1 0; 0 0 big"1e-400"])),
-        heat("must be positive semidefinite", tensor([1 2 0; 2 1 0; 0 0 1])),
+        map(κ -> heat("must be positive semidefinite", tensor(κ)), INDEFINITE)...,
         heat("either conductivity axes or a tensor", (; directions(1, 1, 1)..., tensor(1)...)),
     )
 
