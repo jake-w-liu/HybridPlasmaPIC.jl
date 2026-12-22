@@ -35,6 +35,7 @@ end
         before = stored(old, x) + v^2 / 2
         x, v = advance(old, x, v, h)
         step!(st, species, h)
+        last = contents(composite_electrostatic_diagnostics(st, species).last_physical_step)
         after = stored(old, x) + v^2 / 2
         defect += after - before
         regrid!(st, species, new)
@@ -52,7 +53,8 @@ end
         # The report of the last step keeps the mesh and the field of that step.
         record = result.last_physical_step
         @test record.state.configuration.refinements == old.refinements && record.global_step == k
-        @test record.state.E == field(old, x) && result.last_regrid_report.mesh_work == change
+        @test record.state.E == field(old, x) && isempty(differences(contents(record), last))
+        @test result.last_regrid_report.mesh_work == change
     end
     before = saved_state(st, species)
     regrid!(step!(st, species, 0), species, st.mesh)
@@ -157,6 +159,8 @@ end
             H._restore_checkpoint_state!(st, species, state)
         end
     end
+    H._restore_checkpoint_state!(st, species, start)
+    @test isempty(differences(saved_state(st, species), saved_state(model()...)))
 end
 
 @testset "Invalid input and changes from outside are refused" begin
